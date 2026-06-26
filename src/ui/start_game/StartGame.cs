@@ -17,7 +17,6 @@ public partial class StartGame : Control
     public override void _Ready()
     {
         base._Ready();
-        PlayerChoose.Hide();
         PlayerChoose.UIManager = UIManager;
         // Apply saved settings on startup
         GameSettings.Apply();

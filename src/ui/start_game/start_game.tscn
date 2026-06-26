@@ -278,6 +278,7 @@ theme_override_font_sizes/font_size = 25
 text = "v0.1.0"
 
 [node name="PlayerChoose" parent="." unique_id=1513429508 instance=ExtResource("29_sdq55")]
+visible = false
 layout_mode = 1
 
 [node name="Mask" type="ColorRect" parent="." unique_id=2058949836]

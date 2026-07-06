@@ -28,3 +28,7 @@ reports/
 
 # Python
 __pycache__/
+
+# Specified Godot Version
+specified_godot/
+

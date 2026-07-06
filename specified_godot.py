@@ -293,26 +293,12 @@ def save_lock(
     print(f"  Lock file written: {lock_path}")
 
 
-# ---------------------------------------------------------------------------
-# .gitignore
-# ---------------------------------------------------------------------------
-
-def set_gitignore(target: Path) -> None:
-    """Write a .gitignore that ignores everything in the target directory."""
-    gitignore = target / ".gitignore"
-    if gitignore.exists():
-        os.remove(gitignore)
-    gitignore.write_text("*\n")
-    print(f"  Wrote .gitignore ({target})")
-
-
 def create_ignore(target: Path) -> None:
-    """Write a .gitignore that ignores everything in the target directory.
+    """Write a .gdignore that ignores everything in the target directory.
 
     The target directory is a Godot source tree used only for building — we
     never want its contents accidentally committed to the parent repo.
     """
-    set_gitignore(target)
     gdignore = target / ".gdignore"
     open(gdignore, "w").close()
     print(f"  Wrote .gdignore ({target})")
@@ -394,7 +380,6 @@ def checkout_locked(target: Path, lock: dict[str, dict[str, str]]) -> None:
     else:
         print("  Voxel module not found -- re-cloning...")
         _shallow_clone(voxel_path, voxel_src, voxel_hash, "voxel")
-    set_gitignore(target)
 
 
 def write_lock_from_repos(target: Path, lock_path: Path) -> None:

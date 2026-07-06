@@ -17,5 +17,6 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="addons/**/*.cs" />
+    <Compile Remove="specified_godot/**/*.cs" />
   </ItemGroup>
 </Project>

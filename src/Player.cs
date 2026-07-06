@@ -7,6 +7,7 @@ using Godot;
 using Terraria3D.buffs;
 using Terraria3D.entities;
 using Terraria3D.items;
+using Terraria3D.modding.hooks;
 
 namespace Terraria3D;
 
@@ -105,7 +106,18 @@ public partial class Player : CharacterBody3D, IDamageable
                 {
                     int damage = 5 + Equipment.TotalDefense; // simple formula
                     Vector3 knockbackDir = (target.GlobalPosition - GlobalPosition).Normalized();
+
+                    // Hook: allow mods to modify item damage
+                    if (selected.ItemId != null)
+                        damage = HookManager.FireWithReturn<int>(
+                            "ModifyItemDamage", selected.ItemId, damage, DamageType.Melee, damage);
+
                     target.TakeDamage(damage, knockbackDir, 5f, DamageType.Melee);
+
+                    // Hook: notify mods of item hit
+                    if (selected.ItemId != null)
+                        HookManager.Fire("OnHitEntity", selected.ItemId, target, damage, DamageType.Melee);
+
                     GD.Print($"[Player] Hit {collider.Name} for {damage} damage");
                     break;
                 }

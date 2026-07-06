@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Terraria3D.modding;
 
 namespace Terraria3D.buffs;
 
@@ -61,101 +62,29 @@ public record BuffData(
     bool Cancelable = true
 );
 
-/// <summary>Central buff registry — one line per buff.</summary>
+/// <summary>
+/// Central buff registry — delegates to <see cref="ModLoader.Content"/>
+/// after mod loading.
+/// </summary>
 public static class BuffRegistry
 {
-    public static readonly Dictionary<string, BuffData> Data = new()
+    private static IReadOnlyDictionary<string, BuffData>? _data;
+
+    /// <summary>Set by ModLoader after mod loading completes.</summary>
+    internal static void SetRegistry(IReadOnlyDictionary<string, BuffData> registry)
     {
-        // ── Potion buffs ──────────────────────────────────────────
-        ["Regeneration"] = new(
-            Name: "Regeneration",
-            Category: BuffCategory.Buff,
-            DefaultDuration: 300f,
-            Effects: new BuffEffect(HealthRegenPerSec: 2f)
-        ),
-
-        ["Swiftness"] = new(
-            Name: "Swiftness",
-            Category: BuffCategory.Buff,
-            DefaultDuration: 240f,
-            Effects: new BuffEffect(SpeedMultiplier: 0.25f)
-        ),
-
-        ["Ironskin"] = new(
-            Name: "Ironskin",
-            Category: BuffCategory.Buff,
-            DefaultDuration: 240f,
-            Effects: new BuffEffect(DefenseBonus: 8)
-        ),
-
-        ["ManaRegeneration"] = new(
-            Name: "Mana Regeneration",
-            Category: BuffCategory.Buff,
-            DefaultDuration: 120f,
-            Effects: new BuffEffect(ManaRegenPerSec: 2f)
-        ),
-
-        // ── Food buffs (same group, replace each other) ───────────
-        ["WellFed1"] = new(
-            Name: "Well Fed",
-            Category: BuffCategory.Buff,
-            DefaultDuration: 600f,
-            Effects: new BuffEffect(DefenseBonus: 2, SpeedMultiplier: 0.05f),
-            Group: "WellFed"
-        ),
-
-        ["WellFed2"] = new(
-            Name: "Plenty Satisfied",
-            Category: BuffCategory.Buff,
-            DefaultDuration: 720f,
-            Effects: new BuffEffect(DefenseBonus: 3, SpeedMultiplier: 0.075f),
-            Group: "WellFed"
-        ),
-
-        // ── Debuffs ───────────────────────────────────────────────
-        ["Poisoned"] = new(
-            Name: "Poisoned",
-            Category: BuffCategory.Debuff,
-            DefaultDuration: 10f,
-            Effects: new BuffEffect(DamagePerSec: 2f),
-            Cancelable: false
-        ),
-
-        ["OnFire"] = new(
-            Name: "On Fire!",
-            Category: BuffCategory.Debuff,
-            DefaultDuration: 5f,
-            Effects: new BuffEffect(DamagePerSec: 4f),
-            Cancelable: false
-        ),
-
-        ["BrokenArmor"] = new(
-            Name: "Broken Armor",
-            Category: BuffCategory.Debuff,
-            DefaultDuration: 10f,
-            Effects: new BuffEffect(DefenseBonus: -20),
-            Cancelable: false
-        ),
-
-        ["Slow"] = new(
-            Name: "Slow",
-            Category: BuffCategory.Debuff,
-            DefaultDuration: 10f,
-            Effects: new BuffEffect(SpeedMultiplier: -0.5f),
-            Cancelable: false
-        ),
-
-        ["PotionSickness"] = new(
-            Name: "Potion Sickness",
-            Category: BuffCategory.Debuff,
-            DefaultDuration: 60f,
-            Cancelable: false
-        ),
-    };
+        _data = registry;
+    }
 
     /// <summary>Look up buff data by ID.</summary>
-    public static BuffData Get(string id) => Data[id];
+    public static BuffData Get(string id)
+    {
+        if (_data != null && _data.TryGetValue(id, out var buff))
+            return buff;
+        return new BuffData("Unknown", BuffCategory.Buff, 0f);
+    }
 
     /// <summary>Check if a buff ID is registered.</summary>
-    public static bool Exists(string id) => Data.ContainsKey(id);
+    public static bool Exists(string id) =>
+        _data?.ContainsKey(id) ?? false;
 }

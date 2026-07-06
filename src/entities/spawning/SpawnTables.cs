@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.modding;
 
 namespace Terraria3D.entities.spawning;
 
@@ -18,62 +19,18 @@ public record SpawnPool(List<SpawnEntry> Entries)
 }
 
 /// <summary>
-/// Spawn pools keyed by biome + time-of-day. Each pool is a weighted list
-/// of entity type IDs. The spawn manager picks a random entity from the
-/// active pool when spawning.
+/// Spawn pools keyed by biome + time-of-day. Delegates to
+/// <see cref="ModLoader.Content"/> after mod loading.
 /// </summary>
 public static class SpawnTables
 {
-    public static readonly Dictionary<string, SpawnPool> Pools = new()
+    private static IReadOnlyDictionary<string, SpawnPool>? _pools;
+
+    /// <summary>Set by ModLoader after mod loading completes.</summary>
+    internal static void SetRegistry(IReadOnlyDictionary<string, SpawnPool> registry)
     {
-        ["ForestDay"] = new SpawnPool(
-            ("GreenSlime", 0.5f),
-            ("BlueSlime", 0.3f)
-        ),
-
-        ["ForestNight"] = new SpawnPool(
-            ("DemonEye", 0.4f),
-            ("GreenSlime", 0.3f),
-            ("BlueSlime", 0.3f)
-        ),
-
-        ["DesertDay"] = new SpawnPool(
-            ("GreenSlime", 0.5f),
-            ("BlueSlime", 0.3f)
-        ),
-
-        ["DesertNight"] = new SpawnPool(
-            ("DemonEye", 0.4f),
-            ("GreenSlime", 0.3f),
-            ("BlueSlime", 0.3f)
-        ),
-
-        ["SnowDay"] = new SpawnPool(
-            ("BlueSlime", 0.5f),
-            ("GreenSlime", 0.3f)
-        ),
-
-        ["SnowNight"] = new SpawnPool(
-            ("DemonEye", 0.4f),
-            ("BlueSlime", 0.4f)
-        ),
-
-        ["JungleDay"] = new SpawnPool(
-            ("GreenSlime", 0.6f),
-            ("BlueSlime", 0.2f)
-        ),
-
-        ["JungleNight"] = new SpawnPool(
-            ("DemonEye", 0.3f),
-            ("GreenSlime", 0.4f),
-            ("BlueSlime", 0.3f)
-        ),
-
-        // Default fallback used when no specific pool matches
-        ["Default"] = new SpawnPool(
-            ("GreenSlime", 1.0f)
-        ),
-    };
+        _pools = registry;
+    }
 
     /// <summary>
     /// Returns the spawn pool for the current biome + time combination.
@@ -81,9 +38,13 @@ public static class SpawnTables
     /// </summary>
     public static SpawnPool GetPool(string biome, bool isNight, int depth)
     {
-        // Future: check depth for cavern pool
         string key = biome + (isNight ? "Night" : "Day");
-        return Pools.GetValueOrDefault(key, Pools["Default"]);
+        if (_pools != null && _pools.TryGetValue(key, out var pool))
+            return pool;
+        if (_pools != null && _pools.TryGetValue("Default", out var defaultPool))
+            return defaultPool;
+        // Hard fallback (pre-initialization or missing Default)
+        return new SpawnPool(("GreenSlime", 1.0f));
     }
 
     /// <summary>
@@ -105,6 +66,8 @@ public static class SpawnTables
         }
 
         // Fallback: return first entry
-        return pool.Entries[0].EntityId;
+        return pool.Entries.Count > 0
+            ? pool.Entries[0].EntityId
+            : "GreenSlime";
     }
 }

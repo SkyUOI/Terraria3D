@@ -1,5 +1,6 @@
 using Godot;
 using Terraria3D.achievements;
+using Terraria3D.modding;
 
 namespace Terraria3D.ui.start_game;
 
@@ -45,6 +46,10 @@ public partial class StubPanel : Control
         // Populate achievement list for the AchievementsPanel
         if (Name == "AchievementsPanel")
             BuildAchievementList();
+
+        // Populate mod list for the WorkshopPanel (repurposed for mod management)
+        if (Name == "WorkshopPanel")
+            BuildModList();
     }
 
     private void BuildAchievementList()
@@ -126,6 +131,202 @@ public partial class StubPanel : Control
     private void OnBackPressed()
     {
         UIManager.GoBack();
+    }
+
+    private void BuildModList()
+    {
+        var panelContainer = GetNodeOrNull<PanelContainer>("PanelContainer");
+        var panel = panelContainer?.GetNodeOrNull<Panel>("Panel");
+        var vbox = panel?.GetNodeOrNull<VBoxContainer>("VBoxContainer");
+        if (vbox == null) return;
+
+        // Remove any placeholder message
+        var message = vbox.GetNodeOrNull<Label>("MessageLabel");
+        message?.QueueFree();
+
+        // ── Title ───────────────────────────────────────────────────
+        var title = new Label
+        {
+            Text = "Mods",
+            HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        title.AddThemeFontSizeOverride("font_size", 24);
+        vbox.AddChild(title);
+
+        // ── Button row ──────────────────────────────────────────────
+        var buttonRow = new HBoxContainer();
+        buttonRow.AddThemeConstantOverride("separation", 8);
+        buttonRow.Alignment = BoxContainer.AlignmentMode.Center;
+
+        var reloadBtn = new Button { Text = "Reload Mods" };
+        reloadBtn.Pressed += () =>
+        {
+            GD.Print("[ModMenu] Reloading mods...");
+            ModLoader.UnloadAll();
+            ModLoader.Initialize();
+            // Rebuild: remove list, keep title/buttons, then rebuild
+            RebuildModListContent(vbox, buttonRow);
+        };
+        buttonRow.AddChild(reloadBtn);
+
+        vbox.AddChild(buttonRow);
+        vbox.AddChild(new HSeparator());
+
+        // ── Mod list ────────────────────────────────────────────────
+        RebuildModListContent(vbox, buttonRow);
+
+        // Move BackButton to the end
+        if (BackButton != null)
+            vbox.MoveChild(BackButton, vbox.GetChildCount());
+    }
+
+    private void RebuildModListContent(VBoxContainer vbox, HBoxContainer buttonRow)
+    {
+        // Remove old scroll list (not the title, button row, separator, or BackButton)
+        for (int i = vbox.GetChildCount() - 1; i >= 0; i--)
+        {
+            var child = vbox.GetChild(i);
+            if (child != vbox.GetChild(0)       // title
+                && child != buttonRow             // button row
+                && child != vbox.GetChild(2)      // separator
+                && child != BackButton)
+            {
+                child.QueueFree();
+            }
+        }
+
+        var scroll = new ScrollContainer
+        {
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        };
+        var list = new VBoxContainer();
+        list.AddThemeConstantOverride("separation", 4);
+        scroll.AddChild(list);
+
+        var modDirs = ModLoader.DiscoverModDirectories();
+        if (modDirs.Count == 0)
+        {
+            var noMods = new Label
+            {
+                Text = "No mods found.\n\nPlace mod folders in the Mods/ directory\nnext to the game executable.",
+                HorizontalAlignment = HorizontalAlignment.Center,
+            };
+            noMods.AddThemeColorOverride("font_color", new Color(0.6f, 0.6f, 0.6f));
+            list.AddChild(noMods);
+        }
+        else
+        {
+            foreach (var dir in modDirs)
+            {
+                var manifest = ModLoader.ReadManifest(dir);
+                if (manifest == null) continue;
+
+                var row = CreateModListRow(manifest, dir);
+                list.AddChild(row);
+            }
+        }
+
+        vbox.AddChild(scroll);
+    }
+
+    private HBoxContainer CreateModListRow(ModManifest manifest, string modDir)
+    {
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 8);
+
+        // Enable checkbox
+        var checkbox = new CheckBox();
+        checkbox.ButtonPressed = true; // default enabled
+        row.AddChild(checkbox);
+
+        // Mod name
+        var nameLabel = new Label
+        {
+            Text = manifest.DisplayName,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        };
+        row.AddChild(nameLabel);
+
+        // Version
+        var versionLabel = new Label
+        {
+            Text = manifest.DisplayVersion ?? manifest.Version,
+        };
+        versionLabel.AddThemeColorOverride("font_color", new Color(0.6f, 0.6f, 0.6f));
+        row.AddChild(versionLabel);
+
+        // Author
+        var authorLabel = new Label
+        {
+            Text = manifest.Author,
+        };
+        authorLabel.AddThemeColorOverride("font_color", new Color(0.5f, 0.5f, 0.5f));
+        row.AddChild(authorLabel);
+
+        // Info button
+        var infoBtn = new Button { Text = "?" };
+        infoBtn.Pressed += () => ShowModInfoDialog(manifest, modDir);
+        row.AddChild(infoBtn);
+
+        return row;
+    }
+
+    private void ShowModInfoDialog(ModManifest manifest, string modDir)
+    {
+        var dialog = new AcceptDialog
+        {
+            Title = manifest.DisplayName,
+            Size = new Vector2I(500, 400),
+        };
+
+        var content = new VBoxContainer();
+        content.AddThemeConstantOverride("separation", 6);
+
+        content.AddChild(new Label { Text = $"Name: {manifest.Name}" });
+        content.AddChild(new Label { Text = $"Display Name: {manifest.DisplayName}" });
+        content.AddChild(new Label { Text = $"Version: {manifest.DisplayVersion ?? manifest.Version}" });
+        content.AddChild(new Label { Text = $"Author: {manifest.Author}" });
+        content.AddChild(new Label { Text = $"Description: {manifest.Description}" });
+
+        if (!string.IsNullOrEmpty(manifest.Homepage))
+            content.AddChild(new Label { Text = $"Homepage: {manifest.Homepage}" });
+
+        content.AddChild(new HSeparator());
+
+        // Dependencies
+        if (manifest.Dependencies is { Length: > 0 })
+        {
+            content.AddChild(new Label { Text = "Dependencies:" });
+            foreach (var dep in manifest.Dependencies)
+            {
+                content.AddChild(new Label
+                {
+                    Text = $"  • {dep.Name} {dep.Version ?? ""}",
+                });
+            }
+        }
+        else
+        {
+            content.AddChild(new Label { Text = "Dependencies: None" });
+        }
+
+        // Conflicts
+        if (manifest.Conflicts is { Length: > 0 })
+        {
+            content.AddChild(new Label { Text = "Conflicts with:" });
+            foreach (var conflict in manifest.Conflicts)
+            {
+                content.AddChild(new Label
+                {
+                    Text = $"  • {conflict.Name}",
+                });
+            }
+        }
+
+        dialog.AddChild(content);
+        AddChild(dialog);
+        dialog.PopupCentered();
     }
 
     private void OnBackHover(Button btn, bool entered)

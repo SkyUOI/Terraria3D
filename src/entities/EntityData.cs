@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Terraria3D.modding;
 
 namespace Terraria3D.entities;
 
@@ -33,66 +34,33 @@ public record EntityType(
 );
 
 /// <summary>
-/// Single entry point for entity type queries. One line per entity type —
-/// add new entries here when adding new mobs. The string key is the internal
-/// ID used everywhere (scene filenames, save data, spawn tables).
+/// Single entry point for entity type queries. Delegates to
+/// <see cref="ModLoader.Content"/> after mod loading.
 /// </summary>
 public static class EntityRegistry
 {
-    public static readonly Dictionary<string, EntityType> Types = new()
+    private static IReadOnlyDictionary<string, EntityType>? _types;
+
+    /// <summary>Set by ModLoader after mod loading completes.</summary>
+    internal static void SetRegistry(IReadOnlyDictionary<string, EntityType> registry)
     {
-        ["GreenSlime"] = new(
-            DisplayName: "Green Slime",
-            Category: EntityCategory.Enemy,
-            BaseHealth: 50,
-            Defense: 2,
-            MoveSpeed: 1.5f,
-            KnockbackResistance: 0.3f,
-            IsFlying: false,
-            ContactDamage: 7,
-            AggroRange: 12.0f,
-            SpawnBiomes: ["Forest", "Desert", "Snow", "Jungle"],
-            MinSpawnDepth: 0,
-            MaxSpawnDepth: 200,
-            MaxSpawnCount: 5
-        ),
-
-        ["BlueSlime"] = new(
-            DisplayName: "Blue Slime",
-            Category: EntityCategory.Enemy,
-            BaseHealth: 75,
-            Defense: 4,
-            MoveSpeed: 1.7f,
-            KnockbackResistance: 0.4f,
-            IsFlying: false,
-            ContactDamage: 10,
-            AggroRange: 14.0f,
-            SpawnBiomes: ["Forest", "Desert", "Snow", "Jungle"],
-            MinSpawnDepth: 0,
-            MaxSpawnDepth: 200,
-            MaxSpawnCount: 3
-        ),
-
-        ["DemonEye"] = new(
-            DisplayName: "Demon Eye",
-            Category: EntityCategory.Enemy,
-            BaseHealth: 60,
-            Defense: 2,
-            MoveSpeed: 3.0f,
-            KnockbackResistance: 0.2f,
-            IsFlying: true,
-            ContactDamage: 8,
-            AggroRange: 20.0f,
-            SpawnBiomes: ["Forest", "Desert", "Snow", "Jungle"],
-            MinSpawnDepth: 0,
-            MaxSpawnDepth: 200,
-            MaxSpawnCount: 3
-        ),
-    };
+        _types = registry;
+    }
 
     /// <summary>Look up entity metadata by its string ID.</summary>
-    public static EntityType Get(string id) => Types[id];
+    public static EntityType Get(string id)
+    {
+        if (_types != null && _types.TryGetValue(id, out var type))
+            return type;
+        return new EntityType(
+            "Unknown", EntityCategory.Enemy,
+            BaseHealth: 1, Defense: 0, MoveSpeed: 1f,
+            KnockbackResistance: 0f, IsFlying: false, ContactDamage: 0,
+            AggroRange: 0f, SpawnBiomes: [], MinSpawnDepth: 0,
+            MaxSpawnDepth: 0, MaxSpawnCount: 0);
+    }
 
     /// <summary>Check whether a type ID is registered.</summary>
-    public static bool Exists(string id) => Types.ContainsKey(id);
+    public static bool Exists(string id) =>
+        _types?.ContainsKey(id) ?? false;
 }

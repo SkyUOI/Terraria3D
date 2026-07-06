@@ -181,11 +181,18 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     {
         GD.Print($"[Entity] {TypeId} died");
 
+        // Hook: notify mods before loot drops
+        modding.hooks.HookManager.Fire("OnPreKill", this);
+
         // Trigger first-kill achievement
         AchievementManager.Unlock("FIRST_KILL");
 
         if (Loot != null && DroppedItemScene != null && Player != null)
         {
+            // Hook: allow mods to modify loot table
+            var lootList = new System.Collections.Generic.List<components.LootEntry>(Loot.LootTable);
+            modding.hooks.HookManager.Fire("ModifyLoot", this, lootList);
+
             var drops = Loot.Roll();
             foreach (var (itemId, amount) in drops)
             {
@@ -200,6 +207,9 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
                 GD.Print($"[Entity] {TypeId} dropped {amount}x {itemId}");
             }
         }
+
+        // Hook: notify mods after death processing
+        modding.hooks.HookManager.Fire("OnKill", this);
 
         QueueFree();
     }

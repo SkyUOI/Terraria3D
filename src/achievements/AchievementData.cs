@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Terraria3D.modding;
 
 namespace Terraria3D.achievements;
 
@@ -17,52 +18,22 @@ public record AchievementData(
     string Description
 );
 
+/// <summary>
+/// Central achievement registry. Delegates to <see cref="ModLoader.Content"/>
+/// after mod loading.
+/// </summary>
 public static class AchievementRegistry
 {
-    public static readonly Dictionary<string, AchievementData> Data = new()
+    private static IReadOnlyDictionary<string, AchievementData>? _data;
+
+    /// <summary>Set by ModLoader after mod loading completes.</summary>
+    internal static void SetRegistry(IReadOnlyDictionary<string, AchievementData> registry)
     {
-        ["FIRST_KILL"] = new(
-            Name: "First Blood",
-            Category: AchievementCategory.Slayer,
-            Description: "Defeat your first enemy."
-        ),
+        _data = registry;
+    }
 
-        ["TIMBER"] = new(
-            Name: "Timber!!",
-            Category: AchievementCategory.Collector,
-            Description: "Chop down your first tree."
-        ),
-
-        ["BENCHED"] = new(
-            Name: "Benched",
-            Category: AchievementCategory.Collector,
-            Description: "Craft your first work bench."
-        ),
-
-        ["YOU_CAN_DO_IT"] = new(
-            Name: "You Can Do It!",
-            Category: AchievementCategory.Slayer,
-            Description: "Survive your first full night."
-        ),
-
-        ["EYE_ON_YOU"] = new(
-            Name: "Eye on You",
-            Category: AchievementCategory.Challenger,
-            Description: "Defeat the Eye of Cthulhu."
-        ),
-
-        ["STILL_HUNGRY"] = new(
-            Name: "Still Hungry",
-            Category: AchievementCategory.Challenger,
-            Description: "Defeat the Wall of Flesh."
-        ),
-
-        ["CHAMPION_OF_TERRARIA"] = new(
-            Name: "Champion of Terraria",
-            Category: AchievementCategory.Challenger,
-            Description: "Defeat the Moon Lord."
-        ),
-    };
+    public static IReadOnlyDictionary<string, AchievementData> Data =>
+        _data ?? new Dictionary<string, AchievementData>();
 
     public static string CategoryName(AchievementCategory cat) => cat switch
     {
@@ -74,5 +45,5 @@ public static class AchievementRegistry
     };
 
     public static AchievementData? Get(string id) =>
-        Data.TryGetValue(id, out var value) ? value : null;
+        _data != null && _data.TryGetValue(id, out var value) ? value : null;
 }

@@ -1,7 +1,7 @@
 using System;
-using System.ComponentModel.DataAnnotations;
 using Godot;
 using Terraria3D;
+using Terraria3D.modding.hooks;
 
 partial class Generator : VoxelGeneratorScript
 {
@@ -60,7 +60,7 @@ partial class Generator : VoxelGeneratorScript
                 if (stoneTop >= 0)
                 {
                     outBuffer.FillArea(
-                        (ulong)Blocks.Model(BlockType.Stone),
+                        (ulong)Blocks.Model("Stone"),
                         new Vector3I(i, 0, j),
                         new Vector3I(i + 1, stoneTop + 1, j + 1),
                         (uint)VoxelBuffer.ChannelId.ChannelType
@@ -83,6 +83,9 @@ partial class Generator : VoxelGeneratorScript
                 }
             }
         }
+
+        // Hook: allow mods to modify generated terrain
+        HookManager.Fire("ModifyChunk", outBuffer, originInVoxels, lod);
     }
 
     public static int ConvertNoiseToHeight(float noise)

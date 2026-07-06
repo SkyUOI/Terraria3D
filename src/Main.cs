@@ -7,6 +7,7 @@ using Terraria3D.achievements;
 using System.Text.Json.Serialization;
 using System.Linq;
 using System.Threading.Tasks;
+using Terraria3D.modding;
 using Terraria3D.ui.main_game_ui;
 
 namespace Terraria3D;
@@ -97,10 +98,11 @@ public partial class Main : Node3D
 
     public override void _Ready()
     {
-        // if (OS.HasFeature("editor"))
-        // {
-        // }
         base._Ready();
+
+        // Initialize mod system before anything else
+        ModLoader.Initialize();
+        WireRegistries();
 
         // Load player data if a player was selected from start screen
         if (!string.IsNullOrEmpty(SelectedPlayerName))
@@ -114,6 +116,33 @@ public partial class Main : Node3D
         AchievementManager.Load();
         WorldFile.LoadOrCreate(_worldPath, this);
         MainGameUi.InventoryUI.Player = Player;
+    }
+
+    /// <summary>
+    /// Connect static registry proxies to the frozen ContentRegistry
+    /// after mod loading completes.
+    /// </summary>
+    private static void WireRegistries()
+    {
+        var content = ModLoader.Content;
+
+        Blocks.SetRegistry(content.Blocks);
+        items.ItemRegistry.SetRegistry(content.Items);
+        entities.EntityRegistry.SetRegistry(content.Entities);
+        buffs.BuffRegistry.SetRegistry(content.Buffs);
+        achievements.AchievementRegistry.SetRegistry(content.Achievements);
+        BiomeRegistry.SetRegistry(content.Biomes);
+        entities.spawning.SpawnTables.SetRegistry(content.SpawnPools);
+
+        // Set biome priority order from the ContentRegistry (mods may have added biomes)
+        var priorityBiomes = new List<string>();
+        foreach (var (id, info) in content.Biomes)
+        {
+            if (id != "Forest")
+                priorityBiomes.Add(id);
+        }
+        priorityBiomes.Add("Forest");
+        BiomeRegistry.PriorityOrder = priorityBiomes.ToArray();
     }
 
     public override void _Process(double delta)

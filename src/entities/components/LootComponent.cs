@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.modding;
 
 namespace Terraria3D.entities.components;
 
@@ -21,16 +22,17 @@ public partial class LootComponent : Node
     public LootEntry[] LootTable { get; set; } = [];
 
     /// <summary>
-    /// Default loot table for known entity types. Called by SpawnManager
-    /// to populate the loot table when an entity is spawned.
+    /// Default loot table for known entity types. Delegates to the
+    /// ContentRegistry loot tables set up during mod loading.
+    /// Called by SpawnManager to populate the loot table when an entity is spawned.
     /// </summary>
-    public static LootEntry[] GetDefaultTable(string entityId) => entityId switch
+    public static LootEntry[] GetDefaultTable(string entityId)
     {
-        "GreenSlime" => [new LootEntry("Gel", 1.0f, 1, 3)],
-        "BlueSlime"  => [new LootEntry("Gel", 1.0f, 2, 5)],
-        "DemonEye"   => [new LootEntry("Gel", 0.5f, 1, 2)],
-        _ => []
-    };
+        var tables = ModLoader.Content.LootTables;
+        if (tables.TryGetValue(entityId, out var entries))
+            return entries;
+        return [];
+    }
 
     /// <summary>
     /// Roll the drop table and return the IDs of items that dropped.

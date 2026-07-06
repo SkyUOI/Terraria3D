@@ -13,7 +13,8 @@ public partial class UIManager : Node
         Credits,
         Multiplayer,
         Achievements,
-        Workshop,
+        Workshop,  // repurposed for mod management
+        ModInfo,   // individual mod detail view
     }
 
     private readonly List<MenuPanel> _history = new() { MenuPanel.Main };

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.modding;
 
 namespace Terraria3D;
 
@@ -16,15 +17,6 @@ public enum DepthLayer
     Underworld,
 }
 
-/// <summary>Biome type identifiers used for terrain generation and spawning.</summary>
-public enum BiomeType
-{
-    Forest,
-    Desert,
-    Snow,
-    Jungle,
-}
-
 /// <summary>
 /// Data-driven biome definition. Determines surface blocks, terrain shape,
 /// noise thresholds for world generation, and the minimum number of
@@ -32,9 +24,9 @@ public enum BiomeType
 /// </summary>
 public record BiomeInfo(
     string Name,
-    BlockType SurfaceBlock,
-    BlockType SubsurfaceBlock,
-    BlockType UndergroundBlock,
+    string SurfaceBlock,
+    string SubsurfaceBlock,
+    string UndergroundBlock,
     float HeightMultiplier,
     float BaseHeightOffset,
     float TempThreshold,
@@ -48,65 +40,25 @@ public record BiomeInfo(
 );
 
 /// <summary>
-/// Registry of all biome definitions. Follows the same pattern as
-/// <see cref="Blocks.Registry"/> and <see cref="entities.EntityRegistry"/>.
+/// Registry of all biome definitions. Delegates to
+/// <see cref="ModLoader.Content"/> after mod loading.
 /// </summary>
 public static class BiomeRegistry
 {
-    public static readonly Dictionary<BiomeType, BiomeInfo> Data = new()
+    private static IReadOnlyDictionary<string, BiomeInfo>? _data;
+
+    /// <summary>Set by ModLoader after mod loading completes.</summary>
+    internal static void SetRegistry(IReadOnlyDictionary<string, BiomeInfo> registry)
     {
-        [BiomeType.Forest] = new(
-            Name: "Forest",
-            SurfaceBlock: BlockType.Grass,
-            SubsurfaceBlock: BlockType.Dirt,
-            UndergroundBlock: BlockType.Stone,
-            HeightMultiplier: 1.0f,
-            BaseHeightOffset: 0f,
-            TempThreshold: 0f,
-            HumidThreshold: 0f,
-            BlockThreshold: 0        // default — always active
-        ),
+        _data = registry;
+    }
 
-        [BiomeType.Desert] = new(
-            Name: "Desert",
-            SurfaceBlock: BlockType.Sand,
-            SubsurfaceBlock: BlockType.Sandstone,
-            UndergroundBlock: BlockType.Sandstone,
-            HeightMultiplier: 0.7f,
-            BaseHeightOffset: -5f,
-            TempThreshold: 0.35f,
-            HumidThreshold: -0.1f,
-            BlockThreshold: 100      // at least 100 desert blocks
-        ),
-
-        [BiomeType.Snow] = new(
-            Name: "Snow",
-            SurfaceBlock: BlockType.Snow,
-            SubsurfaceBlock: BlockType.Ice,
-            UndergroundBlock: BlockType.Ice,
-            HeightMultiplier: 1.2f,
-            BaseHeightOffset: 10f,
-            TempThreshold: -0.35f,
-            HumidThreshold: 0f,
-            BlockThreshold: 150      // at least 150 snow/ice blocks
-        ),
-
-        [BiomeType.Jungle] = new(
-            Name: "Jungle",
-            SurfaceBlock: BlockType.Mud,
-            SubsurfaceBlock: BlockType.Mud,
-            UndergroundBlock: BlockType.Mud,
-            HeightMultiplier: 1.0f,
-            BaseHeightOffset: 2f,
-            TempThreshold: 0.1f,
-            HumidThreshold: 0.3f,
-            BlockThreshold: 80       // at least 80 jungle blocks
-        ),
-    };
+    public static IReadOnlyDictionary<string, BiomeInfo> Data =>
+        _data ?? new Dictionary<string, BiomeInfo>();
 
     /// <summary>Priority order for biome resolution (first to reach threshold wins).</summary>
-    public static readonly BiomeType[] PriorityOrder =
-        [BiomeType.Desert, BiomeType.Snow, BiomeType.Jungle, BiomeType.Forest];
+    public static string[] PriorityOrder { get; internal set; } =
+        ["Desert", "Snow", "Jungle", "Forest"];
 }
 
 /// <summary>
@@ -151,27 +103,28 @@ public static class BiomeDetector
     /// Resolve which biome to generate at a given world XZ position using
     /// temperature and humidity noise. Biomes are checked in priority order
     /// — first match wins. Forest is the default fallback.
+    /// Returns the biome ID string (e.g. "Forest", "Desert").
     /// Used by <see cref="Generator"/> during chunk generation.
     /// </summary>
-    public static BiomeType GetGenerationBiome(float worldX, float worldZ)
+    public static string GetGenerationBiome(float worldX, float worldZ)
     {
         float temp = TemperatureNoise.GetNoise2D(worldX, worldZ);
         float humid = HumidityNoise.GetNoise2D(worldX, worldZ);
 
         // Desert: hot and dry
         if (temp > 0.35f && humid < -0.1f)
-            return BiomeType.Desert;
+            return "Desert";
 
         // Snow: cold
         if (temp < -0.35f)
-            return BiomeType.Snow;
+            return "Snow";
 
         // Jungle: warm and wet
         if (temp > 0.1f && humid > 0.3f)
-            return BiomeType.Jungle;
+            return "Jungle";
 
         // Default: Forest
-        return BiomeType.Forest;
+        return "Forest";
     }
 
     // ── Runtime biome detection (block-counting) ──────────────────────
@@ -187,7 +140,7 @@ public static class BiomeDetector
     /// <param name="voxelTool">VoxelTool obtained from the VoxelTerrain.</param>
     /// <param name="scanRadiusXZ">Half-size of the scan area in X and Z (default 16 → 33×33 buffer).</param>
     /// <param name="scanRadiusY">Half-size of the scan area in Y (default 8 → 17-tall buffer).</param>
-    public static BiomeType GetBiome(
+    public static string GetBiome(
         Vector3I voxelCenter,
         VoxelTool voxelTool,
         int scanRadiusXZ = 16,
@@ -204,7 +157,6 @@ public static class BiomeDetector
         buffer.Create(bufSize.X, bufSize.Y, bufSize.Z);
 
         // Copy terrain voxels into the local buffer (type channel only)
-        // Type-channel bit = 1 << CHANNEL_TYPE (which is 0), i.e. bit 0 = 1
         voxelTool.Copy(
             bufOrigin,
             buffer,
@@ -220,9 +172,9 @@ public static class BiomeDetector
     /// Scan a <see cref="VoxelBuffer"/> and count how many blocks belong
     /// to each biome, based on each block type's <see cref="BlockInfo.BiomeAffiliation"/>.
     /// </summary>
-    public static Dictionary<BiomeType, int> CountBiomeBlocks(VoxelBuffer buffer)
+    public static Dictionary<string, int> CountBiomeBlocks(VoxelBuffer buffer)
     {
-        var counts = new Dictionary<BiomeType, int>();
+        var counts = new Dictionary<string, int>();
         var size = buffer.GetSize();
         uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
 
@@ -233,12 +185,12 @@ public static class BiomeDetector
                 for (int x = 0; x < size.X; ++x)
                 {
                     int modelIndex = (int)buffer.GetVoxel(x, y, z, channel);
-                    var blockType = BlockTypeFromModel(modelIndex);
-                    var affiliation = Blocks.Info(blockType).BiomeAffiliation;
+                    var blockId = BlockIdFromModel(modelIndex);
+                    var affiliation = Blocks.Info(blockId).BiomeAffiliation;
                     if (affiliation != null)
                     {
-                        counts.TryGetValue(affiliation.Value, out int current);
-                        counts[affiliation.Value] = current + 1;
+                        counts.TryGetValue(affiliation, out int current);
+                        counts[affiliation] = current + 1;
                     }
                 }
             }
@@ -253,32 +205,46 @@ public static class BiomeDetector
     /// exceeds its <see cref="BiomeInfo.BlockThreshold"/>. Forest (threshold 0)
     /// always matches as a fallback.
     /// </summary>
-    public static BiomeType ResolveFromCounts(Dictionary<BiomeType, int> counts)
+    public static string ResolveFromCounts(Dictionary<string, int> counts)
     {
         foreach (var biome in BiomeRegistry.PriorityOrder)
         {
-            int threshold = BiomeRegistry.Data[biome].BlockThreshold;
+            if (!BiomeRegistry.Data.TryGetValue(biome, out var info))
+                continue;
+            int threshold = info.BlockThreshold;
             int count = counts.GetValueOrDefault(biome, 0);
             if (count >= threshold)
                 return biome;
         }
 
-        return BiomeType.Forest;
+        return "Forest";
     }
 
     /// <summary>
-    /// Map a voxel model index back to a <see cref="BlockType"/>.
-    /// Uses a simple linear scan of all registered block types — acceptable
-    /// because the registry is small (~10 entries).
+    /// Map a voxel model index back to a block ID string.
+    /// Uses a linear scan of all registered blocks — acceptable
+    /// because the registry is small.
     /// </summary>
-    private static BlockType BlockTypeFromModel(int modelIndex)
+    private static string BlockIdFromModel(int modelIndex)
     {
-        foreach (var kv in Blocks.Registry)
+        foreach (var kv in BiomeRegistry.Data)
         {
             if (Blocks.Model(kv.Key) == modelIndex)
                 return kv.Key;
         }
-        return BlockType.Air;
+        // Also check Blocks directly for blocks not associated with any biome
+        foreach (var kv in BiomeRegistry.Data)
+        {
+            // Try all known block IDs from the biome's block references
+            var info = kv.Value;
+            if (Blocks.Model(info.SurfaceBlock) == modelIndex)
+                return info.SurfaceBlock;
+            if (Blocks.Model(info.SubsurfaceBlock) == modelIndex)
+                return info.SubsurfaceBlock;
+            if (Blocks.Model(info.UndergroundBlock) == modelIndex)
+                return info.UndergroundBlock;
+        }
+        return "Air";
     }
 
     // ── Depth & surface utilities ─────────────────────────────────────

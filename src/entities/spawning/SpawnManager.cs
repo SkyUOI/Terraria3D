@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 using Terraria3D.entities.components;
+using Terraria3D.modding.hooks;
 
 namespace Terraria3D.entities.spawning;
 
@@ -133,7 +134,7 @@ public partial class SpawnManager : Node3D
             var depthLayer = BiomeDetector.GetDepthLayer(voxelCenter.Y, surfaceHeight);
 
             var pool = SpawnTables.GetPool(
-                biome.ToString(), Main.IsNight, (int)depthLayer);
+                biome, Main.IsNight, (int)depthLayer);
             string typeId = SpawnTables.PickRandom(pool);
 
             if (!CanSpawnType(typeId)) continue;
@@ -219,6 +220,9 @@ public partial class SpawnManager : Node3D
 
         EntitiesContainer.AddChild(instance);
         _activeEntities.Add(instance);
+
+        // Hook: notify mods of entity spawn
+        HookManager.Fire("OnSpawn", instance);
 
         GD.Print($"[SpawnManager] Spawned {typeId} at {position}");
     }

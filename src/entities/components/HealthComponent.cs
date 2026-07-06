@@ -69,6 +69,12 @@ public partial class HealthComponent : Node
         if (IsInvincible || IsDead)
             return false;
 
+        // Hook: allow mods to modify entity damage
+        var owner = GetParent();
+        if (owner is Entity entity)
+            amount = modding.hooks.HookManager.FireWithReturn<int>(
+                "ModifyEntityDamage", entity, amount, type, amount);
+
         int actualDamage = DamageCalculator.Calculate(amount, type, Defense, KnockbackResistance);
         float actualKnockback = DamageCalculator.Knockback(knockbackForce, KnockbackResistance);
 

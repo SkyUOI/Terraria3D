@@ -179,7 +179,10 @@ def check_dependency(name: str, install_hint: str = "") -> None:
     """Ensure a CLI tool is on PATH; print an error and exit if not."""
     if shutil.which(name) is None:
         hint = f" ({install_hint})" if install_hint else ""
-        print(f"\033[1;31mError:\033[0m '{name}' not found on PATH.{hint}", file=sys.stderr)
+        print(
+            f"\033[1;31mError:\033[0m '{name}' not found on PATH.{hint}",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
 
@@ -242,7 +245,10 @@ def load_lock(lock_path: Path) -> dict[str, dict[str, str]]:
     try:
         data = json.loads(lock_path.read_text())
     except json.JSONDecodeError as exc:
-        print(f"\033[1;31mError:\033[0m Invalid JSON in {lock_path}: {exc}", file=sys.stderr)
+        print(
+            f"\033[1;31mError:\033[0m Invalid JSON in {lock_path}: {exc}",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     for key in (KEY_GODOT, KEY_VOXEL):
@@ -266,7 +272,11 @@ def load_lock(lock_path: Path) -> dict[str, dict[str, str]]:
                 file=sys.stderr,
             )
             sys.exit(1)
-        if "hash" not in entry or not isinstance(entry["hash"], str) or len(entry["hash"]) != 40:
+        if (
+            "hash" not in entry
+            or not isinstance(entry["hash"], str)
+            or len(entry["hash"]) != 40
+        ):
             print(
                 f"\033[1;31mError:\033[0m Lock file key '{key}' has invalid 'hash' "
                 f"(expected 40-char commit SHA).",
@@ -317,13 +327,19 @@ def _shallow_clone(target: Path, source: str, hash_: str, label: str) -> None:
     """
     target.mkdir(parents=True, exist_ok=True)
     run(f"git init {target}", desc=f"Initializing {label} repo")
-    run(f"git remote add origin {source}", cwd=target, desc=f"Adding remote for {label}")
+    run(
+        f"git remote add origin {source}", cwd=target, desc=f"Adding remote for {label}"
+    )
     run(
         f"git fetch origin {hash_} --depth=1",
         cwd=target,
         desc=f"Fetching {label} @ {hash_[:8]} (shallow)",
     )
-    run(f"git checkout FETCH_HEAD", cwd=target, desc=f"Checking out {label} @ {hash_[:8]}")
+    run(
+        f"git checkout FETCH_HEAD",
+        cwd=target,
+        desc=f"Checking out {label} @ {hash_[:8]}",
+    )
 
 
 def _shallow_fetch(target: Path, hash_: str, label: str) -> None:
@@ -333,7 +349,11 @@ def _shallow_fetch(target: Path, hash_: str, label: str) -> None:
         cwd=target,
         desc=f"Fetching {label} @ {hash_[:8]} (shallow)",
     )
-    run(f"git checkout FETCH_HEAD", cwd=target, desc=f"Checking out {label} @ {hash_[:8]}")
+    run(
+        f"git checkout FETCH_HEAD",
+        cwd=target,
+        desc=f"Checking out {label} @ {hash_[:8]}",
+    )
 
 
 def clone_repos(target: Path, lock: dict[str, dict[str, str]]) -> None:
@@ -518,7 +538,9 @@ def clean_build(target: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def run_editor(target: Path, platform: PlatformConfig, extra_args: Optional[List[str]] = None) -> None:
+def run_editor(
+    target: Path, platform: PlatformConfig, extra_args: Optional[List[str]] = None
+) -> None:
     """Launch the compiled Godot editor."""
     editor_bin = target / platform.editor_binary
     if not editor_bin.exists():
@@ -610,7 +632,9 @@ def main() -> None:
 
     # Remaining commands need the full toolchain
     check_dependency("scons", "Install scons: pip install scons")
-    check_dependency("dotnet", "Install .NET SDK: https://dotnet.microsoft.com/download")
+    check_dependency(
+        "dotnet", "Install .NET SDK: https://dotnet.microsoft.com/download"
+    )
 
     if command == "setup":
         lock = load_lock(lock_path)

@@ -33,4 +33,3 @@ for rect in packer.rect_list():
     atlas.paste(img, (x, y))
 
 atlas.save(ATLAS_FILE)
-

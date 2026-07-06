@@ -52,9 +52,9 @@ def pack_mod(mod_dir: Path, output_dir: Path) -> Path:
     include_patterns = [
         "manifest.json",
         f"{name}.dll",
-        f"{name}.pdb",       # optional debug symbols
-        "icon.png",           # optional
-        "Resources/",         # optional
+        f"{name}.pdb",  # optional debug symbols
+        "icon.png",  # optional
+        "Resources/",  # optional
     ]
 
     with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -77,13 +77,20 @@ def pack_mod(mod_dir: Path, output_dir: Path) -> Path:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Pack a Terraria3D mod directory into a .tmod archive.")
+        description="Pack a Terraria3D mod directory into a .tmod archive."
+    )
     parser.add_argument(
-        "mod_dir", type=Path,
-        help="Path to the mod directory containing manifest.json and the mod DLL.")
+        "mod_dir",
+        type=Path,
+        help="Path to the mod directory containing manifest.json and the mod DLL.",
+    )
     parser.add_argument(
-        "--output", "-o", type=Path, default=Path.cwd(),
-        help="Output directory for the .tmod archive (default: current directory).")
+        "--output",
+        "-o",
+        type=Path,
+        default=Path.cwd(),
+        help="Output directory for the .tmod archive (default: current directory).",
+    )
     args = parser.parse_args()
 
     mod_dir = args.mod_dir.resolve()

@@ -10,12 +10,14 @@ public partial class Loading : Control
     public Godot.Collections.Array<Texture2D> TitleTextures { get; set; }
     [Export]
     public Godot.Collections.Array<Texture2D> TreeTextures { get; set; }
+    [Export]
+    public PackedScene NextScene;
 
     private const int ResMinNumber = 1;
     private const int ResMaxNumber = 10;
     private const int TitleMinNumber = 0;
     private const int TitleMaxNumber = 67;
-    private const string GameTitleTemplate = "Main.GameTitle.%d";
+    private const string GameTitleTemplate = "Main.GameTitle.{0}";
 
     [Export]
     public TextureRect BG { get; set; }
@@ -52,7 +54,7 @@ public partial class Loading : Control
 
     private void Next()
     {
-        GetTree().ChangeSceneToFile("res://src/ui/start_game/start_game.tscn");
+        GetTree().ChangeSceneToPacked(NextScene);
     }
 
     private void RandomTitle()

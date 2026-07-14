@@ -38,8 +38,9 @@ python specified_godot.py run
 
 | Command   | Description                                                                          |
 | :-------- | :----------------------------------------------------------------------------------- |
-| `setup`   | Clone both repos, checkout the locked commits, write `.gitignore`, compile (default) |
-| `update`  | Fetch remote, checkout locked commits, recompile                                     |
+| `setup`   | Clone both repos, checkout the locked commits, compile (default)                     |
+| `sync`    | Fetch remote, checkout locked commits, recompile                                     |
+| `update`  | Fetch latest commits, write new lock file, recompile                                 |
 | `compile` | Recompile only — skips all git operations                                            |
 | `run`     | Launch the compiled Godot editor                                                     |
 | `clean`   | Remove build artifacts (`scons --clean` + delete `bin/`)                             |
@@ -47,13 +48,13 @@ python specified_godot.py run
 
 **Options:**
 
-| Option                                | Default                          | Description                                       |
-| ------------------------------------- | -------------------------------- | ------------------------------------------------- |
-| `--path PATH`                         | `./terraria3d-specified-version` | Target directory for the Godot source tree        |
-| `--lock-file PATH`                    | `./specified_godot.lock`         | Path to the JSON lock file                        |
-| `--platform {linuxbsd,windows,macos}` | auto-detect                      | Target platform to build for                      |
-| `--jobs N`                            | auto-detect                      | Parallel compile jobs                             |
-| `--editor`                            | off                              | Pass `--editor` to the Godot binary (run command) |
+| Option                                | Default                  | Description                                                   |
+| ------------------------------------- | ------------------------ | ------------------------------------------------------------- |
+| `--path PATH`                         | `./specified_godot`      | Target directory for the Godot source tree                    |
+| `--lock-file PATH`                    | `./specified_godot.lock` | Path to the JSON lock file                                    |
+| `--platform {linuxbsd,windows,macos}` | auto-detect              | Target platform to build for                                  |
+| `--jobs N`                            | auto-detect              | Parallel compile jobs                                         |
+| `--ref REF`                           | latest HEAD              | Git ref to update to (tag, branch, commit; `update` command)  |
 
 **Lock file** (`specified_godot.lock`):
 
@@ -72,6 +73,6 @@ Pins the exact source URL and commit hash for both repos:
 }
 ```
 
-To upgrade to a newer commit, manually check it out in each repo, then run `python specified_godot.py lock` to record the new hashes.
+To upgrade to newer commits, use `python specified_godot.py update` to fetch the latest and recompile. To pin a specific version, use `--ref` (e.g. `--ref 4.4-stable`). For manual control, check out the desired commit in each repo, then run `python specified_godot.py lock` to record the new hashes.
 
 Made with ❤️ by the Terraria3D development team

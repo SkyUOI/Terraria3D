@@ -130,18 +130,7 @@ public abstract class Mod : IDisposable
     public T LoadResource<T>(string relativePath) where T : Resource
     {
         string fullPath = System.IO.Path.Combine(ModPath, "Resources", relativePath);
-        return GD.Load<T>(ToGodotPath(fullPath));
-    }
-
-    private static string ToGodotPath(string absolutePath)
-    {
-        string userRoot = ProjectSettings.GlobalizePath("user://");
-        if (absolutePath.StartsWith(userRoot))
-            return "user://" + absolutePath[userRoot.Length..];
-        string resRoot = ProjectSettings.GlobalizePath("res://");
-        if (absolutePath.StartsWith(resRoot))
-            return "res://" + absolutePath[resRoot.Length..];
-        return absolutePath;
+        return GD.Load<T>(ProjectSettings.LocalizePath(fullPath));
     }
 
     /// <summary>

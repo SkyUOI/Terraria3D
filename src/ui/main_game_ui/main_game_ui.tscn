@@ -31,9 +31,9 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_2c7pp")
+InventoryUI = NodePath("InventoryUI")
 Hearts = NodePath("Hearts")
 Stars = NodePath("Stars")
-inventoryUI = NodePath("InventoryUI")
 
 [node name="Hearts" type="Control" parent="." unique_id=512877184 node_paths=PackedStringArray("Label", "Frame", "HeartRed", "HeartYellow", "Timer")]
 layout_mode = 1
@@ -44,11 +44,6 @@ offset_top = 20.0
 offset_right = -285.0
 grow_horizontal = 0
 script = ExtResource("1_diech")
-Label = NodePath("Label")
-Frame = NodePath("Frame")
-HeartRed = NodePath("HeartRed")
-HeartYellow = NodePath("HeartYellow")
-Timer = NodePath("Timer")
 HeartFillRed = ExtResource("2_c45df")
 HeartFillYellow = ExtResource("3_m6116")
 HeartLeft = ExtResource("4_idygw")
@@ -56,6 +51,11 @@ HeartMiddle = ExtResource("5_bg5jj")
 HeartRight = ExtResource("6_m6h3f")
 HeartRightFancy = ExtResource("7_mdo0c")
 HeartSingleFancy = ExtResource("8_lqmw5")
+Label = NodePath("Label")
+Frame = NodePath("Frame")
+HeartRed = NodePath("HeartRed")
+HeartYellow = NodePath("HeartYellow")
+Timer = NodePath("Timer")
 
 [node name="Frame" type="Node2D" parent="Hearts" unique_id=1941285994]
 
@@ -90,15 +90,15 @@ offset_top = 40.0
 offset_right = -30.0
 grow_horizontal = 0
 script = ExtResource("9_m6116")
-Label = NodePath("Label")
-Frame = NodePath("Frame")
-Star = NodePath("Star")
-Timer = NodePath("Timer")
 StarSingle = ExtResource("10_mdo0c")
 StarUp = ExtResource("11_lqmw5")
 StarMiddle = ExtResource("12_b10dl")
 StarDown = ExtResource("13_2c7pp")
 StarFill = ExtResource("14_lqmw5")
+Label = NodePath("Label")
+Frame = NodePath("Frame")
+Star = NodePath("Star")
+Timer = NodePath("Timer")
 
 [node name="Frame" type="Node2D" parent="Stars" unique_id=507837327]
 

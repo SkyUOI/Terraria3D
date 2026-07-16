@@ -623,6 +623,7 @@ def compile_godot(target: Path, platform: PlatformConfig, jobs: int | None) -> N
         "scons",
         f"platform={platform.scons_platform}",
         "module_mono_enabled=yes",
+        "compiledb=yes"
     ]
     if jobs is not None:
         scons_cmd.append(f"--jobs={jobs}")

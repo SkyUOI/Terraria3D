@@ -72,17 +72,16 @@ public static class HookManager
         if (!Hooks.TryGetValue(hookName, out var list) || list.Count == 0)
             return (T)args[^1]; // last arg = default value
 
-        // First arg is the modifiable value
-        object current = args[0];
-        var invokeArgs = new object[args.Length];
-        Array.Copy(args, invokeArgs, args.Length);
+        // All args except the last (default value) are passed to handlers
+        var invokeArgs = new object[args.Length - 1];
+        Array.Copy(args, invokeArgs, args.Length - 1);
 
+        T current = (T)args[^1];
         foreach (var sub in list)
         {
             try
             {
-                invokeArgs[0] = current;
-                current = sub.Handler.DynamicInvoke(invokeArgs) ?? current;
+                current = (T)sub.Handler.DynamicInvoke(invokeArgs)!;
             }
             catch (Exception ex)
             {
@@ -91,7 +90,7 @@ public static class HookManager
             }
         }
 
-        return (T)current;
+        return current;
     }
 
     private record HookSubscription(string ModName, Delegate Handler);

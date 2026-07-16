@@ -104,7 +104,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 var collider = result["collider"].As<Node>();
                 if (collider is IDamageable target && target != this && !target.IsDead)
                 {
-                    int damage = 5 + Equipment.TotalDefense; // simple formula
+                    int damage = type.Damage;
                     Vector3 knockbackDir = (target.GlobalPosition - GlobalPosition).Normalized();
 
                     // Hook: allow mods to modify item damage

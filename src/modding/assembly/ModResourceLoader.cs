@@ -46,7 +46,7 @@ public class ModResourceLoader
             GD.PushWarning($"[ModResourceLoader] Texture not found: {fullPath}");
             return null;
         }
-        return GD.Load<Texture2D>(fullPath);
+        return GD.Load<Texture2D>(ToGodotPath(fullPath));
     }
 
     /// <summary>
@@ -63,7 +63,7 @@ public class ModResourceLoader
             string ext = Path.GetExtension(file).ToLowerInvariant();
             if (ext is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".tga")
             {
-                var tex = GD.Load<Texture2D>(file);
+                var tex = GD.Load<Texture2D>(ToGodotPath(file));
                 if (tex != null) textures.Add(tex);
             }
         }
@@ -84,7 +84,7 @@ public class ModResourceLoader
             GD.PushWarning($"[ModResourceLoader] Scene not found: {fullPath}");
             return null;
         }
-        return GD.Load<PackedScene>(fullPath);
+        return GD.Load<PackedScene>(ToGodotPath(fullPath));
     }
 
     // ── Sound loading ───────────────────────────────────────────────────
@@ -101,7 +101,7 @@ public class ModResourceLoader
             GD.PushWarning($"[ModResourceLoader] Sound not found: {fullPath}");
             return null;
         }
-        return GD.Load<AudioStream>(fullPath);
+        return GD.Load<AudioStream>(ToGodotPath(fullPath));
     }
 
     // ── Model loading ───────────────────────────────────────────────────
@@ -118,7 +118,7 @@ public class ModResourceLoader
             GD.PushWarning($"[ModResourceLoader] Model not found: {fullPath}");
             return null;
         }
-        return GD.Load<PackedScene>(fullPath);
+        return GD.Load<PackedScene>(ToGodotPath(fullPath));
     }
 
     // ── Localization ────────────────────────────────────────────────────
@@ -143,6 +143,17 @@ public class ModResourceLoader
     /// <summary>Check if a file exists in the mod's Resources/ directory.</summary>
     public bool ResourceExists(string relativePath) =>
         File.Exists(Path.Combine(_modPath, "Resources", relativePath));
+
+    private static string ToGodotPath(string absolutePath)
+    {
+        string userRoot = ProjectSettings.GlobalizePath("user://");
+        if (absolutePath.StartsWith(userRoot))
+            return "user://" + absolutePath[userRoot.Length..];
+        string resRoot = ProjectSettings.GlobalizePath("res://");
+        if (absolutePath.StartsWith(resRoot))
+            return "res://" + absolutePath[resRoot.Length..];
+        return absolutePath;
+    }
 
     /// <summary>
     /// Get a list of all scene files in the mod's Resources/Scenes/ directory.

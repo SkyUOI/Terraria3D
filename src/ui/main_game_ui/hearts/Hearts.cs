@@ -75,8 +75,6 @@ public partial class Hearts : Control
 
     public override void _Process(double delta)
     {
-        DrawHearts();
-
         if (MouseInArea())
         {
             SetLabelText();

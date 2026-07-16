@@ -27,6 +27,7 @@ public record ItemType(
     int MaxStack,
     bool IsConsumable = false,
     string Tooltip = "",
+    int Damage = 0,
     int Defense = 0,
     float DamageBonus = 0f,
     float SpeedBonus = 0f,

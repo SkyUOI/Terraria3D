@@ -3,7 +3,7 @@ using Terraria3D.items;
 
 public partial class ItemGrid : Control
 {
-    bool AtTop { get; set; }
+    public bool AtTop { get; private set; }
     Vector2I Index;
     ItemStack? _boundStack;
 

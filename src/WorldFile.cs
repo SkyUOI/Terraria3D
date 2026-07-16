@@ -20,26 +20,32 @@ public class WorldFile
         var path = GetWorldDataPath(wldName);
         Directory.CreateDirectory(path);
         path = GetWldFilePath(wldName);
-        FileStream f;
+
         try
         {
             GD.Print($"loading world at {path}");
-            f = File.OpenRead(path);
+            using var f = File.OpenRead(path);
+            var data = JsonSerializer.Deserialize<WldData>(f);
+            ApplyData(wldName, data, main);
         }
         catch (FileNotFoundException)
         {
             CreateWorld(wldName);
-            f = File.OpenRead(path);
+            using var f = File.OpenRead(path);
+            var data = JsonSerializer.Deserialize<WldData>(f);
+            ApplyData(wldName, data, main);
         }
-        var data = JsonSerializer.Deserialize<WldData>(f);
+    }
+
+    private static void ApplyData(string wldName, WldData? data, Main main)
+    {
+        if (data == null) return;
         main.WorldName = data.WorldName;
         var rand = new RandomNumberGenerator
         {
             State = data.RandomState
         };
         main.WorldRandom = rand;
-
-        // Propagate the world seed to all noise generators (terrain + biomes)
         BiomeDetector.SeedAll((int)data.Seed);
     }
 

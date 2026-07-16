@@ -12,10 +12,10 @@ public class Inventory
 {
     // ── Grid constants (used by InventoryUI) ──────────────────────────
 
-    public const int RowSize = 5;
-    public const int ColSize = 10;
-    public const int HotbarSize = ColSize; // 10
-    public const int MainSlots = RowSize * ColSize; // 50
+    public const int Rows = 5;
+    public const int Columns = 10;
+    public const int HotbarSize = Columns; // 10
+    public const int MainSlots = Rows * Columns; // 50
 
     // ── Slot arrays ───────────────────────────────────────────────────
 

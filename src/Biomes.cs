@@ -227,22 +227,10 @@ public static class BiomeDetector
     /// </summary>
     private static string BlockIdFromModel(int modelIndex)
     {
-        foreach (var kv in BiomeRegistry.Data)
+        foreach (var blockId in Blocks.AllIds)
         {
-            if (Blocks.Model(kv.Key) == modelIndex)
-                return kv.Key;
-        }
-        // Also check Blocks directly for blocks not associated with any biome
-        foreach (var kv in BiomeRegistry.Data)
-        {
-            // Try all known block IDs from the biome's block references
-            var info = kv.Value;
-            if (Blocks.Model(info.SurfaceBlock) == modelIndex)
-                return info.SurfaceBlock;
-            if (Blocks.Model(info.SubsurfaceBlock) == modelIndex)
-                return info.SubsurfaceBlock;
-            if (Blocks.Model(info.UndergroundBlock) == modelIndex)
-                return info.UndergroundBlock;
+            if (Blocks.Model(blockId) == modelIndex)
+                return blockId;
         }
         return "Air";
     }

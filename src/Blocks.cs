@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace Terraria3D;
@@ -64,4 +66,7 @@ public static class Blocks
     /// <summary>Check whether a block ID is registered.</summary>
     public static bool Exists(string id) =>
         _registry?.ContainsKey(id) ?? false;
+
+    public static IEnumerable<string> AllIds =>
+        _registry?.Keys ?? Enumerable.Empty<string>();
 }

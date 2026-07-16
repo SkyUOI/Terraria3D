@@ -72,8 +72,6 @@ public partial class Stars : Control
 
     public override void _Process(double delta)
     {
-        DrawStars();
-
         if (MouseInArea())
         {
             SetLabelText();

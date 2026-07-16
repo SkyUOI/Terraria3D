@@ -106,12 +106,14 @@ public sealed class TerrariaMod : Mod
             DisplayName: "Wooden Sword",
             Category: ItemCategory.Weapon,
             MaxStack: 1,
+            Damage: 12,
             Tooltip: "A simple wooden blade"));
 
         AddItem("CopperShortsword", new ItemType(
             DisplayName: "Copper Shortsword",
             Category: ItemCategory.Weapon,
             MaxStack: 1,
+            Damage: 14,
             Tooltip: "A basic copper sword"));
 
         // Tools
@@ -119,12 +121,14 @@ public sealed class TerrariaMod : Mod
             DisplayName: "Copper Pickaxe",
             Category: ItemCategory.Tool,
             MaxStack: 1,
+            Damage: 5,
             Tooltip: "Can mine stone and basic ores"));
 
         AddItem("CopperAxe", new ItemType(
             DisplayName: "Copper Axe",
             Category: ItemCategory.Tool,
             MaxStack: 1,
+            Damage: 7,
             Tooltip: "Can chop down trees"));
 
         // Accessories

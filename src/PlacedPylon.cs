@@ -70,106 +70,75 @@ public partial class PlacedPylon : Node3D
         BuildModel();
     }
 
+    private StandardMaterial3D? _facets;
+    private double _seconds;
+    private int _style;
+
+    private static Node3D LoadPart(string name, StandardMaterial3D material)
+    {
+        var part = GD.Load<PackedScene>($"res://src/pylons/{name}.glb").Instantiate<Node3D>();
+        // Each Blender export contains a single mesh under its glTF root.
+        part.GetChild<MeshInstance3D>(0).MaterialOverride = material;
+        return part;
+    }
+
     private void BuildModel()
     {
-        Color color = PylonTypes.CrystalColor(PylonType);
+        // TeleportPylonType order differs from the inventory list.
+        _style = PylonType switch
+        {
+            "Jungle" => 1,
+            "Hallow" => 2,
+            "Underground" => 3,
+            "Desert" => 5,
+            "Snow" => 6,
+            _ => 0,
+        };
         var model = new Node3D { Name = "PylonModel" };
         AddChild(model);
-
-        var baseMat = new StandardMaterial3D
+        model.AddChild(LoadPart(_style == 0 ? "Purity" : PylonType, new StandardMaterial3D
         {
-            AlbedoColor = new Color(0.23f, 0.26f, 0.36f),
-            Roughness = 0.65f,
-            Metallic = 0.25f,
+            AlbedoTexture = LocalAssets.Image("Tiles_597"),
             TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
-        };
-        var trimMat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.48f, 0.52f, 0.64f),
-            Roughness = 0.45f,
-            Metallic = 0.35f,
-        };
-        var glowMat = new StandardMaterial3D
-        {
-            AlbedoColor = color,
-            Roughness = 0.2f,
-            EmissionEnabled = true,
-            Emission = color,
-            EmissionEnergyMultiplier = 1.9f,
-            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
-        };
+        }));
 
-        model.AddChild(new MeshInstance3D
-        {
-            Name = "PylonBase",
-            Mesh = new CylinderMesh { TopRadius = 0.34f, BottomRadius = 0.46f, Height = 0.18f, RadialSegments = 8 },
-            MaterialOverride = baseMat,
-            Position = new Vector3(0f, 0.09f, 0f),
-        });
-        model.AddChild(new MeshInstance3D
-        {
-            Name = "PylonPillar",
-            Mesh = new BoxMesh { Size = new Vector3(0.24f, 0.62f, 0.24f) },
-            MaterialOverride = baseMat,
-            Position = new Vector3(0f, 0.49f, 0f),
-        });
-        model.AddChild(new MeshInstance3D
-        {
-            Name = "PylonTrim",
-            Mesh = new BoxMesh { Size = new Vector3(0.36f, 0.08f, 0.36f) },
-            MaterialOverride = trimMat,
-            Position = new Vector3(0f, 0.82f, 0f),
-        });
-
-        _crystal = new Node3D { Name = "PylonCrystalPivot", Position = new Vector3(0f, 1.22f, 0f) };
+        _crystal = new Node3D { Name = "PylonCrystalPivot" };
         model.AddChild(_crystal);
-        var lower = new MeshInstance3D
+        var atlas = LocalAssets.Image("Extra_181");
+        _facets = new StandardMaterial3D
         {
-            Name = "PylonCrystalLower",
-            Mesh = new CylinderMesh { TopRadius = 0.32f, BottomRadius = 0.02f, Height = 0.46f, RadialSegments = 4 },
-            MaterialOverride = glowMat,
-            Position = new Vector3(0f, 0.23f, 0f),
+            AlbedoTexture = atlas,
+            EmissionEnabled = true,
+            EmissionTexture = atlas,
+            Emission = Colors.Black,
+            EmissionEnergyMultiplier = 0.7f,
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
         };
-        var upper = new MeshInstance3D
-        {
-            Name = "PylonCrystalUpper",
-            Mesh = new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.32f, Height = 0.52f, RadialSegments = 4 },
-            MaterialOverride = glowMat,
-            Position = new Vector3(0f, 0.72f, 0f),
-        };
-        _crystal.AddChild(lower);
-        _crystal.AddChild(upper);
-
-        // Small floating shards hint at the vanilla pylon's orbiting crystal motes.
-        for (int i = 0; i < 3; i++)
-        {
-            float angle = i * Mathf.Tau / 3f;
-            model.AddChild(new MeshInstance3D
-            {
-                Name = $"PylonMote_{i}",
-                Mesh = new BoxMesh { Size = Vector3.One * 0.09f },
-                MaterialOverride = glowMat,
-                Position = new Vector3(Mathf.Cos(angle) * 0.44f, 1.05f + i * 0.18f, Mathf.Sin(angle) * 0.44f),
-                RotationDegrees = new Vector3(0f, Mathf.RadToDeg(angle), 45f),
-            });
-        }
-
-        model.AddChild(new OmniLight3D
+        _crystal.AddChild(LoadPart("Crystal", _facets));
+        _crystal.AddChild(new OmniLight3D
         {
             Name = "PylonGlow",
-            LightColor = color,
-            LightEnergy = 1.6f,
-            OmniRange = 5.5f,
-            ShadowEnabled = false,
-            Position = new Vector3(0f, 1.15f, 0f),
+            LightColor = PylonTypes.CrystalColor(PylonType),
+            LightEnergy = 0.35f,
+            OmniRange = 2f,
         });
+        UpdateCrystal();
     }
 
     public override void _Process(double delta)
     {
-        base._Process(delta);
-        if (_crystal != null)
-            _crystal.RotateY((float)delta * 0.9f);
+        _seconds += delta;
+        UpdateCrystal();
+    }
+
+    private void UpdateCrystal()
+    {
+        if (_crystal == null || _facets == null) return;
+        // TileDrawing.DrawTeleportationPylons, measured upward from the floor.
+        float wave = Mathf.Sin((float)(_seconds % 5) * Mathf.Tau / 5);
+        _crystal.Position = Vector3.Up * ((40 + 4 * wave) * Constants.BlockSize / 16);
+        int frame = (((int)(_seconds * 60) + VoxelPos.X + VoxelPos.Y) & 63) / 8;
+        _facets.Uv1Offset = new Vector3(_style / 14f, frame / 8f, 0);
     }
 }
 

@@ -1,0 +1,115 @@
+using Godot;
+using Terraria3D.entities.components;
+
+namespace Terraria3D.entities.bosses;
+
+/// <summary>
+/// Base class for independent boss body parts / minions added for vanilla multi-part
+/// boss fights (Destroyer Probes, Skeletron Prime arms, Plantera hooks/tentacles,
+/// Golem head/fists, Lunatic Cultist clones and Phantasm Dragon).
+/// Parts are owned by a <see cref="Boss"/> and cleaned up when it dies.
+/// </summary>
+public abstract partial class BossPart : Entity
+{
+    public Boss? OwnerBoss { get; set; }
+    public string PartKind { get; set; } = string.Empty;
+    public bool DisableContactDamage { get; set; }
+
+    protected float _partClock;
+    protected Main? MainScene => GetTree()?.CurrentScene as Main;
+    protected Hd2dSprite? PartSprite => GetNodeOrNull<Hd2dSprite>("Hd2dSprite");
+
+    public override void _Ready()
+    {
+        base._Ready();
+        AddToGroup("boss_minion");
+        AddToGroup("boss_part");
+        CollisionLayer = 1;
+        CollisionMask = 0;
+        if (DisableContactDamage)
+            GetNodeOrNull<Area3D>("ContactArea")?.QueueFree();
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        if (OwnerBoss == null || !GodotObject.IsInstanceValid(OwnerBoss) || OwnerBoss.IsDead)
+        {
+            QueueFree();
+            return;
+        }
+        float dt = (float)delta;
+        _partClock += dt;
+        TickPart(dt);
+        // Parts fly freely in 3D (vanilla boss parts ignore tiles/noGravity), so move all
+        // three axes directly while keeping Entity's hit-flash timer updated.
+        Vector3 step = Velocity;
+        GlobalPosition += step * dt;
+        Velocity = Vector3.Zero;
+        base._PhysicsProcess(delta);
+    }
+
+    protected abstract void TickPart(float dt);
+
+    protected Vector3 PlayerCenter =>
+        Player != null && GodotObject.IsInstanceValid(Player)
+            ? Player.GlobalPosition + Vector3.Up * 0.7f
+            : GlobalPosition + Vector3.Forward;
+
+    protected void SpawnPartHazard(Vector3 origin, Vector3 velocity, Color color,
+        int damage, float radius = 0.3f, float life = 4f)
+    {
+        var main = MainScene;
+        if (main?.SpawnManager == null || main.Network?.IsClient == true) return;
+        int scaled = ScaleDifficultyDamage(damage);
+        main.SpawnManager.SpawnHostileProjectile(origin, velocity, color, scaled, radius, life,
+            OwnerBoss?.Player ?? Player);
+    }
+
+    protected int ScaleDifficultyDamage(int baseDamage) => ScaleDamage(baseDamage, 1f);
+
+    protected int ScaleDamage(int baseDamage, float expertDamageTweak)
+    {
+        string difficulty = MainScene?.WorldDifficulty ?? "Classic";
+        float multiplier = difficulty switch
+        {
+            "Expert" => 2f * expertDamageTweak,
+            "Master" or "Legendary" => 3f * expertDamageTweak,
+            "Journey" => 0.5f,
+            _ => 1f,
+        };
+        return System.Math.Max(1, (int)System.Math.Round(baseDamage * multiplier));
+    }
+
+    public static int ScaleMaxHealth(int baseHealth, string difficulty,
+        float expertLifeTweak = 1f, float masterLifeTweak = 0.85f)
+    {
+        float lifeMult = 1f, tweakLife = 1f;
+        if (difficulty == "Master" || difficulty == "Legendary")
+        {
+            lifeMult = difficulty == "Master" ? 3f : 4f;
+            tweakLife = expertLifeTweak * masterLifeTweak;
+        }
+        else if (difficulty == "Expert")
+        {
+            lifeMult = 2f;
+            tweakLife = expertLifeTweak;
+        }
+        else if (difficulty == "Journey")
+        {
+            lifeMult = 0.5f;
+        }
+        return System.Math.Max(1, (int)System.Math.Round(baseHealth * lifeMult * tweakLife));
+    }
+
+    public override void OnDeath()
+    {
+        OnPartDied();
+        MainScene?.Network?.NotifyEntityDied(this);
+        QueueFree();
+    }
+
+    protected virtual void OnPartDied()
+    {
+        OwnerBoss?.NotifyBossPartDied(this);
+    }
+}

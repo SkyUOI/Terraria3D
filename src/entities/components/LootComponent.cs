@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 using Terraria3D.modding;
@@ -9,7 +10,9 @@ public record LootEntry(
     string ItemId,
     float DropChance,
     int MinAmount = 1,
-    int MaxAmount = 1
+    int MaxAmount = 1,
+    string? WorldEvil = null,
+    bool HardmodeOnly = false
 );
 
 /// <summary>
@@ -41,8 +44,13 @@ public partial class LootComponent : Node
     public List<(string ItemId, int Amount)> Roll()
     {
         var drops = new List<(string, int)>();
+        Main? main = GetTree()?.CurrentScene as Main;
         foreach (var entry in LootTable)
         {
+            if (entry.HardmodeOnly && main?.IsHardmode != true) continue;
+            if (!string.IsNullOrEmpty(entry.WorldEvil) &&
+                !string.Equals(entry.WorldEvil, BiomeDetector.WorldEvil, StringComparison.OrdinalIgnoreCase))
+                continue;
             if (GD.Randf() < entry.DropChance)
             {
                 int amount = entry.MinAmount == entry.MaxAmount

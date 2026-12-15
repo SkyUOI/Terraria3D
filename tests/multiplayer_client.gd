@@ -3,6 +3,8 @@ extends SceneTree
 # Multiplayer client half of the two-process ENet integration check.
 
 const PORT := 17791
+const HOST_SEED := 2111255746
+const LOCAL_MISMATCH_SEED := 424242
 
 var player: CharacterBody3D
 var net
@@ -14,7 +16,7 @@ func _initialize():
 	start_ms = Time.get_ticks_msec()
 	DirAccess.make_dir_recursive_absolute("user://Worlds")
 	var f := FileAccess.open("user://Worlds/Test.wld", FileAccess.WRITE)
-	f.store_string('{"WorldName":"Test","Seed":2111255746}')
+	f.store_string('{"WorldName":"Test","Seed":%d}' % LOCAL_MISMATCH_SEED)
 	f.close()
 	call_deferred("setup")
 
@@ -39,33 +41,71 @@ func _physics_process(_delta):
 		fail("Timed out waiting for player to settle.")
 	return false
 
+func wait_for_settle(p) -> bool:
+	var deadline := Time.get_ticks_msec() + 30000
+	var frames_on_floor := 0
+	while Time.get_ticks_msec() < deadline:
+		if not is_instance_valid(p):
+			return false
+		if p.is_on_floor():
+			frames_on_floor += 1
+			if frames_on_floor >= 15:
+				return true
+		else:
+			frames_on_floor = 0
+		await physics_frame
+	return false
+
 func run_client():
 	current_scene.get_node("SpawnManager/SpawnTimer").stop()
-	var spawn_pos := player.global_position
-	var base := Vector3i((spawn_pos / 0.5).floor())
-	var pos_a := base + Vector3i(3, 2, 2)
-	var pos_b := base + Vector3i(4, 2, 2)
-
-	# Appearance/equipment the host should receive after joining.
-	for piece in ["IronHelmet", "IronChainmail", "IronGreaves"]:
-		player.GiveItem(piece, 1)
-		if not player.EquipSelectedArmor(piece):
-			return fail("Client failed to equip appearance test piece %s." % piece)
-
 	if current_scene.VoxelSync == null or str(current_scene.VoxelSync.get_class()) != "VoxelTerrainMultiplayerSynchronizer":
 		return fail("VoxelTerrainMultiplayerSynchronizer is not attached to the client terrain.")
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
 
+	# The local Test.wld deliberately starts with a mismatched seed. Host world info must
+	# reset the local replica and reload/rejoin automatically.
+	var old_scene = current_scene
 	var deadline := Time.get_ticks_msec() + 15000
-	while Time.get_ticks_msec() < deadline and not (net.IsHandshakeComplete and net.RemotePlayerCount >= 1):
+	while Time.get_ticks_msec() < deadline:
+		if current_scene != null and current_scene != old_scene and is_instance_valid(current_scene) and current_scene.get_node_or_null("Player") != null:
+			break
+		await create_timer(0.05).timeout
+	if current_scene == null or current_scene == old_scene or not is_instance_valid(current_scene):
+		return fail("Client did not reset/reload the mismatched world after host world info.")
+	player = current_scene.get_node("Player")
+	net = current_scene.Network
+	if int(current_scene.WorldSeed) != HOST_SEED:
+		return fail("Client world seed after mismatch reset wrong: got %d expected %d" % [int(current_scene.WorldSeed), HOST_SEED])
+	current_scene.get_node("SpawnManager/SpawnTimer").stop()
+
+	# Appearance/equipment the host should receive after joining.
+	for piece in ["IronHelmet", "IronChainmail", "IronGreaves"]:
+		player.GiveItem(piece, 1)
+		if not player.EquipSelectedArmor(piece):
+			return fail("Client failed to equip appearance test piece %s." % piece)
+	if not await wait_for_settle(player):
+		return fail("Timed out waiting for player to settle after world reset.")
+
+	# The reloaded scene auto-rejoined through MultiplayerManager's pending join.
+	deadline = Time.get_ticks_msec() + 15000
+	while Time.get_ticks_msec() < deadline and not (net.IsHandshakeComplete and net.RemotePlayerCount >= 1 and net.WorldInfoSynced):
 		await create_timer(0.1).timeout
 	if not net.IsHandshakeComplete or net.RemotePlayerCount < 1:
-		return fail("Client never connected/helloed (handshake=%s remotes=%d)." % [str(net.IsHandshakeComplete), net.RemotePlayerCount])
+		return fail("Client never reconnected/helloed after world reset (handshake=%s remotes=%d)." % [str(net.IsHandshakeComplete), net.RemotePlayerCount])
+	if not net.WorldInfoSynced:
+		return fail("Client world info was not re-validated after reset.")
+	await run_client_checks()
+
+func run_client_checks():
+	var spawn_pos := player.global_position
+	var base := Vector3i((spawn_pos / 0.5).floor())
+	var pos_a := base + Vector3i(3, 2, 2)
+	var pos_b := base + Vector3i(4, 2, 2)
 
 	# Late-join world state/bootstrap: clock, frozen flag, rain, existing enemy + drops.
-	deadline = Time.get_ticks_msec() + 7000
+	var deadline := Time.get_ticks_msec() + 7000
 	var late_join_ok := false
 	while Time.get_ticks_msec() < deadline:
 		var mins: float = current_scene.DayCycleNode.Minutes
@@ -212,6 +252,19 @@ func run_client():
 	if net.GetProxyPosition(enemy_id).distance_to(spawn_pos) > 30.0:
 		return fail("Enemy proxy spawned at an unexpected position.")
 
+	# Host-authoritative boss hazard projectile mirrors: spawn event, position and removal.
+	deadline = Time.get_ticks_msec() + 9000
+	var projectile_id: int = 0
+	while Time.get_ticks_msec() < deadline:
+		projectile_id = net.FirstBossProjectileProxyNetId()
+		if projectile_id != 0 and net.BossProjectileSpawnPacketsReceived >= 1:
+			break
+		await create_timer(0.05).timeout
+	if projectile_id == 0 or net.BossProjectileSpawnPacketsReceived < 1:
+		return fail("Client never received the host boss hazard projectile (count=%d received=%d)." % [net.BossProjectileProxyCount, net.BossProjectileSpawnPacketsReceived])
+	if net.GetBossProjectileProxyPosition(projectile_id).distance_to(spawn_pos) > 40.0:
+		return fail("Boss hazard projectile proxy spawned at an unexpected position: %s" % str(net.GetBossProjectileProxyPosition(projectile_id)))
+
 	# Client-side hit routes to host; host applies damage (after defense) and syncs HP back.
 	net.RequestEntityDamage(enemy_id, 10, 0)
 	deadline = Time.get_ticks_msec() + 5000
@@ -249,6 +302,13 @@ func run_client():
 		return fail("Synchronized boss GoldCoin drop has an invalid amount.")
 	if net.EntitySnapshotPacketsReceived <= 0:
 		return fail("Client never received any batched entity/drop snapshots.")
+
+	# The host removes its projectile after the client observed the mirror.
+	deadline = Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < deadline and net.BossProjectileProxyCount > 0:
+		await create_timer(0.05).timeout
+	if net.BossProjectileProxyCount != 0:
+		return fail("Client boss hazard projectile mirror was not removed after host removal (count=%d)." % net.BossProjectileProxyCount)
 
 	print("MP_CLIENT_OK")
 	# Let reliable packets (voxel edit) flush before disconnecting.

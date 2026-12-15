@@ -9086,7 +9086,7 @@ Main.Terraria3D.MP.PortPlaceholder,端口
 Main.Terraria3D.MP.HostButton,创建主机
 Main.Terraria3D.MP.JoinButton,加入主机
 Main.Terraria3D.MP.Cancelled,状态: 已取消联机
-Main.Terraria3D.MP.Hint,"双方需选择同名世界或相同种子。
+Main.Terraria3D.MP.Hint,"使用任意世界加入：若主机种子不同，本地世界会自动重置为主机种子并重新连接。
 进入世界后自动同步玩家位置与方块改动。"
 Main.Terraria3D.MP.HostFlow,主机模式：选择角色和世界后将自动开启服务器
 Main.Terraria3D.MP.JoinFlow,连接 {0}:{1}：选择角色和世界后将自动加入
@@ -9099,6 +9099,7 @@ Main.Terraria3D.MP.Status.HostingOnline,服务器运行中 (端口 {0}，{1} 人
 Main.Terraria3D.MP.Status.Connected,已连接
 Main.Terraria3D.MP.Status.ConnectionFailed,连接失败
 Main.Terraria3D.MP.Status.ServerDisconnected,服务器已断开
+Main.Terraria3D.MP.Status.ResettingWorld,世界种子与主机不一致，正在重置本地世界...
 Main.Terraria3D.MP.DefaultPlayer,玩家
 Main.Terraria3D.MP.PlayerFallback,玩家 {0}
 Main.Terraria3D.MP.HostName,主机
@@ -9184,10 +9185,20 @@ Main.Terraria3D.ItemTooltip.CloudInABottle,允许持有者二段跳
 Main.Terraria3D.ItemTooltip.LesserHealingPotion,恢复 50 点生命
 Main.Terraria3D.ItemTooltip.LesserManaPotion,恢复 50 点魔力
 Main.Terraria3D.ItemTooltip.WoodenArrow,弓类的基础弹药
+Main.Terraria3D.ItemTooltip.PlanterasBulb,召唤世纪之花
 Main.Terraria3D.NPCName.GoblinPeon,哥布林苦工
 Main.Terraria3D.NPCName.GoblinThief,哥布林盗贼
 Main.Terraria3D.NPCName.GoblinWarrior,哥布林战士
 Main.Terraria3D.NPCName.GoblinArcher,哥布林弓箭手
+Main.Terraria3D.NPCName.BrainOfCthulhu,克苏鲁之脑
+Main.Terraria3D.NPCName.QueenBee,蜂王
+Main.Terraria3D.NPCName.Retinazer,激光眼
+Main.Terraria3D.NPCName.Spazmatism,魔焰眼
+Main.Terraria3D.NPCName.TheDestroyer,毁灭者
+Main.Terraria3D.NPCName.SkeletronPrime,机械骷髅王
+Main.Terraria3D.NPCName.Plantera,世纪之花
+Main.Terraria3D.NPCName.Golem,石巨人
+Main.Terraria3D.NPCName.LunaticCultist,拜月教邪教徒
 Main.Terraria3D.Achievement.FIRST_KILL.Name,初血
 Main.Terraria3D.Achievement.FIRST_KILL.Description,击败你的第一个敌人。
 Main.Terraria3D.Achievement.TIMBER.Name,砍树！

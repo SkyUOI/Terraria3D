@@ -4,7 +4,7 @@ using Godot;
 namespace Terraria3D.audio;
 
 /// <summary>
-/// Pooled SFX playback manager wired to vanilla Terraria sounds in <c>vanilla-resource/Sounds/</c>.
+/// Pooled SFX playback manager wired to Terraria sounds in <c>resources/sounds/</c>.
 /// Uses a fixed ring buffer of <see cref="AudioStreamPlayer"/> nodes so rapid hits, mining, and pickups
 /// never allocate leaking nodes or clip channels.
 /// </summary>

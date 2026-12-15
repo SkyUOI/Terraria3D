@@ -20,7 +20,8 @@ public class GlobalItem
 
     /// <summary>Called when a player hits an entity with an item.</summary>
     public virtual void OnHitEntity(
-        string itemId, IDamageable target, int damage, DamageType type) { }
+        string itemId, IDamageable target, int damage, DamageType type)
+    { }
 
     /// <summary>
     /// Called when a player right-clicks with an item in hand.

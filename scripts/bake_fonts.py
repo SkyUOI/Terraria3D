@@ -1,4 +1,5 @@
 """Bake Godot BMFonts from unpacked PNGs and local XNB layout maps."""
+
 import json
 import struct
 import tempfile
@@ -8,13 +9,19 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 ROOT = Path(__file__).resolve().parents[1]
-LOCAL = ROOT / "resources/local"
+RESOURCES = ROOT / "resources"
 SOURCE = ROOT / "vanilla-resource/Fonts"
-SIZES = {"Mouse_Text": 18, "Death_Text": 45, "Item_Stack": 16, "Combat_Text": 30, "Combat_Crit": 38}
+SIZES = {
+    "Mouse_Text": 18,
+    "Death_Text": 45,
+    "Item_Stack": 16,
+    "Combat_Text": 30,
+    "Combat_Crit": 38,
+}
 
 
 def bake(name, size, out):
-    layout = json.loads((LOCAL / f"FontMaps/{name}.json").read_text())
+    layout = json.loads((RESOURCES / f"font_maps/{name}.json").read_text())
     text = name in ("Mouse_Text", "Death_Text")
     side = 2048 if text else 256
     spread = 1 if name == "Item_Stack" else 2
@@ -28,8 +35,10 @@ def bake(name, size, out):
         for dx, dy in ((-spread, 0), (spread, 0), (0, -spread), (0, spread)):
             mask = ImageChops.screen(mask, ImageChops.offset(sheet, dx, dy))
         filename = f"{name}_{len(pages)}.png"
-        Image.merge("RGBA", (sheet, mask, Image.new("L", sheet.size),
-                             Image.new("L", sheet.size, 255))).save(out / filename, compress_level=1)
+        Image.merge(
+            "RGBA",
+            (sheet, mask, Image.new("L", sheet.size), Image.new("L", sheet.size, 255)),
+        ).save(out / filename, compress_level=1)
         pages.append(filename)
         sheet.paste(0, (0, 0, side, side))
 
@@ -54,7 +63,10 @@ def bake(name, size, out):
     for index, page in enumerate(layout["pages"]):
         path = SOURCE / f"{name}_{index}.png"
         with Image.open(path) as image:
-            if image.size != (page["width"], page["height"]) or "A" not in image.getbands():
+            if (
+                image.size != (page["width"], page["height"])
+                or "A" not in image.getbands()
+            ):
                 raise ValueError(f"Unexpected font page {path}")
             if not text and all(g[0] > 126 for g in page["glyphs"]):
                 continue
@@ -62,7 +74,12 @@ def bake(name, size, out):
         for code, sx, sy, width, height, dx, dy, advance in page["glyphs"]:
             if code < 32 or (not text and code > 126):
                 continue
-            if sx < 0 or sy < 0 or sx + width > alpha.width or sy + height > alpha.height:
+            if (
+                sx < 0
+                or sy < 0
+                or sx + width > alpha.width
+                or sy + height > alpha.height
+            ):
                 raise ValueError(f"Invalid U+{code:04X} bounds in {path}")
             pixels = alpha.crop((sx, sy, sx + width, sy + height))
             glyphs[code] = place(pixels, dx, dy, advance)
@@ -87,26 +104,43 @@ def bake(name, size, out):
                 glyphs[code] = double_default
     # BMFont v3 binary avoids parsing hundreds of thousands of text records.
     with (out / f"{name}.fnt").open("wb") as f:
+
         def block(kind, payload):
             f.write(struct.pack("<BI", kind, len(payload)))
             f.write(payload)
 
         f.write(b"BMF\x03")
         # Info and common blocks. Unicode, outline enabled, R glyphs, G outlines.
-        block(1, struct.pack("<hBBHB6xB", size, 0x40, 0, 100, 1, 1) + name.encode() + b"\0")
-        block(2, struct.pack("<5H5B", layout["line"], size, side, side, len(pages), 0, 4, 0, 1, 3))
+        block(
+            1,
+            struct.pack("<hBBHB6xB", size, 0x40, 0, 100, 1, 1) + name.encode() + b"\0",
+        )
+        block(
+            2,
+            struct.pack(
+                "<5H5B", layout["line"], size, side, side, len(pages), 0, 4, 0, 1, 3
+            ),
+        )
         block(3, b"".join(filename.encode() + b"\0" for filename in pages))
         record = struct.Struct("<I4H3h2B")
-        block(4, b"".join(record.pack(code, *metrics) for code, metrics in sorted(glyphs.items())))
-    print(f"{name}: {count} glyphs, {len(glyphs)-count} aliases, {len(pages)} pages", flush=True)
+        block(
+            4,
+            b"".join(
+                record.pack(code, *metrics) for code, metrics in sorted(glyphs.items())
+            ),
+        )
+    print(
+        f"{name}: {count} glyphs, {len(glyphs) - count} aliases, {len(pages)} pages",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":
-    target = LOCAL / "Fonts"
+    target = RESOURCES / "fonts"
     target.mkdir(parents=True, exist_ok=True)
-    if not (LOCAL / "FontMaps/Mouse_Text.json").exists():
+    if not (RESOURCES / "font_maps/Mouse_Text.json").exists():
         raise SystemExit("Extract layout maps first. See scripts/FONTS.md")
-    with tempfile.TemporaryDirectory(dir=LOCAL) as tmp:
+    with tempfile.TemporaryDirectory(dir=RESOURCES) as tmp:
         stage = Path(tmp)
         for face, native_size in SIZES.items():
             bake(face, native_size, stage)

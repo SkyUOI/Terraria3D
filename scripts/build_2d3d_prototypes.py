@@ -21,7 +21,9 @@ def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def extract_frame0_and_normal_map(sprite_name, frame_w, frame_h, out_prefix, strip_black_outline=False):
+def extract_frame0_and_normal_map(
+    sprite_name, frame_w, frame_h, out_prefix, strip_black_outline=False
+):
     """Extract frame 0 PNG and compute a smooth 3D rounded normal map from its silhouette distance field."""
     src_path = os.path.join(IMG_DIR, sprite_name)
     src = bpy.data.images.load(src_path, check_existing=True)
@@ -56,7 +58,13 @@ def extract_frame0_and_normal_map(sprite_name, frame_w, frame_h, out_prefix, str
                     on_edge = False
                     for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
                         nx, ny = x + dx, y + dy
-                        if nx < 0 or nx >= frame_w or ny < 0 or ny >= frame_h or not mask[ny][nx]:
+                        if (
+                            nx < 0
+                            or nx >= frame_w
+                            or ny < 0
+                            or ny >= frame_h
+                            or not mask[ny][nx]
+                        ):
                             on_edge = True
                             break
                     if on_edge:
@@ -92,8 +100,12 @@ def extract_frame0_and_normal_map(sprite_name, frame_w, frame_h, out_prefix, str
                 height[y][x] = math.sqrt(max(0.0, 1.0 - (1.0 - norm_dist) ** 2))
 
     # Save albedo frame PNG (bottom-up for Blender image)
-    albedo_img = bpy.data.images.new(out_prefix + "_albedo", width=frame_w, height=frame_h, alpha=True)
-    normal_img = bpy.data.images.new(out_prefix + "_normal", width=frame_w, height=frame_h, alpha=True)
+    albedo_img = bpy.data.images.new(
+        out_prefix + "_albedo", width=frame_w, height=frame_h, alpha=True
+    )
+    normal_img = bpy.data.images.new(
+        out_prefix + "_normal", width=frame_w, height=frame_h, alpha=True
+    )
     apix = [0.0] * (frame_w * frame_h * 4)
     npix = [0.0] * (frame_w * frame_h * 4)
 
@@ -102,9 +114,9 @@ def extract_frame0_and_normal_map(sprite_name, frame_w, frame_h, out_prefix, str
         by = frame_h - 1 - y
         for x in range(frame_w):
             idx = (by * frame_w + x) * 4
-            apix[idx:idx + 4] = list(rgba[y][x])
+            apix[idx : idx + 4] = list(rgba[y][x])
             if not mask[y][x]:
-                npix[idx:idx + 4] = [0.5, 0.5, 1.0, 0.0]
+                npix[idx : idx + 4] = [0.5, 0.5, 1.0, 0.0]
             else:
                 hl = height[y][max(0, x - 1)]
                 hr = height[y][min(frame_w - 1, x + 1)]
@@ -114,7 +126,12 @@ def extract_frame0_and_normal_map(sprite_name, frame_w, frame_h, out_prefix, str
                 ny = (hd - hu) * strength  # OpenGL +Y up normal
                 nz = 1.0
                 inv = 1.0 / math.sqrt(nx * nx + ny * ny + nz * nz)
-                npix[idx:idx + 4] = [nx * inv * 0.5 + 0.5, ny * inv * 0.5 + 0.5, nz * inv * 0.5 + 0.5, 1.0]
+                npix[idx : idx + 4] = [
+                    nx * inv * 0.5 + 0.5,
+                    ny * inv * 0.5 + 0.5,
+                    nz * inv * 0.5 + 0.5,
+                    1.0,
+                ]
 
     albedo_path = os.path.join(PROTO_DIR, f"{out_prefix}_albedo.png")
     normal_path = os.path.join(PROTO_DIR, f"{out_prefix}_normal.png")
@@ -168,7 +185,10 @@ def build_sdf_relief_model(sprite_name, frame_w, frame_h, out_name):
     active_cells = set()
     for ly in range(lh):
         for lx in range(lw):
-            if mask[ly * 2][lx * 2] or mask[min(frame_h - 1, ly * 2 + 1)][min(frame_w - 1, lx * 2 + 1)]:
+            if (
+                mask[ly * 2][lx * 2]
+                or mask[min(frame_h - 1, ly * 2 + 1)][min(frame_w - 1, lx * 2 + 1)]
+            ):
                 active_cells.add((lx, ly))
 
     max_ly = max(ly for (_, ly) in active_cells)
@@ -192,7 +212,7 @@ def build_sdf_relief_model(sprite_name, frame_w, frame_h, out_name):
         back_verts[(gx, gy)] = vb
         return vf, vb
 
-    for (lx, ly) in active_cells:
+    for lx, ly in active_cells:
         f00, b00 = get_verts(lx, ly)
         f10, b10 = get_verts(lx + 1, ly)
         f11, b11 = get_verts(lx + 1, ly + 1)
@@ -244,7 +264,9 @@ def build_sdf_relief_model(sprite_name, frame_w, frame_h, out_name):
     obj.data.materials.append(mat)
 
     glb_path = os.path.join(PROTO_DIR, f"{out_name}.glb")
-    bpy.ops.export_scene.gltf(filepath=glb_path, export_format="GLB", use_selection=False)
+    bpy.ops.export_scene.gltf(
+        filepath=glb_path, export_format="GLB", use_selection=False
+    )
     print("Exported SDF relief prototype:", glb_path)
 
 
@@ -255,7 +277,9 @@ def build_vanilla_textured_eoc():
 
 if __name__ == "__main__":
     # 1. Generate HD-2D normal-lit sprite pair (keeps crisp vanilla outline + 3D normal map)
-    extract_frame0_and_normal_map("NPC_22.png", 40, 56, "guide_hd2d", strip_black_outline=False)
+    extract_frame0_and_normal_map(
+        "NPC_22.png", 40, 56, "guide_hd2d", strip_black_outline=False
+    )
     # 2. Generate Smooth SDF 3D Relief sculpture from vanilla NPC_22.png
     build_sdf_relief_model("NPC_22.png", 40, 56, "guide_relief3d")
     # 3. Generate Smooth SDF 3D Relief Eye of Cthulhu from vanilla NPC_4.png

@@ -18,20 +18,68 @@ from PIL import Image
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 IMG_DIR = os.path.join(ROOT_DIR, "vanilla-resource", "Images")
-OUT_DIR = os.path.join(ROOT_DIR, "resources", "model")
+OUT_DIR = os.path.join(ROOT_DIR, "src", "furniture")
 os.makedirs(OUT_DIR, exist_ok=True)
 
 
 # key -> (item icon number, wood base, wood shadow, wood highlight, metal trim)
 VARIANTS = {
-    "chest_wood": (48, (0.46, 0.29, 0.17), (0.25, 0.15, 0.09), (0.62, 0.43, 0.27), (0.42, 0.44, 0.47)),
-    "chest_gold": (306, (0.80, 0.61, 0.16), (0.44, 0.30, 0.07), (0.98, 0.85, 0.32), (0.26, 0.27, 0.33)),
-    "chest_skyware": (838, (0.18, 0.47, 0.76), (0.09, 0.26, 0.50), (0.42, 0.76, 0.96), (0.88, 0.82, 0.56)),
-    "chest_shadow": (328, (0.30, 0.15, 0.46), (0.14, 0.06, 0.26), (0.54, 0.35, 0.78), (0.48, 0.46, 0.54)),
-    "chest_crimson": (1530, (0.54, 0.11, 0.19), (0.27, 0.04, 0.11), (0.82, 0.28, 0.32), (0.60, 0.59, 0.63)),
-    "chest_corruption": (1529, (0.33, 0.23, 0.47), (0.16, 0.09, 0.27), (0.60, 0.47, 0.77), (0.55, 0.55, 0.60)),
-    "chest_lihzahrd": (1142, (0.66, 0.40, 0.13), (0.35, 0.18, 0.05), (0.87, 0.63, 0.25), (0.54, 0.27, 0.09)),
-    "chest_jungle": (1528, (0.21, 0.40, 0.13), (0.09, 0.20, 0.05), (0.54, 0.71, 0.21), (0.76, 0.61, 0.19)),
+    "chest_wood": (
+        48,
+        (0.46, 0.29, 0.17),
+        (0.25, 0.15, 0.09),
+        (0.62, 0.43, 0.27),
+        (0.42, 0.44, 0.47),
+    ),
+    "chest_gold": (
+        306,
+        (0.80, 0.61, 0.16),
+        (0.44, 0.30, 0.07),
+        (0.98, 0.85, 0.32),
+        (0.26, 0.27, 0.33),
+    ),
+    "chest_skyware": (
+        838,
+        (0.18, 0.47, 0.76),
+        (0.09, 0.26, 0.50),
+        (0.42, 0.76, 0.96),
+        (0.88, 0.82, 0.56),
+    ),
+    "chest_shadow": (
+        328,
+        (0.30, 0.15, 0.46),
+        (0.14, 0.06, 0.26),
+        (0.54, 0.35, 0.78),
+        (0.48, 0.46, 0.54),
+    ),
+    "chest_crimson": (
+        1530,
+        (0.54, 0.11, 0.19),
+        (0.27, 0.04, 0.11),
+        (0.82, 0.28, 0.32),
+        (0.60, 0.59, 0.63),
+    ),
+    "chest_corruption": (
+        1529,
+        (0.33, 0.23, 0.47),
+        (0.16, 0.09, 0.27),
+        (0.60, 0.47, 0.77),
+        (0.55, 0.55, 0.60),
+    ),
+    "chest_lihzahrd": (
+        1142,
+        (0.66, 0.40, 0.13),
+        (0.35, 0.18, 0.05),
+        (0.87, 0.63, 0.25),
+        (0.54, 0.27, 0.09),
+    ),
+    "chest_jungle": (
+        1528,
+        (0.21, 0.40, 0.13),
+        (0.09, 0.20, 0.05),
+        (0.54, 0.71, 0.21),
+        (0.76, 0.61, 0.19),
+    ),
 }
 
 
@@ -48,7 +96,7 @@ def write_side_texture(path, base, dark, light, trim):
             # planks: 4 vertical boards, dark seams, subtle dither grain
             plank = x // 8
             seam = (x % 8 == 0) or (x % 8 == 7 and plank != 0)
-            grain = ((x * 13 + y * 7 + plank * 5) % 11)
+            grain = (x * 13 + y * 7 + plank * 5) % 11
             if seam:
                 col = dark
             elif grain == 0:
@@ -74,7 +122,11 @@ def write_side_texture(path, base, dark, light, trim):
                     col = trim
             # rivets near top/bottom of corner straps
             if (x in (3, 4, 27, 28)) and (y in (5, 6, 25, 26)):
-                col = mix(trim, (1.0, 1.0, 1.0), 0.42) if (x + y) % 2 == 0 else mix(trim, dark, 0.35)
+                col = (
+                    mix(trim, (1.0, 1.0, 1.0), 0.42)
+                    if (x + y) % 2 == 0
+                    else mix(trim, dark, 0.35)
+                )
             px[x, y] = (int(col[0] * 255), int(col[1] * 255), int(col[2] * 255), 255)
     im.save(path)
 
@@ -87,7 +139,7 @@ def write_top_texture(path, base, dark, light, trim):
         for x in range(32):
             plank = y // 8
             seam = (y % 8 == 0) or (y % 8 == 7 and plank != 0)
-            grain = ((x * 7 + y * 11 + plank * 3) % 13)
+            grain = (x * 7 + y * 11 + plank * 3) % 13
             if seam:
                 col = dark
             elif grain == 0:
@@ -120,7 +172,11 @@ def write_front_texture(path, item_number, fallback):
     im = Image.open(src).convert("RGBA")
     # Replace the handful of transparent corner pixels with the dark outline color so
     # the front face stays opaque and exports reliably without alpha-mode quirks.
-    bg = Image.new("RGBA", im.size, (int(fallback[0] * 255), int(fallback[1] * 255), int(fallback[2] * 255), 255))
+    bg = Image.new(
+        "RGBA",
+        im.size,
+        (int(fallback[0] * 255), int(fallback[1] * 255), int(fallback[2] * 255), 255),
+    )
     im = Image.alpha_composite(bg, im).convert("RGB")
     im.save(path)
 
@@ -248,40 +304,112 @@ def build_chest(key, item_number, base, dark, light, trim):
     bpy.context.collection.objects.link(root)
 
     trim_mat = make_material(f"{key}_Trim", trim, roughness=0.42, metallic=0.55)
-    dark_trim_mat = make_material(f"{key}_TrimDark", mix(trim, (0.02, 0.02, 0.03), 0.55), roughness=0.50, metallic=0.45)
+    dark_trim_mat = make_material(
+        f"{key}_TrimDark",
+        mix(trim, (0.02, 0.02, 0.03), 0.55),
+        roughness=0.50,
+        metallic=0.45,
+    )
     side_mat = make_texture_material(f"{key}_SideMat", side_path)
     top_mat = make_texture_material(f"{key}_TopMat", top_path, roughness=0.62)
     front_mat = make_texture_material(f"{key}_FrontMat", front_path, roughness=0.60)
 
     # Dimensions (meters): base bottom sits exactly at Z=0, lid top at Z=0.68.
     W, D = 0.80, 0.52
-    add_box("Plinth", (0.84, 0.56, 0.055), (0, 0, 0.0275), dark_trim_mat, root, bevel=0.015)
+    add_box(
+        "Plinth", (0.84, 0.56, 0.055), (0, 0, 0.0275), dark_trim_mat, root, bevel=0.015
+    )
     add_box("Body", (W, D, 0.425), (0, 0, 0.2675), side_mat, root, bevel=0.020)
-    add_box("Lid", (0.83, 0.54, 0.200), (0, 0, 0.580), side_mat, root, bevel=0.030, side_mat=side_mat, top_mat=top_mat)
+    add_box(
+        "Lid",
+        (0.83, 0.54, 0.200),
+        (0, 0, 0.580),
+        side_mat,
+        root,
+        bevel=0.030,
+        side_mat=side_mat,
+        top_mat=top_mat,
+    )
 
     # Wraparound vertical metal corner caps (front and back corners of body + lid).
     for sx in (-1, 1):
         for sy in (-1, 1):
-            add_box(f"BodyCap_{sx}_{sy}", (0.070, 0.070, 0.455),
-                    (sx * (W * 0.5 - 0.010), sy * (D * 0.5 - 0.010), 0.270), trim_mat, root, bevel=0.010)
-            add_box(f"LidCap_{sx}_{sy}", (0.072, 0.072, 0.225),
-                    (sx * (W * 0.5 - 0.002), sy * (0.54 * 0.5 - 0.008), 0.580), trim_mat, root, bevel=0.012)
+            add_box(
+                f"BodyCap_{sx}_{sy}",
+                (0.070, 0.070, 0.455),
+                (sx * (W * 0.5 - 0.010), sy * (D * 0.5 - 0.010), 0.270),
+                trim_mat,
+                root,
+                bevel=0.010,
+            )
+            add_box(
+                f"LidCap_{sx}_{sy}",
+                (0.072, 0.072, 0.225),
+                (sx * (W * 0.5 - 0.002), sy * (0.54 * 0.5 - 0.008), 0.580),
+                trim_mat,
+                root,
+                bevel=0.012,
+            )
 
     # Rear hinge straps (visible when walking behind the chest).
-    add_box("HingeL", (0.11, 0.035, 0.075), (-0.22, 0.268, 0.492), trim_mat, root, bevel=0.008)
-    add_box("HingeR", (0.11, 0.035, 0.075), (0.22, 0.268, 0.492), trim_mat, root, bevel=0.008)
-    add_box("HingePinL", (0.035, 0.045, 0.115), (-0.22, 0.286, 0.492), dark_trim_mat, root, bevel=0.006)
-    add_box("HingePinR", (0.035, 0.045, 0.115), (0.22, 0.286, 0.492), dark_trim_mat, root, bevel=0.006)
+    add_box(
+        "HingeL",
+        (0.11, 0.035, 0.075),
+        (-0.22, 0.268, 0.492),
+        trim_mat,
+        root,
+        bevel=0.008,
+    )
+    add_box(
+        "HingeR",
+        (0.11, 0.035, 0.075),
+        (0.22, 0.268, 0.492),
+        trim_mat,
+        root,
+        bevel=0.008,
+    )
+    add_box(
+        "HingePinL",
+        (0.035, 0.045, 0.115),
+        (-0.22, 0.286, 0.492),
+        dark_trim_mat,
+        root,
+        bevel=0.006,
+    )
+    add_box(
+        "HingePinR",
+        (0.035, 0.045, 0.115),
+        (0.22, 0.286, 0.492),
+        dark_trim_mat,
+        root,
+        bevel=0.006,
+    )
 
     # Raised 3D clasp frame on the front, plus the pixel-art front decal (icon).
     add_front_decal("FrontArt", 0.72, 0.70, -(D * 0.5) - 0.006, 0.345, front_mat, root)
-    add_box("ClaspTop", (0.13, 0.045, 0.10), (0, -(D * 0.5) - 0.035, 0.515), trim_mat, root, bevel=0.010)
-    add_box("ClaspBottom", (0.10, 0.035, 0.075), (0, -(D * 0.5) - 0.028, 0.365), dark_trim_mat, root, bevel=0.008)
+    add_box(
+        "ClaspTop",
+        (0.13, 0.045, 0.10),
+        (0, -(D * 0.5) - 0.035, 0.515),
+        trim_mat,
+        root,
+        bevel=0.010,
+    )
+    add_box(
+        "ClaspBottom",
+        (0.10, 0.035, 0.075),
+        (0, -(D * 0.5) - 0.028, 0.365),
+        dark_trim_mat,
+        root,
+        bevel=0.008,
+    )
 
     blend_path = os.path.join(OUT_DIR, f"{key}.blend")
     glb_path = os.path.join(OUT_DIR, f"{key}.glb")
     bpy.ops.wm.save_as_mainfile(filepath=blend_path)
-    bpy.ops.export_scene.gltf(filepath=glb_path, export_format="GLB", use_selection=False)
+    bpy.ops.export_scene.gltf(
+        filepath=glb_path, export_format="GLB", use_selection=False
+    )
     print(f"Exported {key}: {blend_path} + {glb_path}")
 
 

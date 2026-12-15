@@ -29,9 +29,13 @@ run_check i18n_smoke
 run_check day_cycle_smoke
 run_check voxel_world_smoke
 run_check menu_flow_smoke
+run_check font_smoke
+run_check theme_smoke
+run_check item_visual_smoke
 run_check multiplayer_ui_smoke
 run_check mining_placing_smoke
 run_check boss_summon_smoke
+run_check com_boss_smoke
 run_check progression_smoke
 run_check world_systems_smoke
 run_persistence_check() {

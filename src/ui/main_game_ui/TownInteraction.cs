@@ -58,9 +58,15 @@ public partial class MainGameUi
         _dialog.MouseFilter = MouseFilterEnum.Stop;
         var panel = new NinePatchRect
         {
-            Name = "ChatBack", TextureFilter = TextureFilterEnum.Nearest, Texture = LocalAssets.Image("Chat_Back"),
-            PatchMarginLeft = 12, PatchMarginRight = 12, PatchMarginTop = 12, PatchMarginBottom = 30,
-            MouseFilter = MouseFilterEnum.Ignore, SelfModulate = new Color(1, 1, 1, 200f / 255f),
+            Name = "ChatBack",
+            TextureFilter = TextureFilterEnum.Nearest,
+            Texture = LocalAssets.Image("Chat_Back"),
+            PatchMarginLeft = 12,
+            PatchMarginRight = 12,
+            PatchMarginTop = 12,
+            PatchMarginBottom = 30,
+            MouseFilter = MouseFilterEnum.Ignore,
+            SelfModulate = new Color(1, 1, 1, 200f / 255f),
         };
         _dialog.AddChild(panel);
         panel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);

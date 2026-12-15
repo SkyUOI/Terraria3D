@@ -13,7 +13,6 @@
 [ext_resource type="Script" uid="uid://2r70svxndfad" path="res://src/ui/start_game/Logo.cs" id="5_ir4n0"]
 [ext_resource type="Script" uid="uid://r2wx0rcio6t0" path="res://src/ui/start_game/SunMoon.cs" id="6_bnsb7"]
 [ext_resource type="Texture2D" uid="uid://c41x4cymqkdno" path="res://src/ui/start_game/sun_moon/moon/Moon_1.png" id="7_5jnps"]
-[ext_resource type="FontFile" uid="uid://lequwpycmxoa" path="res://resources/fonts/ANDYB.TTF" id="7_bs5xt"]
 [ext_resource type="Texture2D" uid="uid://bbhj6v0p26u8y" path="res://src/ui/start_game/sun_moon/moon/Moon_2.png" id="8_u75u3"]
 [ext_resource type="Script" uid="uid://cel03vq38ey0" path="res://src/ui/start_game/SinglePlayerButton.cs" id="8_wja57"]
 [ext_resource type="Texture2D" uid="uid://bihpuuv0tnnk7" path="res://src/ui/start_game/sun_moon/moon/Moon_3.png" id="9_npkuc"]
@@ -273,7 +272,6 @@ anchor_bottom = 1.0
 offset_top = -23.0
 offset_right = 40.0
 grow_vertical = 0
-theme_override_fonts/font = ExtResource("7_bs5xt")
 theme_override_font_sizes/font_size = 25
 text = "v0.1.0"
 

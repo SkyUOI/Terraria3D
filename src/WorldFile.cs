@@ -69,6 +69,8 @@ public class WorldFile
     {
         if (data == null) return;
         main.WorldName = data.WorldName;
+        main.SetWorldSeed(data.Seed);
+        main.WorldDifficulty = string.IsNullOrEmpty(data.Difficulty) ? "Classic" : data.Difficulty;
         var rand = new RandomNumberGenerator
         {
             State = data.RandomState
@@ -122,6 +124,56 @@ public class WorldFile
         Directory.CreateDirectory(GetWorldDataPath(data.WorldName));
         using var f = File.Create(GetWldFilePath(data.WorldName));
         f.Write(JsonSerializer.SerializeToUtf8Bytes(data));
+    }
+
+    /// <summary>
+    /// Host-authoritative multiplayer reset: adopt the host world's seed, evil, and difficulty
+    /// for the local replica and clear stale local chunks/state before the scene reloads.
+    /// </summary>
+    public static void ResetWorldForMultiplayer(string localWorldName, uint seed, string worldEvil, string difficulty)
+    {
+        string name = string.IsNullOrEmpty(localWorldName) ? "Test" : localWorldName;
+        string dataDir = GetWorldDataPath(name);
+        Directory.CreateDirectory(dataDir);
+        string chunksDir = GetChunksPath(name);
+        try
+        {
+            if (Directory.Exists(chunksDir)) Directory.Delete(chunksDir, true);
+            string statePath = WorldPersistence.GetStatePath(name);
+            if (File.Exists(statePath)) File.Delete(statePath);
+            string mapDir = dataDir.PathJoin("Maps");
+            if (Directory.Exists(mapDir)) Directory.Delete(mapDir, true);
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"[WorldFile] Failed to clear stale local world data for '{name}': {ex.Message}");
+        }
+        string resolvedDifficulty = string.IsNullOrEmpty(difficulty) ? "Classic" : difficulty;
+        string resolvedEvil = worldEvil == "Crimson" ? "Crimson" : "Corruption";
+        var data = new WldData(seed)
+        {
+            WorldName = name,
+            WorldSize = "Medium",
+            Difficulty = resolvedDifficulty,
+            WorldEvil = resolvedEvil,
+            CreatedAt = DateTime.Now.ToString("yyyy-MM-dd"),
+        };
+        SaveWorldMeta(data);
+    }
+
+    public static WldData? ReadWorldData(string wldName)
+    {
+        try
+        {
+            string path = GetWldFilePath(wldName);
+            if (!File.Exists(path)) return null;
+            using var f = File.OpenRead(path);
+            return JsonSerializer.Deserialize<WldData>(f);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static uint StableSeedFromText(string text)

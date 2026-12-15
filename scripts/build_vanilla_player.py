@@ -14,7 +14,9 @@ IMG_DIR = os.path.join(ROOT_DIR, "vanilla-resource", "Images")
 OUT_DIR = os.path.join(ROOT_DIR, "resources", "model")
 os.makedirs(OUT_DIR, exist_ok=True)
 
-PIXEL_SIZE = 0.082  # 1 logical Terraria pixel (2x2 sprite pixels) = 8.2 cm -> ~1.95m tall
+PIXEL_SIZE = (
+    0.082  # 1 logical Terraria pixel (2x2 sprite pixels) = 8.2 cm -> ~1.95m tall
+)
 
 
 def clear_scene():
@@ -79,7 +81,16 @@ def add_empty(name, location=(0, 0, 0), parent=None):
     return empty
 
 
-def build_voxel_sculpture(name, grid, tint_rgb, depth_layers, y_offset=0.0, parent=None, mat=None, round_edges=True):
+def build_voxel_sculpture(
+    name,
+    grid,
+    tint_rgb,
+    depth_layers,
+    y_offset=0.0,
+    parent=None,
+    mat=None,
+    round_edges=True,
+):
     """
     Convert a 20x28 logical pixel dict into a sculpted 3D voxel mesh with vertex colors.
     Center of sprite is lx=10, feet bottom is ly=27 -> Z = -1.0.
@@ -125,11 +136,13 @@ def build_voxel_sculpture(name, grid, tint_rgb, depth_layers, y_offset=0.0, pare
         ret = bmesh.ops.create_cube(bm, size=1.0)
         verts = ret["verts"]
         for v in verts:
-            v.co = Vector((
-                cx + v.co.x * s,
-                cy + v.co.y * d,
-                cz + v.co.z * s,
-            ))
+            v.co = Vector(
+                (
+                    cx + v.co.x * s,
+                    cy + v.co.y * d,
+                    cz + v.co.z * s,
+                )
+            )
 
         # Assign vertex color to all loops of newly created faces
         vert_set = set(verts)
@@ -172,44 +185,142 @@ def build_vanilla_player():
     eye_p_grid = load_frame0_logical("Player_0_2.png")
     hair_grid = load_frame0_logical("Player_Hair_1.png")
 
-    build_voxel_sculpture("Head", head_grid, skin_tint, depth_layers=5.0, y_offset=0.0, parent=head_grp, mat=mat_matte)
+    build_voxel_sculpture(
+        "Head",
+        head_grid,
+        skin_tint,
+        depth_layers=5.0,
+        y_offset=0.0,
+        parent=head_grp,
+        mat=mat_matte,
+    )
     # Eyes protrude slightly on the front (-Y in Blender -> +Z in Godot)
-    build_voxel_sculpture("EyeWhite", eye_w_grid, eye_white_tint, depth_layers=0.6, y_offset=-2.55, parent=head_grp, mat=mat_eye, round_edges=False)
-    build_voxel_sculpture("EyePupil", eye_p_grid, eye_pupil_tint, depth_layers=0.6, y_offset=-2.65, parent=head_grp, mat=mat_eye, round_edges=False)
+    build_voxel_sculpture(
+        "EyeWhite",
+        eye_w_grid,
+        eye_white_tint,
+        depth_layers=0.6,
+        y_offset=-2.55,
+        parent=head_grp,
+        mat=mat_eye,
+        round_edges=False,
+    )
+    build_voxel_sculpture(
+        "EyePupil",
+        eye_p_grid,
+        eye_pupil_tint,
+        depth_layers=0.6,
+        y_offset=-2.65,
+        parent=head_grp,
+        mat=mat_eye,
+        round_edges=False,
+    )
 
     hair_grp = add_empty("Hair_Default", (0, 0, 0), parent=head_grp)
-    build_voxel_sculpture("Hair_Mesh", hair_grid, hair_tint, depth_layers=5.8, y_offset=0.1, parent=hair_grp, mat=mat_matte)
+    build_voxel_sculpture(
+        "Hair_Mesh",
+        hair_grid,
+        hair_tint,
+        depth_layers=5.8,
+        y_offset=0.1,
+        parent=hair_grp,
+        mat=mat_matte,
+    )
 
     # Modular Wood Helmet (from vanilla Armor_Head_5.png if present, else sculpted over head)
     wood_helm_grp = add_empty("Armor_WoodHelmet", (0, 0, 0), parent=head_grp)
-    helm_grid = load_frame0_logical("Armor_Head_5.png") if os.path.exists(os.path.join(IMG_DIR, "Armor_Head_5.png")) else hair_grid
-    build_voxel_sculpture("WoodHelmet_Mesh", helm_grid, (1.0, 1.0, 1.0), depth_layers=6.0, y_offset=0.0, parent=wood_helm_grp, mat=mat_matte)
+    helm_grid = (
+        load_frame0_logical("Armor_Head_5.png")
+        if os.path.exists(os.path.join(IMG_DIR, "Armor_Head_5.png"))
+        else hair_grid
+    )
+    build_voxel_sculpture(
+        "WoodHelmet_Mesh",
+        helm_grid,
+        (1.0, 1.0, 1.0),
+        depth_layers=6.0,
+        y_offset=0.0,
+        parent=wood_helm_grp,
+        mat=mat_matte,
+    )
 
     # ── Torso & Arms Group (from vanilla Player_0_3 & Player_0_6) ──
     torso_grp = add_empty("TorsoGroup", (0, 0, 0), parent=root)
     torso_base = load_frame0_logical("Player_0_3.png")
     shirt_grid = load_frame0_logical("Player_0_6.png")
-    build_voxel_sculpture("Torso_Base", torso_base, undershirt_tint, depth_layers=3.6, y_offset=0.0, parent=torso_grp, mat=mat_matte)
-    build_voxel_sculpture("Torso_Shirt", shirt_grid, shirt_tint, depth_layers=4.0, y_offset=0.0, parent=torso_grp, mat=mat_matte)
+    build_voxel_sculpture(
+        "Torso_Base",
+        torso_base,
+        undershirt_tint,
+        depth_layers=3.6,
+        y_offset=0.0,
+        parent=torso_grp,
+        mat=mat_matte,
+    )
+    build_voxel_sculpture(
+        "Torso_Shirt",
+        shirt_grid,
+        shirt_tint,
+        depth_layers=4.0,
+        y_offset=0.0,
+        parent=torso_grp,
+        mat=mat_matte,
+    )
 
     wood_chest_grp = add_empty("Armor_WoodBreastplate", (0, 0, 0), parent=torso_grp)
-    build_voxel_sculpture("WoodBreastplate_Mesh", shirt_grid, wood_armor_tint, depth_layers=4.5, y_offset=0.0, parent=wood_chest_grp, mat=mat_matte)
+    build_voxel_sculpture(
+        "WoodBreastplate_Mesh",
+        shirt_grid,
+        wood_armor_tint,
+        depth_layers=4.5,
+        y_offset=0.0,
+        parent=wood_chest_grp,
+        mat=mat_matte,
+    )
 
     # ── Legs & Shoes Group (from vanilla Player_0_10 & Player_0_11) ──
     legs_grp = add_empty("LegsGroup", (0, 0, 0), parent=root)
     pants_grid = load_frame0_logical("Player_0_10.png")
     shoes_grid = load_frame0_logical("Player_0_11.png")
-    build_voxel_sculpture("Legs_Pants", pants_grid, pants_tint, depth_layers=3.6, y_offset=0.0, parent=legs_grp, mat=mat_matte)
-    build_voxel_sculpture("Legs_Shoes", shoes_grid, shoes_tint, depth_layers=4.0, y_offset=-0.1, parent=legs_grp, mat=mat_matte)
+    build_voxel_sculpture(
+        "Legs_Pants",
+        pants_grid,
+        pants_tint,
+        depth_layers=3.6,
+        y_offset=0.0,
+        parent=legs_grp,
+        mat=mat_matte,
+    )
+    build_voxel_sculpture(
+        "Legs_Shoes",
+        shoes_grid,
+        shoes_tint,
+        depth_layers=4.0,
+        y_offset=-0.1,
+        parent=legs_grp,
+        mat=mat_matte,
+    )
 
     wood_greaves_grp = add_empty("Armor_WoodGreaves_Left", (0, 0, 0), parent=legs_grp)
-    build_voxel_sculpture("WoodGreaves_Mesh", pants_grid, wood_armor_tint, depth_layers=4.2, y_offset=0.0, parent=wood_greaves_grp, mat=mat_matte)
+    build_voxel_sculpture(
+        "WoodGreaves_Mesh",
+        pants_grid,
+        wood_armor_tint,
+        depth_layers=4.2,
+        y_offset=0.0,
+        parent=wood_greaves_grp,
+        mat=mat_matte,
+    )
 
     blend_path = os.path.join(OUT_DIR, "terraria_player.blend")
     glb_path = os.path.join(OUT_DIR, "terraria_player.glb")
     bpy.ops.wm.save_as_mainfile(filepath=blend_path)
-    bpy.ops.export_scene.gltf(filepath=glb_path, export_format="GLB", use_selection=False)
-    print(f"Exported pixel-faithful vanilla Terraria player: {blend_path} and {glb_path}")
+    bpy.ops.export_scene.gltf(
+        filepath=glb_path, export_format="GLB", use_selection=False
+    )
+    print(
+        f"Exported pixel-faithful vanilla Terraria player: {blend_path} and {glb_path}"
+    )
 
 
 if __name__ == "__main__":

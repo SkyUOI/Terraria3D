@@ -16,6 +16,13 @@ public partial class StartGame : Control
 
     private WorldChoose _worldChoose = null!;
 
+    public override void _EnterTree()
+    {
+        // Child panels build localized labels during their own _Ready.
+        TerrariaUiKit.GetFont();
+        GameSettings.ApplyLanguage();
+    }
+
     public override void _Ready()
     {
         base._Ready();

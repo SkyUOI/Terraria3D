@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Run after scripts/BakeFonts.cs, with disposable XDG_DATA_HOME.
+# Run after the font and locale bakes, with disposable XDG_DATA_HOME.
 var failed := false
 
 func check(ok: bool, message: String) -> void:
@@ -53,6 +53,45 @@ func run() -> void:
 	var next: Button = menu.get_node("MainButtons/MultiPlayer")
 	check(not single.get_global_rect().intersects(next.get_global_rect()), "Menu overlap")
 	check(root.get_visible_rect().encloses(menu.get_node("MainButtons/Exit").get_global_rect()), "Menu height")
+	var picker: OptionButton = menu.find_child("LanguageOption", true, false)
+	check(picker.item_count == 12, "Missing language packs. See scripts/FONTS.md")
+	var original: String = menu.GetLanguage()
+	var seen := {}
+	var initial := TranslationServer.get_locale()
+	for i in range(picker.item_count):
+		var code: String = picker.get_item_metadata(i)
+		picker.select(i)
+		picker.item_selected.emit(i)
+		await process_frame
+		await process_frame
+		var title := str(TranslationServer.translate("Legacy.LegacyMenu.12"))
+		check(menu.GetLanguage() == code and TranslationServer.get_locale() == TranslationServer.standardize_locale(code), code + " not applied")
+		check(title != "Legacy.LegacyMenu.12" and not title.is_empty(), code + " missing menu title")
+		seen[title] = true
+		print(code, " ", title)
+		for face in [body, heading]:
+			var f: FontFile = face.base_font
+			var size := Vector2i(f.fixed_size, 0)
+			for c in title + picker.get_item_text(i):
+				check(f.get_glyph_uv_rect(0, size, c.unicode_at(0)) != f.get_glyph_uv_rect(0, size, 42)
+					or f.get_glyph_texture_idx(0, size, c.unicode_at(0)) != f.get_glyph_texture_idx(0, size, 42), code + " missing " + c)
+		var dir := OS.get_environment("SCREENSHOT_DIR")
+		if not dir.is_empty() and DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			check(root.get_texture().get_image().save_png(dir.path_join(code + ".png")) == OK, code)
+	var screenshot_dir := OS.get_environment("SCREENSHOT_DIR")
+	if not screenshot_dir.is_empty() and DisplayServer.get_name() != "headless":
+		var settings: Control = menu.get_node("SettingsPanel")
+		var tabs: TabContainer = settings.find_child("TabContainer", true, false)
+		menu.get_node("MainButtons").hide()
+		settings.show()
+		tabs.current_tab = 3
+		await process_frame
+		await RenderingServer.frame_post_draw
+		check(root.get_texture().get_image().save_png(screenshot_dir.path_join("settings.png")) == OK, "Language tab")
+	check(seen.size() >= 10, "Language switching did not change titles")
+	menu.SetLanguage(original)
+	check(TranslationServer.get_locale() == initial, "Locale restoration")
 	menu.queue_free()
 	await create_timer(0.2).timeout
 	if not failed:

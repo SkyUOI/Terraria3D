@@ -18,7 +18,17 @@ def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def build_relief_downsampled(src_img, frame_idx, frame_w, frame_h, obj_name, step=6, max_half_depth=1.5, pixel_size=0.022, offset=(0.0, 0.0, 0.0)):
+def build_relief_downsampled(
+    src_img,
+    frame_idx,
+    frame_w,
+    frame_h,
+    obj_name,
+    step=6,
+    max_half_depth=1.5,
+    pixel_size=0.022,
+    offset=(0.0, 0.0, 0.0),
+):
     sw, sh = src_img.size[0], src_img.size[1]
     spix = src_img.pixels[:]
     y_top = frame_idx * frame_h
@@ -52,10 +62,25 @@ def build_relief_downsampled(src_img, frame_idx, frame_w, frame_h, obj_name, ste
             if best > max_d:
                 max_d = best
 
-    height = [[math.sqrt(max(0.0, 1.0 - (1.0 - min(1.0, dist[y][x] / max(1.0, max_d * 0.85))) ** 2)) if mask[y][x] else 0.0 for x in range(lw)] for y in range(lh)]
+    height = [
+        [
+            math.sqrt(
+                max(
+                    0.0,
+                    1.0 - (1.0 - min(1.0, dist[y][x] / max(1.0, max_d * 0.85))) ** 2,
+                )
+            )
+            if mask[y][x]
+            else 0.0
+            for x in range(lw)
+        ]
+        for y in range(lh)
+    ]
 
     # Pack cropped frame texture
-    tex_img = bpy.data.images.new(obj_name + "_Tex", width=frame_w, height=frame_h, alpha=True)
+    tex_img = bpy.data.images.new(
+        obj_name + "_Tex", width=frame_w, height=frame_h, alpha=True
+    )
     tpix = [0.0] * (frame_w * frame_h * 4)
     for y in range(frame_h):
         src_by = sh - 1 - (y_top + y)
@@ -63,7 +88,9 @@ def build_relief_downsampled(src_img, frame_idx, frame_w, frame_h, obj_name, ste
         if 0 <= src_by < sh:
             row_start_s = src_by * sw * 4
             row_start_d = dst_by * frame_w * 4
-            tpix[row_start_d:row_start_d + frame_w * 4] = spix[row_start_s:row_start_s + frame_w * 4]
+            tpix[row_start_d : row_start_d + frame_w * 4] = spix[
+                row_start_s : row_start_s + frame_w * 4
+            ]
     tex_img.pixels = tpix
     tex_img.pack()
 
@@ -86,7 +113,7 @@ def build_relief_downsampled(src_img, frame_idx, frame_w, frame_h, obj_name, ste
             c[(gx, gy)] = bm.verts.new((wx, wy, wz))
         return c[(gx, gy)]
 
-    for (lx, ly) in active:
+    for lx, ly in active:
         corners = [(lx, ly), (lx + 1, ly), (lx + 1, ly + 1), (lx, ly + 1)]
         for seq, is_f in [(corners, True), (list(reversed(corners)), False)]:
             try:
@@ -122,19 +149,49 @@ def build_moon_lord():
     # NPC_396 is 573x804 (2 cols x 2 rows of 286x402 frames); use col 0 single monumental head!
     p1 = bpy.data.objects.new("Phase1", None)
     bpy.context.collection.objects.link(p1)
-    h1 = build_relief_downsampled(head_img, 0, 286, 402, "MoonLordHead_P1", step=5, max_half_depth=1.5, pixel_size=0.022)
+    h1 = build_relief_downsampled(
+        head_img,
+        0,
+        286,
+        402,
+        "MoonLordHead_P1",
+        step=5,
+        max_half_depth=1.5,
+        pixel_size=0.022,
+    )
     h1.parent = p1
 
     p2 = bpy.data.objects.new("Phase2", None)
     bpy.context.collection.objects.link(p2)
-    h2 = build_relief_downsampled(head_img, 1, 286, 402, "MoonLordHead_P2", step=5, max_half_depth=1.6, pixel_size=0.023)
-    core = build_relief_downsampled(core_img, 2, 60, 82, "MoonLordCore", step=2, max_half_depth=0.8, pixel_size=0.045, offset=(0.0, -1.65, -2.4))
+    h2 = build_relief_downsampled(
+        head_img,
+        1,
+        286,
+        402,
+        "MoonLordHead_P2",
+        step=5,
+        max_half_depth=1.6,
+        pixel_size=0.023,
+    )
+    core = build_relief_downsampled(
+        core_img,
+        2,
+        60,
+        82,
+        "MoonLordCore",
+        step=2,
+        max_half_depth=0.8,
+        pixel_size=0.045,
+        offset=(0.0, -1.65, -2.4),
+    )
     h2.parent = p2
     core.parent = p2
 
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT_DIR, "moon_lord.blend"))
     glb_path = os.path.join(OUT_DIR, "moon_lord.glb")
-    bpy.ops.export_scene.gltf(filepath=glb_path, export_format="GLB", export_materials="EXPORT")
+    bpy.ops.export_scene.gltf(
+        filepath=glb_path, export_format="GLB", export_materials="EXPORT"
+    )
     print("Built Moon Lord ->", glb_path)
 
 

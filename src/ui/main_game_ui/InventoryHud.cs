@@ -121,9 +121,13 @@ public partial class MainGameUi
         // Utils.DrawInvBG uses Inventory_Back13 with ten-pixel corners.
         var bg = new NinePatchRect
         {
-            Texture = LocalAssets.Image("Inventory_Back13"), MouseFilter = MouseFilterEnum.Ignore,
+            Texture = LocalAssets.Image("Inventory_Back13"),
+            MouseFilter = MouseFilterEnum.Ignore,
             TextureFilter = TextureFilterEnum.Nearest,
-            PatchMarginLeft = 10, PatchMarginRight = 10, PatchMarginTop = 10, PatchMarginBottom = 10,
+            PatchMarginLeft = 10,
+            PatchMarginRight = 10,
+            PatchMarginTop = 10,
+            PatchMarginBottom = 10,
             Modulate = new Color(23 / 255f, 25 / 255f, 81 / 255f, 0.925f),
         };
         _tooltip.AddChild(bg);
@@ -171,7 +175,10 @@ public partial class MainGameUi
     {
         var root = new Control
         {
-            Name = name, Position = pos, Size = size, MouseFilter = MouseFilterEnum.Stop,
+            Name = name,
+            Position = pos,
+            Size = size,
+            MouseFilter = MouseFilterEnum.Stop,
             MouseDefaultCursorShape = CursorShape.PointingHand,
         };
         var bg = Picture(root, "Bg", LocalAssets.Image(backTexName));
@@ -179,7 +186,9 @@ public partial class MainGameUi
         bg.Modulate = new Color(1, 1, 1, 0.82f);
         var slot = new SlotWidget
         {
-            Root = root, Bg = bg, Icon = Picture(root, "Icon", null),
+            Root = root,
+            Bg = bg,
+            Icon = Picture(root, "Icon", null),
             KeyNum = Caption(root, "KeyNum", keyNum, 5, 0, 16),
             Amount = Caption(root, "Amount", "", 6, 25, 18),
         };

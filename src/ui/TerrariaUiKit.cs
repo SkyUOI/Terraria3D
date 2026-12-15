@@ -4,7 +4,7 @@ using Godot;
 namespace Terraria3D.ui;
 
 /// <summary>
-/// Authentic vanilla Terraria 1.4 UI widget builders using real <c>vanilla-resource/Images/UI</c>
+/// Authentic vanilla Terraria 1.4 UI widget builders using <c>resources/images/UI</c>
 /// 9-slice panel textures (<c>PanelBackground</c>, <c>PanelBorder</c>, <c>Divider</c>, <c>InnerPanelBackground</c>),
 /// exact XNA RGB colors from decompiled <c>UIPanel</c>/<c>UIWorldCreation</c>/<c>UIWorldSelect</c>,
 /// and outlined Terraria font styling.
@@ -38,18 +38,24 @@ public static class TerrariaUiKit
         return theme;
     }
 
-    // The vector theme remains usable before the first local bake (scripts/FONTS.md).
+    // Bind generated bitmap faces before any child UI is initialized.
     private static void BindFonts(Theme theme)
     {
         Font? Load(string name)
         {
-            string path = $"res://resources/local/Fonts/{name}.fnt";
+            string path = $"res://resources/fonts/{name}.fnt";
             FontFile font;
-            if (ResourceLoader.Exists(path))
+            // Avoid deserializing the editor's much larger per-glyph cache when
+            // the binary BMFont is available. Exports use imported resources.
+            if (!FileAccess.FileExists(path) && ResourceLoader.Exists(path))
                 font = GD.Load<FontFile>(path);
             else
             {
-                if (!FileAccess.FileExists(path)) return null;
+                if (!FileAccess.FileExists(path))
+                {
+                    GD.PushWarning($"Missing {path}. Run the local bake in scripts/FONTS.md.");
+                    return null;
+                }
                 font = new FontFile();
                 if (font.LoadBitmapFont(ProjectSettings.GlobalizePath(path)) != Error.Ok)
                 {
@@ -313,7 +319,9 @@ public static class TerrariaUiKit
         button.ToggleMode = true;
         var hover = new NinePatchRect
         {
-            Name = "HoverRim", Texture = rim, Visible = false,
+            Name = "HoverRim",
+            Texture = rim,
+            Visible = false,
             MouseFilter = Control.MouseFilterEnum.Ignore,
             TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
         };

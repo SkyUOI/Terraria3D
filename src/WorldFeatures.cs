@@ -54,9 +54,9 @@ internal static class WorldFeatures
         int az = Math.Max(z0, origin.Z), bz = Math.Min(z1, origin.Z + size.Z - 1);
         if (ax > bx || ay > by || az > bz) return;
         for (int z = az; z <= bz; z++)
-        for (int x = ax; x <= bx; x++)
-        for (int y = ay; y <= by; y++)
-            data[((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y)] = block;
+            for (int x = ax; x <= bx; x++)
+                for (int y = ay; y <= by; y++)
+                    data[((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y)] = block;
     }
 
     private static void BoxRing(Span<ushort> data, Vector3I origin, Vector3I size,
@@ -107,27 +107,27 @@ internal static class WorldFeatures
         int y0 = Math.Max(minY, origin.Y), y1 = Math.Min(maxY, origin.Y + size.Y - 1);
         int z0 = Math.Max(minZ, origin.Z), z1 = Math.Min(maxZ, origin.Z + size.Z - 1);
         for (int z = z0; z <= z1; z++)
-        for (int x = x0; x <= x1; x++)
-        {
-            float nx = (x - cx) / (float)rx;
-            float nz = (z - cz) / (float)rx;
-            for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
             {
-                float ny = (y - cy) / (float)ry;
-                float d = nx * nx + nz * nz + ny * ny;
-                if (d > 1.08f) continue;
-                int idx = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
-                if (d <= 0.80f)
+                float nx = (x - cx) / (float)rx;
+                float nz = (z - cz) / (float)rx;
+                for (int y = y0; y <= y1; y++)
                 {
-                    float basin = cy - ry * 0.52f + ((int)(Hash(x >> 2, 77, z >> 2) & 7u) - 3) * 0.14f;
-                    data[idx] = y <= basin ? shimmer : (ushort)0;
-                }
-                else
-                {
-                    data[idx] = (Hash(x, y, z) & 7u) == 0 ? shimmer : pearl;
+                    float ny = (y - cy) / (float)ry;
+                    float d = nx * nx + nz * nz + ny * ny;
+                    if (d > 1.08f) continue;
+                    int idx = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
+                    if (d <= 0.80f)
+                    {
+                        float basin = cy - ry * 0.52f + ((int)(Hash(x >> 2, 77, z >> 2) & 7u) - 3) * 0.14f;
+                        data[idx] = y <= basin ? shimmer : (ushort)0;
+                    }
+                    else
+                    {
+                        data[idx] = (Hash(x, y, z) & 7u) == 0 ? shimmer : pearl;
+                    }
                 }
             }
-        }
     }
 
     /// <summary>
@@ -145,21 +145,21 @@ internal static class WorldFeatures
         if (origin.X + size.X <= xMin || origin.X > xMax) return;
 
         for (int z = Math.Max(zMin, origin.Z); z <= Math.Min(zMax, origin.Z + size.Z - 1); z++)
-        for (int x = Math.Max(xMin, origin.X); x <= Math.Min(xMax, origin.X + size.X - 1); x++)
-        {
-            int surface = BiomeDetector.GetSurfaceHeight(x, z);
-            int yLo = Math.Max(origin.Y, surface - WorldPlan.VDepth - 2);
-            int yHi = Math.Min(origin.Y + size.Y - 1, surface + 2);
-            for (int y = yLo; y <= yHi; y++)
+            for (int x = Math.Max(xMin, origin.X); x <= Math.Min(xMax, origin.X + size.X - 1); x++)
             {
-                if (!WorldPlan.IsHardmodeArmCell(x, y, z, surface, out string biome)) continue;
-                int idx = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
-                int model = data[idx];
-                if (model == 0) continue;
-                int next = WorldPlan.ConvertModel(model, biome);
-                if (next != model) data[idx] = (ushort)next;
+                int surface = BiomeDetector.GetSurfaceHeight(x, z);
+                int yLo = Math.Max(origin.Y, surface - WorldPlan.VDepth - 2);
+                int yHi = Math.Min(origin.Y + size.Y - 1, surface + 2);
+                for (int y = yLo; y <= yHi; y++)
+                {
+                    if (!WorldPlan.IsHardmodeArmCell(x, y, z, surface, out string biome)) continue;
+                    int idx = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
+                    int model = data[idx];
+                    if (model == 0) continue;
+                    int next = WorldPlan.ConvertModel(model, biome);
+                    if (next != model) data[idx] = (ushort)next;
+                }
             }
-        }
     }
 
     private static void GenerateDungeon(Span<ushort> data, Vector3I origin, Vector3I size)
@@ -260,29 +260,29 @@ internal static class WorldFeatures
             int z0 = Math.Max(cz - 4, origin.Z), z1 = Math.Min(cz + 4, origin.Z + size.Z - 1);
             if (y < origin.Y || y >= origin.Y + size.Y) continue;
             for (int z = z0; z <= z1; z++)
-            for (int x = x0; x <= x1; x++)
-            {
-                float d = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
-                if (d <= outer && d > inner)
-                    data[((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y)] = ebon;
-                else if (d <= inner)
-                    data[((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y)] = 0;
-            }
+                for (int x = x0; x <= x1; x++)
+                {
+                    float d = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
+                    if (d <= outer && d > inner)
+                        data[((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y)] = ebon;
+                    else if (d <= inner)
+                        data[((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y)] = 0;
+                }
         }
         // Corrupted surface patch around the chasm mouth
         for (int z = Math.Max(cz - 7, origin.Z); z <= Math.Min(cz + 7, origin.Z + size.Z - 1); z++)
-        for (int x = Math.Max(cx - 7, origin.X); x <= Math.Min(cx + 7, origin.X + size.X - 1); x++)
-        {
-            float d = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
-            if (d > 7f) continue;
-            for (int y = top; y <= top + 1; y++)
+            for (int x = Math.Max(cx - 7, origin.X); x <= Math.Min(cx + 7, origin.X + size.X - 1); x++)
             {
-                if (y < origin.Y || y >= origin.Y + size.Y) continue;
-                int idx = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
-                if (d <= 1.5f) data[idx] = 0;
-                else if (d <= 5.5f && (y == top || data[idx] != 0)) data[idx] = ebon;
+                float d = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
+                if (d > 7f) continue;
+                for (int y = top; y <= top + 1; y++)
+                {
+                    if (y < origin.Y || y >= origin.Y + size.Y) continue;
+                    int idx = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
+                    if (d <= 1.5f) data[idx] = 0;
+                    else if (d <= 5.5f && (y == top || data[idx] != 0)) data[idx] = ebon;
+                }
             }
-        }
     }
 
     private static void GenerateCrimsonChasm(Span<ushort> data, Vector3I origin, Vector3I size)
@@ -302,31 +302,31 @@ internal static class WorldFeatures
             float inner = y > top - 3 ? 2.2f : 1.6f;
             float lining = inner + 1.1f;
             for (int z = z0; z <= z1; z++)
-            for (int x = x0; x <= x1; x++)
-            {
-                float d = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
-                int idx = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
-                if (d <= inner) data[idx] = 0;
-                else if (d <= lining) data[idx] = flesh;
-                else if (d <= outer) data[idx] = crim;
-            }
+                for (int x = x0; x <= x1; x++)
+                {
+                    float d = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
+                    int idx = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
+                    if (d <= inner) data[idx] = 0;
+                    else if (d <= lining) data[idx] = flesh;
+                    else if (d <= outer) data[idx] = crim;
+                }
         }
         // Solid crimson floor at the bottom of the chasm
         FillBox(data, origin, size, cx - 2, cx + 2, top - 31, top - 31, cz - 2, cz + 2, crim);
         // Crimson surface dome rim
         for (int z = Math.Max(cz - 9, origin.Z); z <= Math.Min(cz + 9, origin.Z + size.Z - 1); z++)
-        for (int x = Math.Max(cx - 9, origin.X); x <= Math.Min(cx + 9, origin.X + size.X - 1); x++)
-        {
-            float d = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
-            if (d > 9f) continue;
-            for (int y = top; y <= top + 2; y++)
+            for (int x = Math.Max(cx - 9, origin.X); x <= Math.Min(cx + 9, origin.X + size.X - 1); x++)
             {
-                if (y < origin.Y || y >= origin.Y + size.Y) continue;
-                int idx = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
-                if (d <= 2.2f) data[idx] = 0;
-                else if (d <= 7f && (y == top || data[idx] != 0)) data[idx] = d > 5.5f ? crim : flesh;
+                float d = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
+                if (d > 9f) continue;
+                for (int y = top; y <= top + 2; y++)
+                {
+                    if (y < origin.Y || y >= origin.Y + size.Y) continue;
+                    int idx = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
+                    if (d <= 2.2f) data[idx] = 0;
+                    else if (d <= 7f && (y == top || data[idx] != 0)) data[idx] = d > 5.5f ? crim : flesh;
+                }
             }
-        }
     }
 
     /// <summary>
@@ -354,30 +354,30 @@ internal static class WorldFeatures
         int y0 = Math.Max(minY, origin.Y);
         int y1 = Math.Min(maxY, origin.Y + size.Y - 1);
         for (int z = z0; z <= z1; z++)
-        for (int x = x0; x <= x1; x++)
-        {
-            bool interior = Math.Abs(x - cx) <= PondHalfX && Math.Abs(z - cz) <= PondHalfZ;
-            bool bank = Math.Abs(x - cx) == PondHalfX + 1 || Math.Abs(z - cz) == PondHalfZ + 1;
-            if (!interior && !bank) continue;
-            for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
             {
-                int offset = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
-                if (interior)
+                bool interior = Math.Abs(x - cx) <= PondHalfX && Math.Abs(z - cz) <= PondHalfZ;
+                bool bank = Math.Abs(x - cx) == PondHalfX + 1 || Math.Abs(z - cz) == PondHalfZ + 1;
+                if (!interior && !bank) continue;
+                for (int y = y0; y <= y1; y++)
                 {
-                    if (y == top - 3)
-                        data[offset] = stone;
-                    else if (y >= top - 2)
-                        data[offset] = 0; // water basin cells (filled by FluidSystem)
-                }
-                else if (bank)
-                {
-                    if (y < top && data[offset] == 0)
-                        data[offset] = y == top - 1 ? grass : dirt;
-                    else if (y == top)
-                        data[offset] = grass;
+                    int offset = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
+                    if (interior)
+                    {
+                        if (y == top - 3)
+                            data[offset] = stone;
+                        else if (y >= top - 2)
+                            data[offset] = 0; // water basin cells (filled by FluidSystem)
+                    }
+                    else if (bank)
+                    {
+                        if (y < top && data[offset] == 0)
+                            data[offset] = y == top - 1 ? grass : dirt;
+                        else if (y == top)
+                            data[offset] = grass;
+                    }
                 }
             }
-        }
     }
 
     /// <summary>
@@ -406,17 +406,17 @@ internal static class WorldFeatures
         int y0 = Math.Max(minY, origin.Y);
         int y1 = Math.Min(maxY, origin.Y + size.Y - 1);
         for (int z = z0; z <= z1; z++)
-        for (int x = x0; x <= x1; x++)
-        for (int y = y0; y <= y1; y++)
-        {
-            float dx = (x - cx) / 9.5f;
-            float dz = (z - cz) / 7.5f;
-            float dy = (y - (top - 2.6f)) / 3.4f;
-            float d = dx * dx + dz * dz + dy * dy;
-            if (d > 1f) continue;
-            int offset = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
-            data[offset] = y == top ? grass : (y >= top - 2 ? dirt : stone);
-        }
+            for (int x = x0; x <= x1; x++)
+                for (int y = y0; y <= y1; y++)
+                {
+                    float dx = (x - cx) / 9.5f;
+                    float dz = (z - cz) / 7.5f;
+                    float dy = (y - (top - 2.6f)) / 3.4f;
+                    float d = dx * dx + dz * dz + dy * dy;
+                    if (d > 1f) continue;
+                    int offset = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
+                    data[offset] = y == top ? grass : (y >= top - 2 ? dirt : stone);
+                }
     }
 
     // Stable across .NET versions, unlike string.GetHashCode or a shared RNG.
@@ -496,21 +496,21 @@ internal static class WorldFeatures
         if (grass == 0 || tallGrass == 0 || marigold == 0 || blueFlower == 0) return;
 
         for (int z = origin.Z; z < origin.Z + size.Z; z++)
-        for (int x = origin.X; x < origin.X + size.X; x++)
-        {
-            uint h = Hash(x, 733, z);
-            if (h % 15 != 0) continue;
-            string biomeName = BiomeDetector.GetGenerationBiome(x, z);
-            if (!BiomeRegistry.Data.TryGetValue(biomeName, out var biome) || biome.SurfaceBlock != "Grass") continue;
-            int ground = BiomeDetector.GetSurfaceHeight(x, z);
-            int y = ground + 1;
-            if (y <= origin.Y || y >= origin.Y + size.Y) continue;
-            int baseIndex = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y;
-            int index = baseIndex + (y - origin.Y);
-            if (data[index - 1] != grass || data[index] != 0) continue;
-            uint pick = h >> 8;
-            data[index] = pick % 7 == 0 ? marigold : (pick % 5 == 0 ? blueFlower : tallGrass);
-        }
+            for (int x = origin.X; x < origin.X + size.X; x++)
+            {
+                uint h = Hash(x, 733, z);
+                if (h % 15 != 0) continue;
+                string biomeName = BiomeDetector.GetGenerationBiome(x, z);
+                if (!BiomeRegistry.Data.TryGetValue(biomeName, out var biome) || biome.SurfaceBlock != "Grass") continue;
+                int ground = BiomeDetector.GetSurfaceHeight(x, z);
+                int y = ground + 1;
+                if (y <= origin.Y || y >= origin.Y + size.Y) continue;
+                int baseIndex = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y;
+                int index = baseIndex + (y - origin.Y);
+                if (data[index - 1] != grass || data[index] != 0) continue;
+                uint pick = h >> 8;
+                data[index] = pick % 7 == 0 ? marigold : (pick % 5 == 0 ? blueFlower : tallGrass);
+            }
     }
 
     public static void PlantTrees(Span<ushort> data, Vector3I origin, Vector3I size)
@@ -531,135 +531,135 @@ internal static class WorldFeatures
         int maxCx = FloorDiv(origin.X + size.X - 1 + radius, cellSize);
 
         for (int cz = minCz; cz <= maxCz; cz++)
-        for (int cx = minCx; cx <= maxCx; cx++)
-        {
-            uint h = Hash(cx, 131, cz);
-            int x = cx * cellSize + (int)(h % (cellSize - 2)) + 1;
-            int z = cz * cellSize + (int)((h >> 4) % (cellSize - 2)) + 1;
-            if (Math.Abs(x) < 7 && Math.Abs(z) < 7) continue;
-            if (Math.Abs(x - PondCenterX) <= PondHalfX + 2 && Math.Abs(z - PondCenterZ) <= PondHalfZ + 2) continue;
-            if (Math.Abs(x - DungeonCenterX) <= 7 && Math.Abs(z - DungeonCenterZ) <= 7) continue;
-            if (Math.Abs(x - TempleCenterX) <= 9 && Math.Abs(z - TempleCenterZ) <= 9) continue;
-            if (Math.Abs(x - CorruptionCenterX) <= 8 && Math.Abs(z - CorruptionCenterZ) <= 8) continue;
-            if (Math.Abs(x - CrimsonCenterX) <= 8 && Math.Abs(z - CrimsonCenterZ) <= 8) continue;
-            string biome = BiomeDetector.GetGenerationBiome(x, z);
-            if (biome == "Desert" || (biome != "Jungle" && (h >> 8) % 5 < 2)) continue;
-
-            int ground = BiomeDetector.GetSurfaceHeight(x, z);
-            // Tall, slender Terraria-style trunk (11..19 blocks tall)
-            int trunkHeight = 11 + (int)((h >> 12) % 9);
-            int crown = ground + trunkHeight;
-            int crownRadius = 3 + (int)((h >> 18) & 1); // 3 or 4 blocks wide
-            int crownTop = crown + 3;
-            int crownBottom = crown - 2;
-            if (origin.Y > crownTop || origin.Y + size.Y <= ground + 1) continue;
-
-            // 1. Trunk & Terraria-style flared roots at ground+1
-            int rootMask = (int)((h >> 20) & 0xF);
-            if (rootMask == 0) rootMask = 0b0101;
-
-            // 2. Side branches along upper-middle trunk (up to 2 branches)
-            int branchCount = 1 + (int)((h >> 24) & 1);
-            int b1Dir = (int)((h >> 25) & 3);
-            int b1Y = ground + 5 + (int)((h >> 27) % Math.Max(1, trunkHeight - 8));
-            int b1HasLeaves = (int)((h >> 30) & 1);
-            int b2Dir = (b1Dir + 1 + (int)((h >> 16) & 1)) & 3;
-            int b2Y = Math.Min(crownBottom - 1, b1Y + 2 + (int)((h >> 17) & 1));
-
-            static (int dx, int dz) DirOffset(int dir) => dir switch
+            for (int cx = minCx; cx <= maxCx; cx++)
             {
-                0 => (1, 0),
-                1 => (-1, 0),
-                2 => (0, 1),
-                _ => (0, -1)
-            };
+                uint h = Hash(cx, 131, cz);
+                int x = cx * cellSize + (int)(h % (cellSize - 2)) + 1;
+                int z = cz * cellSize + (int)((h >> 4) % (cellSize - 2)) + 1;
+                if (Math.Abs(x) < 7 && Math.Abs(z) < 7) continue;
+                if (Math.Abs(x - PondCenterX) <= PondHalfX + 2 && Math.Abs(z - PondCenterZ) <= PondHalfZ + 2) continue;
+                if (Math.Abs(x - DungeonCenterX) <= 7 && Math.Abs(z - DungeonCenterZ) <= 7) continue;
+                if (Math.Abs(x - TempleCenterX) <= 9 && Math.Abs(z - TempleCenterZ) <= 9) continue;
+                if (Math.Abs(x - CorruptionCenterX) <= 8 && Math.Abs(z - CorruptionCenterZ) <= 8) continue;
+                if (Math.Abs(x - CrimsonCenterX) <= 8 && Math.Abs(z - CrimsonCenterZ) <= 8) continue;
+                string biome = BiomeDetector.GetGenerationBiome(x, z);
+                if (biome == "Desert" || (biome != "Jungle" && (h >> 8) % 5 < 2)) continue;
 
-            var (b1x, b1z) = DirOffset(b1Dir);
-            var (b2x, b2z) = DirOffset(b2Dir);
+                int ground = BiomeDetector.GetSurfaceHeight(x, z);
+                // Tall, slender Terraria-style trunk (11..19 blocks tall)
+                int trunkHeight = 11 + (int)((h >> 12) % 9);
+                int crown = ground + trunkHeight;
+                int crownRadius = 3 + (int)((h >> 18) & 1); // 3 or 4 blocks wide
+                int crownTop = crown + 3;
+                int crownBottom = crown - 2;
+                if (origin.Y > crownTop || origin.Y + size.Y <= ground + 1) continue;
 
-            int minWz = Math.Max(z - crownRadius - 1, origin.Z);
-            int maxWz = Math.Min(z + crownRadius + 1, origin.Z + size.Z - 1);
-            int minWx = Math.Max(x - crownRadius - 1, origin.X);
-            int maxWx = Math.Min(x + crownRadius + 1, origin.X + size.X - 1);
+                // 1. Trunk & Terraria-style flared roots at ground+1
+                int rootMask = (int)((h >> 20) & 0xF);
+                if (rootMask == 0) rootMask = 0b0101;
 
-            for (int wz = minWz; wz <= maxWz; wz++)
-            for (int wx = minWx; wx <= maxWx; wx++)
-            {
-                int dx = wx - x;
-                int dz = wz - z;
-                int r2 = dx * dx + dz * dz;
-                int offset = ((wz - origin.Z) * size.X + wx - origin.X) * size.Y;
+                // 2. Side branches along upper-middle trunk (up to 2 branches)
+                int branchCount = 1 + (int)((h >> 24) & 1);
+                int b1Dir = (int)((h >> 25) & 3);
+                int b1Y = ground + 5 + (int)((h >> 27) % Math.Max(1, trunkHeight - 8));
+                int b1HasLeaves = (int)((h >> 30) & 1);
+                int b2Dir = (b1Dir + 1 + (int)((h >> 16) & 1)) & 3;
+                int b2Y = Math.Min(crownBottom - 1, b1Y + 2 + (int)((h >> 17) & 1));
 
-                int minWy = Math.Max(ground + 1, origin.Y);
-                int maxWy = Math.Min(crownTop, origin.Y + size.Y - 1);
-
-                for (int wy = minWy; wy <= maxWy; wy++)
+                static (int dx, int dz) DirOffset(int dir) => dir switch
                 {
-                    ref ushort cell = ref data[offset + wy - origin.Y];
+                    0 => (1, 0),
+                    1 => (-1, 0),
+                    2 => (0, 1),
+                    _ => (0, -1)
+                };
 
-                    // Main slender trunk
-                    if (r2 == 0 && wy <= crown)
-                    {
-                        cell = trunk;
-                        continue;
-                    }
+                var (b1x, b1z) = DirOffset(b1Dir);
+                var (b2x, b2z) = DirOffset(b2Dir);
 
-                    // Flared roots at base (ground + 1)
-                    if (wy == ground + 1 && r2 == 1)
+                int minWz = Math.Max(z - crownRadius - 1, origin.Z);
+                int maxWz = Math.Min(z + crownRadius + 1, origin.Z + size.Z - 1);
+                int minWx = Math.Max(x - crownRadius - 1, origin.X);
+                int maxWx = Math.Min(x + crownRadius + 1, origin.X + size.X - 1);
+
+                for (int wz = minWz; wz <= maxWz; wz++)
+                    for (int wx = minWx; wx <= maxWx; wx++)
                     {
-                        int dirBit = dx == 1 ? 1 : dx == -1 ? 2 : dz == 1 ? 4 : 8;
-                        if ((rootMask & dirBit) != 0 && cell == 0)
+                        int dx = wx - x;
+                        int dz = wz - z;
+                        int r2 = dx * dx + dz * dz;
+                        int offset = ((wz - origin.Z) * size.X + wx - origin.X) * size.Y;
+
+                        int minWy = Math.Max(ground + 1, origin.Y);
+                        int maxWy = Math.Min(crownTop, origin.Y + size.Y - 1);
+
+                        for (int wy = minWy; wy <= maxWy; wy++)
                         {
-                            cell = trunk;
-                            continue;
+                            ref ushort cell = ref data[offset + wy - origin.Y];
+
+                            // Main slender trunk
+                            if (r2 == 0 && wy <= crown)
+                            {
+                                cell = trunk;
+                                continue;
+                            }
+
+                            // Flared roots at base (ground + 1)
+                            if (wy == ground + 1 && r2 == 1)
+                            {
+                                int dirBit = dx == 1 ? 1 : dx == -1 ? 2 : dz == 1 ? 4 : 8;
+                                if ((rootMask & dirBit) != 0 && cell == 0)
+                                {
+                                    cell = trunk;
+                                    continue;
+                                }
+                            }
+
+                            // Branch 1 (wood stub + optional leaf tuft)
+                            if (wy == b1Y && dx == b1x && dz == b1z && cell == 0)
+                            {
+                                cell = trunk;
+                                continue;
+                            }
+                            if (b1HasLeaves == 1 && cell == 0 &&
+                                Math.Abs(dx - b1x * 2) <= 1 && Math.Abs(dz - b1z * 2) <= 1 &&
+                                (wy == b1Y || wy == b1Y + 1) &&
+                                (dx - b1x * 2) * (dx - b1x * 2) + (dz - b1z * 2) * (dz - b1z * 2) + (wy - b1Y) <= 1)
+                            {
+                                cell = leaves;
+                                continue;
+                            }
+
+                            // Branch 2 (wood stub + leaf tuft)
+                            if (branchCount >= 2 && b2Y > b1Y && b2Y < crownBottom)
+                            {
+                                if (wy == b2Y && dx == b2x && dz == b2z && cell == 0)
+                                {
+                                    cell = trunk;
+                                    continue;
+                                }
+                                if (cell == 0 &&
+                                    Math.Abs(dx - b2x * 2) <= 1 && Math.Abs(dz - b2z * 2) <= 1 &&
+                                    (wy == b2Y || wy == b2Y + 1) &&
+                                    (dx - b2x * 2) * (dx - b2x * 2) + (dz - b2z * 2) * (dz - b2z * 2) + (wy - b2Y) <= 1)
+                                {
+                                    cell = leaves;
+                                    continue;
+                                }
+                            }
+
+                            // Lush, rounded Terraria-style multi-layered canopy
+                            if (cell == 0 && wy >= crownBottom && wy <= crownTop)
+                            {
+                                float dy = (wy - (crown + 0.5f)) * 1.15f;
+                                float dist2 = r2 + dy * dy;
+                                float edgeNoise = ((Hash(wx, wy, wz) & 7) - 3) * 0.35f;
+                                float maxR2 = crownRadius * crownRadius + 0.5f + edgeNoise;
+                                if (dist2 <= maxR2)
+                                    cell = leaves;
+                            }
                         }
                     }
-
-                    // Branch 1 (wood stub + optional leaf tuft)
-                    if (wy == b1Y && dx == b1x && dz == b1z && cell == 0)
-                    {
-                        cell = trunk;
-                        continue;
-                    }
-                    if (b1HasLeaves == 1 && cell == 0 &&
-                        Math.Abs(dx - b1x * 2) <= 1 && Math.Abs(dz - b1z * 2) <= 1 &&
-                        (wy == b1Y || wy == b1Y + 1) &&
-                        (dx - b1x * 2) * (dx - b1x * 2) + (dz - b1z * 2) * (dz - b1z * 2) + (wy - b1Y) <= 1)
-                    {
-                        cell = leaves;
-                        continue;
-                    }
-
-                    // Branch 2 (wood stub + leaf tuft)
-                    if (branchCount >= 2 && b2Y > b1Y && b2Y < crownBottom)
-                    {
-                        if (wy == b2Y && dx == b2x && dz == b2z && cell == 0)
-                        {
-                            cell = trunk;
-                            continue;
-                        }
-                        if (cell == 0 &&
-                            Math.Abs(dx - b2x * 2) <= 1 && Math.Abs(dz - b2z * 2) <= 1 &&
-                            (wy == b2Y || wy == b2Y + 1) &&
-                            (dx - b2x * 2) * (dx - b2x * 2) + (dz - b2z * 2) * (dz - b2z * 2) + (wy - b2Y) <= 1)
-                        {
-                            cell = leaves;
-                            continue;
-                        }
-                    }
-
-                    // Lush, rounded Terraria-style multi-layered canopy
-                    if (cell == 0 && wy >= crownBottom && wy <= crownTop)
-                    {
-                        float dy = (wy - (crown + 0.5f)) * 1.15f;
-                        float dist2 = r2 + dy * dy;
-                        float edgeNoise = ((Hash(wx, wy, wz) & 7) - 3) * 0.35f;
-                        float maxR2 = crownRadius * crownRadius + 0.5f + edgeNoise;
-                        if (dist2 <= maxR2)
-                            cell = leaves;
-                    }
-                }
             }
-        }
     }
 }

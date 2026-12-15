@@ -19,7 +19,9 @@ def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def build_relief_phase(src_img, frame_idx, frame_w, frame_h, obj_name, max_half_depth=1.15):
+def build_relief_phase(
+    src_img, frame_idx, frame_w, frame_h, obj_name, max_half_depth=1.15
+):
     sw, sh = src_img.size[0], src_img.size[1]
     spix = src_img.pixels[:]
     y_top_offset = frame_idx * frame_h
@@ -49,7 +51,13 @@ def build_relief_phase(src_img, frame_idx, frame_w, frame_h, obj_name, max_half_
                     continue
                 for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
                     nx, ny = x + dx, y + dy
-                    if nx < 0 or nx >= frame_w or ny < 0 or ny >= frame_h or not mask[ny][nx]:
+                    if (
+                        nx < 0
+                        or nx >= frame_w
+                        or ny < 0
+                        or ny >= frame_h
+                        or not mask[ny][nx]
+                    ):
                         to_strip.append((x, y))
                         break
         for x, y in to_strip:
@@ -82,12 +90,14 @@ def build_relief_phase(src_img, frame_idx, frame_w, frame_h, obj_name, max_half_
                 height[y][x] = math.sqrt(max(0.0, 1.0 - (1.0 - norm_dist) ** 2))
 
     # Save frame texture
-    tex_img = bpy.data.images.new(obj_name + "_Tex", width=frame_w, height=frame_h, alpha=True)
+    tex_img = bpy.data.images.new(
+        obj_name + "_Tex", width=frame_w, height=frame_h, alpha=True
+    )
     tpix = [0.0] * (frame_w * frame_h * 4)
     for y in range(frame_h):
         by = frame_h - 1 - y
         for x in range(frame_w):
-            tpix[(by * frame_w + x) * 4:(by * frame_w + x) * 4 + 4] = list(rgba[y][x])
+            tpix[(by * frame_w + x) * 4 : (by * frame_w + x) * 4 + 4] = list(rgba[y][x])
     tex_img.pixels = tpix
     tex_img.pack()
 
@@ -106,14 +116,19 @@ def build_relief_phase(src_img, frame_idx, frame_w, frame_h, obj_name, max_half_
         total, cnt = 0.0, 0
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1):
-                total += height[min(frame_h - 1, max(0, py + dy))][min(frame_w - 1, max(0, px + dx))]
+                total += height[min(frame_h - 1, max(0, py + dy))][
+                    min(frame_w - 1, max(0, px + dx))
+                ]
                 cnt += 1
         return total / cnt
 
     active_cells = set()
     for ly in range(lh):
         for lx in range(lw):
-            if mask[ly * 2][lx * 2] or mask[min(frame_h - 1, ly * 2 + 1)][min(frame_w - 1, lx * 2 + 1)]:
+            if (
+                mask[ly * 2][lx * 2]
+                or mask[min(frame_h - 1, ly * 2 + 1)][min(frame_w - 1, lx * 2 + 1)]
+            ):
                 active_cells.add((lx, ly))
 
     front_verts, back_verts = {}, {}
@@ -132,7 +147,7 @@ def build_relief_phase(src_img, frame_idx, frame_w, frame_h, obj_name, max_half_
         back_verts[(gx, gy)] = vb
         return vf, vb
 
-    for (lx, ly) in active_cells:
+    for lx, ly in active_cells:
         f00, b00 = get_verts(lx, ly)
         f10, b10 = get_verts(lx + 1, ly)
         f11, b11 = get_verts(lx + 1, ly + 1)
@@ -182,7 +197,9 @@ def main():
     blend_path = os.path.join(OUT_DIR, "eye_of_cthulhu.blend")
     glb_path = os.path.join(OUT_DIR, "eye_of_cthulhu.glb")
     bpy.ops.wm.save_as_mainfile(filepath=blend_path)
-    bpy.ops.export_scene.gltf(filepath=glb_path, export_format="GLB", use_selection=False)
+    bpy.ops.export_scene.gltf(
+        filepath=glb_path, export_format="GLB", use_selection=False
+    )
     print("Exported dual-phase vanilla 3D relief Eye of Cthulhu:", glb_path)
 
 

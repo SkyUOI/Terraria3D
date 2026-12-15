@@ -93,8 +93,11 @@ func run_checks():
 	if get_nodes_in_group("placed_torch").size() < 1:
 		return fail("Expected PlacedTorch node in placed_torch group after placing Torch.")
 
-	# 7. Craft SlimeCrown and summon KingSlime Boss
+	# 7. Craft vanilla GoldCrown then SlimeCrown and summon KingSlime Boss
 	player.GiveItem("GoldBar", 5)
+	player.GiveItem("Ruby", 1)
+	if not player.CraftItem("GoldCrown"):
+		return fail("Failed to craft GoldCrown from 5 GoldBar + Ruby.")
 	player.GiveItem("Gel", 20)
 	if not player.CraftItem("SlimeCrown"):
 		return fail("Failed to craft SlimeCrown.")

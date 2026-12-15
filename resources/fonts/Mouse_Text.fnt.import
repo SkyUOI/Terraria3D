@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://d3bljhemsiiq1"
+path="res://.godot/imported/Mouse_Text.fnt-e0778ba98b2ebc042a9067194fe672a5.fontdata"
+
+[deps]
+
+source_file="res://resources/fonts/Mouse_Text.fnt"
+dest_files=["res://.godot/imported/Mouse_Text.fnt-e0778ba98b2ebc042a9067194fe672a5.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

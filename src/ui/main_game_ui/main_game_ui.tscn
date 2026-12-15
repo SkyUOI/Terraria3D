@@ -9,7 +9,6 @@
 [ext_resource type="Texture2D" uid="uid://b6g6ievjw8gy7" path="res://src/ui/main_game_ui/hearts/Heart_Right.png" id="6_m6h3f"]
 [ext_resource type="Texture2D" uid="uid://b64i4gsco0i51" path="res://src/ui/main_game_ui/hearts/Heart_Right_Fancy.png" id="7_mdo0c"]
 [ext_resource type="Texture2D" uid="uid://cuviregbtt3v8" path="res://src/ui/main_game_ui/hearts/Heart_Single_Fancy.png" id="8_lqmw5"]
-[ext_resource type="FontFile" uid="uid://lequwpycmxoa" path="res://resources/fonts/ANDYB.TTF" id="9_b10dl"]
 [ext_resource type="Script" uid="uid://b4kq3awjicsxt" path="res://src/ui/main_game_ui/stars/Stars.cs" id="9_m6116"]
 [ext_resource type="Texture2D" uid="uid://ixfg0qx38480" path="res://src/ui/main_game_ui/stars/Star_Single.png" id="10_mdo0c"]
 [ext_resource type="Texture2D" uid="uid://bcug78weielsp" path="res://src/ui/main_game_ui/stars/Star_A.png" id="11_lqmw5"]
@@ -79,7 +78,6 @@ offset_top = 33.2
 offset_right = 1055.0
 offset_bottom = 88.2
 scale = Vector2(0.5, 0.5)
-theme_override_fonts/font = ExtResource("9_b10dl")
 theme_override_font_sizes/font_size = 40
 text = "text"
 
@@ -116,7 +114,6 @@ layout_mode = 0
 offset_right = 40.0
 offset_bottom = 23.0
 scale = Vector2(0.5, 0.5)
-theme_override_fonts/font = ExtResource("9_b10dl")
 theme_override_font_sizes/font_size = 40
 
 [node name="InventoryUI" type="GridContainer" parent="." unique_id=1079215046]

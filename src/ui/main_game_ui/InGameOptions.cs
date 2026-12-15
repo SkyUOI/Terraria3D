@@ -118,7 +118,9 @@ public partial class MainGameUi
                 ToggleRow("ShowDamage", Tr("Main.Terraria3D.Settings.DamageNumbers"), () => GameSettings.ShowDamage, v => GameSettings.ShowDamage = v);
                 ActionRow("MapStyle", () => _minimap.MapStyle switch
                 {
-                    1 => Tr("Main.Terraria3D.Settings.Minimap"), 2 => Tr("Main.Terraria3D.Settings.OverlayMap"), _ => Tr("Main.Terraria3D.Settings.MapOff"),
+                    1 => Tr("Main.Terraria3D.Settings.Minimap"),
+                    2 => Tr("Main.Terraria3D.Settings.OverlayMap"),
+                    _ => Tr("Main.Terraria3D.Settings.MapOff"),
                 }, _minimap.ToggleMinimapVisible);
                 break;
             case 2:
@@ -167,7 +169,8 @@ public partial class MainGameUi
                 Heading($"{Menu(131)}   {AchievementManager.UnlockedCount} / {AchievementManager.TotalCount}");
                 var scroll = new ScrollContainer
                 {
-                    Position = new Vector2(14, 42), Size = new Vector2(276, 360),
+                    Position = new Vector2(14, 42),
+                    Size = new Vector2(276, 360),
                     HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
                 };
                 _settingsPage.AddChild(scroll);
@@ -207,16 +210,26 @@ public partial class MainGameUi
         var label = Caption(_settingsPage, name + "Value", $"{title} {value:P0}", 12, _row, 16);
         var slider = new HSlider
         {
-            Name = name, MinValue = min, MaxValue = max, Step = 0.01, Value = value,
-            Position = new Vector2(150, _row), Size = new Vector2(134, 24), FocusMode = FocusModeEnum.None,
+            Name = name,
+            MinValue = min,
+            MaxValue = max,
+            Step = 0.01,
+            Value = value,
+            Position = new Vector2(150, _row),
+            Size = new Vector2(134, 24),
+            FocusMode = FocusModeEnum.None,
         };
         var grabber = LocalAssets.Image("ColorSlider");
         slider.AddThemeIconOverride("grabber", grabber);
         slider.AddThemeIconOverride("grabber_highlight", grabber);
         var track = new StyleBoxFlat
         {
-            BgColor = new Color("16172c"), BorderColor = Colors.Black,
-            BorderWidthTop = 2, BorderWidthBottom = 2, ContentMarginTop = 6, ContentMarginBottom = 6,
+            BgColor = new Color("16172c"),
+            BorderColor = Colors.Black,
+            BorderWidthTop = 2,
+            BorderWidthBottom = 2,
+            ContentMarginTop = 6,
+            ContentMarginBottom = 6,
         };
         var fill = (StyleBoxFlat)track.Duplicate();
         fill.BgColor = new Color("c8cbe0");

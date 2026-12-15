@@ -497,9 +497,9 @@ public partial class MainGameUi : Control
         (0, false) => eq.HeadArmor,
         (1, false) => eq.BodyArmor,
         (2, false) => eq.LegsArmor,
-        (>= 3, false) => eq.Accessories[row - 3],
-        (>= 0 and < 3, true) => eq.VanityArmor[row],
-        (>= 3, true) => eq.VanityAccessories[row - 3],
+        ( >= 3, false) => eq.Accessories[row - 3],
+        ( >= 0 and < 3, true) => eq.VanityArmor[row],
+        ( >= 3, true) => eq.VanityAccessories[row - 3],
         _ => ItemStack.Empty,
     };
 

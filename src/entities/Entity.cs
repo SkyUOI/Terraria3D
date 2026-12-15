@@ -61,6 +61,9 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     /// <summary>Is this entity dead (health ≤ 0)?</summary>
     public bool IsDead => Health != null && Health.IsDead;
 
+    /// <summary>While true, damage is ignored (e.g. Brain of Cthulhu protected by living Creepers).</summary>
+    public bool DamageImmune { get; set; }
+
     public override void _Ready()
     {
         base._Ready();
@@ -132,7 +135,7 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
 
     public void TakeDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type)
     {
-        if (Health == null || IsDead) return;
+        if (Health == null || IsDead || DamageImmune) return;
 
         int hpBefore = Health.CurrentHealth;
         bool applied = Health.TakeDamage(amount, type, knockbackDirection, knockbackForce);
@@ -271,10 +274,14 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     /// <summary>Deal contact damage when a body enters the contact area.</summary>
     private void OnContactBodyEntered(Node3D body)
     {
-        if (IsDead || body is not IDamageable target) return;
+        if (IsDead || ContactDamage <= 0 || body is not IDamageable target) return;
         if (target.IsDead) return;
-        // Don't damage other entities or client-side network mirrors
+        // Don't damage our own hitbox children (e.g. Destroyer body/tail segments), other entities,
+        // or client-side network mirrors.
+        if (body == this || IsAncestorOf(body)) return;
         if (body is Entity || body.IsInGroup("network_proxy")) return;
+        // Independent boss hitboxes/parts must not damage each other.
+        if (body is bosses.DestroyerSegmentHitbox || body is bosses.BossPart || body is bosses.PlanteraBulb) return;
         Vector3 knockbackDir = (body.GlobalPosition - GlobalPosition).Normalized();
         target.TakeDamage(ContactDamage, knockbackDir, 3f, DamageType.Contact);
     }

@@ -97,6 +97,16 @@ public partial class MainGameUi
                 "EyeOfCthulhu" => LocalAssets.Image("NPC_Head_Boss_0"),
                 "WallOfFlesh" => LocalAssets.Image("NPC_Head_Boss_22"),
                 "MoonLord" => LocalAssets.Image("NPC_Head_Boss_8"),
+                "BrainOfCthulhu" => LocalAssets.Image("NPC_Head_Boss_23"),
+                "QueenBee" => LocalAssets.Image("NPC_Head_Boss_14"),
+                "Retinazer" => LocalAssets.Image("NPC_Head_Boss_15"),
+                "Spazmatism" => LocalAssets.Image("NPC_Head_Boss_20"),
+                "TheDestroyer" => LocalAssets.Image("NPC_Head_Boss_25"),
+                "SkeletronPrime" => LocalAssets.Image("NPC_Head_Boss_18"),
+                "Plantera" => LocalAssets.Image("NPC_Head_Boss_11"),
+                "Golem" => LocalAssets.Image("NPC_Head_Boss_5"),
+                "LunaticCultist" => LocalAssets.Image("NPC_Head_Boss_24"),
+                "Creeper" => Frame("NPC_267", 1, 1, 0),
                 _ => LocalAssets.Image("UI/Bestiary/Button_Filtering"),
             };
             void Select()
@@ -107,10 +117,10 @@ public partial class MainGameUi
             }
             // Six compact columns keep the expanded town NPC roster inside the panel.
             var button = ImageAction(_bestiary, $"Entry_{key}", LocalAssets.Image("Inventory_Back4"),
-                28 + entry % 6 * 42, 78 + entry / 6 * 48, Select);
-            button.Size = new Vector2(41, 41);
+                25 + entry % 7 * 38, 76 + entry / 7 * 42, Select);
+            button.Size = new Vector2(34, 34);
             var icon = Picture(button, "Icon", sprite);
-            SizeIcon(icon, 40);
+            SizeIcon(icon, 32);
             if (key == "GreenSlime") icon.Modulate = new Color("54db49");
             Hint(button, () => name);
             if (entry++ == 0) Select();

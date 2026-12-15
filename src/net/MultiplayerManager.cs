@@ -97,6 +97,9 @@ public partial class MultiplayerManager : Node
     private readonly Queue<(string Key, bool Granted, string Holder)> _chestLockResults = new();
     private readonly Dictionary<long, Entity> _hostEntities = new();
     private readonly Dictionary<long, DroppedItem> _hostDrops = new();
+    private readonly Dictionary<long, BossHazardProjectile> _hostBossProjectiles = new();
+    private readonly Dictionary<long, BossHazardProjectile> _bossProjectileProxies = new();
+    private string _joinAddress = string.Empty;
     private readonly Dictionary<long, VoxelViewer> _remoteViewers = new();
     private readonly Dictionary<long, string> _peerAppearances = new();
     private string _localAppearancePayload = string.Empty;
@@ -112,6 +115,22 @@ public partial class MultiplayerManager : Node
     public int DropProxyCount => _dropProxies.Count;
     public int HostEntityCount => _hostEntities.Count;
     public int HostDropCount => _hostDrops.Count;
+    public int HostBossProjectileCount => _hostBossProjectiles.Count;
+    public int BossProjectileProxyCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (var proxy in _bossProjectileProxies.Values)
+                if (GodotObject.IsInstanceValid(proxy)) count++;
+            return count;
+        }
+    }
+    public int BossProjectileSpawnPacketsSent { get; private set; }
+    public int BossProjectileSpawnPacketsReceived { get; private set; }
+    public bool WorldInfoSynced { get; private set; }
+    public int WorldResetCount { get; private set; }
+    public int ServerHelloCount { get; private set; }
     public int RemoteViewerCount => _remoteViewers.Count;
     public int EntitySnapshotPacketsReceived { get; private set; }
     public int PickupDeniedCount { get; private set; }
@@ -142,6 +161,7 @@ public partial class MultiplayerManager : Node
         BindSignals();
         IsHosting = true;
         IsConnectedToServer = true;
+        _joinAddress = string.Empty;
         Port = port;
         ConnectedPeers.Clear();
         ConnectedPeers.Add(1);
@@ -166,6 +186,7 @@ public partial class MultiplayerManager : Node
         BindSignals();
         IsHosting = false;
         IsConnectedToServer = true;
+        _joinAddress = string.IsNullOrWhiteSpace(address) ? "127.0.0.1" : address.Trim();
         Port = port;
         StatusText = string.Format(Tr("Main.Terraria3D.MP.Status.Connecting"), address, port);
         GD.Print($"[Multiplayer] Client connecting to {address}:{port}");
@@ -192,6 +213,7 @@ public partial class MultiplayerManager : Node
         ClearNetworkEntityMirrors();
         _hostEntities.Clear();
         _hostDrops.Clear();
+        _hostBossProjectiles.Clear();
         _nextNetId = 0;
         _peerNames.Clear();
         _pendingRemoteEdits.Clear();
@@ -204,6 +226,9 @@ public partial class MultiplayerManager : Node
         LastPickupItemId = string.Empty;
         _worldSyncTimer = 0f;
         _appearanceSyncTimer = 0f;
+        _joinAddress = string.Empty;
+        WorldInfoSynced = false;
+        ServerHelloCount = 0;
         IsHosting = false;
         IsConnectedToServer = false;
         HandshakeCompleted = false;
@@ -298,6 +323,7 @@ public partial class MultiplayerManager : Node
         if (sender <= 0 || sender == 1) return;
 
         string name = SanitizeName(displayName, sender);
+        ServerHelloCount++;
         _peerNames[sender] = name;
         ConnectedPeers.Add(sender);
         EnsureRemote(sender, name);
@@ -321,6 +347,11 @@ public partial class MultiplayerManager : Node
     {
         if (!IsHosting || MainScene == null || peerId <= 1) return;
 
+        // Host-authoritative world identity: clients with a different seed/evil/difficulty
+        // reset their local replica and rejoin automatically before receiving world state.
+        RpcId(peerId, "ClientWorldInfo", (long)MainScene.WorldSeed, BiomeDetector.WorldEvil,
+            MainScene.WorldDifficulty, MainScene.WorldName ?? string.Empty);
+
         SendWorldSnapshotToPeer(peerId);
 
         foreach (var (id, entity) in _hostEntities)
@@ -335,6 +366,12 @@ public partial class MultiplayerManager : Node
         {
             if (!GodotObject.IsInstanceValid(drop) || drop.IsQueuedForDeletion()) continue;
             RpcId(peerId, "ClientSpawnDrop", id, drop.ItemId, drop.Amount, drop.GlobalPosition);
+        }
+        foreach (var (id, projectile) in _hostBossProjectiles)
+        {
+            if (!GodotObject.IsInstanceValid(projectile) || projectile.IsQueuedForDeletion()) continue;
+            RpcId(peerId, "ClientSpawnBossProjectile", id, projectile.GlobalPosition, projectile.Velocity,
+                projectile.BoltColor, projectile.Damage, projectile.Radius, projectile.LifeSeconds);
         }
 
         if (MainScene.Player != null)
@@ -416,6 +453,49 @@ public partial class MultiplayerManager : Node
             Hex(style.UndershirtColor, PlayerAppearance.DefaultUndershirt),
             Hex(style.PantsColor, PlayerAppearance.DefaultPants),
             Hex(style.ShoesColor, PlayerAppearance.DefaultShoes));
+    }
+
+    // ── Host-authoritative world identity / seed mismatch reset ─────────
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWorldInfo(long hostSeed, string hostWorldEvil, string hostDifficulty, string hostWorldName)
+    {
+        if (IsHosting || MainScene == null) return;
+        uint seed = unchecked((uint)hostSeed);
+        string difficulty = string.IsNullOrEmpty(hostDifficulty) ? "Classic" : hostDifficulty;
+        string evil = hostWorldEvil == "Crimson" ? "Crimson" : "Corruption";
+        if (MainScene.WorldSeed == seed &&
+            string.Equals(BiomeDetector.WorldEvil, evil, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(MainScene.WorldDifficulty, difficulty, StringComparison.OrdinalIgnoreCase))
+        {
+            WorldInfoSynced = true;
+            return;
+        }
+
+        WorldResetCount++;
+        WorldInfoSynced = false;
+        string localWorldName = string.IsNullOrEmpty(MainScene.WorldName) ? "Test" : MainScene.WorldName;
+        string address = string.IsNullOrEmpty(_joinAddress) ? "127.0.0.1" : _joinAddress;
+        int port = Port;
+        GD.Print($"[Multiplayer] World mismatch (local seed={MainScene.WorldSeed}, host seed={seed}, evil={BiomeDetector.WorldEvil}->{evil}, difficulty={MainScene.WorldDifficulty}->{difficulty}); resetting local world and rejoining.");
+        WorldFile.ResetWorldForMultiplayer(localWorldName, seed, evil, difficulty);
+        Main.SelectedWorldName = localWorldName;
+        DisconnectInternal(Tr("Main.Terraria3D.MP.Status.ResettingWorld"), clearStatus: false);
+        SetPendingJoin(address, port);
+        CallDeferred(nameof(ReloadSceneAfterWorldReset));
+    }
+
+    private void ReloadSceneAfterWorldReset()
+    {
+        var tree = GetTree();
+        if (tree == null) return;
+        // Free the old terrain before the scene reload so its voxel volume is invalidated
+        // immediately (cancelling pending voxel mesh tasks cleanly), then reload the scene.
+        var terrain = MainScene?.Terrain;
+        if (terrain != null && GodotObject.IsInstanceValid(terrain))
+            terrain.Free();
+        if (IsInstanceValid(tree))
+            tree.ReloadCurrentScene();
     }
 
     // ── Host-authoritative world clock / weather / event snapshots ──────
@@ -575,6 +655,76 @@ public partial class MultiplayerManager : Node
         else
             RpcId(1, "ServerRequestBossSpawn", typeId);
     }
+
+    // ── Host-authoritative boss hazard projectile sync ─────────────────
+
+    public void TrackHostBossProjectile(BossHazardProjectile projectile)
+    {
+        if (!SessionActive || !IsHosting || projectile == null || !GodotObject.IsInstanceValid(projectile)) return;
+        if (projectile.IsNetworkProxy || projectile.NetId > 0) return;
+        long id = ++_nextNetId;
+        projectile.NetId = id;
+        _hostBossProjectiles[id] = projectile;
+        if (ConnectedPeers.Count > 1)
+        {
+            Rpc("ClientSpawnBossProjectile", id, projectile.GlobalPosition, projectile.Velocity,
+                projectile.BoltColor, projectile.Damage, projectile.Radius, projectile.LifeSeconds);
+            BossProjectileSpawnPacketsSent++;
+        }
+    }
+
+    public void NotifyBossProjectileRemoved(BossHazardProjectile projectile)
+    {
+        if (!IsHosting || projectile == null || projectile.NetId <= 0) return;
+        long id = projectile.NetId;
+        if (!_hostBossProjectiles.Remove(id)) return;
+        if (ConnectedPeers.Count > 1)
+            Rpc("ClientRemoveBossProjectile", id);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientSpawnBossProjectile(long netId, Vector3 pos, Vector3 velocity, Color color,
+        int damage, float radius, float lifeSeconds)
+    {
+        if (IsHosting || netId <= 0) return;
+        if (_bossProjectileProxies.TryGetValue(netId, out var existing) && GodotObject.IsInstanceValid(existing))
+            return;
+        var proxy = new BossHazardProjectile
+        {
+            Name = $"NetBossHazard_{netId}",
+            NetId = netId,
+            IsNetworkProxy = true,
+            Velocity = velocity,
+            BoltColor = color,
+            Damage = damage,
+            Radius = radius,
+            LifeSeconds = lifeSeconds,
+            TargetPlayer = null,
+        };
+        var parent = (Node?)MainScene ?? this;
+        parent.AddChild(proxy);
+        proxy.GlobalPosition = pos;
+        _bossProjectileProxies[netId] = proxy;
+        BossProjectileSpawnPacketsReceived++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientRemoveBossProjectile(long netId)
+    {
+        if (_bossProjectileProxies.Remove(netId, out var proxy) && GodotObject.IsInstanceValid(proxy))
+            proxy.QueueFree();
+    }
+
+    public long FirstBossProjectileProxyNetId()
+    {
+        foreach (var (id, proxy) in _bossProjectileProxies)
+            if (GodotObject.IsInstanceValid(proxy)) return id;
+        return 0;
+    }
+
+    public Vector3 GetBossProjectileProxyPosition(long netId) =>
+        _bossProjectileProxies.TryGetValue(netId, out var proxy) && GodotObject.IsInstanceValid(proxy)
+            ? proxy.GlobalPosition : Vector3.Zero;
 
     // ── Server-authoritative chest mutex lock ──────────────────────────
 
@@ -920,6 +1070,9 @@ public partial class MultiplayerManager : Node
         foreach (var drop in _dropProxies.Values)
             if (GodotObject.IsInstanceValid(drop)) drop.QueueFree();
         _dropProxies.Clear();
+        foreach (var projectile in _bossProjectileProxies.Values)
+            if (GodotObject.IsInstanceValid(projectile)) projectile.QueueFree();
+        _bossProjectileProxies.Clear();
     }
 
     private void SyncHostWorldEntities()
@@ -957,6 +1110,21 @@ public partial class MultiplayerManager : Node
             {
                 _hostDrops.Remove(id);
                 if (ConnectedPeers.Count > 1) Rpc("ClientRemoveDrop", id);
+            }
+        }
+        List<long>? removedProjectiles = null;
+        foreach (var (id, projectile) in _hostBossProjectiles)
+        {
+            if (GodotObject.IsInstanceValid(projectile) && !projectile.IsQueuedForDeletion()) continue;
+            removedProjectiles ??= new();
+            removedProjectiles.Add(id);
+        }
+        if (removedProjectiles != null)
+        {
+            foreach (long id in removedProjectiles)
+            {
+                _hostBossProjectiles.Remove(id);
+                if (ConnectedPeers.Count > 1) Rpc("ClientRemoveBossProjectile", id);
             }
         }
 
@@ -1161,6 +1329,7 @@ public partial class MultiplayerManager : Node
 
     private void SendLocalTransform()
     {
+        if (!IsHosting && !HandshakeCompleted) return;
         if (Player == null || !GodotObject.IsInstanceValid(Player)) return;
         Vector3 pos = Player.GlobalPosition;
         float yaw = Player.Rotation.Y;

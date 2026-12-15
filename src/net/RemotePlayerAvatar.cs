@@ -45,6 +45,7 @@ public partial class RemotePlayerAvatar : Node3D
             Text = DisplayName,
             Position = new Vector3(0f, 2.15f, 0f),
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+            Font = ui.TerrariaUiKit.GetFont(),
             FontSize = 48,
             PixelSize = 0.0045f,
             OutlineSize = 12,

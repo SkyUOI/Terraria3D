@@ -10,6 +10,7 @@ export_credentials.cfg
 
 # Imported translations (automatically generated from CSV files)
 *.translation
+!resources/locales/*.translation
 
 # Mono-specific ignores
 .mono/
@@ -32,9 +33,11 @@ __pycache__/
 # Specified Godot Version
 specified_godot/
 
-/resources/music/
 /.nuget/
-/resources/local/
 
-# Decompiled vanilla Terraria source (local reference only; never commit)
+# Blender backup files
+*.blend1
+
+# Reference vanilla assets & decompiled source (local reference only; never commit)
+/vanilla-resource/
 /vanilla-source/

@@ -343,13 +343,13 @@ public partial class LightingSystem : Node
                 int maxZ = Mathf.Min(GridZ - 1, Mathf.CeilToInt(localMax.Z) - 1 - _origin.Z);
                 if (minX > maxX || minY > maxY || minZ > maxZ) continue;
                 for (int z = minZ; z <= maxZ; z++)
-                for (int y = minY; y <= maxY; y++)
-                for (int x = minX; x <= maxX; x++)
-                {
-                    int idx = Index(x, y, z);
-                    if (_opaque[idx] == 0)
-                        AddLocalEmitter(new Vector3I(_origin.X + x, _origin.Y + y, _origin.Z + z), LavaLightColor);
-                }
+                    for (int y = minY; y <= maxY; y++)
+                        for (int x = minX; x <= maxX; x++)
+                        {
+                            int idx = Index(x, y, z);
+                            if (_opaque[idx] == 0)
+                                AddLocalEmitter(new Vector3I(_origin.X + x, _origin.Y + y, _origin.Z + z), LavaLightColor);
+                        }
             }
         }
 
@@ -359,11 +359,11 @@ public partial class LightingSystem : Node
             float worldY = (_origin.Y + gy + 0.5f) * Constants.BlockSize;
             if (worldY >= -85f) continue;
             for (int z = 0; z < GridZ; z++)
-            for (int x = 0; x < GridX; x++)
-            {
-                if (_opaque[Index(x, gy, z)] == 0)
-                    AddLocalEmitter(new Vector3I(_origin.X + x, _origin.Y + gy, _origin.Z + z), LavaLightColor);
-            }
+                for (int x = 0; x < GridX; x++)
+                {
+                    if (_opaque[Index(x, gy, z)] == 0)
+                        AddLocalEmitter(new Vector3I(_origin.X + x, _origin.Y + gy, _origin.Z + z), LavaLightColor);
+                }
         }
     }
 

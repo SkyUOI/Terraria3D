@@ -123,32 +123,32 @@ partial class Generator : VoxelGeneratorScript
     private static void FillTerrain(Span<ushort> data, Vector3I origin, Vector3I size, int step)
     {
         for (int z = 0; z < size.Z; z++)
-        for (int x = 0; x < size.X; x++)
-        {
-            int worldX = origin.X + x * step;
-            int worldZ = origin.Z + z * step;
-            var biome = BiomeRegistry.Data[BiomeDetector.GetGenerationBiome(worldX, worldZ)];
-            int height = BiomeDetector.GetSurfaceHeight(worldX, worldZ, biome);
-            if (height < origin.Y) continue;
-
-            // Measure depth from the real surface, never from the top of this buffer.
-            int end = Math.Min(size.Y, (height - origin.Y) / step + 1);
-            var column = data.Slice((z * size.X + x) * size.Y, end);
-            ushort rock = (ushort)Blocks.Model(biome.UndergroundBlock);
-            ushort soil = (ushort)Blocks.Model(biome.SubsurfaceBlock);
-            ushort surface = (ushort)Blocks.Model(biome.SurfaceBlock);
-            for (int y = 0; y < end; y++)
+            for (int x = 0; x < size.X; x++)
             {
-                int worldY = origin.Y + y * step;
-                int depth = height - worldY;
-                column[y] = depth switch
+                int worldX = origin.X + x * step;
+                int worldZ = origin.Z + z * step;
+                var biome = BiomeRegistry.Data[BiomeDetector.GetGenerationBiome(worldX, worldZ)];
+                int height = BiomeDetector.GetSurfaceHeight(worldX, worldZ, biome);
+                if (height < origin.Y) continue;
+
+                // Measure depth from the real surface, never from the top of this buffer.
+                int end = Math.Min(size.Y, (height - origin.Y) / step + 1);
+                var column = data.Slice((z * size.X + x) * size.Y, end);
+                ushort rock = (ushort)Blocks.Model(biome.UndergroundBlock);
+                ushort soil = (ushort)Blocks.Model(biome.SubsurfaceBlock);
+                ushort surface = (ushort)Blocks.Model(biome.SurfaceBlock);
+                for (int y = 0; y < end; y++)
                 {
-                    0 => surface,
-                    < 5 => soil,
-                    _ => WorldFeatures.Underground(worldX, worldY, worldZ, depth, rock),
-                };
+                    int worldY = origin.Y + y * step;
+                    int depth = height - worldY;
+                    column[y] = depth switch
+                    {
+                        0 => surface,
+                        < 5 => soil,
+                        _ => WorldFeatures.Underground(worldX, worldY, worldZ, depth, rock),
+                    };
+                }
             }
-        }
     }
 
     public static int ConvertNoiseToHeight(float noise) => 50 + Mathf.RoundToInt(noise * 26);

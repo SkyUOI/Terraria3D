@@ -162,12 +162,12 @@ public partial class WorldProgress : Node
         if (!sample && radius <= 6)
         {
             for (int dz = -radius; dz <= radius && converted < maxCells; dz++)
-            for (int dx = -radius; dx <= radius && converted < maxCells; dx++)
-            for (int dy = -radius; dy <= radius && converted < maxCells; dy++)
-            {
-                var cell = center + new Vector3I(dx, dy, dz);
-                if (TrySpreadCell(tool, cell, out _)) converted++;
-            }
+                for (int dx = -radius; dx <= radius && converted < maxCells; dx++)
+                    for (int dy = -radius; dy <= radius && converted < maxCells; dy++)
+                    {
+                        var cell = center + new Vector3I(dx, dy, dz);
+                        if (TrySpreadCell(tool, cell, out _)) converted++;
+                    }
             SpreadConvertedCells += converted;
             return converted;
         }

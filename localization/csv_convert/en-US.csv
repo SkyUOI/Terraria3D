@@ -9152,7 +9152,7 @@ Main.Terraria3D.MP.PortPlaceholder,Port
 Main.Terraria3D.MP.HostButton,Create Host
 Main.Terraria3D.MP.JoinButton,Join Host
 Main.Terraria3D.MP.Cancelled,Status: multiplayer cancelled
-Main.Terraria3D.MP.Hint,"Both sides need the same world name or seed.
+Main.Terraria3D.MP.Hint,"Join with any world: if the host uses a different seed, your local copy resets to the host's seed and reconnects automatically.
 Player positions and block edits sync in-world."
 Main.Terraria3D.MP.HostFlow,Host mode: server starts after choosing a character and world
 Main.Terraria3D.MP.JoinFlow,Connecting {0}:{1}: joins after choosing a character and world
@@ -9165,6 +9165,7 @@ Main.Terraria3D.MP.Status.HostingOnline,"Server running (port {0}, {1} online)"
 Main.Terraria3D.MP.Status.Connected,Connected
 Main.Terraria3D.MP.Status.ConnectionFailed,Connection failed
 Main.Terraria3D.MP.Status.ServerDisconnected,Server disconnected
+Main.Terraria3D.MP.Status.ResettingWorld,World seed differs from host — resetting local world...
 Main.Terraria3D.MP.DefaultPlayer,Player
 Main.Terraria3D.MP.PlayerFallback,Player {0}
 Main.Terraria3D.MP.HostName,Host
@@ -9251,10 +9252,20 @@ Main.Terraria3D.ItemTooltip.CloudInABottle,Allow the holder to double jump
 Main.Terraria3D.ItemTooltip.LesserHealingPotion,Restores 50 health
 Main.Terraria3D.ItemTooltip.LesserManaPotion,Restores 50 mana
 Main.Terraria3D.ItemTooltip.WoodenArrow,Basic ammunition for bows
+Main.Terraria3D.ItemTooltip.PlanterasBulb,Summons Plantera
 Main.Terraria3D.NPCName.GoblinPeon,Goblin Peon
 Main.Terraria3D.NPCName.GoblinThief,Goblin Thief
 Main.Terraria3D.NPCName.GoblinWarrior,Goblin Warrior
 Main.Terraria3D.NPCName.GoblinArcher,Goblin Archer
+Main.Terraria3D.NPCName.BrainOfCthulhu,Brain of Cthulhu
+Main.Terraria3D.NPCName.QueenBee,Queen Bee
+Main.Terraria3D.NPCName.Retinazer,Retinazer
+Main.Terraria3D.NPCName.Spazmatism,Spazmatism
+Main.Terraria3D.NPCName.TheDestroyer,The Destroyer
+Main.Terraria3D.NPCName.SkeletronPrime,Skeletron Prime
+Main.Terraria3D.NPCName.Plantera,Plantera
+Main.Terraria3D.NPCName.Golem,Golem
+Main.Terraria3D.NPCName.LunaticCultist,Lunatic Cultist
 Main.Terraria3D.Achievement.FIRST_KILL.Name,First Blood
 Main.Terraria3D.Achievement.FIRST_KILL.Description,Defeat your first enemy.
 Main.Terraria3D.Achievement.TIMBER.Name,Timber!!

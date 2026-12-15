@@ -304,21 +304,21 @@ public partial class MinimapWidget : Control
         _map.Fill(FullscreenOpen ? Colors.Black : Colors.Transparent);
         _survey.StampOverhead(_map, origin, step);
         for (int row = 0; row < AtlasSize; row++)
-        for (int col = 0; col < AtlasSize; col++)
-        {
-            if (_map.GetPixel(col, row).R == 0) continue;
-            var p = origin + new Vector2I(col, row) * step;
-            if (!_land.TryGetValue(p, out var color))
+            for (int col = 0; col < AtlasSize; col++)
             {
-                var biome = BiomeRegistry.Data[BiomeDetector.GetGenerationBiome(p.X, p.Y)];
-                int h = BiomeDetector.GetSurfaceHeight(p.X, p.Y, biome);
-                color = BlockColor(biome.SurfaceBlock, biome, true).Darkened(Math.Clamp(0.27f - (h - 50) * 0.015f, 0f, 0.65f));
-                if (h % 5 == 0) color = color.Darkened(0.08f);
-                if (_land.Count >= 65536) _land.Clear();
-                _land[p] = color;
+                if (_map.GetPixel(col, row).R == 0) continue;
+                var p = origin + new Vector2I(col, row) * step;
+                if (!_land.TryGetValue(p, out var color))
+                {
+                    var biome = BiomeRegistry.Data[BiomeDetector.GetGenerationBiome(p.X, p.Y)];
+                    int h = BiomeDetector.GetSurfaceHeight(p.X, p.Y, biome);
+                    color = BlockColor(biome.SurfaceBlock, biome, true).Darkened(Math.Clamp(0.27f - (h - 50) * 0.015f, 0f, 0.65f));
+                    if (h % 5 == 0) color = color.Darkened(0.08f);
+                    if (_land.Count >= 65536) _land.Clear();
+                    _land[p] = color;
+                }
+                _map.SetPixel(col, row, color);
             }
-            _map.SetPixel(col, row, color);
-        }
         _mapTexture.Update(_map);
         _coordinates.Text = $"X {OverheadCenter.X}    Y {_center.Y}    Z {OverheadCenter.Y}";
     }
@@ -356,6 +356,15 @@ public partial class MinimapWidget : Control
                     Boss { TypeId: "WallOfFlesh" } => "NPC_Head_Boss_22",
                     Boss { TypeId: "KingSlime" } => "NPC_Head_Boss_7",
                     Boss { TypeId: "Skeletron" } => "NPC_Head_Boss_19",
+                    Boss { TypeId: "BrainOfCthulhu" } => "NPC_Head_Boss_23",
+                    Boss { TypeId: "QueenBee" } => "NPC_Head_Boss_14",
+                    Boss { TypeId: "Retinazer" } => "NPC_Head_Boss_15",
+                    Boss { TypeId: "Spazmatism" } => "NPC_Head_Boss_20",
+                    Boss { TypeId: "TheDestroyer" } => "NPC_Head_Boss_25",
+                    Boss { TypeId: "SkeletronPrime" } => "NPC_Head_Boss_18",
+                    Boss { TypeId: "Plantera" } => "NPC_Head_Boss_11",
+                    Boss { TypeId: "Golem" } => "NPC_Head_Boss_5",
+                    Boss { TypeId: "LunaticCultist" } => "NPC_Head_Boss_24",
                     Boss { TypeId: "EyeOfCthulhu" } boss => boss.CurrentPhaseIndex > 0 ? "NPC_Head_Boss_1" : "NPC_Head_Boss_0",
                     PlacedChest => "Item_48",
                     PlacedTorch => "Item_8",
@@ -402,19 +411,19 @@ public partial class MinimapWidget : Control
         var best = marker.GetRect();
         float distance = float.PositiveInfinity;
         for (int row = -2; row <= 2; row++)
-        for (int col = -2; col <= 2; col++)
-        {
-            float score = col * col + row * row;
-            if (score >= distance) continue;
-            var candidate = new Rect2(marker.Position + new Vector2(col, row) * (size + 2), marker.Size);
-            if (!bounds.Encloses(candidate)) continue;
-            bool free = true;
-            foreach (var rect in _occupied)
-                if (rect.Intersects(candidate)) { free = false; break; }
-            if (!free) continue;
-            best = candidate;
-            distance = score;
-        }
+            for (int col = -2; col <= 2; col++)
+            {
+                float score = col * col + row * row;
+                if (score >= distance) continue;
+                var candidate = new Rect2(marker.Position + new Vector2(col, row) * (size + 2), marker.Size);
+                if (!bounds.Encloses(candidate)) continue;
+                bool free = true;
+                foreach (var rect in _occupied)
+                    if (rect.Intersects(candidate)) { free = false; break; }
+                if (!free) continue;
+                best = candidate;
+                distance = score;
+            }
         marker.Position = best.Position;
         _occupied.Add(best);
     }

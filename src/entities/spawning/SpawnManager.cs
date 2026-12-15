@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.entities.bosses;
 using Terraria3D.entities.components;
+using Terraria3D.items;
 using Terraria3D.modding.hooks;
 
 namespace Terraria3D.entities.spawning;
@@ -73,6 +75,399 @@ public partial class SpawnManager : Node3D
     public Node EntitiesContainer { get; set; }
 
     private readonly List<Entity> _activeEntities = [];
+    private string _pendingBossType = string.Empty;
+    private float _pendingBossDelay;
+
+    public bool HasPendingBossSpawn => !string.IsNullOrEmpty(_pendingBossType);
+    public string PendingBossType => _pendingBossType;
+
+    public void ScheduleBossSpawn(string typeId, float delay)
+    {
+        if (string.IsNullOrEmpty(typeId)) return;
+        _pendingBossType = typeId;
+        _pendingBossDelay = Mathf.Max(0.01f, delay);
+    }
+
+    public void ClearPendingBossSpawn()
+    {
+        _pendingBossType = string.Empty;
+        _pendingBossDelay = 0f;
+    }
+
+    public override void _Process(double delta)
+    {
+        base._Process(delta);
+        if (string.IsNullOrEmpty(_pendingBossType)) return;
+        _pendingBossDelay -= (float)delta;
+        if (_pendingBossDelay > 0f) return;
+        string next = _pendingBossType;
+        _pendingBossType = string.Empty;
+        SpawnBossNearPlayer(next);
+    }
+
+    private static Hd2dSprite CreateBossSprite(string spriteName, int frames, float pixelSize, bool animate = false)
+    {
+        int frameHeight = 1;
+        var raw = LocalAssets.RawImage(spriteName);
+        if (raw != null) frameHeight = Mathf.Max(1, raw.GetHeight() / Mathf.Max(1, frames));
+        float worldHeight = frameHeight * pixelSize;
+        return new Hd2dSprite
+        {
+            Name = "BossSprite",
+            SpriteName = spriteName,
+            TotalFrames = Mathf.Max(1, frames),
+            IdleFrame = 0,
+            WalkStartFrame = 0,
+            WalkFrameCount = animate && frames > 1 ? frames : 0,
+            AnimationFps = 10f,
+            PixelWorldSize = pixelSize,
+            BottomOffsetY = -worldHeight * 0.5f,
+            AlwaysAnimate = animate,
+        };
+    }
+
+    private Boss CreateProgrammaticBoss(string typeId, BossDefinition def)
+    {
+        var boss = new Boss { Name = typeId, TypeId = typeId };
+        var collider = new CollisionShape3D
+        {
+            Name = "HitCollider",
+            Shape = new SphereShape3D { Radius = def.ColliderRadius },
+        };
+        boss.AddChild(collider);
+        boss.HitCollider = collider;
+
+        var model = new Node3D { Name = "Model" };
+        boss.AddChild(model);
+        var sprite = CreateBossSprite(def.SpriteName, def.SpriteFrames, def.PixelWorldSize);
+        model.AddChild(sprite);
+        boss.MainSprite = sprite;
+
+        if (typeId == "TheDestroyer")
+        {
+            // Vanilla GetDestroyerSegmentsCount() = 80 body segments + tail.
+            float segmentPixel = 0.020f;
+            for (int i = 0; i < 81; i++)
+            {
+                bool tail = i == 80;
+                var segment = CreateBossSprite(tail ? "NPC_136" : "NPC_135", tail ? 1 : 2, segmentPixel, animate: !tail);
+                segment.Name = $"DestroyerSegment_{i}";
+                var hitbox = new DestroyerSegmentHitbox
+                {
+                    Name = $"DestroyerHit_{i}",
+                    OwnerBoss = boss,
+                    IsTail = tail,
+                    PartKind = tail ? "Tail" : "Body",
+                    Defense = tail ? 35 : 30,
+                    BaseContactDamage = tail ? 40 : 55,
+                    ContactDamage = tail ? 40 : 55,
+                };
+                segment.AddChild(hitbox);
+                boss.AddChild(segment);
+                boss.RegisterDestroyerVisual(segment);
+                boss.RegisterDestroyerHitbox(hitbox);
+            }
+        }
+
+        var health = new HealthComponent { Name = "Health" };
+        boss.AddChild(health);
+        boss.Health = health;
+        var loot = new LootComponent { Name = "Loot" };
+        boss.AddChild(loot);
+        boss.Loot = loot;
+        return boss;
+    }
+
+    /// <summary>Spawn a Brain of Cthulhu Creeper minion linked to its owner boss.</summary>
+    public ComBossMinion? SpawnComCreeper(Boss owner, Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        var creeper = new ComBossMinion { Name = "Creeper", TypeId = "Creeper", OwnerBoss = owner };
+        var collider = new CollisionShape3D
+        {
+            Name = "HitCollider",
+            Shape = new SphereShape3D { Radius = 0.55f },
+        };
+        creeper.AddChild(collider);
+        creeper.HitCollider = collider;
+        var sprite = CreateBossSprite("NPC_267", 1, 0.026f);
+        sprite.Name = "Hd2dSprite";
+        creeper.AddChild(sprite);
+        creeper.BodyMesh = sprite.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
+        var health = new HealthComponent { Name = "Health" };
+        creeper.AddChild(health);
+        creeper.Health = health;
+        creeper.Player = Player;
+        creeper.DroppedItemScene = DroppedItemScene;
+        creeper.DropParent = (Node3D)EntitiesContainer;
+        EntitiesContainer.AddChild(creeper);
+        creeper.GlobalPosition = position;
+        Main?.Network?.TrackHostEntity(creeper);
+        return creeper;
+    }
+
+    private int ScalePartDamage(int baseDamage, float expertDamageTweak = 1f)
+    {
+        string difficulty = Main?.WorldDifficulty ?? "Classic";
+        float multiplier = difficulty switch
+        {
+            "Expert" => 2f * expertDamageTweak,
+            "Master" or "Legendary" => 3f * expertDamageTweak,
+            "Journey" => 0.5f,
+            _ => 1f,
+        };
+        return System.Math.Max(1, (int)System.Math.Round(baseDamage * multiplier));
+    }
+
+    private T CreateBossPart<T>(Boss owner, string typeId, string name, string partKind,
+        string spriteName, int frames, float pixelSize, Vector3 position,
+        int maxHealth, int defense, int contactDamage, float moveSpeed, float colliderRadius,
+        bool disableContact = false, bool addHitCollider = true) where T : BossPart, new()
+    {
+        var part = new T
+        {
+            Name = name,
+            TypeId = typeId,
+            OwnerBoss = owner,
+            PartKind = partKind,
+            Player = Player,
+            ContactDamage = contactDamage,
+            MoveSpeed = moveSpeed,
+            IsFlying = true,
+            DisableContactDamage = disableContact,
+            CollisionLayer = 1,
+            CollisionMask = 0,
+        };
+        var health = new HealthComponent
+        {
+            Name = "Health",
+            MaxHealth = Mathf.Max(1, maxHealth),
+            Defense = defense,
+            KnockbackResistance = 0.5f,
+        };
+        part.AddChild(health);
+        part.Health = health;
+        if (addHitCollider)
+        {
+            var collider = new CollisionShape3D
+            {
+                Name = "HitCollider",
+                Shape = new SphereShape3D { Radius = colliderRadius },
+            };
+            part.AddChild(collider);
+            part.HitCollider = collider;
+        }
+        var sprite = CreateBossSprite(spriteName, frames, pixelSize, animate: frames > 1);
+        sprite.Name = "Hd2dSprite";
+        part.AddChild(sprite);
+        part.BodyMesh = sprite.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
+        EntitiesContainer!.AddChild(part);
+        part.GlobalPosition = position;
+        owner.RegisterBossPart(part);
+        Main?.Network?.TrackHostEntity(part);
+        return part;
+    }
+
+    public DestroyerProbe? SpawnDestroyerProbe(Boss owner, Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        string diff = Main?.WorldDifficulty ?? "Classic";
+        int hp = BossPart.ScaleMaxHealth(200, diff, 0.75f, 0.85f);
+        int dmg = ScalePartDamage(50, 0.8f);
+        return CreateBossPart<DestroyerProbe>(owner, "Probe", "DestroyerProbe", "Probe",
+            "NPC_139", 1, 0.030f, position, hp, 20, dmg, 5.5f, 0.5f);
+    }
+
+    public PrimeArm? SpawnPrimeArm(Boss owner, string kind, int index, Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        string diff = Main?.WorldDifficulty ?? "Classic";
+        (string sprite, int frames, int hp, int def, int dmg, float speed, float radius) = kind switch
+        {
+            "Saw" => ("NPC_129", 2, 9000, 38, 56, 7.4f, 0.95f),
+            "Vice" => ("NPC_130", 2, 9000, 34, 52, 7.0f, 0.95f),
+            "Laser" => ("NPC_131", 1, 6000, 20, 29, 6.2f, 0.85f),
+            _ => ("NPC_128", 1, 7000, 23, 30, 6.2f, 0.95f),
+        };
+        int scaledHp = BossPart.ScaleMaxHealth(hp, diff, 0.75f, 0.85f);
+        int contact = ScalePartDamage(dmg, 0.85f);
+        string partKind = "Prime" + kind;
+        var arm = CreateBossPart<PrimeArm>(owner, partKind, partKind, partKind,
+            sprite, frames, 0.022f, position, scaledHp, def, contact, speed, radius);
+        arm.ArmKind = kind;
+        arm.ArmIndex = index;
+        return arm;
+    }
+
+    public PlanteraAppendage? SpawnPlanteraHook(Boss owner, int slot, Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        string diff = Main?.WorldDifficulty ?? "Classic";
+        int hp = BossPart.ScaleMaxHealth(4000, diff, 1f, 0.85f);
+        int contact = ScalePartDamage(60, 1f);
+        var hook = CreateBossPart<PlanteraAppendage>(owner, "PlanteraHook", "PlanteraHook", "PlanteraHook",
+            "NPC_263", 4, 0.030f, position, hp, 24, contact, 7.5f, 0.8f, addHitCollider: false);
+        hook.IsHook = true;
+        hook.SlotIndex = slot;
+        hook.SlotCount = 3;
+        hook.DamageImmune = true;
+        return hook;
+    }
+
+    public PlanteraAppendage? SpawnPlanteraTentacle(Boss owner, int slot, Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        string diff = Main?.WorldDifficulty ?? "Classic";
+        int hp = BossPart.ScaleMaxHealth(1000, diff, 1f, 0.85f);
+        int contact = ScalePartDamage(60, 1.15f);
+        var tentacle = CreateBossPart<PlanteraAppendage>(owner, "PlanteraTentacle", "PlanteraTentacle", "PlanteraTentacle",
+            "NPC_264", 4, 0.030f, position, hp, 20, contact, 8.0f, 0.75f);
+        tentacle.IsHook = false;
+        tentacle.SlotIndex = slot;
+        tentacle.SlotCount = 8;
+        return tentacle;
+    }
+
+    public GolemPart? SpawnGolemHead(Boss owner, bool freeHead, Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        string diff = Main?.WorldDifficulty ?? "Classic";
+        int baseHp = freeHead ? 16000 : 25000;
+        int baseDmg = freeHead ? 80 : 64;
+        int def = freeHead ? 32 : 20;
+        int hp = BossPart.ScaleMaxHealth(baseHp, diff, 0.75f, 0.85f);
+        int contact = ScalePartDamage(baseDmg, 0.8f);
+        string kind = freeHead ? "FreeHead" : "Head";
+        string id = freeHead ? "GolemHeadFree" : "GolemHead";
+        var head = CreateBossPart<GolemPart>(owner, id, id, id,
+            freeHead ? "NPC_249" : "NPC_246", freeHead ? 2 : 6, 0.026f, position,
+            hp, def, contact, 10f, freeHead ? 1.15f : 1.2f);
+        head.GolemPartKind = kind;
+        if (freeHead) head.DamageImmune = true;
+        return head;
+    }
+
+    public GolemPart? SpawnGolemFist(Boss owner, bool left, Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        string diff = Main?.WorldDifficulty ?? "Classic";
+        int hp = BossPart.ScaleMaxHealth(10000, diff, 0.75f, 0.85f);
+        int contact = ScalePartDamage(59, 0.8f);
+        string kind = left ? "FistLeft" : "FistRight";
+        string id = left ? "GolemFistLeft" : "GolemFistRight";
+        var fist = CreateBossPart<GolemPart>(owner, id, id, id,
+            left ? "NPC_247" : "NPC_248", 1, 0.026f, position, hp, 28, contact, 9f, 0.8f);
+        fist.GolemPartKind = kind;
+        return fist;
+    }
+
+    public CultistClone? SpawnCultistClone(Boss owner, int slot, Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        string diff = Main?.WorldDifficulty ?? "Classic";
+        int hp = BossPart.ScaleMaxHealth(10000, diff, 0.75f, 0.85f);
+        var clone = CreateBossPart<CultistClone>(owner, "CultistClone", "CultistClone", "CultistClone",
+            "NPC_440", 16, 0.034f, position, hp, 35, 0, 4f, 0.85f,
+            disableContact: true);
+        clone.SlotIndex = slot;
+        return clone;
+    }
+
+    public CultistDragon? SpawnCultistDragon(Boss owner, Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        string diff = Main?.WorldDifficulty ?? "Classic";
+        int hp = BossPart.ScaleMaxHealth(10000, diff, 0.75f, 0.85f);
+        int contact = ScalePartDamage(100, 0.75f);
+        return CreateBossPart<CultistDragon>(owner, "CultistDragon", "CultistDragon", "CultistDragon",
+            "NPC_454", 3, 0.030f, position, hp, 15, contact, 8.5f, 1.1f);
+    }
+
+    public int CountActiveLunarEnemies(string pillarTypeId)
+    {
+        int count = 0;
+        foreach (var entity in _activeEntities)
+        {
+            if (IsInstanceValid(entity) && !entity.IsDead &&
+                entity is enemies.LunarEnemy lunar && lunar.PillarTypeId == pillarTypeId)
+                count++;
+        }
+        return count;
+    }
+
+    public enemies.LunarEnemy? SpawnLunarEnemyForPillar(Boss pillar)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null ||
+            pillar == null || !GodotObject.IsInstanceValid(pillar))
+            return null;
+        string typeId = BossCatalog.PillarEnemyType(pillar.TypeId);
+        if (string.IsNullOrEmpty(typeId) || CountActiveLunarEnemies(pillar.TypeId) >= 4)
+            return null;
+        float angle = (float)GD.RandRange(0, Mathf.Tau);
+        float dist = (float)GD.RandRange(3.5, 7.0);
+        Vector3 pos = pillar.GlobalPosition +
+            new Vector3(Mathf.Cos(angle) * dist, (float)GD.RandRange(-1.5, 2.0), Mathf.Sin(angle) * dist);
+        return SpawnLunarEnemy(typeId, pos, pillar.TypeId);
+    }
+
+    public enemies.LunarEnemy? SpawnLunarEnemy(string typeId, Vector3 position, string pillarTypeId = "")
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        if (!EntityRegistry.Exists(typeId)) return null;
+        (string spriteName, int frames) = typeId switch
+        {
+            "SolarSolenian" => ("NPC_419", 17),
+            "VortexRifleman" => ("NPC_425", 13),
+            "NebulaBrain" => ("NPC_420", 6),
+            "StardustCellBig" => ("NPC_405", 4),
+            _ => ("NPC_419", 17),
+        };
+        var enemy = new enemies.LunarEnemy
+        {
+            Name = typeId,
+            TypeId = typeId,
+            PillarTypeId = pillarTypeId,
+            CollisionLayer = 1,
+            CollisionMask = 0,
+        };
+        var collider = new CollisionShape3D
+        {
+            Name = "HitCollider",
+            Shape = new SphereShape3D { Radius = 0.75f },
+        };
+        enemy.AddChild(collider);
+        enemy.HitCollider = collider;
+        var sprite = new Hd2dSprite
+        {
+            Name = "Hd2dSprite",
+            SpriteName = spriteName,
+            TotalFrames = frames,
+            IdleFrame = 0,
+            WalkStartFrame = 0,
+            WalkFrameCount = frames,
+            AnimationFps = 10f,
+            PixelWorldSize = 0.030f,
+            BottomOffsetY = -1.15f,
+            AlwaysAnimate = true,
+        };
+        enemy.AddChild(sprite);
+        enemy.BodyMesh = sprite.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
+        var health = new HealthComponent { Name = "Health" };
+        enemy.AddChild(health);
+        enemy.Health = health;
+        var loot = new LootComponent { Name = "Loot", LootTable = [] };
+        enemy.AddChild(loot);
+        enemy.Loot = loot;
+        enemy.DroppedItemScene = DroppedItemScene;
+        enemy.DropParent = (Node3D)EntitiesContainer;
+        enemy.Player = Player;
+        enemy.Position = Main.Entities.ToLocal(position);
+        EntitiesContainer!.AddChild(enemy);
+        _activeEntities.Add(enemy);
+        Main?.Network?.TrackHostEntity(enemy);
+        HookManager.Fire("OnSpawn", enemy);
+        return enemy;
+    }
 
     private void OnSpawnTimerTimeout()
     {
@@ -163,6 +558,11 @@ public partial class SpawnManager : Node3D
 
     private void SpawnEntity(string typeId, Vector3 position)
     {
+        if (typeId is "EaterOfSouls" or "Crimera")
+        {
+            SpawnEvilFlyer(typeId, position);
+            return;
+        }
         string snake = typeId.ToSnakeCase();
         string path = $"res://src/entities/enemies/{snake}.tscn";
         if (typeId is "GoblinPeon" or "GoblinThief" or "GoblinWarrior" or "GoblinArcher" or "GoblinScout")
@@ -201,6 +601,53 @@ public partial class SpawnManager : Node3D
         GD.Print($"[SpawnManager] Spawned {typeId} at {position}");
     }
 
+    private void SpawnEvilFlyer(string typeId, Vector3 position)
+    {
+        var enemy = new enemies.Enemy { Name = typeId, TypeId = typeId };
+        string spriteName = typeId == "Crimera" ? "NPC_173" : "NPC_6";
+        var collider = new CollisionShape3D
+        {
+            Name = "HitCollider",
+            Shape = new SphereShape3D { Radius = 0.55f },
+        };
+        enemy.AddChild(collider);
+        enemy.HitCollider = collider;
+        var sprite = new Hd2dSprite
+        {
+            Name = "Hd2dSprite",
+            SpriteName = spriteName,
+            TotalFrames = 2,
+            IdleFrame = 0,
+            WalkStartFrame = 0,
+            WalkFrameCount = 2,
+            AnimationFps = 8f,
+            PixelWorldSize = 0.041f,
+            BottomOffsetY = -0.60f,
+            AlwaysAnimate = true,
+        };
+        enemy.AddChild(sprite);
+        enemy.BodyMesh = sprite.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
+        var health = new HealthComponent { Name = "Health" };
+        enemy.AddChild(health);
+        enemy.Health = health;
+        var ai = new AiController { Name = "Ai" };
+        enemy.AddChild(ai);
+        enemy.Ai = ai;
+        var loot = new LootComponent { Name = "Loot", LootTable = LootComponent.GetDefaultTable(typeId) };
+        enemy.AddChild(loot);
+        enemy.Loot = loot;
+        enemy.DroppedItemScene = DroppedItemScene;
+        enemy.DropParent = (Node3D)EntitiesContainer;
+        enemy.Player = Player;
+        enemy.Position = Main.Entities.ToLocal(position);
+        enemy.Rotation = new Vector3(0, (float)GD.RandRange(0, Mathf.Tau), 0);
+        EntitiesContainer!.AddChild(enemy);
+        _activeEntities.Add(enemy);
+        Main?.Network?.TrackHostEntity(enemy);
+        HookManager.Fire("OnSpawn", enemy);
+        GD.Print($"[SpawnManager] Spawned {typeId} at {position}");
+    }
+
     /// <summary>Spawn a friendly town NPC (e.g. Guide, Merchant, Nurse) near the world spawn surface.</summary>
     public void SpawnNpcNearSpawn(string typeId, int voxelOffsetX = 6, int voxelOffsetZ = -6)
     {
@@ -210,6 +657,29 @@ public partial class SpawnManager : Node3D
         Vector3 worldPos = Terrain.ToGlobal(new Vector3(voxelOffsetX + 0.5f, surface + 1, voxelOffsetZ + 0.5f)) + Vector3.Up * 1.1f;
         SpawnEntity(typeId, worldPos);
     }
+
+    /// <summary>Create and network-track a hostile boss projectile.</summary>
+    public BossHazardProjectile SpawnHostileProjectile(Vector3 origin, Vector3 velocity, Color color,
+        int damage, float radius = 0.35f, float lifeSeconds = 5f, Player? target = null)
+    {
+        var projectile = new BossHazardProjectile
+        {
+            Name = "BossHazard",
+            Velocity = velocity,
+            BoltColor = color,
+            Damage = damage,
+            Radius = radius,
+            LifeSeconds = lifeSeconds,
+            TargetPlayer = target ?? Player,
+        };
+        Main?.AddChild(projectile);
+        projectile.GlobalPosition = origin;
+        Main?.Network?.TrackHostBossProjectile(projectile);
+        return projectile;
+    }
+
+    private static bool IsLegacySceneBoss(string typeId) =>
+        typeId is "EyeOfCthulhu" or "KingSlime" or "Skeletron" or "WallOfFlesh" or "MoonLord";
 
     /// <summary>Summon a boss (e.g. EyeOfCthulhu, KingSlime, EaterOfWorlds, Skeletron) above and in front of the player.</summary>
     public entities.bosses.Boss? SpawnBossNearPlayer(string typeId)
@@ -221,11 +691,64 @@ public partial class SpawnManager : Node3D
             Main.Network.RequestBossSpawn(typeId);
             return null;
         }
+        if (typeId == "TheTwins")
+        {
+            var lead = SpawnBossNearPlayer("Retinazer");
+            SpawnBossNearPlayer("Spazmatism");
+            return lead;
+        }
+        Vector3 spawnPos = Player.GlobalPosition + typeId switch
+        {
+            "KingSlime" => new Vector3(0f, 3f, -8f),
+            "EaterOfWorlds" => new Vector3(-1.2f, 2.0f, -6.5f),
+            "MoonLord" => new Vector3(0f, 3.6f, -13f),
+            "WallOfFlesh" => new Vector3(0f, 4.2f, -12f),
+            "BrainOfCthulhu" => new Vector3(0f, 5f, -12f),
+            "QueenBee" => new Vector3(0f, 5f, -12f),
+            "Retinazer" => new Vector3(4.5f, 5f, -11f),
+            "Spazmatism" => new Vector3(-4.5f, 4.2f, -11f),
+            "TheDestroyer" => new Vector3(0f, 6f, -16f),
+            "SkeletronPrime" => new Vector3(0f, 6f, -12f),
+            "Plantera" => new Vector3(0f, 4f, -11f),
+            "Golem" => new Vector3(0f, 4f, -10f),
+            "LunaticCultist" => new Vector3(0f, 4f, -11f),
+            _ => new Vector3(0f, 6f, -12f),
+        };
+        return SpawnBossInternal(typeId, spawnPos);
+    }
 
+    public entities.bosses.Boss? SpawnBossAt(string typeId, Vector3 worldPos)
+    {
+        if (EntitiesContainer == null) return null;
+        if (Main?.Network?.IsClient == true)
+        {
+            Main.Network.RequestBossSpawn(typeId);
+            return null;
+        }
+        return SpawnBossInternal(typeId, worldPos);
+    }
+
+    private entities.bosses.Boss? SpawnBossInternal(string typeId, Vector3 spawnPos)
+    {
         entities.bosses.Boss boss;
         if (typeId == "EaterOfWorlds")
         {
             boss = new entities.bosses.WormBoss { Name = "EaterOfWorlds", TypeId = typeId };
+        }
+        else if (IsLegacySceneBoss(typeId))
+        {
+            string snake = typeId.ToSnakeCase();
+            string path = $"res://src/entities/bosses/{snake}.tscn";
+            if (!ResourceLoader.Exists(path))
+                return null;
+
+            boss = GD.Load<PackedScene>(path).Instantiate<entities.bosses.Boss>();
+            boss.TypeId = typeId;
+        }
+        else if (BossCatalog.TryGet(typeId, out var definition))
+        {
+            boss = CreateProgrammaticBoss(typeId, definition);
+            boss.Phases = definition.Phases;
         }
         else
         {
@@ -278,14 +801,6 @@ public partial class SpawnManager : Node3D
             ];
         }
 
-        Vector3 spawnPos = Player.GlobalPosition + typeId switch
-        {
-            "KingSlime" => new Vector3(0f, 3f, -8f),
-            "EaterOfWorlds" => new Vector3(-1.2f, 2.0f, -6.5f),
-            "MoonLord" => new Vector3(0f, 3.6f, -13f),
-            "WallOfFlesh" => new Vector3(0f, 4.2f, -12f),
-            _ => new Vector3(0f, 6f, -12f),
-        };
         boss.Position = Main.Entities.ToLocal(spawnPos);
         boss.DroppedItemScene = DroppedItemScene;
         boss.DropParent = (Node3D)EntitiesContainer;

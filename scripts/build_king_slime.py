@@ -6,7 +6,9 @@ import bpy
 import bmesh
 from mathutils import Vector
 
-OUT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "resources", "model"))
+OUT_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "resources", "model")
+)
 os.makedirs(OUT_DIR, exist_ok=True)
 
 
@@ -74,7 +76,7 @@ def build_king_slime():
 
     min_z = min(v.co.z for v in bm.verts)
     for v in bm.verts:
-        v.co.z += (-1.3 - min_z)
+        v.co.z += -1.3 - min_z
     max_z = max(v.co.z for v in bm.verts)
     bm.to_mesh(mesh)
     bm.free()
@@ -89,7 +91,9 @@ def build_king_slime():
 
     # 3. Jeweled Gold Crown resting atop the dome
     crown_z = max_z - 0.08
-    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.68, depth=0.28, location=(0, 0, crown_z + 0.14))
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=16, radius=0.68, depth=0.28, location=(0, 0, crown_z + 0.14)
+    )
     band = bpy.context.active_object
     band.name = "CrownBand"
     band.data.materials.append(gold_mat)
@@ -99,14 +103,28 @@ def build_king_slime():
         ang = (i / 6.0) * math.tau
         px = math.cos(ang) * 0.60
         py = math.sin(ang) * 0.60
-        add_box(f"CrownSpike_{i}", (0.20, 0.20, 0.42), (px, py, crown_z + 0.42), gold_mat, root)
+        add_box(
+            f"CrownSpike_{i}",
+            (0.20, 0.20, 0.42),
+            (px, py, crown_z + 0.42),
+            gold_mat,
+            root,
+        )
         if i % 2 == 0:
-            add_box(f"CrownRuby_{i}", (0.14, 0.14, 0.14), (math.cos(ang) * 0.70, math.sin(ang) * 0.70, crown_z + 0.16), ruby_mat, root)
+            add_box(
+                f"CrownRuby_{i}",
+                (0.14, 0.14, 0.14),
+                (math.cos(ang) * 0.70, math.sin(ang) * 0.70, crown_z + 0.16),
+                ruby_mat,
+                root,
+            )
 
     blend_path = os.path.join(OUT_DIR, "king_slime.blend")
     glb_path = os.path.join(OUT_DIR, "king_slime.glb")
     bpy.ops.wm.save_as_mainfile(filepath=blend_path)
-    bpy.ops.export_scene.gltf(filepath=glb_path, export_format="GLB", use_selection=False)
+    bpy.ops.export_scene.gltf(
+        filepath=glb_path, export_format="GLB", use_selection=False
+    )
     print(f"Exported King Slime Boss: {blend_path} and {glb_path}")
 
 

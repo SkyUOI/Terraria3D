@@ -98,6 +98,13 @@ public partial class Hd2dSprite : Node3D
             ApplyFrame(targetFrame);
     }
 
+    /// <summary>Show a specific vanilla animation frame (used by multi-phase bosses).</summary>
+    public void ShowFrame(int index)
+    {
+        if (_frames.Length == 0) return;
+        ApplyFrame(Math.Clamp(index, 0, _frames.Length - 1));
+    }
+
     private void ApplyFrame(int index)
     {
         if (_material == null || index < 0 || index >= _frames.Length) return;
@@ -156,63 +163,63 @@ public partial class Hd2dSprite : Node3D
         int h = frameImg.GetHeight();
         var mask = new bool[w, h];
         for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
-            mask[x, y] = frameImg.GetPixel(x, y).A > 0.5f;
+            for (int x = 0; x < w; x++)
+                mask[x, y] = frameImg.GetPixel(x, y).A > 0.5f;
 
         var dist = new float[w, h];
         float maxD = 1f;
         const int radius = 10;
 
         for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
-        {
-            if (!mask[x, y]) continue;
-            float bestSq = (radius + 1) * (radius + 1);
-            int y0 = Math.Max(0, y - radius), y1 = Math.Min(h - 1, y + radius);
-            int x0 = Math.Max(0, x - radius), x1 = Math.Min(w - 1, x + radius);
-            for (int yy = y0; yy <= y1; yy++)
-            for (int xx = x0; xx <= x1; xx++)
+            for (int x = 0; x < w; x++)
             {
-                if (mask[xx, yy]) continue;
-                float dSq = (x - xx) * (x - xx) + (y - yy) * (y - yy);
-                if (dSq < bestSq) bestSq = dSq;
+                if (!mask[x, y]) continue;
+                float bestSq = (radius + 1) * (radius + 1);
+                int y0 = Math.Max(0, y - radius), y1 = Math.Min(h - 1, y + radius);
+                int x0 = Math.Max(0, x - radius), x1 = Math.Min(w - 1, x + radius);
+                for (int yy = y0; yy <= y1; yy++)
+                    for (int xx = x0; xx <= x1; xx++)
+                    {
+                        if (mask[xx, yy]) continue;
+                        float dSq = (x - xx) * (x - xx) + (y - yy) * (y - yy);
+                        if (dSq < bestSq) bestSq = dSq;
+                    }
+                float d = MathF.Sqrt(bestSq);
+                dist[x, y] = d;
+                if (d > maxD) maxD = d;
             }
-            float d = MathF.Sqrt(bestSq);
-            dist[x, y] = d;
-            if (d > maxD) maxD = d;
-        }
 
         var height = new float[w, h];
         float invMax = 1f / MathF.Max(1f, maxD * 0.85f);
         for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
-        {
-            if (!mask[x, y]) continue;
-            float normDist = MathF.Min(1f, dist[x, y] * invMax);
-            float oneMinus = 1f - normDist;
-            height[x, y] = MathF.Sqrt(MathF.Max(0f, 1f - oneMinus * oneMinus));
-        }
+            for (int x = 0; x < w; x++)
+            {
+                if (!mask[x, y]) continue;
+                float normDist = MathF.Min(1f, dist[x, y] * invMax);
+                float oneMinus = 1f - normDist;
+                height[x, y] = MathF.Sqrt(MathF.Max(0f, 1f - oneMinus * oneMinus));
+            }
 
         var normalImg = Image.CreateEmpty(w, h, false, Image.Format.Rgba8);
         const float strength = 2.4f;
         for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
-        {
-            if (!mask[x, y])
+            for (int x = 0; x < w; x++)
             {
-                normalImg.SetPixel(x, y, new Color(0.5f, 0.5f, 1f, 0f));
-                continue;
+                if (!mask[x, y])
+                {
+                    normalImg.SetPixel(x, y, new Color(0.5f, 0.5f, 1f, 0f));
+                    continue;
+                }
+                float hl = height[Math.Max(0, x - 1), y];
+                float hr = height[Math.Min(w - 1, x + 1), y];
+                float hu = height[x, Math.Max(0, y - 1)];
+                float hd = height[x, Math.Min(h - 1, y + 1)];
+                float nx = (hl - hr) * strength;
+                float ny = (hd - hu) * strength;
+                float nz = 1f;
+                float inv = 1f / MathF.Sqrt(nx * nx + ny * ny + nz * nz);
+                normalImg.SetPixel(x, y, new Color(nx * inv * 0.5f + 0.5f, ny * inv * 0.5f + 0.5f, nz * inv * 0.5f + 0.5f, 1f));
             }
-            float hl = height[Math.Max(0, x - 1), y];
-            float hr = height[Math.Min(w - 1, x + 1), y];
-            float hu = height[x, Math.Max(0, y - 1)];
-            float hd = height[x, Math.Min(h - 1, y + 1)];
-            float nx = (hl - hr) * strength;
-            float ny = (hd - hu) * strength;
-            float nz = 1f;
-            float inv = 1f / MathF.Sqrt(nx * nx + ny * ny + nz * nz);
-            normalImg.SetPixel(x, y, new Color(nx * inv * 0.5f + 0.5f, ny * inv * 0.5f + 0.5f, nz * inv * 0.5f + 0.5f, 1f));
-        }
 
         return new FramePair(
             ImageTexture.CreateFromImage(frameImg),

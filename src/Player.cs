@@ -7,6 +7,7 @@ using Godot;
 using Terraria3D.audio;
 using Terraria3D.buffs;
 using Terraria3D.entities;
+using Terraria3D.entities.bosses;
 using Terraria3D.entities.npcs;
 using Terraria3D.items;
 using Terraria3D.modding.hooks;
@@ -135,6 +136,10 @@ public partial class Player : CharacterBody3D, IDamageable
             ToggleMount();
             return;
         }
+        if (selected.ItemId == "Bottle")
+        {
+            if (TryFillBottleWithHoney()) return;
+        }
         float prefixMult = ItemPrefix.Get(selected.PrefixId)?.DamageMult ?? 1f;
         float prefixSpeed = ItemPrefix.Get(selected.PrefixId)?.SpeedBonus ?? 0f;
         int scaledDamage = Math.Max(1, Mathf.RoundToInt(type.Damage * prefixMult * (1f + Equipment.TotalDamageBonus)));
@@ -172,8 +177,8 @@ public partial class Player : CharacterBody3D, IDamageable
 
             SoundManager.PlaySwing();
 
-            // Legendary Beam Swords (Starfury / TerraBlade / Meowmere) also launch a bonus 3D energy projectile!
-            if (selected.ItemId is "Starfury" or "TerraBlade" or "Meowmere")
+            // Legendary Beam Swords (Starfury / TerraBlade / Meowmere / StarWrath) also launch a bonus 3D energy projectile!
+            if (selected.ItemId is "Starfury" or "TerraBlade" or "Meowmere" or "StarWrath")
                 FireSwordBeam(selected.ItemId, scaledDamage);
 
             // Melee: sphere cast in front of the camera
@@ -286,6 +291,21 @@ public partial class Player : CharacterBody3D, IDamageable
                 Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 return;
             }
+            if (selected.ItemId != null && BossCatalog.BossForSummonItem(selected.ItemId) is { } comBossId &&
+                selected.ItemId is "BloodySpine" or "Abeemination" or "MechanicalEye" or "MechanicalWorm" or "MechanicalSkull" or "LihzahrdPowerCell")
+            {
+                _main?.SpawnManager?.SpawnBossNearPlayer(comBossId!);
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId != null && BossCatalog.IsBossBag(selected.ItemId))
+            {
+                string bagId = selected.ItemId;
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                BossCatalog.OpenBossBag(bagId, this);
+                SoundManager.PlayCoins();
+                return;
+            }
             if (selected.ItemId is "WoodenCrate" or "GoldenCrate")
             {
                 bool gold = selected.ItemId == "GoldenCrate";
@@ -387,19 +407,19 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             int radiusSq = radius * radius;
             for (int dx = -radius; dx <= radius; dx++)
-            for (int dy = -radius; dy <= radius; dy++)
-            for (int dz = -radius; dz <= radius; dz++)
-            {
-                if (dx * dx + dy * dy + dz * dz > radiusSq) continue;
-                Vector3I cell = center + new Vector3I(dx, dy, dz);
-                int model = (int)tool.GetVoxel(cell);
-                if (model <= 0) continue;
-                string blockId = Blocks.Id(model);
-                if (string.IsNullOrEmpty(blockId) || blockId == "Air") continue;
-                tool.SetVoxel(cell, 0);
-                _main.Persistence?.RecordVoxelEdit(cell, 0);
-                _main.Network?.NotifyLocalVoxelEdit(cell, 0);
-            }
+                for (int dy = -radius; dy <= radius; dy++)
+                    for (int dz = -radius; dz <= radius; dz++)
+                    {
+                        if (dx * dx + dy * dy + dz * dz > radiusSq) continue;
+                        Vector3I cell = center + new Vector3I(dx, dy, dz);
+                        int model = (int)tool.GetVoxel(cell);
+                        if (model <= 0) continue;
+                        string blockId = Blocks.Id(model);
+                        if (string.IsNullOrEmpty(blockId) || blockId == "Air") continue;
+                        tool.SetVoxel(cell, 0);
+                        _main.Persistence?.RecordVoxelEdit(cell, 0);
+                        _main.Network?.NotifyLocalVoxelEdit(cell, 0);
+                    }
         }
         finally
         {
@@ -422,29 +442,29 @@ public partial class Player : CharacterBody3D, IDamageable
             const int radius = 4;
             int converted = 0;
             for (int dx = -radius; dx <= radius; dx++)
-            for (int dy = -radius; dy <= radius; dy++)
-            for (int dz = -radius; dz <= radius; dz++)
-            {
-                if (dx * dx + dy * dy + dz * dz > radius * radius) continue;
-                Vector3I cell = hit.Position + new Vector3I(dx, dy, dz);
-                int model = (int)tool.GetVoxel(cell);
-                if (model <= 0) continue;
-                string id = Blocks.Id(model);
-                string pure = id switch
-                {
-                    "CorruptGrass" or "CrimsonGrass" or "HallowedGrass" => "Grass",
-                    "Ebonstone" or "Crimstone" or "Pearlstone" or "FleshBlock" => "Stone",
-                    "Pearlsand" => "Sand",
-                    _ => id,
-                };
-                if (pure == id) continue;
-                int next = Blocks.Model(pure);
-                if (next <= 0) continue;
-                tool.SetVoxel(cell, (ulong)next);
-                _main.Persistence?.RecordVoxelEdit(cell, next);
-                _main.Network?.NotifyLocalVoxelEdit(cell, next);
-                converted++;
-            }
+                for (int dy = -radius; dy <= radius; dy++)
+                    for (int dz = -radius; dz <= radius; dz++)
+                    {
+                        if (dx * dx + dy * dy + dz * dz > radius * radius) continue;
+                        Vector3I cell = hit.Position + new Vector3I(dx, dy, dz);
+                        int model = (int)tool.GetVoxel(cell);
+                        if (model <= 0) continue;
+                        string id = Blocks.Id(model);
+                        string pure = id switch
+                        {
+                            "CorruptGrass" or "CrimsonGrass" or "HallowedGrass" => "Grass",
+                            "Ebonstone" or "Crimstone" or "Pearlstone" or "FleshBlock" => "Stone",
+                            "Pearlsand" => "Sand",
+                            _ => id,
+                        };
+                        if (pure == id) continue;
+                        int next = Blocks.Model(pure);
+                        if (next <= 0) continue;
+                        tool.SetVoxel(cell, (ulong)next);
+                        _main.Persistence?.RecordVoxelEdit(cell, next);
+                        _main.Network?.NotifyLocalVoxelEdit(cell, next);
+                        converted++;
+                    }
             if (converted == 0) return false;
         }
         finally
@@ -452,6 +472,18 @@ public partial class Player : CharacterBody3D, IDamageable
             tool.Dispose();
         }
         SoundManager.Play("Item16", -4f, 0.05f);
+        return true;
+    }
+
+    private bool TryFillBottleWithHoney()
+    {
+        var hit = RaycastTerrain(6f);
+        if (hit == null || _main?.Terrain == null) return false;
+        string blockId = _main.GetVoxelBlockId(hit.Position);
+        if (blockId is not ("HoneyBlock" or "CrispyHoneyBlock")) return false;
+        Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+        Inventory.AddItem("BottledHoney", 1);
+        SoundManager.PlaySplash();
         return true;
     }
 
@@ -852,8 +884,8 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         }
 
-        // Special case: Crafting Stations (WorkBench, Furnace, IronAnvil)
-        if (selected.ItemId is "WorkBench" or "Furnace" or "IronAnvil")
+        // Special case: Crafting Stations (WorkBench, Furnace, IronAnvil, LunarCraftingStation, ...)
+        if (selected.ItemId is "WorkBench" or "Furnace" or "IronAnvil" or "DemonAltar" or "MythrilAnvil" or "OrichalcumAnvil" or "LunarCraftingStation")
         {
             var sTool = _main.Terrain.GetVoxelTool();
             if (sTool == null || sTool.GetVoxel(voxelPos) != 0) return false;
@@ -1071,6 +1103,13 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public void GiveItem(string itemId, int amount) => Inventory.AddItem(itemId, amount);
 
+    /// <summary>Empty every main inventory slot (used by tests and character reset flows).</summary>
+    public void ClearMainInventory()
+    {
+        for (int i = 0; i < Inventory.MainSlots; i++)
+            Inventory.Main[i].Clear();
+    }
+
     public void UseSelectedItem() => PerformAttack();
 
     public bool FireGrapplingHook() =>
@@ -1175,6 +1214,8 @@ public partial class Player : CharacterBody3D, IDamageable
             "AmethystStaff" => (5, new Color(0.76f, 0.28f, 1.0f), 1, 24f),
             "DiamondStaff" => (8, new Color(0.76f, 0.96f, 1.0f), 2, 28f),
             "WaterBolt" => (10, new Color(0.18f, 0.58f, 1.0f), 3, 21f),
+            "LastPrism" => (12, new Color(1.0f, 0.92f, 0.72f), 6, 40f),
+            "LunarFlareBook" => (9, new Color(0.78f, 0.42f, 1.0f), 3, 22f),
             _ => (-1, Colors.White, 0, 0f),
         };
         if (manaCost < 0) return false;
@@ -1204,6 +1245,7 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             "Starfury" => (new Color(1f, 0.82f, 0.96f), 2),
             "TerraBlade" => (new Color(0.24f, 1.0f, 0.42f), 3),
+            "StarWrath" => (new Color(1.0f, 0.78f, 0.25f), 4),
             _ => (new Color(1f, 0.42f, 0.88f), 4), // Meowmere
         };
         var beam = new MagicProjectile

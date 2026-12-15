@@ -21,7 +21,7 @@ public record CharacterStyle(
 
 /// <summary>
 /// Composites authentic vanilla Terraria paper-doll player layers (Head, Eyes, Hair/Helmet,
-/// Shirt/Breastplate, Pants/Greaves, Shoes) from <c>vanilla-resource/Images</c> and renders
+/// Shirt/Breastplate, Pants/Greaves, Shoes) from <c>resources/images</c> and renders
 /// them as an HD-2D normal-lit 3D sprite with real 3D shadows &amp; walk frame animation.
 /// </summary>
 public static class PlayerAppearance
@@ -118,21 +118,21 @@ public static class PlayerAppearance
             int fy = (frame >= 0 && frame < maxFrames) ? frame * h : 0;
             drewAny = true;
             for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-            {
-                var px = src.GetPixel(x, fy + y);
-                if (px.A < 0.05f) continue;
-                var tinted = new Color(
-                    Mathf.Clamp(px.R * tint.R, 0f, 1f),
-                    Mathf.Clamp(px.G * tint.G, 0f, 1f),
-                    Mathf.Clamp(px.B * tint.B, 0f, 1f),
-                    px.A);
-                var dst = canvas.GetPixel(x, y);
-                float outA = tinted.A + dst.A * (1f - tinted.A);
-                if (outA <= 0f) continue;
-                var outRgb = (tinted * tinted.A + dst * dst.A * (1f - tinted.A)) / outA;
-                canvas.SetPixel(x, y, new Color(outRgb.R, outRgb.G, outRgb.B, outA));
-            }
+                for (int x = 0; x < w; x++)
+                {
+                    var px = src.GetPixel(x, fy + y);
+                    if (px.A < 0.05f) continue;
+                    var tinted = new Color(
+                        Mathf.Clamp(px.R * tint.R, 0f, 1f),
+                        Mathf.Clamp(px.G * tint.G, 0f, 1f),
+                        Mathf.Clamp(px.B * tint.B, 0f, 1f),
+                        px.A);
+                    var dst = canvas.GetPixel(x, y);
+                    float outA = tinted.A + dst.A * (1f - tinted.A);
+                    if (outA <= 0f) continue;
+                    var outRgb = (tinted * tinted.A + dst * dst.A * (1f - tinted.A)) / outA;
+                    canvas.SetPixel(x, y, new Color(outRgb.R, outRgb.G, outRgb.B, outA));
+                }
         }
 
         // 1. Legs & Shoes (or Greaves) — 20-frame vertical sheets animate legs!

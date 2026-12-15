@@ -45,6 +45,7 @@ public partial class DroppedItem : RigidBody3D
 
     public override void _Ready()
     {
+        AddToGroup("dropped_item");
         SetupVanillaVisual();
         // Apply a small random bounce so the item pops out of the dead entity
         var impulse = new Vector3(

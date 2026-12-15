@@ -15,10 +15,13 @@ public partial class BossHealthBar : Control
     private int _maximum;
     private string _type = "";
     private int _phase;
+    private int _shieldCurrent = -1;
+    private int _shieldMaximum;
     private Label _currentLabel = null!;
     private Label _separator = null!;
     private Label _maxLabel = null!;
     public int FillWidth { get; private set; }
+    public int ShieldFillWidth { get; private set; }
 
     public override void _Ready()
     {
@@ -56,15 +59,23 @@ public partial class BossHealthBar : Control
         _separator.Visible = _currentLabel.Visible = _maxLabel.Visible = GameSettings.BossNumbers;
         int maximum = Math.Max(1, boss.Health.MaxHealth);
         int current = Math.Clamp(boss.Health.CurrentHealth, 0, maximum);
-        if (current == _current && maximum == _maximum && boss.TypeId == _type && boss.CurrentPhaseIndex == _phase)
+        int shieldMax = boss.IsCelestialPillar ? boss.MaxShieldStrength : 0;
+        int shieldCurrent = shieldMax > 0 ? Math.Clamp(boss.ShieldStrength, 0, shieldMax) : 0;
+        if (current == _current && maximum == _maximum && boss.TypeId == _type &&
+            boss.CurrentPhaseIndex == _phase && shieldCurrent == _shieldCurrent && shieldMax == _shieldMaximum)
             return;
         _current = current;
         _maximum = maximum;
         _type = boss.TypeId;
         _phase = boss.CurrentPhaseIndex;
-        _currentLabel.Text = current.ToString();
-        _maxLabel.Text = maximum.ToString();
+        _shieldCurrent = shieldCurrent;
+        _shieldMaximum = shieldMax;
+        _currentLabel.Text = (shieldCurrent > 0 ? shieldCurrent : current).ToString();
+        _maxLabel.Text = (shieldCurrent > 0 ? shieldMax : maximum).ToString();
         FillWidth = (int)(TrackWidth * (long)current / maximum) & ~1;
+        ShieldFillWidth = shieldMax > 0
+            ? (int)(TrackWidth * (long)shieldCurrent / shieldMax) & ~1
+            : 0;
         int headIndex = _type switch
         {
             "EyeOfCthulhu" => _phase == 0 ? 0 : 1,
@@ -73,6 +84,19 @@ public partial class BossHealthBar : Control
             "WallOfFlesh" => 22,
             "MoonLord" => 8,
             "EaterOfWorlds" => 2,
+            "BrainOfCthulhu" => 23,
+            "QueenBee" => 14,
+            "Retinazer" => 15,
+            "Spazmatism" => 20,
+            "TheDestroyer" => 25,
+            "SkeletronPrime" => 18,
+            "Plantera" => 11,
+            "Golem" => 5,
+            "LunaticCultist" => 24,
+            "SolarPillar" => 27,
+            "VortexPillar" => 28,
+            "NebulaPillar" => 29,
+            "StardustPillar" => 30,
             _ => -1,
         };
         _head = headIndex < 0 ? null : LocalAssets.Image($"NPC_Head_Boss_{headIndex}");
@@ -92,6 +116,13 @@ public partial class BossHealthBar : Control
                 new Rect2(32, 2 * height + 24, 2, 22));
             DrawTextureRectRegion(_atlas, new Rect2(TrackOrigin + new Vector2(FillWidth - 2, 0), new Vector2(2, 22)),
                 new Rect2(32, height + 24, 2, 22));
+        }
+        if (ShieldFillWidth >= 2)
+        {
+            DrawTextureRectRegion(_atlas, new Rect2(TrackOrigin, new Vector2(ShieldFillWidth, 22)),
+                new Rect2(32, 5 * height + 24, 2, 22));
+            DrawTextureRectRegion(_atlas, new Rect2(TrackOrigin + new Vector2(ShieldFillWidth - 2, 0), new Vector2(2, 22)),
+                new Rect2(32, 4 * height + 24, 2, 22));
         }
         DrawTextureRectRegion(_atlas, bounds, bounds);
         if (_head != null) DrawTexture(_head, new Vector2(17, 34) - _head.GetSize() / 2);

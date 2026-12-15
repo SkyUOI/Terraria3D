@@ -1,0 +1,520 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Terraria3D.items;
+
+namespace Terraria3D.entities.bosses;
+
+public sealed record BossDefinition(
+    string TypeId,
+    string SpriteName,
+    int SpriteFrames,
+    float PixelWorldSize,
+    float ColliderRadius,
+    bool IsFlying,
+    int BaseHealth,
+    int Defense,
+    int ContactDamage,
+    float MoveSpeed,
+    float ExpertLifeTweak,
+    float MasterLifeTweak,
+    float ExpertDamageTweak,
+    int BossHeadIndex,
+    BossPhase[] Phases,
+    string BagItem,
+    string RelicItem,
+    string PetItem
+);
+
+/// <summary>
+/// Vanilla Terraria 1.4.8.5 boss definitions (Classic stats from NPC.SetDefaults), summon/bag
+/// mappings, Expert/Master scaling, and treasure-bag rewards from Player.OpenBossBag.
+/// </summary>
+public static class BossCatalog
+{
+    private static readonly Dictionary<string, BossDefinition> Defs = new()
+    {
+        // Existing bosses: vanilla Classic SetDefaults stats + Expert/Master tweaks.
+        ["EyeOfCthulhu"] = new BossDefinition(
+            "EyeOfCthulhu", "NPC_4", 1, 0.04f, 2.4f, true,
+            BaseHealth: 2800, Defense: 12, ContactDamage: 15, MoveSpeed: 5.5f,
+            ExpertLifeTweak: 0.65f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 1.0f,
+            BossHeadIndex: 0,
+            Phases:
+            [
+                new BossPhase("Phase 1 - Watching", 1.0f, 1.0f, 1),
+                new BossPhase("Phase 2 - Enraged", 0.5f, 1.5f, 2),
+            ],
+            BagItem: "EyeOfCthulhuBossBag", RelicItem: "EyeofCthulhuMasterTrophy", PetItem: "EyeOfCthulhuPetItem"),
+
+        ["KingSlime"] = new BossDefinition(
+            "KingSlime", "NPC_50", 1, 0.04f, 2.4f, false,
+            BaseHealth: 2000, Defense: 10, ContactDamage: 40, MoveSpeed: 4.0f,
+            ExpertLifeTweak: 0.7f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 0.8f,
+            BossHeadIndex: 7,
+            Phases:
+            [
+                new BossPhase("Phase 1 - Royal Hop", 1.0f, 1.0f, 1),
+                new BossPhase("Phase 2 - Shrinking Fury", 0.5f, 1.35f, 1),
+            ],
+            BagItem: "KingSlimeBossBag", RelicItem: "KingSlimeMasterTrophy", PetItem: "KingSlimePetItem"),
+
+        ["EaterOfWorlds"] = new BossDefinition(
+            "EaterOfWorlds", "NPC_13", 1, 0.044f, 1.4f, true,
+            BaseHealth: 1800, Defense: 4, ContactDamage: 22, MoveSpeed: 6.5f,
+            ExpertLifeTweak: 0.7f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 1.1f,
+            BossHeadIndex: 2,
+            Phases:
+            [
+                new BossPhase("Phase 1 - Burrowing Swarm", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "EaterOfWorldsBossBag", RelicItem: "EaterofWorldsMasterTrophy", PetItem: "EaterOfWorldsPetItem"),
+
+        ["Skeletron"] = new BossDefinition(
+            "Skeletron", "NPC_35", 1, 0.04f, 2.2f, true,
+            BaseHealth: 4400, Defense: 10, ContactDamage: 32, MoveSpeed: 6.2f,
+            ExpertLifeTweak: 1.0f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 1.1f,
+            BossHeadIndex: 19,
+            Phases:
+            [
+                new BossPhase("Phase 1 - Cursed Hands", 1.0f, 1.0f, 1),
+                new BossPhase("Phase 2 - Spinning Skull", 0.5f, 1.45f, 2),
+            ],
+            BagItem: "SkeletronBossBag", RelicItem: "SkeletronMasterTrophy", PetItem: "SkeletronPetItem"),
+
+        ["WallOfFlesh"] = new BossDefinition(
+            "WallOfFlesh", "NPC_113", 1, 0.04f, 2.2f, true,
+            BaseHealth: 8000, Defense: 12, ContactDamage: 50, MoveSpeed: 4.5f,
+            ExpertLifeTweak: 0.7f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 1.5f,
+            BossHeadIndex: 22,
+            Phases:
+            [
+                new BossPhase("Phase 1 - Advancing Wall", 1.0f, 1.0f, 1),
+                new BossPhase("Phase 2 - Desperate Rush", 0.45f, 1.6f, 2),
+            ],
+            BagItem: "WallOfFleshBossBag", RelicItem: "WallofFleshMasterTrophy", PetItem: "WallOfFleshGoatMountItem"),
+
+        ["MoonLord"] = new BossDefinition(
+            "MoonLord", "NPC_398", 1, 0.04f, 2.4f, true,
+            BaseHealth: 25000, Defense: 30, ContactDamage: 80, MoveSpeed: 6.8f,
+            ExpertLifeTweak: 0.75f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 0.75f,
+            BossHeadIndex: 8,
+            Phases:
+            [
+                new BossPhase("Phase 1 - True Eyes of Cthulhu", 1.0f, 1.0f, 1),
+                new BossPhase("Phase 2 - Moon Lord's Core Exposed", 0.5f, 1.35f, 2),
+            ],
+            BagItem: "MoonLordBossBag", RelicItem: "MoonLordMasterTrophy", PetItem: "MoonLordPetItem"),
+
+        ["BrainOfCthulhu"] = new BossDefinition(
+            "BrainOfCthulhu", "NPC_266", 8, 0.026f, 2.35f, true,
+            BaseHealth: 1250, Defense: 14, ContactDamage: 30, MoveSpeed: 4.8f,
+            ExpertLifeTweak: 0.85f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 0.9f,
+            BossHeadIndex: 23,
+            Phases:
+            [
+                new BossPhase("Phase 1 - Invulnerable Swarm", 1.0f, 1.0f, 1),
+                new BossPhase("Phase 2 - Exposed Brain", 0.0f, 1.4f, 1),
+            ],
+            BagItem: "BrainOfCthulhuBossBag", RelicItem: "BrainofCthulhuMasterTrophy", PetItem: "BrainOfCthulhuPetItem"),
+
+        ["QueenBee"] = new BossDefinition(
+            "QueenBee", "NPC_222", 12, 0.027f, 2.15f, true,
+            BaseHealth: 3400, Defense: 8, ContactDamage: 30, MoveSpeed: 5.2f,
+            ExpertLifeTweak: 0.7f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 0.9f,
+            BossHeadIndex: 14,
+            Phases:
+            [
+                new BossPhase("Phase 1 - Hive Guardian", 1.0f, 1.0f, 1),
+                new BossPhase("Phase 2 - Enraged Swarm", 0.5f, 1.35f, 1),
+            ],
+            BagItem: "QueenBeeBossBag", RelicItem: "QueenBeeMasterTrophy", PetItem: "QueenBeePetItem"),
+
+        ["Retinazer"] = new BossDefinition(
+            "Retinazer", "NPC_125", 6, 0.030f, 1.9f, true,
+            BaseHealth: 20000, Defense: 10, ContactDamage: 45, MoveSpeed: 5.3f,
+            ExpertLifeTweak: 0.75f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 0.85f,
+            BossHeadIndex: 15,
+            Phases:
+            [
+                new BossPhase("Phase 1 - Laser Eye", 1.0f, 1.0f, 1),
+                new BossPhase("Phase 2 - Overdrive", 0.4f, 1.3f, 1),
+            ],
+            BagItem: "TwinsBossBag", RelicItem: "TwinsMasterTrophy", PetItem: "TwinsPetItem"),
+
+        ["Spazmatism"] = new BossDefinition(
+            "Spazmatism", "NPC_126", 6, 0.030f, 1.9f, true,
+            BaseHealth: 23000, Defense: 10, ContactDamage: 50, MoveSpeed: 5.5f,
+            ExpertLifeTweak: 0.75f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 0.85f,
+            BossHeadIndex: 20,
+            Phases:
+            [
+                new BossPhase("Phase 1 - Cursed Flame", 1.0f, 1.0f, 1),
+                new BossPhase("Phase 2 - Cursed Inferno", 0.4f, 1.35f, 1),
+            ],
+            BagItem: "TwinsBossBag", RelicItem: "TwinsMasterTrophy", PetItem: "TwinsPetItem"),
+
+        ["TheDestroyer"] = new BossDefinition(
+            "TheDestroyer", "NPC_134", 1, 0.030f, 1.9f, true,
+            BaseHealth: 80000, Defense: 0, ContactDamage: 70, MoveSpeed: 7.5f,
+            ExpertLifeTweak: 0.75f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 2.0f,
+            BossHeadIndex: 25,
+            Phases:
+            [
+                new BossPhase("Phase 1 - Mechanical Worm", 1.0f, 1.0f, 1),
+                new BossPhase("Phase 2 - Laser Barrage", 0.5f, 1.25f, 1),
+            ],
+            BagItem: "DestroyerBossBag", RelicItem: "DestroyerMasterTrophy", PetItem: "DestroyerPetItem"),
+
+        ["SkeletronPrime"] = new BossDefinition(
+            "SkeletronPrime", "NPC_127", 6, 0.030f, 2.0f, true,
+            BaseHealth: 28000, Defense: 24, ContactDamage: 47, MoveSpeed: 5.6f,
+            ExpertLifeTweak: 0.75f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 0.85f,
+            BossHeadIndex: 18,
+            Phases:
+            [
+                new BossPhase("Phase 1 - Four Arms", 1.0f, 1.0f, 1),
+                new BossPhase("Phase 2 - Enraged Skull", 0.5f, 1.3f, 1),
+            ],
+            BagItem: "SkeletronPrimeBossBag", RelicItem: "SkeletronPrimeMasterTrophy", PetItem: "SkeletronPrimePetItem"),
+
+        ["Plantera"] = new BossDefinition(
+            "Plantera", "NPC_262", 8, 0.030f, 2.2f, true,
+            BaseHealth: 30000, Defense: 14, ContactDamage: 50, MoveSpeed: 5.0f,
+            ExpertLifeTweak: 0.7f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 1.15f,
+            BossHeadIndex: 11,
+            Phases:
+            [
+                new BossPhase("Phase 1 - Blooming Guardian", 1.0f, 1.0f, 1),
+                new BossPhase("Phase 2 - Furious Bloom", 0.5f, 1.45f, 1),
+            ],
+            BagItem: "PlanteraBossBag", RelicItem: "PlanteraMasterTrophy", PetItem: "PlanteraPetItem"),
+
+        ["Golem"] = new BossDefinition(
+            "Golem", "NPC_245", 7, 0.026f, 2.6f, false,
+            BaseHealth: 15000, Defense: 26, ContactDamage: 72, MoveSpeed: 3.6f,
+            ExpertLifeTweak: 0.75f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 0.8f,
+            BossHeadIndex: 5,
+            Phases:
+            [
+                new BossPhase("Phase 1 - Stone Idol", 1.0f, 1.0f, 1),
+                new BossPhase("Phase 2 - Detached Head", 0.5f, 1.35f, 1),
+            ],
+            BagItem: "GolemBossBag", RelicItem: "GolemMasterTrophy", PetItem: "GolemPetItem"),
+
+        ["LunaticCultist"] = new BossDefinition(
+            "LunaticCultist", "NPC_439", 16, 0.034f, 1.5f, true,
+            BaseHealth: 32000, Defense: 42, ContactDamage: 50, MoveSpeed: 5.0f,
+            ExpertLifeTweak: 0.75f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 0.75f,
+            BossHeadIndex: 24,
+            Phases:
+            [
+                new BossPhase("Phase 1 - Arcane Ritual", 1.0f, 1.0f, 1),
+                new BossPhase("Phase 2 - Phantasmal Magic", 0.5f, 1.35f, 1),
+            ],
+            BagItem: "CultistBossBag", RelicItem: "LunaticCultistMasterTrophy", PetItem: "LunaticCultistPetItem"),
+
+        // Vanilla 1.4.8.5 Celestial Pillars (NPC 517/422/507/493): 20,000 HP, 20 defense,
+        // 0 contact damage, no Expert/Master stat tweaks, protected by a 100-point shield.
+        ["SolarPillar"] = new BossDefinition(
+            "SolarPillar", "NPC_517", 1, 0.030f, 2.4f, true,
+            BaseHealth: 20000, Defense: 20, ContactDamage: 0, MoveSpeed: 0f,
+            ExpertLifeTweak: 1f, MasterLifeTweak: 1f, ExpertDamageTweak: 1f,
+            BossHeadIndex: 27,
+            Phases:
+            [
+                new BossPhase("Celestial Shield", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "", RelicItem: "", PetItem: ""),
+
+        ["VortexPillar"] = new BossDefinition(
+            "VortexPillar", "NPC_422", 1, 0.030f, 2.4f, true,
+            BaseHealth: 20000, Defense: 20, ContactDamage: 0, MoveSpeed: 0f,
+            ExpertLifeTweak: 1f, MasterLifeTweak: 1f, ExpertDamageTweak: 1f,
+            BossHeadIndex: 28,
+            Phases:
+            [
+                new BossPhase("Celestial Shield", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "", RelicItem: "", PetItem: ""),
+
+        ["NebulaPillar"] = new BossDefinition(
+            "NebulaPillar", "NPC_507", 1, 0.030f, 2.4f, true,
+            BaseHealth: 20000, Defense: 20, ContactDamage: 0, MoveSpeed: 0f,
+            ExpertLifeTweak: 1f, MasterLifeTweak: 1f, ExpertDamageTweak: 1f,
+            BossHeadIndex: 29,
+            Phases:
+            [
+                new BossPhase("Celestial Shield", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "", RelicItem: "", PetItem: ""),
+
+        ["StardustPillar"] = new BossDefinition(
+            "StardustPillar", "NPC_493", 1, 0.030f, 2.4f, true,
+            BaseHealth: 20000, Defense: 20, ContactDamage: 0, MoveSpeed: 0f,
+            ExpertLifeTweak: 1f, MasterLifeTweak: 1f, ExpertDamageTweak: 1f,
+            BossHeadIndex: 30,
+            Phases:
+            [
+                new BossPhase("Celestial Shield", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "", RelicItem: "", PetItem: ""),
+    };
+
+    public const int CelestialShieldMax = 100;
+
+    public static readonly string[] CelestialPillarTypes =
+    [
+        "SolarPillar", "VortexPillar", "NebulaPillar", "StardustPillar",
+    ];
+
+    public static readonly string[] MoonLordWeaponPool =
+    [
+        "Meowmere", "Terrarian", "StarWrath", "SDMG", "Celeb2",
+        "LastPrism", "LunarFlareBook", "RainbowCrystalStaff", "MoonlordTurretStaff", "MoonLordWhip",
+    ];
+
+    public static bool IsCelestialPillar(string? typeId) =>
+        typeId is "SolarPillar" or "VortexPillar" or "NebulaPillar" or "StardustPillar";
+
+    public static string PillarFragmentItem(string typeId) => typeId switch
+    {
+        "SolarPillar" => "FragmentSolar",
+        "VortexPillar" => "FragmentVortex",
+        "NebulaPillar" => "FragmentNebula",
+        "StardustPillar" => "FragmentStardust",
+        _ => string.Empty,
+    };
+
+    public static string PillarEnemyType(string typeId) => typeId switch
+    {
+        "SolarPillar" => "SolarSolenian",
+        "VortexPillar" => "VortexRifleman",
+        "NebulaPillar" => "NebulaBrain",
+        "StardustPillar" => "StardustCellBig",
+        _ => string.Empty,
+    };
+
+    public static string? PillarForEnemyType(string enemyTypeId) => enemyTypeId switch
+    {
+        "SolarSolenian" => "SolarPillar",
+        "VortexRifleman" => "VortexPillar",
+        "NebulaBrain" => "NebulaPillar",
+        "StardustCellBig" => "StardustPillar",
+        _ => null,
+    };
+
+    public sealed record BagInfo(string BagItem, string RelicItem, string PetItem);
+
+    private static readonly Dictionary<string, BagInfo> BossBags = new()
+    {
+        ["KingSlime"] = new("KingSlimeBossBag", "KingSlimeMasterTrophy", "KingSlimePetItem"),
+        ["EyeOfCthulhu"] = new("EyeOfCthulhuBossBag", "EyeofCthulhuMasterTrophy", "EyeOfCthulhuPetItem"),
+        ["EaterOfWorlds"] = new("EaterOfWorldsBossBag", "EaterofWorldsMasterTrophy", "EaterOfWorldsPetItem"),
+        ["BrainOfCthulhu"] = new("BrainOfCthulhuBossBag", "BrainofCthulhuMasterTrophy", "BrainOfCthulhuPetItem"),
+        ["QueenBee"] = new("QueenBeeBossBag", "QueenBeeMasterTrophy", "QueenBeePetItem"),
+        ["Skeletron"] = new("SkeletronBossBag", "SkeletronMasterTrophy", "SkeletronPetItem"),
+        ["WallOfFlesh"] = new("WallOfFleshBossBag", "WallofFleshMasterTrophy", "WallOfFleshGoatMountItem"),
+        ["Retinazer"] = new("TwinsBossBag", "TwinsMasterTrophy", "TwinsPetItem"),
+        ["Spazmatism"] = new("TwinsBossBag", "TwinsMasterTrophy", "TwinsPetItem"),
+        ["TheDestroyer"] = new("DestroyerBossBag", "DestroyerMasterTrophy", "DestroyerPetItem"),
+        ["SkeletronPrime"] = new("SkeletronPrimeBossBag", "SkeletronPrimeMasterTrophy", "SkeletronPrimePetItem"),
+        ["Plantera"] = new("PlanteraBossBag", "PlanteraMasterTrophy", "PlanteraPetItem"),
+        ["Golem"] = new("GolemBossBag", "GolemMasterTrophy", "GolemPetItem"),
+        ["LunaticCultist"] = new("CultistBossBag", "LunaticCultistMasterTrophy", "LunaticCultistPetItem"),
+        ["MoonLord"] = new("MoonLordBossBag", "MoonLordMasterTrophy", "MoonLordPetItem"),
+    };
+
+    private static readonly Dictionary<string, string> SummonItems = new()
+    {
+        ["BloodySpine"] = "BrainOfCthulhu",
+        ["Abeemination"] = "QueenBee",
+        ["MechanicalEye"] = "TheTwins",
+        ["MechanicalWorm"] = "TheDestroyer",
+        ["MechanicalSkull"] = "SkeletronPrime",
+        ["PlanterasBulb"] = "Plantera",
+        ["LihzahrdPowerCell"] = "Golem",
+        ["SuspiciousLookingEye"] = "EyeOfCthulhu",
+        ["SlimeCrown"] = "KingSlime",
+        ["WormFood"] = "EaterOfWorlds",
+        ["ClothierVoodooDoll"] = "Skeletron",
+        ["GuideVoodooDoll"] = "WallOfFlesh",
+        ["CelestialSigil"] = "MoonLord",
+    };
+
+    public static bool TryGet(string typeId, out BossDefinition def) => Defs.TryGetValue(typeId, out def!);
+
+    public static BossDefinition? Get(string typeId) => Defs.GetValueOrDefault(typeId);
+
+    public static string? BossForSummonItem(string itemId) => SummonItems.GetValueOrDefault(itemId);
+
+    public static bool IsBossBag(string itemId)
+    {
+        foreach (var info in BossBags.Values)
+            if (info.BagItem == itemId) return true;
+        return false;
+    }
+
+    public static bool TryGetBagInfo(string bossTypeId, out BagInfo info) => BossBags.TryGetValue(bossTypeId, out info!);
+
+    public static void ApplyDifficulty(Boss boss, string difficulty)
+    {
+        if (boss?.Health == null || !Defs.TryGetValue(boss.TypeId, out var def)) return;
+        float enemyLifeMult = 1f, enemyDamageMult = 1f;
+        float tweakLife = 1f, tweakDamage = 1f;
+        if (difficulty == "Master")
+        {
+            enemyLifeMult = 3f;
+            enemyDamageMult = 3f;
+            tweakLife = def.ExpertLifeTweak * def.MasterLifeTweak;
+            tweakDamage = def.ExpertDamageTweak;
+        }
+        else if (difficulty == "Expert")
+        {
+            enemyLifeMult = 2f;
+            enemyDamageMult = 2f;
+            tweakLife = def.ExpertLifeTweak;
+            tweakDamage = def.ExpertDamageTweak;
+        }
+        else if (difficulty == "Journey")
+        {
+            // Journey uses 0.5x life/damage before boss tweaks; Remap clamps tweaks to 1x there.
+            enemyLifeMult = 0.5f;
+            enemyDamageMult = 0.5f;
+        }
+        boss.Health.MaxHealth = Math.Max(1, (int)Math.Round(def.BaseHealth * enemyLifeMult * tweakLife));
+        boss.Health.CurrentHealth = boss.Health.MaxHealth;
+        boss.ContactDamage = def.ContactDamage <= 0
+            ? 0
+            : Math.Max(1, (int)Math.Round(def.ContactDamage * enemyDamageMult * tweakDamage));
+        int defense = def.Defense;
+        if (difficulty is "Expert" or "Master" or "Legendary")
+        {
+            if (boss.TypeId == "EaterOfWorlds") defense += 2;
+            else if (boss.TypeId == "WallOfFlesh") defense += 6;
+        }
+        boss.Health.Defense = defense;
+    }
+
+    public static bool OpenBossBag(string itemId, Player player)
+    {
+        void Give(string id, int min, int max)
+        {
+            if (!ItemRegistry.Exists(id)) return;
+            player.Inventory.AddItem(id, GD.RandRange(min, max));
+        }
+        void GiveOne(string id) => Give(id, 1, 1);
+        void Chance(int oneIn, string id) { if (GD.Randi() % (uint)oneIn == 0) GiveOne(id); }
+        switch (itemId)
+        {
+            case "KingSlimeBossBag":
+                if (GD.Randi() % 2 == 0) GiveOne("SlimySaddle");
+                GiveOne("Solidifier");
+                if (GD.Randi() % 2 == 0) GiveOne("SlimeGun"); else GiveOne("SlimeHook");
+                Chance(7, "KingSlimeMask"); Chance(30, "SlimeStaff");
+                Give("Gel", 25, 45); Give("GoldCoin", 2, 4);
+                break;
+            case "EyeOfCthulhuBossBag":
+                Chance(7, "EyeMask"); Chance(30, "Binoculars");
+                Give("UnholyArrow", 20, 50);
+                Give("GoldCoin", 3, 5); Give("LesserHealingPotion", 5, 10); Give("WoodenArrow", 20, 50);
+                if (BiomeDetector.WorldEvil == "Crimson")
+                {
+                    Give("CrimtaneOre", 30, 90); Give("CrimsonSeeds", 1, 3);
+                }
+                else
+                {
+                    Give("DemoniteOre", 30, 90); Give("CorruptSeeds", 1, 3);
+                }
+                break;
+            case "EaterOfWorldsBossBag":
+                Give("DemoniteOre", 80, 110); Give("ShadowScale", 20, 40); Give("UnholyArrow", 20, 50);
+                GiveOne("WormScarf"); Chance(20, "EatersBone"); Chance(7, "EaterMask");
+                break;
+            case "BrainOfCthulhuBossBag":
+                Give("CrimtaneOre", 80, 110); Give("TissueSample", 20, 40);
+                GiveOne("BrainOfConfusion"); Chance(7, "BrainMask");
+                break;
+            case "QueenBeeBossBag":
+                GiveOne(GD.Randi() % 3 == 0 ? "BeeGun" : (GD.Randi() % 2 == 0 ? "BeeKeeper" : "BeesKnees"));
+                GiveOne("HiveBackpack"); GiveOne("HiveWand");
+                Give("Beeenade", 10, 30);
+                Give("BeeWax", 17, 30);
+                GiveOne(GD.Randi() % 3 == 0 ? "BeeHat" : (GD.Randi() % 2 == 0 ? "BeeShirt" : "BeePants"));
+                Chance(3, "HoneyComb"); Chance(9, "Nectar"); Chance(9, "HoneyedGoggles"); Chance(9, "QueenOfBees");
+                Chance(7, "BeeMask");
+                break;
+            case "SkeletronBossBag":
+                GiveOne("BoneGlove");
+                string[] skeletonDrops = ["SkeletronMask", "SkeletronHand", "BookofSkulls"];
+                GiveOne(skeletonDrops[GD.Randi() % skeletonDrops.Length]);
+                Give("GoldCoin", 5, 8); Give("LesserHealingPotion", 5, 15);
+                break;
+            case "WallOfFleshBossBag":
+                GiveOne("Pwnhammer"); GiveOne("DemonHeart");
+                Chance(7, "FleshMask");
+                string[] emblems = ["WarriorEmblem", "RangerEmblem", "SorcererEmblem", "SummonerEmblem"];
+                GiveOne(emblems[GD.Randi() % emblems.Length]);
+                string[] wofWeapons = ["BreakerBlade", "ClockworkAssaultRifle", "LaserRifle", "FireWhip"];
+                GiveOne(wofWeapons[GD.Randi() % wofWeapons.Length]);
+                Give("SoulofLight", 10, 15); Give("SoulofNight", 10, 15);
+                Give("GoldCoin", 8, 12);
+                break;
+            case "DestroyerBossBag":
+                Give("SoulofMight", 25, 40); Give("HallowedBar", 20, 35); GiveOne("MechanicalWagonPiece");
+                Chance(7, "DestroyerMask");
+                break;
+            case "TwinsBossBag":
+                Give("SoulofSight", 25, 40); Give("HallowedBar", 20, 35); GiveOne("MechanicalWheelPiece");
+                Chance(7, "TwinMask");
+                break;
+            case "SkeletronPrimeBossBag":
+                Give("SoulofFright", 25, 40); Give("HallowedBar", 20, 35); GiveOne("MechanicalBatteryPiece");
+                Chance(7, "SkeletronPrimeMask");
+                break;
+            case "PlanteraBossBag":
+                GiveOne("TempleKey"); GiveOne("SporeSac");
+                string[] planteraWeapons = ["GrenadeLauncher", "VenusMagnum", "NettleBurst", "LeafBlower", "FlowerPow", "WaspGun", "Seedler", "FlowerWhip", "PygmyStaff"];
+                GiveOne(planteraWeapons[GD.Randi() % planteraWeapons.Length]);
+                if (GD.Randi() % 2 == 0) GiveOne("GrenadeLauncher");
+                Give("RocketI", 50, 150);
+                Chance(7, "PlanteraMask"); Chance(15, "Seedling"); Chance(20, "TheAxe"); Chance(10, "ThornHook");
+                break;
+            case "GolemBossBag":
+                GiveOne("ShinyStone");
+                string[] golemWeapons = ["Stynger", "PossessedHatchet", "SunStone", "EyeoftheGolem", "HeatRay", "StaffofEarth", "GolemFist"];
+                string golemPick = golemWeapons[GD.Randi() % golemWeapons.Length];
+                GiveOne(golemPick);
+                if (golemPick == "Stynger") Give("StyngerBolt", 60, 180);
+                if (GD.Randi() % 3 == 0) GiveOne("Picksaw");
+                Give("BeetleHusk", 18, 23);
+                Chance(7, "GolemMask");
+                break;
+            case "CultistBossBag":
+                GiveOne("BossMaskCultist");
+                GiveOne("LunarCraftingStation");
+                Give("GoldCoin", 20, 30);
+                break;
+            case "MoonLordBossBag":
+                if (GD.Randi() % 7 == 0) GiveOne("BossMaskMoonlord");
+                if (GD.Randi() % 10 == 0) GiveOne("MeowmereMinecart");
+                if (!player.Inventory.HasItem("PortalGun")) GiveOne("PortalGun");
+                Give("LunarOre", 90, 110);
+                GiveOne("GravityGlobe");
+                GiveOne("SuspiciousLookingTentacle");
+                GiveOne("LongRainbowTrailWings");
+                var moonLordBagPool = new List<string>(MoonLordWeaponPool);
+                for (int i = 0; i < 2; i++)
+                {
+                    int pick = GD.RandRange(0, moonLordBagPool.Count - 1);
+                    string weaponId = moonLordBagPool[pick];
+                    moonLordBagPool.RemoveAt(pick);
+                    GiveOne(weaponId);
+                }
+                break;
+            default:
+                return false;
+        }
+        return true;
+    }
+}

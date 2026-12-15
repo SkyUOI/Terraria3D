@@ -1,7 +1,8 @@
 # Local UI fonts
 
-The project can run without a font bake. It uses the vector fonts in
-`resources/terraria.tres` until a local bitmap font is available.
+Bake the fonts and language packs on each new checkout before testing.
+The old vector fonts have been removed. An incomplete local bake produces
+a warning and may leave Godot controls using the engine default font.
 
 ## Build on Linux
 
@@ -14,7 +15,7 @@ dotnet run --file scripts/BakeFonts.cs -p:PublishAot=false -p:NuGetAudit=false -
 ```
 
 This one-time step extracts character codes, rectangles, offsets, advances,
-line spacing and default characters into `resources/local/FontMaps/`. Use a
+line spacing and default characters into `resources/font_maps/`. Use a
 matching game version for the maps and PNGs. After editing the PNGs, only
 the second step is needed. Run it with Python 3 and Pillow.
 
@@ -24,10 +25,32 @@ python scripts/bake_fonts.py
 
 The baker reads the alpha channel of `vanilla-resource/Fonts/*.png`, checks
 page dimensions and glyph bounds, then writes BMFont files and paired
-glyph and shadow PNG masks under `resources/local/Fonts/`. Keep both local
-directories out of commits and uploads. Restart the game after baking.
+glyph and shadow PNG masks under `resources/fonts/`. Restart the game after baking.
 Let the editor reimport changed files before exporting. The runtime can
 also load a fresh bake directly before the first import.
+
+## Language packs
+
+From the root, use the project Godot binary to generate the other ten packs.
+
+```bash
+specified_godot/bin/godot.linuxbsd.editor.x86_64.mono --headless --script scripts/bake_locales.gd
+```
+
+The input is the local `vanilla-source/decompiled/Terraria/Localization/Content/`
+directory and the project English CSV key set. Rerun this step when either
+changes. English and Simplified Chinese continue to use the existing
+translations. German, Italian, French, Spanish, Russian, Brazilian Portuguese,
+Polish, Japanese, Korean and Traditional Chinese use compressed Godot
+translations under `resources/locales/`. Missing entries inherit the
+English project string. Only the selected extra pack stays registered.
+
+`GameSettings` selects a pack before child controls initialize. The language
+picker lists installed packs by native name. The same bitmap faces cover
+all twelve locales. Do not commit generated fonts, mappings or packs.
+When exporting with an explicit resource list, include all local
+`.translation` and imported `.fnt` resources because the loader selects
+them by path at runtime.
 
 ## Missing characters
 
@@ -36,8 +59,10 @@ The baker mirrors `DynamicSpriteFont.GetCharacterData` by mapping missing
 BMP characters from U+0020 onward (excluding surrogates) to the same
 rectangle, offsets and advance as the face's default character, currently
 `*`. The original string is preserved. Godot system fallback is disabled
-on baked faces. Godot handles supplementary code points as single scalars,
-so it may display a missing glyph instead of two UTF-16 default characters.
+on baked faces. For supplementary characters assigned in Python's Unicode
+database through U+EFFFF, each scalar maps to two default glyphs with twice
+the advance, matching the two UTF-16 code units processed by XNA. Unassigned
+supplementary characters and supplementary private-use planes are omitted.
 The three number-only uses are restricted to printable ASCII.
 
 ## Rendering
@@ -66,6 +91,6 @@ draws at screen-space offsets.
 ## Verification
 
 Run `tests/font_smoke.gd` with the project's Godot .NET build and disposable
-user data after baking. It checks actual menu bindings, Chinese and numeric
+user data after baking. It cycles all twelve locales and checks native menu glyphs, mixed and numeric
 advances, shadow pages, default glyphs, line heights and layout. `tests/theme_smoke.gd`
 and `tests/item_visual_smoke.gd` cover navigation and in-world interactions.

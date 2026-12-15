@@ -36,6 +36,37 @@ public static class GameSettings
 
     // ── Persistent load / save ─────────────────────────────
 
+    public static readonly (string Code, string Name)[] Languages =
+    [
+        ("en-US", "English"), ("zh-Hans", "简体中文"), ("de-DE", "Deutsch"),
+        ("it-IT", "Italiano"), ("fr-FR", "Français"), ("es-ES", "Español"),
+        ("ru-RU", "Русский"), ("pt-BR", "Português (Brasil)"), ("pl-PL", "Polski"),
+        ("ja-JP", "日本語"), ("ko-KR", "한국어"), ("zh-Hant", "繁體中文")
+    ];
+
+    private static string LocalePath(string code) => $"res://resources/locales/{code}.translation";
+    public static bool Available(string code) => code is "en-US" or "zh-Hans" || ResourceLoader.Exists(LocalePath(code));
+    private static Translation? _activePack;
+
+    public static void ApplyLanguage()
+    {
+        if (!System.Array.Exists(Languages, item => item.Code == Language) || !Available(Language))
+            Language = "en-US";
+        var path = LocalePath(Language);
+        if (_activePack != null && _activePack.ResourcePath != path)
+        {
+            TranslationServer.RemoveTranslation(_activePack);
+            _activePack = null;
+        }
+        if (Language is not ("en-US" or "zh-Hans") && _activePack == null)
+        {
+            _activePack = GD.Load<Translation>(path);
+            if (_activePack != null) TranslationServer.AddTranslation(_activePack);
+            else Language = "en-US";
+        }
+        TranslationServer.SetLocale(Language);
+    }
+
     static GameSettings()
     {
         Load();
@@ -51,15 +82,15 @@ public static class GameSettings
             return;
         }
 
-        Fullscreen       = (bool)config.GetValue("video",   "fullscreen",       false);
-        ParallaxEnabled  = (bool)config.GetValue("video",   "parallax_enabled", true);
-        ParallaxPercent  = (int)config.GetValue("video",    "parallax_percent", 100);
-        var resX         = (int)config.GetValue("video",    "resolution_x",     1920);
-        var resY         = (int)config.GetValue("video",    "resolution_y",     1080);
-        Resolution       = new Vector2I(resX, resY);
+        Fullscreen = (bool)config.GetValue("video", "fullscreen", false);
+        ParallaxEnabled = (bool)config.GetValue("video", "parallax_enabled", true);
+        ParallaxPercent = (int)config.GetValue("video", "parallax_percent", 100);
+        var resX = (int)config.GetValue("video", "resolution_x", 1920);
+        var resY = (int)config.GetValue("video", "resolution_y", 1080);
+        Resolution = new Vector2I(resX, resY);
 
-        MusicVolume      = (float)config.GetValue("audio",  "music_volume",     1.0f);
-        SoundVolume      = (float)config.GetValue("audio",  "sound_volume",     1.0f);
+        MusicVolume = (float)config.GetValue("audio", "music_volume", 1.0f);
+        SoundVolume = (float)config.GetValue("audio", "sound_volume", 1.0f);
 
         UiScale = Mathf.Clamp((float)config.GetValue("interface", "scale", 1f), 0.7f, 1.4f);
         CameraZoom = Mathf.Clamp((float)config.GetValue("video", "zoom", 1f), 0.8f, 1.5f);
@@ -72,7 +103,7 @@ public static class GameSettings
         VSync = (bool)config.GetValue("video", "vsync", true);
         AutoSave = (bool)config.GetValue("general", "auto_save", true);
 
-        Language         = (string)config.GetValue("general", "language",       "");
+        Language = (string)config.GetValue("general", "language", "");
         if (string.IsNullOrEmpty(Language))
             DetectSystemLanguage();
     }
@@ -80,14 +111,14 @@ public static class GameSettings
     public static void Save()
     {
         var config = new ConfigFile();
-        config.SetValue("video",   "fullscreen",        Fullscreen);
-        config.SetValue("video",   "parallax_enabled",  ParallaxEnabled);
-        config.SetValue("video",   "parallax_percent",  ParallaxPercent);
-        config.SetValue("video",   "resolution_x",      Resolution.X);
-        config.SetValue("video",   "resolution_y",      Resolution.Y);
+        config.SetValue("video", "fullscreen", Fullscreen);
+        config.SetValue("video", "parallax_enabled", ParallaxEnabled);
+        config.SetValue("video", "parallax_percent", ParallaxPercent);
+        config.SetValue("video", "resolution_x", Resolution.X);
+        config.SetValue("video", "resolution_y", Resolution.Y);
 
-        config.SetValue("audio",   "music_volume",      MusicVolume);
-        config.SetValue("audio",   "sound_volume",      SoundVolume);
+        config.SetValue("audio", "music_volume", MusicVolume);
+        config.SetValue("audio", "sound_volume", SoundVolume);
 
         config.SetValue("interface", "scale", UiScale);
         config.SetValue("interface", "cursor_color", CursorColor);
@@ -99,7 +130,7 @@ public static class GameSettings
         config.SetValue("video", "zoom", CameraZoom);
         config.SetValue("video", "vsync", VSync);
         config.SetValue("general", "auto_save", AutoSave);
-        config.SetValue("general", "language",          Language);
+        config.SetValue("general", "language", Language);
         config.Save(ConfigPath);
     }
 
@@ -121,8 +152,7 @@ public static class GameSettings
         EnsureMusicBus();
 
         // Language
-        if (!string.IsNullOrEmpty(Language))
-            TranslationServer.SetLocale(Language);
+        ApplyLanguage();
     }
 
     public static void EnsureMusicBus()
@@ -171,8 +201,8 @@ public static class GameSettings
         using var cursor = (Image)outline.Duplicate();
         using var fill = (Image)shape.Duplicate();
         for (int y = 0; y < fill.GetHeight(); y++)
-        for (int x = 0; x < fill.GetWidth(); x++)
-            fill.SetPixel(x, y, fill.GetPixel(x, y) * CursorColor);
+            for (int x = 0; x < fill.GetWidth(); x++)
+                fill.SetPixel(x, y, fill.GetPixel(x, y) * CursorColor);
         cursor.BlendRect(fill, new Rect2I(Vector2I.Zero, fill.GetSize()), new Vector2I(2, 2));
         var texture = ImageTexture.CreateFromImage(cursor);
         Input.SetCustomMouseCursor(texture, Input.CursorShape.Arrow, new Vector2(2, 2));
@@ -181,11 +211,16 @@ public static class GameSettings
 
     private static void DetectSystemLanguage()
     {
-        string sysLang = OS.GetLocaleLanguage();
-        Language = sysLang switch
+        var locale = OS.GetLocale().Replace('-', '_');
+        var lang = OS.GetLocaleLanguage();
+        Language = "en-US";
+        if (lang == "zh")
         {
-            "zh" or "zh_CN" or "zh-Hans" => "zh-Hans",
-            _                             => "en-US",
-        };
+            Language = locale.Contains("Hant") || locale.EndsWith("_TW") || locale.EndsWith("_HK") || locale.EndsWith("_MO")
+                ? "zh-Hant" : "zh-Hans";
+            return;
+        }
+        foreach (var (code, _) in Languages)
+            if (code.StartsWith(lang + "-")) Language = code;
     }
 }

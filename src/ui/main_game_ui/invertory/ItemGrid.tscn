@@ -2,7 +2,6 @@
 
 [ext_resource type="Texture2D" uid="uid://bqhpvbyhwe5s2" path="res://src/ui/main_game_ui/invertory/CategoryPanel.png" id="1_cqroh"]
 [ext_resource type="Script" uid="uid://cjyeklj6e8oow" path="res://src/ui/main_game_ui/invertory/ItemGrid.cs" id="1_ovyj8"]
-[ext_resource type="FontFile" uid="uid://lequwpycmxoa" path="res://resources/fonts/ANDYB.TTF" id="3_ovyj8"]
 
 [node name="ItemGrid" type="Control" unique_id=1225264571 node_paths=PackedStringArray("BackGround", "ItemIcon", "Num", "IndexShow")]
 layout_mode = 3
@@ -37,7 +36,6 @@ offset_left = 7.0
 offset_top = 22.0
 offset_right = 35.0
 offset_bottom = 45.0
-theme_override_fonts/font = ExtResource("3_ovyj8")
 theme_override_font_sizes/font_size = 0
 
 [node name="ItemIcon" type="TextureButton" parent="." unique_id=1527972327]
@@ -53,5 +51,4 @@ offset_left = 6.0
 offset_top = 2.0
 offset_right = 14.0
 offset_bottom = 21.0
-theme_override_fonts/font = ExtResource("3_ovyj8")
 theme_override_font_sizes/font_size = 0

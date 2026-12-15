@@ -57,7 +57,7 @@ func run():
 	# Row 1: all 3D chest families.
 	var chests := ["chest_wood", "chest_gold", "chest_skyware", "chest_lihzahrd", "chest_shadow", "chest_crimson", "chest_jungle", "chest_corruption"]
 	for i in chests.size():
-		spawn_model("res://resources/model/%s.glb" % chests[i], -3.5 + i * 1.0, -2.4, base_y, 0.0)
+		spawn_model("res://src/furniture/%s.glb" % chests[i], -3.5 + i * 1.0, -2.4, base_y, 0.0)
 	cam.global_position = player.global_position + Vector3(0.0, 1.25, 1.9)
 	cam.look_at(player.global_position + Vector3(0.0, 0.28, -2.4), Vector3.UP)
 	for _i in range(20):
@@ -66,15 +66,15 @@ func run():
 
 	# Remove chest row, show crafting stations + housing furniture.
 	for node in current_scene.get_children():
-		if node is Node3D and node.scene_file_path.begins_with("res://resources/model/"):
+		if node is Node3D and node.scene_file_path.begins_with("res://src/furniture/"):
 			node.queue_free()
 	await process_frame
 	var stations := ["station_workbench", "station_furnace", "station_ironanvil"]
 	for i in stations.size():
-		spawn_model("res://resources/model/%s.glb" % stations[i], -2.75 + i * 1.45, -2.4, base_y, 0.20)
+		spawn_model("res://src/furniture/%s.glb" % stations[i], -2.75 + i * 1.45, -2.4, base_y, 0.20)
 	var furniture := ["furniture_woodentable", "furniture_woodenchair", "furniture_woodendoor", "furniture_woodplatform"]
 	for i in furniture.size():
-		spawn_model("res://resources/model/%s.glb" % furniture[i], 0.85 + i * 0.92, -2.4, base_y, 0.20)
+		spawn_model("res://src/furniture/%s.glb" % furniture[i], 0.85 + i * 0.92, -2.4, base_y, 0.20)
 	cam.global_position = player.global_position + Vector3(0.35, 1.35, 2.05)
 	cam.look_at(player.global_position + Vector3(0.35, 0.34, -2.4), Vector3.UP)
 	for _i in range(20):

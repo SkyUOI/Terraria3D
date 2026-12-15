@@ -18,7 +18,16 @@ def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def build_relief(src_img, frame_idx, frame_w, frame_h, obj_name, max_half_depth=0.95, pixel_size=0.064, offset=(0.0, 0.0, 0.0)):
+def build_relief(
+    src_img,
+    frame_idx,
+    frame_w,
+    frame_h,
+    obj_name,
+    max_half_depth=0.95,
+    pixel_size=0.064,
+    offset=(0.0, 0.0, 0.0),
+):
     sw, sh = src_img.size[0], src_img.size[1]
     spix = src_img.pixels[:]
     y_top = frame_idx * frame_h
@@ -52,14 +61,29 @@ def build_relief(src_img, frame_idx, frame_w, frame_h, obj_name, max_half_depth=
             if best > max_d:
                 max_d = best
 
-    height = [[math.sqrt(max(0.0, 1.0 - (1.0 - min(1.0, dist[y][x] / max(1.0, max_d * 0.85))) ** 2)) if mask[y][x] else 0.0 for x in range(frame_w)] for y in range(frame_h)]
+    height = [
+        [
+            math.sqrt(
+                max(
+                    0.0,
+                    1.0 - (1.0 - min(1.0, dist[y][x] / max(1.0, max_d * 0.85))) ** 2,
+                )
+            )
+            if mask[y][x]
+            else 0.0
+            for x in range(frame_w)
+        ]
+        for y in range(frame_h)
+    ]
 
-    tex_img = bpy.data.images.new(obj_name + "_Tex", width=frame_w, height=frame_h, alpha=True)
+    tex_img = bpy.data.images.new(
+        obj_name + "_Tex", width=frame_w, height=frame_h, alpha=True
+    )
     tpix = [0.0] * (frame_w * frame_h * 4)
     for y in range(frame_h):
         by = frame_h - 1 - y
         for x in range(frame_w):
-            tpix[(by * frame_w + x) * 4:(by * frame_w + x) * 4 + 4] = list(rgba[y][x])
+            tpix[(by * frame_w + x) * 4 : (by * frame_w + x) * 4 + 4] = list(rgba[y][x])
     tex_img.pixels = tpix
     tex_img.pack()
 
@@ -78,12 +102,15 @@ def build_relief(src_img, frame_idx, frame_w, frame_h, obj_name, max_half_depth=
         if (gx, gy) not in c:
             wx = (gx - lw * 0.5) * pixel_size + offset[0]
             wz = (lh * 0.5 - gy) * pixel_size + offset[2]
-            hv = height[min(frame_h - 1, gy * 2)][min(frame_w - 1, gx * 2)] * max_half_depth
+            hv = (
+                height[min(frame_h - 1, gy * 2)][min(frame_w - 1, gx * 2)]
+                * max_half_depth
+            )
             wy = (-hv if front else hv) + offset[1]
             c[(gx, gy)] = bm.verts.new((wx, wy, wz))
         return c[(gx, gy)]
 
-    for (lx, ly) in active:
+    for lx, ly in active:
         corners = [(lx, ly), (lx + 1, ly), (lx + 1, ly + 1), (lx, ly + 1)]
         for seq, is_f in [(corners, True), (list(reversed(corners)), False)]:
             try:
@@ -131,15 +158,44 @@ def build_wof():
     for phase_name, f_idx in [("Phase1", 0), ("Phase2", 1)]:
         root = bpy.data.objects.new(phase_name, None)
         bpy.context.collection.objects.link(root)
-        top_eye = build_relief(eye_img, f_idx, 142, 106, f"WoF_EyeTop_{phase_name}", max_half_depth=1.0, pixel_size=0.056, offset=(0.0, 0.0, 3.2))
-        bot_eye = build_relief(eye_img, f_idx, 142, 106, f"WoF_EyeBot_{phase_name}", max_half_depth=1.0, pixel_size=0.056, offset=(0.0, 0.0, -3.2))
-        mouth = build_relief(mouth_img, f_idx, 130, 106, f"WoF_Mouth_{phase_name}", max_half_depth=1.1, pixel_size=0.062, offset=(0.0, -0.15, 0.0))
+        top_eye = build_relief(
+            eye_img,
+            f_idx,
+            142,
+            106,
+            f"WoF_EyeTop_{phase_name}",
+            max_half_depth=1.0,
+            pixel_size=0.056,
+            offset=(0.0, 0.0, 3.2),
+        )
+        bot_eye = build_relief(
+            eye_img,
+            f_idx,
+            142,
+            106,
+            f"WoF_EyeBot_{phase_name}",
+            max_half_depth=1.0,
+            pixel_size=0.056,
+            offset=(0.0, 0.0, -3.2),
+        )
+        mouth = build_relief(
+            mouth_img,
+            f_idx,
+            130,
+            106,
+            f"WoF_Mouth_{phase_name}",
+            max_half_depth=1.1,
+            pixel_size=0.062,
+            offset=(0.0, -0.15, 0.0),
+        )
         for c in (top_eye, bot_eye, mouth):
             c.parent = root
 
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT_DIR, "wall_of_flesh.blend"))
     glb_path = os.path.join(OUT_DIR, "wall_of_flesh.glb")
-    bpy.ops.export_scene.gltf(filepath=glb_path, export_format="GLB", export_materials="EXPORT")
+    bpy.ops.export_scene.gltf(
+        filepath=glb_path, export_format="GLB", export_materials="EXPORT"
+    )
     print("Built Wall of Flesh ->", glb_path)
 
 

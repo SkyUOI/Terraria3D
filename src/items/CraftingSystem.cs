@@ -52,7 +52,14 @@ public static class CraftingSystem
         new("WoodGreaves", 1, [("Wood", 25)], "WorkBench"),
         new("WoodenArrow", 25, [("Wood", 1), ("StoneBlock", 1)], "WorkBench"),
 
-        // Smelting (vanilla Terraria ratios)
+        // Smelting / Glass (vanilla Terraria ratios)
+        new("Glass", 1, [("SandBlock", 2)], "Furnace"),
+        new("Bottle", 2, [("Glass", 1)], "Furnace"),
+        new("GoldCrown", 1, [("GoldBar", 5), ("Ruby", 1)], "IronAnvil"),
+        new("MythrilBar", 1, [("MythrilOre", 4)], "Furnace"),
+        new("OrichalcumBar", 1, [("OrichalcumOre", 4)], "Furnace"),
+        new("MythrilAnvil", 1, [("MythrilBar", 10)], "IronAnvil"),
+        new("OrichalcumAnvil", 1, [("OrichalcumBar", 12)], "IronAnvil"),
         new("CopperBar", 1, [("CopperOre", 3)], "Furnace"),
         new("IronBar", 1, [("IronOre", 3)], "Furnace"),
         new("SilverBar", 1, [("SilverOre", 4)], "Furnace"),
@@ -89,13 +96,25 @@ public static class CraftingSystem
         new("GoldChainmail", 1, [("GoldBar", 35)], "IronAnvil"),
         new("GoldGreaves", 1, [("GoldBar", 30)], "IronAnvil"),
 
-        // Boss Summon
-        new("SuspiciousLookingEye", 1, [("Gel", 6)]),
-        new("SlimeCrown", 1, [("GoldBar", 5), ("Gel", 20)]),
-        new("WormFood", 1, [("Gel", 10), ("IronBar", 4)], "WorkBench"),
+        // Boss Summon — vanilla 1.4.8.5 ingredients (stations mapped to existing
+        // 3D crafting stations; mechanical summons use the project's IronAnvil tier).
+        new("SuspiciousLookingEye", 1, [("Lens", 6)], "DemonAltar"),
+        new("SlimeCrown", 1, [("Gel", 20), ("GoldCrown", 1)], "DemonAltar"),
+        new("WormFood", 1, [("VilePowder", 30), ("RottenChunk", 15)], "DemonAltar"),
+        new("BloodySpine", 1, [("ViciousPowder", 30), ("Vertebrae", 15)], "DemonAltar"),
+        new("VilePowder", 5, [("VileMushroom", 1)], "WorkBench"),
+        new("ViciousPowder", 5, [("ViciousMushroom", 1)], "WorkBench"),
+        new("Abeemination", 1, [("HoneyBlock", 5), ("Stinger", 1), ("Hive", 5), ("BottledHoney", 1)]),
         new("ClothierVoodooDoll", 1, [("GoldBar", 4), ("Wood", 12)], "WorkBench"),
         new("GuideVoodooDoll", 1, [("GoldBar", 6), ("Torch", 10)], "IronAnvil"),
-        new("CelestialSigil", 1, [("GoldBar", 15), ("SilverBar", 15), ("Torch", 15)], "IronAnvil"),
+        new("LunarBar", 1, [("LunarOre", 4)], "LunarCraftingStation"),
+        new("CelestialSigil", 1, [("FragmentSolar", 12), ("FragmentVortex", 12), ("FragmentNebula", 12), ("FragmentStardust", 12)], "LunarCraftingStation"),
+        new("SolarFlareHelmet", 1, [("FragmentSolar", 10), ("LunarBar", 8)], "LunarCraftingStation"),
+        new("SolarFlareBreastplate", 1, [("FragmentSolar", 20), ("LunarBar", 16)], "LunarCraftingStation"),
+        new("SolarFlareLeggings", 1, [("FragmentSolar", 15), ("LunarBar", 12)], "LunarCraftingStation"),
+        new("MechanicalEye", 1, [("Lens", 3), ("IronBar", 5), ("SoulofLight", 6)], "MythrilAnvil"),
+        new("MechanicalWorm", 1, [("RottenChunk", 6), ("IronBar", 5), ("SoulofNight", 6)], "MythrilAnvil"),
+        new("MechanicalSkull", 1, [("Bone", 30), ("IronBar", 5), ("SoulofLight", 3), ("SoulofNight", 3)], "MythrilAnvil"),
 
         // Tools, Summoner, Special Equipment, Fishing & Wiring
         new("MoltenPickaxe", 1, [("GoldBar", 16), ("Torch", 12)], "IronAnvil"),
@@ -124,16 +143,26 @@ public static class CraftingSystem
         }
         foreach (var r in BuiltInRecipes)
         {
-            if (seen.Add(r.ResultItemId))
-                yield return r;
+            var recipe = ResolveRecipe(r);
+            if (seen.Add(recipe.ResultItemId))
+                yield return recipe;
         }
+    }
+
+    private static Recipe ResolveRecipe(Recipe recipe)
+    {
+        if (recipe.ResultItemId == "MechanicalWorm" && BiomeDetector.WorldEvil == "Crimson")
+            return recipe with { Ingredients = [("Vertebrae", 6), ("IronBar", 5), ("SoulofNight", 6)] };
+        return recipe;
     }
 
     public static bool CanCraft(Inventory inventory, Recipe recipe, IReadOnlySet<string>? nearbyStations = null,
         ItemStack[]? chest = null)
     {
         if (nearbyStations != null && !string.IsNullOrEmpty(recipe.RequiredStation) &&
-            !nearbyStations.Contains(recipe.RequiredStation)) return false;
+            !nearbyStations.Contains(recipe.RequiredStation) &&
+            !(recipe.RequiredStation == "MythrilAnvil" && nearbyStations.Contains("OrichalcumAnvil")))
+            return false;
         if (recipe.ResultAmount <= 0 || !ItemRegistry.Exists(recipe.ResultItemId)) return false;
         foreach (var (id, amount) in recipe.Ingredients)
         {
@@ -154,6 +183,10 @@ public static class CraftingSystem
         "WorkBench" => ItemArt.Name("WorkBench"),
         "Furnace" => ItemArt.Name("Furnace"),
         "IronAnvil" => ItemArt.Name("IronAnvil"),
+        "DemonAltar" => ItemArt.Name("DemonAltar"),
+        "MythrilAnvil" => ItemArt.Name("MythrilAnvil"),
+        "OrichalcumAnvil" => ItemArt.Name("OrichalcumAnvil"),
+        "LunarCraftingStation" => ItemArt.Name("LunarCraftingStation"),
         _ => TranslationServer.Translate("Main.Terraria3D.Craft.ByHand").ToString(),
     };
 

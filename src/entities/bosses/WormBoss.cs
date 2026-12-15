@@ -55,6 +55,8 @@ public partial class WormBoss : Boss
             Health.MaxHealth = SegmentCount * SegmentMaxHp;
             Health.CurrentHealth = Health.MaxHealth;
         }
+        var main = GetTree()?.CurrentScene as Main;
+        BossCatalog.ApplyDifficulty(this, main?.WorldDifficulty ?? "Classic");
 
         BuildSegments();
         SoundManager.PlayBossRoar();

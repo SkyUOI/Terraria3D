@@ -245,10 +245,10 @@ public static class BiomeDetector
 
         return depthBelowSurface switch
         {
-            <= 5   => DepthLayer.Surface,
+            <= 5 => DepthLayer.Surface,
             <= 100 => DepthLayer.Underground,
             <= 400 => DepthLayer.Cavern,
-            _      => DepthLayer.Underworld,
+            _ => DepthLayer.Underworld,
         };
     }
 

@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://doras7f8nf428"
+path="res://.godot/imported/Combat_Text.fnt-65bbf9aec95d79af01fcc0dce7b7f759.fontdata"
+
+[deps]
+
+source_file="res://resources/fonts/Combat_Text.fnt"
+dest_files=["res://.godot/imported/Combat_Text.fnt-65bbf9aec95d79af01fcc0dce7b7f759.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

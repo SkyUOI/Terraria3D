@@ -18,7 +18,17 @@ def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def build_relief(src_img, frame_idx, frame_w, frame_h, obj_name, max_half_depth=0.9, pixel_size=0.072, offset=(0.0, 0.0, 0.0), mirror_x=False):
+def build_relief(
+    src_img,
+    frame_idx,
+    frame_w,
+    frame_h,
+    obj_name,
+    max_half_depth=0.9,
+    pixel_size=0.072,
+    offset=(0.0, 0.0, 0.0),
+    mirror_x=False,
+):
     sw, sh = src_img.size[0], src_img.size[1]
     spix = src_img.pixels[:]
     y_top_offset = frame_idx * frame_h
@@ -48,7 +58,13 @@ def build_relief(src_img, frame_idx, frame_w, frame_h, obj_name, max_half_depth=
                 continue
             for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
                 nx, ny = x + dx, y + dy
-                if nx < 0 or nx >= frame_w or ny < 0 or ny >= frame_h or not mask[ny][nx]:
+                if (
+                    nx < 0
+                    or nx >= frame_w
+                    or ny < 0
+                    or ny >= frame_h
+                    or not mask[ny][nx]
+                ):
                     to_strip.append((x, y))
                     break
     for x, y in to_strip:
@@ -80,12 +96,14 @@ def build_relief(src_img, frame_idx, frame_w, frame_h, obj_name, max_half_depth=
                 norm_dist = min(1.0, dist[y][x] / max(1.0, max_d * 0.88))
                 height[y][x] = math.sqrt(max(0.0, 1.0 - (1.0 - norm_dist) ** 2))
 
-    tex_img = bpy.data.images.new(obj_name + "_Tex", width=frame_w, height=frame_h, alpha=True)
+    tex_img = bpy.data.images.new(
+        obj_name + "_Tex", width=frame_w, height=frame_h, alpha=True
+    )
     tpix = [0.0] * (frame_w * frame_h * 4)
     for y in range(frame_h):
         by = frame_h - 1 - y
         for x in range(frame_w):
-            tpix[(by * frame_w + x) * 4:(by * frame_w + x) * 4 + 4] = list(rgba[y][x])
+            tpix[(by * frame_w + x) * 4 : (by * frame_w + x) * 4 + 4] = list(rgba[y][x])
     tex_img.pixels = tpix
     tex_img.pack()
 
@@ -102,14 +120,19 @@ def build_relief(src_img, frame_idx, frame_w, frame_h, obj_name, max_half_depth=
         total, cnt = 0.0, 0
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1):
-                total += height[min(frame_h - 1, max(0, py + dy))][min(frame_w - 1, max(0, px + dx))]
+                total += height[min(frame_h - 1, max(0, py + dy))][
+                    min(frame_w - 1, max(0, px + dx))
+                ]
                 cnt += 1
         return total / cnt
 
     active_cells = set()
     for ly in range(lh):
         for lx in range(lw):
-            if mask[ly * 2][lx * 2] or mask[min(frame_h - 1, ly * 2 + 1)][min(frame_w - 1, lx * 2 + 1)]:
+            if (
+                mask[ly * 2][lx * 2]
+                or mask[min(frame_h - 1, ly * 2 + 1)][min(frame_w - 1, lx * 2 + 1)]
+            ):
                 active_cells.add((lx, ly))
 
     front_verts, back_verts = {}, {}
@@ -128,7 +151,7 @@ def build_relief(src_img, frame_idx, frame_w, frame_h, obj_name, max_half_depth=
     def uv_at(gx, gy):
         return (gx / lw, 1.0 - (gy / lh))
 
-    for (lx, ly) in active_cells:
+    for lx, ly in active_cells:
         corners = [(lx, ly), (lx + 1, ly), (lx + 1, ly + 1), (lx, ly + 1)]
         fv = [get_v(cx, cy, True) for cx, cy in corners]
         try:
@@ -154,7 +177,7 @@ def build_relief(src_img, frame_idx, frame_w, frame_h, obj_name, max_half_depth=
             ((lx + 1, ly + 1), (lx, ly + 1), (lx, ly + 1)),
             ((lx, ly + 1), (lx, ly), (lx - 1, ly)),
         ]
-        for (p0, p1, nb) in edges:
+        for p0, p1, nb in edges:
             if nb not in active_cells:
                 v0f, v1f = get_v(p0[0], p0[1], True), get_v(p1[0], p1[1], True)
                 v1b, v0b = get_v(p1[0], p1[1], False), get_v(p0[0], p0[1], False)
@@ -191,21 +214,61 @@ def build_skeletron():
 
     p1 = bpy.data.objects.new("Phase1", None)
     bpy.context.collection.objects.link(p1)
-    skull1 = build_relief(skull_img, 0, 114, 132, "SkeletronSkull_P1", max_half_depth=1.1, pixel_size=0.068, offset=(0.0, 0.0, 0.2))
-    lhand = build_relief(hand_img, 0, 58, 78, "SkeletronHandL", max_half_depth=0.55, pixel_size=0.064, offset=(-3.1, -0.35, -0.9), mirror_x=False)
-    rhand = build_relief(hand_img, 0, 58, 78, "SkeletronHandR", max_half_depth=0.55, pixel_size=0.064, offset=(3.1, -0.35, -0.9), mirror_x=True)
+    skull1 = build_relief(
+        skull_img,
+        0,
+        114,
+        132,
+        "SkeletronSkull_P1",
+        max_half_depth=1.1,
+        pixel_size=0.068,
+        offset=(0.0, 0.0, 0.2),
+    )
+    lhand = build_relief(
+        hand_img,
+        0,
+        58,
+        78,
+        "SkeletronHandL",
+        max_half_depth=0.55,
+        pixel_size=0.064,
+        offset=(-3.1, -0.35, -0.9),
+        mirror_x=False,
+    )
+    rhand = build_relief(
+        hand_img,
+        0,
+        58,
+        78,
+        "SkeletronHandR",
+        max_half_depth=0.55,
+        pixel_size=0.064,
+        offset=(3.1, -0.35, -0.9),
+        mirror_x=True,
+    )
     for ch in (skull1, lhand, rhand):
         ch.parent = p1
 
     p2 = bpy.data.objects.new("Phase2", None)
     bpy.context.collection.objects.link(p2)
-    skull2 = build_relief(skull_img, 1, 114, 132, "SkeletronSkull_P2", max_half_depth=1.15, pixel_size=0.072, offset=(0.0, 0.0, 0.2))
+    skull2 = build_relief(
+        skull_img,
+        1,
+        114,
+        132,
+        "SkeletronSkull_P2",
+        max_half_depth=1.15,
+        pixel_size=0.072,
+        offset=(0.0, 0.0, 0.2),
+    )
     skull2.parent = p2
 
     blend_path = os.path.join(OUT_DIR, "skeletron.blend")
     glb_path = os.path.join(OUT_DIR, "skeletron.glb")
     bpy.ops.wm.save_as_mainfile(filepath=blend_path)
-    bpy.ops.export_scene.gltf(filepath=glb_path, export_format="GLB", export_materials="EXPORT")
+    bpy.ops.export_scene.gltf(
+        filepath=glb_path, export_format="GLB", export_materials="EXPORT"
+    )
     print(f"Built Skeletron Boss -> {glb_path}")
 
 

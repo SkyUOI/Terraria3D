@@ -1,4 +1,7 @@
+using System.Collections.Generic;
 using Godot;
+using Terraria3D.audio;
+using Terraria3D.items;
 
 namespace Terraria3D.entities.bosses;
 
@@ -37,6 +40,11 @@ public partial class Boss : Entity
         // Sort phases by threshold descending so we match highest threshold first
         System.Array.Sort(Phases, (a, b) => b.HealthThreshold.CompareTo(a.HealthThreshold));
         UpdatePhaseVisuals(0);
+        string difficulty = MainScene?.WorldDifficulty ?? "Classic";
+        if (BossCatalog.TryGet(TypeId, out _))
+            BossCatalog.ApplyDifficulty(this, difficulty);
+        if (TypeId == "TheDestroyer")
+            ScaleDestroyerSegmentDamage(difficulty);
 
         GD.Print($"[Boss] {TypeId} spawned with {Phases.Length} phases");
     }
@@ -44,22 +52,409 @@ public partial class Boss : Entity
     private float _specialTimer;
     private float _dashTimer;
     private Vector3 _dashVelocity;
+    private float _hazardTimer;
+    private float _hazardTimer2;
+    private bool _comInitialized;
+    private readonly List<ComBossMinion> _creepers = [];
+    private readonly List<Node3D> _destroyerVisuals = [];
+    private readonly List<DestroyerSegmentHitbox> _destroyerHitboxes = [];
+    private readonly List<Vector3> _destroyerTrail = [];
+    private readonly List<BossPart> _parts = [];
+    private readonly List<CultistClone> _cultistClones = [];
+    private bool _cultistRitualActive;
+    private float _cultistRitualTimer;
+    private bool _cultistDragonSpawned;
+    private int _cultistAttackCycle;
+    private float _cultistAttackTimer;
+
+    public Hd2dSprite? MainSprite { get; set; }
+    public int CreepersAlive
+    {
+        get
+        {
+            int count = 0;
+            foreach (var c in _creepers)
+                if (c != null && GodotObject.IsInstanceValid(c) && !c.IsDead) count++;
+            return count;
+        }
+    }
+    public int DestroyerVisualCount => _destroyerVisuals.Count;
+    public int DestroyerHitboxCount => _destroyerHitboxes.Count;
+    public int CreeperSpawnCount { get; private set; }
+    public int BossPartCount => _parts.Count;
+    public int CultistClonesAlive
+    {
+        get
+        {
+            int count = 0;
+            foreach (var clone in _cultistClones)
+                if (clone != null && GodotObject.IsInstanceValid(clone) && !clone.IsQueuedForDeletion()) count++;
+            return count;
+        }
+    }
+    public bool CultistRitualActive => _cultistRitualActive;
+    public string LastCultistAttack { get; private set; } = string.Empty;
+    public int CultistAttackCount { get; private set; }
+    public bool IsCelestialPillar => BossCatalog.IsCelestialPillar(TypeId);
+    public int MaxShieldStrength => BossCatalog.CelestialShieldMax;
+    public int ShieldStrength { get; private set; }
+    public bool ShieldActive => IsCelestialPillar && ShieldStrength > 0;
+    private float _pillarBaseY;
+    private bool _pillarBaseYSet;
+
+    public int CountBossParts(string partKind)
+    {
+        int count = 0;
+        foreach (var part in _parts)
+            if (part != null && GodotObject.IsInstanceValid(part) && !part.IsQueuedForDeletion() && part.PartKind == partKind)
+                count++;
+        return count;
+    }
+
+    public void RegisterBossPart(BossPart part)
+    {
+        if (part != null) _parts.Add(part);
+    }
+
+    public void NotifyBossPartDied(BossPart part)
+    {
+        _parts.Remove(part);
+    }
+
+    public void RegisterDestroyerVisual(Node3D visual) => _destroyerVisuals.Add(visual);
+    public void RegisterDestroyerHitbox(DestroyerSegmentHitbox hitbox)
+    {
+        if (hitbox != null) _destroyerHitboxes.Add(hitbox);
+    }
+
+    private void ScaleDestroyerSegmentDamage(string difficulty)
+    {
+        float multiplier = difficulty switch
+        {
+            "Expert" => 2f * 0.85f,
+            "Master" or "Legendary" => 3f * 0.85f,
+            _ => 1f,
+        };
+        foreach (var hitbox in _destroyerHitboxes)
+        {
+            if (hitbox == null || !GodotObject.IsInstanceValid(hitbox)) continue;
+            hitbox.ContactDamage = System.Math.Max(1, (int)System.Math.Round(hitbox.BaseContactDamage * multiplier));
+        }
+    }
+
+    public void ResetDestroyerTrail()
+    {
+        _destroyerTrail.Clear();
+        for (int i = 0; i < _destroyerVisuals.Count * 5 + 10; i++)
+            _destroyerTrail.Add(GlobalPosition + new Vector3(0f, Mathf.Sin(i * 0.2f) * 0.4f, -(i + 1) * 0.34f));
+    }
+
+    /// <summary>
+    /// Vanilla Destroyer body segments have a 1/25 chance to release a Probe when hit
+    /// (each body segment can spawn at most one). forceSpawn is used by regression tests.
+    /// </summary>
+    public bool TrySpawnDestroyerProbeFromHit(DestroyerSegmentHitbox segment, bool forceSpawn)
+    {
+        if (TypeId != "TheDestroyer" || segment == null || !GodotObject.IsInstanceValid(segment) ||
+            segment.IsTail || segment.ProbeSpawned)
+            return false;
+        if (!forceSpawn && GD.RandRange(0, 24) != 0)
+            return false;
+        var spawner = MainScene?.SpawnManager;
+        if (spawner == null) return false;
+        segment.ProbeSpawned = true;
+        var probe = spawner.SpawnDestroyerProbe(this, segment.GlobalPosition + Vector3.Up * 0.6f);
+        return probe != null;
+    }
+
+    public void NotifyGolemHeadDestroyed(Vector3 position)
+    {
+        if (TypeId != "Golem") return;
+        DamageImmune = false;
+        MainScene?.SpawnManager?.SpawnGolemHead(this, true, position + Vector3.Up * 0.9f);
+        GD.Print("[Boss] Golem head destroyed; body is now vulnerable and the free head continues attacking.");
+    }
+
+    public void NotifyCultistCloneHit(CultistClone clone)
+    {
+        if (clone == null) return;
+        _cultistClones.Remove(clone);
+        _parts.Remove(clone);
+    }
+
+    public int PlanteraHooksAnchoredCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (var part in _parts)
+                if (part is PlanteraAppendage { IsHook: true, HookAnchored: true } hook && GodotObject.IsInstanceValid(hook))
+                    count++;
+            return count;
+        }
+    }
+
+    public bool TryGetPlanteraHookCenter(out Vector3 center)
+    {
+        center = Vector3.Zero;
+        int count = 0;
+        foreach (var part in _parts)
+        {
+            if (part is PlanteraAppendage { IsHook: true, HookAnchored: true } hook && GodotObject.IsInstanceValid(hook))
+            {
+                center += hook.HookAnchor;
+                count++;
+            }
+        }
+        if (count == 0) return false;
+        center /= count;
+        return true;
+    }
+
+    private void SpawnPlanteraTentacles()
+    {
+        if (TypeId != "Plantera") return;
+        var spawner = MainScene?.SpawnManager;
+        if (spawner == null) return;
+        const int count = 8;
+        for (int i = 0; i < count; i++)
+        {
+            float angle = i * Mathf.Tau / count;
+            Vector3 pos = GlobalPosition + new Vector3(Mathf.Cos(angle) * 2.8f, -0.4f, Mathf.Sin(angle) * 2.8f);
+            spawner.SpawnPlanteraTentacle(this, i, pos);
+        }
+        GD.Print("[Boss] Plantera spawned 8 phase-2 tentacles.");
+    }
+
+    /// <summary>Teleport the boss together with all independent parts (used by showcase/tests).</summary>
+    public void TeleportWithParts(Vector3 newPosition)
+    {
+        Vector3 delta = newPosition - GlobalPosition;
+        GlobalPosition = newPosition;
+        Velocity = Vector3.Zero;
+        foreach (var part in _parts)
+        {
+            if (part != null && GodotObject.IsInstanceValid(part))
+                part.GlobalPosition += delta;
+        }
+    }
+
+    public void ResetDestroyerProbesForTest()
+    {
+        foreach (var hitbox in _destroyerHitboxes)
+            if (hitbox != null && GodotObject.IsInstanceValid(hitbox)) hitbox.ProbeSpawned = false;
+    }
+
+    public void RegisterCreeper(ComBossMinion creeper)
+    {
+        if (creeper != null) _creepers.Add(creeper);
+    }
+
+    public void NotifyCreeperDied(ComBossMinion creeper)
+    {
+        _creepers.Remove(creeper);
+        if (TypeId == "BrainOfCthulhu" && !IsDead && CreepersAlive == 0 && CurrentPhaseIndex == 0)
+        {
+            DamageImmune = false;
+            EnterPhase(1);
+            SoundManager.PlayBossRoar();
+            GD.Print("[Boss] Brain of Cthulhu is now vulnerable!");
+        }
+    }
+
+    internal void EnterPhase(int index)
+    {
+        if (Phases.Length == 0) return;
+        index = System.Math.Clamp(index, 0, Phases.Length - 1);
+        if (index == CurrentPhaseIndex) return;
+        CurrentPhaseIndex = index;
+        OnPhaseChanged(index);
+        EmitSignal(SignalName.PhaseChanged, index, Phases[index].Name);
+    }
+
+    private Main? MainScene => GetTree()?.CurrentScene as Main;
 
     public override void _PhysicsProcess(double delta)
     {
         float dt = (float)delta;
+        EnsureComInitialized();
         if (!IsDead && Player != null && GodotObject.IsInstanceValid(Player))
             ProcessBossSpecialBehavior(dt);
 
         base._PhysicsProcess(delta);
         if (IsDead) return;
 
+        UpdateDestroyerVisuals();
         CheckPhaseTransition();
+    }
+
+    private void EnsureComInitialized()
+    {
+        if (_comInitialized) return;
+        _comInitialized = true;
+        if (IsCelestialPillar)
+        {
+            ShieldStrength = MaxShieldStrength;
+            DamageImmune = true;
+            _pillarBaseY = GlobalPosition.Y;
+            _pillarBaseYSet = true;
+        }
+        if (TypeId == "BrainOfCthulhu")
+        {
+            DamageImmune = true;
+            var main = MainScene;
+            if (main?.SpawnManager != null)
+            {
+                // Vanilla GetBrainOfCthuluCreepersCount() = 20.
+                CreeperSpawnCount = 20;
+                for (int i = 0; i < CreeperSpawnCount; i++)
+                {
+                    float angle = i * Mathf.Tau / CreeperSpawnCount;
+                    float radius = 2.0f + i % 3 * 1.3f;
+                    Vector3 pos = GlobalPosition + new Vector3(Mathf.Cos(angle) * radius, Mathf.Sin(angle * 2f) * 1.4f, Mathf.Sin(angle) * radius);
+                    var creeper = main.SpawnManager.SpawnComCreeper(this, pos);
+                    if (creeper != null) _creepers.Add(creeper);
+                }
+            }
+        }
+        else if (TypeId == "TheDestroyer" && _destroyerVisuals.Count > 0)
+        {
+            ResetDestroyerTrail();
+        }
+        else if (TypeId == "SkeletronPrime")
+        {
+            var spawner = MainScene?.SpawnManager;
+            if (spawner != null)
+            {
+                string[] kinds = ["Cannon", "Saw", "Vice", "Laser"];
+                for (int i = 0; i < kinds.Length; i++)
+                {
+                    Vector3 offset = kinds[i] switch
+                    {
+                        "Cannon" => new Vector3(2.5f, 0.5f, 0f),
+                        "Saw" => new Vector3(-2.5f, 0.5f, 0f),
+                        "Vice" => new Vector3(1.9f, -1.25f, 0f),
+                        _ => new Vector3(-1.9f, -1.25f, 0f),
+                    };
+                    spawner.SpawnPrimeArm(this, kinds[i], i, GlobalPosition + offset);
+                }
+            }
+        }
+        else if (TypeId == "Plantera")
+        {
+            var spawner = MainScene?.SpawnManager;
+            if (spawner != null)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    float angle = i * Mathf.Tau / 3f;
+                    Vector3 pos = GlobalPosition + new Vector3(Mathf.Cos(angle) * 3.2f, 0.7f, Mathf.Sin(angle) * 3.2f);
+                    spawner.SpawnPlanteraHook(this, i, pos);
+                }
+            }
+        }
+        else if (TypeId == "Golem")
+        {
+            var spawner = MainScene?.SpawnManager;
+            if (spawner != null)
+            {
+                var head = spawner.SpawnGolemHead(this, false, GlobalPosition + Vector3.Up * 1.45f);
+                spawner.SpawnGolemFist(this, true, GlobalPosition + new Vector3(-2.3f, 0.05f, 0f));
+                spawner.SpawnGolemFist(this, false, GlobalPosition + new Vector3(2.3f, 0.05f, 0f));
+                // Vanilla Golem's body is immune while its attached head lives.
+                if (head != null) DamageImmune = true;
+            }
+        }
+    }
+
+    private void UpdateDestroyerVisuals()
+    {
+        if (_destroyerVisuals.Count == 0) return;
+        if (_destroyerTrail.Count == 0 || _destroyerTrail[0].DistanceTo(GlobalPosition) > 0.22f)
+        {
+            _destroyerTrail.Insert(0, GlobalPosition);
+            if (_destroyerTrail.Count > _destroyerVisuals.Count * 8)
+                _destroyerTrail.RemoveAt(_destroyerTrail.Count - 1);
+        }
+        int slot = 0;
+        foreach (var visual in _destroyerVisuals)
+        {
+            if (visual == null || !GodotObject.IsInstanceValid(visual)) continue;
+            int idx = System.Math.Min(_destroyerTrail.Count - 1, slot * 5);
+            visual.GlobalPosition = _destroyerTrail[idx];
+            slot++;
+        }
+    }
+
+    private void SpawnHazard(Vector3 origin, Vector3 velocity, Color color, int damage, float radius = 0.35f, float life = 5f)
+    {
+        var main = MainScene;
+        if (main == null || main.Network?.IsClient == true) return;
+        float difficultyScale = main.WorldDifficulty switch
+        {
+            "Expert" => 2f,
+            "Master" or "Legendary" => 3f,
+            "Journey" => 0.5f,
+            _ => 1f,
+        };
+        int scaledDamage = System.Math.Max(1, (int)System.Math.Round(damage * difficultyScale));
+        if (main.SpawnManager != null)
+            main.SpawnManager.SpawnHostileProjectile(origin, velocity, color, scaledDamage, radius, life, Player);
+    }
+
+    private void SpawnAimedHazard(Color color, float speed, int damage, float radius = 0.35f, float spreadRadians = 0f)
+    {
+        if (Player == null) return;
+        Vector3 origin = GlobalPosition + Vector3.Up * 0.4f;
+        Vector3 dir = (Player.GlobalPosition + Vector3.Up * 0.7f - origin);
+        if (dir.LengthSquared() < 0.001f) dir = Vector3.Forward;
+        dir = dir.Normalized();
+        if (spreadRadians != 0f)
+            dir = dir.Rotated(Vector3.Up, spreadRadians);
+        SpawnHazard(origin, dir * speed, color, damage, radius);
+    }
+
+    private void SpawnSpreadHazard(Color color, int count, float speed, int damage, float radius, float spread)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            float angle = count <= 1 ? 0f : (i - (count - 1) * 0.5f) * spread;
+            SpawnAimedHazard(color, speed, damage, radius, angle);
+        }
+    }
+
+    private void TeleportNearPlayer(float height = 4.5f, float radius = 5f)
+    {
+        if (Player == null || !GodotObject.IsInstanceValid(Player)) return;
+        float angle = (float)GD.RandRange(0, Mathf.Tau);
+        Vector3 pos = Player.GlobalPosition + new Vector3(Mathf.Cos(angle) * radius, height, Mathf.Sin(angle) * radius);
+        GlobalPosition = pos;
+        Velocity = Vector3.Zero;
     }
 
     private void ProcessBossSpecialBehavior(float dt)
     {
         _specialTimer += dt;
+
+        if (IsCelestialPillar)
+        {
+            if (!_pillarBaseYSet)
+            {
+                _pillarBaseY = GlobalPosition.Y;
+                _pillarBaseYSet = true;
+            }
+            Velocity = Vector3.Zero;
+            GlobalPosition = new Vector3(GlobalPosition.X,
+                _pillarBaseY + Mathf.Sin(_specialTimer * 1.4f) * 0.25f, GlobalPosition.Z);
+            _hazardTimer += dt;
+            if (_hazardTimer >= 2.4f && Player != null &&
+                GlobalPosition.DistanceTo(Player.GlobalPosition) < 55f)
+            {
+                _hazardTimer = 0f;
+                MainScene?.SpawnManager?.SpawnLunarEnemyForPillar(this);
+            }
+            return;
+        }
 
         if (TypeId == "EyeOfCthulhu")
         {
@@ -92,8 +487,15 @@ public partial class Boss : Entity
         }
         else if (TypeId == "KingSlime")
         {
-            // Classic King Slime high jump toward player every 2.8 seconds
-            if (IsOnFloor() && _specialTimer >= 2.8f)
+            // Vanilla King Slime: high jumps toward the player, teleports when far away,
+            // and spawns slimes while fighting.
+            float distance = GlobalPosition.DistanceTo(Player.GlobalPosition);
+            if (distance > 24f && _specialTimer >= 2.2f)
+            {
+                _specialTimer = 0f;
+                TeleportNearPlayer(3.0f, 7.0f);
+            }
+            else if (IsOnFloor() && _specialTimer >= 2.8f)
             {
                 _specialTimer = 0f;
                 Vector3 toPlayer = (Player.GlobalPosition - GlobalPosition);
@@ -101,6 +503,12 @@ public partial class Boss : Entity
                 if (toPlayer.LengthSquared() > 0.01f)
                     toPlayer = toPlayer.Normalized();
                 Velocity = toPlayer * (MoveSpeed * 1.9f) + Vector3.Up * 9.5f;
+            }
+            _hazardTimer += dt;
+            if (_hazardTimer >= 4.5f)
+            {
+                _hazardTimer = 0f;
+                MainScene?.SpawnManager?.SpawnMinion("BlueSlime", GlobalPosition + new Vector3((float)GD.RandRange(-1.5, 1.5), 1.0f, (float)GD.RandRange(-1.5, 1.5)));
             }
         }
         else if (TypeId == "Skeletron")
@@ -110,16 +518,426 @@ public partial class Boss : Entity
             Velocity = new Vector3(Velocity.X, Mathf.Clamp(dy * 2.6f, -5f, 5f), Velocity.Z);
             if (CurrentPhaseIndex >= 1)
             {
-                // Phase 2 iconic spinning skull rotation + fast rush!
+                // Phase 2 iconic spinning skull rotation + fast rush + homing skull barrage.
                 var model = GetNodeOrNull<Node3D>("Model");
                 if (model != null) model.RotateZ(dt * 9.0f);
+                _hazardTimer += dt;
+                if (_hazardTimer >= 1.6f)
+                {
+                    _hazardTimer = 0f;
+                    SpawnSpreadHazard(new Color(0.72f, 0.78f, 0.95f), 3, 9.5f, 25, 0.38f, 0.24f);
+                }
+            }
+        }
+        else if (TypeId == "WallOfFlesh")
+        {
+            Vector3 target = Player.GlobalPosition + new Vector3(0f, 1.2f, 0f);
+            Vector3 toTarget = target - GlobalPosition;
+            float speed = MoveSpeed * (CurrentPhaseIndex > 0 ? 1.35f : 1f);
+            Velocity = toTarget.LengthSquared() > 0.01f ? toTarget.Normalized() * speed : Vector3.Zero;
+            _hazardTimer += dt;
+            float shootInterval = CurrentPhaseIndex > 0 ? 1.05f : 1.8f;
+            if (_hazardTimer >= shootInterval)
+            {
+                _hazardTimer = 0f;
+                SpawnSpreadHazard(new Color(1f, 0.24f, 0.28f), CurrentPhaseIndex > 0 ? 4 : 2, 10f, 30, 0.4f, 0.22f);
+            }
+        }
+        else if (TypeId == "MoonLord")
+        {
+            Vector3 hover = Player.GlobalPosition + new Vector3(Mathf.Sin(_specialTimer * 0.7f) * 5.5f, 4.6f + Mathf.Sin(_specialTimer * 1.4f) * 1.2f, Mathf.Cos(_specialTimer * 0.7f) * 5.5f);
+            Vector3 toHover = hover - GlobalPosition;
+            float hoverSpeed = MoveSpeed * (CurrentPhaseIndex > 0 ? 1.25f : 0.85f);
+            Velocity = toHover.LengthSquared() > 0.01f ? toHover.Normalized() * Mathf.Min(hoverSpeed, toHover.Length() * 2.2f) : Vector3.Zero;
+            _hazardTimer += dt;
+            float shootInterval = CurrentPhaseIndex > 0 ? 0.9f : 1.5f;
+            if (_hazardTimer >= shootInterval)
+            {
+                _hazardTimer = 0f;
+                SpawnSpreadHazard(new Color(0.4f, 0.75f, 1f), CurrentPhaseIndex > 0 ? 5 : 3, 11f, 35, 0.42f, 0.25f);
+            }
+            _hazardTimer2 += dt;
+            if (CurrentPhaseIndex > 0 && _hazardTimer2 >= 2.8f)
+            {
+                _hazardTimer2 = 0f;
+                TeleportNearPlayer(5.0f, 7.0f);
+            }
+        }
+        else if (TypeId == "BrainOfCthulhu")
+        {
+            int frame = CurrentPhaseIndex == 0 ? (int)(_specialTimer * 5f) % 4 : 4 + (int)(_specialTimer * 7f) % 4;
+            MainSprite?.ShowFrame(frame);
+            Vector3 hover = Player.GlobalPosition + new Vector3(Mathf.Sin(_specialTimer * 1.3f) * 4.8f, 3.1f + Mathf.Sin(_specialTimer * 2.0f) * 1.2f, Mathf.Cos(_specialTimer * 1.3f) * 4.8f);
+            if (CurrentPhaseIndex == 0)
+            {
+                Vector3 toHover = hover - GlobalPosition;
+                Velocity = toHover.LengthSquared() > 0.01f ? toHover.Normalized() * Mathf.Min(MoveSpeed, toHover.Length() * 2f) : Vector3.Zero;
+                if (_specialTimer >= 4.2f)
+                {
+                    _specialTimer = 0f;
+                    TeleportNearPlayer(4.2f, 5.5f);
+                }
+            }
+            else if (_dashTimer > 0f)
+            {
+                _dashTimer -= dt;
+                Velocity = _dashVelocity;
+            }
+            else if (_specialTimer % 1.7f < 0.05f)
+            {
+                Vector3 dir = (Player.GlobalPosition + Vector3.Up * 0.7f - GlobalPosition).Normalized();
+                _dashVelocity = dir * (MoveSpeed * 2.4f);
+                _dashTimer = 0.45f;
+            }
+            else
+            {
+                Vector3 toHover = hover - GlobalPosition;
+                Velocity = toHover.LengthSquared() > 0.01f ? toHover.Normalized() * (MoveSpeed * 1.4f) : Vector3.Zero;
+            }
+        }
+        else if (TypeId == "QueenBee")
+        {
+            MainSprite?.ShowFrame((int)(_specialTimer * 10f) % 12);
+            if (_dashTimer > 0f)
+            {
+                _dashTimer -= dt;
+                Velocity = _dashVelocity;
+            }
+            else
+            {
+                Vector3 hover = Player.GlobalPosition + new Vector3(Mathf.Sin(_specialTimer * 1.2f) * 5.2f, 4.0f + Mathf.Sin(_specialTimer * 2.2f) * 1.3f, Mathf.Cos(_specialTimer * 1.2f) * 5.2f);
+                Vector3 toHover = hover - GlobalPosition;
+                Velocity = toHover.LengthSquared() > 0.01f ? toHover.Normalized() * Mathf.Min(MoveSpeed * 1.5f, toHover.Length() * 2.5f) : Vector3.Zero;
+                float chargeInterval = CurrentPhaseIndex > 0 ? 2.0f : 3.0f;
+                if (_specialTimer >= chargeInterval)
+                {
+                    _specialTimer = 0f;
+                    Vector3 dir = (Player.GlobalPosition + Vector3.Up * 0.7f - GlobalPosition).Normalized();
+                    _dashVelocity = dir * (MoveSpeed * 2.5f);
+                    _dashTimer = 0.55f;
+                }
+            }
+            _hazardTimer += dt;
+            float shootInterval = CurrentPhaseIndex > 0 ? 1.1f : 1.8f;
+            if (_hazardTimer >= shootInterval)
+            {
+                _hazardTimer = 0f;
+                SpawnSpreadHazard(new Color(1f, 0.78f, 0.18f), CurrentPhaseIndex > 0 ? 5 : 3, 8.5f, 22, 0.28f, 0.22f);
+            }
+        }
+        else if (TypeId == "Retinazer")
+        {
+            MainSprite?.ShowFrame((int)(_specialTimer * 8f) % 6);
+            Vector3 hover = Player.GlobalPosition + new Vector3(4.4f + Mathf.Sin(_specialTimer * 1.4f) * 1.1f, 4.3f + Mathf.Sin(_specialTimer * 1.9f) * 1.2f, -1.4f + Mathf.Cos(_specialTimer * 1.1f) * 2.2f);
+            Vector3 toHover = hover - GlobalPosition;
+            Velocity = toHover.LengthSquared() > 0.01f ? toHover.Normalized() * Mathf.Min(MoveSpeed * 1.6f, toHover.Length() * 3.0f) : Vector3.Zero;
+            _hazardTimer += dt;
+            float shootInterval = CurrentPhaseIndex > 0 ? 1.15f : 2.2f;
+            if (_hazardTimer >= shootInterval)
+            {
+                _hazardTimer = 0f;
+                SpawnSpreadHazard(new Color(1f, 0.25f, 0.35f), CurrentPhaseIndex > 0 ? 3 : 1, 13f, 26, 0.32f, 0.16f);
+            }
+        }
+        else if (TypeId == "Spazmatism")
+        {
+            MainSprite?.ShowFrame((int)(_specialTimer * 8f) % 6);
+            if (_dashTimer > 0f)
+            {
+                _dashTimer -= dt;
+                Velocity = _dashVelocity;
+            }
+            else
+            {
+                Vector3 hover = Player.GlobalPosition + new Vector3(-4.4f + Mathf.Sin(_specialTimer * 1.3f) * 1.1f, 3.8f + Mathf.Sin(_specialTimer * 1.8f) * 1.3f, -1.4f + Mathf.Cos(_specialTimer * 1.2f) * 2.2f);
+                Vector3 toHover = hover - GlobalPosition;
+                Velocity = toHover.LengthSquared() > 0.01f ? toHover.Normalized() * Mathf.Min(MoveSpeed * 1.5f, toHover.Length() * 3.0f) : Vector3.Zero;
+                if (CurrentPhaseIndex > 0 && _specialTimer >= 2.4f)
+                {
+                    _specialTimer = 0f;
+                    Vector3 dir = (Player.GlobalPosition + Vector3.Up * 0.7f - GlobalPosition).Normalized();
+                    _dashVelocity = dir * (MoveSpeed * 2.6f);
+                    _dashTimer = 0.55f;
+                }
+            }
+            _hazardTimer += dt;
+            float shootInterval = CurrentPhaseIndex > 0 ? 1.35f : 2.4f;
+            if (_hazardTimer >= shootInterval)
+            {
+                _hazardTimer = 0f;
+                SpawnSpreadHazard(new Color(0.35f, 0.95f, 0.3f), CurrentPhaseIndex > 0 ? 3 : 1, 11f, 28, 0.42f, 0.2f);
+            }
+        }
+        else if (TypeId == "TheDestroyer")
+        {
+            Vector3 target = Player.GlobalPosition + new Vector3(Mathf.Sin(_specialTimer * 1.8f) * 4.0f, 1.2f + Mathf.Sin(_specialTimer * 2.5f) * 1.2f, Mathf.Cos(_specialTimer * 1.5f) * 4.0f);
+            Vector3 dir = target - GlobalPosition;
+            Vector3 desired = dir.LengthSquared() > 0.01f ? dir.Normalized() * MoveSpeed : Vector3.Zero;
+            Velocity = Velocity.Lerp(desired, 1f - Mathf.Exp(-dt * 2.4f));
+            _hazardTimer += dt;
+            float shootInterval = CurrentPhaseIndex > 0 ? 0.75f : 1.6f;
+            if (_hazardTimer >= shootInterval)
+            {
+                _hazardTimer = 0f;
+                SpawnSpreadHazard(new Color(1f, 0.46f, 0.16f), CurrentPhaseIndex > 0 ? 3 : 1, 13f, 24, 0.34f, 0.18f);
+            }
+        }
+        else if (TypeId == "SkeletronPrime")
+        {
+            MainSprite?.ShowFrame((int)(_specialTimer * 8f) % 6);
+            Vector3 hover = Player.GlobalPosition + new Vector3(Mathf.Sin(_specialTimer * 0.9f) * 5.0f, 4.6f + Mathf.Sin(_specialTimer * 1.7f) * 1.4f, Mathf.Cos(_specialTimer * 0.9f) * 5.0f);
+            if (_dashTimer > 0f)
+            {
+                _dashTimer -= dt;
+                Velocity = _dashVelocity;
+            }
+            else
+            {
+                Vector3 toHover = hover - GlobalPosition;
+                Velocity = toHover.LengthSquared() > 0.01f ? toHover.Normalized() * Mathf.Min(MoveSpeed * 1.4f, toHover.Length() * 2.5f) : Vector3.Zero;
+            }
+            _hazardTimer += dt;
+            float shootInterval = CurrentPhaseIndex > 0 ? 1.1f : 1.9f;
+            if (_hazardTimer >= shootInterval)
+            {
+                _hazardTimer = 0f;
+                SpawnSpreadHazard(new Color(0.95f, 0.55f, 0.25f), CurrentPhaseIndex > 0 ? 4 : 2, 10.5f, 25, 0.4f, 0.24f);
+            }
+        }
+        else if (TypeId == "Plantera")
+        {
+            MainSprite?.ShowFrame(CurrentPhaseIndex == 0 ? (int)(_specialTimer * 6f) % 4 : 4 + (int)(_specialTimer * 7f) % 4);
+            Vector3 hover;
+            if (TryGetPlanteraHookCenter(out Vector3 hookCenter))
+            {
+                hover = hookCenter + new Vector3(
+                    Mathf.Cos(_specialTimer * 1.0f) * 1.1f,
+                    1.8f + Mathf.Sin(_specialTimer * 2.0f) * 0.6f,
+                    Mathf.Sin(_specialTimer * 1.0f) * 1.1f);
+            }
+            else
+            {
+                hover = Player.GlobalPosition + new Vector3(Mathf.Cos(_specialTimer * 1.0f) * 5.2f, 2.8f + Mathf.Sin(_specialTimer * 2.0f) * 1.0f, Mathf.Sin(_specialTimer * 1.0f) * 5.2f);
+            }
+            Vector3 toHover = hover - GlobalPosition;
+            float speed = MoveSpeed * (CurrentPhaseIndex > 0 ? 1.5f : 1.0f);
+            Velocity = toHover.LengthSquared() > 0.01f ? toHover.Normalized() * Mathf.Min(speed * 1.4f, toHover.Length() * 2.2f) : Vector3.Zero;
+            _hazardTimer += dt;
+            float shootInterval = CurrentPhaseIndex > 0 ? 0.8f : 1.5f;
+            if (_hazardTimer >= shootInterval)
+            {
+                _hazardTimer = 0f;
+                SpawnSpreadHazard(new Color(0.35f, 0.85f, 0.22f), CurrentPhaseIndex > 0 ? 4 : 2, 9.5f, 22, 0.36f, 0.3f);
+            }
+        }
+        else if (TypeId == "Golem")
+        {
+            MainSprite?.ShowFrame(CurrentPhaseIndex == 0 ? 0 : 2);
+            if (IsOnFloor())
+            {
+                if (_specialTimer >= (CurrentPhaseIndex > 0 ? 2.0f : 3.0f))
+                {
+                    _specialTimer = 0f;
+                    Vector3 flat = Player.GlobalPosition - GlobalPosition;
+                    flat.Y = 0f;
+                    if (flat.LengthSquared() > 0.01f) flat = flat.Normalized();
+                    Velocity = flat * (MoveSpeed * 1.6f) + Vector3.Up * (CurrentPhaseIndex > 0 ? 10.5f : 8.8f);
+                }
+                else
+                {
+                    Velocity = new Vector3(Velocity.X * 0.85f, Velocity.Y, Velocity.Z * 0.85f);
+                }
+            }
+        }
+        else if (TypeId == "LunaticCultist")
+        {
+            if (_cultistRitualActive)
+            {
+                TickCultistCloneRitual(dt);
+                return;
+            }
+            MainSprite?.ShowFrame((int)(_specialTimer * 9f) % 16);
+            if (_dashTimer > 0f)
+            {
+                _dashTimer -= dt;
+                Velocity = Vector3.Zero;
+            }
+            else
+            {
+                Vector3 hover = Player.GlobalPosition + new Vector3(Mathf.Sin(_specialTimer * 0.8f) * 5.5f, 4.2f + Mathf.Cos(_specialTimer * 1.5f) * 1.0f, Mathf.Sin(_specialTimer * 1.1f + 1.2f) * 5.5f);
+                Vector3 toHover = hover - GlobalPosition;
+                Velocity = toHover.LengthSquared() > 0.01f ? toHover.Normalized() * Mathf.Min(MoveSpeed * 1.6f, toHover.Length() * 2.6f) : Vector3.Zero;
+                if (CurrentPhaseIndex > 0 && _specialTimer >= 3.2f)
+                {
+                    _specialTimer = 0f;
+                    _dashTimer = 0.7f;
+                    TeleportNearPlayer(4.4f, 6.0f);
+                }
+            }
+            _cultistAttackTimer += dt;
+            float attackInterval = CurrentPhaseIndex > 0 ? 1.15f : 1.65f;
+            if (_cultistAttackTimer >= attackInterval)
+            {
+                _cultistAttackTimer = 0f;
+                PerformNextCultistAttack();
             }
         }
     }
 
+    private void PerformNextCultistAttack()
+    {
+        if (_cultistRitualActive || IsDead) return;
+        int slot = _cultistAttackCycle % 6;
+        _cultistAttackCycle++;
+        if (slot == 5)
+        {
+            StartCultistCloneRitual();
+            return;
+        }
+        string[] attacks = ["Fireball", "IceMist", "Lightning", "AncientLight", "AncientDoom"];
+        ForceCultistAttack(attacks[slot]);
+    }
+
+    /// <summary>Force one of the vanilla Cultist attack patterns (used by the attack cycle and tests).</summary>
+    public void ForceCultistAttack(string kind)
+    {
+        if (TypeId != "LunaticCultist" || IsDead) return;
+        if (Player == null || !GodotObject.IsInstanceValid(Player)) return;
+        if (kind == "CloneRitual")
+        {
+            StartCultistCloneRitual();
+            return;
+        }
+        LastCultistAttack = kind;
+        CultistAttackCount++;
+        Vector3 origin = GlobalPosition + Vector3.Up * 0.4f;
+        Vector3 target = Player.GlobalPosition + Vector3.Up * 0.7f;
+        Vector3 dir = target - origin;
+        if (dir.LengthSquared() < 0.001f) dir = Vector3.Forward;
+        dir = dir.Normalized();
+        switch (kind)
+        {
+            case "Fireball":
+                SpawnSpreadHazard(new Color(1f, 0.32f, 0.12f), 3, 9.5f, 30, 0.4f, 0.22f);
+                break;
+            case "IceMist":
+                SpawnSpreadHazard(new Color(0.62f, 0.9f, 1f), 5, 7.6f, 25, 0.34f, 0.25f);
+                break;
+            case "Lightning":
+                SpawnSpreadHazard(new Color(0.68f, 0.42f, 1f), 3, 13.5f, 32, 0.3f, 0.18f);
+                SpawnHazard(target, Vector3.Zero, new Color(0.72f, 0.5f, 1f), 30, 1.25f, 0.55f);
+                break;
+            case "AncientLight":
+                SpawnSpreadHazard(new Color(1f, 0.9f, 0.42f), 5, 8.8f, 28, 0.32f, 0.42f);
+                break;
+            case "AncientDoom":
+                for (int i = 0; i < 4; i++)
+                {
+                    float angle = i * Mathf.Tau / 4f + _specialTimer * 0.4f;
+                    Vector3 pos = Player.GlobalPosition + new Vector3(Mathf.Cos(angle) * 4.2f, 1.6f + (i % 2) * 0.9f, Mathf.Sin(angle) * 4.2f);
+                    Vector3 inward = (target - pos);
+                    if (inward.LengthSquared() < 0.001f) inward = Vector3.Forward;
+                    SpawnHazard(pos, inward.Normalized() * 6.2f, new Color(0.42f, 0.2f, 0.72f), 30, 0.42f, 4.5f);
+                }
+                break;
+        }
+    }
+
+    public void StartCultistCloneRitual()
+    {
+        if (TypeId != "LunaticCultist" || IsDead || _cultistRitualActive) return;
+        var main = MainScene;
+        var player = Player ?? main?.Player;
+        if (main?.SpawnManager == null || player == null) return;
+        LastCultistAttack = "CloneRitual";
+        CultistAttackCount++;
+        _cultistRitualActive = true;
+        _cultistRitualTimer = 0f;
+        _cultistDragonSpawned = false;
+        _cultistAttackTimer = 0f;
+        Velocity = Vector3.Zero;
+        Vector3 center = player.GlobalPosition + new Vector3(0f, 2.6f, 0f);
+        float radius = 5.2f;
+        const int slots = 4;
+        int realSlot = GD.RandRange(0, slots - 1);
+        for (int i = 0; i < slots; i++)
+        {
+            float angle = -Mathf.Pi / 2f + i * Mathf.Tau / slots;
+            Vector3 pos = center + new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+            if (i == realSlot)
+            {
+                GlobalPosition = pos;
+            }
+            else
+            {
+                var clone = main.SpawnManager.SpawnCultistClone(this, i, pos);
+                if (clone != null) _cultistClones.Add(clone);
+            }
+        }
+        GD.Print("[Boss] Lunatic Cultist started clone ritual.");
+    }
+
+    private void TickCultistCloneRitual(float dt)
+    {
+        MainSprite?.ShowFrame((int)(_specialTimer * 9f) % 16);
+        Velocity = Vector3.Zero;
+        _cultistRitualTimer += dt;
+        if (!_cultistDragonSpawned && _cultistRitualTimer >= 4.6f)
+        {
+            _cultistDragonSpawned = true;
+            var spawner = MainScene?.SpawnManager;
+            var player = Player ?? MainScene?.Player;
+            if (spawner != null && player != null)
+            {
+                spawner.SpawnCultistDragon(this, player.GlobalPosition + new Vector3(0f, 4.5f, -6f));
+                GD.Print("[Boss] Clone ritual completed; Phantasm Dragon summoned.");
+            }
+        }
+        if (_cultistRitualTimer >= 5.2f)
+            EndCultistCloneRitual(false);
+    }
+
+    /// <summary>
+    /// Vanilla lunar pillar shield: each fallen enemy of the pillar's faction removes
+    /// one shield point (100 total). The pillar is immune until the shield reaches 0.
+    /// </summary>
+    public bool DepletePillarShield(int amount = 1)
+    {
+        if (!IsCelestialPillar || IsDead || amount <= 0 || ShieldStrength <= 0) return false;
+        int before = ShieldStrength;
+        ShieldStrength = Mathf.Clamp(ShieldStrength - amount, 0, MaxShieldStrength);
+        if (ShieldStrength == 0)
+        {
+            DamageImmune = false;
+            SoundManager.PlayBossRoar();
+            GD.Print($"[Boss] {TypeId} shield shattered!");
+        }
+        return ShieldStrength != before;
+    }
+
+    public void EndCultistCloneRitual(bool interruptedByHit)
+    {
+        if (!_cultistRitualActive) return;
+        _cultistRitualActive = false;
+        _cultistRitualTimer = 0f;
+        foreach (var clone in _cultistClones)
+        {
+            if (clone != null && GodotObject.IsInstanceValid(clone))
+            {
+                _parts.Remove(clone);
+                clone.Dismiss();
+            }
+        }
+        _cultistClones.Clear();
+        _cultistAttackTimer = 0f;
+        if (interruptedByHit)
+            GD.Print("[Boss] Lunatic Cultist clone ritual interrupted by a hit on the real Cultist.");
+    }
     public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
     {
         base.OnDamage(amount, knockbackDir, knockbackForce);
+        if (TypeId == "LunaticCultist" && _cultistRitualActive && !IsDead)
+            EndCultistCloneRitual(true);
         if (TypeId == "KingSlime" && !IsDead && GD.Randf() < 0.35f)
         {
             var main = GetTree()?.CurrentScene as Main;
@@ -152,7 +970,10 @@ public partial class Boss : Entity
         MoveSpeed *= phase.MoveSpeedMultiplier;
         ContactDamage *= phase.ContactDamageMultiplier;
         UpdatePhaseVisuals(phaseIndex);
-
+        if (TypeId == "BrainOfCthulhu" && phaseIndex >= 1)
+            DamageImmune = false;
+        if (TypeId == "Plantera" && phaseIndex >= 1 && CountBossParts("PlanteraTentacle") == 0)
+            SpawnPlanteraTentacles();
         GD.Print($"[Boss] {TypeId} entered phase {phaseIndex}: {phase.Name}");
     }
 
@@ -171,6 +992,49 @@ public partial class Boss : Entity
     {
         GD.Print($"[Boss] {TypeId} defeated!");
         var main = GetTree()?.CurrentScene as Main;
+        bool suppressDrops = false;
+        if (TypeId is "Retinazer" or "Spazmatism" && main != null)
+        {
+            Boss? sibling = null;
+            foreach (Node node in GetTree().GetNodesInGroup("boss"))
+            {
+                if (node is Boss other && other != this && !other.IsDead && !other.IsQueuedForDeletion() &&
+                    other.TypeId is "Retinazer" or "Spazmatism" && !string.IsNullOrEmpty(other.TypeId))
+                {
+                    // Only pair the opposite twin.
+                    if ((TypeId == "Retinazer" && other.TypeId == "Spazmatism") || (TypeId == "Spazmatism" && other.TypeId == "Retinazer"))
+                        sibling = other;
+                }
+            }
+            if (sibling != null)
+            {
+                suppressDrops = true;
+                if (Loot != null) Loot.LootTable = [];
+            }
+            else
+            {
+                main.Persistence?.MarkBossDefeated("TheTwins");
+            }
+        }
+        if (!suppressDrops && main != null)
+            SpawnDifficultyBonusDrops(main);
+        if (main != null && IsCelestialPillar)
+            SpawnPillarFragmentDrops(main);
+        if (main != null && TypeId == "MoonLord")
+            SpawnMoonLordDrops(main);
+        if (TypeId == "BrainOfCthulhu")
+        {
+            foreach (var creeper in _creepers)
+                if (creeper != null && GodotObject.IsInstanceValid(creeper) && !creeper.IsDead)
+                    creeper.QueueFree();
+            _creepers.Clear();
+        }
+        _cultistRitualActive = false;
+        _cultistClones.Clear();
+        foreach (var part in _parts)
+            if (part != null && GodotObject.IsInstanceValid(part) && !part.IsQueuedForDeletion())
+                part.QueueFree();
+        _parts.Clear();
         main?.Persistence?.MarkBossDefeated(TypeId);
         if (TypeId == "WallOfFlesh")
         {
@@ -183,6 +1047,89 @@ public partial class Boss : Entity
             achievements.AchievementManager.Unlock("CHAMPION_OF_TERRARIA");
             GD.Print("[World] Champion of Terraria! Moon Lord defeated!");
         }
+        else if (TypeId == "Golem" && main?.SpawnManager != null)
+        {
+            // Vanilla progression: defeating Golem allows the Lunatic Cultist ritual to begin.
+            main.SpawnManager.ScheduleBossSpawn("LunaticCultist", 0.9f);
+        }
+        else if (TypeId == "LunaticCultist")
+        {
+            // Vanilla progression: the four Celestial Pillars appear after the Cultist falls.
+            main?.RefreshCelestialPillars();
+        }
+        else if (IsCelestialPillar)
+        {
+            main?.NotifyCelestialPillarDefeated(TypeId);
+        }
         base.OnDeath();
+    }
+
+    private void SpawnDifficultyBonusDrops(Main main)
+    {
+        string difficulty = main.WorldDifficulty;
+        if (difficulty != "Expert" && difficulty != "Master") return;
+        if (!BossCatalog.TryGetBagInfo(TypeId, out var info)) return;
+        SpawnBonusItem(info.BagItem, 1);
+        if (difficulty == "Master")
+        {
+            SpawnBonusItem(info.RelicItem, 1);
+            if (GD.Randf() < 0.25f) SpawnBonusItem(info.PetItem, 1);
+        }
+    }
+
+    /// <summary>
+    /// Vanilla DropOneByOne("-LunarTower"): 12-20 chunks of 1-3 fragments in Classic,
+    /// with slightly larger stacks in Expert/Master.
+    /// </summary>
+    private void SpawnPillarFragmentDrops(Main main)
+    {
+        string fragment = BossCatalog.PillarFragmentItem(TypeId);
+        if (string.IsNullOrEmpty(fragment)) return;
+        bool hard = main.WorldDifficulty is "Expert" or "Master" or "Legendary";
+        int chunks = GD.RandRange(12, 20);
+        for (int i = 0; i < chunks; i++)
+        {
+            int stack = GD.RandRange(1, hard ? 4 : 3);
+            SpawnItemDrop(fragment, stack, "Pillar");
+        }
+    }
+
+    /// <summary>
+    /// Vanilla 1.4.8.5 Moon Lord normal drop table (RegisterBoss_MoonLord):
+    /// Luminite 70-90, Portal Gun, two distinct weapons from the 10-item pool,
+    /// 1/7 Moon Lord Mask, 1/10 Meowmere Minecart, 1/10 Moon Lord Trophy.
+    /// </summary>
+    private void SpawnMoonLordDrops(Main main)
+    {
+        SpawnItemDrop("LunarOre", GD.RandRange(70, 90), "MoonLord");
+        SpawnItemDrop("PortalGun", 1, "MoonLord");
+        var pool = new List<string>(BossCatalog.MoonLordWeaponPool);
+        for (int i = 0; i < 2; i++)
+        {
+            int pick = GD.RandRange(0, pool.Count - 1);
+            string weapon = pool[pick];
+            pool.RemoveAt(pick);
+            SpawnItemDrop(weapon, 1, "MoonLord");
+        }
+        if (GD.Randi() % 7 == 0) SpawnItemDrop("BossMaskMoonlord", 1, "MoonLord");
+        if (GD.Randi() % 10 == 0) SpawnItemDrop("MeowmereMinecart", 1, "MoonLord");
+        if (GD.Randi() % 10 == 0) SpawnItemDrop("MoonLordTrophy", 1, "MoonLord");
+        if (GD.Randi() % 2 == 0) SpawnItemDrop("PlatinumCoin", GD.RandRange(1, 2), "MoonLord");
+    }
+
+    private void SpawnBonusItem(string itemId, int amount) => SpawnItemDrop(itemId, amount, "Bonus");
+
+    private void SpawnItemDrop(string itemId, int amount, string source)
+    {
+        if (DroppedItemScene == null || string.IsNullOrEmpty(itemId) || !ItemRegistry.Exists(itemId)) return;
+        var item = DroppedItemScene.Instantiate<DroppedItem>();
+        item.ItemId = itemId;
+        item.Amount = amount;
+        item.Target = Player;
+        var parent = DropParent ?? GetParent();
+        item.Position = parent is Node3D p3d ? p3d.ToLocal(GlobalPosition) : GlobalPosition;
+        parent.AddChild(item);
+        (GetTree()?.CurrentScene as Main)?.Network?.TrackHostDrop(item);
+        GD.Print($"[Boss] {source} drop {amount}x {itemId}");
     }
 }

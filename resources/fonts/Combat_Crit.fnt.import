@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://0sw0d2pjbecd"
+path="res://.godot/imported/Combat_Crit.fnt-0d065deb9d7bb5e626148b19df2d261e.fontdata"
+
+[deps]
+
+source_file="res://resources/fonts/Combat_Crit.fnt"
+dest_files=["res://.godot/imported/Combat_Crit.fnt-0d065deb9d7bb5e626148b19df2d261e.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

@@ -19,7 +19,17 @@ public sealed class WorldPersistence
     private readonly Dictionary<string, bool> _pendingNpcStates = new();
     private readonly List<(Vector3I Cell, int Type, int Level)> _pendingFluidCells = new();
     public HashSet<string> DefeatedBosses { get; } = new();
+    public HashSet<string> BrokenPlanteraBulbs { get; } = new();
     public bool IsHardmode { get; set; }
+
+    public void MarkPlanteraBulbBroken(string bulbId)
+    {
+        if (!string.IsNullOrEmpty(bulbId))
+            BrokenPlanteraBulbs.Add(bulbId);
+    }
+
+    public bool IsPlanteraBulbBroken(string bulbId) =>
+        !string.IsNullOrEmpty(bulbId) && BrokenPlanteraBulbs.Contains(bulbId);
 
     public string WorldName { get; private set; } = string.Empty;
     public int RecordedEditCount => _voxelEdits.Count;
@@ -46,6 +56,7 @@ public sealed class WorldPersistence
         _pendingNpcStates.Clear();
         _pendingFluidCells.Clear();
         DefeatedBosses.Clear();
+        BrokenPlanteraBulbs.Clear();
         IsHardmode = false;
 
         string path = GetStatePath(worldName);
@@ -61,6 +72,11 @@ public sealed class WorldPersistence
             {
                 foreach (var b in state.DefeatedBosses)
                     if (!string.IsNullOrEmpty(b)) DefeatedBosses.Add(b);
+            }
+            if (state.BrokenPlanteraBulbs != null)
+            {
+                foreach (var b in state.BrokenPlanteraBulbs)
+                    if (!string.IsNullOrEmpty(b)) BrokenPlanteraBulbs.Add(b);
             }
 
             if (state.VoxelEdits != null)
@@ -249,6 +265,7 @@ public sealed class WorldPersistence
         {
             IsHardmode = IsHardmode,
             DefeatedBosses = [.. DefeatedBosses],
+            BrokenPlanteraBulbs = [.. BrokenPlanteraBulbs],
         };
 
         foreach (var (pos, modelId) in _voxelEdits)
@@ -339,8 +356,12 @@ public sealed class WorldPersistence
                 foreach (var (cell, normal, wallId) in main.Walls.ExportWalls())
                     dto.Walls.Add(new WallDto
                     {
-                        X = cell.X, Y = cell.Y, Z = cell.Z,
-                        Nx = normal.X, Ny = normal.Y, Nz = normal.Z,
+                        X = cell.X,
+                        Y = cell.Y,
+                        Z = cell.Z,
+                        Nx = normal.X,
+                        Ny = normal.Y,
+                        Nz = normal.Z,
                         WallId = wallId,
                     });
             }
@@ -397,6 +418,7 @@ public sealed class WorldPersistence
     {
         public bool IsHardmode { get; set; }
         public List<string> DefeatedBosses { get; set; } = new();
+        public List<string> BrokenPlanteraBulbs { get; set; } = new();
         public List<VoxelEditDto> VoxelEdits { get; set; } = new();
         public List<Vec3Dto> Torches { get; set; } = new();
         public List<StationDto> Stations { get; set; } = new();

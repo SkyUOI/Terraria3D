@@ -447,6 +447,101 @@ public sealed class TerrariaMod : Mod
                 MaxStack: 99,
                 Tooltip: "Teleport to another pylon when 2 villagers are nearby"));
         }
+
+        // COM-01 boss summon items, drops, treasure bags, relics and master pets.
+        foreach (string summonId in new[]
+        {
+            "BloodySpine", "Abeemination", "MechanicalEye", "MechanicalWorm", "MechanicalSkull",
+            "PlanterasBulb", "LihzahrdPowerCell",
+        })
+        {
+            AddItem(summonId, new ItemType(summonId, ItemCategory.Consumable, 20, IsConsumable: true));
+        }
+        foreach (string materialId in new[]
+        {
+            "CrimtaneOre", "DemoniteOre", "ShadowScale", "TissueSample", "HallowedBar",
+            "SoulofFright", "SoulofMight", "SoulofSight", "BeeWax", "TempleKey", "RocketI",
+            "StyngerBolt", "BeetleHusk", "MechanicalWheelPiece", "MechanicalWagonPiece",
+            "MechanicalBatteryPiece", "UnholyArrow", "Solidifier", "FallenStar",
+            "BrainMask", "BeeMask", "TwinMask", "DestroyerMask", "SkeletronPrimeMask", "PlanteraMask",
+            "GolemMask", "BossMaskCultist", "EyeMask", "EaterMask", "SkeletronMask", "FleshMask",
+            "KingSlimeMask", "BossMaskMoonlord",
+            "KingSlimeTrophy", "EyeofCthulhuTrophy", "EaterofWorldsTrophy", "BrainofCthulhuTrophy",
+            "QueenBeeTrophy", "SkeletronTrophy", "WallofFleshTrophy", "DestroyerTrophy",
+            "RetinazerTrophy", "SpazmatismTrophy", "SkeletronPrimeTrophy", "PlanteraTrophy",
+            "GolemTrophy", "AncientCultistTrophy", "MoonLordTrophy",
+            "Lens", "RottenChunk", "Vertebrae", "VileMushroom", "ViciousMushroom", "VilePowder",
+            "ViciousPowder", "Stinger", "Hive", "Bottle", "Glass", "Ruby",
+            "GoldCrown", "PlatinumCrown", "SoulofLight", "SoulofNight", "Bone",
+            "CorruptSeeds", "CrimsonSeeds", "FragmentVortex", "FragmentNebula", "FragmentSolar",
+            "FragmentStardust", "MythrilOre", "MythrilBar", "OrichalcumOre", "OrichalcumBar",
+            "LunarOre", "LunarBar",
+        })
+        {
+            var category = materialId == "UnholyArrow" ? ItemCategory.Ammo : ItemCategory.Material;
+            AddItem(materialId, new ItemType(materialId, category, materialId == "UnholyArrow" ? 999 : 999));
+        }
+        foreach (string armorId in new[] { "BeeHat", "BeeShirt", "BeePants" })
+            AddItem(armorId, new ItemType(armorId, ItemCategory.Armor, 1, Defense: 0));
+        foreach (string accessoryId in new[]
+        {
+            "WormScarf", "BrainOfConfusion", "HiveBackpack", "BoneGlove", "DemonHeart", "SporeSac",
+            "ShinyStone", "HoneyComb", "HoneyedGoggles", "QueenOfBees", "SunStone", "EyeoftheGolem",
+            "ThornHook", "Seedling", "EatersBone", "Binoculars", "SkeletronHand", "BookofSkulls",
+            "SlimeHook", "SorcererEmblem", "WarriorEmblem", "RangerEmblem", "SummonerEmblem",
+            "GravityGlobe", "SuspiciousLookingTentacle", "LongRainbowTrailWings", "MeowmereMinecart",
+        })
+        {
+            AddItem(accessoryId, new ItemType(accessoryId, ItemCategory.Accessory, 1));
+        }
+        AddItem("Nectar", new ItemType("Nectar", ItemCategory.Consumable, 30, IsConsumable: true, HealthBonus: 0));
+        AddItem("BottledHoney", new ItemType("Bottled Honey", ItemCategory.Consumable, 30, IsConsumable: true, HealthBonus: 20, Tooltip: "Restores 20 life"));
+        AddItem("LunarCraftingStation", new ItemType("Lunar Crafting Station", ItemCategory.Block, 99));
+        AddItem("MythrilAnvil", new ItemType("Mythril Anvil", ItemCategory.Block, 99));
+        AddItem("OrichalcumAnvil", new ItemType("Orichalcum Anvil", ItemCategory.Block, 99));
+        AddItem("Beeenade", new ItemType("Beenade", ItemCategory.Consumable, 999, IsConsumable: true));
+        foreach (var (weaponId, damage) in new[]
+        {
+            ("BeeGun", 21), ("BeeKeeper", 26), ("BeesKnees", 23), ("BoneRattle", 11),
+            ("HiveWand", 15), ("PygmyStaff", 27), ("GrenadeLauncher", 50), ("VenusMagnum", 38),
+            ("NettleBurst", 35), ("LeafBlower", 31), ("FlowerPow", 65), ("WaspGun", 31),
+            ("Seedler", 50), ("FlowerWhip", 15), ("Stynger", 45), ("PossessedHatchet", 80),
+            ("HeatRay", 36), ("StaffofEarth", 45), ("GolemFist", 76), ("TheAxe", 80), ("SlimeGun", 23),
+            ("BreakerBlade", 70), ("ClockworkAssaultRifle", 17), ("LaserRifle", 29), ("FireWhip", 36),
+            ("Terrarian", 190), ("StarWrath", 170), ("SDMG", 85), ("Celeb2", 50),
+            ("LastPrism", 100), ("LunarFlareBook", 100), ("RainbowCrystalStaff", 130),
+            ("MoonlordTurretStaff", 100), ("MoonLordWhip", 110), ("PortalGun", 0),
+        })
+        {
+            bool tool = weaponId == "TheAxe";
+            AddItem(weaponId, new ItemType(weaponId, tool ? ItemCategory.Tool : ItemCategory.Weapon,
+                tool ? 1 : (weaponId == "Seedler" || weaponId == "FlowerWhip" ? 1 : 1), Damage: damage));
+        }
+        foreach (string bagId in new[]
+        {
+            "KingSlimeBossBag", "EyeOfCthulhuBossBag", "EaterOfWorldsBossBag", "BrainOfCthulhuBossBag",
+            "QueenBeeBossBag", "SkeletronBossBag", "WallOfFleshBossBag", "DestroyerBossBag",
+            "TwinsBossBag", "SkeletronPrimeBossBag", "PlanteraBossBag", "GolemBossBag",
+            "CultistBossBag", "MoonLordBossBag",
+        })
+        {
+            AddItem(bagId, new ItemType(bagId, ItemCategory.Consumable, 20, IsConsumable: true));
+        }
+        foreach (string relicOrPet in new[]
+        {
+            "KingSlimeMasterTrophy", "EyeofCthulhuMasterTrophy", "EaterofWorldsMasterTrophy",
+            "BrainofCthulhuMasterTrophy", "QueenBeeMasterTrophy", "SkeletronMasterTrophy",
+            "WallofFleshMasterTrophy", "TwinsMasterTrophy", "DestroyerMasterTrophy",
+            "SkeletronPrimeMasterTrophy", "PlanteraMasterTrophy", "GolemMasterTrophy",
+            "LunaticCultistMasterTrophy", "MoonLordMasterTrophy",
+            "KingSlimePetItem", "EyeOfCthulhuPetItem", "EaterOfWorldsPetItem", "BrainOfCthulhuPetItem",
+            "QueenBeePetItem", "SkeletronPetItem", "WallOfFleshGoatMountItem", "TwinsPetItem",
+            "DestroyerPetItem", "SkeletronPrimePetItem", "PlanteraPetItem", "GolemPetItem",
+            "LunaticCultistPetItem", "MoonLordPetItem",
+        })
+        {
+            AddItem(relicOrPet, new ItemType(relicOrPet, ItemCategory.Material, 1));
+        }
     }
 
     // ── Entities ───────────────────────────────────────────────────────
@@ -497,6 +592,96 @@ public sealed class TerrariaMod : Mod
             MinSpawnDepth: 0,
             MaxSpawnDepth: 200,
             MaxSpawnCount: 3));
+
+        AddEntity("EaterOfSouls", new EntityType(
+            DisplayName: "Eater of Souls",
+            Category: EntityCategory.Enemy,
+            BaseHealth: 40,
+            Defense: 8,
+            MoveSpeed: 3.4f,
+            KnockbackResistance: 0.5f,
+            IsFlying: true,
+            ContactDamage: 22,
+            AggroRange: 22.0f,
+            SpawnBiomes: ["Corruption"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 4));
+
+        AddEntity("Crimera", new EntityType(
+            DisplayName: "Crimera",
+            Category: EntityCategory.Enemy,
+            BaseHealth: 40,
+            Defense: 8,
+            MoveSpeed: 3.4f,
+            KnockbackResistance: 0.5f,
+            IsFlying: true,
+            ContactDamage: 22,
+            AggroRange: 22.0f,
+            SpawnBiomes: ["Crimson"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 4));
+
+        AddEntity("SolarSolenian", new EntityType(
+            DisplayName: "Solar Solenian",
+            Category: EntityCategory.Enemy,
+            BaseHealth: 800,
+            Defense: 30,
+            MoveSpeed: 4.8f,
+            KnockbackResistance: 0.4f,
+            IsFlying: true,
+            ContactDamage: 90,
+            AggroRange: 45.0f,
+            SpawnBiomes: [],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 8400,
+            MaxSpawnCount: 4));
+
+        AddEntity("VortexRifleman", new EntityType(
+            DisplayName: "Vortex Rifleman",
+            Category: EntityCategory.Enemy,
+            BaseHealth: 800,
+            Defense: 40,
+            MoveSpeed: 4.5f,
+            KnockbackResistance: 0.4f,
+            IsFlying: true,
+            ContactDamage: 100,
+            AggroRange: 45.0f,
+            SpawnBiomes: [],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 8400,
+            MaxSpawnCount: 4));
+
+        AddEntity("NebulaBrain", new EntityType(
+            DisplayName: "Nebula Brain",
+            Category: EntityCategory.Enemy,
+            BaseHealth: 1300,
+            Defense: 20,
+            MoveSpeed: 3.8f,
+            KnockbackResistance: 0.5f,
+            IsFlying: true,
+            ContactDamage: 75,
+            AggroRange: 45.0f,
+            SpawnBiomes: [],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 8400,
+            MaxSpawnCount: 4));
+
+        AddEntity("StardustCellBig", new EntityType(
+            DisplayName: "Stardust Cell",
+            Category: EntityCategory.Enemy,
+            BaseHealth: 300,
+            Defense: 50,
+            MoveSpeed: 5.5f,
+            KnockbackResistance: 0.3f,
+            IsFlying: true,
+            ContactDamage: 120,
+            AggroRange: 45.0f,
+            SpawnBiomes: [],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 8400,
+            MaxSpawnCount: 4));
 
         AddEntity("Zombie", new EntityType(
             DisplayName: "Zombie",
@@ -782,6 +967,49 @@ public sealed class TerrariaMod : Mod
             MinSpawnDepth: 0,
             MaxSpawnDepth: 300,
             MaxSpawnCount: 1));
+
+        foreach (var def in new[]
+        {
+            ("BrainOfCthulhu", "Brain of Cthulhu", 1250, 14, 30, 4.8f, true, 2.35f, 80f),
+            ("QueenBee", "Queen Bee", 3400, 8, 30, 5.2f, true, 2.15f, 80f),
+            ("Retinazer", "Retinazer", 20000, 10, 45, 5.3f, true, 1.9f, 90f),
+            ("Spazmatism", "Spazmatism", 23000, 10, 50, 5.5f, true, 1.9f, 90f),
+            ("TheDestroyer", "The Destroyer", 80000, 0, 70, 7.5f, true, 1.9f, 120f),
+            ("SkeletronPrime", "Skeletron Prime", 28000, 24, 47, 5.6f, true, 2.0f, 100f),
+            ("Plantera", "Plantera", 30000, 14, 50, 5.0f, true, 2.2f, 100f),
+            ("Golem", "Golem", 15000, 26, 72, 3.6f, false, 2.6f, 100f),
+            ("LunaticCultist", "Lunatic Cultist", 32000, 42, 50, 5.0f, true, 1.5f, 110f),
+        })
+        {
+            AddEntity(def.Item1, new EntityType(
+                DisplayName: def.Item2,
+                Category: EntityCategory.Boss,
+                BaseHealth: def.Item3,
+                Defense: def.Item4,
+                MoveSpeed: def.Item6,
+                KnockbackResistance: 1.0f,
+                IsFlying: def.Item7,
+                ContactDamage: def.Item5,
+                AggroRange: def.Item9,
+                SpawnBiomes: ["Forest", "Desert", "Snow", "Jungle", "Corruption", "Crimson", "Hallow"],
+                MinSpawnDepth: 0,
+                MaxSpawnDepth: 400,
+                MaxSpawnCount: 1));
+        }
+        AddEntity("Creeper", new EntityType(
+            DisplayName: "Creeper",
+            Category: EntityCategory.Enemy,
+            BaseHealth: 100,
+            Defense: 10,
+            MoveSpeed: 3.5f,
+            KnockbackResistance: 0.8f,
+            IsFlying: true,
+            ContactDamage: 20,
+            AggroRange: 80f,
+            SpawnBiomes: ["Forest", "Crimson"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 400,
+            MaxSpawnCount: 99));
     }
 
     // ── Buffs ──────────────────────────────────────────────────────────
@@ -915,10 +1143,22 @@ public sealed class TerrariaMod : Mod
             [new LootEntry("Gel", 1.0f, 2, 5), new LootEntry("CopperCoin", 1.0f, 12, 30)]);
 
         AddLootTable("DemonEye",
-            [new LootEntry("Gel", 0.5f, 1, 2), new LootEntry("SilverCoin", 0.8f, 1, 2)]);
+            [new LootEntry("Gel", 0.5f, 1, 2), new LootEntry("SilverCoin", 0.8f, 1, 2),
+             new LootEntry("Lens", 0.3333f, 1, 1),
+             new LootEntry("MythrilOre", 0.20f, 1, 2, HardmodeOnly: true),
+             new LootEntry("OrichalcumOre", 0.20f, 1, 2, HardmodeOnly: true)]);
+
+        AddLootTable("EaterOfSouls",
+            [new LootEntry("RottenChunk", 0.3333f, 1, 1), new LootEntry("VileMushroom", 0.3333f, 1, 1),
+             new LootEntry("CopperCoin", 1.0f, 5, 15)]);
+        AddLootTable("Crimera",
+            [new LootEntry("Vertebrae", 0.3333f, 1, 1), new LootEntry("ViciousMushroom", 0.3333f, 1, 1),
+             new LootEntry("CopperCoin", 1.0f, 5, 15)]);
 
         AddLootTable("Zombie",
-            [new LootEntry("SilverCoin", 0.7f, 1, 2), new LootEntry("CopperCoin", 1.0f, 20, 60)]);
+            [new LootEntry("SilverCoin", 0.7f, 1, 2), new LootEntry("CopperCoin", 1.0f, 20, 60),
+             new LootEntry("MythrilOre", 0.20f, 1, 2, HardmodeOnly: true),
+             new LootEntry("OrichalcumOre", 0.20f, 1, 2, HardmodeOnly: true)]);
 
         AddLootTable("GoblinPeon",
             [new LootEntry("CopperCoin", 1.0f, 15, 40), new LootEntry("SilverCoin", 0.4f, 1, 1)]);
@@ -930,22 +1170,81 @@ public sealed class TerrariaMod : Mod
             [new LootEntry("CopperCoin", 1.0f, 20, 45), new LootEntry("WoodenArrow", 0.6f, 5, 12)]);
 
         AddLootTable("EyeOfCthulhu",
-            [new LootEntry("GoldCoin", 1.0f, 3, 5), new LootEntry("LesserHealingPotion", 1.0f, 5, 10), new LootEntry("WoodenArrow", 1.0f, 20, 40)]);
+            [new LootEntry("GoldCoin", 1.0f, 3, 5), new LootEntry("LesserHealingPotion", 1.0f, 5, 10),
+             new LootEntry("WoodenArrow", 1.0f, 20, 40), new LootEntry("EyeMask", 0.142857f, 1, 1),
+             new LootEntry("Binoculars", 0.025f, 1, 1), new LootEntry("UnholyArrow", 1.0f, 20, 50),
+             new LootEntry("DemoniteOre", 1.0f, 30, 90, "Corruption"), new LootEntry("CrimtaneOre", 1.0f, 30, 90, "Crimson"),
+             new LootEntry("CorruptSeeds", 1.0f, 1, 3, "Corruption"), new LootEntry("CrimsonSeeds", 1.0f, 1, 3, "Crimson"),
+             new LootEntry("EyeofCthulhuTrophy", 0.1f, 1, 1)]);
 
         AddLootTable("KingSlime",
-            [new LootEntry("GoldCoin", 1.0f, 1, 3), new LootEntry("Gel", 1.0f, 25, 45), new LootEntry("LesserHealingPotion", 1.0f, 5, 10)]);
+            [new LootEntry("GoldCoin", 1.0f, 1, 3), new LootEntry("Gel", 1.0f, 25, 45),
+             new LootEntry("LesserHealingPotion", 1.0f, 5, 10),
+             new LootEntry("SlimySaddle", 0.25f, 1, 1), new LootEntry("KingSlimeMask", 0.142857f, 1, 1),
+             new LootEntry("SlimeHook", 0.3333f, 1, 1), new LootEntry("SlimeGun", 0.3333f, 1, 1),
+             new LootEntry("SlimeStaff", 0.0333f, 1, 1), new LootEntry("Solidifier", 1.0f, 1, 1),
+             new LootEntry("KingSlimeTrophy", 0.1f, 1, 1)]);
 
         AddLootTable("EaterOfWorlds",
-            [new LootEntry("GoldCoin", 1.0f, 3, 6), new LootEntry("LesserHealingPotion", 1.0f, 5, 10), new LootEntry("Obsidian", 1.0f, 8, 16)]);
+            [new LootEntry("GoldCoin", 1.0f, 3, 6), new LootEntry("LesserHealingPotion", 1.0f, 5, 10),
+             new LootEntry("Obsidian", 1.0f, 8, 16), new LootEntry("DemoniteOre", 1.0f, 20, 60),
+             new LootEntry("ShadowScale", 1.0f, 5, 12), new LootEntry("EatersBone", 0.05f, 1, 1),
+             new LootEntry("EaterMask", 0.142857f, 1, 1), new LootEntry("EaterofWorldsTrophy", 0.1f, 1, 1)]);
 
         AddLootTable("Skeletron",
-            [new LootEntry("GoldCoin", 1.0f, 5, 8), new LootEntry("LesserHealingPotion", 1.0f, 5, 15)]);
+            [new LootEntry("GoldCoin", 1.0f, 5, 8), new LootEntry("LesserHealingPotion", 1.0f, 5, 15),
+             new LootEntry("SkeletronMask", 0.142857f, 1, 1), new LootEntry("SkeletronHand", 0.142857f, 1, 1),
+             new LootEntry("BookofSkulls", 0.142857f, 1, 1), new LootEntry("SkeletronTrophy", 0.1f, 1, 1)]);
 
         AddLootTable("WallOfFlesh",
-            [new LootEntry("GoldCoin", 1.0f, 8, 12), new LootEntry("Excalibur", 1.0f, 1, 1), new LootEntry("LesserHealingPotion", 1.0f, 8, 15)]);
+            [new LootEntry("GoldCoin", 1.0f, 8, 12), new LootEntry("LesserHealingPotion", 1.0f, 8, 15),
+             new LootEntry("Pwnhammer", 1.0f, 1, 1), new LootEntry("FleshMask", 0.142857f, 1, 1),
+             new LootEntry("WallofFleshTrophy", 0.1f, 1, 1),
+             new LootEntry("WarriorEmblem", 0.25f, 1, 1), new LootEntry("RangerEmblem", 0.25f, 1, 1),
+             new LootEntry("SorcererEmblem", 0.25f, 1, 1), new LootEntry("SummonerEmblem", 0.25f, 1, 1),
+             new LootEntry("BreakerBlade", 0.25f, 1, 1), new LootEntry("ClockworkAssaultRifle", 0.25f, 1, 1),
+             new LootEntry("LaserRifle", 0.25f, 1, 1), new LootEntry("FireWhip", 0.25f, 1, 1),
+             new LootEntry("SoulofLight", 1.0f, 10, 15), new LootEntry("SoulofNight", 1.0f, 10, 15)]);
 
-        AddLootTable("MoonLord",
-            [new LootEntry("PlatinumCoin", 1.0f, 1, 2), new LootEntry("Meowmere", 1.0f, 1, 1), new LootEntry("SolarFlareHelmet", 1.0f, 1, 1), new LootEntry("SolarFlareBreastplate", 1.0f, 1, 1), new LootEntry("SolarFlareLeggings", 1.0f, 1, 1)]);
+        AddLootTable("BrainOfCthulhu",
+            [new LootEntry("CrimtaneOre", 1.0f, 40, 90), new LootEntry("TissueSample", 1.0f, 1, 3),
+             new LootEntry("BrainMask", 0.07f, 1, 1), new LootEntry("BoneRattle", 0.20f, 1, 1),
+             new LootEntry("BrainofCthulhuTrophy", 0.1f, 1, 1)]);
+        AddLootTable("QueenBee",
+            [new LootEntry("BeeGun", 0.34f, 1, 1), new LootEntry("BeeKeeper", 0.33f, 1, 1), new LootEntry("BeesKnees", 0.33f, 1, 1),
+             new LootEntry("HoneyComb", 0.33f, 1, 1), new LootEntry("Nectar", 0.067f, 1, 1),
+             new LootEntry("HoneyedGoggles", 0.05f, 1, 1), new LootEntry("QueenOfBees", 0.067f, 1, 1),
+             new LootEntry("HiveWand", 0.33f, 1, 1), new LootEntry("BeeWax", 1.0f, 17, 30),
+             new LootEntry("BeeMask", 0.07f, 1, 1), new LootEntry("Beeenade", 0.25f, 10, 30),
+             new LootEntry("QueenBeeTrophy", 0.1f, 1, 1)]);
+        AddLootTable("Retinazer",
+            [new LootEntry("HallowedBar", 1.0f, 15, 30), new LootEntry("SoulofSight", 1.0f, 25, 40),
+             new LootEntry("TwinMask", 0.07f, 1, 1), new LootEntry("RetinazerTrophy", 0.1f, 1, 1)]);
+        AddLootTable("Spazmatism",
+            [new LootEntry("HallowedBar", 1.0f, 15, 30), new LootEntry("SoulofSight", 1.0f, 25, 40),
+             new LootEntry("TwinMask", 0.07f, 1, 1), new LootEntry("SpazmatismTrophy", 0.1f, 1, 1)]);
+        AddLootTable("TheDestroyer",
+            [new LootEntry("HallowedBar", 1.0f, 15, 30), new LootEntry("SoulofMight", 1.0f, 25, 40),
+             new LootEntry("DestroyerMask", 0.07f, 1, 1), new LootEntry("DestroyerTrophy", 0.1f, 1, 1)]);
+        AddLootTable("SkeletronPrime",
+            [new LootEntry("HallowedBar", 1.0f, 15, 30), new LootEntry("SoulofFright", 1.0f, 25, 40),
+             new LootEntry("SkeletronPrimeMask", 0.07f, 1, 1), new LootEntry("SkeletronPrimeTrophy", 0.1f, 1, 1)]);
+        AddLootTable("Plantera",
+            [new LootEntry("TempleKey", 1.0f, 1, 1), new LootEntry("Seedling", 0.067f, 1, 1),
+             new LootEntry("TheAxe", 0.05f, 1, 1), new LootEntry("PygmyStaff", 0.25f, 1, 1),
+             new LootEntry("ThornHook", 0.10f, 1, 1), new LootEntry("Seedler", 0.15f, 1, 1),
+             new LootEntry("FlowerPow", 0.125f, 1, 1), new LootEntry("PlanteraMask", 0.07f, 1, 1),
+             new LootEntry("PlanteraTrophy", 0.1f, 1, 1)]);
+        AddLootTable("Golem",
+            [new LootEntry("Picksaw", 0.25f, 1, 1), new LootEntry("Stynger", 0.125f, 1, 1),
+             new LootEntry("PossessedHatchet", 0.125f, 1, 1), new LootEntry("SunStone", 0.125f, 1, 1),
+             new LootEntry("EyeoftheGolem", 0.125f, 1, 1), new LootEntry("HeatRay", 0.125f, 1, 1),
+             new LootEntry("StaffofEarth", 0.125f, 1, 1), new LootEntry("GolemFist", 0.125f, 1, 1),
+             new LootEntry("BeetleHusk", 1.0f, 4, 8), new LootEntry("GolemMask", 0.07f, 1, 1),
+             new LootEntry("GolemTrophy", 0.1f, 1, 1)]);
+        AddLootTable("LunaticCultist",
+            [new LootEntry("LunarCraftingStation", 1.0f, 1, 1), new LootEntry("BossMaskCultist", 0.07f, 1, 1),
+             new LootEntry("AncientCultistTrophy", 0.1f, 1, 1)]);
     }
 
     // ── Blocks ────────────────────────────────────────────────────────
@@ -1141,6 +1440,15 @@ public sealed class TerrariaMod : Mod
             ("Zombie", 0.35f),
             ("DemonEye", 0.35f),
             ("GreenSlime", 0.3f)));
+
+        AddSpawnPool("CorruptionDay", new SpawnPool(
+            ("EaterOfSouls", 0.65f), ("DemonEye", 0.20f), ("GreenSlime", 0.15f)));
+        AddSpawnPool("CorruptionNight", new SpawnPool(
+            ("EaterOfSouls", 0.55f), ("DemonEye", 0.35f), ("Zombie", 0.10f)));
+        AddSpawnPool("CrimsonDay", new SpawnPool(
+            ("Crimera", 0.65f), ("DemonEye", 0.20f), ("GreenSlime", 0.15f)));
+        AddSpawnPool("CrimsonNight", new SpawnPool(
+            ("Crimera", 0.55f), ("DemonEye", 0.35f), ("Zombie", 0.10f)));
 
         // Default fallback
         AddSpawnPool("Default", new SpawnPool(

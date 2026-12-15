@@ -8,7 +8,7 @@ using System.Text.Json;
 
 internal static class BakeFonts
 {
-    private const string Output = "resources/local/FontMaps";
+    private const string Output = "resources/font_maps";
     private readonly record struct Box(int X, int Y, int Width, int Height);
 
     public static void Main(string[] args)

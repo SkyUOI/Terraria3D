@@ -104,7 +104,20 @@ func run_host():
 		return fail("Host did not create a remote VoxelViewer for the joined client.")
 	if current_scene.VoxelSync == null or str(current_scene.VoxelSync.get_class()) != "VoxelTerrainMultiplayerSynchronizer":
 		return fail("VoxelTerrainMultiplayerSynchronizer is not attached to the host terrain.")
-	await create_timer(0.8).timeout
+
+	# The test client deliberately starts with a different world seed; it must reset its
+	# local replica from host world info and reconnect (second ServerHello from a new peer).
+	deadline = Time.get_ticks_msec() + 15000
+	while Time.get_ticks_msec() < deadline and net.ServerHelloCount < 2:
+		await create_timer(0.1).timeout
+	if net.ServerHelloCount < 2:
+		return fail("Client did not reconnect after seed mismatch reset (hellos=%d)." % net.ServerHelloCount)
+	deadline = Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < deadline and (net.RemotePlayerCount < 1 or net.RemoteViewerCount < 1):
+		await create_timer(0.1).timeout
+	if net.RemotePlayerCount < 1 or net.RemoteViewerCount < 1:
+		return fail("Reconnected client missing on host after seed reset (remotes=%d viewers=%d)." % [net.RemotePlayerCount, net.RemoteViewerCount])
+	await create_timer(0.5).timeout
 
 	# Host-authoritative chest mutex lock RPC handshake (host lock was acquired above).
 	deadline = Time.get_ticks_msec() + 8000
@@ -178,9 +191,13 @@ func run_host():
 	# route damage to the host, and observe death + boss loot drop mirrors.
 	current_scene.SpawnManager.SpawnMinion("GoblinPeon", spawn_pos + Vector3(0.0, 1.0, 4.0))
 	current_scene.SpawnManager.SpawnBossNearPlayer("KingSlime")
+	var synced_projectile = current_scene.SpawnManager.SpawnHostileProjectile(
+		spawn_pos + Vector3(0.0, 6.0, 0.0), Vector3(0.0, 4.0, 0.0), Color(1.0, 0.45, 0.15), 12, 0.35, 12.0, player)
 	await process_frame
 	if net.HostEntityCount < 2:
 		return fail("Host did not track spawned enemy/boss for synchronization (count=%d)." % net.HostEntityCount)
+	if synced_projectile == null or net.HostBossProjectileCount < 1:
+		return fail("Host did not track spawned boss hazard projectile (count=%d)." % net.HostBossProjectileCount)
 
 	# Wait for the client's far pickup rejection + valid near pickup + duplicate request.
 	deadline = Time.get_ticks_msec() + 9000
@@ -191,8 +208,17 @@ func run_host():
 	if net.PickupGrantedCount < 1:
 		return fail("Host did not grant a valid drop pickup request.")
 
-	# Keep the server alive so the client can finish its entity/drop assertions.
+	# Let the client observe the boss hazard mirror, then remove it host-authoritatively.
 	await create_timer(5.0).timeout
+	if is_instance_valid(synced_projectile):
+		synced_projectile.queue_free()
+	await process_frame
+	await create_timer(0.2).timeout
+	if net.HostBossProjectileCount != 0:
+		return fail("Removed boss hazard projectile stayed tracked on host (count=%d)." % net.HostBossProjectileCount)
+
+	# Keep the server alive so the client can finish its entity/drop assertions.
+	await create_timer(4.0).timeout
 	print("MP_HOST_OK")
 	if current_scene != null:
 		net.Disconnect()

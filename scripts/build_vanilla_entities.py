@@ -27,7 +27,9 @@ def _hash2(x, y, seed):
     return ((h ^ (h >> 16)) & 0xFF) / 255.0
 
 
-def make_pixel_material(name, base_rgb, dark_rgb, light_rgb, seed=1, pattern="cloth", roughness=0.72):
+def make_pixel_material(
+    name, base_rgb, dark_rgb, light_rgb, seed=1, pattern="cloth", roughness=0.72
+):
     """
     Create a crisp 16x16 nearest-neighbor pixel-art texture material (matching Terraria's
     16x16 voxel/sprite pixel density) with organic shading, folds, or hair strands.
@@ -63,7 +65,7 @@ def make_pixel_material(name, base_rgb, dark_rgb, light_rgb, seed=1, pattern="cl
                 if _hash2(x // 2, y // 2, seed + 31) > 0.84:
                     # Subtle Terraria zombie blood/grime pixel
                     idx = (y * size + x) * 4
-                    pixels[idx:idx + 4] = [0.46, 0.14, 0.14, 1.0]
+                    pixels[idx : idx + 4] = [0.46, 0.14, 0.14, 1.0]
                     continue
             elif pattern == "skin":
                 # Soft pixel skin shading (darker near edges)
@@ -74,7 +76,7 @@ def make_pixel_material(name, base_rgb, dark_rgb, light_rgb, seed=1, pattern="cl
                 t = 0.48 + (n - 0.5) * 0.38
                 if n > 0.88:
                     idx = (y * size + x) * 4
-                    pixels[idx:idx + 4] = [0.55, 0.18, 0.18, 1.0]
+                    pixels[idx : idx + 4] = [0.55, 0.18, 0.18, 1.0]
                     continue
             elif pattern == "leather":
                 # Boots/belt pixel grain
@@ -115,7 +117,9 @@ def make_flat_material(name, base_color, roughness=0.25):
     return mat
 
 
-def make_eyeball_material(name, iris_color, vein_color, sclera_color=(0.93, 0.90, 0.92)):
+def make_eyeball_material(
+    name, iris_color, vein_color, sclera_color=(0.93, 0.90, 0.92)
+):
     """Crisp pixel-art spherical eyeball texture with multi-tone iris & branching blood veins."""
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
@@ -165,13 +169,17 @@ def make_eyeball_material(name, iris_color, vein_color, sclera_color=(0.93, 0.90
                 g = min(1.0, iris_color[1] * shade)
                 b = min(1.0, iris_color[2] * shade)
             elif ang < 0.43:
-                r, g, b = (iris_color[0] * 0.38, iris_color[1] * 0.38, iris_color[2] * 0.38)
+                r, g, b = (
+                    iris_color[0] * 0.38,
+                    iris_color[1] * 0.38,
+                    iris_color[2] * 0.38,
+                )
 
             if 0.08 < lat < 0.18 and -0.18 < lon < -0.08:
                 r, g, b = (0.98, 0.99, 1.0)
 
             idx = (y * img_w + x) * 4
-            pixels[idx:idx + 4] = [r, g, b, 1.0]
+            pixels[idx : idx + 4] = [r, g, b, 1.0]
 
     img.pixels = pixels
     img.pack()
@@ -183,7 +191,9 @@ def make_eyeball_material(name, iris_color, vein_color, sclera_color=(0.93, 0.90
     return mat
 
 
-def add_tentacle(name, start_pos, direction, length, base_radius, mat, parent, segments=5):
+def add_tentacle(
+    name, start_pos, direction, length, base_radius, mat, parent, segments=5
+):
     mesh = bpy.data.meshes.new(name + "Mesh")
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
@@ -202,7 +212,9 @@ def add_tentacle(name, start_pos, direction, length, base_radius, mat, parent, s
     for i in range(segments + 1):
         t = i / segments
         radius = base_radius * (1.0 - 0.78 * t)
-        wobble = right * math.sin(t * math.pi * 1.4) * (length * 0.12) + up * math.cos(t * math.pi) * (length * 0.06)
+        wobble = right * math.sin(t * math.pi * 1.4) * (length * 0.12) + up * math.cos(
+            t * math.pi
+        ) * (length * 0.06)
         center = Vector(start_pos) + dir_v * (length * t) + wobble
         ring = []
         for s in range(sides):
@@ -214,8 +226,15 @@ def add_tentacle(name, start_pos, direction, length, base_radius, mat, parent, s
     for i in range(segments):
         for s in range(sides):
             ns = (s + 1) % sides
-            f = bm.faces.new((rings[i][s], rings[i][ns], rings[i + 1][ns], rings[i + 1][s]))
-            uvs = [(s / sides, i / segments), ((s + 1) / sides, i / segments), ((s + 1) / sides, (i + 1) / segments), (s / sides, (i + 1) / segments)]
+            f = bm.faces.new(
+                (rings[i][s], rings[i][ns], rings[i + 1][ns], rings[i + 1][s])
+            )
+            uvs = [
+                (s / sides, i / segments),
+                ((s + 1) / sides, i / segments),
+                ((s + 1) / sides, (i + 1) / segments),
+                (s / sides, (i + 1) / segments),
+            ]
             for loop, uv in zip(f.loops, uvs):
                 loop[uv_layer].uv = uv
 
@@ -250,7 +269,9 @@ def build_true_3d_eye(out_name, radius, iris_color, vein_color, tendril_count=7)
         roughness=0.5,
     )
 
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=20, radius=radius, location=(0, 0, 0))
+    bpy.ops.mesh.primitive_uv_sphere_add(
+        segments=32, ring_count=20, radius=radius, location=(0, 0, 0)
+    )
     sphere = bpy.context.active_object
     sphere.name = "Eyeball"
     sphere.rotation_euler = Euler((0.0, 0.0, -math.pi / 2.0), "XYZ")
@@ -279,7 +300,9 @@ def build_true_3d_eye(out_name, radius, iris_color, vein_color, tendril_count=7)
     blend_path = os.path.join(OUT_DIR, f"{out_name}.blend")
     glb_path = os.path.join(OUT_DIR, f"{out_name}.glb")
     bpy.ops.wm.save_as_mainfile(filepath=blend_path)
-    bpy.ops.export_scene.gltf(filepath=glb_path, export_format="GLB", use_selection=False)
+    bpy.ops.export_scene.gltf(
+        filepath=glb_path, export_format="GLB", use_selection=False
+    )
     print(f"Exported pixel-textured true 3D {blend_path} and {glb_path}")
 
 
@@ -354,53 +377,207 @@ def build_true_3d_humanoid(
     root = bpy.data.objects.new(out_name + "Root", None)
     bpy.context.collection.objects.link(root)
 
-    skin = make_pixel_material("Mat_Skin", *_shade_triplet(skin_rgb), seed=11, pattern="zombie_skin" if zombie_mode else "skin", roughness=0.68)
-    hair = make_pixel_material("Mat_Hair", *_shade_triplet(hair_rgb), seed=23, pattern="hair", roughness=0.75)
-    shirt = make_pixel_material("Mat_Shirt", *_shade_triplet(shirt_rgb), seed=37, pattern="zombie_cloth" if zombie_mode else "cloth", roughness=0.74)
-    pants = make_pixel_material("Mat_Pants", *_shade_triplet(pants_rgb), seed=53, pattern="cloth", roughness=0.78)
-    boots = make_pixel_material("Mat_Boots", *_shade_triplet(boots_rgb), seed=71, pattern="leather", roughness=0.80)
-    belt = make_pixel_material("Mat_Belt", *_shade_triplet((0.28, 0.18, 0.10)), seed=83, pattern="leather", roughness=0.70)
+    skin = make_pixel_material(
+        "Mat_Skin",
+        *_shade_triplet(skin_rgb),
+        seed=11,
+        pattern="zombie_skin" if zombie_mode else "skin",
+        roughness=0.68,
+    )
+    hair = make_pixel_material(
+        "Mat_Hair", *_shade_triplet(hair_rgb), seed=23, pattern="hair", roughness=0.75
+    )
+    shirt = make_pixel_material(
+        "Mat_Shirt",
+        *_shade_triplet(shirt_rgb),
+        seed=37,
+        pattern="zombie_cloth" if zombie_mode else "cloth",
+        roughness=0.74,
+    )
+    pants = make_pixel_material(
+        "Mat_Pants",
+        *_shade_triplet(pants_rgb),
+        seed=53,
+        pattern="cloth",
+        roughness=0.78,
+    )
+    boots = make_pixel_material(
+        "Mat_Boots",
+        *_shade_triplet(boots_rgb),
+        seed=71,
+        pattern="leather",
+        roughness=0.80,
+    )
+    belt = make_pixel_material(
+        "Mat_Belt",
+        *_shade_triplet((0.28, 0.18, 0.10)),
+        seed=83,
+        pattern="leather",
+        roughness=0.70,
+    )
     eye_w = make_flat_material("Mat_EyeW", (0.97, 0.98, 1.0), roughness=0.22)
     eye_p = make_flat_material("Mat_EyeP", eye_rgb, roughness=0.15)
 
     # Head & expressive pixel eyes
-    add_pixel_box("Head", (0.54, 0.50, 0.52), (0, 0, 0.38), skin, bevel=0.045, parent=root)
-    add_pixel_box("EyeW_L", (0.11, 0.03, 0.14), (-0.11, -0.245, 0.39), eye_w, bevel=0.004, parent=root)
-    add_pixel_box("EyeP_L", (0.065, 0.035, 0.11), (-0.095, -0.252, 0.385), eye_p, bevel=0.003, parent=root)
-    add_pixel_box("EyeW_R", (0.11, 0.03, 0.14), (0.11, -0.245, 0.39), eye_w, bevel=0.004, parent=root)
-    add_pixel_box("EyeP_R", (0.065, 0.035, 0.11), (0.095, -0.252, 0.385), eye_p, bevel=0.003, parent=root)
+    add_pixel_box(
+        "Head", (0.54, 0.50, 0.52), (0, 0, 0.38), skin, bevel=0.045, parent=root
+    )
+    add_pixel_box(
+        "EyeW_L",
+        (0.11, 0.03, 0.14),
+        (-0.11, -0.245, 0.39),
+        eye_w,
+        bevel=0.004,
+        parent=root,
+    )
+    add_pixel_box(
+        "EyeP_L",
+        (0.065, 0.035, 0.11),
+        (-0.095, -0.252, 0.385),
+        eye_p,
+        bevel=0.003,
+        parent=root,
+    )
+    add_pixel_box(
+        "EyeW_R",
+        (0.11, 0.03, 0.14),
+        (0.11, -0.245, 0.39),
+        eye_w,
+        bevel=0.004,
+        parent=root,
+    )
+    add_pixel_box(
+        "EyeP_R",
+        (0.065, 0.035, 0.11),
+        (0.095, -0.252, 0.385),
+        eye_p,
+        bevel=0.003,
+        parent=root,
+    )
 
     # Layered spiky Terraria hair with pixel strand texture
-    add_pixel_box("Hair_Crown", (0.60, 0.56, 0.18), (0, 0.01, 0.61), hair, bevel=0.035, parent=root)
-    add_pixel_box("Hair_Tuft", (0.36, 0.34, 0.12), (-0.04, -0.02, 0.71), hair, bevel=0.025, parent=root)
-    add_pixel_box("Hair_Back", (0.60, 0.16, 0.44), (0, 0.22, 0.40), hair, bevel=0.03, parent=root)
-    add_pixel_box("Hair_SideL", (0.11, 0.36, 0.34), (-0.28, 0.05, 0.42), hair, bevel=0.02, parent=root)
-    add_pixel_box("Hair_SideR", (0.11, 0.36, 0.34), (0.28, 0.05, 0.42), hair, bevel=0.02, parent=root)
-    add_pixel_box("Hair_BangL", (0.22, 0.10, 0.12), (-0.14, -0.24, 0.56), hair, bevel=0.018, parent=root)
-    add_pixel_box("Hair_BangR", (0.20, 0.10, 0.10), (0.12, -0.24, 0.57), hair, bevel=0.018, parent=root)
+    add_pixel_box(
+        "Hair_Crown",
+        (0.60, 0.56, 0.18),
+        (0, 0.01, 0.61),
+        hair,
+        bevel=0.035,
+        parent=root,
+    )
+    add_pixel_box(
+        "Hair_Tuft",
+        (0.36, 0.34, 0.12),
+        (-0.04, -0.02, 0.71),
+        hair,
+        bevel=0.025,
+        parent=root,
+    )
+    add_pixel_box(
+        "Hair_Back", (0.60, 0.16, 0.44), (0, 0.22, 0.40), hair, bevel=0.03, parent=root
+    )
+    add_pixel_box(
+        "Hair_SideL",
+        (0.11, 0.36, 0.34),
+        (-0.28, 0.05, 0.42),
+        hair,
+        bevel=0.02,
+        parent=root,
+    )
+    add_pixel_box(
+        "Hair_SideR",
+        (0.11, 0.36, 0.34),
+        (0.28, 0.05, 0.42),
+        hair,
+        bevel=0.02,
+        parent=root,
+    )
+    add_pixel_box(
+        "Hair_BangL",
+        (0.22, 0.10, 0.12),
+        (-0.14, -0.24, 0.56),
+        hair,
+        bevel=0.018,
+        parent=root,
+    )
+    add_pixel_box(
+        "Hair_BangR",
+        (0.20, 0.10, 0.10),
+        (0.12, -0.24, 0.57),
+        hair,
+        bevel=0.018,
+        parent=root,
+    )
 
     # Torso & belt
-    add_pixel_box("Torso", (0.48, 0.30, 0.50), (0, 0, -0.18), shirt, bevel=0.03, parent=root)
-    add_pixel_box("Belt", (0.51, 0.33, 0.09), (0, 0, -0.38), belt, bevel=0.012, parent=root)
+    add_pixel_box(
+        "Torso", (0.48, 0.30, 0.50), (0, 0, -0.18), shirt, bevel=0.03, parent=root
+    )
+    add_pixel_box(
+        "Belt", (0.51, 0.33, 0.09), (0, 0, -0.38), belt, bevel=0.012, parent=root
+    )
 
     # Arms
     for sx in (-1, 1):
         if zombie_mode:
-            add_pixel_box(f"Sleeve_{sx}", (0.20, 0.22, 0.20), (sx * 0.33, -0.06, -0.04), shirt, bevel=0.025, parent=root)
-            add_pixel_box(f"Hand_{sx}", (0.17, 0.44, 0.17), (sx * 0.33, -0.26, -0.04), skin, bevel=0.025, parent=root)
+            add_pixel_box(
+                f"Sleeve_{sx}",
+                (0.20, 0.22, 0.20),
+                (sx * 0.33, -0.06, -0.04),
+                shirt,
+                bevel=0.025,
+                parent=root,
+            )
+            add_pixel_box(
+                f"Hand_{sx}",
+                (0.17, 0.44, 0.17),
+                (sx * 0.33, -0.26, -0.04),
+                skin,
+                bevel=0.025,
+                parent=root,
+            )
         else:
-            add_pixel_box(f"Sleeve_{sx}", (0.20, 0.24, 0.24), (sx * 0.33, 0, -0.08), shirt, bevel=0.025, parent=root)
-            add_pixel_box(f"Hand_{sx}", (0.17, 0.20, 0.24), (sx * 0.33, 0, -0.28), skin, bevel=0.025, parent=root)
+            add_pixel_box(
+                f"Sleeve_{sx}",
+                (0.20, 0.24, 0.24),
+                (sx * 0.33, 0, -0.08),
+                shirt,
+                bevel=0.025,
+                parent=root,
+            )
+            add_pixel_box(
+                f"Hand_{sx}",
+                (0.17, 0.20, 0.24),
+                (sx * 0.33, 0, -0.28),
+                skin,
+                bevel=0.025,
+                parent=root,
+            )
 
     # Legs & boots
     for sx in (-1, 1):
-        add_pixel_box(f"Pants_{sx}", (0.22, 0.26, 0.32), (sx * 0.13, 0, -0.62), pants, bevel=0.025, parent=root)
-        add_pixel_box(f"Boot_{sx}", (0.24, 0.30, 0.20), (sx * 0.13, -0.02, -0.86), boots, bevel=0.025, parent=root)
+        add_pixel_box(
+            f"Pants_{sx}",
+            (0.22, 0.26, 0.32),
+            (sx * 0.13, 0, -0.62),
+            pants,
+            bevel=0.025,
+            parent=root,
+        )
+        add_pixel_box(
+            f"Boot_{sx}",
+            (0.24, 0.30, 0.20),
+            (sx * 0.13, -0.02, -0.86),
+            boots,
+            bevel=0.025,
+            parent=root,
+        )
 
     blend_path = os.path.join(OUT_DIR, f"{out_name}.blend")
     glb_path = os.path.join(OUT_DIR, f"{out_name}.glb")
     bpy.ops.wm.save_as_mainfile(filepath=blend_path)
-    bpy.ops.export_scene.gltf(filepath=glb_path, export_format="GLB", use_selection=False)
+    bpy.ops.export_scene.gltf(
+        filepath=glb_path, export_format="GLB", use_selection=False
+    )
     print(f"Exported pixel-textured true 3D {blend_path} and {glb_path}")
 
 

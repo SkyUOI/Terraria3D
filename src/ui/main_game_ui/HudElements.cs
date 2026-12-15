@@ -12,7 +12,9 @@ internal static class HudElements
     {
         var layer = new Control
         {
-            Name = name, Position = new Vector2(x, y), MouseFilter = Control.MouseFilterEnum.Ignore,
+            Name = name,
+            Position = new Vector2(x, y),
+            MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         parent.AddChild(layer);
         return layer;
@@ -36,8 +38,11 @@ internal static class HudElements
     {
         var icon = new TextureRect
         {
-            Name = name, Position = new Vector2(x, y), Texture = texture,
-            Size = texture?.GetSize() ?? Vector2.Zero, MouseFilter = Control.MouseFilterEnum.Ignore,
+            Name = name,
+            Position = new Vector2(x, y),
+            Texture = texture,
+            Size = texture?.GetSize() ?? Vector2.Zero,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
             TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.Scale,
@@ -50,10 +55,16 @@ internal static class HudElements
     {
         var panel = new NinePatchRect
         {
-            Name = name, Texture = LocalAssets.Image("UI/PanelBackground"),
+            Name = name,
+            Texture = LocalAssets.Image("UI/PanelBackground"),
             TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
-            Position = rect.Position, Size = rect.Size, SelfModulate = color,
-            PatchMarginLeft = 12, PatchMarginTop = 12, PatchMarginRight = 12, PatchMarginBottom = 12,
+            Position = rect.Position,
+            Size = rect.Size,
+            SelfModulate = color,
+            PatchMarginLeft = 12,
+            PatchMarginTop = 12,
+            PatchMarginRight = 12,
+            PatchMarginBottom = 12,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         parent.AddChild(panel);
@@ -65,7 +76,10 @@ internal static class HudElements
     {
         var label = new Label
         {
-            Name = name, Text = text, Position = new Vector2(x, y), MouseFilter = Control.MouseFilterEnum.Ignore,
+            Name = name,
+            Text = text,
+            Position = new Vector2(x, y),
+            MouseFilter = Control.MouseFilterEnum.Ignore,
             VerticalAlignment = VerticalAlignment.Center,
         };
         TerrariaUiKit.StyleLabel(label, size, color, outline);
@@ -78,7 +92,10 @@ internal static class HudElements
     {
         var button = new Button
         {
-            Name = name, Text = text, Flat = true, FocusMode = Control.FocusModeEnum.None,
+            Name = name,
+            Text = text,
+            Flat = true,
+            FocusMode = Control.FocusModeEnum.None,
             MouseDefaultCursorShape = Control.CursorShape.PointingHand,
         };
         button.ThemeTypeVariation = size > 23 ? "LargeHudAction" : "HudAction";
@@ -100,10 +117,16 @@ internal static class HudElements
     {
         var button = new TextureButton
         {
-            Name = name, TextureNormal = texture, TextureHover = hover, Position = new Vector2(x, y),
-            Size = texture?.GetSize() ?? Vector2.Zero, IgnoreTextureSize = true,
-            TextureFilter = CanvasItem.TextureFilterEnum.Nearest, StretchMode = TextureButton.StretchModeEnum.Scale,
-            FocusMode = Control.FocusModeEnum.None, MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+            Name = name,
+            TextureNormal = texture,
+            TextureHover = hover,
+            Position = new Vector2(x, y),
+            Size = texture?.GetSize() ?? Vector2.Zero,
+            IgnoreTextureSize = true,
+            TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+            StretchMode = TextureButton.StretchModeEnum.Scale,
+            FocusMode = Control.FocusModeEnum.None,
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
         };
         button.Pressed += action;
         parent.AddChild(button);

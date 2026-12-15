@@ -144,35 +144,35 @@ internal static class BlockPalette
 
             using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
             for (int y = 0; y < pixels; y++)
-            for (int x = 0; x < pixels; x++)
-            {
-                var pixel = new Color(color);
-                float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
-                pixel = new Color(pixel.R + variation, pixel.G + variation, pixel.B + variation);
-                if (source != null)
-                    pixel = Sample(source, x + 18, y + 18, pixel);
-                if (id == "Leaves")
-                    pixel = new Color("224a29").Lerp(new Color("73b840"), Mathf.Clamp(pixel.G, 0f, 1f));
-                var side = pixel;
-                var top = pixel;
-                var bottom = pixel;
-                if (id == "Grass")
+                for (int x = 0; x < pixels; x++)
                 {
-                    bottom = atlas.GetPixel(x, y);
-                    top = new Color(color).Lightened((variation + 0.1f) * 0.6f);
-                    side = y <= 3 + (x * 7 % 3) ? top : bottom;
+                    var pixel = new Color(color);
+                    float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
+                    pixel = new Color(pixel.R + variation, pixel.G + variation, pixel.B + variation);
                     if (source != null)
+                        pixel = Sample(source, x + 18, y + 18, pixel);
+                    if (id == "Leaves")
+                        pixel = new Color("224a29").Lerp(new Color("73b840"), Mathf.Clamp(pixel.G, 0f, 1f));
+                    var side = pixel;
+                    var top = pixel;
+                    var bottom = pixel;
+                    if (id == "Grass")
                     {
-                        side = Sample(source, x + 18, y, side);
-                        var sample = Sample(source, x + 144, y + 234, top);
-                        top = GrassColor(sample, variation);
-                        if (side.G > side.R * 1.2f) side = GrassColor(side, variation);
+                        bottom = atlas.GetPixel(x, y);
+                        top = new Color(color).Lightened((variation + 0.1f) * 0.6f);
+                        side = y <= 3 + (x * 7 % 3) ? top : bottom;
+                        if (source != null)
+                        {
+                            side = Sample(source, x + 18, y, side);
+                            var sample = Sample(source, x + 144, y + 234, top);
+                            top = GrassColor(sample, variation);
+                            if (side.G > side.R * 1.2f) side = GrassColor(side, variation);
+                        }
                     }
+                    atlas.SetPixel(x, row * pixels + y, side);
+                    atlas.SetPixel(x + pixels, row * pixels + y, top);
+                    atlas.SetPixel(x + 2 * pixels, row * pixels + y, bottom);
                 }
-                atlas.SetPixel(x, row * pixels + y, side);
-                atlas.SetPixel(x + pixels, row * pixels + y, top);
-                atlas.SetPixel(x + 2 * pixels, row * pixels + y, bottom);
-            }
         }
         FillExtraAtlasRows(atlas, pixels);
         FillPostAtlasRows(atlas, pixels);
@@ -292,34 +292,34 @@ internal static class BlockPalette
             var fallback = new Color(color);
             bool grass = id is "HallowedGrass" or "CorruptGrass" or "CrimsonGrass";
             for (int y = 0; y < pixels; y++)
-            for (int x = 0; x < pixels; x++)
-            {
-                float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
-                Color side, top, bottom;
-                if (grass)
+                for (int x = 0; x < pixels; x++)
                 {
-                    bottom = atlas.GetPixel(x, y); // Dirt row 0 side texture
-                    top = fallback;
-                    if (source != null)
-                        top = Sample(source, x + 144, y + 234, top);
-                    top = new Color(top.R + variation, top.G + variation, top.B + variation);
-                    side = y <= 3 + (x * 7 % 3) ? top : bottom;
-                    if (source != null)
-                        side = Sample(source, x + 18, y, side);
+                    float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
+                    Color side, top, bottom;
+                    if (grass)
+                    {
+                        bottom = atlas.GetPixel(x, y); // Dirt row 0 side texture
+                        top = fallback;
+                        if (source != null)
+                            top = Sample(source, x + 144, y + 234, top);
+                        top = new Color(top.R + variation, top.G + variation, top.B + variation);
+                        side = y <= 3 + (x * 7 % 3) ? top : bottom;
+                        if (source != null)
+                            side = Sample(source, x + 18, y, side);
+                    }
+                    else
+                    {
+                        var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
+                        if (source != null)
+                            pixel = Sample(source, x + 18, y + 18, pixel);
+                        side = pixel;
+                        top = pixel;
+                        bottom = pixel;
+                    }
+                    atlas.SetPixel(x, row * pixels + y, side);
+                    atlas.SetPixel(x + pixels, row * pixels + y, top);
+                    atlas.SetPixel(x + 2 * pixels, row * pixels + y, bottom);
                 }
-                else
-                {
-                    var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
-                    if (source != null)
-                        pixel = Sample(source, x + 18, y + 18, pixel);
-                    side = pixel;
-                    top = pixel;
-                    bottom = pixel;
-                }
-                atlas.SetPixel(x, row * pixels + y, side);
-                atlas.SetPixel(x + pixels, row * pixels + y, top);
-                atlas.SetPixel(x + 2 * pixels, row * pixels + y, bottom);
-            }
         }
     }
 
@@ -334,48 +334,48 @@ internal static class BlockPalette
             {
                 var fallback = new Color(extra.Color);
                 for (int y = 0; y < pixels; y++)
-                for (int x = 0; x < pixels; x++)
-                {
-                    float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
-                    var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
-                    if (source != null)
+                    for (int x = 0; x < pixels; x++)
                     {
-                        int sx = extra.SourceCol * 18 + x;
-                        // Use the vanilla platform frame's wood interior with one dark plank seam
-                        // per 8 pixels instead of repeating its outer outline across the tile.
-                        int sy = (y % 8) switch
+                        float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
+                        var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
+                        if (source != null)
                         {
-                            0 => 0,      // dark plank seam
-                            1 or 2 => 2, // light plank face
-                            3 => 3,
-                            4 or 5 => 4, // medium wood grain
-                            6 => 5,
-                            _ => 2,
-                        };
-                        if (sx < source.GetWidth() && sy < source.GetHeight())
-                        {
-                            var sample = source.GetPixel(sx, sy);
-                            if (sample.A >= 0.5f) pixel = sample;
+                            int sx = extra.SourceCol * 18 + x;
+                            // Use the vanilla platform frame's wood interior with one dark plank seam
+                            // per 8 pixels instead of repeating its outer outline across the tile.
+                            int sy = (y % 8) switch
+                            {
+                                0 => 0,      // dark plank seam
+                                1 or 2 => 2, // light plank face
+                                3 => 3,
+                                4 or 5 => 4, // medium wood grain
+                                6 => 5,
+                                _ => 2,
+                            };
+                            if (sx < source.GetWidth() && sy < source.GetHeight())
+                            {
+                                var sample = source.GetPixel(sx, sy);
+                                if (sample.A >= 0.5f) pixel = sample;
+                            }
                         }
+                        atlas.SetPixel(x, row * pixels + y, pixel);
                     }
-                    atlas.SetPixel(x, row * pixels + y, pixel);
-                }
             }
             else
             {
                 for (int col = 0; col < 3; col++)
-                for (int y = 0; y < pixels; y++)
-                for (int x = 0; x < pixels; x++)
-                    atlas.SetPixel(col * pixels + x, row * pixels + y, new Color(0, 0, 0, 0));
+                    for (int y = 0; y < pixels; y++)
+                        for (int x = 0; x < pixels; x++)
+                            atlas.SetPixel(col * pixels + x, row * pixels + y, new Color(0, 0, 0, 0));
                 if (source == null) continue;
                 for (int y = 0; y < pixels; y++)
-                for (int x = 0; x < pixels; x++)
-                {
-                    int sx = extra.SourceCol * 18 + x;
-                    int sy = Mathf.Min(19, y * 20 / pixels);
-                    if (sx >= source.GetWidth() || sy >= source.GetHeight()) continue;
-                    atlas.SetPixel(x, row * pixels + y, source.GetPixel(sx, sy));
-                }
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        int sx = extra.SourceCol * 18 + x;
+                        int sy = Mathf.Min(19, y * 20 / pixels);
+                        if (sx >= source.GetWidth() || sy >= source.GetHeight()) continue;
+                        atlas.SetPixel(x, row * pixels + y, source.GetPixel(sx, sy));
+                    }
             }
         }
     }

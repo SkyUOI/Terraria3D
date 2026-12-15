@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://dvsvpmo04qwah"
+path="res://.godot/imported/Death_Text.fnt-77ce15c71f9a37230fd8e3a5e36650a0.fontdata"
+
+[deps]
+
+source_file="res://resources/fonts/Death_Text.fnt"
+dest_files=["res://.godot/imported/Death_Text.fnt-77ce15c71f9a37230fd8e3a5e36650a0.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

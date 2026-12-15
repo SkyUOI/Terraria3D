@@ -231,17 +231,25 @@ public partial class MainGameUi
         var panel = new NinePatchRect
         {
             TextureFilter = TextureFilterEnum.Nearest,
-            Texture = LocalAssets.Image("UI/PanelBackground"), MouseFilter = MouseFilterEnum.Ignore,
-            Modulate = new Color("1d416cf5"), PatchMarginLeft = 12, PatchMarginRight = 12,
-            PatchMarginTop = 12, PatchMarginBottom = 12,
+            Texture = LocalAssets.Image("UI/PanelBackground"),
+            MouseFilter = MouseFilterEnum.Ignore,
+            Modulate = new Color("1d416cf5"),
+            PatchMarginLeft = 12,
+            PatchMarginRight = 12,
+            PatchMarginTop = 12,
+            PatchMarginBottom = 12,
         };
         _recipePanel.AddChild(panel);
         panel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         Caption(_recipePanel, "Title", Ui(25), 10, 0, 20);
         _search = new LineEdit
         {
-            Name = "RecipeSearch", PlaceholderText = Tr("Main.Terraria3D.UI.SearchName"), ClearButtonEnabled = true,
-            Position = new Vector2(86, 6), Size = new Vector2(328, 32), MaxLength = 48,
+            Name = "RecipeSearch",
+            PlaceholderText = Tr("Main.Terraria3D.UI.SearchName"),
+            ClearButtonEnabled = true,
+            Position = new Vector2(86, 6),
+            Size = new Vector2(328, 32),
+            MaxLength = 48,
         };
         TerrariaUiKit.StyleLineEdit(_search, 16);
         _recipePanel.AddChild(_search);

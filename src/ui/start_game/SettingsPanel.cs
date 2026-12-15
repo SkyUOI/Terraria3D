@@ -55,13 +55,28 @@ public partial class SettingsPanel : Control
         if (soundSlider != null)
             soundSlider.Value = StartGame.GetSoundVolume() * 100.0;
 
+        if (Find<TabContainer>("TabContainer") is { } tabs)
+        {
+            // Give translated tab titles and language names the full panel width.
+            var content = tabs.GetParent<VBoxContainer>();
+            content.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect, LayoutPresetMode.Minsize, 18);
+            tabs.SizeFlagsVertical = SizeFlags.ExpandFill;
+            tabs.SetTabTitle(0, "Legacy.LegacyMenu.63");
+            tabs.SetTabTitle(1, "Legacy.LegacyMenu.65");
+            tabs.SetTabTitle(2, "Legacy.LegacyMenu.66");
+            tabs.SetTabTitle(3, "Legacy.LegacyMenu.103");
+        }
+        if (Find<Label>("LanguageLabel") is { } label) label.Text = "Legacy.LegacyMenu.103";
         var langOption = Find<OptionButton>("LanguageOption");
         if (langOption != null)
         {
-            langOption.AddItem(Tr("Main.Terraria3D.Settings.LanguageEnglish"), 0);
-            langOption.SetItemMetadata(0, "en-US");
-            langOption.AddItem(Tr("Main.Terraria3D.Settings.LanguageChinese"), 1);
-            langOption.SetItemMetadata(1, "zh-Hans");
+            langOption.Clear();
+            foreach (var (code, name) in GameSettings.Languages)
+            {
+                if (!GameSettings.Available(code)) continue;
+                langOption.AddItem(name);
+                langOption.SetItemMetadata(langOption.ItemCount - 1, code);
+            }
             var currentLang = StartGame.GetLanguage();
             for (int i = 0; i < langOption.ItemCount; i++)
             {
@@ -194,10 +209,10 @@ public partial class SettingsPanel : Control
     }
 
     /// <summary>
-    /// Find a child node by name (non-recursive, not owned). Matches GDScript's find_child().
+    /// Settings controls are nested inside tab containers.
     /// </summary>
     private T Find<T>(string name) where T : class
     {
-        return FindChild(name, false, false) as T;
+        return FindChild(name, true, false) as T;
     }
 }

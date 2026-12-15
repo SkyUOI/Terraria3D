@@ -4,6 +4,7 @@ using System.Text.Json;
 using Godot;
 using System;
 using Terraria3D.achievements;
+using Terraria3D.entities.bosses;
 using System.Text.Json.Serialization;
 using System.Linq;
 using System.Threading.Tasks;
@@ -77,6 +78,11 @@ public partial class Main : Node3D
     static string _worldPath = "Test";
     public static string SelectedWorldName { get; set; } = string.Empty;
     public string WorldName { get; set; }
+    public uint WorldSeed { get; private set; }
+    public void SetWorldSeed(uint seed) => WorldSeed = seed;
+    public string WorldDifficulty { get; set; } = "Classic";
+    public void SetWorldDifficulty(string difficulty) => WorldDifficulty = string.IsNullOrEmpty(difficulty) ? "Classic" : difficulty;
+    public bool IsExpertOrMaster => WorldDifficulty is "Expert" or "Master";
     [Export]
     public MainGameUi MainGameUi { get; set; }
     public RandomNumberGenerator WorldRandom;
@@ -187,6 +193,8 @@ public partial class Main : Node3D
         EnsureStarterTreasureChest();
         EnsureFloatingIslandChest();
         EnsureStructureDecorations();
+        RefreshPlanteraBulbs();
+        RefreshCelestialPillars();
         Persistence.ApplyNpcStates(this);
         MainGameUi.InventoryUI.Player = Player;
         MainGameUi.BindWorldSystems(_cycle, WorldEvents);
@@ -288,7 +296,8 @@ public partial class Main : Node3D
         if (!existingChests.Contains("Dungeon"))
         {
             AddStructureChest("Dungeon", new Vector3I(dcx + 3, dTop - 15, dcz + 2),
-                ("MagicMirror", 1), ("GoldCoin", 5), ("Torch", 10), ("LesserHealingPotion", 5));
+                ("MagicMirror", 1), ("GoldCoin", 5), ("Torch", 10), ("LesserHealingPotion", 5),
+                ("Bone", 30), ("Ruby", 2));
             AddStructureTorch(new Vector3I(dcx - 4, dTop - 14, dcz - 3));
             AddStructureTorch(new Vector3I(dcx + 4, dTop - 14, dcz + 3));
             AddStructureTorch(new Vector3I(dcx - 1, dTop - 39, dcz));
@@ -299,7 +308,8 @@ public partial class Main : Node3D
         if (!existingChests.Contains("JungleTemple"))
         {
             AddStructureChest("JungleTemple", new Vector3I(tcx + 2, tTop - 12, tcz + 2),
-                ("DiamondStaff", 1), ("GoldBar", 5), ("GoldCoin", 8), ("Torch", 12), ("LesserHealingPotion", 6));
+                ("DiamondStaff", 1), ("GoldBar", 5), ("GoldCoin", 8), ("Torch", 12), ("LesserHealingPotion", 6),
+                ("Stinger", 2), ("Hive", 5), ("BottledHoney", 1), ("LihzahrdPowerCell", 1));
             AddStructureTorch(new Vector3I(tcx - 3, tTop - 11, tcz - 3));
             AddStructureTorch(new Vector3I(tcx + 3, tTop - 11, tcz - 3));
             AddStructureTorch(new Vector3I(tcx - 3, tTop - 11, tcz + 3));
@@ -310,20 +320,128 @@ public partial class Main : Node3D
         if (!existingChests.Contains("Shadow"))
         {
             AddStructureChest("Shadow", new Vector3I(ccx, cTop - 36, ccz),
-                ("NightsEdge", 1), ("ShadowOrb", 1), ("GoldCoin", 6), ("Obsidian", 10), ("Torch", 8), ("LesserHealingPotion", 4));
+                ("NightsEdge", 1), ("ShadowOrb", 1), ("GoldCoin", 6), ("Obsidian", 10), ("Torch", 8), ("LesserHealingPotion", 4),
+                ("Ruby", 1));
             AddStructureTorch(new Vector3I(ccx - 1, cTop - 35, ccz));
             AddStructureTorch(new Vector3I(ccx + 1, cTop - 35, ccz));
         }
+        AddStructureStationIfMissing("DemonAltar", new Vector3I(ccx + 2, cTop - 36, ccz));
 
         int crTop = WorldFeatures.CrimsonSurfaceY;
         int crcx = WorldFeatures.CrimsonCenterX, crcz = WorldFeatures.CrimsonCenterZ;
         if (!existingChests.Contains("Crimson"))
         {
             AddStructureChest("Crimson", new Vector3I(crcx, crTop - 30, crcz),
-                ("LifeCrystal", 1), ("GoldCoin", 6), ("Torch", 8), ("LesserHealingPotion", 4));
+                ("LifeCrystal", 1), ("GoldCoin", 6), ("Torch", 8), ("LesserHealingPotion", 4),
+                ("Ruby", 1));
             AddStructureTorch(new Vector3I(crcx - 1, crTop - 29, crcz));
             AddStructureTorch(new Vector3I(crcx + 1, crTop - 29, crcz));
         }
+        AddStructureStationIfMissing("DemonAltar", new Vector3I(crcx + 2, crTop - 30, crcz));
+    }
+
+    /// <summary>
+    /// Spawn Plantera's Bulbs in the Underground Jungle once all three mechanical bosses
+    /// have been defeated. Broken bulb ids persist in world_state.json so they do not respawn.
+    /// </summary>
+    public void MarkBossDefeated(string bossId) => Persistence.MarkBossDefeated(bossId);
+    public bool IsBossDefeated(string bossId) => Persistence.DefeatedBosses.Contains(bossId);
+    public bool IsPlanteraBulbBroken(string bulbId) => Persistence.IsPlanteraBulbBroken(bulbId);
+
+    public void RefreshPlanteraBulbs()
+    {
+        if (Terrain == null || Persistence.DefeatedBosses.Contains("Plantera")) return;
+        bool mechsDefeated = Persistence.DefeatedBosses.Contains("TheDestroyer") &&
+            Persistence.DefeatedBosses.Contains("TheTwins") &&
+            Persistence.DefeatedBosses.Contains("SkeletronPrime");
+        if (!mechsDefeated) return;
+        var existing = new HashSet<string>();
+        foreach (Node node in GetTree().GetNodesInGroup("plantera_bulb"))
+            if (GodotObject.IsInstanceValid(node)) existing.Add(node.Name);
+        int tcx = WorldFeatures.TempleCenterX, tcz = WorldFeatures.TempleCenterZ;
+        (int dx, int dz)[] offsets = [(-7, 7), (8, -5), (6, 9)];
+        foreach (var (dx, dz) in offsets)
+        {
+            int x = tcx + dx, z = tcz + dz;
+            string bulbId = $"{x}_{z}";
+            string nodeName = $"PlanteraBulb_{bulbId}";
+            if (existing.Contains(nodeName) || Persistence.IsPlanteraBulbBroken(bulbId)) continue;
+            int surface = BiomeDetector.GetSurfaceHeight(x, z);
+            AddChild(new entities.bosses.PlanteraBulb
+            {
+                Name = nodeName,
+                BulbId = bulbId,
+                Position = Terrain.ToGlobal(new Vector3(x + 0.5f, surface + 1, z + 0.5f)),
+            });
+        }
+    }
+
+    /// <summary>
+    /// Spawn the four vanilla Celestial Pillars at world sites after the Lunatic Cultist
+    /// has been defeated. Pillars already defeated in this world stay gone across reloads.
+    /// </summary>
+    public void RefreshCelestialPillars()
+    {
+        if (Terrain == null || SpawnManager == null) return;
+        if (!Persistence.DefeatedBosses.Contains("LunaticCultist")) return;
+        if (Persistence.DefeatedBosses.Contains("MoonLord")) return;
+        var existing = new HashSet<string>();
+        foreach (Node node in GetTree().GetNodesInGroup("boss"))
+        {
+            if (node is entities.bosses.Boss boss && BossCatalog.IsCelestialPillar(boss.TypeId) &&
+                !boss.IsDead && !boss.IsQueuedForDeletion())
+                existing.Add(boss.TypeId);
+        }
+        (int X, int Z)[] sites = [(44, -28), (-44, -28), (-44, 28), (44, 28)];
+        bool anyMissing = false;
+        for (int i = 0; i < BossCatalog.CelestialPillarTypes.Length; i++)
+        {
+            string typeId = BossCatalog.CelestialPillarTypes[i];
+            if (Persistence.DefeatedBosses.Contains(typeId)) continue;
+            anyMissing = true;
+            if (existing.Contains(typeId)) continue;
+            int x = sites[i].X, z = sites[i].Z;
+            int surface = BiomeDetector.GetSurfaceHeight(x, z);
+            Vector3 worldPos = Terrain.ToGlobal(new Vector3(x + 0.5f, surface + 12f, z + 0.5f));
+            SpawnManager.SpawnBossAt(typeId, worldPos);
+        }
+        if (!anyMissing)
+            StartMoonLordCountdown();
+    }
+
+    public void NotifyLunarEnemyKilled(string pillarOrEnemyTypeId)
+    {
+        if (string.IsNullOrEmpty(pillarOrEnemyTypeId)) return;
+        string pillarType = BossCatalog.PillarForEnemyType(pillarOrEnemyTypeId) ?? pillarOrEnemyTypeId;
+        if (!BossCatalog.IsCelestialPillar(pillarType)) return;
+        foreach (Node node in GetTree().GetNodesInGroup("boss"))
+        {
+            if (node is entities.bosses.Boss boss && boss.TypeId == pillarType && !boss.IsDead && !boss.IsQueuedForDeletion())
+            {
+                boss.DepletePillarShield(1);
+                return;
+            }
+        }
+    }
+
+    public void NotifyCelestialPillarDefeated(string pillarType)
+    {
+        if (!BossCatalog.IsCelestialPillar(pillarType)) return;
+        foreach (string typeId in BossCatalog.CelestialPillarTypes)
+            if (!Persistence.DefeatedBosses.Contains(typeId)) return;
+        StartMoonLordCountdown();
+    }
+
+    public void StartMoonLordCountdown()
+    {
+        if (Persistence.DefeatedBosses.Contains("MoonLord") || SpawnManager == null) return;
+        foreach (Node node in GetTree().GetNodesInGroup("boss"))
+            if (node is entities.bosses.Boss boss && boss.TypeId == "MoonLord" &&
+                !boss.IsDead && !boss.IsQueuedForDeletion())
+                return;
+        if (SpawnManager.HasPendingBossSpawn && SpawnManager.PendingBossType == "MoonLord") return;
+        SpawnManager.ScheduleBossSpawn("MoonLord", 60f);
+        GD.Print("[World] The celestial pillars have fallen. Impending doom approaches...");
     }
 
     private void AddStructureChest(string chestKey, Vector3I voxelPos, params (string ItemId, int Amount)[] items)
@@ -337,6 +455,23 @@ public partial class Main : Node3D
         foreach (var (itemId, amount) in items)
             chest.AddItem(itemId, amount);
         AddChild(chest);
+    }
+
+    private void AddStructureStationIfMissing(string stationId, Vector3I voxelPos)
+    {
+        if (Terrain == null) return;
+        foreach (Node node in GetTree().GetNodesInGroup("placed_station"))
+        {
+            if (node is PlacedStation st && GodotObject.IsInstanceValid(st) &&
+                st.StationId == stationId && st.VoxelPos == voxelPos)
+                return;
+        }
+        AddChild(new PlacedStation
+        {
+            StationId = stationId,
+            VoxelPos = voxelPos,
+            Position = Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f)),
+        });
     }
 
     private void AddStructureTorch(Vector3I voxelPos)

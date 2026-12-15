@@ -134,7 +134,10 @@ public partial class MainGameUi
         {
             Texture = LocalAssets.Image("UI/PanelBackground"),
             MouseFilter = MouseFilterEnum.Ignore,
-            PatchMarginLeft = 12, PatchMarginRight = 12, PatchMarginTop = 12, PatchMarginBottom = 12,
+            PatchMarginLeft = 12,
+            PatchMarginRight = 12,
+            PatchMarginTop = 12,
+            PatchMarginBottom = 12,
             Modulate = new Color("101735dc"),
         };
         _buffTooltip.AddChild(tipBg);
@@ -259,9 +262,21 @@ public partial class MainGameUi
             "Skeletron" => "NPCs.NPCName.SkeletronHead",
             "WallOfFlesh" => "NPCs.NPCName.WallofFlesh",
             "MoonLord" => "NPCs.NPCName.MoonLordHead",
-            _ => string.Empty,
+            "BrainOfCthulhu" => "Main.Terraria3D.NPCName.BrainOfCthulhu",
+            "QueenBee" => "Main.Terraria3D.NPCName.QueenBee",
+            "Retinazer" => "Main.Terraria3D.NPCName.Retinazer",
+            "Spazmatism" => "Main.Terraria3D.NPCName.Spazmatism",
+            "TheDestroyer" => "Main.Terraria3D.NPCName.TheDestroyer",
+            "SkeletronPrime" => "Main.Terraria3D.NPCName.SkeletronPrime",
+            "Plantera" => "Main.Terraria3D.NPCName.Plantera",
+            "Golem" => "Main.Terraria3D.NPCName.Golem",
+            "LunaticCultist" => "Main.Terraria3D.NPCName.LunaticCultist",
+            "SolarPillar" => "NPCs.NPCName.LunarTowerSolar",
+            "VortexPillar" => "NPCs.NPCName.LunarTowerVortex",
+            "NebulaPillar" => "NPCs.NPCName.LunarTowerNebula",
+            "StardustPillar" => "NPCs.NPCName.LunarTowerStardust",
+            _ => $"Main.Terraria3D.NPCName.{typeId}",
         };
-        if (key.Length == 0) return typeId;
         string text = Tr(key);
         return text == key ? typeId : text;
     }

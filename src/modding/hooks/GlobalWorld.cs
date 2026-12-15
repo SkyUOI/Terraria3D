@@ -14,15 +14,18 @@ public class GlobalWorld
     /// the voxel buffer directly to add structures, ores, etc.
     /// </summary>
     public virtual void ModifyChunk(
-        VoxelBuffer buffer, Vector3I originInVoxels, int lod) { }
+        VoxelBuffer buffer, Vector3I originInVoxels, int lod)
+    { }
 
     /// <summary>Called when a block is placed by a player.</summary>
     public virtual void OnBlockPlaced(
-        string blockId, Vector3I voxelPos, Player player) { }
+        string blockId, Vector3I voxelPos, Player player)
+    { }
 
     /// <summary>Called when a block is broken by a player.</summary>
     public virtual void OnBlockBroken(
-        string blockId, Vector3I voxelPos, Player player) { }
+        string blockId, Vector3I voxelPos, Player player)
+    { }
 
     /// <summary>
     /// Called to determine if a block can be placed at a position.

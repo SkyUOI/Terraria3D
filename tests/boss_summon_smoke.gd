@@ -31,10 +31,10 @@ func _physics_process(_delta):
 	return false
 
 func run_checks():
-	# 1. Craft SuspiciousLookingEye from 6 Gel
-	player.GiveItem("Gel", 6)
+	# 1. Craft SuspiciousLookingEye from vanilla 6 Lens
+	player.GiveItem("Lens", 6)
 	if not player.CraftItem("SuspiciousLookingEye"):
-		return fail("Failed to craft SuspiciousLookingEye from 6 Gel.")
+		return fail("Failed to craft SuspiciousLookingEye from 6 Lens.")
 	if player.CountInventoryItem("SuspiciousLookingEye") != 1:
 		return fail("Expected 1 SuspiciousLookingEye in inventory.")
 

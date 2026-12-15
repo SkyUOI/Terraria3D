@@ -18,6 +18,10 @@ public partial class PlacedStation : Node3D
     {
         "Furnace" => "station_furnace",
         "IronAnvil" => "station_ironanvil",
+        "DemonAltar" => "station_demonaltar",
+        "MythrilAnvil" => "station_mythrilanvil",
+        "OrichalcumAnvil" => "station_orichalcumanvil",
+        "LunarCraftingStation" => "station_lunarcraftingstation",
         _ => "station_workbench",
     };
 
@@ -26,7 +30,8 @@ public partial class PlacedStation : Node3D
         base._Ready();
         AddToGroup("placed_station");
 
-        var scene = GD.Load<PackedScene>($"res://resources/model/{ModelKey}.glb");
+        string modelPath = $"res://src/furniture/{ModelKey}.glb";
+        var scene = ResourceLoader.Exists(modelPath) ? GD.Load<PackedScene>(modelPath) : null;
         if (scene != null)
         {
             var model = scene.Instantiate<Node3D>();
@@ -35,31 +40,11 @@ public partial class PlacedStation : Node3D
         }
         else
         {
-            (float w, float h) = StationId switch
-            {
-                "Furnace" => (0.95f, 0.85f),
-                "IronAnvil" => (0.85f, 0.52f),
-                _ => (0.92f, 0.58f),
-            };
-            var quad = new MeshInstance3D
-            {
-                Name = "StationFallbackSprite",
-                Position = new Vector3(0f, h * 0.5f, 0f),
-                Mesh = new QuadMesh { Size = new Vector2(w, h) },
-            };
-            var tex = ItemArt.Icon(StationId);
-            if (tex != null)
-            {
-                quad.MaterialOverride = new StandardMaterial3D
-                {
-                    AlbedoTexture = tex,
-                    TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
-                    Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
-                    AlphaScissorThreshold = 0.5f,
-                    BillboardMode = BaseMaterial3D.BillboardModeEnum.FixedY,
-                };
-            }
-            AddChild(quad);
+            // Procedural 3D station for stations without a Blender model (Demon Altar,
+            // Lunar Crafting Station, Mythril Anvil, ...).
+            var model = new Node3D { Name = "StationModel" };
+            AddChild(model);
+            BuildProceduralStationModel(model);
         }
 
         if (StationId == "Furnace")
@@ -75,6 +60,113 @@ public partial class PlacedStation : Node3D
             });
         }
         CallDeferred(nameof(FacePlayerOnSpawn));
+    }
+
+    private void BuildProceduralStationModel(Node3D root)
+    {
+        static StandardMaterial3D Mat(Color albedo, float roughness = 0.72f, Color? emission = null)
+        {
+            var mat = new StandardMaterial3D { AlbedoColor = albedo, Roughness = roughness };
+            if (emission is { } e)
+            {
+                mat.EmissionEnabled = true;
+                mat.Emission = e;
+                mat.EmissionEnergyMultiplier = 1.6f;
+            }
+            return mat;
+        }
+        static void Box(Node3D parent, string name, Vector3 size, Vector3 pos, Material mat)
+        {
+            parent.AddChild(new MeshInstance3D
+            {
+                Name = name,
+                Position = pos,
+                Mesh = new BoxMesh { Size = size },
+                MaterialOverride = mat,
+            });
+        }
+        switch (StationId)
+        {
+            case "DemonAltar":
+                {
+                    var stone = Mat(new Color(0.20f, 0.17f, 0.25f), 0.86f);
+                    var trim = Mat(new Color(0.34f, 0.25f, 0.42f), 0.75f);
+                    var glow = Mat(new Color(0.62f, 0.30f, 0.95f), 0.35f, new Color(0.55f, 0.25f, 0.95f));
+                    Box(root, "AltarBase", new Vector3(1.45f, 0.26f, 0.86f), new Vector3(0f, 0.13f, 0f), stone);
+                    Box(root, "AltarWaist", new Vector3(0.88f, 0.34f, 0.58f), new Vector3(0f, 0.43f, 0f), trim);
+                    Box(root, "AltarTop", new Vector3(1.20f, 0.14f, 0.70f), new Vector3(0f, 0.67f, 0f), stone);
+                    foreach (float sx in new[] { -0.58f, 0.58f })
+                        foreach (float sz in new[] { -0.30f, 0.30f })
+                            Box(root, "AltarPillar", new Vector3(0.16f, 0.54f, 0.16f), new Vector3(sx, 0.50f, sz), trim);
+                    root.AddChild(new MeshInstance3D
+                    {
+                        Name = "AltarOrb",
+                        Position = new Vector3(0f, 0.98f, 0f),
+                        Mesh = new SphereMesh { Radius = 0.20f, Height = 0.40f },
+                        MaterialOverride = glow,
+                        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    });
+                    root.AddChild(new OmniLight3D
+                    {
+                        Name = "AltarGlow",
+                        Position = new Vector3(0f, 1.0f, 0f),
+                        LightColor = new Color(0.62f, 0.30f, 0.95f),
+                        LightEnergy = 1.5f,
+                        OmniRange = 5.5f,
+                        ShadowEnabled = false,
+                    });
+                    break;
+                }
+            case "LunarCraftingStation":
+                {
+                    var baseMat = Mat(new Color(0.12f, 0.14f, 0.24f), 0.55f);
+                    var gold = Mat(new Color(0.85f, 0.68f, 0.28f), 0.35f, new Color(0.55f, 0.40f, 0.10f));
+                    var star = Mat(new Color(0.55f, 0.80f, 1.0f), 0.25f, new Color(0.40f, 0.70f, 1.0f));
+                    root.AddChild(new MeshInstance3D
+                    {
+                        Name = "LunarPedestal",
+                        Position = new Vector3(0f, 0.26f, 0f),
+                        Mesh = new CylinderMesh { TopRadius = 0.66f, BottomRadius = 0.78f, Height = 0.52f },
+                        MaterialOverride = baseMat,
+                    });
+                    root.AddChild(new MeshInstance3D
+                    {
+                        Name = "LunarRing",
+                        Position = new Vector3(0f, 0.88f, 0f),
+                        Rotation = new Vector3(0.3f, 0f, 0.25f),
+                        Mesh = new TorusMesh { InnerRadius = 0.36f, OuterRadius = 0.50f },
+                        MaterialOverride = gold,
+                    });
+                    root.AddChild(new MeshInstance3D
+                    {
+                        Name = "LunarStar",
+                        Position = new Vector3(0f, 0.95f, 0f),
+                        Mesh = new SphereMesh { Radius = 0.18f, Height = 0.36f },
+                        MaterialOverride = star,
+                        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    });
+                    break;
+                }
+            case "MythrilAnvil":
+            case "OrichalcumAnvil":
+                {
+                    bool orichalcum = StationId == "OrichalcumAnvil";
+                    var metal = Mat(orichalcum ? new Color(0.42f, 0.62f, 0.32f) : new Color(0.32f, 0.52f, 0.50f), 0.45f);
+                    Box(root, "AnvilBase", new Vector3(0.80f, 0.16f, 0.46f), new Vector3(0f, 0.08f, 0f), metal);
+                    Box(root, "AnvilWaist", new Vector3(0.40f, 0.34f, 0.30f), new Vector3(0f, 0.33f, 0f), metal);
+                    Box(root, "AnvilTop", new Vector3(0.95f, 0.18f, 0.42f), new Vector3(0f, 0.59f, 0f), metal);
+                    break;
+                }
+            default:
+                {
+                    var wood = Mat(new Color(0.48f, 0.33f, 0.20f), 0.82f);
+                    Box(root, "StationTop", new Vector3(0.92f, 0.12f, 0.58f), new Vector3(0f, 0.52f, 0f), wood);
+                    foreach (float sx in new[] { -0.36f, 0.36f })
+                        foreach (float sz in new[] { -0.20f, 0.20f })
+                            Box(root, "StationLeg", new Vector3(0.12f, 0.46f, 0.12f), new Vector3(sx, 0.23f, sz), wood);
+                    break;
+                }
+        }
     }
 
     private void FacePlayerOnSpawn()
@@ -140,7 +232,7 @@ public partial class PlacedChest : Node3D
         base._Ready();
         AddToGroup("placed_chest");
 
-        var scene = GD.Load<PackedScene>($"res://resources/model/{ModelKey}.glb");
+        var scene = GD.Load<PackedScene>($"res://src/furniture/{ModelKey}.glb");
         if (scene != null)
         {
             var model = scene.Instantiate<Node3D>();
@@ -302,7 +394,7 @@ public partial class PlacedHouseItem : Node3D
         base._Ready();
         AddToGroup("placed_furniture");
 
-        var scene = GD.Load<PackedScene>($"res://resources/model/{ModelKey}.glb");
+        var scene = GD.Load<PackedScene>($"res://src/furniture/{ModelKey}.glb");
         if (scene != null)
         {
             var model = scene.Instantiate<Node3D>();

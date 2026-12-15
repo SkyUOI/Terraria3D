@@ -1,4 +1,5 @@
 using Terraria3D.entities;
+using Terraria3D.entities.enemies;
 
 namespace Terraria3D.content.vanilla.entities;
 
@@ -82,65 +83,24 @@ internal static class VanillaEnemyEntities
             MaxSpawnDepth: 200,
             MaxSpawnCount: 4));
 
-        mod.AddEntity("SolarSolenian", new EntityType(
-            DisplayName: "Solar Solenian",
-            Category: EntityCategory.Enemy,
-            BaseHealth: 800,
-            Defense: 30,
-            MoveSpeed: 4.8f,
-            KnockbackResistance: 0.4f,
-            IsFlying: true,
-            ContactDamage: 90,
-            AggroRange: 45.0f,
-            SpawnBiomes: [],
-            MinSpawnDepth: 0,
-            MaxSpawnDepth: 8400,
-            MaxSpawnCount: 4));
-
-        mod.AddEntity("VortexRifleman", new EntityType(
-            DisplayName: "Vortex Rifleman",
-            Category: EntityCategory.Enemy,
-            BaseHealth: 800,
-            Defense: 40,
-            MoveSpeed: 4.5f,
-            KnockbackResistance: 0.4f,
-            IsFlying: true,
-            ContactDamage: 100,
-            AggroRange: 45.0f,
-            SpawnBiomes: [],
-            MinSpawnDepth: 0,
-            MaxSpawnDepth: 8400,
-            MaxSpawnCount: 4));
-
-        mod.AddEntity("NebulaBrain", new EntityType(
-            DisplayName: "Nebula Brain",
-            Category: EntityCategory.Enemy,
-            BaseHealth: 1300,
-            Defense: 20,
-            MoveSpeed: 3.8f,
-            KnockbackResistance: 0.5f,
-            IsFlying: true,
-            ContactDamage: 75,
-            AggroRange: 45.0f,
-            SpawnBiomes: [],
-            MinSpawnDepth: 0,
-            MaxSpawnDepth: 8400,
-            MaxSpawnCount: 4));
-
-        mod.AddEntity("StardustCellBig", new EntityType(
-            DisplayName: "Stardust Cell",
-            Category: EntityCategory.Enemy,
-            BaseHealth: 300,
-            Defense: 50,
-            MoveSpeed: 5.5f,
-            KnockbackResistance: 0.3f,
-            IsFlying: true,
-            ContactDamage: 120,
-            AggroRange: 45.0f,
-            SpawnBiomes: [],
-            MinSpawnDepth: 0,
-            MaxSpawnDepth: 8400,
-            MaxSpawnCount: 4));
+        // Celestial Pillar faction enemies (all vanilla roster variants).
+        foreach (var lunar in LunarEnemyCatalog.All)
+        {
+            mod.AddEntity(lunar.TypeId, new EntityType(
+                DisplayName: lunar.DisplayName,
+                Category: EntityCategory.Enemy,
+                BaseHealth: lunar.BaseHealth,
+                Defense: lunar.Defense,
+                MoveSpeed: lunar.MoveSpeed,
+                KnockbackResistance: lunar.KnockBackResistance,
+                IsFlying: lunar.IsFlying,
+                ContactDamage: lunar.ContactDamage,
+                AggroRange: 45.0f,
+                SpawnBiomes: [],
+                MinSpawnDepth: 0,
+                MaxSpawnDepth: 8400,
+                MaxSpawnCount: System.Math.Max(4, lunar.MaxCount + 2)));
+        }
 
         mod.AddEntity("Wraith", new EntityType(
             DisplayName: "Wraith",

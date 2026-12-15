@@ -47,6 +47,26 @@ internal static class VanillaBuffs
             Effects: new BuffEffect(DefenseBonus: 3, SpeedMultiplier: 0.075f),
             Group: "WellFed"));
 
+        // Nebula armor booster buffs (8s, stacks up to level 3; effects are driven by Player lunar armor state).
+        foreach (string family in new[] { "NebulaLife", "NebulaMana", "NebulaDamage" })
+        {
+            for (int level = 1; level <= 3; level++)
+            {
+                mod.AddBuff($"{family}{level}", new BuffData(
+                    Name: $"{family} {level}",
+                    Category: BuffCategory.Buff,
+                    DefaultDuration: 8f,
+                    DowngradeTo: level > 1 ? $"{family}{level - 1}" : null));
+            }
+        }
+
+        // Stardust armor set bonus buff (vanilla buff 187, icon Buff_187).
+        mod.AddBuff("StardustGuardian", new BuffData(
+            Name: "Stardust Guardian",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 60f,
+            Cancelable: false));
+
         // Debuffs
         mod.AddBuff("Poisoned", new BuffData(
             Name: "Poisoned",

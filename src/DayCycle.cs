@@ -29,6 +29,10 @@ public partial class DayCycle : Node
     private DirectionalLight3D _light;
     private ProceduralSkyMaterial _sky;
     private AudioStreamPlayer _day, _night;
+    private bool _audioEnabled;
+
+    /// <summary>0 = day track, 1 = night track (tracks selection even in headless runs).</summary>
+    public int ActiveMusicIndex { get; private set; }
 
     // External atmosphere overrides driven by WorldEventManager & depth layer
     public bool BloodMoonActive { get; set; }
@@ -42,6 +46,7 @@ public partial class DayCycle : Node
     {
         _light = GetNode<DirectionalLight3D>("../DirectionalLight3D");
         _sky = (ProceduralSkyMaterial)GetNode<WorldEnvironment>("../WorldEnvironment").Environment.Sky.SkyMaterial;
+        _audioEnabled = DisplayServer.GetName() != "headless";
         _day = Track("03 Overworld Day");
         _night = Track("01 Overworld Night");
         UpdateSky();
@@ -57,6 +62,20 @@ public partial class DayCycle : Node
         var player = new AudioStreamPlayer { Stream = stream, VolumeLinear = 0, Bus = "Music" };
         AddChild(player);
         return player;
+    }
+
+    public override void _ExitTree()
+    {
+        StopTrack(_day);
+        StopTrack(_night);
+        base._ExitTree();
+    }
+
+    private static void StopTrack(AudioStreamPlayer? player)
+    {
+        if (player == null || !GodotObject.IsInstanceValid(player)) return;
+        player.Stop();
+        player.Stream = null;
     }
 
     private Vector3 _influence;
@@ -106,13 +125,21 @@ public partial class DayCycle : Node
         UpdateBiome((float)delta);
         UpdateSky();
         bool playNightTrack = IsNight || BossActive || CurrentDepth >= DepthLayer.Underground;
+        ActiveMusicIndex = playNightTrack ? 1 : 0;
         Fade(_day, !playNightTrack, (float)delta);
         Fade(_night, playNightTrack, (float)delta);
     }
 
-    private static void Fade(AudioStreamPlayer player, bool active, float delta)
+    private void Fade(AudioStreamPlayer player, bool active, float delta)
     {
         if (player == null) return;
+        if (!_audioEnabled)
+        {
+            // Headless runs keep the selected track state without starting audio
+            // playbacks that can race engine shutdown.
+            player.VolumeLinear = active ? 0.45f : 0f;
+            return;
+        }
         if (active && !player.Playing) player.Play();
         player.VolumeLinear = Mathf.MoveToward(player.VolumeLinear, active ? 0.45f : 0, delta * 0.3f);
         if (!active && player.VolumeLinear < 0.0001f) player.Stop();

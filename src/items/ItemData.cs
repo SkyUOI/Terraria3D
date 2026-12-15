@@ -34,7 +34,17 @@ public record ItemType(
     int ManaBonus = 0,
     int HealthBonus = 0,
     string? BuffOnUse = null,
-    float? BuffDuration = null
+    float? BuffDuration = null,
+    float RangedDamageBonus = 0f,
+    int RangedCritBonus = 0,
+    float MagicDamageBonus = 0f,
+    int MagicCritBonus = 0,
+    float SummonDamageBonus = 0f,
+    int MaxMinionsBonus = 0,
+    int MaxTurretsBonus = 0,
+    float WhipRangeBonus = 0f,
+    float ManaCostReduction = 0f,
+    float AmmoSaveChance = 0f
 );
 
 /// <summary>

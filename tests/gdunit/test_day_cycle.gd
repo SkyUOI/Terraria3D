@@ -10,6 +10,10 @@ func _music_matches(clock: Node, index: int) -> bool:
 		and ResourceLoader.exists("res://resources/music/03 Overworld Day.ogg")
 	):
 		return true
+	if DisplayServer.get_name() == "headless":
+		# Headless audio has no listener; DayCycle keeps the track selection state
+		# without starting playback streams.
+		return clock.get_child_count() == 2 and int(clock.ActiveMusicIndex) == index
 	return (
 		clock.get_child_count() == 2
 		and clock.get_child(index).playing

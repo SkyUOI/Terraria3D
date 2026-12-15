@@ -439,14 +439,45 @@ public partial class SpawnManager : Node3D
         return count;
     }
 
+    public int CountActiveLunarEnemies(string pillarTypeId, string typeId)
+    {
+        int count = 0;
+        foreach (var entity in _activeEntities)
+        {
+            if (IsInstanceValid(entity) && !entity.IsDead &&
+                entity is enemies.LunarEnemy lunar &&
+                lunar.PillarTypeId == pillarTypeId && lunar.TypeId == typeId)
+                count++;
+        }
+        return count;
+    }
+
+    /// <summary>Deterministic vanilla weighted selection helper for the pillar roster.</summary>
+    public string SelectLunarEnemyTypeForPillar(string pillarType, int roll, int conversionRoll) =>
+        enemies.LunarEnemyCatalog.PickForPillar(pillarType, roll, conversionRoll);
+
     public enemies.LunarEnemy? SpawnLunarEnemyForPillar(Boss pillar)
     {
         if (Main?.Network?.IsClient == true || EntitiesContainer == null ||
             pillar == null || !GodotObject.IsInstanceValid(pillar))
             return null;
-        string typeId = BossCatalog.PillarEnemyType(pillar.TypeId);
-        if (string.IsNullOrEmpty(typeId) || CountActiveLunarEnemies(pillar.TypeId) >= 4)
+        if (CountActiveLunarEnemies(pillar.TypeId) >= 6)
             return null;
+
+        string typeId = string.Empty;
+        for (int attempt = 0; attempt < 8; attempt++)
+        {
+            string candidate = enemies.LunarEnemyCatalog.PickForPillar(
+                pillar.TypeId, GD.RandRange(0, int.MaxValue - 1), GD.RandRange(0, int.MaxValue - 1));
+            if (string.IsNullOrEmpty(candidate) || !enemies.LunarEnemyCatalog.TryGet(candidate, out var candidateDef))
+                continue;
+            if (CountActiveLunarEnemies(pillar.TypeId, candidate) >= candidateDef.MaxCount)
+                continue;
+            typeId = candidate;
+            break;
+        }
+        if (string.IsNullOrEmpty(typeId)) return null;
+
         float angle = (float)GD.RandRange(0, Mathf.Tau);
         float dist = (float)GD.RandRange(3.5, 7.0);
         Vector3 pos = pillar.GlobalPosition +
@@ -458,40 +489,35 @@ public partial class SpawnManager : Node3D
     {
         if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
         if (!EntityRegistry.Exists(typeId)) return null;
-        (string spriteName, int frames) = typeId switch
-        {
-            "SolarSolenian" => ("NPC_419", 17),
-            "VortexRifleman" => ("NPC_425", 13),
-            "NebulaBrain" => ("NPC_420", 6),
-            "StardustCellBig" => ("NPC_405", 4),
-            _ => ("NPC_419", 17),
-        };
+        if (!enemies.LunarEnemyCatalog.TryGet(typeId, out var definition)) return null;
+        string pillar = string.IsNullOrEmpty(pillarTypeId) ? definition.PillarTypeId : pillarTypeId;
+
         var enemy = new enemies.LunarEnemy
         {
             Name = typeId,
             TypeId = typeId,
-            PillarTypeId = pillarTypeId,
+            PillarTypeId = pillar,
             CollisionLayer = 1,
             CollisionMask = 0,
         };
         var collider = new CollisionShape3D
         {
             Name = "HitCollider",
-            Shape = new SphereShape3D { Radius = 0.75f },
+            Shape = new SphereShape3D { Radius = definition.ColliderRadius },
         };
         enemy.AddChild(collider);
         enemy.HitCollider = collider;
         var sprite = new Hd2dSprite
         {
             Name = "Hd2dSprite",
-            SpriteName = spriteName,
-            TotalFrames = frames,
+            SpriteName = definition.SpriteName,
+            TotalFrames = definition.Frames,
             IdleFrame = 0,
             WalkStartFrame = 0,
-            WalkFrameCount = frames,
+            WalkFrameCount = definition.Frames,
             AnimationFps = 10f,
-            PixelWorldSize = 0.030f,
-            BottomOffsetY = -1.15f,
+            PixelWorldSize = definition.PixelWorldSize,
+            BottomOffsetY = -LunarSpriteHeightWorld(definition) * 0.5f,
             AlwaysAnimate = true,
         };
         enemy.AddChild(sprite);
@@ -511,6 +537,14 @@ public partial class SpawnManager : Node3D
         Main?.Network?.TrackHostEntity(enemy);
         HookManager.Fire("OnSpawn", enemy);
         return enemy;
+    }
+
+    private static float LunarSpriteHeightWorld(enemies.LunarEnemyDefinition definition)
+    {
+        var raw = LocalAssets.RawImage(definition.SpriteName);
+        int rows = definition.Frames > 0 ? definition.Frames : 1;
+        int frameHeight = raw != null ? Mathf.Max(1, raw.GetHeight() / rows) : 1;
+        return frameHeight * definition.PixelWorldSize;
     }
 
     public enemies.WraithEnemy? SpawnWraith(Vector3 position)

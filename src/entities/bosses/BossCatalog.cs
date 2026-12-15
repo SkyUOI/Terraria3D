@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.entities.enemies;
 using Terraria3D.items;
 
 namespace Terraria3D.entities.bosses;
@@ -286,23 +287,11 @@ public static class BossCatalog
         _ => string.Empty,
     };
 
-    public static string PillarEnemyType(string typeId) => typeId switch
-    {
-        "SolarPillar" => "SolarSolenian",
-        "VortexPillar" => "VortexRifleman",
-        "NebulaPillar" => "NebulaBrain",
-        "StardustPillar" => "StardustCellBig",
-        _ => string.Empty,
-    };
+    public static string PillarEnemyType(string typeId) =>
+        LunarEnemyCatalog.PrimaryType(typeId);
 
-    public static string? PillarForEnemyType(string enemyTypeId) => enemyTypeId switch
-    {
-        "SolarSolenian" => "SolarPillar",
-        "VortexRifleman" => "VortexPillar",
-        "NebulaBrain" => "NebulaPillar",
-        "StardustCellBig" => "StardustPillar",
-        _ => null,
-    };
+    public static string? PillarForEnemyType(string enemyTypeId) =>
+        LunarEnemyCatalog.PillarFor(enemyTypeId);
 
     public sealed record BagInfo(string BagItem, string RelicItem, string PetItem);
 

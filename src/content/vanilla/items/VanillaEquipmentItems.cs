@@ -28,15 +28,24 @@ internal static class VanillaEquipmentItems
         mod.AddItem("SolarFlareHelmet", new ItemType(DisplayName: "Solar Flare Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 24));
         mod.AddItem("SolarFlareBreastplate", new ItemType(DisplayName: "Solar Flare Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 34));
         mod.AddItem("SolarFlareLeggings", new ItemType(DisplayName: "Solar Flare Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 20));
-        mod.AddItem("VortexHelmet", new ItemType(DisplayName: "Vortex Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 14));
-        mod.AddItem("VortexBreastplate", new ItemType(DisplayName: "Vortex Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 28));
-        mod.AddItem("VortexLeggings", new ItemType(DisplayName: "Vortex Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 20));
-        mod.AddItem("NebulaHelmet", new ItemType(DisplayName: "Nebula Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 14));
-        mod.AddItem("NebulaBreastplate", new ItemType(DisplayName: "Nebula Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 18));
-        mod.AddItem("NebulaLeggings", new ItemType(DisplayName: "Nebula Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 14));
-        mod.AddItem("StardustHelmet", new ItemType(DisplayName: "Stardust Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 10));
-        mod.AddItem("StardustBreastplate", new ItemType(DisplayName: "Stardust Plate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 16));
-        mod.AddItem("StardustLeggings", new ItemType(DisplayName: "Stardust Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 12));
+        mod.AddItem("VortexHelmet", new ItemType(DisplayName: "Vortex Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 14,
+            RangedDamageBonus: 0.16f, RangedCritBonus: 7));
+        mod.AddItem("VortexBreastplate", new ItemType(DisplayName: "Vortex Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 28,
+            RangedDamageBonus: 0.12f, RangedCritBonus: 12, AmmoSaveChance: 0.25f));
+        mod.AddItem("VortexLeggings", new ItemType(DisplayName: "Vortex Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 20,
+            SpeedBonus: 0.10f, RangedDamageBonus: 0.08f, RangedCritBonus: 8));
+        mod.AddItem("NebulaHelmet", new ItemType(DisplayName: "Nebula Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 14,
+            ManaBonus: 60, MagicDamageBonus: 0.07f, MagicCritBonus: 7, ManaCostReduction: 0.15f));
+        mod.AddItem("NebulaBreastplate", new ItemType(DisplayName: "Nebula Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 18,
+            MagicDamageBonus: 0.09f, MagicCritBonus: 9));
+        mod.AddItem("NebulaLeggings", new ItemType(DisplayName: "Nebula Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 14,
+            SpeedBonus: 0.10f, MagicDamageBonus: 0.10f));
+        mod.AddItem("StardustHelmet", new ItemType(DisplayName: "Stardust Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 10,
+            SummonDamageBonus: 0.22f, MaxMinionsBonus: 1, MaxTurretsBonus: 1));
+        mod.AddItem("StardustBreastplate", new ItemType(DisplayName: "Stardust Plate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 16,
+            SummonDamageBonus: 0.22f, MaxMinionsBonus: 2, WhipRangeBonus: 0.15f));
+        mod.AddItem("StardustLeggings", new ItemType(DisplayName: "Stardust Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 12,
+            SummonDamageBonus: 0.22f, MaxMinionsBonus: 2, WhipRangeBonus: 0.15f));
 
         // Advanced Tools, Summoner Weapons, Special Equipment, Fishing & Wiring
         mod.AddItem("MoltenPickaxe", new ItemType(DisplayName: "Molten Pickaxe", Category: ItemCategory.Tool, MaxStack: 1, Damage: 12, Tooltip: "100% pickaxe power"));

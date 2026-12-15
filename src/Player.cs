@@ -60,6 +60,16 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool Godmode { get; set; }
     public SpecialEquipmentController? SpecialEquip { get; private set; }
     private readonly List<SummonMinion> _activeMinions = new();
+    private StardustGuardian? _stardustGuardian;
+
+    // ── Comm/non-Solar lunar armor set effects ──────────────────────────
+    public const int BaseMaxMinions = 3;
+    private bool _vortexStealthActive;
+    private float _stealth = 1f;
+    private float _downTapWindow;
+    private float _nebulaDropCooldown;
+    private float _nebulaLifeCounter;
+    private float _nebulaManaCounter;
 
     // ── Combat ──────────────────────────────────────────────────────────
 
@@ -142,11 +152,11 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         float prefixMult = ItemPrefix.Get(selected.PrefixId)?.DamageMult ?? 1f;
         float prefixSpeed = ItemPrefix.Get(selected.PrefixId)?.SpeedBonus ?? 0f;
-        int scaledDamage = Math.Max(1, Mathf.RoundToInt(type.Damage * prefixMult * (1f + Equipment.TotalDamageBonus)));
+        int baseDamage = Math.Max(1, Mathf.RoundToInt(type.Damage * prefixMult * (1f + Equipment.TotalDamageBonus)));
 
         if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff")
         {
-            SpawnPlayerMinion(selected.ItemId, scaledDamage);
+            SpawnPlayerMinion(selected.ItemId, ComputeSummonDamage(baseDamage));
             return;
         }
         if (selected.ItemId is "EmptyBucket" or "WaterBucket" or "LavaBucket" or "HoneyBucket")
@@ -164,12 +174,12 @@ public partial class Player : CharacterBody3D, IDamageable
             // Ranged Bows: consume an arrow from Ammo slots first, then main inventory
             if (selected.ItemId != null && selected.ItemId.Contains("Bow", StringComparison.OrdinalIgnoreCase))
             {
-                if (TryFireBow(scaledDamage)) SoundManager.PlayBow();
+                if (TryFireBow(baseDamage)) SoundManager.PlayBow();
                 return;
             }
 
             // Magic Weapons: consume Mana and launch glowing 3D magic bolt!
-            if (selected.ItemId != null && TryCastMagicWeapon(selected.ItemId, scaledDamage))
+            if (selected.ItemId != null && TryCastMagicWeapon(selected.ItemId, baseDamage))
             {
                 SoundManager.PlayMagic();
                 return;
@@ -177,15 +187,16 @@ public partial class Player : CharacterBody3D, IDamageable
 
             SoundManager.PlaySwing();
 
+            bool isWhip = selected.ItemId != null && selected.ItemId.EndsWith("Whip", StringComparison.Ordinal);
             // Legendary Beam Swords (Starfury / TerraBlade / Meowmere / StarWrath) also launch a bonus 3D energy projectile!
             if (selected.ItemId is "Starfury" or "TerraBlade" or "Meowmere" or "StarWrath")
-                FireSwordBeam(selected.ItemId, scaledDamage);
+                FireSwordBeam(selected.ItemId, ComputeMeleeDamage(baseDamage));
 
             // Melee: sphere cast in front of the camera
             bool hitEntity = false;
             var spaceState = GetWorld3D().DirectSpaceState;
             var origin = _camera3D.GlobalPosition;
-            float range = selected.ItemId == "LeatherWhip" ? 4.2f : 2.5f;
+            float range = isWhip ? 4.2f * WhipRangeMultiplier : 2.5f;
 
             var sphere = new SphereShape3D { Radius = 1.0f };
             var query = new PhysicsShapeQueryParameters3D
@@ -201,16 +212,16 @@ public partial class Player : CharacterBody3D, IDamageable
                 var collider = result["collider"].As<Node>();
                 if (collider is not entities.npcs.Npc && collider is IDamageable target && target != this && !target.IsDead)
                 {
-                    int damage = scaledDamage;
+                    int damage = isWhip ? ComputeSummonDamage(baseDamage) : ComputeMeleeDamage(baseDamage);
                     Vector3 knockbackDir = (target.GlobalPosition - GlobalPosition).Normalized();
-                    DamageType dmgKind = selected.ItemId == "LeatherWhip" ? DamageType.Summon : DamageType.Melee;
+                    DamageType dmgKind = isWhip ? DamageType.Summon : DamageType.Melee;
 
                     // Hook: allow mods to modify item damage
                     if (selected.ItemId != null)
                         damage = HookManager.FireWithReturn<int>(
                             "ModifyItemDamage", selected.ItemId, damage, dmgKind, damage);
 
-                    if (selected.ItemId == "LeatherWhip")
+                    if (isWhip)
                         collider.SetMeta("whip_tagged", true);
 
                     target.TakeDamage(damage, knockbackDir, 5f, dmgKind);
@@ -1186,7 +1197,8 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         if (_main == null) return null;
         _activeMinions.RemoveAll(m => !GodotObject.IsInstanceValid(m));
-        if (_activeMinions.Count >= 3)
+        int maxMinions = Math.Max(1, MaxMinionCount);
+        while (_activeMinions.Count >= maxMinions && _activeMinions.Count > 0)
         {
             _activeMinions[0].QueueFree();
             _activeMinions.RemoveAt(0);
@@ -1263,27 +1275,24 @@ public partial class Player : CharacterBody3D, IDamageable
             var stack = Inventory.Ammo[i];
             if (!stack.IsEmpty && stack.ItemId == "WoodenArrow")
             {
+                if (Equipment.TotalAmmoSaveChance > 0f && GD.Randf() < Equipment.TotalAmmoSaveChance)
+                    return true;
                 stack.Amount--;
                 if (stack.Amount <= 0) Inventory.Ammo[i] = ItemStack.Empty;
                 return true;
             }
         }
+        if (Inventory.CountItem("WoodenArrow") <= 0) return false;
+        if (Equipment.TotalAmmoSaveChance > 0f && GD.Randf() < Equipment.TotalAmmoSaveChance)
+            return true;
         return Inventory.ConsumeItem("WoodenArrow", 1);
     }
 
-    private bool TryCastMagicWeapon(string itemId, int damage)
+    private bool TryCastMagicWeapon(string itemId, int baseDamage)
     {
-        (int manaCost, Color color, int pierce, float speed) = itemId switch
-        {
-            "WandOfSparking" => (2, new Color(1f, 0.52f, 0.12f), 1, 20f),
-            "AmethystStaff" => (5, new Color(0.76f, 0.28f, 1.0f), 1, 24f),
-            "DiamondStaff" => (8, new Color(0.76f, 0.96f, 1.0f), 2, 28f),
-            "WaterBolt" => (10, new Color(0.18f, 0.58f, 1.0f), 3, 21f),
-            "LastPrism" => (12, new Color(1.0f, 0.92f, 0.72f), 6, 40f),
-            "LunarFlareBook" => (9, new Color(0.78f, 0.42f, 1.0f), 3, 22f),
-            _ => (-1, Colors.White, 0, 0f),
-        };
-        if (manaCost < 0) return false;
+        var spec = MagicWeaponSpec(itemId);
+        if (spec.BaseCost < 0) return false;
+        int manaCost = Math.Max(1, (int)(spec.BaseCost * ManaCostMultiplier));
         if (_camera3D == null || _main == null || Mana < manaCost) return true;
 
         Mana -= manaCost;
@@ -1291,10 +1300,10 @@ public partial class Player : CharacterBody3D, IDamageable
         var bolt = new MagicProjectile
         {
             Position = _camera3D.GlobalPosition + forward * 0.85f,
-            Velocity = forward * speed,
-            Damage = damage,
-            PierceRemaining = pierce,
-            BoltColor = color,
+            Velocity = forward * spec.Speed,
+            Damage = ComputeMagicDamage(baseDamage, RollCritical(MagicCritChance)),
+            PierceRemaining = spec.Pierce,
+            BoltColor = spec.Color,
             Kind = DamageType.Magic,
             OwnerPlayer = this,
         };
@@ -1336,7 +1345,7 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             Position = _camera3D.GlobalPosition + forward * 0.8f,
             Velocity = forward * 26.0f,
-            Damage = bowDamage + 5, // WoodenArrow adds +5 vanilla ranged damage
+            Damage = ComputeRangedDamage(bowDamage + 5, RollCritical(RangedCritChance)), // WoodenArrow adds +5 vanilla ranged damage
             OwnerPlayer = this,
         };
         _main.AddChild(arrow);
@@ -1422,6 +1431,7 @@ public partial class Player : CharacterBody3D, IDamageable
         Health = Math.Min(Health, EffectiveMaxHealth);
         Mana = Math.Min(Mana, EffectiveMaxMana);
         RefreshAppearance();
+        UpdateLunarArmorState(0f);
     }
 
     // ── Buff system ────────────────────────────────────────────────────
@@ -1447,7 +1457,217 @@ public partial class Player : CharacterBody3D, IDamageable
 
     /// <summary>Effective movement speed (base × (1 + equipment% + buffs%)).</summary>
     public float EffectiveSpeed =>
-        Speed * (1f + Equipment.TotalSpeedBonus + Buffs.GetCombinedEffects().SpeedMultiplier);
+        Speed * (1f + Equipment.TotalSpeedBonus + Buffs.GetCombinedEffects().SpeedMultiplier) *
+        (Equipment.HasVortexSet && _vortexStealthActive ? 0.3f : 1f);
+
+    // ── Non-Solar lunar armor set effects (vanilla 1.4.8.5) ────────────
+
+    public bool VortexStealthActive => _vortexStealthActive;
+    public float Stealth => _stealth;
+    public float VortexStealthDamageBonus =>
+        Equipment.HasVortexSet && _vortexStealthActive ? (1f - _stealth) * 0.8f : 0f;
+    public int VortexStealthCritBonus =>
+        Equipment.HasVortexSet && _vortexStealthActive ? (int)((1f - _stealth) * 20f) : 0;
+    public int NebulaLifeLevel => BuffLevel("NebulaLife");
+    public int NebulaManaLevel => BuffLevel("NebulaMana");
+    public int NebulaDamageLevel => BuffLevel("NebulaDamage");
+    public float NebulaDamageBonus => 0.15f * NebulaDamageLevel;
+    public int NebulaLifeRegenBonus => 6 * NebulaLifeLevel;
+    public float RangedDamageMultiplier =>
+        1f + Equipment.TotalRangedDamageBonus + VortexStealthDamageBonus + NebulaDamageBonus;
+    public int RangedCritChance => Equipment.TotalRangedCritBonus + VortexStealthCritBonus;
+    public float MagicDamageMultiplier => 1f + Equipment.TotalMagicDamageBonus + NebulaDamageBonus;
+    public int MagicCritChance => Equipment.TotalMagicCritBonus;
+    public float SummonDamageMultiplier => 1f + Equipment.TotalSummonDamageBonus + NebulaDamageBonus;
+    public float MeleeDamageMultiplier => 1f + NebulaDamageBonus;
+    public float ManaCostMultiplier => Mathf.Max(0.05f, 1f - Equipment.TotalManaCostReduction);
+    public int MaxMinionCount => BaseMaxMinions + Equipment.TotalMaxMinionsBonus;
+    public float WhipRangeMultiplier => 1f + Equipment.TotalWhipRangeBonus;
+    public float AmmoSaveChance => Equipment.TotalAmmoSaveChance;
+    public bool HasStardustGuardian =>
+        _stardustGuardian != null && GodotObject.IsInstanceValid(_stardustGuardian) &&
+        !_stardustGuardian.IsQueuedForDeletion();
+
+    private int BuffLevel(string family) =>
+        Buffs.HasBuff($"{family}3") ? 3 : Buffs.HasBuff($"{family}2") ? 2 : Buffs.HasBuff($"{family}1") ? 1 : 0;
+
+    public void ToggleVortexStealth()
+    {
+        if (!Equipment.HasVortexSet)
+        {
+            _vortexStealthActive = false;
+            return;
+        }
+        _vortexStealthActive = !_vortexStealthActive;
+    }
+
+    private static bool RollCritical(int chance) => chance > 0 && GD.RandRange(1, 100) <= chance;
+
+    public int ComputeRangedDamage(int baseDamage, bool forceCrit = false)
+    {
+        int damage = Mathf.Max(1, Mathf.RoundToInt(baseDamage * RangedDamageMultiplier));
+        return forceCrit ? damage * 2 : damage;
+    }
+
+    public int ComputeMagicDamage(int baseDamage, bool forceCrit = false)
+    {
+        int damage = Mathf.Max(1, Mathf.RoundToInt(baseDamage * MagicDamageMultiplier));
+        return forceCrit ? damage * 2 : damage;
+    }
+
+    public int ComputeSummonDamage(int baseDamage) =>
+        Mathf.Max(1, Mathf.RoundToInt(baseDamage * SummonDamageMultiplier));
+
+    public int ComputeMeleeDamage(int baseDamage) =>
+        Mathf.Max(1, Mathf.RoundToInt(baseDamage * MeleeDamageMultiplier));
+
+    private static (int BaseCost, Color Color, int Pierce, float Speed) MagicWeaponSpec(string itemId) => itemId switch
+    {
+        "WandOfSparking" => (2, new Color(1f, 0.52f, 0.12f), 1, 20f),
+        "AmethystStaff" => (5, new Color(0.76f, 0.28f, 1.0f), 1, 24f),
+        "DiamondStaff" => (8, new Color(0.76f, 0.96f, 1.0f), 2, 28f),
+        "WaterBolt" => (10, new Color(0.18f, 0.58f, 1.0f), 3, 21f),
+        "LastPrism" => (12, new Color(1.0f, 0.92f, 0.72f), 6, 40f),
+        "LunarFlareBook" => (9, new Color(0.78f, 0.42f, 1.0f), 3, 22f),
+        _ => (-1, Colors.White, 0, 0f),
+    };
+
+    public int GetMagicManaCost(string itemId)
+    {
+        var spec = MagicWeaponSpec(itemId);
+        if (spec.BaseCost < 0) return -1;
+        return Math.Max(1, (int)(spec.BaseCost * ManaCostMultiplier));
+    }
+
+    public void CollectNebulaBooster(int kind)
+    {
+        string family = kind switch { 0 => "NebulaLife", 1 => "NebulaMana", _ => "NebulaDamage" };
+        int current = kind switch { 0 => NebulaLifeLevel, 1 => NebulaManaLevel, _ => NebulaDamageLevel };
+        int next = Mathf.Clamp(current + 1, 1, 3);
+        for (int i = 1; i <= 3; i++)
+            Buffs.RemoveBuff($"{family}{i}");
+        string buffId = $"{family}{next}";
+        if (BuffRegistry.Exists(buffId))
+            ApplyBuff(buffId, 8f);
+    }
+
+    /// <summary>
+    /// Spawns a dropped Nebula booster if the full Nebula set is active, the vanilla
+    /// 30-tick cooldown is ready and the 1/3 magic-hit roll succeeds.
+    /// </summary>
+    public bool TrySpawnNebulaBooster(Vector3 position, int forcedKind = -1, bool forceChance = false)
+    {
+        if (!Equipment.HasNebulaSet || _nebulaDropCooldown > 0f) return false;
+        if (!forceChance && (int)(GD.Randi() % 3) != 0) return false;
+        _nebulaDropCooldown = 30f / 60f;
+        int kind = forcedKind >= 0 ? Mathf.Clamp(forcedKind, 0, 2) : GD.RandRange(0, 2);
+        var main = _main ?? GetTree()?.CurrentScene as Main;
+        if (main == null) return false;
+        var pickup = new NebulaBoosterPickup
+        {
+            Name = "NebulaBooster",
+            Kind = kind,
+            OwnerPlayer = this,
+        };
+        main.AddChild(pickup);
+        pickup.GlobalPosition = position;
+        return true;
+    }
+
+    public void OnMagicProjectileHit(Vector3 position)
+    {
+        TrySpawnNebulaBooster(position);
+    }
+
+    private void SyncStardustGuardian()
+    {
+        if (Equipment.HasStardustSet)
+        {
+            if (_stardustGuardian != null && GodotObject.IsInstanceValid(_stardustGuardian) &&
+                !_stardustGuardian.IsQueuedForDeletion())
+                return;
+            var main = _main ?? GetTree()?.CurrentScene as Main;
+            if (main == null) return;
+            _stardustGuardian = new StardustGuardian
+            {
+                Name = "StardustGuardian",
+                OwnerPlayer = this,
+            };
+            main.AddChild(_stardustGuardian);
+            _stardustGuardian.GlobalPosition = GlobalPosition + new Vector3(-1.7f, 1.0f, 0.85f);
+            if (!Buffs.HasBuff("StardustGuardian") && BuffRegistry.Exists("StardustGuardian"))
+                ApplyBuff("StardustGuardian", 60f);
+        }
+        else
+        {
+            if (_stardustGuardian != null)
+            {
+                if (GodotObject.IsInstanceValid(_stardustGuardian))
+                    _stardustGuardian.QueueFree();
+                _stardustGuardian = null;
+            }
+            Buffs.RemoveBuff("StardustGuardian");
+        }
+    }
+
+    private void UpdateStealthVisual()
+    {
+        if (PlayerModel == null) return;
+        if (PlayerModel.GetNodeOrNull<MeshInstance3D>("PlayerHd2dQuad")?.MaterialOverride is StandardMaterial3D mat)
+        {
+            bool active = Equipment.HasVortexSet && _vortexStealthActive && _stealth < 0.999f;
+            mat.Transparency = active ? BaseMaterial3D.TransparencyEnum.Alpha : BaseMaterial3D.TransparencyEnum.AlphaScissor;
+            mat.AlbedoColor = active ? new Color(0.74f, 0.95f, 1f, Mathf.Lerp(1f, 0.42f, 1f - _stealth)) : Colors.White;
+            mat.EmissionEnabled = active;
+            mat.Emission = active ? new Color(0.25f, 0.68f, 1.0f) : Colors.Black;
+            mat.EmissionEnergyMultiplier = active ? 0.45f * (1f - _stealth) : 0f;
+        }
+    }
+
+    private void UpdateLunarArmorState(float dt)
+    {
+        bool hasVortex = Equipment.HasVortexSet;
+        if (!hasVortex)
+        {
+            _vortexStealthActive = false;
+            _stealth = 1f;
+        }
+        else if (_vortexStealthActive)
+            _stealth = Mathf.Max(0f, _stealth - 0.04f * 60f * dt);
+        else
+            _stealth = Mathf.Min(1f, _stealth + 0.04f * 60f * dt);
+
+        // Vanilla Nebula boosters keep working for their 8s timer even if the set is removed,
+        // and downgrade 3 -> 2 -> 1 on expiry via BuffData.DowngradeTo.
+        if (dt > 0f)
+        {
+            int lifeLevel = NebulaLifeLevel;
+            if (lifeLevel > 0 && Enable && !IsDead)
+            {
+                _nebulaLifeCounter += 6f * lifeLevel * 60f * dt;
+                while (_nebulaLifeCounter >= 120f)
+                {
+                    _nebulaLifeCounter -= 120f;
+                    if (Health < EffectiveMaxHealth) Health++;
+                }
+            }
+            else if (lifeLevel == 0) _nebulaLifeCounter = 0f;
+            int manaLevel = NebulaManaLevel;
+            if (manaLevel > 0)
+            {
+                _nebulaManaCounter += manaLevel * 60f * dt;
+                while (_nebulaManaCounter >= 6f)
+                {
+                    _nebulaManaCounter -= 6f;
+                    Mana = Mathf.Min(EffectiveMaxMana, Mana + 1);
+                }
+            }
+            else if (manaLevel == 0) _nebulaManaCounter = 0f;
+        }
+        _nebulaDropCooldown = Mathf.Max(0f, _nebulaDropCooldown - Mathf.Max(0f, dt));
+        SyncStardustGuardian();
+        UpdateStealthVisual();
+    }
 
     public override void _Ready()
     {
@@ -1598,6 +1818,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (!previous.IsEmpty && !string.IsNullOrEmpty(previous.ItemId))
             Inventory.AddItem(previous.ItemId, previous.Amount, previous.PrefixId);
         RefreshAppearance();
+        UpdateLunarArmorState(0f);
         return true;
     }
 
@@ -1674,6 +1895,8 @@ public partial class Player : CharacterBody3D, IDamageable
         float dt = (float)delta;
         if (Enable) SessionSeconds += delta;
         Buffs.Process(delta, this);
+        if (_downTapWindow > 0f) _downTapWindow = Math.Max(0f, _downTapWindow - dt);
+        UpdateLunarArmorState(dt);
         if (_useCooldown > 0f) _useCooldown = Math.Max(0f, _useCooldown - dt);
         if (_invincibilityTimer > 0)
             _invincibilityTimer -= dt;
@@ -1780,6 +2003,15 @@ public partial class Player : CharacterBody3D, IDamageable
         else if (@event is InputEventKey keyEvent && keyEvent.Pressed)
         {
             if (_mainGameUi.BlocksWorldInput) return;
+            if (!keyEvent.Echo && (keyEvent.Keycode == Key.S || keyEvent.PhysicalKeycode == Key.S || keyEvent.Keycode == Key.Down))
+            {
+                if (_downTapWindow > 0f && Equipment.HasVortexSet)
+                {
+                    ToggleVortexStealth();
+                    _downTapWindow = 0f;
+                }
+                else _downTapWindow = 0.3f;
+            }
             switch (keyEvent.Keycode)
             {
                 case Key.Key1: Inventory.SelectedIndex = 0; break;

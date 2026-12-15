@@ -88,6 +88,11 @@ public partial class MagicProjectile : Node3D
 
                 Vector3 kb = Velocity.LengthSquared() > 0.01f ? Velocity.Normalized() : Vector3.Forward;
                 target.TakeDamage(Damage, kb, 4.5f, Kind);
+                if (Kind == DamageType.Magic && OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
+                {
+                    Vector3 hitPos = collider is Node3D node ? node.GlobalPosition + Vector3.Up * 0.8f : nextPos;
+                    OwnerPlayer.OnMagicProjectileHit(hitPos);
+                }
                 PierceRemaining--;
                 if (PierceRemaining <= 0)
                 {

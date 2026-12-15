@@ -75,6 +75,17 @@ public class Equipment
     public int TotalManaBonus => ComputeBonus(i => i.ManaBonus) +
         (int)SumAccessoryPrefix(info => info.ManaBonus);
 
+    public float TotalRangedDamageBonus => ComputeBonus(i => i.RangedDamageBonus);
+    public int TotalRangedCritBonus => ComputeBonus(i => i.RangedCritBonus);
+    public float TotalMagicDamageBonus => ComputeBonus(i => i.MagicDamageBonus);
+    public int TotalMagicCritBonus => ComputeBonus(i => i.MagicCritBonus);
+    public float TotalSummonDamageBonus => ComputeBonus(i => i.SummonDamageBonus);
+    public int TotalMaxMinionsBonus => ComputeBonus(i => i.MaxMinionsBonus);
+    public int TotalMaxTurretsBonus => ComputeBonus(i => i.MaxTurretsBonus);
+    public float TotalWhipRangeBonus => ComputeBonus(i => i.WhipRangeBonus);
+    public float TotalManaCostReduction => ComputeBonus(i => i.ManaCostReduction);
+    public float TotalAmmoSaveChance => ComputeBonus(i => i.AmmoSaveChance);
+
     /// <summary>Whether the player currently has a specific accessory equipped.</summary>
     public bool HasAccessory(string itemId) =>
         Accessories.Any(a => a != null && !a.IsEmpty && a.ItemId == itemId);

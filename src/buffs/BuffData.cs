@@ -59,7 +59,8 @@ public record BuffData(
     float DefaultDuration,     // seconds, 0 = permanent
     BuffEffect? Effects = null,
     string Group = "",
-    bool Cancelable = true
+    bool Cancelable = true,
+    string? DowngradeTo = null   // e.g. Nebula level 3 -> 2 -> 1 on expiry (vanilla behavior)
 );
 
 /// <summary>

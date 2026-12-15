@@ -13,6 +13,7 @@ public partial class SoundManager : Node
     private const int PoolSize = 12;
     private readonly AudioStreamPlayer[] _pool = new AudioStreamPlayer[PoolSize];
     private int _cursor;
+    private bool _audioEnabled;
 
     public static SoundManager? Instance { get; private set; }
     public int PlayedCount { get; private set; }
@@ -21,6 +22,7 @@ public partial class SoundManager : Node
     {
         base._Ready();
         Instance = this;
+        _audioEnabled = DisplayServer.GetName() != "headless";
         string bus = AudioServer.GetBusIndex("Effects") >= 0 ? "Effects" : "Master";
         for (int i = 0; i < PoolSize; i++)
         {
@@ -32,6 +34,14 @@ public partial class SoundManager : Node
 
     public override void _ExitTree()
     {
+        // Stop and release pooled playbacks before the tree/audio server shuts down so
+        // scene changes and process exits do not leave AudioStreamPlayback references.
+        foreach (var p in _pool)
+        {
+            if (!GodotObject.IsInstanceValid(p)) continue;
+            p.Stop();
+            p.Stream = null;
+        }
         if (Instance == this) Instance = null;
         base._ExitTree();
     }
@@ -40,6 +50,9 @@ public partial class SoundManager : Node
     {
         if (string.IsNullOrEmpty(soundName)) return;
         PlayedCount++;
+        // Headless test/server runs keep the pool silent: there is no listener, and
+        // skipping playback avoids audio-thread teardown races at process exit.
+        if (!_audioEnabled) return;
         var stream = LocalAssets.Sound(soundName);
         if (stream == null) return;
 

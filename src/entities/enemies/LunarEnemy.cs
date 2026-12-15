@@ -1,17 +1,27 @@
+using System.Collections.Generic;
 using Godot;
 
 namespace Terraria3D.entities.enemies;
 
 /// <summary>
-/// Celestial Pillar faction enemy (Solar Solenian, Vortex Rifleman, Nebula Brain,
-/// Stardust Cell). Uses the authentic vanilla sprite and feeds the pillar's
-/// shield counter when defeated.
+/// Celestial Pillar faction enemy. All vanilla Solar/Vortex/Nebula/Stardust
+/// variants use authentic sprites, Classic NPC stats, vanilla weighted roster
+/// selection, optional trail segments (Crawltipede / Milkyway Weaver), death
+/// minions (Star Cell / Twinkle Popper / Alien Queen) and larva transformation.
 /// </summary>
 public partial class LunarEnemy : Entity
 {
     public string PillarTypeId { get; set; } = string.Empty;
+    public int DeathSpawnCount { get; private set; }
 
+    private LunarEnemyDefinition? _definition;
     private float _clock;
+    private readonly List<Node3D> _trailNodes = [];
+    private readonly List<Vector3> _trail = [];
+    private float _dashCooldown = 1.2f;
+    private float _dashRemaining;
+    private Vector3 _dashVelocity;
+    private bool _deathHandled;
 
     public override void _Ready()
     {
@@ -22,6 +32,34 @@ public partial class LunarEnemy : Entity
         }
         base._Ready();
         AddToGroup("lunar_enemy");
+        _definition = LunarEnemyCatalog.Find(TypeId);
+        if (_definition != null)
+            BuildTrail(_definition);
+    }
+
+    private void BuildTrail(LunarEnemyDefinition definition)
+    {
+        if (definition.TrailSprites == null) return;
+        for (int i = 0; i < definition.TrailSprites.Length; i++)
+        {
+            string spriteName = definition.TrailSprites[i];
+            var raw = LocalAssets.RawImage(spriteName);
+            int frameHeight = raw?.GetHeight() ?? 16;
+            float pixelSize = definition.PixelWorldSize;
+            var sprite = new Hd2dSprite
+            {
+                Name = $"Trail_{i}",
+                SpriteName = spriteName,
+                TotalFrames = 1,
+                IdleFrame = 0,
+                WalkFrameCount = 0,
+                PixelWorldSize = pixelSize,
+                BottomOffsetY = -frameHeight * pixelSize * 0.5f,
+                AlwaysAnimate = false,
+            };
+            AddChild(sprite);
+            _trailNodes.Add(sprite);
+        }
     }
 
     public override void _PhysicsProcess(double delta)
@@ -29,22 +67,101 @@ public partial class LunarEnemy : Entity
         if (IsDead) return;
         float dt = (float)delta;
         _clock += dt;
+        _definition ??= LunarEnemyCatalog.Find(TypeId);
+
+        if (_definition != null && !string.IsNullOrEmpty(_definition.TransformsInto) &&
+            _clock >= _definition.TransformSeconds)
+        {
+            var main = GetTree()?.CurrentScene as Main;
+            if (main?.SpawnManager != null && main.Network?.IsClient != true)
+                main.SpawnManager.SpawnLunarEnemy(_definition.TransformsInto, GlobalPosition, PillarTypeId);
+            QueueFree();
+            return;
+        }
+
         if (Player == null || !GodotObject.IsInstanceValid(Player))
             return;
-        Vector3 orbit = new Vector3(
-            Mathf.Sin(_clock * 1.7f) * 1.6f,
-            Mathf.Sin(_clock * 2.1f) * 0.45f,
-            Mathf.Cos(_clock * 1.3f) * 1.6f);
-        Vector3 target = Player.GlobalPosition + Vector3.Up * 1.0f + orbit;
-        Vector3 dir = target - GlobalPosition;
-        if (dir.LengthSquared() > 0.01f)
-            GlobalPosition += dir.Normalized() * MoveSpeed * dt;
+
+        if (_dashRemaining > 0f)
+        {
+            _dashRemaining -= dt;
+            GlobalPosition += _dashVelocity * dt;
+        }
+        else
+        {
+            if (_definition?.Charges == true)
+            {
+                _dashCooldown -= dt;
+                if (_dashCooldown <= 0f && GlobalPosition.DistanceTo(Player.GlobalPosition) < 14f)
+                {
+                    _dashCooldown = 3.2f;
+                    Vector3 to = Player.GlobalPosition + Vector3.Up * 0.8f - GlobalPosition;
+                    if (to.LengthSquared() > 0.01f)
+                    {
+                        _dashVelocity = to.Normalized() * MoveSpeed * 2.2f;
+                        _dashRemaining = 0.35f;
+                    }
+                }
+            }
+
+            Vector3 orbit = new(
+                Mathf.Sin(_clock * 1.7f) * 1.6f,
+                Mathf.Sin(_clock * 2.1f) * 0.45f,
+                Mathf.Cos(_clock * 1.3f) * 1.6f);
+            Vector3 target = Player.GlobalPosition + Vector3.Up * 1.0f + orbit;
+            Vector3 dir = target - GlobalPosition;
+            if (dir.LengthSquared() > 0.01f)
+                GlobalPosition += dir.Normalized() * MoveSpeed * dt;
+        }
+
+        UpdateTrail(_definition);
+    }
+
+    private void UpdateTrail(LunarEnemyDefinition? definition)
+    {
+        if (_trailNodes.Count == 0 || definition == null) return;
+        float spacing = Mathf.Max(0.15f, definition.TrailSpacing);
+        if (_trail.Count == 0)
+        {
+            for (int i = 0; i < _trailNodes.Count * 4 + 4; i++)
+                _trail.Add(GlobalPosition + new Vector3(0f, Mathf.Sin(i * 0.5f) * 0.12f, -(i + 1) * spacing));
+        }
+        if (_trail[0].DistanceTo(GlobalPosition) > spacing)
+        {
+            _trail.Insert(0, GlobalPosition);
+            if (_trail.Count > _trailNodes.Count * 6 + 8)
+                _trail.RemoveAt(_trail.Count - 1);
+        }
+        for (int i = 0; i < _trailNodes.Count; i++)
+        {
+            int idx = Mathf.Min(_trail.Count - 1, i + 1);
+            _trailNodes[i].GlobalPosition = _trail[idx];
+        }
     }
 
     public override void OnDeath()
     {
+        if (_deathHandled) return;
+        _deathHandled = true;
         var main = GetTree()?.CurrentScene as Main;
-        main?.NotifyLunarEnemyKilled(PillarTypeId);
+        string pillarType = string.IsNullOrEmpty(PillarTypeId)
+            ? LunarEnemyCatalog.PillarFor(TypeId) ?? string.Empty
+            : PillarTypeId;
+        main?.NotifyLunarEnemyKilled(pillarType);
+
+        if (_definition == null) _definition = LunarEnemyCatalog.Find(TypeId);
+        if (_definition?.DeathSpawns != null && main?.SpawnManager != null && main.Network?.IsClient != true)
+        {
+            int index = 0;
+            foreach (string childType in _definition.DeathSpawns)
+            {
+                float angle = index * Mathf.Tau / _definition.DeathSpawns.Length;
+                Vector3 offset = new(Mathf.Cos(angle) * 0.65f, 0.25f, Mathf.Sin(angle) * 0.65f);
+                if (main.SpawnManager.SpawnLunarEnemy(childType, GlobalPosition + offset, pillarType) != null)
+                    DeathSpawnCount++;
+                index++;
+            }
+        }
         base.OnDeath();
     }
 }

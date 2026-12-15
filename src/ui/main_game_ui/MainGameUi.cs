@@ -83,6 +83,16 @@ public partial class MainGameUi : Control
         SetPlayerInventoryOpen(false);
     }
 
+    public override void _ExitTree()
+    {
+        if (_effects != null && GodotObject.IsInstanceValid(_effects))
+        {
+            _effects.Stop();
+            _effects.Stream = null;
+        }
+        base._ExitTree();
+    }
+
     private void BuildJourneyMenu()
     {
         _journeyMenu = new JourneyMenu { Name = "JourneyPowersMenu", Player = Player, OnClosed = SyncMouseMode };

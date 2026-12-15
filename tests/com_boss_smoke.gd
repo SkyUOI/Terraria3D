@@ -526,8 +526,9 @@ func run_checks() -> void:
 			var sp = solar[0]
 			var lunar_enemy = scene.SpawnManager.SpawnLunarEnemyForPillar(sp)
 			await process_frame
-			check(lunar_enemy != null and lunar_enemy.TypeId == "SolarSolenian",
-				"Solar Pillar did not spawn its faction enemy")
+			var solar_roster := ["SolarSolenian", "SolarCorite", "SolarDrakomire", "SolarDrakomireRider", "SolarSroller", "SolarDrakanian", "SolarCrawltipede"]
+			check(lunar_enemy != null and lunar_enemy.PillarTypeId == "SolarPillar" and lunar_enemy.TypeId in solar_roster,
+				"Solar Pillar did not spawn a Solar roster faction enemy")
 			if lunar_enemy != null:
 				lunar_enemy.TakeDamage(99999, Vector3.ZERO, 0.0, 0)
 				await process_frame

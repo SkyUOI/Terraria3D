@@ -60,8 +60,19 @@ public class BuffManager
             _buffs[i].RemainingTime -= dt;
             if (_buffs[i].IsExpired)
             {
-                GD.Print($"[Buff] {_buffs[i].BuffId} expired");
+                var expired = _buffs[i];
                 _buffs.RemoveAt(i);
+                string? fallback = expired.Data.DowngradeTo;
+                if (!string.IsNullOrEmpty(fallback) && BuffRegistry.Exists(fallback))
+                {
+                    var fallbackData = BuffRegistry.Get(fallback);
+                    _buffs.Add(new ActiveBuff(fallback, fallbackData.DefaultDuration));
+                    GD.Print($"[Buff] {expired.BuffId} downgraded to {fallback}");
+                }
+                else
+                {
+                    GD.Print($"[Buff] {expired.BuffId} expired");
+                }
             }
         }
     }

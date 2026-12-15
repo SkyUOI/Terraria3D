@@ -11,7 +11,7 @@ internal static class VanillaBossItems
         foreach (string summonId in new[]
         {
             "BloodySpine", "Abeemination", "MechanicalEye", "MechanicalWorm", "MechanicalSkull",
-            "PlanterasBulb", "LihzahrdPowerCell",
+            "PlanterasBulb", "LihzahrdPowerCell", "TruffleWorm",
         })
         {
             mod.AddItem(summonId, new ItemType(summonId, ItemCategory.Consumable, 20, IsConsumable: true));
@@ -24,7 +24,7 @@ internal static class VanillaBossItems
             "MechanicalBatteryPiece", "UnholyArrow", "Solidifier", "FallenStar",
             "BrainMask", "BeeMask", "TwinMask", "DestroyerMask", "SkeletronPrimeMask", "PlanteraMask",
             "GolemMask", "BossMaskCultist", "EyeMask", "EaterMask", "SkeletronMask", "FleshMask",
-            "KingSlimeMask", "BossMaskMoonlord",
+            "KingSlimeMask", "BossMaskMoonlord", "DukeFishronMask", "DukeFishronTrophy",
             "KingSlimeTrophy", "EyeofCthulhuTrophy", "EaterofWorldsTrophy", "BrainofCthulhuTrophy",
             "QueenBeeTrophy", "SkeletronTrophy", "WallofFleshTrophy", "DestroyerTrophy",
             "RetinazerTrophy", "SpazmatismTrophy", "SkeletronPrimeTrophy", "PlanteraTrophy",
@@ -51,6 +51,7 @@ internal static class VanillaBossItems
             "ThornHook", "Seedling", "EatersBone", "Binoculars", "SkeletronHand", "BookofSkulls",
             "SlimeHook", "SorcererEmblem", "WarriorEmblem", "RangerEmblem", "SummonerEmblem",
             "GravityGlobe", "SuspiciousLookingTentacle", "LongRainbowTrailWings", "MeowmereMinecart",
+            "FishronWings", "ShrimpyTruffle",
         })
         {
             mod.AddItem(accessoryId, new ItemType(accessoryId, ItemCategory.Accessory, 1));
@@ -80,6 +81,8 @@ internal static class VanillaBossItems
             ("Terrarian", 190), ("StarWrath", 170), ("SDMG", 85), ("Celeb2", 50),
             ("LastPrism", 100), ("LunarFlareBook", 100), ("RainbowCrystalStaff", 130),
             ("MoonlordTurretStaff", 100), ("MoonLordWhip", 110), ("PortalGun", 0),
+            ("FlaironFlail", 66), ("Tsunami", 53), ("RazorbladeTyphoon", 85), ("TempestStaff", 50),
+            ("EelWhip", 150), ("Kraken", 120), ("BubbleGun", 70),
         })
         {
             bool tool = weaponId == "TheAxe";
@@ -91,7 +94,7 @@ internal static class VanillaBossItems
             "KingSlimeBossBag", "EyeOfCthulhuBossBag", "EaterOfWorldsBossBag", "BrainOfCthulhuBossBag",
             "QueenBeeBossBag", "SkeletronBossBag", "WallOfFleshBossBag", "DestroyerBossBag",
             "TwinsBossBag", "SkeletronPrimeBossBag", "PlanteraBossBag", "GolemBossBag",
-            "CultistBossBag", "MoonLordBossBag",
+            "CultistBossBag", "MoonLordBossBag", "FishronBossBag",
         })
         {
             mod.AddItem(bagId, new ItemType(bagId, ItemCategory.Consumable, 20, IsConsumable: true));
@@ -106,7 +109,7 @@ internal static class VanillaBossItems
             "KingSlimePetItem", "EyeOfCthulhuPetItem", "EaterOfWorldsPetItem", "BrainOfCthulhuPetItem",
             "QueenBeePetItem", "SkeletronPetItem", "WallOfFleshGoatMountItem", "TwinsPetItem",
             "DestroyerPetItem", "SkeletronPrimePetItem", "PlanteraPetItem", "GolemPetItem",
-            "LunaticCultistPetItem", "MoonLordPetItem",
+            "LunaticCultistPetItem", "MoonLordPetItem", "DukeFishronMasterTrophy", "DukeFishronPetItem",
         })
         {
             mod.AddItem(relicOrPet, new ItemType(relicOrPet, ItemCategory.Material, 1));

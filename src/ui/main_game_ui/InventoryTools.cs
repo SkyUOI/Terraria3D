@@ -106,6 +106,7 @@ public partial class MainGameUi
                 "Plantera" => LocalAssets.Image("NPC_Head_Boss_11"),
                 "Golem" => LocalAssets.Image("NPC_Head_Boss_5"),
                 "LunaticCultist" => LocalAssets.Image("NPC_Head_Boss_24"),
+                "DukeFishron" => LocalAssets.Image("NPC_Head_Boss_4"),
                 "Creeper" => Frame("NPC_267", 1, 1, 0),
                 _ => LocalAssets.Image("UI/Bestiary/Button_Filtering"),
             };

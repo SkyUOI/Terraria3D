@@ -469,6 +469,21 @@ public static class ItemArt
         ["SuspiciousLookingTentacle"] = 3577,
         ["LongRainbowTrailWings"] = 4954,
         ["MeowmereMinecart"] = 4469,
+        ["TruffleWorm"] = 2673,
+        ["ShrimpyTruffle"] = 3367,
+        ["FishronWings"] = 2609,
+        ["DukeFishronMask"] = 2588,
+        ["DukeFishronTrophy"] = 2589,
+        ["FishronBossBag"] = 3330,
+        ["DukeFishronMasterTrophy"] = 4936,
+        ["DukeFishronPetItem"] = 4808,
+        ["Tsunami"] = 2624,
+        ["RazorbladeTyphoon"] = 2622,
+        ["TempestStaff"] = 2621,
+        ["BubbleGun"] = 2623,
+        ["EelWhip"] = 5478,
+        ["Kraken"] = 3291,
+        ["FlaironFlail"] = 5526,
     };
 
     public static Texture2D? Icon(string id)

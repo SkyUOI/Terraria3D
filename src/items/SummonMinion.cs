@@ -23,6 +23,30 @@ public partial class SummonMinion : Node3D
         base._Ready();
         AddToGroup("summon_minion");
 
+        if (MinionKind == "Sharknado")
+        {
+            var frames = Hd2dSprite.GetOrBuildSheet("Projectile_407", 6);
+            if (frames.Length > 0)
+            {
+                AddChild(new Hd2dSprite
+                {
+                    Name = "SharknadoMinionSprite",
+                    SpriteName = "Projectile_407",
+                    TotalFrames = 6,
+                    SheetColumns = 1,
+                    SheetRows = 6,
+                    IdleFrame = 0,
+                    WalkStartFrame = 0,
+                    WalkFrameCount = 6,
+                    AnimationFps = 12f,
+                    PixelWorldSize = 0.055f,
+                    BottomOffsetY = -frames[0].Height * 0.055f * 0.5f,
+                    AlwaysAnimate = true,
+                });
+                return;
+            }
+        }
+
         Color tint = MinionKind switch
         {
             "Imp" => new Color(1f, 0.36f, 0.14f, 0.95f),

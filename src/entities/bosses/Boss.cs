@@ -73,6 +73,23 @@ public partial class Boss : Entity
     private bool _moonLordDeathCleared;
     private float _moonLordDeathTimer;
 
+    // Duke Fishron (NPC 370) vanilla AI_069 state machine state.
+    private float _dukeBaseDamage;
+    private int _dukeBaseDefense;
+    private bool _dukeStatsCaptured;
+    private int _dukeState;
+    private float _dukeStateTimer;
+    private int _dukeAttackCounter;
+    private float _dukeSpawnTimer;
+    private float _dukeRingTimer;
+    private int _dukeRingIndex;
+    private float _dukeAnimClock;
+    private float _dukeSideOffset = 5.8f;
+    private bool _dukePhase2Started;
+    private bool _dukeFinalStarted;
+    private bool _dukeHazardFired;
+    private Vector3 _dukeVelocity;
+
     public const float MoonLordDeathDurationSeconds = 10f;
     public bool MoonLordDeathStarted => _moonLordDeathStarted;
     public bool HideBossHealthBar => TypeId == "MoonLord" && _moonLordDeathStarted;
@@ -138,6 +155,13 @@ public partial class Boss : Entity
     public bool CultistRitualActive => _cultistRitualActive;
     public string LastCultistAttack { get; private set; } = string.Empty;
     public int CultistAttackCount { get; private set; }
+    public int DukeFishronState => _dukeState;
+    public int DukeFishronAttackCounter => _dukeAttackCounter;
+    public bool DukeFishronFinalPhase => _dukeState > 9;
+    public string LastDukeAttack { get; private set; } = string.Empty;
+    public int DukeAttackCount { get; private set; }
+    public int DukeBubblesSpawned { get; private set; }
+    public int DukeTornadoesSpawned { get; private set; }
     public bool IsCelestialPillar => BossCatalog.IsCelestialPillar(TypeId);
     public int MaxShieldStrength => BossCatalog.CelestialShieldMax;
     public int ShieldStrength { get; private set; }
@@ -471,6 +495,14 @@ public partial class Boss : Entity
     {
         if (_comInitialized) return;
         _comInitialized = true;
+        if (TypeId == "DukeFishron")
+        {
+            CaptureDukeBaseStats();
+            _dukeState = 0;
+            _dukeStateTimer = 0f;
+            _dukeAttackCounter = 0;
+            RefreshDukeHoverSide();
+        }
         if (IsCelestialPillar)
         {
             ShieldStrength = MaxShieldStrength;
@@ -768,6 +800,10 @@ public partial class Boss : Entity
                 MainSprite?.ShowFrame(0);
             else
                 MainSprite?.ShowFrame(1 + (int)(_specialTimer * 8f) % 4);
+        }
+        else if (TypeId == "DukeFishron")
+        {
+            TickDukeFishron(dt);
         }
         else if (TypeId == "BrainOfCthulhu")
         {
@@ -1139,6 +1175,448 @@ public partial class Boss : Entity
         if (interruptedByHit)
             GD.Print("[Boss] Lunatic Cultist clone ritual interrupted by a hit on the real Cultist.");
     }
+    // ── Duke Fishron (NPC 370) vanilla AI_069 ─────────────────────────
+
+    private void CaptureDukeBaseStats()
+    {
+        if (_dukeStatsCaptured) return;
+        _dukeStatsCaptured = true;
+        _dukeBaseDamage = ContactDamage;
+        _dukeBaseDefense = Health?.Defense ?? 0;
+    }
+
+    private bool DukeIsExpertMode() =>
+        (MainScene?.WorldDifficulty ?? "Classic") is "Expert" or "Master" or "Legendary";
+
+    private void RefreshDukeHoverSide()
+    {
+        if (Player == null || !GodotObject.IsInstanceValid(Player)) return;
+        float dx = GlobalPosition.X - Player.GlobalPosition.X;
+        _dukeSideOffset = (dx >= 0f ? 1f : -1f) * 5.8f;
+    }
+
+    private Vector3 DukeHoverTargetPoint()
+    {
+        Vector3 playerPos = Player?.GlobalPosition ?? GlobalPosition;
+        return playerPos + new Vector3(_dukeSideOffset, 3.2f + Mathf.Sin(_dukeStateTimer * 2.2f) * 0.35f, 0f);
+    }
+
+    private void MoveDukeToward(Vector3 target, float speed, float accel, float dt)
+    {
+        Vector3 to = target - GlobalPosition;
+        Vector3 desired = to.LengthSquared() > 0.0001f
+            ? to.Normalized() * Mathf.Min(speed, to.Length() * 2.5f)
+            : Vector3.Zero;
+        _dukeVelocity = _dukeVelocity.Lerp(desired, 1f - Mathf.Exp(-Mathf.Max(0.1f, accel) * dt));
+        GlobalPosition += _dukeVelocity * dt;
+        Velocity = Vector3.Zero;
+    }
+
+    private void AnimateDukeSwim(float dt)
+    {
+        _dukeAnimClock += dt * (DukeIsExpertMode() ? 14f : 12f);
+        int frame = ((int)_dukeAnimClock) % 6;
+        MainSprite?.ShowFrame(frame);
+    }
+
+    private void EnterDukeState(int state, string attackName = "")
+    {
+        _dukeState = state;
+        _dukeStateTimer = 0f;
+        _dukeSpawnTimer = 0f;
+        _dukeRingTimer = 0f;
+        _dukeRingIndex = 0;
+        _dukeHazardFired = false;
+        if (!string.IsNullOrEmpty(attackName))
+        {
+            LastDukeAttack = attackName;
+            DukeAttackCount++;
+        }
+        if (state is 0 or 5 or 10)
+            RefreshDukeHoverSide();
+    }
+
+    private void StartDukeDash(int nextState)
+    {
+        if (Player == null || !GodotObject.IsInstanceValid(Player)) return;
+        bool expert = DukeIsExpertMode();
+        if (nextState is 1 or 6)
+            _dukeAttackCounter += 2;
+        Vector3 origin = GlobalPosition + Vector3.Up * 0.4f;
+        Vector3 target = Player.GlobalPosition + Vector3.Up * 0.8f;
+        Vector3 dir = target - origin;
+        if (dir.LengthSquared() < 0.001f) dir = Vector3.Forward;
+        dir = dir.Normalized();
+        float dashSpeed = nextState switch
+        {
+            11 => MoveSpeed * 3.6f, // vanilla 27 vs 7.5 hover speed
+            6 => MoveSpeed * (expert ? 2.85f : 2.4f), // vanilla 21 Expert / 16-17 Classic
+            _ => MoveSpeed * (expert ? 2.3f : 2.15f), // vanilla 17 Expert / 16 Classic
+        };
+        _dukeVelocity = dir * dashSpeed;
+        EnterDukeState(nextState, "Dash");
+    }
+
+    private void SpawnDukeBubble()
+    {
+        if (Player == null || MainScene?.SpawnManager == null) return;
+        Vector3 origin = GlobalPosition + Vector3.Up * 0.4f;
+        Vector3 dir = (Player.GlobalPosition + Vector3.Up * 0.8f - origin);
+        if (dir.LengthSquared() < 0.001f) dir = Vector3.Forward;
+        dir = dir.Normalized();
+        Vector3 velocity = (dir + new Vector3(
+            (GD.Randf() - 0.5f) * 0.16f,
+            (GD.Randf() - 0.5f) * 0.1f,
+            (GD.Randf() - 0.5f) * 0.16f)).Normalized() * 7.5f;
+        var bubble = SpawnDukeHazard(origin, velocity, new Color(0.25f, 0.85f, 0.95f), 80, 0.5f, 4f,
+            "NPC_371", 2, 0.035f, 10f);
+        if (bubble != null) DukeBubblesSpawned++;
+    }
+
+    private void SpawnDukeVortexBubble()
+    {
+        if (MainScene?.SpawnManager == null) return;
+        float angle = _dukeRingIndex * Mathf.Tau / 8f;
+        _dukeRingIndex++;
+        Vector3 dir = new(Mathf.Cos(angle), 0.18f, Mathf.Sin(angle));
+        Vector3 origin = GlobalPosition + Vector3.Up * 0.3f + dir * 1.35f;
+        Vector3 tangent = new(-dir.Z, 0f, dir.X);
+        Vector3 velocity = (dir * 3.2f + tangent * 2.2f).Normalized() * 6.5f;
+        var bubble = SpawnDukeHazard(origin, velocity, new Color(0.25f, 0.85f, 0.95f), 80, 0.45f, 4f,
+            "NPC_371", 2, 0.035f, 10f);
+        if (bubble != null) DukeBubblesSpawned++;
+    }
+
+    private void SpawnDukeSharknadoPair()
+    {
+        if (MainScene?.SpawnManager == null) return;
+        for (int i = 0; i < 2; i++)
+        {
+            float side = i == 0 ? -1f : 1f;
+            Vector3 origin = GlobalPosition + new Vector3(side * 3.2f, -0.4f, 0f);
+            Vector3 velocity = new(side * 2f, 2.5f, 0f);
+            var hazard = SpawnDukeHazard(origin, velocity, new Color(0.25f, 0.72f, 1f), 60, 0.85f, 4f,
+                "Projectile_385", 3, 0.05f, 12f);
+            if (hazard != null) DukeTornadoesSpawned++;
+        }
+    }
+
+    private void SpawnDukeCthulhunado()
+    {
+        if (MainScene?.SpawnManager == null || Player == null) return;
+        // Vanilla Cthulhunado (Projectile 386) is a large persistent water vortex. In 3D it
+        // appears just in front of the player as a one-hit hostile hazard with the authentic
+        // 6-frame Projectile_386 sprite.
+        Vector3 center = Player.GlobalPosition + new Vector3(0f, 0.5f, -2.8f);
+        var hazard = SpawnDukeHazard(center, new Vector3(0f, 0.35f, 0f), new Color(0.2f, 0.55f, 1f), 100, 1.4f, 5f,
+            "Projectile_386", 6, 0.036f, 10f);
+        if (hazard != null) DukeTornadoesSpawned++;
+    }
+
+    private BossHazardProjectile? SpawnDukeHazard(Vector3 origin, Vector3 velocity, Color color, int damage,
+        float radius, float life, string spriteName, int spriteFrames, float pixel, float fps)
+    {
+        var main = MainScene;
+        if (main?.SpawnManager == null || main.Network?.IsClient == true) return null;
+        float difficultyScale = main.WorldDifficulty switch
+        {
+            "Expert" => 2f,
+            "Master" or "Legendary" => 3f,
+            "Journey" => 0.5f,
+            _ => 1f,
+        };
+        int scaledDamage = System.Math.Max(1, (int)System.Math.Round(damage * difficultyScale));
+        return main.SpawnManager.SpawnHostileProjectile(origin, velocity, color, scaledDamage, radius, life,
+            Player, spriteName, spriteFrames, pixel, fps, true);
+    }
+
+    private void FinishDukeHover()
+    {
+        if (_dukeState == 0)
+        {
+            if (_dukeAttackCounter < 10)
+            {
+                StartDukeDash(1);
+            }
+            else if (_dukeAttackCounter == 10)
+            {
+                _dukeAttackCounter = 1;
+                EnterDukeState(2, "BubbleSpit");
+            }
+            else
+            {
+                _dukeAttackCounter = 0;
+                EnterDukeState(3, "Sharknado");
+            }
+        }
+        else if (_dukeState == 5)
+        {
+            if (_dukeAttackCounter < 6)
+            {
+                StartDukeDash(6);
+            }
+            else if (_dukeAttackCounter == 6)
+            {
+                _dukeAttackCounter = 1;
+                EnterDukeState(7, "BubbleVortex");
+            }
+            else
+            {
+                _dukeAttackCounter = 0;
+                EnterDukeState(8, "Cthulhunado");
+            }
+        }
+        else if (_dukeState == 10)
+        {
+            int slot = _dukeAttackCounter % 9;
+            _dukeAttackCounter = (slot + 1) % 9;
+            if (slot is 1 or 4 or 8)
+                EnterDukeState(12, "Teleport");
+            else
+                StartDukeDash(11);
+        }
+    }
+
+    private void TickDukeFishron(float dt)
+    {
+        if (!_dukeStatsCaptured)
+            CaptureDukeBaseStats();
+        if (Player == null || !GodotObject.IsInstanceValid(Player)) return;
+        bool expert = DukeIsExpertMode();
+        float hpFraction = Health != null && Health.MaxHealth > 0
+            ? (float)Health.CurrentHealth / Health.MaxHealth
+            : 1f;
+
+        // Vanilla transitions: phase 2 (ai[0]=4, 180 ticks) at <=50% HP; final enrage
+        // (ai[0]=9, 180 ticks) at <=15% HP only in Expert/Master.
+        if (!_dukePhase2Started && hpFraction <= 0.5f && _dukeState == 0)
+        {
+            _dukePhase2Started = true;
+            _dukeAttackCounter = 0;
+            EnterDukeState(4, "PhaseTransition");
+            SoundManager.PlayBossRoar();
+        }
+        else if (!_dukeFinalStarted && expert && hpFraction <= 0.15f && _dukeState == 5)
+        {
+            _dukeFinalStarted = true;
+            _dukeAttackCounter = 0;
+            EnterDukeState(9, "FinalEnrage");
+            SoundManager.PlayBossRoar();
+        }
+
+        _dukeStateTimer += dt;
+        switch (_dukeState)
+        {
+            case 0:
+            case 5:
+            case 10:
+            {
+                bool finalHover = _dukeState == 10;
+                bool phase2Hover = _dukeState == 5;
+                float hoverSeconds = finalHover ? 10f / 60f
+                    : phase2Hover ? (expert ? 22f : 30f) / 60f
+                    : (expert ? 40f : 60f) / 60f;
+                float hoverSpeed = MoveSpeed * (finalHover ? 1.35f : phase2Hover ? (expert ? 1.13f : 1f) : 1f);
+                float accel = finalHover ? 7.5f : phase2Hover ? (expert ? 6.5f : 5.5f) : (expert ? 6f : 5f);
+                MoveDukeToward(DukeHoverTargetPoint(), hoverSpeed, accel, dt);
+                AnimateDukeSwim(dt);
+                if (_dukeStateTimer >= hoverSeconds)
+                    FinishDukeHover();
+                break;
+            }
+            case 1:
+            case 6:
+            case 11:
+            {
+                GlobalPosition += _dukeVelocity * dt;
+                Velocity = Vector3.Zero;
+                MainSprite?.ShowFrame(_dukeStateTimer < 10f / 60f ? 6 : 7);
+                float dashSeconds = _dukeState == 11 ? 25f / 60f
+                    : _dukeState == 6 ? 25f / 60f
+                    : (expert ? 28f : 30f) / 60f;
+                if (_dukeStateTimer >= dashSeconds)
+                {
+                    int next = _dukeState == 1 ? 0 : _dukeState == 6 ? 5 : 10;
+                    EnterDukeState(next);
+                }
+                break;
+            }
+            case 2:
+            {
+                MoveDukeToward(DukeHoverTargetPoint(), MoveSpeed * 0.75f, 4.5f, dt);
+                _dukeSpawnTimer -= dt;
+                if (_dukeSpawnTimer <= 0f)
+                {
+                    SpawnDukeBubble();
+                    _dukeSpawnTimer = 4f / 60f;
+                }
+                MainSprite?.ShowFrame(_dukeStateTimer < 10f / 60f ? 6 : 7);
+                if (_dukeStateTimer >= 80f / 60f)
+                    EnterDukeState(0);
+                break;
+            }
+            case 3:
+            {
+                MoveDukeToward(DukeHoverTargetPoint(), MoveSpeed * 0.8f, 4.5f, dt);
+                if (!_dukeHazardFired && _dukeStateTimer >= 60f / 60f)
+                {
+                    _dukeHazardFired = true;
+                    SpawnDukeSharknadoPair();
+                    MainSprite?.ShowFrame(6);
+                }
+                else if (!_dukeHazardFired)
+                {
+                    AnimateDukeSwim(dt);
+                    if (_dukeStateTimer >= 20f / 60f && _dukeStateTimer < 40f / 60f)
+                        MainSprite?.ShowFrame(7);
+                }
+                if (_dukeStateTimer >= 90f / 60f)
+                    EnterDukeState(0);
+                break;
+            }
+            case 4:
+            case 9:
+            {
+                _dukeVelocity *= Mathf.Exp(-dt * 3f);
+                GlobalPosition += _dukeVelocity * dt;
+                Velocity = Vector3.Zero;
+                float flashStart = _dukeState == 4 ? 90f / 60f : 120f / 60f;
+                if (_dukeStateTimer >= flashStart && _dukeStateTimer < flashStart + 20f / 60f)
+                    MainSprite?.ShowFrame(6);
+                else if (_dukeStateTimer >= flashStart + 20f / 60f && _dukeStateTimer < flashStart + 30f / 60f)
+                    MainSprite?.ShowFrame(7);
+                else
+                    AnimateDukeSwim(dt);
+                if (_dukeStateTimer >= 180f / 60f)
+                {
+                    if (_dukeState == 4)
+                    {
+                        EnterDukeState(5);
+                    }
+                    else
+                    {
+                        _dukeFinalStarted = true;
+                        if (Phases.Length > 2 && CurrentPhaseIndex < 2)
+                        {
+                            CurrentPhaseIndex = 2;
+                            OnPhaseChanged(2);
+                            EmitSignal(SignalName.PhaseChanged, 2, Phases[2].Name);
+                        }
+                        EnterDukeState(10);
+                    }
+                }
+                break;
+            }
+            case 7:
+            {
+                MoveDukeToward(DukeHoverTargetPoint(), MoveSpeed * 0.6f, 4f, dt);
+                _dukeRingTimer -= dt;
+                if (_dukeRingTimer <= 0f && _dukeRingIndex < 8)
+                {
+                    SpawnDukeVortexBubble();
+                    _dukeRingTimer = 8f / 60f;
+                }
+                MainSprite?.ShowFrame(_dukeStateTimer < 10f / 60f ? 6 : 7);
+                if (_dukeStateTimer >= 120f / 60f)
+                    EnterDukeState(5);
+                break;
+            }
+            case 8:
+            {
+                MoveDukeToward(DukeHoverTargetPoint(), MoveSpeed * 0.8f, 4.5f, dt);
+                if (!_dukeHazardFired && _dukeStateTimer >= 60f / 60f)
+                {
+                    _dukeHazardFired = true;
+                    SpawnDukeCthulhunado();
+                    MainSprite?.ShowFrame(6);
+                }
+                else if (!_dukeHazardFired)
+                {
+                    AnimateDukeSwim(dt);
+                }
+                if (_dukeStateTimer >= 90f / 60f)
+                    EnterDukeState(5);
+                break;
+            }
+            case 12:
+            {
+                _dukeVelocity *= Mathf.Exp(-dt * 5f);
+                GlobalPosition += _dukeVelocity * dt;
+                Velocity = Vector3.Zero;
+                MainSprite?.ShowFrame(_dukeStateTimer < 15f / 60f ? 6 : 7);
+                if (!_dukeHazardFired && _dukeStateTimer >= 15f / 60f)
+                {
+                    _dukeHazardFired = true;
+                    // Vanilla ai[0]==12 teleports to the opposite side above the player mid-state.
+                    float side = -Mathf.Sign(GlobalPosition.X - Player.GlobalPosition.X);
+                    if (side == 0f) side = 1f;
+                    GlobalPosition = Player.GlobalPosition + new Vector3(side * 7f, 4f, 0f);
+                    _dukeVelocity = Vector3.Zero;
+                    RefreshDukeHoverSide();
+                }
+                if (_dukeStateTimer >= 30f / 60f)
+                    EnterDukeState(10);
+                break;
+            }
+            default:
+                EnterDukeState(0);
+                break;
+        }
+
+        // Vanilla AI_069 defense/damage modifiers: state >4 = 1.2x damage (x1.2 Expert),
+        // 80% defense; state >9 = 1.1x damage (x1.2 Expert), 0 defense.
+        bool phase2Stats = _dukeState > 4 && _dukeState <= 9;
+        bool finalStats = _dukeState > 9;
+        float damageMult = finalStats ? 1.1f * (expert ? 1.2f : 1f)
+            : phase2Stats ? 1.2f * (expert ? 1.2f : 1f)
+            : 1f;
+        if (Health != null)
+            Health.Defense = finalStats ? 0 : phase2Stats ? (int)System.Math.Round(_dukeBaseDefense * 0.8f) : _dukeBaseDefense;
+        ContactDamage = System.Math.Max(1, (int)System.Math.Round(_dukeBaseDamage * damageMult));
+    }
+
+    /// <summary>Force one of the Duke Fishron attack states (used by tests/showcase).</summary>
+    public void ForceDukeFishronAttack(string kind)
+    {
+        if (TypeId != "DukeFishron" || IsDead) return;
+        if (!_dukeStatsCaptured)
+            CaptureDukeBaseStats();
+        switch (kind)
+        {
+            case "Dash":
+                StartDukeDash(_dukePhase2Started ? (_dukeFinalStarted || _dukeState > 9 ? 11 : 6) : 1);
+                break;
+            case "BubbleSpit":
+                _dukeAttackCounter = 1;
+                EnterDukeState(2, "BubbleSpit");
+                break;
+            case "Sharknado":
+                _dukeAttackCounter = 0;
+                EnterDukeState(3, "Sharknado");
+                break;
+            case "PhaseTransition":
+                _dukePhase2Started = true;
+                _dukeAttackCounter = 0;
+                EnterDukeState(4, "PhaseTransition");
+                break;
+            case "BubbleVortex":
+                _dukeAttackCounter = 1;
+                EnterDukeState(7, "BubbleVortex");
+                break;
+            case "Cthulhunado":
+                _dukeAttackCounter = 0;
+                EnterDukeState(8, "Cthulhunado");
+                break;
+            case "FinalTransition":
+                _dukeFinalStarted = true;
+                EnterDukeState(9, "FinalEnrage");
+                break;
+            case "Teleport":
+                EnterDukeState(12, "Teleport");
+                break;
+        }
+    }
+
     public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
     {
         base.OnDamage(amount, knockbackDir, knockbackForce);
@@ -1155,6 +1633,19 @@ public partial class Boss : Entity
     {
         if (Health == null || Phases.Length == 0) return;
         if (TypeId == "MoonLord") return; // Phase 2 is driven by downing the Head and both Hands.
+        if (TypeId == "DukeFishron")
+        {
+            // Phase 2 begins at <=50% HP; the final enraged phase is driven by AI state 9
+            // (Expert/Master <=15% HP), matching vanilla AI_069.
+            float dukeHp = (float)Health.CurrentHealth / Health.MaxHealth;
+            if (CurrentPhaseIndex == 0 && Phases.Length > 1 && dukeHp <= Phases[1].HealthThreshold)
+            {
+                CurrentPhaseIndex = 1;
+                OnPhaseChanged(1);
+                EmitSignal(SignalName.PhaseChanged, 1, Phases[1].Name);
+            }
+            return;
+        }
 
         float hpFraction = (float)Health.CurrentHealth / Health.MaxHealth;
 
@@ -1229,6 +1720,8 @@ public partial class Boss : Entity
             SpawnPillarFragmentDrops(main);
         if (main != null && TypeId == "MoonLord")
             SpawnMoonLordDrops(main);
+        if (main != null && TypeId == "DukeFishron")
+            SpawnDukeFishronDrops(main);
         if (TypeId == "BrainOfCthulhu")
         {
             foreach (var creeper in _creepers)
@@ -1269,6 +1762,29 @@ public partial class Boss : Entity
             main?.NotifyCelestialPillarDefeated(TypeId);
         }
         base.OnDeath();
+    }
+
+    /// <summary>
+    /// Vanilla 1.4.8.5 RegisterBoss_DukeFishron normal drops: 1/10 trophy in all modes;
+    /// outside Expert/Master also 1/7 mask, 1/15 Fishron Wings and one random weapon from
+    /// the seven-item options pool (Expert+ receives those via Treasure Bag 3330 instead).
+    /// </summary>
+    private void SpawnDukeFishronDrops(Main main)
+    {
+        if (GD.Randi() % 10 == 0)
+            SpawnItemDrop("DukeFishronTrophy", 1, "DukeFishron");
+        string difficulty = main.WorldDifficulty;
+        if (difficulty is "Expert" or "Master" or "Legendary") return;
+        if (GD.Randi() % 7 == 0)
+            SpawnItemDrop("DukeFishronMask", 1, "DukeFishron");
+        if (GD.Randi() % 15 == 0)
+            SpawnItemDrop("FishronWings", 1, "DukeFishron");
+        string[] weapons =
+        [
+            "FlaironFlail", "Tsunami", "RazorbladeTyphoon", "TempestStaff",
+            "EelWhip", "Kraken", "BubbleGun",
+        ];
+        SpawnItemDrop(weapons[GD.RandRange(0, weapons.Length - 1)], 1, "DukeFishron");
     }
 
     private void SpawnDifficultyBonusDrops(Main main)

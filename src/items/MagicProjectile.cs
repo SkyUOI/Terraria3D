@@ -18,6 +18,10 @@ public partial class MagicProjectile : Node3D
     public Color BoltColor { get; set; } = new(0.35f, 0.72f, 1.0f);
     public DamageType Kind { get; set; } = DamageType.Magic;
     public Player? OwnerPlayer { get; set; }
+    public string SpriteName { get; set; } = "";
+    public int SpriteFrames { get; set; } = 1;
+    public float SpritePixelWorldSize { get; set; } = 0.03f;
+    public float SpriteFps { get; set; } = 8f;
 
     private float _age;
     private const float MaxAge = 3.5f;
@@ -28,19 +32,45 @@ public partial class MagicProjectile : Node3D
         base._Ready();
         AddToGroup("magic_projectile");
 
-        var mesh = new MeshInstance3D
+        if (!string.IsNullOrEmpty(SpriteName))
         {
-            Mesh = new SphereMesh { Radius = 0.22f, Height = 0.44f },
-            MaterialOverride = new StandardMaterial3D
+            var frames = Hd2dSprite.GetOrBuildSheet(SpriteName, Mathf.Max(1, SpriteFrames));
+            if (frames.Length > 0)
             {
-                AlbedoColor = BoltColor,
-                EmissionEnabled = true,
-                Emission = BoltColor,
-                EmissionEnergyMultiplier = 2.6f,
-                Roughness = 0.2f,
-            },
-        };
-        AddChild(mesh);
+                int count = Mathf.Min(frames.Length, Mathf.Max(1, SpriteFrames));
+                AddChild(new Hd2dSprite
+                {
+                    Name = "ProjectileSprite",
+                    SpriteName = SpriteName,
+                    TotalFrames = count,
+                    SheetColumns = 1,
+                    SheetRows = Mathf.Max(1, SpriteFrames),
+                    IdleFrame = 0,
+                    WalkStartFrame = 0,
+                    WalkFrameCount = count > 1 ? count : 0,
+                    AnimationFps = SpriteFps,
+                    PixelWorldSize = SpritePixelWorldSize,
+                    BottomOffsetY = -frames[0].Height * SpritePixelWorldSize * 0.5f,
+                    AlwaysAnimate = count > 1,
+                });
+            }
+        }
+        if (GetChildCount() == 0)
+        {
+            var mesh = new MeshInstance3D
+            {
+                Mesh = new SphereMesh { Radius = 0.22f, Height = 0.44f },
+                MaterialOverride = new StandardMaterial3D
+                {
+                    AlbedoColor = BoltColor,
+                    EmissionEnabled = true,
+                    Emission = BoltColor,
+                    EmissionEnergyMultiplier = 2.6f,
+                    Roughness = 0.2f,
+                },
+            };
+            AddChild(mesh);
+        }
 
         AddChild(new OmniLight3D
         {

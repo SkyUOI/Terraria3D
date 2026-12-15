@@ -247,7 +247,7 @@ func test_hardmode_boss_bags_roll_1_in_16_developer_armor_and_early_bags_do_not(
 	var player: CharacterBody3D = holder[1]
 	var hardmode_bags := [
 		"DestroyerBossBag", "TwinsBossBag", "SkeletronPrimeBossBag", "PlanteraBossBag",
-		"GolemBossBag", "CultistBossBag", "MoonLordBossBag",
+		"GolemBossBag", "CultistBossBag", "MoonLordBossBag", "FishronBossBag",
 	]
 	for bag_id in hardmode_bags:
 		var found_item := ""

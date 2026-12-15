@@ -125,6 +125,20 @@ internal static class VanillaBossEntities
                 MaxSpawnDepth: 400,
                 MaxSpawnCount: 1));
         }
+        mod.AddEntity("DukeFishron", new EntityType(
+            DisplayName: "Duke Fishron",
+            Category: EntityCategory.Boss,
+            BaseHealth: 60000,
+            Defense: 50,
+            MoveSpeed: 7.5f,
+            KnockbackResistance: 1.0f,
+            IsFlying: true,
+            ContactDamage: 100,
+            AggroRange: 110.0f,
+            SpawnBiomes: ["Forest", "Desert", "Snow", "Jungle", "Corruption", "Crimson", "Hallow", "Ocean"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 400,
+            MaxSpawnCount: 1));
         mod.AddEntity("Creeper", new EntityType(
             DisplayName: "Creeper",
             Category: EntityCategory.Enemy,

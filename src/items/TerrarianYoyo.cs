@@ -18,6 +18,10 @@ public partial class TerrarianYoyo : Node3D
     public float OutSpeed { get; set; } = 17.0f;
     public float ReturnSpeed { get; set; } = 24.0f;
     public float Lifetime { get; set; } = 1.9f;
+    public string SpriteName { get; set; } = "Projectile_603";
+    public int SpriteFrames { get; set; } = 1;
+    public float PixelWorldSize { get; set; } = 0.045f;
+    public Color LightColor { get; set; } = new Color(0.35f, 1.0f, 0.55f);
     public int HitCount { get; private set; }
     public bool IsReturning { get; private set; }
 
@@ -29,22 +33,24 @@ public partial class TerrarianYoyo : Node3D
     public override void _Ready()
     {
         AddToGroup("yoyo_projectile");
+        var frames = Hd2dSprite.GetOrBuildSheet(SpriteName, Mathf.Max(1, SpriteFrames));
+        float frameHeight = frames.Length > 0 ? frames[0].Height : 16f;
         _sprite = new Hd2dSprite
         {
             Name = "YoyoSprite",
-            SpriteName = "Projectile_603",
-            TotalFrames = 1,
+            SpriteName = SpriteName,
+            TotalFrames = Mathf.Max(1, SpriteFrames),
             IdleFrame = 0,
             WalkFrameCount = 0,
-            PixelWorldSize = 0.045f,
-            BottomOffsetY = -16f * 0.045f * 0.5f,
+            PixelWorldSize = PixelWorldSize,
+            BottomOffsetY = -frameHeight * PixelWorldSize * 0.5f,
             AlwaysAnimate = false,
         };
         AddChild(_sprite);
         AddChild(new OmniLight3D
         {
             Name = "YoyoLight",
-            LightColor = new Color(0.35f, 1.0f, 0.55f),
+            LightColor = LightColor,
             LightEnergy = 2.2f,
             OmniRange = 5.5f,
             ShadowEnabled = false,

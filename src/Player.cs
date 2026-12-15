@@ -89,6 +89,7 @@ public partial class Player : CharacterBody3D, IDamageable
     private float _useCooldown;
     public float UseCooldownRemaining => _useCooldown;
     public float LastSwingDuration => _swingDuration;
+    public int SelectedItemBaseDamage => Inventory.SelectedItem?.Type?.Damage ?? 0;
     private float _walkAnimClock;
     private int _lastWalkFrame = -1;
     private bool _canDoubleJump;
@@ -156,7 +157,7 @@ public partial class Player : CharacterBody3D, IDamageable
         float prefixSpeed = ItemPrefix.Get(selected.PrefixId)?.SpeedBonus ?? 0f;
         int baseDamage = Math.Max(1, Mathf.RoundToInt(type.Damage * prefixMult * (1f + Equipment.TotalDamageBonus)));
 
-        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff" or "PygmyStaff")
+        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff")
         {
             SpawnPlayerMinion(selected.ItemId, ComputeSummonDamage(baseDamage));
             return;
@@ -188,10 +189,12 @@ public partial class Player : CharacterBody3D, IDamageable
                 "SDMG" => 0.085f,
                 "Celeb2" => 0.10f,
                 "LastPrism" or "LunarFlareBook" => 0.17f,
-                "Terrarian" => 0.42f,
+                "Terrarian" or "Kraken" or "FlaironFlail" => 0.42f,
+                "BubbleGun" => 0.15f,
+                "RazorbladeTyphoon" => 0.66f,
                 _ => 0.28f,
             };
-            bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook";
+            bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun";
             _useCooldown = Math.Max(rapidWeapon ? 0.08f : 0.12f,
                 baseCooldown / Math.Max(0.25f, 1f + prefixSpeed));
 
@@ -201,14 +204,20 @@ public partial class Player : CharacterBody3D, IDamageable
                 if (TryFireGun(selected.ItemId, baseDamage)) SoundManager.PlayBow();
                 return;
             }
-            // Terrarian yoyo: thrown Melee projectile that flies out and returns.
-            if (selected.ItemId == "Terrarian")
+            // Thrown Melee yoyo/flail: flies out with authentic projectile sprite, hits and returns.
+            if (selected.ItemId is "Terrarian" or "Kraken" or "FlaironFlail")
             {
-                FireTerrarianYoyo(baseDamage);
+                FireTerrarianYoyo(baseDamage, selected.ItemId);
                 SoundManager.PlaySwing();
                 return;
             }
 
+            // Tsunami: vanilla bow that fires five arrows at once for one arrow consumed.
+            if (selected.ItemId == "Tsunami")
+            {
+                if (TryFireBow(baseDamage, 5)) SoundManager.PlayBow();
+                return;
+            }
             // Ranged Bows: consume an arrow from Ammo slots first, then main inventory
             if (selected.ItemId != null && selected.ItemId.Contains("Bow", StringComparison.OrdinalIgnoreCase))
             {
@@ -357,7 +366,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 return;
             }
             if (selected.ItemId != null && BossCatalog.BossForSummonItem(selected.ItemId) is { } comBossId &&
-                selected.ItemId is "BloodySpine" or "Abeemination" or "MechanicalEye" or "MechanicalWorm" or "MechanicalSkull" or "LihzahrdPowerCell")
+                selected.ItemId is "BloodySpine" or "Abeemination" or "MechanicalEye" or "MechanicalWorm" or "MechanicalSkull" or "LihzahrdPowerCell" or "TruffleWorm")
             {
                 _main?.SpawnManager?.SpawnBossNearPlayer(comBossId!);
                 Inventory.RemoveItem(Inventory.SelectedIndex, 1);
@@ -1315,6 +1324,7 @@ public partial class Player : CharacterBody3D, IDamageable
             "ImpStaff" => "Imp",
             "OpticStaff" => "MiniTwin",
             "PygmyStaff" => "Pygmy",
+            "TempestStaff" => "Sharknado",
             _ => "BabySlime",
         };
         var minion = new SummonMinion
@@ -1470,7 +1480,7 @@ public partial class Player : CharacterBody3D, IDamageable
         return true;
     }
 
-    private void FireTerrarianYoyo(int baseDamage)
+    private void FireTerrarianYoyo(int baseDamage, string itemId = "Terrarian")
     {
         if (_camera3D == null || _main == null) return;
         Vector3 forward = -_camera3D.GlobalBasis.Z;
@@ -1479,12 +1489,39 @@ public partial class Player : CharacterBody3D, IDamageable
             forward = forward.Normalized();
         else
             forward = -GlobalBasis.Z;
+        string sprite = itemId switch
+        {
+            "Kraken" => "Projectile_554",
+            "FlaironFlail" => "Projectile_1058",
+            _ => "Projectile_603",
+        };
+        float pixel = itemId switch
+        {
+            "Kraken" => 0.06f,
+            "FlaironFlail" => 0.045f,
+            _ => 0.045f,
+        };
+        int damage = itemId == "Kraken"
+            ? ComputeMeleeDamage(baseDamage, RollCritical(10))
+            : ComputeMeleeDamage(baseDamage);
         var yoyo = new TerrarianYoyo
         {
-            Name = "TerrarianYoyo",
+            Name = itemId switch
+            {
+                "Kraken" => "KrakenYoyo",
+                "FlaironFlail" => "FlaironProjectile",
+                _ => "TerrarianYoyo",
+            },
             OwnerPlayer = this,
             Direction = forward,
-            Damage = ComputeMeleeDamage(baseDamage),
+            Damage = damage,
+            SpriteName = sprite,
+            SpriteFrames = 1,
+            PixelWorldSize = pixel,
+            OutRange = itemId == "FlaironFlail" ? 7.0f : 8.0f,
+            OutSpeed = itemId == "FlaironFlail" ? 15.0f : 17.0f,
+            ReturnSpeed = itemId == "FlaironFlail" ? 20.0f : 24.0f,
+            LightColor = itemId == "Kraken" ? new Color(0.72f, 0.45f, 1.0f) : new Color(0.35f, 1.0f, 0.55f),
         };
         _main.AddChild(yoyo);
     }
@@ -1529,6 +1566,12 @@ public partial class Player : CharacterBody3D, IDamageable
 
         Mana -= manaCost;
         Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        (string spriteName, int spriteFrames, float pixel, float fps) = itemId switch
+        {
+            "BubbleGun" => ("Projectile_410", 1, 0.055f, 12f),
+            "RazorbladeTyphoon" => ("Projectile_409", 3, 0.04f, 14f),
+            _ => ("", 1, 0.03f, 8f),
+        };
         var bolt = new MagicProjectile
         {
             Position = _camera3D.GlobalPosition + forward * 0.85f,
@@ -1538,6 +1581,10 @@ public partial class Player : CharacterBody3D, IDamageable
             BoltColor = spec.Color,
             Kind = DamageType.Magic,
             OwnerPlayer = this,
+            SpriteName = spriteName,
+            SpriteFrames = spriteFrames,
+            SpritePixelWorldSize = pixel,
+            SpriteFps = fps,
         };
         _main.AddChild(bolt);
         return true;
@@ -1567,20 +1614,27 @@ public partial class Player : CharacterBody3D, IDamageable
         _main.AddChild(beam);
     }
 
-    private bool TryFireBow(int bowDamage)
+    private bool TryFireBow(int bowDamage, int arrowCount = 1)
     {
         if (_camera3D == null || _main == null) return false;
         if (!ConsumeArrow()) return false;
 
         Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
-        var arrow = new ArrowProjectile
+        Vector3 spreadAxis = _camera3D.GlobalBasis.Y.Normalized();
+        if (spreadAxis.LengthSquared() < 0.001f) spreadAxis = Vector3.Up;
+        for (int i = 0; i < arrowCount; i++)
         {
-            Position = _camera3D.GlobalPosition + forward * 0.8f,
-            Velocity = forward * 26.0f,
-            Damage = ComputeRangedDamage(bowDamage + 5, RollCritical(RangedCritChance)), // WoodenArrow adds +5 vanilla ranged damage
-            OwnerPlayer = this,
-        };
-        _main.AddChild(arrow);
+            float offset = arrowCount <= 1 ? 0f : (i - (arrowCount - 1) * 0.5f) * 0.075f;
+            Vector3 dir = offset == 0f ? forward : forward.Rotated(spreadAxis, offset).Normalized();
+            var arrow = new ArrowProjectile
+            {
+                Position = _camera3D.GlobalPosition + dir * 0.8f,
+                Velocity = dir * 26.0f,
+                Damage = ComputeRangedDamage(bowDamage + 5, RollCritical(RangedCritChance)), // WoodenArrow adds +5 vanilla ranged damage
+                OwnerPlayer = this,
+            };
+            _main.AddChild(arrow);
+        }
         return true;
     }
 
@@ -1761,8 +1815,11 @@ public partial class Player : CharacterBody3D, IDamageable
     public int ComputeSummonDamage(int baseDamage) =>
         Mathf.Max(1, Mathf.RoundToInt(baseDamage * SummonDamageMultiplier));
 
-    public int ComputeMeleeDamage(int baseDamage) =>
-        Mathf.Max(1, Mathf.RoundToInt(baseDamage * MeleeDamageMultiplier));
+    public int ComputeMeleeDamage(int baseDamage, bool forceCrit = false)
+    {
+        int damage = Mathf.Max(1, Mathf.RoundToInt(baseDamage * MeleeDamageMultiplier));
+        return forceCrit ? damage * 2 : damage;
+    }
 
     private static (int BaseCost, Color Color, int Pierce, float Speed) MagicWeaponSpec(string itemId) => itemId switch
     {
@@ -1780,6 +1837,8 @@ public partial class Player : CharacterBody3D, IDamageable
         "NettleBurst" => (12, new Color(0.40f, 0.90f, 0.30f), 2, 18f),
         "LeafBlower" => (5, new Color(0.45f, 0.95f, 0.35f), 1, 20f),
         "HiveWand" => (6, new Color(1.0f, 0.75f, 0.20f), 1, 22f),
+        "BubbleGun" => (5, new Color(0.35f, 0.85f, 1.0f), 1, 20f),
+        "RazorbladeTyphoon" => (20, new Color(0.35f, 0.90f, 0.95f), 3, 22f),
         _ => (-1, Colors.White, 0, 0f),
     };
 

@@ -282,6 +282,7 @@ public partial class MainGameUi
             "Plantera" => "Main.Terraria3D.NPCName.Plantera",
             "Golem" => "Main.Terraria3D.NPCName.Golem",
             "LunaticCultist" => "Main.Terraria3D.NPCName.LunaticCultist",
+            "DukeFishron" => "NPCs.NPCName.DukeFishron",
             "SolarPillar" => "NPCs.NPCName.LunarTowerSolar",
             "VortexPillar" => "NPCs.NPCName.LunarTowerVortex",
             "NebulaPillar" => "NPCs.NPCName.LunarTowerNebula",

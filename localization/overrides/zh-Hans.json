@@ -270,7 +270,8 @@
 				"LesserHealingPotion": "恢复 50 点生命",
 				"LesserManaPotion": "恢复 50 点魔力",
 				"WoodenArrow": "弓类的基础弹药",
-				"PlanterasBulb": "召唤世纪之花"
+				"PlanterasBulb": "召唤世纪之花",
+				"TruffleWorm": "召唤猪龙鱼公爵"
 			},
 			"NPCName": {
 				"GoblinPeon": "哥布林苦工",

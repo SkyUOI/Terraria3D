@@ -270,7 +270,8 @@
 				"LesserHealingPotion": "Restores 50 health",
 				"LesserManaPotion": "Restores 50 mana",
 				"WoodenArrow": "Basic ammunition for bows",
-				"PlanterasBulb": "Summons Plantera"
+				"PlanterasBulb": "Summons Plantera",
+				"TruffleWorm": "Summons Duke Fishron"
 			},
 			"NPCName": {
 				"GoblinPeon": "Goblin Peon",

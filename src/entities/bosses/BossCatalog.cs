@@ -215,6 +215,21 @@ public static class BossCatalog
             ],
             BagItem: "CultistBossBag", RelicItem: "LunaticCultistMasterTrophy", PetItem: "LunaticCultistPetItem"),
 
+        // Duke Fishron (NPC 370): Classic 60,000 HP / 50 defense / 100 contact damage.
+        // Expert life x0.65, Master life x0.85 (of x3), Expert damage x0.70 (2x / 3x mode scaling).
+        ["DukeFishron"] = new BossDefinition(
+            "DukeFishron", "NPC_370", 8, 0.032f, 2.8f, true,
+            BaseHealth: 60000, Defense: 50, ContactDamage: 100, MoveSpeed: 7.5f,
+            ExpertLifeTweak: 0.65f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 0.70f,
+            BossHeadIndex: 4,
+            Phases:
+            [
+                new BossPhase("Phase 1 - Ocean Terror", 1.0f, 1.0f, 1),
+                new BossPhase("Phase 2 - Tempest", 0.5f, 1.0f, 1),
+                new BossPhase("Phase 3 - Enraged", 0.15f, 1.0f, 1),
+            ],
+            BagItem: "FishronBossBag", RelicItem: "DukeFishronMasterTrophy", PetItem: "DukeFishronPetItem"),
+
         // Vanilla 1.4.8.5 Celestial Pillars (NPC 517/422/507/493): 20,000 HP, 20 defense,
         // 0 contact damage, no Expert/Master stat tweaks, protected by a 100-point shield.
         ["SolarPillar"] = new BossDefinition(
@@ -312,6 +327,7 @@ public static class BossCatalog
         ["Golem"] = new("GolemBossBag", "GolemMasterTrophy", "GolemPetItem"),
         ["LunaticCultist"] = new("CultistBossBag", "LunaticCultistMasterTrophy", "LunaticCultistPetItem"),
         ["MoonLord"] = new("MoonLordBossBag", "MoonLordMasterTrophy", "MoonLordPetItem"),
+        ["DukeFishron"] = new("FishronBossBag", "DukeFishronMasterTrophy", "DukeFishronPetItem"),
     };
 
     private static readonly Dictionary<string, string> SummonItems = new()
@@ -329,6 +345,7 @@ public static class BossCatalog
         ["ClothierVoodooDoll"] = "Skeletron",
         ["GuideVoodooDoll"] = "WallOfFlesh",
         ["CelestialSigil"] = "MoonLord",
+        ["TruffleWorm"] = "DukeFishron",
     };
 
     public static bool TryGet(string typeId, out BossDefinition def) => Defs.TryGetValue(typeId, out def!);
@@ -518,6 +535,14 @@ public static class BossCatalog
                 GiveOne("BossMaskCultist");
                 GiveOne("LunarCraftingStation");
                 Give("GoldCoin", 20, 30);
+                break;
+            case "FishronBossBag":
+                TryGettingDevArmor(player);
+                GiveOne("ShrimpyTruffle");
+                if (GD.Randi() % 7 == 0) GiveOne("DukeFishronMask");
+                if (GD.Randi() % 10 == 0) GiveOne("FishronWings");
+                string[] fishronBagWeapons = ["FlaironFlail", "Tsunami", "RazorbladeTyphoon", "TempestStaff", "EelWhip", "Kraken", "BubbleGun"];
+                GiveOne(fishronBagWeapons[GD.RandRange(0, fishronBagWeapons.Length - 1)]);
                 break;
             case "MoonLordBossBag":
                 TryGettingDevArmor(player);

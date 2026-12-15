@@ -85,6 +85,7 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
                 "Plantera" => "NPC_Head_Boss_11",
                 "Golem" => "NPC_Head_Boss_5",
                 "LunaticCultist" => "NPC_Head_Boss_24",
+                "DukeFishron" => "NPC_Head_Boss_4",
                 "SolarPillar" => "NPC_Head_Boss_27",
                 "VortexPillar" => "NPC_Head_Boss_28",
                 "NebulaPillar" => "NPC_Head_Boss_29",

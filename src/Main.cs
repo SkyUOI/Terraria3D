@@ -180,6 +180,10 @@ public partial class Main : Node3D
         SpawnManager.SpawnNpcNearSpawn("Merchant", -7, -6);
         SpawnManager.SpawnNpcNearSpawn("Nurse", 7, 6);
         SpawnManager.SpawnNpcNearSpawn("GoblinTinkerer", 10, -10);
+        SpawnManager.SpawnNpcNearSpawn("ArmsDealer", 14, -8);
+        SpawnManager.SpawnNpcNearSpawn("Dryad", -15, -9);
+        SpawnManager.SpawnNpcNearSpawn("Demolitionist", 15, 9);
+        SpawnManager.SpawnNpcNearSpawn("DyeTrader", -14, 10);
         EnsureStarterTreasureChest();
         EnsureFloatingIslandChest();
         EnsureStructureDecorations();
@@ -436,6 +440,23 @@ public partial class Main : Node3D
         var saver = new WorldSaver();
         return saver.TestRoundTrip(string.IsNullOrEmpty(WorldName) ? "Test" : WorldName, chunkPos);
     }
+
+    /// <summary>Round-trip several chunks inside one region file and verify packed storage.</summary>
+    public bool TestRegionBatchRoundTrip(string worldName, Vector3I originBlock, int chunkCount)
+    {
+        var saver = new WorldSaver();
+        bool ok = saver.TestRegionBatchRoundTrip(worldName, originBlock, chunkCount);
+        LastRegionBatchMilliseconds = saver.LastBatchRoundTripMilliseconds;
+        LastRegionBatchChunkCount = saver.LastBatchRoundTripChunks;
+        LastRegionFileCount = saver.LastRegionFileCount;
+        LastLegacyChunkFileCount = saver.LastLegacyChunkFileCount;
+        return ok;
+    }
+
+    public double LastRegionBatchMilliseconds { get; private set; }
+    public int LastRegionBatchChunkCount { get; private set; }
+    public int LastRegionFileCount { get; private set; }
+    public int LastLegacyChunkFileCount { get; private set; }
 
     public bool IsHardmode => Persistence.IsHardmode;
     public int SkyIslandTopY => WorldFeatures.SkyIslandTopY;

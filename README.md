@@ -75,17 +75,22 @@ typos
 | `setup`   | Clone both repos, checkout the locked commits, and compile (default)          |
 | `sync`    | Fetch remote, checkout locked commits, and recompile                          |
 | `update`  | Fetch latest commits, update `specified_godot.lock`, and recompile            |
-| `compile` | Recompile only — skips all git operations                                     |
-| `import`  | Run Godot headless import for project assets                                  |
-| `run`     | Launch the compiled Godot editor                                              |
-| `clean`   | Remove build artifacts (`scons --clean` + delete `bin/`)                      |
-| `lock`    | Write the current `HEAD` hashes of both repos into `specified_godot.lock`     |
+| `compile`   | Recompile editor only — skips all git operations                              |
+| `templates` | Compile custom export templates (`debug`/`release`) and install them          |
+| `import`    | Run Godot headless import for project assets                                  |
+| `run`       | Launch the compiled Godot editor                                              |
+| `clean`     | Remove build artifacts (`scons --clean` + delete `bin/`)                      |
+| `lock`      | Write the current `HEAD` hashes of both repos into `specified_godot.lock`     |
 
 | Option                                | Default                  | Description                                                      |
 | :------------------------------------ | :----------------------- | :--------------------------------------------------------------- |
 | `--path PATH`                         | `./specified_godot`      | Target directory for the Godot source tree                       |
 | `--lock-file PATH`                    | `./specified_godot.lock` | Path to the JSON lock file                                       |
 | `--platform {linuxbsd,windows,macos}` | auto-detect              | Target platform to build for                                     |
+| `--arch ARCH`                         | `x86_64`                 | Target CPU architecture for `templates`                          |
+| `--template-target {debug,release,all}` | `all`                  | Which export templates to build for `templates`                  |
+| `--install-dir PATH`                  | Godot templates dir      | Override export template install directory                       |
+| `--no-install`                        | `false`                  | Build templates into `bin/` without installing them              |
 | `--jobs N`                            | auto-detect              | Parallel compile jobs                                            |
 | `--godot-ref`, `--ref REF`            | `HEAD`                   | Godot tag, branch, or commit for `update`                        |
 | `--voxel-ref REF`                     | `HEAD`                   | Voxel Tools tag, branch, or commit for `update`                  |

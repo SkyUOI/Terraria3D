@@ -1,9 +1,12 @@
 """Check the two independent source pins without fetching or compiling Godot."""
 
 import io
+import os
+import stat
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
@@ -137,3 +140,238 @@ class EngineManagerTest(unittest.TestCase):
             run.call_args.kwargs["env"]["NUGET_PACKAGES"],
             str(self.root / ".nuget/packages"),
         )
+
+    def _prepare_fake_source_tree(self) -> None:
+        (self.target / "SConstruct").write_text("")
+        (self.target / "modules/mono").mkdir(parents=True, exist_ok=True)
+        (self.target / "modules/mono/SCsub").write_text("")
+        (self.target / "modules/voxel").mkdir(parents=True, exist_ok=True)
+        (self.target / "modules/voxel/SCsub").write_text("")
+        (self.target / "version.py").write_text(
+            'major = 4\nminor = 8\npatch = 0\nstatus = "stable"\nmodule_config = ""\n'
+        )
+
+    def test_read_godot_template_version(self):
+        self._prepare_fake_source_tree()
+        self.assertEqual(
+            manager.read_godot_template_version(self.target), "4.8.stable.mono"
+        )
+        (self.target / "version.py").write_text(
+            'major = 4\nminor = 8\npatch = 2\nstatus = "rc1"\nmodule_config = ""\n'
+        )
+        self.assertEqual(
+            manager.read_godot_template_version(self.target), "4.8.2.rc1.mono"
+        )
+
+    def test_default_export_templates_dir(self):
+        with patch.dict(os.environ, {"XDG_DATA_HOME": str(self.root / "xdg")}):
+            self.assertEqual(
+                manager.default_export_templates_dir(
+                    "4.8.stable.mono", host_platform="linux"
+                ),
+                self.root / "xdg/godot/export_templates/4.8.stable.mono",
+            )
+        with patch.dict(os.environ, {"APPDATA": str(self.root / "appdata")}):
+            self.assertEqual(
+                manager.default_export_templates_dir(
+                    "4.8.stable.mono", host_platform="win32"
+                ),
+                self.root / "appdata/Godot/export_templates/4.8.stable.mono",
+            )
+
+    def test_compile_templates_linux_and_install(self):
+        self._prepare_fake_source_tree()
+        platform = manager.get_platform_config("linuxbsd")
+        install_dir = self.root / "templates"
+        commands: list[list[str]] = []
+
+        def fake_run(cmd, **_kwargs):
+            commands.append(cmd)
+            target_arg = next(a for a in cmd if a.startswith("target=")).split("=")[1]
+            kind = target_arg.removeprefix("template_")
+            out = self.target / platform.template_binary(kind)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(f"binary-{kind}".encode())
+
+        with patch.object(manager, "run", side_effect=fake_run):
+            installed = manager.compile_templates(
+                self.target,
+                platform,
+                jobs=4,
+                template_target="all",
+                install_dir=install_dir,
+            )
+
+        self.assertEqual(len(commands), 2)
+        self.assertEqual(
+            commands[0],
+            [
+                "scons",
+                "platform=linuxbsd",
+                "target=template_debug",
+                "arch=x86_64",
+                "module_mono_enabled=yes",
+                "--jobs=4",
+            ],
+        )
+        self.assertEqual(
+            commands[1],
+            [
+                "scons",
+                "platform=linuxbsd",
+                "target=template_release",
+                "arch=x86_64",
+                "module_mono_enabled=yes",
+                "--jobs=4",
+            ],
+        )
+        self.assertEqual(
+            installed,
+            [
+                install_dir / "linux_debug.x86_64",
+                install_dir / "linux_release.x86_64",
+            ],
+        )
+        for path in installed:
+            self.assertTrue(path.is_file())
+            self.assertTrue(path.stat().st_mode & stat.S_IXUSR)
+
+    def test_compile_templates_windows_with_console_wrapper(self):
+        self._prepare_fake_source_tree()
+        platform = manager.get_platform_config("windows")
+        install_dir = self.root / "win_templates"
+
+        def fake_run(cmd, **_kwargs):
+            del cmd
+            main_bin = self.target / platform.template_binary("release")
+            console_bin = self.target / platform.template_binary(
+                "release", console=True
+            )
+            main_bin.parent.mkdir(parents=True, exist_ok=True)
+            main_bin.write_bytes(b"exe")
+            console_bin.write_bytes(b"console")
+
+        with patch.object(manager, "run", side_effect=fake_run):
+            installed = manager.compile_templates(
+                self.target,
+                platform,
+                jobs=None,
+                template_target="release",
+                install_dir=install_dir,
+            )
+
+        self.assertEqual(
+            installed,
+            [
+                install_dir / "windows_release_x86_64.exe",
+                install_dir / "windows_release_x86_64_console.exe",
+            ],
+        )
+
+    def test_compile_templates_macos_packages_zip(self):
+        self._prepare_fake_source_tree()
+        plist = self.target / "misc/dist/macos_template.app/Contents/Info.plist"
+        plist.parent.mkdir(parents=True, exist_ok=True)
+        plist.write_text("<plist/>")
+        platform = manager.get_platform_config("macos")
+        install_dir = self.root / "macos_templates"
+
+        def fake_run(cmd, **_kwargs):
+            target_arg = next(a for a in cmd if a.startswith("target=")).split("=")[1]
+            kind = target_arg.removeprefix("template_")
+            out = self.target / platform.template_binary(kind)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(f"macho-{kind}".encode())
+
+        with patch.object(manager, "run", side_effect=fake_run):
+            installed = manager.compile_templates(
+                self.target,
+                platform,
+                jobs=None,
+                template_target="all",
+                install_dir=install_dir,
+            )
+
+        self.assertEqual(installed, [install_dir / "macos.zip"])
+        with zipfile.ZipFile(installed[0]) as zf:
+            names = set(zf.namelist())
+            self.assertIn("macos_template.app/Contents/Info.plist", names)
+            self.assertIn(
+                "macos_template.app/Contents/MacOS/godot_macos_debug.x86_64", names
+            )
+            self.assertIn(
+                "macos_template.app/Contents/MacOS/godot_macos_release.x86_64", names
+            )
+            dbg_info = zf.getinfo(
+                "macos_template.app/Contents/MacOS/godot_macos_debug.x86_64"
+            )
+            self.assertEqual((dbg_info.external_attr >> 16) & 0o777, 0o755)
+
+    def test_templates_cli_no_install(self):
+        self._prepare_fake_source_tree()
+        platform = manager.get_platform_config("linuxbsd")
+        argv = [
+            "manager",
+            "templates",
+            "--path",
+            str(self.target),
+            "--platform",
+            "linuxbsd",
+            "--template-target",
+            "release",
+            "--no-install",
+        ]
+
+        def fake_run(_cmd, **_kwargs):
+            out = self.target / platform.template_binary("release")
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(b"rel")
+
+        with (
+            patch("sys.argv", argv),
+            patch.object(manager, "check_dependency"),
+            patch.object(manager, "run", side_effect=fake_run) as run,
+            patch.object(manager, "install_export_templates") as install_fn,
+        ):
+            manager.main()
+
+        run.assert_called_once()
+        install_fn.assert_not_called()
+
+    def test_ensure_accesskit_skips_when_matching_version_installed(self):
+        installer = self.target / "misc/scripts/install_accesskit.py"
+        installer.parent.mkdir(parents=True, exist_ok=True)
+        installer.write_text('ac_version = "0.23.1"\n')
+        ver_file = self.target / "bin/build_deps/accesskit/version"
+        ver_file.parent.mkdir(parents=True, exist_ok=True)
+        ver_file.write_text("0.23.1")
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch.object(manager, "run") as run,
+        ):
+            self.assertTrue(manager.ensure_accesskit(self.target))
+        run.assert_not_called()
+
+    def test_ensure_accesskit_installs_when_missing_and_tolerates_offline_failure(self):
+        installer = self.target / "misc/scripts/install_accesskit.py"
+        installer.parent.mkdir(parents=True, exist_ok=True)
+        installer.write_text('ac_version = "0.23.1"\n')
+        ok_res = subprocess.CompletedProcess(args=[], returncode=0)
+        fail_res = subprocess.CompletedProcess(args=[], returncode=1)
+
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch.object(manager, "run", return_value=ok_res) as run,
+        ):
+            self.assertTrue(manager.ensure_accesskit(self.target))
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0][-1], str(installer))
+        self.assertFalse(run.call_args.kwargs["check"])
+
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch.object(manager, "run", return_value=fail_res),
+            patch("sys.stderr", io.StringIO()) as err,
+        ):
+            self.assertFalse(manager.ensure_accesskit(self.target))
+        self.assertIn("AccessKit", err.getvalue())

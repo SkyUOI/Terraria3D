@@ -9025,6 +9025,7 @@ Main.Terraria3D.Chest.Crimson,Crimson Chest
 Main.Terraria3D.Chest.LootAll,Loot All
 Main.Terraria3D.Chest.DepositAll,Deposit All
 Main.Terraria3D.Chest.QuickStack,Quick Stack
+Main.Terraria3D.Chest.LockedBy,Chest is currently in use by {0}.
 Main.Terraria3D.Buff.TimeSeconds,{0}s
 Main.Terraria3D.Buff.TimeMinutes,{0}m
 Main.Terraria3D.Buff.TimeHours,{0}h {1}m
@@ -9063,6 +9064,19 @@ Main.Terraria3D.Craft.ByHand,By hand
 Main.Terraria3D.Craft.UseOpenChest,Use materials from open chest
 Main.Terraria3D.Craft.InventoryOnly,Use inventory materials only
 Main.Terraria3D.Shop.BuyPrice,Buy price {0}
+Main.Terraria3D.Town.Happiness,Happiness
+Main.Terraria3D.Town.ArmsDealerGreeting,"Hey there, friend! Need something to defend yourself? Have a look at my wares."
+Main.Terraria3D.Town.DryadGreeting,Nature is out of balance. Stay close — the world is speaking to us.
+Main.Terraria3D.Town.DemolitionistGreeting,Need something to blow things up? You've come to the right dwarf!
+Main.Terraria3D.Town.DyeTraderGreeting,"Ah, a customer with an eye for color! Take a look at my dyes."
+Main.Terraria3D.Pylon.Title,Pylon Network
+Main.Terraria3D.Pylon.Close,Close
+Main.Terraria3D.Pylon.Source,Current pylon: {0}
+Main.Terraria3D.Pylon.NoOther,No other pylons are available.
+Main.Terraria3D.Pylon.Residents,Residents {0}/{1}
+Main.Terraria3D.Pylon.WrongBiome,Wrong biome
+Main.Terraria3D.Pylon.Ready,Ready to teleport
+Main.Terraria3D.Pylon.Teleported,Teleported to {0}.
 Main.Terraria3D.Goblin.ReforgeIntro,"Want a new modifier on your weapons, tools or accessories? Reforging costs 50 copper."
 Main.Terraria3D.Goblin.HousingGood,This housing is suitable! I have a home here.
 Main.Terraria3D.Goblin.NotEnoughMoney,You don't have enough money.

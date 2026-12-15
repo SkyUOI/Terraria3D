@@ -53,6 +53,7 @@ run_persistence_check
 run_check endgame_and_magic_smoke
 run_check hud_layout_smoke
 run_check reforge_smoke
+run_check npc_town_smoke
 run_check wall_smoke
 run_check hammer_shapes_smoke
 run_check platform_plants_smoke

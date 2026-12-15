@@ -238,9 +238,28 @@ public partial class MainGameUi
             string custom = Tr(customKey);
             description = custom == customKey ? string.Empty : custom;
         }
+        description = ExpandItemTooltipReferences(description);
         if (!string.IsNullOrEmpty(description) && !description.Contains('{')) text.Add(description);
         if (slot.Note.Length > 0) text.Add(slot.Note);
         return string.Join("\n", text);
+    }
+
+    private static string ExpandItemTooltipReferences(string text)
+    {
+        if (string.IsNullOrEmpty(text) || !text.Contains("{$")) return text;
+        int start = text.IndexOf("{$", StringComparison.Ordinal);
+        while (start >= 0)
+        {
+            int end = text.IndexOf('}', start + 2);
+            if (end < 0) break;
+            string reference = text.Substring(start + 2, end - start - 2);
+            string fullKey = reference.StartsWith("Items.", StringComparison.Ordinal) ? reference : "Items." + reference;
+            string resolved = TranslationServer.Translate(fullKey).ToString();
+            if (resolved != fullKey)
+                text = text[..start] + resolved + text[(end + 1)..];
+            start = text.IndexOf("{$", start + 1, StringComparison.Ordinal);
+        }
+        return text;
     }
 
     private void UpdateHover()
@@ -259,7 +278,7 @@ public partial class MainGameUi
         long? price = _hintSlot?.ShopPrice;
         bool buying = price.HasValue;
         if (!buying && ShopOpen && stack is { IsEmpty: false } && _hintSlot!.Note.Length == 0)
-            price = Trade.SellPrice(stack);
+            price = Trade.SellPrice(stack, CurrentShopPriceMultiplier);
         var state = (tip, prefix, price, buying, TranslationServer.GetLocale());
         if (state != _lastTip)
         {

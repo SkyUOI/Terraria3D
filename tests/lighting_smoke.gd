@@ -174,7 +174,7 @@ func run_checks():
 	print("Voxel RGB sunlight, torch falloff/occlusion, hand torch, and lava light passed! last_rebuild=%.1fms" % lighting.LastRebuildMs)
 	if current_scene != null:
 		current_scene.queue_free()
-	await create_timer(0.2).timeout
+	await create_timer(1.0).timeout
 	quit(0)
 
 func fail(reason: String):

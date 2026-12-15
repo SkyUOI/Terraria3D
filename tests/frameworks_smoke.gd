@@ -2,7 +2,7 @@ extends SceneTree
 
 # Comprehensive integration test verifying all Phase 1-5 architectural frameworks:
 # 1. MiningSystem (progressive cracks + pickaxe power gating) & SoundManager (pooled SFX)
-# 2. WorldSaver (binary GZip chunk save/load round-trip)
+# 2. WorldSaver (region-packed chunk save/load round-trip)
 # 3. FluidSystem (Water/Lava/Honey + Obsidian mixing + breath/burn/heal)
 # 4. ItemPrefix & Reforging + Warding accessory defense bonus
 # 5. SpecialEquipmentController (Grappling Hook, Slime Mount, Shadow Orb Light Pet)
@@ -88,9 +88,9 @@ func run_checks():
 	if not player.HitVoxelWithTool(obs_pos, "GoldPickaxe"):
 		return fail("GoldPickaxe should break Obsidian on 3rd strike (3*55 >= 140).")
 
-	# 2. WorldSaver binary GZip chunk persistence round-trip
+	# 2. WorldSaver region-packed chunk persistence round-trip
 	if not current_scene.TestChunkRoundTrip(Vector3i(99, 0, 99)):
-		return fail("WorldSaver binary GZip chunk round-trip failed.")
+		return fail("WorldSaver region chunk round-trip failed.")
 
 	# 3. FluidSystem (Water/Lava/Honey + Obsidian mixing + Breath drain)
 	var fluids = current_scene.FluidSystem

@@ -17,34 +17,42 @@ Usage:
     python specified_godot.py [OPTIONS] [COMMAND]
 
 Commands:
-    setup     Clone repos, checkout locked commits, compile (default)
-    sync      Fetch remote, checkout locked commits, recompile
-    update    Fetch independent Godot and voxel refs, compile, then lock
-    compile   Recompile only (no git operations)
+    setup     Clone repos, checkout locked commits, compile editor (default)
+    sync      Fetch remote, checkout locked commits, recompile editor
+    update    Fetch independent Godot and voxel refs, compile editor, then lock
+    compile   Recompile editor only (no git operations)
+    templates Compile custom export templates (debug/release) and install them
     import    Import project assets in a headless editor
     run       Launch the compiled Godot editor
     clean     Remove build artifacts (forces full recompile next time)
     lock      Write current HEAD hashes of both repos to the lock file
 
 Options:
-    --path PATH        Target directory (default: ./specified_godot)
-    --lock-file PATH   Path to the lock file (default: ./specified_godot.lock)
-    --platform PLAT    Target platform: linuxbsd, windows, or macos (default: auto-detect)
-    --jobs N           Parallel compile jobs (default: auto-detect)
-    --godot-ref REF    Godot branch, tag or commit for update (default: HEAD)
-    --voxel-ref REF    Voxel branch, tag or commit for update (default: HEAD)
-    --help, -h         Show this help and exit
+    --path PATH              Target directory (default: ./specified_godot)
+    --lock-file PATH         Path to the lock file (default: ./specified_godot.lock)
+    --platform PLAT          Target platform: linuxbsd, windows, or macos (default: auto-detect)
+    --arch ARCH              Target CPU architecture for templates (default: x86_64)
+    --template-target KIND   Export template target: debug, release, or all (default: all)
+    --install-dir PATH       Override export template install directory
+    --no-install             Build templates into bin/ without installing to Godot's template dir
+    --jobs N                 Parallel compile jobs (default: auto-detect)
+    --godot-ref REF          Godot branch, tag or commit for update (default: HEAD)
+    --voxel-ref REF          Voxel branch, tag or commit for update (default: HEAD)
+    --help, -h               Show this help and exit
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -105,6 +113,8 @@ KEY_VOXEL = "voxel"
 
 # Valid platform identifiers accepted via --platform.
 VALID_PLATFORMS: tuple[str, ...] = ("linuxbsd", "windows", "macos")
+VALID_TEMPLATE_TARGETS: tuple[str, ...] = ("debug", "release", "all")
+DEFAULT_ARCH = "x86_64"
 
 
 # ---------------------------------------------------------------------------
@@ -126,11 +136,31 @@ class PlatformConfig:
         """Argument passed to build_assemblies.py as --godot-platform."""
         return self.scons_platform
 
+    def template_binary(
+        self, kind: str, arch: str = DEFAULT_ARCH, *, console: bool = False
+    ) -> str:
+        """Relative path to a compiled export template binary inside `target`."""
+        scons_target = f"template_{kind}"
+        base = f"bin/godot.{self.scons_platform}.{scons_target}.{arch}.mono"
+        if self.scons_platform == "windows":
+            return f"{base}.console.exe" if console else f"{base}.exe"
+        return base
+
+    def installed_template_name(
+        self, kind: str, arch: str = DEFAULT_ARCH, *, console: bool = False
+    ) -> str:
+        """Filename expected by Godot's export system in export_templates/<ver>/."""
+        if self.scons_platform == "linuxbsd":
+            return f"linux_{kind}.{arch}"
+        if self.scons_platform == "windows":
+            suffix = "_console.exe" if console else ".exe"
+            return f"windows_{kind}_{arch}{suffix}"
+        if self.scons_platform == "macos":
+            return "macos.zip"
+        raise ValueError(f"Unsupported platform: {self.scons_platform}")
+
 
 # Platform-specific configurations.
-# - Linux: editor only (matching the original script).
-# - Windows: editor + debug/release export templates (per official docs).
-# - macOS: editor only (macOS export templates require additional tooling).
 _PLATFORM_CONFIGS: dict[str, PlatformConfig] = {
     "linuxbsd": PlatformConfig(
         scons_platform="linuxbsd",
@@ -479,12 +509,8 @@ def _safe_git_remote_url(path: Path) -> str | None:
 # ---------------------------------------------------------------------------
 
 
-def compile_godot(target: Path, platform: PlatformConfig, jobs: int | None) -> None:
-    """Compile Godot with Mono support from the source in `target`.
-
-    Build the editor, generate Mono glue, then publish the C# bindings.
-    """
-    # Check that we are in a Godot source tree
+def _ensure_godot_source_tree(target: Path) -> None:
+    """Verify `target` contains Godot + Mono + Voxel sources, or exit."""
     if not all(
         (target / path).is_file()
         for path in ("SConstruct", "modules/mono/SCsub", "modules/voxel/SCsub")
@@ -496,7 +522,297 @@ def compile_godot(target: Path, platform: PlatformConfig, jobs: int | None) -> N
         )
         sys.exit(1)
 
-    # ---- scons: editor + templates ----
+
+def read_godot_template_version(target: Path) -> str:
+    """Return the Godot export template version directory name (e.g. '4.8.stable.mono').
+
+    Mirrors GODOT_VERSION_FULL_CONFIG in core/version.h with Mono enabled.
+    """
+    version_file = target / "version.py"
+    if not version_file.is_file():
+        print(
+            f"{Style.error('Error:')} {version_file} not found. Run 'setup' first.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    values: dict[str, Any] = {}
+    tree = ast.parse(
+        version_file.read_text(encoding="utf-8"), filename=str(version_file)
+    )
+    for node in tree.body:
+        if (
+            isinstance(node, ast.Assign)
+            and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+        ):
+            try:
+                values[node.targets[0].id] = ast.literal_eval(node.value)
+            except ValueError:
+                pass
+
+    major = values.get("major")
+    minor = values.get("minor")
+    patch = values.get("patch", 0)
+    status = values.get("status", "stable")
+    module_config = values.get("module_config", "")
+    if not isinstance(major, int) or not isinstance(minor, int):
+        print(
+            f"{Style.error('Error:')} Could not parse major/minor version from {version_file}.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    version_number = f"{major}.{minor}.{patch}" if patch else f"{major}.{minor}"
+    module_suffix = f".{module_config}" if module_config else ""
+    if ".mono" not in module_suffix.split("."):
+        module_suffix = f"{module_suffix}.mono"
+    return f"{version_number}.{status}{module_suffix}"
+
+
+def default_export_templates_dir(
+    version: str, *, host_platform: str | None = None
+) -> Path:
+    """Return Godot's default user export_templates/<version> directory for the host OS."""
+    host = host_platform or sys.platform
+    if host == "linux":
+        data_home = os.environ.get("XDG_DATA_HOME")
+        base = Path(data_home) if data_home else Path.home() / ".local" / "share"
+        return base / "godot" / "export_templates" / version
+    if host == "win32":
+        appdata = os.environ.get("APPDATA")
+        base = Path(appdata) if appdata else Path.home() / "AppData" / "Roaming"
+        return base / "Godot" / "export_templates" / version
+    if host == "darwin":
+        return (
+            Path.home()
+            / "Library"
+            / "Application Support"
+            / "Godot"
+            / "export_templates"
+            / version
+        )
+    print(
+        f"{Style.error('Error:')} Unsupported host platform for export templates dir: {host}. "
+        "Use --install-dir to specify a path.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+
+def _resolve_template_kinds(template_target: str) -> tuple[str, ...]:
+    if template_target == "all":
+        return ("debug", "release")
+    if template_target in ("debug", "release"):
+        return (template_target,)
+    raise ValueError(f"Unsupported template target: {template_target}")
+
+
+def _package_macos_template(
+    target: Path,
+    platform: PlatformConfig,
+    kinds: tuple[str, ...],
+    dest_zip: Path,
+    *,
+    arch: str = DEFAULT_ARCH,
+) -> Path:
+    """Bundle compiled macOS template binaries into Godot's macos.zip format."""
+    template_app = target / "misc" / "dist" / "macos_template.app"
+    if not template_app.is_dir():
+        print(
+            f"{Style.error('Error:')} macOS template skeleton not found at {template_app}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    binaries: list[tuple[str, Path]] = []
+    for kind in ("debug", "release"):
+        candidate = target / platform.template_binary(kind, arch)
+        if candidate.is_file():
+            binaries.append((f"godot_macos_{kind}.{arch}", candidate))
+        elif kind in kinds:
+            print(
+                f"{Style.error('Error:')} template binary not found at {candidate}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+    dest_zip.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(dest_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for path in sorted(template_app.rglob("*")):
+            if path.is_dir():
+                continue
+            rel = Path("macos_template.app") / path.relative_to(template_app)
+            zf.write(path, arcname=rel.as_posix())
+
+        for bin_name, bin_path in binaries:
+            arcname = f"macos_template.app/Contents/MacOS/{bin_name}"
+            info = zipfile.ZipInfo(arcname)
+            info.external_attr = (stat.S_IFREG | 0o755) << 16
+            zf.writestr(info, bin_path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
+
+    return dest_zip
+
+
+def install_export_templates(
+    target: Path,
+    platform: PlatformConfig,
+    kinds: tuple[str, ...],
+    dest_dir: Path,
+    *,
+    arch: str = DEFAULT_ARCH,
+) -> list[Path]:
+    """Copy or package compiled export templates into `dest_dir`."""
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    installed: list[Path] = []
+
+    if platform.scons_platform == "macos":
+        zip_path = _package_macos_template(
+            target, platform, kinds, dest_dir / "macos.zip", arch=arch
+        )
+        print(f"  {Style.info('Installed:')} {zip_path}")
+        return [zip_path]
+
+    for kind in kinds:
+        src = target / platform.template_binary(kind, arch)
+        if not src.is_file():
+            print(
+                f"{Style.error('Error:')} template binary not found at {src}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+        dst = dest_dir / platform.installed_template_name(kind, arch)
+        shutil.copy2(src, dst)
+        if platform.scons_platform == "linuxbsd":
+            dst.chmod(dst.stat().st_mode | 0o111)
+        print(f"  {Style.info('Installed:')} {dst}")
+        installed.append(dst)
+
+        if platform.scons_platform == "windows":
+            console_src = target / platform.template_binary(kind, arch, console=True)
+            if console_src.is_file():
+                console_dst = dest_dir / platform.installed_template_name(
+                    kind, arch, console=True
+                )
+                shutil.copy2(console_src, console_dst)
+                print(f"  {Style.info('Installed:')} {console_dst}")
+                installed.append(console_dst)
+
+    return installed
+
+
+def _accesskit_dir(target: Path) -> Path:
+    """Return the AccessKit install directory matching misc/scripts/install_accesskit.py."""
+    local_appdata = os.environ.get("LOCALAPPDATA")
+    if local_appdata and not os.environ.get("MSYSTEM"):
+        return Path(local_appdata) / "Godot" / "build_deps" / "accesskit"
+    return target / "bin" / "build_deps" / "accesskit"
+
+
+def _expected_accesskit_version(installer: Path) -> str | None:
+    """Extract ac_version from misc/scripts/install_accesskit.py if present."""
+    match = re.search(
+        r"""^\s*ac_version\s*=\s*["']([^"']+)["']""",
+        installer.read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+    return match.group(1) if match else None
+
+
+def ensure_accesskit(target: Path) -> bool:
+    """Install AccessKit build dependencies when missing or outdated.
+
+    Returns True if AccessKit is ready, or False if unavailable/failed
+    (non-fatal so offline builds can still succeed with Godot's fallback).
+    """
+    installer = target / "misc" / "scripts" / "install_accesskit.py"
+    if not installer.is_file():
+        return False
+
+    version_file = _accesskit_dir(target) / "version"
+    expected = _expected_accesskit_version(installer)
+    if version_file.is_file():
+        installed = version_file.read_text(encoding="utf-8").strip()
+        if expected is None or installed == expected:
+            return True
+
+    result = run(
+        [sys.executable, str(installer)],
+        cwd=target,
+        desc="Installing AccessKit build dependencies",
+        check=False,
+    )
+    if result.returncode != 0:
+        print(
+            f"  {Style.warn('Warning:')} Failed to install AccessKit "
+            f"(exit {result.returncode}); continuing without screen reader support.",
+            file=sys.stderr,
+        )
+        return False
+    return True
+
+
+def compile_templates(
+    target: Path,
+    platform: PlatformConfig,
+    jobs: int | None,
+    *,
+    template_target: str = "all",
+    arch: str = DEFAULT_ARCH,
+    install_dir: Path | None = None,
+    install: bool = True,
+) -> list[Path]:
+    """Compile Godot custom export templates with Mono + Voxel support."""
+    _ensure_godot_source_tree(target)
+    ensure_accesskit(target)
+    kinds = _resolve_template_kinds(template_target)
+    produced: list[Path] = []
+
+    for kind in kinds:
+        scons_target = f"template_{kind}"
+        scons_cmd: list[str] = [
+            "scons",
+            f"platform={platform.scons_platform}",
+            f"target={scons_target}",
+            f"arch={arch}",
+            "module_mono_enabled=yes",
+        ]
+        if jobs is not None:
+            scons_cmd.append(f"--jobs={jobs}")
+        run(
+            scons_cmd,
+            cwd=target,
+            desc=f"Compiling Godot {scons_target} ({platform.scons_platform}/{arch})",
+        )
+
+        template_bin = target / platform.template_binary(kind, arch)
+        if not template_bin.exists():
+            print(
+                f"\n{Style.error('Error:')} template binary not found at {template_bin}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        produced.append(template_bin)
+
+    if not install:
+        return produced
+
+    dest_dir = install_dir or default_export_templates_dir(
+        read_godot_template_version(target)
+    )
+    return install_export_templates(target, platform, kinds, dest_dir, arch=arch)
+
+
+def compile_godot(target: Path, platform: PlatformConfig, jobs: int | None) -> None:
+    """Compile Godot with Mono support from the source in `target`.
+
+    Build the editor, generate Mono glue, then publish the C# bindings.
+    """
+    _ensure_godot_source_tree(target)
+    ensure_accesskit(target)
+
+    # ---- scons: editor ----
     scons_cmd: list[str] = [
         "scons",
         f"platform={platform.scons_platform}",
@@ -656,6 +972,7 @@ def build_parser() -> argparse.ArgumentParser:
             "sync",
             "update",
             "compile",
+            "templates",
             "import",
             "run",
             "clean",
@@ -680,6 +997,28 @@ def build_parser() -> argparse.ArgumentParser:
         choices=VALID_PLATFORMS,
         help=f"Target platform to build for: {', '.join(VALID_PLATFORMS)} "
         f"(default: auto-detect from host OS)",
+    )
+    parser.add_argument(
+        "--arch",
+        default=DEFAULT_ARCH,
+        help=f"Target CPU architecture for export templates (default: {DEFAULT_ARCH})",
+    )
+    parser.add_argument(
+        "--template-target",
+        default="all",
+        choices=VALID_TEMPLATE_TARGETS,
+        help="Which export templates to build: debug, release, or all (default: all)",
+    )
+    parser.add_argument(
+        "--install-dir",
+        default=None,
+        help="Override destination directory when installing export templates",
+    )
+    parser.add_argument(
+        "--no-install",
+        action="store_true",
+        default=False,
+        help="Compile export templates into bin/ without installing them",
     )
     parser.add_argument(
         "--jobs",
@@ -716,6 +1055,27 @@ def main() -> None:
         run_editor(target, platform, import_only=command == "import")
         if command == "run":
             update_vscode_settings(str((target / platform.editor_binary).resolve()))
+        return
+
+    if command == "templates":
+        check_dependency("scons", "Install scons: pip install scons")
+        if not target.exists():
+            print(
+                f"{Style.error('Error:')} {target} does not exist. Run 'setup' first.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        install_dir = Path(args.install_dir).resolve() if args.install_dir else None
+        compile_templates(
+            target,
+            platform,
+            args.jobs,
+            template_target=args.template_target,
+            arch=args.arch,
+            install_dir=install_dir,
+            install=not args.no_install,
+        )
+        print(f"\n{Style.success('Done.')} ({command})")
         return
 
     check_dependency("git", "Install git: sudo pacman -S git")

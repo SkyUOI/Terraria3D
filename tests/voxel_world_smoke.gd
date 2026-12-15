@@ -151,7 +151,77 @@ func check_world():
 			return fail("%s chest is missing its Blender 3D ChestModel." % key)
 	if get_nodes_in_group("placed_torch").size() < 8:
 		return fail("Structure torches were not placed.")
-	print("Surface, trees, ores, caves, pond, sky island, dungeon, temple, evil chasms, structure chests, LOD and overlapping buffers passed")
+
+	# PERF-01: generation uploads the Z-X-Y channel in one bulk byte-array call and
+	# remains within a practical frame budget for streaming chunks.
+	var generator = terrain.generator
+	var batch_before: int = generator.BatchUploadCount
+	var fallback_before: int = generator.PerVoxelFallbackCount
+	var t0 := Time.get_ticks_usec()
+	var timed_chunks := 24
+	for i in timed_chunks:
+		var timing_origin := Vector3i(-40 + (i % 4) * 16, 20 + ((i / 4) % 3) * 16, -40 + (i / 12) * 16)
+		var timed_buffer := generate(timing_origin, Vector3i(16, 16, 16))
+		if timed_buffer.get_channel_depth(0) != VoxelBuffer.DEPTH_16_BIT:
+			return fail("Timed chunk did not use 16-bit type channel.")
+	var elapsed_ms := (Time.get_ticks_usec() - t0) / 1000.0
+	if generator.BatchUploadCount - batch_before < timed_chunks:
+		return fail("Generator did not use SetChannelFromByteArray for every timed chunk.")
+	if generator.PerVoxelFallbackCount != fallback_before:
+		return fail("Generator fell back to per-voxel writes.")
+	if generator.LastUploadDepthBytes != 2:
+		return fail("Timed 16-bit chunks did not report the 2-byte upload path.")
+	if elapsed_ms / timed_chunks > 20.0:
+		return fail("Chunk generation too slow: %.2f ms/chunk" % (elapsed_ms / timed_chunks))
+	print("Chunk generation bulk upload: %.3f ms/chunk (%d chunks, 16-bit path)" % [
+		elapsed_ms / timed_chunks, timed_chunks])
+	var buffer8 := VoxelBuffer.new()
+	buffer8.create(16, 16, 16)
+	buffer8.set_channel_depth(0, VoxelBuffer.DEPTH_8_BIT)
+	var batch8_before: int = generator.BatchUploadCount
+	terrain.generator.generate_block(buffer8, Vector3i(-16, 16, -16), 0)
+	if generator.BatchUploadCount != batch8_before + 1:
+		return fail("8-bit chunk did not use bulk byte-array upload.")
+	if generator.PerVoxelFallbackCount != fallback_before:
+		return fail("8-bit chunk fell back to per-voxel writes.")
+	if generator.LastUploadDepthBytes != 1:
+		return fail("8-bit upload did not report the 1-byte path.")
+
+	# PERF-01: WorldSaver packs multiple chunks per region file and avoids loose .chunk files.
+	_remove_tree(ProjectSettings.globalize_path("user://Worlds/PerfTest/Chunks"))
+	if not current_scene.TestRegionBatchRoundTrip("PerfTest", Vector3i(0, 0, 0), 8):
+		return fail("WorldSaver region batch round-trip failed (regions=%d legacy=%d)." % [
+			current_scene.LastRegionFileCount, current_scene.LastLegacyChunkFileCount])
+	if current_scene.LastRegionBatchChunkCount != 8:
+		return fail("WorldSaver batch chunk count mismatch.")
+	if current_scene.LastRegionFileCount != 1:
+		return fail("Expected 8 chunks packed into 1 region file, got %d." % current_scene.LastRegionFileCount)
+	if current_scene.LastLegacyChunkFileCount != 0:
+		return fail("WorldSaver wrote loose .chunk files (%d)." % current_scene.LastLegacyChunkFileCount)
+	print("WorldSaver region packing: %d chunks -> %d region file(s), %.3f ms, legacy=%d" % [
+		current_scene.LastRegionBatchChunkCount, current_scene.LastRegionFileCount,
+		current_scene.LastRegionBatchMilliseconds, current_scene.LastLegacyChunkFileCount])
+
+	print("Surface, trees, ores, caves, pond, sky island, dungeon, temple, evil chasms, structure chests, LOD, overlapping buffers and PERF-01 passed")
+
+func _remove_tree(path: String) -> void:
+	if not DirAccess.dir_exists_absolute(path):
+		return
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while name != "":
+		if name != "." and name != "..":
+			var child := path.path_join(name)
+			if dir.current_is_dir():
+				_remove_tree(child)
+			else:
+				DirAccess.remove_absolute(child)
+		name = dir.get_next()
+	dir.list_dir_end()
+	DirAccess.remove_absolute(path)
 
 func generate(origin: Vector3i, size: Vector3i, lod := 0) -> VoxelBuffer:
 	var buffer := VoxelBuffer.new()

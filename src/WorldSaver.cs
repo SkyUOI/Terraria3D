@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using Godot;
@@ -6,35 +8,112 @@ using Godot;
 namespace Terraria3D;
 
 /// <summary>
-/// Binary GZip-compressed chunk storage implementing <see cref="VoxelStreamScript"/>.
-/// Saves and loads modified 16-bit voxel buffers under <c>user://Worlds/&lt;WorldName&gt;/Chunks/x_y_z.chunk</c>.
+/// Voxel chunk storage for Terraria3D. New saves pack modified 16×16×16 chunks into
+/// <see cref="VoxelStreamRegionFiles"/> region files under
+/// <c>user://Worlds/&lt;WorldName&gt;/Chunks/regions/lod0/*.vxr</c>, avoiding one loose
+/// <c>.chunk</c> file per modified chunk. Legacy GZip <c>.chunk</c> files are still read
+/// as a fallback for older saves.
 /// </summary>
 public partial class WorldSaver : VoxelStreamScript
 {
+    // Must match Godot.VoxelStream.ResultCode.
     public const int ResultError = 0;
-    public const int ResultBlockFound = 1;
-    public const int ResultBlockNotFound = 2;
+    public const int ResultBlockNotFound = 1;
+    public const int ResultBlockFound = 2;
+    public const int BlockSizePo2 = 4; // 16 voxels per chunk edge
+    public const int DefaultRegionSizePo2 = 2; // 4×4×4 chunks per region file
 
-    public string WorldName { get; set; } = "Test";
+    private string _worldName = "Test";
+    private int _regionSizePo2 = DefaultRegionSizePo2;
+    private VoxelStreamRegionFiles? _regionStream;
+
+    public string WorldName
+    {
+        get => _worldName;
+        set
+        {
+            string normalized = value ?? string.Empty;
+            if (_worldName == normalized) return;
+            _worldName = normalized;
+            ResetRegionStream();
+        }
+    }
+
+    public int RegionSizePo2
+    {
+        get => _regionSizePo2;
+        set
+        {
+            int clamped = Math.Clamp(value, 1, 4);
+            if (_regionSizePo2 == clamped) return;
+            _regionSizePo2 = clamped;
+            ResetRegionStream();
+        }
+    }
+
+    public int LastBatchRoundTripChunks { get; private set; }
+    public int LastRegionFileCount { get; private set; }
+    public int LastLegacyChunkFileCount { get; private set; }
+    public double LastBatchRoundTripMilliseconds { get; private set; }
+    public bool LastBatchVerified { get; private set; }
 
     public override int _GetUsedChannelsMask() => 1 << (int)VoxelBuffer.ChannelId.ChannelType;
 
+    private VoxelStreamRegionFiles GetRegionStream()
+    {
+        if (_regionStream != null) return _regionStream;
+        string directory = WorldFile.GetChunksPath(_worldName);
+        Directory.CreateDirectory(directory);
+        _regionStream = new VoxelStreamRegionFiles
+        {
+            Directory = directory,
+            BlockSizePo2 = BlockSizePo2,
+            RegionSizePo2 = _regionSizePo2,
+            SectorSize = 512,
+            CompressionMode = VoxelBlockSerializer.Compression.Lz4,
+        };
+        return _regionStream;
+    }
+
+    public void ResetRegionStream()
+    {
+        if (_regionStream == null) return;
+        try
+        {
+            _regionStream.Flush();
+            _regionStream.Directory = string.Empty;
+        }
+        catch
+        {
+            // Ignore teardown failures; the resource is being recreated.
+        }
+        _regionStream.Dispose();
+        _regionStream = null;
+    }
+
     public override int _LoadVoxelBlock(VoxelBuffer outBuffer, Vector3I positionInBlocks, int lod)
     {
-        if (lod != 0 || string.IsNullOrEmpty(WorldName))
-            return ResultBlockNotFound;
-
-        string path = GetChunkPath(WorldName, positionInBlocks);
-        if (!File.Exists(path))
+        if (lod != 0 || string.IsNullOrEmpty(_worldName))
             return ResultBlockNotFound;
 
         try
         {
-            byte[] compressed = File.ReadAllBytes(path);
-            byte[] raw = Decompress(compressed);
-            outBuffer.SetChannelFromByteArray(VoxelBuffer.ChannelId.ChannelType, raw);
-            outBuffer.CompressUniformChannels();
-            return ResultBlockFound;
+            var result = GetRegionStream().LoadVoxelBlock(outBuffer, positionInBlocks, lod);
+            if (result == VoxelStream.ResultCode.BlockFound)
+                return ResultBlockFound;
+            if (result == VoxelStream.ResultCode.Error)
+                return ResultError;
+
+            // Backward compatibility: old saves used one GZip file per block.
+            string legacyPath = GetChunkPath(_worldName, positionInBlocks);
+            if (File.Exists(legacyPath))
+            {
+                byte[] raw = Decompress(File.ReadAllBytes(legacyPath));
+                outBuffer.SetChannelFromByteArray(VoxelBuffer.ChannelId.ChannelType, raw);
+                outBuffer.CompressUniformChannels();
+                return ResultBlockFound;
+            }
+            return ResultBlockNotFound;
         }
         catch (Exception ex)
         {
@@ -45,14 +124,10 @@ public partial class WorldSaver : VoxelStreamScript
 
     public override void _SaveVoxelBlock(VoxelBuffer buffer, Vector3I positionInBlocks, int lod)
     {
-        if (lod != 0 || string.IsNullOrEmpty(WorldName)) return;
+        if (lod != 0 || string.IsNullOrEmpty(_worldName)) return;
         try
         {
-            string dir = WorldFile.GetChunksPath(WorldName);
-            Directory.CreateDirectory(dir);
-            byte[] raw = buffer.GetChannelAsByteArray(VoxelBuffer.ChannelId.ChannelType);
-            if (raw == null || raw.Length == 0) return;
-            File.WriteAllBytes(GetChunkPath(WorldName, positionInBlocks), Compress(raw));
+            GetRegionStream().SaveVoxelBlock(buffer, positionInBlocks, lod);
         }
         catch (Exception ex)
         {
@@ -60,8 +135,31 @@ public partial class WorldSaver : VoxelStreamScript
         }
     }
 
+    /// <summary>Flush pending region data to disk.</summary>
+    public void FlushRegions()
+    {
+        _regionStream?.Flush();
+    }
+
     public static string GetChunkPath(string worldName, Vector3I chunkPos) =>
         WorldFile.GetChunksPath(worldName).PathJoin(WorldFile.GetChunkFileName(chunkPos));
+
+    public static string GetRegionDirectory(string worldName) =>
+        WorldFile.GetChunksPath(worldName).PathJoin("regions").PathJoin("lod0");
+
+    public static int CountRegionFiles(string worldName)
+    {
+        string dir = GetRegionDirectory(worldName);
+        if (!Directory.Exists(dir)) return 0;
+        return Directory.GetFiles(dir, "*.vxr", SearchOption.AllDirectories).Length;
+    }
+
+    public static int CountLegacyChunkFiles(string worldName)
+    {
+        string dir = WorldFile.GetChunksPath(worldName);
+        if (!Directory.Exists(dir)) return 0;
+        return Directory.GetFiles(dir, "*.chunk", SearchOption.TopDirectoryOnly).Length;
+    }
 
     public static byte[] Compress(byte[] raw)
     {
@@ -80,21 +178,73 @@ public partial class WorldSaver : VoxelStreamScript
         return output.ToArray();
     }
 
-    /// <summary>Verify full binary GZip VoxelBuffer save &amp; load round-trip on disk.</summary>
+    /// <summary>Verify full VoxelBuffer save &amp; load round-trip on disk.</summary>
     public bool TestRoundTrip(string worldName, Vector3I chunkPos)
     {
         WorldName = worldName;
+        return RoundTripOne(chunkPos, 7, 12);
+    }
+
+    private bool RoundTripOne(Vector3I chunkPos, ushort valueA, ushort valueB)
+    {
         var writeBuf = new VoxelBuffer();
         writeBuf.Create(16, 16, 16);
-        writeBuf.SetVoxel(7, 1, 2, 3, (int)VoxelBuffer.ChannelId.ChannelType);
-        writeBuf.SetVoxel(12, 4, 5, 6, (int)VoxelBuffer.ChannelId.ChannelType);
+        writeBuf.SetVoxel(valueA, 1, 2, 3, (uint)VoxelBuffer.ChannelId.ChannelType);
+        writeBuf.SetVoxel(valueB, 4, 5, 6, (uint)VoxelBuffer.ChannelId.ChannelType);
         _SaveVoxelBlock(writeBuf, chunkPos, 0);
 
         var readBuf = new VoxelBuffer();
         readBuf.Create(16, 16, 16);
         int res = _LoadVoxelBlock(readBuf, chunkPos, 0);
         return res == ResultBlockFound
-            && readBuf.GetVoxel(1, 2, 3, (int)VoxelBuffer.ChannelId.ChannelType) == 7
-            && readBuf.GetVoxel(4, 5, 6, (int)VoxelBuffer.ChannelId.ChannelType) == 12;
+            && readBuf.GetVoxel(1, 2, 3, (uint)VoxelBuffer.ChannelId.ChannelType) == valueA
+            && readBuf.GetVoxel(4, 5, 6, (uint)VoxelBuffer.ChannelId.ChannelType) == valueB;
+    }
+
+    /// <summary>
+    /// Save and verify several 16³ chunks in one region, checking that they are packed
+    /// into region files rather than loose .chunk files, and recording timings.
+    /// </summary>
+    public bool TestRegionBatchRoundTrip(string worldName, Vector3I originBlock, int chunkCount)
+    {
+        WorldName = worldName;
+        FlushRegions();
+        chunkCount = Math.Clamp(chunkCount, 1, 64);
+        var writeValues = new List<(Vector3I Pos, ushort Value)>();
+        var watch = Stopwatch.StartNew();
+        bool ok = true;
+        for (int i = 0; i < chunkCount; i++)
+        {
+            // Stay inside the default 4×4×4-block region cube.
+            var pos = originBlock + new Vector3I(i % 4, (i / 4) % 4, i / 16);
+            ushort value = (ushort)(100 + i * 7);
+            writeValues.Add((pos, value));
+            var buffer = new VoxelBuffer();
+            buffer.Create(16, 16, 16);
+            buffer.SetVoxel(value, 0, 0, 0, (uint)VoxelBuffer.ChannelId.ChannelType);
+            buffer.SetVoxel((ushort)(value + 1), 15, 15, 15, (uint)VoxelBuffer.ChannelId.ChannelType);
+            _SaveVoxelBlock(buffer, pos, 0);
+        }
+        foreach (var (pos, value) in writeValues)
+        {
+            var readBuf = new VoxelBuffer();
+            readBuf.Create(16, 16, 16);
+            int res = _LoadVoxelBlock(readBuf, pos, 0);
+            if (res != ResultBlockFound ||
+                readBuf.GetVoxel(0, 0, 0, (uint)VoxelBuffer.ChannelId.ChannelType) != value ||
+                readBuf.GetVoxel(15, 15, 15, (uint)VoxelBuffer.ChannelId.ChannelType) != (ushort)(value + 1))
+            {
+                ok = false;
+                break;
+            }
+        }
+        FlushRegions();
+        watch.Stop();
+        LastBatchRoundTripChunks = chunkCount;
+        LastBatchRoundTripMilliseconds = watch.Elapsed.TotalMilliseconds;
+        LastRegionFileCount = CountRegionFiles(worldName);
+        LastLegacyChunkFileCount = CountLegacyChunkFiles(worldName);
+        LastBatchVerified = ok && LastRegionFileCount == 1 && LastLegacyChunkFileCount == 0;
+        return LastBatchVerified;
     }
 }

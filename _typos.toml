@@ -17,3 +17,6 @@ extend-ignore-re = [
 
 [default.extend-words]
 lod = "lod"
+
+[default.extend-identifiers]
+PNGs = "PNGs"

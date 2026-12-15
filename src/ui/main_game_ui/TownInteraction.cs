@@ -21,21 +21,30 @@ public partial class MainGameUi
     private int _helpIndex;
     private bool _guideSearch;
     private Control _shop = null!;
+    private TextureRect _priceMood = null!;
+    private Label _priceRate = null!;
     private readonly Label[] _purseAmounts = new Label[4];
     private readonly SlotWidget[] _shopSlots = new SlotWidget[40];
     private readonly List<(ItemStack Item, long Price)> _buyback = [];
+    private string _shopNpcId = string.Empty;
+    private string[] _shopStock = [];
+    private float _shopPriceAdjustment = 1f;
+    private string _shopHappinessReport = string.Empty;
+    private int _shopMoodFrame = 1;
     private static readonly int[] Advice = [177, 178, 179, 181, 183, 184, 185, 188];
-    // The merchant sells the subset of his starting goods implemented by this project.
-    private static readonly string[] MerchantStock =
-    [
-        "IronAnvil", "CopperPickaxe", "CopperAxe", "Torch",
-        "LesserHealingPotion", "LesserManaPotion", "WoodenArrow",
-    ];
 
     public bool IsTalking => _talkingTo != null;
     public bool ShopOpen => _shop?.Visible == true;
-    public bool BlocksWorldInput => PlayerInventoryOpen || IsTalking || ReforgeOpen || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
-    public bool BlocksMovement => _dialog?.Visible == true || ReforgeOpen || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
+    public float CurrentShopPriceMultiplier => _shopPriceAdjustment;
+    public string CurrentShopHappinessReport => _shopHappinessReport;
+    public string CurrentShopNpcId => _shopNpcId;
+    public long ShopPriceAt(int index) => index >= 0 && index < _shopSlots.Length ? _shopSlots[index].ShopPrice ?? 0 : 0;
+    public int ShopStockCount => _shopStock.Length;
+    public string ShopItemAt(int index) => index >= 0 && index < _shopStock.Length ? _shopStock[index] : string.Empty;
+    public string TalkingToNpcId => _talkingTo?.TypeId ?? string.Empty;
+    public string TalkingToName => _talkingTo?.GivenName ?? string.Empty;
+    public bool BlocksWorldInput => PlayerInventoryOpen || IsTalking || PylonMenuOpen || ReforgeOpen || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
+    public bool BlocksMovement => _dialog?.Visible == true || PylonMenuOpen || ReforgeOpen || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
     private bool HasStoragePanel => _openChest != null || ShopOpen || ReforgeOpen;
 
     private void BuildTownUi()
@@ -78,7 +87,7 @@ public partial class MainGameUi
 
     public bool TryTalkAt(Vector2 point)
     {
-        if (IsTalking || !_cursorItem.IsEmpty || _settingsModal.Visible || _minimap.FullscreenOpen) return false;
+        if (IsTalking || PylonMenuOpen || !_cursorItem.IsEmpty || _settingsModal.Visible || _minimap.FullscreenOpen) return false;
         var npc = Player.NpcAtScreenPoint(point);
         if (npc == null) return false;
         if (PlayerInventoryOpen) SetPlayerInventoryOpen(false);
@@ -103,7 +112,7 @@ public partial class MainGameUi
                 Say(DialogLine(174));
                 break;
             case "Merchant":
-                DialogAction("Shop", Ui(28), OpenMerchantShop);
+                DialogAction("Shop", Ui(28), OpenShop);
                 Say(DialogLine(12));
                 break;
             case "Nurse":
@@ -114,10 +123,25 @@ public partial class MainGameUi
                 DialogAction("Reforge", Ui(19), OpenReforgePanel);
                 Say(Tr("Main.Terraria3D.Goblin.ReforgeIntro"));
                 break;
+            case "ArmsDealer":
+            case "Dryad":
+            case "Demolitionist":
+            case "DyeTrader":
+                DialogAction("Shop", Ui(28), OpenShop);
+                Say(Tr($"Main.Terraria3D.Town.{npc.TypeId}Greeting"));
+                break;
         }
         DialogAction("Housing", Ui(7) + (npc.HasMovedIn ? "" : " !"), HousingAdvice);
+        DialogAction("Mood", Tr("Main.Terraria3D.Town.Happiness"), ShowHappiness);
         SyncMouseMode();
         return true;
+    }
+
+    private void ShowHappiness()
+    {
+        if (_talkingTo == null) return;
+        var mood = NpcHappiness.Compute(Player, _talkingTo);
+        Say(string.IsNullOrEmpty(mood.Report) ? Tr("Town.TownNPCMood.Content") : mood.Report);
     }
 
     private void DialogAction(string name, string text, Action action)
@@ -247,9 +271,12 @@ public partial class MainGameUi
             coin.Position = (new Vector2(11 + 24 * i, 36) - coin.Size / 2).Round();
             _purseAmounts[i] = Caption(purse, $"Value_{i}", "", i * 24, 34, 15);
         }
-        var mood = Picture(_shop, "PriceModifier", Frame("UI/NPCHappiness", 4, 1, 1));
-        mood.Position = (new Vector2(443, 108) - mood.Size / 2).Round();
-        Caption(_shop, "PriceRate", "100%", 457, 98, 18);
+        _priceMood = Picture(_shop, "PriceModifier", Frame("UI/NPCHappiness", 4, 1, 1));
+        _priceMood.Position = (new Vector2(443, 108) - _priceMood.Size / 2).Round();
+        _priceMood.PivotOffset = _priceMood.Size * 0.5f;
+        _priceMood.MouseFilter = MouseFilterEnum.Stop;
+        Hint(_priceMood, () => _shopHappinessReport);
+        _priceRate = Caption(_shop, "PriceRate", "100%", 457, 98, 18);
         for (int i = 0; i < _shopSlots.Length; i++)
         {
             int index = i;
@@ -261,28 +288,49 @@ public partial class MainGameUi
         }
     }
 
-    private void OpenMerchantShop()
+    private void OpenShop()
     {
-        if (_talkingTo?.TypeId != "Merchant") return;
+        if (_talkingTo == null || !TownNpcSystem.HasShop(_talkingTo.TypeId)) return;
+        _shopNpcId = _talkingTo.TypeId;
+        _shopStock = TownNpcSystem.GetStock(_shopNpcId).ToArray();
+        _buyback.Clear();
+        var mood = NpcHappiness.Compute(Player, _talkingTo);
+        _shopPriceAdjustment = mood.PriceAdjustment;
+        _shopHappinessReport = mood.Report;
         _dialog.Visible = false;
         _shop.Visible = true;
         SetPlayerInventoryOpen(true);
+        RefreshShop();
     }
 
     private (ItemStack Item, long Price) ShopEntry(int index)
     {
-        if (index < MerchantStock.Length)
+        if (index < _shopStock.Length)
         {
-            string id = MerchantStock[index];
-            return (new ItemStack(id, 1), Trade.BuyPrice(id));
+            string id = _shopStock[index];
+            return (new ItemStack(id, 1), Trade.AdjustedBuyPrice(id, _shopPriceAdjustment));
         }
-        int buyback = index - MerchantStock.Length;
+        int buyback = index - _shopStock.Length;
         return buyback < _buyback.Count ? _buyback[buyback] : (ItemStack.Empty, 0);
+    }
+
+    private void UpdateShopMoodUi()
+    {
+        int frame = _shopPriceAdjustment <= 0.82f ? 0
+            : _shopPriceAdjustment <= 1f ? 1
+            : _shopPriceAdjustment <= 1.1f ? 2 : 3;
+        if (frame != _shopMoodFrame)
+        {
+            _shopMoodFrame = frame;
+            _priceMood.Texture = Frame("UI/NPCHappiness", 4, 1, frame);
+        }
+        _priceRate.Text = $"{Math.Round(_shopPriceAdjustment * 100)}%";
     }
 
     private void RefreshShop()
     {
         if (!ShopOpen) return;
+        UpdateShopMoodUi();
         for (int i = 0; i < _shopSlots.Length; i++)
         {
             var (item, price) = ShopEntry(i);
@@ -321,15 +369,15 @@ public partial class MainGameUi
                 if (_cursorItem.Amount + item.Amount > item.MaxStack || !Player.Inventory.SpendCopperValue(price)) return;
                 _cursorItem = new ItemStack(item.ItemId!, _cursorItem.Amount + item.Amount);
             }
-            if (index >= MerchantStock.Length) _buyback.RemoveAt(index - MerchantStock.Length);
+            if (index >= _shopStock.Length) _buyback.RemoveAt(index - _shopStock.Length);
         }
         RefreshAllHud();
     }
 
     private bool Sell(ItemStack item)
     {
-        long price = Trade.SellPrice(item);
-        if (price <= 0 || _buyback.Count + MerchantStock.Length >= _shopSlots.Length) return false;
+        long price = Trade.SellPrice(item, _shopPriceAdjustment);
+        if (price <= 0 || _buyback.Count + _shopStock.Length >= _shopSlots.Length) return false;
         _buyback.Add((new ItemStack(item.ItemId!, item.Amount), price));
         Player.Inventory.SetTotalCopperValue(Player.TotalCopperCoins + price);
         return true;

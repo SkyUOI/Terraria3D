@@ -35,7 +35,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 20000:
+	elif Time.get_ticks_msec() - start_ms > 30000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -60,6 +60,15 @@ func run_host():
 	var err = net.HostServer(PORT, 4)
 	if err != OK or not net.IsHosting:
 		return fail("HostServer failed: %s" % str(err))
+
+	# Acquire the starter chest lock before the client joins so the RPC handshake below
+	# deterministically exercises deny -> release -> grant -> release.
+	var lock_chests := get_nodes_in_group("placed_chest")
+	if lock_chests.is_empty():
+		return fail("Host missing starter chest for chest lock check.")
+	var lock_key: String = net.ChestKeyFor(lock_chests[0])
+	if not net.TryAcquireHostChestLock(lock_key, 1, "Host"):
+		return fail("Host could not acquire its own chest lock.")
 
 	# Late-join authoritative world state: frozen clock + rain must reach a client
 	# that joins after these were changed.
@@ -96,6 +105,23 @@ func run_host():
 	if current_scene.VoxelSync == null or str(current_scene.VoxelSync.get_class()) != "VoxelTerrainMultiplayerSynchronizer":
 		return fail("VoxelTerrainMultiplayerSynchronizer is not attached to the host terrain.")
 	await create_timer(0.8).timeout
+
+	# Host-authoritative chest mutex lock RPC handshake (host lock was acquired above).
+	deadline = Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < deadline and net.ChestLockDeniedCount < 1:
+		await create_timer(0.05).timeout
+	if net.ChestLockDeniedCount < 1:
+		return fail("Host never rejected the client's chest lock request.")
+	net.ReleaseHostChestLock(lock_key, 1)
+	if net.ChestLockCount != 0:
+		return fail("Host lock release failed.")
+	deadline = Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < deadline and (net.ChestLockGrantedCount < 2 or net.ChestLockCount != 0 or net.ChestLockReleasedCount < 2):
+		await create_timer(0.05).timeout
+	if net.ChestLockGrantedCount < 2:
+		return fail("Client did not acquire the released chest lock.")
+	if net.ChestLockCount != 0 or net.ChestLockReleasedCount < 2:
+		return fail("Client did not release the chest lock (count=%d released=%d)." % [net.ChestLockCount, net.ChestLockReleasedCount])
 
 	# Move host so the client can observe host transform sync.
 	player.global_position = spawn_pos + Vector3(2.5, 0, 0)

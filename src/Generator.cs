@@ -9,6 +9,18 @@ partial class Generator : VoxelGeneratorScript
 {
     private const VoxelBuffer.ChannelId Type = VoxelBuffer.ChannelId.ChannelType;
 
+    /// <summary>Number of chunks uploaded through the bulk byte-array path.</summary>
+    public int BatchUploadCount { get; private set; }
+
+    /// <summary>Number of chunks that had to fall back to per-voxel writes (unsupported depth).</summary>
+    public int PerVoxelFallbackCount { get; private set; }
+
+    /// <summary>Duration of the most recent chunk generation in milliseconds.</summary>
+    public double LastGenerateMilliseconds { get; private set; }
+
+    public int LastGeneratedVoxelCount { get; private set; }
+    public int LastUploadDepthBytes { get; private set; }
+
     public static readonly FastNoiseLite Noise = new()
     {
         Frequency = 0.0055f,
@@ -31,6 +43,7 @@ partial class Generator : VoxelGeneratorScript
 
     public void InitTerrain(VoxelBuffer buffer, Vector3I origin, int lod)
     {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         var size = buffer.GetSize();
         int count = checked(size.X * size.Y * size.Z);
         var rental = ArrayPool<ushort>.Shared.Rent(count);
@@ -51,17 +64,60 @@ partial class Generator : VoxelGeneratorScript
                     WorldFeatures.ApplyHardmodeVStrip(data, origin, size);
             }
 
-            if (buffer.GetChannelDepth((uint)Type) == VoxelBuffer.Depth.Depth16Bit)
-                buffer.SetChannelFromByteArray(Type, MemoryMarshal.AsBytes(data));
-            else
-                for (int i = 0; i < count; i++)
-                    buffer.SetVoxel(data[i], i / size.Y % size.X, i % size.Y, i / (size.Y * size.X), (uint)Type);
+            UploadChannel(buffer, data);
             buffer.CompressUniformChannels();
         }
         finally
         {
             ArrayPool<ushort>.Shared.Return(rental);
+            watch.Stop();
+            LastGenerateMilliseconds = watch.Elapsed.TotalMilliseconds;
+            LastGeneratedVoxelCount = count;
         }
+    }
+
+    /// <summary>
+    /// Copy the generated Z-X-Y voxel array into the buffer using one bulk interop call
+    /// instead of per-voxel native transitions.
+    /// </summary>
+    private void UploadChannel(VoxelBuffer buffer, ReadOnlySpan<ushort> data)
+    {
+        var depth = buffer.GetChannelDepth((uint)Type);
+        if (depth == VoxelBuffer.Depth.Depth16Bit)
+        {
+            LastUploadDepthBytes = 2;
+            BatchUploadCount++;
+            buffer.SetChannelFromByteArray(Type, MemoryMarshal.AsBytes(data));
+            return;
+        }
+        if (depth == VoxelBuffer.Depth.Depth8Bit)
+        {
+            int count = data.Length;
+            byte[] converted = ArrayPool<byte>.Shared.Rent(count);
+            try
+            {
+                for (int i = 0; i < count; i++)
+                    converted[i] = data[i] > byte.MaxValue ? byte.MaxValue : (byte)data[i];
+                LastUploadDepthBytes = 1;
+                BatchUploadCount++;
+                buffer.SetChannelFromByteArray(Type, converted.AsSpan(0, count));
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(converted);
+            }
+            return;
+        }
+        PerVoxelFallbackCount++;
+        int sx = buffer.GetSize().X, sy = buffer.GetSize().Y;
+        LastUploadDepthBytes = depth switch
+        {
+            VoxelBuffer.Depth.Depth32Bit => 4,
+            VoxelBuffer.Depth.Depth64Bit => 8,
+            _ => 0,
+        };
+        for (int i = 0; i < data.Length; i++)
+            buffer.SetVoxel(data[i], i / sy % sx, i % sy, i / (sy * sx), (uint)Type);
     }
 
     private static void FillTerrain(Span<ushort> data, Vector3I origin, Vector3I size, int step)

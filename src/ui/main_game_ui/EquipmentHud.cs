@@ -118,7 +118,11 @@ public partial class MainGameUi
         {
             if (node is not Npc npc || npc.IsDead) continue;
             string name = npc.GivenName;
-            int id = npc.TypeId switch { "Guide" => 1, "Merchant" => 2, "Nurse" => 3, _ => 0 };
+            int id = npc.TypeId switch
+            {
+                "Guide" => 1, "Merchant" => 2, "Nurse" => 3, "Demolitionist" => 4,
+                "Dryad" => 5, "ArmsDealer" => 6, "GoblinTinkerer" => 9, "DyeTrader" => 14, _ => 0,
+            };
             var entry = ImageAction(_townPage, $"Housing_{npc.TypeId}", LocalAssets.Image("Inventory_Back11"),
                 94 - index % 3 * 47, index / 3 * 47, () =>
                 {

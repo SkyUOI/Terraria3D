@@ -218,17 +218,21 @@ func test_status_hud() -> void:
 	await shot("08_status_buff_breath")
 
 func target_npc(id: String) -> CharacterBody3D:
+	var target: CharacterBody3D = null
 	for npc in get_nodes_in_group("npc"):
-		if npc.TypeId != id:
-			continue
 		npc.get_node("Ai").set_physics_process(false)
 		npc.set_physics_process(false)
 		npc.velocity = Vector3.ZERO
-		npc.global_position = player.global_position + Vector3(1.7, 0, -2.0)
-		await physics_frame
-		await physics_frame
-		return npc
-	return null
+		if npc.TypeId == id:
+			target = npc
+		else:
+			npc.global_position = player.global_position + Vector3(40, 0, 0)
+	if target == null:
+		return null
+	target.global_position = player.global_position + Vector3(1.7, 0, -2.0)
+	await physics_frame
+	await physics_frame
+	return target
 
 func test_town() -> void:
 	var camera := root.get_camera_3d()
@@ -301,8 +305,11 @@ func test_town() -> void:
 		check(not player.BuyItem("Torch", -50), "No purchase for a negative price")
 		var purse: int = player.TotalCopperCoins
 		var torches: int = player.CountInventoryItem("Torch")
+		var torch_price: int = ui.ShopPriceAt(3)
+		check(torch_price > 0, "Torch price missing")
+		check(ui.find_child("PriceRate", true, false).text != "", "Shop price rate missing")
 		await press("ShopSlot_3")
-		check(player.TotalCopperCoins == purse - 50, "Torch price")
+		check(player.TotalCopperCoins == purse - torch_price, "Torch price")
 		ui.HandleEscape()
 		check(player.CountInventoryItem("Torch") == torches + 1, "Purchase lost on close")
 		check(not ui.IsTalking and not ui.ShopOpen, "Shop did not close")

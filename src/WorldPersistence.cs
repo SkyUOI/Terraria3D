@@ -120,6 +120,21 @@ public sealed class WorldPersistence
                 }
             }
 
+            if (state.Pylons != null)
+            {
+                foreach (var py in state.Pylons)
+                {
+                    if (string.IsNullOrEmpty(py.PylonType)) continue;
+                    var pylon = new PlacedPylon
+                    {
+                        PylonType = py.PylonType,
+                        Position = new Vector3(py.X, py.Y, py.Z),
+                        VoxelPos = new Vector3I(py.Vx, py.Vy, py.Vz),
+                    };
+                    main.AddChild(pylon);
+                }
+            }
+
             if (state.Furniture != null)
             {
                 foreach (var f in state.Furniture)
@@ -288,6 +303,21 @@ public sealed class WorldPersistence
                 }
             }
 
+            foreach (var node in tree.GetNodesInGroup("placed_pylon"))
+            {
+                if (node is not PlacedPylon pylon || !GodotObject.IsInstanceValid(pylon)) continue;
+                dto.Pylons.Add(new PylonDto
+                {
+                    PylonType = pylon.PylonType,
+                    X = pylon.Position.X,
+                    Y = pylon.Position.Y,
+                    Z = pylon.Position.Z,
+                    Vx = pylon.VoxelPos.X,
+                    Vy = pylon.VoxelPos.Y,
+                    Vz = pylon.VoxelPos.Z,
+                });
+            }
+
             foreach (var node in tree.GetNodesInGroup("placed_furniture"))
             {
                 if (node is not PlacedHouseItem f || !GodotObject.IsInstanceValid(f)) continue;
@@ -371,12 +401,24 @@ public sealed class WorldPersistence
         public List<Vec3Dto> Torches { get; set; } = new();
         public List<StationDto> Stations { get; set; } = new();
         public List<ChestDto> Chests { get; set; } = new();
+        public List<PylonDto> Pylons { get; set; } = new();
         public List<FurnitureDto> Furniture { get; set; } = new();
         public List<WallDto> Walls { get; set; } = new();
         public List<Vec3IDto> Wires { get; set; } = new();
         public List<WiringDeviceDto> WiringDevices { get; set; } = new();
         public List<FluidCellDto> FluidCells { get; set; } = new();
         public List<NpcStateDto> NpcStates { get; set; } = new();
+    }
+
+    private sealed class PylonDto
+    {
+        public string PylonType { get; set; } = "Purity";
+        public float X { get; set; }
+        public float Y { get; set; }
+        public float Z { get; set; }
+        public int Vx { get; set; }
+        public int Vy { get; set; }
+        public int Vz { get; set; }
     }
 
     private sealed class FurnitureDto

@@ -170,7 +170,12 @@ public partial class SpawnManager : Node3D
         if (!ResourceLoader.Exists(path))
         {
             string npcPath = $"res://src/entities/npcs/{snake}.tscn";
-            path = ResourceLoader.Exists(npcPath) ? npcPath : "res://src/entities/enemies/green_slime.tscn";
+            if (ResourceLoader.Exists(npcPath))
+                path = npcPath;
+            else if (EntityRegistry.Exists(typeId) && EntityRegistry.Get(typeId).Category == EntityCategory.Npc)
+                path = "res://src/entities/npcs/guide.tscn";
+            else
+                path = "res://src/entities/enemies/green_slime.tscn";
         }
         var instance = GD.Load<PackedScene>(path).Instantiate<Entity>();
         instance.TypeId = typeId;

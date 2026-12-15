@@ -79,6 +79,10 @@ public partial class MainGameUi
                 "Guide" => LocalAssets.Image("NPC_Head_1"),
                 "Merchant" => LocalAssets.Image("NPC_Head_2"),
                 "Nurse" => LocalAssets.Image("NPC_Head_3"),
+                "Demolitionist" => LocalAssets.Image("NPC_Head_4"),
+                "Dryad" => LocalAssets.Image("NPC_Head_5"),
+                "ArmsDealer" => LocalAssets.Image("NPC_Head_6"),
+                "DyeTrader" => LocalAssets.Image("NPC_Head_14"),
                 "GoblinTinkerer" => Frame("NPC_107", 1, 25, 0),
                 "GoblinPeon" => Frame("NPC_26", 1, 16, 0),
                 "GoblinThief" => Frame("NPC_27", 1, 16, 0),
@@ -101,10 +105,12 @@ public partial class MainGameUi
                 _entryDetails.Text = $"{name}\n{Tr("Main.Terraria3D.UI.Life")}  {data.BaseHealth}\n{Ui(10)}  {data.Defense}\n" +
                     $"{Tr("Main.Terraria3D.UI.ContactDamage")}  {data.ContactDamage}";
             }
+            // Six compact columns keep the expanded town NPC roster inside the panel.
             var button = ImageAction(_bestiary, $"Entry_{key}", LocalAssets.Image("Inventory_Back4"),
-                28 + entry % 5 * 53, 80 + entry / 5 * 56, Select);
+                28 + entry % 6 * 42, 78 + entry / 6 * 48, Select);
+            button.Size = new Vector2(41, 41);
             var icon = Picture(button, "Icon", sprite);
-            SizeIcon(icon, 52);
+            SizeIcon(icon, 40);
             if (key == "GreenSlime") icon.Modulate = new Color("54db49");
             Hint(button, () => name);
             if (entry++ == 0) Select();

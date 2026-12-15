@@ -24,13 +24,37 @@ public static class Trade
         ["SilverPickaxe"] = 5000, ["CopperBroadsword"] = 450, ["SilverBroadsword"] = 4500,
         ["GoldBroadsword"] = 9000, ["GoldPickaxe"] = 10000,
         ["CopperAxe"] = 400, ["CopperShortsword"] = 350, ["CopperPickaxe"] = 500,
+        ["Bomb"] = 300, ["Dynamite"] = 2000, ["PurificationPowder"] = 75, ["Daybloom"] = 100,
+        ["RedDye"] = 10000, ["OrangeDye"] = 10000, ["YellowDye"] = 10000, ["LimeDye"] = 10000,
+        ["GreenDye"] = 10000, ["TealDye"] = 10000, ["CyanDye"] = 10000, ["SkyBlueDye"] = 10000,
+        ["BlueDye"] = 10000, ["PurpleDye"] = 10000, ["VioletDye"] = 10000, ["PinkDye"] = 10000,
+        ["TeleportationPylonPurity"] = 100000, ["TeleportationPylonJungle"] = 100000,
+        ["TeleportationPylonDesert"] = 100000, ["TeleportationPylonSnow"] = 100000,
+        ["TeleportationPylonHallow"] = 100000, ["TeleportationPylonUnderground"] = 100000,
     };
 
     public static int BuyPrice(string id) => Prices.GetValueOrDefault(id);
-    public static long SellPrice(ItemStack stack)
+
+    /// <summary>Buy price after the vanilla NPC happiness multiplier (rounded to nearest copper).</summary>
+    public static long AdjustedBuyPrice(string id, float priceAdjustment)
+    {
+        int basePrice = BuyPrice(id);
+        if (basePrice <= 0) return 0;
+        long price = (long)Math.Round(basePrice * (double)priceAdjustment);
+        return Math.Max(1, price);
+    }
+
+    /// <summary>
+    /// Sell price for one or more items. Vanilla divides the item's store value by the
+    /// shopping price adjustment before taking the 1/5 sellback fraction.
+    /// </summary>
+    public static long SellPrice(ItemStack stack, float priceAdjustment = 1f)
     {
         if (stack.IsEmpty) return 0;
         float valueMult = ItemPrefix.Get(stack.PrefixId)?.ValueMult ?? 1f;
-        return (long)Math.Round(BuyPrice(stack.ItemId!) / 5.0 * valueMult) * stack.Amount;
+        double adjustedValue = BuyPrice(stack.ItemId!) * valueMult / Math.Max(0.01, priceAdjustment);
+        long unit = (long)Math.Floor(Math.Round(adjustedValue) / 5.0);
+        if (unit < 1) unit = 1;
+        return unit * stack.Amount;
     }
 }

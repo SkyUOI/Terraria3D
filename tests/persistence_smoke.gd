@@ -175,6 +175,14 @@ func save_phase():
 		return fail("Guide NPC missing.")
 	guide.HasMovedIn = true
 
+	# 7. Placed Pylon (3D model + family) persists across reloads.
+	var pylon_cell := find_air(base, Vector3i(-12, 2, 4), 24)
+	player.GiveItem("TeleportationPylonPurity", 1)
+	player.SelectItemById("TeleportationPylonPurity")
+	if not player.PlaceSelectedBlockAt(pylon_cell):
+		return fail("Could not place Pylon for persistence test.")
+	saved["pylon_cell"] = vec_to_arr(pylon_cell)
+
 	current_scene.SaveAllState()
 	var meta := FileAccess.open("user://persist_meta.json", FileAccess.WRITE)
 	meta.store_string(JSON.stringify(saved))
@@ -264,6 +272,17 @@ func verify_phase():
 			break
 	if guide == null or not guide.HasMovedIn:
 		return fail("Guide HasMovedIn state was not restored.")
+
+	# 7. Placed Pylon restored with its 3D model.
+	var expected_pylon: Vector3i = arr_to_vec(saved["pylon_cell"])
+	var pylon_ok := false
+	for node in get_nodes_in_group("placed_pylon"):
+		if node.PylonType == "Purity" and node.VoxelPos == expected_pylon and node.get_node_or_null("PylonModel") != null:
+			pylon_ok = true
+	if not pylon_ok:
+		return fail("Placed Pylon was not restored after reload.")
+	if get_nodes_in_group("npc").size() < 8:
+		return fail("Expanded town NPC roster was not restored after reload.")
 
 	print("PERSIST_VERIFY_OK")
 	current_scene.queue_free()

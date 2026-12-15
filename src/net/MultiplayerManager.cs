@@ -92,6 +92,9 @@ public partial class MultiplayerManager : Node
     private readonly List<(Vector3I Pos, int ModelId)> _pendingRemoteEdits = new();
     private readonly Dictionary<long, NetworkEntityProxy> _proxies = new();
     private readonly Dictionary<long, NetworkDropProxy> _dropProxies = new();
+    private readonly Dictionary<string, long> _chestLocks = new();
+    private readonly Dictionary<string, string> _chestLockNames = new();
+    private readonly Queue<(string Key, bool Granted, string Holder)> _chestLockResults = new();
     private readonly Dictionary<long, Entity> _hostEntities = new();
     private readonly Dictionary<long, DroppedItem> _hostDrops = new();
     private readonly Dictionary<long, VoxelViewer> _remoteViewers = new();
@@ -115,6 +118,11 @@ public partial class MultiplayerManager : Node
     public int PickupGrantedCount { get; private set; }
     public int PickupReceivedCount { get; private set; }
     public string LastPickupItemId { get; private set; } = string.Empty;
+    public int ChestLockCount => _chestLocks.Count;
+    public int ChestLockGrantedCount { get; private set; }
+    public int ChestLockDeniedCount { get; private set; }
+    public int ChestLockReleasedCount { get; private set; }
+    public string LastChestLockDeniedHolder { get; private set; } = string.Empty;
 
     public bool SessionActive =>
         _peer != null && Multiplayer.MultiplayerPeer != null && (IsHosting || IsConnectedToServer);
@@ -200,6 +208,9 @@ public partial class MultiplayerManager : Node
         IsConnectedToServer = false;
         HandshakeCompleted = false;
         ConnectedPeers.Clear();
+        _chestLocks.Clear();
+        _chestLockNames.Clear();
+        _chestLockResults.Clear();
         if (clearStatus) StatusText = status;
     }
 
@@ -239,6 +250,7 @@ public partial class MultiplayerManager : Node
     {
         ConnectedPeers.Remove(id);
         _peerNames.Remove(id);
+        ReleaseAllChestLocksForPeer(id);
         RemoveRemoteViewer(id);
         RemoveRemote(id);
         if (IsHosting)
@@ -562,6 +574,150 @@ public partial class MultiplayerManager : Node
             MainScene?.SpawnManager?.SpawnBossNearPlayer(typeId);
         else
             RpcId(1, "ServerRequestBossSpawn", typeId);
+    }
+
+    // ── Server-authoritative chest mutex lock ──────────────────────────
+
+    public string ChestKeyFor(PlacedChest chest)
+    {
+        string prefix = string.IsNullOrEmpty(chest.ChestKey) ? "Chest" : chest.ChestKey;
+        Vector3I p = chest.VoxelPos;
+        return $"{prefix}:{p.X},{p.Y},{p.Z}";
+    }
+
+    public long GetChestLockHolder(string key) => _chestLocks.GetValueOrDefault(key, 0L);
+
+    public string GetChestLockHolderName(string key) => _chestLockNames.GetValueOrDefault(key, string.Empty);
+
+    /// <summary>Host-side mutex acquisition. Grants when unlocked or already held by the same peer.</summary>
+    public bool TryAcquireHostChestLock(string key, long requester, string? displayName = null)
+    {
+        if (!IsHosting || string.IsNullOrEmpty(key) || requester <= 0) return false;
+        if (_chestLocks.TryGetValue(key, out long holder) && holder != requester)
+        {
+            ChestLockDeniedCount++;
+            LastChestLockDeniedHolder = _chestLockNames.GetValueOrDefault(key, FormatPeerFallback(holder));
+            return false;
+        }
+        _chestLocks[key] = requester;
+        _chestLockNames[key] = string.IsNullOrWhiteSpace(displayName)
+            ? _peerNames.GetValueOrDefault(requester, FormatPeerFallback(requester))
+            : displayName!;
+        ChestLockGrantedCount++;
+        return true;
+    }
+
+    public void ReleaseHostChestLock(string key, long requester)
+    {
+        if (!IsHosting || string.IsNullOrEmpty(key)) return;
+        if (!_chestLocks.TryGetValue(key, out long holder)) return;
+        if (requester > 0 && holder != requester) return;
+        _chestLocks.Remove(key);
+        _chestLockNames.Remove(key);
+        ChestLockReleasedCount++;
+    }
+
+    private void ReleaseAllChestLocksForPeer(long peerId)
+    {
+        if (!IsHosting || _chestLocks.Count == 0) return;
+        List<string>? keys = null;
+        foreach (var (key, holder) in _chestLocks)
+        {
+            if (holder != peerId) continue;
+            keys ??= new List<string>();
+            keys.Add(key);
+        }
+        if (keys == null) return;
+        foreach (string key in keys)
+        {
+            _chestLocks.Remove(key);
+            _chestLockNames.Remove(key);
+            ChestLockReleasedCount++;
+            if (ConnectedPeers.Count > 1) Rpc("ClientChestUnlocked", key);
+        }
+    }
+
+    private string FormatPeerFallback(long peerId) =>
+        string.Format(TranslationServer.Translate("Main.Terraria3D.MP.PlayerFallback").ToString(), peerId);
+
+    public void RequestChestLockRemote(string key)
+    {
+        if (!SessionActive || IsHosting || string.IsNullOrEmpty(key)) return;
+        RpcId(1, "ServerRequestChestLock", key);
+    }
+
+    public bool TryConsumeChestLockResult(out string key, out bool granted, out string holder)
+    {
+        if (_chestLockResults.Count == 0)
+        {
+            key = string.Empty;
+            granted = false;
+            holder = string.Empty;
+            return false;
+        }
+        var entry = _chestLockResults.Dequeue();
+        key = entry.Key;
+        granted = entry.Granted;
+        holder = entry.Holder;
+        return true;
+    }
+
+    public void ReleaseChestLockKey(string key)
+    {
+        if (string.IsNullOrEmpty(key)) return;
+        if (IsHosting)
+        {
+            if (!_chestLocks.TryGetValue(key, out long holder) || holder != 1) return;
+            ReleaseHostChestLock(key, 1);
+            if (ConnectedPeers.Count > 1) Rpc("ClientChestUnlocked", key);
+        }
+        else if (SessionActive)
+        {
+            RpcId(1, "ServerReleaseChestLock", key);
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestChestLock(string key)
+    {
+        if (!IsHosting || string.IsNullOrEmpty(key)) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 0 || sender == 1 || !ConnectedPeers.Contains(sender)) return;
+        if (TryAcquireHostChestLock(key, sender, _peerNames.GetValueOrDefault(sender, FormatPeerFallback(sender))))
+            RpcId(sender, "ClientChestLockResult", key, true, string.Empty);
+        else
+            RpcId(sender, "ClientChestLockResult", key, false, LastChestLockDeniedHolder);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerReleaseChestLock(string key)
+    {
+        if (!IsHosting || string.IsNullOrEmpty(key)) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 0 || sender == 1) return;
+        ReleaseHostChestLock(key, sender);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientChestLockResult(string key, bool granted, string holder)
+    {
+        if (IsHosting) return;
+        if (granted)
+        {
+            ChestLockGrantedCount++;
+        }
+        else
+        {
+            ChestLockDeniedCount++;
+            LastChestLockDeniedHolder = holder;
+        }
+        _chestLockResults.Enqueue((key, granted, holder));
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientChestUnlocked(string key)
+    {
+        if (IsHosting) return;
     }
 
     // ── Host-authoritative drop pickup (anti-dupe) ─────────────────────

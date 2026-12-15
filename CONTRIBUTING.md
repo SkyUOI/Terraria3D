@@ -28,6 +28,9 @@ python specified_godot.py import
 
 # 4. Launch the Godot editor
 python specified_godot.py run
+
+# 5. (Optional) Compile and install custom export templates (debug + release)
+python specified_godot.py templates --jobs 4
 ```
 
 ---

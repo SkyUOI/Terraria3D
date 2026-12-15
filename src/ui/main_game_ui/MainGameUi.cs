@@ -37,6 +37,9 @@ public partial class MainGameUi : Control
     // Minimap, Chest UI & In-Game Settings Menu
     private MinimapWidget _minimap = null!;
     private PlacedChest? _openChest;
+    private string _openChestKey = string.Empty;
+    private PlacedChest? _pendingChest;
+    private string _pendingChestKey = string.Empty;
     private Control _chestLayer = null!;
     private readonly SlotWidget[] _chestSlots = new SlotWidget[PlacedChest.SlotCount];
     private Label _chestTitleLabel = null!;
@@ -75,6 +78,7 @@ public partial class MainGameUi : Control
         BuildBossHealthBar();
         BuildJourneyMenu();
         BuildTownUi();
+        BuildPylonUi();
         LayoutHud();
         SetPlayerInventoryOpen(false);
     }
@@ -228,17 +232,74 @@ public partial class MainGameUi : Control
         else if (_bestiary.Visible || _emotes.Visible) CloseUtilities();
         else if (_minimap.FullscreenOpen) ToggleMap();
         else if (_recipePanel.Visible && !_guideSearch) ToggleRecipePanel();
+        else if (PylonMenuOpen) ClosePylonPanel();
         else if (ReforgeOpen) CloseConversation();
         else if (IsTalking) CloseConversation();
         else TogglePlayerInventory();
     }
 
+    public string OpenChestKey => _openChestKey;
+
     public void OpenChest(PlacedChest chest)
     {
+        if (PylonMenuOpen) ClosePylonPanel();
         if (IsTalking) EndConversation();
+        if (_openChest != null && _openChest != chest) SetPlayerInventoryOpen(false);
+        var net = Player?.MainScene?.Network;
+        if (net != null && net.SessionActive)
+        {
+            string key = net.ChestKeyFor(chest);
+            if (net.IsHosting)
+            {
+                if (!net.TryAcquireHostChestLock(key, 1, Player?.PlayerName))
+                {
+                    PushStatusMessage(string.Format(Tr("Main.Terraria3D.Chest.LockedBy"), net.LastChestLockDeniedHolder), new Color("ff8a8a"));
+                    return;
+                }
+                OpenChestNow(chest, key);
+            }
+            else
+            {
+                _pendingChest = chest;
+                _pendingChestKey = key;
+                net.RequestChestLockRemote(key);
+            }
+            return;
+        }
+        OpenChestNow(chest, string.Empty);
+    }
+
+    private void OpenChestNow(PlacedChest chest, string key)
+    {
         _openChest = chest;
+        _openChestKey = key;
         _chestTitleLabel.Text = chest.DisplayName;
         SetPlayerInventoryOpen(true);
+    }
+
+    private void PollChestLockResults()
+    {
+        var net = Player?.MainScene?.Network;
+        if (net == null) return;
+        while (net.TryConsumeChestLockResult(out string key, out bool granted, out string holder))
+        {
+            if (string.IsNullOrEmpty(_pendingChestKey) || key != _pendingChestKey) continue;
+            var chest = _pendingChest;
+            _pendingChest = null;
+            _pendingChestKey = string.Empty;
+            if (granted)
+            {
+                if (chest != null && IsInstanceValid(chest) && Player != null &&
+                    Player.GlobalPosition.DistanceSquaredTo(chest.GlobalPosition) <= 8f * 8f)
+                    OpenChestNow(chest, key);
+                else
+                    net.ReleaseChestLockKey(key);
+            }
+            else
+            {
+                PushStatusMessage(string.Format(Tr("Main.Terraria3D.Chest.LockedBy"), holder), new Color("ff8a8a"));
+            }
+        }
     }
 
     public void SetPlayerInventoryOpen(bool open)
@@ -249,7 +310,12 @@ public partial class MainGameUi : Control
         if (!open)
         {
             if (IsTalking) EndConversation();
+            if (!string.IsNullOrEmpty(_openChestKey))
+                Player?.MainScene?.Network?.ReleaseChestLockKey(_openChestKey);
             _openChest = null;
+            _openChestKey = string.Empty;
+            _pendingChest = null;
+            _pendingChestKey = string.Empty;
             _settingsModal.Visible = false;
             _recipePanel.Visible = false;
             CloseUtilities();
@@ -287,8 +353,12 @@ public partial class MainGameUi : Control
             case Key.E when !_minimap.FullscreenOpen:
                 if (IsTalking) CloseConversation();
                 else if (_openChest != null) SetPlayerInventoryOpen(false);
-                else if (!TryTalkAt(PointerPosition()) && Player?.FindNearestChest() is { } chest)
-                    OpenChest(chest);
+                else if (PylonMenuOpen) ClosePylonPanel();
+                else if (!TryTalkAt(PointerPosition()))
+                {
+                    if (Player?.FindNearestChest() is { } chest) OpenChest(chest);
+                    else TryOpenPylonPanelNearby();
+                }
                 break;
             case Key.M when !IsTalking:
                 ToggleMap();
@@ -459,6 +529,8 @@ public partial class MainGameUi : Control
             Stars.SetMp(Player.Mana);
             Stars.SetMpMax(Player.EffectiveMaxMana);
             UpdateBossHealthBar();
+            PollChestLockResults();
+            UpdatePylonPanel((float)delta);
 
             if (_lastViewport != GetViewportRect().Size) LayoutHud();
             if (!PlayerInventoryOpen) AnimateHotbar((float)delta);

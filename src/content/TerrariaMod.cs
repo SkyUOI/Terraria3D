@@ -400,6 +400,53 @@ public sealed class TerrariaMod : Mod
             Category: ItemCategory.Ammo,
             MaxStack: 999,
             Tooltip: "Basic ammunition for bows"));
+
+        // Expanded town NPC goods (Demolitionist, Dryad, Dye Trader, Pylons)
+        AddItem("Bomb", new ItemType(
+            DisplayName: "Bomb",
+            Category: ItemCategory.Consumable,
+            MaxStack: 99,
+            IsConsumable: true,
+            Tooltip: "A small explosion that will destroy most tiles"));
+        AddItem("Dynamite", new ItemType(
+            DisplayName: "Dynamite",
+            Category: ItemCategory.Consumable,
+            MaxStack: 99,
+            IsConsumable: true,
+            Tooltip: "A large explosion that will destroy most tiles"));
+        AddItem("PurificationPowder", new ItemType(
+            DisplayName: "Purification Powder",
+            Category: ItemCategory.Consumable,
+            MaxStack: 99,
+            IsConsumable: true,
+            Tooltip: "Cleanses the evil"));
+        AddItem("Daybloom", new ItemType(
+            DisplayName: "Daybloom",
+            Category: ItemCategory.Material,
+            MaxStack: 999));
+        string[] dyeIds =
+        [
+            "RedDye", "OrangeDye", "YellowDye", "LimeDye", "GreenDye", "TealDye",
+            "CyanDye", "SkyBlueDye", "BlueDye", "PurpleDye", "VioletDye", "PinkDye",
+        ];
+        foreach (string dyeId in dyeIds)
+        {
+            AddItem(dyeId, new ItemType(
+                DisplayName: dyeId,
+                Category: ItemCategory.Consumable,
+                MaxStack: 99,
+                IsConsumable: true,
+                Tooltip: "Applies a dye tint to equipped armor"));
+        }
+        foreach (string pylonType in PylonTypes.All)
+        {
+            string pylonId = PylonTypes.ItemIdFor(pylonType);
+            AddItem(pylonId, new ItemType(
+                DisplayName: pylonId,
+                Category: ItemCategory.Block,
+                MaxStack: 99,
+                Tooltip: "Teleport to another pylon when 2 villagers are nearby"));
+        }
     }
 
     // ── Entities ───────────────────────────────────────────────────────
@@ -498,6 +545,66 @@ public sealed class TerrariaMod : Mod
 
         AddEntity("Nurse", new EntityType(
             DisplayName: "Nurse",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        AddEntity("ArmsDealer", new EntityType(
+            DisplayName: "Arms Dealer",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        AddEntity("Dryad", new EntityType(
+            DisplayName: "Dryad",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        AddEntity("Demolitionist", new EntityType(
+            DisplayName: "Demolitionist",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        AddEntity("DyeTrader", new EntityType(
+            DisplayName: "Dye Trader",
             Category: EntityCategory.Npc,
             BaseHealth: 250,
             Defense: 15,

@@ -107,8 +107,10 @@ func run() -> void:
 			else:
 				await press("Shop")
 				check(ui.ShopOpen, "Open shop")
+				var torch_price: int = ui.ShopPriceAt(3)
+				check(torch_price > 0, "Torch price missing")
 				await point(widget("ShopSlot_3").get_global_rect().get_center())
-				check(widget("TooltipPrice").is_visible_in_tree() and widget("TooltipPrice").text.contains("50"), "Torch price")
+				check(widget("TooltipPrice").is_visible_in_tree() and widget("TooltipPrice").text.contains(str(torch_price)), "Torch price")
 				check(widget("Value_3").text == "12", "Purse copper")
 				await shot("buy")
 				await point(widget("InvSlot_4").get_global_rect().get_center())

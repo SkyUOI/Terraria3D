@@ -7,6 +7,7 @@ using Godot;
 using Terraria3D.audio;
 using Terraria3D.buffs;
 using Terraria3D.entities;
+using Terraria3D.entities.npcs;
 using Terraria3D.items;
 using Terraria3D.modding.hooks;
 using Terraria3D.world;
@@ -339,10 +340,119 @@ public partial class Player : CharacterBody3D, IDamageable
                 }
                 return;
             }
+            if (selected.ItemId is "Bomb" or "Dynamite")
+            {
+                if (DetonateExplosive(selected.ItemId == "Dynamite" ? 3 : 2))
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId == "PurificationPowder")
+            {
+                if (UsePurificationPowder())
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId != null && TownNpcSystem.TryGetDyeColor(selected.ItemId, out _))
+            {
+                AppliedDyeId = selected.ItemId;
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                RefreshAppearance();
+                SoundManager.Play("Menu_Tick", -4f, 0.04f);
+                return;
+            }
             if (type.BuffOnUse != null)
                 Buffs.ApplyBuff(type.BuffOnUse, type.BuffDuration);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         }
+    }
+
+    /// <summary>Bomb/Dynamite: break a cube-ish sphere of voxels around the camera target.</summary>
+    private bool DetonateExplosive(int radius)
+    {
+        if (_main?.Terrain == null || _camera3D == null) return false;
+        var hit = RaycastTerrain(14f);
+        Vector3I center;
+        if (hit != null)
+        {
+            center = hit.Position;
+        }
+        else
+        {
+            Vector3 ahead = _camera3D.GlobalPosition - _camera3D.GlobalBasis.Z * 2.5f;
+            center = (Vector3I)_main.Terrain.ToLocal(ahead).Floor();
+        }
+        var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        try
+        {
+            int radiusSq = radius * radius;
+            for (int dx = -radius; dx <= radius; dx++)
+            for (int dy = -radius; dy <= radius; dy++)
+            for (int dz = -radius; dz <= radius; dz++)
+            {
+                if (dx * dx + dy * dy + dz * dz > radiusSq) continue;
+                Vector3I cell = center + new Vector3I(dx, dy, dz);
+                int model = (int)tool.GetVoxel(cell);
+                if (model <= 0) continue;
+                string blockId = Blocks.Id(model);
+                if (string.IsNullOrEmpty(blockId) || blockId == "Air") continue;
+                tool.SetVoxel(cell, 0);
+                _main.Persistence?.RecordVoxelEdit(cell, 0);
+                _main.Network?.NotifyLocalVoxelEdit(cell, 0);
+            }
+        }
+        finally
+        {
+            tool.Dispose();
+        }
+        SoundManager.Play("Item14", -3f, 0.08f);
+        return true;
+    }
+
+    /// <summary>Purification Powder: cleanse Corruption/Crimson/Hallow blocks near the target.</summary>
+    private bool UsePurificationPowder()
+    {
+        if (_main?.Terrain == null) return false;
+        var hit = RaycastTerrain(12f);
+        if (hit == null) return false;
+        var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        try
+        {
+            const int radius = 4;
+            int converted = 0;
+            for (int dx = -radius; dx <= radius; dx++)
+            for (int dy = -radius; dy <= radius; dy++)
+            for (int dz = -radius; dz <= radius; dz++)
+            {
+                if (dx * dx + dy * dy + dz * dz > radius * radius) continue;
+                Vector3I cell = hit.Position + new Vector3I(dx, dy, dz);
+                int model = (int)tool.GetVoxel(cell);
+                if (model <= 0) continue;
+                string id = Blocks.Id(model);
+                string pure = id switch
+                {
+                    "CorruptGrass" or "CrimsonGrass" or "HallowedGrass" => "Grass",
+                    "Ebonstone" or "Crimstone" or "Pearlstone" or "FleshBlock" => "Stone",
+                    "Pearlsand" => "Sand",
+                    _ => id,
+                };
+                if (pure == id) continue;
+                int next = Blocks.Model(pure);
+                if (next <= 0) continue;
+                tool.SetVoxel(cell, (ulong)next);
+                _main.Persistence?.RecordVoxelEdit(cell, next);
+                _main.Network?.NotifyLocalVoxelEdit(cell, next);
+                converted++;
+            }
+            if (converted == 0) return false;
+        }
+        finally
+        {
+            tool.Dispose();
+        }
+        SoundManager.Play("Item16", -4f, 0.05f);
+        return true;
     }
 
     private VoxelRaycastResult? RaycastTerrain(float maxBlocks = 36f)
@@ -659,6 +769,13 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public bool BlockSwap { get; set; }
 
+    /// <summary>Last dye applied to equipped armor via a Dye Trader dye (cosmetic).</summary>
+    public string AppliedDyeId { get; private set; } = string.Empty;
+
+    public Color? DyeTint =>
+        !string.IsNullOrEmpty(AppliedDyeId) && TownNpcSystem.TryGetDyeColor(AppliedDyeId, out var color)
+            ? color : null;
+
     public Vector3I? TargetDisplacement()
     {
         var hit = RaycastTerrain(80);
@@ -702,6 +819,25 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_main?.Terrain == null) return false;
         var selected = Inventory.SelectedItem;
         if (selected == null || selected.IsEmpty || string.IsNullOrEmpty(selected.ItemId)) return false;
+
+        // Special case: Teleportation Pylons (one persistent 3D pylon per family)
+        if (PylonTypes.TypeForItem(selected.ItemId) is { } pylonType)
+        {
+            using var pTool = _main.Terrain.GetVoxelTool();
+            if (pTool == null || pTool.GetVoxel(voxelPos) != 0) return false;
+            if (PylonNetwork.HasPylonOfType(_main, pylonType)) return false;
+            Vector3 pylonWorld = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f));
+            var pylon = new PlacedPylon
+            {
+                PylonType = pylonType,
+                VoxelPos = voxelPos,
+                Position = pylonWorld,
+            };
+            _main.AddChild(pylon);
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            SoundManager.Play("Menu_Tick", -4f, 0.04f);
+            return true;
+        }
 
         // Special case: Torch places a warm 3D light-emitting PlacedTorch node
         if (selected.ItemId == "Torch")
@@ -1390,7 +1526,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public void RefreshAppearance()
     {
-        PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, 0, Profile?.ToCharacterStyle());
+        PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, 0, Profile?.ToCharacterStyle(), DyeTint);
     }
 
     public void PrepareSpawn()
@@ -1464,7 +1600,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (frame != _lastWalkFrame)
         {
             _lastWalkFrame = frame;
-            PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, frame, Profile?.ToCharacterStyle());
+            PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, frame, Profile?.ToCharacterStyle(), DyeTint);
         }
     }
 

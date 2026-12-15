@@ -3805,6 +3805,8 @@
 			"LootAll": "Loot All",
 			"DepositAll": "Deposit All",
 			"QuickStack": "Quick Stack"
+	,
+			"LockedBy": "Chest is currently in use by {0}."
 		},
 		"Buff": {
 			"TimeSeconds": "{0}s",
@@ -3848,6 +3850,23 @@
 		},
 		"Shop": {
 			"BuyPrice": "Buy price {0}"
+		},
+		"Town": {
+			"Happiness": "Happiness",
+			"ArmsDealerGreeting": "Hey there, friend! Need something to defend yourself? Have a look at my wares.",
+			"DryadGreeting": "Nature is out of balance. Stay close — the world is speaking to us.",
+			"DemolitionistGreeting": "Need something to blow things up? You've come to the right dwarf!",
+			"DyeTraderGreeting": "Ah, a customer with an eye for color! Take a look at my dyes."
+		},
+		"Pylon": {
+			"Title": "Pylon Network",
+			"Close": "Close",
+			"Source": "Current pylon: {0}",
+			"NoOther": "No other pylons are available.",
+			"Residents": "Residents {0}/{1}",
+			"WrongBiome": "Wrong biome",
+			"Ready": "Ready to teleport",
+			"Teleported": "Teleported to {0}."
 		},
 		"Goblin": {
 			"ReforgeIntro": "Want a new modifier on your weapons, tools or accessories? Reforging costs 50 copper.",

@@ -48,6 +48,13 @@ public static class ItemArt
         ["GoldBroadsword"] = 3520, ["GoldPickaxe"] = 3521,
         ["Sandstone"] = 3271, ["CopperAxe"] = 3506, ["CopperShortsword"] = 3507,
         ["CopperPickaxe"] = 3509, ["SuspiciousLookingEye"] = 43, ["SlimeCrown"] = 560,
+        ["Bomb"] = 166, ["Dynamite"] = 167, ["PurificationPowder"] = 66, ["Daybloom"] = 313,
+        ["RedDye"] = 1007, ["OrangeDye"] = 1008, ["YellowDye"] = 1009, ["LimeDye"] = 1010,
+        ["GreenDye"] = 1011, ["TealDye"] = 1012, ["CyanDye"] = 1013, ["SkyBlueDye"] = 1014,
+        ["BlueDye"] = 1015, ["PurpleDye"] = 1016, ["VioletDye"] = 1017, ["PinkDye"] = 1018,
+        ["TeleportationPylonJungle"] = 4875, ["TeleportationPylonPurity"] = 4876,
+        ["TeleportationPylonHallow"] = 4916, ["TeleportationPylonUnderground"] = 4917,
+        ["TeleportationPylonDesert"] = 4919, ["TeleportationPylonSnow"] = 4920,
     };
 
     public static Texture2D? Icon(string id) =>

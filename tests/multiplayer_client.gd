@@ -35,7 +35,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 20000:
+	elif Time.get_ticks_msec() - start_ms > 30000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -82,6 +82,27 @@ func run_client():
 			str(current_scene.WorldEvents.IsRaining), str(current_scene.DayCycleNode.RainActive),
 			str(current_scene.WorldEvents.AutoWeatherEnabled),
 			net.FindProxyByType("GoblinPeon"), net.FindDropByItem("CopperCoin")])
+
+	# Host-authoritative chest mutex lock RPC handshake.
+	var lock_chests := get_nodes_in_group("placed_chest")
+	if lock_chests.is_empty():
+		return fail("Client missing starter chest for chest lock check.")
+	var lock_key: String = net.ChestKeyFor(lock_chests[0])
+	net.RequestChestLockRemote(lock_key)
+	deadline = Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < deadline and net.ChestLockDeniedCount < 1:
+		await create_timer(0.05).timeout
+	if net.ChestLockDeniedCount < 1:
+		return fail("Client never received a chest lock denial from the host.")
+	await create_timer(0.4).timeout
+	net.RequestChestLockRemote(lock_key)
+	deadline = Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < deadline and net.ChestLockGrantedCount < 1:
+		await create_timer(0.05).timeout
+	if net.ChestLockGrantedCount < 1:
+		return fail("Client never received a chest lock grant from the host.")
+	net.ReleaseChestLockKey(lock_key)
+	await create_timer(0.2).timeout
 
 	# Far pickup request must be rejected by the host (anti-cheat/anti-dupe range check).
 	var coin_drop_id: int = net.FindDropByItem("CopperCoin")

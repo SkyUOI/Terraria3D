@@ -3744,6 +3744,8 @@
 			"LootAll": "全部拿取",
 			"DepositAll": "全部存入",
 			"QuickStack": "快速堆叠"
+	,
+			"LockedBy": "箱子正被 {0} 使用。"
 		},
 		"Buff": {
 			"TimeSeconds": "{0}秒",
@@ -3787,6 +3789,23 @@
 		},
 		"Shop": {
 			"BuyPrice": "购买价 {0}"
+		},
+		"Town": {
+			"Happiness": "幸福度",
+			"ArmsDealerGreeting": "嘿，朋友！想保护自己吗？看看我的货吧。",
+			"DryadGreeting": "自然失衡了。靠近些——世界正在向我们低语。",
+			"DemolitionistGreeting": "想炸点什么吗？你找对矮人了！",
+			"DyeTraderGreeting": "啊，一位懂色彩的顾客！来看看我的染料吧。"
+		},
+		"Pylon": {
+			"Title": "晶塔网络",
+			"Close": "关闭",
+			"Source": "当前晶塔：{0}",
+			"NoOther": "没有其他可用的晶塔。",
+			"Residents": "居民 {0}/{1}",
+			"WrongBiome": "生物群系不符",
+			"Ready": "可传送",
+			"Teleported": "已传送至 {0}。"
 		},
 		"Goblin": {
 			"ReforgeIntro": "想给你的武器、工具或饰品换一种词缀吗？每次重铸只需 50 铜币。",

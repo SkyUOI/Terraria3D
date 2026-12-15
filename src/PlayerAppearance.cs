@@ -38,7 +38,8 @@ public static class PlayerAppearance
     private static readonly int[] WalkFrames = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
     private static readonly Dictionary<string, Hd2dSprite.FramePair> FrameCache = new();
 
-    public static void ApplyEquipment(Node3D? modelRoot, Equipment? equipment, int frameIndex = 0, CharacterStyle? style = null)
+    public static void ApplyEquipment(Node3D? modelRoot, Equipment? equipment, int frameIndex = 0,
+        CharacterStyle? style = null, Color? dyeTint = null)
     {
         if (modelRoot == null) return;
 
@@ -47,10 +48,11 @@ public static class PlayerAppearance
         string? legsId = equipment?.VanityArmor[2]?.ItemId ?? equipment?.LegsArmor?.ItemId;
 
         string styleKey = style?.CacheKey ?? "default";
-        string cacheKey = $"{headId ?? ""}|{bodyId ?? ""}|{legsId ?? ""}|{frameIndex}|{styleKey}";
+        string dyeKey = dyeTint.HasValue ? dyeTint.Value.ToHtml(false) : "none";
+        string cacheKey = $"{headId ?? ""}|{bodyId ?? ""}|{legsId ?? ""}|{frameIndex}|{styleKey}|{dyeKey}";
         if (!FrameCache.TryGetValue(cacheKey, out var pair))
         {
-            var composite = BuildCompositeFrame(headId, bodyId, legsId, frameIndex, style);
+            var composite = BuildCompositeFrame(headId, bodyId, legsId, frameIndex, style, dyeTint);
             if (composite == null) return;
             pair = Hd2dSprite.BuildNormalLitFrame(composite);
             FrameCache[cacheKey] = pair;
@@ -88,10 +90,12 @@ public static class PlayerAppearance
 
     public static int GetWalkFrame(float walkClock) => WalkFrames[((int)walkClock) % WalkFrames.Length];
 
-    public static Image? BuildCompositeFrame0(string? headArmorId, string? bodyArmorId, string? legsArmorId, CharacterStyle? style = null) =>
-        BuildCompositeFrame(headArmorId, bodyArmorId, legsArmorId, 0, style);
+    public static Image? BuildCompositeFrame0(string? headArmorId, string? bodyArmorId, string? legsArmorId,
+        CharacterStyle? style = null, Color? dyeTint = null) =>
+        BuildCompositeFrame(headArmorId, bodyArmorId, legsArmorId, 0, style, dyeTint);
 
-    public static Image? BuildCompositeFrame(string? headArmorId, string? bodyArmorId, string? legsArmorId, int frameIndex, CharacterStyle? style = null)
+    public static Image? BuildCompositeFrame(string? headArmorId, string? bodyArmorId, string? legsArmorId,
+        int frameIndex, CharacterStyle? style = null, Color? dyeTint = null)
     {
         Color skin = style?.SkinColor ?? DefaultSkin;
         Color hairCol = style?.HairColor ?? DefaultHair;
@@ -144,9 +148,10 @@ public static class PlayerAppearance
             "SolarFlareLeggings" => "Armor_Legs_112",
             _ => null,
         };
+        Color armorTint = dyeTint ?? Colors.White;
         if (legSprite != null)
         {
-            Blit(legSprite, Colors.White, frameIndex);
+            Blit(legSprite, armorTint, frameIndex);
         }
         else
         {
@@ -169,7 +174,7 @@ public static class PlayerAppearance
             _ => null,
         };
         if (bodySprite != null)
-            Blit(bodySprite, Colors.White, 0);
+            Blit(bodySprite, armorTint, 0);
         else
             Blit("Player_0_6", shirtCol, 0);
 
@@ -192,7 +197,7 @@ public static class PlayerAppearance
             _ => null,
         };
         if (headSprite != null)
-            Blit(headSprite, Colors.White, frameIndex);
+            Blit(headSprite, armorTint, frameIndex);
         else
             Blit($"Player_Hair_{hairId}", hairCol, frameIndex);
 

@@ -8959,6 +8959,7 @@ Main.Terraria3D.Chest.Crimson,猩红宝箱
 Main.Terraria3D.Chest.LootAll,全部拿取
 Main.Terraria3D.Chest.DepositAll,全部存入
 Main.Terraria3D.Chest.QuickStack,快速堆叠
+Main.Terraria3D.Chest.LockedBy,箱子正被 {0} 使用。
 Main.Terraria3D.Buff.TimeSeconds,{0}秒
 Main.Terraria3D.Buff.TimeMinutes,{0}分
 Main.Terraria3D.Buff.TimeHours,{0}时{1}分
@@ -8997,6 +8998,19 @@ Main.Terraria3D.Craft.ByHand,徒手
 Main.Terraria3D.Craft.UseOpenChest,允许使用打开的宝箱中的材料
 Main.Terraria3D.Craft.InventoryOnly,仅使用物品栏中的材料
 Main.Terraria3D.Shop.BuyPrice,购买价 {0}
+Main.Terraria3D.Town.Happiness,幸福度
+Main.Terraria3D.Town.ArmsDealerGreeting,嘿，朋友！想保护自己吗？看看我的货吧。
+Main.Terraria3D.Town.DryadGreeting,自然失衡了。靠近些——世界正在向我们低语。
+Main.Terraria3D.Town.DemolitionistGreeting,想炸点什么吗？你找对矮人了！
+Main.Terraria3D.Town.DyeTraderGreeting,啊，一位懂色彩的顾客！来看看我的染料吧。
+Main.Terraria3D.Pylon.Title,晶塔网络
+Main.Terraria3D.Pylon.Close,关闭
+Main.Terraria3D.Pylon.Source,当前晶塔：{0}
+Main.Terraria3D.Pylon.NoOther,没有其他可用的晶塔。
+Main.Terraria3D.Pylon.Residents,居民 {0}/{1}
+Main.Terraria3D.Pylon.WrongBiome,生物群系不符
+Main.Terraria3D.Pylon.Ready,可传送
+Main.Terraria3D.Pylon.Teleported,已传送至 {0}。
 Main.Terraria3D.Goblin.ReforgeIntro,想给你的武器、工具或饰品换一种词缀吗？每次重铸只需 50 铜币。
 Main.Terraria3D.Goblin.HousingGood,这是一座合格的房屋，我在这里住得很好！
 Main.Terraria3D.Goblin.NotEnoughMoney,你的钱不够。

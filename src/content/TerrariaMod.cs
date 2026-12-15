@@ -117,6 +117,32 @@ public sealed class TerrariaMod : Mod
         AddItem("Furnace", new ItemType(DisplayName: "Furnace", Category: ItemCategory.Block, MaxStack: 99));
         AddItem("IronAnvil", new ItemType(DisplayName: "Iron Anvil", Category: ItemCategory.Block, MaxStack: 99));
         AddItem("Chest", new ItemType(DisplayName: "Chest", Category: ItemCategory.Block, MaxStack: 99, Tooltip: "Stores up to 40 stacks of items"));
+        AddItem("WoodenTable", new ItemType(DisplayName: "Wooden Table", Category: ItemCategory.Block, MaxStack: 99, Tooltip: "Flat surface for NPC housing"));
+        AddItem("WoodenChair", new ItemType(DisplayName: "Wooden Chair", Category: ItemCategory.Block, MaxStack: 99, Tooltip: "Comfort item for NPC housing"));
+        AddItem("WoodenDoor", new ItemType(DisplayName: "Wooden Door", Category: ItemCategory.Block, MaxStack: 99, Tooltip: "Entryway for NPC housing"));
+        AddItem("WoodPlatform", new ItemType(DisplayName: "Wood Platform", Category: ItemCategory.Block, MaxStack: 999));
+
+        // Magic Weapons & Sword-Beam Weapons
+        AddItem("WandOfSparking", new ItemType(DisplayName: "Wand of Sparking", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 14, Tooltip: "Uses 2 mana; shoots fiery sparks"));
+        AddItem("AmethystStaff", new ItemType(DisplayName: "Amethyst Staff", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 17, Tooltip: "Uses 5 mana; shoots an amethyst bolt"));
+        AddItem("DiamondStaff", new ItemType(DisplayName: "Diamond Staff", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 26, Tooltip: "Uses 8 mana; shoots a piercing diamond bolt"));
+        AddItem("WaterBolt", new ItemType(DisplayName: "Water Bolt", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 22, Tooltip: "Uses 10 mana; casts a piercing bolt of water"));
+        AddItem("Starfury", new ItemType(DisplayName: "Starfury", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 25, Tooltip: "Forged with the fury of heaven"));
+        AddItem("NightsEdge", new ItemType(DisplayName: "Night's Edge", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 42, Tooltip: "Forged from four dark blades"));
+        AddItem("Excalibur", new ItemType(DisplayName: "Excalibur", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 72, Tooltip: "Hardmode blade of hallowed light"));
+        AddItem("TerraBlade", new ItemType(DisplayName: "Terra Blade", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 115, Tooltip: "Fires a piercing beam of pure terra energy"));
+        AddItem("Meowmere", new ItemType(DisplayName: "Meowmere", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 200, Tooltip: "Endgame lunar blade dropped by the Moon Lord"));
+
+        // Hellstone / Hardmode / Endgame Armor Sets
+        AddItem("MoltenHelmet", new ItemType(DisplayName: "Molten Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 8));
+        AddItem("MoltenBreastplate", new ItemType(DisplayName: "Molten Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 9));
+        AddItem("MoltenGreaves", new ItemType(DisplayName: "Molten Greaves", Category: ItemCategory.Armor, MaxStack: 1, Defense: 8));
+        AddItem("HallowedHelmet", new ItemType(DisplayName: "Hallowed Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 15));
+        AddItem("HallowedPlateMail", new ItemType(DisplayName: "Hallowed Plate Mail", Category: ItemCategory.Armor, MaxStack: 1, Defense: 15));
+        AddItem("HallowedGreaves", new ItemType(DisplayName: "Hallowed Greaves", Category: ItemCategory.Armor, MaxStack: 1, Defense: 11));
+        AddItem("SolarFlareHelmet", new ItemType(DisplayName: "Solar Flare Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 24));
+        AddItem("SolarFlareBreastplate", new ItemType(DisplayName: "Solar Flare Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 34));
+        AddItem("SolarFlareLeggings", new ItemType(DisplayName: "Solar Flare Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 20));
 
         // Metal Armor Sets (Copper, Iron, Silver & Gold — exact vanilla defense stats)
         AddItem("CopperHelmet", new ItemType(DisplayName: "Copper Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 1));
@@ -172,6 +198,20 @@ public sealed class TerrariaMod : Mod
             MaxStack: 20,
             IsConsumable: true,
             Tooltip: "Summons Skeletron"));
+
+        AddItem("GuideVoodooDoll", new ItemType(
+            DisplayName: "Guide Voodoo Doll",
+            Category: ItemCategory.Consumable,
+            MaxStack: 20,
+            IsConsumable: true,
+            Tooltip: "Summons the Wall of Flesh — defeating it unlocks Hardmode"));
+
+        AddItem("CelestialSigil", new ItemType(
+            DisplayName: "Celestial Sigil",
+            Category: ItemCategory.Consumable,
+            MaxStack: 20,
+            IsConsumable: true,
+            Tooltip: "Summons the Moon Lord, final boss of Terraria"));
 
         // Vanilla Currency Coins (routed automatically to the 4 Coin slots)
         AddItem("CopperCoin", new ItemType(DisplayName: "Copper Coin", Category: ItemCategory.Material, MaxStack: 100));
@@ -452,6 +492,36 @@ public sealed class TerrariaMod : Mod
             MinSpawnDepth: 0,
             MaxSpawnDepth: 200,
             MaxSpawnCount: 1));
+
+        AddEntity("WallOfFlesh", new EntityType(
+            DisplayName: "Wall of Flesh",
+            Category: EntityCategory.Boss,
+            BaseHealth: 8000,
+            Defense: 12,
+            MoveSpeed: 4.5f,
+            KnockbackResistance: 1.0f,
+            IsFlying: true,
+            ContactDamage: 50,
+            AggroRange: 96.0f,
+            SpawnBiomes: ["Forest", "Desert", "Snow", "Jungle", "Corruption", "Crimson"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 400,
+            MaxSpawnCount: 1));
+
+        AddEntity("MoonLord", new EntityType(
+            DisplayName: "Moon Lord",
+            Category: EntityCategory.Boss,
+            BaseHealth: 25000,
+            Defense: 30,
+            MoveSpeed: 6.8f,
+            KnockbackResistance: 1.0f,
+            IsFlying: true,
+            ContactDamage: 80,
+            AggroRange: 120.0f,
+            SpawnBiomes: ["Forest", "Desert", "Snow", "Jungle", "Corruption", "Crimson"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 400,
+            MaxSpawnCount: 1));
     }
 
     // ── Buffs ──────────────────────────────────────────────────────────
@@ -598,6 +668,12 @@ public sealed class TerrariaMod : Mod
 
         AddLootTable("Skeletron",
             [new LootEntry("GoldCoin", 1.0f, 5, 8), new LootEntry("LesserHealingPotion", 1.0f, 5, 15)]);
+
+        AddLootTable("WallOfFlesh",
+            [new LootEntry("GoldCoin", 1.0f, 8, 12), new LootEntry("Excalibur", 1.0f, 1, 1), new LootEntry("LesserHealingPotion", 1.0f, 8, 15)]);
+
+        AddLootTable("MoonLord",
+            [new LootEntry("PlatinumCoin", 1.0f, 1, 2), new LootEntry("Meowmere", 1.0f, 1, 1), new LootEntry("SolarFlareHelmet", 1.0f, 1, 1), new LootEntry("SolarFlareBreastplate", 1.0f, 1, 1), new LootEntry("SolarFlareLeggings", 1.0f, 1, 1)]);
     }
 
     // ── Blocks ────────────────────────────────────────────────────────

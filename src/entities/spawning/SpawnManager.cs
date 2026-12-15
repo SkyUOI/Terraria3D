@@ -232,10 +232,30 @@ public partial class SpawnManager : Node3D
                 new entities.bosses.BossPhase("Phase 2 - Spinning Skull", 0.5f, 1.45f, 2),
             ];
         }
+        else if (typeId == "WallOfFlesh")
+        {
+            boss.Phases =
+            [
+                new entities.bosses.BossPhase("Phase 1 - Advancing Wall", 1.0f, 1.0f, 1),
+                new entities.bosses.BossPhase("Phase 2 - Desperate Rush", 0.45f, 1.6f, 2),
+            ];
+        }
+        else if (typeId == "MoonLord")
+        {
+            boss.Phases =
+            [
+                new entities.bosses.BossPhase("Phase 1 - True Eyes of Cthulhu", 1.0f, 1.0f, 1),
+                new entities.bosses.BossPhase("Phase 2 - Moon Lord's Core Exposed", 0.5f, 1.35f, 2),
+            ];
+        }
 
-        Vector3 spawnPos = Player.GlobalPosition + (typeId == "KingSlime"
-            ? new Vector3(0f, 3f, -8f)
-            : new Vector3(0f, 6f, -12f));
+        Vector3 spawnPos = Player.GlobalPosition + typeId switch
+        {
+            "KingSlime" => new Vector3(0f, 3f, -8f),
+            "MoonLord" => new Vector3(0f, 3.6f, -13f),
+            "WallOfFlesh" => new Vector3(0f, 4.2f, -12f),
+            _ => new Vector3(0f, 6f, -12f),
+        };
         boss.Position = Main.Entities.ToLocal(spawnPos);
         boss.DroppedItemScene = DroppedItemScene;
         boss.DropParent = (Node3D)EntitiesContainer;

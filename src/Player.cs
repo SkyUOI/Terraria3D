@@ -116,6 +116,14 @@ public partial class Player : CharacterBody3D, IDamageable
                 return;
             }
 
+            // Magic Weapons: consume Mana and launch glowing 3D magic bolt!
+            if (selected.ItemId != null && TryCastMagicWeapon(selected.ItemId, type.Damage))
+                return;
+
+            // Legendary Beam Swords (Starfury / TerraBlade / Meowmere) also launch a bonus 3D energy projectile!
+            if (selected.ItemId is "Starfury" or "TerraBlade" or "Meowmere")
+                FireSwordBeam(selected.ItemId, type.Damage);
+
             // Melee: sphere cast in front of the camera
             bool hitEntity = false;
             var spaceState = GetWorld3D().DirectSpaceState;
@@ -191,6 +199,18 @@ public partial class Player : CharacterBody3D, IDamageable
             if (selected.ItemId == "ClothierVoodooDoll")
             {
                 _main?.SpawnManager?.SpawnBossNearPlayer("Skeletron");
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId == "GuideVoodooDoll")
+            {
+                _main?.SpawnManager?.SpawnBossNearPlayer("WallOfFlesh");
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId == "CelestialSigil")
+            {
+                _main?.SpawnManager?.SpawnBossNearPlayer("MoonLord");
                 Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 return;
             }
@@ -429,6 +449,23 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         }
 
+        // Special case: Housing Furniture (Table, Chair, Door, Platform)
+        if (selected.ItemId is "WoodenTable" or "WoodenChair" or "WoodenDoor" or "WoodPlatform")
+        {
+            var fTool = _main.Terrain.GetVoxelTool();
+            if (fTool == null || fTool.GetVoxel(voxelPos) != 0) return false;
+            Vector3 worldPos = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0.0f, 0.5f));
+            var furn = new PlacedHouseItem
+            {
+                FurnitureId = selected.ItemId,
+                Position = worldPos,
+                VoxelPos = voxelPos,
+            };
+            _main.AddChild(furn);
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            return true;
+        }
+
         string? blockId = Blocks.BlockIdFromItem(selected.ItemId);
         if (string.IsNullOrEmpty(blockId)) return false;
 
@@ -585,6 +622,58 @@ public partial class Player : CharacterBody3D, IDamageable
             }
         }
         return Inventory.ConsumeItem("WoodenArrow", 1);
+    }
+
+    private bool TryCastMagicWeapon(string itemId, int damage)
+    {
+        (int manaCost, Color color, int pierce, float speed) = itemId switch
+        {
+            "WandOfSparking" => (2, new Color(1f, 0.52f, 0.12f), 1, 20f),
+            "AmethystStaff" => (5, new Color(0.76f, 0.28f, 1.0f), 1, 24f),
+            "DiamondStaff" => (8, new Color(0.76f, 0.96f, 1.0f), 2, 28f),
+            "WaterBolt" => (10, new Color(0.18f, 0.58f, 1.0f), 3, 21f),
+            _ => (-1, Colors.White, 0, 0f),
+        };
+        if (manaCost < 0) return false;
+        if (_camera3D == null || _main == null || Mana < manaCost) return true;
+
+        Mana -= manaCost;
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        var bolt = new MagicProjectile
+        {
+            Position = _camera3D.GlobalPosition + forward * 0.85f,
+            Velocity = forward * speed,
+            Damage = damage,
+            PierceRemaining = pierce,
+            BoltColor = color,
+            Kind = DamageType.Magic,
+            OwnerPlayer = this,
+        };
+        _main.AddChild(bolt);
+        return true;
+    }
+
+    private void FireSwordBeam(string itemId, int damage)
+    {
+        if (_camera3D == null || _main == null) return;
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        (Color col, int pierce) = itemId switch
+        {
+            "Starfury" => (new Color(1f, 0.82f, 0.96f), 2),
+            "TerraBlade" => (new Color(0.24f, 1.0f, 0.42f), 3),
+            _ => (new Color(1f, 0.42f, 0.88f), 4), // Meowmere
+        };
+        var beam = new MagicProjectile
+        {
+            Position = _camera3D.GlobalPosition + forward * 1.0f,
+            Velocity = forward * 28f,
+            Damage = damage,
+            PierceRemaining = pierce,
+            BoltColor = col,
+            Kind = DamageType.Melee,
+            OwnerPlayer = this,
+        };
+        _main.AddChild(beam);
     }
 
     private bool TryFireBow(int bowDamage)
@@ -783,12 +872,14 @@ public partial class Player : CharacterBody3D, IDamageable
             Equipment.HeadArmor = new ItemStack(armorId, 1);
         }
         else if (armorId.Contains("Breastplate", StringComparison.OrdinalIgnoreCase)
-            || armorId.Contains("Chainmail", StringComparison.OrdinalIgnoreCase))
+            || armorId.Contains("Chainmail", StringComparison.OrdinalIgnoreCase)
+            || armorId.Contains("PlateMail", StringComparison.OrdinalIgnoreCase))
         {
             previous = Equipment.BodyArmor;
             Equipment.BodyArmor = new ItemStack(armorId, 1);
         }
-        else if (armorId.Contains("Greaves", StringComparison.OrdinalIgnoreCase))
+        else if (armorId.Contains("Greaves", StringComparison.OrdinalIgnoreCase)
+            || armorId.Contains("Leggings", StringComparison.OrdinalIgnoreCase))
         {
             previous = Equipment.LegsArmor;
             Equipment.LegsArmor = new ItemStack(armorId, 1);
@@ -840,7 +931,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public void RefreshAppearance()
     {
-        PlayerAppearance.ApplyEquipment(PlayerModel, Equipment);
+        PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, 0, Profile?.ToCharacterStyle());
     }
 
     public void PrepareSpawn()
@@ -913,7 +1004,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (frame != _lastWalkFrame)
         {
             _lastWalkFrame = frame;
-            PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, frame);
+            PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, frame, Profile?.ToCharacterStyle());
         }
     }
 
@@ -1130,6 +1221,26 @@ public class PlrData(string name)
 
     // ── Buff persistence ──────────────────────────────────────────
     public PlrBuffData[] ActiveBuffs { get; set; } = [];
+
+    // ── Character Appearance Customization ────────────────────────
+    public int HairStyle { get; set; } = 1;
+    public string HairColorHex { get; set; } = "8f4d29";
+    public string EyeColorHex { get; set; } = "2e5c9e";
+    public string SkinColorHex { get; set; } = "fac79e";
+    public string ShirtColorHex { get; set; } = "5ca88f";
+    public string UndershirtColorHex { get; set; } = "806b57";
+    public string PantsColorHex { get; set; } = "3d5ca3";
+    public string ShoesColorHex { get; set; } = "5c3824";
+
+    public CharacterStyle ToCharacterStyle() => new(
+        HairStyle: HairStyle,
+        HairColor: Color.FromHtml(string.IsNullOrEmpty(HairColorHex) ? "8f4d29" : HairColorHex),
+        EyeColor: Color.FromHtml(string.IsNullOrEmpty(EyeColorHex) ? "2e5c9e" : EyeColorHex),
+        SkinColor: Color.FromHtml(string.IsNullOrEmpty(SkinColorHex) ? "fac79e" : SkinColorHex),
+        ShirtColor: Color.FromHtml(string.IsNullOrEmpty(ShirtColorHex) ? "5ca88f" : ShirtColorHex),
+        UndershirtColor: Color.FromHtml(string.IsNullOrEmpty(UndershirtColorHex) ? "806b57" : UndershirtColorHex),
+        PantsColor: Color.FromHtml(string.IsNullOrEmpty(PantsColorHex) ? "3d5ca3" : PantsColorHex),
+        ShoesColor: Color.FromHtml(string.IsNullOrEmpty(ShoesColorHex) ? "5c3824" : ShoesColorHex));
 }
 
 public class PlrFile
@@ -1137,7 +1248,7 @@ public class PlrFile
     public const string PlrDir = "user://Players";
 
     /// <summary>Create a new player save file.</summary>
-    public void CreatePlayer(string name, string difficulty = "Classic")
+    public void CreatePlayer(string name, string difficulty = "Classic", CharacterStyle? style = null)
     {
         var data = new PlrData(name)
         {
@@ -1145,6 +1256,17 @@ public class PlrFile
             Difficulty = difficulty,
             MainInventory = PlrData.StarterItems(),
         };
+        if (style != null)
+        {
+            data.HairStyle = style.HairStyle;
+            data.HairColorHex = (style.HairColor ?? PlayerAppearance.DefaultHair).ToHtml(false);
+            data.EyeColorHex = (style.EyeColor ?? PlayerAppearance.DefaultEyePupil).ToHtml(false);
+            data.SkinColorHex = (style.SkinColor ?? PlayerAppearance.DefaultSkin).ToHtml(false);
+            data.ShirtColorHex = (style.ShirtColor ?? PlayerAppearance.DefaultShirt).ToHtml(false);
+            data.UndershirtColorHex = (style.UndershirtColor ?? PlayerAppearance.DefaultUndershirt).ToHtml(false);
+            data.PantsColorHex = (style.PantsColor ?? PlayerAppearance.DefaultPants).ToHtml(false);
+            data.ShoesColorHex = (style.ShoesColor ?? PlayerAppearance.DefaultShoes).ToHtml(false);
+        }
         SaveFiles.Write(GetFilePath(name), data, overwrite: false);
     }
 
@@ -1157,6 +1279,14 @@ public class PlrFile
             CreatedAt = player.Profile.CreatedAt,
             Difficulty = player.Profile.Difficulty,
             PlayTimeSeconds = player.Profile.PlayTimeSeconds + (long)player.SessionSeconds,
+            HairStyle = player.Profile.HairStyle,
+            HairColorHex = player.Profile.HairColorHex,
+            EyeColorHex = player.Profile.EyeColorHex,
+            SkinColorHex = player.Profile.SkinColorHex,
+            ShirtColorHex = player.Profile.ShirtColorHex,
+            UndershirtColorHex = player.Profile.UndershirtColorHex,
+            PantsColorHex = player.Profile.PantsColorHex,
+            ShoesColorHex = player.Profile.ShoesColorHex,
             Health = player.Health,
             HealthMax = player.HealthMax,
             Mana = player.Mana,

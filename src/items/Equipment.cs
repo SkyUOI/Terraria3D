@@ -89,6 +89,9 @@ public class Equipment
             if (h == "IronHelmet" && b == "IronChainmail" && l == "IronGreaves") return 2;
             if (h == "SilverHelmet" && b == "SilverChainmail" && l == "SilverGreaves") return 3;
             if (h == "GoldHelmet" && b == "GoldChainmail" && l == "GoldGreaves") return 3;
+            if (h == "MoltenHelmet" && b == "MoltenBreastplate" && l == "MoltenGreaves") return 5;
+            if (h == "HallowedHelmet" && b == "HallowedPlateMail" && l == "HallowedGreaves") return 7;
+            if (h == "SolarFlareHelmet" && b == "SolarFlareBreastplate" && l == "SolarFlareLeggings") return 12;
             return 0;
         }
     }

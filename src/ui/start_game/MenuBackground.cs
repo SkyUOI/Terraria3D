@@ -64,7 +64,35 @@ public partial class MenuBackground : Control
         startRoot.AddChild(_skyRect);
         startRoot.MoveChild(_skyRect, 0);
 
-        // 2. Drifting vanilla pixel clouds layer placed behind parallax trees/mountains
+        // 2. Distant mountain silhouette parallax layer between sky/clouds and forest trees
+        var mountainTex = LocalAssets.Image("Background_7");
+        if (mountainTex != null)
+        {
+            var mountainParallax = new Parallax2D
+            {
+                Name = "MountainParallax",
+                ScrollOffset = new Vector2(0, GetViewportRect().Size.Y - 620f),
+                RepeatSize = new Vector2(2560f, 0f),
+                Autoscroll = new Vector2(6f, 0f),
+                RepeatTimes = 2,
+            };
+            var mSprite = new Sprite2D
+            {
+                Texture = mountainTex,
+                Centered = false,
+                Scale = new Vector2(1.25f, 1.25f),
+                TextureRepeat = TextureRepeatEnum.Enabled,
+                RegionEnabled = true,
+                RegionRect = new Rect2(0, 0, 2048, mountainTex.GetHeight()),
+                TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+                Modulate = new Color(0.84f, 0.88f, 1.0f, 0.88f),
+            };
+            mountainParallax.AddChild(mSprite);
+            AddChild(mountainParallax);
+            MoveChild(mountainParallax, 0);
+        }
+
+        // 3. Drifting vanilla pixel clouds layer placed behind mountains & parallax trees
         _cloudLayer = new Control
         {
             Name = "TerrariaCloudLayer",
@@ -135,9 +163,21 @@ public partial class MenuBackground : Control
         var p3 = GetNodeOrNull<Parallax2D>("Parallax2D3");
         var p2 = GetNodeOrNull<Parallax2D>("Parallax2D2");
         var p1 = GetNodeOrNull<Parallax2D>("Parallax2D");
-        if (p3 != null) p3.ScrollOffset = new Vector2(p3.ScrollOffset.X, view.Y - 480f);
-        if (p2 != null) p2.ScrollOffset = new Vector2(p2.ScrollOffset.X, view.Y - 460f);
-        if (p1 != null) p1.ScrollOffset = new Vector2(p1.ScrollOffset.X, view.Y - 520f);
+        if (p3 != null)
+        {
+            p3.ScrollOffset = new Vector2(p3.ScrollOffset.X, view.Y - 480f);
+            p3.RepeatTimes = 2;
+        }
+        if (p2 != null)
+        {
+            p2.ScrollOffset = new Vector2(p2.ScrollOffset.X, view.Y - 460f);
+            p2.RepeatTimes = 2;
+        }
+        if (p1 != null)
+        {
+            p1.ScrollOffset = new Vector2(p1.ScrollOffset.X, view.Y - 520f);
+            p1.RepeatTimes = 2;
+        }
     }
 
     public override void _Process(double delta)

@@ -172,6 +172,17 @@ public partial class Boss : Entity
         GD.Print($"[Boss] {TypeId} defeated!");
         var main = GetTree()?.CurrentScene as Main;
         main?.Persistence?.MarkBossDefeated(TypeId);
+        if (TypeId == "WallOfFlesh")
+        {
+            if (main?.Persistence != null) main.Persistence.IsHardmode = true;
+            achievements.AchievementManager.Unlock("STILL_HUNGRY");
+            GD.Print("[World] The ancient spirits of light and dark have been released! (Hardmode unlocked)");
+        }
+        else if (TypeId == "MoonLord")
+        {
+            achievements.AchievementManager.Unlock("CHAMPION_OF_TERRARIA");
+            GD.Print("[World] Champion of Terraria! Moon Lord defeated!");
+        }
         base.OnDeath();
     }
 }

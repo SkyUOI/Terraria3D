@@ -84,6 +84,8 @@ public partial class MainGameUi
                 "KingSlime" => LocalAssets.Image("NPC_Head_Boss_7"),
                 "Skeletron" => LocalAssets.Image("NPC_Head_Boss_19"),
                 "EyeOfCthulhu" => LocalAssets.Image("NPC_Head_Boss_0"),
+                "WallOfFlesh" => LocalAssets.Image("NPC_Head_Boss_22"),
+                "MoonLord" => LocalAssets.Image("NPC_Head_Boss_8"),
                 _ => LocalAssets.Image("UI/Bestiary/Button_Filtering"),
             };
             void Select()

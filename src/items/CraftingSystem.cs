@@ -19,7 +19,27 @@ public static class CraftingSystem
         new("Furnace", 1, [("StoneBlock", 20), ("Wood", 4), ("Torch", 3)], "WorkBench"),
         new("IronAnvil", 1, [("IronBar", 5)], "WorkBench"),
         new("Chest", 1, [("Wood", 8), ("IronBar", 2)], "WorkBench"),
+        new("WoodenTable", 1, [("Wood", 8)], "WorkBench"),
+        new("WoodenChair", 1, [("Wood", 4)], "WorkBench"),
+        new("WoodenDoor", 1, [("Wood", 6)], "WorkBench"),
+        new("WoodPlatform", 2, [("Wood", 1)]),
         new("LesserHealingPotion", 1, [("Gel", 2), ("StoneBlock", 1)]),
+
+        // Magic Weapons & Progression Swords
+        new("WandOfSparking", 1, [("Wood", 6), ("Torch", 3)], "WorkBench"),
+        new("AmethystStaff", 1, [("CopperBar", 10), ("Gel", 5)], "IronAnvil"),
+        new("DiamondStaff", 1, [("GoldBar", 10), ("Gel", 10)], "IronAnvil"),
+        new("WaterBolt", 1, [("SilverBar", 8), ("LesserManaPotion", 2)], "WorkBench"),
+        new("Starfury", 1, [("GoldBar", 12), ("Torch", 8)], "IronAnvil"),
+        new("NightsEdge", 1, [("GoldBroadsword", 1), ("SilverBroadsword", 1), ("IronBroadsword", 1)], "IronAnvil"),
+        new("Excalibur", 1, [("GoldBar", 18)], "IronAnvil"),
+        new("TerraBlade", 1, [("NightsEdge", 1), ("Excalibur", 1)], "IronAnvil"),
+        new("MoltenHelmet", 1, [("GoldBar", 15), ("Torch", 10)], "IronAnvil"),
+        new("MoltenBreastplate", 1, [("GoldBar", 22), ("Torch", 15)], "IronAnvil"),
+        new("MoltenGreaves", 1, [("GoldBar", 18), ("Torch", 12)], "IronAnvil"),
+        new("HallowedHelmet", 1, [("GoldBar", 16), ("SilverBar", 12)], "IronAnvil"),
+        new("HallowedPlateMail", 1, [("GoldBar", 24), ("SilverBar", 16)], "IronAnvil"),
+        new("HallowedGreaves", 1, [("GoldBar", 20), ("SilverBar", 14)], "IronAnvil"),
 
         // Wood Tier
         new("WoodenSword", 1, [("Wood", 7)], "WorkBench"),
@@ -70,6 +90,8 @@ public static class CraftingSystem
         new("SuspiciousLookingEye", 1, [("Gel", 6)]),
         new("SlimeCrown", 1, [("GoldBar", 5), ("Gel", 20)]),
         new("ClothierVoodooDoll", 1, [("GoldBar", 4), ("Wood", 12)], "WorkBench"),
+        new("GuideVoodooDoll", 1, [("GoldBar", 6), ("Torch", 10)], "IronAnvil"),
+        new("CelestialSigil", 1, [("GoldBar", 15), ("SilverBar", 15), ("Torch", 15)], "IronAnvil"),
     ];
 
     public static IEnumerable<Recipe> AllRecipes()

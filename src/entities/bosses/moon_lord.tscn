@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src/entities/bosses/Boss.cs" id="1_boss"]
+[ext_resource type="Script" uid="uid://b5tsstbljf5ms" path="res://src/entities/components/HealthComponent.cs" id="2_health"]
+[ext_resource type="Script" uid="uid://bus4lr5qh3cvi" path="res://src/entities/components/AiController.cs" id="3_ai"]
+[ext_resource type="Script" uid="uid://cn1vdxsltxccd" path="res://src/entities/components/LootComponent.cs" id="4_loot"]
+[ext_resource type="PackedScene" path="res://resources/model/moon_lord.glb" id="5_model"]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_ml"]
+radius = 4.2
+
+[node name="MoonLord" type="CharacterBody3D" node_paths=PackedStringArray("HitCollider", "Health", "Ai", "Loot")]
+script = ExtResource("1_boss")
+TypeId = "MoonLord"
+HitCollider = NodePath("HitCollider")
+Health = NodePath("Health")
+Ai = NodePath("Ai")
+Loot = NodePath("Loot")
+
+[node name="HitCollider" type="CollisionShape3D" parent="."]
+shape = SubResource("SphereShape3D_ml")
+
+[node name="Model" parent="." instance=ExtResource("5_model")]
+
+[node name="Health" type="Node" parent="."]
+script = ExtResource("2_health")
+
+[node name="Ai" type="Node" parent="."]
+script = ExtResource("3_ai")
+
+[node name="Loot" type="Node" parent="."]
+script = ExtResource("4_loot")

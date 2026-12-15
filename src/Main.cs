@@ -211,6 +211,29 @@ public partial class Main : Node3D
         }
     }
 
+    public bool IsHardmode => Persistence.IsHardmode;
+
+    /// <summary>Evaluate classic Terraria housing requirements near a 3D point (light + flat surface + chair).</summary>
+    public bool CheckHousingNear(Vector3 center, float radius = 8.0f)
+    {
+        bool hasLight = false, hasSurface = false, hasChair = false;
+        foreach (var node in GetTree().GetNodesInGroup("placed_torch"))
+            if (node is Node3D n && GodotObject.IsInstanceValid(n) && n.GlobalPosition.DistanceTo(center) <= radius)
+                hasLight = true;
+        foreach (var node in GetTree().GetNodesInGroup("placed_station"))
+            if (node is PlacedStation st && GodotObject.IsInstanceValid(st) && st.StationId == "WorkBench" && st.GlobalPosition.DistanceTo(center) <= radius)
+                hasSurface = true;
+        foreach (var node in GetTree().GetNodesInGroup("placed_furniture"))
+        {
+            if (node is PlacedHouseItem f && GodotObject.IsInstanceValid(f) && f.GlobalPosition.DistanceTo(center) <= radius)
+            {
+                if (f.FurnitureId == "WoodenTable") hasSurface = true;
+                if (f.FurnitureId == "WoodenChair") hasChair = true;
+            }
+        }
+        return hasLight && hasSurface && hasChair;
+    }
+
     public void SaveAllState()
     {
         if (Player != null && Player.Profile != null && !string.IsNullOrEmpty(Player.PlayerName) && Player.PlayerName != "guest")

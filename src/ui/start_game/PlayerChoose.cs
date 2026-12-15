@@ -39,6 +39,23 @@ public partial class PlayerChoose : Control
     private Label _diffDescLabel = null!;
     private readonly Dictionary<string, Button> _diffButtons = new();
 
+    // 10-tab character customization state
+    private TextureRect? _standingPreview;
+    private readonly Button[] _categoryTabs = new Button[10];
+    private Control _infoTabBody = null!;
+    private Control _customTabBody = null!;
+    private Label _customTitleLabel = null!;
+    private Control _customContentHost = null!;
+    private int _activeCategoryTab;
+    private int _hairStyle = 1;
+    private Color _hairColor = PlayerAppearance.DefaultHair;
+    private Color _eyeColor = PlayerAppearance.DefaultEyePupil;
+    private Color _skinColor = PlayerAppearance.DefaultSkin;
+    private Color _shirtColor = PlayerAppearance.DefaultShirt;
+    private Color _undershirtColor = PlayerAppearance.DefaultUndershirt;
+    private Color _pantsColor = PlayerAppearance.DefaultPants;
+    private Color _shoesColor = PlayerAppearance.DefaultShoes;
+
     public override void _Ready()
     {
         base._Ready();
@@ -70,10 +87,10 @@ public partial class PlayerChoose : Control
             Name = "SelectView",
             AnchorLeft = 0.5f,
             AnchorRight = 0.5f,
-            AnchorTop = 0.21f,
-            AnchorBottom = 0.93f,
-            OffsetLeft = -325f,
-            OffsetRight = 325f,
+            AnchorTop = 0.22f,
+            AnchorBottom = 0.94f,
+            OffsetLeft = -310f,
+            OffsetRight = 310f,
         };
         AddChild(_selectView);
 
@@ -92,11 +109,11 @@ public partial class PlayerChoose : Control
         _listContainer.AddThemeConstantOverride("separation", 8);
         scroll.AddChild(_listContainer);
 
-        var header = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.HeaderBg, Colors.Black, padding: 10, name: "HeaderBadge");
+        var header = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.HeaderBg, Colors.Black, padding: 8, name: "HeaderBadge");
         header.AnchorLeft = 0.5f;
         header.AnchorRight = 0.5f;
-        header.OffsetLeft = -110f;
-        header.OffsetRight = 110f;
+        header.OffsetLeft = -96f;
+        header.OffsetRight = 96f;
         header.OffsetTop = -14f;
         header.OffsetBottom = 34f;
         var hLbl = new Label { Text = "选择玩家", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -138,112 +155,153 @@ public partial class PlayerChoose : Control
 
     private void BuildCreationView()
     {
+        // Exact vanilla UICharacterCreation: compact 500x268 panel with player standing ON TOP directly below logo!
         _creationView = new Control
         {
             Name = "AuthenticCreateView",
             Visible = false,
             AnchorLeft = 0.5f,
             AnchorRight = 0.5f,
-            AnchorTop = 0.19f,
-            AnchorBottom = 0.93f,
+            AnchorTop = 0.5f,
+            AnchorBottom = 0.5f,
             OffsetLeft = -250f,
             OffsetRight = 250f,
+            OffsetTop = -152f,
+            OffsetBottom = 178f,
         };
         AddChild(_creationView);
         CreateDialog = _creationView;
 
-        var panel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.ContainerBg, Colors.Black, padding: 16, name: "DialogPanel");
+        // Animated player sprite standing directly on top of the creation container (matching ref/create-character.png!)
+        _standingPreview = new TextureRect
+        {
+            Name = "StandingCharacterPreview",
+            AnchorLeft = 0.5f,
+            AnchorRight = 0.5f,
+            OffsetLeft = -32f,
+            OffsetRight = 32f,
+            OffsetTop = -84f,
+            OffsetBottom = 2f,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        _creationView.AddChild(_standingPreview);
+        RefreshStandingPreview();
+
+        var panel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.ContainerBg, Colors.Black, padding: 12, name: "DialogPanel");
         panel.AnchorRight = 1f;
         panel.AnchorBottom = 1f;
-        panel.OffsetTop = 18f;
+        panel.OffsetTop = 0f;
         panel.OffsetBottom = -62f;
         _creationView.AddChild(panel);
 
-        var header = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.HeaderBg, Colors.Black, padding: 10, name: "CreateHeader");
-        header.AnchorLeft = 0.5f;
-        header.AnchorRight = 0.5f;
-        header.OffsetLeft = -110f;
-        header.OffsetRight = 110f;
-        header.OffsetTop = -14f;
-        header.OffsetBottom = 34f;
-        var hLbl = new Label { Text = "创建人物", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        TerrariaUiKit.StyleLabel(hLbl, 24, Colors.White, outline: 3);
-        header.GetNode<MarginContainer>("Content").AddChild(hLbl);
-        _creationView.AddChild(header);
-
         var vbox = new VBoxContainer { Name = "VBoxContainer" };
-        vbox.AddThemeConstantOverride("separation", 12);
+        vbox.AddThemeConstantOverride("separation", 10);
         panel.GetNode<MarginContainer>("Content").AddChild(vbox);
 
-        // Top Character Preview Stage (live vanilla paper-doll sprite!)
-        var stageRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        vbox.AddChild(stageRow);
+        // Row 1: Vanilla 10-icon category tab bar (CharInfo / Style / Hair / Colors)
+        var tabRow = new HBoxContainer { Name = "CategoryTabs" };
+        tabRow.AddThemeConstantOverride("separation", 5);
+        vbox.AddChild(tabRow);
 
-        var portraitBox = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.InnerSlotBg, TerrariaUiKit.CardBorder, padding: 6);
-        portraitBox.CustomMinimumSize = new Vector2(88, 106);
-        var portraitImg = PlayerAppearance.BuildCompositeFrame0(null, null, null);
-        if (portraitImg != null)
+        string[] tabIcons =
+        [
+            "UI/CharCreation/CharInfo",
+            "UI/CharCreation/ClothStyleMale",
+            "UI/CharCreation/HairStyle_Hair",
+            "UI/CharCreation/ColorHair",
+            "UI/CharCreation/ColorEye",
+            "UI/CharCreation/ColorSkin",
+            "UI/CharCreation/ColorShirt",
+            "UI/CharCreation/ColorUndershirt",
+            "UI/CharCreation/ColorPants",
+            "UI/CharCreation/ColorShoes",
+        ];
+        for (int t = 0; t < tabIcons.Length; t++)
         {
-            portraitBox.GetNode<MarginContainer>("Content").AddChild(new TextureRect
-            {
-                Texture = ImageTexture.CreateFromImage(portraitImg),
-                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-                TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
-            });
+            int tabIdx = t;
+            var tabBtn = TerrariaUiKit.CreateOptionButton($"CharTab_{t}", "", tabIcons[t]);
+            tabBtn.CustomMinimumSize = new Vector2(40, 38);
+            tabBtn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            tabBtn.Pressed += () => SelectCategoryTab(tabIdx);
+            TerrariaUiKit.SetOptionSelected(tabBtn, t == 0);
+            tabRow.AddChild(tabBtn);
+            _categoryTabs[t] = tabBtn;
         }
-        stageRow.AddChild(portraitBox);
 
-        // Character Name Row with vanilla CharInfo icon
-        var nameRow = new HBoxContainer();
-        nameRow.AddThemeConstantOverride("separation", 8);
-        vbox.AddChild(nameRow);
+        // Tab 0 container: Name + Difficulty + Description
+        var infoBody = new VBoxContainer { Name = "InfoTabBody", SizeFlagsVertical = SizeFlags.ExpandFill };
+        infoBody.AddThemeConstantOverride("separation", 10);
+        vbox.AddChild(infoBody);
+        _infoTabBody = infoBody;
 
-        var infoBtn = TerrariaUiKit.CreateOptionButton("NameIcon", "", "UI/CharCreation/CharInfo");
-        infoBtn.CustomMinimumSize = new Vector2(40, 38);
-        infoBtn.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-        nameRow.AddChild(infoBtn);
+        // Row 2: Full-width Name input bar ("名字: ...")
+        var nameBar = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.PanelBg, Colors.Black, padding: 6);
+        nameBar.CustomMinimumSize = new Vector2(0, 40);
+        var nameHBox = new HBoxContainer();
+        nameHBox.AddThemeConstantOverride("separation", 8);
+        var namePrefix = new Label { Text = "名字:", VerticalAlignment = VerticalAlignment.Center };
+        TerrariaUiKit.StyleLabel(namePrefix, 17, Colors.White, outline: 2);
+        nameHBox.AddChild(namePrefix);
 
         _charNameInput = new LineEdit
         {
             Name = "NameInput",
             PlaceholderText = "输入人物名称...",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, 38),
+            CustomMinimumSize = new Vector2(0, 30),
             MaxLength = 20,
+            Flat = true,
         };
-        TerrariaUiKit.StyleLineEdit(_charNameInput, 18);
-        nameRow.AddChild(_charNameInput);
+        TerrariaUiKit.StyleLineEdit(_charNameInput, 17);
+        nameHBox.AddChild(_charNameInput);
+        nameBar.GetNode<MarginContainer>("Content").AddChild(nameHBox);
+        infoBody.AddChild(nameBar);
         NameInput = _charNameInput;
 
-        vbox.AddChild(TerrariaUiKit.CreateDivider());
+        // Row 3: Left = 4 stacked colored difficulty pills | Right = lighter periwinkle description panel
+        var bodyRow = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        bodyRow.AddThemeConstantOverride("separation", 10);
+        infoBody.AddChild(bodyRow);
 
-        // 4 Vanilla Character Difficulty options (Journey / Classic / Mediumcore / Hardcore)
-        var diffGrid = new GridContainer { Columns = 2 };
-        diffGrid.AddThemeConstantOverride("h_separation", 8);
-        diffGrid.AddThemeConstantOverride("v_separation", 8);
-        vbox.AddChild(diffGrid);
+        var diffCol = new VBoxContainer { CustomMinimumSize = new Vector2(182, 0) };
+        diffCol.AddThemeConstantOverride("separation", 5);
+        bodyRow.AddChild(diffCol);
 
-        AddCharDiffButton(diffGrid, "Journey", "旅行", new Color(1f, 0.55f, 0.78f), "旅途人物：自带额外新手装备，仅能进入旅行模式世界。");
-        AddCharDiffButton(diffGrid, "Classic", "经典", Colors.White, "经典人物：死亡时仅掉落钱币，保留全部武器与装备。");
-        AddCharDiffButton(diffGrid, "Mediumcore", "中核", new Color(0.38f, 0.88f, 1f), "中核人物：死亡时掉落身上携带的所有物品。");
-        AddCharDiffButton(diffGrid, "Hardcore", "硬核", new Color(1f, 0.28f, 0.28f), "硬核人物：只有一条生命，死亡后角色永久消逝！");
+        AddCharDiffButton(diffCol, "Journey", "旅行", new Color(0.45f, 0.22f, 0.44f), "旅途人物：自带额外新手装备，仅能进入旅行模式世界。");
+        AddCharDiffButton(diffCol, "Classic", "经典", new Color(0.20f, 0.56f, 0.60f), "经典人物死亡时会掉落金钱。");
+        AddCharDiffButton(diffCol, "Mediumcore", "中核", new Color(0.50f, 0.34f, 0.12f), "中核人物死亡时会掉落携带的物品。");
+        AddCharDiffButton(diffCol, "Hardcore", "硬核", new Color(0.52f, 0.15f, 0.18f), "硬核人物只有一条生命，死亡后将永久消逝！");
 
-        vbox.AddChild(TerrariaUiKit.CreateDivider());
-
-        var descBox = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.InnerSlotBg, TerrariaUiKit.CardBorder, padding: 8);
-        descBox.CustomMinimumSize = new Vector2(0, 48);
+        var descBox = TerrariaUiKit.CreateNineSlicePanel(
+            new Color(98f / 255f, 118f / 255f, 178f / 255f, 0.90f),
+            new Color(32f / 255f, 42f / 255f, 74f / 255f, 0.95f),
+            padding: 12);
+        descBox.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         descBox.SizeFlagsVertical = SizeFlags.ExpandFill;
         _diffDescLabel = new Label
         {
-            Text = "经典人物：死亡时仅掉落钱币，保留全部武器与装备。",
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+            Text = "经典人物死亡时会掉落金钱。",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         };
-        TerrariaUiKit.StyleLabel(_diffDescLabel, 15, new Color(0.86f, 0.90f, 1f), outline: 2);
+        TerrariaUiKit.StyleLabel(_diffDescLabel, 16, Colors.White, outline: 2);
         descBox.GetNode<MarginContainer>("Content").AddChild(_diffDescLabel);
-        vbox.AddChild(descBox);
+        bodyRow.AddChild(descBox);
+
+        // Tabs 1..9 shared customization panel (Style / Hair / 7 Color Pickers)
+        var customBody = new VBoxContainer { Name = "CustomTabBody", Visible = false, SizeFlagsVertical = SizeFlags.ExpandFill };
+        customBody.AddThemeConstantOverride("separation", 8);
+        _customTitleLabel = new Label { Text = "外观自定义", HorizontalAlignment = HorizontalAlignment.Center };
+        TerrariaUiKit.StyleLabel(_customTitleLabel, 17, TerrariaUiKit.HoverGold, outline: 2);
+        customBody.AddChild(_customTitleLabel);
+        _customContentHost = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        customBody.AddChild(_customContentHost);
+        vbox.AddChild(customBody);
+        _customTabBody = customBody;
 
         // Bottom Back / Create big buttons
         var bottomBtns = new HBoxContainer { Name = "Buttons" };
@@ -265,9 +323,14 @@ public partial class PlayerChoose : Control
         UpdateDiffSelection();
     }
 
-    private void AddCharDiffButton(GridContainer grid, string id, string label, Color color, string desc)
+    private readonly Dictionary<string, Color> _diffPillColors = new();
+
+    private void AddCharDiffButton(VBoxContainer col, string id, string label, Color pillBg, string desc)
     {
-        var btn = TerrariaUiKit.CreateOptionButton($"CharDiff_{id}", label, null, color);
+        var btn = TerrariaUiKit.CreateOptionButton($"CharDiff_{id}", label, null, Colors.White);
+        btn.CustomMinimumSize = new Vector2(0, 30);
+        btn.SizeFlagsVertical = SizeFlags.ExpandFill;
+        _diffPillColors[id] = pillBg;
         btn.MouseEntered += () => _diffDescLabel.Text = desc;
         btn.Pressed += () =>
         {
@@ -275,14 +338,25 @@ public partial class PlayerChoose : Control
             _diffDescLabel.Text = desc;
             UpdateDiffSelection();
         };
-        grid.AddChild(btn);
+        col.AddChild(btn);
         _diffButtons[id] = btn;
     }
 
     private void UpdateDiffSelection()
     {
         foreach (var (k, b) in _diffButtons)
-            TerrariaUiKit.SetOptionSelected(b, k == _selectedDifficulty);
+        {
+            bool sel = k == _selectedDifficulty;
+            Color baseCol = _diffPillColors.TryGetValue(k, out var c) ? c : TerrariaUiKit.PanelBg;
+            var visual = b.GetNodeOrNull<Control>("Visual");
+            if (visual != null)
+            {
+                TerrariaUiKit.SetPanelColors(
+                    visual,
+                    sel ? baseCol.Lightened(0.22f) : baseCol.Darkened(0.16f),
+                    sel ? Colors.White : Colors.Black);
+            }
+        }
     }
 
     public void LoadAndShow()
@@ -345,7 +419,8 @@ public partial class PlayerChoose : Control
         var composite = PlayerAppearance.BuildCompositeFrame0(
             player.HeadArmor?.Id,
             player.BodyArmor?.Id,
-            player.LegsArmor?.Id);
+            player.LegsArmor?.Id,
+            player.ToCharacterStyle());
         if (composite != null)
         {
             portraitFrame.GetNode<MarginContainer>("Content").AddChild(new TextureRect
@@ -362,25 +437,48 @@ public partial class PlayerChoose : Control
         rightCol.AddThemeConstantOverride("separation", 4);
         row.AddChild(rightCol);
 
-        // Top row: Name + HP Heart + MP Star
-        var topBar = new HBoxContainer();
-        topBar.AddThemeConstantOverride("separation", 8);
-        rightCol.AddChild(topBar);
-
+        // Row 1: Character Name
         var nameLbl = new Label
         {
             Text = player.Name,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
-        TerrariaUiKit.StyleLabel(nameLbl, 20, player.IsFavorite ? TerrariaUiKit.HoverGold : Colors.White);
-        topBar.AddChild(nameLbl);
-
-        AddStatBadge(topBar, "res://src/ui/main_game_ui/hearts/Heart_Single_Fancy.png", $"{player.HealthMax} HP", new Color(1f, 0.52f, 0.52f));
-        AddStatBadge(topBar, "res://src/ui/main_game_ui/stars/Star_Single.png", $"{player.ManaMax} MP", new Color(0.55f, 0.72f, 1f));
+        TerrariaUiKit.StyleLabel(nameLbl, 18, player.IsFavorite ? TerrariaUiKit.HoverGold : Colors.White, outline: 2);
+        rightCol.AddChild(nameLbl);
 
         rightCol.AddChild(TerrariaUiKit.CreateDivider());
 
-        // Bottom row: Play / Favorite / Difficulty pill / PlayTime pill / Delete
+        // Row 2: Vanilla 3-segment dark stat strip (HP+MP | Difficulty | PlayTime) matching ref/select-character.png!
+        var statStrip = new HBoxContainer();
+        statStrip.AddThemeConstantOverride("separation", 6);
+        rightCol.AddChild(statStrip);
+
+        var vitalsBox = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.InnerSlotBg, new Color(0.18f, 0.24f, 0.44f, 0.8f), padding: 4);
+        vitalsBox.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        var vitalsRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        vitalsRow.AddThemeConstantOverride("separation", 8);
+        AddStatBadge(vitalsRow, "res://src/ui/main_game_ui/hearts/Heart_Single_Fancy.png", $"{player.HealthMax}生命", Colors.White);
+        AddStatBadge(vitalsRow, "res://src/ui/main_game_ui/stars/Star_Single.png", $"{player.ManaMax}魔力", Colors.White);
+        vitalsBox.GetNode<MarginContainer>("Content").AddChild(vitalsRow);
+        statStrip.AddChild(vitalsBox);
+
+        (string diffLabel, Color diffColor) = player.Difficulty switch
+        {
+            "Journey" => ("旅行", new Color(1f, 0.55f, 0.78f)),
+            "Mediumcore" => ("中核", new Color(0.38f, 0.88f, 1f)),
+            "Hardcore" => ("硬核", new Color(1f, 0.28f, 0.28f)),
+            _ => ("经典", Colors.White),
+        };
+        var diffPill = TerrariaUiKit.CreateInnerPill(diffLabel, diffColor, 14);
+        diffPill.CustomMinimumSize = new Vector2(96, 26);
+        statStrip.AddChild(diffPill);
+
+        var ts = TimeSpan.FromSeconds(player.PlayTimeSeconds);
+        var timePill = TerrariaUiKit.CreateInnerPill($"{(int)ts.TotalHours:00}:{ts.Minutes:00}:{ts.Seconds:00}", Colors.White, 14);
+        timePill.CustomMinimumSize = new Vector2(110, 26);
+        statStrip.AddChild(timePill);
+
+        // Row 3: Action buttons (Play / Favorite on left, Delete on right)
         var bottomBar = new HBoxContainer();
         bottomBar.AddThemeConstantOverride("separation", 6);
         rightCol.AddChild(bottomBar);
@@ -402,18 +500,6 @@ public partial class PlayerChoose : Control
             RefreshPlayerList();
         };
         bottomBar.AddChild(favIcon);
-
-        (string diffLabel, Color diffColor) = player.Difficulty switch
-        {
-            "Journey" => ("旅行", new Color(1f, 0.55f, 0.78f)),
-            "Mediumcore" => ("中核", new Color(0.38f, 0.88f, 1f)),
-            "Hardcore" => ("硬核", new Color(1f, 0.28f, 0.28f)),
-            _ => ("经典", Colors.White),
-        };
-        bottomBar.AddChild(TerrariaUiKit.CreateInnerPill(diffLabel, diffColor, 14));
-
-        var ts = TimeSpan.FromSeconds(player.PlayTimeSeconds);
-        bottomBar.AddChild(TerrariaUiKit.CreateInnerPill($"{(int)ts.TotalHours:00}:{ts.Minutes:00}:{ts.Seconds:00}", null, 14));
 
         bottomBar.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
@@ -481,10 +567,166 @@ public partial class PlayerChoose : Control
         if (_hiddenDeleteBtn != null) _hiddenDeleteBtn.Disabled = empty;
     }
 
+    private CharacterStyle BuildCurrentStyle() => new(
+        HairStyle: _hairStyle,
+        HairColor: _hairColor,
+        EyeColor: _eyeColor,
+        SkinColor: _skinColor,
+        ShirtColor: _shirtColor,
+        UndershirtColor: _undershirtColor,
+        PantsColor: _pantsColor,
+        ShoesColor: _shoesColor);
+
+    private void RefreshStandingPreview()
+    {
+        if (_standingPreview == null) return;
+        var img = PlayerAppearance.BuildCompositeFrame0(null, null, null, BuildCurrentStyle());
+        if (img != null)
+            _standingPreview.Texture = ImageTexture.CreateFromImage(img);
+    }
+
+    public void SelectCategoryTab(int tabIndex)
+    {
+        _activeCategoryTab = Math.Clamp(tabIndex, 0, _categoryTabs.Length - 1);
+        for (int i = 0; i < _categoryTabs.Length; i++)
+            TerrariaUiKit.SetOptionSelected(_categoryTabs[i], i == _activeCategoryTab);
+
+        _infoTabBody.Visible = _activeCategoryTab == 0;
+        _customTabBody.Visible = _activeCategoryTab > 0;
+        if (_activeCategoryTab == 0) return;
+
+        foreach (var ch in _customContentHost.GetChildren())
+            ch.QueueFree();
+
+        if (_activeCategoryTab == 1)
+        {
+            _customTitleLabel.Text = "服装预设与随机外观";
+            var presets = new GridContainer { Columns = 2 };
+            presets.AddThemeConstantOverride("h_separation", 8);
+            presets.AddThemeConstantOverride("v_separation", 8);
+            void AddPreset(string name, int hair, Color hCol, Color shirt, Color pants)
+            {
+                var btn = TerrariaUiKit.CreateOptionButton($"Preset_{name}", name, null);
+                btn.Pressed += () =>
+                {
+                    _hairStyle = hair;
+                    _hairColor = hCol;
+                    _shirtColor = shirt;
+                    _pantsColor = pants;
+                    RefreshStandingPreview();
+                };
+                presets.AddChild(btn);
+            }
+            AddPreset("经典森林冒险者", 1, PlayerAppearance.DefaultHair, PlayerAppearance.DefaultShirt, PlayerAppearance.DefaultPants);
+            AddPreset("绯红剑士", 5, new Color("3b1d14"), new Color("a82c32"), new Color("2e2a38"));
+            AddPreset("星界法师", 12, new Color("3b5bd9"), new Color("4f3699"), new Color("231d47"));
+            AddPreset("随机外观", 1, PlayerAppearance.DefaultHair, PlayerAppearance.DefaultShirt, PlayerAppearance.DefaultPants);
+            if (presets.GetChildCount() > 0 && presets.GetChild(presets.GetChildCount() - 1) is Button randBtn)
+            {
+                randBtn.Pressed += () =>
+                {
+                    _hairStyle = GD.RandRange(1, 16);
+                    _hairColor = Color.FromHsv((float)GD.RandRange(0, 1), 0.65f, 0.72f);
+                    _shirtColor = Color.FromHsv((float)GD.RandRange(0, 1), 0.58f, 0.74f);
+                    _pantsColor = Color.FromHsv((float)GD.RandRange(0, 1), 0.52f, 0.52f);
+                    RefreshStandingPreview();
+                };
+            }
+            _customContentHost.AddChild(presets);
+        }
+        else if (_activeCategoryTab == 2)
+        {
+            _customTitleLabel.Text = $"选择发型 (当前: #{_hairStyle})";
+            var grid = new GridContainer { Columns = 8 };
+            grid.AddThemeConstantOverride("h_separation", 5);
+            grid.AddThemeConstantOverride("v_separation", 5);
+            for (int h = 1; h <= 16; h++)
+            {
+                int hid = h;
+                var btn = TerrariaUiKit.CreateOptionButton($"Hair_{hid}", hid.ToString(), null);
+                btn.CustomMinimumSize = new Vector2(48, 36);
+                TerrariaUiKit.SetOptionSelected(btn, hid == _hairStyle);
+                btn.Pressed += () =>
+                {
+                    _hairStyle = hid;
+                    RefreshStandingPreview();
+                    SelectCategoryTab(2);
+                };
+                grid.AddChild(btn);
+            }
+            _customContentHost.AddChild(grid);
+        }
+        else
+        {
+            (string title, Func<Color> getCol, Action<Color> setCol) = _activeCategoryTab switch
+            {
+                3 => ("头发颜色", (Func<Color>)(() => _hairColor), (Action<Color>)(c => _hairColor = c)),
+                4 => ("眼睛颜色", () => _eyeColor, c => _eyeColor = c),
+                5 => ("肤色", () => _skinColor, c => _skinColor = c),
+                6 => ("上衣颜色", () => _shirtColor, c => _shirtColor = c),
+                7 => ("内衬颜色", () => _undershirtColor, c => _undershirtColor = c),
+                8 => ("裤子颜色", () => _pantsColor, c => _pantsColor = c),
+                _ => ("鞋子颜色", () => _shoesColor, c => _shoesColor = c),
+            };
+            _customTitleLabel.Text = title;
+            BuildColorEditor(getCol, setCol);
+        }
+    }
+
+    private void BuildColorEditor(Func<Color> getCol, Action<Color> setCol)
+    {
+        Color cur = getCol();
+        var swatches = new HBoxContainer();
+        swatches.AddThemeConstantOverride("separation", 6);
+        Color[] palette =
+        [
+            new("8f4d29"), new("d4a442"), new("2b2626"), new("c93b3b"),
+            new("3878d4"), new("3ca86a"), new("9246c9"), new("fac79e"),
+            new("d49872"), new("7a4c32"), new("e8e8f0"), new("4a5568"),
+        ];
+        foreach (var sw in palette)
+        {
+            Color picked = sw;
+            var b = new Button { CustomMinimumSize = new Vector2(30, 26), MouseDefaultCursorShape = CursorShape.PointingHand };
+            var sb = new StyleBoxFlat { BgColor = picked, BorderColor = Colors.Black, BorderWidthLeft = 2, BorderWidthRight = 2, BorderWidthTop = 2, BorderWidthBottom = 2 };
+            b.AddThemeStyleboxOverride("normal", sb);
+            b.AddThemeStyleboxOverride("hover", sb);
+            b.Pressed += () => { setCol(picked); RefreshStandingPreview(); SelectCategoryTab(_activeCategoryTab); };
+            swatches.AddChild(b);
+        }
+        _customContentHost.AddChild(swatches);
+
+        void AddSlider(string label, float initial, Action<float> onVal)
+        {
+            var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 8);
+            var lbl = new Label { Text = label, CustomMinimumSize = new Vector2(36, 0) };
+            TerrariaUiKit.StyleLabel(lbl, 15, Colors.White, outline: 2);
+            var sl = new HSlider { MinValue = 0, MaxValue = 1, Step = 0.02, Value = initial, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            sl.ValueChanged += v => { onVal((float)v); RefreshStandingPreview(); };
+            row.AddChild(lbl);
+            row.AddChild(sl);
+            _customContentHost.AddChild(row);
+        }
+        AddSlider("红", cur.R, v => { var c = getCol(); setCol(new Color(v, c.G, c.B)); });
+        AddSlider("绿", cur.G, v => { var c = getCol(); setCol(new Color(c.R, v, c.B)); });
+        AddSlider("蓝", cur.B, v => { var c = getCol(); setCol(new Color(c.R, c.G, v)); });
+    }
+
     public void OnNewPlayerPressed()
     {
         _charNameInput.Text = string.Empty;
         _selectedDifficulty = "Classic";
+        _hairStyle = 1;
+        _hairColor = PlayerAppearance.DefaultHair;
+        _eyeColor = PlayerAppearance.DefaultEyePupil;
+        _skinColor = PlayerAppearance.DefaultSkin;
+        _shirtColor = PlayerAppearance.DefaultShirt;
+        _undershirtColor = PlayerAppearance.DefaultUndershirt;
+        _pantsColor = PlayerAppearance.DefaultPants;
+        _shoesColor = PlayerAppearance.DefaultShoes;
+        RefreshStandingPreview();
+        SelectCategoryTab(0);
         UpdateDiffSelection();
         _selectView.Hide();
         _creationView.Show();
@@ -498,7 +740,7 @@ public partial class PlayerChoose : Control
             return;
 
         var plrFile = new PlrFile();
-        plrFile.CreatePlayer(name, _selectedDifficulty);
+        plrFile.CreatePlayer(name, _selectedDifficulty, BuildCurrentStyle());
         _creationView.Hide();
         _selectView.Show();
         RefreshPlayerList();

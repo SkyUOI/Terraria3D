@@ -137,8 +137,10 @@ public partial class MainGameUi
     private void HousingAdvice()
     {
         if (_talkingTo == null) return;
+        if (!_talkingTo.HasMovedIn && Player?.MainScene != null && Player.MainScene.CheckHousingNear(Player.GlobalPosition))
+            _talkingTo.HasMovedIn = true;
         var mood = $"Town.TownNPCMood_{_talkingTo.TypeId}.NoHome";
-        Say(_talkingTo.HasMovedIn ? Local("我在这里住得很好。", "I have a home here.") :
+        Say(_talkingTo.HasMovedIn ? Local("这是一座合格的房屋，我在这里住得很好！", "This housing is suitable! I have a home here.") :
             Tr(mood) + "\n" + Tr("Town.HousingText.HousingRequirements"));
     }
 

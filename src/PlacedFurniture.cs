@@ -189,3 +189,58 @@ public partial class PlacedChest : Node3D
         return movedStacks;
     }
 }
+
+/// <summary>
+/// Placeable 3D Terraria housing furniture (WoodenTable, WoodenChair, WoodenDoor, WoodPlatform)
+/// used for building homes and validating Town NPC housing suitability.
+/// </summary>
+public partial class PlacedHouseItem : Node3D
+{
+    public string FurnitureId { get; set; } = "WoodenTable";
+    public Vector3I VoxelPos { get; set; }
+    public bool IsOpen { get; private set; }
+
+    public override void _Ready()
+    {
+        base._Ready();
+        AddToGroup("placed_furniture");
+
+        (float w, float h) = FurnitureId switch
+        {
+            "WoodenDoor" => (0.72f, 1.48f),
+            "WoodenChair" => (0.58f, 0.85f),
+            "WoodPlatform" => (0.85f, 0.28f),
+            _ => (0.96f, 0.72f),
+        };
+
+        var quad = new MeshInstance3D
+        {
+            Name = "FurnitureSprite",
+            Position = new Vector3(0f, h * 0.5f, 0f),
+            Mesh = new QuadMesh { Size = new Vector2(w, h) },
+        };
+        var tex = ItemArt.Icon(FurnitureId);
+        if (tex != null)
+        {
+            quad.MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoTexture = tex,
+                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+                Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+                AlphaScissorThreshold = 0.5f,
+                BillboardMode = FurnitureId == "WoodenDoor"
+                    ? BaseMaterial3D.BillboardModeEnum.Disabled
+                    : BaseMaterial3D.BillboardModeEnum.FixedY,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            };
+        }
+        AddChild(quad);
+    }
+
+    public void ToggleDoor()
+    {
+        if (FurnitureId != "WoodenDoor") return;
+        IsOpen = !IsOpen;
+        RotationDegrees = new Vector3(0f, IsOpen ? 90f : 0f, 0f);
+    }
+}

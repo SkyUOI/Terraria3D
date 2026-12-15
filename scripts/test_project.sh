@@ -30,5 +30,5 @@ run_check mining_placing_smoke
 run_check boss_summon_smoke
 run_check progression_smoke
 run_check world_systems_smoke
-
+run_check endgame_and_magic_smoke
 run_check hud_layout_smoke

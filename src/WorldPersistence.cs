@@ -16,6 +16,7 @@ public sealed class WorldPersistence
     private readonly Dictionary<Vector3I, int> _voxelEdits = new();
     private readonly Queue<(Vector3I Pos, int ModelId)> _pendingReapply = new();
     public HashSet<string> DefeatedBosses { get; } = new();
+    public bool IsHardmode { get; set; }
 
     public string WorldName { get; private set; } = string.Empty;
     public int RecordedEditCount => _voxelEdits.Count;
@@ -40,6 +41,7 @@ public sealed class WorldPersistence
         _voxelEdits.Clear();
         _pendingReapply.Clear();
         DefeatedBosses.Clear();
+        IsHardmode = false;
 
         string path = GetStatePath(worldName);
         if (!File.Exists(path)) return;
@@ -48,6 +50,7 @@ public sealed class WorldPersistence
         {
             var state = JsonSerializer.Deserialize<WorldStateDto>(File.ReadAllText(path));
             if (state == null) return;
+            IsHardmode = state.IsHardmode;
 
             if (state.DefeatedBosses != null)
             {
@@ -150,6 +153,7 @@ public sealed class WorldPersistence
 
         var dto = new WorldStateDto
         {
+            IsHardmode = IsHardmode,
             DefeatedBosses = [.. DefeatedBosses],
         };
 
@@ -218,6 +222,7 @@ public sealed class WorldPersistence
 
     private sealed class WorldStateDto
     {
+        public bool IsHardmode { get; set; }
         public List<string> DefeatedBosses { get; set; } = new();
         public List<VoxelEditDto> VoxelEdits { get; set; } = new();
         public List<Vec3Dto> Torches { get; set; } = new();

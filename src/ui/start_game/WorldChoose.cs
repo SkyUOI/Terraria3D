@@ -75,10 +75,10 @@ public partial class WorldChoose : Control
             Name = "SelectView",
             AnchorLeft = 0.5f,
             AnchorRight = 0.5f,
-            AnchorTop = 0.21f,
-            AnchorBottom = 0.93f,
-            OffsetLeft = -325f,
-            OffsetRight = 325f,
+            AnchorTop = 0.22f,
+            AnchorBottom = 0.94f,
+            OffsetLeft = -310f,
+            OffsetRight = 310f,
         };
         AddChild(_selectView);
 
@@ -150,6 +150,7 @@ public partial class WorldChoose : Control
 
     private void BuildCreationView()
     {
+        // Exact vanilla UIWorldCreation: compact 504px panel centered below logo (no header pill!)
         _createDialog = new Control
         {
             Name = "CreateDialog",
@@ -158,87 +159,93 @@ public partial class WorldChoose : Control
             AnchorRight = 0.5f,
             AnchorTop = 0.5f,
             AnchorBottom = 0.5f,
-            OffsetLeft = -275f,
-            OffsetRight = 275f,
-            OffsetTop = -205f,
-            OffsetBottom = 260f,
+            OffsetLeft = -252f,
+            OffsetRight = 252f,
+            OffsetTop = -168f,
+            OffsetBottom = 216f,
         };
         AddChild(_createDialog);
 
-        var dialogPanel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.ContainerBg, Colors.Black, padding: 14, name: "DialogPanel");
+        var dialogPanel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.ContainerBg, Colors.Black, padding: 12, name: "DialogPanel");
         dialogPanel.AnchorRight = 1f;
         dialogPanel.AnchorBottom = 1f;
-        dialogPanel.OffsetTop = 20f;
-        dialogPanel.OffsetBottom = -60f;
+        dialogPanel.OffsetTop = 0f;
+        dialogPanel.OffsetBottom = -62f;
         _createDialog.AddChild(dialogPanel);
-
-        // Floating header badge
-        var header = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.HeaderBg, Colors.Black, padding: 8, name: "CreateHeader");
-        header.AnchorLeft = 0.5f;
-        header.AnchorRight = 0.5f;
-        header.OffsetLeft = -110f;
-        header.OffsetRight = 110f;
-        header.OffsetTop = -12f;
-        header.OffsetBottom = 34f;
-        var hLbl = new Label { Text = "创建世界", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        TerrariaUiKit.StyleLabel(hLbl, 24, Colors.White, outline: 3);
-        header.GetNode<MarginContainer>("Content").AddChild(hLbl);
-        _createDialog.AddChild(header);
 
         var vbox = new VBoxContainer { Name = "VBoxContainer" };
         vbox.AddThemeConstantOverride("separation", 6);
         dialogPanel.GetNode<MarginContainer>("Content").AddChild(vbox);
-        // Top spacer so floating header badge never overlaps the Name row
-        vbox.AddChild(new Control { CustomMinimumSize = new Vector2(0, 12) });
 
         // Top section: Left (Randomize + Name row, Randomize + Seed row) | Right (84x84 UIWorldCreationPreview)
         var topRow = new HBoxContainer();
-        topRow.AddThemeConstantOverride("separation", 10);
+        topRow.AddThemeConstantOverride("separation", 8);
         vbox.AddChild(topRow);
 
         var inputsCol = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        inputsCol.AddThemeConstantOverride("separation", 8);
+        inputsCol.AddThemeConstantOverride("separation", 6);
         topRow.AddChild(inputsCol);
 
         // Name row
         var nameRow = new HBoxContainer();
-        nameRow.AddThemeConstantOverride("separation", 8);
+        nameRow.AddThemeConstantOverride("separation", 6);
         inputsCol.AddChild(nameRow);
         var randNameBtn = CreateSquareIconButton("RandNameBtn", "UI/WorldCreation/IconRandomName", "随机生成世界名称");
-        randNameBtn.Pressed += RandomizeWorldName;
         nameRow.AddChild(randNameBtn);
+        randNameBtn.Pressed += RandomizeWorldName;
 
+        var namePanel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.PanelBg, Colors.Black, padding: 4);
+        namePanel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        namePanel.CustomMinimumSize = new Vector2(0, 38);
+        var nameInner = new HBoxContainer();
+        nameInner.AddThemeConstantOverride("separation", 6);
+        var nameLbl = new Label { Text = "名字:", VerticalAlignment = VerticalAlignment.Center };
+        TerrariaUiKit.StyleLabel(nameLbl, 16, Colors.White, outline: 2);
+        nameInner.AddChild(nameLbl);
         _nameInput = new LineEdit
         {
             Name = "NameInput",
             PlaceholderText = "输入世界名称...",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, 38),
+            CustomMinimumSize = new Vector2(0, 28),
             MaxLength = 27,
+            Flat = true,
         };
-        TerrariaUiKit.StyleLineEdit(_nameInput, 18);
-        nameRow.AddChild(_nameInput);
-        // Also expose direct path compatibility for tests expecting DialogPanel/VBoxContainer/NameInput
+        TerrariaUiKit.StyleLineEdit(_nameInput, 16);
+        nameInner.AddChild(_nameInput);
+        namePanel.GetNode<MarginContainer>("Content").AddChild(nameInner);
+        nameRow.AddChild(namePanel);
         _nameInput.FocusEntered += () => SetDesc("为此世界命名（最多 27 个字符）。");
 
         // Seed row
         var seedRow = new HBoxContainer();
-        seedRow.AddThemeConstantOverride("separation", 8);
+        seedRow.AddThemeConstantOverride("separation", 6);
         inputsCol.AddChild(seedRow);
         var randSeedBtn = CreateSquareIconButton("RandSeedBtn", "UI/WorldCreation/IconRandomSeed", "随机生成世界种子");
         randSeedBtn.Pressed += () => _seedInput.Text = GD.Randi().ToString();
         seedRow.AddChild(randSeedBtn);
 
+        var seedPanel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.PanelBg, Colors.Black, padding: 4);
+        seedPanel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        seedPanel.CustomMinimumSize = new Vector2(0, 38);
+        var seedInner = new HBoxContainer();
+        seedInner.AddThemeConstantOverride("separation", 6);
+        var seedLbl = new Label { Text = "种子:", VerticalAlignment = VerticalAlignment.Center };
+        TerrariaUiKit.StyleLabel(seedLbl, 16, Colors.White, outline: 2);
+        seedInner.AddChild(seedLbl);
         _seedInput = new LineEdit
         {
             Name = "SeedInput",
-            PlaceholderText = "种子（留空则随机）",
+            PlaceholderText = "<留空则随机>",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, 38),
+            CustomMinimumSize = new Vector2(0, 28),
+            Flat = true,
         };
-        TerrariaUiKit.StyleLineEdit(_seedInput, 18);
+        TerrariaUiKit.StyleLineEdit(_seedInput, 16);
+        seedInner.AddChild(_seedInput);
+        seedPanel.GetNode<MarginContainer>("Content").AddChild(seedInner);
+        seedRow.AddChild(seedPanel);
         _seedInput.FocusEntered += () => SetDesc("输入相同种子可生成完全一致的 3D 泰拉瑞亚世界。");
-        seedRow.AddChild(_seedInput);
 
         // Right 84x84 Live Preview Box (exact UIWorldCreationPreview layer stack!)
         var previewBox = new Control
@@ -255,51 +262,47 @@ public partial class WorldChoose : Control
         var prevBorder = MakePreviewLayer(previewBox, Vector2.Zero);
         prevBorder.Texture = LocalAssets.Image("UI/WorldCreation/PreviewBorder");
 
-        vbox.AddChild(TerrariaUiKit.CreateDivider());
-
-        // World Size options row
+        // World Size options row (exact vanilla "小 / 中 / 大")
         var sizeRow = new HBoxContainer();
-        sizeRow.AddThemeConstantOverride("separation", 8);
+        sizeRow.AddThemeConstantOverride("separation", 6);
         vbox.AddChild(sizeRow);
-        AddSizeButton(sizeRow, "Small", "小型", "UI/WorldCreation/IconSizeSmall", "紧凑的小型世界，适合快速单人冒险。");
-        AddSizeButton(sizeRow, "Medium", "中型", "UI/WorldCreation/IconSizeMedium", "标准均衡的世界规模，拥有丰富的地下洞穴网络。");
-        AddSizeButton(sizeRow, "Large", "大型", "UI/WorldCreation/IconSizeLarge", "广阔无垠的大型世界，适合长期探索与宏伟建筑。");
-
-        vbox.AddChild(TerrariaUiKit.CreateDivider());
+        AddSizeButton(sizeRow, "Small", "小", "UI/WorldCreation/IconSizeSmall", "紧凑的小型世界，适合快速单人冒险。");
+        AddSizeButton(sizeRow, "Medium", "中", "UI/WorldCreation/IconSizeMedium", "标准均衡的世界规模，拥有丰富的地下洞穴网络。");
+        AddSizeButton(sizeRow, "Large", "大", "UI/WorldCreation/IconSizeLarge", "广阔无垠的大型世界，适合长期探索与宏伟建筑。");
 
         // World Difficulty options row
         var diffRow = new HBoxContainer();
-        diffRow.AddThemeConstantOverride("separation", 8);
+        diffRow.AddThemeConstantOverride("separation", 6);
         vbox.AddChild(diffRow);
         AddDiffButton(diffRow, "Journey", "旅行", "UI/WorldCreation/IconDifficultyCreative", new Color(1f, 0.55f, 0.78f), "自由创造与掌控时间的旅途模式。");
         AddDiffButton(diffRow, "Classic", "经典", "UI/WorldCreation/IconDifficultyNormal", Colors.White, "原汁原味的经典泰拉瑞亚冒险体验。");
         AddDiffButton(diffRow, "Expert", "专家", "UI/WorldCreation/IconDifficultyExpert", new Color(1f, 0.62f, 0.22f), "更强悍的敌人与专属专家级 Boss 战利品！");
         AddDiffButton(diffRow, "Master", "大师", "UI/WorldCreation/IconDifficultyMaster", new Color(1f, 0.24f, 0.24f), "残酷无情的终极挑战，唯有真正的大师方能生还！");
 
-        vbox.AddChild(TerrariaUiKit.CreateDivider());
-
         // World Evil options row
         var evilRow = new HBoxContainer();
-        evilRow.AddThemeConstantOverride("separation", 8);
+        evilRow.AddThemeConstantOverride("separation", 6);
         vbox.AddChild(evilRow);
         AddEvilButton(evilRow, "Random", "随机", "UI/WorldCreation/IconEvilRandom", "由世界种子随机决定孕育腐化之地或猩红之地。");
         AddEvilButton(evilRow, "Corruption", "腐化", "UI/WorldCreation/IconEvilCorruption", new Color(0.68f, 0.52f, 0.96f), "遍布暗影裂隙与噬魂怪的紫色腐化之地。");
         AddEvilButton(evilRow, "Crimson", "猩红", "UI/WorldCreation/IconEvilCrimson", new Color(0.96f, 0.42f, 0.44f), "血肉交织、潜伏着克苏鲁之脑的红色猩红之地。");
 
-        vbox.AddChild(TerrariaUiKit.CreateDivider());
-
-        // Description box at bottom of panel
-        var descSlot = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.InnerSlotBg, TerrariaUiKit.CardBorder, padding: 6, name: "DescriptionBox");
-        descSlot.CustomMinimumSize = new Vector2(0, 38);
+        // Compact lighter periwinkle description box matching ref/create-world.png!
+        var descSlot = TerrariaUiKit.CreateNineSlicePanel(
+            new Color(98f / 255f, 118f / 255f, 178f / 255f, 0.90f),
+            new Color(32f / 255f, 42f / 255f, 74f / 255f, 0.95f),
+            padding: 8,
+            name: "DescriptionBox");
+        descSlot.CustomMinimumSize = new Vector2(0, 52);
         descSlot.SizeFlagsVertical = SizeFlags.ExpandFill;
         _descriptionLabel = new Label
         {
-            Text = "原汁原味的经典泰拉瑞亚冒险体验。",
+            Text = "请选择上述选项来构建你的世界。",
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         };
-        TerrariaUiKit.StyleLabel(_descriptionLabel, 15, new Color(0.86f, 0.90f, 1f), outline: 2);
+        TerrariaUiKit.StyleLabel(_descriptionLabel, 15, Colors.White, outline: 2);
         descSlot.GetNode<MarginContainer>("Content").AddChild(_descriptionLabel);
         vbox.AddChild(descSlot);
 
@@ -523,7 +526,43 @@ public partial class WorldChoose : Control
 
         rightCol.AddChild(TerrariaUiKit.CreateDivider());
 
-        // Info pills + icon buttons on bottom row
+        // Row 2: Vanilla 3-segment dark stat strip (Difficulty | World Size | Created Date) matching ref/select-world.png!
+        var statStrip = new HBoxContainer();
+        statStrip.AddThemeConstantOverride("separation", 6);
+        rightCol.AddChild(statStrip);
+
+        (string diffText, Color diffCol) = world.Difficulty switch
+        {
+            "Journey" => ("旅行", new Color(1f, 0.58f, 0.80f)),
+            "Expert" => ("专家", new Color(1f, 0.62f, 0.22f)),
+            "Master" => ("大师", new Color(1f, 0.26f, 0.26f)),
+            _ => ("经典", Colors.White),
+        };
+        string sizeText = world.WorldSize switch
+        {
+            "Small" => "小世界",
+            "Large" => "大世界",
+            _ => "中世界",
+        };
+        string createdStr = string.IsNullOrWhiteSpace(world.CreatedAt)
+            ? DateTime.Now.ToString("yyyy/M/d")
+            : world.CreatedAt.Replace("-", "/");
+
+        var diffPill = TerrariaUiKit.CreateInnerPill(diffText, diffCol, 14);
+        diffPill.CustomMinimumSize = new Vector2(104, 26);
+        statStrip.AddChild(diffPill);
+
+        var sizePill = TerrariaUiKit.CreateInnerPill(sizeText, Colors.White, 14);
+        sizePill.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        sizePill.CustomMinimumSize = new Vector2(120, 26);
+        statStrip.AddChild(sizePill);
+
+        var datePill = TerrariaUiKit.CreateInnerPill($"已创建: {createdStr}", Colors.White, 14);
+        datePill.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        datePill.CustomMinimumSize = new Vector2(168, 26);
+        statStrip.AddChild(datePill);
+
+        // Row 3: Action icon buttons (Play / Favorite / Seed on left, Delete on right)
         var bottomBar = new HBoxContainer();
         bottomBar.AddThemeConstantOverride("separation", 6);
         rightCol.AddChild(bottomBar);
@@ -558,23 +597,6 @@ public partial class WorldChoose : Control
         seedIcon.MouseExited += () => actionHint.Text = "";
         seedIcon.Pressed += () => DisplayServer.ClipboardSet(world.Seed.ToString());
         bottomBar.AddChild(seedIcon);
-
-        // Difficulty & Size inner pills (matching vanilla InnerPanelBackground slots)
-        (string diffText, Color diffCol) = world.Difficulty switch
-        {
-            "Journey" => ("旅行", new Color(1f, 0.58f, 0.80f)),
-            "Expert" => ("专家", new Color(1f, 0.62f, 0.22f)),
-            "Master" => ("大师", new Color(1f, 0.26f, 0.26f)),
-            _ => ("经典", Colors.White),
-        };
-        string sizeText = world.WorldSize switch
-        {
-            "Small" => "小型世界",
-            "Large" => "大型世界",
-            _ => "中型世界",
-        };
-        bottomBar.AddChild(TerrariaUiKit.CreateInnerPill(diffText, diffCol, 14));
-        bottomBar.AddChild(TerrariaUiKit.CreateInnerPill(sizeText, null, 14));
 
         var spacer = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         bottomBar.AddChild(spacer);

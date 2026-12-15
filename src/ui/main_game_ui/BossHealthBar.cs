@@ -70,6 +70,8 @@ public partial class BossHealthBar : Control
             "EyeOfCthulhu" => _phase == 0 ? 0 : 1,
             "KingSlime" => 7,
             "Skeletron" => 19,
+            "WallOfFlesh" => 22,
+            "MoonLord" => 8,
             _ => -1,
         };
         _head = headIndex < 0 ? null : LocalAssets.Image($"NPC_Head_Boss_{headIndex}");

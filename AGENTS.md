@@ -1,27 +1,73 @@
-# Terraria3D 协作准则
+# Terraria3D Agent Guidelines
 
-本项目把用户提供的《泰拉瑞亚》素材和玩法带入可自由观察的三维世界。评价每次改动时，先看原作玩家能否凭熟悉的画面、操作与反馈完成同一件事。
+Terraria3D brings vanilla **Terraria 1.4.8.5** assets, UI, and gameplay into a free-camera 3D voxel world using **Godot 4.8 (.NET 10 / C# 13)**, **Voxel Tools**, **Jolt Physics**, and **Blender**.
 
-## 还原依据
+Every change is judged by one standard: **can a vanilla Terraria player recognize what they see and complete the same task using familiar controls, timings, and feedback?**
 
-- 开工先读当前实现和测试，检查 `git status`。接手另一位开发者或其他助手的工作时，核实代码、存档格式和实际运行结果，保留尚未提交的修改。
-- 优先对照用户给出的实机截图和本地同版本游戏。记录窗口内画面尺寸、界面缩放、语言、资源样式和游戏状态。截图里的桌面、标题栏和系统任务栏不属于游戏。
-- 在本机可用时，以 `../tModLoader/artifacts/Terraria-1.4.6.2/Terraria/` 为 1.4.6.2 行为参考。先查 `Main.cs`、`UI/ItemSlot.cs`、`GameContent/UI/` 和相应 ID 表。另一个 `../tModLoader/src/decompiled/` 是 1.4.5.8 的工作树，使用前核对版本。
-- 使用项目已有的 `vanilla-resource/`、`resources/`、字体和本地化表。按图集帧、透明边界与绘制层次取材。保持原始素材可追溯，生成物和测试截图单独存放。不要将原游戏、反编译源码、会话或用户存档上传到外部服务。
-- 遇到二维到三维的歧义，写清原机制、三维坐标或交互映射与可观察差异。会改变核心操作或存档兼容性的取舍先与用户讨论。
+---
 
-## 画面与交互
+## 1. Ground Truth & Faithful Replication
 
-- 保留泰拉瑞亚的像素比例、轮廓、材质配色、光照层次与生物群系特征。角色和敌怪应有可辨识的前后侧面与动作，换装需支持部件组合。树干、树冠和地下结构要按原作特征设计，避免统一成方块剪影或单张立牌。
-- 校准 UI 时先在相同视口比对参照图，再检验不同分辨率。对照快捷栏选中动画、Esc 展开状态、钱币与弹药、制作与材料、装备与饰品、小地图、生命和魔力、提示框及鼠标持物。对齐位置、间距、透明度、图标原始尺寸、堆叠数字、字体描边与遮挡顺序。
-- 同时验证点击、右键、滚轮、快捷键、拖放、关闭返回和鼠标捕获。界面输入不可穿透到世界。背包已满、切换场景或存档时，持有物不能凭空消失或复制。按钮必须有对应行为。
-- 物品名称和界面文字优先用已有翻译键，覆盖简体中文和英文。数值、配方、消耗、掉落与刷新条件要有来源。临时近似与尚未实现的内容需明确标注。
+- **Inspect before changing:** Check `git status`, read the current implementation and tests first, and preserve existing uncommitted work when picking up from another developer or agent.
+- **Vanilla 1.4.8.5 decompiled source (`vanilla-source/`) as authoritative spec:**
+  - `vanilla-source/` (gitignored, generated locally via tModLoader—see `CONTRIBUTING.md`) contains the decompiled **Terraria 1.4.8.5** source code (`vanilla-source/decompiled/Terraria/`, `vanilla-source/Terraria/Terraria/`).
+  - Always consult `vanilla-source/` (`Main.cs`, `Player.cs`, `NPC.cs`, `Projectile.cs`, `UI/ItemSlot.cs`, `GameContent/UI/`, `ID/` tables) **before** implementing or tuning mechanics, UI layout, formulas, AI, or state machines—replicate directly from the source instead of guessing.
+  - Cross-check user screenshots and local vanilla runs; record viewport size, UI scale, language, sprite style, and game state. Ignore OS chrome (desktop, title bars, taskbars).
+- **No invented numbers:** Source HP, defense, damage, use-time, knockback, i-frames, mana cost, pickaxe/axe/hammer power, buff duration, drop tables, recipes, prices, and spawn rules directly from `vanilla-source/` (1.4.8.5). Explicitly mark any temporary approximation or unimplemented feature.
+- **Vanilla assets & copyright:** Draw from `vanilla-resource/`, `resources/`, fonts, and localization tables. Respect sprite sheet frame grids, transparent padding, pivots, and draw order. Keep source assets traceable and store generated artifacts/test screenshots separately. **Never** commit or upload `vanilla-source/`, original game assets, session logs, or user saves to git or external services.
+- **Explicit 2D→3D mapping:** Where 2D mechanics are ambiguous in 3D (e.g., housing enclosure/walls, knockback vectors, boss despawn bounds, fluid flow, wiring reach), document the vanilla rule, the 3D mapping, and observable differences. Discuss breaking control or save-format trade-offs with the user first.
+- **No Minecraft-ification or cardboard cutouts:** Preserve Terraria's pixel density, dark outlines, color palettes, lighting contrast, and biome identity. Characters, NPCs, enemies, trees, and underground structures must read unmistakably as Terraria (composable gear/hair/vanity parts, discernible front/side/back silhouettes and motion)—never uniform cube silhouettes or flat unlit standees.
 
-## 工程与验收
+---
 
-- 采用 `specified_godot.lock` 指定的 Godot .NET 和 Voxel Tools、项目本地 NuGet 源、C# 与 Blender。首次构建可运行 `python specified_godot.py setup --jobs 4`，随后运行 `dotnet build` 和 `python specified_godot.py import`。启动编辑器用 `python specified_godot.py run`。
-- 遵循 `CLAUDE.md` 中的场景约定。通过 Godot AI MCP 在编辑器内修改和保存 `.tscn`，静态引用用 `[Export]` 并在场景中绑定，静态信号和定时器在编辑器配置。动态生成的列表和运行时控件由创建者持有并管理。
-- 模型改动保留可重复执行的 Blender 源文件或构建脚本，实测导入后的比例、枢轴、材质、碰撞和动画。已有物品 ID、体素索引与存档字段需向后兼容。
-- 在 Linux 上运行 `bash scripts/test_project.sh`。新增机制补充可重复的回归测试，使用独立的临时 `XDG_DATA_HOME`，不得写入玩家的真实存档。检查日志中的脚本、渲染、资源加载错误及退出泄漏。
-- 视觉改动必须在带渲染的 Godot 实机中检查，至少覆盖用户参考图的比例、常用宽屏和窄窗口。保留同场景前后截图，核对控件边界与实际交互。仅凭构建成功或无窗口测试无法判断视觉还原度。
-- 交付时列出改动、验证方法、可查看的截图、重要偏差和未覆盖项。只有经过实测的部分才可声称完成。
+## 2. UI, Input & Localization Constraints
+
+- **Pixel-calibrated UI across viewports:** Calibrate at the reference screenshot's exact aspect ratio first, then verify standard widescreen (`1536×900`, `1280×720`) and narrow (`1024×768`) windows. Match position, spacing, opacity, selection/hover scaling, native sprite bounds, stack count placement, font outline, and z-order across:
+  - Hotbar & Esc-expanded inventory, coins/ammo, trash, quick-stack/sort, hotbar lock, block swap, ruler
+  - Crafting strip/grid & Guide material lookup
+  - Armor/vanity/accessories/dyes/loadouts/utility slots & defense badge
+  - Corner minimap, overlay map, fullscreen map, hearts/stars, boss health bar, tooltips, and cursor-held items
+- **Input integrity:** Verify left-click, right-click, scroll wheel, hotkeys, drag/drop, shift-click, Esc/close flow, and mouse capture together.
+  - UI input must never leak through to world actions (mining/attacking/placing).
+  - Cursor-held items must never vanish or duplicate when inventory is full, on close, on scene change, or across save/load.
+  - Every visible button must execute real behavior—no silent dead stubs.
+- **Strict i18n (zero hardcoded text):** All user-visible text must go through Godot `Tr()` / `TranslationServer` backed by the project's JSON→CSV→`.translation` pipeline (`scripts/terraria_translate_to_godot.py`). Reuse vanilla Terraria translation keys first; add both `zh-Hans` and `en-US` entries for any new text; replace legacy hardcoded strings in files you touch.
+
+---
+
+## 3. Godot Engineering & Scene Rules
+
+- **Reuse Godot built-ins first:** Prefer native Godot systems (`Tr()`/`TranslationServer`, Jolt Physics, `InputMap`, `Resource`, `AudioServer` buses, `Animation`, shaders, `ENetMultiplayerPeer`, Voxel Tools) over custom wrappers. Only add minimal abstractions when the engine cannot satisfy a Terraria requirement, and state why in your handoff.
+- **Static scene wiring via `[Export]` (no `GetNode`):**
+  - Never use `GetNode*()`, `FindChild*()`, or `GetFirstNodeInGroup()` fallbacks for static scene nodes. Declare `[Export]` properties and bind them in the editor so miswired scenes fail fast.
+  - Runtime-generated lists/controls are owned directly by their creator.
+- **Static Timers & signals in the editor:** Configure `Timer` properties (`wait_time`, `one_shot`, `autostart`) and static signal connections in `.tscn` via the editor—not in `_Ready()`. Call `Start()`/`Stop()` or connect signals in code only for genuinely dynamic runtime control.
+- **Never edit `.tscn` files by hand:** Do not modify `.tscn` with `Write`/`Edit`, `sed`, or Python scripts. Use **Godot AI MCP** (`mcp__godot-ai__*`: `node_create`, `node_manage`, `node_set_property`, `script_attach`, `signal_manage`, `ui_manage`, `scene_save`, `batch_execute`). If an operation is unsupported by MCP (such as assigning `[Export]` `NodePath` references), ask the user to wire it in the Inspector.
+- **Backward compatibility & reproducible models:**
+  - Preserve existing item IDs, append-only voxel indices in `BlockPalette`, and existing `.plr` / `.wld` / chunk save fields.
+  - Keep Blender `.blend` files or reproducible Python build scripts for all 3D models; verify imported scale, pivot, materials, collisions, and animations in Godot.
+- **Key world constants (`Constants.cs`):** 16×16×16 chunks, `0.5` world units per block, Y limit 8400, 9-chunk render distance, 5×10 main inventory, Forward+ renderer, Jolt Physics.
+
+---
+
+## 4. Build, Test & Visual Acceptance
+
+### Toolchain & Commands
+
+Engine and Voxel Tools versions are pinned in `specified_godot.lock` (local NuGet source + Blender).
+
+```bash
+python specified_godot.py setup --jobs 4   # First-time engine build
+dotnet build --nologo                      # Build C# (must be 0 warnings, 0 errors)
+python specified_godot.py import           # Re-import after adding/changing assets
+python specified_godot.py run              # Launch Godot editor
+python scripts/pre-commit.py               # dotnet format + ruff format
+typos                                      # Spell-check (CI gate)
+bash scripts/test_project.sh               # Full Linux regression suite
+```
+
+### Verification Gates
+
+1. **Automated tests:** Run `bash scripts/test_project.sh` (uses an isolated disposable `XDG_DATA_HOME`—never write to real player saves). Add reproducible regression tests in `tests/` for every new mechanic. Inspect logs for script, shader, or resource-load errors and exit ObjectDB/resource leaks.
+2. **Rendered visual inspection:** Any UI, lighting, shader, terrain, or model change **must** be verified in a rendered Godot window (e.g., `bash .godot/continuation/capture-game.sh <out_dir> <test_script> <WxH>`), checking before/after screenshots, widget bounds, and real interactions across reference, widescreen, and narrow viewports. Passing `dotnet build` or headless tests alone does not validate visuals.
+3. **Honest delivery:** List exact changes, verification commands/results, viewable screenshot paths, notable deviations from vanilla 1.4.8.5, and untested gaps. Claim completion only for what was actually executed and verified.

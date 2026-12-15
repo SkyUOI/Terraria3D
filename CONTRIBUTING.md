@@ -1,0 +1,105 @@
+# Contributing to Terraria3D
+
+Thank you for helping bring **Terraria 1.4.8.5** into 3D! Every contribution is guided by one principle: faithful replication of vanilla Terraria's visuals, feel, mechanics, and controls in a 3D voxel world.
+
+Please read [AGENTS.md](AGENTS.md) for the full set of engineering, UI, i18n, and visual standards before opening a pull request.
+
+---
+
+## 1. Local Development Setup
+
+### Prerequisites
+- `git`, `scons`, Python 3.12 (`uv` recommended), and the [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- [Blender](https://www.blender.org/) (if editing or generating 3D models)
+- `typos` CLI and `ruff` (for CI spell-check and Python formatting)
+
+### Build the Pinned Engine & Project
+Terraria3D pins exact Godot 4.8 .NET and Voxel Tools commits in `specified_godot.lock`:
+
+```bash
+# 1. Clone and compile the pinned Godot + Voxel Tools editor (first time)
+python specified_godot.py setup --jobs 4
+
+# 2. Build the C# project (must compile with 0 warnings, 0 errors)
+dotnet build --nologo
+
+# 3. Re-import project assets when needed
+python specified_godot.py import
+
+# 4. Launch the Godot editor
+python specified_godot.py run
+```
+
+---
+
+## 2. Obtaining `vanilla-source/` (Decompiled Terraria 1.4.8.5)
+
+To faithfully replicate Terraria 1.4.8.5 mechanics, UI coordinates, formulas, AI, recipes, and ID tables, contributors should set up the local `vanilla-source/` directory containing the decompiled vanilla C# source code.
+
+> **Copyright notice:** `vanilla-source/` is listed in `.gitignore` and is strictly for local reference. **Never** commit, redistribute, or upload decompiled Terraria source code or original game assets.
+
+### How to Generate `vanilla-source/` via tModLoader
+
+We use [tModLoader](https://github.com/tModLoader/tModLoader)'s official setup and decompilation toolchain:
+
+1. Ensure you own and have **Terraria 1.4.8.5** installed locally (e.g., via Steam or GOG).
+2. Follow the official tModLoader contributor setup instructions to clone and decompile Terraria:
+   - Repository: **https://github.com/tModLoader/tModLoader**
+   - Developer & Decompile Guide: **https://github.com/tModLoader/tModLoader/wiki/Developing-tModLoader**
+3. Run tModLoader's setup/decompile workflow so it generates its `src/` tree (containing `decompiled/`, `Terraria/`, `TerrariaNetCore/`, and `tModLoader/`).
+4. Link or copy that generated `src/` directory to `vanilla-source/` at the root of this repository:
+
+```bash
+# Linux / macOS (symlink recommended)
+ln -s /path/to/tModLoader/src ./vanilla-source
+
+# Windows (PowerShell, run as Administrator or with Developer Mode enabled)
+New-Item -ItemType SymbolicLink -Path .\vanilla-source -Target C:\path\to\tModLoader\src
+```
+
+5. Verify that `vanilla-source/decompiled/Terraria/Main.cs` (or `vanilla-source/Terraria/Terraria/Main.cs`) is accessible locally, and verify `git status` does not show `vanilla-source/`.
+
+---
+
+## 3. Contribution Workflow
+
+1. **Reference first, code second:** Before implementing a feature or fixing a bug, read the corresponding logic in `vanilla-source/` (`Main.cs`, `Player.cs`, `NPC.cs`, `UI/ItemSlot.cs`, `GameContent/UI/`, `ID/` tables). Pull stats, timings, recipes, and drop rates directly from 1.4.8.5—do not guess values.
+2. **Document 2D→3D design choices:** When a 2D Terraria mechanic requires a 3D adaptation (e.g., housing enclosure, knockback vectors, fluid volumes, boss bounds), describe the vanilla rule, the 3D mapping, and any intentional difference in your PR description.
+3. **Follow Godot & repo rules (`AGENTS.md`):**
+   - Prefer native Godot systems (`Tr()`/`TranslationServer`, Jolt Physics, `InputMap`, `AudioServer`, shaders, Voxel Tools).
+   - Use `[Export]` for static scene node wiring (no `GetNode*`/`FindChild*` fallbacks).
+   - Configure static `Timer` settings and static signal connections in the editor, not in `_Ready()`.
+   - Never hand-edit `.tscn` files—edit and save scenes inside the Godot editor (or via Godot AI MCP).
+   - Zero hardcoded user-visible strings: add both `en-US` and `zh-Hans` keys through the localization pipeline, reusing vanilla keys first.
+   - Keep existing item IDs, `BlockPalette` voxel indices (append-only), and `.plr` / `.wld` / chunk save formats backward-compatible.
+4. **Add regression tests:** Add or extend tests in `tests/` for every new mechanic or bug fix. Tests must use an isolated temporary `XDG_DATA_HOME` and never touch real user saves.
+
+---
+
+## 4. Verification Before Opening a Pull Request
+
+Run all checks locally before pushing:
+
+```bash
+# Code formatting (C# + Python)
+python scripts/pre-commit.py
+
+# Spell-check (CI gate)
+typos
+
+# Clean C# build (0 warnings, 0 errors)
+dotnet build --nologo
+
+# Full Linux integration & regression suite
+bash scripts/test_project.sh
+```
+
+For any UI, rendering, shader, terrain, or 3D model change, also capture and inspect rendered screenshots (e.g., `bash .godot/continuation/capture-game.sh <out_dir> <test_script> <WxH>`) across reference, widescreen (`1536×900` / `1280×720`), and narrow (`1024×768`) viewports, and attach before/after screenshots to your PR.
+
+### Pull Request Checklist
+- [ ] References vanilla 1.4.8.5 behavior from `vanilla-source/` (or explicitly notes temporary approximations)
+- [ ] Zero hardcoded user-visible text (`en-US` and `zh-Hans` localized)
+- [ ] `dotnet build --nologo` passes with 0 warnings and 0 errors
+- [ ] `python scripts/pre-commit.py`, `typos`, and `bash scripts/test_project.sh` pass
+- [ ] Before/after rendered screenshots included for visual/UI/model changes
+- [ ] No files from `vanilla-source/`, original game assets, or personal saves staged in git

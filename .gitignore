@@ -35,3 +35,6 @@ specified_godot/
 /resources/music/
 /.nuget/
 /resources/local/
+
+# Decompiled vanilla Terraria source (local reference only; never commit)
+/vanilla-source/

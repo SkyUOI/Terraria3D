@@ -2107,21 +2107,19 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool EquipSelectedArmor(string armorId)
     {
         if (!Inventory.HasItem(armorId) || ItemRegistry.Get(armorId).Category != ItemCategory.Armor) return false;
+        int row = Equipment.ArmorRow(armorId);
         ItemStack previous;
-        if (armorId.Contains("Helmet", StringComparison.OrdinalIgnoreCase))
+        if (row == 0)
         {
             previous = Equipment.HeadArmor;
             Equipment.HeadArmor = new ItemStack(armorId, 1);
         }
-        else if (armorId.Contains("Breastplate", StringComparison.OrdinalIgnoreCase)
-            || armorId.Contains("Chainmail", StringComparison.OrdinalIgnoreCase)
-            || armorId.Contains("PlateMail", StringComparison.OrdinalIgnoreCase))
+        else if (row == 1)
         {
             previous = Equipment.BodyArmor;
             Equipment.BodyArmor = new ItemStack(armorId, 1);
         }
-        else if (armorId.Contains("Greaves", StringComparison.OrdinalIgnoreCase)
-            || armorId.Contains("Leggings", StringComparison.OrdinalIgnoreCase))
+        else if (row == 2)
         {
             previous = Equipment.LegsArmor;
             Equipment.LegsArmor = new ItemStack(armorId, 1);
@@ -2176,6 +2174,9 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, 0, Profile?.ToCharacterStyle(), DyeTint);
     }
+
+    /// <summary>Test/showcase helper: grant a full developer set by index (0..20).</summary>
+    public int GrantDeveloperArmorSet(int setIndex) => BossCatalog.GrantDeveloperArmorSet(this, setIndex);
 
     public string GetEquippedArmorId(int row) => row switch
     {

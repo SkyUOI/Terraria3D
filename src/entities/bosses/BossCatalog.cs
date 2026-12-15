@@ -385,6 +385,35 @@ public static class BossCatalog
         boss.Health.Defense = defense;
     }
 
+    /// <summary>
+    /// Vanilla Player.TryGettingDevArmor: 1/16 chance to grant one random developer set
+    /// (21 sets). Hardmode treasure bags call this before their normal loot rolls.
+    /// </summary>
+    private static void TryGettingDevArmor(Player player)
+    {
+        if (GD.Randi() % 16 != 0) return;
+        GrantDeveloperArmorSet(player, GD.RandRange(0, 20));
+    }
+
+    /// <summary>
+    /// Grants all items of a developer set (setIndex 0..20) using the vanilla quantities
+    /// (e.g. DevDye/LokisDye x4). Returns the number of item stacks granted.
+    /// </summary>
+    public static int GrantDeveloperArmorSet(Player player, int setIndex)
+    {
+        var set = DeveloperArmorCatalog.SetAt(setIndex);
+        if (set == null || player == null) return 0;
+        int granted = 0;
+        foreach (string itemId in set.ItemIds)
+        {
+            if (!DeveloperArmorCatalog.TryGet(itemId, out var def) || def == null) continue;
+            if (!ItemRegistry.Exists(def.ItemId)) continue;
+            player.Inventory.AddItem(def.ItemId, def.Quantity);
+            granted++;
+        }
+        return granted;
+    }
+
     public static bool OpenBossBag(string itemId, Player player)
     {
         void Give(string id, int min, int max)
@@ -450,18 +479,22 @@ public static class BossCatalog
                 Give("GoldCoin", 8, 12);
                 break;
             case "DestroyerBossBag":
+                TryGettingDevArmor(player);
                 Give("SoulofMight", 25, 40); Give("HallowedBar", 20, 35); GiveOne("MechanicalWagonPiece");
                 Chance(7, "DestroyerMask");
                 break;
             case "TwinsBossBag":
+                TryGettingDevArmor(player);
                 Give("SoulofSight", 25, 40); Give("HallowedBar", 20, 35); GiveOne("MechanicalWheelPiece");
                 Chance(7, "TwinMask");
                 break;
             case "SkeletronPrimeBossBag":
+                TryGettingDevArmor(player);
                 Give("SoulofFright", 25, 40); Give("HallowedBar", 20, 35); GiveOne("MechanicalBatteryPiece");
                 Chance(7, "SkeletronPrimeMask");
                 break;
             case "PlanteraBossBag":
+                TryGettingDevArmor(player);
                 GiveOne("TempleKey"); GiveOne("SporeSac");
                 string[] planteraWeapons = ["GrenadeLauncher", "VenusMagnum", "NettleBurst", "LeafBlower", "FlowerPow", "WaspGun", "Seedler", "FlowerWhip", "PygmyStaff"];
                 GiveOne(planteraWeapons[GD.Randi() % planteraWeapons.Length]);
@@ -470,6 +503,7 @@ public static class BossCatalog
                 Chance(7, "PlanteraMask"); Chance(15, "Seedling"); Chance(20, "TheAxe"); Chance(10, "ThornHook");
                 break;
             case "GolemBossBag":
+                TryGettingDevArmor(player);
                 GiveOne("ShinyStone");
                 string[] golemWeapons = ["Stynger", "PossessedHatchet", "SunStone", "EyeoftheGolem", "HeatRay", "StaffofEarth", "GolemFist"];
                 string golemPick = golemWeapons[GD.Randi() % golemWeapons.Length];
@@ -480,11 +514,13 @@ public static class BossCatalog
                 Chance(7, "GolemMask");
                 break;
             case "CultistBossBag":
+                TryGettingDevArmor(player);
                 GiveOne("BossMaskCultist");
                 GiveOne("LunarCraftingStation");
                 Give("GoldCoin", 20, 30);
                 break;
             case "MoonLordBossBag":
+                TryGettingDevArmor(player);
                 if (GD.Randi() % 7 == 0) GiveOne("BossMaskMoonlord");
                 if (GD.Randi() % 10 == 0) GiveOne("MeowmereMinecart");
                 if (!player.Inventory.HasItem("PortalGun")) GiveOne("PortalGun");

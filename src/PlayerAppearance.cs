@@ -149,7 +149,7 @@ public static class PlayerAppearance
             "VortexLeggings" => "Armor_Legs_110",
             "NebulaLeggings" => "Armor_Legs_111",
             "StardustLeggings" => "Armor_Legs_130",
-            _ => null,
+            _ => DeveloperArmorCatalog.ArmorSprite(legsArmorId),
         };
         Color armorTint = dyeTint ?? Colors.White;
         if (legSprite != null)
@@ -177,7 +177,7 @@ public static class PlayerAppearance
             "VortexBreastplate" => "Armor/Armor_175",
             "NebulaBreastplate" => "Armor/Armor_176",
             "StardustBreastplate" => "Armor/Armor_190",
-            _ => null,
+            _ => DeveloperArmorCatalog.ArmorSprite(bodyArmorId),
         };
         if (bodySprite != null)
             Blit(bodySprite, armorTint, 0);
@@ -203,7 +203,7 @@ public static class PlayerAppearance
             "VortexHelmet" => "Armor_Head_169",
             "NebulaHelmet" => "Armor_Head_170",
             "StardustHelmet" => "Armor_Head_189",
-            _ => null,
+            _ => DeveloperArmorCatalog.ArmorSprite(headArmorId),
         };
         if (headSprite != null)
             Blit(headSprite, armorTint, frameIndex);

@@ -328,6 +328,8 @@ public static class TownNpcSystem
             "PurpleDye" => new Color("8b5cf6"),
             "VioletDye" => new Color("a855f7"),
             "PinkDye" => new Color("ec4899"),
+            "DevDye" => new Color("c23b5a"),
+            "LokisDye" => new Color("58b947"),
             _ => Colors.Transparent,
         };
         return color.A > 0f;

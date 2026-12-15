@@ -10,10 +10,17 @@ namespace Terraria3D.items;
 /// </summary>
 public class Equipment
 {
-    public static int ArmorRow(string id) =>
-        id.EndsWith("Helmet", StringComparison.OrdinalIgnoreCase) ? 0 :
-        id.EndsWith("Breastplate", StringComparison.OrdinalIgnoreCase) || id.EndsWith("Chainmail", StringComparison.OrdinalIgnoreCase) ? 1 :
-        id.EndsWith("Greaves", StringComparison.OrdinalIgnoreCase) ? 2 : -1;
+    public static int ArmorRow(string id)
+    {
+        int devRow = DeveloperArmorCatalog.ArmorRow(id);
+        if (devRow >= 0) return devRow;
+        return id.EndsWith("Helmet", StringComparison.OrdinalIgnoreCase) ? 0 :
+            id.EndsWith("Breastplate", StringComparison.OrdinalIgnoreCase) ||
+            id.EndsWith("Chainmail", StringComparison.OrdinalIgnoreCase) ||
+            id.EndsWith("PlateMail", StringComparison.OrdinalIgnoreCase) ? 1 :
+            id.EndsWith("Greaves", StringComparison.OrdinalIgnoreCase) ||
+            id.EndsWith("Leggings", StringComparison.OrdinalIgnoreCase) ? 2 : -1;
+    }
 
     // ── Armor slots (3) ───────────────────────────────────────────────
 

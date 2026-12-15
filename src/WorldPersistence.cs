@@ -20,7 +20,18 @@ public sealed class WorldPersistence
     private readonly List<(Vector3I Cell, int Type, int Level)> _pendingFluidCells = new();
     public HashSet<string> DefeatedBosses { get; } = new();
     public HashSet<string> BrokenPlanteraBulbs { get; } = new();
+    public HashSet<string> BrokenDemonAltars { get; } = new();
+    public int AltarSmashCount { get; set; }
+    public string HardmodeOreTier { get; set; } = string.Empty;
+    public string AltarCobaltTier { get; set; } = string.Empty;
+    public string AltarAdamantiteTier { get; set; } = string.Empty;
     public bool IsHardmode { get; set; }
+
+    public void MarkDemonAltarBroken(Vector3I pos) =>
+        BrokenDemonAltars.Add($"{pos.X}_{pos.Y}_{pos.Z}");
+
+    public bool IsDemonAltarBroken(Vector3I pos) =>
+        BrokenDemonAltars.Contains($"{pos.X}_{pos.Y}_{pos.Z}");
 
     public void MarkPlanteraBulbBroken(string bulbId)
     {
@@ -57,6 +68,11 @@ public sealed class WorldPersistence
         _pendingFluidCells.Clear();
         DefeatedBosses.Clear();
         BrokenPlanteraBulbs.Clear();
+        BrokenDemonAltars.Clear();
+        AltarSmashCount = 0;
+        HardmodeOreTier = string.Empty;
+        AltarCobaltTier = string.Empty;
+        AltarAdamantiteTier = string.Empty;
         IsHardmode = false;
 
         string path = GetStatePath(worldName);
@@ -78,6 +94,15 @@ public sealed class WorldPersistence
                 foreach (var b in state.BrokenPlanteraBulbs)
                     if (!string.IsNullOrEmpty(b)) BrokenPlanteraBulbs.Add(b);
             }
+            if (state.BrokenDemonAltars != null)
+            {
+                foreach (var b in state.BrokenDemonAltars)
+                    if (!string.IsNullOrEmpty(b)) BrokenDemonAltars.Add(b);
+            }
+            AltarSmashCount = Math.Max(0, state.AltarSmashCount);
+            HardmodeOreTier = state.HardmodeOreTier ?? string.Empty;
+            AltarCobaltTier = state.AltarCobaltTier ?? string.Empty;
+            AltarAdamantiteTier = state.AltarAdamantiteTier ?? string.Empty;
 
             if (state.VoxelEdits != null)
             {
@@ -103,11 +128,14 @@ public sealed class WorldPersistence
             {
                 foreach (var st in state.Stations)
                 {
+                    var voxelPos = new Vector3I(st.Vx, st.Vy, st.Vz);
+                    if (st.StationId == "DemonAltar" && IsDemonAltarBroken(voxelPos))
+                        continue;
                     var station = new PlacedStation
                     {
                         StationId = st.StationId,
                         Position = new Vector3(st.X, st.Y, st.Z),
-                        VoxelPos = new Vector3I(st.Vx, st.Vy, st.Vz),
+                        VoxelPos = voxelPos,
                     };
                     main.AddChild(station);
                 }
@@ -266,6 +294,11 @@ public sealed class WorldPersistence
             IsHardmode = IsHardmode,
             DefeatedBosses = [.. DefeatedBosses],
             BrokenPlanteraBulbs = [.. BrokenPlanteraBulbs],
+            BrokenDemonAltars = [.. BrokenDemonAltars],
+            AltarSmashCount = AltarSmashCount,
+            HardmodeOreTier = HardmodeOreTier,
+            AltarCobaltTier = AltarCobaltTier,
+            AltarAdamantiteTier = AltarAdamantiteTier,
         };
 
         foreach (var (pos, modelId) in _voxelEdits)
@@ -419,6 +452,11 @@ public sealed class WorldPersistence
         public bool IsHardmode { get; set; }
         public List<string> DefeatedBosses { get; set; } = new();
         public List<string> BrokenPlanteraBulbs { get; set; } = new();
+        public List<string> BrokenDemonAltars { get; set; } = new();
+        public int AltarSmashCount { get; set; }
+        public string HardmodeOreTier { get; set; } = string.Empty;
+        public string AltarCobaltTier { get; set; } = string.Empty;
+        public string AltarAdamantiteTier { get; set; } = string.Empty;
         public List<VoxelEditDto> VoxelEdits { get; set; } = new();
         public List<Vec3Dto> Torches { get; set; } = new();
         public List<StationDto> Stations { get; set; } = new();

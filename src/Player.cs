@@ -229,6 +229,8 @@ public partial class Player : CharacterBody3D, IDamageable
             {
                 if (selected.ItemId is "WoodenHammer" or "Pwnhammer")
                 {
+                    if (TryHammerTargetedAltar(selected.ItemId))
+                        return;
                     var wallHit = RaycastTerrain();
                     if (wallHit != null && _main?.Walls != null &&
                         _main.Walls.RemoveWall(wallHit.Position, wallHit.PreviousPosition - wallHit.Position))
@@ -501,12 +503,73 @@ public partial class Player : CharacterBody3D, IDamageable
 
     private bool TryMineOrChop(bool isAxe)
     {
+        string? toolId = Inventory.SelectedItem?.ItemId;
+        if (!isAxe && !string.IsNullOrEmpty(toolId) && MiningSystem.GetHammerPower(toolId) > 0 &&
+            TryHammerTargetedAltar(toolId))
+            return true;
         var hit = RaycastTerrain();
         if (hit == null) return false;
-        string? toolId = Inventory.SelectedItem?.ItemId;
         if (!isAxe && !string.IsNullOrEmpty(toolId) && _main?.MiningSystem != null)
             return HitVoxelWithTool(hit.Position, toolId);
         return MineVoxelAt(hit.Position, isAxe);
+    }
+
+    /// <summary>Find a Demon/Crimson Altar station in hammer reach in front of the camera.</summary>
+    public PlacedStation? FindTargetedDemonAltar(float maxDistance = 5.5f)
+    {
+        var tree = GetTree();
+        if (tree == null) return null;
+        Vector3 origin = _camera3D != null ? _camera3D.GlobalPosition : GlobalPosition + Vector3.Up;
+        Vector3 forward = _camera3D != null ? -_camera3D.GlobalBasis.Z.Normalized() : -GlobalBasis.Z;
+        PlacedStation? best = null;
+        float bestScore = float.MaxValue;
+        foreach (var node in tree.GetNodesInGroup("placed_station"))
+        {
+            if (node is not PlacedStation st || !GodotObject.IsInstanceValid(st) || st.StationId != "DemonAltar")
+                continue;
+            Vector3 center = st.GlobalPosition + Vector3.Up * 0.75f;
+            Vector3 to = center - origin;
+            float dist = to.Length();
+            if (dist > maxDistance) continue;
+            float dot = dist > 0.001f ? to.Normalized().Dot(forward) : 1f;
+            if (dot < 0.25f && dist > 1.4f) continue;
+            float score = dist * (1.6f - dot);
+            if (score < bestScore)
+            {
+                bestScore = score;
+                best = st;
+            }
+        }
+        return best;
+    }
+
+    public PlacedStation? FindDemonAltarAt(Vector3I voxelPos)
+    {
+        var tree = GetTree();
+        if (tree == null) return null;
+        foreach (var node in tree.GetNodesInGroup("placed_station"))
+        {
+            if (node is PlacedStation st && GodotObject.IsInstanceValid(st) &&
+                st.StationId == "DemonAltar" && st.VoxelPos == voxelPos)
+                return st;
+        }
+        return null;
+    }
+
+    private bool TryHammerTargetedAltar(string toolId)
+    {
+        if (_main == null) return false;
+        var altar = FindTargetedDemonAltar();
+        if (altar == null) return false;
+        _main.HammerDemonAltar(altar, this, toolId);
+        return true;
+    }
+
+    private bool HammerAltarStation(PlacedStation altar)
+    {
+        string? toolId = Inventory.SelectedItem?.ItemId;
+        if (_main == null || string.IsNullOrEmpty(toolId)) return false;
+        return _main.HammerDemonAltar(altar, this, toolId);
     }
 
     /// <summary>Progressive Terraria-style tool strike with pickaxe power gating and 3D crack feedback.</summary>
@@ -555,6 +618,8 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_main?.Terrain == null) return false;
         var selected = Inventory.SelectedItem;
         if (MiningSystem.GetHammerPower(selected?.ItemId) <= 0) return false;
+        if (FindDemonAltarAt(voxelPos) is { } altar)
+            return HammerAltarStation(altar);
         var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return false;
         int modelId = (int)tool.GetVoxel(voxelPos);
@@ -885,7 +950,7 @@ public partial class Player : CharacterBody3D, IDamageable
         }
 
         // Special case: Crafting Stations (WorkBench, Furnace, IronAnvil, LunarCraftingStation, ...)
-        if (selected.ItemId is "WorkBench" or "Furnace" or "IronAnvil" or "DemonAltar" or "MythrilAnvil" or "OrichalcumAnvil" or "LunarCraftingStation")
+        if (selected.ItemId is "WorkBench" or "Furnace" or "IronAnvil" or "DemonAltar" or "MythrilAnvil" or "OrichalcumAnvil" or "LunarCraftingStation" or "AdamantiteForge" or "TitaniumForge")
         {
             var sTool = _main.Terrain.GetVoxelTool();
             if (sTool == null || sTool.GetVoxel(voxelPos) != 0) return false;
@@ -1570,6 +1635,22 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, 0, Profile?.ToCharacterStyle(), DyeTint);
     }
+
+    public string GetEquippedArmorId(int row) => row switch
+    {
+        0 => Equipment.HeadArmor?.ItemId ?? string.Empty,
+        1 => Equipment.BodyArmor?.ItemId ?? string.Empty,
+        2 => Equipment.LegsArmor?.ItemId ?? string.Empty,
+        _ => string.Empty,
+    };
+
+    public bool HasArmorSet(string setKey) => setKey switch
+    {
+        "Vortex" => Equipment.HasVortexSet,
+        "Nebula" => Equipment.HasNebulaSet,
+        "Stardust" => Equipment.HasStardustSet,
+        _ => false,
+    };
 
     public void PrepareSpawn()
     {

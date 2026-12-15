@@ -135,9 +135,17 @@ func run_checks() -> void:
 	player.GiveItem("LunarCraftingStation", 1)
 	player.SelectItemById("LunarCraftingStation")
 	check(player.PlaceSelectedBlockAt(base + Vector3i(5, 1, 0)), "Could not place LunarCraftingStation for crafting")
+	player.GiveItem("AdamantiteForge", 1)
+	player.SelectItemById("AdamantiteForge")
+	check(player.PlaceSelectedBlockAt(base + Vector3i(6, 1, 0)), "Could not place AdamantiteForge for crafting")
+	player.GiveItem("TitaniumForge", 1)
+	player.SelectItemById("TitaniumForge")
+	check(player.PlaceSelectedBlockAt(base + Vector3i(7, 1, 0)), "Could not place TitaniumForge for crafting")
 	check(player.HasNearbyStation("MythrilAnvil"), "MythrilAnvil station not detected nearby")
 	check(player.HasNearbyStation("OrichalcumAnvil"), "OrichalcumAnvil station not detected nearby")
 	check(player.HasNearbyStation("LunarCraftingStation"), "LunarCraftingStation station not detected nearby")
+	check(player.HasNearbyStation("AdamantiteForge"), "AdamantiteForge station not detected nearby")
+	check(player.HasNearbyStation("TitaniumForge"), "TitaniumForge station not detected nearby")
 
 	var recipe_cases := [
 		["Glass", 2, {"SandBlock": 2}, 1],
@@ -162,6 +170,27 @@ func run_checks() -> void:
 		["SolarFlareHelmet", 10, {"FragmentSolar": 10, "LunarBar": 8}, 1],
 		["SolarFlareBreastplate", 20, {"FragmentSolar": 20, "LunarBar": 16}, 1],
 		["SolarFlareLeggings", 15, {"FragmentSolar": 15, "LunarBar": 12}, 1],
+		["VortexHelmet", 10, {"FragmentVortex": 10, "LunarBar": 8}, 1],
+		["VortexBreastplate", 20, {"FragmentVortex": 20, "LunarBar": 16}, 1],
+		["VortexLeggings", 15, {"FragmentVortex": 15, "LunarBar": 12}, 1],
+		["NebulaHelmet", 10, {"FragmentNebula": 10, "LunarBar": 8}, 1],
+		["NebulaBreastplate", 20, {"FragmentNebula": 20, "LunarBar": 16}, 1],
+		["NebulaLeggings", 15, {"FragmentNebula": 15, "LunarBar": 12}, 1],
+		["StardustHelmet", 10, {"FragmentStardust": 10, "LunarBar": 8}, 1],
+		["StardustBreastplate", 20, {"FragmentStardust": 20, "LunarBar": 16}, 1],
+		["StardustLeggings", 15, {"FragmentStardust": 15, "LunarBar": 12}, 1],
+		["CobaltBar", 3, {"CobaltOre": 3}, 1],
+		["PalladiumBar", 3, {"PalladiumOre": 3}, 1],
+		["AdamantiteBar", 4, {"AdamantiteOre": 4}, 1],
+		["TitaniumBar", 4, {"TitaniumOre": 4}, 1],
+		["CobaltPickaxe", 15, {"CobaltBar": 15}, 1],
+		["PalladiumPickaxe", 18, {"PalladiumBar": 18}, 1],
+		["MythrilPickaxe", 15, {"MythrilBar": 15}, 1],
+		["OrichalcumPickaxe", 18, {"OrichalcumBar": 18}, 1],
+		["AdamantitePickaxe", 18, {"AdamantiteBar": 18}, 1],
+		["TitaniumPickaxe", 20, {"TitaniumBar": 20}, 1],
+		["AdamantiteForge", 30, {"AdamantiteOre": 30}, 1],
+		["TitaniumForge", 30, {"TitaniumOre": 30}, 1],
 	]
 	for case in recipe_cases:
 		var result_id: String = case[0]

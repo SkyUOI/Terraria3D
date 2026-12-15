@@ -183,6 +183,30 @@ func save_phase():
 		return fail("Could not place Pylon for persistence test.")
 	saved["pylon_cell"] = vec_to_arr(pylon_cell)
 
+	# 8. Hardmode Demon Altar smash: broken altar, ore tier and generated ore edits persist.
+	var progress = current_scene.get_node("WorldProgress")
+	progress.ApplyHardmodeNow()
+	progress.ProcessPendingVStrip(1000000)
+	var altar = null
+	for node in get_nodes_in_group("placed_station"):
+		if is_instance_valid(node) and node.StationId == "DemonAltar":
+			altar = node
+			break
+	if altar == null:
+		return fail("Demon Altar missing for persistence test.")
+	var altar_voxel: Vector3i = altar.VoxelPos
+	var smashed: bool = current_scene.HammerDemonAltar(altar, player, "Pwnhammer")
+	if not smashed:
+		return fail("Could not smash Demon Altar for persistence test.")
+	var ore_count: int = current_scene.GetLastAltarOreCellCount()
+	if ore_count <= 0 or current_scene.LastAltarOreBlocks < 20:
+		return fail("Altar smash generated no persistent ore edits.")
+	saved["altar_voxel"] = vec_to_arr(altar_voxel)
+	saved["altar_tier"] = str(current_scene.LastAltarOreTier)
+	saved["altar_ore_block"] = str(current_scene.LastAltarOreBlockId)
+	saved["altar_ore_cell"] = vec_to_arr(current_scene.GetLastAltarOreCell(0))
+	await process_frame
+
 	current_scene.SaveAllState()
 	var meta := FileAccess.open("user://persist_meta.json", FileAccess.WRITE)
 	meta.store_string(JSON.stringify(saved))
@@ -283,6 +307,32 @@ func verify_phase():
 		return fail("Placed Pylon was not restored after reload.")
 	if get_nodes_in_group("npc").size() < 8:
 		return fail("Expanded town NPC roster was not restored after reload.")
+
+	# 8. Hardmode altar smash persistence: broken altar, ore tier and ore voxel edits.
+	if not current_scene.IsHardmode:
+		return fail("Hardmode progression was not restored after reload.")
+	if current_scene.AltarSmashCount < 1:
+		return fail("AltarSmashCount was not restored after reload.")
+	if str(current_scene.HardmodeCobaltOreTier) != str(saved["altar_tier"]):
+		return fail("Hardmode Cobalt/Palladium tier changed after reload (%s vs %s)." % [
+			str(current_scene.HardmodeCobaltOreTier), str(saved["altar_tier"])])
+	var restored_altar: Vector3i = arr_to_vec(saved["altar_voxel"])
+	if not current_scene.IsDemonAltarBroken(restored_altar):
+		return fail("Broken Demon Altar position was not restored after reload.")
+	for node in get_nodes_in_group("placed_station"):
+		if is_instance_valid(node) and node.StationId == "DemonAltar" and node.VoxelPos == restored_altar:
+			return fail("Smashed Demon Altar respawned after reload.")
+	var restored_ore_cell: Vector3i = arr_to_vec(saved["altar_ore_cell"])
+	var expected_ore: String = str(saved["altar_ore_block"])
+	var ore_restored := false
+	for _i in range(80):
+		if current_scene.GetVoxelBlockId(restored_ore_cell) == expected_ore:
+			ore_restored = true
+			break
+		await process_frame
+	if not ore_restored:
+		return fail("Generated hardmode ore block was not restored after reload (cell=%s expected=%s got=%s)." % [
+			str(restored_ore_cell), expected_ore, current_scene.GetVoxelBlockId(restored_ore_cell)])
 
 	print("PERSIST_VERIFY_OK")
 	current_scene.queue_free()

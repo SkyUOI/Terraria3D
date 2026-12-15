@@ -469,6 +469,57 @@ public partial class SpawnManager : Node3D
         return enemy;
     }
 
+    public enemies.WraithEnemy? SpawnWraith(Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        if (!EntityRegistry.Exists("Wraith")) return null;
+        var wraith = new enemies.WraithEnemy
+        {
+            Name = "Wraith",
+            TypeId = "Wraith",
+            CollisionLayer = 1,
+            CollisionMask = 0,
+        };
+        var collider = new CollisionShape3D
+        {
+            Name = "HitCollider",
+            Shape = new SphereShape3D { Radius = 0.6f },
+        };
+        wraith.AddChild(collider);
+        wraith.HitCollider = collider;
+        var sprite = new Hd2dSprite
+        {
+            Name = "Hd2dSprite",
+            SpriteName = "NPC_82",
+            TotalFrames = 4,
+            IdleFrame = 0,
+            WalkStartFrame = 0,
+            WalkFrameCount = 4,
+            AnimationFps = 10f,
+            PixelWorldSize = 0.030f,
+            BottomOffsetY = -0.80f,
+            AlwaysAnimate = true,
+        };
+        wraith.AddChild(sprite);
+        wraith.BodyMesh = sprite.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
+        var health = new HealthComponent { Name = "Health" };
+        wraith.AddChild(health);
+        wraith.Health = health;
+        var loot = new LootComponent { Name = "Loot", LootTable = [] };
+        wraith.AddChild(loot);
+        wraith.Loot = loot;
+        wraith.DroppedItemScene = DroppedItemScene;
+        wraith.DropParent = (Node3D)EntitiesContainer;
+        wraith.Player = Player;
+        wraith.Position = Main.Entities.ToLocal(position);
+        EntitiesContainer!.AddChild(wraith);
+        _activeEntities.Add(wraith);
+        Main?.Network?.TrackHostEntity(wraith);
+        HookManager.Fire("OnSpawn", wraith);
+        GD.Print($"[SpawnManager] Spawned Wraith at {position}");
+        return wraith;
+    }
+
     private void OnSpawnTimerTimeout()
     {
         if (Main?.Network?.IsClient == true) return;

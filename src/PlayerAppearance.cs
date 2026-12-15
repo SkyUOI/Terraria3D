@@ -146,6 +146,9 @@ public static class PlayerAppearance
             "MoltenGreaves" => "Armor_Legs_9",
             "HallowedGreaves" => "Armor_Legs_23",
             "SolarFlareLeggings" => "Armor_Legs_112",
+            "VortexLeggings" => "Armor_Legs_110",
+            "NebulaLeggings" => "Armor_Legs_111",
+            "StardustLeggings" => "Armor_Legs_130",
             _ => null,
         };
         Color armorTint = dyeTint ?? Colors.White;
@@ -171,6 +174,9 @@ public static class PlayerAppearance
             "MoltenBreastplate" => "Armor/Armor_9",
             "HallowedPlateMail" => "Armor/Armor_24",
             "SolarFlareBreastplate" => "Armor/Armor_177",
+            "VortexBreastplate" => "Armor/Armor_175",
+            "NebulaBreastplate" => "Armor/Armor_176",
+            "StardustBreastplate" => "Armor/Armor_190",
             _ => null,
         };
         if (bodySprite != null)
@@ -194,6 +200,9 @@ public static class PlayerAppearance
             "MoltenHelmet" => "Armor_Head_9",
             "HallowedHelmet" => "Armor_Head_41",
             "SolarFlareHelmet" => "Armor_Head_171",
+            "VortexHelmet" => "Armor_Head_169",
+            "NebulaHelmet" => "Armor_Head_170",
+            "StardustHelmet" => "Armor_Head_189",
             _ => null,
         };
         if (headSprite != null)

@@ -63,6 +63,8 @@ run_check hammer_shapes_smoke
 run_check platform_plants_smoke
 run_check lighting_smoke
 run_check world_plan_smoke
+run_check altar_smash_smoke
+run_check lunar_armor_smoke
 run_check fluid_flow_smoke
 run_check weather_event_smoke
 run_check frameworks_smoke

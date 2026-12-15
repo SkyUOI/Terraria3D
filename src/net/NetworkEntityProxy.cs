@@ -113,6 +113,7 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
             "VortexRifleman" => ("NPC_425", 13, 0.030f, -1.15f),
             "NebulaBrain" => ("NPC_420", 6, 0.030f, -1.15f),
             "StardustCellBig" => ("NPC_405", 4, 0.030f, -1.15f),
+            "Wraith" => ("NPC_82", 4, 0.030f, -0.80f),
             _ => ("NPC_3", 3, 0.041f, -0.95f),
         };
     }

@@ -56,10 +56,22 @@ public static class CraftingSystem
         new("Glass", 1, [("SandBlock", 2)], "Furnace"),
         new("Bottle", 2, [("Glass", 1)], "Furnace"),
         new("GoldCrown", 1, [("GoldBar", 5), ("Ruby", 1)], "IronAnvil"),
+        new("CobaltBar", 1, [("CobaltOre", 3)], "Furnace"),
+        new("PalladiumBar", 1, [("PalladiumOre", 3)], "Furnace"),
         new("MythrilBar", 1, [("MythrilOre", 4)], "Furnace"),
         new("OrichalcumBar", 1, [("OrichalcumOre", 4)], "Furnace"),
         new("MythrilAnvil", 1, [("MythrilBar", 10)], "IronAnvil"),
         new("OrichalcumAnvil", 1, [("OrichalcumBar", 12)], "IronAnvil"),
+        new("AdamantiteForge", 1, [("AdamantiteOre", 30)], "MythrilAnvil"),
+        new("TitaniumForge", 1, [("TitaniumOre", 30)], "MythrilAnvil"),
+        new("AdamantiteBar", 1, [("AdamantiteOre", 4)], "AdamantiteForge"),
+        new("TitaniumBar", 1, [("TitaniumOre", 4)], "AdamantiteForge"),
+        new("CobaltPickaxe", 1, [("CobaltBar", 15)], "IronAnvil"),
+        new("PalladiumPickaxe", 1, [("PalladiumBar", 18)], "IronAnvil"),
+        new("MythrilPickaxe", 1, [("MythrilBar", 15)], "MythrilAnvil"),
+        new("OrichalcumPickaxe", 1, [("OrichalcumBar", 18)], "MythrilAnvil"),
+        new("AdamantitePickaxe", 1, [("AdamantiteBar", 18)], "MythrilAnvil"),
+        new("TitaniumPickaxe", 1, [("TitaniumBar", 20)], "MythrilAnvil"),
         new("CopperBar", 1, [("CopperOre", 3)], "Furnace"),
         new("IronBar", 1, [("IronOre", 3)], "Furnace"),
         new("SilverBar", 1, [("SilverOre", 4)], "Furnace"),
@@ -112,6 +124,15 @@ public static class CraftingSystem
         new("SolarFlareHelmet", 1, [("FragmentSolar", 10), ("LunarBar", 8)], "LunarCraftingStation"),
         new("SolarFlareBreastplate", 1, [("FragmentSolar", 20), ("LunarBar", 16)], "LunarCraftingStation"),
         new("SolarFlareLeggings", 1, [("FragmentSolar", 15), ("LunarBar", 12)], "LunarCraftingStation"),
+        new("VortexHelmet", 1, [("FragmentVortex", 10), ("LunarBar", 8)], "LunarCraftingStation"),
+        new("VortexBreastplate", 1, [("FragmentVortex", 20), ("LunarBar", 16)], "LunarCraftingStation"),
+        new("VortexLeggings", 1, [("FragmentVortex", 15), ("LunarBar", 12)], "LunarCraftingStation"),
+        new("NebulaHelmet", 1, [("FragmentNebula", 10), ("LunarBar", 8)], "LunarCraftingStation"),
+        new("NebulaBreastplate", 1, [("FragmentNebula", 20), ("LunarBar", 16)], "LunarCraftingStation"),
+        new("NebulaLeggings", 1, [("FragmentNebula", 15), ("LunarBar", 12)], "LunarCraftingStation"),
+        new("StardustHelmet", 1, [("FragmentStardust", 10), ("LunarBar", 8)], "LunarCraftingStation"),
+        new("StardustBreastplate", 1, [("FragmentStardust", 20), ("LunarBar", 16)], "LunarCraftingStation"),
+        new("StardustLeggings", 1, [("FragmentStardust", 15), ("LunarBar", 12)], "LunarCraftingStation"),
         new("MechanicalEye", 1, [("Lens", 3), ("IronBar", 5), ("SoulofLight", 6)], "MythrilAnvil"),
         new("MechanicalWorm", 1, [("RottenChunk", 6), ("IronBar", 5), ("SoulofNight", 6)], "MythrilAnvil"),
         new("MechanicalSkull", 1, [("Bone", 30), ("IronBar", 5), ("SoulofLight", 3), ("SoulofNight", 3)], "MythrilAnvil"),
@@ -161,7 +182,8 @@ public static class CraftingSystem
     {
         if (nearbyStations != null && !string.IsNullOrEmpty(recipe.RequiredStation) &&
             !nearbyStations.Contains(recipe.RequiredStation) &&
-            !(recipe.RequiredStation == "MythrilAnvil" && nearbyStations.Contains("OrichalcumAnvil")))
+            !(recipe.RequiredStation == "MythrilAnvil" && nearbyStations.Contains("OrichalcumAnvil")) &&
+            !(recipe.RequiredStation == "AdamantiteForge" && nearbyStations.Contains("TitaniumForge")))
             return false;
         if (recipe.ResultAmount <= 0 || !ItemRegistry.Exists(recipe.ResultItemId)) return false;
         foreach (var (id, amount) in recipe.Ingredients)
@@ -186,6 +208,8 @@ public static class CraftingSystem
         "DemonAltar" => ItemArt.Name("DemonAltar"),
         "MythrilAnvil" => ItemArt.Name("MythrilAnvil"),
         "OrichalcumAnvil" => ItemArt.Name("OrichalcumAnvil"),
+        "AdamantiteForge" => ItemArt.Name("AdamantiteForge"),
+        "TitaniumForge" => ItemArt.Name("TitaniumForge"),
         "LunarCraftingStation" => ItemArt.Name("LunarCraftingStation"),
         _ => TranslationServer.Translate("Main.Terraria3D.Craft.ByHand").ToString(),
     };

@@ -108,6 +108,36 @@ public sealed class TerrariaMod : Mod
             Category: ItemCategory.Block,
             MaxStack: 999));
 
+        AddItem("MythrilOre", new ItemType(
+            DisplayName: "Mythril Ore",
+            Category: ItemCategory.Block,
+            MaxStack: 999));
+
+        AddItem("OrichalcumOre", new ItemType(
+            DisplayName: "Orichalcum Ore",
+            Category: ItemCategory.Block,
+            MaxStack: 999));
+
+        AddItem("CobaltOre", new ItemType(
+            DisplayName: "Cobalt Ore",
+            Category: ItemCategory.Block,
+            MaxStack: 999));
+
+        AddItem("PalladiumOre", new ItemType(
+            DisplayName: "Palladium Ore",
+            Category: ItemCategory.Block,
+            MaxStack: 999));
+
+        AddItem("AdamantiteOre", new ItemType(
+            DisplayName: "Adamantite Ore",
+            Category: ItemCategory.Block,
+            MaxStack: 999));
+
+        AddItem("TitaniumOre", new ItemType(
+            DisplayName: "Titanium Ore",
+            Category: ItemCategory.Block,
+            MaxStack: 999));
+
         // Metal Bars & Crafting Stations
         AddItem("CopperBar", new ItemType(DisplayName: "Copper Bar", Category: ItemCategory.Material, MaxStack: 999));
         AddItem("IronBar", new ItemType(DisplayName: "Iron Bar", Category: ItemCategory.Material, MaxStack: 999));
@@ -145,6 +175,15 @@ public sealed class TerrariaMod : Mod
         AddItem("SolarFlareHelmet", new ItemType(DisplayName: "Solar Flare Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 24));
         AddItem("SolarFlareBreastplate", new ItemType(DisplayName: "Solar Flare Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 34));
         AddItem("SolarFlareLeggings", new ItemType(DisplayName: "Solar Flare Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 20));
+        AddItem("VortexHelmet", new ItemType(DisplayName: "Vortex Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 14));
+        AddItem("VortexBreastplate", new ItemType(DisplayName: "Vortex Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 28));
+        AddItem("VortexLeggings", new ItemType(DisplayName: "Vortex Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 20));
+        AddItem("NebulaHelmet", new ItemType(DisplayName: "Nebula Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 14));
+        AddItem("NebulaBreastplate", new ItemType(DisplayName: "Nebula Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 18));
+        AddItem("NebulaLeggings", new ItemType(DisplayName: "Nebula Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 14));
+        AddItem("StardustHelmet", new ItemType(DisplayName: "Stardust Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 10));
+        AddItem("StardustBreastplate", new ItemType(DisplayName: "Stardust Plate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 16));
+        AddItem("StardustLeggings", new ItemType(DisplayName: "Stardust Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 12));
 
         // Advanced Tools, Summoner Weapons, Special Equipment, Fishing & Wiring
         AddItem("MoltenPickaxe", new ItemType(DisplayName: "Molten Pickaxe", Category: ItemCategory.Tool, MaxStack: 1, Damage: 12, Tooltip: "100% pickaxe power"));
@@ -474,8 +513,8 @@ public sealed class TerrariaMod : Mod
             "ViciousPowder", "Stinger", "Hive", "Bottle", "Glass", "Ruby",
             "GoldCrown", "PlatinumCrown", "SoulofLight", "SoulofNight", "Bone",
             "CorruptSeeds", "CrimsonSeeds", "FragmentVortex", "FragmentNebula", "FragmentSolar",
-            "FragmentStardust", "MythrilOre", "MythrilBar", "OrichalcumOre", "OrichalcumBar",
-            "LunarOre", "LunarBar",
+            "FragmentStardust", "CobaltBar", "PalladiumBar", "MythrilBar", "OrichalcumBar",
+            "AdamantiteBar", "TitaniumBar", "LunarOre", "LunarBar",
         })
         {
             var category = materialId == "UnholyArrow" ? ItemCategory.Ammo : ItemCategory.Material;
@@ -499,6 +538,14 @@ public sealed class TerrariaMod : Mod
         AddItem("LunarCraftingStation", new ItemType("Lunar Crafting Station", ItemCategory.Block, 99));
         AddItem("MythrilAnvil", new ItemType("Mythril Anvil", ItemCategory.Block, 99));
         AddItem("OrichalcumAnvil", new ItemType("Orichalcum Anvil", ItemCategory.Block, 99));
+        AddItem("AdamantiteForge", new ItemType("Adamantite Forge", ItemCategory.Block, 99));
+        AddItem("TitaniumForge", new ItemType("Titanium Forge", ItemCategory.Block, 99));
+        foreach (var (pickId, pickDamage) in new[]
+        {
+            ("CobaltPickaxe", 10), ("PalladiumPickaxe", 12), ("MythrilPickaxe", 15),
+            ("OrichalcumPickaxe", 17), ("AdamantitePickaxe", 20), ("TitaniumPickaxe", 27),
+        })
+            AddItem(pickId, new ItemType(pickId, ItemCategory.Tool, 1, Damage: pickDamage));
         AddItem("Beeenade", new ItemType("Beenade", ItemCategory.Consumable, 999, IsConsumable: true));
         foreach (var (weaponId, damage) in new[]
         {
@@ -682,6 +729,21 @@ public sealed class TerrariaMod : Mod
             MinSpawnDepth: 0,
             MaxSpawnDepth: 8400,
             MaxSpawnCount: 4));
+
+        AddEntity("Wraith", new EntityType(
+            DisplayName: "Wraith",
+            Category: EntityCategory.Enemy,
+            BaseHealth: 160,
+            Defense: 16,
+            MoveSpeed: 4.5f,
+            KnockbackResistance: 0.7f,
+            IsFlying: true,
+            ContactDamage: 65,
+            AggroRange: 30.0f,
+            SpawnBiomes: [],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 8400,
+            MaxSpawnCount: 2));
 
         AddEntity("Zombie", new EntityType(
             DisplayName: "Zombie",
@@ -1144,9 +1206,7 @@ public sealed class TerrariaMod : Mod
 
         AddLootTable("DemonEye",
             [new LootEntry("Gel", 0.5f, 1, 2), new LootEntry("SilverCoin", 0.8f, 1, 2),
-             new LootEntry("Lens", 0.3333f, 1, 1),
-             new LootEntry("MythrilOre", 0.20f, 1, 2, HardmodeOnly: true),
-             new LootEntry("OrichalcumOre", 0.20f, 1, 2, HardmodeOnly: true)]);
+             new LootEntry("Lens", 0.3333f, 1, 1)]);
 
         AddLootTable("EaterOfSouls",
             [new LootEntry("RottenChunk", 0.3333f, 1, 1), new LootEntry("VileMushroom", 0.3333f, 1, 1),
@@ -1156,9 +1216,7 @@ public sealed class TerrariaMod : Mod
              new LootEntry("CopperCoin", 1.0f, 5, 15)]);
 
         AddLootTable("Zombie",
-            [new LootEntry("SilverCoin", 0.7f, 1, 2), new LootEntry("CopperCoin", 1.0f, 20, 60),
-             new LootEntry("MythrilOre", 0.20f, 1, 2, HardmodeOnly: true),
-             new LootEntry("OrichalcumOre", 0.20f, 1, 2, HardmodeOnly: true)]);
+            [new LootEntry("SilverCoin", 0.7f, 1, 2), new LootEntry("CopperCoin", 1.0f, 20, 60)]);
 
         AddLootTable("GoblinPeon",
             [new LootEntry("CopperCoin", 1.0f, 15, 40), new LootEntry("SilverCoin", 0.4f, 1, 1)]);
@@ -1256,6 +1314,12 @@ public sealed class TerrariaMod : Mod
         AddBlock("Wood", new BlockInfo("Wood", Hardness: 1f));
         foreach (string ore in new[] { "CopperOre", "IronOre", "SilverOre", "GoldOre" })
             AddBlock(ore, new BlockInfo(ore, Hardness: 2.5f));
+        AddBlock("MythrilOre", new BlockInfo("MythrilOre", Hardness: 3.0f));
+        AddBlock("OrichalcumOre", new BlockInfo("OrichalcumOre", Hardness: 3.0f));
+        AddBlock("CobaltOre", new BlockInfo("CobaltOre", Hardness: 3.0f));
+        AddBlock("PalladiumOre", new BlockInfo("PalladiumOre", Hardness: 3.0f));
+        AddBlock("AdamantiteOre", new BlockInfo("AdamantiteOre", Hardness: 3.5f));
+        AddBlock("TitaniumOre", new BlockInfo("TitaniumOre", Hardness: 3.5f));
 
         AddBlock("Air", new BlockInfo("Air",
             Hardness: 0f, IsSolid: false, CanPlace: false));

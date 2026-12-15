@@ -376,6 +376,210 @@ public partial class Main : Node3D
         }
     }
 
+    private readonly List<Vector3I> _lastAltarOreCells = new();
+    public IReadOnlyList<Vector3I> LastAltarOreCells => _lastAltarOreCells;
+    public int GetLastAltarOreCellCount() => _lastAltarOreCells.Count;
+    public Vector3I GetLastAltarOreCell(int index) => _lastAltarOreCells[index];
+    public int LastAltarOreVeins { get; private set; }
+    public int LastAltarOreBlocks { get; private set; }
+    public int AltarSmashCount => Persistence.AltarSmashCount;
+    public string LastAltarOreTier { get; private set; } = string.Empty;
+    public string LastAltarOreBlockId { get; private set; } = string.Empty;
+    public string AltarOreTier => LastAltarOreTier;
+    public string AltarOreBlockId => LastAltarOreBlockId;
+    public string HardmodeCobaltOreTier => Persistence.AltarCobaltTier;
+    public string HardmodeMythrilOreTier => Persistence.HardmodeOreTier;
+    public string HardmodeAdamantiteOreTier => Persistence.AltarAdamantiteTier;
+
+    public bool IsDemonAltarBroken(Vector3I voxelPos) => Persistence.IsDemonAltarBroken(voxelPos);
+
+    public PlacedStation? AddDemonAltarStation(Vector3I voxelPos)
+    {
+        if (Terrain == null) return null;
+        foreach (Node node in GetTree().GetNodesInGroup("placed_station"))
+        {
+            if (node is PlacedStation st && GodotObject.IsInstanceValid(st) &&
+                st.StationId == "DemonAltar" && st.VoxelPos == voxelPos)
+                return st;
+        }
+        var station = new PlacedStation
+        {
+            StationId = "DemonAltar",
+            VoxelPos = voxelPos,
+            Position = Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f)),
+        };
+        AddChild(station);
+        return station;
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.SmashAltar + Player.ItemCheck_UseMiningTools: smashing a Demon/Crimson
+    /// Altar requires Hardmode and a hammer with at least 80 hammer power (Pwnhammer). Otherwise
+    /// the player is hurt for half their life and the altar remains. A successful smash removes
+    /// the altar and spawns the world's hardmode Mythril/Orichalcum ore veins (one ore tier per
+    /// world, persisted in world_state.json).
+    /// </summary>
+    public bool HammerDemonAltar(PlacedStation? altar, Player? player, string? toolId)
+    {
+        if (altar == null || !GodotObject.IsInstanceValid(altar) || altar.StationId != "DemonAltar")
+            return false;
+        int hammer = world.MiningSystem.GetHammerPower(toolId);
+        if (hammer <= 0) return false;
+        if (!IsHardmode || hammer < 80)
+        {
+            if (player != null && GodotObject.IsInstanceValid(player))
+                player.TakeDamage(Math.Max(1, player.Health / 2), Vector3.Zero, 0f, entities.DamageType.Contact);
+            audio.SoundManager.Play("Tink_0", -4f, 0.06f);
+            GD.Print("[Altar] A Pwnhammer and Hardmode are required to smash a Demon Altar.");
+            return false;
+        }
+
+        Vector3I voxelPos = altar.VoxelPos;
+        Persistence.MarkDemonAltarBroken(voxelPos);
+        altar.RemoveFromGroup("placed_station");
+        altar.QueueFree();
+        Persistence.AltarSmashCount++;
+        int smashIndex = Persistence.AltarSmashCount - 1; // vanilla altarCount before increment
+        int tierIndex = smashIndex % 3;
+        string tierName;
+        bool alternate;
+        if (tierIndex == 0)
+        {
+            if (string.IsNullOrEmpty(Persistence.AltarCobaltTier))
+            {
+                uint h = WorldPlan.HashSeed(WorldPlan.Seed, 0xC0BA1u);
+                Persistence.AltarCobaltTier = (h & 1u) == 0 ? "Cobalt" : "Palladium";
+            }
+            tierName = Persistence.AltarCobaltTier;
+            alternate = tierName == "Palladium";
+        }
+        else if (tierIndex == 1)
+        {
+            if (string.IsNullOrEmpty(Persistence.HardmodeOreTier))
+            {
+                uint h = WorldPlan.HashSeed(WorldPlan.Seed, 0xA17Au);
+                Persistence.HardmodeOreTier = (h & 1u) == 0 ? "Mythril" : "Orichalcum";
+            }
+            tierName = Persistence.HardmodeOreTier;
+            alternate = tierName == "Orichalcum";
+        }
+        else
+        {
+            if (string.IsNullOrEmpty(Persistence.AltarAdamantiteTier))
+            {
+                uint h = WorldPlan.HashSeed(WorldPlan.Seed, 0xADA3u);
+                Persistence.AltarAdamantiteTier = (h & 1u) == 0 ? "Adamantite" : "Titanium";
+            }
+            tierName = Persistence.AltarAdamantiteTier;
+            alternate = tierName == "Titanium";
+        }
+        string oreBlock = tierName + "Ore";
+        LastAltarOreTier = tierName;
+        LastAltarOreBlockId = oreBlock;
+
+        // Vanilla WorldGen.SmashAltar vein count formula: (310 - 85*num) * 0.85,
+        // alternate paired ore * 0.9, divided by (altarCount / 3 + 1), scaled by world width.
+        float worldScale = Mathf.Clamp(WorldPlan.MacroHalfX * 2f / 4200f, 0.08f, 1f);
+        double baseVeins = (310.0 - 85.0 * tierIndex) * 0.85 * worldScale;
+        if (alternate) baseVeins *= 0.9;
+        int wave = smashIndex / 3 + 1;
+        int veins = Math.Max(4, (int)Math.Round(baseVeins / wave));
+        Vector3 anchor = player != null && GodotObject.IsInstanceValid(player)
+            ? player.GlobalPosition : altar.GlobalPosition;
+        int generated = GenerateHardmodeOreVeins(oreBlock, anchor, veins, smashIndex);
+        audio.SoundManager.PlayDig("Stone");
+        GD.Print($"[Altar] Demon Altar smashed; generated {generated} {tierName} veins ({LastAltarOreBlocks} ore blocks).");
+
+        // Vanilla SmashAltar spawns 1-2 Wraiths on the nearest player after a smash.
+        if (player != null && GodotObject.IsInstanceValid(player) && SpawnManager != null)
+        {
+            int wraithCount = GD.RandRange(1, 2);
+            for (int i = 0; i < wraithCount; i++)
+            {
+                float angle = (float)GD.RandRange(0, Mathf.Tau);
+                float dist = (float)GD.RandRange(4.0, 8.0);
+                Vector3 pos = player.GlobalPosition + new Vector3(
+                    Mathf.Cos(angle) * dist, (float)GD.RandRange(1.5, 3.0), Mathf.Sin(angle) * dist);
+                SpawnManager.SpawnWraith(pos);
+            }
+        }
+        return true;
+    }
+
+    public int GenerateHardmodeOreVeins(string oreBlock, Vector3 anchorWorld, int veins, int seedIndex = 0)
+    {
+        LastAltarOreVeins = 0;
+        LastAltarOreBlocks = 0;
+        _lastAltarOreCells.Clear();
+        if (Terrain == null) return 0;
+        int oreModel = Blocks.Model(oreBlock);
+        if (oreModel <= 0) return 0;
+        veins = Math.Max(0, veins);
+
+        Vector3 localAnchor = Terrain.ToLocal(anchorWorld);
+        var anchorCell = new Vector3I(
+            Mathf.FloorToInt(localAnchor.X),
+            Mathf.FloorToInt(localAnchor.Y),
+            Mathf.FloorToInt(localAnchor.Z));
+        using var tool = Terrain.GetVoxelTool();
+        if (tool == null) return 0;
+        int placedVeins = 0;
+        for (int v = 0; v < veins; v++)
+        {
+            for (int attempt = 0; attempt < 48; attempt++)
+            {
+                uint h = WorldPlan.HashSeed(
+                    WorldPlan.Seed ^ ((seedIndex + 1) * 7919) ^ (v * 104729) ^ attempt, 0x0AE5u);
+                int dx = (int)(h % 61u) - 30;
+                int dz = (int)((h >> 8) % 61u) - 30;
+                int dy = (int)((h >> 16) % 27u) - 14;
+                int x = anchorCell.X + dx, z = anchorCell.Z + dz;
+                int surface = BiomeDetector.GetSurfaceHeight(x, z);
+                int y = Mathf.Clamp(anchorCell.Y + dy, surface - 96, surface - 8);
+                if (TryPlaceHardmodeOreVein(tool, new Vector3I(x, y, z), oreModel, h))
+                {
+                    placedVeins++;
+                    break;
+                }
+            }
+        }
+        LastAltarOreVeins = placedVeins;
+        return placedVeins;
+    }
+
+    private static bool IsOreHostBlock(string blockId) => blockId is
+        "Stone" or "Dirt" or "Mud" or "Snow" or "Ice" or "Ebonstone" or
+        "Crimstone" or "Pearlstone" or "Sandstone";
+
+    private bool TryPlaceHardmodeOreVein(VoxelTool tool, Vector3I center, int oreModel, uint seed)
+    {
+        var cells = new List<Vector3I>();
+        for (int dz = -2; dz <= 2; dz++)
+        for (int dx = -2; dx <= 2; dx++)
+        for (int dy = -2; dy <= 2; dy++)
+        {
+            uint h = WorldPlan.HashSeed((int)(seed ^ (uint)(dx * 31 + dy * 97 + dz * 131)), 0x0E1Du);
+            if (dx * dx + dz * dz + dy * dy * 2 > 4 + (int)(h & 1u)) continue;
+            var cell = center + new Vector3I(dx, dy, dz);
+            var area = new Aabb((Vector3)cell, Vector3.One);
+            if (!tool.IsAreaEditable(area)) continue;
+            int model = (int)tool.GetVoxel(cell);
+            if (model <= 0) continue;
+            if (!IsOreHostBlock(Blocks.Id(model))) continue;
+            cells.Add(cell);
+        }
+        if (cells.Count < 4) return false;
+        foreach (var cell in cells)
+        {
+            tool.SetVoxel(cell, (ulong)oreModel);
+            Persistence.RecordVoxelEdit(cell, oreModel);
+            Network?.NotifyLocalVoxelEdit(cell, oreModel);
+            _lastAltarOreCells.Add(cell);
+        }
+        LastAltarOreBlocks += cells.Count;
+        return true;
+    }
+
     /// <summary>
     /// Spawn the four vanilla Celestial Pillars at world sites after the Lunatic Cultist
     /// has been defeated. Pillars already defeated in this world stay gone across reloads.
@@ -460,6 +664,7 @@ public partial class Main : Node3D
     private void AddStructureStationIfMissing(string stationId, Vector3I voxelPos)
     {
         if (Terrain == null) return;
+        if (stationId == "DemonAltar" && Persistence.IsDemonAltarBroken(voxelPos)) return;
         foreach (Node node in GetTree().GetNodesInGroup("placed_station"))
         {
             if (node is PlacedStation st && GodotObject.IsInstanceValid(st) &&

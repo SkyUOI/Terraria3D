@@ -74,6 +74,12 @@ internal static class BlockPalette
         ("CorruptGrass", 23, "8d89df"),
         ("CrimsonGrass", 199, "b74544"),
         ("ShimmerBlock", 659, "f1a7dc"),
+        ("MythrilOre", 108, "52c9c0"),
+        ("OrichalcumOre", 222, "d65f9a"),
+        ("CobaltOre", 107, "3f7fd6"),
+        ("PalladiumOre", 221, "d7813b"),
+        ("AdamantiteOre", 111, "c13f52"),
+        ("TitaniumOre", 223, "cfd7e3"),
     ];
 
     private static bool _installed;

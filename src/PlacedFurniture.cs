@@ -22,6 +22,8 @@ public partial class PlacedStation : Node3D
         "MythrilAnvil" => "station_mythrilanvil",
         "OrichalcumAnvil" => "station_orichalcumanvil",
         "LunarCraftingStation" => "station_lunarcraftingstation",
+        "AdamantiteForge" => "station_adamantiteforge",
+        "TitaniumForge" => "station_titaniumforge",
         _ => "station_workbench",
     };
 
@@ -144,6 +146,36 @@ public partial class PlacedStation : Node3D
                         Mesh = new SphereMesh { Radius = 0.18f, Height = 0.36f },
                         MaterialOverride = star,
                         CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    });
+                    break;
+                }
+            case "AdamantiteForge":
+            case "TitaniumForge":
+                {
+                    bool titanium = StationId == "TitaniumForge";
+                    var shell = Mat(titanium ? new Color(0.55f, 0.58f, 0.65f) : new Color(0.33f, 0.16f, 0.16f), 0.72f);
+                    var rim = Mat(titanium ? new Color(0.78f, 0.82f, 0.88f) : new Color(0.62f, 0.28f, 0.20f), 0.5f);
+                    var core = Mat(titanium ? new Color(0.45f, 0.72f, 1.0f) : new Color(1.0f, 0.42f, 0.15f), 0.3f,
+                        titanium ? new Color(0.30f, 0.62f, 1.0f) : new Color(1.0f, 0.30f, 0.08f));
+                    Box(root, "ForgeBase", new Vector3(0.92f, 0.18f, 0.68f), new Vector3(0f, 0.09f, 0f), shell);
+                    Box(root, "ForgeBody", new Vector3(0.68f, 0.42f, 0.50f), new Vector3(0f, 0.38f, 0f), shell);
+                    Box(root, "ForgeRim", new Vector3(0.76f, 0.10f, 0.56f), new Vector3(0f, 0.64f, 0f), rim);
+                    root.AddChild(new MeshInstance3D
+                    {
+                        Name = "ForgeGlow",
+                        Position = new Vector3(0f, 0.70f, 0f),
+                        Mesh = new BoxMesh { Size = new Vector3(0.44f, 0.08f, 0.30f) },
+                        MaterialOverride = core,
+                        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    });
+                    root.AddChild(new OmniLight3D
+                    {
+                        Name = "ForgeLight",
+                        Position = new Vector3(0f, 0.85f, 0f),
+                        LightColor = titanium ? new Color(0.45f, 0.72f, 1.0f) : new Color(1.0f, 0.42f, 0.15f),
+                        LightEnergy = 1.6f,
+                        OmniRange = 5.0f,
+                        ShadowEnabled = false,
                     });
                     break;
                 }

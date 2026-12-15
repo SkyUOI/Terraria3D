@@ -99,6 +99,13 @@ public class Equipment
         }
     }
 
+    public bool HasVortexSet => HeadArmor?.ItemId == "VortexHelmet" &&
+        BodyArmor?.ItemId == "VortexBreastplate" && LegsArmor?.ItemId == "VortexLeggings";
+    public bool HasNebulaSet => HeadArmor?.ItemId == "NebulaHelmet" &&
+        BodyArmor?.ItemId == "NebulaBreastplate" && LegsArmor?.ItemId == "NebulaLeggings";
+    public bool HasStardustSet => HeadArmor?.ItemId == "StardustHelmet" &&
+        BodyArmor?.ItemId == "StardustBreastplate" && LegsArmor?.ItemId == "StardustLeggings";
+
     private int ComputeDefense()
     {
         int defense = 0;

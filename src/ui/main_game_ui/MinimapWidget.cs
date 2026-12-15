@@ -291,6 +291,12 @@ public partial class MinimapWidget : Control
         "IronOre" => new Color("ba998c"),
         "SilverOre" => new Color("d0dbe0"),
         "GoldOre" => new Color("ffdb46"),
+        "MythrilOre" => new Color("52c9c0"),
+        "OrichalcumOre" => new Color("d65f9a"),
+        "CobaltOre" => new Color("3f7fd6"),
+        "PalladiumOre" => new Color("d7813b"),
+        "AdamantiteOre" => new Color("c13f52"),
+        "TitaniumOre" => new Color("cfd7e3"),
         _ => new Color("818188"),
     };
 

@@ -874,6 +874,7 @@ public partial class SpawnManager : Node3D
             "Golem" => new Vector3(0f, 4f, -10f),
             "LunaticCultist" => new Vector3(0f, 4f, -11f),
             "DukeFishron" => new Vector3(0f, 5.5f, -14f),
+            "EmpressOfLight" => new Vector3(0f, 5.5f, -14f),
             _ => new Vector3(0f, 6f, -12f),
         };
         return SpawnBossInternal(typeId, spawnPos);

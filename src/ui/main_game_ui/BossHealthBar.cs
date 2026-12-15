@@ -94,6 +94,7 @@ public partial class BossHealthBar : Control
             "Golem" => 5,
             "LunaticCultist" => 24,
             "DukeFishron" => 4,
+            "EmpressOfLight" => 37,
             "SolarPillar" => 27,
             "VortexPillar" => 28,
             "NebulaPillar" => 29,

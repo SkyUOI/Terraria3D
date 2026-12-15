@@ -23,6 +23,27 @@ public partial class SummonMinion : Node3D
         base._Ready();
         AddToGroup("summon_minion");
 
+        if (MinionKind == "Terraprisma")
+        {
+            var frames = Hd2dSprite.GetOrBuildSheet("Projectile_946", 1);
+            if (frames.Length > 0)
+            {
+                AddChild(new Hd2dSprite
+                {
+                    Name = "TerraprismaMinionSprite",
+                    SpriteName = "Projectile_946",
+                    TotalFrames = 1,
+                    SheetColumns = 1,
+                    SheetRows = 1,
+                    IdleFrame = 0,
+                    WalkFrameCount = 0,
+                    PixelWorldSize = 0.04f,
+                    BottomOffsetY = -frames[0].Height * 0.04f * 0.5f,
+                    AlwaysAnimate = false,
+                });
+                return;
+            }
+        }
         if (MinionKind == "Sharknado")
         {
             var frames = Hd2dSprite.GetOrBuildSheet("Projectile_407", 6);
@@ -94,7 +115,9 @@ public partial class SummonMinion : Node3D
             if (dist <= 1.6f && _attackCooldown <= 0f)
             {
                 _attackCooldown = 0.65f;
-                int bonus = target.HasMeta("whip_tagged") ? 6 : 0;
+                int bonus = 0;
+                if (target.HasMeta("whip_tagged"))
+                    bonus = target.HasMeta("whip_tag_bonus") ? target.GetMeta("whip_tag_bonus").AsInt32() : 6;
                 target.TakeDamage(BaseDamage + bonus, toTarget.Normalized(), 3.5f, DamageType.Summon);
             }
         }

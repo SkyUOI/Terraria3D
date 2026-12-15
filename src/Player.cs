@@ -157,7 +157,7 @@ public partial class Player : CharacterBody3D, IDamageable
         float prefixSpeed = ItemPrefix.Get(selected.PrefixId)?.SpeedBonus ?? 0f;
         int baseDamage = Math.Max(1, Mathf.RoundToInt(type.Damage * prefixMult * (1f + Equipment.TotalDamageBonus)));
 
-        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff")
+        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade")
         {
             SpawnPlayerMinion(selected.ItemId, ComputeSummonDamage(baseDamage));
             return;
@@ -192,9 +192,14 @@ public partial class Player : CharacterBody3D, IDamageable
                 "Terrarian" or "Kraken" or "FlaironFlail" => 0.42f,
                 "BubbleGun" => 0.15f,
                 "RazorbladeTyphoon" => 0.66f,
+                "PiercingStarlight" => 0.12f,
+                "FairyQueenMagicItem" => 0.17f,
+                "FairyQueenRangedItem" => 0.28f,
+                "SparkleGuitar" => 0.20f,
+                "EmpressBlade" => 0.36f,
                 _ => 0.28f,
             };
-            bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun";
+            bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar";
             _useCooldown = Math.Max(rapidWeapon ? 0.08f : 0.12f,
                 baseCooldown / Math.Max(0.25f, 1f + prefixSpeed));
 
@@ -216,6 +221,12 @@ public partial class Player : CharacterBody3D, IDamageable
             if (selected.ItemId == "Tsunami")
             {
                 if (TryFireBow(baseDamage, 5)) SoundManager.PlayBow();
+                return;
+            }
+            // Eventide (FairyQueenRangedItem 4953): five-arrow fan with a double-damage piercing middle shot (932).
+            if (selected.ItemId == "FairyQueenRangedItem")
+            {
+                if (TryFireEventide(baseDamage)) SoundManager.PlayBow();
                 return;
             }
             // Ranged Bows: consume an arrow from Ammo slots first, then main inventory
@@ -257,7 +268,7 @@ public partial class Player : CharacterBody3D, IDamageable
             bool hitEntity = false;
             var spaceState = GetWorld3D().DirectSpaceState;
             var origin = _camera3D.GlobalPosition;
-            float range = isWhip ? 4.2f * WhipRangeMultiplier : 2.5f;
+            float range = isWhip ? 4.2f * WhipRangeMultiplier : (selected.ItemId == "PiercingStarlight" ? 3.1f : 2.5f);
 
             var sphere = new SphereShape3D { Radius = 1.0f };
             var query = new PhysicsShapeQueryParameters3D
@@ -283,7 +294,10 @@ public partial class Player : CharacterBody3D, IDamageable
                             "ModifyItemDamage", selected.ItemId, damage, dmgKind, damage);
 
                     if (isWhip)
+                    {
                         collider.SetMeta("whip_tagged", true);
+                        collider.SetMeta("whip_tag_bonus", selected.ItemId == "RainbowWhip" ? 20 : 6);
+                    }
 
                     target.TakeDamage(damage, knockbackDir, 5f, dmgKind);
 
@@ -366,7 +380,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 return;
             }
             if (selected.ItemId != null && BossCatalog.BossForSummonItem(selected.ItemId) is { } comBossId &&
-                selected.ItemId is "BloodySpine" or "Abeemination" or "MechanicalEye" or "MechanicalWorm" or "MechanicalSkull" or "LihzahrdPowerCell" or "TruffleWorm")
+                selected.ItemId is "BloodySpine" or "Abeemination" or "MechanicalEye" or "MechanicalWorm" or "MechanicalSkull" or "LihzahrdPowerCell" or "TruffleWorm" or "EmpressButterfly")
             {
                 _main?.SpawnManager?.SpawnBossNearPlayer(comBossId!);
                 Inventory.RemoveItem(Inventory.SelectedIndex, 1);
@@ -1330,6 +1344,7 @@ public partial class Player : CharacterBody3D, IDamageable
             "OpticStaff" => "MiniTwin",
             "PygmyStaff" => "Pygmy",
             "TempestStaff" => "Sharknado",
+            "EmpressBlade" => "Terraprisma",
             _ => "BabySlime",
         };
         var minion = new SummonMinion
@@ -1575,6 +1590,8 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             "BubbleGun" => ("Projectile_410", 1, 0.055f, 12f),
             "RazorbladeTyphoon" => ("Projectile_409", 3, 0.04f, 14f),
+            "FairyQueenMagicItem" => ("Projectile_931", 1, 0.045f, 8f),
+            "SparkleGuitar" => ("Projectile_856", 1, 0.045f, 8f),
             _ => ("", 1, 0.03f, 8f),
         };
         var bolt = new MagicProjectile
@@ -1639,6 +1656,54 @@ public partial class Player : CharacterBody3D, IDamageable
                 OwnerPlayer = this,
             };
             _main.AddChild(arrow);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Eventide (FairyQueenRangedItem 4953): fires a five-arrow fan for one arrow; the middle
+    /// arrow is vanilla Projectile 932 FairyQueenRangedItemShot with double damage and pierce 5.
+    /// </summary>
+    private bool TryFireEventide(int bowDamage)
+    {
+        if (_camera3D == null || _main == null) return false;
+        if (!ConsumeArrow()) return false;
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        Vector3 spreadAxis = _camera3D.GlobalBasis.Y.Normalized();
+        if (spreadAxis.LengthSquared() < 0.001f) spreadAxis = Vector3.Up;
+        float[] angles = [-0.22f, -0.11f, 0f, 0.11f, 0.22f];
+        for (int i = 0; i < angles.Length; i++)
+        {
+            Vector3 dir = forward.Rotated(spreadAxis, angles[i]).Normalized();
+            if (i == 2)
+            {
+                var special = new MagicProjectile
+                {
+                    Position = _camera3D.GlobalPosition + dir * 0.8f,
+                    Velocity = dir * 30f,
+                    Damage = ComputeRangedDamage((bowDamage + 5) * 2, RollCritical(RangedCritChance)),
+                    PierceRemaining = 5,
+                    BoltColor = new Color(1f, 0.72f, 0.95f),
+                    Kind = DamageType.Ranged,
+                    OwnerPlayer = this,
+                    SpriteName = "Projectile_932",
+                    SpriteFrames = 1,
+                    SpritePixelWorldSize = 0.05f,
+                    SpriteFps = 8f,
+                };
+                _main.AddChild(special);
+            }
+            else
+            {
+                var arrow = new ArrowProjectile
+                {
+                    Position = _camera3D.GlobalPosition + dir * 0.8f,
+                    Velocity = dir * 26f,
+                    Damage = ComputeRangedDamage(bowDamage + 5, RollCritical(RangedCritChance)),
+                    OwnerPlayer = this,
+                };
+                _main.AddChild(arrow);
+            }
         }
         return true;
     }
@@ -1844,6 +1909,8 @@ public partial class Player : CharacterBody3D, IDamageable
         "HiveWand" => (6, new Color(1.0f, 0.75f, 0.20f), 1, 22f),
         "BubbleGun" => (5, new Color(0.35f, 0.85f, 1.0f), 1, 20f),
         "RazorbladeTyphoon" => (20, new Color(0.35f, 0.90f, 0.95f), 3, 22f),
+        "FairyQueenMagicItem" => (23, new Color(1.0f, 0.55f, 0.95f), 3, 22f),
+        "SparkleGuitar" => (12, new Color(1.0f, 0.42f, 0.85f), 2, 20f),
         _ => (-1, Colors.White, 0, 0f),
     };
 

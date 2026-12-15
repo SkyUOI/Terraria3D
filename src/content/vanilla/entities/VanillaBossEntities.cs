@@ -139,6 +139,20 @@ internal static class VanillaBossEntities
             MinSpawnDepth: 0,
             MaxSpawnDepth: 400,
             MaxSpawnCount: 1));
+        mod.AddEntity("EmpressOfLight", new EntityType(
+            DisplayName: "Empress of Light",
+            Category: EntityCategory.Boss,
+            BaseHealth: 70000,
+            Defense: 50,
+            MoveSpeed: 6.5f,
+            KnockbackResistance: 1.0f,
+            IsFlying: true,
+            ContactDamage: 80,
+            AggroRange: 120.0f,
+            SpawnBiomes: ["Forest", "Desert", "Snow", "Jungle", "Corruption", "Crimson", "Hallow"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 400,
+            MaxSpawnCount: 1));
         mod.AddEntity("Creeper", new EntityType(
             DisplayName: "Creeper",
             Category: EntityCategory.Enemy,

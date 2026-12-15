@@ -484,6 +484,22 @@ public static class ItemArt
         ["EelWhip"] = 5478,
         ["Kraken"] = 3291,
         ["FlaironFlail"] = 5526,
+        ["EmpressButterfly"] = 4961,
+        ["FairyQueenBossBag"] = 4782,
+        ["FairyQueenTrophy"] = 4783,
+        ["FairyQueenMask"] = 4784,
+        ["FairyQueenMasterTrophy"] = 4949,
+        ["FairyQueenPetItem"] = 4811,
+        ["HallowBossDye"] = 4778,
+        ["RainbowWings"] = 4823,
+        ["EmpressFlightBooster"] = 4989,
+        ["PiercingStarlight"] = 4923,
+        ["FairyQueenMagicItem"] = 4952,
+        ["FairyQueenRangedItem"] = 4953,
+        ["RainbowWhip"] = 4914,
+        ["SparkleGuitar"] = 4715,
+        ["EmpressBlade"] = 5005,
+        ["RainbowCursor"] = 5075,
     };
 
     public static Texture2D? Icon(string id)

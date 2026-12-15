@@ -16,6 +16,8 @@ internal static class VanillaBossItems
         {
             mod.AddItem(summonId, new ItemType(summonId, ItemCategory.Consumable, 20, IsConsumable: true));
         }
+        // Prismatic Lacewing (Empress of Light summon): captured critter stack size 999.
+        mod.AddItem("EmpressButterfly", new ItemType("EmpressButterfly", ItemCategory.Consumable, 999, IsConsumable: true));
         foreach (string materialId in new[]
         {
             "CrimtaneOre", "DemoniteOre", "ShadowScale", "TissueSample", "HallowedBar",
@@ -25,6 +27,7 @@ internal static class VanillaBossItems
             "BrainMask", "BeeMask", "TwinMask", "DestroyerMask", "SkeletronPrimeMask", "PlanteraMask",
             "GolemMask", "BossMaskCultist", "EyeMask", "EaterMask", "SkeletronMask", "FleshMask",
             "KingSlimeMask", "BossMaskMoonlord", "DukeFishronMask", "DukeFishronTrophy",
+            "FairyQueenMask", "FairyQueenTrophy",
             "KingSlimeTrophy", "EyeofCthulhuTrophy", "EaterofWorldsTrophy", "BrainofCthulhuTrophy",
             "QueenBeeTrophy", "SkeletronTrophy", "WallofFleshTrophy", "DestroyerTrophy",
             "RetinazerTrophy", "SpazmatismTrophy", "SkeletronPrimeTrophy", "PlanteraTrophy",
@@ -52,11 +55,13 @@ internal static class VanillaBossItems
             "SlimeHook", "SorcererEmblem", "WarriorEmblem", "RangerEmblem", "SummonerEmblem",
             "GravityGlobe", "SuspiciousLookingTentacle", "LongRainbowTrailWings", "MeowmereMinecart",
             "FishronWings", "ShrimpyTruffle",
+            "RainbowWings", "EmpressFlightBooster", "RainbowCursor",
         })
         {
             mod.AddItem(accessoryId, new ItemType(accessoryId, ItemCategory.Accessory, 1));
         }
         mod.AddItem("Nectar", new ItemType("Nectar", ItemCategory.Consumable, 30, IsConsumable: true, HealthBonus: 0));
+        mod.AddItem("HallowBossDye", new ItemType("HallowBossDye", ItemCategory.Consumable, 99, IsConsumable: true));
         mod.AddItem("BottledHoney", new ItemType("Bottled Honey", ItemCategory.Consumable, 30, IsConsumable: true, HealthBonus: 20, Tooltip: "Restores 20 life"));
         mod.AddItem("LunarCraftingStation", new ItemType("Lunar Crafting Station", ItemCategory.Block, 99));
         mod.AddItem("MythrilAnvil", new ItemType("Mythril Anvil", ItemCategory.Block, 99));
@@ -83,6 +88,8 @@ internal static class VanillaBossItems
             ("MoonlordTurretStaff", 100), ("MoonLordWhip", 110), ("PortalGun", 0),
             ("FlaironFlail", 66), ("Tsunami", 53), ("RazorbladeTyphoon", 85), ("TempestStaff", 50),
             ("EelWhip", 150), ("Kraken", 120), ("BubbleGun", 70),
+            ("PiercingStarlight", 80), ("FairyQueenMagicItem", 50), ("FairyQueenRangedItem", 50),
+            ("RainbowWhip", 170), ("SparkleGuitar", 85), ("EmpressBlade", 90),
         })
         {
             bool tool = weaponId == "TheAxe";
@@ -94,7 +101,7 @@ internal static class VanillaBossItems
             "KingSlimeBossBag", "EyeOfCthulhuBossBag", "EaterOfWorldsBossBag", "BrainOfCthulhuBossBag",
             "QueenBeeBossBag", "SkeletronBossBag", "WallOfFleshBossBag", "DestroyerBossBag",
             "TwinsBossBag", "SkeletronPrimeBossBag", "PlanteraBossBag", "GolemBossBag",
-            "CultistBossBag", "MoonLordBossBag", "FishronBossBag",
+            "CultistBossBag", "MoonLordBossBag", "FishronBossBag", "FairyQueenBossBag",
         })
         {
             mod.AddItem(bagId, new ItemType(bagId, ItemCategory.Consumable, 20, IsConsumable: true));
@@ -110,6 +117,7 @@ internal static class VanillaBossItems
             "QueenBeePetItem", "SkeletronPetItem", "WallOfFleshGoatMountItem", "TwinsPetItem",
             "DestroyerPetItem", "SkeletronPrimePetItem", "PlanteraPetItem", "GolemPetItem",
             "LunaticCultistPetItem", "MoonLordPetItem", "DukeFishronMasterTrophy", "DukeFishronPetItem",
+            "FairyQueenMasterTrophy", "FairyQueenPetItem",
         })
         {
             mod.AddItem(relicOrPet, new ItemType(relicOrPet, ItemCategory.Material, 1));

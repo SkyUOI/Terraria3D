@@ -61,6 +61,7 @@ public partial class MainGameUi
         ["WellFed1"] = (26, "WellFed"),
         ["WellFed2"] = (206, "WellFed2"),
         ["Slow"] = (32, "Slow"),
+        ["Frozen"] = (47, "Frozen"),
         ["BrokenArmor"] = (36, "BrokenArmor"),
     };
 
@@ -285,6 +286,7 @@ public partial class MainGameUi
             "DukeFishron" => "NPCs.NPCName.DukeFishron",
             "EmpressOfLight" => "NPCs.NPCName.HallowBoss",
             "QueenSlime" => "NPCs.NPCName.QueenSlimeBoss",
+            "Deerclops" => "NPCs.NPCName.Deerclops",
             "SolarPillar" => "NPCs.NPCName.LunarTowerSolar",
             "VortexPillar" => "NPCs.NPCName.LunarTowerVortex",
             "NebulaPillar" => "NPCs.NPCName.LunarTowerNebula",

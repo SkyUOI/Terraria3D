@@ -45,26 +45,54 @@ public partial class GunProjectile : Node3D
         }
         else
         {
-            // SDMG bullet: glowing capsule tracer aligned along the firing direction.
-            AddChild(new MeshInstance3D
+            bool builtSprite = false;
+            if (!string.IsNullOrEmpty(SpriteName))
             {
-                Name = "BulletMesh",
-                RotationDegrees = new Vector3(90f, 0f, 0f),
-                Mesh = new CapsuleMesh { Radius = 0.065f, Height = 0.85f },
-                MaterialOverride = new StandardMaterial3D
+                var frames = Hd2dSprite.GetOrBuildSheet(SpriteName, Mathf.Max(1, SpriteFrames));
+                if (frames.Length > 0)
                 {
-                    AlbedoColor = BoltColor,
-                    EmissionEnabled = true,
-                    Emission = BoltColor,
-                    EmissionEnergyMultiplier = 3.2f,
-                    Roughness = 0.15f,
-                },
-            });
-            if (Velocity.LengthSquared() > 0.001f)
+                    int count = Mathf.Min(frames.Length, Mathf.Max(1, SpriteFrames));
+                    AddChild(new Hd2dSprite
+                    {
+                        Name = "BulletSprite",
+                        SpriteName = SpriteName,
+                        TotalFrames = count,
+                        SheetColumns = 1,
+                        SheetRows = Mathf.Max(1, SpriteFrames),
+                        IdleFrame = 0,
+                        WalkStartFrame = 0,
+                        WalkFrameCount = count > 1 ? count : 0,
+                        AnimationFps = SpriteFps,
+                        PixelWorldSize = SpritePixelWorldSize,
+                        BottomOffsetY = -frames[0].Height * SpritePixelWorldSize * 0.5f,
+                        AlwaysAnimate = count > 1,
+                    });
+                    builtSprite = true;
+                }
+            }
+            if (!builtSprite)
             {
-                Vector3 dir = Velocity.Normalized();
-                Vector3 up = Mathf.Abs(dir.Dot(Vector3.Up)) > 0.98f ? Vector3.Right : Vector3.Up;
-                GlobalTransform = new Transform3D(Basis.LookingAt(dir, up), GlobalPosition);
+                // SDMG bullet: glowing capsule tracer aligned along the firing direction.
+                AddChild(new MeshInstance3D
+                {
+                    Name = "BulletMesh",
+                    RotationDegrees = new Vector3(90f, 0f, 0f),
+                    Mesh = new CapsuleMesh { Radius = 0.065f, Height = 0.85f },
+                    MaterialOverride = new StandardMaterial3D
+                    {
+                        AlbedoColor = BoltColor,
+                        EmissionEnabled = true,
+                        Emission = BoltColor,
+                        EmissionEnergyMultiplier = 3.2f,
+                        Roughness = 0.15f,
+                    },
+                });
+                if (Velocity.LengthSquared() > 0.001f)
+                {
+                    Vector3 dir = Velocity.Normalized();
+                    Vector3 up = Mathf.Abs(dir.Dot(Vector3.Up)) > 0.98f ? Vector3.Right : Vector3.Up;
+                    GlobalTransform = new Transform3D(Basis.LookingAt(dir, up), GlobalPosition);
+                }
             }
         }
         _light = new OmniLight3D

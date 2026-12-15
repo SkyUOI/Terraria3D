@@ -203,6 +203,8 @@ public static class PlayerAppearance
             "HallowedHelmet" => "Armor_Head_41",
             "SolarFlareHelmet" => "Armor_Head_171",
             "CrystalNinjaHelmet" => "Armor_Head_261",
+            "Eyebrella" => "Armor_Head_275",
+            "DizzyHat" => "Armor_Head_280",
             "VortexHelmet" => "Armor_Head_169",
             "NebulaHelmet" => "Armor_Head_170",
             "StardustHelmet" => "Armor_Head_189",

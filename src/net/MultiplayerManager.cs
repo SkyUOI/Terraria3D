@@ -793,22 +793,45 @@ public partial class MultiplayerManager : Node
         if (IsHosting || netId <= 0) return;
         if (_bossProjectileProxies.TryGetValue(netId, out var existing) && GodotObject.IsInstanceValid(existing))
             return;
-        var proxy = new BossHazardProjectile
+        string resolvedSprite = spriteName ?? string.Empty;
+        string? deerKind = resolvedSprite switch
         {
-            Name = $"NetBossHazard_{netId}",
-            NetId = netId,
-            IsNetworkProxy = true,
-            Velocity = velocity,
-            BoltColor = color,
-            Damage = damage,
-            Radius = radius,
-            LifeSeconds = lifeSeconds,
-            TargetPlayer = null,
-            SpriteName = spriteName ?? string.Empty,
-            SpriteFrames = spriteFrames,
-            SpritePixelWorldSize = spritePixel,
-            SpriteFps = spriteFps,
+            "Projectile_961" => "IceSpike",
+            "Projectile_962" => "IceChunk",
+            "Projectile_965" => "ShadowHand",
+            _ => null,
         };
+        BossHazardProjectile proxy = deerKind != null
+            ? new DeerclopsBossProjectile
+            {
+                Name = $"NetDeerclopsHazard_{netId}",
+                Kind = deerKind,
+                NetId = netId,
+                IsNetworkProxy = true,
+                Velocity = velocity,
+                Damage = damage,
+                Radius = radius,
+                LifeSeconds = lifeSeconds,
+                TargetPlayer = null,
+                SpriteName = resolvedSprite,
+                SpriteFrames = spriteFrames,
+            }
+            : new BossHazardProjectile
+            {
+                Name = $"NetBossHazard_{netId}",
+                NetId = netId,
+                IsNetworkProxy = true,
+                Velocity = velocity,
+                BoltColor = color,
+                Damage = damage,
+                Radius = radius,
+                LifeSeconds = lifeSeconds,
+                TargetPlayer = null,
+                SpriteName = resolvedSprite,
+                SpriteFrames = spriteFrames,
+                SpritePixelWorldSize = spritePixel,
+                SpriteFps = spriteFps,
+            };
         var parent = (Node?)MainScene ?? this;
         parent.AddChild(proxy);
         proxy.GlobalPosition = pos;
@@ -961,7 +984,7 @@ public partial class MultiplayerManager : Node
     {
         if (IsClient || MainScene == null) return null;
         ownerPeerId = Math.Max(1L, ownerPeerId);
-        kind = kind == "RainbowCrystal" ? "RainbowCrystal" : "LunarPortal";
+        kind = PlayerSentry.NormalizeKind(kind);
         damage = Math.Max(1, damage);
         maxSlots = Mathf.Clamp(maxSlots, 1, 16);
         PruneHostSentries();
@@ -989,7 +1012,7 @@ public partial class MultiplayerManager : Node
         long netId = ++_nextNetId;
         var sentry = new PlayerSentry
         {
-            Name = kind == "RainbowCrystal" ? "RainbowCrystalSentry" : "LunarPortalSentry",
+            Name = PlayerSentry.NodeNameForKind(kind),
             OwnerPlayer = ownerPeerId == 1 ? MainScene.Player : null,
             OwnerPeerId = ownerPeerId,
             NetId = netId,
@@ -1032,10 +1055,10 @@ public partial class MultiplayerManager : Node
         if (IsHosting || netId <= 0 || MainScene == null) return;
         if (_sentryProxies.TryGetValue(netId, out var existing) && GodotObject.IsInstanceValid(existing))
             return;
-        kind = kind == "RainbowCrystal" ? "RainbowCrystal" : "LunarPortal";
+        kind = PlayerSentry.NormalizeKind(kind);
         var proxy = new PlayerSentry
         {
-            Name = kind == "RainbowCrystal" ? "RainbowCrystalSentry" : "LunarPortalSentry",
+            Name = PlayerSentry.NodeNameForKind(kind),
             OwnerPeerId = ownerPeerId,
             NetId = netId,
             SentryKind = kind,

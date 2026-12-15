@@ -90,6 +90,7 @@ public partial class Player : CharacterBody3D, IDamageable
     public float UseCooldownRemaining => _useCooldown;
     public float LastSwingDuration => _swingDuration;
     public int SelectedItemBaseDamage => Inventory.SelectedItem?.Type?.Damage ?? 0;
+    public int SelectedItemCritBonus => Inventory.SelectedItem?.Type?.CritBonus ?? 0;
     private float _walkAnimClock;
     private int _lastWalkFrame = -1;
     private bool _canDoubleJump;
@@ -162,7 +163,7 @@ public partial class Player : CharacterBody3D, IDamageable
             SpawnPlayerMinion(selected.ItemId, ComputeSummonDamage(baseDamage));
             return;
         }
-        if (selected.ItemId is "MoonlordTurretStaff" or "RainbowCrystalStaff")
+        if (selected.ItemId is "MoonlordTurretStaff" or "RainbowCrystalStaff" or "HoundiusShootius")
         {
             SpawnPlayerSentry(selected.ItemId, ComputeSummonDamage(baseDamage));
             SoundManager.PlayMagic();
@@ -197,14 +198,18 @@ public partial class Player : CharacterBody3D, IDamageable
                 "FairyQueenRangedItem" => 0.28f,
                 "SparkleGuitar" => 0.20f,
                 "EmpressBlade" => 0.36f,
+                "PewMaticHorn" => 0.25f,
+                "WeatherPain" => 0.75f,
+                "LucyTheAxe" => 0.25f,
                 _ => 0.28f,
             };
             bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar";
             _useCooldown = Math.Max(rapidWeapon ? 0.08f : 0.12f,
                 baseCooldown / Math.Max(0.25f, 1f + prefixSpeed));
 
-            // Endgame guns: SDMG consumes bullet ammo, Celebration Mk2 fires explosive rockets.
-            if (selected.ItemId is "SDMG" or "Celeb2")
+            // Ranged guns: SDMG consumes bullet ammo, Celebration Mk2 fires explosive rockets,
+            // Pew-matic Horn converts bullets into Projectile 968 shots.
+            if (selected.ItemId is "SDMG" or "Celeb2" or "PewMaticHorn")
             {
                 if (TryFireGun(selected.ItemId, baseDamage)) SoundManager.PlayBow();
                 return;
@@ -284,7 +289,8 @@ public partial class Player : CharacterBody3D, IDamageable
                 var collider = result["collider"].As<Node>();
                 if (collider is not entities.npcs.Npc && collider is IDamageable target && target != this && !target.IsDead)
                 {
-                    int damage = isWhip ? ComputeSummonDamage(baseDamage) : ComputeMeleeDamage(baseDamage);
+                    int damage = isWhip ? ComputeSummonDamage(baseDamage)
+                        : ComputeMeleeDamage(baseDamage, RollCritical(type.CritBonus));
                     Vector3 knockbackDir = (target.GlobalPosition - GlobalPosition).Normalized();
                     DamageType dmgKind = isWhip ? DamageType.Summon : DamageType.Melee;
 
@@ -429,6 +435,16 @@ public partial class Player : CharacterBody3D, IDamageable
                 if (IsInHallowZone())
                 {
                     _main?.SpawnManager?.SpawnBossNearPlayer("QueenSlime");
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                    SoundManager.PlayMagic();
+                }
+                return;
+            }
+            if (selected.ItemId == "DeerThing")
+            {
+                if (IsInSnowZone())
+                {
+                    _main?.SpawnManager?.SpawnBossNearPlayer("Deerclops");
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                     SoundManager.PlayMagic();
                 }
@@ -1342,22 +1358,28 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool FireGrapplingHook() =>
         SpecialEquip != null && SpecialEquip.TryFireHook(_camera3D, _main?.Terrain, Inventory.SelectedItem?.ItemId);
 
-    /// <summary>True when the block-counting biome scan around the player resolves to Hallow.</summary>
-    public bool IsInHallowZone()
+    /// <summary>Block-counting biome resolved around the player's current position.</summary>
+    public string GetPlayerBiome()
     {
-        if (_main?.Terrain == null) return false;
+        if (_main?.Terrain == null) return "Forest";
         try
         {
             using var tool = _main.Terrain.GetVoxelTool();
-            if (tool == null) return false;
+            if (tool == null) return "Forest";
             var voxel = (Vector3I)_main.Terrain.ToLocal(GlobalPosition).Floor();
-            return BiomeDetector.GetBiome(voxel, tool) == "Hallow";
+            return BiomeDetector.GetBiome(voxel, tool);
         }
         catch
         {
-            return false;
+            return "Forest";
         }
     }
+
+    /// <summary>True when the block-counting biome scan around the player resolves to Hallow.</summary>
+    public bool IsInHallowZone() => GetPlayerBiome() == "Hallow";
+
+    /// <summary>True when the block-counting biome scan around the player resolves to Snow.</summary>
+    public bool IsInSnowZone() => GetPlayerBiome() == "Snow";
 
     private void ThrowGelBalloon()
     {
@@ -1526,6 +1548,9 @@ public partial class Player : CharacterBody3D, IDamageable
                 new Color(1.0f, 0.86f, 0.35f), 10, 2.5f, 2.0f),
             "Celeb2" => ("rocket", 0.5f, 22f, "Projectile_714", 7, 0.03f, 14f, 2.8f,
                 new Color(1.0f, 0.58f, 0.22f), 0, 6.0f, 4.0f),
+            // Vanilla Pew-matic Horn: useAmmo Bullet, shoot 968, shootSpeed 14, knockBack 1.
+            "PewMaticHorn" => ("bullet", 0f, 26.25f, "Projectile_968", 24, 0.03125f, 30f, 0f,
+                new Color(0.95f, 0.86f, 0.55f), 0, 1.0f, 1.6f),
             _ => ("", 0f, 0f, "", 1, 0.03f, 8f, 0f, Colors.White, 0, 3.5f, 2.0f),
         };
         if (ammoKind.Length == 0) return false;
@@ -1538,7 +1563,12 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         var projectile = new GunProjectile
         {
-            Name = itemId == "SDMG" ? "SDMGBullet" : "CelebrationRocket",
+            Name = itemId switch
+            {
+                "SDMG" => "SDMGBullet",
+                "PewMaticHorn" => "PewMaticHornShot",
+                _ => "CelebrationRocket",
+            },
             Position = _camera3D.GlobalPosition + forward * 0.9f,
             Velocity = forward * speed,
             Damage = ComputeRangedDamage(baseDamage + ammoDamage, RollCritical(RangedCritChance + critBonus)),
@@ -1649,6 +1679,7 @@ public partial class Player : CharacterBody3D, IDamageable
             "RazorbladeTyphoon" => ("Projectile_409", 3, 0.04f, 14f),
             "FairyQueenMagicItem" => ("Projectile_931", 1, 0.045f, 8f),
             "SparkleGuitar" => ("Projectile_856", 1, 0.045f, 8f),
+            "WeatherPain" => ("Projectile_969", 8, 0.03125f, 12f),
             _ => ("", 1, 0.03f, 8f),
         };
         var bolt = new MagicProjectile
@@ -1665,6 +1696,18 @@ public partial class Player : CharacterBody3D, IDamageable
             SpritePixelWorldSize = pixel,
             SpriteFps = fps,
         };
+        if (itemId == "WeatherPain")
+        {
+            // Vanilla Projectile 969: homes within 400 px at 8 px/tick, 15 pierce,
+            // ignores 10 defense, 25-tick static NPC immunity, 570-tick lifetime.
+            bolt.LifeSeconds = 570f / 60f;
+            bolt.HomingRange = 400f * 0.03125f;
+            bolt.HomingSpeed = 8f * 0.03125f * 60f;
+            bolt.HomingTurn = 0.075f;
+            bolt.RepeatHitCooldownSeconds = 25f / 60f;
+            bolt.ArmorPenetration = 10;
+            bolt.CollisionRadius = 0.8f;
+        }
         _main.AddChild(bolt);
         return true;
     }
@@ -1969,6 +2012,8 @@ public partial class Player : CharacterBody3D, IDamageable
         "RazorbladeTyphoon" => (20, new Color(0.35f, 0.90f, 0.95f), 3, 22f),
         "FairyQueenMagicItem" => (23, new Color(1.0f, 0.55f, 0.95f), 3, 22f),
         "SparkleGuitar" => (12, new Color(1.0f, 0.42f, 0.85f), 2, 20f),
+        // Vanilla Weather Pain: mana 30, shootSpeed 1, shoot 969 (armorPierce handled by MagicProjectile).
+        "WeatherPain" => (30, new Color(0.72f, 0.78f, 0.9f), 15, 1f * 0.03125f * 60f),
         _ => (-1, Colors.White, 0, 0f),
     };
 
@@ -2070,10 +2115,15 @@ public partial class Player : CharacterBody3D, IDamageable
 
     private PlayerSentry? SpawnPlayerSentryInternal(string itemId, int damage, Vector3? position)
     {
-        if (itemId is not ("MoonlordTurretStaff" or "RainbowCrystalStaff")) return null;
+        if (itemId is not ("MoonlordTurretStaff" or "RainbowCrystalStaff" or "HoundiusShootius")) return null;
         var main = _main ?? GetTree()?.CurrentScene as Main;
         if (main == null) return null;
-        string kind = itemId == "RainbowCrystalStaff" ? "RainbowCrystal" : "LunarPortal";
+        string kind = itemId switch
+        {
+            "RainbowCrystalStaff" => "RainbowCrystal",
+            "HoundiusShootius" => "HoundiusShootius",
+            _ => "LunarPortal",
+        };
         int normalizedDamage = Math.Max(1, damage);
         Vector3 spawnPosition = position ?? FindSentrySpawnPosition();
         if (main.Network?.SessionActive == true)
@@ -2089,7 +2139,12 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         var sentry = new PlayerSentry
         {
-            Name = kind == "RainbowCrystal" ? "RainbowCrystalSentry" : "LunarPortalSentry",
+            Name = kind switch
+            {
+                "RainbowCrystal" => "RainbowCrystalSentry",
+                "HoundiusShootius" => "HoundiusShootiusSentry",
+                _ => "LunarPortalSentry",
+            },
             OwnerPlayer = this,
             OwnerPeerId = 1,
             SentryKind = kind,
@@ -2448,10 +2503,58 @@ public partial class Player : CharacterBody3D, IDamageable
                 }
             }
             UpdateVolatileGelatin(dt);
+            UpdateBoneHelm(dt);
         }
 
         UpdateHeldItemVisual(dt);
         UpdateThirdPersonWalkAnim(dt);
+    }
+
+    private float _boneHelmCooldownTicks;
+    public int BoneHelmShadowHandsSpawned { get; private set; }
+
+    private void UpdateBoneHelm(float dt)
+    {
+        if (!Equipment.HasAccessory("BoneHelm"))
+        {
+            _boneHelmCooldownTicks = 0f;
+            return;
+        }
+        _boneHelmCooldownTicks = Mathf.Max(0f, _boneHelmCooldownTicks - dt * 60f);
+        if (_boneHelmCooldownTicks > 0f) return;
+        // Vanilla SpawnHallucination sets cooldown Main.rand.Next(20, 101) ticks before
+        // checking targets, so empty attempts still consume the roll.
+        _boneHelmCooldownTicks = GD.RandRange(20, 100);
+        if (_main == null) return;
+        Entity? target = null;
+        float bestDistance = 500f * 0.03125f;
+        foreach (var entity in PlayerSentry.EnumerateHostiles(this, this))
+        {
+            float distance = entity.GlobalPosition.DistanceTo(GlobalPosition);
+            if (distance <= bestDistance && distance > 0.1f)
+            {
+                bestDistance = distance;
+                target = entity;
+            }
+        }
+        if (target == null) return;
+        Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.7f;
+        float side = GD.RandRange(0, 1) == 0 ? 1f : -1f;
+        float angle = (float)GD.RandRange(-0.35, 0.35);
+        Vector3 offsetDir = Vector3.Right.Rotated(Vector3.Up, angle) * side;
+        var hand = new BoneHelmShadowHand
+        {
+            Name = "BoneHelmShadowHand",
+            OwnerPlayer = this,
+            SpawnPosition = targetCenter + offsetDir * 3.2f,
+            TargetPoint = targetCenter,
+            Damage = 18,
+            PierceRemaining = 3,
+            ArmorPenetration = 20,
+        };
+        _main.AddChild(hand);
+        hand.GlobalPosition = hand.SpawnPosition;
+        BoneHelmShadowHandsSpawned++;
     }
 
     private float _volatileGelatinTicks;

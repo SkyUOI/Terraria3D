@@ -9,6 +9,8 @@ namespace Terraria3D.items;
 /// - Grappling Hook (raycast latch + 3D chain beam + smooth reel pull)
 /// - Slime Mount (bouncy blue mount model beneath player + high jump)
 /// - Shadow Orb Light Pet (glowing floating light orb following player)
+/// - Radio Thing (DontStarveShaderItem): vanilla monolith screen filter approximated as a
+///   sepia-multiply viewport overlay while the item is equipped in an accessory slot
 /// </summary>
 public partial class SpecialEquipmentController : Node3D
 {
@@ -27,6 +29,10 @@ public partial class SpecialEquipmentController : Node3D
     // Light Pet state
     private Node3D _lightPetNode = null!;
     private float _petClock;
+
+    // Radio Thing (vanilla monolith 733 shader) viewport overlay.
+    private CanvasLayer? _radioOverlay;
+    public bool RadioThingEffectActive => _radioOverlay?.Visible == true;
 
     public override void _Ready()
     {
@@ -87,6 +93,27 @@ public partial class SpecialEquipmentController : Node3D
             ShadowEnabled = false,
         });
         AddChild(_lightPetNode);
+
+        // 4. Radio Thing (DontStarveShaderItem) sepia screen filter.
+        _radioOverlay = new CanvasLayer
+        {
+            Name = "RadioThingOverlay",
+            Layer = 2,
+            Visible = false,
+        };
+        var filter = new ColorRect
+        {
+            Name = "RadioThingFilter",
+            Color = new Color(0.78f, 0.68f, 0.54f, 1f),
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        filter.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        filter.Material = new CanvasItemMaterial
+        {
+            BlendMode = CanvasItemMaterial.BlendModeEnum.Mul,
+        };
+        _radioOverlay.AddChild(filter);
+        AddChild(_radioOverlay);
     }
 
     public bool TryFireHook(Camera3D camera, VoxelTerrain? terrain, string? selectedItemId = null)
@@ -195,6 +222,9 @@ public partial class SpecialEquipmentController : Node3D
         // 2. Update Slime Mount visual
         if (IsMounted)
             _slimeMountMesh.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.72f;
+
+        if (_radioOverlay != null)
+            _radioOverlay.Visible = Player.Equipment.HasAccessory("DontStarveShaderItem");
 
         // 3. Update Shadow Orb Light Pet
         bool hasLightPet = HasItemOrEquip(Player.Equipment.LightPet, "ShadowOrb");

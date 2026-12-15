@@ -230,6 +230,19 @@ public static class BossCatalog
             ],
             BagItem: "FishronBossBag", RelicItem: "DukeFishronMasterTrophy", PetItem: "DukeFishronPetItem"),
 
+        // Deerclops (NPC 668): Classic 7,000 HP / 10 defense / 20 contact damage.
+        // Expert life x0.85, Master life x0.85 (ScaleStats_ByDifficulty_Tweaks); no damage tweak.
+        ["Deerclops"] = new BossDefinition(
+            "Deerclops", "NPC_668", 25, 0.023f, 2.0f, true,
+            BaseHealth: 7000, Defense: 10, ContactDamage: 20, MoveSpeed: 5.2f,
+            ExpertLifeTweak: 0.85f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 1.0f,
+            BossHeadIndex: 39,
+            Phases:
+            [
+                new BossPhase("Phase 1 - Snow Terror", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "DeerclopsBossBag", RelicItem: "DeerclopsMasterTrophy", PetItem: "DeerclopsPetItem"),
+
         // Queen Slime (NPC 657): Classic 18,000 HP / 26 defense / 60 contact damage.
         // Expert life x0.80, Master life x0.85 (ScaleStats_ByDifficulty_Tweaks); no damage tweak.
         ["QueenSlime"] = new BossDefinition(
@@ -358,6 +371,7 @@ public static class BossCatalog
         ["DukeFishron"] = new("FishronBossBag", "DukeFishronMasterTrophy", "DukeFishronPetItem"),
         ["EmpressOfLight"] = new("FairyQueenBossBag", "FairyQueenMasterTrophy", "FairyQueenPetItem"),
         ["QueenSlime"] = new("QueenSlimeBossBag", "QueenSlimeMasterTrophy", "QueenSlimePetItem"),
+        ["Deerclops"] = new("DeerclopsBossBag", "DeerclopsMasterTrophy", "DeerclopsPetItem"),
     };
 
     private static readonly Dictionary<string, string> SummonItems = new()
@@ -378,6 +392,7 @@ public static class BossCatalog
         ["TruffleWorm"] = "DukeFishron",
         ["EmpressButterfly"] = "EmpressOfLight",
         ["QueenSlimeCrystal"] = "QueenSlime",
+        ["DeerThing"] = "Deerclops",
     };
 
     public static bool TryGet(string typeId, out BossDefinition def) => Defs.TryGetValue(typeId, out def!);
@@ -586,6 +601,16 @@ public static class BossCatalog
                 Chance(20, "RainbowCursor");
                 string[] empressBagWeapons = ["PiercingStarlight", "FairyQueenMagicItem", "FairyQueenRangedItem", "RainbowWhip"];
                 GiveOne(empressBagWeapons[GD.RandRange(0, empressBagWeapons.Length - 1)]);
+                break;
+            case "DeerclopsBossBag":
+                GiveOne("BoneHelm");
+                Chance(7, "DeerclopsMask");
+                Chance(14, "DizzyHat");
+                Chance(3, "ChesterPetItem");
+                Chance(3, "Eyebrella");
+                Chance(3, "DontStarveShaderItem");
+                string[] deerclopsWeapons = ["PewMaticHorn", "WeatherPain", "HoundiusShootius", "LucyTheAxe"];
+                GiveOne(deerclopsWeapons[GD.RandRange(0, deerclopsWeapons.Length - 1)]);
                 break;
             case "QueenSlimeBossBag":
                 GiveOne("VolatileGelatin");

@@ -11,7 +11,7 @@ internal static class VanillaBossItems
         foreach (string summonId in new[]
         {
             "BloodySpine", "Abeemination", "MechanicalEye", "MechanicalWorm", "MechanicalSkull",
-            "PlanterasBulb", "LihzahrdPowerCell", "TruffleWorm", "QueenSlimeCrystal",
+            "PlanterasBulb", "LihzahrdPowerCell", "TruffleWorm", "QueenSlimeCrystal", "DeerThing",
         })
         {
             mod.AddItem(summonId, new ItemType(summonId, ItemCategory.Consumable, 20, IsConsumable: true));
@@ -29,6 +29,7 @@ internal static class VanillaBossItems
             "GolemMask", "BossMaskCultist", "EyeMask", "EaterMask", "SkeletronMask", "FleshMask",
             "KingSlimeMask", "BossMaskMoonlord", "DukeFishronMask", "DukeFishronTrophy",
             "FairyQueenMask", "FairyQueenTrophy", "QueenSlimeMask", "QueenSlimeTrophy",
+            "DeerclopsMask", "DeerclopsTrophy", "ChesterPetItem",
             "KingSlimeTrophy", "EyeofCthulhuTrophy", "EaterofWorldsTrophy", "BrainofCthulhuTrophy",
             "QueenBeeTrophy", "SkeletronTrophy", "WallofFleshTrophy", "DestroyerTrophy",
             "RetinazerTrophy", "SpazmatismTrophy", "SkeletronPrimeTrophy", "PlanteraTrophy",
@@ -54,6 +55,8 @@ internal static class VanillaBossItems
             DamageBonus: 0.05f, AmmoSaveChance: 0.10f));
         mod.AddItem("CrystalNinjaLeggings", new ItemType("CrystalNinjaLeggings", ItemCategory.Armor, 1, Defense: 10,
             SpeedBonus: 0.20f));
+        mod.AddItem("Eyebrella", new ItemType("Eyebrella", ItemCategory.Armor, 1, Defense: 0));
+        mod.AddItem("DizzyHat", new ItemType("DizzyHat", ItemCategory.Armor, 1, Defense: 0));
         foreach (string accessoryId in new[]
         {
             "WormScarf", "BrainOfConfusion", "HiveBackpack", "BoneGlove", "DemonHeart", "SporeSac",
@@ -64,6 +67,7 @@ internal static class VanillaBossItems
             "FishronWings", "ShrimpyTruffle",
             "RainbowWings", "EmpressFlightBooster", "RainbowCursor",
             "QueenSlimeMountSaddle", "QueenSlimeHook", "VolatileGelatin",
+            "BoneHelm", "DontStarveShaderItem",
         })
         {
             mod.AddItem(accessoryId, new ItemType(accessoryId, ItemCategory.Accessory, 1));
@@ -98,18 +102,22 @@ internal static class VanillaBossItems
             ("EelWhip", 150), ("Kraken", 120), ("BubbleGun", 70),
             ("PiercingStarlight", 80), ("FairyQueenMagicItem", 50), ("FairyQueenRangedItem", 50),
             ("RainbowWhip", 170), ("SparkleGuitar", 85), ("EmpressBlade", 90), ("Smolstar", 6),
+            ("PewMaticHorn", 20), ("WeatherPain", 13), ("HoundiusShootius", 24),
         })
         {
             bool tool = weaponId == "TheAxe";
             mod.AddItem(weaponId, new ItemType(weaponId, tool ? ItemCategory.Tool : ItemCategory.Weapon,
                 tool ? 1 : (weaponId == "Seedler" || weaponId == "FlowerWhip" ? 1 : 1), Damage: damage));
         }
+        mod.AddItem("LucyTheAxe", new ItemType("LucyTheAxe", ItemCategory.Tool, 1, Damage: 27,
+            CritBonus: 10));
         foreach (string bagId in new[]
         {
             "KingSlimeBossBag", "EyeOfCthulhuBossBag", "EaterOfWorldsBossBag", "BrainOfCthulhuBossBag",
             "QueenBeeBossBag", "SkeletronBossBag", "WallOfFleshBossBag", "DestroyerBossBag",
             "TwinsBossBag", "SkeletronPrimeBossBag", "PlanteraBossBag", "GolemBossBag",
             "CultistBossBag", "MoonLordBossBag", "FishronBossBag", "FairyQueenBossBag", "QueenSlimeBossBag",
+            "DeerclopsBossBag",
         })
         {
             mod.AddItem(bagId, new ItemType(bagId, ItemCategory.Consumable, 20, IsConsumable: true));
@@ -126,6 +134,7 @@ internal static class VanillaBossItems
             "DestroyerPetItem", "SkeletronPrimePetItem", "PlanteraPetItem", "GolemPetItem",
             "LunaticCultistPetItem", "MoonLordPetItem", "DukeFishronMasterTrophy", "DukeFishronPetItem",
             "FairyQueenMasterTrophy", "FairyQueenPetItem", "QueenSlimeMasterTrophy", "QueenSlimePetItem",
+            "DeerclopsMasterTrophy", "DeerclopsPetItem",
         })
         {
             mod.AddItem(relicOrPet, new ItemType(relicOrPet, ItemCategory.Material, 1));

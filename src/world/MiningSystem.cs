@@ -46,6 +46,7 @@ public partial class MiningSystem : Node3D
         "IronAxe" => 45,
         "GoldAxe" => 55,
         "Picksaw" => 125,
+        "LucyTheAxe" => 30,
         _ => 0,
     };
 

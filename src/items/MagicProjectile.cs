@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 using Terraria3D.entities;
@@ -22,10 +23,17 @@ public partial class MagicProjectile : Node3D
     public int SpriteFrames { get; set; } = 1;
     public float SpritePixelWorldSize { get; set; } = 0.03f;
     public float SpriteFps { get; set; } = 8f;
+    public float LifeSeconds { get; set; } = 3.5f;
+    public float HomingRange { get; set; }
+    public float HomingSpeed { get; set; } = 15f;
+    public float HomingTurn { get; set; } = 0.075f;
+    public float RepeatHitCooldownSeconds { get; set; }
+    public int ArmorPenetration { get; set; }
+    public float CollisionRadius { get; set; } = 0.55f;
 
     private float _age;
-    private const float MaxAge = 3.5f;
     private readonly HashSet<ulong> _hitIds = new();
+    private readonly Dictionary<ulong, float> _nextRepeatHit = new();
 
     public override void _Ready()
     {
@@ -85,7 +93,7 @@ public partial class MagicProjectile : Node3D
     {
         float dt = (float)delta;
         _age += dt;
-        if (_age >= MaxAge)
+        if (_age >= LifeSeconds)
         {
             QueueFree();
             return;
@@ -94,11 +102,37 @@ public partial class MagicProjectile : Node3D
         if (GravityScale > 0f)
             Velocity += Vector3.Down * (9.8f * GravityScale * dt);
 
+        if (HomingRange > 0f)
+        {
+            Entity? homingTarget = null;
+            float bestDistance = HomingRange;
+            foreach (var candidate in PlayerSentry.EnumerateHostiles(this, OwnerPlayer))
+            {
+                float d = candidate.GlobalPosition.DistanceTo(GlobalPosition);
+                if (d < bestDistance && d > 0.05f)
+                {
+                    bestDistance = d;
+                    homingTarget = candidate;
+                }
+            }
+            if (homingTarget != null)
+            {
+                Vector3 toTarget = homingTarget.GlobalPosition + Vector3.Up * 0.7f - GlobalPosition;
+                float dist = toTarget.Length();
+                if (dist > 0.75f)
+                {
+                    Vector3 desired = toTarget / dist * HomingSpeed;
+                    float alpha = 1f - Mathf.Pow(1f - Mathf.Clamp(HomingTurn, 0f, 1f), dt * 60f);
+                    Velocity = Velocity.Lerp(desired, Mathf.Clamp(alpha, 0f, 1f));
+                }
+            }
+        }
+
         Vector3 nextPos = GlobalPosition + Velocity * dt;
         var space = GetWorld3D()?.DirectSpaceState;
         if (space != null)
         {
-            var sphere = new SphereShape3D { Radius = 0.55f };
+            var sphere = new SphereShape3D { Radius = CollisionRadius };
             var query = new PhysicsShapeQueryParameters3D
             {
                 Shape = sphere,
@@ -113,12 +147,28 @@ public partial class MagicProjectile : Node3D
                 if (collider is entities.npcs.Npc)
                     continue;
                 ulong id = collider.GetInstanceId();
-                if (!_hitIds.Add(id))
-                    continue;
+                if (RepeatHitCooldownSeconds > 0f)
+                {
+                    if (_nextRepeatHit.TryGetValue(id, out float nextHit) && _age < nextHit)
+                        continue;
+                    _nextRepeatHit[id] = _age + RepeatHitCooldownSeconds;
+                }
+                else
+                {
+                    if (!_hitIds.Add(id))
+                        continue;
+                }
 
                 Vector3 kb = Velocity.LengthSquared() > 0.01f ? Velocity.Normalized() : Vector3.Forward;
-                if (Damage > 0)
-                    target.TakeDamage(Damage, kb, 4.5f, Kind);
+                int appliedDamage = Damage;
+                if (appliedDamage > 0 && ArmorPenetration > 0 && collider is Entity hitEntity &&
+                    hitEntity.Health != null && hitEntity.Health.Defense > 0)
+                {
+                    int ignored = System.Math.Min(ArmorPenetration, hitEntity.Health.Defense);
+                    appliedDamage += (int)System.Math.Ceiling(ignored * 0.5f);
+                }
+                if (appliedDamage > 0)
+                    target.TakeDamage(appliedDamage, kb, 4.5f, Kind);
                 if (Kind == DamageType.Magic && OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
                 {
                     Vector3 hitPos = collider is Node3D node ? node.GlobalPosition + Vector3.Up * 0.8f : nextPos;

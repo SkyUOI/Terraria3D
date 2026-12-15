@@ -96,6 +96,14 @@ internal static class VanillaBuffs
             Effects: new BuffEffect(SpeedMultiplier: -0.5f),
             Cancelable: false));
 
+        // Deerclops ice spikes apply vanilla Frozen (buff 47) for 20 ticks.
+        mod.AddBuff("Frozen", new BuffData(
+            Name: "Frozen",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 1f / 3f,
+            Effects: new BuffEffect(SpeedMultiplier: -1f),
+            Cancelable: false));
+
         mod.AddBuff("PotionSickness", new BuffData(
             Name: "Potion Sickness",
             Category: BuffCategory.Debuff,

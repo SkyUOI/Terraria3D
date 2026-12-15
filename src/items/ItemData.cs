@@ -44,7 +44,8 @@ public record ItemType(
     int MaxTurretsBonus = 0,
     float WhipRangeBonus = 0f,
     float ManaCostReduction = 0f,
-    float AmmoSaveChance = 0f
+    float AmmoSaveChance = 0f,
+    int CritBonus = 0
 );
 
 /// <summary>

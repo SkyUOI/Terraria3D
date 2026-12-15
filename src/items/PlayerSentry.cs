@@ -5,8 +5,9 @@ using Terraria3D.entities;
 namespace Terraria3D.items;
 
 /// <summary>
-/// Vanilla summon sentry: MoonlordTurretStaff's Lunar Portal (Projectile 641) or
-/// RainbowCrystalStaff's Rainbow Crystal (Projectile 643). Sentries use dedicated
+/// Vanilla summon sentry: MoonlordTurretStaff's Lunar Portal (Projectile 641),
+/// RainbowCrystalStaff's Rainbow Crystal (Projectile 643), or HoundiusShootius
+/// (Projectile 966, firing Projectile 967 optic blasts). Sentries use dedicated
 /// sentry slots (base 1 + Stardust Helmet's +1), not minion slots, attack nearby
 /// enemies with Summon damage, and expire after vanilla's 36000-tick (10 minute)
 /// projectile lifetime. In multiplayer the host simulates the authoritative sentry
@@ -17,12 +18,15 @@ public partial class PlayerSentry : Node3D
     public const float TargetingRange = 24f;
     public const float PortalAttackInterval = 0.45f;
     public const float RainbowAttackInterval = 0.55f;
+    public const float HoundiusAttackInterval = 90f / 60f;
+    public const float HoundiusInitialDelay = 120f / 60f;
+    public const float HoundiusTargetingRange = 1000f * 0.03125f;
     /// <summary>Vanilla Projectile 641/643 spawn with timeLeft = 36000 ticks (600 s at 60 ticks/s).</summary>
     public const int VanillaLifetimeTicks = 36000;
     public const float VanillaLifetimeSeconds = VanillaLifetimeTicks / 60f;
 
     public Player? OwnerPlayer { get; set; }
-    /// <summary>"LunarPortal" (Projectile_641) or "RainbowCrystal" (Projectile_643).</summary>
+    /// <summary>"LunarPortal" (Projectile_641), "RainbowCrystal" (Projectile_643), or "HoundiusShootius" (Projectile_966).</summary>
     public string SentryKind { get; set; } = "LunarPortal";
     public int BaseDamage { get; set; } = 100;
     public long NetId { get; set; }
@@ -32,15 +36,54 @@ public partial class PlayerSentry : Node3D
     public float RemainingLifetime { get; set; } = VanillaLifetimeSeconds;
     public int LifetimeTicksRemaining => Mathf.Max(0, Mathf.CeilToInt(RemainingLifetime * 60f));
     public int AttacksPerformed { get; private set; }
-    public string ItemId => SentryKind == "RainbowCrystal" ? "RainbowCrystalStaff" : "MoonlordTurretStaff";
+    public string ItemId => SentryKind switch
+    {
+        "RainbowCrystal" => "RainbowCrystalStaff",
+        "HoundiusShootius" => "HoundiusShootius",
+        _ => "MoonlordTurretStaff",
+    };
+
+    public static string NormalizeKind(string? kind) => kind switch
+    {
+        "RainbowCrystal" => "RainbowCrystal",
+        "HoundiusShootius" => "HoundiusShootius",
+        _ => "LunarPortal",
+    };
+
+    public static string NodeNameForKind(string kind) => NormalizeKind(kind) switch
+    {
+        "RainbowCrystal" => "RainbowCrystalSentry",
+        "HoundiusShootius" => "HoundiusShootiusSentry",
+        _ => "LunarPortalSentry",
+    };
 
     private Hd2dSprite? _sprite;
+    private Node3D? _houndiusRoot;
+    private MeshInstance3D? _houndiusOrb;
+    private MeshInstance3D? _houndiusPupil;
+    private Vector3? _houndiusAimTarget;
     private float _attackCooldown = 0.15f;
     private float _clock;
 
     public override void _Ready()
     {
         AddToGroup("player_sentry");
+        SentryKind = NormalizeKind(SentryKind);
+        if (SentryKind == "HoundiusShootius")
+        {
+            BuildHoundiusVisual();
+            _attackCooldown = HoundiusInitialDelay;
+            AddChild(new OmniLight3D
+            {
+                Name = "SentryLight",
+                Position = new Vector3(0f, 1.7f, 0f),
+                LightColor = new Color(1.0f, 0.62f, 0.6f),
+                LightEnergy = 1.8f,
+                OmniRange = 7.0f,
+                ShadowEnabled = false,
+            });
+            return;
+        }
         if (SentryKind == "RainbowCrystal")
         {
             _sprite = new Hd2dSprite
@@ -91,6 +134,62 @@ public partial class PlayerSentry : Node3D
         }
     }
 
+    private void BuildHoundiusVisual()
+    {
+        // Vanilla Projectile 966 draws three stacked sprites from its 30x120 sheet:
+        // frame 0 = arcane base, frame 1 = floating eyeball (-30 px), frame 2 = pupil
+        // looking toward the current target. Recreate all three as HD billboards.
+        _houndiusRoot = new Node3D { Name = "HoundiusVisual" };
+        AddChild(_houndiusRoot);
+        const float pixel = 0.032f;
+        const float width = 30f * pixel;
+        const float height = 40f * pixel;
+        MeshInstance3D? basePiece = MakeProjectileBillboard("HoundiusBase", new Rect2I(0, 0, 30, 40),
+            new Vector2(width, height), new Color(1f, 1f, 1f), new Vector3(0f, height * 0.5f, 0f));
+        if (basePiece != null)
+            _houndiusRoot.AddChild(basePiece);
+        _houndiusOrb = MakeProjectileBillboard("HoundiusOrb", new Rect2I(0, 40, 30, 40),
+            new Vector2(width, height), new Color(1f, 1f, 1f), new Vector3(0f, 1.72f, 0f));
+        if (_houndiusOrb != null)
+            _houndiusRoot.AddChild(_houndiusOrb);
+        _houndiusPupil = MakeProjectileBillboard("HoundiusPupil", new Rect2I(0, 80, 30, 40),
+            new Vector2(width, height), new Color(1f, 1f, 1f), new Vector3(0f, 1.72f, 0f));
+        if (_houndiusPupil != null)
+            _houndiusRoot.AddChild(_houndiusPupil);
+    }
+
+    private static MeshInstance3D? MakeProjectileBillboard(string nodeName, Rect2I region,
+        Vector2 size, Color tint, Vector3 localPosition)
+    {
+        var raw = LocalAssets.RawImage("Projectile_966");
+        if (raw == null || region.Position.X < 0 || region.Position.Y < 0 ||
+            region.Position.X + region.Size.X > raw.GetWidth() ||
+            region.Position.Y + region.Size.Y > raw.GetHeight())
+            return null;
+        var texture = ImageTexture.CreateFromImage(raw.GetRegion(region));
+        var material = new StandardMaterial3D
+        {
+            AlbedoTexture = texture,
+            AlbedoColor = tint,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            BillboardMode = BaseMaterial3D.BillboardModeEnum.FixedY,
+            EmissionEnabled = true,
+            Emission = new Color(0.45f, 0.3f, 0.12f),
+            EmissionEnergyMultiplier = 0.35f,
+        };
+        return new MeshInstance3D
+        {
+            Name = nodeName,
+            Mesh = new QuadMesh { Size = size },
+            MaterialOverride = material,
+            Position = localPosition,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+    }
+
     public override void _PhysicsProcess(double delta)
     {
         if (!IsNetworkProxy && OwnerPlayer != null &&
@@ -110,6 +209,27 @@ public partial class PlayerSentry : Node3D
         // Gentle hover bob around the placed position.
         if (_sprite != null)
             _sprite.Position = new Vector3(0f, Mathf.Sin(_clock * 2.4f) * 0.14f, 0f);
+        if (_houndiusRoot != null)
+        {
+            float bob = Mathf.Sin(_clock * 2.4f) * 0.06f;
+            if (_houndiusOrb != null)
+                _houndiusOrb.Position = new Vector3(0f, 1.72f + bob, 0f);
+            if (_houndiusPupil != null)
+            {
+                Vector3 orbCenter = GlobalPosition + Vector3.Up * (1.72f + bob);
+                Vector2 look = new(0.2f, 0f);
+                if (_houndiusAimTarget.HasValue && GetViewport()?.GetCamera3D() is { } cam)
+                {
+                    Vector3 to = _houndiusAimTarget.Value - orbCenter;
+                    Vector3 right = cam.GlobalBasis.X.Normalized();
+                    Vector3 up = cam.GlobalBasis.Y.Normalized();
+                    Vector2 projected = new(to.Dot(right), to.Dot(up));
+                    if (projected.LengthSquared() > 0.0001f)
+                        look = projected.Normalized() * 0.11f;
+                }
+                _houndiusPupil.Position = new Vector3(look.X, 1.72f + bob + look.Y, 0f);
+            }
+        }
 
         if (IsNetworkProxy) return; // client visual mirror: attacks arrive via RPC
         if (_attackCooldown > 0f)
@@ -117,13 +237,24 @@ public partial class PlayerSentry : Node3D
             _attackCooldown -= dt;
             return;
         }
-        var target = FindNearestHostile(this, OwnerPlayer, TargetingRange);
-        if (target == null) return;
+        float range = SentryKind == "HoundiusShootius" ? HoundiusTargetingRange : TargetingRange;
+        var target = FindNearestHostile(this, OwnerPlayer, range);
+        if (target == null)
+        {
+            _houndiusAimTarget = null;
+            return;
+        }
         Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.7f;
+        _houndiusAimTarget = targetCenter;
         if (SentryKind == "RainbowCrystal")
         {
             FireRainbowBolts(targetCenter, false);
             _attackCooldown = RainbowAttackInterval;
+        }
+        else if (SentryKind == "HoundiusShootius")
+        {
+            FireHoundiusBlast(targetCenter, false);
+            _attackCooldown = HoundiusAttackInterval;
         }
         else
         {
@@ -137,8 +268,11 @@ public partial class PlayerSentry : Node3D
     public void PlayNetworkAttack(Vector3 targetCenter)
     {
         if (!IsNetworkProxy) return;
+        _houndiusAimTarget = targetCenter;
         if (SentryKind == "RainbowCrystal")
             FireRainbowBolts(targetCenter, true);
+        else if (SentryKind == "HoundiusShootius")
+            FireHoundiusBlast(targetCenter, true);
         else
             FirePortalLaser(targetCenter, true);
     }
@@ -211,6 +345,36 @@ public partial class PlayerSentry : Node3D
             main.AddChild(bolt);
             bolt.GlobalPosition = GlobalPosition;
         }
+        AttacksPerformed++;
+    }
+
+    private void FireHoundiusBlast(Vector3 targetCenter, bool visualOnly)
+    {
+        var main = GetTree()?.CurrentScene as Main;
+        if (main == null) return;
+        Vector3 origin = GlobalPosition + Vector3.Up * 1.72f;
+        Vector3 aim = targetCenter - origin;
+        if (aim.LengthSquared() < 0.001f) aim = Vector3.Forward;
+        aim = aim.Normalized();
+        var blast = new MagicProjectile
+        {
+            Name = "HoundiusBlast",
+            Position = origin,
+            Velocity = aim * (12.5f * 0.03125f * 60f),
+            Damage = visualOnly ? 0 : BaseDamage,
+            PierceRemaining = 1,
+            BoltColor = new Color(1f, 0.55f, 0.55f),
+            Kind = DamageType.Summon,
+            OwnerPlayer = visualOnly ? null : OwnerPlayer,
+            SpriteName = "Projectile_967",
+            SpriteFrames = 8,
+            SpritePixelWorldSize = 0.03125f,
+            SpriteFps = 8.6f,
+            LifeSeconds = 2.5f,
+            CollisionRadius = 0.7f,
+        };
+        main.AddChild(blast);
+        blast.GlobalPosition = origin;
         AttacksPerformed++;
     }
 

@@ -514,6 +514,21 @@ public static class ItemArt
         ["QueenSlimeMountSaddle"] = 4981,
         ["QueenSlimeHook"] = 4980,
         ["VolatileGelatin"] = 4987,
+        ["DeerThing"] = 5120,
+        ["DeerclopsBossBag"] = 5111,
+        ["DeerclopsTrophy"] = 5108,
+        ["DeerclopsMask"] = 5109,
+        ["DeerclopsMasterTrophy"] = 5110,
+        ["DeerclopsPetItem"] = 5090,
+        ["BoneHelm"] = 5100,
+        ["DizzyHat"] = 5385,
+        ["ChesterPetItem"] = 5098,
+        ["Eyebrella"] = 5101,
+        ["DontStarveShaderItem"] = 5113,
+        ["PewMaticHorn"] = 5117,
+        ["WeatherPain"] = 5118,
+        ["HoundiusShootius"] = 5119,
+        ["LucyTheAxe"] = 5095,
     };
 
     public static Texture2D? Icon(string id)

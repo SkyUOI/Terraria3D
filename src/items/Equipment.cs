@@ -14,6 +14,7 @@ public class Equipment
     {
         int devRow = DeveloperArmorCatalog.ArmorRow(id);
         if (devRow >= 0) return devRow;
+        if (id is "Eyebrella" or "DizzyHat") return 0;
         return id.EndsWith("Helmet", StringComparison.OrdinalIgnoreCase) ? 0 :
             id.EndsWith("Breastplate", StringComparison.OrdinalIgnoreCase) ||
             id.EndsWith("Chestplate", StringComparison.OrdinalIgnoreCase) ||

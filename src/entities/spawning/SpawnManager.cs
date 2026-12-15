@@ -146,6 +146,20 @@ public partial class SpawnManager : Node3D
         var model = new Node3D { Name = "Model" };
         boss.AddChild(model);
         var sprite = CreateBossSprite(def.SpriteName, def.SpriteFrames, def.PixelWorldSize);
+        if (typeId == "Deerclops")
+        {
+            // NPC_668 is a 5x5 sheet read column-major (25 frames of 218x240).
+            sprite.TotalFrames = 25;
+            sprite.SheetColumns = 5;
+            sprite.SheetRows = 5;
+            sprite.ColumnMajorFrames = true;
+            sprite.AlwaysAnimate = false;
+            sprite.WalkFrameCount = 0;
+            float deerFrameHeight = 240f;
+            var rawDeer = LocalAssets.RawImage(def.SpriteName);
+            if (rawDeer != null) deerFrameHeight = rawDeer.GetHeight() / 5f;
+            sprite.BottomOffsetY = -deerFrameHeight * def.PixelWorldSize * 0.5f;
+        }
         if (typeId == "QueenSlime")
         {
             // NPC_657 is a 2-column x 16-row sheet read column-major (frames 0..23).
@@ -942,6 +956,7 @@ public partial class SpawnManager : Node3D
             "DukeFishron" => new Vector3(0f, 5.5f, -14f),
             "EmpressOfLight" => new Vector3(0f, 5.5f, -14f),
             "QueenSlime" => new Vector3(0f, 4.5f, -12f),
+            "Deerclops" => new Vector3(0f, 4.5f, -12f),
             _ => new Vector3(0f, 6f, -12f),
         };
         return SpawnBossInternal(typeId, spawnPos);

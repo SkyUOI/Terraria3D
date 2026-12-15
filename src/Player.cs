@@ -1268,14 +1268,11 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_main?.Terrain == null || _camera3D == null) return false;
         var hit = RaycastTerrain(24f);
         if (hit == null) return false;
-        int model = _main.GetVoxelModel(hit.Position);
-        if (model <= 0 || !Blocks.IsSolidModel(model) || Blocks.IsCuttableModel(model)) return false;
-        Vector3I delta = hit.PreviousPosition - hit.Position;
-        if (delta.X == 0 && delta.Y == 0 && delta.Z == 0) return false;
-        Vector3 normal = PortalGate.CoerceAxisNormal(new Vector3(delta.X, delta.Y, delta.Z));
-        Vector3 faceWorld = _main.Terrain.ToGlobal(
-            (Vector3)hit.Position + Vector3.One * 0.5f + normal * 0.5f);
         Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        if (!PortalGate.TryResolveSurface(_main, hit.Position, _camera3D.GlobalPosition, forward,
+                out Vector3 localSurfacePoint, out Vector3 normal, out _))
+            return false;
+        Vector3 faceWorld = _main.Terrain.ToGlobal((Vector3)hit.Position + localSurfacePoint);
         Vector3 start = _camera3D.GlobalPosition + forward * 0.85f;
         Vector3 target = faceWorld + normal * 0.08f;
         var bolt = new PortalBoltProjectile
@@ -1286,6 +1283,7 @@ public partial class Player : CharacterBody3D, IDamageable
             TargetPosition = target,
             SupportCell = hit.Position,
             SurfaceNormal = normal,
+            LocalSurfacePoint = localSurfacePoint,
             Form = bluePortal ? 1 : 0,
         };
         _main.AddChild(bolt);
@@ -1297,11 +1295,18 @@ public partial class Player : CharacterBody3D, IDamageable
     /// <summary>Called by the portal bolt on arrival; routes through host-authoritative networking.</summary>
     public void RequestPortalPlacement(Vector3I supportCell, Vector3 normal, int form)
     {
+        Vector3 axis = PortalGate.CoerceAxisNormal(normal);
+        RequestPortalPlacement(supportCell, axis, form, PortalGate.DefaultLocalPoint(axis));
+    }
+
+    /// <summary>Places a portal on an exact support-cell local surface point (hammered shapes/slopes).</summary>
+    public void RequestPortalPlacement(Vector3I supportCell, Vector3 normal, int form, Vector3 localSurfacePoint)
+    {
         if (_main == null) return;
         if (_main.Network != null)
-            _main.Network.RequestPortalPlacement(supportCell, normal, form);
+            _main.Network.RequestPortalPlacement(supportCell, normal, form, localSurfacePoint);
         else
-            PortalGate.Spawn(_main, 1, form, supportCell, normal, false);
+            PortalGate.Spawn(_main, 1, form, supportCell, normal, localSurfacePoint, false, -1);
     }
 
     public bool FireGrapplingHook() =>

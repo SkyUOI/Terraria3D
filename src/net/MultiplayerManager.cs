@@ -198,6 +198,7 @@ public partial class MultiplayerManager : Node
     public Error JoinServer(string address = "127.0.0.1", int port = DefaultPort)
     {
         DisconnectInternal(Tr("Main.Terraria3D.MP.Status.Disconnected"), clearStatus: false);
+        PortalGate.RemoveAll(MainScene);
         _peer = new ENetMultiplayerPeer();
         var err = _peer.CreateClient(address, port);
         if (err != Error.Ok)
@@ -235,7 +236,16 @@ public partial class MultiplayerManager : Node
         ClearRemotes();
         ClearRemoteViewers();
         ClearNetworkEntityMirrors();
-        PortalGate.RemoveAll(MainScene);
+        // Keep locally owned host portals (saved world state), remove proxies and remote-owned portals.
+        if (MainScene != null && GodotObject.IsInstanceValid(MainScene) && MainScene.GetTree() != null)
+        {
+            foreach (var node in MainScene.GetTree().GetNodesInGroup("portal_gate"))
+            {
+                if (node is PortalGate gate && GodotObject.IsInstanceValid(gate) &&
+                    (gate.IsNetworkProxy || gate.OwnerPeerId != 1))
+                    gate.QueueFree();
+            }
+        }
         PortalPlacementRequestsReceived = 0;
         PortalSyncSentCount = 0;
         PortalSyncReceivedCount = 0;
@@ -437,7 +447,7 @@ public partial class MultiplayerManager : Node
                     gate.IsNetworkProxy || gate.IsQueuedForDeletion())
                     continue;
                 RpcId(peerId, "ClientApplyPortalPlaced", gate.OwnerPeerId, gate.SupportCell,
-                    gate.SurfaceNormal, gate.Form);
+                    gate.SurfaceNormal, gate.Form, gate.LocalSurfacePoint);
                 PortalSyncSentCount++;
             }
         }
@@ -826,58 +836,77 @@ public partial class MultiplayerManager : Node
 
     // ── Portal Gun portals (projectile 602) ────────────────────────────
 
+    /// <summary>Legacy axis-aligned placement overload (centered on a full cube face).</summary>
+    public void RequestPortalPlacement(Vector3I supportCell, Vector3 normal, int form)
+    {
+        Vector3 axis = PortalGate.CoerceAxisNormal(normal);
+        RequestPortalPlacement(supportCell, axis, form, PortalGate.DefaultLocalPoint(axis));
+    }
+
     /// <summary>
     /// Route a portal placement request: local in single-player, host-authoritative in
     /// multiplayer (clients request via RPC; host spawns and broadcasts to every peer).
     /// </summary>
-    public void RequestPortalPlacement(Vector3I supportCell, Vector3 normal, int form)
+    public void RequestPortalPlacement(Vector3I supportCell, Vector3 normal, int form, Vector3 localSurfacePoint)
     {
-        normal = PortalGate.CoerceAxisNormal(normal);
+        normal = PortalGate.NormalizeSurfaceNormal(normal);
+        localSurfacePoint = PortalGate.ClampLocalSurfacePoint(localSurfacePoint);
         form = Mathf.Clamp(form, 0, 1);
         if (!SessionActive)
         {
-            PortalGate.Spawn(MainScene, 1, form, supportCell, normal, false);
+            PortalGate.Spawn(MainScene, 1, form, supportCell, normal, localSurfacePoint, false, -1);
             return;
         }
         if (IsHosting)
-            HostPlacePortal(1, supportCell, normal, form);
+            HostPlacePortal(1, supportCell, normal, form, localSurfacePoint);
         else
-            RpcId(1, "ServerRequestPortalPlacement", supportCell, normal, form);
+            RpcId(1, "ServerRequestPortalPlacement", supportCell, normal, form, localSurfacePoint);
+    }
+
+    /// <summary>Legacy axis-aligned host placement overload (full cube face center).</summary>
+    public PortalGate? HostPlacePortal(long ownerPeerId, Vector3I supportCell, Vector3 normal, int form)
+    {
+        Vector3 axis = PortalGate.CoerceAxisNormal(normal);
+        return HostPlacePortal(ownerPeerId, supportCell, axis, form, PortalGate.DefaultLocalPoint(axis));
     }
 
     /// <summary>Host-authoritative placement: validates the support voxel and broadcasts the portal.</summary>
-    public PortalGate? HostPlacePortal(long ownerPeerId, Vector3I supportCell, Vector3 normal, int form)
+    public PortalGate? HostPlacePortal(long ownerPeerId, Vector3I supportCell, Vector3 normal, int form,
+        Vector3 localSurfacePoint)
     {
         if (IsClient || MainScene == null) return null;
         int model = MainScene.GetVoxelModel(supportCell);
         if (model <= 0 || !Blocks.IsSolidModel(model) || Blocks.IsCuttableModel(model)) return null;
-        normal = PortalGate.CoerceAxisNormal(normal);
+        normal = PortalGate.NormalizeSurfaceNormal(normal);
+        localSurfacePoint = PortalGate.ClampLocalSurfacePoint(localSurfacePoint);
         form = Mathf.Clamp(form, 0, 1);
         ownerPeerId = Math.Max(1L, ownerPeerId);
-        var gate = PortalGate.Spawn(MainScene, ownerPeerId, form, supportCell, normal, false);
+        var gate = PortalGate.Spawn(MainScene, ownerPeerId, form, supportCell, normal,
+            localSurfacePoint, false, -1);
         if (gate != null && SessionActive && ConnectedPeers.Count > 1)
         {
-            Rpc("ClientApplyPortalPlaced", ownerPeerId, supportCell, normal, form);
+            Rpc("ClientApplyPortalPlaced", ownerPeerId, supportCell, normal, form, localSurfacePoint);
             PortalSyncSentCount++;
         }
         return gate;
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    public void ServerRequestPortalPlacement(Vector3I supportCell, Vector3 normal, int form)
+    public void ServerRequestPortalPlacement(Vector3I supportCell, Vector3 normal, int form, Vector3 localSurfacePoint)
     {
         if (!IsHosting) return;
         long sender = Multiplayer.GetRemoteSenderId();
         if (sender <= 0 || sender == 1) return;
         PortalPlacementRequestsReceived++;
-        HostPlacePortal(sender, supportCell, normal, form);
+        HostPlacePortal(sender, supportCell, normal, form, localSurfacePoint);
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    public void ClientApplyPortalPlaced(long ownerPeerId, Vector3I supportCell, Vector3 normal, int form)
+    public void ClientApplyPortalPlaced(long ownerPeerId, Vector3I supportCell, Vector3 normal, int form,
+        Vector3 localSurfacePoint)
     {
         if (IsHosting) return;
-        PortalGate.Spawn(MainScene, ownerPeerId, form, supportCell, normal, true);
+        PortalGate.Spawn(MainScene, ownerPeerId, form, supportCell, normal, localSurfacePoint, true, -1);
         PortalSyncReceivedCount++;
     }
 

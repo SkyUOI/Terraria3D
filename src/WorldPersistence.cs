@@ -44,6 +44,8 @@ public sealed class WorldPersistence
 
     public string WorldName { get; private set; } = string.Empty;
     public int RecordedEditCount => _voxelEdits.Count;
+    /// <summary>True while saved voxel edits are still being re-applied after load.</summary>
+    public bool IsRestoringWorldState => _pendingReapply.Count > 0;
 
     public void RecordVoxelEdit(Vector3I pos, int modelId)
     {
@@ -216,6 +218,18 @@ public sealed class WorldPersistence
                 main.FluidSystem.ClearSimulation();
                 foreach (var c in state.FluidCells)
                     _pendingFluidCells.Add((new Vector3I(c.X, c.Y, c.Z), c.Type, c.Level));
+            }
+
+            if (state.Portals != null && main.Terrain != null)
+            {
+                foreach (var p in state.Portals)
+                {
+                    if (p.Form is not (0 or 1)) continue;
+                    var cell = new Vector3I(p.X, p.Y, p.Z);
+                    var normal = new Vector3(p.Nx, p.Ny, p.Nz);
+                    var localPoint = new Vector3(p.Lx, p.Ly, p.Lz);
+                    PortalGate.Spawn(main, 1, p.Form, cell, normal, localPoint, false, p.Shape);
+                }
             }
 
             if (state.NpcStates != null)
@@ -427,6 +441,27 @@ public sealed class WorldPersistence
                     dto.FluidCells.Add(new FluidCellDto { X = cell.X, Y = cell.Y, Z = cell.Z, Type = type, Level = level });
             }
 
+            foreach (var node in tree.GetNodesInGroup("portal_gate"))
+            {
+                if (node is not PortalGate gate || !GodotObject.IsInstanceValid(gate) ||
+                    gate.IsNetworkProxy || gate.OwnerPeerId != 1 || gate.IsQueuedForDeletion())
+                    continue;
+                dto.Portals.Add(new PortalDto
+                {
+                    X = gate.SupportCell.X,
+                    Y = gate.SupportCell.Y,
+                    Z = gate.SupportCell.Z,
+                    Nx = gate.SurfaceNormal.X,
+                    Ny = gate.SurfaceNormal.Y,
+                    Nz = gate.SurfaceNormal.Z,
+                    Lx = gate.LocalSurfacePoint.X,
+                    Ly = gate.LocalSurfacePoint.Y,
+                    Lz = gate.LocalSurfacePoint.Z,
+                    Form = gate.Form,
+                    Shape = gate.SupportShape,
+                });
+            }
+
             foreach (var node in tree.GetNodesInGroup("npc"))
             {
                 if (node is not entities.npcs.Npc npc || !GodotObject.IsInstanceValid(npc)) continue;
@@ -468,6 +503,22 @@ public sealed class WorldPersistence
         public List<WiringDeviceDto> WiringDevices { get; set; } = new();
         public List<FluidCellDto> FluidCells { get; set; } = new();
         public List<NpcStateDto> NpcStates { get; set; } = new();
+        public List<PortalDto> Portals { get; set; } = new();
+    }
+
+    private sealed class PortalDto
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public float Nx { get; set; }
+        public float Ny { get; set; } = 1f;
+        public float Nz { get; set; }
+        public float Lx { get; set; } = 0.5f;
+        public float Ly { get; set; } = 1f;
+        public float Lz { get; set; } = 0.5f;
+        public int Form { get; set; }
+        public int Shape { get; set; }
     }
 
     private sealed class PylonDto

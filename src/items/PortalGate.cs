@@ -24,6 +24,10 @@ public partial class PortalGate : Node3D
     public int Form { get; set; }
     public Vector3I SupportCell { get; set; }
     public Vector3 SurfaceNormal { get; set; } = Vector3.Up;
+    /// <summary>Normalized local position (0..1 in cell space) of the portal plane on its support block.</summary>
+    public Vector3 LocalSurfacePoint { get; set; } = new(0.5f, 1.0f, 0.5f);
+    /// <summary>Vanilla hammer shape (0 full, 1 half, 2..5 slopes) at placement time.</summary>
+    public int SupportShape { get; set; }
     public bool IsNetworkProxy { get; set; }
     public int CurrentFrame { get; private set; }
     public int TeleportsPerformed { get; private set; }
@@ -44,7 +48,7 @@ public partial class PortalGate : Node3D
     public override void _Ready()
     {
         AddToGroup("portal_gate");
-        SurfaceNormal = CoerceAxisNormal(SurfaceNormal);
+        SurfaceNormal = NormalizeSurfaceNormal(SurfaceNormal);
         _frames = Hd2dSprite.GetOrBuildSheet(PortalSpriteName, PortalFrames);
         Texture2D? first = _frames.Length > 0 ? _frames[0].Albedo : null;
         _material = new StandardMaterial3D
@@ -101,8 +105,7 @@ public partial class PortalGate : Node3D
         AddChild(_light);
 
         Vector3 n = SurfaceNormal;
-        Vector3 up = Mathf.Abs(n.Dot(Vector3.Up)) > 0.9f ? Vector3.Forward : Vector3.Up;
-        Basis = Basis.LookingAt(-n, up);
+        Basis = Basis.LookingAt(-n, PortalUpAxis());
         ApplyFrame(0);
     }
 
@@ -117,15 +120,175 @@ public partial class PortalGate : Node3D
         return normal.Z >= 0f ? Vector3.Back : Vector3.Forward;
     }
 
+    public static Vector3 NormalizeSurfaceNormal(Vector3 normal) =>
+        normal.LengthSquared() < 0.0001f ? Vector3.Up : normal.Normalized();
+
+    public static Vector3 ClampLocalSurfacePoint(Vector3 point) => new(
+        Mathf.Clamp(point.X, 0f, 1f),
+        Mathf.Clamp(point.Y, 0f, 1f),
+        Mathf.Clamp(point.Z, 0f, 1f));
+
+    /// <summary>Legacy axis-aligned full-cube face center local point.</summary>
+    public static Vector3 DefaultLocalPoint(Vector3 normal)
+    {
+        Vector3 n = CoerceAxisNormal(normal);
+        return new Vector3(0.5f, 0.5f, 0.5f) + n * 0.5f;
+    }
+
     /// <summary>
-    /// Spawn or replace a portal for (ownerPeerId, form). Existing portal of the same
-    /// owner/form is queued for deletion. Caller is responsible for networking.
+    /// Resolve the exact voxel surface hit by <paramref name="rayDirection"/> inside a support
+    /// cell. Full cubes use their axis-aligned face center (legacy behavior); hammered half
+    /// blocks and slopes (Terraria wedge shapes) use exact local ray-prism intersection so
+    /// portals can sit flush on non-full blocks with diagonal surface normals.
+    /// </summary>
+    public static bool TryResolveSurface(Main main, Vector3I cell, Vector3 rayOrigin,
+        Vector3 rayDirection, out Vector3 localPoint, out Vector3 normal, out int shape)
+    {
+        localPoint = new Vector3(0.5f, 1f, 0.5f);
+        normal = Vector3.Up;
+        shape = 0;
+        if (main?.Terrain == null) return false;
+        int model = main.GetVoxelModel(cell);
+        if (model <= 0 || !Blocks.IsSolidModel(model) || Blocks.IsCuttableModel(model)) return false;
+        shape = Blocks.ShapeOf(model);
+        Vector3 localOrigin = main.Terrain.ToLocal(rayOrigin) - (Vector3)cell;
+        Vector3 localAhead = main.Terrain.ToLocal(rayOrigin + rayDirection) - (Vector3)cell;
+        Vector3 dir = localAhead - localOrigin;
+        if (dir.LengthSquared() < 0.000001f) return false;
+        dir = dir.Normalized();
+        if (shape == 0)
+        {
+            if (!IntersectHalfSpaces(FullCubePlanes, localOrigin, dir, out _, out Vector3 hitNormal))
+                return false;
+            normal = NormalizeSurfaceNormal(hitNormal);
+            // Keep legacy behavior: portal is centered on the hit voxel face.
+            Vector3 axis = CoerceAxisNormal(normal);
+            normal = axis;
+            localPoint = new Vector3(0.5f, 0.5f, 0.5f) + axis * 0.5f;
+            return true;
+        }
+        (Vector3 Normal, float Offset)[]? planes = shape switch
+        {
+            1 => HalfPlanes,
+            2 => Slope1Planes,
+            3 => Slope2Planes,
+            4 => Slope3Planes,
+            5 => Slope4Planes,
+            _ => null,
+        };
+        if (planes == null) return false;
+        if (!IntersectHalfSpaces(planes, localOrigin, dir, out Vector3 hit, out Vector3 shapedNormal))
+            return false;
+        localPoint = ClampLocalSurfacePoint(hit);
+        normal = NormalizeSurfaceNormal(shapedNormal);
+        return true;
+    }
+
+    private static readonly (Vector3 Normal, float Offset)[] FullCubePlanes =
+    [
+        (Vector3.Left, 0f), (Vector3.Right, 1f),
+        (Vector3.Down, 0f), (Vector3.Up, 1f),
+        (Vector3.Forward, 0f), (Vector3.Back, 1f),
+    ];
+
+    private static readonly (Vector3 Normal, float Offset)[] HalfPlanes =
+    [
+        (Vector3.Left, 0f), (Vector3.Right, 1f),
+        (Vector3.Down, 0f), (Vector3.Up, 0.5f),
+        (Vector3.Forward, 0f), (Vector3.Back, 1f),
+    ];
+
+    private static readonly (Vector3 Normal, float Offset)[] Slope1Planes =
+    [
+        (Vector3.Left, 0f), (Vector3.Down, 0f),
+        (new Vector3(1f, 1f, 0f), 1f),
+        (Vector3.Forward, 0f), (Vector3.Back, 1f),
+    ];
+
+    private static readonly (Vector3 Normal, float Offset)[] Slope2Planes =
+    [
+        (Vector3.Down, 0f), (Vector3.Right, 1f),
+        (new Vector3(-1f, 1f, 0f), 0f),
+        (Vector3.Forward, 0f), (Vector3.Back, 1f),
+    ];
+
+    private static readonly (Vector3 Normal, float Offset)[] Slope3Planes =
+    [
+        (Vector3.Up, 1f), (Vector3.Left, 0f),
+        (new Vector3(1f, -1f, 0f), 0f),
+        (Vector3.Forward, 0f), (Vector3.Back, 1f),
+    ];
+
+    private static readonly (Vector3 Normal, float Offset)[] Slope4Planes =
+    [
+        (Vector3.Up, 1f), (Vector3.Right, 1f),
+        (new Vector3(-1f, -1f, 0f), -1f),
+        (Vector3.Forward, 0f), (Vector3.Back, 1f),
+    ];
+
+    private static bool IntersectHalfSpaces((Vector3 Normal, float Offset)[] planes, Vector3 origin,
+        Vector3 dir, out Vector3 hitPoint, out Vector3 hitNormal)
+    {
+        hitPoint = Vector3.Zero;
+        hitNormal = Vector3.Up;
+        float enter = float.NegativeInfinity;
+        float exit = float.PositiveInfinity;
+        Vector3 normal = Vector3.Up;
+        foreach (var (planeNormal, offset) in planes)
+        {
+            float denom = planeNormal.Dot(dir);
+            float num = offset - planeNormal.Dot(origin);
+            if (Mathf.Abs(denom) < 0.000001f)
+            {
+                if (num < 0f) return false;
+                continue;
+            }
+            float t = num / denom;
+            if (denom < 0f)
+            {
+                if (t > enter)
+                {
+                    enter = t;
+                    normal = planeNormal;
+                }
+            }
+            else if (t < exit)
+            {
+                exit = t;
+            }
+            if (enter > exit + 0.0001f) return false;
+        }
+        if (exit < 0f || enter < -0.0001f || float.IsInfinity(enter) || float.IsInfinity(exit))
+            return false;
+        hitPoint = origin + dir * Mathf.Max(0f, enter);
+        hitNormal = normal;
+        return true;
+    }
+
+    /// <summary>
+    /// Spawn or replace a portal for (ownerPeerId, form) on a legacy axis-aligned cube face.
+    /// Existing portal of the same owner/form is queued for deletion. Caller is responsible
+    /// for networking.
     /// </summary>
     public static PortalGate? Spawn(Main? main, long ownerPeerId, int form, Vector3I supportCell,
         Vector3 normal, bool isProxy)
     {
-        if (main?.Terrain == null) return null;
         Vector3 axisNormal = CoerceAxisNormal(normal);
+        return Spawn(main, ownerPeerId, form, supportCell, axisNormal,
+            DefaultLocalPoint(axisNormal), isProxy, -1);
+    }
+
+    /// <summary>
+    /// Spawn or replace a portal on an exact local surface point (supports hammered half/slope
+    /// blocks and arbitrary surface normals). Existing portal of the same owner/form is queued
+    /// for deletion. Caller is responsible for networking.
+    /// </summary>
+    public static PortalGate? Spawn(Main? main, long ownerPeerId, int form, Vector3I supportCell,
+        Vector3 normal, Vector3 localSurfacePoint, bool isProxy, int supportShape = -1)
+    {
+        if (main?.Terrain == null) return null;
+        normal = NormalizeSurfaceNormal(normal);
+        localSurfacePoint = ClampLocalSurfacePoint(localSurfacePoint);
         form = Mathf.Clamp(form, 0, 1);
         if (main.GetTree() != null)
         {
@@ -136,19 +299,21 @@ public partial class PortalGate : Node3D
                     existing.QueueFree();
             }
         }
+        int shape = supportShape >= 0 ? supportShape : Blocks.ShapeOf(main.GetVoxelModel(supportCell));
         var gate = new PortalGate
         {
             Name = $"PortalGate_{ownerPeerId}_{form}",
             OwnerPeerId = ownerPeerId,
             Form = form,
             SupportCell = supportCell,
-            SurfaceNormal = axisNormal,
+            SurfaceNormal = normal,
+            LocalSurfacePoint = localSurfacePoint,
+            SupportShape = shape,
             IsNetworkProxy = isProxy,
         };
         main.AddChild(gate);
-        Vector3 faceWorld = main.Terrain.ToGlobal(
-            (Vector3)supportCell + Vector3.One * 0.5f + axisNormal * 0.5f);
-        gate.GlobalPosition = faceWorld + axisNormal * 0.06f;
+        Vector3 localCenter = (Vector3)supportCell + localSurfacePoint;
+        gate.GlobalPosition = main.Terrain.ToGlobal(localCenter) + normal * 0.06f;
         return gate;
     }
 
@@ -179,6 +344,15 @@ public partial class PortalGate : Node3D
         if (root == null || !GodotObject.IsInstanceValid(root)) return;
         foreach (var node in root.GetTree().GetNodesInGroup("portal_gate"))
             if (node is PortalGate gate && GodotObject.IsInstanceValid(gate))
+                gate.QueueFree();
+    }
+
+    /// <summary>Remove only network proxy portals, preserving locally owned host portals.</summary>
+    public static void RemoveAllProxies(Node? root)
+    {
+        if (root == null || !GodotObject.IsInstanceValid(root)) return;
+        foreach (var node in root.GetTree().GetNodesInGroup("portal_gate"))
+            if (node is PortalGate gate && GodotObject.IsInstanceValid(gate) && gate.IsNetworkProxy)
                 gate.QueueFree();
     }
 
@@ -222,9 +396,15 @@ public partial class PortalGate : Node3D
     private bool ValidateSupport()
     {
         if (GetTree()?.CurrentScene is not Main main) return true;
+        // Do not discard restored portals while saved voxel edits/shapes are still streaming in.
+        if (main.Persistence?.IsRestoringWorldState == true) return true;
         int model = main.GetVoxelModel(SupportCell);
-        return model > 0 && Blocks.IsSolidModel(model) && !Blocks.IsCuttableModel(model);
+        return model > 0 && Blocks.IsSolidModel(model) && !Blocks.IsCuttableModel(model) &&
+            Blocks.ShapeOf(model) == SupportShape;
     }
+
+    /// <summary>Whether the support voxel and hammer shape still match the placed portal.</summary>
+    public bool IsSupportValid() => ValidateSupport();
 
     private PortalGate? FindPartner()
     {

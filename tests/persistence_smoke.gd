@@ -153,6 +153,27 @@ func save_phase():
 		return fail("Could not hammer block into a half shape before saving.")
 	saved["shape_cell"] = vec_to_arr(shape_cell)
 
+	# 4c. Portal Gun portals on hammered half block and slope (persisted world state).
+	var half_portal_cell: Vector3i = shape_cell
+	current_scene.Network.RequestPortalPlacement(half_portal_cell, Vector3.UP, 0, Vector3(0.5, 0.5, 0.5))
+	var slope_portal_cell := find_air(base, Vector3i(12, 2, 6), 30)
+	player.GiveItem("StoneBlock", 1)
+	player.SelectItemById("StoneBlock")
+	if not player.PlaceSelectedBlockAt(slope_portal_cell):
+		return fail("Could not place slope block for portal persistence test.")
+	player.GiveItem("WoodenHammer", 1)
+	player.SelectItemById("WoodenHammer")
+	if not player.HammerVoxelAt(slope_portal_cell) or current_scene.GetVoxelShape(slope_portal_cell) != 1:
+		return fail("Could not hammer half shape for slope portal persistence test.")
+	if not player.HammerVoxelAt(slope_portal_cell) or current_scene.GetVoxelShape(slope_portal_cell) != 2:
+		return fail("Could not hammer slope1 shape for slope portal persistence test.")
+	var slope_portal_normal := Vector3(1.0, 1.0, 0.0).normalized()
+	current_scene.Network.RequestPortalPlacement(
+		slope_portal_cell, slope_portal_normal, 1, Vector3(0.25, 0.75, 0.5))
+	await process_frame
+	saved["half_portal_cell"] = vec_to_arr(half_portal_cell)
+	saved["slope_portal_cell"] = vec_to_arr(slope_portal_cell)
+
 	# 5. Prefixed item inside starter chest
 	var chest = null
 	for node in get_nodes_in_group("placed_chest"):
@@ -278,6 +299,44 @@ func verify_phase():
 	if not shape_ok:
 		return fail("Hammered half-block shape was not restored after reload (shape=%d id=%s)." % [
 			current_scene.GetVoxelShape(sc), current_scene.GetVoxelBlockId(sc)])
+
+	# 4c. Portal Gun portals restored on hammered half and slope surfaces.
+	var half_pc: Vector3i = arr_to_vec(saved["half_portal_cell"])
+	var slope_pc: Vector3i = arr_to_vec(saved["slope_portal_cell"])
+	var half_portal_ok := false
+	var slope_portal_ok := false
+	for _i in range(60):
+		for node in get_nodes_in_group("portal_gate"):
+			if not is_instance_valid(node) or int(node.OwnerPeerId) != 1:
+				continue
+			if int(node.Form) == 0 and node.SupportCell == half_pc:
+				if int(node.SupportShape) == 1 and node.SurfaceNormal.is_equal_approx(Vector3.UP) and \
+						node.LocalSurfacePoint.distance_to(Vector3(0.5, 0.5, 0.5)) < 0.05:
+					half_portal_ok = true
+			if int(node.Form) == 1 and node.SupportCell == slope_pc:
+				var expected_slope_normal := Vector3(1.0, 1.0, 0.0).normalized()
+				if int(node.SupportShape) == 2 and node.SurfaceNormal.dot(expected_slope_normal) > 0.995 and \
+						node.LocalSurfacePoint.distance_to(Vector3(0.25, 0.75, 0.5)) < 0.06:
+					slope_portal_ok = true
+		if half_portal_ok and slope_portal_ok:
+			break
+		await process_frame
+	if not half_portal_ok or not slope_portal_ok:
+		return fail("Portal Gun shaped portals were not restored after reload (half=%s slope=%s count=%d)." % [
+			str(half_portal_ok), str(slope_portal_ok), get_nodes_in_group("portal_gate").size()])
+	await create_timer(0.5).timeout
+	var still_half_portal := false
+	var still_slope_portal := false
+	for node in get_nodes_in_group("portal_gate"):
+		if not is_instance_valid(node) or int(node.OwnerPeerId) != 1:
+			continue
+		if int(node.Form) == 0 and node.SupportCell == half_pc and node.IsSupportValid():
+			still_half_portal = true
+		if int(node.Form) == 1 and node.SupportCell == slope_pc and node.IsSupportValid():
+			still_slope_portal = true
+	if not still_half_portal or not still_slope_portal:
+		return fail("Restored shaped portals were invalidated after reload (half=%s slope=%s)." % [
+			str(still_half_portal), str(still_slope_portal)])
 
 	# 5. Chest prefixed item restored
 	var chest = null

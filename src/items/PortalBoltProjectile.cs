@@ -19,6 +19,7 @@ public partial class PortalBoltProjectile : Node3D
     public Vector3 TargetPosition { get; set; }
     public Vector3I SupportCell { get; set; }
     public Vector3 SurfaceNormal { get; set; } = Vector3.Up;
+    public Vector3 LocalSurfacePoint { get; set; } = new(0.5f, 1.0f, 0.5f);
     public int Form { get; set; }
     public Color BoltColor => Form == 0
         ? new Color(1.0f, 0.55f, 0.12f)
@@ -77,7 +78,7 @@ public partial class PortalBoltProjectile : Node3D
         if (dist <= Mathf.Max(step, 0.35f) || _age >= MaxAge)
         {
             if (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
-                OwnerPlayer.RequestPortalPlacement(SupportCell, SurfaceNormal, Form);
+                OwnerPlayer.RequestPortalPlacement(SupportCell, SurfaceNormal, Form, LocalSurfacePoint);
             QueueFree();
             return;
         }

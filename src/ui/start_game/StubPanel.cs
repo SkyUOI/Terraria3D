@@ -50,6 +50,90 @@ public partial class StubPanel : Control
         // Populate mod list for the WorkshopPanel (repurposed for mod management)
         if (Name == "WorkshopPanel")
             BuildModList();
+
+        if (Name == "MultiplayerPanel")
+            BuildMultiplayerPanel();
+
+        if (Name == "CreditsPanel")
+            BuildCreditsPanel();
+    }
+
+    private void BuildMultiplayerPanel()
+    {
+        var vbox = GetNodeOrNull<VBoxContainer>("PanelContainer/Panel/VBoxContainer");
+        if (vbox == null) return;
+        vbox.GetNodeOrNull<Label>("MessageLabel")?.QueueFree();
+
+        var mp = new net.MultiplayerManager { Name = "MultiplayerManager" };
+        AddChild(mp);
+
+        var title = new Label { Text = "多人联机 (ENet)", HorizontalAlignment = HorizontalAlignment.Center };
+        TerrariaUiKit.StyleLabel(title, 24, TerrariaUiKit.HoverGold, outline: 3);
+        vbox.AddChild(title);
+
+        var statusLbl = new Label { Name = "MpStatusLabel", Text = "状态: 未连接", HorizontalAlignment = HorizontalAlignment.Center };
+        TerrariaUiKit.StyleLabel(statusLbl, 16, Colors.White, outline: 2);
+        vbox.AddChild(statusLbl);
+
+        var addrRow = new HBoxContainer();
+        addrRow.AddThemeConstantOverride("separation", 8);
+        var ipEdit = new LineEdit { Name = "MpAddressInput", Text = "127.0.0.1", SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(180, 34) };
+        var portEdit = new LineEdit { Name = "MpPortInput", Text = "7777", CustomMinimumSize = new Vector2(84, 34) };
+        TerrariaUiKit.StyleLineEdit(ipEdit, 16);
+        TerrariaUiKit.StyleLineEdit(portEdit, 16);
+        addrRow.AddChild(ipEdit);
+        addrRow.AddChild(portEdit);
+        vbox.AddChild(addrRow);
+
+        var btnRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        btnRow.AddThemeConstantOverride("separation", 10);
+        var hostBtn = TerrariaUiKit.CreateOptionButton("HostServerBtn", "创建服务器", null);
+        hostBtn.Pressed += () =>
+        {
+            int port = int.TryParse(portEdit.Text, out int p) ? p : net.MultiplayerManager.DefaultPort;
+            mp.HostServer(port);
+            statusLbl.Text = $"状态: {mp.StatusText}";
+        };
+        var joinBtn = TerrariaUiKit.CreateOptionButton("JoinServerBtn", "加入服务器", null);
+        joinBtn.Pressed += () =>
+        {
+            int port = int.TryParse(portEdit.Text, out int p) ? p : net.MultiplayerManager.DefaultPort;
+            mp.JoinServer(ipEdit.Text.StripEdges(), port);
+            statusLbl.Text = $"状态: {mp.StatusText}";
+        };
+        var stopBtn = TerrariaUiKit.CreateOptionButton("StopMpBtn", "断开连接", null);
+        stopBtn.Pressed += () =>
+        {
+            mp.Disconnect();
+            statusLbl.Text = $"状态: {mp.StatusText}";
+        };
+        btnRow.AddChild(hostBtn);
+        btnRow.AddChild(joinBtn);
+        btnRow.AddChild(stopBtn);
+        vbox.AddChild(btnRow);
+
+        if (BackButton != null)
+            vbox.MoveChild(BackButton, vbox.GetChildCount());
+    }
+
+    private void BuildCreditsPanel()
+    {
+        var vbox = GetNodeOrNull<VBoxContainer>("PanelContainer/Panel/VBoxContainer");
+        if (vbox == null) return;
+        vbox.GetNodeOrNull<Label>("MessageLabel")?.QueueFree();
+
+        var text = new Label
+        {
+            Text = "Terraria 3D\n\n基于 Godot 4.8 (.NET) + Voxel Tools + Blender 构建\n向 Re-Logic 经典原作《泰拉瑞亚》致敬\n\n支持：体素世界、流体、电路、召唤/魔法/远程/近战、\nBoss 进阶（克苏鲁之眼→世界吞噬怪→骷髅王→血肉墙→月球领主）、\n旅途模式、联机框架与 Mod 扩展系统。",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+        };
+        TerrariaUiKit.StyleLabel(text, 16, Colors.White, outline: 2);
+        vbox.AddChild(text);
+
+        if (BackButton != null)
+            vbox.MoveChild(BackButton, vbox.GetChildCount());
     }
 
     private void BuildAchievementList()

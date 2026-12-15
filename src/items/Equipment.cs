@@ -103,7 +103,11 @@ public class Equipment
         defense += StatOrZero(BodyArmor, i => i.Defense);
         defense += StatOrZero(LegsArmor, i => i.Defense);
         foreach (var acc in Accessories)
+        {
             defense += StatOrZero(acc, i => i.Defense);
+            if (acc != null && !acc.IsEmpty && acc.PrefixId > 0)
+                defense += ItemPrefix.Get(acc.PrefixId)?.DefenseBonus ?? 0;
+        }
         defense += SetDefenseBonus;
         return defense;
     }

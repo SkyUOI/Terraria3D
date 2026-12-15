@@ -185,9 +185,15 @@ public partial class MainGameUi
         var stack = slot.Stack;
         if (stack.IsEmpty) return slot.EmptyHint;
         var data = stack.Type;
-        var text = new List<string> { ItemArt.Name(stack.ItemId!) + (stack.Amount > 1 ? $" ({stack.Amount})" : "") };
-        if (data is { Damage: > 0 }) text.Add($"{data.Damage} " + Local("伤害", "damage"));
+        var text = new List<string> { ItemPrefix.FormatItemName(stack.ItemId!, stack.PrefixId) + (stack.Amount > 1 ? $" ({stack.Amount})" : "") };
+        var prefix = ItemPrefix.Get(stack.PrefixId);
+        if (data is { Damage: > 0 })
+        {
+            int dmg = Math.Max(1, Mathf.RoundToInt(data.Damage * (prefix?.DamageMult ?? 1f)));
+            text.Add($"{dmg} " + Local("伤害", "damage"));
+        }
         if (data is { Defense: > 0 }) text.Add($"{data.Defense} " + Ui(10));
+        if (prefix is { DefenseBonus: > 0 }) text.Add($"+{prefix.DefenseBonus} " + Ui(10));
         if (data?.Category == ItemCategory.Accessory) text.Add(Local("可装备", "Equippable"));
         string key = $"Items.ItemTooltip.{stack.ItemId}";
         string description = Tr(key);
@@ -271,8 +277,9 @@ public partial class MainGameUi
     {
         if (Player == null) return;
         var inv = Player.Inventory;
-        string? selected = inv.SelectedItem?.ItemId;
-        _topTitleLabel.Text = PlayerInventoryOpen ? Ui(4) : selected == null ? "" : ItemArt.Name(selected);
+        var selectedStack = inv.SelectedItem;
+        string? selected = selectedStack?.ItemId;
+        _topTitleLabel.Text = PlayerInventoryOpen ? Ui(4) : selected == null ? "" : ItemPrefix.FormatItemName(selected, selectedStack!.PrefixId);
         _topTitleLabel.HorizontalAlignment = PlayerInventoryOpen ? HorizontalAlignment.Left : HorizontalAlignment.Center;
         _topTitleLabel.Position = new Vector2(PlayerInventoryOpen ? 40 : 16, -4);
         _topTitleLabel.Size = new Vector2(440, 26);

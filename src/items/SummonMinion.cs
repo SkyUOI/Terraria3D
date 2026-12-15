@@ -1,0 +1,108 @@
+using System;
+using Godot;
+using Terraria3D.entities;
+
+namespace Terraria3D.items;
+
+/// <summary>
+/// Autonomous 3D Summoner Minion (Baby Slime / Imp / Mini Twin) that orbits the player
+/// and hunts nearby hostile enemies &amp; bosses with <see cref="DamageType.Summon"/>.
+/// </summary>
+public partial class SummonMinion : Node3D
+{
+    public Player OwnerPlayer { get; set; } = null!;
+    public string MinionKind { get; set; } = "BabySlime";
+    public int BaseDamage { get; set; } = 12;
+    public int SlotIndex { get; set; }
+
+    private float _attackCooldown;
+    private float _orbitClock;
+
+    public override void _Ready()
+    {
+        base._Ready();
+        AddToGroup("summon_minion");
+
+        Color tint = MinionKind switch
+        {
+            "Imp" => new Color(1f, 0.36f, 0.14f, 0.95f),
+            "MiniTwin" => new Color(0.86f, 0.92f, 1f, 0.95f),
+            _ => new Color(0.32f, 0.85f, 0.98f, 0.84f),
+        };
+        var body = new MeshInstance3D
+        {
+            Name = "MinionBody",
+            Mesh = new SphereMesh { Radius = 0.34f, Height = 0.56f },
+            MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoColor = tint,
+                EmissionEnabled = MinionKind == "Imp",
+                Emission = tint,
+                EmissionEnergyMultiplier = 1.3f,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                Roughness = 0.25f,
+            },
+        };
+        AddChild(body);
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        if (OwnerPlayer == null || !GodotObject.IsInstanceValid(OwnerPlayer))
+        {
+            QueueFree();
+            return;
+        }
+
+        float dt = (float)delta;
+        _orbitClock += dt;
+        if (_attackCooldown > 0f) _attackCooldown -= dt;
+
+        Entity? target = FindNearestHostile(16f);
+        if (target != null)
+        {
+            Vector3 toTarget = (target.GlobalPosition + Vector3.Up * 0.6f) - GlobalPosition;
+            float dist = toTarget.Length();
+            if (dist > 1.0f)
+                GlobalPosition += toTarget.Normalized() * Math.Min(dist, 9.5f * dt);
+
+            if (dist <= 1.6f && _attackCooldown <= 0f)
+            {
+                _attackCooldown = 0.65f;
+                int bonus = target.HasMeta("whip_tagged") ? 6 : 0;
+                target.TakeDamage(BaseDamage + bonus, toTarget.Normalized(), 3.5f, DamageType.Summon);
+            }
+        }
+        else
+        {
+            float angle = _orbitClock * 1.8f + SlotIndex * 2.1f;
+            Vector3 desired = OwnerPlayer.GlobalPosition + new Vector3(Mathf.Cos(angle) * 1.6f, 1.0f + Mathf.Sin(_orbitClock * 3f) * 0.22f, Mathf.Sin(angle) * 1.6f);
+            GlobalPosition = GlobalPosition.Lerp(desired, dt * 6f);
+        }
+    }
+
+    private Entity? FindNearestHostile(float maxRange)
+    {
+        var tree = GetTree();
+        if (tree == null) return null;
+        Entity? best = null;
+        float bestDist = maxRange;
+
+        foreach (string grp in new[] { "boss", "enemy" })
+        {
+            foreach (var node in tree.GetNodesInGroup(grp))
+            {
+                if (node is Entity e && GodotObject.IsInstanceValid(e) && !e.IsDead)
+                {
+                    float d = e.GlobalPosition.DistanceTo(OwnerPlayer.GlobalPosition);
+                    if (d < bestDist)
+                    {
+                        bestDist = d;
+                        best = e;
+                    }
+                }
+            }
+        }
+        return best;
+    }
+}

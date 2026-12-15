@@ -195,19 +195,27 @@ public partial class SpawnManager : Node3D
         SpawnEntity(typeId, worldPos);
     }
 
-    /// <summary>Summon a boss (e.g. EyeOfCthulhu, KingSlime, Skeletron) above and in front of the player.</summary>
+    /// <summary>Summon a boss (e.g. EyeOfCthulhu, KingSlime, EaterOfWorlds, Skeletron) above and in front of the player.</summary>
     public entities.bosses.Boss? SpawnBossNearPlayer(string typeId)
     {
         if (EntitiesContainer == null || Player == null)
             return null;
 
-        string snake = typeId.ToSnakeCase();
-        string path = $"res://src/entities/bosses/{snake}.tscn";
-        if (!ResourceLoader.Exists(path))
-            return null;
+        entities.bosses.Boss boss;
+        if (typeId == "EaterOfWorlds")
+        {
+            boss = new entities.bosses.WormBoss { Name = "EaterOfWorlds", TypeId = typeId };
+        }
+        else
+        {
+            string snake = typeId.ToSnakeCase();
+            string path = $"res://src/entities/bosses/{snake}.tscn";
+            if (!ResourceLoader.Exists(path))
+                return null;
 
-        var boss = GD.Load<PackedScene>(path).Instantiate<entities.bosses.Boss>();
-        boss.TypeId = typeId;
+            boss = GD.Load<PackedScene>(path).Instantiate<entities.bosses.Boss>();
+            boss.TypeId = typeId;
+        }
         if (typeId == "EyeOfCthulhu")
         {
             boss.Phases =
@@ -252,6 +260,7 @@ public partial class SpawnManager : Node3D
         Vector3 spawnPos = Player.GlobalPosition + typeId switch
         {
             "KingSlime" => new Vector3(0f, 3f, -8f),
+            "EaterOfWorlds" => new Vector3(-1.2f, 2.0f, -6.5f),
             "MoonLord" => new Vector3(0f, 3.6f, -13f),
             "WallOfFlesh" => new Vector3(0f, 4.2f, -12f),
             _ => new Vector3(0f, 6f, -12f),

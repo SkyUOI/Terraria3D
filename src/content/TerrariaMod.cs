@@ -144,6 +144,29 @@ public sealed class TerrariaMod : Mod
         AddItem("SolarFlareBreastplate", new ItemType(DisplayName: "Solar Flare Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 34));
         AddItem("SolarFlareLeggings", new ItemType(DisplayName: "Solar Flare Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 20));
 
+        // Advanced Tools, Summoner Weapons, Special Equipment, Fishing & Wiring
+        AddItem("MoltenPickaxe", new ItemType(DisplayName: "Molten Pickaxe", Category: ItemCategory.Tool, MaxStack: 1, Damage: 12, Tooltip: "100% pickaxe power"));
+        AddItem("Picksaw", new ItemType(DisplayName: "Picksaw", Category: ItemCategory.Tool, MaxStack: 1, Damage: 34, Tooltip: "210% pickaxe power"));
+        AddItem("WoodenHammer", new ItemType(DisplayName: "Wooden Hammer", Category: ItemCategory.Tool, MaxStack: 1, Damage: 2));
+        AddItem("Pwnhammer", new ItemType(DisplayName: "Pwnhammer", Category: ItemCategory.Tool, MaxStack: 1, Damage: 26));
+        AddItem("GrapplingHook", new ItemType(DisplayName: "Grappling Hook", Category: ItemCategory.Accessory, MaxStack: 1, Tooltip: "Press G to grapple to surfaces"));
+        AddItem("SlimySaddle", new ItemType(DisplayName: "Slimy Saddle", Category: ItemCategory.Accessory, MaxStack: 1, Tooltip: "Press R to summon a bouncy Slime Mount"));
+        AddItem("ShadowOrb", new ItemType(DisplayName: "Shadow Orb", Category: ItemCategory.Accessory, MaxStack: 1, Tooltip: "Summons a glowing light pet orb"));
+        AddItem("SlimeStaff", new ItemType(DisplayName: "Slime Staff", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 10, Tooltip: "Summons a Baby Slime minion"));
+        AddItem("ImpStaff", new ItemType(DisplayName: "Imp Staff", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 17, Tooltip: "Summons a flying Imp minion"));
+        AddItem("OpticStaff", new ItemType(DisplayName: "Optic Staff", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 24, Tooltip: "Summons a Mini Twin minion"));
+        AddItem("LeatherWhip", new ItemType(DisplayName: "Leather Whip", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 14, Tooltip: "Tags enemies for +6 summon damage"));
+        AddItem("WoodFishingPole", new ItemType(DisplayName: "Wood Fishing Pole", Category: ItemCategory.Tool, MaxStack: 1, Tooltip: "Cast into water to catch fish & crates"));
+        AddItem("Bass", new ItemType(DisplayName: "Bass", Category: ItemCategory.Material, MaxStack: 999));
+        AddItem("WoodenCrate", new ItemType(DisplayName: "Wooden Crate", Category: ItemCategory.Consumable, MaxStack: 99, IsConsumable: true));
+        AddItem("GoldenCrate", new ItemType(DisplayName: "Golden Crate", Category: ItemCategory.Consumable, MaxStack: 99, IsConsumable: true));
+        AddItem("WormFood", new ItemType(DisplayName: "Worm Food", Category: ItemCategory.Consumable, MaxStack: 20, IsConsumable: true, Tooltip: "Summons the Eater of Worlds"));
+        AddItem("Wire", new ItemType(DisplayName: "Wire", Category: ItemCategory.Block, MaxStack: 999));
+        AddItem("Switch", new ItemType(DisplayName: "Switch", Category: ItemCategory.Block, MaxStack: 99));
+        AddItem("DartTrap", new ItemType(DisplayName: "Dart Trap", Category: ItemCategory.Block, MaxStack: 99));
+        AddItem("Teleporter", new ItemType(DisplayName: "Teleporter", Category: ItemCategory.Block, MaxStack: 99));
+        AddItem("Obsidian", new ItemType(DisplayName: "Obsidian", Category: ItemCategory.Block, MaxStack: 999));
+
         // Metal Armor Sets (Copper, Iron, Silver & Gold — exact vanilla defense stats)
         AddItem("CopperHelmet", new ItemType(DisplayName: "Copper Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 1));
         AddItem("CopperChainmail", new ItemType(DisplayName: "Copper Chainmail", Category: ItemCategory.Armor, MaxStack: 1, Defense: 2));
@@ -522,6 +545,21 @@ public sealed class TerrariaMod : Mod
             MinSpawnDepth: 0,
             MaxSpawnDepth: 400,
             MaxSpawnCount: 1));
+
+        AddEntity("EaterOfWorlds", new EntityType(
+            DisplayName: "Eater of Worlds",
+            Category: EntityCategory.Boss,
+            BaseHealth: 1800,
+            Defense: 4,
+            MoveSpeed: 6.5f,
+            KnockbackResistance: 1.0f,
+            IsFlying: true,
+            ContactDamage: 22,
+            AggroRange: 80.0f,
+            SpawnBiomes: ["Forest", "Corruption", "Crimson"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 300,
+            MaxSpawnCount: 1));
     }
 
     // ── Buffs ──────────────────────────────────────────────────────────
@@ -666,6 +704,9 @@ public sealed class TerrariaMod : Mod
         AddLootTable("KingSlime",
             [new LootEntry("GoldCoin", 1.0f, 1, 3), new LootEntry("Gel", 1.0f, 25, 45), new LootEntry("LesserHealingPotion", 1.0f, 5, 10)]);
 
+        AddLootTable("EaterOfWorlds",
+            [new LootEntry("GoldCoin", 1.0f, 3, 6), new LootEntry("LesserHealingPotion", 1.0f, 5, 10), new LootEntry("Obsidian", 1.0f, 8, 16)]);
+
         AddLootTable("Skeletron",
             [new LootEntry("GoldCoin", 1.0f, 5, 8), new LootEntry("LesserHealingPotion", 1.0f, 5, 15)]);
 
@@ -712,6 +753,9 @@ public sealed class TerrariaMod : Mod
 
         AddBlock("Mud", new BlockInfo("Mud",
             Hardness: 0.5f, BiomeAffiliation: "Jungle"));
+
+        AddBlock("Obsidian", new BlockInfo("Obsidian",
+            Hardness: 4.0f));
     }
 
     // ── Biomes ─────────────────────────────────────────────────────────

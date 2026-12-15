@@ -4,10 +4,12 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.buffs;
 using Terraria3D.entities;
 using Terraria3D.items;
 using Terraria3D.modding.hooks;
+using Terraria3D.world;
 
 namespace Terraria3D;
 
@@ -51,6 +53,12 @@ public partial class Player : CharacterBody3D, IDamageable
     [Export]
     public bool Enable;
 
+    public const float MaxBreath = 200f;
+    public float Breath { get; set; } = MaxBreath;
+    public bool Godmode { get; set; }
+    public SpecialEquipmentController? SpecialEquip { get; private set; }
+    private readonly List<SummonMinion> _activeMinions = new();
+
     // ── Combat ──────────────────────────────────────────────────────────
 
     [Export]
@@ -75,13 +83,14 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public void TakeDamage(int amount, Vector3 knockbackDir, float knockbackForce, DamageType type)
     {
-        if (_invincibilityTimer > 0 || IsDead) return;
+        if (Godmode || _invincibilityTimer > 0 || IsDead) return;
 
         int defense = Equipment.TotalDefense + Buffs.GetCombinedEffects().DefenseBonus;
         int netDamage = Math.Max(1, amount - (int)(defense * 0.5f));
         Health -= netDamage;
         _invincibilityTimer = InvincibilityTime;
         Velocity += knockbackDir * knockbackForce;
+        SoundManager.PlayPlayerHit();
         FloatingDamageText.Spawn(_main, GlobalPosition, netDamage, isPlayerHit: true);
 
         if (Health <= 0)
@@ -105,6 +114,31 @@ public partial class Player : CharacterBody3D, IDamageable
         var type = selected.Type;
         if (type == null) return;
 
+        // Special tools / equipment activated directly from hotbar
+        if (selected.ItemId == "WoodFishingPole")
+        {
+            _main?.Fishing?.CastOrReel(this, _camera3D, _main.FluidSystem);
+            return;
+        }
+        if (selected.ItemId == "GrapplingHook")
+        {
+            FireGrapplingHook();
+            return;
+        }
+        if (selected.ItemId == "SlimySaddle")
+        {
+            ToggleMount();
+            return;
+        }
+        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff")
+        {
+            SpawnPlayerMinion(selected.ItemId, type.Damage);
+            return;
+        }
+
+        float prefixMult = ItemPrefix.Get(selected.PrefixId)?.DamageMult ?? 1f;
+        int scaledDamage = Math.Max(1, Mathf.RoundToInt(type.Damage * prefixMult));
+
         if (type.Category == ItemCategory.Weapon || type.Category == ItemCategory.Tool)
         {
             _swingTimer = SwingDuration;
@@ -112,23 +146,28 @@ public partial class Player : CharacterBody3D, IDamageable
             // Ranged Bows: consume an arrow from Ammo slots first, then main inventory
             if (selected.ItemId != null && selected.ItemId.Contains("Bow", StringComparison.OrdinalIgnoreCase))
             {
-                TryFireBow(type.Damage);
+                if (TryFireBow(scaledDamage)) SoundManager.PlayBow();
                 return;
             }
 
             // Magic Weapons: consume Mana and launch glowing 3D magic bolt!
-            if (selected.ItemId != null && TryCastMagicWeapon(selected.ItemId, type.Damage))
+            if (selected.ItemId != null && TryCastMagicWeapon(selected.ItemId, scaledDamage))
+            {
+                SoundManager.PlayMagic();
                 return;
+            }
+
+            SoundManager.PlaySwing();
 
             // Legendary Beam Swords (Starfury / TerraBlade / Meowmere) also launch a bonus 3D energy projectile!
             if (selected.ItemId is "Starfury" or "TerraBlade" or "Meowmere")
-                FireSwordBeam(selected.ItemId, type.Damage);
+                FireSwordBeam(selected.ItemId, scaledDamage);
 
             // Melee: sphere cast in front of the camera
             bool hitEntity = false;
             var spaceState = GetWorld3D().DirectSpaceState;
             var origin = _camera3D.GlobalPosition;
-            float range = 2.5f;
+            float range = selected.ItemId == "LeatherWhip" ? 4.2f : 2.5f;
 
             var sphere = new SphereShape3D { Radius = 1.0f };
             var query = new PhysicsShapeQueryParameters3D
@@ -144,19 +183,23 @@ public partial class Player : CharacterBody3D, IDamageable
                 var collider = result["collider"].As<Node>();
                 if (collider is not entities.npcs.Npc && collider is IDamageable target && target != this && !target.IsDead)
                 {
-                    int damage = type.Damage;
+                    int damage = scaledDamage;
                     Vector3 knockbackDir = (target.GlobalPosition - GlobalPosition).Normalized();
+                    DamageType dmgKind = selected.ItemId == "LeatherWhip" ? DamageType.Summon : DamageType.Melee;
 
                     // Hook: allow mods to modify item damage
                     if (selected.ItemId != null)
                         damage = HookManager.FireWithReturn<int>(
-                            "ModifyItemDamage", selected.ItemId, damage, DamageType.Melee, damage);
+                            "ModifyItemDamage", selected.ItemId, damage, dmgKind, damage);
 
-                    target.TakeDamage(damage, knockbackDir, 5f, DamageType.Melee);
+                    if (selected.ItemId == "LeatherWhip")
+                        collider.SetMeta("whip_tagged", true);
+
+                    target.TakeDamage(damage, knockbackDir, 5f, dmgKind);
 
                     // Hook: notify mods of item hit
                     if (selected.ItemId != null)
-                        HookManager.Fire("OnHitEntity", selected.ItemId, target, damage, DamageType.Melee);
+                        HookManager.Fire("OnHitEntity", selected.ItemId, target, damage, dmgKind);
 
                     GD.Print($"[Player] Hit {collider.Name} for {damage} damage");
                     hitEntity = true;
@@ -212,6 +255,22 @@ public partial class Player : CharacterBody3D, IDamageable
             {
                 _main?.SpawnManager?.SpawnBossNearPlayer("MoonLord");
                 Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId == "WormFood")
+            {
+                _main?.SpawnManager?.SpawnBossNearPlayer("EaterOfWorlds");
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId is "WoodenCrate" or "GoldenCrate")
+            {
+                bool gold = selected.ItemId == "GoldenCrate";
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                Inventory.AddItem(gold ? "GoldCoin" : "SilverCoin", gold ? 5 : 25);
+                Inventory.AddItem(gold ? "GoldBar" : "IronBar", gold ? 6 : 4);
+                Inventory.AddItem("LesserHealingPotion", 3);
+                SoundManager.PlayCoins();
                 return;
             }
             if (selected.ItemId == "LifeCrystal")
@@ -279,7 +338,40 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         var hit = RaycastTerrain();
         if (hit == null) return false;
+        string? toolId = Inventory.SelectedItem?.ItemId;
+        if (!isAxe && !string.IsNullOrEmpty(toolId) && _main?.MiningSystem != null)
+            return HitVoxelWithTool(hit.Position, toolId);
         return MineVoxelAt(hit.Position, isAxe);
+    }
+
+    /// <summary>Progressive Terraria-style tool strike with pickaxe power gating and 3D crack feedback.</summary>
+    public bool HitVoxelWithTool(Vector3I voxelPos, string toolId)
+    {
+        if (_main?.Terrain == null || _main.MiningSystem == null) return false;
+        var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+
+        int modelId = (int)tool.GetVoxel(voxelPos);
+        if (modelId == 0) return false;
+        string blockId = Blocks.Id(modelId);
+        if (blockId == "Air") return false;
+
+        if (blockId == "Trunk")
+        {
+            if (MiningSystem.GetAxePower(toolId) <= 0) return false;
+            SoundManager.PlayDig(blockId);
+            return ChopTreeFrom(tool, voxelPos);
+        }
+
+        bool broke = _main.MiningSystem.StrikeBlock(_main.Terrain, voxelPos, blockId, toolId, out _);
+        if (!broke) return false;
+
+        tool.SetVoxel(voxelPos, 0);
+        _main.Persistence?.RecordVoxelEdit(voxelPos, 0);
+        string? dropId = Blocks.DropItemId(blockId);
+        if (!string.IsNullOrEmpty(dropId))
+            Inventory.AddItem(dropId, 1);
+        return true;
     }
 
     /// <summary>Mine a single block or chop a Terraria-style tree trunk chain.</summary>
@@ -449,6 +541,18 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         }
 
+        // Special case: Wiring & Mechanisms (Wire, Switch, DartTrap, Teleporter)
+        if (selected.ItemId is "Wire" or "Switch" or "DartTrap" or "Teleporter" && _main.Wiring != null)
+        {
+            if (selected.ItemId == "Wire")
+                _main.Wiring.PlaceWire(voxelPos);
+            else
+                _main.Wiring.PlaceDevice(voxelPos, selected.ItemId);
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            SoundManager.Play("Menu_Tick", -3f);
+            return true;
+        }
+
         // Special case: Housing Furniture (Table, Chair, Door, Platform)
         if (selected.ItemId is "WoodenTable" or "WoodenChair" or "WoodenDoor" or "WoodPlatform")
         {
@@ -609,6 +713,75 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public void UseSelectedItem() => PerformAttack();
 
+    public bool FireGrapplingHook() =>
+        SpecialEquip != null && SpecialEquip.TryFireHook(_camera3D, _main?.Terrain);
+
+    public bool ToggleMount() => SpecialEquip != null && SpecialEquip.ToggleMount();
+
+    public SummonMinion? SpawnPlayerMinion(string staffId, int baseDamage)
+    {
+        if (_main == null) return null;
+        _activeMinions.RemoveAll(m => !GodotObject.IsInstanceValid(m));
+        if (_activeMinions.Count >= 3)
+        {
+            _activeMinions[0].QueueFree();
+            _activeMinions.RemoveAt(0);
+        }
+        string kind = staffId switch
+        {
+            "ImpStaff" => "Imp",
+            "OpticStaff" => "MiniTwin",
+            _ => "BabySlime",
+        };
+        var minion = new SummonMinion
+        {
+            Name = $"Minion_{kind}_{_activeMinions.Count}",
+            OwnerPlayer = this,
+            MinionKind = kind,
+            BaseDamage = baseDamage,
+            SlotIndex = _activeMinions.Count,
+            Position = GlobalPosition + new Vector3(1.2f, 1.0f, 0f),
+        };
+        _main.AddChild(minion);
+        _activeMinions.Add(minion);
+        SoundManager.PlayMagic();
+        return minion;
+    }
+
+    /// <summary>Classic Terraria Goblin Tinkerer Reforge: spends 50 copper and rolls a new prefix on the selected item.</summary>
+    public int ReforgeSelectedItem(bool requireCoins = true)
+    {
+        var stack = Inventory.SelectedItem;
+        if (stack == null || stack.IsEmpty || stack.Type == null) return 0;
+        var cat = stack.Type.Category;
+        if (cat is not (ItemCategory.Weapon or ItemCategory.Tool or ItemCategory.Accessory)) return 0;
+        if (requireCoins && !Inventory.SpendCopperValue(50)) return 0;
+
+        int next = ItemPrefix.RollRandom(cat);
+        if (next == stack.PrefixId) next = ItemPrefix.RollRandom(cat);
+        stack.PrefixId = next;
+        SoundManager.PlayCoins();
+        return next;
+    }
+
+    public int GetSelectedPrefixId() => Inventory.SelectedItem?.PrefixId ?? 0;
+
+    public bool EquipAccessoryWithPrefix(string accessoryId, int prefixId)
+    {
+        if (!EquipAccessory(accessoryId)) return false;
+        for (int i = 0; i < Equipment.Accessories.Length; i++)
+        {
+            if (Equipment.Accessories[i].ItemId == accessoryId)
+            {
+                Equipment.Accessories[i].PrefixId = prefixId;
+                break;
+            }
+        }
+        return true;
+    }
+
+    public bool IsLightPetVisible() => SpecialEquip?.GetNodeOrNull<Node3D>("ShadowOrbPet")?.Visible == true;
+
     private bool ConsumeArrow()
     {
         for (int i = 0; i < Inventory.Ammo.Length; i++)
@@ -755,6 +928,8 @@ public partial class Player : CharacterBody3D, IDamageable
         _camera3D.Current = true;
         _camera3D.Position = Vector3.Up * 0.55f;
         _camera3D.RotationDegrees = new Vector3(-12, 0, 0);
+        SpecialEquip = new SpecialEquipmentController { Name = "SpecialEquipmentController", Player = this };
+        AddChild(SpecialEquip);
         SetupHeldItemViewModel();
         RefreshAppearance();
     }
@@ -1073,6 +1248,8 @@ public partial class Player : CharacterBody3D, IDamageable
                 case Key.Key0: Inventory.SelectedIndex = 9; break;
                 case Key.V: if (!keyEvent.Echo) ToggleCameraView(); break;
                 case Key.H: if (!keyEvent.Echo) QuickHeal(); break;
+                case Key.G: if (!keyEvent.Echo) FireGrapplingHook(); break;
+                case Key.R: if (!keyEvent.Echo) ToggleMount(); break;
             }
         }
     }
@@ -1080,13 +1257,29 @@ public partial class Player : CharacterBody3D, IDamageable
 
     private void Move(double delta)
     {
+        float dt = (float)delta;
+        var fluid = _main?.FluidSystem?.ProcessPlayerFluid(this, dt) ?? FluidType.None;
+        bool inFluid = fluid != FluidType.None;
+
+        // While Grappling Hook is pulling the player, Space releases hook; otherwise pull directly
+        if (SpecialEquip?.IsGrappling == true)
+        {
+            if (!_mainGameUi.BlocksMovement && Input.IsActionJustPressed("jump"))
+            {
+                SpecialEquip.ReleaseHook();
+                Velocity = new Vector3(Velocity.X, JumpVelocity * 0.85f, Velocity.Z);
+            }
+            MoveAndSlide();
+            return;
+        }
+
         Vector3 velocity = Velocity;
         bool onFloor = IsOnFloor();
 
-        if (onFloor)
+        if (onFloor || inFluid)
         {
-            // Classic Terraria fall damage (> 25 blocks = 12.5m fall distance)
-            if (_wasAirborne)
+            // Classic Terraria fall damage (> 25 blocks = 12.5m fall distance; water negates fall damage)
+            if (_wasAirborne && !inFluid)
             {
                 float fallBlocks = (_fallStartY - GlobalPosition.Y) / Constants.BlockSize;
                 if (fallBlocks > 25f)
@@ -1097,6 +1290,8 @@ public partial class Player : CharacterBody3D, IDamageable
             }
             _wasAirborne = false;
             _canDoubleJump = Equipment.HasAccessory("CloudInABottle");
+            if (inFluid)
+                velocity += GetGravity() * (fluid == FluidType.Honey ? 0.22f : 0.35f) * dt;
         }
         else
         {
@@ -1109,27 +1304,39 @@ public partial class Player : CharacterBody3D, IDamageable
             {
                 _fallStartY = GlobalPosition.Y;
             }
-            velocity += GetGravity() * (float)delta;
+            velocity += GetGravity() * dt;
         }
 
-        // Handle Jump & Cloud in a Bottle Double-Jump
+        // Handle Jump, Swimming & Cloud in a Bottle Double-Jump
         if (!_mainGameUi.BlocksMovement && Input.IsActionJustPressed("jump"))
         {
-            if (onFloor)
+            if (inFluid)
             {
-                velocity.Y = JumpVelocity;
+                velocity.Y = JumpVelocity * (fluid == FluidType.Honey ? 0.52f : 0.72f);
+            }
+            else if (onFloor)
+            {
+                float mountMult = SpecialEquip?.IsMounted == true ? 1.55f : 1.0f;
+                velocity.Y = JumpVelocity * mountMult;
             }
             else if (_canDoubleJump && Equipment.HasAccessory("CloudInABottle"))
             {
                 _canDoubleJump = false;
                 velocity.Y = JumpVelocity * 0.92f;
                 _fallStartY = GlobalPosition.Y; // Cloud jump resets fall distance!
+                SoundManager.PlayDoubleJump();
             }
         }
 
         Vector2 inputDir = _mainGameUi.BlocksMovement ? Vector2.Zero : Input.GetVector("move_left", "move_right", "move_forward", "move_back");
         Vector3 direction = (Transform.Basis * new Vector3(inputDir.X, 0, inputDir.Y)).Normalized();
-        float speed = EffectiveSpeed;
+        float fluidSpeedMult = fluid switch
+        {
+            FluidType.Honey => 0.45f,
+            FluidType.Water or FluidType.Lava => 0.68f,
+            _ => 1.0f,
+        };
+        float speed = EffectiveSpeed * fluidSpeedMult;
         if (direction != Vector3.Zero)
         {
             velocity.X = direction.X * speed;
@@ -1153,6 +1360,7 @@ public class PlrItemData
 {
     public string Id { get; set; } = "";
     public int Amount { get; set; }
+    public int PrefixId { get; set; }
 }
 
 /// <summary>Lightweight serializable buff representation for save files.</summary>
@@ -1446,7 +1654,7 @@ public class PlrFile
     private static PlrItemData? SerializeSlot(ItemStack? stack)
     {
         if (stack == null || stack.IsEmpty) return null;
-        return new PlrItemData { Id = stack.ItemId!, Amount = stack.Amount };
+        return new PlrItemData { Id = stack.ItemId!, Amount = stack.Amount, PrefixId = stack.PrefixId };
     }
 
     private static PlrItemData[] SerializeSlots(ItemStack[] slots)
@@ -1468,6 +1676,7 @@ public class PlrFile
             {
                 target[i].ItemId = source[i].Id;
                 target[i].Amount = source[i].Amount;
+                target[i].PrefixId = source[i].PrefixId;
             }
         }
     }
@@ -1479,6 +1688,7 @@ public class PlrFile
         {
             target.ItemId = source.Id;
             target.Amount = source.Amount;
+            target.PrefixId = source.PrefixId;
         }
     }
 

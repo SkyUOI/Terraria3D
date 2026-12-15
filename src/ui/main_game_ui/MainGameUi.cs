@@ -50,6 +50,8 @@ public partial class MainGameUi : Control
     }
 
     private BossHealthBar _bossBar = null!;
+    private JourneyMenu _journeyMenu = null!;
+    public JourneyMenu JourneyPowersMenu => _journeyMenu;
 
     private int _lastStateHash;
     private bool _lastOpenState;
@@ -70,9 +72,34 @@ public partial class MainGameUi : Control
         BuildChestUi();
         BuildSettingsModal();
         BuildBossHealthBar();
+        BuildJourneyMenu();
         BuildTownUi();
         LayoutHud();
         SetPlayerInventoryOpen(false);
+    }
+
+    private void BuildJourneyMenu()
+    {
+        _journeyMenu = new JourneyMenu { Name = "JourneyPowersMenu", Player = Player, OnClosed = SyncMouseMode };
+        AddChild(_journeyMenu);
+    }
+
+    public void BindWorldSystems(DayCycle cycle, world.WorldEventManager events)
+    {
+        if (_journeyMenu != null)
+        {
+            _journeyMenu.Player = Player;
+            _journeyMenu.Cycle = cycle;
+            _journeyMenu.Events = events;
+        }
+    }
+
+    public void ToggleJourneyMenu()
+    {
+        if (_journeyMenu == null) return;
+        _journeyMenu.Visible = !_journeyMenu.Visible;
+        Sound(_journeyMenu.Visible ? "Menu_Open" : "Menu_Close");
+        SyncMouseMode();
     }
 
     private void BuildMinimap()
@@ -194,6 +221,7 @@ public partial class MainGameUi : Control
     public void HandleEscape()
     {
         if (_settingsModal.Visible) CloseSettings();
+        else if (_journeyMenu?.Visible == true) ToggleJourneyMenu();
         else if (_bestiary.Visible || _emotes.Visible) CloseUtilities();
         else if (_minimap.FullscreenOpen) ToggleMap();
         else if (_recipePanel.Visible && !_guideSearch) ToggleRecipePanel();
@@ -260,6 +288,9 @@ public partial class MainGameUi : Control
                 break;
             case Key.M when !IsTalking:
                 ToggleMap();
+                break;
+            case Key.J when !IsTalking && !_minimap.FullscreenOpen:
+                ToggleJourneyMenu();
                 break;
             case Key.Tab when !IsTalking && !_minimap.FullscreenOpen:
                 _minimap.ToggleMinimapVisible();
@@ -460,6 +491,7 @@ public partial class MainGameUi : Control
             {
                 h = h * 31 + (s?.ItemId?.GetHashCode() ?? 0);
                 h = h * 31 + (s?.Amount ?? 0);
+                h = h * 31 + (s?.PrefixId ?? 0);
             }
             return h;
         }

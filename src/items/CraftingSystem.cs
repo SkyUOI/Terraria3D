@@ -89,9 +89,22 @@ public static class CraftingSystem
         // Boss Summon
         new("SuspiciousLookingEye", 1, [("Gel", 6)]),
         new("SlimeCrown", 1, [("GoldBar", 5), ("Gel", 20)]),
+        new("WormFood", 1, [("Gel", 10), ("IronBar", 4)], "WorkBench"),
         new("ClothierVoodooDoll", 1, [("GoldBar", 4), ("Wood", 12)], "WorkBench"),
         new("GuideVoodooDoll", 1, [("GoldBar", 6), ("Torch", 10)], "IronAnvil"),
         new("CelestialSigil", 1, [("GoldBar", 15), ("SilverBar", 15), ("Torch", 15)], "IronAnvil"),
+
+        // Tools, Summoner, Special Equipment, Fishing & Wiring
+        new("MoltenPickaxe", 1, [("GoldBar", 16), ("Torch", 12)], "IronAnvil"),
+        new("WoodenHammer", 1, [("Wood", 8)], "WorkBench"),
+        new("GrapplingHook", 1, [("IronBar", 6), ("Wood", 4)], "IronAnvil"),
+        new("SlimeStaff", 1, [("Wood", 10), ("Gel", 15)], "WorkBench"),
+        new("ImpStaff", 1, [("GoldBar", 12), ("Torch", 10)], "IronAnvil"),
+        new("LeatherWhip", 1, [("Wood", 8), ("Gel", 8)], "WorkBench"),
+        new("WoodFishingPole", 1, [("Wood", 8)], "WorkBench"),
+        new("Wire", 10, [("CopperBar", 1)], "IronAnvil"),
+        new("Switch", 1, [("IronBar", 1), ("Wood", 2)], "IronAnvil"),
+        new("Teleporter", 2, [("GoldBar", 4), ("Wire", 5)], "IronAnvil"),
     ];
 
     public static IEnumerable<Recipe> AllRecipes()

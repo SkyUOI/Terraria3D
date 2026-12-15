@@ -1,0 +1,82 @@
+using System;
+using Godot;
+
+namespace Terraria3D.audio;
+
+/// <summary>
+/// Pooled SFX playback manager wired to vanilla Terraria sounds in <c>vanilla-resource/Sounds/</c>.
+/// Uses a fixed ring buffer of <see cref="AudioStreamPlayer"/> nodes so rapid hits, mining, and pickups
+/// never allocate leaking nodes or clip channels.
+/// </summary>
+public partial class SoundManager : Node
+{
+    private const int PoolSize = 12;
+    private readonly AudioStreamPlayer[] _pool = new AudioStreamPlayer[PoolSize];
+    private int _cursor;
+
+    public static SoundManager? Instance { get; private set; }
+    public int PlayedCount { get; private set; }
+
+    public override void _Ready()
+    {
+        base._Ready();
+        Instance = this;
+        string bus = AudioServer.GetBusIndex("SFX") >= 0 ? "SFX" : "Master";
+        for (int i = 0; i < PoolSize; i++)
+        {
+            var p = new AudioStreamPlayer { Name = $"SfxChannel_{i}", Bus = bus };
+            AddChild(p);
+            _pool[i] = p;
+        }
+    }
+
+    public override void _ExitTree()
+    {
+        if (Instance == this) Instance = null;
+        base._ExitTree();
+    }
+
+    public void PlaySound(string soundName, float volumeDb = -4f, float pitchJitter = 0.08f)
+    {
+        if (string.IsNullOrEmpty(soundName)) return;
+        PlayedCount++;
+        var stream = LocalAssets.Sound(soundName);
+        if (stream == null) return;
+
+        var ch = _pool[_cursor];
+        _cursor = (_cursor + 1) % PoolSize;
+        if (!GodotObject.IsInstanceValid(ch)) return;
+
+        ch.Stream = stream;
+        ch.VolumeDb = volumeDb;
+        ch.PitchScale = 1f + (float)GD.RandRange(-pitchJitter, pitchJitter);
+        ch.Play();
+    }
+
+    public static void Play(string soundName, float volumeDb = -4f, float pitchJitter = 0.08f) =>
+        Instance?.PlaySound(soundName, volumeDb, pitchJitter);
+
+    public static void PlayDig(string blockId)
+    {
+        string snd = blockId switch
+        {
+            "Stone" or "CopperOre" or "IronOre" or "SilverOre" or "GoldOre" or "Hellstone" or "Obsidian" => $"Tink_{GD.RandRange(0, 2)}",
+            "Grass" or "Leaves" => "Grass",
+            _ => $"Dig_{GD.RandRange(0, 2)}",
+        };
+        Play(snd, -5f, 0.1f);
+    }
+
+    public static void PlaySwing() => Play("Item_1", -6f, 0.08f);
+    public static void PlayBow() => Play("Item_5", -5f, 0.08f);
+    public static void PlayMagic() => Play("Item_8", -5f, 0.1f);
+    public static void PlayNpcHit() => Play("NPC_Hit_1", -4f, 0.1f);
+    public static void PlayNpcKill() => Play("NPC_Killed_1", -3f, 0.08f);
+    public static void PlayPlayerHit() => Play("Player_Hit_0", -3f, 0.06f);
+    public static void PlayBossRoar() => Play("Roar_0", -1f, 0.04f);
+    public static void PlayGrab() => Play("Grab", -6f, 0.08f);
+    public static void PlayCoins() => Play("Coins", -5f, 0.06f);
+    public static void PlayDoubleJump() => Play("Double_Jump", -5f, 0.06f);
+    public static void PlaySplash() => Play("Splash_0", -5f, 0.08f);
+    public static void PlayDoor(bool open) => Play(open ? "Door_Opened" : "Door_Closed", -5f, 0.05f);
+}

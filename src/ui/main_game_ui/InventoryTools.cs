@@ -82,6 +82,7 @@ public partial class MainGameUi
                 "DemonEye" => Frame("NPC_2", 1, 2, 0),
                 "Zombie" => Frame("NPC_3", 1, 3, 0),
                 "KingSlime" => LocalAssets.Image("NPC_Head_Boss_7"),
+                "EaterOfWorlds" => LocalAssets.Image("NPC_Head_Boss_2"),
                 "Skeletron" => LocalAssets.Image("NPC_Head_Boss_19"),
                 "EyeOfCthulhu" => LocalAssets.Image("NPC_Head_Boss_0"),
                 "WallOfFlesh" => LocalAssets.Image("NPC_Head_Boss_22"),

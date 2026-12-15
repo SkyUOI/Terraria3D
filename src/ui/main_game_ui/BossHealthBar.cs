@@ -72,6 +72,7 @@ public partial class BossHealthBar : Control
             "Skeletron" => 19,
             "WallOfFlesh" => 22,
             "MoonLord" => 8,
+            "EaterOfWorlds" => 2,
             _ => -1,
         };
         _head = headIndex < 0 ? null : LocalAssets.Image($"NPC_Head_Boss_{headIndex}");

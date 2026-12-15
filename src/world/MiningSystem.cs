@@ -1,0 +1,160 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Terraria3D.audio;
+
+namespace Terraria3D.world;
+
+/// <summary>
+/// Classic Terraria progressive block breaking + Pickaxe/Axe/Hammer power gating.
+/// Tracks per-voxel damage with decay and renders a 3D crack stage overlay on the block being mined.
+/// </summary>
+public partial class MiningSystem : Node3D
+{
+    private sealed class BlockDamageState
+    {
+        public int Damage;
+        public float LastHitSeconds;
+    }
+
+    private readonly Dictionary<Vector3I, BlockDamageState> _damaged = new();
+    private MeshInstance3D _crackOverlay = null!;
+    private StandardMaterial3D _crackMat = null!;
+    private Vector3I? _activeCrackPos;
+    private float _clock;
+
+    public static int GetPickaxePower(string? itemId) => itemId switch
+    {
+        "CopperPickaxe" => 35,
+        "IronPickaxe" => 40,
+        "SilverPickaxe" => 45,
+        "GoldPickaxe" => 55,
+        "MoltenPickaxe" => 100,
+        "Picksaw" => 210,
+        _ => 0,
+    };
+
+    public static int GetAxePower(string? itemId) => itemId switch
+    {
+        "CopperAxe" => 35,
+        "IronAxe" => 45,
+        "GoldAxe" => 55,
+        "Picksaw" => 125,
+        _ => 0,
+    };
+
+    public static int GetHammerPower(string? itemId) => itemId switch
+    {
+        "WoodenHammer" => 25,
+        "Pwnhammer" => 80,
+        _ => 0,
+    };
+
+    public static (int RequiredPickPower, int BlockHp) GetBlockStats(string blockId) => blockId switch
+    {
+        "Dirt" or "Grass" or "Sand" or "Snow" or "Mud" or "Leaves" or "Wood" => (0, 35),
+        "Sandstone" or "Ice" or "Stone" => (35, 70),
+        "CopperOre" or "IronOre" => (35, 70),
+        "SilverOre" or "GoldOre" => (35, 100),
+        "Obsidian" or "Hellstone" => (55, 140),
+        _ => (0, 50),
+    };
+
+    public override void _Ready()
+    {
+        base._Ready();
+        _crackMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.08f, 0.08f, 0.10f, 0.0f),
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            NoDepthTest = false,
+        };
+        _crackOverlay = new MeshInstance3D
+        {
+            Name = "MiningCrackOverlay",
+            Visible = false,
+            Mesh = new BoxMesh { Size = Vector3.One * (Constants.BlockSize * 1.03f) },
+            MaterialOverride = _crackMat,
+        };
+        AddChild(_crackOverlay);
+    }
+
+    public override void _Process(double delta)
+    {
+        _clock += (float)delta;
+        if (_damaged.Count == 0) return;
+
+        List<Vector3I>? expired = null;
+        foreach (var (pos, st) in _damaged)
+        {
+            if (_clock - st.LastHitSeconds > 4.5f)
+            {
+                expired ??= new();
+                expired.Add(pos);
+            }
+        }
+        if (expired != null)
+        {
+            foreach (var pos in expired)
+            {
+                _damaged.Remove(pos);
+                if (_activeCrackPos == pos)
+                {
+                    _activeCrackPos = null;
+                    _crackOverlay.Visible = false;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Apply one pickaxe strike to a voxel. Returns true if the block broke, false if still cracking
+    /// or if the tool lacks the required pickaxe power.
+    /// </summary>
+    public bool StrikeBlock(VoxelTerrain terrain, Vector3I voxelPos, string blockId, string toolId, out bool insufficientPower)
+    {
+        insufficientPower = false;
+        var (reqPower, hp) = GetBlockStats(blockId);
+        int power = Math.Max(GetPickaxePower(toolId), GetAxePower(toolId));
+
+        SoundManager.PlayDig(blockId);
+
+        if (power < reqPower)
+        {
+            insufficientPower = true;
+            return false;
+        }
+
+        int hitDamage = Math.Max(35, power);
+        if (!_damaged.TryGetValue(voxelPos, out var state))
+        {
+            state = new BlockDamageState();
+            _damaged[voxelPos] = state;
+        }
+        state.Damage += hitDamage;
+        state.LastHitSeconds = _clock;
+
+        if (state.Damage >= hp)
+        {
+            _damaged.Remove(voxelPos);
+            if (_activeCrackPos == voxelPos)
+            {
+                _activeCrackPos = null;
+                _crackOverlay.Visible = false;
+            }
+            return true;
+        }
+
+        // Show progressive 3D crack darkening overlay
+        float ratio = Mathf.Clamp((float)state.Damage / hp, 0.15f, 0.85f);
+        _activeCrackPos = voxelPos;
+        _crackOverlay.GlobalPosition = terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
+        _crackMat.AlbedoColor = new Color(0.05f, 0.05f, 0.08f, ratio * 0.62f);
+        _crackOverlay.Visible = true;
+        return false;
+    }
+
+    public int GetBlockDamage(Vector3I voxelPos) =>
+        _damaged.TryGetValue(voxelPos, out var st) ? st.Damage : 0;
+}

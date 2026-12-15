@@ -14,6 +14,9 @@ public class ItemStack
     /// <summary>Number of items in this stack.</summary>
     public int Amount { get; set; }
 
+    /// <summary>Optional Terraria modifier/prefix ID (0 = none; see <see cref="ItemPrefix"/>).</summary>
+    public int PrefixId { get; set; }
+
     /// <summary>Whether this slot is empty.</summary>
     public bool IsEmpty => string.IsNullOrEmpty(ItemId) || Amount <= 0;
 
@@ -32,10 +35,11 @@ public class ItemStack
     public ItemStack() { }
 
     /// <summary>Create a new item stack with the given type and amount.</summary>
-    public ItemStack(string itemId, int amount = 1)
+    public ItemStack(string itemId, int amount = 1, int prefixId = 0)
     {
         ItemId = itemId;
         Amount = amount;
+        PrefixId = prefixId;
     }
 
     /// <summary>

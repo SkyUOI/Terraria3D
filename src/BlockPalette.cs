@@ -24,7 +24,8 @@ internal static class BlockPalette
         ("CopperOre", 7, "be7342"),
         ("IronOre", 6, "9c897b"),
         ("SilverOre", 9, "becace"),
-        ("GoldOre", 8, "edbd46")
+        ("GoldOre", 8, "edbd46"),
+        ("Obsidian", 56, "3c3157")
     ];
 
     private static bool _installed;

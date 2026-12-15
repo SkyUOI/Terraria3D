@@ -95,6 +95,7 @@ public static class Blocks
         "IronOre" => "IronOre",
         "SilverOre" => "SilverOre",
         "GoldOre" => "GoldOre",
+        "Obsidian" => "Obsidian",
         _ => null
     };
 
@@ -111,6 +112,7 @@ public static class Blocks
         "IronOre" => "IronOre",
         "SilverOre" => "SilverOre",
         "GoldOre" => "GoldOre",
+        "Obsidian" => "Obsidian",
         _ => null
     };
 }

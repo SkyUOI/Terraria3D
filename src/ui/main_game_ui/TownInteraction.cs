@@ -34,8 +34,8 @@ public partial class MainGameUi
 
     public bool IsTalking => _talkingTo != null;
     public bool ShopOpen => _shop?.Visible == true;
-    public bool BlocksWorldInput => PlayerInventoryOpen || IsTalking || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true;
-    public bool BlocksMovement => _dialog?.Visible == true || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true;
+    public bool BlocksWorldInput => PlayerInventoryOpen || IsTalking || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
+    public bool BlocksMovement => _dialog?.Visible == true || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
     private bool HasStoragePanel => _openChest != null || ShopOpen;
 
     private void BuildTownUi()

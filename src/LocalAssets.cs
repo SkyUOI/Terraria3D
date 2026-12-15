@@ -8,6 +8,7 @@ public static class LocalAssets
 {
     private static readonly Dictionary<string, Texture2D?> TextureCache = new();
     private static readonly Dictionary<string, Image?> RawImageCache = new();
+    private static readonly Dictionary<string, AudioStream?> SoundCache = new();
 
     public static Texture2D? Image(string name)
     {
@@ -58,7 +59,26 @@ public static class LocalAssets
 
     public static AudioStream? Sound(string name)
     {
+        if (SoundCache.TryGetValue(name, out var cached))
+            return cached;
+
         string path = $"res://resources/local/Sounds/{name}.wav";
-        return ResourceLoader.Exists(path) ? GD.Load<AudioStream>(path) : null;
+        if (ResourceLoader.Exists(path))
+        {
+            var res = GD.Load<AudioStream>(path);
+            SoundCache[name] = res;
+            return res;
+        }
+
+        string rawPath = ProjectSettings.GlobalizePath($"res://vanilla-resource/Sounds/{name}.wav");
+        if (File.Exists(rawPath))
+        {
+            var wav = AudioStreamWav.LoadFromFile(rawPath);
+            SoundCache[name] = wav;
+            return wav;
+        }
+
+        SoundCache[name] = null;
+        return null;
     }
 }

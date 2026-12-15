@@ -7,8 +7,11 @@ using Terraria3D.achievements;
 using System.Text.Json.Serialization;
 using System.Linq;
 using System.Threading.Tasks;
+using Terraria3D.audio;
+using Terraria3D.items;
 using Terraria3D.modding;
 using Terraria3D.ui.main_game_ui;
+using Terraria3D.world;
 
 namespace Terraria3D;
 
@@ -92,6 +95,14 @@ public partial class Main : Node3D
 
     private double _saveElapsed;
     private readonly DayCycle _cycle = new() { Name = "DayCycle" };
+    public DayCycle DayCycleNode => _cycle;
+    public SoundManager SoundManagerNode { get; private set; } = null!;
+    public MiningSystem MiningSystem { get; private set; } = null!;
+    public FluidSystem FluidSystem { get; private set; } = null!;
+    public WorldEventManager WorldEvents { get; private set; } = null!;
+    public WiringSystem Wiring { get; private set; } = null!;
+    public FishingSystem Fishing { get; private set; } = null!;
+    public net.MultiplayerManager Network { get; private set; } = null!;
     public WorldPersistence Persistence { get; } = new();
     public float WorldTime => (float)_cycle.Minutes;
     public bool IsNight => _cycle.IsNight;
@@ -134,6 +145,23 @@ public partial class Main : Node3D
         GameSettings.ApplyCursor();
         Player.ApplyZoom();
         AddChild(_cycle);
+
+        SoundManagerNode = new SoundManager { Name = "SoundManager" };
+        AddChild(SoundManagerNode);
+        MiningSystem = new MiningSystem { Name = "MiningSystem" };
+        AddChild(MiningSystem);
+        FluidSystem = new FluidSystem { Name = "FluidSystem" };
+        AddChild(FluidSystem);
+        WorldEvents = new WorldEventManager { Name = "WorldEventManager", MainScene = this, Cycle = _cycle };
+        AddChild(WorldEvents);
+        Wiring = new WiringSystem { Name = "WiringSystem", MainScene = this };
+        AddChild(Wiring);
+        Fishing = new FishingSystem { Name = "FishingSystem" };
+        AddChild(Fishing);
+        Network = new net.MultiplayerManager { Name = "MultiplayerManager" };
+        AddChild(Network);
+
+        EnsureStarterWaterPond();
         MouseInGame();
         AchievementManager.Load();
         Persistence.Load(WorldName, this);
@@ -142,7 +170,39 @@ public partial class Main : Node3D
         SpawnManager.SpawnNpcNearSpawn("Merchant", -7, -6);
         SpawnManager.SpawnNpcNearSpawn("Nurse", 7, 6);
         EnsureStarterTreasureChest();
+        EnsureFloatingIslandChest();
         MainGameUi.InventoryUI.Player = Player;
+        MainGameUi.BindWorldSystems(_cycle, WorldEvents);
+    }
+
+    private void EnsureStarterWaterPond()
+    {
+        if (Terrain == null || FluidSystem == null) return;
+        int vx = 14, vz = 12;
+        int surf = BiomeDetector.GetSurfaceHeight(vx, vz);
+        Vector3 center = Terrain.ToGlobal(new Vector3(vx + 0.5f, surf - 0.35f, vz + 0.5f));
+        FluidSystem.AddVolume("ForestPond", FluidType.Water, center, new Vector3(7.0f, 2.2f, 7.0f));
+    }
+
+    private void EnsureFloatingIslandChest()
+    {
+        if (Terrain == null) return;
+        foreach (var n in GetTree().GetNodesInGroup("placed_chest"))
+            if (n is PlacedChest c && c.ChestName == "空岛天域宝箱") return;
+        int vx = 18, vz = -18;
+        int surf = BiomeDetector.GetSurfaceHeight(vx, vz) + 44;
+        var skyChest = new PlacedChest
+        {
+            ChestName = "空岛天域宝箱",
+            VoxelPos = new Vector3I(vx, surf + 1, vz),
+            Position = Terrain.ToGlobal(new Vector3(vx + 0.5f, surf + 1, vz + 0.5f)),
+        };
+        skyChest.AddItem("Starfury", 1);
+        skyChest.AddItem("GrapplingHook", 1);
+        skyChest.AddItem("SlimySaddle", 1);
+        skyChest.AddItem("ShadowOrb", 1);
+        skyChest.AddItem("GoldCoin", 5);
+        AddChild(skyChest);
     }
 
     private void EnsureStarterTreasureChest()
@@ -197,6 +257,25 @@ public partial class Main : Node3D
     {
         base._Process(delta);
         Persistence.PumpPendingVoxelEdits(Terrain);
+
+        // Sync dynamic music & atmosphere state (boss fights + underground depth)
+        bool hasBoss = false;
+        foreach (var node in GetTree().GetNodesInGroup("boss"))
+        {
+            if (node is entities.bosses.Boss b && GodotObject.IsInstanceValid(b) && !b.IsDead)
+            {
+                hasBoss = true;
+                break;
+            }
+        }
+        _cycle.BossActive = hasBoss;
+        if (Player != null && Terrain != null)
+        {
+            var voxel = (Vector3I)Terrain.ToLocal(Player.GlobalPosition).Floor();
+            int surf = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
+            _cycle.CurrentDepth = BiomeDetector.GetDepthLayer(voxel.Y, surf);
+        }
+
         if (GameSettings.AutoSave && (_saveElapsed += delta) >= 300)
         {
             _saveElapsed = 0;
@@ -209,6 +288,12 @@ public partial class Main : Node3D
             else
                 MouseOutGame();
         }
+    }
+
+    public bool TestChunkRoundTrip(Vector3I chunkPos)
+    {
+        var saver = new WorldSaver();
+        return saver.TestRoundTrip(string.IsNullOrEmpty(WorldName) ? "Test" : WorldName, chunkPos);
     }
 
     public bool IsHardmode => Persistence.IsHardmode;

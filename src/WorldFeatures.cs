@@ -29,6 +29,32 @@ internal static class WorldFeatures
 
     public static ushort Underground(int x, int y, int z, int depth, ushort rock)
     {
+        // Underworld layer deep below caverns: wide open volcanic caves + Hellstone/Obsidian
+        if (depth >= 180)
+        {
+            if (Caverns.GetNoise3D(x * 0.75f, y * 1.1f, z * 0.75f) > 0.12f) return 0;
+            uint uh = Hash(x >> 3, y >> 3, z >> 3);
+            if ((uh & 3) == 0 && Blocks.Model("GoldOre") > 0)
+                return (ushort)Blocks.Model("GoldOre");
+            return rock;
+        }
+
+        // Underground Cabin: deterministic wood-framed room carved in cavern pockets
+        if (depth >= 24 && depth <= 90)
+        {
+            int cx = x >> 5, cy = y >> 4, cz = z >> 5;
+            uint ch = Hash(cx, cy, cz);
+            if ((ch % 29) == 0)
+            {
+                int lx = x & 31, ly = y & 15, lz = z & 31;
+                if (lx >= 10 && lx <= 20 && ly >= 4 && ly <= 9 && lz >= 10 && lz <= 20)
+                {
+                    bool shell = lx == 10 || lx == 20 || ly == 4 || ly == 9 || lz == 10 || lz == 20;
+                    return shell ? (ushort)Blocks.Model("Wood") : (ushort)0;
+                }
+            }
+        }
+
         // Leave a roof below the topsoil. Caves widen in the cavern layer.
         float threshold = depth switch { < 12 => 0.56f, < 100 => 0.39f, _ => 0.27f };
         if (Caverns.GetNoise3D(x, y * 1.25f, z) > threshold) return 0;

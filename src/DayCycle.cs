@@ -30,6 +30,14 @@ public partial class DayCycle : Node
     private ProceduralSkyMaterial _sky;
     private AudioStreamPlayer _day, _night;
 
+    // External atmosphere overrides driven by WorldEventManager & depth layer
+    public bool BloodMoonActive { get; set; }
+    public bool RainActive { get; set; }
+    public bool BossActive { get; set; }
+    public bool TimeFrozen { get; set; }
+    public float TimeSpeedMultiplier { get; set; } = 1f;
+    public DepthLayer CurrentDepth { get; set; } = DepthLayer.Surface;
+
     public override void _Ready()
     {
         _light = GetNode<DirectionalLight3D>("../DirectionalLight3D");
@@ -53,10 +61,12 @@ public partial class DayCycle : Node
 
     public override void _Process(double delta)
     {
-        Minutes = (Minutes + delta) % 1440;
+        if (!TimeFrozen)
+            Minutes = (Minutes + delta * TimeSpeedMultiplier) % 1440;
         UpdateSky();
-        Fade(_day, !IsNight, (float)delta);
-        Fade(_night, IsNight, (float)delta);
+        bool playNightTrack = IsNight || BossActive || CurrentDepth >= DepthLayer.Underground;
+        Fade(_day, !playNightTrack, (float)delta);
+        Fade(_night, playNightTrack, (float)delta);
     }
 
     private static void Fade(AudioStreamPlayer player, bool active, float delta)
@@ -74,13 +84,43 @@ public partial class DayCycle : Node
         float altitude = Mathf.Sin(phase * Mathf.Pi);
         float daylight = Mathf.SmoothStep(-45, 45, Mathf.Min(time - 270, 1170 - time));
         float twilight = 4 * daylight * (1 - daylight);
+        float depthDim = CurrentDepth switch
+        {
+            DepthLayer.Underground => 0.35f,
+            DepthLayer.Cavern => 0.14f,
+            DepthLayer.Underworld => 0.25f,
+            _ => 1f,
+        };
         _light.RotationDegrees = new Vector3(-phase * 180, -65, 0);
-        _light.LightEnergy = altitude * (IsNight ? 0.13f : 1.15f);
-        _light.LightColor = IsNight ? new Color("9cbcff") : new Color("ffad69").Lerp(Colors.White, altitude);
-        _sky.SkyTopColor = new Color("050921").Lerp(new Color("367de1"), daylight);
-        _sky.SkyHorizonColor = new Color("19264b").Lerp(new Color("c4eaff"), daylight)
-            .Lerp(new Color("ff9561"), twilight);
-        _sky.GroundHorizonColor = _sky.SkyHorizonColor;
+        _light.LightEnergy = altitude * (IsNight ? 0.13f : (RainActive ? 0.72f : 1.15f)) * depthDim;
+        Color baseLight = IsNight
+            ? (BloodMoonActive ? new Color("ff5c6c") : new Color("9cbcff"))
+            : new Color("ffad69").Lerp(Colors.White, altitude);
+        if (CurrentDepth == DepthLayer.Underworld)
+            baseLight = new Color("ff6e3a");
+        _light.LightColor = baseLight;
+
+        Color skyTop = new Color("050921").Lerp(new Color("367de1"), daylight);
+        Color skyHor = new Color("19264b").Lerp(new Color("c4eaff"), daylight).Lerp(new Color("ff9561"), twilight);
+        if (BloodMoonActive && IsNight)
+        {
+            skyTop = new Color("2a050b");
+            skyHor = new Color("6e121e");
+        }
+        else if (RainActive)
+        {
+            skyTop = skyTop.Lerp(new Color("445163"), 0.55f);
+            skyHor = skyHor.Lerp(new Color("6d7b8c"), 0.55f);
+        }
+        else if (CurrentDepth == DepthLayer.Underworld)
+        {
+            skyTop = new Color("210806");
+            skyHor = new Color("7a1c0e");
+        }
+
+        _sky.SkyTopColor = skyTop;
+        _sky.SkyHorizonColor = skyHor;
+        _sky.GroundHorizonColor = skyHor;
         _sky.GroundBottomColor = new Color("080d1d").Lerp(new Color("555664"), daylight);
     }
 }

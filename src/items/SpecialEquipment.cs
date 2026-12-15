@@ -89,10 +89,15 @@ public partial class SpecialEquipmentController : Node3D
         AddChild(_lightPetNode);
     }
 
-    public bool TryFireHook(Camera3D camera, VoxelTerrain? terrain)
+    public bool TryFireHook(Camera3D camera, VoxelTerrain? terrain, string? selectedItemId = null)
     {
         if (Player == null || camera == null) return false;
-        if (!HasItemOrEquip(Player.Equipment.Hook, "GrapplingHook")) return false;
+        bool hasHook = HasItemOrEquip(Player.Equipment.Hook, "GrapplingHook") ||
+            HasItemOrEquip(Player.Equipment.Hook, "QueenSlimeHook") ||
+            selectedItemId is "GrapplingHook" or "QueenSlimeHook";
+        if (!hasHook) return false;
+        bool dissonance = selectedItemId == "QueenSlimeHook" ||
+            (selectedItemId == null && Player.Equipment.Hook.ItemId == "QueenSlimeHook");
 
         Vector3 origin = camera.GlobalPosition;
         Vector3 dir = -camera.GlobalBasis.Z.Normalized();
@@ -113,6 +118,18 @@ public partial class SpecialEquipmentController : Node3D
 
         if (hitPoint == null) return false;
 
+        if (dissonance)
+        {
+            // Vanilla Hook of Dissonance teleports the player to the hook's attach point.
+            Player.GlobalPosition = hitPoint.Value + Vector3.Up * 1.15f;
+            Player.Velocity = Vector3.Zero;
+            IsGrappling = false;
+            _hookChainMesh.Visible = false;
+            _hookTipMesh.Visible = false;
+            SoundManager.PlayMagic();
+            return true;
+        }
+
         IsGrappling = true;
         GrappleAnchor = hitPoint.Value;
         _hookChainMesh.Visible = true;
@@ -132,8 +149,16 @@ public partial class SpecialEquipmentController : Node3D
     public bool ToggleMount()
     {
         if (Player == null) return false;
-        if (!IsMounted && !HasItemOrEquip(Player.Equipment.Mount, "SlimySaddle")) return false;
+        bool pillion = HasItemOrEquip(Player.Equipment.Mount, "QueenSlimeMountSaddle");
+        bool slimy = HasItemOrEquip(Player.Equipment.Mount, "SlimySaddle");
+        if (!IsMounted && !slimy && !pillion) return false;
         IsMounted = !IsMounted;
+        if (_slimeMountMesh.MaterialOverride is StandardMaterial3D material)
+        {
+            material.AlbedoColor = pillion
+                ? new Color(0.88f, 0.58f, 0.97f, 0.78f)
+                : new Color(0.18f, 0.58f, 0.98f, 0.76f);
+        }
         _slimeMountMesh.Visible = IsMounted;
         SoundManager.Play(IsMounted ? "Double_Jump" : "Menu_Close", -4f);
         return IsMounted;

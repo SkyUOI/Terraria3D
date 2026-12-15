@@ -284,6 +284,7 @@ public partial class MainGameUi
             "LunaticCultist" => "Main.Terraria3D.NPCName.LunaticCultist",
             "DukeFishron" => "NPCs.NPCName.DukeFishron",
             "EmpressOfLight" => "NPCs.NPCName.HallowBoss",
+            "QueenSlime" => "NPCs.NPCName.QueenSlimeBoss",
             "SolarPillar" => "NPCs.NPCName.LunarTowerSolar",
             "VortexPillar" => "NPCs.NPCName.LunarTowerVortex",
             "NebulaPillar" => "NPCs.NPCName.LunarTowerNebula",

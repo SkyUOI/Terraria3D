@@ -16,6 +16,7 @@ public class Equipment
         if (devRow >= 0) return devRow;
         return id.EndsWith("Helmet", StringComparison.OrdinalIgnoreCase) ? 0 :
             id.EndsWith("Breastplate", StringComparison.OrdinalIgnoreCase) ||
+            id.EndsWith("Chestplate", StringComparison.OrdinalIgnoreCase) ||
             id.EndsWith("Chainmail", StringComparison.OrdinalIgnoreCase) ||
             id.EndsWith("PlateMail", StringComparison.OrdinalIgnoreCase) ? 1 :
             id.EndsWith("Greaves", StringComparison.OrdinalIgnoreCase) ||

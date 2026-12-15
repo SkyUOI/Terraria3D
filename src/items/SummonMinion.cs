@@ -23,6 +23,27 @@ public partial class SummonMinion : Node3D
         base._Ready();
         AddToGroup("summon_minion");
 
+        if (MinionKind == "EnchantedDagger")
+        {
+            var frames = Hd2dSprite.GetOrBuildSheet("Projectile_864", 1);
+            if (frames.Length > 0)
+            {
+                AddChild(new Hd2dSprite
+                {
+                    Name = "BladeStaffMinionSprite",
+                    SpriteName = "Projectile_864",
+                    TotalFrames = 1,
+                    SheetColumns = 1,
+                    SheetRows = 1,
+                    IdleFrame = 0,
+                    WalkFrameCount = 0,
+                    PixelWorldSize = 0.035f,
+                    BottomOffsetY = -frames[0].Height * 0.035f * 0.5f,
+                    AlwaysAnimate = false,
+                });
+                return;
+            }
+        }
         if (MinionKind == "Terraprisma")
         {
             var frames = Hd2dSprite.GetOrBuildSheet("Projectile_946", 1);
@@ -112,13 +133,21 @@ public partial class SummonMinion : Node3D
             if (dist > 1.0f)
                 GlobalPosition += toTarget.Normalized() * Math.Min(dist, 9.5f * dt);
 
-            if (dist <= 1.6f && _attackCooldown <= 0f)
+            float attackRange = MinionKind == "EnchantedDagger" ? 1.9f : 1.6f;
+            if (dist <= attackRange && _attackCooldown <= 0f)
             {
-                _attackCooldown = 0.65f;
+                _attackCooldown = MinionKind == "EnchantedDagger" ? 0.22f : 0.65f;
                 int bonus = 0;
                 if (target.HasMeta("whip_tagged"))
                     bonus = target.HasMeta("whip_tag_bonus") ? target.GetMeta("whip_tag_bonus").AsInt32() : 6;
-                target.TakeDamage(BaseDamage + bonus, toTarget.Normalized(), 3.5f, DamageType.Summon);
+                int damage = BaseDamage + bonus;
+                if (MinionKind == "EnchantedDagger" && target.Health != null)
+                {
+                    // Blade Staff ignores 25 enemy defense (vanilla armorPenetration = 25).
+                    int ignored = Math.Min(25, Math.Max(0, target.Health.Defense));
+                    damage += (int)Math.Ceiling(ignored * 0.5f);
+                }
+                target.TakeDamage(damage, toTarget.Normalized(), 3.5f, DamageType.Summon);
             }
         }
         else

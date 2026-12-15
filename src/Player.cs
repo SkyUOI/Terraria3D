@@ -139,12 +139,12 @@ public partial class Player : CharacterBody3D, IDamageable
             _main?.Fishing?.CastOrReel(this, _camera3D, _main.FluidSystem);
             return;
         }
-        if (selected.ItemId == "GrapplingHook")
+        if (selected.ItemId is "GrapplingHook" or "QueenSlimeHook")
         {
             FireGrapplingHook();
             return;
         }
-        if (selected.ItemId == "SlimySaddle")
+        if (selected.ItemId is "SlimySaddle" or "QueenSlimeMountSaddle")
         {
             ToggleMount();
             return;
@@ -157,7 +157,7 @@ public partial class Player : CharacterBody3D, IDamageable
         float prefixSpeed = ItemPrefix.Get(selected.PrefixId)?.SpeedBonus ?? 0f;
         int baseDamage = Math.Max(1, Mathf.RoundToInt(type.Damage * prefixMult * (1f + Equipment.TotalDamageBonus)));
 
-        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade")
+        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar")
         {
             SpawnPlayerMinion(selected.ItemId, ComputeSummonDamage(baseDamage));
             return;
@@ -422,6 +422,22 @@ public partial class Player : CharacterBody3D, IDamageable
                     Mana = Math.Min(EffectiveMaxMana, Mana + 20);
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 }
+                return;
+            }
+            if (selected.ItemId == "QueenSlimeCrystal")
+            {
+                if (IsInHallowZone())
+                {
+                    _main?.SpawnManager?.SpawnBossNearPlayer("QueenSlime");
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                    SoundManager.PlayMagic();
+                }
+                return;
+            }
+            if (selected.ItemId == "GelBalloon")
+            {
+                ThrowGelBalloon();
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 return;
             }
             if (selected.ItemId == "MagicMirror")
@@ -1324,7 +1340,47 @@ public partial class Player : CharacterBody3D, IDamageable
     }
 
     public bool FireGrapplingHook() =>
-        SpecialEquip != null && SpecialEquip.TryFireHook(_camera3D, _main?.Terrain);
+        SpecialEquip != null && SpecialEquip.TryFireHook(_camera3D, _main?.Terrain, Inventory.SelectedItem?.ItemId);
+
+    /// <summary>True when the block-counting biome scan around the player resolves to Hallow.</summary>
+    public bool IsInHallowZone()
+    {
+        if (_main?.Terrain == null) return false;
+        try
+        {
+            using var tool = _main.Terrain.GetVoxelTool();
+            if (tool == null) return false;
+            var voxel = (Vector3I)_main.Terrain.ToLocal(GlobalPosition).Floor();
+            return BiomeDetector.GetBiome(voxel, tool) == "Hallow";
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void ThrowGelBalloon()
+    {
+        if (_camera3D == null || _main == null) return;
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        var balloon = new MagicProjectile
+        {
+            Position = _camera3D.GlobalPosition + forward * 0.8f,
+            Velocity = forward * 12f + Vector3.Up * 1.6f,
+            Damage = 0,
+            PierceRemaining = 1,
+            GravityScale = 0.35f,
+            BoltColor = new Color(1f, 0.54f, 0.9f),
+            Kind = DamageType.Ranged,
+            OwnerPlayer = this,
+            SpriteName = "Projectile_936",
+            SpriteFrames = 1,
+            SpritePixelWorldSize = 0.04f,
+            SpriteFps = 8f,
+        };
+        _main.AddChild(balloon);
+        SoundManager.PlaySwing();
+    }
 
     public bool ToggleMount() => SpecialEquip != null && SpecialEquip.ToggleMount();
 
@@ -1345,6 +1401,7 @@ public partial class Player : CharacterBody3D, IDamageable
             "PygmyStaff" => "Pygmy",
             "TempestStaff" => "Sharknado",
             "EmpressBlade" => "Terraprisma",
+            "Smolstar" => "EnchantedDagger",
             _ => "BabySlime",
         };
         var minion = new SummonMinion
@@ -1851,6 +1908,7 @@ public partial class Player : CharacterBody3D, IDamageable
     public int SentriesSummoned { get; private set; }
     public float WhipRangeMultiplier => 1f + Equipment.TotalWhipRangeBonus;
     public float AmmoSaveChance => Equipment.TotalAmmoSaveChance;
+    public float DamageBonus => Equipment.TotalDamageBonus;
     public bool HasStardustGuardian =>
         _stardustGuardian != null && GodotObject.IsInstanceValid(_stardustGuardian) &&
         !_stardustGuardian.IsQueuedForDeletion();
@@ -2389,10 +2447,55 @@ public partial class Player : CharacterBody3D, IDamageable
                     Mana = Math.Min(EffectiveMaxMana, Mana + 1);
                 }
             }
+            UpdateVolatileGelatin(dt);
         }
 
         UpdateHeldItemVisual(dt);
         UpdateThirdPersonWalkAnim(dt);
+    }
+
+    private float _volatileGelatinTicks;
+
+    private void UpdateVolatileGelatin(float dt)
+    {
+        if (!Equipment.HasAccessory("VolatileGelatin"))
+        {
+            _volatileGelatinTicks = 0f;
+            return;
+        }
+        _volatileGelatinTicks += dt * 60f;
+        if (_volatileGelatinTicks <= 40f) return;
+        _volatileGelatinTicks = 0f;
+        Entity? target = null;
+        float bestDistance = 20f;
+        foreach (var entity in PlayerSentry.EnumerateHostiles(this, this))
+        {
+            float distance = entity.GlobalPosition.DistanceTo(GlobalPosition);
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                target = entity;
+            }
+        }
+        if (target == null || _main == null) return;
+        Vector3 origin = GlobalPosition + Vector3.Up * 0.9f;
+        Vector3 dir = target.GlobalPosition + Vector3.Up * 0.7f - origin;
+        if (dir.LengthSquared() < 0.001f) return;
+        dir = dir.Normalized();
+        _main.AddChild(new MagicProjectile
+        {
+            Position = origin,
+            Velocity = dir * 12f,
+            Damage = 65,
+            PierceRemaining = 3,
+            BoltColor = new Color(0.42f, 0.72f, 1f),
+            Kind = DamageType.Ranged,
+            OwnerPlayer = this,
+            SpriteName = "Projectile_937",
+            SpriteFrames = 1,
+            SpritePixelWorldSize = 0.045f,
+            SpriteFps = 8f,
+        });
     }
 
     private void UpdateThirdPersonWalkAnim(float delta)

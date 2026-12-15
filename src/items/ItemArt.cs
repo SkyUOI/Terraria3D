@@ -500,6 +500,20 @@ public static class ItemArt
         ["SparkleGuitar"] = 4715,
         ["EmpressBlade"] = 5005,
         ["RainbowCursor"] = 5075,
+        ["QueenSlimeCrystal"] = 4988,
+        ["GelBalloon"] = 4986,
+        ["QueenSlimeMask"] = 4959,
+        ["QueenSlimeTrophy"] = 4958,
+        ["QueenSlimeBossBag"] = 4957,
+        ["QueenSlimeMasterTrophy"] = 4950,
+        ["QueenSlimePetItem"] = 4960,
+        ["CrystalNinjaHelmet"] = 4982,
+        ["CrystalNinjaChestplate"] = 4983,
+        ["CrystalNinjaLeggings"] = 4984,
+        ["Smolstar"] = 4758,
+        ["QueenSlimeMountSaddle"] = 4981,
+        ["QueenSlimeHook"] = 4980,
+        ["VolatileGelatin"] = 4987,
     };
 
     public static Texture2D? Icon(string id)

@@ -146,6 +146,20 @@ public partial class SpawnManager : Node3D
         var model = new Node3D { Name = "Model" };
         boss.AddChild(model);
         var sprite = CreateBossSprite(def.SpriteName, def.SpriteFrames, def.PixelWorldSize);
+        if (typeId == "QueenSlime")
+        {
+            // NPC_657 is a 2-column x 16-row sheet read column-major (frames 0..23).
+            sprite.TotalFrames = 24;
+            sprite.SheetColumns = 2;
+            sprite.SheetRows = 16;
+            sprite.ColumnMajorFrames = true;
+            sprite.AlwaysAnimate = false;
+            sprite.WalkFrameCount = 0;
+            float queenFrameHeight = 122f;
+            var rawQueen = LocalAssets.RawImage(def.SpriteName);
+            if (rawQueen != null) queenFrameHeight = rawQueen.GetHeight() / 16f;
+            sprite.BottomOffsetY = -queenFrameHeight * def.PixelWorldSize * 0.5f;
+        }
         model.AddChild(sprite);
         boss.MainSprite = sprite;
 
@@ -210,6 +224,58 @@ public partial class SpawnManager : Node3D
         creeper.GlobalPosition = position;
         Main?.Network?.TrackHostEntity(creeper);
         return creeper;
+    }
+
+    /// <summary>Spawn a Queen Slime royal slime minion (NPC 658/659/660).</summary>
+    public entities.bosses.QueenSlimeMinion? SpawnQueenSlimeMinion(entities.bosses.Boss? owner, string kind, Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        string typeId = kind switch
+        {
+            "Bouncy" => "QueenSlimeMinionPink",
+            "Heavenly" => "QueenSlimeMinionPurple",
+            _ => "QueenSlimeMinionBlue",
+        };
+        string normalizedKind = kind is "Bouncy" or "Heavenly" ? kind : "Crystal";
+        var minion = new entities.bosses.QueenSlimeMinion
+        {
+            Name = typeId,
+            TypeId = typeId,
+            MinionKind = normalizedKind,
+            OwnerBoss = owner,
+            ContactDamage = normalizedKind == "Heavenly" ? 50 : 40,
+            MoveSpeed = normalizedKind switch { "Heavenly" => 6f, "Bouncy" => 5.5f, _ => 4.5f },
+            IsFlying = true,
+            Player = Player,
+            DroppedItemScene = DroppedItemScene,
+            DropParent = (Node3D)EntitiesContainer,
+        };
+        var collider = new CollisionShape3D
+        {
+            Name = "HitCollider",
+            Shape = new SphereShape3D { Radius = normalizedKind == "Heavenly" ? 0.55f : 0.45f },
+        };
+        minion.AddChild(collider);
+        minion.HitCollider = collider;
+        string spriteName = normalizedKind switch
+        {
+            "Bouncy" => "NPC_659",
+            "Heavenly" => "NPC_660",
+            _ => "NPC_658",
+        };
+        int frames = normalizedKind == "Heavenly" ? 4 : 2;
+        float pixel = normalizedKind == "Heavenly" ? 0.030f : 0.040f;
+        var sprite = CreateBossSprite(spriteName, frames, pixel, animate: true);
+        sprite.Name = "Hd2dSprite";
+        minion.AddChild(sprite);
+        minion.BodyMesh = sprite.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
+        var health = new HealthComponent { Name = "Health" };
+        minion.AddChild(health);
+        minion.Health = health;
+        EntitiesContainer.AddChild(minion);
+        minion.GlobalPosition = position;
+        Main?.Network?.TrackHostEntity(minion);
+        return minion;
     }
 
     private int ScalePartDamage(int baseDamage, float expertDamageTweak = 1f)
@@ -875,6 +941,7 @@ public partial class SpawnManager : Node3D
             "LunaticCultist" => new Vector3(0f, 4f, -11f),
             "DukeFishron" => new Vector3(0f, 5.5f, -14f),
             "EmpressOfLight" => new Vector3(0f, 5.5f, -14f),
+            "QueenSlime" => new Vector3(0f, 4.5f, -12f),
             _ => new Vector3(0f, 6f, -12f),
         };
         return SpawnBossInternal(typeId, spawnPos);

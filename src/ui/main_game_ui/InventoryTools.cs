@@ -108,6 +108,7 @@ public partial class MainGameUi
                 "LunaticCultist" => LocalAssets.Image("NPC_Head_Boss_24"),
                 "DukeFishron" => LocalAssets.Image("NPC_Head_Boss_4"),
                 "EmpressOfLight" => LocalAssets.Image("NPC_Head_Boss_37"),
+                "QueenSlime" => LocalAssets.Image("NPC_Head_Boss_38"),
                 "Creeper" => Frame("NPC_267", 1, 1, 0),
                 _ => LocalAssets.Image("UI/Bestiary/Button_Filtering"),
             };

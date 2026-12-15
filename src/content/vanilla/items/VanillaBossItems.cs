@@ -11,13 +11,14 @@ internal static class VanillaBossItems
         foreach (string summonId in new[]
         {
             "BloodySpine", "Abeemination", "MechanicalEye", "MechanicalWorm", "MechanicalSkull",
-            "PlanterasBulb", "LihzahrdPowerCell", "TruffleWorm",
+            "PlanterasBulb", "LihzahrdPowerCell", "TruffleWorm", "QueenSlimeCrystal",
         })
         {
             mod.AddItem(summonId, new ItemType(summonId, ItemCategory.Consumable, 20, IsConsumable: true));
         }
         // Prismatic Lacewing (Empress of Light summon): captured critter stack size 999.
         mod.AddItem("EmpressButterfly", new ItemType("EmpressButterfly", ItemCategory.Consumable, 999, IsConsumable: true));
+        mod.AddItem("GelBalloon", new ItemType("GelBalloon", ItemCategory.Consumable, 999, IsConsumable: true));
         foreach (string materialId in new[]
         {
             "CrimtaneOre", "DemoniteOre", "ShadowScale", "TissueSample", "HallowedBar",
@@ -27,7 +28,7 @@ internal static class VanillaBossItems
             "BrainMask", "BeeMask", "TwinMask", "DestroyerMask", "SkeletronPrimeMask", "PlanteraMask",
             "GolemMask", "BossMaskCultist", "EyeMask", "EaterMask", "SkeletronMask", "FleshMask",
             "KingSlimeMask", "BossMaskMoonlord", "DukeFishronMask", "DukeFishronTrophy",
-            "FairyQueenMask", "FairyQueenTrophy",
+            "FairyQueenMask", "FairyQueenTrophy", "QueenSlimeMask", "QueenSlimeTrophy",
             "KingSlimeTrophy", "EyeofCthulhuTrophy", "EaterofWorldsTrophy", "BrainofCthulhuTrophy",
             "QueenBeeTrophy", "SkeletronTrophy", "WallofFleshTrophy", "DestroyerTrophy",
             "RetinazerTrophy", "SpazmatismTrophy", "SkeletronPrimeTrophy", "PlanteraTrophy",
@@ -47,6 +48,12 @@ internal static class VanillaBossItems
             Tooltip: "Small blast radius rocket ammunition for launchers"));
         foreach (string armorId in new[] { "BeeHat", "BeeShirt", "BeePants" })
             mod.AddItem(armorId, new ItemType(armorId, ItemCategory.Armor, 1, Defense: 0));
+        mod.AddItem("CrystalNinjaHelmet", new ItemType("CrystalNinjaHelmet", ItemCategory.Armor, 1, Defense: 12,
+            RangedCritBonus: 5, MagicCritBonus: 5, ManaCostReduction: 0.10f));
+        mod.AddItem("CrystalNinjaChestplate", new ItemType("CrystalNinjaChestplate", ItemCategory.Armor, 1, Defense: 14,
+            DamageBonus: 0.05f, AmmoSaveChance: 0.10f));
+        mod.AddItem("CrystalNinjaLeggings", new ItemType("CrystalNinjaLeggings", ItemCategory.Armor, 1, Defense: 10,
+            SpeedBonus: 0.20f));
         foreach (string accessoryId in new[]
         {
             "WormScarf", "BrainOfConfusion", "HiveBackpack", "BoneGlove", "DemonHeart", "SporeSac",
@@ -56,6 +63,7 @@ internal static class VanillaBossItems
             "GravityGlobe", "SuspiciousLookingTentacle", "LongRainbowTrailWings", "MeowmereMinecart",
             "FishronWings", "ShrimpyTruffle",
             "RainbowWings", "EmpressFlightBooster", "RainbowCursor",
+            "QueenSlimeMountSaddle", "QueenSlimeHook", "VolatileGelatin",
         })
         {
             mod.AddItem(accessoryId, new ItemType(accessoryId, ItemCategory.Accessory, 1));
@@ -89,7 +97,7 @@ internal static class VanillaBossItems
             ("FlaironFlail", 66), ("Tsunami", 53), ("RazorbladeTyphoon", 85), ("TempestStaff", 50),
             ("EelWhip", 150), ("Kraken", 120), ("BubbleGun", 70),
             ("PiercingStarlight", 80), ("FairyQueenMagicItem", 50), ("FairyQueenRangedItem", 50),
-            ("RainbowWhip", 170), ("SparkleGuitar", 85), ("EmpressBlade", 90),
+            ("RainbowWhip", 170), ("SparkleGuitar", 85), ("EmpressBlade", 90), ("Smolstar", 6),
         })
         {
             bool tool = weaponId == "TheAxe";
@@ -101,7 +109,7 @@ internal static class VanillaBossItems
             "KingSlimeBossBag", "EyeOfCthulhuBossBag", "EaterOfWorldsBossBag", "BrainOfCthulhuBossBag",
             "QueenBeeBossBag", "SkeletronBossBag", "WallOfFleshBossBag", "DestroyerBossBag",
             "TwinsBossBag", "SkeletronPrimeBossBag", "PlanteraBossBag", "GolemBossBag",
-            "CultistBossBag", "MoonLordBossBag", "FishronBossBag", "FairyQueenBossBag",
+            "CultistBossBag", "MoonLordBossBag", "FishronBossBag", "FairyQueenBossBag", "QueenSlimeBossBag",
         })
         {
             mod.AddItem(bagId, new ItemType(bagId, ItemCategory.Consumable, 20, IsConsumable: true));
@@ -117,7 +125,7 @@ internal static class VanillaBossItems
             "QueenBeePetItem", "SkeletronPetItem", "WallOfFleshGoatMountItem", "TwinsPetItem",
             "DestroyerPetItem", "SkeletronPrimePetItem", "PlanteraPetItem", "GolemPetItem",
             "LunaticCultistPetItem", "MoonLordPetItem", "DukeFishronMasterTrophy", "DukeFishronPetItem",
-            "FairyQueenMasterTrophy", "FairyQueenPetItem",
+            "FairyQueenMasterTrophy", "FairyQueenPetItem", "QueenSlimeMasterTrophy", "QueenSlimePetItem",
         })
         {
             mod.AddItem(relicOrPet, new ItemType(relicOrPet, ItemCategory.Material, 1));

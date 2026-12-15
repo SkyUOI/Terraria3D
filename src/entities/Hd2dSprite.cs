@@ -22,6 +22,8 @@ public partial class Hd2dSprite : Node3D
     [Export] public int SheetColumns { get; set; } = 1;
     /// <summary>Grid rows; 0 = TotalFrames (vertical strip).</summary>
     [Export] public int SheetRows { get; set; }
+    /// <summary>Read multi-column sheets column-major (all rows of column 0, then column 1...), e.g. Queen Slime NPC_657.</summary>
+    [Export] public bool ColumnMajorFrames { get; set; }
     [Export] public int IdleFrame { get; set; } = 0;
     [Export] public int WalkStartFrame { get; set; } = 0;
     [Export] public int WalkFrameCount { get; set; } = 1;
@@ -44,7 +46,7 @@ public partial class Hd2dSprite : Node3D
 
     public void Rebuild()
     {
-        _frames = GetOrBuildSheet(SpriteName, Math.Max(1, TotalFrames), SheetColumns, SheetRows);
+        _frames = GetOrBuildSheet(SpriteName, Math.Max(1, TotalFrames), SheetColumns, SheetRows, ColumnMajorFrames);
         if (_frames.Length == 0) return;
 
         var first = _frames[0];
@@ -133,11 +135,12 @@ public partial class Hd2dSprite : Node3D
         };
     }
 
-    public static FramePair[] GetOrBuildSheet(string spriteName, int totalFrames, int columns = 1, int rows = 0)
+    public static FramePair[] GetOrBuildSheet(string spriteName, int totalFrames, int columns = 1, int rows = 0,
+        bool columnMajor = false)
     {
         columns = Math.Max(1, columns);
         rows = rows > 0 ? rows : totalFrames;
-        string key = $"{spriteName}:{totalFrames}:{columns}:{rows}";
+        string key = $"{spriteName}:{totalFrames}:{columns}:{rows}:{(columnMajor ? "col" : "row")}";
         if (SheetCache.TryGetValue(key, out var cached))
             return cached;
 
@@ -154,8 +157,8 @@ public partial class Hd2dSprite : Node3D
 
         for (int i = 0; i < totalFrames; i++)
         {
-            int col = i % columns;
-            int row = i / columns;
+            int col = columnMajor ? i / rows : i % columns;
+            int row = columnMajor ? i % rows : i / columns;
             var frameImg = sheet.GetRegion(new Rect2I(col * frameW, row * frameH, frameW, frameH));
             list[i] = BuildNormalLitFrame(frameImg);
         }

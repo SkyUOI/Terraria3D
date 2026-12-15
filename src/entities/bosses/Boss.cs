@@ -352,6 +352,9 @@ public partial class Boss : Entity
                 foreach (Node node in GetTree().GetNodesInGroup("boss_projectile"))
                     if (node is Node3D projectile && GodotObject.IsInstanceValid(projectile))
                         projectile.QueueFree();
+                foreach (Node node in GetTree().GetNodesInGroup("phantasmal_deathray"))
+                    if (node is Node3D beam && GodotObject.IsInstanceValid(beam))
+                        beam.QueueFree();
             }
             foreach (var part in _parts)
                 if (part is MoonLordPart { IsTrueEye: true } eye && GodotObject.IsInstanceValid(eye))

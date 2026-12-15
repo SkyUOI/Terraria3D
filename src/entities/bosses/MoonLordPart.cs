@@ -19,6 +19,7 @@ public partial class MoonLordPart : BossPart
     public int AttackCycleIndex => _attackIndex;
     public int ProjectilesFired { get; private set; }
     public int SpheresRedirected { get; private set; }
+    public int DeathraysSpawned { get; private set; }
 
     /// <summary>
     /// Current tick (0..1199) within the vanilla 1200-tick Moon Lord attack loop. For the
@@ -274,15 +275,10 @@ public partial class MoonLordPart : BossPart
             }
             else if (stateId == 1)
             {
-                // Phantasmal Deathray (proj 455, damage 50) sweep across the arena.
-                for (float tick = 180f; tick <= duration - 15f; tick += 12f)
-                {
-                    if (!Crossed(before, after, tick)) continue;
-                    float sweep = Mathf.Lerp(-0.42f, 0.42f, Mathf.InverseLerp(180f, duration, tick));
-                    Vector3 dir = AimAtPlayer().Rotated(Vector3.Up, sweep);
-                    FireBolt(GlobalPosition, dir, 24f, 50, 0.38f,
-                        new Color(0.55f, 0.95f, 1f), 0.95f);
-                }
+                // Vanilla Phantasmal Deathray (projectile 455, damage 75) launches after
+                // the 180-tick charge and sweeps continuously for 180 ticks.
+                if (Crossed(before, after, 180f))
+                    SpawnDeathray(75);
             }
         }
         else if (IsHand)
@@ -369,15 +365,10 @@ public partial class MoonLordPart : BossPart
             }
             else if (stateId == 4)
             {
-                // Phantasmal Deathray (proj 455, damage 50) after a 180-tick charge.
-                for (float tick = 180f; tick <= duration - 15f; tick += 9f)
-                {
-                    if (!Crossed(before, after, tick)) continue;
-                    float sweep = Mathf.Lerp(-0.55f, 0.55f, (tick - 180f) / (duration - 195f));
-                    Vector3 dir = AimAtPlayer().Rotated(Vector3.Up, sweep);
-                    FireBolt(GlobalPosition, dir, 30f, 50, 0.38f,
-                        new Color(0.55f, 0.95f, 1f), 1.1f);
-                }
+                // True Eye Phantasmal Deathray (projectile 455, 50 damage, 0.4x scale)
+                // launches after a 180-tick charge and sweeps continuously for 180 ticks.
+                if (Crossed(before, after, 180f))
+                    SpawnDeathray(50);
             }
         }
     }
@@ -460,6 +451,35 @@ public partial class MoonLordPart : BossPart
             MainScene?.Network?.NotifyHostBossProjectileMotion(sphere);
         }
         _activeSpheres.Clear();
+    }
+
+    private PhantasmalDeathray? SpawnDeathray(int baseDamage)
+    {
+        var main = MainScene;
+        if (main == null || main.Network?.IsClient == true) return null;
+        var beam = new PhantasmalDeathray
+        {
+            Name = IsHead ? "MoonLordHeadDeathray" : $"TrueEyeDeathray_{EyeSlot}",
+            OwnerBoss = OwnerBoss,
+            OwnerPart = this,
+            TargetPlayer = OwnerBoss?.Player ?? Player,
+            IsHeadBeam = IsHead,
+            Damage = ScaleDifficultyDamage(baseDamage),
+            AimDirection = AimAtPlayer(),
+            VisualOnly = false,
+        };
+        main.AddChild(beam);
+        beam.GlobalPosition = GlobalPosition;
+        DeathraysSpawned++;
+        ProjectilesFired++;
+        return beam;
+    }
+
+    /// <summary>Force-spawn this part's Phantasmal Deathray (used by tests/showcase).</summary>
+    public PhantasmalDeathray? ForceSpawnDeathray()
+    {
+        if (!IsHead && !IsTrueEye) return null;
+        return SpawnDeathray(IsHead ? 75 : 50);
     }
 
     private void FireMoonLeech()

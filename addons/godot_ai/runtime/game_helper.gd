@@ -36,6 +36,23 @@ const FLUSH_BATCH_LIMIT := 200
 ## texture/image error replies before the editor gives up with its
 ## generic timeout.
 const FIRST_FRAME_WAIT_SEC := 6.0
+## #777: how long the main loop can go without ticking _process before
+## _handle_take_screenshot treats it as frozen and commits a synchronous
+## stale-frame capture instead of awaiting frames that will never come.
+## A backgrounded/minimized play-in-editor game stops iterating its main
+## loop entirely, so any real threshold works; 1s keeps a merely-slow game
+## (heavy frame, low FPS) on the fresh-frame await path.
+const MAIN_LOOP_STALL_MSEC := 1000
+## How long frames_drawn can stay flat before _handle_take_screenshot treats
+## rendering as suppressed and commits the synchronous stale-frame capture.
+## On Windows, minimizing the game window freezes frame presentation but NOT
+## the main loop — _process keeps ticking, so the MAIN_LOOP_STALL_MSEC beacon
+## never trips and every capture used to burn the full FIRST_FRAME_WAIT_SEC
+## await before replying stale (issue #794 smoke, item 1b). Larger than the
+## loop threshold so a heavy-but-rendering game (~1 FPS frame gaps) stays on
+## the fresh-frame await path; a sub-0.7 FPS game that trips this still gets
+## an honestly stale-flagged image immediately instead of a 6s wait.
+const RENDER_STALL_MSEC := 1500
 
 const GameLogger := preload("res://addons/godot_ai/runtime/game_logger.gd")
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
@@ -43,6 +60,11 @@ const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
 ## path, not class_name: this autoload runs in the game process and must not
 ## depend on the editor's global-class cache being warm.
 const ScreenshotEncode := preload("res://addons/godot_ai/utils/screenshot_encode.gd")
+## Eval wrapper source builder, shared with the editor-side debugger plugin:
+## the editor compiles the same wrapper before sending mcp:eval so a parse
+## error never reaches this process (there it would park a debug build in the
+## engine's debugger interrupt loop).
+const EvalScript := preload("res://addons/godot_ai/utils/eval_script.gd")
 
 var _registered := false
 ## Captures game-process print, warning, and error output for the editor.
@@ -63,6 +85,28 @@ var _pending_outbound: Array = []
 ## these to report a runtime error that aborted execute() before the reply.
 var _inflight_evals: Dictionary = {}
 var _eval_token_counter: int = 0
+## #777: last time _process ran, in ticks msec. The debugger message capture
+## stays live while a backgrounded game's main loop is frozen, so this is how
+## _handle_take_screenshot (running inside that capture) detects the freeze
+## synchronously. -1 until the first tick.
+var _last_loop_tick_msec: int = -1
+var _mcp_runtime_process_ticks: int = 0
+var _last_debug_status_reply: Dictionary = {}
+## Rendering-freeze beacon for the Windows-minimize state (#794 smoke, 1b):
+## the frames_drawn value last observed in _process, and when it last
+## advanced. -1 until the first observed advance, so a booting or
+## render-less game (frames_drawn stuck at 0) can never read as
+## render-stalled and keeps the fresh-frame await path's error replies.
+var _last_frames_drawn_seen: int = -1
+var _last_frames_advance_msec: int = -1
+## #859: test/diagnostic seam for the synchronous eval liveness reply. The
+## debugger capture remains callable while the game loop is parked, so the
+## reply reports whether the _process beacon is actually advancing rather
+## than merely proving that the capture was registered once.
+var _last_eval_liveness_reply: Dictionary = {}
+var _last_input_msec := -1
+var _last_input_report_msec := -1
+const MCP_INJECTED_INPUT := &"godot_ai_injected"
 
 
 func _ready() -> void:
@@ -75,6 +119,12 @@ func _ready() -> void:
 	## to skip registration in the game and time out every capture.
 	if Engine.is_editor_hint():
 		return
+	## Keep ticking while the tree is paused: _process both ferries game logs
+	## and timestamps main-loop liveness for the stalled-loop screenshot
+	## fallback (#777). A paused game still iterates its loop and renders, and
+	## must not be misread as frozen.
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_last_input_msec = Time.get_ticks_msec()
 	## register_message_capture is safe to call before the debugger
 	## handshake completes; the capture sits until a message arrives.
 	EngineDebugger.register_message_capture(CAPTURE_PREFIX, _on_debug_message)
@@ -95,7 +145,36 @@ func _ready() -> void:
 		EngineDebugger.send_message("mcp:hello", [])
 
 
+func _input(event: InputEvent) -> void:
+	if not event.has_meta(MCP_INJECTED_INPUT):
+		_last_input_msec = Time.get_ticks_msec()
+
+
+func _parse_mcp_input(event: InputEvent) -> void:
+	event.set_meta(MCP_INJECTED_INPUT, true)
+	Input.parse_input_event(event)
+
+
+func _input_age_msec(now_msec: int) -> int:
+	return maxi(0, now_msec - _last_input_msec)
+
+
 func _process(_delta: float) -> void:
+	_mcp_runtime_process_ticks += 1
+	## #777: liveness beacon for _handle_take_screenshot's stalled-loop check.
+	## Recorded before the early returns below so the signal stays truthful
+	## even when the logger or debugger channel is unavailable.
+	_last_loop_tick_msec = Time.get_ticks_msec()
+	if not Engine.is_editor_hint() and EngineDebugger.is_active() and _last_loop_tick_msec - _last_input_report_msec >= 1000:
+		EngineDebugger.send_message("mcp:input_activity", [_input_age_msec(_last_loop_tick_msec)])
+		_last_input_report_msec = _last_loop_tick_msec
+	## Rendering beacon: on Windows a minimized game keeps ticking _process
+	## while presentation stops, so frames_drawn stagnation — not loop
+	## silence — is the observable freeze signal there (#794 smoke, 1b).
+	var frames_now := Engine.get_frames_drawn()
+	if frames_now != _last_frames_drawn_seen:
+		_last_frames_drawn_seen = frames_now
+		_last_frames_advance_msec = _last_loop_tick_msec
 	## Drain the logger queue on the main thread (Logger virtuals can fire
 	## from any thread; EngineDebugger.send_message is only safe from main).
 	## Send at most one FLUSH_BATCH_LIMIT-sized batch per frame so a runaway
@@ -103,8 +182,13 @@ func _process(_delta: float) -> void:
 	## through the debugger packet path in a single tick. Surplus stays in
 	## `_pending_outbound` and bleeds out across subsequent frames.
 	if not _logger_attached or _logger == null:
+		_pending_outbound.clear()
 		return
 	if not EngineDebugger.is_active():
+		## No remote can consume these lines. Drop current and already-drained
+		## batches so a detached/headless run cannot retain logs indefinitely (#1123).
+		_logger.clear()
+		_pending_outbound.clear()
 		return
 	if _pending_outbound.is_empty():
 		if not _logger.has_pending():
@@ -135,6 +219,12 @@ func _on_debug_message(message: String, data: Array) -> bool:
 		"take_screenshot":
 			_handle_take_screenshot(data)
 			return true
+		"eval_liveness":
+			_reply_eval_liveness(data)
+			return true
+		"debug_status":
+			_reply_debug_status(data)
+			return true
 		"eval":
 			_handle_eval(data)
 			return true
@@ -147,6 +237,46 @@ func _on_debug_message(message: String, data: Array) -> bool:
 	return false
 
 
+## #859: answer from the debugger capture without awaiting a game frame. The
+## capture can still run while a backgrounded/frozen game's main loop cannot,
+## so the _process beacon is the liveness signal that matters for game_eval.
+func _reply_eval_liveness(data: Array) -> void:
+	var request_id: String = data[0] if data.size() > 0 else ""
+	var loop_live := not _main_loop_appears_stalled()
+	_last_eval_liveness_reply = {"request_id": request_id, "loop_live": loop_live}
+	if EngineDebugger.is_active():
+		EngineDebugger.send_message("mcp:eval_liveness_response", [request_id, loop_live])
+
+
+func _debug_status_snapshot() -> Dictionary:
+	var inside_tree := is_inside_tree()
+	var tree := get_tree() if inside_tree else null
+	return {
+		"probe_version": 1,
+		"helper_found": true,
+		## GameHelper is PROCESS_MODE_ALWAYS, so pause does not stop it; native
+		## SceneTree suspension does. This exposes Godot's debugger-owned suspend
+		## bit through Node::can_process() without conflating it with pause/time scale.
+		"suspended": inside_tree and not can_process(),
+		"loop_live": not _main_loop_appears_stalled(),
+		"loop_tick_msec": _last_loop_tick_msec,
+		"process_ticks": _mcp_runtime_process_ticks,
+		"tree_paused": tree.paused if tree != null else false,
+		"frames_drawn": Engine.get_frames_drawn(),
+		"process_frames": Engine.get_process_frames(),
+		"physics_frames": Engine.get_physics_frames(),
+		"time_scale": Engine.time_scale,
+	}
+
+
+func _reply_debug_status(data: Array) -> void:
+	var request_id: String = data[0] if data.size() > 0 else ""
+	var state := _debug_status_snapshot()
+	_last_debug_status_reply = {"request_id": request_id, "state": state.duplicate(true)}
+	if EngineDebugger.is_active():
+		EngineDebugger.send_message("mcp:debug_status_response", [request_id, state])
+
+
 func _handle_take_screenshot(data: Array) -> void:
 	var request_id: String = data[0] if data.size() > 0 else ""
 	var max_resolution: int = int(data[1]) if data.size() > 1 else 0
@@ -155,6 +285,23 @@ func _handle_take_screenshot(data: Array) -> void:
 	var viewport := tree.root if tree != null else null
 	if viewport == null:
 		_reply_error(request_id, "No game root viewport available")
+		return
+
+	## #777: this function runs inside the debugger message capture, which
+	## stays live even when a backgrounded/minimized play-in-editor game has
+	## frozen its main loop. In that state awaiting `process_frame` parks
+	## this coroutine forever — no reply is ever sent, and the game side
+	## cannot self-timeout because timers need the same frozen loop. Commit a
+	## synchronous capture of the last rendered frame instead: stale, but a
+	## real image, flagged as such in the reply. Only fall through to the
+	## fresh-frame awaits when the loop is demonstrably alive.
+	if _should_capture_stale_sync(
+		_main_loop_appears_stalled(),
+		_rendering_appears_stalled(),
+		tree.current_scene != null,
+		Engine.get_frames_drawn()
+	):
+		_capture_and_reply(request_id, viewport, max_resolution, Engine.get_frames_drawn())
 		return
 
 	## Wait (bounded — see FIRST_FRAME_WAIT_SEC) until the main scene is in
@@ -170,6 +317,53 @@ func _handle_take_screenshot(data: Array) -> void:
 	while Engine.get_frames_drawn() <= frames_at_request and Time.get_ticks_msec() < deadline:
 		await tree.process_frame
 
+	_capture_and_reply(request_id, viewport, max_resolution, frames_at_request)
+
+
+## #777: pure decision for the synchronous stale-frame path. Sync capture is
+## only worth committing when awaiting can't produce a fresh frame — the main
+## loop is frozen (macOS/suspend), or the loop still ticks but presentation
+## is suppressed (Windows minimize, #794 smoke 1b) — AND the viewport
+## plausibly holds a real frame: the main scene is in the tree and at least
+## one frame was presented. Without those, the stale readback would be the
+## boot clear-color framebuffer — worse than the honest timeout.
+static func _should_capture_stale_sync(
+	loop_stalled: bool, render_stalled: bool, has_current_scene: bool, frames_drawn: int
+) -> bool:
+	return (loop_stalled or render_stalled) and has_current_scene and frames_drawn > 0
+
+
+## #777: true when _process hasn't ticked within MAIN_LOOP_STALL_MSEC —
+## i.e. the main loop is frozen (backgrounded window) or has never run.
+func _main_loop_appears_stalled() -> bool:
+	## The hello→probe round trip normally follows at least one _process tick.
+	## Treat the never-ticked sentinel as stalled defensively rather than
+	## dispatching an eval into a game whose main loop has not started.
+	if _last_loop_tick_msec < 0:
+		return true
+	return Time.get_ticks_msec() - _last_loop_tick_msec > MAIN_LOOP_STALL_MSEC
+
+
+## True when frames_drawn has sat flat past RENDER_STALL_MSEC while _process
+## kept ticking — Windows minimize suppresses presentation without freezing
+## the loop, so the loop beacon alone misses it (#794 smoke, 1b). False until
+## the first observed frame advance: a game that has never presented has no
+## trustworthy frame to return, and must fall through to the await path's
+## texture/image error replies instead.
+func _rendering_appears_stalled() -> bool:
+	if _last_frames_advance_msec < 0:
+		return false
+	return Time.get_ticks_msec() - _last_frames_advance_msec > RENDER_STALL_MSEC
+
+
+## Read back the viewport texture and reply — fully synchronous, so it is
+## safe to call from the debugger capture while the main loop is frozen.
+## `frames_at_request` is Engine.get_frames_drawn() at request receipt: if no
+## further frame was drawn by capture time, the image predates the request
+## and the reply is flagged stale.
+func _capture_and_reply(
+	request_id: String, viewport: Viewport, max_resolution: int, frames_at_request: int
+) -> void:
 	var texture := viewport.get_texture()
 	if texture == null:
 		_reply_error(request_id, "Root viewport has no texture (headless?)")
@@ -180,20 +374,43 @@ func _handle_take_screenshot(data: Array) -> void:
 		_reply_error(request_id, "Captured an empty image from game viewport")
 		return
 
-	var encoded: Dictionary = ScreenshotEncode.downscale_and_encode(image, max_resolution)
+	var encoded: Dictionary = ScreenshotEncode.downscale_and_encode(image, max_resolution, viewport.use_hdr_2d)
+	var frames_drawn := Engine.get_frames_drawn()
+	var stale := frames_drawn <= frames_at_request
 
-	EngineDebugger.send_message("mcp:screenshot_response", [
-		request_id,
-		encoded.base64,
-		encoded.width,
-		encoded.height,
-		encoded.original_width,
-		encoded.original_height,
-	])
+	_last_screenshot_reply = {
+		"kind": "response",
+		"request_id": request_id,
+		"frames_drawn": frames_drawn,
+		"stale": stale,
+		"width": encoded.width,
+		"height": encoded.height,
+	}
+	if EngineDebugger.is_active():
+		## Fields 7+8 are new in #777; older editors read the first six and
+		## ignore the rest.
+		EngineDebugger.send_message("mcp:screenshot_response", [
+			request_id,
+			encoded.base64,
+			encoded.width,
+			encoded.height,
+			encoded.original_width,
+			encoded.original_height,
+			frames_drawn,
+			stale,
+		])
+
+
+## Testing seam: the last screenshot reply (response or error), recorded
+## before hitting the EngineDebugger channel (inactive in the editor-side
+## test harness). Mirrors _last_eval_reply.
+var _last_screenshot_reply: Dictionary = {}
 
 
 func _reply_error(request_id: String, message: String) -> void:
-	EngineDebugger.send_message("mcp:screenshot_error", [request_id, message])
+	_last_screenshot_reply = {"kind": "error", "request_id": request_id, "message": message}
+	if EngineDebugger.is_active():
+		EngineDebugger.send_message("mcp:screenshot_error", [request_id, message])
 
 
 ## --- game_command: curated runtime inspection and input ---
@@ -225,6 +442,8 @@ func _handle_game_command(data: Array) -> void:
 			result = _game_get_ui_elements(json.data)
 		"input_key":
 			result = _game_input_key(json.data)
+		"type_text":
+			result = _game_type_text(json.data)
 		"input_mouse":
 			result = _game_input_mouse(json.data)
 		"input_gamepad":
@@ -233,6 +452,12 @@ func _handle_game_command(data: Array) -> void:
 			result = _game_input_action(json.data)
 		"input_state":
 			result = _game_input_state(json.data)
+		"input_sequence":
+			## Async: steps frames and replies itself (deferred), so bail out
+			## before the synchronous send below — same shape as the eval and
+			## screenshot capture paths.
+			_run_input_sequence(request_id, json.data)
+			return
 		_:
 			_reply_game_command_error(request_id, "Unknown game op: %s" % op)
 			return
@@ -456,48 +681,256 @@ func _current_scene_root() -> Node:
 	return scene_root
 
 
+## Cap on a single type_text payload, mirrored by the server-side handler
+## (handlers/game.py::MAX_TYPE_TEXT_LENGTH) so one call cannot stall the main
+## thread with unbounded synchronous Input.parse_input_event calls.
+const MAX_TYPE_TEXT_LENGTH := 4096
+
+
 func _game_input_key(params: Dictionary) -> Dictionary:
+	var built := _build_key_event(params)
+	if built.has("input"):
+		_parse_mcp_input(built.input)
+		Input.flush_buffered_events()
+	return built.reply
+
+
+## Build the InputEventKey for input_key without injecting it, so editor-side
+## tests can inspect event fields directly (mirrors _build_mouse_event).
+func _build_key_event(params: Dictionary) -> Dictionary:
 	var key_name := str(params.get("key", ""))
-	var keycode := OS.find_keycode_from_string(key_name)
-	if keycode == KEY_NONE:
-		return {"sent": false, "error": "Unknown key: %s" % key_name}
+	var unicode_result := _resolve_unicode_param(params.get("unicode", null))
+	if unicode_result.has("error"):
+		return {"reply": {"sent": false, "error": unicode_result.error}}
+	var has_unicode: bool = bool(unicode_result.present)
+	var codepoint: int = int(unicode_result.codepoint)
+
+	var keycode: Key = KEY_NONE
+	if not key_name.is_empty():
+		keycode = OS.find_keycode_from_string(key_name)
+		if keycode == KEY_NONE:
+			return {"reply": {"sent": false, "error": "Unknown key: %s" % key_name}}
+	elif not has_unicode or codepoint <= 0:
+		return {"reply": {"sent": false, "error": "Unknown key: %s" % key_name}}
+
 	var ev := InputEventKey.new()
 	ev.keycode = keycode
 	ev.physical_keycode = keycode
+	ev.key_label = keycode
+	ev.unicode = codepoint
 	ev.pressed = bool(params.get("pressed", true))
 	ev.echo = bool(params.get("echo", false))
-	Input.parse_input_event(ev)
-	return {"sent": true, "key": key_name, "pressed": ev.pressed}
+	var reply := {"sent": true, "key": key_name, "pressed": ev.pressed}
+	if has_unicode:
+		reply["unicode"] = codepoint
+	return {"input": ev, "reply": reply}
+
+
+func _resolve_unicode_param(value: Variant) -> Dictionary:
+	if value == null:
+		return {"present": false, "codepoint": 0}
+	if value is String:
+		var text: String = value
+		if text.length() != 1:
+			return {"error": "unicode string must be a single character (got length %d)" % text.length()}
+		var cp := text.unicode_at(0)
+		if cp >= 0xD800 and cp <= 0xDFFF:
+			return {"error": "unicode codepoint must not be a UTF-16 surrogate"}
+		return {"present": true, "codepoint": cp}
+	if _is_number(value):
+		var num := float(value)
+		if not is_finite(num) or num != floor(num):
+			return {"error": "unicode must be an integer codepoint (got %s)" % str(value)}
+		var cp := int(num)
+		if cp < 0 or cp > 0x10FFFF or (cp >= 0xD800 and cp <= 0xDFFF):
+			return {"error": "unicode codepoint out of range: %d" % cp}
+		return {"present": true, "codepoint": cp}
+	return {"error": "unicode must be an integer codepoint or single-character string (got %s)" % type_string(typeof(value))}
+
+
+func _game_type_text(params: Dictionary) -> Dictionary:
+	var built := _build_type_text_events(params)
+	if built.has("events"):
+		var events: Array[InputEventKey] = built.events
+		for ev in events:
+			_parse_mcp_input(ev)
+		Input.flush_buffered_events()
+	return built.reply
+
+
+## Build the ordered press/release InputEventKey sequence for type_text without
+## injecting it, so tests can verify codepoints, keycodes, shift state, and
+## submit behavior without mutating live input state.
+func _build_type_text_events(params: Dictionary) -> Dictionary:
+	var raw_text: Variant = params.get("text", null)
+	if not (raw_text is String):
+		return {"reply": {"sent": false, "error": "text must be a string"}}
+	var text: String = raw_text
+	if text.is_empty():
+		return {"reply": {"sent": false, "error": "text must not be empty"}}
+	if text.length() > MAX_TYPE_TEXT_LENGTH:
+		return {"reply": {"sent": false, "error": "text exceeds cap of %d characters (got %d)" % [MAX_TYPE_TEXT_LENGTH, text.length()]}}
+
+	var submit_raw: Variant = params.get("submit", false)
+	if not (submit_raw is bool):
+		return {"reply": {"sent": false, "error": "submit must be a boolean"}}
+	var submit: bool = submit_raw
+
+	var events: Array[InputEventKey] = []
+	var typed_count := 0
+	var i := 0
+	while i < text.length():
+		var cp := text.unicode_at(i)
+		if cp == 13:  # '\r' (collapse '\r\n' into a single Enter)
+			if i + 1 < text.length() and text.unicode_at(i + 1) == 10:
+				i += 1
+			_append_key_tap(events, KEY_ENTER, 0, false)
+			typed_count += 1
+		elif cp == 10:  # '\n'
+			_append_key_tap(events, KEY_ENTER, 0, false)
+			typed_count += 1
+		elif cp == 9:  # '\t'
+			_append_key_tap(events, KEY_TAB, 0, false)
+			typed_count += 1
+		elif cp < 32 or cp == 127 or (cp >= 0x80 and cp <= 0x9F) or (cp >= 0xD800 and cp <= 0xDFFF):
+			return {"reply": {"sent": false, "error": "Unsupported control character U+%04X in text" % cp}}
+		else:
+			var kc := _keycode_for_codepoint(cp)
+			var shifted := cp >= 65 and cp <= 90
+			_append_key_tap(events, kc, cp, shifted)
+			typed_count += 1
+		i += 1
+
+	if submit:
+		_append_key_tap(events, KEY_ENTER, 0, false)
+
+	var viewport := get_viewport()
+	var focus_owner := viewport.gui_get_focus_owner() if viewport != null else null
+	var focus_path := _runtime_path(focus_owner) if focus_owner != null else ""
+
+	return {
+		"events": events,
+		"reply": {
+			"sent": true,
+			"text": text,
+			"characters_typed": typed_count,
+			"events_sent": events.size(),
+			"submitted": submit,
+			"focus_owner": focus_path,
+		},
+	}
+
+
+static func _append_key_tap(
+	events: Array[InputEventKey], keycode: Key, unicode_cp: int, shifted: bool
+) -> void:
+	var press := InputEventKey.new()
+	press.keycode = keycode
+	press.physical_keycode = keycode
+	press.key_label = keycode
+	press.unicode = unicode_cp
+	press.shift_pressed = shifted
+	press.pressed = true
+	press.echo = false
+	events.append(press)
+
+	var release := InputEventKey.new()
+	release.keycode = keycode
+	release.physical_keycode = keycode
+	release.key_label = keycode
+	release.unicode = 0
+	## Keep the press's modifier state on the release so uppercase taps pair
+	## correctly across both halves of the key event.
+	release.shift_pressed = shifted
+	release.pressed = false
+	release.echo = false
+	events.append(release)
+
+
+## Map printable ASCII codepoints to their Godot Key constant so both
+## unicode-driven controls (LineEdit/TextEdit) and keycode-driven scripts see
+## realistic events. Non-ASCII characters (CJK, emoji, etc.) use KEY_NONE with
+## ev.unicode carrying the codepoint, matching OS IME input in Godot 4.
+static func _keycode_for_codepoint(cp: int) -> Key:
+	if cp >= 97 and cp <= 122:
+		return (cp - 32) as Key
+	if (cp >= 32 and cp <= 96) or (cp >= 123 and cp <= 126):
+		return cp as Key
+	return KEY_NONE
+
+
+const MOUSE_BUTTONS := {
+	"left": MOUSE_BUTTON_LEFT,
+	"right": MOUSE_BUTTON_RIGHT,
+	"middle": MOUSE_BUTTON_MIDDLE,
+	"wheel_up": MOUSE_BUTTON_WHEEL_UP,
+	"wheel_down": MOUSE_BUTTON_WHEEL_DOWN,
+}
+## Buttons that stay held between events. A wheel step is an impulse with no
+## held state, so it never joins the held set or a motion mask.
+const HELD_MOUSE_BUTTONS: Array[String] = ["left", "right", "middle"]
+
+## Buttons held through input_mouse button events. Motion carries them as its
+## button_mask, as a physical drag does: GUI drag-and-drop and _gui_input
+## handlers read the mask from the motion event itself, not from Input.
+var _mouse_button_mask := 0
+var _last_mouse_position: Variant = null
 
 
 func _game_input_mouse(params: Dictionary) -> Dictionary:
+	var built := _build_mouse_event(params)
+	if built.has("input"):
+		_parse_mcp_input(built.input)
+	return built.reply
+
+
+## Build the event input_mouse sends and update the held-button and last
+## position state; returns {input: InputEvent, reply} or {reply} on error.
+## Split from sending so editor tests can check events without injecting them.
+func _build_mouse_event(params: Dictionary) -> Dictionary:
 	var event := str(params.get("event", "button"))
 	var pos_result := _resolve_mouse_position(params.get("position"))
 	if pos_result.has("error"):
-		return {"sent": false, "event": event, "error": pos_result.error}
+		return {"reply": {"sent": false, "event": event, "error": pos_result.error}}
 	var pos: Vector2 = pos_result.position
 	match event:
 		"motion":
+			var mask_result := _resolve_button_mask(params.get("buttons"))
+			if mask_result.has("error"):
+				return {"reply": {"sent": false, "event": event, "error": mask_result.error}}
 			var motion := InputEventMouseMotion.new()
 			motion.position = pos
 			motion.global_position = pos
-			Input.parse_input_event(motion)
-			return {"sent": true, "event": "motion", "position": _variant_to_json(pos)}
+			motion.relative = pos - _last_mouse_position if _last_mouse_position != null else Vector2.ZERO
+			motion.button_mask = mask_result.mask
+			_last_mouse_position = pos
+			return {"input": motion, "reply": {
+				"sent": true,
+				"event": "motion",
+				"position": _variant_to_json(pos),
+				"buttons": _mouse_mask_names(motion.button_mask),
+			}}
 		"button":
 			var button_event := InputEventMouseButton.new()
 			button_event.position = pos
 			button_event.global_position = pos
 			button_event.button_index = _mouse_button_index(str(params.get("button", "left")))
 			button_event.pressed = bool(params.get("pressed", true))
-			Input.parse_input_event(button_event)
-			return {
+			var bit := 1 << (button_event.button_index - 1)
+			var event_mask := _mouse_button_mask | bit if button_event.pressed else _mouse_button_mask & ~bit
+			button_event.button_mask = event_mask
+			if button_event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
+				_mouse_button_mask = event_mask
+			_last_mouse_position = pos
+			return {"input": button_event, "reply": {
 				"sent": true,
 				"event": "button",
 				"button": params.get("button", "left"),
 				"pressed": button_event.pressed,
 				"position": _variant_to_json(pos),
-			}
-	return {"sent": false, "error": "Invalid mouse event: %s" % event}
+				"buttons": _mouse_mask_names(_mouse_button_mask),
+			}}
+	return {"reply": {"sent": false, "error": "Invalid mouse event: %s" % event}}
 
 
 func _game_input_gamepad(params: Dictionary) -> Dictionary:
@@ -509,14 +942,14 @@ func _game_input_gamepad(params: Dictionary) -> Dictionary:
 			button.device = device
 			button.button_index = int(params.get("index", 0))
 			button.pressed = bool(params.get("pressed", true))
-			Input.parse_input_event(button)
+			_parse_mcp_input(button)
 			return {"sent": true, "control": "button", "device": device, "index": button.button_index, "pressed": button.pressed}
 		"axis":
 			var axis := InputEventJoypadMotion.new()
 			axis.device = device
 			axis.axis = int(params.get("index", 0))
 			axis.axis_value = float(params.get("value", 0.0))
-			Input.parse_input_event(axis)
+			_parse_mcp_input(axis)
 			return {"sent": true, "control": "axis", "device": device, "index": axis.axis, "value": axis.axis_value}
 	return {"sent": false, "error": "Invalid gamepad control: %s" % control}
 
@@ -551,6 +984,190 @@ func _game_input_state(params: Dictionary) -> Dictionary:
 		var name := str(action)
 		states[name] = Input.is_action_pressed(name)
 	return {"actions": states}
+
+
+## --- input_sequence: frame-timed action timeline (deferred) ---
+##
+## Per-step round-trips can't hit a target frame — network jitter lands each
+## input on whatever frame its reply happens to arrive on, so a jump arc or a
+## timed combo is unreproducible (#814). input_sequence takes the whole
+## timeline in one call and drives it game-side, applying each step's action on
+## its scheduled frame, then replies once (deferred). Frame count (not ms) is
+## the timing basis: it's what reproduces identically across runs.
+
+## Hard caps mirrored by the server-side schema (see game handlers). The game
+## side re-checks them so a malformed direct message can't park the coroutine
+## on an unbounded await; the server rejects the same cases up front with a
+## clearer error.
+##
+## The frame cap bounds the sequence in *frames*, which is a wall-clock time
+## only at a given FPS: 600 frames is ~10s at 60fps but longer under load or on
+## a throttled runner. It is not sized to the ~30s deferred budget
+## (editor_handler.INPUT_SEQUENCE_TIMEOUT_SEC) — the two are independent
+## safeguards. If a genuinely slow run exceeds the budget, the dispatcher
+## returns a clean DEFERRED_TIMEOUT rather than hanging, so the cap can stay a
+## simple frame count.
+const MAX_SEQUENCE_STEPS := 256
+const MAX_SEQUENCE_FRAMES := 600
+
+## Testing seam: the last input_sequence reply (response or error), recorded
+## before the EngineDebugger channel (inactive in the editor-side test
+## harness). Mirrors _last_screenshot_reply / _last_eval_reply.
+var _last_game_command_reply: Dictionary = {}
+
+## Testing seam: overrides the per-frame wait in _run_input_sequence. Left
+## invalid in production (real `process_frame` awaits). A test sets it to a
+## synchronously-returning Callable so the multi-frame loop runs to completion
+## in one call — the editor test runner invokes tests synchronously and never
+## pumps `process_frame`, so a real frame-await would suspend and record zero
+## assertions. Timing itself (one frame per step) is engine-guaranteed; this
+## seam covers the scheduling/application/reply logic layered on top.
+var _frame_waiter: Callable = Callable()
+
+
+## Validate + normalize an input_sequence request. Pure (no engine state), so
+## the ordering/cap/shape rules are unit-testable without a running game.
+## Returns {"error": String} or {"steps": Array, "end_frame": int}.
+func _plan_input_sequence(params: Dictionary) -> Dictionary:
+	var raw_steps: Variant = params.get("steps", null)
+	if not (raw_steps is Array):
+		return {"error": "steps must be an array"}
+	var steps_arr: Array = raw_steps
+	if steps_arr.is_empty():
+		return {"error": "steps must not be empty"}
+	if steps_arr.size() > MAX_SEQUENCE_STEPS:
+		return {"error": "steps exceeds cap of %d (got %d)" % [MAX_SEQUENCE_STEPS, steps_arr.size()]}
+
+	## Validate field *kinds* rather than coercing them: the server already
+	## rejects bad shapes, but this planner is also the backstop for a
+	## malformed direct debugger message, so it must not silently turn
+	## pressed="false" into true or at_frame="oops" into 0. _is_number accepts
+	## int or float (JSON round-trips whole numbers as either) but not bool or
+	## string, so this stays consistent with the server without tripping on
+	## JSON's number typing.
+	var settle_raw: Variant = params.get("settle_frames", 0)
+	if not _is_number(settle_raw):
+		return {"error": "settle_frames must be a number"}
+	var settle_frames := int(settle_raw)
+	if settle_frames < 0:
+		return {"error": "settle_frames must be >= 0"}
+
+	var normalized: Array = []
+	var prev_frame := -1
+	for i in steps_arr.size():
+		var raw: Variant = steps_arr[i]
+		if not (raw is Dictionary):
+			return {"error": "steps[%d] must be an object" % i}
+		var step: Dictionary = raw
+		if not (step.get("action", "") is String) or str(step.get("action", "")).is_empty():
+			return {"error": "steps[%d].action is required" % i}
+		var action: String = step["action"]
+		var at_frame_raw: Variant = step.get("at_frame", 0)
+		if not _is_number(at_frame_raw):
+			return {"error": "steps[%d].at_frame must be a number" % i}
+		var at_frame := int(at_frame_raw)
+		if at_frame < 0:
+			return {"error": "steps[%d].at_frame must be >= 0" % i}
+		if at_frame < prev_frame:
+			return {"error": "steps must be ordered by at_frame (steps[%d]=%d < previous %d)" % [i, at_frame, prev_frame]}
+		prev_frame = at_frame
+		var pressed_raw: Variant = step.get("pressed", true)
+		if not (pressed_raw is bool):
+			return {"error": "steps[%d].pressed must be a boolean" % i}
+		var strength_raw: Variant = step.get("strength", 1.0)
+		if not _is_number(strength_raw):
+			return {"error": "steps[%d].strength must be a number" % i}
+		normalized.append({
+			"at_frame": at_frame,
+			"action": action,
+			"pressed": pressed_raw,
+			"strength": clampf(float(strength_raw), 0.0, 1.0),
+		})
+
+	var end_frame: int = int(normalized[-1]["at_frame"]) + settle_frames
+	if end_frame > MAX_SEQUENCE_FRAMES:
+		return {"error": "sequence spans %d frames, exceeds cap of %d" % [end_frame, MAX_SEQUENCE_FRAMES]}
+	return {"steps": normalized, "end_frame": end_frame}
+
+
+## Async: apply each step's action on its scheduled frame, awaiting one
+## process_frame per frame, then reply (deferred). Bails out before applying
+## anything if the plan is invalid or any action is unknown to the running
+## game's InputMap — a half-applied timeline leaves inputs in an undefined
+## state, so it's all-or-nothing on the pre-checks.
+func _run_input_sequence(request_id: String, params: Dictionary) -> void:
+	var plan := _plan_input_sequence(params)
+	if plan.has("error"):
+		_reply_input_sequence_error(request_id, plan["error"])
+		return
+
+	var steps: Array = plan["steps"]
+	var end_frame: int = plan["end_frame"]
+
+	## Resolve action names against the *game's* InputMap up front — the server
+	## can't see it, so this is the first place unknown actions surface.
+	for step in steps:
+		if not InputMap.has_action(step["action"]):
+			_reply_input_sequence_error(request_id, "Unknown action: %s" % step["action"])
+			return
+
+	var tree := get_tree()
+	if tree == null:
+		_reply_input_sequence_error(request_id, "No SceneTree available for input sequence")
+		return
+
+	var applied: Array = []
+	var step_i := 0
+	for f in range(0, end_frame + 1):
+		while step_i < steps.size() and int(steps[step_i]["at_frame"]) == f:
+			var step: Dictionary = steps[step_i]
+			_game_input_action(step)
+			applied.append({"at_frame": f, "action": step["action"], "pressed": step["pressed"]})
+			step_i += 1
+		if f < end_frame:
+			if _frame_waiter.is_valid():
+				await _frame_waiter.call()
+			else:
+				await tree.process_frame
+
+	_reply_input_sequence_ok(request_id, {
+		"completed": true,
+		"steps_applied": applied.size(),
+		"frames_elapsed": end_frame,
+		"applied": applied,
+		"actions_pressed_at_end": _actions_pressed_at_end(steps),
+	})
+
+
+## Distinct actions the sequence touched that are still held at the end, so the
+## caller knows what it must release (a press with no matching release leaves
+## the action stuck on across the next frames).
+func _actions_pressed_at_end(steps: Array) -> Array:
+	var seen := {}
+	var pressed: Array = []
+	for step in steps:
+		var action: String = step["action"]
+		if seen.has(action):
+			continue
+		seen[action] = true
+		if Input.is_action_pressed(action):
+			pressed.append(action)
+	return pressed
+
+
+func _reply_input_sequence_ok(request_id: String, result: Dictionary) -> void:
+	result["source"] = "game"
+	result["op"] = "input_sequence"
+	_last_game_command_reply = {"kind": "response", "op": "input_sequence", "result": result}
+	if EngineDebugger.is_active():
+		EngineDebugger.send_message("mcp:game_command_response",
+			[request_id, JSON.stringify(_variant_to_json(result))])
+
+
+func _reply_input_sequence_error(request_id: String, message: String) -> void:
+	_last_game_command_reply = {"kind": "error", "op": "input_sequence", "message": message}
+	if EngineDebugger.is_active():
+		EngineDebugger.send_message("mcp:game_command_error", [request_id, message])
 
 
 ## Resolve a mouse-position param. Absent (null, or an empty {}) falls back to
@@ -591,16 +1208,31 @@ func _is_number(v: Variant) -> bool:
 
 
 func _mouse_button_index(name: String) -> int:
-	match name:
-		"right":
-			return MOUSE_BUTTON_RIGHT
-		"middle":
-			return MOUSE_BUTTON_MIDDLE
-		"wheel_up":
-			return MOUSE_BUTTON_WHEEL_UP
-		"wheel_down":
-			return MOUSE_BUTTON_WHEEL_DOWN
-	return MOUSE_BUTTON_LEFT
+	return MOUSE_BUTTONS.get(name, MOUSE_BUTTON_LEFT)
+
+
+## Resolve the motion `buttons` param. Absent (null) uses the buttons held
+## through earlier input_mouse button events; a list of button names replaces
+## them for this event. Unknown names are rejected rather than ignored.
+func _resolve_button_mask(value: Variant) -> Dictionary:
+	if value == null:
+		return {"mask": _mouse_button_mask}
+	if not value is Array:
+		return {"error": "buttons must be a list of button names (got %s)" % type_string(typeof(value))}
+	var mask := 0
+	for name: Variant in value:
+		if str(name) not in HELD_MOUSE_BUTTONS:
+			return {"error": "Unknown mouse button in buttons: %s (expected one of %s)" % [str(name), str(HELD_MOUSE_BUTTONS)]}
+		mask |= 1 << (int(MOUSE_BUTTONS[str(name)]) - 1)
+	return {"mask": mask}
+
+
+func _mouse_mask_names(mask: int) -> Array[String]:
+	var names: Array[String] = []
+	for name: String in HELD_MOUSE_BUTTONS:
+		if mask & (1 << (int(MOUSE_BUTTONS[name]) - 1)):
+			names.append(name)
+	return names
 
 
 ## --- game_eval: execute arbitrary GDScript in the running game ---
@@ -623,8 +1255,8 @@ func _mouse_button_index(name: String) -> int:
 ## EVAL_HUNG code, #518, but the editor's message can't name the cause).
 ## Raise this at/above the editor timer (or drop that timer below this) and
 ## the less specific editor message wins the race, silently losing the
-## diagnostic this fix exists to provide. Nothing enforces the order —
-## change one, re-check the other two.
+## diagnostic this fix exists to provide. The cross-file contract is enforced
+## by tests/unit/test_game_eval_timeout_ordering.py.
 ##
 ## NOTE: this catches a hung `await`, not a CPU-bound loop with no `await` —
 ## a tight `while true:` with no yield blocks the main thread, so nothing
@@ -648,13 +1280,7 @@ func _handle_eval(data: Array) -> void:
 	_eval_token_counter += 1
 	var token := str(_eval_token_counter)
 	var run_fn := "_mcp_run_%s" % token
-	var script_source := (
-		"extends Node\n"
-		+ "func execute():\n"
-		+ "\treturn await %s()\n\n" % run_fn
-		+ "func %s():\n" % run_fn
-		+ _indent_eval_code(code)
-	)
+	var script_source := EvalScript._build_eval_script_source(run_fn, code)
 
 	## Snapshot the logger's script-error seq BEFORE running so we only attribute
 	## errors raised by this eval. In a debug build a parse error aborts reload()
@@ -698,31 +1324,50 @@ func _handle_eval(data: Array) -> void:
 		_reply_eval_error(request_id, "Internal error: eval wrapper is missing execute().")
 		return
 
+	var holder := {"done": false, "value": null, "abandoned": false}
 	## Register in-flight BEFORE running: a runtime error aborts execute() (and
 	## may unwind this function) before we could record it afterward, and the
 	## editor probe / poll loop need the entry to attribute and report the error.
-	_inflight_evals[request_id] = {"node": temp_node, "token": token, "baseline": baseline}
+	## `holder` rides along so a report made outside this poll loop (the editor's
+	## eval_check probe while the game is parked in a debugger break) can mark
+	## it abandoned — otherwise this loop would later double-reply for a request
+	## the editor already answered.
+	_inflight_evals[request_id] = {
+		"node": temp_node, "token": token, "baseline": baseline, "holder": holder,
+	}
 
 	## Drive execute() as a fire-and-forget coroutine that records its outcome
 	## into `holder`, then poll frames until it finishes or the deadline passes
 	## (#488's hung-await guard). A plain `await temp_node.execute()` has no
 	## escape hatch: if user code never returns, we never reach the reply/cleanup
 	## below and the request hangs with the node leaked.
-	var holder := {"done": false, "value": null, "abandoned": false}
 	_drive_eval(temp_node, holder)
 
 	var tree := get_tree()
 	var deadline_ms := int(EVAL_TIMEOUT_SEC * 1000.0)
 	var start_ms := Time.get_ticks_msec()
-	while not holder["done"] and (Time.get_ticks_msec() - start_ms) < deadline_ms:
+	while (
+		not holder["done"]
+		and not holder["abandoned"]
+		and (Time.get_ticks_msec() - start_ms) < deadline_ms
+	):
 		## #490 focused fast path: a runtime error aborts _drive_eval (holder
 		## never completes), so check each frame whether THIS eval's token now
 		## appears in a logged error and report it immediately. (Backgrounded,
 		## this loop is frozen and the editor probe does the same job.)
+		## _try_report_eval_runtime_error marks the holder abandoned itself, so
+		## a probe-reported error exits the loop through the same flag below.
 		if _try_report_eval_runtime_error(request_id):
-			holder["abandoned"] = true
 			return
 		await tree.process_frame
+
+	## The editor's eval_check probe may have reported this eval's runtime
+	## error while this poll loop was frozen (a debug build parks the game in
+	## the engine's debugger interrupt loop). The editor already replied for
+	## the request and resumed the game — return without a second reply: no
+	## timeout error, no spurious mcp:eval_response on a clean finish.
+	if holder["abandoned"]:
+		return
 
 	if not holder["done"]:
 		## Past the 8s deadline. Disambiguate a runtime error (its token is in a
@@ -830,6 +1475,14 @@ func _try_report_eval_runtime_error(request_id: String) -> bool:
 	if text.is_empty():
 		return false
 	_inflight_evals.erase(request_id)
+	## The report may have come from the editor's eval_check probe while this
+	## eval's poll loop was suspended (a debug build parks the game in the
+	## engine's debugger interrupt loop until the editor resumes it). Mark the
+	## holder abandoned so the resumed loop returns instead of double-replying.
+	## Older hand-written in-flight entries (tests) may carry no holder — the
+	## missing-key default tolerates that.
+	var holder: Dictionary = entry.get("holder", {})
+	holder["abandoned"] = true
 	var node: Node = entry["node"]
 	if node != null and is_instance_valid(node):
 		node.queue_free()
@@ -849,14 +1502,6 @@ func _handle_eval_check(data: Array) -> void:
 	if request_id.is_empty():
 		return
 	_try_report_eval_runtime_error(request_id)
-
-
-func _indent_eval_code(code: String) -> String:
-	var lines: PackedStringArray = code.split("\n")
-	var out := ""
-	for line in lines:
-		out += "\t" + line + "\n"
-	return out
 
 
 ## Serialize any Godot Variant to a JSON-safe dictionary/array/primitive.

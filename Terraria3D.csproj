@@ -1,22 +1,24 @@
-<Project Sdk="Godot.NET.Sdk/4.8.0-dev">
+<Project Sdk="Godot.NET.Sdk/4.8.0">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
-    <LangVersion>13.0</LangVersion>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>annotations</Nullable>
+    <DefaultItemExcludes>$(DefaultItemExcludes);.nuget/**;specified_godot/**</DefaultItemExcludes>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <ItemGroup>
-   <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.7.0" />
+   <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
      <PackageReference Include="gdUnit4.api" Version="5.0.0" />
      <PackageReference Include="gdUnit4.test.adapter" Version="3.0.0" />
      <PackageReference Include="gdUnit4.analyzers" Version="1.0.0">
        <PrivateAssets>none</PrivateAssets>
        <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
      </PackageReference>
-    <PackageReference Include="Lib.Harmony" Version="2.3.3" />
+    <PackageReference Include="Lib.Harmony" Version="2.4.3" />
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="addons/**/*.cs" />
-    <Compile Remove="specified_godot/**/*.cs" />
+    <Compile Include="addons/gdUnit4/src/dotnet/GdUnit4CSharpApi.cs" />
   </ItemGroup>
 </Project>

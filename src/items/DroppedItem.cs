@@ -38,9 +38,11 @@ public partial class DroppedItem : RigidBody3D
 
     private float _age;
     private bool _canPickup;
+    private MeshInstance3D? _visualMesh;
 
     public override void _Ready()
     {
+        SetupVanillaVisual();
         // Apply a small random bounce so the item pops out of the dead entity
         var impulse = new Vector3(
             (float)(GD.Randf() - 0.5f) * 2f,
@@ -48,23 +50,51 @@ public partial class DroppedItem : RigidBody3D
             (float)(GD.Randf() - 0.5f) * 2f
         );
         ApplyCentralImpulse(impulse);
+    }
 
-        // Freeze rotation after a moment so the item sits upright on the ground
+    private void SetupVanillaVisual()
+    {
+        _visualMesh = GetNodeOrNull<MeshInstance3D>("MeshInstance3D");
+        if (_visualMesh == null || string.IsNullOrEmpty(ItemId)) return;
+
+        var tex = ItemArt.Icon(ItemId);
+        if (tex == null) return;
+
+        _visualMesh.Mesh = new QuadMesh { Size = new Vector2(0.45f, 0.45f) };
+        _visualMesh.MaterialOverride = new StandardMaterial3D
+        {
+            AlbedoTexture = tex,
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+            Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+            AlphaScissorThreshold = 0.5f,
+            BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel,
+        };
     }
 
     public override void _Process(double delta)
     {
         _age += (float)delta;
 
+        if (_visualMesh != null)
+            _visualMesh.Position = new Vector3(0f, 0.12f + Mathf.Sin(_age * 4f) * 0.06f, 0f);
+
         if (!_canPickup && _age >= PickupDelay)
             _canPickup = true;
 
-        // Check pickup proximity
+        // Magnetic pull + pickup proximity
         if (_canPickup && Target != null)
         {
             float dist = GlobalPosition.DistanceTo(Target.GlobalPosition);
             if (dist < PickupRadius)
+            {
                 TryPickup();
+            }
+            else if (dist < PickupRadius * 2.5f)
+            {
+                Vector3 toPlayer = (Target.GlobalPosition - GlobalPosition).Normalized();
+                GlobalPosition += toPlayer * (float)delta * 8.5f;
+            }
         }
 
         // Auto-despawn

@@ -19,8 +19,9 @@ Usage:
 Commands:
     setup     Clone repos, checkout locked commits, compile (default)
     sync      Fetch remote, checkout locked commits, recompile
-    update    Fetch latest commits, write new lock file, recompile
+    update    Fetch independent Godot and voxel refs, compile, then lock
     compile   Recompile only (no git operations)
+    import    Import project assets in a headless editor
     run       Launch the compiled Godot editor
     clean     Remove build artifacts (forces full recompile next time)
     lock      Write current HEAD hashes of both repos to the lock file
@@ -30,6 +31,8 @@ Options:
     --lock-file PATH   Path to the lock file (default: ./specified_godot.lock)
     --platform PLAT    Target platform: linuxbsd, windows, or macos (default: auto-detect)
     --jobs N           Parallel compile jobs (default: auto-detect)
+    --godot-ref REF    Godot branch, tag or commit for update (default: HEAD)
+    --voxel-ref REF    Voxel branch, tag or commit for update (default: HEAD)
     --help, -h         Show this help and exit
 """
 
@@ -38,6 +41,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -87,12 +91,13 @@ VSCODE_GODOT_PATH_KEY = "godotTools.editorPath.godot4"
 
 # Fallback sources used when generating a new lock file and no git remote is
 # available (should match the lock file shipped in the repo).
-DEFAULT_GODOT_SOURCE = "git@github.com:godotengine/godot.git"
-DEFAULT_VOXEL_SOURCE = "git@github.com:Zylann/godot_voxel.git"
+DEFAULT_GODOT_SOURCE = "https://github.com/godotengine/godot.git"
+DEFAULT_VOXEL_SOURCE = "https://github.com/Zylann/godot_voxel.git"
 
 VOXEL_MODULE_PATH = "modules/voxel"
-NUGET_SOURCE_NAME = "MyLocalNugetSource"
-NUGET_SOURCE_PATH = os.path.expanduser("~/MyLocalNugetSource")
+# Keep same-version GodotSharp builds with and without voxel bindings separate.
+PROJECT_ROOT = Path(__file__).resolve().parent
+NUGET_DIR = PROJECT_ROOT / ".nuget"
 
 # Per-repo key names in the lock file.
 KEY_GODOT = "godot"
@@ -177,6 +182,7 @@ def run(
     desc: str = "",
     check: bool = True,
     capture: bool = False,
+    env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run a command, print it, and optionally abort on failure.
 
@@ -185,21 +191,15 @@ def run(
     """
     label = desc or (cmd if isinstance(cmd, str) else " ".join(cmd))
     print(f"\n  {Style.info('>')} {label}")
-    if capture:
-        result = subprocess.run(
-            cmd,
-            shell=isinstance(cmd, str),
-            cwd=cwd,
-            text=True,
-            capture_output=True,
-        )
-    else:
-        result = subprocess.run(
-            cmd,
-            shell=isinstance(cmd, str),
-            cwd=cwd,
-            text=True,
-        )
+    result = subprocess.run(
+        cmd,
+        shell=isinstance(cmd, str),
+        env=env,
+        cwd=cwd,
+        text=True,
+        capture_output=capture,
+        check=False,
+    )
     if check and result.returncode != 0:
         if capture:
             print(result.stderr, file=sys.stderr, end="")
@@ -311,7 +311,7 @@ def load_lock(lock_path: Path) -> dict[str, dict[str, str]]:
         if (
             "hash" not in entry
             or not isinstance(entry["hash"], str)
-            or len(entry["hash"]) != 40
+            or not re.fullmatch(r"[0-9a-fA-F]{40}", entry["hash"])
         ):
             print(
                 f"{Style.error('Error:')} Lock file key '{key}' has invalid 'hash' "
@@ -359,194 +359,70 @@ def create_ignore(target: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _shallow_clone(target: Path, source: str, hash_: str, label: str) -> None:
-    """Initialize a shallow git repo at `target` with only the locked commit.
-
-    Uses ``git init`` + ``git fetch <hash> --depth=1`` to download the minimum
-    amount of data needed to build that exact commit.
-    """
-    target.mkdir(parents=True, exist_ok=True)
-    run(f"git init {target}", desc=f"Initializing {label} repo")
-    run(
-        f"git remote add origin {source}", cwd=target, desc=f"Adding remote for {label}"
-    )
-    run(
-        f"git fetch origin {hash_} --depth=1",
-        cwd=target,
-        desc=f"Fetching {label} @ {hash_[:8]} (shallow)",
-    )
-    run(
-        "git checkout FETCH_HEAD",
-        cwd=target,
-        desc=f"Checking out {label} @ {hash_[:8]}",
-    )
+def _prepare_repo(path: Path, source: str, label: str) -> None:
+    if not is_git_repo(path):
+        path.mkdir(parents=True, exist_ok=True)
+        run(["git", "init"], cwd=path, desc=f"Initializing {label}")
+        run(["git", "remote", "add", "origin", source], cwd=path)
 
 
-def _shallow_fetch(target: Path, hash_: str, label: str) -> None:
-    """Fetch a single commit into an existing shallow repo and check it out."""
-    run(
-        f"git fetch origin {hash_} --depth=1",
-        cwd=target,
-        desc=f"Fetching {label} @ {hash_[:8]} (shallow)",
-    )
-    run(
-        "git checkout FETCH_HEAD",
-        cwd=target,
-        desc=f"Checking out {label} @ {hash_[:8]}",
-    )
-
-
-def _discard_changes(target: Path, label: str) -> None:
-    """Discard all local changes and untracked files in a git repo.
-
-    Necessary before checkout operations because build artifacts and
-    incidental modifications can block ``git fetch`` + ``git checkout``.
-    """
-    if not is_git_repo(target):
-        return
-    run("git reset --hard", cwd=target, desc=f"Resetting {label}", check=False)
-    run("git clean -fd", cwd=target, desc=f"Cleaning {label}", check=False)
-
-
-def clone_repos(target: Path, lock: dict[str, dict[str, str]]) -> None:
-    """Clone Godot and the voxel module as shallow repos at locked commits."""
-    # --- Godot ---
-    godot_src = lock[KEY_GODOT]["source"]
-    godot_hash = lock[KEY_GODOT]["hash"]
-    if not is_git_repo(target):
-        _shallow_clone(target, godot_src, godot_hash, "Godot")
-    else:
-        print(f"  Godot repo already exists at {target}, skipping clone.")
-
-    create_ignore(target)
-
-    # --- Voxel module ---
-    voxel_src = lock[KEY_VOXEL]["source"]
-    voxel_hash = lock[KEY_VOXEL]["hash"]
-    voxel_path = target / VOXEL_MODULE_PATH
-    if not is_git_repo(voxel_path):
-        _shallow_clone(voxel_path, voxel_src, voxel_hash, "voxel")
-    else:
-        print(f"  Voxel module already exists at {voxel_path}, skipping clone.")
-
-
-def checkout_locked(target: Path, lock: dict[str, dict[str, str]]) -> None:
-    """Fetch remote and checkout the locked commits for both repos."""
-    if not is_git_repo(target):
-        print(
-            f"{Style.error('Error:')} {target} is not a git repo. Run 'setup' first.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    # --- Godot ---
-    godot_hash = lock[KEY_GODOT]["hash"]
-    _discard_changes(target, "Godot")
-    _shallow_fetch(target, godot_hash, "Godot")
-
-    # --- Voxel module ---
-    voxel_src = lock[KEY_VOXEL]["source"]
-    voxel_hash = lock[KEY_VOXEL]["hash"]
-    voxel_path = target / VOXEL_MODULE_PATH
-    if is_git_repo(voxel_path):
-        _discard_changes(voxel_path, "voxel")
-        _shallow_fetch(voxel_path, voxel_hash, "voxel")
-    else:
-        print("  Voxel module not found -- re-cloning...")
-        _shallow_clone(voxel_path, voxel_src, voxel_hash, "voxel")
-
-    create_ignore(target)
-
-
-def _resolve_target_hash(target: Path, ref: str | None, label: str) -> str:
-    """Return the commit hash to update to.
-
-    If ``ref`` is provided, use it directly (resolves tags/branches/hashes).
-    Otherwise query the remote for its HEAD.
-    """
-    if ref:
+def _fetch_commit(path: Path, source: str, ref: str) -> str:
+    """Resolve tag, branch or full SHA to a commit, including annotated tags."""
+    if not ref or ref.startswith("-") or source.startswith("-"):
+        raise ValueError("Invalid Git source or ref")
+    # Let setup work offline when the pinned commit is already present.
+    if re.fullmatch(r"[0-9a-fA-F]{40}", ref):
         result = run(
-            f"git ls-remote origin {ref}",
-            cwd=target,
+            ["git", "rev-parse", "--verify", ref + "^{commit}"],
+            cwd=path,
             capture=True,
-            desc=f"Resolving {label} ref '{ref}'",
+            check=False,
         )
-    else:
-        result = run(
-            "git ls-remote origin HEAD",
-            cwd=target,
-            capture=True,
-            desc=f"Finding latest {label} commit",
-        )
-    output = result.stdout.strip()
-    if not output:
-        print(
-            f"{Style.error('Error:')} could not resolve {label} ref "
-            f"'{ref or 'HEAD'}' — check network and remote URL.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-    return output.split()[0]
+        if result.returncode == 0:
+            return result.stdout.strip()
+    run(["git", "fetch", "--depth=1", "--no-tags", source, ref], cwd=path)
+    return run(
+        ["git", "rev-parse", "FETCH_HEAD^{commit}"], cwd=path, capture=True
+    ).stdout.strip()
 
 
-def _fast_forward_shallow(target: Path, hash_: str, label: str) -> None:
-    """Fetch a single commit (depth 1) and force-checkout.
-
-    Targeted shallow fetch avoids the full history download that makes
-    ``git fetch origin`` impractical for large repos like Godot.
-    The force checkout handles untracked files left by previous builds.
-    """
-    _discard_changes(target, label)
-    run(
-        f"git fetch origin {hash_} --depth=1",
-        cwd=target,
-        desc=f"Fetching {label} @ {hash_[:8]}",
-    )
-    run(
-        "git checkout -f FETCH_HEAD",
-        cwd=target,
-        desc=f"Checking out {label} @ {hash_[:8]}",
-    )
-
-
-def update_repos(
+def prepare_sources(
     target: Path,
-    lock_path: Path,
-    ref: str | None = None,
+    lock: dict[str, dict[str, str]],
+    *,
+    godot_ref: str | None = None,
+    voxel_ref: str | None = None,
 ) -> None:
-    """Fetch the latest commit (or a specific ``ref``) for both repos,
-    write the new hashes to the lock file, and leave the repos ready
-    to build.
-
-    Does NOT recompile — the caller is responsible for compiling afterwards.
-    """
-    if not is_git_repo(target):
-        print(
-            f"{Style.error('Error:')} {target} is not a git repo. Run 'setup' first.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    # --- Godot ---
-    godot_hash = _resolve_target_hash(target, ref, "Godot")
-    _fast_forward_shallow(target, godot_hash, "Godot")
-
-    # --- Voxel module ---
-    voxel_path = target / VOXEL_MODULE_PATH
-    if is_git_repo(voxel_path):
-        voxel_hash = _resolve_target_hash(voxel_path, ref, "voxel")
-        _fast_forward_shallow(voxel_path, voxel_hash, "voxel")
-    else:
-        lock = load_lock(lock_path)
-        voxel_src = lock[KEY_VOXEL]["source"]
-        voxel_hash = lock[KEY_VOXEL]["hash"]
-        if ref:
-            _shallow_clone(voxel_path, voxel_src, ref, "voxel")
-        else:
-            _shallow_clone(voxel_path, voxel_src, voxel_hash, "voxel")
-
-    write_lock_from_repos(target, lock_path)
-    create_ignore(target)
+    """Fetch both revisions before switching. Never reset or clean user files."""
+    voxel = target / VOXEL_MODULE_PATH
+    repos = (
+        (target, KEY_GODOT, godot_ref),
+        (voxel, KEY_VOXEL, voxel_ref),
+    )
+    revisions = []
+    for path, key, ref in repos:
+        source = lock[key]["source"]
+        _prepare_repo(path, source, key)
+        if key == KEY_GODOT:
+            create_ignore(target)
+        commit = _fetch_commit(path, source, ref or lock[key]["hash"])
+        current = run(
+            ["git", "rev-parse", "--verify", "HEAD"],
+            cwd=path,
+            capture=True,
+            check=False,
+        ).stdout.strip()
+        if current == commit:
+            continue
+        if current:
+            diff = run(["git", "diff", "--quiet", "HEAD", "--"], cwd=path, check=False)
+            if diff.returncode:
+                sys.exit(
+                    f"{path} has local changes. Save them before switching revisions."
+                )
+        revisions.append((path, commit))
+    for path, commit in revisions:
+        run(["git", "checkout", "--detach", commit], cwd=path)
 
 
 def write_lock_from_repos(target: Path, lock_path: Path) -> None:
@@ -606,14 +482,16 @@ def _safe_git_remote_url(path: Path) -> str | None:
 def compile_godot(target: Path, platform: PlatformConfig, jobs: int | None) -> None:
     """Compile Godot with Mono support from the source in `target`.
 
-    Builds the editor binary and (on Windows) export templates, generates Mono
-    glue, and builds .NET assemblies pushed to the local NuGet source.
+    Build the editor, generate Mono glue, then publish the C# bindings.
     """
     # Check that we are in a Godot source tree
-    if not ((target / "SConstruct").exists() and (target / "modules/mono").exists()):
+    if not all(
+        (target / path).is_file()
+        for path in ("SConstruct", "modules/mono/SCsub", "modules/voxel/SCsub")
+    ):
         print(
             f"{Style.error('Error:')} {target} does not look like a Godot source tree "
-            f"(SConstruct not found). Run 'setup' first.",
+            "(need SConstruct, Mono and voxel). Run 'setup' first.",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -623,7 +501,7 @@ def compile_godot(target: Path, platform: PlatformConfig, jobs: int | None) -> N
         "scons",
         f"platform={platform.scons_platform}",
         "module_mono_enabled=yes",
-        "compiledb=yes"
+        "compiledb=yes",
     ]
     if jobs is not None:
         scons_cmd.append(f"--jobs={jobs}")
@@ -645,24 +523,28 @@ def compile_godot(target: Path, platform: PlatformConfig, jobs: int | None) -> N
         desc="Generating Mono glue",
     )
 
-    # ---- Ensure local NuGet source exists ----
-    result = subprocess.run(
-        f"dotnet nuget add source {NUGET_SOURCE_PATH} --name {NUGET_SOURCE_NAME}",
-        shell=True,
-        text=True,
-        capture_output=True,
-    )
-    if result.returncode != 0:
-        print(f"  Local NuGet source '{NUGET_SOURCE_NAME}' may already exist. Skipped.")
+    build_assemblies(target, platform)
 
-    # ---- Build .NET assemblies ----
+
+def build_assemblies(target: Path, platform: PlatformConfig) -> None:
+    """Publish the native editor's C# bindings to this checkout's NuGet feed."""
+    feed = NUGET_DIR / "engine"
+    feed.mkdir(parents=True, exist_ok=True)
     run(
-        f"./modules/mono/build_scripts/build_assemblies.py "
-        f"--godot-output-dir ./bin "
-        f"--push-nupkgs-local {NUGET_SOURCE_PATH} "
-        f"--godot-platform={platform.godot_platform_arg}",
+        [
+            sys.executable,
+            "modules/mono/build_scripts/build_assemblies.py",
+            "--godot-output-dir",
+            "./bin",
+            "--push-nupkgs-local",
+            str(feed),
+            f"--godot-platform={platform.godot_platform_arg}",
+        ],
         cwd=target,
-        desc=f"Building Mono assemblies (--godot-platform={platform.godot_platform_arg})",
+        # Upstream clears entries for package versions it replaces. Restrict that
+        # operation to our project, even when --path points outside the repo.
+        env={**os.environ, "NUGET_PACKAGES": str(NUGET_DIR / "packages")},
+        desc="Building local GodotSharp assemblies with voxel bindings",
     )
 
 
@@ -684,8 +566,10 @@ def clean_build(target: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def run_editor(target: Path, platform: PlatformConfig) -> None:
-    """Launch the compiled Godot editor in the background."""
+def run_editor(
+    target: Path, platform: PlatformConfig, *, import_only: bool = False
+) -> None:
+    """Launch the GUI, or wait for a headless project import."""
     editor_bin = target / platform.editor_binary
     if not editor_bin.exists():
         print(
@@ -695,7 +579,14 @@ def run_editor(target: Path, platform: PlatformConfig) -> None:
         )
         sys.exit(1)
 
-    cmd: list[str] = [str(editor_bin.absolute()), "--editor"]
+    cmd = [str(editor_bin.absolute()), "--path", str(PROJECT_ROOT)]
+    if import_only:
+        # The Chinese editor title bar in Godot 4.8 can alternate between two
+        # widths indefinitely with the headless display driver. Limit this
+        # language override to the temporary import process only.
+        run([*cmd, "--headless", "--language", "en", "--import"], cwd=PROJECT_ROOT)
+        return
+    cmd.append("--editor")
     print(f"  Launching {' '.join(cmd)} ...")
     subprocess.Popen(
         cmd,
@@ -760,7 +651,16 @@ def build_parser() -> argparse.ArgumentParser:
         "command",
         nargs="?",
         default="setup",
-        choices=["setup", "sync", "update", "compile", "run", "clean", "lock"],
+        choices=[
+            "setup",
+            "sync",
+            "update",
+            "compile",
+            "import",
+            "run",
+            "clean",
+            "lock",
+        ],
         help="Action to perform (default: setup)",
     )
     parser.add_argument(
@@ -788,10 +688,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="Number of parallel compile jobs (default: auto-detect)",
     )
     parser.add_argument(
+        "--godot-ref",
         "--ref",
-        default=None,
-        help="Git ref (tag, branch, or commit) to update both repos to "
-        "(used with the 'update' command; default: latest HEAD of default branch)",
+        default="HEAD",
+        help="Godot tag, branch or commit for update (default: HEAD)",
+    )
+    parser.add_argument(
+        "--voxel-ref",
+        default="HEAD",
+        help="Voxel tag, branch or commit for update (default: HEAD)",
     )
     return parser
 
@@ -806,9 +711,14 @@ def main() -> None:
 
     print(f"  Platform: {Style.warn(platform_str)} ")
 
-    check_dependency("git", "Install git: sudo pacman -S git")
-
     command: str = args.command
+    if command in ("run", "import"):
+        run_editor(target, platform, import_only=command == "import")
+        if command == "run":
+            update_vscode_settings(str((target / platform.editor_binary).resolve()))
+        return
+
+    check_dependency("git", "Install git: sudo pacman -S git")
 
     if command == "lock":
         write_lock_from_repos(target, lock_path)
@@ -821,20 +731,17 @@ def main() -> None:
         "dotnet", "Install .NET SDK: https://dotnet.microsoft.com/download"
     )
 
-    if command == "setup":
+    if command in ("setup", "sync", "update"):
         lock = load_lock(lock_path)
-        clone_repos(target, lock)
+        if command == "update":
+            prepare_sources(
+                target, lock, godot_ref=args.godot_ref, voxel_ref=args.voxel_ref
+            )
+        else:
+            prepare_sources(target, lock)
         compile_godot(target, platform, args.jobs)
-
-    elif command == "sync":
-        lock = load_lock(lock_path)
-        checkout_locked(target, lock)
-        compile_godot(target, platform, args.jobs)
-
-    elif command == "update":
-        lock = load_lock(lock_path)
-        update_repos(target, lock_path, ref=args.ref)
-        compile_godot(target, platform, args.jobs)
+        if command == "update":
+            write_lock_from_repos(target, lock_path)
 
     elif command == "compile":
         if not target.exists():
@@ -845,14 +752,11 @@ def main() -> None:
             sys.exit(1)
         compile_godot(target, platform, args.jobs)
 
-    elif command == "run":
-        run_editor(target, platform)
-
     elif command == "clean":
         clean_build(target)
 
     # Update VSCode settings after commands that produce/verify the binary
-    if command in ("setup", "sync", "update", "compile", "run"):
+    if command in ("setup", "sync", "update", "compile"):
         editor_bin_abs = str((target / platform.editor_binary).resolve())
         update_vscode_settings(editor_bin_abs)
 

@@ -1,10 +1,10 @@
 {
   "godot": {
-    "source": "git@github.com:godotengine/godot.git",
-    "hash": "49f68a134ec7997dda2eb5b92a1f43eb37273498"
+    "source": "https://github.com/godotengine/godot.git",
+    "hash": "6b1d9928daae3867beddb1110a99468b4b09cf34"
   },
   "voxel": {
-    "source": "git@github.com:Zylann/godot_voxel.git",
-    "hash": "5828cbeba19050033f550485abc5f8c3586b1bf5"
+    "source": "https://github.com/Zylann/godot_voxel.git",
+    "hash": "5c13111d4589f0a2b0ea7fb07837776ab714230b"
   }
 }

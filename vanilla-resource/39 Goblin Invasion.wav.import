@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://153c7cdnsd6x"
+path="res://.godot/imported/39 Goblin Invasion.wav-1083c4ad49b8ba4b5ab46aa92f478675.sample"
+
+[deps]
+
+source_file="res://vanilla-resource/39 Goblin Invasion.wav"
+dest_files=["res://.godot/imported/39 Goblin Invasion.wav-1083c4ad49b8ba4b5ab46aa92f478675.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

@@ -1,0 +1,168 @@
+using System.Collections.Generic;
+using Godot;
+using Terraria3D.entities;
+using Terraria3D.items;
+
+namespace Terraria3D;
+
+/// <summary>
+/// Composites authentic vanilla Terraria paper-doll player layers (Head, Eyes, Hair/Helmet,
+/// Shirt/Breastplate, Pants/Greaves, Shoes) from <c>vanilla-resource/Images</c> and renders
+/// them as an HD-2D normal-lit 3D sprite with real 3D shadows &amp; walk frame animation.
+/// </summary>
+public static class PlayerAppearance
+{
+    private static readonly Color DefaultSkin = new(0.98f, 0.78f, 0.62f);
+    private static readonly Color DefaultHair = new(0.56f, 0.30f, 0.16f);
+    private static readonly Color DefaultEyePupil = new(0.18f, 0.36f, 0.62f);
+    private static readonly Color DefaultShirt = new(0.36f, 0.66f, 0.56f);
+    private static readonly Color DefaultUndershirt = new(0.50f, 0.42f, 0.34f);
+    private static readonly Color DefaultPants = new(0.24f, 0.36f, 0.64f);
+    private static readonly Color DefaultShoes = new(0.36f, 0.22f, 0.14f);
+
+    // Vanilla walk animation frames in 20-frame vertical Player_0_* sheets (0 = idle, 6..19 = walk)
+    private static readonly int[] WalkFrames = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+    private static readonly Dictionary<string, Hd2dSprite.FramePair> FrameCache = new();
+
+    public static void ApplyEquipment(Node3D? modelRoot, Equipment? equipment, int frameIndex = 0)
+    {
+        if (modelRoot == null) return;
+
+        string? headId = equipment?.VanityArmor[0]?.ItemId ?? equipment?.HeadArmor?.ItemId;
+        string? bodyId = equipment?.VanityArmor[1]?.ItemId ?? equipment?.BodyArmor?.ItemId;
+        string? legsId = equipment?.VanityArmor[2]?.ItemId ?? equipment?.LegsArmor?.ItemId;
+
+        string cacheKey = $"{headId ?? ""}|{bodyId ?? ""}|{legsId ?? ""}|{frameIndex}";
+        if (!FrameCache.TryGetValue(cacheKey, out var pair))
+        {
+            var composite = BuildCompositeFrame(headId, bodyId, legsId, frameIndex);
+            if (composite == null) return;
+            pair = Hd2dSprite.BuildNormalLitFrame(composite);
+            FrameCache[cacheKey] = pair;
+        }
+
+        const float pixelSize = 0.041f;
+        float worldW = pair.Width * pixelSize;
+        float worldH = pair.Height * pixelSize;
+
+        foreach (var child in modelRoot.GetChildren())
+        {
+            if (child is Node3D n && n.Name != "PlayerHd2dQuad")
+                n.Visible = false;
+        }
+
+        var quadNode = modelRoot.GetNodeOrNull<MeshInstance3D>("PlayerHd2dQuad");
+        if (quadNode == null)
+        {
+            quadNode = new MeshInstance3D
+            {
+                Name = "PlayerHd2dQuad",
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.On,
+            };
+            modelRoot.AddChild(quadNode);
+            quadNode.Mesh = new QuadMesh { Size = new Vector2(worldW, worldH) };
+            quadNode.Position = new Vector3(0f, -1.0f + worldH * 0.5f, 0f);
+            quadNode.MaterialOverride = Hd2dSprite.CreateHd2dMaterial(pair.Albedo, pair.Normal);
+        }
+        else if (quadNode.MaterialOverride is StandardMaterial3D mat)
+        {
+            mat.AlbedoTexture = pair.Albedo;
+            mat.NormalTexture = pair.Normal;
+        }
+    }
+
+    public static int GetWalkFrame(float walkClock) => WalkFrames[((int)walkClock) % WalkFrames.Length];
+
+    public static Image? BuildCompositeFrame0(string? headArmorId, string? bodyArmorId, string? legsArmorId) =>
+        BuildCompositeFrame(headArmorId, bodyArmorId, legsArmorId, 0);
+
+    public static Image? BuildCompositeFrame(string? headArmorId, string? bodyArmorId, string? legsArmorId, int frameIndex)
+    {
+        const int w = 40, h = 56;
+        var canvas = Image.CreateEmpty(w, h, false, Image.Format.Rgba8);
+        bool drewAny = false;
+
+        void Blit(string spriteName, Color tint, int frame)
+        {
+            var src = LocalAssets.RawImage(spriteName);
+            if (src == null || src.GetWidth() < w || src.GetHeight() < h) return;
+            int maxFrames = src.GetHeight() / h;
+            int fy = (frame >= 0 && frame < maxFrames) ? frame * h : 0;
+            drewAny = true;
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                var px = src.GetPixel(x, fy + y);
+                if (px.A < 0.05f) continue;
+                var tinted = new Color(
+                    Mathf.Clamp(px.R * tint.R, 0f, 1f),
+                    Mathf.Clamp(px.G * tint.G, 0f, 1f),
+                    Mathf.Clamp(px.B * tint.B, 0f, 1f),
+                    px.A);
+                var dst = canvas.GetPixel(x, y);
+                float outA = tinted.A + dst.A * (1f - tinted.A);
+                if (outA <= 0f) continue;
+                var outRgb = (tinted * tinted.A + dst * dst.A * (1f - tinted.A)) / outA;
+                canvas.SetPixel(x, y, new Color(outRgb.R, outRgb.G, outRgb.B, outA));
+            }
+        }
+
+        // 1. Legs & Shoes (or Greaves) — 20-frame vertical sheets animate legs!
+        string? legSprite = legsArmorId switch
+        {
+            "WoodGreaves" => "Armor_Legs_31",
+            "CopperGreaves" => "Armor_Legs_1",
+            "IronGreaves" => "Armor_Legs_2",
+            "SilverGreaves" => "Armor_Legs_3",
+            "GoldGreaves" => "Armor_Legs_4",
+            _ => null,
+        };
+        if (legSprite != null)
+        {
+            Blit(legSprite, Colors.White, frameIndex);
+        }
+        else
+        {
+            Blit("Player_0_10", DefaultPants, frameIndex);
+            Blit("Player_0_11", DefaultShoes, frameIndex);
+        }
+
+        // 2. Torso & Arms (or Breastplate) — 360x224 composite sheets use frame 0
+        Blit("Player_0_3", DefaultUndershirt, 0);
+        string? bodySprite = bodyArmorId switch
+        {
+            "WoodBreastplate" => "Armor/Armor_32",
+            "CopperChainmail" or "CopperBreastplate" => "Armor/Armor_1",
+            "IronChainmail" or "IronBreastplate" => "Armor/Armor_2",
+            "SilverChainmail" or "SilverBreastplate" => "Armor/Armor_3",
+            "GoldChainmail" or "GoldBreastplate" => "Armor/Armor_4",
+            _ => null,
+        };
+        if (bodySprite != null)
+            Blit(bodySprite, Colors.White, 0);
+        else
+            Blit("Player_0_6", DefaultShirt, 0);
+
+        // 3. Head & Eyes (20-frame vertical sheets include subtle walk bob!)
+        Blit("Player_0_0", DefaultSkin, frameIndex);
+        Blit("Player_0_1", Colors.White, frameIndex);
+        Blit("Player_0_2", DefaultEyePupil, frameIndex);
+
+        // 4. Hair or Helmet
+        string? headSprite = headArmorId switch
+        {
+            "WoodHelmet" => "Armor_Head_52",
+            "CopperHelmet" => "Armor_Head_1",
+            "IronHelmet" => "Armor_Head_2",
+            "SilverHelmet" => "Armor_Head_3",
+            "GoldHelmet" => "Armor_Head_4",
+            _ => null,
+        };
+        if (headSprite != null)
+            Blit(headSprite, Colors.White, frameIndex);
+        else
+            Blit("Player_Hair_1", DefaultHair, frameIndex);
+
+        return drewAny ? canvas : null;
+    }
+}

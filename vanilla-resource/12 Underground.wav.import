@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://da6jqqqix1nfi"
+path="res://.godot/imported/12 Underground.wav-ba0e82b9bc04c5cb5db931f9e93d87a4.sample"
+
+[deps]
+
+source_file="res://vanilla-resource/12 Underground.wav"
+dest_files=["res://.godot/imported/12 Underground.wav-ba0e82b9bc04c5cb5db931f9e93d87a4.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

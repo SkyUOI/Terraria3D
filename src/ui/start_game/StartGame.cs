@@ -14,10 +14,18 @@ public partial class StartGame : Control
     public UIManager UIManager { get; set; }
 
 
+    private WorldChoose _worldChoose = null!;
+
     public override void _Ready()
     {
         base._Ready();
         PlayerChoose.UIManager = UIManager;
+
+        _worldChoose = new WorldChoose { UIManager = UIManager };
+        AddChild(_worldChoose);
+        UIManager.RegisterPanel(UIManager.MenuPanel.WorldChoose, _worldChoose);
+        _worldChoose.WorldSelected += OnWorldSelected;
+
         // Apply saved settings on startup
         GameSettings.Apply();
     }
@@ -63,6 +71,13 @@ public partial class StartGame : Control
     public void OnPlayerSelected(string playerName)
     {
         Main.SelectedPlayerName = playerName;
+        _worldChoose.LoadAndShow();
+        UIManager.NavigateTo(UIManager.MenuPanel.WorldChoose);
+    }
+
+    public void OnWorldSelected(string worldName)
+    {
+        Main.SelectedWorldName = worldName;
         GetTree().ChangeSceneToFile("res://src/main.tscn");
     }
 }

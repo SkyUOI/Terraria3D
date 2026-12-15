@@ -101,10 +101,19 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         GD.Print($"[Entity] {TypeId} spawned at {GlobalPosition}");
     }
 
+    private float _hitFlashTimer;
+
     public override void _PhysicsProcess(double delta)
     {
         base._PhysicsProcess(delta);
         if (IsDead) return;
+
+        if (_hitFlashTimer > 0f)
+        {
+            _hitFlashTimer -= (float)delta;
+            if (_hitFlashTimer <= 0f)
+                SetHitTint(Colors.White);
+        }
 
         // Apply gravity unless flying
         if (!IsFlying && !IsOnFloor())
@@ -125,11 +134,29 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     {
         if (Health == null || IsDead) return;
 
+        int hpBefore = Health.CurrentHealth;
         bool applied = Health.TakeDamage(amount, type, knockbackDirection, knockbackForce);
         if (applied)
         {
-            Velocity += knockbackDirection * knockbackForce;
-            OnDamage(amount, knockbackDirection, knockbackForce);
+            int actualDmg = System.Math.Max(1, hpBefore - Health.CurrentHealth);
+            FloatingDamageText.Spawn(GetTree()?.CurrentScene, GlobalPosition, actualDmg, isPlayerHit: false);
+            _hitFlashTimer = 0.14f;
+            SetHitTint(new Color(1f, 0.38f, 0.38f));
+
+            float kbScale = 1f - Mathf.Clamp(Health.KnockbackResistance, 0f, 1f);
+            Velocity += knockbackDirection * knockbackForce * kbScale;
+            OnDamage(actualDmg, knockbackDirection, knockbackForce);
+        }
+    }
+
+    private void SetHitTint(Color tint)
+    {
+        if (BodyMesh?.MaterialOverride is StandardMaterial3D mat)
+            mat.AlbedoColor = tint;
+        foreach (var child in GetChildren())
+        {
+            if (child is MeshInstance3D mi && mi.MaterialOverride is StandardMaterial3D sm)
+                sm.AlbedoColor = tint;
         }
     }
 
@@ -202,8 +229,9 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
                 item.ItemId = itemId;
                 item.Amount = amount;
                 item.Target = Player;
-                item.GlobalPosition = GlobalPosition;
-                (DropParent ?? GetParent()).AddChild(item);
+                var parentNode = DropParent ?? GetParent();
+                item.Position = parentNode is Node3D p3d ? p3d.ToLocal(GlobalPosition) : GlobalPosition;
+                parentNode.AddChild(item);
                 GD.Print($"[Entity] {TypeId} dropped {amount}x {itemId}");
             }
         }

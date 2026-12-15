@@ -1,0 +1,136 @@
+using System.Collections.Generic;
+using System.Linq;
+using Terraria3D.modding;
+
+namespace Terraria3D.items;
+
+/// <summary>
+/// Evaluates Terraria crafting recipes against a player's inventory and performs crafting.
+/// Combines mod-registered recipes with core vanilla Terraria starter recipes.
+/// </summary>
+public static class CraftingSystem
+{
+    private static readonly Recipe[] BuiltInRecipes =
+    [
+        // Starter & Stations
+        new("Torch", 3, [("Wood", 1), ("Gel", 1)]),
+        new("WorkBench", 1, [("Wood", 10)]),
+        new("Furnace", 1, [("StoneBlock", 20), ("Wood", 4), ("Torch", 3)], "WorkBench"),
+        new("IronAnvil", 1, [("IronBar", 5)], "WorkBench"),
+        new("Chest", 1, [("Wood", 8), ("IronBar", 2)], "WorkBench"),
+        new("LesserHealingPotion", 1, [("Gel", 2), ("StoneBlock", 1)]),
+
+        // Wood Tier
+        new("WoodenSword", 1, [("Wood", 7)], "WorkBench"),
+        new("WoodenBow", 1, [("Wood", 10)], "WorkBench"),
+        new("WoodHelmet", 1, [("Wood", 20)], "WorkBench"),
+        new("WoodBreastplate", 1, [("Wood", 30)], "WorkBench"),
+        new("WoodGreaves", 1, [("Wood", 25)], "WorkBench"),
+        new("WoodenArrow", 25, [("Wood", 1), ("StoneBlock", 1)], "WorkBench"),
+
+        // Smelting (vanilla Terraria ratios)
+        new("CopperBar", 1, [("CopperOre", 3)], "Furnace"),
+        new("IronBar", 1, [("IronOre", 3)], "Furnace"),
+        new("SilverBar", 1, [("SilverOre", 4)], "Furnace"),
+        new("GoldBar", 1, [("GoldOre", 4)], "Furnace"),
+
+        // Copper Tier
+        new("CopperBroadsword", 1, [("CopperBar", 8)], "IronAnvil"),
+        new("CopperBow", 1, [("CopperBar", 7)], "IronAnvil"),
+        new("CopperHelmet", 1, [("CopperBar", 15)], "IronAnvil"),
+        new("CopperChainmail", 1, [("CopperBar", 25)], "IronAnvil"),
+        new("CopperGreaves", 1, [("CopperBar", 20)], "IronAnvil"),
+
+        // Iron Tier
+        new("IronBroadsword", 1, [("IronBar", 8)], "IronAnvil"),
+        new("IronBow", 1, [("IronBar", 7)], "IronAnvil"),
+        new("IronPickaxe", 1, [("IronBar", 12), ("Wood", 3)], "IronAnvil"),
+        new("IronHelmet", 1, [("IronBar", 15)], "IronAnvil"),
+        new("IronChainmail", 1, [("IronBar", 25)], "IronAnvil"),
+        new("IronGreaves", 1, [("IronBar", 20)], "IronAnvil"),
+
+        // Silver Tier
+        new("SilverBroadsword", 1, [("SilverBar", 8)], "IronAnvil"),
+        new("SilverBow", 1, [("SilverBar", 7)], "IronAnvil"),
+        new("SilverPickaxe", 1, [("SilverBar", 12), ("Wood", 4)], "IronAnvil"),
+        new("SilverHelmet", 1, [("SilverBar", 20)], "IronAnvil"),
+        new("SilverChainmail", 1, [("SilverBar", 30)], "IronAnvil"),
+        new("SilverGreaves", 1, [("SilverBar", 25)], "IronAnvil"),
+
+        // Gold Tier
+        new("GoldBroadsword", 1, [("GoldBar", 8)], "IronAnvil"),
+        new("GoldBow", 1, [("GoldBar", 7)], "IronAnvil"),
+        new("GoldPickaxe", 1, [("GoldBar", 12), ("Wood", 4)], "IronAnvil"),
+        new("GoldHelmet", 1, [("GoldBar", 25)], "IronAnvil"),
+        new("GoldChainmail", 1, [("GoldBar", 35)], "IronAnvil"),
+        new("GoldGreaves", 1, [("GoldBar", 30)], "IronAnvil"),
+
+        // Boss Summon
+        new("SuspiciousLookingEye", 1, [("Gel", 6)]),
+        new("SlimeCrown", 1, [("GoldBar", 5), ("Gel", 20)]),
+        new("ClothierVoodooDoll", 1, [("GoldBar", 4), ("Wood", 12)], "WorkBench"),
+    ];
+
+    public static IEnumerable<Recipe> AllRecipes()
+    {
+        var seen = new HashSet<string>();
+        if (ModLoader.Content?.Recipes != null)
+        {
+            foreach (var r in ModLoader.Content.Recipes)
+            {
+                if (seen.Add(r.ResultItemId))
+                    yield return r;
+            }
+        }
+        foreach (var r in BuiltInRecipes)
+        {
+            if (seen.Add(r.ResultItemId))
+                yield return r;
+        }
+    }
+
+    public static bool CanCraft(Inventory inventory, Recipe recipe, IReadOnlySet<string>? nearbyStations = null)
+    {
+        if (nearbyStations != null && !string.IsNullOrEmpty(recipe.RequiredStation)
+            && !nearbyStations.Contains(recipe.RequiredStation)
+            && !inventory.HasItem(recipe.RequiredStation, 1))
+        {
+            return false;
+        }
+        foreach (var (itemId, amount) in recipe.Ingredients)
+        {
+            if (!inventory.HasItem(itemId, amount))
+                return false;
+        }
+        return true;
+    }
+
+    public static List<Recipe> GetCraftableRecipes(Inventory inventory, IReadOnlySet<string>? nearbyStations = null) =>
+        AllRecipes().Where(r => CanCraft(inventory, r, nearbyStations)).ToList();
+
+    public static string StationDisplayName(string? stationId) => stationId switch
+    {
+        "WorkBench" => "工作台",
+        "Furnace" => "熔炉",
+        "IronAnvil" => "铁砧",
+        _ => "徒手",
+    };
+
+    public static bool TryCraft(Inventory inventory, Recipe recipe)
+    {
+        if (!CanCraft(inventory, recipe))
+            return false;
+
+        foreach (var (itemId, amount) in recipe.Ingredients)
+            inventory.ConsumeItem(itemId, amount);
+
+        int leftover = inventory.AddItem(recipe.ResultItemId, recipe.ResultAmount);
+        return leftover == 0;
+    }
+
+    public static bool TryCraftById(Inventory inventory, string resultItemId)
+    {
+        var recipe = AllRecipes().FirstOrDefault(r => r.ResultItemId == resultItemId);
+        return recipe != null && TryCraft(inventory, recipe);
+    }
+}

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Frozen;
 using System.Linq;
 using Godot;
 
@@ -29,6 +30,9 @@ public static class Blocks
     /// </summary>
     private static System.Collections.Generic.IReadOnlyDictionary<string, BlockInfo>? _registry;
 
+    private static FrozenDictionary<string, int> _models = FrozenDictionary<string, int>.Empty;
+    private static FrozenDictionary<int, string> _ids = FrozenDictionary<int, string>.Empty;
+
     /// <summary>
     /// Set by <see cref="modding.ModLoader"/> after mod loading.
     /// Returns the frozen ContentRegistry block dictionary.
@@ -36,7 +40,20 @@ public static class Blocks
     internal static void SetRegistry(
         System.Collections.Generic.IReadOnlyDictionary<string, BlockInfo> registry)
     {
+        // Read Godot resources on the main thread, before the generator workers start.
+        BlockPalette.Install(Library);
+        var models = new Dictionary<string, int>();
+        var ids = new Dictionary<int, string>();
+        foreach (var id in registry.Keys)
+        {
+            int model = Library.GetModelIndexFromResourceName(id.ToLowerInvariant());
+            if (model < 0) continue;
+            models[id] = model;
+            ids[model] = id;
+        }
         _registry = registry;
+        _models = models.ToFrozenDictionary();
+        _ids = ids.ToFrozenDictionary();
     }
 
     static Blocks()
@@ -45,14 +62,9 @@ public static class Blocks
     }
 
     /// <summary>Get the voxel model index for a block ID.</summary>
-    public static int Model(string id)
-    {
-        var resourceName = id.ToLowerInvariant();
-        int modelIndex = Library.GetModelIndexFromResourceName(resourceName);
-        if (modelIndex < 0)
-            return Library.GetModelIndexFromResourceName("air");
-        return modelIndex;
-    }
+    public static int Model(string id) => _models.GetValueOrDefault(id, 0);
+
+    public static string Id(int model) => _ids.GetValueOrDefault(model, "Air");
 
     /// <summary>Get gameplay metadata for a block ID.</summary>
     public static BlockInfo Info(string id)
@@ -69,4 +81,36 @@ public static class Blocks
 
     public static IEnumerable<string> AllIds =>
         _registry?.Keys ?? Enumerable.Empty<string>();
+
+    /// <summary>Map a broken block ID to the item ID it drops (null if no drop).</summary>
+    public static string? DropItemId(string blockId) => blockId switch
+    {
+        "Dirt" or "Grass" => "DirtBlock",
+        "Stone" => "StoneBlock",
+        "Sand" or "Sandstone" => "SandBlock",
+        "Snow" or "Ice" => "SnowBlock",
+        "Mud" => "MudBlock",
+        "Trunk" or "Wood" => "Wood",
+        "CopperOre" => "CopperOre",
+        "IronOre" => "IronOre",
+        "SilverOre" => "SilverOre",
+        "GoldOre" => "GoldOre",
+        _ => null
+    };
+
+    /// <summary>Map a placeable item ID to its voxel block ID (null if not placeable).</summary>
+    public static string? BlockIdFromItem(string itemId) => itemId switch
+    {
+        "DirtBlock" => "Dirt",
+        "StoneBlock" => "Stone",
+        "SandBlock" => "Sand",
+        "SnowBlock" => "Snow",
+        "MudBlock" => "Mud",
+        "Wood" => "Wood",
+        "CopperOre" => "CopperOre",
+        "IronOre" => "IronOre",
+        "SilverOre" => "SilverOre",
+        "GoldOre" => "GoldOre",
+        _ => null
+    };
 }

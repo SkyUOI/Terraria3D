@@ -72,10 +72,13 @@ public class SharedData
 public partial class Main : Node3D
 {
     static string _worldPath = "Test";
+    public static string SelectedWorldName { get; set; } = string.Empty;
     public string WorldName { get; set; }
     [Export]
     public MainGameUi MainGameUi { get; set; }
     public RandomNumberGenerator WorldRandom;
+    [Export] public DirectionalLight3D Sun { get; set; }
+    [Export] public WorldEnvironment SkyEnvironment { get; set; }
     [Export]
     public Player Player { get; set; }
     [Export]
@@ -87,11 +90,25 @@ public partial class Main : Node3D
     [Export]
     public entities.spawning.SpawnManager SpawnManager { get; set; }
 
-    /// <summary>Game time in minutes (0–1440). 0 = dawn.</summary>
-    public float WorldTime { get; private set; } = 360f; // start at 6:00 AM
-    public bool IsNight => WorldTime < 270 || WorldTime > 1170;
+    private readonly DayCycle _cycle = new() { Name = "DayCycle" };
+    public WorldPersistence Persistence { get; } = new();
+    public float WorldTime => (float)_cycle.Minutes;
+    public bool IsNight => _cycle.IsNight;
+    public string FormattedTime => _cycle.FormattedClock;
 
-    private int _renderChunkDistance = 9;
+    public VoxelTerrain Terrain => SpawnManager.Terrain;
+
+    public override void _EnterTree()
+    {
+        // Register block models and seed the noise before the terrain requests chunks.
+        ModLoader.Initialize();
+        WireRegistries();
+        string targetWorld = string.IsNullOrEmpty(SelectedWorldName) ? _worldPath : SelectedWorldName;
+        SelectedWorldName = string.Empty;
+        WorldFile.LoadOrCreate(targetWorld, this);
+        Terrain.Scale = Vector3.One * Constants.BlockSize;
+        SpawnManager.EntitiesContainer = Entities;
+    }
 
     /// <summary>Player name passed from the start screen. Set before changing scene.</summary>
     public static string SelectedPlayerName { get; set; } = string.Empty;
@@ -100,10 +117,6 @@ public partial class Main : Node3D
     {
         base._Ready();
 
-        // Initialize mod system before anything else
-        ModLoader.Initialize();
-        WireRegistries();
-
         // Load player data if a player was selected from start screen
         if (!string.IsNullOrEmpty(SelectedPlayerName))
         {
@@ -111,11 +124,43 @@ public partial class Main : Node3D
             plrFile.Load(SelectedPlayerName, Player);
             SelectedPlayerName = string.Empty;
         }
+        else
+        {
+            PlrFile.NewGuest(Player);
+        }
 
+        GameSettings.EnsureMusicBus();
+        AddChild(_cycle);
         MouseInGame();
         AchievementManager.Load();
-        WorldFile.LoadOrCreate(_worldPath, this);
+        Persistence.Load(WorldName, this);
+        Player.PrepareSpawn();
+        SpawnManager.SpawnNpcNearSpawn("Guide", 6, -6);
+        SpawnManager.SpawnNpcNearSpawn("Merchant", -7, -6);
+        SpawnManager.SpawnNpcNearSpawn("Nurse", 7, 6);
+        EnsureStarterTreasureChest();
         MainGameUi.InventoryUI.Player = Player;
+    }
+
+    private void EnsureStarterTreasureChest()
+    {
+        if (GetTree().GetNodesInGroup("placed_chest").Count > 0 || Terrain == null) return;
+        int vx = -10, vz = 8;
+        int surf = BiomeDetector.GetSurfaceHeight(vx, vz);
+        var chest = new PlacedChest
+        {
+            ChestName = "冒险宝箱",
+            VoxelPos = new Vector3I(vx, surf + 1, vz),
+            Position = Terrain.ToGlobal(new Vector3(vx + 0.5f, surf + 1, vz + 0.5f)),
+        };
+        chest.AddItem("HermesBoots", 1);
+        chest.AddItem("CloudInABottle", 1);
+        chest.AddItem("BandOfRegeneration", 1);
+        chest.AddItem("MagicMirror", 1);
+        chest.AddItem("LesserHealingPotion", 5);
+        chest.AddItem("Torch", 15);
+        chest.AddItem("SilverCoin", 25);
+        AddChild(chest);
     }
 
     /// <summary>
@@ -148,15 +193,44 @@ public partial class Main : Node3D
     public override void _Process(double delta)
     {
         base._Process(delta);
-        if (Input.IsActionPressed("escape"))
+        Persistence.PumpPendingVoxelEdits(Terrain);
+        if (Input.IsActionJustPressed("escape"))
         {
-            MouseOutGame();
+            if (MainGameUi != null)
+                MainGameUi.TogglePlayerInventory();
+            else
+                MouseOutGame();
         }
+    }
+
+    public void SaveAllState()
+    {
+        if (Player != null && Player.Profile != null && !string.IsNullOrEmpty(Player.PlayerName) && Player.PlayerName != "guest")
+        {
+            try
+            {
+                new PlrFile().Save(Player.PlayerName, Player);
+            }
+            catch (Exception ex)
+            {
+                GD.PushWarning($"[Main] Failed to auto-save player '{Player.PlayerName}': {ex.Message}");
+            }
+        }
+        if (!string.IsNullOrEmpty(WorldName))
+            Persistence.Save(WorldName, this);
+    }
+
+    public void SaveAndExitToMenu()
+    {
+        SaveAllState();
+        MouseOutGame();
+        GetTree().ChangeSceneToFile("res://src/ui/start_game/start_game.tscn");
     }
 
     public override void _ExitTree()
     {
         base._ExitTree();
+        SaveAllState();
         MouseOutGame();
     }
 

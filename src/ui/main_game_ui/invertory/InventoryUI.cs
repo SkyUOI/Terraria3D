@@ -10,7 +10,7 @@ public partial class InventoryUI : GridContainer
     [Export]
     public Player Player { get; set; }
 
-    private ItemGrid[] _grids = new ItemGrid[Inventory.MainSlots];
+    private readonly ItemGrid[] _grids = new ItemGrid[Inventory.MainSlots];
     private int _lastSelectedIndex = -1;
     private int _lastInventoryHash;
 
@@ -18,25 +18,51 @@ public partial class InventoryUI : GridContainer
     {
         for (int slot = 0; slot < Inventory.MainSlots; ++slot)
         {
-            int row = slot / Inventory.Columns;
-            int col = slot % Inventory.Columns;
             var grid = ItemGridScene.Instantiate<ItemGrid>();
-            grid.Init(row == 0, new Vector2I(row, col), slot);
+            grid.Init(slot);
             _grids[slot] = grid;
             AddChild(grid);
         }
     }
 
+    public bool IsOpen { get; private set; }
+    private int _dragFrom = -1;
+
+    public void SetOpen(bool open)
+    {
+        IsOpen = open;
+        _dragFrom = -1;
+        foreach (var grid in _grids)
+            grid.Visible = grid.AtTop || open;
+        if (Player != null) RefreshAll();
+    }
+
+    public override void _Input(InputEvent input)
+    {
+        if (!IsOpen || input is not InputEventMouseButton { Pressed: true } click) return;
+        foreach (var grid in _grids)
+        {
+            if (!grid.GetGlobalRect().HasPoint(click.Position)) continue;
+            int slot = grid.SlotIndex;
+            if (click.ButtonIndex == MouseButton.Right && grid.AtTop)
+                Player.Inventory.SelectedIndex = slot;
+            else if (click.ButtonIndex == MouseButton.Left)
+            {
+                if (_dragFrom >= 0)
+                {
+                    if (_dragFrom != slot) Player.Inventory.SwapSlots(_dragFrom, slot);
+                    _dragFrom = -1;
+                }
+                else if (!Player.Inventory.Main[slot].IsEmpty) _dragFrom = slot;
+            }
+            RefreshAll();
+            GetViewport().SetInputAsHandled();
+            break;
+        }
+    }
+
     public override void _Process(double delta)
     {
-        if (Input.IsActionJustPressed("escape"))
-        {
-            for (int i = 0; i < _grids.Length; ++i)
-            {
-                if (!_grids[i].AtTop)
-                    _grids[i].Visible = !_grids[i].Visible;
-            }
-        }
 
         if (Player?.Inventory == null)
             return;
@@ -57,7 +83,7 @@ public partial class InventoryUI : GridContainer
         for (int i = 0; i < inv.Main.Length && i < _grids.Length; ++i)
         {
             _grids[i].Refresh(inv.Main[i]);
-            _grids[i].SetSelected(i == inv.SelectedIndex);
+            _grids[i].SetSelected(i == (_dragFrom >= 0 ? _dragFrom : inv.SelectedIndex));
         }
     }
 

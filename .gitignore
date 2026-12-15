@@ -32,3 +32,6 @@ __pycache__/
 # Specified Godot Version
 specified_godot/
 
+/resources/music/
+/.nuget/
+/resources/local/

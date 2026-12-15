@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://dcia2y80562ui"
+path="res://.godot/imported/16 Crimson.wav-712b5aaaee3b3916ec1448f4f05a5261.sample"
+
+[deps]
+
+source_file="res://vanilla-resource/16 Crimson.wav"
+dest_files=["res://.godot/imported/16 Crimson.wav-712b5aaaee3b3916ec1448f4f05a5261.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

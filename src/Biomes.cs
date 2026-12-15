@@ -85,8 +85,17 @@ public static class BiomeDetector
         FractalOctaves = 2,
     };
 
+    /// <summary>World Evil band noise (Corruption or Crimson chosen at world creation).</summary>
+    public static readonly FastNoiseLite EvilNoise = new()
+    {
+        Frequency = 0.0022f,
+        FractalOctaves = 2,
+    };
+
+    public static string WorldEvil { get; set; } = "Corruption";
+
     /// <summary>
-    /// Seed all noise generators (temperature, humidity, terrain) from the
+    /// Seed all noise generators (temperature, humidity, evil, terrain) from the
     /// world seed. Called once during world load for deterministic biome
     /// placement.
     /// </summary>
@@ -94,20 +103,23 @@ public static class BiomeDetector
     {
         TemperatureNoise.Seed = seed + 1000;
         HumidityNoise.Seed = seed + 2000;
+        EvilNoise.Seed = seed + 3000;
         Generator.SeedTerrainNoise(seed);
     }
 
     // ── World-generation biome (noise-based) ──────────────────────────
 
-    /// <summary>
-    /// Resolve which biome to generate at a given world XZ position using
-    /// temperature and humidity noise. Biomes are checked in priority order
-    /// — first match wins. Forest is the default fallback.
-    /// Returns the biome ID string (e.g. "Forest", "Desert").
-    /// Used by <see cref="Generator"/> during chunk generation.
-    /// </summary>
     public static string GetGenerationBiome(float worldX, float worldZ)
     {
+        // Keep spawn clear (Forest), place world evil (Corruption/Crimson) in outer bands
+        float distSq = worldX * worldX + worldZ * worldZ;
+        if (distSq > 140f * 140f && EvilNoise.GetNoise2D(worldX, worldZ) > 0.34f)
+        {
+            string evil = WorldEvil == "Crimson" ? "Crimson" : "Corruption";
+            if (BiomeRegistry.Data.ContainsKey(evil))
+                return evil;
+        }
+
         float temp = TemperatureNoise.GetNoise2D(worldX, worldZ);
         float humid = HumidityNoise.GetNoise2D(worldX, worldZ);
 
@@ -153,7 +165,7 @@ public static class BiomeDetector
         );
         var bufOrigin = voxelCenter - new Vector3I(scanRadiusXZ, scanRadiusY, scanRadiusXZ);
 
-        var buffer = new VoxelBuffer();
+        using var buffer = new VoxelBuffer();
         buffer.Create(bufSize.X, bufSize.Y, bufSize.Z);
 
         // Copy terrain voxels into the local buffer (type channel only)
@@ -185,7 +197,7 @@ public static class BiomeDetector
                 for (int x = 0; x < size.X; ++x)
                 {
                     int modelIndex = (int)buffer.GetVoxel(x, y, z, channel);
-                    var blockId = BlockIdFromModel(modelIndex);
+                    var blockId = Blocks.Id(modelIndex);
                     var affiliation = Blocks.Info(blockId).BiomeAffiliation;
                     if (affiliation != null)
                     {
@@ -220,21 +232,6 @@ public static class BiomeDetector
         return "Forest";
     }
 
-    /// <summary>
-    /// Map a voxel model index back to a block ID string.
-    /// Uses a linear scan of all registered blocks — acceptable
-    /// because the registry is small.
-    /// </summary>
-    private static string BlockIdFromModel(int modelIndex)
-    {
-        foreach (var blockId in Blocks.AllIds)
-        {
-            if (Blocks.Model(blockId) == modelIndex)
-                return blockId;
-        }
-        return "Air";
-    }
-
     // ── Depth & surface utilities ─────────────────────────────────────
 
     /// <summary>
@@ -261,10 +258,17 @@ public static class BiomeDetector
     /// </summary>
     public static int GetSurfaceHeight(float worldX, float worldZ)
     {
-        float rawNoise = Generator.Noise.GetNoise2D(worldX, worldZ);
-        var biome = GetGenerationBiome(worldX, worldZ);
-        var info = BiomeRegistry.Data[biome];
-        float modifiedNoise = rawNoise * info.HeightMultiplier;
-        return Generator.ConvertNoiseToHeight(modifiedNoise) + (int)info.BaseHeightOffset;
+        var biome = BiomeRegistry.Data[GetGenerationBiome(worldX, worldZ)];
+        return GetSurfaceHeight(worldX, worldZ, biome);
+    }
+
+    public static int GetSurfaceHeight(float worldX, float worldZ, BiomeInfo info)
+    {
+        float noise = Generator.Noise.GetNoise2D(worldX, worldZ);
+        // Blend the central clearing into the hills, leaving room to spawn and build.
+        float distance = new Vector2(worldX, worldZ).Length();
+        float weight = Mathf.SmoothStep(5, 32, distance);
+        return Generator.ConvertNoiseToHeight(noise * info.HeightMultiplier * weight)
+            + Mathf.RoundToInt(info.BaseHeightOffset * weight);
     }
 }

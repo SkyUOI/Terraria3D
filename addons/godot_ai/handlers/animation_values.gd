@@ -21,6 +21,7 @@ const VariantSerializer := preload("res://addons/godot_ai/utils/variant_serializ
 
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
 const PropertyErrors := preload("res://addons/godot_ai/handlers/_property_errors.gd")
+const _INT64_LIMIT := 9223372036854775808.0
 
 
 const _NAMED_TRANSITIONS := {
@@ -93,6 +94,8 @@ func list_animations(params: Dictionary) -> Dictionary:
 		"data": {
 			"player_path": player_path,
 			"animations": animations,
+			"libraries": handler.library_metadata(player),
+			"autoplay": String(player.autoplay),
 			"count": animations.size(),
 		}
 	}
@@ -133,11 +136,18 @@ func get_animation(params: Dictionary) -> Dictionary:
 		var keys: Array[Dictionary] = []
 		for k in anim.track_get_key_count(i):
 			var key_val = anim.track_get_key_value(i, k)
-			keys.append({
+			var key := {
 				"time": anim.track_get_key_time(i, k),
 				"value": serialize_value(key_val),
 				"transition": anim.track_get_key_transition(i, k),
-			})
+			}
+			if track_type == Animation.TYPE_BEZIER:
+				var incoming := anim.bezier_track_get_key_in_handle(i, k)
+				var outgoing := anim.bezier_track_get_key_out_handle(i, k)
+				key["scalar_value"] = serialize_value(anim.bezier_track_get_key_value(i, k))
+				key["in_handle"] = serialize_value([incoming.x, incoming.y])
+				key["out_handle"] = serialize_value([outgoing.x, outgoing.y])
+			keys.append(key)
 		tracks.append({
 			"index": i,
 			"type": type_name,
@@ -258,82 +268,144 @@ static func player_root_node(player: AnimationPlayer) -> Node:
 	return player.get_parent()
 
 
-## Coerce a JSON value to match the expected Godot type for the given
-## track_path. Returns {"ok": value} or {"error": msg}.
-## Passes the raw value through when the target node isn't in the scene
-## yet (authoring-time path). Errors when the target exists but the
-## property doesn't, or when parsing a typed value (Color/Vector2/Vector3)
-## clearly fails — better to reject than silently store garbage.
-## `override_root_node` lets callers supply the root to resolve target paths
-## against when the player isn't in the tree yet (auto-create flow) — the
-## player's future parent stands in for the root the AnimationPlayer will
-## eventually use.
-static func coerce_value_for_track(value: Variant, track_path: String, player: AnimationPlayer, override_root_node: Node = null) -> Dictionary:
-	var ctx := resolve_track_prop_context(track_path, player, override_root_node)
-	if ctx.has("error"):
-		return {"error": ctx.error}
-	return coerce_with_context(value, ctx)
-
-
 ## Resolve a track_path's target property type once, so callers coercing many
 ## keyframes avoid walking `get_property_list()` on every one. Returns:
 ##   {pass_through: true}                   — no resolution / authoring-time
-##   {pass_through: false, prop_type, prop_name}  — coerce against this type
-##   {error: msg}                           — property not found on target
+##   {prop_type, prop_name, resource_target, component_base_type} — coercion context
+##   {error: msg}                           — invalid path on an existing target
 ##
-## Supports Godot's native NodePath subpath form `property:sub` (e.g.
-## `position:y`, `modulate:a`) — splits on the FIRST colon (node↔property
-## boundary), resolves the base property on the target, and for known
-## scalar subpaths (x/y/z/w on vectors, r/g/b/a on Color) narrows the
-## coerce target to TYPE_FLOAT so JSON numbers land as floats, not dicts.
+## As in the animation mixer, follow consecutive Resource-valued properties,
+## then use the remaining property name and optional scalar component on the
+## final target. The auto-create flow supplies the player's future parent.
 static func resolve_track_prop_context(track_path: String, player: AnimationPlayer, override_root_node: Node = null) -> Dictionary:
-	var colon := track_path.find(":")
-	if colon < 0:
-		return {"pass_through": true}
+	var parts := track_path.split(":", true)
+	if parts.size() < 2:
+		return {"error": "Track path has no property: '%s'" % track_path}
+	for index in range(1, parts.size()):
+		if parts[index].is_empty():
+			return {"error": "Track path has an empty property segment: '%s'" % track_path}
 
-	var node_part := track_path.substr(0, colon)
-	var prop_full := track_path.substr(colon + 1)
-
-	# Property may include a subpath: "position:y", "modulate:a", etc.
-	var sub_colon := prop_full.find(":")
-	var prop_base := prop_full if sub_colon < 0 else prop_full.substr(0, sub_colon)
-	var prop_sub := "" if sub_colon < 0 else prop_full.substr(sub_colon + 1)
-
+	# Playback resolves an absolute path from the scene tree root, which in the
+	# editor is the editor's own UI rather than the edited scene.
+	if NodePath(track_path).is_absolute():
+		return {"error": "Track path must be relative to AnimationPlayer.root_node, not absolute: '%s'" % track_path}
 	var root_node: Node = override_root_node
 	if root_node == null:
 		root_node = player_root_node(player)
 	if root_node == null:
-		return {"pass_through": true}
+		return _unresolved_track_context(parts, track_path)
 
-	var target: Node = root_node.get_node_or_null(node_part)
+	var target: Object = root_node.get_node_or_null(NodePath(track_path))
 	if target == null:
 		# Target node isn't in the scene yet — authoring-time path. Pass through.
-		return {"pass_through": true}
+		return _unresolved_track_context(parts, track_path)
+	var scene_root := EditorInterface.get_edited_scene_root()
+	if McpScenePath.from_node(target as Node, scene_root).is_empty():
+		return {"error": "Track path '%s' must resolve inside the edited scene" % track_path}
 
-	for p in target.get_property_list():
-		if p.name == prop_base:
-			var base_type: int = p.get("type", TYPE_NIL)
-			var coerce_type := base_type
-			if not prop_sub.is_empty():
-				var sub_type := subpath_component_type(base_type, prop_sub)
-				if sub_type == TYPE_NIL:
-					# Unknown subpath component — pass through so Godot's own
-					# NodePath resolution raises at playback if it's truly bogus,
-					# rather than fabricating a coerce error for a valid-but-
-					# uncommon form (e.g. Transform3D subpaths).
-					return {"pass_through": true}
-				coerce_type = sub_type
-			return {
-				"pass_through": false,
-				"prop_type": coerce_type,
-				"prop_name": prop_full,
-			}
+	for index in range(1, parts.size()):
+		var name := StringName(parts[index])
+		var property := _track_property(target, name)
+		if property.is_empty():
+			return {"error": "%s (track path: '%s')" % [PropertyErrors.build_message(target, name), track_path]}
+		var protected_error := _protected_track_property_error(target, property, track_path)
+		if not protected_error.is_empty():
+			return {"error": protected_error}
+		var prop_type: int = property.type
+		if index == parts.size() - 1:
+			return _track_property_context(target, property, prop_type, track_path)
 
-	# Target exists but the property doesn't. Reject loudly — silently storing
-	# the raw value here produces garbage keyframes at playback time.
-	return {"error":
-		"%s (target path: '%s')" %
-		[PropertyErrors.build_message(target, prop_base), node_part]}
+		if prop_type == TYPE_OBJECT or prop_type == TYPE_NIL:
+			var holder: Variant = target.get(name)
+			if holder is Script:
+				return {"error": "Track path '%s' must not reach into a Script resource" % track_path}
+			if holder is Resource:
+				target = holder
+				continue
+			# Playback follows a Node-valued property too (get_indexed), so keep
+			# walking through it and check each later property on its real owner.
+			if holder is Node:
+				if McpScenePath.from_node(holder, scene_root).is_empty():
+					return {"error": "Track path '%s' reaches a node outside the edited scene through '%s'" % [track_path, name]}
+				target = holder
+				continue
+			if holder == null:
+				return {"error": "Resource property '%s' is null in track path '%s'; assign the resource first" % [name, track_path]}
+			if prop_type == TYPE_NIL:
+				prop_type = typeof(holder)
+
+		if index == parts.size() - 2:
+			var component_type := subpath_component_type(prop_type, parts[index + 1])
+			if component_type != TYPE_NIL:
+				return _track_property_context(target, property, component_type, track_path, prop_type)
+		if not target is Resource:
+			# Retain existing authoring support for uncommon node subpaths (such
+			# as a key inside a Dictionary property). Playback resolves the rest
+			# with indexed access, which can reach an object through a container
+			# entry; refuse that rather than check each container type.
+			for depth in range(index + 1, parts.size()):
+				var reached: Variant = target.get_indexed(NodePath(":".join(parts.slice(index, depth))))
+				if reached is Object:
+					return {"error": "Track path '%s' must not reach an object through a container entry" % track_path}
+			return _unresolved_track_context(parts.slice(index), track_path)
+		return {"error": "Expected a resource property or a known scalar component after '%s' in track path '%s'" % [name, track_path]}
+	return {"error": "Track path has no writable property: '%s'" % track_path}
+
+
+## Properties a track may never key, because playing the animation in the
+## editor sets them with no undo. Other tools refuse the same properties
+## (`resource_handler.gd` refuses `script` and `resource_path`).
+const _PROTECTED_TRACK_PROPERTIES: Array[StringName] = [&"script"]
+const _PROTECTED_RESOURCE_TRACK_PROPERTIES: Array[StringName] = [
+	&"resource_path", &"resource_name", &"resource_local_to_scene", &"resource_scene_unique_id",
+]
+## A file-hinted property holds a path, and its setter may load whatever that
+## path names (for example `CompressedTexture2D.load_path`).
+const _FILE_PATH_HINTS: Array[int] = [
+	PROPERTY_HINT_FILE, PROPERTY_HINT_DIR, PROPERTY_HINT_GLOBAL_FILE, PROPERTY_HINT_GLOBAL_DIR,
+	PROPERTY_HINT_SAVE_FILE, PROPERTY_HINT_GLOBAL_SAVE_FILE, PROPERTY_HINT_FILE_PATH,
+]
+
+
+## Pass-through for a track whose target cannot be resolved yet. Without an
+## owner to inspect, refuse every protected name, including the resource
+## identity names a resolved Node may legitimately use as script variables.
+static func _unresolved_track_context(parts: PackedStringArray, track_path: String) -> Dictionary:
+	for index in range(1, parts.size()):
+		var segment := StringName(parts[index])
+		if segment in _PROTECTED_TRACK_PROPERTIES or segment in _PROTECTED_RESOURCE_TRACK_PROPERTIES:
+			return {"error": "Property '%s' cannot be animated (track path: '%s')" % [segment, track_path]}
+	return {"pass_through": true}
+
+
+static func _protected_track_property_error(target: Object, property: Dictionary, track_path: String) -> String:
+	var name: StringName = property.name
+	if name in _PROTECTED_TRACK_PROPERTIES or (target is Resource and name in _PROTECTED_RESOURCE_TRACK_PROPERTIES):
+		return "Property '%s' cannot be animated (track path: '%s')" % [name, track_path]
+	if int(property.get("hint", PROPERTY_HINT_NONE)) in _FILE_PATH_HINTS:
+		return "Property '%s' holds a file path and cannot be animated (track path: '%s')" % [name, track_path]
+	return ""
+
+
+static func _track_property(target: Object, name: StringName) -> Dictionary:
+	for property: Dictionary in target.get_property_list():
+		var usage: int = property.usage
+		if property.name == name and not usage & (PROPERTY_USAGE_CATEGORY | PROPERTY_USAGE_GROUP | PROPERTY_USAGE_SUBGROUP):
+			return property
+	return {}
+
+
+static func _track_property_context(target: Object, property: Dictionary, prop_type: int, track_path: String, component_base_type: int = TYPE_NIL) -> Dictionary:
+	var resource_target := target is Resource
+	if resource_target:
+		var name: StringName = property.name
+		var native_class := target.get_class()
+		var native_getter := ClassDB.class_get_property_getter(native_class, name)
+		if (int(property.usage) & PROPERTY_USAGE_READ_ONLY) or (not native_getter.is_empty() and ClassDB.class_get_property_setter(native_class, name).is_empty()):
+			return {"error": "Property '%s' is read-only in track path '%s'" % [name, track_path]}
+		if prop_type == TYPE_NIL:
+			prop_type = typeof(target.get(name))
+	return {"prop_type": prop_type, "prop_name": track_path, "resource_target": resource_target, "component_base_type": component_base_type}
 
 
 ## Map a `property:sub` subpath to its scalar component type. Returns
@@ -349,7 +421,45 @@ static func subpath_component_type(base_type: int, sub: String) -> int:
 static func coerce_with_context(value: Variant, ctx: Dictionary) -> Dictionary:
 	if ctx.get("pass_through", false):
 		return {"ok": value}
-	return coerce_for_type(value, ctx.prop_type, ctx.prop_name)
+	# Integer-vector components narrow to signed 32 bits when the mixer writes
+	# them back to the resource, even though the key itself stores an int64.
+	if ctx.resource_target and ctx.prop_type == TYPE_INT and ctx.component_base_type != TYPE_NIL and (value is int or value is float):
+		if value < McpJsonValues.INT32_MIN or value > McpJsonValues.INT32_MAX:
+			return {"error": "Expected a value in the signed 32-bit range for '%s'" % ctx.prop_name}
+	if ctx.resource_target and value is float:
+		if not is_finite(value):
+			return {"error": "Expected a finite %s value for '%s'" % [type_string(ctx.prop_type), ctx.prop_name]}
+		if ctx.prop_type == TYPE_INT and (value < -_INT64_LIMIT or value >= _INT64_LIMIT or floorf(value) != value):
+			return {"error": "Expected an integral value in the int64 range for '%s'" % ctx.prop_name}
+	var result := coerce_for_type(value, ctx.prop_type, ctx.prop_name)
+	if result.has("error") or not ctx.resource_target or ctx.prop_type == TYPE_NIL:
+		return result
+	var converted: Variant = result.ok
+	if ctx.prop_type == TYPE_OBJECT and converted == null:
+		return result
+	if typeof(converted) != ctx.prop_type or not _is_finite_track_value(converted):
+		return {"error": "Expected a finite %s value for '%s'" % [type_string(ctx.prop_type), ctx.prop_name]}
+	return result
+
+
+static func _is_finite_track_value(value: Variant) -> bool:
+	match typeof(value):
+		TYPE_FLOAT:
+			return is_finite(Vector2(value, 0.0).x)
+		TYPE_VECTOR2, TYPE_VECTOR3, TYPE_VECTOR4:
+			return value.is_finite()
+		TYPE_COLOR:
+			return is_finite(value.r) and is_finite(value.g) and is_finite(value.b) and is_finite(value.a)
+	return true
+
+
+## A rotation slerp can consume: all components finite and unit length within
+## float32 precision. Guards the normalization path against a scaled result
+## that is zero, infinite, or NaN.
+static func _is_usable_rotation(quat: Quaternion) -> bool:
+	if not is_finite(quat.x) or not is_finite(quat.y) or not is_finite(quat.z) or not is_finite(quat.w):
+		return false
+	return absf(quat.length() - 1.0) <= 0.001
 
 
 ## Coerce a single value to the given Godot variant type. Returns
@@ -374,14 +484,77 @@ static func coerce_for_type(value: Variant, prop_type: int, prop_name: String) -
 				return {"ok": v3}
 			return {"error": "Cannot coerce value to Vector3 for property '%s' (expected {x,y,z}, [x,y,z], or Vector3)" % prop_name}
 		TYPE_FLOAT:
-			if value is int or value is float:
-				return {"ok": float(value)}
+			## Canonical scalar parser (#964): int/float passthrough plus
+			## strictly-numeric strings. Null falls through to the generic
+			## passthrough below, matching the old behavior for garbage.
+			var parsed: Variant = McpJsonValues.parse_float(value)
+			if parsed != null:
+				return {"ok": parsed}
 		TYPE_INT:
 			if value is float or value is int:
 				return {"ok": int(value)}
 		TYPE_BOOL:
 			if value is int or value is float or value is bool:
 				return {"ok": bool(value)}
+		TYPE_VECTOR3I:
+			var v3i = McpJsonValues.parse_vector3i(value)
+			if v3i != null:
+				return {"ok": v3i}
+			return {"error": "Cannot coerce value to Vector3i for property '%s' (expected {x,y,z}, [x,y,z], or Vector3i; components must be finite and within int32 range)" % prop_name}
+		TYPE_QUATERNION:
+			var quat = McpJsonValues.parse_quaternion(value)
+			if quat == null:
+				return {"error": "Cannot coerce value to Quaternion for property '%s' (expected {x,y,z,w}, [x,y,z,w], or Quaternion; components must be finite)" % prop_name}
+			## Rotation contract at the animation boundary: AnimationPlayer
+			## slerps quaternions, and a non-unit one makes
+			## value_track_interpolate emit a normalization error and return
+			## identity. Normalize valid nonzero rotations so stored tracks are
+			## usable; only an exactly zero-length quaternion is refused.
+			## Scale by the largest component before measuring: components are
+			## float32, so squaring one near the type's maximum overflows to
+			## INF (normalized() then returns (0,0,0,0)), while squaring a tiny
+			## nonzero one underflows to zero and misreads as zero-length.
+			var largest := maxf(maxf(absf(quat.x), absf(quat.y)), maxf(absf(quat.z), absf(quat.w)))
+			if largest == 0.0:
+				return {"error": "Cannot coerce value to Quaternion for property '%s': zero-length quaternion is not a rotation" % prop_name}
+			var normalized := Quaternion(
+				quat.x / largest, quat.y / largest, quat.z / largest, quat.w / largest
+			).normalized()
+			## Validate the result instead of trusting the arithmetic: an
+			## unusable rotation must fail here, not reach slerp as zero.
+			if not _is_usable_rotation(normalized):
+				return {"error": "Cannot coerce value to Quaternion for property '%s': components cannot be normalized to a usable rotation" % prop_name}
+			return {"ok": normalized}
+		TYPE_BASIS:
+			var basis = McpJsonValues.parse_basis(value)
+			if basis != null:
+				return {"ok": basis}
+			return {"error": "Cannot coerce value to Basis for property '%s' (expected {x,y,z} axis vectors, a 3x3 nested array, or Basis)" % prop_name}
+		TYPE_TRANSFORM3D:
+			var xform = McpJsonValues.parse_transform3d(value)
+			if xform != null:
+				return {"ok": xform}
+			return {"error": "Cannot coerce value to Transform3D for property '%s' (expected {basis,origin}, {position,rotation_degrees?,scale?}, or Transform3D)" % prop_name}
+		TYPE_RECT2:
+			var rect = McpJsonValues.parse_rect2(value)
+			if rect != null:
+				return {"ok": rect}
+			return {"error": "Cannot coerce value to Rect2 for property '%s' (expected {position,size}, [x,y,w,h], or Rect2)" % prop_name}
+		TYPE_AABB:
+			var aabb = McpJsonValues.parse_aabb(value)
+			if aabb != null:
+				return {"ok": aabb}
+			return {"error": "Cannot coerce value to AABB for property '%s' (expected {position,size}, [x,y,z,w,h,d], or AABB)" % prop_name}
+		TYPE_NODE_PATH:
+			var node_path = McpJsonValues.parse_node_path(value)
+			if node_path != null:
+				return {"ok": node_path}
+			return {"error": "Cannot coerce value to NodePath for property '%s' (expected a string path)" % prop_name}
+		TYPE_STRING_NAME:
+			var string_name = McpJsonValues.parse_string_name(value)
+			if string_name != null:
+				return {"ok": string_name}
+			return {"error": "Cannot coerce value to StringName for property '%s' (expected a string)" % prop_name}
 	return {"ok": value}
 
 

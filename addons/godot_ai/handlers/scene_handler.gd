@@ -1,5 +1,5 @@
 @tool
-extends RefCounted
+extends "res://addons/godot_ai/handlers/command_handler.gd"
 
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
 
@@ -8,6 +8,32 @@ const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
 var _connection: McpConnection
 var _save_scene_callable: Callable = Callable()
 var _save_scene_as_callable: Callable = Callable()
+var _scene_tabs: SceneTabs = SceneTabs.new()
+
+
+## The editor scene-tab calls close_scene makes. Tests swap in a subclass so
+## the close flow runs without switching or closing the test runner's tabs.
+class SceneTabs:
+	extends RefCounted
+
+	func open_scenes() -> PackedStringArray:
+		return EditorInterface.get_open_scenes()
+
+	func unsaved_scenes() -> PackedStringArray:
+		return EditorInterface.get_unsaved_scenes()
+
+	func current_path() -> String:
+		var root := EditorInterface.get_edited_scene_root()
+		return root.scene_file_path if root else ""
+
+	## Switching to an already-open tab is synchronous; it is a silent no-op
+	## while the editor is mid scene change, so callers re-check current_path().
+	func switch_to(path: String) -> void:
+		EditorInterface.open_scene_from_path(path)
+
+	## Closes the current tab and drops its unsaved edits without prompting.
+	func close_current() -> int:
+		return EditorInterface.close_scene()
 
 
 func _init(connection: McpConnection = null) -> void:
@@ -16,13 +42,39 @@ func _init(connection: McpConnection = null) -> void:
 
 func get_scene_tree(params: Dictionary) -> Dictionary:
 	var max_depth: int = params.get("depth", 10)
+	var offset: int = maxi(0, int(params.get("offset", 0)))
+	# limit <= 0 means "no limit" (the hierarchy resource reads the whole tree);
+	# the scene_get_hierarchy tool passes an explicit positive limit. Paginating
+	# here — rather than walking + serializing the full tree and slicing on the
+	# Python side — means only the requested window builds node dicts and clean
+	# scene paths, and only the window crosses the WebSocket.
+	var limit: int = int(params.get("limit", 0))
 	var scene_root := EditorInterface.get_edited_scene_root()
 	if scene_root == null:
-		return {"data": {"nodes": [], "message": "No scene open"}}
+		return {"data": {
+			"nodes": [],
+			"total_count": 0,
+			"offset": offset,
+			"limit": limit,
+			"has_more": false,
+			"message": "No scene open",
+		}}
 
 	var nodes: Array[Dictionary] = []
-	_walk_tree(scene_root, nodes, 0, max_depth, scene_root)
-	return {"data": {"nodes": nodes, "total_count": nodes.size()}}
+	# index_ref[0] is the running DFS index shared across the recursion (Arrays
+	# pass by reference in GDScript). The walk still visits every node to get an
+	# accurate total_count, but only materializes those inside the window.
+	var index_ref: Array[int] = [0]
+	# _walk_tree self-seeds the root's path for full reads; pass "" explicitly.
+	_walk_tree(scene_root, nodes, 0, max_depth, scene_root, offset, limit, index_ref, "")
+	var total: int = index_ref[0]
+	return {"data": {
+		"nodes": nodes,
+		"total_count": total,
+		"offset": offset,
+		"limit": limit,
+		"has_more": limit > 0 and offset + limit < total,
+	}}
 
 
 func get_open_scenes(_params: Dictionary) -> Dictionary:
@@ -94,8 +146,14 @@ func create_scene(params: Dictionary) -> Dictionary:
 	if path_err != null:
 		return path_err
 
+	## Validate again after adding the extension, so the path that is written
+	## is checked too (#1305: `res://x` passed while `res://x.tscn` was a link).
+	## The first check still refuses names like `res://project.godot`.
 	if not path.ends_with(".tscn") and not path.ends_with(".scn"):
 		path += ".tscn"
+		path_err = McpPathValidator.path_error(path, "path", true)
+		if path_err != null:
+			return path_err
 
 	if not ClassDB.class_exists(root_type):
 		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "Unknown node type: %s" % root_type)
@@ -240,6 +298,15 @@ static func _finish_open_scene_deferred(
 	prev_root_id: int,
 	payload: Dictionary,
 ) -> void:
+	var work := ScriptWork.begin("open_scene")
+	await _settle_open_scene(connection, request_id, path, prev_root_id, payload)
+	ScriptWork.finish(work)
+
+
+static func _settle_open_scene(
+	connection: McpConnection, request_id: String, path: String,
+	prev_root_id: int, payload: Dictionary,
+) -> void:
 	if not is_instance_valid(connection):
 		return
 	var tree := connection.get_tree()
@@ -285,6 +352,14 @@ func save_scene(_params: Dictionary) -> Dictionary:
 			ErrorCodes.INVALID_PARAMS,
 			"Current scene has never been saved; call scene_manage(op='save_as') with a res://... path ending in .tscn or .scn."
 		)
+	## The open scene's own path was never validated as a write target, and a
+	## scene opened through a link would save outside the project (#1305).
+	var link_err = McpPathValidator.link_error(path)
+	if link_err != null:
+		return link_err
+	var external_err: Variant = linked_external_resource_error(scene_root)
+	if external_err != null:
+		return external_err
 
 	if _connection:
 		_connection.pause_processing = true
@@ -314,13 +389,22 @@ func save_scene_as(params: Dictionary) -> Dictionary:
 	if path_err != null:
 		return path_err
 
+	## Validate again after adding the extension, so the path that is written
+	## is checked too (#1305: `res://x` passed while `res://x.tscn` was a link).
+	## The first check still refuses names like `res://project.godot`.
 	if not path.ends_with(".tscn") and not path.ends_with(".scn"):
 		path += ".tscn"
+		path_err = McpPathValidator.path_error(path, "path", true)
+		if path_err != null:
+			return path_err
 
 	var _scene_check := McpNodeValidator.require_scene_or_error()
 	if _scene_check.has("error"):
 		return _scene_check
 	var scene_root: Node = _scene_check.scene_root
+	var external_err: Variant = linked_external_resource_error(scene_root)
+	if external_err != null:
+		return external_err
 
 	# Ensure parent directory exists
 	var dir_path := path.get_base_dir()
@@ -344,6 +428,169 @@ func save_scene_as(params: Dictionary) -> Dictionary:
 	}
 
 
+## Close an open scene tab (#1171). Godot's close drops unsaved edits without
+## asking, so a tab with unsaved changes is refused unless discard_changes is
+## set. A tab that is not the edited one is switched to, closed, and the
+## caller's previous tab is brought back to the front; that is refused when
+## the edited tab is untitled, since it has no path to switch back to.
+func close_scene(params: Dictionary) -> Dictionary:
+	var path: String = params.get("path", "")
+	var discard_changes: bool = params.get("discard_changes", false)
+	if path.is_empty():
+		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Missing required param: path")
+
+	var open_scenes := _scene_tabs.open_scenes()
+	## Open tabs are keyed by res:// path. Match a uid:// against each tab's file
+	## header: a just-created scratch scene is not in the UID cache yet.
+	if path.begins_with("uid://"):
+		var uid := ResourceUID.text_to_id(path)
+		for open_path in open_scenes:
+			if uid != ResourceUID.INVALID_ID and ResourceLoader.get_resource_uid(open_path) == uid:
+				path = open_path
+				break
+		if path.begins_with("uid://"):
+			return ErrorCodes.make(
+				ErrorCodes.RESOURCE_NOT_FOUND,
+				"No open scene has uid %s (open: %s)" % [path, ", ".join(open_scenes)]
+			)
+
+	var path_err = McpPathValidator.path_error(path, "path")
+	if path_err != null:
+		return path_err
+	## Tabs hold the canonical spelling; `res://./a.tscn` must still match.
+	path = path.simplify_path()
+
+	if not open_scenes.has(path):
+		return ErrorCodes.make(
+			ErrorCodes.RESOURCE_NOT_FOUND,
+			"Scene is not open in the editor: %s (open: %s)" % [path, ", ".join(open_scenes)]
+		)
+
+	var had_unsaved_changes := _scene_tabs.unsaved_scenes().has(path)
+	if had_unsaved_changes and not discard_changes:
+		return ErrorCodes.make(
+			ErrorCodes.INVALID_PARAMS,
+			"Scene has unsaved changes: %s. Save them first (scene_open, then scene_save), or pass discard_changes=true to drop them." % path
+		)
+
+	var previous_path := _scene_tabs.current_path()
+	## An untitled tab has no path to switch back to, so closing another tab
+	## would leave the editor on whichever scene Godot selects next.
+	if previous_path.is_empty():
+		return ErrorCodes.make(
+			ErrorCodes.EDITED_SCENE_MISMATCH,
+			"The edited tab is an untitled scene, which cannot be brought back to the front after closing %s; nothing was closed. Save the untitled scene first, or switch to %s (scene_open) and close it from there." % [path, path]
+		)
+	if previous_path != path:
+		_scene_tabs.switch_to(path)
+		if _scene_tabs.current_path() != path:
+			return ErrorCodes.make(
+				ErrorCodes.EDITED_SCENE_MISMATCH,
+				"Editor did not switch to %s before closing it (current: %s); nothing was closed. Retry once the editor has settled." % [path, _scene_tabs.current_path()]
+			)
+
+	var err := _scene_tabs.close_current()
+	if err != OK:
+		if previous_path != path and _scene_tabs.open_scenes().has(previous_path):
+			_scene_tabs.switch_to(previous_path)
+		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to close scene %s: %s" % [path, error_string(err)])
+
+	## The close already happened and cannot be undone, so a switch back that
+	## the editor ignored is reported in the result rather than as an error.
+	var previous_scene_restored := false
+	if previous_path != path and _scene_tabs.open_scenes().has(previous_path):
+		_scene_tabs.switch_to(previous_path)
+		previous_scene_restored = _scene_tabs.current_path() == previous_path
+
+	return {
+		"data": {
+			"path": path,
+			"discarded_changes": had_unsaved_changes,
+			"current_scene": _scene_tabs.current_path(),
+			"previous_scene_restored": previous_scene_restored,
+			"open_scenes": _scene_tabs.open_scenes(),
+			"undoable": false,
+			"reason": "Closing a scene tab cannot be undone via editor undo",
+		}
+	}
+
+
+## Refuse a scene save that could write an external resource through a link
+## (#1320), as a ready error dict or null. `EditorNode::_save_scene` ends with
+## `_save_external_resources()`, which writes back every cached `res://`
+## resource whose edited flag is set (UndoRedo sets it on each property or
+## method change), PackedScenes excepted. That flag is not exposed to scripts,
+## so every external resource the scene references that ResourceSaver could
+## write back to its own path counts as possibly modified, and one behind a
+## link refuses the save. Mirrors the engine's walk: Object properties, Array
+## elements and Dictionary values, through nested resources.
+static func linked_external_resource_error(scene_root: Node) -> Variant:
+	var pending: Array[Object] = []
+	var nodes: Array[Node] = [scene_root]
+	while not nodes.is_empty():
+		var node: Node = nodes.pop_back()
+		pending.append(node)
+		nodes.append_array(node.get_children())
+	var visited := {}
+	var checked := {}
+	while not pending.is_empty():
+		var holder: Object = pending.pop_back()
+		for prop: Dictionary in holder.get_property_list():
+			if not (int(prop.get("usage", 0)) & PROPERTY_USAGE_STORAGE):
+				continue
+			## Walk nested Arrays and Dictionary values too (metadata such as
+			## {"items": [material]}), each container once by identity.
+			var candidates: Array = []
+			var containers: Array = [holder.get(prop.name)]
+			var seen_containers: Array = []
+			while not containers.is_empty():
+				var value: Variant = containers.pop_back()
+				match typeof(value):
+					TYPE_OBJECT:
+						candidates.append(value)
+					TYPE_ARRAY, TYPE_DICTIONARY:
+						if seen_containers.any(func(seen: Variant) -> bool: return is_same(seen, value)):
+							continue
+						seen_containers.append(value)
+						containers.append_array(value if value is Array else (value as Dictionary).values())
+			for candidate: Variant in candidates:
+				if typeof(candidate) != TYPE_OBJECT or not is_instance_valid(candidate) or not (candidate is Resource):
+					continue
+				var resource: Resource = candidate
+				if visited.has(resource.get_instance_id()):
+					continue
+				visited[resource.get_instance_id()] = true
+				var err: Variant = _external_resource_link_error(resource, checked)
+				if err != null:
+					return err
+				pending.append(resource)
+	return null
+
+
+## The link refusal for the file `resource` is saved in, or null. Built-in
+## sub-resources belong to the file before `::`. Only files the editor would
+## actually write are checked: cached, not a PackedScene, and of a type
+## ResourceSaver can save under that extension (an imported `.png` cannot be).
+static func _external_resource_link_error(resource: Resource, checked: Dictionary) -> Variant:
+	var file := resource.resource_path.get_slice("::", 0)
+	if not file.begins_with("res://") or checked.has(file):
+		return null
+	checked[file] = true
+	var saved: Resource = ResourceLoader.get_cached_ref(file)
+	## MCP never edits a Script in memory (script tools write files, which
+	## carry their own link checks), so a script from a linked addon folder
+	## cannot be the modified resource this guards against.
+	if saved == null or saved is PackedScene or saved is Script:
+		return null
+	if not ResourceSaver.get_recognized_extensions(saved).has(file.get_extension().to_lower()):
+		return null
+	var err: Variant = McpPathValidator.link_error(file, "external resource %s" % file)
+	if err == null:
+		return null
+	err.error.message += ". Saving the scene also saves its modified external resources, so this save could write through that link; save from the editor if that is intended"
+	return err
+
+
 func _save_current_scene() -> int:
 	if _save_scene_callable.is_valid():
 		return int(_save_scene_callable.call())
@@ -357,14 +604,38 @@ func _save_current_scene_as(path: String) -> void:
 	EditorInterface.save_scene_as(path)
 
 
-func _walk_tree(node: Node, out: Array[Dictionary], depth: int, max_depth: int, scene_root: Node) -> void:
+func _walk_tree(node: Node, out: Array[Dictionary], depth: int, max_depth: int, scene_root: Node, offset: int, limit: int, index_ref: Array[int], node_path: String) -> void:
 	if depth > max_depth:
 		return
-	out.append({
-		"name": node.name,
-		"type": node.get_class(),
-		"path": McpScenePath.from_node(node, scene_root),
-		"children_count": node.get_child_count(),
-	})
+	var idx: int = index_ref[0]
+	index_ref[0] = idx + 1
+	# Materialize only nodes inside the [offset, offset+limit) window. Outside
+	# it we still recurse (to count total_count) but skip the per-node dict.
+	#
+	# Path build strategy depends on the read shape (identical output either way):
+	#   * A whole-tree read (offset == 0 and limit <= 0 — the resource-style read
+	#     backing godot://scene/hierarchy) threads the parent's clean path down the
+	#     DFS: each node's path is one O(1) concat reusing the descent, instead of
+	#     McpScenePath.from_node's two native walks back up (is_ancestor_of +
+	#     get_path_to). Benchmarked ~1.8x faster on a ~1.5k-node tree, up to ~5x on
+	#     deep chains.
+	#   * Any windowed read (limit > 0, or an offset > 0 skip) keeps from_node for
+	#     just the emitted nodes: threading would concatenate a path for every node
+	#     visited for total_count, which benchmarks ~20% slower for a small window.
+	#
+	# `node_path` is self-seeded at the scene root below, so a caller cannot leave
+	# a full read unseeded (it has no default — pass "" for windowed reads).
+	var incremental := limit <= 0 and offset == 0
+	if incremental and node == scene_root:
+		node_path = "/" + String(scene_root.name)
+	var in_window := idx >= offset and (limit <= 0 or idx < offset + limit)
+	if in_window:
+		out.append({
+			"name": node.name,
+			"type": node.get_class(),
+			"path": node_path if incremental else McpScenePath.from_node(node, scene_root),
+			"children_count": node.get_child_count(),
+		})
 	for child in node.get_children():
-		_walk_tree(child, out, depth + 1, max_depth, scene_root)
+		var child_path := (node_path + "/" + String(child.name)) if incremental else ""
+		_walk_tree(child, out, depth + 1, max_depth, scene_root, offset, limit, index_ref, child_path)

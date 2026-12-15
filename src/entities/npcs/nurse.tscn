@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src/entities/npcs/Npc.cs" id="1_npc"]
+[ext_resource type="Script" uid="uid://b5tsstbljf5ms" path="res://src/entities/components/HealthComponent.cs" id="2_health"]
+[ext_resource type="Script" uid="uid://bus4lr5qh3cvi" path="res://src/entities/components/AiController.cs" id="3_ai"]
+[ext_resource type="Script" uid="uid://cn1vdxsltxccd" path="res://src/entities/components/LootComponent.cs" id="4_loot"]
+[ext_resource type="Script" path="res://src/entities/Hd2dSprite.cs" id="5_hd2d"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_nurse"]
+radius = 0.45
+height = 1.9
+
+[node name="Nurse" type="CharacterBody3D" node_paths=PackedStringArray("HitCollider", "Health", "Ai", "Loot")]
+script = ExtResource("1_npc")
+TypeId = "Nurse"
+HitCollider = NodePath("HitCollider")
+Health = NodePath("Health")
+Ai = NodePath("Ai")
+Loot = NodePath("Loot")
+
+[node name="HitCollider" type="CollisionShape3D" parent="."]
+shape = SubResource("CapsuleShape3D_nurse")
+
+[node name="Hd2dSprite" type="Node3D" parent="."]
+script = ExtResource("5_hd2d")
+SpriteName = "NPC_18"
+TotalFrames = 23
+IdleFrame = 0
+WalkStartFrame = 1
+WalkFrameCount = 14
+AnimationFps = 12.0
+PixelWorldSize = 0.041
+BottomOffsetY = -0.95
+
+[node name="Health" type="Node" parent="."]
+script = ExtResource("2_health")
+
+[node name="Ai" type="Node" parent="."]
+script = ExtResource("3_ai")
+
+[node name="Loot" type="Node" parent="."]
+script = ExtResource("4_loot")

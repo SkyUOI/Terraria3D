@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://0y71mngw72rh"
+path="res://.godot/imported/15 Space.wav-d5641b4a7f725a8f7acd2f9db5a9f6f7.sample"
+
+[deps]
+
+source_file="res://vanilla-resource/15 Space.wav"
+dest_files=["res://.godot/imported/15 Space.wav-d5641b4a7f725a8f7acd2f9db5a9f6f7.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

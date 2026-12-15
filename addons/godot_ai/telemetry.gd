@@ -36,6 +36,12 @@ const _ALLOWED_EVENTS := [
 	"dev_server_toggle",
 ]
 
+## Runtime opt-out sent over the authenticated WebSocket (#913). Twinned
+## with `transport/websocket.py::TELEMETRY_OPT_OUT_EVENT`. Outside
+## `_ALLOWED_EVENTS` on purpose: that list gates events the server records,
+## and this one tells it to stop.
+const OPT_OUT_EVENT := "telemetry_opt_out"
+
 const _MAX_BUFFER := 32
 
 ## EditorSetting key used to defer a ``plugin_reload`` event across the
@@ -85,6 +91,11 @@ static func _drain_editor_setting_dict(key: String):
 var _connection
 var _disabled: bool = false
 var _pending: Array = []  # of {name: String, data: Dictionary}
+## An opt-out the socket refused (full outbound buffer). Nothing else resends
+## it until a reconnect, so the plugin's frame tick retries it.
+var _opt_out_pending := false
+var _opt_out_retry_after_msec := 0
+const _OPT_OUT_RETRY_MSEC := 500
 
 func _init(connection) -> void:
 	_connection = connection
@@ -126,7 +137,61 @@ func record_event(name: String, data: Dictionary = {}) -> void:
 
 func _on_connection_state_changed(is_open: bool) -> void:
 	if is_open:
+		## Before the flush: a server we adopted must hear our preference
+		## before it records anything else on this session.
+		assert_opt_out()
 		_flush()
+
+
+## Tell the connected server to stop sending telemetry, if this editor is
+## opted out (#913). Spawn-time env injection only reaches a server the
+## plugin started; this reaches one it adopted, over the same authenticated
+## WebSocket every command uses. The server latches it — off until that
+## process is replaced, never back on.
+##
+## Reads the setting live rather than the `_disabled` snapshot so the dock
+## can call this the moment the user applies a change, before the plugin
+## reload swaps this instance out. Returns whether anything was sent.
+func assert_opt_out() -> bool:
+	if McpSettings.telemetry_enabled():
+		_opt_out_pending = false
+		return false
+	if _connection == null or not _connection.is_connected:
+		## The next connect re-asserts it (`_on_connection_state_changed`).
+		_opt_out_pending = false
+		return false
+	var sent := bool(_connection.send_event(OPT_OUT_EVENT, {}))
+	_opt_out_pending = not sent
+	return sent
+
+
+## Resend an opt-out the socket refused, at most every half second, for as
+## long as this editor stays opted out and connected.
+func retry_pending_opt_out(now_msec: int = -1) -> bool:
+	if not _opt_out_pending:
+		return false
+	var now := Time.get_ticks_msec() if now_msec < 0 else now_msec
+	if now < _opt_out_retry_after_msec:
+		return false
+	_opt_out_retry_after_msec = now + _OPT_OUT_RETRY_MSEC
+	return assert_opt_out()
+
+
+func has_pending_opt_out() -> bool:
+	return _opt_out_pending
+
+## Re-reads the setting after the dock changes it without a reload, so
+## editor events stop at once on an opt-out and resume on an opt-in. A
+## server that latched an opt-out stays off until it is replaced.
+func refresh_enabled() -> void:
+	_disabled = not McpSettings.telemetry_enabled()
+	if _disabled:
+		_pending.clear()
+
+
+func is_disabled() -> bool:
+	return _disabled
+
 
 func _flush() -> void:
 	if _pending.is_empty():

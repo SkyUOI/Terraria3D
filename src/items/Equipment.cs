@@ -66,6 +66,27 @@ public class Equipment
     /// <summary>Extra mana from equipment.</summary>
     public int TotalManaBonus => ComputeBonus(i => i.ManaBonus);
 
+    /// <summary>Whether the player currently has a specific accessory equipped.</summary>
+    public bool HasAccessory(string itemId) =>
+        Accessories.Any(a => a != null && !a.IsEmpty && a.ItemId == itemId);
+
+    /// <summary>Vanilla Terraria armor set defense bonus.</summary>
+    public int SetDefenseBonus
+    {
+        get
+        {
+            string? h = HeadArmor?.ItemId;
+            string? b = BodyArmor?.ItemId;
+            string? l = LegsArmor?.ItemId;
+            if (h == "WoodHelmet" && b == "WoodBreastplate" && l == "WoodGreaves") return 1;
+            if (h == "CopperHelmet" && b == "CopperChainmail" && l == "CopperGreaves") return 2;
+            if (h == "IronHelmet" && b == "IronChainmail" && l == "IronGreaves") return 2;
+            if (h == "SilverHelmet" && b == "SilverChainmail" && l == "SilverGreaves") return 3;
+            if (h == "GoldHelmet" && b == "GoldChainmail" && l == "GoldGreaves") return 3;
+            return 0;
+        }
+    }
+
     private int ComputeDefense()
     {
         int defense = 0;
@@ -74,6 +95,7 @@ public class Equipment
         defense += StatOrZero(LegsArmor, i => i.Defense);
         foreach (var acc in Accessories)
             defense += StatOrZero(acc, i => i.Defense);
+        defense += SetDefenseBonus;
         return defense;
     }
 

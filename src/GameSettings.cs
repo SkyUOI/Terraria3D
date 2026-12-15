@@ -86,11 +86,21 @@ public static class GameSettings
 
         // Audio – try "Master" bus, then index 0 as fallback
         ApplyBusVolume("Master", SoundVolume);
-        ApplyBusVolume("Music",  MusicVolume);
+        EnsureMusicBus();
 
         // Language
         if (!string.IsNullOrEmpty(Language))
             TranslationServer.SetLocale(Language);
+    }
+
+    public static void EnsureMusicBus()
+    {
+        if (AudioServer.GetBusIndex("Music") < 0)
+        {
+            AudioServer.AddBus();
+            AudioServer.SetBusName(AudioServer.BusCount - 1, "Music");
+        }
+        ApplyBusVolume("Music", MusicVolume);
     }
 
     private static void ApplyBusVolume(string busName, float linearVolume)

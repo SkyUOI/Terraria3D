@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://bt3amiqfwaxh3"
+path="res://.godot/imported/01 Overworld Night.wav-52f16832dc92808d0a8e880738b2ca9d.sample"
+
+[deps]
+
+source_file="res://vanilla-resource/01 Overworld Night.wav"
+dest_files=["res://.godot/imported/01 Overworld Night.wav-52f16832dc92808d0a8e880738b2ca9d.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

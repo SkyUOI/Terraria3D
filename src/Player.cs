@@ -16,13 +16,17 @@ public partial class Player : CharacterBody3D, IDamageable
     [Export]
     public int Speed = 3;
     [Export]
-    public int RotateSenY = 3;
+    public float RotateSenY = 0.14f;
     [Export]
-    public float RotateSenX = 0.8f;
+    public float RotateSenX = 0.14f;
     [Export]
     public string PlayerName = "guest";
 
-    Vector3 _direction;
+    internal PlrData Profile { get; set; }
+    internal double SessionSeconds { get; private set; }
+
+    [Export] public VoxelViewer Viewer { get; set; }
+    [Export] public CollisionShape3D BodyShape { get; set; }
 
     [Export]
     Main _main;
@@ -52,6 +56,19 @@ public partial class Player : CharacterBody3D, IDamageable
     public float InvincibilityTime { get; set; } = 0.66f;
 
     private float _invincibilityTimer;
+    private MeshInstance3D? _heldItemMesh;
+    private StandardMaterial3D? _heldItemMat;
+    private OmniLight3D? _handTorchLight;
+    private string _lastHeldItemId = string.Empty;
+    private float _swingTimer;
+    private const float SwingDuration = 0.22f;
+    private float _walkAnimClock;
+    private int _lastWalkFrame = -1;
+    private bool _canDoubleJump;
+    private bool _wasAirborne;
+    private float _fallStartY;
+    private float _hpRegenTimer;
+    private float _manaRegenTimer;
 
     public bool IsDead => Health <= 0;
 
@@ -64,6 +81,7 @@ public partial class Player : CharacterBody3D, IDamageable
         Health -= netDamage;
         _invincibilityTimer = InvincibilityTime;
         Velocity += knockbackDir * knockbackForce;
+        FloatingDamageText.Spawn(_main, GlobalPosition, netDamage, isPlayerHit: true);
 
         if (Health <= 0)
             OnPlayerDeath();
@@ -71,8 +89,11 @@ public partial class Player : CharacterBody3D, IDamageable
 
     private void OnPlayerDeath()
     {
-        GD.Print($"[Player] {PlayerName} died");
-        // TODO: respawn logic — drop coins, reset position
+        GD.Print($"[Player] {PlayerName} died — respawning at world spawn");
+        Health = EffectiveMaxHealth;
+        Mana = EffectiveMaxMana;
+        _invincibilityTimer = InvincibilityTime * 2f;
+        PrepareSpawn();
     }
 
     /// <summary>Use the selected hotbar item — weapon swing, tool, or consumable.</summary>
@@ -85,7 +106,17 @@ public partial class Player : CharacterBody3D, IDamageable
 
         if (type.Category == ItemCategory.Weapon || type.Category == ItemCategory.Tool)
         {
+            _swingTimer = SwingDuration;
+
+            // Ranged Bows: consume an arrow from Ammo slots first, then main inventory
+            if (selected.ItemId != null && selected.ItemId.Contains("Bow", StringComparison.OrdinalIgnoreCase))
+            {
+                TryFireBow(type.Damage);
+                return;
+            }
+
             // Melee: sphere cast in front of the camera
+            bool hitEntity = false;
             var spaceState = GetWorld3D().DirectSpaceState;
             var origin = _camera3D.GlobalPosition;
             float range = 2.5f;
@@ -119,16 +150,419 @@ public partial class Player : CharacterBody3D, IDamageable
                         HookManager.Fire("OnHitEntity", selected.ItemId, target, damage, DamageType.Melee);
 
                     GD.Print($"[Player] Hit {collider.Name} for {damage} damage");
+                    hitEntity = true;
                     break;
                 }
             }
+
+            if (!hitEntity && type.Category == ItemCategory.Tool)
+            {
+                bool isAxe = selected.ItemId != null && selected.ItemId.Contains("Axe", StringComparison.OrdinalIgnoreCase);
+                TryMineOrChop(isAxe);
+            }
+        }
+        else if (type.Category == ItemCategory.Block)
+        {
+            TryPlaceBlock();
+        }
+        else if (type.Category == ItemCategory.Armor && !string.IsNullOrEmpty(selected.ItemId))
+        {
+            EquipSelectedArmor(selected.ItemId);
+        }
+        else if (type.Category == ItemCategory.Accessory && !string.IsNullOrEmpty(selected.ItemId))
+        {
+            EquipAccessory(selected.ItemId);
         }
         else if (type.Category == ItemCategory.Consumable)
         {
+            if (selected.ItemId == "SuspiciousLookingEye")
+            {
+                _main?.SpawnManager?.SpawnBossNearPlayer("EyeOfCthulhu");
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId == "SlimeCrown")
+            {
+                _main?.SpawnManager?.SpawnBossNearPlayer("KingSlime");
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId == "ClothierVoodooDoll")
+            {
+                _main?.SpawnManager?.SpawnBossNearPlayer("Skeletron");
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId == "LifeCrystal")
+            {
+                if (HealthMax < 400)
+                {
+                    HealthMax = Math.Min(400, HealthMax + 20);
+                    Health = Math.Min(EffectiveMaxHealth, Health + 20);
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                }
+                return;
+            }
+            if (selected.ItemId == "ManaCrystal")
+            {
+                if (ManaMax < 200)
+                {
+                    ManaMax = Math.Min(200, ManaMax + 20);
+                    Mana = Math.Min(EffectiveMaxMana, Mana + 20);
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                }
+                return;
+            }
+            if (selected.ItemId == "MagicMirror")
+            {
+                PrepareSpawn();
+                Enable = true;
+                return;
+            }
+            if (selected.ItemId == "LesserHealingPotion")
+            {
+                if (Health < EffectiveMaxHealth)
+                {
+                    Health = Math.Min(EffectiveMaxHealth, Health + 50);
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                }
+                return;
+            }
+            if (selected.ItemId == "LesserManaPotion")
+            {
+                if (Mana < EffectiveMaxMana)
+                {
+                    Mana = Math.Min(EffectiveMaxMana, Mana + 50);
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                }
+                return;
+            }
             if (type.BuffOnUse != null)
                 Buffs.ApplyBuff(type.BuffOnUse, type.BuffDuration);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         }
+    }
+
+    private VoxelRaycastResult? RaycastTerrain(float maxBlocks = 10f)
+    {
+        if (_main?.Terrain == null || _camera3D == null) return null;
+        var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return null;
+
+        Vector3 localOrigin = _main.Terrain.ToLocal(_camera3D.GlobalPosition);
+        Vector3 localDir = (_main.Terrain.ToLocal(_camera3D.GlobalPosition - _camera3D.GlobalBasis.Z) - localOrigin).Normalized();
+        return tool.Raycast(localOrigin, localDir, maxBlocks);
+    }
+
+    private bool TryMineOrChop(bool isAxe)
+    {
+        var hit = RaycastTerrain();
+        if (hit == null) return false;
+        return MineVoxelAt(hit.Position, isAxe);
+    }
+
+    /// <summary>Mine a single block or chop a Terraria-style tree trunk chain.</summary>
+    public bool MineVoxelAt(Vector3I voxelPos, bool isAxe)
+    {
+        if (_main?.Terrain == null) return false;
+        var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+
+        int modelId = (int)tool.GetVoxel(voxelPos);
+        if (modelId == 0) return false;
+
+        string blockId = Blocks.Id(modelId);
+        if (blockId == "Air") return false;
+
+        if (blockId == "Trunk")
+        {
+            if (!isAxe) return false;
+            return ChopTreeFrom(tool, voxelPos);
+        }
+
+        if (isAxe && blockId != "Wood" && blockId != "Leaves")
+            return false;
+
+        tool.SetVoxel(voxelPos, 0);
+        _main.Persistence?.RecordVoxelEdit(voxelPos, 0);
+        string? dropId = Blocks.DropItemId(blockId);
+        if (!string.IsNullOrEmpty(dropId))
+            Inventory.AddItem(dropId, 1);
+        return true;
+    }
+
+    private bool ChopTreeFrom(VoxelTool tool, Vector3I startPos)
+    {
+        int trunkModel = Blocks.Model("Trunk");
+        int leavesModel = Blocks.Model("Leaves");
+        var visited = new HashSet<Vector3I>();
+        var queue = new Queue<Vector3I>();
+        queue.Enqueue(startPos);
+        visited.Add(startPos);
+
+        int woodDropped = 0;
+        const int maxTreeBlocks = 256;
+
+        while (queue.Count > 0 && visited.Count < maxTreeBlocks)
+        {
+            var pos = queue.Dequeue();
+            int id = (int)tool.GetVoxel(pos);
+            if (id != trunkModel && id != leavesModel) continue;
+
+            tool.SetVoxel(pos, 0);
+            _main?.Persistence?.RecordVoxelEdit(pos, 0);
+            if (id == trunkModel) woodDropped++;
+
+            // Propagate upward and sideways (never below the cut point, matching Terraria)
+            Vector3I[] neighbors =
+            [
+                pos + Vector3I.Up,
+                pos + Vector3I.Left,
+                pos + Vector3I.Right,
+                pos + Vector3I.Forward,
+                pos + Vector3I.Back,
+            ];
+            foreach (var next in neighbors)
+            {
+                if (next.Y < startPos.Y || visited.Contains(next)) continue;
+                int nid = (int)tool.GetVoxel(next);
+                if (nid == trunkModel || nid == leavesModel)
+                {
+                    visited.Add(next);
+                    queue.Enqueue(next);
+                }
+            }
+        }
+
+        if (woodDropped > 0)
+            Inventory.AddItem("Wood", woodDropped);
+        return woodDropped > 0;
+    }
+
+    private bool TryPlaceBlock()
+    {
+        var hit = RaycastTerrain();
+        if (hit == null) return false;
+        return PlaceSelectedBlockAt(hit.PreviousPosition);
+    }
+
+    /// <summary>Place the currently selected block item at the target voxel coordinate.</summary>
+    public bool PlaceSelectedBlockAt(Vector3I voxelPos)
+    {
+        if (_main?.Terrain == null) return false;
+        var selected = Inventory.SelectedItem;
+        if (selected == null || selected.IsEmpty || string.IsNullOrEmpty(selected.ItemId)) return false;
+
+        // Special case: Torch places a warm 3D light-emitting PlacedTorch node
+        if (selected.ItemId == "Torch")
+        {
+            var tTool = _main.Terrain.GetVoxelTool();
+            if (tTool == null || tTool.GetVoxel(voxelPos) != 0) return false;
+            Vector3 torchWorld = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0.0f, 0.5f));
+            var torch = new PlacedTorch { Position = torchWorld };
+            torch.AddToGroup("placed_torch");
+            _main.AddChild(torch);
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            return true;
+        }
+
+        // Special case: Crafting Stations (WorkBench, Furnace, IronAnvil)
+        if (selected.ItemId is "WorkBench" or "Furnace" or "IronAnvil")
+        {
+            var sTool = _main.Terrain.GetVoxelTool();
+            if (sTool == null || sTool.GetVoxel(voxelPos) != 0) return false;
+            Vector3 worldPos = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0.0f, 0.5f));
+            var station = new PlacedStation
+            {
+                StationId = selected.ItemId,
+                Position = worldPos,
+                VoxelPos = voxelPos,
+            };
+            _main.AddChild(station);
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            return true;
+        }
+
+        // Special case: Chest (40-slot interactive storage)
+        if (selected.ItemId == "Chest")
+        {
+            var cTool = _main.Terrain.GetVoxelTool();
+            if (cTool == null || cTool.GetVoxel(voxelPos) != 0) return false;
+            Vector3 worldPos = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0.0f, 0.5f));
+            var chest = new PlacedChest
+            {
+                Position = worldPos,
+                VoxelPos = voxelPos,
+            };
+            _main.AddChild(chest);
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            return true;
+        }
+
+        string? blockId = Blocks.BlockIdFromItem(selected.ItemId);
+        if (string.IsNullOrEmpty(blockId)) return false;
+
+        int modelId = Blocks.Model(blockId);
+        if (modelId <= 0) return false;
+
+        var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null || tool.GetVoxel(voxelPos) != 0) return false;
+
+        // Avoid placing a block inside the player's own body
+        Vector3 worldCenter = _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
+        Vector3 delta = worldCenter - GlobalPosition;
+        if (Mathf.Abs(delta.X) < 0.6f && Mathf.Abs(delta.Z) < 0.6f && delta.Y > -1.0f && delta.Y < 1.0f)
+            return false;
+
+        tool.SetVoxel(voxelPos, (ulong)modelId);
+        _main.Persistence?.RecordVoxelEdit(voxelPos, modelId);
+        Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+        return true;
+    }
+
+    public Main? MainScene => _main;
+
+    public HashSet<string> GetNearbyStations(float maxDistance = 6.5f)
+    {
+        var result = new HashSet<string>();
+        var tree = GetTree();
+        if (tree == null) return result;
+        foreach (var node in tree.GetNodesInGroup("placed_station"))
+        {
+            if (node is PlacedStation st && GodotObject.IsInstanceValid(st)
+                && st.GlobalPosition.DistanceTo(GlobalPosition) <= maxDistance)
+            {
+                result.Add(st.StationId);
+            }
+        }
+        return result;
+    }
+
+    public bool HasNearbyStation(string stationId) => GetNearbyStations().Contains(stationId);
+
+    public PlacedChest? FindNearestChest(float maxDistance = 4.5f)
+    {
+        var tree = GetTree();
+        if (tree == null) return null;
+        PlacedChest? best = null;
+        float bestDist = maxDistance;
+        foreach (var node in tree.GetNodesInGroup("placed_chest"))
+        {
+            if (node is PlacedChest ch && GodotObject.IsInstanceValid(ch))
+            {
+                float d = ch.GlobalPosition.DistanceTo(GlobalPosition);
+                if (d <= bestDist)
+                {
+                    bestDist = d;
+                    best = ch;
+                }
+            }
+        }
+        return best;
+    }
+
+    public entities.npcs.Npc? FindNearestNpc(float maxDistance = 6.5f)
+    {
+        var tree = GetTree();
+        if (tree == null) return null;
+        entities.npcs.Npc? best = null;
+        float bestDist = maxDistance;
+        foreach (var node in tree.GetNodesInGroup("npc"))
+        {
+            if (node is entities.npcs.Npc npc && GodotObject.IsInstanceValid(npc) && !npc.IsDead)
+            {
+                float d = npc.GlobalPosition.DistanceTo(GlobalPosition);
+                if (d <= bestDist)
+                {
+                    bestDist = d;
+                    best = npc;
+                }
+            }
+        }
+        return best;
+    }
+
+    public bool BuyItem(string itemId, long copperPrice)
+    {
+        if (!Inventory.SpendCopperValue(copperPrice)) return false;
+        Inventory.AddItem(itemId, 1);
+        return true;
+    }
+
+    public bool HealAtNurse()
+    {
+        if (Health >= EffectiveMaxHealth) return false;
+        long cost = Math.Max(50, (EffectiveMaxHealth - Health) * 2L);
+        if (Inventory.GetTotalCopperValue() >= cost)
+            Inventory.SpendCopperValue(cost);
+        Health = EffectiveMaxHealth;
+        return true;
+    }
+
+    public long TotalCopperCoins => Inventory.GetTotalCopperValue();
+
+    public void SelectHotbarSlot(int index) => Inventory.SelectedIndex = index;
+
+    public bool SelectItemById(string itemId)
+    {
+        for (int i = 0; i < Inventory.HotbarSize; i++)
+        {
+            if (Inventory.Main[i]?.ItemId == itemId)
+            {
+                Inventory.SelectedIndex = i;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public int CountInventoryItem(string itemId) => Inventory.CountItem(itemId);
+
+    public bool CraftItem(string resultItemId) => CraftingSystem.TryCraftById(Inventory, resultItemId);
+
+    public void GiveItem(string itemId, int amount) => Inventory.AddItem(itemId, amount);
+
+    public void UseSelectedItem() => PerformAttack();
+
+    private bool ConsumeArrow()
+    {
+        for (int i = 0; i < Inventory.Ammo.Length; i++)
+        {
+            var stack = Inventory.Ammo[i];
+            if (!stack.IsEmpty && stack.ItemId == "WoodenArrow")
+            {
+                stack.Amount--;
+                if (stack.Amount <= 0) Inventory.Ammo[i] = ItemStack.Empty;
+                return true;
+            }
+        }
+        return Inventory.ConsumeItem("WoodenArrow", 1);
+    }
+
+    private bool TryFireBow(int bowDamage)
+    {
+        if (_camera3D == null || _main == null) return false;
+        if (!ConsumeArrow()) return false;
+
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        var arrow = new ArrowProjectile
+        {
+            Position = _camera3D.GlobalPosition + forward * 0.8f,
+            Velocity = forward * 26.0f,
+            Damage = bowDamage + 5, // WoodenArrow adds +5 vanilla ranged damage
+            OwnerPlayer = this,
+        };
+        _main.AddChild(arrow);
+        return true;
+    }
+
+    /// <summary>Vanilla Terraria H-key Quick Heal: consumes a healing potion from inventory.</summary>
+    public bool QuickHeal()
+    {
+        if (Health >= EffectiveMaxHealth) return false;
+        if (!Inventory.ConsumeItem("LesserHealingPotion", 1)) return false;
+        Health = Math.Min(EffectiveMaxHealth, Health + 50);
+        return true;
     }
 
     // ── Inventory & Equipment ─────────────────────────────────────────
@@ -163,21 +597,251 @@ public partial class Player : CharacterBody3D, IDamageable
     public override void _Ready()
     {
         base._Ready();
-        _camera3D.Current = false;
+        _camera3D.Current = true;
+        _camera3D.Position = Vector3.Up * 0.55f;
+        _camera3D.RotationDegrees = new Vector3(-12, 0, 0);
+        SetupHeldItemViewModel();
+        RefreshAppearance();
+    }
+
+    private void SetupHeldItemViewModel()
+    {
+        if (_camera3D == null) return;
+        _heldItemMat = new StandardMaterial3D
+        {
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+            Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+            AlphaScissorThreshold = 0.5f,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            NoDepthTest = true,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        };
+        _heldItemMesh = new MeshInstance3D
+        {
+            Name = "HeldItemViewModel",
+            Mesh = new QuadMesh { Size = new Vector2(0.36f, 0.36f) },
+            MaterialOverride = _heldItemMat,
+            Position = new Vector3(0.34f, -0.24f, -0.58f),
+            RotationDegrees = new Vector3(0f, -18f, -12f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Visible = false,
+        };
+        _camera3D.AddChild(_heldItemMesh);
+
+        _handTorchLight = new OmniLight3D
+        {
+            Name = "HandTorchLight",
+            Position = new Vector3(0f, 0.4f, 0f),
+            LightColor = new Color(1f, 0.72f, 0.36f),
+            LightEnergy = 2.2f,
+            OmniRange = 8.5f,
+            Visible = false,
+        };
+        AddChild(_handTorchLight);
+    }
+
+    private void UpdateHeldItemVisual(float delta)
+    {
+        if (_heldItemMesh == null || _heldItemMat == null) return;
+
+        var selected = Inventory.SelectedItem;
+        string itemId = (selected != null && !selected.IsEmpty && !string.IsNullOrEmpty(selected.ItemId))
+            ? selected.ItemId
+            : string.Empty;
+
+        if (itemId != _lastHeldItemId)
+        {
+            _lastHeldItemId = itemId;
+            var tex = !string.IsNullOrEmpty(itemId) ? ItemArt.Icon(itemId) : null;
+            _heldItemMat.AlbedoTexture = tex;
+            _heldItemMesh.Visible = !ThirdPersonView && tex != null;
+            if (_handTorchLight != null)
+                _handTorchLight.Visible = itemId == "Torch";
+        }
+        else if (ThirdPersonView && _heldItemMesh.Visible)
+        {
+            _heldItemMesh.Visible = false;
+        }
+        else if (!ThirdPersonView && _heldItemMat.AlbedoTexture != null && !_heldItemMesh.Visible)
+        {
+            _heldItemMesh.Visible = true;
+        }
+
+        if (_swingTimer > 0f)
+        {
+            _swingTimer = MathF.Max(0f, _swingTimer - delta);
+            float t = 1f - (_swingTimer / SwingDuration);
+            float arc = Mathf.Sin(t * Mathf.Pi);
+            _heldItemMesh.Position = new Vector3(0.34f - arc * 0.14f, -0.24f - arc * 0.08f, -0.58f - arc * 0.16f);
+            _heldItemMesh.RotationDegrees = new Vector3(-arc * 55f, -18f + arc * 22f, -12f + arc * 65f);
+        }
+        else
+        {
+            _heldItemMesh.Position = new Vector3(0.34f, -0.24f, -0.58f);
+            _heldItemMesh.RotationDegrees = new Vector3(0f, -18f, -12f);
+        }
+    }
+
+    public bool ThirdPersonView { get; private set; }
+
+    public void ToggleCameraView() => SetThirdPersonView(!ThirdPersonView);
+
+    public void SetThirdPersonView(bool thirdPerson)
+    {
+        ThirdPersonView = thirdPerson;
+        var model = GetNodeOrNull<Node3D>("PlayerModel");
+        if (model != null)
+            model.Visible = thirdPerson;
+        if (_camera3D != null)
+        {
+            _camera3D.Position = thirdPerson ? new Vector3(0f, 1.35f, 3.4f) : Vector3.Up * 0.55f;
+            _camera3D.RotationDegrees = new Vector3(thirdPerson ? -14f : -12f, 0f, 0f);
+        }
+        if (thirdPerson)
+            RefreshAppearance();
+    }
+
+    public bool EquipSelectedArmor(string armorId)
+    {
+        ItemStack previous;
+        if (armorId.Contains("Helmet", StringComparison.OrdinalIgnoreCase))
+        {
+            previous = Equipment.HeadArmor;
+            Equipment.HeadArmor = new ItemStack(armorId, 1);
+        }
+        else if (armorId.Contains("Breastplate", StringComparison.OrdinalIgnoreCase)
+            || armorId.Contains("Chainmail", StringComparison.OrdinalIgnoreCase))
+        {
+            previous = Equipment.BodyArmor;
+            Equipment.BodyArmor = new ItemStack(armorId, 1);
+        }
+        else if (armorId.Contains("Greaves", StringComparison.OrdinalIgnoreCase))
+        {
+            previous = Equipment.LegsArmor;
+            Equipment.LegsArmor = new ItemStack(armorId, 1);
+        }
+        else
+        {
+            return false;
+        }
+
+        if (Inventory.SelectedItem?.ItemId == armorId)
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+        else
+            Inventory.ConsumeItem(armorId, 1);
+        if (!previous.IsEmpty && !string.IsNullOrEmpty(previous.ItemId))
+            Inventory.AddItem(previous.ItemId, previous.Amount);
+        RefreshAppearance();
+        return true;
+    }
+
+    public bool EquipAccessory(string accessoryId)
+    {
+        if (string.IsNullOrEmpty(accessoryId) || !ItemRegistry.Exists(accessoryId)) return false;
+        if (ItemRegistry.Get(accessoryId).Category != ItemCategory.Accessory) return false;
+        if (Equipment.HasAccessory(accessoryId)) return false;
+
+        int targetSlot = -1;
+        for (int i = 0; i < Equipment.Accessories.Length; i++)
+        {
+            if (Equipment.Accessories[i].IsEmpty)
+            {
+                targetSlot = i;
+                break;
+            }
+        }
+        if (targetSlot < 0) targetSlot = 0;
+
+        var previous = Equipment.Accessories[targetSlot];
+        Equipment.Accessories[targetSlot] = new ItemStack(accessoryId, 1);
+
+        if (Inventory.SelectedItem?.ItemId == accessoryId)
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+        else
+            Inventory.ConsumeItem(accessoryId, 1);
+
+        if (!previous.IsEmpty && !string.IsNullOrEmpty(previous.ItemId))
+            Inventory.AddItem(previous.ItemId, previous.Amount);
+        return true;
+    }
+
+    public void RefreshAppearance()
+    {
+        PlayerAppearance.ApplyEquipment(GetNodeOrNull<Node3D>("PlayerModel"), Equipment);
+    }
+
+    public void PrepareSpawn()
+    {
+        Enable = false;
+        Velocity = Vector3.Zero;
+        int surface = BiomeDetector.GetSurfaceHeight(0, 0);
+        GlobalPosition = _main.Terrain.ToGlobal(new Vector3(0.5f, surface + 1, 0.5f)) + Vector3.Up * 1.5f;
     }
 
     public void StartRunning()
     {
-        Enable = true;
-        _camera3D.Current = true;
+        // Voxel data arrives before its physics mesh. Keep the viewer near the
+        // surface while the first collision shape is being built.
+        if (!Enable && TestMove(GlobalTransform, Vector3.Down * 4))
+            Enable = true;
     }
 
     public override void _Process(double delta)
     {
         base._Process(delta);
+        float dt = (float)delta;
+        if (Enable) SessionSeconds += delta;
         Buffs.Process(delta, this);
         if (_invincibilityTimer > 0)
-            _invincibilityTimer -= (float)delta;
+            _invincibilityTimer -= dt;
+
+        // Band of Regeneration (+1 HP/s) & vanilla passive Mana regen
+        if (Enable && !IsDead)
+        {
+            if (Health < EffectiveMaxHealth)
+            {
+                float hpInterval = Equipment.HasAccessory("BandOfRegeneration") ? 1.0f : 4.5f;
+                _hpRegenTimer += dt;
+                if (_hpRegenTimer >= hpInterval)
+                {
+                    _hpRegenTimer = 0f;
+                    Health = Math.Min(EffectiveMaxHealth, Health + 1);
+                }
+            }
+            if (Mana < EffectiveMaxMana)
+            {
+                _manaRegenTimer += dt;
+                if (_manaRegenTimer >= 0.45f)
+                {
+                    _manaRegenTimer = 0f;
+                    Mana = Math.Min(EffectiveMaxMana, Mana + 1);
+                }
+            }
+        }
+
+        UpdateHeldItemVisual(dt);
+        UpdateThirdPersonWalkAnim(dt);
+    }
+
+    private void UpdateThirdPersonWalkAnim(float delta)
+    {
+        if (!ThirdPersonView) return;
+        bool moving = (Velocity.X * Velocity.X + Velocity.Z * Velocity.Z) > 0.1f;
+        int frame = 0;
+        if (moving)
+        {
+            _walkAnimClock += delta * 14f;
+            frame = PlayerAppearance.GetWalkFrame(_walkAnimClock);
+        }
+        else
+        {
+            _walkAnimClock = 0f;
+        }
+        if (frame != _lastWalkFrame)
+        {
+            _lastWalkFrame = frame;
+            PlayerAppearance.ApplyEquipment(GetNodeOrNull<Node3D>("PlayerModel"), Equipment, frame);
+        }
     }
 
     public override void _PhysicsProcess(double delta)
@@ -234,6 +898,8 @@ public partial class Player : CharacterBody3D, IDamageable
                 case Key.Key8: Inventory.SelectedIndex = 7; break;
                 case Key.Key9: Inventory.SelectedIndex = 8; break;
                 case Key.Key0: Inventory.SelectedIndex = 9; break;
+                case Key.V: if (!keyEvent.Echo) ToggleCameraView(); break;
+                case Key.H: if (!keyEvent.Echo) QuickHeal(); break;
             }
         }
     }
@@ -242,17 +908,50 @@ public partial class Player : CharacterBody3D, IDamageable
     private void Move(double delta)
     {
         Vector3 velocity = Velocity;
+        bool onFloor = IsOnFloor();
 
-        // Add the gravity.
-        if (!IsOnFloor())
+        if (onFloor)
         {
+            // Classic Terraria fall damage (> 25 blocks = 12.5m fall distance)
+            if (_wasAirborne)
+            {
+                float fallBlocks = (_fallStartY - GlobalPosition.Y) / Constants.BlockSize;
+                if (fallBlocks > 25f)
+                {
+                    int fallDmg = Mathf.RoundToInt((fallBlocks - 25f) * 10f);
+                    TakeDamage(fallDmg, Vector3.Zero, 0f, DamageType.Fall);
+                }
+            }
+            _wasAirborne = false;
+            _canDoubleJump = Equipment.HasAccessory("CloudInABottle");
+        }
+        else
+        {
+            if (!_wasAirborne)
+            {
+                _wasAirborne = true;
+                _fallStartY = GlobalPosition.Y;
+            }
+            else if (GlobalPosition.Y > _fallStartY)
+            {
+                _fallStartY = GlobalPosition.Y;
+            }
             velocity += GetGravity() * (float)delta;
         }
 
-        // Handle Jump.
-        if (Input.IsActionJustPressed("jump") && IsOnFloor())
+        // Handle Jump & Cloud in a Bottle Double-Jump
+        if (Input.IsActionJustPressed("jump"))
         {
-            velocity.Y = JumpVelocity;
+            if (onFloor)
+            {
+                velocity.Y = JumpVelocity;
+            }
+            else if (_canDoubleJump && Equipment.HasAccessory("CloudInABottle"))
+            {
+                _canDoubleJump = false;
+                velocity.Y = JumpVelocity * 0.92f;
+                _fallStartY = GlobalPosition.Y; // Cloud jump resets fall distance!
+            }
         }
 
         Vector2 inputDir = Input.GetVector("move_left", "move_right", "move_forward", "move_back");
@@ -295,12 +994,20 @@ public class PlrBuffData
 public class PlrData(string name)
 {
     public string Name { get; set; } = name;
-    public Vector3 Position = Vector3.Zero;
-    public int Health = 100;
-    public int HealthMax = 100;
-    public int Mana = 20;
-    public int ManaMax = 20;
+    public int Version { get; set; }
+
+    public static PlrItemData[] StarterItems() =>
+    [
+        new() { Id = "CopperShortsword", Amount = 1 },
+        new() { Id = "CopperPickaxe", Amount = 1 },
+        new() { Id = "CopperAxe", Amount = 1 }
+    ];
+    public int Health { get; set; } = 100;
+    public int HealthMax { get; set; } = 100;
+    public int Mana { get; set; } = 20;
+    public int ManaMax { get; set; } = 20;
     public string Difficulty { get; set; } = "Classic";
+    public bool IsFavorite { get; set; }
     public long PlayTimeSeconds { get; set; } = 0;
     public string CreatedAt { get; set; } = DateTime.Now.ToString("o");
 
@@ -332,12 +1039,15 @@ public class PlrFile
     public const string PlrDir = "user://Players";
 
     /// <summary>Create a new player save file.</summary>
-    public void CreatePlayer(string name)
+    public void CreatePlayer(string name, string difficulty = "Classic")
     {
-        var plrDir = ProjectSettings.GlobalizePath(PlrDir);
-        Directory.CreateDirectory(plrDir);
-        var data = new PlrData(name);
-        WriteFile(name, data);
+        var data = new PlrData(name)
+        {
+            Version = 1,
+            Difficulty = difficulty,
+            MainInventory = PlrData.StarterItems(),
+        };
+        SaveFiles.Write(GetFilePath(name), data, overwrite: false);
     }
 
     /// <summary>Save the player's current state (including inventory + equipment).</summary>
@@ -345,7 +1055,10 @@ public class PlrFile
     {
         var data = new PlrData(name)
         {
-            Position = player.Position,
+            Version = 1,
+            CreatedAt = player.Profile.CreatedAt,
+            Difficulty = player.Profile.Difficulty,
+            PlayTimeSeconds = player.Profile.PlayTimeSeconds + (long)player.SessionSeconds,
             Health = player.Health,
             HealthMax = player.HealthMax,
             Mana = player.Mana,
@@ -367,7 +1080,7 @@ public class PlrFile
             Hook = SerializeSlot(player.Equipment.Hook),
             ActiveBuffs = SerializeBuffs(player.Buffs),
         };
-        WriteFile(name, data);
+        SaveFiles.Write(GetFilePath(name), data);
     }
 
     public void OpenPlayer(string name, Player player)
@@ -381,16 +1094,31 @@ public class PlrFile
         var filePath = GetFilePath(name);
         using var f = File.OpenRead(filePath);
         var data = JsonSerializer.Deserialize<PlrData>(f);
-        if (data == null) return;
+        if (data == null || data.Name != name) throw new InvalidDataException("Invalid character file.");
+        Apply(player, data);
+    }
 
-        player.Position = data.Position;
+    public static void NewGuest(Player player) =>
+        Apply(player, new PlrData("guest") { Version = 1, MainInventory = PlrData.StarterItems() });
+
+    private static void Apply(Player player, PlrData data)
+    {
+        player.Profile = data;
         player.PlayerName = data.Name;
+        player.HealthMax = Math.Max(1, data.HealthMax);
+        player.ManaMax = Math.Max(0, data.ManaMax);
+        player.Health = Math.Clamp(data.Health, 1, player.HealthMax);
+        player.Mana = Math.Clamp(data.Mana, 0, player.ManaMax);
+        // Only migrate the old, uninitialized saves. A deliberately emptied
+        // inventory must stay empty on the next launch.
+        if (data.Version == 0 && data.MainInventory is not { Length: > 0 })
+            data.MainInventory = PlrData.StarterItems();
 
         // Restore inventory
         DeserializeInto(data.MainInventory, player.Inventory.Main);
         DeserializeInto(data.CoinSlots, player.Inventory.Coins);
         DeserializeInto(data.AmmoSlots, player.Inventory.Ammo);
-        player.Inventory.SelectedIndex = data.SelectedIndex;
+        player.Inventory.SelectedIndex = Math.Clamp(data.SelectedIndex, 0, Inventory.HotbarSize - 1);
 
         // Restore equipment
         DeserializeInto(data.HeadArmor, player.Equipment.HeadArmor);
@@ -423,7 +1151,8 @@ public class PlrFile
             {
                 var json = File.ReadAllText(filePath);
                 var data = JsonSerializer.Deserialize<PlrData>(json);
-                if (data != null)
+                if (data != null && SaveFiles.ValidName(data.Name)
+                    && Path.GetFileNameWithoutExtension(filePath) == data.Name)
                     result.Add(data);
             }
             catch
@@ -450,17 +1179,7 @@ public class PlrFile
 
     // ── Serialization helpers ─────────────────────────────────────
 
-    private static string GetFilePath(string name)
-    {
-        return ProjectSettings.GlobalizePath(PlrDir).PathJoin(name + ".plr");
-    }
-
-    private static void WriteFile(string name, PlrData data)
-    {
-        var filePath = GetFilePath(name);
-        var json = JsonSerializer.SerializeToUtf8Bytes(data);
-        File.WriteAllBytes(filePath, json);
-    }
+    public static string GetFilePath(string name) => SaveFiles.PathFor(PlrDir, name, ".plr");
 
     private static PlrItemData? SerializeSlot(ItemStack? stack)
     {
@@ -470,13 +1189,8 @@ public class PlrFile
 
     private static PlrItemData[] SerializeSlots(ItemStack[] slots)
     {
-        var result = new List<PlrItemData>();
-        foreach (var slot in slots)
-        {
-            if (!slot.IsEmpty)
-                result.Add(new PlrItemData { Id = slot.ItemId!, Amount = slot.Amount });
-        }
-        return result.ToArray();
+        // Retain holes in hotbar, equipment, ammo and coin arrays.
+        return slots.Select(slot => SerializeSlot(slot) ?? new PlrItemData()).ToArray();
     }
 
     private static void DeserializeInto(PlrItemData[]? source, ItemStack[] target)

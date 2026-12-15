@@ -65,6 +65,14 @@ public class Inventory
         if (amount <= 0) return 0;
         if (!ItemRegistry.Exists(itemId)) return amount;
 
+        // Route currency coins directly into the 4 dedicated Coins slots with vanilla auto-upgrade!
+        int coinVal = CoinCopperValue(itemId);
+        if (coinVal > 0)
+        {
+            SetTotalCopperValue(GetTotalCopperValue() + (long)coinVal * amount);
+            return 0;
+        }
+
         int remaining = amount;
 
         // 1. Try merging into existing stacks of the same type
@@ -100,7 +108,7 @@ public class Inventory
     /// <summary>Remove items from a specific slot.</summary>
     public void RemoveItem(int slotIndex, int amount)
     {
-        if (slotIndex < 0 || slotIndex >= MainSlots) return;
+        if (amount <= 0 || slotIndex < 0 || slotIndex >= MainSlots) return;
         var stack = Main[slotIndex];
         if (stack.IsEmpty) return;
 
@@ -112,18 +120,13 @@ public class Inventory
     /// <summary>Swap or merge the contents of two main inventory slots.</summary>
     public void SwapSlots(int from, int to)
     {
-        if (from < 0 || from >= MainSlots || to < 0 || to >= MainSlots) return;
+        if (from == to || from < 0 || from >= MainSlots || to < 0 || to >= MainSlots) return;
 
         var a = Main[from];
         var b = Main[to];
 
         // If stacks can merge, merge instead of swapping
-        if (a.CanMerge(b))
-        {
-            a.Merge(b);
-            return;
-        }
-        if (b.CanMerge(a))
+        if (!a.IsEmpty && !b.IsEmpty && a.ItemId == b.ItemId && b.Amount < b.MaxStack)
         {
             b.Merge(a);
             return;
@@ -155,5 +158,107 @@ public class Inventory
                 total += stack.Amount;
         }
         return total;
+    }
+
+    /// <summary>Consume <paramref name="amount"/> of <paramref name="itemId"/> across main slots.</summary>
+    public bool ConsumeItem(string itemId, int amount)
+    {
+        if (amount <= 0) return true;
+        if (CountItem(itemId) < amount) return false;
+
+        int remaining = amount;
+        for (int i = 0; i < Main.Length && remaining > 0; i++)
+        {
+            if (Main[i].IsEmpty || Main[i].ItemId != itemId) continue;
+            int take = System.Math.Min(remaining, Main[i].Amount);
+            RemoveItem(i, take);
+            remaining -= take;
+        }
+        return true;
+    }
+
+    public static int CoinCopperValue(string? itemId) => itemId switch
+    {
+        "CopperCoin" => 1,
+        "SilverCoin" => 100,
+        "GoldCoin" => 10_000,
+        "PlatinumCoin" => 1_000_000,
+        _ => 0,
+    };
+
+    public long GetTotalCopperValue()
+    {
+        long total = 0;
+        foreach (var s in Coins)
+            if (!s.IsEmpty) total += (long)CoinCopperValue(s.ItemId) * s.Amount;
+        foreach (var s in Main)
+            if (!s.IsEmpty) total += (long)CoinCopperValue(s.ItemId) * s.Amount;
+        return total;
+    }
+
+    public void SetTotalCopperValue(long totalCopper)
+    {
+        // Clear any stray coins from Main so Coins[] is the single canonical purse
+        for (int i = 0; i < Main.Length; i++)
+            if (!Main[i].IsEmpty && CoinCopperValue(Main[i].ItemId) > 0)
+                Main[i] = ItemStack.Empty;
+
+        long rem = Math.Max(0, totalCopper);
+        int plat = (int)(rem / 1_000_000); rem %= 1_000_000;
+        int gold = (int)(rem / 10_000); rem %= 10_000;
+        int silv = (int)(rem / 100); rem %= 100;
+        int copp = (int)rem;
+
+        Coins[0] = copp > 0 ? new ItemStack("CopperCoin", copp) : ItemStack.Empty;
+        Coins[1] = silv > 0 ? new ItemStack("SilverCoin", silv) : ItemStack.Empty;
+        Coins[2] = gold > 0 ? new ItemStack("GoldCoin", gold) : ItemStack.Empty;
+        Coins[3] = plat > 0 ? new ItemStack("PlatinumCoin", plat) : ItemStack.Empty;
+    }
+
+    public bool SpendCopperValue(long copperCost)
+    {
+        long total = GetTotalCopperValue();
+        if (total < copperCost) return false;
+        SetTotalCopperValue(total - copperCost);
+        return true;
+    }
+
+    /// <summary>Vanilla Terraria Sort Inventory: merges stacks and sorts storage slots (10..49) by category &amp; ID.</summary>
+    public void SortStorage()
+    {
+        var merged = new System.Collections.Generic.List<ItemStack>();
+        for (int i = HotbarSize; i < MainSlots; i++)
+        {
+            var s = Main[i];
+            if (s.IsEmpty || string.IsNullOrEmpty(s.ItemId)) continue;
+            int remaining = s.Amount;
+            int maxStack = ItemRegistry.Get(s.ItemId).MaxStack;
+            foreach (var existing in merged)
+            {
+                if (existing.ItemId == s.ItemId && existing.Amount < maxStack)
+                {
+                    int add = Math.Min(remaining, maxStack - existing.Amount);
+                    existing.Amount += add;
+                    remaining -= add;
+                    if (remaining <= 0) break;
+                }
+            }
+            if (remaining > 0)
+                merged.Add(new ItemStack(s.ItemId, remaining));
+        }
+
+        merged.Sort((a, b) =>
+        {
+            var ca = ItemRegistry.Get(a.ItemId!).Category;
+            var cb = ItemRegistry.Get(b.ItemId!).Category;
+            int cmp = ca.CompareTo(cb);
+            return cmp != 0 ? cmp : string.Compare(a.ItemId, b.ItemId, StringComparison.Ordinal);
+        });
+
+        for (int i = HotbarSize; i < MainSlots; i++)
+        {
+            int idx = i - HotbarSize;
+            Main[i] = idx < merged.Count ? merged[idx] : ItemStack.Empty;
+        }
     }
 }

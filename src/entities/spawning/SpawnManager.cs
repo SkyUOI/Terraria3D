@@ -109,71 +109,28 @@ public partial class SpawnManager : Node3D
 
     private void AttemptSpawn()
     {
+        if (!Player.Enable || Player.IsDead) return;
+        var voxel = (Vector3I)Terrain.ToLocal(Target.GlobalPosition).Floor();
+        using var tool = Terrain.GetVoxelTool();
+        tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
+        var biome = BiomeDetector.GetBiome(voxel, tool);
+        int height = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
+        var depth = BiomeDetector.GetDepthLayer(voxel.Y, height);
+        var pool = SpawnTables.GetPool(biome, Main.IsNight, (int)depth);
+
         for (int attempt = 0; attempt < MaxSpawnAttempts; attempt++)
         {
-            Vector3 spawnPos = PickSpawnPosition();
-            if (!IsValidSpawnPosition(spawnPos)) continue;
-
-            // Convert world position to voxel coordinates
-            // VoxelTerrain scale = 0.1, BlockSize = 0.5 → voxel = world / 0.05
-            float scale = Constants.BlockSize * 0.1f;
-            var voxelCenter = new Vector3I(
-                (int)(Target.GlobalPosition.X / scale),
-                (int)(Target.GlobalPosition.Y / scale),
-                (int)(Target.GlobalPosition.Z / scale)
-            );
-
-            // Block-counting biome detection (Terraria-style)
-            var voxelTool = Terrain.GetVoxelTool();
-            voxelTool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
-            var biome = BiomeDetector.GetBiome(voxelCenter, voxelTool);
-
-            // Depth layer from noise-based surface height (cheap approximation)
-            int surfaceHeight = BiomeDetector.GetSurfaceHeight(
-                Target.GlobalPosition.X, Target.GlobalPosition.Z);
-            var depthLayer = BiomeDetector.GetDepthLayer(voxelCenter.Y, surfaceHeight);
-
-            var pool = SpawnTables.GetPool(
-                biome, Main.IsNight, (int)depthLayer);
             string typeId = SpawnTables.PickRandom(pool);
-
             if (!CanSpawnType(typeId)) continue;
-
-            SpawnEntity(typeId, spawnPos);
+            float angle = (float)GD.RandRange(0, Mathf.Tau);
+            float distance = (float)GD.RandRange(SafeZoneRadius, SpawnHorizontalRange);
+            var center = Target.GlobalPosition + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * distance;
+            var hit = tool.Raycast(center + Vector3.Up * SpawnVerticalRange, Vector3.Down, 2 * SpawnVerticalRange);
+            if (hit == null) continue;
+            var pos = Terrain.ToGlobal((Vector3)hit.Position + new Vector3(0.5f, 1, 0.5f));
+            SpawnEntity(typeId, pos + Vector3.Up * (EntityRegistry.Get(typeId).IsFlying ? 3 : 0.6f));
             break;
         }
-    }
-
-    private Vector3 PickSpawnPosition()
-    {
-        float angle = (float)GD.RandRange(0, Mathf.Pi * 2);
-        float dist = SafeZoneRadius + (float)GD.RandRange(0, SpawnHorizontalRange - SafeZoneRadius);
-        float x = Target.GlobalPosition.X + Mathf.Cos(angle) * dist;
-        float z = Target.GlobalPosition.Z + Mathf.Sin(angle) * dist;
-
-        float yOffset = (float)GD.RandRange(-SpawnVerticalRange, SpawnVerticalRange);
-        float y = Target.GlobalPosition.Y + yOffset;
-
-        return new Vector3(x, y, z);
-    }
-
-    private bool IsValidSpawnPosition(Vector3 pos)
-    {
-        if (Target == null) return false;
-
-        if (pos.DistanceTo(Target.GlobalPosition) < SafeZoneRadius)
-            return false;
-
-        var spaceState = GetWorld3D().DirectSpaceState;
-        var query = new PhysicsRayQueryParameters3D
-        {
-            From = pos + Vector3.Up * 10f,
-            To = pos + Vector3.Down * 10f,
-            CollisionMask = 1,
-        };
-        var result = spaceState.IntersectRay(query);
-
-        return result.Count > 0;
     }
 
     private bool CanSpawnType(string typeId)
@@ -190,24 +147,25 @@ public partial class SpawnManager : Node3D
         return count < data.MaxSpawnCount;
     }
 
+    public void SpawnMinion(string typeId, Vector3 position)
+    {
+        if (_activeEntities.Count < MaxSpawns + 6)
+            SpawnEntity(typeId, position);
+    }
+
     private void SpawnEntity(string typeId, Vector3 position)
     {
-        string scenePath = $"res://src/entities/enemies/{typeId}.tscn";
-        PackedScene scene;
-        try
+        string snake = typeId.ToSnakeCase();
+        string path = $"res://src/entities/enemies/{snake}.tscn";
+        if (!ResourceLoader.Exists(path))
         {
-            scene = GD.Load<PackedScene>(scenePath);
+            string npcPath = $"res://src/entities/npcs/{snake}.tscn";
+            path = ResourceLoader.Exists(npcPath) ? npcPath : "res://src/entities/enemies/green_slime.tscn";
         }
-        catch
-        {
-            GD.PushError($"[SpawnManager] Cannot load scene: {scenePath}");
-            return;
-        }
-
-        var instance = scene.Instantiate<Entity>();
+        var instance = GD.Load<PackedScene>(path).Instantiate<Entity>();
         instance.TypeId = typeId;
-        instance.GlobalPosition = position;
-        instance.GlobalRotation = new Vector3(0, (float)GD.RandRange(0, Mathf.Pi * 2), 0);
+        instance.Position = Main.Entities.ToLocal(position);
+        instance.Rotation = new Vector3(0, (float)GD.RandRange(0, Mathf.Tau), 0);
 
         // Wire drop system
         instance.DroppedItemScene = DroppedItemScene;
@@ -225,5 +183,70 @@ public partial class SpawnManager : Node3D
         HookManager.Fire("OnSpawn", instance);
 
         GD.Print($"[SpawnManager] Spawned {typeId} at {position}");
+    }
+
+    /// <summary>Spawn a friendly town NPC (e.g. Guide, Merchant, Nurse) near the world spawn surface.</summary>
+    public void SpawnNpcNearSpawn(string typeId, int voxelOffsetX = 6, int voxelOffsetZ = -6)
+    {
+        if (EntitiesContainer == null || Terrain == null || !CanSpawnType(typeId))
+            return;
+        int surface = BiomeDetector.GetSurfaceHeight(voxelOffsetX, voxelOffsetZ);
+        Vector3 worldPos = Terrain.ToGlobal(new Vector3(voxelOffsetX + 0.5f, surface + 1, voxelOffsetZ + 0.5f)) + Vector3.Up * 1.1f;
+        SpawnEntity(typeId, worldPos);
+    }
+
+    /// <summary>Summon a boss (e.g. EyeOfCthulhu, KingSlime, Skeletron) above and in front of the player.</summary>
+    public entities.bosses.Boss? SpawnBossNearPlayer(string typeId)
+    {
+        if (EntitiesContainer == null || Player == null)
+            return null;
+
+        string snake = typeId.ToSnakeCase();
+        string path = $"res://src/entities/bosses/{snake}.tscn";
+        if (!ResourceLoader.Exists(path))
+            return null;
+
+        var boss = GD.Load<PackedScene>(path).Instantiate<entities.bosses.Boss>();
+        boss.TypeId = typeId;
+        if (typeId == "EyeOfCthulhu")
+        {
+            boss.Phases =
+            [
+                new entities.bosses.BossPhase("Phase 1 - Watching", 1.0f, 1.0f, 1),
+                new entities.bosses.BossPhase("Phase 2 - Enraged", 0.5f, 1.5f, 2),
+            ];
+        }
+        else if (typeId == "KingSlime")
+        {
+            boss.Phases =
+            [
+                new entities.bosses.BossPhase("Phase 1 - Royal Hop", 1.0f, 1.0f, 1),
+                new entities.bosses.BossPhase("Phase 2 - Shrinking Fury", 0.5f, 1.35f, 1),
+            ];
+        }
+        else if (typeId == "Skeletron")
+        {
+            boss.Phases =
+            [
+                new entities.bosses.BossPhase("Phase 1 - Cursed Hands", 1.0f, 1.0f, 1),
+                new entities.bosses.BossPhase("Phase 2 - Spinning Skull", 0.5f, 1.45f, 2),
+            ];
+        }
+
+        Vector3 spawnPos = Player.GlobalPosition + (typeId == "KingSlime"
+            ? new Vector3(0f, 3f, -8f)
+            : new Vector3(0f, 6f, -12f));
+        boss.Position = Main.Entities.ToLocal(spawnPos);
+        boss.DroppedItemScene = DroppedItemScene;
+        boss.DropParent = (Node3D)EntitiesContainer;
+        boss.Player = Player;
+        if (boss.Loot != null)
+            boss.Loot.LootTable = LootComponent.GetDefaultTable(typeId);
+
+        EntitiesContainer.AddChild(boss);
+        _activeEntities.Add(boss);
+        HookManager.Fire("OnSpawn", boss);
+        GD.Print($"[SpawnManager] Summoned Boss {typeId} at {spawnPos}");
+        return boss;
     }
 }

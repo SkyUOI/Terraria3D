@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://dk5t4wr6ae73h"
+path="res://.godot/imported/37 Martian Madness.wav-f6d30a96e4bc6b27e7fbeaee37ccf060.sample"
+
+[deps]
+
+source_file="res://vanilla-resource/37 Martian Madness.wav"
+dest_files=["res://.godot/imported/37 Martian Madness.wav-f6d30a96e4bc6b27e7fbeaee37ccf060.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

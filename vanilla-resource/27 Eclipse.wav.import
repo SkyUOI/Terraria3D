@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://bqa6r6st2tt2n"
+path="res://.godot/imported/27 Eclipse.wav-04122b68d1d6b4695dbb045497ebbbcb.sample"
+
+[deps]
+
+source_file="res://vanilla-resource/27 Eclipse.wav"
+dest_files=["res://.godot/imported/27 Eclipse.wav-04122b68d1d6b4695dbb045497ebbbcb.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

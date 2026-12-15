@@ -9,6 +9,7 @@ public partial class UIManager : Node
     {
         Main,
         PlayerChoose,
+        WorldChoose,
         Settings,
         Credits,
         Multiplayer,

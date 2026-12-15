@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://bi3xwmef7y44d"
+path="res://.godot/imported/88 Unknown.wav-6abb846df47bd4a0d3ec17ed71766f65.sample"
+
+[deps]
+
+source_file="res://vanilla-resource/88 Unknown.wav"
+dest_files=["res://.godot/imported/88 Unknown.wav-6abb846df47bd4a0d3ec17ed71766f65.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

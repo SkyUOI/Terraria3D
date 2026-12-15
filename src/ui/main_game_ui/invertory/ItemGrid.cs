@@ -3,102 +3,65 @@ using Terraria3D.items;
 
 public partial class ItemGrid : Control
 {
-    public bool AtTop { get; private set; }
-    Vector2I Index;
-    ItemStack? _boundStack;
-
-    [Export]
-    public TextureRect BackGround { get; set; }
-    [Export]
-    public TextureButton ItemIcon { get; set; }
-    [Export]
-    public Label Num { get; set; }
-    [Export]
-    public Label IndexShow { get; set; }
-
-    /// <summary>This grid's position in the inventory Main array (0–49).</summary>
+    public bool AtTop => SlotIndex < Terraria3D.Inventory.HotbarSize;
     public int SlotIndex { get; private set; }
 
-    /// <summary>Initialize grid position and slot index.</summary>
-    public void Init(bool Top, Vector2I index, int slotIndex)
-    {
-        AtTop = Top;
-        Index = index;
-        SlotIndex = slotIndex;
-    }
+    [Export] public TextureRect BackGround { get; set; }
+    [Export] public TextureButton ItemIcon { get; set; }
+    [Export] public Label Num { get; set; }
+    [Export] public Label IndexShow { get; set; }
+
+    private string? _itemId;
+    private bool _highlight;
+    private static readonly Color Highlight = new("ffd65c");
+
+    public void Init(int slotIndex) => SlotIndex = slotIndex;
 
     public override void _Ready()
     {
         Visible = AtTop;
-        if (AtTop)
-        {
-            var tmp = BackGround.Modulate;
-            tmp.A = 0.7f;
-            tmp.R += 0.5f;
-            tmp.G += 0.5f;
-            tmp.B += 0.5f;
-            BackGround.Modulate = tmp;
-            IndexShow.Text = (Index.Y % 10).ToString();
-        }
-        else
-        {
-            var tmp = Modulate;
-            tmp.A = 0.7f;
-            Modulate = tmp;
-        }
+        CustomMinimumSize = new Vector2(44, 44);
+        SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        MouseFilter = MouseFilterEnum.Stop;
+        ItemIcon.MouseFilter = BackGround.MouseFilter = MouseFilterEnum.Ignore;
+        ItemIcon.TextureFilter = TextureFilterEnum.Nearest;
+        ItemIcon.IgnoreTextureSize = true;
+        ItemIcon.StretchMode = TextureButton.StretchModeEnum.KeepAspectCentered;
+        ItemIcon.Position = new Vector2(6, 6);
+        ItemIcon.Size = new Vector2(32, 32);
+        Num.ZIndex = 1;
+        Num.AddThemeFontSizeOverride("font_size", 16);
+        IndexShow.AddThemeFontSizeOverride("font_size", 14);
+        IndexShow.Text = AtTop ? ((SlotIndex + 1) % 10).ToString() : "";
     }
 
-    public override void _Process(double delta)
+    public void Refresh(ItemStack stack)
     {
-        // Toggle full inventory visibility via Escape
-        if (Input.IsActionJustPressed("escape"))
+        var id = stack.IsEmpty ? null : stack.ItemId;
+        if (id != _itemId)
         {
-            if (!AtTop)
-            {
-                Visible = !Visible;
-            }
+            _itemId = id;
+            ItemIcon.TextureNormal = id == null ? null : ItemArt.Icon(id);
+            TooltipText = id == null ? "" : ItemArt.Name(id);
         }
+        ItemIcon.Visible = ItemIcon.TextureNormal != null;
+        Num.Text = stack.Amount > 1 ? stack.Amount.ToString() : "";
+        if (id != null && !ItemIcon.Visible)
+            Num.Text = ItemRegistry.Get(id).DisplayName.Left(3);
     }
 
-    /// <summary>Refresh this grid cell from an inventory slot's data.</summary>
-    public void Refresh(ItemStack? stack)
-    {
-        _boundStack = stack;
-
-        if (stack == null || stack.IsEmpty)
-        {
-            ItemIcon.Visible = false;
-            Num.Text = "";
-        }
-        else
-        {
-            ItemIcon.Visible = true;
-            // Show amount for stacks > 1; single items show no number
-            Num.Text = stack.Amount > 1 ? stack.Amount.ToString() : "";
-        }
-    }
-
-    /// <summary>Highlight or un-highlight this slot as the selected hotbar slot.</summary>
     public void SetSelected(bool selected)
     {
-        if (AtTop)
-        {
-            var tmp = BackGround.Modulate;
-            if (selected)
-            {
-                tmp.R = 1.2f;
-                tmp.G = 1.2f;
-                tmp.B = 0.8f;
-                tmp.A = 1.0f;
-            }
-            else
-            {
-                tmp.R = 1.0f;
-                tmp.G = 1.0f;
-                tmp.B = 1.0f;
-                tmp.A = 0.7f;
-            }
-            BackGround.Modulate = tmp;
-        }
+        BackGround.Modulate = selected ? Colors.White : new Color(0.92f, 0.96f, 1, 0.78f);
+        if (selected == _highlight) return;
+        _highlight = selected;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        if (_highlight)
+            DrawRect(new Rect2(-1, -1, 46, 46), Highlight, false, 2);
     }
 }

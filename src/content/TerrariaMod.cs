@@ -73,11 +73,132 @@ public sealed class TerrariaMod : Mod
             Category: ItemCategory.Block,
             MaxStack: 999));
 
+        AddItem("SandBlock", new ItemType(
+            DisplayName: "Sand Block",
+            Category: ItemCategory.Block,
+            MaxStack: 999));
+
+        AddItem("SnowBlock", new ItemType(
+            DisplayName: "Snow Block",
+            Category: ItemCategory.Block,
+            MaxStack: 999));
+
+        AddItem("MudBlock", new ItemType(
+            DisplayName: "Mud Block",
+            Category: ItemCategory.Block,
+            MaxStack: 999));
+
+        AddItem("CopperOre", new ItemType(
+            DisplayName: "Copper Ore",
+            Category: ItemCategory.Block,
+            MaxStack: 999));
+
+        AddItem("IronOre", new ItemType(
+            DisplayName: "Iron Ore",
+            Category: ItemCategory.Block,
+            MaxStack: 999));
+
+        AddItem("SilverOre", new ItemType(
+            DisplayName: "Silver Ore",
+            Category: ItemCategory.Block,
+            MaxStack: 999));
+
+        AddItem("GoldOre", new ItemType(
+            DisplayName: "Gold Ore",
+            Category: ItemCategory.Block,
+            MaxStack: 999));
+
+        // Metal Bars & Crafting Stations
+        AddItem("CopperBar", new ItemType(DisplayName: "Copper Bar", Category: ItemCategory.Material, MaxStack: 999));
+        AddItem("IronBar", new ItemType(DisplayName: "Iron Bar", Category: ItemCategory.Material, MaxStack: 999));
+        AddItem("SilverBar", new ItemType(DisplayName: "Silver Bar", Category: ItemCategory.Material, MaxStack: 999));
+        AddItem("GoldBar", new ItemType(DisplayName: "Gold Bar", Category: ItemCategory.Material, MaxStack: 999));
+        AddItem("WorkBench", new ItemType(DisplayName: "Work Bench", Category: ItemCategory.Block, MaxStack: 99));
+        AddItem("Furnace", new ItemType(DisplayName: "Furnace", Category: ItemCategory.Block, MaxStack: 99));
+        AddItem("IronAnvil", new ItemType(DisplayName: "Iron Anvil", Category: ItemCategory.Block, MaxStack: 99));
+        AddItem("Chest", new ItemType(DisplayName: "Chest", Category: ItemCategory.Block, MaxStack: 99, Tooltip: "Stores up to 40 stacks of items"));
+
+        // Metal Armor Sets (Copper, Iron, Silver & Gold — exact vanilla defense stats)
+        AddItem("CopperHelmet", new ItemType(DisplayName: "Copper Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 1));
+        AddItem("CopperChainmail", new ItemType(DisplayName: "Copper Chainmail", Category: ItemCategory.Armor, MaxStack: 1, Defense: 2));
+        AddItem("CopperGreaves", new ItemType(DisplayName: "Copper Greaves", Category: ItemCategory.Armor, MaxStack: 1, Defense: 1));
+        AddItem("IronHelmet", new ItemType(DisplayName: "Iron Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 2));
+        AddItem("IronChainmail", new ItemType(DisplayName: "Iron Chainmail", Category: ItemCategory.Armor, MaxStack: 1, Defense: 3));
+        AddItem("IronGreaves", new ItemType(DisplayName: "Iron Greaves", Category: ItemCategory.Armor, MaxStack: 1, Defense: 2));
+        AddItem("SilverHelmet", new ItemType(DisplayName: "Silver Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 3));
+        AddItem("SilverChainmail", new ItemType(DisplayName: "Silver Chainmail", Category: ItemCategory.Armor, MaxStack: 1, Defense: 4));
+        AddItem("SilverGreaves", new ItemType(DisplayName: "Silver Greaves", Category: ItemCategory.Armor, MaxStack: 1, Defense: 3));
+        AddItem("GoldHelmet", new ItemType(DisplayName: "Gold Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 4));
+        AddItem("GoldChainmail", new ItemType(DisplayName: "Gold Chainmail", Category: ItemCategory.Armor, MaxStack: 1, Defense: 5));
+        AddItem("GoldGreaves", new ItemType(DisplayName: "Gold Greaves", Category: ItemCategory.Armor, MaxStack: 1, Defense: 4));
+
+        // Metal Weapons & Tools (exact vanilla damage progression)
+        AddItem("CopperBroadsword", new ItemType(DisplayName: "Copper Broadsword", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 9));
+        AddItem("IronBroadsword", new ItemType(DisplayName: "Iron Broadsword", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 12));
+        AddItem("SilverBroadsword", new ItemType(DisplayName: "Silver Broadsword", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 14));
+        AddItem("GoldBroadsword", new ItemType(DisplayName: "Gold Broadsword", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 15));
+        AddItem("WoodenBow", new ItemType(DisplayName: "Wooden Bow", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 4, Tooltip: "Uses arrows as ammo"));
+        AddItem("CopperBow", new ItemType(DisplayName: "Copper Bow", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 6, Tooltip: "Uses arrows as ammo"));
+        AddItem("IronBow", new ItemType(DisplayName: "Iron Bow", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 8, Tooltip: "Uses arrows as ammo"));
+        AddItem("SilverBow", new ItemType(DisplayName: "Silver Bow", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 9, Tooltip: "Uses arrows as ammo"));
+        AddItem("GoldBow", new ItemType(DisplayName: "Gold Bow", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 11, Tooltip: "Uses arrows as ammo"));
+        AddItem("IronPickaxe", new ItemType(DisplayName: "Iron Pickaxe", Category: ItemCategory.Tool, MaxStack: 1, Damage: 5));
+        AddItem("SilverPickaxe", new ItemType(DisplayName: "Silver Pickaxe", Category: ItemCategory.Tool, MaxStack: 1, Damage: 6));
+        AddItem("GoldPickaxe", new ItemType(DisplayName: "Gold Pickaxe", Category: ItemCategory.Tool, MaxStack: 1, Damage: 6));
+
         AddItem("Torch", new ItemType(
             DisplayName: "Torch",
             Category: ItemCategory.Block,
             MaxStack: 99,
             Tooltip: "Provides light when placed or held"));
+
+        AddItem("SuspiciousLookingEye", new ItemType(
+            DisplayName: "Suspicious Looking Eye",
+            Category: ItemCategory.Consumable,
+            MaxStack: 20,
+            IsConsumable: true,
+            Tooltip: "Summons the Eye of Cthulhu"));
+
+        AddItem("SlimeCrown", new ItemType(
+            DisplayName: "Slime Crown",
+            Category: ItemCategory.Consumable,
+            MaxStack: 20,
+            IsConsumable: true,
+            Tooltip: "Summons King Slime"));
+
+        AddItem("ClothierVoodooDoll", new ItemType(
+            DisplayName: "Clothier Voodoo Doll",
+            Category: ItemCategory.Consumable,
+            MaxStack: 20,
+            IsConsumable: true,
+            Tooltip: "Summons Skeletron"));
+
+        // Vanilla Currency Coins (routed automatically to the 4 Coin slots)
+        AddItem("CopperCoin", new ItemType(DisplayName: "Copper Coin", Category: ItemCategory.Material, MaxStack: 100));
+        AddItem("SilverCoin", new ItemType(DisplayName: "Silver Coin", Category: ItemCategory.Material, MaxStack: 100));
+        AddItem("GoldCoin", new ItemType(DisplayName: "Gold Coin", Category: ItemCategory.Material, MaxStack: 100));
+        AddItem("PlatinumCoin", new ItemType(DisplayName: "Platinum Coin", Category: ItemCategory.Material, MaxStack: 999));
+
+        AddItem("LifeCrystal", new ItemType(
+            DisplayName: "Life Crystal",
+            Category: ItemCategory.Consumable,
+            MaxStack: 99,
+            IsConsumable: true,
+            Tooltip: "Permanently increases maximum life by 20"));
+
+        AddItem("ManaCrystal", new ItemType(
+            DisplayName: "Mana Crystal",
+            Category: ItemCategory.Consumable,
+            MaxStack: 99,
+            IsConsumable: true,
+            Tooltip: "Permanently increases maximum mana by 20"));
+
+        AddItem("MagicMirror", new ItemType(
+            DisplayName: "Magic Mirror",
+            Category: ItemCategory.Consumable,
+            MaxStack: 1,
+            IsConsumable: false,
+            Tooltip: "Gaze in the mirror to return home"));
 
         // Armor — Wood set
         AddItem("WoodHelmet", new ItemType(
@@ -226,6 +347,111 @@ public sealed class TerrariaMod : Mod
             MinSpawnDepth: 0,
             MaxSpawnDepth: 200,
             MaxSpawnCount: 3));
+
+        AddEntity("Zombie", new EntityType(
+            DisplayName: "Zombie",
+            Category: EntityCategory.Enemy,
+            BaseHealth: 45,
+            Defense: 6,
+            MoveSpeed: 2.2f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 14,
+            AggroRange: 18.0f,
+            SpawnBiomes: ["Forest", "Desert", "Snow", "Jungle"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 4));
+
+        AddEntity("Guide", new EntityType(
+            DisplayName: "Guide",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        AddEntity("Merchant", new EntityType(
+            DisplayName: "Merchant",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        AddEntity("Nurse", new EntityType(
+            DisplayName: "Nurse",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        AddEntity("EyeOfCthulhu", new EntityType(
+            DisplayName: "Eye of Cthulhu",
+            Category: EntityCategory.Boss,
+            BaseHealth: 2800,
+            Defense: 12,
+            MoveSpeed: 5.5f,
+            KnockbackResistance: 1.0f,
+            IsFlying: true,
+            ContactDamage: 15,
+            AggroRange: 64.0f,
+            SpawnBiomes: ["Forest", "Desert", "Snow", "Jungle"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        AddEntity("KingSlime", new EntityType(
+            DisplayName: "King Slime",
+            Category: EntityCategory.Boss,
+            BaseHealth: 2000,
+            Defense: 10,
+            MoveSpeed: 4.0f,
+            KnockbackResistance: 1.0f,
+            IsFlying: false,
+            ContactDamage: 40,
+            AggroRange: 56.0f,
+            SpawnBiomes: ["Forest", "Desert", "Snow", "Jungle"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        AddEntity("Skeletron", new EntityType(
+            DisplayName: "Skeletron",
+            Category: EntityCategory.Boss,
+            BaseHealth: 4400,
+            Defense: 10,
+            MoveSpeed: 6.2f,
+            KnockbackResistance: 1.0f,
+            IsFlying: true,
+            ContactDamage: 32,
+            AggroRange: 72.0f,
+            SpawnBiomes: ["Forest", "Desert", "Snow", "Jungle", "Corruption", "Crimson"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
     }
 
     // ── Buffs ──────────────────────────────────────────────────────────
@@ -353,19 +579,37 @@ public sealed class TerrariaMod : Mod
     private void RegisterLootTables()
     {
         AddLootTable("GreenSlime",
-            [new LootEntry("Gel", 1.0f, 1, 3)]);
+            [new LootEntry("Gel", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 5, 18)]);
 
         AddLootTable("BlueSlime",
-            [new LootEntry("Gel", 1.0f, 2, 5)]);
+            [new LootEntry("Gel", 1.0f, 2, 5), new LootEntry("CopperCoin", 1.0f, 12, 30)]);
 
         AddLootTable("DemonEye",
-            [new LootEntry("Gel", 0.5f, 1, 2)]);
+            [new LootEntry("Gel", 0.5f, 1, 2), new LootEntry("SilverCoin", 0.8f, 1, 2)]);
+
+        AddLootTable("Zombie",
+            [new LootEntry("SilverCoin", 0.7f, 1, 2), new LootEntry("CopperCoin", 1.0f, 20, 60)]);
+
+        AddLootTable("EyeOfCthulhu",
+            [new LootEntry("GoldCoin", 1.0f, 3, 5), new LootEntry("LesserHealingPotion", 1.0f, 5, 10), new LootEntry("WoodenArrow", 1.0f, 20, 40)]);
+
+        AddLootTable("KingSlime",
+            [new LootEntry("GoldCoin", 1.0f, 1, 3), new LootEntry("Gel", 1.0f, 25, 45), new LootEntry("LesserHealingPotion", 1.0f, 5, 10)]);
+
+        AddLootTable("Skeletron",
+            [new LootEntry("GoldCoin", 1.0f, 5, 8), new LootEntry("LesserHealingPotion", 1.0f, 5, 15)]);
     }
 
     // ── Blocks ────────────────────────────────────────────────────────
 
     private void RegisterBlocks()
     {
+        AddBlock("Trunk", new BlockInfo("Trunk", Hardness: 1.2f, CanPlace: false));
+        AddBlock("Leaves", new BlockInfo("Leaves", Hardness: 0.1f, CanPlace: false));
+        AddBlock("Wood", new BlockInfo("Wood", Hardness: 1f));
+        foreach (string ore in new[] { "CopperOre", "IronOre", "SilverOre", "GoldOre" })
+            AddBlock(ore, new BlockInfo(ore, Hardness: 2.5f));
+
         AddBlock("Air", new BlockInfo("Air",
             Hardness: 0f, IsSolid: false, CanPlace: false));
 
@@ -441,6 +685,28 @@ public sealed class TerrariaMod : Mod
             TempThreshold: 0.1f,
             HumidThreshold: 0.3f,
             BlockThreshold: 80));
+
+        AddBiome("Corruption", new BiomeInfo(
+            Name: "Corruption",
+            SurfaceBlock: "Stone",
+            SubsurfaceBlock: "Dirt",
+            UndergroundBlock: "Stone",
+            HeightMultiplier: 1.15f,
+            BaseHeightOffset: -3f,
+            TempThreshold: 0f,
+            HumidThreshold: 0f,
+            BlockThreshold: 200));
+
+        AddBiome("Crimson", new BiomeInfo(
+            Name: "Crimson",
+            SurfaceBlock: "Stone",
+            SubsurfaceBlock: "Dirt",
+            UndergroundBlock: "Stone",
+            HeightMultiplier: 1.1f,
+            BaseHeightOffset: -2f,
+            TempThreshold: 0f,
+            HumidThreshold: 0f,
+            BlockThreshold: 200));
     }
 
     // ── Spawn Pools ────────────────────────────────────────────────────
@@ -452,35 +718,37 @@ public sealed class TerrariaMod : Mod
             ("BlueSlime", 0.3f)));
 
         AddSpawnPool("ForestNight", new SpawnPool(
-            ("DemonEye", 0.4f),
-            ("GreenSlime", 0.3f),
-            ("BlueSlime", 0.3f)));
+            ("Zombie", 0.45f),
+            ("DemonEye", 0.35f),
+            ("GreenSlime", 0.1f),
+            ("BlueSlime", 0.1f)));
 
         AddSpawnPool("DesertDay", new SpawnPool(
             ("GreenSlime", 0.5f),
             ("BlueSlime", 0.3f)));
 
         AddSpawnPool("DesertNight", new SpawnPool(
+            ("Zombie", 0.4f),
             ("DemonEye", 0.4f),
-            ("GreenSlime", 0.3f),
-            ("BlueSlime", 0.3f)));
+            ("GreenSlime", 0.2f)));
 
         AddSpawnPool("SnowDay", new SpawnPool(
             ("BlueSlime", 0.5f),
             ("GreenSlime", 0.3f)));
 
         AddSpawnPool("SnowNight", new SpawnPool(
+            ("Zombie", 0.4f),
             ("DemonEye", 0.4f),
-            ("BlueSlime", 0.4f)));
+            ("BlueSlime", 0.2f)));
 
         AddSpawnPool("JungleDay", new SpawnPool(
             ("GreenSlime", 0.6f),
             ("BlueSlime", 0.2f)));
 
         AddSpawnPool("JungleNight", new SpawnPool(
-            ("DemonEye", 0.3f),
-            ("GreenSlime", 0.4f),
-            ("BlueSlime", 0.3f)));
+            ("Zombie", 0.35f),
+            ("DemonEye", 0.35f),
+            ("GreenSlime", 0.3f)));
 
         // Default fallback
         AddSpawnPool("Default", new SpawnPool(

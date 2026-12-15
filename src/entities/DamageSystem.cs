@@ -20,16 +20,13 @@ public enum DamageType
 public static class DamageCalculator
 {
     /// <summary>
-    /// Classic Terraria defence formula: net damage = max(1, raw - defence * 0.5),
-    /// then scaled by knockback resistance to also reduce damage (resistance
-    /// pulls double-duty as damage reduction).
+    /// Classic Terraria defense formula: net damage = max(1, raw - defense * 0.5).
+    /// Knockback resistance only reduces knockback, never damage (so knockback-immune bosses still take damage).
     /// </summary>
-    // type reserved for future damage-type-specific modifiers (e.g. fire vs ice)
-    public static int Calculate(int baseDamage, DamageType _type, int defense, float resistance)
+    public static int Calculate(int baseDamage, DamageType _type, int defense, float _knockbackResistance)
     {
         float defenseFactor = defense * 0.5f;
-        int netDamage = Math.Max(1, (int)(baseDamage - defenseFactor));
-        return (int)(netDamage * (1.0f - resistance));
+        return Math.Max(1, (int)(baseDamage - defenseFactor));
     }
 
     /// <summary>Knockback force after resistance.</summary>

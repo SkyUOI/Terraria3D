@@ -1,11 +1,41 @@
 @tool
-extends RefCounted
+extends "res://addons/godot_ai/handlers/command_handler.gd"
 
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
 const DiagnosticsCapture := preload("res://addons/godot_ai/utils/diagnostics_capture.gd")
 const ValidationLogger := preload("res://addons/godot_ai/runtime/validation_logger.gd")
 
 ## Handles script creation, reading, attaching, detaching, and symbol inspection.
+##
+## Two script languages cross this surface (#908). GDScript (`.gd`) is the
+## full contract: parse-validated on write, hot-reloaded when already loaded,
+## outlined by `find_symbols`. C# (`.cs`) is text-only: the plugin writes the
+## bytes and outlines the file, but it never compiles .NET — the caller has
+## to build the project (editor Build button or `dotnet build`) to learn
+## about compiler errors. Loading a `.cs` requires a .NET-enabled editor;
+## resource recognition does not prove its managed class was built. Every
+## `.cs` write says so
+## (`diagnostics_status: "not_checked"`, `validation_hint`, `dotnet_editor`)
+## instead of reporting a plain success the caller could mistake for
+## validation.
+
+const LANGUAGE_GDSCRIPT := "gdscript"
+const LANGUAGE_CSHARP := "csharp"
+const CSHARP_VALIDATION_HINT := (
+	"C# is written as text only; Godot AI does not compile .NET. Build the "
+	+ "project (editor Build button or `dotnet build`) to surface compiler "
+	+ "errors, then filesystem_manage(op=\"scan\") before attaching the script."
+)
+const UNSUPPORTED_EXTENSION_MESSAGE := (
+	"Path must end with .gd or .cs (use filesystem_manage op=\"write_text\" for other text files)"
+)
+## `script_editor` values on a write response; see refresh_open_script_tab.
+const SCRIPT_TAB_RELOADED := "reloaded"
+const SCRIPT_TAB_NOT_OPEN := "not_open"
+const SCRIPT_TAB_UNSAVED_KEPT := "unsaved_changes_kept"
+const SCRIPT_TAB_AUTO_RELOAD_DISABLED := "auto_reload_disabled"
+const SCRIPT_TAB_UNAVAILABLE := "unavailable"
+const SCRIPT_AUTO_RELOAD_SETTING := "text_editor/behavior/files/auto_reload_scripts_on_external_change"
 
 var _undo_redo: EditorUndoRedoManager
 var _connection: McpConnection
@@ -27,8 +57,11 @@ func create_script(params: Dictionary) -> Dictionary:
 	if path_err != null:
 		return path_err
 
-	if not path.ends_with(".gd"):
-		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "Path must end with .gd")
+	var language := script_language(path)
+	if language.is_empty():
+		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, UNSUPPORTED_EXTENSION_MESSAGE)
+	var is_csharp := language == LANGUAGE_CSHARP
+	var can_settle := not is_csharp or editor_has_dotnet()
 
 	var existed_before := FileAccess.file_exists(path)
 
@@ -42,12 +75,16 @@ func create_script(params: Dictionary) -> Dictionary:
 		"path": path,
 		"size": content.length(),
 		"committed": true,
-		"import_settled": existed_before,
-		"import_settle": "already_known" if existed_before else "not_waited",
+		"import_settled": existed_before and can_settle,
+		"import_settle": "already_known" if existed_before and can_settle else "not_waited",
 		"undoable": false,
 		"reason": "File system operations cannot be undone via editor undo",
+		"language": language,
 	}
-	_attach_gdscript_diagnostics(data, path, content)
+	if is_csharp:
+		_attach_csharp_not_checked(data)
+	else:
+		_attach_gdscript_diagnostics(data, path, content)
 
 	# A freshly-declared `class_name` is NOT in the global class table until a
 	# filesystem scan runs — update_file() below registers the file with the
@@ -60,7 +97,7 @@ func create_script(params: Dictionary) -> Dictionary:
 	# Skip the hint when the script failed to parse: a scan won't register a
 	# class from a broken script, so pointing at op="scan" would steer the caller
 	# away from the real fix (the parse error already attached above).
-	var declared_class := _extract_class_name(content)
+	var declared_class := "" if is_csharp else _extract_class_name(content)
 	if (
 		not declared_class.is_empty()
 		and not _script_has_error_diagnostics(data)
@@ -76,34 +113,87 @@ func create_script(params: Dictionary) -> Dictionary:
 			+ "when its window regains focus."
 		)
 
-	# Register just this file with the editor instead of a full recursive
-	# scan(). A scan() per write stacks `update_scripts_classes` /
-	# `update_script_paths_documentation` WorkerThreadPool tasks under concurrent
-	# script creation ("Task ... already exists" / "!tasks.has(p_task)"), which
-	# races the global-class registry and can SIGABRT in
-	# ScriptServer::remove_global_class_by_path (see dsarno/godot#6).
-	# update_file() is the single-file path the rest of the plugin already uses.
-	var efs := EditorInterface.get_resource_filesystem()
-	if efs != null:
-		efs.update_file(path)
+	# An overwrite can target a script that is already loaded (attached to a
+	# node, preloaded, open in the script editor). Registering the bytes with
+	# the editor leaves that live GDScript on the old source (#937), so the very
+	# next call would run stale code after a "successful" write. Refresh it
+	# BEFORE registering the file: a GUI editor loads the script inside
+	# update_file() (see _refresh_loaded_gdscript for the ordering contract).
+	if existed_before:
+		if is_csharp:
+			_mark_csharp_not_reloaded(data)
+		else:
+			_refresh_loaded_gdscript(data, path, content)
+
+	_register_written_file(path)
+	# The loaded script is fresh; an open Script Editor tab is not (#1272).
+	refresh_open_script_tab(data, path, content)
 
 	# `.gd.uid` is the sidecar Godot generates on scan; list both so the caller
-	# can rm the full set in one go.
-	McpResourceIO.attach_cleanup_hint(data, existed_before, [path, path + ".uid"])
+	# can rm the full set in one go. A `.cs` only gets a sidecar on a .NET
+	# editor build, where the C# loader registers it as a resource.
+	McpResourceIO.attach_cleanup_hint(data, existed_before, _cleanup_paths(path, is_csharp))
 
 	# scan() is async — ResourceLoader.exists(path) returns false until Godot's
 	# filesystem pipeline finishes. If we reply now, an immediate attach_script
 	# races and 404s (#261). Defer the response until the resource is visible
 	# (or a bounded timeout elapses). For freshly-created files we wait; on
 	# overwrite the resource was already known to ResourceLoader, so reply now.
+	# A `.cs` on a non-.NET editor never becomes a resource at all — waiting
+	# would burn the whole settle window for nothing, so reply synchronously.
 	var request_id: String = params.get("_request_id", "")
-	if not existed_before and _connection != null and not request_id.is_empty():
+	if can_settle and not existed_before and _connection != null and not request_id.is_empty():
 		McpResourceIO.finish_text_write_deferred(_connection, request_id, path, data)
 		return McpDispatcher.DEFERRED_RESPONSE
 
 	# Synchronous fallback: batch_execute (no request_id) and unit-test contexts
 	# (no connection) get the immediate reply that the previous behaviour gave.
 	return {"data": data}
+
+
+## Which authoring contract a script path falls under: LANGUAGE_GDSCRIPT,
+## LANGUAGE_CSHARP, or "" for anything the script tools refuse.
+static func script_language(path: String) -> String:
+	if path.ends_with(".gd"):
+		return LANGUAGE_GDSCRIPT
+	if path.ends_with(".cs"):
+		return LANGUAGE_CSHARP
+	return ""
+
+
+## True on a .NET-enabled editor build. `CSharpScript` is registered with
+## ClassDB only when the mono module is compiled in, which is exactly when
+## ResourceLoader can load a `.cs` (and when Godot writes its `.cs.uid`).
+## A string lookup, so it parses on every supported engine.
+static func editor_has_dotnet() -> bool:
+	return ClassDB.class_exists("CSharpScript")
+
+
+## The `.cs` counterpart of `_attach_gdscript_diagnostics`: same response
+## keys so a caller reads one shape, but `diagnostics_status` says the file
+## was NOT validated. An empty `diagnostics` array on its own would read as
+## "checked, clean", which is the trap #908 is about.
+static func _attach_csharp_not_checked(data: Dictionary) -> void:
+	data["diagnostics"] = []
+	data["diagnostics_detail"] = "none"
+	data["diagnostics_scope"] = "this_file"
+	data["diagnostics_status"] = "not_checked"
+	data["validation_hint"] = CSHARP_VALIDATION_HINT
+	data["dotnet_editor"] = editor_has_dotnet()
+
+
+## The `.cs` counterpart of `_refresh_loaded_gdscript`: C# never hot-reloads
+## from source — the assembly has to be rebuilt — so "the bytes changed" is
+## all a write can promise.
+static func _mark_csharp_not_reloaded(data: Dictionary) -> void:
+	data["reloaded"] = false
+	data["reload_reason"] = "csharp_requires_build"
+
+
+static func _cleanup_paths(path: String, is_csharp: bool) -> Array:
+	if is_csharp and not editor_has_dotnet():
+		return [path]
+	return [path, path + ".uid"]
 
 
 ## Extract the `class_name` a script declares, or "" if none. A cheap line scan
@@ -151,7 +241,7 @@ static func _class_name_registered(cn: String) -> bool:
 func read_script(params: Dictionary) -> Dictionary:
 	var path: String = params.get("path", "")
 
-	var path_err = McpPathValidator.path_error(path, "path")
+	var path_err = McpPathValidator.read_error(path, "path")
 	if path_err != null:
 		return path_err
 
@@ -180,7 +270,7 @@ func read_script(params: Dictionary) -> Dictionary:
 ## calls bind lexically — see test_script.gd. filesystem_handler shares
 ## this by instantiating a bare ScriptHandler (#714).
 func _attach_gdscript_diagnostics(data: Dictionary, path: String, content: String) -> void:
-	var validation := _validate_gdscript_source(content)
+	var validation := _validate_gdscript_source(content, path)
 	var diagnostics: Array = []
 	var diagnostics_detail := "none"
 	var diagnostics_status := "checked"
@@ -199,15 +289,214 @@ func _attach_gdscript_diagnostics(data: Dictionary, path: String, content: Strin
 	data["diagnostics_status"] = diagnostics_status
 
 
-static func _validate_gdscript_source(content: String) -> Dictionary:
-	var script := GDScript.new()
+## Register just this file with the editor instead of a full recursive
+## scan(). A scan() per write stacks `update_scripts_classes` /
+## `update_script_paths_documentation` WorkerThreadPool tasks under concurrent
+## script creation ("Task ... already exists" / "!tasks.has(p_task)"), which
+## races the global-class registry and can SIGABRT in
+## ScriptServer::remove_global_class_by_path (see dsarno/godot#6).
+## update_file() is the single-file path the rest of the plugin already uses.
+##
+## Call it only after `_refresh_loaded_gdscript` has taken its decision (see
+## the ordering contract there). Instance (not static) so a test can stand in
+## for what a GUI editor does inside update_file() — load or reload the
+## script — and lock that ordering from a headless run.
+func _register_written_file(path: String) -> void:
+	var efs := EditorInterface.get_resource_filesystem()
+	if efs != null:
+		efs.update_file(path)
+
+
+## Bring an already-loaded GDScript back in step with the bytes just written.
+##
+## ResourceLoader caches GDScript by path, and registering the write with
+## EditorFileSystem does not refresh that cache in a headless editor — so after
+## a successful write, a script that a node, a preload(), or the script editor
+## already holds keeps executing the previous source (#937). When the path is
+## cached and the new source parsed, push the source into the live object and
+## reload it in place (keep_state so existing instances survive). Reports
+## `reloaded` plus a `reload_reason` when it did not, so a caller can tell
+## "the file changed" from "the code changed".
+##
+## Ordering contract: this runs BEFORE `_register_written_file`. A GUI editor
+## (not a headless one — EditorNode's cmdline mode skips the step) runs its
+## script-documentation pass synchronously inside update_file(), which
+## ResourceLoader.load()s the script, caching a never-loaded one, and
+## reload_from_file()s a cached one that is not open in the script editor.
+## Deciding after that call reports a false `already_current` for a script
+## nobody held (instead of `not_loaded`) and for one this helper should have
+## refreshed itself. The question is what was loaded before the write, so it
+## is answered first; the editor's own pass then meets the same bytes.
+##
+## Skipped when validation failed: the diagnostics capture above has already
+## reloaded the shared GDScriptCache entry with the broken source, so there is
+## no good code to push; `reload_reason: parse_error` tells the caller the
+## loaded code did NOT change to something runnable.
+static func _refresh_loaded_gdscript(data: Dictionary, path: String, content: String) -> void:
+	data["reloaded"] = false
+	if _script_has_error_diagnostics(data):
+		data["reload_reason"] = "parse_error"
+		return
+	if not ResourceLoader.has_cached(path):
+		data["reload_reason"] = "not_loaded"
+		return
+	var loaded := ResourceLoader.load(path)
+	if not (loaded is GDScript):
+		data["reload_reason"] = "not_gdscript"
+		return
+	var script := loaded as GDScript
+	if script.source_code == content:
+		data["reloaded"] = true
+		data["reload_reason"] = "already_current"
+		return
 	script.source_code = content
-	## Keep validation off the live cached resource: assigning resource_path to
-	## this ephemeral Script can collide with loaded instances. reload() still
-	## performs normal GDScript analysis, including static initializer work, so
-	## this check is intentionally scoped to `.gd` writes where the editor would
-	## compile the file on scan anyway.
+	var err := script.reload(true)
+	if err != OK:
+		data["reload_reason"] = "reload_failed"
+		data["reload_error"] = err
+		return
+	data["reloaded"] = true
+
+
+## Bring a Script Editor tab that already shows `path` in step with the bytes
+## just written, and report what happened as `data.script_editor` (#1272).
+## Shared by script_create, script_patch and filesystem write_text.
+##
+## Godot compares open tabs with the disk only when the editor window regains
+## focus or before its own save, so a tab open during an MCP write kept the old
+## text while the user stayed in the editor, and a later save could write that
+## stale buffer back over the fresh file. `ScriptEditor.reload_open_files()`
+## (bound since 4.7) runs that same check now: every tab whose file changed on
+## disk reloads silently when it has no unsaved edits and the editor setting
+## `auto_reload_scripts_on_external_change` is on; otherwise Godot opens its
+## "files changed on disk" dialog. Values:
+##
+## - `reloaded`: the tab had no unsaved edits and now shows the written text.
+## - `not_open`: no Script Editor tab shows this file.
+## - `unsaved_changes_kept`: the tab has unsaved edits. Nothing is reloaded and
+##   no dialog is opened here; Godot asks on its next disk check (focus-in or
+##   before saving that one script). `save_all_scripts()`, which Godot also
+##   runs when saving a scene, skips that check and writes the buffer back.
+## - `auto_reload_disabled`: the tab is clean but the user turned automatic
+##   reload off, so it is left for Godot to ask about on its next disk check.
+## - `unavailable`: this editor has no Script Editor.
+##
+## The handler runs from the dispatcher's main-thread queue, never from a
+## WebSocket callback, so the reload below happens synchronously and only
+## Godot's own dialog (if any) is deferred.
+static func refresh_open_script_tab(data: Dictionary, path: String, content: String) -> void:
+	data["script_editor"] = _refresh_open_script_tab(
+		EditorInterface.get_script_editor(), path, content, _script_auto_reload_enabled()
+	)
+
+
+## The decision behind refresh_open_script_tab, with the editor and the
+## auto-reload preference passed in so tests can use a stand-in editor.
+## `script_editor` is duck-typed: get_unsaved_files(), get_open_scripts(),
+## get_open_script_editors() and reload_open_files(), as on ScriptEditor.
+static func _refresh_open_script_tab(
+	script_editor: Object, path: String, content: String, auto_reload: bool
+) -> String:
+	if not is_instance_valid(script_editor):
+		return SCRIPT_TAB_UNAVAILABLE
+	var target := path.simplify_path()
+	var unsaved: PackedStringArray = script_editor.get_unsaved_files()
+	for unsaved_path: String in unsaved:
+		if unsaved_path.simplify_path() == target:
+			return SCRIPT_TAB_UNSAVED_KEPT
+	if _open_script_index(script_editor.get_open_scripts(), target) < 0:
+		return SCRIPT_TAB_NOT_OPEN
+	if not auto_reload:
+		return SCRIPT_TAB_AUTO_RELOAD_DISABLED
+	script_editor.reload_open_files()
+	# Godot compares modification times in whole seconds, so a write in the
+	# same second as the tab's last load or reload (two quick patches) looks
+	# unchanged and is skipped. The tab is known clean here, so finish the job
+	# the way Godot's own reload would.
+	var code_edit := _open_script_code_edit(script_editor, target)
+	if code_edit != null and _eol_normalized(code_edit.text) != _eol_normalized(content):
+		_replace_clean_tab_text(code_edit, content)
+	return SCRIPT_TAB_RELOADED
+
+
+static func _script_auto_reload_enabled() -> bool:
+	var settings := EditorInterface.get_editor_settings()
+	if settings == null or not settings.has_setting(SCRIPT_AUTO_RELOAD_SETTING):
+		return true  # Godot's default.
+	return bool(settings.get_setting(SCRIPT_AUTO_RELOAD_SETTING))
+
+
+static func _open_script_index(open_scripts: Array, target: String) -> int:
+	for i in open_scripts.size():
+		var script := open_scripts[i] as Resource
+		if script != null and script.resource_path.simplify_path() == target:
+			return i
+	return -1
+
+
+## The CodeEdit of the open Script tab for `target`, or null if it cannot be
+## identified. ScriptEditor lists tabs (get_open_script_editors) and the
+## scripts they edit (get_open_scripts) separately. Both walk the tabs in
+## order, but get_open_scripts skips text-file tabs (TextFile, JSON), so when
+## the lengths differ only the ScriptTextEditor tabs line up with it.
+static func _open_script_code_edit(script_editor: Object, target: String) -> CodeEdit:
+	var scripts: Array = script_editor.get_open_scripts()
+	var index := _open_script_index(scripts, target)
+	if index < 0:
+		return null
+	var tabs: Array = script_editor.get_open_script_editors()
+	if tabs.size() != scripts.size():
+		tabs = tabs.filter(
+			func(tab: Object) -> bool: return tab != null and tab.is_class("ScriptTextEditor")
+		)
+	if tabs.size() != scripts.size():
+		return null
+	var tab: Object = tabs[index]
+	if tab == null or not tab.has_method("get_base_editor"):
+		return null
+	return tab.call("get_base_editor") as CodeEdit
+
+
+## Godot's TextEditorBase::reload_text through the public CodeEdit API: new
+## text, caret and scroll kept, and the text tagged as the saved version so
+## the tab stays clean. Only reached for a tab without unsaved edits.
+static func _replace_clean_tab_text(code_edit: CodeEdit, content: String) -> void:
+	var caret_line := code_edit.get_caret_line()
+	var caret_column := code_edit.get_caret_column()
+	var h_scroll := code_edit.scroll_horizontal
+	var v_scroll := code_edit.scroll_vertical
+	code_edit.text = content
+	code_edit.set_caret_line(mini(caret_line, code_edit.get_line_count() - 1), false)
+	code_edit.set_caret_column(caret_column, false)
+	code_edit.scroll_horizontal = h_scroll
+	code_edit.scroll_vertical = v_scroll
+	code_edit.tag_saved_version()
+	# set_text() emits no text_changed, so the tab's CodeTextEditor never
+	# restarts its validation timer; reload_text calls _validate_script() here.
+	# Its only listeners are that timer and the find bar's result count, and the
+	# saved version tagged above keeps the tab clean.
+	code_edit.text_changed.emit()
+
+
+static func _eol_normalized(text: String) -> String:
+	return text.replace("\r\n", "\n")
+
+
+static func _validate_gdscript_source(content: String, path: String) -> Dictionary:
+	var already_loaded := ResourceLoader.has_cached(path)
+	var script := GDScript.new()
+	## Give analysis its real path without taking over a live ResourceCache entry.
+	script.set_path_cache(path)
+	script.source_code = content
 	var err := script.reload()
+	if already_loaded:
+		## Leave the live script's cache entry and identity untouched.
+		script.set_path_cache("")
+	else:
+		## Unlike set_path_cache(), set_path also detaches the validation entry
+		## from GDScriptCache's disk-path key. Otherwise a second cold write
+		## validates new bytes while the first normal load still finds old code.
+		script.resource_path = ""
 	return {
 		"ok": err == OK,
 		"error_code": err,
@@ -271,8 +560,10 @@ func patch_script(params: Dictionary) -> Dictionary:
 		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Missing required param: old_text")
 	if not "new_text" in params:
 		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Missing required param: new_text")
-	if not path.ends_with(".gd"):
-		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "Path must end with .gd (use filesystem_write_text for other text files)")
+	var language := script_language(path)
+	if language.is_empty():
+		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, UNSUPPORTED_EXTENSION_MESSAGE)
+	var is_csharp := language == LANGUAGE_CSHARP
 	if old_text.is_empty():
 		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "old_text must not be empty")
 
@@ -315,13 +606,20 @@ func patch_script(params: Dictionary) -> Dictionary:
 		"old_size": content.length(),
 		"undoable": false,
 		"reason": "File system operations cannot be undone via editor undo",
+		"language": language,
 	}
-	_attach_gdscript_diagnostics(data, path, new_content)
-
-	# Single-file register, not a full scan() — see create_script (dsarno/godot#6).
-	var efs := EditorInterface.get_resource_filesystem()
-	if efs != null:
-		efs.update_file(path)
+	if is_csharp:
+		_attach_csharp_not_checked(data)
+		_mark_csharp_not_reloaded(data)
+	else:
+		_attach_gdscript_diagnostics(data, path, new_content)
+		# The file is fresh but any already-loaded GDScript for it is not (#937);
+		# make "patch succeeded" mean the loaded code changed, not just the bytes.
+		# Decide and refresh before registering the file with the editor — a GUI
+		# editor loads the script inside update_file() (see _refresh_loaded_gdscript).
+		_refresh_loaded_gdscript(data, path, new_content)
+	_register_written_file(path)
+	refresh_open_script_tab(data, path, new_content)
 
 	return {"data": data}
 
@@ -340,18 +638,35 @@ func attach_script(params: Dictionary) -> Dictionary:
 	if spath_err != null:
 		return spath_err
 
-	var _resolved := McpNodeValidator.resolve_or_error(node_path, "node_path")
+	# A `.cs` is a Script only where the mono module exists. Without it the
+	# generic "Script not found" below would send the caller hunting for a
+	# path problem that isn't one (#908).
+	var is_csharp := script_language(script_path) == LANGUAGE_CSHARP
+	if is_csharp and not editor_has_dotnet():
+		return ErrorCodes.make(
+			ErrorCodes.VALUE_OUT_OF_RANGE,
+			"script_path: %s is a C# script but this editor build has no .NET support " % script_path
+			+ "(CSharpScript is unavailable). Run a .NET-enabled Godot build, or attach a .gd script.",
+		)
+
+	var _resolved := McpNodeValidator.resolve_or_error(node_path, "node_path", "", true)
 	if _resolved.has("error"):
 		return _resolved
 	var node: Node = _resolved.node
 	var _scene_root: Node = _resolved.scene_root
 
 	if not ResourceLoader.exists(script_path):
-		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Script not found: %s" % script_path)
+		return ErrorCodes.make(
+			ErrorCodes.RESOURCE_NOT_FOUND,
+			"Script not found: %s" % script_path + _csharp_load_hint(is_csharp),
+		)
 
 	var script: Script = load(script_path)
 	if script == null:
-		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to load script: %s" % script_path)
+		return ErrorCodes.make(
+			ErrorCodes.INTERNAL_ERROR,
+			"Failed to load script: %s" % script_path + _csharp_load_hint(is_csharp),
+		)
 
 	var old_script: Script = node.get_script()
 
@@ -370,13 +685,26 @@ func attach_script(params: Dictionary) -> Dictionary:
 	}
 
 
+## Appended to attach_script's load failures for a `.cs`: on a .NET editor
+## the usual reason is that the assembly hasn't been built since the file
+## appeared, not that the path is wrong.
+static func _csharp_load_hint(is_csharp: bool) -> String:
+	if not is_csharp:
+		return ""
+	return (
+		" (check the C# source path and build the project assembly using the "
+		+ "editor Build button or `dotnet build`, then filesystem_manage(op=\"scan\"); "
+		+ "resource recognition alone does not verify a compiled class)"
+	)
+
+
 func detach_script(params: Dictionary) -> Dictionary:
 	var node_path: String = params.get("path", "")
 
 	if node_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Missing required param: path")
 
-	var _resolved := McpNodeValidator.resolve_or_error(node_path, "node_path")
+	var _resolved := McpNodeValidator.resolve_or_error(node_path, "node_path", "", true)
 	if _resolved.has("error"):
 		return _resolved
 	var node: Node = _resolved.node
@@ -403,9 +731,13 @@ func detach_script(params: Dictionary) -> Dictionary:
 func find_symbols(params: Dictionary) -> Dictionary:
 	var path: String = params.get("path", "")
 
-	var path_err = McpPathValidator.path_error(path, "path")
+	var path_err = McpPathValidator.read_error(path, "path")
 	if path_err != null:
 		return path_err
+
+	var language := script_language(path)
+	if language.is_empty():
+		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "Cannot outline %s: path must end with .gd or .cs (use filesystem_manage op=\"read_text\" for other text files)" % path)
 
 	if not FileAccess.file_exists(path):
 		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "File not found: %s" % path)
@@ -416,6 +748,9 @@ func find_symbols(params: Dictionary) -> Dictionary:
 
 	var content := file.get_as_text()
 	file.close()
+
+	if language == LANGUAGE_CSHARP:
+		return {"data": _csharp_symbols(path, content)}
 
 	var functions: Array[Dictionary] = []
 	var signals_list: Array[String] = []
@@ -489,6 +824,7 @@ func find_symbols(params: Dictionary) -> Dictionary:
 	return {
 		"data": {
 			"path": path,
+			"language": LANGUAGE_GDSCRIPT,
 			"class_name": class_name_str,
 			"extends": extends_str,
 			"functions": functions,
@@ -498,4 +834,110 @@ func find_symbols(params: Dictionary) -> Dictionary:
 			"signal_count": signals_list.size(),
 			"export_count": exports.size(),
 		}
+	}
+
+
+# ----- C# outline ------------------------------------------------------------
+
+## Lines that start with one of these can still match the method pattern
+## (`else if (`, `return Foo(`, `new Bar(`), so they're skipped by first word.
+const _CSHARP_CONTROL_WORDS: PackedStringArray = [
+	"if", "else", "for", "foreach", "while", "do", "switch", "case", "catch",
+	"using", "return", "new", "throw", "await", "lock", "yield", "goto",
+]
+
+## Same outline shape as the GDScript branch, from a line-based scan (no
+## Roslyn here). Mirrors Godot's C# conventions: the first `class` is the
+## script class and its first base type is `extends`; `[Signal]` marks a
+## delegate whose Godot signal name drops the `EventHandler` suffix;
+## `[Export]` marks the next field or property. Attributes may sit on their
+## own line or share the member's line, and may stack (`[Export] [Obsolete]`).
+static func _csharp_symbols(path: String, content: String) -> Dictionary:
+	var functions: Array[Dictionary] = []
+	var signals_list: Array[String] = []
+	var exports: Array[Dictionary] = []
+	var class_name_str := ""
+	var extends_str := ""
+
+	var class_re := RegEx.create_from_string(
+		"^(?:(?:public|internal|private|protected|static|partial|abstract|sealed)\\s+)*"
+		+ "class\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s*<[^>]*>)?(?:\\s*:\\s*([A-Za-z_][A-Za-z0-9_.]*))?"
+	)
+	var method_re := RegEx.create_from_string(
+		"^(?:(?:public|private|protected|internal|static|override|virtual|abstract|async|sealed|new|partial|extern|unsafe)\\s+)*"
+		+ "[A-Za-z_][A-Za-z0-9_<>\\[\\],.?]*\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(?:<[^>]*>)?\\s*\\("
+	)
+	var delegate_re := RegEx.create_from_string("delegate\\s+\\S+\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*\\(")
+	var member_re := RegEx.create_from_string(
+		"^(?:(?:public|private|protected|internal|static|readonly|new|virtual|override|required)\\s+)*"
+		+ "[A-Za-z_][A-Za-z0-9_<>\\[\\],.?]*\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(?:\\{|=|;|$)"
+	)
+
+	var pending_signal := false
+	var pending_export := false
+	var lines := content.split("\n")
+	for i in lines.size():
+		var line := lines[i].strip_edges()
+		if line.is_empty() or line.begins_with("//") or line.begins_with("#"):
+			continue
+
+		# Peel leading attributes; what's left (if anything) is the member.
+		var rest := line
+		while rest.begins_with("["):
+			var close := rest.find("]")
+			if close < 0:
+				break
+			var attr := rest.substr(1, close - 1).strip_edges()
+			if attr == "Signal" or attr.begins_with("Signal("):
+				pending_signal = true
+			if attr == "Export" or attr.begins_with("Export("):
+				pending_export = true
+			rest = rest.substr(close + 1).strip_edges()
+		if rest.is_empty():
+			continue
+
+		if class_name_str.is_empty():
+			var cm := class_re.search(rest)
+			if cm != null:
+				class_name_str = cm.get_string(1)
+				extends_str = cm.get_string(2)
+				continue
+
+		if pending_signal:
+			pending_signal = false
+			var dm := delegate_re.search(rest)
+			if dm != null:
+				var sig := dm.get_string(1)
+				if sig.ends_with("EventHandler"):
+					sig = sig.substr(0, sig.length() - "EventHandler".length())
+				signals_list.append(sig)
+			continue
+
+		if pending_export:
+			pending_export = false
+			var em := member_re.search(rest)
+			if em != null:
+				exports.append({"name": em.get_string(1), "line": i + 1})
+			continue
+
+		if rest.find("delegate ") >= 0:
+			continue
+		var first_word := rest.get_slice(" ", 0).get_slice("(", 0)
+		if first_word in _CSHARP_CONTROL_WORDS:
+			continue
+		var mm := method_re.search(rest)
+		if mm != null:
+			functions.append({"name": mm.get_string(1), "line": i + 1})
+
+	return {
+		"path": path,
+		"language": LANGUAGE_CSHARP,
+		"class_name": class_name_str,
+		"extends": extends_str,
+		"functions": functions,
+		"signals": signals_list,
+		"exports": exports,
+		"function_count": functions.size(),
+		"signal_count": signals_list.size(),
+		"export_count": exports.size(),
 	}

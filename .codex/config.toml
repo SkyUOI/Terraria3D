@@ -1,0 +1,20 @@
+[mcp_servers.terraria_godot]
+command = "uv"
+args = ["run", "--no-project", "--with", "mcp>=1.12,<2", "python", "scripts/project_mcp.py", "godot"]
+startup_timeout_sec = 45
+
+[mcp_servers.terraria_blender]
+command = "uv"
+args = ["run", "--no-project", "--with", "mcp>=1.12,<2", "python", "scripts/project_mcp.py", "blender"]
+startup_timeout_sec = 45
+
+[mcp_servers.godot-ai]
+command = "uvx"
+args = ["godot-ai@4.6.1", "attach", "--port", "8642", "--ws-port", "9500", "--disable-telemetry"]
+startup_timeout_sec = 60
+
+[mcp_servers.blender]
+command = "uvx"
+args = ["mcp-for-blender@2.5.3"]
+env = { BLENDER_MCP_DISABLE_TELEMETRY = "true" }
+startup_timeout_sec = 45

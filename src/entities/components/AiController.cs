@@ -84,6 +84,11 @@ public partial class AiController : Node
             return;
         }
 
+        if (Entity is npcs.Npc { Talking: true })
+        {
+            Entity.StopMoving();
+            return;
+        }
         EvaluateTransitions((float)delta);
         ExecuteState((float)delta);
     }

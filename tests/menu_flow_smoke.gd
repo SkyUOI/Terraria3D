@@ -20,6 +20,7 @@ func capture(filename: String) -> void:
 		return
 	await process_frame
 	await process_frame
+	await RenderingServer.frame_post_draw
 	var img := root.get_texture().get_image()
 	if img != null:
 		img.save_png(screenshot_dir.path_join(filename))
@@ -29,12 +30,13 @@ func run_flow() -> void:
 	root.add_child(menu)
 	current_scene = menu
 	if not screenshot_dir.is_empty():
-		var mask = menu.find_child("StartGameMask", true, false)
+		var mask = menu.find_child("Mask", true, false)
 		if mask != null:
 			mask.visible = false
 	await process_frame
 	await process_frame
 
+	await capture("00_menu.png")
 	# 1. Click SinglePlayer -> opens authentic UICharacterSelect
 	var single_btn: Button = menu.get_node("MainButtons/SinglePlayer")
 	single_btn.emit_signal("pressed")

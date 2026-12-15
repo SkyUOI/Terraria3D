@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Terraria3D.modding;
@@ -89,24 +90,25 @@ public static class CraftingSystem
         }
     }
 
-    public static bool CanCraft(Inventory inventory, Recipe recipe, IReadOnlySet<string>? nearbyStations = null)
+    public static bool CanCraft(Inventory inventory, Recipe recipe, IReadOnlySet<string>? nearbyStations = null,
+        ItemStack[]? chest = null)
     {
-        if (nearbyStations != null && !string.IsNullOrEmpty(recipe.RequiredStation)
-            && !nearbyStations.Contains(recipe.RequiredStation)
-            && !inventory.HasItem(recipe.RequiredStation, 1))
+        if (nearbyStations != null && !string.IsNullOrEmpty(recipe.RequiredStation) &&
+            !nearbyStations.Contains(recipe.RequiredStation)) return false;
+        if (recipe.ResultAmount <= 0 || !ItemRegistry.Exists(recipe.ResultItemId)) return false;
+        foreach (var (id, amount) in recipe.Ingredients)
         {
-            return false;
-        }
-        foreach (var (itemId, amount) in recipe.Ingredients)
-        {
-            if (!inventory.HasItem(itemId, amount))
-                return false;
+            int supply = inventory.CountItem(id);
+            if (supply < amount && chest != null)
+                foreach (var item in chest)
+                    if (item.ItemId == id) supply += item.Amount;
+            if (amount <= 0 || supply < amount) return false;
         }
         return true;
     }
 
-    public static List<Recipe> GetCraftableRecipes(Inventory inventory, IReadOnlySet<string>? nearbyStations = null) =>
-        AllRecipes().Where(r => CanCraft(inventory, r, nearbyStations)).ToList();
+    public static List<Recipe> GetCraftableRecipes(Inventory inventory, IReadOnlySet<string>? nearbyStations = null,
+        ItemStack[]? chest = null) => AllRecipes().Where(r => CanCraft(inventory, r, nearbyStations, chest)).ToList();
 
     public static string StationDisplayName(string? stationId) => stationId switch
     {
@@ -116,16 +118,55 @@ public static class CraftingSystem
         _ => "徒手",
     };
 
-    public static bool TryCraft(Inventory inventory, Recipe recipe)
+    public static bool TryCraft(Inventory inventory, Recipe recipe, IReadOnlySet<string>? nearbyStations = null,
+        ItemStack[]? chest = null, bool toCursor = false)
     {
-        if (!CanCraft(inventory, recipe))
-            return false;
+        if (!CanCraft(inventory, recipe, nearbyStations, chest)) return false;
+        string result = recipe.ResultItemId;
+        int limit = ItemRegistry.Get(result).MaxStack;
+        if (toCursor && ((!inventory.Held.IsEmpty && inventory.Held.ItemId != result) ||
+            inventory.Held.Amount + recipe.ResultAmount > limit)) return false;
 
-        foreach (var (itemId, amount) in recipe.Ingredients)
-            inventory.ConsumeItem(itemId, amount);
-
-        int leftover = inventory.AddItem(recipe.ResultItemId, recipe.ResultAmount);
-        return leftover == 0;
+        // Stage deductions to account for recipes that free a slot, shared stacks,
+        // and supplies split across player inventory and an open chest.
+        var deductions = new Dictionary<ItemStack, int>();
+        foreach (var (id, amount) in recipe.Ingredients)
+        {
+            int need = amount;
+            Take(inventory.Main);
+            if (need > 0 && chest != null) Take(chest);
+            if (need > 0) return false;
+            void Take(ItemStack[] slots)
+            {
+                foreach (var slot in slots)
+                {
+                    if (slot.ItemId != id) continue;
+                    int used = deductions.GetValueOrDefault(slot);
+                    int take = Math.Min(need, slot.Amount - used);
+                    deductions[slot] = used + take;
+                    need -= take;
+                    if (need == 0) break;
+                }
+            }
+        }
+        if (!toCursor)
+        {
+            int space = 0;
+            foreach (var slot in inventory.Main)
+            {
+                int left = slot.Amount - deductions.GetValueOrDefault(slot);
+                if (left == 0 || slot.ItemId == result) space += limit - left;
+            }
+            if (space < recipe.ResultAmount) return false;
+        }
+        foreach (var (slot, take) in deductions)
+        {
+            slot.Amount -= take;
+            if (slot.Amount == 0) slot.Clear();
+        }
+        if (toCursor) inventory.Held = new ItemStack(result, inventory.Held.Amount + recipe.ResultAmount);
+        else inventory.AddItem(result, recipe.ResultAmount);
+        return true;
     }
 
     public static bool TryCraftById(Inventory inventory, string resultItemId)

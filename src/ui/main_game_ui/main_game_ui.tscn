@@ -23,7 +23,7 @@
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_6bmbn"]
 bg_color = Color(0.6, 0.6, 0.6, 0)
 
-[node name="MainGameUI" type="Control" unique_id=1969782537 node_paths=PackedStringArray("InventoryUI", "Hearts", "Stars")]
+[node name="MainGameUI" type="Control" unique_id=1969782537 node_paths=PackedStringArray("Crosshair", "Settings", "InventoryUI", "Hearts", "Stars")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -31,6 +31,8 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_2c7pp")
+Crosshair = NodePath("Crosshair")
+Settings = NodePath("Settings")
 InventoryUI = NodePath("InventoryUI")
 Hearts = NodePath("Hearts")
 Stars = NodePath("Stars")
@@ -151,7 +153,7 @@ flat = true
 script = ExtResource("19_x53c7")
 metadata/_edit_use_anchors_ = true
 
-[node name="Crosshair" type="Control" parent="."]
+[node name="Crosshair" type="Control" parent="." unique_id=220262275]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -166,7 +168,7 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="Horizontal" type="ColorRect" parent="Crosshair"]
+[node name="Horizontal" type="ColorRect" parent="Crosshair" unique_id=955549205]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -182,7 +184,7 @@ grow_vertical = 2
 mouse_filter = 2
 color = Color(1, 1, 1, 0.85)
 
-[node name="Vertical" type="ColorRect" parent="Crosshair"]
+[node name="Vertical" type="ColorRect" parent="Crosshair" unique_id=1983681660]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5

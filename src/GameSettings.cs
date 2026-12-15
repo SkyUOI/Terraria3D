@@ -20,6 +20,17 @@ public static class GameSettings
     public static float MusicVolume { get; set; } = 1.0f;
     public static float SoundVolume { get; set; } = 1.0f;
 
+    public static float UiScale { get; set; } = 1.0f;
+    public static float CameraZoom { get; set; } = 1.0f;
+    public static float Sensitivity { get; set; } = 1.0f;
+    public static Color CursorColor { get; set; } = new("c3335b");
+    public static bool BossNumbers { get; set; } = true;
+    public static bool ShowTips { get; set; } = true;
+    public static bool ShowCrosshair { get; set; } = true;
+    public static bool ShowDamage { get; set; } = true;
+    public static bool VSync { get; set; } = true;
+    public static bool AutoSave { get; set; } = true;
+
     // ── General ────────────────────────────────────────────
     public static string Language { get; set; } = "en-US";
 
@@ -50,6 +61,17 @@ public static class GameSettings
         MusicVolume      = (float)config.GetValue("audio",  "music_volume",     1.0f);
         SoundVolume      = (float)config.GetValue("audio",  "sound_volume",     1.0f);
 
+        UiScale = Mathf.Clamp((float)config.GetValue("interface", "scale", 1f), 0.7f, 1.4f);
+        CameraZoom = Mathf.Clamp((float)config.GetValue("video", "zoom", 1f), 0.8f, 1.5f);
+        Sensitivity = Mathf.Clamp((float)config.GetValue("controls", "sensitivity", 1f), 0.2f, 3f);
+        CursorColor = (Color)config.GetValue("interface", "cursor_color", CursorColor);
+        BossNumbers = (bool)config.GetValue("interface", "boss_numbers", true);
+        ShowTips = (bool)config.GetValue("interface", "show_tips", true);
+        ShowCrosshair = (bool)config.GetValue("interface", "crosshair", true);
+        ShowDamage = (bool)config.GetValue("interface", "damage", true);
+        VSync = (bool)config.GetValue("video", "vsync", true);
+        AutoSave = (bool)config.GetValue("general", "auto_save", true);
+
         Language         = (string)config.GetValue("general", "language",       "");
         if (string.IsNullOrEmpty(Language))
             DetectSystemLanguage();
@@ -67,6 +89,16 @@ public static class GameSettings
         config.SetValue("audio",   "music_volume",      MusicVolume);
         config.SetValue("audio",   "sound_volume",      SoundVolume);
 
+        config.SetValue("interface", "scale", UiScale);
+        config.SetValue("interface", "cursor_color", CursorColor);
+        config.SetValue("interface", "boss_numbers", BossNumbers);
+        config.SetValue("interface", "show_tips", ShowTips);
+        config.SetValue("interface", "crosshair", ShowCrosshair);
+        config.SetValue("interface", "damage", ShowDamage);
+        config.SetValue("controls", "sensitivity", Sensitivity);
+        config.SetValue("video", "zoom", CameraZoom);
+        config.SetValue("video", "vsync", VSync);
+        config.SetValue("general", "auto_save", AutoSave);
         config.SetValue("general", "language",          Language);
         config.Save(ConfigPath);
     }
@@ -84,8 +116,8 @@ public static class GameSettings
             DisplayServer.WindowSetSize(Resolution);
         }
 
-        // Audio – try "Master" bus, then index 0 as fallback
-        ApplyBusVolume("Master", SoundVolume);
+        ApplyVSync();
+        ApplyCursor();
         EnsureMusicBus();
 
         // Language
@@ -100,7 +132,13 @@ public static class GameSettings
             AudioServer.AddBus();
             AudioServer.SetBusName(AudioServer.BusCount - 1, "Music");
         }
+        if (AudioServer.GetBusIndex("Effects") < 0)
+        {
+            AudioServer.AddBus();
+            AudioServer.SetBusName(AudioServer.BusCount - 1, "Effects");
+        }
         ApplyBusVolume("Music", MusicVolume);
+        ApplyBusVolume("Effects", SoundVolume);
     }
 
     private static void ApplyBusVolume(string busName, float linearVolume)
@@ -116,6 +154,29 @@ public static class GameSettings
         // linear 0..1 → dB  (-80 .. 0)
         float db = linearVolume <= 0.0001f ? -80f : Mathf.LinearToDb(linearVolume);
         AudioServer.SetBusVolumeDb(idx, db);
+    }
+
+    public static void ApplyVSync()
+    {
+        if (DisplayServer.GetName() != "headless")
+            DisplayServer.WindowSetVsyncMode(VSync ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
+    }
+
+    public static void ApplyCursor()
+    {
+        if (DisplayServer.GetName() == "headless") return;
+        var shape = LocalAssets.RawImage("UI/Cursor_0");
+        var outline = LocalAssets.RawImage("UI/Cursor_11");
+        if (shape == null || outline == null) return;
+        using var cursor = (Image)outline.Duplicate();
+        using var fill = (Image)shape.Duplicate();
+        for (int y = 0; y < fill.GetHeight(); y++)
+        for (int x = 0; x < fill.GetWidth(); x++)
+            fill.SetPixel(x, y, fill.GetPixel(x, y) * CursorColor);
+        cursor.BlendRect(fill, new Rect2I(Vector2I.Zero, fill.GetSize()), new Vector2I(2, 2));
+        var texture = ImageTexture.CreateFromImage(cursor);
+        Input.SetCustomMouseCursor(texture, Input.CursorShape.Arrow, new Vector2(2, 2));
+        Input.SetCustomMouseCursor(texture, Input.CursorShape.PointingHand, new Vector2(2, 2));
     }
 
     private static void DetectSystemLanguage()

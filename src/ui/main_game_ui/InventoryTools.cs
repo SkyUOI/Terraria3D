@@ -1,0 +1,166 @@
+using System;
+using Godot;
+using Terraria3D.modding;
+using static Terraria3D.ui.main_game_ui.HudElements;
+
+namespace Terraria3D.ui.main_game_ui;
+
+public partial class MainGameUi
+{
+    private Control _bestiary = null!;
+    private Control _emotes = null!;
+    private TextureRect _emoteBubble = null!;
+    private TextureRect _expression = null!;
+    private readonly Texture2D?[] _expressions = new Texture2D?[48];
+    private float _emoteTime;
+    private int _emoteIndex;
+    private Label _ruler = null!;
+    private bool _showDistance;
+    private TextureButton _swap = null!;
+    private TextureButton _distance = null!;
+    private Label _entryDetails = null!;
+    private TextureRect _entryFace = null!;
+
+    private void BuildInventoryTools()
+    {
+        _swap = ImageAction(_expandedExtrasLayer, "BlockSwap", Frame("UI/BlockReplace_0", 3, 1, 1), 1, 44,
+            () =>
+            {
+                Player.BlockSwap = !Player.BlockSwap;
+                _swap.TextureNormal = Frame("UI/BlockReplace_0", 3, 1, Player.BlockSwap ? 0 : 1);
+                Sound("Menu_Tick");
+            });
+        _swap.Size = new Vector2(17, 17);
+        Hint(_swap, () => Tr(Player.BlockSwap ? "Main.GameUI.BlockReplacerOn" : "Main.GameUI.BlockReplacerOff"));
+        _distance = ImageAction(_expandedExtrasLayer, "Ruler", Frame("UI/BuilderIcons", 10, 2, 10, 2), 2, 68,
+            () =>
+            {
+                _showDistance = !_showDistance;
+                _distance.Modulate = _showDistance ? Colors.White : Colors.Gray;
+                Sound("Menu_Tick");
+            });
+        _distance.Size = new Vector2(15, 15);
+        _distance.Modulate = Colors.Gray;
+        Hint(_distance, () => Tr(_showDistance ? "Main.GameUI.RulerOn" : "Main.GameUI.RulerOff"));
+        _ruler = Caption(_hudRoot, "RulerDistance", "", 0, 0, 17);
+        _ruler.Visible = false;
+
+        var book = ImageAction(_quickTools, "BestiaryButton", Frame("UI/Bestiary", 2, 1, 0), 0, 34,
+            () => ToggleUtility(_bestiary), Frame("UI/Bestiary", 2, 1, 1));
+        Hint(book, () => Tr("Main.GameUI.Bestiary"));
+        var smile = ImageAction(_quickTools, "EmoteButton", Frame("UI/Emotes", 2, 1, 0), 35, 34,
+            () => ToggleUtility(_emotes), Frame("UI/Emotes", 2, 1, 1));
+        Hint(smile, () => Tr("Main.GameUI.Emote"));
+
+        _bestiary = Panel(_expandedExtrasLayer, "Bestiary", new Rect2(0, 0, 530, 338), new Color("253463fa"));
+        _bestiary.ZIndex = 8;
+        _bestiary.MouseFilter = MouseFilterEnum.Stop;
+        _bestiary.Visible = false;
+        Caption(_bestiary, "Title", Local("怪物图鉴", "Bestiary"), 24, 15, 25);
+        TextAction(_bestiary, "CloseBestiary", Ui(52), CloseUtilities).Position = new Vector2(446, 20);
+        Panel(_bestiary, "Entries", new Rect2(15, 64, 290, 251), new Color("43599d"));
+        Panel(_bestiary, "Details", new Rect2(314, 64, 199, 251), new Color("182647"));
+        _entryFace = Picture(_bestiary, "SelectedIcon", null, 389, 84);
+        _entryFace.Size = new Vector2(50, 50);
+        _entryFace.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
+        _entryDetails = Caption(_bestiary, "SelectedEntry", "", 323, 146, 18);
+        _entryDetails.Size = new Vector2(181, 130);
+        _entryDetails.HorizontalAlignment = HorizontalAlignment.Center;
+        _entryDetails.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        int entry = 0;
+        foreach (var (key, data) in ModLoader.Content.Entities)
+        {
+            string suffix = key switch { "Skeletron" => "SkeletronHead", "EyeOfCthulhu" => "EyeofCthulhu", _ => key };
+            string term = $"NPCs.NPCName.{suffix}";
+            string name = Tr(term) == term ? data.DisplayName : Tr(term);
+            var sprite = key switch
+            {
+                "Guide" => LocalAssets.Image("NPC_Head_1"),
+                "Merchant" => LocalAssets.Image("NPC_Head_2"),
+                "Nurse" => LocalAssets.Image("NPC_Head_3"),
+                "GreenSlime" or "BlueSlime" => Frame("NPC_1", 1, 2, 0),
+                "DemonEye" => Frame("NPC_2", 1, 2, 0),
+                "Zombie" => Frame("NPC_3", 1, 3, 0),
+                "KingSlime" => LocalAssets.Image("NPC_Head_Boss_7"),
+                "Skeletron" => LocalAssets.Image("NPC_Head_Boss_19"),
+                "EyeOfCthulhu" => LocalAssets.Image("NPC_Head_Boss_0"),
+                _ => LocalAssets.Image("UI/Bestiary/Button_Filtering"),
+            };
+            void Select()
+            {
+                _entryFace.Texture = sprite;
+                _entryDetails.Text = $"{name}\n{Local("生命", "Life")}  {data.BaseHealth}\n{Ui(10)}  {data.Defense}\n" +
+                    $"{Local("接触伤害", "Contact damage")}  {data.ContactDamage}";
+            }
+            var button = ImageAction(_bestiary, $"Entry_{key}", LocalAssets.Image("Inventory_Back4"),
+                28 + entry % 5 * 53, 80 + entry / 5 * 56, Select);
+            var icon = Picture(button, "Icon", sprite);
+            SizeIcon(icon, 52);
+            if (key == "GreenSlime") icon.Modulate = new Color("54db49");
+            Hint(button, () => name);
+            if (entry++ == 0) Select();
+        }
+
+        _emotes = Panel(_expandedExtrasLayer, "Emotes", new Rect2(0, 0, 384, 186), new Color("253463f5"));
+        _emotes.Visible = false;
+        _emotes.MouseFilter = MouseFilterEnum.Stop;
+        _emotes.ZIndex = 8;
+        Caption(_emotes, "Title", Local("表情符号", "Emotes"), 20, 10, 19);
+        TextAction(_emotes, "CloseEmotes", Ui(52), CloseUtilities).Position = new Vector2(313, 10);
+        for (int i = 0; i < _expressions.Length; i++)
+            _expressions[i] = Frame("Extra_48", 8, 39, i + 8);
+        for (int i = 0; i < _expressions.Length / 2; i++)
+        {
+            int index = i;
+            var face = ImageAction(_emotes, $"Emote_{i}", Frame("Extra_48", 8, 39, 1),
+                16 + i % 8 * 45, 46 + i / 8 * 44, () =>
+                {
+                    _emoteIndex = index * 2;
+                    _emoteTime = 2.4f;
+                    SetPlayerInventoryOpen(false);
+                });
+            Picture(face, "Face", _expressions[i * 2]);
+        }
+        _emoteBubble = Picture(_hudRoot, "EmoteBubble", Frame("Extra_48", 8, 39, 1));
+        _emoteBubble.Scale = Vector2.One * 1.7f;
+        _emoteBubble.Visible = false;
+        _expression = Picture(_emoteBubble, "Face", null);
+        _expression.Size = _emoteBubble.Size;
+    }
+
+    private void ToggleUtility(Control panel)
+    {
+        bool open = !panel.Visible;
+        CloseUtilities();
+        panel.Visible = open;
+        panel.Position = ((_hudRoot.Size - panel.Size) * 0.5f).Round();
+        Sound("Menu_Tick");
+    }
+
+    private void CloseUtilities()
+    {
+        _bestiary.Visible = _emotes.Visible = false;
+    }
+
+    private void UpdateTools(float dt)
+    {
+        _emoteTime = Math.Max(0, _emoteTime - dt);
+        _emoteBubble.Visible = _emoteTime > 0;
+        if (_emoteTime > 0)
+        {
+            var camera = GetViewport().GetCamera3D();
+            var anchor = Player.ThirdPersonView && camera != null
+                ? camera.UnprojectPosition(Player.GlobalPosition + Vector3.Up) / _hudRoot.Scale
+                : _hudRoot.Size * 0.5f - new Vector2(0, 92);
+            _emoteBubble.Position = (anchor + new Vector2(25, -56)).Round();
+            _expression.Texture = _expressions[_emoteIndex + (int)(_emoteTime * 6) % 2];
+        }
+        _ruler.Visible = _showDistance && !BlocksWorldInput;
+        if (!_ruler.Visible) return;
+        var target = Player.TargetDisplacement();
+        _ruler.Visible = target.HasValue;
+        if (target is not { } offset) return;
+        _ruler.Text = $"X {offset.X}   Y {offset.Y}   Z {offset.Z}";
+        _ruler.Position = (_hudRoot.Size * 0.5f + new Vector2(18, 17)).Round();
+    }
+}

@@ -10,6 +10,11 @@ namespace Terraria3D.items;
 /// </summary>
 public class Equipment
 {
+    public static int ArmorRow(string id) =>
+        id.EndsWith("Helmet", StringComparison.OrdinalIgnoreCase) ? 0 :
+        id.EndsWith("Breastplate", StringComparison.OrdinalIgnoreCase) || id.EndsWith("Chainmail", StringComparison.OrdinalIgnoreCase) ? 1 :
+        id.EndsWith("Greaves", StringComparison.OrdinalIgnoreCase) ? 2 : -1;
+
     // ── Armor slots (3) ───────────────────────────────────────────────
 
     public ItemStack HeadArmor { get; set; } = ItemStack.Empty;
@@ -19,6 +24,7 @@ public class Equipment
     // ── Accessory slots (5 base, expandable via Demon Heart) ──────────
 
     public ItemStack[] Accessories { get; }
+    public bool[] HiddenAccessories { get; } = new bool[AccessorySlotCount];
     private const int AccessorySlotCount = 5;
 
     // ── Vanity / Social slots (visual override, no stats) ─────────────

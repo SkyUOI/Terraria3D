@@ -1,18 +1,21 @@
 [gd_scene format=3 uid="uid://mqwsbdpmw7ri"]
 
 [ext_resource type="Script" uid="uid://c4c5o7yavo7ax" path="res://src/Player.cs" id="1_lowyb"]
-[ext_resource type="PackedScene" path="res://resources/model/terraria_player.glb" id="2_player_model"]
+[ext_resource type="PackedScene" uid="uid://cttbn5jn3aygi" path="res://resources/model/terraria_player.glb" id="2_player_model"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_rc2ur"]
 
-[node name="Player" type="CharacterBody3D" unique_id=1401254922 node_paths=PackedStringArray("_camera3D")]
+[node name="Player" type="CharacterBody3D" unique_id=1401254922 node_paths=PackedStringArray("PlayerModel", "Viewer", "BodyShape", "_camera3D")]
 script = ExtResource("1_lowyb")
+PlayerModel = NodePath("PlayerModel")
+Viewer = NodePath("VoxelViewer")
+BodyShape = NodePath("CollisionShape3D")
 _camera3D = NodePath("FollowPlayer")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=512561021]
 shape = SubResource("CapsuleShape3D_rc2ur")
 
-[node name="PlayerModel" parent="." instance=ExtResource("2_player_model")]
+[node name="PlayerModel" parent="." unique_id=636851447 instance=ExtResource("2_player_model")]
 visible = false
 
 [node name="FollowPlayer" type="Camera3D" parent="." unique_id=2041994045]

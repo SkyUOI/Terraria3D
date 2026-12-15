@@ -28,6 +28,32 @@ public class Inventory
     /// <summary>Ammo slots (4 dedicated).</summary>
     public ItemStack[] Ammo { get; }
 
+    // Keep mouse-held stacks in the save model. Closing a full bag or saving mid-drag
+    // must never silently erase the item.
+    public ItemStack Held { get; set; } = ItemStack.Empty;
+    public ItemStack Trash { get; set; } = ItemStack.Empty;
+
+    public void StowHeld()
+    {
+        if (Held.IsEmpty) return;
+        int left = AddItem(Held.ItemId!, Held.Amount);
+        Held = left > 0 ? new ItemStack(Held.ItemId!, left) : ItemStack.Empty;
+    }
+
+    public bool CanAdd(string itemId, int amount = 1)
+    {
+        if (!ItemRegistry.Exists(itemId) || amount <= 0) return false;
+        if (CoinCopperValue(itemId) > 0) return true;
+        int limit = ItemRegistry.Get(itemId).MaxStack;
+        foreach (var slot in Main)
+        {
+            if (slot.IsEmpty) amount -= limit;
+            else if (slot.ItemId == itemId) amount -= Math.Max(0, limit - slot.Amount);
+            if (amount <= 0) return true;
+        }
+        return false;
+    }
+
     // ── Hotbar selection ──────────────────────────────────────────────
 
     /// <summary>Currently selected hotbar slot (0–9).</summary>
@@ -218,7 +244,7 @@ public class Inventory
     public bool SpendCopperValue(long copperCost)
     {
         long total = GetTotalCopperValue();
-        if (total < copperCost) return false;
+        if (copperCost < 0 || total < copperCost) return false;
         SetTotalCopperValue(total - copperCost);
         return true;
     }

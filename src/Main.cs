@@ -90,6 +90,7 @@ public partial class Main : Node3D
     [Export]
     public entities.spawning.SpawnManager SpawnManager { get; set; }
 
+    private double _saveElapsed;
     private readonly DayCycle _cycle = new() { Name = "DayCycle" };
     public WorldPersistence Persistence { get; } = new();
     public float WorldTime => (float)_cycle.Minutes;
@@ -130,6 +131,8 @@ public partial class Main : Node3D
         }
 
         GameSettings.EnsureMusicBus();
+        GameSettings.ApplyCursor();
+        Player.ApplyZoom();
         AddChild(_cycle);
         MouseInGame();
         AchievementManager.Load();
@@ -194,10 +197,15 @@ public partial class Main : Node3D
     {
         base._Process(delta);
         Persistence.PumpPendingVoxelEdits(Terrain);
+        if (GameSettings.AutoSave && (_saveElapsed += delta) >= 300)
+        {
+            _saveElapsed = 0;
+            SaveAllState();
+        }
         if (Input.IsActionJustPressed("escape"))
         {
             if (MainGameUi != null)
-                MainGameUi.TogglePlayerInventory();
+                MainGameUi.HandleEscape();
             else
                 MouseOutGame();
         }

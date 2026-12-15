@@ -36,10 +36,25 @@ public static class ItemArt
     public static Texture2D? Icon(string id) =>
         Icons.TryGetValue(id, out int number) ? LocalAssets.Image($"Item_{number}") : null;
 
+    private static readonly Dictionary<string, string> FallbackZhNames = new()
+    {
+        ["CloudInABottle"] = "云朵瓶",
+        ["BandOfRegeneration"] = "再生手环",
+        ["HermesBoots"] = "赫尔墨斯靴",
+        ["ClothierVoodooDoll"] = "服装商巫毒娃娃",
+        ["CopperCoin"] = "铜币",
+        ["SilverCoin"] = "银币",
+        ["GoldCoin"] = "金币",
+        ["PlatinumCoin"] = "铂金币",
+        ["Chest"] = "宝箱",
+    };
+
     public static string Name(string id)
     {
         string key = $"Items.ItemName.{id}";
         var translated = TranslationServer.Translate(key).ToString();
-        return translated == key ? ItemRegistry.Get(id).DisplayName : translated;
+        if (translated != key) return translated;
+        if (TranslationServer.GetLocale().StartsWith("zh") && FallbackZhNames.TryGetValue(id, out var zh)) return zh;
+        return ItemRegistry.Get(id).DisplayName;
     }
 }

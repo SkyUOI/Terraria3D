@@ -75,7 +75,7 @@ public partial class ArrowProjectile : Node3D
         if (hit.Count > 0)
         {
             var collider = hit["collider"].As<Node>();
-            if (collider is IDamageable target && target != OwnerPlayer && !target.IsDead)
+            if (collider is not entities.npcs.Npc && collider is IDamageable target && target != OwnerPlayer && !target.IsDead)
             {
                 Vector3 dir = Velocity.Normalized();
                 target.TakeDamage(Damage, dir, Knockback, DamageType.Ranged);

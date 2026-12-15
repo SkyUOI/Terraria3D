@@ -26,13 +26,11 @@ public static class TerrariaUiKit
     public static Font? GetFont()
     {
         if (_font != null) return _font;
-        // Prefer Chinese-capable font or fallback to ANDYB with system CJK fallback
-        const string zhFont = "res://localization/fonts/SourceHanSansSC-Bold.otf";
-        const string andyFont = "res://resources/fonts/ANDYB.TTF";
-        if (ResourceLoader.Exists(zhFont))
-            _font = GD.Load<Font>(zhFont);
-        else if (ResourceLoader.Exists(andyFont))
-            _font = GD.Load<Font>(andyFont);
+        _font = new FontVariation
+        {
+            BaseFont = GD.Load<Font>("res://resources/fonts/ANDYB.TTF"),
+            Fallbacks = [GD.Load<Font>("res://resources/fonts/SourceHanSansSC-Medium-2.otf")],
+        };
         return _font;
     }
 

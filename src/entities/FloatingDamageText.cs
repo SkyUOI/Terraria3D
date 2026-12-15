@@ -13,7 +13,7 @@ public partial class FloatingDamageText : Label3D
 
     public static void Spawn(Node? parent, Vector3 worldPos, int damage, bool isPlayerHit = false)
     {
-        if (parent == null || damage <= 0) return;
+        if (!GameSettings.ShowDamage || parent == null || damage <= 0) return;
         var lbl = new FloatingDamageText
         {
             Position = worldPos + new Vector3((float)GD.RandRange(-0.25, 0.25), 0.75f, (float)GD.RandRange(-0.25, 0.25)),

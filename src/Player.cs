@@ -25,6 +25,7 @@ public partial class Player : CharacterBody3D, IDamageable
     internal PlrData Profile { get; set; }
     internal double SessionSeconds { get; private set; }
 
+    [Export] public Node3D PlayerModel { get; set; }
     [Export] public VoxelViewer Viewer { get; set; }
     [Export] public CollisionShape3D BodyShape { get; set; }
 
@@ -133,7 +134,7 @@ public partial class Player : CharacterBody3D, IDamageable
             foreach (var result in results)
             {
                 var collider = result["collider"].As<Node>();
-                if (collider is IDamageable target && target != this && !target.IsDead)
+                if (collider is not entities.npcs.Npc && collider is IDamageable target && target != this && !target.IsDead)
                 {
                     int damage = type.Damage;
                     Vector3 knockbackDir = (target.GlobalPosition - GlobalPosition).Normalized();
@@ -339,11 +340,40 @@ public partial class Player : CharacterBody3D, IDamageable
         return woodDropped > 0;
     }
 
+    public bool BlockSwap { get; set; }
+
+    public Vector3I? TargetDisplacement()
+    {
+        var hit = RaycastTerrain(80);
+        if (hit == null) return null;
+        return hit.Position - (Vector3I)_main.Terrain.ToLocal(GlobalPosition).Floor();
+    }
+
     private bool TryPlaceBlock()
     {
         var hit = RaycastTerrain();
         if (hit == null) return false;
+        if (BlockSwap && Inventory.SelectedItem?.ItemId is { } id && Blocks.BlockIdFromItem(id) != null)
+            return ReplaceBlockAt(hit.Position);
         return PlaceSelectedBlockAt(hit.PreviousPosition);
+    }
+
+    public bool ReplaceBlockAt(Vector3I voxel)
+    {
+        var held = Inventory.SelectedItem;
+        if (held?.ItemId == null || held.IsEmpty || Blocks.BlockIdFromItem(held.ItemId) is not { } replacement) return false;
+        using var tool = _main.Terrain.GetVoxelTool();
+        string old = Blocks.Id((int)tool.GetVoxel(voxel));
+        string? drop = Blocks.DropItemId(old);
+        int model = Blocks.Model(replacement);
+        if (model <= 0 || old == replacement || old == "Trunk" || drop == null || !ItemRegistry.Exists(drop)) return false;
+        if (!Inventory.Main.Any(s => s.ItemId?.EndsWith("Pickaxe", StringComparison.Ordinal) == true)) return false;
+        if (held.Amount > 1 && !Inventory.CanAdd(drop)) return false;
+        tool.SetVoxel(voxel, (ulong)model);
+        _main.Persistence.RecordVoxelEdit(voxel, model);
+        Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+        Inventory.AddItem(drop, 1);
+        return true;
     }
 
     /// <summary>Place the currently selected block item at the target voxel coordinate.</summary>
@@ -461,47 +491,56 @@ public partial class Player : CharacterBody3D, IDamageable
         return best;
     }
 
-    public entities.npcs.Npc? FindNearestNpc(float maxDistance = 6.5f)
+    public const float TalkRange = 6.5f;
+
+    // Both camera modes pick the first physical object under the pointer. A second
+    // check from the character prevents a raised third-person camera talking over walls.
+    public entities.npcs.Npc? NpcAtScreenPoint(Vector2 point)
     {
-        var tree = GetTree();
-        if (tree == null) return null;
-        entities.npcs.Npc? best = null;
-        float bestDist = maxDistance;
-        foreach (var node in tree.GetNodesInGroup("npc"))
-        {
-            if (node is entities.npcs.Npc npc && GodotObject.IsInstanceValid(npc) && !npc.IsDead)
-            {
-                float d = npc.GlobalPosition.DistanceTo(GlobalPosition);
-                if (d <= bestDist)
-                {
-                    bestDist = d;
-                    best = npc;
-                }
-            }
-        }
-        return best;
+        if (!Enable || _camera3D == null || !IsInsideTree()) return null;
+        var origin = _camera3D.ProjectRayOrigin(point);
+        var end = origin + _camera3D.ProjectRayNormal(point) * (TalkRange + origin.DistanceTo(GlobalPosition) + 1f);
+        var hit = RayTarget(origin, end) as entities.npcs.Npc;
+        return CanTalkTo(hit) ? hit : null;
+    }
+
+    private GodotObject? RayTarget(Vector3 from, Vector3 to)
+    {
+        var query = PhysicsRayQueryParameters3D.Create(from, to, uint.MaxValue, [GetRid()]);
+        var result = GetWorld3D().DirectSpaceState.IntersectRay(query);
+        return result.TryGetValue("collider", out var collider) ? collider.AsGodotObject() : null;
+    }
+
+    public bool CanTalkTo(entities.npcs.Npc? npc)
+    {
+        if (npc == null || !GodotObject.IsInstanceValid(npc) || npc.IsQueuedForDeletion() ||
+            npc.IsDead || !npc.IsInsideTree() || !IsInsideTree() ||
+            GlobalPosition.DistanceSquaredTo(npc.GlobalPosition) > TalkRange * TalkRange) return false;
+        var eye = GlobalPosition + Vector3.Up * 0.55f;
+        var target = npc.GlobalPosition + Vector3.Up * 0.35f;
+        return RayTarget(eye, target) == npc || eye.DistanceSquaredTo(target) < 0.25f;
     }
 
     public bool BuyItem(string itemId, long copperPrice)
     {
-        if (!Inventory.SpendCopperValue(copperPrice)) return false;
+        if (copperPrice <= 0 || !Inventory.CanAdd(itemId) || !Inventory.SpendCopperValue(copperPrice)) return false;
         Inventory.AddItem(itemId, 1);
         return true;
     }
 
+    public long NurseCost => Health >= EffectiveMaxHealth ? 0 : Math.Max(50, (EffectiveMaxHealth - Health) * 2L);
+
     public bool HealAtNurse()
     {
-        if (Health >= EffectiveMaxHealth) return false;
-        long cost = Math.Max(50, (EffectiveMaxHealth - Health) * 2L);
-        if (Inventory.GetTotalCopperValue() >= cost)
-            Inventory.SpendCopperValue(cost);
+        if (NurseCost == 0 || !Inventory.SpendCopperValue(NurseCost)) return false;
         Health = EffectiveMaxHealth;
         return true;
     }
 
     public long TotalCopperCoins => Inventory.GetTotalCopperValue();
 
-    public void SelectHotbarSlot(int index) => Inventory.SelectedIndex = index;
+    public int SelectedSlot => Inventory.SelectedIndex;
+    public void SelectHotbarSlot(int index) => Inventory.SelectedIndex = Math.Clamp(index, 0, Inventory.HotbarSize - 1);
 
     public bool SelectItemById(string itemId)
     {
@@ -510,6 +549,15 @@ public partial class Player : CharacterBody3D, IDamageable
             if (Inventory.Main[i]?.ItemId == itemId)
             {
                 Inventory.SelectedIndex = i;
+                return true;
+            }
+        }
+        for (int i = Inventory.HotbarSize; i < Inventory.MainSlots; i++)
+        {
+            if (Inventory.Main[i]?.ItemId == itemId)
+            {
+                Inventory.SwapSlots(i, 0);
+                Inventory.SelectedIndex = 0;
                 return true;
             }
         }
@@ -571,7 +619,25 @@ public partial class Player : CharacterBody3D, IDamageable
     public Inventory Inventory { get; private set; } = new();
 
     /// <summary>Player equipment (armor, accessories, vanity, etc.).</summary>
-    public Equipment Equipment { get; private set; } = new();
+    internal Equipment[] Loadouts { get; } = [new(), new(), new()];
+    public int ActiveLoadout { get; internal set; }
+    public Equipment Equipment => Loadouts[ActiveLoadout];
+
+    public void ChangeLoadout(int index)
+    {
+        if (index < 0 || index >= Loadouts.Length || index == ActiveLoadout) return;
+        var old = Equipment;
+        ActiveLoadout = index;
+        // Pets, mounts and utility equipment are shared between armor sets.
+        Equipment.Pet = old.Pet;
+        Equipment.LightPet = old.LightPet;
+        Equipment.Mount = old.Mount;
+        Equipment.Minecart = old.Minecart;
+        Equipment.Hook = old.Hook;
+        Health = Math.Min(Health, EffectiveMaxHealth);
+        Mana = Math.Min(Mana, EffectiveMaxMana);
+        RefreshAppearance();
+    }
 
     // ── Buff system ────────────────────────────────────────────────────
 
@@ -686,10 +752,16 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public void ToggleCameraView() => SetThirdPersonView(!ThirdPersonView);
 
+    public void ApplyZoom()
+    {
+        if (_camera3D == null) return;
+        _camera3D.Fov = Mathf.RadToDeg(2 * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(37.5f)) / GameSettings.CameraZoom));
+    }
+
     public void SetThirdPersonView(bool thirdPerson)
     {
         ThirdPersonView = thirdPerson;
-        var model = GetNodeOrNull<Node3D>("PlayerModel");
+        var model = PlayerModel;
         if (model != null)
             model.Visible = thirdPerson;
         if (_camera3D != null)
@@ -703,6 +775,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public bool EquipSelectedArmor(string armorId)
     {
+        if (!Inventory.HasItem(armorId) || ItemRegistry.Get(armorId).Category != ItemCategory.Armor) return false;
         ItemStack previous;
         if (armorId.Contains("Helmet", StringComparison.OrdinalIgnoreCase))
         {
@@ -739,7 +812,7 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         if (string.IsNullOrEmpty(accessoryId) || !ItemRegistry.Exists(accessoryId)) return false;
         if (ItemRegistry.Get(accessoryId).Category != ItemCategory.Accessory) return false;
-        if (Equipment.HasAccessory(accessoryId)) return false;
+        if (!Inventory.HasItem(accessoryId) || Equipment.HasAccessory(accessoryId)) return false;
 
         int targetSlot = -1;
         for (int i = 0; i < Equipment.Accessories.Length; i++)
@@ -767,7 +840,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public void RefreshAppearance()
     {
-        PlayerAppearance.ApplyEquipment(GetNodeOrNull<Node3D>("PlayerModel"), Equipment);
+        PlayerAppearance.ApplyEquipment(PlayerModel, Equipment);
     }
 
     public void PrepareSpawn()
@@ -840,7 +913,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (frame != _lastWalkFrame)
         {
             _lastWalkFrame = frame;
-            PlayerAppearance.ApplyEquipment(GetNodeOrNull<Node3D>("PlayerModel"), Equipment, frame);
+            PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, frame);
         }
     }
 
@@ -861,14 +934,22 @@ public partial class Player : CharacterBody3D, IDamageable
         base._Input(@event);
         if (@event is InputEventMouseMotion mouseMotion && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
-            RotateY(Mathf.DegToRad(-mouseMotion.Relative.X * RotateSenX));
-            _camera3D.RotateX(Mathf.DegToRad(-mouseMotion.Relative.Y * RotateSenY));
+            RotateY(Mathf.DegToRad(-mouseMotion.Relative.X * RotateSenX * GameSettings.Sensitivity));
+            _camera3D.RotateX(Mathf.DegToRad(-mouseMotion.Relative.Y * RotateSenY * GameSettings.Sensitivity));
             var tmpX = Mathf.Clamp(_camera3D.Rotation.X, Mathf.DegToRad(-89), Mathf.DegToRad(89));
             _camera3D.Rotation = new Vector3(tmpX, _camera3D.Rotation.Y, 0);
         }
         else if (@event is InputEventMouseButton mouseButton)
         {
-            if (mouseButton.ButtonIndex == MouseButton.Left && mouseButton.Pressed && !_mainGameUi.PointInUi(mouseButton.GlobalPosition))
+            if (_mainGameUi.BlocksWorldInput || !mouseButton.Pressed) return;
+            var point = Input.MouseMode == Input.MouseModeEnum.Captured
+                ? GetViewport().GetVisibleRect().Size * 0.5f : mouseButton.Position;
+            if (mouseButton.ButtonIndex is MouseButton.Left or MouseButton.Right && _mainGameUi.TryTalkAt(point))
+            {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (mouseButton.ButtonIndex == MouseButton.Left && !_mainGameUi.PointInUi(point))
             {
                 _main.MouseInGame();
                 PerformAttack();
@@ -886,6 +967,7 @@ public partial class Player : CharacterBody3D, IDamageable
         // Number keys 1-9,0 → select hotbar slot
         else if (@event is InputEventKey keyEvent && keyEvent.Pressed)
         {
+            if (_mainGameUi.BlocksWorldInput) return;
             switch (keyEvent.Keycode)
             {
                 case Key.Key1: Inventory.SelectedIndex = 0; break;
@@ -940,7 +1022,7 @@ public partial class Player : CharacterBody3D, IDamageable
         }
 
         // Handle Jump & Cloud in a Bottle Double-Jump
-        if (Input.IsActionJustPressed("jump"))
+        if (!_mainGameUi.BlocksMovement && Input.IsActionJustPressed("jump"))
         {
             if (onFloor)
             {
@@ -954,7 +1036,7 @@ public partial class Player : CharacterBody3D, IDamageable
             }
         }
 
-        Vector2 inputDir = Input.GetVector("move_left", "move_right", "move_forward", "move_back");
+        Vector2 inputDir = _mainGameUi.BlocksMovement ? Vector2.Zero : Input.GetVector("move_left", "move_right", "move_forward", "move_back");
         Vector3 direction = (Transform.Basis * new Vector3(inputDir.X, 0, inputDir.Y)).Normalized();
         float speed = EffectiveSpeed;
         if (direction != Vector3.Zero)
@@ -991,6 +1073,17 @@ public class PlrBuffData
 }
 
 [Serializable]
+public class PlrLoadout
+{
+    public int Index { get; set; }
+    public PlrItemData[] Armor { get; set; } = [];
+    public PlrItemData[] Accessories { get; set; } = [];
+    public PlrItemData[] VanityArmor { get; set; } = [];
+    public PlrItemData[] VanityAccessories { get; set; } = [];
+    public bool[] Hidden { get; set; } = [];
+}
+
+[Serializable]
 public class PlrData(string name)
 {
     public string Name { get; set; } = name;
@@ -1014,10 +1107,15 @@ public class PlrData(string name)
     // ── Inventory persistence ─────────────────────────────────────
     public PlrItemData[] MainInventory { get; set; } = [];
     public PlrItemData[] CoinSlots { get; set; } = [];
+    public PlrItemData? Held { get; set; }
+    public PlrItemData? Trash { get; set; }
     public PlrItemData[] AmmoSlots { get; set; } = [];
     public int SelectedIndex { get; set; }
 
     // ── Equipment persistence ─────────────────────────────────────
+    public int ActiveLoadout { get; set; }
+    public PlrLoadout[] OtherLoadouts { get; set; } = [];
+    public bool[] HiddenAccessories { get; set; } = [];
     public PlrItemData? HeadArmor { get; set; }
     public PlrItemData? BodyArmor { get; set; }
     public PlrItemData? LegsArmor { get; set; }
@@ -1067,6 +1165,20 @@ public class PlrFile
             MainInventory = SerializeSlots(player.Inventory.Main),
             CoinSlots = SerializeSlots(player.Inventory.Coins),
             AmmoSlots = SerializeSlots(player.Inventory.Ammo),
+            Held = SerializeSlot(player.Inventory.Held),
+            Trash = SerializeSlot(player.Inventory.Trash),
+            IsFavorite = player.Profile.IsFavorite,
+            ActiveLoadout = player.ActiveLoadout,
+            HiddenAccessories = player.Equipment.HiddenAccessories,
+            OtherLoadouts = player.Loadouts.Select((eq, i) => new PlrLoadout
+            {
+                Index = i,
+                Armor = SerializeSlots([eq.HeadArmor, eq.BodyArmor, eq.LegsArmor]),
+                Accessories = SerializeSlots(eq.Accessories),
+                VanityArmor = SerializeSlots(eq.VanityArmor),
+                VanityAccessories = SerializeSlots(eq.VanityAccessories),
+                Hidden = eq.HiddenAccessories,
+            }).Where(loadout => loadout.Index != player.ActiveLoadout).ToArray(),
             HeadArmor = SerializeSlot(player.Equipment.HeadArmor),
             BodyArmor = SerializeSlot(player.Equipment.BodyArmor),
             LegsArmor = SerializeSlot(player.Equipment.LegsArmor),
@@ -1118,9 +1230,24 @@ public class PlrFile
         DeserializeInto(data.MainInventory, player.Inventory.Main);
         DeserializeInto(data.CoinSlots, player.Inventory.Coins);
         DeserializeInto(data.AmmoSlots, player.Inventory.Ammo);
+        DeserializeInto(data.Held, player.Inventory.Held);
+        DeserializeInto(data.Trash, player.Inventory.Trash);
+        player.Inventory.StowHeld();
         player.Inventory.SelectedIndex = Math.Clamp(data.SelectedIndex, 0, Inventory.HotbarSize - 1);
 
-        // Restore equipment
+        // Keep the active set in the original save fields for backwards compatibility.
+        player.ActiveLoadout = Math.Clamp(data.ActiveLoadout, 0, player.Loadouts.Length - 1);
+        CopyVisibility(data.HiddenAccessories, player.Equipment.HiddenAccessories);
+        foreach (var set in data.OtherLoadouts ?? [])
+        {
+            if (set == null || set.Index < 0 || set.Index >= player.Loadouts.Length || set.Index == player.ActiveLoadout) continue;
+            var eq = player.Loadouts[set.Index];
+            DeserializeInto(set.Armor, [eq.HeadArmor, eq.BodyArmor, eq.LegsArmor]);
+            DeserializeInto(set.Accessories, eq.Accessories);
+            DeserializeInto(set.VanityArmor, eq.VanityArmor);
+            DeserializeInto(set.VanityAccessories, eq.VanityAccessories);
+            CopyVisibility(set.Hidden, eq.HiddenAccessories);
+        }
         DeserializeInto(data.HeadArmor, player.Equipment.HeadArmor);
         DeserializeInto(data.BodyArmor, player.Equipment.BodyArmor);
         DeserializeInto(data.LegsArmor, player.Equipment.LegsArmor);
@@ -1180,6 +1307,11 @@ public class PlrFile
     // ── Serialization helpers ─────────────────────────────────────
 
     public static string GetFilePath(string name) => SaveFiles.PathFor(PlrDir, name, ".plr");
+
+    private static void CopyVisibility(bool[]? source, bool[] target)
+    {
+        if (source != null) Array.Copy(source, target, Math.Min(source.Length, target.Length));
+    }
 
     private static PlrItemData? SerializeSlot(ItemStack? stack)
     {

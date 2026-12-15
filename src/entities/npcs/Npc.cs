@@ -18,6 +18,16 @@ public partial class Npc : Entity
     /// <summary>Where the NPC returns when idle.</summary>
     public Vector3 HomePosition { get; set; }
 
+    public bool Talking { get; set; }
+
+    public string GivenName => TypeId switch
+    {
+        "Guide" => "Kevin",
+        "Merchant" => "Alfred",
+        "Nurse" => "Caitlin",
+        _ => TypeId,
+    };
+
     public override void _Ready()
     {
         base._Ready();

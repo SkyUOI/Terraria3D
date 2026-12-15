@@ -53,20 +53,75 @@ func run_checks():
 	if get_nodes_in_group("magic_projectile").size() < 1:
 		return fail("Expected MagicProjectile spawned on WandOfSparking cast.")
 
-	# 2. Housing suitability: place Torch + WoodenTable + WoodenChair -> CheckHousingNear becomes true
+	# 2. Housing suitability: build a real enclosed room around the player with a door,
+	#    then place Torch + WoodenTable + WoodenChair inside.
 	if current_scene.CheckHousingNear(player.global_position, 8.0):
-		return fail("Housing should not be valid before placing furniture.")
+		return fail("Open air should not count as valid housing before building walls.")
 	var px := int(floor(player.global_position.x / 0.5))
 	var py := int(floor(player.global_position.y / 0.5))
 	var pz := int(floor(player.global_position.z / 0.5))
-	for i in range(4):
-		var item_id = ["Torch", "WoodenTable", "WoodenChair", "WoodenDoor"][i]
+	player.GiveItem("StoneBlock", 200)
+	player.SelectItemById("StoneBlock")
+	var floor_y := py - 3
+	var interior_bottom := py - 2
+	var ceiling_y := py + 2
+	var door_cell := Vector3i(px + 2, interior_bottom, pz)
+	var wall_failures := 0
+	# Floor under the 3x3 interior (ground may already be solid)
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var c := Vector3i(px + dx, floor_y, pz + dz)
+			if current_scene.GetVoxelModel(c) == 0 and not player.PlaceSelectedBlockAt(c):
+				wall_failures += 1
+	# Four walls + roof
+	for y in range(interior_bottom, ceiling_y + 1):
+		for dx in range(-2, 3):
+			for dz in range(-2, 3):
+				var edge: bool = abs(dx) == 2 or abs(dz) == 2 or y == ceiling_y
+				if not edge:
+					continue
+				var c := Vector3i(px + dx, y, pz + dz)
+				if c == door_cell:
+					continue
+				if current_scene.GetVoxelModel(c) != 0:
+					continue
+				if not player.PlaceSelectedBlockAt(c):
+					wall_failures += 1
+	if wall_failures > 0:
+		return fail("Failed to build %d enclosed room blocks." % wall_failures)
+	for item_id in ["Torch", "WoodenTable", "WoodenChair", "WoodenDoor"]:
 		player.GiveItem(item_id, 1)
 		player.SelectItemById(item_id)
-		if not player.PlaceSelectedBlockAt(Vector3i(px - 3 + i * 2, py + 1, pz - 4)):
+	var placement := {
+		"Torch": Vector3i(px - 1, interior_bottom, pz - 1),
+		"WoodenTable": Vector3i(px - 1, interior_bottom, pz + 1),
+		"WoodenChair": Vector3i(px + 1, interior_bottom, pz + 1),
+		"WoodenDoor": door_cell,
+	}
+	for item_id in ["Torch", "WoodenTable", "WoodenChair", "WoodenDoor"]:
+		player.SelectItemById(item_id)
+		if not player.PlaceSelectedBlockAt(placement[item_id]):
 			return fail("Failed to place housing item %s." % item_id)
+	if current_scene.CheckHousingNear(player.global_position, 8.0):
+		return fail("Room without background walls must not count as valid NPC housing yet.")
+	if not current_scene.Walls.PlaceWall(Vector3i(px - 2, interior_bottom + 1, pz), Vector3i.RIGHT, "WoodWall"):
+		return fail("Failed to place WoodWall on left interior face.")
+	if not current_scene.Walls.PlaceWall(Vector3i(px + 2, interior_bottom + 1, pz), Vector3i.LEFT, "StoneWall"):
+		return fail("Failed to place StoneWall on right interior face.")
+	if not current_scene.Walls.PlaceWall(Vector3i(px, interior_bottom + 1, pz - 2), Vector3i.BACK, "WoodWall"):
+		return fail("Failed to place WoodWall on front interior face.")
+	if not current_scene.Walls.PlaceWall(Vector3i(px, interior_bottom + 1, pz + 2), Vector3i.FORWARD, "WoodWall"):
+		return fail("Failed to place WoodWall on back interior face.")
 	if not current_scene.CheckHousingNear(player.global_position, 8.0):
-		return fail("Expected CheckHousingNear to pass after placing Torch + Table + Chair.")
+		return fail("Expected enclosed room with background walls + door + Torch + Table + Chair to be valid housing.")
+	# Removing the door must invalidate the house (open boundary).
+	for node in get_nodes_in_group("placed_furniture"):
+		if node.FurnitureId == "WoodenDoor":
+			node.queue_free()
+	await process_frame
+	await process_frame
+	if current_scene.CheckHousingNear(player.global_position, 8.0):
+		return fail("Room without a door must not count as valid NPC housing.")
 
 	# 3. Wall of Flesh Boss -> defeat unlocks Hardmode!
 	player.SetThirdPersonView(true)

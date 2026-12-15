@@ -49,7 +49,7 @@ public class ItemStack
     public bool CanMerge(ItemStack other)
     {
         if (IsEmpty || other.IsEmpty) return false;
-        if (ItemId != other.ItemId) return false;
+        if (ItemId != other.ItemId || PrefixId != other.PrefixId) return false;
         return Amount + other.Amount <= MaxStack;
     }
 
@@ -67,6 +67,7 @@ public class ItemStack
         {
             other.ItemId = null;
             other.Amount = 0;
+            other.PrefixId = 0;
         }
     }
 
@@ -78,11 +79,12 @@ public class ItemStack
     {
         if (count <= 0 || count > Amount) return null;
         Amount -= count;
-        var split = new ItemStack(ItemId!, count);
+        var split = new ItemStack(ItemId!, count, PrefixId);
         if (Amount <= 0)
         {
             ItemId = null;
             Amount = 0;
+            PrefixId = 0;
         }
         return split;
     }
@@ -92,5 +94,6 @@ public class ItemStack
     {
         ItemId = null;
         Amount = 0;
+        PrefixId = 0;
     }
 }

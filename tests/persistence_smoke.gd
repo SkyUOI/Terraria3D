@@ -1,0 +1,227 @@
+extends SceneTree
+
+# Two-process persistence check (same XDG_DATA_HOME):
+#   PERSIST_PHASE=1 -> build/save world state
+#   PERSIST_PHASE=2 -> reload world in a fresh process and verify every feature survives.
+
+var phase := 1
+var player: CharacterBody3D
+var frames_on_floor := 0
+var settled := false
+var start_ms := 0
+var saved := {}
+
+func vec_to_arr(v: Vector3i) -> Array:
+	return [v.x, v.y, v.z]
+
+func arr_to_vec(a: Array) -> Vector3i:
+	return Vector3i(int(a[0]), int(a[1]), int(a[2]))
+
+func _initialize():
+	start_ms = Time.get_ticks_msec()
+	phase = int(OS.get_environment("PERSIST_PHASE"))
+	if phase <= 1:
+		DirAccess.make_dir_recursive_absolute("user://Worlds")
+		var f := FileAccess.open("user://Worlds/Test.wld", FileAccess.WRITE)
+		f.store_string('{"WorldName":"Test","Seed":2111255746}')
+		f.close()
+	else:
+		var mf := FileAccess.open("user://persist_meta.json", FileAccess.READ)
+		if mf == null:
+			fail("Missing persist_meta.json from save phase.")
+			return
+		var parsed = JSON.parse_string(mf.get_as_text())
+		if typeof(parsed) != TYPE_DICTIONARY:
+			fail("Invalid persist_meta.json.")
+			return
+		saved = parsed
+	call_deferred("load_world")
+
+func load_world():
+	frames_on_floor = 0
+	settled = false
+	var world = load("res://src/main.tscn").instantiate()
+	if DisplayServer.get_name() == "headless":
+		world.get_node("Player/VoxelViewer").requires_visuals = false
+	root.add_child(world)
+	current_scene = world
+	player = world.get_node("Player")
+
+func _physics_process(_delta):
+	if settled or player == null:
+		return false
+	if player.is_on_floor():
+		frames_on_floor += 1
+		if frames_on_floor >= 15:
+			settled = true
+			call_deferred("run_phase")
+	elif Time.get_ticks_msec() - start_ms > 20000:
+		fail("Timed out waiting for player settle in phase %d." % phase)
+	return false
+
+func find_air(base: Vector3i, offset: Vector3i, sky: int = 20) -> Vector3i:
+	for dy in range(sky):
+		var c := base + offset + Vector3i(0, dy, 0)
+		if current_scene.GetVoxelModel(c) == 0:
+			return c
+	return Vector3i(99999, 99999, 99999)
+
+func run_phase():
+	if phase == 1:
+		save_phase()
+	else:
+		verify_phase()
+
+func save_phase():
+	var base := Vector3i((player.global_position / 0.5).floor())
+	saved["base"] = vec_to_arr(base)
+
+	# 1. Player-placed housing furniture
+	var furniture_ids := ["WoodenTable", "WoodenChair", "WoodenDoor", "WoodPlatform"]
+	for i in range(furniture_ids.size()):
+		var id: String = furniture_ids[i]
+		player.GiveItem(id, 1)
+		player.SelectItemById(id)
+		var c := find_air(base, Vector3i(4 + i * 2, 0, 4), 24)
+		if not player.PlaceSelectedBlockAt(c):
+			return fail("Could not place furniture %s for persistence test." % id)
+
+	# 2. Wiring & device state
+	var sw_pos := find_air(base, Vector3i(-5, 0, 4), 24)
+	var wire_pos := sw_pos + Vector3i(1, 0, 0)
+	var trap_pos := sw_pos + Vector3i(2, 0, 0)
+	current_scene.Wiring.AddDevice(sw_pos, "Switch")
+	current_scene.Wiring.PlaceWire(wire_pos)
+	current_scene.Wiring.AddDevice(trap_pos, "DartTrap")
+	current_scene.Wiring.TriggerAt(sw_pos)
+	saved["sw_pos"] = vec_to_arr(sw_pos)
+	saved["trap_pos"] = vec_to_arr(trap_pos)
+
+	# 3. Simulated liquid cell resting on a solid support (stable across ticks)
+	var fluid_cell := find_air(base, Vector3i(-4, 6, -4), 30)
+	var support := fluid_cell + Vector3i.DOWN
+	if current_scene.GetVoxelModel(support) == 0:
+		player.GiveItem("StoneBlock", 1)
+		player.SelectItemById("StoneBlock")
+		if not player.PlaceSelectedBlockAt(support):
+			return fail("Could not place fluid support block.")
+	var fluid_world: Vector3 = current_scene.Terrain.to_global(Vector3(fluid_cell.x + 0.5, fluid_cell.y + 0.5, fluid_cell.z + 0.5))
+	if not current_scene.FluidSystem.AddSimulationSource(fluid_world, 1, 1):
+		return fail("Could not add simulation source for persistence test.")
+	saved["fluid_cell"] = vec_to_arr(fluid_cell)
+
+	# 3b. Background wall on the ground face
+	var ground_cell := Vector3i(base.x, base.y - 1, base.z)
+	for dy in range(1, 12):
+		var c := Vector3i(base.x, base.y - dy, base.z)
+		if current_scene.GetVoxelModel(c) != 0:
+			ground_cell = c
+			break
+	if not current_scene.Walls.PlaceWall(ground_cell, Vector3i.UP, "WoodWall"):
+		return fail("Could not place background wall for persistence test.")
+	saved["wall_cell"] = vec_to_arr(ground_cell)
+
+	# 4. Voxel edit
+	var voxel_cell := find_air(base, Vector3i(6, 2, 6), 30)
+	player.GiveItem("StoneBlock", 1)
+	player.SelectItemById("StoneBlock")
+	if not player.PlaceSelectedBlockAt(voxel_cell):
+		return fail("Could not place voxel edit for persistence test.")
+	saved["voxel_cell"] = vec_to_arr(voxel_cell)
+
+	# 5. Prefixed item inside starter chest
+	var chest = null
+	for node in get_nodes_in_group("placed_chest"):
+		if node.ChestKey == "Adventure":
+			chest = node
+			break
+	if chest == null:
+		return fail("Starter chest missing.")
+	chest.AddItem("IronBroadsword", 1, 5)
+	if not chest.HasItemWithPrefix("IronBroadsword", 5):
+		return fail("Could not add prefixed item to chest.")
+
+	# 6. NPC housing status
+	var guide = null
+	for npc in get_nodes_in_group("npc"):
+		if npc.TypeId == "Guide":
+			guide = npc
+			break
+	if guide == null:
+		return fail("Guide NPC missing.")
+	guide.HasMovedIn = true
+
+	current_scene.SaveAllState()
+	var meta := FileAccess.open("user://persist_meta.json", FileAccess.WRITE)
+	meta.store_string(JSON.stringify(saved))
+	meta.close()
+	print("PERSIST_SAVE_OK")
+	current_scene.queue_free()
+	await create_timer(0.2).timeout
+	quit(0)
+
+func verify_phase():
+	# 1. Furniture restored
+	var found_furniture := {}
+	for node in get_nodes_in_group("placed_furniture"):
+		found_furniture[node.FurnitureId] = true
+	for id in ["WoodenTable", "WoodenChair", "WoodenDoor", "WoodPlatform"]:
+		if not found_furniture.has(id):
+			return fail("Furniture %s was not restored after reload." % id)
+
+	# 2. Wiring & toggled device state restored
+	if not current_scene.Wiring.HasDeviceAt(arr_to_vec(saved["sw_pos"]), "Switch"):
+		return fail("Switch device was not restored.")
+	if not current_scene.Wiring.HasDeviceAt(arr_to_vec(saved["trap_pos"]), "DartTrap"):
+		return fail("DartTrap device was not restored.")
+	if not current_scene.Wiring.GetDeviceStateAt(arr_to_vec(saved["trap_pos"])):
+		return fail("DartTrap toggled state was not preserved.")
+
+	# 3. Fluid cell restored
+	var fc: Vector3i = arr_to_vec(saved["fluid_cell"])
+	var fw: Vector3 = current_scene.Terrain.to_global(Vector3(fc.x + 0.5, fc.y + 0.5, fc.z + 0.5))
+	if current_scene.FluidSystem.GetSimulationFluidTypeAt(fw) != 1 or current_scene.FluidSystem.GetSimulationLevelAt(fw) != 1:
+		return fail("Simulated fluid cell was not restored (type=%d level=%d)." % [current_scene.FluidSystem.GetSimulationFluidTypeAt(fw), current_scene.FluidSystem.GetSimulationLevelAt(fw)])
+
+	# 3b. Background wall restored
+	if not current_scene.Walls.HasWall(arr_to_vec(saved["wall_cell"]), Vector3i.UP) or \
+			current_scene.Walls.GetWallId(arr_to_vec(saved["wall_cell"]), Vector3i.UP) != "WoodWall":
+		return fail("Background wall was not restored after reload.")
+
+	# 4. Voxel edit restored (pending pump may need frames)
+	var vc: Vector3i = arr_to_vec(saved["voxel_cell"])
+	var model := 0
+	for _i in range(40):
+		model = current_scene.GetVoxelModel(vc)
+		if model != 0:
+			break
+		await process_frame
+	if model == 0:
+		return fail("Voxel edit at %s was not restored." % str(vc))
+
+	# 5. Chest prefixed item restored
+	var chest = null
+	for node in get_nodes_in_group("placed_chest"):
+		if node.ChestKey == "Adventure":
+			chest = node
+			break
+	if chest == null or not chest.HasItemWithPrefix("IronBroadsword", 5):
+		return fail("Prefixed chest item was not restored.")
+
+	# 6. NPC housing status restored
+	var guide = null
+	for npc in get_nodes_in_group("npc"):
+		if npc.TypeId == "Guide":
+			guide = npc
+			break
+	if guide == null or not guide.HasMovedIn:
+		return fail("Guide HasMovedIn state was not restored.")
+
+	print("PERSIST_VERIFY_OK")
+	current_scene.queue_free()
+	await create_timer(0.2).timeout
+	quit(0)
+
+func fail(reason: String):
+	push_error("PERSIST_FAIL: " + reason)
+	quit(1)

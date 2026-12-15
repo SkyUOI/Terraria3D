@@ -36,6 +36,9 @@ public static class ItemArt
         ["SlimeStaff"] = 1309, ["ImpStaff"] = 2365, ["OpticStaff"] = 2535, ["LeatherWhip"] = 4672,
         ["WoodFishingPole"] = 2289, ["Bass"] = 2290, ["WoodenCrate"] = 2334, ["GoldenCrate"] = 2336,
         ["Wire"] = 530, ["Switch"] = 511, ["DartTrap"] = 539, ["Teleporter"] = 1497, ["Obsidian"] = 173,
+        ["HoneyBlock"] = 1125, ["CrispyHoneyBlock"] = 1127,
+        ["EmptyBucket"] = 205, ["WaterBucket"] = 206, ["LavaBucket"] = 207, ["HoneyBucket"] = 1128,
+        ["WoodWall"] = 93, ["StoneWall"] = 26,
         ["IronPickaxe"] = 1, ["IronBroadsword"] = 4, ["WoodenBow"] = 39,
         ["CopperBow"] = 3504, ["IronBow"] = 99, ["SilverBow"] = 3510, ["GoldBow"] = 3516,
         ["SilverPickaxe"] = 3515,
@@ -48,60 +51,14 @@ public static class ItemArt
     public static Texture2D? Icon(string id) =>
         Icons.TryGetValue(id, out int number) ? LocalAssets.Image($"Item_{number}") : null;
 
-    private static readonly Dictionary<string, string> FallbackZhNames = new()
-    {
-        ["CloudInABottle"] = "云朵瓶",
-        ["BandOfRegeneration"] = "再生手环",
-        ["HermesBoots"] = "赫尔墨斯靴",
-        ["ClothierVoodooDoll"] = "服装商巫毒娃娃",
-        ["CopperCoin"] = "铜币",
-        ["SilverCoin"] = "银币",
-        ["GoldCoin"] = "金币",
-        ["PlatinumCoin"] = "铂金币",
-        ["Chest"] = "宝箱",
-        ["WandOfSparking"] = "火花魔棒",
-        ["AmethystStaff"] = "紫晶法杖",
-        ["DiamondStaff"] = "钻石法杖",
-        ["WaterBolt"] = "水矢",
-        ["Starfury"] = "星怒",
-        ["NightsEdge"] = "永夜刃",
-        ["Excalibur"] = "断钢剑",
-        ["TerraBlade"] = "泰拉刃",
-        ["Meowmere"] = "彩虹猫之刃",
-        ["GuideVoodooDoll"] = "向导巫毒娃娃",
-        ["CelestialSigil"] = "天界符",
-        ["SolarFlareHelmet"] = "耀斑头盔",
-        ["SolarFlareBreastplate"] = "耀斑胸甲",
-        ["SolarFlareLeggings"] = "耀斑护腿",
-        ["MoltenPickaxe"] = "熔岩镐",
-        ["Picksaw"] = "锯刃镐",
-        ["WoodenHammer"] = "木锤",
-        ["Pwnhammer"] = "神锤",
-        ["GrapplingHook"] = "抓钩",
-        ["SlimySaddle"] = "粘鞍",
-        ["ShadowOrb"] = "暗影珠",
-        ["SlimeStaff"] = "史莱姆法杖",
-        ["ImpStaff"] = "小鬼法杖",
-        ["OpticStaff"] = "魔眼法杖",
-        ["LeatherWhip"] = "皮鞭",
-        ["WoodFishingPole"] = "木钓竿",
-        ["Bass"] = "鲈鱼",
-        ["WoodenCrate"] = "木匣",
-        ["GoldenCrate"] = "金匣",
-        ["WormFood"] = "蠕虫诱饵",
-        ["Wire"] = "电线",
-        ["Switch"] = "开关",
-        ["DartTrap"] = "飞镖机关",
-        ["Teleporter"] = "传送机",
-        ["Obsidian"] = "黑曜石",
-    };
-
     public static string Name(string id)
     {
         string key = $"Items.ItemName.{id}";
-        var translated = TranslationServer.Translate(key).ToString();
+        string translated = TranslationServer.Translate(key).ToString();
         if (translated != key) return translated;
-        if (TranslationServer.GetLocale().StartsWith("zh") && FallbackZhNames.TryGetValue(id, out var zh)) return zh;
-        return ItemRegistry.Get(id).DisplayName;
+        string customKey = $"Main.Terraria3D.ItemName.{id}";
+        translated = TranslationServer.Translate(customKey).ToString();
+        if (translated != customKey) return translated;
+        return ItemRegistry.Exists(id) ? ItemRegistry.Get(id).DisplayName : id;
     }
 }

@@ -6,9 +6,6 @@ namespace Terraria3D.ui.main_game_ui;
 /// <summary>All coordinates in a HUD subtree use the same logical pixel grid.</summary>
 internal static class HudElements
 {
-    public static string Local(string chinese, string english) =>
-        TranslationServer.GetLocale().StartsWith("zh", StringComparison.Ordinal) ? chinese : english;
-
     public static string Ui(int id) => TranslationServer.Translate($"Legacy.LegacyInterface.{id}").ToString();
 
     public static Control Layer(Node parent, string name, float x = 0, float y = 0)

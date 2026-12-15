@@ -9,10 +9,334 @@ internal static class WorldFeatures
     private static uint _seed;
     private static readonly FastNoiseLite Caverns = new() { Frequency = 0.038f, FractalOctaves = 2 };
 
+    public const int SkyIslandCenterX = 18;
+    public const int SkyIslandCenterZ = -18;
+    public static int SkyIslandTopY { get; private set; } = 94;
+
+    public const int PondCenterX = 14;
+    public const int PondCenterZ = 12;
+    public const int PondHalfX = 3; // interior cells 11..17 (7 blocks)
+    public const int PondHalfZ = 2; // interior cells 10..14 (5 blocks)
+    public static int PondTopY { get; private set; } = 51;
+
+    public const int DungeonCenterX = 80;
+    public const int DungeonCenterZ = 60;
+    public const int TempleCenterX = -90;
+    public const int TempleCenterZ = -70;
+    public const int CorruptionCenterX = 140;
+    public const int CorruptionCenterZ = 40;
+    public const int CrimsonCenterX = -140;
+    public const int CrimsonCenterZ = 40;
+    public static int DungeonSurfaceY { get; private set; } = 55;
+    public static int TempleSurfaceY { get; private set; } = 55;
+    public static int CorruptionSurfaceY { get; private set; } = 55;
+    public static int CrimsonSurfaceY { get; private set; } = 55;
+
     public static void Seed(int seed)
     {
         _seed = (uint)seed;
         Caverns.Seed = seed ^ 0x6c91;
+        SkyIslandTopY = BiomeDetector.GetSurfaceHeight(SkyIslandCenterX, SkyIslandCenterZ) + 44;
+        PondTopY = BiomeDetector.GetSurfaceHeight(PondCenterX, PondCenterZ);
+        DungeonSurfaceY = BiomeDetector.GetSurfaceHeight(DungeonCenterX, DungeonCenterZ);
+        TempleSurfaceY = BiomeDetector.GetSurfaceHeight(TempleCenterX, TempleCenterZ);
+        CorruptionSurfaceY = BiomeDetector.GetSurfaceHeight(CorruptionCenterX, CorruptionCenterZ);
+        CrimsonSurfaceY = BiomeDetector.GetSurfaceHeight(CrimsonCenterX, CrimsonCenterZ);
+    }
+
+    private static void FillBox(Span<ushort> data, Vector3I origin, Vector3I size,
+        int x0, int x1, int y0, int y1, int z0, int z1, ushort block)
+    {
+        int ax = Math.Max(x0, origin.X), bx = Math.Min(x1, origin.X + size.X - 1);
+        int ay = Math.Max(y0, origin.Y), by = Math.Min(y1, origin.Y + size.Y - 1);
+        int az = Math.Max(z0, origin.Z), bz = Math.Min(z1, origin.Z + size.Z - 1);
+        if (ax > bx || ay > by || az > bz) return;
+        for (int z = az; z <= bz; z++)
+        for (int x = ax; x <= bx; x++)
+        for (int y = ay; y <= by; y++)
+            data[((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y)] = block;
+    }
+
+    private static void BoxRing(Span<ushort> data, Vector3I origin, Vector3I size,
+        int x0, int x1, int y0, int y1, int z0, int z1, ushort block, bool roof = false, bool floor = false)
+    {
+        FillBox(data, origin, size, x0, x1, y0, y1, z0, z0, block);
+        FillBox(data, origin, size, x0, x1, y0, y1, z1, z1, block);
+        FillBox(data, origin, size, x0, x0, y0, y1, z0, z1, block);
+        FillBox(data, origin, size, x1, x1, y0, y1, z0, z1, block);
+        if (roof) FillBox(data, origin, size, x0, x1, y1, y1, z0, z1, block);
+        if (floor) FillBox(data, origin, size, x0, x1, y0, y0, z0, z1, block);
+    }
+
+    /// <summary>
+    /// Vanilla-inspired structures using authentic Terraria tile palettes:
+    /// Blue/Pink/Green Brick Dungeon with surface tower and descending shaft,
+    /// Lihzahrd Jungle Temple stepped ziggurat, Corruption Ebonstone chasm,
+    /// and Crimson Crimstone/Flesh chasm.
+    /// </summary>
+    public static void GenerateStructures(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        GenerateDungeon(data, origin, size);
+        GenerateJungleTemple(data, origin, size);
+        GenerateCorruptionChasm(data, origin, size);
+        GenerateCrimsonChasm(data, origin, size);
+    }
+
+    private static void GenerateDungeon(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        int cx = DungeonCenterX, cz = DungeonCenterZ, top = DungeonSurfaceY;
+        if (origin.X + size.X <= cx - 8 || origin.X > cx + 8 ||
+            origin.Z + size.Z <= cz - 8 || origin.Z > cz + 8 ||
+            origin.Y + size.Y <= top - 44 || origin.Y > top + 11) return;
+
+        ushort blue = (ushort)Blocks.Model("BlueDungeonBrick");
+        ushort pink = (ushort)Blocks.Model("PinkDungeonBrick");
+        ushort green = (ushort)Blocks.Model("GreenDungeonBrick");
+
+        // Surface entrance tower (9x9, hollow, with west doorway and open floor hole)
+        FillBox(data, origin, size, cx - 4, cx + 4, top, top, cz - 4, cz + 4, blue);
+        FillBox(data, origin, size, cx - 4, cx + 4, top + 8, top + 8, cz - 4, cz + 4, blue);
+        FillBox(data, origin, size, cx - 4, cx + 4, top + 1, top + 7, cz - 4, cz - 4, blue);
+        FillBox(data, origin, size, cx - 4, cx + 4, top + 1, top + 7, cz + 4, cz + 4, blue);
+        FillBox(data, origin, size, cx - 4, cx - 4, top + 1, top + 7, cz - 4, cz + 4, blue);
+        FillBox(data, origin, size, cx + 4, cx + 4, top + 1, top + 7, cz - 4, cz + 4, blue);
+        FillBox(data, origin, size, cx - 3, cx + 3, top + 1, top + 7, cz - 3, cz + 3, 0);
+        // West entrance and floor hole down the shaft
+        FillBox(data, origin, size, cx - 7, cx - 5, top + 1, top + 3, cz - 1, cz + 1, 0);
+        FillBox(data, origin, size, cx - 4, cx - 4, top + 1, top + 3, cz - 1, cz + 1, 0);
+        FillBox(data, origin, size, cx - 1, cx + 1, top, top, cz - 1, cz + 1, 0);
+
+        // Vertical dungeon shaft with colored brick bands and side chambers
+        for (int y = top - 41; y <= top - 1; y++)
+        {
+            int band = ((top - y) / 9) % 3;
+            ushort wall = band == 1 ? pink : (band == 2 ? green : blue);
+            BoxRing(data, origin, size, cx - 2, cx + 2, y, y, cz - 2, cz + 2, wall, floor: y == top - 41, roof: false);
+        }
+        FillBox(data, origin, size, cx - 1, cx + 1, top - 40, top - 1, cz - 1, cz + 1, 0);
+        // Keep the bottom brick floor at top - 41 solid beneath the shaft.
+
+        // Lower dungeon rooms
+        ushort[] roomWalls = [blue, pink, green];
+        for (int i = 0; i < 2; i++)
+        {
+            int roomY = top - 16 - i * 16;
+            int rx = i == 0 ? 6 : 5;
+            int rz = i == 0 ? 5 : 6;
+            BoxRing(data, origin, size, cx - rx, cx + rx, roomY, roomY + 4, cz - rz, cz + rz,
+                roomWalls[i], roof: true, floor: true);
+            FillBox(data, origin, size, cx - rx + 1, cx + rx - 1, roomY + 1, roomY + 3,
+                cz - rz + 1, cz + rz - 1, 0);
+            // chamber connects to the central shaft
+            FillBox(data, origin, size, cx - 1, cx + 1, roomY + 1, roomY + 3, cz - 1, cz + 1, 0);
+        }
+    }
+
+    private static void GenerateJungleTemple(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        int cx = TempleCenterX, cz = TempleCenterZ, top = TempleSurfaceY;
+        if (origin.X + size.X <= cx - 9 || origin.X > cx + 9 ||
+            origin.Z + size.Z <= cz - 9 || origin.Z > cz + 9 ||
+            origin.Y + size.Y <= top - 15 || origin.Y > top + 10) return;
+
+        ushort brick = (ushort)Blocks.Model("LihzahrdBrick");
+        // Stepped ziggurat body
+        int[] half = [6, 5, 4, 3, 2, 1];
+        for (int layer = 0; layer < half.Length; layer++)
+        {
+            int h = half[layer];
+            int y = top + 1 + layer;
+            FillBox(data, origin, size, cx - h, cx + h, y, y, cz - h, cz + h, brick);
+        }
+        // Foundation into the ground
+        FillBox(data, origin, size, cx - 6, cx + 6, top - 8, top, cz - 6, cz + 6, brick);
+
+        // Entrance corridor from the west face + central shrine chamber
+        FillBox(data, origin, size, cx - 8, cx - 1, top + 1, top + 3, cz - 1, cz + 1, 0);
+        FillBox(data, origin, size, cx - 8, cx - 7, top + 1, top + 3, cz - 1, cz + 1, 0);
+        FillBox(data, origin, size, cx - 3, cx + 3, top + 1, top + 3, cz - 3, cz + 3, 0);
+
+        // Underground shrine room and connecting shaft
+        BoxRing(data, origin, size, cx - 5, cx + 5, top - 13, top - 9, cz - 5, cz + 5, brick, roof: true, floor: true);
+        FillBox(data, origin, size, cx - 4, cx + 4, top - 12, top - 10, cz - 4, cz + 4, 0);
+        FillBox(data, origin, size, cx - 1, cx + 1, top - 12, top + 1, cz - 1, cz + 1, 0);
+    }
+
+    private static void GenerateCorruptionChasm(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        int cx = CorruptionCenterX, cz = CorruptionCenterZ, top = CorruptionSurfaceY;
+        if (origin.X + size.X <= cx - 7 || origin.X > cx + 7 ||
+            origin.Z + size.Z <= cz - 7 || origin.Z > cz + 7 ||
+            origin.Y + size.Y <= top - 38 || origin.Y > top + 3) return;
+        ushort ebon = (ushort)Blocks.Model("Ebonstone");
+        // Solid floor at the bottom of the chasm so its treasure chest rests on stone.
+        FillBox(data, origin, size, cx - 2, cx + 2, top - 37, top - 37, cz - 2, cz + 2, ebon);
+        for (int y = top - 36; y <= top + 1; y++)
+        {
+            int jag = (int)((Hash(cx, y >> 1, cz) >> 4) & 1u);
+            float outer = 3.0f + jag * 0.6f;
+            float inner = 1.3f;
+            int x0 = Math.Max(cx - 4, origin.X), x1 = Math.Min(cx + 4, origin.X + size.X - 1);
+            int z0 = Math.Max(cz - 4, origin.Z), z1 = Math.Min(cz + 4, origin.Z + size.Z - 1);
+            if (y < origin.Y || y >= origin.Y + size.Y) continue;
+            for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
+            {
+                float d = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
+                if (d <= outer && d > inner)
+                    data[((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y)] = ebon;
+                else if (d <= inner)
+                    data[((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y)] = 0;
+            }
+        }
+        // Corrupted surface patch around the chasm mouth
+        for (int z = Math.Max(cz - 7, origin.Z); z <= Math.Min(cz + 7, origin.Z + size.Z - 1); z++)
+        for (int x = Math.Max(cx - 7, origin.X); x <= Math.Min(cx + 7, origin.X + size.X - 1); x++)
+        {
+            float d = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
+            if (d > 7f) continue;
+            for (int y = top; y <= top + 1; y++)
+            {
+                if (y < origin.Y || y >= origin.Y + size.Y) continue;
+                int idx = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
+                if (d <= 1.5f) data[idx] = 0;
+                else if (d <= 5.5f && (y == top || data[idx] != 0)) data[idx] = ebon;
+            }
+        }
+    }
+
+    private static void GenerateCrimsonChasm(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        int cx = CrimsonCenterX, cz = CrimsonCenterZ, top = CrimsonSurfaceY;
+        if (origin.X + size.X <= cx - 9 || origin.X > cx + 9 ||
+            origin.Z + size.Z <= cz - 9 || origin.Z > cz + 9 ||
+            origin.Y + size.Y <= top - 32 || origin.Y > top + 4) return;
+        ushort crim = (ushort)Blocks.Model("Crimstone");
+        ushort flesh = (ushort)Blocks.Model("FleshBlock");
+        for (int y = top - 30; y <= top + 2; y++)
+        {
+            int x0 = Math.Max(cx - 8, origin.X), x1 = Math.Min(cx + 8, origin.X + size.X - 1);
+            int z0 = Math.Max(cz - 8, origin.Z), z1 = Math.Min(cz + 8, origin.Z + size.Z - 1);
+            if (y < origin.Y || y >= origin.Y + size.Y) continue;
+            float outer = y > top - 3 ? 5.0f : 3.6f;
+            float inner = y > top - 3 ? 2.2f : 1.6f;
+            float lining = inner + 1.1f;
+            for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
+            {
+                float d = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
+                int idx = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
+                if (d <= inner) data[idx] = 0;
+                else if (d <= lining) data[idx] = flesh;
+                else if (d <= outer) data[idx] = crim;
+            }
+        }
+        // Solid crimson floor at the bottom of the chasm
+        FillBox(data, origin, size, cx - 2, cx + 2, top - 31, top - 31, cz - 2, cz + 2, crim);
+        // Crimson surface dome rim
+        for (int z = Math.Max(cz - 9, origin.Z); z <= Math.Min(cz + 9, origin.Z + size.Z - 1); z++)
+        for (int x = Math.Max(cx - 9, origin.X); x <= Math.Min(cx + 9, origin.X + size.X - 1); x++)
+        {
+            float d = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
+            if (d > 9f) continue;
+            for (int y = top; y <= top + 2; y++)
+            {
+                if (y < origin.Y || y >= origin.Y + size.Y) continue;
+                int idx = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
+                if (d <= 2.2f) data[idx] = 0;
+                else if (d <= 7f && (y == top || data[idx] != 0)) data[idx] = d > 5.5f ? crim : flesh;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Carve a small rectangular starter pond with a 2-block-deep water basin and a bank rim
+    /// at ground level. The water volume placed by Main fills the carved interior exactly.
+    /// </summary>
+    public static void CarveStarterPond(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        int cx = PondCenterX, cz = PondCenterZ;
+        int top = PondTopY;
+        int minX = cx - PondHalfX - 1, maxX = cx + PondHalfX + 1;
+        int minZ = cz - PondHalfZ - 1, maxZ = cz + PondHalfZ + 1;
+        int minY = top - 3, maxY = top;
+        if (origin.X + size.X <= minX || origin.X > maxX ||
+            origin.Z + size.Z <= minZ || origin.Z > maxZ ||
+            origin.Y + size.Y <= minY || origin.Y > maxY) return;
+
+        ushort dirt = (ushort)Blocks.Model("Dirt");
+        ushort grass = (ushort)Blocks.Model("Grass");
+        ushort stone = (ushort)Blocks.Model("Stone");
+        int x0 = Math.Max(minX, origin.X);
+        int x1 = Math.Min(maxX, origin.X + size.X - 1);
+        int z0 = Math.Max(minZ, origin.Z);
+        int z1 = Math.Min(maxZ, origin.Z + size.Z - 1);
+        int y0 = Math.Max(minY, origin.Y);
+        int y1 = Math.Min(maxY, origin.Y + size.Y - 1);
+        for (int z = z0; z <= z1; z++)
+        for (int x = x0; x <= x1; x++)
+        {
+            bool interior = Math.Abs(x - cx) <= PondHalfX && Math.Abs(z - cz) <= PondHalfZ;
+            bool bank = Math.Abs(x - cx) == PondHalfX + 1 || Math.Abs(z - cz) == PondHalfZ + 1;
+            if (!interior && !bank) continue;
+            for (int y = y0; y <= y1; y++)
+            {
+                int offset = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
+                if (interior)
+                {
+                    if (y == top - 3)
+                        data[offset] = stone;
+                    else if (y >= top - 2)
+                        data[offset] = 0; // water basin cells (filled by FluidSystem)
+                }
+                else if (bank)
+                {
+                    if (y < top && data[offset] == 0)
+                        data[offset] = y == top - 1 ? grass : dirt;
+                    else if (y == top)
+                        data[offset] = grass;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Floating Sky Island: a solid grass-topped elliptical island in the sky that supports
+    /// the Skyware chest. Deterministic in world space so overlapping chunks match exactly.
+    /// </summary>
+    public static void GenerateSkyIsland(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        const int cx = SkyIslandCenterX;
+        const int cz = SkyIslandCenterZ;
+        int top = SkyIslandTopY;
+        int minX = cx - 11, maxX = cx + 11;
+        int minZ = cz - 9, maxZ = cz + 9;
+        int minY = top - 7, maxY = top + 1;
+        if (origin.X + size.X <= minX || origin.X > maxX ||
+            origin.Z + size.Z <= minZ || origin.Z > maxZ ||
+            origin.Y + size.Y <= minY || origin.Y > maxY) return;
+
+        ushort grass = (ushort)Blocks.Model("Grass");
+        ushort dirt = (ushort)Blocks.Model("Dirt");
+        ushort stone = (ushort)Blocks.Model("Stone");
+        int x0 = Math.Max(minX, origin.X);
+        int x1 = Math.Min(maxX, origin.X + size.X - 1);
+        int z0 = Math.Max(minZ, origin.Z);
+        int z1 = Math.Min(maxZ, origin.Z + size.Z - 1);
+        int y0 = Math.Max(minY, origin.Y);
+        int y1 = Math.Min(maxY, origin.Y + size.Y - 1);
+        for (int z = z0; z <= z1; z++)
+        for (int x = x0; x <= x1; x++)
+        for (int y = y0; y <= y1; y++)
+        {
+            float dx = (x - cx) / 9.5f;
+            float dz = (z - cz) / 7.5f;
+            float dy = (y - (top - 2.6f)) / 3.4f;
+            float d = dx * dx + dz * dz + dy * dy;
+            if (d > 1f) continue;
+            int offset = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
+            data[offset] = y == top ? grass : (y >= top - 2 ? dirt : stone);
+        }
     }
 
     // Stable across .NET versions, unlike string.GetHashCode or a shared RNG.
@@ -102,6 +426,11 @@ internal static class WorldFeatures
             int x = cx * cellSize + (int)(h % (cellSize - 2)) + 1;
             int z = cz * cellSize + (int)((h >> 4) % (cellSize - 2)) + 1;
             if (Math.Abs(x) < 7 && Math.Abs(z) < 7) continue;
+            if (Math.Abs(x - PondCenterX) <= PondHalfX + 2 && Math.Abs(z - PondCenterZ) <= PondHalfZ + 2) continue;
+            if (Math.Abs(x - DungeonCenterX) <= 7 && Math.Abs(z - DungeonCenterZ) <= 7) continue;
+            if (Math.Abs(x - TempleCenterX) <= 9 && Math.Abs(z - TempleCenterZ) <= 9) continue;
+            if (Math.Abs(x - CorruptionCenterX) <= 8 && Math.Abs(z - CorruptionCenterZ) <= 8) continue;
+            if (Math.Abs(x - CrimsonCenterX) <= 8 && Math.Abs(z - CrimsonCenterZ) <= 8) continue;
             string biome = BiomeDetector.GetGenerationBiome(x, z);
             if (biome == "Desert" || (biome != "Jungle" && (h >> 8) % 5 < 2)) continue;
 

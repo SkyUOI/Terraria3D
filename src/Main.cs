@@ -99,10 +99,12 @@ public partial class Main : Node3D
     public SoundManager SoundManagerNode { get; private set; } = null!;
     public MiningSystem MiningSystem { get; private set; } = null!;
     public FluidSystem FluidSystem { get; private set; } = null!;
+    public WallSystem Walls { get; private set; } = null!;
     public WorldEventManager WorldEvents { get; private set; } = null!;
     public WiringSystem Wiring { get; private set; } = null!;
     public FishingSystem Fishing { get; private set; } = null!;
     public net.MultiplayerManager Network { get; private set; } = null!;
+    public VoxelTerrainMultiplayerSynchronizer? VoxelSync { get; private set; }
     public WorldPersistence Persistence { get; } = new();
     public float WorldTime => (float)_cycle.Minutes;
     public bool IsNight => _cycle.IsNight;
@@ -128,6 +130,7 @@ public partial class Main : Node3D
     public override void _Ready()
     {
         base._Ready();
+        EnsureVoxelMultiplayerSynchronizer();
 
         // Load player data if a player was selected from start screen
         if (!string.IsNullOrEmpty(SelectedPlayerName))
@@ -150,16 +153,20 @@ public partial class Main : Node3D
         AddChild(SoundManagerNode);
         MiningSystem = new MiningSystem { Name = "MiningSystem" };
         AddChild(MiningSystem);
-        FluidSystem = new FluidSystem { Name = "FluidSystem" };
+        FluidSystem = new FluidSystem { Name = "FluidSystem", MainScene = this };
         AddChild(FluidSystem);
+        Walls = new WallSystem { Name = "WallSystem", MainScene = this };
+        AddChild(Walls);
         WorldEvents = new WorldEventManager { Name = "WorldEventManager", MainScene = this, Cycle = _cycle };
         AddChild(WorldEvents);
         Wiring = new WiringSystem { Name = "WiringSystem", MainScene = this };
         AddChild(Wiring);
         Fishing = new FishingSystem { Name = "FishingSystem" };
         AddChild(Fishing);
-        Network = new net.MultiplayerManager { Name = "MultiplayerManager" };
+        Network = new net.MultiplayerManager { Name = "MultiplayerManager", MainScene = this, Player = Player };
         AddChild(Network);
+        Network.LocalDisplayName = string.IsNullOrWhiteSpace(Player.PlayerName) || Player.PlayerName == "guest"
+            ? TranslationServer.Translate("Main.Terraria3D.MP.DefaultPlayer").ToString() : Player.PlayerName;
 
         EnsureStarterWaterPond();
         MouseInGame();
@@ -169,33 +176,78 @@ public partial class Main : Node3D
         SpawnManager.SpawnNpcNearSpawn("Guide", 6, -6);
         SpawnManager.SpawnNpcNearSpawn("Merchant", -7, -6);
         SpawnManager.SpawnNpcNearSpawn("Nurse", 7, 6);
+        SpawnManager.SpawnNpcNearSpawn("GoblinTinkerer", 10, -10);
         EnsureStarterTreasureChest();
         EnsureFloatingIslandChest();
+        EnsureStructureDecorations();
+        Persistence.ApplyNpcStates(this);
         MainGameUi.InventoryUI.Player = Player;
         MainGameUi.BindWorldSystems(_cycle, WorldEvents);
+
+        if (net.MultiplayerManager.TryConsumePending(out bool pendingHost, out int pendingPort, out string pendingAddress))
+        {
+            if (pendingHost)
+                Network.HostServer(pendingPort);
+            else
+                Network.JoinServer(pendingAddress, pendingPort);
+        }
+    }
+
+    /// <summary>Read a voxel model id (0 = Air) for multiplayer and integration diagnostics.</summary>
+    public int GetVoxelModel(Vector3I voxelPos)
+    {
+        if (Terrain == null) return 0;
+        var tool = Terrain.GetVoxelTool();
+        return tool == null ? 0 : (int)tool.GetVoxel(voxelPos);
+    }
+
+    public Vector3 StarterPondWorldCenter { get; private set; }
+
+    /// <summary>
+    /// Attach the godot_voxel terrain replication primitive. The host streams voxel
+    /// blocks to remote viewers and broadcasts edited areas through its compressed
+    /// block serializer; clients receive and paste blocks into their own VoxelTerrain.
+    /// </summary>
+    private void EnsureVoxelMultiplayerSynchronizer()
+    {
+        if (VoxelSync != null || Terrain == null) return;
+        VoxelSync = new VoxelTerrainMultiplayerSynchronizer { Name = "VoxelSync" };
+        Terrain.AddChild(VoxelSync);
     }
 
     private void EnsureStarterWaterPond()
     {
         if (Terrain == null || FluidSystem == null) return;
-        int vx = 14, vz = 12;
-        int surf = BiomeDetector.GetSurfaceHeight(vx, vz);
-        Vector3 center = Terrain.ToGlobal(new Vector3(vx + 0.5f, surf - 0.35f, vz + 0.5f));
-        FluidSystem.AddVolume("ForestPond", FluidType.Water, center, new Vector3(7.0f, 2.2f, 7.0f));
+        int cx = WorldFeatures.PondCenterX, cz = WorldFeatures.PondCenterZ;
+        int top = WorldFeatures.PondTopY;
+        // Interior spans voxels [cx-PondHalfX .. cx+PondHalfX] (7 cells) and
+        // [cz-PondHalfZ .. cz+PondHalfZ] (5 cells), water depth 2 cells (1m).
+        float localCenterX = cx + 0.5f;
+        float localCenterZ = cz + 0.5f;
+        float localCenterY = top - 1f;
+        Vector3 center = Terrain.ToGlobal(new Vector3(localCenterX, localCenterY, localCenterZ));
+        StarterPondWorldCenter = center;
+        var size = new Vector3(
+            (WorldFeatures.PondHalfX * 2 + 1) * Constants.BlockSize - 0.12f,
+            2f * Constants.BlockSize - 0.06f,
+            (WorldFeatures.PondHalfZ * 2 + 1) * Constants.BlockSize - 0.12f);
+        FluidSystem.AddVolume("ForestPond", FluidType.Water, center, size);
     }
 
     private void EnsureFloatingIslandChest()
     {
         if (Terrain == null) return;
         foreach (var n in GetTree().GetNodesInGroup("placed_chest"))
-            if (n is PlacedChest c && c.ChestName == "空岛天域宝箱") return;
-        int vx = 18, vz = -18;
-        int surf = BiomeDetector.GetSurfaceHeight(vx, vz) + 44;
+            if (n is PlacedChest c && (c.ChestKey == "Skyware" ||
+                (Mathf.Abs(c.VoxelPos.X - WorldFeatures.SkyIslandCenterX) <= 2 &&
+                 Mathf.Abs(c.VoxelPos.Z - WorldFeatures.SkyIslandCenterZ) <= 2))) return;
+        int vx = WorldFeatures.SkyIslandCenterX, vz = WorldFeatures.SkyIslandCenterZ;
+        int top = WorldFeatures.SkyIslandTopY;
         var skyChest = new PlacedChest
         {
-            ChestName = "空岛天域宝箱",
-            VoxelPos = new Vector3I(vx, surf + 1, vz),
-            Position = Terrain.ToGlobal(new Vector3(vx + 0.5f, surf + 1, vz + 0.5f)),
+            ChestKey = "Skyware",
+            VoxelPos = new Vector3I(vx, top + 1, vz),
+            Position = Terrain.ToGlobal(new Vector3(vx + 0.5f, top + 1, vz + 0.5f)),
         };
         skyChest.AddItem("Starfury", 1);
         skyChest.AddItem("GrapplingHook", 1);
@@ -205,6 +257,79 @@ public partial class Main : Node3D
         AddChild(skyChest);
     }
 
+    private void EnsureStructureDecorations()
+    {
+        if (Terrain == null) return;
+        var existingChests = new HashSet<string>();
+        foreach (var node in GetTree().GetNodesInGroup("placed_chest"))
+            if (node is PlacedChest c) existingChests.Add(c.ChestKey);
+
+        int dTop = WorldFeatures.DungeonSurfaceY;
+        int dcx = WorldFeatures.DungeonCenterX, dcz = WorldFeatures.DungeonCenterZ;
+        if (!existingChests.Contains("Dungeon"))
+        {
+            AddStructureChest("Dungeon", new Vector3I(dcx + 3, dTop - 15, dcz + 2),
+                ("MagicMirror", 1), ("GoldCoin", 5), ("Torch", 10), ("LesserHealingPotion", 5));
+            AddStructureTorch(new Vector3I(dcx - 4, dTop - 14, dcz - 3));
+            AddStructureTorch(new Vector3I(dcx + 4, dTop - 14, dcz + 3));
+            AddStructureTorch(new Vector3I(dcx - 1, dTop - 39, dcz));
+        }
+
+        int tTop = WorldFeatures.TempleSurfaceY;
+        int tcx = WorldFeatures.TempleCenterX, tcz = WorldFeatures.TempleCenterZ;
+        if (!existingChests.Contains("JungleTemple"))
+        {
+            AddStructureChest("JungleTemple", new Vector3I(tcx + 2, tTop - 12, tcz + 2),
+                ("DiamondStaff", 1), ("GoldBar", 5), ("GoldCoin", 8), ("Torch", 12), ("LesserHealingPotion", 6));
+            AddStructureTorch(new Vector3I(tcx - 3, tTop - 11, tcz - 3));
+            AddStructureTorch(new Vector3I(tcx + 3, tTop - 11, tcz - 3));
+            AddStructureTorch(new Vector3I(tcx - 3, tTop - 11, tcz + 3));
+        }
+
+        int cTop = WorldFeatures.CorruptionSurfaceY;
+        int ccx = WorldFeatures.CorruptionCenterX, ccz = WorldFeatures.CorruptionCenterZ;
+        if (!existingChests.Contains("Shadow"))
+        {
+            AddStructureChest("Shadow", new Vector3I(ccx, cTop - 36, ccz),
+                ("NightsEdge", 1), ("ShadowOrb", 1), ("GoldCoin", 6), ("Obsidian", 10), ("Torch", 8), ("LesserHealingPotion", 4));
+            AddStructureTorch(new Vector3I(ccx - 1, cTop - 35, ccz));
+            AddStructureTorch(new Vector3I(ccx + 1, cTop - 35, ccz));
+        }
+
+        int crTop = WorldFeatures.CrimsonSurfaceY;
+        int crcx = WorldFeatures.CrimsonCenterX, crcz = WorldFeatures.CrimsonCenterZ;
+        if (!existingChests.Contains("Crimson"))
+        {
+            AddStructureChest("Crimson", new Vector3I(crcx, crTop - 30, crcz),
+                ("LifeCrystal", 1), ("GoldCoin", 6), ("Torch", 8), ("LesserHealingPotion", 4));
+            AddStructureTorch(new Vector3I(crcx - 1, crTop - 29, crcz));
+            AddStructureTorch(new Vector3I(crcx + 1, crTop - 29, crcz));
+        }
+    }
+
+    private void AddStructureChest(string chestKey, Vector3I voxelPos, params (string ItemId, int Amount)[] items)
+    {
+        var chest = new PlacedChest
+        {
+            ChestKey = chestKey,
+            VoxelPos = voxelPos,
+            Position = Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f)),
+        };
+        foreach (var (itemId, amount) in items)
+            chest.AddItem(itemId, amount);
+        AddChild(chest);
+    }
+
+    private void AddStructureTorch(Vector3I voxelPos)
+    {
+        var torch = new PlacedTorch
+        {
+            Position = Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f)),
+        };
+        torch.AddToGroup("placed_torch");
+        AddChild(torch);
+    }
+
     private void EnsureStarterTreasureChest()
     {
         if (GetTree().GetNodesInGroup("placed_chest").Count > 0 || Terrain == null) return;
@@ -212,7 +337,7 @@ public partial class Main : Node3D
         int surf = BiomeDetector.GetSurfaceHeight(vx, vz);
         var chest = new PlacedChest
         {
-            ChestName = "冒险宝箱",
+            ChestKey = "Adventure",
             VoxelPos = new Vector3I(vx, surf + 1, vz),
             Position = Terrain.ToGlobal(new Vector3(vx + 0.5f, surf + 1, vz + 0.5f)),
         };
@@ -223,6 +348,7 @@ public partial class Main : Node3D
         chest.AddItem("LesserHealingPotion", 5);
         chest.AddItem("Torch", 15);
         chest.AddItem("SilverCoin", 25);
+        chest.AddItem("EmptyBucket", 1);
         AddChild(chest);
     }
 
@@ -256,7 +382,7 @@ public partial class Main : Node3D
     public override void _Process(double delta)
     {
         base._Process(delta);
-        Persistence.PumpPendingVoxelEdits(Terrain);
+        Persistence.PumpPendingVoxelEdits(Terrain, FluidSystem);
 
         // Sync dynamic music & atmosphere state (boss fights + underground depth)
         bool hasBoss = false;
@@ -297,26 +423,106 @@ public partial class Main : Node3D
     }
 
     public bool IsHardmode => Persistence.IsHardmode;
+    public int SkyIslandTopY => WorldFeatures.SkyIslandTopY;
+    public int DungeonSurfaceY => WorldFeatures.DungeonSurfaceY;
+    public int TempleSurfaceY => WorldFeatures.TempleSurfaceY;
+    public int CorruptionSurfaceY => WorldFeatures.CorruptionSurfaceY;
+    public int CrimsonSurfaceY => WorldFeatures.CrimsonSurfaceY;
 
-    /// <summary>Evaluate classic Terraria housing requirements near a 3D point (light + flat surface + chair).</summary>
+    /// <summary>
+    /// Evaluate Terraria-style housing near a 3D point using a voxel flood fill:
+    /// the space must be fully enclosed by solid blocks/doors, contain a light source,
+    /// a table/work bench, a chair, and have a door on its boundary.
+    /// </summary>
     public bool CheckHousingNear(Vector3 center, float radius = 8.0f)
     {
-        bool hasLight = false, hasSurface = false, hasChair = false;
-        foreach (var node in GetTree().GetNodesInGroup("placed_torch"))
-            if (node is Node3D n && GodotObject.IsInstanceValid(n) && n.GlobalPosition.DistanceTo(center) <= radius)
-                hasLight = true;
-        foreach (var node in GetTree().GetNodesInGroup("placed_station"))
-            if (node is PlacedStation st && GodotObject.IsInstanceValid(st) && st.StationId == "WorkBench" && st.GlobalPosition.DistanceTo(center) <= radius)
-                hasSurface = true;
-        foreach (var node in GetTree().GetNodesInGroup("placed_furniture"))
+        if (Terrain == null) return false;
+        var tool = Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        try
         {
-            if (node is PlacedHouseItem f && GodotObject.IsInstanceValid(f) && f.GlobalPosition.DistanceTo(center) <= radius)
+            Vector3I ToCell(Vector3 world) => (Vector3I)Terrain.ToLocal(world).Floor();
+
+            var doorCells = new HashSet<Vector3I>();
+            foreach (var node in GetTree().GetNodesInGroup("placed_furniture"))
             {
-                if (f.FurnitureId == "WoodenTable") hasSurface = true;
-                if (f.FurnitureId == "WoodenChair") hasChair = true;
+                if (node is PlacedHouseItem f && GodotObject.IsInstanceValid(f) && f.FurnitureId == "WoodenDoor")
+                    doorCells.Add(ToCell(f.GlobalPosition));
             }
+
+            Vector3I centerCell = ToCell(center);
+            Vector3I? seed = null;
+            Vector3I[] seedOffsets = [Vector3I.Zero, Vector3I.Up, Vector3I.Down, Vector3I.Left, Vector3I.Right, Vector3I.Forward, Vector3I.Back];
+            foreach (var off in seedOffsets)
+            {
+                Vector3I candidate = centerCell + off;
+                if (tool.GetVoxel(candidate) == 0 && !doorCells.Contains(candidate))
+                {
+                    seed = candidate;
+                    break;
+                }
+            }
+            if (seed == null) return false;
+
+            int maxHalfXZ = Math.Clamp(Mathf.RoundToInt(radius / Constants.BlockSize), 6, 16);
+            const int maxHalfY = 8;
+            const int maxInteriorCells = 700;
+            var start = seed.Value;
+            var visited = new HashSet<Vector3I> { start };
+            var queue = new Queue<Vector3I>();
+            queue.Enqueue(start);
+            Vector3I[] dirs = [Vector3I.Left, Vector3I.Right, Vector3I.Up, Vector3I.Down, Vector3I.Forward, Vector3I.Back];
+
+            while (queue.Count > 0)
+            {
+                var cur = queue.Dequeue();
+                if (visited.Count > maxInteriorCells) return false;
+                foreach (var dir in dirs)
+                {
+                    var next = cur + dir;
+                    bool solid = tool.GetVoxel(next) != 0;
+                    if (solid || doorCells.Contains(next)) continue;
+                    if (Math.Abs(next.X - start.X) > maxHalfXZ ||
+                        Math.Abs(next.Z - start.Z) > maxHalfXZ ||
+                        Math.Abs(next.Y - start.Y) > maxHalfY)
+                        return false; // open to the outside / too large to be a valid room
+                    if (!visited.Add(next)) continue;
+                    queue.Enqueue(next);
+                }
+            }
+            if (visited.Count < 12) return false;
+
+            bool hasLight = false, hasSurface = false, hasChair = false, hasDoor = false;
+            foreach (var node in GetTree().GetNodesInGroup("placed_torch"))
+            {
+                if (node is Node3D n && GodotObject.IsInstanceValid(n) && visited.Contains(ToCell(n.GlobalPosition)))
+                    hasLight = true;
+            }
+            foreach (var node in GetTree().GetNodesInGroup("placed_station"))
+            {
+                if (node is PlacedStation st && GodotObject.IsInstanceValid(st) && st.StationId == "WorkBench" &&
+                    visited.Contains(ToCell(st.GlobalPosition)))
+                    hasSurface = true;
+            }
+            foreach (var node in GetTree().GetNodesInGroup("placed_furniture"))
+            {
+                if (node is not PlacedHouseItem f || !GodotObject.IsInstanceValid(f)) continue;
+                Vector3I cell = ToCell(f.GlobalPosition);
+                if (f.FurnitureId == "WoodenTable" && visited.Contains(cell)) hasSurface = true;
+                if (f.FurnitureId == "WoodenChair" && visited.Contains(cell)) hasChair = true;
+                if (f.FurnitureId == "WoodenDoor")
+                {
+                    foreach (var dir in dirs)
+                        if (visited.Contains(cell + dir)) { hasDoor = true; break; }
+                }
+            }
+            bool hasWall = Walls != null && Walls.HasWallFacing(visited);
+            return hasLight && hasSurface && hasChair && hasDoor && hasWall;
         }
-        return hasLight && hasSurface && hasChair;
+        finally
+        {
+            tool.Dispose();
+        }
     }
 
     public void SaveAllState()
@@ -343,10 +549,21 @@ public partial class Main : Node3D
         GetTree().ChangeSceneToFile("res://src/ui/start_game/start_game.tscn");
     }
 
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMCloseRequest)
+        {
+            // Save while the scene tree (and its node groups) is still intact.
+            SaveAllState();
+        }
+    }
+
     public override void _ExitTree()
     {
+        // Children leave the tree (and their groups) before the parent's _ExitTree runs,
+        // so saving here would overwrite world_state.json with empty container lists.
+        // Explicit SaveAndExitToMenu, autosave and close-request notifications persist state.
         base._ExitTree();
-        SaveAllState();
         MouseOutGame();
     }
 

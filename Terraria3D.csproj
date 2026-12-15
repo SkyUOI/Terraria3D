@@ -4,7 +4,7 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <LangVersion>14.0</LangVersion>
     <Nullable>annotations</Nullable>
-    <DefaultItemExcludes>$(DefaultItemExcludes);.nuget/**;specified_godot/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);.nuget/**;specified_godot/**;vanilla-source/**</DefaultItemExcludes>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <ItemGroup>
@@ -19,6 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="addons/**/*.cs" />
+    <Compile Remove="vanilla-source/**/*.cs" />
     <Compile Include="addons/gdUnit4/src/dotnet/GdUnit4CSharpApi.cs" />
   </ItemGroup>
 </Project>

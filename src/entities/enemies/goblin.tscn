@@ -1,0 +1,40 @@
+[gd_scene format=3 uid="uid://chrngp3e1tljj"]
+
+[ext_resource type="Script" uid="uid://bbo464vyfkakd" path="res://src/entities/enemies/Enemy.cs" id="1_xh63u"]
+[ext_resource type="Script" uid="uid://diy5d02m3xkp5" path="res://src/entities/Hd2dSprite.cs" id="2_x3p4n"]
+[ext_resource type="Script" uid="uid://b5tsstbljf5ms" path="res://src/entities/components/HealthComponent.cs" id="3_lx2jn"]
+[ext_resource type="Script" uid="uid://bus4lr5qh3cvi" path="res://src/entities/components/AiController.cs" id="4_llhk2"]
+[ext_resource type="Script" uid="uid://cn1vdxsltxccd" path="res://src/entities/components/LootComponent.cs" id="5_i0rth"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_licsn"]
+radius = 0.45
+height = 1.9
+
+[node name="Goblin" type="CharacterBody3D" unique_id=1423117731 node_paths=PackedStringArray("HitCollider", "Health", "Ai", "Loot")]
+script = ExtResource("1_xh63u")
+TypeId = "GoblinPeon"
+HitCollider = NodePath("HitCollider")
+Health = NodePath("Health")
+Ai = NodePath("Ai")
+Loot = NodePath("Loot")
+
+[node name="HitCollider" type="CollisionShape3D" parent="." unique_id=917779925]
+shape = SubResource("CapsuleShape3D_licsn")
+
+[node name="Hd2dSprite" type="Node3D" parent="." unique_id=1663667371]
+script = ExtResource("2_x3p4n")
+SpriteName = "NPC_26"
+TotalFrames = 16
+WalkStartFrame = 1
+WalkFrameCount = 15
+AnimationFps = 12.0
+BottomOffsetY = -0.95
+
+[node name="Health" type="Node" parent="." unique_id=1261515533]
+script = ExtResource("3_lx2jn")
+
+[node name="Ai" type="Node" parent="." unique_id=1630439260]
+script = ExtResource("4_llhk2")
+
+[node name="Loot" type="Node" parent="." unique_id=154122473]
+script = ExtResource("5_i0rth")

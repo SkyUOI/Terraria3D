@@ -27,6 +27,24 @@ public partial class WiringSystem : Node3D
     public Main? MainScene { get; set; }
     public int TriggeredCount { get; private set; }
     public int WireCount => _wires.Count;
+    public IEnumerable<Vector3I> WirePositions => _wires;
+    public IEnumerable<WiredDevice> Devices => _devices.Values;
+    public int DeviceCount => _devices.Count;
+
+    public bool HasDeviceAt(Vector3I pos, string deviceType) =>
+        _devices.TryGetValue(pos, out var dev) && dev.DeviceType == deviceType;
+
+    public bool GetDeviceStateAt(Vector3I pos) =>
+        _devices.TryGetValue(pos, out var dev) && dev.State;
+
+    public void RestoreWire(Vector3I pos) => PlaceWire(pos);
+
+    public WiredDevice RestoreDevice(Vector3I pos, string deviceType, bool state)
+    {
+        var dev = PlaceDevice(pos, deviceType);
+        dev.State = state;
+        return dev;
+    }
 
     public bool PlaceWire(Vector3I pos)
     {

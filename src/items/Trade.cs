@@ -27,6 +27,10 @@ public static class Trade
     };
 
     public static int BuyPrice(string id) => Prices.GetValueOrDefault(id);
-    public static long SellPrice(ItemStack stack) =>
-        stack.IsEmpty ? 0 : (long)(BuyPrice(stack.ItemId!) / 5) * stack.Amount;
+    public static long SellPrice(ItemStack stack)
+    {
+        if (stack.IsEmpty) return 0;
+        float valueMult = ItemPrefix.Get(stack.PrefixId)?.ValueMult ?? 1f;
+        return (long)Math.Round(BuyPrice(stack.ItemId!) / 5.0 * valueMult) * stack.Amount;
+    }
 }

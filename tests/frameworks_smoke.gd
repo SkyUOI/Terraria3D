@@ -139,10 +139,12 @@ func run_checks():
 	await physics_frame
 	if not player.IsLightPetVisible():
 		return fail("Expected Shadow Orb Light Pet to appear when in inventory.")
-	# Aim slightly downward toward terrain and fire Grappling Hook
+	# Aim down at the block directly below the player so the raycast never
+	# depends on where the random world surface slopes or drops off in front.
 	var cam: Camera3D = root.get_camera_3d()
 	var saved_rot := cam.rotation_degrees
-	cam.rotation_degrees = Vector3(-40.0, 0.0, 0.0)
+	cam.rotation_degrees = Vector3(-85.0, 0.0, 0.0)
+	await physics_frame
 	var hooked: bool = player.FireGrapplingHook()
 	cam.rotation_degrees = saved_rot
 	if not hooked or not player.SpecialEquip.IsGrappling:

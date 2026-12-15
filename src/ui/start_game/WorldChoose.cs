@@ -17,10 +17,10 @@ public partial class WorldChoose : Control
 
     public UIManager? UIManager { get; set; }
 
-    private static readonly string[] RandomWorldAdjectives =
-        ["翠绿", "幽暗", "星辉", "远古", "微风", "秘境", "绯红", "苍穹"];
-    private static readonly string[] RandomWorldNouns =
-        ["树海", "盆地", "群岛", "山谷", "圣殿", "荒原", "裂谷", "高地"];
+    private static readonly string[] RandomWorldAdjectiveKeys =
+        ["Ancient", "Adventurous", "Amethyst", "Angelic", "Agile", "Alert", "Alive", "Adorable"];
+    private static readonly string[] RandomWorldLocationKeys =
+        ["Archipelago", "Badlands", "Bank", "Barren", "Alcove", "Arbor", "Asylum", "Abyss"];
 
     // Select View
     private Control _selectView = null!;
@@ -108,7 +108,7 @@ public partial class WorldChoose : Control
         header.OffsetBottom = 34f;
         var headerLbl = new Label
         {
-            Text = Tr("Main.UI.SelectWorld") == "Main.UI.SelectWorld" ? "选择世界" : Tr("Main.UI.SelectWorld"),
+            Text = Tr("Main.UI.SelectWorld"),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -125,21 +125,21 @@ public partial class WorldChoose : Control
         actions.AddThemeConstantOverride("separation", 14);
         _selectView.AddChild(actions);
 
-        var backBtn = TerrariaUiKit.CreateBigPanelButton("BackButton", "返回");
+        var backBtn = TerrariaUiKit.CreateBigPanelButton("BackButton", Tr("Main.UI.Back"));
         backBtn.Pressed += OnBackPressed;
         actions.AddChild(backBtn);
 
-        var newBtn = TerrariaUiKit.CreateBigPanelButton("NewButton", "新建");
+        var newBtn = TerrariaUiKit.CreateBigPanelButton("NewButton", Tr("Main.UI.New"));
         newBtn.Pressed += OnNewWorldPressed;
         actions.AddChild(newBtn);
 
-        _deleteButton = TerrariaUiKit.CreateBigPanelButton("DeleteButton", "删除");
+        _deleteButton = TerrariaUiKit.CreateBigPanelButton("DeleteButton", Tr("Main.UI.Delete"));
         _deleteButton.Visible = false;
         _deleteButton.Disabled = true;
         _deleteButton.Pressed += OnDeletePressed;
         actions.AddChild(_deleteButton);
 
-        _playButton = TerrariaUiKit.CreateBigPanelButton("PlayButton", "开始");
+        _playButton = TerrariaUiKit.CreateBigPanelButton("PlayButton", Tr("Main.UI.Play"));
         _playButton.Visible = false;
         _playButton.Disabled = true;
         _playButton.Pressed += OnPlayPressed;
@@ -190,7 +190,7 @@ public partial class WorldChoose : Control
         var nameRow = new HBoxContainer();
         nameRow.AddThemeConstantOverride("separation", 6);
         inputsCol.AddChild(nameRow);
-        var randNameBtn = CreateSquareIconButton("RandNameBtn", "UI/WorldCreation/IconRandomName", "随机生成世界名称");
+        var randNameBtn = CreateSquareIconButton("RandNameBtn", "UI/WorldCreation/IconRandomName", Tr("Main.UI.WorldCreationRandomizeNameDescription"));
         nameRow.AddChild(randNameBtn);
         randNameBtn.Pressed += RandomizeWorldName;
 
@@ -199,13 +199,13 @@ public partial class WorldChoose : Control
         namePanel.CustomMinimumSize = new Vector2(0, 38);
         var nameInner = new HBoxContainer();
         nameInner.AddThemeConstantOverride("separation", 6);
-        var nameLbl = new Label { Text = "名字:", VerticalAlignment = VerticalAlignment.Center };
+        var nameLbl = new Label { Text = Tr("Main.UI.WorldCreationName"), VerticalAlignment = VerticalAlignment.Center };
         TerrariaUiKit.StyleLabel(nameLbl, 16, Colors.White, outline: 2);
         nameInner.AddChild(nameLbl);
         _nameInput = new LineEdit
         {
             Name = "NameInput",
-            PlaceholderText = "输入世界名称...",
+            PlaceholderText = Tr("Main.Terraria3D.WorldCreate.NamePlaceholder"),
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0, 28),
             MaxLength = 27,
@@ -215,13 +215,13 @@ public partial class WorldChoose : Control
         nameInner.AddChild(_nameInput);
         namePanel.GetNode<MarginContainer>("Content").AddChild(nameInner);
         nameRow.AddChild(namePanel);
-        _nameInput.FocusEntered += () => SetDesc("为此世界命名（最多 27 个字符）。");
+        _nameInput.FocusEntered += () => SetDesc(Tr("Main.UI.WorldDescriptionName"));
 
         // Seed row
         var seedRow = new HBoxContainer();
         seedRow.AddThemeConstantOverride("separation", 6);
         inputsCol.AddChild(seedRow);
-        var randSeedBtn = CreateSquareIconButton("RandSeedBtn", "UI/WorldCreation/IconRandomSeed", "随机生成世界种子");
+        var randSeedBtn = CreateSquareIconButton("RandSeedBtn", "UI/WorldCreation/IconRandomSeed", Tr("Main.UI.WorldCreationRandomizeSeedDescription"));
         randSeedBtn.Pressed += () => _seedInput.Text = GD.Randi().ToString();
         seedRow.AddChild(randSeedBtn);
 
@@ -230,13 +230,13 @@ public partial class WorldChoose : Control
         seedPanel.CustomMinimumSize = new Vector2(0, 38);
         var seedInner = new HBoxContainer();
         seedInner.AddThemeConstantOverride("separation", 6);
-        var seedLbl = new Label { Text = "种子:", VerticalAlignment = VerticalAlignment.Center };
+        var seedLbl = new Label { Text = Tr("Main.UI.WorldCreationSeed"), VerticalAlignment = VerticalAlignment.Center };
         TerrariaUiKit.StyleLabel(seedLbl, 16, Colors.White, outline: 2);
         seedInner.AddChild(seedLbl);
         _seedInput = new LineEdit
         {
             Name = "SeedInput",
-            PlaceholderText = "<留空则随机>",
+            PlaceholderText = Tr("Main.UI.WorldCreationSeedEmpty"),
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0, 28),
             Flat = true,
@@ -245,7 +245,7 @@ public partial class WorldChoose : Control
         seedInner.AddChild(_seedInput);
         seedPanel.GetNode<MarginContainer>("Content").AddChild(seedInner);
         seedRow.AddChild(seedPanel);
-        _seedInput.FocusEntered += () => SetDesc("输入相同种子可生成完全一致的 3D 泰拉瑞亚世界。");
+        _seedInput.FocusEntered += () => SetDesc(Tr("Main.Terraria3D.WorldCreate.SeedDesc"));
 
         // Right 84x84 Live Preview Box (exact UIWorldCreationPreview layer stack!)
         var previewBox = new Control
@@ -266,26 +266,26 @@ public partial class WorldChoose : Control
         var sizeRow = new HBoxContainer();
         sizeRow.AddThemeConstantOverride("separation", 6);
         vbox.AddChild(sizeRow);
-        AddSizeButton(sizeRow, "Small", "小", "UI/WorldCreation/IconSizeSmall", "紧凑的小型世界，适合快速单人冒险。");
-        AddSizeButton(sizeRow, "Medium", "中", "UI/WorldCreation/IconSizeMedium", "标准均衡的世界规模，拥有丰富的地下洞穴网络。");
-        AddSizeButton(sizeRow, "Large", "大", "UI/WorldCreation/IconSizeLarge", "广阔无垠的大型世界，适合长期探索与宏伟建筑。");
+        AddSizeButton(sizeRow, "Small", Tr("Main.UI.WorldSizeSmall"), "UI/WorldCreation/IconSizeSmall", Tr("Main.UI.WorldDescriptionSizeSmall"));
+        AddSizeButton(sizeRow, "Medium", Tr("Main.UI.WorldSizeMedium"), "UI/WorldCreation/IconSizeMedium", Tr("Main.UI.WorldDescriptionSizeMedium"));
+        AddSizeButton(sizeRow, "Large", Tr("Main.UI.WorldSizeLarge"), "UI/WorldCreation/IconSizeLarge", Tr("Main.UI.WorldDescriptionSizeLarge"));
 
         // World Difficulty options row
         var diffRow = new HBoxContainer();
         diffRow.AddThemeConstantOverride("separation", 6);
         vbox.AddChild(diffRow);
-        AddDiffButton(diffRow, "Journey", "旅行", "UI/WorldCreation/IconDifficultyCreative", new Color(1f, 0.55f, 0.78f), "自由创造与掌控时间的旅途模式。");
-        AddDiffButton(diffRow, "Classic", "经典", "UI/WorldCreation/IconDifficultyNormal", Colors.White, "原汁原味的经典泰拉瑞亚冒险体验。");
-        AddDiffButton(diffRow, "Expert", "专家", "UI/WorldCreation/IconDifficultyExpert", new Color(1f, 0.62f, 0.22f), "更强悍的敌人与专属专家级 Boss 战利品！");
-        AddDiffButton(diffRow, "Master", "大师", "UI/WorldCreation/IconDifficultyMaster", new Color(1f, 0.24f, 0.24f), "残酷无情的终极挑战，唯有真正的大师方能生还！");
+        AddDiffButton(diffRow, "Journey", Tr("Main.UI.Creative"), "UI/WorldCreation/IconDifficultyCreative", new Color(1f, 0.55f, 0.78f), Tr("Main.UI.WorldDescriptionCreative"));
+        AddDiffButton(diffRow, "Classic", Tr("Main.UI.Normal"), "UI/WorldCreation/IconDifficultyNormal", Colors.White, Tr("Main.UI.WorldDescriptionNormal"));
+        AddDiffButton(diffRow, "Expert", Tr("Main.UI.Expert"), "UI/WorldCreation/IconDifficultyExpert", new Color(1f, 0.62f, 0.22f), Tr("Main.UI.WorldDescriptionExpert"));
+        AddDiffButton(diffRow, "Master", Tr("Main.UI.Master"), "UI/WorldCreation/IconDifficultyMaster", new Color(1f, 0.24f, 0.24f), Tr("Main.UI.WorldDescriptionMaster"));
 
         // World Evil options row
         var evilRow = new HBoxContainer();
         evilRow.AddThemeConstantOverride("separation", 6);
         vbox.AddChild(evilRow);
-        AddEvilButton(evilRow, "Random", "随机", "UI/WorldCreation/IconEvilRandom", "由世界种子随机决定孕育腐化之地或猩红之地。");
-        AddEvilButton(evilRow, "Corruption", "腐化", "UI/WorldCreation/IconEvilCorruption", new Color(0.68f, 0.52f, 0.96f), "遍布暗影裂隙与噬魂怪的紫色腐化之地。");
-        AddEvilButton(evilRow, "Crimson", "猩红", "UI/WorldCreation/IconEvilCrimson", new Color(0.96f, 0.42f, 0.44f), "血肉交织、潜伏着克苏鲁之脑的红色猩红之地。");
+        AddEvilButton(evilRow, "Random", Tr("Legacy.LegacyMenu.27"), "UI/WorldCreation/IconEvilRandom", Tr("Main.UI.WorldDescriptionEvilRandom"));
+        AddEvilButton(evilRow, "Corruption", Tr("Legacy.LegacyMisc.101"), "UI/WorldCreation/IconEvilCorruption", new Color(0.68f, 0.52f, 0.96f), Tr("Main.UI.WorldDescriptionEvilCorrupt"));
+        AddEvilButton(evilRow, "Crimson", Tr("Legacy.LegacyMisc.102"), "UI/WorldCreation/IconEvilCrimson", new Color(0.96f, 0.42f, 0.44f), Tr("Main.UI.WorldDescriptionEvilCrimson"));
 
         // Compact lighter periwinkle description box matching ref/create-world.png!
         var descSlot = TerrariaUiKit.CreateNineSlicePanel(
@@ -297,7 +297,7 @@ public partial class WorldChoose : Control
         descSlot.SizeFlagsVertical = SizeFlags.ExpandFill;
         _descriptionLabel = new Label
         {
-            Text = "请选择上述选项来构建你的世界。",
+            Text = Tr("Main.UI.WorldDescriptionDefault"),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
@@ -315,11 +315,11 @@ public partial class WorldChoose : Control
         bottomBtns.AddThemeConstantOverride("separation", 14);
         _createDialog.AddChild(bottomBtns);
 
-        var cancelBtn = TerrariaUiKit.CreateBigPanelButton("CancelButton", "返回");
+        var cancelBtn = TerrariaUiKit.CreateBigPanelButton("CancelButton", Tr("Main.UI.Back"));
         cancelBtn.Pressed += OnCreateCancel;
         bottomBtns.AddChild(cancelBtn);
 
-        var createBtn = TerrariaUiKit.CreateBigPanelButton("CreateButton", "创建");
+        var createBtn = TerrariaUiKit.CreateBigPanelButton("CreateButton", Tr("Main.UI.Create"));
         createBtn.Pressed += OnCreateConfirm;
         bottomBtns.AddChild(createBtn);
 
@@ -426,9 +426,12 @@ public partial class WorldChoose : Control
 
     private void RandomizeWorldName()
     {
-        string adj = RandomWorldAdjectives[GD.RandRange(0, RandomWorldAdjectives.Length - 1)];
-        string noun = RandomWorldNouns[GD.RandRange(0, RandomWorldNouns.Length - 1)];
-        _nameInput.Text = $"{adj}之{noun}";
+        string adjKey = RandomWorldAdjectiveKeys[GD.RandRange(0, RandomWorldAdjectiveKeys.Length - 1)];
+        string locKey = RandomWorldLocationKeys[GD.RandRange(0, RandomWorldLocationKeys.Length - 1)];
+        string adj = Tr($"Main.RandomWorldName_Adjective.{adjKey}");
+        string loc = Tr($"Main.RandomWorldName_Location.{locKey}");
+        string pattern = Tr("Main.RandomWorldName_Composition.5");
+        _nameInput.Text = pattern.Replace("{Adjective}", adj).Replace("{Location}", loc);
     }
 
     // ── List & Card Rendering (authentic 96px UIWorldListItem) ──────────
@@ -460,7 +463,7 @@ public partial class WorldChoose : Control
         {
             var empty = new Label
             {
-                Text = "尚无世界存档 — 点击下方「新建」创建你的第一个世界",
+                Text = Tr("Main.Terraria3D.WorldCreate.EmptyHint"),
                 HorizontalAlignment = HorizontalAlignment.Center,
             };
             TerrariaUiKit.StyleLabel(empty, 18, new Color(0.78f, 0.82f, 0.94f));
@@ -533,17 +536,18 @@ public partial class WorldChoose : Control
 
         (string diffText, Color diffCol) = world.Difficulty switch
         {
-            "Journey" => ("旅行", new Color(1f, 0.58f, 0.80f)),
-            "Expert" => ("专家", new Color(1f, 0.62f, 0.22f)),
-            "Master" => ("大师", new Color(1f, 0.26f, 0.26f)),
-            _ => ("经典", Colors.White),
+            "Journey" => (Tr("Main.UI.Creative"), new Color(1f, 0.58f, 0.80f)),
+            "Expert" => (Tr("Main.UI.Expert"), new Color(1f, 0.62f, 0.22f)),
+            "Master" => (Tr("Main.UI.Master"), new Color(1f, 0.26f, 0.26f)),
+            _ => (Tr("Main.UI.Normal"), Colors.White),
         };
-        string sizeText = world.WorldSize switch
+        string sizeKey = world.WorldSize switch
         {
-            "Small" => "小世界",
-            "Large" => "大世界",
-            _ => "中世界",
+            "Small" => "Main.UI.WorldSizeSmall",
+            "Large" => "Main.UI.WorldSizeLarge",
+            _ => "Main.UI.WorldSizeMedium",
         };
+        string sizeText = string.Format(Tr("Main.UI.WorldSizeFormat"), Tr(sizeKey));
         string createdStr = string.IsNullOrWhiteSpace(world.CreatedAt)
             ? DateTime.Now.ToString("yyyy/M/d")
             : world.CreatedAt.Replace("-", "/");
@@ -557,7 +561,7 @@ public partial class WorldChoose : Control
         sizePill.CustomMinimumSize = new Vector2(120, 26);
         statStrip.AddChild(sizePill);
 
-        var datePill = TerrariaUiKit.CreateInnerPill($"已创建: {createdStr}", Colors.White, 14);
+        var datePill = TerrariaUiKit.CreateInnerPill(string.Format(Tr("Main.UI.WorldCreatedFormat"), createdStr), Colors.White, 14);
         datePill.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         datePill.CustomMinimumSize = new Vector2(168, 26);
         statStrip.AddChild(datePill);
@@ -568,8 +572,8 @@ public partial class WorldChoose : Control
         rightCol.AddChild(bottomBar);
 
         // Play button
-        var playIcon = TerrariaUiKit.CreateIconButton("CardPlay", "UI/ButtonPlay", "进入此世界");
-        playIcon.MouseEntered += () => actionHint.Text = "开始游戏";
+        var playIcon = TerrariaUiKit.CreateIconButton("CardPlay", "UI/ButtonPlay", Tr("Main.Terraria3D.WorldCreate.PlayTip"));
+        playIcon.MouseEntered += () => actionHint.Text = Tr("Main.UI.Play");
         playIcon.MouseExited += () => actionHint.Text = "";
         playIcon.Pressed += () =>
         {
@@ -580,8 +584,8 @@ public partial class WorldChoose : Control
 
         // Favorite button
         string favTex = world.IsFavorite ? "UI/ButtonFavoriteActive" : "UI/ButtonFavoriteInactive";
-        var favIcon = TerrariaUiKit.CreateIconButton("CardFav", favTex, "收藏置顶");
-        favIcon.MouseEntered += () => actionHint.Text = world.IsFavorite ? "取消收藏" : "收藏";
+        var favIcon = TerrariaUiKit.CreateIconButton("CardFav", favTex, Tr("Main.UI.Favorite"));
+        favIcon.MouseEntered += () => actionHint.Text = world.IsFavorite ? Tr("Main.UI.Unfavorite") : Tr("Main.UI.Favorite");
         favIcon.MouseExited += () => actionHint.Text = "";
         favIcon.Pressed += () =>
         {
@@ -592,8 +596,8 @@ public partial class WorldChoose : Control
         bottomBar.AddChild(favIcon);
 
         // Copy Seed button
-        var seedIcon = TerrariaUiKit.CreateIconButton("CardSeed", "UI/ButtonSeed", $"复制种子: {world.Seed}");
-        seedIcon.MouseEntered += () => actionHint.Text = $"种子: {world.Seed}";
+        var seedIcon = TerrariaUiKit.CreateIconButton("CardSeed", "UI/ButtonSeed", string.Format(Tr("Main.UI.CopySeed"), world.Seed));
+        seedIcon.MouseEntered += () => actionHint.Text = string.Format(Tr("Main.Terraria3D.WorldCreate.SeedLabel"), world.Seed);
         seedIcon.MouseExited += () => actionHint.Text = "";
         seedIcon.Pressed += () => DisplayServer.ClipboardSet(world.Seed.ToString());
         bottomBar.AddChild(seedIcon);
@@ -603,8 +607,8 @@ public partial class WorldChoose : Control
 
         if (!world.IsFavorite)
         {
-            var delIcon = TerrariaUiKit.CreateIconButton("CardDelete", "UI/ButtonDelete", "删除世界");
-            delIcon.MouseEntered += () => actionHint.Text = "删除世界";
+            var delIcon = TerrariaUiKit.CreateIconButton("CardDelete", "UI/ButtonDelete", Tr("Main.Terraria3D.WorldCreate.DeleteTip"));
+            delIcon.MouseEntered += () => actionHint.Text = Tr("Main.Terraria3D.WorldCreate.DeleteTip");
             delIcon.MouseExited += () => actionHint.Text = "";
             delIcon.Pressed += () =>
             {

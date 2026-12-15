@@ -25,7 +25,16 @@ internal static class BlockPalette
         ("IronOre", 6, "9c897b"),
         ("SilverOre", 9, "becace"),
         ("GoldOre", 8, "edbd46"),
-        ("Obsidian", 56, "3c3157")
+        ("Obsidian", 56, "3c3157"),
+        ("HoneyBlock", 229, "e6a52c"),
+        ("CrispyHoneyBlock", 230, "c98732"),
+        ("Ebonstone", 25, "4b3a5e"),
+        ("Crimstone", 203, "7a2c38"),
+        ("FleshBlock", 195, "8f3340"),
+        ("BlueDungeonBrick", 41, "3b5a94"),
+        ("PinkDungeonBrick", 44, "b35b86"),
+        ("GreenDungeonBrick", 43, "4f8860"),
+        ("LihzahrdBrick", 226, "a06c36")
     ];
 
     private static bool _installed;

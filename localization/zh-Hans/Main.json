@@ -3731,5 +3731,279 @@
 		"Forums": "论坛",
 		"Merch": "商店",
 		"Wiki": "Wiki"
+	},
+"Terraria3D": {
+		"Chest": {
+			"Default": "宝箱",
+			"Adventure": "冒险宝箱",
+			"Skyware": "空岛天域宝箱",
+			"Dungeon": "地牢宝箱",
+			"JungleTemple": "丛林神庙宝箱",
+			"Shadow": "暗影宝箱",
+			"Crimson": "猩红宝箱",
+			"LootAll": "全部拿取",
+			"DepositAll": "全部存入",
+			"QuickStack": "快速堆叠"
+		},
+		"UI": {
+			"Bestiary": "怪物图鉴",
+			"Life": "生命",
+			"ContactDamage": "接触伤害",
+			"Emotes": "表情符号",
+			"Damage": "伤害",
+			"Equippable": "可装备",
+			"SellPrice": "出售价格 {0}",
+			"TrashCan": "垃圾桶",
+			"QuickStackNearby": "快速堆叠至附近的箱子",
+			"SearchName": "名字",
+			"Credits": "Terraria 3D\n\n基于 Godot 4.8 (.NET) + Voxel Tools + Blender 构建\n向 Re-Logic 经典原作《泰拉瑞亚》致敬\n\n支持：体素世界、流体、电路、召唤/魔法/远程/近战、\nBoss 进阶（克苏鲁之眼→世界吞噬怪→骷髅王→血肉墙→月球领主）、\n旅途模式、联机框架与 Mod 扩展系统。",
+			"UnlockedCount": "已解锁：{0} / {1}",
+			"CategoryFormat": "-- {0} --"
+		},
+		"Craft": {
+			"ByHand": "徒手",
+			"UseOpenChest": "允许使用打开的宝箱中的材料",
+			"InventoryOnly": "仅使用物品栏中的材料"
+		},
+		"Shop": {
+			"BuyPrice": "购买价 {0}"
+		},
+		"Goblin": {
+			"ReforgeIntro": "想给你的武器、工具或饰品换一种词缀吗？每次重铸只需 50 铜币。",
+			"HousingGood": "这是一座合格的房屋，我在这里住得很好！",
+			"NotEnoughMoney": "你的钱不够。"
+		},
+		"Reforge": {
+			"Title": "哥布林工匠 · 重铸",
+			"PlaceItemHint": "放入武器、工具或饰品",
+			"Empty": "（空）",
+			"Status": {
+				"PlaceItem": "请先放入要重铸的物品",
+				"InvalidItem": "武器、工具或饰品才能重铸",
+				"NoCopper": "铜币不足（需要 50 铜币）",
+				"Failed": "重铸失败",
+				"Success": "重铸成功！"
+			},
+			"Damage": "伤害",
+			"Speed": "速度",
+			"Defense": "防御",
+			"Mana": "魔力",
+			"Cost": "费用",
+			"Held": "持有"
+		},
+		"Journey": {
+			"Title": "旅途模式力量 (Journey Powers)",
+			"Status": "神模式: {0}  |  时间冻结: {1}  |  已研究: {2}",
+			"Dawn": "黎明",
+			"Noon": "正午",
+			"Dusk": "黄昏",
+			"Midnight": "午夜",
+			"FreezeTime": "冻结时间",
+			"ClearWeather": "晴天",
+			"Rain": "下雨",
+			"BloodMoon": "血月",
+			"SlimeRain": "史莱姆雨",
+			"Godmode": "切换无敌 (Godmode)",
+			"Research": "研究手持物品",
+			"Duplicate": "复制已研究物品",
+			"Close": "关闭 (J)"
+		},
+		"Settings": {
+			"Zoom": "缩放",
+			"UiScale": "界面",
+			"Autosave": "自动保存",
+			"ThirdPerson": "第三人称",
+			"FirstPerson": "第一人称",
+			"ItemTooltips": "物品提示",
+			"BossHealthText": "显示 Boss 生命值",
+			"DamageNumbers": "伤害数字",
+			"Minimap": "小地图",
+			"OverlayMap": "半透明地图",
+			"MapOff": "关闭地图",
+			"Fullscreen": "全屏",
+			"VSync": "垂直同步",
+			"Parallax": "视差",
+			"Red": "红",
+			"Green": "绿",
+			"Blue": "蓝",
+			"Crosshair": "准星",
+			"Sensitivity": "灵敏度",
+			"LanguageEnglish": "English",
+			"LanguageChinese": "中文 (简体)",
+			"Controls": {
+				"Move": "W A S D   移动",
+				"Jump": "空格   跳跃",
+				"UseItem": "鼠标左键   使用物品",
+				"Talk": "点击 NPC   对话",
+				"OpenChest": "E   打开宝箱",
+				"QuickHeal": "H   快速治疗",
+				"GrappleMount": "G   抓钩 / R  坐骑",
+				"Journey": "J   旅途模式力量",
+				"SwitchView": "V   切换视角",
+				"Map": "M   地图",
+				"RightClick": "右键物品栏   装备/使用"
+			}
+		},
+		"MP": {
+			"Title": "多人联机",
+			"PendingHost": "主机模式已选择：请选择角色与世界",
+			"PendingJoin": "加入 {0}:{1}：请选择角色与世界",
+			"NoMode": "状态: 未选择联机模式",
+			"IPPlaceholder": "服务器 IP",
+			"PortPlaceholder": "端口",
+			"HostButton": "创建主机",
+			"JoinButton": "加入主机",
+			"Cancelled": "状态: 已取消联机",
+			"Hint": "双方需选择同名世界或相同种子。\n进入世界后自动同步玩家位置与方块改动。",
+			"HostFlow": "主机模式：选择角色和世界后将自动开启服务器",
+			"JoinFlow": "连接 {0}:{1}：选择角色和世界后将自动加入",
+			"Status": {
+				"Disconnected": "未连接",
+				"HostFailed": "开服失败: {0}",
+				"Hosting": "服务器运行中 (端口 {0})",
+				"ConnectFailed": "连接失败: {0}",
+				"Connecting": "正在连接 {0}:{1}...",
+				"HostingOnline": "服务器运行中 (端口 {0}，{1} 人在线)",
+				"Connected": "已连接",
+				"ConnectionFailed": "连接失败",
+				"ServerDisconnected": "服务器已断开"
+			},
+			"DefaultPlayer": "玩家",
+			"PlayerFallback": "玩家 {0}",
+			"HostName": "主机"
+		},
+		"WorldCreate": {
+			"NamePlaceholder": "输入世界名称...",
+			"SeedDesc": "输入相同种子可生成完全一致的 3D 泰拉瑞亚世界。",
+			"EmptyHint": "尚无世界存档 — 点击下方「新建」创建你的第一个世界",
+			"PlayTip": "进入此世界",
+			"DeleteTip": "删除世界",
+			"SeedLabel": "种子: {0}"
+		},
+		"PlayerCreate": {
+			"ClassicDesc": "经典人物死亡时会掉落金钱。",
+			"MediumcoreDesc": "中核人物死亡时会掉落携带的物品。",
+			"HardcoreDesc": "硬核人物只有一条生命，死亡后将永久消逝！",
+			"NamePlaceholder": "输入人物名称...",
+			"AppearanceCustom": "外观自定义",
+			"EmptyHint": "尚无人物存档 — 点击下方「新建」创建你的冒险者",
+			"Health": "{0}生命",
+			"Mana": "{0}魔力",
+			"PresetsTitle": "服装预设与随机外观",
+			"Preset1": "经典森林冒险者",
+			"Preset2": "绯红剑士",
+			"Preset3": "星界法师",
+			"PresetRandom": "随机外观",
+			"HairTitle": "选择发型 (当前: #{0})",
+			"HairColor": "头发颜色",
+			"EyeColor": "眼睛颜色",
+			"SkinColor": "肤色",
+			"ShirtColor": "上衣颜色",
+			"UndershirtColor": "内衬颜色",
+			"PantsColor": "裤子颜色",
+			"ShoesColor": "鞋子颜色"
+		},
+		"Mods": {
+			"Title": "Mod",
+			"Reload": "重新加载 Mod",
+			"NoMods": "未找到 Mod。\n\n请将 Mod 文件夹放入游戏可执行文件旁的 Mods/ 目录。",
+			"Name": "名称：{0}",
+			"DisplayName": "显示名称：{0}",
+			"Version": "版本：{0}",
+			"Author": "作者：{0}",
+			"By": "作者：{0}",
+			"Description": "描述：{0}",
+			"Homepage": "主页：{0}",
+			"HomepageNone": "主页：无",
+			"Dependencies": "依赖：",
+			"DependenciesNone": "依赖：无",
+			"Conflicts": "冲突：",
+			"ErrorManifest": "错误：未找到 manifest.json",
+			"Bullet": "  • {0}"
+		},
+		"ItemName": {
+			"WandOfSparking": "火花魔棒",
+			"LeatherWhip": "皮鞭",
+			"BandOfRegeneration": "再生手环",
+			"CloudInABottle": "云朵瓶"
+		},
+		"ItemTooltip": {
+			"Chest": "最多可存储 40 组物品",
+			"WoodenTable": "可供 NPC 房屋使用的平面家具",
+			"WoodenChair": "可供 NPC 房屋使用的舒适家具",
+			"WoodenDoor": "NPC 房屋的入口",
+			"WoodWall": "用于房屋的背景墙",
+			"StoneWall": "用于房屋的背景墙",
+			"WandOfSparking": "消耗 2 点魔力，射出炽热火花",
+			"AmethystStaff": "消耗 5 点魔力，射出紫晶魔弹",
+			"DiamondStaff": "消耗 8 点魔力，射出可穿透的钻石魔弹",
+			"NightsEdge": "由四把暗黑之剑锻造而成",
+			"Excalibur": "困难模式下的神圣之光利刃",
+			"TerraBlade": "发射可穿透的纯净泰拉能量剑气",
+			"Meowmere": "月亮领主掉落的终局月之刃",
+			"MoltenPickaxe": "100% 镐力",
+			"LeatherWhip": "命中敌怪附加 +6 召唤伤害标记",
+			"WoodFishingPole": "抛入水中可钓取鱼类和宝匣",
+			"WoodenBow": "使用箭矢作为弹药",
+			"CopperBow": "使用箭矢作为弹药",
+			"IronBow": "使用箭矢作为弹药",
+			"SilverBow": "使用箭矢作为弹药",
+			"GoldBow": "使用箭矢作为弹药",
+			"WoodHelmet": "木头盔甲套装的一部分",
+			"WoodBreastplate": "木头盔甲套装的一部分",
+			"WoodGreaves": "木头盔甲套装的一部分",
+			"WoodenSword": "一把简单的木剑",
+			"CopperShortsword": "一把基础的铜剑",
+			"CopperPickaxe": "可以开采石头和基础矿石",
+			"CopperAxe": "可以砍伐树木",
+			"BandOfRegeneration": "缓慢恢复生命",
+			"CloudInABottle": "允许持有者二段跳",
+			"LesserHealingPotion": "恢复 50 点生命",
+			"LesserManaPotion": "恢复 50 点魔力",
+			"WoodenArrow": "弓类的基础弹药"
+		},
+		"NPCName": {
+			"GoblinPeon": "哥布林苦工",
+			"GoblinThief": "哥布林盗贼",
+			"GoblinWarrior": "哥布林战士",
+			"GoblinArcher": "哥布林弓箭手"
+		},
+		"Achievement": {
+			"FIRST_KILL": {
+				"Name": "初血",
+				"Description": "击败你的第一个敌人。"
+			},
+			"TIMBER": {
+				"Name": "砍树！",
+				"Description": "砍倒你的第一棵树。"
+			},
+			"BENCHED": {
+				"Name": "工作台",
+				"Description": "制作你的第一个工作台。"
+			},
+			"YOU_CAN_DO_IT": {
+				"Name": "你能做到！",
+				"Description": "活过你的第一个完整夜晚。"
+			},
+			"EYE_ON_YOU": {
+				"Name": "盯上你了",
+				"Description": "击败克苏鲁之眼。"
+			},
+			"STILL_HUNGRY": {
+				"Name": "仍然饥饿",
+				"Description": "击败血肉墙。"
+			},
+			"CHAMPION_OF_TERRARIA": {
+				"Name": "泰拉瑞亚斗士",
+				"Description": "击败月亮领主。"
+			}
+		},
+		"Category": {
+			"Challenger": "挑战者",
+			"Collector": "收藏家",
+			"Explorer": "探索者",
+			"Slayer": "杀手",
+			"General": "通用"
+		}
 	}
 }

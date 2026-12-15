@@ -41,45 +41,45 @@ public partial class JourneyMenu : Control
         var vbox = new VBoxContainer();
         vbox.AddThemeConstantOverride("separation", 8);
 
-        var title = new Label { Text = "旅途模式力量 (Journey Powers)", HorizontalAlignment = HorizontalAlignment.Center };
+        var title = new Label { Text = Tr("Main.Terraria3D.Journey.Title"), HorizontalAlignment = HorizontalAlignment.Center };
         TerrariaUiKit.StyleLabel(title, 20, TerrariaUiKit.HoverGold, outline: 3);
         vbox.AddChild(title);
         vbox.AddChild(TerrariaUiKit.CreateDivider());
 
-        _statusLabel = new Label { Text = "神模式: 关  |  时间冻结: 关", HorizontalAlignment = HorizontalAlignment.Center };
+        _statusLabel = new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Center };
         TerrariaUiKit.StyleLabel(_statusLabel, 14, Colors.White, outline: 2);
         vbox.AddChild(_statusLabel);
 
         // Time controls
         var timeRow = new HBoxContainer();
         timeRow.AddThemeConstantOverride("separation", 6);
-        AddPowerBtn(timeRow, "黎明", () => Cycle?.SetMinutes(270));
-        AddPowerBtn(timeRow, "正午", () => Cycle?.SetMinutes(720));
-        AddPowerBtn(timeRow, "黄昏", () => Cycle?.SetMinutes(1170));
-        AddPowerBtn(timeRow, "午夜", () => Cycle?.SetMinutes(0));
-        AddPowerBtn(timeRow, "冻结时间", () => { if (Cycle != null) Cycle.TimeFrozen = !Cycle.TimeFrozen; RefreshStatus(); });
+        AddPowerBtn(timeRow, Tr("Main.Terraria3D.Journey.Dawn"), () => Cycle?.SetMinutes(270));
+        AddPowerBtn(timeRow, Tr("Main.Terraria3D.Journey.Noon"), () => Cycle?.SetMinutes(720));
+        AddPowerBtn(timeRow, Tr("Main.Terraria3D.Journey.Dusk"), () => Cycle?.SetMinutes(1170));
+        AddPowerBtn(timeRow, Tr("Main.Terraria3D.Journey.Midnight"), () => Cycle?.SetMinutes(0));
+        AddPowerBtn(timeRow, Tr("Main.Terraria3D.Journey.FreezeTime"), () => { if (Cycle != null) Cycle.TimeFrozen = !Cycle.TimeFrozen; RefreshStatus(); });
         vbox.AddChild(timeRow);
 
         // Weather & Events
         var weatherRow = new HBoxContainer();
         weatherRow.AddThemeConstantOverride("separation", 6);
-        AddPowerBtn(weatherRow, "晴天", () => { Events?.SetRain(false); Events?.EndBloodMoon(); });
-        AddPowerBtn(weatherRow, "下雨", () => Events?.SetRain(true));
-        AddPowerBtn(weatherRow, "血月", () => Events?.StartBloodMoon());
-        AddPowerBtn(weatherRow, "史莱姆雨", () => Events?.StartSlimeRain());
+        AddPowerBtn(weatherRow, Tr("Main.Terraria3D.Journey.ClearWeather"), () => { Events?.SetRain(false); Events?.EndBloodMoon(); });
+        AddPowerBtn(weatherRow, Tr("Main.Terraria3D.Journey.Rain"), () => Events?.SetRain(true));
+        AddPowerBtn(weatherRow, Tr("Main.Terraria3D.Journey.BloodMoon"), () => Events?.StartBloodMoon());
+        AddPowerBtn(weatherRow, Tr("Main.Terraria3D.Journey.SlimeRain"), () => Events?.StartSlimeRain());
         vbox.AddChild(weatherRow);
 
         // Godmode & Research
         var selfRow = new HBoxContainer();
         selfRow.AddThemeConstantOverride("separation", 8);
-        AddPowerBtn(selfRow, "切换无敌 (Godmode)", () => { if (Player != null) Player.Godmode = !Player.Godmode; RefreshStatus(); });
-        AddPowerBtn(selfRow, "研究手持物品", () =>
+        AddPowerBtn(selfRow, Tr("Main.Terraria3D.Journey.Godmode"), () => { if (Player != null) Player.Godmode = !Player.Godmode; RefreshStatus(); });
+        AddPowerBtn(selfRow, Tr("Main.Terraria3D.Journey.Research"), () =>
         {
             var sel = Player?.Inventory.SelectedItem;
             if (sel != null && !sel.IsEmpty && !string.IsNullOrEmpty(sel.ItemId))
                 ResearchItem(sel.ItemId);
         });
-        AddPowerBtn(selfRow, "复制已研究物品", () =>
+        AddPowerBtn(selfRow, Tr("Main.Terraria3D.Journey.Duplicate"), () =>
         {
             var sel = Player?.Inventory.SelectedItem;
             if (sel != null && !sel.IsEmpty && !string.IsNullOrEmpty(sel.ItemId))
@@ -87,12 +87,13 @@ public partial class JourneyMenu : Control
         });
         vbox.AddChild(selfRow);
 
-        var closeBtn = TerrariaUiKit.CreateBigPanelButton("CloseJourney", "关闭 (J)", 18);
+        var closeBtn = TerrariaUiKit.CreateBigPanelButton("CloseJourney", Tr("Main.Terraria3D.Journey.Close"), 18);
         closeBtn.Pressed += () => { Visible = false; OnClosed?.Invoke(); };
         vbox.AddChild(closeBtn);
 
         panel.GetNode<MarginContainer>("Content").AddChild(vbox);
         AddChild(panel);
+        RefreshStatus();
     }
 
     private static void AddPowerBtn(HBoxContainer row, string label, System.Action onClick)
@@ -120,8 +121,8 @@ public partial class JourneyMenu : Control
     private void RefreshStatus()
     {
         if (_statusLabel == null) return;
-        string god = Player?.Godmode == true ? "开" : "关";
-        string freeze = Cycle?.TimeFrozen == true ? "开" : "关";
-        _statusLabel.Text = $"神模式: {god}  |  时间冻结: {freeze}  |  已研究: {ResearchedItems.Count}";
+        string god = Player?.Godmode == true ? Tr("Legacy.LegacyMenu.126") : Tr("Legacy.LegacyMenu.117");
+        string freeze = Cycle?.TimeFrozen == true ? Tr("Legacy.LegacyMenu.126") : Tr("Legacy.LegacyMenu.117");
+        _statusLabel.Text = string.Format(Tr("Main.Terraria3D.Journey.Status"), god, freeze, ResearchedItems.Count);
     }
 }

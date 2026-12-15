@@ -8949,6 +8949,234 @@ Main.TitleLinks.Twitter,Twitter
 Main.TitleLinks.Forums,论坛
 Main.TitleLinks.Merch,商店
 Main.TitleLinks.Wiki,Wiki
+Main.Terraria3D.Chest.Default,宝箱
+Main.Terraria3D.Chest.Adventure,冒险宝箱
+Main.Terraria3D.Chest.Skyware,空岛天域宝箱
+Main.Terraria3D.Chest.Dungeon,地牢宝箱
+Main.Terraria3D.Chest.JungleTemple,丛林神庙宝箱
+Main.Terraria3D.Chest.Shadow,暗影宝箱
+Main.Terraria3D.Chest.Crimson,猩红宝箱
+Main.Terraria3D.Chest.LootAll,全部拿取
+Main.Terraria3D.Chest.DepositAll,全部存入
+Main.Terraria3D.Chest.QuickStack,快速堆叠
+Main.Terraria3D.UI.Bestiary,怪物图鉴
+Main.Terraria3D.UI.Life,生命
+Main.Terraria3D.UI.ContactDamage,接触伤害
+Main.Terraria3D.UI.Emotes,表情符号
+Main.Terraria3D.UI.Damage,伤害
+Main.Terraria3D.UI.Equippable,可装备
+Main.Terraria3D.UI.SellPrice,出售价格 {0}
+Main.Terraria3D.UI.TrashCan,垃圾桶
+Main.Terraria3D.UI.QuickStackNearby,快速堆叠至附近的箱子
+Main.Terraria3D.UI.SearchName,名字
+Main.Terraria3D.UI.Credits,"Terraria 3D
+
+基于 Godot 4.8 (.NET) + Voxel Tools + Blender 构建
+向 Re-Logic 经典原作《泰拉瑞亚》致敬
+
+支持：体素世界、流体、电路、召唤/魔法/远程/近战、
+Boss 进阶（克苏鲁之眼→世界吞噬怪→骷髅王→血肉墙→月球领主）、
+旅途模式、联机框架与 Mod 扩展系统。"
+Main.Terraria3D.UI.UnlockedCount,已解锁：{0} / {1}
+Main.Terraria3D.UI.CategoryFormat,-- {0} --
+Main.Terraria3D.Craft.ByHand,徒手
+Main.Terraria3D.Craft.UseOpenChest,允许使用打开的宝箱中的材料
+Main.Terraria3D.Craft.InventoryOnly,仅使用物品栏中的材料
+Main.Terraria3D.Shop.BuyPrice,购买价 {0}
+Main.Terraria3D.Goblin.ReforgeIntro,想给你的武器、工具或饰品换一种词缀吗？每次重铸只需 50 铜币。
+Main.Terraria3D.Goblin.HousingGood,这是一座合格的房屋，我在这里住得很好！
+Main.Terraria3D.Goblin.NotEnoughMoney,你的钱不够。
+Main.Terraria3D.Reforge.Title,哥布林工匠 · 重铸
+Main.Terraria3D.Reforge.PlaceItemHint,放入武器、工具或饰品
+Main.Terraria3D.Reforge.Empty,（空）
+Main.Terraria3D.Reforge.Status.PlaceItem,请先放入要重铸的物品
+Main.Terraria3D.Reforge.Status.InvalidItem,武器、工具或饰品才能重铸
+Main.Terraria3D.Reforge.Status.NoCopper,铜币不足（需要 50 铜币）
+Main.Terraria3D.Reforge.Status.Failed,重铸失败
+Main.Terraria3D.Reforge.Status.Success,重铸成功！
+Main.Terraria3D.Reforge.Damage,伤害
+Main.Terraria3D.Reforge.Speed,速度
+Main.Terraria3D.Reforge.Defense,防御
+Main.Terraria3D.Reforge.Mana,魔力
+Main.Terraria3D.Reforge.Cost,费用
+Main.Terraria3D.Reforge.Held,持有
+Main.Terraria3D.Journey.Title,旅途模式力量 (Journey Powers)
+Main.Terraria3D.Journey.Status,神模式: {0}  |  时间冻结: {1}  |  已研究: {2}
+Main.Terraria3D.Journey.Dawn,黎明
+Main.Terraria3D.Journey.Noon,正午
+Main.Terraria3D.Journey.Dusk,黄昏
+Main.Terraria3D.Journey.Midnight,午夜
+Main.Terraria3D.Journey.FreezeTime,冻结时间
+Main.Terraria3D.Journey.ClearWeather,晴天
+Main.Terraria3D.Journey.Rain,下雨
+Main.Terraria3D.Journey.BloodMoon,血月
+Main.Terraria3D.Journey.SlimeRain,史莱姆雨
+Main.Terraria3D.Journey.Godmode,切换无敌 (Godmode)
+Main.Terraria3D.Journey.Research,研究手持物品
+Main.Terraria3D.Journey.Duplicate,复制已研究物品
+Main.Terraria3D.Journey.Close,关闭 (J)
+Main.Terraria3D.Settings.Zoom,缩放
+Main.Terraria3D.Settings.UiScale,界面
+Main.Terraria3D.Settings.Autosave,自动保存
+Main.Terraria3D.Settings.ThirdPerson,第三人称
+Main.Terraria3D.Settings.FirstPerson,第一人称
+Main.Terraria3D.Settings.ItemTooltips,物品提示
+Main.Terraria3D.Settings.BossHealthText,显示 Boss 生命值
+Main.Terraria3D.Settings.DamageNumbers,伤害数字
+Main.Terraria3D.Settings.Minimap,小地图
+Main.Terraria3D.Settings.OverlayMap,半透明地图
+Main.Terraria3D.Settings.MapOff,关闭地图
+Main.Terraria3D.Settings.Fullscreen,全屏
+Main.Terraria3D.Settings.VSync,垂直同步
+Main.Terraria3D.Settings.Parallax,视差
+Main.Terraria3D.Settings.Red,红
+Main.Terraria3D.Settings.Green,绿
+Main.Terraria3D.Settings.Blue,蓝
+Main.Terraria3D.Settings.Crosshair,准星
+Main.Terraria3D.Settings.Sensitivity,灵敏度
+Main.Terraria3D.Settings.LanguageEnglish,English
+Main.Terraria3D.Settings.LanguageChinese,中文 (简体)
+Main.Terraria3D.Settings.Controls.Move,W A S D   移动
+Main.Terraria3D.Settings.Controls.Jump,空格   跳跃
+Main.Terraria3D.Settings.Controls.UseItem,鼠标左键   使用物品
+Main.Terraria3D.Settings.Controls.Talk,点击 NPC   对话
+Main.Terraria3D.Settings.Controls.OpenChest,E   打开宝箱
+Main.Terraria3D.Settings.Controls.QuickHeal,H   快速治疗
+Main.Terraria3D.Settings.Controls.GrappleMount,G   抓钩 / R  坐骑
+Main.Terraria3D.Settings.Controls.Journey,J   旅途模式力量
+Main.Terraria3D.Settings.Controls.SwitchView,V   切换视角
+Main.Terraria3D.Settings.Controls.Map,M   地图
+Main.Terraria3D.Settings.Controls.RightClick,右键物品栏   装备/使用
+Main.Terraria3D.MP.Title,多人联机
+Main.Terraria3D.MP.PendingHost,主机模式已选择：请选择角色与世界
+Main.Terraria3D.MP.PendingJoin,加入 {0}:{1}：请选择角色与世界
+Main.Terraria3D.MP.NoMode,状态: 未选择联机模式
+Main.Terraria3D.MP.IPPlaceholder,服务器 IP
+Main.Terraria3D.MP.PortPlaceholder,端口
+Main.Terraria3D.MP.HostButton,创建主机
+Main.Terraria3D.MP.JoinButton,加入主机
+Main.Terraria3D.MP.Cancelled,状态: 已取消联机
+Main.Terraria3D.MP.Hint,"双方需选择同名世界或相同种子。
+进入世界后自动同步玩家位置与方块改动。"
+Main.Terraria3D.MP.HostFlow,主机模式：选择角色和世界后将自动开启服务器
+Main.Terraria3D.MP.JoinFlow,连接 {0}:{1}：选择角色和世界后将自动加入
+Main.Terraria3D.MP.Status.Disconnected,未连接
+Main.Terraria3D.MP.Status.HostFailed,开服失败: {0}
+Main.Terraria3D.MP.Status.Hosting,服务器运行中 (端口 {0})
+Main.Terraria3D.MP.Status.ConnectFailed,连接失败: {0}
+Main.Terraria3D.MP.Status.Connecting,正在连接 {0}:{1}...
+Main.Terraria3D.MP.Status.HostingOnline,服务器运行中 (端口 {0}，{1} 人在线)
+Main.Terraria3D.MP.Status.Connected,已连接
+Main.Terraria3D.MP.Status.ConnectionFailed,连接失败
+Main.Terraria3D.MP.Status.ServerDisconnected,服务器已断开
+Main.Terraria3D.MP.DefaultPlayer,玩家
+Main.Terraria3D.MP.PlayerFallback,玩家 {0}
+Main.Terraria3D.MP.HostName,主机
+Main.Terraria3D.WorldCreate.NamePlaceholder,输入世界名称...
+Main.Terraria3D.WorldCreate.SeedDesc,输入相同种子可生成完全一致的 3D 泰拉瑞亚世界。
+Main.Terraria3D.WorldCreate.EmptyHint,尚无世界存档 — 点击下方「新建」创建你的第一个世界
+Main.Terraria3D.WorldCreate.PlayTip,进入此世界
+Main.Terraria3D.WorldCreate.DeleteTip,删除世界
+Main.Terraria3D.WorldCreate.SeedLabel,种子: {0}
+Main.Terraria3D.PlayerCreate.ClassicDesc,经典人物死亡时会掉落金钱。
+Main.Terraria3D.PlayerCreate.MediumcoreDesc,中核人物死亡时会掉落携带的物品。
+Main.Terraria3D.PlayerCreate.HardcoreDesc,硬核人物只有一条生命，死亡后将永久消逝！
+Main.Terraria3D.PlayerCreate.NamePlaceholder,输入人物名称...
+Main.Terraria3D.PlayerCreate.AppearanceCustom,外观自定义
+Main.Terraria3D.PlayerCreate.EmptyHint,尚无人物存档 — 点击下方「新建」创建你的冒险者
+Main.Terraria3D.PlayerCreate.Health,{0}生命
+Main.Terraria3D.PlayerCreate.Mana,{0}魔力
+Main.Terraria3D.PlayerCreate.PresetsTitle,服装预设与随机外观
+Main.Terraria3D.PlayerCreate.Preset1,经典森林冒险者
+Main.Terraria3D.PlayerCreate.Preset2,绯红剑士
+Main.Terraria3D.PlayerCreate.Preset3,星界法师
+Main.Terraria3D.PlayerCreate.PresetRandom,随机外观
+Main.Terraria3D.PlayerCreate.HairTitle,选择发型 (当前: #{0})
+Main.Terraria3D.PlayerCreate.HairColor,头发颜色
+Main.Terraria3D.PlayerCreate.EyeColor,眼睛颜色
+Main.Terraria3D.PlayerCreate.SkinColor,肤色
+Main.Terraria3D.PlayerCreate.ShirtColor,上衣颜色
+Main.Terraria3D.PlayerCreate.UndershirtColor,内衬颜色
+Main.Terraria3D.PlayerCreate.PantsColor,裤子颜色
+Main.Terraria3D.PlayerCreate.ShoesColor,鞋子颜色
+Main.Terraria3D.Mods.Title,Mod
+Main.Terraria3D.Mods.Reload,重新加载 Mod
+Main.Terraria3D.Mods.NoMods,"未找到 Mod。
+
+请将 Mod 文件夹放入游戏可执行文件旁的 Mods/ 目录。"
+Main.Terraria3D.Mods.Name,名称：{0}
+Main.Terraria3D.Mods.DisplayName,显示名称：{0}
+Main.Terraria3D.Mods.Version,版本：{0}
+Main.Terraria3D.Mods.Author,作者：{0}
+Main.Terraria3D.Mods.By,作者：{0}
+Main.Terraria3D.Mods.Description,描述：{0}
+Main.Terraria3D.Mods.Homepage,主页：{0}
+Main.Terraria3D.Mods.HomepageNone,主页：无
+Main.Terraria3D.Mods.Dependencies,依赖：
+Main.Terraria3D.Mods.DependenciesNone,依赖：无
+Main.Terraria3D.Mods.Conflicts,冲突：
+Main.Terraria3D.Mods.ErrorManifest,错误：未找到 manifest.json
+Main.Terraria3D.Mods.Bullet,  • {0}
+Main.Terraria3D.ItemName.WandOfSparking,火花魔棒
+Main.Terraria3D.ItemName.LeatherWhip,皮鞭
+Main.Terraria3D.ItemName.BandOfRegeneration,再生手环
+Main.Terraria3D.ItemName.CloudInABottle,云朵瓶
+Main.Terraria3D.ItemTooltip.Chest,最多可存储 40 组物品
+Main.Terraria3D.ItemTooltip.WoodenTable,可供 NPC 房屋使用的平面家具
+Main.Terraria3D.ItemTooltip.WoodenChair,可供 NPC 房屋使用的舒适家具
+Main.Terraria3D.ItemTooltip.WoodenDoor,NPC 房屋的入口
+Main.Terraria3D.ItemTooltip.WoodWall,用于房屋的背景墙
+Main.Terraria3D.ItemTooltip.StoneWall,用于房屋的背景墙
+Main.Terraria3D.ItemTooltip.WandOfSparking,消耗 2 点魔力，射出炽热火花
+Main.Terraria3D.ItemTooltip.AmethystStaff,消耗 5 点魔力，射出紫晶魔弹
+Main.Terraria3D.ItemTooltip.DiamondStaff,消耗 8 点魔力，射出可穿透的钻石魔弹
+Main.Terraria3D.ItemTooltip.NightsEdge,由四把暗黑之剑锻造而成
+Main.Terraria3D.ItemTooltip.Excalibur,困难模式下的神圣之光利刃
+Main.Terraria3D.ItemTooltip.TerraBlade,发射可穿透的纯净泰拉能量剑气
+Main.Terraria3D.ItemTooltip.Meowmere,月亮领主掉落的终局月之刃
+Main.Terraria3D.ItemTooltip.MoltenPickaxe,100% 镐力
+Main.Terraria3D.ItemTooltip.LeatherWhip,命中敌怪附加 +6 召唤伤害标记
+Main.Terraria3D.ItemTooltip.WoodFishingPole,抛入水中可钓取鱼类和宝匣
+Main.Terraria3D.ItemTooltip.WoodenBow,使用箭矢作为弹药
+Main.Terraria3D.ItemTooltip.CopperBow,使用箭矢作为弹药
+Main.Terraria3D.ItemTooltip.IronBow,使用箭矢作为弹药
+Main.Terraria3D.ItemTooltip.SilverBow,使用箭矢作为弹药
+Main.Terraria3D.ItemTooltip.GoldBow,使用箭矢作为弹药
+Main.Terraria3D.ItemTooltip.WoodHelmet,木头盔甲套装的一部分
+Main.Terraria3D.ItemTooltip.WoodBreastplate,木头盔甲套装的一部分
+Main.Terraria3D.ItemTooltip.WoodGreaves,木头盔甲套装的一部分
+Main.Terraria3D.ItemTooltip.WoodenSword,一把简单的木剑
+Main.Terraria3D.ItemTooltip.CopperShortsword,一把基础的铜剑
+Main.Terraria3D.ItemTooltip.CopperPickaxe,可以开采石头和基础矿石
+Main.Terraria3D.ItemTooltip.CopperAxe,可以砍伐树木
+Main.Terraria3D.ItemTooltip.BandOfRegeneration,缓慢恢复生命
+Main.Terraria3D.ItemTooltip.CloudInABottle,允许持有者二段跳
+Main.Terraria3D.ItemTooltip.LesserHealingPotion,恢复 50 点生命
+Main.Terraria3D.ItemTooltip.LesserManaPotion,恢复 50 点魔力
+Main.Terraria3D.ItemTooltip.WoodenArrow,弓类的基础弹药
+Main.Terraria3D.NPCName.GoblinPeon,哥布林苦工
+Main.Terraria3D.NPCName.GoblinThief,哥布林盗贼
+Main.Terraria3D.NPCName.GoblinWarrior,哥布林战士
+Main.Terraria3D.NPCName.GoblinArcher,哥布林弓箭手
+Main.Terraria3D.Achievement.FIRST_KILL.Name,初血
+Main.Terraria3D.Achievement.FIRST_KILL.Description,击败你的第一个敌人。
+Main.Terraria3D.Achievement.TIMBER.Name,砍树！
+Main.Terraria3D.Achievement.TIMBER.Description,砍倒你的第一棵树。
+Main.Terraria3D.Achievement.BENCHED.Name,工作台
+Main.Terraria3D.Achievement.BENCHED.Description,制作你的第一个工作台。
+Main.Terraria3D.Achievement.YOU_CAN_DO_IT.Name,你能做到！
+Main.Terraria3D.Achievement.YOU_CAN_DO_IT.Description,活过你的第一个完整夜晚。
+Main.Terraria3D.Achievement.EYE_ON_YOU.Name,盯上你了
+Main.Terraria3D.Achievement.EYE_ON_YOU.Description,击败克苏鲁之眼。
+Main.Terraria3D.Achievement.STILL_HUNGRY.Name,仍然饥饿
+Main.Terraria3D.Achievement.STILL_HUNGRY.Description,击败血肉墙。
+Main.Terraria3D.Achievement.CHAMPION_OF_TERRARIA.Name,泰拉瑞亚斗士
+Main.Terraria3D.Achievement.CHAMPION_OF_TERRARIA.Description,击败月亮领主。
+Main.Terraria3D.Category.Challenger,挑战者
+Main.Terraria3D.Category.Collector,收藏家
+Main.Terraria3D.Category.Explorer,探索者
+Main.Terraria3D.Category.Slayer,杀手
+Main.Terraria3D.Category.General,通用
 Items.CommonItemTooltip.UsesLife,使用{0}生命
 Items.CommonItemTooltip.UsesMana,使用{0}魔力
 Items.CommonItemTooltip.RestoresLife,恢复{0}生命

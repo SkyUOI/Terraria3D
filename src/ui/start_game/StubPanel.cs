@@ -64,21 +64,34 @@ public partial class StubPanel : Control
         if (vbox == null) return;
         vbox.GetNodeOrNull<Label>("MessageLabel")?.QueueFree();
 
-        var mp = new net.MultiplayerManager { Name = "MultiplayerManager" };
-        AddChild(mp);
+        var title = vbox.GetNodeOrNull<Label>("TitleLabel");
+        if (title != null)
+        {
+            title.Text = Tr("Main.Terraria3D.MP.Title");
+            title.HorizontalAlignment = HorizontalAlignment.Center;
+            TerrariaUiKit.StyleLabel(title, 26, TerrariaUiKit.HoverGold, outline: 3);
+        }
+        else
+        {
+            title = new Label { Text = Tr("Main.Terraria3D.MP.Title"), HorizontalAlignment = HorizontalAlignment.Center };
+            TerrariaUiKit.StyleLabel(title, 26, TerrariaUiKit.HoverGold, outline: 3);
+            vbox.AddChild(title);
+        }
+        vbox.AddThemeConstantOverride("separation", 10);
 
-        var title = new Label { Text = "多人联机 (ENet)", HorizontalAlignment = HorizontalAlignment.Center };
-        TerrariaUiKit.StyleLabel(title, 24, TerrariaUiKit.HoverGold, outline: 3);
-        vbox.AddChild(title);
-
-        var statusLbl = new Label { Name = "MpStatusLabel", Text = "状态: 未连接", HorizontalAlignment = HorizontalAlignment.Center };
+        string initialStatus = Terraria3D.net.MultiplayerManager.PendingHost
+            ? Tr("Main.Terraria3D.MP.PendingHost")
+            : !string.IsNullOrEmpty(Terraria3D.net.MultiplayerManager.PendingJoinAddress)
+                ? string.Format(Tr("Main.Terraria3D.MP.PendingJoin"), Terraria3D.net.MultiplayerManager.PendingJoinAddress, Terraria3D.net.MultiplayerManager.PendingJoinPort)
+                : Tr("Main.Terraria3D.MP.NoMode");
+        var statusLbl = new Label { Name = "MpStatusLabel", Text = initialStatus, HorizontalAlignment = HorizontalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.WordSmart };
         TerrariaUiKit.StyleLabel(statusLbl, 16, Colors.White, outline: 2);
         vbox.AddChild(statusLbl);
 
         var addrRow = new HBoxContainer();
         addrRow.AddThemeConstantOverride("separation", 8);
-        var ipEdit = new LineEdit { Name = "MpAddressInput", Text = "127.0.0.1", SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(180, 34) };
-        var portEdit = new LineEdit { Name = "MpPortInput", Text = "7777", CustomMinimumSize = new Vector2(84, 34) };
+        var ipEdit = new LineEdit { Name = "MpAddressInput", Text = "127.0.0.1", PlaceholderText = Tr("Main.Terraria3D.MP.IPPlaceholder"), SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(180, 34) };
+        var portEdit = new LineEdit { Name = "MpPortInput", Text = Terraria3D.net.MultiplayerManager.DefaultPort.ToString(), PlaceholderText = Tr("Main.Terraria3D.MP.PortPlaceholder"), CustomMinimumSize = new Vector2(84, 34) };
         TerrariaUiKit.StyleLineEdit(ipEdit, 16);
         TerrariaUiKit.StyleLineEdit(portEdit, 16);
         addrRow.AddChild(ipEdit);
@@ -87,33 +100,62 @@ public partial class StubPanel : Control
 
         var btnRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         btnRow.AddThemeConstantOverride("separation", 10);
-        var hostBtn = TerrariaUiKit.CreateOptionButton("HostServerBtn", "创建服务器", null);
+        var hostBtn = TerrariaUiKit.CreateOptionButton("HostServerBtn", Tr("Main.Terraria3D.MP.HostButton"), null);
         hostBtn.Pressed += () =>
         {
-            int port = int.TryParse(portEdit.Text, out int p) ? p : net.MultiplayerManager.DefaultPort;
-            mp.HostServer(port);
-            statusLbl.Text = $"状态: {mp.StatusText}";
+            int port = int.TryParse(portEdit.Text, out int p) && p > 0 && p < 65536 ? p : Terraria3D.net.MultiplayerManager.DefaultPort;
+            Terraria3D.net.MultiplayerManager.SetPendingHost(port);
+            StartMultiplayerFlow();
         };
-        var joinBtn = TerrariaUiKit.CreateOptionButton("JoinServerBtn", "加入服务器", null);
+        var joinBtn = TerrariaUiKit.CreateOptionButton("JoinServerBtn", Tr("Main.Terraria3D.MP.JoinButton"), null);
         joinBtn.Pressed += () =>
         {
-            int port = int.TryParse(portEdit.Text, out int p) ? p : net.MultiplayerManager.DefaultPort;
-            mp.JoinServer(ipEdit.Text.StripEdges(), port);
-            statusLbl.Text = $"状态: {mp.StatusText}";
+            int port = int.TryParse(portEdit.Text, out int p) && p > 0 && p < 65536 ? p : Terraria3D.net.MultiplayerManager.DefaultPort;
+            string address = ipEdit.Text.StripEdges();
+            if (string.IsNullOrEmpty(address)) address = "127.0.0.1";
+            Terraria3D.net.MultiplayerManager.SetPendingJoin(address, port);
+            StartMultiplayerFlow();
         };
-        var stopBtn = TerrariaUiKit.CreateOptionButton("StopMpBtn", "断开连接", null);
+        var stopBtn = TerrariaUiKit.CreateOptionButton("StopMpBtn", Tr("Main.UI.Cancel"), null);
         stopBtn.Pressed += () =>
         {
-            mp.Disconnect();
-            statusLbl.Text = $"状态: {mp.StatusText}";
+            Terraria3D.net.MultiplayerManager.ClearPending();
+            statusLbl.Text = Tr("Main.Terraria3D.MP.Cancelled");
         };
         btnRow.AddChild(hostBtn);
         btnRow.AddChild(joinBtn);
         btnRow.AddChild(stopBtn);
         vbox.AddChild(btnRow);
 
+        var hint = new Label
+        {
+            Text = Tr("Main.Terraria3D.MP.Hint"),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+        };
+        TerrariaUiKit.StyleLabel(hint, 14, new Color(0.78f, 0.84f, 1f), outline: 2);
+        vbox.AddChild(hint);
+
         if (BackButton != null)
             vbox.MoveChild(BackButton, vbox.GetChildCount());
+    }
+
+    // Read-only diagnostics for the multiplayer UI integration test.
+    public bool PendingHostActive => Terraria3D.net.MultiplayerManager.PendingHost;
+    public bool PendingSessionActive => Terraria3D.net.MultiplayerManager.HasPending;
+    public string PendingJoinAddressValue => Terraria3D.net.MultiplayerManager.PendingJoinAddress;
+    public int PendingJoinPortValue => Terraria3D.net.MultiplayerManager.PendingJoinPort;
+    public void ClearPendingMultiplayer() => Terraria3D.net.MultiplayerManager.ClearPending();
+
+    private void StartMultiplayerFlow()
+    {
+        if (UIManager == null) return;
+        if (UIManager.PlayerChoosePanel is PlayerChoose playerChoose)
+        {
+            UIManager.ResetToMain();
+            playerChoose.LoadAndShow();
+            UIManager.NavigateTo(UIManager.MenuPanel.PlayerChoose);
+        }
     }
 
     private void BuildCreditsPanel()
@@ -124,7 +166,7 @@ public partial class StubPanel : Control
 
         var text = new Label
         {
-            Text = "Terraria 3D\n\n基于 Godot 4.8 (.NET) + Voxel Tools + Blender 构建\n向 Re-Logic 经典原作《泰拉瑞亚》致敬\n\n支持：体素世界、流体、电路、召唤/魔法/远程/近战、\nBoss 进阶（克苏鲁之眼→世界吞噬怪→骷髅王→血肉墙→月球领主）、\n旅途模式、联机框架与 Mod 扩展系统。",
+            Text = Tr("Main.Terraria3D.UI.Credits"),
             HorizontalAlignment = HorizontalAlignment.Center,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
             SizeFlagsVertical = SizeFlags.ExpandFill,
@@ -161,7 +203,7 @@ public partial class StubPanel : Control
 
         var summary = new Label
         {
-            Text = $"Unlocked: {AchievementManager.UnlockedCount} / {AchievementManager.TotalCount}",
+            Text = string.Format(Tr("Main.Terraria3D.UI.UnlockedCount"), AchievementManager.UnlockedCount, AchievementManager.TotalCount),
             HorizontalAlignment = HorizontalAlignment.Center,
         };
         list.AddChild(summary);
@@ -171,7 +213,7 @@ public partial class StubPanel : Control
         {
             var header = new Label
             {
-                Text = $"-- {AchievementRegistry.CategoryName(category)} --",
+                Text = string.Format(Tr("Main.Terraria3D.UI.CategoryFormat"), AchievementRegistry.CategoryName(category)),
             };
             header.AddThemeColorOverride("font_color", new Color(1f, 0.8f, 0.3f));
             list.AddChild(header);
@@ -187,16 +229,20 @@ public partial class StubPanel : Control
                     : new Color(0.5f, 0.5f, 0.5f));
                 row.AddChild(icon);
 
+                string nameKey = $"Main.Terraria3D.Achievement.{id}.Name";
+                string localizedName = Tr(nameKey) == nameKey ? data.Name : Tr(nameKey);
                 var name = new Label
                 {
-                    Text = data.Name,
+                    Text = localizedName,
                     SizeFlagsHorizontal = SizeFlags.ExpandFill,
                 };
                 if (!unlocked)
                     name.AddThemeColorOverride("font_color", new Color(0.5f, 0.5f, 0.5f));
                 row.AddChild(name);
 
-                var desc = new Label { Text = unlocked ? data.Description : "???" };
+                string descKey = $"Main.Terraria3D.Achievement.{id}.Description";
+                string localizedDesc = Tr(descKey) == descKey ? data.Description : Tr(descKey);
+                var desc = new Label { Text = unlocked ? localizedDesc : "???" };
                 if (!unlocked)
                     desc.AddThemeColorOverride("font_color", new Color(0.4f, 0.4f, 0.4f));
                 row.AddChild(desc);
@@ -231,7 +277,7 @@ public partial class StubPanel : Control
         // ── Title ───────────────────────────────────────────────────
         var title = new Label
         {
-            Text = "Mods",
+            Text = Tr("Main.Terraria3D.Mods.Title"),
             HorizontalAlignment = HorizontalAlignment.Center,
         };
         title.AddThemeFontSizeOverride("font_size", 24);
@@ -242,7 +288,7 @@ public partial class StubPanel : Control
         buttonRow.AddThemeConstantOverride("separation", 8);
         buttonRow.Alignment = BoxContainer.AlignmentMode.Center;
 
-        var reloadBtn = new Button { Text = "Reload Mods" };
+        var reloadBtn = new Button { Text = Tr("Main.Terraria3D.Mods.Reload") };
         reloadBtn.Pressed += () =>
         {
             GD.Print("[ModMenu] Reloading mods...");
@@ -293,7 +339,7 @@ public partial class StubPanel : Control
         {
             var noMods = new Label
             {
-                Text = "No mods found.\n\nPlace mod folders in the Mods/ directory\nnext to the game executable.",
+                Text = Tr("Main.Terraria3D.Mods.NoMods"),
                 HorizontalAlignment = HorizontalAlignment.Center,
             };
             noMods.AddThemeColorOverride("font_color", new Color(0.6f, 0.6f, 0.6f));
@@ -367,43 +413,43 @@ public partial class StubPanel : Control
         var content = new VBoxContainer();
         content.AddThemeConstantOverride("separation", 6);
 
-        content.AddChild(new Label { Text = $"Name: {manifest.Name}" });
-        content.AddChild(new Label { Text = $"Display Name: {manifest.DisplayName}" });
-        content.AddChild(new Label { Text = $"Version: {manifest.DisplayVersion ?? manifest.Version}" });
-        content.AddChild(new Label { Text = $"Author: {manifest.Author}" });
-        content.AddChild(new Label { Text = $"Description: {manifest.Description}" });
+        content.AddChild(new Label { Text = string.Format(Tr("Main.Terraria3D.Mods.Name"), manifest.Name) });
+        content.AddChild(new Label { Text = string.Format(Tr("Main.Terraria3D.Mods.DisplayName"), manifest.DisplayName) });
+        content.AddChild(new Label { Text = string.Format(Tr("Main.Terraria3D.Mods.Version"), manifest.DisplayVersion ?? manifest.Version) });
+        content.AddChild(new Label { Text = string.Format(Tr("Main.Terraria3D.Mods.Author"), manifest.Author) });
+        content.AddChild(new Label { Text = string.Format(Tr("Main.Terraria3D.Mods.Description"), manifest.Description) });
 
         if (!string.IsNullOrEmpty(manifest.Homepage))
-            content.AddChild(new Label { Text = $"Homepage: {manifest.Homepage}" });
+            content.AddChild(new Label { Text = string.Format(Tr("Main.Terraria3D.Mods.Homepage"), manifest.Homepage) });
 
         content.AddChild(new HSeparator());
 
         // Dependencies
         if (manifest.Dependencies is { Length: > 0 })
         {
-            content.AddChild(new Label { Text = "Dependencies:" });
+            content.AddChild(new Label { Text = Tr("Main.Terraria3D.Mods.Dependencies") });
             foreach (var dep in manifest.Dependencies)
             {
                 content.AddChild(new Label
                 {
-                    Text = $"  • {dep.Name} {dep.Version ?? ""}",
+                    Text = string.Format(Tr("Main.Terraria3D.Mods.Bullet"), $"{dep.Name} {dep.Version ?? ""}"),
                 });
             }
         }
         else
         {
-            content.AddChild(new Label { Text = "Dependencies: None" });
+            content.AddChild(new Label { Text = Tr("Main.Terraria3D.Mods.DependenciesNone") });
         }
 
         // Conflicts
         if (manifest.Conflicts is { Length: > 0 })
         {
-            content.AddChild(new Label { Text = "Conflicts with:" });
+            content.AddChild(new Label { Text = Tr("Main.Terraria3D.Mods.Conflicts") });
             foreach (var conflict in manifest.Conflicts)
             {
                 content.AddChild(new Label
                 {
-                    Text = $"  • {conflict.Name}",
+                    Text = string.Format(Tr("Main.Terraria3D.Mods.Bullet"), conflict.Name),
                 });
             }
         }

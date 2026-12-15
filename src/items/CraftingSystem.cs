@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Godot;
 using Terraria3D.modding;
 
 namespace Terraria3D.items;
@@ -22,6 +23,8 @@ public static class CraftingSystem
         new("WoodenTable", 1, [("Wood", 8)], "WorkBench"),
         new("WoodenChair", 1, [("Wood", 4)], "WorkBench"),
         new("WoodenDoor", 1, [("Wood", 6)], "WorkBench"),
+        new("WoodWall", 4, [("Wood", 1)], "WorkBench"),
+        new("StoneWall", 4, [("StoneBlock", 1)], "WorkBench"),
         new("WoodPlatform", 2, [("Wood", 1)]),
         new("LesserHealingPotion", 1, [("Gel", 2), ("StoneBlock", 1)]),
 
@@ -102,6 +105,7 @@ public static class CraftingSystem
         new("ImpStaff", 1, [("GoldBar", 12), ("Torch", 10)], "IronAnvil"),
         new("LeatherWhip", 1, [("Wood", 8), ("Gel", 8)], "WorkBench"),
         new("WoodFishingPole", 1, [("Wood", 8)], "WorkBench"),
+        new("EmptyBucket", 1, [("IronBar", 1)], "IronAnvil"),
         new("Wire", 10, [("CopperBar", 1)], "IronAnvil"),
         new("Switch", 1, [("IronBar", 1), ("Wood", 2)], "IronAnvil"),
         new("Teleporter", 2, [("GoldBar", 4), ("Wire", 5)], "IronAnvil"),
@@ -147,10 +151,10 @@ public static class CraftingSystem
 
     public static string StationDisplayName(string? stationId) => stationId switch
     {
-        "WorkBench" => "工作台",
-        "Furnace" => "熔炉",
-        "IronAnvil" => "铁砧",
-        _ => "徒手",
+        "WorkBench" => ItemArt.Name("WorkBench"),
+        "Furnace" => ItemArt.Name("Furnace"),
+        "IronAnvil" => ItemArt.Name("IronAnvil"),
+        _ => TranslationServer.Translate("Main.Terraria3D.Craft.ByHand").ToString(),
     };
 
     public static bool TryCraft(Inventory inventory, Recipe recipe, IReadOnlySet<string>? nearbyStations = null,

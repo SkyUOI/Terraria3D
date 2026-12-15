@@ -34,9 +34,9 @@ public partial class MainGameUi
 
     public bool IsTalking => _talkingTo != null;
     public bool ShopOpen => _shop?.Visible == true;
-    public bool BlocksWorldInput => PlayerInventoryOpen || IsTalking || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
-    public bool BlocksMovement => _dialog?.Visible == true || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
-    private bool HasStoragePanel => _openChest != null || ShopOpen;
+    public bool BlocksWorldInput => PlayerInventoryOpen || IsTalking || ReforgeOpen || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
+    public bool BlocksMovement => _dialog?.Visible == true || ReforgeOpen || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
+    private bool HasStoragePanel => _openChest != null || ShopOpen || ReforgeOpen;
 
     private void BuildTownUi()
     {
@@ -70,6 +70,7 @@ public partial class MainGameUi
         _dialogActions.AddThemeConstantOverride("separation", 30);
         _dialog.AddChild(_dialogActions);
         BuildShop();
+        BuildReforgeUi();
     }
 
     private Vector2 PointerPosition() => Input.MouseMode == Input.MouseModeEnum.Captured
@@ -109,6 +110,10 @@ public partial class MainGameUi
                 DialogAction("Heal", Ui(54) + (Player.NurseCost > 0 ? " " + Money(Player.NurseCost) : ""), Heal);
                 Say(DialogLine(Player.NurseCost > 0 ? 42 : 25));
                 break;
+            case "GoblinTinkerer":
+                DialogAction("Reforge", Ui(19), OpenReforgePanel);
+                Say(Tr("Main.Terraria3D.Goblin.ReforgeIntro"));
+                break;
         }
         DialogAction("Housing", Ui(7) + (npc.HasMovedIn ? "" : " !"), HousingAdvice);
         SyncMouseMode();
@@ -140,7 +145,7 @@ public partial class MainGameUi
         if (!_talkingTo.HasMovedIn && Player?.MainScene != null && Player.MainScene.CheckHousingNear(Player.GlobalPosition))
             _talkingTo.HasMovedIn = true;
         var mood = $"Town.TownNPCMood_{_talkingTo.TypeId}.NoHome";
-        Say(_talkingTo.HasMovedIn ? Local("这是一座合格的房屋，我在这里住得很好！", "This housing is suitable! I have a home here.") :
+        Say(_talkingTo.HasMovedIn ? Tr("Main.Terraria3D.Goblin.HousingGood") :
             Tr(mood) + "\n" + Tr("Town.HousingText.HousingRequirements"));
     }
 
@@ -148,7 +153,7 @@ public partial class MainGameUi
     {
         if (Player.NurseCost == 0) Say(DialogLine(45));
         else if (Player.HealAtNurse()) Say(DialogLine(36));
-        else Say(Local("你的钱不够。", "You don't have enough money."));
+        else Say(Tr("Main.Terraria3D.Goblin.NotEnoughMoney"));
     }
 
     private void EndConversation()
@@ -157,6 +162,11 @@ public partial class MainGameUi
         _talkingTo = null;
         _shop.Visible = false;
         _dialog.Visible = false;
+        if (_reforge != null)
+        {
+            ReturnReforgeItemToPlayer();
+            _reforge.Visible = false;
+        }
         _guideSearch = false;
         _buyback.Clear();
     }
@@ -266,7 +276,7 @@ public partial class MainGameUi
         {
             var (item, price) = ShopEntry(i);
             BindStack(_shopSlots[i], item);
-            _shopSlots[i].Note = item.IsEmpty ? "" : Local("购买价 ", "Buy price ") + Money(price);
+            _shopSlots[i].Note = item.IsEmpty ? "" : string.Format(Tr("Main.Terraria3D.Shop.BuyPrice"), Money(price));
         }
         _savings.Text = Money(Player.TotalCopperCoins);
     }

@@ -4,6 +4,7 @@ using System.IO;
 using System.Text.Json;
 using Godot;
 using Terraria3D.items;
+using Terraria3D.world;
 
 namespace Terraria3D;
 
@@ -15,6 +16,8 @@ public sealed class WorldPersistence
 {
     private readonly Dictionary<Vector3I, int> _voxelEdits = new();
     private readonly Queue<(Vector3I Pos, int ModelId)> _pendingReapply = new();
+    private readonly Dictionary<string, bool> _pendingNpcStates = new();
+    private readonly List<(Vector3I Cell, int Type, int Level)> _pendingFluidCells = new();
     public HashSet<string> DefeatedBosses { get; } = new();
     public bool IsHardmode { get; set; }
 
@@ -40,6 +43,8 @@ public sealed class WorldPersistence
         WorldName = worldName;
         _voxelEdits.Clear();
         _pendingReapply.Clear();
+        _pendingNpcStates.Clear();
+        _pendingFluidCells.Clear();
         DefeatedBosses.Clear();
         IsHardmode = false;
 
@@ -98,7 +103,8 @@ public sealed class WorldPersistence
                 {
                     var chest = new PlacedChest
                     {
-                        ChestName = string.IsNullOrEmpty(ch.Name) ? "宝箱" : ch.Name,
+                        ChestName = ch.Name ?? string.Empty,
+                        ChestKey = ch.ChestKey ?? string.Empty,
                         Position = new Vector3(ch.X, ch.Y, ch.Z),
                         VoxelPos = new Vector3I(ch.Vx, ch.Vy, ch.Vz),
                     };
@@ -107,11 +113,56 @@ public sealed class WorldPersistence
                         foreach (var item in ch.Items)
                         {
                             if (item.Slot >= 0 && item.Slot < PlacedChest.SlotCount && !string.IsNullOrEmpty(item.ItemId) && item.Amount > 0)
-                                chest.Slots[item.Slot] = new ItemStack(item.ItemId, item.Amount);
+                                chest.Slots[item.Slot] = new ItemStack(item.ItemId, item.Amount, item.PrefixId);
                         }
                     }
                     main.AddChild(chest);
                 }
+            }
+
+            if (state.Furniture != null)
+            {
+                foreach (var f in state.Furniture)
+                {
+                    var furn = new PlacedHouseItem
+                    {
+                        FurnitureId = string.IsNullOrEmpty(f.FurnitureId) ? "WoodenTable" : f.FurnitureId,
+                        Position = new Vector3(f.X, f.Y, f.Z),
+                        VoxelPos = new Vector3I(f.Vx, f.Vy, f.Vz),
+                    };
+                    main.AddChild(furn);
+                    if (f.IsOpen) furn.ToggleDoor();
+                }
+            }
+
+            if (state.Walls != null && main.Walls != null)
+            {
+                foreach (var w in state.Walls)
+                    main.Walls.PlaceWall(new Vector3I(w.X, w.Y, w.Z), new Vector3I(w.Nx, w.Ny, w.Nz), w.WallId);
+            }
+
+            if (state.Wires != null && main.Wiring != null)
+            {
+                foreach (var w in state.Wires)
+                    main.Wiring.RestoreWire(new Vector3I(w.X, w.Y, w.Z));
+            }
+            if (state.WiringDevices != null && main.Wiring != null)
+            {
+                foreach (var d in state.WiringDevices)
+                    main.Wiring.RestoreDevice(new Vector3I(d.X, d.Y, d.Z), d.DeviceType, d.State);
+            }
+
+            if (state.FluidCells != null && main.FluidSystem != null)
+            {
+                main.FluidSystem.ClearSimulation();
+                foreach (var c in state.FluidCells)
+                    _pendingFluidCells.Add((new Vector3I(c.X, c.Y, c.Z), c.Type, c.Level));
+            }
+
+            if (state.NpcStates != null)
+            {
+                foreach (var n in state.NpcStates)
+                    if (!string.IsNullOrEmpty(n.NpcId)) _pendingNpcStates[n.NpcId] = n.HasMovedIn;
             }
         }
         catch (Exception ex)
@@ -123,26 +174,54 @@ public sealed class WorldPersistence
     /// <summary>
     /// Incrementally re-applies saved voxel edits once the corresponding chunks are streamed in.
     /// </summary>
-    public void PumpPendingVoxelEdits(VoxelTerrain? terrain, int maxPerFrame = 64)
+    public void PumpPendingVoxelEdits(VoxelTerrain? terrain, FluidSystem? fluids = null, int maxPerFrame = 64)
     {
-        if (terrain == null || _pendingReapply.Count == 0) return;
-        var tool = terrain.GetVoxelTool();
-        if (tool == null) return;
-
-        int tries = Math.Min(_pendingReapply.Count, maxPerFrame);
-        for (int i = 0; i < tries; i++)
+        if (terrain == null) return;
+        if (_pendingReapply.Count > 0)
         {
-            var entry = _pendingReapply.Dequeue();
-            var area = new Aabb((Vector3)entry.Pos, Vector3.One);
-            if (tool.IsAreaEditable(area))
+            var tool = terrain.GetVoxelTool();
+            if (tool == null) return;
+            int tries = Math.Min(_pendingReapply.Count, maxPerFrame);
+            for (int i = 0; i < tries; i++)
             {
-                tool.SetVoxel(entry.Pos, (ulong)entry.ModelId);
-            }
-            else
-            {
-                _pendingReapply.Enqueue(entry);
+                var entry = _pendingReapply.Dequeue();
+                var area = new Aabb((Vector3)entry.Pos, Vector3.One);
+                if (tool.IsAreaEditable(area))
+                {
+                    tool.SetVoxel(entry.Pos, (ulong)entry.ModelId);
+                }
+                else
+                {
+                    _pendingReapply.Enqueue(entry);
+                }
             }
         }
+        // Restore liquids only after all supporting voxel edits are back in place,
+        // otherwise a restored water cell could fall before its floor exists.
+        if (_pendingReapply.Count == 0 && _pendingFluidCells.Count > 0 && fluids != null)
+        {
+            foreach (var (cell, type, level) in _pendingFluidCells)
+                fluids.SetSimulationCell(cell, type, level);
+            _pendingFluidCells.Clear();
+        }
+    }
+
+    /// <summary>Restore saved NPC housing flags after town NPCs have been spawned.</summary>
+    public void ApplyNpcStates(Main main)
+    {
+        if (_pendingNpcStates.Count == 0) return;
+        var tree = main.GetTree();
+        if (tree != null)
+        {
+            foreach (var node in tree.GetNodesInGroup("npc"))
+            {
+                if (node is not entities.npcs.Npc npc || !GodotObject.IsInstanceValid(npc)) continue;
+                string key = string.IsNullOrEmpty(npc.NpcId) ? npc.TypeId : npc.NpcId;
+                if (_pendingNpcStates.TryGetValue(key, out bool movedIn))
+                    npc.HasMovedIn = movedIn;
+            }
+        }
+        _pendingNpcStates.Clear();
     }
 
     public void Save(string worldName, Main main)
@@ -191,6 +270,7 @@ public sealed class WorldPersistence
                     var cdto = new ChestDto
                     {
                         Name = ch.ChestName,
+                        ChestKey = ch.ChestKey,
                         X = ch.Position.X,
                         Y = ch.Position.Y,
                         Z = ch.Position.Z,
@@ -202,10 +282,73 @@ public sealed class WorldPersistence
                     {
                         var s = ch.Slots[i];
                         if (!s.IsEmpty && !string.IsNullOrEmpty(s.ItemId))
-                            cdto.Items.Add(new ChestItemDto { Slot = i, ItemId = s.ItemId, Amount = s.Amount });
+                            cdto.Items.Add(new ChestItemDto { Slot = i, ItemId = s.ItemId, Amount = s.Amount, PrefixId = s.PrefixId });
                     }
                     dto.Chests.Add(cdto);
                 }
+            }
+
+            foreach (var node in tree.GetNodesInGroup("placed_furniture"))
+            {
+                if (node is not PlacedHouseItem f || !GodotObject.IsInstanceValid(f)) continue;
+                dto.Furniture.Add(new FurnitureDto
+                {
+                    FurnitureId = f.FurnitureId,
+                    X = f.Position.X,
+                    Y = f.Position.Y,
+                    Z = f.Position.Z,
+                    Vx = f.VoxelPos.X,
+                    Vy = f.VoxelPos.Y,
+                    Vz = f.VoxelPos.Z,
+                    IsOpen = f.IsOpen,
+                });
+            }
+
+            if (main.Walls != null)
+            {
+                foreach (var (cell, normal, wallId) in main.Walls.ExportWalls())
+                    dto.Walls.Add(new WallDto
+                    {
+                        X = cell.X, Y = cell.Y, Z = cell.Z,
+                        Nx = normal.X, Ny = normal.Y, Nz = normal.Z,
+                        WallId = wallId,
+                    });
+            }
+
+            if (main.Wiring != null)
+            {
+                var devicePositions = new HashSet<Vector3I>();
+                foreach (var dev in main.Wiring.Devices)
+                {
+                    devicePositions.Add(dev.VoxelPos);
+                    dto.WiringDevices.Add(new WiringDeviceDto
+                    {
+                        DeviceType = dev.DeviceType,
+                        State = dev.State,
+                        X = dev.VoxelPos.X,
+                        Y = dev.VoxelPos.Y,
+                        Z = dev.VoxelPos.Z,
+                    });
+                }
+                foreach (var pos in main.Wiring.WirePositions)
+                {
+                    if (devicePositions.Contains(pos)) continue;
+                    dto.Wires.Add(new Vec3IDto { X = pos.X, Y = pos.Y, Z = pos.Z });
+                }
+            }
+
+            if (main.FluidSystem != null)
+            {
+                foreach (var (cell, type, level) in main.FluidSystem.ExportSimulationCells())
+                    dto.FluidCells.Add(new FluidCellDto { X = cell.X, Y = cell.Y, Z = cell.Z, Type = type, Level = level });
+            }
+
+            foreach (var node in tree.GetNodesInGroup("npc"))
+            {
+                if (node is not entities.npcs.Npc npc || !GodotObject.IsInstanceValid(npc)) continue;
+                string key = string.IsNullOrEmpty(npc.NpcId) ? npc.TypeId : npc.NpcId;
+                if (!string.IsNullOrEmpty(key))
+                    dto.NpcStates.Add(new NpcStateDto { NpcId = key, HasMovedIn = npc.HasMovedIn });
             }
         }
 
@@ -228,6 +371,66 @@ public sealed class WorldPersistence
         public List<Vec3Dto> Torches { get; set; } = new();
         public List<StationDto> Stations { get; set; } = new();
         public List<ChestDto> Chests { get; set; } = new();
+        public List<FurnitureDto> Furniture { get; set; } = new();
+        public List<WallDto> Walls { get; set; } = new();
+        public List<Vec3IDto> Wires { get; set; } = new();
+        public List<WiringDeviceDto> WiringDevices { get; set; } = new();
+        public List<FluidCellDto> FluidCells { get; set; } = new();
+        public List<NpcStateDto> NpcStates { get; set; } = new();
+    }
+
+    private sealed class FurnitureDto
+    {
+        public string FurnitureId { get; set; } = "WoodenTable";
+        public float X { get; set; }
+        public float Y { get; set; }
+        public float Z { get; set; }
+        public int Vx { get; set; }
+        public int Vy { get; set; }
+        public int Vz { get; set; }
+        public bool IsOpen { get; set; }
+    }
+
+    private sealed class WallDto
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public int Nx { get; set; }
+        public int Ny { get; set; }
+        public int Nz { get; set; }
+        public string WallId { get; set; } = "WoodWall";
+    }
+
+    private sealed class Vec3IDto
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+    }
+
+    private sealed class WiringDeviceDto
+    {
+        public string DeviceType { get; set; } = "Switch";
+        public bool State { get; set; }
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+    }
+
+    private sealed class FluidCellDto
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public int Type { get; set; }
+        public int Level { get; set; }
+    }
+
+    private sealed class NpcStateDto
+    {
+        public string NpcId { get; set; } = "";
+        public bool HasMovedIn { get; set; }
     }
 
     private sealed class VoxelEditDto
@@ -258,7 +461,8 @@ public sealed class WorldPersistence
 
     private sealed class ChestDto
     {
-        public string Name { get; set; } = "宝箱";
+        public string Name { get; set; } = string.Empty;
+        public string ChestKey { get; set; } = string.Empty;
         public float X { get; set; }
         public float Y { get; set; }
         public float Z { get; set; }
@@ -273,5 +477,6 @@ public sealed class WorldPersistence
         public int Slot { get; set; }
         public string ItemId { get; set; } = "";
         public int Amount { get; set; }
+        public int PrefixId { get; set; }
     }
 }

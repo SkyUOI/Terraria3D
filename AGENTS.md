@@ -8,7 +8,7 @@ Every change is judged by one standard: **can a vanilla Terraria player recogniz
 
 ## 1. Ground Truth & Faithful Replication
 
-- **Inspect before changing:** Check `git status`, read the current implementation and tests first, and preserve existing uncommitted work when picking up from another developer or agent.
+- **Inspect & coordinate before changing:** Check `git status` and [TASKS.md](TASKS.md), read the current implementation and tests first, and preserve existing uncommitted work. Claim a `TODO` item in `TASKS.md` (with owned files) before editing, do not overlap files owned by another `IN_PROGRESS` task, and update `TASKS.md` only after verification passes.
 - **Vanilla 1.4.8.5 decompiled source (`vanilla-source/`) as authoritative spec:**
   - `vanilla-source/` (gitignored, generated locally via tModLoader—see `CONTRIBUTING.md`) contains the decompiled **Terraria 1.4.8.5** source code (`vanilla-source/decompiled/Terraria/`, `vanilla-source/Terraria/Terraria/`).
   - Always consult `vanilla-source/` (`Main.cs`, `Player.cs`, `NPC.cs`, `Projectile.cs`, `UI/ItemSlot.cs`, `GameContent/UI/`, `ID/` tables) **before** implementing or tuning mechanics, UI layout, formulas, AI, or state machines—replicate directly from the source instead of guessing.

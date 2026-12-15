@@ -56,7 +56,7 @@ public partial class MainGameUi
         _bestiary.ZIndex = 8;
         _bestiary.MouseFilter = MouseFilterEnum.Stop;
         _bestiary.Visible = false;
-        Caption(_bestiary, "Title", Local("怪物图鉴", "Bestiary"), 24, 15, 25);
+        Caption(_bestiary, "Title", Tr("Main.Terraria3D.UI.Bestiary"), 24, 15, 25);
         TextAction(_bestiary, "CloseBestiary", Ui(52), CloseUtilities).Position = new Vector2(446, 20);
         Panel(_bestiary, "Entries", new Rect2(15, 64, 290, 251), new Color("43599d"));
         Panel(_bestiary, "Details", new Rect2(314, 64, 199, 251), new Color("182647"));
@@ -72,12 +72,18 @@ public partial class MainGameUi
         {
             string suffix = key switch { "Skeletron" => "SkeletronHead", "EyeOfCthulhu" => "EyeofCthulhu", _ => key };
             string term = $"NPCs.NPCName.{suffix}";
-            string name = Tr(term) == term ? data.DisplayName : Tr(term);
+            string customNameKey = $"Main.Terraria3D.NPCName.{key}";
+            string name = Tr(term) == term ? (Tr(customNameKey) == customNameKey ? data.DisplayName : Tr(customNameKey)) : Tr(term);
             var sprite = key switch
             {
                 "Guide" => LocalAssets.Image("NPC_Head_1"),
                 "Merchant" => LocalAssets.Image("NPC_Head_2"),
                 "Nurse" => LocalAssets.Image("NPC_Head_3"),
+                "GoblinTinkerer" => Frame("NPC_107", 1, 25, 0),
+                "GoblinPeon" => Frame("NPC_26", 1, 16, 0),
+                "GoblinThief" => Frame("NPC_27", 1, 16, 0),
+                "GoblinWarrior" => Frame("NPC_28", 1, 16, 0),
+                "GoblinArcher" => Frame("NPC_111", 1, 21, 0),
                 "GreenSlime" or "BlueSlime" => Frame("NPC_1", 1, 2, 0),
                 "DemonEye" => Frame("NPC_2", 1, 2, 0),
                 "Zombie" => Frame("NPC_3", 1, 3, 0),
@@ -92,8 +98,8 @@ public partial class MainGameUi
             void Select()
             {
                 _entryFace.Texture = sprite;
-                _entryDetails.Text = $"{name}\n{Local("生命", "Life")}  {data.BaseHealth}\n{Ui(10)}  {data.Defense}\n" +
-                    $"{Local("接触伤害", "Contact damage")}  {data.ContactDamage}";
+                _entryDetails.Text = $"{name}\n{Tr("Main.Terraria3D.UI.Life")}  {data.BaseHealth}\n{Ui(10)}  {data.Defense}\n" +
+                    $"{Tr("Main.Terraria3D.UI.ContactDamage")}  {data.ContactDamage}";
             }
             var button = ImageAction(_bestiary, $"Entry_{key}", LocalAssets.Image("Inventory_Back4"),
                 28 + entry % 5 * 53, 80 + entry / 5 * 56, Select);
@@ -108,7 +114,7 @@ public partial class MainGameUi
         _emotes.Visible = false;
         _emotes.MouseFilter = MouseFilterEnum.Stop;
         _emotes.ZIndex = 8;
-        Caption(_emotes, "Title", Local("表情符号", "Emotes"), 20, 10, 19);
+        Caption(_emotes, "Title", Tr("Main.Terraria3D.UI.Emotes"), 20, 10, 19);
         TextAction(_emotes, "CloseEmotes", Ui(52), CloseUtilities).Position = new Vector2(313, 10);
         for (int i = 0; i < _expressions.Length; i++)
             _expressions[i] = Frame("Extra_48", 8, 39, i + 8);

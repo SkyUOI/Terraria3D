@@ -116,7 +116,7 @@ public partial class PlayerChoose : Control
         header.OffsetRight = 96f;
         header.OffsetTop = -14f;
         header.OffsetBottom = 34f;
-        var hLbl = new Label { Text = "选择玩家", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var hLbl = new Label { Text = Tr("Main.UI.SelectPlayer"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         TerrariaUiKit.StyleLabel(hLbl, 24, Colors.White, outline: 3);
         header.GetNode<MarginContainer>("Content").AddChild(hLbl);
         _selectView.AddChild(header);
@@ -129,21 +129,21 @@ public partial class PlayerChoose : Control
         actions.AddThemeConstantOverride("separation", 14);
         _selectView.AddChild(actions);
 
-        var backBtn = TerrariaUiKit.CreateBigPanelButton("BackButton", "返回");
+        var backBtn = TerrariaUiKit.CreateBigPanelButton("BackButton", Tr("Main.UI.Back"));
         backBtn.Pressed += OnBackPressed;
         actions.AddChild(backBtn);
 
-        var newBtn = TerrariaUiKit.CreateBigPanelButton("NewButton", "新建");
+        var newBtn = TerrariaUiKit.CreateBigPanelButton("NewButton", Tr("Main.UI.New"));
         newBtn.Pressed += OnNewPlayerPressed;
         actions.AddChild(newBtn);
 
-        _hiddenDeleteBtn = TerrariaUiKit.CreateBigPanelButton("DeleteButton", "删除");
+        _hiddenDeleteBtn = TerrariaUiKit.CreateBigPanelButton("DeleteButton", Tr("Main.UI.Delete"));
         _hiddenDeleteBtn.Visible = false;
         _hiddenDeleteBtn.Disabled = true;
         _hiddenDeleteBtn.Pressed += OnDeletePressed;
         actions.AddChild(_hiddenDeleteBtn);
 
-        _hiddenPlayBtn = TerrariaUiKit.CreateBigPanelButton("PlayButton", "开始");
+        _hiddenPlayBtn = TerrariaUiKit.CreateBigPanelButton("PlayButton", Tr("Main.UI.Play"));
         _hiddenPlayBtn.Visible = false;
         _hiddenPlayBtn.Disabled = true;
         _hiddenPlayBtn.Pressed += OnPlayPressed;
@@ -242,14 +242,14 @@ public partial class PlayerChoose : Control
         nameBar.CustomMinimumSize = new Vector2(0, 40);
         var nameHBox = new HBoxContainer();
         nameHBox.AddThemeConstantOverride("separation", 8);
-        var namePrefix = new Label { Text = "名字:", VerticalAlignment = VerticalAlignment.Center };
+        var namePrefix = new Label { Text = Tr("Main.UI.PlayerNameSlot"), VerticalAlignment = VerticalAlignment.Center };
         TerrariaUiKit.StyleLabel(namePrefix, 17, Colors.White, outline: 2);
         nameHBox.AddChild(namePrefix);
 
         _charNameInput = new LineEdit
         {
             Name = "NameInput",
-            PlaceholderText = "输入人物名称...",
+            PlaceholderText = Tr("Main.Terraria3D.PlayerCreate.NamePlaceholder"),
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0, 30),
             MaxLength = 20,
@@ -270,10 +270,10 @@ public partial class PlayerChoose : Control
         diffCol.AddThemeConstantOverride("separation", 5);
         bodyRow.AddChild(diffCol);
 
-        AddCharDiffButton(diffCol, "Journey", "旅行", new Color(0.45f, 0.22f, 0.44f), "旅途人物：自带额外新手装备，仅能进入旅行模式世界。");
-        AddCharDiffButton(diffCol, "Classic", "经典", new Color(0.20f, 0.56f, 0.60f), "经典人物死亡时会掉落金钱。");
-        AddCharDiffButton(diffCol, "Mediumcore", "中核", new Color(0.50f, 0.34f, 0.12f), "中核人物死亡时会掉落携带的物品。");
-        AddCharDiffButton(diffCol, "Hardcore", "硬核", new Color(0.52f, 0.15f, 0.18f), "硬核人物只有一条生命，死亡后将永久消逝！");
+        AddCharDiffButton(diffCol, "Journey", Tr("Main.UI.Creative"), new Color(0.45f, 0.22f, 0.44f), Tr("Main.UI.CreativeDescriptionPlayer"));
+        AddCharDiffButton(diffCol, "Classic", Tr("Main.UI.Normal"), new Color(0.20f, 0.56f, 0.60f), Tr("Main.Terraria3D.PlayerCreate.ClassicDesc"));
+        AddCharDiffButton(diffCol, "Mediumcore", Tr("Main.UI.Mediumcore"), new Color(0.50f, 0.34f, 0.12f), Tr("Main.Terraria3D.PlayerCreate.MediumcoreDesc"));
+        AddCharDiffButton(diffCol, "Hardcore", Tr("Main.UI.Hardcore"), new Color(0.52f, 0.15f, 0.18f), Tr("Main.Terraria3D.PlayerCreate.HardcoreDesc"));
 
         var descBox = TerrariaUiKit.CreateNineSlicePanel(
             new Color(98f / 255f, 118f / 255f, 178f / 255f, 0.90f),
@@ -283,7 +283,7 @@ public partial class PlayerChoose : Control
         descBox.SizeFlagsVertical = SizeFlags.ExpandFill;
         _diffDescLabel = new Label
         {
-            Text = "经典人物死亡时会掉落金钱。",
+            Text = Tr("Main.Terraria3D.PlayerCreate.ClassicDesc"),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
@@ -295,7 +295,7 @@ public partial class PlayerChoose : Control
         // Tabs 1..9 shared customization panel (Style / Hair / 7 Color Pickers)
         var customBody = new VBoxContainer { Name = "CustomTabBody", Visible = false, SizeFlagsVertical = SizeFlags.ExpandFill };
         customBody.AddThemeConstantOverride("separation", 8);
-        _customTitleLabel = new Label { Text = "外观自定义", HorizontalAlignment = HorizontalAlignment.Center };
+        _customTitleLabel = new Label { Text = Tr("Main.Terraria3D.PlayerCreate.AppearanceCustom"), HorizontalAlignment = HorizontalAlignment.Center };
         TerrariaUiKit.StyleLabel(_customTitleLabel, 17, TerrariaUiKit.HoverGold, outline: 2);
         customBody.AddChild(_customTitleLabel);
         _customContentHost = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
@@ -312,11 +312,11 @@ public partial class PlayerChoose : Control
         bottomBtns.AddThemeConstantOverride("separation", 14);
         _creationView.AddChild(bottomBtns);
 
-        var cancelBtn = TerrariaUiKit.CreateBigPanelButton("CancelButton", "返回");
+        var cancelBtn = TerrariaUiKit.CreateBigPanelButton("CancelButton", Tr("Main.UI.Back"));
         cancelBtn.Pressed += OnCreateCancel;
         bottomBtns.AddChild(cancelBtn);
 
-        var createBtn = TerrariaUiKit.CreateBigPanelButton("CreateButton", "创建");
+        var createBtn = TerrariaUiKit.CreateBigPanelButton("CreateButton", Tr("Main.UI.Create"));
         createBtn.Pressed += OnCreateConfirm;
         bottomBtns.AddChild(createBtn);
 
@@ -386,7 +386,7 @@ public partial class PlayerChoose : Control
         {
             var emptyLabel = new Label
             {
-                Text = "尚无人物存档 — 点击下方「新建」创建你的冒险者",
+                Text = Tr("Main.Terraria3D.PlayerCreate.EmptyHint"),
                 HorizontalAlignment = HorizontalAlignment.Center,
             };
             TerrariaUiKit.StyleLabel(emptyLabel, 18, new Color(0.78f, 0.82f, 0.94f));
@@ -457,17 +457,17 @@ public partial class PlayerChoose : Control
         vitalsBox.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         var vitalsRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         vitalsRow.AddThemeConstantOverride("separation", 8);
-        AddStatBadge(vitalsRow, "res://src/ui/main_game_ui/hearts/Heart_Single_Fancy.png", $"{player.HealthMax}生命", Colors.White);
-        AddStatBadge(vitalsRow, "res://src/ui/main_game_ui/stars/Star_Single.png", $"{player.ManaMax}魔力", Colors.White);
+        AddStatBadge(vitalsRow, "res://src/ui/main_game_ui/hearts/Heart_Single_Fancy.png", string.Format(Tr("Main.Terraria3D.PlayerCreate.Health"), player.HealthMax), Colors.White);
+        AddStatBadge(vitalsRow, "res://src/ui/main_game_ui/stars/Star_Single.png", string.Format(Tr("Main.Terraria3D.PlayerCreate.Mana"), player.ManaMax), Colors.White);
         vitalsBox.GetNode<MarginContainer>("Content").AddChild(vitalsRow);
         statStrip.AddChild(vitalsBox);
 
         (string diffLabel, Color diffColor) = player.Difficulty switch
         {
-            "Journey" => ("旅行", new Color(1f, 0.55f, 0.78f)),
-            "Mediumcore" => ("中核", new Color(0.38f, 0.88f, 1f)),
-            "Hardcore" => ("硬核", new Color(1f, 0.28f, 0.28f)),
-            _ => ("经典", Colors.White),
+            "Journey" => (Tr("Main.UI.Creative"), new Color(1f, 0.55f, 0.78f)),
+            "Mediumcore" => (Tr("Main.UI.Mediumcore"), new Color(0.38f, 0.88f, 1f)),
+            "Hardcore" => (Tr("Main.UI.Hardcore"), new Color(1f, 0.28f, 0.28f)),
+            _ => (Tr("Main.UI.Normal"), Colors.White),
         };
         var diffPill = TerrariaUiKit.CreateInnerPill(diffLabel, diffColor, 14);
         diffPill.CustomMinimumSize = new Vector2(96, 26);
@@ -483,7 +483,7 @@ public partial class PlayerChoose : Control
         bottomBar.AddThemeConstantOverride("separation", 6);
         rightCol.AddChild(bottomBar);
 
-        var playIcon = TerrariaUiKit.CreateIconButton("CardPlay", "UI/ButtonPlay", "使用该人物开始游戏");
+        var playIcon = TerrariaUiKit.CreateIconButton("CardPlay", "UI/ButtonPlay", Tr("Main.UI.Play"));
         playIcon.Pressed += () =>
         {
             OnPlayerClicked(player.Name);
@@ -492,7 +492,7 @@ public partial class PlayerChoose : Control
         bottomBar.AddChild(playIcon);
 
         string favTex = player.IsFavorite ? "UI/ButtonFavoriteActive" : "UI/ButtonFavoriteInactive";
-        var favIcon = TerrariaUiKit.CreateIconButton("CardFav", favTex, "收藏人物");
+        var favIcon = TerrariaUiKit.CreateIconButton("CardFav", favTex, Tr("Main.UI.Favorite"));
         favIcon.Pressed += () =>
         {
             player.IsFavorite = !player.IsFavorite;
@@ -505,7 +505,7 @@ public partial class PlayerChoose : Control
 
         if (!player.IsFavorite)
         {
-            var delIcon = TerrariaUiKit.CreateIconButton("CardDelete", "UI/ButtonDelete", "删除人物");
+            var delIcon = TerrariaUiKit.CreateIconButton("CardDelete", "UI/ButtonDelete", Tr("Main.UI.Delete"));
             delIcon.Pressed += () =>
             {
                 PlrFile.DeletePlayer(player.Name);
@@ -600,7 +600,7 @@ public partial class PlayerChoose : Control
 
         if (_activeCategoryTab == 1)
         {
-            _customTitleLabel.Text = "服装预设与随机外观";
+            _customTitleLabel.Text = Tr("Main.Terraria3D.PlayerCreate.PresetsTitle");
             var presets = new GridContainer { Columns = 2 };
             presets.AddThemeConstantOverride("h_separation", 8);
             presets.AddThemeConstantOverride("v_separation", 8);
@@ -617,10 +617,10 @@ public partial class PlayerChoose : Control
                 };
                 presets.AddChild(btn);
             }
-            AddPreset("经典森林冒险者", 1, PlayerAppearance.DefaultHair, PlayerAppearance.DefaultShirt, PlayerAppearance.DefaultPants);
-            AddPreset("绯红剑士", 5, new Color("3b1d14"), new Color("a82c32"), new Color("2e2a38"));
-            AddPreset("星界法师", 12, new Color("3b5bd9"), new Color("4f3699"), new Color("231d47"));
-            AddPreset("随机外观", 1, PlayerAppearance.DefaultHair, PlayerAppearance.DefaultShirt, PlayerAppearance.DefaultPants);
+            AddPreset(Tr("Main.Terraria3D.PlayerCreate.Preset1"), 1, PlayerAppearance.DefaultHair, PlayerAppearance.DefaultShirt, PlayerAppearance.DefaultPants);
+            AddPreset(Tr("Main.Terraria3D.PlayerCreate.Preset2"), 5, new Color("3b1d14"), new Color("a82c32"), new Color("2e2a38"));
+            AddPreset(Tr("Main.Terraria3D.PlayerCreate.Preset3"), 12, new Color("3b5bd9"), new Color("4f3699"), new Color("231d47"));
+            AddPreset(Tr("Main.Terraria3D.PlayerCreate.PresetRandom"), 1, PlayerAppearance.DefaultHair, PlayerAppearance.DefaultShirt, PlayerAppearance.DefaultPants);
             if (presets.GetChildCount() > 0 && presets.GetChild(presets.GetChildCount() - 1) is Button randBtn)
             {
                 randBtn.Pressed += () =>
@@ -636,7 +636,7 @@ public partial class PlayerChoose : Control
         }
         else if (_activeCategoryTab == 2)
         {
-            _customTitleLabel.Text = $"选择发型 (当前: #{_hairStyle})";
+            _customTitleLabel.Text = string.Format(Tr("Main.Terraria3D.PlayerCreate.HairTitle"), _hairStyle);
             var grid = new GridContainer { Columns = 8 };
             grid.AddThemeConstantOverride("h_separation", 5);
             grid.AddThemeConstantOverride("v_separation", 5);
@@ -660,13 +660,13 @@ public partial class PlayerChoose : Control
         {
             (string title, Func<Color> getCol, Action<Color> setCol) = _activeCategoryTab switch
             {
-                3 => ("头发颜色", (Func<Color>)(() => _hairColor), (Action<Color>)(c => _hairColor = c)),
-                4 => ("眼睛颜色", () => _eyeColor, c => _eyeColor = c),
-                5 => ("肤色", () => _skinColor, c => _skinColor = c),
-                6 => ("上衣颜色", () => _shirtColor, c => _shirtColor = c),
-                7 => ("内衬颜色", () => _undershirtColor, c => _undershirtColor = c),
-                8 => ("裤子颜色", () => _pantsColor, c => _pantsColor = c),
-                _ => ("鞋子颜色", () => _shoesColor, c => _shoesColor = c),
+                3 => (Tr("Main.Terraria3D.PlayerCreate.HairColor"), (Func<Color>)(() => _hairColor), (Action<Color>)(c => _hairColor = c)),
+                4 => (Tr("Main.Terraria3D.PlayerCreate.EyeColor"), () => _eyeColor, c => _eyeColor = c),
+                5 => (Tr("Main.Terraria3D.PlayerCreate.SkinColor"), () => _skinColor, c => _skinColor = c),
+                6 => (Tr("Main.Terraria3D.PlayerCreate.ShirtColor"), () => _shirtColor, c => _shirtColor = c),
+                7 => (Tr("Main.Terraria3D.PlayerCreate.UndershirtColor"), () => _undershirtColor, c => _undershirtColor = c),
+                8 => (Tr("Main.Terraria3D.PlayerCreate.PantsColor"), () => _pantsColor, c => _pantsColor = c),
+                _ => (Tr("Main.Terraria3D.PlayerCreate.ShoesColor"), () => _shoesColor, c => _shoesColor = c),
             };
             _customTitleLabel.Text = title;
             BuildColorEditor(getCol, setCol);
@@ -708,9 +708,9 @@ public partial class PlayerChoose : Control
             row.AddChild(sl);
             _customContentHost.AddChild(row);
         }
-        AddSlider("红", cur.R, v => { var c = getCol(); setCol(new Color(v, c.G, c.B)); });
-        AddSlider("绿", cur.G, v => { var c = getCol(); setCol(new Color(c.R, v, c.B)); });
-        AddSlider("蓝", cur.B, v => { var c = getCol(); setCol(new Color(c.R, c.G, v)); });
+        AddSlider(Tr("Main.Terraria3D.Settings.Red"), cur.R, v => { var c = getCol(); setCol(new Color(v, c.G, c.B)); });
+        AddSlider(Tr("Main.Terraria3D.Settings.Green"), cur.G, v => { var c = getCol(); setCol(new Color(c.R, v, c.B)); });
+        AddSlider(Tr("Main.Terraria3D.Settings.Blue"), cur.B, v => { var c = getCol(); setCol(new Color(c.R, c.G, v)); });
     }
 
     public void OnNewPlayerPressed()
@@ -767,5 +767,9 @@ public partial class PlayerChoose : Control
         EmitSignal(SignalName.PlayerSelected, _selectedPlayerName);
     }
 
-    public void OnBackPressed() => UIManager?.GoBack();
+    public void OnBackPressed()
+    {
+        Terraria3D.net.MultiplayerManager.ClearPending();
+        UIManager?.GoBack();
+    }
 }

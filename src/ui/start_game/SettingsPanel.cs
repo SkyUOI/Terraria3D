@@ -58,9 +58,9 @@ public partial class SettingsPanel : Control
         var langOption = Find<OptionButton>("LanguageOption");
         if (langOption != null)
         {
-            langOption.AddItem("English", 0);
+            langOption.AddItem(Tr("Main.Terraria3D.Settings.LanguageEnglish"), 0);
             langOption.SetItemMetadata(0, "en-US");
-            langOption.AddItem("中文 (简体)", 1);
+            langOption.AddItem(Tr("Main.Terraria3D.Settings.LanguageChinese"), 1);
             langOption.SetItemMetadata(1, "zh-Hans");
             var currentLang = StartGame.GetLanguage();
             for (int i = 0; i < langOption.ItemCount; i++)

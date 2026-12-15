@@ -21,7 +21,7 @@ public partial class SoundManager : Node
     {
         base._Ready();
         Instance = this;
-        string bus = AudioServer.GetBusIndex("SFX") >= 0 ? "SFX" : "Master";
+        string bus = AudioServer.GetBusIndex("Effects") >= 0 ? "Effects" : "Master";
         for (int i = 0; i < PoolSize; i++)
         {
             var p = new AudioStreamPlayer { Name = $"SfxChannel_{i}", Bus = bus };

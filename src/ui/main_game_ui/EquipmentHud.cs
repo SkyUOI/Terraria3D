@@ -29,7 +29,7 @@ public partial class MainGameUi
         _townPage.Visible = _miscPage.Visible = false;
         var camera = ImageAction(_equipLayer, "Capture", LocalAssets.Image("UI/DisplaySlots_8"), 10, -35,
             CaptureWorld, LocalAssets.Image("UI/DisplaySlots_10"));
-        Hint(camera, () => Local("拍摄照片", "Take Snapshot"));
+        Hint(camera, () => Ui(111));
         var town = ImageAction(_equipLayer, "HousingTab", LocalAssets.Image("UI/DisplaySlots_4"), 58, -32,
             () => TogglePage(_townPage), LocalAssets.Image("UI/DisplaySlots_5"));
         Hint(town, () => Ui(7));
@@ -68,7 +68,7 @@ public partial class MainGameUi
             for (int j = 0; j < 2; j++) _setIcons[i * 2 + j] = Frame("Extra_259", 3, 3, i * 3 + j);
             _sets[i] = ImageAction(_armorPage, $"Loadout_{i}", _setIcons[i * 2], 145, i * 36,
                 () => { Player.ChangeLoadout(index); RefreshAllHud(); });
-            Hint(_sets[i], () => Local("装备配置 ", "Loadout ") + (index + 1));
+            Hint(_sets[i], () => Tr($"Main.UI.Loadout{index + 1}"));
         }
         var shield = Picture(_armorPage, "DefenseBadge", Frame("Extra_58", 3, 2, 0), -45, 341);
         shield.Size = new Vector2(44, 41);

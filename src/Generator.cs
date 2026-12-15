@@ -40,7 +40,13 @@ partial class Generator : VoxelGeneratorScript
             var data = rental.AsSpan(0, count);
             data.Clear();
             FillTerrain(data, origin, size, 1 << lod);
-            if (lod == 0) WorldFeatures.PlantTrees(data, origin, size);
+            if (lod == 0)
+            {
+                WorldFeatures.CarveStarterPond(data, origin, size);
+                WorldFeatures.GenerateSkyIsland(data, origin, size);
+                WorldFeatures.PlantTrees(data, origin, size);
+                WorldFeatures.GenerateStructures(data, origin, size);
+            }
 
             if (buffer.GetChannelDepth((uint)Type) == VoxelBuffer.Depth.Depth16Bit)
                 buffer.SetChannelFromByteArray(Type, MemoryMarshal.AsBytes(data));

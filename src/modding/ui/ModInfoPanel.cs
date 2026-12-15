@@ -53,17 +53,17 @@ public partial class ModInfoPanel : Control
         var manifest = ModLoader.ReadManifest(modDir);
         if (manifest == null)
         {
-            NameLabel.Text = "Error: manifest.json not found";
+            NameLabel.Text = Tr("Main.Terraria3D.Mods.ErrorManifest");
             return;
         }
 
         NameLabel.Text = manifest.DisplayName;
-        VersionLabel.Text = $"Version: {manifest.DisplayVersion ?? manifest.Version}";
-        AuthorLabel.Text = $"By: {manifest.Author}";
+        VersionLabel.Text = string.Format(Tr("Main.Terraria3D.Mods.Version"), manifest.DisplayVersion ?? manifest.Version);
+        AuthorLabel.Text = string.Format(Tr("Main.Terraria3D.Mods.By"), manifest.Author);
         DescriptionLabel.Text = manifest.Description;
         HomepageLabel.Text = string.IsNullOrEmpty(manifest.Homepage)
-            ? ""
-            : $"Homepage: {manifest.Homepage}";
+            ? string.Empty
+            : string.Format(Tr("Main.Terraria3D.Mods.Homepage"), manifest.Homepage);
 
         // Populate dependencies
         foreach (var child in DependenciesContainer.GetChildren())
@@ -72,7 +72,7 @@ public partial class ModInfoPanel : Control
         if (manifest.Dependencies is { Length: > 0 })
         {
             DependenciesContainer.AddChild(
-                CreateSectionLabel("Dependencies:"));
+                CreateSectionLabel(Tr("Main.Terraria3D.Mods.Dependencies")));
             foreach (var dep in manifest.Dependencies)
             {
                 DependenciesContainer.AddChild(
@@ -82,7 +82,7 @@ public partial class ModInfoPanel : Control
         else
         {
             DependenciesContainer.AddChild(
-                CreateSectionLabel("Dependencies: None"));
+                CreateSectionLabel(Tr("Main.Terraria3D.Mods.DependenciesNone")));
         }
 
         // Populate conflicts
@@ -92,7 +92,7 @@ public partial class ModInfoPanel : Control
         if (manifest.Conflicts is { Length: > 0 })
         {
             ConflictsContainer.AddChild(
-                CreateSectionLabel("Conflicts with:"));
+                CreateSectionLabel(Tr("Main.Terraria3D.Mods.Conflicts")));
             foreach (var conflict in manifest.Conflicts)
             {
                 ConflictsContainer.AddChild(
@@ -109,7 +109,7 @@ public partial class ModInfoPanel : Control
 
     private static Label CreateBulletLabel(string text) => new()
     {
-        Text = $"  • {text}",
+        Text = string.Format(TranslationServer.Translate("Main.Terraria3D.Mods.Bullet").ToString(), text),
         HorizontalAlignment = HorizontalAlignment.Left,
     };
 }

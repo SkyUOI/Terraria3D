@@ -9015,6 +9015,235 @@ Main.TitleLinks.Bluesky,Bluesky
 Main.TitleLinks.Forums,Forums
 Main.TitleLinks.Merch,Store
 Main.TitleLinks.Wiki,Wiki
+Main.Terraria3D.Chest.Default,Chest
+Main.Terraria3D.Chest.Adventure,Adventure Chest
+Main.Terraria3D.Chest.Skyware,Skyware Chest
+Main.Terraria3D.Chest.Dungeon,Dungeon Chest
+Main.Terraria3D.Chest.JungleTemple,Jungle Temple Chest
+Main.Terraria3D.Chest.Shadow,Shadow Chest
+Main.Terraria3D.Chest.Crimson,Crimson Chest
+Main.Terraria3D.Chest.LootAll,Loot All
+Main.Terraria3D.Chest.DepositAll,Deposit All
+Main.Terraria3D.Chest.QuickStack,Quick Stack
+Main.Terraria3D.UI.Bestiary,Bestiary
+Main.Terraria3D.UI.Life,Life
+Main.Terraria3D.UI.ContactDamage,Contact damage
+Main.Terraria3D.UI.Emotes,Emotes
+Main.Terraria3D.UI.Damage,Damage
+Main.Terraria3D.UI.Equippable,Equippable
+Main.Terraria3D.UI.SellPrice,Sell price {0}
+Main.Terraria3D.UI.TrashCan,Trash Can
+Main.Terraria3D.UI.QuickStackNearby,Quick Stack to Nearby Chests
+Main.Terraria3D.UI.SearchName,Name
+Main.Terraria3D.UI.Credits,"Terraria 3D
+
+Built with Godot 4.8 (.NET) + Voxel Tools + Blender
+A tribute to the classic Terraria by Re-Logic
+
+Features: voxel world, fluids, wiring, summoner/magic/ranged/melee,
+Boss progression (Eye of Cthulhu -> Eater of Worlds -> Skeletron -> Wall of Flesh -> Moon Lord),
+Journey mode, multiplayer framework and mod support."
+Main.Terraria3D.UI.UnlockedCount,Unlocked: {0} / {1}
+Main.Terraria3D.UI.CategoryFormat,-- {0} --
+Main.Terraria3D.Craft.ByHand,By hand
+Main.Terraria3D.Craft.UseOpenChest,Use materials from open chest
+Main.Terraria3D.Craft.InventoryOnly,Use inventory materials only
+Main.Terraria3D.Shop.BuyPrice,Buy price {0}
+Main.Terraria3D.Goblin.ReforgeIntro,"Want a new modifier on your weapons, tools or accessories? Reforging costs 50 copper."
+Main.Terraria3D.Goblin.HousingGood,This housing is suitable! I have a home here.
+Main.Terraria3D.Goblin.NotEnoughMoney,You don't have enough money.
+Main.Terraria3D.Reforge.Title,Goblin Tinkerer · Reforge
+Main.Terraria3D.Reforge.PlaceItemHint,"Place a weapon, tool or accessory"
+Main.Terraria3D.Reforge.Empty,(empty)
+Main.Terraria3D.Reforge.Status.PlaceItem,Place an item first
+Main.Terraria3D.Reforge.Status.InvalidItem,"Only weapons, tools and accessories"
+Main.Terraria3D.Reforge.Status.NoCopper,Not enough copper (50 needed)
+Main.Terraria3D.Reforge.Status.Failed,Reforge failed
+Main.Terraria3D.Reforge.Status.Success,Reforged!
+Main.Terraria3D.Reforge.Damage,Damage
+Main.Terraria3D.Reforge.Speed,Speed
+Main.Terraria3D.Reforge.Defense,Defense
+Main.Terraria3D.Reforge.Mana,Mana
+Main.Terraria3D.Reforge.Cost,Cost
+Main.Terraria3D.Reforge.Held,Held
+Main.Terraria3D.Journey.Title,Journey Powers
+Main.Terraria3D.Journey.Status,Godmode: {0}  |  Time Frozen: {1}  |  Researched: {2}
+Main.Terraria3D.Journey.Dawn,Dawn
+Main.Terraria3D.Journey.Noon,Noon
+Main.Terraria3D.Journey.Dusk,Dusk
+Main.Terraria3D.Journey.Midnight,Midnight
+Main.Terraria3D.Journey.FreezeTime,Freeze Time
+Main.Terraria3D.Journey.ClearWeather,Clear Weather
+Main.Terraria3D.Journey.Rain,Rain
+Main.Terraria3D.Journey.BloodMoon,Blood Moon
+Main.Terraria3D.Journey.SlimeRain,Slime Rain
+Main.Terraria3D.Journey.Godmode,Toggle Godmode
+Main.Terraria3D.Journey.Research,Research Held Item
+Main.Terraria3D.Journey.Duplicate,Duplicate Researched Item
+Main.Terraria3D.Journey.Close,Close (J)
+Main.Terraria3D.Settings.Zoom,Zoom
+Main.Terraria3D.Settings.UiScale,UI Scale
+Main.Terraria3D.Settings.Autosave,Autosave
+Main.Terraria3D.Settings.ThirdPerson,Third Person
+Main.Terraria3D.Settings.FirstPerson,First Person
+Main.Terraria3D.Settings.ItemTooltips,Item Tooltips
+Main.Terraria3D.Settings.BossHealthText,Boss Health Text
+Main.Terraria3D.Settings.DamageNumbers,Damage Numbers
+Main.Terraria3D.Settings.Minimap,Minimap
+Main.Terraria3D.Settings.OverlayMap,Overlay Map
+Main.Terraria3D.Settings.MapOff,Map Off
+Main.Terraria3D.Settings.Fullscreen,Fullscreen
+Main.Terraria3D.Settings.VSync,VSync
+Main.Terraria3D.Settings.Parallax,Parallax
+Main.Terraria3D.Settings.Red,Red
+Main.Terraria3D.Settings.Green,Green
+Main.Terraria3D.Settings.Blue,Blue
+Main.Terraria3D.Settings.Crosshair,Crosshair
+Main.Terraria3D.Settings.Sensitivity,Sensitivity
+Main.Terraria3D.Settings.LanguageEnglish,English
+Main.Terraria3D.Settings.LanguageChinese,Chinese (Simplified)
+Main.Terraria3D.Settings.Controls.Move,W A S D   Move
+Main.Terraria3D.Settings.Controls.Jump,Space   Jump
+Main.Terraria3D.Settings.Controls.UseItem,Left Click   Use Item
+Main.Terraria3D.Settings.Controls.Talk,Click NPC   Talk
+Main.Terraria3D.Settings.Controls.OpenChest,E   Open Chest
+Main.Terraria3D.Settings.Controls.QuickHeal,H   Quick Heal
+Main.Terraria3D.Settings.Controls.GrappleMount,G   Grapple / R   Mount
+Main.Terraria3D.Settings.Controls.Journey,J   Journey Powers
+Main.Terraria3D.Settings.Controls.SwitchView,V   Switch View
+Main.Terraria3D.Settings.Controls.Map,M   Map
+Main.Terraria3D.Settings.Controls.RightClick,Right-Click Inventory   Equip/Use
+Main.Terraria3D.MP.Title,Multiplayer
+Main.Terraria3D.MP.PendingHost,Host selected: choose a character and world
+Main.Terraria3D.MP.PendingJoin,Join {0}:{1}: choose a character and world
+Main.Terraria3D.MP.NoMode,Status: no mode selected
+Main.Terraria3D.MP.IPPlaceholder,Server IP
+Main.Terraria3D.MP.PortPlaceholder,Port
+Main.Terraria3D.MP.HostButton,Create Host
+Main.Terraria3D.MP.JoinButton,Join Host
+Main.Terraria3D.MP.Cancelled,Status: multiplayer cancelled
+Main.Terraria3D.MP.Hint,"Both sides need the same world name or seed.
+Player positions and block edits sync in-world."
+Main.Terraria3D.MP.HostFlow,Host mode: server starts after choosing a character and world
+Main.Terraria3D.MP.JoinFlow,Connecting {0}:{1}: joins after choosing a character and world
+Main.Terraria3D.MP.Status.Disconnected,Disconnected
+Main.Terraria3D.MP.Status.HostFailed,Host failed: {0}
+Main.Terraria3D.MP.Status.Hosting,Server running (port {0})
+Main.Terraria3D.MP.Status.ConnectFailed,Connection failed: {0}
+Main.Terraria3D.MP.Status.Connecting,Connecting to {0}:{1}...
+Main.Terraria3D.MP.Status.HostingOnline,"Server running (port {0}, {1} online)"
+Main.Terraria3D.MP.Status.Connected,Connected
+Main.Terraria3D.MP.Status.ConnectionFailed,Connection failed
+Main.Terraria3D.MP.Status.ServerDisconnected,Server disconnected
+Main.Terraria3D.MP.DefaultPlayer,Player
+Main.Terraria3D.MP.PlayerFallback,Player {0}
+Main.Terraria3D.MP.HostName,Host
+Main.Terraria3D.WorldCreate.NamePlaceholder,Enter world name...
+Main.Terraria3D.WorldCreate.SeedDesc,Enter the same seed to generate an identical 3D Terraria world.
+Main.Terraria3D.WorldCreate.EmptyHint,"No worlds yet — click ""New"" below to create your first world"
+Main.Terraria3D.WorldCreate.PlayTip,Enter this world
+Main.Terraria3D.WorldCreate.DeleteTip,Delete World
+Main.Terraria3D.WorldCreate.SeedLabel,Seed: {0}
+Main.Terraria3D.PlayerCreate.ClassicDesc,Classic characters drop money on death.
+Main.Terraria3D.PlayerCreate.MediumcoreDesc,Mediumcore characters drop items on death.
+Main.Terraria3D.PlayerCreate.HardcoreDesc,Hardcore characters have only one life and are gone forever!
+Main.Terraria3D.PlayerCreate.NamePlaceholder,Enter character name...
+Main.Terraria3D.PlayerCreate.AppearanceCustom,Customize Appearance
+Main.Terraria3D.PlayerCreate.EmptyHint,"No characters yet — click ""New"" below to create your adventurer"
+Main.Terraria3D.PlayerCreate.Health,{0} Life
+Main.Terraria3D.PlayerCreate.Mana,{0} Mana
+Main.Terraria3D.PlayerCreate.PresetsTitle,Outfit Presets & Random Look
+Main.Terraria3D.PlayerCreate.Preset1,Classic Forest Adventurer
+Main.Terraria3D.PlayerCreate.Preset2,Crimson Swordsman
+Main.Terraria3D.PlayerCreate.Preset3,Astral Mage
+Main.Terraria3D.PlayerCreate.PresetRandom,Random Look
+Main.Terraria3D.PlayerCreate.HairTitle,Choose Hairstyle (Current: #{0})
+Main.Terraria3D.PlayerCreate.HairColor,Hair Color
+Main.Terraria3D.PlayerCreate.EyeColor,Eye Color
+Main.Terraria3D.PlayerCreate.SkinColor,Skin Color
+Main.Terraria3D.PlayerCreate.ShirtColor,Shirt Color
+Main.Terraria3D.PlayerCreate.UndershirtColor,Undershirt Color
+Main.Terraria3D.PlayerCreate.PantsColor,Pants Color
+Main.Terraria3D.PlayerCreate.ShoesColor,Shoes Color
+Main.Terraria3D.Mods.Title,Mods
+Main.Terraria3D.Mods.Reload,Reload Mods
+Main.Terraria3D.Mods.NoMods,"No mods found.
+
+Place mod folders in the Mods/ directory
+next to the game executable."
+Main.Terraria3D.Mods.Name,Name: {0}
+Main.Terraria3D.Mods.DisplayName,Display Name: {0}
+Main.Terraria3D.Mods.Version,Version: {0}
+Main.Terraria3D.Mods.Author,Author: {0}
+Main.Terraria3D.Mods.By,By: {0}
+Main.Terraria3D.Mods.Description,Description: {0}
+Main.Terraria3D.Mods.Homepage,Homepage: {0}
+Main.Terraria3D.Mods.HomepageNone,Homepage: None
+Main.Terraria3D.Mods.Dependencies,Dependencies:
+Main.Terraria3D.Mods.DependenciesNone,Dependencies: None
+Main.Terraria3D.Mods.Conflicts,Conflicts with:
+Main.Terraria3D.Mods.ErrorManifest,Error: manifest.json not found
+Main.Terraria3D.Mods.Bullet,  • {0}
+Main.Terraria3D.ItemName.WandOfSparking,Wand of Sparking
+Main.Terraria3D.ItemName.LeatherWhip,Leather Whip
+Main.Terraria3D.ItemName.BandOfRegeneration,Band of Regeneration
+Main.Terraria3D.ItemName.CloudInABottle,Cloud in a Bottle
+Main.Terraria3D.ItemTooltip.Chest,Stores up to 40 stacks of items
+Main.Terraria3D.ItemTooltip.WoodenTable,Flat surface for NPC housing
+Main.Terraria3D.ItemTooltip.WoodenChair,Comfort item for NPC housing
+Main.Terraria3D.ItemTooltip.WoodenDoor,Entryway for NPC housing
+Main.Terraria3D.ItemTooltip.WoodWall,Background wall for houses
+Main.Terraria3D.ItemTooltip.StoneWall,Background wall for houses
+Main.Terraria3D.ItemTooltip.WandOfSparking,Uses 2 mana; shoots fiery sparks
+Main.Terraria3D.ItemTooltip.AmethystStaff,Uses 5 mana; shoots an amethyst bolt
+Main.Terraria3D.ItemTooltip.DiamondStaff,Uses 8 mana; shoots a piercing diamond bolt
+Main.Terraria3D.ItemTooltip.NightsEdge,Forged from four dark blades
+Main.Terraria3D.ItemTooltip.Excalibur,Hardmode blade of hallowed light
+Main.Terraria3D.ItemTooltip.TerraBlade,Fires a piercing beam of pure terra energy
+Main.Terraria3D.ItemTooltip.Meowmere,Endgame lunar blade dropped by the Moon Lord
+Main.Terraria3D.ItemTooltip.MoltenPickaxe,100% pickaxe power
+Main.Terraria3D.ItemTooltip.LeatherWhip,Tags enemies for +6 summon damage
+Main.Terraria3D.ItemTooltip.WoodFishingPole,Cast into water to catch fish & crates
+Main.Terraria3D.ItemTooltip.WoodenBow,Uses arrows as ammo
+Main.Terraria3D.ItemTooltip.CopperBow,Uses arrows as ammo
+Main.Terraria3D.ItemTooltip.IronBow,Uses arrows as ammo
+Main.Terraria3D.ItemTooltip.SilverBow,Uses arrows as ammo
+Main.Terraria3D.ItemTooltip.GoldBow,Uses arrows as ammo
+Main.Terraria3D.ItemTooltip.WoodHelmet,Part of the Wood armor set
+Main.Terraria3D.ItemTooltip.WoodBreastplate,Part of the Wood armor set
+Main.Terraria3D.ItemTooltip.WoodGreaves,Part of the Wood armor set
+Main.Terraria3D.ItemTooltip.WoodenSword,A simple wooden blade
+Main.Terraria3D.ItemTooltip.CopperShortsword,A basic copper sword
+Main.Terraria3D.ItemTooltip.CopperPickaxe,Can mine stone and basic ores
+Main.Terraria3D.ItemTooltip.CopperAxe,Can chop down trees
+Main.Terraria3D.ItemTooltip.BandOfRegeneration,Slowly regenerates life
+Main.Terraria3D.ItemTooltip.CloudInABottle,Allow the holder to double jump
+Main.Terraria3D.ItemTooltip.LesserHealingPotion,Restores 50 health
+Main.Terraria3D.ItemTooltip.LesserManaPotion,Restores 50 mana
+Main.Terraria3D.ItemTooltip.WoodenArrow,Basic ammunition for bows
+Main.Terraria3D.NPCName.GoblinPeon,Goblin Peon
+Main.Terraria3D.NPCName.GoblinThief,Goblin Thief
+Main.Terraria3D.NPCName.GoblinWarrior,Goblin Warrior
+Main.Terraria3D.NPCName.GoblinArcher,Goblin Archer
+Main.Terraria3D.Achievement.FIRST_KILL.Name,First Blood
+Main.Terraria3D.Achievement.FIRST_KILL.Description,Defeat your first enemy.
+Main.Terraria3D.Achievement.TIMBER.Name,Timber!!
+Main.Terraria3D.Achievement.TIMBER.Description,Chop down your first tree.
+Main.Terraria3D.Achievement.BENCHED.Name,Benched
+Main.Terraria3D.Achievement.BENCHED.Description,Craft your first work bench.
+Main.Terraria3D.Achievement.YOU_CAN_DO_IT.Name,You Can Do It!
+Main.Terraria3D.Achievement.YOU_CAN_DO_IT.Description,Survive your first full night.
+Main.Terraria3D.Achievement.EYE_ON_YOU.Name,Eye on You
+Main.Terraria3D.Achievement.EYE_ON_YOU.Description,Defeat the Eye of Cthulhu.
+Main.Terraria3D.Achievement.STILL_HUNGRY.Name,Still Hungry
+Main.Terraria3D.Achievement.STILL_HUNGRY.Description,Defeat the Wall of Flesh.
+Main.Terraria3D.Achievement.CHAMPION_OF_TERRARIA.Name,Champion of Terraria
+Main.Terraria3D.Achievement.CHAMPION_OF_TERRARIA.Description,Defeat the Moon Lord.
+Main.Terraria3D.Category.Challenger,Challenger
+Main.Terraria3D.Category.Collector,Collector
+Main.Terraria3D.Category.Explorer,Explorer
+Main.Terraria3D.Category.Slayer,Slayer
+Main.Terraria3D.Category.General,General
 Items.CommonItemTooltip.UsesLife,Uses {0} life
 Items.CommonItemTooltip.UsesMana,Uses {0} mana
 Items.CommonItemTooltip.RestoresLife,Restores {0} life

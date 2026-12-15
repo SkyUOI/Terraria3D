@@ -35,14 +35,12 @@ public static class AchievementRegistry
     public static IReadOnlyDictionary<string, AchievementData> Data =>
         _data ?? new Dictionary<string, AchievementData>();
 
-    public static string CategoryName(AchievementCategory cat) => cat switch
+    public static string CategoryName(AchievementCategory cat)
     {
-        AchievementCategory.Challenger => "Challenger",
-        AchievementCategory.Collector  => "Collector",
-        AchievementCategory.Explorer   => "Explorer",
-        AchievementCategory.Slayer     => "Slayer",
-        _ => "General",
-    };
+        string key = $"Main.Terraria3D.Category.{cat}";
+        string translated = Godot.TranslationServer.Translate(key).ToString();
+        return translated != key ? translated : cat.ToString();
+    }
 
     public static AchievementData? Get(string id) =>
         _data != null && _data.TryGetValue(id, out var value) ? value : null;

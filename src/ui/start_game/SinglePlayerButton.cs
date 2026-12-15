@@ -17,6 +17,7 @@ public partial class SinglePlayerButton : ButtonBase
 
     private void OnPressed()
     {
+        Terraria3D.net.MultiplayerManager.ClearPending();
         PlayerChoose.LoadAndShow();
         UiManager.NavigateTo(UIManager.MenuPanel.PlayerChoose);
     }

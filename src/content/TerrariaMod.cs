@@ -120,6 +120,8 @@ public sealed class TerrariaMod : Mod
         AddItem("WoodenTable", new ItemType(DisplayName: "Wooden Table", Category: ItemCategory.Block, MaxStack: 99, Tooltip: "Flat surface for NPC housing"));
         AddItem("WoodenChair", new ItemType(DisplayName: "Wooden Chair", Category: ItemCategory.Block, MaxStack: 99, Tooltip: "Comfort item for NPC housing"));
         AddItem("WoodenDoor", new ItemType(DisplayName: "Wooden Door", Category: ItemCategory.Block, MaxStack: 99, Tooltip: "Entryway for NPC housing"));
+        AddItem("WoodWall", new ItemType(DisplayName: "Wood Wall", Category: ItemCategory.Block, MaxStack: 999, Tooltip: "Background wall for houses"));
+        AddItem("StoneWall", new ItemType(DisplayName: "Stone Wall", Category: ItemCategory.Block, MaxStack: 999, Tooltip: "Background wall for houses"));
         AddItem("WoodPlatform", new ItemType(DisplayName: "Wood Platform", Category: ItemCategory.Block, MaxStack: 999));
 
         // Magic Weapons & Sword-Beam Weapons
@@ -166,6 +168,12 @@ public sealed class TerrariaMod : Mod
         AddItem("DartTrap", new ItemType(DisplayName: "Dart Trap", Category: ItemCategory.Block, MaxStack: 99));
         AddItem("Teleporter", new ItemType(DisplayName: "Teleporter", Category: ItemCategory.Block, MaxStack: 99));
         AddItem("Obsidian", new ItemType(DisplayName: "Obsidian", Category: ItemCategory.Block, MaxStack: 999));
+        AddItem("HoneyBlock", new ItemType(DisplayName: "Honey Block", Category: ItemCategory.Block, MaxStack: 999));
+        AddItem("CrispyHoneyBlock", new ItemType(DisplayName: "Crispy Honey Block", Category: ItemCategory.Block, MaxStack: 999));
+        AddItem("EmptyBucket", new ItemType(DisplayName: "Empty Bucket", Category: ItemCategory.Tool, MaxStack: 1, Tooltip: "Use on water, lava or honey to fill"));
+        AddItem("WaterBucket", new ItemType(DisplayName: "Water Bucket", Category: ItemCategory.Tool, MaxStack: 1, Tooltip: "Pours flowing water"));
+        AddItem("LavaBucket", new ItemType(DisplayName: "Lava Bucket", Category: ItemCategory.Tool, MaxStack: 1, Tooltip: "Pours flowing lava"));
+        AddItem("HoneyBucket", new ItemType(DisplayName: "Honey Bucket", Category: ItemCategory.Tool, MaxStack: 1, Tooltip: "Pours flowing honey"));
 
         // Metal Armor Sets (Copper, Iron, Silver & Gold — exact vanilla defense stats)
         AddItem("CopperHelmet", new ItemType(DisplayName: "Copper Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 1));
@@ -471,6 +479,81 @@ public sealed class TerrariaMod : Mod
             MaxSpawnDepth: 200,
             MaxSpawnCount: 1));
 
+        AddEntity("GoblinPeon", new EntityType(
+            DisplayName: "Goblin Peon",
+            Category: EntityCategory.Enemy,
+            BaseHealth: 40,
+            Defense: 4,
+            MoveSpeed: 2.6f,
+            KnockbackResistance: 0.35f,
+            IsFlying: false,
+            ContactDamage: 12,
+            AggroRange: 26.0f,
+            SpawnBiomes: ["Forest", "Desert", "Snow", "Jungle"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 4));
+
+        AddEntity("GoblinThief", new EntityType(
+            DisplayName: "Goblin Thief",
+            Category: EntityCategory.Enemy,
+            BaseHealth: 30,
+            Defense: 2,
+            MoveSpeed: 3.2f,
+            KnockbackResistance: 0.3f,
+            IsFlying: false,
+            ContactDamage: 10,
+            AggroRange: 26.0f,
+            SpawnBiomes: ["Forest", "Desert", "Snow", "Jungle"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 4));
+
+        AddEntity("GoblinWarrior", new EntityType(
+            DisplayName: "Goblin Warrior",
+            Category: EntityCategory.Enemy,
+            BaseHealth: 70,
+            Defense: 8,
+            MoveSpeed: 2.4f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 18,
+            AggroRange: 28.0f,
+            SpawnBiomes: ["Forest", "Desert", "Snow", "Jungle"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 3));
+
+        AddEntity("GoblinArcher", new EntityType(
+            DisplayName: "Goblin Archer",
+            Category: EntityCategory.Enemy,
+            BaseHealth: 50,
+            Defense: 4,
+            MoveSpeed: 2.2f,
+            KnockbackResistance: 0.35f,
+            IsFlying: false,
+            ContactDamage: 12,
+            AggroRange: 30.0f,
+            SpawnBiomes: ["Forest", "Desert", "Snow", "Jungle"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 3));
+
+        AddEntity("GoblinTinkerer", new EntityType(
+            DisplayName: "Goblin Tinkerer",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
         AddEntity("EyeOfCthulhu", new EntityType(
             DisplayName: "Eye of Cthulhu",
             Category: EntityCategory.Boss,
@@ -698,6 +781,15 @@ public sealed class TerrariaMod : Mod
         AddLootTable("Zombie",
             [new LootEntry("SilverCoin", 0.7f, 1, 2), new LootEntry("CopperCoin", 1.0f, 20, 60)]);
 
+        AddLootTable("GoblinPeon",
+            [new LootEntry("CopperCoin", 1.0f, 15, 40), new LootEntry("SilverCoin", 0.4f, 1, 1)]);
+        AddLootTable("GoblinThief",
+            [new LootEntry("CopperCoin", 1.0f, 10, 35), new LootEntry("SilverCoin", 0.35f, 1, 1)]);
+        AddLootTable("GoblinWarrior",
+            [new LootEntry("SilverCoin", 0.9f, 1, 2), new LootEntry("IronOre", 0.5f, 1, 2)]);
+        AddLootTable("GoblinArcher",
+            [new LootEntry("CopperCoin", 1.0f, 20, 45), new LootEntry("WoodenArrow", 0.6f, 5, 12)]);
+
         AddLootTable("EyeOfCthulhu",
             [new LootEntry("GoldCoin", 1.0f, 3, 5), new LootEntry("LesserHealingPotion", 1.0f, 5, 10), new LootEntry("WoodenArrow", 1.0f, 20, 40)]);
 
@@ -756,6 +848,15 @@ public sealed class TerrariaMod : Mod
 
         AddBlock("Obsidian", new BlockInfo("Obsidian",
             Hardness: 4.0f));
+        AddBlock("HoneyBlock", new BlockInfo("HoneyBlock", Hardness: 1.5f));
+        AddBlock("CrispyHoneyBlock", new BlockInfo("CrispyHoneyBlock", Hardness: 2.0f));
+        AddBlock("Ebonstone", new BlockInfo("Ebonstone", Hardness: 2.5f, BiomeAffiliation: "Corruption"));
+        AddBlock("Crimstone", new BlockInfo("Crimstone", Hardness: 2.5f, BiomeAffiliation: "Crimson"));
+        AddBlock("FleshBlock", new BlockInfo("FleshBlock", Hardness: 2.0f, BiomeAffiliation: "Crimson"));
+        AddBlock("BlueDungeonBrick", new BlockInfo("BlueDungeonBrick", Hardness: 4.0f));
+        AddBlock("PinkDungeonBrick", new BlockInfo("PinkDungeonBrick", Hardness: 4.0f));
+        AddBlock("GreenDungeonBrick", new BlockInfo("GreenDungeonBrick", Hardness: 4.0f));
+        AddBlock("LihzahrdBrick", new BlockInfo("LihzahrdBrick", Hardness: 5.0f));
     }
 
     // ── Biomes ─────────────────────────────────────────────────────────

@@ -22,9 +22,10 @@ public partial class Npc : Entity
 
     public string GivenName => TypeId switch
     {
-        "Guide" => "Kevin",
-        "Merchant" => "Alfred",
-        "Nurse" => "Caitlin",
+        "Guide" => Tr("Town.GuideNames.Kevin"),
+        "Merchant" => Tr("Town.MerchantNames.Alfred"),
+        "Nurse" => Tr("Town.NurseNames.Caitlin"),
+        "GoblinTinkerer" => Tr("Town.GoblinTinkererNames.Grodax"),
         _ => TypeId,
     };
 

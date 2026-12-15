@@ -17,6 +17,9 @@ public partial class WorldEventManager : Node3D
     public string ActiveInvasion { get; private set; } = string.Empty;
     public int InvasionProgress { get; private set; }
     public int SlimeRainKills { get; private set; }
+    public int InvasionEnemiesSpawned { get; private set; }
+    public bool AutoWeatherEnabled { get; set; } = true;
+    public float WeatherTimer { get; private set; }
 
     public Main? MainScene { get; set; }
     public DayCycle? Cycle { get; set; }
@@ -24,6 +27,9 @@ public partial class WorldEventManager : Node3D
     private readonly List<MeshInstance3D> _rainDrops = new();
     private Node3D _rainContainer = null!;
     private float _slimeDropTimer;
+    private float _invasionSpawnTimer;
+    private float _nextWeatherInterval = 120f;
+    private bool _wasNight;
 
     public override void _Ready()
     {
@@ -99,6 +105,8 @@ public partial class WorldEventManager : Node3D
     {
         ActiveInvasion = invasionId;
         InvasionProgress = 0;
+        InvasionEnemiesSpawned = 0;
+        _invasionSpawnTimer = 0f;
         GD.Print($"[Event] Invasion started: {invasionId}");
     }
 
@@ -113,14 +121,73 @@ public partial class WorldEventManager : Node3D
         }
     }
 
+    /// <summary>Hook from real enemy deaths: advances Slime Rain and Goblin Army progress.</summary>
+    public void RecordEnemyKill(string typeId)
+    {
+        if (string.IsNullOrEmpty(typeId)) return;
+        if (IsSlimeRain && typeId.Contains("Slime", StringComparison.OrdinalIgnoreCase) &&
+            !typeId.StartsWith("KingSlime", StringComparison.OrdinalIgnoreCase))
+            RecordSlimeRainKill();
+        if (!string.IsNullOrEmpty(ActiveInvasion) && typeId.StartsWith("Goblin", StringComparison.OrdinalIgnoreCase))
+            AdvanceInvasion(10);
+    }
+
+    /// <summary>Advance the automatic weather/night clock (exposed for deterministic tests).</summary>
+    public void AdvanceWeatherClock(float seconds)
+    {
+        if (Cycle == null) return;
+        bool night = Cycle.IsNight;
+        if (night && !_wasNight && !IsBloodMoon && !IsSlimeRain && GD.Randf() < 0.14f)
+            StartBloodMoon();
+        if (!night && _wasNight && IsBloodMoon)
+            EndBloodMoon();
+        _wasNight = night;
+        if (IsBloodMoon && !Cycle.IsNight)
+            EndBloodMoon();
+
+        WeatherTimer += seconds;
+        if (WeatherTimer >= _nextWeatherInterval)
+        {
+            WeatherTimer = 0f;
+            _nextWeatherInterval = (float)GD.RandRange(90.0, 180.0);
+            if (IsRaining)
+                SetRain(false);
+            else if (!IsBloodMoon && !IsSlimeRain)
+                SetRain(true);
+        }
+    }
+
+    private void SpawnInvasionWave(float dt)
+    {
+        var player = MainScene?.Player;
+        var spawner = MainScene?.SpawnManager;
+        if (player == null || spawner == null || !GodotObject.IsInstanceValid(player)) return;
+        _invasionSpawnTimer -= dt;
+        if (_invasionSpawnTimer > 0f) return;
+        _invasionSpawnTimer = 1.8f;
+        string[] types = ["GoblinPeon", "GoblinThief", "GoblinWarrior", "GoblinArcher"];
+        string typeId = types[GD.RandRange(0, types.Length - 1)];
+        float angle = (float)GD.RandRange(0, Mathf.Tau);
+        float dist = (float)GD.RandRange(7f, 12f);
+        Vector3 pos = player.GlobalPosition + new Vector3(Mathf.Cos(angle) * dist, 1.0f, Mathf.Sin(angle) * dist);
+        spawner.SpawnMinion(typeId, pos);
+        InvasionEnemiesSpawned++;
+    }
+
     public override void _Process(double delta)
     {
         float dt = (float)delta;
         var player = MainScene?.Player;
         if (player == null || !GodotObject.IsInstanceValid(player)) return;
 
+        if (AutoWeatherEnabled)
+            AdvanceWeatherClock(dt);
+
         if (IsBloodMoon && Cycle != null && !Cycle.IsNight)
             EndBloodMoon();
+
+        if (!string.IsNullOrEmpty(ActiveInvasion))
+            SpawnInvasionWave(dt);
 
         if (IsRaining)
         {

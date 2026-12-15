@@ -99,7 +99,16 @@ public partial class DroppedItem : RigidBody3D
 
         // Auto-despawn
         if (_age >= DespawnTime)
+        {
+            NotifyNetworkRemoved();
             QueueFree();
+        }
+    }
+
+    private void NotifyNetworkRemoved()
+    {
+        if (GetTree()?.CurrentScene is Main main)
+            main.Network?.NotifyDropRemoved(this);
     }
 
     private void TryPickup()
@@ -109,6 +118,7 @@ public partial class DroppedItem : RigidBody3D
         int leftover = Target.Inventory.AddItem(ItemId, Amount);
         if (leftover <= 0)
         {
+            NotifyNetworkRemoved();
             QueueFree();
         }
         else

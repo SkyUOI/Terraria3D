@@ -77,17 +77,17 @@ public partial class MainGameUi
 
         _trashSlot = CreateSlotWidget("TrashSlot", new Vector2(448, 258), SlotSize, "Inventory_Back7");
         _trashSlot.Ghost = LocalAssets.Image("Trash");
-        _trashSlot.EmptyHint = Local("垃圾桶", "Trash Can");
+        _trashSlot.EmptyHint = Tr("Main.Terraria3D.UI.TrashCan");
         _trashSlot.Root.GuiInput += OnTrashSlotInput;
         _expandedExtrasLayer.AddChild(_trashSlot.Root);
 
         _quickTools = Layer(_expandedExtrasLayer, "InventoryTools", 498, 244);
         var stack = ImageAction(_quickTools, "QuickStack", LocalAssets.Image("UI/ChestStack_0"), 0, 0,
             QuickStackNearby, LocalAssets.Image("UI/ChestStack_1"));
-        Hint(stack, () => Local("快速堆叠至附近的箱子", "Quick Stack to Nearby Chests"));
+        Hint(stack, () => Tr("Main.Terraria3D.UI.QuickStackNearby"));
         var sort = ImageAction(_quickTools, "SortInventory", LocalAssets.Image("UI/Sort_0"), 36, 0,
             () => { Player.Inventory.SortStorage(); RefreshAllHud(); }, LocalAssets.Image("UI/Sort_1"));
-        Hint(sort, () => Local("整理物品栏", "Sort Inventory"));
+        Hint(sort, () => Tr("Main.GameUI.SortInventory"));
         TextureButton hotbarLock = null!;
         hotbarLock = ImageAction(_expandedExtrasLayer, "HotbarLock", Frame("Lock_1", 2, 1, 0), 1, 22, ToggleLock);
         void ToggleLock()
@@ -190,16 +190,22 @@ public partial class MainGameUi
         if (data is { Damage: > 0 })
         {
             int dmg = Math.Max(1, Mathf.RoundToInt(data.Damage * (prefix?.DamageMult ?? 1f)));
-            text.Add($"{dmg} " + Local("伤害", "damage"));
+            text.Add($"{dmg} " + Tr("Main.Terraria3D.UI.Damage"));
         }
         if (data is { Defense: > 0 }) text.Add($"{data.Defense} " + Ui(10));
         if (prefix is { DefenseBonus: > 0 }) text.Add($"+{prefix.DefenseBonus} " + Ui(10));
-        if (data?.Category == ItemCategory.Accessory) text.Add(Local("可装备", "Equippable"));
+        if (data?.Category == ItemCategory.Accessory) text.Add(Tr("Main.Terraria3D.UI.Equippable"));
         string key = $"Items.ItemTooltip.{stack.ItemId}";
         string description = Tr(key);
-        if (description != key && !description.Contains('{')) text.Add(description);
+        if (description == key)
+        {
+            string customKey = $"Main.Terraria3D.ItemTooltip.{stack.ItemId}";
+            string custom = Tr(customKey);
+            description = custom == customKey ? string.Empty : custom;
+        }
+        if (!string.IsNullOrEmpty(description) && !description.Contains('{')) text.Add(description);
         if (slot.Note.Length > 0) text.Add(slot.Note);
-        else if (ShopOpen && Trade.SellPrice(stack) > 0) text.Add(Local("出售价格 ", "Sell price ") + Money(Trade.SellPrice(stack)));
+        else if (ShopOpen && Trade.SellPrice(stack) > 0) text.Add(string.Format(Tr("Main.Terraria3D.UI.SellPrice"), Money(Trade.SellPrice(stack))));
         return string.Join("\n", text);
     }
 
@@ -317,6 +323,7 @@ public partial class MainGameUi
             }
             RefreshShop();
             RefreshCraftingStrip();
+            if (ReforgeOpen) RefreshReforge();
         }
         else AnimateHotbar(0);
         _cursorVisual.Visible = PlayerInventoryOpen && !_cursorItem.IsEmpty;

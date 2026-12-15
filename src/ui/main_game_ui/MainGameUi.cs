@@ -130,7 +130,7 @@ public partial class MainGameUi : Control
         _chestTitleLabel = new Label
         {
             Position = new Vector2(0f, -20f),
-            Text = "宝箱",
+            Text = Tr("Main.Terraria3D.Chest.Default"),
             MouseFilter = MouseFilterEnum.Ignore,
         };
         TerrariaUiKit.StyleLabel(_chestTitleLabel, 15, TerrariaUiKit.HoverGold, outline: 2);
@@ -158,15 +158,15 @@ public partial class MainGameUi : Control
             Size = new Vector2(106f, 168f),
         };
         actions.AddThemeConstantOverride("separation", 6);
-        actions.AddChild(CreateChestActionBtn("全部拿取", () =>
+        actions.AddChild(CreateChestActionBtn(Tr("Main.Terraria3D.Chest.LootAll"), () =>
         {
             if (_openChest != null && Player != null) { _openChest.LootAll(Player.Inventory); RefreshAllHud(); }
         }));
-        actions.AddChild(CreateChestActionBtn("全部存入", () =>
+        actions.AddChild(CreateChestActionBtn(Tr("Main.Terraria3D.Chest.DepositAll"), () =>
         {
             if (_openChest != null && Player != null) { _openChest.DepositAll(Player.Inventory); RefreshAllHud(); }
         }));
-        actions.AddChild(CreateChestActionBtn("快速堆叠", () =>
+        actions.AddChild(CreateChestActionBtn(Tr("Main.Terraria3D.Chest.QuickStack"), () =>
         {
             if (_openChest != null && Player != null) { _openChest.QuickStack(Player.Inventory); RefreshAllHud(); }
         }));
@@ -225,6 +225,7 @@ public partial class MainGameUi : Control
         else if (_bestiary.Visible || _emotes.Visible) CloseUtilities();
         else if (_minimap.FullscreenOpen) ToggleMap();
         else if (_recipePanel.Visible && !_guideSearch) ToggleRecipePanel();
+        else if (ReforgeOpen) CloseConversation();
         else if (IsTalking) CloseConversation();
         else TogglePlayerInventory();
     }
@@ -233,7 +234,7 @@ public partial class MainGameUi : Control
     {
         if (IsTalking) EndConversation();
         _openChest = chest;
-        _chestTitleLabel.Text = chest.ChestName;
+        _chestTitleLabel.Text = chest.DisplayName;
         SetPlayerInventoryOpen(true);
     }
 
@@ -315,7 +316,7 @@ public partial class MainGameUi : Control
             _cursorItem = new ItemStack(stack.ItemId!, _cursorItem.Amount + 1);
             if (--stack.Amount == 0) items[index] = ItemStack.Empty;
         }
-        else if (!stack.IsEmpty && stack.ItemId == _cursorItem.ItemId) stack.Merge(_cursorItem);
+        else if (!stack.IsEmpty && stack.ItemId == _cursorItem.ItemId && stack.PrefixId == _cursorItem.PrefixId) stack.Merge(_cursorItem);
         else (items[index], _cursorItem) = (_cursorItem, stack);
     }
 
@@ -326,8 +327,8 @@ public partial class MainGameUi : Control
         var stack = _openChest.Slots[idx];
         if (mouse.ShiftPressed && !stack.IsEmpty)
         {
-            int left = Player.Inventory.AddItem(stack.ItemId!, stack.Amount);
-            _openChest.Slots[idx] = left == 0 ? ItemStack.Empty : new ItemStack(stack.ItemId!, left);
+            int left = Player.Inventory.AddItem(stack.ItemId!, stack.Amount, stack.PrefixId);
+            _openChest.Slots[idx] = left == 0 ? ItemStack.Empty : new ItemStack(stack.ItemId!, left, stack.PrefixId);
         }
         else Exchange(_openChest.Slots, idx, mouse.ButtonIndex == MouseButton.Right);
         FinishSlotInput();
@@ -347,8 +348,8 @@ public partial class MainGameUi : Control
         }
         else if (mouse.ShiftPressed && !stack.IsEmpty && _openChest != null)
         {
-            int left = _openChest.AddItem(stack.ItemId!, stack.Amount);
-            main[index] = left == 0 ? ItemStack.Empty : new ItemStack(stack.ItemId!, left);
+            int left = _openChest.AddItem(stack.ItemId!, stack.Amount, stack.PrefixId);
+            main[index] = left == 0 ? ItemStack.Empty : new ItemStack(stack.ItemId!, left, stack.PrefixId);
         }
         else if (right && _cursorItem.IsEmpty && stack.Type?.Category == ItemCategory.Armor)
             Player.EquipSelectedArmor(stack.ItemId!);
@@ -399,7 +400,7 @@ public partial class MainGameUi : Control
         if (ev is InputEventMouseButton { ButtonIndex: MouseButton.Right })
         {
             if (current.IsEmpty || !Player.Inventory.CanAdd(current.ItemId!, current.Amount)) return;
-            Player.Inventory.AddItem(current.ItemId!, current.Amount);
+            Player.Inventory.AddItem(current.ItemId!, current.Amount, current.PrefixId);
             SetEquipSlot(eq, row, isVanity, ItemStack.Empty);
         }
         else

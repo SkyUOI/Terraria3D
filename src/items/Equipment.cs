@@ -60,17 +60,20 @@ public class Equipment
     /// <summary>Total defense from all equipped armor and accessories.</summary>
     public int TotalDefense => ComputeDefense();
 
-    /// <summary>Cumulative damage bonus from equipment.</summary>
-    public float TotalDamageBonus => ComputeBonus(i => i.DamageBonus);
+    /// <summary>Cumulative damage bonus from equipment (including Menacing-style prefixes).</summary>
+    public float TotalDamageBonus => ComputeBonus(i => i.DamageBonus) +
+        SumAccessoryPrefix(info => info.DamageMult - 1f);
 
-    /// <summary>Cumulative speed bonus from equipment.</summary>
-    public float TotalSpeedBonus => ComputeBonus(i => i.SpeedBonus);
+    /// <summary>Cumulative speed bonus from equipment (including Quick-style prefixes).</summary>
+    public float TotalSpeedBonus => ComputeBonus(i => i.SpeedBonus) +
+        SumAccessoryPrefix(info => info.SpeedBonus);
 
     /// <summary>Extra health from equipment.</summary>
     public int TotalHealthBonus => ComputeBonus(i => i.HealthBonus);
 
-    /// <summary>Extra mana from equipment.</summary>
-    public int TotalManaBonus => ComputeBonus(i => i.ManaBonus);
+    /// <summary>Extra mana from equipment (including Arcane-style prefixes).</summary>
+    public int TotalManaBonus => ComputeBonus(i => i.ManaBonus) +
+        (int)SumAccessoryPrefix(info => info.ManaBonus);
 
     /// <summary>Whether the player currently has a specific accessory equipped.</summary>
     public bool HasAccessory(string itemId) =>
@@ -110,6 +113,18 @@ public class Equipment
         }
         defense += SetDefenseBonus;
         return defense;
+    }
+
+    private float SumAccessoryPrefix(Func<PrefixInfo, float> selector)
+    {
+        float total = 0f;
+        foreach (var acc in Accessories)
+        {
+            if (acc == null || acc.IsEmpty || acc.PrefixId <= 0) continue;
+            var info = ItemPrefix.Get(acc.PrefixId);
+            if (info != null) total += selector(info);
+        }
+        return total;
     }
 
     private int ComputeBonus(Func<ItemType, int> selector)

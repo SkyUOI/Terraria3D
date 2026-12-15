@@ -70,7 +70,11 @@ public partial class Player : CharacterBody3D, IDamageable
     private OmniLight3D? _handTorchLight;
     private string _lastHeldItemId = string.Empty;
     private float _swingTimer;
+    private float _swingDuration = SwingDuration;
     private const float SwingDuration = 0.22f;
+    private float _useCooldown;
+    public float UseCooldownRemaining => _useCooldown;
+    public float LastSwingDuration => _swingDuration;
     private float _walkAnimClock;
     private int _lastWalkFrame = -1;
     private bool _canDoubleJump;
@@ -130,18 +134,26 @@ public partial class Player : CharacterBody3D, IDamageable
             ToggleMount();
             return;
         }
+        float prefixMult = ItemPrefix.Get(selected.PrefixId)?.DamageMult ?? 1f;
+        float prefixSpeed = ItemPrefix.Get(selected.PrefixId)?.SpeedBonus ?? 0f;
+        int scaledDamage = Math.Max(1, Mathf.RoundToInt(type.Damage * prefixMult * (1f + Equipment.TotalDamageBonus)));
+
         if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff")
         {
-            SpawnPlayerMinion(selected.ItemId, type.Damage);
+            SpawnPlayerMinion(selected.ItemId, scaledDamage);
+            return;
+        }
+        if (selected.ItemId is "EmptyBucket" or "WaterBucket" or "LavaBucket" or "HoneyBucket")
+        {
+            UseBucket(selected);
             return;
         }
 
-        float prefixMult = ItemPrefix.Get(selected.PrefixId)?.DamageMult ?? 1f;
-        int scaledDamage = Math.Max(1, Mathf.RoundToInt(type.Damage * prefixMult));
-
         if (type.Category == ItemCategory.Weapon || type.Category == ItemCategory.Tool)
         {
-            _swingTimer = SwingDuration;
+            _swingDuration = SwingDuration / Math.Max(0.25f, 1f + prefixSpeed);
+            _swingTimer = _swingDuration;
+            _useCooldown = Math.Max(0.12f, 0.28f / Math.Max(0.25f, 1f + prefixSpeed));
 
             // Ranged Bows: consume an arrow from Ammo slots first, then main inventory
             if (selected.ItemId != null && selected.ItemId.Contains("Bow", StringComparison.OrdinalIgnoreCase))
@@ -209,6 +221,16 @@ public partial class Player : CharacterBody3D, IDamageable
 
             if (!hitEntity && type.Category == ItemCategory.Tool)
             {
+                if (selected.ItemId is "WoodenHammer" or "Pwnhammer")
+                {
+                    var wallHit = RaycastTerrain();
+                    if (wallHit != null && _main?.Walls != null &&
+                        _main.Walls.RemoveWall(wallHit.Position, wallHit.PreviousPosition - wallHit.Position))
+                    {
+                        SoundManager.Play("Dig_1", -5f);
+                        return;
+                    }
+                }
                 bool isAxe = selected.ItemId != null && selected.ItemId.Contains("Axe", StringComparison.OrdinalIgnoreCase);
                 TryMineOrChop(isAxe);
             }
@@ -323,7 +345,7 @@ public partial class Player : CharacterBody3D, IDamageable
         }
     }
 
-    private VoxelRaycastResult? RaycastTerrain(float maxBlocks = 10f)
+    private VoxelRaycastResult? RaycastTerrain(float maxBlocks = 36f)
     {
         if (_main?.Terrain == null || _camera3D == null) return null;
         var tool = _main.Terrain.GetVoxelTool();
@@ -368,6 +390,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
         tool.SetVoxel(voxelPos, 0);
         _main.Persistence?.RecordVoxelEdit(voxelPos, 0);
+        _main.Network?.NotifyLocalVoxelEdit(voxelPos, 0);
         string? dropId = Blocks.DropItemId(blockId);
         if (!string.IsNullOrEmpty(dropId))
             Inventory.AddItem(dropId, 1);
@@ -398,6 +421,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
         tool.SetVoxel(voxelPos, 0);
         _main.Persistence?.RecordVoxelEdit(voxelPos, 0);
+        _main.Network?.NotifyLocalVoxelEdit(voxelPos, 0);
         string? dropId = Blocks.DropItemId(blockId);
         if (!string.IsNullOrEmpty(dropId))
             Inventory.AddItem(dropId, 1);
@@ -424,6 +448,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
             tool.SetVoxel(pos, 0);
             _main?.Persistence?.RecordVoxelEdit(pos, 0);
+            _main?.Network?.NotifyLocalVoxelEdit(pos, 0);
             if (id == trunkModel) woodDropped++;
 
             // Propagate upward and sideways (never below the cut point, matching Terraria)
@@ -450,6 +475,77 @@ public partial class Player : CharacterBody3D, IDamageable
         if (woodDropped > 0)
             Inventory.AddItem("Wood", woodDropped);
         return woodDropped > 0;
+    }
+
+    private void UseBucket(ItemStack selected)
+    {
+        if (_main?.FluidSystem == null || _main.Terrain == null || _camera3D == null || string.IsNullOrEmpty(selected.ItemId))
+            return;
+
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        if (selected.ItemId == "EmptyBucket")
+        {
+            for (float d = 0.8f; d <= 6.5f; d += 0.35f)
+            {
+                Vector3 probe = _camera3D.GlobalPosition + forward * d;
+                FluidType fluid = _main.FluidSystem.GetFluidAt(probe);
+                string? filled = fluid switch
+                {
+                    FluidType.Water => "WaterBucket",
+                    FluidType.Lava => "LavaBucket",
+                    FluidType.Honey => "HoneyBucket",
+                    _ => null,
+                };
+                if (filled == null) continue;
+                _main.FluidSystem.ConsumeSimulationAt(probe);
+                selected.ItemId = filled;
+                SoundManager.PlaySplash();
+                return;
+            }
+            return;
+        }
+
+        FluidType pourType = selected.ItemId switch
+        {
+            "LavaBucket" => FluidType.Lava,
+            "HoneyBucket" => FluidType.Honey,
+            _ => FluidType.Water,
+        };
+
+        Vector3? worldCenter = null;
+        var hit = RaycastTerrain(36f);
+        if (hit != null)
+        {
+            Vector3I preferred = hit.PreviousPosition;
+            if (_main.GetVoxelModel(preferred) != 0)
+                preferred = hit.Position + Vector3I.Up;
+            if (_main.GetVoxelModel(preferred) == 0)
+                worldCenter = _main.Terrain.ToGlobal((Vector3)preferred + Vector3.One * 0.5f);
+        }
+        if (worldCenter == null)
+        {
+            Vector3 probe = _camera3D.GlobalPosition + forward * 2.5f;
+            if (_main.GetVoxelModel(FluidSystem.WorldToCell(probe)) == 0)
+                worldCenter = probe;
+        }
+        if (worldCenter == null) return;
+
+        if (_main.FluidSystem.AddSimulationSource(worldCenter.Value, pourType, FluidSystem.MaxCellLevel))
+        {
+            selected.ItemId = "EmptyBucket";
+            SoundManager.PlaySplash();
+        }
+    }
+
+    /// <summary>Hammer the background wall mounted on a specific solid voxel face.</summary>
+    public bool RemoveWallWithHammer(Vector3I solidCell, Vector3I normal)
+    {
+        if (_main?.Walls == null) return false;
+        var selected = Inventory.SelectedItem;
+        if (selected?.ItemId is not ("WoodenHammer" or "Pwnhammer")) return false;
+        bool removed = _main.Walls.RemoveWall(solidCell, normal);
+        if (removed) SoundManager.Play("Dig_1", -5f);
+        return removed;
     }
 
     public bool BlockSwap { get; set; }
@@ -483,6 +579,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (held.Amount > 1 && !Inventory.CanAdd(drop)) return false;
         tool.SetVoxel(voxel, (ulong)model);
         _main.Persistence.RecordVoxelEdit(voxel, model);
+        _main.Network?.NotifyLocalVoxelEdit(voxel, model);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         Inventory.AddItem(drop, 1);
         return true;
@@ -553,6 +650,19 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         }
 
+        // Special case: Background Walls mounted on the air-facing side of solid voxels.
+        if (selected.ItemId is "WoodWall" or "StoneWall" && _main.Walls != null)
+        {
+            var wallHit = RaycastTerrain(36f);
+            if (wallHit == null) return false;
+            Vector3I wallNormal = wallHit.PreviousPosition - wallHit.Position;
+            if (!_main.Walls.PlaceWallFromHit(wallHit.Position, wallHit.PreviousPosition, selected.ItemId))
+                return false;
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            SoundManager.Play("Dig_0", -5f);
+            return true;
+        }
+
         // Special case: Housing Furniture (Table, Chair, Door, Platform)
         if (selected.ItemId is "WoodenTable" or "WoodenChair" or "WoodenDoor" or "WoodPlatform")
         {
@@ -587,6 +697,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
         tool.SetVoxel(voxelPos, (ulong)modelId);
         _main.Persistence?.RecordVoxelEdit(voxelPos, modelId);
+        _main.Network?.NotifyLocalVoxelEdit(voxelPos, modelId);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         return true;
     }
@@ -749,22 +860,32 @@ public partial class Player : CharacterBody3D, IDamageable
     }
 
     /// <summary>Classic Terraria Goblin Tinkerer Reforge: spends 50 copper and rolls a new prefix on the selected item.</summary>
-    public int ReforgeSelectedItem(bool requireCoins = true)
-    {
-        var stack = Inventory.SelectedItem;
-        if (stack == null || stack.IsEmpty || stack.Type == null) return 0;
-        var cat = stack.Type.Category;
-        if (cat is not (ItemCategory.Weapon or ItemCategory.Tool or ItemCategory.Accessory)) return 0;
-        if (requireCoins && !Inventory.SpendCopperValue(50)) return 0;
+    public int ReforgeSelectedItem(bool requireCoins = true) =>
+        ReforgeStack(Inventory.SelectedItem, requireCoins);
 
-        int next = ItemPrefix.RollRandom(cat);
-        if (next == stack.PrefixId) next = ItemPrefix.RollRandom(cat);
+    /// <summary>Reforge an arbitrary weapon/tool/accessory stack (used by the Goblin Tinkerer UI).</summary>
+    public int ReforgeStack(ItemStack? stack, bool requireCoins = true)
+    {
+        if (stack == null || stack.IsEmpty || stack.Type == null) return 0;
+        var type = stack.Type;
+        if (!ItemPrefix.CanReforge(type)) return 0;
+        var cat = type.Category;
+        if (requireCoins && !Inventory.SpendCopperValue(ItemPrefix.ReforgeCostCopper)) return 0;
+
+        int next = ItemPrefix.RollDifferent(cat, stack.PrefixId);
         stack.PrefixId = next;
         SoundManager.PlayCoins();
         return next;
     }
 
     public int GetSelectedPrefixId() => Inventory.SelectedItem?.PrefixId ?? 0;
+
+    public int GetInventoryItemPrefix(string itemId)
+    {
+        foreach (var stack in Inventory.Main)
+            if (!stack.IsEmpty && stack.ItemId == itemId) return stack.PrefixId;
+        return 0;
+    }
 
     public bool EquipAccessoryWithPrefix(string accessoryId, int prefixId)
     {
@@ -1000,7 +1121,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_swingTimer > 0f)
         {
             _swingTimer = MathF.Max(0f, _swingTimer - delta);
-            float t = 1f - (_swingTimer / SwingDuration);
+            float t = 1f - (_swingTimer / Math.Max(0.01f, _swingDuration));
             float arc = Mathf.Sin(t * Mathf.Pi);
             _heldItemMesh.Position = new Vector3(0.34f - arc * 0.14f, -0.24f - arc * 0.08f, -0.58f - arc * 0.16f);
             _heldItemMesh.RotationDegrees = new Vector3(-arc * 55f, -18f + arc * 22f, -12f + arc * 65f);
@@ -1069,7 +1190,7 @@ public partial class Player : CharacterBody3D, IDamageable
         else
             Inventory.ConsumeItem(armorId, 1);
         if (!previous.IsEmpty && !string.IsNullOrEmpty(previous.ItemId))
-            Inventory.AddItem(previous.ItemId, previous.Amount);
+            Inventory.AddItem(previous.ItemId, previous.Amount, previous.PrefixId);
         RefreshAppearance();
         return true;
     }
@@ -1100,7 +1221,7 @@ public partial class Player : CharacterBody3D, IDamageable
             Inventory.ConsumeItem(accessoryId, 1);
 
         if (!previous.IsEmpty && !string.IsNullOrEmpty(previous.ItemId))
-            Inventory.AddItem(previous.ItemId, previous.Amount);
+            Inventory.AddItem(previous.ItemId, previous.Amount, previous.PrefixId);
         return true;
     }
 
@@ -1131,6 +1252,7 @@ public partial class Player : CharacterBody3D, IDamageable
         float dt = (float)delta;
         if (Enable) SessionSeconds += delta;
         Buffs.Process(delta, this);
+        if (_useCooldown > 0f) _useCooldown = Math.Max(0f, _useCooldown - dt);
         if (_invincibilityTimer > 0)
             _invincibilityTimer -= dt;
 
@@ -1215,7 +1337,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 GetViewport().SetInputAsHandled();
                 return;
             }
-            if (mouseButton.ButtonIndex == MouseButton.Left && !_mainGameUi.PointInUi(point))
+            if (mouseButton.ButtonIndex == MouseButton.Left && !_mainGameUi.PointInUi(point) && _useCooldown <= 0f)
             {
                 _main.MouseInGame();
                 PerformAttack();

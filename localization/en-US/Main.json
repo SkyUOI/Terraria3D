@@ -3792,5 +3792,279 @@
 		"Forums": "Forums",
 		"Merch": "Store",
 		"Wiki": "Wiki"
+	},
+"Terraria3D": {
+		"Chest": {
+			"Default": "Chest",
+			"Adventure": "Adventure Chest",
+			"Skyware": "Skyware Chest",
+			"Dungeon": "Dungeon Chest",
+			"JungleTemple": "Jungle Temple Chest",
+			"Shadow": "Shadow Chest",
+			"Crimson": "Crimson Chest",
+			"LootAll": "Loot All",
+			"DepositAll": "Deposit All",
+			"QuickStack": "Quick Stack"
+		},
+		"UI": {
+			"Bestiary": "Bestiary",
+			"Life": "Life",
+			"ContactDamage": "Contact damage",
+			"Emotes": "Emotes",
+			"Damage": "Damage",
+			"Equippable": "Equippable",
+			"SellPrice": "Sell price {0}",
+			"TrashCan": "Trash Can",
+			"QuickStackNearby": "Quick Stack to Nearby Chests",
+			"SearchName": "Name",
+			"Credits": "Terraria 3D\n\nBuilt with Godot 4.8 (.NET) + Voxel Tools + Blender\nA tribute to the classic Terraria by Re-Logic\n\nFeatures: voxel world, fluids, wiring, summoner/magic/ranged/melee,\nBoss progression (Eye of Cthulhu -> Eater of Worlds -> Skeletron -> Wall of Flesh -> Moon Lord),\nJourney mode, multiplayer framework and mod support.",
+			"UnlockedCount": "Unlocked: {0} / {1}",
+			"CategoryFormat": "-- {0} --"
+		},
+		"Craft": {
+			"ByHand": "By hand",
+			"UseOpenChest": "Use materials from open chest",
+			"InventoryOnly": "Use inventory materials only"
+		},
+		"Shop": {
+			"BuyPrice": "Buy price {0}"
+		},
+		"Goblin": {
+			"ReforgeIntro": "Want a new modifier on your weapons, tools or accessories? Reforging costs 50 copper.",
+			"HousingGood": "This housing is suitable! I have a home here.",
+			"NotEnoughMoney": "You don't have enough money."
+		},
+		"Reforge": {
+			"Title": "Goblin Tinkerer · Reforge",
+			"PlaceItemHint": "Place a weapon, tool or accessory",
+			"Empty": "(empty)",
+			"Status": {
+				"PlaceItem": "Place an item first",
+				"InvalidItem": "Only weapons, tools and accessories",
+				"NoCopper": "Not enough copper (50 needed)",
+				"Failed": "Reforge failed",
+				"Success": "Reforged!"
+			},
+			"Damage": "Damage",
+			"Speed": "Speed",
+			"Defense": "Defense",
+			"Mana": "Mana",
+			"Cost": "Cost",
+			"Held": "Held"
+		},
+		"Journey": {
+			"Title": "Journey Powers",
+			"Status": "Godmode: {0}  |  Time Frozen: {1}  |  Researched: {2}",
+			"Dawn": "Dawn",
+			"Noon": "Noon",
+			"Dusk": "Dusk",
+			"Midnight": "Midnight",
+			"FreezeTime": "Freeze Time",
+			"ClearWeather": "Clear Weather",
+			"Rain": "Rain",
+			"BloodMoon": "Blood Moon",
+			"SlimeRain": "Slime Rain",
+			"Godmode": "Toggle Godmode",
+			"Research": "Research Held Item",
+			"Duplicate": "Duplicate Researched Item",
+			"Close": "Close (J)"
+		},
+		"Settings": {
+			"Zoom": "Zoom",
+			"UiScale": "UI Scale",
+			"Autosave": "Autosave",
+			"ThirdPerson": "Third Person",
+			"FirstPerson": "First Person",
+			"ItemTooltips": "Item Tooltips",
+			"BossHealthText": "Boss Health Text",
+			"DamageNumbers": "Damage Numbers",
+			"Minimap": "Minimap",
+			"OverlayMap": "Overlay Map",
+			"MapOff": "Map Off",
+			"Fullscreen": "Fullscreen",
+			"VSync": "VSync",
+			"Parallax": "Parallax",
+			"Red": "Red",
+			"Green": "Green",
+			"Blue": "Blue",
+			"Crosshair": "Crosshair",
+			"Sensitivity": "Sensitivity",
+			"LanguageEnglish": "English",
+			"LanguageChinese": "Chinese (Simplified)",
+			"Controls": {
+				"Move": "W A S D   Move",
+				"Jump": "Space   Jump",
+				"UseItem": "Left Click   Use Item",
+				"Talk": "Click NPC   Talk",
+				"OpenChest": "E   Open Chest",
+				"QuickHeal": "H   Quick Heal",
+				"GrappleMount": "G   Grapple / R   Mount",
+				"Journey": "J   Journey Powers",
+				"SwitchView": "V   Switch View",
+				"Map": "M   Map",
+				"RightClick": "Right-Click Inventory   Equip/Use"
+			}
+		},
+		"MP": {
+			"Title": "Multiplayer",
+			"PendingHost": "Host selected: choose a character and world",
+			"PendingJoin": "Join {0}:{1}: choose a character and world",
+			"NoMode": "Status: no mode selected",
+			"IPPlaceholder": "Server IP",
+			"PortPlaceholder": "Port",
+			"HostButton": "Create Host",
+			"JoinButton": "Join Host",
+			"Cancelled": "Status: multiplayer cancelled",
+			"Hint": "Both sides need the same world name or seed.\nPlayer positions and block edits sync in-world.",
+			"HostFlow": "Host mode: server starts after choosing a character and world",
+			"JoinFlow": "Connecting {0}:{1}: joins after choosing a character and world",
+			"Status": {
+				"Disconnected": "Disconnected",
+				"HostFailed": "Host failed: {0}",
+				"Hosting": "Server running (port {0})",
+				"ConnectFailed": "Connection failed: {0}",
+				"Connecting": "Connecting to {0}:{1}...",
+				"HostingOnline": "Server running (port {0}, {1} online)",
+				"Connected": "Connected",
+				"ConnectionFailed": "Connection failed",
+				"ServerDisconnected": "Server disconnected"
+			},
+			"DefaultPlayer": "Player",
+			"PlayerFallback": "Player {0}",
+			"HostName": "Host"
+		},
+		"WorldCreate": {
+			"NamePlaceholder": "Enter world name...",
+			"SeedDesc": "Enter the same seed to generate an identical 3D Terraria world.",
+			"EmptyHint": "No worlds yet — click \"New\" below to create your first world",
+			"PlayTip": "Enter this world",
+			"DeleteTip": "Delete World",
+			"SeedLabel": "Seed: {0}"
+		},
+		"PlayerCreate": {
+			"ClassicDesc": "Classic characters drop money on death.",
+			"MediumcoreDesc": "Mediumcore characters drop items on death.",
+			"HardcoreDesc": "Hardcore characters have only one life and are gone forever!",
+			"NamePlaceholder": "Enter character name...",
+			"AppearanceCustom": "Customize Appearance",
+			"EmptyHint": "No characters yet — click \"New\" below to create your adventurer",
+			"Health": "{0} Life",
+			"Mana": "{0} Mana",
+			"PresetsTitle": "Outfit Presets & Random Look",
+			"Preset1": "Classic Forest Adventurer",
+			"Preset2": "Crimson Swordsman",
+			"Preset3": "Astral Mage",
+			"PresetRandom": "Random Look",
+			"HairTitle": "Choose Hairstyle (Current: #{0})",
+			"HairColor": "Hair Color",
+			"EyeColor": "Eye Color",
+			"SkinColor": "Skin Color",
+			"ShirtColor": "Shirt Color",
+			"UndershirtColor": "Undershirt Color",
+			"PantsColor": "Pants Color",
+			"ShoesColor": "Shoes Color"
+		},
+		"Mods": {
+			"Title": "Mods",
+			"Reload": "Reload Mods",
+			"NoMods": "No mods found.\n\nPlace mod folders in the Mods/ directory\nnext to the game executable.",
+			"Name": "Name: {0}",
+			"DisplayName": "Display Name: {0}",
+			"Version": "Version: {0}",
+			"Author": "Author: {0}",
+			"By": "By: {0}",
+			"Description": "Description: {0}",
+			"Homepage": "Homepage: {0}",
+			"HomepageNone": "Homepage: None",
+			"Dependencies": "Dependencies:",
+			"DependenciesNone": "Dependencies: None",
+			"Conflicts": "Conflicts with:",
+			"ErrorManifest": "Error: manifest.json not found",
+			"Bullet": "  • {0}"
+		},
+		"ItemName": {
+			"WandOfSparking": "Wand of Sparking",
+			"LeatherWhip": "Leather Whip",
+			"BandOfRegeneration": "Band of Regeneration",
+			"CloudInABottle": "Cloud in a Bottle"
+		},
+		"ItemTooltip": {
+			"Chest": "Stores up to 40 stacks of items",
+			"WoodenTable": "Flat surface for NPC housing",
+			"WoodenChair": "Comfort item for NPC housing",
+			"WoodenDoor": "Entryway for NPC housing",
+			"WoodWall": "Background wall for houses",
+			"StoneWall": "Background wall for houses",
+			"WandOfSparking": "Uses 2 mana; shoots fiery sparks",
+			"AmethystStaff": "Uses 5 mana; shoots an amethyst bolt",
+			"DiamondStaff": "Uses 8 mana; shoots a piercing diamond bolt",
+			"NightsEdge": "Forged from four dark blades",
+			"Excalibur": "Hardmode blade of hallowed light",
+			"TerraBlade": "Fires a piercing beam of pure terra energy",
+			"Meowmere": "Endgame lunar blade dropped by the Moon Lord",
+			"MoltenPickaxe": "100% pickaxe power",
+			"LeatherWhip": "Tags enemies for +6 summon damage",
+			"WoodFishingPole": "Cast into water to catch fish & crates",
+			"WoodenBow": "Uses arrows as ammo",
+			"CopperBow": "Uses arrows as ammo",
+			"IronBow": "Uses arrows as ammo",
+			"SilverBow": "Uses arrows as ammo",
+			"GoldBow": "Uses arrows as ammo",
+			"WoodHelmet": "Part of the Wood armor set",
+			"WoodBreastplate": "Part of the Wood armor set",
+			"WoodGreaves": "Part of the Wood armor set",
+			"WoodenSword": "A simple wooden blade",
+			"CopperShortsword": "A basic copper sword",
+			"CopperPickaxe": "Can mine stone and basic ores",
+			"CopperAxe": "Can chop down trees",
+			"BandOfRegeneration": "Slowly regenerates life",
+			"CloudInABottle": "Allow the holder to double jump",
+			"LesserHealingPotion": "Restores 50 health",
+			"LesserManaPotion": "Restores 50 mana",
+			"WoodenArrow": "Basic ammunition for bows"
+		},
+		"NPCName": {
+			"GoblinPeon": "Goblin Peon",
+			"GoblinThief": "Goblin Thief",
+			"GoblinWarrior": "Goblin Warrior",
+			"GoblinArcher": "Goblin Archer"
+		},
+		"Achievement": {
+			"FIRST_KILL": {
+				"Name": "First Blood",
+				"Description": "Defeat your first enemy."
+			},
+			"TIMBER": {
+				"Name": "Timber!!",
+				"Description": "Chop down your first tree."
+			},
+			"BENCHED": {
+				"Name": "Benched",
+				"Description": "Craft your first work bench."
+			},
+			"YOU_CAN_DO_IT": {
+				"Name": "You Can Do It!",
+				"Description": "Survive your first full night."
+			},
+			"EYE_ON_YOU": {
+				"Name": "Eye on You",
+				"Description": "Defeat the Eye of Cthulhu."
+			},
+			"STILL_HUNGRY": {
+				"Name": "Still Hungry",
+				"Description": "Defeat the Wall of Flesh."
+			},
+			"CHAMPION_OF_TERRARIA": {
+				"Name": "Champion of Terraria",
+				"Description": "Defeat the Moon Lord."
+			}
+		},
+		"Category": {
+			"Challenger": "Challenger",
+			"Collector": "Collector",
+			"Explorer": "Explorer",
+			"Slayer": "Slayer",
+			"General": "General"
+		}
 	}
 }

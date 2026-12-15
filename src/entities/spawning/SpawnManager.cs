@@ -76,11 +76,18 @@ public partial class SpawnManager : Node3D
 
     private void OnSpawnTimerTimeout()
     {
+        if (Main?.Network?.IsClient == true) return;
         CleanupFarEntities();
         CleanupDeadEntities();
 
-        if (_activeEntities.Count < MaxSpawns)
+        bool bloodMoon = Main?.WorldEvents?.IsBloodMoon == true;
+        int limit = MaxSpawns + (bloodMoon ? 4 : 0);
+        if (_activeEntities.Count < limit)
+        {
             AttemptSpawn();
+            if (bloodMoon && _activeEntities.Count < limit)
+                AttemptSpawn();
+        }
     }
 
     private void CleanupFarEntities()
@@ -149,6 +156,7 @@ public partial class SpawnManager : Node3D
 
     public void SpawnMinion(string typeId, Vector3 position)
     {
+        if (Main?.Network?.IsClient == true) return;
         if (_activeEntities.Count < MaxSpawns + 6)
             SpawnEntity(typeId, position);
     }
@@ -157,6 +165,8 @@ public partial class SpawnManager : Node3D
     {
         string snake = typeId.ToSnakeCase();
         string path = $"res://src/entities/enemies/{snake}.tscn";
+        if (typeId is "GoblinPeon" or "GoblinThief" or "GoblinWarrior" or "GoblinArcher" or "GoblinScout")
+            path = "res://src/entities/enemies/goblin.tscn";
         if (!ResourceLoader.Exists(path))
         {
             string npcPath = $"res://src/entities/npcs/{snake}.tscn";
@@ -178,6 +188,7 @@ public partial class SpawnManager : Node3D
 
         EntitiesContainer.AddChild(instance);
         _activeEntities.Add(instance);
+        Main?.Network?.TrackHostEntity(instance);
 
         // Hook: notify mods of entity spawn
         HookManager.Fire("OnSpawn", instance);
@@ -200,6 +211,11 @@ public partial class SpawnManager : Node3D
     {
         if (EntitiesContainer == null || Player == null)
             return null;
+        if (Main?.Network?.IsClient == true)
+        {
+            Main.Network.RequestBossSpawn(typeId);
+            return null;
+        }
 
         entities.bosses.Boss boss;
         if (typeId == "EaterOfWorlds")
@@ -274,6 +290,7 @@ public partial class SpawnManager : Node3D
 
         EntitiesContainer.AddChild(boss);
         _activeEntities.Add(boss);
+        Main?.Network?.TrackHostEntity(boss);
         HookManager.Fire("OnSpawn", boss);
         GD.Print($"[SpawnManager] Summoned Boss {typeId} at {spawnPos}");
         return boss;

@@ -50,11 +50,11 @@ public partial class MainGameUi
         }
         var toggle = ImageAction(_strip, "CraftGridToggle", LocalAssets.Image("UI/Craft_Toggle_0"), 77, 55,
             ToggleRecipePanel, LocalAssets.Image("UI/Craft_Toggle_1"));
-        Hint(toggle, () => Local("制作窗口", "Crafting Window"));
+        Hint(toggle, () => Tr("Main.GameUI.CraftingWindow"));
         _chestCraft = ImageAction(_strip, "ChestCraft", LocalAssets.Image("UI/ChestCraft_0"), 77, 94,
             () => { _useChest = !_useChest; RefreshCraftingStrip(); });
-        Hint(_chestCraft, () => _useChest ? Local("允许使用打开的宝箱中的材料", "Use materials from open chest")
-            : Local("仅使用物品栏中的材料", "Use inventory materials only"));
+        Hint(_chestCraft, () => _useChest ? Tr("Main.Terraria3D.Craft.UseOpenChest")
+            : Tr("Main.Terraria3D.Craft.InventoryOnly"));
         BuildRecipePanel();
     }
 
@@ -171,7 +171,7 @@ public partial class MainGameUi
         Caption(_recipePanel, "Title", Ui(25), 10, 0, 20);
         _search = new LineEdit
         {
-            Name = "RecipeSearch", PlaceholderText = Local("名字", "Name"), ClearButtonEnabled = true,
+            Name = "RecipeSearch", PlaceholderText = Tr("Main.Terraria3D.UI.SearchName"), ClearButtonEnabled = true,
             Position = new Vector2(86, 6), Size = new Vector2(328, 32), MaxLength = 48,
         };
         TerrariaUiKit.StyleLineEdit(_search, 16);
@@ -287,7 +287,9 @@ public partial class MainGameUi
 
     private static string IngredientsText(Recipe recipe)
     {
-        string station = recipe.RequiredStation == null ? Local("徒手", "By hand") : ItemArt.Name(recipe.RequiredStation);
+        string station = recipe.RequiredStation == null
+            ? TranslationServer.Translate("Main.Terraria3D.Craft.ByHand").ToString()
+            : ItemArt.Name(recipe.RequiredStation);
         return string.Join("  ", recipe.Ingredients.Select(i => $"{ItemArt.Name(i.ItemId)} ×{i.Amount}")) + "\n" + station;
     }
 }

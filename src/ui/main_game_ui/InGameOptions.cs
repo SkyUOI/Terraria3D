@@ -99,64 +99,67 @@ public partial class MainGameUi
                 });
                 _row += 18;
                 Heading(Tr("Main.GameUI.ZoomCategory"));
-                SliderRow("CameraZoom", Local("缩放", "Zoom"), GameSettings.CameraZoom, 0.8f, 1.5f,
+                SliderRow("CameraZoom", Tr("Main.Terraria3D.Settings.Zoom"), GameSettings.CameraZoom, 0.8f, 1.5f,
                     v => { GameSettings.CameraZoom = v; Player.ApplyZoom(); });
-                SliderRow("UiScale", Local("界面", "UI Scale"), GameSettings.UiScale, 0.7f, 1.4f,
+                SliderRow("UiScale", Tr("Main.Terraria3D.Settings.UiScale"), GameSettings.UiScale, 0.7f, 1.4f,
                     v => { GameSettings.UiScale = v; LayoutHud(); });
                 _row += 18;
                 Heading(Tr("Main.GameUI.Gameplay"));
-                ToggleRow("AutoSave", Local("自动保存", "Autosave"), () => GameSettings.AutoSave, v => GameSettings.AutoSave = v);
-                ActionRow("ToggleCamBtn", () => Player.ThirdPersonView ? Local("第三人称", "Third Person") :
-                    Local("第一人称", "First Person"), Player.ToggleCameraView);
+                ToggleRow("AutoSave", Tr("Main.Terraria3D.Settings.Autosave"), () => GameSettings.AutoSave, v => GameSettings.AutoSave = v);
+                ActionRow("ToggleCamBtn", () => Player.ThirdPersonView ? Tr("Main.Terraria3D.Settings.ThirdPerson") :
+                    Tr("Main.Terraria3D.Settings.FirstPerson"), Player.ToggleCameraView);
                 _row += 16;
                 Heading($"{Player.MainScene?.WorldName}   {Player.MainScene?.FormattedTime}");
                 break;
             case 1:
                 Heading(Menu(210));
-                ToggleRow("ShowTips", Local("物品提示", "Item Tooltips"), () => GameSettings.ShowTips, v => GameSettings.ShowTips = v);
-                ToggleRow("BossNumbers", Local("显示 Boss 生命值", "Boss Health Text"), () => GameSettings.BossNumbers, v => GameSettings.BossNumbers = v);
-                ToggleRow("ShowDamage", Local("伤害数字", "Damage Numbers"), () => GameSettings.ShowDamage, v => GameSettings.ShowDamage = v);
+                ToggleRow("ShowTips", Tr("Main.Terraria3D.Settings.ItemTooltips"), () => GameSettings.ShowTips, v => GameSettings.ShowTips = v);
+                ToggleRow("BossNumbers", Tr("Main.Terraria3D.Settings.BossHealthText"), () => GameSettings.BossNumbers, v => GameSettings.BossNumbers = v);
+                ToggleRow("ShowDamage", Tr("Main.Terraria3D.Settings.DamageNumbers"), () => GameSettings.ShowDamage, v => GameSettings.ShowDamage = v);
                 ActionRow("MapStyle", () => _minimap.MapStyle switch
                 {
-                    1 => Local("小地图", "Minimap"), 2 => Local("半透明地图", "Overlay Map"), _ => Local("关闭地图", "Map Off"),
+                    1 => Tr("Main.Terraria3D.Settings.Minimap"), 2 => Tr("Main.Terraria3D.Settings.OverlayMap"), _ => Tr("Main.Terraria3D.Settings.MapOff"),
                 }, _minimap.ToggleMinimapVisible);
                 break;
             case 2:
                 Heading(Menu(63));
-                ToggleRow("Fullscreen", Local("全屏", "Fullscreen"), () => GameSettings.Fullscreen, value =>
+                ToggleRow("Fullscreen", Tr("Main.Terraria3D.Settings.Fullscreen"), () => GameSettings.Fullscreen, value =>
                 {
                     GameSettings.Fullscreen = value;
                     if (DisplayServer.GetName() != "headless")
                         DisplayServer.WindowSetMode(value ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
                 });
-                ToggleRow("VSync", Local("垂直同步", "VSync"), () => GameSettings.VSync, v =>
+                ToggleRow("VSync", Tr("Main.Terraria3D.Settings.VSync"), () => GameSettings.VSync, v =>
                 {
                     GameSettings.VSync = v;
                     GameSettings.ApplyVSync();
                 });
-                SliderRow("Parallax", Local("视差", "Parallax"), GameSettings.ParallaxPercent / 100f, 0, 1, v =>
+                SliderRow("Parallax", Tr("Main.Terraria3D.Settings.Parallax"), GameSettings.ParallaxPercent / 100f, 0, 1, v =>
                     GameSettings.ParallaxPercent = Mathf.RoundToInt(v * 100));
                 break;
             case 3:
                 Heading(Menu(64));
-                SliderRow("Red", Local("红", "Red"), GameSettings.CursorColor.R, 0, 1, v => AdjustCursor(0, v));
-                SliderRow("Green", Local("绿", "Green"), GameSettings.CursorColor.G, 0, 1, v => AdjustCursor(1, v));
-                SliderRow("Blue", Local("蓝", "Blue"), GameSettings.CursorColor.B, 0, 1, v => AdjustCursor(2, v));
-                ToggleRow("Crosshair", Local("准星", "Crosshair"), () => GameSettings.ShowCrosshair, v => GameSettings.ShowCrosshair = v);
+                SliderRow("Red", Tr("Main.Terraria3D.Settings.Red"), GameSettings.CursorColor.R, 0, 1, v => AdjustCursor(0, v));
+                SliderRow("Green", Tr("Main.Terraria3D.Settings.Green"), GameSettings.CursorColor.G, 0, 1, v => AdjustCursor(1, v));
+                SliderRow("Blue", Tr("Main.Terraria3D.Settings.Blue"), GameSettings.CursorColor.B, 0, 1, v => AdjustCursor(2, v));
+                ToggleRow("Crosshair", Tr("Main.Terraria3D.Settings.Crosshair"), () => GameSettings.ShowCrosshair, v => GameSettings.ShowCrosshair = v);
                 break;
             case 4:
                 Heading(Menu(219));
-                SliderRow("Sensitivity", Local("灵敏度", "Sensitivity"), GameSettings.Sensitivity, 0.2f, 3, v => GameSettings.Sensitivity = v);
+                SliderRow("Sensitivity", Tr("Main.Terraria3D.Settings.Sensitivity"), GameSettings.Sensitivity, 0.2f, 3, v => GameSettings.Sensitivity = v);
                 _row += 12;
-                Heading(Local("W A S D   移动", "W A S D   Move"));
-                Heading(Local("空格   跳跃", "Space   Jump"));
-                Heading(Local("鼠标左键   使用物品", "Left Click   Use Item"));
-                Heading(Local("点击 NPC   对话", "Click NPC   Talk"));
-                Heading(Local("E   打开宝箱", "E   Open Chest"));
+                Heading(Tr("Main.Terraria3D.Settings.Controls.Move"));
+                Heading(Tr("Main.Terraria3D.Settings.Controls.Jump"));
+                Heading(Tr("Main.Terraria3D.Settings.Controls.UseItem"));
+                Heading(Tr("Main.Terraria3D.Settings.Controls.Talk"));
+                Heading(Tr("Main.Terraria3D.Settings.Controls.OpenChest"));
                 Heading("Esc   " + Ui(4));
-                Heading(Local("H   快速治疗", "H   Quick Heal"));
-                Heading(Local("V   切换视角", "V   Switch View"));
-                Heading(Local("M   地图", "M   Map"));
+                Heading(Tr("Main.Terraria3D.Settings.Controls.QuickHeal"));
+                Heading(Tr("Main.Terraria3D.Settings.Controls.GrappleMount"));
+                Heading(Tr("Main.Terraria3D.Settings.Controls.Journey"));
+                Heading(Tr("Main.Terraria3D.Settings.Controls.SwitchView"));
+                Heading(Tr("Main.Terraria3D.Settings.Controls.Map"));
+                Heading(Tr("Main.Terraria3D.Settings.Controls.RightClick"));
                 break;
             case 5:
                 Heading($"{Menu(131)}   {AchievementManager.UnlockedCount} / {AchievementManager.TotalCount}");
@@ -170,9 +173,11 @@ public partial class MainGameUi
                 scroll.AddChild(list);
                 foreach (var (id, entry) in AchievementRegistry.Data)
                 {
-                    Caption(list, id, entry.Name, 0, 0, 17, 2,
+                    string nameKey = $"Main.Terraria3D.Achievement.{id}.Name";
+                    string descKey = $"Main.Terraria3D.Achievement.{id}.Description";
+                    Caption(list, id, Tr(nameKey) == nameKey ? entry.Name : Tr(nameKey), 0, 0, 17, 2,
                         AchievementManager.IsUnlocked(id) ? Colors.Gold : Colors.White);
-                    var description = Caption(list, id + "Description", entry.Description, 0, 0, 15, 1, new Color("b6c5ef"));
+                    var description = Caption(list, id + "Description", Tr(descKey) == descKey ? entry.Description : Tr(descKey), 0, 0, 15, 1, new Color("b6c5ef"));
                     description.AutowrapMode = TextServer.AutowrapMode.WordSmart;
                 }
                 break;
@@ -240,5 +245,5 @@ public partial class MainGameUi
     }
 
     private void ToggleRow(string name, string title, Func<bool> read, Action<bool> write) =>
-        ActionRow(name, () => title + "  " + (read() ? Local("开", "On") : Local("关", "Off")), () => write(!read()));
+        ActionRow(name, () => title + "  " + (read() ? Tr("Legacy.LegacyMenu.126") : Tr("Legacy.LegacyMenu.117")), () => write(!read()));
 }

@@ -17,6 +17,31 @@ public partial class Enemy : Entity
         // Add to "enemy" group for easy scene-wide queries
         AddToGroup("enemy");
         ApplySlimeTint();
+        ApplyGoblinSprite();
+    }
+
+    private void ApplyGoblinSprite()
+    {
+        if (!TypeId.StartsWith("Goblin", System.StringComparison.Ordinal)) return;
+        var hd = GetNodeOrNull<Hd2dSprite>("Hd2dSprite");
+        if (hd == null) return;
+        (string sprite, int frames) = TypeId switch
+        {
+            "GoblinThief" => ("NPC_27", 16),
+            "GoblinWarrior" => ("NPC_28", 16),
+            "GoblinArcher" => ("NPC_111", 21),
+            "GoblinScout" => ("NPC_73", 16),
+            _ => ("NPC_26", 16),
+        };
+        hd.SpriteName = sprite;
+        hd.TotalFrames = frames;
+        hd.IdleFrame = 0;
+        hd.WalkStartFrame = 1;
+        hd.WalkFrameCount = frames - 1;
+        hd.AnimationFps = 12f;
+        hd.PixelWorldSize = 0.041f;
+        hd.BottomOffsetY = -0.95f;
+        hd.Rebuild();
     }
 
     private float _hopTimer;

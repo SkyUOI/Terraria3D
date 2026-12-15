@@ -36,8 +36,8 @@ public class Inventory
     public void StowHeld()
     {
         if (Held.IsEmpty) return;
-        int left = AddItem(Held.ItemId!, Held.Amount);
-        Held = left > 0 ? new ItemStack(Held.ItemId!, left) : ItemStack.Empty;
+        int left = AddItem(Held.ItemId!, Held.Amount, Held.PrefixId);
+        Held = left > 0 ? new ItemStack(Held.ItemId!, left, Held.PrefixId) : ItemStack.Empty;
     }
 
     public bool CanAdd(string itemId, int amount = 1)
@@ -86,7 +86,7 @@ public class Inventory
     /// Add items to the inventory. Tries to merge into existing stacks first,
     /// then fills empty slots. Returns the number of items that couldn't fit.
     /// </summary>
-    public int AddItem(string itemId, int amount)
+    public int AddItem(string itemId, int amount, int prefixId = 0)
     {
         if (amount <= 0) return 0;
         if (!ItemRegistry.Exists(itemId)) return amount;
@@ -101,10 +101,10 @@ public class Inventory
 
         int remaining = amount;
 
-        // 1. Try merging into existing stacks of the same type
+        // 1. Try merging into existing stacks of the same type (and same modifier)
         foreach (var stack in Main)
         {
-            if (!stack.IsEmpty && stack.ItemId == itemId)
+            if (!stack.IsEmpty && stack.ItemId == itemId && stack.PrefixId == prefixId)
             {
                 int capacity = stack.MaxStack - stack.Amount;
                 int add = Math.Min(capacity, remaining);
@@ -123,6 +123,7 @@ public class Inventory
                 int add = Math.Min(maxStack, remaining);
                 stack.ItemId = itemId;
                 stack.Amount = add;
+                stack.PrefixId = prefixId;
                 remaining -= add;
                 if (remaining <= 0) return 0;
             }
@@ -152,7 +153,7 @@ public class Inventory
         var b = Main[to];
 
         // If stacks can merge, merge instead of swapping
-        if (!a.IsEmpty && !b.IsEmpty && a.ItemId == b.ItemId && b.Amount < b.MaxStack)
+        if (!a.IsEmpty && !b.IsEmpty && a.ItemId == b.ItemId && a.PrefixId == b.PrefixId && b.Amount < b.MaxStack)
         {
             b.Merge(a);
             return;

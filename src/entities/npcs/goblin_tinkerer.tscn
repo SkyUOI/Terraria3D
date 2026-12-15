@@ -1,0 +1,41 @@
+[gd_scene format=3 uid="uid://b0a4ixjqub8ix"]
+
+[ext_resource type="Script" uid="uid://dv8coc0shqoxy" path="res://src/entities/npcs/Npc.cs" id="1_xor1a"]
+[ext_resource type="Script" uid="uid://diy5d02m3xkp5" path="res://src/entities/Hd2dSprite.cs" id="2_6wl5a"]
+[ext_resource type="Script" uid="uid://b5tsstbljf5ms" path="res://src/entities/components/HealthComponent.cs" id="3_8a4p6"]
+[ext_resource type="Script" uid="uid://bus4lr5qh3cvi" path="res://src/entities/components/AiController.cs" id="4_jjlpv"]
+[ext_resource type="Script" uid="uid://cn1vdxsltxccd" path="res://src/entities/components/LootComponent.cs" id="5_ikua2"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_uy7qe"]
+radius = 0.45
+height = 1.9
+
+[node name="GoblinTinkerer" type="CharacterBody3D" unique_id=1750563140 node_paths=PackedStringArray("HitCollider", "Health", "Ai", "Loot")]
+script = ExtResource("1_xor1a")
+NpcId = "GoblinTinkerer"
+TypeId = "GoblinTinkerer"
+HitCollider = NodePath("HitCollider")
+Health = NodePath("Health")
+Ai = NodePath("Ai")
+Loot = NodePath("Loot")
+
+[node name="HitCollider" type="CollisionShape3D" parent="." unique_id=448791074]
+shape = SubResource("CapsuleShape3D_uy7qe")
+
+[node name="Hd2dSprite" type="Node3D" parent="." unique_id=1918030480]
+script = ExtResource("2_6wl5a")
+SpriteName = "NPC_107"
+TotalFrames = 25
+WalkStartFrame = 1
+WalkFrameCount = 15
+AnimationFps = 12.0
+BottomOffsetY = -0.95
+
+[node name="Health" type="Node" parent="." unique_id=1195356837]
+script = ExtResource("3_8a4p6")
+
+[node name="Ai" type="Node" parent="." unique_id=283933749]
+script = ExtResource("4_jjlpv")
+
+[node name="Loot" type="Node" parent="." unique_id=965785585]
+script = ExtResource("5_ikua2")

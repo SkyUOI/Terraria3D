@@ -140,6 +140,7 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         {
             int actualDmg = System.Math.Max(1, hpBefore - Health.CurrentHealth);
             FloatingDamageText.Spawn(GetTree()?.CurrentScene, GlobalPosition, actualDmg, isPlayerHit: false);
+            audio.SoundManager.PlayNpcHit();
             _hitFlashTimer = 0.14f;
             SetHitTint(new Color(1f, 0.38f, 0.38f));
 
@@ -207,12 +208,16 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     public virtual void OnDeath()
     {
         GD.Print($"[Entity] {TypeId} died");
+        audio.SoundManager.PlayNpcKill();
 
         // Hook: notify mods before loot drops
         modding.hooks.HookManager.Fire("OnPreKill", this);
 
         // Trigger first-kill achievement
         AchievementManager.Unlock("FIRST_KILL");
+
+        Main? mainScene = GetTree()?.CurrentScene as Main;
+        mainScene?.Network?.NotifyEntityDied(this);
 
         if (Loot != null && DroppedItemScene != null && Player != null)
         {
@@ -232,9 +237,14 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
                 var parentNode = DropParent ?? GetParent();
                 item.Position = parentNode is Node3D p3d ? p3d.ToLocal(GlobalPosition) : GlobalPosition;
                 parentNode.AddChild(item);
+                mainScene?.Network?.TrackHostDrop(item);
                 GD.Print($"[Entity] {TypeId} dropped {amount}x {itemId}");
             }
         }
+
+        // World events (Slime Rain / Goblin Invasion) listen to real enemy deaths.
+        if (!IsInGroup("boss") && mainScene != null)
+            mainScene.WorldEvents?.RecordEnemyKill(TypeId);
 
         // Hook: notify mods after death processing
         modding.hooks.HookManager.Fire("OnKill", this);

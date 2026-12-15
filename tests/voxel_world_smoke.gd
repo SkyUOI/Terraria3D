@@ -54,7 +54,102 @@ func check_world():
 			for y in 32:
 				if lod1.get_voxel(x, y, z, 0) != deep.get_voxel(x * 2, y * 2, z * 2, 0):
 					return fail("LOD sampling moved an underground feature.")
-	print("Surface, trees, ores, caves, LOD and overlapping buffers passed")
+	# Sky island terrain must exist under the skyware chest at its deterministic height.
+	var sky_top: int = current_scene.SkyIslandTopY
+	var sky = generate(Vector3i(8, sky_top - 8, -26), Vector3i(24, 16, 16))
+	if sky.get_voxel(10, 8, 8, 0) != grass:
+		return fail("Sky island top block missing at chest column.")
+	if sky.get_voxel(10, 9, 8, 0) != 0:
+		return fail("Sky island chest cell should be air above the island top.")
+	var sky_dirt = 0
+	for yy in range(0, 8):
+		if sky.get_voxel(10, yy, 8, 0) == dirt:
+			sky_dirt += 1
+	if sky_dirt < 1:
+		return fail("Sky island has no dirt subsurface.")
+	# Starter pond carve: water basin air above a solid floor, bank rim at surface, water volume registered.
+	var pond_center: Vector3 = current_scene.StarterPondWorldCenter
+	if current_scene.FluidSystem.GetFluidTypeAt(pond_center) != 1:
+		return fail("Starter pond water volume is missing at carved basin.")
+	var pond_voxel := Vector3i(14, current_scene.Terrain.to_local(pond_center).floor().y, 12)
+	var pond_gen = generate(Vector3i(4, pond_voxel.y - 4, 2), Vector3i(24, 10, 24))
+	# Interior basin cell at surface level (voxel 14, top, 12) is carved air,
+	# the solid floor is two cells below it, and the bank ring at x=10 is grass.
+	var origin_y: int = pond_voxel.y - 4
+	var local_x := 14 - 4
+	var local_z := 12 - 2
+	var local_top := (pond_voxel.y + 1) - origin_y
+	if pond_gen.get_voxel(local_x, local_top, local_z, 0) != 0:
+		return fail("Starter pond interior was not carved out.")
+	if pond_gen.get_voxel(local_x, local_top - 3, local_z, 0) == 0:
+		return fail("Starter pond floor is missing.")
+	if pond_gen.get_voxel(10 - 4, local_top, 12 - 2, 0) != grass:
+		return fail("Starter pond bank rim is not grass at surface.")
+
+	# Vanilla-inspired structures: Dungeon tower + shaft, Jungle Temple, Corruption and Crimson chasms
+	var blue_brick = library.get_model_index_from_resource_name("bluedungeonbrick")
+	var lihzahrd = library.get_model_index_from_resource_name("lihzahrdbrick")
+	var ebonstone = library.get_model_index_from_resource_name("ebonstone")
+	var crimstone = library.get_model_index_from_resource_name("crimstone")
+	var flesh = library.get_model_index_from_resource_name("fleshblock")
+
+	var dungeon_top: int = current_scene.DungeonSurfaceY
+	var dungeon = generate(Vector3i(72, dungeon_top, 52), Vector3i(17, 12, 17))
+	var dungeon_counts = count_voxels(dungeon)
+	if dungeon_counts.get(blue_brick, 0) < 20:
+		return fail("Dungeon BlueDungeonBrick tower was not generated.")
+	if dungeon.get_voxel(8, 1, 8, 0) != 0:
+		return fail("Dungeon entrance tower interior should be air.")
+	if dungeon.get_voxel(12, 1, 8, 0) != blue_brick:
+		return fail("Dungeon east wall brick missing.")
+	var shaft = generate(Vector3i(77, dungeon_top - 25, 57), Vector3i(7, 10, 7))
+	if shaft.get_voxel(3, 5, 3, 0) != 0:
+		return fail("Dungeon underground shaft interior should be air.")
+	if shaft.get_voxel(1, 5, 3, 0) == 0:
+		return fail("Dungeon underground shaft wall missing.")
+
+	var temple_top: int = current_scene.TempleSurfaceY
+	var temple = generate(Vector3i(-100, temple_top, -81), Vector3i(20, 12, 20))
+	if count_voxels(temple).get(lihzahrd, 0) < 30:
+		return fail("Jungle Temple LihzahrdBrick structure was not generated.")
+	if temple.get_voxel(-98 - (-100), 1, -70 - (-81), 0) != 0:
+		return fail("Jungle Temple entrance corridor should be air.")
+
+	var corr_top: int = current_scene.CorruptionSurfaceY
+	var corr = generate(Vector3i(132, corr_top - 12, 32), Vector3i(17, 16, 17))
+	if count_voxels(corr).get(ebonstone, 0) < 20:
+		return fail("Corruption Ebonstone chasm was not generated.")
+	if corr.get_voxel(8, 7, 8, 0) != 0:
+		return fail("Corruption chasm interior should be air.")
+
+	var crim_top: int = current_scene.CrimsonSurfaceY
+	var crim = generate(Vector3i(-149, crim_top - 12, 31), Vector3i(19, 18, 19))
+	var crim_counts = count_voxels(crim)
+	if crim_counts.get(crimstone, 0) < 10 or crim_counts.get(flesh, 0) < 10:
+		return fail("Crimson Crimstone/Flesh chasm was not generated.")
+	if crim.get_voxel(9, 7, 9, 0) != 0:
+		return fail("Crimson chasm interior should be air.")
+
+	# Structure treasure chests sit in air cells above solid structure floors and contain vanilla loot.
+	var structure_chests := {}
+	for node in get_nodes_in_group("placed_chest"):
+		if node.ChestKey in ["Dungeon", "JungleTemple", "Shadow", "Crimson"]:
+			structure_chests[node.ChestKey] = node
+	for key in ["Dungeon", "JungleTemple", "Shadow", "Crimson"]:
+		if not structure_chests.has(key):
+			return fail("Missing structure treasure chest: %s." % key)
+		var chest = structure_chests[key]
+		var vp: Vector3i = chest.VoxelPos
+		var cell = generate(vp - Vector3i(1, 1, 1), Vector3i(3, 3, 3))
+		if cell.get_voxel(1, 2, 1, 0) != 0:
+			return fail("%s chest cell is not air." % key)
+		if cell.get_voxel(1, 0, 1, 0) == 0:
+			return fail("%s chest has no solid floor beneath it." % key)
+		if chest.CountItem("GoldCoin") < 5:
+			return fail("%s chest is missing expected loot." % key)
+	if get_nodes_in_group("placed_torch").size() < 8:
+		return fail("Structure torches were not placed.")
+	print("Surface, trees, ores, caves, pond, sky island, dungeon, temple, evil chasms, structure chests, LOD and overlapping buffers passed")
 
 func generate(origin: Vector3i, size: Vector3i, lod := 0) -> VoxelBuffer:
 	var buffer := VoxelBuffer.new()

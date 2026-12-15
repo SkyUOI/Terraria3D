@@ -88,8 +88,8 @@ def extract_frame0_and_normal_map(sprite_name, frame_w, frame_h, out_prefix, str
     for y in range(frame_h):
         for x in range(frame_w):
             if mask[y][x]:
-                nd = min(1.0, dist[y][x] / max(1.0, max_d * 0.85))
-                height[y][x] = math.sqrt(max(0.0, 1.0 - (1.0 - nd) ** 2))
+                norm_dist = min(1.0, dist[y][x] / max(1.0, max_d * 0.85))
+                height[y][x] = math.sqrt(max(0.0, 1.0 - (1.0 - norm_dist) ** 2))
 
     # Save albedo frame PNG (bottom-up for Blender image)
     albedo_img = bpy.data.images.new(out_prefix + "_albedo", width=frame_w, height=frame_h, alpha=True)

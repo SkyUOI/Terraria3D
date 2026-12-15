@@ -188,8 +188,8 @@ public partial class Hd2dSprite : Node3D
         for (int x = 0; x < w; x++)
         {
             if (!mask[x, y]) continue;
-            float nd = MathF.Min(1f, dist[x, y] * invMax);
-            float oneMinus = 1f - nd;
+            float normDist = MathF.Min(1f, dist[x, y] * invMax);
+            float oneMinus = 1f - normDist;
             height[x, y] = MathF.Sqrt(MathF.Max(0f, 1f - oneMinus * oneMinus));
         }
 

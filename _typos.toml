@@ -4,7 +4,16 @@ extend-exclude = [
     "*.tscn",
     "*.import",
     "localization",
-    "*.uid"
+    "*.uid",
+    "vanilla-resource",
+    "vanilla-source",
 ]
+
+[default]
+extend-ignore-re = [
+    # Hex color literals (e.g. "ba998c", "d0dbe0")
+    '"[0-9a-fA-F]{6,8}"',
+]
+
 [default.extend-words]
 lod = "lod"

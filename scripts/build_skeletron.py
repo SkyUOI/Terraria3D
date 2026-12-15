@@ -77,8 +77,8 @@ def build_relief(src_img, frame_idx, frame_w, frame_h, obj_name, max_half_depth=
     for y in range(frame_h):
         for x in range(frame_w):
             if mask[y][x]:
-                nd = min(1.0, dist[y][x] / max(1.0, max_d * 0.88))
-                height[y][x] = math.sqrt(max(0.0, 1.0 - (1.0 - nd) ** 2))
+                norm_dist = min(1.0, dist[y][x] / max(1.0, max_d * 0.88))
+                height[y][x] = math.sqrt(max(0.0, 1.0 - (1.0 - norm_dist) ** 2))
 
     tex_img = bpy.data.images.new(obj_name + "_Tex", width=frame_w, height=frame_h, alpha=True)
     tpix = [0.0] * (frame_w * frame_h * 4)

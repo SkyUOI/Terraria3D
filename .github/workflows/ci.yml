@@ -1,19 +1,64 @@
 name: CI
 
 on:
-    push:
-        branches: ["main", "dev"]
-    pull_request:
-        branches: ["main", "dev"]
+  push:
+    branches: ["main", "dev"]
+  pull_request:
+    branches: ["main", "dev"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
-    Typos:
-        runs-on: ubuntu-latest
+  typos:
+    name: Spell Check (typos)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-        steps:
-            - name: Checkout Actions Repository
-              uses: actions/checkout@v4
-            - name: typos-action
-              uses: crate-ci/typos@master
-              with:
-                  files: .
+      - name: Run typos
+        uses: crate-ci/typos@v1.50.2
+        with:
+          files: .
+
+  python-and-repo:
+    name: Python Tests & Repo Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check Python syntax
+        run: python -m py_compile specified_godot.py scripts/*.py
+
+      - name: Run Python unit tests
+        run: python -m unittest discover -s tests -p 'test_*.py'
+
+      - name: Validate specified_godot.lock
+        run: |
+          python - <<'PY'
+          import json
+          data = json.load(open("specified_godot.lock", encoding="utf-8"))
+          for key in ("godot", "voxel"):
+              assert key in data, f"Missing '{key}' in specified_godot.lock"
+              assert data[key].get("source"), f"Missing '{key}.source'"
+              assert len(data[key].get("hash", "")) == 40, f"Invalid '{key}.hash'"
+          print("specified_godot.lock OK")
+          PY
+
+      - name: Ensure vanilla-source is not tracked
+        run: |
+          if [ -n "$(git ls-files vanilla-source)" ]; then
+            echo "::error::vanilla-source/ must never be committed to git!"
+            exit 1
+          fi

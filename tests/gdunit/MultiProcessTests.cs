@@ -57,6 +57,95 @@ public partial class MultiProcessTests
 
     [TestCase(Timeout = 90_000)]
     [RequireGodotRuntime]
+    public void TwoProcessPortalGunSync()
+    {
+        string tempDir = Path.Combine(
+            Path.GetTempPath(),
+            $"terraria3d_gdunit_portal_{Guid.NewGuid():N}"
+        );
+        string hostDir = Path.Combine(tempDir, "host");
+        string clientDir = Path.Combine(tempDir, "client");
+        Process? hostProc = null;
+        try
+        {
+            var hostPsi = ProcessTestHelper.CreateHeadlessScriptStartInfo(
+                "tests/multiplayer_portal_host.gd",
+                hostDir
+            );
+            var hostOut = new StringBuilder();
+            using var hostReady = new ManualResetEventSlim(false);
+            hostProc = new Process { StartInfo = hostPsi };
+            hostProc.OutputDataReceived += (_, e) =>
+            {
+                if (e.Data == null) return;
+                lock (hostOut) hostOut.AppendLine(e.Data);
+                if (e.Data.Contains("MP_PORTAL_HOST_READY", StringComparison.Ordinal))
+                    hostReady.Set();
+            };
+            hostProc.ErrorDataReceived += (_, e) =>
+            {
+                if (e.Data == null) return;
+                lock (hostOut) hostOut.AppendLine(e.Data);
+            };
+            hostProc.Start();
+            hostProc.BeginOutputReadLine();
+            hostProc.BeginErrorReadLine();
+
+            bool ready = hostReady.Wait(20_000);
+            AssertBool(ready)
+                .OverrideFailureMessage($"Portal host never became ready:\n{hostOut}")
+                .IsTrue();
+
+            var client = ProcessTestHelper.RunChildScript(
+                "tests/multiplayer_portal_client.gd",
+                clientDir,
+                timeoutMs: 40_000
+            );
+            bool hostExited = hostProc.WaitForExit(40_000);
+            if (!hostExited)
+            {
+                hostProc.Kill(entireProcessTree: true);
+                hostProc.WaitForExit(5_000);
+            }
+            else
+            {
+                hostProc.WaitForExit();
+            }
+            string hostLog = hostOut.ToString();
+            AssertBool(hostExited).OverrideFailureMessage($"Portal host timed out:\n{hostLog}").IsTrue();
+            AssertInt(hostProc.ExitCode).OverrideFailureMessage(hostLog).IsEqual(0);
+            AssertInt(client.ExitCode).OverrideFailureMessage(client.Output).IsEqual(0);
+            AssertBool(ProcessTestHelper.ErrorLineRegex.IsMatch(hostLog))
+                .OverrideFailureMessage($"Portal host error:\n{hostLog}")
+                .IsFalse();
+            AssertBool(ProcessTestHelper.ErrorLineRegex.IsMatch(client.Output))
+                .OverrideFailureMessage($"Portal client error:\n{client.Output}")
+                .IsFalse();
+            AssertString(hostLog).Contains("MP_PORTAL_HOST_OK");
+            AssertString(client.Output).Contains("MP_PORTAL_CLIENT_OK");
+        }
+        finally
+        {
+            if (hostProc != null)
+            {
+                try
+                {
+                    if (!hostProc.HasExited)
+                        hostProc.Kill(entireProcessTree: true);
+                }
+                catch (InvalidOperationException)
+                {
+                    // Process already exited.
+                }
+                hostProc.Dispose();
+            }
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [TestCase(Timeout = 90_000)]
+    [RequireGodotRuntime]
     public void TwoProcessMultiplayerHostAndClientSync()
     {
         string tempDir = Path.Combine(

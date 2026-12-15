@@ -172,6 +172,12 @@ public partial class Player : CharacterBody3D, IDamageable
             UseBucket(selected);
             return;
         }
+        if (selected.ItemId == "PortalGun")
+        {
+            FirePortalGun(false);
+            _useCooldown = 0.25f;
+            return;
+        }
 
         if (type.Category == ItemCategory.Weapon || type.Category == ItemCategory.Tool)
         {
@@ -207,6 +213,20 @@ public partial class Player : CharacterBody3D, IDamageable
             if (selected.ItemId != null && selected.ItemId.Contains("Bow", StringComparison.OrdinalIgnoreCase))
             {
                 if (TryFireBow(baseDamage)) SoundManager.PlayBow();
+                return;
+            }
+
+            // Lunar Flare Book: three Projectile_645 flares fall from the sky onto the aimed point,
+            // each exploding in a magic AoE when it lands.
+            if (selected.ItemId == "LunarFlareBook")
+            {
+                int flareCost = Math.Max(1, (int)(9 * ManaCostMultiplier));
+                if (_main != null && Mana >= flareCost)
+                {
+                    Mana -= flareCost;
+                    FireLunarFlares(baseDamage);
+                }
+                SoundManager.PlayMagic();
                 return;
             }
 
@@ -1220,6 +1240,61 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public void UseSelectedItem() => PerformAttack();
 
+    /// <summary>Right-click Portal Gun alternate fire: shoots a blue (form 1) portal bolt.</summary>
+    public bool UsePortalGunAlternate()
+    {
+        if (Inventory.SelectedItem?.ItemId != "PortalGun") return false;
+        bool fired = FirePortalGun(true);
+        _useCooldown = 0.25f;
+        return fired;
+    }
+
+    /// <summary>
+    /// Fires the vanilla Portal Gun bolt (projectile 601) at the voxel surface under the
+    /// camera crosshair. On arrival the bolt requests portal placement (projectile 602):
+    /// form 0 orange (left click) or form 1 blue (right click).
+    /// </summary>
+    public bool FirePortalGun(bool bluePortal)
+    {
+        if (_main?.Terrain == null || _camera3D == null) return false;
+        var hit = RaycastTerrain(24f);
+        if (hit == null) return false;
+        int model = _main.GetVoxelModel(hit.Position);
+        if (model <= 0 || !Blocks.IsSolidModel(model) || Blocks.IsCuttableModel(model)) return false;
+        Vector3I delta = hit.PreviousPosition - hit.Position;
+        if (delta.X == 0 && delta.Y == 0 && delta.Z == 0) return false;
+        Vector3 normal = PortalGate.CoerceAxisNormal(new Vector3(delta.X, delta.Y, delta.Z));
+        Vector3 faceWorld = _main.Terrain.ToGlobal(
+            (Vector3)hit.Position + Vector3.One * 0.5f + normal * 0.5f);
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        Vector3 start = _camera3D.GlobalPosition + forward * 0.85f;
+        Vector3 target = faceWorld + normal * 0.08f;
+        var bolt = new PortalBoltProjectile
+        {
+            Name = bluePortal ? "PortalBoltBlue" : "PortalBoltOrange",
+            OwnerPlayer = this,
+            StartPosition = start,
+            TargetPosition = target,
+            SupportCell = hit.Position,
+            SurfaceNormal = normal,
+            Form = bluePortal ? 1 : 0,
+        };
+        _main.AddChild(bolt);
+        bolt.GlobalPosition = start;
+        SoundManager.PlayMagic();
+        return true;
+    }
+
+    /// <summary>Called by the portal bolt on arrival; routes through host-authoritative networking.</summary>
+    public void RequestPortalPlacement(Vector3I supportCell, Vector3 normal, int form)
+    {
+        if (_main == null) return;
+        if (_main.Network != null)
+            _main.Network.RequestPortalPlacement(supportCell, normal, form);
+        else
+            PortalGate.Spawn(_main, 1, form, supportCell, normal, false);
+    }
+
     public bool FireGrapplingHook() =>
         SpecialEquip != null && SpecialEquip.TryFireHook(_camera3D, _main?.Terrain);
 
@@ -1412,6 +1487,37 @@ public partial class Player : CharacterBody3D, IDamageable
             Damage = ComputeMeleeDamage(baseDamage),
         };
         _main.AddChild(yoyo);
+    }
+
+    private void FireLunarFlares(int baseDamage)
+    {
+        if (_camera3D == null || _main == null) return;
+        var hit = RaycastTerrain(30f);
+        Vector3 target;
+        if (hit != null)
+        {
+            target = _main.Terrain.ToGlobal((Vector3)hit.Position + Vector3.One * 0.5f + Vector3.Up * 0.25f);
+        }
+        else
+        {
+            Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+            target = _camera3D.GlobalPosition + forward * 12f;
+        }
+        for (int i = 0; i < 3; i++)
+        {
+            Vector3 spread = new((GD.Randf() - 0.5f) * 3.0f, 0f, (GD.Randf() - 0.5f) * 3.0f);
+            Vector3 targetPos = target + spread;
+            Vector3 start = targetPos + Vector3.Up * (10f + i * 1.1f);
+            var flare = new LunarFlareProjectile
+            {
+                Name = "LunarFlare",
+                OwnerPlayer = this,
+                StartPosition = start,
+                TargetPosition = targetPos,
+                Damage = ComputeMagicDamage(baseDamage, RollCritical(MagicCritChance)),
+            };
+            _main.AddChild(flare);
+        }
     }
 
     private bool TryCastMagicWeapon(string itemId, int baseDamage)
@@ -2195,6 +2301,13 @@ public partial class Player : CharacterBody3D, IDamageable
                 ? GetViewport().GetVisibleRect().Size * 0.5f : mouseButton.Position;
             if (mouseButton.ButtonIndex is MouseButton.Left or MouseButton.Right && _mainGameUi.TryTalkAt(point))
             {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (mouseButton.ButtonIndex == MouseButton.Right && Inventory.SelectedItem?.ItemId == "PortalGun")
+            {
+                if (_useCooldown <= 0f)
+                    UsePortalGunAlternate();
                 GetViewport().SetInputAsHandled();
                 return;
             }

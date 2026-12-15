@@ -128,6 +128,9 @@ public partial class MultiplayerManager : Node
     }
     public int BossProjectileSpawnPacketsSent { get; private set; }
     public int BossProjectileSpawnPacketsReceived { get; private set; }
+    public int PortalPlacementRequestsReceived { get; private set; }
+    public int PortalSyncSentCount { get; private set; }
+    public int PortalSyncReceivedCount { get; private set; }
     public bool WorldInfoSynced { get; private set; }
     public int WorldResetCount { get; private set; }
     public int ServerHelloCount { get; private set; }
@@ -211,6 +214,10 @@ public partial class MultiplayerManager : Node
         ClearRemotes();
         ClearRemoteViewers();
         ClearNetworkEntityMirrors();
+        PortalGate.RemoveAll(MainScene);
+        PortalPlacementRequestsReceived = 0;
+        PortalSyncSentCount = 0;
+        PortalSyncReceivedCount = 0;
         _hostEntities.Clear();
         _hostDrops.Clear();
         _hostBossProjectiles.Clear();
@@ -374,6 +381,18 @@ public partial class MultiplayerManager : Node
                 projectile.BoltColor, projectile.Damage, projectile.Radius, projectile.LifeSeconds,
                 projectile.SpriteName, projectile.SpriteFrames, projectile.SpritePixelWorldSize,
                 projectile.SpriteFps);
+        }
+        if (GetTree() != null)
+        {
+            foreach (var node in GetTree().GetNodesInGroup("portal_gate"))
+            {
+                if (node is not PortalGate gate || !GodotObject.IsInstanceValid(gate) ||
+                    gate.IsNetworkProxy || gate.IsQueuedForDeletion())
+                    continue;
+                RpcId(peerId, "ClientApplyPortalPlaced", gate.OwnerPeerId, gate.SupportCell,
+                    gate.SurfaceNormal, gate.Form);
+                PortalSyncSentCount++;
+            }
         }
 
         if (MainScene.Player != null)
@@ -757,6 +776,93 @@ public partial class MultiplayerManager : Node
     public Vector3 GetBossProjectileProxyPosition(long netId) =>
         _bossProjectileProxies.TryGetValue(netId, out var proxy) && GodotObject.IsInstanceValid(proxy)
             ? proxy.GlobalPosition : Vector3.Zero;
+
+    // ── Portal Gun portals (projectile 602) ────────────────────────────
+
+    /// <summary>
+    /// Route a portal placement request: local in single-player, host-authoritative in
+    /// multiplayer (clients request via RPC; host spawns and broadcasts to every peer).
+    /// </summary>
+    public void RequestPortalPlacement(Vector3I supportCell, Vector3 normal, int form)
+    {
+        normal = PortalGate.CoerceAxisNormal(normal);
+        form = Mathf.Clamp(form, 0, 1);
+        if (!SessionActive)
+        {
+            PortalGate.Spawn(MainScene, 1, form, supportCell, normal, false);
+            return;
+        }
+        if (IsHosting)
+            HostPlacePortal(1, supportCell, normal, form);
+        else
+            RpcId(1, "ServerRequestPortalPlacement", supportCell, normal, form);
+    }
+
+    /// <summary>Host-authoritative placement: validates the support voxel and broadcasts the portal.</summary>
+    public PortalGate? HostPlacePortal(long ownerPeerId, Vector3I supportCell, Vector3 normal, int form)
+    {
+        if (IsClient || MainScene == null) return null;
+        int model = MainScene.GetVoxelModel(supportCell);
+        if (model <= 0 || !Blocks.IsSolidModel(model) || Blocks.IsCuttableModel(model)) return null;
+        normal = PortalGate.CoerceAxisNormal(normal);
+        form = Mathf.Clamp(form, 0, 1);
+        ownerPeerId = Math.Max(1L, ownerPeerId);
+        var gate = PortalGate.Spawn(MainScene, ownerPeerId, form, supportCell, normal, false);
+        if (gate != null && SessionActive && ConnectedPeers.Count > 1)
+        {
+            Rpc("ClientApplyPortalPlaced", ownerPeerId, supportCell, normal, form);
+            PortalSyncSentCount++;
+        }
+        return gate;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestPortalPlacement(Vector3I supportCell, Vector3 normal, int form)
+    {
+        if (!IsHosting) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 0 || sender == 1) return;
+        PortalPlacementRequestsReceived++;
+        HostPlacePortal(sender, supportCell, normal, form);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientApplyPortalPlaced(long ownerPeerId, Vector3I supportCell, Vector3 normal, int form)
+    {
+        if (IsHosting) return;
+        PortalGate.Spawn(MainScene, ownerPeerId, form, supportCell, normal, true);
+        PortalSyncReceivedCount++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientRemovePortal(long ownerPeerId, int form)
+    {
+        if (IsHosting) return;
+        var gate = PortalGate.FindPortal(MainScene, ownerPeerId, form);
+        if (gate != null) gate.QueueFree();
+    }
+
+    public void NotifyHostPortalRemoved(PortalGate gate)
+    {
+        if (!SessionActive || !IsHosting || gate == null || gate.IsNetworkProxy) return;
+        if (ConnectedPeers.Count > 1)
+            Rpc("ClientRemovePortal", gate.OwnerPeerId, gate.Form);
+    }
+
+    /// <summary>Immediately push the local player's transform after a portal teleport.</summary>
+    public void NotifyLocalPlayerTeleported()
+    {
+        if (!SessionActive || Player == null || !GodotObject.IsInstanceValid(Player)) return;
+        Vector3 pos = Player.GlobalPosition;
+        float yaw = Player.Rotation.Y;
+        if (IsHosting)
+            Rpc("ClientApplyTransform", 1L, pos, yaw);
+        else
+        {
+            RpcId(1, "ServerSubmitTransform", pos, yaw);
+            _syncTimer = 0f;
+        }
+    }
 
     // ── Server-authoritative chest mutex lock ──────────────────────────
 

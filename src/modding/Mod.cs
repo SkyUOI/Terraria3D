@@ -69,35 +69,39 @@ public abstract class Mod : IDisposable
     public virtual void Unload() { }
 
     // ── Content registration helpers (call in Load / SetupContent) ──────
+    //
+    // protected internal keeps the normal derived-mod API while letting the
+    // built-in vanilla mod's content modules (same assembly) compose these
+    // registrations without routing everything through one giant Mod class.
 
     /// <summary>Register a new item type.</summary>
-    protected void AddItem(string id, ItemType data) => Registry.RegisterItem(id, data);
+    protected internal void AddItem(string id, ItemType data) => Registry.RegisterItem(id, data);
 
     /// <summary>Register a new block type.</summary>
-    protected void AddBlock(string id, BlockInfo data) => Registry.RegisterBlock(id, data);
+    protected internal void AddBlock(string id, BlockInfo data) => Registry.RegisterBlock(id, data);
 
     /// <summary>Register a new entity type.</summary>
-    protected void AddEntity(string id, EntityType data) => Registry.RegisterEntity(id, data);
+    protected internal void AddEntity(string id, EntityType data) => Registry.RegisterEntity(id, data);
 
     /// <summary>Register a new buff type.</summary>
-    protected void AddBuff(string id, BuffData data) => Registry.RegisterBuff(id, data);
+    protected internal void AddBuff(string id, BuffData data) => Registry.RegisterBuff(id, data);
 
     /// <summary>Register a new achievement.</summary>
-    protected void AddAchievement(string id, AchievementData data) =>
+    protected internal void AddAchievement(string id, AchievementData data) =>
         Registry.RegisterAchievement(id, data);
 
     /// <summary>Register a new biome type.</summary>
-    protected void AddBiome(string id, BiomeInfo data) => Registry.RegisterBiome(id, data);
+    protected internal void AddBiome(string id, BiomeInfo data) => Registry.RegisterBiome(id, data);
 
     /// <summary>Register a spawn pool.</summary>
-    protected void AddSpawnPool(string key, SpawnPool pool) =>
+    protected internal void AddSpawnPool(string key, SpawnPool pool) =>
         Registry.RegisterSpawnPool(key, pool);
 
     /// <summary>Register a crafting recipe.</summary>
-    protected void AddRecipe(Recipe recipe) => Registry.RegisterRecipe(recipe);
+    protected internal void AddRecipe(Recipe recipe) => Registry.RegisterRecipe(recipe);
 
     /// <summary>Register loot table entries for an entity.</summary>
-    protected void AddLootTable(string entityId, LootEntry[] entries) =>
+    protected internal void AddLootTable(string entityId, LootEntry[] entries) =>
         Registry.RegisterLootTable(entityId, entries);
 
     // ── Global hook instances ───────────────────────────────────────────

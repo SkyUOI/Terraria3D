@@ -95,14 +95,14 @@ public static class BossCatalog
             BagItem: "WallOfFleshBossBag", RelicItem: "WallofFleshMasterTrophy", PetItem: "WallOfFleshGoatMountItem"),
 
         ["MoonLord"] = new BossDefinition(
-            "MoonLord", "NPC_398", 1, 0.04f, 2.4f, true,
-            BaseHealth: 25000, Defense: 30, ContactDamage: 80, MoveSpeed: 6.8f,
+            "MoonLord", "NPC_398", 5, 0.04f, 2.4f, true,
+            BaseHealth: 50000, Defense: 70, ContactDamage: 0, MoveSpeed: 6.8f,
             ExpertLifeTweak: 0.75f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 0.75f,
             BossHeadIndex: 8,
             Phases:
             [
                 new BossPhase("Phase 1 - True Eyes of Cthulhu", 1.0f, 1.0f, 1),
-                new BossPhase("Phase 2 - Moon Lord's Core Exposed", 0.5f, 1.35f, 2),
+                new BossPhase("Phase 2 - Moon Lord's Core Exposed", 0.0f, 1.0f, 1),
             ],
             BagItem: "MoonLordBossBag", RelicItem: "MoonLordMasterTrophy", PetItem: "MoonLordPetItem"),
 

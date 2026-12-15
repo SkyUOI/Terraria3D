@@ -45,6 +45,8 @@ public partial class Boss : Entity
             BossCatalog.ApplyDifficulty(this, difficulty);
         if (TypeId == "TheDestroyer")
             ScaleDestroyerSegmentDamage(difficulty);
+        if (TypeId == "MoonLord" && Health != null)
+            Health.Damaged += OnMoonLordCoreDamaged;
 
         GD.Print($"[Boss] {TypeId} spawned with {Phases.Length} phases");
     }
@@ -66,6 +68,46 @@ public partial class Boss : Entity
     private bool _cultistDragonSpawned;
     private int _cultistAttackCycle;
     private float _cultistAttackTimer;
+    private bool _moonLordDeathStarted;
+    private bool _moonLordDeathCleared;
+    private float _moonLordDeathTimer;
+
+    public const float MoonLordDeathDurationSeconds = 10f;
+    public bool MoonLordDeathStarted => _moonLordDeathStarted;
+    public bool HideBossHealthBar => TypeId == "MoonLord" && _moonLordDeathStarted;
+    public int DisplayHealthMax
+    {
+        get
+        {
+            if (Health == null) return 1;
+            if (TypeId != "MoonLord") return Health.MaxHealth;
+            int max = Health.MaxHealth;
+            foreach (var part in _parts)
+            {
+                if (part is MoonLordPart ml && (ml.IsHead || ml.IsHand) &&
+                    GodotObject.IsInstanceValid(part) && part.Health != null)
+                    max += part.Health.MaxHealth;
+            }
+            return max;
+        }
+    }
+    public int DisplayHealthCurrent
+    {
+        get
+        {
+            if (Health == null) return 0;
+            if (TypeId != "MoonLord") return Health.CurrentHealth;
+            if (_moonLordDeathStarted) return 0;
+            int current = Health.CurrentHealth;
+            foreach (var part in _parts)
+            {
+                if (part is MoonLordPart ml && (ml.IsHead || ml.IsHand) && !ml.IsDown &&
+                    GodotObject.IsInstanceValid(part) && part.Health != null)
+                    current += part.Health.CurrentHealth;
+            }
+            return current;
+        }
+    }
 
     public Hd2dSprite? MainSprite { get; set; }
     public int CreepersAlive
@@ -175,6 +217,84 @@ public partial class Boss : Entity
         GD.Print("[Boss] Golem head destroyed; body is now vulnerable and the free head continues attacking.");
     }
 
+    /// <summary>
+    /// Vanilla Moon Lord death linkage: Head (396) and Hands (397) restore full life and
+    /// become invulnerable at 0 HP, each spawning one True Eye (400). Once both hands and
+    /// the head are down, the Core (398) becomes vulnerable and enters phase 2.
+    /// </summary>
+    public void NotifyMoonLordPartDown(MoonLordPart part)
+    {
+        if (TypeId != "MoonLord" || part == null || _moonLordDeathStarted) return;
+        MainScene?.SpawnManager?.SpawnMoonLordTrueEye(this, part.GlobalPosition);
+        int downCount = 0;
+        foreach (var candidate in _parts)
+        {
+            if (candidate is MoonLordPart ml && (ml.IsHead || ml.IsHand) && ml.IsDown &&
+                GodotObject.IsInstanceValid(ml) && !ml.IsQueuedForDeletion())
+                downCount++;
+        }
+        GD.Print($"[Boss] Moon Lord part down ({downCount}/3); True Eye spawned.");
+        if (downCount >= 3 && CurrentPhaseIndex == 0)
+        {
+            DamageImmune = false;
+            EnterPhase(1);
+            SoundManager.PlayBossRoar();
+            GD.Print("[Boss] Moon Lord core exposed; phase 2 begins!");
+        }
+    }
+
+    private void OnMoonLordCoreDamaged(int damage, Vector3 knockbackDir, float knockbackForce)
+    {
+        if (TypeId != "MoonLord" || _moonLordDeathStarted || Health == null) return;
+        if (Health.CurrentHealth > 0) return;
+        // Vanilla checkDead() for NPC 398 starts a 600-tick (10 s) invulnerable death
+        // sequence: restore life, ignore damage, then kill the core after the cinematic.
+        Health.CurrentHealth = Health.MaxHealth;
+        _moonLordDeathStarted = true;
+        _moonLordDeathCleared = false;
+        _moonLordDeathTimer = 0f;
+        DamageImmune = true;
+        Velocity = Vector3.Zero;
+        foreach (var part in _parts)
+            if (part is MoonLordPart ml && GodotObject.IsInstanceValid(ml))
+                ml.OnCoreDying();
+        SoundManager.PlayBossRoar();
+        GD.Print("[Boss] Moon Lord core defeated; 600-tick death sequence started.");
+    }
+
+    private bool TickMoonLordDeath(float dt)
+    {
+        _moonLordDeathTimer += dt;
+        GlobalPosition += Vector3.Up * dt * 0.9f;
+        MainSprite?.ShowFrame((int)(_moonLordDeathTimer * 10f) % 5);
+        if (!_moonLordDeathCleared && _moonLordDeathTimer >= 1f)
+        {
+            _moonLordDeathCleared = true;
+            if (GetTree() != null)
+            {
+                foreach (Node node in GetTree().GetNodesInGroup("boss_projectile"))
+                    if (node is Node3D projectile && GodotObject.IsInstanceValid(projectile))
+                        projectile.QueueFree();
+            }
+            foreach (var part in _parts)
+                if (part is MoonLordPart { IsTrueEye: true } eye && GodotObject.IsInstanceValid(eye))
+                    eye.Dismiss();
+        }
+        if (_moonLordDeathTimer < MoonLordDeathDurationSeconds) return false;
+        _moonLordDeathStarted = false;
+        if (Health != null)
+        {
+            DamageImmune = false;
+            Health.CurrentHealth = 0;
+            Health.Kill();
+        }
+        else
+        {
+            OnDeath();
+        }
+        return true;
+    }
+
     public void NotifyCultistCloneHit(CultistClone clone)
     {
         if (clone == null) return;
@@ -278,6 +398,12 @@ public partial class Boss : Entity
     {
         float dt = (float)delta;
         EnsureComInitialized();
+        if (_moonLordDeathStarted)
+        {
+            if (TickMoonLordDeath(dt)) return;
+            base._PhysicsProcess(delta);
+            return;
+        }
         if (!IsDead && Player != null && GodotObject.IsInstanceValid(Player))
             ProcessBossSpecialBehavior(dt);
 
@@ -363,6 +489,37 @@ public partial class Boss : Entity
                 spawner.SpawnGolemFist(this, false, GlobalPosition + new Vector3(2.3f, 0.05f, 0f));
                 // Vanilla Golem's body is immune while its attached head lives.
                 if (head != null) DamageImmune = true;
+            }
+        }
+        else if (TypeId == "MoonLord")
+        {
+            var legacyModel = GetNodeOrNull<Node3D>("Model");
+            if (legacyModel != null) legacyModel.Visible = false;
+            if (HitCollider?.Shape is SphereShape3D coreShape) coreShape.Radius = 1.4f;
+
+            var coreSprite = new Hd2dSprite
+            {
+                Name = "MoonLordCoreSprite",
+                SpriteName = "NPC_398",
+                TotalFrames = 5,
+                IdleFrame = 0,
+                WalkStartFrame = 0,
+                WalkFrameCount = 0,
+                PixelWorldSize = 0.055f,
+                BottomOffsetY = -82f * 0.055f * 0.5f,
+                AlwaysAnimate = false,
+            };
+            AddChild(coreSprite);
+            MainSprite = coreSprite;
+            BodyMesh = coreSprite.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
+
+            DamageImmune = true;
+            var spawner = MainScene?.SpawnManager;
+            if (spawner != null)
+            {
+                spawner.SpawnMoonLordHand(this, false, GlobalPosition + new Vector3(-4.9f, 1.05f, 0f));
+                spawner.SpawnMoonLordHand(this, true, GlobalPosition + new Vector3(4.9f, 1.05f, 0f));
+                spawner.SpawnMoonLordHead(this, GlobalPosition + new Vector3(0f, 4.85f, 0f));
             }
         }
     }
@@ -545,23 +702,19 @@ public partial class Boss : Entity
         }
         else if (TypeId == "MoonLord")
         {
-            Vector3 hover = Player.GlobalPosition + new Vector3(Mathf.Sin(_specialTimer * 0.7f) * 5.5f, 4.6f + Mathf.Sin(_specialTimer * 1.4f) * 1.2f, Mathf.Cos(_specialTimer * 0.7f) * 5.5f);
-            Vector3 toHover = hover - GlobalPosition;
-            float hoverSpeed = MoveSpeed * (CurrentPhaseIndex > 0 ? 1.25f : 0.85f);
-            Velocity = toHover.LengthSquared() > 0.01f ? toHover.Normalized() * Mathf.Min(hoverSpeed, toHover.Length() * 2.2f) : Vector3.Zero;
-            _hazardTimer += dt;
-            float shootInterval = CurrentPhaseIndex > 0 ? 0.9f : 1.5f;
-            if (_hazardTimer >= shootInterval)
-            {
-                _hazardTimer = 0f;
-                SpawnSpreadHazard(new Color(0.4f, 0.75f, 1f), CurrentPhaseIndex > 0 ? 5 : 3, 11f, 35, 0.42f, 0.25f);
-            }
-            _hazardTimer2 += dt;
-            if (CurrentPhaseIndex > 0 && _hazardTimer2 >= 2.8f)
-            {
-                _hazardTimer2 = 0f;
-                TeleportNearPlayer(5.0f, 7.0f);
-            }
+            // NPC 398 follows the player with a +130 px vertical offset; direct 3D
+            // position smoothing lets the core hover on all axes (Entity._PhysicsProcess
+            // flattens Y velocity for flying entities).
+            Vector3 target = Player.GlobalPosition + new Vector3(0f,
+                4.2f + Mathf.Sin(_specialTimer * 1.4f) * 0.35f, 0f);
+            Vector3 delta = target - GlobalPosition;
+            if (delta.LengthSquared() > 0.01f)
+                GlobalPosition += delta.Normalized() * Mathf.Min(MoveSpeed, delta.Length() * 2.2f) * dt;
+            Velocity = Vector3.Zero;
+            if (CurrentPhaseIndex == 0)
+                MainSprite?.ShowFrame(0);
+            else
+                MainSprite?.ShowFrame(1 + (int)(_specialTimer * 8f) % 4);
         }
         else if (TypeId == "BrainOfCthulhu")
         {
@@ -948,6 +1101,7 @@ public partial class Boss : Entity
     private void CheckPhaseTransition()
     {
         if (Health == null || Phases.Length == 0) return;
+        if (TypeId == "MoonLord") return; // Phase 2 is driven by downing the Head and both Hands.
 
         float hpFraction = (float)Health.CurrentHealth / Health.MaxHealth;
 

@@ -39,21 +39,30 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
         });
 
         var (sprite, frames, pixelSize, bottomOffset) = ResolveSprite(TypeId, IsBoss);
+        var (columns, rows) = ResolveGrid(TypeId);
         var hd = new Hd2dSprite
         {
             Name = "ProxySprite",
             SpriteName = sprite,
             TotalFrames = frames,
+            SheetColumns = columns,
+            SheetRows = rows,
             IdleFrame = 0,
             WalkStartFrame = frames > 1 ? 1 : 0,
             WalkFrameCount = frames > 1 ? frames - 1 : 1,
             AnimationFps = 10f,
             PixelWorldSize = pixelSize,
             BottomOffsetY = bottomOffset,
-            AlwaysAnimate = IsBoss,
+            AlwaysAnimate = IsBoss || TypeId.StartsWith("MoonLord", System.StringComparison.Ordinal),
         };
         AddChild(hd);
     }
+
+    private static (int Columns, int Rows) ResolveGrid(string typeId) => typeId switch
+    {
+        "MoonLordHead" => (3, 3),
+        _ => (1, 0),
+    };
 
     private static (string Sprite, int Frames, float PixelSize, float BottomOffset) ResolveSprite(string typeId, bool isBoss)
     {
@@ -107,6 +116,9 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
             "GolemHeadFree" => ("NPC_249", 2, 0.026f, -1.65f),
             "GolemFistLeft" => ("NPC_247", 1, 0.026f, -0.50f),
             "GolemFistRight" => ("NPC_248", 1, 0.026f, -0.50f),
+            "MoonLordHead" => ("NPC_396", 8, 0.033f, -4.422f),
+            "MoonLordHandLeft" or "MoonLordHandRight" => ("NPC_397", 4, 0.0165f, -2.244f),
+            "MoonLordTrueEye" => ("NPC_400", 4, 0.03f, -1.8f),
             "CultistClone" => ("NPC_440", 16, 0.034f, -1.10f),
             "CultistDragon" => ("NPC_454", 3, 0.030f, -1.55f),
             "SolarSolenian" => ("NPC_419", 17, 0.030f, -1.15f),

@@ -16,6 +16,7 @@ Lightweight coordination board for multi-agent and contributor work. Keep this f
 | ID | Task | Owner / Branch | Owned Files (Do Not Overlap) | Acceptance Gate |
 | :--- | :--- | :--- | :--- | :--- |
 | ART-PYLON | IN_PROGRESS 晶塔模型 | Codex | src/PlacedPylon.cs, scripts/build_pylons.py, resources/pylons/, tests/pylon_view.gd | Blender + Vulkan |
+| COM-02 | IN_PROGRESS 月亮领主多部位 | DeepSeek | src/entities/bosses/Boss.cs, MoonLordPart.cs, BossCatalog.cs, src/entities/Hd2dSprite.cs, src/entities/spawning/SpawnManager.cs, src/net/NetworkEntityProxy.cs, src/ui/main_game_ui/BossHealthBar.cs, resources/images/NPC_396.png, NPC_397.png, NPC_400.png, scripts/prepare_assets.sh, tests/com_boss_smoke.gd, tests/endgame_and_magic_smoke.gd, tests/moon_lord_smoke.gd, tests/moon_lord_showcase.gd | build + full tests + 3-res Vulkan |
 
 ---
 
@@ -27,6 +28,7 @@ Lightweight coordination board for multi-agent and contributor work. Keep this f
 ---
 
 ## Verified Baseline on `main` (`DONE`)
+- `REF-MOD-01` Split the built-in `TerrariaMod` into a thin manifest/lifecycle class plus focused content modules under `src/content/vanilla/` (items by family, entities by faction/NPC/boss group, buffs, achievements, blocks, loot tables, biomes, spawn pools and recipes). Content modules register through the standard `Mod` API (`protected internal Add*` in `src/modding/Mod.cs`), vanilla recipes now flow through `Mod.AddRecipe`/`ContentRegistry.Recipes` and `CraftingSystem` no longer keeps a hardcoded recipe table. Added `tests/mod_content_smoke.gd` and full `scripts/test_project.sh` (`EXIT=0`), `dotnet build` 0 warnings/0 errors, `typos` 0, and verified every old `TerrariaMod` registration block was preserved 1:1 by content parity script.
 - ART-TOWN-STUDY 向导、商人、护士与第四版玩家独立同框样板。`scripts/sculpt_town.py` 离线生成模型，`tests/town_study.gd` 检查导入尺寸、镜像、三种分辨率及 Vulkan 转身。回归通过，未替换游戏内 NPC。
 - ART-AVATAR-4 独立样板默认使用 `detail4`。站姿两侧手脚与转轴共用镜像几何，正侧面远侧手脚相互遮挡。Godot 三种分辨率 Vulkan、导入顶点及颜色镜像检查通过。构建无警告，回归在平台测试退出时出现资源残留，从该项到联机测试分段重跑通过。
 - ART-AVATAR 立体人物独立样板第三版。用 `blender -b -P scripts/sculpt_avatar.py` 生成，`AVATAR_VARIANT=detail3` 运行 `tests/avatar_study.gd`。三种分辨率下已检查正面对齐、右向侧面 253 格和 Vulkan 转身预览，构建及回归通过。尚未替换游戏角色。

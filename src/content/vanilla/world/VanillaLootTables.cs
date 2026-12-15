@@ -1,0 +1,116 @@
+using Terraria3D.entities.components;
+
+namespace Terraria3D.content.vanilla.world;
+
+/// <summary>Enemy and boss loot tables.</summary>
+internal static class VanillaLootTables
+{
+    public static void Register(TerrariaMod mod)
+    {
+        mod.AddLootTable("GreenSlime",
+            [new LootEntry("Gel", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 5, 18)]);
+
+        mod.AddLootTable("BlueSlime",
+            [new LootEntry("Gel", 1.0f, 2, 5), new LootEntry("CopperCoin", 1.0f, 12, 30)]);
+
+        mod.AddLootTable("DemonEye",
+            [new LootEntry("Gel", 0.5f, 1, 2), new LootEntry("SilverCoin", 0.8f, 1, 2),
+             new LootEntry("Lens", 0.3333f, 1, 1)]);
+
+        mod.AddLootTable("EaterOfSouls",
+            [new LootEntry("RottenChunk", 0.3333f, 1, 1), new LootEntry("VileMushroom", 0.3333f, 1, 1),
+             new LootEntry("CopperCoin", 1.0f, 5, 15)]);
+        mod.AddLootTable("Crimera",
+            [new LootEntry("Vertebrae", 0.3333f, 1, 1), new LootEntry("ViciousMushroom", 0.3333f, 1, 1),
+             new LootEntry("CopperCoin", 1.0f, 5, 15)]);
+
+        mod.AddLootTable("Zombie",
+            [new LootEntry("SilverCoin", 0.7f, 1, 2), new LootEntry("CopperCoin", 1.0f, 20, 60)]);
+
+        mod.AddLootTable("GoblinPeon",
+            [new LootEntry("CopperCoin", 1.0f, 15, 40), new LootEntry("SilverCoin", 0.4f, 1, 1)]);
+        mod.AddLootTable("GoblinThief",
+            [new LootEntry("CopperCoin", 1.0f, 10, 35), new LootEntry("SilverCoin", 0.35f, 1, 1)]);
+        mod.AddLootTable("GoblinWarrior",
+            [new LootEntry("SilverCoin", 0.9f, 1, 2), new LootEntry("IronOre", 0.5f, 1, 2)]);
+        mod.AddLootTable("GoblinArcher",
+            [new LootEntry("CopperCoin", 1.0f, 20, 45), new LootEntry("WoodenArrow", 0.6f, 5, 12)]);
+
+        mod.AddLootTable("EyeOfCthulhu",
+            [new LootEntry("GoldCoin", 1.0f, 3, 5), new LootEntry("LesserHealingPotion", 1.0f, 5, 10),
+             new LootEntry("WoodenArrow", 1.0f, 20, 40), new LootEntry("EyeMask", 0.142857f, 1, 1),
+             new LootEntry("Binoculars", 0.025f, 1, 1), new LootEntry("UnholyArrow", 1.0f, 20, 50),
+             new LootEntry("DemoniteOre", 1.0f, 30, 90, "Corruption"), new LootEntry("CrimtaneOre", 1.0f, 30, 90, "Crimson"),
+             new LootEntry("CorruptSeeds", 1.0f, 1, 3, "Corruption"), new LootEntry("CrimsonSeeds", 1.0f, 1, 3, "Crimson"),
+             new LootEntry("EyeofCthulhuTrophy", 0.1f, 1, 1)]);
+
+        mod.AddLootTable("KingSlime",
+            [new LootEntry("GoldCoin", 1.0f, 1, 3), new LootEntry("Gel", 1.0f, 25, 45),
+             new LootEntry("LesserHealingPotion", 1.0f, 5, 10),
+             new LootEntry("SlimySaddle", 0.25f, 1, 1), new LootEntry("KingSlimeMask", 0.142857f, 1, 1),
+             new LootEntry("SlimeHook", 0.3333f, 1, 1), new LootEntry("SlimeGun", 0.3333f, 1, 1),
+             new LootEntry("SlimeStaff", 0.0333f, 1, 1), new LootEntry("Solidifier", 1.0f, 1, 1),
+             new LootEntry("KingSlimeTrophy", 0.1f, 1, 1)]);
+
+        mod.AddLootTable("EaterOfWorlds",
+            [new LootEntry("GoldCoin", 1.0f, 3, 6), new LootEntry("LesserHealingPotion", 1.0f, 5, 10),
+             new LootEntry("Obsidian", 1.0f, 8, 16), new LootEntry("DemoniteOre", 1.0f, 20, 60),
+             new LootEntry("ShadowScale", 1.0f, 5, 12), new LootEntry("EatersBone", 0.05f, 1, 1),
+             new LootEntry("EaterMask", 0.142857f, 1, 1), new LootEntry("EaterofWorldsTrophy", 0.1f, 1, 1)]);
+
+        mod.AddLootTable("Skeletron",
+            [new LootEntry("GoldCoin", 1.0f, 5, 8), new LootEntry("LesserHealingPotion", 1.0f, 5, 15),
+             new LootEntry("SkeletronMask", 0.142857f, 1, 1), new LootEntry("SkeletronHand", 0.142857f, 1, 1),
+             new LootEntry("BookofSkulls", 0.142857f, 1, 1), new LootEntry("SkeletronTrophy", 0.1f, 1, 1)]);
+
+        mod.AddLootTable("WallOfFlesh",
+            [new LootEntry("GoldCoin", 1.0f, 8, 12), new LootEntry("LesserHealingPotion", 1.0f, 8, 15),
+             new LootEntry("Pwnhammer", 1.0f, 1, 1), new LootEntry("FleshMask", 0.142857f, 1, 1),
+             new LootEntry("WallofFleshTrophy", 0.1f, 1, 1),
+             new LootEntry("WarriorEmblem", 0.25f, 1, 1), new LootEntry("RangerEmblem", 0.25f, 1, 1),
+             new LootEntry("SorcererEmblem", 0.25f, 1, 1), new LootEntry("SummonerEmblem", 0.25f, 1, 1),
+             new LootEntry("BreakerBlade", 0.25f, 1, 1), new LootEntry("ClockworkAssaultRifle", 0.25f, 1, 1),
+             new LootEntry("LaserRifle", 0.25f, 1, 1), new LootEntry("FireWhip", 0.25f, 1, 1),
+             new LootEntry("SoulofLight", 1.0f, 10, 15), new LootEntry("SoulofNight", 1.0f, 10, 15)]);
+
+        mod.AddLootTable("BrainOfCthulhu",
+            [new LootEntry("CrimtaneOre", 1.0f, 40, 90), new LootEntry("TissueSample", 1.0f, 1, 3),
+             new LootEntry("BrainMask", 0.07f, 1, 1), new LootEntry("BoneRattle", 0.20f, 1, 1),
+             new LootEntry("BrainofCthulhuTrophy", 0.1f, 1, 1)]);
+        mod.AddLootTable("QueenBee",
+            [new LootEntry("BeeGun", 0.34f, 1, 1), new LootEntry("BeeKeeper", 0.33f, 1, 1), new LootEntry("BeesKnees", 0.33f, 1, 1),
+             new LootEntry("HoneyComb", 0.33f, 1, 1), new LootEntry("Nectar", 0.067f, 1, 1),
+             new LootEntry("HoneyedGoggles", 0.05f, 1, 1), new LootEntry("QueenOfBees", 0.067f, 1, 1),
+             new LootEntry("HiveWand", 0.33f, 1, 1), new LootEntry("BeeWax", 1.0f, 17, 30),
+             new LootEntry("BeeMask", 0.07f, 1, 1), new LootEntry("Beeenade", 0.25f, 10, 30),
+             new LootEntry("QueenBeeTrophy", 0.1f, 1, 1)]);
+        mod.AddLootTable("Retinazer",
+            [new LootEntry("HallowedBar", 1.0f, 15, 30), new LootEntry("SoulofSight", 1.0f, 25, 40),
+             new LootEntry("TwinMask", 0.07f, 1, 1), new LootEntry("RetinazerTrophy", 0.1f, 1, 1)]);
+        mod.AddLootTable("Spazmatism",
+            [new LootEntry("HallowedBar", 1.0f, 15, 30), new LootEntry("SoulofSight", 1.0f, 25, 40),
+             new LootEntry("TwinMask", 0.07f, 1, 1), new LootEntry("SpazmatismTrophy", 0.1f, 1, 1)]);
+        mod.AddLootTable("TheDestroyer",
+            [new LootEntry("HallowedBar", 1.0f, 15, 30), new LootEntry("SoulofMight", 1.0f, 25, 40),
+             new LootEntry("DestroyerMask", 0.07f, 1, 1), new LootEntry("DestroyerTrophy", 0.1f, 1, 1)]);
+        mod.AddLootTable("SkeletronPrime",
+            [new LootEntry("HallowedBar", 1.0f, 15, 30), new LootEntry("SoulofFright", 1.0f, 25, 40),
+             new LootEntry("SkeletronPrimeMask", 0.07f, 1, 1), new LootEntry("SkeletronPrimeTrophy", 0.1f, 1, 1)]);
+        mod.AddLootTable("Plantera",
+            [new LootEntry("TempleKey", 1.0f, 1, 1), new LootEntry("Seedling", 0.067f, 1, 1),
+             new LootEntry("TheAxe", 0.05f, 1, 1), new LootEntry("PygmyStaff", 0.25f, 1, 1),
+             new LootEntry("ThornHook", 0.10f, 1, 1), new LootEntry("Seedler", 0.15f, 1, 1),
+             new LootEntry("FlowerPow", 0.125f, 1, 1), new LootEntry("PlanteraMask", 0.07f, 1, 1),
+             new LootEntry("PlanteraTrophy", 0.1f, 1, 1)]);
+        mod.AddLootTable("Golem",
+            [new LootEntry("Picksaw", 0.25f, 1, 1), new LootEntry("Stynger", 0.125f, 1, 1),
+             new LootEntry("PossessedHatchet", 0.125f, 1, 1), new LootEntry("SunStone", 0.125f, 1, 1),
+             new LootEntry("EyeoftheGolem", 0.125f, 1, 1), new LootEntry("HeatRay", 0.125f, 1, 1),
+             new LootEntry("StaffofEarth", 0.125f, 1, 1), new LootEntry("GolemFist", 0.125f, 1, 1),
+             new LootEntry("BeetleHusk", 1.0f, 4, 8), new LootEntry("GolemMask", 0.07f, 1, 1),
+             new LootEntry("GolemTrophy", 0.1f, 1, 1)]);
+        mod.AddLootTable("LunaticCultist",
+            [new LootEntry("LunarCraftingStation", 1.0f, 1, 1), new LootEntry("BossMaskCultist", 0.07f, 1, 1),
+             new LootEntry("AncientCultistTrophy", 0.1f, 1, 1)]);
+    }
+}

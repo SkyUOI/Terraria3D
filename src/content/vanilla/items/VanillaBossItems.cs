@@ -1,0 +1,113 @@
+using Terraria3D.items;
+
+namespace Terraria3D.content.vanilla.items;
+
+/// <summary>Progression boss summons, drops, lunar gear, treasure bags, relics and pets.</summary>
+internal static class VanillaBossItems
+{
+    public static void Register(TerrariaMod mod)
+    {
+        // COM-01 boss summon items, drops, treasure bags, relics and master pets.
+        foreach (string summonId in new[]
+        {
+            "BloodySpine", "Abeemination", "MechanicalEye", "MechanicalWorm", "MechanicalSkull",
+            "PlanterasBulb", "LihzahrdPowerCell",
+        })
+        {
+            mod.AddItem(summonId, new ItemType(summonId, ItemCategory.Consumable, 20, IsConsumable: true));
+        }
+        foreach (string materialId in new[]
+        {
+            "CrimtaneOre", "DemoniteOre", "ShadowScale", "TissueSample", "HallowedBar",
+            "SoulofFright", "SoulofMight", "SoulofSight", "BeeWax", "TempleKey", "RocketI",
+            "StyngerBolt", "BeetleHusk", "MechanicalWheelPiece", "MechanicalWagonPiece",
+            "MechanicalBatteryPiece", "UnholyArrow", "Solidifier", "FallenStar",
+            "BrainMask", "BeeMask", "TwinMask", "DestroyerMask", "SkeletronPrimeMask", "PlanteraMask",
+            "GolemMask", "BossMaskCultist", "EyeMask", "EaterMask", "SkeletronMask", "FleshMask",
+            "KingSlimeMask", "BossMaskMoonlord",
+            "KingSlimeTrophy", "EyeofCthulhuTrophy", "EaterofWorldsTrophy", "BrainofCthulhuTrophy",
+            "QueenBeeTrophy", "SkeletronTrophy", "WallofFleshTrophy", "DestroyerTrophy",
+            "RetinazerTrophy", "SpazmatismTrophy", "SkeletronPrimeTrophy", "PlanteraTrophy",
+            "GolemTrophy", "AncientCultistTrophy", "MoonLordTrophy",
+            "Lens", "RottenChunk", "Vertebrae", "VileMushroom", "ViciousMushroom", "VilePowder",
+            "ViciousPowder", "Stinger", "Hive", "Bottle", "Glass", "Ruby",
+            "GoldCrown", "PlatinumCrown", "SoulofLight", "SoulofNight", "Bone",
+            "CorruptSeeds", "CrimsonSeeds", "FragmentVortex", "FragmentNebula", "FragmentSolar",
+            "FragmentStardust", "CobaltBar", "PalladiumBar", "MythrilBar", "OrichalcumBar",
+            "AdamantiteBar", "TitaniumBar", "LunarOre", "LunarBar",
+        })
+        {
+            var category = materialId == "UnholyArrow" ? ItemCategory.Ammo : ItemCategory.Material;
+            mod.AddItem(materialId, new ItemType(materialId, category, materialId == "UnholyArrow" ? 999 : 999));
+        }
+        foreach (string armorId in new[] { "BeeHat", "BeeShirt", "BeePants" })
+            mod.AddItem(armorId, new ItemType(armorId, ItemCategory.Armor, 1, Defense: 0));
+        foreach (string accessoryId in new[]
+        {
+            "WormScarf", "BrainOfConfusion", "HiveBackpack", "BoneGlove", "DemonHeart", "SporeSac",
+            "ShinyStone", "HoneyComb", "HoneyedGoggles", "QueenOfBees", "SunStone", "EyeoftheGolem",
+            "ThornHook", "Seedling", "EatersBone", "Binoculars", "SkeletronHand", "BookofSkulls",
+            "SlimeHook", "SorcererEmblem", "WarriorEmblem", "RangerEmblem", "SummonerEmblem",
+            "GravityGlobe", "SuspiciousLookingTentacle", "LongRainbowTrailWings", "MeowmereMinecart",
+        })
+        {
+            mod.AddItem(accessoryId, new ItemType(accessoryId, ItemCategory.Accessory, 1));
+        }
+        mod.AddItem("Nectar", new ItemType("Nectar", ItemCategory.Consumable, 30, IsConsumable: true, HealthBonus: 0));
+        mod.AddItem("BottledHoney", new ItemType("Bottled Honey", ItemCategory.Consumable, 30, IsConsumable: true, HealthBonus: 20, Tooltip: "Restores 20 life"));
+        mod.AddItem("LunarCraftingStation", new ItemType("Lunar Crafting Station", ItemCategory.Block, 99));
+        mod.AddItem("MythrilAnvil", new ItemType("Mythril Anvil", ItemCategory.Block, 99));
+        mod.AddItem("OrichalcumAnvil", new ItemType("Orichalcum Anvil", ItemCategory.Block, 99));
+        mod.AddItem("AdamantiteForge", new ItemType("Adamantite Forge", ItemCategory.Block, 99));
+        mod.AddItem("TitaniumForge", new ItemType("Titanium Forge", ItemCategory.Block, 99));
+        foreach (var (pickId, pickDamage) in new[]
+        {
+            ("CobaltPickaxe", 10), ("PalladiumPickaxe", 12), ("MythrilPickaxe", 15),
+            ("OrichalcumPickaxe", 17), ("AdamantitePickaxe", 20), ("TitaniumPickaxe", 27),
+        })
+            mod.AddItem(pickId, new ItemType(pickId, ItemCategory.Tool, 1, Damage: pickDamage));
+        mod.AddItem("Beeenade", new ItemType("Beenade", ItemCategory.Consumable, 999, IsConsumable: true));
+        foreach (var (weaponId, damage) in new[]
+        {
+            ("BeeGun", 21), ("BeeKeeper", 26), ("BeesKnees", 23), ("BoneRattle", 11),
+            ("HiveWand", 15), ("PygmyStaff", 27), ("GrenadeLauncher", 50), ("VenusMagnum", 38),
+            ("NettleBurst", 35), ("LeafBlower", 31), ("FlowerPow", 65), ("WaspGun", 31),
+            ("Seedler", 50), ("FlowerWhip", 15), ("Stynger", 45), ("PossessedHatchet", 80),
+            ("HeatRay", 36), ("StaffofEarth", 45), ("GolemFist", 76), ("TheAxe", 80), ("SlimeGun", 23),
+            ("BreakerBlade", 70), ("ClockworkAssaultRifle", 17), ("LaserRifle", 29), ("FireWhip", 36),
+            ("Terrarian", 190), ("StarWrath", 170), ("SDMG", 85), ("Celeb2", 50),
+            ("LastPrism", 100), ("LunarFlareBook", 100), ("RainbowCrystalStaff", 130),
+            ("MoonlordTurretStaff", 100), ("MoonLordWhip", 110), ("PortalGun", 0),
+        })
+        {
+            bool tool = weaponId == "TheAxe";
+            mod.AddItem(weaponId, new ItemType(weaponId, tool ? ItemCategory.Tool : ItemCategory.Weapon,
+                tool ? 1 : (weaponId == "Seedler" || weaponId == "FlowerWhip" ? 1 : 1), Damage: damage));
+        }
+        foreach (string bagId in new[]
+        {
+            "KingSlimeBossBag", "EyeOfCthulhuBossBag", "EaterOfWorldsBossBag", "BrainOfCthulhuBossBag",
+            "QueenBeeBossBag", "SkeletronBossBag", "WallOfFleshBossBag", "DestroyerBossBag",
+            "TwinsBossBag", "SkeletronPrimeBossBag", "PlanteraBossBag", "GolemBossBag",
+            "CultistBossBag", "MoonLordBossBag",
+        })
+        {
+            mod.AddItem(bagId, new ItemType(bagId, ItemCategory.Consumable, 20, IsConsumable: true));
+        }
+        foreach (string relicOrPet in new[]
+        {
+            "KingSlimeMasterTrophy", "EyeofCthulhuMasterTrophy", "EaterofWorldsMasterTrophy",
+            "BrainofCthulhuMasterTrophy", "QueenBeeMasterTrophy", "SkeletronMasterTrophy",
+            "WallofFleshMasterTrophy", "TwinsMasterTrophy", "DestroyerMasterTrophy",
+            "SkeletronPrimeMasterTrophy", "PlanteraMasterTrophy", "GolemMasterTrophy",
+            "LunaticCultistMasterTrophy", "MoonLordMasterTrophy",
+            "KingSlimePetItem", "EyeOfCthulhuPetItem", "EaterOfWorldsPetItem", "BrainOfCthulhuPetItem",
+            "QueenBeePetItem", "SkeletronPetItem", "WallOfFleshGoatMountItem", "TwinsPetItem",
+            "DestroyerPetItem", "SkeletronPrimePetItem", "PlanteraPetItem", "GolemPetItem",
+            "LunaticCultistPetItem", "MoonLordPetItem",
+        })
+        {
+            mod.AddItem(relicOrPet, new ItemType(relicOrPet, ItemCategory.Material, 1));
+        }
+    }
+}

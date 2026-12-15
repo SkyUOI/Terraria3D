@@ -18,6 +18,10 @@ public partial class Hd2dSprite : Node3D
 
     [Export] public string SpriteName { get; set; } = "NPC_22";
     [Export] public int TotalFrames { get; set; } = 1;
+    /// <summary>Horizontal frame columns; 1 = vertical strip, 3 = 3x3 grid (e.g. Moon Lord head).</summary>
+    [Export] public int SheetColumns { get; set; } = 1;
+    /// <summary>Grid rows; 0 = TotalFrames (vertical strip).</summary>
+    [Export] public int SheetRows { get; set; }
     [Export] public int IdleFrame { get; set; } = 0;
     [Export] public int WalkStartFrame { get; set; } = 0;
     [Export] public int WalkFrameCount { get; set; } = 1;
@@ -40,7 +44,7 @@ public partial class Hd2dSprite : Node3D
 
     public void Rebuild()
     {
-        _frames = GetOrBuildSheet(SpriteName, Math.Max(1, TotalFrames));
+        _frames = GetOrBuildSheet(SpriteName, Math.Max(1, TotalFrames), SheetColumns, SheetRows);
         if (_frames.Length == 0) return;
 
         var first = _frames[0];
@@ -129,9 +133,11 @@ public partial class Hd2dSprite : Node3D
         };
     }
 
-    public static FramePair[] GetOrBuildSheet(string spriteName, int totalFrames)
+    public static FramePair[] GetOrBuildSheet(string spriteName, int totalFrames, int columns = 1, int rows = 0)
     {
-        string key = $"{spriteName}:{totalFrames}";
+        columns = Math.Max(1, columns);
+        rows = rows > 0 ? rows : totalFrames;
+        string key = $"{spriteName}:{totalFrames}:{columns}:{rows}";
         if (SheetCache.TryGetValue(key, out var cached))
             return cached;
 
@@ -142,13 +148,15 @@ public partial class Hd2dSprite : Node3D
             return [];
         }
 
-        int frameW = sheet.GetWidth();
-        int frameH = Math.Max(1, sheet.GetHeight() / totalFrames);
+        int frameW = Math.Max(1, sheet.GetWidth() / columns);
+        int frameH = Math.Max(1, sheet.GetHeight() / rows);
         var list = new FramePair[totalFrames];
 
         for (int i = 0; i < totalFrames; i++)
         {
-            var frameImg = sheet.GetRegion(new Rect2I(0, i * frameH, frameW, frameH));
+            int col = i % columns;
+            int row = i / columns;
+            var frameImg = sheet.GetRegion(new Rect2I(col * frameW, row * frameH, frameW, frameH));
             list[i] = BuildNormalLitFrame(frameImg);
         }
 

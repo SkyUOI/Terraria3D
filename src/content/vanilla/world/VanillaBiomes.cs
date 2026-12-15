@@ -1,0 +1,96 @@
+namespace Terraria3D.content.vanilla.world;
+
+/// <summary>Biome generation metadata (Forest, Desert, Snow, Jungle, Corruption, Crimson, Hallow, Aether).</summary>
+internal static class VanillaBiomes
+{
+    public static void SetupContent(TerrariaMod mod)
+    {
+        mod.AddBiome("Forest", new BiomeInfo(
+            Name: "Forest",
+            SurfaceBlock: "Grass",
+            SubsurfaceBlock: "Dirt",
+            UndergroundBlock: "Stone",
+            HeightMultiplier: 1.0f,
+            BaseHeightOffset: 0f,
+            TempThreshold: 0f,
+            HumidThreshold: 0f,
+            BlockThreshold: 0));
+
+        mod.AddBiome("Desert", new BiomeInfo(
+            Name: "Desert",
+            SurfaceBlock: "Sand",
+            SubsurfaceBlock: "Sandstone",
+            UndergroundBlock: "Sandstone",
+            HeightMultiplier: 0.7f,
+            BaseHeightOffset: -5f,
+            TempThreshold: 0.35f,
+            HumidThreshold: -0.1f,
+            BlockThreshold: 100));
+
+        mod.AddBiome("Snow", new BiomeInfo(
+            Name: "Snow",
+            SurfaceBlock: "Snow",
+            SubsurfaceBlock: "Ice",
+            UndergroundBlock: "Ice",
+            HeightMultiplier: 1.2f,
+            BaseHeightOffset: 10f,
+            TempThreshold: -0.35f,
+            HumidThreshold: 0f,
+            BlockThreshold: 150));
+
+        mod.AddBiome("Jungle", new BiomeInfo(
+            Name: "Jungle",
+            SurfaceBlock: "Mud",
+            SubsurfaceBlock: "Mud",
+            UndergroundBlock: "Mud",
+            HeightMultiplier: 1.0f,
+            BaseHeightOffset: 2f,
+            TempThreshold: 0.1f,
+            HumidThreshold: 0.3f,
+            BlockThreshold: 80));
+
+        mod.AddBiome("Corruption", new BiomeInfo(
+            Name: "Corruption",
+            SurfaceBlock: "Stone",
+            SubsurfaceBlock: "Dirt",
+            UndergroundBlock: "Stone",
+            HeightMultiplier: 1.15f,
+            BaseHeightOffset: -3f,
+            TempThreshold: 0f,
+            HumidThreshold: 0f,
+            BlockThreshold: 200));
+
+        mod.AddBiome("Crimson", new BiomeInfo(
+            Name: "Crimson",
+            SurfaceBlock: "Stone",
+            SubsurfaceBlock: "Dirt",
+            UndergroundBlock: "Stone",
+            HeightMultiplier: 1.1f,
+            BaseHeightOffset: -2f,
+            TempThreshold: 0f,
+            HumidThreshold: 0f,
+            BlockThreshold: 200));
+
+        mod.AddBiome("Hallow", new BiomeInfo(
+            Name: "Hallow",
+            SurfaceBlock: "HallowedGrass",
+            SubsurfaceBlock: "Pearlstone",
+            UndergroundBlock: "Pearlstone",
+            HeightMultiplier: 1.1f,
+            BaseHeightOffset: -1f,
+            TempThreshold: 0f,
+            HumidThreshold: 0f,
+            BlockThreshold: 90));
+
+        mod.AddBiome("Aether", new BiomeInfo(
+            Name: "Aether",
+            SurfaceBlock: "Pearlstone",
+            SubsurfaceBlock: "ShimmerBlock",
+            UndergroundBlock: "Pearlstone",
+            HeightMultiplier: 1.0f,
+            BaseHeightOffset: 0f,
+            TempThreshold: 0f,
+            HumidThreshold: 0f,
+            BlockThreshold: 80));
+    }
+}

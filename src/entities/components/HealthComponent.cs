@@ -99,4 +99,13 @@ public partial class HealthComponent : Node
         if (IsDead) return;
         CurrentHealth = Mathf.Min(MaxHealth, CurrentHealth + amount);
     }
+
+    /// <summary>Force death (used by scripted vanilla death sequences such as Moon Lord).</summary>
+    public void Kill()
+    {
+        if (IsDead) return;
+        CurrentHealth = 0;
+        IsDead = true;
+        EmitSignal(SignalName.Died);
+    }
 }

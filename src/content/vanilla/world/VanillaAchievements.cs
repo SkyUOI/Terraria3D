@@ -1,0 +1,45 @@
+using Terraria3D.achievements;
+
+namespace Terraria3D.content.vanilla.world;
+
+/// <summary>Vanilla achievement definitions.</summary>
+internal static class VanillaAchievements
+{
+    public static void Register(TerrariaMod mod)
+    {
+        mod.AddAchievement("FIRST_KILL", new AchievementData(
+            Name: "First Blood",
+            Category: AchievementCategory.Slayer,
+            Description: "Defeat your first enemy."));
+
+        mod.AddAchievement("TIMBER", new AchievementData(
+            Name: "Timber!!",
+            Category: AchievementCategory.Collector,
+            Description: "Chop down your first tree."));
+
+        mod.AddAchievement("BENCHED", new AchievementData(
+            Name: "Benched",
+            Category: AchievementCategory.Collector,
+            Description: "Craft your first work bench."));
+
+        mod.AddAchievement("YOU_CAN_DO_IT", new AchievementData(
+            Name: "You Can Do It!",
+            Category: AchievementCategory.Slayer,
+            Description: "Survive your first full night."));
+
+        mod.AddAchievement("EYE_ON_YOU", new AchievementData(
+            Name: "Eye on You",
+            Category: AchievementCategory.Challenger,
+            Description: "Defeat the Eye of Cthulhu."));
+
+        mod.AddAchievement("STILL_HUNGRY", new AchievementData(
+            Name: "Still Hungry",
+            Category: AchievementCategory.Challenger,
+            Description: "Defeat the Wall of Flesh."));
+
+        mod.AddAchievement("CHAMPION_OF_TERRARIA", new AchievementData(
+            Name: "Champion of Terraria",
+            Category: AchievementCategory.Challenger,
+            Description: "Defeat the Moon Lord."));
+    }
+}

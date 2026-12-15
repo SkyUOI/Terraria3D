@@ -1,0 +1,69 @@
+namespace Terraria3D.content.vanilla.world;
+
+/// <summary>Block gameplay metadata for terrain, ores, plants and world-evil/hallowed tiles.</summary>
+internal static class VanillaBlocks
+{
+    public static void Register(TerrariaMod mod)
+    {
+        mod.AddBlock("Trunk", new BlockInfo("Trunk", Hardness: 1.2f, CanPlace: false));
+        mod.AddBlock("Leaves", new BlockInfo("Leaves", Hardness: 0.1f, CanPlace: false));
+        mod.AddBlock("Wood", new BlockInfo("Wood", Hardness: 1f));
+        foreach (string ore in new[] { "CopperOre", "IronOre", "SilverOre", "GoldOre" })
+            mod.AddBlock(ore, new BlockInfo(ore, Hardness: 2.5f));
+        mod.AddBlock("MythrilOre", new BlockInfo("MythrilOre", Hardness: 3.0f));
+        mod.AddBlock("OrichalcumOre", new BlockInfo("OrichalcumOre", Hardness: 3.0f));
+        mod.AddBlock("CobaltOre", new BlockInfo("CobaltOre", Hardness: 3.0f));
+        mod.AddBlock("PalladiumOre", new BlockInfo("PalladiumOre", Hardness: 3.0f));
+        mod.AddBlock("AdamantiteOre", new BlockInfo("AdamantiteOre", Hardness: 3.5f));
+        mod.AddBlock("TitaniumOre", new BlockInfo("TitaniumOre", Hardness: 3.5f));
+
+        mod.AddBlock("Air", new BlockInfo("Air",
+            Hardness: 0f, IsSolid: false, CanPlace: false));
+
+        mod.AddBlock("Dirt", new BlockInfo("Dirt",
+            Hardness: 0.5f, BiomeAffiliation: "Forest"));
+
+        mod.AddBlock("Grass", new BlockInfo("Grass",
+            Hardness: 0.6f, BiomeAffiliation: "Forest"));
+
+        mod.AddBlock("Stone", new BlockInfo("Stone",
+            Hardness: 2.0f));
+
+        mod.AddBlock("Sand", new BlockInfo("Sand",
+            Hardness: 0.3f, BiomeAffiliation: "Desert"));
+
+        mod.AddBlock("Sandstone", new BlockInfo("Sandstone",
+            Hardness: 1.5f, BiomeAffiliation: "Desert"));
+
+        mod.AddBlock("Snow", new BlockInfo("Snow",
+            Hardness: 0.2f, BiomeAffiliation: "Snow"));
+
+        mod.AddBlock("Ice", new BlockInfo("Ice",
+            Hardness: 1.0f, BiomeAffiliation: "Snow"));
+
+        mod.AddBlock("Mud", new BlockInfo("Mud",
+            Hardness: 0.5f, BiomeAffiliation: "Jungle"));
+
+        mod.AddBlock("Obsidian", new BlockInfo("Obsidian",
+            Hardness: 4.0f));
+        mod.AddBlock("HoneyBlock", new BlockInfo("HoneyBlock", Hardness: 1.5f));
+        mod.AddBlock("CrispyHoneyBlock", new BlockInfo("CrispyHoneyBlock", Hardness: 2.0f));
+        mod.AddBlock("Ebonstone", new BlockInfo("Ebonstone", Hardness: 2.5f, BiomeAffiliation: "Corruption"));
+        mod.AddBlock("Crimstone", new BlockInfo("Crimstone", Hardness: 2.5f, BiomeAffiliation: "Crimson"));
+        mod.AddBlock("FleshBlock", new BlockInfo("FleshBlock", Hardness: 2.0f, BiomeAffiliation: "Crimson"));
+        mod.AddBlock("BlueDungeonBrick", new BlockInfo("BlueDungeonBrick", Hardness: 4.0f));
+        mod.AddBlock("PinkDungeonBrick", new BlockInfo("PinkDungeonBrick", Hardness: 4.0f));
+        mod.AddBlock("GreenDungeonBrick", new BlockInfo("GreenDungeonBrick", Hardness: 4.0f));
+        mod.AddBlock("LihzahrdBrick", new BlockInfo("LihzahrdBrick", Hardness: 5.0f));
+        mod.AddBlock("WoodPlatform", new BlockInfo("WoodPlatform", Hardness: 0.4f, IsSolid: false));
+        mod.AddBlock("TallGrass", new BlockInfo("TallGrass", Hardness: 0f, IsSolid: false, CanPlace: false));
+        mod.AddBlock("YellowMarigold", new BlockInfo("YellowMarigold", Hardness: 0f, IsSolid: false, CanPlace: false));
+        mod.AddBlock("SkyBlueFlower", new BlockInfo("SkyBlueFlower", Hardness: 0f, IsSolid: false, CanPlace: false));
+        mod.AddBlock("Pearlstone", new BlockInfo("Pearlstone", Hardness: 2.0f, BiomeAffiliation: "Hallow"));
+        mod.AddBlock("Pearlsand", new BlockInfo("Pearlsand", Hardness: 0.3f, BiomeAffiliation: "Hallow"));
+        mod.AddBlock("HallowedGrass", new BlockInfo("HallowedGrass", Hardness: 0.6f, BiomeAffiliation: "Hallow"));
+        mod.AddBlock("CorruptGrass", new BlockInfo("CorruptGrass", Hardness: 0.6f, BiomeAffiliation: "Corruption"));
+        mod.AddBlock("CrimsonGrass", new BlockInfo("CrimsonGrass", Hardness: 0.6f, BiomeAffiliation: "Crimson"));
+        mod.AddBlock("ShimmerBlock", new BlockInfo("ShimmerBlock", Hardness: 2.0f, BiomeAffiliation: "Aether"));
+    }
+}

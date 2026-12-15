@@ -86,7 +86,8 @@ public partial class BossHazardProjectile : Node3D
             if (center.DistanceTo(GlobalPosition) <= Radius + 0.75f)
             {
                 Vector3 dir = Velocity.LengthSquared() > 0.01f ? Velocity.Normalized() : Vector3.Forward;
-                TargetPlayer.TakeDamage(Damage, dir, 3.5f, DamageType.Contact);
+                if (Damage > 0)
+                    TargetPlayer.TakeDamage(Damage, dir, 3.5f, DamageType.Contact);
                 QueueFree();
             }
         }

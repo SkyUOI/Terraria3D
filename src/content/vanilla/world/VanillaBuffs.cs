@@ -1,0 +1,85 @@
+using Terraria3D.buffs;
+
+namespace Terraria3D.content.vanilla.world;
+
+/// <summary>Potion, food and debuff definitions.</summary>
+internal static class VanillaBuffs
+{
+    public static void Register(TerrariaMod mod)
+    {
+        // Potion buffs
+        mod.AddBuff("Regeneration", new BuffData(
+            Name: "Regeneration",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 300f,
+            Effects: new BuffEffect(HealthRegenPerSec: 2f)));
+
+        mod.AddBuff("Swiftness", new BuffData(
+            Name: "Swiftness",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 240f,
+            Effects: new BuffEffect(SpeedMultiplier: 0.25f)));
+
+        mod.AddBuff("Ironskin", new BuffData(
+            Name: "Ironskin",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 240f,
+            Effects: new BuffEffect(DefenseBonus: 8)));
+
+        mod.AddBuff("ManaRegeneration", new BuffData(
+            Name: "Mana Regeneration",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 120f,
+            Effects: new BuffEffect(ManaRegenPerSec: 2f)));
+
+        // Food buffs (same group, replace each other)
+        mod.AddBuff("WellFed1", new BuffData(
+            Name: "Well Fed",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 600f,
+            Effects: new BuffEffect(DefenseBonus: 2, SpeedMultiplier: 0.05f),
+            Group: "WellFed"));
+
+        mod.AddBuff("WellFed2", new BuffData(
+            Name: "Plenty Satisfied",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 720f,
+            Effects: new BuffEffect(DefenseBonus: 3, SpeedMultiplier: 0.075f),
+            Group: "WellFed"));
+
+        // Debuffs
+        mod.AddBuff("Poisoned", new BuffData(
+            Name: "Poisoned",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 10f,
+            Effects: new BuffEffect(DamagePerSec: 2f),
+            Cancelable: false));
+
+        mod.AddBuff("OnFire", new BuffData(
+            Name: "On Fire!",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 5f,
+            Effects: new BuffEffect(DamagePerSec: 4f),
+            Cancelable: false));
+
+        mod.AddBuff("BrokenArmor", new BuffData(
+            Name: "Broken Armor",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 10f,
+            Effects: new BuffEffect(DefenseBonus: -20),
+            Cancelable: false));
+
+        mod.AddBuff("Slow", new BuffData(
+            Name: "Slow",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 10f,
+            Effects: new BuffEffect(SpeedMultiplier: -0.5f),
+            Cancelable: false));
+
+        mod.AddBuff("PotionSickness", new BuffData(
+            Name: "Potion Sickness",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 60f,
+            Cancelable: false));
+    }
+}

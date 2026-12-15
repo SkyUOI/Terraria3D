@@ -54,11 +54,11 @@ public partial class BossHealthBar : Control
 
     public void UpdateBoss(Boss? boss)
     {
-        Visible = boss?.Health != null && !boss.IsDead;
+        Visible = boss?.Health != null && !boss.IsDead && !boss.HideBossHealthBar;
         if (!Visible || boss == null) return;
         _separator.Visible = _currentLabel.Visible = _maxLabel.Visible = GameSettings.BossNumbers;
-        int maximum = Math.Max(1, boss.Health.MaxHealth);
-        int current = Math.Clamp(boss.Health.CurrentHealth, 0, maximum);
+        int maximum = Math.Max(1, boss.DisplayHealthMax);
+        int current = Math.Clamp(boss.DisplayHealthCurrent, 0, maximum);
         int shieldMax = boss.IsCelestialPillar ? boss.MaxShieldStrength : 0;
         int shieldCurrent = shieldMax > 0 ? Math.Clamp(boss.ShieldStrength, 0, shieldMax) : 0;
         if (current == _current && maximum == _maximum && boss.TypeId == _type &&

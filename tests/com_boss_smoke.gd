@@ -616,7 +616,7 @@ func run_checks() -> void:
 		"KingSlime": 2800, "EaterOfWorlds": 2520, "Skeletron": 8800, "WallOfFlesh": 11200,
 		"BrainOfCthulhu": 2125, "Retinazer": 30000, "Spazmatism": 34500, "TheDestroyer": 120000,
 		"SkeletronPrime": 42000, "Plantera": 42000, "Golem": 22500, "LunaticCultist": 48000,
-		"MoonLord": 37500,
+		"MoonLord": 75000,
 	}
 	for boss_type in expert_hp.keys():
 		await free_boss_stuff()
@@ -686,6 +686,10 @@ func run_checks() -> void:
 	await free_boss_stuff()
 	var moonlord = scene.SpawnManager.SpawnBossNearPlayer("MoonLord")
 	check(moonlord != null, "Moon Lord summon failed")
+	await physics_frame
+	await physics_frame
+	check(parts_of("MoonLordHead").size() == 1 and parts_of("MoonLordHandLeft").size() == 1 and
+		parts_of("MoonLordHandRight").size() == 1, "Moon Lord did not spawn Head and two Hands")
 	saw_hazard = false
 	deadline = Time.get_ticks_msec() + 3500
 	while Time.get_ticks_msec() < deadline and not saw_hazard:
@@ -693,8 +697,23 @@ func run_checks() -> void:
 			saw_hazard = true
 			break
 		await create_timer(0.08).timeout
-	check(saw_hazard, "Moon Lord did not fire its hazard barrage")
-	await kill_boss(moonlord)
+	check(saw_hazard, "Moon Lord Head/Hands did not fire their hazard barrages")
+	# Moon Lord multi-part progression: down Head + Hands to expose Core, then 600-tick death.
+	for kind in ["MoonLordHead", "MoonLordHandLeft", "MoonLordHandRight"]:
+		for part in parts_of(kind):
+			part.TakeDamage(5000000, Vector3.ZERO, 0.0, 0)
+	await process_frame
+	await physics_frame
+	check(moonlord.CurrentPhaseIndex == 1 and not moonlord.DamageImmune,
+		"Moon Lord did not expose its core after Head and Hands were downed")
+	moonlord.TakeDamage(5000000, Vector3.ZERO, 0.0, 0)
+	await process_frame
+	check(moonlord.MoonLordDeathStarted, "Moon Lord lethal core hit did not start the death sequence")
+	await create_timer(10.2).timeout
+	await process_frame
+	await physics_frame
+	await process_frame
+	check(not is_instance_valid(moonlord), "Moon Lord was not removed after its 10s death sequence")
 	var ml_weapons := []
 	for wid in ["Meowmere", "Terrarian", "StarWrath", "SDMG", "Celeb2", "LastPrism", "LunarFlareBook", "RainbowCrystalStaff", "MoonlordTurretStaff", "MoonLordWhip"]:
 		if dropped_count(wid) > 0:

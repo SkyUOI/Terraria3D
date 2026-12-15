@@ -105,17 +105,23 @@ public partial class SpawnManager : Node3D
         SpawnBossNearPlayer(next);
     }
 
-    private static Hd2dSprite CreateBossSprite(string spriteName, int frames, float pixelSize, bool animate = false)
+    private static Hd2dSprite CreateBossSprite(string spriteName, int frames, float pixelSize,
+        bool animate = false, int sheetColumns = 1, int sheetRows = 0)
     {
+        int columns = Mathf.Max(1, sheetColumns);
+        int rows = sheetRows > 0 ? Mathf.Max(1, sheetRows) : Mathf.Max(1, frames);
         int frameHeight = 1;
         var raw = LocalAssets.RawImage(spriteName);
-        if (raw != null) frameHeight = Mathf.Max(1, raw.GetHeight() / Mathf.Max(1, frames));
+        if (raw != null)
+            frameHeight = Mathf.Max(1, raw.GetHeight() / rows);
         float worldHeight = frameHeight * pixelSize;
         return new Hd2dSprite
         {
             Name = "BossSprite",
             SpriteName = spriteName,
             TotalFrames = Mathf.Max(1, frames),
+            SheetColumns = columns,
+            SheetRows = rows,
             IdleFrame = 0,
             WalkStartFrame = 0,
             WalkFrameCount = animate && frames > 1 ? frames : 0,
@@ -222,7 +228,8 @@ public partial class SpawnManager : Node3D
     private T CreateBossPart<T>(Boss owner, string typeId, string name, string partKind,
         string spriteName, int frames, float pixelSize, Vector3 position,
         int maxHealth, int defense, int contactDamage, float moveSpeed, float colliderRadius,
-        bool disableContact = false, bool addHitCollider = true) where T : BossPart, new()
+        bool disableContact = false, bool addHitCollider = true,
+        int sheetColumns = 1, int sheetRows = 0) where T : BossPart, new()
     {
         var part = new T
         {
@@ -257,7 +264,8 @@ public partial class SpawnManager : Node3D
             part.AddChild(collider);
             part.HitCollider = collider;
         }
-        var sprite = CreateBossSprite(spriteName, frames, pixelSize, animate: frames > 1);
+        var sprite = CreateBossSprite(spriteName, frames, pixelSize, animate: frames > 1,
+            sheetColumns, sheetRows);
         sprite.Name = "Hd2dSprite";
         part.AddChild(sprite);
         part.BodyMesh = sprite.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
@@ -359,6 +367,42 @@ public partial class SpawnManager : Node3D
             left ? "NPC_247" : "NPC_248", 1, 0.026f, position, hp, 28, contact, 9f, 0.8f);
         fist.GolemPartKind = kind;
         return fist;
+    }
+
+    public MoonLordPart? SpawnMoonLordHead(Boss owner, Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        string diff = Main?.WorldDifficulty ?? "Classic";
+        int hp = BossPart.ScaleMaxHealth(45000, diff, 0.75f, 0.85f);
+        return CreateBossPart<MoonLordPart>(owner, "MoonLordHead", "MoonLordHead", "MoonLordHead",
+            "NPC_396", 8, 0.033f, position, hp, 50, 0, 13f, 2.1f,
+            disableContact: true, sheetColumns: 3, sheetRows: 3);
+    }
+
+    public MoonLordPart? SpawnMoonLordHand(Boss owner, bool right, Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        string diff = Main?.WorldDifficulty ?? "Classic";
+        int hp = BossPart.ScaleMaxHealth(25000, diff, 0.75f, 0.85f);
+        string id = right ? "MoonLordHandRight" : "MoonLordHandLeft";
+        var hand = CreateBossPart<MoonLordPart>(owner, id, id, id,
+            "NPC_397", 4, 0.0165f, position, hp, 40, 0, 10f, 1.45f,
+            disableContact: true);
+        hand.HandSide = right ? 1 : -1;
+        return hand;
+    }
+
+    public MoonLordPart? SpawnMoonLordTrueEye(Boss owner, Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        string diff = Main?.WorldDifficulty ?? "Classic";
+        int hp = BossPart.ScaleMaxHealth(100, diff, 1f, 1f);
+        int contact = ScalePartDamage(60, 1f);
+        var eye = CreateBossPart<MoonLordPart>(owner, "MoonLordTrueEye", "MoonLordTrueEye", "MoonLordTrueEye",
+            "NPC_400", 4, 0.03f, position, hp, 0, contact, 5.5f, 0.8f);
+        eye.DamageImmune = true;
+        eye.EyeSlot = Mathf.Max(0, owner.CountBossParts("MoonLordTrueEye") - 1);
+        return eye;
     }
 
     public CultistClone? SpawnCultistClone(Boss owner, int slot, Vector3 position)
@@ -848,7 +892,7 @@ public partial class SpawnManager : Node3D
             boss.Phases =
             [
                 new entities.bosses.BossPhase("Phase 1 - True Eyes of Cthulhu", 1.0f, 1.0f, 1),
-                new entities.bosses.BossPhase("Phase 2 - Moon Lord's Core Exposed", 0.5f, 1.35f, 2),
+                new entities.bosses.BossPhase("Phase 2 - Moon Lord's Core Exposed", 0.0f, 1.0f, 1),
             ];
         }
 

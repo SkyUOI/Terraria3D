@@ -159,17 +159,27 @@ func run_checks():
 	player.SelectItemById("CelestialSigil")
 	player.UseSelectedItem()
 	await process_frame
+	await physics_frame
+	await physics_frame
 	var ml = get_nodes_in_group("boss")[-1]
+	var core_hp: int = ml.Health.CurrentHealth
 	ml.TakeDamage(14000, Vector3.ZERO, 0.0, 0)
 	await physics_frame
 	await physics_frame
-	if ml.CurrentPhaseIndex < 1:
-		return fail("Expected Moon Lord to enter Phase 2 below 50% HP.")
-	await shot("02_moon_lord_solar")
-	await create_timer(0.75).timeout
-	ml.TakeDamage(20000, Vector3.ZERO, 0.0, 0)
+	if ml.CurrentPhaseIndex != 0 or ml.Health.CurrentHealth != core_hp:
+		return fail("Moon Lord core should stay immune while Head and Hands are alive.")
+	for part in get_nodes_in_group("boss_part"):
+		if is_instance_valid(part) and part.PartKind in ["MoonLordHead", "MoonLordHandLeft", "MoonLordHandRight"]:
+			part.TakeDamage(999999, Vector3.ZERO, 0.0, 0)
 	await physics_frame
+	await physics_frame
+	if ml.CurrentPhaseIndex < 1 or ml.DamageImmune:
+		return fail("Expected Moon Lord to enter Phase 2 after downing Head and both Hands.")
+	await shot("02_moon_lord_solar")
+	ml.TakeDamage(5000000, Vector3.ZERO, 0.0, 0)
 	await process_frame
+	if not ml.MoonLordDeathStarted:
+		return fail("Expected Moon Lord core lethal hit to start the death sequence.")
 
 	print("Endgame loop (Magic/Mana, Housing suitability, Wall of Flesh -> Hardmode, Solar Flare 90 def, Moon Lord) passed!")
 	if current_scene != null:

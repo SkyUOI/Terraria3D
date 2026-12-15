@@ -54,6 +54,7 @@ public partial class MainGameUi
         ["NebulaDamage2"] = (180, "NebulaUpDmg2"),
         ["NebulaDamage3"] = (181, "NebulaUpDmg3"),
         ["StardustGuardian"] = (187, "StardustGuardianMinion"),
+        ["MoonBite"] = (145, "MoonLeech"),
         ["Poisoned"] = (20, "Poisoned"),
         ["PotionSickness"] = (21, "PotionSickness"),
         ["OnFire"] = (24, "OnFire"),

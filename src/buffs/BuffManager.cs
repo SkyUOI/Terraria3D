@@ -120,6 +120,14 @@ public class BuffManager
         return _buffs.Exists(b => b.BuffId == buffId);
     }
 
+    /// <summary>Remaining duration for a buff (-1 if absent; float.PositiveInfinity if permanent).</summary>
+    public float GetRemainingTime(string buffId)
+    {
+        var buff = _buffs.Find(b => b.BuffId == buffId);
+        if (buff == null) return -1f;
+        return buff.IsPermanent ? float.PositiveInfinity : buff.RemainingTime;
+    }
+
     /// <summary>
     /// Compute the combined stat effects from all active buffs.
     /// Buffs stack additively using <see cref="BuffEffect.operator+"/>.

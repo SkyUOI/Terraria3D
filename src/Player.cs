@@ -1442,6 +1442,7 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool HasBuff(string buffId) => Buffs.HasBuff(buffId);
     public void ApplyBuff(string buffId, float duration = -1f) => Buffs.ApplyBuff(buffId, duration >= 0f ? (float?)duration : null);
     public void RemoveBuff(string buffId) => Buffs.RemoveBuff(buffId);
+    public float GetBuffRemainingTime(string buffId) => Buffs.GetRemainingTime(buffId);
 
     /// <summary>Effective max HP (base + equipment + buffs).</summary>
     public int EffectiveMaxHealth =>
@@ -1537,6 +1538,18 @@ public partial class Player : CharacterBody3D, IDamageable
         var spec = MagicWeaponSpec(itemId);
         if (spec.BaseCost < 0) return -1;
         return Math.Max(1, (int)(spec.BaseCost * ManaCostMultiplier));
+    }
+
+    /// <summary>True while Moon Bite blocks healing-absorb effects (vanilla buff 145).</summary>
+    public bool MoonLeechActive => Buffs.HasBuff("MoonBite");
+
+    /// <summary>Applies Moon Bite for the vanilla duration (840 ticks Classic, 960 Expert/Master).</summary>
+    public float ApplyMoonBite(bool expertMode)
+    {
+        float duration = expertMode ? 16f : 14f;
+        if (BuffRegistry.Exists("MoonBite"))
+            ApplyBuff("MoonBite", duration);
+        return duration;
     }
 
     public void CollectNebulaBooster(int kind)

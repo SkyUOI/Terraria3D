@@ -135,11 +135,18 @@ func run_checks() -> void:
 	# 2b. Observe Head and Hand attack cycles while all parts are alive:
 	# Hand spinning/redirected spheres (30/40), Head bolts (30), and 0-damage Moon Leech (456).
 	var seen_alive := {}
+	var seen_sprite_names := {}
+	var saw_leech_sprite := false
 	var alive_deadline := Time.get_ticks_msec() + 7000
 	while Time.get_ticks_msec() < alive_deadline:
 		for proj in get_nodes_in_group("boss_projectile"):
 			if is_instance_valid(proj):
 				seen_alive[int(proj.Damage)] = true
+				var sname: String = str(proj.SpriteName)
+				if sname != "":
+					seen_sprite_names[sname] = true
+				if proj.get_node_or_null("LeechSprite") != null:
+					saw_leech_sprite = true
 		var all_fired: bool = int(hd.ProjectilesFired) > 0 and int(hl.ProjectilesFired) > 0 and int(hr.ProjectilesFired) > 0
 		if seen_alive.has(30) and seen_alive.has(40) and seen_alive.has(0) and all_fired:
 			break
@@ -147,6 +154,10 @@ func run_checks() -> void:
 	check(seen_alive.has(30), "Head/Hand Phantasmal Bolt/Sphere (30 damage) pattern not observed")
 	check(seen_alive.has(40), "Hand Phantasmal Sphere (40 damage) pattern not observed: %s" % str(seen_alive.keys()))
 	check(seen_alive.has(0), "Head Moon Leech Clot (0 damage projectile 456) pattern not observed: %s" % str(seen_alive.keys()))
+	check(seen_sprite_names.has("Projectile_452"), "Phantasmal Eye (452) sprite projectile not observed")
+	check(seen_sprite_names.has("Projectile_454"), "Phantasmal Sphere (454) sprite projectile not observed")
+	check(seen_sprite_names.has("Projectile_462"), "Phantasmal Bolt (462) sprite projectile not observed")
+	check(saw_leech_sprite, "Moon Leech Clot authentic Projectile_456 visual not observed")
 	check(int(hd.ProjectilesFired) > 0, "Head did not fire any projectiles")
 	check(int(hl.ProjectilesFired) > 0 and int(hr.ProjectilesFired) > 0, "Hands did not fire any projectiles")
 
@@ -220,6 +231,8 @@ func run_checks() -> void:
 	check(eye_fired, "True Eyes did not fire any projectiles")
 
 	# 7. Lethal core damage starts the vanilla 600-tick death sequence.
+	# Wait out the 40-tick damage invincibility window opened by the 500 damage probe above.
+	await create_timer(0.75).timeout
 	ml.TakeDamage(5000000, Vector3.ZERO, 0.0, 0)
 	await process_frame
 	await physics_frame

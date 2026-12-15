@@ -392,7 +392,7 @@ public partial class SpawnManager : Node3D
         return hand;
     }
 
-    public MoonLordPart? SpawnMoonLordTrueEye(Boss owner, Vector3 position)
+    public MoonLordPart? SpawnMoonLordTrueEye(Boss owner, Vector3 position, int startCycleTicks = 0)
     {
         if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
         string diff = Main?.WorldDifficulty ?? "Classic";
@@ -402,6 +402,7 @@ public partial class SpawnManager : Node3D
             "NPC_400", 4, 0.03f, position, hp, 0, contact, 5.5f, 0.8f);
         eye.DamageImmune = true;
         eye.EyeSlot = Mathf.Max(0, owner.CountBossParts("MoonLordTrueEye") - 1);
+        eye.StartTrueEyeCycle(startCycleTicks);
         return eye;
     }
 
@@ -789,7 +790,9 @@ public partial class SpawnManager : Node3D
 
     /// <summary>Create and network-track a hostile boss projectile.</summary>
     public BossHazardProjectile SpawnHostileProjectile(Vector3 origin, Vector3 velocity, Color color,
-        int damage, float radius = 0.35f, float lifeSeconds = 5f, Player? target = null)
+        int damage, float radius = 0.35f, float lifeSeconds = 5f, Player? target = null,
+        string spriteName = "", int spriteFrames = 1, float spritePixel = 0.03f,
+        float spriteFps = 8f, bool disableTerrainCollision = false)
     {
         var projectile = new BossHazardProjectile
         {
@@ -800,11 +803,40 @@ public partial class SpawnManager : Node3D
             Radius = radius,
             LifeSeconds = lifeSeconds,
             TargetPlayer = target ?? Player,
+            SpriteName = spriteName,
+            SpriteFrames = spriteFrames,
+            SpritePixelWorldSize = spritePixel,
+            SpriteFps = spriteFps,
+            DisableTerrainCollision = disableTerrainCollision,
         };
         Main?.AddChild(projectile);
         projectile.GlobalPosition = origin;
         Main?.Network?.TrackHostBossProjectile(projectile);
         return projectile;
+    }
+
+    /// <summary>Spawn a Moon Lord Moon Leech Clot (projectile 456 / NPC 401 behavior).</summary>
+    public MoonLeechClot? SpawnMoonLeechClot(Vector3 origin, Vector3 velocity, Boss owner,
+        MoonLordPart head, Player? target = null)
+    {
+        if (Main?.Network?.IsClient == true) return null;
+        var leech = new MoonLeechClot
+        {
+            Name = "MoonLeechClot",
+            Velocity = velocity,
+            BoltColor = new Color(0.45f, 1f, 0.75f),
+            Damage = 0,
+            Radius = 0.4f,
+            LifeSeconds = 6.5f,
+            TargetPlayer = target ?? Player,
+            OwnerBoss = owner,
+            HeadPart = head,
+            DisableTerrainCollision = true,
+        };
+        Main?.AddChild(leech);
+        leech.GlobalPosition = origin;
+        Main?.Network?.TrackHostBossProjectile(leech);
+        return leech;
     }
 
     private static bool IsLegacySceneBoss(string typeId) =>

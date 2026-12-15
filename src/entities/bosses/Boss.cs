@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 using Terraria3D.audio;
+using Terraria3D.entities.components;
 using Terraria3D.items;
 
 namespace Terraria3D.entities.bosses;
@@ -225,7 +226,22 @@ public partial class Boss : Entity
     public void NotifyMoonLordPartDown(MoonLordPart part)
     {
         if (TypeId != "MoonLord" || part == null || _moonLordDeathStarted) return;
-        MainScene?.SpawnManager?.SpawnMoonLordTrueEye(this, part.GlobalPosition);
+        // Vanilla MoonLord_SpawnTrueEyeOfCthulhu(): each new True Eye starts at
+        // (HeadLoopTicks - (188 + 400 + 400 * existingEyes)) mod 1200 so the 1200-tick
+        // attack cycle is synchronized to the Cosmic Head's global loop timer.
+        int existingEyes = CountBossParts("MoonLordTrueEye");
+        int headLoopTicks = 0;
+        foreach (var candidate in _parts)
+        {
+            if (candidate is MoonLordPart head && head.IsHead && GodotObject.IsInstanceValid(head))
+            {
+                headLoopTicks = head.LoopTicks;
+                break;
+            }
+        }
+        int startCycleTicks = (headLoopTicks - 588 - 400 * existingEyes) % 1200;
+        if (startCycleTicks < 0) startCycleTicks += 1200;
+        MainScene?.SpawnManager?.SpawnMoonLordTrueEye(this, part.GlobalPosition, startCycleTicks);
         int downCount = 0;
         foreach (var candidate in _parts)
         {
@@ -241,6 +257,43 @@ public partial class Boss : Entity
             SoundManager.PlayBossRoar();
             GD.Print("[Boss] Moon Lord core exposed; phase 2 begins!");
         }
+    }
+
+    /// <summary>
+    /// Vanilla NPC 401 Moon Leech Clot drain: restores up to <paramref name="amount"/> total
+    /// living HP to the Moon Lord, distributed in Head -> Core -> left Hand -> right Hand order
+    /// (each capped at its missing life). Returns the amount actually healed.
+    /// </summary>
+    public int HealMoonLordParts(int amount)
+    {
+        if (TypeId != "MoonLord" || amount <= 0 || _moonLordDeathStarted) return 0;
+        MoonLordPart? head = null, leftHand = null, rightHand = null;
+        foreach (var candidate in _parts)
+        {
+            if (candidate is not MoonLordPart ml || !GodotObject.IsInstanceValid(ml)) continue;
+            if (ml.IsHead) head = ml;
+            else if (ml.IsHand && ml.HandSide < 0) leftHand = ml;
+            else if (ml.IsHand && ml.HandSide > 0) rightHand = ml;
+        }
+        int remaining = amount;
+        int healed = 0;
+        void HealComponent(HealthComponent? health)
+        {
+            if (health == null || remaining <= 0) return;
+            int missing = System.Math.Max(0, health.MaxHealth - health.CurrentHealth);
+            if (missing <= 0) return;
+            int add = System.Math.Min(remaining, missing);
+            health.Heal(add);
+            remaining -= add;
+            healed += add;
+        }
+        HealComponent(head?.Health);
+        HealComponent(Health);
+        HealComponent(leftHand?.Health);
+        HealComponent(rightHand?.Health);
+        if (healed > 0)
+            GD.Print($"[Boss] Moon Lord absorbed {healed} HP from Moon Leech Clot.");
+        return healed;
     }
 
     private void OnMoonLordCoreDamaged(int damage, Vector3 knockbackDir, float knockbackForce)

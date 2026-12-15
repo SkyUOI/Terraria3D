@@ -101,5 +101,12 @@ internal static class VanillaBuffs
             Category: BuffCategory.Debuff,
             DefaultDuration: 60f,
             Cancelable: false));
+
+        // Moon Lord's Moon Leech Clot debuff (vanilla buff 145, 840 ticks Classic / 960 Expert).
+        mod.AddBuff("MoonBite", new BuffData(
+            Name: "Moon Bite",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 14f,
+            Cancelable: false));
     }
 }

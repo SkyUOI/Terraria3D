@@ -192,7 +192,8 @@ func run_host():
 	current_scene.SpawnManager.SpawnMinion("GoblinPeon", spawn_pos + Vector3(0.0, 1.0, 4.0))
 	current_scene.SpawnManager.SpawnBossNearPlayer("KingSlime")
 	var synced_projectile = current_scene.SpawnManager.SpawnHostileProjectile(
-		spawn_pos + Vector3(0.0, 6.0, 0.0), Vector3(0.0, 4.0, 0.0), Color(1.0, 0.45, 0.15), 12, 0.35, 12.0, player)
+		spawn_pos + Vector3(0.0, 6.0, 0.0), Vector3(0.0, 4.0, 0.0), Color(1.0, 0.45, 0.15), 12, 0.35, 12.0, player,
+		"", 1, 0.03, 8.0, false)
 	await process_frame
 	if net.HostEntityCount < 2:
 		return fail("Host did not track spawned enemy/boss for synchronization (count=%d)." % net.HostEntityCount)

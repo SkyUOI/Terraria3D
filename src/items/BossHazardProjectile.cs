@@ -5,8 +5,9 @@ namespace Terraria3D.items;
 
 /// <summary>
 /// Hostile 3D boss projectile (Twins lasers/flames, Queen Bee stingers, Destroyer probes,
-/// Plantera seeds, Golem fireballs, Cultist phantasmal bolts). Damages the target player
-/// once and bursts on terrain contact.
+/// Plantera seeds, Golem fireballs, Cultist phantasmal bolts, Moon Lord projectiles).
+/// Damages the target player once and bursts on terrain contact. When <see cref="SpriteName"/>
+/// is set it renders the authentic vertical-sheet vanilla projectile sprite instead of a sphere.
 /// </summary>
 public partial class BossHazardProjectile : Node3D
 {
@@ -21,28 +22,65 @@ public partial class BossHazardProjectile : Node3D
     /// <summary>True on clients for display-only mirrors spawned by the host snapshot/RPC.</summary>
     public bool IsNetworkProxy { get; set; }
 
+    // Optional authentic sprite presentation (vanilla Projectile_*.png vertical strips).
+    public string SpriteName { get; set; } = "";
+    public int SpriteFrames { get; set; } = 1;
+    public float SpritePixelWorldSize { get; set; } = 0.03f;
+    public float SpriteFps { get; set; } = 8f;
+
+    // Optional custom motion / collision controls used by Phantasmal Spheres and Moon Leech Clot.
+    public float DragPerSecond { get; set; }
+    public bool Armed { get; set; } = true;
+    public bool DisableTerrainCollision { get; set; }
+
     private float _age;
     private OmniLight3D? _light;
+    private Hd2dSprite? _sprite;
 
     public override void _Ready()
     {
         AddToGroup("boss_projectile");
-        AddChild(new MeshInstance3D
+        if (!string.IsNullOrEmpty(SpriteName))
         {
-            Mesh = new SphereMesh { Radius = Radius, Height = Radius * 2f },
-            MaterialOverride = new StandardMaterial3D
+            var frames = Hd2dSprite.GetOrBuildSheet(SpriteName, Mathf.Max(1, SpriteFrames));
+            if (frames.Length > 0)
             {
-                AlbedoColor = BoltColor,
-                EmissionEnabled = true,
-                Emission = BoltColor,
-                EmissionEnergyMultiplier = 2.8f,
-                Roughness = 0.2f,
-            },
-        });
+                int count = Mathf.Min(frames.Length, Mathf.Max(1, SpriteFrames));
+                _sprite = new Hd2dSprite
+                {
+                    Name = "HazardSprite",
+                    SpriteName = SpriteName,
+                    TotalFrames = count,
+                    IdleFrame = 0,
+                    WalkStartFrame = 0,
+                    WalkFrameCount = count > 1 ? count : 0,
+                    AnimationFps = SpriteFps,
+                    PixelWorldSize = SpritePixelWorldSize,
+                    BottomOffsetY = -frames[0].Height * SpritePixelWorldSize * 0.5f,
+                    AlwaysAnimate = count > 1,
+                };
+                AddChild(_sprite);
+            }
+        }
+        if (_sprite == null)
+        {
+            AddChild(new MeshInstance3D
+            {
+                Mesh = new SphereMesh { Radius = Radius, Height = Radius * 2f },
+                MaterialOverride = new StandardMaterial3D
+                {
+                    AlbedoColor = BoltColor,
+                    EmissionEnabled = true,
+                    Emission = BoltColor,
+                    EmissionEnergyMultiplier = 2.8f,
+                    Roughness = 0.2f,
+                },
+            });
+        }
         _light = new OmniLight3D
         {
             LightColor = BoltColor,
-            LightEnergy = 1.6f,
+            LightEnergy = _sprite != null ? 1.35f : 1.6f,
             OmniRange = 4.0f + Radius * 2f,
             ShadowEnabled = false,
         };
@@ -65,22 +103,27 @@ public partial class BossHazardProjectile : Node3D
             QueueFree();
             return;
         }
+        if (DragPerSecond > 0f)
+            Velocity *= Mathf.Exp(-DragPerSecond * dt);
         Vector3 next = GlobalPosition + Velocity * dt;
 
         // Terrain collision (avoid passing through solid voxels): use short physics ray on layer 1.
-        var space = GetWorld3D()?.DirectSpaceState;
-        if (space != null)
+        if (!DisableTerrainCollision)
         {
-            var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(GlobalPosition, next, uint.MaxValue, TargetPlayer != null ? [TargetPlayer.GetRid()] : []));
-            if (hit.Count > 0 && hit["collider"].AsGodotObject() is not Entity)
+            var space = GetWorld3D()?.DirectSpaceState;
+            if (space != null)
             {
-                QueueFree();
-                return;
+                var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(GlobalPosition, next, uint.MaxValue, TargetPlayer != null ? [TargetPlayer.GetRid()] : []));
+                if (hit.Count > 0 && hit["collider"].AsGodotObject() is not Entity)
+                {
+                    QueueFree();
+                    return;
+                }
             }
         }
         GlobalPosition = next;
 
-        if (TargetPlayer != null && GodotObject.IsInstanceValid(TargetPlayer) && !TargetPlayer.IsDead)
+        if (Armed && TargetPlayer != null && GodotObject.IsInstanceValid(TargetPlayer) && !TargetPlayer.IsDead)
         {
             Vector3 center = TargetPlayer.GlobalPosition + Vector3.Up * 0.7f;
             if (center.DistanceTo(GlobalPosition) <= Radius + 0.75f)

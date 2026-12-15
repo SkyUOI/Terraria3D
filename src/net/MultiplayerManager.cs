@@ -371,7 +371,9 @@ public partial class MultiplayerManager : Node
         {
             if (!GodotObject.IsInstanceValid(projectile) || projectile.IsQueuedForDeletion()) continue;
             RpcId(peerId, "ClientSpawnBossProjectile", id, projectile.GlobalPosition, projectile.Velocity,
-                projectile.BoltColor, projectile.Damage, projectile.Radius, projectile.LifeSeconds);
+                projectile.BoltColor, projectile.Damage, projectile.Radius, projectile.LifeSeconds,
+                projectile.SpriteName, projectile.SpriteFrames, projectile.SpritePixelWorldSize,
+                projectile.SpriteFps);
         }
 
         if (MainScene.Player != null)
@@ -668,9 +670,34 @@ public partial class MultiplayerManager : Node
         if (ConnectedPeers.Count > 1)
         {
             Rpc("ClientSpawnBossProjectile", id, projectile.GlobalPosition, projectile.Velocity,
-                projectile.BoltColor, projectile.Damage, projectile.Radius, projectile.LifeSeconds);
+                projectile.BoltColor, projectile.Damage, projectile.Radius, projectile.LifeSeconds,
+                projectile.SpriteName, projectile.SpriteFrames, projectile.SpritePixelWorldSize,
+                projectile.SpriteFps);
             BossProjectileSpawnPacketsSent++;
         }
+    }
+
+    /// <summary>Replicate a host-side projectile velocity change (e.g. Phantasmal Sphere redirection).</summary>
+    public void NotifyHostBossProjectileMotion(BossHazardProjectile projectile)
+    {
+        if (!SessionActive || !IsHosting || projectile == null || projectile.NetId <= 0) return;
+        if (ConnectedPeers.Count <= 1) return;
+        Rpc("ClientRedirectBossProjectile", projectile.NetId, projectile.Velocity,
+            projectile.DragPerSecond, projectile.Armed, projectile.LifeSeconds,
+            projectile.DisableTerrainCollision);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientRedirectBossProjectile(long netId, Vector3 velocity, float drag,
+        bool armed, float lifeSeconds, bool disableTerrainCollision)
+    {
+        if (IsHosting || netId <= 0) return;
+        if (!_bossProjectileProxies.TryGetValue(netId, out var proxy) || !GodotObject.IsInstanceValid(proxy)) return;
+        proxy.Velocity = velocity;
+        proxy.DragPerSecond = drag;
+        proxy.Armed = armed;
+        proxy.LifeSeconds = Mathf.Max(proxy.LifeSeconds, lifeSeconds);
+        proxy.DisableTerrainCollision = disableTerrainCollision;
     }
 
     public void NotifyBossProjectileRemoved(BossHazardProjectile projectile)
@@ -684,7 +711,8 @@ public partial class MultiplayerManager : Node
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     public void ClientSpawnBossProjectile(long netId, Vector3 pos, Vector3 velocity, Color color,
-        int damage, float radius, float lifeSeconds)
+        int damage, float radius, float lifeSeconds, string spriteName, int spriteFrames,
+        float spritePixel, float spriteFps)
     {
         if (IsHosting || netId <= 0) return;
         if (_bossProjectileProxies.TryGetValue(netId, out var existing) && GodotObject.IsInstanceValid(existing))
@@ -700,6 +728,10 @@ public partial class MultiplayerManager : Node
             Radius = radius,
             LifeSeconds = lifeSeconds,
             TargetPlayer = null,
+            SpriteName = spriteName ?? string.Empty,
+            SpriteFrames = spriteFrames,
+            SpritePixelWorldSize = spritePixel,
+            SpriteFps = spriteFps,
         };
         var parent = (Node?)MainScene ?? this;
         parent.AddChild(proxy);

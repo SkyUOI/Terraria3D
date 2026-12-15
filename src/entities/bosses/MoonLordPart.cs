@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using Godot;
+using Terraria3D.items;
 
 namespace Terraria3D.entities.bosses;
 
@@ -16,6 +18,14 @@ public partial class MoonLordPart : BossPart
     public int AttackState { get; private set; }
     public int AttackCycleIndex => _attackIndex;
     public int ProjectilesFired { get; private set; }
+    public int SpheresRedirected { get; private set; }
+
+    /// <summary>
+    /// Current tick (0..1199) within the vanilla 1200-tick Moon Lord attack loop. For the
+    /// Cosmic Head this is ai[1]; True Eyes spawn with a phase offset derived from it.
+    /// </summary>
+    public int LoopTicks => IsHead ? ComputeLoopTicks(HeadAttackTicks)
+        : IsTrueEye ? ComputeLoopTicks(TrueEyeAttackTicks) : 0;
 
     public bool IsHead => PartKind == "MoonLordHead";
     public bool IsHand => PartKind is "MoonLordHandLeft" or "MoonLordHandRight";
@@ -41,6 +51,7 @@ public partial class MoonLordPart : BossPart
     private bool _coreDying;
     private Vector3 _dashVelocity;
     private float _dashRemaining;
+    private readonly List<BossHazardProjectile> _activeSpheres = new();
 
     public override void _Ready()
     {
@@ -212,8 +223,42 @@ public partial class MoonLordPart : BossPart
     {
         // Head attack 2 opens the mouth and launches a 0-damage Moon Leech Clot (proj 456).
         if (IsHead && stateId == 2)
-            FireZeroDamageHazard(GlobalPosition, AimAtPlayer(), 8f,
-                new Color(0.45f, 1f, 0.75f), 0.4f, 4.5f);
+            FireMoonLeech();
+    }
+
+    /// <summary>Vanilla True Eye phase sync: start mid-cycle at <paramref name="startTicks"/>.</summary>
+    public void StartTrueEyeCycle(int startTicks)
+    {
+        if (!IsTrueEye) return;
+        int t = ((startTicks % 1200) + 1200) % 1200;
+        int cumulative = 0;
+        for (int i = 0; i < TrueEyeAttackTicks.Length; i++)
+        {
+            int duration = (int)TrueEyeAttackTicks[i];
+            if (t < cumulative + duration)
+            {
+                _attackIndex = i;
+                _stateTick = t - cumulative;
+                _lastStateIndex = -1;
+                AttackState = TrueEyeAttackIds[i];
+                return;
+            }
+            cumulative += duration;
+        }
+        _attackIndex = 0;
+        _stateTick = 0;
+        _lastStateIndex = -1;
+    }
+
+    private int ComputeLoopTicks(float[] ticks)
+    {
+        int total = 0;
+        for (int i = 0; i < _attackIndex && i < ticks.Length; i++)
+            total += (int)ticks[i];
+        total += (int)_stateTick;
+        total %= 1200;
+        if (total < 0) total += 1200;
+        return total;
     }
 
     private void TickAttackEvents(int stateId, float before, float after, float duration)
@@ -224,8 +269,8 @@ public partial class MoonLordPart : BossPart
             {
                 foreach (float tick in new[] { duration - 14f, duration - 7f, duration })
                     if (Crossed(before, after, tick))
-                        FireBoltVolley(AimAtPlayer(), 3, 0.14f, 10.5f, 30, 0.24f,
-                            new Color(0.55f, 0.85f, 1f));
+                        FireSpriteVolley(AimAtPlayer(), 3, 0.14f, 10.5f, 30, 0.24f,
+                            new Color(0.55f, 0.85f, 1f), 4f, "Projectile_462", 5, 0.028f, 12f);
             }
             else if (stateId == 1)
             {
@@ -251,30 +296,29 @@ public partial class MoonLordPart : BossPart
                     if (!Crossed(before, after, tick)) continue;
                     Vector3 dir = AimAtPlayer().Rotated(Vector3.Up, (index - 3.5f) * 0.16f);
                     FireBolt(GlobalPosition, dir, 8.5f, 30, 0.28f,
-                        new Color(1f, 0.55f, 0.85f));
+                        new Color(1f, 0.55f, 0.85f), 4f, "Projectile_452", 1, 0.041f, 8f);
                 }
             }
             else if (stateId == 2)
             {
-                // Hand sweep fires Phantasmal Spheres (proj 454, damage 40) and redirects them.
+                // Hand sweep spins out hovering Phantasmal Spheres (proj 454, damage 40),
+                // then redirects every live sphere toward the player at tick 292.
                 for (float tick = 30f; tick <= 210f; tick += 30f)
                 {
                     if (!Crossed(before, after, tick)) continue;
                     float spread = Mathf.Lerp(-0.22f, 0.22f, (tick - 30f) / 180f);
                     Vector3 dir = AimAtPlayer().Rotated(Vector3.Up, spread);
-                    FireBolt(GlobalPosition, dir, 7.5f, 40, 0.45f,
-                        new Color(0.65f, 0.45f, 1f), 4.2f);
+                    SpawnPhantasmalSphere(GlobalPosition, dir, 6.5f, 40, 0.5f, 8f);
                 }
                 if (Crossed(before, after, 292f))
-                    FireBoltVolley(AimAtPlayer(), 3, 0.18f, 12f, 40, 0.45f,
-                        new Color(0.65f, 0.45f, 1f), 3.5f);
+                    RedirectSpheres(11f);
             }
             else if (stateId == 3)
             {
                 foreach (float tick in new[] { duration - 14f, duration - 7f, duration })
                     if (Crossed(before, after, tick))
-                        FireBoltVolley(AimAtPlayer(), 3, 0.14f, 10.5f, 30, 0.24f,
-                            new Color(0.55f, 0.85f, 1f));
+                        FireSpriteVolley(AimAtPlayer(), 3, 0.14f, 10.5f, 30, 0.24f,
+                            new Color(0.55f, 0.85f, 1f), 4f, "Projectile_462", 5, 0.028f, 12f);
             }
         }
         else if (IsTrueEye)
@@ -283,20 +327,19 @@ public partial class MoonLordPart : BossPart
             {
                 foreach (float tick in new[] { duration - 14f, duration - 7f, duration })
                     if (Crossed(before, after, tick))
-                        FireBoltVolley(AimAtPlayer(), 3, 0.14f, 10.5f, 35, 0.24f,
-                            new Color(0.55f, 0.85f, 1f));
+                        FireSpriteVolley(AimAtPlayer(), 3, 0.14f, 10.5f, 35, 0.24f,
+                            new Color(0.55f, 0.85f, 1f), 4f, "Projectile_462", 5, 0.028f, 12f);
             }
             else if (stateId == 2)
             {
-                // Spin out six Phantasmal Spheres, then dash and launch them at the player.
+                // Spin out six hovering Phantasmal Spheres, dash, then redirect them at tick 105.
                 int index = 0;
                 for (float tick = 15f; tick < 75f; tick += 10f, index++)
                 {
                     if (!Crossed(before, after, tick)) continue;
                     float angle = index * Mathf.Tau / 6f + EyeSlot * 0.5f;
                     Vector3 dir = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-                    FireBolt(GlobalPosition, dir, 4.8f, 40, 0.45f,
-                        new Color(0.65f, 0.45f, 1f), 3.6f);
+                    SpawnPhantasmalSphere(GlobalPosition, dir, 4.8f, 40, 0.45f, 8f);
                 }
                 if (Crossed(before, after, 75f))
                 {
@@ -308,8 +351,7 @@ public partial class MoonLordPart : BossPart
                     Vector3 dir = AimAtPlayer();
                     _dashVelocity = dir * 16f;
                     _dashRemaining = 0.25f;
-                    FireBoltVolley(dir, 3, 0.16f, 12f, 40, 0.45f,
-                        new Color(0.65f, 0.45f, 1f), 2.5f);
+                    RedirectSpheres(12f);
                 }
             }
             else if (stateId == 3)
@@ -322,7 +364,7 @@ public partial class MoonLordPart : BossPart
                     float vertical = Mathf.Sin((tick - 15f) * Mathf.Tau / 15f) * 0.25f;
                     Vector3 dir = new Vector3(Mathf.Cos(angle), vertical, Mathf.Sin(angle)).Normalized();
                     FireBolt(GlobalPosition, dir, 8f, 35, 0.28f,
-                        new Color(1f, 0.55f, 0.85f));
+                        new Color(1f, 0.55f, 0.85f), 4f, "Projectile_452", 1, 0.041f, 8f);
                 }
             }
             else if (stateId == 4)
@@ -361,21 +403,73 @@ public partial class MoonLordPart : BossPart
         }
     }
 
-    private void FireBolt(Vector3 origin, Vector3 direction, float speed, int damage,
-        float radius, Color color, float life = 4f)
+    private void FireSpriteVolley(Vector3 forward, int count, float spread, float speed,
+        int damage, float radius, Color color, float life,
+        string spriteName, int spriteFrames, float spritePixel, float spriteFps)
     {
-        if (MainScene?.Network?.IsClient == true) return;
-        SpawnPartHazard(origin, direction * speed, color, damage, radius, life);
-        ProjectilesFired++;
+        for (int i = 0; i < count; i++)
+        {
+            float angle = (i - (count - 1) * 0.5f) * spread;
+            FireBolt(GlobalPosition, forward.Rotated(Vector3.Up, angle), speed, damage, radius, color,
+                life, spriteName, spriteFrames, spritePixel, spriteFps);
+        }
     }
 
-    private void FireZeroDamageHazard(Vector3 origin, Vector3 direction, float speed,
-        Color color, float radius, float life)
+    private BossHazardProjectile? FireBolt(Vector3 origin, Vector3 direction, float speed, int damage,
+        float radius, Color color, float life = 4f, string spriteName = "", int spriteFrames = 1,
+        float spritePixel = 0.03f, float spriteFps = 8f, bool disableTerrainCollision = false)
+    {
+        if (MainScene?.Network?.IsClient == true) return null;
+        var projectile = SpawnPartHazard(origin, direction * speed, color, damage, radius, life,
+            spriteName, spriteFrames, spritePixel, spriteFps, disableTerrainCollision);
+        ProjectilesFired++;
+        return projectile;
+    }
+
+    private void SpawnPhantasmalSphere(Vector3 origin, Vector3 direction, float speed, int damage,
+        float radius, float life)
+    {
+        var sphere = FireBolt(origin, direction, speed, damage, radius,
+            new Color(0.65f, 0.45f, 1f), life, "Projectile_454", 2, 0.03f, 6f,
+            disableTerrainCollision: true);
+        if (sphere == null) return;
+        // Vanilla projectile 454: floats outward while decelerating (velocity *= 0.96/tick),
+        // cannot hit the player until the hand/eye redirects it to ai[0] = -1.
+        sphere.DragPerSecond = 2.45f;
+        sphere.Armed = false;
+        _activeSpheres.Add(sphere);
+        MainScene?.Network?.NotifyHostBossProjectileMotion(sphere);
+    }
+
+    private void RedirectSpheres(float speed)
+    {
+        var player = OwnerBoss?.Player ?? Player;
+        Vector3 targetCenter = player != null && GodotObject.IsInstanceValid(player)
+            ? player.GlobalPosition + Vector3.Up * 0.7f : GlobalPosition + Vector3.Forward;
+        foreach (var sphere in _activeSpheres)
+        {
+            if (sphere == null || !GodotObject.IsInstanceValid(sphere) || sphere.IsQueuedForDeletion())
+                continue;
+            Vector3 aim = targetCenter - sphere.GlobalPosition;
+            Vector3 dir = aim.LengthSquared() > 0.001f ? aim.Normalized() : Vector3.Forward;
+            sphere.Velocity = dir * speed;
+            sphere.DragPerSecond = 0f;
+            sphere.Armed = true;
+            sphere.LifeSeconds = Mathf.Max(sphere.LifeSeconds, 8f);
+            SpheresRedirected++;
+            MainScene?.Network?.NotifyHostBossProjectileMotion(sphere);
+        }
+        _activeSpheres.Clear();
+    }
+
+    private void FireMoonLeech()
     {
         var main = MainScene;
-        if (main?.SpawnManager == null || main.Network?.IsClient == true) return;
-        main.SpawnManager.SpawnHostileProjectile(origin, direction * speed, color, 0, radius, life,
-            OwnerBoss?.Player ?? Player);
+        var boss = OwnerBoss;
+        if (main?.SpawnManager == null || main.Network?.IsClient == true || boss == null) return;
+        Vector3 aim = AimAtPlayer();
+        Vector3 origin = GlobalPosition + Vector3.Down * 0.9f + aim * 0.5f;
+        main.SpawnManager.SpawnMoonLeechClot(origin, aim * 8f, boss, this, boss.Player ?? Player);
         ProjectilesFired++;
     }
 }

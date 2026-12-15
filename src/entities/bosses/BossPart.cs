@@ -1,5 +1,6 @@
 using Godot;
 using Terraria3D.entities.components;
+using Terraria3D.items;
 
 namespace Terraria3D.entities.bosses;
 
@@ -55,14 +56,17 @@ public abstract partial class BossPart : Entity
             ? Player.GlobalPosition + Vector3.Up * 0.7f
             : GlobalPosition + Vector3.Forward;
 
-    protected void SpawnPartHazard(Vector3 origin, Vector3 velocity, Color color,
-        int damage, float radius = 0.3f, float life = 4f)
+    protected BossHazardProjectile? SpawnPartHazard(Vector3 origin, Vector3 velocity, Color color,
+        int damage, float radius = 0.3f, float life = 4f, string spriteName = "",
+        int spriteFrames = 1, float spritePixel = 0.03f, float spriteFps = 8f,
+        bool disableTerrainCollision = false)
     {
         var main = MainScene;
-        if (main?.SpawnManager == null || main.Network?.IsClient == true) return;
+        if (main?.SpawnManager == null || main.Network?.IsClient == true) return null;
         int scaled = ScaleDifficultyDamage(damage);
-        main.SpawnManager.SpawnHostileProjectile(origin, velocity, color, scaled, radius, life,
-            OwnerBoss?.Player ?? Player);
+        return main.SpawnManager.SpawnHostileProjectile(origin, velocity, color, scaled, radius, life,
+            OwnerBoss?.Player ?? Player, spriteName, spriteFrames, spritePixel, spriteFps,
+            disableTerrainCollision);
     }
 
     protected int ScaleDifficultyDamage(int baseDamage) => ScaleDamage(baseDamage, 1f);

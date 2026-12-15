@@ -60,10 +60,12 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool Godmode { get; set; }
     public SpecialEquipmentController? SpecialEquip { get; private set; }
     private readonly List<SummonMinion> _activeMinions = new();
+    private readonly List<PlayerSentry> _activeSentries = new();
     private StardustGuardian? _stardustGuardian;
 
     // ── Comm/non-Solar lunar armor set effects ──────────────────────────
     public const int BaseMaxMinions = 3;
+    public const int BaseMaxSentries = 1;
     private bool _vortexStealthActive;
     private float _stealth = 1f;
     private float _downTapWindow;
@@ -157,6 +159,12 @@ public partial class Player : CharacterBody3D, IDamageable
         if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff")
         {
             SpawnPlayerMinion(selected.ItemId, ComputeSummonDamage(baseDamage));
+            return;
+        }
+        if (selected.ItemId is "MoonlordTurretStaff" or "RainbowCrystalStaff")
+        {
+            SpawnPlayerSentry(selected.ItemId, ComputeSummonDamage(baseDamage));
+            SoundManager.PlayMagic();
             return;
         }
         if (selected.ItemId is "EmptyBucket" or "WaterBucket" or "LavaBucket" or "HoneyBucket")
@@ -1483,6 +1491,16 @@ public partial class Player : CharacterBody3D, IDamageable
     public float MeleeDamageMultiplier => 1f + NebulaDamageBonus;
     public float ManaCostMultiplier => Mathf.Max(0.05f, 1f - Equipment.TotalManaCostReduction);
     public int MaxMinionCount => BaseMaxMinions + Equipment.TotalMaxMinionsBonus;
+    public int MaxSentryCount => BaseMaxSentries + Equipment.TotalMaxTurretsBonus;
+    public int ActiveSentryCount
+    {
+        get
+        {
+            PruneSentries();
+            return _activeSentries.Count;
+        }
+    }
+    public int SentriesSummoned { get; private set; }
     public float WhipRangeMultiplier => 1f + Equipment.TotalWhipRangeBonus;
     public float AmmoSaveChance => Equipment.TotalAmmoSaveChance;
     public bool HasStardustGuardian =>
@@ -1590,6 +1608,63 @@ public partial class Player : CharacterBody3D, IDamageable
     public void OnMagicProjectileHit(Vector3 position)
     {
         TrySpawnNebulaBooster(position);
+    }
+
+    private void PruneSentries() =>
+        _activeSentries.RemoveAll(s => s == null || !GodotObject.IsInstanceValid(s) || s.IsQueuedForDeletion());
+
+    private Vector3 FindSentrySpawnPosition()
+    {
+        Vector3 forward = Vector3.Forward;
+        if (_camera3D != null)
+        {
+            forward = -_camera3D.GlobalBasis.Z;
+            forward.Y = 0f;
+            if (forward.LengthSquared() > 0.001f)
+                forward = forward.Normalized();
+        }
+        return GlobalPosition + forward * 4.2f + Vector3.Up * 1.6f;
+    }
+
+    /// <summary>
+    /// Summons a vanilla sentry (Lunar Portal Staff projectile 641 / Rainbow Crystal Staff
+    /// projectile 643). Sentries use separate sentry slots (base 1 + Stardust Helmet +1),
+    /// evict the oldest sentry when over cap, and attack with Summon damage.
+    /// </summary>
+    public PlayerSentry? SpawnPlayerSentry(string itemId, int damage) =>
+        SpawnPlayerSentryInternal(itemId, damage, null);
+
+    /// <summary>GDScript/test-friendly variant with an explicit world position.</summary>
+    public PlayerSentry? SpawnPlayerSentryAt(string itemId, int damage, Vector3 position) =>
+        SpawnPlayerSentryInternal(itemId, damage, position);
+
+    private PlayerSentry? SpawnPlayerSentryInternal(string itemId, int damage, Vector3? position)
+    {
+        if (itemId is not ("MoonlordTurretStaff" or "RainbowCrystalStaff")) return null;
+        var main = _main ?? GetTree()?.CurrentScene as Main;
+        if (main == null) return null;
+        PruneSentries();
+        int cap = Math.Max(1, MaxSentryCount);
+        while (_activeSentries.Count >= cap && _activeSentries.Count > 0)
+        {
+            var oldest = _activeSentries[0];
+            _activeSentries.RemoveAt(0);
+            if (oldest != null && GodotObject.IsInstanceValid(oldest))
+                oldest.QueueFree();
+        }
+        string kind = itemId == "RainbowCrystalStaff" ? "RainbowCrystal" : "LunarPortal";
+        var sentry = new PlayerSentry
+        {
+            Name = kind == "RainbowCrystal" ? "RainbowCrystalSentry" : "LunarPortalSentry",
+            OwnerPlayer = this,
+            SentryKind = kind,
+            BaseDamage = Math.Max(1, damage),
+        };
+        main.AddChild(sentry);
+        sentry.GlobalPosition = position ?? FindSentrySpawnPosition();
+        _activeSentries.Add(sentry);
+        SentriesSummoned++;
+        return sentry;
     }
 
     private void SyncStardustGuardian()

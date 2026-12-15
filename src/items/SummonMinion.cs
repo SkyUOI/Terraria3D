@@ -27,6 +27,7 @@ public partial class SummonMinion : Node3D
         {
             "Imp" => new Color(1f, 0.36f, 0.14f, 0.95f),
             "MiniTwin" => new Color(0.86f, 0.92f, 1f, 0.95f),
+            "Pygmy" => new Color(0.88f, 0.72f, 0.28f, 0.95f),
             _ => new Color(0.32f, 0.85f, 0.98f, 0.84f),
         };
         var body = new MeshInstance3D

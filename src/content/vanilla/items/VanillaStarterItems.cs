@@ -204,5 +204,11 @@ internal static class VanillaStarterItems
             Category: ItemCategory.Ammo,
             MaxStack: 999,
             Tooltip: "Basic ammunition for bows"));
+        mod.AddItem("MusketBall", new ItemType(
+            DisplayName: "Musket Ball",
+            Category: ItemCategory.Ammo,
+            MaxStack: 999,
+            Damage: 7,
+            Tooltip: "Basic ammunition for guns"));
     }
 }

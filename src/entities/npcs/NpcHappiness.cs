@@ -280,7 +280,7 @@ public static class TownNpcSystem
 
     public static readonly string[] ArmsDealerStock =
     [
-        "WoodenBow", "CopperBow", "IronBow", "WoodenArrow",
+        "WoodenBow", "CopperBow", "IronBow", "WoodenArrow", "MusketBall",
     ];
 
     public static readonly string[] DryadStock =

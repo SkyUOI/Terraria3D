@@ -19,7 +19,7 @@ internal static class VanillaBossItems
         foreach (string materialId in new[]
         {
             "CrimtaneOre", "DemoniteOre", "ShadowScale", "TissueSample", "HallowedBar",
-            "SoulofFright", "SoulofMight", "SoulofSight", "BeeWax", "TempleKey", "RocketI",
+            "SoulofFright", "SoulofMight", "SoulofSight", "BeeWax", "TempleKey",
             "StyngerBolt", "BeetleHusk", "MechanicalWheelPiece", "MechanicalWagonPiece",
             "MechanicalBatteryPiece", "UnholyArrow", "Solidifier", "FallenStar",
             "BrainMask", "BeeMask", "TwinMask", "DestroyerMask", "SkeletronPrimeMask", "PlanteraMask",
@@ -40,6 +40,8 @@ internal static class VanillaBossItems
             var category = materialId == "UnholyArrow" ? ItemCategory.Ammo : ItemCategory.Material;
             mod.AddItem(materialId, new ItemType(materialId, category, materialId == "UnholyArrow" ? 999 : 999));
         }
+        mod.AddItem("RocketI", new ItemType("Rocket I", ItemCategory.Ammo, 999, Damage: 40,
+            Tooltip: "Small blast radius rocket ammunition for launchers"));
         foreach (string armorId in new[] { "BeeHat", "BeeShirt", "BeePants" })
             mod.AddItem(armorId, new ItemType(armorId, ItemCategory.Armor, 1, Defense: 0));
         foreach (string accessoryId in new[]

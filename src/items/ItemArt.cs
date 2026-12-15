@@ -35,6 +35,7 @@ public static class ItemArt
         ["IronAnvil"] = 35,
         ["WorkBench"] = 36,
         ["WoodenArrow"] = 40,
+        ["MusketBall"] = 97,
         ["Chest"] = 48,
         ["BandOfRegeneration"] = 49,
         ["CloudInABottle"] = 53,

@@ -156,7 +156,7 @@ public partial class Player : CharacterBody3D, IDamageable
         float prefixSpeed = ItemPrefix.Get(selected.PrefixId)?.SpeedBonus ?? 0f;
         int baseDamage = Math.Max(1, Mathf.RoundToInt(type.Damage * prefixMult * (1f + Equipment.TotalDamageBonus)));
 
-        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff")
+        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff" or "PygmyStaff")
         {
             SpawnPlayerMinion(selected.ItemId, ComputeSummonDamage(baseDamage));
             return;
@@ -177,7 +177,31 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             _swingDuration = SwingDuration / Math.Max(0.25f, 1f + prefixSpeed);
             _swingTimer = _swingDuration;
-            _useCooldown = Math.Max(0.12f, 0.28f / Math.Max(0.25f, 1f + prefixSpeed));
+            float baseCooldown = selected.ItemId switch
+            {
+                "SDMG" => 0.085f,
+                "Celeb2" => 0.10f,
+                "LastPrism" or "LunarFlareBook" => 0.17f,
+                "Terrarian" => 0.42f,
+                _ => 0.28f,
+            };
+            bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook";
+            _useCooldown = Math.Max(rapidWeapon ? 0.08f : 0.12f,
+                baseCooldown / Math.Max(0.25f, 1f + prefixSpeed));
+
+            // Endgame guns: SDMG consumes bullet ammo, Celebration Mk2 fires explosive rockets.
+            if (selected.ItemId is "SDMG" or "Celeb2")
+            {
+                if (TryFireGun(selected.ItemId, baseDamage)) SoundManager.PlayBow();
+                return;
+            }
+            // Terrarian yoyo: thrown Melee projectile that flies out and returns.
+            if (selected.ItemId == "Terrarian")
+            {
+                FireTerrarianYoyo(baseDamage);
+                SoundManager.PlaySwing();
+                return;
+            }
 
             // Ranged Bows: consume an arrow from Ammo slots first, then main inventory
             if (selected.ItemId != null && selected.ItemId.Contains("Bow", StringComparison.OrdinalIgnoreCase))
@@ -1215,6 +1239,7 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             "ImpStaff" => "Imp",
             "OpticStaff" => "MiniTwin",
+            "PygmyStaff" => "Pygmy",
             _ => "BabySlime",
         };
         var minion = new SummonMinion
@@ -1294,6 +1319,99 @@ public partial class Player : CharacterBody3D, IDamageable
         if (Equipment.TotalAmmoSaveChance > 0f && GD.Randf() < Equipment.TotalAmmoSaveChance)
             return true;
         return Inventory.ConsumeItem("WoodenArrow", 1);
+    }
+
+    private bool TryConsumeAmmo(string ammoKind, float weaponSaveChance, out int ammoDamage)
+    {
+        ammoDamage = 0;
+        string? ammoId = ammoKind switch
+        {
+            "bullet" => "MusketBall",
+            "rocket" => "RocketI",
+            _ => null,
+        };
+        if (ammoId == null) return false;
+        // Independent vanilla no-consume rolls: armor/accessory ammo save + weapon-specific chance.
+        float saveChance = 1f - (1f - Mathf.Clamp(Equipment.TotalAmmoSaveChance, 0f, 1f)) *
+            (1f - Mathf.Clamp(weaponSaveChance, 0f, 1f));
+        bool saved = saveChance > 0f && GD.Randf() < saveChance;
+        for (int i = 0; i < Inventory.Ammo.Length; i++)
+        {
+            var stack = Inventory.Ammo[i];
+            if (stack.IsEmpty || stack.ItemId != ammoId) continue;
+            ammoDamage = ItemRegistry.Get(ammoId).Damage;
+            if (!saved)
+            {
+                stack.Amount--;
+                if (stack.Amount <= 0) Inventory.Ammo[i] = ItemStack.Empty;
+            }
+            return true;
+        }
+        if (Inventory.CountItem(ammoId) <= 0) return false;
+        ammoDamage = ItemRegistry.Get(ammoId).Damage;
+        if (!saved)
+            Inventory.ConsumeItem(ammoId, 1);
+        return true;
+    }
+
+    private bool TryFireGun(string itemId, int baseDamage)
+    {
+        if (_camera3D == null || _main == null) return false;
+        (string ammoKind, float weaponSaveChance, float speed, string sprite, int frames,
+            float pixel, float fps, float explosionRadius, Color color, int critBonus, float knockback, float life) = itemId switch
+        {
+            "SDMG" => ("bullet", 2f / 3f, 34f, "", 1, 0.03f, 12f, 0f,
+                new Color(1.0f, 0.86f, 0.35f), 10, 2.5f, 2.0f),
+            "Celeb2" => ("rocket", 0.5f, 22f, "Projectile_714", 7, 0.03f, 14f, 2.8f,
+                new Color(1.0f, 0.58f, 0.22f), 0, 6.0f, 4.0f),
+            _ => ("", 0f, 0f, "", 1, 0.03f, 8f, 0f, Colors.White, 0, 3.5f, 2.0f),
+        };
+        if (ammoKind.Length == 0) return false;
+        if (!TryConsumeAmmo(ammoKind, weaponSaveChance, out int ammoDamage)) return false;
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        if (itemId == "SDMG")
+        {
+            // Vanilla SDMG ±40/2000 = ±0.02 rad horizontal/vertical inaccuracy.
+            forward = forward.Rotated(Vector3.Up, (GD.Randf() - 0.5f) * 0.02f);
+        }
+        var projectile = new GunProjectile
+        {
+            Name = itemId == "SDMG" ? "SDMGBullet" : "CelebrationRocket",
+            Position = _camera3D.GlobalPosition + forward * 0.9f,
+            Velocity = forward * speed,
+            Damage = ComputeRangedDamage(baseDamage + ammoDamage, RollCritical(RangedCritChance + critBonus)),
+            OwnerPlayer = this,
+            Kind = DamageType.Ranged,
+            Knockback = knockback,
+            BoltColor = color,
+            ExplosionRadius = explosionRadius,
+            SpriteName = sprite,
+            SpriteFrames = frames,
+            SpritePixelWorldSize = pixel,
+            SpriteFps = fps,
+            LifeSeconds = life,
+        };
+        _main.AddChild(projectile);
+        return true;
+    }
+
+    private void FireTerrarianYoyo(int baseDamage)
+    {
+        if (_camera3D == null || _main == null) return;
+        Vector3 forward = -_camera3D.GlobalBasis.Z;
+        forward.Y = 0f;
+        if (forward.LengthSquared() > 0.001f)
+            forward = forward.Normalized();
+        else
+            forward = -GlobalBasis.Z;
+        var yoyo = new TerrarianYoyo
+        {
+            Name = "TerrarianYoyo",
+            OwnerPlayer = this,
+            Direction = forward,
+            Damage = ComputeMeleeDamage(baseDamage),
+        };
+        _main.AddChild(yoyo);
     }
 
     private bool TryCastMagicWeapon(string itemId, int baseDamage)
@@ -1548,6 +1666,14 @@ public partial class Player : CharacterBody3D, IDamageable
         "WaterBolt" => (10, new Color(0.18f, 0.58f, 1.0f), 3, 21f),
         "LastPrism" => (12, new Color(1.0f, 0.92f, 0.72f), 6, 40f),
         "LunarFlareBook" => (9, new Color(0.78f, 0.42f, 1.0f), 3, 22f),
+        "BeeGun" => (5, new Color(1.0f, 0.82f, 0.25f), 1, 18f),
+        "WaspGun" => (6, new Color(1.0f, 0.78f, 0.20f), 2, 20f),
+        "LaserRifle" => (6, new Color(0.40f, 0.90f, 1.0f), 4, 36f),
+        "HeatRay" => (8, new Color(1.0f, 0.45f, 0.15f), 2, 26f),
+        "StaffofEarth" => (10, new Color(0.75f, 0.55f, 0.30f), 1, 18f),
+        "NettleBurst" => (12, new Color(0.40f, 0.90f, 0.30f), 2, 18f),
+        "LeafBlower" => (5, new Color(0.45f, 0.95f, 0.35f), 1, 20f),
+        "HiveWand" => (6, new Color(1.0f, 0.75f, 0.20f), 1, 22f),
         _ => (-1, Colors.White, 0, 0f),
     };
 

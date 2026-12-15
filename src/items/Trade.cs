@@ -28,6 +28,8 @@ public static class Trade
         ["IronAnvil"] = 5000,
         ["WorkBench"] = 150,
         ["WoodenArrow"] = 5,
+        ["MusketBall"] = 7,
+        ["RocketI"] = 50,
         ["Chest"] = 500,
         ["BandOfRegeneration"] = 50000,
         ["CloudInABottle"] = 50000,

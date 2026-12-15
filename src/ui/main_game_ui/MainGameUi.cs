@@ -68,6 +68,7 @@ public partial class MainGameUi : Control
         MouseFilter = MouseFilterEnum.Ignore;
 
         BuildVanillaHud();
+        BuildStatusHud();
         BuildMinimap();
         BuildChestUi();
         BuildSettingsModal();
@@ -86,6 +87,8 @@ public partial class MainGameUi : Control
 
     public void BindWorldSystems(DayCycle cycle, world.WorldEventManager events)
     {
+        _hudEvents = events;
+        _statusInitialized = false;
         if (_journeyMenu != null)
         {
             _journeyMenu.Player = Player;
@@ -462,6 +465,7 @@ public partial class MainGameUi : Control
             else if (Player.GlobalPosition.DistanceSquaredTo(_lastStationPosition) > 0.25f) RefreshCraftingStrip();
             UpdateTools((float)delta);
             UpdateHover();
+            UpdateStatusHud((float)delta);
 
             int hash = ComputeHudHash();
             if (hash != _lastStateHash || PlayerInventoryOpen != _lastOpenState)
@@ -500,5 +504,5 @@ public partial class MainGameUi : Control
 
     public bool PointInUi(Vector2 point) =>
         BlocksWorldInput || _minimap.PointInMinimap(point) || Hearts.GetGlobalRect().HasPoint(point) ||
-        Stars.GetGlobalRect().HasPoint(point);
+        Stars.GetGlobalRect().HasPoint(point) || PointInBuffBar(point);
 }

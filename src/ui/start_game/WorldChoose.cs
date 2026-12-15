@@ -77,8 +77,8 @@ public partial class WorldChoose : Control
             AnchorRight = 0.5f,
             AnchorTop = 0.22f,
             AnchorBottom = 0.94f,
-            OffsetLeft = -310f,
-            OffsetRight = 310f,
+            OffsetLeft = -325f,
+            OffsetRight = 325f,
         };
         AddChild(_selectView);
 
@@ -95,16 +95,16 @@ public partial class WorldChoose : Control
         mainPanel.GetNode<MarginContainer>("Content").AddChild(scroll);
 
         _worldList = new VBoxContainer { Name = "WorldList", SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _worldList.AddThemeConstantOverride("separation", 8);
+        _worldList.AddThemeConstantOverride("separation", 5);
         scroll.AddChild(_worldList);
 
         // Floating header badge ("选择世界") straddling top edge, matching vanilla UITextPanel
-        var header = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.HeaderBg, Colors.Black, padding: 10, name: "HeaderBadge");
+        var header = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.HeaderBg, Colors.Black, padding: 2, name: "HeaderBadge");
         header.AnchorLeft = 0.5f;
         header.AnchorRight = 0.5f;
         header.OffsetLeft = -110f;
         header.OffsetRight = 110f;
-        header.OffsetTop = -14f;
+        header.OffsetTop = -18f;
         header.OffsetBottom = 34f;
         var headerLbl = new Label
         {
@@ -112,7 +112,7 @@ public partial class WorldChoose : Control
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        TerrariaUiKit.StyleLabel(headerLbl, 24, Colors.White, outline: 3);
+        headerLbl.ThemeTypeVariation = "SelectTitle";
         header.GetNode<MarginContainer>("Content").AddChild(headerLbl);
         _selectView.AddChild(header);
 
@@ -150,23 +150,21 @@ public partial class WorldChoose : Control
 
     private void BuildCreationView()
     {
-        // Exact vanilla UIWorldCreation: compact 504px panel centered below logo (no header pill!)
+        // Exact vanilla UIWorldCreation: compact 500px panel centered below logo (no header pill!)
         _createDialog = new Control
         {
             Name = "CreateDialog",
             Visible = false,
             AnchorLeft = 0.5f,
             AnchorRight = 0.5f,
-            AnchorTop = 0.5f,
-            AnchorBottom = 0.5f,
-            OffsetLeft = -252f,
-            OffsetRight = 252f,
-            OffsetTop = -168f,
-            OffsetBottom = 216f,
+            OffsetLeft = -250f,
+            OffsetRight = 250f,
+            OffsetTop = 202f,
+            OffsetBottom = 562f,
         };
         AddChild(_createDialog);
 
-        var dialogPanel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.ContainerBg, Colors.Black, padding: 12, name: "DialogPanel");
+        var dialogPanel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.ContainerBg, Colors.Black, padding: 9, name: "DialogPanel");
         dialogPanel.AnchorRight = 1f;
         dialogPanel.AnchorBottom = 1f;
         dialogPanel.OffsetTop = 0f;
@@ -274,18 +272,18 @@ public partial class WorldChoose : Control
         var diffRow = new HBoxContainer();
         diffRow.AddThemeConstantOverride("separation", 6);
         vbox.AddChild(diffRow);
-        AddDiffButton(diffRow, "Journey", Tr("Main.UI.Creative"), "UI/WorldCreation/IconDifficultyCreative", new Color(1f, 0.55f, 0.78f), Tr("Main.UI.WorldDescriptionCreative"));
+        AddDiffButton(diffRow, "Journey", Tr("Main.UI.Creative"), "UI/WorldCreation/IconDifficultyCreative", Colors.HotPink.Lerp(Colors.White, 0.1f), Tr("Main.UI.WorldDescriptionCreative"));
         AddDiffButton(diffRow, "Classic", Tr("Main.UI.Normal"), "UI/WorldCreation/IconDifficultyNormal", Colors.White, Tr("Main.UI.WorldDescriptionNormal"));
-        AddDiffButton(diffRow, "Expert", Tr("Main.UI.Expert"), "UI/WorldCreation/IconDifficultyExpert", new Color(1f, 0.62f, 0.22f), Tr("Main.UI.WorldDescriptionExpert"));
-        AddDiffButton(diffRow, "Master", Tr("Main.UI.Master"), "UI/WorldCreation/IconDifficultyMaster", new Color(1f, 0.24f, 0.24f), Tr("Main.UI.WorldDescriptionMaster"));
+        AddDiffButton(diffRow, "Expert", Tr("Main.UI.Expert"), "UI/WorldCreation/IconDifficultyExpert", new Color(1f, 0.6f, 0f), Tr("Main.UI.WorldDescriptionExpert"));
+        AddDiffButton(diffRow, "Master", Tr("Main.UI.Master"), "UI/WorldCreation/IconDifficultyMaster", new Color(1f, 0.15f, 0.1f), Tr("Main.UI.WorldDescriptionMaster"));
 
         // World Evil options row
         var evilRow = new HBoxContainer();
         evilRow.AddThemeConstantOverride("separation", 6);
         vbox.AddChild(evilRow);
         AddEvilButton(evilRow, "Random", Tr("Legacy.LegacyMenu.27"), "UI/WorldCreation/IconEvilRandom", Tr("Main.UI.WorldDescriptionEvilRandom"));
-        AddEvilButton(evilRow, "Corruption", Tr("Legacy.LegacyMisc.101"), "UI/WorldCreation/IconEvilCorruption", new Color(0.68f, 0.52f, 0.96f), Tr("Main.UI.WorldDescriptionEvilCorrupt"));
-        AddEvilButton(evilRow, "Crimson", Tr("Legacy.LegacyMisc.102"), "UI/WorldCreation/IconEvilCrimson", new Color(0.96f, 0.42f, 0.44f), Tr("Main.UI.WorldDescriptionEvilCrimson"));
+        AddEvilButton(evilRow, "Corruption", Tr("Legacy.LegacyMisc.101"), "UI/WorldCreation/IconEvilCorruption", Colors.MediumPurple, Tr("Main.UI.WorldDescriptionEvilCorrupt"));
+        AddEvilButton(evilRow, "Crimson", Tr("Legacy.LegacyMisc.102"), "UI/WorldCreation/IconEvilCrimson", Colors.IndianRed, Tr("Main.UI.WorldDescriptionEvilCrimson"));
 
         // Compact lighter periwinkle description box matching ref/create-world.png!
         var descSlot = TerrariaUiKit.CreateNineSlicePanel(
@@ -293,7 +291,7 @@ public partial class WorldChoose : Control
             new Color(32f / 255f, 42f / 255f, 74f / 255f, 0.95f),
             padding: 8,
             name: "DescriptionBox");
-        descSlot.CustomMinimumSize = new Vector2(0, 52);
+        descSlot.CustomMinimumSize = new Vector2(0, 42);
         descSlot.SizeFlagsVertical = SizeFlags.ExpandFill;
         _descriptionLabel = new Label
         {
@@ -349,7 +347,13 @@ public partial class WorldChoose : Control
 
     private void AddSizeButton(HBoxContainer row, string id, string label, string icon, string desc)
     {
-        var btn = TerrariaUiKit.CreateOptionButton($"Size_{id}", label, icon);
+        var tint = id switch
+        {
+            "Small" => Colors.Cyan,
+            "Medium" => Colors.Cyan.Lerp(Colors.LimeGreen, 0.5f),
+            _ => Colors.LimeGreen,
+        };
+        var btn = TerrariaUiKit.CreateGroupOption($"Size_{id}", label, icon, tint);
         btn.MouseEntered += () => SetDesc(desc);
         btn.Pressed += () => { _optSize = id; SetDesc(desc); UpdateCreationVisuals(); };
         row.AddChild(btn);
@@ -358,7 +362,7 @@ public partial class WorldChoose : Control
 
     private void AddDiffButton(HBoxContainer row, string id, string label, string icon, Color color, string desc)
     {
-        var btn = TerrariaUiKit.CreateOptionButton($"Diff_{id}", label, icon, color);
+        var btn = TerrariaUiKit.CreateGroupOption($"Diff_{id}", label, icon, color);
         btn.MouseEntered += () => SetDesc(desc);
         btn.Pressed += () => { _optDiff = id; SetDesc(desc); UpdateCreationVisuals(); };
         row.AddChild(btn);
@@ -370,7 +374,7 @@ public partial class WorldChoose : Control
 
     private void AddEvilButton(HBoxContainer row, string id, string label, string icon, Color color, string desc)
     {
-        var btn = TerrariaUiKit.CreateOptionButton($"Evil_{id}", label, icon, color);
+        var btn = TerrariaUiKit.CreateGroupOption($"Evil_{id}", label, icon, color);
         btn.MouseEntered += () => SetDesc(desc);
         btn.Pressed += () => { _optEvil = id; SetDesc(desc); UpdateCreationVisuals(); };
         row.AddChild(btn);
@@ -481,7 +485,7 @@ public partial class WorldChoose : Control
         var card = TerrariaUiKit.CreateNineSlicePanel(
             isSelected ? TerrariaUiKit.PanelHoverBg : TerrariaUiKit.PanelBg,
             (world.IsFavorite || isSelected) ? TerrariaUiKit.HoverGold : TerrariaUiKit.CardBorder,
-            padding: 8,
+            padding: 6,
             name: $"WorldCard_{world.WorldName}");
         card.CustomMinimumSize = new Vector2(0, 96);
         card.SetMeta("world_name", world.WorldName);
@@ -509,7 +513,7 @@ public partial class WorldChoose : Control
 
         // Right column: Title -> Divider -> Info pills -> Icon action bar
         var rightCol = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        rightCol.AddThemeConstantOverride("separation", 4);
+        rightCol.AddThemeConstantOverride("separation", 1);
         row.AddChild(rightCol);
 
         var topBar = new HBoxContainer();
@@ -518,9 +522,10 @@ public partial class WorldChoose : Control
         var titleLbl = new Label
         {
             Text = world.WorldName,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
-        TerrariaUiKit.StyleLabel(titleLbl, 20, world.IsFavorite ? TerrariaUiKit.HoverGold : Colors.White);
+        TerrariaUiKit.StyleLabel(titleLbl, 18, world.IsFavorite ? TerrariaUiKit.HoverGold : Colors.White, outline: 2);
         topBar.AddChild(titleLbl);
 
         var actionHint = new Label { Text = "" };
@@ -537,7 +542,7 @@ public partial class WorldChoose : Control
         (string diffText, Color diffCol) = world.Difficulty switch
         {
             "Journey" => (Tr("Main.UI.Creative"), new Color(1f, 0.58f, 0.80f)),
-            "Expert" => (Tr("Main.UI.Expert"), new Color(1f, 0.62f, 0.22f)),
+            "Expert" => (Tr("Main.UI.Expert"), new Color(1f, 0.6f, 0f)),
             "Master" => (Tr("Main.UI.Master"), new Color(1f, 0.26f, 0.26f)),
             _ => (Tr("Main.UI.Normal"), Colors.White),
         };

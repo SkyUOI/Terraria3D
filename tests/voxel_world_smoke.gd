@@ -147,6 +147,8 @@ func check_world():
 			return fail("%s chest has no solid floor beneath it." % key)
 		if chest.CountItem("GoldCoin") < 5:
 			return fail("%s chest is missing expected loot." % key)
+		if chest.get_node_or_null("ChestModel") == null:
+			return fail("%s chest is missing its Blender 3D ChestModel." % key)
 	if get_nodes_in_group("placed_torch").size() < 8:
 		return fail("Structure torches were not placed.")
 	print("Surface, trees, ores, caves, pond, sky island, dungeon, temple, evil chasms, structure chests, LOD and overlapping buffers passed")

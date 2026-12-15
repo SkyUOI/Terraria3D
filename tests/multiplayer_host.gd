@@ -39,6 +39,17 @@ func _physics_process(_delta):
 		fail("Timed out waiting for player to settle.")
 	return false
 
+func find_enemy(type_id: String, near: Vector3):
+	var best = null
+	var best_dist := 999.0
+	for e in get_nodes_in_group("enemy"):
+		if e.TypeId == type_id:
+			var d: float = e.global_position.distance_to(near)
+			if d < best_dist:
+				best_dist = d
+				best = e
+	return best
+
 func run_host():
 	current_scene.get_node("SpawnManager/SpawnTimer").stop()
 	var spawn_pos := player.global_position
@@ -49,6 +60,30 @@ func run_host():
 	var err = net.HostServer(PORT, 4)
 	if err != OK or not net.IsHosting:
 		return fail("HostServer failed: %s" % str(err))
+
+	# Late-join authoritative world state: frozen clock + rain must reach a client
+	# that joins after these were changed.
+	current_scene.DayCycleNode.SetMinutes(612.0)
+	current_scene.DayCycleNode.TimeFrozen = true
+	current_scene.WorldEvents.SetRain(true)
+	# Late-join host appearance/equipment.
+	for piece in ["GoldHelmet", "GoldChainmail", "GoldGreaves"]:
+		player.GiveItem(piece, 1)
+		player.EquipSelectedArmor(piece)
+
+	# Late-join enemy and loot drops created before any client connects.
+	var late_enemy_pos := spawn_pos + Vector3(5.0, 1.0, 5.0)
+	current_scene.SpawnManager.SpawnMinion("GoblinPeon", late_enemy_pos)
+	var drop_spot := spawn_pos + Vector3(-3.0, 1.0, 3.5)
+	current_scene.SpawnManager.SpawnMinion("GreenSlime", drop_spot)
+	var late_slime = find_enemy("GreenSlime", drop_spot)
+	if late_slime == null:
+		return fail("Host failed to spawn late-join GreenSlime drop source.")
+	late_slime.TakeDamage(999, Vector3.ZERO, 0.0, 0)
+	await process_frame
+	if net.HostEntityCount < 1 or net.HostDropCount < 2:
+		return fail("Host late-join world setup failed (entities=%d drops=%d)." % [net.HostEntityCount, net.HostDropCount])
+	await create_timer(0.9).timeout
 	print("MP_HOST_READY")
 
 	var deadline := Time.get_ticks_msec() + 18000
@@ -95,6 +130,23 @@ func run_host():
 	if not remote_ok:
 		return fail("Host remote avatar did not track the client's position (wanted %s, peer=%d, got=%s, target=%s)." % [str(wanted), net.GetFirstRemotePeerId(), str(net.GetFirstRemotePosition()), str(net.GetRemoteTarget(net.GetFirstRemotePeerId()))])
 
+	# Client appearance/equipment payload must reach the host and apply the HD-2D layers.
+	var client_peer: int = int(net.GetFirstRemotePeerId())
+	deadline = Time.get_ticks_msec() + 6000
+	while Time.get_ticks_msec() < deadline:
+		var payload: String = str(net.GetRemoteAppearancePayload(client_peer))
+		if payload.contains("IronHelmet") and net.RemoteAvatarUsesHd2d(client_peer):
+			break
+		await create_timer(0.1).timeout
+	var client_payload: String = str(net.GetRemoteAppearancePayload(client_peer))
+	if not client_payload.contains("IronHelmet") or not net.RemoteAvatarUsesHd2d(client_peer):
+		return fail("Client equipment/appearance did not sync to host (payload=%s hd2d=%s)." % [client_payload, str(net.RemoteAvatarUsesHd2d(client_peer))])
+
+	# Live host-authoritative clock/weather change after join.
+	current_scene.DayCycleNode.SetMinutes(900.0)
+	current_scene.DayCycleNode.TimeFrozen = true
+	current_scene.WorldEvents.SetRain(false)
+
 	# Host-authoritative enemy, boss, and drop synchronization:
 	# spawn one ordinary enemy and one boss; the client will verify proxies,
 	# route damage to the host, and observe death + boss loot drop mirrors.
@@ -104,8 +156,17 @@ func run_host():
 	if net.HostEntityCount < 2:
 		return fail("Host did not track spawned enemy/boss for synchronization (count=%d)." % net.HostEntityCount)
 
+	# Wait for the client's far pickup rejection + valid near pickup + duplicate request.
+	deadline = Time.get_ticks_msec() + 9000
+	while Time.get_ticks_msec() < deadline and (net.PickupDeniedCount < 1 or net.PickupGrantedCount < 1):
+		await create_timer(0.1).timeout
+	if net.PickupDeniedCount < 1:
+		return fail("Host did not reject out-of-range drop pickup request.")
+	if net.PickupGrantedCount < 1:
+		return fail("Host did not grant a valid drop pickup request.")
+
 	# Keep the server alive so the client can finish its entity/drop assertions.
-	await create_timer(5.5).timeout
+	await create_timer(5.0).timeout
 	print("MP_HOST_OK")
 	if current_scene != null:
 		net.Disconnect()

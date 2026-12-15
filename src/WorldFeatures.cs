@@ -9,24 +9,24 @@ internal static class WorldFeatures
     private static uint _seed;
     private static readonly FastNoiseLite Caverns = new() { Frequency = 0.038f, FractalOctaves = 2 };
 
-    public const int SkyIslandCenterX = 18;
-    public const int SkyIslandCenterZ = -18;
+    public const int SkyIslandCenterX = WorldPlan.SkyIslandX;
+    public const int SkyIslandCenterZ = WorldPlan.SkyIslandZ;
     public static int SkyIslandTopY { get; private set; } = 94;
 
-    public const int PondCenterX = 14;
-    public const int PondCenterZ = 12;
+    public const int PondCenterX = WorldPlan.PondX;
+    public const int PondCenterZ = WorldPlan.PondZ;
     public const int PondHalfX = 3; // interior cells 11..17 (7 blocks)
     public const int PondHalfZ = 2; // interior cells 10..14 (5 blocks)
     public static int PondTopY { get; private set; } = 51;
 
-    public const int DungeonCenterX = 80;
-    public const int DungeonCenterZ = 60;
-    public const int TempleCenterX = -90;
-    public const int TempleCenterZ = -70;
-    public const int CorruptionCenterX = 140;
-    public const int CorruptionCenterZ = 40;
-    public const int CrimsonCenterX = -140;
-    public const int CrimsonCenterZ = 40;
+    public const int DungeonCenterX = WorldPlan.DungeonX;
+    public const int DungeonCenterZ = WorldPlan.DungeonZ;
+    public const int TempleCenterX = WorldPlan.TempleX;
+    public const int TempleCenterZ = WorldPlan.TempleZ;
+    public const int CorruptionCenterX = WorldPlan.CorruptionX;
+    public const int CorruptionCenterZ = WorldPlan.CorruptionZ;
+    public const int CrimsonCenterX = WorldPlan.CrimsonX;
+    public const int CrimsonCenterZ = WorldPlan.CrimsonZ;
     public static int DungeonSurfaceY { get; private set; } = 55;
     public static int TempleSurfaceY { get; private set; } = 55;
     public static int CorruptionSurfaceY { get; private set; } = 55;
@@ -42,6 +42,8 @@ internal static class WorldFeatures
         TempleSurfaceY = BiomeDetector.GetSurfaceHeight(TempleCenterX, TempleCenterZ);
         CorruptionSurfaceY = BiomeDetector.GetSurfaceHeight(CorruptionCenterX, CorruptionCenterZ);
         CrimsonSurfaceY = BiomeDetector.GetSurfaceHeight(CrimsonCenterX, CrimsonCenterZ);
+        WorldPlan.AetherCenterY = BiomeDetector.GetSurfaceHeight(WorldPlan.AetherX, WorldPlan.AetherZ)
+            - WorldPlan.AetherSurfaceDepth;
     }
 
     private static void FillBox(Span<ushort> data, Vector3I origin, Vector3I size,
@@ -80,6 +82,84 @@ internal static class WorldFeatures
         GenerateJungleTemple(data, origin, size);
         GenerateCorruptionChasm(data, origin, size);
         GenerateCrimsonChasm(data, origin, size);
+        GenerateAether(data, origin, size);
+    }
+
+    /// <summary>
+    /// Deterministic Aether/Shimmer cavern from WorldPlan: a Pearlstone-lined ellipsoid
+    /// with a glowing ShimmerBlock basin, carved deep below the surface clear of other sites.
+    /// </summary>
+    private static void GenerateAether(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        int cx = WorldPlan.AetherX, cz = WorldPlan.AetherZ, cy = WorldPlan.AetherCenterY;
+        int rx = WorldPlan.AetherRadiusXZ, ry = WorldPlan.AetherRadiusY;
+        int minX = cx - rx - 2, maxX = cx + rx + 2;
+        int minZ = cz - rx - 2, maxZ = cz + rx + 2;
+        int minY = cy - ry - 2, maxY = cy + ry + 2;
+        if (origin.X + size.X <= minX || origin.X > maxX ||
+            origin.Z + size.Z <= minZ || origin.Z > maxZ ||
+            origin.Y + size.Y <= minY || origin.Y > maxY) return;
+        ushort pearl = (ushort)Blocks.Model("Pearlstone");
+        ushort shimmer = (ushort)Blocks.Model("ShimmerBlock");
+        if (pearl == 0 || shimmer == 0) return;
+
+        int x0 = Math.Max(minX, origin.X), x1 = Math.Min(maxX, origin.X + size.X - 1);
+        int y0 = Math.Max(minY, origin.Y), y1 = Math.Min(maxY, origin.Y + size.Y - 1);
+        int z0 = Math.Max(minZ, origin.Z), z1 = Math.Min(maxZ, origin.Z + size.Z - 1);
+        for (int z = z0; z <= z1; z++)
+        for (int x = x0; x <= x1; x++)
+        {
+            float nx = (x - cx) / (float)rx;
+            float nz = (z - cz) / (float)rx;
+            for (int y = y0; y <= y1; y++)
+            {
+                float ny = (y - cy) / (float)ry;
+                float d = nx * nx + nz * nz + ny * ny;
+                if (d > 1.08f) continue;
+                int idx = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
+                if (d <= 0.80f)
+                {
+                    float basin = cy - ry * 0.52f + ((int)(Hash(x >> 2, 77, z >> 2) & 7u) - 3) * 0.14f;
+                    data[idx] = y <= basin ? shimmer : (ushort)0;
+                }
+                else
+                {
+                    data[idx] = (Hash(x, y, z) & 7u) == 0 ? shimmer : pearl;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Apply the Hardmode V-strip conversion to a generated chunk buffer when Hardmode is active.
+    /// Newly streamed chunks are converted deterministically just like vanilla StartHardmode.
+    /// </summary>
+    public static void ApplyHardmodeVStrip(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        if (!WorldPlan.HardmodeActive) return;
+        int zMin = WorldPlan.SpawnZ - WorldPlan.VStripHalfExtentZ;
+        int zMax = WorldPlan.SpawnZ + WorldPlan.VStripHalfExtentZ;
+        if (origin.Z + size.Z <= zMin || origin.Z > zMax) return;
+        int xMin = -WorldPlan.VSurfaceHalfWidth - WorldPlan.VStripHalfThickness - 1;
+        int xMax = WorldPlan.VSurfaceHalfWidth + WorldPlan.VStripHalfThickness + 1;
+        if (origin.X + size.X <= xMin || origin.X > xMax) return;
+
+        for (int z = Math.Max(zMin, origin.Z); z <= Math.Min(zMax, origin.Z + size.Z - 1); z++)
+        for (int x = Math.Max(xMin, origin.X); x <= Math.Min(xMax, origin.X + size.X - 1); x++)
+        {
+            int surface = BiomeDetector.GetSurfaceHeight(x, z);
+            int yLo = Math.Max(origin.Y, surface - WorldPlan.VDepth - 2);
+            int yHi = Math.Min(origin.Y + size.Y - 1, surface + 2);
+            for (int y = yLo; y <= yHi; y++)
+            {
+                if (!WorldPlan.IsHardmodeArmCell(x, y, z, surface, out string biome)) continue;
+                int idx = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
+                int model = data[idx];
+                if (model == 0) continue;
+                int next = WorldPlan.ConvertModel(model, biome);
+                if (next != model) data[idx] = (ushort)next;
+            }
+        }
     }
 
     private static void GenerateDungeon(Span<ushort> data, Vector3I origin, Vector3I size)
@@ -400,6 +480,37 @@ internal static class WorldFeatures
             _ => "CopperOre"
         };
         return (ushort)Blocks.Model(ore);
+    }
+
+    /// <summary>
+    /// Deterministic wild grass and flowers on Grass surface cells. Non-solid decoration
+    /// generated like Terraria TileID.Plants/Plants2, cut by tools or replaced by placement.
+    /// </summary>
+    public static void PlantDecorations(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        if (origin.Y + size.Y < 8 || origin.Y > 140) return;
+        ushort grass = (ushort)Blocks.Model("Grass");
+        ushort tallGrass = (ushort)Blocks.Model("TallGrass");
+        ushort marigold = (ushort)Blocks.Model("YellowMarigold");
+        ushort blueFlower = (ushort)Blocks.Model("SkyBlueFlower");
+        if (grass == 0 || tallGrass == 0 || marigold == 0 || blueFlower == 0) return;
+
+        for (int z = origin.Z; z < origin.Z + size.Z; z++)
+        for (int x = origin.X; x < origin.X + size.X; x++)
+        {
+            uint h = Hash(x, 733, z);
+            if (h % 15 != 0) continue;
+            string biomeName = BiomeDetector.GetGenerationBiome(x, z);
+            if (!BiomeRegistry.Data.TryGetValue(biomeName, out var biome) || biome.SurfaceBlock != "Grass") continue;
+            int ground = BiomeDetector.GetSurfaceHeight(x, z);
+            int y = ground + 1;
+            if (y <= origin.Y || y >= origin.Y + size.Y) continue;
+            int baseIndex = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y;
+            int index = baseIndex + (y - origin.Y);
+            if (data[index - 1] != grass || data[index] != 0) continue;
+            uint pick = h >> 8;
+            data[index] = pick % 7 == 0 ? marigold : (pick % 5 == 0 ? blueFlower : tallGrass);
+        }
     }
 
     public static void PlantTrees(Span<ushort> data, Vector3I origin, Vector3I size)

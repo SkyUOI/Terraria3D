@@ -11,72 +11,106 @@ namespace Terraria3D.ui;
 /// </summary>
 public static class TerrariaUiKit
 {
-    // Exact vanilla Terraria UI colors
-    public static readonly Color ContainerBg = new(33f / 255f, 43f / 255f, 79f / 255f, 0.84f);
-    public static readonly Color PanelBg = new(63f / 255f, 82f / 255f, 151f / 255f, 0.76f);
-    public static readonly Color PanelHoverBg = new(73f / 255f, 94f / 255f, 171f / 255f, 0.92f);
-    public static readonly Color HeaderBg = new(73f / 255f, 94f / 255f, 171f / 255f, 0.96f);
-    public static readonly Color CardBorder = new(89f / 255f, 116f / 255f, 213f / 255f, 0.75f);
-    public static readonly Color HoverGold = new(1f, 231f / 255f, 69f / 255f, 1f);
-    public static readonly Color InnerSlotBg = new(22f / 255f, 28f / 255f, 54f / 255f, 0.85f);
-    public static readonly Color SeparatorTint = new(196f / 255f, 198f / 255f, 236f / 255f, 0.78f);
+    // Resolve loose local sprites once, without making the global theme depend on
+    // imported files from the user's optional unpacked asset directory.
+    private static readonly Theme Shared = BindTextures(ThemeDB.GetProjectTheme());
 
-    private static Font? _font;
-
-    public static Font? GetFont()
+    private static Theme BindTextures(Theme theme)
     {
-        if (_font != null) return _font;
-        _font = new FontVariation
+        void Bind(string type, string style, string sprite)
         {
-            BaseFont = GD.Load<Font>("res://resources/fonts/ANDYB.TTF"),
-            Fallbacks = [GD.Load<Font>("res://resources/fonts/SourceHanSansSC-Medium-2.otf")],
-        };
-        return _font;
+            if (theme.GetStylebox(style, type) is not StyleBoxTexture box) return;
+            if (LocalAssets.Image("UI/" + sprite) is { } texture)
+                box.Texture = texture;
+            else
+                theme.ClearStylebox(style, type);
+        }
+
+        Bind("GameInput", "normal", "PanelBackground");
+        Bind("GameInput", "focus", "PanelBorder");
+        Bind("GameStat", "panel", "InnerPanelBackground");
+        Bind("TooltipPanel", "panel", "PanelBackground");
+        Bind("VScrollBar", "scroll", "Scrollbar");
+        Bind("VScrollBar", "grabber", "ScrollbarInner");
+        Bind("VScrollBar", "grabber_highlight", "ScrollbarInner");
+        Bind("VScrollBar", "grabber_pressed", "ScrollbarInner");
+        BindFonts(theme);
+        return theme;
     }
+
+    // The vector theme remains usable before the first local bake (scripts/FONTS.md).
+    private static void BindFonts(Theme theme)
+    {
+        Font? Load(string name)
+        {
+            string path = $"res://resources/local/Fonts/{name}.fnt";
+            FontFile font;
+            if (ResourceLoader.Exists(path))
+                font = GD.Load<FontFile>(path);
+            else
+            {
+                if (!FileAccess.FileExists(path)) return null;
+                font = new FontFile();
+                if (font.LoadBitmapFont(ProjectSettings.GlobalizePath(path)) != Error.Ok)
+                {
+                    font.Dispose();
+                    return null;
+                }
+            }
+            if (font == null) return null;
+            font.FixedSizeScaleMode = TextServer.FixedSizeScaleMode.Enabled;
+            // Missing characters already share the source font’s default glyph.
+            font.AllowSystemFallback = false;
+            return font;
+        }
+
+        // XNA draws from the top of the line. Godot centers the entire line
+        // in single-line controls, including the font's large blank descent.
+        if (Load("Mouse_Text") is { } body)
+            theme.DefaultFont = new FontVariation { BaseFont = body, SpacingTop = 3, SpacingBottom = -8 };
+        if (Load("Death_Text") is { } title)
+        {
+            var heading = new FontVariation { BaseFont = title, SpacingTop = 5, SpacingBottom = -13 };
+            foreach (string type in new[] { "MenuAction", "PanelAction", "SelectTitle", "LargeHudAction" })
+                theme.SetFont("font", type, heading);
+        }
+        if (Load("Item_Stack") is { } numbers)
+            theme.SetFont("font", "StackCount", numbers);
+        if (Load("Combat_Text") is { } combat)
+            theme.SetFont("font", "CombatNumber", combat);
+    }
+
+    public static Font CombatFont => Shared.HasFont("font", "CombatNumber")
+        ? Shared.GetFont("font", "CombatNumber") : Shared.DefaultFont;
+
+    public static Color ContainerBg => Shared.GetColor("container", "GamePalette");
+    public static Color PanelBg => Shared.GetColor("panel", "GamePalette");
+    public static Color PanelHoverBg => Shared.GetColor("highlight", "GamePalette");
+    public static Color HeaderBg => PanelHoverBg;
+    public static Color CardBorder => Shared.GetColor("card_border", "GamePalette");
+    public static Color HoverGold => Shared.GetColor("font_hover_color", "Button");
+    public static Color InnerSlotBg => Shared.GetColor("inner", "GamePalette");
+    public static Color SeparatorTint => Shared.GetColor("divider", "GamePalette");
+
+    public static Font GetFont() => Shared.DefaultFont;
 
     public static void StyleLabel(Label label, int fontSize = 20, Color? color = null, int outline = 3)
     {
-        var font = GetFont();
-        if (font != null)
-            label.AddThemeFontOverride("font", font);
-        label.AddThemeFontSizeOverride("font_size", fontSize);
-        label.AddThemeColorOverride("font_color", color ?? Colors.White);
-        label.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.92f));
-        label.AddThemeConstantOverride("outline_size", outline);
+        label.ThemeTypeVariation = outline == 2 ? "HudCaption" : "PanelCaption";
+        if (fontSize != Shared.GetFontSize("font_size", label.ThemeTypeVariation))
+            label.AddThemeFontSizeOverride("font_size", fontSize);
+        if (color is { } tint && tint != Colors.White)
+            label.AddThemeColorOverride("font_color", tint);
+        if (outline is not (2 or 3))
+            label.AddThemeConstantOverride("outline_size", outline);
     }
 
     public static void StyleLineEdit(LineEdit edit, int fontSize = 18)
     {
-        var font = GetFont();
-        if (font != null)
-            edit.AddThemeFontOverride("font", font);
-        edit.AddThemeFontSizeOverride("font_size", fontSize);
-        edit.AddThemeColorOverride("font_color", Colors.White);
-        edit.AddThemeColorOverride("font_placeholder_color", new Color(0.68f, 0.72f, 0.86f, 0.8f));
-        edit.AddThemeColorOverride("font_outline_color", Colors.Black);
-        edit.AddThemeConstantOverride("outline_size", 2);
-
-        var box = new StyleBoxFlat
-        {
-            BgColor = InnerSlotBg,
-            BorderColor = CardBorder,
-            BorderWidthLeft = 2,
-            BorderWidthTop = 2,
-            BorderWidthRight = 2,
-            BorderWidthBottom = 2,
-            CornerRadiusTopLeft = 6,
-            CornerRadiusTopRight = 6,
-            CornerRadiusBottomLeft = 6,
-            CornerRadiusBottomRight = 6,
-            ContentMarginLeft = 10,
-            ContentMarginRight = 10,
-            ContentMarginTop = 4,
-            ContentMarginBottom = 4,
-        };
-        var focusBox = (StyleBoxFlat)box.Duplicate();
-        focusBox.BorderColor = HoverGold;
-        edit.AddThemeStyleboxOverride("normal", box);
-        edit.AddThemeStyleboxOverride("focus", focusBox);
+        edit.ThemeTypeVariation = "GameInput";
+        edit.TextureFilter = CanvasItem.TextureFilterEnum.Nearest;
+        if (fontSize != Shared.GetFontSize("font_size", "GameInput"))
+            edit.AddThemeFontSizeOverride("font_size", fontSize);
     }
 
     /// <summary>
@@ -159,13 +193,14 @@ public static class TerrariaUiKit
     }
 
     /// <summary>Create an authentic vanilla <c>UITextPanel</c> big menu button (e.g. Back / New / Create).</summary>
-    public static Button CreateBigPanelButton(string name, string text, int fontSize = 22)
+    public static Button CreateBigPanelButton(string name, string text, int? fontSize = null)
     {
         var btn = new Button
         {
             Name = name,
             Text = "",
             Flat = true,
+            ThemeTypeVariation = "HudAction",
             CustomMinimumSize = new Vector2(0, 48),
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             MouseDefaultCursorShape = Control.CursorShape.PointingHand,
@@ -184,7 +219,10 @@ public static class TerrariaUiKit
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
-        StyleLabel(lbl, fontSize, Colors.White, outline: 3);
+        if (fontSize.HasValue)
+            StyleLabel(lbl, fontSize.Value);
+        else
+            lbl.ThemeTypeVariation = "PanelAction";
         panel.GetNode<MarginContainer>("Content").AddChild(lbl);
 
         btn.MouseEntered += () =>
@@ -209,6 +247,7 @@ public static class TerrariaUiKit
             Name = name,
             Text = "",
             Flat = true,
+            ThemeTypeVariation = "HudAction",
             CustomMinimumSize = new Vector2(0, 38),
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             MouseDefaultCursorShape = Control.CursorShape.PointingHand,
@@ -257,8 +296,52 @@ public static class TerrariaUiKit
         return btn;
     }
 
+    // GroupOptionButton has independent selection and hover layers. The hover
+    // rim can be drawn over a picked entry without changing its selection.
+    public static Button CreateGroupOption(string name, string text, string iconPath, Color? textColor = null)
+    {
+        var button = CreateOptionButton(name, text, iconPath, textColor);
+        var panel = button.GetNode<Control>("Visual");
+        var background = panel.GetNodeOrNull<NinePatchRect>("NineBg");
+        var highlight = panel.GetNodeOrNull<NinePatchRect>("NineBorder");
+        if (background == null || highlight == null ||
+            LocalAssets.Image("UI/CharCreation/PanelGrayscale") is not { } fill ||
+            LocalAssets.Image("UI/CharCreation/CategoryPanelHighlight") is not { } picked ||
+            LocalAssets.Image("UI/CharCreation/CategoryPanelBorder") is not { } rim)
+            return button;
+
+        button.ToggleMode = true;
+        var hover = new NinePatchRect
+        {
+            Name = "HoverRim", Texture = rim, Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+        };
+        hover.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        panel.AddChild(hover);
+        foreach (var layer in new[] { background, highlight, hover })
+            layer.PatchMarginLeft = layer.PatchMarginRight = layer.PatchMarginTop = layer.PatchMarginBottom = 10;
+
+        background.Texture = fill;
+        background.Modulate = Shared.GetColor("option", "GamePalette");
+        highlight.Texture = picked;
+        highlight.Modulate = Shared.GetColor("picked", "GamePalette");
+        highlight.OffsetLeft = highlight.OffsetTop = 7;
+        highlight.OffsetRight = highlight.OffsetBottom = -7;
+        highlight.Visible = false;
+        button.Toggled += active => highlight.Visible = active;
+        button.MouseEntered += () => hover.Visible = !button.Disabled;
+        button.MouseExited += () => hover.Visible = false;
+        return button;
+    }
+
     public static void SetOptionSelected(Button btn, bool selected)
     {
+        if (btn.ToggleMode)
+        {
+            btn.ButtonPressed = selected;
+            return;
+        }
         var panel = btn.GetNodeOrNull<Control>("Visual");
         if (panel == null) return;
         SetPanelColors(
@@ -275,6 +358,7 @@ public static class TerrariaUiKit
             Name = name,
             Text = "",
             Flat = true,
+            ThemeTypeVariation = "HudAction",
             TooltipText = tooltip,
             CustomMinimumSize = new Vector2(26, 26),
             MouseDefaultCursorShape = Control.CursorShape.PointingHand,
@@ -323,27 +407,16 @@ public static class TerrariaUiKit
         };
     }
 
+    public static PanelContainer CreateStatPanel() => new()
+    {
+        MouseFilter = Control.MouseFilterEnum.Ignore,
+        ThemeTypeVariation = "GameStat",
+        TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+    };
+
     public static PanelContainer CreateInnerPill(string text, Color? textColor = null, int fontSize = 15)
     {
-        var box = new StyleBoxFlat
-        {
-            BgColor = InnerSlotBg,
-            BorderColor = new Color(0.26f, 0.34f, 0.62f, 0.7f),
-            BorderWidthLeft = 1,
-            BorderWidthTop = 1,
-            BorderWidthRight = 1,
-            BorderWidthBottom = 1,
-            CornerRadiusTopLeft = 4,
-            CornerRadiusTopRight = 4,
-            CornerRadiusBottomLeft = 4,
-            CornerRadiusBottomRight = 4,
-            ContentMarginLeft = 8,
-            ContentMarginRight = 8,
-            ContentMarginTop = 2,
-            ContentMarginBottom = 2,
-        };
-        var pc = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        pc.AddThemeStyleboxOverride("panel", box);
+        var pc = CreateStatPanel();
         var lbl = new Label { Text = text, HorizontalAlignment = HorizontalAlignment.Center };
         StyleLabel(lbl, fontSize, textColor ?? new Color(0.88f, 0.90f, 0.98f), outline: 2);
         pc.AddChild(lbl);

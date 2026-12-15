@@ -102,6 +102,11 @@ func run_checks():
 		player.SelectItemById(item_id)
 		if not player.PlaceSelectedBlockAt(placement[item_id]):
 			return fail("Failed to place housing item %s." % item_id)
+	for furn in get_nodes_in_group("placed_furniture"):
+		if furn.find_child("FurnitureModel", true, false) == null:
+			return fail("Placed furniture %s is missing its Blender 3D FurnitureModel." % furn.FurnitureId)
+		if furn.find_child("FurnitureFallbackSprite", true, false) != null:
+			return fail("Placed furniture %s fell back to a flat billboard sprite." % furn.FurnitureId)
 	if current_scene.CheckHousingNear(player.global_position, 8.0):
 		return fail("Room without background walls must not count as valid NPC housing yet.")
 	if not current_scene.Walls.PlaceWall(Vector3i(px - 2, interior_bottom + 1, pz), Vector3i.RIGHT, "WoodWall"):

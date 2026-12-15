@@ -60,8 +60,40 @@ public partial class WorldEventManager : Node3D
     public void SetRain(bool active)
     {
         IsRaining = active;
-        _rainContainer.Visible = active;
+        if (_rainContainer != null) _rainContainer.Visible = active;
         if (Cycle != null) Cycle.RainActive = active;
+    }
+
+    /// <summary>
+    /// Apply the host-authoritative clock/weather/event snapshot on a multiplayer client.
+    /// Clients stop advancing automatic weather and invasion spawning locally; the host
+    /// broadcasts periodic snapshots instead.
+    /// </summary>
+    public void ApplyNetworkSnapshot(
+        double minutes,
+        bool timeFrozen,
+        bool raining,
+        bool bloodMoon,
+        bool slimeRain,
+        int slimeRainKills,
+        string activeInvasion,
+        int invasionProgress)
+    {
+        if (Cycle != null)
+        {
+            Cycle.SetMinutes(minutes);
+            Cycle.TimeFrozen = timeFrozen;
+        }
+        AutoWeatherEnabled = false;
+        IsRaining = raining;
+        if (_rainContainer != null) _rainContainer.Visible = raining;
+        if (Cycle != null) Cycle.RainActive = raining;
+        IsBloodMoon = bloodMoon;
+        if (Cycle != null) Cycle.BloodMoonActive = bloodMoon;
+        IsSlimeRain = slimeRain;
+        SlimeRainKills = slimeRainKills;
+        ActiveInvasion = string.IsNullOrEmpty(activeInvasion) ? string.Empty : activeInvasion;
+        InvasionProgress = Mathf.Clamp(invasionProgress, 0, 100);
     }
 
     public void StartBloodMoon()

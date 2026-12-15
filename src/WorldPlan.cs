@@ -1,0 +1,181 @@
+using System;
+using System.Collections.Generic;
+
+namespace Terraria3D;
+
+/// <summary>
+/// Deterministic macro world plan and Hardmode conversion rules derived from Terraria 1.4.8.5:
+/// fixed legacy-compatible structure anchors, a seed-selected Aether/Shimmer site,
+/// the Hardmode V-strip (Hallow vs world evil) and biome spread conversion tables.
+/// </summary>
+public static class WorldPlan
+{
+    public const int MacroHalfX = 180;
+    public const int MacroHalfZ = 150;
+
+    // Legacy-compatible deterministic structure anchors (existing tests/chests depend on them).
+    public const int DungeonX = 80, DungeonZ = 60;
+    public const int TempleX = -90, TempleZ = -70;
+    public const int CorruptionX = 140, CorruptionZ = 40;
+    public const int CrimsonX = -140, CrimsonZ = 40;
+    public const int SkyIslandX = 18, SkyIslandZ = -18;
+    public const int PondX = 14, PondZ = 12;
+    public const int SpawnZ = 0;
+
+    // Vanilla Hardmode V-strip (WorldGen.initializeHardMode/GERunner) compressed to this 3D macro map.
+    public const int VSurfaceHalfWidth = 72;
+    public const int VDepth = 150;
+    public const int VStripHalfThickness = 2;
+    public const int VStripHalfExtentZ = 4;
+
+    public const int AetherRadiusXZ = 22;
+    public const int AetherRadiusY = 12;
+    public const int AetherSurfaceDepth = 72;
+
+    public static int Seed { get; private set; }
+    public static string Evil { get; private set; } = "Corruption";
+    public static int AetherX { get; private set; }
+    public static int AetherZ { get; private set; }
+    public static int AetherCenterY { get; set; } = -20;
+    public static bool VHallowRight { get; private set; }
+    public static int VHallowSide => VHallowRight ? 1 : -1;
+    public static int VEvilSide => -VHallowSide;
+    public static bool HardmodeActive { get; set; }
+
+    private static readonly (string Id, int X, int Z, int Radius)[] AnchorSites =
+    [
+        ("Dungeon", DungeonX, DungeonZ, 14),
+        ("JungleTemple", TempleX, TempleZ, 15),
+        ("Corruption", CorruptionX, CorruptionZ, 13),
+        ("Crimson", CrimsonX, CrimsonZ, 15),
+        ("SkyIsland", SkyIslandX, SkyIslandZ, 12),
+        ("Pond", PondX, PondZ, 10),
+        ("Spawn", 0, 0, 12),
+    ];
+
+    public static IReadOnlyList<(string Id, int X, int Z, int Radius)> FixedSites => AnchorSites;
+
+    public static void Configure(int seed, string evil)
+    {
+        Seed = seed;
+        Evil = evil == "Crimson" ? "Crimson" : "Corruption";
+        HardmodeActive = false;
+        VHallowRight = (HashSeed(seed, 0x56A1u) & 1u) == 0;
+
+        AetherX = -112;
+        AetherZ = 96;
+        for (int attempt = 0; attempt < 256; attempt++)
+        {
+            uint h = HashSeed(unchecked(seed + attempt * 7919), 0xA37E1u);
+            int x = -128 + (int)(h % 257u);
+            int z = -112 + (int)((h >> 16) % 225u);
+            if (x * x + z * z < 46 * 46) continue;
+            bool clear = true;
+            foreach (var site in AnchorSites)
+            {
+                int dx = x - site.X, dz = z - site.Z;
+                int min = site.Radius + AetherRadiusXZ + 6;
+                if (dx * dx + dz * dz < min * min)
+                {
+                    clear = false;
+                    break;
+                }
+            }
+            if (!clear) continue;
+            AetherX = x;
+            AetherZ = z;
+            break;
+        }
+    }
+
+    public static uint HashSeed(int seed, uint salt)
+    {
+        unchecked
+        {
+            uint h = (uint)seed ^ (salt * 0x9e3779b1u);
+            h ^= h >> 16;
+            h *= 0x7feb352du;
+            h ^= h >> 15;
+            h *= 0x846ca68bu;
+            h ^= h >> 16;
+            return h;
+        }
+    }
+
+    public static bool IsHardmodeArmCell(int x, int y, int z, int surfaceY, out string biome)
+    {
+        biome = string.Empty;
+        if (!HardmodeActive) return false;
+        if (z < SpawnZ - VStripHalfExtentZ || z > SpawnZ + VStripHalfExtentZ) return false;
+        int depth = surfaceY - y;
+        if (depth < 0 || depth > VDepth) return false;
+        float arm = VSurfaceHalfWidth - depth * (float)VSurfaceHalfWidth / VDepth;
+        if (Math.Abs(Math.Abs(x) - arm) > VStripHalfThickness) return false;
+        int side = x >= 0 ? 1 : -1;
+        biome = side == VHallowSide ? "Hallow" : Evil;
+        return true;
+    }
+
+    public static string ConvertBlockId(string id, string biome, bool allowDirtToGrass = false)
+    {
+        if (biome == "Hallow")
+        {
+            return id switch
+            {
+                "Grass" or "CorruptGrass" or "CrimsonGrass" or "JungleGrass" => "HallowedGrass",
+                "Dirt" when allowDirtToGrass => "HallowedGrass",
+                "Stone" or "Ebonstone" or "Crimstone" or "FleshBlock" or "Ice" or "Sandstone" or "Mud" or "Snow" => "Pearlstone",
+                "Sand" or "Pearlsand" => "Pearlsand",
+                _ => id,
+            };
+        }
+        if (biome == "Corruption")
+        {
+            return id switch
+            {
+                "Grass" or "HallowedGrass" or "CrimsonGrass" or "JungleGrass" => "CorruptGrass",
+                "Dirt" when allowDirtToGrass => "CorruptGrass",
+                "Stone" or "Pearlstone" or "Crimstone" or "FleshBlock" or "Ice" or "Sandstone" or "Mud" or "Snow" or "Sand" or "Pearlsand" => "Ebonstone",
+                _ => id,
+            };
+        }
+        if (biome == "Crimson")
+        {
+            return id switch
+            {
+                "Grass" or "HallowedGrass" or "CorruptGrass" or "JungleGrass" => "CrimsonGrass",
+                "Dirt" when allowDirtToGrass => "CrimsonGrass",
+                "Stone" or "Pearlstone" or "Ebonstone" or "Ice" or "Sandstone" or "Mud" or "Snow" or "Sand" or "Pearlsand" => "Crimstone",
+                _ => id,
+            };
+        }
+        return id;
+    }
+
+    public static int ConvertModel(int model, string biome, bool allowDirtToGrass = false)
+    {
+        if (model <= 0) return model;
+        string id = Blocks.Id(model);
+        string converted = ConvertBlockId(id, biome, allowDirtToGrass);
+        if (converted == id) return model;
+        int next = Blocks.Model(converted);
+        return next > 0 ? next : model;
+    }
+
+    public static bool IsBiomeSource(string id, string biome) => biome switch
+    {
+        "Hallow" => id is "HallowedGrass" or "Pearlstone" or "Pearlsand",
+        "Corruption" => id is "CorruptGrass" or "Ebonstone",
+        "Crimson" => id is "CrimsonGrass" or "Crimstone" or "FleshBlock",
+        _ => false,
+    };
+
+    public static bool IsGrassSource(string id) =>
+        id is "HallowedGrass" or "CorruptGrass" or "CrimsonGrass";
+
+    public static bool IsSpreadCandidate(string id) => id is
+        "Grass" or "Dirt" or "Stone" or "Sand" or "Sandstone" or "Snow" or "Ice" or "Mud" or
+        "Pearlstone" or "Pearlsand" or "HallowedGrass" or
+        "Ebonstone" or "CorruptGrass" or
+        "Crimstone" or "FleshBlock" or "CrimsonGrass";
+}

@@ -77,7 +77,7 @@ func save_phase():
 	saved["base"] = vec_to_arr(base)
 
 	# 1. Player-placed housing furniture
-	var furniture_ids := ["WoodenTable", "WoodenChair", "WoodenDoor", "WoodPlatform"]
+	var furniture_ids := ["WoodenTable", "WoodenChair", "WoodenDoor"]
 	for i in range(furniture_ids.size()):
 		var id: String = furniture_ids[i]
 		player.GiveItem(id, 1)
@@ -85,6 +85,18 @@ func save_phase():
 		var c := find_air(base, Vector3i(4 + i * 2, 0, 4), 24)
 		if not player.PlaceSelectedBlockAt(c):
 			return fail("Could not place furniture %s for persistence test." % id)
+
+	# 1b. Hammered Wood Platform (voxel block, shaped into slope1) persists as a voxel edit.
+	var platform_cell := find_air(base, Vector3i(10, 0, 4), 24)
+	player.GiveItem("WoodPlatform", 1)
+	player.SelectItemById("WoodPlatform")
+	if not player.PlaceSelectedBlockAt(platform_cell):
+		return fail("Could not place WoodPlatform voxel for persistence test.")
+	player.GiveItem("WoodenHammer", 1)
+	player.SelectItemById("WoodenHammer")
+	if not player.HammerVoxelAt(platform_cell) or current_scene.GetVoxelShape(platform_cell) != 2:
+		return fail("Could not hammer WoodPlatform into slope1 before saving.")
+	saved["platform_cell"] = vec_to_arr(platform_cell)
 
 	# 2. Wiring & device state
 	var sw_pos := find_air(base, Vector3i(-5, 0, 4), 24)
@@ -129,6 +141,18 @@ func save_phase():
 		return fail("Could not place voxel edit for persistence test.")
 	saved["voxel_cell"] = vec_to_arr(voxel_cell)
 
+	# 4b. Hammered shape variant (half block) persisted as a stable appended voxel model ID.
+	var shape_cell := find_air(base, Vector3i(8, 2, 6), 30)
+	player.GiveItem("StoneBlock", 1)
+	player.SelectItemById("StoneBlock")
+	if not player.PlaceSelectedBlockAt(shape_cell):
+		return fail("Could not place block for hammered shape persistence.")
+	player.GiveItem("WoodenHammer", 1)
+	player.SelectItemById("WoodenHammer")
+	if not player.HammerVoxelAt(shape_cell) or current_scene.GetVoxelShape(shape_cell) != 1:
+		return fail("Could not hammer block into a half shape before saving.")
+	saved["shape_cell"] = vec_to_arr(shape_cell)
+
 	# 5. Prefixed item inside starter chest
 	var chest = null
 	for node in get_nodes_in_group("placed_chest"):
@@ -165,9 +189,21 @@ func verify_phase():
 	var found_furniture := {}
 	for node in get_nodes_in_group("placed_furniture"):
 		found_furniture[node.FurnitureId] = true
-	for id in ["WoodenTable", "WoodenChair", "WoodenDoor", "WoodPlatform"]:
+	for id in ["WoodenTable", "WoodenChair", "WoodenDoor"]:
 		if not found_furniture.has(id):
 			return fail("Furniture %s was not restored after reload." % id)
+
+	# 1b. Hammered platform voxel (slope1) restored with base block identity.
+	var pc: Vector3i = arr_to_vec(saved["platform_cell"])
+	var platform_ok := false
+	for _i in range(40):
+		if current_scene.GetVoxelShape(pc) == 2 and current_scene.GetVoxelBlockId(pc) == "WoodPlatform":
+			platform_ok = true
+			break
+		await process_frame
+	if not platform_ok:
+		return fail("Hammered platform slope was not restored after reload (shape=%d id=%s)." % [
+			current_scene.GetVoxelShape(pc), current_scene.GetVoxelBlockId(pc)])
 
 	# 2. Wiring & toggled device state restored
 	if not current_scene.Wiring.HasDeviceAt(arr_to_vec(saved["sw_pos"]), "Switch"):
@@ -198,6 +234,18 @@ func verify_phase():
 		await process_frame
 	if model == 0:
 		return fail("Voxel edit at %s was not restored." % str(vc))
+
+	# 4b. Hammered half-block model variant restored with base block identity.
+	var sc: Vector3i = arr_to_vec(saved["shape_cell"])
+	var shape_ok := false
+	for _i in range(40):
+		if current_scene.GetVoxelShape(sc) == 1 and current_scene.GetVoxelBlockId(sc) == "Stone":
+			shape_ok = true
+			break
+		await process_frame
+	if not shape_ok:
+		return fail("Hammered half-block shape was not restored after reload (shape=%d id=%s)." % [
+			current_scene.GetVoxelShape(sc), current_scene.GetVoxelBlockId(sc)])
 
 	# 5. Chest prefixed item restored
 	var chest = null

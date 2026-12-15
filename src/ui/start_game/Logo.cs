@@ -6,48 +6,25 @@ public partial class Logo : Sprite2D
 {
     private Vector2 _originalScale;
     private float _originalRotation;
+    private float _elapsed;
+    private float _direction;
 
     public override void _Ready()
     {
         _originalScale = Scale;
         _originalRotation = Rotation;
-        Larger();
-
-        if (GD.Randi() % 2 == 0)
-            LeftRotate();
-        else
-            RightRotate();
+        _direction = GD.Randi() % 2 == 0 ? 1 : -1;
+        _Process(0);
     }
 
-    private void Larger()
+    public override void _Process(double delta)
     {
-        var tween = CreateTween()
-            .TweenProperty(this, "scale", _originalScale * 1.3f, 12)
-            .SetTrans(Tween.TransitionType.Linear)
-            .SetEase(Tween.EaseType.InOut);
-        tween.Finished += Smaller;
-    }
-
-    private void Smaller()
-    {
-        var tween = CreateTween()
-            .TweenProperty(this, "scale", _originalScale, 13)
-            .SetTrans(Tween.TransitionType.Linear)
-            .SetEase(Tween.EaseType.InOut);
-        tween.Finished += Larger;
-    }
-
-    private void LeftRotate()
-    {
-        var tween = CreateTween().TweenProperty(
-            this, "rotation", _originalRotation + Mathf.DegToRad(7), 17);
-        tween.Finished += RightRotate;
-    }
-
-    private void RightRotate()
-    {
-        var tween = CreateTween().TweenProperty(
-            this, "rotation", _originalRotation - Mathf.DegToRad(7), 17);
-        tween.Finished += LeftRotate;
+        _elapsed += (float)delta;
+        var view = GetViewportRect().Size;
+        // Keep the full animated silhouette above the first entry at 25.8% height.
+        float fit = Mathf.Min(1, Mathf.Min(view.Y / 900f, view.X / 720f));
+        GlobalPosition = new Vector2(view.X * 0.5f, 100 * fit).Round();
+        Scale = _originalScale * fit * (1.06f - 0.06f * Mathf.Cos(_elapsed * Mathf.Tau / 25));
+        Rotation = _originalRotation + _direction * Mathf.DegToRad(4) * Mathf.Sin(_elapsed * Mathf.Tau / 68);
     }
 }

@@ -21,7 +21,7 @@ public partial class MainGameUi
     private int _helpIndex;
     private bool _guideSearch;
     private Control _shop = null!;
-    private Label _savings = null!;
+    private readonly Label[] _purseAmounts = new Label[4];
     private readonly SlotWidget[] _shopSlots = new SlotWidget[40];
     private readonly List<(ItemStack Item, long Price)> _buyback = [];
     private static readonly int[] Advice = [177, 178, 179, 181, 183, 184, 185, 188];
@@ -49,7 +49,7 @@ public partial class MainGameUi
         _dialog.MouseFilter = MouseFilterEnum.Stop;
         var panel = new NinePatchRect
         {
-            Name = "ChatBack", Texture = LocalAssets.Image("Chat_Back"),
+            Name = "ChatBack", TextureFilter = TextureFilterEnum.Nearest, Texture = LocalAssets.Image("Chat_Back"),
             PatchMarginLeft = 12, PatchMarginRight = 12, PatchMarginTop = 12, PatchMarginBottom = 30,
             MouseFilter = MouseFilterEnum.Ignore, SelfModulate = new Color(1, 1, 1, 200f / 255f),
         };
@@ -59,10 +59,10 @@ public partial class MainGameUi
         frame.SelfModulate = new Color(1, 1, 1, 0.8f);
         _portrait = Picture(frame, "Portrait", null, -44, -44);
         _portrait.Size = new Vector2(200, 200);
-        _speaker = Caption(frame, "NpcName", "", -24, 100, 18);
+        _speaker = Caption(frame, "NpcName", "", -24, 96, 19);
         _speaker.Size = new Vector2(160, 24);
         _speaker.HorizontalAlignment = HorizontalAlignment.Center;
-        _speech = Caption(_dialog, "Speech", "", 20, 15, 18);
+        _speech = Caption(_dialog, "Speech", "", 20, 13, 18);
         _speech.Size = new Vector2(460, 30);
         _speech.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _speech.AddThemeConstantOverride("line_spacing", 4);
@@ -122,7 +122,9 @@ public partial class MainGameUi
 
     private void DialogAction(string name, string text, Action action)
     {
-        TextAction(_dialogActions, name, text, action, 16, new Color("e1cc72"), Colors.White);
+        var button = TextAction(_dialogActions, name, text, action, 17, new Color("ffe77f"), Colors.White);
+        button.MouseEntered += () => button.AddThemeColorOverride("font_outline_color", Colors.Brown);
+        button.MouseExited += () => button.RemoveThemeColorOverride("font_outline_color");
     }
 
     private string DialogLine(int id) => Tr($"Legacy.LegacyDialog.{id}")
@@ -136,7 +138,7 @@ public partial class MainGameUi
         _speech.Size = new Vector2(460, height);
         _dialog.Size = new Vector2(500, 60 + height);
         _dialog.Position = new Vector2(Mathf.Floor((_hudRoot.Size.X - 500) * 0.5f), 100);
-        _dialogActions.Position = new Vector2(30, _dialog.Size.Y - 29);
+        _dialogActions.Position = new Vector2(30, _dialog.Size.Y - 32);
     }
 
     private void HousingAdvice()
@@ -235,10 +237,19 @@ public partial class MainGameUi
     {
         _shop = Layer(_hudRoot, "MerchantShop", 73, 258);
         _shop.Visible = false;
-        Caption(_shop, "ShopTitle", Ui(28), 431, -3, 19);
-        Picture(_shop, "PriceModifier", Frame("UI/NPCHappiness", 4, 1, 1), 431, 26);
-        Caption(_shop, "PriceRate", "100%", 458, 26, 18);
-        _savings = Caption(_shop, "Purse", "", 431, 57, 16);
+        Caption(_shop, "ShopTitle", Ui(28), 431, -2, 19);
+        // The project currently spends carried coins, not vanilla bank savings.
+        var purse = Layer(_shop, "Purse", 431, 38);
+        Caption(purse, "Coins", Ui(26), 0, 0, 17);
+        for (int i = 0; i < _purseAmounts.Length; i++)
+        {
+            var coin = Picture(purse, $"Coin_{i}", LocalAssets.Image($"Item_{74 - i}"));
+            coin.Position = (new Vector2(11 + 24 * i, 36) - coin.Size / 2).Round();
+            _purseAmounts[i] = Caption(purse, $"Value_{i}", "", i * 24, 34, 15);
+        }
+        var mood = Picture(_shop, "PriceModifier", Frame("UI/NPCHappiness", 4, 1, 1));
+        mood.Position = (new Vector2(443, 108) - mood.Size / 2).Round();
+        Caption(_shop, "PriceRate", "100%", 457, 98, 18);
         for (int i = 0; i < _shopSlots.Length; i++)
         {
             int index = i;
@@ -276,9 +287,14 @@ public partial class MainGameUi
         {
             var (item, price) = ShopEntry(i);
             BindStack(_shopSlots[i], item);
-            _shopSlots[i].Note = item.IsEmpty ? "" : string.Format(Tr("Main.Terraria3D.Shop.BuyPrice"), Money(price));
+            _shopSlots[i].ShopPrice = item.IsEmpty ? null : price;
         }
-        _savings.Text = Money(Player.TotalCopperCoins);
+        long copper = Player.TotalCopperCoins;
+        for (int i = _purseAmounts.Length - 1; i >= 0; i--)
+        {
+            _purseAmounts[i].Text = (i == 0 ? copper : copper % 100).ToString();
+            copper /= 100;
+        }
     }
 
     private void ShopInput(int index, InputEvent ev)

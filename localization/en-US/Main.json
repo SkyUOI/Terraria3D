@@ -3806,6 +3806,26 @@
 			"DepositAll": "Deposit All",
 			"QuickStack": "Quick Stack"
 		},
+		"Buff": {
+			"TimeSeconds": "{0}s",
+			"TimeMinutes": "{0}m",
+			"TimeHours": "{0}h {1}m"
+		},
+		"Status": {
+			"RainStarted": "It has started raining.",
+			"RainStopped": "The rain has stopped.",
+			"BloodMoonRising": "The Blood Moon is rising...",
+			"BloodMoonEnded": "The Blood Moon has ended.",
+			"SlimeRainStarted": "Slime is falling from the sky!",
+			"SlimeRainEnded": "The Slime Rain has ended.",
+			"BossAwakened": "{0} has awoken!",
+			"BossDefeated": "{0} has been defeated!",
+			"InvasionStarted": "The {0} is invading!",
+			"InvasionDefeated": "The {0} has been defeated!",
+			"Invasion": {
+				"GoblinArmy": "Goblin Army"
+			}
+		},
 		"UI": {
 			"Bestiary": "Bestiary",
 			"Life": "Life",
@@ -3898,6 +3918,8 @@
 				"Talk": "Click NPC   Talk",
 				"OpenChest": "E   Open Chest",
 				"QuickHeal": "H   Quick Heal",
+				"QuickMana": "Q   Quick Mana",
+				"QuickBuff": "B   Quick Buff",
 				"GrappleMount": "G   Grapple / R   Mount",
 				"Journey": "J   Journey Powers",
 				"SwitchView": "V   Switch View",

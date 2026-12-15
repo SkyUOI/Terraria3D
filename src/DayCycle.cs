@@ -59,10 +59,51 @@ public partial class DayCycle : Node
         return player;
     }
 
+    private Vector3 _influence;
+    private Vector2I? _sample;
+    private Vector3 _target;
+
+    public string GetSurfaceBiome(Vector2I column) =>
+        BiomeDetector.GetGenerationBiome(column.X, column.Y);
+
+    private void UpdateBiome(float delta)
+    {
+        if (GetParent() is not Main { Player: { } player, Terrain: { } terrain }) return;
+        var voxel = terrain.ToLocal(player.GlobalPosition).Floor();
+        var column = new Vector2I((int)voxel.X, (int)voxel.Z);
+        if (_sample != column)
+        {
+            // Several biomes share voxel IDs. Use the same X/Z field as generation
+            // and ease across borders until local biome tile counts are available.
+            _target = GetSurfaceBiome(column) switch
+            {
+                "Corruption" => Vector3.Right,
+                "Crimson" => Vector3.Up,
+                "Jungle" => Vector3.Back,
+                _ => Vector3.Zero,
+            };
+            _sample = column;
+        }
+        _influence = _influence.Lerp(_target, 1 - Mathf.Exp(-delta * 2));
+    }
+
+    // Main.cs background RGB reductions at full influence, in normalized color space.
+    private Color BiomeSky(Color c)
+    {
+        if (_influence.IsZeroApprox()) return c;
+        var (evil, blood, jungle) = (_influence.X, _influence.Y, _influence.Z);
+        const float floor = 15f / 255;
+        return new Color(
+            Mathf.Max(Mathf.Min(c.R, floor), c.R - (c.R * (90 * evil + 40 * jungle) + c.G * 40 * blood) / 255),
+            Mathf.Max(Mathf.Min(c.G, floor), c.G * (1 - (140 * evil + 110 * blood) / 255)),
+            Mathf.Max(Mathf.Min(c.B, floor), c.B * (1 - (70 * evil + 140 * blood + 70 * jungle) / 255)));
+    }
+
     public override void _Process(double delta)
     {
         if (!TimeFrozen)
             Minutes = (Minutes + delta * TimeSpeedMultiplier) % 1440;
+        UpdateBiome((float)delta);
         UpdateSky();
         bool playNightTrack = IsNight || BossActive || CurrentDepth >= DepthLayer.Underground;
         Fade(_day, !playNightTrack, (float)delta);
@@ -102,6 +143,8 @@ public partial class DayCycle : Node
 
         Color skyTop = new Color("050921").Lerp(new Color("367de1"), daylight);
         Color skyHor = new Color("19264b").Lerp(new Color("c4eaff"), daylight).Lerp(new Color("ff9561"), twilight);
+        skyTop = BiomeSky(skyTop);
+        skyHor = BiomeSky(skyHor);
         if (BloodMoonActive && IsNight)
         {
             skyTop = new Color("2a050b");

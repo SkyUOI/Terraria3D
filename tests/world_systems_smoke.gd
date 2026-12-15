@@ -43,6 +43,11 @@ func run_checks():
 		return fail("Expected at least 3 Town NPCs (Guide, Merchant, Nurse), got %d." % npcs.size())
 	if get_nodes_in_group("placed_chest").size() < 1:
 		return fail("Expected starter treasure chest in placed_chest group.")
+	for chest in get_nodes_in_group("placed_chest"):
+		if chest.get_node_or_null("ChestModel") == null:
+			return fail("Placed chest is missing its Blender 3D ChestModel.")
+		if chest.get_node_or_null("ChestFallbackSprite") != null:
+			return fail("Placed chest fell back to a flat billboard sprite.")
 
 	# 2. Place WorkBench, Furnace, IronAnvil nearby and verify station proximity detection
 	var px := int(floor(player.global_position.x / 0.5))
@@ -58,6 +63,11 @@ func run_checks():
 			return fail("Failed to place station %s." % st)
 		if not player.HasNearbyStation(st):
 			return fail("HasNearbyStation(%s) returned false after placing nearby." % st)
+	for station in get_nodes_in_group("placed_station"):
+		if station.get_node_or_null("StationModel") == null:
+			return fail("Placed station %s is missing its Blender 3D StationModel." % station.StationId)
+		if station.get_node_or_null("StationFallbackSprite") != null:
+			return fail("Placed station %s fell back to a flat billboard sprite." % station.StationId)
 
 	# 3. Full Gold Armor set bonus (4 + 5 + 4 + 3 set bonus = 16 defense)
 	for piece in ["GoldHelmet", "GoldChainmail", "GoldGreaves"]:

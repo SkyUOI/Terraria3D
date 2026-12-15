@@ -18,6 +18,7 @@ public partial class MainGameUi
         public Texture2D? Ghost;
         public string EmptyHint = "";
         public string Note = "";
+        public long? ShopPrice;
         public ItemStack Stack = ItemStack.Empty;
     }
 
@@ -32,7 +33,14 @@ public partial class MainGameUi
     private Label _cursorAmount = null!;
     private Control _tooltip = null!;
     private Label _tipText = null!;
+    private Label _tipBonus = null!;
+    private Label _tipPenalty = null!;
+    private Label _tipPrice = null!;
+    private SlotWidget? _hintSlot;
+    private readonly HashSet<string> _materials = new();
+    private (string Body, PrefixInfo? Prefix, long? Price, bool Buying, string Locale) _lastTip;
     private Control? _hintOwner;
+    private Vector2 _hintPointer;
     private Func<string>? _hint;
     private Button _settingsButton = null!;
     private bool _hotbarLocked;
@@ -106,18 +114,27 @@ public partial class MainGameUi
         _cursorVisual.ZIndex = 30;
         _cursorIcon = Picture(_cursorVisual, "HeldIcon", null);
         _cursorAmount = Caption(_cursorVisual, "HeldAmount", "", 0, 17, 18);
+        _cursorAmount.ThemeTypeVariation = "StackCount";
         _tooltip = Layer(_hudRoot, "Tooltip");
         _tooltip.ZIndex = 32;
         _tooltip.Visible = false;
+        // Utils.DrawInvBG uses Inventory_Back13 with ten-pixel corners.
         var bg = new NinePatchRect
         {
-            Texture = LocalAssets.Image("UI/PanelBackground"), MouseFilter = MouseFilterEnum.Ignore,
-            PatchMarginLeft = 12, PatchMarginRight = 12, PatchMarginTop = 12, PatchMarginBottom = 12,
-            Modulate = new Color("101735dc"),
+            Texture = LocalAssets.Image("Inventory_Back13"), MouseFilter = MouseFilterEnum.Ignore,
+            TextureFilter = TextureFilterEnum.Nearest,
+            PatchMarginLeft = 10, PatchMarginRight = 10, PatchMarginTop = 10, PatchMarginBottom = 10,
+            Modulate = new Color(23 / 255f, 25 / 255f, 81 / 255f, 0.925f),
         };
         _tooltip.AddChild(bg);
         bg.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _tipText = Caption(_tooltip, "TooltipText", "", 13, 7, 18);
+        _tipText = Caption(_tooltip, "TooltipText", "", 14, 9, 18);
+        _tipBonus = Caption(_tooltip, "TooltipBonus", "", 14, 0, 18, color: new Color("78be78"));
+        _tipPenalty = Caption(_tooltip, "TooltipPenalty", "", 14, 0, 18, color: new Color("fa5050"));
+        _tipPrice = Caption(_tooltip, "TooltipPrice", "", 14, 0, 18);
+        foreach (var recipe in CraftingSystem.AllRecipes())
+            foreach (var ingredient in recipe.Ingredients)
+                _materials.Add(ingredient.ItemId);
     }
 
     private void QuickStackNearby()
@@ -145,6 +162,7 @@ public partial class MainGameUi
         PositionSettings();
         LayoutEquipment();
         LayoutCrafting();
+        LayoutStatusHud();
     }
 
     private static Vector2 GridPosition(int i) => new Vector2(20 + i % 10 * Pitch, 20 + i / 10 * Pitch).Floor();
@@ -165,17 +183,31 @@ public partial class MainGameUi
             KeyNum = Caption(root, "KeyNum", keyNum, 5, 0, 16),
             Amount = Caption(root, "Amount", "", 6, 25, 18),
         };
-        Hint(root, () => DescribeSlot(slot));
+        slot.KeyNum.ThemeTypeVariation = slot.Amount.ThemeTypeVariation = "StackCount";
+        Hint(root, () => DescribeSlot(slot), slot);
         return slot;
     }
 
-    private void Hint(Control control, Func<string> message)
+    private void Hint(Control control, Func<string> message, SlotWidget? slot = null)
     {
-        control.MouseEntered += () => { _hintOwner = control; _hint = message; };
+        control.MouseEntered += () =>
+        {
+            _hintOwner = control;
+            _hint = message;
+            _hintSlot = slot;
+            _hintPointer = GetViewport().GetMousePosition();
+        };
+        // Use the event delivered to this control, including virtual pointers.
+        control.GuiInput += ev =>
+        {
+            if (_hintOwner == control && ev is InputEventMouseMotion motion)
+                _hintPointer = control.GetGlobalTransformWithCanvas() * motion.Position;
+        };
         control.MouseExited += () =>
         {
             if (_hintOwner != control) return;
             _hintOwner = null;
+            _hintSlot = null;
             _hint = null;
         };
     }
@@ -193,8 +225,11 @@ public partial class MainGameUi
             text.Add($"{dmg} " + Tr("Main.Terraria3D.UI.Damage"));
         }
         if (data is { Defense: > 0 }) text.Add($"{data.Defense} " + Ui(10));
-        if (prefix is { DefenseBonus: > 0 }) text.Add($"+{prefix.DefenseBonus} " + Ui(10));
-        if (data?.Category == ItemCategory.Accessory) text.Add(Tr("Main.Terraria3D.UI.Equippable"));
+        if (data?.Category is ItemCategory.Accessory or ItemCategory.Armor) text.Add(Tr("Main.Terraria3D.UI.Equippable"));
+        if (data?.Category == ItemCategory.Block) text.Add(Tr("Legacy.LegacyTooltip.33"));
+        if (data?.Category == ItemCategory.Ammo) text.Add(Tr("Legacy.LegacyTooltip.34"));
+        if (data?.Category == ItemCategory.Consumable) text.Add(Tr("Legacy.LegacyTooltip.35"));
+        if (_materials.Contains(stack.ItemId!)) text.Add(Tr("Legacy.LegacyTooltip.36"));
         string key = $"Items.ItemTooltip.{stack.ItemId}";
         string description = Tr(key);
         if (description == key)
@@ -205,7 +240,6 @@ public partial class MainGameUi
         }
         if (!string.IsNullOrEmpty(description) && !description.Contains('{')) text.Add(description);
         if (slot.Note.Length > 0) text.Add(slot.Note);
-        else if (ShopOpen && Trade.SellPrice(stack) > 0) text.Add(string.Format(Tr("Main.Terraria3D.UI.SellPrice"), Money(Trade.SellPrice(stack))));
         return string.Join("\n", text);
     }
 
@@ -216,15 +250,81 @@ public partial class MainGameUi
         _tooltip.Visible = false;
         if (!GameSettings.ShowTips || !PlayerInventoryOpen || _settingsModal.Visible || _minimap.FullscreenOpen ||
             _hint == null || !GodotObject.IsInstanceValid(_hintOwner) || !_hintOwner!.IsVisibleInTree() ||
-            !_hintOwner.GetGlobalRect().HasPoint(GetViewport().GetMousePosition())) return;
+            !_hintOwner.GetGlobalRect().HasPoint(_hintPointer)) return;
+        cursor = _hintPointer / _hudRoot.Scale;
         string tip = _hint();
         if (string.IsNullOrWhiteSpace(tip)) return;
-        _tipText.Text = tip;
-        _tipText.ResetSize();
-        _tooltip.Size = _tipText.GetCombinedMinimumSize() + new Vector2(26, 14);
-        _tooltip.Position = (cursor + new Vector2(_cursorItem.IsEmpty ? 14 : 52, 17))
-            .Clamp(Vector2.Zero, (_hudRoot.Size - _tooltip.Size - Vector2.One * 6).Max(Vector2.Zero)).Round();
+        var stack = _hintSlot?.Stack;
+        var prefix = stack == null ? null : ItemPrefix.Get(stack.PrefixId);
+        long? price = _hintSlot?.ShopPrice;
+        bool buying = price.HasValue;
+        if (!buying && ShopOpen && stack is { IsEmpty: false } && _hintSlot!.Note.Length == 0)
+            price = Trade.SellPrice(stack);
+        var state = (tip, prefix, price, buying, TranslationServer.GetLocale());
+        if (state != _lastTip)
+        {
+            _lastTip = state;
+            LayoutTip(tip, prefix, price, buying);
+        }
+        var offset = new Vector2(_cursorItem.IsEmpty ? 14 : 52, 17);
+        var pos = cursor + offset;
+        if (pos.X + _tooltip.Size.X > _hudRoot.Size.X - 6) pos.X = cursor.X - _tooltip.Size.X - 12;
+        if (pos.Y + _tooltip.Size.Y > _hudRoot.Size.Y - 6) pos.Y = cursor.Y - _tooltip.Size.Y - 12;
+        _tooltip.Position = pos.Max(Vector2.Zero).Round();
         _tooltip.Visible = true;
+    }
+
+    private void LayoutTip(string body, PrefixInfo? prefix, long? price, bool buying)
+    {
+        var bonuses = new List<string>();
+        var penalties = new List<string>();
+        void Modifier(int amount, string suffix)
+        {
+            if (amount == 0) return;
+            (amount > 0 ? bonuses : penalties).Add($"{amount:+0;-0}{suffix}");
+        }
+        if (prefix != null)
+        {
+            Modifier(Mathf.RoundToInt((prefix.DamageMult - 1) * 100), Tr("Legacy.LegacyTooltip.39"));
+            Modifier(Mathf.RoundToInt(prefix.SpeedBonus * 100), Tr("Legacy.LegacyTooltip.40"));
+            Modifier(prefix.DefenseBonus, " " + Ui(10));
+        }
+        float width = 0, y = 9;
+        void Line(Label label, string text)
+        {
+            label.Visible = text.Length > 0;
+            if (!label.Visible) return;
+            label.Text = text;
+            label.AutowrapMode = TextServer.AutowrapMode.Off;
+            label.AddThemeConstantOverride("line_spacing", 4);
+            label.ResetSize();
+            if (label.Size.X > 420)
+            {
+                label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                label.Size = new Vector2(420, 0);
+                label.Size = new Vector2(420, label.GetMinimumSize().Y);
+            }
+            label.Position = new Vector2(14, y);
+            width = Math.Max(width, label.Size.X);
+            y += label.Size.Y + 4;
+        }
+        Line(_tipText, body);
+        Line(_tipBonus, string.Join("\n", bonuses));
+        Line(_tipPenalty, string.Join("\n", penalties));
+        string value = "";
+        if (price is > 0)
+        {
+            value = string.Format(Tr(buying ? "Main.Terraria3D.Shop.BuyPrice" : "Main.Terraria3D.UI.SellPrice"), Money(price.Value));
+            _tipPrice.AddThemeColorOverride("font_color", price.Value switch
+            {
+                >= 1_000_000 => new Color("dcdcc6"),
+                >= 10_000 => new Color("e0c95c"),
+                >= 100 => new Color("b5c0c1"),
+                _ => new Color("f68a60"),
+            });
+        }
+        Line(_tipPrice, value);
+        _tooltip.Size = new Vector2(width + 28, y);
     }
 
     private static void SizeIcon(TextureRect icon, float side, float limit = 32)
@@ -250,10 +350,15 @@ public partial class MainGameUi
         float side = slot.Root.Size.X;
         float factor = side / 52f;
         SizeIcon(slot.Icon, side);
-        slot.KeyNum.Position = new Vector2(6 * factor, -1);
+        slot.KeyNum.Position = new Vector2(6 * factor, 0).Round();
         slot.KeyNum.Scale = Vector2.One * factor;
-        slot.Amount.Position = new Vector2(8 * factor, 28 * factor).Floor();
-        slot.Amount.Scale = Vector2.One * Math.Max(0.76f, factor);
+        if (slot.Amount.Text.Length == 0) return;
+        slot.Amount.ResetSize();
+        float scale = Math.Min(factor, (side - 4) / slot.Amount.Size.X);
+        slot.Amount.Scale = Vector2.One * scale;
+        slot.Amount.Position = new Vector2(
+            Math.Min(10 * factor, side - slot.Amount.Size.X * scale - 2),
+            Math.Min(26 * factor, side - slot.Amount.Size.Y * scale)).Floor();
     }
 
     private bool _barSettled;

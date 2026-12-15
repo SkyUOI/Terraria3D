@@ -351,9 +351,10 @@ public partial class Player : CharacterBody3D, IDamageable
         var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return null;
 
-        Vector3 localOrigin = _main.Terrain.ToLocal(_camera3D.GlobalPosition);
-        Vector3 localDir = (_main.Terrain.ToLocal(_camera3D.GlobalPosition - _camera3D.GlobalBasis.Z) - localOrigin).Normalized();
-        return tool.Raycast(localOrigin, localDir, maxBlocks);
+        // VoxelToolTerrain.Raycast takes world-space origin/direction and converts internally.
+        Vector3 origin = _camera3D.GlobalPosition;
+        Vector3 dir = -_camera3D.GlobalBasis.Z;
+        return tool.Raycast(origin, dir, maxBlocks * Constants.BlockSize);
     }
 
     private bool TryMineOrChop(bool isAxe)
@@ -378,6 +379,12 @@ public partial class Player : CharacterBody3D, IDamageable
         string blockId = Blocks.Id(modelId);
         if (blockId == "Air") return false;
 
+        if (Blocks.IsCuttableModel(modelId))
+            return CutPlant(tool, voxelPos);
+
+        if (MiningSystem.GetHammerPower(toolId) > 0)
+            return HammerVoxelAt(voxelPos);
+
         if (blockId == "Trunk")
         {
             if (MiningSystem.GetAxePower(toolId) <= 0) return false;
@@ -397,6 +404,105 @@ public partial class Player : CharacterBody3D, IDamageable
         return true;
     }
 
+    /// <summary>
+    /// Vanilla hammer pound: full block -> half block -> four slopes -> full block, choosing
+    /// slope orientation from left/right and ceiling support like Player.ItemCheck_UseMiningTools.
+    /// </summary>
+    public bool HammerVoxelAt(Vector3I voxelPos)
+    {
+        if (_main?.Terrain == null) return false;
+        var selected = Inventory.SelectedItem;
+        if (MiningSystem.GetHammerPower(selected?.ItemId) <= 0) return false;
+        var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        int modelId = (int)tool.GetVoxel(voxelPos);
+        if (modelId <= 0) return false;
+        string blockId = Blocks.Id(modelId);
+        if (string.IsNullOrEmpty(blockId) || blockId == "Air") return false;
+        if (Blocks.IsCuttableModel(modelId))
+            return CutPlant(tool, voxelPos);
+        int currentShape = Blocks.ShapeOf(modelId);
+        int nextShape = Blocks.IsPlatformModel(modelId)
+            ? NextPlatformShape(tool, voxelPos, currentShape)
+            : NextHammerShape(tool, voxelPos, currentShape);
+        if (nextShape == currentShape) return false;
+        int nextModel = Blocks.Model(blockId, nextShape);
+        if (nextModel <= 0) return false;
+
+        tool.SetVoxel(voxelPos, (ulong)nextModel);
+        _main.Persistence?.RecordVoxelEdit(voxelPos, nextModel);
+        _main.Network?.NotifyLocalVoxelEdit(voxelPos, nextModel);
+        SoundManager.PlayDig(blockId);
+        return true;
+    }
+
+    private bool CutPlant(VoxelTool tool, Vector3I voxelPos)
+    {
+        tool.SetVoxel(voxelPos, 0);
+        _main?.Persistence?.RecordVoxelEdit(voxelPos, 0);
+        _main?.Network?.NotifyLocalVoxelEdit(voxelPos, 0);
+        SoundManager.PlayDig("Grass");
+        return true;
+    }
+
+    /// <summary>
+    /// Vanilla platform hammer cycle (Player.ItemCheck_UseMiningTools_TryPoundingTile):
+    /// flat -> oriented stair slope -> opposite stair slope -> half platform -> flat.
+    /// Platform diagonal neighbors follow Terraria y-down coordinates mirrored to Y-up.
+    /// </summary>
+    private static int NextPlatformShape(VoxelTool tool, Vector3I pos, int current)
+    {
+        if (current == 1) return 0;
+        bool platformRightUp = Blocks.IsPlatformModel((int)tool.GetVoxel(pos + new Vector3I(1, 1, 0)));
+        bool platformLeftDown = Blocks.IsPlatformModel((int)tool.GetVoxel(pos + new Vector3I(-1, -1, 0)));
+        bool solidRight = Blocks.IsSolidModel((int)tool.GetVoxel(pos + Vector3I.Right));
+        bool solidLeft = Blocks.IsSolidModel((int)tool.GetVoxel(pos + Vector3I.Left));
+        int num = 1;
+        int slope = 2;
+        if (platformRightUp || platformLeftDown || (solidRight && !solidLeft))
+        {
+            num = 2;
+            slope = 1;
+        }
+        // BlockShape: Half=1, Slope1=2, Slope2=3.
+        if (current == 0) return num + 1;
+        if (current == num + 1) return slope + 1;
+        return 1;
+    }
+
+    private static int NextHammerShape(VoxelTool tool, Vector3I pos, int current)
+    {
+        if (current == 0) return 1; // full block -> half block (PoundTile)
+
+        bool solidRight = Blocks.IsSolidModel((int)tool.GetVoxel(pos + Vector3I.Right));
+        bool solidLeft = Blocks.IsSolidModel((int)tool.GetVoxel(pos + Vector3I.Left));
+        bool solidUp = Blocks.IsSolidModel((int)tool.GetVoxel(pos + Vector3I.Up));
+        bool solidDown = Blocks.IsSolidModel((int)tool.GetVoxel(pos + Vector3I.Down));
+
+        int num12 = 1;
+        int num13 = 2;
+        if (solidRight && !solidLeft)
+        {
+            num12 = 2;
+            num13 = 1;
+        }
+        bool ceiling = solidUp && !solidDown;
+        // BlockShape: Half=1, Slope1..4=2..5.
+        if (!ceiling)
+        {
+            if (current == 1) return num12 + 1;
+            if (current == num12 + 1) return num13 + 1;
+            if (current == num13 + 1) return num12 + 3;
+            if (current == num12 + 3) return num13 + 3;
+            return 0;
+        }
+        if (current == 1) return num12 + 3;
+        if (current == num12 + 3) return num13 + 3;
+        if (current == num13 + 3) return num12 + 1;
+        if (current == num12 + 1) return num13 + 1;
+        return 0;
+    }
+
     /// <summary>Mine a single block or chop a Terraria-style tree trunk chain.</summary>
     public bool MineVoxelAt(Vector3I voxelPos, bool isAxe)
     {
@@ -409,6 +515,9 @@ public partial class Player : CharacterBody3D, IDamageable
 
         string blockId = Blocks.Id(modelId);
         if (blockId == "Air") return false;
+
+        if (Blocks.IsCuttableModel(modelId))
+            return CutPlant(tool, voxelPos);
 
         if (blockId == "Trunk")
         {
@@ -563,7 +672,9 @@ public partial class Player : CharacterBody3D, IDamageable
         if (hit == null) return false;
         if (BlockSwap && Inventory.SelectedItem?.ItemId is { } id && Blocks.BlockIdFromItem(id) != null)
             return ReplaceBlockAt(hit.Position);
-        return PlaceSelectedBlockAt(hit.PreviousPosition);
+        int hitModel = _main.GetVoxelModel(hit.Position);
+        Vector3I target = Blocks.IsCuttableModel(hitModel) ? hit.Position : hit.PreviousPosition;
+        return PlaceSelectedBlockAt(target);
     }
 
     public bool ReplaceBlockAt(Vector3I voxel)
@@ -663,8 +774,8 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         }
 
-        // Special case: Housing Furniture (Table, Chair, Door, Platform)
-        if (selected.ItemId is "WoodenTable" or "WoodenChair" or "WoodenDoor" or "WoodPlatform")
+        // Special case: Housing Furniture (Table, Chair, Door). Platforms are hammerable voxels.
+        if (selected.ItemId is "WoodenTable" or "WoodenChair" or "WoodenDoor")
         {
             var fTool = _main.Terrain.GetVoxelTool();
             if (fTool == null || fTool.GetVoxel(voxelPos) != 0) return false;
@@ -687,7 +798,9 @@ public partial class Player : CharacterBody3D, IDamageable
         if (modelId <= 0) return false;
 
         var tool = _main.Terrain.GetVoxelTool();
-        if (tool == null || tool.GetVoxel(voxelPos) != 0) return false;
+        if (tool == null) return false;
+        int existingModel = (int)tool.GetVoxel(voxelPos);
+        if (existingModel != 0 && !Blocks.IsCuttableModel(existingModel)) return false;
 
         // Avoid placing a block inside the player's own body
         Vector3 worldCenter = _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
@@ -996,6 +1109,52 @@ public partial class Player : CharacterBody3D, IDamageable
         return true;
     }
 
+    /// <summary>Vanilla Terraria Quick Mana (Q here, since J is Journey Powers): restores mana from the first mana potion.</summary>
+    public bool QuickMana()
+    {
+        if (Mana >= EffectiveMaxMana) return false;
+        if (!Inventory.ConsumeItem("LesserManaPotion", 1)) return false;
+        Mana = Math.Min(EffectiveMaxMana, Mana + 50);
+        return true;
+    }
+
+    /// <summary>
+    /// Vanilla Terraria Quick Buff (B): consumes one of each beneficial buff-granting item in the
+    /// inventory, skipping buffs already active or replaced by the same buff group.
+    /// </summary>
+    public bool QuickBuff()
+    {
+        bool consumed = false;
+        for (int i = 0; i < Inventory.Main.Length; i++)
+        {
+            var stack = Inventory.Main[i];
+            if (stack.IsEmpty || string.IsNullOrEmpty(stack.ItemId)) continue;
+            var type = ItemRegistry.Get(stack.ItemId);
+            string? buffId = type.BuffOnUse;
+            if (string.IsNullOrEmpty(buffId) || !BuffRegistry.Exists(buffId)) continue;
+            var data = BuffRegistry.Get(buffId);
+            if (data.Category != BuffCategory.Buff) continue;
+            if (Buffs.HasBuff(buffId)) continue;
+            bool sameGroupActive = false;
+            if (!string.IsNullOrEmpty(data.Group))
+            {
+                foreach (var active in Buffs.ActiveBuffs)
+                {
+                    if (BuffRegistry.Get(active.BuffId).Group == data.Group)
+                    {
+                        sameGroupActive = true;
+                        break;
+                    }
+                }
+            }
+            if (sameGroupActive) continue;
+            Buffs.ApplyBuff(buffId, type.BuffDuration);
+            Inventory.RemoveItem(i, 1);
+            consumed = true;
+        }
+        return consumed;
+    }
+
     // ── Inventory & Equipment ─────────────────────────────────────────
 
     /// <summary>Player inventory (50 main + coins + ammo).</summary>
@@ -1026,6 +1185,10 @@ public partial class Player : CharacterBody3D, IDamageable
 
     /// <summary>Active buffs and debuffs on this player.</summary>
     public BuffManager Buffs { get; private set; } = new();
+
+    public bool HasBuff(string buffId) => Buffs.HasBuff(buffId);
+    public void ApplyBuff(string buffId, float duration = -1f) => Buffs.ApplyBuff(buffId, duration >= 0f ? (float?)duration : null);
+    public void RemoveBuff(string buffId) => Buffs.RemoveBuff(buffId);
 
     /// <summary>Effective max HP (base + equipment + buffs).</summary>
     public int EffectiveMaxHealth =>
@@ -1330,6 +1493,8 @@ public partial class Player : CharacterBody3D, IDamageable
         else if (@event is InputEventMouseButton mouseButton)
         {
             if (_mainGameUi.BlocksWorldInput || !mouseButton.Pressed) return;
+            // HUD controls (e.g. right-clickable buff icons) consume their clicks before world actions.
+            if (_mainGameUi.PointInUi(mouseButton.Position)) return;
             var point = Input.MouseMode == Input.MouseModeEnum.Captured
                 ? GetViewport().GetVisibleRect().Size * 0.5f : mouseButton.Position;
             if (mouseButton.ButtonIndex is MouseButton.Left or MouseButton.Right && _mainGameUi.TryTalkAt(point))
@@ -1370,6 +1535,8 @@ public partial class Player : CharacterBody3D, IDamageable
                 case Key.Key0: Inventory.SelectedIndex = 9; break;
                 case Key.V: if (!keyEvent.Echo) ToggleCameraView(); break;
                 case Key.H: if (!keyEvent.Echo) QuickHeal(); break;
+                case Key.Q: if (!keyEvent.Echo) QuickMana(); break;
+                case Key.B: if (!keyEvent.Echo) QuickBuff(); break;
                 case Key.G: if (!keyEvent.Echo) FireGrapplingHook(); break;
                 case Key.R: if (!keyEvent.Echo) ToggleMount(); break;
             }

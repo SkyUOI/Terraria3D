@@ -51,6 +51,7 @@ internal static class HudElements
         var panel = new NinePatchRect
         {
             Name = name, Texture = LocalAssets.Image("UI/PanelBackground"),
+            TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
             Position = rect.Position, Size = rect.Size, SelfModulate = color,
             PatchMarginLeft = 12, PatchMarginTop = 12, PatchMarginRight = 12, PatchMarginBottom = 12,
             MouseFilter = Control.MouseFilterEnum.Ignore,
@@ -80,16 +81,10 @@ internal static class HudElements
             Name = name, Text = text, Flat = true, FocusMode = Control.FocusModeEnum.None,
             MouseDefaultCursorShape = Control.CursorShape.PointingHand,
         };
-        var empty = new StyleBoxEmpty();
-        foreach (string style in new[] { "normal", "hover", "pressed", "disabled", "focus" })
-            button.AddThemeStyleboxOverride(style, empty);
-        button.AddThemeFontOverride("font", TerrariaUiKit.GetFont());
-        button.AddThemeFontSizeOverride("font_size", size);
-        button.AddThemeColorOverride("font_color", color ?? Colors.White);
-        button.AddThemeColorOverride("font_hover_color", hover ?? TerrariaUiKit.HoverGold);
-        button.AddThemeColorOverride("font_pressed_color", Colors.White);
-        button.AddThemeColorOverride("font_outline_color", Colors.Black);
-        button.AddThemeConstantOverride("outline_size", size > 23 ? 3 : 2);
+        button.ThemeTypeVariation = size > 23 ? "LargeHudAction" : "HudAction";
+        if (size != 18) button.AddThemeFontSizeOverride("font_size", size);
+        if (color.HasValue) button.AddThemeColorOverride("font_color", color.Value);
+        if (hover.HasValue) button.AddThemeColorOverride("font_hover_color", hover.Value);
         button.Pressed += action;
         parent.AddChild(button);
         var minimum = button.GetCombinedMinimumSize();

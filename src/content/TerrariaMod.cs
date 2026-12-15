@@ -362,6 +362,38 @@ public sealed class TerrariaMod : Mod
             BuffOnUse: "PotionSickness",
             BuffDuration: 60f));
 
+        AddItem("RegenerationPotion", new ItemType(
+            DisplayName: "Regeneration Potion",
+            Category: ItemCategory.Consumable,
+            MaxStack: 30,
+            IsConsumable: true,
+            Tooltip: "Provides life regeneration",
+            BuffOnUse: "Regeneration"));
+
+        AddItem("SwiftnessPotion", new ItemType(
+            DisplayName: "Swiftness Potion",
+            Category: ItemCategory.Consumable,
+            MaxStack: 30,
+            IsConsumable: true,
+            Tooltip: "Increases movement speed",
+            BuffOnUse: "Swiftness"));
+
+        AddItem("IronskinPotion", new ItemType(
+            DisplayName: "Ironskin Potion",
+            Category: ItemCategory.Consumable,
+            MaxStack: 30,
+            IsConsumable: true,
+            Tooltip: "Increases defense",
+            BuffOnUse: "Ironskin"));
+
+        AddItem("ManaRegenerationPotion", new ItemType(
+            DisplayName: "Mana Regeneration Potion",
+            Category: ItemCategory.Consumable,
+            MaxStack: 30,
+            IsConsumable: true,
+            Tooltip: "Increases mana regeneration",
+            BuffOnUse: "ManaRegeneration"));
+
         // Ammo
         AddItem("WoodenArrow", new ItemType(
             DisplayName: "Wooden Arrow",
@@ -857,6 +889,16 @@ public sealed class TerrariaMod : Mod
         AddBlock("PinkDungeonBrick", new BlockInfo("PinkDungeonBrick", Hardness: 4.0f));
         AddBlock("GreenDungeonBrick", new BlockInfo("GreenDungeonBrick", Hardness: 4.0f));
         AddBlock("LihzahrdBrick", new BlockInfo("LihzahrdBrick", Hardness: 5.0f));
+        AddBlock("WoodPlatform", new BlockInfo("WoodPlatform", Hardness: 0.4f, IsSolid: false));
+        AddBlock("TallGrass", new BlockInfo("TallGrass", Hardness: 0f, IsSolid: false, CanPlace: false));
+        AddBlock("YellowMarigold", new BlockInfo("YellowMarigold", Hardness: 0f, IsSolid: false, CanPlace: false));
+        AddBlock("SkyBlueFlower", new BlockInfo("SkyBlueFlower", Hardness: 0f, IsSolid: false, CanPlace: false));
+        AddBlock("Pearlstone", new BlockInfo("Pearlstone", Hardness: 2.0f, BiomeAffiliation: "Hallow"));
+        AddBlock("Pearlsand", new BlockInfo("Pearlsand", Hardness: 0.3f, BiomeAffiliation: "Hallow"));
+        AddBlock("HallowedGrass", new BlockInfo("HallowedGrass", Hardness: 0.6f, BiomeAffiliation: "Hallow"));
+        AddBlock("CorruptGrass", new BlockInfo("CorruptGrass", Hardness: 0.6f, BiomeAffiliation: "Corruption"));
+        AddBlock("CrimsonGrass", new BlockInfo("CrimsonGrass", Hardness: 0.6f, BiomeAffiliation: "Crimson"));
+        AddBlock("ShimmerBlock", new BlockInfo("ShimmerBlock", Hardness: 2.0f, BiomeAffiliation: "Aether"));
     }
 
     // ── Biomes ─────────────────────────────────────────────────────────
@@ -928,6 +970,28 @@ public sealed class TerrariaMod : Mod
             TempThreshold: 0f,
             HumidThreshold: 0f,
             BlockThreshold: 200));
+
+        AddBiome("Hallow", new BiomeInfo(
+            Name: "Hallow",
+            SurfaceBlock: "HallowedGrass",
+            SubsurfaceBlock: "Pearlstone",
+            UndergroundBlock: "Pearlstone",
+            HeightMultiplier: 1.1f,
+            BaseHeightOffset: -1f,
+            TempThreshold: 0f,
+            HumidThreshold: 0f,
+            BlockThreshold: 90));
+
+        AddBiome("Aether", new BiomeInfo(
+            Name: "Aether",
+            SurfaceBlock: "Pearlstone",
+            SubsurfaceBlock: "ShimmerBlock",
+            UndergroundBlock: "Pearlstone",
+            HeightMultiplier: 1.0f,
+            BaseHeightOffset: 0f,
+            TempThreshold: 0f,
+            HumidThreshold: 0f,
+            BlockThreshold: 80));
     }
 
     // ── Spawn Pools ────────────────────────────────────────────────────

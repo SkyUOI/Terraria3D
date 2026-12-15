@@ -54,6 +54,10 @@ run_check endgame_and_magic_smoke
 run_check hud_layout_smoke
 run_check reforge_smoke
 run_check wall_smoke
+run_check hammer_shapes_smoke
+run_check platform_plants_smoke
+run_check lighting_smoke
+run_check world_plan_smoke
 run_check fluid_flow_smoke
 run_check weather_event_smoke
 run_check frameworks_smoke

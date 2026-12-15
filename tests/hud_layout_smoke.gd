@@ -26,6 +26,7 @@ func click(point: Vector2, button := MOUSE_BUTTON_LEFT, shift := false) -> void:
 	motion.position = point
 	motion.global_position = point
 	root.push_input(motion, true)
+	await process_frame
 	for down in [true, false]:
 		var event := InputEventMouseButton.new()
 		event.position = point
@@ -151,11 +152,77 @@ func test_equipment_and_crafting() -> void:
 	await press("CloseRecipePanel")
 	check(not widget("RecipePanel").visible, "Close recipe grid")
 
+func test_status_hud() -> void:
+	# Quick-Mana and Quick-Buff hotkeys/consumables.
+	player.Mana = 0
+	player.GiveItem("LesserManaPotion", 1)
+	var mana_before: int = player.Mana
+	check(player.QuickMana(), "QuickMana failed without a mana potion")
+	check(player.Mana > mana_before, "QuickMana did not restore mana")
+	check(player.CountInventoryItem("LesserManaPotion") == 0, "QuickMana did not consume the potion")
+	var buff_potions := ["RegenerationPotion", "SwiftnessPotion", "IronskinPotion", "ManaRegenerationPotion"]
+	for id in buff_potions:
+		player.GiveItem(id, 1)
+	check(player.QuickBuff(), "QuickBuff did not consume beneficial buff potions")
+	for buff_id in ["Regeneration", "Swiftness", "Ironskin", "ManaRegeneration"]:
+		check(player.HasBuff(buff_id), "QuickBuff missing buff " + buff_id)
+	for id in buff_potions:
+		check(player.CountInventoryItem(id) == 0, "QuickBuff did not consume " + id)
+	check(not player.QuickBuff(), "QuickBuff consumed items with all buffs already active")
+	player.ApplyBuff("Poisoned", 10.0)
+	player.Breath = 80.0
+	await process_frame
+	await process_frame
+	check(ui.VisibleBreathBubbleCount > 0, "Underwater breath bubbles are not visible")
+	check(ui.VisibleBuffSlotCount >= 5, "Buff/debuff icon bar missing active slots")
+	check(bounds("BuffIcon_0").size.x > 0 and bounds("BuffIcon_0").size.y > 0, "Buff icon has no size")
+	check(not bounds("BuffIcon_0").intersects(bounds("InvSlot_0")), "Buff bar overlaps hotbar")
+	var view := root.get_visible_rect()
+	for i in ui.VisibleBuffSlotCount:
+		check(view.encloses(bounds("BuffIcon_%d" % i)), "Buff icon %d out of viewport" % i)
+		check(widget("BuffIcon_%d" % i).find_child("Time", true, false) != null, "Buff timer label missing")
+	check(widget("BuffIcon_0").find_child("Time", true, false).text != "", "Buff timer text empty")
+	for i in ui.VisibleBreathBubbleCount:
+		check(view.encloses(bounds("BreathBubble_%d" % i)), "Breath bubble %d out of viewport" % i)
+
+	# World status/chat feed reacts to authoritative world event transitions.
+	var events = current_scene.WorldEvents
+	var feed_before: int = ui.StatusFeedCount
+	events.SetRain(true)
+	await process_frame
+	await process_frame
+	check(ui.StatusFeedCount > feed_before, "Status feed did not receive rain started message")
+	events.SetRain(false)
+	await process_frame
+	await process_frame
+	check(ui.StatusFeedCount >= 2, "Status feed did not keep event messages")
+	var newest = widget("StatusLine_%d" % (ui.StatusFeedCount - 1))
+	check(newest != null and newest.visible and not str(newest.text).is_empty(), "Newest status feed line is not visible")
+	check(view.encloses(bounds("StatusLine_%d" % (ui.StatusFeedCount - 1))), "Status feed line out of viewport")
+
+	# Buff hover tooltip + right-click cancel (debuffs must stay).
+	var icon0: Control = widget("BuffIcon_0")
+	var motion := InputEventMouseMotion.new()
+	motion.position = icon0.get_global_rect().get_center()
+	motion.global_position = motion.position
+	root.push_input(motion, true)
+	await process_frame
+	await process_frame
+	check(widget("BuffTooltip").visible, "Buff tooltip did not appear on hover")
+	await press("BuffIcon_0", MOUSE_BUTTON_RIGHT)
+	await process_frame
+	check(not player.HasBuff("Regeneration"), "Right-click did not cancel the first buff")
+	await press("BuffIcon_3", MOUSE_BUTTON_RIGHT)
+	await process_frame
+	check(player.HasBuff("Poisoned"), "Right-click canceled a non-cancelable debuff")
+	await shot("08_status_buff_breath")
+
 func target_npc(id: String) -> CharacterBody3D:
 	for npc in get_nodes_in_group("npc"):
 		if npc.TypeId != id:
 			continue
 		npc.get_node("Ai").set_physics_process(false)
+		npc.set_physics_process(false)
 		npc.velocity = Vector3.ZERO
 		npc.global_position = player.global_position + Vector3(1.7, 0, -2.0)
 		await physics_frame
@@ -316,6 +383,7 @@ func run() -> void:
 		await process_frame
 		await process_frame
 		check(not bar.visible, "Health bar remained after boss vanished")
+	await test_status_hud()
 	current_scene.queue_free()
 	await create_timer(0.2).timeout
 	if not failed:

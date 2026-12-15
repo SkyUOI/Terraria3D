@@ -104,6 +104,7 @@ public static class BiomeDetector
         TemperatureNoise.Seed = seed + 1000;
         HumidityNoise.Seed = seed + 2000;
         EvilNoise.Seed = seed + 3000;
+        WorldPlan.Configure(seed, WorldEvil);
         Generator.SeedTerrainNoise(seed);
     }
 

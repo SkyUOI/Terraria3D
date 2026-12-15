@@ -40,6 +40,9 @@ public partial class DroppedItem : RigidBody3D
     private bool _canPickup;
     private MeshInstance3D? _visualMesh;
 
+    /// <summary>True once the spawn bounce delay elapsed and the item may be picked up.</summary>
+    public bool CanBePickedUp => _canPickup;
+
     public override void _Ready()
     {
         SetupVanillaVisual();

@@ -12,6 +12,8 @@ public static class ItemArt
         ["IronOre"] = 11, ["CopperOre"] = 12, ["GoldOre"] = 13, ["SilverOre"] = 14,
         ["GoldBar"] = 19, ["CopperBar"] = 20, ["SilverBar"] = 21, ["IronBar"] = 22,
         ["Gel"] = 23, ["WoodenSword"] = 24, ["WoodenDoor"] = 25, ["LesserHealingPotion"] = 28,
+        ["RegenerationPotion"] = 289, ["SwiftnessPotion"] = 290,
+        ["IronskinPotion"] = 292, ["ManaRegenerationPotion"] = 293,
         ["LifeCrystal"] = 29, ["WoodenTable"] = 32, ["Furnace"] = 33, ["WoodenChair"] = 34,
         ["IronAnvil"] = 35, ["WorkBench"] = 36, ["WoodenArrow"] = 40, ["Chest"] = 48,
         ["BandOfRegeneration"] = 49, ["CloudInABottle"] = 53, ["HermesBoots"] = 54,

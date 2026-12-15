@@ -46,6 +46,12 @@ func run_client():
 	var pos_a := base + Vector3i(3, 2, 2)
 	var pos_b := base + Vector3i(4, 2, 2)
 
+	# Appearance/equipment the host should receive after joining.
+	for piece in ["IronHelmet", "IronChainmail", "IronGreaves"]:
+		player.GiveItem(piece, 1)
+		if not player.EquipSelectedArmor(piece):
+			return fail("Client failed to equip appearance test piece %s." % piece)
+
 	if current_scene.VoxelSync == null or str(current_scene.VoxelSync.get_class()) != "VoxelTerrainMultiplayerSynchronizer":
 		return fail("VoxelTerrainMultiplayerSynchronizer is not attached to the client terrain.")
 	var err = net.JoinServer("127.0.0.1", PORT)
@@ -57,7 +63,38 @@ func run_client():
 		await create_timer(0.1).timeout
 	if not net.IsHandshakeComplete or net.RemotePlayerCount < 1:
 		return fail("Client never connected/helloed (handshake=%s remotes=%d)." % [str(net.IsHandshakeComplete), net.RemotePlayerCount])
-	await create_timer(0.8).timeout
+
+	# Late-join world state/bootstrap: clock, frozen flag, rain, existing enemy + drops.
+	deadline = Time.get_ticks_msec() + 7000
+	var late_join_ok := false
+	while Time.get_ticks_msec() < deadline:
+		var mins: float = current_scene.DayCycleNode.Minutes
+		if abs(mins - 612.0) <= 25.0 and current_scene.DayCycleNode.TimeFrozen and \
+			current_scene.WorldEvents.IsRaining and current_scene.DayCycleNode.RainActive and \
+			not current_scene.WorldEvents.AutoWeatherEnabled and \
+			net.FindProxyByType("GoblinPeon") != 0 and net.FindDropByItem("CopperCoin") != 0:
+			late_join_ok = true
+			break
+		await create_timer(0.1).timeout
+	if not late_join_ok:
+		return fail("Late-join bootstrap missing state (minutes=%.1f frozen=%s rain=%s cycleRain=%s autoWeather=%s goblin=%d coinDrop=%d)." % [
+			current_scene.DayCycleNode.Minutes, str(current_scene.DayCycleNode.TimeFrozen),
+			str(current_scene.WorldEvents.IsRaining), str(current_scene.DayCycleNode.RainActive),
+			str(current_scene.WorldEvents.AutoWeatherEnabled),
+			net.FindProxyByType("GoblinPeon"), net.FindDropByItem("CopperCoin")])
+
+	# Far pickup request must be rejected by the host (anti-cheat/anti-dupe range check).
+	var coin_drop_id: int = net.FindDropByItem("CopperCoin")
+	var coin_drop_amount: int = net.GetDropAmount(coin_drop_id)
+	var coins_before: int = player.TotalCopperCoins
+	net.RequestDropPickup(coin_drop_id)
+	await create_timer(0.5).timeout
+	if not net.HasDropProxy(coin_drop_id):
+		return fail("Host removed a drop for an out-of-range client pickup request.")
+	if player.TotalCopperCoins != coins_before:
+		return fail("Out-of-range pickup still granted coins to the client.")
+
+	await create_timer(0.3).timeout
 
 	# Move client so the host can observe transform sync.
 	player.global_position = spawn_pos + Vector3(-3.0, 0, 0)
@@ -89,6 +126,52 @@ func run_client():
 		await create_timer(0.1).timeout
 	if not host_avatar_ok:
 		return fail("Client remote host avatar did not track the host's position (wanted %s)." % str(wanted))
+
+	# Host late-join appearance/equipment payload renders the same HD-2D paper-doll layers.
+	deadline = Time.get_ticks_msec() + 6000
+	while Time.get_ticks_msec() < deadline:
+		var host_payload: String = str(net.GetRemoteAppearancePayload(1))
+		if host_payload.contains("GoldHelmet") and net.RemoteAvatarUsesHd2d(1):
+			break
+		await create_timer(0.1).timeout
+	var host_payload_final: String = str(net.GetRemoteAppearancePayload(1))
+	if not host_payload_final.contains("GoldHelmet") or not net.RemoteAvatarUsesHd2d(1):
+		return fail("Host equipment/appearance did not sync to client (payload=%s hd2d=%s)." % [host_payload_final, str(net.RemoteAvatarUsesHd2d(1))])
+
+	# Live host clock/weather snapshot update after join.
+	deadline = Time.get_ticks_msec() + 6000
+	var live_world_ok := false
+	while Time.get_ticks_msec() < deadline:
+		if abs(current_scene.DayCycleNode.Minutes - 900.0) <= 25.0 and not current_scene.WorldEvents.IsRaining and not current_scene.DayCycleNode.RainActive:
+			live_world_ok = true
+			break
+		await create_timer(0.1).timeout
+	if not live_world_ok:
+		return fail("Live host clock/weather update did not arrive (minutes=%.1f raining=%s cycleRain=%s)." % [
+			current_scene.DayCycleNode.Minutes, str(current_scene.WorldEvents.IsRaining), str(current_scene.DayCycleNode.RainActive)])
+
+	# Valid pickup after moving next to the drop; duplicate requests must only grant once.
+	var drop_pos: Vector3 = net.GetDropPosition(coin_drop_id)
+	player.global_position = drop_pos + Vector3(0.0, 0.4, 0.0)
+	await create_timer(0.6).timeout
+	net.RequestDropPickup(coin_drop_id)
+	net.RequestDropPickup(coin_drop_id)
+	deadline = Time.get_ticks_msec() + 5000
+	while Time.get_ticks_msec() < deadline and net.HasDropProxy(coin_drop_id):
+		await create_timer(0.05).timeout
+	if net.HasDropProxy(coin_drop_id):
+		return fail("Drop proxy was not removed after a valid host-authoritative pickup.")
+	var expected_coins: int = coins_before + coin_drop_amount
+	deadline = Time.get_ticks_msec() + 5000
+	while Time.get_ticks_msec() < deadline and player.TotalCopperCoins != expected_coins:
+		await create_timer(0.05).timeout
+	if player.TotalCopperCoins != expected_coins:
+		return fail("Host-authoritative pickup did not grant the expected coins (got %d, expected %d)." % [player.TotalCopperCoins, expected_coins])
+	await create_timer(0.4).timeout
+	net.RequestDropPickup(coin_drop_id)
+	await create_timer(0.4).timeout
+	if player.TotalCopperCoins != expected_coins:
+		return fail("Duplicate pickup request granted the same drop twice (got %d, expected %d)." % [player.TotalCopperCoins, expected_coins])
 
 	# Host-authoritative enemy/boss proxies: spawn state, HP, damage round-trip and death removal.
 	var enemy_id: int = 0
@@ -125,7 +208,8 @@ func run_client():
 	if net.HasProxy(enemy_id):
 		return fail("Enemy proxy remained after host-authoritative death.")
 
-	# Kill the boss from the client and wait for host-authoritative death + loot drop mirrors.
+	# Kill the boss from the client and wait for host-authoritative death + unique GoldCoin loot mirror.
+	var drops_before_boss: int = net.DropProxyCount
 	net.RequestEntityDamage(boss_id, 9999, 0)
 	deadline = Time.get_ticks_msec() + 5000
 	while Time.get_ticks_msec() < deadline and net.HasProxy(boss_id):
@@ -133,13 +217,17 @@ func run_client():
 	if net.HasProxy(boss_id):
 		return fail("Boss proxy remained after host-authoritative death.")
 	deadline = Time.get_ticks_msec() + 5000
-	while Time.get_ticks_msec() < deadline and net.DropProxyCount < 1:
-		await create_timer(0.1).timeout
-	if net.DropProxyCount < 1:
-		return fail("Boss loot drops were not synchronized to the client.")
-	var drop_id: int = net.FirstDropNetId()
-	if str(net.GetDropItemId(drop_id)).is_empty():
-		return fail("Synchronized drop proxy has an empty item id.")
+	var boss_gold_id: int = 0
+	while Time.get_ticks_msec() < deadline and boss_gold_id == 0:
+		boss_gold_id = net.FindDropByItem("GoldCoin")
+		if boss_gold_id == 0:
+			await create_timer(0.1).timeout
+	if boss_gold_id == 0:
+		return fail("Boss GoldCoin loot drop was not synchronized to the client (before=%d now=%d)." % [drops_before_boss, net.DropProxyCount])
+	if net.GetDropAmount(boss_gold_id) <= 0:
+		return fail("Synchronized boss GoldCoin drop has an invalid amount.")
+	if net.EntitySnapshotPacketsReceived <= 0:
+		return fail("Client never received any batched entity/drop snapshots.")
 
 	print("MP_CLIENT_OK")
 	# Let reliable packets (voxel edit) flush before disconnecting.

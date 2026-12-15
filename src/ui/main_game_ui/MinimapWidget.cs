@@ -219,7 +219,8 @@ public partial class MinimapWidget : Control
             int to = Math.Min(place.X + 49, _center.X + extent);
             for (int x = from; x <= to; x++)
             {
-                int ground = BiomeDetector.GetSurfaceHeight(x, _center.Z);
+                var biome = BiomeRegistry.Data[BiomeDetector.GetGenerationBiome(x, _center.Z)];
+                int ground = BiomeDetector.GetSurfaceHeight(x, _center.Z, biome);
                 int top = Math.Min(place.Y + 19, _center.Y + extent);
                 int bottom = Math.Max(place.Y - 19, _center.Y - extent);
                 bool aboveGround = place.Y >= ground - 4;
@@ -229,7 +230,15 @@ public partial class MinimapWidget : Control
                     int dx = x - start.X, dy = y - start.Y;
                     bool live = dx is >= 0 and < 105 && dy is >= 0 and < 50;
                     string block = live ? Blocks.Id((int)_voxels.GetVoxel(dx, dy, 0, 0))
-                        : y > ground ? "Air" : y == ground ? "Grass" : "Dirt";
+                        : (ground - y) switch
+                        {
+                            < 0 => "Air",
+                            0 => biome.SurfaceBlock,
+                            < 5 => biome.SubsurfaceBlock,
+                            _ => biome.UndergroundBlock,
+                        };
+                    if (block is "TallGrass" or "YellowMarigold" or "SkyBlueFlower")
+                        block = "Air";
                     bool air = block == "Air";
                     if (!air && block is not ("Trunk" or "Leaves" or "Leaf")) depth++;
                     int d2 = (place.X - x) * (place.X - x) + (place.Y - y) * (place.Y - y);
@@ -238,7 +247,7 @@ public partial class MinimapWidget : Control
                     if (light <= 0) continue;
                     var color = air
                         ? (y > ground ? sky.Lerp(new Color("5554fa"), Math.Clamp((y - ground) / 45f, 0, 1)) : new Color("493731"))
-                        : BlockColor(block);
+                        : BlockColor(block, biome, y == ground);
                     color = color.Darkened(1 - Math.Min(1, light));
                     int px = Mathf.FloorToInt(120 + (x - _center.X) * zoom);
                     int py = Mathf.FloorToInt(120 - (y - _center.Y) * zoom);
@@ -252,15 +261,31 @@ public partial class MinimapWidget : Control
         _sliceTexture.Update(_slice);
     }
 
-    private static Color BlockColor(string block) => block switch
+    // MapHelper tile colors. Generated biomes still share several voxel IDs.
+    private static Color BlockColor(string block, BiomeInfo biome, bool surface) => block switch
     {
-        "Grass" => new Color("57cc2d"),
-        "Dirt" => new Color("976242"),
-        "Sand" or "Sandstone" => new Color("e6cf80"),
-        "Mud" => new Color("755039"),
-        "Snow" => new Color("e8f7ff"),
-        "Ice" => new Color("85c9fd"),
+        "Stone" when biome.Name == "Corruption" => surface ? new Color("8d89df") : new Color("6d5a80"),
+        "Stone" when biome.Name == "Crimson" => surface ? new Color("d05050") : new Color("802c2d"),
+        "Mud" when surface && biome.Name == "Jungle" => new Color("8fd71d"),
+        "Stone" => new Color("808080"),
+        "Grass" => new Color("1cd85e"),
+        "HallowedGrass" => new Color("4ec1e3"),
+        "CorruptGrass" => new Color("8d89df"),
+        "CrimsonGrass" => new Color("b74544"),
+        "Pearlstone" => new Color("85758c"),
+        "Pearlsand" => new Color("cec1c5"),
+        "ShimmerBlock" => new Color("f1a7dc"),
+        "Ebonstone" => new Color("6d5a80"),
+        "Crimstone" => new Color("802c2d"),
+        "FleshBlock" => new Color("8a333b"),
+        "Dirt" => new Color("976b4b"),
+        "Sand" => new Color("baa854"),
+        "Sandstone" => new Color("c67c4e"),
+        "Mud" => new Color("5c4449"),
+        "Snow" => new Color("d3ecf1"),
+        "Ice" => new Color("90c3e8"),
         "Wood" or "Trunk" => new Color("9c6943"),
+        "WoodPlatform" => new Color("b18567"),
         "Leaves" or "Leaf" => new Color("2d913b"),
         "CopperOre" => new Color("d17b50"),
         "IronOre" => new Color("ba998c"),
@@ -287,7 +312,7 @@ public partial class MinimapWidget : Control
             {
                 var biome = BiomeRegistry.Data[BiomeDetector.GetGenerationBiome(p.X, p.Y)];
                 int h = BiomeDetector.GetSurfaceHeight(p.X, p.Y, biome);
-                color = BlockColor(biome.SurfaceBlock).Darkened(Math.Clamp(0.27f - (h - 50) * 0.015f, 0f, 0.65f));
+                color = BlockColor(biome.SurfaceBlock, biome, true).Darkened(Math.Clamp(0.27f - (h - 50) * 0.015f, 0f, 0.65f));
                 if (h % 5 == 0) color = color.Darkened(0.08f);
                 if (_land.Count >= 65536) _land.Clear();
                 _land[p] = color;
@@ -300,12 +325,17 @@ public partial class MinimapWidget : Control
 
     private readonly List<TextureRect> _markers = [];
     private int _usedMarkers;
+    private readonly List<Rect2> _occupied = new();
 
     private void UpdateMarkers()
     {
         _usedMarkers = 0;
         bool section = CornerVisible;
         var view = section ? _terrain : FullscreenOpen ? _overhead : _overlay;
+        _occupied.Clear();
+        var playerPoint = view.Size * 0.5f - (section ? Vector2.Zero : (Vector2)_pan * (view.Size.X / (AtlasSize * Step)));
+        var faceSize = Vector2.One * (section ? 16 : 28);
+        _occupied.Add(new Rect2(playerPoint - faceSize / 2, faceSize));
         var terrain = Player.MainScene.Terrain;
         foreach (var group in new[] { "placed_chest", "placed_torch", "npc", "boss" })
         {
@@ -320,15 +350,19 @@ public partial class MinimapWidget : Control
                     Npc { TypeId: "Guide" } => "NPC_Head_1",
                     Npc { TypeId: "Merchant" } => "NPC_Head_2",
                     Npc { TypeId: "Nurse" } => "NPC_Head_3",
+                    Npc { TypeId: "GoblinTinkerer" } => "NPC_Head_9",
+                    Boss { TypeId: "EaterOfWorlds" } => "NPC_Head_Boss_2",
+                    Boss { TypeId: "MoonLord" } => "NPC_Head_Boss_8",
+                    Boss { TypeId: "WallOfFlesh" } => "NPC_Head_Boss_22",
                     Boss { TypeId: "KingSlime" } => "NPC_Head_Boss_7",
                     Boss { TypeId: "Skeletron" } => "NPC_Head_Boss_19",
-                    Boss boss => boss.CurrentPhaseIndex > 0 ? "NPC_Head_Boss_1" : "NPC_Head_Boss_0",
+                    Boss { TypeId: "EyeOfCthulhu" } boss => boss.CurrentPhaseIndex > 0 ? "NPC_Head_Boss_1" : "NPC_Head_Boss_0",
                     PlacedChest => "Item_48",
                     PlacedTorch => "Item_8",
                     _ => null,
                 };
                 if (sprite != null) Marker(view, voxel, LocalAssets.Image(sprite), section,
-                    group.StartsWith("placed") ? 7 : section ? 14 : 23);
+                    group.StartsWith("placed") ? 7 : section ? 14 : 23, entity is Npc);
             }
         }
         var helmet = Player.Equipment.VanityArmor[0].ItemId ?? Player.Equipment.HeadArmor.ItemId;
@@ -346,7 +380,7 @@ public partial class MinimapWidget : Control
         for (int i = _usedMarkers; i < _markers.Count; i++) _markers[i].Visible = false;
     }
 
-    private void Marker(TextureRect view, Vector3 voxel, Texture2D? texture, bool section, int size)
+    private void Marker(TextureRect view, Vector3 voxel, Texture2D? texture, bool section, int size, bool townNpc = false)
     {
         if (texture == null) return;
         Vector2 pos = view.Size * 0.5f;
@@ -361,6 +395,28 @@ public partial class MinimapWidget : Control
         marker.Texture = texture;
         marker.Size = (texture.GetSize() * (size / (float)Math.Max(texture.GetWidth(), texture.GetHeight()))).Round();
         marker.Position = (pos - marker.Size * 0.5f).Round();
+        if (!townNpc) return;
+
+        // Only displace overlapping portraits. Keep the player and world objects anchored.
+        var bounds = new Rect2(Vector2.Zero, view.Size);
+        var best = marker.GetRect();
+        float distance = float.PositiveInfinity;
+        for (int row = -2; row <= 2; row++)
+        for (int col = -2; col <= 2; col++)
+        {
+            float score = col * col + row * row;
+            if (score >= distance) continue;
+            var candidate = new Rect2(marker.Position + new Vector2(col, row) * (size + 2), marker.Size);
+            if (!bounds.Encloses(candidate)) continue;
+            bool free = true;
+            foreach (var rect in _occupied)
+                if (rect.Intersects(candidate)) { free = false; break; }
+            if (!free) continue;
+            best = candidate;
+            distance = score;
+        }
+        marker.Position = best.Position;
+        _occupied.Add(best);
     }
 
     public override void _ExitTree() => _survey.Save();

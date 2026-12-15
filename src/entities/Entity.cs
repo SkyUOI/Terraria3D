@@ -273,8 +273,8 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     {
         if (IsDead || body is not IDamageable target) return;
         if (target.IsDead) return;
-        // Don't damage other entities
-        if (body is Entity) return;
+        // Don't damage other entities or client-side network mirrors
+        if (body is Entity || body.IsInGroup("network_proxy")) return;
         Vector3 knockbackDir = (body.GlobalPosition - GlobalPosition).Normalized();
         target.TakeDamage(ContactDamage, knockbackDir, 3f, DamageType.Contact);
     }

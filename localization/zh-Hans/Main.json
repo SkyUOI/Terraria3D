@@ -3745,6 +3745,26 @@
 			"DepositAll": "全部存入",
 			"QuickStack": "快速堆叠"
 		},
+		"Buff": {
+			"TimeSeconds": "{0}秒",
+			"TimeMinutes": "{0}分",
+			"TimeHours": "{0}时{1}分"
+		},
+		"Status": {
+			"RainStarted": "开始下雨了。",
+			"RainStopped": "雨停了。",
+			"BloodMoonRising": "血月正在升起……",
+			"BloodMoonEnded": "血月结束了。",
+			"SlimeRainStarted": "史莱姆雨开始降落！",
+			"SlimeRainEnded": "史莱姆雨结束了。",
+			"BossAwakened": "{0}已经苏醒！",
+			"BossDefeated": "{0}已被击败！",
+			"InvasionStarted": "{0}正在入侵！",
+			"InvasionDefeated": "{0}已被击败！",
+			"Invasion": {
+				"GoblinArmy": "哥布林军队"
+			}
+		},
 		"UI": {
 			"Bestiary": "怪物图鉴",
 			"Life": "生命",
@@ -3837,6 +3857,8 @@
 				"Talk": "点击 NPC   对话",
 				"OpenChest": "E   打开宝箱",
 				"QuickHeal": "H   快速治疗",
+				"QuickMana": "Q   快速魔力",
+				"QuickBuff": "B   快速增益",
 				"GrappleMount": "G   抓钩 / R  坐骑",
 				"Journey": "J   旅途模式力量",
 				"SwitchView": "V   切换视角",

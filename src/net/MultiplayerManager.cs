@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using Godot;
 using Terraria3D.entities;
 using Terraria3D.entities.bosses;
@@ -15,6 +17,9 @@ public partial class MultiplayerManager : Node
 {
     public const int DefaultPort = 7777;
     private const float TransformSyncInterval = 0.08f;
+    private const float WorldSnapshotInterval = 0.5f;
+    private const float AppearanceSyncInterval = 0.25f;
+    private const float DropPickupValidationRadius = 2.6f;
 
     // Pending menu intent survives the start_game -> main scene change.
     public static bool PendingHost { get; private set; }
@@ -90,9 +95,13 @@ public partial class MultiplayerManager : Node
     private readonly Dictionary<long, Entity> _hostEntities = new();
     private readonly Dictionary<long, DroppedItem> _hostDrops = new();
     private readonly Dictionary<long, VoxelViewer> _remoteViewers = new();
+    private readonly Dictionary<long, string> _peerAppearances = new();
+    private string _localAppearancePayload = string.Empty;
     private long _nextNetId;
     private float _syncTimer;
     private float _entitySyncTimer;
+    private float _worldSyncTimer;
+    private float _appearanceSyncTimer;
     private bool _signalsBound;
 
     public bool IsClient => SessionActive && !IsHosting;
@@ -101,6 +110,11 @@ public partial class MultiplayerManager : Node
     public int HostEntityCount => _hostEntities.Count;
     public int HostDropCount => _hostDrops.Count;
     public int RemoteViewerCount => _remoteViewers.Count;
+    public int EntitySnapshotPacketsReceived { get; private set; }
+    public int PickupDeniedCount { get; private set; }
+    public int PickupGrantedCount { get; private set; }
+    public int PickupReceivedCount { get; private set; }
+    public string LastPickupItemId { get; private set; } = string.Empty;
 
     public bool SessionActive =>
         _peer != null && Multiplayer.MultiplayerPeer != null && (IsHosting || IsConnectedToServer);
@@ -163,8 +177,8 @@ public partial class MultiplayerManager : Node
             _peer.Close();
             _peer = null;
         }
-        if (Multiplayer != null && Multiplayer.MultiplayerPeer != null)
-            Multiplayer.MultiplayerPeer = null;
+        if (Multiplayer != null)
+            Multiplayer.MultiplayerPeer = new OfflineMultiplayerPeer();
         ClearRemotes();
         ClearRemoteViewers();
         ClearNetworkEntityMirrors();
@@ -173,6 +187,15 @@ public partial class MultiplayerManager : Node
         _nextNetId = 0;
         _peerNames.Clear();
         _pendingRemoteEdits.Clear();
+        _peerAppearances.Clear();
+        _localAppearancePayload = string.Empty;
+        EntitySnapshotPacketsReceived = 0;
+        PickupDeniedCount = 0;
+        PickupGrantedCount = 0;
+        PickupReceivedCount = 0;
+        LastPickupItemId = string.Empty;
+        _worldSyncTimer = 0f;
+        _appearanceSyncTimer = 0f;
         IsHosting = false;
         IsConnectedToServer = false;
         HandshakeCompleted = false;
@@ -231,6 +254,7 @@ public partial class MultiplayerManager : Node
         if (IsHosting) return;
         IsConnectedToServer = true;
         HandshakeCompleted = true;
+        _localAppearancePayload = string.Empty;
         StatusText = Tr("Main.Terraria3D.MP.Status.Connected");
         GD.Print("[Multiplayer] Connected to server");
         var hostName = string.IsNullOrWhiteSpace(_peerNames.GetValueOrDefault(1)) ? Tr("Main.Terraria3D.MP.HostName") : _peerNames[1];
@@ -275,8 +299,39 @@ public partial class MultiplayerManager : Node
         }
         // Introduce the new client to everyone (new client ignores its own id).
         Rpc("ClientPeerJoined", sender, name);
+        SendWorldStateTo(sender);
         StatusText = string.Format(Tr("Main.Terraria3D.MP.Status.HostingOnline"), Port, ConnectedPeers.Count);
         GD.Print($"[Multiplayer] Hello from peer {sender} ({name})");
+    }
+
+    /// <summary>Reliable late-join bootstrap: clock/weather, existing enemies/bosses, drops, and appearances.</summary>
+    private void SendWorldStateTo(long peerId)
+    {
+        if (!IsHosting || MainScene == null || peerId <= 1) return;
+
+        SendWorldSnapshotToPeer(peerId);
+
+        foreach (var (id, entity) in _hostEntities)
+        {
+            if (!GodotObject.IsInstanceValid(entity) || entity.IsDead || entity.IsQueuedForDeletion()) continue;
+            int hp = entity.Health?.CurrentHealth ?? 0;
+            int maxHp = entity.Health?.MaxHealth ?? 1;
+            bool isBoss = entity is Boss || entity.IsInGroup("boss");
+            RpcId(peerId, "ClientSyncEntity", id, entity.TypeId, entity.GlobalPosition, entity.Rotation.Y, hp, maxHp, isBoss);
+        }
+        foreach (var (id, drop) in _hostDrops)
+        {
+            if (!GodotObject.IsInstanceValid(drop) || drop.IsQueuedForDeletion()) continue;
+            RpcId(peerId, "ClientSpawnDrop", id, drop.ItemId, drop.Amount, drop.GlobalPosition);
+        }
+
+        if (MainScene.Player != null)
+            _peerAppearances[1] = BuildAppearancePayload(MainScene.Player);
+        foreach (var (pid, payload) in _peerAppearances)
+        {
+            if (pid == peerId) continue;
+            RpcId(peerId, "ClientApplyAppearance", pid, payload);
+        }
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -295,7 +350,93 @@ public partial class MultiplayerManager : Node
     {
         ConnectedPeers.Remove(peerId);
         _peerNames.Remove(peerId);
+        _peerAppearances.Remove(peerId);
         RemoveRemote(peerId);
+    }
+
+    // ── Remote player appearance / equipment sync ───────────────────────
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerSubmitAppearance(string payload)
+    {
+        if (!IsHosting || string.IsNullOrEmpty(payload)) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 0 || sender == 1) return;
+        _peerAppearances[sender] = payload;
+        if (!_remotes.ContainsKey(sender))
+            EnsureRemote(sender, _peerNames.GetValueOrDefault(sender, string.Format(TranslationServer.Translate("Main.Terraria3D.MP.PlayerFallback").ToString(), sender)));
+        ApplyRemoteAppearanceLocal(sender, payload);
+        if (ConnectedPeers.Count > 1)
+            Rpc("ClientApplyAppearance", sender, payload);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientApplyAppearance(long peerId, string payload)
+    {
+        if (IsHosting || string.IsNullOrEmpty(payload)) return;
+        if (peerId == Multiplayer.GetUniqueId()) return;
+        _peerAppearances[peerId] = payload;
+        if (!_remotes.ContainsKey(peerId))
+            EnsureRemote(peerId, _peerNames.GetValueOrDefault(peerId, string.Format(TranslationServer.Translate("Main.Terraria3D.MP.PlayerFallback").ToString(), peerId)));
+        ApplyRemoteAppearanceLocal(peerId, payload);
+    }
+
+    private void ApplyRemoteAppearanceLocal(long peerId, string payload)
+    {
+        if (_remotes.TryGetValue(peerId, out var avatar) && GodotObject.IsInstanceValid(avatar))
+            avatar.ApplyAppearancePayload(payload);
+    }
+
+    private static string BuildAppearancePayload(Player player)
+    {
+        static string Id(ItemStack stack) => stack.IsEmpty || string.IsNullOrEmpty(stack.ItemId) ? string.Empty : stack.ItemId;
+        var eq = player.Equipment;
+        var style = player.Profile?.ToCharacterStyle() ?? new CharacterStyle();
+        string Hex(Color? color, Color fallback) => (color ?? fallback).ToHtml(false);
+        return string.Join("|",
+            Id(eq.HeadArmor), Id(eq.BodyArmor), Id(eq.LegsArmor),
+            Id(eq.VanityArmor[0]), Id(eq.VanityArmor[1]), Id(eq.VanityArmor[2]),
+            style.HairStyle.ToString(),
+            Hex(style.HairColor, PlayerAppearance.DefaultHair),
+            Hex(style.EyeColor, PlayerAppearance.DefaultEyePupil),
+            Hex(style.SkinColor, PlayerAppearance.DefaultSkin),
+            Hex(style.ShirtColor, PlayerAppearance.DefaultShirt),
+            Hex(style.UndershirtColor, PlayerAppearance.DefaultUndershirt),
+            Hex(style.PantsColor, PlayerAppearance.DefaultPants),
+            Hex(style.ShoesColor, PlayerAppearance.DefaultShoes));
+    }
+
+    // ── Host-authoritative world clock / weather / event snapshots ──────
+
+    private void SendWorldSnapshotToPeer(long peerId)
+    {
+        if (!IsHosting || MainScene == null) return;
+        var cycle = MainScene.DayCycleNode;
+        var events = MainScene.WorldEvents;
+        if (cycle == null || events == null) return;
+        RpcId(peerId, "ClientWorldSnapshot", (float)cycle.Minutes, cycle.TimeFrozen,
+            events.IsRaining, events.IsBloodMoon, events.IsSlimeRain, events.SlimeRainKills,
+            events.ActiveInvasion, events.InvasionProgress);
+    }
+
+    private void BroadcastWorldSnapshot()
+    {
+        if (!IsHosting || MainScene == null || ConnectedPeers.Count <= 1) return;
+        var cycle = MainScene.DayCycleNode;
+        var events = MainScene.WorldEvents;
+        if (cycle == null || events == null) return;
+        Rpc("ClientWorldSnapshot", (float)cycle.Minutes, cycle.TimeFrozen,
+            events.IsRaining, events.IsBloodMoon, events.IsSlimeRain, events.SlimeRainKills,
+            events.ActiveInvasion, events.InvasionProgress);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]
+    public void ClientWorldSnapshot(float minutes, bool timeFrozen, bool raining, bool bloodMoon,
+        bool slimeRain, int slimeRainKills, string activeInvasion, int invasionProgress)
+    {
+        if (IsHosting) return;
+        MainScene?.WorldEvents?.ApplyNetworkSnapshot(minutes, timeFrozen, raining, bloodMoon,
+            slimeRain, slimeRainKills, activeInvasion ?? string.Empty, invasionProgress);
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]
@@ -381,7 +522,7 @@ public partial class MultiplayerManager : Node
         if (!IsHosting || entity == null) return;
         if (!entity.HasMeta("net_id")) return;
         long id = entity.GetMeta("net_id").AsInt64();
-        if (_hostEntities.Remove(id))
+        if (_hostEntities.Remove(id) && ConnectedPeers.Count > 1)
             Rpc("ClientRemoveEntity", id);
     }
 
@@ -392,7 +533,8 @@ public partial class MultiplayerManager : Node
         long id = ++_nextNetId;
         drop.SetMeta("net_id", id);
         _hostDrops[id] = drop;
-        Rpc("ClientSpawnDrop", id, drop.ItemId, drop.Amount, drop.GlobalPosition);
+        if (ConnectedPeers.Count > 1)
+            Rpc("ClientSpawnDrop", id, drop.ItemId, drop.Amount, drop.GlobalPosition);
     }
 
     public void NotifyDropRemoved(DroppedItem drop)
@@ -400,7 +542,7 @@ public partial class MultiplayerManager : Node
         if (!IsHosting || drop == null) return;
         if (!drop.HasMeta("net_id")) return;
         long id = drop.GetMeta("net_id").AsInt64();
-        if (_hostDrops.Remove(id))
+        if (_hostDrops.Remove(id) && ConnectedPeers.Count > 1)
             Rpc("ClientRemoveDrop", id);
     }
 
@@ -422,6 +564,58 @@ public partial class MultiplayerManager : Node
             RpcId(1, "ServerRequestBossSpawn", typeId);
     }
 
+    // ── Host-authoritative drop pickup (anti-dupe) ─────────────────────
+
+    public void RequestDropPickup(long netId)
+    {
+        if (!SessionActive || IsHosting || netId <= 0) return;
+        RpcId(1, "ServerRequestDropPickup", netId);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestDropPickup(long netId)
+    {
+        if (!IsHosting) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 0 || sender == 1) return;
+        if (!_hostDrops.TryGetValue(netId, out var drop) || !GodotObject.IsInstanceValid(drop) || drop.IsQueuedForDeletion())
+            return;
+        if (!drop.CanBePickedUp || drop.HasMeta("pickup_claimed")) return;
+        if (!_remotes.ContainsKey(sender)) return;
+
+        Vector3 playerPos = GetRemoteTarget(sender);
+        if (playerPos == Vector3.Zero) playerPos = GetRemotePosition(sender);
+        if (playerPos.DistanceTo(drop.GlobalPosition) > DropPickupValidationRadius)
+        {
+            PickupDeniedCount++;
+            return;
+        }
+        if (string.IsNullOrEmpty(drop.ItemId) || drop.Amount <= 0) return;
+
+        drop.SetMeta("pickup_claimed", true);
+        string itemId = drop.ItemId;
+        int amount = drop.Amount;
+        _hostDrops.Remove(netId);
+        if (ConnectedPeers.Count > 1)
+            Rpc("ClientRemoveDrop", netId);
+        RpcId(sender, "ClientReceivePickup", itemId, amount, 0);
+        drop.QueueFree();
+        PickupGrantedCount++;
+        GD.Print($"[Multiplayer] Peer {sender} picked up {amount}x {itemId} (net {netId})");
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientReceivePickup(string itemId, int amount, int prefixId)
+    {
+        if (IsHosting || string.IsNullOrEmpty(itemId) || amount <= 0) return;
+        var inventory = MainScene?.Player?.Inventory;
+        if (inventory == null) return;
+        inventory.AddItem(itemId, amount, prefixId);
+        PickupReceivedCount++;
+        LastPickupItemId = itemId;
+        GD.Print($"[Multiplayer] Received pickup {amount}x {itemId}");
+    }
+
     private void ApplyHostEntityDamage(long netId, int amount, int damageType)
     {
         if (!IsHosting) return;
@@ -433,6 +627,7 @@ public partial class MultiplayerManager : Node
     private void BroadcastEntityState(long netId, Entity entity)
     {
         if (!IsHosting || !GodotObject.IsInstanceValid(entity)) return;
+        if (ConnectedPeers.Count <= 1) return;
         int hp = entity.Health?.CurrentHealth ?? 0;
         int maxHp = entity.Health?.MaxHealth ?? 1;
         bool isBoss = entity is Boss || entity.IsInGroup("boss");
@@ -484,9 +679,49 @@ public partial class MultiplayerManager : Node
             ItemId = itemId,
             Amount = amount,
             Position = pos,
+            Network = this,
         };
         parent.AddChild(drop);
         _dropProxies[netId] = drop;
+    }
+
+    /// <summary>
+    /// Batched binary snapshot of all live enemies/bosses and dropped items. Sent once per
+    /// tick over Unreliable instead of per-entity/per-drop Reliable polling RPCs.
+    /// </summary>
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]
+    public void ClientEntitySnapshot(byte[] data)
+    {
+        if (IsHosting || data == null || data.Length < 8) return;
+        try
+        {
+            using var ms = new MemoryStream(data, writable: false);
+            using var br = new BinaryReader(ms);
+            int entityCount = br.ReadInt32();
+            for (int i = 0; i < entityCount; i++)
+            {
+                long netId = br.ReadInt64();
+                var pos = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle());
+                float yaw = br.ReadSingle();
+                int hp = br.ReadInt32();
+                int maxHp = br.ReadInt32();
+                if (_proxies.TryGetValue(netId, out var proxy) && GodotObject.IsInstanceValid(proxy))
+                    proxy.ApplyNetworkState(pos, yaw, hp, maxHp);
+            }
+            int dropCount = br.ReadInt32();
+            for (int i = 0; i < dropCount; i++)
+            {
+                long netId = br.ReadInt64();
+                var pos = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle());
+                if (_dropProxies.TryGetValue(netId, out var drop) && GodotObject.IsInstanceValid(drop))
+                    drop.SetWorldPosition(pos);
+            }
+            EntitySnapshotPacketsReceived++;
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"[Multiplayer] Ignored malformed entity snapshot: {ex.Message}");
+        }
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]
@@ -541,16 +776,14 @@ public partial class MultiplayerManager : Node
             {
                 deadEntities ??= new();
                 deadEntities.Add(id);
-                continue;
             }
-            BroadcastEntityState(id, entity);
         }
         if (deadEntities != null)
         {
             foreach (long id in deadEntities)
             {
                 _hostEntities.Remove(id);
-                Rpc("ClientRemoveEntity", id);
+                if (ConnectedPeers.Count > 1) Rpc("ClientRemoveEntity", id);
             }
         }
         List<long>? removedDrops = null;
@@ -560,18 +793,58 @@ public partial class MultiplayerManager : Node
             {
                 removedDrops ??= new();
                 removedDrops.Add(id);
-                continue;
             }
-            Rpc("ClientSyncDrop", id, drop.GlobalPosition);
         }
         if (removedDrops != null)
         {
             foreach (long id in removedDrops)
             {
                 _hostDrops.Remove(id);
-                Rpc("ClientRemoveDrop", id);
+                if (ConnectedPeers.Count > 1) Rpc("ClientRemoveDrop", id);
             }
         }
+
+        if (ConnectedPeers.Count > 1 && (_hostEntities.Count > 0 || _hostDrops.Count > 0))
+            Rpc("ClientEntitySnapshot", BuildEntitySnapshot());
+    }
+
+    private byte[] BuildEntitySnapshot()
+    {
+        using var ms = new MemoryStream();
+        using var bw = new BinaryWriter(ms);
+
+        var liveEntities = new List<(long Id, Entity Entity)>();
+        foreach (var (id, entity) in _hostEntities)
+            if (GodotObject.IsInstanceValid(entity) && !entity.IsDead && !entity.IsQueuedForDeletion())
+                liveEntities.Add((id, entity));
+        bw.Write(liveEntities.Count);
+        foreach (var (id, entity) in liveEntities)
+        {
+            Vector3 pos = entity.GlobalPosition;
+            bw.Write(id);
+            bw.Write(pos.X);
+            bw.Write(pos.Y);
+            bw.Write(pos.Z);
+            bw.Write(entity.Rotation.Y);
+            bw.Write(entity.Health?.CurrentHealth ?? 0);
+            bw.Write(entity.Health?.MaxHealth ?? 1);
+        }
+
+        var liveDrops = new List<(long Id, DroppedItem Drop)>();
+        foreach (var (id, drop) in _hostDrops)
+            if (GodotObject.IsInstanceValid(drop) && !drop.IsQueuedForDeletion())
+                liveDrops.Add((id, drop));
+        bw.Write(liveDrops.Count);
+        foreach (var (id, drop) in liveDrops)
+        {
+            Vector3 pos = drop.GlobalPosition;
+            bw.Write(id);
+            bw.Write(pos.X);
+            bw.Write(pos.Y);
+            bw.Write(pos.Z);
+        }
+        bw.Flush();
+        return ms.ToArray();
     }
 
     public long FindProxyByType(string typeId)
@@ -601,6 +874,28 @@ public partial class MultiplayerManager : Node
 
     public string GetDropItemId(long netId) =>
         _dropProxies.TryGetValue(netId, out var drop) && GodotObject.IsInstanceValid(drop) ? drop.ItemId : string.Empty;
+
+    public bool HasDropProxy(long netId) =>
+        _dropProxies.TryGetValue(netId, out var drop) && GodotObject.IsInstanceValid(drop);
+
+    public long FindDropByItem(string itemId)
+    {
+        foreach (var (id, drop) in _dropProxies)
+            if (GodotObject.IsInstanceValid(drop) && drop.ItemId == itemId) return id;
+        return 0;
+    }
+
+    public int GetDropAmount(long netId) =>
+        _dropProxies.TryGetValue(netId, out var drop) && GodotObject.IsInstanceValid(drop) ? drop.Amount : 0;
+
+    public Vector3 GetDropPosition(long netId) =>
+        _dropProxies.TryGetValue(netId, out var drop) && GodotObject.IsInstanceValid(drop) ? drop.GlobalPosition : Vector3.Zero;
+
+    public string GetRemoteAppearancePayload(long peerId) =>
+        _peerAppearances.TryGetValue(peerId, out var payload) ? payload : string.Empty;
+
+    public bool RemoteAvatarUsesHd2d(long peerId) =>
+        _remotes.TryGetValue(peerId, out var avatar) && GodotObject.IsInstanceValid(avatar) && avatar.UsesHd2d;
 
     private void ApplyVoxelEditLocal(Vector3I voxelPos, int modelId)
     {
@@ -661,11 +956,32 @@ public partial class MultiplayerManager : Node
             Player = MainScene?.Player;
         if (Player != null)
         {
-            _syncTimer += (float)delta;
+            float dt = (float)delta;
+            _syncTimer += dt;
             if (_syncTimer >= TransformSyncInterval)
             {
                 _syncTimer = 0f;
                 SendLocalTransform();
+            }
+            _appearanceSyncTimer += dt;
+            if (_appearanceSyncTimer >= AppearanceSyncInterval)
+            {
+                _appearanceSyncTimer = 0f;
+                string payload = BuildAppearancePayload(Player);
+                if (payload != _localAppearancePayload)
+                {
+                    _localAppearancePayload = payload;
+                    if (IsHosting)
+                    {
+                        _peerAppearances[1] = payload;
+                        if (ConnectedPeers.Count > 1)
+                            Rpc("ClientApplyAppearance", 1L, payload);
+                    }
+                    else if (HandshakeCompleted)
+                    {
+                        RpcId(1, "ServerSubmitAppearance", payload);
+                    }
+                }
             }
         }
         if (IsHosting)
@@ -675,6 +991,12 @@ public partial class MultiplayerManager : Node
             {
                 _entitySyncTimer = 0f;
                 SyncHostWorldEntities();
+            }
+            _worldSyncTimer += (float)delta;
+            if (_worldSyncTimer >= WorldSnapshotInterval)
+            {
+                _worldSyncTimer = 0f;
+                BroadcastWorldSnapshot();
             }
         }
 

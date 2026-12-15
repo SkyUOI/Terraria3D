@@ -9025,6 +9025,20 @@ Main.Terraria3D.Chest.Crimson,Crimson Chest
 Main.Terraria3D.Chest.LootAll,Loot All
 Main.Terraria3D.Chest.DepositAll,Deposit All
 Main.Terraria3D.Chest.QuickStack,Quick Stack
+Main.Terraria3D.Buff.TimeSeconds,{0}s
+Main.Terraria3D.Buff.TimeMinutes,{0}m
+Main.Terraria3D.Buff.TimeHours,{0}h {1}m
+Main.Terraria3D.Status.RainStarted,It has started raining.
+Main.Terraria3D.Status.RainStopped,The rain has stopped.
+Main.Terraria3D.Status.BloodMoonRising,The Blood Moon is rising...
+Main.Terraria3D.Status.BloodMoonEnded,The Blood Moon has ended.
+Main.Terraria3D.Status.SlimeRainStarted,Slime is falling from the sky!
+Main.Terraria3D.Status.SlimeRainEnded,The Slime Rain has ended.
+Main.Terraria3D.Status.BossAwakened,{0} has awoken!
+Main.Terraria3D.Status.BossDefeated,{0} has been defeated!
+Main.Terraria3D.Status.InvasionStarted,The {0} is invading!
+Main.Terraria3D.Status.InvasionDefeated,The {0} has been defeated!
+Main.Terraria3D.Status.Invasion.GoblinArmy,Goblin Army
 Main.Terraria3D.UI.Bestiary,Bestiary
 Main.Terraria3D.UI.Life,Life
 Main.Terraria3D.UI.ContactDamage,Contact damage
@@ -9108,6 +9122,8 @@ Main.Terraria3D.Settings.Controls.UseItem,Left Click   Use Item
 Main.Terraria3D.Settings.Controls.Talk,Click NPC   Talk
 Main.Terraria3D.Settings.Controls.OpenChest,E   Open Chest
 Main.Terraria3D.Settings.Controls.QuickHeal,H   Quick Heal
+Main.Terraria3D.Settings.Controls.QuickMana,Q   Quick Mana
+Main.Terraria3D.Settings.Controls.QuickBuff,B   Quick Buff
 Main.Terraria3D.Settings.Controls.GrappleMount,G   Grapple / R   Mount
 Main.Terraria3D.Settings.Controls.Journey,J   Journey Powers
 Main.Terraria3D.Settings.Controls.SwitchView,V   Switch View

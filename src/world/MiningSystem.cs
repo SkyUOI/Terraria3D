@@ -57,6 +57,8 @@ public partial class MiningSystem : Node3D
         "CopperOre" or "IronOre" => (35, 70),
         "SilverOre" or "GoldOre" => (35, 100),
         "Obsidian" or "Hellstone" => (55, 140),
+        "WoodPlatform" => (0, 35),
+        "TallGrass" or "YellowMarigold" or "SkyBlueFlower" => (0, 1),
         _ => (0, 50),
     };
 

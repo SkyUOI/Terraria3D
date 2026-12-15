@@ -89,8 +89,8 @@ public partial class PlayerChoose : Control
             AnchorRight = 0.5f,
             AnchorTop = 0.22f,
             AnchorBottom = 0.94f,
-            OffsetLeft = -310f,
-            OffsetRight = 310f,
+            OffsetLeft = -325f,
+            OffsetRight = 325f,
         };
         AddChild(_selectView);
 
@@ -106,18 +106,18 @@ public partial class PlayerChoose : Control
         mainPanel.GetNode<MarginContainer>("Content").AddChild(scroll);
 
         _listContainer = new VBoxContainer { Name = "PlayerList", SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _listContainer.AddThemeConstantOverride("separation", 8);
+        _listContainer.AddThemeConstantOverride("separation", 5);
         scroll.AddChild(_listContainer);
 
-        var header = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.HeaderBg, Colors.Black, padding: 8, name: "HeaderBadge");
+        var header = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.HeaderBg, Colors.Black, padding: 2, name: "HeaderBadge");
         header.AnchorLeft = 0.5f;
         header.AnchorRight = 0.5f;
         header.OffsetLeft = -96f;
         header.OffsetRight = 96f;
-        header.OffsetTop = -14f;
+        header.OffsetTop = -18f;
         header.OffsetBottom = 34f;
         var hLbl = new Label { Text = Tr("Main.UI.SelectPlayer"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        TerrariaUiKit.StyleLabel(hLbl, 24, Colors.White, outline: 3);
+        hLbl.ThemeTypeVariation = "SelectTitle";
         header.GetNode<MarginContainer>("Content").AddChild(hLbl);
         _selectView.AddChild(header);
 
@@ -222,7 +222,7 @@ public partial class PlayerChoose : Control
         for (int t = 0; t < tabIcons.Length; t++)
         {
             int tabIdx = t;
-            var tabBtn = TerrariaUiKit.CreateOptionButton($"CharTab_{t}", "", tabIcons[t]);
+            var tabBtn = TerrariaUiKit.CreateGroupOption($"CharTab_{t}", "", tabIcons[t]);
             tabBtn.CustomMinimumSize = new Vector2(40, 38);
             tabBtn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             tabBtn.Pressed += () => SelectCategoryTab(tabIdx);
@@ -404,7 +404,7 @@ public partial class PlayerChoose : Control
         var card = TerrariaUiKit.CreateNineSlicePanel(
             isSelected ? TerrariaUiKit.PanelHoverBg : TerrariaUiKit.PanelBg,
             (player.IsFavorite || isSelected) ? TerrariaUiKit.HoverGold : TerrariaUiKit.CardBorder,
-            padding: 8,
+            padding: 6,
             name: $"PlayerCard_{player.Name}");
         card.CustomMinimumSize = new Vector2(0, 96);
         card.SetMeta("player_name", player.Name);
@@ -434,13 +434,14 @@ public partial class PlayerChoose : Control
         row.AddChild(portraitFrame);
 
         var rightCol = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        rightCol.AddThemeConstantOverride("separation", 4);
+        rightCol.AddThemeConstantOverride("separation", 1);
         row.AddChild(rightCol);
 
         // Row 1: Character Name
         var nameLbl = new Label
         {
             Text = player.Name,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
         TerrariaUiKit.StyleLabel(nameLbl, 18, player.IsFavorite ? TerrariaUiKit.HoverGold : Colors.White, outline: 2);
@@ -453,13 +454,13 @@ public partial class PlayerChoose : Control
         statStrip.AddThemeConstantOverride("separation", 6);
         rightCol.AddChild(statStrip);
 
-        var vitalsBox = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.InnerSlotBg, new Color(0.18f, 0.24f, 0.44f, 0.8f), padding: 4);
+        var vitalsBox = TerrariaUiKit.CreateStatPanel();
         vitalsBox.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         var vitalsRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         vitalsRow.AddThemeConstantOverride("separation", 8);
-        AddStatBadge(vitalsRow, "res://src/ui/main_game_ui/hearts/Heart_Single_Fancy.png", string.Format(Tr("Main.Terraria3D.PlayerCreate.Health"), player.HealthMax), Colors.White);
-        AddStatBadge(vitalsRow, "res://src/ui/main_game_ui/stars/Star_Single.png", string.Format(Tr("Main.Terraria3D.PlayerCreate.Mana"), player.ManaMax), Colors.White);
-        vitalsBox.GetNode<MarginContainer>("Content").AddChild(vitalsRow);
+        AddStatBadge(vitalsRow, "Heart", string.Format(Tr("Main.Terraria3D.PlayerCreate.Health"), player.HealthMax), Colors.White);
+        AddStatBadge(vitalsRow, "Mana", string.Format(Tr("Main.Terraria3D.PlayerCreate.Mana"), player.ManaMax), Colors.White);
+        vitalsBox.AddChild(vitalsRow);
         statStrip.AddChild(vitalsBox);
 
         (string diffLabel, Color diffColor) = player.Difficulty switch
@@ -527,20 +528,20 @@ public partial class PlayerChoose : Control
         return card;
     }
 
-    private static void AddStatBadge(HBoxContainer bar, string resTexPath, string text, Color color)
+    private static void AddStatBadge(HBoxContainer bar, string sprite, string text, Color color)
     {
-        if (ResourceLoader.Exists(resTexPath))
+        if (LocalAssets.Image(sprite) is { } icon)
         {
             bar.AddChild(new TextureRect
             {
-                Texture = GD.Load<Texture2D>(resTexPath),
+                Texture = icon,
                 ExpandMode = TextureRect.ExpandModeEnum.FitWidthProportional,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
                 CustomMinimumSize = new Vector2(18, 18),
                 TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
             });
         }
-        var lbl = new Label { Text = text };
+        var lbl = new Label { Text = text, VerticalAlignment = VerticalAlignment.Center };
         TerrariaUiKit.StyleLabel(lbl, 15, color, outline: 2);
         bar.AddChild(lbl);
     }

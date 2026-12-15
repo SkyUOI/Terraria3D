@@ -31,6 +31,15 @@ public partial class MainGameUi
     private string? _materialId;
     private int _selectedResult;
     private int _scrollRow;
+    // Order from NewCraftingUI. The numbers select frames in Creative/Infinite_Icons.
+    private static readonly (string Key, int Frame)[] RecipeTabs =
+    [
+        ("Weapons", 0), ("Armor", 2), ("Vanity", 8), ("Blocks", 4), ("Furniture", 7),
+        ("Accessories", 1), ("AccessoriesMisc", 9), ("Consumables", 3), ("Tools", 6),
+        ("Materials", 10), ("Misc", 5)
+    ];
+    private readonly List<(TextureButton Tab, TextureRect Icon)> _recipeTabs = [];
+    private int _recipeFilter = -1;
     public string FocusedRecipe => _availableRecipes.Count == 0 ? "" : _availableRecipes[_focusRecipeIndex].ResultItemId;
     public int RecipeResultCount => _results.Count;
 
@@ -62,7 +71,7 @@ public partial class MainGameUi
     {
         float h = _hudRoot.Size.Y;
         _strip.Position = new Vector2(0, 380 + MathF.Floor((h - 600) / 2f));
-        _recipePanel.Position = new Vector2(20, HasStoragePanel ? 439 : 318);
+        _recipePanel.Position = new Vector2(20, HasStoragePanel ? 510 : 338);
         _recipePanel.Size = new Vector2(488, h - _recipePanel.Position.Y - 40);
         if (PlayerInventoryOpen) RefreshCraftingStrip();
     }
@@ -78,7 +87,7 @@ public partial class MainGameUi
         _strip.Visible = !_recipePanel.Visible;
         if (_recipePanel.Visible)
         {
-            _recipePanel.Position = new Vector2(20, HasStoragePanel ? 482 : 318);
+            _recipePanel.Position = new Vector2(20, HasStoragePanel ? 510 : 338);
             _recipePanel.Size = new Vector2(488, _hudRoot.Size.Y - _recipePanel.Position.Y - 40);
             UpdateResults();
         }
@@ -155,15 +164,75 @@ public partial class MainGameUi
             RefreshAllHud();
     }
 
+    private void BuildRecipeTabs()
+    {
+        var normal = Frame("UI/Creative/Infinite_Tabs_B_2", 2, 4, 0, 2);
+        var hover = Frame("UI/Creative/Infinite_Tabs_B_2", 2, 4, 2, 2);
+        for (int i = 0; i < RecipeTabs.Length; i++)
+        {
+            int index = i;
+            var (key, frame) = RecipeTabs[i];
+            var tab = ImageAction(_recipePanel, "Filter" + key, normal, 16 + 40 * i, -34,
+                () => { SelectRecipeFilter(index == _recipeFilter ? -1 : index); UpdateResults(); }, hover);
+            var icon = Picture(tab, "Icon", Frame("UI/Creative/Infinite_Icons", 11, 1, frame), 6, 6);
+            icon.Size = new Vector2(28, 28);
+            Hint(tab, () => Tr("Game.CreativePowers.Tab" + key));
+            _recipeTabs.Add((tab, icon));
+        }
+        SelectRecipeFilter(-1);
+    }
+
+    private void SelectRecipeFilter(int index)
+    {
+        _recipeFilter = index;
+        _selectedResult = _scrollRow = 0;
+        for (int i = 0; i < _recipeTabs.Count; i++)
+        {
+            var (tab, icon) = _recipeTabs[i];
+            int frame = index == i ? 5 : 0;
+            tab.TextureNormal = Frame("UI/Creative/Infinite_Tabs_B_2", 2, 4, frame, 2);
+            tab.TextureHover = Frame("UI/Creative/Infinite_Tabs_B_2", 2, 4, frame + 2, 2);
+            icon.Modulate = new Color(1, 1, 1, index == i ? 1 : 0.5f);
+        }
+    }
+
+    private bool MatchesRecipeTab(string id)
+    {
+        if (_recipeFilter < 0) return true;
+        // Ingredients can also belong to their own output category.
+        string key = RecipeTabs[_recipeFilter].Key;
+        if (key == "Materials") return _materials.Contains(id);
+        string category = id switch
+        {
+            "WorkBench" or "Furnace" or "IronAnvil" or "Chest" or "WoodenChair" or
+            "WoodenTable" or "WoodenDoor" or "Torch" => "Furniture",
+            "GrapplingHook" => "AccessoriesMisc",
+            _ => ItemRegistry.Get(id).Category switch
+            {
+                ItemCategory.Weapon => "Weapons",
+                ItemCategory.Armor => "Armor",
+                ItemCategory.Vanity => "Vanity",
+                ItemCategory.Block => "Blocks",
+                ItemCategory.Accessory => "Accessories",
+                ItemCategory.Consumable => "Consumables",
+                ItemCategory.Tool => "Tools",
+                _ => _materials.Contains(id) ? "Materials" : "Misc",
+            }
+        };
+        return key == category;
+    }
+
     private void BuildRecipePanel()
     {
         _recipePanel = Layer(_craftLayer, "RecipePanel");
         _recipePanel.MouseFilter = MouseFilterEnum.Stop;
         _recipePanel.Visible = false;
+        BuildRecipeTabs();
         var panel = new NinePatchRect
         {
+            TextureFilter = TextureFilterEnum.Nearest,
             Texture = LocalAssets.Image("UI/PanelBackground"), MouseFilter = MouseFilterEnum.Ignore,
-            Modulate = new Color("234e7aed"), PatchMarginLeft = 12, PatchMarginRight = 12,
+            Modulate = new Color("1d416cf5"), PatchMarginLeft = 12, PatchMarginRight = 12,
             PatchMarginTop = 12, PatchMarginBottom = 12,
         };
         _recipePanel.AddChild(panel);
@@ -191,6 +260,10 @@ public partial class MainGameUi
         _recipePanel.AddChild(_lookupSlot.Root);
         _materialHint = Caption(_recipePanel, "MaterialHint", "", 76, 57, 17);
         _materialHint.Size = new Vector2(398, 40);
+        var divider = TerrariaUiKit.CreateDivider();
+        divider.Position = new Vector2(16, 102);
+        divider.Size = new Vector2(456, 4);
+        _recipePanel.AddChild(divider);
         _recipeGrid = Layer(_recipePanel, "Recipes", 18, 112);
         _recipeDetails = Caption(_recipePanel, "Details", "", 16, 0, 16);
         _recipeDetails.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -227,6 +300,7 @@ public partial class MainGameUi
 
     private void ResetLookup()
     {
+        SelectRecipeFilter(-1);
         _search.Text = "";
         _materialId = null;
         _selectedResult = _scrollRow = 0;
@@ -247,7 +321,7 @@ public partial class MainGameUi
         if (_materialId != null)
             source = source.Where(r => r.Ingredients.Any(i => i.ItemId == _materialId));
         else if (_guideSearch && search.Length == 0) source = [];
-        _results = source.Where(r => ItemArt.Name(r.ResultItemId).Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+        _results = source.Where(r => MatchesRecipeTab(r.ResultItemId) && ItemArt.Name(r.ResultItemId).Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
         BindStack(_lookupSlot, _materialId == null ? ItemStack.Empty : new ItemStack(_materialId, 1));
         _materialHint.Text = _materialId == null ? Ui(24) : ItemArt.Name(_materialId) + $"   ({_results.Count})";
         int rows = Math.Max(1, (int)((_recipePanel.Size.Y - 208) / 45));

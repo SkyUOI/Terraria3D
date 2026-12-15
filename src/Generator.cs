@@ -45,7 +45,10 @@ partial class Generator : VoxelGeneratorScript
                 WorldFeatures.CarveStarterPond(data, origin, size);
                 WorldFeatures.GenerateSkyIsland(data, origin, size);
                 WorldFeatures.PlantTrees(data, origin, size);
+                WorldFeatures.PlantDecorations(data, origin, size);
                 WorldFeatures.GenerateStructures(data, origin, size);
+                if (WorldPlan.HardmodeActive)
+                    WorldFeatures.ApplyHardmodeVStrip(data, origin, size);
             }
 
             if (buffer.GetChannelDepth((uint)Type) == VoxelBuffer.Depth.Depth16Bit)

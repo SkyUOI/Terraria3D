@@ -19,9 +19,8 @@ public partial class MenuBackground : Control
     [Export]
     public Godot.Collections.Array<Texture2D> ThirdNightLayers { get; set; }
 
-    private readonly List<(TextureRect Node, float Speed)> _clouds = new();
+    private readonly List<(TextureRect Node, float Speed, float Height, float Scale)> _layers = new();
     private TextureRect? _skyRect;
-    private Control? _cloudLayer;
     private Vector2 _lastSize;
 
     public override void _Ready()
@@ -40,8 +39,8 @@ public partial class MenuBackground : Control
         grad.Offsets = [0.0f, 0.52f, 1.0f];
         grad.Colors =
         [
-            new Color(0.24f, 0.34f, 0.98f, 1f), // vibrant Terraria zenith blue
-            new Color(0.46f, 0.62f, 1.00f, 1f), // mid sky
+            new Color(0.19f, 0.18f, 0.96f, 1f), // vibrant Terraria zenith blue
+            new Color(0.42f, 0.59f, 0.98f, 1f), // mid sky
             new Color(0.68f, 0.84f, 1.00f, 1f), // bright horizon
         ];
         var skyTex = new GradientTexture2D
@@ -64,79 +63,25 @@ public partial class MenuBackground : Control
         startRoot.AddChild(_skyRect);
         startRoot.MoveChild(_skyRect, 0);
 
-        // 2. Distant mountain silhouette parallax layer between sky/clouds and forest trees
-        var mountainTex = LocalAssets.Image("Background_7");
-        if (mountainTex != null)
+        // Keep the scene's forest as a fallback if the local asset pack is absent.
+        if (LocalAssets.Image("Background_93") is { } cliffs &&
+            LocalAssets.Image("Background_11") is { } pines)
         {
-            var mountainParallax = new Parallax2D
-            {
-                Name = "MountainParallax",
-                ScrollOffset = new Vector2(0, GetViewportRect().Size.Y - 620f),
-                RepeatSize = new Vector2(2560f, 0f),
-                Autoscroll = new Vector2(6f, 0f),
-                RepeatTimes = 2,
-            };
-            var mSprite = new Sprite2D
-            {
-                Texture = mountainTex,
-                Centered = false,
-                Scale = new Vector2(1.25f, 1.25f),
-                TextureRepeat = TextureRepeatEnum.Enabled,
-                RegionEnabled = true,
-                RegionRect = new Rect2(0, 0, 2048, mountainTex.GetHeight()),
-                TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
-                Modulate = new Color(0.84f, 0.88f, 1.0f, 0.88f),
-            };
-            mountainParallax.AddChild(mSprite);
-            AddChild(mountainParallax);
-            MoveChild(mountainParallax, 0);
+            foreach (var child in GetChildren())
+                if (child is Parallax2D trees) trees.Hide();
+
+            AddBand("HighClouds", LocalAssets.Image("Background_112"), 0.015f, 0.78f, 10);
+            AddBand("Cliffs", cliffs, 0.245f, 2f, 3);
+            AddBand("Valley", LocalAssets.Image("Background_94"), 0.51f, 1.65f, 6);
+            AddBand("LowClouds", LocalAssets.Image("Background_112"), 0.39f, 0.62f, 16);
+            AddBand("Pines", pines, 0.55f, 2.7f, 14);
         }
 
-        // 3. Drifting vanilla pixel clouds layer placed behind mountains & parallax trees
-        _cloudLayer = new Control
-        {
-            Name = "TerrariaCloudLayer",
-            MouseFilter = MouseFilterEnum.Ignore,
-        };
-        _cloudLayer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        AddChild(_cloudLayer);
-        MoveChild(_cloudLayer, 0);
-
-        (string Tex, float XFrac, float YFrac, float Scale, float Speed)[] cloudSpecs =
-        [
-            ("Cloud_0",  0.14f, 0.16f, 1.25f, 11f),
-            ("Cloud_3",  0.64f, 0.05f, 1.35f, 14f),
-            ("Cloud_7",  0.29f, 0.22f, 1.15f,  8f),
-            ("Cloud_12", 0.82f, 0.34f, 1.25f, 13f),
-            ("Cloud_16", 0.35f, 0.38f, 1.10f, 10f),
-            ("Cloud_4",  0.07f, 0.08f, 0.95f,  7f),
-        ];
-
-        Vector2 view = GetViewportRect().Size;
-        foreach (var spec in cloudSpecs)
-        {
-            var tex = LocalAssets.Image(spec.Tex);
-            if (tex == null) continue;
-            var tr = new TextureRect
-            {
-                Texture = tex,
-                Position = new Vector2(view.X * spec.XFrac, view.Y * spec.YFrac),
-                Size = tex.GetSize() * spec.Scale,
-                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                StretchMode = TextureRect.StretchModeEnum.Scale,
-                TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
-                MouseFilter = MouseFilterEnum.Ignore,
-            };
-            _cloudLayer.AddChild(tr);
-            _clouds.Add((tr, spec.Speed));
-        }
-
-        // 3. Ensure MainButtons sit crisply centered below the Terraria logo like vanilla 1.4.6.2
-        var mainButtons = startRoot.GetNodeOrNull<VBoxContainer>("MainButtons");
+        var mainButtons = GetParent<StartGame>().UIManager.MainButtons;
         if (mainButtons != null)
         {
-            mainButtons.AnchorTop = 0.27f;
-            mainButtons.AnchorBottom = 0.27f;
+            mainButtons.AnchorTop = 0.25f;
+            mainButtons.AnchorBottom = 0.25f;
             mainButtons.OffsetTop = 0f;
             mainButtons.OffsetBottom = 360f;
             mainButtons.AddThemeConstantOverride("separation", 4);
@@ -144,57 +89,51 @@ public partial class MenuBackground : Control
             {
                 if (child is Button b)
                 {
-                    b.AddThemeFontOverride("font", TerrariaUiKit.GetFont());
-                    b.AddThemeFontSizeOverride("font_size", 32);
-                    b.AddThemeColorOverride("font_color", new Color(0.84f, 0.86f, 0.92f));
-                    b.AddThemeColorOverride("font_hover_color", TerrariaUiKit.HoverGold);
-                    b.AddThemeColorOverride("font_outline_color", Colors.Black);
-                    b.AddThemeConstantOverride("outline_size", 4);
+                    // Scene-local values take precedence over theme variations.
+                    b.RemoveThemeFontSizeOverride("font_size");
+                    b.RemoveThemeColorOverride("font_color");
+                    b.RemoveThemeColorOverride("font_hover_color");
+                    b.RemoveThemeConstantOverride("outline_size");
+                    b.RemoveThemeStyleboxOverride("focus");
+                    b.ThemeTypeVariation = "MenuAction";
                 }
             }
         }
-
-        AlignParallaxToViewport(view);
     }
 
-    private void AlignParallaxToViewport(Vector2 view)
+    private void AddBand(string name, Texture2D? texture, float height, float scale, float speed)
     {
-        _lastSize = view;
-        var p3 = GetNodeOrNull<Parallax2D>("Parallax2D3");
-        var p2 = GetNodeOrNull<Parallax2D>("Parallax2D2");
-        var p1 = GetNodeOrNull<Parallax2D>("Parallax2D");
-        if (p3 != null)
+        if (texture == null) return;
+        var band = new TextureRect
         {
-            p3.ScrollOffset = new Vector2(p3.ScrollOffset.X, view.Y - 480f);
-            p3.RepeatTimes = 2;
-        }
-        if (p2 != null)
-        {
-            p2.ScrollOffset = new Vector2(p2.ScrollOffset.X, view.Y - 460f);
-            p2.RepeatTimes = 2;
-        }
-        if (p1 != null)
-        {
-            p1.ScrollOffset = new Vector2(p1.ScrollOffset.X, view.Y - 520f);
-            p1.RepeatTimes = 2;
-        }
+            Name = name,
+            Modulate = new Color(1, 1, 1, name.EndsWith("Clouds") ? 0.78f : 1f),
+            Texture = texture,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.Tile,
+            TextureRepeat = TextureRepeatEnum.Enabled,
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        AddChild(band);
+        _layers.Add((band, speed, height, scale));
     }
 
     public override void _Process(double delta)
     {
-        base._Process(delta);
-        Vector2 view = GetViewportRect().Size;
-        if (view != _lastSize && view.X > 0 && view.Y > 0)
-            AlignParallaxToViewport(view);
-
-        float dt = (float)delta;
-        foreach (var (node, speed) in _clouds)
+        var view = GetViewportRect().Size;
+        foreach (var (node, speed, height, baseScale) in _layers)
         {
-            var pos = node.Position;
-            pos.X += speed * dt;
-            if (pos.X > view.X + 40f)
-                pos.X = -node.Size.X - 40f;
-            node.Position = pos;
+            float width = node.Texture.GetWidth();
+            if (_lastSize != view || node.Size.X == 0)
+            {
+                float scale = Mathf.Max(0.75f, view.Y / 900f);
+                node.Scale = Vector2.One * (baseScale * scale);
+                node.Size = new Vector2(Mathf.Ceil(view.X / node.Scale.X) + width, node.Texture.GetHeight());
+            }
+            float x = Mathf.PosMod(node.Position.X - speed * (float)delta, width * node.Scale.X);
+            node.Position = new Vector2(x - width * node.Scale.X, Mathf.Round(view.Y * height));
         }
+        _lastSize = view;
     }
 }

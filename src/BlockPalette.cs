@@ -1,7 +1,19 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace Terraria3D;
+
+/// <summary>Vanilla hammer shapes. Slope numbers follow Terraria Tile.slope() 1..4.</summary>
+public enum BlockShape
+{
+    Full = 0,
+    Half = 1,
+    Slope1 = 2,
+    Slope2 = 3,
+    Slope3 = 4,
+    Slope4 = 5,
+}
 
 /// <summary>One shared material. Column 0 is the side, 1 the top, 2 the bottom.</summary>
 internal static class BlockPalette
@@ -37,13 +49,66 @@ internal static class BlockPalette
         ("LihzahrdBrick", 226, "a06c36")
     ];
 
+    private enum ExtraKind
+    {
+        Platform,
+        CutoutPlant,
+    }
+
+    // Appended after the original palette models and all legacy hammer variants so
+    // previously saved model IDs never shift.
+    private static readonly (string Id, int Tile, string Color, ExtraKind Kind, int SourceCol)[] ExtraRows =
+    [
+        ("WoodPlatform", 19, "c48852", ExtraKind.Platform, 0),
+        ("TallGrass", 3, "60af38", ExtraKind.CutoutPlant, 5),
+        ("YellowMarigold", 3, "e1b443", ExtraKind.CutoutPlant, 8),
+        ("SkyBlueFlower", 3, "4a9bd8", ExtraKind.CutoutPlant, 20),
+    ];
+
+    // Cumulative progression blocks appended after VOX-01/plant models so legacy IDs stay stable.
+    private static readonly (string Id, int Tile, string Color)[] PostRows =
+    [
+        ("Pearlstone", 117, "85758c"),
+        ("Pearlsand", 116, "cec1c5"),
+        ("HallowedGrass", 109, "4ec1e3"),
+        ("CorruptGrass", 23, "8d89df"),
+        ("CrimsonGrass", 199, "b74544"),
+        ("ShimmerBlock", 659, "f1a7dc"),
+    ];
+
     private static bool _installed;
+    private static readonly List<ShaderMaterial> LightingMaterials = new();
+
+    /// <summary>Update the shared voxel light volume sampled by every terrain material.</summary>
+    public static void SetLightVolume(Texture3D volume, Vector3 origin, Vector3 size)
+    {
+        foreach (var material in LightingMaterials)
+        {
+            material.SetShaderParameter("light_volume", volume);
+            material.SetShaderParameter("light_origin", origin);
+            material.SetShaderParameter("light_size", size);
+            material.SetShaderParameter("light_volume_enabled", true);
+        }
+    }
+
+    /// <summary>Update dynamic sunlight color, sun direction and ambient light without rebuilding the grid.</summary>
+    public static void SetSkyLight(Color sunLight, Color ambientLight, Vector3 sunDirection)
+    {
+        var sun = new Vector3(sunLight.R, sunLight.G, sunLight.B);
+        var ambient = new Vector3(ambientLight.R, ambientLight.G, ambientLight.B);
+        foreach (var material in LightingMaterials)
+        {
+            material.SetShaderParameter("sun_light", sun);
+            material.SetShaderParameter("ambient_light", ambient);
+            material.SetShaderParameter("sun_direction", sunDirection);
+        }
+    }
 
     public static void Install(VoxelBlockyLibrary library)
     {
         if (_installed) return;
         const int pixels = 16;
-        var size = new Vector2I(3, Palette.Length);
+        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length);
         using var atlas = Image.CreateEmpty(size.X * pixels, size.Y * pixels, false, Image.Format.Rgba8);
         var material = new ShaderMaterial
         {
@@ -52,6 +117,7 @@ internal static class BlockPalette
         material.SetShaderParameter("atlas_size", (Vector2)size);
         material.SetShaderParameter("grass_row", (float)Array.FindIndex(Palette, p => p.Id == "Grass"));
         material.SetShaderParameter("leaf_row", (float)Array.FindIndex(Palette, p => p.Id == "Leaves"));
+        LightingMaterials.Add(material);
 
         for (int row = 0; row < Palette.Length; row++)
         {
@@ -108,9 +174,499 @@ internal static class BlockPalette
                 atlas.SetPixel(x + 2 * pixels, row * pixels + y, bottom);
             }
         }
-        material.SetShaderParameter("atlas", ImageTexture.CreateFromImage(atlas));
+        FillExtraAtlasRows(atlas, pixels);
+        FillPostAtlasRows(atlas, pixels);
+        var atlasTexture = ImageTexture.CreateFromImage(atlas);
+        material.SetShaderParameter("atlas", atlasTexture);
+        var cutoutMaterial = new ShaderMaterial
+        {
+            Shader = GD.Load<Shader>("res://src/block_atlas_cutout.gdshader"),
+        };
+        cutoutMaterial.SetShaderParameter("atlas", atlasTexture);
+        cutoutMaterial.SetShaderParameter("atlas_size", (Vector2)size);
+        cutoutMaterial.SetShaderParameter("grass_row", (float)Array.FindIndex(Palette, p => p.Id == "Grass"));
+        cutoutMaterial.SetShaderParameter("leaf_row", (float)Array.FindIndex(Palette, p => p.Id == "Leaves"));
+        LightingMaterials.Add(cutoutMaterial);
+
+        // Append legacy shaped variants after every base cube so existing voxel model IDs never shift.
+        for (int row = 0; row < Palette.Length; row++)
+        {
+            string id = Palette[row].Id;
+            if (!SupportsShaping(id)) continue;
+            string baseName = id.ToLowerInvariant();
+            for (int shape = 1; shape <= 5; shape++)
+            {
+                string name = baseName + ShapeSuffix(shape);
+                if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+                var model = new VoxelBlockyModelMesh
+                {
+                    ResourceName = name,
+                    Mesh = BuildShapeMesh(shape, row, size),
+                    CollisionAabbs = BuildShapeCollisionAabbs(shape),
+                    CullsNeighbors = false,
+                };
+                model.SetMaterialOverride(0, material);
+                library.AddModel(model);
+            }
+        }
+
+        // Append platforms and decorative cutout plants after all legacy variants.
+        for (int extraIndex = 0; extraIndex < ExtraRows.Length; extraIndex++)
+        {
+            var extra = ExtraRows[extraIndex];
+            int row = Palette.Length + extraIndex;
+            string baseName = extra.Id.ToLowerInvariant();
+            if (extra.Kind == ExtraKind.Platform)
+            {
+                for (int shape = 0; shape <= 3; shape++)
+                {
+                    string name = baseName + ShapeSuffix(shape);
+                    if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+                    var model = new VoxelBlockyModelMesh
+                    {
+                        ResourceName = name,
+                        Mesh = BuildPlatformMesh(shape, row, size),
+                        CollisionAabbs = BuildPlatformCollisionAabbs(shape),
+                        CollisionMask = 1,
+                        CullsNeighbors = false,
+                        LodSkirtsEnabled = false,
+                    };
+                    model.SetMaterialOverride(0, material);
+                    library.AddModel(model);
+                }
+            }
+            else
+            {
+                if (library.GetModelIndexFromResourceName(baseName) >= 0) continue;
+                var model = new VoxelBlockyModelMesh
+                {
+                    ResourceName = baseName,
+                    Mesh = BuildPlantMesh(row, size),
+                    CollisionAabbs = new Godot.Collections.Array<Aabb> { new Aabb(0, 0, 0, 1, 1, 1) },
+                    CollisionMask = 1,
+                    CullsNeighbors = false,
+                    TransparencyIndex = 1,
+                    LodSkirtsEnabled = false,
+                };
+                model.SetMeshCollisionEnabled(0, false);
+                model.SetMaterialOverride(0, cutoutMaterial);
+                library.AddModel(model);
+            }
+        }
+        // Append Hardmode/Aether progression cubes after all platform/plant models.
+        for (int postIndex = 0; postIndex < PostRows.Length; postIndex++)
+        {
+            var (id, tile, color) = PostRows[postIndex];
+            int row = Palette.Length + ExtraRows.Length + postIndex;
+            string name = id.ToLowerInvariant();
+            int index = library.GetModelIndexFromResourceName(name);
+            var cube = index >= 0 ? (VoxelBlockyModelCube)library.GetModel((uint)index)
+                : new VoxelBlockyModelCube { ResourceName = name };
+            if (index < 0) library.AddModel(cube);
+            cube.MeshOrthoRotationIndex = 0;
+            cube.AtlasSizeInTiles = size;
+            cube.SetMaterialOverride(0, material);
+            for (int face = 0; face < 6; face++)
+            {
+                var side = (VoxelBlockyModel.Side)face;
+                int col = side switch
+                {
+                    VoxelBlockyModel.Side.PositiveY => 1,
+                    VoxelBlockyModel.Side.NegativeY => 2,
+                    _ => 0
+                };
+                cube.SetTile(side, new Vector2I(col, row));
+            }
+        }
         library.Bake();
         _installed = true;
+    }
+
+    private static void FillPostAtlasRows(Image atlas, int pixels)
+    {
+        for (int i = 0; i < PostRows.Length; i++)
+        {
+            var (id, tile, color) = PostRows[i];
+            int row = Palette.Length + ExtraRows.Length + i;
+            using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
+            var fallback = new Color(color);
+            bool grass = id is "HallowedGrass" or "CorruptGrass" or "CrimsonGrass";
+            for (int y = 0; y < pixels; y++)
+            for (int x = 0; x < pixels; x++)
+            {
+                float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
+                Color side, top, bottom;
+                if (grass)
+                {
+                    bottom = atlas.GetPixel(x, y); // Dirt row 0 side texture
+                    top = fallback;
+                    if (source != null)
+                        top = Sample(source, x + 144, y + 234, top);
+                    top = new Color(top.R + variation, top.G + variation, top.B + variation);
+                    side = y <= 3 + (x * 7 % 3) ? top : bottom;
+                    if (source != null)
+                        side = Sample(source, x + 18, y, side);
+                }
+                else
+                {
+                    var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
+                    if (source != null)
+                        pixel = Sample(source, x + 18, y + 18, pixel);
+                    side = pixel;
+                    top = pixel;
+                    bottom = pixel;
+                }
+                atlas.SetPixel(x, row * pixels + y, side);
+                atlas.SetPixel(x + pixels, row * pixels + y, top);
+                atlas.SetPixel(x + 2 * pixels, row * pixels + y, bottom);
+            }
+        }
+    }
+
+    private static void FillExtraAtlasRows(Image atlas, int pixels)
+    {
+        for (int i = 0; i < ExtraRows.Length; i++)
+        {
+            var extra = ExtraRows[i];
+            int row = Palette.Length + i;
+            using var source = LocalAssets.Image($"Tiles_{extra.Tile}")?.GetImage();
+            if (extra.Kind == ExtraKind.Platform)
+            {
+                var fallback = new Color(extra.Color);
+                for (int y = 0; y < pixels; y++)
+                for (int x = 0; x < pixels; x++)
+                {
+                    float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
+                    var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
+                    if (source != null)
+                    {
+                        int sx = extra.SourceCol * 18 + x;
+                        // Use the vanilla platform frame's wood interior with one dark plank seam
+                        // per 8 pixels instead of repeating its outer outline across the tile.
+                        int sy = (y % 8) switch
+                        {
+                            0 => 0,      // dark plank seam
+                            1 or 2 => 2, // light plank face
+                            3 => 3,
+                            4 or 5 => 4, // medium wood grain
+                            6 => 5,
+                            _ => 2,
+                        };
+                        if (sx < source.GetWidth() && sy < source.GetHeight())
+                        {
+                            var sample = source.GetPixel(sx, sy);
+                            if (sample.A >= 0.5f) pixel = sample;
+                        }
+                    }
+                    atlas.SetPixel(x, row * pixels + y, pixel);
+                }
+            }
+            else
+            {
+                for (int col = 0; col < 3; col++)
+                for (int y = 0; y < pixels; y++)
+                for (int x = 0; x < pixels; x++)
+                    atlas.SetPixel(col * pixels + x, row * pixels + y, new Color(0, 0, 0, 0));
+                if (source == null) continue;
+                for (int y = 0; y < pixels; y++)
+                for (int x = 0; x < pixels; x++)
+                {
+                    int sx = extra.SourceCol * 18 + x;
+                    int sy = Mathf.Min(19, y * 20 / pixels);
+                    if (sx >= source.GetWidth() || sy >= source.GetHeight()) continue;
+                    atlas.SetPixel(x, row * pixels + y, source.GetPixel(sx, sy));
+                }
+            }
+        }
+    }
+
+    public static bool SupportsShaping(string id) => id is not ("Trunk" or "Leaves" or "Air" or "TallGrass" or "YellowMarigold" or "SkyBlueFlower");
+
+    public static bool IsCutoutPlant(string id) => id is "TallGrass" or "YellowMarigold" or "SkyBlueFlower";
+
+    public static string ShapeSuffix(int shape) => shape switch
+    {
+        1 => "_half",
+        2 => "_slope1",
+        3 => "_slope2",
+        4 => "_slope3",
+        5 => "_slope4",
+        _ => "",
+    };
+
+    private static Vector2 AtlasUv(int col, float u, float v, int row, Vector2I atlasSize)
+    {
+        const float margin = 0.004f;
+        u = Mathf.Clamp(u, margin, 1f - margin);
+        v = Mathf.Clamp(v, margin, 1f - margin);
+        return new Vector2((col + u) / atlasSize.X, (row + v) / atlasSize.Y);
+    }
+
+    private static void AddVertex(SurfaceTool st, Vector3 pos, Vector3 normal, Vector2 uv)
+    {
+        st.SetNormal(normal);
+        st.SetUV(uv);
+        st.AddVertex(pos);
+    }
+
+    private static void AddTriangle(SurfaceTool st, int col, int row, Vector2I atlasSize,
+        Vector3 a, Vector3 b, Vector3 c, Vector3 normal, Vector2 ua, Vector2 ub, Vector2 uc)
+    {
+        // Voxel Tools expects the same clockwise front-face convention as its cube sides.
+        if ((b - a).Cross(c - a).Dot(normal) > 0f)
+        {
+            (b, c) = (c, b);
+            (ub, uc) = (uc, ub);
+        }
+        AddVertex(st, a, normal, AtlasUv(col, ua.X, ua.Y, row, atlasSize));
+        AddVertex(st, b, normal, AtlasUv(col, ub.X, ub.Y, row, atlasSize));
+        AddVertex(st, c, normal, AtlasUv(col, uc.X, uc.Y, row, atlasSize));
+    }
+
+    private static void AddQuad(SurfaceTool st, int col, int row, Vector2I atlasSize,
+        Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal,
+        Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
+    {
+        AddTriangle(st, col, row, atlasSize, a, b, c, normal, ua, ub, uc);
+        AddTriangle(st, col, row, atlasSize, a, c, d, normal, ua, uc, ud);
+    }
+
+    private static Vector2 SideUv(Vector3 p, bool alongZ) =>
+        alongZ ? new Vector2(p.X, 1f - p.Y) : new Vector2(p.Z, 1f - p.Y);
+
+    private static Vector2 TopUv(Vector3 p) => new Vector2(p.X, p.Z);
+
+    private static ArrayMesh BuildShapeMesh(int shape, int row, Vector2I atlasSize)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        const int SideCol = 0, TopCol = 1, BottomCol = 2;
+
+        void Quad(int col, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n,
+            bool alongZ = true, Func<Vector3, Vector2>? uv = null)
+        {
+            if (uv == null)
+                uv = col == TopCol || col == BottomCol ? TopUv : p => SideUv(p, alongZ);
+            AddQuad(st, col, row, atlasSize, a, b, c, d, n, uv(a), uv(b), uv(c), uv(d));
+        }
+        void TriEnd(int col, Vector3 a, Vector3 b, Vector3 c, float z, Vector3 n)
+        {
+            Vector3 pa = new(a.X, a.Y, z), pb = new(b.X, b.Y, z), pc = new(c.X, c.Y, z);
+            Func<Vector3, Vector2> uv = p => new Vector2(p.X, 1f - p.Y);
+            AddTriangle(st, col, row, atlasSize, pa, pb, pc, n, uv(pa), uv(pb), uv(pc));
+        }
+
+        Vector3 PosZ = new(0, 0, 1);
+        Vector3 NegZ = new(0, 0, -1);
+        if (shape == 1)
+        {
+            const float h = 0.5f;
+            // Top / bottom
+            Quad(TopCol, new(0, h, 0), new(1, h, 0), new(1, h, 1), new(0, h, 1), Vector3.Up, uv: TopUv);
+            Quad(BottomCol, new(0, 0, 0), new(1, 0, 0), new(1, 0, 1), new(0, 0, 1), Vector3.Down, uv: TopUv);
+            // Vertical sides
+            Quad(SideCol, new(0, 0, 0), new(0, h, 0), new(0, h, 1), new(0, 0, 1), Vector3.Left, alongZ: false);
+            Quad(SideCol, new(1, 0, 0), new(1, h, 0), new(1, h, 1), new(1, 0, 1), Vector3.Right, alongZ: false);
+            Quad(SideCol, new(0, 0, 0), new(1, 0, 0), new(1, h, 0), new(0, h, 0), NegZ);
+            Quad(SideCol, new(0, 0, 1), new(1, 0, 1), new(1, h, 1), new(0, h, 1), PosZ);
+        }
+        else if (shape == 2)
+        {
+            // Terraria slope 1: solid bottom-left wedge (top surface descends to +X).
+            Vector3 A = new(0, 0, 0), B = new(1, 0, 0), C = new(0, 1, 0);
+            Quad(BottomCol, new(0, 0, 0), new(1, 0, 0), new(1, 0, 1), new(0, 0, 1), Vector3.Down, uv: TopUv);
+            Quad(SideCol, new(0, 0, 0), new(0, 1, 0), new(0, 1, 1), new(0, 0, 1), Vector3.Left, alongZ: false);
+            TriEnd(SideCol, A, B, C, 1f, PosZ);
+            TriEnd(SideCol, A, B, C, 0f, NegZ);
+            Vector3 n = new Vector3(1, 1, 0).Normalized();
+            Quad(TopCol, new(1, 0, 0), new(1, 0, 1), new(0, 1, 1), new(0, 1, 0), n);
+        }
+        else if (shape == 3)
+        {
+            // Terraria slope 2: solid bottom-right wedge (top surface rises to +X).
+            Vector3 A = new(1, 0, 0), B = new(1, 1, 0), C = new(0, 0, 0);
+            Quad(BottomCol, new(0, 0, 0), new(1, 0, 0), new(1, 0, 1), new(0, 0, 1), Vector3.Down, uv: TopUv);
+            Quad(SideCol, new(1, 0, 0), new(1, 1, 0), new(1, 1, 1), new(1, 0, 1), Vector3.Right, alongZ: false);
+            TriEnd(SideCol, A, B, C, 1f, PosZ);
+            TriEnd(SideCol, A, B, C, 0f, NegZ);
+            Vector3 n = new Vector3(-1, 1, 0).Normalized();
+            Quad(TopCol, new(0, 0, 0), new(0, 0, 1), new(1, 1, 1), new(1, 1, 0), n);
+        }
+        else if (shape == 4)
+        {
+            // Terraria slope 3: solid top-left wedge (underside descends to -X).
+            Vector3 A = new(0, 1, 0), B = new(1, 1, 0), C = new(0, 0, 0);
+            Quad(TopCol, new(0, 1, 0), new(1, 1, 0), new(1, 1, 1), new(0, 1, 1), Vector3.Up, uv: TopUv);
+            Quad(SideCol, new(0, 0, 0), new(0, 1, 0), new(0, 1, 1), new(0, 0, 1), Vector3.Left, alongZ: false);
+            TriEnd(SideCol, A, B, C, 1f, PosZ);
+            TriEnd(SideCol, A, B, C, 0f, NegZ);
+            Vector3 n = new Vector3(1, -1, 0).Normalized();
+            Quad(BottomCol, new(0, 0, 0), new(0, 0, 1), new(1, 1, 1), new(1, 1, 0), n);
+        }
+        else
+        {
+            // Terraria slope 4: solid top-right wedge (underside descends to +X).
+            Vector3 A = new(0, 1, 0), B = new(1, 1, 0), C = new(1, 0, 0);
+            Quad(TopCol, new(0, 1, 0), new(1, 1, 0), new(1, 1, 1), new(0, 1, 1), Vector3.Up, uv: TopUv);
+            Quad(SideCol, new(1, 0, 0), new(1, 1, 0), new(1, 1, 1), new(1, 0, 1), Vector3.Right, alongZ: false);
+            TriEnd(SideCol, A, B, C, 1f, PosZ);
+            TriEnd(SideCol, A, B, C, 0f, NegZ);
+            Vector3 n = new Vector3(-1, -1, 0).Normalized();
+            Quad(BottomCol, new(0, 1, 0), new(0, 1, 1), new(1, 0, 1), new(1, 0, 0), n);
+        }
+
+        st.Index();
+        st.GenerateTangents();
+        return st.Commit();
+    }
+
+    private static ArrayMesh BuildPlatformMesh(int shape, int row, Vector2I atlasSize)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal,
+            Func<Vector3, Vector2>? uv = null)
+        {
+            uv ??= TopUv;
+            AddQuad(st, 0, row, atlasSize, a, b, c, d, normal, uv(a), uv(b), uv(c), uv(d));
+        }
+
+        void Slab(float bottom, float top)
+        {
+            Quad(new(0, top, 0), new(1, top, 0), new(1, top, 1), new(0, top, 1), Vector3.Up, TopUv);
+            Quad(new(0, bottom, 0), new(1, bottom, 0), new(1, bottom, 1), new(0, bottom, 1), Vector3.Down, TopUv);
+            Quad(new(0, bottom, 0), new(0, top, 0), new(0, top, 1), new(0, bottom, 1), Vector3.Left,
+                p => SideUv(p, true));
+            Quad(new(1, bottom, 0), new(1, top, 0), new(1, top, 1), new(1, bottom, 1), Vector3.Right,
+                p => SideUv(p, true));
+            Quad(new(0, bottom, 0), new(1, bottom, 0), new(1, top, 0), new(0, top, 0), new Vector3(0, 0, -1),
+                p => SideUv(p, false));
+            Quad(new(0, bottom, 1), new(1, bottom, 1), new(1, top, 1), new(0, top, 1), new Vector3(0, 0, 1),
+                p => SideUv(p, false));
+        }
+
+        if (shape == 0)
+        {
+            Slab(0.75f, 1f);
+        }
+        else if (shape == 1)
+        {
+            Slab(0.25f, 0.5f);
+        }
+        else
+        {
+            bool mirror = shape == 3;
+            Vector3 M(float x, float y, float z) => new(mirror ? 1f - x : x, y, z);
+            Vector3 N(Vector3 n) => mirror ? new Vector3(-n.X, n.Y, n.Z) : n;
+            const float thickness = 0.25f;
+            const float breakX = 1f - thickness;
+
+            Vector3 slopeNormal = N(new Vector3(1, 1, 0).Normalized());
+            Quad(M(0, 1, 0), M(1, 0, 0), M(1, 0, 1), M(0, 1, 1), slopeNormal, TopUv);
+            Vector3 undersideNormal = N(new Vector3(-1, -1, 0).Normalized());
+            Quad(M(0, 1f - thickness, 0), M(breakX, 0, 0), M(breakX, 0, 1), M(0, 1f - thickness, 1),
+                undersideNormal, TopUv);
+            Quad(M(breakX, 0, 0), M(1, 0, 0), M(1, 0, 1), M(breakX, 0, 1), Vector3.Down, TopUv);
+            Quad(M(0, 1f - thickness, 0), M(0, 1, 0), M(0, 1, 1), M(0, 1f - thickness, 1),
+                N(Vector3.Left), p => SideUv(p, true));
+            Quad(M(0, 1, 0), M(1, 0, 0), M(breakX, 0, 0), M(0, 1f - thickness, 0),
+                new Vector3(0, 0, -1), p => SideUv(p, false));
+            Quad(M(0, 1, 1), M(1, 0, 1), M(breakX, 0, 1), M(0, 1f - thickness, 1),
+                new Vector3(0, 0, 1), p => SideUv(p, false));
+        }
+
+        st.Index();
+        st.GenerateTangents();
+        return st.Commit();
+    }
+
+    private static Godot.Collections.Array<Aabb> BuildPlatformCollisionAabbs(int shape)
+    {
+        var aabbs = new Godot.Collections.Array<Aabb>();
+        if (shape == 0)
+        {
+            aabbs.Add(new Aabb(0, 0.75f, 0, 1, 0.25f, 1));
+            return aabbs;
+        }
+        if (shape == 1)
+        {
+            aabbs.Add(new Aabb(0, 0.25f, 0, 1, 0.25f, 1));
+            return aabbs;
+        }
+        const int slices = 8;
+        for (int i = 0; i < slices; i++)
+        {
+            float x0 = i / (float)slices;
+            float width = 1f / slices;
+            float mid = x0 + width * 0.5f;
+            float top = shape == 2 ? 1f - mid : mid;
+            float bottom = Mathf.Max(0f, top - 0.25f);
+            if (top > bottom)
+                aabbs.Add(new Aabb(x0, bottom, 0, width, top - bottom, 1));
+        }
+        return aabbs;
+    }
+
+    private static ArrayMesh BuildPlantMesh(int row, Vector2I atlasSize)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        const float inset = 0.12f;
+        const float far = 0.88f;
+        Vector2 U(float u, float v) => new(u, v);
+
+        void Face(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal)
+        {
+            AddQuad(st, 0, row, atlasSize, a, b, c, d, normal,
+                U(0, 1), U(1, 1), U(1, 0), U(0, 0));
+        }
+
+        // Two crossed alpha-cutout planes, each doubled so lighting is correct from both sides.
+        foreach (float sign in new[] { 1f, -1f })
+        {
+            Vector3 normalZ = new(0, 0, sign);
+            Face(new(inset, 0, 0.5f), new(far, 0, 0.5f), new(far, 1, 0.5f), new(inset, 1, 0.5f), normalZ);
+            Vector3 normalX = new(sign, 0, 0);
+            Face(new(0.5f, 0, inset), new(0.5f, 0, far), new(0.5f, 1, far), new(0.5f, 1, inset), normalX);
+        }
+        st.Index();
+        st.GenerateTangents();
+        return st.Commit();
+    }
+
+    private static Godot.Collections.Array<Aabb> BuildShapeCollisionAabbs(int shape)
+    {
+        var aabbs = new Godot.Collections.Array<Aabb>();
+        if (shape == 1)
+        {
+            aabbs.Add(new Aabb(0, 0, 0, 1, 0.5f, 1));
+            return aabbs;
+        }
+        // Approximate wedges for VoxelTool raycasts/box-mover; physics uses the true triangle mesh.
+        const int slices = 8;
+        for (int i = 0; i < slices; i++)
+        {
+            float x0 = i / (float)slices;
+            float width = 1f / slices;
+            float mid = x0 + width * 0.5f;
+            switch (shape)
+            {
+                case 2: // height 1-x
+                    aabbs.Add(new Aabb(x0, 0, 0, width, 1f - mid, 1));
+                    break;
+                case 3: // height x
+                    aabbs.Add(new Aabb(x0, 0, 0, width, mid, 1));
+                    break;
+                case 4: // y >= x
+                    aabbs.Add(new Aabb(x0, mid, 0, width, 1f - mid, 1));
+                    break;
+                case 5: // y >= 1-x
+                    aabbs.Add(new Aabb(x0, 1f - mid, 0, width, mid, 1));
+                    break;
+            }
+        }
+        return aabbs;
     }
 
     private static Color GrassColor(Color sample, float variation)

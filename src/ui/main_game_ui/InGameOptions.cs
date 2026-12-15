@@ -155,6 +155,8 @@ public partial class MainGameUi
                 Heading(Tr("Main.Terraria3D.Settings.Controls.OpenChest"));
                 Heading("Esc   " + Ui(4));
                 Heading(Tr("Main.Terraria3D.Settings.Controls.QuickHeal"));
+                Heading(Tr("Main.Terraria3D.Settings.Controls.QuickMana"));
+                Heading(Tr("Main.Terraria3D.Settings.Controls.QuickBuff"));
                 Heading(Tr("Main.Terraria3D.Settings.Controls.GrappleMount"));
                 Heading(Tr("Main.Terraria3D.Settings.Controls.Journey"));
                 Heading(Tr("Main.Terraria3D.Settings.Controls.SwitchView"));

@@ -18,6 +18,7 @@ public partial class FloatingDamageText : Label3D
         {
             Position = worldPos + new Vector3((float)GD.RandRange(-0.25, 0.25), 0.75f, (float)GD.RandRange(-0.25, 0.25)),
             Text = damage.ToString(),
+            Font = ui.TerrariaUiKit.CombatFont,
             FontSize = isPlayerHit ? 46 : 42,
             OutlineSize = 10,
             Modulate = isPlayerHit ? new Color(1f, 0.24f, 0.24f, 1f) : new Color(1f, 0.54f, 0.16f, 1f),

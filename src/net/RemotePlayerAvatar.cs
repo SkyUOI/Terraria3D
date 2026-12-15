@@ -1,5 +1,6 @@
 using Godot;
 using Terraria3D;
+using Terraria3D.items;
 
 namespace Terraria3D.net;
 
@@ -16,10 +17,15 @@ public partial class RemotePlayerAvatar : Node3D
     private Vector3 _lastPosition;
     private float _targetYaw;
     private float _walkClock;
+    private int _lastFrame = -1;
     private Node3D? _model;
     private Label3D? _nameplate;
+    private Equipment? _equipment;
+    private CharacterStyle? _style;
+    private bool _hasAppearance;
 
     public Vector3 TargetPosition => _targetPosition;
+    public bool UsesHd2d => _hasAppearance && _model?.GetNodeOrNull<MeshInstance3D>("PlayerHd2dQuad") != null;
 
     public override void _Ready()
     {
@@ -68,6 +74,54 @@ public partial class RemotePlayerAvatar : Node3D
         if (_nameplate != null) _nameplate.Text = DisplayName;
     }
 
+    /// <summary>
+    /// Apply the host-relayed equipment/vanity/character-style payload so the remote avatar
+    /// renders the same vanilla HD-2D paper-doll layers as the local third-person player.
+    /// Payload layout: 6 equipment ids (armor 3 + vanity 3), hair style, then 7 color hexes.
+    /// </summary>
+    public void ApplyAppearancePayload(string payload)
+    {
+        if (string.IsNullOrWhiteSpace(payload)) return;
+        string[] parts = payload.Split('|');
+        if (parts.Length < 14) return;
+
+        static ItemStack MakeStack(string id) =>
+            string.IsNullOrWhiteSpace(id) ? ItemStack.Empty : new ItemStack(id, 1);
+
+        var eq = new Equipment
+        {
+            HeadArmor = MakeStack(parts[0]),
+            BodyArmor = MakeStack(parts[1]),
+            LegsArmor = MakeStack(parts[2]),
+        };
+        eq.VanityArmor[0] = MakeStack(parts[3]);
+        eq.VanityArmor[1] = MakeStack(parts[4]);
+        eq.VanityArmor[2] = MakeStack(parts[5]);
+
+        int.TryParse(parts[6], out int hairStyle);
+        static Color ParseColor(string hex, Color fallback)
+        {
+            if (string.IsNullOrWhiteSpace(hex)) return fallback;
+            try { return Color.FromHtml(hex); }
+            catch { return fallback; }
+        }
+        _style = new CharacterStyle(
+            HairStyle: Mathf.Clamp(hairStyle <= 0 ? 1 : hairStyle, 1, 162),
+            HairColor: ParseColor(parts[7], PlayerAppearance.DefaultHair),
+            EyeColor: ParseColor(parts[8], PlayerAppearance.DefaultEyePupil),
+            SkinColor: ParseColor(parts[9], PlayerAppearance.DefaultSkin),
+            ShirtColor: ParseColor(parts[10], PlayerAppearance.DefaultShirt),
+            UndershirtColor: ParseColor(parts[11], PlayerAppearance.DefaultUndershirt),
+            PantsColor: ParseColor(parts[12], PlayerAppearance.DefaultPants),
+            ShoesColor: ParseColor(parts[13], PlayerAppearance.DefaultShoes));
+        _equipment = eq;
+        _hasAppearance = true;
+        _lastFrame = -1;
+        if (_model != null)
+            PlayerAppearance.ApplyEquipment(_model, _equipment, 0, _style);
+        _lastFrame = 0;
+    }
+
     public override void _Process(double delta)
     {
         float dt = (float)delta;
@@ -86,6 +140,25 @@ public partial class RemotePlayerAvatar : Node3D
             else
             {
                 _model.Position = _model.Position.Lerp(Vector3.Zero, Mathf.Clamp(dt * 10f, 0f, 1f));
+            }
+
+            if (_hasAppearance && _equipment != null)
+            {
+                int frame = 0;
+                if (moving)
+                {
+                    _walkClock += dt * 4f;
+                    frame = PlayerAppearance.GetWalkFrame(_walkClock);
+                }
+                else
+                {
+                    _walkClock = 0f;
+                }
+                if (frame != _lastFrame)
+                {
+                    _lastFrame = frame;
+                    PlayerAppearance.ApplyEquipment(_model, _equipment, frame, _style);
+                }
             }
         }
         _lastPosition = GlobalPosition;

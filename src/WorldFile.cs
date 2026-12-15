@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using Godot;
+using Terraria3D.world;
 
 namespace Terraria3D;
 
@@ -75,6 +76,8 @@ public class WorldFile
         main.WorldRandom = rand;
         BiomeDetector.WorldEvil = string.IsNullOrEmpty(data.WorldEvil) ? "Corruption" : data.WorldEvil;
         BiomeDetector.SeedAll((int)data.Seed);
+        if (main.GetNodeOrNull<WorldProgress>("WorldProgress") == null)
+            main.AddChild(new WorldProgress { Name = "WorldProgress" });
     }
 
     public static void CreateWorld(

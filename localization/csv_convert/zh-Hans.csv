@@ -8959,6 +8959,20 @@ Main.Terraria3D.Chest.Crimson,猩红宝箱
 Main.Terraria3D.Chest.LootAll,全部拿取
 Main.Terraria3D.Chest.DepositAll,全部存入
 Main.Terraria3D.Chest.QuickStack,快速堆叠
+Main.Terraria3D.Buff.TimeSeconds,{0}秒
+Main.Terraria3D.Buff.TimeMinutes,{0}分
+Main.Terraria3D.Buff.TimeHours,{0}时{1}分
+Main.Terraria3D.Status.RainStarted,开始下雨了。
+Main.Terraria3D.Status.RainStopped,雨停了。
+Main.Terraria3D.Status.BloodMoonRising,血月正在升起……
+Main.Terraria3D.Status.BloodMoonEnded,血月结束了。
+Main.Terraria3D.Status.SlimeRainStarted,史莱姆雨开始降落！
+Main.Terraria3D.Status.SlimeRainEnded,史莱姆雨结束了。
+Main.Terraria3D.Status.BossAwakened,{0}已经苏醒！
+Main.Terraria3D.Status.BossDefeated,{0}已被击败！
+Main.Terraria3D.Status.InvasionStarted,{0}正在入侵！
+Main.Terraria3D.Status.InvasionDefeated,{0}已被击败！
+Main.Terraria3D.Status.Invasion.GoblinArmy,哥布林军队
 Main.Terraria3D.UI.Bestiary,怪物图鉴
 Main.Terraria3D.UI.Life,生命
 Main.Terraria3D.UI.ContactDamage,接触伤害
@@ -9042,6 +9056,8 @@ Main.Terraria3D.Settings.Controls.UseItem,鼠标左键   使用物品
 Main.Terraria3D.Settings.Controls.Talk,点击 NPC   对话
 Main.Terraria3D.Settings.Controls.OpenChest,E   打开宝箱
 Main.Terraria3D.Settings.Controls.QuickHeal,H   快速治疗
+Main.Terraria3D.Settings.Controls.QuickMana,Q   快速魔力
+Main.Terraria3D.Settings.Controls.QuickBuff,B   快速增益
 Main.Terraria3D.Settings.Controls.GrappleMount,G   抓钩 / R  坐骑
 Main.Terraria3D.Settings.Controls.Journey,J   旅途模式力量
 Main.Terraria3D.Settings.Controls.SwitchView,V   切换视角

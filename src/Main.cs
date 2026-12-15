@@ -100,6 +100,7 @@ public partial class Main : Node3D
     public MiningSystem MiningSystem { get; private set; } = null!;
     public FluidSystem FluidSystem { get; private set; } = null!;
     public WallSystem Walls { get; private set; } = null!;
+    public LightingSystem Lighting { get; private set; } = null!;
     public WorldEventManager WorldEvents { get; private set; } = null!;
     public WiringSystem Wiring { get; private set; } = null!;
     public FishingSystem Fishing { get; private set; } = null!;
@@ -157,6 +158,8 @@ public partial class Main : Node3D
         AddChild(FluidSystem);
         Walls = new WallSystem { Name = "WallSystem", MainScene = this };
         AddChild(Walls);
+        Lighting = new LightingSystem { Name = "LightingSystem", MainScene = this };
+        AddChild(Lighting);
         WorldEvents = new WorldEventManager { Name = "WorldEventManager", MainScene = this, Cycle = _cycle };
         AddChild(WorldEvents);
         Wiring = new WiringSystem { Name = "WiringSystem", MainScene = this };
@@ -200,6 +203,18 @@ public partial class Main : Node3D
         var tool = Terrain.GetVoxelTool();
         return tool == null ? 0 : (int)tool.GetVoxel(voxelPos);
     }
+
+    /// <summary>Base block ID of the voxel at a cell, including hammered shape variants.</summary>
+    public string GetVoxelBlockId(Vector3I voxelPos) => Blocks.Id(GetVoxelModel(voxelPos));
+
+    /// <summary>Hammer shape of the voxel at a cell (0=flat/full, 1=half, 2..5=slopes 1..4).</summary>
+    public int GetVoxelShape(Vector3I voxelPos) => Blocks.ShapeOf(GetVoxelModel(voxelPos));
+
+    /// <summary>Resolve a block ID to its base voxel model ID for tests and world systems.</summary>
+    public int GetBlockModel(string blockId) => Blocks.Model(blockId);
+
+    /// <summary>Item dropped when a block ID is broken (empty for decorative plants).</summary>
+    public string GetBlockDropItemId(string blockId) => Blocks.DropItemId(blockId) ?? string.Empty;
 
     public Vector3 StarterPondWorldCenter { get; private set; }
 

@@ -1,0 +1,498 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace Terraria3D.world;
+
+/// <summary>
+/// Voxel RGB lighting based on Terraria 1.4.8.5 <c>LightingEngine</c>/<c>TileLightScanner</c>:
+/// sunlight exposure and colored torch/lava light propagate through a local 3D grid using the
+/// vanilla air/solid decay (0.91 / 0.56) with per-channel maximum combining, then upload as a
+/// 3D texture (RGB local light, A sunlight) sampled by block_atlas.gdshader.
+/// </summary>
+public partial class LightingSystem : Node
+{
+    public const int GridX = 64;
+    public const int GridY = 48;
+    public const int GridZ = 64;
+    private const int CellCount = GridX * GridY * GridZ;
+
+    // Terraria/Graphics/Light/LightingEngine.cs: LightDecayThroughAir/Solid.
+    public const float AirDecay = 0.91f;
+    public const float SolidDecay = 0.56f;
+    private const float MinLight = 0.004f;
+    private const float LightEpsilon = 0.002f;
+
+    // Terraria/ID/TorchID.cs: TorchColor(TorchID.Torch) and TileLightScanner lava color.
+    public static readonly Color TorchLightColor = new(1f, 0.95f, 0.8f);
+    public static readonly Color LavaLightColor = new(0.55f, 0.33f, 0.11f);
+    public static readonly Color AmbientLightColor = new(0.035f, 0.042f, 0.06f);
+    private const float SunGain = 0.98f;
+
+    public Main MainScene { get; set; } = null!;
+
+    public int RebuildCount { get; private set; }
+    public double LastRebuildMs { get; private set; }
+    public bool HasLightVolume => _texture != null;
+    public Vector3I LightOrigin => _origin;
+
+    private DirectionalLight3D? _sun;
+    private VoxelBuffer _buffer = new();
+    private bool _bufferSized;
+    private ushort[] _models = new ushort[CellCount];
+    private byte[] _opaque = new byte[CellCount];
+    private readonly byte[] _opaqueLookup = new byte[512];
+    private readonly float[] _lr = new float[CellCount];
+    private readonly float[] _lg = new float[CellCount];
+    private readonly float[] _lb = new float[CellCount];
+    private readonly float[] _sunExposure = new float[CellCount];
+    private readonly byte[] _sliceBytes = new byte[GridX * GridY * 4];
+    private readonly Godot.Collections.Array<Image> _images = new();
+    private ImageTexture3D? _texture;
+
+    private Vector3I _origin;
+    private Vector3I _centerCell;
+    private bool _hasBuilt;
+    private bool _dirty = true;
+    private double _timer;
+    private int _lastEditCount = -1;
+    private int _lastFluidTick = -1;
+    private int _lastFluidCells = -1;
+    private int _lastFluidMixes = -1;
+    private string _lastHeldItem = string.Empty;
+    private int _lastTorchCount = -1;
+    private ulong _lastTorchHash;
+
+    private static int Index(int x, int y, int z) => (z * GridX + x) * GridY + y;
+
+    public override void _Ready()
+    {
+        base._Ready();
+        _sun = MainScene?.GetNodeOrNull<DirectionalLight3D>("DirectionalLight3D");
+        for (int i = 0; i < GridZ; i++)
+            _images.Add(Image.CreateEmpty(GridX, GridY, false, Image.Format.Rgba8));
+        _opaqueLookup[0] = 0;
+        for (int i = 1; i < _opaqueLookup.Length; i++) _opaqueLookup[i] = 2;
+        UpdateSkyUniforms();
+    }
+
+    public override void _Process(double delta)
+    {
+        base._Process(delta);
+        UpdateSkyUniforms();
+        if (MainScene?.Terrain == null || MainScene.Player == null) return;
+        _timer += delta;
+        if (!_hasBuilt)
+        {
+            if (_timer >= 0.3) RebuildNow();
+            return;
+        }
+        if (_timer < 0.12) return;
+        if (!NeedsRebuild()) return;
+        RebuildNow();
+    }
+
+    private void UpdateSkyUniforms()
+    {
+        Color sunColor = new(1f, 0.96f, 0.88f);
+        Vector3 sunDirection = new(0f, -1f, 0f);
+        if (_sun != null)
+        {
+            var c = _sun.LightColor;
+            float energy = Mathf.Min(1.05f, Mathf.Max(0f, _sun.LightEnergy) * SunGain);
+            sunColor = new Color(c.R * energy, c.G * energy, c.B * energy, 1f);
+            sunDirection = -_sun.GlobalBasis.Z.Normalized();
+        }
+        BlockPalette.SetSkyLight(sunColor, AmbientLightColor, sunDirection);
+    }
+
+    public void MarkDirty() => _dirty = true;
+
+    private bool NeedsRebuild()
+    {
+        if (_dirty) return true;
+        var terrain = MainScene.Terrain;
+        var player = MainScene.Player;
+        var local = terrain.ToLocal(player.GlobalPosition);
+        var cell = new Vector3I(Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
+        if (Math.Abs(cell.X - _centerCell.X) >= 6 || Math.Abs(cell.Y - _centerCell.Y) >= 6 || Math.Abs(cell.Z - _centerCell.Z) >= 6)
+            return true;
+        if ((MainScene.Persistence?.RecordedEditCount ?? 0) != _lastEditCount) return true;
+        var fluids = MainScene.FluidSystem;
+        if (fluids != null && (fluids.SimulationTickCount != _lastFluidTick ||
+            fluids.SimulationCellCount != _lastFluidCells || fluids.MixEvents != _lastFluidMixes)) return true;
+        string held = player.Inventory?.SelectedItem?.ItemId ?? string.Empty;
+        if (held != _lastHeldItem && (held == "Torch" || _lastHeldItem == "Torch")) return true;
+        GetTorchSignature(out int count, out ulong hash);
+        return count != _lastTorchCount || hash != _lastTorchHash;
+    }
+
+    private void GetTorchSignature(out int count, out ulong hash)
+    {
+        count = 0;
+        hash = 1469598103934665603UL;
+        if (!IsInsideTree()) return;
+        foreach (Node node in GetTree().GetNodesInGroup("placed_torch"))
+        {
+            if (node is not Node3D torch || !GodotObject.IsInstanceValid(torch)) continue;
+            count++;
+            Vector3 p = torch.GlobalPosition;
+            unchecked
+            {
+                hash ^= (ulong)Mathf.RoundToInt(p.X * 16f);
+                hash *= 1099511628211UL;
+                hash ^= (ulong)Mathf.RoundToInt(p.Y * 16f);
+                hash *= 1099511628211UL;
+                hash ^= (ulong)Mathf.RoundToInt(p.Z * 16f);
+                hash *= 1099511628211UL;
+            }
+        }
+    }
+
+    /// <summary>Force an immediate synchronous light grid rebuild (used by gameplay edits and tests).</summary>
+    public void RebuildNow()
+    {
+        if (MainScene?.Terrain == null || MainScene.Player == null) return;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+
+        var local = MainScene.Terrain.ToLocal(MainScene.Player.GlobalPosition);
+        _centerCell = new Vector3I(Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
+        _origin = new Vector3I(_centerCell.X - GridX / 2, _centerCell.Y - GridY / 2, _centerCell.Z - GridZ / 2);
+
+        LoadVoxels();
+        Array.Clear(_lr);
+        Array.Clear(_lg);
+        Array.Clear(_lb);
+        Array.Clear(_sunExposure);
+
+        SeedSunlight();
+        PropagateSunlight();
+        SeedLocalLights();
+        PropagateLocalLights();
+        UploadTexture();
+
+        _hasBuilt = true;
+        _dirty = false;
+        _timer = 0;
+        RebuildCount++;
+        SnapshotSignatures();
+        LastRebuildMs = sw.Elapsed.TotalMilliseconds;
+    }
+
+    private void SnapshotSignatures()
+    {
+        _lastEditCount = MainScene.Persistence?.RecordedEditCount ?? 0;
+        var fluids = MainScene.FluidSystem;
+        if (fluids != null)
+        {
+            _lastFluidTick = fluids.SimulationTickCount;
+            _lastFluidCells = fluids.SimulationCellCount;
+            _lastFluidMixes = fluids.MixEvents;
+        }
+        _lastHeldItem = MainScene.Player?.Inventory?.SelectedItem?.ItemId ?? string.Empty;
+        GetTorchSignature(out _lastTorchCount, out _lastTorchHash);
+    }
+
+    private void LoadVoxels()
+    {
+        using var tool = MainScene.Terrain.GetVoxelTool();
+        if (tool == null) return;
+        if (!_bufferSized)
+        {
+            _buffer.Create(GridX, GridY, GridZ);
+            _bufferSized = true;
+        }
+        tool.Copy(_origin, _buffer, 1 << (int)VoxelBuffer.ChannelId.ChannelType, false);
+        byte[] raw = _buffer.GetChannelAsByteArray(VoxelBuffer.ChannelId.ChannelType);
+        Array.Clear(_models);
+        if (_buffer.GetChannelDepth((uint)VoxelBuffer.ChannelId.ChannelType) == VoxelBuffer.Depth.Depth16Bit)
+        {
+            if (raw.Length >= _models.Length * 2)
+                Buffer.BlockCopy(raw, 0, _models, 0, _models.Length * 2);
+        }
+        else
+        {
+            int n = Math.Min(raw.Length, _models.Length);
+            for (int i = 0; i < n; i++) _models[i] = raw[i];
+        }
+
+        for (int i = 0; i < CellCount; i++)
+        {
+            int model = _models[i];
+            byte opaque;
+            if (model >= 0 && model < _opaqueLookup.Length)
+            {
+                opaque = _opaqueLookup[model];
+                if (opaque == 2)
+                {
+                    opaque = (byte)(Blocks.IsSolidModel(model) ? 1 : 0);
+                    _opaqueLookup[model] = opaque;
+                }
+            }
+            else
+            {
+                opaque = (byte)(Blocks.IsSolidModel(model) ? 1 : 0);
+            }
+            _opaque[i] = opaque;
+        }
+    }
+
+    private void SeedSunlight()
+    {
+        int topY = _origin.Y + GridY - 1;
+        for (int z = 0; z < GridZ; z++)
+        {
+            int worldZ = _origin.Z + z;
+            for (int x = 0; x < GridX; x++)
+            {
+                int worldX = _origin.X + x;
+                int surface = BiomeDetector.GetSurfaceHeight(worldX, worldZ);
+                if (topY < surface) continue;
+                bool openSky = true;
+                for (int y = GridY - 1; y >= 0; y--)
+                {
+                    if (!openSky) break;
+                    int idx = Index(x, y, z);
+                    if (_opaque[idx] != 0)
+                    {
+                        openSky = false;
+                        break;
+                    }
+                    if (_sunExposure[idx] < 1f) _sunExposure[idx] = 1f;
+                }
+            }
+        }
+    }
+
+    private void PropagateSunlight()
+    {
+        var queue = new PriorityQueue<int, float>();
+        for (int i = 0; i < CellCount; i++)
+            if (_sunExposure[i] > 0f) queue.Enqueue(i, -_sunExposure[i]);
+        const int ZStride = GridX * GridY;
+        while (queue.TryDequeue(out int idx, out float neg))
+        {
+            float current = _sunExposure[idx];
+            if (current <= MinLight) continue;
+            if (-neg < current - LightEpsilon) continue;
+            float decay = _opaque[idx] != 0 ? SolidDecay : AirDecay;
+            float candidate = current * decay;
+            if (candidate <= MinLight) continue;
+
+            int y = idx % GridY;
+            int xz = idx / GridY;
+            int x = xz % GridX;
+            int z = xz / GridX;
+            if (x > 0) RelaxSun(idx - GridY, candidate, queue);
+            if (x < GridX - 1) RelaxSun(idx + GridY, candidate, queue);
+            if (y > 0) RelaxSun(idx - 1, candidate, queue);
+            if (y < GridY - 1) RelaxSun(idx + 1, candidate, queue);
+            if (z > 0) RelaxSun(idx - ZStride, candidate, queue);
+            if (z < GridZ - 1) RelaxSun(idx + ZStride, candidate, queue);
+        }
+    }
+
+    private void RelaxSun(int idx, float candidate, PriorityQueue<int, float> queue)
+    {
+        if (candidate <= _sunExposure[idx] + LightEpsilon) return;
+        _sunExposure[idx] = candidate;
+        queue.Enqueue(idx, -candidate);
+    }
+
+    private void SeedLocalLights()
+    {
+        var terrain = MainScene.Terrain;
+        var tree = GetTree();
+        if (tree != null)
+        {
+            foreach (Node node in tree.GetNodesInGroup("placed_torch"))
+            {
+                if (node is not Node3D torch || !GodotObject.IsInstanceValid(torch)) continue;
+                Vector3 local = terrain.ToLocal(torch.GlobalPosition);
+                AddLocalEmitter(new Vector3I(
+                    Mathf.FloorToInt(local.X + 0.01f),
+                    Mathf.FloorToInt(local.Y + 0.05f),
+                    Mathf.FloorToInt(local.Z + 0.01f)), TorchLightColor);
+            }
+        }
+
+        var player = MainScene.Player;
+        if (player?.Inventory?.SelectedItem?.ItemId == "Torch")
+        {
+            Vector3 local = terrain.ToLocal(player.GlobalPosition) + new Vector3(0f, 1.0f, 0f);
+            AddLocalEmitter(new Vector3I(Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z)), TorchLightColor);
+        }
+
+        var fluids = MainScene.FluidSystem;
+        if (fluids != null)
+        {
+            foreach (var (cell, type, _) in fluids.ExportSimulationCells())
+                if (type == (int)FluidType.Lava)
+                    AddLocalEmitter(cell, LavaLightColor);
+
+            foreach (FluidSystem.FluidVolume volume in fluids.Volumes)
+            {
+                if (volume.Type != FluidType.Lava) continue;
+                Vector3 localMin = terrain.ToLocal(volume.Bounds.Position);
+                Vector3 localMax = terrain.ToLocal(volume.Bounds.Position + volume.Bounds.Size);
+                int minX = Mathf.Max(0, Mathf.FloorToInt(localMin.X) - _origin.X);
+                int maxX = Mathf.Min(GridX - 1, Mathf.CeilToInt(localMax.X) - 1 - _origin.X);
+                int minY = Mathf.Max(0, Mathf.FloorToInt(localMin.Y) - _origin.Y);
+                int maxY = Mathf.Min(GridY - 1, Mathf.CeilToInt(localMax.Y) - 1 - _origin.Y);
+                int minZ = Mathf.Max(0, Mathf.FloorToInt(localMin.Z) - _origin.Z);
+                int maxZ = Mathf.Min(GridZ - 1, Mathf.CeilToInt(localMax.Z) - 1 - _origin.Z);
+                if (minX > maxX || minY > maxY || minZ > maxZ) continue;
+                for (int z = minZ; z <= maxZ; z++)
+                for (int y = minY; y <= maxY; y++)
+                for (int x = minX; x <= maxX; x++)
+                {
+                    int idx = Index(x, y, z);
+                    if (_opaque[idx] == 0)
+                        AddLocalEmitter(new Vector3I(_origin.X + x, _origin.Y + y, _origin.Z + z), LavaLightColor);
+                }
+            }
+        }
+
+        // Underworld global lava sea (FluidSystem.GetFluidAt: world Y < -85).
+        for (int gy = 0; gy < GridY; gy++)
+        {
+            float worldY = (_origin.Y + gy + 0.5f) * Constants.BlockSize;
+            if (worldY >= -85f) continue;
+            for (int z = 0; z < GridZ; z++)
+            for (int x = 0; x < GridX; x++)
+            {
+                if (_opaque[Index(x, gy, z)] == 0)
+                    AddLocalEmitter(new Vector3I(_origin.X + x, _origin.Y + gy, _origin.Z + z), LavaLightColor);
+            }
+        }
+    }
+
+    private void AddLocalEmitter(Vector3I localCell, Color color)
+    {
+        int x = localCell.X - _origin.X;
+        int y = localCell.Y - _origin.Y;
+        int z = localCell.Z - _origin.Z;
+        if (x < 0 || x >= GridX || y < 0 || y >= GridY || z < 0 || z >= GridZ) return;
+        int idx = Index(x, y, z);
+        bool changed = false;
+        if (color.R > _lr[idx]) { _lr[idx] = color.R; changed = true; }
+        if (color.G > _lg[idx]) { _lg[idx] = color.G; changed = true; }
+        if (color.B > _lb[idx]) { _lb[idx] = color.B; changed = true; }
+        _ = changed;
+    }
+
+    private void PropagateLocalLights()
+    {
+        var queue = new PriorityQueue<int, float>();
+        for (int i = 0; i < CellCount; i++)
+        {
+            float max = Math.Max(_lr[i], Math.Max(_lg[i], _lb[i]));
+            if (max > MinLight) queue.Enqueue(i, -max);
+        }
+        const int ZStride = GridX * GridY;
+        while (queue.TryDequeue(out int idx, out float neg))
+        {
+            float cr = _lr[idx], cg = _lg[idx], cb = _lb[idx];
+            float currentMax = Math.Max(cr, Math.Max(cg, cb));
+            if (currentMax <= MinLight) continue;
+            if (-neg < currentMax - LightEpsilon) continue;
+            float decay = _opaque[idx] != 0 ? SolidDecay : AirDecay;
+            float nr = cr * decay, ng = cg * decay, nb = cb * decay;
+            if (Math.Max(nr, Math.Max(ng, nb)) <= MinLight) continue;
+
+            int y = idx % GridY;
+            int xz = idx / GridY;
+            int x = xz % GridX;
+            int z = xz / GridX;
+            if (x > 0) RelaxLocal(idx - GridY, nr, ng, nb, queue);
+            if (x < GridX - 1) RelaxLocal(idx + GridY, nr, ng, nb, queue);
+            if (y > 0) RelaxLocal(idx - 1, nr, ng, nb, queue);
+            if (y < GridY - 1) RelaxLocal(idx + 1, nr, ng, nb, queue);
+            if (z > 0) RelaxLocal(idx - ZStride, nr, ng, nb, queue);
+            if (z < GridZ - 1) RelaxLocal(idx + ZStride, nr, ng, nb, queue);
+        }
+    }
+
+    private void RelaxLocal(int idx, float nr, float ng, float nb, PriorityQueue<int, float> queue)
+    {
+        bool changed = false;
+        if (nr > _lr[idx] + (nr > LightEpsilon ? LightEpsilon : 0f))
+        {
+            _lr[idx] = nr;
+            changed = true;
+        }
+        if (ng > _lg[idx] + (ng > LightEpsilon ? LightEpsilon : 0f))
+        {
+            _lg[idx] = ng;
+            changed = true;
+        }
+        if (nb > _lb[idx] + (nb > LightEpsilon ? LightEpsilon : 0f))
+        {
+            _lb[idx] = nb;
+            changed = true;
+        }
+        if (!changed) return;
+        float max = Math.Max(_lr[idx], Math.Max(_lg[idx], _lb[idx]));
+        queue.Enqueue(idx, -max);
+    }
+
+    private void UploadTexture()
+    {
+        for (int z = 0; z < GridZ; z++)
+        {
+            for (int y = 0; y < GridY; y++)
+            {
+                for (int x = 0; x < GridX; x++)
+                {
+                    int idx = Index(x, y, z);
+                    int edge = Math.Min(Math.Min(x, GridX - 1 - x), Math.Min(y, GridY - 1 - y));
+                    edge = Math.Min(edge, Math.Min(z, GridZ - 1 - z));
+                    float fade = Mathf.Clamp(edge / 4f, 0f, 1f);
+                    fade = fade * fade * (3f - 2f * fade);
+                    int off = (y * GridX + x) * 4;
+                    _sliceBytes[off] = (byte)Mathf.Clamp(Mathf.RoundToInt(_lr[idx] * fade * 255f), 0, 255);
+                    _sliceBytes[off + 1] = (byte)Mathf.Clamp(Mathf.RoundToInt(_lg[idx] * fade * 255f), 0, 255);
+                    _sliceBytes[off + 2] = (byte)Mathf.Clamp(Mathf.RoundToInt(_lb[idx] * fade * 255f), 0, 255);
+                    _sliceBytes[off + 3] = (byte)Mathf.Clamp(Mathf.RoundToInt(_sunExposure[idx] * 255f), 0, 255);
+                }
+            }
+            _images[z].SetData(GridX, GridY, false, Image.Format.Rgba8, _sliceBytes);
+        }
+        if (_texture == null)
+        {
+            _texture = new ImageTexture3D();
+            _texture.Create(Image.Format.Rgba8, GridX, GridY, GridZ, false, _images);
+        }
+        else
+        {
+            _texture.Update(_images);
+        }
+        BlockPalette.SetLightVolume(_texture, new Vector3(_origin.X, _origin.Y, _origin.Z), new Vector3(GridX, GridY, GridZ));
+    }
+
+    private bool TryIndex(Vector3I cell, out int idx)
+    {
+        idx = 0;
+        if (!_hasBuilt) return false;
+        int x = cell.X - _origin.X;
+        int y = cell.Y - _origin.Y;
+        int z = cell.Z - _origin.Z;
+        if (x < 0 || x >= GridX || y < 0 || y >= GridY || z < 0 || z >= GridZ) return false;
+        idx = Index(x, y, z);
+        return true;
+    }
+
+    public bool IsCellInsideLightGrid(Vector3I cell) => TryIndex(cell, out _);
+
+    public Color GetLocalLightAtCell(Vector3I cell)
+    {
+        if (!TryIndex(cell, out int idx)) return Colors.Black;
+        return new Color(_lr[idx], _lg[idx], _lb[idx], 1f);
+    }
+
+    public float GetSunlightAtCell(Vector3I cell)
+    {
+        if (!TryIndex(cell, out int idx)) return 0f;
+        return _sunExposure[idx];
+    }
+}

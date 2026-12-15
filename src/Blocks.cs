@@ -31,7 +31,9 @@ public static class Blocks
     private static System.Collections.Generic.IReadOnlyDictionary<string, BlockInfo>? _registry;
 
     private static FrozenDictionary<string, int> _models = FrozenDictionary<string, int>.Empty;
+    private static FrozenDictionary<(string Id, int Shape), int> _shapeModels = FrozenDictionary<(string, int), int>.Empty;
     private static FrozenDictionary<int, string> _ids = FrozenDictionary<int, string>.Empty;
+    private static FrozenDictionary<int, int> _modelShapes = FrozenDictionary<int, int>.Empty;
 
     /// <summary>
     /// Set by <see cref="modding.ModLoader"/> after mod loading.
@@ -43,17 +45,31 @@ public static class Blocks
         // Read Godot resources on the main thread, before the generator workers start.
         BlockPalette.Install(Library);
         var models = new Dictionary<string, int>();
+        var shapeModels = new Dictionary<(string Id, int Shape), int>();
         var ids = new Dictionary<int, string>();
+        var modelShapes = new Dictionary<int, int>();
         foreach (var id in registry.Keys)
         {
-            int model = Library.GetModelIndexFromResourceName(id.ToLowerInvariant());
+            string resourceName = id.ToLowerInvariant();
+            int model = Library.GetModelIndexFromResourceName(resourceName);
             if (model < 0) continue;
             models[id] = model;
             ids[model] = id;
+            if (!BlockPalette.SupportsShaping(id)) continue;
+            for (int shape = 1; shape <= 5; shape++)
+            {
+                int shaped = Library.GetModelIndexFromResourceName(resourceName + BlockPalette.ShapeSuffix(shape));
+                if (shaped < 0) continue;
+                shapeModels[(id, shape)] = shaped;
+                ids[shaped] = id;
+                modelShapes[shaped] = shape;
+            }
         }
         _registry = registry;
         _models = models.ToFrozenDictionary();
+        _shapeModels = shapeModels.ToFrozenDictionary();
         _ids = ids.ToFrozenDictionary();
+        _modelShapes = modelShapes.ToFrozenDictionary();
     }
 
     static Blocks()
@@ -64,7 +80,28 @@ public static class Blocks
     /// <summary>Get the voxel model index for a block ID.</summary>
     public static int Model(string id) => _models.GetValueOrDefault(id, 0);
 
+    /// <summary>Get the voxel model index for a block ID and hammer shape (0 = full cube).</summary>
+    public static int Model(string id, int shape) =>
+        shape <= 0 ? Model(id) : _shapeModels.GetValueOrDefault((id, shape), 0);
+
+    /// <summary>Base block ID for a full or shaped voxel model.</summary>
     public static string Id(int model) => _ids.GetValueOrDefault(model, "Air");
+
+    /// <summary>Hammer shape of a voxel model (0 = full cube, 1 = half, 2..5 = slopes 1..4).</summary>
+    public static int ShapeOf(int model) => _modelShapes.GetValueOrDefault(model, 0);
+
+    public static bool IsSolidModel(int model) =>
+        model != 0 && _ids.TryGetValue(model, out string? id) && Info(id).IsSolid;
+
+    /// <summary>Whether a voxel model is a hammerable Terraria platform.</summary>
+    public static bool IsPlatformModel(int model) => Id(model) == "WoodPlatform";
+
+    /// <summary>Whether a voxel model is a decorative wild plant cut by tools/placement.</summary>
+    public static bool IsCuttableModel(int model)
+    {
+        string id = Id(model);
+        return BlockPalette.IsCutoutPlant(id);
+    }
 
     /// <summary>Get gameplay metadata for a block ID.</summary>
     public static BlockInfo Info(string id)
@@ -98,6 +135,13 @@ public static class Blocks
         "Obsidian" => "Obsidian",
         "HoneyBlock" => "HoneyBlock",
         "CrispyHoneyBlock" => "CrispyHoneyBlock",
+        "WoodPlatform" => "WoodPlatform",
+        "Pearlstone" => "StoneBlock",
+        "Pearlsand" => "SandBlock",
+        "HallowedGrass" => "DirtBlock",
+        "CorruptGrass" => "DirtBlock",
+        "CrimsonGrass" => "DirtBlock",
+        "ShimmerBlock" => "StoneBlock",
         _ => null
     };
 
@@ -117,6 +161,7 @@ public static class Blocks
         "Obsidian" => "Obsidian",
         "HoneyBlock" => "HoneyBlock",
         "CrispyHoneyBlock" => "CrispyHoneyBlock",
+        "WoodPlatform" => "WoodPlatform",
         _ => null
     };
 }

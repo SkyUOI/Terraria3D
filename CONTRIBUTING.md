@@ -75,7 +75,7 @@ New-Item -ItemType SymbolicLink -Path .\vanilla-source -Target C:\path\to\tModLo
    - Never hand-edit `.tscn` files—edit and save scenes inside the Godot editor (or via Godot AI MCP).
    - Zero hardcoded user-visible strings: add both `en-US` and `zh-Hans` keys through the localization pipeline, reusing vanilla keys first.
    - Keep existing item IDs, `BlockPalette` voxel indices (append-only), and `.plr` / `.wld` / chunk save formats backward-compatible.
-4. **Add regression tests:** Add or extend tests in `tests/` for every new mechanic or bug fix. Tests must use an isolated temporary `XDG_DATA_HOME` and never touch real user saves.
+4. **Add regression tests:** Add new C# `[TestSuite]` or GDScript `GdUnitTestSuite` tests under `tests/gdunit/` for every new mechanic or bug fix. The test runner automatically isolates user data per OS (`XDG_DATA_HOME` on Linux, `APPDATA` on Windows, `HOME` on macOS) and never touches real player saves.
 
 ---
 
@@ -93,8 +93,26 @@ typos
 # Clean C# build (0 warnings, 0 errors)
 dotnet build --nologo
 
-# Full Linux integration & regression suite
-bash scripts/test_project.sh
+# Full cross-platform regression suite (Python unit tests + C# build + gdUnit4 C#/GDScript suites)
+python specified_godot.py test
+```
+
+### Running Targeted `gdUnit4` Tests
+
+`python specified_godot.py test` works on Linux, Windows, and macOS using the pinned engine binary and generates XML/HTML reports under `reports/`:
+
+```bash
+# Run a single gdUnit4 suite (skipping Python tests and C# rebuild)
+python specified_godot.py test --no-python --no-build --test-path tests/gdunit/test_wall.gd
+
+# Run multiple specific suites
+python specified_godot.py test --test-path tests/ChunkTest.cs --test-path tests/gdunit/test_i18n.gd
+
+# Run with a real window instead of --headless (useful for UI/input debugging)
+python specified_godot.py test --headed --test-path tests/gdunit/test_i18n.gd
+
+# Stop on the first failure
+python specified_godot.py test --fail-fast
 ```
 
 For any UI, rendering, shader, terrain, or 3D model change, also capture and inspect rendered screenshots (e.g., `bash .godot/continuation/capture-game.sh <out_dir> <test_script> <WxH>`) across reference, widescreen (`1536×900` / `1280×720`), and narrow (`1024×768`) viewports, and attach before/after screenshots to your PR.
@@ -103,6 +121,6 @@ For any UI, rendering, shader, terrain, or 3D model change, also capture and ins
 - [ ] References vanilla 1.4.8.5 behavior from `vanilla-source/` (or explicitly notes temporary approximations)
 - [ ] Zero hardcoded user-visible text (`en-US` and `zh-Hans` localized)
 - [ ] `dotnet build --nologo` passes with 0 warnings and 0 errors
-- [ ] `python scripts/pre-commit.py`, `typos`, and `bash scripts/test_project.sh` pass
+- [ ] `python scripts/pre-commit.py`, `typos`, and `python specified_godot.py test` pass
 - [ ] Before/after rendered screenshots included for visual/UI/model changes
 - [ ] No files from `vanilla-source/`, original game assets, or personal saves staged in git

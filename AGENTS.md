@@ -66,11 +66,11 @@ python specified_godot.py import           # Re-import after adding/changing ass
 python specified_godot.py run              # Launch Godot editor
 python scripts/pre-commit.py               # dotnet format + ruff format
 typos                                      # Spell-check (CI gate)
-bash scripts/test_project.sh               # Full Linux regression suite
+python specified_godot.py test             # Full cross-platform regression suite (Python + build + gdUnit4)
 ```
 
 ### Verification Gates
 
-1. **Automated tests:** Run `bash scripts/test_project.sh` (uses an isolated disposable `XDG_DATA_HOME`—never write to real player saves). Add reproducible regression tests in `tests/` for every new mechanic. Inspect logs for script, shader, or resource-load errors and exit ObjectDB/resource leaks.
+1. **Automated tests:** Run `python specified_godot.py test` (uses a cross-platform isolated disposable user-data directory—never write to real player saves). Add reproducible `gdUnit4` regression tests in `tests/gdunit/` for every new mechanic. Inspect logs for script, shader, or resource-load errors and exit ObjectDB/resource leaks.
 2. **Rendered visual inspection:** Any UI, lighting, shader, terrain, or model change **must** be verified in a rendered Godot window (e.g., `bash .godot/continuation/capture-game.sh <out_dir> <test_script> <WxH>`), checking before/after screenshots, widget bounds, and real interactions across reference, widescreen, and narrow viewports. Passing `dotnet build` or headless tests alone does not validate visuals.
 3. **Honest delivery:** List exact changes, verification commands/results, viewable screenshot paths, notable deviations from vanilla 1.4.8.5, and untested gaps. Claim completion only for what was actually executed and verified.

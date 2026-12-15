@@ -77,7 +77,8 @@ func run() -> void:
 		quit(1)
 		return
 
-	var core_pos: Vector3 = player.global_position + Vector3(0.0, 2.2, -10.5)
+	# Stage the fight high above the forest canopy so trees do not occlude the parts.
+	var core_pos: Vector3 = player.global_position + Vector3(0.0, 22.0, -10.5)
 	ml.TeleportWithParts(core_pos)
 	ml.set_physics_process(false)
 	ml.velocity = Vector3.ZERO
@@ -101,24 +102,39 @@ func run() -> void:
 		for part in parts_of(kind):
 			part.TakeDamage(999999, Vector3.ZERO, 0.0, 0)
 	await process_frame
-	await physics_frame
 	var eyes := parts_of("MoonLordTrueEye")
+	for eye in eyes:
+		eye.set_physics_process(false)
+	# Let Entity._PhysicsProcess clear the 0.14s hit tint while the downed parts settle.
+	for kind in ["MoonLordHead", "MoonLordHandLeft", "MoonLordHandRight"]:
+		for part in parts_of(kind):
+			part.set_physics_process(true)
+	for _i in range(12):
+		await physics_frame
+	for kind in ["MoonLordHead", "MoonLordHandLeft", "MoonLordHandRight"]:
+		for part in parts_of(kind):
+			part.set_physics_process(false)
+	for part in parts_of("MoonLordHead"):
+		part.global_position = core_pos + Vector3(0.0, 4.95, 0.0)
+	for part in parts_of("MoonLordHandLeft"):
+		part.global_position = core_pos + Vector3(-4.9, 1.05, 0.0)
+	for part in parts_of("MoonLordHandRight"):
+		part.global_position = core_pos + Vector3(4.9, 1.05, 0.0)
 	var eye_offsets := [
-		Vector3(-4.2, 2.9, 2.6),
-		Vector3(4.2, 2.9, 2.6),
-		Vector3(0.0, 0.9, 3.4),
+		Vector3(-6.2, 4.3, 1.8),
+		Vector3(6.2, 4.3, 1.8),
+		Vector3(0.0, -3.5, 3.0),
 	]
 	for i in eyes.size():
-		eyes[i].set_physics_process(false)
 		eyes[i].global_position = core_pos + eye_offsets[i % eye_offsets.size()]
 
-	cam.global_position = core_pos + Vector3(0.0, 3.4, 19.5)
-	cam.look_at(core_pos + Vector3(0.0, 2.2, 0.0), Vector3.UP)
+	cam.global_position = core_pos + Vector3(0.0, 3.0, 22.0)
+	cam.look_at(core_pos + Vector3(0.0, 1.6, 0.0), Vector3.UP)
 	await shot("02_moon_lord_core_exposed")
 
-	cam.global_position = core_pos + Vector3(1.8, 2.7, 8.8)
-	cam.look_at(core_pos + Vector3(0.0, 2.2, 1.2), Vector3.UP)
-	await shot("03_moon_lord_true_eyes")
+	cam.global_position = core_pos + Vector3(0.4, 3.0, 18.8)
+	cam.look_at(core_pos + Vector3(0.0, 2.1, 0.5), Vector3.UP)
+	await shot("03_moon_lord_closeup")
 
 	print("Moon Lord showcase complete.")
 	world.queue_free()

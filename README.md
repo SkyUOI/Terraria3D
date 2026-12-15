@@ -55,7 +55,7 @@ python specified_godot.py run
 
 ```bash
 # Run full Linux regression suite (isolated temporary XDG_DATA_HOME)
-bash scripts/test_project.sh
+python specified_godot.py test
 
 # Format C# and Python files
 python scripts/pre-commit.py

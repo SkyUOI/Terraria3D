@@ -375,3 +375,48 @@ class EngineManagerTest(unittest.TestCase):
         ):
             self.assertFalse(manager.ensure_accesskit(self.target))
         self.assertIn("AccessKit", err.getvalue())
+
+    def test_build_isolated_user_env_is_cross_platform(self):
+        fake_bin = self.target / "bin/godot.fake"
+        fake_bin.parent.mkdir(parents=True, exist_ok=True)
+        fake_bin.write_text("")
+
+        for plat, env_key, expected_rel in (
+            ("linuxbsd", "XDG_DATA_HOME", Path("godot/app_userdata/Terraria3D/Worlds/Test.wld")),
+            ("windows", "APPDATA", Path("Godot/app_userdata/Terraria3D/Worlds/Test.wld")),
+            (
+                "macos",
+                "HOME",
+                Path("Library/Application Support/Godot/app_userdata/Terraria3D/Worlds/Test.wld"),
+            ),
+        ):
+            tmp = self.root / f"iso_{plat}"
+            env, userdata = manager.build_isolated_user_env(tmp, plat, fake_bin, base_env={})
+            self.assertEqual(env[env_key], str(tmp))
+            self.assertEqual(env["GODOT_BIN"], str(fake_bin.resolve()))
+            self.assertTrue((tmp / expected_rel).exists())
+            self.assertEqual(userdata / "Worlds/Test.wld", tmp / expected_rel)
+
+    def test_build_gdunit_command_flags(self):
+        fake_bin = self.target / "bin/godot.fake"
+        cmd = manager.build_gdunit_command(
+            fake_bin,
+            ["tests/gdunit", "tests/ChunkTest.cs"],
+            headless=True,
+            fail_fast=False,
+        )
+        self.assertIn("--headless", cmd)
+        self.assertIn("--ignoreHeadlessMode", cmd)
+        self.assertIn("-c", cmd)
+        self.assertIn("res://addons/gdUnit4/bin/GdUnitCmdTool.gd", cmd)
+        self.assertEqual(cmd.count("-a"), 2)
+
+        headed_cmd = manager.build_gdunit_command(
+            fake_bin,
+            ["tests/gdunit"],
+            headless=False,
+            fail_fast=True,
+        )
+        self.assertNotIn("--headless", headed_cmd)
+        self.assertNotIn("--ignoreHeadlessMode", headed_cmd)
+        self.assertNotIn("-c", headed_cmd)

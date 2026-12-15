@@ -24,6 +24,7 @@ Commands:
     templates Compile custom export templates (debug/release) and install them
     import    Import project assets in a headless editor
     run       Launch the compiled Godot editor
+    test      Run gdUnit4 test suites in an isolated user-data environment
     clean     Remove build artifacts (forces full recompile next time)
     lock      Write current HEAD hashes of both repos to the lock file
 
@@ -52,6 +53,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -913,6 +915,136 @@ def run_editor(
 
 
 # ---------------------------------------------------------------------------
+# Test (gdUnit4)
+# ---------------------------------------------------------------------------
+
+DEFAULT_GDUNIT_PATHS = ("tests/gdunit", "tests/ChunkTest.cs")
+DEFAULT_TEST_WORLD_JSON = '{"WorldName":"Test","Seed":2111255746}\n'
+GDUNIT_CMD_TOOL = "res://addons/gdUnit4/bin/GdUnitCmdTool.gd"
+
+
+def build_isolated_user_env(
+    temp_root: Path,
+    platform_name: str,
+    editor_bin: Path,
+    base_env: dict[str, str] | None = None,
+) -> tuple[dict[str, str], Path]:
+    """Create a cross-platform isolated Godot user-data env and seeded Test.wld."""
+    env = dict(os.environ if base_env is None else base_env)
+    env["GODOT_BIN"] = str(editor_bin.resolve())
+    env.setdefault("DOTNET_ROLL_FORWARD", "Major")
+
+    if platform_name == "windows":
+        env["APPDATA"] = str(temp_root)
+        userdata = temp_root / "Godot" / "app_userdata" / "Terraria3D"
+    elif platform_name == "macos":
+        env["HOME"] = str(temp_root)
+        userdata = (
+            temp_root
+            / "Library"
+            / "Application Support"
+            / "Godot"
+            / "app_userdata"
+            / "Terraria3D"
+        )
+    else:
+        env["XDG_DATA_HOME"] = str(temp_root)
+        userdata = temp_root / "godot" / "app_userdata" / "Terraria3D"
+
+    worlds_dir = userdata / "Worlds"
+    worlds_dir.mkdir(parents=True, exist_ok=True)
+    (worlds_dir / "Test.wld").write_text(DEFAULT_TEST_WORLD_JSON, encoding="utf-8")
+    return env, userdata
+
+
+def build_gdunit_command(
+    editor_bin: Path,
+    test_paths: list[str],
+    *,
+    headless: bool = True,
+    fail_fast: bool = False,
+    project_root: Path = PROJECT_ROOT,
+) -> list[str]:
+    """Build the cross-platform gdUnit4 CLI command."""
+    cmd = [str(editor_bin.resolve())]
+    if headless:
+        cmd.append("--headless")
+    cmd.extend(["--max-fps", "60", "--path", str(project_root), "-s", GDUNIT_CMD_TOOL])
+    for path in test_paths:
+        cmd.extend(["-a", path])
+    if not fail_fast:
+        cmd.append("-c")
+    if headless:
+        cmd.append("--ignoreHeadlessMode")
+    return cmd
+
+
+def run_gdunit_tests(
+    target: Path,
+    platform: PlatformConfig,
+    test_paths: list[str] | None = None,
+    *,
+    headless: bool = True,
+    build: bool = True,
+    run_python: bool = True,
+    fail_fast: bool = False,
+    timeout: int = 900,
+) -> None:
+    """Build C# (optional), run Python unit tests (optional), and run gdUnit4 suites."""
+    env_bin = os.environ.get("GODOT_BIN")
+    editor_bin = Path(env_bin) if env_bin else (target / platform.editor_binary)
+    if not editor_bin.exists():
+        print(
+            f"{Style.error('Error:')} editor binary not found at {editor_bin}. "
+            f"Run 'setup' or 'compile' first (or set GODOT_BIN).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    if run_python:
+        run(
+            [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"],
+            cwd=PROJECT_ROOT,
+        )
+
+    if build:
+        check_dependency(
+            "dotnet", "Install .NET SDK: https://dotnet.microsoft.com/download"
+        )
+        run(["dotnet", "build", "--nologo"], cwd=PROJECT_ROOT)
+
+    paths = test_paths if test_paths else list(DEFAULT_GDUNIT_PATHS)
+    cmd = build_gdunit_command(
+        editor_bin,
+        paths,
+        headless=headless,
+        fail_fast=fail_fast,
+    )
+
+    with tempfile.TemporaryDirectory(prefix="terraria3d_gdunit_") as tmp:
+        env, _ = build_isolated_user_env(
+            Path(tmp), platform.scons_platform, editor_bin
+        )
+        print(f"  Running gdUnit4 ({', '.join(paths)}) ...")
+        try:
+            proc = subprocess.run(
+                cmd,
+                cwd=PROJECT_ROOT,
+                env=env,
+                timeout=timeout,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            print(
+                f"{Style.error('Error:')} gdUnit4 test run timed out after {timeout}s.",
+                file=sys.stderr,
+            )
+            sys.exit(124)
+        if proc.returncode != 0:
+            sys.exit(proc.returncode)
+
+
+# ---------------------------------------------------------------------------
 # VSCode settings
 # ---------------------------------------------------------------------------
 
@@ -975,6 +1107,7 @@ def build_parser() -> argparse.ArgumentParser:
             "templates",
             "import",
             "run",
+            "test",
             "clean",
             "lock",
         ],
@@ -1037,6 +1170,42 @@ def build_parser() -> argparse.ArgumentParser:
         default="HEAD",
         help="Voxel tag, branch or commit for update (default: HEAD)",
     )
+    parser.add_argument(
+        "--test-path",
+        action="append",
+        default=None,
+        help="gdUnit4 test file or directory to run (repeatable; default: tests/gdunit + tests/ChunkTest.cs)",
+    )
+    parser.add_argument(
+        "--headed",
+        action="store_true",
+        default=False,
+        help="Run gdUnit4 with a real window instead of --headless",
+    )
+    parser.add_argument(
+        "--no-build",
+        action="store_true",
+        default=False,
+        help="Skip 'dotnet build --nologo' before running gdUnit4 tests",
+    )
+    parser.add_argument(
+        "--no-python",
+        action="store_true",
+        default=False,
+        help="Skip Python unit tests before running gdUnit4 tests",
+    )
+    parser.add_argument(
+        "--fail-fast",
+        action="store_true",
+        default=False,
+        help="Stop gdUnit4 on the first test failure",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=900,
+        help="Timeout in seconds for the gdUnit4 test run (default: 900)",
+    )
     return parser
 
 
@@ -1055,6 +1224,20 @@ def main() -> None:
         run_editor(target, platform, import_only=command == "import")
         if command == "run":
             update_vscode_settings(str((target / platform.editor_binary).resolve()))
+        return
+
+    if command == "test":
+        run_gdunit_tests(
+            target,
+            platform,
+            args.test_path,
+            headless=not args.headed,
+            build=not args.no_build,
+            run_python=not args.no_python,
+            fail_fast=args.fail_fast,
+            timeout=args.timeout,
+        )
+        print(f"\n{Style.success('Done.')} ({command})")
         return
 
     if command == "templates":

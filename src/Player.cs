@@ -1870,11 +1870,25 @@ public partial class Player : CharacterBody3D, IDamageable
     public PlayerSentry? SpawnPlayerSentryAt(string itemId, int damage, Vector3 position) =>
         SpawnPlayerSentryInternal(itemId, damage, position);
 
+    /// <summary>Register a locally owned sentry (host spawn or client mirror of its own summon).</summary>
+    internal void AdoptSentry(PlayerSentry sentry)
+    {
+        PruneSentries();
+        if (sentry == null || !GodotObject.IsInstanceValid(sentry) || sentry.IsQueuedForDeletion()) return;
+        _activeSentries.Add(sentry);
+        SentriesSummoned++;
+    }
+
     private PlayerSentry? SpawnPlayerSentryInternal(string itemId, int damage, Vector3? position)
     {
         if (itemId is not ("MoonlordTurretStaff" or "RainbowCrystalStaff")) return null;
         var main = _main ?? GetTree()?.CurrentScene as Main;
         if (main == null) return null;
+        string kind = itemId == "RainbowCrystalStaff" ? "RainbowCrystal" : "LunarPortal";
+        int normalizedDamage = Math.Max(1, damage);
+        Vector3 spawnPosition = position ?? FindSentrySpawnPosition();
+        if (main.Network?.SessionActive == true)
+            return main.Network.RequestSentrySummon(kind, normalizedDamage, spawnPosition, Math.Max(1, MaxSentryCount));
         PruneSentries();
         int cap = Math.Max(1, MaxSentryCount);
         while (_activeSentries.Count >= cap && _activeSentries.Count > 0)
@@ -1884,16 +1898,16 @@ public partial class Player : CharacterBody3D, IDamageable
             if (oldest != null && GodotObject.IsInstanceValid(oldest))
                 oldest.QueueFree();
         }
-        string kind = itemId == "RainbowCrystalStaff" ? "RainbowCrystal" : "LunarPortal";
         var sentry = new PlayerSentry
         {
             Name = kind == "RainbowCrystal" ? "RainbowCrystalSentry" : "LunarPortalSentry",
             OwnerPlayer = this,
+            OwnerPeerId = 1,
             SentryKind = kind,
-            BaseDamage = Math.Max(1, damage),
+            BaseDamage = normalizedDamage,
         };
         main.AddChild(sentry);
-        sentry.GlobalPosition = position ?? FindSentrySpawnPosition();
+        sentry.GlobalPosition = spawnPosition;
         _activeSentries.Add(sentry);
         SentriesSummoned++;
         return sentry;

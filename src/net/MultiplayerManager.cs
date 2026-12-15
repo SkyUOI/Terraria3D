@@ -99,6 +99,8 @@ public partial class MultiplayerManager : Node
     private readonly Dictionary<long, DroppedItem> _hostDrops = new();
     private readonly Dictionary<long, BossHazardProjectile> _hostBossProjectiles = new();
     private readonly Dictionary<long, BossHazardProjectile> _bossProjectileProxies = new();
+    private readonly Dictionary<long, PlayerSentry> _hostSentries = new();
+    private readonly Dictionary<long, PlayerSentry> _sentryProxies = new();
     private string _joinAddress = string.Empty;
     private readonly Dictionary<long, VoxelViewer> _remoteViewers = new();
     private readonly Dictionary<long, string> _peerAppearances = new();
@@ -131,6 +133,25 @@ public partial class MultiplayerManager : Node
     public int PortalPlacementRequestsReceived { get; private set; }
     public int PortalSyncSentCount { get; private set; }
     public int PortalSyncReceivedCount { get; private set; }
+    public int HostSentryCount => _hostSentries.Count;
+    public int SentryProxyCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (var proxy in _sentryProxies.Values)
+                if (GodotObject.IsInstanceValid(proxy)) count++;
+            return count;
+        }
+    }
+    public int SentrySummonRequestsSent { get; private set; }
+    public int SentrySummonRequestsReceived { get; private set; }
+    public int SentrySyncSentCount { get; private set; }
+    public int SentrySyncReceivedCount { get; private set; }
+    public int SentryRemovePacketsSent { get; private set; }
+    public int SentryRemovePacketsReceived { get; private set; }
+    public int SentryAttackPacketsSent { get; private set; }
+    public int SentryAttackPacketsReceived { get; private set; }
     public bool WorldInfoSynced { get; private set; }
     public int WorldResetCount { get; private set; }
     public int ServerHelloCount { get; private set; }
@@ -218,6 +239,24 @@ public partial class MultiplayerManager : Node
         PortalPlacementRequestsReceived = 0;
         PortalSyncSentCount = 0;
         PortalSyncReceivedCount = 0;
+        ClearSentryMirrors();
+        foreach (var sentry in _hostSentries.Values)
+        {
+            if (!GodotObject.IsInstanceValid(sentry)) continue;
+            if (sentry.OwnerPeerId != 1)
+                sentry.QueueFree();
+            else
+                sentry.NetId = 0;
+        }
+        _hostSentries.Clear();
+        SentrySummonRequestsSent = 0;
+        SentrySummonRequestsReceived = 0;
+        SentrySyncSentCount = 0;
+        SentrySyncReceivedCount = 0;
+        SentryRemovePacketsSent = 0;
+        SentryRemovePacketsReceived = 0;
+        SentryAttackPacketsSent = 0;
+        SentryAttackPacketsReceived = 0;
         _hostEntities.Clear();
         _hostDrops.Clear();
         _hostBossProjectiles.Clear();
@@ -287,6 +326,7 @@ public partial class MultiplayerManager : Node
         RemoveRemote(id);
         if (IsHosting)
         {
+            RemoveHostSentriesForOwner(id);
             StatusText = string.Format(Tr("Main.Terraria3D.MP.Status.HostingOnline"), Port, ConnectedPeers.Count);
             Rpc("ClientPeerLeft", id);
         }
@@ -381,6 +421,13 @@ public partial class MultiplayerManager : Node
                 projectile.BoltColor, projectile.Damage, projectile.Radius, projectile.LifeSeconds,
                 projectile.SpriteName, projectile.SpriteFrames, projectile.SpritePixelWorldSize,
                 projectile.SpriteFps);
+        }
+        foreach (var (id, sentry) in _hostSentries)
+        {
+            if (!GodotObject.IsInstanceValid(sentry) || sentry.IsQueuedForDeletion()) continue;
+            RpcId(peerId, "ClientSpawnSentry", id, sentry.OwnerPeerId, sentry.SentryKind,
+                sentry.BaseDamage, sentry.GlobalPosition, sentry.RemainingLifetime);
+            SentrySyncSentCount++;
         }
         if (GetTree() != null)
         {
@@ -864,6 +911,208 @@ public partial class MultiplayerManager : Node
         }
     }
 
+    // ── Host-authoritative sentry summon sync (projectiles 641/643) ────
+
+    /// <summary>
+    /// Route a sentry summon: single-player creates it locally, host spawns and
+    /// broadcasts it, and clients request host-authoritative spawning via RPC.
+    /// </summary>
+    public PlayerSentry? RequestSentrySummon(string kind, int damage, Vector3 position, int maxSlots)
+    {
+        if (!SessionActive) return null;
+        if (IsHosting)
+            return HostSpawnSentry(1, kind, damage, position, maxSlots);
+        RpcId(1, "ServerRequestSentrySummon", kind, damage, position, maxSlots);
+        SentrySummonRequestsSent++;
+        return null;
+    }
+
+    /// <summary>Host-authoritative sentry spawn with per-owner slot cap and removal broadcast.</summary>
+    public PlayerSentry? HostSpawnSentry(long ownerPeerId, string kind, int damage, Vector3 position, int maxSlots)
+    {
+        if (IsClient || MainScene == null) return null;
+        ownerPeerId = Math.Max(1L, ownerPeerId);
+        kind = kind == "RainbowCrystal" ? "RainbowCrystal" : "LunarPortal";
+        damage = Math.Max(1, damage);
+        maxSlots = Mathf.Clamp(maxSlots, 1, 16);
+        PruneHostSentries();
+
+        var ownedIds = new List<long>();
+        foreach (var (id, existing) in _hostSentries)
+        {
+            if (existing != null && GodotObject.IsInstanceValid(existing) &&
+                !existing.IsQueuedForDeletion() && existing.OwnerPeerId == ownerPeerId)
+                ownedIds.Add(id);
+        }
+        ownedIds.Sort();
+        while (ownedIds.Count >= maxSlots && ownedIds.Count > 0)
+        {
+            long oldestId = ownedIds[0];
+            ownedIds.RemoveAt(0);
+            if (_hostSentries.Remove(oldestId, out var oldest) && oldest != null)
+            {
+                BroadcastSentryRemoved(oldestId);
+                if (GodotObject.IsInstanceValid(oldest) && !oldest.IsQueuedForDeletion())
+                    oldest.QueueFree();
+            }
+        }
+
+        long netId = ++_nextNetId;
+        var sentry = new PlayerSentry
+        {
+            Name = kind == "RainbowCrystal" ? "RainbowCrystalSentry" : "LunarPortalSentry",
+            OwnerPlayer = ownerPeerId == 1 ? MainScene.Player : null,
+            OwnerPeerId = ownerPeerId,
+            NetId = netId,
+            SentryKind = kind,
+            BaseDamage = damage,
+            IsNetworkProxy = false,
+        };
+        MainScene.AddChild(sentry);
+        sentry.GlobalPosition = position;
+        _hostSentries[netId] = sentry;
+        if (ownerPeerId == 1 && MainScene.Player != null)
+            MainScene.Player.AdoptSentry(sentry);
+        if (SessionActive && ConnectedPeers.Count > 1)
+        {
+            foreach (long peerId in ConnectedPeers)
+            {
+                if (peerId == 1) continue;
+                RpcId(peerId, "ClientSpawnSentry", netId, ownerPeerId, kind, damage, position,
+                    sentry.RemainingLifetime);
+            }
+            SentrySyncSentCount++;
+        }
+        return sentry;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestSentrySummon(string kind, int damage, Vector3 position, int maxSlots)
+    {
+        if (!IsHosting) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 0 || sender == 1) return;
+        SentrySummonRequestsReceived++;
+        HostSpawnSentry(sender, kind, damage, position, maxSlots);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientSpawnSentry(long netId, long ownerPeerId, string kind, int damage, Vector3 position,
+        float remainingLifetime)
+    {
+        if (IsHosting || netId <= 0 || MainScene == null) return;
+        if (_sentryProxies.TryGetValue(netId, out var existing) && GodotObject.IsInstanceValid(existing))
+            return;
+        kind = kind == "RainbowCrystal" ? "RainbowCrystal" : "LunarPortal";
+        var proxy = new PlayerSentry
+        {
+            Name = kind == "RainbowCrystal" ? "RainbowCrystalSentry" : "LunarPortalSentry",
+            OwnerPeerId = ownerPeerId,
+            NetId = netId,
+            SentryKind = kind,
+            BaseDamage = Math.Max(1, damage),
+            IsNetworkProxy = true,
+            RemainingLifetime = Mathf.Max(0.1f, remainingLifetime),
+        };
+        MainScene.AddChild(proxy);
+        proxy.GlobalPosition = position;
+        _sentryProxies[netId] = proxy;
+        SentrySyncReceivedCount++;
+        if (ownerPeerId == Multiplayer.GetUniqueId() && MainScene.Player != null)
+            MainScene.Player.AdoptSentry(proxy);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientRemoveSentry(long netId)
+    {
+        if (IsHosting || netId <= 0) return;
+        SentryRemovePacketsReceived++;
+        if (_sentryProxies.Remove(netId, out var proxy) && GodotObject.IsInstanceValid(proxy) &&
+            !proxy.IsQueuedForDeletion())
+            proxy.QueueFree();
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientSentryAttack(long netId, Vector3 targetCenter, string kind)
+    {
+        if (IsHosting || netId <= 0) return;
+        if (!_sentryProxies.TryGetValue(netId, out var proxy) || !GodotObject.IsInstanceValid(proxy)) return;
+        proxy.PlayNetworkAttack(targetCenter);
+        SentryAttackPacketsReceived++;
+    }
+
+    public void NotifyHostSentryAttack(PlayerSentry sentry, Vector3 targetCenter)
+    {
+        if (!SessionActive || !IsHosting || sentry == null || sentry.IsNetworkProxy || sentry.NetId <= 0)
+            return;
+        if (ConnectedPeers.Count <= 1) return;
+        Rpc("ClientSentryAttack", sentry.NetId, targetCenter, sentry.SentryKind);
+        SentryAttackPacketsSent++;
+    }
+
+    public void NotifyHostSentryRemoved(PlayerSentry sentry)
+    {
+        if (!IsHosting || sentry == null || sentry.IsNetworkProxy || sentry.NetId <= 0) return;
+        long netId = sentry.NetId;
+        if (!_hostSentries.Remove(netId)) return;
+        BroadcastSentryRemoved(netId);
+    }
+
+    private void BroadcastSentryRemoved(long netId)
+    {
+        if (!SessionActive || !IsHosting || ConnectedPeers.Count <= 1) return;
+        Rpc("ClientRemoveSentry", netId);
+        SentryRemovePacketsSent++;
+    }
+
+    private void PruneHostSentries()
+    {
+        List<long>? dead = null;
+        foreach (var (id, sentry) in _hostSentries)
+        {
+            if (GodotObject.IsInstanceValid(sentry) && !sentry.IsQueuedForDeletion()) continue;
+            dead ??= new List<long>();
+            dead.Add(id);
+        }
+        if (dead == null) return;
+        foreach (long id in dead)
+            _hostSentries.Remove(id);
+    }
+
+    private void RemoveHostSentriesForOwner(long ownerPeerId)
+    {
+        if (!IsHosting || ownerPeerId <= 0) return;
+        List<long>? ids = null;
+        foreach (var (id, sentry) in _hostSentries)
+        {
+            if (sentry != null && GodotObject.IsInstanceValid(sentry) && sentry.OwnerPeerId == ownerPeerId)
+            {
+                ids ??= new List<long>();
+                ids.Add(id);
+            }
+        }
+        if (ids == null) return;
+        foreach (long id in ids)
+        {
+            if (_hostSentries.Remove(id, out var sentry) && sentry != null)
+            {
+                BroadcastSentryRemoved(id);
+                if (GodotObject.IsInstanceValid(sentry) && !sentry.IsQueuedForDeletion())
+                    sentry.QueueFree();
+            }
+        }
+    }
+
+    private void ClearSentryMirrors()
+    {
+        foreach (var sentry in _sentryProxies.Values)
+        {
+            if (GodotObject.IsInstanceValid(sentry) && !sentry.IsQueuedForDeletion())
+                sentry.QueueFree();
+        }
+        _sentryProxies.Clear();
+    }
+
     // ── Server-authoritative chest mutex lock ──────────────────────────
 
     public string ChestKeyFor(PlacedChest chest)
@@ -1263,6 +1512,25 @@ public partial class MultiplayerManager : Node
             {
                 _hostBossProjectiles.Remove(id);
                 if (ConnectedPeers.Count > 1) Rpc("ClientRemoveBossProjectile", id);
+            }
+        }
+        List<long>? removedSentries = null;
+        foreach (var (id, sentry) in _hostSentries)
+        {
+            if (GodotObject.IsInstanceValid(sentry) && !sentry.IsQueuedForDeletion()) continue;
+            removedSentries ??= new List<long>();
+            removedSentries.Add(id);
+        }
+        if (removedSentries != null)
+        {
+            foreach (long id in removedSentries)
+            {
+                if (!_hostSentries.Remove(id)) continue;
+                if (ConnectedPeers.Count > 1)
+                {
+                    Rpc("ClientRemoveSentry", id);
+                    SentryRemovePacketsSent++;
+                }
             }
         }
 

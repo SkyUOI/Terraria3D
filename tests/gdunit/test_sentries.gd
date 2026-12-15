@@ -246,3 +246,43 @@ func test_rainbow_crystal_sentry_bolts_explode_for_aoe_summon_damage() -> void:
 
 	Engine.time_scale = 1.0
 	await Helper.dispose_world(self, world)
+
+
+func test_sentry_lifetime_is_vanilla_600_seconds_and_expires() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	_use_staff(player, "MoonlordTurretStaff")
+	await get_tree().process_frame
+	assert_int(player.ActiveSentryCount).is_equal(1)
+	var sentries := get_tree().get_nodes_in_group("player_sentry")
+	assert_int(sentries.size()).is_equal(1)
+	var sentry = sentries[0]
+	# Vanilla Projectile 641/643 spawn with timeLeft = 36000 ticks (600 s at 60 ticks/s).
+	assert_bool(sentry.RemainingLifetime <= 600.0 and sentry.RemainingLifetime > 599.0).override_failure_message(
+		"Sentries must spawn with vanilla 600 s lifetime, got %s" % str(sentry.RemainingLifetime)).is_true()
+	assert_int(sentry.LifetimeTicksRemaining).override_failure_message(
+		"Sentries must start near vanilla 36000 lifetime ticks").is_between(35900, 36000)
+
+	# Fast-forward the countdown; the sentry must despawn and free its slot.
+	sentry.RemainingLifetime = 0.05
+	var deadline: int = Engine.get_physics_frames() + 30
+	while Engine.get_physics_frames() < deadline and is_instance_valid(sentry) and not sentry.is_queued_for_deletion():
+		await get_tree().physics_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(is_instance_valid(sentry) and not sentry.is_queued_for_deletion()).override_failure_message(
+		"Sentry did not despawn when its 10-minute lifetime elapsed").is_false()
+	assert_int(player.ActiveSentryCount).override_failure_message(
+		"Expired sentry still counts toward active sentry slots").is_equal(0)
+	assert_int(get_tree().get_nodes_in_group("player_sentry").size()).is_equal(0)
+
+	# A fresh summon after expiry starts with a new full 600 s lifetime.
+	await get_tree().create_timer(0.35).timeout
+	_use_staff(player, "RainbowCrystalStaff")
+	await get_tree().process_frame
+	assert_int(player.ActiveSentryCount).is_equal(1)
+	var fresh = get_tree().get_nodes_in_group("player_sentry")[0]
+	assert_bool(fresh.RemainingLifetime > 599.0 and fresh.RemainingLifetime <= 600.0).override_failure_message(
+		"Re-summoned sentry did not start with a fresh lifetime").is_true()
+	await Helper.dispose_world(self, world)

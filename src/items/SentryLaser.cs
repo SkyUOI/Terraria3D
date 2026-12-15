@@ -11,6 +11,7 @@ public partial class SentryLaser : Node3D
 {
     public Player? OwnerPlayer { get; set; }
     public int Damage { get; set; } = 100;
+    public bool VisualOnly { get; set; }
     public Vector3 StartDirection { get; set; } = Vector3.Forward;
     public float SweepRadians { get; set; } = Mathf.DegToRad(120f);
     public float Range { get; set; } = 19f;
@@ -32,9 +33,6 @@ public partial class SentryLaser : Node3D
     public override void _Ready()
     {
         AddToGroup("sentry_laser");
-        if (GetTree()?.CurrentScene is Main main && main.Network?.IsClient == true)
-            return;
-
         _pivot = new Node3D { Name = "BeamPivot" };
         AddChild(_pivot);
         // Outer glow + inner bright core aligned along local -Z (Basis.LookingAt forward).
@@ -95,7 +93,9 @@ public partial class SentryLaser : Node3D
             Mathf.Lerp(-SweepRadians * 0.5f, SweepRadians * 0.5f, Mathf.Clamp(_age / Lifetime, 0f, 1f)));
         UpdateBeamDirection();
 
-        if (_pivot == null) return; // client visual mirror: no damage
+        if (_pivot == null) return;
+        if (VisualOnly) return; // host-broadcast visual mirror: no damage
+        if (GetTree()?.CurrentScene is Main main && main.Network?.IsClient == true) return;
         if (_age < _nextHitCheck) return;
         _nextHitCheck = _age + HitInterval;
         ApplyBeamDamage();

@@ -12,6 +12,7 @@ public partial class RainbowCrystalBolt : Node3D
 {
     public Player? OwnerPlayer { get; set; }
     public int Damage { get; set; } = 130;
+    public bool VisualOnly { get; set; }
     public Vector3 StartPosition { get; set; }
     public Vector3 TargetPosition { get; set; }
     public float TravelSeconds { get; set; } = 0.36f;
@@ -91,6 +92,7 @@ public partial class RainbowCrystalBolt : Node3D
             _light.LightEnergy = 3.2f;
             _light.OmniRange = ExplosionRadius * 2.8f;
         }
+        if (VisualOnly) return;
         if (GetTree()?.CurrentScene is Main main && main.Network?.IsClient == true)
             return;
         foreach (var entity in PlayerSentry.EnumerateHostiles(this, OwnerPlayer))

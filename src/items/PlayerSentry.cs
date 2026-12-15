@@ -7,19 +7,30 @@ namespace Terraria3D.items;
 /// <summary>
 /// Vanilla summon sentry: MoonlordTurretStaff's Lunar Portal (Projectile 641) or
 /// RainbowCrystalStaff's Rainbow Crystal (Projectile 643). Sentries use dedicated
-/// sentry slots (base 1 + Stardust Helmet's +1), not minion slots, and attack nearby
-/// enemies with Summon damage.
+/// sentry slots (base 1 + Stardust Helmet's +1), not minion slots, attack nearby
+/// enemies with Summon damage, and expire after vanilla's 36000-tick (10 minute)
+/// projectile lifetime. In multiplayer the host simulates the authoritative sentry
+/// (including attacks) and broadcasts spawn/attack/remove events to client mirrors.
 /// </summary>
 public partial class PlayerSentry : Node3D
 {
     public const float TargetingRange = 24f;
     public const float PortalAttackInterval = 0.45f;
     public const float RainbowAttackInterval = 0.55f;
+    /// <summary>Vanilla Projectile 641/643 spawn with timeLeft = 36000 ticks (600 s at 60 ticks/s).</summary>
+    public const int VanillaLifetimeTicks = 36000;
+    public const float VanillaLifetimeSeconds = VanillaLifetimeTicks / 60f;
 
-    public Player OwnerPlayer { get; set; } = null!;
+    public Player? OwnerPlayer { get; set; }
     /// <summary>"LunarPortal" (Projectile_641) or "RainbowCrystal" (Projectile_643).</summary>
     public string SentryKind { get; set; } = "LunarPortal";
     public int BaseDamage { get; set; } = 100;
+    public long NetId { get; set; }
+    public long OwnerPeerId { get; set; } = 1;
+    /// <summary>Client visual mirror: spawn/attack/remove events come from the host.</summary>
+    public bool IsNetworkProxy { get; set; }
+    public float RemainingLifetime { get; set; } = VanillaLifetimeSeconds;
+    public int LifetimeTicksRemaining => Mathf.Max(0, Mathf.CeilToInt(RemainingLifetime * 60f));
     public int AttacksPerformed { get; private set; }
     public string ItemId => SentryKind == "RainbowCrystal" ? "RainbowCrystalStaff" : "MoonlordTurretStaff";
 
@@ -82,17 +93,25 @@ public partial class PlayerSentry : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
-        if (OwnerPlayer == null || !GodotObject.IsInstanceValid(OwnerPlayer) || OwnerPlayer.IsDead)
+        if (!IsNetworkProxy && OwnerPlayer != null &&
+            (!GodotObject.IsInstanceValid(OwnerPlayer) || OwnerPlayer.IsDead))
         {
-            QueueFree();
+            Despawn();
             return;
         }
         float dt = (float)delta;
+        RemainingLifetime -= dt;
+        if (RemainingLifetime <= 0f)
+        {
+            Despawn();
+            return;
+        }
         _clock += dt;
         // Gentle hover bob around the placed position.
         if (_sprite != null)
             _sprite.Position = new Vector3(0f, Mathf.Sin(_clock * 2.4f) * 0.14f, 0f);
 
+        if (IsNetworkProxy) return; // client visual mirror: attacks arrive via RPC
         if (_attackCooldown > 0f)
         {
             _attackCooldown -= dt;
@@ -103,17 +122,35 @@ public partial class PlayerSentry : Node3D
         Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.7f;
         if (SentryKind == "RainbowCrystal")
         {
-            FireRainbowBolts(targetCenter);
+            FireRainbowBolts(targetCenter, false);
             _attackCooldown = RainbowAttackInterval;
         }
         else
         {
-            FirePortalLaser(targetCenter);
+            FirePortalLaser(targetCenter, false);
             _attackCooldown = PortalAttackInterval;
         }
+        (GetTree()?.CurrentScene as Main)?.Network?.NotifyHostSentryAttack(this, targetCenter);
     }
 
-    private void FirePortalLaser(Vector3 targetCenter)
+    /// <summary>Play a host-broadcast attack as a visual-only mirror on a network proxy.</summary>
+    public void PlayNetworkAttack(Vector3 targetCenter)
+    {
+        if (!IsNetworkProxy) return;
+        if (SentryKind == "RainbowCrystal")
+            FireRainbowBolts(targetCenter, true);
+        else
+            FirePortalLaser(targetCenter, true);
+    }
+
+    private void Despawn()
+    {
+        if (!IsNetworkProxy && NetId > 0)
+            (GetTree()?.CurrentScene as Main)?.Network?.NotifyHostSentryRemoved(this);
+        QueueFree();
+    }
+
+    private void FirePortalLaser(Vector3 targetCenter, bool visualOnly)
     {
         var main = GetTree()?.CurrentScene as Main;
         if (main == null) return;
@@ -130,6 +167,7 @@ public partial class PlayerSentry : Node3D
             Name = "SentryLaser",
             OwnerPlayer = OwnerPlayer,
             Damage = BaseDamage,
+            VisualOnly = visualOnly,
             StartDirection = startDir,
             SweepRadians = Mathf.DegToRad(120f),
             Range = 19f,
@@ -143,7 +181,7 @@ public partial class PlayerSentry : Node3D
         AttacksPerformed++;
     }
 
-    private void FireRainbowBolts(Vector3 targetCenter)
+    private void FireRainbowBolts(Vector3 targetCenter, bool visualOnly)
     {
         var main = GetTree()?.CurrentScene as Main;
         if (main == null) return;
@@ -158,6 +196,7 @@ public partial class PlayerSentry : Node3D
                 Name = "RainbowCrystalBolt",
                 OwnerPlayer = OwnerPlayer,
                 Damage = BaseDamage,
+                VisualOnly = visualOnly,
                 StartPosition = GlobalPosition,
                 TargetPosition = targetCenter + spread,
                 TravelSeconds = 0.34f + i * 0.04f,

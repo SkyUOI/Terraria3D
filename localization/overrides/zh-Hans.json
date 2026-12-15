@@ -31,7 +31,8 @@
 				"InvasionStarted": "{0}正在入侵！",
 				"InvasionDefeated": "{0}已被击败！",
 				"Invasion": {
-					"GoblinArmy": "哥布林军队"
+					"GoblinArmy": "哥布林军队",
+					"OldOnesArmy": "撒旦军队"
 				}
 			},
 			"UI": {

@@ -209,6 +209,20 @@ internal static class VanillaBossEntities
             MinSpawnDepth: 0,
             MaxSpawnDepth: 400,
             MaxSpawnCount: 99));
+        mod.AddEntity("Betsy", new EntityType(
+            DisplayName: "Betsy",
+            Category: EntityCategory.Boss,
+            BaseHealth: 50000,
+            Defense: 38,
+            MoveSpeed: 14.0f,
+            KnockbackResistance: 1.0f,
+            IsFlying: true,
+            ContactDamage: 80,
+            AggroRange: 150.0f,
+            SpawnBiomes: ["Snow", "Forest", "Desert", "Jungle", "Corruption", "Crimson", "Hallow"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 400,
+            MaxSpawnCount: 1));
         mod.AddEntity("Deerclops", new EntityType(
             DisplayName: "Deerclops",
             Category: EntityCategory.Boss,

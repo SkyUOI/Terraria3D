@@ -201,6 +201,10 @@ public partial class Player : CharacterBody3D, IDamageable
                 "PewMaticHorn" => 0.25f,
                 "WeatherPain" => 0.75f,
                 "LucyTheAxe" => 0.25f,
+                "DD2SquireBetsySword" => 0.33f,
+                "DD2BetsyBow" => 0.5f,
+                "ApprenticeStaffT3" => 0.33f,
+                "MonkStaffT3" => 0.5f,
                 _ => 0.28f,
             };
             bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar";
@@ -222,6 +226,26 @@ public partial class Player : CharacterBody3D, IDamageable
                 return;
             }
 
+            // Flying Dragon (3827): swings and launches Projectile 684 energy forward.
+            if (selected.ItemId == "DD2SquireBetsySword")
+            {
+                FireFlyingDragon(baseDamage);
+                SoundManager.PlaySwing();
+                return;
+            }
+            // Aerial Bane (3859): one arrow -> six Projectile 710 arrows; splits on hit.
+            if (selected.ItemId == "DD2BetsyBow")
+            {
+                if (TryFireAerialBane(baseDamage, type.CritBonus)) SoundManager.PlayBow();
+                return;
+            }
+            // Sky Dragon's Fury (3858): channeled melee sweep projectile 707.
+            if (selected.ItemId == "MonkStaffT3")
+            {
+                FireSkyDragonsFury(baseDamage);
+                SoundManager.PlaySwing();
+                return;
+            }
             // Tsunami: vanilla bow that fires five arrows at once for one arrow consumed.
             if (selected.ItemId == "Tsunami")
             {
@@ -448,6 +472,25 @@ public partial class Player : CharacterBody3D, IDamageable
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                     SoundManager.PlayMagic();
                 }
+                return;
+            }
+            if (selected.ItemId == "DD2ElderCrystal")
+            {
+                // Old One's Army Tier 3 entry (vanilla requires the Eternia Crystal Stand;
+                // this adaptation lets the crystal start the Tier 3 finale after Golem).
+                if (_main == null || !_main.IsBossDefeated("Golem")) return;
+                var events = _main.WorldEvents;
+                if (events != null && !string.IsNullOrEmpty(events.ActiveInvasion)) return;
+                foreach (var node in GetTree().GetNodesInGroup("boss"))
+                {
+                    if (node is entities.bosses.Boss existing && existing.TypeId == "Betsy" &&
+                        !existing.IsDead && !existing.IsQueuedForDeletion())
+                        return;
+                }
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                events?.StartInvasion("OldOnesArmy");
+                _main.SpawnManager?.SpawnBossNearPlayer("Betsy");
+                SoundManager.PlayMagic();
                 return;
             }
             if (selected.ItemId == "GelBalloon")
@@ -1633,6 +1676,101 @@ public partial class Player : CharacterBody3D, IDamageable
         _main.AddChild(yoyo);
     }
 
+    private void FireFlyingDragon(int baseDamage, int critBonus = 0)
+    {
+        if (_camera3D == null || _main == null) return;
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        var projectile = new MagicProjectile
+        {
+            Name = "FlyingDragonShot",
+            Position = _camera3D.GlobalPosition + forward * 0.9f,
+            Velocity = forward * 31.875f,
+            Damage = ComputeMeleeDamage(baseDamage, RollCritical(critBonus)),
+            PierceRemaining = 5,
+            BoltColor = new Color(0.95f, 0.95f, 1.0f),
+            Kind = DamageType.Melee,
+            OwnerPlayer = this,
+            SpriteName = "Projectile_684",
+            SpriteFrames = 1,
+            SpritePixelWorldSize = 0.03125f,
+            SpriteFps = 8f,
+            LifeSeconds = 1.6f,
+            CollisionRadius = 0.95f,
+        };
+        _main.AddChild(projectile);
+        projectile.GlobalPosition = projectile.Position;
+    }
+
+    private bool TryFireAerialBane(int bowDamage, int critBonus)
+    {
+        if (_camera3D == null || _main == null) return false;
+        if (!ConsumeArrow()) return false;
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        int damage = ComputeRangedDamage(bowDamage + 5, RollCritical(RangedCritChance + critBonus));
+        // 38 + 5 (Wooden Arrow) = 43; vanilla 3859 fires 6 Projectile 710 arrows.
+        float[] angles = [-0.14f, -0.084f, -0.028f, 0.028f, 0.084f, 0.14f];
+        for (int i = 0; i < angles.Length; i++)
+        {
+            Vector3 dir = forward.Rotated(Vector3.Up, angles[i]).Normalized();
+            var arrow = new MagicProjectile
+            {
+                Name = "AerialBaneArrow",
+                Position = _camera3D.GlobalPosition + dir * 0.85f,
+                Velocity = dir * 16.5f,
+                Damage = damage,
+                PierceRemaining = 1,
+                GravityScale = 1.4f,
+                BoltColor = new Color(1.0f, 0.78f, 0.45f),
+                Kind = DamageType.Ranged,
+                OwnerPlayer = this,
+                SpriteName = "Projectile_710",
+                SpriteFrames = 1,
+                SpritePixelWorldSize = 0.03125f,
+                SpriteFps = 8f,
+                LifeSeconds = 5.0f,
+                CollisionRadius = 0.5f,
+                AirborneDamageMultiplier = 1.5f,
+                SplitOnHitCount = 5,
+                SplitDamage = damage,
+                SplitSpreadRadians = Mathf.Pi / 2f,
+                SplitSpeed = 11.25f,
+                SplitSpriteName = "Projectile_710",
+                SplitSpriteFrames = 1,
+                SplitPixelWorldSize = 0.03125f,
+                SplitGravityScale = 1.4f,
+                SplitLifeSeconds = 4.0f,
+            };
+            _main.AddChild(arrow);
+            arrow.GlobalPosition = arrow.Position;
+        }
+        return true;
+    }
+
+    private void FireSkyDragonsFury(int baseDamage, int critBonus = 0)
+    {
+        if (_camera3D == null || _main == null) return;
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        var projectile = new MagicProjectile
+        {
+            Name = "SkyDragonsFury",
+            Position = _camera3D.GlobalPosition + forward * 0.9f,
+            Velocity = forward * 26.25f,
+            Damage = ComputeMeleeDamage(baseDamage, RollCritical(critBonus)),
+            PierceRemaining = 8,
+            BoltColor = new Color(0.75f, 0.85f, 1.0f),
+            Kind = DamageType.Melee,
+            OwnerPlayer = this,
+            SpriteName = "Projectile_707",
+            SpriteFrames = 1,
+            SpritePixelWorldSize = 0.02f,
+            SpriteFps = 12f,
+            LifeSeconds = 0.45f,
+            CollisionRadius = 0.85f,
+        };
+        _main.AddChild(projectile);
+        projectile.GlobalPosition = projectile.Position;
+    }
+
     private void FireLunarFlares(int baseDamage)
     {
         if (_camera3D == null || _main == null) return;
@@ -1680,8 +1818,37 @@ public partial class Player : CharacterBody3D, IDamageable
             "FairyQueenMagicItem" => ("Projectile_931", 1, 0.045f, 8f),
             "SparkleGuitar" => ("Projectile_856", 1, 0.045f, 8f),
             "WeatherPain" => ("Projectile_969", 8, 0.03125f, 12f),
+            "ApprenticeStaffT3" => ("Projectile_711", 1, 0.025f, 8f),
             _ => ("", 1, 0.03f, 8f),
         };
+        if (itemId == "ApprenticeStaffT3")
+        {
+            // Vanilla item 3870 spawns three Projectile 711 shots in a small fan.
+            for (int i = 0; i < 3; i++)
+            {
+                Vector3 dir = forward.Rotated(Vector3.Up, (i - 1) * 0.10f);
+                var shot = new MagicProjectile
+                {
+                    Name = "BetsysWrathShot",
+                    Position = _camera3D.GlobalPosition + forward * 1.3f,
+                    Velocity = dir * spec.Speed,
+                    Damage = ComputeMagicDamage(baseDamage, RollCritical(MagicCritChance)),
+                    PierceRemaining = spec.Pierce,
+                    BoltColor = spec.Color,
+                    Kind = DamageType.Magic,
+                    OwnerPlayer = this,
+                    SpriteName = spriteName,
+                    SpriteFrames = spriteFrames,
+                    SpritePixelWorldSize = pixel,
+                    SpriteFps = fps,
+                    LifeSeconds = 2.5f,
+                    CollisionRadius = 0.7f,
+                };
+                _main.AddChild(shot);
+                shot.GlobalPosition = shot.Position;
+            }
+            return true;
+        }
         var bolt = new MagicProjectile
         {
             Position = _camera3D.GlobalPosition + forward * 0.85f,
@@ -2014,6 +2181,7 @@ public partial class Player : CharacterBody3D, IDamageable
         "SparkleGuitar" => (12, new Color(1.0f, 0.42f, 0.85f), 2, 20f),
         // Vanilla Weather Pain: mana 30, shootSpeed 1, shoot 969 (armorPierce handled by MagicProjectile).
         "WeatherPain" => (30, new Color(0.72f, 0.78f, 0.9f), 15, 1f * 0.03125f * 60f),
+        "ApprenticeStaffT3" => (14, new Color(0.95f, 0.72f, 0.25f), 1, 26.25f),
         _ => (-1, Colors.White, 0, 0f),
     };
 

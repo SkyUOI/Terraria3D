@@ -8974,6 +8974,7 @@ Main.Terraria3D.Status.BossDefeated,{0}已被击败！
 Main.Terraria3D.Status.InvasionStarted,{0}正在入侵！
 Main.Terraria3D.Status.InvasionDefeated,{0}已被击败！
 Main.Terraria3D.Status.Invasion.GoblinArmy,哥布林军队
+Main.Terraria3D.Status.Invasion.OldOnesArmy,撒旦军队
 Main.Terraria3D.UI.Bestiary,怪物图鉴
 Main.Terraria3D.UI.Life,生命
 Main.Terraria3D.UI.ContactDamage,接触伤害

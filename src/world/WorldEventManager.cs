@@ -142,6 +142,12 @@ public partial class WorldEventManager : Node3D
         GD.Print($"[Event] Invasion started: {invasionId}");
     }
 
+    public void FinishInvasion(string invasionId)
+    {
+        if (ActiveInvasion == invasionId)
+            AdvanceInvasion(100);
+    }
+
     public void AdvanceInvasion(int percent)
     {
         if (string.IsNullOrEmpty(ActiveInvasion)) return;
@@ -218,7 +224,7 @@ public partial class WorldEventManager : Node3D
         if (IsBloodMoon && Cycle != null && !Cycle.IsNight)
             EndBloodMoon();
 
-        if (!string.IsNullOrEmpty(ActiveInvasion))
+        if (!string.IsNullOrEmpty(ActiveInvasion) && ActiveInvasion != "OldOnesArmy")
             SpawnInvasionWave(dt);
 
         if (IsRaining)

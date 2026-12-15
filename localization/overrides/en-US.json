@@ -31,7 +31,8 @@
 				"InvasionStarted": "The {0} is invading!",
 				"InvasionDefeated": "The {0} has been defeated!",
 				"Invasion": {
-					"GoblinArmy": "Goblin Army"
+					"GoblinArmy": "Goblin Army",
+					"OldOnesArmy": "Old One's Army"
 				}
 			},
 			"UI": {

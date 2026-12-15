@@ -146,6 +146,14 @@ public partial class SpawnManager : Node3D
         var model = new Node3D { Name = "Model" };
         boss.AddChild(model);
         var sprite = CreateBossSprite(def.SpriteName, def.SpriteFrames, def.PixelWorldSize);
+        if (typeId == "Betsy")
+        {
+            // NPC_551 is an 11-frame vertical sheet (302x170 per frame).
+            sprite.AlwaysAnimate = false;
+            sprite.WalkFrameCount = 0;
+            sprite.WalkStartFrame = 0;
+            sprite.IdleFrame = 0;
+        }
         if (typeId == "Deerclops")
         {
             // NPC_668 is a 5x5 sheet read column-major (25 frames of 218x240).
@@ -238,6 +246,39 @@ public partial class SpawnManager : Node3D
         creeper.GlobalPosition = position;
         Main?.Network?.TrackHostEntity(creeper);
         return creeper;
+    }
+
+    /// <summary>Spawn an Etherian Wyvern (NPC 560) summoned by Betsy.</summary>
+    public entities.bosses.BetsyWyvern? SpawnBetsyWyvern(entities.bosses.Boss? owner, Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        var wyvern = new entities.bosses.BetsyWyvern
+        {
+            Name = "EtherianWyvern",
+            TypeId = "EtherianWyvern",
+            OwnerBoss = owner,
+            Player = Player,
+            DroppedItemScene = DroppedItemScene,
+            DropParent = (Node3D)EntitiesContainer,
+        };
+        var collider = new CollisionShape3D
+        {
+            Name = "HitCollider",
+            Shape = new SphereShape3D { Radius = 0.65f },
+        };
+        wyvern.AddChild(collider);
+        wyvern.HitCollider = collider;
+        var sprite = CreateBossSprite("NPC_560", 4, 0.028f, animate: true);
+        sprite.Name = "Hd2dSprite";
+        wyvern.AddChild(sprite);
+        wyvern.BodyMesh = sprite.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
+        var health = new HealthComponent { Name = "Health" };
+        wyvern.AddChild(health);
+        wyvern.Health = health;
+        EntitiesContainer.AddChild(wyvern);
+        wyvern.GlobalPosition = position;
+        Main?.Network?.TrackHostEntity(wyvern);
+        return wyvern;
     }
 
     /// <summary>Spawn a Queen Slime royal slime minion (NPC 658/659/660).</summary>
@@ -957,6 +998,7 @@ public partial class SpawnManager : Node3D
             "EmpressOfLight" => new Vector3(0f, 5.5f, -14f),
             "QueenSlime" => new Vector3(0f, 4.5f, -12f),
             "Deerclops" => new Vector3(0f, 4.5f, -12f),
+            "Betsy" => new Vector3(0f, 6.0f, -14f),
             _ => new Vector3(0f, 6f, -12f),
         };
         return SpawnBossInternal(typeId, spawnPos);

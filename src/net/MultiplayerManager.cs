@@ -801,6 +801,12 @@ public partial class MultiplayerManager : Node
             "Projectile_965" => "ShadowHand",
             _ => null,
         };
+        string? betsyKind = resolvedSprite switch
+        {
+            "Projectile_686" => "Fireball",
+            "Projectile_687" => "FlameBreath",
+            _ => null,
+        };
         BossHazardProjectile proxy = deerKind != null
             ? new DeerclopsBossProjectile
             {
@@ -815,6 +821,23 @@ public partial class MultiplayerManager : Node
                 TargetPlayer = null,
                 SpriteName = resolvedSprite,
                 SpriteFrames = spriteFrames,
+            }
+            : betsyKind != null
+            ? new BetsyBossProjectile
+            {
+                Name = $"NetBetsyHazard_{netId}",
+                Kind = betsyKind,
+                NetId = netId,
+                IsNetworkProxy = true,
+                Velocity = velocity,
+                Damage = damage,
+                Radius = radius,
+                LifeSeconds = lifeSeconds,
+                TargetPlayer = null,
+                SpriteName = resolvedSprite,
+                SpriteFrames = spriteFrames,
+                FixedOrigin = pos,
+                FixedDirection = velocity.LengthSquared() > 0.01f ? velocity.Normalized() : Vector3.Forward,
             }
             : new BossHazardProjectile
             {

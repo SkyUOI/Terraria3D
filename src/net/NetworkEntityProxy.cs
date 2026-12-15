@@ -89,6 +89,7 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
                 "EmpressOfLight" => "NPC_Head_Boss_37",
                 "QueenSlime" => "NPC_Head_Boss_38",
                 "Deerclops" => "NPC_Head_Boss_39",
+                "Betsy" => "NPC_Head_Boss_34",
                 "SolarPillar" => "NPC_Head_Boss_27",
                 "VortexPillar" => "NPC_Head_Boss_28",
                 "NebulaPillar" => "NPC_Head_Boss_29",

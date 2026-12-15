@@ -30,6 +30,16 @@ public partial class MagicProjectile : Node3D
     public float RepeatHitCooldownSeconds { get; set; }
     public int ArmorPenetration { get; set; }
     public float CollisionRadius { get; set; } = 0.55f;
+    public float AirborneDamageMultiplier { get; set; } = 1f;
+    public int SplitOnHitCount { get; set; }
+    public int SplitDamage { get; set; }
+    public float SplitSpreadRadians { get; set; } = Mathf.Pi / 2f;
+    public float SplitSpeed { get; set; } = 11.25f;
+    public string SplitSpriteName { get; set; } = "";
+    public int SplitSpriteFrames { get; set; } = 1;
+    public float SplitPixelWorldSize { get; set; } = 0.03125f;
+    public float SplitGravityScale { get; set; }
+    public float SplitLifeSeconds { get; set; } = 3.5f;
 
     private float _age;
     private readonly HashSet<ulong> _hitIds = new();
@@ -167,8 +177,15 @@ public partial class MagicProjectile : Node3D
                     int ignored = System.Math.Min(ArmorPenetration, hitEntity.Health.Defense);
                     appliedDamage += (int)System.Math.Ceiling(ignored * 0.5f);
                 }
+                if (appliedDamage > 0 && AirborneDamageMultiplier > 1f &&
+                    OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer) &&
+                    collider is Node3D airborneBody &&
+                    airborneBody.GlobalPosition.Y > OwnerPlayer.GlobalPosition.Y + 1.0f)
+                    appliedDamage = (int)System.Math.Round(appliedDamage * AirborneDamageMultiplier);
                 if (appliedDamage > 0)
                     target.TakeDamage(appliedDamage, kb, 4.5f, Kind);
+                if (SplitOnHitCount > 0 && SplitDamage > 0)
+                    SpawnSplitShards(nextPos, kb);
                 if (Kind == DamageType.Magic && OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
                 {
                     Vector3 hitPos = collider is Node3D node ? node.GlobalPosition + Vector3.Up * 0.8f : nextPos;
@@ -184,5 +201,40 @@ public partial class MagicProjectile : Node3D
         }
 
         GlobalPosition = nextPos;
+    }
+
+    private void SpawnSplitShards(Vector3 origin, Vector3 forward)
+    {
+        if (GetTree()?.CurrentScene is not Main main) return;
+        if (forward.LengthSquared() < 0.001f) forward = Vector3.Forward;
+        forward = forward.Normalized();
+        Vector3 up = Mathf.Abs(forward.Dot(Vector3.Up)) > 0.95f ? Vector3.Right : Vector3.Up;
+        int count = SplitOnHitCount;
+        for (int i = 0; i < count; i++)
+        {
+            float t = count <= 1 ? 0f : i / (float)(count - 1) - 0.5f;
+            float angle = t * SplitSpreadRadians;
+            Vector3 dir = forward.Rotated(up, angle);
+            var shard = new MagicProjectile
+            {
+                Name = "AerialBaneShrapnel",
+                Position = origin,
+                Velocity = dir * SplitSpeed,
+                Damage = SplitDamage,
+                PierceRemaining = 1,
+                GravityScale = SplitGravityScale,
+                BoltColor = BoltColor,
+                Kind = Kind,
+                OwnerPlayer = OwnerPlayer,
+                SpriteName = SplitSpriteName,
+                SpriteFrames = SplitSpriteFrames,
+                SpritePixelWorldSize = SplitPixelWorldSize,
+                SpriteFps = SpriteFps,
+                LifeSeconds = SplitLifeSeconds,
+                CollisionRadius = CollisionRadius,
+            };
+            main.AddChild(shard);
+            shard.GlobalPosition = origin;
+        }
     }
 }

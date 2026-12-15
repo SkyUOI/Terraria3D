@@ -529,6 +529,18 @@ public static class ItemArt
         ["WeatherPain"] = 5118,
         ["HoundiusShootius"] = 5119,
         ["LucyTheAxe"] = 5095,
+        ["DD2ElderCrystal"] = 3828,
+        ["DefenderMedal"] = 3817,
+        ["BossBagBetsy"] = 3860,
+        ["BossMaskBetsy"] = 3863,
+        ["BossTrophyBetsy"] = 3866,
+        ["BetsyMasterTrophy"] = 4948,
+        ["DD2BetsyPetItem"] = 4817,
+        ["BetsyWings"] = 3883,
+        ["DD2SquireBetsySword"] = 3827,
+        ["DD2BetsyBow"] = 3859,
+        ["ApprenticeStaffT3"] = 3870,
+        ["MonkStaffT3"] = 3858,
     };
 
     public static Texture2D? Icon(string id)

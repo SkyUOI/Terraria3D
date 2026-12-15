@@ -287,6 +287,7 @@ public partial class MainGameUi
             "EmpressOfLight" => "NPCs.NPCName.HallowBoss",
             "QueenSlime" => "NPCs.NPCName.QueenSlimeBoss",
             "Deerclops" => "NPCs.NPCName.Deerclops",
+            "Betsy" => "NPCs.NPCName.DD2Betsy",
             "SolarPillar" => "NPCs.NPCName.LunarTowerSolar",
             "VortexPillar" => "NPCs.NPCName.LunarTowerVortex",
             "NebulaPillar" => "NPCs.NPCName.LunarTowerNebula",

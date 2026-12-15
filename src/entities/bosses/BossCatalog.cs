@@ -230,6 +230,20 @@ public static class BossCatalog
             ],
             BagItem: "FishronBossBag", RelicItem: "DukeFishronMasterTrophy", PetItem: "DukeFishronPetItem"),
 
+        // Betsy (NPC 551, Old One's Army Tier 3): Classic 50,000 HP / 38 defense / 80 contact.
+        // Expert life x0.75, damage x0.65; Master life x0.75*x0.85, damage x0.65
+        // (ScaleStats_ByDifficulty_Tweaks type 551: num2=0.75, num=0.65, num3*=0.85).
+        ["Betsy"] = new BossDefinition(
+            "Betsy", "NPC_551", 11, 0.022f, 2.5f, true,
+            BaseHealth: 50000, Defense: 38, ContactDamage: 80, MoveSpeed: 14f,
+            ExpertLifeTweak: 0.75f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 0.65f,
+            BossHeadIndex: 34,
+            Phases:
+            [
+                new BossPhase("Old One's Army - Betsy", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "BossBagBetsy", RelicItem: "BetsyMasterTrophy", PetItem: "DD2BetsyPetItem"),
+
         // Deerclops (NPC 668): Classic 7,000 HP / 10 defense / 20 contact damage.
         // Expert life x0.85, Master life x0.85 (ScaleStats_ByDifficulty_Tweaks); no damage tweak.
         ["Deerclops"] = new BossDefinition(
@@ -372,6 +386,7 @@ public static class BossCatalog
         ["EmpressOfLight"] = new("FairyQueenBossBag", "FairyQueenMasterTrophy", "FairyQueenPetItem"),
         ["QueenSlime"] = new("QueenSlimeBossBag", "QueenSlimeMasterTrophy", "QueenSlimePetItem"),
         ["Deerclops"] = new("DeerclopsBossBag", "DeerclopsMasterTrophy", "DeerclopsPetItem"),
+        ["Betsy"] = new("BossBagBetsy", "BetsyMasterTrophy", "DD2BetsyPetItem"),
     };
 
     private static readonly Dictionary<string, string> SummonItems = new()
@@ -393,6 +408,7 @@ public static class BossCatalog
         ["EmpressButterfly"] = "EmpressOfLight",
         ["QueenSlimeCrystal"] = "QueenSlime",
         ["DeerThing"] = "Deerclops",
+        ["DD2ElderCrystal"] = "Betsy",
     };
 
     public static bool TryGet(string typeId, out BossDefinition def) => Defs.TryGetValue(typeId, out def!);
@@ -601,6 +617,14 @@ public static class BossCatalog
                 Chance(20, "RainbowCursor");
                 string[] empressBagWeapons = ["PiercingStarlight", "FairyQueenMagicItem", "FairyQueenRangedItem", "RainbowWhip"];
                 GiveOne(empressBagWeapons[GD.RandRange(0, empressBagWeapons.Length - 1)]);
+                break;
+            case "BossBagBetsy":
+                TryGettingDevArmor(player);
+                if (GD.Randi() % 7 == 0) GiveOne("BossMaskBetsy");
+                string[] betsyWeapons = ["DD2BetsyBow", "DD2SquireBetsySword", "ApprenticeStaffT3", "MonkStaffT3"];
+                GiveOne(betsyWeapons[GD.RandRange(0, betsyWeapons.Length - 1)]);
+                if (GD.Randi() % 4 == 0) GiveOne("BetsyWings");
+                Give("DefenderMedal", 30, 50);
                 break;
             case "DeerclopsBossBag":
                 GiveOne("BoneHelm");

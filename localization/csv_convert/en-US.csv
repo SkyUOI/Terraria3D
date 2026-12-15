@@ -9040,6 +9040,7 @@ Main.Terraria3D.Status.BossDefeated,{0} has been defeated!
 Main.Terraria3D.Status.InvasionStarted,The {0} is invading!
 Main.Terraria3D.Status.InvasionDefeated,The {0} has been defeated!
 Main.Terraria3D.Status.Invasion.GoblinArmy,Goblin Army
+Main.Terraria3D.Status.Invasion.OldOnesArmy,Old One's Army
 Main.Terraria3D.UI.Bestiary,Bestiary
 Main.Terraria3D.UI.Life,Life
 Main.Terraria3D.UI.ContactDamage,Contact damage

@@ -97,6 +97,7 @@ public partial class BossHealthBar : Control
             "EmpressOfLight" => 37,
             "QueenSlime" => 38,
             "Deerclops" => 39,
+            "Betsy" => 34,
             "SolarPillar" => 27,
             "VortexPillar" => 28,
             "NebulaPillar" => 29,

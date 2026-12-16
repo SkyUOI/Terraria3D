@@ -335,6 +335,8 @@ public partial class PlacedChest : Node3D
         {
             if (ChestKey == "DefendersForge")
                 return TranslationServer.Translate("Items.ItemName.DefendersForge").ToString();
+            if (ChestKey == "Golden")
+                return TranslationServer.Translate("Items.ItemName.GoldenChest").ToString();
             if (!string.IsNullOrEmpty(ChestKey))
             {
                 string key = $"Main.Terraria3D.Chest.{ChestKey}";
@@ -358,6 +360,7 @@ public partial class PlacedChest : Node3D
         "Adventure" or "" => "chest_wood",
         "Skyware" => "chest_skyware",
         "Dungeon" => "chest_gold",
+        "Golden" => "chest_golden",
         "JungleTemple" => "chest_lihzahrd",
         "Shadow" => "chest_shadow",
         "Crimson" => "chest_crimson",
@@ -394,7 +397,7 @@ public partial class PlacedChest : Node3D
                 Position = new Vector3(0f, 0.42f, 0f),
                 Mesh = new QuadMesh { Size = new Vector2(0.84f, 0.84f) },
             };
-            var tex = ItemArt.Icon("Chest");
+            var tex = ChestKey == "Golden" ? ItemArt.Icon("GoldenChest") ?? ItemArt.Icon("Chest") : ItemArt.Icon("Chest");
             if (tex != null)
             {
                 quad.MaterialOverride = new StandardMaterial3D
@@ -577,12 +580,21 @@ public partial class PlacedHouseItem : Node3D
         _ => "furniture_woodentable",
     };
 
+    public bool IsGoldenFurniture => FurnitureId.StartsWith("Golden", StringComparison.Ordinal);
+    public static bool IsDoorFurniture(string id) => id is "WoodenDoor" or "GoldenDoor";
+    public static bool IsTableSurfaceFurniture(string id) => id is "WoodenTable" or "GoldenTable" or "GoldenWorkbench";
+    public static bool IsChairFurniture(string id) => id is "WoodenChair" or "GoldenChair";
+
+    public static bool IsLightSourceFurniture(string id) =>
+        id is "GoldenLamp" or "GoldenChandelier" or "GoldenLantern" or "GoldenCandelabra" or "GoldenCandle";
+
     public override void _Ready()
     {
         base._Ready();
         AddToGroup("placed_furniture");
 
-        var scene = GD.Load<PackedScene>($"res://src/furniture/{ModelKey}.glb");
+        bool wooden = FurnitureId is "WoodenTable" or "WoodenChair" or "WoodenDoor" or "WoodPlatform";
+        var scene = wooden ? GD.Load<PackedScene>($"res://src/furniture/{ModelKey}.glb") : null;
         if (scene != null)
         {
             var model = scene.Instantiate<Node3D>();
@@ -601,37 +613,65 @@ public partial class PlacedHouseItem : Node3D
         }
         else
         {
-            (float w, float h) = FurnitureId switch
+            BuildFallbackSprite(IsGoldenFurniture);
+        }
+        if (IsLightSourceFurniture(FurnitureId))
+        {
+            AddChild(new OmniLight3D
             {
-                "WoodenDoor" => (0.72f, 1.48f),
-                "WoodenChair" => (0.58f, 0.85f),
-                "WoodPlatform" => (0.85f, 0.28f),
-                _ => (0.96f, 0.72f),
-            };
-            var quad = new MeshInstance3D
-            {
-                Name = "FurnitureFallbackSprite",
-                Position = new Vector3(0f, h * 0.5f, 0f),
-                Mesh = new QuadMesh { Size = new Vector2(w, h) },
-            };
-            var tex = ItemArt.Icon(FurnitureId);
-            if (tex != null)
-            {
-                quad.MaterialOverride = new StandardMaterial3D
-                {
-                    AlbedoTexture = tex,
-                    TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
-                    Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
-                    AlphaScissorThreshold = 0.5f,
-                    BillboardMode = FurnitureId == "WoodenDoor"
-                        ? BaseMaterial3D.BillboardModeEnum.Disabled
-                        : BaseMaterial3D.BillboardModeEnum.FixedY,
-                    CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-                };
-            }
-            AddChild(quad);
+                Name = "GoldenFurnitureGlow",
+                Position = new Vector3(0f, 0.72f, 0f),
+                LightColor = new Color(1f, 0.78f, 0.38f),
+                LightEnergy = 1.1f,
+                OmniRange = 4.0f,
+                ShadowEnabled = false,
+            });
         }
         CallDeferred(nameof(FacePlayerOnSpawn));
+    }
+
+    /// <summary>
+    /// Item-icon billboard fallback used by the 18 golden furniture drops (and as a safety
+    /// fallback for wooden pieces). Golden items use the authentic Item_* pixel icon.
+    /// </summary>
+    private void BuildFallbackSprite(bool golden)
+    {
+        (float w, float h) = FurnitureId switch
+        {
+            "WoodenDoor" or "GoldenDoor" => (0.72f, 1.48f),
+            "WoodenChair" or "GoldenChair" or "GoldenToilet" => (0.58f, 0.85f),
+            "WoodPlatform" or "GoldenPlatform" => (0.85f, 0.28f),
+            "GoldenTable" or "GoldenWorkbench" => (1.02f, 0.74f),
+            "GoldenBed" or "GoldenSofa" or "GoldenDresser" or "GoldenPiano" or "GoldenBathtub" or
+                "GoldenSink" or "GoldenBookcase" or "GoldenClock" => (1.14f, 0.86f),
+            "GoldenLamp" or "GoldenCandelabra" => (0.65f, 0.95f),
+            "GoldenLantern" or "GoldenCandle" => (0.50f, 0.72f),
+            "GoldenChandelier" => (0.85f, 0.95f),
+            _ => (0.96f, 0.72f),
+        };
+        var quad = new MeshInstance3D
+        {
+            Name = "FurnitureFallbackSprite",
+            Position = new Vector3(0f, h * 0.5f, 0f),
+            Mesh = new QuadMesh { Size = new Vector2(w, h) },
+        };
+        var tex = ItemArt.Icon(FurnitureId);
+        if (tex != null)
+        {
+            quad.MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoTexture = tex,
+                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+                Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+                AlphaScissorThreshold = 0.5f,
+                ShadingMode = golden ? BaseMaterial3D.ShadingModeEnum.Unshaded : BaseMaterial3D.ShadingModeEnum.PerPixel,
+                BillboardMode = IsDoorFurniture(FurnitureId)
+                    ? BaseMaterial3D.BillboardModeEnum.Disabled
+                    : BaseMaterial3D.BillboardModeEnum.FixedY,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            };
+        }
+        AddChild(quad);
     }
 
     private void FacePlayerOnSpawn()
@@ -647,7 +687,7 @@ public partial class PlacedHouseItem : Node3D
 
     public void ToggleDoor()
     {
-        if (FurnitureId != "WoodenDoor") return;
+        if (!IsDoorFurniture(FurnitureId)) return;
         IsOpen = !IsOpen;
         if (_doorPivot != null)
             _doorPivot.RotationDegrees = new Vector3(0f, IsOpen ? -90f : 0f, 0f);

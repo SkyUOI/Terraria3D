@@ -380,7 +380,7 @@ public partial class MinimapWidget : Control
                     Boss { TypeId: "MartianSaucer" } => "NPC_Head_Boss_9",
                     Boss { TypeId: "PirateShip" } => "NPC_491",
                     Boss { TypeId: "EyeOfCthulhu" } boss => boss.CurrentPhaseIndex > 0 ? "NPC_Head_Boss_1" : "NPC_Head_Boss_0",
-                    PlacedChest => "Item_48",
+                    PlacedChest chest => chest.ChestKey == "Golden" ? "Item_3885" : "Item_48",
                     PlacedTorch => "Item_8",
                     _ => null,
                 };

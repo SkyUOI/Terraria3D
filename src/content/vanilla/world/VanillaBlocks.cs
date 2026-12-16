@@ -59,6 +59,7 @@ internal static class VanillaBlocks
         mod.AddBlock("TallGrass", new BlockInfo("TallGrass", Hardness: 0f, IsSolid: false, CanPlace: false));
         mod.AddBlock("YellowMarigold", new BlockInfo("YellowMarigold", Hardness: 0f, IsSolid: false, CanPlace: false));
         mod.AddBlock("SkyBlueFlower", new BlockInfo("SkyBlueFlower", Hardness: 0f, IsSolid: false, CanPlace: false));
+        mod.AddBlock("GoldenPlatform", new BlockInfo("GoldenPlatform", Hardness: 0.4f, IsSolid: false));
         mod.AddBlock("Pearlstone", new BlockInfo("Pearlstone", Hardness: 2.0f, BiomeAffiliation: "Hallow"));
         mod.AddBlock("Pearlsand", new BlockInfo("Pearlsand", Hardness: 0.3f, BiomeAffiliation: "Hallow"));
         mod.AddBlock("HallowedGrass", new BlockInfo("HallowedGrass", Hardness: 0.6f, BiomeAffiliation: "Hallow"));

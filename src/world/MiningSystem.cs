@@ -69,7 +69,7 @@ public partial class MiningSystem : Node3D
         "MythrilOre" or "OrichalcumOre" => (110, 140),
         "AdamantiteOre" or "TitaniumOre" => (150, 160),
         "Obsidian" or "Hellstone" => (55, 140),
-        "WoodPlatform" => (0, 35),
+        "WoodPlatform" or "GoldenPlatform" => (0, 35),
         "TallGrass" or "YellowMarigold" or "SkyBlueFlower" => (0, 1),
         _ => (0, 50),
     };

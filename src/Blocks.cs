@@ -94,7 +94,7 @@ public static class Blocks
         model != 0 && _ids.TryGetValue(model, out string? id) && Info(id).IsSolid;
 
     /// <summary>Whether a voxel model is a hammerable Terraria platform.</summary>
-    public static bool IsPlatformModel(int model) => Id(model) == "WoodPlatform";
+    public static bool IsPlatformModel(int model) => Id(model) is "WoodPlatform" or "GoldenPlatform";
 
     /// <summary>Whether a voxel model is a decorative wild plant cut by tools/placement.</summary>
     public static bool IsCuttableModel(int model)
@@ -142,6 +142,7 @@ public static class Blocks
         "HoneyBlock" => "HoneyBlock",
         "CrispyHoneyBlock" => "CrispyHoneyBlock",
         "WoodPlatform" => "WoodPlatform",
+        "GoldenPlatform" => "GoldenPlatform",
         "Pearlstone" => "StoneBlock",
         "Pearlsand" => "SandBlock",
         "HallowedGrass" => "DirtBlock",
@@ -174,6 +175,7 @@ public static class Blocks
         "HoneyBlock" => "HoneyBlock",
         "CrispyHoneyBlock" => "CrispyHoneyBlock",
         "WoodPlatform" => "WoodPlatform",
+        "GoldenPlatform" => "GoldenPlatform",
         _ => null
     };
 }

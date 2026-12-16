@@ -82,6 +82,13 @@ internal static class BlockPalette
         ("TitaniumOre", 223, "cfd7e3"),
     ];
 
+    // Appended after every existing cube/platform/plant model so legacy voxel IDs stay fixed.
+    private static readonly (string Id, int Tile, string Color, ExtraKind Kind, int SourceCol, int SourceRow)[] LateExtraRows =
+    [
+        // Vanilla TileID.Platforms style 31 row (frameY = 31 * 18) of Tiles_19.png.
+        ("GoldenPlatform", 19, "e2b94c", ExtraKind.Platform, 0, 31),
+    ];
+
     private static bool _installed;
     private static readonly List<ShaderMaterial> LightingMaterials = new();
 
@@ -114,7 +121,7 @@ internal static class BlockPalette
     {
         if (_installed) return;
         const int pixels = 16;
-        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length);
+        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length);
         using var atlas = Image.CreateEmpty(size.X * pixels, size.Y * pixels, false, Image.Format.Rgba8);
         var material = new ShaderMaterial
         {
@@ -182,6 +189,7 @@ internal static class BlockPalette
         }
         FillExtraAtlasRows(atlas, pixels);
         FillPostAtlasRows(atlas, pixels);
+        FillLateExtraAtlasRows(atlas, pixels);
         var atlasTexture = ImageTexture.CreateFromImage(atlas);
         material.SetShaderParameter("atlas", atlasTexture);
         var cutoutMaterial = new ShaderMaterial
@@ -284,8 +292,74 @@ internal static class BlockPalette
                 cube.SetTile(side, new Vector2I(col, row));
             }
         }
+        // Append late platform models (GoldenPlatform) after all existing progression cubes.
+        int lateRowStart = Palette.Length + ExtraRows.Length + PostRows.Length;
+        for (int lateIndex = 0; lateIndex < LateExtraRows.Length; lateIndex++)
+        {
+            var extra = LateExtraRows[lateIndex];
+            int row = lateRowStart + lateIndex;
+            string baseName = extra.Id.ToLowerInvariant();
+            if (extra.Kind == ExtraKind.Platform)
+            {
+                for (int shape = 0; shape <= 3; shape++)
+                {
+                    string name = baseName + ShapeSuffix(shape);
+                    if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+                    var model = new VoxelBlockyModelMesh
+                    {
+                        ResourceName = name,
+                        Mesh = BuildPlatformMesh(shape, row, size),
+                        CollisionAabbs = BuildPlatformCollisionAabbs(shape),
+                        CollisionMask = 1,
+                        CullsNeighbors = false,
+                        LodSkirtsEnabled = false,
+                    };
+                    model.SetMaterialOverride(0, material);
+                    library.AddModel(model);
+                }
+            }
+        }
         library.Bake();
         _installed = true;
+    }
+
+    private static void FillLateExtraAtlasRows(Image atlas, int pixels)
+    {
+        int rowStart = Palette.Length + ExtraRows.Length + PostRows.Length;
+        for (int i = 0; i < LateExtraRows.Length; i++)
+        {
+            var extra = LateExtraRows[i];
+            int row = rowStart + i;
+            using var source = LocalAssets.Image($"Tiles_{extra.Tile}")?.GetImage();
+            var fallback = new Color(extra.Color);
+            for (int y = 0; y < pixels; y++)
+                for (int x = 0; x < pixels; x++)
+                {
+                    float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
+                    var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
+                    if (source != null)
+                    {
+                        // Sample the authentic vanilla platform frame interior (16px of the
+                        // 18px frame) and repeat its plank highlight/seam rows vertically.
+                        int sx = extra.SourceCol * 18 + x;
+                        int sy = extra.SourceRow * 18 + (y % 8) switch
+                        {
+                            0 => 0,      // dark plank seam
+                            1 or 2 => 2, // bright gold face
+                            3 => 3,
+                            4 or 5 => 4, // warm gold grain
+                            6 => 5,
+                            _ => 2,
+                        };
+                        if (sx < source.GetWidth() && sy < source.GetHeight())
+                        {
+                            var sample = source.GetPixel(sx, sy);
+                            if (sample.A >= 0.5f) pixel = sample;
+                        }
+                    }
+                    atlas.SetPixel(x, row * pixels + y, pixel);
+                }
+        }
     }
 
     private static void FillPostAtlasRows(Image atlas, int pixels)

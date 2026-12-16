@@ -33,8 +33,14 @@ public partial class SpecialEquipmentController : Node3D
     public bool PirateShipMountVisible => _pirateShipMountSprite != null && _pirateShipMountSprite.Visible;
     public string PirateShipMountSpriteName => _pirateShipMountSprite?.SpriteName ?? string.Empty;
     public int PirateShipMountFrameCount => _pirateShipMountSprite?.TotalFrames ?? 0;
+    public const float PirateMinecartSpeedMultiplier = 1.55f;
+    public bool IsMinecartMount => IsMounted && ActiveMountKind == "PirateMinecart";
+    public bool PirateMinecartMountVisible => _pirateMinecartSprite != null && _pirateMinecartSprite.Visible;
+    public string PirateMinecartMountSpriteName => _pirateMinecartSprite?.SpriteName ?? string.Empty;
+    public int PirateMinecartMountFrameCount => _pirateMinecartSprite?.TotalFrames ?? 0;
     private MeshInstance3D _slimeMountMesh = null!;
     private Hd2dSprite? _pirateShipMountSprite;
+    private Hd2dSprite? _pirateMinecartSprite;
 
     // Light Pet state
     private Node3D _lightPetNode = null!;
@@ -100,6 +106,26 @@ public partial class SpecialEquipmentController : Node3D
             Visible = false,
         };
         AddChild(_pirateShipMountSprite);
+
+        // Pirate Minecart (MountID.PirateMinecart = 35): vanilla Extra_127 sheet, 3 frames
+        // (50x34 per frame, runningFrameDelay 12 ticks).
+        _pirateMinecartSprite = new Hd2dSprite
+        {
+            Name = "PirateMinecartMount",
+            SpriteName = "Extra_127",
+            TotalFrames = 3,
+            SheetColumns = 1,
+            SheetRows = 3,
+            IdleFrame = 0,
+            WalkStartFrame = 0,
+            WalkFrameCount = 3,
+            AnimationFps = 8f,
+            PixelWorldSize = 0.032f,
+            BottomOffsetY = -34f * 0.032f * 0.5f,
+            AlwaysAnimate = true,
+            Visible = false,
+        };
+        AddChild(_pirateMinecartSprite);
 
         // 3. Shadow Orb Light Pet
         _lightPetNode = new Node3D { Name = "ShadowOrbPet", Visible = false };
@@ -232,16 +258,22 @@ public partial class SpecialEquipmentController : Node3D
         ItemStack selected = Player.Inventory.SelectedItem ?? ItemStack.Empty;
         string selectedId = selected.IsEmpty ? string.Empty : selected.ItemId ?? string.Empty;
         string mountSlotId = Player.Equipment.Mount.IsEmpty ? string.Empty : Player.Equipment.Mount.ItemId ?? string.Empty;
+        string minecartSlotId = Player.Equipment.Minecart.IsEmpty ? string.Empty : Player.Equipment.Minecart.ItemId ?? string.Empty;
 
         if (mountSlotId == "PirateShipMountItem" || selectedId == "PirateShipMountItem" ||
             Player.Equipment.HasAccessory("PirateShipMountItem"))
             return "PirateShip";
+        if (minecartSlotId == "PirateMinecart" || selectedId == "PirateMinecart" ||
+            Player.Equipment.HasAccessory("PirateMinecart"))
+            return "PirateMinecart";
         if (mountSlotId == "QueenSlimeMountSaddle" || selectedId == "QueenSlimeMountSaddle")
             return "Pillion";
         if (mountSlotId == "SlimySaddle" || selectedId == "SlimySaddle")
             return "Slime";
         if (Player.Inventory.HasItem("PirateShipMountItem", 1))
             return "PirateShip";
+        if (Player.Inventory.HasItem("PirateMinecart", 1))
+            return "PirateMinecart";
         if (Player.Inventory.HasItem("QueenSlimeMountSaddle", 1))
             return "Pillion";
         if (Player.Inventory.HasItem("SlimySaddle", 1))
@@ -252,18 +284,25 @@ public partial class SpecialEquipmentController : Node3D
     private void ApplyMountVisuals()
     {
         bool pirate = IsMounted && ActiveMountKind == "PirateShip";
+        bool minecart = IsMounted && ActiveMountKind == "PirateMinecart";
         if (_slimeMountMesh.MaterialOverride is StandardMaterial3D material)
         {
             material.AlbedoColor = ActiveMountKind == "Pillion"
                 ? new Color(0.88f, 0.58f, 0.97f, 0.78f)
                 : new Color(0.18f, 0.58f, 0.98f, 0.76f);
         }
-        _slimeMountMesh.Visible = IsMounted && !pirate;
+        _slimeMountMesh.Visible = IsMounted && !pirate && !minecart;
         if (_pirateShipMountSprite != null)
         {
             _pirateShipMountSprite.Visible = pirate;
             if (pirate && Player != null && GodotObject.IsInstanceValid(Player))
                 _pirateShipMountSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.95f;
+        }
+        if (_pirateMinecartSprite != null)
+        {
+            _pirateMinecartSprite.Visible = minecart;
+            if (minecart && Player != null && GodotObject.IsInstanceValid(Player))
+                _pirateMinecartSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.42f;
         }
     }
 
@@ -322,6 +361,11 @@ public partial class SpecialEquipmentController : Node3D
             {
                 if (_pirateShipMountSprite != null)
                     _pirateShipMountSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.95f;
+            }
+            else if (ActiveMountKind == "PirateMinecart")
+            {
+                if (_pirateMinecartSprite != null)
+                    _pirateMinecartSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.42f;
             }
             else if (_slimeMountMesh != null)
             {

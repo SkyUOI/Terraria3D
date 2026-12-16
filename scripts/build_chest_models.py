@@ -10,6 +10,7 @@ Run:
 """
 
 import os
+import sys
 import math
 import bpy
 import bmesh
@@ -79,6 +80,14 @@ VARIANTS = {
         (0.09, 0.20, 0.05),
         (0.54, 0.71, 0.21),
         (0.76, 0.61, 0.19),
+    ),
+    # Pirate Invasion drop: Golden Chest (ItemID 3885, tile 467 style 1).
+    "chest_golden": (
+        3885,
+        (0.84, 0.61, 0.12),
+        (0.42, 0.24, 0.04),
+        (1.0, 0.88, 0.34),
+        (0.93, 0.74, 0.20),
     ),
 }
 
@@ -414,7 +423,11 @@ def build_chest(key, item_number, base, dark, light, trim):
 
 
 def main():
+    # Optional filter after `--`: only rebuild the named variants (keeps existing chests untouched).
+    keys = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     for key, (item_number, base, dark, light, trim) in VARIANTS.items():
+        if keys and key not in keys:
+            continue
         build_chest(key, item_number, base, dark, light, trim)
 
 

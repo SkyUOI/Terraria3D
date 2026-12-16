@@ -947,7 +947,8 @@ public partial class Main : Node3D
             var doorCells = new HashSet<Vector3I>();
             foreach (var node in GetTree().GetNodesInGroup("placed_furniture"))
             {
-                if (node is PlacedHouseItem f && GodotObject.IsInstanceValid(f) && f.FurnitureId == "WoodenDoor")
+                if (node is PlacedHouseItem f && GodotObject.IsInstanceValid(f) &&
+                    PlacedHouseItem.IsDoorFurniture(f.FurnitureId))
                     doorCells.Add(ToCell(f.GlobalPosition));
             }
 
@@ -1009,9 +1010,10 @@ public partial class Main : Node3D
             {
                 if (node is not PlacedHouseItem f || !GodotObject.IsInstanceValid(f)) continue;
                 Vector3I cell = ToCell(f.GlobalPosition);
-                if (f.FurnitureId == "WoodenTable" && visited.Contains(cell)) hasSurface = true;
-                if (f.FurnitureId == "WoodenChair" && visited.Contains(cell)) hasChair = true;
-                if (f.FurnitureId == "WoodenDoor")
+                if (PlacedHouseItem.IsTableSurfaceFurniture(f.FurnitureId) && visited.Contains(cell)) hasSurface = true;
+                if (PlacedHouseItem.IsChairFurniture(f.FurnitureId) && visited.Contains(cell)) hasChair = true;
+                if (PlacedHouseItem.IsLightSourceFurniture(f.FurnitureId) && visited.Contains(cell)) hasLight = true;
+                if (PlacedHouseItem.IsDoorFurniture(f.FurnitureId))
                 {
                     foreach (var dir in dirs)
                         if (visited.Contains(cell + dir)) { hasDoor = true; break; }

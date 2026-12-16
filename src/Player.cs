@@ -179,7 +179,7 @@ public partial class Player : CharacterBody3D, IDamageable
             FireGrapplingHook();
             return;
         }
-        if (selected.ItemId is "SlimySaddle" or "QueenSlimeMountSaddle" or "PirateShipMountItem")
+        if (selected.ItemId is "SlimySaddle" or "QueenSlimeMountSaddle" or "PirateShipMountItem" or "PirateMinecart")
         {
             ToggleMount();
             return;
@@ -1350,15 +1350,20 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         }
 
-        // Special case: Chest / Defender's Forge (40-slot interactive storage)
-        if (selected.ItemId is "Chest" or "DefendersForge")
+        // Special case: Chest / Defender's Forge / Golden Chest (40-slot interactive storage)
+        if (selected.ItemId is "Chest" or "DefendersForge" or "GoldenChest")
         {
             var cTool = _main.Terrain.GetVoxelTool();
             if (cTool == null || cTool.GetVoxel(voxelPos) != 0) return false;
             Vector3 worldPos = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0.0f, 0.5f));
             var chest = new PlacedChest
             {
-                ChestKey = selected.ItemId == "DefendersForge" ? "DefendersForge" : string.Empty,
+                ChestKey = selected.ItemId switch
+                {
+                    "DefendersForge" => "DefendersForge",
+                    "GoldenChest" => "Golden",
+                    _ => string.Empty,
+                },
                 Position = worldPos,
                 VoxelPos = voxelPos,
             };
@@ -1392,8 +1397,13 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         }
 
-        // Special case: Housing Furniture (Table, Chair, Door). Platforms are hammerable voxels.
-        if (selected.ItemId is "WoodenTable" or "WoodenChair" or "WoodenDoor")
+        // Special case: Housing and decorative furniture. Platforms are hammerable voxels;
+        // GoldenChest is routed to the 40-slot PlacedChest branch above.
+        if (selected.ItemId is "WoodenTable" or "WoodenChair" or "WoodenDoor" or
+            "GoldenChair" or "GoldenToilet" or "GoldenDoor" or "GoldenTable" or "GoldenBed" or
+            "GoldenPiano" or "GoldenDresser" or "GoldenSofa" or "GoldenSink" or "GoldenBathtub" or
+            "GoldenWorkbench" or "GoldenClock" or "GoldenLamp" or "GoldenBookcase" or
+            "GoldenChandelier" or "GoldenLantern" or "GoldenCandelabra" or "GoldenCandle")
         {
             var fTool = _main.Terrain.GetVoxelTool();
             if (fTool == null || fTool.GetVoxel(voxelPos) != 0) return false;
@@ -3829,7 +3839,9 @@ public partial class Player : CharacterBody3D, IDamageable
             FluidType.Water or FluidType.Lava => 0.68f,
             _ => 1.0f,
         };
-        float speed = EffectiveSpeed * fluidSpeedMult * (shipMount ? 1.25f : 1f);
+        bool minecartMount = SpecialEquip?.IsMinecartMount == true;
+        float speed = EffectiveSpeed * fluidSpeedMult *
+            (shipMount ? 1.25f : minecartMount ? 1.55f : 1f);
         if (direction != Vector3.Zero)
         {
             velocity.X = direction.X * speed;

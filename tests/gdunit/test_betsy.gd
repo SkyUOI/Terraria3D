@@ -94,6 +94,27 @@ func _count_dropped_pool() -> int:
 	return count
 
 
+func _place_crystal_stand(world: Node, player: CharacterBody3D) -> Node:
+	var base := Vector3i((player.global_position / 0.5).floor())
+	player.GiveItem("DD2ElderCrystalStand", 1)
+	assert_bool(player.SelectItemById("DD2ElderCrystalStand")).is_true()
+	for radius in range(1, 8):
+		for dx in range(-radius, radius + 1):
+			for dz in range(-radius, radius + 1):
+				if abs(dx) != radius and abs(dz) != radius:
+					continue
+				for y in range(base.y + 4, base.y - 10, -1):
+					var solid_cell := Vector3i(base.x + dx, y, base.z + dz)
+					if world.GetVoxelModel(solid_cell) != 0:
+						var cell := Vector3i(solid_cell.x, y + 1, solid_cell.z)
+						if world.GetVoxelModel(cell) == 0 and player.PlaceSelectedBlockAt(cell):
+							await get_tree().process_frame
+							for node in get_tree().get_nodes_in_group("placed_eternia_stand"):
+								if is_instance_valid(node) and node.VoxelPos == cell:
+									return node
+	return null
+
+
 func _find_projectile(kind_or_sprite: String, group_name: String = "boss_projectile") -> Array:
 	var found := []
 	for p in get_tree().get_nodes_in_group(group_name):
@@ -216,6 +237,22 @@ func test_eternia_crystal_requires_golem_and_starts_old_ones_army() -> void:
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
 	player.ClearMainInventory()
+	# Without a placed Eternia Crystal Stand, using the crystal does nothing.
+	player.GiveItem("DD2ElderCrystal", 2)
+	assert_bool(player.SelectItemById("DD2ElderCrystal")).is_true()
+	player.UseSelectedItem()
+	await get_tree().process_frame
+	assert_int(player.CountInventoryItem("DD2ElderCrystal")).override_failure_message(
+		"Eternia Crystal must not be consumed without an Eternia Crystal Stand").is_equal(2)
+	assert_int(get_tree().get_nodes_in_group("eternia_crystal").size()).is_equal(0)
+	assert_str(str(world.WorldEvents.ActiveInvasion)).is_equal("")
+
+	# Place the stand, then use the crystal with Golem NOT yet defeated.
+	player.ClearMainInventory()
+	var stand = await _place_crystal_stand(world, player)
+	assert_object(stand).override_failure_message(
+		"Eternia Crystal Stand should place as a placed_eternia_stand").is_not_null()
+	player.ClearMainInventory()
 	player.GiveItem("DD2ElderCrystal", 2)
 	assert_bool(player.SelectItemById("DD2ElderCrystal")).is_true()
 	player.UseSelectedItem()
@@ -232,6 +269,12 @@ func test_eternia_crystal_requires_golem_and_starts_old_ones_army() -> void:
 		"Eternia Crystal should be consumed when starting Old One's Army").is_equal(1)
 	assert_str(str(world.WorldEvents.ActiveInvasion)).override_failure_message(
 		"Old One's Army invasion should be active").is_equal("OldOnesArmy")
+	var crystals = get_tree().get_nodes_in_group("eternia_crystal")
+	assert_int(crystals.size()).override_failure_message(
+		"Placing Eternia Crystal on the stand should spawn NPC 548").is_equal(1)
+	if crystals.size() == 1:
+		assert_int(crystals[0].Health.MaxHealth).is_equal(5000)
+		assert_int(crystals[0].Health.Defense).is_equal(20)
 	var boss = null
 	for node in get_tree().get_nodes_in_group("boss"):
 		if is_instance_valid(node) and str(node.TypeId) == "Betsy":
@@ -247,12 +290,16 @@ func test_eternia_crystal_requires_golem_and_starts_old_ones_army() -> void:
 	assert_int(player.CountInventoryItem("DD2ElderCrystal")).is_equal(1)
 	assert_int(get_tree().get_nodes_in_group("boss").size()).is_equal(1)
 
-	# Killing Betsy completes the invasion and awards 60 Defender Medals.
+	# Killing Betsy completes the invasion, awards 60 Defender Medals and clears the crystal.
 	await _kill_boss(boss)
+	await get_tree().process_frame
 	assert_str(str(world.WorldEvents.ActiveInvasion)).override_failure_message(
 		"Killing Betsy should finish the Old One's Army invasion").is_equal("")
 	assert_int(_dropped_total("DefenderMedal")).override_failure_message(
 		"Old One's Army Tier 3 victory should drop 60 Defender Medals").is_equal(60)
+	assert_int(get_tree().get_nodes_in_group("eternia_crystal").size()).is_equal(0)
+	assert_bool(bool(world.IsDD2InvasionDefeated(3))).override_failure_message(
+		"Tier 3 victory should be recorded in world persistence").is_true()
 	await Helper.dispose_world(self, world)
 
 

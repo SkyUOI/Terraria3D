@@ -63,7 +63,8 @@
 				"ArmsDealerGreeting": "Hey there, friend! Need something to defend yourself? Have a look at my wares.",
 				"DryadGreeting": "Nature is out of balance. Stay close — the world is speaking to us.",
 				"DemolitionistGreeting": "Need something to blow things up? You've come to the right dwarf!",
-				"DyeTraderGreeting": "Ah, a customer with an eye for color! Take a look at my dyes."
+				"DyeTraderGreeting": "Ah, a customer with an eye for color! Take a look at my dyes.",
+				"TavernkeepGreeting": "Welcome to my bar! Looking to keep the Old One's Army at bay? Take a look at my wares."
 			},
 			"Pylon": {
 				"Title": "Pylon Network",

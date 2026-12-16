@@ -53,6 +53,7 @@ public static class NpcHappiness
         ["Demolitionist"] = [("NormalUnderground", NpcAffection.Like), ("Ocean", NpcAffection.Dislike)],
         ["DyeTrader"] = [("Desert", NpcAffection.Like), ("Forest", NpcAffection.Dislike)],
         ["GoblinTinkerer"] = [("NormalUnderground", NpcAffection.Like), ("Jungle", NpcAffection.Dislike)],
+        ["Tavernkeep"] = [("Hallow", NpcAffection.Like), ("Snow", NpcAffection.Dislike)],
     };
 
     // AllPersonalitiesModifier relationships restricted to town NPCs present in this project.
@@ -61,9 +62,10 @@ public static class NpcHappiness
         ["Merchant"] = [("Nurse", NpcAffection.Like)],
         ["Nurse"] = [("ArmsDealer", NpcAffection.Love), ("Dryad", NpcAffection.Dislike)],
         ["ArmsDealer"] = [("Nurse", NpcAffection.Love), ("Demolitionist", NpcAffection.Hate)],
-        ["Demolitionist"] = [("GoblinTinkerer", NpcAffection.Dislike), ("ArmsDealer", NpcAffection.Dislike)],
+        ["Demolitionist"] = [("Tavernkeep", NpcAffection.Love), ("GoblinTinkerer", NpcAffection.Dislike), ("ArmsDealer", NpcAffection.Dislike)],
         ["GoblinTinkerer"] = [("DyeTrader", NpcAffection.Like)],
         ["DyeTrader"] = [("ArmsDealer", NpcAffection.Like)],
+        ["Tavernkeep"] = [("Demolitionist", NpcAffection.Love), ("GoblinTinkerer", NpcAffection.Like), ("Guide", NpcAffection.Dislike), ("DyeTrader", NpcAffection.Hate)],
     };
 
     public static float MultiplierFor(NpcAffection affection) => affection switch
@@ -246,12 +248,14 @@ public static class NpcHappiness
         "Dryad" => TranslationServer.Translate("Town.DryadNames.Alalia").ToString(),
         "Demolitionist" => TranslationServer.Translate("Town.DemolitionistNames.Dolbere").ToString(),
         "DyeTrader" => TranslationServer.Translate("Town.DyeTraderNames.Abdosir").ToString(),
+        "Tavernkeep" => TranslationServer.Translate("Town.BartenderNames.Name_1").ToString(),
         _ => typeId,
     };
 
     private static string TranslateForNpc(string typeId, string moodKey, string? biomeName, string? npcName)
     {
-        string key = $"Town.TownNPCMood_{typeId}.{moodKey}";
+        string moodNpc = typeId == "Tavernkeep" ? "DD2Bartender" : typeId;
+        string key = $"Town.TownNPCMood_{moodNpc}.{moodKey}";
         string translated = TranslationServer.Translate(key).ToString();
         if (translated == key)
             translated = TranslationServer.Translate($"Town.TownNPCMood.{moodKey}").ToString();
@@ -299,8 +303,13 @@ public static class TownNpcSystem
         "CyanDye", "SkyBlueDye", "BlueDye", "PurpleDye", "VioletDye", "PinkDye",
     ];
 
+    public static readonly string[] TavernkeepStock =
+    [
+        "Ale", "DD2ElderCrystal", "DD2ElderCrystalStand",
+    ];
+
     public static bool HasShop(string typeId) => typeId is
-        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader";
+        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Tavernkeep";
 
     public static IReadOnlyList<string> GetStock(string typeId) => typeId switch
     {
@@ -309,8 +318,21 @@ public static class TownNpcSystem
         "Dryad" => DryadStock,
         "Demolitionist" => DemolitionistStock,
         "DyeTrader" => DyeTraderStock,
+        "Tavernkeep" => TavernkeepStock,
         _ => Array.Empty<string>(),
     };
+
+    /// <summary>Vanilla Tavernkeep Eternia Crystal shop price (25s / 1g after mechs / 4g after Golem).</summary>
+    public static int TavernkeepEterniaCrystalPrice(Main? main)
+    {
+        if (main == null) return 2500;
+        if (main.IsBossDefeated("Golem")) return 40000;
+        bool hardmode = main.Persistence?.IsHardmode == true;
+        bool anyMech = main.IsBossDefeated("TheDestroyer") ||
+            main.IsBossDefeated("TheTwins") ||
+            main.IsBossDefeated("SkeletronPrime");
+        return hardmode && anyMech ? 10000 : 2500;
+    }
 
     public static bool TryGetDyeColor(string itemId, out Color color)
     {

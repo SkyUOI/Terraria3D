@@ -31,6 +31,7 @@ public partial class Npc : Entity
         "Dryad" => Tr("Town.DryadNames.Alalia"),
         "Demolitionist" => Tr("Town.DemolitionistNames.Dolbere"),
         "DyeTrader" => Tr("Town.DyeTraderNames.Abdosir"),
+        "Tavernkeep" => Tr("Town.BartenderNames.Name_1"),
         _ => TypeId,
     };
 
@@ -41,6 +42,7 @@ public partial class Npc : Entity
         ["Dryad"] = ("NPC_20", 21),
         ["Demolitionist"] = ("NPC_38", 25),
         ["DyeTrader"] = ("NPC_207", 25),
+        ["Tavernkeep"] = ("NPC_550", 25),
     };
 
     public override void _Ready()

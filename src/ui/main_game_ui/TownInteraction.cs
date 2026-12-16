@@ -19,6 +19,7 @@ public partial class MainGameUi
     private Label _speech = null!;
     private HBoxContainer _dialogActions = null!;
     private int _helpIndex;
+    private int _bartenderHelpIndex;
     private bool _guideSearch;
     private Control _shop = null!;
     private TextureRect _priceMood = null!;
@@ -129,6 +130,11 @@ public partial class MainGameUi
                 DialogAction("Reforge", Ui(19), OpenReforgePanel);
                 Say(Tr("Main.Terraria3D.Goblin.ReforgeIntro"));
                 break;
+            case "Tavernkeep":
+                DialogAction("Shop", Ui(28), OpenShop);
+                DialogAction("Help", Ui(51), () => Say(BartenderHelpLine(_bartenderHelpIndex++ % 9)));
+                Say(Tr("Main.Terraria3D.Town.TavernkeepGreeting"));
+                break;
             case "ArmsDealer":
             case "Dryad":
             case "Demolitionist":
@@ -159,6 +165,8 @@ public partial class MainGameUi
 
     private string DialogLine(int id) => Tr($"Legacy.LegacyDialog.{id}")
         .Replace("{PlayerName}", Player.PlayerName).Replace("{InventoryKey}", "Esc");
+
+    private string BartenderHelpLine(int index) => Tr($"Town.BartenderHelpText.Help_{index + 1}");
 
     private void Say(string line)
     {
@@ -314,7 +322,13 @@ public partial class MainGameUi
         if (index < _shopStock.Length)
         {
             string id = _shopStock[index];
-            return (new ItemStack(id, 1), Trade.AdjustedBuyPrice(id, _shopPriceAdjustment));
+            long price = Trade.AdjustedBuyPrice(id, _shopPriceAdjustment);
+            if (_shopNpcId == "Tavernkeep" && id == "DD2ElderCrystal")
+            {
+                int basePrice = TownNpcSystem.TavernkeepEterniaCrystalPrice(Player.MainScene);
+                price = Math.Max(1, (long)Math.Round(basePrice * (double)_shopPriceAdjustment));
+            }
+            return (new ItemStack(id, 1), price);
         }
         int buyback = index - _shopStock.Length;
         return buyback < _buyback.Count ? _buyback[buyback] : (ItemStack.Empty, 0);

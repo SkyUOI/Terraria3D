@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.entities.bosses;
+using Terraria3D.items;
 
 namespace Terraria3D.world;
 
@@ -18,6 +20,8 @@ public partial class WorldEventManager : Node3D
     public int InvasionProgress { get; private set; }
     public int SlimeRainKills { get; private set; }
     public int InvasionEnemiesSpawned { get; private set; }
+    public int OldOnesArmyTier { get; private set; } = 3;
+    public bool LastInvasionLost { get; private set; }
     public bool AutoWeatherEnabled { get; set; } = true;
     public float WeatherTimer { get; private set; }
 
@@ -138,8 +142,23 @@ public partial class WorldEventManager : Node3D
         ActiveInvasion = invasionId;
         InvasionProgress = 0;
         InvasionEnemiesSpawned = 0;
+        LastInvasionLost = false;
         _invasionSpawnTimer = 0f;
+        if (invasionId == "OldOnesArmy")
+            OldOnesArmyTier = ComputeOldOnesArmyTier();
         GD.Print($"[Event] Invasion started: {invasionId}");
+    }
+
+    public int ComputeOldOnesArmyTier()
+    {
+        var main = MainScene;
+        if (main == null) return 1;
+        if (main.IsBossDefeated("Golem")) return 3;
+        bool hardmode = main.Persistence?.IsHardmode == true;
+        bool anyMech = main.IsBossDefeated("TheDestroyer") ||
+            main.IsBossDefeated("TheTwins") ||
+            main.IsBossDefeated("SkeletronPrime");
+        return hardmode && anyMech ? 2 : 1;
     }
 
     public void FinishInvasion(string invasionId)
@@ -154,9 +173,54 @@ public partial class WorldEventManager : Node3D
         InvasionProgress = Math.Min(100, InvasionProgress + percent);
         if (InvasionProgress >= 100)
         {
-            GD.Print($"[Event] Invasion defeated: {ActiveInvasion}");
+            string finished = ActiveInvasion;
+            if (finished == "OldOnesArmy")
+            {
+                MainScene?.Persistence?.MarkDD2InvasionDefeated(OldOnesArmyTier);
+                CleanupOldOnesArmyEvent(includeHostiles: false);
+            }
+            LastInvasionLost = false;
+            GD.Print($"[Event] Invasion defeated: {finished}");
             ActiveInvasion = string.Empty;
         }
+    }
+
+    /// <summary>Cancel an active invasion without awarding victory (e.g. Eternia Crystal shattered).</summary>
+    public void CancelInvasion()
+    {
+        if (string.IsNullOrEmpty(ActiveInvasion)) return;
+        string cancelled = ActiveInvasion;
+        if (cancelled == "OldOnesArmy")
+            CleanupOldOnesArmyEvent(includeHostiles: true);
+        LastInvasionLost = true;
+        ActiveInvasion = string.Empty;
+        InvasionProgress = 0;
+        GD.Print($"[Event] Invasion lost: {cancelled}");
+    }
+
+    public void NotifyEterniaCrystalDestroyed(EterniaCrystal? crystal)
+    {
+        if (ActiveInvasion == "OldOnesArmy")
+            CancelInvasion();
+    }
+
+    private void CleanupOldOnesArmyEvent(bool includeHostiles)
+    {
+        var tree = GetTree();
+        if (tree == null) return;
+        foreach (Node node in tree.GetNodesInGroup("eternia_crystal"))
+            if (node is Node crystal && GodotObject.IsInstanceValid(crystal) && !crystal.IsQueuedForDeletion())
+                crystal.QueueFree();
+        if (!includeHostiles) return;
+        foreach (Node node in tree.GetNodesInGroup("boss"))
+            if (node is Boss boss && boss.TypeId == "Betsy" && !boss.IsDead && !boss.IsQueuedForDeletion())
+                boss.QueueFree();
+        foreach (Node node in tree.GetNodesInGroup("boss_minion"))
+            if (node is BetsyWyvern wyvern && GodotObject.IsInstanceValid(wyvern) && !wyvern.IsQueuedForDeletion())
+                wyvern.QueueFree();
+        foreach (Node node in tree.GetNodesInGroup("boss_projectile"))
+            if (node is BetsyBossProjectile projectile && GodotObject.IsInstanceValid(projectile) && !projectile.IsQueuedForDeletion())
+                projectile.QueueFree();
     }
 
     /// <summary>Hook from real enemy deaths: advances Slime Rain and Goblin Army progress.</summary>

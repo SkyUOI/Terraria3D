@@ -70,7 +70,7 @@ public partial class MainGameUi
         int entry = 0;
         foreach (var (key, data) in ModLoader.Content.Entities)
         {
-            string suffix = key switch { "Skeletron" => "SkeletronHead", "EyeOfCthulhu" => "EyeofCthulhu", _ => key };
+            string suffix = key switch { "Skeletron" => "SkeletronHead", "EyeOfCthulhu" => "EyeofCthulhu", "Tavernkeep" => "DD2Bartender", _ => key };
             string term = $"NPCs.NPCName.{suffix}";
             string customNameKey = $"Main.Terraria3D.NPCName.{key}";
             string name = Tr(term) == term ? (Tr(customNameKey) == customNameKey ? data.DisplayName : Tr(customNameKey)) : Tr(term);
@@ -83,6 +83,7 @@ public partial class MainGameUi
                 "Dryad" => LocalAssets.Image("NPC_Head_5"),
                 "ArmsDealer" => LocalAssets.Image("NPC_Head_6"),
                 "DyeTrader" => LocalAssets.Image("NPC_Head_14"),
+                "Tavernkeep" => LocalAssets.Image("NPC_Head_24"),
                 "GoblinTinkerer" => Frame("NPC_107", 1, 25, 0),
                 "GoblinPeon" => Frame("NPC_26", 1, 16, 0),
                 "GoblinThief" => Frame("NPC_27", 1, 16, 0),

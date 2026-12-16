@@ -6,6 +6,7 @@ namespace Terraria3D.items;
 /// <summary>IDs are the suffixes of the locally supplied Item_*.png sprites.</summary>
 public static class ItemArt
 {
+    private static Texture2D? _aleIcon;
     private static readonly Dictionary<string, int> Icons = new()
     {
         ["DirtBlock"] = 2,
@@ -529,6 +530,8 @@ public static class ItemArt
         ["WeatherPain"] = 5118,
         ["HoundiusShootius"] = 5119,
         ["LucyTheAxe"] = 5095,
+        ["Ale"] = 353,
+        ["DD2ElderCrystalStand"] = 3816,
         ["DD2ElderCrystal"] = 3828,
         ["DefenderMedal"] = 3817,
         ["BossBagBetsy"] = 3860,
@@ -546,6 +549,22 @@ public static class ItemArt
     public static Texture2D? Icon(string id)
     {
         if (id == "PlanterasBulb") return LocalAssets.Image("Tiles_238");
+        // Vanilla food items use a 3-frame vertical sheet (DrawAnimationVertical int.MaxValue, 3).
+        // Inventory/shop icons show frame 0 (top third), e.g. Ale Item_353 18x60 -> 18x20.
+        if (id == "Ale")
+        {
+            if (_aleIcon != null) return _aleIcon;
+            if (LocalAssets.Image("Item_353") is { } ale)
+            {
+                _aleIcon = new AtlasTexture
+                {
+                    Atlas = ale,
+                    Region = new Rect2(0, 0, ale.GetWidth(), ale.GetHeight() / 3f),
+                };
+                return _aleIcon;
+            }
+            return null;
+        }
         return Icons.TryGetValue(id, out int number) ? LocalAssets.Image($"Item_{number}") : null;
     }
 

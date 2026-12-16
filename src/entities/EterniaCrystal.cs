@@ -1,0 +1,126 @@
+using System.Collections.Generic;
+using Godot;
+using Terraria3D.entities;
+using Terraria3D.entities.components;
+
+namespace Terraria3D;
+
+/// <summary>
+/// Eternia Crystal objective (vanilla NPC 548, AI_105) placed on an Eternia Crystal Stand.
+/// Tier 3 Classic life 5,000 / defense 20 (Expert x2, Master x3). Uses the authentic
+/// NPC_548 sprite with vanilla-style orbiting afterimage glow; its destruction cancels
+/// the active Old One's Army event.
+/// </summary>
+public partial class EterniaCrystal : Node3D
+{
+    public const float PixelWorldSize = 0.03125f;
+    public const float SpriteWidthPx = 58f;
+    public const float SpriteHeightPx = 44f;
+
+    public PlacedEterniaCrystalStand? Stand { get; set; }
+    public HealthComponent Health { get; private set; } = null!;
+    public int MaxLife { get; private set; } = 5000;
+
+    private readonly List<MeshInstance3D> _afterimages = [];
+    private Node3D? _visual;
+    private float _clock;
+
+    public override void _Ready()
+    {
+        base._Ready();
+        AddToGroup("eternia_crystal");
+        string difficulty = (GetTree()?.CurrentScene as Main)?.WorldDifficulty ?? "Classic";
+        MaxLife = difficulty switch
+        {
+            "Expert" => 10000,
+            "Master" or "Legendary" => 15000,
+            _ => 5000,
+        };
+        Health = new HealthComponent
+        {
+            Name = "Health",
+            MaxHealth = MaxLife,
+            Defense = 20,
+        };
+        AddChild(Health);
+        Health.Died += OnCrystalDied;
+
+        var texture = LocalAssets.Image("NPC_548");
+        if (texture != null)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                var material = new StandardMaterial3D
+                {
+                    AlbedoTexture = texture,
+                    AlbedoColor = new Color(0.78f, 0.55f, 1f, 0.28f),
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+                    CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                    BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
+                };
+                var ghost = new MeshInstance3D
+                {
+                    Name = $"CrystalAfterimage_{i}",
+                    Mesh = new QuadMesh
+                    {
+                        Size = new Vector2(SpriteWidthPx, SpriteHeightPx) * PixelWorldSize,
+                    },
+                    MaterialOverride = material,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                };
+                AddChild(ghost);
+                _afterimages.Add(ghost);
+            }
+        }
+
+        var sprite = new Hd2dSprite
+        {
+            Name = "CrystalSprite",
+            SpriteName = "NPC_548",
+            TotalFrames = 1,
+            PixelWorldSize = PixelWorldSize,
+            BottomOffsetY = -SpriteHeightPx * PixelWorldSize * 0.5f,
+        };
+        AddChild(sprite);
+        _visual = sprite;
+
+        AddChild(new OmniLight3D
+        {
+            Name = "CrystalLight",
+            LightColor = new Color(0.68f, 0.40f, 1f),
+            LightEnergy = 1.8f,
+            OmniRange = 7.5f,
+            ShadowEnabled = false,
+        });
+    }
+
+    public void TakeDamage(int amount, Vector3 direction = default) =>
+        Health?.TakeDamage(amount, DamageType.Contact, direction, 0f);
+
+    public override void _Process(double delta)
+    {
+        base._Process(delta);
+        _clock += (float)delta;
+        float bob = Mathf.Sin(_clock * 2.2f) * 0.06f;
+        if (_visual != null)
+            _visual.Position = new Vector3(0f, bob, 0f);
+        for (int i = 0; i < _afterimages.Count; i++)
+        {
+            float angle = _clock * 0.9f + i * Mathf.Tau / Mathf.Max(1, _afterimages.Count);
+            _afterimages[i].Position = new Vector3(
+                Mathf.Cos(angle) * 0.22f,
+                Mathf.Sin(_clock * 2.2f + angle) * 0.08f,
+                Mathf.Sin(angle) * 0.22f);
+        }
+    }
+
+    private void OnCrystalDied()
+    {
+        var main = GetTree()?.CurrentScene as Main;
+        main?.WorldEvents?.NotifyEterniaCrystalDestroyed(this);
+        if (!IsQueuedForDeletion())
+            QueueFree();
+    }
+}

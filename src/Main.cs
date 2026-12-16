@@ -190,6 +190,7 @@ public partial class Main : Node3D
         SpawnManager.SpawnNpcNearSpawn("Dryad", -15, -9);
         SpawnManager.SpawnNpcNearSpawn("Demolitionist", 15, 9);
         SpawnManager.SpawnNpcNearSpawn("DyeTrader", -14, 10);
+        TrySpawnTavernkeep();
         EnsureStarterTreasureChest();
         EnsureFloatingIslandChest();
         EnsureStructureDecorations();
@@ -347,6 +348,19 @@ public partial class Main : Node3D
     public void MarkBossDefeated(string bossId) => Persistence.MarkBossDefeated(bossId);
     public bool IsBossDefeated(string bossId) => Persistence.DefeatedBosses.Contains(bossId);
     public bool IsPlanteraBulbBroken(string bulbId) => Persistence.IsPlanteraBulbBroken(bulbId);
+    public void MarkDD2InvasionDefeated(int tier) => Persistence.MarkDD2InvasionDefeated(tier);
+    public bool IsDD2InvasionDefeated(int tier) => Persistence.IsDD2InvasionDefeated(tier);
+
+    /// <summary>Tavernkeep moves in after the Eater of Worlds or Brain of Cthulhu is defeated.</summary>
+    public void TrySpawnTavernkeep()
+    {
+        if (!IsBossDefeated("EaterOfWorlds") && !IsBossDefeated("BrainOfCthulhu")) return;
+        if (SpawnManager == null) return;
+        foreach (Node node in GetTree().GetNodesInGroup("npc"))
+            if (node is entities.npcs.Npc npc && npc.TypeId == "Tavernkeep" && !npc.IsDead)
+                return;
+        SpawnManager.SpawnNpcNearSpawn("Tavernkeep", -18, -6);
+    }
 
     public void RefreshPlanteraBulbs()
     {

@@ -204,6 +204,22 @@ func save_phase():
 		return fail("Could not place Pylon for persistence test.")
 	saved["pylon_cell"] = vec_to_arr(pylon_cell)
 
+	# 7b. Eternia Crystal Stand placement, Tavernkeep unlock and Old One's Army T3 flag persist.
+	var stand_cell := find_air(base, Vector3i(-16, 4, 4), 30)
+	player.GiveItem("StoneBlock", 1)
+	player.SelectItemById("StoneBlock")
+	if current_scene.GetVoxelModel(stand_cell + Vector3i(0, -1, 0)) == 0:
+		player.PlaceSelectedBlockAt(stand_cell + Vector3i(0, -1, 0))
+	player.GiveItem("DD2ElderCrystalStand", 1)
+	player.SelectItemById("DD2ElderCrystalStand")
+	if not player.PlaceSelectedBlockAt(stand_cell):
+		return fail("Could not place Eternia Crystal Stand for persistence test.")
+	saved["eternia_stand_cell"] = vec_to_arr(stand_cell)
+	current_scene.MarkBossDefeated("BrainOfCthulhu")
+	current_scene.TrySpawnTavernkeep()
+	current_scene.MarkDD2InvasionDefeated(3)
+	await process_frame
+
 	# 8. Hardmode Demon Altar smash: broken altar, ore tier and generated ore edits persist.
 	var progress = current_scene.get_node("WorldProgress")
 	progress.ApplyHardmodeNow()
@@ -364,8 +380,23 @@ func verify_phase():
 			pylon_ok = true
 	if not pylon_ok:
 		return fail("Placed Pylon was not restored after reload.")
-	if get_nodes_in_group("npc").size() < 8:
-		return fail("Expanded town NPC roster was not restored after reload.")
+	if get_nodes_in_group("npc").size() < 9:
+		return fail("Expanded town NPC roster with Tavernkeep was not restored after reload.")
+	var tavernkeep_found := false
+	for npc in get_nodes_in_group("npc"):
+		if is_instance_valid(npc) and str(npc.TypeId) == "Tavernkeep":
+			tavernkeep_found = true
+	if not tavernkeep_found:
+		return fail("Tavernkeep did not return after reload once Brain of Cthulhu was defeated.")
+	var expected_stand: Vector3i = arr_to_vec(saved["eternia_stand_cell"])
+	var stand_ok := false
+	for node in get_nodes_in_group("placed_eternia_stand"):
+		if is_instance_valid(node) and node.VoxelPos == expected_stand and node.get_node_or_null("StandQuad") != null:
+			stand_ok = true
+	if not stand_ok:
+		return fail("Eternia Crystal Stand was not restored after reload.")
+	if not current_scene.IsDD2InvasionDefeated(3):
+		return fail("Old One's Army Tier 3 victory flag was not restored after reload.")
 
 	# 8. Hardmode altar smash persistence: broken altar, ore tier and ore voxel edits.
 	if not current_scene.IsHardmode:

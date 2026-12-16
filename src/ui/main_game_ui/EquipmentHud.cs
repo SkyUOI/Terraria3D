@@ -128,6 +128,7 @@ public partial class MainGameUi
                 "ArmsDealer" => 6,
                 "GoblinTinkerer" => 9,
                 "DyeTrader" => 14,
+                "Tavernkeep" => 24,
                 _ => 0,
             };
             var entry = ImageAction(_townPage, $"Housing_{npc.TypeId}", LocalAssets.Image("Inventory_Back11"),

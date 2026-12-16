@@ -26,6 +26,23 @@ public sealed class WorldPersistence
     public string AltarCobaltTier { get; set; } = string.Empty;
     public string AltarAdamantiteTier { get; set; } = string.Empty;
     public bool IsHardmode { get; set; }
+    public bool DownedInvasionT1 { get; set; }
+    public bool DownedInvasionT2 { get; set; }
+    public bool DownedInvasionT3 { get; set; }
+
+    public void MarkDD2InvasionDefeated(int tier)
+    {
+        if (tier >= 1) DownedInvasionT1 = true;
+        if (tier >= 2) DownedInvasionT2 = true;
+        if (tier >= 3) DownedInvasionT3 = true;
+    }
+
+    public bool IsDD2InvasionDefeated(int tier) => tier switch
+    {
+        >= 3 => DownedInvasionT3,
+        2 => DownedInvasionT2,
+        _ => DownedInvasionT1,
+    };
 
     public void MarkDemonAltarBroken(Vector3I pos) =>
         BrokenDemonAltars.Add($"{pos.X}_{pos.Y}_{pos.Z}");
@@ -76,6 +93,9 @@ public sealed class WorldPersistence
         AltarCobaltTier = string.Empty;
         AltarAdamantiteTier = string.Empty;
         IsHardmode = false;
+        DownedInvasionT1 = false;
+        DownedInvasionT2 = false;
+        DownedInvasionT3 = false;
 
         string path = GetStatePath(worldName);
         if (!File.Exists(path)) return;
@@ -85,6 +105,9 @@ public sealed class WorldPersistence
             var state = JsonSerializer.Deserialize<WorldStateDto>(File.ReadAllText(path));
             if (state == null) return;
             IsHardmode = state.IsHardmode;
+            DownedInvasionT1 = state.DownedInvasionT1;
+            DownedInvasionT2 = state.DownedInvasionT2;
+            DownedInvasionT3 = state.DownedInvasionT3;
 
             if (state.DefeatedBosses != null)
             {
@@ -140,6 +163,19 @@ public sealed class WorldPersistence
                         VoxelPos = voxelPos,
                     };
                     main.AddChild(station);
+                }
+            }
+
+            if (state.EterniaStands != null)
+            {
+                foreach (var st in state.EterniaStands)
+                {
+                    var stand = new PlacedEterniaCrystalStand
+                    {
+                        Position = new Vector3(st.X, st.Y, st.Z),
+                        VoxelPos = new Vector3I(st.Vx, st.Vy, st.Vz),
+                    };
+                    main.AddChild(stand);
                 }
             }
 
@@ -313,6 +349,9 @@ public sealed class WorldPersistence
             HardmodeOreTier = HardmodeOreTier,
             AltarCobaltTier = AltarCobaltTier,
             AltarAdamantiteTier = AltarAdamantiteTier,
+            DownedInvasionT1 = DownedInvasionT1,
+            DownedInvasionT2 = DownedInvasionT2,
+            DownedInvasionT3 = DownedInvasionT3,
         };
 
         foreach (var (pos, modelId) in _voxelEdits)
@@ -339,6 +378,20 @@ public sealed class WorldPersistence
                         Vx = st.VoxelPos.X,
                         Vy = st.VoxelPos.Y,
                         Vz = st.VoxelPos.Z,
+                    });
+            }
+
+            foreach (var node in tree.GetNodesInGroup("placed_eternia_stand"))
+            {
+                if (node is PlacedEterniaCrystalStand stand && GodotObject.IsInstanceValid(stand))
+                    dto.EterniaStands.Add(new EterniaStandDto
+                    {
+                        X = stand.Position.X,
+                        Y = stand.Position.Y,
+                        Z = stand.Position.Z,
+                        Vx = stand.VoxelPos.X,
+                        Vy = stand.VoxelPos.Y,
+                        Vz = stand.VoxelPos.Z,
                     });
             }
 
@@ -492,9 +545,13 @@ public sealed class WorldPersistence
         public string HardmodeOreTier { get; set; } = string.Empty;
         public string AltarCobaltTier { get; set; } = string.Empty;
         public string AltarAdamantiteTier { get; set; } = string.Empty;
+        public bool DownedInvasionT1 { get; set; }
+        public bool DownedInvasionT2 { get; set; }
+        public bool DownedInvasionT3 { get; set; }
         public List<VoxelEditDto> VoxelEdits { get; set; } = new();
         public List<Vec3Dto> Torches { get; set; } = new();
         public List<StationDto> Stations { get; set; } = new();
+        public List<EterniaStandDto> EterniaStands { get; set; } = new();
         public List<ChestDto> Chests { get; set; } = new();
         public List<PylonDto> Pylons { get; set; } = new();
         public List<FurnitureDto> Furniture { get; set; } = new();
@@ -519,6 +576,16 @@ public sealed class WorldPersistence
         public float Lz { get; set; } = 0.5f;
         public int Form { get; set; }
         public int Shape { get; set; }
+    }
+
+    private sealed class EterniaStandDto
+    {
+        public float X { get; set; }
+        public float Y { get; set; }
+        public float Z { get; set; }
+        public int Vx { get; set; }
+        public int Vy { get; set; }
+        public int Vz { get; set; }
     }
 
     private sealed class PylonDto

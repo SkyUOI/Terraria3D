@@ -44,6 +44,16 @@ internal static class VanillaTownItems
                 IsConsumable: true,
                 Tooltip: "Applies a dye tint to equipped armor"));
         }
+        // Tavernkeep goods (Old One's Army entry).
+        mod.AddItem("Ale", new ItemType(
+            DisplayName: "Ale",
+            Category: ItemCategory.Consumable,
+            MaxStack: 99,
+            IsConsumable: true));
+        mod.AddItem("DD2ElderCrystalStand", new ItemType(
+            DisplayName: "DD2ElderCrystalStand",
+            Category: ItemCategory.Block,
+            MaxStack: 99));
         foreach (string pylonType in PylonTypes.All)
         {
             string pylonId = PylonTypes.ItemIdFor(pylonType);

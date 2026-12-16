@@ -8,6 +8,9 @@ public static class Trade
 {
     private static readonly Dictionary<string, int> Prices = new()
     {
+        ["Ale"] = 100,
+        ["DD2ElderCrystal"] = 2500,
+        ["DD2ElderCrystalStand"] = 10000,
         ["Torch"] = 50,
         ["IronOre"] = 500,
         ["CopperOre"] = 250,

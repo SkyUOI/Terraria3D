@@ -1985,6 +1985,8 @@ public partial class Boss : Entity
                 part.QueueFree();
         _parts.Clear();
         main?.Persistence?.MarkBossDefeated(TypeId);
+        if (TypeId is "EaterOfWorlds" or "BrainOfCthulhu")
+            main?.TrySpawnTavernkeep();
         if (TypeId == "WallOfFlesh")
         {
             if (main?.Persistence != null) main.Persistence.IsHardmode = true;

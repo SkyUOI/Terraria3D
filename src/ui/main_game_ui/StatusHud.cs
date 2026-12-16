@@ -237,8 +237,11 @@ public partial class MainGameUi
             }
             else if (!string.IsNullOrEmpty(previous))
             {
-                PushStatusMessage(string.Format(Tr("Main.Terraria3D.Status.InvasionDefeated"), InvasionDisplayName(previous)),
-                    new Color("ffe76b"));
+                if (_hudEvents.LastInvasionLost)
+                    PushStatusMessage(Tr("Main.DungeonDefenders2.InvasionLose"), new Color("ff6b6b"));
+                else
+                    PushStatusMessage(string.Format(Tr("Main.Terraria3D.Status.InvasionDefeated"), InvasionDisplayName(previous)),
+                        new Color("ffe76b"));
             }
         }
 

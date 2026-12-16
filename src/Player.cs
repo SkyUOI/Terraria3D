@@ -476,21 +476,8 @@ public partial class Player : CharacterBody3D, IDamageable
             }
             if (selected.ItemId == "DD2ElderCrystal")
             {
-                // Old One's Army Tier 3 entry (vanilla requires the Eternia Crystal Stand;
-                // this adaptation lets the crystal start the Tier 3 finale after Golem).
-                if (_main == null || !_main.IsBossDefeated("Golem")) return;
-                var events = _main.WorldEvents;
-                if (events != null && !string.IsNullOrEmpty(events.ActiveInvasion)) return;
-                foreach (var node in GetTree().GetNodesInGroup("boss"))
-                {
-                    if (node is entities.bosses.Boss existing && existing.TypeId == "Betsy" &&
-                        !existing.IsDead && !existing.IsQueuedForDeletion())
-                        return;
-                }
-                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-                events?.StartInvasion("OldOnesArmy");
-                _main.SpawnManager?.SpawnBossNearPlayer("Betsy");
-                SoundManager.PlayMagic();
+                // Vanilla tile 466 interaction: place the carried crystal on a nearby stand.
+                TryPlaceEterniaCrystal();
                 return;
             }
             if (selected.ItemId == "GelBalloon")
@@ -783,6 +770,14 @@ public partial class Player : CharacterBody3D, IDamageable
             return HammerAltarStation(altar);
         var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return false;
+        if (FindEterniaStandAt(voxelPos) is { } stand)
+        {
+            if (GetTree().GetNodesInGroup("eternia_crystal").Count > 0) return false;
+            stand.QueueFree();
+            Inventory.AddItem("DD2ElderCrystalStand", 1);
+            SoundManager.Play("Menu_Tick", -4f, 0.04f);
+            return true;
+        }
         int modelId = (int)tool.GetVoxel(voxelPos);
         if (modelId <= 0) return false;
         string blockId = Blocks.Id(modelId);
@@ -1110,6 +1105,26 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         }
 
+        // Special case: Eternia Crystal Stand (vanilla tile 466 / item 3816)
+        if (selected.ItemId == "DD2ElderCrystalStand")
+        {
+            if (FindEterniaStandAt(voxelPos) != null) return false;
+            using var eTool = _main.Terrain.GetVoxelTool();
+            if (eTool == null || eTool.GetVoxel(voxelPos) != 0) return false;
+            if (eTool.GetVoxel(voxelPos + new Vector3I(0, -1, 0)) == 0) return false;
+            Vector3 standWorld = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f));
+            var stand = new PlacedEterniaCrystalStand
+            {
+                Name = "EterniaCrystalStand",
+                VoxelPos = voxelPos,
+                Position = standWorld,
+            };
+            _main.AddChild(stand);
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            SoundManager.Play("Menu_Tick", -4f, 0.04f);
+            return true;
+        }
+
         // Special case: Crafting Stations (WorkBench, Furnace, IronAnvil, LunarCraftingStation, ...)
         if (selected.ItemId is "WorkBench" or "Furnace" or "IronAnvil" or "DemonAltar" or "MythrilAnvil" or "OrichalcumAnvil" or "LunarCraftingStation" or "AdamantiteForge" or "TitaniumForge")
         {
@@ -1228,6 +1243,67 @@ public partial class Player : CharacterBody3D, IDamageable
     }
 
     public bool HasNearbyStation(string stationId) => GetNearbyStations().Contains(stationId);
+
+    public PlacedEterniaCrystalStand? FindNearbyEterniaStand(float maxDistance = 8f)
+    {
+        var tree = GetTree();
+        if (tree == null) return null;
+        PlacedEterniaCrystalStand? best = null;
+        float bestSquared = maxDistance * maxDistance;
+        foreach (var node in tree.GetNodesInGroup("placed_eternia_stand"))
+        {
+            if (node is not PlacedEterniaCrystalStand stand || !GodotObject.IsInstanceValid(stand)) continue;
+            float d = stand.GlobalPosition.DistanceSquaredTo(GlobalPosition);
+            if (d <= bestSquared)
+            {
+                bestSquared = d;
+                best = stand;
+            }
+        }
+        return best;
+    }
+
+    public PlacedEterniaCrystalStand? FindEterniaStandAt(Vector3I voxelPos)
+    {
+        var tree = GetTree();
+        if (tree == null) return null;
+        foreach (var node in tree.GetNodesInGroup("placed_eternia_stand"))
+        {
+            if (node is PlacedEterniaCrystalStand stand && GodotObject.IsInstanceValid(stand) &&
+                stand.VoxelPos == voxelPos)
+                return stand;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Place the selected Eternia Crystal on a nearby Eternia Crystal Stand, starting the
+    /// Old One's Army event. Requires Golem defeated (Tier 3 entry preserved from COM-17).
+    /// </summary>
+    public bool TryPlaceEterniaCrystal()
+    {
+        if (_main == null || !IsInsideTree()) return false;
+        if (Inventory.SelectedItem?.ItemId != "DD2ElderCrystal") return false;
+        if (!_main.IsBossDefeated("Golem")) return false;
+        var events = _main.WorldEvents;
+        if (events == null || !string.IsNullOrEmpty(events.ActiveInvasion)) return false;
+        if (GetTree().GetNodesInGroup("eternia_crystal").Count > 0) return false;
+        var stand = FindNearbyEterniaStand();
+        if (stand == null) return false;
+
+        Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+        var crystal = new EterniaCrystal
+        {
+            Name = "EterniaCrystal",
+            Stand = stand,
+        };
+        _main.AddChild(crystal);
+        crystal.GlobalPosition = stand.CrystalAnchor;
+        events.StartInvasion("OldOnesArmy");
+        _main.SpawnManager?.SpawnBossNearPlayer("Betsy");
+        SoundManager.PlayMagic();
+        return true;
+    }
 
     public PlacedChest? FindNearestChest(float maxDistance = 4.5f)
     {

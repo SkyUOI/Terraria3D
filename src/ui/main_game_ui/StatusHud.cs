@@ -57,6 +57,7 @@ public partial class MainGameUi
         ["MoonBite"] = (145, "MoonLeech"),
         ["Oiled"] = (204, "Oiled"),
         ["BallistaPanic"] = (205, "BallistaPanic"),
+        ["ScytheWhip"] = (311, "ScytheWhipPlayerBuff"),
         ["WarTable"] = (348, "WarTable"),
         ["Poisoned"] = (20, "Poisoned"),
         ["PotionSickness"] = (21, "PotionSickness"),

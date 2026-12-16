@@ -25,6 +25,10 @@ public partial class GunProjectile : Node3D
     public int SpriteFrames { get; set; } = 1;
     public float SpritePixelWorldSize { get; set; } = 0.03f;
     public float SpriteFps { get; set; } = 14f;
+    public float HomingRange { get; set; }
+    public float HomingSpeed { get; set; } = 16f;
+    public float HomingTurn { get; set; } = 0.09f;
+    public Color ExplosionColor { get; set; } = new(1.0f, 0.62f, 0.2f);
     public int HitCount { get; private set; }
     public bool HasExploded { get; private set; }
 
@@ -34,6 +38,7 @@ public partial class GunProjectile : Node3D
     private MeshInstance3D? _explosionVisual;
     private float _age;
     private float _explodeTimer;
+    private bool _spriteRocket;
     private const float ExplosionVisualDuration = 0.28f;
 
     public override void _Ready()
@@ -125,6 +130,31 @@ public partial class GunProjectile : Node3D
         }
         if (Gravity != 0f)
             Velocity += Vector3.Down * Gravity * dt;
+        if (HomingRange > 0f)
+        {
+            Entity? homingTarget = null;
+            float bestDistance = HomingRange;
+            foreach (var candidate in PlayerSentry.EnumerateHostiles(this, OwnerPlayer))
+            {
+                float d = candidate.GlobalPosition.DistanceTo(GlobalPosition);
+                if (d < bestDistance && d > 0.05f)
+                {
+                    bestDistance = d;
+                    homingTarget = candidate;
+                }
+            }
+            if (homingTarget != null)
+            {
+                Vector3 toTarget = homingTarget.GlobalPosition + Vector3.Up * 0.7f - GlobalPosition;
+                float dist = toTarget.Length();
+                if (dist > 0.75f)
+                {
+                    Vector3 desired = toTarget / dist * HomingSpeed;
+                    float alpha = 1f - Mathf.Pow(1f - Mathf.Clamp(HomingTurn, 0f, 1f), dt * 60f);
+                    Velocity = Velocity.Lerp(desired, Mathf.Clamp(alpha, 0f, 1f));
+                }
+            }
+        }
         UpdateRocketOrientation();
 
         Vector3 prev = GlobalPosition;
@@ -181,6 +211,33 @@ public partial class GunProjectile : Node3D
 
     private void BuildRocketVisual()
     {
+        if (!string.IsNullOrEmpty(SpriteName))
+        {
+            _spriteRocket = true;
+            _rocketRig = new Node3D { Name = "RocketVisual" };
+            var frames = Hd2dSprite.GetOrBuildSheet(SpriteName, Mathf.Max(1, SpriteFrames));
+            if (frames.Length > 0)
+            {
+                int count = Mathf.Min(frames.Length, Mathf.Max(1, SpriteFrames));
+                _rocketRig.AddChild(new Hd2dSprite
+                {
+                    Name = "RocketSprite",
+                    SpriteName = SpriteName,
+                    TotalFrames = count,
+                    SheetColumns = 1,
+                    SheetRows = Mathf.Max(1, SpriteFrames),
+                    IdleFrame = 0,
+                    WalkStartFrame = 0,
+                    WalkFrameCount = count > 1 ? count : 0,
+                    AnimationFps = SpriteFps,
+                    PixelWorldSize = SpritePixelWorldSize,
+                    BottomOffsetY = -frames[0].Height * SpritePixelWorldSize * 0.5f,
+                    AlwaysAnimate = count > 1,
+                });
+            }
+            AddChild(_rocketRig);
+            return;
+        }
         // Vanilla projectile 714 draws the Celebration Mk2 item sprite (item 3930) rotated
         // along its velocity, with the 7-frame Projectile_714 sheet as a rainbow overlay.
         var itemTex = LocalAssets.Image("Item_3930");
@@ -231,7 +288,7 @@ public partial class GunProjectile : Node3D
 
     private void UpdateRocketOrientation()
     {
-        if (_rocketRig == null || Velocity.LengthSquared() <= 0.001f) return;
+        if (_spriteRocket || _rocketRig == null || Velocity.LengthSquared() <= 0.001f) return;
         Vector3 dir = Velocity.Normalized();
         Vector3 up = Mathf.Abs(dir.Dot(Vector3.Up)) > 0.98f ? Vector3.Right : Vector3.Up;
         _rocketRig.Basis = Basis.LookingAt(dir, up);
@@ -258,9 +315,9 @@ public partial class GunProjectile : Node3D
             Mesh = new SphereMesh { Radius = ExplosionRadius * 0.42f, Height = ExplosionRadius * 0.84f },
             MaterialOverride = new StandardMaterial3D
             {
-                AlbedoColor = new Color(1.0f, 0.62f, 0.2f, 0.55f),
+                AlbedoColor = new Color(ExplosionColor.R, ExplosionColor.G, ExplosionColor.B, 0.55f),
                 EmissionEnabled = true,
-                Emission = new Color(1.0f, 0.55f, 0.15f),
+                Emission = ExplosionColor,
                 EmissionEnergyMultiplier = 3.0f,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
@@ -271,7 +328,7 @@ public partial class GunProjectile : Node3D
         AddChild(_explosionVisual);
         if (_light != null)
         {
-            _light.LightColor = new Color(1.0f, 0.62f, 0.25f);
+            _light.LightColor = ExplosionColor;
             _light.LightEnergy = 3.4f;
             _light.OmniRange = ExplosionRadius * 3.0f;
         }

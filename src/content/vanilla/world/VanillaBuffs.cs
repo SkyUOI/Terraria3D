@@ -80,6 +80,13 @@ internal static class VanillaBuffs
             DefaultDuration: 5f,
             Cancelable: false));
 
+        // ScytheWhip / Dark Harvest buff 311 (Harvest Time): +35% whip speed for 3 s.
+        mod.AddBuff("ScytheWhip", new BuffData(
+            Name: "Harvest Time",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 3f,
+            Cancelable: false));
+
         // War Table (tile 464) interaction buff 348: +1 max sentry for 108000 ticks (1800 s).
         mod.AddBuff("WarTable", new BuffData(
             Name: "Strategist",

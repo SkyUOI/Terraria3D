@@ -36,16 +36,17 @@ internal static class VanillaMoonEventItems
             mod.AddItem(materialId, new ItemType(materialId, ItemCategory.Material, 999));
 
         // Event boss weapons (authentic vanilla damage values from Item.cs SetDefaults).
-        foreach (var (weaponId, damage) in new[]
+        foreach (var (weaponId, damage, critBonus) in new[]
         {
-            ("CandyCornRifle", 60), ("JackOLanternLauncher", 85), ("StakeLauncher", 75),
-            ("TheHorsemansBlade", 150), ("BatScepter", 45), ("RavenStaff", 55),
-            ("ScytheWhip", 110), ("ChristmasTreeSword", 86), ("Razorpine", 48),
-            ("BlizzardStaff", 58), ("SnowmanCannon", 67), ("NorthPole", 80),
-            ("ElfMelter", 57), ("ChainGun", 38),
+            ("CandyCornRifle", 60, 6), ("JackOLanternLauncher", 85, 6), ("StakeLauncher", 75, 10),
+            ("TheHorsemansBlade", 150, 0), ("BatScepter", 45, 0), ("RavenStaff", 55, 0),
+            ("ScytheWhip", 110, 0), ("ChristmasTreeSword", 86, 0), ("Razorpine", 48, 0),
+            ("BlizzardStaff", 58, 0), ("SnowmanCannon", 67, 0), ("NorthPole", 80, 0),
+            ("ElfMelter", 57, 0), ("ChainGun", 38, 0),
         })
         {
-            mod.AddItem(weaponId, new ItemType(weaponId, ItemCategory.Weapon, 1, Damage: damage));
+            mod.AddItem(weaponId, new ItemType(weaponId, ItemCategory.Weapon, 1, Damage: damage,
+                CritBonus: critBonus));
         }
 
         // Accessories / wings / hooks / mounts.

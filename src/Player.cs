@@ -189,8 +189,10 @@ public partial class Player : CharacterBody3D, IDamageable
         float prefixSpeed = ItemPrefix.Get(selected.PrefixId)?.SpeedBonus ?? 0f;
         int baseDamage = Math.Max(1, Mathf.RoundToInt(type.Damage * prefixMult * (1f + Equipment.TotalDamageBonus)));
 
-        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar")
+        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar" or "RavenStaff")
         {
+            if (selected.ItemId == "RavenStaff")
+                _useCooldown = Mathf.Max(_useCooldown, 0.45f);
             SpawnPlayerMinion(selected.ItemId, ComputeSummonDamage(baseDamage));
             return;
         }
@@ -224,7 +226,8 @@ public partial class Player : CharacterBody3D, IDamageable
 
         if (type.Category == ItemCategory.Weapon || type.Category == ItemCategory.Tool)
         {
-            _swingDuration = SwingDuration / Math.Max(0.25f, 1f + prefixSpeed);
+            float scytheWhipSpeed = selected.ItemId == "ScytheWhip" && Buffs.HasBuff("ScytheWhip") ? 1.35f : 1f;
+            _swingDuration = SwingDuration / Math.Max(0.25f, (1f + prefixSpeed) * scytheWhipSpeed);
             _swingTimer = _swingDuration;
             float baseCooldown = selected.ItemId switch
             {
@@ -251,12 +254,35 @@ public partial class Player : CharacterBody3D, IDamageable
                 "MonkStaffT2" => 0.45f,
                 "DD2PhoenixBow" => 0.3f,
                 "BookStaff" => 0.05f,
+                // Moon event weapons: vanilla useTime / 60.
+                "CandyCornRifle" => 0.15f,
+                "JackOLanternLauncher" => 25f / 60f,
+                "StakeLauncher" => 0.20f,
+                "ChainGun" => 4f / 60f,
+                "ElfMelter" => 0.10f,
+                "SnowmanCannon" => 0.25f,
+                "BatScepter" => 0.20f,
+                "Razorpine" => 8f / 60f,
+                "BlizzardStaff" => 5f / 60f,
+                "TheHorsemansBlade" => 26f / 60f,
+                "ChristmasTreeSword" => 23f / 60f,
+                "NorthPole" => 0.50f,
+                "ScytheWhip" => 27f / 60f,
                 _ => 0.28f,
             };
-            bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar";
+            if (selected.ItemId == "ScytheWhip")
+                baseCooldown /= scytheWhipSpeed;
+            bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar" or "ChainGun" or "Razorpine" or "BlizzardStaff" or "ElfMelter";
             _useCooldown = Math.Max(rapidWeapon ? 0.08f : 0.12f,
                 baseCooldown / Math.Max(0.25f, 1f + prefixSpeed));
 
+            // Moon event ranged weapons (CandyCornRifle, JackOLanternLauncher, StakeLauncher,
+            // ChainGun, SnowmanCannon, ElfMelter) consume their vanilla ammo.
+            if (selected.ItemId != null && IsMoonEventGun(selected.ItemId))
+            {
+                if (TryFireMoonEventGun(selected.ItemId, baseDamage)) SoundManager.PlayBow();
+                return;
+            }
             // Ranged guns: SDMG consumes bullet ammo, Celebration Mk2 fires explosive rockets,
             // Pew-matic Horn converts bullets into Projectile 968 shots.
             if (selected.ItemId is "SDMG" or "Celeb2" or "PewMaticHorn")
@@ -345,6 +371,15 @@ public partial class Player : CharacterBody3D, IDamageable
                 return;
             }
 
+            // Moon event melee projectiles: Horseman's Blade (997 -> pumpkins), Christmas Tree
+            // Sword (907 -> 335 shards), North Pole (342 -> 344 snowflakes).
+            if (selected.ItemId is "TheHorsemansBlade" or "ChristmasTreeSword" or "NorthPole")
+            {
+                if (TryFireMoonEventMelee(selected.ItemId, baseDamage, type.CritBonus))
+                    SoundManager.PlaySwing();
+                return;
+            }
+
             SoundManager.PlaySwing();
 
             bool isWhip = selected.ItemId != null && selected.ItemId.EndsWith("Whip", StringComparison.Ordinal);
@@ -386,7 +421,21 @@ public partial class Player : CharacterBody3D, IDamageable
                     if (isWhip)
                     {
                         collider.SetMeta("whip_tagged", true);
-                        collider.SetMeta("whip_tag_bonus", selected.ItemId == "RainbowWhip" ? 20 : 6);
+                        int tagBonus = selected.ItemId switch
+                        {
+                            "RainbowWhip" => 20,
+                            "ScytheWhip" => 15,
+                            _ => 6,
+                        };
+                        collider.SetMeta("whip_tag_bonus", tagBonus);
+                        if (selected.ItemId == "ScytheWhip")
+                        {
+                            // Dark Harvest (item 4680): 15 tag damage, 3s Harvest Time whip-speed buff
+                            // (vanilla buff 311), and minion hits proc Projectile 916 black lightning.
+                            collider.SetMeta("scythe_whip_tagged", true);
+                            if (BuffRegistry.Exists("ScytheWhip"))
+                                ApplyBuff("ScytheWhip", 3f);
+                        }
                     }
 
                     target.TakeDamage(damage, knockbackDir, 5f, dmgKind);
@@ -1735,6 +1784,7 @@ public partial class Player : CharacterBody3D, IDamageable
             "TempestStaff" => "Sharknado",
             "EmpressBlade" => "Terraprisma",
             "Smolstar" => "EnchantedDagger",
+            "RavenStaff" => "Raven",
             _ => "BabySlime",
         };
         var minion = new SummonMinion
@@ -1823,6 +1873,10 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             "bullet" => "MusketBall",
             "rocket" => "RocketI",
+            "candyCorn" => "CandyCorn",
+            "jackOLantern" => "ExplosiveJackOLantern",
+            "stake" => "Stake",
+            "gel" => "Gel",
             _ => null,
         };
         if (ammoId == null) return false;
@@ -2226,6 +2280,8 @@ public partial class Player : CharacterBody3D, IDamageable
 
     private bool TryCastMagicWeapon(string itemId, int baseDamage)
     {
+        if (itemId is "BatScepter" or "Razorpine" or "BlizzardStaff")
+            return TryCastMoonEventMagic(itemId, baseDamage);
         var spec = MagicWeaponSpec(itemId);
         if (spec.BaseCost < 0) return false;
         int manaCost = Math.Max(1, (int)(spec.BaseCost * ManaCostMultiplier));
@@ -2628,6 +2684,10 @@ public partial class Player : CharacterBody3D, IDamageable
         "WeatherPain" => (30, new Color(0.72f, 0.78f, 0.9f), 15, 1f * 0.03125f * 60f),
         "ApprenticeStaffT3" => (14, new Color(0.95f, 0.72f, 0.25f), 1, 26.25f),
         "BookStaff" => (20, new Color(0.85f, 0.78f, 0.45f), 2, 20.625f),
+        // Moon event magic weapons: vanilla item.mana 6/5/9.
+        "BatScepter" => (6, new Color(0.72f, 0.5f, 1f), 1, 18.75f),
+        "Razorpine" => (5, new Color(0.4f, 0.95f, 0.65f), 1, 22.5f),
+        "BlizzardStaff" => (9, new Color(0.55f, 0.88f, 1f), 1, 18.75f),
         _ => (-1, Colors.White, 0, 0f),
     };
 

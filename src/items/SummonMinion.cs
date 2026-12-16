@@ -65,6 +65,29 @@ public partial class SummonMinion : Node3D
                 return;
             }
         }
+        if (MinionKind == "Raven")
+        {
+            var frames = Hd2dSprite.GetOrBuildSheet("Projectile_317", 8);
+            if (frames.Length > 0)
+            {
+                AddChild(new Hd2dSprite
+                {
+                    Name = "RavenMinionSprite",
+                    SpriteName = "Projectile_317",
+                    TotalFrames = 8,
+                    SheetColumns = 1,
+                    SheetRows = 8,
+                    IdleFrame = 0,
+                    WalkStartFrame = 0,
+                    WalkFrameCount = 8,
+                    AnimationFps = 10f,
+                    PixelWorldSize = 0.04f,
+                    BottomOffsetY = -frames[0].Height * 0.04f * 0.5f,
+                    AlwaysAnimate = true,
+                });
+                return;
+            }
+        }
         if (MinionKind == "Sharknado")
         {
             var frames = Hd2dSprite.GetOrBuildSheet("Projectile_407", 6);
@@ -148,6 +171,40 @@ public partial class SummonMinion : Node3D
                     damage += (int)Math.Ceiling(ignored * 0.5f);
                 }
                 target.TakeDamage(damage, toTarget.Normalized(), 3.5f, DamageType.Summon);
+
+                // Dark Harvest (ScytheWhip item 4680): tagged minion hits spawn vanilla Projectile
+                // 916 black lightning with 3 pierce and 50 armor penetration (15 tag damage).
+                if (target.HasMeta("scythe_whip_tagged") &&
+                    GetTree()?.CurrentScene is Main main)
+                {
+                    int lashDamage = Mathf.Max(1, Mathf.RoundToInt(15f *
+                        (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer)
+                            ? OwnerPlayer.SummonDamageMultiplier
+                            : 1f)));
+                    Vector3 lashPos = target.GlobalPosition + Vector3.Up * 1.1f;
+                    var lash = new MagicProjectile
+                    {
+                        Name = "DarkHarvestLightning",
+                        OwnerPlayer = OwnerPlayer,
+                        Velocity = Vector3.Up * 1.5f,
+                        Damage = lashDamage,
+                        PierceRemaining = 3,
+                        Kind = DamageType.Summon,
+                        BoltColor = new Color(0.62f, 0.25f, 0.5f),
+                        SpriteName = "Projectile_916",
+                        SpriteFrames = 6,
+                        SpritePixelWorldSize = 0.032f,
+                        SpriteFps = 12f,
+                        HomingRange = 12.5f,
+                        HomingSpeed = 18.75f,
+                        HomingTurn = 0.2f,
+                        ArmorPenetration = 50,
+                        LifeSeconds = 0.6f,
+                        CollisionRadius = 0.5f,
+                    };
+                    main.AddChild(lash);
+                    lash.GlobalPosition = lashPos;
+                }
             }
         }
         else

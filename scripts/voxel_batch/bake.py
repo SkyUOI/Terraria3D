@@ -1,0 +1,99 @@
+import bpy
+
+
+def _lin(h):
+    v = [int(h[k : k + 2], 16) / 255 for k in (0, 2, 4)]
+    return tuple(
+        c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in v
+    ) + (1.0,)
+
+
+_F = (
+    (1, 0, 0, ((1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1))),
+    (-1, 0, 0, ((0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0))),
+    (0, 1, 0, ((0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0))),
+    (0, -1, 0, ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1))),
+    (0, 0, 1, ((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1))),
+    (0, 0, -1, ((0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0))),
+)
+
+import json
+from pathlib import Path
+
+import bmesh
+
+
+def build(i, vox):
+    w, _h = spec[str(i)]
+    todo = set(vox)
+    components = []
+    while todo:
+        q = [todo.pop()]
+        for x, y, z in q:
+            for a, b, c, _ in _F:
+                t = (x + a, y + b, z + c)
+                if t in todo:
+                    todo.remove(t)
+                    q.append(t)
+        components.append(len(q))
+    verts, faces, colors = {}, [], []
+    for (x, y, z), col in vox.items():
+        for a, b, c, corners in _F:
+            if (x + a, y + b, z + c) in vox:
+                continue
+            faces.append(
+                [
+                    verts.setdefault((x + u - w / 2, y + v, z + t), len(verts))
+                    for u, v, t in corners
+                ]
+            )
+            colors.extend([col] * 4)
+    m = bpy.data.meshes.new("Voxel")
+    m.from_pydata(list(verts), [], faces)
+    m.update()
+    bm = bmesh.new()
+    bm.from_mesh(m)
+    print(
+        "CHECK components",
+        components,
+        "bad edges",
+        sum(not e.is_manifold or not e.is_contiguous for e in bm.edges),
+        "bad verts",
+        sum(not v.is_manifold for v in bm.verts),
+        "volume",
+        bm.calc_volume(signed=True),
+    )
+    checks[str(i)] = {
+        "components": len(components),
+        "voxels": len(vox),
+        "triangles": len(faces) * 2,
+        "bad_edges": sum(not e.is_manifold or not e.is_contiguous for e in bm.edges),
+        "bad_vertices": sum(not v.is_manifold for v in bm.verts),
+        "volume": round(bm.calc_volume(signed=True), 3),
+    }
+    bm.free()
+    attr = m.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="CORNER")
+    for slot, color in zip(attr.data, colors):
+        slot.color = color
+    mat = bpy.data.materials.new("Pixels")
+    mat.use_nodes = True
+    tree = mat.node_tree
+    vc = tree.nodes.new("ShaderNodeVertexColor")
+    vc.layer_name = "Color"
+    tree.links.new(
+        vc.outputs["Color"], tree.nodes.get("Principled BSDF").inputs["Base Color"]
+    )
+    m.materials.append(mat)
+    ob = bpy.data.objects.new(f"Item_{i}", m)
+    bpy.context.scene.collection.objects.link(ob)
+
+
+spec = json.loads(Path("sizes.json").read_text())
+checks = {}
+for k, values in json.loads(Path("voxels.json").read_text()).items():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    build(k, {(x, y, z): _lin(c) for x, y, z, c in values})
+    bpy.ops.export_scene.gltf(
+        filepath=str(Path.cwd() / f"{k}.glb"), export_format="GLB"
+    )
+Path("checks.json").write_text(json.dumps(checks, indent=2))

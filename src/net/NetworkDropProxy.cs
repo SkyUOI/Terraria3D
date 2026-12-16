@@ -19,23 +19,9 @@ public partial class NetworkDropProxy : Node3D
     public override void _Ready()
     {
         AddToGroup("network_drop_proxy");
-        var tex = ItemArt.Icon(ItemId);
-        _mesh = new MeshInstance3D
-        {
-            Name = "DropVisual",
-            Mesh = new QuadMesh { Size = new Vector2(0.45f, 0.45f) },
-            Position = new Vector3(0, 0.2f, 0),
-            MaterialOverride = new StandardMaterial3D
-            {
-                AlbedoTexture = tex,
-                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
-                Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
-                AlphaScissorThreshold = 0.5f,
-                BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel,
-            },
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        };
+        _mesh = DropVisual.Create(ItemId);
+        _mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        DropVisual.Animate(_mesh, 0, 0.2f);
         AddChild(_mesh);
     }
 
@@ -52,7 +38,7 @@ public partial class NetworkDropProxy : Node3D
         _age += dt;
         _requestCooldown = Mathf.Max(0f, _requestCooldown - dt);
         if (_mesh != null)
-            _mesh.Position = new Vector3(0, 0.2f + Mathf.Sin(_clock * 4f) * 0.06f, 0);
+            DropVisual.Animate(_mesh, _clock, 0.2f);
 
         // Dropped items are claimed on the host. The client asks once it is standing
         // next to the replicated drop with inventory space; the host validates range

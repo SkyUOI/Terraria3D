@@ -47,7 +47,9 @@ public partial class DroppedItem : RigidBody3D
     {
         AddToGroup("dropped_item");
         if (ItemId == "DD2EnergyCrystal") PickupRadius += 1.5f; // vanilla extra +50 px pickup range
-        SetupVanillaVisual();
+        _visualMesh = DropVisual.Create(ItemId);
+        AddChild(_visualMesh);
+        DropVisual.Animate(_visualMesh, 0, 0.12f);
         // Apply a small random bounce so the item pops out of the dead entity
         var impulse = new Vector3(
             (float)(GD.Randf() - 0.5f) * 2f,
@@ -57,32 +59,12 @@ public partial class DroppedItem : RigidBody3D
         ApplyCentralImpulse(impulse);
     }
 
-    private void SetupVanillaVisual()
-    {
-        _visualMesh = GetNodeOrNull<MeshInstance3D>("MeshInstance3D");
-        if (_visualMesh == null || string.IsNullOrEmpty(ItemId)) return;
-
-        var tex = ItemArt.Icon(ItemId);
-        if (tex == null) return;
-
-        _visualMesh.Mesh = new QuadMesh { Size = new Vector2(0.45f, 0.45f) };
-        _visualMesh.MaterialOverride = new StandardMaterial3D
-        {
-            AlbedoTexture = tex,
-            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
-            Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
-            AlphaScissorThreshold = 0.5f,
-            BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel,
-        };
-    }
-
     public override void _Process(double delta)
     {
         _age += (float)delta;
 
         if (_visualMesh != null)
-            _visualMesh.Position = new Vector3(0f, 0.12f + Mathf.Sin(_age * 4f) * 0.06f, 0f);
+            DropVisual.Animate(_visualMesh, _age, 0.12f);
 
         if (!_canPickup && _age >= PickupDelay)
             _canPickup = true;

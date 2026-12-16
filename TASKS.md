@@ -15,6 +15,14 @@ Lightweight coordination board for multi-agent and contributor work. Keep this f
 
 | ID | Task | Owner / Branch | Owned Files (Do Not Overlap) | Acceptance Gate |
 | :--- | :--- | :--- | :--- | :--- |
+| ART-JUDGE | DONE Go 1214 独立评审闭环 | Codex | scripts/voxel_batch/, .godot/voxel-batch/judge/ | Blender + Godot |
+| ART-DROP | DONE 172 件掉落物接入 | Codex | src/items/DroppedItem.cs, src/items/dropped_item.tscn, src/items/DropVisual.cs, src/items/ItemArt.cs, src/content/TerrariaMod.cs, src/items/models/, src/net/NetworkDropProxy.cs, scripts/voxel_batch/, ITEM_MODELS.csv, tests/drop_models.gd, tests/gdunit/test_drop_models.gd | Godot |
+| ART-LEDGER | DONE 物品模型台账及第二批 | Codex | scripts/voxel_batch/, ITEM_MODELS.csv, .godot/auto-study/ | Blender + Godot |
+| ART-AUTO | DONE 规则式分类建模 | Codex | scripts/voxel_batch/, .godot/auto-study/ | Blender + Godot |
+| ART-BATCH | DONE Go 1214 批量返修 | Codex | scripts/voxel_batch/, .godot/voxel-batch/ | Blender + Godot |
+| ART-DSR | DONE Go 1214 看图返修 | Codex | .godot/ds-review/ | Blender + Godot |
+| ART-DSB | DONE Go 1214 Blender 对照 | Codex | .godot/ds-blender/ | Blender + Godot |
+| ART-DS | DONE DeepSeek Go 1214 三素材双组预览 | Codex | .godot/ds-study/, AGENTS.md | Godot |
 | ART-PYLON | IN_PROGRESS 晶塔模型 | Codex | src/PlacedPylon.cs, scripts/build_pylons.py, resources/pylons/, tests/pylon_view.gd | Blender + Vulkan |
 
 ---

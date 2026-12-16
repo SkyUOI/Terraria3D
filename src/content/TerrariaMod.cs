@@ -42,6 +42,7 @@ public sealed class TerrariaMod : Mod
         VanillaOldOnesArmyItems.Register(this);
         VanillaDeveloperItems.Register(this);
         VanillaMoonEventItems.Register(this);
+        items.DropVisual.Register(this);
 
         // Entities
         VanillaEnemyEntities.Register(this);

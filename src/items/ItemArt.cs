@@ -681,7 +681,8 @@ public static class ItemArt
             }
             return null;
         }
-        return Icons.TryGetValue(id, out int number) ? LocalAssets.Image($"Item_{number}") : null;
+        return (Icons.TryGetValue(id, out int number) ? LocalAssets.Image($"Item_{number}") : null)
+            ?? DropVisual.Icon(id);
     }
 
     public static string Name(string id)

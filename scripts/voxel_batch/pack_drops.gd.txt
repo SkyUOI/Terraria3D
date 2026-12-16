@@ -1,0 +1,42 @@
+extends SceneTree
+
+# Run in the isolated simple-items bake project. Only verified, single-surface GLBs.
+func _initialize():
+    var ids = JSON.parse_string(FileAccess.get_file_as_string("res://approved.json"))
+    var sizes = JSON.parse_string(FileAccess.get_file_as_string("res://sizes.json"))
+    var voxels = JSON.parse_string(FileAccess.get_file_as_string("res://voxels.json"))
+    DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://packed"))
+    for key in ids:
+        var doc := GLTFDocument.new()
+        var state := GLTFState.new()
+        var err := doc.append_from_file("res://%s.glb" % key, state)
+        if err != OK:
+            quit(1)
+            return
+        var scene := doc.generate_scene(state)
+        var mesh: ArrayMesh = scene.get_child(0).mesh
+        if mesh.get_surface_count() != 1 or not mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR:
+            quit(1)
+            return
+        var material := StandardMaterial3D.new()
+        material.vertex_color_use_as_albedo = true
+        material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+        mesh.surface_set_material(0,material)
+        # Project the foremost voxel of each column for items without an inventory icon.
+        var image := Image.create_empty(int(sizes[key][0]), int(sizes[key][1]), false, Image.FORMAT_RGBA8)
+        var depths := {}
+        for cell in voxels[key]:
+            var pixel := Vector2i(int(cell[0]), image.get_height()-1-int(cell[2]))
+            if not depths.has(pixel) or cell[1] < depths[pixel]:
+                image.set_pixelv(pixel,Color.from_string(cell[3],Color.MAGENTA))
+                depths[pixel]=cell[1]
+        image.resize(image.get_width()*2,image.get_height()*2,Image.INTERPOLATE_NEAREST)
+        mesh.set_meta("inventory_icon",ImageTexture.create_from_image(image))
+        mesh.resource_name=ids[key]
+        err=ResourceSaver.save(mesh,"res://packed/%s.res" % ids[key],ResourceSaver.FLAG_COMPRESS)
+        scene.free()
+        if err != OK:
+            quit(1)
+            return
+    print("Packed ",ids.size()," drop meshes")
+    quit()

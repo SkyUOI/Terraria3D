@@ -1,12 +1,9 @@
 [gd_scene format=3 uid="uid://oep2w05ea2cs"]
 
-[ext_resource type="Script" path="res://src/items/DroppedItem.cs" id="1_yk23q"]
+[ext_resource type="Script" uid="uid://2e8nss7vnysv" path="res://src/items/DroppedItem.cs" id="1_yk23q"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_vdtep"]
 size = Vector3(0.4, 0.4, 0.4)
-
-[sub_resource type="BoxMesh" id="BoxMesh_b40o6"]
-size = Vector3(0.25, 0.25, 0.25)
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_ky84t"]
 radius = 2.0
@@ -18,9 +15,6 @@ script = ExtResource("1_yk23q")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=978902737]
 shape = SubResource("BoxShape3D_vdtep")
-
-[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1701636914]
-mesh = SubResource("BoxMesh_b40o6")
 
 [node name="PickupArea" type="Area3D" parent="." unique_id=1242607782]
 

@@ -105,6 +105,23 @@ func _talk_to(ui: Control, player: CharacterBody3D, type_id: String) -> Node:
 		return null
 	return npc
 
+func _advance_old_ones_wave(world: Node) -> void:
+	var events = world.WorldEvents
+	var next_wave: int = int(events.OldOnesArmyWave) + 1
+	events.AddOldOnesArmyKillsForTest(int(events.OldOnesArmyRequiredKills))
+	events.SkipOldOnesArmyWaveDelayForTest()
+	for _i in range(12):
+		await get_tree().process_frame
+		if int(events.OldOnesArmyWave) == next_wave and not bool(events.OldOnesArmyBetweenWaves):
+			break
+
+func _count_betsy_bosses() -> int:
+	var count := 0
+	for node in get_tree().get_nodes_in_group("boss"):
+		if is_instance_valid(node) and str(node.TypeId) == "Betsy":
+			count += 1
+	return count
+
 func _emit_named(ui: Control, node_name: String) -> bool:
 	var button = ui.find_child(node_name, true, false)
 	if button == null or not button.is_visible_in_tree():
@@ -299,22 +316,30 @@ func test_old_ones_army_entry_requires_stand_crystal_and_victory() -> void:
 		assert_int(int(crystal.Health.MaxHealth)).is_equal(5000)
 		assert_int(int(crystal.Health.Defense)).is_equal(20)
 		assert_int(int(crystal.MaxLife)).is_equal(5000)
+	assert_int(int(world.WorldEvents.OldOnesArmyWave)).is_equal(1)
+	assert_int(_count_betsy_bosses()).is_equal(0)
+	for _i in range(6):
+		await _advance_old_ones_wave(world)
+	await get_tree().process_frame
 	var boss: Node = null
 	for node in get_tree().get_nodes_in_group("boss"):
 		if is_instance_valid(node) and str(node.TypeId) == "Betsy":
 			boss = node
-	assert_object(boss).override_failure_message("Tier 3 entry should still spawn Betsy").is_not_null()
+	assert_object(boss).override_failure_message("Tier 3 wave 7 should spawn Betsy").is_not_null()
 	# Using another crystal while the event is active must not consume it or duplicate entities.
 	player.UseSelectedItem()
 	await get_tree().process_frame
 	assert_int(player.CountInventoryItem("DD2ElderCrystal")).is_equal(1)
-	assert_int(get_tree().get_nodes_in_group("boss").size()).is_equal(1)
+	assert_int(_count_betsy_bosses()).is_equal(1)
 	assert_int(get_tree().get_nodes_in_group("eternia_crystal").size()).is_equal(1)
 
 	await _kill_betsy()
+	await get_tree().process_frame
+	await get_tree().process_frame
 	assert_str(str(world.WorldEvents.ActiveInvasion)).override_failure_message(
 		"Killing Betsy should finish Old One's Army").is_equal("")
 	assert_int(get_tree().get_nodes_in_group("eternia_crystal").size()).is_equal(0)
+	assert_int(get_tree().get_nodes_in_group("boss").size()).is_equal(0)
 	assert_bool(world.IsDD2InvasionDefeated(3)).override_failure_message(
 		"Tier 3 victory should persist DownedInvasionT3").is_true()
 	await Helper.dispose_world(self, world)

@@ -2948,7 +2948,7 @@ NPCs.NPCName.DD2WyvernT3,{$NPCName.DD2WyvernT1}
 NPCs.NPCName.DD2WyvernT2,{$NPCName.DD2WyvernT1}
 NPCs.NPCName.DD2WyvernT1,Etherian Wyvern
 NPCs.NPCName.DD2Bartender,Tavernkeep
-NPCs.NPCName.DD2OgreT3,{$NPCName.DD2OgreT2}
+NPCs.NPCName.DD2OgreT3,Ogre
 NPCs.NPCName.DD2OgreT2,Ogre
 NPCs.NPCName.DD2WitherBeastT3,{$NPCName.DD2WitherBeastT2}
 NPCs.NPCName.DD2WitherBeastT2,Wither Beast
@@ -2958,7 +2958,7 @@ NPCs.NPCName.DD2KoboldWalkerT3,{$NPCName.DD2KoboldWalkerT2}
 NPCs.NPCName.DD2KoboldWalkerT2,Kobold
 NPCs.NPCName.DD2DrakinT3,{$NPCName.DD2DrakinT2}
 NPCs.NPCName.DD2DrakinT2,Drakin
-NPCs.NPCName.DD2DarkMageT3,{$NPCName.DD2DarkMageT1}
+NPCs.NPCName.DD2DarkMageT3,Dark Mage
 NPCs.NPCName.DD2DarkMageT1,Dark Mage
 NPCs.NPCName.DD2KoboldFlyerT3,{$NPCName.DD2KoboldFlyerT2}
 NPCs.NPCName.DD2KoboldFlyerT2,Kobold Glider

@@ -74,6 +74,8 @@ func setup_world(tier: int = 1) -> Node:
 		if progress != null:
 			progress.ApplyHardmodeNow()
 		scene.MarkBossDefeated("TheDestroyer")
+	if tier >= 3:
+		scene.MarkBossDefeated("Golem")
 	player.GiveItem("DD2ElderCrystal", 1)
 	player.SelectItemById("DD2ElderCrystal")
 	player.UseSelectedItem()
@@ -197,6 +199,48 @@ func run_all() -> void:
 	for _i in range(8):
 		await physics_frame
 	await shot("02_tier2_ogre_wave")
+	scene.queue_free()
+	await create_timer(0.3).timeout
+
+	# Tier 3: wave 7 with Betsy + T3 lane enemies.
+	stand = await setup_world(3)
+	if stand == null:
+		quit(1)
+		return
+	events = scene.WorldEvents
+	for _i in range(6):
+		await advance_wave(events)
+	await process_frame
+	await physics_frame
+	for _i in range(120):
+		await physics_frame
+		if get_nodes_in_group("dd2_enemy").size() >= 3:
+			break
+	for node in get_nodes_in_group("boss"):
+		if not is_instance_valid(node):
+			continue
+		if str(node.TypeId) == "Betsy":
+			node.set_physics_process(false)
+			node.global_position = stand.global_position + Vector3(0.4, 4.5, -1.0)
+			node.MainSprite.ShowFrame(0)
+		elif str(node.TypeId) in ["DarkMageT3", "OgreT3"]:
+			node.queue_free()
+	await process_frame
+	enemies = get_nodes_in_group("dd2_enemy")
+	for i in range(min(enemies.size(), slots.size())):
+		var e = enemies[i]
+		if e is Node3D:
+			e.set_physics_process(false)
+			e.global_position = stand.global_position + slots[i]
+	for node in get_nodes_in_group("dd2_lane_portal"):
+		if node is Node3D:
+			node.set_physics_process(false)
+	player.PlayerModel.visible = false
+	make_camera(stand.global_position, 3.3, 9.4, 68.0)
+	for _i in range(8):
+		await physics_frame
+	await shot("03_tier3_betsy_wave")
+
 	print("Old One's Army waves showcase complete.")
 	scene.queue_free()
 	await create_timer(0.3).timeout

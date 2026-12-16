@@ -329,5 +329,11 @@
 				"General": "General"
 			}
 		}
+	},
+	"NPCs": {
+		"NPCName": {
+			"DD2DarkMageT3": "Dark Mage",
+			"DD2OgreT3": "Ogre"
+		}
 	}
 }

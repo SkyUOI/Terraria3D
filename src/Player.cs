@@ -1305,8 +1305,6 @@ public partial class Player : CharacterBody3D, IDamageable
         _main.AddChild(crystal);
         crystal.GlobalPosition = stand.CrystalAnchor;
         events.StartInvasion("OldOnesArmy");
-        if (events.OldOnesArmyTier == 3)
-            _main.SpawnManager?.SpawnBossNearPlayer("Betsy");
         SoundManager.PlayMagic();
         return true;
     }

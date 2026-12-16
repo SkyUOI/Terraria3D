@@ -2948,7 +2948,7 @@ NPCs.NPCName.DD2WyvernT3,{$NPCName.DD2WyvernT1}
 NPCs.NPCName.DD2WyvernT2,{$NPCName.DD2WyvernT1}
 NPCs.NPCName.DD2WyvernT1,埃特尼亚飞龙
 NPCs.NPCName.DD2Bartender,酒馆老板
-NPCs.NPCName.DD2OgreT3,{$NPCName.DD2OgreT2}
+NPCs.NPCName.DD2OgreT3,食人魔
 NPCs.NPCName.DD2OgreT2,食人魔
 NPCs.NPCName.DD2WitherBeastT3,{$NPCName.DD2WitherBeastT2}
 NPCs.NPCName.DD2WitherBeastT2,枯萎兽
@@ -2958,7 +2958,7 @@ NPCs.NPCName.DD2KoboldWalkerT3,{$NPCName.DD2KoboldWalkerT2}
 NPCs.NPCName.DD2KoboldWalkerT2,小妖魔
 NPCs.NPCName.DD2DrakinT3,{$NPCName.DD2DrakinT2}
 NPCs.NPCName.DD2DrakinT2,德拉克龙
-NPCs.NPCName.DD2DarkMageT3,{$NPCName.DD2DarkMageT1}
+NPCs.NPCName.DD2DarkMageT3,黑暗魔法师
 NPCs.NPCName.DD2DarkMageT1,黑暗魔法师
 NPCs.NPCName.DD2KoboldFlyerT3,{$NPCName.DD2KoboldFlyerT2}
 NPCs.NPCName.DD2KoboldFlyerT2,小妖魔滑翔怪

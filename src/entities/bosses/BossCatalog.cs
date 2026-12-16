@@ -256,6 +256,18 @@ public static class BossCatalog
             ],
             BagItem: "", RelicItem: "", PetItem: ""),
 
+        // Old One's Army Tier 3 Dark Mage (NPC 565): Classic 4,000 HP / 38 defense / 90 contact.
+        ["DarkMageT3"] = new BossDefinition(
+            "DarkMageT3", "NPC_565", 45, 0.028f, 1.1f, true,
+            BaseHealth: 4000, Defense: 38, ContactDamage: 90, MoveSpeed: 4.4f,
+            ExpertLifeTweak: 1f, MasterLifeTweak: 1f, ExpertDamageTweak: 1f,
+            BossHeadIndex: 32,
+            Phases:
+            [
+                new BossPhase("Old One's Army - Dark Mage T3", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "", RelicItem: "", PetItem: ""),
+
         // Old One's Army Tier 2 Ogre (NPC 576): Classic 5,000 HP / 34 defense / 70 contact.
         ["Ogre"] = new BossDefinition(
             "Ogre", "NPC_576", 50, 0.026f, 2.0f, true,
@@ -265,6 +277,18 @@ public static class BossCatalog
             Phases:
             [
                 new BossPhase("Old One's Army - Ogre", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "", RelicItem: "", PetItem: ""),
+
+        // Old One's Army Tier 3 Ogre (NPC 577): Classic 13,000 HP / 40 defense / 90 contact.
+        ["OgreT3"] = new BossDefinition(
+            "OgreT3", "NPC_577", 50, 0.026f, 2.0f, true,
+            BaseHealth: 13000, Defense: 40, ContactDamage: 90, MoveSpeed: 3.4f,
+            ExpertLifeTweak: 1f, MasterLifeTweak: 1f, ExpertDamageTweak: 1f,
+            BossHeadIndex: 33,
+            Phases:
+            [
+                new BossPhase("Old One's Army - Ogre T3", 1.0f, 1.0f, 1),
             ],
             BagItem: "", RelicItem: "", PetItem: ""),
 

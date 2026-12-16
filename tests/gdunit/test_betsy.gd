@@ -115,6 +115,28 @@ func _place_crystal_stand(world: Node, player: CharacterBody3D) -> Node:
 	return null
 
 
+func _advance_old_ones_wave(world: Node) -> void:
+	var events = world.WorldEvents
+	var next_wave: int = int(events.OldOnesArmyWave) + 1
+	events.AddOldOnesArmyKillsForTest(int(events.OldOnesArmyRequiredKills))
+	assert_bool(bool(events.OldOnesArmyBetweenWaves)).override_failure_message(
+		"Wave should finish between waves").is_true()
+	events.SkipOldOnesArmyWaveDelayForTest()
+	for _i in range(12):
+		await get_tree().process_frame
+		if int(events.OldOnesArmyWave) == next_wave and not bool(events.OldOnesArmyBetweenWaves):
+			break
+	assert_int(int(events.OldOnesArmyWave)).override_failure_message(
+		"Wave should advance to %d" % next_wave).is_equal(next_wave)
+
+func _count_betsy_bosses() -> int:
+	var count := 0
+	for node in get_tree().get_nodes_in_group("boss"):
+		if is_instance_valid(node) and str(node.TypeId) == "Betsy":
+			count += 1
+	return count
+
+
 func _find_projectile(kind_or_sprite: String, group_name: String = "boss_projectile") -> Array:
 	var found := []
 	for p in get_tree().get_nodes_in_group(group_name):
@@ -268,12 +290,19 @@ func test_eternia_crystal_requires_golem_and_starts_old_ones_army() -> void:
 	if crystals.size() == 1:
 		assert_int(crystals[0].Health.MaxHealth).is_equal(5000)
 		assert_int(crystals[0].Health.Defense).is_equal(20)
+	assert_int(int(world.WorldEvents.OldOnesArmyWave)).is_equal(1)
+	assert_bool(_count_betsy_bosses() == 0).override_failure_message(
+		"Tier 3 should now start at wave 1 instead of spawning Betsy immediately").is_true()
+	for _i in range(6):
+		await _advance_old_ones_wave(world)
+	await get_tree().process_frame
+	assert_int(int(world.WorldEvents.OldOnesArmyWave)).is_equal(7)
 	var boss = null
 	for node in get_tree().get_nodes_in_group("boss"):
 		if is_instance_valid(node) and str(node.TypeId) == "Betsy":
 			boss = node
 	assert_object(boss).override_failure_message(
-		"Eternia Crystal did not summon Betsy").is_not_null()
+		"Betsy should spawn at Tier 3 wave 7").is_not_null()
 	if boss == null:
 		await Helper.dispose_world(self, world)
 		return
@@ -281,16 +310,18 @@ func test_eternia_crystal_requires_golem_and_starts_old_ones_army() -> void:
 	player.UseSelectedItem()
 	await get_tree().process_frame
 	assert_int(player.CountInventoryItem("DD2ElderCrystal")).is_equal(1)
-	assert_int(get_tree().get_nodes_in_group("boss").size()).is_equal(1)
+	assert_int(_count_betsy_bosses()).is_equal(1)
 
-	# Killing Betsy completes the invasion, awards 60 Defender Medals and clears the crystal.
+	# Killing Betsy completes the invasion, awards 25 wave-7 + 60 victory medals and clears the field.
 	await _kill_boss(boss)
+	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_str(str(world.WorldEvents.ActiveInvasion)).override_failure_message(
 		"Killing Betsy should finish the Old One's Army invasion").is_equal("")
-	assert_int(_dropped_total("DefenderMedal")).override_failure_message(
-		"Old One's Army Tier 3 victory should drop 60 Defender Medals").is_equal(60)
+	assert_int(_dropped_total("DefenderMedal") + int(player.CountInventoryItem("DefenderMedal"))).override_failure_message(
+		"Old One's Army Tier 3 total Defender Medal rewards should be 100").is_equal(100)
 	assert_int(get_tree().get_nodes_in_group("eternia_crystal").size()).is_equal(0)
+	assert_int(get_tree().get_nodes_in_group("boss").size()).is_equal(0)
 	assert_bool(bool(world.IsDD2InvasionDefeated(3))).override_failure_message(
 		"Tier 3 victory should be recorded in world persistence").is_true()
 	await Helper.dispose_world(self, world)
@@ -538,7 +569,9 @@ func test_betsy_weapons_behaviors() -> void:
 		"Aerial Bane should fire a fan of 6 Projectile 710 arrows").is_equal(6)
 	if arrows.size() == 6:
 		assert_int(arrows[0].Kind).is_equal(1) # DamageType.Ranged
-		assert_int(arrows[0].Damage).is_equal(43)
+		var arrow_damage: int = int(arrows[0].Damage)
+		assert_bool(arrow_damage == 43 or arrow_damage == 86).override_failure_message(
+			"Aerial Bane arrow should deal 43 (or 86 on crit), got %d" % arrow_damage).is_true()
 		assert_int(arrows[0].SplitOnHitCount).is_equal(5)
 		assert_bool(absf(float(arrows[0].AirborneDamageMultiplier) - 1.5) < 0.01).is_true()
 	await _clear_boss_stuff()

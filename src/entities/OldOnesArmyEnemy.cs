@@ -42,6 +42,15 @@ public partial class OldOnesArmyEnemy : Entity
         [570] = new("NPC_570", 16, 900, 30, 60, 3.6f, false, true, "Projectile_671", 42f, 58f),
         [574] = new("NPC_574", 10, 170, 16, 50, 6.0f, true, false, "", 38f, 38f),
         [568] = new("NPC_568", 17, 500, 30, 50, 2.8f, false, false, "", 18f, 40f),
+        [554] = new("NPC_554", 14, 560, 28, 70, 5.0f, false, false, "", 18f, 40f),
+        [557] = new("NPC_557", 17, 700, 34, 75, 4.4f, false, true, "Projectile_675", 18f, 40f),
+        [563] = new("NPC_563", 14, 1000, 38, 80, 4.6f, false, true, "Projectile_671", 26f, 52f),
+        [560] = new("NPC_560", 5, 600, 30, 100, 7.2f, true, false, "", 38f, 38f),
+        [573] = new("NPC_573", 18, 800, 32, 80, 5.6f, false, false, "", 18f, 40f),
+        [578] = new("NPC_578", 4, 500, 36, 80, 6.2f, true, false, "", 30f, 24f),
+        [571] = new("NPC_571", 16, 3000, 40, 90, 4.0f, false, true, "Projectile_671", 42f, 58f),
+        [575] = new("NPC_575", 10, 580, 32, 80, 6.6f, true, false, "", 38f, 38f),
+        [569] = new("NPC_569", 17, 1400, 40, 80, 5.4f, false, false, "", 18f, 40f),
     };
 
     public int NpcId { get; set; }

@@ -678,7 +678,7 @@ public partial class Boss : Entity
             UpdateBetsyWings();
             MainSprite?.ShowFrame(0);
         }
-        if (TypeId is "DarkMage" or "Ogre")
+        if (TypeId is "DarkMage" or "DarkMageT3" or "Ogre" or "OgreT3")
         {
             CollisionMask = 0;
             CollisionLayer = 1;
@@ -1043,7 +1043,7 @@ public partial class Boss : Entity
         {
             TickBetsy(dt);
         }
-        else if (TypeId is "DarkMage" or "Ogre")
+        else if (TypeId is "DarkMage" or "DarkMageT3" or "Ogre" or "OgreT3")
         {
             TickOldOnesArmyBoss(dt);
         }
@@ -1991,9 +1991,9 @@ public partial class Boss : Entity
                 if (wyvern != null && GodotObject.IsInstanceValid(wyvern) && !wyvern.IsDead)
                     wyvern.QueueFree();
             _betsyWyverns.Clear();
-            main.WorldEvents?.FinishInvasion("OldOnesArmy");
+            main.WorldEvents?.NotifyOldOnesArmyBossKilled("Betsy");
         }
-        if (main != null && TypeId is "DarkMage" or "Ogre")
+        if (main != null && TypeId is "DarkMage" or "DarkMageT3" or "Ogre" or "OgreT3")
             main.WorldEvents?.NotifyOldOnesArmyBossKilled(TypeId);
         if (TypeId == "BrainOfCthulhu")
         {
@@ -2244,7 +2244,7 @@ public partial class Boss : Entity
         if (Player == null || !GodotObject.IsInstanceValid(Player) || Player.IsDead) return;
         _dd2BossClock += dt;
         Vector3 playerCenter = Player.GlobalPosition + Vector3.Up * 0.85f;
-        if (TypeId == "DarkMage")
+        if (TypeId is "DarkMage" or "DarkMageT3")
         {
             Vector3 orbit = new(
                 Mathf.Sin(_dd2BossClock * 1.1f) * 4.6f,
@@ -2272,7 +2272,7 @@ public partial class Boss : Entity
 
         _dd2BossCastTimer -= dt;
         if (_dd2BossCastTimer > 0f) return;
-        if (TypeId == "DarkMage")
+        if (TypeId is "DarkMage" or "DarkMageT3")
         {
             _dd2BossCastTimer = 3.6f;
             Vector3 origin = GlobalPosition + Vector3.Up * 0.4f;

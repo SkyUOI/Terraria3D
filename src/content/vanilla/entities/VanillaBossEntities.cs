@@ -237,6 +237,34 @@ internal static class VanillaBossEntities
             MinSpawnDepth: 0,
             MaxSpawnDepth: 400,
             MaxSpawnCount: 1));
+        mod.AddEntity("DarkMageT3", new EntityType(
+            DisplayName: "Dark Mage T3",
+            Category: EntityCategory.Boss,
+            BaseHealth: 4000,
+            Defense: 38,
+            MoveSpeed: 4.4f,
+            KnockbackResistance: 1.0f,
+            IsFlying: true,
+            ContactDamage: 90,
+            AggroRange: 120.0f,
+            SpawnBiomes: ["Forest", "Snow", "Desert", "Jungle", "Hallow"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 400,
+            MaxSpawnCount: 1));
+        mod.AddEntity("OgreT3", new EntityType(
+            DisplayName: "Ogre T3",
+            Category: EntityCategory.Boss,
+            BaseHealth: 13000,
+            Defense: 40,
+            MoveSpeed: 3.4f,
+            KnockbackResistance: 1.0f,
+            IsFlying: false,
+            ContactDamage: 90,
+            AggroRange: 120.0f,
+            SpawnBiomes: ["Forest", "Snow", "Desert", "Jungle", "Hallow"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 400,
+            MaxSpawnCount: 1));
         mod.AddEntity("Ogre", new EntityType(
             DisplayName: "Ogre",
             Category: EntityCategory.Boss,

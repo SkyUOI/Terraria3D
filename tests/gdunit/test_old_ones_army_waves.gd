@@ -276,3 +276,105 @@ func test_crystal_destruction_cancels_wave_event_and_cleans_up() -> void:
 	assert_int(get_tree().get_nodes_in_group("dd2_lane_portal").size()).is_equal(0)
 	assert_int(get_tree().get_nodes_in_group("dd2_enemy").size()).is_equal(0)
 	await Helper.dispose_world(self, world)
+
+
+func test_old_ones_army_tier3_waves_midbosses_and_betsy() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	world.MarkBossDefeated("Golem")
+	var events = world.WorldEvents
+	player.ClearMainInventory()
+	var started: Array = await _place_stand_and_start(world, player)
+	assert_object(started[1]).override_failure_message("T3 crystal did not spawn").is_not_null()
+	assert_int(int(events.OldOnesArmyTier)).override_failure_message(
+		"Golem victory should select Tier 3").is_equal(3)
+	assert_int(int(events.OldOnesArmyWave)).is_equal(1)
+	assert_int(int(events.OldOnesArmyRequiredKills)).is_equal(60)
+	assert_int(get_tree().get_nodes_in_group("dd2_lane_portal").size()).is_equal(2)
+	assert_bool(_find_boss("Betsy") == null).override_failure_message(
+		"Tier 3 wave 1 must not spawn Betsy yet").is_true()
+
+	# Waves 1-3 advance, then wave 4 spawns Dark Mage T3 at >=60 kills.
+	for _i in range(3):
+		await _advance_wave(world)
+	assert_int(int(events.OldOnesArmyWave)).is_equal(4)
+	events.AddOldOnesArmyKillsForTest(60)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var dark_mage := _find_boss("DarkMageT3")
+	assert_object(dark_mage).override_failure_message(
+		"Dark Mage T3 should spawn in wave 4").is_not_null()
+	if dark_mage != null:
+		assert_int(int(dark_mage.Health.MaxHealth)).is_equal(4000)
+		assert_int(int(dark_mage.Health.Defense)).is_equal(38)
+		assert_int(int(dark_mage.ContactDamage)).is_equal(90)
+		assert_str(str(dark_mage.MainSprite.SpriteName)).is_equal("NPC_565")
+		assert_int(int(dark_mage.MainSprite.TotalFrames)).is_equal(45)
+		var attacked := false
+		for _i in range(220):
+			await get_tree().physics_frame
+			if int(dark_mage.Dd2BossAttacks) >= 1:
+				attacked = true
+				break
+		assert_bool(attacked).override_failure_message("Dark Mage T3 did not attack").is_true()
+		await _kill_boss(dark_mage)
+	await _advance_wave(world)
+	assert_int(int(events.OldOnesArmyWave)).is_equal(5)
+
+	# Wave 5 spawns Ogre T3 at >=20 kills.
+	events.AddOldOnesArmyKillsForTest(20)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var ogre := _find_boss("OgreT3")
+	assert_object(ogre).override_failure_message("Ogre T3 should spawn in wave 5").is_not_null()
+	if ogre != null:
+		assert_int(int(ogre.Health.MaxHealth)).is_equal(13000)
+		assert_int(int(ogre.Health.Defense)).is_equal(40)
+		assert_int(int(ogre.ContactDamage)).is_equal(90)
+		assert_str(str(ogre.MainSprite.SpriteName)).is_equal("NPC_577")
+		assert_int(int(ogre.MainSprite.TotalFrames)).is_equal(50)
+		var attacked := false
+		for _i in range(240):
+			await get_tree().physics_frame
+			if int(ogre.Dd2BossAttacks) >= 1:
+				attacked = true
+				break
+		assert_bool(attacked).override_failure_message("Ogre T3 did not attack").is_true()
+		await _kill_boss(ogre)
+	await _advance_wave(world)
+	assert_int(int(events.OldOnesArmyWave)).is_equal(6)
+	assert_int(int(events.OldOnesArmyRequiredKills)).is_equal(180)
+	await _advance_wave(world)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_int(int(events.OldOnesArmyWave)).is_equal(7)
+	assert_int(int(events.OldOnesArmyRequiredKills)).is_equal(100)
+	var betsy := _find_boss("Betsy")
+	assert_object(betsy).override_failure_message(
+		"Tier 3 wave 7 should spawn Betsy").is_not_null()
+	if betsy == null:
+		await Helper.dispose_world(self, world)
+		return
+	assert_int(int(betsy.Health.MaxHealth)).is_equal(50000)
+	assert_int(int(betsy.Health.Defense)).is_equal(38)
+	# Wave 7 progress mirrors Betsy's remaining health percentage.
+	betsy.Health.CurrentHealth = 25000
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_int(int(events.OldOnesArmyWaveKills)).is_greater_equal(49)
+	assert_int(int(events.OldOnesArmyWaveKills)).is_less_equal(51)
+	await _kill_boss(betsy)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_str(str(events.ActiveInvasion)).override_failure_message(
+		"Killing wave 7 Betsy should win Tier 3").is_equal("")
+	assert_bool(bool(world.IsDD2InvasionDefeated(3))).is_true()
+	assert_int(get_tree().get_nodes_in_group("eternia_crystal").size()).is_equal(0)
+	assert_int(get_tree().get_nodes_in_group("dd2_lane_portal").size()).is_equal(0)
+	assert_int(get_tree().get_nodes_in_group("dd2_enemy").size()).is_equal(0)
+	assert_int(get_tree().get_nodes_in_group("boss").size()).override_failure_message(
+		"Tier 3 victory should clean up all event bosses").is_equal(0)
+	assert_int(_count_dropped("DefenderMedal") + int(player.CountInventoryItem("DefenderMedal"))).override_failure_message(
+		"Tier 3 total Defender Medal rewards should be 100").is_equal(100)
+	await Helper.dispose_world(self, world)

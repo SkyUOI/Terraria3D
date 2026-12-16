@@ -40,8 +40,10 @@ public partial class WorldEventManager : Node3D
 
     private static readonly int[] Tier1WaveKills = [0, 60, 80, 100, 120, 140];
     private static readonly int[] Tier2WaveKills = [0, 60, 80, 100, 120, 140, 180, 220];
+    private static readonly int[] Tier3WaveKills = [0, 60, 80, 100, 120, 140, 180, 100];
     private static readonly double[] Tier1SpawnRates = [0, 90, 60, 55, 50, 40];
     private static readonly double[] Tier2SpawnRates = [0, 90, 70, 60, 55, 50, 45, 42];
+    private static readonly double[] Tier3SpawnRates = [0, 85, 75, 60, 60, 55, 60, 90];
     private static readonly int[][] Tier1Rosters =
     [
         [], [552], [552, 555], [552, 555, 561], [552, 555, 561, 558], [552, 555, 561, 558],
@@ -53,10 +55,21 @@ public partial class WorldEventManager : Node3D
         [553, 556, 562, 559, 568, 570, 572, 574],
         [553, 556, 572, 559, 568, 574, 570],
     ];
+    private static readonly int[][] Tier3Rosters =
+    [
+        [], [554, 557, 563], [554, 557, 563, 573, 578],
+        [554, 563, 560, 573, 571],
+        [554, 560, 571, 573, 563, 575],
+        [554, 557, 573, 575, 571, 569],
+        [554, 557, 563, 578, 569, 571],
+        [554, 557, 563, 569, 571],
+    ];
 
     private const int Dd2EnemyCap = 18;
     private float _dd2SpawnTimer;
     private bool _dd2SpawnLeft;
+    private bool _t3DarkMageSpawned;
+    private bool _t3OgreSpawned;
 
     public Main? MainScene { get; set; }
     public DayCycle? Cycle { get; set; }
@@ -250,12 +263,13 @@ public partial class WorldEventManager : Node3D
         OldOnesArmyBetweenWaves = false;
         OldOnesArmyWaveDelayLeft = 0f;
         OldOnesArmyBossSpawned = false;
+        _t3DarkMageSpawned = false;
+        _t3OgreSpawned = false;
         _dd2SpawnTimer = 0f;
         _dd2SpawnLeft = false;
         OldOnesArmyRequiredKills = RequiredKillsForWave(OldOnesArmyTier, 1);
         SpawnOldOnesArmyPortals();
-        if (OldOnesArmyTier < 3)
-            AnnounceOldOnesArmyWave();
+        AnnounceOldOnesArmyWave();
     }
 
     private int MaxWaveForTier(int tier) => tier == 1 ? 5 : 7;
@@ -266,6 +280,8 @@ public partial class WorldEventManager : Node3D
             return wave >= 0 && wave < Tier1WaveKills.Length ? Tier1WaveKills[wave] : 10;
         if (tier == 2)
             return wave >= 0 && wave < Tier2WaveKills.Length ? Tier2WaveKills[wave] : 10;
+        if (tier == 3)
+            return wave >= 0 && wave < Tier3WaveKills.Length ? Tier3WaveKills[wave] : 100;
         return 1;
     }
 
@@ -276,6 +292,8 @@ public partial class WorldEventManager : Node3D
             rate = Tier1SpawnRates[OldOnesArmyWave];
         else if (OldOnesArmyTier == 2 && OldOnesArmyWave < Tier2SpawnRates.Length)
             rate = Tier2SpawnRates[OldOnesArmyWave];
+        else if (OldOnesArmyTier == 3 && OldOnesArmyWave < Tier3SpawnRates.Length)
+            rate = Tier3SpawnRates[OldOnesArmyWave];
         return Math.Max(0.15, rate / 60.0);
     }
 
@@ -285,6 +303,8 @@ public partial class WorldEventManager : Node3D
             return Tier1Rosters[OldOnesArmyWave];
         if (OldOnesArmyTier == 2 && OldOnesArmyWave < Tier2Rosters.Length)
             return Tier2Rosters[OldOnesArmyWave];
+        if (OldOnesArmyTier == 3 && OldOnesArmyWave < Tier3Rosters.Length)
+            return Tier3Rosters[OldOnesArmyWave];
         return [];
     }
 
@@ -410,6 +430,17 @@ public partial class WorldEventManager : Node3D
             }
             return;
         }
+        if (OldOnesArmyTier == 3 && OldOnesArmyWave >= 7)
+        {
+            OldOnesArmyRequiredKills = 100;
+            var betsy = FindOldOnesArmyBoss("Betsy");
+            if (betsy?.Health != null && betsy.Health.MaxHealth > 0)
+                OldOnesArmyWaveKills = Mathf.Clamp(100 - (int)((float)betsy.Health.CurrentHealth / betsy.Health.MaxHealth * 100f), 0, 100);
+        }
+        else
+        {
+            MaybeSpawnTier3MidBosses();
+        }
         _dd2SpawnTimer -= dt;
         if (_dd2SpawnTimer > 0f) return;
         _dd2SpawnTimer = (float)SpawnIntervalSeconds();
@@ -425,23 +456,61 @@ public partial class WorldEventManager : Node3D
         OldOnesArmyBossSpawned = false;
         OldOnesArmyBetweenWaves = false;
         OldOnesArmyWaveDelayLeft = 0f;
+        _t3DarkMageSpawned = false;
+        _t3OgreSpawned = false;
         _dd2SpawnTimer = 0f;
+        if (OldOnesArmyTier == 3 && OldOnesArmyWave >= 7)
+        {
+            OldOnesArmyBossSpawned = true;
+            MainScene?.SpawnManager?.SpawnBossNearPlayer("Betsy");
+        }
         AnnounceOldOnesArmyWave();
+    }
+
+    private Boss? FindOldOnesArmyBoss(string typeId)
+    {
+        var tree = GetTree();
+        if (tree == null) return null;
+        foreach (Node node in tree.GetNodesInGroup("boss"))
+            if (node is Boss boss && boss.TypeId == typeId && GodotObject.IsInstanceValid(boss) && !boss.IsDead && !boss.IsQueuedForDeletion())
+                return boss;
+        return null;
+    }
+
+    private void MaybeSpawnTier3MidBosses()
+    {
+        if (OldOnesArmyTier != 3 || OldOnesArmyWave >= 7 || OldOnesArmyBetweenWaves) return;
+        if (!_t3DarkMageSpawned &&
+            ((OldOnesArmyWave == 4 && OldOnesArmyWaveKills >= 60) ||
+             (OldOnesArmyWave == 6 && OldOnesArmyWaveKills >= 30)))
+        {
+            _t3DarkMageSpawned = true;
+            SpawnOldOnesArmyBoss("DarkMageT3");
+        }
+        if (!_t3OgreSpawned &&
+            ((OldOnesArmyWave == 5 && OldOnesArmyWaveKills >= 20) ||
+             (OldOnesArmyWave == 6 && OldOnesArmyWaveKills >= 60)))
+        {
+            _t3OgreSpawned = true;
+            SpawnOldOnesArmyBoss("OgreT3");
+        }
     }
 
     public void NotifyOldOnesArmyEnemyKilled(OldOnesArmyEnemy enemy)
     {
-        if (enemy == null || ActiveInvasion != "OldOnesArmy" || OldOnesArmyTier == 3 || OldOnesArmyBetweenWaves)
+        if (enemy == null || ActiveInvasion != "OldOnesArmy" || OldOnesArmyBetweenWaves)
             return;
         RegisterOldOnesArmyKill(enemy.NpcId);
     }
 
     private void RegisterOldOnesArmyKill(int npcId)
     {
-        if (ActiveInvasion != "OldOnesArmy" || OldOnesArmyTier == 3 || OldOnesArmyBetweenWaves)
+        if (ActiveInvasion != "OldOnesArmy" || OldOnesArmyBetweenWaves)
             return;
-        int maxWave = MaxWaveForTier(OldOnesArmyTier);
-        bool finalWave = OldOnesArmyWave >= maxWave;
+        if (OldOnesArmyTier == 3 && OldOnesArmyWave >= 7)
+            return;
+        bool finalWave = (OldOnesArmyTier == 1 && OldOnesArmyWave >= 5) ||
+            (OldOnesArmyTier == 2 && OldOnesArmyWave >= 7);
         if (finalWave)
         {
             int cap = OldOnesArmyRequiredKills - 1;
@@ -456,6 +525,7 @@ public partial class WorldEventManager : Node3D
         }
         OldOnesArmyWaveKills++;
         OldOnesArmyTotalKills++;
+        MaybeSpawnTier3MidBosses();
         if (OldOnesArmyWaveKills >= OldOnesArmyRequiredKills)
             CompleteOldOnesArmyWave();
     }
@@ -465,7 +535,9 @@ public partial class WorldEventManager : Node3D
     {
         for (int i = 0; i < count; i++)
         {
-            if (ActiveInvasion != "OldOnesArmy" || OldOnesArmyTier == 3 || OldOnesArmyBetweenWaves)
+            if (ActiveInvasion != "OldOnesArmy" || OldOnesArmyBetweenWaves)
+                break;
+            if (OldOnesArmyTier == 3 && OldOnesArmyWave >= 7)
                 break;
             int beforeWave = OldOnesArmyWave;
             int beforeKills = OldOnesArmyWaveKills;
@@ -519,8 +591,21 @@ public partial class WorldEventManager : Node3D
 
     public void NotifyOldOnesArmyBossKilled(string bossType)
     {
-        if (ActiveInvasion != "OldOnesArmy" || OldOnesArmyTier == 3)
+        if (ActiveInvasion != "OldOnesArmy")
             return;
+        if (bossType == "Betsy")
+        {
+            if (OldOnesArmyTier == 3 && OldOnesArmyWave >= 7)
+                DropOldOnesArmyWaveMedals();
+            FinishInvasion("OldOnesArmy");
+            return;
+        }
+        if (OldOnesArmyTier == 3)
+        {
+            if (OldOnesArmyWave < 7 && !OldOnesArmyBetweenWaves)
+                RegisterOldOnesArmyKill(0);
+            return;
+        }
         if (OldOnesArmyTier == 1 && bossType == "DarkMage" && OldOnesArmyWave >= 5)
         {
             OldOnesArmyWaveKills = OldOnesArmyRequiredKills;
@@ -535,7 +620,9 @@ public partial class WorldEventManager : Node3D
 
     private void CompleteOldOnesArmyWave()
     {
-        if (ActiveInvasion != "OldOnesArmy" || OldOnesArmyTier == 3 || OldOnesArmyBetweenWaves)
+        if (ActiveInvasion != "OldOnesArmy" || OldOnesArmyBetweenWaves)
+            return;
+        if (OldOnesArmyTier == 3 && OldOnesArmyWave >= 7)
             return;
         OldOnesArmyWaveKills = OldOnesArmyRequiredKills;
         DropOldOnesArmyWaveMedals();
@@ -563,6 +650,14 @@ public partial class WorldEventManager : Node3D
             medals = 3;
         else if (OldOnesArmyTier == 2 && OldOnesArmyWave == 7)
             medals = 6;
+        else if (OldOnesArmyTier == 3 && OldOnesArmyWave == 4)
+            medals = 1;
+        else if (OldOnesArmyTier == 3 && OldOnesArmyWave == 5)
+            medals = 3;
+        else if (OldOnesArmyTier == 3 && OldOnesArmyWave == 6)
+            medals = 11;
+        else if (OldOnesArmyTier == 3 && OldOnesArmyWave == 7)
+            medals = 25;
         if (medals > 0)
             SpawnDefenderMedals(medals);
     }
@@ -604,14 +699,14 @@ public partial class WorldEventManager : Node3D
                 projectile.QueueFree();
         OldOnesArmyBetweenWaves = false;
         OldOnesArmyWaveDelayLeft = 0f;
-        if (!includeHostiles) return;
         foreach (Node node in tree.GetNodesInGroup("boss"))
-            if (node is Boss boss && boss.TypeId is "Betsy" or "DarkMage" or "Ogre" &&
+            if (node is Boss boss && boss.TypeId is "Betsy" or "DarkMage" or "DarkMageT3" or "Ogre" or "OgreT3" &&
                 !boss.IsDead && !boss.IsQueuedForDeletion())
                 boss.QueueFree();
         foreach (Node node in tree.GetNodesInGroup("boss_minion"))
             if (node is BetsyWyvern wyvern && GodotObject.IsInstanceValid(wyvern) && !wyvern.IsQueuedForDeletion())
                 wyvern.QueueFree();
+        if (!includeHostiles) return;
         foreach (Node node in tree.GetNodesInGroup("boss_projectile"))
             if (node is BetsyBossProjectile projectile && GodotObject.IsInstanceValid(projectile) && !projectile.IsQueuedForDeletion())
                 projectile.QueueFree();
@@ -686,8 +781,7 @@ public partial class WorldEventManager : Node3D
         {
             if (ActiveInvasion == "OldOnesArmy")
             {
-                if (OldOnesArmyTier < 3)
-                    TickOldOnesArmy(dt);
+                TickOldOnesArmy(dt);
             }
             else
             {

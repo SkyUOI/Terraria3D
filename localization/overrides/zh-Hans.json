@@ -329,5 +329,11 @@
 				"General": "通用"
 			}
 		}
+	},
+	"NPCs": {
+		"NPCName": {
+			"DD2DarkMageT3": "黑暗魔法师",
+			"DD2OgreT3": "食人魔"
+		}
 	}
 }

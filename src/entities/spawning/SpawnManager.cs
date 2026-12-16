@@ -201,7 +201,7 @@ public partial class SpawnManager : Node3D
         model.AddChild(sprite);
         boss.MainSprite = sprite;
 
-        if (typeId == "DarkMage")
+        if (typeId is "DarkMage" or "DarkMageT3")
         {
             // NPC_564/565: 5 columns x 9 rows, column-major 45-frame sheet.
             sprite.TotalFrames = 45;
@@ -217,7 +217,7 @@ public partial class SpawnManager : Node3D
             if (raw != null) frameHeight = raw.GetHeight() / 9f;
             sprite.BottomOffsetY = -frameHeight * def.PixelWorldSize * 0.5f;
         }
-        if (typeId == "Ogre")
+        if (typeId is "Ogre" or "OgreT3")
         {
             // NPC_576/577: 5 columns x 10 rows, column-major 50-frame sheet.
             sprite.TotalFrames = 50;

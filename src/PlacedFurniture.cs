@@ -228,6 +228,8 @@ public partial class PlacedChest : Node3D
     {
         get
         {
+            if (ChestKey == "DefendersForge")
+                return TranslationServer.Translate("Items.ItemName.DefendersForge").ToString();
             if (!string.IsNullOrEmpty(ChestKey))
             {
                 string key = $"Main.Terraria3D.Chest.{ChestKey}";
@@ -256,6 +258,7 @@ public partial class PlacedChest : Node3D
         "Crimson" => "chest_crimson",
         "Jungle" => "chest_jungle",
         "Corruption" => "chest_corruption",
+        "DefendersForge" => "defenders_forge",
         _ => "chest_wood",
     };
 
@@ -263,6 +266,12 @@ public partial class PlacedChest : Node3D
     {
         base._Ready();
         AddToGroup("placed_chest");
+
+        if (ChestKey == "DefendersForge")
+        {
+            BuildDefendersForgeVisual();
+            return;
+        }
 
         var scene = GD.Load<PackedScene>($"res://src/furniture/{ModelKey}.glb");
         if (scene != null)
@@ -295,6 +304,48 @@ public partial class PlacedChest : Node3D
             AddChild(quad);
         }
         CallDeferred(nameof(FacePlayerOnSpawn));
+    }
+
+    private void BuildDefendersForgeVisual()
+    {
+        // Vanilla tile 463 sheet: 54x72 first frame (3x4 tiles at 18 px/tile), six frames tall.
+        const float pixel = 0.03125f;
+        var raw = LocalAssets.RawImage("Tiles_463");
+        if (raw == null) return;
+        int frameH = Mathf.Min(72, raw.GetHeight());
+        var frame = raw.GetRegion(new Rect2I(0, 0, raw.GetWidth(), frameH));
+        var texture = ImageTexture.CreateFromImage(frame);
+        float width = frame.GetWidth() * pixel;
+        float height = frameH * pixel;
+        AddChild(new MeshInstance3D
+        {
+            Name = "DefendersForgeQuad",
+            Mesh = new QuadMesh { Size = new Vector2(width, height) },
+            Position = new Vector3(0f, height * 0.48f, 0f),
+            MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoTexture = texture,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+                AlphaScissorThreshold = 0.5f,
+                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                BillboardMode = BaseMaterial3D.BillboardModeEnum.FixedY,
+                EmissionEnabled = true,
+                Emission = new Color(0.35f, 0.22f, 0.08f),
+                EmissionEnergyMultiplier = 0.25f,
+            },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+        AddChild(new OmniLight3D
+        {
+            Name = "DefendersForgeLight",
+            Position = new Vector3(0f, 1.1f, 0f),
+            LightColor = new Color(1f, 0.65f, 0.3f),
+            LightEnergy = 1.2f,
+            OmniRange = 5.0f,
+            ShadowEnabled = false,
+        });
     }
 
     private void FacePlayerOnSpawn()

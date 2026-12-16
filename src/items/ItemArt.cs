@@ -544,6 +544,20 @@ public static class ItemArt
         ["DD2BetsyBow"] = 3859,
         ["ApprenticeStaffT3"] = 3870,
         ["MonkStaffT3"] = 3858,
+        ["DefendersForge"] = 3813,
+        ["DD2EnergyCrystal"] = 3822,
+        ["DD2FlameburstTowerT1Popper"] = 3818,
+        ["DD2FlameburstTowerT2Popper"] = 3819,
+        ["DD2FlameburstTowerT3Popper"] = 3820,
+        ["DD2BallistraTowerT1Popper"] = 3824,
+        ["DD2BallistraTowerT2Popper"] = 3825,
+        ["DD2BallistraTowerT3Popper"] = 3826,
+        ["DD2LightningAuraT1Popper"] = 3829,
+        ["DD2LightningAuraT2Popper"] = 3830,
+        ["DD2LightningAuraT3Popper"] = 3831,
+        ["DD2ExplosiveTrapT1Popper"] = 3832,
+        ["DD2ExplosiveTrapT2Popper"] = 3833,
+        ["DD2ExplosiveTrapT3Popper"] = 3834,
     };
 
     public static Texture2D? Icon(string id)

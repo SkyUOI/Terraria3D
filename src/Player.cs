@@ -61,6 +61,7 @@ public partial class Player : CharacterBody3D, IDamageable
     public SpecialEquipmentController? SpecialEquip { get; private set; }
     private readonly List<SummonMinion> _activeMinions = new();
     private readonly List<PlayerSentry> _activeSentries = new();
+    private readonly List<Dd2SentryTower> _activeDd2Towers = new();
     private StardustGuardian? _stardustGuardian;
 
     // ── Comm/non-Solar lunar armor set effects ──────────────────────────
@@ -167,6 +168,11 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             SpawnPlayerSentry(selected.ItemId, ComputeSummonDamage(baseDamage));
             SoundManager.PlayMagic();
+            return;
+        }
+        if (selected.ItemId != null && Dd2SentryTower.ItemSpecs.ContainsKey(selected.ItemId))
+        {
+            TryUseDd2SentryTower(selected.ItemId, ComputeSummonDamage(baseDamage));
             return;
         }
         if (selected.ItemId is "EmptyBucket" or "WaterBucket" or "LavaBucket" or "HoneyBucket")
@@ -1142,14 +1148,15 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         }
 
-        // Special case: Chest (40-slot interactive storage)
-        if (selected.ItemId == "Chest")
+        // Special case: Chest / Defender's Forge (40-slot interactive storage)
+        if (selected.ItemId is "Chest" or "DefendersForge")
         {
             var cTool = _main.Terrain.GetVoxelTool();
             if (cTool == null || cTool.GetVoxel(voxelPos) != 0) return false;
             Vector3 worldPos = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0.0f, 0.5f));
             var chest = new PlacedChest
             {
+                ChestKey = selected.ItemId == "DefendersForge" ? "DefendersForge" : string.Empty,
                 Position = worldPos,
                 VoxelPos = voxelPos,
             };
@@ -2196,6 +2203,15 @@ public partial class Player : CharacterBody3D, IDamageable
         }
     }
     public int SentriesSummoned { get; private set; }
+    public int ActiveDd2TowerCount
+    {
+        get
+        {
+            PruneDd2Towers();
+            return _activeDd2Towers.Count;
+        }
+    }
+    public int Dd2TowersSummoned { get; private set; }
     public float WhipRangeMultiplier => 1f + Equipment.TotalWhipRangeBonus;
     public float AmmoSaveChance => Equipment.TotalAmmoSaveChance;
     public float DamageBonus => Equipment.TotalDamageBonus;
@@ -2327,6 +2343,122 @@ public partial class Player : CharacterBody3D, IDamageable
     private void PruneSentries() =>
         _activeSentries.RemoveAll(s => s == null || !GodotObject.IsInstanceValid(s) || s.IsQueuedForDeletion());
 
+    private void PruneDd2Towers() =>
+        _activeDd2Towers.RemoveAll(t => t == null || !GodotObject.IsInstanceValid(t) || t.IsQueuedForDeletion());
+
+    /// <summary>Evict the oldest sentry (largest remaining lifetime) until a slot is free.</summary>
+    private void EnsureSentrySlotAvailable()
+    {
+        PruneSentries();
+        PruneDd2Towers();
+        int cap = Math.Max(1, MaxSentryCount);
+        while (_activeSentries.Count + _activeDd2Towers.Count >= cap)
+        {
+            float leastRemaining = float.MaxValue;
+            PlayerSentry? oldestSentry = null;
+            Dd2SentryTower? oldestTower = null;
+            foreach (var s in _activeSentries)
+                if (s.RemainingLifetime < leastRemaining)
+                {
+                    leastRemaining = s.RemainingLifetime;
+                    oldestSentry = s;
+                    oldestTower = null;
+                }
+            foreach (var t in _activeDd2Towers)
+                if (t.RemainingLifetime < leastRemaining)
+                {
+                    leastRemaining = t.RemainingLifetime;
+                    oldestSentry = null;
+                    oldestTower = t;
+                }
+            if (oldestTower != null)
+            {
+                _activeDd2Towers.Remove(oldestTower);
+                if (GodotObject.IsInstanceValid(oldestTower)) oldestTower.QueueFree();
+            }
+            else if (oldestSentry != null)
+            {
+                _activeSentries.Remove(oldestSentry);
+                if (GodotObject.IsInstanceValid(oldestSentry)) oldestSentry.QueueFree();
+            }
+            else
+            {
+                break;
+            }
+        }
+    }
+
+    private Vector3 FindDd2TowerPlacementPosition()
+    {
+        Vector3 forward = Vector3.Forward;
+        if (_camera3D != null)
+        {
+            forward = -_camera3D.GlobalBasis.Z;
+            forward.Y = 0f;
+            if (forward.LengthSquared() > 0.001f)
+                forward = forward.Normalized();
+        }
+        Vector3 horizontal = GlobalPosition + forward * 4.2f;
+        var space = GetWorld3D()?.DirectSpaceState;
+        if (space != null)
+        {
+            var query = PhysicsRayQueryParameters3D.Create(
+                horizontal + Vector3.Up * 2.6f,
+                horizontal + Vector3.Down * 4.6f,
+                uint.MaxValue,
+                [GetRid()]);
+            var hit = space.IntersectRay(query);
+            if (hit.Count > 0 && hit.TryGetValue("collider", out var collider) &&
+                collider.AsGodotObject() is not Entity)
+                return hit["position"].AsVector3();
+        }
+        return new Vector3(horizontal.X, GlobalPosition.Y, horizontal.Z);
+    }
+
+    private void TryUseDd2SentryTower(string itemId, int damage)
+    {
+        if (!Dd2SentryTower.ItemSpecs.ContainsKey(itemId)) return;
+        bool defendingCrystal = _main?.WorldEvents?.ActiveInvasion == "OldOnesArmy";
+        if (defendingCrystal && Inventory.CountItem("DD2EnergyCrystal") < 10)
+            return;
+        Vector3 position = FindDd2TowerPlacementPosition();
+        var tower = SpawnDd2SentryTowerAt(itemId, damage, position);
+        if (tower == null) return;
+        if (defendingCrystal)
+            Inventory.ConsumeItem("DD2EnergyCrystal", 10);
+        SoundManager.PlayMagic();
+    }
+
+    /// <summary>Place an Old One's Army sentry tower in front of the player on the ground.</summary>
+    public Dd2SentryTower? SpawnDd2SentryTower(string itemId, int damage) =>
+        SpawnDd2SentryTowerInternal(itemId, damage, null);
+
+    /// <summary>Test/showcase variant with an explicit world position.</summary>
+    public Dd2SentryTower? SpawnDd2SentryTowerAt(string itemId, int damage, Vector3 position) =>
+        SpawnDd2SentryTowerInternal(itemId, damage, position);
+
+    private Dd2SentryTower? SpawnDd2SentryTowerInternal(string itemId, int damage, Vector3? position)
+    {
+        if (!Dd2SentryTower.ItemSpecs.TryGetValue(itemId, out var spec)) return null;
+        var main = _main ?? GetTree()?.CurrentScene as Main;
+        if (main == null) return null;
+        if (main.Network?.IsClient == true) return null;
+        EnsureSentrySlotAvailable();
+        Vector3 spawnPosition = position ?? FindDd2TowerPlacementPosition();
+        var tower = new Dd2SentryTower
+        {
+            Name = $"Dd2Tower_{spec.Kind}T{spec.Tier}",
+            ItemId = itemId,
+            OwnerPlayer = this,
+            BaseDamage = Math.Max(1, damage),
+        };
+        main.AddChild(tower);
+        tower.GlobalPosition = spawnPosition;
+        _activeDd2Towers.Add(tower);
+        Dd2TowersSummoned++;
+        return tower;
+    }
+
     private Vector3 FindSentrySpawnPosition()
     {
         Vector3 forward = Vector3.Forward;
@@ -2376,15 +2508,7 @@ public partial class Player : CharacterBody3D, IDamageable
         Vector3 spawnPosition = position ?? FindSentrySpawnPosition();
         if (main.Network?.SessionActive == true)
             return main.Network.RequestSentrySummon(kind, normalizedDamage, spawnPosition, Math.Max(1, MaxSentryCount));
-        PruneSentries();
-        int cap = Math.Max(1, MaxSentryCount);
-        while (_activeSentries.Count >= cap && _activeSentries.Count > 0)
-        {
-            var oldest = _activeSentries[0];
-            _activeSentries.RemoveAt(0);
-            if (oldest != null && GodotObject.IsInstanceValid(oldest))
-                oldest.QueueFree();
-        }
+        EnsureSentrySlotAvailable();
         var sentry = new PlayerSentry
         {
             Name = kind switch
@@ -2754,8 +2878,33 @@ public partial class Player : CharacterBody3D, IDamageable
             UpdateBoneHelm(dt);
         }
 
+        if (_main?.WorldEvents?.ActiveInvasion != "OldOnesArmy")
+            PurgeEtherianMana();
         UpdateHeldItemVisual(dt);
         UpdateThirdPersonWalkAnim(dt);
+    }
+
+    /// <summary>Vanilla PurgeDD2EnergyCrystals: leftover Etherian Mana vanishes when no invasion is active.</summary>
+    public void PurgeEtherianMana()
+    {
+        bool changed = false;
+        for (int i = 0; i < Inventory.MainSlots; i++)
+        {
+            if (Inventory.Main[i].ItemId != "DD2EnergyCrystal") continue;
+            Inventory.Main[i].Clear();
+            changed = true;
+        }
+        if (!Inventory.Held.IsEmpty && Inventory.Held.ItemId == "DD2EnergyCrystal")
+        {
+            Inventory.Held = ItemStack.Empty;
+            changed = true;
+        }
+        if (!Inventory.Trash.IsEmpty && Inventory.Trash.ItemId == "DD2EnergyCrystal")
+        {
+            Inventory.Trash = ItemStack.Empty;
+            changed = true;
+        }
+        if (changed && _mainGameUi != null) _mainGameUi.RefreshAllHud();
     }
 
     private float _boneHelmCooldownTicks;

@@ -305,21 +305,56 @@ public static class TownNpcSystem
 
     public static readonly string[] TavernkeepStock =
     [
-        "Ale", "DD2ElderCrystal", "DD2ElderCrystalStand",
+        "Ale", "DD2ElderCrystal", "DD2ElderCrystalStand", "DefendersForge",
+        "DD2FlameburstTowerT1Popper", "DD2BallistraTowerT1Popper", "DD2ExplosiveTrapT1Popper", "DD2LightningAuraT1Popper",
+    ];
+
+    private static readonly string[] TavernkeepT2Stock =
+    [
+        "DD2FlameburstTowerT2Popper", "DD2BallistraTowerT2Popper", "DD2ExplosiveTrapT2Popper", "DD2LightningAuraT2Popper",
+    ];
+
+    private static readonly string[] TavernkeepT3Stock =
+    [
+        "DD2FlameburstTowerT3Popper", "DD2BallistraTowerT3Popper", "DD2ExplosiveTrapT3Popper", "DD2LightningAuraT3Popper",
     ];
 
     public static bool HasShop(string typeId) => typeId is
         "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Tavernkeep";
 
-    public static IReadOnlyList<string> GetStock(string typeId) => typeId switch
+    public static IReadOnlyList<string> GetStock(string typeId, Main? main = null) => typeId switch
     {
         "Merchant" => MerchantStock,
         "ArmsDealer" => ArmsDealerStock,
         "Dryad" => DryadStock,
         "Demolitionist" => DemolitionistStock,
         "DyeTrader" => DyeTraderStock,
-        "Tavernkeep" => TavernkeepStock,
+        "Tavernkeep" => BuildTavernkeepStock(main),
         _ => Array.Empty<string>(),
+    };
+
+    /// <summary>Vanilla Tavernkeep progression gates: T2 after hardmode + any mech boss, T3 after Golem.</summary>
+    public static List<string> BuildTavernkeepStock(Main? main)
+    {
+        var stock = new List<string>(TavernkeepStock);
+        bool hardmode = main?.Persistence?.IsHardmode == true;
+        bool anyMech = main != null && (main.IsBossDefeated("TheDestroyer") ||
+            main.IsBossDefeated("TheTwins") || main.IsBossDefeated("SkeletronPrime"));
+        if (hardmode && anyMech)
+            stock.AddRange(TavernkeepT2Stock);
+        if (main != null && main.IsBossDefeated("Golem"))
+            stock.AddRange(TavernkeepT3Stock);
+        return stock;
+    }
+
+    /// <summary>Defender Medal shop prices for Tavernkeep goods (0 = priced in coins instead).</summary>
+    public static int TavernkeepDefenderMedalPrice(string itemId) => itemId switch
+    {
+        "DefendersForge" => 50,
+        "DD2FlameburstTowerT1Popper" or "DD2BallistraTowerT1Popper" or "DD2ExplosiveTrapT1Popper" or "DD2LightningAuraT1Popper" => 5,
+        "DD2FlameburstTowerT2Popper" or "DD2BallistraTowerT2Popper" or "DD2ExplosiveTrapT2Popper" or "DD2LightningAuraT2Popper" => 15,
+        "DD2FlameburstTowerT3Popper" or "DD2BallistraTowerT3Popper" or "DD2ExplosiveTrapT3Popper" or "DD2LightningAuraT3Popper" => 60,
+        _ => 0,
     };
 
     /// <summary>Vanilla Tavernkeep Eternia Crystal shop price (25s / 1g after mechs / 4g after Golem).</summary>

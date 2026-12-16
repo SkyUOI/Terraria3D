@@ -1994,7 +1994,7 @@ public partial class Boss : Entity
             main.WorldEvents?.NotifyOldOnesArmyBossKilled("Betsy");
         }
         if (main != null && TypeId is "DarkMage" or "DarkMageT3" or "Ogre" or "OgreT3")
-            main.WorldEvents?.NotifyOldOnesArmyBossKilled(TypeId);
+            main.WorldEvents?.NotifyOldOnesArmyBossKilled(TypeId, GlobalPosition);
         if (TypeId == "BrainOfCthulhu")
         {
             foreach (var creeper in _creepers)

@@ -215,10 +215,16 @@ func test_tavernkeep_unlock_sprites_dialog_and_shop_pricing() -> void:
 		await Helper.dispose_world(self, world)
 		return
 	assert_bool(ui.ShopOpen).is_true()
-	assert_int(int(ui.ShopStockCount)).is_equal(3)
+	assert_int(int(ui.ShopStockCount)).is_equal(8)
 	assert_str(str(ui.ShopItemAt(0))).is_equal("Ale")
 	assert_str(str(ui.ShopItemAt(1))).is_equal("DD2ElderCrystal")
 	assert_str(str(ui.ShopItemAt(2))).is_equal("DD2ElderCrystalStand")
+	assert_str(str(ui.ShopItemAt(3))).is_equal("DefendersForge")
+	assert_str(str(ui.ShopCurrencyAt(3))).is_equal("DefenderMedals")
+	assert_int(int(ui.ShopPriceAt(3))).is_equal(50)
+	assert_str(str(ui.ShopItemAt(4))).is_equal("DD2FlameburstTowerT1Popper")
+	assert_str(str(ui.ShopCurrencyAt(4))).is_equal("DefenderMedals")
+	assert_int(int(ui.ShopPriceAt(4))).is_equal(5)
 	var mult: float = float(ui.CurrentShopPriceMultiplier)
 	assert_bool(not str(ui.CurrentShopHappinessReport).is_empty()).is_true()
 	assert_int(int(ui.ShopPriceAt(0))).override_failure_message(

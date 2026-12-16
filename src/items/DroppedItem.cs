@@ -46,6 +46,7 @@ public partial class DroppedItem : RigidBody3D
     public override void _Ready()
     {
         AddToGroup("dropped_item");
+        if (ItemId == "DD2EnergyCrystal") PickupRadius += 1.5f; // vanilla extra +50 px pickup range
         SetupVanillaVisual();
         // Apply a small random bounce so the item pops out of the dead entity
         var impulse = new Vector3(

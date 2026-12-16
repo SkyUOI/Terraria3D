@@ -35,6 +35,8 @@ public partial class WorldEventManager : Node3D
     public bool OldOnesArmyBetweenWaves { get; private set; }
     public float OldOnesArmyWaveDelayLeft { get; private set; }
     public bool OldOnesArmyBossSpawned { get; private set; }
+    public int EtherianManaQuota => _etherianManaToDrop;
+    public int EtherianManaDropped => _etherianManaDropped;
 
     public const float OldOnesArmyWaveDelaySeconds = 30f;
 
@@ -70,6 +72,10 @@ public partial class WorldEventManager : Node3D
     private bool _dd2SpawnLeft;
     private bool _t3DarkMageSpawned;
     private bool _t3OgreSpawned;
+    // Vanilla DD2Event crystal drop pacing (_crystalsDropping_*).
+    private int _etherianManaLastWave;
+    private int _etherianManaToDrop;
+    private int _etherianManaDropped;
 
     public Main? MainScene { get; set; }
     public DayCycle? Cycle { get; set; }
@@ -267,8 +273,16 @@ public partial class WorldEventManager : Node3D
         _t3OgreSpawned = false;
         _dd2SpawnTimer = 0f;
         _dd2SpawnLeft = false;
+        _etherianManaLastWave = 0;
+        _etherianManaToDrop = 0;
+        _etherianManaDropped = 0;
         OldOnesArmyRequiredKills = RequiredKillsForWave(OldOnesArmyTier, 1);
+        if (GetTree() is { } activeTree)
+            foreach (Node node in activeTree.GetNodesInGroup("dd2_sentry"))
+                if (GodotObject.IsInstanceValid(node) && !node.IsQueuedForDeletion())
+                    node.QueueFree();
         SpawnOldOnesArmyPortals();
+        SpawnStarterEtherianMana();
         AnnounceOldOnesArmyWave();
     }
 
@@ -500,6 +514,8 @@ public partial class WorldEventManager : Node3D
     {
         if (enemy == null || ActiveInvasion != "OldOnesArmy" || OldOnesArmyBetweenWaves)
             return;
+        if (enemy.NpcId is not (551 or 548) && GodotObject.IsInstanceValid(enemy))
+            TryDropEtherianMana(enemy.GlobalPosition + Vector3.Up * 0.5f);
         RegisterOldOnesArmyKill(enemy.NpcId);
     }
 
@@ -549,6 +565,10 @@ public partial class WorldEventManager : Node3D
         }
     }
 
+    /// <summary>Test/showcase helper: spawn a specific DD2 lane enemy at a world position.</summary>
+    public OldOnesArmyEnemy? SpawnDd2EnemyForTest(int npcId, Vector3 worldPos) =>
+        OldOnesArmyEnemy.Spawn(MainScene, npcId, worldPos);
+
     /// <summary>Test/showcase helper: immediately end the current wave's 30 second wait.</summary>
     public void SkipOldOnesArmyWaveDelayForTest()
     {
@@ -589,10 +609,12 @@ public partial class WorldEventManager : Node3D
         MainScene.SpawnManager.SpawnBossAt(bossType, spawn);
     }
 
-    public void NotifyOldOnesArmyBossKilled(string bossType)
+    public void NotifyOldOnesArmyBossKilled(string bossType, Vector3? deathPosition = null)
     {
         if (ActiveInvasion != "OldOnesArmy")
             return;
+        Vector3 dropPos = deathPosition ?? GetOldOnesArmyAnchor() + Vector3.Up * 2.0f;
+        TryDropEtherianMana(dropPos);
         if (bossType == "Betsy")
         {
             if (OldOnesArmyTier == 3 && OldOnesArmyWave >= 7)
@@ -616,6 +638,53 @@ public partial class WorldEventManager : Node3D
             OldOnesArmyWaveKills = OldOnesArmyRequiredKills;
             CompleteOldOnesArmyWave();
         }
+    }
+
+    private void SpawnStarterEtherianMana()
+    {
+        if (MainScene?.SpawnManager == null) return;
+        Vector3 anchor = GetOldOnesArmyAnchor() + Vector3.Up * 1.6f;
+        // Vanilla SummonCrystalDirect -> DropStarterCrystals: five 2-stacks of Etherian Mana.
+        for (int i = 0; i < 5; i++)
+        {
+            Vector3 offset = new((float)GD.RandRange(-0.45, 0.45), (float)GD.RandRange(0.0, 0.35), (float)GD.RandRange(-0.45, 0.45));
+            MainScene.SpawnManager.SpawnDroppedItem("DD2EnergyCrystal", 2, anchor + offset);
+        }
+    }
+
+    /// <summary>
+    /// Vanilla DD2Event.ShouldDropCrystals wave pacing, adapted from DD2Event.cs:
+    /// Tier 1 quotas 20/20/30/30/40, Tier 2 20/20/20/20/20/30/30,
+    /// Tier 3 20/20/20/20/30/30/30; drops one Etherian Mana as wave progress crosses quota.
+    /// </summary>
+    private bool TryDropEtherianMana(Vector3 position)
+    {
+        if (ActiveInvasion != "OldOnesArmy" || MainScene?.SpawnManager == null) return false;
+        if (_etherianManaLastWave < OldOnesArmyWave)
+        {
+            _etherianManaLastWave = OldOnesArmyWave;
+            if (_etherianManaDropped > 0)
+                _etherianManaDropped -= _etherianManaToDrop;
+            _etherianManaToDrop = EtherianManaQuotaForWave(OldOnesArmyTier, OldOnesArmyWave);
+        }
+        if (_etherianManaToDrop <= 0 || OldOnesArmyRequiredKills <= 0) return false;
+        float progress = (float)OldOnesArmyWaveKills / OldOnesArmyRequiredKills;
+        if (_etherianManaDropped < _etherianManaToDrop * progress)
+        {
+            _etherianManaDropped++;
+            MainScene.SpawnManager.SpawnDroppedItem("DD2EnergyCrystal", 1, position);
+            return true;
+        }
+        return false;
+    }
+
+    private static int EtherianManaQuotaForWave(int tier, int wave)
+    {
+        if (tier == 1)
+            return wave switch { 1 => 20, 2 => 20, 3 => 30, 4 => 30, 5 => 40, _ => 0 };
+        if (tier == 2)
+            return wave switch { 1 => 20, 2 => 20, 3 => 20, 4 => 20, 5 => 20, 6 => 30, 7 => 30, _ => 0 };
+        return wave switch { 1 => 20, 2 => 20, 3 => 20, 4 => 20, 5 => 30, 6 => 30, 7 => 30, _ => 0 };
     }
 
     private void CompleteOldOnesArmyWave()

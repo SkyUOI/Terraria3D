@@ -19,6 +19,7 @@ public partial class MainGameUi
         public string EmptyHint = "";
         public string Note = "";
         public long? ShopPrice;
+        public bool ShopCurrencyIsMedals;
         public ItemStack Stack = ItemStack.Empty;
     }
 
@@ -38,7 +39,7 @@ public partial class MainGameUi
     private Label _tipPrice = null!;
     private SlotWidget? _hintSlot;
     private readonly HashSet<string> _materials = new();
-    private (string Body, PrefixInfo? Prefix, long? Price, bool Buying, string Locale) _lastTip;
+    private (string Body, PrefixInfo? Prefix, long? Price, bool Buying, string Locale, bool MedalCurrency) _lastTip;
     private Control? _hintOwner;
     private Vector2 _hintPointer;
     private Func<string>? _hint;
@@ -286,13 +287,14 @@ public partial class MainGameUi
         var prefix = stack == null ? null : ItemPrefix.Get(stack.PrefixId);
         long? price = _hintSlot?.ShopPrice;
         bool buying = price.HasValue;
+        bool medalCurrency = buying && _hintSlot!.ShopCurrencyIsMedals;
         if (!buying && ShopOpen && stack is { IsEmpty: false } && _hintSlot!.Note.Length == 0)
             price = Trade.SellPrice(stack, CurrentShopPriceMultiplier);
-        var state = (tip, prefix, price, buying, TranslationServer.GetLocale());
+        var state = (tip, prefix, price, buying, TranslationServer.GetLocale(), medalCurrency);
         if (state != _lastTip)
         {
             _lastTip = state;
-            LayoutTip(tip, prefix, price, buying);
+            LayoutTip(tip, prefix, price, buying, medalCurrency);
         }
         var offset = new Vector2(_cursorItem.IsEmpty ? 14 : 52, 17);
         var pos = cursor + offset;
@@ -302,7 +304,7 @@ public partial class MainGameUi
         _tooltip.Visible = true;
     }
 
-    private void LayoutTip(string body, PrefixInfo? prefix, long? price, bool buying)
+    private void LayoutTip(string body, PrefixInfo? prefix, long? price, bool buying, bool medalCurrency = false)
     {
         var bonuses = new List<string>();
         var penalties = new List<string>();
@@ -342,8 +344,11 @@ public partial class MainGameUi
         string value = "";
         if (price is > 0)
         {
-            value = string.Format(Tr(buying ? "Main.Terraria3D.Shop.BuyPrice" : "Main.Terraria3D.UI.SellPrice"), Money(price.Value));
-            _tipPrice.AddThemeColorOverride("font_color", price.Value switch
+            string amountText = medalCurrency
+                ? $"{(int)price.Value} {ItemArt.Name("DefenderMedal")}"
+                : Money(price.Value);
+            value = string.Format(Tr(buying ? "Main.Terraria3D.Shop.BuyPrice" : "Main.Terraria3D.UI.SellPrice"), amountText);
+            _tipPrice.AddThemeColorOverride("font_color", medalCurrency ? new Color("ffe77f") : price.Value switch
             {
                 >= 1_000_000 => new Color("dcdcc6"),
                 >= 10_000 => new Color("e0c95c"),

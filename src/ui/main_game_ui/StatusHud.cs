@@ -77,6 +77,14 @@ public partial class MainGameUi
     private Control _statusFeed = null!;
     private readonly Label[] _statusLabels = new Label[StatusFeedMaxLines];
     private readonly List<StatusEntry> _statusEntries = new();
+    private Control _invasionProgressLayer = null!;
+    private Control _invasionWavePanel = null!;
+    private Control _invasionTitlePanel = null!;
+    private Label _invasionWaveLabel = null!;
+    private Label _invasionTitleLabel = null!;
+    private ColorRect _invasionProgressFill = null!;
+    private float _invasionHudAlpha;
+    private const float InvasionBarWidth = 170f;
 
     private world.WorldEventManager? _hudEvents;
     private bool _statusInitialized;
@@ -89,6 +97,10 @@ public partial class MainGameUi
     public int StatusFeedCount => _statusEntries.Count;
     public int VisibleBreathBubbleCount => _visibleBreathCount;
     public int VisibleBuffSlotCount => _visibleBuffSlots;
+    public bool InvasionProgressHudVisible => _invasionProgressLayer?.Visible == true;
+    public string InvasionProgressWaveText => _invasionWaveLabel?.Text ?? string.Empty;
+    public string InvasionProgressTitleText => _invasionTitleLabel?.Text ?? string.Empty;
+    public float InvasionProgressFraction => _invasionProgressFill == null ? 0f : _invasionProgressFill.Size.X / InvasionBarWidth;
 
     public string StatusFeedText(int index) =>
         index >= 0 && index < _statusEntries.Count ? _statusEntries[index].Text : string.Empty;
@@ -164,6 +176,76 @@ public partial class MainGameUi
             line.Visible = false;
             _statusLabels[i] = line;
         }
+        BuildInvasionProgressHud();
+    }
+
+    private void BuildInvasionProgressHud()
+    {
+        _invasionProgressLayer = Layer(_hudRoot, "InvasionProgressHud", 0, 0);
+        _invasionProgressLayer.MouseFilter = MouseFilterEnum.Ignore;
+        _invasionProgressLayer.Visible = false;
+
+        _invasionTitlePanel = Layer(_invasionProgressLayer, "InvasionTitlePanel", 0, 0);
+        _invasionTitlePanel.Size = new Vector2(190, 34);
+        var titleBack = new NinePatchRect
+        {
+            Name = "TitleBack",
+            Texture = LocalAssets.Image("Inventory_Back13"),
+            PatchMarginLeft = 10,
+            PatchMarginRight = 10,
+            PatchMarginTop = 10,
+            PatchMarginBottom = 10,
+            SelfModulate = new Color(88f / 255f * 0.5f + 0.12f, 0.08f, 160f / 255f * 0.62f, 0.92f),
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        _invasionTitlePanel.AddChild(titleBack);
+        titleBack.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        var titleIcon = Picture(_invasionTitlePanel, "InvasionIcon", LocalAssets.Image("Extra_79"), 9, 4);
+        titleIcon.Size = new Vector2(26, 26);
+        titleIcon.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
+        _invasionTitleLabel = Caption(_invasionTitlePanel, "InvasionTitle", "", 42, 5, 17, 2);
+        _invasionTitleLabel.Size = new Vector2(142, 24);
+        _invasionTitleLabel.HorizontalAlignment = HorizontalAlignment.Left;
+
+        _invasionWavePanel = Layer(_invasionProgressLayer, "InvasionWavePanel", 0, 0);
+        _invasionWavePanel.Size = new Vector2(200, 45);
+        var waveBack = new NinePatchRect
+        {
+            Name = "WaveBack",
+            Texture = LocalAssets.Image("Inventory_Back13"),
+            PatchMarginLeft = 10,
+            PatchMarginRight = 10,
+            PatchMarginTop = 10,
+            PatchMarginBottom = 10,
+            SelfModulate = new Color(63f / 255f, 65f / 255f, 151f / 255f, 0.9f),
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        _invasionWavePanel.AddChild(waveBack);
+        waveBack.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _invasionWaveLabel = Caption(_invasionWavePanel, "WaveLabel", "", 4, 2, 17, 2);
+        _invasionWaveLabel.Size = new Vector2(192, 21);
+        _invasionWaveLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        var bar = Picture(_invasionWavePanel, "WaveBar", LocalAssets.Image("ColorBar"), 15, 23);
+        bar.Size = new Vector2(InvasionBarWidth, 16);
+        bar.StretchMode = TextureRect.StretchModeEnum.Scale;
+        _invasionProgressFill = new ColorRect
+        {
+            Name = "WaveBarFill",
+            Position = new Vector2(15, 25),
+            Size = new Vector2(0, 12),
+            Color = new Color(1f, 241f / 255f, 51f / 255f, 1f),
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        _invasionWavePanel.AddChild(_invasionProgressFill);
+        var tip = new ColorRect
+        {
+            Name = "WaveBarTip",
+            Position = new Vector2(15, 25),
+            Size = new Vector2(2, 12),
+            Color = new Color(1f, 165f / 255f, 0f, 0.5f),
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        _invasionWavePanel.AddChild(tip);
     }
 
     private void LayoutStatusHud()
@@ -181,6 +263,11 @@ public partial class MainGameUi
             int row = i / BuffColumns;
             _buffSlots[i].Root.Position = new Vector2(32 + col * 38, 76 + row * 50);
         }
+        if (_invasionProgressLayer != null && _invasionWavePanel != null && _invasionTitlePanel != null)
+        {
+            _invasionWavePanel.Position = new Vector2(_hudRoot.Size.X - 220f, _hudRoot.Size.Y - 62f).Round();
+            _invasionTitlePanel.Position = new Vector2(_hudRoot.Size.X - 210f, _hudRoot.Size.Y - 106f).Round();
+        }
     }
 
     private void UpdateStatusHud(float dt)
@@ -189,6 +276,32 @@ public partial class MainGameUi
         UpdateBuffBar(dt);
         UpdateBreathBubbles();
         UpdateStatusFeed(dt);
+        UpdateInvasionProgressHud(dt);
+    }
+
+    private void UpdateInvasionProgressHud(float dt)
+    {
+        if (_invasionProgressLayer == null) return;
+        bool show = _hudEvents != null && _hudEvents.ActiveInvasion == "OldOnesArmy";
+        _invasionHudAlpha = Mathf.MoveToward(_invasionHudAlpha, show ? 1f : 0f, Mathf.Max(dt * 4f, 0.08f));
+        if (_invasionHudAlpha <= 0.01f)
+        {
+            _invasionProgressLayer.Visible = false;
+            return;
+        }
+        _invasionProgressLayer.Visible = true;
+        _invasionProgressLayer.Modulate = new Color(1f, 1f, 1f, _invasionHudAlpha);
+        if (_hudEvents == null) return;
+        string title = Tr("Main.DungeonDefenders2.InvasionProgressTitle");
+        if (_invasionTitleLabel.Text != title)
+            _invasionTitleLabel.Text = title;
+        int wave = Mathf.Max(1, _hudEvents.OldOnesArmyWave);
+        int required = Mathf.Max(1, _hudEvents.OldOnesArmyRequiredKills);
+        float fraction = Mathf.Clamp((float)_hudEvents.OldOnesArmyWaveKills / required, 0f, 1f);
+        string waveText = string.Format(Tr("Main.Game.WaveMessage"), wave, $"{(int)(fraction * 100f)}%");
+        if (_invasionWaveLabel.Text != waveText)
+            _invasionWaveLabel.Text = waveText;
+        _invasionProgressFill.Size = new Vector2(InvasionBarWidth * fraction, 12f);
     }
 
     private void UpdateWorldStatusTransitions()

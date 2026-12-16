@@ -111,8 +111,10 @@ public static class Trade
     public static long SellPrice(ItemStack stack, float priceAdjustment = 1f)
     {
         if (stack.IsEmpty) return 0;
+        int basePrice = BuyPrice(stack.ItemId!);
+        if (basePrice <= 0) return 0; // Vanilla value 0 items (e.g. Defender Medals, Etherian Mana) cannot be sold for coins.
         float valueMult = ItemPrefix.Get(stack.PrefixId)?.ValueMult ?? 1f;
-        double adjustedValue = BuyPrice(stack.ItemId!) * valueMult / Math.Max(0.01, priceAdjustment);
+        double adjustedValue = basePrice * valueMult / Math.Max(0.01, priceAdjustment);
         long unit = (long)Math.Floor(Math.Round(adjustedValue) / 5.0);
         if (unit < 1) unit = 1;
         return unit * stack.Amount;

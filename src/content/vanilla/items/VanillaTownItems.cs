@@ -54,6 +54,26 @@ internal static class VanillaTownItems
             DisplayName: "DD2ElderCrystalStand",
             Category: ItemCategory.Block,
             MaxStack: 99));
+        mod.AddItem("DefendersForge", new ItemType(
+            DisplayName: "DefendersForge",
+            Category: ItemCategory.Block,
+            MaxStack: 99));
+        // Old One's Army currency dropped by DD2 enemies during the event.
+        mod.AddItem("DD2EnergyCrystal", new ItemType(
+            DisplayName: "DD2EnergyCrystal",
+            Category: ItemCategory.Material,
+            MaxStack: 999));
+        // Tavernkeep Defender Medal shop sentry towers (vanilla item damage values).
+        foreach (var (towerId, towerDamage) in new[]
+        {
+            ("DD2FlameburstTowerT1Popper", 17), ("DD2FlameburstTowerT2Popper", 42), ("DD2FlameburstTowerT3Popper", 88),
+            ("DD2BallistraTowerT1Popper", 30), ("DD2BallistraTowerT2Popper", 74), ("DD2BallistraTowerT3Popper", 156),
+            ("DD2LightningAuraT1Popper", 4), ("DD2LightningAuraT2Popper", 11), ("DD2LightningAuraT3Popper", 34),
+            ("DD2ExplosiveTrapT1Popper", 24), ("DD2ExplosiveTrapT2Popper", 59), ("DD2ExplosiveTrapT3Popper", 126),
+        })
+        {
+            mod.AddItem(towerId, new ItemType(towerId, ItemCategory.Weapon, 1, Damage: towerDamage));
+        }
         foreach (string pylonType in PylonTypes.All)
         {
             string pylonId = PylonTypes.ItemIdFor(pylonType);

@@ -25,6 +25,9 @@ public partial class MainGameUi
     private TextureRect _priceMood = null!;
     private Label _priceRate = null!;
     private readonly Label[] _purseAmounts = new Label[4];
+    private TextureRect _shopMedalIcon = null!;
+    private Label _shopMedalAmount = null!;
+    private bool _shopUsesMedals;
     private readonly SlotWidget[] _shopSlots = new SlotWidget[40];
     private readonly List<(ItemStack Item, long Price)> _buyback = [];
     private string _shopNpcId = string.Empty;
@@ -40,6 +43,7 @@ public partial class MainGameUi
     public string CurrentShopHappinessReport => _shopHappinessReport;
     public string CurrentShopNpcId => _shopNpcId;
     public long ShopPriceAt(int index) => index >= 0 && index < _shopSlots.Length ? _shopSlots[index].ShopPrice ?? 0 : 0;
+    public string ShopCurrencyAt(int index) => index >= 0 && index < _shopSlots.Length && _shopSlots[index].ShopCurrencyIsMedals ? "DefenderMedals" : "coins";
     public int ShopStockCount => _shopStock.Length;
     public string ShopItemAt(int index) => index >= 0 && index < _shopStock.Length ? _shopStock[index] : string.Empty;
     public string TalkingToNpcId => _talkingTo?.TypeId ?? string.Empty;
@@ -285,6 +289,10 @@ public partial class MainGameUi
             coin.Position = (new Vector2(11 + 24 * i, 36) - coin.Size / 2).Round();
             _purseAmounts[i] = Caption(purse, $"Value_{i}", "", i * 24, 34, 15);
         }
+        _shopMedalIcon = Picture(_shop, "DefenderMedalCurrencyIcon", LocalAssets.Image("Item_3817"), 438, 148);
+        _shopMedalIcon.Size = new Vector2(24, 24);
+        _shopMedalAmount = Caption(_shop, "DefenderMedalCurrencyAmount", "0", 468, 147, 17);
+        _shopMedalIcon.Visible = _shopMedalAmount.Visible = false;
         _priceMood = Picture(_shop, "PriceModifier", Frame("UI/NPCHappiness", 4, 1, 1));
         _priceMood.Position = (new Vector2(443, 108) - _priceMood.Size / 2).Round();
         _priceMood.PivotOffset = _priceMood.Size * 0.5f;
@@ -306,7 +314,9 @@ public partial class MainGameUi
     {
         if (_talkingTo == null || !TownNpcSystem.HasShop(_talkingTo.TypeId)) return;
         _shopNpcId = _talkingTo.TypeId;
-        _shopStock = TownNpcSystem.GetStock(_shopNpcId).ToArray();
+        _shopStock = TownNpcSystem.GetStock(_shopNpcId, Player.MainScene).ToArray();
+        _shopUsesMedals = _shopNpcId == "Tavernkeep" &&
+            _shopStock.Any(id => TownNpcSystem.TavernkeepDefenderMedalPrice(id) > 0);
         _buyback.Clear();
         var mood = NpcHappiness.Compute(Player, _talkingTo);
         _shopPriceAdjustment = mood.PriceAdjustment;
@@ -317,21 +327,26 @@ public partial class MainGameUi
         RefreshShop();
     }
 
-    private (ItemStack Item, long Price) ShopEntry(int index)
+    private (ItemStack Item, long Price, bool MedalCurrency) ShopEntry(int index)
     {
         if (index < _shopStock.Length)
         {
             string id = _shopStock[index];
+            int medalPrice = _shopNpcId == "Tavernkeep" ? TownNpcSystem.TavernkeepDefenderMedalPrice(id) : 0;
+            if (medalPrice > 0)
+                return (new ItemStack(id, 1), medalPrice, true);
             long price = Trade.AdjustedBuyPrice(id, _shopPriceAdjustment);
             if (_shopNpcId == "Tavernkeep" && id == "DD2ElderCrystal")
             {
                 int basePrice = TownNpcSystem.TavernkeepEterniaCrystalPrice(Player.MainScene);
                 price = Math.Max(1, (long)Math.Round(basePrice * (double)_shopPriceAdjustment));
             }
-            return (new ItemStack(id, 1), price);
+            return (new ItemStack(id, 1), price, false);
         }
         int buyback = index - _shopStock.Length;
-        return buyback < _buyback.Count ? _buyback[buyback] : (ItemStack.Empty, 0);
+        if (buyback < _buyback.Count)
+            return (_buyback[buyback].Item, _buyback[buyback].Price, false);
+        return (ItemStack.Empty, 0, false);
     }
 
     private void UpdateShopMoodUi()
@@ -353,10 +368,14 @@ public partial class MainGameUi
         UpdateShopMoodUi();
         for (int i = 0; i < _shopSlots.Length; i++)
         {
-            var (item, price) = ShopEntry(i);
+            var (item, price, medalCurrency) = ShopEntry(i);
             BindStack(_shopSlots[i], item);
             _shopSlots[i].ShopPrice = item.IsEmpty ? null : price;
+            _shopSlots[i].ShopCurrencyIsMedals = medalCurrency;
         }
+        _shopMedalIcon.Visible = _shopMedalAmount.Visible = _shopUsesMedals;
+        if (_shopUsesMedals)
+            _shopMedalAmount.Text = Player.CountInventoryItem("DefenderMedal").ToString();
         long copper = Player.TotalCopperCoins;
         for (int i = _purseAmounts.Length - 1; i >= 0; i--)
         {
@@ -365,28 +384,50 @@ public partial class MainGameUi
         }
     }
 
+    /// <summary>Shift-click style purchase straight into storage (also used by tests).</summary>
+    public bool TryBuyShopSlotIntoInventory(int index)
+    {
+        var (item, price, medalCurrency) = ShopEntry(index);
+        if (item.IsEmpty || price <= 0 || !Player.Inventory.CanAdd(item.ItemId!, item.Amount)) return false;
+        if (medalCurrency)
+        {
+            if (!Player.Inventory.ConsumeItem("DefenderMedal", (int)price)) return false;
+        }
+        else if (!Player.Inventory.SpendCopperValue(price)) return false;
+        Player.Inventory.AddItem(item.ItemId!, item.Amount);
+        if (index >= _shopStock.Length) _buyback.RemoveAt(index - _shopStock.Length);
+        RefreshAllHud();
+        return true;
+    }
+
     private void ShopInput(int index, InputEvent ev)
     {
         if (!ShopOpen || ev is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } mouse)
             return;
         GetViewport().SetInputAsHandled();
-        var (item, price) = ShopEntry(index);
+        var (item, price, medalCurrency) = ShopEntry(index);
+        bool canAfford = medalCurrency
+            ? Player.CountInventoryItem("DefenderMedal") >= price
+            : Player.TotalCopperCoins >= price;
         if (!_cursorItem.IsEmpty && (_cursorItem.ItemId != item.ItemId || item.IsEmpty))
         {
             if (mouse.ButtonIndex == MouseButton.Left && Sell(_cursorItem)) _cursorItem = ItemStack.Empty;
         }
-        else if (!item.IsEmpty && price > 0 && Player.TotalCopperCoins >= price)
+        else if (!item.IsEmpty && price > 0 && canAfford)
         {
             // Normal purchases follow the pointer. Shift-click buys straight into storage.
             if (mouse.ShiftPressed)
             {
-                if (!Player.Inventory.CanAdd(item.ItemId!, item.Amount)) return;
-                if (!Player.Inventory.SpendCopperValue(price)) return;
-                Player.Inventory.AddItem(item.ItemId!, item.Amount);
+                if (!TryBuyShopSlotIntoInventory(index)) return;
             }
             else
             {
-                if (_cursorItem.Amount + item.Amount > item.MaxStack || !Player.Inventory.SpendCopperValue(price)) return;
+                if (_cursorItem.Amount + item.Amount > item.MaxStack) return;
+                if (medalCurrency)
+                {
+                    if (!Player.Inventory.ConsumeItem("DefenderMedal", (int)price)) return;
+                }
+                else if (!Player.Inventory.SpendCopperValue(price)) return;
                 _cursorItem = new ItemStack(item.ItemId!, _cursorItem.Amount + item.Amount);
             }
             if (index >= _shopStock.Length) _buyback.RemoveAt(index - _shopStock.Length);

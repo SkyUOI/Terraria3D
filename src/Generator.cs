@@ -27,6 +27,20 @@ partial class Generator : VoxelGeneratorScript
         FractalOctaves = 4,
     };
 
+    // Keep an extra native Variant reference to the shared generator.tres Resource so its
+    // native RefCounted refcount never drops to 1 across scene reloads. In Godot 4.x C#,
+    // dropping a RefCounted CSharpInstance to refcount 1 swaps its GCHandle to weak without
+    // a lock, which races with Voxel Tools worker threads and the GC finalizer thread
+    // (mono_object_disposed_baseref -> CRASH_COND(gchandle.is_released())).
+    private static readonly Godot.Collections.Array _nativePin = [];
+
+    public static void PinSharedInstance(VoxelGenerator? generator)
+    {
+        if (generator == null || _nativePin.Contains(generator))
+            return;
+        _nativePin.Add(generator);
+    }
+
     public override int _GetUsedChannelsMask() => 1 << (int)Type;
 
     public static void SeedTerrainNoise(int seed)

@@ -81,7 +81,6 @@ public partial class WorldSaver : VoxelStreamScript
         try
         {
             _regionStream.Flush();
-            _regionStream.Directory = string.Empty;
         }
         catch
         {
@@ -187,13 +186,13 @@ public partial class WorldSaver : VoxelStreamScript
 
     private bool RoundTripOne(Vector3I chunkPos, ushort valueA, ushort valueB)
     {
-        var writeBuf = new VoxelBuffer();
+        using var writeBuf = new VoxelBuffer();
         writeBuf.Create(16, 16, 16);
         writeBuf.SetVoxel(valueA, 1, 2, 3, (uint)VoxelBuffer.ChannelId.ChannelType);
         writeBuf.SetVoxel(valueB, 4, 5, 6, (uint)VoxelBuffer.ChannelId.ChannelType);
         _SaveVoxelBlock(writeBuf, chunkPos, 0);
 
-        var readBuf = new VoxelBuffer();
+        using var readBuf = new VoxelBuffer();
         readBuf.Create(16, 16, 16);
         int res = _LoadVoxelBlock(readBuf, chunkPos, 0);
         return res == ResultBlockFound
@@ -219,7 +218,7 @@ public partial class WorldSaver : VoxelStreamScript
             var pos = originBlock + new Vector3I(i % 4, (i / 4) % 4, i / 16);
             ushort value = (ushort)(100 + i * 7);
             writeValues.Add((pos, value));
-            var buffer = new VoxelBuffer();
+            using var buffer = new VoxelBuffer();
             buffer.Create(16, 16, 16);
             buffer.SetVoxel(value, 0, 0, 0, (uint)VoxelBuffer.ChannelId.ChannelType);
             buffer.SetVoxel((ushort)(value + 1), 15, 15, 15, (uint)VoxelBuffer.ChannelId.ChannelType);
@@ -227,7 +226,7 @@ public partial class WorldSaver : VoxelStreamScript
         }
         foreach (var (pos, value) in writeValues)
         {
-            var readBuf = new VoxelBuffer();
+            using var readBuf = new VoxelBuffer();
             readBuf.Create(16, 16, 16);
             int res = _LoadVoxelBlock(readBuf, pos, 0);
             if (res != ResultBlockFound ||
@@ -246,5 +245,12 @@ public partial class WorldSaver : VoxelStreamScript
         LastLegacyChunkFileCount = CountLegacyChunkFiles(worldName);
         LastBatchVerified = ok && LastRegionFileCount == 1 && LastLegacyChunkFileCount == 0;
         return LastBatchVerified;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+            ResetRegionStream();
+        base.Dispose(disposing);
     }
 }

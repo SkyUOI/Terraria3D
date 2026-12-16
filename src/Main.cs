@@ -127,6 +127,7 @@ public partial class Main : Node3D
         string targetWorld = string.IsNullOrEmpty(SelectedWorldName) ? _worldPath : SelectedWorldName;
         SelectedWorldName = string.Empty;
         WorldFile.LoadOrCreate(targetWorld, this);
+        Generator.PinSharedInstance(Terrain.Generator);
         Terrain.Scale = Vector3.One * Constants.BlockSize;
         SpawnManager.EntitiesContainer = Entities;
     }
@@ -800,14 +801,14 @@ public partial class Main : Node3D
 
     public bool TestChunkRoundTrip(Vector3I chunkPos)
     {
-        var saver = new WorldSaver();
+        using var saver = new WorldSaver();
         return saver.TestRoundTrip(string.IsNullOrEmpty(WorldName) ? "Test" : WorldName, chunkPos);
     }
 
     /// <summary>Round-trip several chunks inside one region file and verify packed storage.</summary>
     public bool TestRegionBatchRoundTrip(string worldName, Vector3I originBlock, int chunkCount)
     {
-        var saver = new WorldSaver();
+        using var saver = new WorldSaver();
         bool ok = saver.TestRegionBatchRoundTrip(worldName, originBlock, chunkCount);
         LastRegionBatchMilliseconds = saver.LastBatchRoundTripMilliseconds;
         LastRegionBatchChunkCount = saver.LastBatchRoundTripChunks;

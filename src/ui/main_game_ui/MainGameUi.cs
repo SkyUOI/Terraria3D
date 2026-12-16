@@ -364,6 +364,14 @@ public partial class MainGameUi : Control
                 if (IsTalking) CloseConversation();
                 else if (_openChest != null) SetPlayerInventoryOpen(false);
                 else if (PylonMenuOpen) ClosePylonPanel();
+                else if (Player?.TryUseWarTableNearby() == true)
+                {
+                    // Vanilla War Table (tile 464) interaction grants Strategist (+1 sentry).
+                }
+                else if (Player?.TrySkipOldOnesArmyWaveByInteraction() == true)
+                {
+                    // Vanilla Eternia Crystal Stand interaction cuts the between-wave wait to 1s.
+                }
                 else if (!TryTalkAt(PointerPosition()))
                 {
                     if (Player?.FindNearestChest() is { } chest) OpenChest(chest);

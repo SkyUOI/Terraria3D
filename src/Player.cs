@@ -89,6 +89,11 @@ public partial class Player : CharacterBody3D, IDamageable
     private const float SwingDuration = 0.22f;
     private float _useCooldown;
     public float UseCooldownRemaining => _useCooldown;
+    private int _shieldParryTicks;
+    public bool ShieldRaised { get; private set; }
+    public int ShieldParryTimeLeft => _shieldParryTicks;
+    private int _phoenixShotCounter;
+    public int PhantomPhoenixCounter => _phoenixShotCounter;
     public float LastSwingDuration => _swingDuration;
     public int SelectedItemBaseDamage => Inventory.SelectedItem?.Type?.Damage ?? 0;
     public int SelectedItemCritBonus => Inventory.SelectedItem?.Type?.CritBonus ?? 0;
@@ -107,16 +112,40 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         if (Godmode || _invincibilityTimer > 0 || IsDead) return;
 
-        int defense = Equipment.TotalDefense + Buffs.GetCombinedEffects().DefenseBonus;
+        int defense = EffectiveDefense;
         int netDamage = Math.Max(1, amount - (int)(defense * 0.5f));
         Health -= netDamage;
         _invincibilityTimer = InvincibilityTime;
         Velocity += knockbackDir * knockbackForce;
         SoundManager.PlayPlayerHit();
         FloatingDamageText.Spawn(_main, GlobalPosition, netDamage, isPlayerHit: true);
+        if (HasSquireT2Set && BuffRegistry.Exists("BallistaPanic"))
+            ApplyBuff("BallistaPanic", 5f);
 
         if (Health <= 0)
             OnPlayerDeath();
+    }
+
+    /// <summary>
+    /// Vanilla shield raise (Brand of the Inferno 3823 + a shield-granting accessory): +20 defense
+    /// and movement slowed while guarding; raising grants a 20-tick parry window.
+    /// </summary>
+    public void TryTogglingShield(bool shouldGuard)
+    {
+        bool canGuard = shouldGuard && Equipment.HasRaisableShield &&
+            Inventory.SelectedItem?.ItemId == "DD2SquireDemonSword";
+        if (!canGuard) shouldGuard = false;
+        if (shouldGuard == ShieldRaised) return;
+        ShieldRaised = shouldGuard;
+        if (ShieldRaised)
+        {
+            _shieldParryTicks = 20;
+        }
+        else
+        {
+            _shieldParryTicks = 0;
+            _useCooldown = Math.Max(_useCooldown, 20f / 60f);
+        }
     }
 
     private void OnPlayerDeath()
@@ -216,7 +245,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 "MonkStaffT1" => 0.5f,
                 "MonkStaffT2" => 0.45f,
                 "DD2PhoenixBow" => 0.3f,
-                "BookStaff" => 0.1f,
+                "BookStaff" => 0.05f,
                 _ => 0.28f,
             };
             bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar";
@@ -256,6 +285,19 @@ public partial class Player : CharacterBody3D, IDamageable
             {
                 FireSkyDragonsFury(baseDamage);
                 SoundManager.PlaySwing();
+                return;
+            }
+            // Sleepy Octopod (3835): spin attack + delayed ground smash Projectile 698 (3x damage, +25 crit).
+            if (selected.ItemId == "MonkStaffT1")
+            {
+                FireSleepyOctopod(baseDamage, type.CritBonus);
+                SoundManager.PlaySwing();
+                return;
+            }
+            // Phantom Phoenix (3854): alternating arrows; every 3rd shot is a 2x damage phoenix projectile.
+            if (selected.ItemId == "DD2PhoenixBow")
+            {
+                if (TryFirePhantomPhoenix(baseDamage, type.CritBonus)) SoundManager.PlayBow();
                 return;
             }
             // Tsunami: vanilla bow that fires five arrows at once for one arrow consumed.
@@ -307,6 +349,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
             // Melee: sphere cast in front of the camera
             bool hitEntity = false;
+            IDamageable? meleeHitTarget = null;
             var spaceState = GetWorld3D().DirectSpaceState;
             var origin = _camera3D.GlobalPosition;
             float range = isWhip ? 4.2f * WhipRangeMultiplier : (selected.ItemId == "PiercingStarlight" ? 3.1f : 2.5f);
@@ -349,8 +392,36 @@ public partial class Player : CharacterBody3D, IDamageable
 
                     GD.Print($"[Player] Hit {collider.Name} for {damage} damage");
                     hitEntity = true;
+                    meleeHitTarget = target;
                     break;
                 }
+            }
+            // Ghastly Glaive (3836): striking an enemy summons a homing monk ghast (Projectile 700).
+            if (hitEntity && selected.ItemId == "MonkStaffT2" && meleeHitTarget is Node3D ghastTarget &&
+                _main != null && _camera3D != null)
+            {
+                Vector3 ghastOrigin = ghastTarget.GlobalPosition - _camera3D.GlobalBasis.Z.Normalized() * 1.2f +
+                    _camera3D.GlobalBasis.X.Normalized() * (GD.Randf() < 0.5f ? -1.2f : 1.2f) + Vector3.Up * 0.9f;
+                Vector3 ghastAim = (ghastTarget.GlobalPosition + Vector3.Up * 0.6f - ghastOrigin).Normalized();
+                var ghast = new MagicProjectile
+                {
+                    Name = "MonkStaffGhast",
+                    OwnerPlayer = this,
+                    Position = ghastOrigin,
+                    Velocity = ghastAim * 12f,
+                    Damage = ComputeMeleeDamage(baseDamage, RollCritical(type.CritBonus + MeleeCritChance)),
+                    PierceRemaining = 999,
+                    BoltColor = new Color(0.62f, 0.86f, 1f),
+                    Kind = DamageType.Melee,
+                    SpriteName = "Projectile_700",
+                    SpriteFrames = 4,
+                    SpritePixelWorldSize = 0.03125f,
+                    SpriteFps = 12f,
+                    LifeSeconds = 1.0f,
+                    CollisionRadius = 0.75f,
+                };
+                _main.AddChild(ghast);
+                ghast.GlobalPosition = ghastOrigin;
             }
 
             if (!hitEntity && type.Category == ItemCategory.Tool)
@@ -782,6 +853,18 @@ public partial class Player : CharacterBody3D, IDamageable
             return HammerAltarStation(altar);
         var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return false;
+        foreach (Node node in GetTree().GetNodesInGroup("placed_station"))
+        {
+            if (node is PlacedStation table && GodotObject.IsInstanceValid(table) &&
+                table.VoxelPos == voxelPos && table.StationId is "WarTable" or "WarTableBanner")
+            {
+                table.RemoveFromGroup("placed_station");
+                table.QueueFree();
+                Inventory.AddItem(table.StationId, 1);
+                SoundManager.Play("Menu_Tick", -4f, 0.04f);
+                return true;
+            }
+        }
         if (FindEterniaStandAt(voxelPos) is { } stand)
         {
             if (GetTree().GetNodesInGroup("eternia_crystal").Count > 0) return false;
@@ -1117,6 +1200,31 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         }
 
+        // Special case: War Table (tile 464) / War Table Banner (tile 465) boss-drop furniture.
+        if (selected.ItemId is "WarTable" or "WarTableBanner")
+        {
+            using var wTool = _main.Terrain.GetVoxelTool();
+            if (wTool == null || wTool.GetVoxel(voxelPos) != 0) return false;
+            if (wTool.GetVoxel(voxelPos + new Vector3I(0, -1, 0)) == 0) return false;
+            foreach (Node node in GetTree().GetNodesInGroup("placed_station"))
+            {
+                if (node is PlacedStation s && GodotObject.IsInstanceValid(s) && s.VoxelPos == voxelPos &&
+                    s.StationId is "WarTable" or "WarTableBanner")
+                    return false;
+            }
+            Vector3 worldPos = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f));
+            var table = new PlacedStation
+            {
+                StationId = selected.ItemId,
+                Position = worldPos,
+                VoxelPos = voxelPos,
+            };
+            _main.AddChild(table);
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            SoundManager.Play("Menu_Tick", -4f, 0.04f);
+            return true;
+        }
+
         // Special case: Eternia Crystal Stand (vanilla tile 466 / item 3816)
         if (selected.ItemId == "DD2ElderCrystalStand")
         {
@@ -1287,6 +1395,68 @@ public partial class Player : CharacterBody3D, IDamageable
                 return stand;
         }
         return null;
+    }
+
+    /// <summary>
+    /// Vanilla tile 464 interaction: using a placed War Table grants the Strategist buff
+    /// (buff 348, 108000 ticks = 1800 s, +1 max sentry). Interacting again refreshes it.
+    /// </summary>
+    public bool TryUseWarTableNearby() => TryUseWarTableNearby(3.5f);
+
+    public bool TryUseWarTableNearby(float maxDistance)
+    {
+        var tree = GetTree();
+        if (tree == null) return false;
+        foreach (Node node in tree.GetNodesInGroup("placed_station"))
+        {
+            if (node is PlacedStation table && GodotObject.IsInstanceValid(table) &&
+                table.StationId == "WarTable" &&
+                table.GlobalPosition.DistanceTo(GlobalPosition) <= maxDistance)
+            {
+                ApplyBuff("WarTable", 1800f);
+                SoundManager.Play("Menu_Tick", -4f, 0.04f);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Eternia Crystal Stand interaction during the Old One's Army between-wave wait:
+    /// cuts the remaining countdown to 1 second when within melee interaction range of the
+    /// crystal or stand (vanilla DD2Event.RequestToSkipWaitTime / AttemptToSkipWaitTime).
+    /// </summary>
+    public bool TrySkipOldOnesArmyWaveByInteraction()
+    {
+        var events = _main?.WorldEvents;
+        if (events == null || events.ActiveInvasion != "OldOnesArmy" || !events.OldOnesArmyBetweenWaves)
+            return false;
+        bool near = false;
+        foreach (Node node in GetTree().GetNodesInGroup("eternia_crystal"))
+        {
+            if (node is Node3D crystal && GodotObject.IsInstanceValid(crystal) &&
+                crystal.GlobalPosition.DistanceSquaredTo(GlobalPosition) <= 5.0f * 5.0f)
+            {
+                near = true;
+                break;
+            }
+        }
+        if (!near)
+        {
+            foreach (Node node in GetTree().GetNodesInGroup("placed_eternia_stand"))
+            {
+                if (node is PlacedEterniaCrystalStand stand && GodotObject.IsInstanceValid(stand) &&
+                    stand.GlobalPosition.DistanceSquaredTo(GlobalPosition) <= 5.0f * 5.0f)
+                {
+                    near = true;
+                    break;
+                }
+            }
+        }
+        if (!near) return false;
+        if (!events.TrySkipOldOnesArmyWaveDelay()) return false;
+        SoundManager.PlayMagic();
+        return true;
     }
 
     /// <summary>
@@ -1864,6 +2034,160 @@ public partial class Player : CharacterBody3D, IDamageable
         projectile.GlobalPosition = projectile.Position;
     }
 
+    /// <summary>Sleepy Octopod (3835) special: immediate spin hit + delayed 3x Projectile 698 ground smash (+25 crit).</summary>
+    private void FireSleepyOctopod(int baseDamage, int weaponCritBonus)
+    {
+        if (_camera3D == null || _main == null) return;
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        Vector3 center = _camera3D.GlobalPosition + forward * 1.9f;
+        var space = GetWorld3D()?.DirectSpaceState;
+        if (space != null)
+        {
+            var query = new PhysicsShapeQueryParameters3D
+            {
+                Shape = new SphereShape3D { Radius = 1.25f },
+                Transform = new Transform3D(Basis.Identity, center),
+                CollisionMask = 1,
+            };
+            foreach (var hit in space.IntersectShape(query))
+            {
+                var collider = hit["collider"].As<Node>();
+                if (collider is entities.npcs.Npc || collider is not IDamageable target || target == this || target.IsDead)
+                    continue;
+                Vector3 kb = (target.GlobalPosition - GlobalPosition);
+                kb.Y = 0f;
+                kb = kb.LengthSquared() > 0.001f ? kb.Normalized() : forward;
+                target.TakeDamage(ComputeMeleeDamage(baseDamage, RollCritical(weaponCritBonus + MeleeCritChance)), kb, 5f, DamageType.Melee);
+                break;
+            }
+        }
+        Vector3 targetPoint;
+        var terrainHit = RaycastTerrain(9f);
+        if (terrainHit != null && _main.Terrain != null)
+            targetPoint = _main.Terrain.ToGlobal((Vector3)terrainHit.Position + new Vector3(0.5f, 1.0f, 0.5f));
+        else
+        {
+            Vector3 flat = forward; flat.Y = 0f;
+            if (flat.LengthSquared() < 0.001f) flat = Vector3.Forward;
+            flat = flat.Normalized();
+            targetPoint = GlobalPosition + flat * 3.0f;
+            targetPoint.Y = GlobalPosition.Y - 0.9f;
+        }
+        var shockwave = new Dd2Shockwave
+        {
+            Name = "SleepyOctopodSmash",
+            OwnerPlayer = this,
+            Damage = ComputeMeleeDamage(baseDamage * 3, RollCritical(weaponCritBonus + MeleeCritChance + 25)),
+            // Vanilla Projectile 698 hitbox width 75 px -> 2.34375 m explosion radius.
+            Radius = 2.34375f,
+            Delay = 0.4f,
+        };
+        _main.AddChild(shockwave);
+        shockwave.GlobalPosition = targetPoint;
+    }
+
+    /// <summary>
+    /// Phantom Phoenix (3854), vanilla Projectile 705/706: each shot consumes one arrow and
+    /// fires two arrows; every third shot instead fires a 2x damage phoenix (Projectile 706,
+    /// 120-tick lifetime, 10-tick local hit cooldown, infinite pierce).
+    /// </summary>
+    private bool TryFirePhantomPhoenix(int bowDamage, int critBonus)
+    {
+        if (_camera3D == null || _main == null) return false;
+        if (!ConsumeArrow()) return false;
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        _phoenixShotCounter++;
+        if (_phoenixShotCounter >= 3)
+        {
+            _phoenixShotCounter = 0;
+            var phoenix = new MagicProjectile
+            {
+                Name = "PhantomPhoenixBird",
+                OwnerPlayer = this,
+                Position = _camera3D.GlobalPosition + forward * 0.9f,
+                Velocity = forward * 30f,
+                Damage = ComputeRangedDamage((bowDamage + 5) * 2, RollCritical(RangedCritChance + critBonus)),
+                PierceRemaining = 999,
+                RepeatHitCooldownSeconds = 10f / 60f,
+                BoltColor = new Color(1f, 0.55f, 0.18f),
+                Kind = DamageType.Ranged,
+                SpriteName = "Projectile_706",
+                SpriteFrames = 8,
+                SpritePixelWorldSize = 0.03125f,
+                SpriteFps = 12f,
+                LifeSeconds = 2.0f,
+                CollisionRadius = 0.95f,
+            };
+            _main.AddChild(phoenix);
+            phoenix.GlobalPosition = phoenix.Position;
+        }
+        else
+        {
+            int damage = ComputeRangedDamage(bowDamage + 5, RollCritical(RangedCritChance + critBonus));
+            foreach (float spread in new[] { -0.025f, 0.025f })
+            {
+                Vector3 dir = forward.Rotated(Vector3.Up, spread);
+                var arrow = new ArrowProjectile
+                {
+                    Position = _camera3D.GlobalPosition + forward * 0.8f,
+                    Velocity = dir * 22.5f, // vanilla 12 px/tick
+                    Damage = damage,
+                    OwnerPlayer = this,
+                };
+                _main.AddChild(arrow);
+            }
+        }
+        return true;
+    }
+
+    /// <summary>Right-click alternate weapon actions (currently Tome of Infinite Wisdom's 704 tornado).</summary>
+    public bool UseAlternateItem()
+    {
+        if (Inventory.SelectedItem?.ItemId != "BookStaff" || _main == null || _camera3D == null) return false;
+        if (_useCooldown <= 0f)
+            TryFireTomeTornado();
+        return true;
+    }
+
+    /// <summary>
+    /// Tome of Infinite Wisdom alternate fire (vanilla Projectile 704): 1.75x damage stationary
+    /// tornado cloud lasting several seconds and hitting enemies repeatedly.
+    /// </summary>
+    public bool TryFireTomeTornado()
+    {
+        if (Inventory.SelectedItem?.ItemId != "BookStaff" || _main == null || _camera3D == null) return false;
+        var type = Inventory.SelectedItem.Type;
+        if (type == null) return false;
+        // Vanilla ItemCheck_PayMana_GetManaCostToPay doubles Tome of Infinite Wisdom's 20 mana on alt fire.
+        int manaCost = Math.Max(1, (int)(40 * ManaCostMultiplier));
+        if (Mana < manaCost) return false;
+        Mana -= manaCost;
+        int baseDamage = Math.Max(1, Mathf.RoundToInt(type.Damage * (1f + Equipment.TotalDamageBonus)));
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        Vector3 flat = forward; flat.Y = 0f;
+        if (flat.LengthSquared() < 0.001f) flat = Vector3.Forward;
+        flat = flat.Normalized();
+        Vector3 spawnPoint = GlobalPosition + flat * 0.7f;
+        spawnPoint.Y += 0.02f;
+        var tornado = new Dd2Tornado
+        {
+            Name = "TomeOfInfiniteWisdomTornado",
+            OwnerPlayer = this,
+            Direction = flat,
+            Damage = ComputeMagicDamage(baseMathDamage(baseDamage), RollCritical(MagicCritChance)),
+            Kind = DamageType.Magic,
+            LifeSeconds = 5f,
+            Speed = 5.5f, // vanilla Projectile 704 moves at 11 px/tick
+            RepeatHitCooldownSeconds = 0.5f,
+        };
+        _main.AddChild(tornado);
+        tornado.GlobalPosition = spawnPoint;
+        _useCooldown = Mathf.Max(_useCooldown, 0.35f);
+        return true;
+    }
+
+    private static int baseMathDamage(int baseDamage) => Mathf.Max(1, Mathf.RoundToInt(baseDamage * 1.75f));
+
     private void FireLunarFlares(int baseDamage)
     {
         if (_camera3D == null || _main == null) return;
@@ -2171,12 +2495,13 @@ public partial class Player : CharacterBody3D, IDamageable
 
     /// <summary>Effective defense (base + equipment + buffs).</summary>
     public int EffectiveDefense =>
-        Equipment.TotalDefense + Buffs.GetCombinedEffects().DefenseBonus;
+        Equipment.TotalDefense + Buffs.GetCombinedEffects().DefenseBonus + (ShieldRaised ? 20 : 0);
 
     /// <summary>Effective movement speed (base × (1 + equipment% + buffs%)).</summary>
     public float EffectiveSpeed =>
         Speed * (1f + Equipment.TotalSpeedBonus + Buffs.GetCombinedEffects().SpeedMultiplier) *
-        (Equipment.HasVortexSet && _vortexStealthActive ? 0.3f : 1f);
+        (Equipment.HasVortexSet && _vortexStealthActive ? 0.3f : 1f) *
+        (ShieldRaised ? 2f / 3f : 1f);
 
     // ── Non-Solar lunar armor set effects (vanilla 1.4.8.5) ────────────
 
@@ -2203,7 +2528,8 @@ public partial class Player : CharacterBody3D, IDamageable
     public float LifeRegenBonus => Equipment.TotalLifeRegenBonus;
     public float ManaCostMultiplier => Mathf.Max(0.05f, 1f - Equipment.TotalManaCostReduction);
     public int MaxMinionCount => BaseMaxMinions + Equipment.TotalMaxMinionsBonus;
-    public int MaxSentryCount => BaseMaxSentries + Equipment.TotalMaxTurretsBonus;
+    public int MaxSentryCount => BaseMaxSentries + Equipment.TotalMaxTurretsBonus +
+        (Buffs?.HasBuff("WarTable") == true ? 1 : 0);
     public bool HasApprenticeT2Set => Equipment.HasApprenticeSet || Equipment.HasApprenticeAltSet;
     public bool HasApprenticeT3Set => Equipment.HasApprenticeAltSet;
     public bool HasSquireT2Set => Equipment.HasSquireSet || Equipment.HasSquireAltSet;
@@ -2876,6 +3202,10 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_downTapWindow > 0f) _downTapWindow = Math.Max(0f, _downTapWindow - dt);
         UpdateLunarArmorState(dt);
         if (_useCooldown > 0f) _useCooldown = Math.Max(0f, _useCooldown - dt);
+        if (_shieldParryTicks > 0) _shieldParryTicks--;
+        if (ShieldRaised && (Inventory.SelectedItem?.ItemId != "DD2SquireDemonSword" ||
+            !Equipment.HasRaisableShield || (_mainGameUi != null && _mainGameUi.BlocksWorldInput)))
+            TryTogglingShield(false);
         if (_invincibilityTimer > 0)
             _invincibilityTimer -= dt;
 
@@ -3081,7 +3411,22 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         else if (@event is InputEventMouseButton mouseButton)
         {
-            if (_mainGameUi.BlocksWorldInput || !mouseButton.Pressed) return;
+            if (_mainGameUi.BlocksWorldInput) return;
+            // Brand of the Inferno guard: hold right-click with a shield accessory equipped.
+            if (mouseButton.ButtonIndex == MouseButton.Right &&
+                Inventory.SelectedItem?.ItemId == "DD2SquireDemonSword")
+            {
+                if (mouseButton.Pressed && _mainGameUi.PointInUi(mouseButton.Position)) return;
+                TryTogglingShield(mouseButton.Pressed);
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (!mouseButton.Pressed)
+            {
+                if (mouseButton.ButtonIndex == MouseButton.Right && ShieldRaised)
+                    TryTogglingShield(false);
+                return;
+            }
             // HUD controls (e.g. right-clickable buff icons) consume their clicks before world actions.
             if (_mainGameUi.PointInUi(mouseButton.Position)) return;
             var point = Input.MouseMode == Input.MouseModeEnum.Captured
@@ -3095,6 +3440,22 @@ public partial class Player : CharacterBody3D, IDamageable
             {
                 if (_useCooldown <= 0f)
                     UsePortalGunAlternate();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (mouseButton.ButtonIndex == MouseButton.Right && UseAlternateItem())
+            {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (mouseButton.ButtonIndex == MouseButton.Right && TryUseWarTableNearby())
+            {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (mouseButton.ButtonIndex == MouseButton.Right &&
+                TrySkipOldOnesArmyWaveByInteraction())
+            {
                 GetViewport().SetInputAsHandled();
                 return;
             }

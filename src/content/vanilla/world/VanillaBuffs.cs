@@ -67,6 +67,26 @@ internal static class VanillaBuffs
             DefaultDuration: 60f,
             Cancelable: false));
 
+        // Old One's Army armor set synergies (vanilla buffs 204 Oiled / 205 Ballista Panic).
+        mod.AddBuff("Oiled", new BuffData(
+            Name: "Oiled",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 10f,
+            Cancelable: false));
+
+        mod.AddBuff("BallistaPanic", new BuffData(
+            Name: "Ballista Panic!",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 5f,
+            Cancelable: false));
+
+        // War Table (tile 464) interaction buff 348: +1 max sentry for 108000 ticks (1800 s).
+        mod.AddBuff("WarTable", new BuffData(
+            Name: "Strategist",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 1800f,
+            Cancelable: false));
+
         // Debuffs
         mod.AddBuff("Poisoned", new BuffData(
             Name: "Poisoned",

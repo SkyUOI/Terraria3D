@@ -215,6 +215,46 @@ func save_phase():
 	if not player.PlaceSelectedBlockAt(stand_cell):
 		return fail("Could not place Eternia Crystal Stand for persistence test.")
 	saved["eternia_stand_cell"] = vec_to_arr(stand_cell)
+	# Build a 3x3 arena floor around the stand so Old One's Army can start, then begin a
+	# Tier 1 encounter, advance into the between-wave wait, and damage the crystal.
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var floor_cell := stand_cell + Vector3i(dx, -1, dz)
+			if current_scene.GetVoxelModel(floor_cell) == 0:
+				player.GiveItem("StoneBlock", 1)
+				player.SelectItemById("StoneBlock")
+				if not player.PlaceSelectedBlockAt(floor_cell):
+					return fail("Could not build Eternia arena floor for persistence test.")
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			for dy in range(0, 3):
+				var air_cell := stand_cell + Vector3i(dx, dy, dz)
+				if current_scene.GetVoxelModel(air_cell) != 0:
+					return fail("Eternia arena headroom cell %s is blocked." % str(air_cell))
+	if not bool(current_scene.WorldEvents.IsOldOnesArmyArenaValid(stand_cell)):
+		return fail("Eternia Crystal Stand arena is not valid for persistence test.")
+	player.GiveItem("DD2ElderCrystal", 1)
+	player.SelectItemById("DD2ElderCrystal")
+	player.SetThirdPersonView(false)
+	player.global_position = current_scene.Terrain.to_global(Vector3(stand_cell.x + 0.5, stand_cell.y + 1.0, stand_cell.z + 0.5))
+	await process_frame
+	player.UseSelectedItem()
+	await process_frame
+	await physics_frame
+	var world_events = current_scene.WorldEvents
+	if str(world_events.ActiveInvasion) != "OldOnesArmy":
+		return fail("Could not start Old One's Army for persistence test (active=%s)." % str(world_events.ActiveInvasion))
+	world_events.AddOldOnesArmyKillsForTest(int(world_events.OldOnesArmyRequiredKills))
+	if not bool(world_events.OldOnesArmyBetweenWaves):
+		return fail("Old One's Army did not enter between-wave wait after completing wave kills.")
+	for crystal in get_nodes_in_group("eternia_crystal"):
+		if is_instance_valid(crystal):
+			crystal.TakeDamage(1000, Vector3.ZERO)
+	await process_frame
+	saved["dd2_tier"] = int(world_events.OldOnesArmyTier)
+	saved["dd2_wave"] = int(world_events.OldOnesArmyWave)
+	saved["dd2_required"] = int(world_events.OldOnesArmyRequiredKills)
+	saved["dd2_delay"] = float(world_events.OldOnesArmyWaveDelayLeft)
 	current_scene.MarkBossDefeated("BrainOfCthulhu")
 	current_scene.TrySpawnTavernkeep()
 	current_scene.MarkDD2InvasionDefeated(3)
@@ -397,6 +437,31 @@ func verify_phase():
 		return fail("Eternia Crystal Stand was not restored after reload.")
 	if not current_scene.IsDD2InvasionDefeated(1) or not current_scene.IsDD2InvasionDefeated(2) or not current_scene.IsDD2InvasionDefeated(3):
 		return fail("Old One's Army Tier 1/2/3 victory flags were not restored after reload.")
+
+	# 7c. Mid-event Old One's Army encounter resumed across process restart.
+	var resumed_events = current_scene.WorldEvents
+	if str(resumed_events.ActiveInvasion) != "OldOnesArmy":
+		return fail("Mid-event Old One's Army invasion was not restored (active='%s')." % str(resumed_events.ActiveInvasion))
+	if int(resumed_events.OldOnesArmyTier) != int(saved["dd2_tier"]) or \
+		int(resumed_events.OldOnesArmyWave) != int(saved["dd2_wave"]) or \
+		int(resumed_events.OldOnesArmyRequiredKills) != int(saved["dd2_required"]):
+		return fail("Old One's Army wave state mismatch after reload (tier=%d wave=%d req=%d)." % [
+			int(resumed_events.OldOnesArmyTier), int(resumed_events.OldOnesArmyWave), int(resumed_events.OldOnesArmyRequiredKills)])
+	if not bool(resumed_events.OldOnesArmyBetweenWaves) or float(resumed_events.OldOnesArmyWaveDelayLeft) <= 0.0 or \
+		float(resumed_events.OldOnesArmyWaveDelayLeft) > 31.0:
+		return fail("Old One's Army between-wave wait was not restored (between=%s delay=%.2f)." % [
+			str(resumed_events.OldOnesArmyBetweenWaves), float(resumed_events.OldOnesArmyWaveDelayLeft)])
+	if int(resumed_events.OldOnesArmyWaveKills) != int(resumed_events.OldOnesArmyRequiredKills):
+		return fail("Old One's Army wave kills were not restored (%d/%d)." % [
+			int(resumed_events.OldOnesArmyWaveKills), int(resumed_events.OldOnesArmyRequiredKills)])
+	var resumed_crystals := get_nodes_in_group("eternia_crystal")
+	if resumed_crystals.size() != 1:
+		return fail("Mid-event Eternia Crystal was not restored exactly once (count=%d)." % resumed_crystals.size())
+	var resumed_crystal = resumed_crystals[0]
+	if int(resumed_crystal.Health.CurrentHealth) < 4000 or int(resumed_crystal.Health.CurrentHealth) > 4020:
+		return fail("Saved Eternia Crystal health was not restored (hp=%d)." % int(resumed_crystal.Health.CurrentHealth))
+	if get_nodes_in_group("dd2_lane_portal").size() != 2:
+		return fail("Mid-event Old One's Army lane portals were not restored (count=%d)." % get_nodes_in_group("dd2_lane_portal").size())
 
 	# 8. Hardmode altar smash persistence: broken altar, ore tier and ore voxel edits.
 	if not current_scene.IsHardmode:

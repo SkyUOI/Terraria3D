@@ -116,6 +116,11 @@ public class Equipment
     public bool HasAccessory(string itemId) =>
         Accessories.Any(a => a != null && !a.IsEmpty && a.ItemId == itemId);
 
+    /// <summary>Vanilla Item.shieldSlot &gt; 0 accessories that let Brand of the Inferno guard.</summary>
+    public bool HasRaisableShield => Accessories.Any(a => a != null && !a.IsEmpty && a.ItemId is
+        "CobaltShield" or "ObsidianShield" or "PaladinsShield" or "AnkhShield" or "EoCShield" or
+        "SquireShield" or "FrozenShield" or "HeroShield" or "SilverShield" or "RestorationShield");
+
     /// <summary>Vanilla Terraria armor set defense bonus.</summary>
     public int SetDefenseBonus
     {

@@ -209,9 +209,9 @@ func test_t1_t2_boss_drop_catalog_relics_and_actual_deaths() -> void:
 	var player: CharacterBody3D = holder[1]
 
 	var dark_allowed := ["BossTrophyDarkmage", "BossMaskDarkMage", "SquireShield", "ApprenticeScarf",
-		"DD2PetDragon", "DD2PetGato"]
+		"DD2PetDragon", "DD2PetGato", "WarTable", "WarTableBanner"]
 	var ogre_allowed := ["BossTrophyOgre", "BossMaskOgre", "HuntressBuckler", "MonkBelt",
-		"DD2PetGhost"] + OGRE_WEAPONS
+		"DD2PetGhost", "WarTable", "WarTableBanner"] + OGRE_WEAPONS
 	var dark_master_allowed: Array = dark_allowed + ["DarkMageBookMountItem"]
 	var dark_t3_master_allowed: Array = dark_master_allowed + ["DarkMageMasterTrophy"]
 	var ogre_master_allowed: Array = ogre_allowed + ["OgreMasterTrophy", "DD2OgrePetItem"]
@@ -249,12 +249,14 @@ func test_t1_t2_boss_drop_catalog_relics_and_actual_deaths() -> void:
 	assert_int(int(dark_counts.get("BossMaskDarkMage", 0))).is_greater(0)
 	assert_int(int(dark_counts.get("DD2PetDragon", 0))).is_greater(0)
 	assert_int(int(dark_counts.get("DD2PetGato", 0))).is_greater(0)
+	assert_int(int(dark_counts.get("WarTable", 0))).is_greater(0)
+	assert_int(int(dark_counts.get("WarTableBanner", 0))).is_greater(0)
 	assert_bool(dark_counts.has("DD2SquireDemonSword")).is_false()
 	var ogre_counts := _drop_counts_for_type(world, "Ogre", "Classic", 240)
 	for weapon in OGRE_WEAPONS:
 		assert_int(int(ogre_counts.get(weapon, 0))).override_failure_message(
 			"Ogre classic drops should include " + str(weapon)).is_greater(0)
-	for item in ["BossTrophyOgre", "BossMaskOgre", "HuntressBuckler", "MonkBelt", "DD2PetGhost"]:
+	for item in ["BossTrophyOgre", "BossMaskOgre", "HuntressBuckler", "MonkBelt", "DD2PetGhost", "WarTable", "WarTableBanner"]:
 		assert_int(int(ogre_counts.get(item, 0))).is_greater(0)
 	var master_counts := _drop_counts_for_type(world, "OgreT3", "Master", 120)
 	assert_int(int(master_counts.get("OgreMasterTrophy", 0))).is_equal(120)
@@ -337,7 +339,8 @@ func test_t1_t2_boss_weapons_basic_behaviors() -> void:
 		assert_int(int(tomes[0].SpriteFrames)).is_equal(8)
 	await _clear_projectiles()
 
-	# Phantom Phoenix (DD2PhoenixBow): consumes one arrow and fires a ranged arrow.
+	# Phantom Phoenix (DD2PhoenixBow): consumes one arrow and fires two ranged arrows
+	# (vanilla Projectile 705; every 3rd shot is a 2x Projectile 706 phoenix).
 	player.ClearMainInventory()
 	player.GiveItem("WoodenArrow", 5)
 	player.GiveItem("DD2PhoenixBow", 1)
@@ -347,9 +350,9 @@ func test_t1_t2_boss_weapons_basic_behaviors() -> void:
 	assert_int(player.CountInventoryItem("WoodenArrow")).is_equal(4)
 	var arrows := get_tree().get_nodes_in_group("arrow_projectile")
 	assert_int(arrows.size()).override_failure_message(
-		"Phantom Phoenix should fire an arrow projectile").is_equal(1)
-	if arrows.size() == 1:
-		assert_int(int(arrows[0].Damage)).is_equal(37)
+		"Phantom Phoenix should fire two arrow projectiles per shot").is_equal(2)
+	for arrow in arrows:
+		assert_int(int(arrow.Damage)).is_equal(37)
 	await _clear_projectiles()
 
 	# Melee drops: Brand of the Inferno 95, Sleepy Octopod 50, Ghastly Glaive 45.

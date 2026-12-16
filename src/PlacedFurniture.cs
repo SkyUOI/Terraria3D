@@ -13,6 +13,10 @@ public partial class PlacedStation : Node3D
 {
     public string StationId { get; set; } = "WorkBench";
     public Vector3I VoxelPos { get; set; }
+    private readonly List<ImageTexture> _warTableFrames = new();
+    private StandardMaterial3D? _warTableMaterial;
+    private float _warTableFrameTimer;
+    private int _warTableFrameIndex;
 
     public string ModelKey => StationId switch
     {
@@ -31,6 +35,12 @@ public partial class PlacedStation : Node3D
     {
         base._Ready();
         AddToGroup("placed_station");
+
+        if (StationId is "WarTable" or "WarTableBanner")
+        {
+            BuildWarTableVisual();
+            return;
+        }
 
         string modelPath = $"res://src/furniture/{ModelKey}.glb";
         var scene = ResourceLoader.Exists(modelPath) ? GD.Load<PackedScene>(modelPath) : null;
@@ -62,6 +72,101 @@ public partial class PlacedStation : Node3D
             });
         }
         CallDeferred(nameof(FacePlayerOnSpawn));
+    }
+
+    /// <summary>
+    /// Old One's Army boss-drop furniture: War Table (vanilla tile 464, 5x4 tiles,
+    /// 23-frame 90x72 sheet) and War Table Banner (tile 465, 2x3 tiles, 36x54).
+    /// Rendered as authentic fixed-Y pixel billboards at 0.03125 m/px.
+    /// </summary>
+    private void BuildWarTableVisual()
+    {
+        const float pixel = 0.03125f;
+        if (StationId == "WarTable")
+        {
+            var raw = LocalAssets.RawImage("Tiles_464");
+            if (raw != null)
+            {
+                const int frameW = 90;
+                const int frameH = 72;
+                int frameCount = Mathf.Max(1, raw.GetHeight() / frameH);
+                for (int i = 0; i < frameCount; i++)
+                {
+                    int y = i * frameH;
+                    if (y + frameH > raw.GetHeight()) break;
+                    _warTableFrames.Add(ImageTexture.CreateFromImage(raw.GetRegion(new Rect2I(0, y, frameW, frameH))));
+                }
+                if (_warTableFrames.Count > 0)
+                {
+                    _warTableMaterial = new StandardMaterial3D
+                    {
+                        AlbedoTexture = _warTableFrames[0],
+                        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                        Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+                        AlphaScissorThreshold = 0.5f,
+                        TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+                        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                        BillboardMode = BaseMaterial3D.BillboardModeEnum.FixedY,
+                        EmissionEnabled = true,
+                        Emission = new Color(0.38f, 0.25f, 0.10f),
+                        EmissionEnergyMultiplier = 0.25f,
+                    };
+                    float width = frameW * pixel;
+                    float height = frameH * pixel;
+                    AddChild(new MeshInstance3D
+                    {
+                        Name = "WarTableQuad",
+                        Mesh = new QuadMesh { Size = new Vector2(width, height) },
+                        Position = new Vector3(0f, height * 0.5f, 0f),
+                        MaterialOverride = _warTableMaterial,
+                        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    });
+                }
+            }
+            AddChild(new OmniLight3D
+            {
+                Name = "WarTableGlow",
+                Position = new Vector3(0f, 1.1f, 0f),
+                LightColor = new Color(1f, 0.72f, 0.38f),
+                LightEnergy = 0.9f,
+                OmniRange = 3.5f,
+                ShadowEnabled = false,
+            });
+            return;
+        }
+        var texture = LocalAssets.Image("Tiles_465");
+        if (texture != null)
+        {
+            float width = 36f * pixel;
+            float height = 54f * pixel;
+            AddChild(new MeshInstance3D
+            {
+                Name = "WarTableBannerQuad",
+                Mesh = new QuadMesh { Size = new Vector2(width, height) },
+                Position = new Vector3(0f, height * 0.5f, 0f),
+                MaterialOverride = new StandardMaterial3D
+                {
+                    AlbedoTexture = texture,
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+                    AlphaScissorThreshold = 0.5f,
+                    TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+                    CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                    BillboardMode = BaseMaterial3D.BillboardModeEnum.FixedY,
+                },
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            });
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_warTableFrames.Count <= 1 || _warTableMaterial == null) return;
+        _warTableFrameTimer += (float)delta;
+        if (_warTableFrameTimer < 0.16f) return;
+        _warTableFrameTimer -= 0.16f;
+        _warTableFrameIndex = (_warTableFrameIndex + 1) % _warTableFrames.Count;
+        _warTableMaterial.AlbedoTexture = _warTableFrames[_warTableFrameIndex];
     }
 
     private void BuildProceduralStationModel(Node3D root)

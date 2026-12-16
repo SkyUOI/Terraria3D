@@ -2050,9 +2050,9 @@ public partial class Boss : Entity
     private void SpawnDd2BossDrops(Main main)
     {
         int NextRoll(int max) => max <= 1 ? 0 : GD.RandRange(0, max - 1);
-        var drops = Dd2BossDropCatalog.RollDd2BossDrops(TypeId, main.WorldDifficulty ?? "Classic", NextRoll);
-        foreach (string itemId in drops)
-            SpawnItemDrop(itemId, 1, TypeId);
+        var drops = Dd2BossDropCatalog.RollDd2BossDropStacks(TypeId, main.WorldDifficulty ?? "Classic", NextRoll);
+        foreach (var drop in drops)
+            SpawnItemDrop(drop.ItemId, drop.Amount, TypeId);
     }
 
     // ===== Betsy (NPC 551), vanilla 1.4.8.5 AI_110_Betsy (Old One's Army Tier 3) =====

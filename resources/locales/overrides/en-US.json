@@ -330,6 +330,11 @@
 			}
 		}
 	},
+	"Items": {
+		"ItemTooltip": {
+			"WarTable": "Usable when placed\nIncreased your max number of sentries by 1"
+		}
+	},
 	"NPCs": {
 		"NPCName": {
 			"DD2DarkMageT3": "Dark Mage",

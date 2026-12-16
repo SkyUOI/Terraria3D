@@ -576,6 +576,130 @@ public partial class WorldEventManager : Node3D
             OldOnesArmyWaveDelayLeft = 0f;
     }
 
+    /// <summary>
+    /// Vanilla DD2Event.RequestToSkipWaitTime / AttemptToSkipWaitTime: interacting with the
+    /// Eternia Crystal Stand during the between-wave wait cuts the remaining delay to 60 ticks
+    /// (1 second), but only while more than 60 ticks remain.
+    /// </summary>
+    public bool TrySkipOldOnesArmyWaveDelay()
+    {
+        if (ActiveInvasion != "OldOnesArmy" || !OldOnesArmyBetweenWaves) return false;
+        if (OldOnesArmyWaveDelayLeft <= 1f) return false;
+        OldOnesArmyWaveDelayLeft = 1f;
+        return true;
+    }
+
+    /// <summary>Capture the live Old One's Army encounter for world_state.json.</summary>
+    public OldOnesArmySaveData? CaptureOldOnesArmySave()
+    {
+        if (ActiveInvasion != "OldOnesArmy") return null;
+        var data = new OldOnesArmySaveData
+        {
+            Active = true,
+            Tier = OldOnesArmyTier,
+            Wave = OldOnesArmyWave,
+            WaveKills = OldOnesArmyWaveKills,
+            RequiredKills = OldOnesArmyRequiredKills,
+            TotalKills = OldOnesArmyTotalKills,
+            BetweenWaves = OldOnesArmyBetweenWaves,
+            WaveDelayLeft = OldOnesArmyWaveDelayLeft,
+            BossSpawned = OldOnesArmyBossSpawned,
+            DarkMageT3Spawned = _t3DarkMageSpawned,
+            OgreT3Spawned = _t3OgreSpawned,
+            ManaLastWave = _etherianManaLastWave,
+            ManaToDrop = _etherianManaToDrop,
+            ManaDropped = _etherianManaDropped,
+        };
+        var tree = GetTree();
+        if (tree == null) return data;
+        foreach (Node node in tree.GetNodesInGroup("eternia_crystal"))
+        {
+            if (node is not EterniaCrystal crystal || !GodotObject.IsInstanceValid(crystal) || crystal.IsQueuedForDeletion())
+                continue;
+            data.HasCrystal = true;
+            data.CrystalX = crystal.GlobalPosition.X;
+            data.CrystalY = crystal.GlobalPosition.Y;
+            data.CrystalZ = crystal.GlobalPosition.Z;
+            data.CrystalHealth = crystal.Health?.CurrentHealth ?? crystal.MaxLife;
+            if (crystal.Stand != null)
+            {
+                data.StandVx = crystal.Stand.VoxelPos.X;
+                data.StandVy = crystal.Stand.VoxelPos.Y;
+                data.StandVz = crystal.Stand.VoxelPos.Z;
+            }
+            break;
+        }
+        foreach (Node node in tree.GetNodesInGroup("boss"))
+        {
+            if (node is not Boss boss || !GodotObject.IsInstanceValid(boss) || boss.IsDead || boss.IsQueuedForDeletion())
+                continue;
+            switch (boss.TypeId)
+            {
+                case "DarkMage": data.ResumeDarkMage = true; break;
+                case "DarkMageT3": data.ResumeDarkMageT3 = true; break;
+                case "Ogre": data.ResumeOgre = true; break;
+                case "OgreT3": data.ResumeOgreT3 = true; break;
+                case "Betsy": data.ResumeBetsy = true; break;
+            }
+        }
+        return data;
+    }
+
+    /// <summary>Resume a saved Old One's Army encounter after WorldPersistence restores stands.</summary>
+    public bool RestoreOldOnesArmySave(OldOnesArmySaveData? data, Main main)
+    {
+        if (data == null || !data.Active || main == null || !data.HasCrystal) return false;
+        PlacedEterniaCrystalStand? stand = null;
+        var tree = main.GetTree();
+        if (tree != null)
+        {
+            foreach (Node node in tree.GetNodesInGroup("placed_eternia_stand"))
+            {
+                if (node is PlacedEterniaCrystalStand candidate && GodotObject.IsInstanceValid(candidate) &&
+                    candidate.VoxelPos == new Vector3I(data.StandVx, data.StandVy, data.StandVz))
+                {
+                    stand = candidate;
+                    break;
+                }
+            }
+        }
+        if (stand == null) return false;
+
+        OldOnesArmyTier = Mathf.Clamp(data.Tier, 1, 3);
+        OldOnesArmyWave = Mathf.Clamp(data.Wave, 1, MaxWaveForTier(OldOnesArmyTier));
+        OldOnesArmyRequiredKills = RequiredKillsForWave(OldOnesArmyTier, OldOnesArmyWave);
+        OldOnesArmyBetweenWaves = data.BetweenWaves;
+        OldOnesArmyWaveKills = Mathf.Clamp(data.WaveKills, 0, Mathf.Max(0, OldOnesArmyRequiredKills - (OldOnesArmyBetweenWaves ? 0 : 1)));
+        OldOnesArmyTotalKills = Mathf.Max(0, data.TotalKills);
+        OldOnesArmyWaveDelayLeft = data.BetweenWaves ? Mathf.Clamp(data.WaveDelayLeft, 0f, OldOnesArmyWaveDelaySeconds) : 0f;
+        OldOnesArmyBossSpawned = data.BossSpawned;
+        _t3DarkMageSpawned = data.DarkMageT3Spawned;
+        _t3OgreSpawned = data.OgreT3Spawned;
+        _etherianManaLastWave = Mathf.Max(0, data.ManaLastWave);
+        _etherianManaToDrop = Mathf.Max(0, data.ManaToDrop);
+        _etherianManaDropped = data.ManaDropped;
+        _dd2SpawnTimer = 0f;
+        _dd2SpawnLeft = false;
+        ActiveInvasion = "OldOnesArmy";
+        InvasionProgress = 0;
+        LastInvasionLost = false;
+
+        var crystal = new EterniaCrystal { Name = "EterniaCrystal", Stand = stand };
+        main.AddChild(crystal);
+        crystal.GlobalPosition = new Vector3(data.CrystalX, data.CrystalY, data.CrystalZ);
+        if (crystal.Health != null)
+            crystal.Health.CurrentHealth = Mathf.Clamp(data.CrystalHealth > 0 ? data.CrystalHealth : crystal.MaxLife, 1, Mathf.Max(1, crystal.Health.MaxHealth));
+        SpawnOldOnesArmyPortals();
+
+        if (data.ResumeDarkMage) SpawnOldOnesArmyBoss("DarkMage");
+        if (data.ResumeDarkMageT3) SpawnOldOnesArmyBoss("DarkMageT3");
+        if (data.ResumeOgre) SpawnOldOnesArmyBoss("Ogre");
+        if (data.ResumeOgreT3) SpawnOldOnesArmyBoss("OgreT3");
+        if (data.ResumeBetsy) SpawnOldOnesArmyBoss("Betsy");
+        GD.Print($"[Event] Resumed Old One's Army T{OldOnesArmyTier} wave {OldOnesArmyWave} ({OldOnesArmyWaveKills}/{OldOnesArmyRequiredKills})");
+        return true;
+    }
+
     private void MaybeSpawnDarkMage()
     {
         if (OldOnesArmyBossSpawned) return;

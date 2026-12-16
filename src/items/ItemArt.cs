@@ -545,6 +545,8 @@ public static class ItemArt
         ["ApprenticeStaffT3"] = 3870,
         ["MonkStaffT3"] = 3858,
         ["DefendersForge"] = 3813,
+        ["WarTable"] = 3814,
+        ["WarTableBanner"] = 3815,
         ["DD2EnergyCrystal"] = 3822,
         ["DD2FlameburstTowerT1Popper"] = 3818,
         ["DD2FlameburstTowerT2Popper"] = 3819,

@@ -58,6 +58,14 @@ internal static class VanillaTownItems
             DisplayName: "DefendersForge",
             Category: ItemCategory.Block,
             MaxStack: 99));
+        mod.AddItem("WarTable", new ItemType(
+            DisplayName: "WarTable",
+            Category: ItemCategory.Block,
+            MaxStack: 99));
+        mod.AddItem("WarTableBanner", new ItemType(
+            DisplayName: "WarTableBanner",
+            Category: ItemCategory.Block,
+            MaxStack: 99));
         // Old One's Army currency dropped by DD2 enemies during the event.
         mod.AddItem("DD2EnergyCrystal", new ItemType(
             DisplayName: "DD2EnergyCrystal",

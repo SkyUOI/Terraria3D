@@ -268,6 +268,9 @@ public sealed class WorldPersistence
                 }
             }
 
+            if (state.OldOnesArmy != null && main.WorldEvents != null)
+                main.WorldEvents.RestoreOldOnesArmySave(state.OldOnesArmy, main);
+
             if (state.NpcStates != null)
             {
                 foreach (var n in state.NpcStates)
@@ -353,6 +356,8 @@ public sealed class WorldPersistence
             DownedInvasionT2 = DownedInvasionT2,
             DownedInvasionT3 = DownedInvasionT3,
         };
+
+        dto.OldOnesArmy = main.WorldEvents?.CaptureOldOnesArmySave();
 
         foreach (var (pos, modelId) in _voxelEdits)
             dto.VoxelEdits.Add(new VoxelEditDto { X = pos.X, Y = pos.Y, Z = pos.Z, ModelId = modelId });
@@ -561,6 +566,7 @@ public sealed class WorldPersistence
         public List<FluidCellDto> FluidCells { get; set; } = new();
         public List<NpcStateDto> NpcStates { get; set; } = new();
         public List<PortalDto> Portals { get; set; } = new();
+        public OldOnesArmySaveData? OldOnesArmy { get; set; }
     }
 
     private sealed class PortalDto

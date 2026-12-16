@@ -330,6 +330,11 @@
 			}
 		}
 	},
+	"Items": {
+		"ItemTooltip": {
+			"WarTable": "放置后即可使用\n哨兵数量上限增加1"
+		}
+	},
 	"NPCs": {
 		"NPCName": {
 			"DD2DarkMageT3": "黑暗魔法师",

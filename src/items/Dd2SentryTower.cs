@@ -60,6 +60,7 @@ public partial class Dd2SentryTower : Node3D
     public int AttackCount { get; private set; }
     public int ProjectilesFired { get; private set; }
     public int CurrentFrame { get; private set; }
+    public int CriticalHits { get; private set; }
 
     internal TowerSpec Spec => ItemSpecs.TryGetValue(ItemId, out var spec)
         ? spec
@@ -147,8 +148,8 @@ public partial class Dd2SentryTower : Node3D
                 Name = "AuraRing",
                 Mesh = new CylinderMesh
                 {
-                    TopRadius = AuraRadius,
-                    BottomRadius = AuraRadius,
+                    TopRadius = CurrentLightningAuraRadius,
+                    BottomRadius = CurrentLightningAuraRadius,
                     Height = 0.04f,
                     RadialSegments = 40,
                     Rings = 1,
@@ -163,7 +164,7 @@ public partial class Dd2SentryTower : Node3D
         if (Kind is "LightningAura" or "ExplosiveTrap")
             _cooldown = Kind == "LightningAura" ? 0f : 0f;
         else
-            _cooldown = Kind == "Ballista" ? BallistaShotDelay : 0f;
+            _cooldown = Kind == "Ballista" ? BallistaShotDelaySeconds : 0f;
     }
 
     private static StandardMaterial3D CreateSpriteMaterial(Texture2D texture) => new()
@@ -180,13 +181,32 @@ public partial class Dd2SentryTower : Node3D
         EmissionEnergyMultiplier = 0.25f,
     };
 
-    private float BallistaShotDelay => (OwnerPlayer?.HasSquireT2Set == true ? 100f : 160f) / 60f;
     private float FlameburstDelay => Spec.Tier == 1 ? 80f / 60f : Spec.Tier == 2 ? 70f / 60f : 60f / 60f;
     private float FlameburstShotSpeed => (Spec.Tier == 1 ? 12f : Spec.Tier == 2 ? 15f : 18f) * PixelWorldSize * 60f *
         (OwnerPlayer?.HasApprenticeT2Set == true ? 1.4f : 1f);
     private float FlameburstRange => TargetingRange * (OwnerPlayer?.HasApprenticeT2Set == true ? 1.5f : 1f);
-    private float ExplosiveTrapCooldown => (OwnerPlayer?.HasHuntressT3Set == true ? 30f :
-        OwnerPlayer?.HasHuntressT2Set == true ? 60f : 90f) / 60f;
+    public float CurrentBallistaDelayTicks
+    {
+        get
+        {
+            float ticks = 160f;
+            bool panic = OwnerPlayer?.Buffs?.HasBuff("BallistaPanic") == true;
+            if (OwnerPlayer?.HasSquireT3Set == true) ticks = 100f;
+            if (panic) ticks = 60f;
+            if (panic && OwnerPlayer?.HasSquireT3Set == true) ticks = 30f;
+            return ticks;
+        }
+    }
+    public float CurrentExplosiveTrapCooldownTicks => OwnerPlayer?.HasHuntressT3Set == true ? 30f :
+        OwnerPlayer?.HasHuntressT2Set == true ? 60f : 90f;
+    public float CurrentLightningAuraIntervalTicks => OwnerPlayer?.HasMonkT2Set == true ? 25f : 30f;
+    public float CurrentFlameburstRange => FlameburstRange;
+    public float CurrentFlameburstExplosionRadius => OwnerPlayer?.HasApprenticeT3Set == true ? 3.25f : 1.8f;
+    public float CurrentLightningAuraRadius => OwnerPlayer?.HasMonkT3Set == true ? 3.5f : 2.5f;
+    public float LightningCritChance => OwnerPlayer?.HasMonkT3Set == true ? 0.25f :
+        OwnerPlayer?.HasMonkT2Set == true ? 1f / 6f : 0f;
+    private float BallistaShotDelaySeconds => CurrentBallistaDelayTicks / 60f;
+    private float ExplosiveTrapCooldown => CurrentExplosiveTrapCooldownTicks / 60f;
 
     public void PrimeForTest()
     {
@@ -288,7 +308,7 @@ public partial class Dd2SentryTower : Node3D
             Velocity = aim * FlameburstShotSpeed,
             Radius = 0.4f,
             LifeSeconds = 2.2f,
-            ExplosionRadius = 1.8f,
+            ExplosionRadius = CurrentFlameburstExplosionRadius,
         };
         main.AddChild(shot);
         shot.GlobalPosition = origin;
@@ -301,6 +321,8 @@ public partial class Dd2SentryTower : Node3D
         if (!_attacking)
         {
             ShowFrame(0);
+            if (_cooldown > BallistaShotDelaySeconds)
+                _cooldown = BallistaShotDelaySeconds;
             _cooldown -= dt;
             if (_cooldown > 0f) return;
             var target = PlayerSentry.FindNearestHostile(this, OwnerPlayer, TargetingRange);
@@ -325,7 +347,7 @@ public partial class Dd2SentryTower : Node3D
         if (_attackElapsed >= 25f / 60f)
         {
             _attacking = false;
-            _cooldown = BallistaShotDelay;
+            _cooldown = BallistaShotDelaySeconds;
             _attackTarget = null;
         }
     }
@@ -352,7 +374,7 @@ public partial class Dd2SentryTower : Node3D
             Velocity = aim * (16f * PixelWorldSize * 60f),
             Radius = 0.35f,
             LifeSeconds = 1.5f,
-            Pierce = 4,
+            Pierce = OwnerPlayer?.HasSquireT2Set == true ? 7 : 4,
         };
         main.AddChild(bolt);
         bolt.GlobalPosition = origin;
@@ -366,23 +388,34 @@ public partial class Dd2SentryTower : Node3D
         ShowFrame((int)_animClock % Mathf.Max(1, Spec.Frames));
         _cooldown -= dt;
         if (_cooldown > 0f) return;
-        _cooldown = 30f / 60f;
+        _cooldown = CurrentLightningAuraIntervalTicks / 60f;
         bool hitAny = false;
         Vector3 origin = GlobalPosition + Vector3.Up * 0.8f;
+        float auraRadius = CurrentLightningAuraRadius;
         foreach (var entity in PlayerSentry.EnumerateHostiles(this, OwnerPlayer))
         {
             Vector3 center = entity.GlobalPosition + Vector3.Up * 0.7f;
             Vector3 delta = center - origin;
-            if (Mathf.Abs(delta.Y) > 2.5f) continue;
-            if (delta.X * delta.X + delta.Z * delta.Z > AuraRadius * AuraRadius) continue;
+            if (Mathf.Abs(delta.Y) > auraRadius) continue;
+            if (delta.X * delta.X + delta.Z * delta.Z > auraRadius * auraRadius) continue;
             int defense = entity.Health?.Defense ?? 0;
             int rawDamage = BaseDamage + (defense - defense / 2); // negate vanilla defense*0.5 reduction
+            bool crit = LightningCritChance > 0f && GD.Randf() < LightningCritChance;
+            if (crit)
+            {
+                rawDamage = (int)System.Math.Round(rawDamage * 2f * (1f - 0f));
+                // Doubling raw damage after the defense offset mirrors vanilla projectile crit doubling.
+                rawDamage = BaseDamage * 2 + (defense - defense / 2);
+            }
             Vector3 kb = new(delta.X, 0f, delta.Z);
             kb = kb.LengthSquared() > 0.001f ? kb.Normalized() : Vector3.Forward;
             int before = entity.Health?.CurrentHealth ?? 0;
             entity.TakeDamage(rawDamage, kb, 0f, DamageType.Summon);
             if ((entity.Health?.CurrentHealth ?? 0) < before)
+            {
                 hitAny = true;
+                if (crit) CriticalHits++;
+            }
         }
         if (hitAny)
             AttackCount++;
@@ -420,6 +453,7 @@ public partial class Dd2SentryTower : Node3D
             SpriteName = $"Projectile_{Spec.ProjectileSprite}",
             Frames = Spec.Tier == 3 ? 5 : 4,
             FlashColor = new Color(1f, 0.68f, 0.24f),
+            ApplyOiled = true,
         };
         main.AddChild(explosion);
         explosion.GlobalPosition = GlobalPosition;

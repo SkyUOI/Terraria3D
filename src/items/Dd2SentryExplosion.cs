@@ -19,7 +19,9 @@ public partial class Dd2SentryExplosion : Node3D
     public int Frames { get; set; } = 4;
     public float PixelWorldSize { get; set; } = 0.03125f;
     public Color FlashColor { get; set; } = new(1f, 0.55f, 0.18f);
+    public bool ApplyOiled { get; set; }
     public int HitCount { get; private set; }
+    public int OiledApplications { get; private set; }
 
     private readonly List<Texture2D> _textures = [];
     private StandardMaterial3D? _material;
@@ -124,7 +126,17 @@ public partial class Dd2SentryExplosion : Node3D
             int before = entity.Health?.CurrentHealth ?? 0;
             entity.TakeDamage(Damage, kb, 3f, DamageType.Summon);
             if ((entity.Health?.CurrentHealth ?? 0) < before)
+            {
                 HitCount++;
+                if (ApplyOiled && OwnerPlayer?.HasHuntressT2Set == true)
+                {
+                    // Vanilla Huntress T2 applies Oiled (buff 204) for 8-18 * 30 ticks (4-9 s).
+                    float duration = GD.RandRange(8, 17) * 0.5f;
+                    entity.SetMeta("dd2_oiled", true);
+                    entity.SetMeta("dd2_oiled_duration", duration);
+                    OiledApplications++;
+                }
+            }
         }
     }
 

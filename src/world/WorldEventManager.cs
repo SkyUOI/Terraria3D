@@ -155,6 +155,7 @@ public partial class WorldEventManager : Node3D
         ActiveInvasion = string.IsNullOrEmpty(activeInvasion) ? string.Empty : activeInvasion;
         InvasionProgress = Mathf.Clamp(invasionProgress, 0, 100);
         SyncMartianNetworkState(ActiveInvasion, InvasionProgress);
+        SyncPirateNetworkState(ActiveInvasion, InvasionProgress);
         ApplyMoonEventNetworkSnapshot(activeMoonEvent, moonEventWave, moonEventKills, moonEventTotalPoints);
     }
 
@@ -211,6 +212,10 @@ public partial class WorldEventManager : Node3D
         {
             InitializeMartianMadness();
         }
+        else if (invasionId == "PirateInvasion")
+        {
+            InitializePirateInvasion();
+        }
         GD.Print($"[Event] Invasion started: {invasionId}");
     }
 
@@ -250,6 +255,12 @@ public partial class WorldEventManager : Node3D
                 MainScene?.MarkMartianMadnessDefeated();
                 CleanupMartianMadnessHostiles();
             }
+            else if (finished == "PirateInvasion")
+            {
+                PirateInvasionSize = 0;
+                MainScene?.MarkPirateInvasionDefeated();
+                CleanupPirateInvasionHostiles();
+            }
             LastInvasionLost = false;
             GD.Print($"[Event] Invasion defeated: {finished}");
             ActiveInvasion = string.Empty;
@@ -267,6 +278,11 @@ public partial class WorldEventManager : Node3D
         {
             MartianInvasionSize = 0;
             CleanupMartianMadnessHostiles();
+        }
+        else if (cancelled == "PirateInvasion")
+        {
+            PirateInvasionSize = 0;
+            CleanupPirateInvasionHostiles();
         }
         LastInvasionLost = true;
         ActiveInvasion = string.Empty;
@@ -1002,6 +1018,10 @@ public partial class WorldEventManager : Node3D
             else if (ActiveInvasion == "MartianMadness")
             {
                 TickMartianMadness(dt);
+            }
+            else if (ActiveInvasion == "PirateInvasion")
+            {
+                TickPirateInvasion(dt);
             }
             else
             {

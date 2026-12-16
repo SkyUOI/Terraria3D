@@ -291,7 +291,8 @@ public partial class MainGameUi
         if (_invasionProgressLayer == null) return;
         bool moon = _hudEvents != null && _hudEvents.MoonEventActive;
         bool martian = _hudEvents != null && _hudEvents.ActiveInvasion == "MartianMadness";
-        bool show = _hudEvents != null && (_hudEvents.ActiveInvasion == "OldOnesArmy" || moon || martian);
+        bool pirate = _hudEvents != null && _hudEvents.ActiveInvasion == "PirateInvasion";
+        bool show = _hudEvents != null && (_hudEvents.ActiveInvasion == "OldOnesArmy" || moon || martian || pirate);
         _invasionHudAlpha = Mathf.MoveToward(_invasionHudAlpha, show ? 1f : 0f, Mathf.Max(dt * 4f, 0.08f));
         if (_invasionHudAlpha <= 0.01f)
         {
@@ -318,15 +319,18 @@ public partial class MainGameUi
                 : Mathf.Clamp((float)_hudEvents.MoonEventWaveKills / required, 0f, 1f);
             waveText = string.Format(Tr("Main.Game.WaveMessage"), wave, $"{(int)(fraction * 100f)}%");
         }
-        else if (martian)
+        else if (martian || pirate)
         {
-            // Vanilla invasion progress icon 7 (Extra_10) + Lang.inter[85] "Martian Madness",
-            // title color (165,160,155)*0.5, progressWave 0 so the bar reads "Cleared X%".
-            title = Tr("Game.Bestiary_Invasions.Martian");
+            // Vanilla invasion progress icons: Martians icon 7 (Extra_10, Lang.inter[85],
+            // color 165,160,155 * 0.5) and Pirates icon 6 (Extra_11, Lang.inter[86],
+            // color 148,122,72 * 0.5), progressWave 0 so the bar reads "Cleared X%".
+            title = Tr(pirate ? "Game.Bestiary_Invasions.Pirates" : "Game.Bestiary_Invasions.Martian");
             fraction = Mathf.Clamp(_hudEvents.InvasionProgress / 100f, 0f, 1f);
             waveText = string.Format(Tr("Main.Game.WaveCleared"), $"{(int)(fraction * 100f)}%");
-            iconName = "Extra_10";
-            titleTint = new Color(165f / 255f * 0.5f + 0.12f, 160f / 255f * 0.5f + 0.08f, 155f / 255f * 0.5f + 0.06f, 0.92f);
+            iconName = pirate ? "Extra_11" : "Extra_10";
+            titleTint = pirate
+                ? new Color(148f / 255f * 0.5f + 0.12f, 122f / 255f * 0.5f + 0.08f, 72f / 255f * 0.5f + 0.06f, 0.92f)
+                : new Color(165f / 255f * 0.5f + 0.12f, 160f / 255f * 0.5f + 0.08f, 155f / 255f * 0.5f + 0.06f, 0.92f);
         }
         else
         {
@@ -394,6 +398,8 @@ public partial class MainGameUi
             {
                 if (_lastInvasion == "MartianMadness")
                     PushStatusMessage(Tr("Main.Terraria3D.Status.MartianInvasionStarted"), new Color("ffb36b"));
+                else if (_lastInvasion == "PirateInvasion")
+                    PushStatusMessage(Tr("Main.Terraria3D.Status.PirateInvasionStarted"), new Color("ffb36b"));
                 else
                     PushStatusMessage(string.Format(Tr("Main.Terraria3D.Status.InvasionStarted"), InvasionDisplayName(_lastInvasion)),
                         new Color("ffb36b"));
@@ -404,6 +410,8 @@ public partial class MainGameUi
                     PushStatusMessage(Tr("Main.DungeonDefenders2.InvasionLose"), new Color("ff6b6b"));
                 else if (previous == "MartianMadness")
                     PushStatusMessage(Tr("Main.Terraria3D.Status.MartianInvasionDefeated"), new Color("ffe76b"));
+                else if (previous == "PirateInvasion")
+                    PushStatusMessage(Tr("Main.Terraria3D.Status.PirateInvasionDefeated"), new Color("ffe76b"));
                 else
                     PushStatusMessage(string.Format(Tr("Main.Terraria3D.Status.InvasionDefeated"), InvasionDisplayName(previous)),
                         new Color("ffe76b"));
@@ -466,6 +474,7 @@ public partial class MainGameUi
             "IceQueen" => "NPCs.NPCName.IceQueen",
             "SantaNK1" => "NPCs.NPCName.SantaNK1",
             "MartianSaucer" => "NPCs.NPCName.MartianSaucer",
+            "PirateShip" => "NPCs.NPCName.PirateShip",
             "SolarPillar" => "NPCs.NPCName.LunarTowerSolar",
             "VortexPillar" => "NPCs.NPCName.LunarTowerVortex",
             "NebulaPillar" => "NPCs.NPCName.LunarTowerNebula",
@@ -478,9 +487,12 @@ public partial class MainGameUi
 
     private string InvasionDisplayName(string invasionId)
     {
-        string key = invasionId == "MartianMadness"
-            ? "Game.Bestiary_Invasions.Martian"
-            : $"Main.Terraria3D.Status.Invasion.{invasionId}";
+        string key = invasionId switch
+        {
+            "MartianMadness" => "Game.Bestiary_Invasions.Martian",
+            "PirateInvasion" => "Game.Bestiary_Invasions.Pirates",
+            _ => $"Main.Terraria3D.Status.Invasion.{invasionId}",
+        };
         string text = Tr(key);
         return text == key ? invasionId : text;
     }

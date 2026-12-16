@@ -364,6 +364,20 @@ public static class BossCatalog
             ],
             BagItem: "", RelicItem: "UFOMasterTrophy", PetItem: "MartianPetItem"),
 
+        // Flying Dutchman (NPC 491 PirateShip + 4x NPC 492 PirateShipCannon): hull 50 HP /
+        // 100 defense / 0 contact damage and invulnerable; no difficulty scaling because
+        // NPC damage is 0. Its four cannons are the real targets. No boss health bar.
+        ["PirateShip"] = new BossDefinition(
+            "PirateShip", "NPC_491", 1, 0.03125f, 2.5f, true,
+            BaseHealth: 50, Defense: 100, ContactDamage: 0, MoveSpeed: 6.0f,
+            ExpertLifeTweak: 1.0f, MasterLifeTweak: 1.0f, ExpertDamageTweak: 1.0f,
+            BossHeadIndex: -1,
+            Phases:
+            [
+                new BossPhase("Flying Dutchman", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "", RelicItem: "FlyingDutchmanMasterTrophy", PetItem: "PirateShipMountItem"),
+
         // Deerclops (NPC 668): Classic 7,000 HP / 10 defense / 20 contact damage.
         // Expert life x0.85, Master life x0.85 (ScaleStats_ByDifficulty_Tweaks); no damage tweak.
         ["Deerclops"] = new BossDefinition(
@@ -549,6 +563,15 @@ public static class BossCatalog
     public static void ApplyDifficulty(Boss boss, string difficulty)
     {
         if (boss?.Health == null || !Defs.TryGetValue(boss.TypeId, out var def)) return;
+        if (boss.TypeId == "PirateShip")
+        {
+            // NPC 491 has damage 0, so vanilla ScaleStats skips it entirely.
+            boss.Health.MaxHealth = 50;
+            boss.Health.CurrentHealth = 50;
+            boss.ContactDamage = 0;
+            boss.Health.Defense = 100;
+            return;
+        }
         float enemyLifeMult = 1f, enemyDamageMult = 1f;
         float tweakLife = 1f, tweakDamage = 1f;
         if (difficulty == "Master")

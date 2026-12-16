@@ -36,6 +36,8 @@ public partial class BossHazardProjectile : Node3D
     public float HomingDelaySeconds { get; set; }
     public float HomingTurnRatePerSecond { get; set; }
     public float HomingTargetSpeed { get; set; }
+    /// <summary>Optional downward acceleration in units/s^2 (Flying Dutchman cannonballs).</summary>
+    public float ArcGravity { get; set; }
 
     private float _age;
     private OmniLight3D? _light;
@@ -107,6 +109,8 @@ public partial class BossHazardProjectile : Node3D
             QueueFree();
             return;
         }
+        if (ArcGravity > 0f)
+            Velocity += Vector3.Down * ArcGravity * dt;
         if (DragPerSecond > 0f)
             Velocity *= Mathf.Exp(-DragPerSecond * dt);
         if (HomingTurnRatePerSecond > 0f && _age >= HomingDelaySeconds && TargetPlayer != null &&

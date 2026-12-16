@@ -353,6 +353,8 @@ public partial class Main : Node3D
     public bool IsDD2InvasionDefeated(int tier) => Persistence.IsDD2InvasionDefeated(tier);
     public void MarkMartianMadnessDefeated() => Persistence.DownedMartians = true;
     public bool IsMartianMadnessDefeated() => Persistence.DownedMartians;
+    public void MarkPirateInvasionDefeated() => Persistence.DownedPirates = true;
+    public bool IsPirateInvasionDefeated() => Persistence.DownedPirates;
 
     /// <summary>Deterministic seeded Old One's Army boss drop roll for regression tests.</summary>
     public string RollDd2BossDropsForTest(string typeId, string difficulty, int seed)
@@ -406,6 +408,50 @@ public partial class Main : Node3D
     {
         var rng = new Random(seed);
         var drops = MartianDropCatalog.RollSaucerDrops(difficulty, max => rng.Next(max));
+        var names = new List<string>();
+        foreach (var drop in drops)
+            for (int i = 0; i < Math.Max(1, drop.Amount); i++) names.Add(drop.ItemId);
+        names.Sort(StringComparer.Ordinal);
+        return string.Join(",", names);
+    }
+
+    /// <summary>Deterministic seeded Pirate Invasion enemy drop roll for regression tests.</summary>
+    public string RollPirateEnemyDropsForTest(int npcId, int seed)
+    {
+        // xorshift32 over mixed seeds: legacy System.Random sequential seeds are
+        // correlated at fixed call positions (would starve specific drop rolls).
+        uint state = unchecked((uint)seed * 747796405u + 2891336453u);
+        if (state == 0) state = 0x6D2B79F5u;
+        int NextRoll(int max)
+        {
+            if (max <= 1) return 0;
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            return (int)(state % (uint)max);
+        }
+        var drops = PirateDropCatalog.RollEnemyDrops(npcId, NextRoll);
+        var names = new List<string>();
+        foreach (var drop in drops)
+            for (int i = 0; i < Math.Max(1, drop.Amount); i++) names.Add(drop.ItemId);
+        names.Sort(StringComparer.Ordinal);
+        return string.Join(",", names);
+    }
+
+    /// <summary>Deterministic seeded Flying Dutchman drop roll for regression tests.</summary>
+    public string RollPirateShipDropsForTest(string difficulty, int seed)
+    {
+        uint state = unchecked((uint)seed * 747796405u + 2891336453u);
+        if (state == 0) state = 0x6D2B79F5u;
+        int NextRoll(int max)
+        {
+            if (max <= 1) return 0;
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            return (int)(state % (uint)max);
+        }
+        var drops = PirateDropCatalog.RollShipDrops(difficulty, NextRoll);
         var names = new List<string>();
         foreach (var drop in drops)
             for (int i = 0; i < Math.Max(1, drop.Amount); i++) names.Add(drop.ItemId);

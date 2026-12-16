@@ -68,6 +68,8 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
     {
         if (isBoss)
         {
+            if (typeId == "PirateShip")
+                return ("NPC_491", 1, 0.015f, -4.005f);
             string head = typeId switch
             {
                 "EyeOfCthulhu" => "NPC_Head_Boss_0",
@@ -187,6 +189,14 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
             "MartianProbe" => ("NPC_399", 8, 0.03125f, -1.25f),
             "MartianSaucerTurret" => ("NPC_393", 18, 0.03125f, -0.5f),
             "MartianSaucerCannon" => ("NPC_394", 8, 0.03125f, -0.53125f),
+            "PirateEnemy_212" => ("NPC_212", 16, 0.03125f, -0.875f),
+            "PirateEnemy_213" => ("NPC_213", 16, 0.03125f, -0.875f),
+            "PirateEnemy_214" => ("NPC_214", 20, 0.03125f, -0.9375f),
+            "PirateEnemy_215" => ("NPC_215", 20, 0.03125f, -0.9375f),
+            "PirateEnemy_216" => ("NPC_216", 20, 0.03125f, -0.9375f),
+            "PirateEnemy_252" => ("NPC_252", 5, 0.03125f, -0.6875f),
+            "PirateGhost" => ("NPC_662", 4, 0.03125f, -0.90625f),
+            "PirateShipCannon" => ("NPC_492", 9, 0.03125f, -0.75f),
             _ => ("NPC_3", 3, 0.041f, -0.95f),
         };
     }

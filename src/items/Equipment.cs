@@ -22,9 +22,11 @@ public class Equipment
             "ApprenticeAltPants" or "SquireAltPants" or "HuntressAltPants" or "MonkAltPants") return 2;
         if (id is "Eyebrella" or "DizzyHat") return 0;
         if (id is "ScarecrowHat" or "ElfHat" or "JackOLanternMask" or "MartianCostumeMask" or
-            "MartianUniformHelmet") return 0;
-        if (id is "ScarecrowShirt" or "ElfShirt" or "MartianCostumeShirt" or "MartianUniformTorso") return 1;
-        if (id is "ScarecrowPants" or "ElfPants" or "MartianCostumePants" or "MartianUniformPants") return 2;
+            "MartianUniformHelmet" or "SailorHat" or "EyePatch" or "BuccaneerBandana") return 0;
+        if (id is "ScarecrowShirt" or "ElfShirt" or "MartianCostumeShirt" or "MartianUniformTorso" or
+            "SailorShirt" or "BuccaneerShirt") return 1;
+        if (id is "ScarecrowPants" or "ElfPants" or "MartianCostumePants" or "MartianUniformPants" or
+            "SailorPants" or "BuccaneerPants") return 2;
         return id.EndsWith("Helmet", StringComparison.OrdinalIgnoreCase) ? 0 :
             id.EndsWith("Breastplate", StringComparison.OrdinalIgnoreCase) ||
             id.EndsWith("Chestplate", StringComparison.OrdinalIgnoreCase) ||

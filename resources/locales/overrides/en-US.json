@@ -36,6 +36,8 @@
 				"InvasionDefeated": "The {0} has been defeated!",
 				"MartianInvasionStarted": "Martians are invading!",
 				"MartianInvasionDefeated": "The martians have been defeated!",
+				"PirateInvasionStarted": "The pirates have arrived!",
+				"PirateInvasionDefeated": "The pirates have been defeated!",
 				"Invasion": {
 					"GoblinArmy": "Goblin Army",
 					"OldOnesArmy": "Old One's Army"

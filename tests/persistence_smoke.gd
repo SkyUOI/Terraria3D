@@ -259,6 +259,7 @@ func save_phase():
 	current_scene.TrySpawnTavernkeep()
 	current_scene.MarkDD2InvasionDefeated(3)
 	current_scene.MarkMartianMadnessDefeated()
+	current_scene.MarkPirateInvasionDefeated()
 	await process_frame
 
 	# 8. Hardmode Demon Altar smash: broken altar, ore tier and generated ore edits persist.
@@ -455,6 +456,8 @@ func verify_phase():
 		return fail("Old One's Army Tier 1/2/3 victory flags were not restored after reload.")
 	if not current_scene.IsMartianMadnessDefeated():
 		return fail("Martian Madness victory flag (DownedMartians) was not restored after reload.")
+	if not current_scene.IsPirateInvasionDefeated():
+		return fail("Pirate Invasion victory flag (DownedPirates) was not restored after reload.")
 
 	# 7c. Mid-event Old One's Army encounter resumed across process restart.
 	var resumed_events = current_scene.WorldEvents

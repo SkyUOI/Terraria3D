@@ -43,6 +43,7 @@ public sealed class TerrariaMod : Mod
         VanillaDeveloperItems.Register(this);
         VanillaMoonEventItems.Register(this);
         VanillaMartianItems.Register(this);
+        VanillaPirateItems.Register(this);
         items.DropVisual.Register(this);
 
         // Entities

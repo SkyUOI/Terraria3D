@@ -1,0 +1,366 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Terraria3D.entities.bosses;
+using Terraria3D.entities.components;
+using Terraria3D.entities.spawning;
+using Terraria3D.items;
+
+namespace Terraria3D.entities;
+
+/// <summary>
+/// Pirate Invasion enemies (vanilla NPC 212 Pirate Deckhand, 213 Pirate Corsair,
+/// 214 Pirate Deadeye, 215 Pirate Crossbower, 216 Pirate Captain, 252 Parrot and
+/// 662 Pirate's Curse). Classic stats/frame counts come from NPC.SetDefaults and
+/// Main.npcFrameCount; AI is a compact 3D adaptation of the fighter/ranged/flying styles.
+/// </summary>
+public partial class PirateEnemy : Entity
+{
+    public enum PirateBehavior
+    {
+        GroundMelee,
+        GroundRanged,
+        CaptainRanged,
+        FlyingMelee,
+        GhostChase,
+    }
+
+    public readonly record struct PirateEnemyInfo(
+        string Sprite,
+        int Frames,
+        int Life,
+        int Defense,
+        int ContactDamage,
+        int ShotClassic,
+        int HeavyShotClassic,
+        float Speed,
+        PirateBehavior Behavior,
+        float WidthPx,
+        float HeightPx,
+        string Projectile = "",
+        string NameKey = "",
+        float PixelSize = 0.03125f);
+
+    public static readonly Dictionary<int, PirateEnemyInfo> Info = new()
+    {
+        // NPC 212 Pirate Deckhand: 300/17/35, 16 frames, melee.
+        [212] = new("NPC_212", 16, 300, 17, 35, 0, 0, 2.5f, PirateBehavior.GroundMelee, 18f, 40f, "", "PirateDeckhand"),
+        // NPC 213 Pirate Corsair: 450/22/50, 16 frames, faster melee.
+        [213] = new("NPC_213", 16, 450, 22, 50, 0, 0, 3.0f, PirateBehavior.GroundMelee, 18f, 40f, "", "PirateCorsair"),
+        // NPC 214 Pirate Deadeye: 225/14/30, 20 frames, Projectile 180 25 damage.
+        [214] = new("NPC_214", 20, 225, 14, 30, 25, 0, 3.2f, PirateBehavior.GroundRanged, 18f, 40f, "Projectile_180", "PirateDeadeye"),
+        // NPC 215 Pirate Crossbower: 350/20/35, 20 frames, Projectile 82 35 damage.
+        [215] = new("NPC_215", 20, 350, 20, 35, 35, 0, 3.0f, PirateBehavior.GroundRanged, 18f, 40f, "Projectile_82", "PirateCrossbower"),
+        // NPC 216 Pirate Captain: 3000/30/70, 20 frames, rapid 180 (30) + heavy 240 (100).
+        [216] = new("NPC_216", 20, 3000, 30, 70, 30, 100, 2.8f, PirateBehavior.CaptainRanged, 18f, 40f, "Projectile_180", "PirateCaptain"),
+        // NPC 252 Parrot: 100/12/80, 5 frames, flying.
+        [252] = new("NPC_252", 5, 100, 12, 80, 0, 0, 4.5f, PirateBehavior.FlyingMelee, 32f, 32f, "", "Parrot"),
+        // NPC 662 Pirate's Curse (spawned when NPC 216 dies): 500/22/75, 4 frames.
+        [662] = new("NPC_662", 4, 500, 22, 75, 0, 0, 6.2f, PirateBehavior.GhostChase, 18f, 40f, "", "PirateGhost"),
+    };
+
+    public int NpcId { get; set; }
+    public PirateEnemyInfo Data { get; private set; }
+    public int AttackDamage { get; private set; }
+    public int ShotDamage { get; private set; }
+    public int HeavyShotDamage { get; private set; }
+    public int AttackCount { get; private set; }
+    public string ProjectileSprite => Data.Projectile;
+
+    private float _attackTimer = 1.1f;
+    private float _retargetTimer;
+    private Node3D? _target;
+    private float _captainTimer = 0.4f;
+    private int _captainBurstRemaining = 20;
+    private float _animClock;
+
+    public static PirateEnemy? Spawn(Main? main, int npcId, Vector3 worldPos)
+    {
+        if (main == null || main.Network?.IsClient == true || !Info.TryGetValue(npcId, out var data))
+            return null;
+        var parent = main.SpawnManager?.EntitiesContainer ?? (Node)main;
+        string difficulty = main.WorldDifficulty ?? "Classic";
+        float lifeMult = difficulty switch
+        {
+            "Journey" => 0.5f,
+            "Expert" => 2f,
+            "Master" => 3f,
+            "Legendary" => 4f,
+            _ => 1f,
+        };
+        float damageMult = difficulty switch
+        {
+            "Journey" => 0.5f,
+            "Expert" => 2f,
+            "Master" or "Legendary" => 3f,
+            _ => 1f,
+        };
+        // Pirate regular enemy projectiles pass their classic damage directly to
+        // Projectile.NewProjectile (no 0.8 remap); Projectile hostileDamageScaling then
+        // multiplies by 0.5 Journey / 1 Classic / 2 Expert / 3 Master.
+        float projMult = difficulty switch
+        {
+            "Journey" => 0.5f,
+            "Expert" => 2f,
+            "Master" or "Legendary" => 3f,
+            _ => 1f,
+        };
+        int maxLife = Math.Max(1, (int)Math.Round(data.Life * lifeMult));
+        int damage = Math.Max(1, (int)Math.Round(data.ContactDamage * damageMult));
+        int shotDamage = data.ShotClassic > 0 ? Math.Max(1, (int)(data.ShotClassic * projMult)) : 0;
+        int heavyShotDamage = data.HeavyShotClassic > 0 ? Math.Max(1, (int)(data.HeavyShotClassic * projMult)) : 0;
+        bool flying = data.Behavior is PirateBehavior.FlyingMelee or PirateBehavior.GhostChase;
+        bool ghost = npcId == 662;
+        var enemy = new PirateEnemy
+        {
+            Name = $"PirateEnemy_{npcId}",
+            TypeId = ghost ? "PirateGhost" : $"PirateEnemy_{npcId}",
+            NpcId = npcId,
+            Data = data,
+            Player = main.Player,
+            MoveSpeed = data.Speed,
+            ContactDamage = damage,
+            AttackDamage = damage,
+            ShotDamage = shotDamage,
+            HeavyShotDamage = heavyShotDamage,
+            AggroRange = 120f,
+            IsFlying = flying,
+        };
+        var health = new HealthComponent
+        {
+            Name = "Health",
+            MaxHealth = maxLife,
+            CurrentHealth = maxLife,
+            Defense = data.Defense,
+            KnockbackResistance = flying ? 0.25f : 0.2f,
+        };
+        enemy.AddChild(health);
+        enemy.Health = health;
+        enemy.AddChild(new CollisionShape3D
+        {
+            Name = "HitCollider",
+            Shape = new CapsuleShape3D
+            {
+                Radius = Mathf.Max(0.32f, data.WidthPx * 0.03125f * 0.42f),
+                Height = Mathf.Max(1.0f, data.HeightPx * 0.03125f),
+            },
+        });
+        var raw = LocalAssets.RawImage(data.Sprite);
+        float frameH = raw == null ? data.HeightPx : raw.GetHeight() / (float)Mathf.Max(1, data.Frames);
+        float frameWorldH = frameH * data.PixelSize;
+        var sprite = new Hd2dSprite
+        {
+            Name = "Hd2dSprite",
+            SpriteName = data.Sprite,
+            TotalFrames = data.Frames,
+            IdleFrame = 0,
+            WalkStartFrame = 0,
+            WalkFrameCount = data.Frames,
+            AnimationFps = 11f,
+            PixelWorldSize = data.PixelSize,
+            BottomOffsetY = -frameWorldH * 0.5f,
+            AlwaysAnimate = true,
+        };
+        enemy.AddChild(sprite);
+        enemy.BodyMesh = sprite.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
+        parent.AddChild(enemy);
+        enemy.GlobalPosition = worldPos;
+        if (flying)
+            enemy.CollisionMask = 0;
+        main.Network?.TrackHostEntity(enemy);
+        return enemy;
+    }
+
+    public override void _Ready()
+    {
+        base._Ready();
+        AddToGroup("pirate_enemy");
+        AddToGroup("enemy");
+        if (NpcId == 662)
+            ApplyGhostAppearance();
+    }
+
+    private void ApplyGhostAppearance()
+    {
+        var sprite = GetNodeOrNull<Hd2dSprite>("Hd2dSprite");
+        var mesh = sprite?.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
+        if (mesh?.MaterialOverride is StandardMaterial3D mat)
+        {
+            mat.AlbedoColor = new Color(0.78f, 0.95f, 1f, 0.58f);
+            mat.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
+            mat.EmissionEnabled = true;
+            mat.Emission = new Color(0.35f, 0.8f, 1f);
+            mat.EmissionEnergyMultiplier = 0.85f;
+        }
+    }
+
+    private void RefreshTarget()
+    {
+        if (Player != null && GodotObject.IsInstanceValid(Player) && !Player.IsDead)
+        {
+            _target = Player;
+            return;
+        }
+        var players = GetTree()?.GetNodesInGroup("player");
+        _target = players != null && players.Count > 0 ? players[0] as Node3D : null;
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        if (IsDead) return;
+        float dt = (float)delta;
+        _animClock += dt;
+        _retargetTimer -= dt;
+        if (_retargetTimer <= 0f || _target == null || !GodotObject.IsInstanceValid(_target))
+        {
+            _retargetTimer = 1.0f;
+            RefreshTarget();
+        }
+        if (_target == null) return;
+        Vector3 targetCenter = _target.GlobalPosition + Vector3.Up * 0.85f;
+        Vector3 to = targetCenter - GlobalPosition;
+        float dist = to.Length();
+
+        if (Data.Behavior is PirateBehavior.FlyingMelee or PirateBehavior.GhostChase)
+        {
+            Vector3 dir = dist > 0.01f ? to / dist : Vector3.Zero;
+            Vector3 wobble = Data.Behavior == PirateBehavior.FlyingMelee
+                ? new Vector3(0f, Mathf.Sin(_animClock * 4.2f + NpcId) * 0.15f, 0f)
+                : Vector3.Zero;
+            Velocity = dir * MoveSpeed + wobble;
+            MoveAndSlide();
+            return;
+        }
+
+        Vector3 flat = new(to.X, 0f, to.Z);
+        float flatDist = flat.Length();
+        Vector3 moveDir = flatDist > 0.01f ? flat / flatDist : Vector3.Zero;
+        if (Data.Behavior is PirateBehavior.GroundRanged or PirateBehavior.CaptainRanged)
+        {
+            float preferredMin = NpcId == 216 ? 11f : 8f;
+            float preferredMax = NpcId == 216 ? 17f : 13f;
+            if (flatDist > preferredMax)
+                Velocity = new Vector3(moveDir.X * MoveSpeed, Velocity.Y, moveDir.Z * MoveSpeed);
+            else if (flatDist < preferredMin)
+                Velocity = new Vector3(-moveDir.X * MoveSpeed * 0.7f, Velocity.Y, -moveDir.Z * MoveSpeed * 0.7f);
+            else
+                Velocity = new Vector3(0f, Velocity.Y, 0f);
+            if (NpcId == 216)
+                TickCaptainFiring(dt, targetCenter, dist);
+            else
+                TickRanged(dt, dist, targetCenter);
+        }
+        else
+        {
+            Velocity = new Vector3(moveDir.X * MoveSpeed, Velocity.Y, moveDir.Z * MoveSpeed);
+        }
+        if (!IsOnFloor())
+            Velocity += GetGravity() * dt;
+        else if (Velocity.Y < 0f)
+            Velocity = new Vector3(Velocity.X, 0f, Velocity.Z);
+        MoveAndSlide();
+    }
+
+    private void TickRanged(float dt, float dist, Vector3 targetCenter)
+    {
+        if (string.IsNullOrEmpty(Data.Projectile) || dist > 26f) return;
+        _attackTimer -= dt;
+        if (_attackTimer > 0f) return;
+        _attackTimer = NpcId == 215 ? 1.7f : 1.4f;
+        FireProjectile(Data.Projectile, ShotDamage, NpcId == 215 ? 24f : 18f, 0.12f);
+    }
+
+    private void TickCaptainFiring(float dt, Vector3 targetCenter, float dist)
+    {
+        if (dist > 28f) return;
+        _captainTimer -= dt;
+        if (_captainTimer > 0f) return;
+        if (_captainBurstRemaining > 0)
+        {
+            FireProjectile("Projectile_180", ShotDamage, 16f, 0.08f);
+            _captainBurstRemaining--;
+            _captainTimer = _captainBurstRemaining > 0 ? 0.16f : 3.0f;
+        }
+        else
+        {
+            FireProjectile("Projectile_240", HeavyShotDamage, 26f, 0f);
+            _captainBurstRemaining = 20;
+            _captainTimer = 0.25f;
+        }
+    }
+
+    private void FireProjectile(string sprite, int damage, float speed, float spreadRadians)
+    {
+        var main = GetTree()?.CurrentScene as Main;
+        if (main == null || main.Network?.IsClient == true || damage <= 0) return;
+        Vector3 origin = GlobalPosition + Vector3.Up * 0.75f;
+        Vector3 targetCenter = _target != null && GodotObject.IsInstanceValid(_target)
+            ? _target.GlobalPosition + Vector3.Up * 0.85f
+            : origin + Vector3.Forward * 5f;
+        Vector3 aim = targetCenter - origin;
+        if (aim.LengthSquared() < 0.001f) aim = Vector3.Forward;
+        aim = aim.Normalized();
+        if (spreadRadians > 0f)
+            aim = aim.Rotated(Vector3.Up, (float)GD.RandRange(-spreadRadians, spreadRadians));
+        var proj = new BossHazardProjectile
+        {
+            Name = sprite == "Projectile_240" ? "PirateCannonball" : "PirateProjectile",
+            Velocity = aim * speed,
+            Damage = damage,
+            Radius = sprite == "Projectile_240" ? 0.42f : (sprite == "Projectile_82" ? 0.3f : 0.26f),
+            LifeSeconds = 4.5f,
+            TargetPlayer = Player,
+            BoltColor = sprite == "Projectile_240" ? new Color(0.45f, 0.45f, 0.48f) : new Color(1f, 0.62f, 0.28f),
+            SpriteName = sprite,
+            SpriteFrames = sprite == "Projectile_82" ? 4 : 1,
+            SpritePixelWorldSize = sprite switch
+            {
+                "Projectile_82" => 0.045f,
+                "Projectile_180" => 0.06f,
+                "Projectile_240" => 0.06f,
+                _ => 0.05f,
+            },
+            SpriteFps = 12f,
+            DisableTerrainCollision = true,
+        };
+        proj.AddToGroup("pirate_projectile");
+        main.AddChild(proj);
+        proj.GlobalPosition = origin;
+        main.Network?.TrackHostBossProjectile(proj);
+        AttackCount++;
+    }
+
+    /// <summary>Test/showcase helper: fire the normal projectile immediately.</summary>
+    public void ForceAttackNowForTest()
+    {
+        if (string.IsNullOrEmpty(Data.Projectile) || ShotDamage <= 0) return;
+        FireProjectile(Data.Projectile, ShotDamage, NpcId == 215 ? 24f : 18f, 0f);
+    }
+
+    /// <summary>Test/showcase helper: Pirate Captain heavy cannonball (Projectile 240).</summary>
+    public void ForceHeavyAttackNowForTest()
+    {
+        if (NpcId != 216 || HeavyShotDamage <= 0) return;
+        FireProjectile("Projectile_240", HeavyShotDamage, 26f, 0f);
+    }
+
+    public override void OnDeath()
+    {
+        var main = GetTree()?.CurrentScene as Main;
+        var events = main?.WorldEvents;
+        events?.NotifyPirateEnemyKilled(NpcId);
+        if (NpcId == 216 && main != null && main.Network?.IsClient != true)
+        {
+            // Vanilla DoDeathEvents case 216: SpawnBoss(x, y, 662, target) — Pirate's Curse.
+            Spawn(main, 662, GlobalPosition + Vector3.Up * 0.2f);
+        }
+        if (main?.SpawnManager != null && main.Network?.IsClient != true)
+        {
+            int NextRoll(int max) => max <= 1 ? 0 : GD.RandRange(0, max - 1);
+            var drops = PirateDropCatalog.RollEnemyDrops(NpcId, NextRoll);
+            foreach (var drop in drops)
+                main.SpawnManager.SpawnDroppedItem(drop.ItemId, drop.Amount, GlobalPosition + Vector3.Up * 0.4f);
+        }
+        base.OnDeath();
+    }
+}

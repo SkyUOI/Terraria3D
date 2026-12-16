@@ -36,6 +36,8 @@
 				"InvasionDefeated": "{0}已被击败！",
 				"MartianInvasionStarted": "火星人要入侵了！",
 				"MartianInvasionDefeated": "火星人已被打败！",
+				"PirateInvasionStarted": "海盗来了！",
+				"PirateInvasionDefeated": "海盗已被打败！",
 				"Invasion": {
 					"GoblinArmy": "哥布林军队",
 					"OldOnesArmy": "撒旦军队"

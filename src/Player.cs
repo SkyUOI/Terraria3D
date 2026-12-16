@@ -223,6 +223,11 @@ public partial class Player : CharacterBody3D, IDamageable
             TryUseMoonEventSummon(selected);
             return;
         }
+        if (selected.ItemId == "PirateMap")
+        {
+            TryUsePirateMap(selected);
+            return;
+        }
 
         if (type.Category == ItemCategory.Weapon || type.Category == ItemCategory.Tool)
         {
@@ -2853,6 +2858,22 @@ public partial class Player : CharacterBody3D, IDamageable
         if (!night || blocked) return;
         string kind = selected.ItemId == "PumpkinMoonMedallion" ? "PumpkinMoon" : "FrostMoon";
         events.StartMoonEvent(kind);
+        Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+        SoundManager.PlayMagic();
+    }
+
+    /// <summary>
+    /// Vanilla item 1315 Pirate Map: consume the map to start the Pirate Invasion when no
+    /// other invasion or moon event is active (Player.cs use branch for sItem.type 1315).
+    /// </summary>
+    private void TryUsePirateMap(ItemStack selected)
+    {
+        var main = _main ?? GetTree()?.CurrentScene as Main;
+        var events = main?.WorldEvents;
+        if (main == null || events == null || selected.ItemId != "PirateMap") return;
+        if (main.Network?.IsClient == true) return;
+        if (!string.IsNullOrEmpty(events.ActiveInvasion) || events.MoonEventActive) return;
+        events.StartPirateInvasion();
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         SoundManager.PlayMagic();
     }

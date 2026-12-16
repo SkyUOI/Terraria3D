@@ -596,6 +596,23 @@ public partial class SpawnManager : Node3D
         return part;
     }
 
+    /// <summary>
+    /// Flying Dutchman cannon port (NPC 492): 2000 HP / 20 defense / 30 contact damage,
+    /// Expert life tweak 0.85, Master tweak 1.0, 9-frame NPC_492 sprite.
+    /// </summary>
+    public PirateShipCannon? SpawnPirateShipCannon(Boss owner, int index, Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        string diff = Main?.WorldDifficulty ?? "Classic";
+        int hp = BossPart.ScaleMaxHealth(2000, diff, 0.85f, 1.0f);
+        int contact = ScalePartDamage(30, 1f);
+        var cannon = CreateBossPart<PirateShipCannon>(owner, "PirateShipCannon",
+            $"PirateShipCannon_{index}", "PirateShipCannon",
+            "NPC_492", 9, 0.03125f, position, hp, 20, contact, 12f, 0.55f);
+        cannon.CannonIndex = index;
+        return cannon;
+    }
+
     public CultistClone? SpawnCultistClone(Boss owner, int slot, Vector3 position)
     {
         if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;

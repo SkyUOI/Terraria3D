@@ -182,7 +182,8 @@ public partial class Boss : Entity
 
     public const float MoonLordDeathDurationSeconds = 10f;
     public bool MoonLordDeathStarted => _moonLordDeathStarted;
-    public bool HideBossHealthBar => TypeId == "MoonLord" && _moonLordDeathStarted;
+    public bool HideBossHealthBar => (TypeId == "MoonLord" && _moonLordDeathStarted) ||
+        TypeId == "PirateShip"; // Vanilla Flying Dutchman (NPC 491) has no boss health bar.
     public int DisplayHealthMax
     {
         get
@@ -614,6 +615,8 @@ public partial class Boss : Entity
         base._Process(delta);
         if (TypeId == "Betsy" && !IsDead)
             UpdateBetsyWings();
+        if (TypeId == "PirateShip" && !IsDead)
+            UpdatePirateShipBillboard();
     }
 
     public override void _PhysicsProcess(double delta)
@@ -685,6 +688,10 @@ public partial class Boss : Entity
         if (TypeId == "MartianSaucer")
         {
             InitializeMartianSaucer();
+        }
+        if (TypeId == "PirateShip")
+        {
+            InitializePirateShip();
         }
         if (TypeId is "DarkMage" or "DarkMageT3" or "Ogre" or "OgreT3")
         {
@@ -1054,6 +1061,10 @@ public partial class Boss : Entity
         else if (TypeId == "MartianSaucer")
         {
             TickMartianSaucer(dt);
+        }
+        else if (TypeId == "PirateShip")
+        {
+            TickPirateShip(dt);
         }
         else if (IsMoonEventBoss)
         {
@@ -2027,6 +2038,11 @@ public partial class Boss : Entity
         {
             SpawnMartianSaucerDrops(main);
             main.WorldEvents?.NotifyMartianSaucerKilled(GlobalPosition);
+        }
+        if (main != null && TypeId == "PirateShip")
+        {
+            SpawnPirateShipDrops(main);
+            main.WorldEvents?.NotifyPirateShipKilled(GlobalPosition);
         }
         if (TypeId == "BrainOfCthulhu")
         {

@@ -245,6 +245,10 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
             }
         }
 
+        // Lucky Coin accessory: 1/5 chance on enemy death for 1-10 extra coins.
+        if (Player != null && GodotObject.IsInstanceValid(Player))
+            Player.TryDropLuckyCoin(GlobalPosition + Vector3.Up * 0.35f);
+
         // World events (Slime Rain / Goblin Invasion) listen to real enemy deaths.
         if (!IsInGroup("boss") && mainScene != null)
             mainScene.WorldEvents?.RecordEnemyKill(TypeId);

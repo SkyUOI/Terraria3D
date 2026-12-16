@@ -43,10 +43,19 @@ public partial class DroppedItem : RigidBody3D
     /// <summary>True once the spawn bounce delay elapsed and the item may be picked up.</summary>
     public bool CanBePickedUp => _canPickup;
 
+    /// <summary>Vanilla Item.coinGrabRange = 350 px added when the Gold Ring accessory is equipped.</summary>
+    public const float GoldRingCoinGrabRangeBonus = 350f * 0.03125f;
+
+    public static bool IsCoinItem(string? itemId) =>
+        itemId is "CopperCoin" or "SilverCoin" or "GoldCoin" or "PlatinumCoin";
+
     public override void _Ready()
     {
         AddToGroup("dropped_item");
         if (ItemId == "DD2EnergyCrystal") PickupRadius += 1.5f; // vanilla extra +50 px pickup range
+        if (IsCoinItem(ItemId) && Target != null && GodotObject.IsInstanceValid(Target) &&
+            Target.HasGoldRingEquipped)
+            PickupRadius += GoldRingCoinGrabRangeBonus;
         _visualMesh = DropVisual.Create(ItemId);
         AddChild(_visualMesh);
         DropVisual.Animate(_visualMesh, 0, 0.12f);

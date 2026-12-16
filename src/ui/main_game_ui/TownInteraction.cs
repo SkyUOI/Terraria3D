@@ -355,6 +355,9 @@ public partial class MainGameUi
                 int basePrice = TownNpcSystem.TavernkeepEterniaCrystalPrice(Player.MainScene);
                 price = Math.Max(1, (long)Math.Round(basePrice * (double)_shopPriceAdjustment));
             }
+            // Discount Card (item 854): 20% off shop buying prices (vanilla calcForBuying * 0.8).
+            if (Player?.HasDiscountCardEquipped == true)
+                price = Math.Max(1, (long)Math.Round(price * 0.8));
             return new(new ItemStack(id, 1), price, false, -1);
         }
         int buyback = BuybackIndexAtSlot(index);
@@ -373,7 +376,8 @@ public partial class MainGameUi
             _shopMoodFrame = frame;
             _priceMood.Texture = Frame("UI/NPCHappiness", 4, 1, frame);
         }
-        _priceRate.Text = $"{Math.Round(_shopPriceAdjustment * 100)}%";
+        float buyMultiplier = _shopPriceAdjustment * (Player?.HasDiscountCardEquipped == true ? 0.8f : 1f);
+        _priceRate.Text = $"{Math.Round(buyMultiplier * 100)}%";
     }
 
     private void RefreshShop()

@@ -179,7 +179,7 @@ public partial class Player : CharacterBody3D, IDamageable
             FireGrapplingHook();
             return;
         }
-        if (selected.ItemId is "SlimySaddle" or "QueenSlimeMountSaddle")
+        if (selected.ItemId is "SlimySaddle" or "QueenSlimeMountSaddle" or "PirateShipMountItem")
         {
             ToggleMount();
             return;
@@ -192,10 +192,12 @@ public partial class Player : CharacterBody3D, IDamageable
         float prefixSpeed = ItemPrefix.Get(selected.PrefixId)?.SpeedBonus ?? 0f;
         int baseDamage = Math.Max(1, Mathf.RoundToInt(type.Damage * prefixMult * (1f + Equipment.TotalDamageBonus)));
 
-        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar" or "RavenStaff")
+        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar" or "RavenStaff" or "PirateStaff")
         {
             if (selected.ItemId == "RavenStaff")
                 _useCooldown = Mathf.Max(_useCooldown, 0.45f);
+            else if (selected.ItemId == "PirateStaff")
+                _useCooldown = Mathf.Max(_useCooldown, 36f / 60f);
             SpawnPlayerMinion(selected.ItemId, ComputeSummonDamage(baseDamage));
             return;
         }
@@ -267,6 +269,10 @@ public partial class Player : CharacterBody3D, IDamageable
                 "MonkStaffT2" => 0.45f,
                 "DD2PhoenixBow" => 0.3f,
                 "BookStaff" => 0.05f,
+                // Pirate drops: vanilla useTime / 60.
+                "Cutlass" => 16f / 60f,
+                "CoinGun" => 8f / 60f,
+                "DeadCellsBarrelLauncher" => 40f / 60f,
                 // Moon event weapons: vanilla useTime / 60.
                 "CandyCornRifle" => 0.15f,
                 "JackOLanternLauncher" => 25f / 60f,
@@ -294,6 +300,18 @@ public partial class Player : CharacterBody3D, IDamageable
             if (selected.ItemId != null && IsMoonEventGun(selected.ItemId))
             {
                 if (TryFireMoonEventGun(selected.ItemId, baseDamage)) SoundManager.PlayBow();
+                return;
+            }
+            // Pirate drops: Coin Gun fires 158/159/160/161 from coins; Dead Cells Barrel
+            // Launcher fires Projectile 1023 bouncing explosive barrels.
+            if (selected.ItemId == "CoinGun")
+            {
+                if (TryFireCoinGun(baseDamage)) SoundManager.PlayBow();
+                return;
+            }
+            if (selected.ItemId == "DeadCellsBarrelLauncher")
+            {
+                if (TryFireBarrelLauncher(baseDamage)) SoundManager.Play("Item_14", -3f, 0.08f);
                 return;
             }
             // Ranged guns: SDMG consumes bullet ammo, Celebration Mk2 fires explosive rockets,
@@ -1630,6 +1648,7 @@ public partial class Player : CharacterBody3D, IDamageable
     }
 
     public long TotalCopperCoins => Inventory.GetTotalCopperValue();
+    public void SetCoinPurseCopper(long totalCopper) => Inventory.SetTotalCopperValue(totalCopper);
 
     public int SelectedSlot => Inventory.SelectedIndex;
     public void SelectHotbarSlot(int index) => Inventory.SelectedIndex = Math.Clamp(index, 0, Inventory.HotbarSize - 1);
@@ -1860,6 +1879,7 @@ public partial class Player : CharacterBody3D, IDamageable
             "EmpressBlade" => "Terraprisma",
             "Smolstar" => "EnchantedDagger",
             "RavenStaff" => "Raven",
+            "PirateStaff" => "Pirate",
             _ => "BabySlime",
         };
         var minion = new SummonMinion
@@ -3724,8 +3744,32 @@ public partial class Player : CharacterBody3D, IDamageable
 
         Vector3 velocity = Velocity;
         bool onFloor = IsOnFloor();
+        bool shipMount = SpecialEquip?.IsFlyingMount == true;
 
-        if (onFloor || inFluid)
+        if (shipMount)
+        {
+            // The Black Spot (vanilla mount 44): hover/flight mount with 320-tick flight
+            // budget, no fall damage and no extra double jumps while mounted.
+            _wasAirborne = false;
+            _canDoubleJump = false;
+            _fallStartY = GlobalPosition.Y;
+            bool jumpHeld = !_mainGameUi.BlocksMovement && Input.IsActionPressed("jump");
+            bool thrust = SpecialEquip!.UpdatePirateShipFlight(dt, onFloor, jumpHeld);
+            if (thrust)
+                velocity.Y = Mathf.MoveToward(velocity.Y, 5.2f, 32f * dt);
+            else if (SpecialEquip.PirateShipFlightTicks > 0f)
+            {
+                if (!onFloor)
+                    velocity.Y = Mathf.MoveToward(velocity.Y, -1.4f, 20f * dt);
+                else if (velocity.Y > 0f)
+                    velocity.Y = 0f;
+            }
+            else if (!onFloor)
+            {
+                velocity.Y += GetGravity().Y * dt;
+            }
+        }
+        else if (onFloor || inFluid)
         {
             // Classic Terraria fall damage (> 25 blocks = 12.5m fall distance; water negates fall damage)
             if (_wasAirborne && !inFluid)
@@ -3757,7 +3801,7 @@ public partial class Player : CharacterBody3D, IDamageable
         }
 
         // Handle Jump, Swimming & Cloud in a Bottle Double-Jump
-        if (!_mainGameUi.BlocksMovement && Input.IsActionJustPressed("jump"))
+        if (!shipMount && !_mainGameUi.BlocksMovement && Input.IsActionJustPressed("jump"))
         {
             if (inFluid)
             {
@@ -3785,7 +3829,7 @@ public partial class Player : CharacterBody3D, IDamageable
             FluidType.Water or FluidType.Lava => 0.68f,
             _ => 1.0f,
         };
-        float speed = EffectiveSpeed * fluidSpeedMult;
+        float speed = EffectiveSpeed * fluidSpeedMult * (shipMount ? 1.25f : 1f);
         if (direction != Vector3.Zero)
         {
             velocity.X = direction.X * speed;

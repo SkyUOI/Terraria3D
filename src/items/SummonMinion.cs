@@ -14,6 +14,7 @@ public partial class SummonMinion : Node3D
     public string MinionKind { get; set; } = "BabySlime";
     public int BaseDamage { get; set; } = 12;
     public int SlotIndex { get; set; }
+    public string ActiveSpriteName { get; private set; } = string.Empty;
 
     private float _attackCooldown;
     private float _orbitClock;
@@ -106,6 +107,33 @@ public partial class SummonMinion : Node3D
                     AnimationFps = 12f,
                     PixelWorldSize = 0.055f,
                     BottomOffsetY = -frames[0].Height * 0.055f * 0.5f,
+                    AlwaysAnimate = true,
+                });
+                return;
+            }
+        }
+        if (MinionKind == "Pirate")
+        {
+            // Vanilla Pirate Staff (item 2584) spawns one of Projectile 393/394/395, each a
+            // 52x630 sheet with 15 frames (52x42 per frame); rotate the three variants by slot.
+            string pirateSprite = $"Projectile_{393 + Mathf.PosMod(SlotIndex, 3)}";
+            var frames = Hd2dSprite.GetOrBuildSheet(pirateSprite, 15);
+            if (frames.Length > 0)
+            {
+                ActiveSpriteName = pirateSprite;
+                AddChild(new Hd2dSprite
+                {
+                    Name = "PirateMinionSprite",
+                    SpriteName = pirateSprite,
+                    TotalFrames = 15,
+                    SheetColumns = 1,
+                    SheetRows = 15,
+                    IdleFrame = 0,
+                    WalkStartFrame = 0,
+                    WalkFrameCount = 15,
+                    AnimationFps = 10f,
+                    PixelWorldSize = 0.035f,
+                    BottomOffsetY = -frames[0].Height * 0.035f * 0.5f,
                     AlwaysAnimate = true,
                 });
                 return;

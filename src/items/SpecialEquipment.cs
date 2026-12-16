@@ -1,6 +1,7 @@
 using System;
 using Godot;
 using Terraria3D.audio;
+using Terraria3D.entities;
 
 namespace Terraria3D.items;
 
@@ -23,8 +24,17 @@ public partial class SpecialEquipmentController : Node3D
     private MeshInstance3D _hookTipMesh = null!;
 
     // Mount state
+    public const float PirateShipFlightMaxTicks = 320f;
     public bool IsMounted { get; private set; }
+    public string ActiveMountKind { get; private set; } = "Slime";
+    public bool IsFlyingMount => IsMounted && ActiveMountKind == "PirateShip";
+    public float PirateShipFlightTicks { get; private set; } = PirateShipFlightMaxTicks;
+    public bool PirateShipThrusting { get; private set; }
+    public bool PirateShipMountVisible => _pirateShipMountSprite != null && _pirateShipMountSprite.Visible;
+    public string PirateShipMountSpriteName => _pirateShipMountSprite?.SpriteName ?? string.Empty;
+    public int PirateShipMountFrameCount => _pirateShipMountSprite?.TotalFrames ?? 0;
     private MeshInstance3D _slimeMountMesh = null!;
+    private Hd2dSprite? _pirateShipMountSprite;
 
     // Light Pet state
     private Node3D _lightPetNode = null!;
@@ -70,6 +80,26 @@ public partial class SpecialEquipmentController : Node3D
             },
         };
         AddChild(_slimeMountMesh);
+
+        // The Black Spot (MountID.PirateShip = 44): vanilla Extra_166 sheet, 10 frames
+        // (92x78 per frame, running frame delay 8 ticks -> 7.5 fps).
+        _pirateShipMountSprite = new Hd2dSprite
+        {
+            Name = "PirateShipMount",
+            SpriteName = "Extra_166",
+            TotalFrames = 10,
+            SheetColumns = 1,
+            SheetRows = 10,
+            IdleFrame = 0,
+            WalkStartFrame = 0,
+            WalkFrameCount = 10,
+            AnimationFps = 7.5f,
+            PixelWorldSize = 0.032f,
+            BottomOffsetY = -78f * 0.032f * 0.5f,
+            AlwaysAnimate = true,
+            Visible = false,
+        };
+        AddChild(_pirateShipMountSprite);
 
         // 3. Shadow Orb Light Pet
         _lightPetNode = new Node3D { Name = "ShadowOrbPet", Visible = false };
@@ -176,19 +206,85 @@ public partial class SpecialEquipmentController : Node3D
     public bool ToggleMount()
     {
         if (Player == null) return false;
-        bool pillion = HasItemOrEquip(Player.Equipment.Mount, "QueenSlimeMountSaddle");
-        bool slimy = HasItemOrEquip(Player.Equipment.Mount, "SlimySaddle");
-        if (!IsMounted && !slimy && !pillion) return false;
-        IsMounted = !IsMounted;
+        if (IsMounted)
+        {
+            IsMounted = false;
+            ActiveMountKind = string.Empty;
+            PirateShipThrusting = false;
+            ApplyMountVisuals();
+            SoundManager.Play("Menu_Close", -4f);
+            return false;
+        }
+        string kind = ResolveMountKind();
+        if (string.IsNullOrEmpty(kind)) return false;
+        ActiveMountKind = kind;
+        IsMounted = true;
+        if (kind == "PirateShip")
+            PirateShipFlightTicks = PirateShipFlightMaxTicks;
+        ApplyMountVisuals();
+        SoundManager.Play("Double_Jump", -4f);
+        return true;
+    }
+
+    private string ResolveMountKind()
+    {
+        if (Player == null) return string.Empty;
+        ItemStack selected = Player.Inventory.SelectedItem ?? ItemStack.Empty;
+        string selectedId = selected.IsEmpty ? string.Empty : selected.ItemId ?? string.Empty;
+        string mountSlotId = Player.Equipment.Mount.IsEmpty ? string.Empty : Player.Equipment.Mount.ItemId ?? string.Empty;
+
+        if (mountSlotId == "PirateShipMountItem" || selectedId == "PirateShipMountItem" ||
+            Player.Equipment.HasAccessory("PirateShipMountItem"))
+            return "PirateShip";
+        if (mountSlotId == "QueenSlimeMountSaddle" || selectedId == "QueenSlimeMountSaddle")
+            return "Pillion";
+        if (mountSlotId == "SlimySaddle" || selectedId == "SlimySaddle")
+            return "Slime";
+        if (Player.Inventory.HasItem("PirateShipMountItem", 1))
+            return "PirateShip";
+        if (Player.Inventory.HasItem("QueenSlimeMountSaddle", 1))
+            return "Pillion";
+        if (Player.Inventory.HasItem("SlimySaddle", 1))
+            return "Slime";
+        return string.Empty;
+    }
+
+    private void ApplyMountVisuals()
+    {
+        bool pirate = IsMounted && ActiveMountKind == "PirateShip";
         if (_slimeMountMesh.MaterialOverride is StandardMaterial3D material)
         {
-            material.AlbedoColor = pillion
+            material.AlbedoColor = ActiveMountKind == "Pillion"
                 ? new Color(0.88f, 0.58f, 0.97f, 0.78f)
                 : new Color(0.18f, 0.58f, 0.98f, 0.76f);
         }
-        _slimeMountMesh.Visible = IsMounted;
-        SoundManager.Play(IsMounted ? "Double_Jump" : "Menu_Close", -4f);
-        return IsMounted;
+        _slimeMountMesh.Visible = IsMounted && !pirate;
+        if (_pirateShipMountSprite != null)
+        {
+            _pirateShipMountSprite.Visible = pirate;
+            if (pirate && Player != null && GodotObject.IsInstanceValid(Player))
+                _pirateShipMountSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.95f;
+        }
+    }
+
+    /// <summary>
+    /// Mount 44 hover flight: 320-tick budget (refilled while standing on ground); holding
+    /// jump thrusts upward and consumes fuel. Returns true while upward thrust is applied.
+    /// </summary>
+    public bool UpdatePirateShipFlight(float dt, bool onFloor, bool jumpHeld)
+    {
+        if (!IsFlyingMount)
+        {
+            PirateShipThrusting = false;
+            return false;
+        }
+        if (onFloor)
+            PirateShipFlightTicks = PirateShipFlightMaxTicks;
+        bool thrust = jumpHeld && PirateShipFlightTicks > 0f;
+        if (thrust)
+            PirateShipFlightTicks = Mathf.Max(0f, PirateShipFlightTicks - dt * 60f);
+        PirateShipThrusting = thrust;
+        return thrust;
     }
 
     public override void _PhysicsProcess(double delta)
@@ -219,9 +315,19 @@ public partial class SpecialEquipmentController : Node3D
             }
         }
 
-        // 2. Update Slime Mount visual
+        // 2. Update Mount visual
         if (IsMounted)
-            _slimeMountMesh.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.72f;
+        {
+            if (ActiveMountKind == "PirateShip")
+            {
+                if (_pirateShipMountSprite != null)
+                    _pirateShipMountSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.95f;
+            }
+            else if (_slimeMountMesh != null)
+            {
+                _slimeMountMesh.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.72f;
+            }
+        }
 
         if (_radioOverlay != null)
             _radioOverlay.Visible = Player.Equipment.HasAccessory("DontStarveShaderItem");

@@ -48,10 +48,11 @@ other locales are loaded on demand by `GameSettings`.
 
 `GameSettings` selects a pack before child controls initialize. The language
 picker lists installed packs by native name. The same bitmap faces cover
-all twelve locales. Do not commit generated fonts, mappings or packs.
-When exporting with an explicit resource list, include all local
-`.translation` and imported `.fnt` resources because the loader selects
-them by path at runtime.
+all twelve locales. Do not commit local font extraction intermediates; baked
+`.translation` packs under `resources/locales/` are committed in Git (see
+`resources/locales/README.md`). When exporting with an explicit resource list,
+include all local `.translation` and imported `.fnt` resources because the
+loader selects them by path at runtime.
 
 ## Missing characters
 

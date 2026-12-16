@@ -34,7 +34,7 @@ Every change is judged by one standard: **can a vanilla Terraria player recogniz
   - UI input must never leak through to world actions (mining/attacking/placing).
   - Cursor-held items must never vanish or duplicate when inventory is full, on close, on scene change, or across save/load.
   - Every visible button must execute real behavior—no silent dead stubs.
-- **Strict i18n (zero hardcoded text):** All user-visible text must go through Godot `Tr()` / `TranslationServer` backed by the unified localization pipeline: edit project additions/overrides in `resources/locales/overrides/<locale>.json` (keep both `zh-Hans` and `en-US` in sync) and bake all 12 compressed `.translation` packs under `resources/locales/` with `specified_godot/bin/godot.linuxbsd.editor.x86_64.mono --headless --script scripts/bake_locales.gd`. Reuse vanilla Terraria translation keys first; replace legacy hardcoded strings in files you touch.
+- **Strict i18n (zero hardcoded text):** All user-visible text must go through Godot `Tr()` / `TranslationServer` backed by the unified localization pipeline (see `resources/locales/README.md`): edit project additions/overrides in `resources/locales/overrides/<locale>.json` (keep both `zh-Hans` and `en-US` in sync) and bake all 12 compressed `.translation` packs under `resources/locales/` with `specified_godot/bin/godot.linuxbsd.editor.x86_64.mono --headless --script scripts/bake_locales.gd`. Reuse vanilla Terraria translation keys first; replace legacy hardcoded strings in files you touch.
 
 ---
 

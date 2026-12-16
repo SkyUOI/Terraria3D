@@ -270,6 +270,8 @@ public sealed class WorldPersistence
 
             if (state.OldOnesArmy != null && main.WorldEvents != null)
                 main.WorldEvents.RestoreOldOnesArmySave(state.OldOnesArmy, main);
+            if (state.MoonEvent != null && main.WorldEvents != null)
+                main.WorldEvents.RestoreMoonEventSave(state.MoonEvent, main);
 
             if (state.NpcStates != null)
             {
@@ -358,6 +360,7 @@ public sealed class WorldPersistence
         };
 
         dto.OldOnesArmy = main.WorldEvents?.CaptureOldOnesArmySave();
+        dto.MoonEvent = main.WorldEvents?.CaptureMoonEventSave();
 
         foreach (var (pos, modelId) in _voxelEdits)
             dto.VoxelEdits.Add(new VoxelEditDto { X = pos.X, Y = pos.Y, Z = pos.Z, ModelId = modelId });
@@ -567,6 +570,7 @@ public sealed class WorldPersistence
         public List<NpcStateDto> NpcStates { get; set; } = new();
         public List<PortalDto> Portals { get; set; } = new();
         public OldOnesArmySaveData? OldOnesArmy { get; set; }
+        public MoonEventSaveData? MoonEvent { get; set; }
     }
 
     private sealed class PortalDto

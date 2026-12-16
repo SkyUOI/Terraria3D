@@ -586,7 +586,9 @@ public partial class MultiplayerManager : Node
         if (cycle == null || events == null) return;
         RpcId(peerId, "ClientWorldSnapshot", (float)cycle.Minutes, cycle.TimeFrozen,
             events.IsRaining, events.IsBloodMoon, events.IsSlimeRain, events.SlimeRainKills,
-            events.ActiveInvasion, events.InvasionProgress);
+            events.ActiveInvasion, events.InvasionProgress,
+            events.ActiveMoonEvent, events.MoonEventWave, events.MoonEventWaveKills,
+            events.MoonEventTotalPoints);
     }
 
     private void BroadcastWorldSnapshot()
@@ -597,16 +599,20 @@ public partial class MultiplayerManager : Node
         if (cycle == null || events == null) return;
         Rpc("ClientWorldSnapshot", (float)cycle.Minutes, cycle.TimeFrozen,
             events.IsRaining, events.IsBloodMoon, events.IsSlimeRain, events.SlimeRainKills,
-            events.ActiveInvasion, events.InvasionProgress);
+            events.ActiveInvasion, events.InvasionProgress,
+            events.ActiveMoonEvent, events.MoonEventWave, events.MoonEventWaveKills,
+            events.MoonEventTotalPoints);
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]
     public void ClientWorldSnapshot(float minutes, bool timeFrozen, bool raining, bool bloodMoon,
-        bool slimeRain, int slimeRainKills, string activeInvasion, int invasionProgress)
+        bool slimeRain, int slimeRainKills, string activeInvasion, int invasionProgress,
+        string activeMoonEvent, int moonEventWave, int moonEventKills, int moonEventTotalPoints)
     {
         if (IsHosting) return;
         MainScene?.WorldEvents?.ApplyNetworkSnapshot(minutes, timeFrozen, raining, bloodMoon,
-            slimeRain, slimeRainKills, activeInvasion ?? string.Empty, invasionProgress);
+            slimeRain, slimeRainKills, activeInvasion ?? string.Empty, invasionProgress,
+            activeMoonEvent ?? string.Empty, moonEventWave, moonEventKills, moonEventTotalPoints);
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]

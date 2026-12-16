@@ -199,17 +199,62 @@ func run_client_checks():
 	if not host_payload_final.contains("GoldHelmet") or not net.RemoteAvatarUsesHd2d(1):
 		return fail("Host equipment/appearance did not sync to client (payload=%s hd2d=%s)." % [host_payload_final, str(net.RemoteAvatarUsesHd2d(1))])
 
-	# Live host clock/weather snapshot update after join.
+	# Host-authoritative moon event snapshots: night Frost Moon wave 14 -> Pumpkin Moon.
+	deadline = Time.get_ticks_msec() + 8000
+	var frost_snapshot_ok := false
+	while Time.get_ticks_msec() < deadline:
+		var ev = current_scene.WorldEvents
+		if bool(ev.FrostMoonActive) and str(ev.ActiveMoonEvent) == "FrostMoon" and \
+				int(ev.MoonEventWave) == 14 and int(ev.MoonEventWaveRequired) == 675 and \
+				int(ev.MoonEventWaveKills) == 500 and int(ev.MoonEventTotalPoints) == 500 and \
+				current_scene.DayCycleNode.IsNight and not bool(ev.AutoWeatherEnabled):
+			frost_snapshot_ok = true
+			break
+		await create_timer(0.1).timeout
+	if not frost_snapshot_ok:
+		return fail("Client did not receive Frost Moon snapshot (active=%s wave=%d kills=%d total=%d req=%d night=%s)." % [
+			str(current_scene.WorldEvents.ActiveMoonEvent), int(current_scene.WorldEvents.MoonEventWave),
+			int(current_scene.WorldEvents.MoonEventWaveKills), int(current_scene.WorldEvents.MoonEventTotalPoints),
+			int(current_scene.WorldEvents.MoonEventWaveRequired), str(current_scene.DayCycleNode.IsNight)])
+	for _i in range(18):
+		await process_frame
+	var moon_ui = current_scene.get_node("MainGameUI")
+	var frost_title := str(TranslationServer.translate("Game.Bestiary_Invasions.FrostMoon"))
+	if not bool(moon_ui.InvasionProgressHudVisible) or str(moon_ui.InvasionProgressTitleText) != frost_title or \
+			not str(moon_ui.InvasionProgressWaveText).contains("14"):
+		return fail("Client Frost Moon HUD mismatch (visible=%s title='%s' wave='%s')." % [
+			str(moon_ui.InvasionProgressHudVisible), str(moon_ui.InvasionProgressTitleText),
+			str(moon_ui.InvasionProgressWaveText)])
+	deadline = Time.get_ticks_msec() + 8000
+	var pumpkin_snapshot_ok := false
+	while Time.get_ticks_msec() < deadline:
+		var ev2 = current_scene.WorldEvents
+		if bool(ev2.PumpkinMoonActive) and str(ev2.ActiveMoonEvent) == "PumpkinMoon" and \
+				int(ev2.MoonEventWave) == 10 and int(ev2.MoonEventWaveRequired) == 300 and \
+				int(ev2.MoonEventWaveKills) == 120 and int(ev2.MoonEventTotalPoints) == 120:
+			pumpkin_snapshot_ok = true
+			break
+		await create_timer(0.1).timeout
+	if not pumpkin_snapshot_ok:
+		return fail("Client did not receive updated Pumpkin Moon snapshot (active=%s wave=%d kills=%d total=%d)." % [
+			str(current_scene.WorldEvents.ActiveMoonEvent), int(current_scene.WorldEvents.MoonEventWave),
+			int(current_scene.WorldEvents.MoonEventWaveKills), int(current_scene.WorldEvents.MoonEventTotalPoints)])
+
+	# Live host clock/weather snapshot update after join (also clears the moon event).
 	deadline = Time.get_ticks_msec() + 6000
 	var live_world_ok := false
 	while Time.get_ticks_msec() < deadline:
-		if abs(current_scene.DayCycleNode.Minutes - 900.0) <= 25.0 and not current_scene.WorldEvents.IsRaining and not current_scene.DayCycleNode.RainActive:
+		if abs(current_scene.DayCycleNode.Minutes - 900.0) <= 25.0 and not current_scene.WorldEvents.IsRaining and not current_scene.DayCycleNode.RainActive and not bool(current_scene.WorldEvents.MoonEventActive):
 			live_world_ok = true
 			break
 		await create_timer(0.1).timeout
 	if not live_world_ok:
-		return fail("Live host clock/weather update did not arrive (minutes=%.1f raining=%s cycleRain=%s)." % [
-			current_scene.DayCycleNode.Minutes, str(current_scene.WorldEvents.IsRaining), str(current_scene.DayCycleNode.RainActive)])
+		return fail("Live host clock/weather update did not arrive (minutes=%.1f raining=%s cycleRain=%s moon=%s)." % [
+			current_scene.DayCycleNode.Minutes, str(current_scene.WorldEvents.IsRaining), str(current_scene.DayCycleNode.RainActive), str(current_scene.WorldEvents.MoonEventActive)])
+	for _i in range(18):
+		await process_frame
+	if bool(current_scene.get_node("MainGameUI").InvasionProgressHudVisible):
+		return fail("Moon event progress HUD stayed visible after host cleared the event.")
 
 	# Valid pickup after moving next to the drop; duplicate requests must only grant once.
 	var drop_pos: Vector3 = net.GetDropPosition(coin_drop_id)

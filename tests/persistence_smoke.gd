@@ -284,6 +284,20 @@ func save_phase():
 	saved["altar_ore_cell"] = vec_to_arr(current_scene.GetLastAltarOreCell(0))
 	await process_frame
 
+	# 9. Mid-event Frost Moon (COM-19) persists active type, wave progress and night time.
+	var moon_events = current_scene.WorldEvents
+	current_scene.DayCycleNode.TimeFrozen = true
+	current_scene.DayCycleNode.SetMinutes(1200.0)
+	moon_events.set_process(false)
+	moon_events.StartFrostMoon()
+	moon_events.SetMoonEventWaveForTest(14)
+	moon_events.AddMoonEventPointsForTest(500)
+	saved["moon_active"] = str(moon_events.ActiveMoonEvent)
+	saved["moon_wave"] = int(moon_events.MoonEventWave)
+	saved["moon_kills"] = int(moon_events.MoonEventWaveKills)
+	saved["moon_total"] = int(moon_events.MoonEventTotalPoints)
+	saved["moon_required"] = int(moon_events.MoonEventWaveRequired)
+
 	current_scene.SaveAllState()
 	var meta := FileAccess.open("user://persist_meta.json", FileAccess.WRITE)
 	meta.store_string(JSON.stringify(saved))
@@ -294,6 +308,7 @@ func save_phase():
 	quit(0)
 
 func verify_phase():
+	current_scene.WorldEvents.set_process(false)
 	# 1. Furniture restored
 	var found_furniture := {}
 	for node in get_nodes_in_group("placed_furniture"):
@@ -462,6 +477,30 @@ func verify_phase():
 		return fail("Saved Eternia Crystal health was not restored (hp=%d)." % int(resumed_crystal.Health.CurrentHealth))
 	if get_nodes_in_group("dd2_lane_portal").size() != 2:
 		return fail("Mid-event Old One's Army lane portals were not restored (count=%d)." % get_nodes_in_group("dd2_lane_portal").size())
+
+	# 7d. Mid-event Frost Moon encounter resumed across process restart.
+	var resumed_moon = current_scene.WorldEvents
+	if not bool(resumed_moon.FrostMoonActive) or str(resumed_moon.ActiveMoonEvent) != str(saved["moon_active"]):
+		return fail("Mid-event Frost Moon was not restored (active=%s frost=%s)." % [
+			str(resumed_moon.ActiveMoonEvent), str(resumed_moon.FrostMoonActive)])
+	if (int(resumed_moon.MoonEventWave) != int(saved["moon_wave"]) or
+			int(resumed_moon.MoonEventWaveKills) != int(saved["moon_kills"]) or
+			int(resumed_moon.MoonEventTotalPoints) != int(saved["moon_total"]) or
+			int(resumed_moon.MoonEventWaveRequired) != int(saved["moon_required"])):
+		return fail("Frost Moon wave state mismatch after reload (wave=%d kills=%d total=%d req=%d)." % [
+			int(resumed_moon.MoonEventWave), int(resumed_moon.MoonEventWaveKills),
+			int(resumed_moon.MoonEventTotalPoints), int(resumed_moon.MoonEventWaveRequired)])
+	if not current_scene.DayCycleNode.IsNight:
+		return fail("Saved moon event night time was not restored (minutes=%.1f)." % current_scene.DayCycleNode.Minutes)
+	for _i in range(18):
+		await process_frame
+	var moon_ui = current_scene.get_node("MainGameUI")
+	var frost_title := str(TranslationServer.translate("Game.Bestiary_Invasions.FrostMoon"))
+	if not bool(moon_ui.InvasionProgressHudVisible) or str(moon_ui.InvasionProgressTitleText) != frost_title:
+		return fail("Restored Frost Moon HUD title missing (visible=%s title='%s')." % [
+			str(moon_ui.InvasionProgressHudVisible), str(moon_ui.InvasionProgressTitleText)])
+	if not str(moon_ui.InvasionProgressWaveText).contains("14"):
+		return fail("Restored Frost Moon HUD wave text missing wave 14 ('%s')." % str(moon_ui.InvasionProgressWaveText))
 
 	# 8. Hardmode altar smash persistence: broken altar, ore tier and ore voxel edits.
 	if not current_scene.IsHardmode:

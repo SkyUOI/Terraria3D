@@ -181,6 +181,21 @@ func run_host():
 	if not client_payload.contains("IronHelmet") or not net.RemoteAvatarUsesHd2d(client_peer):
 		return fail("Client equipment/appearance did not sync to host (payload=%s hd2d=%s)." % [client_payload, str(net.RemoteAvatarUsesHd2d(client_peer))])
 
+	# Live host-authoritative moon event snapshots: night Frost Moon wave 14 -> Pumpkin Moon.
+	current_scene.DayCycleNode.SetMinutes(1200.0)
+	current_scene.DayCycleNode.TimeFrozen = true
+	var host_events = current_scene.WorldEvents
+	host_events.set_process(false)
+	host_events.StartFrostMoon()
+	host_events.SetMoonEventWaveForTest(14)
+	host_events.AddMoonEventPointsForTest(500)
+	await create_timer(1.8).timeout
+	host_events.StartPumpkinMoon()
+	host_events.SetMoonEventWaveForTest(10)
+	host_events.AddMoonEventPointsForTest(120)
+	await create_timer(1.8).timeout
+	host_events.ForceStopMoonEventForTest()
+
 	# Live host-authoritative clock/weather change after join.
 	current_scene.DayCycleNode.SetMinutes(900.0)
 	current_scene.DayCycleNode.TimeFrozen = true

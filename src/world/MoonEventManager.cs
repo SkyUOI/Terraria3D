@@ -145,6 +145,97 @@ public partial class WorldEventManager
 
     public void ForceStopMoonEventForTest() => StopMoonEvent(dawn: false);
 
+    /// <summary>Capture the active moon event for world_state.json persistence (null when inactive).</summary>
+    public MoonEventSaveData? CaptureMoonEventSave()
+    {
+        if (!MoonEventActive) return null;
+        return new MoonEventSaveData
+        {
+            Active = true,
+            EventId = ActiveMoonEvent,
+            Wave = MoonEventWave,
+            WaveKills = MoonEventWaveKills,
+            TotalPoints = MoonEventTotalPoints,
+            PointCarry = _moonEventPointCarry,
+            SpawnTimer = _moonSpawnTimer,
+            WaveAnnounced = _moonEventWaveAnnounced,
+            CycleMinutes = Cycle?.Minutes ?? -1.0,
+        };
+    }
+
+    /// <summary>Resume a saved moon event after WorldPersistence loads world_state.json.</summary>
+    public bool RestoreMoonEventSave(MoonEventSaveData? data, Main main)
+    {
+        if (data == null || !data.Active || main == null) return false;
+        if (data.EventId is not ("PumpkinMoon" or "FrostMoon")) return false;
+        MainScene ??= main;
+        if (Cycle != null && data.CycleMinutes >= 0.0)
+            Cycle.SetMinutes(data.CycleMinutes);
+        PumpkinMoonActive = data.EventId == "PumpkinMoon";
+        FrostMoonActive = data.EventId == "FrostMoon";
+        IsBloodMoon = false;
+        if (Cycle != null) Cycle.BloodMoonActive = false;
+        MoonEventWave = Mathf.Clamp(data.Wave, 1, MoonEventMaxWave);
+        MoonEventTotalPoints = Mathf.Max(0, data.TotalPoints);
+        MoonEventWaveKills = Mathf.Max(0, data.WaveKills);
+        if (MoonEventWave < MoonEventMaxWave)
+            MoonEventWaveKills = Mathf.Min(MoonEventWaveKills, Mathf.Max(0, MoonEventWaveRequired - 1));
+        _moonEventPointCarry = Mathf.Clamp(data.PointCarry, 0f, 0.999f);
+        _moonSpawnTimer = data.SpawnTimer > 0f ? Mathf.Clamp(data.SpawnTimer, 0.1f, 2.0f) : 0.5f;
+        _moonEventWaveAnnounced = Mathf.Clamp(
+            data.WaveAnnounced <= 0 ? MoonEventWave : data.WaveAnnounced, MoonEventWave, MoonEventMaxWave);
+        GD.Print($"[Event] Resumed {ActiveMoonEvent} wave {MoonEventWave} " +
+            $"({MoonEventWaveKills}/{MoonEventWaveRequired}, total {MoonEventTotalPoints})");
+        return true;
+    }
+
+    /// <summary>True when the active moon event would capture no save data.</summary>
+    public bool CaptureMoonEventSaveIsNullForTest() => CaptureMoonEventSave() == null;
+
+    /// <summary>
+    /// Regression helper: capture active state, stop/clear it, restore at saved time and
+    /// return whether restoration succeeded. State is clamped exactly like a real reload.
+    /// </summary>
+    public bool MoonEventSaveRoundTripForTest()
+    {
+        var data = CaptureMoonEventSave();
+        if (data == null || string.IsNullOrEmpty(data.EventId)) return false;
+        ForceStopMoonEventForTest();
+        if (CaptureMoonEventSave() != null) return false;
+        if (Cycle != null) Cycle.SetMinutes(600.0);
+        var main = MainScene ?? GetTree()?.CurrentScene as Main;
+        return main != null && RestoreMoonEventSave(data, main);
+    }
+
+    /// <summary>
+    /// Apply the host-authoritative moon event state to a multiplayer client. Clients never
+    /// advance waves or spawn event enemies locally; snapshots keep HUD and state in sync.
+    /// </summary>
+    public void ApplyMoonEventNetworkSnapshot(string activeMoonEvent, int wave, int waveKills, int totalPoints)
+    {
+        string active = activeMoonEvent ?? string.Empty;
+        if (active is not ("PumpkinMoon" or "FrostMoon"))
+        {
+            if (MoonEventActive)
+                CleanupMoonEventHostiles();
+            PumpkinMoonActive = false;
+            FrostMoonActive = false;
+            MoonEventWave = 0;
+            MoonEventWaveKills = 0;
+            MoonEventTotalPoints = 0;
+            _moonEventPointCarry = 0f;
+            _moonSpawnTimer = 0f;
+            return;
+        }
+        PumpkinMoonActive = active == "PumpkinMoon";
+        FrostMoonActive = active == "FrostMoon";
+        MoonEventWave = Mathf.Clamp(wave, 1, MoonEventMaxWave);
+        MoonEventWaveKills = Mathf.Max(0, waveKills);
+        MoonEventTotalPoints = Mathf.Max(0, totalPoints);
+        _moonEventPointCarry = 0f;
+        _moonSpawnTimer = 0f;
+    }
+
     private void AnnounceMoonEventStart()
     {
         string key = PumpkinMoonActive

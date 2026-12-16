@@ -133,7 +133,11 @@ public partial class WorldEventManager : Node3D
         bool slimeRain,
         int slimeRainKills,
         string activeInvasion,
-        int invasionProgress)
+        int invasionProgress,
+        string activeMoonEvent = "",
+        int moonEventWave = 0,
+        int moonEventKills = 0,
+        int moonEventTotalPoints = 0)
     {
         if (Cycle != null)
         {
@@ -150,6 +154,7 @@ public partial class WorldEventManager : Node3D
         SlimeRainKills = slimeRainKills;
         ActiveInvasion = string.IsNullOrEmpty(activeInvasion) ? string.Empty : activeInvasion;
         InvasionProgress = Mathf.Clamp(invasionProgress, 0, 100);
+        ApplyMoonEventNetworkSnapshot(activeMoonEvent, moonEventWave, moonEventKills, moonEventTotalPoints);
     }
 
     public void StartBloodMoon()

@@ -323,6 +323,10 @@
 					"Name": "Still Hungry",
 					"Description": "Defeat the Wall of Flesh."
 				},
+				"GAIN_TORCH_GODS_FAVOR": {
+					"Name": "Torch God",
+					"Description": "Invoked the wrath of the God of Torches, and survived long enough to earn its blessing."
+				},
 				"CHAMPION_OF_TERRARIA": {
 					"Name": "Champion of Terraria",
 					"Description": "Defeat the Moon Lord."

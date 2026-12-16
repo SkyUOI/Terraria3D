@@ -82,7 +82,7 @@ public class BuffManager
     /// active, the old one is replaced. If the same buff ID is already
     /// active, its duration is refreshed (or extended).
     /// </summary>
-    public void ApplyBuff(string buffId, float? customDuration = null)
+    public void ApplyBuff(string buffId, float? customDuration = null, bool log = true)
     {
         if (!BuffRegistry.Exists(buffId)) return;
 
@@ -100,12 +100,12 @@ public class BuffManager
         if (existing != null)
         {
             existing.RemainingTime = Mathf.Max(existing.RemainingTime, duration);
-            GD.Print($"[Buff] Refreshed {buffId} to {existing.RemainingTime}s");
+            if (log) GD.Print($"[Buff] Refreshed {buffId} to {existing.RemainingTime}s");
             return;
         }
 
         _buffs.Add(new ActiveBuff(buffId, duration));
-        GD.Print($"[Buff] Applied {buffId} for {duration}s");
+        if (log) GD.Print($"[Buff] Applied {buffId} for {duration}s");
     }
 
     /// <summary>Remove a buff by ID (e.g., right-click cancel, equipment unequip).</summary>

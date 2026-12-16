@@ -149,7 +149,7 @@ public sealed class WorldPersistence
             {
                 foreach (var t in state.Torches)
                 {
-                    var torch = new PlacedTorch { Position = new Vector3(t.X, t.Y, t.Z) };
+                    var torch = new PlacedTorch { Position = new Vector3(t.X, t.Y, t.Z), TorchStyle = t.Style };
                     torch.AddToGroup("placed_torch");
                     main.AddChild(torch);
                 }
@@ -385,7 +385,7 @@ public sealed class WorldPersistence
             foreach (var node in tree.GetNodesInGroup("placed_torch"))
             {
                 if (node is PlacedTorch t && GodotObject.IsInstanceValid(t))
-                    dto.Torches.Add(new Vec3Dto { X = t.Position.X, Y = t.Position.Y, Z = t.Position.Z });
+                    dto.Torches.Add(new Vec3Dto { X = t.Position.X, Y = t.Position.Y, Z = t.Position.Z, Style = t.TorchStyle });
             }
 
             foreach (var node in tree.GetNodesInGroup("placed_station"))
@@ -694,6 +694,7 @@ public sealed class WorldPersistence
         public float X { get; set; }
         public float Y { get; set; }
         public float Z { get; set; }
+        public int Style { get; set; }
     }
 
     private sealed class StationDto

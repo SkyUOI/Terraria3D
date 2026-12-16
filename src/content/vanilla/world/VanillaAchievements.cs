@@ -37,6 +37,11 @@ internal static class VanillaAchievements
             Category: AchievementCategory.Challenger,
             Description: "Defeat the Wall of Flesh."));
 
+        mod.AddAchievement("GAIN_TORCH_GODS_FAVOR", new AchievementData(
+            Name: "Torch God",
+            Category: AchievementCategory.Challenger,
+            Description: "Invoked the wrath of the God of Torches, and survived long enough to earn its blessing."));
+
         mod.AddAchievement("CHAMPION_OF_TERRARIA", new AchievementData(
             Name: "Champion of Terraria",
             Category: AchievementCategory.Challenger,

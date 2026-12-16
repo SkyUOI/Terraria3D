@@ -323,6 +323,10 @@
 					"Name": "仍然饥饿",
 					"Description": "击败血肉墙。"
 				},
+				"GAIN_TORCH_GODS_FAVOR": {
+					"Name": "火把神",
+					"Description": "引发了火把神的愤怒，并存活足够长时间来获得它的恩宠。"
+				},
 				"CHAMPION_OF_TERRARIA": {
 					"Name": "泰拉瑞亚斗士",
 					"Description": "击败月亮领主。"

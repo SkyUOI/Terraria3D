@@ -137,6 +137,9 @@ public partial class LightingSystem : Node
             if (node is not Node3D torch || !GodotObject.IsInstanceValid(torch)) continue;
             count++;
             Vector3 p = torch.GlobalPosition;
+            int state = 0;
+            if (torch is PlacedTorch placed)
+                state = (placed.IsLit ? 1 : 0) | (placed.TorchStyle << 1);
             unchecked
             {
                 hash ^= (ulong)Mathf.RoundToInt(p.X * 16f);
@@ -144,6 +147,8 @@ public partial class LightingSystem : Node
                 hash ^= (ulong)Mathf.RoundToInt(p.Y * 16f);
                 hash *= 1099511628211UL;
                 hash ^= (ulong)Mathf.RoundToInt(p.Z * 16f);
+                hash *= 1099511628211UL;
+                hash ^= (ulong)state;
                 hash *= 1099511628211UL;
             }
         }
@@ -308,11 +313,14 @@ public partial class LightingSystem : Node
             foreach (Node node in tree.GetNodesInGroup("placed_torch"))
             {
                 if (node is not Node3D torch || !GodotObject.IsInstanceValid(torch)) continue;
+                PlacedTorch? placed = torch as PlacedTorch;
+                if (placed != null && !placed.IsLit) continue;
                 Vector3 local = terrain.ToLocal(torch.GlobalPosition);
+                Color lightColor = placed != null ? placed.LightColor : TorchLightColor;
                 AddLocalEmitter(new Vector3I(
                     Mathf.FloorToInt(local.X + 0.01f),
                     Mathf.FloorToInt(local.Y + 0.05f),
-                    Mathf.FloorToInt(local.Z + 0.01f)), TorchLightColor);
+                    Mathf.FloorToInt(local.Z + 0.01f)), lightColor);
             }
         }
 

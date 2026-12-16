@@ -67,6 +67,7 @@ public partial class MainGameUi
         ["Slow"] = (32, "Slow"),
         ["Frozen"] = (47, "Frozen"),
         ["BrokenArmor"] = (36, "BrokenArmor"),
+        ["Blackout"] = (80, "Blackout"),
     };
 
     private Control _breathLayer = null!;

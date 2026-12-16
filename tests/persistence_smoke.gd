@@ -76,6 +76,14 @@ func save_phase():
 	var base := Vector3i((player.global_position / 0.5).floor())
 	saved["base"] = vec_to_arr(base)
 
+	# 0. Biome torch style persistence (Torch God's Favor Ice Torch style 9).
+	var style_torch = load("res://src/PlacedTorch.cs").new()
+	style_torch.TorchStyle = 9
+	current_scene.add_child(style_torch)
+	style_torch.global_position = player.global_position + Vector3(1.5, 1.0, 1.5)
+	style_torch.add_to_group("placed_torch")
+	saved["style_torch_pos"] = [style_torch.global_position.x, style_torch.global_position.y, style_torch.global_position.z]
+
 	# 1. Player-placed housing furniture
 	var furniture_ids := ["WoodenTable", "WoodenChair", "WoodenDoor"]
 	for i in range(furniture_ids.size()):
@@ -311,6 +319,17 @@ func save_phase():
 
 func verify_phase():
 	current_scene.WorldEvents.set_process(false)
+	# 0. Biome torch style restored
+	var st: Array = saved["style_torch_pos"]
+	var expected_style_torch := Vector3(float(st[0]), float(st[1]), float(st[2]))
+	var style_torch_ok := false
+	for node in get_nodes_in_group("placed_torch"):
+		if is_instance_valid(node) and int(node.TorchStyle) == 9 and bool(node.IsLit) and \
+				node.global_position.distance_to(expected_style_torch) < 0.05:
+			style_torch_ok = true
+			break
+	if not style_torch_ok:
+		return fail("Ice Torch style 9 was not restored after reload.")
 	# 1. Furniture restored
 	var found_furniture := {}
 	for node in get_nodes_in_group("placed_furniture"):

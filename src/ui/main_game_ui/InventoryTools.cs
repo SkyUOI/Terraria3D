@@ -18,8 +18,34 @@ public partial class MainGameUi
     private bool _showDistance;
     private TextureButton _swap = null!;
     private TextureButton _distance = null!;
+    private TextureButton _torchSwap = null!;
     private Label _entryDetails = null!;
     private TextureRect _entryFace = null!;
+
+    public bool TorchSwapButtonVisible => _torchSwap != null && _torchSwap.Visible;
+    public int TorchSwapButtonFrame { get; private set; }
+
+    /// <summary>Toggle vanilla builder toggle 11 (biome torch swapping) once Torch God's Favor is unlocked.</summary>
+    public bool ToggleBiomeTorchSwap()
+    {
+        if (Player == null || !Player.UnlockedBiomeTorches) return false;
+        Player.UsingBiomeTorches = !Player.UsingBiomeTorches;
+        Player.ResetHeldTorchStyleCache();
+        RefreshTorchSwapButton();
+        Sound("Menu_Tick");
+        return Player.UsingBiomeTorches;
+    }
+
+    private void RefreshTorchSwapButton()
+    {
+        if (_torchSwap == null || Player == null) return;
+        bool unlocked = Player.UnlockedBiomeTorches;
+        _torchSwap.Visible = unlocked;
+        int frame = Player.UsingBiomeTorches ? 1 : 0;
+        TorchSwapButtonFrame = frame;
+        _torchSwap.TextureNormal = Frame("Extra_211", 4, 1, frame);
+        _torchSwap.TextureHover = Frame("Extra_211", 4, 1, frame + 2);
+    }
 
     private void BuildInventoryTools()
     {
@@ -42,6 +68,14 @@ public partial class MainGameUi
         _distance.Size = new Vector2(15, 15);
         _distance.Modulate = Colors.Gray;
         Hint(_distance, () => Tr(_showDistance ? "Main.GameUI.RulerOn" : "Main.GameUI.RulerOff"));
+
+        // Vanilla builder toggle 11 (Extra_211 4x1 frames: off/on + hover off/on), shown only
+        // after consuming Torch God's Favor (item 5043).
+        _torchSwap = ImageAction(_expandedExtrasLayer, "TorchTypeSwapper", Frame("Extra_211", 4, 1, 0), 1, 92,
+            () => ToggleBiomeTorchSwap(), Frame("Extra_211", 4, 1, 2));
+        _torchSwap.Size = new Vector2(21, 20);
+        _torchSwap.Visible = false;
+        Hint(_torchSwap, () => Tr(Player.UsingBiomeTorches ? "Main.GameUI.TorchTypeSwapperOn" : "Main.GameUI.TorchTypeSwapperOff"));
         _ruler = Caption(_hudRoot, "RulerDistance", "", 0, 0, 17);
         _ruler.Visible = false;
 

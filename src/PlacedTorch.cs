@@ -4,12 +4,22 @@ using Terraria3D.items;
 namespace Terraria3D;
 
 /// <summary>
-/// A placed 3D Terraria Torch: renders the vanilla Item_8 pixel sprite as a billboard.
+/// A placed 3D Terraria Torch: renders the vanilla Item_8 (or biome torch) pixel sprite as a billboard.
 /// Its warm light is emitted into the voxel RGB light grid (see <see cref="world.LightingSystem"/>)
 /// instead of a per-torch OmniLight3D, removing the engine's per-room light count limit.
+/// Torch God minigame torches are temporarily extinguished via <see cref="SetLit"/>.
 /// </summary>
 public partial class PlacedTorch : Node3D
 {
+    /// <summary>Vanilla TorchID style index: 0 Torch, 7 Demon, 9 Ice, 13 Bone, 16 Desert, 18 Corrupt, 19 Crimson, 20 Hallowed, 21 Jungle, 22 Mushroom, 23 Shimmer.</summary>
+    [Export]
+    public int TorchStyle { get; set; }
+    public bool IsLit { get; private set; } = true;
+    public Color LightColor => TorchGodCatalog.StyleLightColor(TorchStyle);
+    public string IconItemId => TorchGodCatalog.StyleItemId(TorchStyle);
+
+    private StandardMaterial3D? _material;
+
     public override void _Ready()
     {
         base._Ready();
@@ -20,20 +30,48 @@ public partial class PlacedTorch : Node3D
             Position = new Vector3(0f, 0.28f, 0f),
             Mesh = new QuadMesh { Size = new Vector2(0.42f, 0.56f) },
         };
-        var tex = ItemArt.Icon("Torch");
-        if (tex != null)
+        var tex = ItemArt.Icon(IconItemId) ?? ItemArt.Icon("Torch");
+        _material = new StandardMaterial3D
         {
-            quad.MaterialOverride = new StandardMaterial3D
-            {
-                AlbedoTexture = tex,
-                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
-                Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
-                AlphaScissorThreshold = 0.5f,
-                BillboardMode = BaseMaterial3D.BillboardModeEnum.FixedY,
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                AlbedoColor = new Color(1f, 0.96f, 0.86f, 1f),
-            };
-        }
+            AlbedoTexture = tex,
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+            Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+            AlphaScissorThreshold = 0.5f,
+            BillboardMode = BaseMaterial3D.BillboardModeEnum.FixedY,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoColor = new Color(1f, 0.96f, 0.86f, 1f),
+        };
+        quad.MaterialOverride = _material;
         AddChild(quad);
+        ApplyLitVisual();
+    }
+
+    /// <summary>Extinguish or relight this torch (vanilla Torch God frameX += 66 / -= 66).</summary>
+    public void SetLit(bool lit)
+    {
+        IsLit = lit;
+        ApplyLitVisual();
+    }
+
+    public void SetTorchStyle(int style)
+    {
+        TorchStyle = style;
+        if (_material != null)
+        {
+            var tex = ItemArt.Icon(IconItemId) ?? ItemArt.Icon("Torch");
+            if (tex != null) _material.AlbedoTexture = tex;
+        }
+    }
+
+    private void ApplyLitVisual()
+    {
+        if (_material == null) return;
+        _material.AlbedoColor = IsLit
+            ? new Color(1f, 0.96f, 0.86f, 1f)
+            : new Color(0.22f, 0.23f, 0.28f, 0.72f);
+        _material.Transparency = IsLit
+            ? BaseMaterial3D.TransparencyEnum.AlphaScissor
+            : BaseMaterial3D.TransparencyEnum.Alpha;
+        _material.AlphaScissorThreshold = 0.5f;
     }
 }

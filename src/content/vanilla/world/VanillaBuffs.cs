@@ -94,6 +94,13 @@ internal static class VanillaBuffs
             DefaultDuration: 1800f,
             Cancelable: false));
 
+        // Vanilla buff 80 Blackout (refreshed for 2 ticks every tick during the Torch God minigame).
+        mod.AddBuff("Blackout", new BuffData(
+            Name: "Blackout",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 2f / 60f,
+            Cancelable: false));
+
         // Debuffs
         mod.AddBuff("Poisoned", new BuffData(
             Name: "Poisoned",

@@ -108,6 +108,7 @@ public partial class Main : Node3D
     public WallSystem Walls { get; private set; } = null!;
     public LightingSystem Lighting { get; private set; } = null!;
     public WorldEventManager WorldEvents { get; private set; } = null!;
+    public TorchGodEventManager TorchGod { get; private set; } = null!;
     public WiringSystem Wiring { get; private set; } = null!;
     public FishingSystem Fishing { get; private set; } = null!;
     public net.MultiplayerManager Network { get; private set; } = null!;
@@ -169,6 +170,8 @@ public partial class Main : Node3D
         AddChild(Lighting);
         WorldEvents = new WorldEventManager { Name = "WorldEventManager", MainScene = this, Cycle = _cycle };
         AddChild(WorldEvents);
+        TorchGod = new TorchGodEventManager { Name = "TorchGodEventManager", MainScene = this };
+        AddChild(TorchGod);
         Wiring = new WiringSystem { Name = "WiringSystem", MainScene = this };
         AddChild(Wiring);
         Fishing = new FishingSystem { Name = "FishingSystem" };

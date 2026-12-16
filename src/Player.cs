@@ -84,6 +84,8 @@ public partial class Player : CharacterBody3D, IDamageable
     private StandardMaterial3D? _heldItemMat;
     private OmniLight3D? _handTorchLight;
     private string _lastHeldItemId = string.Empty;
+    private int _cachedBiomeTorchStyle = -1;
+    private float _torchBiomeStyleTimer;
     private float _swingTimer;
     private float _swingDuration = SwingDuration;
     private const float SwingDuration = 0.22f;
@@ -151,6 +153,7 @@ public partial class Player : CharacterBody3D, IDamageable
     private void OnPlayerDeath()
     {
         GD.Print($"[Player] {PlayerName} died — respawning at world spawn");
+        _main?.TorchGod?.EndOngoingTorchGodEvent();
         Health = EffectiveMaxHealth;
         Mana = EffectiveMaxMana;
         _invincibilityTimer = InvincibilityTime * 2f;
@@ -226,6 +229,11 @@ public partial class Player : CharacterBody3D, IDamageable
         if (selected.ItemId == "PirateMap")
         {
             TryUsePirateMap(selected);
+            return;
+        }
+        if (selected.ItemId == "TorchGodsFavor")
+        {
+            TryUseTorchGodsFavor();
             return;
         }
 
@@ -1252,7 +1260,10 @@ public partial class Player : CharacterBody3D, IDamageable
             var tTool = _main.Terrain.GetVoxelTool();
             if (tTool == null || tTool.GetVoxel(voxelPos) != 0) return false;
             Vector3 torchWorld = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0.0f, 0.5f));
-            var torch = new PlacedTorch { Position = torchWorld };
+            int torchStyle = UnlockedBiomeTorches && UsingBiomeTorches
+                ? TorchGodCatalog.ResolveBiomeStyle(_main, torchWorld)
+                : TorchGodCatalog.StyleTorch;
+            var torch = new PlacedTorch { Position = torchWorld, TorchStyle = torchStyle };
             torch.AddToGroup("placed_torch");
             _main.AddChild(torch);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
@@ -1650,6 +1661,65 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool CraftItem(string resultItemId) => CraftingSystem.TryCraftById(Inventory, resultItemId);
 
     public void GiveItem(string itemId, int amount) => Inventory.AddItem(itemId, amount);
+
+    // ── Torch God's Favor (player .plr flags UnlockedBiomeTorches / UsingBiomeTorches) ──
+    public bool UnlockedBiomeTorches => Profile?.UnlockedBiomeTorches ?? false;
+    public bool UsingBiomeTorches
+    {
+        get => Profile?.UsingBiomeTorches ?? false;
+        set
+        {
+            if (Profile != null) Profile.UsingBiomeTorches = value;
+        }
+    }
+
+    /// <summary>
+    /// Vanilla ItemCheck_UseTorchGodsFavor (item 5043): consumes the favor once, unlocks the
+    /// biome torch swap toggle to the left of the inventory, enables it, unlocks the Torch God
+    /// achievement and refreshes held torch visuals.
+    /// </summary>
+    public bool IsAchievementUnlocked(string id) => achievements.AchievementManager.IsUnlocked(id);
+
+    /// <summary>Round-trip the additive .plr UnlockedBiomeTorches/UsingBiomeTorches fields through PlrFile.</summary>
+    public bool VerifyTorchGodSaveRoundTripForTest(string playerName)
+    {
+        var file = new PlrFile();
+        try
+        {
+            file.Save(playerName, this);
+            if (Profile != null)
+            {
+                Profile.UnlockedBiomeTorches = false;
+                Profile.UsingBiomeTorches = false;
+            }
+            file.Load(playerName, this);
+            return UnlockedBiomeTorches && UsingBiomeTorches;
+        }
+        finally
+        {
+            PlrFile.DeletePlayer(playerName);
+        }
+    }
+
+    public bool TryUseTorchGodsFavor()
+    {
+        if (UnlockedBiomeTorches || Profile == null) return false;
+        Profile.UnlockedBiomeTorches = true;
+        Profile.UsingBiomeTorches = true;
+        Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+        achievements.AchievementManager.Unlock("GAIN_TORCH_GODS_FAVOR");
+        ResetHeldTorchStyleCache();
+        _mainGameUi?.RefreshAllHud();
+        SoundManager.Play("Menu_Tick", -3f, 0.04f);
+        return true;
+    }
+
+    public void ResetHeldTorchStyleCache()
+    {
+        _lastHeldItemId = string.Empty;
+        _cachedBiomeTorchStyle = -1;
+        _torchBiomeStyleTimer = 0f;
+    }
 
     /// <summary>Empty every main inventory slot (used by tests and character reset flows).</summary>
     public void ClearMainInventory()
@@ -3125,10 +3195,30 @@ public partial class Player : CharacterBody3D, IDamageable
             ? selected.ItemId
             : string.Empty;
 
-        if (itemId != _lastHeldItemId)
+        // Vanilla BiomeTorchHoldStyle: after unlocking Torch God's Favor with the swap enabled,
+        // holding the normal Torch displays the biome torch item sprite (placing uses the same style).
+        string iconItemId = itemId;
+        if (itemId == "Torch" && UnlockedBiomeTorches && UsingBiomeTorches)
         {
-            _lastHeldItemId = itemId;
-            var tex = !string.IsNullOrEmpty(itemId) ? ItemArt.Icon(itemId) : null;
+            _torchBiomeStyleTimer -= delta;
+            if (_cachedBiomeTorchStyle < 0 || _torchBiomeStyleTimer <= 0f)
+            {
+                _cachedBiomeTorchStyle = TorchGodCatalog.ResolveBiomeStyle(_main, GlobalPosition);
+                _torchBiomeStyleTimer = 0.5f;
+            }
+            iconItemId = TorchGodCatalog.StyleItemId(_cachedBiomeTorchStyle);
+        }
+        else
+        {
+            _cachedBiomeTorchStyle = -1;
+            _torchBiomeStyleTimer = 0f;
+        }
+
+        string heldKey = itemId + "|" + iconItemId;
+        if (heldKey != _lastHeldItemId)
+        {
+            _lastHeldItemId = heldKey;
+            var tex = !string.IsNullOrEmpty(iconItemId) ? ItemArt.Icon(iconItemId) ?? ItemArt.Icon(itemId) : null;
             _heldItemMat.AlbedoTexture = tex;
             _heldItemMesh.Visible = !ThirdPersonView && tex != null;
             if (_handTorchLight != null)
@@ -3758,6 +3848,9 @@ public class PlrData(string name)
     public int Mana { get; set; } = 20;
     public int ManaMax { get; set; } = 20;
     public string Difficulty { get; set; } = "Classic";
+    // Vanilla Player save fields unlockedBiomeTorches / UsingBiomeTorches (Torch God's Favor).
+    public bool UnlockedBiomeTorches { get; set; }
+    public bool UsingBiomeTorches { get; set; }
     public bool IsFavorite { get; set; }
     public long PlayTimeSeconds { get; set; } = 0;
     public string CreatedAt { get; set; } = DateTime.Now.ToString("o");
@@ -3845,6 +3938,8 @@ public class PlrFile
             Version = 1,
             CreatedAt = player.Profile.CreatedAt,
             Difficulty = player.Profile.Difficulty,
+            UnlockedBiomeTorches = player.Profile.UnlockedBiomeTorches,
+            UsingBiomeTorches = player.Profile.UsingBiomeTorches,
             PlayTimeSeconds = player.Profile.PlayTimeSeconds + (long)player.SessionSeconds,
             HairStyle = player.Profile.HairStyle,
             HairColorHex = player.Profile.HairColorHex,

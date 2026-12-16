@@ -471,6 +471,7 @@ public partial class MainGameUi
             SizeIcon(_cursorIcon, 48);
             _cursorAmount.Text = _cursorItem.Amount > 1 ? _cursorItem.Amount.ToString() : "";
         }
+        RefreshTorchSwapButton();
         _lastOpenState = PlayerInventoryOpen;
         _lastStateHash = ComputeHudHash();
     }

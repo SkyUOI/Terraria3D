@@ -8971,6 +8971,7 @@ Main.Terraria3D.Status.SlimeRainStarted,史莱姆雨开始降落！
 Main.Terraria3D.Status.SlimeRainEnded,史莱姆雨结束了。
 Main.Terraria3D.Status.BossAwakened,{0}已经苏醒！
 Main.Terraria3D.Status.BossDefeated,{0}已被击败！
+Main.Terraria3D.Status.OldOnesArmyWave,撒旦军队 — 第 {0} 波（{1}/{2}）
 Main.Terraria3D.Status.InvasionStarted,{0}正在入侵！
 Main.Terraria3D.Status.InvasionDefeated,{0}已被击败！
 Main.Terraria3D.Status.Invasion.GoblinArmy,哥布林军队

@@ -291,6 +291,8 @@ public partial class MainGameUi
             "QueenSlime" => "NPCs.NPCName.QueenSlimeBoss",
             "Deerclops" => "NPCs.NPCName.Deerclops",
             "Betsy" => "NPCs.NPCName.DD2Betsy",
+            "DarkMage" => "NPCs.NPCName.DD2DarkMageT1",
+            "Ogre" => "NPCs.NPCName.DD2OgreT2",
             "SolarPillar" => "NPCs.NPCName.LunarTowerSolar",
             "VortexPillar" => "NPCs.NPCName.LunarTowerVortex",
             "NebulaPillar" => "NPCs.NPCName.LunarTowerNebula",

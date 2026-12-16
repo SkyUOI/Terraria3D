@@ -28,6 +28,7 @@
 				"SlimeRainEnded": "史莱姆雨结束了。",
 				"BossAwakened": "{0}已经苏醒！",
 				"BossDefeated": "{0}已被击败！",
+				"OldOnesArmyWave": "撒旦军队 — 第 {0} 波（{1}/{2}）",
 				"InvasionStarted": "{0}正在入侵！",
 				"InvasionDefeated": "{0}已被击败！",
 				"Invasion": {

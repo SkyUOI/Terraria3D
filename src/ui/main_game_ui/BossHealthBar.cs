@@ -98,6 +98,8 @@ public partial class BossHealthBar : Control
             "QueenSlime" => 38,
             "Deerclops" => 39,
             "Betsy" => 34,
+            "DarkMage" => 32,
+            "Ogre" => 33,
             "SolarPillar" => 27,
             "VortexPillar" => 28,
             "NebulaPillar" => 29,

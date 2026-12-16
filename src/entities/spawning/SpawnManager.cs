@@ -132,6 +132,22 @@ public partial class SpawnManager : Node3D
         };
     }
 
+    /// <summary>Spawn a dropped item stack at a world position (used by event rewards).</summary>
+    public DroppedItem? SpawnDroppedItem(string itemId, int amount, Vector3 worldPos)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null || DroppedItemScene == null ||
+            amount <= 0 || string.IsNullOrEmpty(itemId) || !ItemRegistry.Exists(itemId))
+            return null;
+        var item = DroppedItemScene.Instantiate<DroppedItem>();
+        item.ItemId = itemId;
+        item.Amount = amount;
+        item.Target = Player;
+        EntitiesContainer.AddChild(item);
+        item.GlobalPosition = worldPos;
+        Main?.Network?.TrackHostDrop(item);
+        return item;
+    }
+
     private Boss CreateProgrammaticBoss(string typeId, BossDefinition def)
     {
         var boss = new Boss { Name = typeId, TypeId = typeId };
@@ -184,6 +200,39 @@ public partial class SpawnManager : Node3D
         }
         model.AddChild(sprite);
         boss.MainSprite = sprite;
+
+        if (typeId == "DarkMage")
+        {
+            // NPC_564/565: 5 columns x 9 rows, column-major 45-frame sheet.
+            sprite.TotalFrames = 45;
+            sprite.SheetColumns = 5;
+            sprite.SheetRows = 9;
+            sprite.ColumnMajorFrames = true;
+            sprite.AlwaysAnimate = false;
+            sprite.WalkFrameCount = 0;
+            sprite.WalkStartFrame = 0;
+            sprite.IdleFrame = 0;
+            float frameHeight = 108f;
+            var raw = LocalAssets.RawImage(def.SpriteName);
+            if (raw != null) frameHeight = raw.GetHeight() / 9f;
+            sprite.BottomOffsetY = -frameHeight * def.PixelWorldSize * 0.5f;
+        }
+        if (typeId == "Ogre")
+        {
+            // NPC_576/577: 5 columns x 10 rows, column-major 50-frame sheet.
+            sprite.TotalFrames = 50;
+            sprite.SheetColumns = 5;
+            sprite.SheetRows = 10;
+            sprite.ColumnMajorFrames = true;
+            sprite.AlwaysAnimate = false;
+            sprite.WalkFrameCount = 0;
+            sprite.WalkStartFrame = 0;
+            sprite.IdleFrame = 0;
+            float frameHeight = 174f;
+            var raw = LocalAssets.RawImage(def.SpriteName);
+            if (raw != null) frameHeight = raw.GetHeight() / 10f;
+            sprite.BottomOffsetY = -frameHeight * def.PixelWorldSize * 0.5f;
+        }
 
         if (typeId == "TheDestroyer")
         {

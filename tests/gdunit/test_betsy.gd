@@ -107,7 +107,7 @@ func _place_crystal_stand(world: Node, player: CharacterBody3D) -> Node:
 					var solid_cell := Vector3i(base.x + dx, y, base.z + dz)
 					if world.GetVoxelModel(solid_cell) != 0:
 						var cell := Vector3i(solid_cell.x, y + 1, solid_cell.z)
-						if world.GetVoxelModel(cell) == 0 and player.PlaceSelectedBlockAt(cell):
+						if world.GetVoxelModel(cell) == 0 and bool(world.WorldEvents.IsOldOnesArmyArenaValid(cell)) and player.PlaceSelectedBlockAt(cell):
 							await get_tree().process_frame
 							for node in get_tree().get_nodes_in_group("placed_eternia_stand"):
 								if is_instance_valid(node) and node.VoxelPos == cell:
@@ -247,7 +247,7 @@ func test_eternia_crystal_requires_golem_and_starts_old_ones_army() -> void:
 	assert_int(get_tree().get_nodes_in_group("eternia_crystal").size()).is_equal(0)
 	assert_str(str(world.WorldEvents.ActiveInvasion)).is_equal("")
 
-	# Place the stand, then use the crystal with Golem NOT yet defeated.
+	# Place the stand, then use the crystal as a Tier 3 (Golem defeated) event.
 	player.ClearMainInventory()
 	var stand = await _place_crystal_stand(world, player)
 	assert_object(stand).override_failure_message(
@@ -255,13 +255,6 @@ func test_eternia_crystal_requires_golem_and_starts_old_ones_army() -> void:
 	player.ClearMainInventory()
 	player.GiveItem("DD2ElderCrystal", 2)
 	assert_bool(player.SelectItemById("DD2ElderCrystal")).is_true()
-	player.UseSelectedItem()
-	await get_tree().process_frame
-	assert_int(player.CountInventoryItem("DD2ElderCrystal")).override_failure_message(
-		"Eternia Crystal must not be consumed before Golem is defeated").is_equal(2)
-	assert_int(get_tree().get_nodes_in_group("boss").size()).is_equal(0)
-	assert_str(str(world.WorldEvents.ActiveInvasion)).is_equal("")
-
 	world.MarkBossDefeated("Golem")
 	player.UseSelectedItem()
 	await get_tree().process_frame

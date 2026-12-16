@@ -48,7 +48,7 @@ func _find_air_above_solid(world: Node, player: CharacterBody3D) -> Vector3i:
 					var solid_cell := Vector3i(base.x + dx, y, base.z + dz)
 					if world.GetVoxelModel(solid_cell) != 0:
 						var air_cell := Vector3i(solid_cell.x, y + 1, solid_cell.z)
-						if world.GetVoxelModel(air_cell) == 0:
+						if world.GetVoxelModel(air_cell) == 0 and bool(world.WorldEvents.IsOldOnesArmyArenaValid(air_cell)):
 							return air_cell
 	return base + Vector3i(3, 4, -3)
 
@@ -284,13 +284,6 @@ func test_old_ones_army_entry_requires_stand_crystal_and_victory() -> void:
 	player.ClearMainInventory()
 	player.GiveItem("DD2ElderCrystal", 2)
 	assert_bool(player.SelectItemById("DD2ElderCrystal")).is_true()
-	player.UseSelectedItem()
-	await get_tree().process_frame
-	assert_int(player.CountInventoryItem("DD2ElderCrystal")).override_failure_message(
-		"Crystal must not be consumed before Golem is defeated").is_equal(2)
-	assert_int(get_tree().get_nodes_in_group("eternia_crystal").size()).is_equal(0)
-	assert_int(get_tree().get_nodes_in_group("boss").size()).is_equal(0)
-
 	world.MarkBossDefeated("Golem")
 	player.UseSelectedItem()
 	await get_tree().process_frame

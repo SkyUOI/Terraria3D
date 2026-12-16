@@ -1284,12 +1284,17 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         if (_main == null || !IsInsideTree()) return false;
         if (Inventory.SelectedItem?.ItemId != "DD2ElderCrystal") return false;
-        if (!_main.IsBossDefeated("Golem")) return false;
         var events = _main.WorldEvents;
         if (events == null || !string.IsNullOrEmpty(events.ActiveInvasion)) return false;
         if (GetTree().GetNodesInGroup("eternia_crystal").Count > 0) return false;
         var stand = FindNearbyEterniaStand();
         if (stand == null) return false;
+        if (!events.IsOldOnesArmyArenaValid(stand.VoxelPos))
+        {
+            string warning = TranslationServer.Translate("Main.DungeonDefenders2.BartenderWarning").ToString();
+            _main.MainGameUi?.PushStatusMessage(warning, new Color("ffff00"));
+            return false;
+        }
 
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         var crystal = new EterniaCrystal
@@ -1300,7 +1305,8 @@ public partial class Player : CharacterBody3D, IDamageable
         _main.AddChild(crystal);
         crystal.GlobalPosition = stand.CrystalAnchor;
         events.StartInvasion("OldOnesArmy");
-        _main.SpawnManager?.SpawnBossNearPlayer("Betsy");
+        if (events.OldOnesArmyTier == 3)
+            _main.SpawnManager?.SpawnBossNearPlayer("Betsy");
         SoundManager.PlayMagic();
         return true;
     }

@@ -395,8 +395,8 @@ func verify_phase():
 			stand_ok = true
 	if not stand_ok:
 		return fail("Eternia Crystal Stand was not restored after reload.")
-	if not current_scene.IsDD2InvasionDefeated(3):
-		return fail("Old One's Army Tier 3 victory flag was not restored after reload.")
+	if not current_scene.IsDD2InvasionDefeated(1) or not current_scene.IsDD2InvasionDefeated(2) or not current_scene.IsDD2InvasionDefeated(3):
+		return fail("Old One's Army Tier 1/2/3 victory flags were not restored after reload.")
 
 	# 8. Hardmode altar smash persistence: broken altar, ore tier and ore voxel edits.
 	if not current_scene.IsHardmode:

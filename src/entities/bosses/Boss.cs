@@ -155,6 +155,13 @@ public partial class Boss : Entity
     private int _betsyWingFrame = -1;
     private readonly List<BetsyWyvern> _betsyWyverns = [];
 
+    // Old One's Army Tier 1 Dark Mage / Tier 2 Ogre event bosses.
+    private float _dd2BossClock;
+    private float _dd2BossCastTimer;
+    private int _dd2BossAttackIndex;
+    public int Dd2BossAttacks { get; private set; }
+    public int Dd2BossSummons { get; private set; }
+
     // Deerclops (NPC 668) vanilla AI_123 state machine state.
     private float _deerBaseDamage;
     private int _deerBaseDefense;
@@ -671,6 +678,17 @@ public partial class Boss : Entity
             UpdateBetsyWings();
             MainSprite?.ShowFrame(0);
         }
+        if (TypeId is "DarkMage" or "Ogre")
+        {
+            CollisionMask = 0;
+            CollisionLayer = 1;
+            _dd2BossClock = 0f;
+            _dd2BossCastTimer = 1.8f;
+            _dd2BossAttackIndex = 0;
+            Dd2BossAttacks = 0;
+            Dd2BossSummons = 0;
+            MainSprite?.ShowFrame(0);
+        }
         if (TypeId == "Deerclops")
         {
             // AI_123 is driven kinematically in 3D (collision stays enabled for hittability).
@@ -1024,6 +1042,10 @@ public partial class Boss : Entity
         else if (TypeId == "Betsy")
         {
             TickBetsy(dt);
+        }
+        else if (TypeId is "DarkMage" or "Ogre")
+        {
+            TickOldOnesArmyBoss(dt);
         }
         else if (TypeId == "BrainOfCthulhu")
         {
@@ -1971,6 +1993,8 @@ public partial class Boss : Entity
             _betsyWyverns.Clear();
             main.WorldEvents?.FinishInvasion("OldOnesArmy");
         }
+        if (main != null && TypeId is "DarkMage" or "Ogre")
+            main.WorldEvents?.NotifyOldOnesArmyBossKilled(TypeId);
         if (TypeId == "BrainOfCthulhu")
         {
             foreach (var creeper in _creepers)
@@ -2177,10 +2201,139 @@ public partial class Boss : Entity
             FixedDirection = kind == "FlameBreath" ? _betsyBreathDirection : velocity,
         };
         configure?.Invoke(projectile);
+        projectile.AddToGroup("dd2_projectile");
         main.AddChild(projectile);
         projectile.GlobalPosition = origin;
         main.Network?.TrackHostBossProjectile(projectile);
         return projectile;
+    }
+
+    private BossHazardProjectile? SpawnDd2Projectile(string name, string sprite, Vector3 origin, Vector3 velocity,
+        int damage, float lifeSeconds, float radius = 0.5f)
+    {
+        var main = MainScene;
+        if (main == null || main.Network?.IsClient == true) return null;
+        var projectile = new BossHazardProjectile
+        {
+            Name = name,
+            Damage = damage,
+            Radius = radius,
+            LifeSeconds = lifeSeconds,
+            TargetPlayer = Player,
+            Velocity = velocity,
+            BoltColor = new Color(0.7f, 0.35f, 1f),
+            SpriteName = sprite,
+            SpriteFrames = 1,
+            SpritePixelWorldSize = 0.04f,
+            DisableTerrainCollision = true,
+        };
+        projectile.AddToGroup("dd2_projectile");
+        main.AddChild(projectile);
+        projectile.GlobalPosition = origin;
+        main.Network?.TrackHostBossProjectile(projectile);
+        return projectile;
+    }
+
+    /// <summary>
+    /// Compact 3D adaptation of DD2 Dark Mage (AI_109 / NPC 563) and Ogre (AI_107 cases
+    /// 576-577): hover/chase, alternating Projectile 675 / 676 / 683 attacks and summoning
+    /// two DD2 Skeletons.
+    /// </summary>
+    private void TickOldOnesArmyBoss(float dt)
+    {
+        if (Player == null || !GodotObject.IsInstanceValid(Player) || Player.IsDead) return;
+        _dd2BossClock += dt;
+        Vector3 playerCenter = Player.GlobalPosition + Vector3.Up * 0.85f;
+        if (TypeId == "DarkMage")
+        {
+            Vector3 orbit = new(
+                Mathf.Sin(_dd2BossClock * 1.1f) * 4.6f,
+                3.2f + Mathf.Sin(_dd2BossClock * 1.7f) * 0.9f,
+                Mathf.Cos(_dd2BossClock * 1.1f) * 4.6f);
+            Vector3 target = Player.GlobalPosition + orbit;
+            GlobalPosition = GlobalPosition.Lerp(target, 1f - Mathf.Exp(-dt * 2.4f));
+            MainSprite?.ShowFrame((int)(_dd2BossClock * 6f) % 9);
+        }
+        else
+        {
+            Vector3 to = playerCenter - GlobalPosition;
+            Vector3 flat = new(to.X, 0f, to.Z);
+            float dist = flat.Length();
+            Vector3 dir = dist > 0.01f ? flat / dist : Vector3.Zero;
+            if (dist > 3.2f)
+                GlobalPosition += dir * (MoveSpeed * dt);
+            float targetY = Player.GlobalPosition.Y + 1.1f;
+            GlobalPosition = new Vector3(GlobalPosition.X,
+                Mathf.MoveToward(GlobalPosition.Y, targetY, 6f * dt), GlobalPosition.Z);
+            bool casting = _dd2BossCastTimer < 0.45f;
+            MainSprite?.ShowFrame(casting ? Mathf.Clamp(11 + (int)(_dd2BossClock * 9f) % 10, 11, 20)
+                : (int)(_dd2BossClock * 5f) % 10);
+        }
+
+        _dd2BossCastTimer -= dt;
+        if (_dd2BossCastTimer > 0f) return;
+        if (TypeId == "DarkMage")
+        {
+            _dd2BossCastTimer = 3.6f;
+            Vector3 origin = GlobalPosition + Vector3.Up * 0.4f;
+            Vector3 aim = playerCenter - origin;
+            if (aim.LengthSquared() > 0.001f) aim = aim.Normalized();
+            switch (_dd2BossAttackIndex++ % 3)
+            {
+                case 0:
+                    SpawnDd2Projectile("DarkMageBolt", "Projectile_675", origin,
+                        aim * 11f, BetsyHazardDamage(40), 4.5f, 0.4f);
+                    break;
+                case 1:
+                    var main = MainScene;
+                    if (main != null)
+                    {
+                        for (int i = 0; i < 2; i++)
+                        {
+                            Vector3 spawn = GlobalPosition + new Vector3(i == 0 ? -2.2f : 2.2f, -0.4f, 0f);
+                            if (OldOnesArmyEnemy.Spawn(main, 566, spawn) != null)
+                                Dd2BossSummons++;
+                        }
+                    }
+                    break;
+                default:
+                    for (int i = -1; i <= 1; i++)
+                    {
+                        Vector3 dir = aim.Rotated(Vector3.Up, i * 0.22f);
+                        SpawnDd2Projectile("DarkMageBolt", "Projectile_675", origin,
+                            dir * 11f, BetsyHazardDamage(40), 4.5f, 0.4f);
+                    }
+                    break;
+            }
+            Dd2BossAttacks++;
+        }
+        else
+        {
+            _dd2BossCastTimer = 3.8f;
+            Vector3 origin = GlobalPosition + Vector3.Up * 0.2f;
+            Vector3 aim = playerCenter - origin;
+            Vector3 flatAim = new(aim.X, 0f, aim.Z);
+            if (flatAim.LengthSquared() > 0.001f) flatAim = flatAim.Normalized();
+            switch (_dd2BossAttackIndex++ % 2)
+            {
+                case 0:
+                    for (int i = -1; i <= 1; i++)
+                    {
+                        Vector3 dir = flatAim.Rotated(Vector3.Up, i * 0.35f);
+                        var shock = SpawnDd2Projectile("OgreQuake", "Projectile_683",
+                            new Vector3(GlobalPosition.X, Player.GlobalPosition.Y + 0.4f, GlobalPosition.Z),
+                            dir * 10f, BetsyHazardDamage(60), 2.0f, 0.55f);
+                        if (shock != null) shock.Scale = new Vector3(2.0f, 1.2f, 2.0f);
+                    }
+                    break;
+                default:
+                    SpawnDd2Projectile("OgreRock", "Projectile_676", origin, aim.Normalized() * 11f,
+                        BetsyHazardDamage(40), 4.5f, 0.6f);
+                    break;
+            }
+            Dd2BossAttacks++;
+        }
+        Velocity = Vector3.Zero;
     }
 
     private void SpawnBetsyFireball()

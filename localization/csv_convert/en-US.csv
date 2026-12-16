@@ -9037,6 +9037,7 @@ Main.Terraria3D.Status.SlimeRainStarted,Slime is falling from the sky!
 Main.Terraria3D.Status.SlimeRainEnded,The Slime Rain has ended.
 Main.Terraria3D.Status.BossAwakened,{0} has awoken!
 Main.Terraria3D.Status.BossDefeated,{0} has been defeated!
+Main.Terraria3D.Status.OldOnesArmyWave,Old One's Army — Wave {0} ({1}/{2})
 Main.Terraria3D.Status.InvasionStarted,The {0} is invading!
 Main.Terraria3D.Status.InvasionDefeated,The {0} has been defeated!
 Main.Terraria3D.Status.Invasion.GoblinArmy,Goblin Army

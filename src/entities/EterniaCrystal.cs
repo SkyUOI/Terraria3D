@@ -11,7 +11,7 @@ namespace Terraria3D;
 /// NPC_548 sprite with vanilla-style orbiting afterimage glow; its destruction cancels
 /// the active Old One's Army event.
 /// </summary>
-public partial class EterniaCrystal : Node3D
+public partial class EterniaCrystal : Node3D, entities.IDamageable
 {
     public const float PixelWorldSize = 0.03125f;
     public const float SpriteWidthPx = 58f;
@@ -95,6 +95,11 @@ public partial class EterniaCrystal : Node3D
             ShadowEnabled = false,
         });
     }
+
+    public bool IsDead => Health != null && Health.IsDead;
+
+    public void TakeDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type) =>
+        Health?.TakeDamage(amount, type, knockbackDirection, knockbackForce);
 
     public void TakeDamage(int amount, Vector3 direction = default) =>
         Health?.TakeDamage(amount, DamageType.Contact, direction, 0f);

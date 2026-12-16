@@ -100,7 +100,7 @@ func find_air_above_solid(radius: int, center_offset: Vector3i) -> Vector3i:
 					var solid_cell := Vector3i(base.x + dx, y, base.z + dz)
 					if scene.GetVoxelModel(solid_cell) != 0:
 						var air_cell := Vector3i(solid_cell.x, y + 1, solid_cell.z)
-						if scene.GetVoxelModel(air_cell) == 0:
+						if scene.GetVoxelModel(air_cell) == 0 and bool(scene.WorldEvents.IsOldOnesArmyArenaValid(air_cell)):
 							return air_cell
 	return base + Vector3i(0, 2, 0)
 

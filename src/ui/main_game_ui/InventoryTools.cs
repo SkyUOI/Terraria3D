@@ -70,7 +70,7 @@ public partial class MainGameUi
         int entry = 0;
         foreach (var (key, data) in ModLoader.Content.Entities)
         {
-            string suffix = key switch { "Skeletron" => "SkeletronHead", "EyeOfCthulhu" => "EyeofCthulhu", "Tavernkeep" => "DD2Bartender", _ => key };
+            string suffix = key switch { "Skeletron" => "SkeletronHead", "EyeOfCthulhu" => "EyeofCthulhu", "Tavernkeep" => "DD2Bartender", "DarkMage" => "DD2DarkMageT1", "Ogre" => "DD2OgreT2", _ => key };
             string term = $"NPCs.NPCName.{suffix}";
             string customNameKey = $"Main.Terraria3D.NPCName.{key}";
             string name = Tr(term) == term ? (Tr(customNameKey) == customNameKey ? data.DisplayName : Tr(customNameKey)) : Tr(term);
@@ -112,6 +112,8 @@ public partial class MainGameUi
                 "QueenSlime" => LocalAssets.Image("NPC_Head_Boss_38"),
                 "Deerclops" => LocalAssets.Image("NPC_Head_Boss_39"),
                 "Betsy" => LocalAssets.Image("NPC_Head_Boss_34"),
+                "DarkMage" => LocalAssets.Image("NPC_Head_Boss_32"),
+                "Ogre" => LocalAssets.Image("NPC_Head_Boss_33"),
                 "Creeper" => Frame("NPC_267", 1, 1, 0),
                 _ => LocalAssets.Image("UI/Bestiary/Button_Filtering"),
             };

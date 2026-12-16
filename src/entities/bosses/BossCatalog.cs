@@ -244,6 +244,30 @@ public static class BossCatalog
             ],
             BagItem: "BossBagBetsy", RelicItem: "BetsyMasterTrophy", PetItem: "DD2BetsyPetItem"),
 
+        // Old One's Army Tier 1 Dark Mage (NPC 564): Classic 800 HP / 18 defense / 40 contact.
+        ["DarkMage"] = new BossDefinition(
+            "DarkMage", "NPC_564", 45, 0.028f, 1.1f, true,
+            BaseHealth: 800, Defense: 18, ContactDamage: 40, MoveSpeed: 4f,
+            ExpertLifeTweak: 1f, MasterLifeTweak: 1f, ExpertDamageTweak: 1f,
+            BossHeadIndex: 32,
+            Phases:
+            [
+                new BossPhase("Old One's Army - Dark Mage", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "", RelicItem: "", PetItem: ""),
+
+        // Old One's Army Tier 2 Ogre (NPC 576): Classic 5,000 HP / 34 defense / 70 contact.
+        ["Ogre"] = new BossDefinition(
+            "Ogre", "NPC_576", 50, 0.026f, 2.0f, true,
+            BaseHealth: 5000, Defense: 34, ContactDamage: 70, MoveSpeed: 3.2f,
+            ExpertLifeTweak: 1f, MasterLifeTweak: 1f, ExpertDamageTweak: 1f,
+            BossHeadIndex: 33,
+            Phases:
+            [
+                new BossPhase("Old One's Army - Ogre", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "", RelicItem: "", PetItem: ""),
+
         // Deerclops (NPC 668): Classic 7,000 HP / 10 defense / 20 contact damage.
         // Expert life x0.85, Master life x0.85 (ScaleStats_ByDifficulty_Tweaks); no damage tweak.
         ["Deerclops"] = new BossDefinition(

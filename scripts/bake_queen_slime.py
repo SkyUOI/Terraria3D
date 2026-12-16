@@ -26,7 +26,7 @@ PALETTE = {
     (33, 119, 0): (250, 196, 255),
     (39, 88, 0): (205, 120, 235),
 }
-# Keep re-baking (e.g. prepare_assets.sh run after an earlier bake) idempotent.
+# Keep re-baking idempotent when run repeatedly on an already-baked sheet.
 PALETTE.update({color: color for color in set(PALETTE.values())})
 
 

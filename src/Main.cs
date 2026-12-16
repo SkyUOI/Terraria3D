@@ -351,6 +351,15 @@ public partial class Main : Node3D
     public void MarkDD2InvasionDefeated(int tier) => Persistence.MarkDD2InvasionDefeated(tier);
     public bool IsDD2InvasionDefeated(int tier) => Persistence.IsDD2InvasionDefeated(tier);
 
+    /// <summary>Deterministic seeded Old One's Army boss drop roll for regression tests.</summary>
+    public string RollDd2BossDropsForTest(string typeId, string difficulty, int seed)
+    {
+        var rng = new Random(seed);
+        var drops = Dd2BossDropCatalog.RollDd2BossDrops(typeId, difficulty, max => rng.Next(max));
+        drops.Sort(StringComparer.Ordinal);
+        return string.Join(",", drops);
+    }
+
     /// <summary>Tavernkeep moves in after the Eater of Worlds or Brain of Cthulhu is defeated.</summary>
     public void TrySpawnTavernkeep()
     {

@@ -14,6 +14,12 @@ public class Equipment
     {
         int devRow = DeveloperArmorCatalog.ArmorRow(id);
         if (devRow >= 0) return devRow;
+        if (id is "ApprenticeHat" or "SquireGreatHelm" or "HuntressWig" or "MonkBrows" or
+            "ApprenticeAltHead" or "SquireAltHead" or "HuntressAltHead" or "MonkAltHead") return 0;
+        if (id is "ApprenticeRobe" or "SquirePlating" or "HuntressJerkin" or "MonkShirt" or
+            "ApprenticeAltShirt" or "SquireAltShirt" or "HuntressAltShirt" or "MonkAltShirt") return 1;
+        if (id is "ApprenticeTrousers" or "SquireGreaves" or "HuntressPants" or "MonkPants" or
+            "ApprenticeAltPants" or "SquireAltPants" or "HuntressAltPants" or "MonkAltPants") return 2;
         if (id is "Eyebrella" or "DizzyHat") return 0;
         return id.EndsWith("Helmet", StringComparison.OrdinalIgnoreCase) ? 0 :
             id.EndsWith("Breastplate", StringComparison.OrdinalIgnoreCase) ||
@@ -88,9 +94,20 @@ public class Equipment
     public int TotalRangedCritBonus => ComputeBonus(i => i.RangedCritBonus);
     public float TotalMagicDamageBonus => ComputeBonus(i => i.MagicDamageBonus);
     public int TotalMagicCritBonus => ComputeBonus(i => i.MagicCritBonus);
-    public float TotalSummonDamageBonus => ComputeBonus(i => i.SummonDamageBonus);
+    public float TotalMeleeDamageBonus => ComputeBonus(i => i.MeleeDamageBonus);
+    public int TotalMeleeCritBonus => ComputeBonus(i => i.MeleeCritBonus);
+    public float TotalMeleeSpeedBonus => ComputeBonus(i => i.MeleeSpeedBonus);
+    public float TotalLifeRegenBonus => ComputeBonus(i => i.LifeRegenBonus);
+
+    /// <summary>Vanilla dd2Accessory flag: any of the four Old One's Army accessories grants +1 sentry and +10% summon once.</summary>
+    public bool HasDd2Accessory =>
+        Accessories.Any(a => a != null && !a.IsEmpty && a.ItemId is
+            "ApprenticeScarf" or "SquireShield" or "HuntressBuckler" or "MonkBelt");
+
+    public float TotalSummonDamageBonus => ComputeBonus(i => i.SummonDamageBonus) + (HasDd2Accessory ? 0.10f : 0f);
     public int TotalMaxMinionsBonus => ComputeBonus(i => i.MaxMinionsBonus);
-    public int TotalMaxTurretsBonus => ComputeBonus(i => i.MaxTurretsBonus);
+    public int TotalMaxTurretsBonus => ComputeBonus(i => i.MaxTurretsBonus) +
+        (HasDd2Accessory ? 1 : 0) + (HasAnyDd2FullSet ? 1 : 0);
     public float TotalWhipRangeBonus => ComputeBonus(i => i.WhipRangeBonus);
     public float TotalManaCostReduction => ComputeBonus(i => i.ManaCostReduction);
     public float TotalAmmoSaveChance => ComputeBonus(i => i.AmmoSaveChance);
@@ -121,6 +138,25 @@ public class Equipment
 
     public bool HasVortexSet => HeadArmor?.ItemId == "VortexHelmet" &&
         BodyArmor?.ItemId == "VortexBreastplate" && LegsArmor?.ItemId == "VortexLeggings";
+
+    public bool HasApprenticeSet => HeadArmor?.ItemId == "ApprenticeHat" &&
+        BodyArmor?.ItemId == "ApprenticeRobe" && LegsArmor?.ItemId == "ApprenticeTrousers";
+    public bool HasSquireSet => HeadArmor?.ItemId == "SquireGreatHelm" &&
+        BodyArmor?.ItemId == "SquirePlating" && LegsArmor?.ItemId == "SquireGreaves";
+    public bool HasHuntressSet => HeadArmor?.ItemId == "HuntressWig" &&
+        BodyArmor?.ItemId == "HuntressJerkin" && LegsArmor?.ItemId == "HuntressPants";
+    public bool HasMonkSet => HeadArmor?.ItemId == "MonkBrows" &&
+        BodyArmor?.ItemId == "MonkShirt" && LegsArmor?.ItemId == "MonkPants";
+    public bool HasApprenticeAltSet => HeadArmor?.ItemId == "ApprenticeAltHead" &&
+        BodyArmor?.ItemId == "ApprenticeAltShirt" && LegsArmor?.ItemId == "ApprenticeAltPants";
+    public bool HasSquireAltSet => HeadArmor?.ItemId == "SquireAltHead" &&
+        BodyArmor?.ItemId == "SquireAltShirt" && LegsArmor?.ItemId == "SquireAltPants";
+    public bool HasHuntressAltSet => HeadArmor?.ItemId == "HuntressAltHead" &&
+        BodyArmor?.ItemId == "HuntressAltShirt" && LegsArmor?.ItemId == "HuntressAltPants";
+    public bool HasMonkAltSet => HeadArmor?.ItemId == "MonkAltHead" &&
+        BodyArmor?.ItemId == "MonkAltShirt" && LegsArmor?.ItemId == "MonkAltPants";
+    public bool HasAnyDd2FullSet => HasApprenticeSet || HasSquireSet || HasHuntressSet || HasMonkSet ||
+        HasApprenticeAltSet || HasSquireAltSet || HasHuntressAltSet || HasMonkAltSet;
     public bool HasNebulaSet => HeadArmor?.ItemId == "NebulaHelmet" &&
         BodyArmor?.ItemId == "NebulaBreastplate" && LegsArmor?.ItemId == "NebulaLeggings";
     public bool HasStardustSet => HeadArmor?.ItemId == "StardustHelmet" &&

@@ -222,9 +222,12 @@ func test_tavernkeep_unlock_sprites_dialog_and_shop_pricing() -> void:
 	assert_str(str(ui.ShopItemAt(3))).is_equal("DefendersForge")
 	assert_str(str(ui.ShopCurrencyAt(3))).is_equal("DefenderMedals")
 	assert_int(int(ui.ShopPriceAt(3))).is_equal(50)
-	assert_str(str(ui.ShopItemAt(4))).is_equal("DD2FlameburstTowerT1Popper")
-	assert_str(str(ui.ShopCurrencyAt(4))).is_equal("DefenderMedals")
-	assert_int(int(ui.ShopPriceAt(4))).is_equal(5)
+	# Vanilla 40-slot grid: slot 4 remains empty until hardmode + a mechanical boss;
+	# Tier 1 sentry towers sit in slots 10..13.
+	assert_str(str(ui.ShopItemAt(4))).is_equal("")
+	assert_str(str(ui.ShopItemAt(10))).is_equal("DD2FlameburstTowerT1Popper")
+	assert_str(str(ui.ShopCurrencyAt(10))).is_equal("DefenderMedals")
+	assert_int(int(ui.ShopPriceAt(10))).is_equal(5)
 	var mult: float = float(ui.CurrentShopPriceMultiplier)
 	assert_bool(not str(ui.CurrentShopHappinessReport).is_empty()).is_true()
 	assert_int(int(ui.ShopPriceAt(0))).override_failure_message(

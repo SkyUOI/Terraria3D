@@ -45,7 +45,11 @@ public record ItemType(
     float WhipRangeBonus = 0f,
     float ManaCostReduction = 0f,
     float AmmoSaveChance = 0f,
-    int CritBonus = 0
+    int CritBonus = 0,
+    float MeleeDamageBonus = 0f,
+    int MeleeCritBonus = 0,
+    float MeleeSpeedBonus = 0f,
+    float LifeRegenBonus = 0f
 );
 
 /// <summary>

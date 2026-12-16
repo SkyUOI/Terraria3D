@@ -98,6 +98,7 @@ public partial class Player : CharacterBody3D, IDamageable
     private bool _wasAirborne;
     private float _fallStartY;
     private float _hpRegenTimer;
+    private float _armorLifeRegenAccumulator;
     private float _manaRegenTimer;
 
     public bool IsDead => Health <= 0;
@@ -211,6 +212,11 @@ public partial class Player : CharacterBody3D, IDamageable
                 "DD2BetsyBow" => 0.5f,
                 "ApprenticeStaffT3" => 0.33f,
                 "MonkStaffT3" => 0.5f,
+                "DD2SquireDemonSword" => 0.33f,
+                "MonkStaffT1" => 0.5f,
+                "MonkStaffT2" => 0.45f,
+                "DD2PhoenixBow" => 0.3f,
+                "BookStaff" => 0.1f,
                 _ => 0.28f,
             };
             bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar";
@@ -320,7 +326,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 if (collider is not entities.npcs.Npc && collider is IDamageable target && target != this && !target.IsDead)
                 {
                     int damage = isWhip ? ComputeSummonDamage(baseDamage)
-                        : ComputeMeleeDamage(baseDamage, RollCritical(type.CritBonus));
+                        : ComputeMeleeDamage(baseDamage, RollCritical(type.CritBonus + MeleeCritChance));
                     Vector3 knockbackDir = (target.GlobalPosition - GlobalPosition).Normalized();
                     DamageType dmgKind = isWhip ? DamageType.Summon : DamageType.Melee;
 
@@ -1906,6 +1912,7 @@ public partial class Player : CharacterBody3D, IDamageable
             "SparkleGuitar" => ("Projectile_856", 1, 0.045f, 8f),
             "WeatherPain" => ("Projectile_969", 8, 0.03125f, 12f),
             "ApprenticeStaffT3" => ("Projectile_711", 1, 0.025f, 8f),
+            "BookStaff" => ("Projectile_712", 8, 0.025f, 12f),
             _ => ("", 1, 0.03f, 8f),
         };
         if (itemId == "ApprenticeStaffT3")
@@ -2190,10 +2197,21 @@ public partial class Player : CharacterBody3D, IDamageable
     public float MagicDamageMultiplier => 1f + Equipment.TotalMagicDamageBonus + NebulaDamageBonus;
     public int MagicCritChance => Equipment.TotalMagicCritBonus;
     public float SummonDamageMultiplier => 1f + Equipment.TotalSummonDamageBonus + NebulaDamageBonus;
-    public float MeleeDamageMultiplier => 1f + NebulaDamageBonus;
+    public float MeleeDamageMultiplier => 1f + Equipment.TotalMeleeDamageBonus + NebulaDamageBonus;
+    public int MeleeCritChance => Equipment.TotalMeleeCritBonus;
+    public float MeleeSpeedMultiplier => 1f + Equipment.TotalMeleeSpeedBonus;
+    public float LifeRegenBonus => Equipment.TotalLifeRegenBonus;
     public float ManaCostMultiplier => Mathf.Max(0.05f, 1f - Equipment.TotalManaCostReduction);
     public int MaxMinionCount => BaseMaxMinions + Equipment.TotalMaxMinionsBonus;
     public int MaxSentryCount => BaseMaxSentries + Equipment.TotalMaxTurretsBonus;
+    public bool HasApprenticeT2Set => Equipment.HasApprenticeSet || Equipment.HasApprenticeAltSet;
+    public bool HasApprenticeT3Set => Equipment.HasApprenticeAltSet;
+    public bool HasSquireT2Set => Equipment.HasSquireSet || Equipment.HasSquireAltSet;
+    public bool HasSquireT3Set => Equipment.HasSquireAltSet;
+    public bool HasHuntressT2Set => Equipment.HasHuntressSet || Equipment.HasHuntressAltSet;
+    public bool HasHuntressT3Set => Equipment.HasHuntressAltSet;
+    public bool HasMonkT2Set => Equipment.HasMonkSet || Equipment.HasMonkAltSet;
+    public bool HasMonkT3Set => Equipment.HasMonkAltSet;
     public int ActiveSentryCount
     {
         get
@@ -2278,6 +2296,7 @@ public partial class Player : CharacterBody3D, IDamageable
         // Vanilla Weather Pain: mana 30, shootSpeed 1, shoot 969 (armorPierce handled by MagicProjectile).
         "WeatherPain" => (30, new Color(0.72f, 0.78f, 0.9f), 15, 1f * 0.03125f * 60f),
         "ApprenticeStaffT3" => (14, new Color(0.95f, 0.72f, 0.25f), 1, 26.25f),
+        "BookStaff" => (20, new Color(0.85f, 0.78f, 0.45f), 2, 20.625f),
         _ => (-1, Colors.White, 0, 0f),
     };
 
@@ -2821,6 +2840,14 @@ public partial class Player : CharacterBody3D, IDamageable
         "Vortex" => Equipment.HasVortexSet,
         "Nebula" => Equipment.HasNebulaSet,
         "Stardust" => Equipment.HasStardustSet,
+        "Apprentice" => Equipment.HasApprenticeSet,
+        "Squire" => Equipment.HasSquireSet,
+        "Huntress" => Equipment.HasHuntressSet,
+        "Monk" => Equipment.HasMonkSet,
+        "ApprenticeAlt" => Equipment.HasApprenticeAltSet,
+        "SquireAlt" => Equipment.HasSquireAltSet,
+        "HuntressAlt" => Equipment.HasHuntressAltSet,
+        "MonkAlt" => Equipment.HasMonkAltSet,
         _ => false,
     };
 
@@ -2863,6 +2890,17 @@ public partial class Player : CharacterBody3D, IDamageable
                 {
                     _hpRegenTimer = 0f;
                     Health = Math.Min(EffectiveMaxHealth, Health + 1);
+                }
+            }
+            if (Health < EffectiveMaxHealth && Equipment.TotalLifeRegenBonus > 0f)
+            {
+                // Old One's Army armor lifeRegen stat: +1 HP per 2 lifeRegen points per second.
+                _armorLifeRegenAccumulator += dt * Equipment.TotalLifeRegenBonus * 0.5f;
+                int heal = (int)_armorLifeRegenAccumulator;
+                if (heal > 0)
+                {
+                    _armorLifeRegenAccumulator -= heal;
+                    Health = Math.Min(EffectiveMaxHealth, Health + heal);
                 }
             }
             if (Mana < EffectiveMaxMana)

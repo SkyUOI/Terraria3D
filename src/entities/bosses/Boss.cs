@@ -1994,7 +1994,10 @@ public partial class Boss : Entity
             main.WorldEvents?.NotifyOldOnesArmyBossKilled("Betsy");
         }
         if (main != null && TypeId is "DarkMage" or "DarkMageT3" or "Ogre" or "OgreT3")
+        {
+            SpawnDd2BossDrops(main);
             main.WorldEvents?.NotifyOldOnesArmyBossKilled(TypeId, GlobalPosition);
+        }
         if (TypeId == "BrainOfCthulhu")
         {
             foreach (var creeper in _creepers)
@@ -2037,6 +2040,19 @@ public partial class Boss : Entity
             main?.NotifyCelestialPillarDefeated(TypeId);
         }
         base.OnDeath();
+    }
+
+    /// <summary>
+    /// Old One's Army boss drops (vanilla ItemDropDatabase.RegisterDD2EventDrops /
+    /// RegisterBossTrophies): masks, trophies, four dd2 accessories, five weapons,
+    /// three pets, and T3 Master relics/pets. No Treasure Bags exist for T1/T2 bosses.
+    /// </summary>
+    private void SpawnDd2BossDrops(Main main)
+    {
+        int NextRoll(int max) => max <= 1 ? 0 : GD.RandRange(0, max - 1);
+        var drops = Dd2BossDropCatalog.RollDd2BossDrops(TypeId, main.WorldDifficulty ?? "Classic", NextRoll);
+        foreach (string itemId in drops)
+            SpawnItemDrop(itemId, 1, TypeId);
     }
 
     // ===== Betsy (NPC 551), vanilla 1.4.8.5 AI_110_Betsy (Old One's Army Tier 3) =====

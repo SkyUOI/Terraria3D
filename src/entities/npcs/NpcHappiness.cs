@@ -309,16 +309,6 @@ public static class TownNpcSystem
         "DD2FlameburstTowerT1Popper", "DD2BallistraTowerT1Popper", "DD2ExplosiveTrapT1Popper", "DD2LightningAuraT1Popper",
     ];
 
-    private static readonly string[] TavernkeepT2Stock =
-    [
-        "DD2FlameburstTowerT2Popper", "DD2BallistraTowerT2Popper", "DD2ExplosiveTrapT2Popper", "DD2LightningAuraT2Popper",
-    ];
-
-    private static readonly string[] TavernkeepT3Stock =
-    [
-        "DD2FlameburstTowerT3Popper", "DD2BallistraTowerT3Popper", "DD2ExplosiveTrapT3Popper", "DD2LightningAuraT3Popper",
-    ];
-
     public static bool HasShop(string typeId) => typeId is
         "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Tavernkeep";
 
@@ -333,17 +323,52 @@ public static class TownNpcSystem
         _ => Array.Empty<string>(),
     };
 
-    /// <summary>Vanilla Tavernkeep progression gates: T2 after hardmode + any mech boss, T3 after Golem.</summary>
+    /// <summary>
+    /// Vanilla ShopSellbackHelper / Chest shop case 21: the Tavernkeep's 40-slot grid
+    /// with fixed slot positions. Empty strings are empty shop slots.
+    /// </summary>
     public static List<string> BuildTavernkeepStock(Main? main)
     {
-        var stock = new List<string>(TavernkeepStock);
+        var stock = new List<string>(new string[40]);
+        for (int i = 0; i < stock.Count; i++) stock[i] = string.Empty;
+        void Put(int slot, string id) => stock[slot] = id;
         bool hardmode = main?.Persistence?.IsHardmode == true;
         bool anyMech = main != null && (main.IsBossDefeated("TheDestroyer") ||
             main.IsBossDefeated("TheTwins") || main.IsBossDefeated("SkeletronPrime"));
-        if (hardmode && anyMech)
-            stock.AddRange(TavernkeepT2Stock);
-        if (main != null && main.IsBossDefeated("Golem"))
-            stock.AddRange(TavernkeepT3Stock);
+        bool hasGolem = main != null && main.IsBossDefeated("Golem");
+        bool hasT2 = hasGolem || (hardmode && anyMech);
+
+        Put(0, "Ale");
+        Put(1, "DD2ElderCrystal");
+        Put(2, "DD2ElderCrystalStand");
+        Put(3, "DefendersForge");
+        Put(10, "DD2FlameburstTowerT1Popper");
+        Put(11, "DD2BallistraTowerT1Popper");
+        Put(12, "DD2ExplosiveTrapT1Popper");
+        Put(13, "DD2LightningAuraT1Popper");
+
+        if (hasT2)
+        {
+            Put(4, "SquireGreatHelm"); Put(5, "SquirePlating"); Put(6, "SquireGreaves");
+            Put(14, "ApprenticeHat"); Put(15, "ApprenticeRobe"); Put(16, "ApprenticeTrousers");
+            Put(24, "HuntressWig"); Put(25, "HuntressJerkin"); Put(26, "HuntressPants");
+            Put(34, "MonkBrows"); Put(35, "MonkShirt"); Put(36, "MonkPants");
+            Put(20, "DD2FlameburstTowerT2Popper");
+            Put(21, "DD2BallistraTowerT2Popper");
+            Put(22, "DD2ExplosiveTrapT2Popper");
+            Put(23, "DD2LightningAuraT2Popper");
+        }
+        if (hasGolem)
+        {
+            Put(7, "SquireAltHead"); Put(8, "SquireAltShirt"); Put(9, "SquireAltPants");
+            Put(17, "ApprenticeAltHead"); Put(18, "ApprenticeAltShirt"); Put(19, "ApprenticeAltPants");
+            Put(27, "HuntressAltHead"); Put(28, "HuntressAltShirt"); Put(29, "HuntressAltPants");
+            Put(37, "MonkAltHead"); Put(38, "MonkAltShirt"); Put(39, "MonkAltPants");
+            Put(30, "DD2FlameburstTowerT3Popper");
+            Put(31, "DD2BallistraTowerT3Popper");
+            Put(32, "DD2ExplosiveTrapT3Popper");
+            Put(33, "DD2LightningAuraT3Popper");
+        }
         return stock;
     }
 
@@ -354,6 +379,14 @@ public static class TownNpcSystem
         "DD2FlameburstTowerT1Popper" or "DD2BallistraTowerT1Popper" or "DD2ExplosiveTrapT1Popper" or "DD2LightningAuraT1Popper" => 5,
         "DD2FlameburstTowerT2Popper" or "DD2BallistraTowerT2Popper" or "DD2ExplosiveTrapT2Popper" or "DD2LightningAuraT2Popper" => 15,
         "DD2FlameburstTowerT3Popper" or "DD2BallistraTowerT3Popper" or "DD2ExplosiveTrapT3Popper" or "DD2LightningAuraT3Popper" => 60,
+        "SquireGreatHelm" or "SquirePlating" or "SquireGreaves" or
+        "ApprenticeHat" or "ApprenticeRobe" or "ApprenticeTrousers" or
+        "HuntressWig" or "HuntressJerkin" or "HuntressPants" or
+        "MonkBrows" or "MonkShirt" or "MonkPants" => 15,
+        "SquireAltHead" or "SquireAltShirt" or "SquireAltPants" or
+        "ApprenticeAltHead" or "ApprenticeAltShirt" or "ApprenticeAltPants" or
+        "HuntressAltHead" or "HuntressAltShirt" or "HuntressAltPants" or
+        "MonkAltHead" or "MonkAltShirt" or "MonkAltPants" => 50,
         _ => 0,
     };
 

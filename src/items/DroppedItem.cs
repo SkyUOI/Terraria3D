@@ -119,6 +119,12 @@ public partial class DroppedItem : RigidBody3D
     private void TryPickup()
     {
         if (Target == null || string.IsNullOrEmpty(ItemId)) return;
+        if (ItemId == "DD2EnergyCrystal" &&
+            (GetTree()?.CurrentScene as Main)?.WorldEvents?.ActiveInvasion != "OldOnesArmy")
+        {
+            QueueFree();
+            return;
+        }
 
         int leftover = Target.Inventory.AddItem(ItemId, Amount);
         if (leftover <= 0)

@@ -163,20 +163,22 @@ func test_tavernkeep_defender_medal_shop_and_defenders_forge() -> void:
 			"DD2ExplosiveTrapT1Popper", "DD2LightningAuraT1Popper",
 		]
 		for i in range(4):
-			assert_str(str(ui.ShopItemAt(4 + i))).is_equal(t1_ids[i])
-			assert_str(str(ui.ShopCurrencyAt(4 + i))).is_equal("DefenderMedals")
-			assert_int(int(ui.ShopPriceAt(4 + i))).is_equal(5)
+			assert_str(str(ui.ShopItemAt(10 + i))).is_equal(t1_ids[i])
+			assert_str(str(ui.ShopCurrencyAt(10 + i))).is_equal("DefenderMedals")
+			assert_int(int(ui.ShopPriceAt(10 + i))).is_equal(5)
+		assert_str(str(ui.ShopItemAt(4))).is_equal("")
+		assert_str(str(ui.ShopItemAt(14))).is_equal("")
 
 		# Defender Medal purchases do not touch coins, and fail when medals are short.
 		player.ClearMainInventory()
 		var coins_before: int = int(player.TotalCopperCoins)
 		player.GiveItem("DefenderMedal", 5)
-		assert_bool(bool(ui.TryBuyShopSlotIntoInventory(4))).override_failure_message(
+		assert_bool(bool(ui.TryBuyShopSlotIntoInventory(10))).override_failure_message(
 			"Buying a T1 tower with 5 medals should succeed").is_true()
 		assert_int(int(player.CountInventoryItem("DD2FlameburstTowerT1Popper"))).is_equal(1)
 		assert_int(int(player.CountInventoryItem("DefenderMedal"))).is_equal(0)
 		assert_int(int(player.TotalCopperCoins)).is_equal(coins_before)
-		assert_bool(bool(ui.TryBuyShopSlotIntoInventory(4))).override_failure_message(
+		assert_bool(bool(ui.TryBuyShopSlotIntoInventory(10))).override_failure_message(
 			"Buying a T1 tower with 0 medals must fail").is_false()
 		assert_int(int(player.CountInventoryItem("DD2FlameburstTowerT1Popper"))).is_equal(1)
 
@@ -190,24 +192,43 @@ func test_tavernkeep_defender_medal_shop_and_defenders_forge() -> void:
 		assert_int(int(player.CountInventoryItem("DefenderMedal"))).is_equal(0)
 	await _close_ui(ui)
 
-	# Hardmode + mechanical boss adds the four Tier 2 towers at 15 medals each.
+	# Hardmode + mechanical boss unlocks the four Tier 1 armor sets (15 medals)
+	# in slots 4-6/14-16/24-26/34-36 and Tier 2 towers in slots 20-23.
 	var progress = world.get_node_or_null("WorldProgress")
 	if progress != null:
 		progress.ApplyHardmodeNow()
 	world.MarkBossDefeated("TheDestroyer")
 	if await _open_tavernkeep_shop(ui, player) != null:
-		assert_int(int(ui.ShopStockCount)).is_equal(12)
-		assert_str(str(ui.ShopItemAt(8))).is_equal("DD2FlameburstTowerT2Popper")
-		assert_str(str(ui.ShopCurrencyAt(8))).is_equal("DefenderMedals")
-		assert_int(int(ui.ShopPriceAt(8))).is_equal(15)
+		assert_int(int(ui.ShopStockCount)).is_equal(24)
+		assert_str(str(ui.ShopItemAt(4))).is_equal("SquireGreatHelm")
+		assert_str(str(ui.ShopItemAt(14))).is_equal("ApprenticeHat")
+		assert_str(str(ui.ShopItemAt(24))).is_equal("HuntressWig")
+		assert_str(str(ui.ShopItemAt(34))).is_equal("MonkBrows")
+		assert_str(str(ui.ShopCurrencyAt(14))).is_equal("DefenderMedals")
+		assert_int(int(ui.ShopPriceAt(14))).is_equal(15)
+		assert_str(str(ui.ShopItemAt(20))).is_equal("DD2FlameburstTowerT2Popper")
+		assert_str(str(ui.ShopCurrencyAt(20))).is_equal("DefenderMedals")
+		assert_int(int(ui.ShopPriceAt(20))).is_equal(15)
+		# Buy an Apprentice's Hat with medals.
+		player.GiveItem("DefenderMedal", 15)
+		assert_bool(bool(ui.TryBuyShopSlotIntoInventory(14))).is_true()
+		assert_int(int(player.CountInventoryItem("ApprenticeHat"))).is_equal(1)
+		assert_int(int(player.CountInventoryItem("DefenderMedal"))).is_equal(0)
 		await _close_ui(ui)
-	# Golem adds the four Tier 3 towers at 60 medals each.
+	# Golem adds Tier 3 towers in slots 30-33 and Tier 3 armor sets in
+	# slots 7-9/17-19/27-29/37-39; all 40 slots are filled.
 	world.MarkBossDefeated("Golem")
 	if await _open_tavernkeep_shop(ui, player) != null:
-		assert_int(int(ui.ShopStockCount)).is_equal(16)
-		assert_str(str(ui.ShopItemAt(12))).is_equal("DD2FlameburstTowerT3Popper")
-		assert_str(str(ui.ShopCurrencyAt(12))).is_equal("DefenderMedals")
-		assert_int(int(ui.ShopPriceAt(12))).is_equal(60)
+		assert_int(int(ui.ShopStockCount)).is_equal(40)
+		assert_str(str(ui.ShopItemAt(7))).is_equal("SquireAltHead")
+		assert_str(str(ui.ShopItemAt(17))).is_equal("ApprenticeAltHead")
+		assert_str(str(ui.ShopItemAt(27))).is_equal("HuntressAltHead")
+		assert_str(str(ui.ShopItemAt(37))).is_equal("MonkAltHead")
+		assert_str(str(ui.ShopCurrencyAt(7))).is_equal("DefenderMedals")
+		assert_int(int(ui.ShopPriceAt(7))).is_equal(50)
+		assert_str(str(ui.ShopItemAt(30))).is_equal("DD2FlameburstTowerT3Popper")
+		assert_str(str(ui.ShopCurrencyAt(30))).is_equal("DefenderMedals")
+		assert_int(int(ui.ShopPriceAt(30))).is_equal(60)
 		await _close_ui(ui)
 
 	# Defender's Forge placement renders Tiles_463 and provides 40-slot storage.

@@ -319,6 +319,26 @@ func run() -> void:
 	make_camera(stand.global_position + Vector3(0.0, 0.0, 0.35), 3.0, 9.3, 64.0)
 	await shot("03_lightning_aura_trap_and_forge")
 
+	# 4. Tier-3 Valhalla Knight armor paper-doll on the player with T1/T2 weapon drops in hotbar.
+	player.ClearMainInventory()
+	for piece in ["SquireAltHead", "SquireAltShirt", "SquireAltPants"]:
+		player.GiveItem(piece, 1)
+		player.EquipSelectedArmor(piece)
+	for item_id in ["DD2SquireDemonSword", "BookStaff", "DD2PhoenixBow",
+			"MonkStaffT1", "MonkStaffT2", "DD2PetDragon", "DD2PetGhost",
+			"DD2PetGato", "BossMaskDarkMage", "BossMaskOgre"]:
+		player.GiveItem(item_id, 1)
+	player.SelectItemById("DD2SquireDemonSword")
+	player.RefreshAppearance()
+	player.PlayerModel.visible = true
+	player.global_position = stand.global_position + Vector3(1.75, 1.1, 2.15)
+	player.rotation = Vector3(0.0, 0.0, 0.0)
+	player.PlayerModel.rotation = Vector3(0.0, 0.0, 0.0)
+	make_camera(stand.global_position + Vector3(0.0, 0.0, 0.45), 2.35, 6.4, 58.0, 0.25)
+	for _i in range(8):
+		await process_frame
+	await shot("04_valhalla_knight_armor_and_weapons")
+
 	print("Old One's Army sentries showcase complete.")
 	scene.queue_free()
 	await create_timer(0.3).timeout

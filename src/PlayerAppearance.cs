@@ -150,6 +150,14 @@ public static class PlayerAppearance
             "VortexLeggings" => "Armor_Legs_110",
             "NebulaLeggings" => "Armor_Legs_111",
             "StardustLeggings" => "Armor_Legs_130",
+            "ApprenticeTrousers" => "Armor_Legs_144",
+            "SquireGreaves" => "Armor_Legs_145",
+            "HuntressPants" => "Armor_Legs_146",
+            "MonkPants" => "Armor_Legs_148",
+            "SquireAltPants" => "Armor_Legs_152",
+            "ApprenticeAltPants" => "Armor_Legs_153",
+            "HuntressAltPants" => "Armor_Legs_154",
+            "MonkAltPants" => "Armor_Legs_156",
             _ => DeveloperArmorCatalog.ArmorSprite(legsArmorId),
         };
         Color armorTint = dyeTint ?? Colors.White;
@@ -179,6 +187,14 @@ public static class PlayerAppearance
             "VortexBreastplate" => "Armor/Armor_175",
             "NebulaBreastplate" => "Armor/Armor_176",
             "StardustBreastplate" => "Armor/Armor_190",
+            "ApprenticeRobe" => "Armor/Armor_200",
+            "SquirePlating" => "Armor/Armor_201",
+            "HuntressJerkin" => "Armor/Armor_202",
+            "MonkShirt" => "Armor/Armor_203",
+            "SquireAltShirt" => "Armor/Armor_204",
+            "ApprenticeAltShirt" => "Armor/Armor_205",
+            "HuntressAltShirt" => "Armor/Armor_206",
+            "MonkAltShirt" => "Armor/Armor_207",
             _ => DeveloperArmorCatalog.ArmorSprite(bodyArmorId),
         };
         if (bodySprite != null)
@@ -208,6 +224,14 @@ public static class PlayerAppearance
             "VortexHelmet" => "Armor_Head_169",
             "NebulaHelmet" => "Armor_Head_170",
             "StardustHelmet" => "Armor_Head_189",
+            "ApprenticeHat" => "Armor_Head_203",
+            "SquireGreatHelm" => "Armor_Head_204",
+            "HuntressWig" => "Armor_Head_205",
+            "MonkBrows" => "Armor_Head_206",
+            "SquireAltHead" => "Armor_Head_210",
+            "ApprenticeAltHead" => "Armor_Head_211",
+            "HuntressAltHead" => "Armor_Head_212",
+            "MonkAltHead" => "Armor_Head_213",
             _ => DeveloperArmorCatalog.ArmorSprite(headArmorId),
         };
         if (headSprite != null)

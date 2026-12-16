@@ -180,9 +180,13 @@ public partial class Dd2SentryTower : Node3D
         EmissionEnergyMultiplier = 0.25f,
     };
 
-    private float BallistaShotDelay => 160f / 60f;
+    private float BallistaShotDelay => (OwnerPlayer?.HasSquireT2Set == true ? 100f : 160f) / 60f;
     private float FlameburstDelay => Spec.Tier == 1 ? 80f / 60f : Spec.Tier == 2 ? 70f / 60f : 60f / 60f;
-    private float FlameburstShotSpeed => (Spec.Tier == 1 ? 12f : Spec.Tier == 2 ? 15f : 18f) * PixelWorldSize * 60f;
+    private float FlameburstShotSpeed => (Spec.Tier == 1 ? 12f : Spec.Tier == 2 ? 15f : 18f) * PixelWorldSize * 60f *
+        (OwnerPlayer?.HasApprenticeT2Set == true ? 1.4f : 1f);
+    private float FlameburstRange => TargetingRange * (OwnerPlayer?.HasApprenticeT2Set == true ? 1.5f : 1f);
+    private float ExplosiveTrapCooldown => (OwnerPlayer?.HasHuntressT3Set == true ? 30f :
+        OwnerPlayer?.HasHuntressT2Set == true ? 60f : 90f) / 60f;
 
     public void PrimeForTest()
     {
@@ -238,7 +242,7 @@ public partial class Dd2SentryTower : Node3D
             ShowFrame(0);
             _cooldown -= dt;
             if (_cooldown > 0f) return;
-            var target = PlayerSentry.FindNearestHostile(this, OwnerPlayer, TargetingRange);
+            var target = PlayerSentry.FindNearestHostile(this, OwnerPlayer, FlameburstRange);
             if (target == null) return;
             _attacking = true;
             _attackElapsed = 0f;
@@ -268,7 +272,7 @@ public partial class Dd2SentryTower : Node3D
         if (main == null) return;
         var target = _attackTarget != null && GodotObject.IsInstanceValid(_attackTarget) && !_attackTarget.IsDead
             ? _attackTarget
-            : PlayerSentry.FindNearestHostile(this, OwnerPlayer, TargetingRange);
+            : PlayerSentry.FindNearestHostile(this, OwnerPlayer, FlameburstRange);
         if (target == null) return;
         Vector3 origin = GlobalPosition + Vector3.Up * 1.25f;
         Vector3 aim = target.GlobalPosition + Vector3.Up * 0.7f - origin;
@@ -404,7 +408,7 @@ public partial class Dd2SentryTower : Node3D
             }
         }
         if (!enemyInBox) return;
-        _cooldown = 90f / 60f;
+        _cooldown = ExplosiveTrapCooldown;
         var main = GetTree()?.CurrentScene as Main;
         if (main == null) return;
         var explosion = new Dd2SentryExplosion

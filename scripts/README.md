@@ -25,7 +25,7 @@ python specified_godot.py import
 - `bake_queen_slime.py`: Deterministically bakes Terraria's Queen Slime gel shader palette into `resources/images/NPC_657.png` (idempotent).
 - `prepare_music.sh`: Optional helper to transcode unpacked vanilla `.wav` tracks into `resources/music/*.ogg` via `ffmpeg`.
 - `bake_fonts.py` / `BakeFonts.cs`: Font baking utilities (see `FONTS.md`).
-- `terraria_translate_to_godot.py` / `bake_locales.gd`: Generates Godot CSV and `.translation` files from localization JSONs.
+- `bake_locales.gd`: Merges unmodified vanilla 1.4.8.5 JSONs from `vanilla-source/` with `resources/locales/overrides/<locale>.json` and writes compressed `.translation` packs for all 12 locales under `resources/locales/`.
 - `generate-atlas.py`: Block texture atlas generation helper.
 
 ## Development & Tooling

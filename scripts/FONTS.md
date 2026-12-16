@@ -31,19 +31,20 @@ also load a fresh bake directly before the first import.
 
 ## Language packs
 
-From the root, use the project Godot binary to generate the other ten packs.
+From the root, use the project Godot binary to bake all twelve language packs.
 
 ```bash
 specified_godot/bin/godot.linuxbsd.editor.x86_64.mono --headless --script scripts/bake_locales.gd
 ```
 
 The input is the local `vanilla-source/decompiled/Terraria/Localization/Content/`
-directory and the project English CSV key set. Rerun this step when either
-changes. English and Simplified Chinese continue to use the existing
-translations. German, Italian, French, Spanish, Russian, Brazilian Portuguese,
-Polish, Japanese, Korean and Traditional Chinese use compressed Godot
-translations under `resources/locales/`. Missing entries inherit the
-English project string. Only the selected extra pack stays registered.
+directory merged with `resources/locales/overrides/<locale>.json`. Rerun this
+step whenever an override or vanilla localization file changes. All twelve
+locales (`en-US`, `zh-Hans`, `de-DE`, `it-IT`, `fr-FR`, `es-ES`, `ru-RU`,
+`pt-BR`, `pl-PL`, `ja-JP`, `ko-KR`, `zh-Hant`) are emitted as compressed Godot
+`.translation` resources under `resources/locales/`. Missing entries inherit the
+English project string. `en-US` and `zh-Hans` are preloaded via `project.godot`;
+other locales are loaded on demand by `GameSettings`.
 
 `GameSettings` selects a pack before child controls initialize. The language
 picker lists installed packs by native name. The same bitmap faces cover

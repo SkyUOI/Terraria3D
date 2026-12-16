@@ -45,8 +45,14 @@ public static class GameSettings
     ];
 
     private static string LocalePath(string code) => $"res://resources/locales/{code}.translation";
-    public static bool Available(string code) => code is "en-US" or "zh-Hans" || ResourceLoader.Exists(LocalePath(code));
+    public static bool Available(string code) => ResourceLoader.Exists(LocalePath(code));
     private static Translation? _activePack;
+
+    private static bool IsPreloaded(string path)
+    {
+        var preloaded = ProjectSettings.GetSetting("internationalization/locale/translations").AsStringArray();
+        return System.Array.Exists(preloaded, p => p == path);
+    }
 
     public static void ApplyLanguage()
     {
@@ -58,7 +64,7 @@ public static class GameSettings
             TranslationServer.RemoveTranslation(_activePack);
             _activePack = null;
         }
-        if (Language is not ("en-US" or "zh-Hans") && _activePack == null)
+        if (!IsPreloaded(path) && _activePack == null)
         {
             _activePack = GD.Load<Translation>(path);
             if (_activePack != null) TranslationServer.AddTranslation(_activePack);

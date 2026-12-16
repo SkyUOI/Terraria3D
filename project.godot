@@ -168,7 +168,7 @@ escape={
 
 [internationalization]
 
-locale/translations=PackedStringArray("res://localization/csv_convert/zh-Hans.zh_Hans.translation", "res://localization/csv_convert/en-US.en_US.translation")
+locale/translations=PackedStringArray("res://resources/locales/zh-Hans.translation", "res://resources/locales/en-US.translation")
 
 [physics]
 

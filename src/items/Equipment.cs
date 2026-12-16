@@ -21,6 +21,9 @@ public class Equipment
         if (id is "ApprenticeTrousers" or "SquireGreaves" or "HuntressPants" or "MonkPants" or
             "ApprenticeAltPants" or "SquireAltPants" or "HuntressAltPants" or "MonkAltPants") return 2;
         if (id is "Eyebrella" or "DizzyHat") return 0;
+        if (id is "ScarecrowHat" or "ElfHat" or "JackOLanternMask") return 0;
+        if (id is "ScarecrowShirt" or "ElfShirt") return 1;
+        if (id is "ScarecrowPants" or "ElfPants") return 2;
         return id.EndsWith("Helmet", StringComparison.OrdinalIgnoreCase) ? 0 :
             id.EndsWith("Breastplate", StringComparison.OrdinalIgnoreCase) ||
             id.EndsWith("Chestplate", StringComparison.OrdinalIgnoreCase) ||

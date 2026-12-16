@@ -678,6 +678,10 @@ public partial class Boss : Entity
             UpdateBetsyWings();
             MainSprite?.ShowFrame(0);
         }
+        if (IsMoonEventBoss)
+        {
+            InitializeMoonEventBoss();
+        }
         if (TypeId is "DarkMage" or "DarkMageT3" or "Ogre" or "OgreT3")
         {
             CollisionMask = 0;
@@ -1042,6 +1046,10 @@ public partial class Boss : Entity
         else if (TypeId == "Betsy")
         {
             TickBetsy(dt);
+        }
+        else if (IsMoonEventBoss)
+        {
+            TickMoonEventBoss(dt);
         }
         else if (TypeId is "DarkMage" or "DarkMageT3" or "Ogre" or "OgreT3")
         {
@@ -1889,6 +1897,10 @@ public partial class Boss : Entity
         {
             return;
         }
+        if (IsMoonEventBoss)
+        {
+            return;
+        }
         if (TypeId == "DukeFishron")
         {
             // Phase 2 begins at <=50% HP; the final enraged phase is driven by AI state 9
@@ -1997,6 +2009,11 @@ public partial class Boss : Entity
         {
             SpawnDd2BossDrops(main);
             main.WorldEvents?.NotifyOldOnesArmyBossKilled(TypeId, GlobalPosition);
+        }
+        if (main != null && IsMoonEventBoss)
+        {
+            SpawnMoonBossDrops(main);
+            main.WorldEvents?.NotifyMoonEventBossKilled(TypeId);
         }
         if (TypeId == "BrainOfCthulhu")
         {

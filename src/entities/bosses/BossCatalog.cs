@@ -292,6 +292,63 @@ public static class BossCatalog
             ],
             BagItem: "", RelicItem: "", PetItem: ""),
 
+        // Pumpkin Moon / Frost Moon event bosses (NPC 325/327/344/345/346).
+        // Invasion-group bosses use Expert life x0.65, Master x0.65*x0.85, damage x0.75.
+        ["MourningWood"] = new BossDefinition(
+            "MourningWood", "NPC_325", 10, 0.03125f, 2.2f, false,
+            BaseHealth: 14000, Defense: 34, ContactDamage: 120, MoveSpeed: 4.8f,
+            ExpertLifeTweak: 0.65f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 0.75f,
+            BossHeadIndex: 10,
+            Phases:
+            [
+                new BossPhase("Pumpkin Moon - Mourning Wood", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "", RelicItem: "MourningWoodMasterTrophy", PetItem: ""),
+
+        ["Pumpking"] = new BossDefinition(
+            "Pumpking", "NPC_327", 12, 0.03125f, 1.8f, true,
+            BaseHealth: 26000, Defense: 40, ContactDamage: 50, MoveSpeed: 6.0f,
+            ExpertLifeTweak: 0.65f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 0.75f,
+            BossHeadIndex: 13,
+            Phases:
+            [
+                new BossPhase("Pumpkin Moon - Pumpking", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "", RelicItem: "PumpkingMasterTrophy", PetItem: "PumpkingPetItem"),
+
+        ["Everscream"] = new BossDefinition(
+            "Everscream", "NPC_344", 10, 0.03125f, 2.3f, false,
+            BaseHealth: 13000, Defense: 38, ContactDamage: 110, MoveSpeed: 4.8f,
+            ExpertLifeTweak: 0.65f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 0.75f,
+            BossHeadIndex: 3,
+            Phases:
+            [
+                new BossPhase("Frost Moon - Everscream", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "", RelicItem: "EverscreamMasterTrophy", PetItem: "EverscreamPetItem"),
+
+        ["IceQueen"] = new BossDefinition(
+            "IceQueen", "NPC_345", 6, 0.03125f, 2.0f, true,
+            BaseHealth: 34000, Defense: 38, ContactDamage: 120, MoveSpeed: 6.5f,
+            ExpertLifeTweak: 0.65f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 0.75f,
+            BossHeadIndex: 6,
+            Phases:
+            [
+                new BossPhase("Frost Moon - Ice Queen", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "", RelicItem: "IceQueenMasterTrophy", PetItem: "IceQueenPetItem"),
+
+        ["SantaNK1"] = new BossDefinition(
+            "SantaNK1", "NPC_346", 9, 0.03125f, 2.0f, false,
+            BaseHealth: 18000, Defense: 56, ContactDamage: 120, MoveSpeed: 3.8f,
+            ExpertLifeTweak: 0.65f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 0.75f,
+            BossHeadIndex: 17,
+            Phases:
+            [
+                new BossPhase("Frost Moon - Santa-NK1", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "", RelicItem: "SantankMasterTrophy", PetItem: "SantankMountItem"),
+
         // Deerclops (NPC 668): Classic 7,000 HP / 10 defense / 20 contact damage.
         // Expert life x0.85, Master life x0.85 (ScaleStats_ByDifficulty_Tweaks); no damage tweak.
         ["Deerclops"] = new BossDefinition(

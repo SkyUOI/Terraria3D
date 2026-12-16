@@ -114,6 +114,11 @@ public partial class MainGameUi
                 "Betsy" => LocalAssets.Image("NPC_Head_Boss_34"),
                 "DarkMage" or "DarkMageT3" => LocalAssets.Image("NPC_Head_Boss_32"),
                 "Ogre" or "OgreT3" => LocalAssets.Image("NPC_Head_Boss_33"),
+                "MourningWood" => LocalAssets.Image("NPC_Head_Boss_10"),
+                "Pumpking" => LocalAssets.Image("NPC_Head_Boss_13"),
+                "Everscream" => LocalAssets.Image("NPC_Head_Boss_3"),
+                "IceQueen" => LocalAssets.Image("NPC_Head_Boss_6"),
+                "SantaNK1" => LocalAssets.Image("NPC_Head_Boss_17"),
                 "Creeper" => Frame("NPC_267", 1, 1, 0),
                 _ => LocalAssets.Image("UI/Bestiary/Button_Filtering"),
             };

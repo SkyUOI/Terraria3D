@@ -361,6 +361,32 @@ public partial class Main : Node3D
         return string.Join(",", drops);
     }
 
+    /// <summary>Deterministic seeded Pumpkin/Frost Moon boss drop roll for regression tests.</summary>
+    public string RollMoonBossDropsForTest(string typeId, string difficulty, int wave, bool eventActive, int seed)
+    {
+        var rng = new Random(seed);
+        var drops = MoonBossDropCatalog.Roll(typeId, difficulty, wave, eventActive, max => rng.Next(max));
+        var names = new List<string>();
+        foreach (var drop in drops)
+            for (int i = 0; i < Math.Max(1, drop.Amount); i++) names.Add(drop.ItemId);
+        names.Sort(StringComparer.Ordinal);
+        return string.Join(",", names);
+    }
+
+    /// <summary>Deterministic seeded moon-event auxiliary enemy drop roll for regression tests.</summary>
+    public string RollMoonEventEnemyDropsForTest(int npcId, string difficulty, int wave,
+        bool pumpkinMoonActive, bool frostMoonActive, int seed)
+    {
+        var rng = new Random(seed);
+        var drops = MoonBossDropCatalog.RollEnemyDrops(npcId, difficulty, wave,
+            pumpkinMoonActive, frostMoonActive, max => rng.Next(max));
+        var names = new List<string>();
+        foreach (var drop in drops)
+            for (int i = 0; i < Math.Max(1, drop.Amount); i++) names.Add(drop.ItemId);
+        names.Sort(StringComparer.Ordinal);
+        return string.Join(",", names);
+    }
+
     /// <summary>Tavernkeep moves in after the Eater of Worlds or Brain of Cthulhu is defeated.</summary>
     public void TrySpawnTavernkeep()
     {

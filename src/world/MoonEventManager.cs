@@ -1,0 +1,607 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Terraria3D.entities;
+using Terraria3D.entities.bosses;
+using Terraria3D.items;
+
+namespace Terraria3D.world;
+
+/// <summary>
+/// Pumpkin Moon / Frost Moon event engine (vanilla NPC.waveNumber / waveKills /
+/// totalInvasionPoints and CheckProgressPumpkinMoon / CheckProgressFrostMoon).
+/// Waves 1-19 require increasing points; wave 20 is the endless boss rush. The event ends
+/// when night ends. Spawn rosters are weighted per wave and capped per boss like vanilla
+/// NPC.SpawnAnNPC's frost/pumpkin moon branches.
+/// </summary>
+public partial class WorldEventManager
+{
+    public const int MoonEventMaxWave = 20;
+
+    // NPC.MoonEventRequiredPointsPerWaveLookup[0..20]
+    private static readonly int[] MoonEventPointsPerWave =
+    [
+        0, 25, 40, 50, 80, 100, 160, 180, 200, 250, 300,
+        375, 450, 525, 675, 850, 1025, 1325, 1550, 2000, 0,
+    ];
+
+    // Vanilla CheckProgressFrostMoon / CheckProgressPumpkinMoon point tables.
+    private static readonly Dictionary<int, float> MoonEventPointValues = new()
+    {
+        [305] = 1f, [306] = 1f, [307] = 1f, [308] = 1f, [309] = 1f,
+        [310] = 1f, [311] = 1f, [312] = 1f, [313] = 1f, [314] = 1f,
+        [315] = 50f, [325] = 75f, [326] = 2f, [327] = 150f, [329] = 5f, [330] = 10f,
+        [338] = 1f, [339] = 1f, [340] = 1f, [341] = 20f, [342] = 2f, [343] = 18f,
+        [344] = 50f, [345] = 150f, [346] = 100f, [347] = 8f, [348] = 4f, [349] = 4f,
+        [350] = 3f, [351] = 10f, [352] = 5f,
+    };
+
+    public bool PumpkinMoonActive { get; private set; }
+    public bool FrostMoonActive { get; private set; }
+    public bool MoonEventActive => PumpkinMoonActive || FrostMoonActive;
+    public string ActiveMoonEvent => PumpkinMoonActive ? "PumpkinMoon" : FrostMoonActive ? "FrostMoon" : string.Empty;
+    public int MoonEventWave { get; private set; } = 1;
+    public int MoonEventWaveKills { get; private set; }
+    public int MoonEventWaveRequired
+    {
+        get
+        {
+            if (MoonEventWave < 0 || MoonEventWave >= MoonEventPointsPerWave.Length) return 0;
+            return MoonEventPointsPerWave[MoonEventWave];
+        }
+    }
+    public int MoonEventTotalPoints { get; private set; }
+    public int MoonEventEnemyCount
+    {
+        get
+        {
+            int count = 0;
+            var tree = GetTree();
+            if (tree == null) return 0;
+            foreach (Node node in tree.GetNodesInGroup("moon_event_enemy"))
+                if (node is MoonEventEnemy enemy && GodotObject.IsInstanceValid(enemy) && !enemy.IsDead &&
+                    !enemy.IsQueuedForDeletion())
+                    count++;
+            return count;
+        }
+    }
+
+    private float _moonSpawnTimer;
+    private float _moonEventPointCarry;
+    private int _moonEventWaveAnnounced;
+
+    public bool IsPumpkinMoonBossType(string typeId) =>
+        typeId is "MourningWood" or "Pumpking";
+    public bool IsFrostMoonBossType(string typeId) =>
+        typeId is "Everscream" or "IceQueen" or "SantaNK1";
+    public bool IsMoonEventBossType(string typeId) =>
+        IsPumpkinMoonBossType(typeId) || IsFrostMoonBossType(typeId);
+
+    public static string MoonBossTypeForNpcId(int npcId) => npcId switch
+    {
+        325 => "MourningWood",
+        327 => "Pumpking",
+        344 => "Everscream",
+        345 => "IceQueen",
+        346 => "SantaNK1",
+        _ => string.Empty,
+    };
+
+    public static int MoonNpcIdForBossType(string typeId) => typeId switch
+    {
+        "MourningWood" => 325,
+        "Pumpking" => 327,
+        "Everscream" => 344,
+        "IceQueen" => 345,
+        "SantaNK1" => 346,
+        _ => 0,
+    };
+
+    public void StartPumpkinMoon() => StartMoonEvent("PumpkinMoon");
+    public void StartFrostMoon() => StartMoonEvent("FrostMoon");
+
+    public void StartMoonEvent(string moonEvent)
+    {
+        if (moonEvent is not ("PumpkinMoon" or "FrostMoon")) return;
+        if (MainScene?.Network?.IsClient == true) return;
+        if (MoonEventActive)
+        {
+            PumpkinMoonActive = false;
+            FrostMoonActive = false;
+            CleanupMoonEventHostiles();
+        }
+        PumpkinMoonActive = moonEvent == "PumpkinMoon";
+        FrostMoonActive = moonEvent == "FrostMoon";
+        IsBloodMoon = false;
+        if (Cycle != null) Cycle.BloodMoonActive = false;
+        MoonEventWave = 1;
+        MoonEventWaveKills = 0;
+        MoonEventTotalPoints = 0;
+        _moonEventPointCarry = 0f;
+        _moonSpawnTimer = 0.4f;
+        _moonEventWaveAnnounced = 1;
+        AnnounceMoonEventStart();
+        GD.Print($"[Event] {moonEvent} started (wave 1)");
+    }
+
+    /// <summary>Stop the active moon event (normally at dawn) and clean up event hostiles.</summary>
+    public void StopMoonEvent(bool dawn = false)
+    {
+        if (!MoonEventActive) return;
+        bool wasPumpkin = PumpkinMoonActive;
+        int score = MoonEventTotalPoints;
+        PumpkinMoonActive = false;
+        FrostMoonActive = false;
+        MoonEventWave = 0;
+        MoonEventWaveKills = 0;
+        MoonEventTotalPoints = 0;
+        _moonEventPointCarry = 0f;
+        _moonSpawnTimer = 0f;
+        CleanupMoonEventHostiles();
+        if (dawn)
+            AnnounceMoonEventScore(wasPumpkin, score);
+        GD.Print($"[Event] {(wasPumpkin ? "PumpkinMoon" : "FrostMoon")} ended (score {score})");
+    }
+
+    public void ForceStopMoonEventForTest() => StopMoonEvent(dawn: false);
+
+    private void AnnounceMoonEventStart()
+    {
+        string key = PumpkinMoonActive
+            ? "Main.Terraria3D.Status.PumpkinMoonStarted"
+            : "Main.Terraria3D.Status.FrostMoonStarted";
+        string fallback = PumpkinMoonActive ? "The Pumpkin Moon is rising..." : "The Frost Moon is rising...";
+        string text = TranslationServer.Translate(key).ToString();
+        if (text == key) text = fallback;
+        MainScene?.MainGameUi?.PushStatusMessage(text, new Color("ff9a3c"));
+    }
+
+    private void AnnounceMoonEventWave()
+    {
+        string key = "Main.Terraria3D.Status.MoonEventWave";
+        string text = TranslationServer.Translate(key).ToString();
+        string eventName = TranslationServer.Translate(PumpkinMoonActive
+            ? "Game.Bestiary_Invasions.PumpkinMoon"
+            : "Game.Bestiary_Invasions.FrostMoon").ToString();
+        if (text == key)
+            text = $"{eventName} — Wave {MoonEventWave}";
+        else
+            text = string.Format(text, eventName, MoonEventWave);
+        MainScene?.MainGameUi?.PushStatusMessage(text, new Color(PumpkinMoonActive ? "ff9a3c" : "8fdcff"));
+    }
+
+    private void AnnounceMoonEventScore(bool pumpkin, int score)
+    {
+        string key = pumpkin ? "Main.Misc.PumpkinMoonScore" : "Main.Misc.FrostMoonScore";
+        string text = TranslationServer.Translate(key).ToString();
+        if (text == key)
+            text = $"{(pumpkin ? "Pumpkin Moon" : "Frost Moon")} has passed! (Score: {score})";
+        else
+            text = string.Format(text, score);
+        MainScene?.MainGameUi?.PushStatusMessage(text, new Color("ffe76b"));
+    }
+
+    private void CleanupMoonEventHostiles()
+    {
+        var tree = GetTree();
+        if (tree == null) return;
+        foreach (Node node in tree.GetNodesInGroup("moon_event_enemy"))
+            if (GodotObject.IsInstanceValid(node) && !node.IsQueuedForDeletion()) node.QueueFree();
+        foreach (Node node in tree.GetNodesInGroup("moon_projectile"))
+            if (GodotObject.IsInstanceValid(node) && !node.IsQueuedForDeletion()) node.QueueFree();
+        foreach (Node node in tree.GetNodesInGroup("moon_event_boss"))
+            if (GodotObject.IsInstanceValid(node) && !node.IsQueuedForDeletion()) node.QueueFree();
+    }
+
+    private void TickMoonEvent(float dt)
+    {
+        if (!MoonEventActive) return;
+        if (MainScene?.Network?.IsClient == true) return;
+        if (Cycle != null && !Cycle.IsNight)
+        {
+            StopMoonEvent(dawn: true);
+            return;
+        }
+        var player = MainScene?.Player;
+        if (player == null || !GodotObject.IsInstanceValid(player) || player.IsDead) return;
+        _moonSpawnTimer -= dt;
+        if (_moonSpawnTimer > 0f) return;
+        float t = Mathf.Clamp((MoonEventWave - 1) / 19f, 0f, 1f);
+        _moonSpawnTimer = Mathf.Lerp(0.85f, 0.32f, t);
+        int cap = MoonEventWave >= 15 ? 18 : 14;
+        if (CountAliveMoonEventEnemies() >= cap) return;
+        SpawnMoonEventEnemyAtWave(player.GlobalPosition, MoonEventWave);
+    }
+
+    private int CountAliveMoonEventEnemies()
+    {
+        var tree = GetTree();
+        if (tree == null) return 0;
+        int count = 0;
+        foreach (Node node in tree.GetNodesInGroup("moon_event_enemy"))
+            if (node is MoonEventEnemy enemy && GodotObject.IsInstanceValid(enemy) && !enemy.IsDead &&
+                !enemy.IsQueuedForDeletion())
+                count++;
+        // Bosses count as one slot each, mirroring the vanilla reachedInvasionBossCap check.
+        foreach (Node node in tree.GetNodesInGroup("boss"))
+            if (node is Boss boss && GodotObject.IsInstanceValid(boss) && !boss.IsDead && !boss.IsQueuedForDeletion() &&
+                IsMoonEventBossType(boss.TypeId))
+                count++;
+        return count;
+    }
+
+    private int CountMoonBoss(string bossTypeId)
+    {
+        int count = 0;
+        var tree = GetTree();
+        if (tree == null) return 0;
+        foreach (Node node in tree.GetNodesInGroup("boss"))
+            if (node is Boss boss && GodotObject.IsInstanceValid(boss) && !boss.IsDead && !boss.IsQueuedForDeletion() &&
+                boss.TypeId == bossTypeId)
+                count++;
+        return count;
+    }
+
+    private static void AddWeighted(List<(int Id, int Weight)> pool, int npcId, int weight)
+    {
+        if (weight <= 0) return;
+        for (int i = 0; i < pool.Count; i++)
+        {
+            if (pool[i].Id != npcId) continue;
+            pool[i] = (npcId, pool[i].Weight + weight);
+            return;
+        }
+        pool.Add((npcId, weight));
+    }
+
+    private List<(int Id, int Weight)> BuildMoonEventPool(int wave)
+    {
+        var pool = new List<(int Id, int Weight)>();
+        if (PumpkinMoonActive)
+        {
+            // Vanilla NPC.TrySpawnAnNPC pumpkin moon cumulative roll probabilities,
+            // approximated with integer weights (weights sum need not match 100).
+            switch (Mathf.Clamp(wave, 1, MoonEventMaxWave))
+            {
+                case 1: AddWeighted(pool, 305, 1); break;
+                case 2: AddWeighted(pool, 326, 1); AddWeighted(pool, 305, 2); break;
+                case 3: AddWeighted(pool, 329, 1); AddWeighted(pool, 326, 2); break;
+                case 4: AddWeighted(pool, 330, 1); AddWeighted(pool, 326, 4); AddWeighted(pool, 305, 4); break;
+                case 5: AddWeighted(pool, 315, 1); AddWeighted(pool, 329, 9); break;
+                case 6: AddWeighted(pool, 325, 1); AddWeighted(pool, 326, 3); AddWeighted(pool, 305, 3); break;
+                case 7: AddWeighted(pool, 325, 2); AddWeighted(pool, 330, 3); AddWeighted(pool, 329, 9); break;
+                case 8: AddWeighted(pool, 315, 1); AddWeighted(pool, 330, 2); AddWeighted(pool, 329, 5); break;
+                case 9:
+                    AddWeighted(pool, 325, 2); AddWeighted(pool, 330, 2); AddWeighted(pool, 329, 3);
+                    AddWeighted(pool, 326, 6); AddWeighted(pool, 305, 6); break;
+                case 10: AddWeighted(pool, 327, 1); AddWeighted(pool, 329, 3); AddWeighted(pool, 305, 6); break;
+                case 11: AddWeighted(pool, 325, 1); AddWeighted(pool, 330, 2); AddWeighted(pool, 326, 4); break;
+                case 12: AddWeighted(pool, 327, 1); AddWeighted(pool, 330, 4); break;
+                case 13:
+                    AddWeighted(pool, 325, 2); AddWeighted(pool, 315, 1); AddWeighted(pool, 330, 2);
+                    AddWeighted(pool, 329, 3); AddWeighted(pool, 326, 6); break;
+                case 14:
+                    AddWeighted(pool, 327, 2); AddWeighted(pool, 325, 3); AddWeighted(pool, 315, 2);
+                    AddWeighted(pool, 330, 2); AddWeighted(pool, 329, 2); AddWeighted(pool, 326, 4);
+                    AddWeighted(pool, 305, 8); break;
+                case 15:
+                    AddWeighted(pool, 327, 2); AddWeighted(pool, 325, 3); AddWeighted(pool, 330, 3);
+                    AddWeighted(pool, 326, 4); AddWeighted(pool, 305, 8); break;
+                case 16:
+                    AddWeighted(pool, 327, 2); AddWeighted(pool, 315, 2); AddWeighted(pool, 330, 3);
+                    AddWeighted(pool, 329, 5); AddWeighted(pool, 326, 10); break;
+                case 17:
+                    AddWeighted(pool, 327, 2); AddWeighted(pool, 325, 2); AddWeighted(pool, 315, 2);
+                    AddWeighted(pool, 330, 3); AddWeighted(pool, 329, 6); break;
+                case 18:
+                    AddWeighted(pool, 327, 2); AddWeighted(pool, 325, 2); AddWeighted(pool, 315, 2);
+                    AddWeighted(pool, 330, 8); break;
+                case 19:
+                    AddWeighted(pool, 327, 1); AddWeighted(pool, 325, 1); AddWeighted(pool, 315, 3); break;
+                default:
+                    AddWeighted(pool, 327, 3); AddWeighted(pool, 325, 2); AddWeighted(pool, 315, 1); break;
+            }
+        }
+        else if (FrostMoonActive)
+        {
+            switch (Mathf.Clamp(wave, 1, MoonEventMaxWave))
+            {
+                case 1: AddWeighted(pool, 342, 1); AddWeighted(pool, 338, 2); break;
+                case 2: AddWeighted(pool, 350, 1); AddWeighted(pool, 338, 2); break;
+                case 3:
+                    AddWeighted(pool, 348, 1); AddWeighted(pool, 350, 2);
+                    AddWeighted(pool, 342, 2); AddWeighted(pool, 338, 4); break;
+                case 4:
+                    AddWeighted(pool, 344, 1); AddWeighted(pool, 350, 2);
+                    AddWeighted(pool, 342, 2); AddWeighted(pool, 338, 4); break;
+                case 5:
+                    AddWeighted(pool, 344, 1); AddWeighted(pool, 350, 2);
+                    AddWeighted(pool, 348, 1); AddWeighted(pool, 338, 6); break;
+                case 6:
+                    AddWeighted(pool, 344, 1); AddWeighted(pool, 347, 2);
+                    AddWeighted(pool, 348, 3); AddWeighted(pool, 350, 3); break;
+                case 7:
+                    AddWeighted(pool, 346, 1); AddWeighted(pool, 342, 3);
+                    AddWeighted(pool, 350, 2); AddWeighted(pool, 338, 5); break;
+                case 8:
+                    AddWeighted(pool, 346, 2); AddWeighted(pool, 351, 2); AddWeighted(pool, 348, 5);
+                    AddWeighted(pool, 347, 3); AddWeighted(pool, 350, 7); break;
+                case 9:
+                    AddWeighted(pool, 346, 2); AddWeighted(pool, 344, 2); AddWeighted(pool, 348, 8);
+                    AddWeighted(pool, 347, 3); AddWeighted(pool, 342, 5); break;
+                case 10:
+                    AddWeighted(pool, 346, 2); AddWeighted(pool, 344, 2); AddWeighted(pool, 351, 3);
+                    AddWeighted(pool, 348, 5); AddWeighted(pool, 347, 3); AddWeighted(pool, 338, 6); break;
+                case 11:
+                    AddWeighted(pool, 345, 2); AddWeighted(pool, 352, 3);
+                    AddWeighted(pool, 342, 8); AddWeighted(pool, 338, 8); break;
+                case 12:
+                    AddWeighted(pool, 345, 2); AddWeighted(pool, 344, 2); AddWeighted(pool, 343, 2);
+                    AddWeighted(pool, 342, 5); AddWeighted(pool, 338, 9); break;
+                case 13:
+                    AddWeighted(pool, 345, 2); AddWeighted(pool, 346, 2); AddWeighted(pool, 352, 6);
+                    AddWeighted(pool, 343, 2); AddWeighted(pool, 342, 3); AddWeighted(pool, 347, 6); break;
+                case 14:
+                    AddWeighted(pool, 345, 1); AddWeighted(pool, 346, 1);
+                    AddWeighted(pool, 344, 1); AddWeighted(pool, 343, 2); break;
+                case 15:
+                    AddWeighted(pool, 345, 2); AddWeighted(pool, 346, 2); AddWeighted(pool, 344, 2);
+                    AddWeighted(pool, 347, 5); AddWeighted(pool, 343, 10); break;
+                case 16:
+                    AddWeighted(pool, 345, 1); AddWeighted(pool, 346, 1); AddWeighted(pool, 344, 1);
+                    AddWeighted(pool, 352, 4); AddWeighted(pool, 343, 3); break;
+                case 17:
+                    AddWeighted(pool, 345, 1); AddWeighted(pool, 346, 1); AddWeighted(pool, 344, 1);
+                    AddWeighted(pool, 347, 2); AddWeighted(pool, 351, 3); AddWeighted(pool, 343, 3); break;
+                case 18:
+                    AddWeighted(pool, 345, 2); AddWeighted(pool, 346, 2); AddWeighted(pool, 344, 1);
+                    AddWeighted(pool, 348, 5); AddWeighted(pool, 351, 3); AddWeighted(pool, 343, 6); break;
+                case 19:
+                    AddWeighted(pool, 345, 1); AddWeighted(pool, 346, 1);
+                    AddWeighted(pool, 344, 1); AddWeighted(pool, 343, 8); break;
+                default:
+                    AddWeighted(pool, 345, 1); AddWeighted(pool, 346, 1); AddWeighted(pool, 344, 1); break;
+            }
+        }
+        return pool;
+    }
+
+    private int CountMoonEventEnemyByNpc(int npcId)
+    {
+        var tree = GetTree();
+        if (tree == null) return 0;
+        int count = 0;
+        foreach (Node node in tree.GetNodesInGroup("moon_event_enemy"))
+            if (node is MoonEventEnemy enemy && GodotObject.IsInstanceValid(enemy) && !enemy.IsDead &&
+                !enemy.IsQueuedForDeletion() && enemy.NpcId == npcId)
+                count++;
+        return count;
+    }
+
+    // Vanilla NPC.Spawner.reachedInvasionBossCap for a single player:
+    // defaultMaxSpawns(5) * (2 + 0.3 * players) = 11 npcSlots.
+    private const int MoonEventBossSlotCap = 11;
+
+    private int MoonEventBossSlotsInUse()
+    {
+        int slots = 0;
+        var tree = GetTree();
+        if (tree == null) return 0;
+        foreach (Node node in tree.GetNodesInGroup("boss"))
+        {
+            if (node is not Boss boss || !GodotObject.IsInstanceValid(boss) || boss.IsDead ||
+                boss.IsQueuedForDeletion()) continue;
+            slots += boss.TypeId switch
+            {
+                "Pumpking" or "IceQueen" => 5,
+                "SantaNK1" => 4,
+                "MourningWood" or "Everscream" => 3,
+                _ => 0,
+            };
+        }
+        slots += CountMoonEventEnemyByNpc(315);
+        return slots;
+    }
+
+    private int MoonBossTypeCap(string bossType, int wave)
+    {
+        if (bossType == "MourningWood") return 2;
+        if (bossType == "Pumpking") return wave >= 16 ? 2 : 1;
+        if (bossType == "Everscream") return wave switch
+        {
+            <= 5 => 1,
+            6 => 2,
+            9 => 1,
+            10 => 2,
+            12 or 14 => 1,
+            15 => 3,
+            16 => 4,
+            17 => 5,
+            18 => 6,
+            _ => 7,
+        };
+        if (bossType == "IceQueen") return wave <= 15 ? 1 : wave <= 17 ? 2 : wave == 18 ? 3 : 4;
+        if (bossType == "SantaNK1") return wave <= 14 ? 1 : wave <= 16 ? 2 : wave == 17 ? 3 : wave == 18 ? 4 : 5;
+        return 0;
+    }
+
+    private bool MoonBossAllowed(int npcId, int wave)
+    {
+        if (npcId == 315)
+        {
+            int horsemanCap = wave == 19 ? 5 : wave >= 18 ? 3 : wave == 14 ? 1 : 2;
+            if (CountMoonEventEnemyByNpc(315) >= horsemanCap) return false;
+            // Headless Horseman counts as one npcSlot toward the wave 20 boss cap.
+            return !(wave >= 20 && MoonEventBossSlotsInUse() >= MoonEventBossSlotCap);
+        }
+        string typeId = MoonBossTypeForNpcId(npcId);
+        if (string.IsNullOrEmpty(typeId)) return true;
+        if (CountMoonBoss(typeId) >= MoonBossTypeCap(typeId, wave)) return false;
+        if (wave >= 20 && MoonEventBossSlotsInUse() >= MoonEventBossSlotCap) return false;
+        return true;
+    }
+
+    private int RollMoonEventNpcId(int wave)
+    {
+        var pool = BuildMoonEventPool(Mathf.Clamp(wave, 1, MoonEventMaxWave));
+        if (pool.Count == 0) return 0;
+        // Try a few times to respect boss caps, falling back to auxiliary spawns.
+        int total = 0;
+        foreach (var entry in pool) total += entry.Weight;
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            int roll = GD.RandRange(0, Mathf.Max(0, total - 1));
+            int picked = pool[0].Id;
+            foreach (var entry in pool)
+            {
+                if (roll < entry.Weight)
+                {
+                    picked = entry.Id;
+                    break;
+                }
+                roll -= entry.Weight;
+            }
+            if (MoonBossAllowed(picked, wave)) return picked;
+        }
+        // Vanilla wave 20 spawns bosses only and stops once the boss npcSlot cap is reached.
+        if (wave >= MoonEventMaxWave) return 0;
+        // Fallback auxiliary for the current event.
+        int[] fallback = PumpkinMoonActive ? [305, 326, 329, 330] : [338, 342, 350, 348, 347];
+        return fallback[GD.RandRange(0, fallback.Length - 1)];
+    }
+
+    private void SpawnMoonEventEnemyAtWave(Vector3 around, int wave)
+    {
+        int npcId;
+        // Vanilla Frost Moon rolls a 1/30 Present Mimic (cap 4 alive) before wave selection.
+        if (FrostMoonActive && CountMoonEventEnemyByNpc(341) < 4 && GD.RandRange(0, 29) == 0)
+            npcId = 341;
+        else
+            npcId = RollMoonEventNpcId(wave);
+        if (npcId <= 0) return;
+        if (npcId is >= 305 and <= 310)
+            npcId = 305; // share the Scarecrow actor for all ten palette variants
+        Vector3 pos = MoonEventSpawnPoint(around, npcId);
+        string bossType = MoonBossTypeForNpcId(npcId);
+        if (!string.IsNullOrEmpty(bossType))
+        {
+            var boss = MainScene?.SpawnManager?.SpawnBossAt(bossType, pos);
+            if (boss != null)
+            {
+                boss.AddToGroup("moon_event_boss");
+                GD.Print($"[Event] Moon event spawned boss {bossType} (wave {wave})");
+            }
+            return;
+        }
+        var enemy = MoonEventEnemy.Spawn(MainScene, npcId, pos);
+        if (enemy != null)
+            enemy.AddToGroup("moon_event_enemy");
+    }
+
+    private static Vector3 MoonEventSpawnPoint(Vector3 around, int npcId)
+    {
+        float angle = (float)GD.RandRange(0.0, Mathf.Tau);
+        float dist = (float)GD.RandRange(8.0f, 13.0f);
+        bool flying = MoonEventEnemy.Info.TryGetValue(npcId, out var info) &&
+            info.Behavior is MoonEventEnemy.MoonBehavior.FlyingMelee or MoonEventEnemy.MoonBehavior.FlyingRanged;
+        return around + new Vector3(Mathf.Cos(angle) * dist, flying ? (float)GD.RandRange(2.4f, 4.2f) : 0.25f,
+            Mathf.Sin(angle) * dist);
+    }
+
+    /// <summary>Weighted npc roster (id:weight) for a wave, exposed for regression tests.</summary>
+    public string DescribeMoonEventPoolForTest(int wave)
+    {
+        if (!MoonEventActive) return string.Empty;
+        var pool = BuildMoonEventPool(Mathf.Clamp(wave, 1, MoonEventMaxWave));
+        var parts = new List<string>();
+        foreach (var entry in pool) parts.Add($"{entry.Id}:{entry.Weight}");
+        return string.Join(",", parts);
+    }
+
+    public void SpawnMoonEventWaveForTest()
+    {
+        if (MainScene?.Player != null)
+            SpawnMoonEventEnemyAtWave(MainScene.Player.GlobalPosition, MoonEventWave);
+    }
+
+    public MoonEventEnemy? SpawnMoonEventEnemyForTest(int npcId, Vector3 worldPos)
+    {
+        var enemy = MoonEventEnemy.Spawn(MainScene, npcId, worldPos);
+        if (enemy != null)
+            enemy.AddToGroup("moon_event_enemy");
+        return enemy;
+    }
+
+    public Boss? SpawnMoonEventBossForTest(string typeId, Vector3 worldPos)
+    {
+        var boss = MainScene?.SpawnManager?.SpawnBossAt(typeId, worldPos);
+        if (boss != null)
+            boss.AddToGroup("moon_event_boss");
+        return boss;
+    }
+
+    public void NotifyMoonEventEnemyKilled(int npcId)
+    {
+        if (!MoonEventActive) return;
+        if (MoonEventPointValues.TryGetValue(npcId, out float points))
+            AddMoonEventPoints(points);
+    }
+
+    public void NotifyMoonEventBossKilled(string bossType)
+    {
+        if (!MoonEventActive) return;
+        int npcId = MoonNpcIdForBossType(bossType);
+        if (npcId <= 0) return;
+        if (MoonEventPointValues.TryGetValue(npcId, out float points))
+            AddMoonEventPoints(points);
+    }
+
+    public void AddMoonEventPointsForTest(int basePoints) => AddMoonEventPoints(basePoints);
+
+    public void SetMoonEventWaveForTest(int wave)
+    {
+        MoonEventWave = Mathf.Clamp(wave, 1, MoonEventMaxWave);
+        MoonEventWaveKills = 0;
+        _moonEventPointCarry = 0f;
+    }
+
+    public void CompleteMoonEventWaveForTest()
+    {
+        if (!MoonEventActive) return;
+        AddMoonEventPoints(Mathf.Max(1, MoonEventWaveRequired - MoonEventWaveKills));
+    }
+
+    private float MoonEventDifficultyScalar()
+    {
+        string difficulty = MainScene?.WorldDifficulty ?? "Classic";
+        return difficulty switch
+        {
+            "Master" or "Legendary" => 2.5f,
+            "Expert" => 2f,
+            _ => 1f,
+        };
+    }
+
+    private void AddMoonEventPoints(float basePoints)
+    {
+        if (!MoonEventActive || basePoints <= 0f) return;
+        float points = basePoints * MoonEventDifficultyScalar();
+        _moonEventPointCarry += points;
+        int whole = (int)Math.Floor(_moonEventPointCarry);
+        if (whole <= 0) return;
+        _moonEventPointCarry -= whole;
+        MoonEventWaveKills += whole;
+        MoonEventTotalPoints += whole;
+        if (MoonEventWave < MoonEventMaxWave && MoonEventWaveRequired > 0 &&
+            MoonEventWaveKills >= MoonEventWaveRequired)
+        {
+            MoonEventWave++;
+            MoonEventWaveKills = 0;
+            _moonEventPointCarry = 0f;
+            AnnounceMoonEventWave();
+            if (MoonEventWave > _moonEventWaveAnnounced)
+                _moonEventWaveAnnounced = MoonEventWave;
+            GD.Print($"[Event] Moon event advanced to wave {MoonEventWave}");
+        }
+    }
+}

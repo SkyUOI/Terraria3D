@@ -29,6 +29,9 @@
 				"BossAwakened": "{0}已经苏醒！",
 				"BossDefeated": "{0}已被击败！",
 				"OldOnesArmyWave": "撒旦军队 — 第 {0} 波（{1}/{2}）",
+				"PumpkinMoonStarted": "南瓜月正在升起……",
+				"FrostMoonStarted": "霜月正在升起……",
+				"MoonEventWave": "{0}——第{1}波",
 				"InvasionStarted": "{0}正在入侵！",
 				"InvasionDefeated": "{0}已被击败！",
 				"Invasion": {

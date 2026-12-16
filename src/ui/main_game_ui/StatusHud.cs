@@ -285,7 +285,8 @@ public partial class MainGameUi
     private void UpdateInvasionProgressHud(float dt)
     {
         if (_invasionProgressLayer == null) return;
-        bool show = _hudEvents != null && _hudEvents.ActiveInvasion == "OldOnesArmy";
+        bool moon = _hudEvents != null && _hudEvents.MoonEventActive;
+        bool show = _hudEvents != null && (_hudEvents.ActiveInvasion == "OldOnesArmy" || moon);
         _invasionHudAlpha = Mathf.MoveToward(_invasionHudAlpha, show ? 1f : 0f, Mathf.Max(dt * 4f, 0.08f));
         if (_invasionHudAlpha <= 0.01f)
         {
@@ -295,12 +296,30 @@ public partial class MainGameUi
         _invasionProgressLayer.Visible = true;
         _invasionProgressLayer.Modulate = new Color(1f, 1f, 1f, _invasionHudAlpha);
         if (_hudEvents == null) return;
-        string title = Tr("Main.DungeonDefenders2.InvasionProgressTitle");
+        string title;
+        int wave;
+        int required;
+        float fraction;
+        if (moon)
+        {
+            title = Tr(_hudEvents.PumpkinMoonActive
+                ? "Game.Bestiary_Invasions.PumpkinMoon"
+                : "Game.Bestiary_Invasions.FrostMoon");
+            wave = Mathf.Max(1, _hudEvents.MoonEventWave);
+            required = Mathf.Max(1, _hudEvents.MoonEventWaveRequired);
+            fraction = _hudEvents.MoonEventWaveRequired <= 0
+                ? 0f
+                : Mathf.Clamp((float)_hudEvents.MoonEventWaveKills / required, 0f, 1f);
+        }
+        else
+        {
+            title = Tr("Main.DungeonDefenders2.InvasionProgressTitle");
+            wave = Mathf.Max(1, _hudEvents.OldOnesArmyWave);
+            required = Mathf.Max(1, _hudEvents.OldOnesArmyRequiredKills);
+            fraction = Mathf.Clamp((float)_hudEvents.OldOnesArmyWaveKills / required, 0f, 1f);
+        }
         if (_invasionTitleLabel.Text != title)
             _invasionTitleLabel.Text = title;
-        int wave = Mathf.Max(1, _hudEvents.OldOnesArmyWave);
-        int required = Mathf.Max(1, _hudEvents.OldOnesArmyRequiredKills);
-        float fraction = Mathf.Clamp((float)_hudEvents.OldOnesArmyWaveKills / required, 0f, 1f);
         string waveText = string.Format(Tr("Main.Game.WaveMessage"), wave, $"{(int)(fraction * 100f)}%");
         if (_invasionWaveLabel.Text != waveText)
             _invasionWaveLabel.Text = waveText;
@@ -411,6 +430,11 @@ public partial class MainGameUi
             "DarkMageT3" => "NPCs.NPCName.DD2DarkMageT3",
             "Ogre" => "NPCs.NPCName.DD2OgreT2",
             "OgreT3" => "NPCs.NPCName.DD2OgreT3",
+            "MourningWood" => "NPCs.NPCName.MourningWood",
+            "Pumpking" => "NPCs.NPCName.Pumpking",
+            "Everscream" => "NPCs.NPCName.Everscream",
+            "IceQueen" => "NPCs.NPCName.IceQueen",
+            "SantaNK1" => "NPCs.NPCName.SantaNK1",
             "SolarPillar" => "NPCs.NPCName.LunarTowerSolar",
             "VortexPillar" => "NPCs.NPCName.LunarTowerVortex",
             "NebulaPillar" => "NPCs.NPCName.LunarTowerNebula",

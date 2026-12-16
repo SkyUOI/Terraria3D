@@ -29,6 +29,9 @@
 				"BossAwakened": "{0} has awoken!",
 				"BossDefeated": "{0} has been defeated!",
 				"OldOnesArmyWave": "Old One's Army — Wave {0} ({1}/{2})",
+				"PumpkinMoonStarted": "The Pumpkin Moon is rising...",
+				"FrostMoonStarted": "The Frost Moon is rising...",
+				"MoonEventWave": "{0} — Wave {1}",
 				"InvasionStarted": "The {0} is invading!",
 				"InvasionDefeated": "The {0} has been defeated!",
 				"Invasion": {

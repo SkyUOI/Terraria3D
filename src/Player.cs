@@ -216,6 +216,11 @@ public partial class Player : CharacterBody3D, IDamageable
             _useCooldown = 0.25f;
             return;
         }
+        if (selected.ItemId is "PumpkinMoonMedallion" or "NaughtyPresent")
+        {
+            TryUseMoonEventSummon(selected);
+            return;
+        }
 
         if (type.Category == ItemCategory.Weapon || type.Category == ItemCategory.Tool)
         {
@@ -2771,6 +2776,24 @@ public partial class Player : CharacterBody3D, IDamageable
         if (tower == null) return;
         if (defendingCrystal)
             Inventory.ConsumeItem("DD2EnergyCrystal", 10);
+        SoundManager.PlayMagic();
+    }
+
+    /// <summary>
+    /// Vanilla item 1844 / 1958: at night (and outside Old One's Army) consume the
+    /// Pumpkin Moon Medallion or Naughty Present to start the corresponding moon event.
+    /// </summary>
+    private void TryUseMoonEventSummon(ItemStack selected)
+    {
+        var main = _main ?? GetTree()?.CurrentScene as Main;
+        var events = main?.WorldEvents;
+        if (events == null || selected.ItemId == null) return;
+        bool night = main!.DayCycleNode?.IsNight == true;
+        bool blocked = events.MoonEventActive || events.ActiveInvasion == "OldOnesArmy";
+        if (!night || blocked) return;
+        string kind = selected.ItemId == "PumpkinMoonMedallion" ? "PumpkinMoon" : "FrostMoon";
+        events.StartMoonEvent(kind);
+        Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         SoundManager.PlayMagic();
     }
 

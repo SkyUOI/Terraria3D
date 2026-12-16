@@ -128,6 +128,8 @@ internal static class VanillaRecipes
         new("StardustHelmet", 1, [("FragmentStardust", 10), ("LunarBar", 8)], "LunarCraftingStation"),
         new("StardustBreastplate", 1, [("FragmentStardust", 20), ("LunarBar", 16)], "LunarCraftingStation"),
         new("StardustLeggings", 1, [("FragmentStardust", 15), ("LunarBar", 12)], "LunarCraftingStation"),
+        new("PumpkinMoonMedallion", 1, [("Pumpkin", 30), ("Ectoplasm", 5), ("HallowedBar", 10)], "MythrilAnvil"),
+        new("NaughtyPresent", 1, [("Silk", 20), ("Ectoplasm", 5), ("SoulofFright", 5)], "MythrilAnvil"),
         new("MechanicalEye", 1, [("Lens", 3), ("IronBar", 5), ("SoulofLight", 6)], "MythrilAnvil"),
         new("MechanicalWorm", 1, [("RottenChunk", 6), ("IronBar", 5), ("SoulofNight", 6)], "MythrilAnvil"),
         new("MechanicalSkull", 1, [("Bone", 30), ("IronBar", 5), ("SoulofLight", 3), ("SoulofNight", 3)], "MythrilAnvil"),

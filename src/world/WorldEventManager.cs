@@ -967,6 +967,8 @@ public partial class WorldEventManager : Node3D
         if (AutoWeatherEnabled)
             AdvanceWeatherClock(dt);
 
+        TickMoonEvent(dt);
+
         if (IsBloodMoon && Cycle != null && !Cycle.IsNight)
             EndBloodMoon();
 

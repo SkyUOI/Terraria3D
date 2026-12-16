@@ -34,6 +34,8 @@
 				"MoonEventWave": "{0}——第{1}波",
 				"InvasionStarted": "{0}正在入侵！",
 				"InvasionDefeated": "{0}已被击败！",
+				"MartianInvasionStarted": "火星人要入侵了！",
+				"MartianInvasionDefeated": "火星人已被打败！",
 				"Invasion": {
 					"GoblinArmy": "哥布林军队",
 					"OldOnesArmy": "撒旦军队"

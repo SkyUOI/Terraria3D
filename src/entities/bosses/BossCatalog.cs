@@ -349,6 +349,21 @@ public static class BossCatalog
             ],
             BagItem: "", RelicItem: "SantankMasterTrophy", PetItem: "SantankMountItem"),
 
+        // Martian Saucer (NPC 395 core + NPC 392 body + 2x NPC 393 turrets + 2x NPC 394
+        // cannons): Classic core 10,000 HP / 0 defense / 80 contact damage. Source
+        // ScaleStats_ByDifficulty_Tweaks gives type 393/394/395 life tweak 0.85 for Expert
+        // and Master tweak 1.0, with no damage tweak.
+        ["MartianSaucer"] = new BossDefinition(
+            "MartianSaucer", "NPC_392", 4, 0.03125f, 2.35f, true,
+            BaseHealth: 10000, Defense: 0, ContactDamage: 80, MoveSpeed: 6.0f,
+            ExpertLifeTweak: 0.85f, MasterLifeTweak: 1.0f, ExpertDamageTweak: 1.0f,
+            BossHeadIndex: 9,
+            Phases:
+            [
+                new BossPhase("Martian Saucer", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "", RelicItem: "UFOMasterTrophy", PetItem: "MartianPetItem"),
+
         // Deerclops (NPC 668): Classic 7,000 HP / 10 defense / 20 contact damage.
         // Expert life x0.85, Master life x0.85 (ScaleStats_ByDifficulty_Tweaks); no damage tweak.
         ["Deerclops"] = new BossDefinition(

@@ -29,6 +29,7 @@ public sealed class WorldPersistence
     public bool DownedInvasionT1 { get; set; }
     public bool DownedInvasionT2 { get; set; }
     public bool DownedInvasionT3 { get; set; }
+    public bool DownedMartians { get; set; }
 
     public void MarkDD2InvasionDefeated(int tier)
     {
@@ -96,6 +97,7 @@ public sealed class WorldPersistence
         DownedInvasionT1 = false;
         DownedInvasionT2 = false;
         DownedInvasionT3 = false;
+        DownedMartians = false;
 
         string path = GetStatePath(worldName);
         if (!File.Exists(path)) return;
@@ -108,6 +110,7 @@ public sealed class WorldPersistence
             DownedInvasionT1 = state.DownedInvasionT1;
             DownedInvasionT2 = state.DownedInvasionT2;
             DownedInvasionT3 = state.DownedInvasionT3;
+            DownedMartians = state.DownedMartians;
 
             if (state.DefeatedBosses != null)
             {
@@ -272,6 +275,8 @@ public sealed class WorldPersistence
                 main.WorldEvents.RestoreOldOnesArmySave(state.OldOnesArmy, main);
             if (state.MoonEvent != null && main.WorldEvents != null)
                 main.WorldEvents.RestoreMoonEventSave(state.MoonEvent, main);
+            if (state.MartianMadness != null && main.WorldEvents != null)
+                main.WorldEvents.RestoreMartianMadnessSave(state.MartianMadness, main);
 
             if (state.NpcStates != null)
             {
@@ -357,10 +362,12 @@ public sealed class WorldPersistence
             DownedInvasionT1 = DownedInvasionT1,
             DownedInvasionT2 = DownedInvasionT2,
             DownedInvasionT3 = DownedInvasionT3,
+            DownedMartians = DownedMartians,
         };
 
         dto.OldOnesArmy = main.WorldEvents?.CaptureOldOnesArmySave();
         dto.MoonEvent = main.WorldEvents?.CaptureMoonEventSave();
+        dto.MartianMadness = main.WorldEvents?.CaptureMartianMadnessSave();
 
         foreach (var (pos, modelId) in _voxelEdits)
             dto.VoxelEdits.Add(new VoxelEditDto { X = pos.X, Y = pos.Y, Z = pos.Z, ModelId = modelId });
@@ -556,6 +563,7 @@ public sealed class WorldPersistence
         public bool DownedInvasionT1 { get; set; }
         public bool DownedInvasionT2 { get; set; }
         public bool DownedInvasionT3 { get; set; }
+        public bool DownedMartians { get; set; }
         public List<VoxelEditDto> VoxelEdits { get; set; } = new();
         public List<Vec3Dto> Torches { get; set; } = new();
         public List<StationDto> Stations { get; set; } = new();
@@ -571,6 +579,7 @@ public sealed class WorldPersistence
         public List<PortalDto> Portals { get; set; } = new();
         public OldOnesArmySaveData? OldOnesArmy { get; set; }
         public MoonEventSaveData? MoonEvent { get; set; }
+        public MartianMadnessSaveData? MartianMadness { get; set; }
     }
 
     private sealed class PortalDto

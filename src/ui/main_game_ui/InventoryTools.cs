@@ -119,6 +119,7 @@ public partial class MainGameUi
                 "Everscream" => LocalAssets.Image("NPC_Head_Boss_3"),
                 "IceQueen" => LocalAssets.Image("NPC_Head_Boss_6"),
                 "SantaNK1" => LocalAssets.Image("NPC_Head_Boss_17"),
+                "MartianSaucer" => LocalAssets.Image("NPC_Head_Boss_9"),
                 "Creeper" => Frame("NPC_267", 1, 1, 0),
                 _ => LocalAssets.Image("UI/Bestiary/Button_Filtering"),
             };

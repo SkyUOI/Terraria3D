@@ -32,6 +32,10 @@ public partial class BossHazardProjectile : Node3D
     public float DragPerSecond { get; set; }
     public bool Armed { get; set; } = true;
     public bool DisableTerrainCollision { get; set; }
+    // Optional homing used by the Martian Saucer missile (Projectile 448).
+    public float HomingDelaySeconds { get; set; }
+    public float HomingTurnRatePerSecond { get; set; }
+    public float HomingTargetSpeed { get; set; }
 
     private float _age;
     private OmniLight3D? _light;
@@ -105,6 +109,18 @@ public partial class BossHazardProjectile : Node3D
         }
         if (DragPerSecond > 0f)
             Velocity *= Mathf.Exp(-DragPerSecond * dt);
+        if (HomingTurnRatePerSecond > 0f && _age >= HomingDelaySeconds && TargetPlayer != null &&
+            GodotObject.IsInstanceValid(TargetPlayer) && !TargetPlayer.IsDead)
+        {
+            Vector3 targetPoint = TargetPlayer.GlobalPosition + Vector3.Up * 0.75f;
+            Vector3 toTarget = targetPoint - GlobalPosition;
+            if (toTarget.LengthSquared() > 0.0001f)
+            {
+                float speed = HomingTargetSpeed > 0f ? HomingTargetSpeed : Velocity.Length();
+                Vector3 desired = toTarget.Normalized() * speed;
+                Velocity = Velocity.Lerp(desired, Mathf.Clamp(HomingTurnRatePerSecond * dt, 0f, 1f));
+            }
+        }
         Vector3 next = GlobalPosition + Velocity * dt;
 
         // Terrain collision (avoid passing through solid voxels): use short physics ray on layer 1.

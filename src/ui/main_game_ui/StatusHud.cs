@@ -84,6 +84,8 @@ public partial class MainGameUi
     private Control _invasionProgressLayer = null!;
     private Control _invasionWavePanel = null!;
     private Control _invasionTitlePanel = null!;
+    private NinePatchRect _invasionTitleBack = null!;
+    private TextureRect _invasionTitleIcon = null!;
     private Label _invasionWaveLabel = null!;
     private Label _invasionTitleLabel = null!;
     private ColorRect _invasionProgressFill = null!;
@@ -104,6 +106,7 @@ public partial class MainGameUi
     public bool InvasionProgressHudVisible => _invasionProgressLayer?.Visible == true;
     public string InvasionProgressWaveText => _invasionWaveLabel?.Text ?? string.Empty;
     public string InvasionProgressTitleText => _invasionTitleLabel?.Text ?? string.Empty;
+    public string InvasionProgressIconTexture => _invasionTitleIcon?.Texture?.ResourcePath ?? string.Empty;
     public float InvasionProgressFraction => _invasionProgressFill == null ? 0f : _invasionProgressFill.Size.X / InvasionBarWidth;
 
     public string StatusFeedText(int index) =>
@@ -191,7 +194,7 @@ public partial class MainGameUi
 
         _invasionTitlePanel = Layer(_invasionProgressLayer, "InvasionTitlePanel", 0, 0);
         _invasionTitlePanel.Size = new Vector2(190, 34);
-        var titleBack = new NinePatchRect
+        _invasionTitleBack = new NinePatchRect
         {
             Name = "TitleBack",
             Texture = LocalAssets.Image("Inventory_Back13"),
@@ -202,11 +205,11 @@ public partial class MainGameUi
             SelfModulate = new Color(88f / 255f * 0.5f + 0.12f, 0.08f, 160f / 255f * 0.62f, 0.92f),
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        _invasionTitlePanel.AddChild(titleBack);
-        titleBack.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        var titleIcon = Picture(_invasionTitlePanel, "InvasionIcon", LocalAssets.Image("Extra_79"), 9, 4);
-        titleIcon.Size = new Vector2(26, 26);
-        titleIcon.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
+        _invasionTitlePanel.AddChild(_invasionTitleBack);
+        _invasionTitleBack.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _invasionTitleIcon = Picture(_invasionTitlePanel, "InvasionIcon", LocalAssets.Image("Extra_79"), 9, 4);
+        _invasionTitleIcon.Size = new Vector2(26, 26);
+        _invasionTitleIcon.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
         _invasionTitleLabel = Caption(_invasionTitlePanel, "InvasionTitle", "", 42, 5, 17, 2);
         _invasionTitleLabel.Size = new Vector2(142, 24);
         _invasionTitleLabel.HorizontalAlignment = HorizontalAlignment.Left;
@@ -287,7 +290,8 @@ public partial class MainGameUi
     {
         if (_invasionProgressLayer == null) return;
         bool moon = _hudEvents != null && _hudEvents.MoonEventActive;
-        bool show = _hudEvents != null && (_hudEvents.ActiveInvasion == "OldOnesArmy" || moon);
+        bool martian = _hudEvents != null && _hudEvents.ActiveInvasion == "MartianMadness";
+        bool show = _hudEvents != null && (_hudEvents.ActiveInvasion == "OldOnesArmy" || moon || martian);
         _invasionHudAlpha = Mathf.MoveToward(_invasionHudAlpha, show ? 1f : 0f, Mathf.Max(dt * 4f, 0.08f));
         if (_invasionHudAlpha <= 0.01f)
         {
@@ -298,30 +302,50 @@ public partial class MainGameUi
         _invasionProgressLayer.Modulate = new Color(1f, 1f, 1f, _invasionHudAlpha);
         if (_hudEvents == null) return;
         string title;
-        int wave;
-        int required;
+        string waveText;
         float fraction;
+        string iconName = "Extra_79";
+        Color titleTint = new(88f / 255f * 0.5f + 0.12f, 0.08f, 160f / 255f * 0.62f, 0.92f);
         if (moon)
         {
             title = Tr(_hudEvents.PumpkinMoonActive
                 ? "Game.Bestiary_Invasions.PumpkinMoon"
                 : "Game.Bestiary_Invasions.FrostMoon");
-            wave = Mathf.Max(1, _hudEvents.MoonEventWave);
-            required = Mathf.Max(1, _hudEvents.MoonEventWaveRequired);
+            int wave = Mathf.Max(1, _hudEvents.MoonEventWave);
+            int required = Mathf.Max(1, _hudEvents.MoonEventWaveRequired);
             fraction = _hudEvents.MoonEventWaveRequired <= 0
                 ? 0f
                 : Mathf.Clamp((float)_hudEvents.MoonEventWaveKills / required, 0f, 1f);
+            waveText = string.Format(Tr("Main.Game.WaveMessage"), wave, $"{(int)(fraction * 100f)}%");
+        }
+        else if (martian)
+        {
+            // Vanilla invasion progress icon 7 (Extra_10) + Lang.inter[85] "Martian Madness",
+            // title color (165,160,155)*0.5, progressWave 0 so the bar reads "Cleared X%".
+            title = Tr("Game.Bestiary_Invasions.Martian");
+            fraction = Mathf.Clamp(_hudEvents.InvasionProgress / 100f, 0f, 1f);
+            waveText = string.Format(Tr("Main.Game.WaveCleared"), $"{(int)(fraction * 100f)}%");
+            iconName = "Extra_10";
+            titleTint = new Color(165f / 255f * 0.5f + 0.12f, 160f / 255f * 0.5f + 0.08f, 155f / 255f * 0.5f + 0.06f, 0.92f);
         }
         else
         {
             title = Tr("Main.DungeonDefenders2.InvasionProgressTitle");
-            wave = Mathf.Max(1, _hudEvents.OldOnesArmyWave);
-            required = Mathf.Max(1, _hudEvents.OldOnesArmyRequiredKills);
+            int wave = Mathf.Max(1, _hudEvents.OldOnesArmyWave);
+            int required = Mathf.Max(1, _hudEvents.OldOnesArmyRequiredKills);
             fraction = Mathf.Clamp((float)_hudEvents.OldOnesArmyWaveKills / required, 0f, 1f);
+            waveText = string.Format(Tr("Main.Game.WaveMessage"), wave, $"{(int)(fraction * 100f)}%");
         }
         if (_invasionTitleLabel.Text != title)
             _invasionTitleLabel.Text = title;
-        string waveText = string.Format(Tr("Main.Game.WaveMessage"), wave, $"{(int)(fraction * 100f)}%");
+        if (_invasionTitleBack != null && _invasionTitleBack.SelfModulate != titleTint)
+            _invasionTitleBack.SelfModulate = titleTint;
+        if (_invasionTitleIcon != null)
+        {
+            var desiredIcon = LocalAssets.Image(iconName);
+            if (_invasionTitleIcon.Texture != desiredIcon)
+                _invasionTitleIcon.Texture = desiredIcon;
+        }
         if (_invasionWaveLabel.Text != waveText)
             _invasionWaveLabel.Text = waveText;
         _invasionProgressFill.Size = new Vector2(InvasionBarWidth * fraction, 12f);
@@ -368,13 +392,18 @@ public partial class MainGameUi
             _lastInvasion = _hudEvents.ActiveInvasion;
             if (!string.IsNullOrEmpty(_lastInvasion))
             {
-                PushStatusMessage(string.Format(Tr("Main.Terraria3D.Status.InvasionStarted"), InvasionDisplayName(_lastInvasion)),
-                    new Color("ffb36b"));
+                if (_lastInvasion == "MartianMadness")
+                    PushStatusMessage(Tr("Main.Terraria3D.Status.MartianInvasionStarted"), new Color("ffb36b"));
+                else
+                    PushStatusMessage(string.Format(Tr("Main.Terraria3D.Status.InvasionStarted"), InvasionDisplayName(_lastInvasion)),
+                        new Color("ffb36b"));
             }
             else if (!string.IsNullOrEmpty(previous))
             {
                 if (_hudEvents.LastInvasionLost)
                     PushStatusMessage(Tr("Main.DungeonDefenders2.InvasionLose"), new Color("ff6b6b"));
+                else if (previous == "MartianMadness")
+                    PushStatusMessage(Tr("Main.Terraria3D.Status.MartianInvasionDefeated"), new Color("ffe76b"));
                 else
                     PushStatusMessage(string.Format(Tr("Main.Terraria3D.Status.InvasionDefeated"), InvasionDisplayName(previous)),
                         new Color("ffe76b"));
@@ -436,6 +465,7 @@ public partial class MainGameUi
             "Everscream" => "NPCs.NPCName.Everscream",
             "IceQueen" => "NPCs.NPCName.IceQueen",
             "SantaNK1" => "NPCs.NPCName.SantaNK1",
+            "MartianSaucer" => "NPCs.NPCName.MartianSaucer",
             "SolarPillar" => "NPCs.NPCName.LunarTowerSolar",
             "VortexPillar" => "NPCs.NPCName.LunarTowerVortex",
             "NebulaPillar" => "NPCs.NPCName.LunarTowerNebula",
@@ -448,7 +478,9 @@ public partial class MainGameUi
 
     private string InvasionDisplayName(string invasionId)
     {
-        string key = $"Main.Terraria3D.Status.Invasion.{invasionId}";
+        string key = invasionId == "MartianMadness"
+            ? "Game.Bestiary_Invasions.Martian"
+            : $"Main.Terraria3D.Status.Invasion.{invasionId}";
         string text = Tr(key);
         return text == key ? invasionId : text;
     }

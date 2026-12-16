@@ -1,0 +1,425 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Terraria3D.entities.bosses;
+using Terraria3D.entities.components;
+using Terraria3D.entities.spawning;
+using Terraria3D.items;
+
+namespace Terraria3D.entities;
+
+/// <summary>
+/// Martian Madness ground/sky enemies (vanilla NPC 381/382/383/385/386/387/388/389/390/391/520).
+/// Classic stats and frame grids come from NPC.SetDefaults / Main.npcFrameCount; AI is a compact
+/// 3D adaptation of the Martian fighter/ranged/drone/turret behaviors. Regular Martians scale
+/// by EnemyMaxLifeMultiplier x1/x2/x3 and EnemyDamageMultiplier x1/x2/x3 with no life tweak.
+/// </summary>
+public partial class MartianEnemy : Entity
+{
+    public enum MartianBehavior
+    {
+        GroundMelee,
+        GroundRanged,
+        FlyingMelee,
+        StationaryRanged,
+    }
+
+    public readonly record struct MartianEnemyInfo(
+        string Sprite,
+        int Frames,
+        int Life,
+        int Defense,
+        int ContactDamage,
+        int ShotClassic,
+        int ShotExpert,
+        float Speed,
+        MartianBehavior Behavior,
+        float PixelSize,
+        float WidthPx,
+        float HeightPx,
+        string Projectile = "",
+        string NameKey = "",
+        string RiderSprite = "",
+        int RiderFrames = 0);
+
+    public static readonly Dictionary<int, MartianEnemyInfo> Info = new()
+    {
+        // NPC 381 Brain Scrambler (Projectile 436, 24 damage -> 24*0.8 remap).
+        [381] = new("NPC_381", 9, 350, 25, 50, 24, 19, 4.2f, MartianBehavior.GroundRanged, 0.03125f, 18f, 40f,
+            "Projectile_436", "BrainScrambler"),
+        // NPC 382 Ray Gunner (Projectile 438, 30 damage -> *0.8 remap).
+        [382] = new("NPC_382", 9, 350, 25, 50, 30, 24, 3.6f, MartianBehavior.GroundRanged, 0.03125f, 18f, 40f,
+            "Projectile_438", "RayGunner"),
+        // NPC 383 Martian Officer (melee; vanilla deploys NPC 384 Force Bubble).
+        [383] = new("NPC_383", 9, 300, 50, 75, 0, 0, 3.4f, MartianBehavior.GroundMelee, 0.03125f, 18f, 40f,
+            "", "MartianOfficer"),
+        // NPC 385 Gray Grunt / 386 Martian Engineer / 387 Tesla Turret (deployed by engineers).
+        [385] = new("NPC_385", 9, 750, 30, 80, 0, 0, 3.2f, MartianBehavior.GroundMelee, 0.03125f, 18f, 40f,
+            "", "GrayGrunt"),
+        [386] = new("NPC_386", 11, 400, 34, 40, 0, 0, 3.5f, MartianBehavior.GroundMelee, 0.03125f, 18f, 40f,
+            "", "MartianEngineer"),
+        [387] = new("NPC_387", 2, 200, 40, 10, 35, 28, 0f, MartianBehavior.StationaryRanged, 0.03125f, 20f, 50f,
+            "Projectile_435", "MartianTurret"),
+        // NPC 388 Martian Drone (2-frame flying dive bomber).
+        [388] = new("NPC_388", 2, 300, 16, 60, 0, 0, 6.5f, MartianBehavior.FlyingMelee, 0.03125f, 40f, 30f,
+            "", "MartianDrone"),
+        // NPC 389 Gigazapper (Projectile 437 fixed 25 damage).
+        [389] = new("NPC_389", 9, 600, 38, 75, 25, 25, 4.4f, MartianBehavior.GroundRanged, 0.03125f, 18f, 40f,
+            "Projectile_437", "GigaZapper"),
+        // NPC 390 Scutlix Gunner (rider NPC_390 above mount NPC_391; combined actor).
+        [390] = new("NPC_391", 6, 350, 30, 65, 30, 30, 4.2f, MartianBehavior.GroundRanged, 0.03125f, 60f, 40f,
+            "Projectile_438", "ScutlixRider", "NPC_390", 5),
+        [391] = new("NPC_391", 6, 600, 30, 85, 0, 0, 4.2f, MartianBehavior.GroundMelee, 0.03125f, 60f, 40f,
+            "", "Scutlix"),
+        // NPC 520 Martian Walker (100x114 per frame, fires Projectile 592, 35 -> 28 remap).
+        [520] = new("NPC_520", 8, 2000, 40, 60, 35, 28, 2.2f, MartianBehavior.GroundRanged, 0.03125f, 82f, 110f,
+            "Projectile_592", "MartianWalker"),
+    };
+
+    public int NpcId { get; set; }
+    public MartianEnemyInfo Data { get; private set; }
+    public int AttackDamage { get; private set; }
+    public int ShotDamage { get; private set; }
+    public int AttackCount { get; private set; }
+    public int TurretsDeployed { get; private set; }
+    public string ProjectileSprite => Data.Projectile;
+
+    private float _attackTimer = 1.2f;
+    private float _retargetTimer;
+    private float _turretTimer = 1.8f;
+    private float _turretDeployTimer;
+    private Node3D? _target;
+
+    public static MartianEnemy? Spawn(Main? main, int npcId, Vector3 worldPos)
+    {
+        if (main == null || main.Network?.IsClient == true || !Info.TryGetValue(npcId, out var data))
+            return null;
+        var parent = main.SpawnManager?.EntitiesContainer ?? (Node)main;
+        string difficulty = main.WorldDifficulty ?? "Classic";
+        float lifeMult = difficulty switch
+        {
+            "Journey" => 0.5f,
+            "Expert" => 2f,
+            "Master" => 3f,
+            "Legendary" => 4f,
+            _ => 1f,
+        };
+        float damageMult = difficulty switch
+        {
+            "Journey" => 0.5f,
+            "Expert" => 2f,
+            "Master" or "Legendary" => 3f,
+            _ => 1f,
+        };
+        // Vanilla hostile projectile damage scaling (HostileProjectileDamageMultiplier):
+        // Journey 0.5, Classic 1, Expert 2, Master 3; GetAttackDamage_ForProjectiles maps
+        // Classic->Expert inputs before that multiplier.
+        float projMult = difficulty switch
+        {
+            "Journey" => 0.5f,
+            "Expert" => 2f,
+            "Master" or "Legendary" => 3f,
+            _ => 1f,
+        };
+        float preShot = difficulty is "Expert" or "Master" or "Legendary"
+            ? data.ShotExpert
+            : data.ShotClassic;
+        int maxLife = Math.Max(1, (int)Math.Round(data.Life * lifeMult));
+        int damage = Math.Max(1, (int)Math.Round(data.ContactDamage * damageMult));
+        int shotDamage = data.ShotClassic > 0
+            ? Math.Max(1, (int)(preShot * projMult))
+            : 0;
+        bool flying = data.Behavior == MartianBehavior.FlyingMelee;
+        bool stationary = data.Behavior == MartianBehavior.StationaryRanged;
+        var enemy = new MartianEnemy
+        {
+            Name = $"MartianEnemy_{npcId}",
+            TypeId = $"MartianEnemy_{npcId}",
+            NpcId = npcId,
+            Data = data,
+            Player = main.Player,
+            MoveSpeed = data.Speed,
+            ContactDamage = damage,
+            AttackDamage = damage,
+            ShotDamage = shotDamage,
+            AggroRange = 120f,
+            IsFlying = flying,
+        };
+        var health = new HealthComponent
+        {
+            Name = "Health",
+            MaxHealth = maxLife,
+            CurrentHealth = maxLife,
+            Defense = data.Defense,
+            KnockbackResistance = flying ? 0.25f : 0.2f,
+        };
+        enemy.AddChild(health);
+        enemy.Health = health;
+        enemy.AddChild(new CollisionShape3D
+        {
+            Name = "HitCollider",
+            Shape = new CapsuleShape3D
+            {
+                Radius = Mathf.Max(0.35f, data.WidthPx * 0.03125f * 0.42f),
+                Height = Mathf.Max(1.0f, data.HeightPx * 0.03125f),
+            },
+        });
+        var raw = LocalAssets.RawImage(data.Sprite);
+        float frameH = raw == null ? data.HeightPx : raw.GetHeight() / (float)Mathf.Max(1, data.Frames);
+        float frameWorldH = frameH * data.PixelSize;
+        var sprite = new Hd2dSprite
+        {
+            Name = "Hd2dSprite",
+            SpriteName = data.Sprite,
+            TotalFrames = data.Frames,
+            IdleFrame = 0,
+            WalkStartFrame = 0,
+            WalkFrameCount = data.Frames,
+            AnimationFps = 11f,
+            PixelWorldSize = data.PixelSize,
+            BottomOffsetY = -frameWorldH * 0.5f,
+            AlwaysAnimate = true,
+        };
+        enemy.AddChild(sprite);
+        enemy.BodyMesh = sprite.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
+        if (!string.IsNullOrEmpty(data.RiderSprite) && data.RiderFrames > 0)
+        {
+            var riderRaw = LocalAssets.RawImage(data.RiderSprite);
+            float riderFrameH = riderRaw == null ? 46f : riderRaw.GetHeight() / (float)data.RiderFrames;
+            enemy.AddChild(new Hd2dSprite
+            {
+                Name = "RiderSprite",
+                SpriteName = data.RiderSprite,
+                TotalFrames = data.RiderFrames,
+                IdleFrame = 0,
+                WalkStartFrame = 0,
+                WalkFrameCount = data.RiderFrames,
+                AnimationFps = 10f,
+                PixelWorldSize = data.PixelSize,
+                BottomOffsetY = -riderFrameH * data.PixelSize * 0.5f,
+                Position = new Vector3(0f, frameWorldH * 0.22f, 0f),
+                AlwaysAnimate = true,
+            });
+        }
+        parent.AddChild(enemy);
+        enemy.GlobalPosition = worldPos;
+        if (flying || stationary)
+            enemy.CollisionMask = 0;
+        if (npcId == 387)
+        {
+            // Tesla turret is invulnerable during its 120-tick deploy (ai[1] 0..120).
+            enemy.DamageImmune = true;
+            enemy._turretDeployTimer = 2.0f;
+        }
+        main.Network?.TrackHostEntity(enemy);
+        return enemy;
+    }
+
+    public override void _Ready()
+    {
+        base._Ready();
+        AddToGroup("martian_enemy");
+        AddToGroup("enemy");
+    }
+
+    private void RefreshTarget()
+    {
+        if (Player != null && GodotObject.IsInstanceValid(Player) && !Player.IsDead)
+        {
+            _target = Player;
+            return;
+        }
+        var players = GetTree()?.GetNodesInGroup("player");
+        _target = players != null && players.Count > 0 ? players[0] as Node3D : null;
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        if (IsDead) return;
+        float dt = (float)delta;
+        if (NpcId == 387 && _turretDeployTimer > 0f)
+        {
+            _turretDeployTimer -= dt;
+            Velocity = Vector3.Zero;
+            if (_turretDeployTimer > 0f)
+                return;
+            _turretDeployTimer = 0f;
+            DamageImmune = false;
+            _attackTimer = 0.2f;
+        }
+        _retargetTimer -= dt;
+        if (_retargetTimer <= 0f || _target == null || !GodotObject.IsInstanceValid(_target))
+        {
+            _retargetTimer = 1.0f;
+            RefreshTarget();
+        }
+        if (_target == null) return;
+        Vector3 targetCenter = _target.GlobalPosition + Vector3.Up * 0.85f;
+        Vector3 to = targetCenter - GlobalPosition;
+        float dist = to.Length();
+
+        if (Data.Behavior == MartianBehavior.StationaryRanged)
+        {
+            Velocity = Vector3.Zero;
+            TickRanged(dt, dist, targetCenter, Vector3.Up * 0.75f);
+            return;
+        }
+        if (NpcId == 386)
+            TickEngineerTurret(dt);
+
+        if (Data.Behavior == MartianBehavior.FlyingMelee)
+        {
+            Vector3 dir = dist > 0.01f ? to / dist : Vector3.Zero;
+            Velocity = dir * MoveSpeed;
+            MoveAndSlide();
+            return;
+        }
+
+        Vector3 flat = new(to.X, 0f, to.Z);
+        float flatDist = flat.Length();
+        Vector3 moveDir = flatDist > 0.01f ? flat / flatDist : Vector3.Zero;
+        if (Data.Behavior == MartianBehavior.GroundRanged)
+        {
+            if (flatDist > 10f)
+                Velocity = new Vector3(moveDir.X * MoveSpeed, Velocity.Y, moveDir.Z * MoveSpeed);
+            else if (flatDist < 5f)
+                Velocity = new Vector3(-moveDir.X * MoveSpeed * 0.7f, Velocity.Y, -moveDir.Z * MoveSpeed * 0.7f);
+            else
+                Velocity = new Vector3(0f, Velocity.Y, 0f);
+            TickRanged(dt, dist, targetCenter, Vector3.Up * 0.55f);
+        }
+        else
+        {
+            Velocity = new Vector3(moveDir.X * MoveSpeed, Velocity.Y, moveDir.Z * MoveSpeed);
+        }
+        if (!IsOnFloor())
+            Velocity += GetGravity() * dt;
+        else if (Velocity.Y < 0f)
+            Velocity = new Vector3(Velocity.X, 0f, Velocity.Z);
+        MoveAndSlide();
+    }
+
+    private void TickEngineerTurret(float dt)
+    {
+        var main = GetTree()?.CurrentScene as Main;
+        if (main == null || main.Network?.IsClient == true) return;
+        _turretTimer -= dt;
+        if (_turretTimer > 0f) return;
+        _turretTimer = 3.0f;
+        int turrets = 0;
+        int engineers = 0;
+        foreach (Node node in GetTree().GetNodesInGroup("martian_enemy"))
+        {
+            if (node is not MartianEnemy e || !GodotObject.IsInstanceValid(e) || e.IsDead || e.IsQueuedForDeletion())
+                continue;
+            if (e.NpcId == 387) turrets++;
+            else if (e.NpcId == 386) engineers++;
+        }
+        // Vanilla NPC 386 cap: CountNPCS(387) >= 4 * CountNPCS(386) blocks deployment.
+        if (turrets >= Math.Max(1, engineers) * 4) return;
+        SpawnTurretNearby();
+    }
+
+    private MartianEnemy? SpawnTurretNearby()
+    {
+        var main = GetTree()?.CurrentScene as Main;
+        if (main == null || main.Network?.IsClient == true) return null;
+        float side = GD.Randf() < 0.5f ? -1.2f : 1.2f;
+        var turret = Spawn(main, 387, GlobalPosition + new Vector3(side, 0.2f, (GD.Randf() - 0.5f) * 0.8f));
+        if (turret != null) TurretsDeployed++;
+        return turret;
+    }
+
+    private void TickRanged(float dt, float dist, Vector3 targetCenter, Vector3 muzzleOffset)
+    {
+        if (string.IsNullOrEmpty(Data.Projectile) || dist > 24f) return;
+        _attackTimer -= dt;
+        if (_attackTimer > 0f) return;
+        _attackTimer = NpcId switch
+        {
+            381 or 382 => 1.8f,
+            387 => 3.0f,
+            389 => 0.8f,
+            390 => 1.6f,
+            520 => 1.8f,
+            _ => 1.8f,
+        };
+        FireRangedProjectile(targetCenter, muzzleOffset);
+    }
+
+    private void FireRangedProjectile(Vector3 targetCenter, Vector3 muzzleOffset)
+    {
+        var main = GetTree()?.CurrentScene as Main;
+        if (main == null || main.Network?.IsClient == true || string.IsNullOrEmpty(Data.Projectile)) return;
+        Vector3 origin = GlobalPosition + muzzleOffset;
+        Vector3 aim = targetCenter - origin;
+        if (aim.LengthSquared() < 0.001f) aim = Vector3.Forward;
+        aim = aim.Normalized();
+        float speed = NpcId switch
+        {
+            381 => 15f,
+            382 => 13f,
+            387 => 22f,
+            389 => 12f,
+            390 => 13f,
+            520 => 15f,
+            _ => 13f,
+        };
+        var proj = new BossHazardProjectile
+        {
+            Name = "MartianEnemyBolt",
+            Velocity = aim * speed,
+            Damage = ShotDamage,
+            Radius = NpcId == 520 ? 0.5f : 0.32f,
+            LifeSeconds = 4.0f,
+            TargetPlayer = Player,
+            BoltColor = new Color(0.45f, 0.88f, 1f),
+            SpriteName = Data.Projectile,
+            SpriteFrames = NpcId switch { 435 or 436 => 2, _ => 1 },
+            SpritePixelWorldSize = NpcId switch
+            {
+                435 => 0.04f,
+                436 => 0.05f,
+                437 => 0.07f,
+                438 => 0.06f,
+                592 => 0.06f,
+                _ => 0.045f,
+            },
+            DisableTerrainCollision = true,
+        };
+        proj.AddToGroup("martian_projectile");
+        main.AddChild(proj);
+        proj.GlobalPosition = origin;
+        main.Network?.TrackHostBossProjectile(proj);
+        AttackCount++;
+    }
+
+    /// <summary>Test/showcase helper: fire a projectile immediately.</summary>
+    public void ForceAttackNowForTest()
+    {
+        _turretDeployTimer = 0f;
+        DamageImmune = false;
+        Vector3 targetCenter = Player != null && GodotObject.IsInstanceValid(Player)
+            ? Player.GlobalPosition + Vector3.Up * 0.85f
+            : GlobalPosition + Vector3.Forward;
+        FireRangedProjectile(targetCenter, Vector3.Up * 0.55f);
+    }
+
+    /// <summary>Test/showcase helper: deploy a Tesla Turret (NPC 387) immediately.</summary>
+    public MartianEnemy? ForceDeployTurretForTest() => SpawnTurretNearby();
+
+    public override void OnDeath()
+    {
+        var main = GetTree()?.CurrentScene as Main;
+        var events = main?.WorldEvents;
+        events?.NotifyMartianEnemyKilled(NpcId);
+        if (main?.SpawnManager != null && main.Network?.IsClient != true)
+        {
+            int NextRoll(int max) => max <= 1 ? 0 : GD.RandRange(0, max - 1);
+            var drops = MartianDropCatalog.RollEnemyDrops(NpcId, NextRoll);
+            foreach (var drop in drops)
+                main.SpawnManager.SpawnDroppedItem(drop.ItemId, drop.Amount, GlobalPosition + Vector3.Up * 0.4f);
+        }
+        base.OnDeath();
+    }
+}

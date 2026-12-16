@@ -34,6 +34,8 @@
 				"MoonEventWave": "{0} — Wave {1}",
 				"InvasionStarted": "The {0} is invading!",
 				"InvasionDefeated": "The {0} has been defeated!",
+				"MartianInvasionStarted": "Martians are invading!",
+				"MartianInvasionDefeated": "The martians have been defeated!",
 				"Invasion": {
 					"GoblinArmy": "Goblin Army",
 					"OldOnesArmy": "Old One's Army"

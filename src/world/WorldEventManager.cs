@@ -154,6 +154,7 @@ public partial class WorldEventManager : Node3D
         SlimeRainKills = slimeRainKills;
         ActiveInvasion = string.IsNullOrEmpty(activeInvasion) ? string.Empty : activeInvasion;
         InvasionProgress = Mathf.Clamp(invasionProgress, 0, 100);
+        SyncMartianNetworkState(ActiveInvasion, InvasionProgress);
         ApplyMoonEventNetworkSnapshot(activeMoonEvent, moonEventWave, moonEventKills, moonEventTotalPoints);
     }
 
@@ -206,6 +207,10 @@ public partial class WorldEventManager : Node3D
             OldOnesArmyTier = ComputeOldOnesArmyTier();
             InitializeOldOnesArmy();
         }
+        else if (invasionId == "MartianMadness")
+        {
+            InitializeMartianMadness();
+        }
         GD.Print($"[Event] Invasion started: {invasionId}");
     }
 
@@ -239,6 +244,12 @@ public partial class WorldEventManager : Node3D
                 MainScene?.Persistence?.MarkDD2InvasionDefeated(OldOnesArmyTier);
                 CleanupOldOnesArmyEvent(includeHostiles: false);
             }
+            else if (finished == "MartianMadness")
+            {
+                MartianInvasionSize = 0;
+                MainScene?.MarkMartianMadnessDefeated();
+                CleanupMartianMadnessHostiles();
+            }
             LastInvasionLost = false;
             GD.Print($"[Event] Invasion defeated: {finished}");
             ActiveInvasion = string.Empty;
@@ -252,6 +263,11 @@ public partial class WorldEventManager : Node3D
         string cancelled = ActiveInvasion;
         if (cancelled == "OldOnesArmy")
             CleanupOldOnesArmyEvent(includeHostiles: true);
+        else if (cancelled == "MartianMadness")
+        {
+            MartianInvasionSize = 0;
+            CleanupMartianMadnessHostiles();
+        }
         LastInvasionLost = true;
         ActiveInvasion = string.Empty;
         InvasionProgress = 0;
@@ -983,10 +999,18 @@ public partial class WorldEventManager : Node3D
             {
                 TickOldOnesArmy(dt);
             }
+            else if (ActiveInvasion == "MartianMadness")
+            {
+                TickMartianMadness(dt);
+            }
             else
             {
                 SpawnInvasionWave(dt);
             }
+        }
+        else
+        {
+            TickMartianProbeSpawner(dt);
         }
 
         if (IsRaining)

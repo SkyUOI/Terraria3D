@@ -351,6 +351,8 @@ public partial class Main : Node3D
     public bool IsPlanteraBulbBroken(string bulbId) => Persistence.IsPlanteraBulbBroken(bulbId);
     public void MarkDD2InvasionDefeated(int tier) => Persistence.MarkDD2InvasionDefeated(tier);
     public bool IsDD2InvasionDefeated(int tier) => Persistence.IsDD2InvasionDefeated(tier);
+    public void MarkMartianMadnessDefeated() => Persistence.DownedMartians = true;
+    public bool IsMartianMadnessDefeated() => Persistence.DownedMartians;
 
     /// <summary>Deterministic seeded Old One's Army boss drop roll for regression tests.</summary>
     public string RollDd2BossDropsForTest(string typeId, string difficulty, int seed)
@@ -380,6 +382,30 @@ public partial class Main : Node3D
         var rng = new Random(seed);
         var drops = MoonBossDropCatalog.RollEnemyDrops(npcId, difficulty, wave,
             pumpkinMoonActive, frostMoonActive, max => rng.Next(max));
+        var names = new List<string>();
+        foreach (var drop in drops)
+            for (int i = 0; i < Math.Max(1, drop.Amount); i++) names.Add(drop.ItemId);
+        names.Sort(StringComparer.Ordinal);
+        return string.Join(",", names);
+    }
+
+    /// <summary>Deterministic seeded Martian Madness enemy drop roll for regression tests.</summary>
+    public string RollMartianEnemyDropsForTest(int npcId, int seed)
+    {
+        var rng = new Random(seed);
+        var drops = MartianDropCatalog.RollEnemyDrops(npcId, max => rng.Next(max));
+        var names = new List<string>();
+        foreach (var drop in drops)
+            for (int i = 0; i < Math.Max(1, drop.Amount); i++) names.Add(drop.ItemId);
+        names.Sort(StringComparer.Ordinal);
+        return string.Join(",", names);
+    }
+
+    /// <summary>Deterministic seeded Martian Saucer drop roll for regression tests.</summary>
+    public string RollMartianSaucerDropsForTest(string difficulty, int seed)
+    {
+        var rng = new Random(seed);
+        var drops = MartianDropCatalog.RollSaucerDrops(difficulty, max => rng.Next(max));
         var names = new List<string>();
         foreach (var drop in drops)
             for (int i = 0; i < Math.Max(1, drop.Amount); i++) names.Add(drop.ItemId);

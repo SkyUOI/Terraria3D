@@ -682,6 +682,10 @@ public partial class Boss : Entity
         {
             InitializeMoonEventBoss();
         }
+        if (TypeId == "MartianSaucer")
+        {
+            InitializeMartianSaucer();
+        }
         if (TypeId is "DarkMage" or "DarkMageT3" or "Ogre" or "OgreT3")
         {
             CollisionMask = 0;
@@ -1046,6 +1050,10 @@ public partial class Boss : Entity
         else if (TypeId == "Betsy")
         {
             TickBetsy(dt);
+        }
+        else if (TypeId == "MartianSaucer")
+        {
+            TickMartianSaucer(dt);
         }
         else if (IsMoonEventBoss)
         {
@@ -2014,6 +2022,11 @@ public partial class Boss : Entity
         {
             SpawnMoonBossDrops(main);
             main.WorldEvents?.NotifyMoonEventBossKilled(TypeId);
+        }
+        if (main != null && TypeId == "MartianSaucer")
+        {
+            SpawnMartianSaucerDrops(main);
+            main.WorldEvents?.NotifyMartianSaucerKilled(GlobalPosition);
         }
         if (TypeId == "BrainOfCthulhu")
         {

@@ -576,6 +576,26 @@ public partial class SpawnManager : Node3D
         return eye;
     }
 
+    /// <summary>
+    /// Martian Saucer turret (NPC 393: 5000 HP) or cannon (NPC 394: 3500 HP). Both have
+    /// 20 defense / 60 contact damage, life tweak 0.85 (Master tweak 1.0), no knockback.
+    /// </summary>
+    public MartianSaucerPart? SpawnMartianSaucerPart(Boss owner, bool turret, bool right, Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        string diff = Main?.WorldDifficulty ?? "Classic";
+        int hp = BossPart.ScaleMaxHealth(turret ? 5000 : 3500, diff, 0.85f, 1.0f);
+        int contact = ScalePartDamage(60, 1f);
+        string typeId = turret ? "MartianSaucerTurret" : "MartianSaucerCannon";
+        string name = $"{typeId}{(right ? "Right" : "Left")}";
+        var part = CreateBossPart<MartianSaucerPart>(owner, typeId, name, typeId,
+            turret ? "NPC_393" : "NPC_394", turret ? 18 : 8, 0.03125f, position,
+            hp, 20, contact, 12f, turret ? 0.55f : 0.7f);
+        part.IsTurret = turret;
+        part.IsRightSide = right;
+        return part;
+    }
+
     public CultistClone? SpawnCultistClone(Boss owner, int slot, Vector3 position)
     {
         if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;

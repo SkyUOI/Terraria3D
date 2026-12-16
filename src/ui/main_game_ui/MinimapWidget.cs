@@ -377,6 +377,7 @@ public partial class MinimapWidget : Control
                     Boss { TypeId: "Everscream" } => "NPC_Head_Boss_3",
                     Boss { TypeId: "IceQueen" } => "NPC_Head_Boss_6",
                     Boss { TypeId: "SantaNK1" } => "NPC_Head_Boss_17",
+                    Boss { TypeId: "MartianSaucer" } => "NPC_Head_Boss_9",
                     Boss { TypeId: "EyeOfCthulhu" } boss => boss.CurrentPhaseIndex > 0 ? "NPC_Head_Boss_1" : "NPC_Head_Boss_0",
                     PlacedChest => "Item_48",
                     PlacedTorch => "Item_8",

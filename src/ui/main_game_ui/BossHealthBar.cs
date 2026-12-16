@@ -105,6 +105,7 @@ public partial class BossHealthBar : Control
             "Everscream" => 3,
             "IceQueen" => 6,
             "SantaNK1" => 17,
+            "MartianSaucer" => 9,
             "SolarPillar" => 27,
             "VortexPillar" => 28,
             "NebulaPillar" => 29,

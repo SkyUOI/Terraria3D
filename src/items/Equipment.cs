@@ -29,6 +29,9 @@ public class Equipment
             "ShroomiteHeadgear" or "ShroomiteMask" or "SpectreHood" or "SpectreMask") return 0;
         if (id is "TurtleScaleMail" or "BeetleScaleMail" or "BeetleShell" or "SpectreRobe") return 1;
         if (id is "SpectrePants") return 2;
+        if (id is "WizardHat" or "MagicHat") return 0;
+        if (id is "AmethystRobe" or "TopazRobe" or "SapphireRobe" or "EmeraldRobe" or
+            "RubyRobe" or "DiamondRobe" or "AmberRobe" or "GypsyRobe") return 1;
         if (id == "MeteorSuit") return 1;
         if (id is "Eyebrella" or "DizzyHat") return 0;
         if (id is "ScarecrowHat" or "ElfHat" or "JackOLanternMask" or "MartianCostumeMask" or
@@ -102,14 +105,14 @@ public class Equipment
     /// <summary>Extra health from equipment.</summary>
     public int TotalHealthBonus => ComputeBonus(i => i.HealthBonus);
 
-    /// <summary>Extra mana from equipment (including Arcane-style prefixes).</summary>
+    /// <summary>Extra mana from equipment (including Arcane-style prefixes and Magic Hat robe set).</summary>
     public int TotalManaBonus => ComputeBonus(i => i.ManaBonus) +
-        (int)SumAccessoryPrefix(info => info.ManaBonus);
+        (int)SumAccessoryPrefix(info => info.ManaBonus) + (HasMagicHatRobeSet ? 60 : 0);
 
     public float TotalRangedDamageBonus => ComputeBonus(i => i.RangedDamageBonus);
     public int TotalRangedCritBonus => ComputeBonus(i => i.RangedCritBonus);
     public float TotalMagicDamageBonus => ComputeBonus(i => i.MagicDamageBonus);
-    public int TotalMagicCritBonus => ComputeBonus(i => i.MagicCritBonus);
+    public int TotalMagicCritBonus => ComputeBonus(i => i.MagicCritBonus) + (HasWizardRobeSet ? 10 : 0);
     public float TotalMeleeDamageBonus => ComputeBonus(i => i.MeleeDamageBonus);
     public int TotalMeleeCritBonus => ComputeBonus(i => i.MeleeCritBonus);
     public float TotalMeleeSpeedBonus => ComputeBonus(i => i.MeleeSpeedBonus);
@@ -198,6 +201,16 @@ public class Equipment
 
     public bool HasGladiatorSet => HeadArmor?.ItemId == "GladiatorHelmet" &&
         BodyArmor?.ItemId == "GladiatorBreastplate" && LegsArmor?.ItemId == "GladiatorLeggings";
+
+    private static bool IsWizardRobe(string? id) => id is
+        "AmethystRobe" or "TopazRobe" or "SapphireRobe" or "EmeraldRobe" or
+        "RubyRobe" or "DiamondRobe" or "AmberRobe" or "GypsyRobe";
+
+    /// <summary>Wizard Hat + any robe: vanilla ArmorSetBonuses.Benefits.Wizard (+10 magic crit).</summary>
+    public bool HasWizardRobeSet => HeadArmor?.ItemId == "WizardHat" && IsWizardRobe(BodyArmor?.ItemId);
+
+    /// <summary>Magic Hat + any robe: vanilla ArmorSetBonuses.Benefits.MagicHat (+60 max mana).</summary>
+    public bool HasMagicHatRobeSet => HeadArmor?.ItemId == "MagicHat" && IsWizardRobe(BodyArmor?.ItemId);
 
     public bool HasVortexSet => HeadArmor?.ItemId == "VortexHelmet" &&
         BodyArmor?.ItemId == "VortexBreastplate" && LegsArmor?.ItemId == "VortexLeggings";

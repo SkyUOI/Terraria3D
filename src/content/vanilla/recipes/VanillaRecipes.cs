@@ -314,6 +314,26 @@ internal static class VanillaRecipes
         new("ChlorophyteGreataxe", 1, [("ChlorophyteBar", 18)], "MythrilAnvil"),
         new("ChlorophyteWarhammer", 1, [("ChlorophyteBar", 18)], "MythrilAnvil"),
         new("ChlorophyteJackhammer", 1, [("ChlorophyteBar", 18)], "MythrilAnvil"),
+
+        // Ankh Charm / Ankh Shield chain (Tinkerer's Workshop mapped to IronAnvil).
+        new("ArmorBracing", 1, [("ArmorPolish", 1), ("Vitamins", 1)], "IronAnvil"),
+        new("MedicatedBandage", 1, [("Bezoar", 1), ("AdhesiveBandage", 1)], "IronAnvil"),
+        new("ThePlan", 1, [("FastClock", 1), ("TrifoldMap", 1)], "IronAnvil"),
+        new("CountercurseMantra", 1, [("Megaphone", 1), ("Nazar", 1)], "IronAnvil"),
+        new("ReflectiveShades", 1, [("Blindfold", 1), ("PocketMirror", 1)], "IronAnvil"),
+        new("AnkhCharm", 1, [("ArmorBracing", 1), ("MedicatedBandage", 1), ("ThePlan", 1),
+            ("CountercurseMantra", 1), ("ReflectiveShades", 1)], "IronAnvil"),
+        new("AnkhShield", 1, [("ObsidianShield", 1), ("AnkhCharm", 1)], "IronAnvil"),
+
+        // Caster robes (Loom tile 86 approximated by WorkBench).
+        new("Robe", 1, [("Silk", 20)], "WorkBench"),
+        new("AmethystRobe", 1, [("Robe", 1), ("Amethyst", 10)], "WorkBench"),
+        new("TopazRobe", 1, [("Robe", 1), ("Topaz", 10)], "WorkBench"),
+        new("SapphireRobe", 1, [("Robe", 1), ("Sapphire", 10)], "WorkBench"),
+        new("EmeraldRobe", 1, [("Robe", 1), ("Emerald", 10)], "WorkBench"),
+        new("RubyRobe", 1, [("Robe", 1), ("Ruby", 10)], "WorkBench"),
+        new("DiamondRobe", 1, [("Robe", 1), ("Diamond", 10)], "WorkBench"),
+        new("AmberRobe", 1, [("Robe", 1), ("Amber", 10)], "WorkBench"),
     ];
 
     public static void Register(TerrariaMod mod)

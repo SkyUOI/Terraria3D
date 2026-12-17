@@ -63,7 +63,10 @@ public partial class MainGameUi
     private readonly List<BestiaryEntryUi> _bestiaryEntries = [];
     private BestiaryEntryUi? _bestiarySelected;
     private int _bestiaryPage;
-    private int _bestiaryFilterIndex;
+    private const int BestiaryFilterCount = 4;
+    private readonly bool[] _bestiaryFilterActive = new bool[BestiaryFilterCount];
+    private readonly Button[] _bestiaryFilterButtons = new Button[BestiaryFilterCount];
+    private Control _bestiaryFilterGrid = null!;
     private int _bestiarySortIndex;
     private const int BestiaryPageSize = 30;
 
@@ -178,18 +181,13 @@ public partial class MainGameUi
         _bestiary.AddChild(_bestiarySearch);
 
         _bestiaryFilter = ImageAction(_bestiary, "BestiaryFilterButton",
-            LocalAssets.Image("UI/Bestiary/Button_Filtering"), 228, 43, () =>
-            {
-                _bestiaryFilterIndex = (_bestiaryFilterIndex + 1) % 4;
-                _bestiaryPage = 0;
-                Sound("Menu_Tick");
-                RefreshBestiaryView();
-            });
+            LocalAssets.Image("UI/Bestiary/Button_Filtering"), 228, 43, ToggleBestiaryFilterGrid);
         _bestiaryFilterLabel = Caption(_bestiaryFilter, "BestiaryFilterLabel", "", 27, 0, 13, 2, Colors.White);
         _bestiaryFilterLabel.Size = new Vector2(84, 28);
         _bestiaryFilterLabel.HorizontalAlignment = HorizontalAlignment.Center;
         _bestiaryFilterLabel.VerticalAlignment = VerticalAlignment.Center;
         Hint(_bestiaryFilter, () => Tr("Main.Terraria3D.UI.BestiaryFilter").ToString());
+        BuildBestiaryFilterGrid();
 
         _bestiarySort = ImageAction(_bestiary, "BestiarySortButton",
             LocalAssets.Image("UI/Bestiary/Button_Sorting"), 350, 43, () =>
@@ -537,6 +535,171 @@ public partial class MainGameUi
         return value;
     }
 
+    private static StyleBoxTexture BestiaryFilterStyle(Color tint)
+    {
+        var box = new StyleBoxTexture
+        {
+            ModulateColor = tint,
+            TextureMarginLeft = 10,
+            TextureMarginTop = 10,
+            TextureMarginRight = 10,
+            TextureMarginBottom = 10,
+            ContentMarginLeft = 1,
+            ContentMarginTop = 1,
+            ContentMarginRight = 1,
+            ContentMarginBottom = 1,
+        };
+        if (LocalAssets.Image("UI/CharCreation/PanelGrayscale") is { } texture)
+            box.Texture = texture;
+        return box;
+    }
+
+    private static string BestiaryFilterNameKey(int index) => index switch
+    {
+        0 => "Game.BestiaryInfo.IfUnlocked",
+        1 => "Main.Terraria3D.UI.BestiaryFilterBoss",
+        2 => "Main.Terraria3D.UI.BestiaryFilterEnemy",
+        _ => "Main.Terraria3D.UI.BestiaryFilterTown",
+    };
+
+    private static int BestiaryFilterFrameIndex(int index) => index switch
+    {
+        0 => 62, // Icon_Tags_Shadow (16x5) frame (14,3): unlocked tag
+        1 => 63, // frame (15,3): boss skull tag
+        2 => 49, // frame (1,3): enemy/creature tag
+        _ => 61, // frame (13,3): town tag
+    };
+
+    private void BuildBestiaryFilterGrid()
+    {
+        _bestiaryFilterGrid = Panel(_bestiary, "BestiaryFilterGrid",
+            new Rect2(494, 78, 154, 48), new Color("495eabf2"));
+        _bestiaryFilterGrid.ZIndex = 5;
+        _bestiaryFilterGrid.MouseFilter = MouseFilterEnum.Stop;
+        _bestiaryFilterGrid.Visible = false;
+        var colors = new[]
+        {
+            new Color(152f / 255f, 175f / 255f, 235f / 255f, 1f),
+            new Color(63f / 255f * 0.7f, 65f / 255f * 0.7f, 158f / 255f * 0.7f, 0.7f),
+        };
+        for (int i = 0; i < BestiaryFilterCount; i++)
+        {
+            int filterIndex = i;
+            var button = new Button
+            {
+                Name = "BestiaryFilter_" + (i switch
+                {
+                    0 => "unlocked",
+                    1 => "boss",
+                    2 => "enemy",
+                    _ => "town",
+                }),
+                Text = string.Empty,
+                FocusMode = FocusModeEnum.None,
+                Position = new Vector2(7 + i * 34, 8),
+                Size = new Vector2(32, 32),
+                CustomMinimumSize = new Vector2(32, 32),
+                MouseDefaultCursorShape = CursorShape.PointingHand,
+                Icon = Frame("UI/Bestiary/Icon_Tags_Shadow", 16, 5, BestiaryFilterFrameIndex(i)),
+                IconAlignment = HorizontalAlignment.Center,
+                VerticalIconAlignment = VerticalAlignment.Center,
+                ExpandIcon = true,
+            };
+            button.AddThemeStyleboxOverride("normal", BestiaryFilterStyle(colors[1]));
+            button.AddThemeStyleboxOverride("hover", BestiaryFilterStyle(colors[1]));
+            button.AddThemeStyleboxOverride("pressed", BestiaryFilterStyle(colors[0]));
+            button.AddThemeStyleboxOverride("disabled", BestiaryFilterStyle(new Color(0.15f, 0.16f, 0.25f, 0.55f)));
+            button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+            _bestiaryFilterGrid.AddChild(button);
+            _bestiaryFilterButtons[i] = button;
+
+            var hoverBorder = new TextureRect
+            {
+                Name = "HoverBorder",
+                Texture = LocalAssets.Image("UI/CharCreation/CategoryPanelBorder"),
+                MouseFilter = MouseFilterEnum.Ignore,
+                TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.Scale,
+                Visible = false,
+            };
+            hoverBorder.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            button.AddChild(hoverBorder);
+
+            button.Pressed += () =>
+            {
+                if (_bestiaryFilterButtons[filterIndex].Disabled) return;
+                _bestiaryFilterActive[filterIndex] = !_bestiaryFilterActive[filterIndex];
+                _bestiaryPage = 0;
+                Sound("Menu_Tick");
+                RefreshBestiaryView();
+            };
+            button.MouseEntered += () => hoverBorder.Visible = true;
+            button.MouseExited += () => hoverBorder.Visible = false;
+            Hint(button, () => Tr(BestiaryFilterNameKey(filterIndex)).ToString());
+        }
+        RefreshBestiaryFilterGrid();
+    }
+
+    private void ToggleBestiaryFilterGrid()
+    {
+        if (_bestiaryFilterGrid == null) return;
+        _bestiaryFilterGrid.Visible = !_bestiaryFilterGrid.Visible;
+        if (_bestiaryFilterGrid.Visible) RefreshBestiaryFilterGrid();
+        Sound("Menu_Tick");
+    }
+
+    private bool BestiaryFilterMatches(BestiaryEntryUi entry, int index) => index switch
+    {
+        0 => BestiaryUnlockState(entry) > 0,
+        1 => entry.Data.Category == EntityCategory.Boss,
+        2 => entry.Data.Category == EntityCategory.Enemy,
+        _ => entry.Data.Category == EntityCategory.Npc,
+    };
+
+    private bool BestiaryFilterAvailable(int index)
+    {
+        foreach (var entry in _bestiaryEntries)
+            if (BestiaryFilterMatches(entry, index))
+                return true;
+        return false;
+    }
+
+    private void RefreshBestiaryFilterGrid()
+    {
+        if (_bestiaryFilterGrid == null) return;
+        Color picked = new(152f / 255f, 175f / 255f, 235f / 255f, 1f);
+        Color unpicked = new(63f / 255f * 0.7f, 65f / 255f * 0.7f, 158f / 255f * 0.7f, 0.7f);
+        var hover = new Color(63f / 255f, 65f / 255f, 158f / 255f, 0.86f);
+        int activeCount = 0;
+        for (int i = 0; i < BestiaryFilterCount; i++)
+        {
+            var button = _bestiaryFilterButtons[i];
+            if (button == null) continue;
+            bool available = BestiaryFilterAvailable(i);
+            if (!available) _bestiaryFilterActive[i] = false;
+            bool active = _bestiaryFilterActive[i];
+            if (active) activeCount++;
+            button.Disabled = !available;
+            button.Modulate = available ? Colors.White : new Color(1f, 1f, 1f, 0.5f);
+            button.Icon = Frame("UI/Bestiary/Icon_Tags_Shadow", 16, 5,
+                available ? BestiaryFilterFrameIndex(i) : 64);
+            button.AddThemeStyleboxOverride("normal", BestiaryFilterStyle(active ? picked : unpicked));
+            button.AddThemeStyleboxOverride("hover", BestiaryFilterStyle(active ? picked : hover));
+            button.AddThemeStyleboxOverride("pressed", BestiaryFilterStyle(active ? picked : hover));
+            button.AddThemeColorOverride("icon_normal_color", active ? Colors.White : new Color(0.86f, 0.9f, 1f, 0.95f));
+            button.AddThemeColorOverride("icon_hover_color", Colors.White);
+            button.AddThemeColorOverride("icon_pressed_color", Colors.White);
+        }
+        if (_bestiaryFilterLabel != null)
+        {
+            string template = Tr("Game.BestiaryInfo.Filters");
+            if (template == "Game.BestiaryInfo.Filters")
+                template = "Filters ({Count})";
+            _bestiaryFilterLabel.Text = template.Replace("{Count}", activeCount.ToString());
+        }
+    }
+
     private static string BestiaryCategoryKey(EntityCategory category) => category switch
     {
         EntityCategory.Boss => "Game.BestiaryInfo.IsBoss",
@@ -545,27 +708,23 @@ public partial class MainGameUi
         _ => "Main.Terraria3D.UI.BestiaryEnemy",
     };
 
-    private static string BestiaryFilterLabelKey(int index) => index switch
-    {
-        1 => "Main.Terraria3D.UI.BestiaryFilterBoss",
-        2 => "Main.Terraria3D.UI.BestiaryFilterEnemy",
-        3 => "Main.Terraria3D.UI.BestiaryFilterTown",
-        _ => "Main.Terraria3D.UI.BestiaryFilterAll",
-    };
-
     private static string BestiaryKnockbackKey(float resistance) =>
         resistance > 0.8f ? "Game.BestiaryInfo.KnockbackHigh"
         : resistance > 0.4f ? "Game.BestiaryInfo.KnockbackMedium"
         : resistance > 0f ? "Game.BestiaryInfo.KnockbackLow"
         : "Game.BestiaryInfo.KnockbackNone";
 
-    private bool BestiaryMatchesFilter(BestiaryEntryUi entry) => _bestiaryFilterIndex switch
+    private bool BestiaryMatchesFilter(BestiaryEntryUi entry)
     {
-        1 => entry.Data.Category == EntityCategory.Boss,
-        2 => entry.Data.Category == EntityCategory.Enemy,
-        3 => entry.Data.Category == EntityCategory.Npc,
-        _ => true,
-    };
+        bool anyActive = false;
+        for (int i = 0; i < BestiaryFilterCount; i++)
+        {
+            if (!_bestiaryFilterActive[i]) continue;
+            anyActive = true;
+            if (BestiaryFilterMatches(entry, i)) return true;
+        }
+        return !anyActive;
+    }
 
     private int BestiaryUnlockState(BestiaryEntryUi entry)
     {
@@ -615,6 +774,7 @@ public partial class MainGameUi
             RefreshBestiaryEntryIcon(e, state);
         }
         RefreshBestiaryProgress(unlockedCount);
+        RefreshBestiaryFilterGrid();
         if (_bestiarySelected != null)
             _bestiarySelected.UnlockState = BestiaryUnlockState(_bestiarySelected);
         string query = _bestiarySearch?.Text.Trim() ?? string.Empty;
@@ -665,7 +825,6 @@ public partial class MainGameUi
         _bestiaryBack.Modulate = _bestiaryPage > 0 ? Colors.White : new Color(1, 1, 1, 0.4f);
         _bestiaryForward.Disabled = _bestiaryPage >= maxPage;
         _bestiaryForward.Modulate = _bestiaryPage < maxPage ? Colors.White : new Color(1, 1, 1, 0.4f);
-        _bestiaryFilterLabel.Text = Tr(BestiaryFilterLabelKey(_bestiaryFilterIndex));
         _bestiarySortLabel.Text = Tr(BestiarySortLabelKeys[_bestiarySortIndex]);
         BestiaryEntryUi? pageSelection = null;
         if (_bestiarySelected != null)
@@ -956,6 +1115,7 @@ public partial class MainGameUi
     private void CloseUtilities()
     {
         _bestiary.Visible = _emotes.Visible = false;
+        if (_bestiaryFilterGrid != null) _bestiaryFilterGrid.Visible = false;
     }
 
     private void UpdateTools(float dt)

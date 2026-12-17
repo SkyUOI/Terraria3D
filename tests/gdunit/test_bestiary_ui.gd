@@ -25,6 +25,7 @@ const BESTIARY_ASSETS := [
 	"Stat_HP", "Stat_Attack", "Stat_Defense", "Stat_Knockback", "Portrait_Front",
 	"Button_Back", "Button_Forward", "Button_Filtering", "Button_Sorting",
 	"Button_Search", "Slot_Back", "Slot_Front", "Slot_Overlay", "Slot_Selection",
+	"Icon_Tags_Shadow",
 ]
 
 
@@ -234,35 +235,73 @@ func test_bestiary_filter_sort_and_localization() -> void:
 	await _open_bestiary(ui)
 	var filter_label: Label = ui.find_child("BestiaryFilterLabel", true, false)
 	var sort_label: Label = ui.find_child("BestiarySortLabel", true, false)
-	assert_bool(filter_label.text.contains(
-		str(TranslationServer.translate("Main.Terraria3D.UI.BestiaryFilterAll")))).is_true()
+	var filters_template := str(TranslationServer.translate("Game.BestiaryInfo.Filters"))
+	assert_str(filter_label.text).is_equal(filters_template.replace("{Count}", "0"))
 	assert_bool(sort_label.text.contains(
 		str(TranslationServer.translate("Game.BestiaryInfo.Sort_BestiaryID")))).is_true()
 	var filter_btn: TextureButton = ui.find_child("BestiaryFilterButton", true, false)
 	var sort_btn: TextureButton = ui.find_child("BestiarySortButton", true, false)
 	var range_label: Label = ui.find_child("BestiaryRange", true, false)
+	var grid := ui.find_child("BestiaryFilterGrid", true, false) as Control
+	assert_object(grid).override_failure_message("Missing vanilla Bestiary filter grid").is_not_null()
+	assert_bool(grid.visible).is_false()
 	filter_btn.emit_signal("pressed")
 	await get_tree().process_frame
-	assert_bool(filter_label.text.contains(
-		str(TranslationServer.translate("Main.Terraria3D.UI.BestiaryFilterBoss")))).is_true()
+	assert_bool(grid.visible).is_true()
+	var unlocked_btn := ui.find_child("BestiaryFilter_unlocked", true, false) as Button
+	var boss_btn := ui.find_child("BestiaryFilter_boss", true, false) as Button
+	var enemy_btn := ui.find_child("BestiaryFilter_enemy", true, false) as Button
+	var town_btn := ui.find_child("BestiaryFilter_town", true, false) as Button
+	for btn in [unlocked_btn, boss_btn, enemy_btn, town_btn]:
+		assert_object(btn).is_not_null()
+		assert_object(btn.icon).override_failure_message("Filter icon should use Icon_Tags_Shadow").is_not_null()
+		assert_str(btn.icon.atlas.resource_path.get_file()).is_equal("Icon_Tags_Shadow.png")
+	assert_bool(unlocked_btn.disabled).override_failure_message(
+		"Unlocked filter must be unavailable with zero progress").is_true()
+	assert_bool(boss_btn.disabled).is_false()
+	boss_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_str(filter_label.text).is_equal(filters_template.replace("{Count}", "1"))
 	assert_bool((ui.find_child("Entry_Guide", true, false) as Control).is_visible_in_tree()).is_false()
 	assert_bool((ui.find_child("Entry_KingSlime", true, false) as Control).is_visible_in_tree()).is_true()
-	filter_btn.emit_signal("pressed")
+	enemy_btn.emit_signal("pressed")
 	await get_tree().process_frame
-	assert_bool(filter_label.text.contains(
-		str(TranslationServer.translate("Main.Terraria3D.UI.BestiaryFilterEnemy")))).is_true()
+	assert_str(filter_label.text).is_equal(filters_template.replace("{Count}", "2"))
+	await _set_search(ui, "Slime")
 	assert_bool((ui.find_child("Entry_GreenSlime", true, false) as Control).is_visible_in_tree()).is_true()
+	assert_bool((ui.find_child("Entry_KingSlime", true, false) as Control).is_visible_in_tree()).is_true()
 	assert_bool((ui.find_child("Entry_Guide", true, false) as Control).is_visible_in_tree()).is_false()
-	filter_btn.emit_signal("pressed")
+	await _set_search(ui, "")
+	boss_btn.emit_signal("pressed")
 	await get_tree().process_frame
-	assert_bool(filter_label.text.contains(
-		str(TranslationServer.translate("Main.Terraria3D.UI.BestiaryFilterTown")))).is_true()
+	assert_str(filter_label.text).is_equal(filters_template.replace("{Count}", "1"))
+	assert_bool((ui.find_child("Entry_GreenSlime", true, false) as Control).is_visible_in_tree()).is_true()
+	enemy_btn.emit_signal("pressed")
+	town_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_str(filter_label.text).is_equal(filters_template.replace("{Count}", "1"))
 	assert_bool((ui.find_child("Entry_Guide", true, false) as Control).is_visible_in_tree()).is_true()
 	assert_bool((ui.find_child("Entry_KingSlime", true, false) as Control).is_visible_in_tree()).is_false()
+	# Unlock one enemy, refresh via search, then combine Unlocked + Town (OR filter).
+	_unlock_entry(world, "GreenSlime", 0)
+	await _set_search(ui, "")
+	assert_bool(unlocked_btn.disabled).override_failure_message(
+		"Unlocked filter should become available after progress").is_false()
+	unlocked_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_str(filter_label.text).is_equal(filters_template.replace("{Count}", "2"))
+	assert_bool((ui.find_child("Entry_Guide", true, false) as Control).is_visible_in_tree()).is_true()
+	assert_bool((ui.find_child("Entry_GreenSlime", true, false) as Control).is_visible_in_tree()).is_true()
+	assert_bool((ui.find_child("Entry_KingSlime", true, false) as Control).is_visible_in_tree()).is_false()
+	town_btn.emit_signal("pressed")
+	unlocked_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_str(filter_label.text).is_equal(filters_template.replace("{Count}", "0"))
+	assert_bool((ui.find_child("Entry_Guide", true, false) as Control).is_visible_in_tree()).is_true()
+	assert_int(_visible_entries(ui).size()).is_equal(30)
 	filter_btn.emit_signal("pressed")
 	await get_tree().process_frame
-	assert_bool(filter_label.text.contains(
-		str(TranslationServer.translate("Main.Terraria3D.UI.BestiaryFilterAll")))).is_true()
+	assert_bool(grid.visible).is_false()
 	# Sort cycles Name -> HP -> Attack -> Defense -> Bestiary ID and returns to page 1.
 	var next_page: TextureButton = ui.find_child("BestiaryPageForward", true, false)
 	next_page.emit_signal("pressed")

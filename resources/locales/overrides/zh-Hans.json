@@ -330,6 +330,14 @@
 				"CHAMPION_OF_TERRARIA": {
 					"Name": "泰拉瑞亚斗士",
 					"Description": "击败月亮领主。"
+				},
+				"DEFEAT_DREADNAUTILUS": {
+					"Name": "不要怕我",
+					"Description": "打败恐惧鹦鹉螺，它是潜伏在血染海面之下的残忍软体动物。"
+				},
+				"DEFEAT_OLD_ONES_ARMY_TIER3": {
+					"Name": "埃特尼亚的英雄",
+					"Description": "击退撒旦军队可以召集的最强部队。"
 				}
 			},
 			"Category": {

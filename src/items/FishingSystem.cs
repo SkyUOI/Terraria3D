@@ -1,6 +1,7 @@
 using System;
 using Godot;
 using Terraria3D.audio;
+using Terraria3D.entities;
 using Terraria3D.world;
 
 namespace Terraria3D.items;
@@ -15,6 +16,13 @@ public partial class FishingSystem : Node3D
     public bool HasBite { get; private set; }
     public FluidType ActiveFluid { get; private set; } = FluidType.None;
     public int TotalCatches { get; private set; }
+    public int BloodMoonEnemiesSpawned { get; private set; }
+    public int LastBloodMoonEnemyNpcId { get; private set; }
+
+    /// <summary>Test hook: -1 random 1/6 roll, 0 forces an enemy spawn, &gt;0 skips the enemy roll.</summary>
+    public int EnemyChanceRollOverrideForTest { get; set; } = -1;
+    /// <summary>Test hook: &gt;=0 forces the exact vanilla Blood Moon enemy NPC id.</summary>
+    public int EnemyChoiceOverrideForTest { get; set; } = -1;
 
     private MeshInstance3D _bobber = null!;
     private float _biteTimer;
@@ -80,6 +88,19 @@ public partial class FishingSystem : Node3D
         SoundManager.PlaySplash();
     }
 
+    /// <summary>
+    /// Vanilla Projectile.FishingCheck_RollEnemySpawns adaptation: only Water during a
+    /// nighttime Blood Moon can surface fishing enemies.
+    /// </summary>
+    public static int SelectBloodMoonEnemy(bool hardMode, int poolIndex, int dreadnautilusRoll)
+    {
+        if (!hardMode)
+            return (Math.Abs(poolIndex) & 1) == 0 ? 586 : 587;
+        int[] pool = [620, 621, 586, 587];
+        int index = Math.Abs(poolIndex) % pool.Length;
+        return Math.Abs(dreadnautilusRoll) % 10 == 0 ? 618 : pool[index];
+    }
+
     public bool ReelIn(Player player)
     {
         if (!IsLineCast) return false;
@@ -89,6 +110,33 @@ public partial class FishingSystem : Node3D
         if (!HasBite) return false;
         HasBite = false;
         TotalCatches++;
+
+        var main = GetTree()?.CurrentScene as Main;
+        if (main != null && main.WorldEvents?.IsBloodMoon == true && ActiveFluid == FluidType.Water)
+        {
+            int roll = EnemyChanceRollOverrideForTest >= 0
+                ? EnemyChanceRollOverrideForTest
+                : GD.RandRange(0, 5);
+            if (roll == 0)
+            {
+                int npcId = EnemyChoiceOverrideForTest >= 0
+                    ? EnemyChoiceOverrideForTest
+                    : SelectBloodMoonEnemy(main.IsHardmode,
+                        GD.RandRange(0, main.IsHardmode ? 3 : 1), GD.RandRange(0, 9));
+                if (BloodMoonFishingEnemy.Info.ContainsKey(npcId))
+                {
+                    var enemy = BloodMoonFishingEnemy.Spawn(main, npcId, _bobberBasePos + Vector3.Up * 0.35f);
+                    if (enemy != null)
+                    {
+                        LastBloodMoonEnemyNpcId = npcId;
+                        BloodMoonEnemiesSpawned++;
+                        SoundManager.PlaySplash();
+                        GD.Print($"[Fishing] Blood Moon enemy {npcId} surfaced!");
+                        return true;
+                    }
+                }
+            }
+        }
 
         string reward = (GD.Randf()) switch
         {
@@ -100,6 +148,23 @@ public partial class FishingSystem : Node3D
         SoundManager.PlayGrab();
         GD.Print($"[Fishing] Caught {reward}!");
         return true;
+    }
+
+    /// <summary>Deterministic test/setup helpers: arm a ready bobber in Water (1), Lava (2) or Honey (3).</summary>
+    public void ArmCastForTest(Vector3 bobberPosition)
+    {
+        ArmCastWithFluidForTest(bobberPosition, (int)FluidType.Water);
+    }
+
+    public void ArmCastWithFluidForTest(Vector3 bobberPosition, int fluidType)
+    {
+        IsLineCast = true;
+        HasBite = true;
+        ActiveFluid = (FluidType)Mathf.Clamp(fluidType, 0, 3);
+        _bobberBasePos = bobberPosition;
+        _bobber.GlobalPosition = bobberPosition;
+        _bobber.Visible = true;
+        _biteTimer = 0f;
     }
 
     public override void _Process(double delta)

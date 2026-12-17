@@ -330,6 +330,14 @@
 				"CHAMPION_OF_TERRARIA": {
 					"Name": "Champion of Terraria",
 					"Description": "Defeat the Moon Lord."
+				},
+				"DEFEAT_DREADNAUTILUS": {
+					"Name": "Don't Dread on Me",
+					"Description": "Defeat the Dreadnautilus, murderous mollusk lurking beneath the surface of the sanguine seas."
+				},
+				"DEFEAT_OLD_ONES_ARMY_TIER3": {
+					"Name": "Hero of Etheria",
+					"Description": "Repel the strongest forces the Old One's Army can muster."
 				}
 			},
 			"Category": {

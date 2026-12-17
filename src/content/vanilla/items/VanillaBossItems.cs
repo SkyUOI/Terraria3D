@@ -119,6 +119,18 @@ internal static class VanillaBossItems
             CritBonus: 10));
         mod.AddItem("DD2BetsyBow", new ItemType("DD2BetsyBow", ItemCategory.Weapon, 1,
             Damage: 38, CritBonus: 3));
+        // Blood Moon fishing enemy drops (ItemDropDatabase.RegisterBloodMoonFishing).
+        mod.AddItem("ChumBucket", new ItemType("ChumBucket", ItemCategory.Consumable, 999));
+        mod.AddItem("VampireFrogStaff", new ItemType("VampireFrogStaff", ItemCategory.Weapon, 1, Damage: 11));
+        mod.AddItem("BloodRainBow", new ItemType("BloodRainBow", ItemCategory.Weapon, 1, Damage: 14));
+        mod.AddItem("BloodFishingRod", new ItemType("BloodFishingRod", ItemCategory.Tool, 1));
+        mod.AddItem("MoneyTrough", new ItemType("MoneyTrough", ItemCategory.Consumable, 1));
+        mod.AddItem("SharpTears", new ItemType("SharpTears", ItemCategory.Weapon, 1, Damage: 40));
+        mod.AddItem("BloodHamaxe", new ItemType("BloodHamaxe", ItemCategory.Tool, 1, Damage: 30));
+        mod.AddItem("DripplerFlail", new ItemType("DripplerFlail", ItemCategory.Weapon, 1, Damage: 55));
+        mod.AddItem("SanguineStaff", new ItemType("SanguineStaff", ItemCategory.Weapon, 1, Damage: 35));
+        mod.AddItem("BloodMoonMonolith", new ItemType("BloodMoonMonolith", ItemCategory.Block, 999));
+        mod.AddItem("BloodMoonStarter", new ItemType("BloodMoonStarter", ItemCategory.Consumable, 20));
         foreach (string bagId in new[]
         {
             "KingSlimeBossBag", "EyeOfCthulhuBossBag", "EaterOfWorldsBossBag", "BrainOfCthulhuBossBag",

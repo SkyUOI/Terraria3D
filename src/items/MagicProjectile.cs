@@ -17,6 +17,8 @@ public partial class MagicProjectile : Node3D
     public int Damage { get; set; } = 16;
     public int PierceRemaining { get; set; } = 1;
     public float GravityScale { get; set; } = 0f;
+    /// <summary>Delay before gravity begins (vanilla Aerial Bane Projectile 710 waits 20 updates).</summary>
+    public float GravityDelaySeconds { get; set; }
     public Color BoltColor { get; set; } = new(0.35f, 0.72f, 1.0f);
     public DamageType Kind { get; set; } = DamageType.Magic;
     public Player? OwnerPlayer { get; set; }
@@ -45,6 +47,13 @@ public partial class MagicProjectile : Node3D
     // Optional sentry/blast trail + impact dust (Houndius Projectile_967).
     public Color TrailColor { get; set; } = Colors.Transparent;
     public float TrailIntervalSeconds { get; set; } = 0.04f;
+    public int TrailDustParticlesSpawned { get; private set; }
+    public int SplitShardsSpawned { get; private set; }
+    public bool SpawnSoundPlayed { get; private set; }
+    public bool IsAerialBaneShrapnel { get; private set; }
+    public int ImpactSoundCount { get; private set; }
+    public int AirborneBonusHits { get; private set; }
+    public int LastAppliedDamage { get; private set; }
     public int ImpactDustCount { get; set; }
     public Color ImpactDustColor { get; set; } = new(0.95f, 0.80f, 0.45f);
     public string ImpactSoundName { get; set; } = "";
@@ -100,6 +109,35 @@ public partial class MagicProjectile : Node3D
         base._Ready();
         AddToGroup("magic_projectile");
         _periodicSpawnTimer = PeriodicChildInterval;
+
+        // COM-22 authentic Flying Dragon / Aerial Bane presentation and tuning.
+        if (SpriteName == "Projectile_684")
+        {
+            // Vanilla Projectile 684: timeLeft = 60 ticks (1.0 s), piercing 5, white arc dust.
+            LifeSeconds = Mathf.Min(LifeSeconds, 1.0f);
+            CollisionRadius = Mathf.Max(CollisionRadius, 0.95f);
+            if (TrailColor.A <= 0f)
+                TrailColor = new Color(1f, 0.86f, 0.9f, 0.9f);
+            TrailIntervalSeconds = 0.08f;
+            string slashSound = $"dd2_sonic_boom_blade_slash_{GD.RandRange(0, 2)}";
+            SoundManager.Play(slashSound, -8f, 0.05f);
+            SpawnSoundPlayed = true;
+        }
+        else if (SpriteName == "Projectile_710")
+        {
+            // Vanilla Projectile 710: extraUpdates arrow; gravity after 20 updates.
+            if (GravityDelaySeconds <= 0f && GravityScale > 0f)
+                GravityDelaySeconds = 0.17f;
+            if (TrailColor.A <= 0f)
+                TrailColor = new Color(1f, 0.68f, 0.32f, 0.85f);
+            TrailIntervalSeconds = 0.12f;
+            if (ImpactDustCount <= 0)
+            {
+                ImpactDustCount = 10;
+                ImpactDustColor = new Color(1f, 0.62f, 0.28f);
+                ImpactSoundName = "Item_14";
+            }
+        }
 
         if (!string.IsNullOrEmpty(SpriteName))
         {
@@ -180,8 +218,23 @@ public partial class MagicProjectile : Node3D
             return;
         }
 
-        if (GravityScale > 0f)
+        if (GravityScale > 0f && _age >= GravityDelaySeconds)
             Velocity += Vector3.Down * (9.8f * GravityScale * dt);
+
+        if (TrailColor.A > 0f && TrailIntervalSeconds > 0f)
+        {
+            _trailTimer -= dt;
+            if (_trailTimer <= 0f)
+            {
+                _trailTimer = TrailIntervalSeconds;
+                if (GetTree()?.CurrentScene is Main trailMain && trailMain.Network?.IsClient != true)
+                {
+                    entities.bosses.DeerclopsDustBurst.Spawn(trailMain, GlobalPosition, 1,
+                        TrailColor, 1.0f, 0.24f, 0.28f, 0.052f, "magic_projectile_trail");
+                    TrailDustParticlesSpawned++;
+                }
+            }
+        }
 
         if (HomingRange > 0f)
         {
@@ -304,10 +357,12 @@ public partial class MagicProjectile : Node3D
                     appliedDamage += (int)System.Math.Ceiling(ignored * 0.5f);
                 }
                 if (appliedDamage > 0 && AirborneDamageMultiplier > 1f &&
-                    OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer) &&
-                    collider is Node3D airborneBody &&
-                    airborneBody.GlobalPosition.Y > OwnerPlayer.GlobalPosition.Y + 1.0f)
+                    collider is Node3D airborneBody && IsAirborneEnemyForAerialBane(airborneBody))
+                {
                     appliedDamage = (int)System.Math.Round(appliedDamage * AirborneDamageMultiplier);
+                    AirborneBonusHits++;
+                }
+                LastAppliedDamage = appliedDamage;
                 if (appliedDamage > 0)
                     target.TakeDamage(appliedDamage, kb, 4.5f, Kind);
                 if (SpawnOnHitCount > 0 && !string.IsNullOrEmpty(SpawnOnHitSprite) && SpawnOnHitDamage > 0)
@@ -332,7 +387,10 @@ public partial class MagicProjectile : Node3D
                     entities.bosses.DeerclopsDustBurst.Spawn(impactMain, impactPos, ImpactDustCount,
                         ImpactDustColor, 2.2f, 0.55f, 0.35f, 0.09f, DustGroupName);
                     if (!string.IsNullOrEmpty(ImpactSoundName))
+                    {
                         SoundManager.Play(ImpactSoundName, -5f, 0.08f);
+                        ImpactSoundCount++;
+                    }
                 }
                 PierceRemaining--;
                 if (PierceRemaining <= 0)
@@ -425,18 +483,42 @@ public partial class MagicProjectile : Node3D
         child.GlobalPosition = GlobalPosition;
     }
 
+    private bool IsAirborneEnemyForAerialBane(Node3D target)
+    {
+        // Vanilla Projectile 710: dmg *= 1.5 when there is no solid tile within 12 tiles
+        // directly below the struck enemy. In 3D, raycast 6 world units (12 tiles) down
+        // through the voxel terrain from the enemy center.
+        if (GetTree()?.CurrentScene is Main main && main.Terrain != null)
+        {
+            using var tool = main.Terrain.GetVoxelTool();
+            if (tool != null)
+            {
+                Vector3 probe = target.GlobalPosition + Vector3.Up * 0.45f;
+                var hit = tool.Raycast(probe, Vector3.Down, 6.0f);
+                if (hit == null)
+                    return true;
+                return false;
+            }
+        }
+        return OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer) &&
+            target.GlobalPosition.Y > OwnerPlayer.GlobalPosition.Y + 1.0f;
+    }
+
     private void SpawnSplitShards(Vector3 origin, Vector3 forward)
     {
         if (GetTree()?.CurrentScene is not Main main) return;
-        if (forward.LengthSquared() < 0.001f) forward = Vector3.Forward;
-        forward = forward.Normalized();
-        Vector3 up = Mathf.Abs(forward.Dot(Vector3.Up)) > 0.95f ? Vector3.Right : Vector3.Up;
+        // Vanilla BetsySharpnel spawns 5 Projectile 710 arrows in a 90-degree downward fan
+        // (Vector2(0,6).RotatedBy(pi/4 .. -pi/4)). In 3D, rotate Down around the travel
+        // forward axis so the fan spreads left/right while all shards fall downward.
+        Vector3 flatForward = new(forward.X, 0f, forward.Z);
+        if (flatForward.LengthSquared() < 0.0001f) flatForward = Vector3.Forward;
+        flatForward = flatForward.Normalized();
         int count = SplitOnHitCount;
         for (int i = 0; i < count; i++)
         {
             float t = count <= 1 ? 0f : i / (float)(count - 1) - 0.5f;
             float angle = t * SplitSpreadRadians;
-            Vector3 dir = forward.Rotated(up, angle);
+            Vector3 dir = Vector3.Down.Rotated(flatForward, angle).Normalized();
             var shard = new MagicProjectile
             {
                 Name = "AerialBaneShrapnel",
@@ -445,6 +527,7 @@ public partial class MagicProjectile : Node3D
                 Damage = SplitDamage,
                 PierceRemaining = 1,
                 GravityScale = SplitGravityScale,
+                GravityDelaySeconds = 0.17f,
                 BoltColor = BoltColor,
                 Kind = Kind,
                 OwnerPlayer = OwnerPlayer,
@@ -453,10 +536,17 @@ public partial class MagicProjectile : Node3D
                 SpritePixelWorldSize = SplitPixelWorldSize,
                 SpriteFps = SpriteFps,
                 LifeSeconds = SplitLifeSeconds,
-                CollisionRadius = CollisionRadius,
+                CollisionRadius = 0.5f,
+                TrailColor = new Color(1f, 0.68f, 0.32f, 0.85f),
+                TrailIntervalSeconds = 0.14f,
+                ImpactDustCount = 8,
+                ImpactDustColor = new Color(1f, 0.62f, 0.28f),
+                ImpactSoundName = "Item_14",
+                IsAerialBaneShrapnel = true,
             };
             main.AddChild(shard);
             shard.GlobalPosition = origin;
+            SplitShardsSpawned++;
         }
     }
 }

@@ -69,6 +69,11 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
 
     private static (string Sprite, int Frames, float PixelSize, float BottomOffset) ResolveSprite(string typeId, bool isBoss)
     {
+        // Authentic full-body proxies for COM-22/COM-17 bosses and Blood Moon fishing enemies.
+        if (typeId == "Betsy")
+            return ("NPC_551", 11, 0.022f, -170f * 0.022f * 0.5f);
+        if (typeId == "BloodMoonEnemy_618")
+            return ("NPC_618", 4, 0.03125f, -132f * 0.03125f * 0.5f);
         if (isBoss)
         {
             if (typeId == "PirateShip")
@@ -196,6 +201,11 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
             "MartianProbe" => ("NPC_399", 8, 0.03125f, -1.25f),
             "MartianSaucerTurret" => ("NPC_393", 18, 0.03125f, -0.5f),
             "MartianSaucerCannon" => ("NPC_394", 8, 0.03125f, -0.53125f),
+            "BloodMoonEnemy_586" => ("NPC_586", 14, 0.03125f, -60f * 0.03125f * 0.5f),
+            "BloodMoonEnemy_587" => ("NPC_587", 4, 0.03125f, -32f * 0.03125f * 0.5f),
+            "BloodMoonEnemy_619" => ("NPC_619", 6, 0.03125f, -74f * 0.03125f * 0.5f),
+            "BloodMoonEnemy_620" => ("NPC_620", 21, 0.03125f, -84f * 0.03125f * 0.5f),
+            "BloodMoonEnemy_621" => ("NPC_621", 1, 0.03125f, -74f * 0.03125f * 0.5f),
             "PirateEnemy_212" => ("NPC_212", 16, 0.03125f, -0.875f),
             "PirateEnemy_213" => ("NPC_213", 16, 0.03125f, -0.875f),
             "PirateEnemy_214" => ("NPC_214", 20, 0.03125f, -0.9375f),

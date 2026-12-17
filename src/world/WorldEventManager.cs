@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Godot;
+using Terraria3D.achievements;
 using Terraria3D.audio;
 using Terraria3D.entities;
 using Terraria3D.entities.bosses;
@@ -944,6 +945,9 @@ public partial class WorldEventManager : Node3D
     }
 
     /// <summary>Test/showcase helper: spawn a specific DD2 lane enemy at a world position.</summary>
+    public BloodMoonFishingEnemy? SpawnBloodMoonFishingEnemyForTest(int npcId, Vector3 worldPos) =>
+        BloodMoonFishingEnemy.Spawn(MainScene, npcId, worldPos);
+
     public OldOnesArmyEnemy? SpawnDd2EnemyForTest(int npcId, Vector3 worldPos) =>
         OldOnesArmyEnemy.Spawn(MainScene, npcId, worldPos);
 
@@ -1122,7 +1126,10 @@ public partial class WorldEventManager : Node3D
         if (bossType == "Betsy")
         {
             if (OldOnesArmyTier == 3 && OldOnesArmyWave >= 7)
+            {
                 DropOldOnesArmyWaveMedals();
+                AchievementManager.Unlock("DEFEAT_OLD_ONES_ARMY_TIER3");
+            }
             FinishInvasion("OldOnesArmy");
             return;
         }

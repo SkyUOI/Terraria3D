@@ -324,6 +324,8 @@ func test_eternia_crystal_requires_golem_and_starts_old_ones_army() -> void:
 	assert_int(get_tree().get_nodes_in_group("boss").size()).is_equal(0)
 	assert_bool(bool(world.IsDD2InvasionDefeated(3))).override_failure_message(
 		"Tier 3 victory should be recorded in world persistence").is_true()
+	assert_bool(player.IsAchievementUnlocked("DEFEAT_OLD_ONES_ARMY_TIER3")).override_failure_message(
+		"Defeating Tier 3 Betsy should unlock DEFEAT_OLD_ONES_ARMY_TIER3").is_true()
 	await Helper.dispose_world(self, world)
 
 

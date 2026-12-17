@@ -251,6 +251,7 @@ public partial class SpecialEquipmentController : Node3D
         AddChild(_radioOverlay);
         SetupDeerclopsParity();
         SetupMoonEventCompanions();
+        SetupBetsyPet();
     }
 
     public bool TryFireHook(Camera3D camera, VoxelTerrain? terrain, string? selectedItemId = null)
@@ -532,6 +533,7 @@ public partial class SpecialEquipmentController : Node3D
         UpdateDeerclopsParity(dt);
         UpdateSentryBackpack(dt);
         UpdateMoonEventCompanions(dt);
+        UpdateBetsyPet(dt);
     }
 
     private bool HasItemOrEquip(ItemStack equipSlot, string itemId) =>

@@ -46,5 +46,15 @@ internal static class VanillaAchievements
             Name: "Champion of Terraria",
             Category: AchievementCategory.Challenger,
             Description: "Defeat the Moon Lord."));
+
+        mod.AddAchievement("DEFEAT_DREADNAUTILUS", new AchievementData(
+            Name: "Don't Dread on Me",
+            Category: AchievementCategory.Slayer,
+            Description: "Defeat the Dreadnautilus, murderous mollusk lurking beneath the surface of the sanguine seas."));
+
+        mod.AddAchievement("DEFEAT_OLD_ONES_ARMY_TIER3", new AchievementData(
+            Name: "Hero of Etheria",
+            Category: AchievementCategory.Slayer,
+            Description: "Repel the strongest forces the Old One's Army can muster."));
     }
 }

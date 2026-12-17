@@ -156,6 +156,12 @@ public partial class MainGameUi
                 "MartianSaucer" => LocalAssets.Image("NPC_Head_Boss_9"),
                 "PirateShip" => LocalAssets.Image("NPC_491"),
                 "Creeper" => Frame("NPC_267", 1, 1, 0),
+                "ZombieMerman" => Frame("NPC_586", 1, 14, 0),
+                "EyeballFlyingFish" => Frame("NPC_587", 1, 4, 0),
+                "BloodSquid" => Frame("NPC_619", 1, 6, 0),
+                "GoblinShark" => Frame("NPC_620", 1, 21, 0),
+                "BloodEelHead" => Frame("NPC_621", 1, 1, 0),
+                "BloodNautilus" => Frame("NPC_618", 1, 4, 0),
                 _ => LocalAssets.Image("UI/Bestiary/Button_Filtering"),
             };
             void Select()

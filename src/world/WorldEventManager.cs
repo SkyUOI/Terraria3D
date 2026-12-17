@@ -21,6 +21,10 @@ public partial class WorldEventManager : Node3D
     public bool IsRaining { get; private set; }
     public bool IsBloodMoon { get; private set; }
     public bool IsSolarEclipse { get; private set; }
+    public bool IsPartyActive { get; private set; }
+    public int PartyDaysOnCooldown { get; private set; }
+    public float PartyNaturalRollOverrideForTest { get; set; } = -1f;
+    public int PartyBalloonCount => _weatherOverlay?.PartyBalloonCount ?? 0;
     public float EclipseLight { get; private set; }
     public int HardmodeOverrideForTest { get; set; } = -1;
     public float EclipseNaturalRollOverrideForTest { get; set; } = -1f;
@@ -572,6 +576,72 @@ public partial class WorldEventManager : Node3D
             EclipseLight = Mathf.MoveToward(EclipseLight, 1f, dt * 2f);
         else
             EclipseLight = Mathf.Max(0f, EclipseLight - dt * 0.6f);
+    }
+
+    public int PartyTownNpcCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (Node node in GetTree().GetNodesInGroup("npc"))
+                if (node is entities.npcs.Npc npc && GodotObject.IsInstanceValid(npc) && !npc.IsDead &&
+                    !npc.IsQueuedForDeletion() && npc.HasMovedIn)
+                    count++;
+            return count;
+        }
+    }
+
+    public bool ToggleParty()
+    {
+        if (IsPartyActive)
+        {
+            StopParty();
+            return false;
+        }
+        return StartParty();
+    }
+
+    public bool StartParty()
+    {
+        if (IsPartyActive) return false;
+        IsPartyActive = true;
+        GD.Print("[Event] A party is being thrown!");
+        return true;
+    }
+
+    public void StopParty()
+    {
+        if (!IsPartyActive) return;
+        IsPartyActive = false;
+        GD.Print("[Event] Party time's over!");
+    }
+
+    private void TryStartNaturalParty()
+    {
+        if (PartyDaysOnCooldown > 0)
+        {
+            PartyDaysOnCooldown--;
+            return;
+        }
+        if (IsPartyActive || IsSolarEclipse || IsBloodMoon || MoonEventActive || IsSlimeRain ||
+            !string.IsNullOrEmpty(ActiveInvasion))
+            return;
+        // BirthdayParty.NaturalAttempt requires the Party Girl (NPC 208); the project
+        // does not have her yet, so any 5 moved-in town NPCs enable the same 1/10 roll.
+        if (PartyTownNpcCount < 5) return;
+        float roll = PartyNaturalRollOverrideForTest >= 0f
+            ? PartyNaturalRollOverrideForTest
+            : GD.Randf();
+        if (roll >= 0.1f) return;
+        IsPartyActive = true;
+        PartyDaysOnCooldown = GD.RandRange(5, 10);
+        GD.Print("[Event] A party is being thrown!");
+    }
+
+    private void TickParty()
+    {
+        if (IsPartyActive && Cycle != null && Cycle.IsNight)
+            StopParty();
     }
 
     private bool HasActiveEnemy(string typeId)
@@ -1607,6 +1677,8 @@ public partial class WorldEventManager : Node3D
             EndBloodMoon();
         if (!night && _wasNight && !IsSolarEclipse && !IsBloodMoon && !MoonEventActive)
             TryStartNaturalEclipse();
+        if (!night && _wasNight)
+            TryStartNaturalParty();
         _wasNight = night;
         if (IsBloodMoon && !Cycle.IsNight)
             EndBloodMoon();
@@ -1659,6 +1731,7 @@ public partial class WorldEventManager : Node3D
         }
         TickSlimeRain(dt);
         TickEclipse(dt);
+        TickParty();
         UpdateWeatherVisuals(dt);
         TickLanternNight(dt);
 

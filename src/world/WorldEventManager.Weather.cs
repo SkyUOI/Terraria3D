@@ -399,6 +399,7 @@ public partial class WeatherOverlay : Control
     public int ActiveParticleCount => _particles.Count;
     public int SkySlimeCount => _skySlimes.Count;
     public bool SlimeSkyVisible => _skySlimes.Count > 0;
+    public int PartyBalloonCount => _partyBalloons.Count;
 
     private sealed class WeatherParticle
     {
@@ -421,10 +422,22 @@ public partial class WeatherOverlay : Control
         public float FrameTime;
     }
 
+    private sealed class PartyBalloon
+    {
+        public int Variant;
+        public Vector2 Position;
+        public float Speed;
+        public float Scale;
+        public float FrameTime;
+    }
+
     private const int SkySlimeTargetCount = 24;
+    private const int PartyBalloonTargetCount = 18;
     private readonly List<WeatherParticle> _particles = new();
     private readonly List<SkySlime> _skySlimes = new();
+    private readonly List<PartyBalloon> _partyBalloons = new();
     private readonly Texture2D?[] _slimeTextures = new Texture2D?[4];
+    private readonly Texture2D?[] _partyTextures = new Texture2D?[3];
     private Texture2D? _dust;
     private float _spawnAccumulator;
     private float _windPhase;
@@ -445,6 +458,8 @@ public partial class WeatherOverlay : Control
         _dust = LocalAssets.Image("Dust");
         for (int i = 0; i < _slimeTextures.Length; i++)
             _slimeTextures[i] = LocalAssets.Image($"Misc/Sky_Slime_{i + 1}");
+        for (int i = 0; i < _partyTextures.Length; i++)
+            _partyTextures[i] = LocalAssets.Image($"Extra_{69 + i}");
         MouseFilter = MouseFilterEnum.Ignore;
     }
 
@@ -498,6 +513,50 @@ public partial class WeatherOverlay : Control
         }
     }
 
+    private void UpdatePartyBalloons(float dt, Vector2 viewport, bool active, float windSign, float windAbs)
+    {
+        if (active)
+        {
+            while (_partyBalloons.Count < PartyBalloonTargetCount)
+            {
+                int variant = GD.RandRange(0, 19) == 0 ? 2 : GD.RandRange(0, 1);
+                _partyBalloons.Add(new PartyBalloon
+                {
+                    Variant = variant,
+                    Position = new Vector2((float)GD.RandRange(-30f, viewport.X + 30f),
+                        (float)GD.RandRange(viewport.Y * 0.1f, viewport.Y * 0.95f)),
+                    Speed = (float)GD.RandRange(28f, 68f),
+                    Scale = (float)GD.RandRange(1.8f, 2.9f),
+                    FrameTime = (float)GD.RandRange(0f, 0.5f),
+                });
+            }
+        }
+        for (int i = _partyBalloons.Count - 1; i >= 0; i--)
+        {
+            var balloon = _partyBalloons[i];
+            balloon.FrameTime += dt;
+            balloon.Position.Y -= balloon.Speed * dt;
+            balloon.Position.X += (windSign * 18f * windAbs +
+                Mathf.Sin(_windPhase * 1.3f + balloon.FrameTime * 1.9f) * 10f) * dt;
+            Texture2D? texture = balloon.Variant >= 0 && balloon.Variant < _partyTextures.Length
+                ? _partyTextures[balloon.Variant] : null;
+            float height = texture != null ? texture.GetHeight() / 3f * balloon.Scale : 60f;
+            if (balloon.Position.Y < -height - 10f)
+            {
+                if (active)
+                {
+                    balloon.Position = new Vector2((float)GD.RandRange(-30f, viewport.X + 30f),
+                        (float)GD.RandRange(viewport.Y * 0.6f, viewport.Y + 30f));
+                    balloon.FrameTime = 0f;
+                }
+                else
+                {
+                    _partyBalloons.RemoveAt(i);
+                }
+            }
+        }
+    }
+
     public void Tick(float dt)
     {
         if (Manager == null) return;
@@ -508,6 +567,7 @@ public partial class WeatherOverlay : Control
         bool windy = !blizzard && Manager.IsWindyDay && !sandstorm;
         bool slimeRain = Manager.IsSlimeRain;
         bool eclipse = Manager.IsSolarEclipse || Manager.EclipseLight > 0.001f;
+        bool party = Manager.IsPartyActive;
         int targetSand = sandstorm
             ? Mathf.RoundToInt(Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f) * 190f)
             : 0;
@@ -526,6 +586,7 @@ public partial class WeatherOverlay : Control
         if (windSign == 0f) windSign = 1f;
         float windAbs = Math.Max(0.15f, Math.Abs(Manager.WindSpeedCurrent));
         UpdateSkySlimes(dt, viewport, slimeRain, windSign, windAbs);
+        UpdatePartyBalloons(dt, viewport, party, windSign, windAbs);
         if (currentSand < targetSand)
         {
             _spawnAccumulator += dt * 180f;
@@ -566,7 +627,8 @@ public partial class WeatherOverlay : Control
                        p.Position.X < -90f || p.Position.X > viewport.X + 90f);
             if (remove) _particles.RemoveAt(i);
         }
-        bool hasVisuals = blizzard || sandstorm || windy || slimeRain || eclipse || _skySlimes.Count > 0 ||
+        bool hasVisuals = blizzard || sandstorm || windy || slimeRain || eclipse || party ||
+            _skySlimes.Count > 0 || _partyBalloons.Count > 0 ||
             Manager.LightningFlash > 0.001f || _particles.Count > 0;
         if (hasVisuals || _hadVisuals)
             QueueRedraw();
@@ -679,6 +741,22 @@ public partial class WeatherOverlay : Control
                 var tint = p.Tint;
                 tint.A = p.Tint.A * p.Alpha;
                 DrawTextureRectRegion(_dust, destination, source, tint);
+            }
+        }
+        if (Manager.IsPartyActive || _partyBalloons.Count > 0)
+        {
+            foreach (var balloon in _partyBalloons)
+            {
+                if (balloon.Variant < 0 || balloon.Variant >= _partyTextures.Length) continue;
+                var texture = _partyTextures[balloon.Variant];
+                if (texture == null) continue;
+                float frameWidth = texture.GetWidth() / 3f;
+                float frameHeight = texture.GetHeight() / 3f;
+                int frame = ((int)(balloon.FrameTime * 4.3f)) % 3;
+                var source = new Rect2(frame * frameWidth, 0f, frameWidth, frameHeight);
+                var destination = new Rect2(balloon.Position,
+                    new Vector2(frameWidth, frameHeight) * balloon.Scale);
+                DrawTextureRectRegion(texture, destination, source, new Color(1f, 1f, 1f, 0.95f));
             }
         }
         if (Manager.IsSlimeRain || _skySlimes.Count > 0)

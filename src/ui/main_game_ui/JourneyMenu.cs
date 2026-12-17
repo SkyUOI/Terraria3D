@@ -607,6 +607,16 @@ public partial class JourneyMenu : Control
         slime.MouseEntered += () => SetHint(Tr("Main.Terraria3D.Journey.SlimeRain"));
         slime.MouseExited += SetDefaultHint;
         vbox.AddChild(slime);
+
+        var party = TerrariaUiKit.CreateOptionButton("PartyButton", Tr("Main.Terraria3D.Journey.Party"), null);
+        party.Pressed += () =>
+        {
+            PlaySfx("Menu_Tick");
+            Events?.ToggleParty();
+        };
+        party.MouseEntered += () => SetHint(Tr("Main.Terraria3D.Journey.Party"));
+        party.MouseExited += SetDefaultHint;
+        vbox.AddChild(party);
     }
 
     private void BuildWindow()
@@ -1124,8 +1134,8 @@ public partial class JourneyMenu : Control
         _timeSliderPanel.Position = new Vector2(140f, (viewport.Y - 214f) * 0.5f);
         _timeSliderPanel.Size = new Vector2(176f, 214f);
 
-        _weatherActionsPanel.Position = new Vector2(140f, (viewport.Y - 116f) * 0.5f);
-        _weatherActionsPanel.Size = new Vector2(190f, 116f);
+        _weatherActionsPanel.Position = new Vector2(140f, (viewport.Y - 152f) * 0.5f);
+        _weatherActionsPanel.Size = new Vector2(190f, 152f);
 
         float hintWidth = Mathf.Clamp(viewport.X - 280f, 320f, 760f);
         _hintPanel.Position = new Vector2(20f, viewport.Y - 52f);

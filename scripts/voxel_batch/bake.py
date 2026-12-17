@@ -37,10 +37,14 @@ def build(i, vox):
                     q.append(t)
         components.append(len(q))
     verts, faces, colors = {}, [], []
+    glowing = set(map(tuple, emission.get(str(i), [])))
+    lit_faces = []
     for (x, y, z), col in vox.items():
         for a, b, c, corners in _F:
             if (x + a, y + b, z + c) in vox:
                 continue
+            if (x, z) in glowing:
+                lit_faces.append(len(faces))
             faces.append(
                 [
                     verts.setdefault((x + u - w / 2, y + v, z + t), len(verts))
@@ -84,16 +88,31 @@ def build(i, vox):
         vc.outputs["Color"], tree.nodes.get("Principled BSDF").inputs["Base Color"]
     )
     m.materials.append(mat)
+    if lit_faces:
+        light = mat.copy()
+        light.name = "Flame"
+        shader = light.node_tree.nodes.get("Principled BSDF")
+        tint = [sum(col[j] for (x, y, z), col in vox.items() if (x, z) in glowing) for j in range(3)]
+        shader.inputs["Emission Color"].default_value = (*[v / max(tint) for v in tint], 1.0)
+        shader.inputs["Emission Strength"].default_value = 0.38
+        m.materials.append(light)
+        for face in lit_faces:
+            m.polygons[face].material_index = 1
     ob = bpy.data.objects.new(f"Item_{i}", m)
     bpy.context.scene.collection.objects.link(ob)
+    if glowing:
+        # Local glTF coordinates after Blender Z-up to Godot Y-up conversion.
+        ob["light_anchor"] = [sum(x + 0.5 - w / 2 for x, z in glowing) / len(glowing),
+                              sum(z + 0.5 for x, z in glowing) / len(glowing), 0.0]
 
 
 spec = json.loads(Path("sizes.json").read_text())
+emission = json.loads(Path("emit.json").read_text()) if Path("emit.json").exists() else {}
 checks = {}
 for k, values in json.loads(Path("voxels.json").read_text()).items():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     build(k, {(x, y, z): _lin(c) for x, y, z, c in values})
     bpy.ops.export_scene.gltf(
-        filepath=str(Path.cwd() / f"{k}.glb"), export_format="GLB"
+        filepath=str(Path.cwd() / f"{k}.glb"), export_format="GLB", export_extras=bool(emission)
     )
 Path("checks.json").write_text(json.dumps(checks, indent=2))

@@ -35,3 +35,7 @@ static func dispose_world(suite: GdUnitTestSuite, world: Node) -> void:
 	if is_instance_valid(world):
 		world.queue_free()
 	await suite.get_tree().create_timer(0.2).timeout
+	# Complete managed finalization while Godot is alive and before the next
+	# PackedScene.instantiate can race finalizers for the previous world.
+	preload("res://tests/gdunit/WorldCleanup.cs").new().Drain()
+	await suite.get_tree().process_frame

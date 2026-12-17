@@ -121,9 +121,13 @@ class TrackerDB:
             conn = self._connect()
             try:
                 conn.executescript(SCHEMA_SQL)
+
                 # Lightweight schema migration for existing DBs
                 def ensure_col(table: str, col: str, ddl: str) -> None:
-                    cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+                    cols = {
+                        r[1]
+                        for r in conn.execute(f"PRAGMA table_info({table})").fetchall()
+                    }
                     if col not in cols:
                         conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
 
@@ -138,7 +142,9 @@ class TrackerDB:
 
                 now = utc_now_iso()
                 for sub in DEFAULT_SUBSYSTEMS:
-                    sub_en_name, sub_en_gaps = SUBSYSTEM_EN_META.get(str(sub["key"]), ("", ""))
+                    sub_en_name, sub_en_gaps = SUBSYSTEM_EN_META.get(
+                        str(sub["key"]), ("", "")
+                    )
                     conn.execute(
                         """
                         INSERT OR IGNORE INTO subsystems
@@ -1330,7 +1336,7 @@ class TrackerDB:
                     for bf in bool_fields:
                         if bf in payload and payload[bf] is not None:
                             updates[bf] = 1 if payload[bf] else 0
-                    for tf in ("name", "gaps", "notes"):
+                    for tf in ("name", "name_en", "gaps", "gaps_en", "notes"):
                         if tf in payload and payload[tf] is not None:
                             updates[tf] = str(payload[tf])
                     if (
@@ -1464,7 +1470,14 @@ class TrackerDB:
                     for bfield in ("human_reviewed", "human_playtested"):
                         if bfield in payload and payload[bfield] is not None:
                             updates[bfield] = 1 if payload[bfield] else 0
-                    for tfield in ("name", "area", "gaps", "notes"):
+                    for tfield in (
+                        "name",
+                        "name_en",
+                        "area",
+                        "gaps",
+                        "gaps_en",
+                        "notes",
+                    ):
                         if tfield in payload and payload[tfield] is not None:
                             updates[tfield] = str(payload[tfield])
                     for jfield in ("owner_files", "vanilla_refs"):
@@ -1994,6 +2007,138 @@ class TrackerDB:
                 )
                 conn.execute("COMMIT")
                 return self.get_task(task_id)
+            finally:
+                conn.close()
+
+    # ------------------------------------------------------------------
+    # API Tokens & RBAC Auth
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _hash_token(raw_token: str) -> str:
+        return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+    def create_api_token(
+        self, owner_name: str, role: str = "contributor", actor: str = "admin"
+    ) -> dict[str, Any]:
+        owner = owner_name.strip()
+        if not owner:
+            raise TrackerError("owner_name is required", status_code=400)
+        _validate_enum("role", role, TOKEN_ROLES)
+        raw_token = f"t3d_{secrets.token_urlsafe(28)}"
+        prefix = raw_token[:12]
+        token_hash = self._hash_token(raw_token)
+        now = utc_now_iso()
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                cur = conn.execute(
+                    """
+                    INSERT INTO api_tokens (owner_name, role, token_prefix, token_hash, revoked, created_at, last_used_at)
+                    VALUES (?, ?, ?, ?, 0, ?, '')
+                    """,
+                    (owner, role, prefix, token_hash, now),
+                )
+                token_id = cur.lastrowid
+                self._log(
+                    conn,
+                    actor,
+                    "auth.token_create",
+                    "token",
+                    str(token_id),
+                    {"owner_name": owner, "role": role, "token_prefix": prefix},
+                )
+                conn.execute("COMMIT")
+                return {
+                    "id": token_id,
+                    "owner_name": owner,
+                    "role": role,
+                    "token_prefix": prefix,
+                    "token": raw_token,
+                    "created_at": now,
+                }
+            finally:
+                conn.close()
+
+    def verify_api_token(self, raw_token: str) -> dict[str, Any] | None:
+        if not raw_token:
+            return None
+        token_hash = self._hash_token(raw_token)
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute(
+                    "SELECT id, owner_name, role, token_prefix, revoked FROM api_tokens WHERE token_hash = ?",
+                    (token_hash,),
+                ).fetchone()
+                if row is None or row["revoked"]:
+                    return None
+                conn.execute(
+                    "UPDATE api_tokens SET last_used_at = ? WHERE id = ?",
+                    (utc_now_iso(), row["id"]),
+                )
+                return {
+                    "id": int(row["id"]),
+                    "owner_name": str(row["owner_name"]),
+                    "role": str(row["role"]),
+                    "token_prefix": str(row["token_prefix"]),
+                }
+            finally:
+                conn.close()
+
+    def list_api_tokens(self) -> list[dict[str, Any]]:
+        with self._lock:
+            conn = self._connect()
+            try:
+                rows = conn.execute(
+                    """
+                    SELECT id, owner_name, role, token_prefix, revoked, created_at, last_used_at
+                    FROM api_tokens ORDER BY id DESC
+                    """
+                ).fetchall()
+                return [
+                    {
+                        "id": int(r["id"]),
+                        "owner_name": str(r["owner_name"]),
+                        "role": str(r["role"]),
+                        "token_prefix": str(r["token_prefix"]),
+                        "revoked": bool(r["revoked"]),
+                        "created_at": str(r["created_at"]),
+                        "last_used_at": str(r["last_used_at"]),
+                    }
+                    for r in rows
+                ]
+            finally:
+                conn.close()
+
+    def revoke_api_token(self, token_id: int, actor: str = "admin") -> dict[str, Any]:
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute(
+                    "SELECT id, owner_name, token_prefix FROM api_tokens WHERE id = ?",
+                    (token_id,),
+                ).fetchone()
+                if row is None:
+                    conn.execute("ROLLBACK")
+                    raise TrackerError(f"Token {token_id} not found", status_code=404)
+                conn.execute(
+                    "UPDATE api_tokens SET revoked = 1 WHERE id = ?", (token_id,)
+                )
+                self._log(
+                    conn,
+                    actor,
+                    "auth.token_revoke",
+                    "token",
+                    str(token_id),
+                    {
+                        "owner_name": row["owner_name"],
+                        "token_prefix": row["token_prefix"],
+                    },
+                )
+                conn.execute("COMMIT")
+                return {"id": token_id, "revoked": True}
             finally:
                 conn.close()
 

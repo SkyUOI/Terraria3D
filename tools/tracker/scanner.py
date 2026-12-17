@@ -197,6 +197,46 @@ _NPC_EVENT_HINTS: dict[str, set[int]] = {
 }
 
 
+def _split_camel(name: str) -> str:
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name).strip()
+
+
+def _load_locale_dict(
+    repo_root: Path, locale: str, filename: str, section: str
+) -> dict[str, str]:
+    candidates = [
+        repo_root
+        / "vanilla-source"
+        / "Terraria"
+        / "Terraria"
+        / "Localization"
+        / "Content"
+        / locale
+        / filename,
+        repo_root
+        / "vanilla-source"
+        / "decompiled"
+        / "Terraria"
+        / "Localization"
+        / "Content"
+        / locale
+        / filename,
+    ]
+    for path in candidates:
+        if path.is_file():
+            try:
+                raw = path.read_text(encoding="utf-8-sig")
+                # Vanilla Terraria JSON files use trailing commas (JSON5 / Newtonsoft.Json style).
+                cleaned = re.sub(r",(\s*[}\]])", r"\1", raw)
+                data = json.loads(cleaned)
+                sec = data.get(section, {})
+                if isinstance(sec, dict):
+                    return {str(k): str(v) for k, v in sec.items()}
+            except (OSError, json.JSONDecodeError):
+                pass
+    return {}
+
+
 def _parse_int_or_none(raw: str) -> int | None:
     s = raw.strip()
     if not s:
@@ -343,28 +383,122 @@ def _infer_statuses(
     return in_game, code, model
 
 
+def _find_itemid_cs(repo_root: Path) -> Path | None:
+    candidates = [
+        repo_root / "vanilla-source" / "decompiled" / "Terraria" / "ID" / "ItemID.cs",
+        repo_root / "vanilla-source" / "Terraria" / "Terraria" / "ID" / "ItemID.cs",
+    ]
+    for p in candidates:
+        if p.is_file():
+            return p
+    return None
+
+
+def _scan_placed_furniture_meshes(repo_root: Path) -> set[str]:
+    """Return set of internal names that have a baked placed furniture mesh in src/furniture/placed/*.res."""
+    placed_dir = repo_root / "src" / "furniture" / "placed"
+    if not placed_dir.is_dir():
+        return set()
+    return {p.stem for p in placed_dir.glob("*.res")}
+
+
+def _load_base_items_from_itemid_cs(repo_root: Path) -> list[dict[str, str]]:
+    """Build baseline item rows directly from vanilla ItemID.cs + zh-Hans Items.json."""
+    itemid_path = _find_itemid_cs(repo_root)
+    if itemid_path is None:
+        return []
+    text = itemid_path.read_text(encoding="utf-8", errors="ignore")
+    zh_names = _load_locale_dict(repo_root, "zh-Hans", "Items.json", "ItemName")
+    id_to_name: dict[int, str] = {}
+    for m in _NPC_CONST_RE.finditer(text):
+        name, raw_id = m.group(1), int(m.group(2))
+        if raw_id > 0 and raw_id not in id_to_name:
+            id_to_name[raw_id] = name
+    return [
+        {
+            "物品ID": str(item_id),
+            "内部名": name,
+            "中文名": zh_names.get(name, ""),
+            "初筛类别": "待分类",
+            "登记状态": "",
+            "项目模型或实现": "",
+            "实验模型": "",
+            "实验三角面": "",
+            "同形代表ID": "",
+        }
+        for item_id, name in sorted(id_to_name.items())
+    ]
+
+
+def _load_rows_from_voxel_ledger(repo_root: Path) -> list[dict[str, str]]:
+    """Call scripts.voxel_batch.ledger.records() in-memory when scanning the real repo."""
+    ledger_py = repo_root / "scripts" / "voxel_batch" / "ledger.py"
+    if not ledger_py.is_file():
+        return []
+    try:
+        from scripts.voxel_batch import ledger as vb_ledger  # type: ignore[import-not-found]
+    except Exception:  # noqa: BLE001
+        return []
+    if Path(vb_ledger.ROOT).resolve() != repo_root.resolve():
+        return []
+    try:
+        raw_records = list(vb_ledger.records())
+    except Exception:  # noqa: BLE001
+        return []
+    keys = (
+        "物品ID",
+        "中文名",
+        "内部名",
+        "初筛类别",
+        "登记状态",
+        "项目模型或实现",
+        "实验模型",
+        "实验三角面",
+        "同形代表ID",
+        "备注",
+    )
+    return [
+        {k: ("" if v is None else str(v)) for k, v in zip(keys, row, strict=False)}
+        for row in raw_records
+    ]
+
+
 def scan_repository(repo_root: Path) -> list[dict[str, Any]]:
-    """Scan ITEM_MODELS.csv and repo source/assets to build normalized item records."""
-    csv_path = repo_root / "ITEM_MODELS.csv"
-    if not csv_path.is_file():
-        raise TrackerError(f"ITEM_MODELS.csv not found at {csv_path}", status_code=404)
+    """Scan voxel ledger / vanilla ItemID.cs (and optional CSV) plus repo source/assets."""
+    raw_rows: list[dict[str, str]] = _load_rows_from_voxel_ledger(repo_root)
+    known_names: set[str] = {r["内部名"].strip() for r in raw_rows if r.get("内部名")}
+
+    if not raw_rows:
+        csv_candidates = [
+            repo_root / ".godot" / "tracker" / "ITEM_MODELS.csv",
+            repo_root / "ITEM_MODELS.csv",
+        ]
+        csv_path = next((p for p in csv_candidates if p.is_file()), None)
+        if csv_path is not None:
+            with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
+                reader = csv.DictReader(f)
+                for row in reader:
+                    item_id = _parse_int_or_none(row.get("物品ID", ""))
+                    internal_name = (row.get("内部名") or "").strip()
+                    if item_id is None or not internal_name:
+                        continue
+                    raw_rows.append(row)
+                    known_names.add(internal_name)
+        else:
+            raw_rows = _load_base_items_from_itemid_cs(repo_root)
+            known_names = {r["内部名"] for r in raw_rows}
+            if not raw_rows:
+                raise TrackerError(
+                    "Neither voxel ledger, ITEM_MODELS.csv, nor vanilla-source ItemID.cs was found",
+                    status_code=404,
+                )
 
     registered_cs = _scan_registered_items(repo_root)
     item_art = _scan_item_art(repo_root)
     drop_meshes = _scan_drop_meshes(repo_root)
+    placed_meshes = _scan_placed_furniture_meshes(repo_root)
     imported_icons = _scan_imported_icons(repo_root)
-
-    raw_rows: list[dict[str, str]] = []
-    known_names: set[str] = set()
-    with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            item_id = _parse_int_or_none(row.get("物品ID", ""))
-            internal_name = (row.get("内部名") or "").strip()
-            if item_id is None or not internal_name:
-                continue
-            raw_rows.append(row)
-            known_names.add(internal_name)
+    en_item_names = _load_locale_dict(repo_root, "en-US", "Items.json", "ItemName")
 
     # Scan gameplay code references (excluding pure registration / icon tables).
     code_refs = _scan_string_references(
@@ -398,10 +532,16 @@ def scan_repository(repo_root: Path) -> list[dict[str, Any]]:
         rep_id = _parse_int_or_none(row.get("同形代表ID", ""))
 
         reg_src = registered_cs.get(internal_name, "")
-        has_mesh = internal_name in drop_meshes
+        has_mesh = (internal_name in drop_meshes) or (internal_name in placed_meshes)
+        if not csv_impl and internal_name in placed_meshes:
+            csv_impl = f"src/furniture/placed/{internal_name}.res"
         is_registered = bool(reg_src) or has_mesh
         if not reg_src and has_mesh:
-            reg_src = "src/items/DropVisual.cs"
+            reg_src = (
+                "src/PlacedFurniture.cs"
+                if internal_name in placed_meshes
+                else "src/items/DropVisual.cs"
+            )
 
         icon_id = item_art.get(internal_name, item_id)
         has_icon = (internal_name in item_art) or (icon_id in imported_icons)
@@ -424,6 +564,8 @@ def scan_repository(repo_root: Path) -> list[dict[str, Any]]:
                 "id": item_id,
                 "internal_name": internal_name,
                 "zh_name": zh_name,
+                "en_name": en_item_names.get(internal_name)
+                or _split_camel(internal_name),
                 "category": category,
                 "csv_status": csv_status,
                 "csv_impl": csv_impl,
@@ -518,7 +660,8 @@ def scan_npcs(repo_root: Path) -> list[dict[str, Any]]:
         return []
 
     text = npcid_path.read_text(encoding="utf-8", errors="ignore")
-    zh_names = _load_npc_zh_names(repo_root)
+    zh_names = _load_locale_dict(repo_root, "zh-Hans", "NPCs.json", "NPCName")
+    en_names = _load_locale_dict(repo_root, "en-US", "NPCs.json", "NPCName")
 
     boss_ids = _extract_boss_head_ids(text) | _extract_int_set(
         text, "ShouldBeCountedAsBossForBestiary = Factory.CreateBoolSet("
@@ -641,6 +784,7 @@ def scan_npcs(repo_root: Path) -> list[dict[str, Any]]:
                 "id": npc_id,
                 "internal_name": name,
                 "zh_name": zh_names.get(name, ""),
+                "en_name": en_names.get(name) or _split_camel(name),
                 "role": role,
                 "event_key": npc_to_event.get(npc_id, ""),
                 "scanned_in_game": in_game,
@@ -721,55 +865,130 @@ def sync_repository_to_db(
 def seed_tasks_from_tasks_md(
     repo_root: Path, db: TrackerDB, actor: str = "scanner"
 ) -> dict[str, Any]:
-    """Import TODO backlog rows from TASKS.md if they do not already exist in the DB."""
+    """Import Active Work (IN_PROGRESS/DONE) and Backlog (TODO) rows from TASKS.md."""
     tasks_md = repo_root / "TASKS.md"
     if not tasks_md.is_file():
         return {"imported": 0, "skipped": 0}
 
     text = tasks_md.read_text(encoding="utf-8", errors="ignore")
-    in_todo_section = False
+    section = ""
     imported = 0
     skipped = 0
 
     for line in text.splitlines():
         stripped = line.strip()
-        if stripped.startswith("## Prioritized Backlog"):
-            in_todo_section = True
+        if stripped.startswith("## Active Work"):
+            section = "active"
             continue
-        if in_todo_section and stripped.startswith("## "):
-            break
-        if not in_todo_section or not stripped.startswith("|"):
+        if stripped.startswith("## Prioritized Backlog"):
+            section = "todo"
+            continue
+        if stripped.startswith("## "):
+            section = ""
+            continue
+        if not section or not stripped.startswith("|"):
             continue
         cells = [c.strip() for c in stripped.strip("|").split("|")]
         if len(cells) < 5 or cells[0] in ("ID", ":---") or cells[0].startswith("---"):
             continue
 
-        task_id, desc, vanilla_raw, files_raw, gate = cells[:5]
-        vanilla_refs = [v.strip(" `") for v in vanilla_raw.split(",") if v.strip(" `")]
-        owned_files = [f.strip(" `") for f in files_raw.split(",") if f.strip(" `")]
-        title = desc.split("：")[0][:80] if "：" in desc else desc[:80]
-        try:
-            db.create_task(
-                {
-                    "id": task_id,
-                    "title": title,
-                    "description": desc,
-                    "task_type": "subsystem",
-                    "priority": 30,
-                    "status": "todo",
-                    "subsystem_key": "events_invasions"
-                    if task_id.startswith("COM-")
-                    else "",
-                    "vanilla_refs": vanilla_refs,
-                    "owned_files": owned_files,
-                    "acceptance_gate": gate,
-                },
-                actor=actor,
-            )
-            imported += 1
-        except TrackerError as exc:
-            if exc.status_code == 409:
-                skipped += 1
+        task_id = cells[0].strip(" `")
+        if section == "active":
+            raw_task, owner, files_raw, gate = cells[1:5]
+            upper = raw_task.upper()
+            if upper.startswith("DONE "):
+                status = "done"
+                desc = raw_task[5:].strip()
+            elif upper.startswith("IN_PROGRESS "):
+                status = "in_progress"
+                desc = raw_task[12:].strip()
             else:
-                raise
+                status = "in_progress"
+                desc = raw_task
+            owned_files = [f.strip(" `") for f in files_raw.split(",") if f.strip(" `")]
+            task_type = "model_art" if task_id.startswith("ART-") else "subsystem"
+            subsystem_key = (
+                "item_models_3d"
+                if task_id.startswith("ART-")
+                else ("events_invasions" if task_id.startswith("COM-") else "")
+            )
+            try:
+                created = db.create_task(
+                    {
+                        "id": task_id,
+                        "title": desc[:80],
+                        "description": desc,
+                        "task_type": task_type,
+                        "priority": 20 if status == "in_progress" else 50,
+                        "status": "todo",
+                        "subsystem_key": subsystem_key,
+                        "owned_files": owned_files,
+                        "acceptance_gate": gate,
+                    },
+                    actor=actor,
+                )
+                if status == "in_progress":
+                    from datetime import UTC, datetime, timedelta
+
+                    conn = db._connect()
+                    try:
+                        now_dt = datetime.now(UTC)
+                        now_iso = now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+                        exp_iso = (now_dt + timedelta(hours=12)).strftime(
+                            "%Y-%m-%dT%H:%M:%SZ"
+                        )
+                        conn.execute(
+                            """
+                            UPDATE tasks
+                            SET status = 'in_progress', claimed_by = ?, claimed_at = ?, lease_expires_at = ?, updated_at = ?
+                            WHERE id = ?
+                            """,
+                            (owner.strip(), now_iso, exp_iso, now_iso, created["id"]),
+                        )
+                    finally:
+                        conn.close()
+                elif status == "done":
+                    db.complete_task(
+                        created["id"],
+                        agent_name=owner.strip() or actor,
+                        target_status="done",
+                        evidence={"migrated_from": "TASKS.md", "owner": owner.strip()},
+                    )
+                imported += 1
+            except TrackerError as exc:
+                if exc.status_code == 409:
+                    skipped += 1
+                else:
+                    raise
+        elif section == "todo":
+            desc, vanilla_raw, files_raw, gate = cells[1:5]
+            vanilla_refs = [
+                v.strip(" `") for v in vanilla_raw.split(",") if v.strip(" `")
+            ]
+            owned_files = [f.strip(" `") for f in files_raw.split(",") if f.strip(" `")]
+            title = desc.split("：")[0][:80] if "：" in desc else desc[:80]
+            try:
+                db.create_task(
+                    {
+                        "id": task_id,
+                        "title": title,
+                        "description": desc,
+                        "task_type": "subsystem",
+                        "priority": 30,
+                        "status": "todo",
+                        "subsystem_key": "events_invasions"
+                        if task_id.startswith("COM-")
+                        else "",
+                        "vanilla_refs": vanilla_refs,
+                        "owned_files": owned_files,
+                        "acceptance_gate": gate,
+                    },
+                    actor=actor,
+                )
+                imported += 1
+            except TrackerError as exc:
+                if exc.status_code == 409:
+                    skipped += 1
+                else:
+                    raise
     return {"imported": imported, "skipped": skipped}

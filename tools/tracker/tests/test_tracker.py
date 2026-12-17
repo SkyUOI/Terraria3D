@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from tools.tracker.db import TrackerDB, TrackerError, paths_overlap
+from tools.tracker.mcp_server import TrackerMCPHandler
 from tools.tracker.scanner import (
     scan_repository,
     seed_tasks_from_tasks_md,
@@ -388,6 +389,7 @@ class TrackerHTTPTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertGreaterEqual(len(events["events"]), 1)
 
+        # Events API
         code, updated_ev = self._req(
             "PATCH",
             "/api/events/pirate_invasion",
@@ -396,6 +398,264 @@ class TrackerHTTPTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertTrue(updated_ev["human_reviewed"])
         self.assertEqual(updated_ev["completion_pct"], 92)
+
+
+class TrackerRBACAuthTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        _create_fake_repo(self.root)
+        self.db = TrackerDB(self.root / "tracker.db")
+        sync_repository_to_db(self.root, self.db)
+
+        self.admin_secret = "master-secret-xyz"
+        self.server = TrackerHTTPServer(
+            ("127.0.0.1", 0),
+            self.root,
+            self.db,
+            admin_token=self.admin_secret,
+            public_mode=True,
+        )
+        self.port = self.server.server_address[1]
+        self.base = f"http://127.0.0.1:{self.port}"
+        self._thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self._thread.start()
+
+    def tearDown(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self._tmp.cleanup()
+
+    def _req(
+        self, method: str, path: str, body: dict | None = None, token: str = ""
+    ) -> tuple[int, dict]:
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        req = urllib.request.Request(
+            self.base + path, data=data, method=method, headers=headers
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            return exc.code, json.loads(exc.read().decode("utf-8"))
+
+    def test_public_readonly_and_scoped_tokens(self) -> None:
+        # Anonymous visitor can read overview and items, but cannot write.
+        code, me = self._req("GET", "/api/auth/me")
+        self.assertEqual(code, 200)
+        self.assertFalse(me["authenticated"])
+        self.assertEqual(me["role"], "public")
+
+        code, _ = self._req("GET", "/api/overview")
+        self.assertEqual(code, 200)
+
+        code, _ = self._req("POST", "/api/tasks", {"title": "Unauthorized"})
+        self.assertEqual(code, 401)
+
+        # Admin issues a contributor token and a reviewer token.
+        code, contrib = self._req(
+            "POST",
+            "/api/auth/tokens",
+            {"owner_name": "Codex-Bot", "role": "contributor"},
+            token=self.admin_secret,
+        )
+        self.assertEqual(code, 201)
+        contrib_tok = contrib["token"]
+
+        code, rev = self._req(
+            "POST",
+            "/api/auth/tokens",
+            {"owner_name": "LeadReviewer", "role": "reviewer"},
+            token=self.admin_secret,
+        )
+        self.assertEqual(code, 201)
+        rev_tok = rev["token"]
+
+        # Contributor creates and claims a task; identity is strictly bound to Codex-Bot.
+        code, task = self._req(
+            "POST",
+            "/api/tasks",
+            {"title": "Scoped Task", "owned_files": ["src/Player.cs"]},
+            token=contrib_tok,
+        )
+        self.assertEqual(code, 201)
+        tid = task["id"]
+
+        code, claimed = self._req(
+            "POST",
+            f"/api/tasks/{tid}/claim",
+            {"agent_name": "SpoofedName"},
+            token=contrib_tok,
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual(claimed["claimed_by"], "Codex-Bot")
+
+        # Contributor cannot mark task 'done' directly or approve human review.
+        code, _ = self._req(
+            "POST",
+            f"/api/tasks/{tid}/complete",
+            {"target_status": "done"},
+            token=contrib_tok,
+        )
+        self.assertEqual(code, 403)
+
+        code, _ = self._req(
+            "PATCH",
+            "/api/items/905",
+            {"human_review_status": "approved"},
+            token=contrib_tok,
+        )
+        self.assertEqual(code, 403)
+
+        # Contributor CAN submit to in_review; Reviewer CAN approve to done.
+        code, submitted = self._req(
+            "POST",
+            f"/api/tasks/{tid}/complete",
+            {"target_status": "in_review"},
+            token=contrib_tok,
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual(submitted["status"], "in_review")
+
+        code, done = self._req(
+            "POST",
+            f"/api/tasks/{tid}/complete",
+            {"target_status": "done"},
+            token=rev_tok,
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual(done["status"], "done")
+
+        # Admin revokes contributor token; subsequent writes fail with 401.
+        code, _ = self._req(
+            "POST",
+            f"/api/auth/tokens/{contrib['id']}/revoke",
+            {},
+            token=self.admin_secret,
+        )
+        self.assertEqual(code, 200)
+
+        code, _ = self._req(
+            "POST", "/api/tasks", {"title": "After Revoke"}, token=contrib_tok
+        )
+        self.assertEqual(code, 401)
+
+
+class TrackerMCPTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        _create_fake_repo(self.root)
+        self.db_path = self.root / "tracker.db"
+        self.db = TrackerDB(self.db_path)
+        sync_repository_to_db(self.root, self.db)
+        self.handler = TrackerMCPHandler(repo_root=self.root, db_path=self.db_path)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _call_tool(self, name: str, arguments: dict) -> tuple[bool, dict]:
+        resp = self.handler.handle_message(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": name, "arguments": arguments},
+            }
+        )
+        assert resp is not None
+        res = resp["result"]
+        return res["isError"], json.loads(res["content"][0]["text"])
+
+    def test_mcp_protocol_and_workflow(self) -> None:
+        init = self.handler.handle_message(
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize"}
+        )
+        assert init is not None
+        self.assertEqual(init["result"]["serverInfo"]["name"], "terraria3d-tracker")
+
+        # Notifications return None
+        self.assertIsNone(
+            self.handler.handle_message(
+                {"jsonrpc": "2.0", "method": "notifications/initialized"}
+            )
+        )
+
+        listed = self.handler.handle_message(
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
+        )
+        assert listed is not None
+        tool_names = {t["name"] for t in listed["result"]["tools"]}
+        self.assertIn("tracker_claim_task", tool_names)
+        self.assertIn("tracker_update_npc", tool_names)
+
+        # Create two overlapping tasks
+        err, t1 = self._call_tool(
+            "tracker_create_task",
+            {
+                "id": "M-1",
+                "title": "Edit Player",
+                "owned_files": ["src/Player.cs"],
+                "priority": 10,
+            },
+        )
+        self.assertFalse(err)
+        self.assertEqual(t1["id"], "M-1")
+
+        err, _ = self._call_tool(
+            "tracker_create_task",
+            {
+                "id": "M-2",
+                "title": "Overlap Player",
+                "owned_files": ["src/Player.cs"],
+                "priority": 20,
+            },
+        )
+        self.assertFalse(err)
+
+        # Next task returns M-1
+        err, nxt = self._call_tool("tracker_next_task", {})
+        self.assertFalse(err)
+        self.assertEqual(nxt["task"]["id"], "M-1")
+
+        # Claim M-1 succeeds; claiming M-2 fails due to file-lock overlap
+        err, claimed = self._call_tool(
+            "tracker_claim_task",
+            {"task_id": "M-1", "agent_name": "MCP-Agent-1", "branch": "feat/m1"},
+        )
+        self.assertFalse(err)
+        self.assertEqual(claimed["status"], "in_progress")
+
+        err, conflict = self._call_tool(
+            "tracker_claim_task",
+            {"task_id": "M-2", "agent_name": "MCP-Agent-2"},
+        )
+        self.assertTrue(err)
+        self.assertEqual(conflict["status_code"], 409)
+
+        # Update item and complete task
+        err, upd = self._call_tool(
+            "tracker_update_item",
+            {"item_id": 905, "code_status": "vanilla_faithful", "actor": "MCP-Agent-1"},
+        )
+        self.assertFalse(err)
+        self.assertEqual(upd["code_status"], "vanilla_faithful")
+
+        err, done = self._call_tool(
+            "tracker_complete_task",
+            {
+                "task_id": "M-1",
+                "agent_name": "MCP-Agent-1",
+                "target_status": "in_review",
+                "commit": "abc123",
+                "tests": "gdUnit4 ok",
+            },
+        )
+        self.assertFalse(err)
+        self.assertEqual(done["status"], "in_review")
 
 
 if __name__ == "__main__":

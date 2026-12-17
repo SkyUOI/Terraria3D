@@ -34,6 +34,7 @@ REASONS = {
     "pixel grid": "像素网格例外",
     "special bucket": "特殊桶型",
     "geometry": "网格待修",
+    "unlit": "发光区域待核对",
 }
 
 
@@ -58,6 +59,14 @@ def bindings():
                     "掉落物模型",
                     str(mesh.relative_to(ROOT)),
                     "本地与联机掉落物",
+                )
+    for mesh in (src / "furniture/placed").glob("*.res"):
+        with mesh.open("rb") as stream:
+            if stream.read(4) in (b"RSCC", b"RSRC"):
+                result[mesh.stem] = (
+                    "放置模型",
+                    str(mesh.relative_to(ROOT)),
+                    "房屋家具",
                 )
     furniture = (src / "PlacedFurniture.cs").read_text()
     blocks = (
@@ -130,6 +139,8 @@ def experiments():
         "voxel-batch",
         "materials-study",
         "furniture-study",
+        "interiors-study",
+        "lights-study",
     ]:
         d = ROOT / ".godot" / group
         if (d / "index.csv").exists():
@@ -187,7 +198,13 @@ def records():
             note = holds[k]
         if status != "掉落物模型" and glb.startswith(".godot/materials-study/"):
             note = (note + " · " if note else "") + "第三批掉落物样品，待目检"
-        elif glb.startswith(".godot/furniture-study/"):
+        elif glb.startswith(".godot/lights-study/"):
+            c = "照明"
+            note = "第六批灯具样品，待目检"
+        elif status != "放置模型" and glb.startswith(".godot/interiors-study/"):
+            c = "家具"
+            note = "第五批放置家具样品，待目检"
+        elif status != "放置模型" and glb.startswith(".godot/furniture-study/"):
             note = "第四批放置家具样品，待目检"
         elif k in holds and path and not glb:
             note = (note + " · " if note else "") + holds[k]
@@ -229,11 +246,24 @@ def main():
         "同形代表ID",
         "备注",
     ]
-    with (ROOT / "ITEM_MODELS.csv").open("w", encoding="utf-8-sig", newline="") as f:
+    out_csv = ROOT / ".godot" / "tracker" / "ITEM_MODELS.csv"
+    out_csv.parent.mkdir(parents=True, exist_ok=True)
+    with out_csv.open("w", encoding="utf-8-sig", newline="") as f:
         writer = csv.writer(f, lineterminator="\n")
         writer.writerows([header, *rows])
     print(len(rows), Counter(r[4] for r in rows))
     print("experimental", sum(bool(r[6]) for r in rows))
+    print("csv", out_csv.relative_to(ROOT))
+    try:
+        from tools.tracker.db import TrackerDB
+        from tools.tracker.scanner import sync_repository_to_db
+        from tools.tracker.server import default_db_path
+
+        db = TrackerDB(default_db_path(ROOT))
+        res = sync_repository_to_db(ROOT, db, actor="voxel_batch.ledger")
+        print("tracker_synced", res["total"], "items")
+    except Exception as exc:  # noqa: BLE001
+        print("tracker_sync_skipped", exc)
 
 
 if __name__ == "__main__":

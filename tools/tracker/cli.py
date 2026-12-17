@@ -1,9 +1,10 @@
-"""Command-line interface for multi-agent coordination and progress queries."""
+"""Command-line interface for multi-agent coordination, RBAC tokens, and progress queries."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
@@ -21,6 +22,7 @@ def _http_call(
     path: str,
     body: dict[str, Any] | None = None,
     actor: str = "cli",
+    token: str = "",
 ) -> Any:
     url = base_url.rstrip("/") + path
     data = (
@@ -28,12 +30,10 @@ def _http_call(
         if body is not None
         else None
     )
-    req = urllib.request.Request(
-        url,
-        data=data,
-        method=method,
-        headers={"Content-Type": "application/json", "X-Actor": actor},
-    )
+    headers = {"Content-Type": "application/json", "X-Actor": actor}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
             return json.loads(resp.read().decode("utf-8"))
@@ -55,12 +55,17 @@ def _print_json(data: Any) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m tools.tracker.cli",
-        description="Terraria3D Progress Tracker CLI (works directly against SQLite or via --api HTTP server)",
+        description="Terraria3D Progress Tracker CLI (SQLite direct mode or --api HTTP mode)",
     )
     parser.add_argument(
         "--api",
         default="",
         help="Tracker HTTP API base URL (e.g. http://127.0.0.1:8765)",
+    )
+    parser.add_argument(
+        "--token",
+        default=os.environ.get("TRACKER_TOKEN", ""),
+        help="Bearer API token (or set TRACKER_TOKEN)",
     )
     parser.add_argument(
         "--db", type=Path, default=None, help="Override SQLite DB path for direct mode"
@@ -74,33 +79,30 @@ def main(argv: list[str] | None = None) -> int:
 
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    # serve
     p_serve = sub.add_parser(
         "serve", help="Start the web dashboard and REST API server"
     )
     p_serve.add_argument("--host", default="127.0.0.1")
     p_serve.add_argument("--port", type=int, default=8765)
     p_serve.add_argument("--no-auto-sync", action="store_true")
+    p_serve.add_argument("--admin-token", default="")
+    p_serve.add_argument("--public-mode", action="store_true")
 
-    # sync
     p_sync = sub.add_parser(
-        "sync", help="Scan repository facts (ITEM_MODELS.csv, src/, tests/)"
+        "sync", help="Scan repository facts (items, NPCs/Bosses, events)"
     )
     p_sync.add_argument(
         "--seed-tasks", action="store_true", help="Also import TODO rows from TASKS.md"
     )
 
-    # overview
     sub.add_parser("overview", help="Show overall progress summary")
 
-    # next
     p_next = sub.add_parser(
         "next", help="Get the highest-priority conflict-free TODO task"
     )
     p_next.add_argument("--type", default="", dest="task_type")
     p_next.add_argument("--subsystem", default="")
 
-    # claim
     p_claim = sub.add_parser("claim", help="Claim a task with file-lock conflict check")
     p_claim.add_argument("task_id")
     p_claim.add_argument("--agent", required=True, help="Agent name (e.g. Codex-1)")
@@ -110,13 +112,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_claim.add_argument("--lease-minutes", type=int, default=120)
 
-    # heartbeat
     p_hb = sub.add_parser("heartbeat", help="Extend lease for an in-progress task")
     p_hb.add_argument("task_id")
     p_hb.add_argument("--agent", required=True)
     p_hb.add_argument("--lease-minutes", type=int, default=120)
 
-    # release
     p_rel = sub.add_parser("release", help="Release a task back to todo/blocked")
     p_rel.add_argument("task_id")
     p_rel.add_argument("--agent", default="human")
@@ -125,7 +125,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_rel.add_argument("--reason", default="")
 
-    # complete
     p_done = sub.add_parser(
         "complete", help="Submit verification evidence and complete a task"
     )
@@ -137,7 +136,6 @@ def main(argv: list[str] | None = None) -> int:
     p_done.add_argument("--screenshots", nargs="*", default=[])
     p_done.add_argument("--deviations", default="")
 
-    # item update
     p_item = sub.add_parser(
         "update-item", help="Update progress statuses or review notes for an item"
     )
@@ -152,7 +150,6 @@ def main(argv: list[str] | None = None) -> int:
     p_item.add_argument("--playtest-notes", default=None)
     p_item.add_argument("--create-revision", action="store_true")
 
-    # npc update
     p_npc = sub.add_parser(
         "update-npc", help="Update progress statuses or review notes for an NPC/Boss"
     )
@@ -167,7 +164,6 @@ def main(argv: list[str] | None = None) -> int:
     p_npc.add_argument("--playtest-notes", default=None)
     p_npc.add_argument("--create-revision", action="store_true")
 
-    # event update
     p_ev = sub.add_parser(
         "update-event", help="Update status or completion for a game event"
     )
@@ -177,7 +173,17 @@ def main(argv: list[str] | None = None) -> int:
     p_ev.add_argument("--gaps", default=None)
     p_ev.add_argument("--notes", default=None)
 
-    # export / import
+    p_tc = sub.add_parser("token-create", help="[Admin] Issue a scoped API token")
+    p_tc.add_argument(
+        "--owner", required=True, help="Trusted contributor or agent name"
+    )
+    p_tc.add_argument(
+        "--role", default="contributor", choices=["contributor", "reviewer", "admin"]
+    )
+    sub.add_parser("token-list", help="[Admin] List issued API tokens")
+    p_tr = sub.add_parser("token-revoke", help="[Admin] Revoke an API token by ID")
+    p_tr.add_argument("token_id", type=int)
+
     p_exp = sub.add_parser("export", help="Export tracker state to JSON snapshot")
     p_exp.add_argument("-o", "--output", type=Path, required=True)
     p_imp = sub.add_parser("import", help="Import tracker state from JSON snapshot")
@@ -194,6 +200,8 @@ def main(argv: list[str] | None = None) -> int:
             repo_root=repo_root,
             db_path=db_path,
             auto_sync=not args.no_auto_sync,
+            admin_token=args.admin_token,
+            public_mode=args.public_mode,
         )
         return 0
 
@@ -213,18 +221,45 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
 
+def _clean_payload(mapping: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in mapping.items() if v is not None}
+
+
 def _run_via_api(args: argparse.Namespace) -> Any:
     base = args.api
     actor = args.actor
+    tok = args.token
+    if args.cmd == "token-create":
+        return _http_call(
+            base,
+            "POST",
+            "/api/auth/tokens",
+            {"owner_name": args.owner, "role": args.role},
+            actor=actor,
+            token=tok,
+        )
+    if args.cmd == "token-list":
+        return _http_call(base, "GET", "/api/auth/tokens", actor=actor, token=tok)
+    if args.cmd == "token-revoke":
+        return _http_call(
+            base,
+            "POST",
+            f"/api/auth/tokens/{args.token_id}/revoke",
+            {},
+            actor=actor,
+            token=tok,
+        )
     if args.cmd == "sync":
-        out = {"sync": _http_call(base, "POST", "/api/sync", {}, actor=actor)}
+        out = {
+            "sync": _http_call(base, "POST", "/api/sync", {}, actor=actor, token=tok)
+        }
         if args.seed_tasks:
             out["seed_tasks"] = _http_call(
-                base, "POST", "/api/sync/seed-tasks", {}, actor=actor
+                base, "POST", "/api/sync/seed-tasks", {}, actor=actor, token=tok
             )
         return out
     if args.cmd == "overview":
-        return _http_call(base, "GET", "/api/overview", actor=actor)
+        return _http_call(base, "GET", "/api/overview", actor=actor, token=tok)
     if args.cmd == "next":
         qs = []
         if args.task_type:
@@ -232,7 +267,9 @@ def _run_via_api(args: argparse.Namespace) -> Any:
         if args.subsystem:
             qs.append(f"subsystem_key={args.subsystem}")
         suffix = f"?{'&'.join(qs)}" if qs else ""
-        return _http_call(base, "GET", f"/api/tasks/next{suffix}", actor=actor)
+        return _http_call(
+            base, "GET", f"/api/tasks/next{suffix}", actor=actor, token=tok
+        )
     if args.cmd == "claim":
         body: dict[str, Any] = {
             "agent_name": args.agent,
@@ -242,7 +279,12 @@ def _run_via_api(args: argparse.Namespace) -> Any:
         if args.files is not None:
             body["owned_files"] = args.files
         return _http_call(
-            base, "POST", f"/api/tasks/{args.task_id}/claim", body, actor=args.agent
+            base,
+            "POST",
+            f"/api/tasks/{args.task_id}/claim",
+            body,
+            actor=args.agent,
+            token=tok,
         )
     if args.cmd == "heartbeat":
         return _http_call(
@@ -251,6 +293,7 @@ def _run_via_api(args: argparse.Namespace) -> Any:
             f"/api/tasks/{args.task_id}/heartbeat",
             {"agent_name": args.agent, "lease_minutes": args.lease_minutes},
             actor=args.agent,
+            token=tok,
         )
     if args.cmd == "release":
         return _http_call(
@@ -263,6 +306,7 @@ def _run_via_api(args: argparse.Namespace) -> Any:
                 "reason": args.reason,
             },
             actor=args.agent,
+            token=tok,
         )
     if args.cmd == "complete":
         evidence = {
@@ -281,11 +325,11 @@ def _run_via_api(args: argparse.Namespace) -> Any:
                 "evidence": evidence,
             },
             actor=args.agent,
+            token=tok,
         )
     if args.cmd == "update-item":
-        payload = {
-            k: v
-            for k, v in {
+        payload = _clean_payload(
+            {
                 "in_game_status": args.in_game_status,
                 "code_status": args.code_status,
                 "model_status": args.model_status,
@@ -295,16 +339,14 @@ def _run_via_api(args: argparse.Namespace) -> Any:
                 "review_notes": args.review_notes,
                 "playtest_notes": args.playtest_notes,
                 "create_revision_task": args.create_revision or None,
-            }.items()
-            if v is not None
-        }
+            }
+        )
         return _http_call(
-            base, "PATCH", f"/api/items/{args.item_id}", payload, actor=actor
+            base, "PATCH", f"/api/items/{args.item_id}", payload, actor=actor, token=tok
         )
     if args.cmd == "update-npc":
-        payload = {
-            k: v
-            for k, v in {
+        payload = _clean_payload(
+            {
                 "in_game_status": args.in_game_status,
                 "ai_status": args.ai_status,
                 "visual_status": args.visual_status,
@@ -314,39 +356,49 @@ def _run_via_api(args: argparse.Namespace) -> Any:
                 "review_notes": args.review_notes,
                 "playtest_notes": args.playtest_notes,
                 "create_revision_task": args.create_revision or None,
-            }.items()
-            if v is not None
-        }
+            }
+        )
         return _http_call(
-            base, "PATCH", f"/api/npcs/{args.npc_id}", payload, actor=actor
+            base, "PATCH", f"/api/npcs/{args.npc_id}", payload, actor=actor, token=tok
         )
     if args.cmd == "update-event":
-        payload = {
-            k: v
-            for k, v in {
+        payload = _clean_payload(
+            {
                 "status": args.status,
                 "completion_pct": args.completion_pct,
                 "gaps": args.gaps,
                 "notes": args.notes,
-            }.items()
-            if v is not None
-        }
+            }
+        )
         return _http_call(
-            base, "PATCH", f"/api/events/{args.event_key}", payload, actor=actor
+            base,
+            "PATCH",
+            f"/api/events/{args.event_key}",
+            payload,
+            actor=actor,
+            token=tok,
         )
     if args.cmd == "export":
-        snap = _http_call(base, "GET", "/api/export", actor=actor)
+        snap = _http_call(base, "GET", "/api/export", actor=actor, token=tok)
         args.output.write_text(
             json.dumps(snap, ensure_ascii=False, indent=2), encoding="utf-8"
         )
         return {"exported_to": str(args.output), "items": len(snap.get("items", []))}
     if args.cmd == "import":
         snap = json.loads(args.input.read_text(encoding="utf-8"))
-        return _http_call(base, "POST", "/api/import", snap, actor=actor)
+        return _http_call(base, "POST", "/api/import", snap, actor=actor, token=tok)
     raise TrackerError(f"Unsupported command: {args.cmd}")
 
 
 def _run_direct(args: argparse.Namespace, repo_root: Path, db: TrackerDB) -> Any:
+    if args.cmd == "token-create":
+        return db.create_api_token(
+            owner_name=args.owner, role=args.role, actor=args.actor
+        )
+    if args.cmd == "token-list":
+        return {"tokens": db.list_api_tokens()}
+    if args.cmd == "token-revoke":
+        return db.revoke_api_token(args.token_id, actor=args.actor)
     if args.cmd == "sync":
         out = {"sync": sync_repository_to_db(repo_root, db, actor=args.actor)}
         if args.seed_tasks:
@@ -394,9 +446,8 @@ def _run_direct(args: argparse.Namespace, repo_root: Path, db: TrackerDB) -> Any
             },
         )
     if args.cmd == "update-item":
-        payload = {
-            k: v
-            for k, v in {
+        payload = _clean_payload(
+            {
                 "in_game_status": args.in_game_status,
                 "code_status": args.code_status,
                 "model_status": args.model_status,
@@ -406,14 +457,12 @@ def _run_direct(args: argparse.Namespace, repo_root: Path, db: TrackerDB) -> Any
                 "review_notes": args.review_notes,
                 "playtest_notes": args.playtest_notes,
                 "create_revision_task": args.create_revision or None,
-            }.items()
-            if v is not None
-        }
+            }
+        )
         return db.update_item(args.item_id, payload, actor=args.actor)
     if args.cmd == "update-npc":
-        payload = {
-            k: v
-            for k, v in {
+        payload = _clean_payload(
+            {
                 "in_game_status": args.in_game_status,
                 "ai_status": args.ai_status,
                 "visual_status": args.visual_status,
@@ -423,21 +472,18 @@ def _run_direct(args: argparse.Namespace, repo_root: Path, db: TrackerDB) -> Any
                 "review_notes": args.review_notes,
                 "playtest_notes": args.playtest_notes,
                 "create_revision_task": args.create_revision or None,
-            }.items()
-            if v is not None
-        }
+            }
+        )
         return db.update_npc(args.npc_id, payload, actor=args.actor)
     if args.cmd == "update-event":
-        payload = {
-            k: v
-            for k, v in {
+        payload = _clean_payload(
+            {
                 "status": args.status,
                 "completion_pct": args.completion_pct,
                 "gaps": args.gaps,
                 "notes": args.notes,
-            }.items()
-            if v is not None
-        }
+            }
+        )
         return db.upsert_event(args.event_key, payload, actor=args.actor)
     if args.cmd == "export":
         snap = db.export_snapshot()

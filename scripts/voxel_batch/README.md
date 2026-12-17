@@ -40,7 +40,7 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 
 第二批按 ItemID 和名称选取钱币、宝石、染料瓶和涂料。处理图标的静态外形，不模拟染色着色器或货币动画。提手和漆滴按浮雕处理。输出在 .godot/simple-items/，复用首批网格检查与三种窗口尺寸的渲染。每个物品单独导出，未通过的不会进入模型压缩包。
 
-ITEM_MODELS.csv 按 ItemID.cs 的正编号生成，包含没有独立图标的机关箱和内部占位条目。可选的 .godot/ITEM_MODELS.xlsx 按状态排序、可筛选。两个文件均为生成结果。模型绑定新增时维护 ledger.py 的 bindings 和 experiments，再运行后两条命令。程序建模和体素映射只登记已核对的代码入口，未登记不等于游戏未实现。实验模型从本机实际存在的 GLB 与技术检查报告匹配，清空 .godot 后要先重建相应批次。实验样品的同形代表编号只在该批次内有效。名称后缀分类只作初筛，家具需要按实际部件核对。
+物品模型台账已统一迁移至 `tools/tracker/`（运行 `ledger.py` 会直接同步到进度跟踪系统并在 `.godot/tracker/ITEM_MODELS.csv` 生成本地缓存）。可选的 `.godot/ITEM_MODELS.xlsx` 按状态排序、可筛选。两个文件均为生成结果。模型绑定新增时维护 ledger.py 的 bindings 和 experiments，再运行后两条命令。程序建模和体素映射只登记已核对的代码入口，未登记不等于游戏未实现。实验模型从本机实际存在的 GLB 与技术检查报告匹配，清空 .godot 后要先重建相应批次。实验样品的同形代表编号只在该批次内有效。名称后缀分类只作初筛，家具需要按实际部件核对。
 
 ## 游戏内掉落物
 
@@ -58,4 +58,14 @@ ITEM_MODELS.csv 按 ItemID.cs 的正编号生成，包含没有独立图标的�
 
 在根目录执行 `python scripts/voxel_batch/furniture.py`，再运行 ledger.py 和 workbook.py。脚本从 Item.cs 读取 createTile 和 placeStyle，只处理 TileObjectData 中已核对的首段图集。跳过已有放置模型的普通木桌和木椅。桌椅每格裁掉两像素间隔，底格保留 18 像素。床和书架每格取 16 像素。原图每 2×2 像素对应一个模型单元，底部居中。原版只给出一个方向的轮廓，桌腿间距、座面深度、枕头宽度、书架凹槽和背板都由脚本推算。椅子原图是侧视，正对座面时可用预览页的侧面角度检查。
 
-输出在 `.godot/furniture-study/`。review.html 可对照四个方向，all.png 为总览。models.zip 仅收录通过网格和投影检查的样品。index.csv 和 checks.csv 保留未通过的记录。本批尚未接入游戏，未配置碰撞或交互。
+输出在 `.godot/furniture-study/`。review.html 可对照四个方向，all.png 为总览。models.zip 仅收录通过网格和投影检查的样品。index.csv 和 checks.csv 保留未通过的记录。运行 `python scripts/voxel_batch/pack_drops.py furniture` 可将通过验收的 50 件家具打包到 src/furniture/placed，内嵌原版物品图标。使用现有家具放置、朝向和存档逻辑，按 TileID.Sets.RoomNeeds 计算房屋条件。沿用单格锚点，尚未扩展阻挡碰撞、坐卧或制作交互。
+
+## 第五批钢琴、梳妆台、长椅、沙发和浴缸
+
+运行 `python scripts/voxel_batch/interiors.py`，再用 ledger.py 和 workbook.py 更新登记。分组编号按 Item.cs 中的 type 范围和 placeStyle 偏移量选取。钢琴键盘、梳妆台抽屉、坐垫和浴缸内槽的深度均为三维推算。输出在 `.godot/interiors-study/`，可打开 review.html 对照原图。运行 `python scripts/voxel_batch/pack_drops.py interiors` 打包已验收的 69 件家具。保留已有金家具的注册和掉落规则，梳妆台仅作放置展示，未增加储物或换装界面。
+
+## 第六批灯具
+
+在根目录运行 `python scripts/voxel_batch/lights.py`，再运行 ledger.py 和 workbook.py。按原版 TileObjectData 裁切蜡烛、吊灯、灯笼、落地灯和烛台。比较开关两帧，结合 TileDrawing 的 Flame 图集确定发光像素。Blender 按这些像素分出 Flame 自发光材质，并在节点 extras 中记录 light_anchor。位置为发光像素的平均中心，使用 glTF 模型局部坐标。颜色取材于像素，亮度为预览近似值。此批不含动态灯光、开关逻辑或火焰动画。
+
+输出在 `.godot/lights-study/`，review.html 支持按编号和类型核验。models.zip 仅收录通过技术检查的样品，未安装到游戏。当前单材质打包脚本不适用于此批。

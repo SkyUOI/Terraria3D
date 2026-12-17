@@ -18,3 +18,8 @@ command = "uvx"
 args = ["mcp-for-blender@2.5.3"]
 env = { BLENDER_MCP_DISABLE_TELEMETRY = "true" }
 startup_timeout_sec = 45
+
+[mcp_servers.terraria3d-tracker]
+command = ".venv/bin/python"
+args = ["-m", "tools.tracker.mcp_server"]
+startup_timeout_sec = 30

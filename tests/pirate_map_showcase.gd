@@ -239,6 +239,13 @@ func build_ocean_shore() -> void:
 		if is_instance_valid(shore_drop):
 			shore_drop.global_position = terrain_global(Vector3(float(shore_x) - 0.8, floor_y + 1.24, -1.8))
 	print("PirateMap shore drop present=", shore_drop != null)
+	var dbg_cam_local: Vector3 = terrain.to_local(cam.global_position)
+	var dbg_player_local: Vector3 = terrain.to_local(player.global_position)
+	print("DBG player_local=", dbg_player_local, " cam_cell=", Vector3i(int(floor(dbg_cam_local.x)), int(floor(dbg_cam_local.y)), int(floor(dbg_cam_local.z))),
+		" cam_model=", world.GetVoxelModel(Vector3i(int(floor(dbg_cam_local.x)), int(floor(dbg_cam_local.y)), int(floor(dbg_cam_local.z)))),
+		" floor_model=", world.GetVoxelModel(Vector3i(int(beach_x), floor_y, 0)),
+		" above_model=", world.GetVoxelModel(Vector3i(int(beach_x), floor_y + 1, 0)),
+		" deck_local=", terrain.to_local(deckhand.global_position) if deckhand != null else Vector3.ZERO)
 	var target_local := Vector3(float(beach_x) - 0.5, floor_y + 4.0, 0.0)
 	var target := terrain_global(target_local)
 	var viewport_size: Vector2 = root.size
@@ -248,6 +255,10 @@ func build_ocean_shore() -> void:
 	cam.look_at(target, Vector3.UP)
 	for _i in range(25):
 		await process_frame
+	var dbg_cam_local2: Vector3 = terrain.to_local(cam.global_position)
+	print("DBG post cam_local=", dbg_cam_local2, " cam_model=", world.GetVoxelModel(Vector3i(int(floor(dbg_cam_local2.x)), int(floor(dbg_cam_local2.y)), int(floor(dbg_cam_local2.z)))),
+		" floor_model=", world.GetVoxelModel(Vector3i(int(beach_x), floor_y, 0)),
+		" above_model=", world.GetVoxelModel(Vector3i(int(beach_x), floor_y + 1, 0)))
 
 func run() -> void:
 	var panel := build_condition_panel()

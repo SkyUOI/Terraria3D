@@ -11,6 +11,10 @@ from topology import bridge
 OUT = ROOT / ".godot/furniture-study"
 # TileObjectData. Only the first sheet region, before style wrapping or alternates.
 LAYOUT = {
+    87: ("Piano", 3, 2, 54, 0, 21),
+    88: ("Dresser", 3, 2, 54, 0, 16),
+    89: ("Bench", 3, 2, 54, 0, 21),
+    90: ("Bathtub", 4, 2, 0, 36, 16),
     14: ("Table", 3, 2, 54, 0, 15),
     15: ("Chair", 1, 2, 0, 40, 18),
     79: ("Bed", 4, 2, 0, 36, 9),
@@ -172,24 +176,36 @@ def main():
     gallery(rows, images)
 
 
-def gallery(rows, images):
+def gallery(rows, images, folder=OUT, labels=None, picks=None, *, zoom=False):
     keys = list(images)
 
     def shot(k, a):
         i = keys.index(k)
         x = 768 + 225 * (i % 5 - 2)
         y = round(112.5 + 225 * ((i % 20) // 5))
-        with Image.open(OUT / f"1536-{i // 20}-{a}.png") as p:
-            return p.crop((x - 110, y - 110, x + 110, y + 110))
+        with Image.open(folder / f"1536-{i // 20}-{a}.png") as p:
+            radius = min(110, 18 + 4 * max(images[k].size)) if zoom else 110
+            return p.crop((x - radius, y - radius, x + radius, y + radius)).resize(
+                (220, 220), 0
+            )
 
-    labels = {"Table": "桌子", "Chair": "椅子", "Bed": "床", "Bookcase": "书架"}
-    review(OUT, rows, images, shot, title="家具模型对照", categories=labels)
+    labels = labels or {
+        "Table": "桌子",
+        "Chair": "椅子",
+        "Bed": "床",
+        "Bookcase": "书架",
+    }
+    review(folder, rows, images, shot, title="家具模型对照", categories=labels)
     keep = [r["id"] for r in rows if r["status"] == "visual_review"]
     for name, items, cols in [
         ("all", keep, 6),
         (
             "sample",
-            [k for k in (639, 830, 224, 1472, 629, 809, 354, 2024) if k in keep],
+            [
+                k
+                for k in (picks or (639, 830, 224, 1472, 629, 809, 354, 2024))
+                if k in keep
+            ],
             4,
         ),
     ]:
@@ -203,7 +219,7 @@ def gallery(rows, images):
             y = i // cols * 218
             board.paste(shot(k, 38), (x, y))
             d.text((x + 84, y + 193), f"#{k}", fill="#afc7de", font=font)
-        board.save(OUT / f"{name}.png")
+        board.save(folder / f"{name}.png")
 
 
 if __name__ == "__main__":

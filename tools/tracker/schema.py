@@ -780,24 +780,81 @@ SUBSYSTEM_EN_META: dict[str, tuple[str, str]] = {
 }
 
 EVENT_EN_META: dict[str, tuple[str, str]] = {
-    "slime_rain": ("Slime Rain", "Multiplayer sync, natural trigger chance, and falling slime sky visuals."),
-    "goblin_army": ("Goblin Army", "Hardmode Goblin Summoner AI and Bound Goblin Tinkerer details."),
-    "frost_legion": ("Frost Legion", "Snow Globe summon, snowman enemies, and Santa Claus arrival."),
-    "pirate_invasion": ("Pirate Invasion", "Hardmode ocean Pirate Map 1/100 drop and multiplayer regression."),
-    "old_ones_army": ("Old One's Army (DD2)", "Multiplayer snapshots, sentry relocation, Unconscious Man 579, and AI polish."),
-    "martian_madness": ("Martian Madness", "Channeled Martian weapons, UFO/Scutlix details, and multiplayer sync."),
-    "blood_moon": ("Blood Moon", "Blood Moon fishing enemies (Dreadnautilus), sky filter, and full drop table."),
-    "solar_eclipse": ("Solar Eclipse", "Mothron AI, full eclipse enemy roster, and Broken Hero Sword drops."),
-    "pumpkin_moon": ("Pumpkin Moon", "Mourning Wood/Pumpking AI polish, audio/dust, and trophy/relic placement."),
-    "frost_moon": ("Frost Moon", "Everscream/Santa-NK1/Ice Queen AI polish, audio, and trophy placement."),
-    "lunar_events": ("Lunar Events (Celestial Pillars)", "Pillar shield visuals, remaining lunar enemy polish, and multiplayer sync."),
-    "torch_god": ("The Torch God", "Blackout screen darkening, dedicated music/SFX, and multiplayer sync."),
-    "party": ("Party", "Party Girl interactions, background balloons, and party shop items."),
+    "slime_rain": (
+        "Slime Rain",
+        "Multiplayer sync, natural trigger chance, and falling slime sky visuals.",
+    ),
+    "goblin_army": (
+        "Goblin Army",
+        "Hardmode Goblin Summoner AI and Bound Goblin Tinkerer details.",
+    ),
+    "frost_legion": (
+        "Frost Legion",
+        "Snow Globe summon, snowman enemies, and Santa NPC arrival.",
+    ),
+    "pirate_invasion": (
+        "Pirate Invasion",
+        "Hardmode ocean Pirate Map 1/100 drop and multiplayer regression.",
+    ),
+    "old_ones_army": (
+        "Old One's Army (DD2)",
+        "Multiplayer snapshots, sentry relocation, Unconscious Man 579, and AI polish.",
+    ),
+    "martian_madness": (
+        "Martian Madness",
+        "Channeled Martian weapons, UFO/Scutlix details, and multiplayer sync.",
+    ),
+    "blood_moon": (
+        "Blood Moon",
+        "Blood Moon fishing enemies (Dreadnautilus), sky filter, and full drop table.",
+    ),
+    "solar_eclipse": (
+        "Solar Eclipse",
+        "Mothron AI, full eclipse enemy roster, and Broken Hero Sword drops.",
+    ),
+    "pumpkin_moon": (
+        "Pumpkin Moon",
+        "Mourning Wood/Pumpking AI polish, audio/dust, and trophy/relic placement.",
+    ),
+    "frost_moon": (
+        "Frost Moon",
+        "Everscream/Santa-NK1/Ice Queen AI polish, audio, and trophy placement.",
+    ),
+    "lunar_events": (
+        "Lunar Events (Celestial Pillars)",
+        "Pillar shield visuals, remaining lunar enemy polish, and multiplayer sync.",
+    ),
+    "torch_god": (
+        "The Torch God",
+        "Blackout screen darkening, dedicated music/SFX, and multiplayer sync.",
+    ),
+    "party": (
+        "Party",
+        "Party Girl interactions, background balloons, and party shop items.",
+    ),
     "lantern_night": ("Lantern Night", "Post-boss sky lanterns and luck bonus."),
-    "meteor_shower": ("Meteorite Landing", "3D crater generation and Meteor Head spawn rules."),
-    "rain_blizzard": ("Rain & Blizzard", "3D rain/snow particles, weather enemies, and snow biome transition."),
-    "windy_day": ("Windy Day", "Wind speed mechanics, kites, Windy Balloons, and Angry Dandelions."),
-    "thunderstorm": ("Thunderstorm", "Lightning flashes, thunder SFX, and storm enemy spawns."),
-    "sandstorm": ("Sandstorm", "Desert sandstorm visuals, Sand Elemental/Forbidden Fragments, and wind push."),
-    "graveyard": ("Graveyard Mini-Biome", "Tombstone fog desaturation, Ecto Mist crafting, and Ghost spawns."),
+    "meteor_shower": (
+        "Meteorite Landing",
+        "3D crater generation and Meteor Head spawn rules.",
+    ),
+    "rain_blizzard": (
+        "Rain & Blizzard",
+        "3D rain/snow particles, weather enemies, and snow biome transition.",
+    ),
+    "windy_day": (
+        "Windy Day",
+        "Wind speed mechanics, kites, Windy Balloons, and Angry Dandelions.",
+    ),
+    "thunderstorm": (
+        "Thunderstorm",
+        "Lightning flashes, thunder SFX, and storm enemy spawns.",
+    ),
+    "sandstorm": (
+        "Sandstorm",
+        "Desert sandstorm visuals, Sand Elemental/Forbidden Fragments, and wind push.",
+    ),
+    "graveyard": (
+        "Graveyard Mini-Biome",
+        "Tombstone fog desaturation, Ecto Mist crafting, and Ghost spawns.",
+    ),
 }

@@ -604,9 +604,12 @@ public partial class PlacedHouseItem : Node3D
     public bool IsGoldenFurniture => FurnitureId.StartsWith("Golden", StringComparison.Ordinal);
     public static bool IsDoorFurniture(string id) => id is "WoodenDoor" or "GoldenDoor";
     public static bool IsTableSurfaceFurniture(string id) => id is "WoodenTable" or "GoldenTable" or "GoldenWorkbench" ||
-        (HasModel(id) && (id.EndsWith("Table", StringComparison.Ordinal) || id.EndsWith("Bookcase", StringComparison.Ordinal)));
+        (HasModel(id) && (id.EndsWith("Table", StringComparison.Ordinal) || id.EndsWith("Bookcase", StringComparison.Ordinal) ||
+            id.EndsWith("Piano", StringComparison.Ordinal) || id.EndsWith("Dresser", StringComparison.Ordinal) ||
+            id.EndsWith("Bathtub", StringComparison.Ordinal)));
     public static bool IsChairFurniture(string id) => id is "WoodenChair" or "GoldenChair" ||
-        (HasModel(id) && (id.EndsWith("Chair", StringComparison.Ordinal) || id.EndsWith("Bed", StringComparison.Ordinal)));
+        (HasModel(id) && (id.EndsWith("Chair", StringComparison.Ordinal) || id.EndsWith("Bed", StringComparison.Ordinal) ||
+            id.EndsWith("Sofa", StringComparison.Ordinal) || id == "Bench"));
 
     public static bool IsLightSourceFurniture(string id) =>
         id is "GoldenLamp" or "GoldenChandelier" or "GoldenLantern" or "GoldenCandelabra" or "GoldenCandle";

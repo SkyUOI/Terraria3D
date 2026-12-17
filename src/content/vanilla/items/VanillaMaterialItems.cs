@@ -7,7 +7,6 @@ internal static class VanillaMaterialItems
 {
     public static void Register(TerrariaMod mod)
     {
-        PlacedHouseItem.RegisterModels(mod);
         // Materials
         mod.AddItem("Gel", new ItemType(
             DisplayName: "Gel",

@@ -41,3 +41,31 @@ class FurnitureTests(unittest.TestCase):
                     )
                 else:
                     self.assertFalse(any(y == 0 and z == 0 for x, y, z, c in vox))
+
+
+class InteriorTests(unittest.TestCase):
+    def test_styles_and_depth(self):
+        import interiors
+
+        styles = {k: (t, s) for k, _, t, s in interiors.candidates()}
+        self.assertEqual(len(styles), 74)
+        self.assertEqual(styles[2379], (87, 14))
+        self.assertEqual(styles[2389], (88, 8))
+        self.assertEqual(styles[2405], (89, 9))
+        self.assertEqual(styles[2080], (90, 9))
+        for k in (333, 334, 2397, 2077):
+            tile, style = styles[k]
+            q = frame(tile, style)
+            vox = interiors.sculpt(q, tile)
+            center = q.width // 2
+            sections = {
+                r: [y for x, y, z, c in vox if x == center and q.height - z - 1 == r]
+                for r in range(q.height)
+            }
+            if tile == 90:
+                self.assertNotIn(0, sections[2])
+                self.assertIn(0, sections[q.height - 2])
+            elif tile == 87:
+                self.assertLess(min(sections[6]), min(sections[3]))
+            elif tile == 89:
+                self.assertLess(min(sections[7]), min(sections[2]))

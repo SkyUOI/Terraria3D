@@ -1,4 +1,4 @@
-"""Optional filtered workbook view of ITEM_MODELS.csv. Run with uv run --no-project --with xlsxwriter."""
+"""Optional filtered workbook view of item model ledger. Run with uv run --no-project --with xlsxwriter."""
 
 import csv
 from collections import Counter
@@ -7,13 +7,32 @@ from pathlib import Path
 import xlsxwriter
 
 ROOT = Path(__file__).resolve().parents[2]
+LEDGER_CSV = ROOT / ".godot" / "tracker" / "ITEM_MODELS.csv"
 
 
 def main():
-    with (ROOT / "ITEM_MODELS.csv").open(encoding="utf-8-sig") as f:
-        header, *data = csv.reader(f)
+    if LEDGER_CSV.is_file():
+        with LEDGER_CSV.open(encoding="utf-8-sig") as f:
+            header, *data = csv.reader(f)
+    else:
+        from scripts.voxel_batch.ledger import records
+
+        header = [
+            "物品ID",
+            "中文名",
+            "内部名",
+            "初筛类别",
+            "登记状态",
+            "项目模型或实现",
+            "实验模型",
+            "实验三角面",
+            "同形代表ID",
+            "备注",
+        ]
+        data = [[str(v) for v in r] for r in records()]
     states = {
         "掉落物模型": ("#C9E9FF", "#174E6F"),
+        "放置模型": ("#C6F2E0", "#13594C"),
         "项目GLB": ("#C6F2E0", "#13594C"),
         "程序建模": ("#C6F2E0", "#13594C"),
         "体素映射": ("#DAF4F7", "#075361"),

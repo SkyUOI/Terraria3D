@@ -979,6 +979,18 @@ def build_gdunit_command(
     return cmd
 
 
+def gdunit_exit_code(code: int, output: str) -> int:
+    """A successful gdUnit summary can precede native teardown failures."""
+    markers = (
+        "handle_crash:",
+        "Leaked unsafe reference",
+        "ObjectDB instances were leaked",
+        "Handle is not initialized.",
+        "were leaked at exit",
+    )
+    return code or int(any(marker in output for marker in markers))
+
+
 def run_gdunit_tests(
     target: Path,
     platform: PlatformConfig,
@@ -1032,16 +1044,22 @@ def run_gdunit_tests(
                 cwd=PROJECT_ROOT,
                 env=env,
                 timeout=timeout,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
                 check=False,
             )
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as exc:
+            print((exc.stdout or b"").decode(errors="replace"))
             print(
                 f"{Style.error('Error:')} gdUnit4 test run timed out after {timeout}s.",
                 file=sys.stderr,
             )
             sys.exit(124)
-        if proc.returncode != 0:
-            sys.exit(proc.returncode)
+        output = proc.stdout.decode(errors="replace")
+        print(output)
+        code = gdunit_exit_code(proc.returncode, output)
+        if code:
+            sys.exit(code)
 
 
 # ---------------------------------------------------------------------------

@@ -420,3 +420,8 @@ class EngineManagerTest(unittest.TestCase):
         self.assertNotIn("--headless", headed_cmd)
         self.assertNotIn("--ignoreHeadlessMode", headed_cmd)
         self.assertNotIn("-c", headed_cmd)
+
+    def test_native_shutdown_after_passing_summary(self):
+        self.assertEqual(manager.gdunit_exit_code(0, "Exit code: 0"), 0)
+        self.assertEqual(manager.gdunit_exit_code(0, "Exit code: 0\nhandle_crash: Program crashed with signal 4"), 1)
+        self.assertEqual(manager.gdunit_exit_code(2, ""), 2)

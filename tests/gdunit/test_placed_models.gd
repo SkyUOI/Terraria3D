@@ -32,5 +32,5 @@ func test_placed_models() -> void:
 			assert_bool(is_equal_approx(model.rotation.y,PI/2)).is_true()
 		node.free()
 		count += 1
-	assert_int(count).is_equal(50)
+	assert_int(count).is_equal(119)
 	await Helper.dispose_world(self,world)

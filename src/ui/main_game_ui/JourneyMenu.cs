@@ -599,6 +599,7 @@ public partial class JourneyMenu : Control
         slime.Pressed += () =>
         {
             PlaySfx("Menu_Tick");
+            Events?.SetRain(false);
             Events?.StartSlimeRain();
         };
         slime.MouseEntered += () => SetHint(Tr("Main.Terraria3D.Journey.SlimeRain"));

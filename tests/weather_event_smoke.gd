@@ -56,12 +56,14 @@ func run_checks():
 	if events.IsBloodMoon or cycle.BloodMoonActive:
 		return fail("Blood Moon did not end at dawn.")
 
-	# 3. Slime Rain counts real enemy deaths and summons King Slime at 10 kills.
+	# 3. Slime Rain counts real enemy deaths and summons King Slime at 150 kills.
+	events.SetRain(false)
 	events.StartSlimeRain()
-	for _i in range(9):
+	var slime_threshold: int = events.SlimeRainKillThreshold
+	for _i in range(slime_threshold - 1):
 		events.RecordSlimeRainKill()
-	if events.SlimeRainKills != 9:
-		return fail("Expected 9 Slime Rain kills, got %d." % events.SlimeRainKills)
+	if events.SlimeRainKills != slime_threshold - 1:
+		return fail("Expected %d Slime Rain kills, got %d." % [slime_threshold - 1, events.SlimeRainKills])
 	current_scene.SpawnManager.SpawnMinion("GreenSlime", player.global_position + Vector3(3.0, 1.0, 0.0))
 	await process_frame
 	var slime = null
@@ -74,15 +76,17 @@ func run_checks():
 	slime.TakeDamage(1000, Vector3.ZERO, 0.0, 0)
 	await process_frame
 	await process_frame
-	if events.SlimeRainKills < 10:
-		return fail("Real slime death did not advance Slime Rain kill count.")
+	var expected_reset: int = -(slime_threshold / 2)
+	if events.SlimeRainKills != expected_reset:
+		return fail("Final Slime Rain kill did not reset kill count to -threshold/2.")
 	var king := false
 	for boss in get_nodes_in_group("boss"):
 		if boss.TypeId == "KingSlime":
 			king = true
 			boss.queue_free()
 	if not king:
-		return fail("10th Slime Rain kill did not summon King Slime.")
+		return fail("150th Slime Rain kill did not summon King Slime.")
+	events.StopSlimeRain()
 
 	# 4. Goblin Army invasion spawns goblins with their vanilla sprite sheets and kill progress.
 	events.StartInvasion("GoblinArmy")

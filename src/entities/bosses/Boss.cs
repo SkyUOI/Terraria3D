@@ -2117,6 +2117,7 @@ public partial class Boss : Entity
         bool firstLanternDefeat = main?.Persistence != null &&
             !main.Persistence.DefeatedBosses.Contains(TypeId);
         main?.Persistence?.MarkBossDefeated(TypeId);
+        main?.WorldEvents?.NotifyBossKilled(TypeId);
         if (firstLanternDefeat)
             main?.WorldEvents?.NotifyFirstBossDefeat();
         string bestiaryKey = world.BestiaryTracker.ResolveKey(TypeId);

@@ -169,8 +169,9 @@ func run_checks():
 		return fail("Expected Blood Moon event to activate.")
 	events.EndBloodMoon()
 	current_scene.DayCycleNode.SetMinutes(600.0) # bright morning for clean screenshot
+	events.SetRain(false)
 	events.StartSlimeRain()
-	for _k in range(10):
+	for _k in range(events.SlimeRainKillThreshold):
 		events.RecordSlimeRainKill()
 	await process_frame
 	var king_found := false
@@ -179,7 +180,8 @@ func run_checks():
 			king_found = true
 			b.queue_free()
 	if not king_found:
-		return fail("Expected 10 Slime Rain kills to auto-summon KingSlime.")
+		return fail("Expected 150 Slime Rain kills to auto-summon KingSlime.")
+	events.StopSlimeRain()
 	events.StartInvasion("GoblinArmy")
 	events.AdvanceInvasion(60)
 	if events.InvasionProgress != 60:

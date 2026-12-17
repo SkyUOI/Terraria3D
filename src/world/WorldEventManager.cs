@@ -24,6 +24,11 @@ public partial class WorldEventManager : Node3D
     public string ActiveInvasion { get; private set; } = string.Empty;
     public int InvasionProgress { get; private set; }
     public int SlimeRainKills { get; private set; }
+    public float SlimeRainTimeLeft => _slimeRainTimeLeft;
+    public float SlimeRainCooldown => _slimeRainCooldown;
+    public int SlimeRainKillThreshold => MainScene?.IsBossDefeated("KingSlime") == true ? 75 : 150;
+    public int SlimeSkyCount => _weatherOverlay?.SkySlimeCount ?? 0;
+    public float SlimeRainNaturalRollOverrideForTest { get; set; } = -1f;
     public int InvasionEnemiesSpawned { get; private set; }
     public int OldOnesArmyTier { get; private set; } = 3;
     public bool LastInvasionLost { get; private set; }
@@ -118,6 +123,12 @@ public partial class WorldEventManager : Node3D
     private readonly List<MeshInstance3D> _rainDrops = new();
     private Node3D _rainContainer = null!;
     private float _slimeDropTimer;
+    private float _slimeRainTimeLeft;
+    private float _slimeRainCooldown;
+    private const float SlimeRainMinSeconds = 540f;
+    private const float SlimeRainMaxSeconds = 900f;
+    private const float SlimeRainCooldownMinSeconds = 5040f;
+    private const float SlimeRainCooldownMaxSeconds = 10080f;
     private float _invasionSpawnTimer;
     private float _nextWeatherInterval = 120f;
     private bool _wasNight;
@@ -189,6 +200,8 @@ public partial class WorldEventManager : Node3D
         if (Cycle != null) Cycle.BloodMoonActive = bloodMoon;
         IsSlimeRain = slimeRain;
         SlimeRainKills = slimeRainKills;
+        if (slimeRain && _slimeRainTimeLeft <= 0f)
+            _slimeRainTimeLeft = SlimeRainMaxSeconds;
         ActiveInvasion = string.IsNullOrEmpty(activeInvasion) ? string.Empty : activeInvasion;
         InvasionProgress = Mathf.Clamp(invasionProgress, 0, 100);
         SyncMartianNetworkState(ActiveInvasion, InvasionProgress);
@@ -509,22 +522,95 @@ public partial class WorldEventManager : Node3D
 
     public void StartSlimeRain()
     {
+        // Main.StartSlimeRain: already active or raining prevents a new event.
+        if (IsSlimeRain || IsRaining) return;
+        _slimeRainTimeLeft = (float)GD.RandRange(SlimeRainMinSeconds, SlimeRainMaxSeconds);
+        _slimeRainCooldown = 0f;
         IsSlimeRain = true;
         SlimeRainKills = 0;
         _slimeDropTimer = 0f;
         GD.Print("[Event] Slime is falling from the sky!");
     }
 
+    public void StopSlimeRain()
+    {
+        if (!IsSlimeRain) return;
+        IsSlimeRain = false;
+        _slimeRainTimeLeft = 0f;
+        _slimeRainCooldown = (float)GD.RandRange(SlimeRainCooldownMinSeconds, SlimeRainCooldownMaxSeconds);
+        GD.Print("[Event] The Slime Rain has ended.");
+    }
+
+    public void AdvanceSlimeRainTime(float seconds)
+    {
+        if (seconds <= 0f) return;
+        if (_slimeRainCooldown > 0f)
+            _slimeRainCooldown = Mathf.Max(0f, _slimeRainCooldown - seconds);
+        if (IsSlimeRain)
+        {
+            _slimeRainTimeLeft -= seconds;
+            if (_slimeRainTimeLeft <= 0f)
+                StopSlimeRain();
+        }
+    }
+
+    private bool HasActiveKingSlime()
+    {
+        var tree = GetTree();
+        if (tree == null) return false;
+        foreach (Node node in tree.GetNodesInGroup("boss"))
+            if (node is Boss boss && !boss.IsQueuedForDeletion() && !boss.IsDead &&
+                boss.TypeId == "KingSlime")
+                return true;
+        return false;
+    }
+
     public void RecordSlimeRainKill()
     {
         if (!IsSlimeRain) return;
+        // NPC.DoDeathEvents_AdvanceSlimeRain: only while King Slime (NPC 50) is not alive.
+        if (HasActiveKingSlime()) return;
         SlimeRainKills++;
-        if (SlimeRainKills >= 10)
+        int threshold = SlimeRainKillThreshold;
+        if (SlimeRainKills >= threshold)
         {
-            IsSlimeRain = false;
             MainScene?.SpawnManager?.SpawnBossNearPlayer("KingSlime");
+            // Vanilla sets slimeRainKillCount = -num / 2 after summoning.
+            SlimeRainKills = -threshold / 2;
             GD.Print("[Event] King Slime has awoken from the Slime Rain!");
         }
+    }
+
+    public void NotifyBossKilled(string typeId)
+    {
+        if (typeId == "KingSlime" && IsSlimeRain)
+            StopSlimeRain();
+    }
+
+    private void TryStartNaturalSlimeRain(double seconds)
+    {
+        if (seconds <= 0.0 || Cycle == null || IsSlimeRain || IsRaining || IsBloodMoon ||
+            MoonEventActive || !string.IsNullOrEmpty(ActiveInvasion) || _slimeRainCooldown > 0f)
+            return;
+        // Main.UpdateTime: dayTime && time < 27000 (4:30 AM .. 12:00 PM in DayCycle minutes).
+        if (Cycle.IsNight || Cycle.Minutes < 270.0 || Cycle.Minutes >= 720.0) return;
+        var player = MainScene?.Player;
+        if (player == null || !GodotObject.IsInstanceValid(player)) return;
+        bool ready = player.EffectiveMaxHealth > 140 && player.EffectiveDefense > 8;
+        bool expert = MainScene?.IsExpertOrMaster == true;
+        if (!ready && !expert) return;
+        double num = 450000.0;
+        if (MainScene?.IsBossDefeated("KingSlime") != true)
+            num /= 2.0;
+        else if (MainScene?.Persistence?.IsHardmode == true)
+            num *= 1.5;
+        if (!ready) num *= 5.0;
+        double chance = 1.0 - Math.Pow(1.0 - 1.0 / num, seconds * 60.0);
+        float roll = SlimeRainNaturalRollOverrideForTest >= 0f
+            ? SlimeRainNaturalRollOverrideForTest
+            : GD.Randf();
+        if (roll < chance)
+            StartSlimeRain();
     }
 
     public void StartInvasion(string invasionId)
@@ -1361,6 +1447,7 @@ public partial class WorldEventManager : Node3D
         if (IsBloodMoon && !Cycle.IsNight)
             EndBloodMoon();
 
+        TryStartNaturalSlimeRain(seconds);
         WeatherTimer += seconds;
         if (WeatherTimer >= _nextWeatherInterval)
         {
@@ -1390,6 +1477,11 @@ public partial class WorldEventManager : Node3D
         InvasionEnemiesSpawned++;
     }
 
+    private void TickSlimeRain(float dt)
+    {
+        AdvanceSlimeRainTime(dt);
+    }
+
     public override void _Process(double delta)
     {
         float dt = (float)delta;
@@ -1401,6 +1493,7 @@ public partial class WorldEventManager : Node3D
             AdvanceWeatherClock(dt);
             AdvanceWeatherSimulation(dt, automatic: true);
         }
+        TickSlimeRain(dt);
         UpdateWeatherVisuals(dt);
         TickLanternNight(dt);
 

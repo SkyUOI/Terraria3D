@@ -397,6 +397,8 @@ public partial class WeatherOverlay : Control
 {
     public WorldEventManager? Manager { get; set; }
     public int ActiveParticleCount => _particles.Count;
+    public int SkySlimeCount => _skySlimes.Count;
+    public bool SlimeSkyVisible => _skySlimes.Count > 0;
 
     private sealed class WeatherParticle
     {
@@ -410,7 +412,19 @@ public partial class WeatherOverlay : Control
         public Color Tint;
     }
 
+    private sealed class SkySlime
+    {
+        public int Variant;
+        public Vector2 Position;
+        public float Speed;
+        public float Scale;
+        public float FrameTime;
+    }
+
+    private const int SkySlimeTargetCount = 24;
     private readonly List<WeatherParticle> _particles = new();
+    private readonly List<SkySlime> _skySlimes = new();
+    private readonly Texture2D?[] _slimeTextures = new Texture2D?[4];
     private Texture2D? _dust;
     private float _spawnAccumulator;
     private float _windPhase;
@@ -429,7 +443,59 @@ public partial class WeatherOverlay : Control
     {
         base._Ready();
         _dust = LocalAssets.Image("Dust");
+        for (int i = 0; i < _slimeTextures.Length; i++)
+            _slimeTextures[i] = LocalAssets.Image($"Misc/Sky_Slime_{i + 1}");
         MouseFilter = MouseFilterEnum.Ignore;
+    }
+
+    private void SpawnSkySlime(Vector2 viewport, bool anywhere = false)
+    {
+        int variant = GD.Randf() < 1f / 60f ? 3 : GD.Randf() < 1f / 30f ? 2 : GD.RandRange(0, 1);
+        float y = anywhere
+            ? (float)GD.RandRange(-viewport.Y * 0.1, viewport.Y * 0.9)
+            : (float)GD.RandRange(-viewport.Y * 0.35, -24f);
+        _skySlimes.Add(new SkySlime
+        {
+            Variant = variant,
+            Position = new Vector2((float)GD.RandRange(-24f, viewport.X + 24f), y),
+            Speed = (float)GD.RandRange(100f, 165f),
+            Scale = (float)GD.RandRange(1.9, 3.1),
+            FrameTime = (float)GD.RandRange(0f, 0.4f),
+        });
+    }
+
+    private void UpdateSkySlimes(float dt, Vector2 viewport, bool active, float windSign, float windAbs)
+    {
+        if (active)
+        {
+            while (_skySlimes.Count < SkySlimeTargetCount)
+                SpawnSkySlime(viewport, anywhere: _skySlimes.Count == 0);
+        }
+        for (int i = _skySlimes.Count - 1; i >= 0; i--)
+        {
+            var slime = _skySlimes[i];
+            slime.FrameTime += dt;
+            slime.Position.Y += slime.Speed * dt;
+            slime.Position.X += (windSign * 14f * windAbs +
+                Mathf.Sin(_windPhase * 1.7f + slime.FrameTime * 2.1f) * 8f) * dt;
+            Texture2D? texture = slime.Variant >= 0 && slime.Variant < _slimeTextures.Length
+                ? _slimeTextures[slime.Variant] : null;
+            float frameHeight = texture != null ? texture.GetHeight() / 4f : 24f;
+            float height = frameHeight * slime.Scale;
+            if (slime.Position.Y > viewport.Y + height + 20f)
+            {
+                if (active)
+                {
+                    slime.Position = new Vector2((float)GD.RandRange(-24f, viewport.X + 24f),
+                        (float)GD.RandRange(-viewport.Y * 0.35, -24f));
+                    slime.FrameTime = 0f;
+                }
+                else
+                {
+                    _skySlimes.RemoveAt(i);
+                }
+            }
+        }
     }
 
     public void Tick(float dt)
@@ -440,6 +506,7 @@ public partial class WeatherOverlay : Control
         bool blizzard = Manager.BlizzardActive;
         bool sandstorm = !blizzard && (Manager.SandstormHappening || Manager.SandstormSeverity > 0.01f);
         bool windy = !blizzard && Manager.IsWindyDay && !sandstorm;
+        bool slimeRain = Manager.IsSlimeRain;
         int targetSand = sandstorm
             ? Mathf.RoundToInt(Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f) * 190f)
             : 0;
@@ -457,6 +524,7 @@ public partial class WeatherOverlay : Control
         if (windSign == 0f) windSign = Math.Sign(Manager.WindSpeedTarget);
         if (windSign == 0f) windSign = 1f;
         float windAbs = Math.Max(0.15f, Math.Abs(Manager.WindSpeedCurrent));
+        UpdateSkySlimes(dt, viewport, slimeRain, windSign, windAbs);
         if (currentSand < targetSand)
         {
             _spawnAccumulator += dt * 180f;
@@ -497,8 +565,8 @@ public partial class WeatherOverlay : Control
                        p.Position.X < -90f || p.Position.X > viewport.X + 90f);
             if (remove) _particles.RemoveAt(i);
         }
-        bool hasVisuals = blizzard || sandstorm || windy || Manager.LightningFlash > 0.001f ||
-            _particles.Count > 0;
+        bool hasVisuals = blizzard || sandstorm || windy || slimeRain || _skySlimes.Count > 0 ||
+            Manager.LightningFlash > 0.001f || _particles.Count > 0;
         if (hasVisuals || _hadVisuals)
             QueueRedraw();
         _hadVisuals = hasVisuals;
@@ -603,6 +671,23 @@ public partial class WeatherOverlay : Control
                 var tint = p.Tint;
                 tint.A = p.Tint.A * p.Alpha;
                 DrawTextureRectRegion(_dust, destination, source, tint);
+            }
+        }
+        if (Manager.IsSlimeRain || _skySlimes.Count > 0)
+        {
+            DrawRect(new Rect2(Vector2.Zero, viewport), new Color(0.35f, 0.72f, 0.35f, 0.07f));
+            foreach (var slime in _skySlimes)
+            {
+                if (slime.Variant < 0 || slime.Variant >= _slimeTextures.Length) continue;
+                var texture = _slimeTextures[slime.Variant];
+                if (texture == null) continue;
+                float frameWidth = texture.GetWidth();
+                float frameHeight = texture.GetHeight() / 4f;
+                int frame = ((int)(slime.FrameTime * 10f)) % 4;
+                var source = new Rect2(0f, frame * frameHeight, frameWidth, frameHeight);
+                var destination = new Rect2(slime.Position,
+                    new Vector2(frameWidth, frameHeight) * slime.Scale);
+                DrawTextureRectRegion(texture, destination, source, new Color(1f, 1f, 1f, 0.92f));
             }
         }
         float flash = Mathf.Clamp(Manager.LightningFlash, 0f, 1f);

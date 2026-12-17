@@ -73,7 +73,7 @@ public partial class SoundManager : Node
     {
         string snd = blockId switch
         {
-            "Stone" or "CopperOre" or "IronOre" or "SilverOre" or "GoldOre" or "CobaltOre" or "PalladiumOre" or "MythrilOre" or "OrichalcumOre" or "AdamantiteOre" or "TitaniumOre" or "Meteorite" or "Hellstone" or "Obsidian" => $"Tink_{GD.RandRange(0, 2)}",
+            "Stone" or "CopperOre" or "IronOre" or "SilverOre" or "GoldOre" or "CobaltOre" or "PalladiumOre" or "MythrilOre" or "OrichalcumOre" or "AdamantiteOre" or "TitaniumOre" or "Meteorite" or "MeteoriteBrick" or "Hellstone" or "Obsidian" => $"Tink_{GD.RandRange(0, 2)}",
             "Grass" or "Leaves" => "Grass",
             _ => $"Dig_{GD.RandRange(0, 2)}",
         };

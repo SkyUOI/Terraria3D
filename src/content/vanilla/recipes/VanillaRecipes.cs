@@ -73,6 +73,11 @@ internal static class VanillaRecipes
         new("SilverBar", 1, [("SilverOre", 4)], "Furnace"),
         new("GoldBar", 1, [("GoldOre", 4)], "Furnace"),
         new("MeteoriteBar", 1, [("Meteorite", 3)], "Furnace"),
+        new("MeteoriteBrick", 5, [("StoneBlock", 5), ("Meteorite", 1)], "Furnace"),
+        new("MeteorHelmet", 1, [("MeteoriteBar", 10)], "IronAnvil"),
+        new("MeteorSuit", 1, [("MeteoriteBar", 20)], "IronAnvil"),
+        new("MeteorLeggings", 1, [("MeteoriteBar", 15)], "IronAnvil"),
+        new("MeteorHamaxe", 1, [("MeteoriteBar", 20)], "IronAnvil"),
 
         // Copper Tier
         new("CopperBroadsword", 1, [("CopperBar", 8)], "IronAnvil"),

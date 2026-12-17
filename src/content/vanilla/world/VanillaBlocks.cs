@@ -17,6 +17,7 @@ internal static class VanillaBlocks
         mod.AddBlock("AdamantiteOre", new BlockInfo("AdamantiteOre", Hardness: 3.5f));
         mod.AddBlock("TitaniumOre", new BlockInfo("TitaniumOre", Hardness: 3.5f));
         mod.AddBlock("Meteorite", new BlockInfo("Meteorite", Hardness: 3.0f));
+        mod.AddBlock("MeteoriteBrick", new BlockInfo("MeteoriteBrick", Hardness: 2.5f));
 
         mod.AddBlock("Air", new BlockInfo("Air",
             Hardness: 0f, IsSolid: false, CanPlace: false));

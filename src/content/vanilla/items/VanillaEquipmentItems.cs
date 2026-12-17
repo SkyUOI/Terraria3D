@@ -18,6 +18,14 @@ internal static class VanillaEquipmentItems
         mod.AddItem("TerraBlade", new ItemType(DisplayName: "Terra Blade", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 115, Tooltip: "Fires a piercing beam of pure terra energy"));
         mod.AddItem("Meowmere", new ItemType(DisplayName: "Meowmere", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 200, Tooltip: "Endgame lunar blade dropped by the Moon Lord"));
 
+        // Meteorite armor (vanilla Item 123/124/125): 5/6/5 defense, +9% magic damage each.
+        mod.AddItem("MeteorHelmet", new ItemType(DisplayName: "Meteor Helmet", Category: ItemCategory.Armor, MaxStack: 1,
+            Defense: 5, MagicDamageBonus: 0.09f));
+        mod.AddItem("MeteorSuit", new ItemType(DisplayName: "Meteor Suit", Category: ItemCategory.Armor, MaxStack: 1,
+            Defense: 6, MagicDamageBonus: 0.09f));
+        mod.AddItem("MeteorLeggings", new ItemType(DisplayName: "Meteor Leggings", Category: ItemCategory.Armor, MaxStack: 1,
+            Defense: 5, MagicDamageBonus: 0.09f));
+
         // Hellstone / Hardmode / Endgame Armor Sets
         mod.AddItem("MoltenHelmet", new ItemType(DisplayName: "Molten Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 8));
         mod.AddItem("MoltenBreastplate", new ItemType(DisplayName: "Molten Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 9));
@@ -50,6 +58,8 @@ internal static class VanillaEquipmentItems
         // Advanced Tools, Summoner Weapons, Special Equipment, Fishing & Wiring
         mod.AddItem("MoltenPickaxe", new ItemType(DisplayName: "Molten Pickaxe", Category: ItemCategory.Tool, MaxStack: 1, Damage: 12, Tooltip: "100% pickaxe power"));
         mod.AddItem("Picksaw", new ItemType(DisplayName: "Picksaw", Category: ItemCategory.Tool, MaxStack: 1, Damage: 34, Tooltip: "210% pickaxe power"));
+        mod.AddItem("MeteorHamaxe", new ItemType(DisplayName: "Meteor Hamaxe", Category: ItemCategory.Tool, MaxStack: 1,
+            Damage: 20));
         mod.AddItem("WoodenHammer", new ItemType(DisplayName: "Wooden Hammer", Category: ItemCategory.Tool, MaxStack: 1, Damage: 2));
         mod.AddItem("Pwnhammer", new ItemType(DisplayName: "Pwnhammer", Category: ItemCategory.Tool, MaxStack: 1, Damage: 26));
         mod.AddItem("GrapplingHook", new ItemType(DisplayName: "Grappling Hook", Category: ItemCategory.Accessory, MaxStack: 1, Tooltip: "Press G to grapple to surfaces"));

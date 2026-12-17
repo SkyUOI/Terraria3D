@@ -13,6 +13,11 @@ public static class ItemIcons
     {
         ["Meteorite"] = "Item_116",
         ["MeteoriteBar"] = "Item_117",
+        ["MeteoriteBrick"] = "Item_3100",
+        ["MeteorHelmet"] = "Item_123",
+        ["MeteorSuit"] = "Item_124",
+        ["MeteorLeggings"] = "Item_125",
+        ["MeteorHamaxe"] = "Item_204",
     };
 
     private static Texture2D? _fallenStarIcon;

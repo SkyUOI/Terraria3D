@@ -48,6 +48,7 @@ public partial class MiningSystem : Node3D
         "GoldAxe" => 55,
         "Picksaw" => 125,
         "LucyTheAxe" => 30,
+        "MeteorHamaxe" => 20,
         _ => 0,
     };
 
@@ -55,6 +56,7 @@ public partial class MiningSystem : Node3D
     {
         "WoodenHammer" => 25,
         "Pwnhammer" => 80,
+        "MeteorHamaxe" => 60,
         _ => 0,
     };
 
@@ -66,6 +68,8 @@ public partial class MiningSystem : Node3D
         "SilverOre" or "GoldOre" => (35, 100),
         // Vanilla Player.GetPickaxeDamage: tile 37 (Meteorite) requires pickaxe power 50.
         "Meteorite" => (50, 100),
+        // Vanilla tile 370 (Meteorite Brick) has no pick-power threshold; 70 HP like Stone.
+        "MeteoriteBrick" => (0, 70),
         // Vanilla Player.HasEnoughPickPowerToHurtTile thresholds: Cobalt/Palladium 100,
         // Mythril/Orichalcum 110, Adamantite/Titanium 150.
         "CobaltOre" or "PalladiumOre" => (100, 140),

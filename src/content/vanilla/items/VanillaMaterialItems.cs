@@ -104,6 +104,11 @@ internal static class VanillaMaterialItems
             Category: ItemCategory.Material,
             MaxStack: 99));
 
+        mod.AddItem("MeteoriteBrick", new ItemType(
+            DisplayName: "Meteorite Brick",
+            Category: ItemCategory.Block,
+            MaxStack: 999));
+
         // Metal Bars & Crafting Stations
         mod.AddItem("CopperBar", new ItemType(DisplayName: "Copper Bar", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("IronBar", new ItemType(DisplayName: "Iron Bar", Category: ItemCategory.Material, MaxStack: 999));

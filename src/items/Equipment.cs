@@ -20,6 +20,7 @@ public class Equipment
             "ApprenticeAltShirt" or "SquireAltShirt" or "HuntressAltShirt" or "MonkAltShirt") return 1;
         if (id is "ApprenticeTrousers" or "SquireGreaves" or "HuntressPants" or "MonkPants" or
             "ApprenticeAltPants" or "SquireAltPants" or "HuntressAltPants" or "MonkAltPants") return 2;
+        if (id == "MeteorSuit") return 1;
         if (id is "Eyebrella" or "DizzyHat") return 0;
         if (id is "ScarecrowHat" or "ElfHat" or "JackOLanternMask" or "MartianCostumeMask" or
             "MartianUniformHelmet" or "SailorHat" or "EyePatch" or "BuccaneerBandana") return 0;

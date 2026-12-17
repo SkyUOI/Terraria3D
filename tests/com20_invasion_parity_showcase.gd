@@ -9,9 +9,9 @@ extends SceneTree
 #     authentic Item_12/Item_39 cues, Dust.png HitEffect/attack dust and HUD boss bar.
 # 04: Flying Dutchman NPC_491 with four NPC_492 cannon ports firing cannonballs,
 #     Projectile 240 Item_14 cues and vanilla Dust.png smoke/fire puffs with Pirate HUD.
-# 05: Bestiary expanded panel with scrollable entry grid and authentic sprites for every
-#     registry entry, selecting Force Bubble 384 (vanilla NPC name, 1000 Life, 20 Defense,
-#     0 contact damage) over the live Pirate Invasion HUD.
+# 05: Bestiary panel with vanilla search/filter/sort/page controls and authentic sprites
+#     for every registry entry, selecting Force Bubble 384 (vanilla NPC name, 1000 Life,
+#     20 Defense, 0 contact damage) over the live Pirate Invasion HUD.
 # Run via capture-game.sh at 1536x900, 1280x720 and 1024x768.
 
 var output := OS.get_environment("SCREENSHOT_DIR")
@@ -339,7 +339,7 @@ func run() -> void:
 	await shot("04_com20_flying_dutchman_cannons_dust")
 	await clear_combat_groups()
 
-	# 05. Bestiary UI: scrollable registry grid with Force Bubble 384 selected.
+	# 05. Bestiary UI: vanilla search/filter/sort/pagination, Force Bubble 384 selected.
 	await clear_combat_groups()
 	player.PlayerModel.visible = false
 	ui.visible = true
@@ -349,12 +349,14 @@ func run() -> void:
 	if book_btn != null:
 		book_btn.emit_signal("pressed")
 	await process_frame
+	var search = ui.find_child("BestiarySearch", true, false)
+	if search != null:
+		var query := str(TranslationServer.translate("NPCs.NPCName.ForceBubble"))
+		search.text = query
+		search.emit_signal("text_changed", query)
+	await process_frame
+	await process_frame
 	var bubble_entry = ui.find_child("Entry_ForceBubble", true, false)
-	var scroll = ui.find_child("EntriesScroll", true, false)
-	if scroll != null and bubble_entry != null:
-		scroll.ensure_control_visible(bubble_entry)
-	await process_frame
-	await process_frame
 	if bubble_entry != null:
 		bubble_entry.emit_signal("pressed")
 	make_camera(floor_top + Vector3(0.0, 1.4, 0.0), Vector3(0.0, 2.0, -13.0), 50.0)

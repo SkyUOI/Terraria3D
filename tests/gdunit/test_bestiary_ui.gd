@@ -1,0 +1,273 @@
+class_name TestBestiaryUi
+extends GdUnitTestSuite
+
+const Helper = preload("res://tests/gdunit/world_test_helper.gd")
+
+const VANILLA_KEYS := [
+	"Game.BestiaryInfo.Life", "Game.BestiaryInfo.Attack", "Game.BestiaryInfo.Defense",
+	"Game.BestiaryInfo.Knockback", "Game.BestiaryInfo.KnockbackHigh", "Game.BestiaryInfo.KnockbackLow",
+	"Game.BestiaryInfo.KnockbackMedium", "Game.BestiaryInfo.KnockbackNone",
+	"Game.BestiaryInfo.PercentCollected", "Game.BestiaryInfo.IsBoss",
+	"Game.BestiaryInfo.Sort_BestiaryID", "Game.BestiaryInfo.Sort_Alphabetical",
+	"Game.BestiaryInfo.Sort_HitPoints", "Game.BestiaryInfo.Sort_Attack", "Game.BestiaryInfo.Sort_Defense",
+]
+
+const CUSTOM_KEYS := [
+	"Main.Terraria3D.UI.BestiarySearch", "Main.Terraria3D.UI.BestiaryFilter",
+	"Main.Terraria3D.UI.BestiarySort", "Main.Terraria3D.UI.BestiaryFilterAll",
+	"Main.Terraria3D.UI.BestiaryFilterBoss", "Main.Terraria3D.UI.BestiaryFilterEnemy",
+	"Main.Terraria3D.UI.BestiaryFilterTown", "Main.Terraria3D.UI.BestiaryEnemy",
+	"Main.Terraria3D.UI.BestiaryTownNpc", "Main.Terraria3D.UI.BestiaryCritter",
+	"Main.Terraria3D.UI.BestiaryNoMatches",
+]
+
+const BESTIARY_ASSETS := [
+	"Stat_HP", "Stat_Attack", "Stat_Defense", "Stat_Knockback", "Portrait_Front",
+	"Button_Back", "Button_Forward", "Button_Filtering", "Button_Sorting",
+	"Button_Search", "Slot_Back", "Slot_Front", "Slot_Overlay", "Slot_Selection",
+]
+
+
+func _spawn_world() -> Array:
+	var world := Helper.spawn_world(self)
+	get_tree().current_scene = world
+	var player: CharacterBody3D = world.get_node("Player")
+	var settled := await Helper.wait_for_player_floor(self, player)
+	assert_bool(settled).override_failure_message("Timed out waiting for player settle.").is_true()
+	world.get_node("SpawnManager/SpawnTimer").stop()
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc):
+			if npc.has_node("Ai"):
+				npc.get_node("Ai").set_physics_process(false)
+			npc.set_physics_process(false)
+	player.Health = 100000
+	player.HealthMax = 100000
+	player.set_physics_process(false)
+	world.SetWorldDifficulty("Classic")
+	world.DayCycleNode.TimeFrozen = true
+	world.DayCycleNode.SetMinutes(600.0)
+	world.WorldEvents.set_process(false)
+	return [world, player]
+
+
+func _open_bestiary(ui: Node) -> void:
+	ui.SetPlayerInventoryOpen(true)
+	await get_tree().process_frame
+	var book := ui.find_child("BestiaryButton", true, false)
+	assert_object(book).is_not_null()
+	if book != null:
+		book.emit_signal("pressed")
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func _visible_entries(ui: Node) -> Array:
+	var out: Array = []
+	for node in ui.find_children("Entry_*", "", true, false):
+		if node.is_visible_in_tree():
+			out.append(node)
+	return out
+
+
+func _set_search(ui: Node, text: String) -> void:
+	var search := ui.find_child("BestiarySearch", true, false)
+	assert_object(search).is_not_null()
+	if search != null:
+		search.text = text
+		search.emit_signal("text_changed", text)
+	await get_tree().process_frame
+
+
+func test_bestiary_vanilla_layout_assets_and_pagination() -> void:
+	for asset_name in BESTIARY_ASSETS:
+		assert_bool(ResourceLoader.exists("res://resources/images/UI/Bestiary/%s.png" % str(asset_name))
+			).override_failure_message("Missing vanilla Bestiary asset " + str(asset_name)).is_true()
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var ui: Node = world.get_node("MainGameUI")
+	await _open_bestiary(ui)
+	var panel := ui.find_child("Bestiary", true, false)
+	assert_object(panel).is_not_null()
+	assert_bool(bool(panel.visible)).is_true()
+	for control_name in ["Title", "CloseBestiary", "BestiarySearch", "BestiaryFilterButton",
+			"BestiarySortButton", "BestiaryPageBack", "BestiaryPageForward", "BestiaryRange",
+			"BestiaryProgressBar", "BestiaryProgressLabel", "DetailsPortrait", "SelectedIcon",
+			"SelectedEntry", "SelectedCategory", "BestiaryStatHP", "BestiaryStatAttack",
+			"BestiaryStatDefense", "BestiaryStatKnockback", "BestiaryStatHPValue",
+			"BestiaryStatAttackValue", "BestiaryStatDefenseValue", "BestiaryStatKnockbackValue"]:
+		assert_object(ui.find_child(control_name, true, false)).override_failure_message(
+			"Bestiary missing UI node " + control_name).is_not_null()
+	var progress: ProgressBar = ui.find_child("BestiaryProgressBar", true, false)
+	assert_int(int(progress.value)).is_equal(100)
+	var progress_label: Label = ui.find_child("BestiaryProgressLabel", true, false)
+	assert_bool(str(progress_label.text).contains("100%")).is_true()
+	var portrait: TextureRect = ui.find_child("DetailsPortrait", true, false)
+	assert_str(portrait.texture.resource_path.get_file()).is_equal("Portrait_Front.png")
+	var stat_hp: TextureRect = ui.find_child("BestiaryStatHP", true, false)
+	assert_str(stat_hp.texture.resource_path.get_file()).is_equal("Stat_HP.png")
+	var all_entries: Array = ui.find_children("Entry_*", "", true, false)
+	assert_int(all_entries.size()).is_greater_equal(90)
+	for entry_node in all_entries:
+		assert_str(entry_node.texture_normal.resource_path.get_file()).is_equal("Slot_Back.png")
+		assert_object(entry_node.get_node_or_null("SlotOverlay")).is_not_null()
+		assert_object(entry_node.get_node_or_null("SlotFront")).is_not_null()
+		assert_object(entry_node.get_node_or_null("SlotSelection")).is_not_null()
+	# Default sort lists Town NPCs first so Guide is on the first 30-entry page.
+	var visible := _visible_entries(ui)
+	assert_int(visible.size()).is_equal(30)
+	var guide: TextureButton = ui.find_child("Entry_Guide", true, false)
+	assert_object(guide).is_not_null()
+	assert_bool(guide.is_visible_in_tree()).is_true()
+	var range_label: Label = ui.find_child("BestiaryRange", true, false)
+	assert_str(range_label.text).override_failure_message(
+		"Vanilla-style range text should show 1-30 (total)").is_equal("1-30 (%d)" % all_entries.size())
+	var guide_selection: TextureRect = guide.get_node_or_null("SlotSelection")
+	assert_bool(guide_selection.visible).is_true()
+	assert_str(str(guide.get_parent().get_node("Entry_Guide").name)).is_equal("Entry_Guide")
+	# Next/previous pagination arrows.
+	var next_page: TextureButton = ui.find_child("BestiaryPageForward", true, false)
+	var prev_page: TextureButton = ui.find_child("BestiaryPageBack", true, false)
+	assert_bool(prev_page.disabled).is_true()
+	next_page.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_str(range_label.text).is_equal("31-%d (%d)" % [mini(60, all_entries.size()), all_entries.size()])
+	assert_bool(guide.is_visible_in_tree()).is_false()
+	assert_bool(prev_page.disabled).is_false()
+	prev_page.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_str(range_label.text).is_equal("1-30 (%d)" % all_entries.size())
+	assert_bool(guide.is_visible_in_tree()).is_true()
+	# Close button closes the utility panel.
+	var close_btn := ui.find_child("CloseBestiary", true, false)
+	close_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_bool(panel.visible).is_false()
+	ui.SetPlayerInventoryOpen(false)
+	await Helper.dispose_world(self, world)
+
+
+func test_bestiary_search_details_and_vanilla_stats() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var ui: Node = world.get_node("MainGameUI")
+	await _open_bestiary(ui)
+	await _set_search(ui, "ForceBubble")
+	var visible := _visible_entries(ui)
+	assert_int(visible.size()).is_equal(1)
+	var bubble_entry: TextureButton = ui.find_child("Entry_ForceBubble", true, false)
+	assert_object(bubble_entry).is_not_null()
+	assert_bool(bubble_entry.is_visible_in_tree()).is_true()
+	bubble_entry.emit_signal("pressed")
+	await get_tree().process_frame
+	var range_label: Label = ui.find_child("BestiaryRange", true, false)
+	assert_str(range_label.text).is_equal("1-1 (1)")
+	var details: Label = ui.find_child("SelectedEntry", true, false)
+	var expected_name := str(TranslationServer.translate("NPCs.NPCName.ForceBubble"))
+	assert_str(details.text).is_equal(expected_name)
+	var category: Label = ui.find_child("SelectedCategory", true, false)
+	assert_str(category.text).is_equal(
+		str(TranslationServer.translate("Main.Terraria3D.UI.BestiaryEnemy")))
+	var icon: TextureRect = ui.find_child("SelectedIcon", true, false)
+	assert_object(icon.texture).is_not_null()
+	var bubble_tex: AtlasTexture = icon.texture
+	assert_str(bubble_tex.atlas.resource_path.get_file()).is_equal("NPC_384.png")
+	assert_str((ui.find_child("BestiaryStatHPValue", true, false) as Label).text).is_equal("1000")
+	assert_str((ui.find_child("BestiaryStatAttackValue", true, false) as Label).text).is_equal("0")
+	assert_str((ui.find_child("BestiaryStatDefenseValue", true, false) as Label).text).is_equal("20")
+	assert_str((ui.find_child("BestiaryStatKnockbackValue", true, false) as Label).text).is_equal(
+		str(TranslationServer.translate("Game.BestiaryInfo.KnockbackHigh")))
+
+	await _set_search(ui, "Guide")
+	var guide_entry: TextureButton = ui.find_child("Entry_Guide", true, false)
+	assert_bool(guide_entry.is_visible_in_tree()).is_true()
+	guide_entry.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_str(category.text).is_equal(
+		str(TranslationServer.translate("Main.Terraria3D.UI.BestiaryTownNpc")))
+	assert_str(details.text).is_equal(str(TranslationServer.translate("NPCs.NPCName.Guide")))
+	assert_str((ui.find_child("BestiaryStatHPValue", true, false) as Label).text).is_equal("250")
+
+	await _set_search(ui, "__no_bestiary_match__")
+	assert_int(_visible_entries(ui).size()).is_equal(0)
+	assert_str(range_label.text).is_equal("0-0 (0)")
+	assert_str(details.text).is_equal(
+		str(TranslationServer.translate("Main.Terraria3D.UI.BestiaryNoMatches")))
+	assert_object(icon.texture).is_null()
+	assert_str((ui.find_child("BestiaryStatHPValue", true, false) as Label).text).is_equal("?")
+	await _set_search(ui, "")
+	assert_bool(guide_entry.is_visible_in_tree()).is_true()
+	ui.SetPlayerInventoryOpen(false)
+	await Helper.dispose_world(self, world)
+
+
+func test_bestiary_filter_sort_and_localization() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var ui: Node = world.get_node("MainGameUI")
+	await _open_bestiary(ui)
+	var filter_label: Label = ui.find_child("BestiaryFilterLabel", true, false)
+	var sort_label: Label = ui.find_child("BestiarySortLabel", true, false)
+	assert_bool(filter_label.text.contains(
+		str(TranslationServer.translate("Main.Terraria3D.UI.BestiaryFilterAll")))).is_true()
+	assert_bool(sort_label.text.contains(
+		str(TranslationServer.translate("Game.BestiaryInfo.Sort_BestiaryID")))).is_true()
+	var filter_btn: TextureButton = ui.find_child("BestiaryFilterButton", true, false)
+	var sort_btn: TextureButton = ui.find_child("BestiarySortButton", true, false)
+	var range_label: Label = ui.find_child("BestiaryRange", true, false)
+	filter_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_bool(filter_label.text.contains(
+		str(TranslationServer.translate("Main.Terraria3D.UI.BestiaryFilterBoss")))).is_true()
+	assert_bool((ui.find_child("Entry_Guide", true, false) as Control).is_visible_in_tree()).is_false()
+	assert_bool((ui.find_child("Entry_KingSlime", true, false) as Control).is_visible_in_tree()).is_true()
+	filter_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_bool(filter_label.text.contains(
+		str(TranslationServer.translate("Main.Terraria3D.UI.BestiaryFilterEnemy")))).is_true()
+	assert_bool((ui.find_child("Entry_GreenSlime", true, false) as Control).is_visible_in_tree()).is_true()
+	assert_bool((ui.find_child("Entry_Guide", true, false) as Control).is_visible_in_tree()).is_false()
+	filter_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_bool(filter_label.text.contains(
+		str(TranslationServer.translate("Main.Terraria3D.UI.BestiaryFilterTown")))).is_true()
+	assert_bool((ui.find_child("Entry_Guide", true, false) as Control).is_visible_in_tree()).is_true()
+	assert_bool((ui.find_child("Entry_KingSlime", true, false) as Control).is_visible_in_tree()).is_false()
+	filter_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_bool(filter_label.text.contains(
+		str(TranslationServer.translate("Main.Terraria3D.UI.BestiaryFilterAll")))).is_true()
+	# Sort cycles Name -> HP -> Attack -> Defense -> Bestiary ID and returns to page 1.
+	var next_page: TextureButton = ui.find_child("BestiaryPageForward", true, false)
+	next_page.emit_signal("pressed")
+	await get_tree().process_frame
+	sort_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_bool(sort_label.text.contains(
+		str(TranslationServer.translate("Game.BestiaryInfo.Sort_Alphabetical")))).is_true()
+	assert_bool(range_label.text.begins_with("1-30 ")).is_true()
+	sort_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_bool(sort_label.text.contains(
+		str(TranslationServer.translate("Game.BestiaryInfo.Sort_HitPoints")))).is_true()
+	sort_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_bool(sort_label.text.contains(
+		str(TranslationServer.translate("Game.BestiaryInfo.Sort_Attack")))).is_true()
+	sort_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_bool(sort_label.text.contains(
+		str(TranslationServer.translate("Game.BestiaryInfo.Sort_Defense")))).is_true()
+	sort_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_bool(sort_label.text.contains(
+		str(TranslationServer.translate("Game.BestiaryInfo.Sort_BestiaryID")))).is_true()
+
+	var previous_locale := TranslationServer.get_locale()
+	for locale in ["en-US", "zh-Hans"]:
+		TranslationServer.set_locale(locale)
+		for key in VANILLA_KEYS + CUSTOM_KEYS:
+			assert_bool(str(TranslationServer.translate(key)) != str(key)).override_failure_message(
+				"Missing %s Bestiary localization for %s" % [locale, key]).is_true()
+	TranslationServer.set_locale(previous_locale)
+	ui.SetPlayerInventoryOpen(false)
+	await Helper.dispose_world(self, world)

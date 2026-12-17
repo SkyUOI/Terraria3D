@@ -458,17 +458,17 @@ func test_invasion_bestiary_entries_and_localization() -> void:
 	var ui: Node = world.get_node("MainGameUI")
 
 	# Bestiary panel registers all Martian/Pirate roster entries with authentic sprites.
-	var scroll := ui.find_child("EntriesScroll", true, false)
-	assert_object(scroll).override_failure_message(
-		"Bestiary should host its entries in a scrollable vanilla grid").is_not_null()
 	var grid := ui.find_child("EntriesGrid", true, false)
-	assert_object(grid).is_not_null()
-	if scroll != null and grid != null:
-		await get_tree().process_frame
+	assert_object(grid).override_failure_message(
+		"Bestiary should host its paginated vanilla grid").is_not_null()
+	if grid != null:
 		assert_int(grid.get_child_count()).override_failure_message(
-			"Bestiary scroll grid should contain the full entity registry").is_greater_equal(22)
-		assert_bool(grid.get_combined_minimum_size().y > scroll.size.y).override_failure_message(
-			"Bestiary grid should overflow into the vanilla VScrollBar").is_true()
+			"Bestiary grid should contain the full entity registry").is_greater_equal(90)
+	for control_name in ["BestiarySearch", "BestiaryFilterButton", "BestiarySortButton",
+			"BestiaryPageBack", "BestiaryPageForward", "BestiaryRange", "BestiaryProgressBar",
+			"BestiaryStatHP", "BestiaryStatAttack", "BestiaryStatDefense", "BestiaryStatKnockback"]:
+		assert_object(ui.find_child(control_name, true, false)).override_failure_message(
+			"Bestiary missing vanilla UI control " + control_name).is_not_null()
 	for key in BESTIARY_KEYS:
 		var entry := ui.find_child("Entry_" + str(key), true, false)
 		assert_object(entry).override_failure_message(
@@ -512,14 +512,37 @@ func test_invasion_bestiary_entries_and_localization() -> void:
 			icon_path = icon_node.texture.resource_path
 		assert_bool(icon_path != fallback_path).override_failure_message(
 			"Bestiary entry %s still uses fallback icon" % entry_node.name).is_true()
+	ui.SetPlayerInventoryOpen(true)
+	await get_tree().process_frame
+	var book_btn := ui.find_child("BestiaryButton", true, false)
+	assert_object(book_btn).is_not_null()
+	if book_btn != null:
+		book_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	var search := ui.find_child("BestiarySearch", true, false)
+	assert_object(search).is_not_null()
+	if search != null:
+		search.text = "ForceBubble"
+		search.emit_signal("text_changed", "ForceBubble")
+	await get_tree().process_frame
 	var bubble_entry := ui.find_child("Entry_ForceBubble", true, false)
+	assert_object(bubble_entry).is_not_null()
 	if bubble_entry != null:
+		assert_bool(bubble_entry.is_visible_in_tree()).override_failure_message(
+			"Search should surface Entry_ForceBubble on the current page").is_true()
 		bubble_entry.emit_signal("pressed")
+		await get_tree().process_frame
 		var details := ui.find_child("SelectedEntry", true, false)
 		assert_object(details).is_not_null()
+		var hp_value := ui.find_child("BestiaryStatHPValue", true, false)
+		var defense_value := ui.find_child("BestiaryStatDefenseValue", true, false)
+		assert_object(hp_value).is_not_null()
+		assert_str(str(hp_value.text)).override_failure_message(
+			"Force Bubble bestiary details should show 1000 Life").is_equal("1000")
+		assert_str(str(defense_value.text)).is_equal("20")
 		if details != null:
-			assert_bool(str(details.text).contains("1000")).override_failure_message(
-				"Force Bubble bestiary details should show 1000 Life").is_true()
+			assert_bool(str(details.text) != "Entry_ForceBubble").is_true()
+	ui.SetPlayerInventoryOpen(false)
 
 	var previous_locale := TranslationServer.get_locale()
 	for locale in ["en-US", "zh-Hans"]:

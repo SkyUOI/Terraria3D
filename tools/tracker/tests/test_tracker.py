@@ -533,6 +533,99 @@ class TrackerRBACAuthTests(unittest.TestCase):
         )
         self.assertEqual(code, 401)
 
+    def test_user_accounts_reviews_and_glb_preview(self) -> None:
+        # 1. Community player registers as 'member'
+        code, reg = self._req(
+            "POST",
+            "/api/auth/register",
+            {
+                "username": "player1",
+                "password": "password123",
+                "display_name": "Player One",
+            },
+        )
+        self.assertEqual(code, 201)
+        member_ses = reg["session_token"]
+        uid = reg["user"]["id"]
+        self.assertEqual(reg["user"]["role"], "member")
+
+        # 2. Member can submit a community review, but cannot claim tasks or create tasks
+        code, rev = self._req(
+            "POST",
+            "/api/reviews",
+            {
+                "target_type": "item",
+                "target_id": 905,
+                "verdict": "needs_fix",
+                "tags": ["比例", "背面细节"],
+                "comment": "枪管背面缺少高光细节",
+            },
+            token=member_ses,
+        )
+        self.assertEqual(code, 201)
+        rev_id = rev["id"]
+
+        code, _ = self._req(
+            "POST", "/api/tasks", {"title": "Forbidden"}, token=member_ses
+        )
+        self.assertEqual(code, 403)
+
+        # 3. Admin promotes player1 to 'contributor' -> can now issue own Personal Access Token
+        code, promoted = self._req(
+            "PATCH",
+            f"/api/users/{uid}",
+            {"role": "contributor"},
+            token=self.admin_secret,
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual(promoted["role"], "contributor")
+
+        code, pat = self._req(
+            "POST",
+            "/api/auth/tokens",
+            {"role": "contributor"},
+            token=member_ses,
+        )
+        self.assertEqual(code, 201)
+        self.assertTrue(pat["token"].startswith("t3d_"))
+
+        # 4. Admin triages the community review -> accepts and auto-creates REV-* task
+        code, triaged = self._req(
+            "PATCH",
+            f"/api/reviews/{rev_id}",
+            {"status": "accepted", "create_revision_task": True},
+            token=self.admin_secret,
+        )
+        self.assertEqual(code, 200)
+        self.assertTrue(triaged["linked_task_id"].startswith("REV-"))
+
+        # 5. Banning player1 immediately invalidates both session and PAT
+        code, banned = self._req(
+            "PATCH",
+            f"/api/users/{uid}",
+            {"is_banned": True},
+            token=self.admin_secret,
+        )
+        self.assertEqual(code, 200)
+        self.assertTrue(banned["is_banned"])
+
+        code, _ = self._req(
+            "POST", "/api/tasks", {"title": "After Ban"}, token=pat["token"]
+        )
+        self.assertEqual(code, 401)
+
+        # 6. GLB preview endpoint serves exported preview .glb
+        preview_dir = self.root / ".godot" / "tracker" / "preview_glbs"
+        preview_dir.mkdir(parents=True, exist_ok=True)
+        (preview_dir / "CoinGun.glb").write_bytes(b"glTF\x02\x00\x00\x00")
+
+        code, info = self._req("GET", "/api/assets/model-info/905")
+        self.assertEqual(code, 200)
+        self.assertTrue(info["has_glb"])
+        with urllib.request.urlopen(self.base + info["glb_url"], timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.headers.get("Content-Type"), "model/gltf-binary")
+
 
 class TrackerMCPTests(unittest.TestCase):
     def setUp(self) -> None:

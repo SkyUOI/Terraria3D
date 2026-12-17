@@ -39,7 +39,7 @@ export function TasksPage({
     lease_minutes: 120,
   });
 
-  const canContribute = auth.role !== "public";
+  const canContribute = auth.role === "contributor" || auth.role === "reviewer" || auth.role === "admin";
   const canReview = auth.role === "reviewer" || auth.role === "admin";
 
   const load = async () => {

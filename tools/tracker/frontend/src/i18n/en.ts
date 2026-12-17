@@ -9,6 +9,7 @@ export const en: Dict = {
     npcs: "NPCs / Bosses",
     events: "Events",
     subsystems: "Subsystems",
+    reviews: "Reviews",
     tasks: "Task Board",
     api: "API & Logs",
   },
@@ -45,6 +46,7 @@ export const en: Dict = {
     localOpen: "Local Dev Mode",
     roleBadge: {
       public: "Guest (Read-Only)",
+      member: "Member",
       contributor: "Contributor / Agent",
       reviewer: "Reviewer",
       admin: "Admin",

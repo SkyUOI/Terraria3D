@@ -7,6 +7,7 @@ export const zh = {
     npcs: "NPC / Boss",
     events: "游戏事件",
     subsystems: "子系统",
+    reviews: "社区 Review",
     tasks: "任务看板",
     api: "API 与日志",
   },
@@ -43,6 +44,7 @@ export const zh = {
     localOpen: "本地开发模式",
     roleBadge: {
       public: "访客 (只读)",
+      member: "社区成员",
       contributor: "贡献者 / Agent",
       reviewer: "审查者",
       admin: "管理员",

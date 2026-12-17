@@ -404,3 +404,58 @@ input[type="text"], input[type="password"], input[type="number"], select, textar
   box-shadow: 0 8px 24px rgba(0,0,0,0.45);
 }
 .toast.error { border-color: var(--danger); }
+
+/* 3D Model Viewer & Community Reviews */
+.viewer-wrap {
+  display: grid;
+  grid-template-columns: 1fr 110px;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.viewer-card {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #111620;
+}
+.viewer-canvas { width: 100%; height: 220px; }
+.viewer-overlay {
+  position: absolute; inset: 0 0 34px 0;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(17, 22, 32, 0.72);
+  pointer-events: none;
+}
+.viewer-toolbar {
+  display: flex; align-items: center; gap: 4px;
+  padding: 5px 8px;
+  background: var(--surface-2);
+  border-top: 1px solid var(--border);
+}
+.ref-icon-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; padding: 10px; text-align: center;
+}
+.ref-icon-img {
+  width: 64px; height: 64px; object-fit: contain;
+  image-rendering: pixelated;
+}
+.review-item {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+.review-head {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 8px; margin-bottom: 4px; flex-wrap: wrap;
+}
+.tab-pills {
+  display: flex; gap: 6px; margin-bottom: 12px;
+  border-bottom: 1px solid var(--border); padding-bottom: 8px;
+}
+

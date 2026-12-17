@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
+import re
 import secrets
 import sqlite3
 import threading
@@ -23,12 +25,15 @@ from .schema import (
     MODEL_STATUSES,
     NPC_ROLES,
     NPC_VISUAL_STATUSES,
+    REVIEW_STATUSES,
+    REVIEW_VERDICTS,
     SCHEMA_SQL,
     SUBSYSTEM_EN_META,
     SUBSYSTEM_STATUSES,
     TASK_STATUSES,
     TASK_TYPES,
     TOKEN_ROLES,
+    USER_ROLES,
 )
 
 
@@ -139,6 +144,7 @@ class TrackerDB:
                 ensure_col("subsystems", "gaps_en", "TEXT NOT NULL DEFAULT ''")
                 ensure_col("events", "name_en", "TEXT NOT NULL DEFAULT ''")
                 ensure_col("events", "gaps_en", "TEXT NOT NULL DEFAULT ''")
+                ensure_col("api_tokens", "user_id", "INTEGER")
 
                 now = utc_now_iso()
                 for sub in DEFAULT_SUBSYSTEMS:
@@ -440,6 +446,12 @@ class TrackerDB:
                     "tasks": {
                         "by_status": tasks,
                         "active_agents": active_agents,
+                    },
+                    "reviews": {
+                        "by_status": group_counts("reviews", "status"),
+                        "pending": conn.execute(
+                            "SELECT COUNT(*) FROM reviews WHERE status = 'pending'"
+                        ).fetchone()[0],
                     },
                 }
             finally:
@@ -2011,14 +2023,256 @@ class TrackerDB:
                 conn.close()
 
     # ------------------------------------------------------------------
-    # API Tokens & RBAC Auth
+    # Users, Sessions, API Tokens & RBAC Auth
     # ------------------------------------------------------------------
     @staticmethod
     def _hash_token(raw_token: str) -> str:
         return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
+    @staticmethod
+    def _hash_password(password: str) -> str:
+        salt = secrets.token_bytes(16)
+        dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 200_000)
+        return f"pbkdf2_sha256$200000${salt.hex()}${dk.hex()}"
+
+    @staticmethod
+    def _verify_password(password: str, stored: str) -> bool:
+        parts = stored.split("$")
+        if len(parts) != 4 or parts[0] != "pbkdf2_sha256":
+            return False
+        try:
+            iters = int(parts[1])
+            salt = bytes.fromhex(parts[2])
+            expected = bytes.fromhex(parts[3])
+        except ValueError:
+            return False
+        actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iters)
+        return hmac.compare_digest(actual, expected)
+
+    @staticmethod
+    def _row_to_user(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": int(row["id"]),
+            "username": str(row["username"]),
+            "display_name": str(row["display_name"] or row["username"]),
+            "role": str(row["role"]),
+            "is_banned": bool(row["is_banned"]),
+            "created_at": str(row["created_at"]),
+            "last_login_at": str(row["last_login_at"]),
+        }
+
+    def register_user(
+        self,
+        username: str,
+        password: str,
+        display_name: str = "",
+        role: str = "member",
+    ) -> dict[str, Any]:
+        uname = username.strip()
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{3,32}", uname):
+            raise TrackerError(
+                "Username must be 3-32 characters (letters, digits, _, ., -)",
+                status_code=400,
+            )
+        if len(password) < 6 or len(password) > 128:
+            raise TrackerError(
+                "Password must be between 6 and 128 characters", status_code=400
+            )
+        _validate_enum("role", role, USER_ROLES)
+        dname = display_name.strip()[:48] or uname
+        pw_hash = self._hash_password(password)
+        now = utc_now_iso()
+
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                exists = conn.execute(
+                    "SELECT 1 FROM users WHERE lower(username) = lower(?)", (uname,)
+                ).fetchone()
+                if exists is not None:
+                    conn.execute("ROLLBACK")
+                    raise TrackerError(
+                        f"Username '{uname}' is already taken", status_code=409
+                    )
+                cur = conn.execute(
+                    """
+                    INSERT INTO users (username, display_name, password_hash, role, is_banned, created_at, last_login_at)
+                    VALUES (?, ?, ?, ?, 0, ?, ?)
+                    """,
+                    (uname, dname, pw_hash, role, now, now),
+                )
+                uid = int(cur.lastrowid or 0)
+                session_token = self._create_session_unlocked(conn, uid)
+                self._log(
+                    conn, uname, "auth.register", "user", str(uid), {"role": role}
+                )
+                conn.execute("COMMIT")
+                user_row = conn.execute(
+                    "SELECT * FROM users WHERE id = ?", (uid,)
+                ).fetchone()
+                return {
+                    "user": self._row_to_user(user_row),
+                    "session_token": session_token,
+                }
+            except Exception:
+                try:
+                    conn.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                raise
+            finally:
+                conn.close()
+
+    def _create_session_unlocked(
+        self, conn: sqlite3.Connection, user_id: int, days: int = 14
+    ) -> str:
+        raw = f"ses_{secrets.token_urlsafe(32)}"
+        now = utc_now()
+        exp = (now + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        conn.execute(
+            "INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
+            (self._hash_token(raw), user_id, exp, now.strftime("%Y-%m-%dT%H:%M:%SZ")),
+        )
+        return raw
+
+    def login_user(self, username: str, password: str) -> dict[str, Any]:
+        uname = username.strip()
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute(
+                    "SELECT * FROM users WHERE lower(username) = lower(?)", (uname,)
+                ).fetchone()
+                if row is None or not self._verify_password(
+                    password, str(row["password_hash"])
+                ):
+                    conn.execute("ROLLBACK")
+                    raise TrackerError("Invalid username or password", status_code=401)
+                if row["is_banned"]:
+                    conn.execute("ROLLBACK")
+                    raise TrackerError(
+                        "This account has been suspended", status_code=403
+                    )
+                uid = int(row["id"])
+                now = utc_now_iso()
+                conn.execute(
+                    "UPDATE users SET last_login_at = ? WHERE id = ?", (now, uid)
+                )
+                session_token = self._create_session_unlocked(conn, uid)
+                conn.execute("COMMIT")
+                refreshed = conn.execute(
+                    "SELECT * FROM users WHERE id = ?", (uid,)
+                ).fetchone()
+                return {
+                    "user": self._row_to_user(refreshed),
+                    "session_token": session_token,
+                }
+            finally:
+                conn.close()
+
+    def verify_session(self, raw_token: str) -> dict[str, Any] | None:
+        if not raw_token or not raw_token.startswith("ses_"):
+            return None
+        th = self._hash_token(raw_token)
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute(
+                    """
+                    SELECT s.expires_at, u.*
+                    FROM sessions s
+                    JOIN users u ON u.id = s.user_id
+                    WHERE s.token_hash = ?
+                    """,
+                    (th,),
+                ).fetchone()
+                if row is None or row["is_banned"]:
+                    return None
+                exp = _parse_iso(str(row["expires_at"]))
+                if exp is not None and exp <= utc_now():
+                    conn.execute("DELETE FROM sessions WHERE token_hash = ?", (th,))
+                    return None
+                return self._row_to_user(row)
+            finally:
+                conn.close()
+
+    def logout_session(self, raw_token: str) -> None:
+        if not raw_token:
+            return
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    "DELETE FROM sessions WHERE token_hash = ?",
+                    (self._hash_token(raw_token),),
+                )
+            finally:
+                conn.close()
+
+    def list_users(self) -> list[dict[str, Any]]:
+        with self._lock:
+            conn = self._connect()
+            try:
+                rows = conn.execute("SELECT * FROM users ORDER BY id DESC").fetchall()
+                return [self._row_to_user(r) for r in rows]
+            finally:
+                conn.close()
+
+    def update_user(
+        self,
+        user_id: int,
+        *,
+        role: str | None = None,
+        is_banned: bool | None = None,
+        actor: str = "admin",
+    ) -> dict[str, Any]:
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute(
+                    "SELECT * FROM users WHERE id = ?", (user_id,)
+                ).fetchone()
+                if row is None:
+                    conn.execute("ROLLBACK")
+                    raise TrackerError(f"User {user_id} not found", status_code=404)
+                updates: dict[str, Any] = {}
+                if role is not None:
+                    _validate_enum("role", role, USER_ROLES)
+                    updates["role"] = role
+                if is_banned is not None:
+                    updates["is_banned"] = 1 if is_banned else 0
+                if updates:
+                    set_sql = ", ".join(f"{k} = ?" for k in updates)
+                    conn.execute(
+                        f"UPDATE users SET {set_sql} WHERE id = ?",
+                        [*updates.values(), user_id],
+                    )
+                    if updates.get("is_banned") == 1:
+                        conn.execute(
+                            "DELETE FROM sessions WHERE user_id = ?", (user_id,)
+                        )
+                        conn.execute(
+                            "UPDATE api_tokens SET revoked = 1 WHERE user_id = ?",
+                            (user_id,),
+                        )
+                    self._log(conn, actor, "user.update", "user", str(user_id), updates)
+                conn.execute("COMMIT")
+                out = conn.execute(
+                    "SELECT * FROM users WHERE id = ?", (user_id,)
+                ).fetchone()
+                return self._row_to_user(out)
+            finally:
+                conn.close()
+
     def create_api_token(
-        self, owner_name: str, role: str = "contributor", actor: str = "admin"
+        self,
+        owner_name: str,
+        role: str = "contributor",
+        actor: str = "admin",
+        user_id: int | None = None,
     ) -> dict[str, Any]:
         owner = owner_name.strip()
         if not owner:
@@ -2034,10 +2288,10 @@ class TrackerDB:
                 conn.execute("BEGIN IMMEDIATE")
                 cur = conn.execute(
                     """
-                    INSERT INTO api_tokens (owner_name, role, token_prefix, token_hash, revoked, created_at, last_used_at)
-                    VALUES (?, ?, ?, ?, 0, ?, '')
+                    INSERT INTO api_tokens (user_id, owner_name, role, token_prefix, token_hash, revoked, created_at, last_used_at)
+                    VALUES (?, ?, ?, ?, ?, 0, ?, '')
                     """,
-                    (owner, role, prefix, token_hash, now),
+                    (user_id, owner, role, prefix, token_hash, now),
                 )
                 token_id = cur.lastrowid
                 self._log(
@@ -2046,11 +2300,17 @@ class TrackerDB:
                     "auth.token_create",
                     "token",
                     str(token_id),
-                    {"owner_name": owner, "role": role, "token_prefix": prefix},
+                    {
+                        "owner_name": owner,
+                        "role": role,
+                        "token_prefix": prefix,
+                        "user_id": user_id,
+                    },
                 )
                 conn.execute("COMMIT")
                 return {
                     "id": token_id,
+                    "user_id": user_id,
                     "owner_name": owner,
                     "role": role,
                     "token_prefix": prefix,
@@ -2068,10 +2328,16 @@ class TrackerDB:
             conn = self._connect()
             try:
                 row = conn.execute(
-                    "SELECT id, owner_name, role, token_prefix, revoked FROM api_tokens WHERE token_hash = ?",
+                    """
+                    SELECT t.id, t.user_id, t.owner_name, t.role, t.token_prefix, t.revoked,
+                           COALESCE(u.is_banned, 0) AS user_banned
+                    FROM api_tokens t
+                    LEFT JOIN users u ON u.id = t.user_id
+                    WHERE t.token_hash = ?
+                    """,
                     (token_hash,),
                 ).fetchone()
-                if row is None or row["revoked"]:
+                if row is None or row["revoked"] or row["user_banned"]:
                     return None
                 conn.execute(
                     "UPDATE api_tokens SET last_used_at = ? WHERE id = ?",
@@ -2079,6 +2345,9 @@ class TrackerDB:
                 )
                 return {
                     "id": int(row["id"]),
+                    "user_id": int(row["user_id"])
+                    if row["user_id"] is not None
+                    else None,
                     "owner_name": str(row["owner_name"]),
                     "role": str(row["role"]),
                     "token_prefix": str(row["token_prefix"]),
@@ -2086,19 +2355,31 @@ class TrackerDB:
             finally:
                 conn.close()
 
-    def list_api_tokens(self) -> list[dict[str, Any]]:
+    def list_api_tokens(self, user_id: int | None = None) -> list[dict[str, Any]]:
         with self._lock:
             conn = self._connect()
             try:
-                rows = conn.execute(
-                    """
-                    SELECT id, owner_name, role, token_prefix, revoked, created_at, last_used_at
-                    FROM api_tokens ORDER BY id DESC
-                    """
-                ).fetchall()
+                if user_id is not None:
+                    rows = conn.execute(
+                        """
+                        SELECT id, user_id, owner_name, role, token_prefix, revoked, created_at, last_used_at
+                        FROM api_tokens WHERE user_id = ? ORDER BY id DESC
+                        """,
+                        (user_id,),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        """
+                        SELECT id, user_id, owner_name, role, token_prefix, revoked, created_at, last_used_at
+                        FROM api_tokens ORDER BY id DESC
+                        """
+                    ).fetchall()
                 return [
                     {
                         "id": int(r["id"]),
+                        "user_id": int(r["user_id"])
+                        if r["user_id"] is not None
+                        else None,
                         "owner_name": str(r["owner_name"]),
                         "role": str(r["role"]),
                         "token_prefix": str(r["token_prefix"]),
@@ -2111,18 +2392,25 @@ class TrackerDB:
             finally:
                 conn.close()
 
-    def revoke_api_token(self, token_id: int, actor: str = "admin") -> dict[str, Any]:
+    def revoke_api_token(
+        self, token_id: int, actor: str = "admin", restrict_user_id: int | None = None
+    ) -> dict[str, Any]:
         with self._lock:
             conn = self._connect()
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 row = conn.execute(
-                    "SELECT id, owner_name, token_prefix FROM api_tokens WHERE id = ?",
+                    "SELECT id, user_id, owner_name, token_prefix FROM api_tokens WHERE id = ?",
                     (token_id,),
                 ).fetchone()
                 if row is None:
                     conn.execute("ROLLBACK")
                     raise TrackerError(f"Token {token_id} not found", status_code=404)
+                if restrict_user_id is not None and row["user_id"] != restrict_user_id:
+                    conn.execute("ROLLBACK")
+                    raise TrackerError(
+                        "Cannot revoke another user's token", status_code=403
+                    )
                 conn.execute(
                     "UPDATE api_tokens SET revoked = 1 WHERE id = ?", (token_id,)
                 )
@@ -2139,6 +2427,277 @@ class TrackerDB:
                 )
                 conn.execute("COMMIT")
                 return {"id": token_id, "revoked": True}
+            finally:
+                conn.close()
+
+    # ------------------------------------------------------------------
+    # Community Reviews & Developer Triage
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _row_to_review(row: sqlite3.Row) -> dict[str, Any]:
+        d = dict(row)
+        d["tags"] = _loads_json(d["tags"], [])
+        return d
+
+    def create_review(
+        self,
+        *,
+        target_type: str,
+        target_id: int,
+        author_name: str,
+        author_user_id: int | None,
+        verdict: str,
+        tags: list[str],
+        comment: str,
+    ) -> dict[str, Any]:
+        if target_type not in ("item", "npc"):
+            raise TrackerError("target_type must be 'item' or 'npc'", status_code=400)
+        _validate_enum("verdict", verdict, REVIEW_VERDICTS)
+        cleaned_comment = comment.strip()
+        if not cleaned_comment:
+            raise TrackerError("Review comment is required", status_code=400)
+        if len(cleaned_comment) > 2000:
+            raise TrackerError(
+                "Review comment too long (max 2000 chars)", status_code=400
+            )
+        cleaned_tags = [str(t).strip()[:32] for t in tags if str(t).strip()][:8]
+
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                # Verify target exists
+                table = "items" if target_type == "item" else "npcs"
+                if (
+                    conn.execute(
+                        f"SELECT 1 FROM {table} WHERE id = ?", (target_id,)
+                    ).fetchone()
+                    is None
+                ):
+                    conn.execute("ROLLBACK")
+                    raise TrackerError(
+                        f"{target_type} #{target_id} not found", status_code=404
+                    )
+
+                # Anti-spam rate limit: max 10 reviews per user per minute
+                if author_user_id is not None:
+                    cutoff = (utc_now() - timedelta(minutes=1)).strftime(
+                        "%Y-%m-%dT%H:%M:%SZ"
+                    )
+                    recent = conn.execute(
+                        "SELECT COUNT(*) FROM reviews WHERE author_user_id = ? AND created_at >= ?",
+                        (author_user_id, cutoff),
+                    ).fetchone()[0]
+                    if recent >= 10:
+                        conn.execute("ROLLBACK")
+                        raise TrackerError(
+                            "Rate limit exceeded: please wait a minute before posting more reviews",
+                            status_code=429,
+                        )
+
+                now = utc_now_iso()
+                cur = conn.execute(
+                    """
+                    INSERT INTO reviews
+                        (target_type, target_id, author_user_id, author_name, verdict, tags, comment, status, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+                    """,
+                    (
+                        target_type,
+                        target_id,
+                        author_user_id,
+                        author_name,
+                        verdict,
+                        _dumps_json(cleaned_tags),
+                        cleaned_comment,
+                        now,
+                        now,
+                    ),
+                )
+                rid = int(cur.lastrowid or 0)
+                self._log(
+                    conn,
+                    author_name,
+                    "review.create",
+                    target_type,
+                    str(target_id),
+                    {"review_id": rid, "verdict": verdict},
+                )
+                conn.execute("COMMIT")
+                row = conn.execute(
+                    "SELECT * FROM reviews WHERE id = ?", (rid,)
+                ).fetchone()
+                return self._row_to_review(row)
+            finally:
+                conn.close()
+
+    def list_reviews(
+        self,
+        *,
+        target_type: str = "",
+        target_id: int | None = None,
+        status: str = "",
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        limit = max(1, min(limit, 200))
+        clauses = ["COALESCE(u.is_banned, 0) = 0"]
+        params: list[Any] = []
+        if target_type:
+            clauses.append("r.target_type = ?")
+            params.append(target_type)
+        if target_id is not None:
+            clauses.append("r.target_id = ?")
+            params.append(target_id)
+        if status:
+            clauses.append("r.status = ?")
+            params.append(status)
+        where_sql = f"WHERE {' AND '.join(clauses)}"
+        with self._lock:
+            conn = self._connect()
+            try:
+                rows = conn.execute(
+                    f"""
+                    SELECT r.*,
+                           CASE WHEN r.target_type = 'item' THEN i.zh_name ELSE n.zh_name END AS target_zh_name,
+                           CASE WHEN r.target_type = 'item' THEN i.en_name ELSE n.en_name END AS target_en_name,
+                           CASE WHEN r.target_type = 'item' THEN i.internal_name ELSE n.internal_name END AS target_internal_name
+                    FROM reviews r
+                    LEFT JOIN users u ON u.id = r.author_user_id
+                    LEFT JOIN items i ON r.target_type = 'item' AND i.id = r.target_id
+                    LEFT JOIN npcs n ON r.target_type = 'npc' AND n.id = r.target_id
+                    {where_sql}
+                    ORDER BY r.id DESC LIMIT ?
+                    """,
+                    [*params, limit],
+                ).fetchall()
+                return [self._row_to_review(r) for r in rows]
+            finally:
+                conn.close()
+
+    def triage_review(
+        self,
+        review_id: int,
+        *,
+        status: str,
+        triaged_by: str,
+        triaged_note: str = "",
+        create_revision_task: bool = False,
+    ) -> dict[str, Any]:
+        _validate_enum("status", status, REVIEW_STATUSES)
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute(
+                    "SELECT * FROM reviews WHERE id = ?", (review_id,)
+                ).fetchone()
+                if row is None:
+                    conn.execute("ROLLBACK")
+                    raise TrackerError(f"Review {review_id} not found", status_code=404)
+                rev = self._row_to_review(row)
+                now = utc_now_iso()
+                linked_task = rev["linked_task_id"]
+
+                if create_revision_task and not linked_task:
+                    task_id = self._next_task_id_unlocked(conn, prefix="REV")
+                    t_type = rev["target_type"]
+                    t_id = int(rev["target_id"])
+                    if t_type == "item":
+                        target = conn.execute(
+                            "SELECT zh_name, internal_name, subsystem_key FROM items WHERE id = ?",
+                            (t_id,),
+                        ).fetchone()
+                        tname = (
+                            (target["zh_name"] or target["internal_name"])
+                            if target
+                            else str(t_id)
+                        )
+                        conn.execute(
+                            "UPDATE items SET human_review_status = 'needs_revision', updated_at = ? WHERE id = ?",
+                            (now, t_id),
+                        )
+                        conn.execute(
+                            """
+                            INSERT INTO tasks
+                                (id, title, description, task_type, priority, status, subsystem_key,
+                                 event_key, item_ids, npc_ids, vanilla_refs, owned_files, acceptance_gate, created_at, updated_at)
+                            VALUES (?, ?, ?, 'revision', 15, 'todo', ?, '', ?, '[]', '[]', '[]', 'build + gdUnit4 + 3D review', ?, ?)
+                            """,
+                            (
+                                task_id,
+                                f"社区返修 #{t_id} {tname}",
+                                f"[Review #{review_id} by {rev['author_name']}] {rev['comment']}\n{triaged_note}".strip(),
+                                (
+                                    target["subsystem_key"]
+                                    if target and target["subsystem_key"]
+                                    else "item_models_3d"
+                                ),
+                                _dumps_json([t_id]),
+                                now,
+                                now,
+                            ),
+                        )
+                    else:
+                        target = conn.execute(
+                            "SELECT zh_name, internal_name, event_key FROM npcs WHERE id = ?",
+                            (t_id,),
+                        ).fetchone()
+                        tname = (
+                            (target["zh_name"] or target["internal_name"])
+                            if target
+                            else str(t_id)
+                        )
+                        conn.execute(
+                            "UPDATE npcs SET human_review_status = 'needs_revision', updated_at = ? WHERE id = ?",
+                            (now, t_id),
+                        )
+                        conn.execute(
+                            """
+                            INSERT INTO tasks
+                                (id, title, description, task_type, priority, status, subsystem_key,
+                                 event_key, item_ids, npc_ids, vanilla_refs, owned_files, acceptance_gate, created_at, updated_at)
+                            VALUES (?, ?, ?, 'revision', 15, 'todo', 'bosses_enemies', ?, '[]', ?, '[]', '[]', 'build + gdUnit4 + 3-res Vulkan', ?, ?)
+                            """,
+                            (
+                                task_id,
+                                f"社区返修 NPC #{t_id} {tname}",
+                                f"[Review #{review_id} by {rev['author_name']}] {rev['comment']}\n{triaged_note}".strip(),
+                                (target["event_key"] if target else ""),
+                                _dumps_json([t_id]),
+                                now,
+                                now,
+                            ),
+                        )
+                    linked_task = task_id
+
+                conn.execute(
+                    """
+                    UPDATE reviews
+                    SET status = ?, triaged_by = ?, triaged_note = ?, linked_task_id = ?, updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        status,
+                        triaged_by,
+                        triaged_note.strip(),
+                        linked_task,
+                        now,
+                        review_id,
+                    ),
+                )
+                self._log(
+                    conn,
+                    triaged_by,
+                    "review.triage",
+                    "review",
+                    str(review_id),
+                    {"status": status, "linked_task_id": linked_task},
+                )
+                conn.execute("COMMIT")
+                out = conn.execute(
+                    "SELECT * FROM reviews WHERE id = ?", (review_id,)
+                ).fetchone()
+                return self._row_to_review(out)
             finally:
                 conn.close()
 

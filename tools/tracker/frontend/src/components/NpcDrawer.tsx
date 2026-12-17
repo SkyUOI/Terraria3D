@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { apiRequest } from "../api";
 import { useI18n } from "../i18n";
 import type { AuthState, FacetsData, NpcRecord } from "../types";
+import { ReviewSection } from "./ReviewSection";
 
 interface Props {
   npcId: number;
@@ -28,7 +29,7 @@ export function NpcDrawer({ npcId, facets, auth, onClose, onSaved, notify }: Pro
     playtest_notes: "",
   });
 
-  const canContribute = auth.role !== "public";
+  const canContribute = auth.role === "contributor" || auth.role === "reviewer" || auth.role === "admin";
   const canReview = auth.role === "reviewer" || auth.role === "admin";
 
   const load = async () => {
@@ -291,6 +292,17 @@ export function NpcDrawer({ npcId, facets, auth, onClose, onSaved, notify }: Pro
               )}
             </div>
           )}
+
+          <ReviewSection
+            targetType="npc"
+            targetId={npc.id}
+            auth={auth}
+            notify={notify}
+            onTriaged={() => {
+              load();
+              onSaved();
+            }}
+          />
 
           <div className="related-box">
             <div className="muted" style={{ marginBottom: 6 }}>

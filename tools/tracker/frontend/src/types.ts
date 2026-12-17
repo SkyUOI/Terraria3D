@@ -1,12 +1,62 @@
-export type Role = "public" | "contributor" | "reviewer" | "admin";
+export type Role = "public" | "member" | "contributor" | "reviewer" | "admin";
 
 export interface AuthState {
   authenticated: boolean;
+  user_id: number | null;
   owner_name: string;
+  username?: string;
   role: Role;
+  auth_via?: string;
   auth_required: boolean;
   public_mode: boolean;
+  allow_registration?: boolean;
   token_id?: number;
+}
+
+export interface UserRecord {
+  id: number;
+  username: string;
+  display_name: string;
+  role: "member" | "contributor" | "reviewer" | "admin";
+  is_banned: boolean;
+  created_at: string;
+  last_login_at: string;
+}
+
+export interface ReviewRecord {
+  id: number;
+  target_type: "item" | "npc";
+  target_id: number;
+  author_user_id: number | null;
+  author_name: string;
+  verdict: "looks_good" | "needs_fix" | "gameplay_bug";
+  tags: string[];
+  comment: string;
+  status: "pending" | "accepted" | "resolved" | "dismissed";
+  triaged_by: string;
+  triaged_note: string;
+  linked_task_id: string;
+  created_at: string;
+  updated_at: string;
+  target_zh_name?: string;
+  target_en_name?: string;
+  target_internal_name?: string;
+}
+
+export interface ModelInfo {
+  item_id: number;
+  has_glb: boolean;
+  source: string;
+  glb_url: string;
+}
+
+export interface GitStatus {
+  branch: string;
+  commit: string;
+  auto_pull_seconds: number;
+  last_checked_at: string;
+  last_pulled_at: string;
+  last_error: string;
 }
 
 export interface ApiTokenInfo {
@@ -194,6 +244,11 @@ export interface OverviewData {
       lease_expires_at: string;
     }>;
   };
+  reviews?: {
+    by_status: Record<string, number>;
+    pending: number;
+  };
+  git?: GitStatus;
 }
 
 export interface FacetsData {

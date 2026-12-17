@@ -1,4 +1,4 @@
-"""Zero-dependency HTTP REST API, RBAC auth, and React SPA server for Terraria3D Tracker."""
+"""Zero-dependency HTTP REST API, RBAC auth, 3D GLB preview, Git auto-sync, and React SPA server."""
 
 from __future__ import annotations
 
@@ -8,13 +8,16 @@ import json
 import mimetypes
 import os
 import re
+import subprocess
+import threading
+import zipfile
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from .db import TrackerDB, TrackerError
+from .db import TrackerDB, TrackerError, utc_now_iso
 from .scanner import sync_repository_to_db
 
 FRONTEND_DIST_DIR = Path(__file__).resolve().parent / "frontend" / "dist"
@@ -22,9 +25,10 @@ SEED_STATE_PATH = Path(__file__).resolve().parent / "seed_state.json"
 
 ROLE_LEVEL = {
     "public": 0,
-    "contributor": 1,
-    "reviewer": 2,
-    "admin": 3,
+    "member": 1,
+    "contributor": 2,
+    "reviewer": 3,
+    "admin": 4,
 }
 
 REVIEW_ONLY_FIELDS = {
@@ -39,43 +43,102 @@ API_ENDPOINTS_DOC = [
     {
         "method": "GET",
         "path": "/api/auth/me",
-        "desc": "Return current caller role, auth mode, and public_mode flags",
+        "desc": "Return current caller identity, role, auth_required, and registration flags",
+    },
+    {
+        "method": "POST",
+        "path": "/api/auth/register",
+        "desc": "Register a community member account (returns session_token)",
+    },
+    {
+        "method": "POST",
+        "path": "/api/auth/login",
+        "desc": "Sign in with username/password (returns session_token)",
+    },
+    {
+        "method": "POST",
+        "path": "/api/auth/logout",
+        "desc": "Invalidate current session token",
     },
     {
         "method": "GET",
         "path": "/api/auth/tokens",
-        "desc": "[Admin] List issued contributor/reviewer/admin API tokens",
+        "desc": "[Contributor+] List own API tokens (or all tokens for admin)",
     },
     {
         "method": "POST",
         "path": "/api/auth/tokens",
-        "desc": "[Admin] Issue a scoped API token for a trusted contributor or agent",
+        "desc": "[Contributor+] Issue a scoped Personal Access Token (t3d_...) for agents/CLI",
     },
     {
         "method": "POST",
         "path": "/api/auth/tokens/{id}/revoke",
-        "desc": "[Admin] Immediately revoke an API token",
+        "desc": "[Contributor+] Revoke an API token",
     },
-    {"method": "GET", "path": "/api/health", "desc": "Health check and active DB path"},
+    {
+        "method": "GET",
+        "path": "/api/users",
+        "desc": "[Admin] List registered accounts and roles",
+    },
+    {
+        "method": "PATCH",
+        "path": "/api/users/{id}",
+        "desc": "[Admin] Update user role or ban/unban account",
+    },
+    {
+        "method": "GET",
+        "path": "/api/reviews",
+        "desc": "List community reviews filtered by target_type, target_id, or status",
+    },
+    {
+        "method": "POST",
+        "path": "/api/reviews",
+        "desc": "[Member+] Submit a model/gameplay review for an item or NPC",
+    },
+    {
+        "method": "PATCH",
+        "path": "/api/reviews/{id}",
+        "desc": "[Reviewer+] Triage a community review (accept + optional auto REV-* task, resolve, dismiss)",
+    },
+    {
+        "method": "GET",
+        "path": "/api/assets/model-info/{id}",
+        "desc": "Check if a browser-previewable 3D .glb exists for item ID",
+    },
+    {
+        "method": "GET",
+        "path": "/api/assets/model-glb/{id}",
+        "desc": "Serve browser-previewable .glb model for item ID",
+    },
+    {
+        "method": "GET",
+        "path": "/api/git/status",
+        "desc": "Current Git commit, branch, and background auto-pull sync status",
+    },
+    {
+        "method": "POST",
+        "path": "/api/git/pull",
+        "desc": "[Admin] Fetch/pull latest Git branch, export .res->.glb previews, and resync DB",
+    },
+    {
+        "method": "GET",
+        "path": "/api/health",
+        "desc": "Health check and active server mode",
+    },
     {
         "method": "GET",
         "path": "/api/overview",
-        "desc": "Dashboard summary across items, NPCs/Bosses, events, subsystems, and active agents",
+        "desc": "Dashboard summary across items, NPCs/Bosses, events, subsystems, reviews, and agents",
     },
     {
         "method": "POST",
         "path": "/api/sync",
-        "desc": "[Admin] Scan repository (voxel ledger, NPCID.cs, src/, tests/) and refresh facts",
+        "desc": "[Admin] Scan repository and refresh facts",
     },
     {
         "method": "GET",
         "path": "/api/items",
         "desc": "Query items with search, category, status filters, and pagination",
-    },
-    {
-        "method": "GET",
-        "path": "/api/items/facets",
-        "desc": "List item categories and valid status enum values",
     },
     {
         "method": "GET",
@@ -85,122 +148,43 @@ API_ENDPOINTS_DOC = [
     {
         "method": "PATCH",
         "path": "/api/items/{id}",
-        "desc": "[Contributor/Reviewer] Update item status, review/playtest notes, or create revision task",
-    },
-    {
-        "method": "POST",
-        "path": "/api/items/batch-update",
-        "desc": "[Contributor/Reviewer] Batch update status fields for multiple item IDs",
+        "desc": "[Contributor/Reviewer] Update item status, deviations, or review sign-off",
     },
     {
         "method": "GET",
         "path": "/api/npcs",
-        "desc": "Query NPCs/Bosses/Town NPCs/Critters with role, event, and status filters",
-    },
-    {
-        "method": "GET",
-        "path": "/api/npcs/{id}",
-        "desc": "Get full detail for a single vanilla NPC ID",
+        "desc": "Query NPCs/Bosses/Town NPCs/Critters",
     },
     {
         "method": "PATCH",
         "path": "/api/npcs/{id}",
-        "desc": "[Contributor/Reviewer] Update NPC/Boss status, AI/visual fidelity, or review notes",
+        "desc": "[Contributor/Reviewer] Update NPC/Boss status or review sign-off",
     },
     {
         "method": "GET",
         "path": "/api/events",
-        "desc": "List game events/invasions/weather with checklist and scanned code/tests",
-    },
-    {
-        "method": "POST",
-        "path": "/api/events",
-        "desc": "[Reviewer] Create a new tracked game event",
-    },
-    {
-        "method": "PATCH",
-        "path": "/api/events/{key}",
-        "desc": "[Reviewer] Update game event completion, checklist items, gaps, or human verification",
+        "desc": "List game events/invasions/weather",
     },
     {
         "method": "GET",
         "path": "/api/subsystems",
-        "desc": "List all subsystems and their maturity/review status",
+        "desc": "List subsystems maturity matrix",
     },
-    {
-        "method": "POST",
-        "path": "/api/subsystems",
-        "desc": "[Reviewer] Create a new subsystem entry",
-    },
-    {
-        "method": "PATCH",
-        "path": "/api/subsystems/{key}",
-        "desc": "[Reviewer] Update subsystem completion, gaps, or human verification",
-    },
-    {
-        "method": "GET",
-        "path": "/api/tasks",
-        "desc": "List tasks filtered by status, type, owner, or subsystem",
-    },
+    {"method": "GET", "path": "/api/tasks", "desc": "List multi-agent tasks"},
     {
         "method": "GET",
         "path": "/api/tasks/next",
-        "desc": "Get highest-priority TODO task without file-lock conflicts",
-    },
-    {
-        "method": "POST",
-        "path": "/api/tasks",
-        "desc": "[Contributor] Create a new task with optional item_ids, npc_ids, and owned_files",
+        "desc": "Get highest-priority conflict-free TODO task",
     },
     {
         "method": "POST",
         "path": "/api/tasks/{id}/claim",
-        "desc": "[Contributor] Atomically claim a task with file-lock conflict check and lease TTL",
-    },
-    {
-        "method": "POST",
-        "path": "/api/tasks/{id}/heartbeat",
-        "desc": "[Contributor] Extend lease TTL for an in-progress task",
-    },
-    {
-        "method": "POST",
-        "path": "/api/tasks/{id}/release",
-        "desc": "[Contributor] Release own task back to todo/blocked/cancelled",
+        "desc": "[Contributor+] Atomically claim task with owned_files lock check",
     },
     {
         "method": "POST",
         "path": "/api/tasks/{id}/complete",
         "desc": "[Contributor -> in_review | Reviewer -> done] Submit verification evidence",
-    },
-    {
-        "method": "POST",
-        "path": "/api/tasks/reap-expired",
-        "desc": "[Reviewer] Reclaim tasks whose agent leases have expired",
-    },
-    {
-        "method": "GET",
-        "path": "/api/activity",
-        "desc": "Recent audit log of agent and human actions",
-    },
-    {
-        "method": "GET",
-        "path": "/api/assets/item-icon/{id}",
-        "desc": "Serve Item_<id>.png from resources/images (or vanilla-resource locally)",
-    },
-    {
-        "method": "GET",
-        "path": "/api/assets/npc-sprite/{id}",
-        "desc": "Serve NPC_<id>.png from resources/images (or vanilla-resource locally)",
-    },
-    {
-        "method": "GET",
-        "path": "/api/export",
-        "desc": "[Admin] Export full tracker state as JSON snapshot",
-    },
-    {
-        "method": "POST",
-        "path": "/api/import",
-        "desc": "[Admin] Import tracker state from JSON snapshot",
     },
 ]
 
@@ -211,6 +195,215 @@ def default_repo_root() -> Path:
 
 def default_db_path(repo_root: Path) -> Path:
     return repo_root / ".godot" / "tracker" / "tracker.db"
+
+
+def _find_godot_binary(repo_root: Path) -> str:
+    env_bin = os.environ.get("TRACKER_GODOT_BIN", "").strip()
+    if env_bin and Path(env_bin).is_file():
+        return env_bin
+    local_bin = (
+        repo_root / "specified_godot" / "bin" / "godot.linuxbsd.editor.x86_64.mono"
+    )
+    if local_bin.is_file():
+        return str(local_bin)
+    return ""
+
+
+def _resolve_item_glb(
+    repo_root: Path, item: dict[str, Any]
+) -> tuple[str, Path | None, tuple[Path, str] | None]:
+    """Locate a browser-previewable .glb for an item.
+
+    Returns (source_label, direct_glb_path, (zip_path, member_name)).
+    """
+    internal = str(item.get("internal_name") or "")
+    item_id = int(item["id"])
+    csv_impl = str(item.get("csv_impl") or "").strip()
+    exp_model = str(item.get("experimental_model") or "").strip()
+
+    # 1. Explicit project .glb in csv_impl (e.g. src/furniture/chest_golden.glb)
+    if csv_impl.endswith(".glb"):
+        p = (repo_root / csv_impl).resolve()
+        if str(p).startswith(str(repo_root.resolve())) and p.is_file():
+            return "project_glb", p, None
+
+    # 2. Godot-exported preview .glb from baked .res (src/items/models/*.res & src/furniture/placed/*.res)
+    preview_glb = repo_root / ".godot" / "tracker" / "preview_glbs" / f"{internal}.glb"
+    if internal and preview_glb.is_file():
+        return "baked_res_preview", preview_glb, None
+
+    # 3. Project .glb by naming convention (src/pylons/*.glb, src/furniture/*.glb)
+    if internal.startswith("TeleportationPylon"):
+        biome = internal.removeprefix("TeleportationPylon")
+        pylon_glb = repo_root / "src" / "pylons" / f"{biome}.glb"
+        if pylon_glb.is_file():
+            return "project_glb", pylon_glb, None
+
+    # 4. Experimental .glb on disk
+    if exp_model.endswith(".glb"):
+        p = (repo_root / exp_model).resolve()
+        if str(p).startswith(str(repo_root.resolve())) and p.is_file():
+            return "experimental_glb", p, None
+
+    # 5. Experimental .glb inside batch models.zip
+    for zip_rel in (
+        ".godot/materials-study/models.zip",
+        ".godot/simple-items/models.zip",
+        ".godot/furniture-study/models.zip",
+        ".godot/interiors-study/models.zip",
+    ):
+        zp = repo_root / zip_rel
+        if zp.is_file():
+            try:
+                with zipfile.ZipFile(zp, "r") as zf:
+                    member = f"{item_id}.glb"
+                    if member in zf.namelist():
+                        return "experimental_zip", None, (zp, member)
+            except zipfile.BadZipFile:
+                pass
+
+    return "none", None, None
+
+
+class GitSyncManager:
+    """Tracks current Git HEAD and optionally auto-pulls origin/<branch> on a timer."""
+
+    def __init__(
+        self,
+        repo_root: Path,
+        db: TrackerDB,
+        *,
+        branch: str = "main",
+        interval_seconds: int = 0,
+    ) -> None:
+        self.repo_root = repo_root
+        self.db = db
+        self.branch = branch
+        self.interval_seconds = max(0, interval_seconds)
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self.last_checked_at = ""
+        self.last_pulled_at = ""
+        self.last_error = ""
+        self.current_commit = self._read_head()
+
+    def _git(self, *args: str) -> tuple[int, str]:
+        try:
+            proc = subprocess.run(
+                ["git", *args],
+                cwd=str(self.repo_root),
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+            return proc.returncode, (proc.stdout or proc.stderr).strip()
+        except Exception as exc:  # noqa: BLE001
+            return 1, str(exc)
+
+    def _read_head(self) -> str:
+        rc, out = self._git("rev-parse", "--short", "HEAD")
+        return out if rc == 0 else ""
+
+    def status(self) -> dict[str, Any]:
+        return {
+            "branch": self.branch,
+            "commit": self.current_commit or self._read_head(),
+            "auto_pull_seconds": self.interval_seconds,
+            "last_checked_at": self.last_checked_at,
+            "last_pulled_at": self.last_pulled_at,
+            "last_error": self.last_error,
+        }
+
+    def export_preview_glbs(self) -> dict[str, Any]:
+        godot_bin = _find_godot_binary(self.repo_root)
+        script = self.repo_root / "scripts" / "export_tracker_preview_glbs.gd"
+        if not godot_bin or not script.is_file():
+            return {"ran": False, "reason": "godot binary or export script not found"}
+        try:
+            proc = subprocess.run(
+                [godot_bin, "--headless", "--script", str(script)],
+                cwd=str(self.repo_root),
+                capture_output=True,
+                text=True,
+                timeout=300,
+                check=False,
+            )
+            return {
+                "ran": True,
+                "exit_code": proc.returncode,
+                "output": (proc.stdout or "").strip()[-400:],
+            }
+        except Exception as exc:  # noqa: BLE001
+            return {"ran": False, "reason": str(exc)}
+
+    def pull_and_sync(
+        self, actor: str = "git-autosync", force_sync: bool = False
+    ) -> dict[str, Any]:
+        with self._lock:
+            self.last_checked_at = utc_now_iso()
+            rc, out = self._git("fetch", "origin", self.branch)
+            if rc != 0:
+                self.last_error = f"git fetch failed: {out}"
+                return {
+                    "updated": False,
+                    "error": self.last_error,
+                    "status": self.status(),
+                }
+
+            rc_l, local_sha = self._git("rev-parse", "HEAD")
+            rc_r, remote_sha = self._git("rev-parse", f"origin/{self.branch}")
+            if rc_l != 0 or rc_r != 0:
+                self.last_error = "Failed to resolve local/remote SHA"
+                return {
+                    "updated": False,
+                    "error": self.last_error,
+                    "status": self.status(),
+                }
+
+            pulled = False
+            if local_sha != remote_sha:
+                rc_rst, rst_out = self._git("reset", "--hard", f"origin/{self.branch}")
+                if rc_rst != 0:
+                    self.last_error = f"git reset failed: {rst_out}"
+                    return {
+                        "updated": False,
+                        "error": self.last_error,
+                        "status": self.status(),
+                    }
+                pulled = True
+                self.last_pulled_at = utc_now_iso()
+
+            self.current_commit = self._read_head()
+            self.last_error = ""
+
+            sync_res = None
+            glb_res = None
+            if pulled or force_sync:
+                glb_res = self.export_preview_glbs()
+                sync_res = sync_repository_to_db(self.repo_root, self.db, actor=actor)
+            return {
+                "updated": pulled,
+                "commit": self.current_commit,
+                "glb_export": glb_res,
+                "sync": sync_res,
+                "status": self.status(),
+            }
+
+    def start_background(self) -> None:
+        if self.interval_seconds <= 0 or self._thread is not None:
+            return
+
+        def _loop() -> None:
+            while not self._stop.wait(self.interval_seconds):
+                self.pull_and_sync(actor="git-autosync", force_sync=False)
+
+        self._thread = threading.Thread(target=_loop, daemon=True)
+        self._thread.start()
+
+    def stop_background(self) -> None:
+        self._stop.set()
 
 
 class TrackerHTTPServer(ThreadingHTTPServer):
@@ -224,12 +417,16 @@ class TrackerHTTPServer(ThreadingHTTPServer):
         *,
         admin_token: str = "",
         public_mode: bool = False,
+        allow_registration: bool = True,
+        git_sync: GitSyncManager | None = None,
     ) -> None:
         self.repo_root = repo_root
         self.db = db
         self.admin_token = admin_token.strip()
         self.public_mode = public_mode
+        self.allow_registration = allow_registration
         self.auth_required = bool(self.admin_token or self.public_mode)
+        self.git_sync = git_sync or GitSyncManager(repo_root, db)
         super().__init__(server_address, TrackerRequestHandler)
 
 
@@ -258,6 +455,7 @@ class TrackerRequestHandler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("Access-Control-Allow-Origin", "*")
         if cache_max_age > 0:
             self.send_header("Cache-Control", f"public, max-age={cache_max_age}")
         self.end_headers()
@@ -282,20 +480,14 @@ class TrackerRequestHandler(BaseHTTPRequestHandler):
             raise TrackerError("JSON body must be an object", status_code=400)
         return parsed
 
-    def _authenticate(self) -> dict[str, Any]:
-        if not self.server.auth_required:
-            header_actor = (self.headers.get("X-Actor") or "").strip() or "local-dev"
-            return {
-                "authenticated": True,
-                "owner_name": header_actor,
-                "role": "admin",
-                "auth_required": False,
-                "public_mode": self.server.public_mode,
-            }
-
+    def _bearer_token(self) -> str:
         auth = (self.headers.get("Authorization") or "").strip()
-        raw_token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+        return auth[7:].strip() if auth.lower().startswith("bearer ") else ""
 
+    def _authenticate(self) -> dict[str, Any]:
+        raw_token = self._bearer_token()
+
+        # 1. Master admin token
         if (
             raw_token
             and self.server.admin_token
@@ -303,37 +495,77 @@ class TrackerRequestHandler(BaseHTTPRequestHandler):
         ):
             return {
                 "authenticated": True,
+                "user_id": None,
                 "owner_name": (self.headers.get("X-Actor") or "").strip() or "admin",
                 "role": "admin",
-                "auth_required": True,
+                "auth_via": "admin_token",
+                "auth_required": self.server.auth_required,
                 "public_mode": self.server.public_mode,
+                "allow_registration": self.server.allow_registration,
             }
 
+        # 2. User session token (ses_...)
+        if raw_token.startswith("ses_"):
+            user = self.server.db.verify_session(raw_token)
+            if user is not None:
+                return {
+                    "authenticated": True,
+                    "user_id": user["id"],
+                    "owner_name": user["display_name"] or user["username"],
+                    "username": user["username"],
+                    "role": user["role"],
+                    "auth_via": "session",
+                    "auth_required": self.server.auth_required,
+                    "public_mode": self.server.public_mode,
+                    "allow_registration": self.server.allow_registration,
+                }
+
+        # 3. Scoped API token (t3d_...)
         if raw_token:
             token_info = self.server.db.verify_api_token(raw_token)
             if token_info is not None:
                 return {
                     "authenticated": True,
+                    "user_id": token_info.get("user_id"),
                     "owner_name": token_info["owner_name"],
                     "role": token_info["role"],
                     "token_id": token_info["id"],
-                    "auth_required": True,
+                    "auth_via": "api_token",
+                    "auth_required": self.server.auth_required,
                     "public_mode": self.server.public_mode,
+                    "allow_registration": self.server.allow_registration,
                 }
+
+        # 4. Local open dev mode fallback when auth is not required
+        if not self.server.auth_required:
+            header_actor = (self.headers.get("X-Actor") or "").strip() or "local-dev"
+            return {
+                "authenticated": True,
+                "user_id": None,
+                "owner_name": header_actor,
+                "role": "admin",
+                "auth_via": "local_open",
+                "auth_required": False,
+                "public_mode": self.server.public_mode,
+                "allow_registration": self.server.allow_registration,
+            }
 
         return {
             "authenticated": False,
+            "user_id": None,
             "owner_name": "",
             "role": "public",
+            "auth_via": "none",
             "auth_required": True,
             "public_mode": self.server.public_mode,
+            "allow_registration": self.server.allow_registration,
         }
 
     def _require_role(self, min_role: str) -> dict[str, Any]:
         ident = self._authenticate()
         if not ident["authenticated"]:
             raise TrackerError(
-                "Authentication required: provide Authorization: Bearer <token>",
+                "Authentication required: sign in or provide Authorization: Bearer <token>",
                 status_code=401,
             )
         if ROLE_LEVEL.get(ident["role"], 0) < ROLE_LEVEL.get(min_role, 99):
@@ -346,7 +578,6 @@ class TrackerRequestHandler(BaseHTTPRequestHandler):
     def _actor(
         self, body: dict[str, Any] | None = None, ident: dict[str, Any] | None = None
     ) -> str:
-        # In auth_required mode, non-admin callers are strictly bound to their token's owner_name.
         if ident and ident.get("auth_required") and ident.get("role") != "admin":
             return str(ident["owner_name"])
         header_actor = (self.headers.get("X-Actor") or "").strip()
@@ -463,6 +694,26 @@ class TrackerRequestHandler(BaseHTTPRequestHandler):
                 return
         self._send_json({"error": f"Sprite for NPC {npc_id} not found"}, status=404)
 
+    def _serve_item_glb(self, item_id: int) -> None:
+        item = self.server.db.get_item(item_id)
+        source, direct_path, zip_ref = _resolve_item_glb(self.server.repo_root, item)
+        if direct_path is not None:
+            self._send_bytes(
+                direct_path.read_bytes(), "model/gltf-binary", cache_max_age=600
+            )
+            return
+        if zip_ref is not None:
+            zp, member = zip_ref
+            with zipfile.ZipFile(zp, "r") as zf:
+                self._send_bytes(
+                    zf.read(member), "model/gltf-binary", cache_max_age=600
+                )
+            return
+        self._send_json(
+            {"error": f"No preview .glb found for item {item_id} ({source})"},
+            status=404,
+        )
+
     @staticmethod
     def _q(qs: dict[str, list[str]], key: str, default: str = "") -> str:
         vals = qs.get(key)
@@ -488,45 +739,167 @@ class TrackerRequestHandler(BaseHTTPRequestHandler):
         db = self.server.db
         repo = self.server.repo_root
 
-        # Auth endpoints
+        # Auth & Account endpoints
         if method == "GET" and path == "/api/auth/me":
             self._send_json(self._authenticate())
             return
+        if method == "POST" and path == "/api/auth/register":
+            if not self.server.allow_registration:
+                raise TrackerError(
+                    "Registration is currently disabled by administrator",
+                    status_code=403,
+                )
+            body = self._read_json_body()
+            res = db.register_user(
+                username=str(body.get("username") or ""),
+                password=str(body.get("password") or ""),
+                display_name=str(body.get("display_name") or ""),
+                role="member",
+            )
+            self._send_json(res, status=201)
+            return
+        if method == "POST" and path == "/api/auth/login":
+            body = self._read_json_body()
+            res = db.login_user(
+                username=str(body.get("username") or ""),
+                password=str(body.get("password") or ""),
+            )
+            self._send_json(res)
+            return
+        if method == "POST" and path == "/api/auth/logout":
+            db.logout_session(self._bearer_token())
+            self._send_json({"ok": True})
+            return
+
+        # API Tokens (admin manages all; contributor/reviewer manages own account tokens)
         if method == "GET" and path == "/api/auth/tokens":
-            self._require_role("admin")
-            self._send_json({"tokens": db.list_api_tokens()})
+            ident = self._require_role("contributor")
+            uid = None if ident["role"] == "admin" else ident.get("user_id")
+            if ident["role"] != "admin" and uid is None:
+                self._send_json({"tokens": []})
+                return
+            self._send_json({"tokens": db.list_api_tokens(user_id=uid)})
             return
         if method == "POST" and path == "/api/auth/tokens":
-            ident = self._require_role("admin")
+            ident = self._require_role("contributor")
             body = self._read_json_body()
+            req_role = str(body.get("role") or "contributor")
+            if ROLE_LEVEL.get(req_role, 99) > ROLE_LEVEL.get(ident["role"], 0):
+                raise TrackerError(
+                    f"Cannot issue token with role '{req_role}' higher than your own '{ident['role']}'",
+                    status_code=403,
+                )
+            owner = (
+                str(body.get("owner_name") or ident["owner_name"])
+                if ident["role"] == "admin"
+                else str(ident["owner_name"])
+            )
             res = db.create_api_token(
-                owner_name=str(body.get("owner_name") or ""),
-                role=str(body.get("role") or "contributor"),
+                owner_name=owner,
+                role=req_role,
                 actor=self._actor(body, ident),
+                user_id=ident.get("user_id"),
             )
             self._send_json(res, status=201)
             return
         m_revoke = re.fullmatch(r"/api/auth/tokens/(\d+)/revoke", path)
         if method == "POST" and m_revoke:
-            ident = self._require_role("admin")
+            ident = self._require_role("contributor")
             body = self._read_json_body()
+            restrict_uid = None if ident["role"] == "admin" else ident.get("user_id")
             self._send_json(
                 db.revoke_api_token(
-                    int(m_revoke.group(1)), actor=self._actor(body, ident)
+                    int(m_revoke.group(1)),
+                    actor=self._actor(body, ident),
+                    restrict_user_id=restrict_uid,
                 )
             )
             return
 
-        # Public read-only health, docs, overview, activity
+        # User management (admin only)
+        if method == "GET" and path == "/api/users":
+            self._require_role("admin")
+            self._send_json({"users": db.list_users()})
+            return
+        m_user = re.fullmatch(r"/api/users/(\d+)", path)
+        if m_user and method == "PATCH":
+            ident = self._require_role("admin")
+            body = self._read_json_body()
+            res = db.update_user(
+                int(m_user.group(1)),
+                role=body.get("role"),
+                is_banned=body.get("is_banned"),
+                actor=self._actor(body, ident),
+            )
+            self._send_json(res)
+            return
+
+        # Community Reviews
+        if method == "GET" and path == "/api/reviews":
+            tid_raw = self._q(qs, "target_id")
+            tid = int(tid_raw) if tid_raw.isdigit() else None
+            self._send_json(
+                {
+                    "reviews": db.list_reviews(
+                        target_type=self._q(qs, "target_type"),
+                        target_id=tid,
+                        status=self._q(qs, "status"),
+                        limit=self._q_int(qs, "limit", 100),
+                    )
+                }
+            )
+            return
+        if method == "POST" and path == "/api/reviews":
+            ident = self._require_role("member")
+            body = self._read_json_body()
+            res = db.create_review(
+                target_type=str(body.get("target_type") or ""),
+                target_id=int(body.get("target_id") or 0),
+                author_name=str(ident["owner_name"] or "member"),
+                author_user_id=ident.get("user_id"),
+                verdict=str(body.get("verdict") or "needs_fix"),
+                tags=list(body.get("tags") or []),
+                comment=str(body.get("comment") or ""),
+            )
+            self._send_json(res, status=201)
+            return
+        m_rev = re.fullmatch(r"/api/reviews/(\d+)", path)
+        if m_rev and method == "PATCH":
+            ident = self._require_role("reviewer")
+            body = self._read_json_body()
+            res = db.triage_review(
+                int(m_rev.group(1)),
+                status=str(body.get("status") or "accepted"),
+                triaged_by=self._actor(body, ident),
+                triaged_note=str(body.get("triaged_note") or ""),
+                create_revision_task=bool(body.get("create_revision_task")),
+            )
+            self._send_json(res)
+            return
+
+        # Git auto-sync status & manual trigger
+        if method == "GET" and path == "/api/git/status":
+            self._send_json(self.server.git_sync.status())
+            return
+        if method == "POST" and path == "/api/git/pull":
+            ident = self._require_role("admin")
+            body = self._read_json_body()
+            res = self.server.git_sync.pull_and_sync(
+                actor=self._actor(body, ident),
+                force_sync=bool(body.get("force_sync", True)),
+            )
+            self._send_json(res)
+            return
+
+        # Public health, docs, overview, activity
         if method == "GET" and path == "/api/health":
             self._send_json(
                 {
                     "ok": True,
                     "auth_required": self.server.auth_required,
                     "public_mode": self.server.public_mode,
-                    "frontend_mode": "react"
-                    if (FRONTEND_DIST_DIR / "index.html").is_file()
-                    else "static",
+                    "allow_registration": self.server.allow_registration,
+                    "git": self.server.git_sync.status(),
                 }
             )
             return
@@ -534,7 +907,9 @@ class TrackerRequestHandler(BaseHTTPRequestHandler):
             self._send_json({"endpoints": API_ENDPOINTS_DOC})
             return
         if method == "GET" and path == "/api/overview":
-            self._send_json(db.get_overview())
+            ov = db.get_overview()
+            ov["git"] = self.server.git_sync.status()
+            self._send_json(ov)
             return
         if method == "GET" and path == "/api/activity":
             self._send_json(
@@ -560,7 +935,7 @@ class TrackerRequestHandler(BaseHTTPRequestHandler):
             self._send_json(db.import_snapshot(body, actor=self._actor(body, ident)))
             return
 
-        # Assets
+        # Assets: icons, sprites, and 3D .glb previews
         m_icon = re.fullmatch(r"/api/assets/item-icon/(\d+)", path)
         if method == "GET" and m_icon:
             self._serve_item_icon(int(m_icon.group(1)))
@@ -568,6 +943,25 @@ class TrackerRequestHandler(BaseHTTPRequestHandler):
         m_npc_sprite = re.fullmatch(r"/api/assets/npc-sprite/(\d+)", path)
         if method == "GET" and m_npc_sprite:
             self._serve_npc_sprite(int(m_npc_sprite.group(1)))
+            return
+        m_model_info = re.fullmatch(r"/api/assets/model-info/(\d+)", path)
+        if method == "GET" and m_model_info:
+            iid = int(m_model_info.group(1))
+            item = db.get_item(iid)
+            source, direct_p, zip_ref = _resolve_item_glb(repo, item)
+            has_glb = direct_p is not None or zip_ref is not None
+            self._send_json(
+                {
+                    "item_id": iid,
+                    "has_glb": has_glb,
+                    "source": source,
+                    "glb_url": f"/api/assets/model-glb/{iid}" if has_glb else "",
+                }
+            )
+            return
+        m_model_glb = re.fullmatch(r"/api/assets/model-glb/(\d+)", path)
+        if method == "GET" and m_model_glb:
+            self._serve_item_glb(int(m_model_glb.group(1)))
             return
 
         # Items
@@ -759,7 +1153,6 @@ class TrackerRequestHandler(BaseHTTPRequestHandler):
                     lease_minutes=int(body.get("lease_minutes", 120)),
                 )
             elif action == "release":
-                # Reviewers/admins may release any task; contributors only their own.
                 eff_actor = (
                     "human"
                     if ROLE_LEVEL.get(ident["role"], 0) >= ROLE_LEVEL["reviewer"]
@@ -812,6 +1205,9 @@ def run_server(
     auto_sync: bool = True,
     admin_token: str = "",
     public_mode: bool = False,
+    allow_registration: bool = True,
+    auto_pull_seconds: int = 0,
+    git_branch: str = "main",
 ) -> None:
     root = (repo_root or default_repo_root()).resolve()
     db_file = (db_path or default_db_path(root)).resolve()
@@ -831,6 +1227,15 @@ def run_server(
         "true",
         "yes",
     )
+    env_reg = os.environ.get("TRACKER_ALLOW_REGISTRATION", "").lower()
+    eff_reg = False if env_reg in ("0", "false", "no") else allow_registration
+    eff_pull = auto_pull_seconds or int(
+        os.environ.get("TRACKER_AUTO_PULL_SECONDS", "0") or "0"
+    )
+    eff_branch = os.environ.get("TRACKER_GIT_BRANCH", git_branch) or git_branch
+
+    git_sync = GitSyncManager(root, db, branch=eff_branch, interval_seconds=eff_pull)
+    git_sync.start_background()
 
     httpd = TrackerHTTPServer(
         (host, port),
@@ -838,23 +1243,19 @@ def run_server(
         db,
         admin_token=eff_admin,
         public_mode=eff_public,
+        allow_registration=eff_reg,
+        git_sync=git_sync,
     )
     mode = "PUBLIC/RBAC" if httpd.auth_required else "LOCAL_OPEN"
-    ui_mode = (
-        "React dist/"
-        if (FRONTEND_DIST_DIR / "index.html").is_file()
-        else "legacy static/"
-    )
-    print(
-        f"Terraria3D Progress Tracker listening on http://{host}:{port} [{mode} | {ui_mode}]"
-    )
-    print(f"Repository: {root}")
+    print(f"Terraria3D Progress Tracker listening on http://{host}:{port} [{mode}]")
+    print(f"Repository: {root} (branch={eff_branch}, auto_pull={eff_pull}s)")
     print(f"Database:   {db_file}")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         print("\nShutting down tracker server...")
     finally:
+        git_sync.stop_background()
         httpd.server_close()
 
 
@@ -862,33 +1263,21 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Terraria3D Progress Tracker Web & API Server"
     )
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--repo-root", type=Path, default=None)
+    parser.add_argument("--db", type=Path, default=None)
+    parser.add_argument("--no-auto-sync", action="store_true")
+    parser.add_argument("--admin-token", default="")
+    parser.add_argument("--public-mode", action="store_true")
+    parser.add_argument("--disable-registration", action="store_true")
     parser.add_argument(
-        "--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)"
+        "--auto-pull-seconds",
+        type=int,
+        default=0,
+        help="Auto git fetch/pull interval (0=disabled)",
     )
-    parser.add_argument(
-        "--port", type=int, default=8765, help="Bind port (default: 8765)"
-    )
-    parser.add_argument(
-        "--repo-root", type=Path, default=None, help="Override Terraria3D repo root"
-    )
-    parser.add_argument(
-        "--db", type=Path, default=None, help="Override SQLite database path"
-    )
-    parser.add_argument(
-        "--no-auto-sync",
-        action="store_true",
-        help="Skip initial repo scan when DB is empty",
-    )
-    parser.add_argument(
-        "--admin-token",
-        default="",
-        help="Master admin Bearer token (or set TRACKER_ADMIN_TOKEN)",
-    )
-    parser.add_argument(
-        "--public-mode",
-        action="store_true",
-        help="Enable public read-only mode (or set TRACKER_PUBLIC_MODE=1)",
-    )
+    parser.add_argument("--git-branch", default="main")
     args = parser.parse_args()
     run_server(
         host=args.host,
@@ -898,6 +1287,9 @@ def main() -> None:
         auto_sync=not args.no_auto_sync,
         admin_token=args.admin_token,
         public_mode=args.public_mode,
+        allow_registration=not args.disable_registration,
+        auto_pull_seconds=args.auto_pull_seconds,
+        git_branch=args.git_branch,
     )
 
 

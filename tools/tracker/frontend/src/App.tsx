@@ -7,14 +7,16 @@ import { EventsPage } from "./pages/EventsPage";
 import { ItemsPage } from "./pages/ItemsPage";
 import { NpcsPage } from "./pages/NpcsPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { ReviewsPage } from "./pages/ReviewsPage";
 import { SubsystemsPage } from "./pages/SubsystemsPage";
 import { TasksPage } from "./pages/TasksPage";
-import type { AuthState, FacetsData } from "./types";
+import type { AuthState, FacetsData, GitStatus } from "./types";
 
-type TabId = "overview" | "items" | "npcs" | "events" | "subsystems" | "tasks" | "api";
+type TabId = "overview" | "items" | "npcs" | "events" | "subsystems" | "reviews" | "tasks" | "api";
 
 const DEFAULT_AUTH: AuthState = {
   authenticated: false,
+  user_id: null,
   owner_name: "",
   role: "public",
   auth_required: true,
@@ -26,6 +28,7 @@ export function App() {
   const [tab, setTab] = useState<TabId>("overview");
   const [auth, setAuth] = useState<AuthState>(DEFAULT_AUTH);
   const [facets, setFacets] = useState<FacetsData | null>(null);
+  const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
   const [showAuth, setShowAuth] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [toast, setToast] = useState<{ msg: string; isError: boolean } | null>(null);
@@ -53,9 +56,30 @@ export function App() {
   useEffect(() => {
     loadAuth().catch((e) => notify((e as Error).message, true));
     loadFacets().catch((e) => notify((e as Error).message, true));
+    apiRequest<GitStatus>("/api/git/status").then(setGitStatus).catch(() => {});
   }, [loadAuth, loadFacets, notify]);
 
   const isAdmin = auth.role === "admin";
+
+  const handleGitPull = async () => {
+    try {
+      notify(locale === "zh" ? "正在拉取 Git 最新代码并同步..." : "Pulling Git & syncing...");
+      const res = await apiRequest<{ commit: string; updated: boolean; error?: string }>("/api/git/pull", {
+        method: "POST",
+        body: JSON.stringify({ force_sync: true }),
+      });
+      if (res.error) {
+        notify(res.error, true);
+      } else {
+        notify(`Git @ ${res.commit} (${res.updated ? "updated" : "synced"})`);
+      }
+      apiRequest<GitStatus>("/api/git/status").then(setGitStatus).catch(() => {});
+      await loadFacets();
+      setRefreshKey((k) => k + 1);
+    } catch (e) {
+      notify((e as Error).message, true);
+    }
+  };
 
   const handleSync = async () => {
     try {
@@ -77,6 +101,7 @@ export function App() {
     ["npcs", t.tabs.npcs],
     ["events", t.tabs.events],
     ["subsystems", t.tabs.subsystems],
+    ["reviews", t.tabs.reviews],
     ["tasks", t.tabs.tasks],
     ["api", t.tabs.api],
   ];
@@ -114,10 +139,21 @@ export function App() {
             </button>
           </div>
 
+          {gitStatus?.commit && (
+            <span className="muted" title={`${gitStatus.branch} @ ${gitStatus.commit}`}>
+              <code>{gitStatus.branch}@{gitStatus.commit}</code>
+            </span>
+          )}
+
           {isAdmin && (
-            <button className="btn btn-primary btn-sm" onClick={handleSync}>
-              {t.actions.syncRepo}
-            </button>
+            <>
+              <button className="btn btn-primary btn-sm" onClick={handleSync}>
+                {t.actions.syncRepo}
+              </button>
+              <button className="btn btn-ghost btn-sm" onClick={handleGitPull}>
+                {locale === "zh" ? "拉取 Git 同步" : "Git Pull"}
+              </button>
+            </>
           )}
 
           <button className="btn btn-sm" onClick={() => setShowAuth(true)}>
@@ -141,6 +177,7 @@ export function App() {
         {tab === "npcs" && <NpcsPage facets={facets} auth={auth} refreshKey={refreshKey} notify={notify} />}
         {tab === "events" && <EventsPage auth={auth} refreshKey={refreshKey} notify={notify} />}
         {tab === "subsystems" && <SubsystemsPage auth={auth} refreshKey={refreshKey} notify={notify} />}
+        {tab === "reviews" && <ReviewsPage auth={auth} refreshKey={refreshKey} notify={notify} />}
         {tab === "tasks" && <TasksPage auth={auth} refreshKey={refreshKey} notify={notify} />}
         {tab === "api" && <ApiLogsPage refreshKey={refreshKey} notify={notify} />}
       </main>

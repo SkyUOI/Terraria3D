@@ -95,6 +95,26 @@ TOKEN_ROLES = (
     "admin",
 )
 
+USER_ROLES = (
+    "member",
+    "contributor",
+    "reviewer",
+    "admin",
+)
+
+REVIEW_VERDICTS = (
+    "looks_good",
+    "needs_fix",
+    "gameplay_bug",
+)
+
+REVIEW_STATUSES = (
+    "pending",
+    "accepted",
+    "resolved",
+    "dismissed",
+)
+
 SCHEMA_SQL = """
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
@@ -258,8 +278,28 @@ CREATE TABLE IF NOT EXISTS activity_log (
 
 CREATE INDEX IF NOT EXISTS idx_activity_created ON activity_log(created_at DESC);
 
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL DEFAULT '',
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'member',
+    is_banned INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT '',
+    last_login_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT '',
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS api_tokens (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER,
     owner_name TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'contributor',
     token_prefix TEXT NOT NULL,
@@ -268,6 +308,26 @@ CREATE TABLE IF NOT EXISTS api_tokens (
     created_at TEXT NOT NULL DEFAULT '',
     last_used_at TEXT NOT NULL DEFAULT ''
 );
+
+CREATE TABLE IF NOT EXISTS reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    target_type TEXT NOT NULL,
+    target_id INTEGER NOT NULL,
+    author_user_id INTEGER,
+    author_name TEXT NOT NULL,
+    verdict TEXT NOT NULL DEFAULT 'needs_fix',
+    tags TEXT NOT NULL DEFAULT '[]',
+    comment TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    triaged_by TEXT NOT NULL DEFAULT '',
+    triaged_note TEXT NOT NULL DEFAULT '',
+    linked_task_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_reviews_target ON reviews(target_type, target_id);
+CREATE INDEX IF NOT EXISTS idx_reviews_status ON reviews(status, id DESC);
 """
 
 DEFAULT_SUBSYSTEMS: list[dict[str, object]] = [

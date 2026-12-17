@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../api";
 import { useI18n } from "../i18n";
-import type { AuthState, FacetsData, ItemRecord } from "../types";
+import type { AuthState, FacetsData, ItemRecord, ModelInfo } from "../types";
+import { ModelViewer3D } from "./ModelViewer3D";
+import { ReviewSection } from "./ReviewSection";
 
 interface Props {
   itemId: number;
@@ -13,8 +15,9 @@ interface Props {
 }
 
 export function ItemDrawer({ itemId, facets, auth, onClose, onSaved, notify }: Props) {
-  const { t, enumLabel, pickName } = useI18n();
+  const { t, locale, enumLabel, pickName } = useI18n();
   const [item, setItem] = useState<ItemRecord | null>(null);
+  const [modelInfo, setModelInfo] = useState<ModelInfo | null>(null);
   const [form, setForm] = useState({
     in_game_status: "not_added",
     code_status: "none",
@@ -27,12 +30,16 @@ export function ItemDrawer({ itemId, facets, auth, onClose, onSaved, notify }: P
     playtest_notes: "",
   });
 
-  const canContribute = auth.role !== "public";
+  const canContribute = auth.role === "contributor" || auth.role === "reviewer" || auth.role === "admin";
   const canReview = auth.role === "reviewer" || auth.role === "admin";
 
   const load = async () => {
-    const data = await apiRequest<ItemRecord>(`/api/items/${itemId}`);
+    const [data, mInfo] = await Promise.all([
+      apiRequest<ItemRecord>(`/api/items/${itemId}`),
+      apiRequest<ModelInfo>(`/api/assets/model-info/${itemId}`).catch(() => null),
+    ]);
     setItem(data);
+    setModelInfo(mInfo);
     setForm({
       in_game_status: data.in_game_status,
       code_status: data.code_status,
@@ -114,6 +121,29 @@ export function ItemDrawer({ itemId, facets, auth, onClose, onSaved, notify }: P
         </div>
 
         <div className="drawer-body">
+          <div className="viewer-wrap">
+            {modelInfo?.has_glb ? (
+              <ModelViewer3D glbUrl={modelInfo.glb_url} sourceLabel={modelInfo.source} />
+            ) : (
+              <div className="viewer-card" style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 150 }}>
+                <span className="muted">
+                  {locale === "zh" ? "暂无可预览的 3D .glb 模型" : "No 3D .glb preview available yet"}
+                </span>
+              </div>
+            )}
+            <div className="ref-icon-card">
+              <img
+                className="ref-icon-img"
+                src={`/api/assets/item-icon/${item.id}`}
+                alt=""
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).style.opacity = "0.15";
+                }}
+              />
+              <span className="muted">{locale === "zh" ? "原版 2D 贴图" : "Vanilla 2D"}</span>
+            </div>
+          </div>
+
           <div className="fact-box">
             <div className="fact-row">
               <strong>{t.items.drawer.facts}:</strong>{" "}
@@ -291,6 +321,17 @@ export function ItemDrawer({ itemId, facets, auth, onClose, onSaved, notify }: P
               )}
             </div>
           )}
+
+          <ReviewSection
+            targetType="item"
+            targetId={item.id}
+            auth={auth}
+            notify={notify}
+            onTriaged={() => {
+              load();
+              onSaved();
+            }}
+          />
 
           <div className="related-box">
             <div className="muted" style={{ marginBottom: 6 }}>

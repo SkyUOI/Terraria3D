@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.entities;
 
 namespace Terraria3D.items;
@@ -40,6 +41,21 @@ public partial class MagicProjectile : Node3D
     public float SplitPixelWorldSize { get; set; } = 0.03125f;
     public float SplitGravityScale { get; set; }
     public float SplitLifeSeconds { get; set; } = 3.5f;
+    /// <summary>Weather Pain (Projectile 969) solid-tile bounce: reflect axis * -0.75 like vanilla.</summary>
+    // Optional sentry/blast trail + impact dust (Houndius Projectile_967).
+    public Color TrailColor { get; set; } = Colors.Transparent;
+    public float TrailIntervalSeconds { get; set; } = 0.04f;
+    public int ImpactDustCount { get; set; }
+    public Color ImpactDustColor { get; set; } = new(0.95f, 0.80f, 0.45f);
+    public string ImpactSoundName { get; set; } = "";
+    public string DustGroupName { get; set; } = "deerclops_dust";
+    private float _trailTimer;
+    public bool BounceOnTerrain { get; set; }
+    public int TerrainBounceCount { get; private set; }
+    public Vector3 LastTerrainBounceNormal { get; private set; }
+    public bool HasWindLoop => _windLoop != null && GodotObject.IsInstanceValid(_windLoop);
+    public bool WindLoopActive => HasWindLoop && _windLoop!.Playing;
+    private AudioStreamPlayer3D? _windLoop;
 
     // On-hit child projectiles (Horseman's Blade pumpkins 321, North Pole snowflakes 344, etc.).
     public int SpawnOnHitCount { get; set; }
@@ -132,6 +148,26 @@ public partial class MagicProjectile : Node3D
             OmniRange = 5.5f,
             ShadowEnabled = false,
         });
+        if (SpriteName == "Projectile_969")
+        {
+            BounceOnTerrain = true;
+            // Vanilla Weather Pain plays the looping DD2 Book Staff twister sound.
+            if (LocalAssets.Sound("dd2_book_staff_twister_loop") is { } stream)
+            {
+                if (stream is AudioStreamWav wav)
+                    wav.LoopMode = AudioStreamWav.LoopModeEnum.Forward;
+                _windLoop = new AudioStreamPlayer3D
+                {
+                    Name = "WeatherPainWindLoop",
+                    Stream = stream,
+                    VolumeDb = -7f,
+                    MaxDistance = 32f,
+                    UnitSize = 8f,
+                    Autoplay = true,
+                };
+                AddChild(_windLoop);
+            }
+        }
     }
 
     public override void _PhysicsProcess(double delta)
@@ -185,6 +221,49 @@ public partial class MagicProjectile : Node3D
             }
         }
 
+        Vector3 moveDelta = Velocity * dt;
+        if (BounceOnTerrain && moveDelta.LengthSquared() > 0.000001f &&
+            GetTree()?.CurrentScene is Main bounceMain && bounceMain.Terrain != null)
+        {
+            using var tool = bounceMain.Terrain.GetVoxelTool();
+            float moveDist = moveDelta.Length();
+            Vector3 rayDir = moveDelta / moveDist;
+            if (tool != null && moveDist > 0.0001f)
+            {
+                // VoxelToolTerrain.Raycast takes world-space origin/direction/distance and
+                // returns a world-space normal plus terrain-local hit voxel coordinates.
+                var hit = tool.Raycast(GlobalPosition, rayDir, moveDist + 0.05f);
+                if (hit != null)
+                {
+                    Vector3 normal = hit.Normal.LengthSquared() > 0.01f
+                        ? hit.Normal.Normalized()
+                        : -Velocity.Normalized();
+                    Vector3 bounced = Velocity;
+                    const float minPxTick = 1f * 0.03125f * 60f;
+                    if (Mathf.Abs(normal.X) >= Mathf.Abs(normal.Y) && Mathf.Abs(normal.X) >= Mathf.Abs(normal.Z))
+                    {
+                        bounced.X = Mathf.Abs(Velocity.X) > minPxTick ? -Velocity.X * 0.75f : 0f;
+                    }
+                    else if (Mathf.Abs(normal.Y) >= Mathf.Abs(normal.Z))
+                    {
+                        bounced.Y = Mathf.Abs(Velocity.Y) > minPxTick ? -Velocity.Y * 0.75f : 0f;
+                    }
+                    else
+                    {
+                        bounced.Z = Mathf.Abs(Velocity.Z) > minPxTick ? -Velocity.Z * 0.75f : 0f;
+                    }
+                    TerrainBounceCount++;
+                    LastTerrainBounceNormal = normal;
+                    Velocity = bounced;
+                    float advance = Mathf.Max(0f, hit.Distance - 0.04f);
+                    Vector3 hitWorld = GlobalPosition + rayDir * hit.Distance;
+                    GlobalPosition += rayDir * advance;
+                    entities.bosses.DeerclopsDustBurst.Spawn(bounceMain, hitWorld, 5,
+                        new Color(0.86f, 0.92f, 1f), 1.4f, 0.45f, 0.32f, 0.075f);
+                    return;
+                }
+            }
+        }
         Vector3 nextPos = GlobalPosition + Velocity * dt;
         var space = GetWorld3D()?.DirectSpaceState;
         if (space != null)
@@ -244,6 +323,16 @@ public partial class MagicProjectile : Node3D
                 {
                     Vector3 hitPos = collider is Node3D node ? node.GlobalPosition + Vector3.Up * 0.8f : nextPos;
                     OwnerPlayer.OnMagicProjectileHit(hitPos);
+                }
+                if (ImpactDustCount > 0 && GetTree()?.CurrentScene is Main impactMain)
+                {
+                    Vector3 impactPos = collider is Node3D hitNode
+                        ? hitNode.GlobalPosition + Vector3.Up * 0.8f
+                        : nextPos;
+                    entities.bosses.DeerclopsDustBurst.Spawn(impactMain, impactPos, ImpactDustCount,
+                        ImpactDustColor, 2.2f, 0.55f, 0.35f, 0.09f, DustGroupName);
+                    if (!string.IsNullOrEmpty(ImpactSoundName))
+                        SoundManager.Play(ImpactSoundName, -5f, 0.08f);
                 }
                 PierceRemaining--;
                 if (PierceRemaining <= 0)

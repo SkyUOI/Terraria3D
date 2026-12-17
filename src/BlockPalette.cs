@@ -319,6 +319,28 @@ internal static class BlockPalette
                 }
             }
         }
+        // Radio Thing monolith (TileID 733): the voxel slot is an invisible full-cube
+        // collider; SpecialEquipmentController renders the authentic Tiles_733 3x3
+        // billboard at the placed cell and drives the sepia screen shader.
+        if (library.GetModelIndexFromResourceName("radiothingmonolith") < 0)
+        {
+            var monolith = new VoxelBlockyModelMesh
+            {
+                ResourceName = "radiothingmonolith",
+                Mesh = BuildPlaceholderCubeMesh(),
+                CollisionAabbs = new Godot.Collections.Array<Aabb> { new Aabb(0, 0, 0, 1, 1, 1) },
+                CollisionMask = 1,
+                CullsNeighbors = false,
+                LodSkirtsEnabled = false,
+            };
+            monolith.SetMaterialOverride(0, new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0, 0, 0, 0),
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            });
+            library.AddModel(monolith);
+        }
         library.Bake();
         _installed = true;
     }
@@ -460,7 +482,7 @@ internal static class BlockPalette
         }
     }
 
-    public static bool SupportsShaping(string id) => id is not ("Trunk" or "Leaves" or "Air" or "TallGrass" or "YellowMarigold" or "SkyBlueFlower");
+    public static bool SupportsShaping(string id) => id is not ("Trunk" or "Leaves" or "Air" or "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "RadioThingMonolith");
 
     public static bool IsCutoutPlant(string id) => id is "TallGrass" or "YellowMarigold" or "SkyBlueFlower";
 
@@ -686,6 +708,26 @@ internal static class BlockPalette
                 aabbs.Add(new Aabb(x0, bottom, 0, width, top - bottom, 1));
         }
         return aabbs;
+    }
+
+    private static ArrayMesh BuildPlaceholderCubeMesh()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        const float s = 0.004f;
+        var c = new Vector3(0.5f, 0.5f, 0.5f);
+        Vector3[] p =
+        [
+            c + new Vector3(-s, -s, -s), c + new Vector3(s, -s, -s),
+            c + new Vector3(s, s, -s), c + new Vector3(-s, s, -s),
+            c + new Vector3(-s, -s, s), c + new Vector3(s, -s, s),
+            c + new Vector3(s, s, s), c + new Vector3(-s, s, s),
+        ];
+        int[] faces = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 3, 7, 6, 3, 6, 2, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5];
+        foreach (int i in faces)
+            AddVertex(st, p[i], Vector3.Up, Vector2.Zero);
+        st.Index();
+        return st.Commit();
     }
 
     private static ArrayMesh BuildPlantMesh(int row, Vector2I atlasSize)

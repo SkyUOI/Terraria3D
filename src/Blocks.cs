@@ -143,6 +143,7 @@ public static class Blocks
         "CrispyHoneyBlock" => "CrispyHoneyBlock",
         "WoodPlatform" => "WoodPlatform",
         "GoldenPlatform" => "GoldenPlatform",
+        "RadioThingMonolith" => "DontStarveShaderItem",
         "Pearlstone" => "StoneBlock",
         "Pearlsand" => "SandBlock",
         "HallowedGrass" => "DirtBlock",
@@ -176,6 +177,7 @@ public static class Blocks
         "CrispyHoneyBlock" => "CrispyHoneyBlock",
         "WoodPlatform" => "WoodPlatform",
         "GoldenPlatform" => "GoldenPlatform",
+        "DontStarveShaderItem" => "RadioThingMonolith",
         _ => null
     };
 }

@@ -295,15 +295,23 @@ public partial class DeerclopsBossProjectile : BossHazardProjectile
     private void CheckTargetHit(Vector3 targetCenter, Vector3 knockDir)
     {
         if (Damage <= 0) return;
-        if (targetCenter.DistanceTo(GlobalPosition) > Radius + 0.95f) return;
-        HasHitPlayer = true;
-        TargetPlayer!.TakeDamage(Damage, knockDir, 4.5f, DamageType.Contact);
         if (Kind == "IceSpike")
         {
+            // Projectile 961 erupts upright from terrain; its 32x32 collision extends up
+            // the ice column, so test horizontal overlap plus the vertical column extent.
+            Vector2 flat = new(targetCenter.X - GlobalPosition.X, targetCenter.Z - GlobalPosition.Z);
+            float verticalDelta = targetCenter.Y - GlobalPosition.Y;
+            if (flat.Length() > Radius + 0.55f || verticalDelta < -0.35f || verticalDelta > 2.5f)
+                return;
+            HasHitPlayer = true;
+            TargetPlayer!.TakeDamage(Damage, knockDir, 4.5f, DamageType.Contact);
             // Vanilla Projectile 961 applies Frozen (buff 47) for 20 ticks.
             TargetPlayer.ApplyBuff("Frozen", 20f / 60f);
             return; // spikes stay visible for their 20-tick lifetime
         }
+        if (targetCenter.DistanceTo(GlobalPosition) > Radius + 0.95f) return;
+        HasHitPlayer = true;
+        TargetPlayer!.TakeDamage(Damage, knockDir, 4.5f, DamageType.Contact);
         QueueFree();
     }
 }

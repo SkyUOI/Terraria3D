@@ -231,26 +231,25 @@ public partial class SpecialEquipmentController : Node3D
         });
         AddChild(_lightPetNode);
 
-        // 4. Radio Thing (DontStarveShaderItem) sepia screen filter.
+        // 4. Radio Thing (TileID 733 monolith) vanilla Sepia screen filter.
         _radioOverlay = new CanvasLayer
         {
             Name = "RadioThingOverlay",
             Layer = 2,
             Visible = false,
         };
-        var filter = new ColorRect
+        _radioFilterRect = new ColorRect
         {
             Name = "RadioThingFilter",
-            Color = new Color(0.78f, 0.68f, 0.54f, 1f),
+            Color = Colors.White,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
-        filter.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        filter.Material = new CanvasItemMaterial
-        {
-            BlendMode = CanvasItemMaterial.BlendModeEnum.Mul,
-        };
-        _radioOverlay.AddChild(filter);
+        _radioFilterRect.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _radioFilterMaterial = CreateRadioThingShaderMaterial(LocalAssets.Image("DSTNoise"));
+        _radioFilterRect.Material = _radioFilterMaterial;
+        _radioOverlay.AddChild(_radioFilterRect);
         AddChild(_radioOverlay);
+        SetupDeerclopsParity();
     }
 
     public bool TryFireHook(Camera3D camera, VoxelTerrain? terrain, string? selectedItemId = null)
@@ -510,9 +509,6 @@ public partial class SpecialEquipmentController : Node3D
             }
         }
 
-        if (_radioOverlay != null)
-            _radioOverlay.Visible = Player.Equipment.HasAccessory("DontStarveShaderItem");
-
         // 3. Update Shadow Orb Light Pet
         bool hasLightPet = HasItemOrEquip(Player.Equipment.LightPet, "ShadowOrb");
         _lightPetNode.Visible = hasLightPet;
@@ -525,6 +521,9 @@ public partial class SpecialEquipmentController : Node3D
             else
                 _lightPetNode.GlobalPosition = _lightPetNode.GlobalPosition.Lerp(target, dt * 5f);
         }
+
+        // 4. Deerclops parity companions, Eyebrella rain, Radio Thing monolith + sepia.
+        UpdateDeerclopsParity(dt);
     }
 
     private bool HasItemOrEquip(ItemStack equipSlot, string itemId) =>

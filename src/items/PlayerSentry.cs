@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.entities;
 
 namespace Terraria3D.items;
@@ -36,6 +37,15 @@ public partial class PlayerSentry : Node3D
     public float RemainingLifetime { get; set; } = VanillaLifetimeSeconds;
     public int LifetimeTicksRemaining => Mathf.Max(0, Mathf.CeilToInt(RemainingLifetime * 60f));
     public int AttacksPerformed { get; private set; }
+    public int HoundiusBlastsFired { get; private set; }
+    public int HoundiusDustBurstsSpawned { get; private set; }
+    public int HoundiusSoundCount { get; private set; }
+    public Vector3 HoundiusOrbWorldPosition => _houndiusOrb != null
+        ? _houndiusOrb.GlobalPosition
+        : GlobalPosition + Vector3.Up * 1.72f;
+    public Vector3 HoundiusPupilWorldPosition => _houndiusPupil != null
+        ? _houndiusPupil.GlobalPosition
+        : GlobalPosition + Vector3.Up * 1.72f;
     public string ItemId => SentryKind switch
     {
         "RainbowCrystal" => "RainbowCrystalStaff",
@@ -356,6 +366,16 @@ public partial class PlayerSentry : Node3D
         Vector3 aim = targetCenter - origin;
         if (aim.LengthSquared() < 0.001f) aim = Vector3.Forward;
         aim = aim.Normalized();
+        // Vanilla Projectile 967: 12.5 px/tick optic blast, collides 10 px larger, plays
+        // Item60 on launch (10 dust 219) and Item45 + 20 dust 219 on impact.
+        SoundManager.Play("Item_60", -6f, 0.06f);
+        HoundiusSoundCount++;
+        if (main != null)
+        {
+            global::Terraria3D.entities.bosses.DeerclopsDustBurst.Spawn(main, origin, 10,
+                new Color(1.0f, 0.84f, 0.52f), 1.6f, 0.35f, 0.28f, 0.075f, "houndius_dust");
+            HoundiusDustBurstsSpawned++;
+        }
         var blast = new MagicProjectile
         {
             Name = "HoundiusBlast",
@@ -372,9 +392,16 @@ public partial class PlayerSentry : Node3D
             SpriteFps = 8.6f,
             LifeSeconds = 2.5f,
             CollisionRadius = 0.7f,
+            TrailColor = new Color(1.0f, 0.82f, 0.46f, 0.85f),
+            TrailIntervalSeconds = 0.035f,
+            ImpactDustCount = 12,
+            ImpactDustColor = new Color(1.0f, 0.84f, 0.52f),
+            ImpactSoundName = "Item_45",
+            DustGroupName = "houndius_dust",
         };
         main.AddChild(blast);
         blast.GlobalPosition = origin;
+        HoundiusBlastsFired++;
         AttacksPerformed++;
     }
 

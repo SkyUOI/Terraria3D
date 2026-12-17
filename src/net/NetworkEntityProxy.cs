@@ -40,6 +40,7 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
 
         var (sprite, frames, pixelSize, bottomOffset) = ResolveSprite(TypeId, IsBoss);
         var (columns, rows) = ResolveGrid(TypeId);
+        bool columnMajor = TypeId == "Deerclops";
         var hd = new Hd2dSprite
         {
             Name = "ProxySprite",
@@ -47,6 +48,7 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
             TotalFrames = frames,
             SheetColumns = columns,
             SheetRows = rows,
+            ColumnMajorFrames = columnMajor,
             IdleFrame = 0,
             WalkStartFrame = frames > 1 ? 1 : 0,
             WalkFrameCount = frames > 1 ? frames - 1 : 1,
@@ -61,6 +63,7 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
     private static (int Columns, int Rows) ResolveGrid(string typeId) => typeId switch
     {
         "MoonLordHead" => (3, 3),
+        "Deerclops" => (5, 5),
         _ => (1, 0),
     };
 
@@ -70,6 +73,10 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
         {
             if (typeId == "PirateShip")
                 return ("NPC_491", 1, 0.015f, -4.005f);
+            // Deerclops NPC_668 is a 25-frame 5x5 column-major sheet (218x240 frames);
+            // mirror the real boss body rather than a static head icon on clients.
+            if (typeId == "Deerclops")
+                return ("NPC_668", 25, 0.023f, -240f * 0.023f * 0.5f);
             string head = typeId switch
             {
                 "EyeOfCthulhu" => "NPC_Head_Boss_0",

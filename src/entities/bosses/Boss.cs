@@ -617,6 +617,14 @@ public partial class Boss : Entity
             UpdateBetsyWings();
         if (TypeId == "PirateShip" && !IsDead)
             UpdatePirateShipBillboard();
+        if (TypeId == "Deerclops")
+            UpdateDeerclopsShake((float)delta);
+    }
+
+    public override void _ExitTree()
+    {
+        ResetDeerclopsShakeCamera();
+        base._ExitTree();
     }
 
     public override void _PhysicsProcess(double delta)
@@ -706,7 +714,8 @@ public partial class Boss : Entity
         }
         if (TypeId == "Deerclops")
         {
-            // AI_123 is driven kinematically in 3D (collision stays enabled for hittability).
+            // AI_123 is driven kinematically in 3D with real voxel terrain collision/jumping
+            // (collision stays enabled for hittability).
             CollisionMask = 0;
             CollisionLayer = 1;
             CaptureDeerclopsBaseStats();
@@ -716,9 +725,11 @@ public partial class Boss : Entity
             _deerFadeCharge = 0f;
             _deerShadowClock = 0f;
             _deerVelocity = Vector3.Zero;
-            _deerHome = new Vector3(GlobalPosition.X, DeerclopsGroundCenterY(), GlobalPosition.Z);
+            _deerGrounded = false;
+            _deerHome = GlobalPosition;
             _deerHomeSet = true;
             _deerLastFrame = 0;
+            SetupDeerclopsAura();
             MainSprite?.ShowFrame(0);
         }
         if (TypeId == "QueenSlime")
@@ -1889,6 +1900,8 @@ public partial class Boss : Entity
     public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
     {
         base.OnDamage(amount, knockbackDir, knockbackForce);
+        if (TypeId == "Deerclops")
+            PlayDeerclopsHitSfx();
         if (TypeId == "LunaticCultist" && _cultistRitualActive && !IsDead)
             EndCultistCloneRitual(true);
         if (TypeId == "KingSlime" && !IsDead && GD.Randf() < 0.35f)
@@ -1977,6 +1990,19 @@ public partial class Boss : Entity
     {
         GD.Print($"[Boss] {TypeId} defeated!");
         var main = GetTree()?.CurrentScene as Main;
+        if (TypeId == "Deerclops")
+        {
+            PlayDeerclopsDeathSfx();
+            ResetDeerclopsShakeCamera();
+            if (main != null)
+            {
+                DeerclopsDustBurst.Spawn(main, GlobalPosition - Vector3.Up * (_deerHalfHeight * 0.4f), 12,
+                    new Color(0.92f, 0.97f, 1f), 2.6f, 0.9f, 0.65f, 0.16f);
+                DeerclopsDustBurst.Spawn(main, GlobalPosition, 10,
+                    new Color(0.38f, 0.64f, 0.95f), 3.0f, 1.0f, 0.55f, 0.14f);
+                DeerclopsDustBurstsSpawned += 2;
+            }
+        }
         bool suppressDrops = false;
         if (TypeId is "Retinazer" or "Spazmatism" && main != null)
         {
@@ -2838,8 +2864,258 @@ public partial class Boss : Entity
         _deerTimeLeftTicks = 86400f;
     }
 
-    private float DeerclopsGroundCenterY() =>
-        (Player?.GlobalPosition.Y ?? GlobalPosition.Y) + _deerHalfHeight;
+    // Extra terrain/VFX/pet-gap fields for COM-21 Deerclops parity.
+    private MeshInstance3D? _deerAuraMesh;
+    private StandardMaterial3D? _deerAuraMaterial;
+    private readonly Dictionary<int, ImageTexture> _deerAuraFrameCache = new();
+    private bool _deerGrounded;
+    private float _deerGroundTopWorldY;
+    private float _deerAirTime;
+    private float _deerShakeTrauma;
+    private Camera3D? _deerShakeCamera;
+    private float _deerIceSoundCooldown;
+    private bool _deerStartShakeDone;
+    private bool _deerSecondScreamDone;
+    private bool _deerLateScreamDone;
+    private bool _deerRubbleSoundDone;
+    private bool _deerShadowHandsDone;
+    private bool _deerTeleportedDone;
+    private const float DeerGravity = 38f;
+    private const float DeerJumpSpeed = 13.5f;
+    private const float DeerMaxFallSpeed = 24f;
+    private const float DeerBodyHalfWidth = 0.72f;
+
+    public bool DeerclopsGrounded => _deerGrounded;
+    public int DeerclopsJumps { get; private set; }
+    public int DeerclopsTerrainCollisionHits { get; private set; }
+    public float DeerclopsLastGroundY => _deerGroundTopWorldY;
+    public float DeerclopsLastSpikeOriginY { get; private set; }
+    public int DeerclopsDustBurstsSpawned { get; private set; }
+    public int DeerclopsScreamCount { get; private set; }
+    public int DeerclopsRubbleSoundCount { get; private set; }
+    public int DeerclopsStepSoundCount { get; private set; }
+    public int DeerclopsIceSoundCount { get; private set; }
+    public int DeerclopsHitSoundCount { get; private set; }
+    public int DeerclopsDeathSoundCount { get; private set; }
+    public int DeerclopsShakeEvents { get; private set; }
+    public float DeerclopsShakeTrauma => _deerShakeTrauma;
+    public bool DeerclopsAuraVisible => _deerAuraMesh != null && _deerAuraMesh.Visible;
+    public string DeerclopsAuraSpriteName => "Extra_245";
+    public int DeerclopsAuraFrame { get; private set; }
+
+    /// <summary>Force the fade-charge value (0..30) for deterministic tests/showcases.</summary>
+    public void ForceDeerclopsFadeCharge(float value) => _deerFadeCharge = Mathf.Clamp(value, 0f, 30f);
+
+    private void SetupDeerclopsAura()
+    {
+        if (_deerAuraMesh != null || MainSprite == null) return;
+        float pixel = BossCatalog.TryGet(TypeId, out var def) ? def.PixelWorldSize : 0.023f;
+        _deerAuraMaterial = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(1f, 0.16f, 0.16f, 0f),
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            BillboardMode = BaseMaterial3D.BillboardModeEnum.FixedY,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            NoDepthTest = true,
+            RenderPriority = 2,
+            EmissionEnabled = true,
+            Emission = new Color(1f, 0.12f, 0.12f),
+            EmissionEnergyMultiplier = 0.8f,
+        };
+        _deerAuraMesh = new MeshInstance3D
+        {
+            Name = "DeerclopsEyeAura",
+            Mesh = new QuadMesh { Size = new Vector2(218f * pixel, 240f * pixel) },
+            MaterialOverride = _deerAuraMaterial,
+            Position = MainSprite.Position,
+            Visible = false,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        MainSprite.GetParent()?.AddChild(_deerAuraMesh);
+        DeerclopsAuraFrame = -1;
+    }
+
+    private ImageTexture? GetDeerclopsAuraTexture(int frame)
+    {
+        if (_deerAuraFrameCache.TryGetValue(frame, out var cached)) return cached;
+        var raw = LocalAssets.RawImage("Extra_245");
+        if (raw == null) return null;
+        int cellW = raw.GetWidth() / 5;
+        int cellH = raw.GetHeight() / 5;
+        if (cellW <= 0 || cellH <= 0) return null;
+        // NPC_668 / Extra_245 draw rectangles use 5 columns x 5 rows row-major indexing:
+        // rectangle = value.Frame(5, 5, frame / 5, frame % 5).
+        int col = frame / 5;
+        int row = frame % 5;
+        if (col < 0 || col >= 5 || row < 0 || row >= 5) return null;
+        var region = raw.GetRegion(new Rect2I(col * cellW, row * cellH, cellW, cellH));
+        var tex = ImageTexture.CreateFromImage(region);
+        _deerAuraFrameCache[frame] = tex;
+        return tex;
+    }
+
+    private void PlayDeerclopsScreamSfx()
+    {
+        SoundManager.Play($"deerclops_scream_{GD.RandRange(0, 2)}", -1f, 0.03f);
+        DeerclopsScreamCount++;
+    }
+
+    private void PlayDeerclopsRubbleSfx()
+    {
+        SoundManager.Play("deerclops_rubble_attack", -6f, 0.03f);
+        DeerclopsRubbleSoundCount++;
+    }
+
+    private void PlayDeerclopsStepSfx()
+    {
+        SoundManager.Play("deerclops_step", -14f, 0.04f);
+        DeerclopsStepSoundCount++;
+    }
+
+    private void PlayDeerclopsIceSfx()
+    {
+        SoundManager.Play($"deerclops_ice_attack_{GD.RandRange(0, 2)}", -14f, 0.03f);
+        DeerclopsIceSoundCount++;
+    }
+
+    private void PlayDeerclopsHitSfx()
+    {
+        SoundManager.Play($"deerclops_hit_{GD.RandRange(0, 2)}", -9f, 0.04f);
+        DeerclopsHitSoundCount++;
+    }
+
+    private void PlayDeerclopsDeathSfx()
+    {
+        SoundManager.Play("deerclops_death", 0f, 0.02f);
+        DeerclopsDeathSoundCount++;
+    }
+
+    private void SpawnDeerclopsDust(Vector3 worldPosition, int count, Color color,
+        float speed = 1.8f, float spread = 0.65f, float duration = 0.5f, float scale = 0.12f)
+    {
+        var main = MainScene;
+        if (main == null) return;
+        DeerclopsDustBurst.Spawn(main, worldPosition, count, color, speed, spread, duration, scale);
+        DeerclopsDustBurstsSpawned++;
+    }
+
+    private void AddDeerclopsShake(float amount)
+    {
+        if (TypeId != "Deerclops") return;
+        float clamped = Mathf.Clamp(amount, 0f, 1f);
+        if (clamped <= _deerShakeTrauma) return;
+        _deerShakeTrauma = clamped;
+        DeerclopsShakeEvents++;
+    }
+
+    private void UpdateDeerclopsShake(float dt)
+    {
+        if (TypeId != "Deerclops") return;
+        if (_deerShakeTrauma > 0f)
+        {
+            _deerShakeTrauma = Mathf.Max(0f, _deerShakeTrauma - dt * 2.4f);
+            var cam = GetViewport()?.GetCamera3D();
+            if (cam != null)
+            {
+                if (_deerShakeCamera != null && _deerShakeCamera != cam &&
+                    GodotObject.IsInstanceValid(_deerShakeCamera))
+                {
+                    _deerShakeCamera.HOffset = 0f;
+                    _deerShakeCamera.VOffset = 0f;
+                }
+                _deerShakeCamera = cam;
+                float s = _deerShakeTrauma * _deerShakeTrauma;
+                cam.HOffset = ((float)GD.RandRange(-1.0, 1.0)) * 0.18f * s;
+                cam.VOffset = ((float)GD.RandRange(-1.0, 1.0)) * 0.16f * s;
+            }
+        }
+        else
+        {
+            ResetDeerclopsShakeCamera();
+        }
+    }
+
+    private void ResetDeerclopsShakeCamera()
+    {
+        if (_deerShakeCamera != null && GodotObject.IsInstanceValid(_deerShakeCamera))
+        {
+            _deerShakeCamera.HOffset = 0f;
+            _deerShakeCamera.VOffset = 0f;
+        }
+        _deerShakeCamera = null;
+        _deerShakeTrauma = 0f;
+    }
+
+    private static float DeerclopsTerrainScale(VoxelTerrain terrain)
+    {
+        float scale = Mathf.Abs(terrain.GlobalTransform.Basis.Y.Y);
+        return scale > 0.001f ? scale : Constants.BlockSize;
+    }
+
+    private static bool DeerclopsCellIsSolidBlock(VoxelTool tool, Vector3I cell)
+    {
+        int model = (int)tool.GetVoxel(cell);
+        return model != 0 && Blocks.IsSolidModel(model);
+    }
+
+    private static float? DeerclopsFindGroundTopWorld(VoxelTerrain terrain, VoxelTool tool,
+        Vector3 worldPoint, float bottomWorldY, float maxDownBlocks = 95f)
+    {
+        Vector3 local = terrain.ToLocal(new Vector3(worldPoint.X, bottomWorldY, worldPoint.Z));
+        int cellX = Mathf.FloorToInt(local.X);
+        int cellZ = Mathf.FloorToInt(local.Z);
+        int startY = Mathf.FloorToInt(local.Y + 0.12f);
+        int minY = startY - Mathf.CeilToInt(maxDownBlocks);
+        for (int y = startY; y >= minY; y--)
+        {
+            if (!DeerclopsCellIsSolidBlock(tool, new Vector3I(cellX, y, cellZ))) continue;
+            Vector3 topLocal = new(local.X, y + 1f, local.Z);
+            return terrain.ToGlobal(topLocal).Y;
+        }
+        return null;
+    }
+
+    private bool DeerclopsBodyBlocked(VoxelTerrain terrain, VoxelTool tool, Vector3 center)
+    {
+        float scale = DeerclopsTerrainScale(terrain);
+        Vector3 local = terrain.ToLocal(center);
+        float halfLocal = DeerBodyHalfWidth / scale;
+        float bottomLocal = local.Y - _deerHalfHeight / scale;
+        float[] heights = [0.35f, 1.35f, 2.5f];
+        for (int xIndex = -1; xIndex <= 1; xIndex++)
+        {
+            for (int zIndex = -1; zIndex <= 1; zIndex++)
+            {
+                float sx = local.X + xIndex * halfLocal;
+                float sz = local.Z + zIndex * halfLocal;
+                int cx = Mathf.FloorToInt(sx);
+                int cz = Mathf.FloorToInt(sz);
+                foreach (float hWorld in heights)
+                {
+                    int cy = Mathf.FloorToInt(bottomLocal + hWorld / scale);
+                    if (DeerclopsCellIsSolidBlock(tool, new Vector3I(cx, cy, cz)))
+                        return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private float DeerclopsGroundCenterY()
+    {
+        var terrain = MainScene?.Terrain;
+        if (terrain != null)
+        {
+            using var tool = terrain.GetVoxelTool();
+            if (tool != null && DeerclopsFindGroundTopWorld(terrain, tool, GlobalPosition,
+                    GlobalPosition.Y - _deerHalfHeight + 2f, 95f) is { } ground)
+                return ground + _deerHalfHeight;
+        }
+        return GlobalPosition.Y;
+    }
 
     private bool DeerclopsExpertMode() =>
         (MainScene?.WorldDifficulty ?? "Classic") is "Expert" or "Master" or "Legendary";
@@ -2874,9 +3150,15 @@ public partial class Boss : Entity
     {
         _deerState = state;
         _deerStateTimer = 0f;
+        _deerStartShakeDone = false;
+        _deerSecondScreamDone = false;
+        _deerLateScreamDone = false;
+        _deerRubbleSoundDone = false;
+        _deerShadowHandsDone = false;
+        _deerTeleportedDone = false;
         if (state is 2 or 3 or 5 or 6 or 7 or 8)
             _deerCloseSpikeCount = 0;
-        if (state is 1 or 4)
+        if (state is 1 or 2 or 4)
         {
             _deerFacing = FlatTowardPlayer();
             _deerFacing.Y = 0f;
@@ -2890,6 +3172,8 @@ public partial class Boss : Entity
             LastDeerclopsAttack = attackName;
             DeerclopsAttackCount++;
         }
+        if (state is 1 or 2 or 4)
+            PlayDeerclopsScreamSfx();
     }
 
     /// <summary>Force a Deerclops AI_123 state (tests/showcase).</summary>
@@ -2948,11 +3232,38 @@ public partial class Boss : Entity
         Vector3 dir = direction; dir.Y = 0f;
         if (dir.LengthSquared() < 0.0001f) dir = Vector3.Right;
         dir = dir.Normalized();
-        Vector3 origin = explicitOrigin ?? (basePos + dir * distance);
-        origin.Y = (Player?.GlobalPosition.Y ?? GlobalPosition.Y) + 0.04f;
+        Vector3 targetXZ = basePos + dir * distance;
+        Vector3 origin = explicitOrigin ?? targetXZ;
+        if (!explicitOrigin.HasValue)
+        {
+            // Vanilla FindBestY: scan the column at the target X for the walkable surface
+            // near the encounter ground plane instead of using the boss/player flat Y.
+            float fallbackGround = basePos.Y - _deerHalfHeight;
+            float groundY = fallbackGround;
+            var terrain = MainScene?.Terrain;
+            if (terrain != null)
+            {
+                using var tool = terrain.GetVoxelTool();
+                if (tool != null && DeerclopsFindGroundTopWorld(terrain, tool, targetXZ,
+                        fallbackGround + 3f, 95f) is { } ground)
+                    groundY = ground;
+            }
+            origin = new Vector3(targetXZ.X, groundY + 0.08f, targetXZ.Z);
+        }
+        DeerclopsLastSpikeOriginY = origin.Y;
         var projectile = SpawnDeerclopsProjectile("IceSpike", origin, DeerclopsHazardDamage(13), 0.45f, 20f / 60f,
             "Projectile_961", 1, p => p.Velocity = Vector3.Zero);
-        if (projectile != null) DeerclopsSpikesSpawned++;
+        if (projectile != null)
+        {
+            DeerclopsSpikesSpawned++;
+            SpawnDeerclopsDust(origin + Vector3.Up * 0.1f, 2, new Color(0.72f, 0.90f, 1f),
+                1.3f, 0.4f, 0.32f, 0.075f);
+            if (_deerIceSoundCooldown <= 0f)
+            {
+                PlayDeerclopsIceSfx();
+                _deerIceSoundCooldown = 0.06f;
+            }
+        }
     }
 
     private void SpawnDeerclopsChunk(int offset)
@@ -2961,8 +3272,40 @@ public partial class Boss : Entity
         flat.Y = 0f;
         if (flat.LengthSquared() < 0.0001f) flat = FlatTowardPlayer();
         flat = flat.Normalized();
-        Vector3 basePos = new(GlobalPosition.X, (Player?.GlobalPosition.Y ?? GlobalPosition.Y) + 0.30f, GlobalPosition.Z);
-        Vector3 origin = basePos + flat * ((3 + offset) * 0.5f);
+        Vector3 origin = Vector3.Zero;
+        bool foundGround = false;
+        var terrain = MainScene?.Terrain;
+        if (terrain != null)
+        {
+            using var tool = terrain.GetVoxelTool();
+            if (tool != null)
+            {
+                // Vanilla ShootRubbleUp: source = boss.Top tile, X += direction*3, Y -= 10;
+                // scan downward 35 rows for the first solid tile in each column (whichOne = offset).
+                float scale = DeerclopsTerrainScale(terrain);
+                Vector3 bossLocal = terrain.ToLocal(GlobalPosition);
+                Vector3 probeWorld = GlobalPosition + flat * ((3 + offset) * Constants.BlockSize);
+                Vector3 probeLocal = terrain.ToLocal(probeWorld);
+                int cellX = Mathf.FloorToInt(probeLocal.X);
+                int cellZ = Mathf.FloorToInt(probeLocal.Z);
+                int topCellY = Mathf.FloorToInt(bossLocal.Y + _deerHalfHeight / scale);
+                int startY = topCellY - 10;
+                for (int i = 0; i < 35; i++)
+                {
+                    int cellY = startY + i;
+                    if (!DeerclopsCellIsSolidBlock(tool, new Vector3I(cellX, cellY, cellZ))) continue;
+                    Vector3 topWorld = terrain.ToGlobal(new Vector3(cellX + 0.5f, cellY + 1f, cellZ + 0.5f));
+                    origin = topWorld + Vector3.Up * 0.05f;
+                    foundGround = true;
+                    break;
+                }
+            }
+        }
+        if (!foundGround)
+        {
+            Vector3 fallbackBase = new(GlobalPosition.X, GlobalPosition.Y - _deerHalfHeight + 0.30f, GlobalPosition.Z);
+            origin = fallbackBase + flat * ((3 + offset) * 0.5f);
+        }
         // Vanilla: (0,-1).RotatedBy(whichOne * direction * 0.7 * PI/4 / 20).
         float angle = offset * 0.7f * Mathf.Pi / 4f / 20f;
         Vector3 direction = (Vector3.Up * Mathf.Cos(angle) + flat * Mathf.Sin(angle)).Normalized();
@@ -2973,7 +3316,11 @@ public partial class Boss : Entity
                 p.Velocity = direction * speed;
                 p.Gravity = 0.15f * 60f * 60f * DeerPixelMeters; // 0.15 px/tick^2
             });
-        if (projectile != null) DeerclopsChunksSpawned++;
+        if (projectile != null)
+        {
+            DeerclopsChunksSpawned++;
+            SpawnDeerclopsDust(origin, 2, new Color(0.88f, 0.95f, 1f), 1.5f, 0.45f, 0.36f, 0.085f);
+        }
     }
 
     private void SpawnDeerclopsShadowHand(int slot = -1)
@@ -2999,10 +3346,9 @@ public partial class Boss : Entity
         if (projectile != null) DeerclopsShadowHandsSpawned++;
     }
 
-    private void DeerclopsMoveToward(float dt, bool haltMovement, bool goHome)
+    private void DeerclopsMoveToward(VoxelTool tool, VoxelTerrain terrain, float dt, bool haltMovement, bool goHome)
     {
         if (Player == null) return;
-        float groundY = DeerclopsGroundCenterY();
         float hpFrac = Health != null && Health.MaxHealth > 0
             ? (float)Health.CurrentHealth / Health.MaxHealth
             : 1f;
@@ -3026,26 +3372,92 @@ public partial class Boss : Entity
             Vector3 desired = delta / distance * speed;
             horizontal = horizontal.Lerp(desired, 1f - Mathf.Pow(0.75f, Mathf.Clamp(ticks, 0f, 4f)));
         }
-        _deerVelocity.X = horizontal.X;
-        _deerVelocity.Z = horizontal.Z;
-        if (GlobalPosition.Y > groundY + 0.02f)
+        Vector3 pos = GlobalPosition;
+        bool blocked = false;
+        if (Mathf.Abs(horizontal.X) > 0.001f)
         {
-            // Falling back onto the pseudo-ground after spawn / knock-up.
-            _deerVelocity.Y -= 0.4f * 60f * 60f * DeerPixelMeters * dt;
-            GlobalPosition += new Vector3(horizontal.X * dt, _deerVelocity.Y * dt, horizontal.Z * dt);
-            if (GlobalPosition.Y < groundY)
+            Vector3 cand = pos + new Vector3(horizontal.X * dt, 0f, 0f);
+            if (DeerclopsBodyBlocked(terrain, tool, cand))
             {
-                GlobalPosition = new Vector3(GlobalPosition.X, groundY, GlobalPosition.Z);
-                _deerVelocity.Y = 0f;
-                _deerHorizontal = new Vector2(horizontal.X, horizontal.Z);
+                blocked = true;
+                horizontal.X = 0f;
+                DeerclopsTerrainCollisionHits++;
+            }
+            else pos = cand;
+        }
+        if (Mathf.Abs(horizontal.Z) > 0.001f)
+        {
+            Vector3 cand = pos + new Vector3(0f, 0f, horizontal.Z * dt);
+            if (DeerclopsBodyBlocked(terrain, tool, cand))
+            {
+                blocked = true;
+                horizontal.Z = 0f;
+                DeerclopsTerrainCollisionHits++;
+            }
+            else pos = cand;
+        }
+        bool wasGroundedBefore = _deerGrounded;
+        float vertical = _deerVelocity.Y;
+        if (blocked && wasGroundedBefore && vertical <= 21.0f)
+        {
+            // Real terrain jump: when the boss's voxel body is blocked by a hill/block step,
+            // launch upward toward vanilla's -8 px/tick lift (scaled for 3D mass).
+            vertical = DeerJumpSpeed;
+            DeerclopsJumps++;
+            wasGroundedBefore = false;
+            SpawnDeerclopsDust(new Vector3(pos.X, pos.Y - _deerHalfHeight + 0.15f, pos.Z), 5,
+                new Color(0.90f, 0.96f, 1f), 1.7f, 0.65f, 0.42f, 0.10f);
+        }
+        bool groundedNow = false;
+        float bottomBefore = pos.Y - _deerHalfHeight;
+        float? ground = DeerclopsFindGroundTopWorld(terrain, tool, pos, bottomBefore, 95f);
+        if (vertical <= 0f)
+        {
+            if (ground.HasValue && wasGroundedBefore && bottomBefore <= ground.Value + 0.12f &&
+                bottomBefore >= ground.Value - 0.35f)
+            {
+                pos.Y = ground.Value + _deerHalfHeight;
+                vertical = 0f;
+                groundedNow = true;
+                _deerGroundTopWorldY = ground.Value;
+            }
+            else
+            {
+                vertical = Mathf.Max(-DeerMaxFallSpeed, vertical - DeerGravity * dt);
+                float nextBottom = pos.Y - _deerHalfHeight + vertical * dt;
+                if (ground.HasValue && vertical < 0f && nextBottom <= ground.Value)
+                {
+                    pos.Y = ground.Value + _deerHalfHeight;
+                    vertical = 0f;
+                    groundedNow = true;
+                    _deerGroundTopWorldY = ground.Value;
+                }
+                else
+                {
+                    pos.Y += vertical * dt;
+                    if (ground.HasValue) _deerGroundTopWorldY = ground.Value;
+                }
             }
         }
         else
         {
-            GlobalPosition = new Vector3(GlobalPosition.X + horizontal.X * dt, groundY, GlobalPosition.Z + horizontal.Z * dt);
-            _deerVelocity.Y = 0f;
-            _deerHorizontal = new Vector2(horizontal.X, horizontal.Z);
+            vertical = Mathf.Max(-DeerMaxFallSpeed, vertical - DeerGravity * dt);
+            pos.Y += vertical * dt;
+            if (ground.HasValue) _deerGroundTopWorldY = ground.Value;
         }
+        bool wasGrounded = wasGroundedBefore;
+        _deerGrounded = groundedNow;
+        if (groundedNow && !wasGrounded && _deerAirTime > 0.12f)
+        {
+            SpawnDeerclopsDust(new Vector3(pos.X, _deerGroundTopWorldY + 0.12f, pos.Z), 6,
+                new Color(0.90f, 0.96f, 1f), 2.0f, 0.8f, 0.45f, 0.11f);
+            AddDeerclopsShake(0.35f);
+            PlayDeerclopsStepSfx();
+        }
+        _deerAirTime = groundedNow ? 0f : _deerAirTime + dt;
+        GlobalPosition = pos;
+        _deerVelocity = new Vector3(horizontal.X, vertical, horizontal.Z);
+        _deerHorizontal = new Vector2(horizontal.X, horizontal.Z);
     }
 
     private Vector2 _deerHorizontal;
@@ -3057,10 +3469,11 @@ public partial class Boss : Entity
         if (Player == null || !GodotObject.IsInstanceValid(Player)) return;
         if (!_deerHomeSet)
         {
-            _deerHome = new Vector3(GlobalPosition.X, DeerclopsGroundCenterY(), GlobalPosition.Z);
+            _deerHome = GlobalPosition;
             _deerHomeSet = true;
         }
         _deerTimeLeftTicks = Mathf.Max(0f, _deerTimeLeftTicks - dt * 60f);
+        _deerIceSoundCooldown = Mathf.Max(0f, _deerIceSoundCooldown - dt);
         float ticks = dt * 60f;
 
         float hpFrac = Health != null && Health.MaxHealth > 0
@@ -3103,8 +3516,7 @@ public partial class Boss : Entity
                     EnterDeerState(6, "GoHome");
                     break;
                 }
-                float groundY = DeerclopsGroundCenterY();
-                bool grounded = GlobalPosition.Y <= groundY + 0.05f;
+                bool grounded = _deerGrounded;
                 float hdist = new Vector2(Player.GlobalPosition.X - GlobalPosition.X,
                     Player.GlobalPosition.Z - GlobalPosition.Z).Length();
                 float vdiff = Mathf.Abs(playerCenter.Y - GlobalPosition.Y);
@@ -3145,6 +3557,11 @@ public partial class Boss : Entity
                 haltMovement = true;
                 // Vanilla MakeSpikesForward: starts at tick 36, 4 spikes per 4 ticks,
                 // xOffset 0..19 placed 3 tiles in front of the boss.
+                if (tick >= 36 && !_deerStartShakeDone)
+                {
+                    _deerStartShakeDone = true;
+                    AddDeerclopsShake(0.65f);
+                }
                 if (tick >= 36 && tick < 80 && (tick - 36) % 4 == 0)
                 {
                     int groupStart = (tick - 36) / 4 * 4;
@@ -3158,7 +3575,19 @@ public partial class Boss : Entity
             case 2:
             {
                 haltMovement = true;
-                // Vanilla ShootRubbleUp: 20 chunks, one per tick from tick 32..51.
+                // Vanilla ShootRubbleUp: 20 chunks, one per tick from tick 32..51;
+                // screams at tick 0 and tick 12, rubble sound + downward camera punch at tick 32.
+                if (tick >= 12 && !_deerSecondScreamDone)
+                {
+                    _deerSecondScreamDone = true;
+                    PlayDeerclopsScreamSfx();
+                }
+                if (tick >= 32 && !_deerRubbleSoundDone)
+                {
+                    _deerRubbleSoundDone = true;
+                    PlayDeerclopsRubbleSfx();
+                    AddDeerclopsShake(0.8f);
+                }
                 if (tick >= 32 && tick < 52)
                     SpawnDeerclopsChunk(tick - 32);
                 if (tick >= 60)
@@ -3168,13 +3597,21 @@ public partial class Boss : Entity
             case 3:
             {
                 haltMovement = true;
-                // Vanilla: ticks 28..60 step 4 apply Slow (buff 32) for 720 ticks (12 s) within 800 px.
-                if (tick >= 28 && tick <= 60 && tick % 4 == 0 &&
-                    GlobalPosition.DistanceTo(playerCenter) < 800f * DeerPixelMeters &&
-                    !Player.HasBuff("Slow"))
+                if (tick >= 30 && !_deerLateScreamDone)
                 {
-                    Player.ApplyBuff("Slow", 12f);
-                    DeerclopsSlowApplications++;
+                    _deerLateScreamDone = true;
+                    PlayDeerclopsScreamSfx();
+                }
+                // Vanilla: ticks 28..60 step 4 apply Slow (buff 32) for 720 ticks (12 s) within 800 px.
+                if (tick >= 28 && tick <= 60 && tick % 4 == 0)
+                {
+                    AddDeerclopsShake(0.5f);
+                    if (GlobalPosition.DistanceTo(playerCenter) < 800f * DeerPixelMeters &&
+                        !Player.HasBuff("Slow"))
+                    {
+                        Player.ApplyBuff("Slow", 12f);
+                        DeerclopsSlowApplications++;
+                    }
                 }
                 if (tick >= 60)
                     EnterDeerState(0);
@@ -3184,6 +3621,11 @@ public partial class Boss : Entity
             {
                 haltMovement = true;
                 // Vanilla MakeSpikesBothSides: from tick 56, pairs of xOffset 0..14 on each side.
+                if (tick >= 56 && !_deerStartShakeDone)
+                {
+                    _deerStartShakeDone = true;
+                    AddDeerclopsShake(0.65f);
+                }
                 if (tick >= 56)
                 {
                     int num4 = tick - 56;
@@ -3203,8 +3645,16 @@ public partial class Boss : Entity
             case 5:
             {
                 haltMovement = true;
-                if (tick == 30)
+                if (tick >= 30 && !_deerLateScreamDone)
                 {
+                    _deerLateScreamDone = true;
+                    PlayDeerclopsScreamSfx();
+                }
+                if (tick >= 28 && tick <= 60 && tick % 4 == 0)
+                    AddDeerclopsShake(0.45f);
+                if (tick >= 30 && !_deerShadowHandsDone)
+                {
+                    _deerShadowHandsDone = true;
                     for (int i = 0; i < 6; i++)
                         SpawnDeerclopsShadowHand(i);
                 }
@@ -3241,11 +3691,29 @@ public partial class Boss : Entity
             case 7:
             {
                 haltMovement = true;
-                if (tick == 40)
+                if (tick >= 30 && !_deerLateScreamDone)
                 {
-                    GlobalPosition = new Vector3(_deerHome.X, DeerclopsGroundCenterY(), _deerHome.Z);
+                    _deerLateScreamDone = true;
+                    PlayDeerclopsScreamSfx();
+                }
+                if (tick >= 28 && tick <= 60 && tick % 4 == 0)
+                    AddDeerclopsShake(0.45f);
+                if (tick >= 40 && !_deerTeleportedDone)
+                {
+                    _deerTeleportedDone = true;
+                    float centerY = _deerHome.Y;
+                    var terrain = MainScene?.Terrain;
+                    if (terrain != null)
+                    {
+                        using var tool = terrain.GetVoxelTool();
+                        if (tool != null && DeerclopsFindGroundTopWorld(terrain, tool, _deerHome,
+                                _deerHome.Y - _deerHalfHeight + 2f, 95f) is { } ground)
+                            centerY = ground + _deerHalfHeight;
+                    }
+                    GlobalPosition = new Vector3(_deerHome.X, centerY, _deerHome.Z);
                     _deerVelocity = Vector3.Zero;
                     _deerHorizontal = Vector2.Zero;
+                    _deerGrounded = true;
                     DeerclopsTeleports++;
                 }
                 if (tick >= 60)
@@ -3260,6 +3728,8 @@ public partial class Boss : Entity
                     MainSprite.Scale = Vector3.One * Mathf.Lerp(1f, 0.05f, progress);
                 if (tick >= 40)
                 {
+                    SpawnDeerclopsDust(GlobalPosition, 8, new Color(0.9f, 0.96f, 1f),
+                        2.0f, 0.8f, 0.5f, 0.13f);
                     // Vanilla state 8 despawns without death drops or a boss-defeat flag.
                     QueueFree();
                     return;
@@ -3269,7 +3739,15 @@ public partial class Boss : Entity
         }
 
         if (!IsQueuedForDeletion() && _deerState != 8)
-            DeerclopsMoveToward(dt, haltMovement, goHome);
+        {
+            var terrain = MainScene?.Terrain;
+            if (terrain != null)
+            {
+                using var tool = terrain.GetVoxelTool();
+                if (tool != null)
+                    DeerclopsMoveToward(tool, terrain, dt, haltMovement, goHome);
+            }
+        }
         if (IsQueuedForDeletion()) return;
         DamageImmune = immune;
         Velocity = Vector3.Zero;
@@ -3299,7 +3777,7 @@ public partial class Boss : Entity
                 break;
             default:
                 float speed = _deerHorizontal.Length();
-                if (GlobalPosition.Y > DeerclopsGroundCenterY() + 0.05f || _deerVelocity.Y > 0.5f)
+                if (!_deerGrounded || _deerVelocity.Y > 0.5f)
                 {
                     _deerWalkCounter = 0f;
                     frame = 1;
@@ -3321,8 +3799,34 @@ public partial class Boss : Entity
         }
         if (frame != _deerLastFrame)
         {
+            int previousFrame = _deerLastFrame;
             _deerLastFrame = frame;
             MainSprite.ShowFrame(frame);
+            if ((frame == 4 || frame == 9) && previousFrame != frame)
+            {
+                PlayDeerclopsStepSfx();
+                SpawnDeerclopsDust(new Vector3(GlobalPosition.X, GlobalPosition.Y - _deerHalfHeight + 0.12f,
+                    GlobalPosition.Z), 3, new Color(0.90f, 0.96f, 1f), 1.5f, 0.55f, 0.4f, 0.095f);
+            }
+        }
+        if (_deerAuraMesh != null)
+        {
+            bool showAura = _deerFadeCharge > 0.01f && _deerState != 8;
+            _deerAuraMesh.Visible = showAura;
+            if (showAura)
+            {
+                if (DeerclopsAuraFrame != frame)
+                {
+                    DeerclopsAuraFrame = frame;
+                    if (_deerAuraMaterial != null && GetDeerclopsAuraTexture(frame) is { } tex)
+                        _deerAuraMaterial.AlbedoTexture = tex;
+                }
+                if (_deerAuraMaterial != null)
+                {
+                    float remap = Mathf.Clamp(_deerFadeCharge / 20f, 0f, 1f);
+                    _deerAuraMaterial.AlbedoColor = new Color(1f, 0.16f, 0.16f, 0.65f * remap);
+                }
+            }
         }
     }
 

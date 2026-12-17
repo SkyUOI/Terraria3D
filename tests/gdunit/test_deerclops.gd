@@ -192,15 +192,8 @@ func test_deerclops_stats_sprite_items_and_localization() -> void:
 		assert_str(player.GetEquippedArmorId(0)).is_equal(piece)
 		assert_int(player.EffectiveDefense).is_equal(base_def)
 
-	# Radio Thing equips as accessory and toggles the sepia viewport filter.
-	await get_tree().physics_frame
+	# Radio Thing is a placeable TileID 733 monolith (covered in its own test case).
 	assert_bool(player.SpecialEquip.RadioThingEffectActive).is_false()
-	player.GiveItem("DontStarveShaderItem", 1)
-	assert_bool(player.EquipAccessory("DontStarveShaderItem")).is_true()
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	assert_bool(player.SpecialEquip.RadioThingEffectActive).override_failure_message(
-		"Radio Thing did not enable its screen filter").is_true()
 
 	# Frozen buff (47) immobilizes by reducing effective speed to zero.
 	var base_speed: float = float(player.EffectiveSpeed)
@@ -494,6 +487,235 @@ func test_deerclops_drops_and_treasure_bag() -> void:
 	await Helper.dispose_world(self, world)
 
 
+func test_deerclops_terrain_collision_jump_audio_aura_and_grounded_spikes() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	await _clear_boss_stuff()
+	var boss = await _spawn_boss(world, player, Vector3(5.5, 2.8, 0.0))
+	assert_object(boss).override_failure_message("Deerclops did not spawn for terrain test").is_not_null()
+	if boss == null:
+		await Helper.dispose_world(self, world)
+		return
+	var deadline: int = Engine.get_physics_frames() + 160
+	while Engine.get_physics_frames() < deadline and not bool(boss.DeerclopsGrounded):
+		await get_tree().physics_frame
+	assert_bool(bool(boss.DeerclopsGrounded)).override_failure_message(
+		"Deerclops should land on real voxel terrain").is_true()
+	var ground_y: float = float(boss.DeerclopsLastGroundY)
+	var center_diff: float = absf(boss.global_position.y - (ground_y + float(boss.DeerclopsHalfHeight)))
+	assert_bool(center_diff < 0.25).override_failure_message(
+		"Deerclops center should rest half-height above voxel ground (diff=%.2f)" % center_diff).is_true()
+
+	# Place a 2-block tall wall in front of the boss (toward the player): it must collide and jump.
+	var terrain = world.Terrain
+	var tool = terrain.get_voxel_tool()
+	var stone: int = int(world.GetBlockModel("Stone"))
+	var boss_local: Vector3 = terrain.to_local(boss.global_position)
+	var bx: int = int(floor(boss_local.x))
+	var bz: int = int(floor(boss_local.z))
+	var ground_cell_y: int = int(floor(boss_local.y - float(boss.DeerclopsHalfHeight) / 0.5 - 0.01))
+	for dz in range(-1, 2):
+		tool.set_voxel(Vector3i(bx - 2, ground_cell_y + 1, bz + dz), stone)
+		tool.set_voxel(Vector3i(bx - 2, ground_cell_y + 2, bz + dz), stone)
+	deadline = Engine.get_physics_frames() + 200
+	while Engine.get_physics_frames() < deadline and (int(boss.DeerclopsTerrainCollisionHits) < 1 or int(boss.DeerclopsJumps) < 1):
+		await get_tree().physics_frame
+	assert_bool(int(boss.DeerclopsTerrainCollisionHits) >= 1).override_failure_message(
+		"Deerclops did not collide with the placed voxel wall").is_true()
+	assert_bool(int(boss.DeerclopsJumps) >= 1).override_failure_message(
+		"Deerclops did not jump when blocked by terrain").is_true()
+	await _clear_boss_stuff()
+
+	# Ground-scanned ForwardSpikes, dust, audio, screen shake, and Extra_245 fade aura.
+	player.RemoveBuff("Frozen")
+	boss = await _spawn_boss(world, player, Vector3(2.8, 2.8, -0.5))
+	assert_object(boss).is_not_null()
+	if boss == null:
+		await Helper.dispose_world(self, world)
+		return
+	boss.ForceDeerclopsFadeCharge(20.0)
+	boss.ForceDeerclopsAttack("ForwardSpikes")
+	await get_tree().physics_frame
+	assert_bool(bool(boss.DeerclopsAuraVisible)).override_failure_message(
+		"Extra_245 aura should be visible while Deerclops fade charge > 0").is_true()
+	assert_str(str(boss.DeerclopsAuraSpriteName)).is_equal("Extra_245")
+	assert_bool(int(boss.DeerclopsAuraFrame) >= 0 and int(boss.DeerclopsAuraFrame) < 25).is_true()
+
+	# Raise a 2-block pillar on the spike path so the terrain scan places a spike on top of it.
+	var flat := Vector3(player.global_position.x - boss.global_position.x, 0.0,
+		player.global_position.z - boss.global_position.z)
+	if flat.length() < 0.01:
+		flat = Vector3.RIGHT
+	flat = flat.normalized()
+	var pillar_world: Vector3 = boss.global_position + flat * 5.0
+	var pillar_local: Vector3 = terrain.to_local(pillar_world)
+	var pillar_x: int = int(floor(pillar_local.x))
+	var pillar_z: int = int(floor(pillar_local.z))
+	var boss_ground_cell: int = int(round(ground_y / 0.5)) - 1
+	tool.set_voxel(Vector3i(pillar_x, boss_ground_cell + 1, pillar_z), stone)
+	tool.set_voxel(Vector3i(pillar_x, boss_ground_cell + 2, pillar_z), stone)
+	var expected_pillar_y: float = terrain.to_global(Vector3(pillar_x + 0.5, boss_ground_cell + 3, pillar_z + 0.5)).y + 0.08
+	deadline = Engine.get_physics_frames() + 80
+	while Engine.get_physics_frames() < deadline and int(boss.DeerclopsSpikesSpawned) < 20:
+		await get_tree().physics_frame
+	assert_int(boss.DeerclopsSpikesSpawned).override_failure_message(
+		"ForwardSpikes should spawn 20 terrain-grounded spikes").is_equal(20)
+	var saw_pillar_spike := false
+	for p in get_tree().get_nodes_in_group("boss_projectile"):
+		if is_instance_valid(p) and str(p.Kind) == "IceSpike":
+			var local_p: Vector3 = terrain.to_local(p.global_position)
+			var expected_p: Vector3 = Vector3(pillar_x + 0.5, boss_ground_cell + 3, pillar_z + 0.5)
+			if Vector2(local_p.x - expected_p.x, local_p.z - expected_p.z).length() < 1.1:
+				saw_pillar_spike = true
+				assert_bool(absf(p.global_position.y - expected_pillar_y) < 0.35).override_failure_message(
+					"Spike on raised pillar should scan terrain top (got %.2f expected %.2f)" % [p.global_position.y, expected_pillar_y]).is_true()
+				break
+	assert_bool(saw_pillar_spike).override_failure_message(
+		"ForwardSpikes did not ground-scan the raised voxel pillar").is_true()
+	assert_bool(int(boss.DeerclopsScreamCount) > 0).is_true()
+	assert_bool(int(boss.DeerclopsIceSoundCount) > 0).is_true()
+	assert_bool(int(boss.DeerclopsDustBurstsSpawned) > 0).is_true()
+	assert_bool(int(boss.DeerclopsShakeEvents) > 0).is_true()
+	boss.ForceDeerclopsFadeCharge(0.0)
+	await get_tree().physics_frame
+	assert_bool(bool(boss.DeerclopsAuraVisible)).is_false()
+	boss.TakeDamage(13, Vector3.ZERO, 0.0, 0)
+	assert_bool(int(boss.DeerclopsHitSoundCount) > 0).override_failure_message(
+		"Deerclops hit should play the vanilla deerclops_hit sound").is_true()
+	boss.Health.Kill()
+	assert_bool(int(boss.DeerclopsDeathSoundCount) > 0).override_failure_message(
+		"Deerclops death should play the vanilla deerclops_death sound").is_true()
+	await Helper.dispose_world(self, world)
+
+
+func test_deerclops_pets_and_eyebrella_effects() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	await _clear_boss_stuff()
+
+	# Eye Bone -> Chester pet (Projectile_960 20-frame sheet) with open/close interaction.
+	player.ClearMainInventory()
+	player.GiveItem("ChesterPetItem", 1)
+	for _i in range(4):
+		await get_tree().physics_frame
+	assert_bool(player.SpecialEquip.ChesterPetVisible).override_failure_message(
+		"Eye Bone should show the Chester pet").is_true()
+	assert_str(str(player.SpecialEquip.ChesterPetSpriteName)).is_equal("Projectile_960")
+	assert_int(int(player.SpecialEquip.ChesterPetFrameCount)).is_equal(20)
+	assert_bool(player.SpecialEquip.IsPlayerNearChester(5.0)).is_true()
+	assert_bool(player.SpecialEquip.ToggleChesterOpen()).override_failure_message(
+		"Chester should open when interacted with").is_true()
+	assert_bool(bool(player.SpecialEquip.IsChesterOpen)).is_true()
+	for _i in range(16):
+		await get_tree().physics_frame
+	var chester_frame: int = int(player.SpecialEquip.ChesterCurrentFrame)
+	assert_bool(chester_frame >= 13 and chester_frame <= 18).override_failure_message(
+		"Open Chester animation should use vanilla frames 13..18 (got %d)" % chester_frame).is_true()
+	assert_int(int(player.SpecialEquip.ChesterOpenCount)).is_equal(1)
+	assert_bool(player.SpecialEquip.ToggleChesterOpen()).is_false()
+	assert_bool(bool(player.SpecialEquip.IsChesterOpen)).is_false()
+	for _i in range(14):
+		await get_tree().physics_frame
+	assert_int(int(player.SpecialEquip.ChesterCloseCount)).is_equal(1)
+	player.ClearMainInventory()
+	for _i in range(3):
+		await get_tree().physics_frame
+	assert_bool(player.SpecialEquip.ChesterPetVisible).is_false()
+
+	# Deerclops pet item -> Projectile_958, hovering frames 13..16.
+	player.ClearMainInventory()
+	player.GiveItem("DeerclopsPetItem", 1)
+	for _i in range(4):
+		await get_tree().physics_frame
+	assert_bool(player.SpecialEquip.DeerclopsPetVisible).override_failure_message(
+		"Deerclops pet item should show its pet entity").is_true()
+	assert_str(str(player.SpecialEquip.DeerclopsPetSpriteName)).is_equal("Projectile_958")
+	assert_int(int(player.SpecialEquip.DeerclopsPetFrameCount)).is_equal(17)
+	var pet_frame: int = int(player.SpecialEquip.DeerclopsPetFrame)
+	assert_bool(pet_frame >= 13 and pet_frame <= 16).override_failure_message(
+		"Deerclops pet hover should use vanilla frames 13..16 (got %d)" % pet_frame).is_true()
+	var pet_node = player.SpecialEquip.get_node_or_null("DeerclopsPet")
+	assert_object(pet_node).is_not_null()
+	if pet_node != null:
+		assert_bool(pet_node.global_position.distance_to(player.global_position) < 3.5).override_failure_message(
+			"Deerclops pet should follow the player").is_true()
+	player.ClearMainInventory()
+	for _i in range(3):
+		await get_tree().physics_frame
+	assert_bool(player.SpecialEquip.DeerclopsPetVisible).is_false()
+
+	# Eyebrella head armor -> 3-layer Projectile_238 cloud + forced local rain streaks.
+	player.ClearMainInventory()
+	player.GiveItem("Eyebrella", 1)
+	assert_bool(player.EquipSelectedArmor("Eyebrella")).is_true()
+	for _i in range(45):
+		await get_tree().physics_frame
+	assert_bool(player.SpecialEquip.EyebrellaCloudVisible).override_failure_message(
+		"Eyebrella should show the vanilla rain cloud").is_true()
+	assert_str(str(player.SpecialEquip.EyebrellaCloudSpriteName)).is_equal("Projectile_238")
+	assert_int(int(player.SpecialEquip.EyebrellaCloudLayerCount)).is_equal(3)
+	assert_bool(bool(player.SpecialEquip.EyebrellaSkyClear)).is_true()
+	assert_bool(player.SpecialEquip.EyebrellaRainActive).override_failure_message(
+		"Eyebrella should spawn local rain streaks under open sky").is_true()
+	assert_bool(int(player.SpecialEquip.EyebrellaRainDropCount) > 0).is_true()
+	assert_bool(int(player.SpecialEquip.EyebrellaRainParticlesSpawned) > 0).is_true()
+	player.GiveItem("DizzyHat", 1)
+	assert_bool(player.EquipSelectedArmor("DizzyHat")).is_true()
+	for _i in range(4):
+		await get_tree().physics_frame
+	assert_bool(player.SpecialEquip.EyebrellaCloudVisible).is_false()
+	assert_bool(player.SpecialEquip.EyebrellaRainActive).is_false()
+	await Helper.dispose_world(self, world)
+
+
+func test_radio_thing_monolith_placement_and_shader() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	await _clear_boss_stuff()
+	var terrain = world.Terrain
+	var tool = terrain.get_voxel_tool()
+	var player_local: Vector3 = terrain.to_local(player.global_position)
+	var center := Vector3i(player_local.floor())
+	var cell := center + Vector3i(3, 0, 0)
+	tool.set_voxel(cell, 0)
+	player.ClearMainInventory()
+	player.GiveItem("DontStarveShaderItem", 1)
+	assert_bool(player.SelectItemById("DontStarveShaderItem")).is_true()
+	assert_bool(player.PlaceSelectedBlockAt(cell)).override_failure_message(
+		"Radio Thing should place as a TileID 733 monolith block").is_true()
+	assert_int(player.CountInventoryItem("DontStarveShaderItem")).is_equal(0)
+	assert_bool(player.SpecialEquip.RadioThingEffectActive).is_false()
+	player.SpecialEquip.RefreshRadioThingMonolithsNow()
+	for _i in range(3):
+		await get_tree().physics_frame
+	assert_int(int(player.SpecialEquip.RadioThingMonolithCount)).override_failure_message(
+		"Placed Radio Thing should create a monolith view").is_equal(1)
+	assert_bool(player.SpecialEquip.RadioThingEffectActive).override_failure_message(
+		"Placed Radio Thing monolith should activate the sepia shader").is_true()
+	assert_str(str(player.SpecialEquip.RadioThingMonolithTextureName)).is_equal("Tiles_733")
+	assert_str(str(player.SpecialEquip.RadioThingShaderResourceName)).is_equal("RadioThingSepiaShader")
+	assert_bool(float(player.SpecialEquip.RadioThingShaderProgress) > 0.0).is_true()
+	assert_bool(bool(player.SpecialEquip.ToggleNearbyRadioThingMonolith())).is_true()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	assert_bool(player.SpecialEquip.RadioThingEffectActive).override_failure_message(
+		"Inactive monolith toggle should disable the sepia shader").is_false()
+	assert_bool(bool(player.SpecialEquip.ToggleNearbyRadioThingMonolith())).is_true()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	assert_bool(player.SpecialEquip.RadioThingEffectActive).is_true()
+	tool.set_voxel(cell, 0)
+	player.SpecialEquip.RefreshRadioThingMonolithsNow()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	assert_int(int(player.SpecialEquip.RadioThingMonolithCount)).is_equal(0)
+	assert_bool(player.SpecialEquip.RadioThingEffectActive).is_false()
+	await Helper.dispose_world(self, world)
+
+
 func test_deerclops_drop_items_behaviors() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
@@ -544,6 +766,34 @@ func test_deerclops_drop_items_behaviors() -> void:
 		assert_bool(absf(float(tornado.HomingRange) - 12.5) < 0.05).is_true()
 		assert_bool(absf(float(tornado.RepeatHitCooldownSeconds) - 25.0 / 60.0) < 0.01).is_true()
 		assert_bool(absf(float(tornado.LifeSeconds) - 9.5) < 0.05).is_true()
+		assert_bool(bool(tornado.HasWindLoop)).override_failure_message(
+			"Weather Pain should attach the vanilla twister wind sound loop").is_true()
+		assert_bool(bool(tornado.BounceOnTerrain)).is_true()
+		# Place a stone wall in front of the tornado and verify solid-tile reflection * -0.75.
+		var bp_terrain = world.Terrain
+		var bp_tool = bp_terrain.get_voxel_tool()
+		var stone_model: int = int(world.GetBlockModel("Stone"))
+		var shell_cell := Vector3i(bp_terrain.to_local(player.global_position).floor()) + Vector3i(0, 4, -4)
+		bp_tool.set_voxel(shell_cell, stone_model)
+		var shell_world: Vector3 = bp_terrain.to_global(Vector3(shell_cell.x + 0.5, shell_cell.y + 0.5, shell_cell.z + 0.5))
+		tornado.set_physics_process(true)
+		tornado.global_position = shell_world + Vector3(0.0, 0.0, -0.95)
+		tornado.Velocity = Vector3(0.0, 0.0, 4.0)
+		var bounce_deadline: int = Engine.get_physics_frames() + 40
+		while Engine.get_physics_frames() < bounce_deadline and int(tornado.TerrainBounceCount) < 1:
+			await get_tree().physics_frame
+		assert_int(tornado.TerrainBounceCount).override_failure_message(
+			"Weather Pain tornado did not bounce off solid voxel terrain").is_equal(1)
+		assert_bool(float(tornado.Velocity.z) < -1.5).override_failure_message(
+			"Weather Pain bounce should reflect Z at roughly -0.75x (got %.2f)" % float(tornado.Velocity.z)).is_true()
+		var saw_weather_dust := false
+		for node in get_tree().get_nodes_in_group("deerclops_dust"):
+			if is_instance_valid(node):
+				saw_weather_dust = true
+				break
+		assert_bool(saw_weather_dust).override_failure_message(
+			"Weather Pain bounce should spawn dust burst").is_true()
+		bp_tool.set_voxel(shell_cell, 0)
 	await _clear_boss_stuff()
 
 	# Houndius Shootius: sentry with 3-piece Projectile_966 visual, fires Projectile_967
@@ -563,6 +813,8 @@ func test_deerclops_drop_items_behaviors() -> void:
 	if sentry != null:
 		assert_str(sentry.ItemId).is_equal("HoundiusShootius")
 		assert_int(sentry.BaseDamage).is_equal(24)
+		assert_bool(sentry.HoundiusOrbWorldPosition.distance_to(sentry.global_position + Vector3(0.0, 1.72, 0.0)) < 0.3).is_true()
+		assert_bool(sentry.HoundiusPupilWorldPosition.distance_to(sentry.HoundiusOrbWorldPosition) < 0.6).is_true()
 		var visual = sentry.get_node_or_null("HoundiusVisual")
 		assert_object(visual).override_failure_message(
 			"Houndius Shootius should build its Projectile_966 base/orb/pupil visual").is_not_null()
@@ -595,6 +847,19 @@ func test_deerclops_drop_items_behaviors() -> void:
 				await get_tree().physics_frame
 			assert_bool(int(target.Health.CurrentHealth) < target_hp).override_failure_message(
 				"Houndius blast did not damage its target").is_true()
+			assert_int(sentry.HoundiusBlastsFired).override_failure_message(
+				"Houndius Shootius should have fired one Projectile_967 blast").is_equal(1)
+			assert_bool(int(sentry.HoundiusSoundCount) >= 1).override_failure_message(
+				"Houndius Shootius should play fire/impact audio").is_true()
+			assert_bool(int(sentry.HoundiusDustBurstsSpawned) >= 1).override_failure_message(
+				"Houndius Shootius should spawn launch dust").is_true()
+			var saw_houndius_dust := false
+			for node in get_tree().get_nodes_in_group("houndius_dust"):
+				if is_instance_valid(node):
+					saw_houndius_dust = true
+					break
+			assert_bool(saw_houndius_dust).override_failure_message(
+				"Houndius projectile should leave trail/impact dust bursts").is_true()
 	await _clear_boss_stuff()
 
 	# Bone Helm: accessory spawns Projectile 964 shadow hands (18 dmg, 3 pierce, 20 armor pen).

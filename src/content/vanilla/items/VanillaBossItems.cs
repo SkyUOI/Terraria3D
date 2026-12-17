@@ -59,6 +59,8 @@ internal static class VanillaBossItems
         mod.AddItem("CrystalNinjaLeggings", new ItemType("CrystalNinjaLeggings", ItemCategory.Armor, 1, Defense: 10,
             SpeedBonus: 0.20f));
         mod.AddItem("Eyebrella", new ItemType("Eyebrella", ItemCategory.Armor, 1, Defense: 0));
+        // Vanilla ItemID 5113 Radio Thing is a placeable 3x3 monolith (TileID 733), not an accessory.
+        mod.AddItem("DontStarveShaderItem", new ItemType("DontStarveShaderItem", ItemCategory.Block, 999));
         mod.AddItem("DizzyHat", new ItemType("DizzyHat", ItemCategory.Armor, 1, Defense: 0));
         foreach (string accessoryId in new[]
         {
@@ -70,7 +72,7 @@ internal static class VanillaBossItems
             "FishronWings", "ShrimpyTruffle",
             "RainbowWings", "EmpressFlightBooster", "RainbowCursor",
             "QueenSlimeMountSaddle", "QueenSlimeHook", "VolatileGelatin",
-            "BoneHelm", "DontStarveShaderItem", "BetsyWings",
+            "BoneHelm", "BetsyWings",
         })
         {
             mod.AddItem(accessoryId, new ItemType(accessoryId, ItemCategory.Accessory, 1));

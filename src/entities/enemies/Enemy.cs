@@ -17,31 +17,47 @@ public partial class Enemy : Entity
         // Add to "enemy" group for easy scene-wide queries
         AddToGroup("enemy");
         ApplySlimeTint();
-        ApplyGoblinSprite();
+        ApplyEnemySprite();
     }
 
-    private void ApplyGoblinSprite()
+    private void ApplyEnemySprite()
     {
-        if (!TypeId.StartsWith("Goblin", System.StringComparison.Ordinal)) return;
         var hd = GetNodeOrNull<Hd2dSprite>("Hd2dSprite");
         if (hd == null) return;
-        (string sprite, int frames) = TypeId switch
+        bool goblin = TypeId.StartsWith("Goblin", System.StringComparison.Ordinal);
+        (string sprite, int frames, float pixelSize)? visual = TypeId switch
         {
-            "GoblinThief" => ("NPC_27", 16),
-            "GoblinWarrior" => ("NPC_28", 16),
-            "GoblinArcher" => ("NPC_111", 21),
-            "GoblinSorcerer" => ("NPC_29", 3),
-            "GoblinSummoner" => ("NPC_471", 20),
-            "GoblinScout" => ("NPC_73", 16),
-            _ => ("NPC_26", 16),
+            "GoblinThief" => ("NPC_27", 16, 0.041f),
+            "GoblinWarrior" => ("NPC_28", 16, 0.041f),
+            "GoblinArcher" => ("NPC_111", 21, 0.041f),
+            "GoblinSorcerer" => ("NPC_29", 3, 0.041f),
+            "GoblinSummoner" => ("NPC_471", 20, 0.041f),
+            "GoblinScout" => ("NPC_73", 16, 0.041f),
+            "GoblinPeon" => ("NPC_26", 16, 0.041f),
+            "Vampire" => ("NPC_159", 15, 0.041f),
+            "Frankenstein" => ("NPC_162", 15, 0.041f),
+            "SwampThing" => ("NPC_166", 13, 0.041f),
+            "Eyezor" => ("NPC_251", 3, 0.044f),
+            "Reaper" => ("NPC_253", 3, 0.044f),
+            "Butcher" => ("NPC_460", 16, 0.036f),
+            "CreatureFromTheDeep" => ("NPC_461", 21, 0.037f),
+            "Fritz" => ("NPC_462", 9, 0.041f),
+            "Nailhead" => ("NPC_463", 16, 0.041f),
+            "Psycho" => ("NPC_466", 18, 0.033f),
+            "DeadlySphere" => ("NPC_467", 13, 0.037f),
+            "DrManFly" => ("NPC_468", 20, 0.041f),
+            "ThePossessed" => ("NPC_469", 12, 0.035f),
+            "Mothron" => ("NPC_477", 6, 0.016f),
+            _ => goblin ? ("NPC_26", 16, 0.041f) : null,
         };
-        hd.SpriteName = sprite;
-        hd.TotalFrames = frames;
+        if (visual is not { } v) return;
+        hd.SpriteName = v.sprite;
+        hd.TotalFrames = v.frames;
         hd.IdleFrame = 0;
         hd.WalkStartFrame = 1;
-        hd.WalkFrameCount = frames - 1;
+        hd.WalkFrameCount = v.frames - 1;
         hd.AnimationFps = 12f;
-        hd.PixelWorldSize = 0.041f;
+        hd.PixelWorldSize = v.pixelSize;
         hd.BottomOffsetY = -0.95f;
         hd.Rebuild();
     }

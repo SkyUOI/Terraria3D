@@ -507,6 +507,7 @@ public partial class WeatherOverlay : Control
         bool sandstorm = !blizzard && (Manager.SandstormHappening || Manager.SandstormSeverity > 0.01f);
         bool windy = !blizzard && Manager.IsWindyDay && !sandstorm;
         bool slimeRain = Manager.IsSlimeRain;
+        bool eclipse = Manager.IsSolarEclipse || Manager.EclipseLight > 0.001f;
         int targetSand = sandstorm
             ? Mathf.RoundToInt(Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f) * 190f)
             : 0;
@@ -565,7 +566,7 @@ public partial class WeatherOverlay : Control
                        p.Position.X < -90f || p.Position.X > viewport.X + 90f);
             if (remove) _particles.RemoveAt(i);
         }
-        bool hasVisuals = blizzard || sandstorm || windy || slimeRain || _skySlimes.Count > 0 ||
+        bool hasVisuals = blizzard || sandstorm || windy || slimeRain || eclipse || _skySlimes.Count > 0 ||
             Manager.LightningFlash > 0.001f || _particles.Count > 0;
         if (hasVisuals || _hadVisuals)
             QueueRedraw();
@@ -647,6 +648,13 @@ public partial class WeatherOverlay : Control
         Vector2 viewport = Size;
         if (viewport.X <= 0f || viewport.Y <= 0f) return;
 
+        float eclipseLight = Mathf.Clamp(Manager.EclipseLight, 0f, 1f);
+        if (eclipseLight > 0.001f)
+        {
+            // Main eclipse sky colors: R * (1 - 0.925*light), G * (1 - 0.96*light), B * (1 - light).
+            DrawRect(new Rect2(Vector2.Zero, viewport),
+                new Color(0.02f, 0.025f, 0.05f, 0.66f * eclipseLight));
+        }
         float severity = Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f);
         if (Manager.BlizzardActive)
         {

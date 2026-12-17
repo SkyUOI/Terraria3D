@@ -20,6 +20,11 @@ public partial class WorldEventManager : Node3D
 {
     public bool IsRaining { get; private set; }
     public bool IsBloodMoon { get; private set; }
+    public bool IsSolarEclipse { get; private set; }
+    public float EclipseLight { get; private set; }
+    public int HardmodeOverrideForTest { get; set; } = -1;
+    public float EclipseNaturalRollOverrideForTest { get; set; } = -1f;
+    public string EclipseSpawnTypeOverrideForTest { get; set; } = string.Empty;
     public bool IsSlimeRain { get; private set; }
     public string ActiveInvasion { get; private set; } = string.Empty;
     public int InvasionProgress { get; private set; }
@@ -521,6 +526,96 @@ public partial class WorldEventManager : Node3D
     {
         IsBloodMoon = false;
         if (Cycle != null) Cycle.BloodMoonActive = false;
+    }
+
+    private bool IsHardmodeForEvents => HardmodeOverrideForTest >= 0
+        ? HardmodeOverrideForTest != 0 : MainScene?.IsHardmode == true;
+
+    private bool AnyMechanicalBossDefeated() =>
+        MainScene?.IsBossDefeated("TheDestroyer") == true ||
+        MainScene?.IsBossDefeated("TheTwins") == true ||
+        MainScene?.IsBossDefeated("SkeletronPrime") == true;
+
+    public bool StartEclipse()
+    {
+        // Player.ItemCheck / Main.UpdateTime_StartDay: hardmode, daytime, not already
+        // eclipsed and not during a Blood Moon.
+        if (Cycle == null || Cycle.IsNight || IsSolarEclipse || IsBloodMoon) return false;
+        if (!IsHardmodeForEvents) return false;
+        IsSolarEclipse = true;
+        GD.Print("[Event] A solar eclipse is happening!");
+        return true;
+    }
+
+    public void StopEclipse()
+    {
+        if (!IsSolarEclipse) return;
+        IsSolarEclipse = false;
+        GD.Print("[Event] The solar eclipse has ended.");
+    }
+
+    private void TryStartNaturalEclipse()
+    {
+        if (IsSolarEclipse || !IsHardmodeForEvents || !AnyMechanicalBossDefeated()) return;
+        float roll = EclipseNaturalRollOverrideForTest >= 0f
+            ? EclipseNaturalRollOverrideForTest
+            : GD.Randf();
+        if (roll < 1f / 20f)
+            StartEclipse();
+    }
+
+    private void TickEclipse(float dt)
+    {
+        if (IsSolarEclipse && Cycle != null && Cycle.IsNight)
+            StopEclipse();
+        if (IsSolarEclipse)
+            EclipseLight = Mathf.MoveToward(EclipseLight, 1f, dt * 2f);
+        else
+            EclipseLight = Mathf.Max(0f, EclipseLight - dt * 0.6f);
+    }
+
+    private bool HasActiveEnemy(string typeId)
+    {
+        foreach (Node node in GetTree().GetNodesInGroup("enemy"))
+            if (node is Entity entity && GodotObject.IsInstanceValid(entity) && !entity.IsDead &&
+                !entity.IsQueuedForDeletion() && entity.TypeId == typeId)
+                return true;
+        return false;
+    }
+
+    private int CountActiveEnemy(string typeId)
+    {
+        int count = 0;
+        foreach (Node node in GetTree().GetNodesInGroup("enemy"))
+            if (node is Entity entity && GodotObject.IsInstanceValid(entity) && !entity.IsDead &&
+                !entity.IsQueuedForDeletion() && entity.TypeId == typeId)
+                count++;
+        return count;
+    }
+
+    /// <summary>NPC.cs surface daytime eclipse spawn branch (invasionType 0, Main.eclipse).</summary>
+    public string PickEclipseSpawnType()
+    {
+        if (!string.IsNullOrEmpty(EclipseSpawnTypeOverrideForTest))
+            return EclipseSpawnTypeOverrideForTest;
+        bool plant = MainScene?.IsBossDefeated("Plantera") == true;
+        bool mechAll = MainScene?.IsBossDefeated("TheDestroyer") == true &&
+            MainScene?.IsBossDefeated("TheTwins") == true &&
+            MainScene?.IsBossDefeated("SkeletronPrime") == true;
+        if (plant && GD.RandRange(0, 79) == 0 && !HasActiveEnemy("Mothron")) return "Mothron";
+        if (GD.RandRange(0, 49) == 0 && !HasActiveEnemy("Eyezor")) return "Eyezor";
+        if (plant && GD.RandRange(0, 4) == 0 && !HasActiveEnemy("Psycho")) return "Psycho";
+        if (plant && GD.RandRange(0, 19) == 0 && !HasActiveEnemy("Nailhead")) return "Nailhead";
+        if (plant && GD.RandRange(0, 19) == 0 && CountActiveEnemy("DeadlySphere") < 2) return "DeadlySphere";
+        if (GD.RandRange(0, 14) == 0) return "Vampire";
+        if (mechAll && GD.RandRange(0, 12) == 0) return "Reaper";
+        if (GD.RandRange(0, 7) == 0) return "ThePossessed";
+        if (plant && GD.RandRange(0, 6) == 0) return "DrManFly";
+        if (plant && GD.RandRange(0, 4) == 0) return "Butcher";
+        if (GD.RandRange(0, 3) == 0) return "Frankenstein";
+        if (GD.RandRange(0, 2) == 0) return "CreatureFromTheDeep";
+        if (GD.RandRange(0, 1) == 0) return "Fritz";
+        return "SwampThing";
     }
 
     public void StartSlimeRain()
@@ -1510,6 +1605,8 @@ public partial class WorldEventManager : Node3D
             StartBloodMoon();
         if (!night && _wasNight && IsBloodMoon)
             EndBloodMoon();
+        if (!night && _wasNight && !IsSolarEclipse && !IsBloodMoon && !MoonEventActive)
+            TryStartNaturalEclipse();
         _wasNight = night;
         if (IsBloodMoon && !Cycle.IsNight)
             EndBloodMoon();
@@ -1561,6 +1658,7 @@ public partial class WorldEventManager : Node3D
             AdvanceWeatherSimulation(dt, automatic: true);
         }
         TickSlimeRain(dt);
+        TickEclipse(dt);
         UpdateWeatherVisuals(dt);
         TickLanternNight(dt);
 

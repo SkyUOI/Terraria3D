@@ -856,10 +856,14 @@ public partial class SpawnManager : Node3D
         int height = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
         var depth = BiomeDetector.GetDepthLayer(voxel.Y, height);
         var pool = SpawnTables.GetPool(biome, Main.IsNight, (int)depth);
+        bool eclipseSpawn = Main?.WorldEvents?.IsSolarEclipse == true && !Main.IsNight &&
+            depth == DepthLayer.Surface;
 
         for (int attempt = 0; attempt < MaxSpawnAttempts; attempt++)
         {
-            string typeId = SpawnTables.PickRandom(pool);
+            string typeId = eclipseSpawn && Main?.WorldEvents != null
+                ? Main.WorldEvents.PickEclipseSpawnType()
+                : SpawnTables.PickRandom(pool);
             if (!CanSpawnType(typeId)) continue;
             float angle = (float)GD.RandRange(0, Mathf.Tau);
             float distance = (float)GD.RandRange(SafeZoneRadius, SpawnHorizontalRange);
@@ -903,7 +907,10 @@ public partial class SpawnManager : Node3D
         string snake = typeId.ToSnakeCase();
         string path = $"res://src/entities/enemies/{snake}.tscn";
         if (typeId is "GoblinPeon" or "GoblinThief" or "GoblinWarrior" or "GoblinArcher" or
-            "GoblinSorcerer" or "GoblinSummoner" or "GoblinScout")
+            "GoblinSorcerer" or "GoblinSummoner" or "GoblinScout" or
+            "Vampire" or "Frankenstein" or "SwampThing" or "Eyezor" or "Reaper" or "Butcher" or
+            "CreatureFromTheDeep" or "Fritz" or "Nailhead" or "Psycho" or "DeadlySphere" or
+            "DrManFly" or "ThePossessed" or "Mothron")
             path = "res://src/entities/enemies/goblin.tscn";
         if (!ResourceLoader.Exists(path))
         {

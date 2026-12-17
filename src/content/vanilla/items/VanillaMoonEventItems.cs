@@ -52,7 +52,7 @@ internal static class VanillaMoonEventItems
         // Accessories / wings / hooks / mounts.
         foreach (string accessoryId in new[]
         {
-            "SpookyHook", "NecromanticScroll", "FestiveWings", "ChristmasHook",
+            "SpookyHook", "FestiveWings", "ChristmasHook",
             "WitchBroom", "ReindeerBells", "SpookyWoodMountItem", "SantankMountItem",
         })
         {

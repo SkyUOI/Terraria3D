@@ -65,9 +65,9 @@ internal static class VanillaBossItems
         foreach (string accessoryId in new[]
         {
             "WormScarf", "BrainOfConfusion", "HiveBackpack", "BoneGlove", "DemonHeart", "SporeSac",
-            "ShinyStone", "HoneyComb", "HoneyedGoggles", "QueenOfBees", "SunStone", "EyeoftheGolem",
+            "ShinyStone", "HoneyComb", "HoneyedGoggles", "QueenOfBees", "SunStone",
             "ThornHook", "Seedling", "EatersBone", "Binoculars", "SkeletronHand", "BookofSkulls",
-            "SlimeHook", "SorcererEmblem", "WarriorEmblem", "RangerEmblem", "SummonerEmblem",
+            "SlimeHook",
             "GravityGlobe", "SuspiciousLookingTentacle", "LongRainbowTrailWings", "MeowmereMinecart",
             "FishronWings", "ShrimpyTruffle",
             "RainbowWings", "EmpressFlightBooster", "RainbowCursor",

@@ -189,6 +189,21 @@ internal static class VanillaRecipes
         new("Wire", 10, [("CopperBar", 1)], "IronAnvil"),
         new("Switch", 1, [("IronBar", 1), ("Wood", 2)], "IronAnvil"),
         new("Teleporter", 2, [("GoldBar", 4), ("Wire", 5)], "IronAnvil"),
+
+        // Vanilla accessory combinations (Tinkerer's Workshop mapped to IronAnvil until the station exists).
+        new("ObsidianSkull", 1, [("Obsidian", 20)], "Furnace"),
+        new("PowerGlove", 1, [("TitanGlove", 1), ("FeralClaws", 1)], "IronAnvil"),
+        new("MechanicalGlove", 1, [("PowerGlove", 1), ("AvengerEmblem", 1)], "IronAnvil"),
+        new("FireGauntlet", 1, [("MagmaStone", 1), ("MechanicalGlove", 1)], "IronAnvil"),
+        new("AvengerEmblem", 1, [("WarriorEmblem", 1), ("SoulofMight", 5), ("SoulofSight", 5), ("SoulofFright", 5)], "IronAnvil"),
+        new("DestroyerEmblem", 1, [("AvengerEmblem", 1), ("EyeoftheGolem", 1)], "IronAnvil"),
+        new("CelestialStone", 1, [("SunStone", 1), ("MoonStone", 1)], "IronAnvil"),
+        new("PapyrusScarab", 1, [("NecromanticScroll", 1), ("HerculesBeetle", 1)], "IronAnvil"),
+        new("SniperScope", 1, [("RifleScope", 1), ("DestroyerEmblem", 1)], "IronAnvil"),
+        new("ObsidianShield", 1, [("CobaltShield", 1), ("ObsidianSkull", 1)], "IronAnvil"),
+        new("SpectreBoots", 1, [("HermesBoots", 1), ("RocketBoots", 1)], "IronAnvil"),
+        new("LightningBoots", 1, [("SpectreBoots", 1), ("AnkletoftheWind", 1), ("Aglet", 1)], "IronAnvil"),
+        new("FrostsparkBoots", 1, [("LightningBoots", 1), ("IceSkates", 1)], "IronAnvil"),
     ];
 
     public static void Register(TerrariaMod mod)

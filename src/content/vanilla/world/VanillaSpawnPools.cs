@@ -14,10 +14,11 @@ internal static class VanillaSpawnPools
             ("GoblinScout", 0.05f)));
 
         mod.AddSpawnPool("ForestNight", new SpawnPool(
-            ("Zombie", 0.45f),
+            ("Zombie", 0.42f),
             ("DemonEye", 0.35f),
             ("GreenSlime", 0.1f),
-            ("BlueSlime", 0.1f)));
+            ("BlueSlime", 0.1f),
+            ("ZombieRaincoat", 0.03f)));
 
         // ---- Surface: Desert (Antlion / Vulture) -------------------------
         mod.AddSpawnPool("DesertDay", new SpawnPool(
@@ -61,23 +62,28 @@ internal static class VanillaSpawnPools
             ("JungleBat", 0.30f),
             ("ManEater", 0.20f),
             ("Snatcher", 0.15f),
-            ("Zombie", 0.20f),
-            ("DemonEye", 0.15f)));
+            ("Zombie", 0.18f),
+            ("DemonEye", 0.15f),
+            ("DoctorBones", 0.02f)));
 
         // ---- Surface: Corruption / Crimson -------------------------------
         mod.AddSpawnPool("CorruptionDay", new SpawnPool(
-            ("EaterOfSouls", 0.40f), ("Corruptor", 0.20f), ("Clinger", 0.15f),
-            ("DemonEye", 0.10f), ("GreenSlime", 0.15f)));
+            ("EaterOfSouls", 0.35f), ("Corruptor", 0.18f), ("Clinger", 0.12f),
+            ("DemonEye", 0.10f), ("GreenSlime", 0.15f),
+            ("CorruptBunny", 0.04f), ("CorruptGoldfish", 0.03f), ("CorruptPenguin", 0.03f)));
         mod.AddSpawnPool("CorruptionNight", new SpawnPool(
-            ("EaterOfSouls", 0.35f), ("Corruptor", 0.25f), ("Clinger", 0.15f),
-            ("DemonEye", 0.20f), ("Zombie", 0.05f)));
+            ("EaterOfSouls", 0.32f), ("Corruptor", 0.22f), ("Clinger", 0.12f),
+            ("DemonEye", 0.18f), ("Zombie", 0.06f),
+            ("CorruptBunny", 0.04f), ("CorruptGoldfish", 0.03f), ("CorruptPenguin", 0.03f)));
         mod.AddSpawnPool("CrimsonDay", new SpawnPool(
-            ("Crimera", 0.30f), ("Herpling", 0.15f), ("Crimslime", 0.15f),
-            ("FaceMonster", 0.15f), ("BloodCrawler", 0.10f), ("DemonEye", 0.15f)));
+            ("Crimera", 0.28f), ("Herpling", 0.14f), ("Crimslime", 0.13f),
+            ("FaceMonster", 0.13f), ("BloodCrawler", 0.10f), ("DemonEye", 0.12f),
+            ("CrimsonBunny", 0.04f), ("CrimsonGoldfish", 0.03f), ("CrimsonPenguin", 0.03f)));
         mod.AddSpawnPool("CrimsonNight", new SpawnPool(
-            ("Crimera", 0.25f), ("Herpling", 0.15f), ("FloatyGross", 0.15f),
-            ("BloodCrawler", 0.15f), ("FaceMonster", 0.10f), ("Crimslime", 0.10f),
-            ("DemonEye", 0.10f)));
+            ("Crimera", 0.23f), ("Herpling", 0.14f), ("FloatyGross", 0.13f),
+            ("BloodCrawler", 0.13f), ("FaceMonster", 0.09f), ("Crimslime", 0.09f),
+            ("DemonEye", 0.09f), ("CrimsonBunny", 0.04f), ("CrimsonGoldfish", 0.03f),
+            ("CrimsonPenguin", 0.03f)));
 
         // ---- Surface: Hallow (Rainbow Slime) -----------------------------
         mod.AddSpawnPool("HallowDay", new SpawnPool(
@@ -99,11 +105,13 @@ internal static class VanillaSpawnPools
             ("AngryBones", 0.25f), ("SkeletonArcher", 0.15f), ("DarkCaster", 0.20f),
             ("CursedSkull", 0.20f), ("BlueSlime", 0.10f), ("MotherSlime", 0.10f)));
         mod.AddSpawnPool("CavernDay", new SpawnPool(
-            ("AngryBones", 0.25f), ("SkeletonArcher", 0.15f), ("DarkCaster", 0.15f),
-            ("CursedSkull", 0.15f), ("LavaSlime", 0.10f), ("MotherSlime", 0.10f), ("BlueSlime", 0.10f)));
+            ("AngryBones", 0.20f), ("SkeletonArcher", 0.12f), ("DarkCaster", 0.12f),
+            ("CursedSkull", 0.12f), ("LavaSlime", 0.08f), ("MotherSlime", 0.10f), ("BlueSlime", 0.08f),
+            ("UndeadMiner", 0.05f), ("GiantBat", 0.05f), ("Mummy", 0.04f), ("DoctorBones", 0.02f), ("ZombieRaincoat", 0.02f)));
         mod.AddSpawnPool("CavernNight", new SpawnPool(
-            ("AngryBones", 0.20f), ("SkeletonArcher", 0.15f), ("DarkCaster", 0.20f),
-            ("CursedSkull", 0.20f), ("LavaSlime", 0.10f), ("MotherSlime", 0.15f)));
+            ("AngryBones", 0.18f), ("SkeletonArcher", 0.12f), ("DarkCaster", 0.16f),
+            ("CursedSkull", 0.16f), ("LavaSlime", 0.08f), ("MotherSlime", 0.12f),
+            ("UndeadMiner", 0.05f), ("GiantBat", 0.05f), ("Mummy", 0.04f), ("DoctorBones", 0.02f), ("ZombieRaincoat", 0.02f)));
 
         // ---- Biome caverns ------------------------------------------------
         mod.AddSpawnPool("SnowCavernDay", new SpawnPool(
@@ -121,9 +129,11 @@ internal static class VanillaSpawnPools
 
         // ---- Underworld ---------------------------------------------------
         mod.AddSpawnPool("UnderworldDay", new SpawnPool(
-            ("Hellbat", 0.30f), ("Demon", 0.25f), ("VoodooDemon", 0.05f), ("LavaSlime", 0.40f)));
+            ("Hellbat", 0.26f), ("Demon", 0.22f), ("VoodooDemon", 0.05f), ("LavaSlime", 0.32f),
+            ("Lavabat", 0.10f), ("RedDevil", 0.05f)));
         mod.AddSpawnPool("UnderworldNight", new SpawnPool(
-            ("Hellbat", 0.30f), ("Demon", 0.30f), ("VoodooDemon", 0.05f), ("LavaSlime", 0.35f)));
+            ("Hellbat", 0.26f), ("Demon", 0.25f), ("VoodooDemon", 0.05f), ("LavaSlime", 0.29f),
+            ("Lavabat", 0.10f), ("RedDevil", 0.05f)));
 
         // ---- Hardmode surface / cavern / structure pools -----------------
         // SpawnTables only selects *Hardmode* pools when Main.IsHardmode is true.
@@ -159,11 +169,13 @@ internal static class VanillaSpawnPools
             ("Crimera", 0.25f), ("Herpling", 0.15f), ("FloatyGross", 0.10f), ("IchorSticker", 0.15f),
             ("CrimsonAxe", 0.15f), ("BloodCrawler", 0.10f), ("FaceMonster", 0.10f)));
         mod.AddSpawnPool("CorruptionCavernHardmodeDay", new SpawnPool(
-            ("EaterOfSouls", 0.20f), ("Corruptor", 0.15f), ("Clinger", 0.15f), ("CursedHammer", 0.15f),
-            ("ArmoredSkeleton", 0.10f), ("DarkCaster", 0.10f), ("CursedSkull", 0.10f), ("MotherSlime", 0.05f)));
+            ("EaterOfSouls", 0.16f), ("Corruptor", 0.13f), ("Clinger", 0.13f), ("CursedHammer", 0.13f),
+            ("ArmoredSkeleton", 0.08f), ("DarkCaster", 0.08f), ("CursedSkull", 0.08f), ("MotherSlime", 0.05f),
+            ("DarkMummy", 0.10f), ("CorruptBunny", 0.02f), ("CorruptGoldfish", 0.02f), ("CorruptPenguin", 0.02f)));
         mod.AddSpawnPool("CorruptionCavernHardmodeNight", new SpawnPool(
-            ("EaterOfSouls", 0.20f), ("Corruptor", 0.15f), ("Clinger", 0.10f), ("CursedHammer", 0.20f),
-            ("ArmoredSkeleton", 0.10f), ("DarkCaster", 0.10f), ("CursedSkull", 0.10f), ("MotherSlime", 0.05f)));
+            ("EaterOfSouls", 0.16f), ("Corruptor", 0.13f), ("Clinger", 0.09f), ("CursedHammer", 0.17f),
+            ("ArmoredSkeleton", 0.08f), ("DarkCaster", 0.08f), ("CursedSkull", 0.08f), ("MotherSlime", 0.05f),
+            ("DarkMummy", 0.10f), ("CorruptBunny", 0.02f), ("CorruptGoldfish", 0.02f), ("CorruptPenguin", 0.02f)));
         mod.AddSpawnPool("CrimsonCavernHardmodeDay", new SpawnPool(
             ("Crimera", 0.20f), ("Herpling", 0.15f), ("Crimslime", 0.10f), ("FloatyGross", 0.10f),
             ("IchorSticker", 0.20f), ("CrimsonAxe", 0.15f), ("BloodCrawler", 0.05f), ("FaceMonster", 0.05f)));
@@ -177,11 +189,11 @@ internal static class VanillaSpawnPools
             ("Pixie", 0.35f), ("RainbowSlime", 0.20f), ("WanderingEye", 0.15f),
             ("Zombie", 0.15f), ("DemonEye", 0.15f)));
         mod.AddSpawnPool("HallowCavernHardmodeDay", new SpawnPool(
-            ("ChaosElemental", 0.20f), ("EnchantedSword", 0.20f), ("IlluminantBat", 0.15f),
-            ("IlluminantSlime", 0.15f), ("Gastropod", 0.15f), ("Pixie", 0.15f)));
+            ("ChaosElemental", 0.18f), ("EnchantedSword", 0.18f), ("IlluminantBat", 0.13f),
+            ("IlluminantSlime", 0.13f), ("Gastropod", 0.13f), ("Pixie", 0.12f), ("LightMummy", 0.13f)));
         mod.AddSpawnPool("HallowCavernHardmodeNight", new SpawnPool(
-            ("ChaosElemental", 0.20f), ("EnchantedSword", 0.20f), ("IlluminantBat", 0.20f),
-            ("IlluminantSlime", 0.15f), ("Gastropod", 0.15f), ("Pixie", 0.10f)));
+            ("ChaosElemental", 0.18f), ("EnchantedSword", 0.18f), ("IlluminantBat", 0.18f),
+            ("IlluminantSlime", 0.13f), ("Gastropod", 0.13f), ("Pixie", 0.08f), ("LightMummy", 0.12f)));
 
         mod.AddSpawnPool("SnowCavernHardmodeDay", new SpawnPool(
             ("IceTortoise", 0.20f), ("IceElemental", 0.15f), ("IceGolem", 0.05f), ("IceMimic", 0.03f),
@@ -191,35 +203,74 @@ internal static class VanillaSpawnPools
             ("IceMimic", 0.05f), ("ArmoredViking", 0.15f), ("IcyMerman", 0.15f), ("SpikedIceSlime", 0.10f)));
 
         mod.AddSpawnPool("JungleCavernHardmodeDay", new SpawnPool(
-            ("GiantTortoise", 0.15f), ("JungleCreeper", 0.15f), ("MossHornet", 0.15f), ("Moth", 0.10f),
-            ("Derpling", 0.10f), ("ToxicSludge", 0.15f), ("SpikedJungleSlime", 0.10f),
-            ("ManEater", 0.05f), ("Snatcher", 0.05f)));
+            ("GiantTortoise", 0.12f), ("JungleCreeper", 0.12f), ("MossHornet", 0.12f), ("Moth", 0.08f),
+            ("Derpling", 0.08f), ("ToxicSludge", 0.12f), ("SpikedJungleSlime", 0.08f),
+            ("ManEater", 0.05f), ("Snatcher", 0.05f), ("AngryTrapper", 0.10f)));
         mod.AddSpawnPool("JungleCavernHardmodeNight", new SpawnPool(
-            ("GiantTortoise", 0.15f), ("JungleCreeper", 0.15f), ("MossHornet", 0.15f), ("Moth", 0.15f),
-            ("Derpling", 0.10f), ("ToxicSludge", 0.10f), ("SpikedJungleSlime", 0.05f),
-            ("JungleBat", 0.10f), ("Snatcher", 0.05f)));
+            ("GiantTortoise", 0.12f), ("JungleCreeper", 0.12f), ("MossHornet", 0.12f), ("Moth", 0.12f),
+            ("Derpling", 0.08f), ("ToxicSludge", 0.08f), ("SpikedJungleSlime", 0.05f),
+            ("JungleBat", 0.08f), ("Snatcher", 0.05f), ("AngryTrapper", 0.10f), ("DoctorBones", 0.03f)));
 
         // Glowing Mushroom enemies are mixed into the generic Hardmode cavern pool
         // until Glowing Mushroom biome detection exists.
         mod.AddSpawnPool("CavernHardmodeDay", new SpawnPool(
-            ("ArmoredSkeleton", 0.20f), ("RuneWizard", 0.10f), ("GiantCursedSkull", 0.10f),
-            ("SporeBat", 0.08f), ("SporeSkeleton", 0.07f), ("MushiLadybug", 0.07f),
-            ("AnomuraFungus", 0.06f), ("FungiBulb", 0.06f), ("FungoFish", 0.06f),
-            ("AngryBones", 0.10f), ("SkeletonArcher", 0.05f), ("MotherSlime", 0.05f)));
+            ("ArmoredSkeleton", 0.16f), ("RuneWizard", 0.08f), ("GiantCursedSkull", 0.08f),
+            ("SporeBat", 0.07f), ("SporeSkeleton", 0.06f), ("MushiLadybug", 0.06f),
+            ("AnomuraFungus", 0.05f), ("FungiBulb", 0.05f), ("FungoFish", 0.05f),
+            ("AngryBones", 0.08f), ("SkeletonArcher", 0.04f), ("MotherSlime", 0.04f),
+            ("PossessedArmor", 0.08f), ("BlackRecluse", 0.06f), ("VampireBat", 0.06f), ("UndeadMiner", 0.03f)));
         mod.AddSpawnPool("CavernHardmodeNight", new SpawnPool(
-            ("ArmoredSkeleton", 0.20f), ("RuneWizard", 0.12f), ("GiantCursedSkull", 0.12f),
-            ("SporeBat", 0.08f), ("SporeSkeleton", 0.08f), ("MushiLadybug", 0.07f),
-            ("AnomuraFungus", 0.06f), ("FungiBulb", 0.06f), ("FungoFish", 0.06f),
-            ("DarkCaster", 0.05f), ("CursedSkull", 0.05f), ("AngryBones", 0.05f)));
+            ("ArmoredSkeleton", 0.16f), ("RuneWizard", 0.10f), ("GiantCursedSkull", 0.10f),
+            ("SporeBat", 0.07f), ("SporeSkeleton", 0.07f), ("MushiLadybug", 0.06f),
+            ("AnomuraFungus", 0.05f), ("FungiBulb", 0.05f), ("FungoFish", 0.05f),
+            ("DarkCaster", 0.04f), ("CursedSkull", 0.04f), ("AngryBones", 0.04f),
+            ("PossessedArmor", 0.08f), ("BlackRecluse", 0.06f), ("VampireBat", 0.06f), ("UndeadMiner", 0.03f)));
 
+        // Dungeon normal + hardmode pools (pre-Hardmode dungeon roster first).
+        mod.AddSpawnPool("DungeonCavernDay", new SpawnPool(
+            ("DungeonSlime", 0.22f), ("AngryBonesBig", 0.15f), ("AngryBonesBigMuscle", 0.15f),
+            ("AngryBonesBigHelmet", 0.10f), ("AngryBones", 0.15f), ("DarkCaster", 0.05f),
+            ("CursedSkull", 0.05f), ("SkeletonArcher", 0.10f), ("ZombieRaincoat", 0.03f)));
+        mod.AddSpawnPool("DungeonCavernNight", new SpawnPool(
+            ("DungeonSlime", 0.20f), ("AngryBonesBig", 0.15f), ("AngryBonesBigMuscle", 0.15f),
+            ("AngryBonesBigHelmet", 0.10f), ("AngryBones", 0.12f), ("DarkCaster", 0.08f),
+            ("CursedSkull", 0.08f), ("SkeletonArcher", 0.09f), ("ZombieRaincoat", 0.03f)));
         mod.AddSpawnPool("DungeonCavernHardmodeDay", new SpawnPool(
-            ("ArmoredSkeleton", 0.12f), ("Paladin", 0.03f), ("SkeletonCommando", 0.15f),
-            ("TacticalSkeleton", 0.15f), ("SkeletonSniper", 0.15f), ("Necromancer", 0.12f),
-            ("RaggedCaster", 0.12f), ("GiantCursedSkull", 0.10f), ("ShadowFlameApparition", 0.06f)));
+            ("ArmoredSkeleton", 0.08f), ("Paladin", 0.03f), ("SkeletonCommando", 0.08f),
+            ("TacticalSkeleton", 0.08f), ("SkeletonSniper", 0.08f), ("Necromancer", 0.06f),
+            ("RaggedCaster", 0.06f), ("GiantCursedSkull", 0.06f), ("ShadowFlameApparition", 0.04f),
+            ("RustyArmoredBonesAxe", 0.06f), ("RustyArmoredBonesFlail", 0.04f),
+            ("RustyArmoredBonesSword", 0.05f), ("RustyArmoredBonesSwordNoArmor", 0.04f),
+            ("BlueArmoredBones", 0.05f), ("BlueArmoredBonesMace", 0.04f),
+            ("HellArmoredBones", 0.05f), ("HellArmoredBonesSpikeShield", 0.04f),
+            ("DiabolistRed", 0.03f), ("DiabolistWhite", 0.03f), ("BoneLee", 0.02f),
+            ("DungeonSpirit", 0.03f), ("AngryBonesBig", 0.04f), ("AngryBonesBigMuscle", 0.04f),
+            ("AngryBonesBigHelmet", 0.04f), ("DungeonSlime", 0.03f)));
         mod.AddSpawnPool("DungeonCavernHardmodeNight", new SpawnPool(
-            ("ArmoredSkeleton", 0.12f), ("Paladin", 0.05f), ("SkeletonCommando", 0.15f),
-            ("TacticalSkeleton", 0.15f), ("SkeletonSniper", 0.15f), ("Necromancer", 0.10f),
-            ("RaggedCaster", 0.12f), ("GiantCursedSkull", 0.10f), ("ShadowFlameApparition", 0.06f)));
+            ("ArmoredSkeleton", 0.08f), ("Paladin", 0.04f), ("SkeletonCommando", 0.08f),
+            ("TacticalSkeleton", 0.08f), ("SkeletonSniper", 0.08f), ("Necromancer", 0.05f),
+            ("RaggedCaster", 0.06f), ("GiantCursedSkull", 0.06f), ("ShadowFlameApparition", 0.04f),
+            ("RustyArmoredBonesAxe", 0.06f), ("RustyArmoredBonesFlail", 0.04f),
+            ("RustyArmoredBonesSword", 0.05f), ("RustyArmoredBonesSwordNoArmor", 0.04f),
+            ("BlueArmoredBones", 0.05f), ("BlueArmoredBonesMace", 0.04f),
+            ("HellArmoredBones", 0.05f), ("HellArmoredBonesSpikeShield", 0.04f),
+            ("DiabolistRed", 0.03f), ("DiabolistWhite", 0.03f), ("BoneLee", 0.02f),
+            ("DungeonSpirit", 0.03f), ("AngryBonesBig", 0.04f), ("AngryBonesBigMuscle", 0.04f),
+            ("AngryBonesBigHelmet", 0.04f), ("DungeonSlime", 0.03f)));
+
+        // ---- Ocean pools (surface ocean band) ----------------------------
+        mod.AddSpawnPool("OceanDay", new SpawnPool(
+            ("PinkJellyfish", 0.28f), ("GreenJellyfish", 0.10f), ("SeaSnail", 0.20f),
+            ("Squid", 0.15f), ("FlyingFish", 0.15f), ("AnglerFish", 0.07f)));
+        mod.AddSpawnPool("OceanNight", new SpawnPool(
+            ("PinkJellyfish", 0.24f), ("GreenJellyfish", 0.16f), ("AnglerFish", 0.15f),
+            ("FlyingFish", 0.15f), ("Squid", 0.15f), ("SeaSnail", 0.15f)));
+        mod.AddSpawnPool("OceanHardmodeDay", new SpawnPool(
+            ("PinkJellyfish", 0.24f), ("GreenJellyfish", 0.12f), ("SeaSnail", 0.18f),
+            ("Squid", 0.14f), ("FlyingFish", 0.14f), ("AnglerFish", 0.13f)));
+        mod.AddSpawnPool("OceanHardmodeNight", new SpawnPool(
+            ("PinkJellyfish", 0.20f), ("GreenJellyfish", 0.16f), ("AnglerFish", 0.19f),
+            ("FlyingFish", 0.15f), ("Squid", 0.15f), ("SeaSnail", 0.15f)));
 
         mod.AddSpawnPool("TempleCavernHardmodeDay", new SpawnPool(
             ("Lihzahrd", 0.65f), ("FlyingSnake", 0.35f)));

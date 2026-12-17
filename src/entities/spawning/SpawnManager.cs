@@ -961,7 +961,17 @@ public partial class SpawnManager : Node3D
             "ShadowFlameApparition" or "ArmoredSkeleton" or "RuneWizard" or "Paladin" or
             "SkeletonCommando" or "TacticalSkeleton" or "SkeletonSniper" or "Necromancer" or
             "RaggedCaster" or "GiantCursedSkull" or "IceMimic" or "Lihzahrd" or "FlyingSnake" or
-            "GiantFlyingFox" or "Werewolf" or "WanderingEye")
+            "GiantFlyingFox" or "Werewolf" or "WanderingEye" or
+            "PinkJellyfish" or "AnglerFish" or "GreenJellyfish" or "SeaSnail" or "Squid" or
+            "FlyingFish" or "DungeonSlime" or "RustyArmoredBonesAxe" or "RustyArmoredBonesFlail" or
+            "RustyArmoredBonesSword" or "RustyArmoredBonesSwordNoArmor" or "BlueArmoredBones" or
+            "BlueArmoredBonesMace" or "HellArmoredBones" or "HellArmoredBonesSpikeShield" or
+            "DiabolistRed" or "DiabolistWhite" or "BoneLee" or "DungeonSpirit" or "AngryBonesBig" or
+            "AngryBonesBigMuscle" or "AngryBonesBigHelmet" or "Mummy" or "DarkMummy" or "LightMummy" or
+            "UndeadMiner" or "DoctorBones" or "GiantBat" or "Lavabat" or "RedDevil" or "VampireBat" or
+            "AngryTrapper" or "BlackRecluse" or "PossessedArmor" or "ZombieRaincoat" or
+            "CorruptBunny" or "CorruptGoldfish" or "CorruptPenguin" or "CrimsonBunny" or
+            "CrimsonGoldfish" or "CrimsonPenguin")
             path = "res://src/entities/enemies/goblin.tscn";
         if (!ResourceLoader.Exists(path))
         {

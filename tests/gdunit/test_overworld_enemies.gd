@@ -202,9 +202,9 @@ func test_overworld_enemy_stats_sprites_and_bestiary() -> void:
 	for type_id in ENEMIES:
 		assert_bool(union.has(str(type_id))).override_failure_message(
 			"New enemy is not present in any spawn pool: " + str(type_id)).is_true()
-	# Legacy surface Forest pools remain unchanged.
+	# Legacy surface Forest pools remain unchanged; Ocean now resolves its own pool.
 	_pool_contains(Array(spawner.GetSpawnPoolEntityIds("Forest", false, 0)), ["GreenSlime", "BlueSlime"])
-	assert_str(str(spawner.GetSpawnPoolEntityIds("Ocean", false, 0)[0])).is_equal("GreenSlime")
+	_pool_contains(Array(spawner.GetSpawnPoolEntityIds("Ocean", false, 0)), ["PinkJellyfish", "GreenJellyfish"])
 
 	# Drop items: registered, localized, iconed and obtainable in inventory.
 	for item_id in DROP_ITEMS:

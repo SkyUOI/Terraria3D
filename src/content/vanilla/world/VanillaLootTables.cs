@@ -201,6 +201,93 @@ internal static class VanillaLootTables
         mod.AddLootTable("WanderingEye",
             [new LootEntry("SilverCoin", 1.0f, 1, 2), new LootEntry("CopperCoin", 1.0f, 25, 55)]);
 
+        // Ocean / Dungeon / Mummy / Cavern / Underworld / evil critter drops.
+        mod.AddLootTable("PinkJellyfish",
+            [new LootEntry("CopperCoin", 1.0f, 15, 40)]);
+        mod.AddLootTable("AnglerFish",
+            [new LootEntry("AdhesiveBandage", 0.01f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+        mod.AddLootTable("GreenJellyfish",
+            [new LootEntry("Megaphone", 0.01f, 1, 1), new LootEntry("CopperCoin", 1.0f, 15, 40)]);
+        mod.AddLootTable("SeaSnail",
+            [new LootEntry("CopperCoin", 1.0f, 10, 30)]);
+        mod.AddLootTable("Squid",
+            [new LootEntry("CopperCoin", 1.0f, 10, 25)]);
+        mod.AddLootTable("FlyingFish",
+            [new LootEntry("CopperCoin", 1.0f, 5, 20)]);
+
+        mod.AddLootTable("DungeonSlime",
+            [new LootEntry("Gel", 1.0f, 1, 4), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+        foreach (string boneId in new[]
+        {
+            "RustyArmoredBonesAxe", "RustyArmoredBonesFlail", "RustyArmoredBonesSword",
+            "RustyArmoredBonesSwordNoArmor",
+        })
+            mod.AddLootTable(boneId,
+                [new LootEntry("AdhesiveBandage", 0.01f, 1, 1), new LootEntry("Bone", 1.0f, 1, 3),
+                 new LootEntry("SilverCoin", 0.8f, 1, 2), new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+        foreach (string boneId in new[] { "BlueArmoredBones", "BlueArmoredBonesMace" })
+            mod.AddLootTable(boneId,
+                [new LootEntry("ArmorPolish", 0.01f, 1, 1), new LootEntry("Bone", 1.0f, 1, 3),
+                 new LootEntry("SilverCoin", 0.8f, 1, 2), new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+        foreach (string boneId in new[] { "HellArmoredBones", "HellArmoredBonesSpikeShield" })
+            mod.AddLootTable(boneId,
+                [new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("SilverCoin", 0.9f, 1, 2),
+                 new LootEntry("CopperCoin", 1.0f, 35, 75)]);
+        mod.AddLootTable("DiabolistRed",
+            [new LootEntry("SilverCoin", 1.0f, 1, 2), new LootEntry("CopperCoin", 1.0f, 35, 75)]);
+        mod.AddLootTable("DiabolistWhite",
+            [new LootEntry("SilverCoin", 1.0f, 1, 2), new LootEntry("CopperCoin", 1.0f, 35, 75)]);
+        mod.AddLootTable("BoneLee",
+            [new LootEntry("SilverCoin", 1.0f, 2, 4), new LootEntry("CopperCoin", 1.0f, 40, 80)]);
+        mod.AddLootTable("DungeonSpirit",
+            [new LootEntry("Ectoplasm", 1.0f, 1, 2), new LootEntry("SilverCoin", 1.0f, 1, 3),
+             new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+        mod.AddLootTable("AngryBonesBig",
+            [new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+        mod.AddLootTable("AngryBonesBigMuscle",
+            [new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+        mod.AddLootTable("AngryBonesBigHelmet",
+            [new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+
+        mod.AddLootTable("Mummy",
+            [new LootEntry("FastClock", 0.01f, 1, 1), new LootEntry("SilverCoin", 0.8f, 1, 2),
+             new LootEntry("CopperCoin", 1.0f, 25, 60)]);
+        mod.AddLootTable("DarkMummy",
+            [new LootEntry("Blindfold", 0.01f, 1, 1), new LootEntry("Megaphone", 0.01f, 1, 1),
+             new LootEntry("SilverCoin", 0.9f, 1, 2), new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+        mod.AddLootTable("LightMummy",
+            [new LootEntry("TrifoldMap", 0.01f, 1, 1), new LootEntry("SilverCoin", 0.9f, 1, 2),
+             new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+
+        mod.AddLootTable("UndeadMiner",
+            [new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+        mod.AddLootTable("DoctorBones",
+            [new LootEntry("SilverCoin", 1.0f, 1, 2), new LootEntry("CopperCoin", 1.0f, 30, 60)]);
+        mod.AddLootTable("GiantBat",
+            [new LootEntry("TrifoldMap", 0.01f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+        mod.AddLootTable("Lavabat",
+            [new LootEntry("CopperCoin", 1.0f, 25, 55), new LootEntry("SilverCoin", 0.4f, 1, 1)]);
+        mod.AddLootTable("RedDevil",
+            [new LootEntry("SilverCoin", 1.0f, 2, 4), new LootEntry("CopperCoin", 1.0f, 40, 80)]);
+        mod.AddLootTable("VampireBat",
+            [new LootEntry("SilverCoin", 1.0f, 1, 2), new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+        mod.AddLootTable("AngryTrapper",
+            [new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+        mod.AddLootTable("BlackRecluse",
+            [new LootEntry("CopperCoin", 1.0f, 25, 60)]);
+        mod.AddLootTable("PossessedArmor",
+            [new LootEntry("SilverCoin", 0.9f, 1, 2), new LootEntry("CopperCoin", 1.0f, 25, 60)]);
+        mod.AddLootTable("ZombieRaincoat",
+            [new LootEntry("CopperCoin", 1.0f, 10, 35)]);
+
+        foreach (string critterId in new[]
+        {
+            "CorruptBunny", "CorruptGoldfish", "CorruptPenguin",
+            "CrimsonBunny", "CrimsonGoldfish", "CrimsonPenguin",
+        })
+            mod.AddLootTable(critterId,
+                [new LootEntry("CopperCoin", 1.0f, 5, 20)]);
+
         mod.AddLootTable("GoblinPeon",
             [new LootEntry("CopperCoin", 1.0f, 15, 40), new LootEntry("SilverCoin", 0.4f, 1, 1)]);
         mod.AddLootTable("GoblinThief",

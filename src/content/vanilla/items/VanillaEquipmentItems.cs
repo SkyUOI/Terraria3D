@@ -26,6 +26,47 @@ internal static class VanillaEquipmentItems
         mod.AddItem("MeteorLeggings", new ItemType(DisplayName: "Meteor Leggings", Category: ItemCategory.Armor, MaxStack: 1,
             Defense: 5, MagicDamageBonus: 0.09f));
 
+        // Cobalt armor set (vanilla hardmode ore armor).
+        mod.AddItem("CobaltHat", new ItemType(DisplayName: "Cobalt Hat", Category: ItemCategory.Armor, MaxStack: 1, Defense: 3, MagicDamageBonus: 0.10f, MagicCritBonus: 9, ManaBonus: 40));
+        mod.AddItem("CobaltHelmet", new ItemType(DisplayName: "Cobalt Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 14, MeleeDamageBonus: 0.15f, SpeedBonus: 0.10f));
+        mod.AddItem("CobaltMask", new ItemType(DisplayName: "Cobalt Mask", Category: ItemCategory.Armor, MaxStack: 1, Defense: 5, RangedDamageBonus: 0.10f, RangedCritBonus: 10));
+        mod.AddItem("CobaltBreastplate", new ItemType(DisplayName: "Cobalt Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 10, MagicCritBonus: 5, RangedCritBonus: 5, MeleeCritBonus: 5));
+        mod.AddItem("CobaltLeggings", new ItemType(DisplayName: "Cobalt Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 8, SpeedBonus: 0.10f, MeleeDamageBonus: 0.03f, RangedDamageBonus: 0.03f, MagicDamageBonus: 0.03f, SummonDamageBonus: 0.03f));
+
+        // Palladium armor set (vanilla hardmode ore armor).
+        mod.AddItem("PalladiumMask", new ItemType(DisplayName: "Palladium Mask", Category: ItemCategory.Armor, MaxStack: 1, Defense: 14, MeleeDamageBonus: 0.12f, MeleeSpeedBonus: 0.12f));
+        mod.AddItem("PalladiumHelmet", new ItemType(DisplayName: "Palladium Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 5, RangedDamageBonus: 0.09f, RangedCritBonus: 9));
+        mod.AddItem("PalladiumHeadgear", new ItemType(DisplayName: "Palladium Headgear", Category: ItemCategory.Armor, MaxStack: 1, Defense: 3, MagicDamageBonus: 0.09f, MagicCritBonus: 9, ManaBonus: 60));
+        mod.AddItem("PalladiumBreastplate", new ItemType(DisplayName: "Palladium Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 10, MeleeDamageBonus: 0.03f, RangedDamageBonus: 0.03f, MagicDamageBonus: 0.03f, SummonDamageBonus: 0.03f, MeleeCritBonus: 2, RangedCritBonus: 2, MagicCritBonus: 2));
+        mod.AddItem("PalladiumLeggings", new ItemType(DisplayName: "Palladium Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 8, MeleeDamageBonus: 0.02f, RangedDamageBonus: 0.02f, MagicDamageBonus: 0.02f, SummonDamageBonus: 0.02f, MeleeCritBonus: 1, RangedCritBonus: 1, MagicCritBonus: 1));
+
+        // Mythril armor set (vanilla hardmode ore armor).
+        mod.AddItem("MythrilHood", new ItemType(DisplayName: "Mythril Hood", Category: ItemCategory.Armor, MaxStack: 1, Defense: 3, MagicDamageBonus: 0.15f, ManaBonus: 60));
+        mod.AddItem("MythrilHelmet", new ItemType(DisplayName: "Mythril Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 16, MeleeDamageBonus: 0.10f, MeleeCritBonus: 8));
+        mod.AddItem("MythrilHat", new ItemType(DisplayName: "Mythril Hat", Category: ItemCategory.Armor, MaxStack: 1, Defense: 6, RangedDamageBonus: 0.12f, RangedCritBonus: 7));
+        mod.AddItem("MythrilChainmail", new ItemType(DisplayName: "Mythril Chainmail", Category: ItemCategory.Armor, MaxStack: 1, Defense: 12, MeleeDamageBonus: 0.07f, RangedDamageBonus: 0.07f, MagicDamageBonus: 0.07f, SummonDamageBonus: 0.07f));
+        mod.AddItem("MythrilGreaves", new ItemType(DisplayName: "Mythril Greaves", Category: ItemCategory.Armor, MaxStack: 1, Defense: 9, MeleeCritBonus: 10, RangedCritBonus: 10, MagicCritBonus: 10));
+
+        // Orichalcum armor set (vanilla hardmode ore armor).
+        mod.AddItem("OrichalcumMask", new ItemType(DisplayName: "Orichalcum Mask", Category: ItemCategory.Armor, MaxStack: 1, Defense: 19, MeleeDamageBonus: 0.11f, MeleeSpeedBonus: 0.11f, SpeedBonus: 0.07f));
+        mod.AddItem("OrichalcumHelmet", new ItemType(DisplayName: "Orichalcum Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 7, RangedCritBonus: 15, SpeedBonus: 0.08f));
+        mod.AddItem("OrichalcumHeadgear", new ItemType(DisplayName: "Orichalcum Headgear", Category: ItemCategory.Armor, MaxStack: 1, Defense: 4, MagicCritBonus: 18, ManaBonus: 80));
+        mod.AddItem("OrichalcumBreastplate", new ItemType(DisplayName: "Orichalcum Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 13, MeleeCritBonus: 6, RangedCritBonus: 6, MagicCritBonus: 6));
+        mod.AddItem("OrichalcumLeggings", new ItemType(DisplayName: "Orichalcum Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 10, SpeedBonus: 0.11f, MeleeDamageBonus: 0.08f, RangedDamageBonus: 0.08f, MagicDamageBonus: 0.08f, SummonDamageBonus: 0.08f));
+
+        // Adamantite armor set (vanilla hardmode ore armor).
+        mod.AddItem("AdamantiteHeadgear", new ItemType(DisplayName: "Adamantite Headgear", Category: ItemCategory.Armor, MaxStack: 1, Defense: 4, MagicDamageBonus: 0.12f, MagicCritBonus: 12, ManaBonus: 80));
+        mod.AddItem("AdamantiteHelmet", new ItemType(DisplayName: "Adamantite Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 22, MeleeDamageBonus: 0.14f, MeleeCritBonus: 7));
+        mod.AddItem("AdamantiteMask", new ItemType(DisplayName: "Adamantite Mask", Category: ItemCategory.Armor, MaxStack: 1, Defense: 8, RangedDamageBonus: 0.14f, RangedCritBonus: 10));
+        mod.AddItem("AdamantiteBreastplate", new ItemType(DisplayName: "Adamantite Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 16, MeleeDamageBonus: 0.08f, RangedDamageBonus: 0.08f, MagicDamageBonus: 0.08f, SummonDamageBonus: 0.08f));
+        mod.AddItem("AdamantiteLeggings", new ItemType(DisplayName: "Adamantite Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 12, SpeedBonus: 0.05f, MeleeCritBonus: 7, RangedCritBonus: 7, MagicCritBonus: 7));
+
+        // Titanium armor set (vanilla hardmode ore armor).
+        mod.AddItem("TitaniumMask", new ItemType(DisplayName: "Titanium Mask", Category: ItemCategory.Armor, MaxStack: 1, Defense: 23, MeleeDamageBonus: 0.09f, MeleeCritBonus: 9, MeleeSpeedBonus: 0.09f));
+        mod.AddItem("TitaniumHelmet", new ItemType(DisplayName: "Titanium Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 8, RangedDamageBonus: 0.16f, RangedCritBonus: 7));
+        mod.AddItem("TitaniumHeadgear", new ItemType(DisplayName: "Titanium Headgear", Category: ItemCategory.Armor, MaxStack: 1, Defense: 4, MagicDamageBonus: 0.16f, MagicCritBonus: 7, ManaBonus: 100));
+        mod.AddItem("TitaniumBreastplate", new ItemType(DisplayName: "Titanium Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 15, MeleeDamageBonus: 0.04f, RangedDamageBonus: 0.04f, MagicDamageBonus: 0.04f, SummonDamageBonus: 0.04f, MeleeCritBonus: 3, RangedCritBonus: 3, MagicCritBonus: 3));
+        mod.AddItem("TitaniumLeggings", new ItemType(DisplayName: "Titanium Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 11, SpeedBonus: 0.06f, MeleeDamageBonus: 0.03f, RangedDamageBonus: 0.03f, MagicDamageBonus: 0.03f, SummonDamageBonus: 0.03f, MeleeCritBonus: 3, RangedCritBonus: 3, MagicCritBonus: 3));
         // Hellstone / Hardmode / Endgame Armor Sets
         mod.AddItem("MoltenHelmet", new ItemType(DisplayName: "Molten Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 8));
         mod.AddItem("MoltenBreastplate", new ItemType(DisplayName: "Molten Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 9));

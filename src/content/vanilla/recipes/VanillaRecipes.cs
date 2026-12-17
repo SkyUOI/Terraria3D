@@ -78,6 +78,42 @@ internal static class VanillaRecipes
         new("MeteorSuit", 1, [("MeteoriteBar", 20)], "IronAnvil"),
         new("MeteorLeggings", 1, [("MeteoriteBar", 15)], "IronAnvil"),
         new("MeteorHamaxe", 1, [("MeteoriteBar", 20)], "IronAnvil"),
+        // Cobalt armor set
+        new("CobaltHat", 1, [("CobaltBar", 10)], "IronAnvil"),
+        new("CobaltHelmet", 1, [("CobaltBar", 10)], "IronAnvil"),
+        new("CobaltMask", 1, [("CobaltBar", 10)], "IronAnvil"),
+        new("CobaltBreastplate", 1, [("CobaltBar", 20)], "IronAnvil"),
+        new("CobaltLeggings", 1, [("CobaltBar", 15)], "IronAnvil"),
+        // Palladium armor set
+        new("PalladiumMask", 1, [("PalladiumBar", 12)], "IronAnvil"),
+        new("PalladiumHelmet", 1, [("PalladiumBar", 12)], "IronAnvil"),
+        new("PalladiumHeadgear", 1, [("PalladiumBar", 12)], "IronAnvil"),
+        new("PalladiumBreastplate", 1, [("PalladiumBar", 24)], "IronAnvil"),
+        new("PalladiumLeggings", 1, [("PalladiumBar", 18)], "IronAnvil"),
+        // Mythril armor set
+        new("MythrilHood", 1, [("MythrilBar", 10)], "MythrilAnvil"),
+        new("MythrilHelmet", 1, [("MythrilBar", 10)], "MythrilAnvil"),
+        new("MythrilHat", 1, [("MythrilBar", 10)], "MythrilAnvil"),
+        new("MythrilChainmail", 1, [("MythrilBar", 20)], "MythrilAnvil"),
+        new("MythrilGreaves", 1, [("MythrilBar", 15)], "MythrilAnvil"),
+        // Orichalcum armor set
+        new("OrichalcumMask", 1, [("OrichalcumBar", 12)], "MythrilAnvil"),
+        new("OrichalcumHelmet", 1, [("OrichalcumBar", 12)], "MythrilAnvil"),
+        new("OrichalcumHeadgear", 1, [("OrichalcumBar", 12)], "MythrilAnvil"),
+        new("OrichalcumBreastplate", 1, [("OrichalcumBar", 24)], "MythrilAnvil"),
+        new("OrichalcumLeggings", 1, [("OrichalcumBar", 18)], "MythrilAnvil"),
+        // Adamantite armor set
+        new("AdamantiteHeadgear", 1, [("AdamantiteBar", 12)], "MythrilAnvil"),
+        new("AdamantiteHelmet", 1, [("AdamantiteBar", 12)], "MythrilAnvil"),
+        new("AdamantiteMask", 1, [("AdamantiteBar", 12)], "MythrilAnvil"),
+        new("AdamantiteBreastplate", 1, [("AdamantiteBar", 24)], "MythrilAnvil"),
+        new("AdamantiteLeggings", 1, [("AdamantiteBar", 18)], "MythrilAnvil"),
+        // Titanium armor set
+        new("TitaniumMask", 1, [("TitaniumBar", 13)], "MythrilAnvil"),
+        new("TitaniumHelmet", 1, [("TitaniumBar", 13)], "MythrilAnvil"),
+        new("TitaniumHeadgear", 1, [("TitaniumBar", 13)], "MythrilAnvil"),
+        new("TitaniumBreastplate", 1, [("TitaniumBar", 26)], "MythrilAnvil"),
+        new("TitaniumLeggings", 1, [("TitaniumBar", 20)], "MythrilAnvil"),
 
         // Copper Tier
         new("CopperBroadsword", 1, [("CopperBar", 8)], "IronAnvil"),

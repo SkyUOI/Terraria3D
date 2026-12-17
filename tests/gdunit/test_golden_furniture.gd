@@ -85,11 +85,13 @@ func test_golden_furniture_placement_golden_chest_and_door() -> void:
 			continue
 		var node = nodes_by_id[str(item_id)]
 		assert_bool(bool(node.IsGoldenFurniture)).is_true()
-		if item_id in ["GoldenPiano","GoldenDresser","GoldenSofa"]:
+		if item_id in ["GoldenPiano","GoldenDresser","GoldenSofa","GoldenCandle","GoldenCandelabra","GoldenLamp"]:
 			var model = node.get_node_or_null("FurnitureModel")
 			assert_object(model).is_not_null()
 			assert_str(model.mesh.resource_name).is_equal(item_id)
 			assert_object(node.get_node_or_null("FurnitureFallbackSprite")).is_null()
+			if item_id in GOLDEN_LIGHT_IDS:
+				assert_object(node.get_node_or_null("GoldenFurnitureGlow")).is_not_null()
 			continue
 		assert_object(node.get_node_or_null("FurnitureModel")).override_failure_message(
 			"Golden furniture should use its authentic icon billboard, not a wooden model: " + str(item_id)).is_null()

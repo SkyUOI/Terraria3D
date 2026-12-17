@@ -26,7 +26,7 @@ def atlas(name):
     return Image.open(IMG / f"{name}.png").convert("RGBA")
 
 
-def frame(t, s):
+def frame(t, s, *, unlit=False):
     _, w, h, f, _ = SPEC[t]
     height = 20 if t == 33 else 16
 
@@ -53,6 +53,8 @@ def frame(t, s):
     ) - {0, 255}:
         raise ValueError("pixel grid")
     off = logical(cut(sheet, 1))
+    if unlit:
+        return off
     flame = logical(cut(atlas(f"Flame_{f}"), 0))
     glow = []
     for x in range(q.width):

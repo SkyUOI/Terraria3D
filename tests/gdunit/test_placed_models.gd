@@ -30,7 +30,20 @@ func test_placed_models() -> void:
 		assert_bool(is_equal_approx(model.scale.x,0.0625)).is_true()
 		if id.ends_with("Chair"):
 			assert_bool(is_equal_approx(model.rotation.y,PI/2)).is_true()
+		if model.mesh.has_meta("off_mesh"):
+			var original = model.mesh
+			assert_int(original.get_surface_count()).is_equal(2)
+			assert_bool(original.surface_get_material(0).emission_enabled or original.surface_get_material(1).emission_enabled).is_true()
+			node.ToggleLight()
+			assert_bool(node.LightOff).is_true()
+			assert_object(model.mesh).is_same(original.get_meta("off_mesh"))
+			assert_bool(model.mesh.surface_get_material(0).emission_enabled).is_false()
+			if id.begins_with("Glass"):
+				assert_int(model.mesh.get_surface_count()).is_equal(2)
+				assert_bool(model.mesh.surface_get_material(0).transparency != 0 or model.mesh.surface_get_material(1).transparency != 0).is_true()
+			node.ToggleLight()
+			assert_object(model.mesh).is_same(original)
 		node.free()
 		count += 1
-	assert_int(count).is_equal(119)
+	assert_int(count).is_equal(193)
 	await Helper.dispose_world(self,world)

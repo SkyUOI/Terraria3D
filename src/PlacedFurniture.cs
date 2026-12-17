@@ -611,27 +611,84 @@ public partial class PlacedHouseItem : Node3D
         (HasModel(id) && (id.EndsWith("Chair", StringComparison.Ordinal) || id.EndsWith("Bed", StringComparison.Ordinal) ||
             id.EndsWith("Sofa", StringComparison.Ordinal) || id == "Bench"));
 
+    // RoomNeeds.CountsAsTorch tests the tile type, independent of the switch frame.
     public static bool IsLightSourceFurniture(string id) =>
-        id is "GoldenLamp" or "GoldenChandelier" or "GoldenLantern" or "GoldenCandelabra" or "GoldenCandle";
+        id is "GoldenChandelier" or "GoldenLantern" ||
+        (HasModel(id) && (id.EndsWith("Lamp", StringComparison.Ordinal) ||
+            id.EndsWith("Chandelier", StringComparison.Ordinal) || id.EndsWith("Lantern", StringComparison.Ordinal) ||
+            id.EndsWith("Candelabra", StringComparison.Ordinal) || id.EndsWith("Candle", StringComparison.Ordinal)));
+
+    private MeshInstance3D? _fixture;
+    private OmniLight3D? _glow;
+    private ArrayMesh? _onMesh;
+    private Vector2I _tiles = Vector2I.One;
+    private bool Hanging => FurnitureId.EndsWith("Chandelier", StringComparison.Ordinal) ||
+        FurnitureId.EndsWith("Lantern", StringComparison.Ordinal);
+    public bool LightOff { get; private set; }
+
+    public void SetLight(bool on)
+    {
+        if (_glow == null) return;
+        LightOff = !on;
+        _glow.Visible = on;
+        if (_fixture != null && _onMesh != null)
+            _fixture.Mesh = on ? _onMesh : _onMesh.GetMeta("off_mesh").As<ArrayMesh>();
+    }
+
+    public void ToggleLight() => SetLight(LightOff);
+
+    // The placement cell is the bottom center, or the ceiling cell for suspended lights.
+    internal bool TouchesWire(HashSet<Vector3I> cells)
+    {
+        if (_glow == null) return false;
+        for (int x = 0; x < _tiles.X; x++)
+            for (int y = 0; y < _tiles.Y; y++)
+            {
+                var offset = GlobalBasis.X * (x - (_tiles.X - 1) / 2);
+                var cell = VoxelPos + (Vector3I)offset.Round() + Vector3I.Up * (Hanging ? -y : y);
+                if (cells.Contains(cell)) return true;
+            }
+        return false;
+    }
+
+    internal MeshInstance3D? Fixture => _fixture;
+
+    public override void _Process(double delta)
+    {
+        if (_glow == null || LightOff) return;
+        // Main.demonTorch oscillates by 0.01 per vanilla tick.
+        float phase = Mathf.Abs(1f - Mathf.PosMod((float)(Time.GetTicksMsec() % 10000) * 0.0006f, 2f));
+        _glow.LightColor = new Color(1f - phase * 0.5f, 0.3f, 0.5f + phase * 0.5f);
+    }
 
     public override void _Ready()
     {
         base._Ready();
         AddToGroup("placed_furniture");
+        SetProcess(FurnitureId == "ObsidianChandelier");
 
         bool wooden = FurnitureId is "WoodenTable" or "WoodenChair" or "WoodenDoor" or "WoodPlatform";
         var scene = wooden ? GD.Load<PackedScene>($"res://src/furniture/{ModelKey}.glb") : null;
         if (MeshFor(FurnitureId) is { } mesh)
         {
             // Eight logical pixels per tile. Chairs are authored in left profile.
-            AddChild(new MeshInstance3D
+            var visual = new MeshInstance3D
             {
                 Name = "FurnitureModel",
                 Mesh = mesh,
                 Scale = Vector3.One * (Constants.BlockSize / 8f),
                 Rotation = FurnitureId.EndsWith("Chair", StringComparison.Ordinal)
                     ? Vector3.Up * (Mathf.Pi / 2f) : Vector3.Zero,
-            });
+            };
+            AddChild(visual);
+            if (mesh.HasMeta("off_mesh"))
+            {
+                _fixture = visual;
+                _onMesh = mesh;
+                _tiles = mesh.GetMeta("tile_size").AsVector2I();
+                if (Hanging)
+                    visual.Position = Vector3.Up * (Constants.BlockSize - mesh.GetAabb().End.Y * visual.Scale.Y);
+            }
         }
         else if (scene != null)
         {
@@ -655,15 +712,19 @@ public partial class PlacedHouseItem : Node3D
         }
         if (IsLightSourceFurniture(FurnitureId))
         {
-            AddChild(new OmniLight3D
+            AddToGroup("placed_lights");
+            _glow = new OmniLight3D
             {
-                Name = "GoldenFurnitureGlow",
-                Position = new Vector3(0f, 0.72f, 0f),
-                LightColor = new Color(1f, 0.78f, 0.38f),
+                Name = IsGoldenFurniture ? "GoldenFurnitureGlow" : "FurnitureGlow",
+                Position = _onMesh != null && _fixture != null
+                    ? _fixture.Position + _onMesh.GetMeta("light_anchor").AsVector3() * _fixture.Scale
+                    : new Vector3(0f, 0.72f, 0f),
+                LightColor = _onMesh?.GetMeta("light_color").AsColor() ?? new Color(1f, 0.78f, 0.38f),
                 LightEnergy = 1.1f,
                 OmniRange = 4.0f,
                 ShadowEnabled = false,
-            });
+            };
+            AddChild(_glow);
         }
         CallDeferred(nameof(FacePlayerOnSpawn));
     }

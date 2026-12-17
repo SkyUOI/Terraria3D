@@ -1,0 +1,47 @@
+extends SceneTree
+
+func read_mesh(path: String) -> ArrayMesh:
+    var doc := GLTFDocument.new()
+    var state := GLTFState.new()
+    if doc.append_from_file(path,state) != OK:
+        return null
+    var scene := doc.generate_scene(state)
+    var mesh: ArrayMesh = scene.get_child(0).mesh
+    for i in mesh.get_surface_count():
+        var mat = mesh.surface_get_material(i)
+        mat.vertex_color_use_as_albedo = true
+        if mat.resource_name == "GlassPane":
+            mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+            mat.albedo_color = Color(1,1,1,0.18)
+        mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+    scene.free()
+    return mesh
+
+func _initialize():
+    var info = JSON.parse_string(FileAccess.get_file_as_string("res://info.json"))
+    DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://packed"))
+    for k in info:
+        var data = info[k]
+        var mesh := read_mesh("res://%s.glb" % k)
+        var off := read_mesh("res://off/%s.glb" % k)
+        var icon := Image.load_from_file("res://icon_%s.png" % k)
+        if mesh == null or off == null or icon == null or mesh.get_surface_count()!=2:
+            push_error(k)
+            quit(1)
+            return
+        if data[0].begins_with("Glass") and (off.get_surface_count()!=2 or (off.surface_get_material(0).transparency==0 and off.surface_get_material(1).transparency==0)):
+            push_error("Missing transparent material "+data[0])
+            quit(1)
+            return
+        mesh.resource_name=data[0]
+        off.resource_name=data[0]+"Off"
+        mesh.set_meta("inventory_icon", ImageTexture.create_from_image(icon))
+        mesh.set_meta("off_mesh",off)
+        mesh.set_meta("light_color",Color(data[1][0],data[1][1],data[1][2]))
+        mesh.set_meta("light_anchor",Vector3(data[2][0],data[2][1],0))
+        mesh.set_meta("tile_size",Vector2i(int(data[3]),int(data[4])))
+        if ResourceSaver.save(mesh,"res://packed/%s.res" % data[0],ResourceSaver.FLAG_COMPRESS)!=OK:
+            quit(1)
+            return
+    print("Packed ",info.size()," lights")
+    quit()

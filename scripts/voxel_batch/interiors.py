@@ -136,7 +136,7 @@ def main():
     picks = [
         r["id"]
         for t in LAYOUT
-        if t >= 87
+        if t in RANGES
         for r in [i for i in rows if i["tile"] == t and i["status"] == "visual_review"][
             :2
         ]

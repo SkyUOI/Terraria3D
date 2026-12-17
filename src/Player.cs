@@ -1459,7 +1459,7 @@ public partial class Player : CharacterBody3D, IDamageable
             "GoldenWorkbench" or "GoldenClock" or "GoldenLamp" or "GoldenBookcase" or
             "GoldenChandelier" or "GoldenLantern" or "GoldenCandelabra" or "GoldenCandle")
         {
-            var fTool = _main.Terrain.GetVoxelTool();
+            using var fTool = _main.Terrain.GetVoxelTool();
             if (fTool == null || fTool.GetVoxel(voxelPos) != 0) return false;
             Vector3 worldPos = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0.0f, 0.5f));
             var furn = new PlacedHouseItem
@@ -3682,6 +3682,41 @@ public partial class Player : CharacterBody3D, IDamageable
         // GD.Print(Utils.GetChunk(Position));
     }
 
+    public bool TryToggleFixture(Vector2 point)
+    {
+        if (!Enable || _main?.Terrain == null || _mainGameUi.BlocksWorldInput ||
+            _mainGameUi.PointInUi(point)) return false;
+        var camera = GetViewport().GetCamera3D();
+        if (camera == null) return false;
+        Vector3 from = camera.ProjectRayOrigin(point);
+        Vector3 direction = camera.ProjectRayNormal(point);
+        float range = TalkRange + from.DistanceTo(GlobalPosition);
+        using var tool = _main.Terrain.GetVoxelTool();
+        using var hit = tool.Raycast(from, direction, range);
+        if (hit != null)
+            range = Mathf.Min(range, hit.Distance);
+        float closest = float.PositiveInfinity;
+        Action? activate = null;
+        void Consider(MeshInstance3D visual, Action action)
+        {
+            if (GlobalPosition.DistanceTo(visual.GlobalPosition) > TalkRange) return;
+            var bounds = visual.GetAabb();
+            if (!bounds.IntersectsSegment(visual.ToLocal(from), visual.ToLocal(from + direction * range))) return;
+            float distance = from.DistanceSquaredTo(visual.ToGlobal(bounds.GetCenter()));
+            if (distance >= closest) return;
+            closest = distance;
+            activate = action;
+        }
+        foreach (var node in GetTree().GetNodesInGroup("placed_lights"))
+            if (node is PlacedHouseItem light && light.GetParent() == _main && light.Fixture is { } mesh)
+                Consider(mesh, () => { light.ToggleLight(); SoundManager.Play("Menu_Tick", -3f); });
+        foreach (var device in _main.Wiring.Devices)
+            if (device.DeviceType == "Switch" && device.Visual is MeshInstance3D lever)
+                Consider(lever, () => _main.Wiring.TriggerAt(device.VoxelPos));
+        activate?.Invoke();
+        return activate != null;
+    }
+
     public override void _Input(InputEvent @event)
     {
         base._Input(@event);
@@ -3727,6 +3762,11 @@ public partial class Player : CharacterBody3D, IDamageable
                 return;
             }
             if (mouseButton.ButtonIndex == MouseButton.Right && UseAlternateItem())
+            {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (mouseButton.ButtonIndex == MouseButton.Right && TryToggleFixture(point))
             {
                 GetViewport().SetInputAsHandled();
                 return;

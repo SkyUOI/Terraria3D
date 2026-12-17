@@ -37,7 +37,7 @@ def build(i, vox):
                     q.append(t)
         components.append(len(q))
     verts, faces, colors = {}, [], []
-    glowing = set(map(tuple, emission.get(str(i), [])))
+    glowing = set(map(tuple, (panes or emission).get(str(i), [])))
     lit_faces = []
     for (x, y, z), col in vox.items():
         for a, b, c, corners in _F:
@@ -88,7 +88,13 @@ def build(i, vox):
         vc.outputs["Color"], tree.nodes.get("Principled BSDF").inputs["Base Color"]
     )
     m.materials.append(mat)
-    if lit_faces:
+    if lit_faces and panes:
+        glass = mat.copy()
+        glass.name = "GlassPane"
+        m.materials.append(glass)
+        for face in lit_faces:
+            m.polygons[face].material_index = 1
+    elif lit_faces:
         light = mat.copy()
         light.name = "Flame"
         shader = light.node_tree.nodes.get("Principled BSDF")
@@ -107,6 +113,7 @@ def build(i, vox):
 
 
 spec = json.loads(Path("sizes.json").read_text())
+panes = json.loads(Path("panes.json").read_text()) if Path("panes.json").exists() else {}
 emission = json.loads(Path("emit.json").read_text()) if Path("emit.json").exists() else {}
 checks = {}
 for k, values in json.loads(Path("voxels.json").read_text()).items():

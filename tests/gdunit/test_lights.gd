@@ -1,0 +1,35 @@
+extends GdUnitTestSuite
+
+const Helper = preload("res://tests/gdunit/world_test_helper.gd")
+
+func test_independent_lights_and_wire_pulses():
+	var world = Helper.spawn_world(self)
+	var player = world.Player
+	await Helper.wait_for_player_floor(self, player)
+	var cell := Vector3i((player.global_position / 0.5).floor()) + Vector3i(0, 9, -4)
+	player.ClearMainInventory()
+	player.GiveItem("GoldenLamp",2)
+	assert_bool(player.SelectItemById("GoldenLamp")).is_true()
+	assert_bool(player.PlaceSelectedBlockAt(cell)).is_true()
+	var first = get_tree().get_nodes_in_group("placed_lights").back()
+	assert_bool(player.PlaceSelectedBlockAt(cell+Vector3i.RIGHT*5)).is_true()
+	var second = get_tree().get_nodes_in_group("placed_lights").back()
+	var switch_pos = cell+Vector3i.LEFT
+	world.Wiring.AddDevice(switch_pos,"Switch")
+	assert_int(world.Wiring.TriggerAt(switch_pos)).is_equal(0)
+	world.Wiring.PlaceWire(cell)
+	world.Wiring.PlaceWire(cell+Vector3i.UP)
+	world.Wiring.PlaceWire(cell+Vector3i.UP*2)
+	assert_int(world.Wiring.TriggerAt(switch_pos)).is_equal(1)
+	assert_bool(first.LightOff).is_true()
+	assert_bool(first.get_child(1).visible).is_false()
+	assert_bool(second.LightOff).is_false()
+	assert_bool(second.get_child(1).visible).is_true()
+	assert_int(world.Wiring.TriggerAt(switch_pos)).is_equal(1)
+	assert_bool(first.LightOff).is_false()
+	first.SetLight(false)
+	first.SetLight(false)
+	assert_bool(first.LightOff).is_true()
+	first.free()
+	second.free()
+	await Helper.dispose_world(self,world)

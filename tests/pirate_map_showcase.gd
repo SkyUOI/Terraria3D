@@ -156,42 +156,45 @@ func build_ocean_shore() -> void:
 	var progress = world.get_node("WorldProgress")
 	progress.ApplyHardmodeNow()
 	var terrain = world.Terrain
-	var shore_x := int(progress.OceanStartX) + 19
+	var shore_x := int(progress.OceanStartX) + 19          # 166
 	var floor_y: int = int(progress.GetSurfaceHeightAt(shore_x - 4, 0))
-	beach_x = shore_x - 2
+	beach_x = shore_x - 4                                 # player x = 162
 	beach_floor_y = floor_y
-	# Teleport player first so the VoxelViewer streams the ocean strip chunk at ground level.
+	# Teleport first, then give the wide VoxelViewer time to stream the ocean strip
+	# before bulk edits so the streamed chunks keep our staged shore.
 	player.global_position = terrain_global(Vector3(float(beach_x), floor_y + 2.85, 0.5))
-	await create_timer(1.2).timeout
-	for _i in range(16):
+	await create_timer(5.2).timeout
+	for _i in range(30):
 		await process_frame
 	var tool = terrain.get_voxel_tool()
 	var sand: int = int(world.GetBlockModel("Sand"))
 	var sandstone: int = int(world.GetBlockModel("Sandstone"))
-	var min_x := int(progress.OceanStartX) - 2
-	var max_x := shore_x + 17
-	var min_z := -14
-	var max_z := 14
-	# Carve a grounded beach at the real surface height around the Ocean strip:
+	var min_x := int(progress.OceanStartX) - 2            # 145
+	var max_x := 288                                       # clear to the view-distance edge for an open ocean horizon
+	var min_z := -34
+	var max_z := 34
+	# Grounded beach at the real surface height around the mapped Ocean strip:
 	# bulk VoxelTool boxes create one remesh per chunk instead of tens of thousands of edits.
-	tool.do_box(Vector3i(min_x, floor_y - 10, min_z), Vector3i(max_x, floor_y, max_z), sandstone)
-	tool.do_box(Vector3i(min_x, floor_y, min_z), Vector3i(shore_x - 1, floor_y, max_z), sand)
-	tool.do_box(Vector3i(shore_x, floor_y, min_z), Vector3i(max_x, floor_y + 18, max_z), 0)
-	tool.do_box(Vector3i(shore_x, floor_y - 1, min_z), Vector3i(max_x, floor_y - 1, max_z), sand)
-	tool.do_box(Vector3i(min_x, floor_y + 1, min_z), Vector3i(shore_x - 1, floor_y + 18, max_z), 0)
+	tool.value = sandstone
+	tool.do_box(Vector3i(min_x, floor_y - 10, min_z), Vector3i(max_x, floor_y, max_z))
+	tool.value = sand
+	tool.do_box(Vector3i(min_x, floor_y, min_z), Vector3i(shore_x - 1, floor_y, max_z))
+	tool.value = 0
+	tool.do_box(Vector3i(shore_x, floor_y, min_z), Vector3i(max_x, floor_y + 18, max_z))
+	tool.do_box(Vector3i(min_x, floor_y + 1, min_z), Vector3i(shore_x - 1, floor_y + 18, max_z))
+	tool.value = sand
+	tool.do_box(Vector3i(shore_x, floor_y - 1, min_z), Vector3i(max_x, floor_y - 1, max_z))
 	# Voxel ocean water volume on the seaward (+X) side of the sandy shore.
 	var water_min_x := float(shore_x) - 0.5
-	var water_max_x := float(max_x) + 0.5
+	var water_max_x := 700.0
 	var water_center := terrain_global(Vector3((water_min_x + water_max_x) * 0.5, floor_y + 0.55, 0.5))
 	var water_size := Vector3(
 		(water_max_x - water_min_x) * 0.5,
 		1.1 * 0.5,
 		float(max_z - min_z + 1) * 0.5)
 	world.FluidSystem.AddFluidBox("OceanShore", 1, water_center, water_size)
-	print("Ocean shore floor_y=", floor_y, " shore_x=", shore_x,
-		" top_model=", world.GetVoxelModel(Vector3i(beach_x, floor_y, 0)))
-	await create_timer(1.2).timeout
-	for _i in range(20):
+	await create_timer(2.0).timeout
+	for _i in range(24):
 		await process_frame
 	player.global_position = terrain_global(Vector3(float(beach_x), floor_y + 2.85, 0.5))
 	player.rotation_degrees = Vector3(0, -90, 0)
@@ -204,7 +207,7 @@ func build_ocean_shore() -> void:
 	ui.RefreshAllHud()
 
 	# Living Ocean enemy on the beach (Pirate Deckhand NPC 212).
-	var enemy_pos := terrain_global(Vector3(float(shore_x) - 7.5, floor_y + 3.05, 0.5))
+	var enemy_pos := terrain_global(Vector3(float(shore_x) - 7.5, floor_y + 3.05, -3.0))
 	var deckhand = world.WorldEvents.SpawnPirateEnemyForTest(212, enemy_pos)
 	if deckhand != null:
 		deckhand.set_physics_process(false)
@@ -212,7 +215,7 @@ func build_ocean_shore() -> void:
 		deckhand.rotation_degrees = Vector3(0, 60, 0)
 
 	# Real Hardmode Ocean surface kill -> global 1/100 PirateMap drop (forced roll 0).
-	var victim_pos := terrain_global(Vector3(float(shore_x) - 4.0, floor_y + 3.05, 4.5))
+	var victim_pos := terrain_global(Vector3(float(beach_x) - 1.5, floor_y + 3.05, -3.6))
 	var victim = world.WorldEvents.SpawnPirateEnemyForTest(212, victim_pos)
 	if victim != null:
 		victim.set_physics_process(false)
@@ -228,32 +231,22 @@ func build_ocean_shore() -> void:
 	if shore_drop != null:
 		if "freeze" in shore_drop:
 			shore_drop.freeze = true
-		shore_drop.global_position = terrain_global(Vector3(float(shore_x) - 0.8, floor_y + 1.24, -1.8))
+		shore_drop.set_process(false)
+		var drop_local := Vector3(float(beach_x) + 2.2, floor_y + 1.24, 2.4)
+		shore_drop.global_position = terrain_global(drop_local)
 		await process_frame
 		if is_instance_valid(shore_drop):
-			shore_drop.global_position = terrain_global(Vector3(float(shore_x) - 0.8, floor_y + 1.24, -1.8))
+			shore_drop.global_position = terrain_global(drop_local)
 	print("PirateMap shore drop present=", shore_drop != null)
-	var dbg_cam_local: Vector3 = terrain.to_local(cam.global_position)
-	var dbg_player_local: Vector3 = terrain.to_local(player.global_position)
-	print("DBG player_local=", dbg_player_local, " cam_cell=", Vector3i(int(floor(dbg_cam_local.x)), int(floor(dbg_cam_local.y)), int(floor(dbg_cam_local.z))),
-		" cam_model=", world.GetVoxelModel(Vector3i(int(floor(dbg_cam_local.x)), int(floor(dbg_cam_local.y)), int(floor(dbg_cam_local.z)))),
-		" floor_model=", world.GetVoxelModel(Vector3i(int(beach_x), floor_y, 0)),
-		" mid_model=", world.GetVoxelModel(Vector3i(171, 56, 4)),
-		" above_model=", world.GetVoxelModel(Vector3i(int(beach_x), floor_y + 1, 0)),
-		" deck_local=", terrain.to_local(deckhand.global_position) if deckhand != null else Vector3.ZERO)
-	var target_local := Vector3(float(beach_x) - 0.5, floor_y + 4.0, 0.0)
+	var target_local := Vector3(float(beach_x) + 1.0, floor_y + 4.2, 0.5)
 	var target := terrain_global(target_local)
 	var viewport_size: Vector2 = root.size
 	var aspect := viewport_size.x / maxf(viewport_size.y, 1.0)
 	var fit := maxf(1.0, 1.62 / aspect)
-	cam.global_position = terrain_global(target_local + Vector3(12.5, 3.6, 7.4) * fit)
+	cam.global_position = terrain_global(target_local + Vector3(-10.8, 3.0, 2.2) * fit)
 	cam.look_at(target, Vector3.UP)
 	for _i in range(25):
 		await process_frame
-	var dbg_cam_local2: Vector3 = terrain.to_local(cam.global_position)
-	print("DBG post cam_local=", dbg_cam_local2, " cam_model=", world.GetVoxelModel(Vector3i(int(floor(dbg_cam_local2.x)), int(floor(dbg_cam_local2.y)), int(floor(dbg_cam_local2.z)))),
-		" floor_model=", world.GetVoxelModel(Vector3i(int(beach_x), floor_y, 0)),
-		" above_model=", world.GetVoxelModel(Vector3i(int(beach_x), floor_y + 1, 0)))
 
 func run() -> void:
 	var panel := build_condition_panel()
@@ -263,8 +256,6 @@ func run() -> void:
 
 	await setup_world()
 	await build_ocean_shore()
-	var active_cam := root.get_camera_3d()
-	print("DBG active_cam=", active_cam.name if active_cam != null else "<null>", " pos_world=", active_cam.global_position if active_cam != null else Vector3.ZERO)
 	await shot("02_ocean_surface_pirate_map_drop")
 
 	# Use the dropped map from the Ocean shore -> Pirate Invasion HUD + status message.

@@ -66,6 +66,10 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 
 ## 第六批灯具
 
-在根目录运行 `python scripts/voxel_batch/lights.py`，再运行 ledger.py 和 workbook.py。按原版 TileObjectData 裁切蜡烛、吊灯、灯笼、落地灯和烛台。比较开关两帧，结合 TileDrawing 的 Flame 图集确定发光像素。Blender 按这些像素分出 Flame 自发光材质，并在节点 extras 中记录 light_anchor。位置为发光像素的平均中心，使用 glTF 模型局部坐标。颜色取材于像素，亮度为预览近似值。此批不含动态灯光、开关逻辑或火焰动画。
+在根目录运行 `python scripts/voxel_batch/lights.py`，再运行 ledger.py 和 workbook.py。按原版 TileObjectData 裁切蜡烛、吊灯、灯笼、落地灯和烛台。比较开关两帧，结合 TileDrawing 的 Flame 图集确定发光像素。Blender 按这些像素分出 Flame 自发光材质，并在节点 extras 中记录 light_anchor。位置为发光像素的平均中心，使用 glTF 模型局部坐标。颜色取材于像素，亮度为预览近似值。运行 `python scripts/voxel_batch/pack_lights.py` 将亮灭两帧和图标打包到 src/furniture/placed。灯光颜色从 TileLightScanner.cs 提取。玻璃灯具在熄灭时保留半透明外壳。
 
-输出在 `.godot/lights-study/`，review.html 支持按编号和类型核验。models.zip 仅收录通过技术检查的样品，未安装到游戏。当前单材质打包脚本不适用于此批。
+输出在 `.godot/lights-study/`，review.html 支持按编号和类型核验。models.zip 只含点亮帧。游戏使用双状态资源，支持右键和电路脉冲切换，多格灯具在同一脉冲中只切换一次。悬挂灯从顶格向下，其他灯具从底格向上。照明范围和强度沿用项目金灯的 3D 映射。存档新增可选 LightOff，旧存档默认点亮。
+
+## 第七批落地钟与水槽
+
+运行 `python scripts/voxel_batch/fixtures.py`，再运行 ledger.py 和 workbook.py。根据 Item.cs 的 placeStyle 和 TileObjectData 的尺寸读取 104、172 号图集。钟面和外框前凸，摆锤区域内凹，水槽分为盆沿、内槽、龙头与基座。输出在 `.godot/fixtures-study/`。仅做静态样品，尚未接入游戏。

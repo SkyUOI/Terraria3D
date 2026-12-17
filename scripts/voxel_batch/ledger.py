@@ -141,6 +141,7 @@ def experiments():
         "furniture-study",
         "interiors-study",
         "lights-study",
+        "fixtures-study",
     ]:
         d = ROOT / ".godot" / group
         if (d / "index.csv").exists():
@@ -200,7 +201,14 @@ def records():
             note = (note + " · " if note else "") + "第三批掉落物样品，待目检"
         elif glb.startswith(".godot/lights-study/"):
             c = "照明"
-            note = "第六批灯具样品，待目检"
+            note = (
+                "动态照明、右键和电路开关"
+                if status == "放置模型"
+                else "第六批灯具样品，待目检"
+            )
+        elif glb.startswith(".godot/fixtures-study/"):
+            c = "家具"
+            note = "第七批落地钟和水槽，待目检"
         elif status != "放置模型" and glb.startswith(".godot/interiors-study/"):
             c = "家具"
             note = "第五批放置家具样品，待目检"

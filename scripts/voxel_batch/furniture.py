@@ -11,6 +11,8 @@ from topology import bridge
 OUT = ROOT / ".godot/furniture-study"
 # TileObjectData. Only the first sheet region, before style wrapping or alternates.
 LAYOUT = {
+    104: ("Clock", 2, 5, 36, 0, 26),
+    172: ("Sink", 2, 2, 0, 38, 30),
     87: ("Piano", 3, 2, 54, 0, 21),
     88: ("Dresser", 3, 2, 54, 0, 16),
     89: ("Bench", 3, 2, 54, 0, 21),
@@ -51,7 +53,7 @@ def sheet(tile):
 
 def frame(tile, style):
     _, w, h, dx, dy, _ = LAYOUT[tile]
-    p = Image.new("RGBA", (w * 16, h * 16 + (2 if tile in (14, 15) else 0)))
+    p = Image.new("RGBA", (w * 16, h * 16 + (2 if tile in (14, 15, 172) else 0)))
     for j in range(h):
         for i in range(w):
             x, y = style * dx + i * 18, style * dy + j * 18

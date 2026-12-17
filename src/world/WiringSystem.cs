@@ -17,7 +17,21 @@ public partial class WiringSystem : Node3D
         public Vector3I VoxelPos;
         public string DeviceType = "";
         public Node3D? Visual;
-        public bool State;
+        private bool _state;
+        public bool State
+        {
+            get => _state;
+            set
+            {
+                _state = value;
+                if (DeviceType == "Switch" && Visual is MeshInstance3D mesh &&
+                    mesh.MaterialOverride is StandardMaterial3D material)
+                {
+                    material.Emission = material.AlbedoColor;
+                    material.EmissionEnabled = value;
+                }
+            }
+        }
     }
 
     private readonly HashSet<Vector3I> _wires = new();
@@ -109,6 +123,8 @@ public partial class WiringSystem : Node3D
         var queue = new Queue<Vector3I>();
         queue.Enqueue(origin);
 
+        if (_devices.TryGetValue(origin, out var source) && source.DeviceType == "Switch")
+            source.State = !source.State;
         var reachedTeleporters = new List<WiredDevice>();
         int activated = 0;
 
@@ -146,6 +162,15 @@ public partial class WiringSystem : Node3D
                     queue.Enqueue(next);
             }
         }
+
+        // One toggle per furniture object even if the same circuit crosses several tiles.
+        if (MainScene != null)
+            foreach (var node in GetTree().GetNodesInGroup("placed_lights"))
+                if (node is PlacedHouseItem light && light.GetParent() == MainScene && light.TouchesWire(visited))
+                {
+                    light.ToggleLight();
+                    activated++;
+                }
 
         // Teleporter link: teleport player to the other reached Teleporter pad!
         if (reachedTeleporters.Count >= 1 && MainScene?.Player != null)

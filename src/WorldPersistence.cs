@@ -235,6 +235,7 @@ public sealed class WorldPersistence
                     };
                     main.AddChild(furn);
                     if (f.IsOpen) furn.ToggleDoor();
+                    if (f.LightOff) furn.SetLight(false);
                 }
             }
 
@@ -470,6 +471,7 @@ public sealed class WorldPersistence
                     Vy = f.VoxelPos.Y,
                     Vz = f.VoxelPos.Z,
                     IsOpen = f.IsOpen,
+                    LightOff = f.LightOff,
                 });
             }
 
@@ -637,6 +639,7 @@ public sealed class WorldPersistence
         public int Vy { get; set; }
         public int Vz { get; set; }
         public bool IsOpen { get; set; }
+        public bool LightOff { get; set; }
     }
 
     private sealed class WallDto

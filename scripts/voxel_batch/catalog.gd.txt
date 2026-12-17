@@ -5,6 +5,8 @@ func draw():
     var cam=Camera3D.new()
     cam.projection=Camera3D.PROJECTION_ORTHOGONAL
     var spacing := 40 if FileAccess.file_exists("res://furniture.flag") else 24
+    if FileAccess.file_exists("res://tall.flag"):
+        spacing = 48
     cam.size=4*spacing
     cam.keep_aspect=Camera3D.KEEP_HEIGHT
     cam.position.z=70

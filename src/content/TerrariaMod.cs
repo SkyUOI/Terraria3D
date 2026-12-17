@@ -38,6 +38,7 @@ public sealed class TerrariaMod : Mod
         VanillaEquipmentItems.Register(this);
         VanillaAccessoryItems.Register(this);
         VanillaClassArmorItems.Register(this);
+        VanillaHardmodeArmorSets.Register(this);
         VanillaEnemyDropItems.Register(this);
         VanillaStarterItems.Register(this);
         VanillaTownItems.Register(this);

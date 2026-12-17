@@ -24,6 +24,11 @@ public class Equipment
         if (id is "ShadowHelmet" or "CrimsonHelmet" or "JungleHat" or "BeeHeadgear" or "NecroHelmet" or "ObsidianHelm" or "SpookyHelmet" or "TikiMask" or "FossilHelm") return 0;
         if (id is "ShadowScalemail" or "CrimsonScalemail" or "JungleShirt" or "BeeBreastplate" or "NecroBreastplate" or "ObsidianShirt" or "SpookyBreastplate" or "TikiShirt" or "FossilShirt") return 1;
         if (id is "ShadowGreaves" or "CrimsonGreaves" or "JunglePants" or "BeeGreaves" or "NecroGreaves" or "ObsidianPants" or "SpookyLeggings" or "TikiPants" or "FossilPants") return 2;
+        if (id is "HallowedHeadgear" or "HallowedMask" or "HallowedHood" or
+            "ChlorophyteMask" or "ChlorophyteHeadgear" or "ChlorophyteVisor" or
+            "ShroomiteHeadgear" or "ShroomiteMask" or "SpectreHood" or "SpectreMask") return 0;
+        if (id is "TurtleScaleMail" or "BeetleScaleMail" or "BeetleShell" or "SpectreRobe") return 1;
+        if (id is "SpectrePants") return 2;
         if (id == "MeteorSuit") return 1;
         if (id is "Eyebrella" or "DizzyHat") return 0;
         if (id is "ScarecrowHat" or "ElfHat" or "JackOLanternMask" or "MartianCostumeMask" or
@@ -154,11 +159,45 @@ public class Equipment
             if (h == "SilverHelmet" && b == "SilverChainmail" && l == "SilverGreaves") return 3;
             if (h == "GoldHelmet" && b == "GoldChainmail" && l == "GoldGreaves") return 3;
             if (h == "MoltenHelmet" && b == "MoltenBreastplate" && l == "MoltenGreaves") return 5;
-            if (h == "HallowedHelmet" && b == "HallowedPlateMail" && l == "HallowedGreaves") return 7;
+            // Hallowed's vanilla set bonus is Holy Protection (dodge), not flat defense.
             if (h == "SolarFlareHelmet" && b == "SolarFlareBreastplate" && l == "SolarFlareLeggings") return 12;
             return 0;
         }
     }
+
+    /// <summary>Vanilla Hallowed set head variants (Helmet/Headgear/Mask/Hood) with Plate Mail + Greaves.</summary>
+    public bool HasHallowedSet => BodyArmor?.ItemId == "HallowedPlateMail" &&
+        LegsArmor?.ItemId == "HallowedGreaves" &&
+        (HeadArmor?.ItemId is "HallowedHelmet" or "HallowedHeadgear" or "HallowedMask" or "HallowedHood");
+
+    public bool HasChlorophyteSet => BodyArmor?.ItemId == "ChlorophytePlateMail" &&
+        LegsArmor?.ItemId == "ChlorophyteGreaves" &&
+        (HeadArmor?.ItemId is "ChlorophyteMask" or "ChlorophyteHelmet" or "ChlorophyteHeadgear" or "ChlorophyteVisor");
+
+    public bool HasTurtleSet => HeadArmor?.ItemId == "TurtleHelmet" &&
+        BodyArmor?.ItemId == "TurtleScaleMail" && LegsArmor?.ItemId == "TurtleLeggings";
+
+    public bool HasBeetleDefenseSet => HeadArmor?.ItemId == "BeetleHelmet" &&
+        BodyArmor?.ItemId == "BeetleShell" && LegsArmor?.ItemId == "BeetleLeggings";
+
+    public bool HasBeetleOffenseSet => HeadArmor?.ItemId == "BeetleHelmet" &&
+        BodyArmor?.ItemId == "BeetleScaleMail" && LegsArmor?.ItemId == "BeetleLeggings";
+
+    public bool HasShroomiteSet => BodyArmor?.ItemId == "ShroomiteBreastplate" &&
+        LegsArmor?.ItemId == "ShroomiteLeggings" &&
+        (HeadArmor?.ItemId is "ShroomiteHeadgear" or "ShroomiteMask" or "ShroomiteHelmet");
+
+    public bool HasSpectreHealingSet => HeadArmor?.ItemId == "SpectreHood" &&
+        BodyArmor?.ItemId == "SpectreRobe" && LegsArmor?.ItemId == "SpectrePants";
+
+    public bool HasSpectreDamageSet => HeadArmor?.ItemId == "SpectreMask" &&
+        BodyArmor?.ItemId == "SpectreRobe" && LegsArmor?.ItemId == "SpectrePants";
+
+    public bool HasFrostSet => HeadArmor?.ItemId == "FrostHelmet" &&
+        BodyArmor?.ItemId == "FrostBreastplate" && LegsArmor?.ItemId == "FrostLeggings";
+
+    public bool HasGladiatorSet => HeadArmor?.ItemId == "GladiatorHelmet" &&
+        BodyArmor?.ItemId == "GladiatorBreastplate" && LegsArmor?.ItemId == "GladiatorLeggings";
 
     public bool HasVortexSet => HeadArmor?.ItemId == "VortexHelmet" &&
         BodyArmor?.ItemId == "VortexBreastplate" && LegsArmor?.ItemId == "VortexLeggings";

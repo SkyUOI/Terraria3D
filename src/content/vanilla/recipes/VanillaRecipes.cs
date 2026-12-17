@@ -36,9 +36,9 @@ internal static class VanillaRecipes
         new("MoltenHelmet", 1, [("GoldBar", 15), ("Torch", 10)], "IronAnvil"),
         new("MoltenBreastplate", 1, [("GoldBar", 22), ("Torch", 15)], "IronAnvil"),
         new("MoltenGreaves", 1, [("GoldBar", 18), ("Torch", 12)], "IronAnvil"),
-        new("HallowedHelmet", 1, [("GoldBar", 16), ("SilverBar", 12)], "IronAnvil"),
-        new("HallowedPlateMail", 1, [("GoldBar", 24), ("SilverBar", 16)], "IronAnvil"),
-        new("HallowedGreaves", 1, [("GoldBar", 20), ("SilverBar", 14)], "IronAnvil"),
+        new("HallowedHelmet", 1, [("HallowedBar", 12)], "MythrilAnvil"),
+        new("HallowedPlateMail", 1, [("HallowedBar", 24)], "MythrilAnvil"),
+        new("HallowedGreaves", 1, [("HallowedBar", 18)], "MythrilAnvil"),
 
         // Wood Tier
         new("WoodenSword", 1, [("Wood", 7)], "WorkBench"),
@@ -232,6 +232,46 @@ internal static class VanillaRecipes
         new("FossilHelm", 1, [("FossilOre", 15)], "IronAnvil"),
         new("FossilShirt", 1, [("FossilOre", 25)], "IronAnvil"),
         new("FossilPants", 1, [("FossilOre", 20)], "IronAnvil"),
+
+        // Hardmode / post-Plantera armor sets (vanilla stations mapped to existing 3D stations).
+        // Hallowed class helmet variants (base Helmet/PlateMail/Greaves above).
+        new("HallowedHeadgear", 1, [("HallowedBar", 12)], "MythrilAnvil"),
+        new("HallowedMask", 1, [("HallowedBar", 12)], "MythrilAnvil"),
+        new("HallowedHood", 1, [("HallowedBar", 12)], "MythrilAnvil"),
+        // Chlorophyte bars and armor.
+        new("ChlorophyteBar", 1, [("ChlorophyteOre", 5)], "AdamantiteForge"),
+        new("ChlorophyteMask", 1, [("ChlorophyteBar", 12)], "MythrilAnvil"),
+        new("ChlorophyteHelmet", 1, [("ChlorophyteBar", 12)], "MythrilAnvil"),
+        new("ChlorophyteHeadgear", 1, [("ChlorophyteBar", 12)], "MythrilAnvil"),
+        new("ChlorophyteVisor", 1, [("ChlorophyteBar", 12)], "MythrilAnvil"),
+        new("ChlorophytePlateMail", 1, [("ChlorophyteBar", 24)], "MythrilAnvil"),
+        new("ChlorophyteGreaves", 1, [("ChlorophyteBar", 18)], "MythrilAnvil"),
+        // Turtle armor.
+        new("TurtleHelmet", 1, [("ChlorophyteBar", 12), ("TurtleShell", 1)], "MythrilAnvil"),
+        new("TurtleScaleMail", 1, [("ChlorophyteBar", 24), ("TurtleShell", 1)], "MythrilAnvil"),
+        new("TurtleLeggings", 1, [("ChlorophyteBar", 18), ("TurtleShell", 1)], "MythrilAnvil"),
+        // Beetle armor.
+        new("BeetleHelmet", 1, [("BeetleHusk", 4), ("TurtleHelmet", 1)], "MythrilAnvil"),
+        new("BeetleScaleMail", 1, [("BeetleHusk", 8), ("TurtleScaleMail", 1)], "MythrilAnvil"),
+        new("BeetleShell", 1, [("BeetleHusk", 8), ("TurtleScaleMail", 1)], "MythrilAnvil"),
+        new("BeetleLeggings", 1, [("BeetleHusk", 6), ("TurtleLeggings", 1)], "MythrilAnvil"),
+        // Shroomite bars and armor (Autohammer tile 247 approximated by MythrilAnvil).
+        new("ShroomiteBar", 1, [("ChlorophyteBar", 1), ("GlowingMushroom", 15)], "MythrilAnvil"),
+        new("ShroomiteHeadgear", 1, [("ShroomiteBar", 12)], "MythrilAnvil"),
+        new("ShroomiteMask", 1, [("ShroomiteBar", 12)], "MythrilAnvil"),
+        new("ShroomiteHelmet", 1, [("ShroomiteBar", 12)], "MythrilAnvil"),
+        new("ShroomiteBreastplate", 1, [("ShroomiteBar", 24)], "MythrilAnvil"),
+        new("ShroomiteLeggings", 1, [("ShroomiteBar", 18)], "MythrilAnvil"),
+        // Spectre bars and armor.
+        new("SpectreBar", 2, [("ChlorophyteBar", 2), ("Ectoplasm", 1)], "AdamantiteForge"),
+        new("SpectreHood", 1, [("SpectreBar", 12)], "MythrilAnvil"),
+        new("SpectreRobe", 1, [("SpectreBar", 24)], "MythrilAnvil"),
+        new("SpectrePants", 1, [("SpectreBar", 18)], "MythrilAnvil"),
+        new("SpectreMask", 1, [("SpectreBar", 12)], "MythrilAnvil"),
+        // Frost armor (vanilla Adamantite/Titanium bar RecipeGroup: Adamantite variant wired).
+        new("FrostHelmet", 1, [("AdamantiteBar", 10), ("FrostCore", 1)], "MythrilAnvil"),
+        new("FrostBreastplate", 1, [("AdamantiteBar", 20), ("FrostCore", 1)], "MythrilAnvil"),
+        new("FrostLeggings", 1, [("AdamantiteBar", 16), ("FrostCore", 1)], "MythrilAnvil"),
     ];
 
     public static void Register(TerrariaMod mod)

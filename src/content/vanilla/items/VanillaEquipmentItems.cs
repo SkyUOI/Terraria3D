@@ -71,9 +71,12 @@ internal static class VanillaEquipmentItems
         mod.AddItem("MoltenHelmet", new ItemType(DisplayName: "Molten Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 8));
         mod.AddItem("MoltenBreastplate", new ItemType(DisplayName: "Molten Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 9));
         mod.AddItem("MoltenGreaves", new ItemType(DisplayName: "Molten Greaves", Category: ItemCategory.Armor, MaxStack: 1, Defense: 8));
-        mod.AddItem("HallowedHelmet", new ItemType(DisplayName: "Hallowed Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 15));
-        mod.AddItem("HallowedPlateMail", new ItemType(DisplayName: "Hallowed Plate Mail", Category: ItemCategory.Armor, MaxStack: 1, Defense: 15));
-        mod.AddItem("HallowedGreaves", new ItemType(DisplayName: "Hallowed Greaves", Category: ItemCategory.Armor, MaxStack: 1, Defense: 11));
+        mod.AddItem("HallowedHelmet", new ItemType(DisplayName: "Hallowed Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 9,
+            RangedDamageBonus: 0.15f, RangedCritBonus: 8));
+        mod.AddItem("HallowedPlateMail", new ItemType(DisplayName: "Hallowed Plate Mail", Category: ItemCategory.Armor, MaxStack: 1, Defense: 15,
+            MeleeCritBonus: 7, RangedCritBonus: 7, MagicCritBonus: 7));
+        mod.AddItem("HallowedGreaves", new ItemType(DisplayName: "Hallowed Greaves", Category: ItemCategory.Armor, MaxStack: 1, Defense: 11,
+            MeleeDamageBonus: 0.07f, RangedDamageBonus: 0.07f, MagicDamageBonus: 0.07f, SummonDamageBonus: 0.07f, SpeedBonus: 0.08f));
         mod.AddItem("SolarFlareHelmet", new ItemType(DisplayName: "Solar Flare Helmet", Category: ItemCategory.Armor, MaxStack: 1, Defense: 24));
         mod.AddItem("SolarFlareBreastplate", new ItemType(DisplayName: "Solar Flare Breastplate", Category: ItemCategory.Armor, MaxStack: 1, Defense: 34));
         mod.AddItem("SolarFlareLeggings", new ItemType(DisplayName: "Solar Flare Leggings", Category: ItemCategory.Armor, MaxStack: 1, Defense: 20));

@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.entities;
+using Terraria3D.entities.bosses;
 
 namespace Terraria3D.items;
 
@@ -67,6 +69,8 @@ public partial class Dd2SentryTower : Node3D
     public int ProjectilesFired { get; private set; }
     public int CurrentFrame { get; private set; }
     public int CriticalHits { get; private set; }
+    public int SoundCount { get; private set; }
+    public int DustBurstsSpawned { get; private set; }
 
     internal TowerSpec Spec => ItemSpecs.TryGetValue(ItemId, out var spec)
         ? spec
@@ -237,6 +241,23 @@ public partial class Dd2SentryTower : Node3D
         return true;
     }
 
+    private void PlayTowerSound(string prefix, int variants, float volumeDb)
+    {
+        string sound = variants <= 1 ? prefix : $"{prefix}_{GD.RandRange(0, variants - 1)}";
+        if (LocalAssets.Sound(sound) == null && variants > 1)
+            sound = $"{prefix}_0";
+        SoundManager.Play(sound, volumeDb, 0.04f);
+        SoundCount++;
+    }
+
+    private void SpawnTowerDust(Vector3 worldPos, int count, Color color)
+    {
+        var main = GetTree()?.CurrentScene as Main;
+        if (main == null || main.Network?.IsClient == true) return;
+        DeerclopsDustBurst.Spawn(main, worldPos, count, color, 1.5f, 0.45f, 0.32f, 0.085f, "dd2_sentry_dust");
+        DustBurstsSpawned++;
+    }
+
     private int RollSentryDamage()
     {
         if (SentryCritChanceBonus > 0f && GD.Randf() < SentryCritChanceBonus)
@@ -351,6 +372,8 @@ public partial class Dd2SentryTower : Node3D
         };
         main.AddChild(shot);
         shot.GlobalPosition = origin;
+        PlayTowerSound("dd2_flameburst_tower_shot", 3, -6f);
+        SpawnTowerDust(origin, 4, new Color(1f, 0.62f, 0.25f));
         ProjectilesFired++;
         AttackCount++;
     }
@@ -417,6 +440,8 @@ public partial class Dd2SentryTower : Node3D
         };
         main.AddChild(bolt);
         bolt.GlobalPosition = origin;
+        PlayTowerSound("dd2_ballista_tower_shot", 3, -6f);
+        SpawnTowerDust(origin, 3, new Color(1f, 0.82f, 0.5f));
         ProjectilesFired++;
         AttackCount++;
     }
@@ -457,7 +482,10 @@ public partial class Dd2SentryTower : Node3D
             }
         }
         if (hitAny)
+        {
+            PlayTowerSound("dd2_lightning_aura_zap", 4, -7f);
             AttackCount++;
+        }
     }
 
     private void TickExplosiveTrap(float dt)
@@ -496,6 +524,8 @@ public partial class Dd2SentryTower : Node3D
         };
         main.AddChild(explosion);
         explosion.GlobalPosition = GlobalPosition;
+        PlayTowerSound("dd2_explosive_trap_explode", 3, -5f);
+        SpawnTowerDust(GlobalPosition + Vector3.Up * 0.3f, 8, new Color(1f, 0.68f, 0.24f));
         AttackCount++;
         ProjectilesFired++;
     }

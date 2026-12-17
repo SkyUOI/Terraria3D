@@ -1,4 +1,5 @@
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.entities.components;
 
 namespace Terraria3D.entities.bosses;
@@ -12,6 +13,10 @@ public partial class BetsyWyvern : Entity
 {
     public Boss? OwnerBoss { get; set; }
     public int DiveCount { get; private set; }
+    public int HurtSoundCount { get; private set; }
+    public int DeathSoundCount { get; private set; }
+    public int DiveSoundCount { get; private set; }
+    public int DustBurstsSpawned { get; private set; }
 
     private float _clock;
     private float _phase;
@@ -102,10 +107,34 @@ public partial class BetsyWyvern : Entity
                 _diving = true;
                 _diveTimer = 0.55f;
                 DiveCount++;
+                SoundManager.Play($"dd2_wyvern_dive_down_{GD.RandRange(0, 2)}", -8f, 0.04f);
+                DiveSoundCount++;
             }
         }
         Vector3 to = destination - GlobalPosition;
         if (to.LengthSquared() > 0.0001f)
             GlobalPosition += to.Normalized() * Mathf.Min(speed, to.Length() * 3f) * dt;
+    }
+
+    public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
+    {
+        base.OnDamage(amount, knockbackDir, knockbackForce);
+        if (IsDead) return;
+        SoundManager.Play($"dd2_wyvern_hurt_{GD.RandRange(0, 2)}", -10f, 0.04f);
+        HurtSoundCount++;
+    }
+
+    public override void OnDeath()
+    {
+        SoundManager.Play($"dd2_wyvern_death_{GD.RandRange(0, 2)}", -6f, 0.04f);
+        DeathSoundCount++;
+        var main = GetTree()?.CurrentScene as Main;
+        if (main != null && main.Network?.IsClient != true)
+        {
+            DeerclopsDustBurst.Spawn(main, GlobalPosition, 8, new Color(0.68f, 0.36f, 1f),
+                1.8f, 0.6f, 0.4f, 0.12f, "dd2_boss_dust");
+            DustBurstsSpawned++;
+        }
+        base.OnDeath();
     }
 }

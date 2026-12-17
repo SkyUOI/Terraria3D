@@ -20,8 +20,19 @@ public partial class SpecialEquipmentController
     public const float SentryAutoPickupRadius = 1.45f;
     public const float SentryRelocateSearchRange = 8.0f;
     public const float SentryDropDistance = 2.35f;
+    public const float SentryTowerCarryHeight = 1.15f;
+    public const float SentryOrbCarryHeight = 2.15f;
 
     public bool SentryBackpackEquipped => Player?.Equipment?.HasSentryBackpack == true;
+    public bool HasGolemSentryBackpackAccessory => Player?.Equipment?.HasGolemSentryBackpack == true;
+    public bool HasSentryBackpackShield => Player?.Equipment?.HasRaisableShield == true;
+    public int SentryBackpackAggroReduction => Player?.Equipment?.AggroReduction ?? 0;
+    public void ClearAccessoriesForTest()
+    {
+        if (Player == null) return;
+        foreach (var accessory in Player.Equipment.Accessories)
+            accessory?.Clear();
+    }
     public int SentryBackpackPickupCount { get; private set; }
     public int SentryBackpackRelocationCount { get; private set; }
     public float SentryBackpackGrabCooldown { get; private set; }
@@ -76,13 +87,14 @@ public partial class SpecialEquipmentController
                 tower.DropBackpackCarry(tower.GlobalPosition);
                 return;
             }
-            tower.GlobalPosition = ComputeSentryCarryPosition(2.45f);
+            tower.GlobalPosition = ComputeSentryCarryPosition(SentryTowerCarryHeight);
             return;
         }
         if (!equipped || SentryBackpackGrabCooldown > 0f || tower.BackpackGrabCooldown > 0f) return;
         if (Player.GlobalPosition.DistanceTo(tower.GlobalPosition + Vector3.Up * 0.75f) > SentryAutoPickupRadius) return;
         if (tower.BeginBackpackCarry(Player))
         {
+            tower.GlobalPosition = ComputeSentryCarryPosition(SentryTowerCarryHeight);
             SentryBackpackGrabCooldown = 0.25f;
             SentryBackpackPickupCount++;
             SoundManager.Play("Item_28", -6f, 0.05f);
@@ -100,13 +112,14 @@ public partial class SpecialEquipmentController
                 sentry.DropBackpackCarry(sentry.GlobalPosition);
                 return;
             }
-            sentry.GlobalPosition = ComputeSentryCarryPosition(2.15f);
+            sentry.GlobalPosition = ComputeSentryCarryPosition(SentryOrbCarryHeight);
             return;
         }
         if (!equipped || SentryBackpackGrabCooldown > 0f || sentry.BackpackGrabCooldown > 0f) return;
         if (Player.GlobalPosition.DistanceTo(sentry.GlobalPosition + Vector3.Up * 0.75f) > SentryAutoPickupRadius) return;
         if (sentry.BeginBackpackCarry(Player))
         {
+            sentry.GlobalPosition = ComputeSentryCarryPosition(SentryOrbCarryHeight);
             SentryBackpackGrabCooldown = 0.25f;
             SentryBackpackPickupCount++;
             SoundManager.Play("Item_28", -6f, 0.05f);
@@ -127,7 +140,7 @@ public partial class SpecialEquipmentController
         if (!SentryBackpackEquipped || Player == null || !GodotObject.IsInstanceValid(Player)) return false;
         var main = Player.GetTree()?.CurrentScene as Main;
         if (main?.MainGameUi?.BlocksWorldInput == true) return false;
-        if (TryDropCarriedSentry()) return true;
+        if (TryDropCarriedSentryInternal(null)) return true;
         if (TryPickUpNearestSentryForRelocation()) return true;
         return false;
     }
@@ -171,8 +184,10 @@ public partial class SpecialEquipmentController
         return true;
     }
 
-    /// <summary>Set a carried sentry down in front of the player on the ground (or explicit position).</summary>
-    public bool TryDropCarriedSentry(Vector3? explicitPosition = null)
+    /// <summary>Set a carried sentry down at an explicit relocation point (tests/showcase).</summary>
+    public bool TryDropCarriedSentryAt(Vector3 position) => TryDropCarriedSentryInternal(position);
+
+    private bool TryDropCarriedSentryInternal(Vector3? explicitPosition)
     {
         if (!TryGetCarriedSentry(out var node)) return false;
         Vector3 dropPos = explicitPosition ?? ComputeSentryDropPosition();

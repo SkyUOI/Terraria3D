@@ -623,9 +623,13 @@ public partial class MultiplayerManager : Node
         bool oldOnesBetweenWaves, float oldOnesDelayLeft, bool oldOnesBossSpawned, byte[] dd2VisualData)
     {
         if (IsHosting) return;
-        MainScene?.WorldEvents?.ApplyNetworkSnapshot(minutes, timeFrozen, raining, bloodMoon,
+        var events = MainScene?.WorldEvents;
+        if (events == null) return;
+        events.ApplyNetworkSnapshot(minutes, timeFrozen, raining, bloodMoon,
             slimeRain, slimeRainKills, activeInvasion ?? string.Empty, invasionProgress,
-            activeMoonEvent ?? string.Empty, moonEventWave, moonEventKills, moonEventTotalPoints,
+            activeMoonEvent ?? string.Empty, moonEventWave, moonEventKills, moonEventTotalPoints);
+        events.ApplyOldOnesArmyNetworkState(
+            string.Equals(activeInvasion, "OldOnesArmy", StringComparison.Ordinal) ? 1 : 0,
             oldOnesTier, oldOnesWave, oldOnesWaveKills, oldOnesRequiredKills,
             oldOnesBetweenWaves, oldOnesDelayLeft, oldOnesBossSpawned, dd2VisualData);
     }

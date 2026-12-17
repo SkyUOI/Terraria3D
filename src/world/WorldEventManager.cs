@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.entities;
 using Terraria3D.entities.bosses;
 using Terraria3D.items;
@@ -85,6 +86,7 @@ public partial class WorldEventManager : Node3D
     private readonly Dictionary<long, Dd2SentryTower> _networkDd2Towers = [];
     private long _localDd2TowerNetId;
     public int Dd2VisualApplyCount { get; private set; }
+    public int Dd2PortalSpawnEffects { get; private set; }
     public bool HasDd2NetworkCrystal => _networkDd2Crystal != null &&
         GodotObject.IsInstanceValid(_networkDd2Crystal) && !_networkDd2Crystal.IsQueuedForDeletion();
     public EterniaCrystal? Dd2NetworkCrystal => HasDd2NetworkCrystal ? _networkDd2Crystal : null;
@@ -169,15 +171,7 @@ public partial class WorldEventManager : Node3D
         string activeMoonEvent = "",
         int moonEventWave = 0,
         int moonEventKills = 0,
-        int moonEventTotalPoints = 0,
-        int oldOnesTier = 0,
-        int oldOnesWave = 0,
-        int oldOnesWaveKills = 0,
-        int oldOnesRequiredKills = 0,
-        bool oldOnesBetweenWaves = false,
-        float oldOnesDelayLeft = 0f,
-        bool oldOnesBossSpawned = false,
-        byte[]? dd2VisualData = null)
+        int moonEventTotalPoints = 0)
     {
         if (Cycle != null)
         {
@@ -197,7 +191,24 @@ public partial class WorldEventManager : Node3D
         SyncMartianNetworkState(ActiveInvasion, InvasionProgress);
         SyncPirateNetworkState(ActiveInvasion, InvasionProgress);
         ApplyMoonEventNetworkSnapshot(activeMoonEvent, moonEventWave, moonEventKills, moonEventTotalPoints);
-        if (ActiveInvasion == "OldOnesArmy" && oldOnesTier > 0)
+    }
+
+    /// <summary>
+    /// Apply host-authoritative Old One's Army wave metadata from ClientWorldSnapshot and,
+    /// when a serialized visual blob is provided, reconcile crystal/portal/sentry proxies.
+    /// </summary>
+    public void ApplyOldOnesArmyNetworkState(
+        int activeOldOnesArmy,
+        int oldOnesTier,
+        int oldOnesWave,
+        int oldOnesWaveKills,
+        int oldOnesRequiredKills,
+        bool oldOnesBetweenWaves,
+        float oldOnesDelayLeft,
+        bool oldOnesBossSpawned,
+        byte[]? dd2VisualData)
+    {
+        if (activeOldOnesArmy > 0 && oldOnesTier > 0)
         {
             OldOnesArmyTier = Mathf.Clamp(oldOnesTier, 1, 3);
             OldOnesArmyWave = Mathf.Max(1, oldOnesWave);
@@ -207,7 +218,7 @@ public partial class WorldEventManager : Node3D
             OldOnesArmyWaveDelayLeft = oldOnesBetweenWaves ? Mathf.Max(0f, oldOnesDelayLeft) : 0f;
             OldOnesArmyBossSpawned = oldOnesBossSpawned;
         }
-        else if (ActiveInvasion != "OldOnesArmy")
+        else
         {
             OldOnesArmyBetweenWaves = false;
             OldOnesArmyWaveDelayLeft = 0f;
@@ -222,7 +233,9 @@ public partial class WorldEventManager : Node3D
     /// Serialize the host's authoritative Old One's Army crystal, lane portals and sentry
     /// towers for <see cref="MultiplayerManager"/> world snapshots (or unit tests).
     /// </summary>
-    public byte[] SerializeDd2Visuals(Func<long>? allocateTowerNetId = null)
+    public byte[] SerializeDd2Visuals() => SerializeDd2Visuals(null);
+
+    public byte[] SerializeDd2Visuals(Func<long>? allocateTowerNetId)
     {
         using var ms = new MemoryStream();
         using var bw = new BinaryWriter(ms);
@@ -362,7 +375,7 @@ public partial class WorldEventManager : Node3D
         List<(long NetId, long Owner, string ItemId, int Damage, Vector3 Pos, float Lifetime)> towers)
     {
         var parent = (Node?)MainScene ?? this;
-        if (MainScene?.Network?.IsClient != true) return; // host/single-player owns real nodes
+        if (MainScene?.Network?.IsHosting == true) return; // host owns the authoritative real nodes
 
         if (crystalPresent)
         {
@@ -777,7 +790,16 @@ public partial class WorldEventManager : Node3D
         _dd2SpawnLeft = !_dd2SpawnLeft;
         Vector3 pos = chosen.SpawnPoint + new Vector3((float)GD.RandRange(-1.4, 1.4), 0f, (float)GD.RandRange(-1.2, 1.2));
         if (OldOnesArmyEnemy.Spawn(main, npcId, pos) != null)
+        {
             InvasionEnemiesSpawned++;
+            if (main.Network?.IsClient != true)
+            {
+                SoundManager.Play($"dd2_etherian_portal_spawn_enemy_{GD.RandRange(0, 2)}", -11f, 0.05f);
+                DeerclopsDustBurst.Spawn(main, chosen.SpawnPoint, 4, new Color(0.64f, 0.34f, 1f),
+                    1.4f, 0.5f, 0.35f, 0.1f, "dd2_enemy_dust");
+                Dd2PortalSpawnEffects++;
+            }
+        }
     }
 
     private void TickOldOnesArmy(float dt)

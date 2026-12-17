@@ -514,8 +514,9 @@ public partial class Main : Node3D
         try
         {
             string path = System.IO.Path.Combine(WorldFile.GetWorldDataPath(WorldName), "bartender_progress.json");
-            if (System.IO.File.Exists(path))
-                BartenderRescued = System.IO.File.ReadAllText(path).Trim() == "true" || BartenderRescued;
+            if (System.IO.File.Exists(path) && CanFindBartender &&
+                System.IO.File.ReadAllText(path).Trim() == "true")
+                BartenderRescued = true;
         }
         catch (Exception ex)
         {
@@ -592,7 +593,7 @@ public partial class Main : Node3D
         if (TryRollUnconsciousBartenderSpawn())
             return;
         if (_bartenderSpawnElapsed >= BartenderForcedSpawnSeconds)
-            SpawnUnconsciousBartender();
+            SpawnUnconsciousBartenderInternal(null);
     }
 
     /// <summary>
@@ -615,11 +616,14 @@ public partial class Main : Node3D
             BartenderSpawnRollRandomCalls++;
         }
         if (roll != 0) return false;
-        return SpawnUnconsciousBartender() != null;
+        return SpawnUnconsciousBartenderInternal(null) != null;
     }
 
-    /// <summary>Spawn the unconscious Tavernkeep (NPC 579) at a random surface spot near the player.</summary>
-    public entities.npcs.Npc? SpawnUnconsciousBartender(Vector3? explicitWorldPosition = null)
+    /// <summary>Spawn the unconscious Tavernkeep (NPC 579) at an explicit position (tests/showcase).</summary>
+    public entities.npcs.Npc? SpawnUnconsciousBartenderAt(Vector3 worldPosition) =>
+        SpawnUnconsciousBartenderInternal(worldPosition);
+
+    private entities.npcs.Npc? SpawnUnconsciousBartenderInternal(Vector3? explicitWorldPosition)
     {
         if (!CanFindBartender || BartenderRescued || SpawnManager == null) return null;
         if (HasBartenderNpc()) return null;
@@ -675,6 +679,7 @@ public partial class Main : Node3D
             {
                 BartenderRescued = true;
                 _bartenderEncounterUnlocked = false;
+                SaveBartenderProgress();
                 return;
             }
             if (npc.TypeId == "BartenderUnconscious")
@@ -686,6 +691,7 @@ public partial class Main : Node3D
         BartenderRescued = true;
         _bartenderEncounterUnlocked = false;
         SpawnManager.SpawnNpcNearSpawn("Tavernkeep", -18, -6);
+        SaveBartenderProgress();
     }
 
     public void RefreshPlanteraBulbs()

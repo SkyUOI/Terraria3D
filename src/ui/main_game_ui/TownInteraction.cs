@@ -109,6 +109,7 @@ public partial class MainGameUi
             Player.MainScene?.RescueBartender(npc);
         _talkingTo = npc;
         npc.Talking = true;
+        Player.MainScene?.WorldEvents?.RecordTownNpcChat(npc.TypeId);
         _chatBubble.Visible = false;
         _dialog.Visible = true;
         string portraitType = npc.TypeId == "BartenderUnconscious" ? "Tavernkeep" : npc.TypeId;

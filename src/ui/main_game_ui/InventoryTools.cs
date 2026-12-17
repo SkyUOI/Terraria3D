@@ -29,8 +29,10 @@ public partial class MainGameUi
         public EntityType Data = null!;
         public Texture2D? Sprite;
         public TextureButton Button = null!;
+        public TextureRect Icon = null!;
         public TextureRect Selection = null!;
         public int Order;
+        public int UnlockState;
     }
 
     private Label _entryDetails = null!;
@@ -50,6 +52,8 @@ public partial class MainGameUi
     private Label _bestiaryRange = null!;
     private Label _bestiaryProgress = null!;
     private ProgressBar _bestiaryProgressBar = null!;
+    private Control _bestiaryKillPanel = null!;
+    private Label _bestiaryKillCount = null!;
     private readonly List<BestiaryEntryUi> _bestiaryEntries = [];
     private BestiaryEntryUi? _bestiarySelected;
     private int _bestiaryPage;
@@ -133,7 +137,7 @@ public partial class MainGameUi
         _bestiary.Visible = false;
         Caption(_bestiary, "Title", Tr("Main.Terraria3D.UI.Bestiary"), 22, 12, 25);
         _bestiaryProgress = Caption(_bestiary, "BestiaryProgressLabel",
-            Tr("Game.BestiaryInfo.PercentCollected").ToString().Replace("{Percent}", "100%"), 426, 14, 15, 2,
+            Tr("Game.BestiaryInfo.PercentCollected").ToString().Replace("{Percent}", "0%"), 426, 14, 15, 2,
             new Color("b6c5ef"));
         _bestiaryProgress.Size = new Vector2(132, 24);
         _bestiaryProgress.HorizontalAlignment = HorizontalAlignment.Right;
@@ -224,6 +228,35 @@ public partial class MainGameUi
         _statAttack = AddBestiaryStat("BestiaryStatAttack", "Stat_Attack", 416, 275, "Game.BestiaryInfo.Attack");
         _statDefense = AddBestiaryStat("BestiaryStatDefense", "Stat_Defense", 518, 275, "Game.BestiaryInfo.Defense");
 
+        // Vanilla NPCKillCounterInfoElement: Stat_Panel strip with the Tally/Tombstone
+        // fake item icon (Item 321) and the per-world kill count, shown when kills > 0.
+        _bestiaryKillPanel = new NinePatchRect
+        {
+            Name = "BestiaryKillPanel",
+            Texture = LocalAssets.Image("UI/Bestiary/Stat_Panel"),
+            Position = new Vector2(416, 314),
+            Size = new Vector2(208, 30),
+            PatchMarginLeft = 12,
+            PatchMarginTop = 12,
+            PatchMarginRight = 12,
+            PatchMarginBottom = 12,
+            TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+            SelfModulate = new Color(43f / 255f, 56f / 255f, 101f / 255f, 1f),
+            MouseFilter = MouseFilterEnum.Stop,
+            Visible = false,
+        };
+        _bestiary.AddChild(_bestiaryKillPanel);
+        var killIcon = Picture(_bestiaryKillPanel, "BestiaryKillIcon", LocalAssets.Image("Item_321"), 6, 3);
+        killIcon.ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize;
+        killIcon.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
+        killIcon.Size = new Vector2(21, 24);
+        killIcon.Modulate = Colors.White;
+        _bestiaryKillCount = Caption(_bestiaryKillPanel, "BestiaryKillCount", "0", 30, 2, 17, 2, Colors.White);
+        _bestiaryKillCount.Size = new Vector2(170, 26);
+        _bestiaryKillCount.HorizontalAlignment = HorizontalAlignment.Right;
+        _bestiaryKillCount.VerticalAlignment = VerticalAlignment.Center;
+        Hint(_bestiaryKillPanel, () => Tr("Game.BestiaryInfo.Slain").ToString());
+
         _bestiaryBack = ImageAction(_bestiary, "BestiaryPageBack", LocalAssets.Image("UI/Bestiary/Button_Back"),
             18, 380, () =>
             {
@@ -250,7 +283,7 @@ public partial class MainGameUi
             Size = new Vector2(624, 12),
             MinValue = 0,
             MaxValue = 100,
-            Value = 100,
+            Value = 0,
             ShowPercentage = false,
             MouseFilter = MouseFilterEnum.Ignore,
         };
@@ -388,6 +421,9 @@ public partial class MainGameUi
             var icon = Picture(button, "Icon", sprite);
             SizeBestiaryIcon(icon, 52);
             if (key == "GreenSlime") icon.Modulate = new Color("54db49");
+            entryModel.Icon = icon;
+            button.SetMeta("bestiary_key", key);
+            button.SetMeta("bestiary_category", (int)data.Category);
             var overlay = Picture(button, "SlotOverlay", LocalAssets.Image("UI/Bestiary/Slot_Overlay"));
             overlay.Size = new Vector2(52, 52);
             overlay.Modulate = new Color(1, 1, 1, 0.35f);
@@ -400,7 +436,7 @@ public partial class MainGameUi
             button.MouseExited += () => overlay.Visible = true;
             entryModel.Button = button;
             entryModel.Selection = selection;
-            Hint(button, () => name);
+            Hint(button, () => BestiaryDisplayName(entryModel));
             _bestiaryEntries.Add(entryModel);
         }
         RefreshBestiaryView();
@@ -497,8 +533,56 @@ public partial class MainGameUi
         _ => true,
     };
 
+    private int BestiaryUnlockState(BestiaryEntryUi entry)
+    {
+        var persistence = Player?.MainScene?.Persistence;
+        int kills = persistence?.GetBestiaryKillCount(entry.Key) ?? 0;
+        bool chatted = persistence?.HasBestiaryChat(entry.Key) ?? false;
+        return world.BestiaryTracker.GetUnlockState(entry.Data.Category, kills, chatted);
+    }
+
+    private string BestiaryDisplayName(BestiaryEntryUi entry) =>
+        BestiaryUnlockState(entry) == 0 ? "???" : entry.Name;
+
+    private void RefreshBestiaryProgress(int unlockedCount)
+    {
+        int total = _bestiaryEntries.Count;
+        float fraction = total == 0 ? 1f : unlockedCount / (float)total;
+        string percent = world.BestiaryTracker.FormatPercent(fraction);
+        string template = Tr("Game.BestiaryInfo.PercentCollected");
+        _bestiaryProgress.Text = template.Replace("{Percent}", percent);
+        _bestiaryProgressBar.Value = Mathf.RoundToInt(fraction * 100f);
+    }
+
+    private void RefreshBestiaryEntryIcon(BestiaryEntryUi entry, int state)
+    {
+        if (entry.Icon == null) return;
+        entry.UnlockState = state;
+        if (state == 0)
+        {
+            entry.Icon.Texture = LocalAssets.Image("UI/Bestiary/Icon_Locked");
+            entry.Icon.Modulate = new Color(1f, 1f, 1f, 0.15f);
+        }
+        else
+        {
+            entry.Icon.Texture = entry.Sprite;
+            entry.Icon.Modulate = entry.Key == "GreenSlime" ? new Color("54db49") : Colors.White;
+        }
+        SizeBestiaryIcon(entry.Icon, 52);
+    }
+
     private void RefreshBestiaryView()
     {
+        int unlockedCount = 0;
+        foreach (var e in _bestiaryEntries)
+        {
+            int state = BestiaryUnlockState(e);
+            if (state > 0) unlockedCount++;
+            RefreshBestiaryEntryIcon(e, state);
+        }
+        RefreshBestiaryProgress(unlockedCount);
+        if (_bestiarySelected != null)
+            _bestiarySelected.UnlockState = BestiaryUnlockState(_bestiarySelected);
         string query = _bestiarySearch?.Text.Trim() ?? string.Empty;
         var visible = _bestiaryEntries.FindAll(e =>
             BestiaryMatchesFilter(e) &&
@@ -549,8 +633,16 @@ public partial class MainGameUi
         _bestiaryForward.Modulate = _bestiaryPage < maxPage ? Colors.White : new Color(1, 1, 1, 0.4f);
         _bestiaryFilterLabel.Text = Tr(BestiaryFilterLabelKey(_bestiaryFilterIndex));
         _bestiarySortLabel.Text = Tr(BestiarySortLabelKeys[_bestiarySortIndex]);
-        if (_bestiarySelected == null || !visible.Contains(_bestiarySelected))
-            SelectBestiaryEntry(visible.Count > startIndex ? visible[startIndex] : null);
+        BestiaryEntryUi? pageSelection = null;
+        if (_bestiarySelected != null)
+        {
+            int selectedIndex = visible.IndexOf(_bestiarySelected);
+            if (selectedIndex >= startIndex && selectedIndex < endIndex)
+                pageSelection = _bestiarySelected;
+        }
+        if (pageSelection == null && visible.Count > startIndex)
+            pageSelection = visible[startIndex];
+        SelectBestiaryEntry(pageSelection);
     }
 
     private void SelectBestiaryEntry(BestiaryEntryUi? entry)
@@ -564,16 +656,35 @@ public partial class MainGameUi
             _entryDetails.Text = Tr("Main.Terraria3D.UI.BestiaryNoMatches");
             _entryCategory.Text = string.Empty;
             _statLife.Text = _statAttack.Text = _statDefense.Text = _statKnockback.Text = "?";
+            if (_bestiaryKillPanel != null)
+            {
+                _bestiaryKillPanel.Visible = false;
+                _bestiaryKillCount.Text = "0";
+            }
             return;
         }
         entry.Selection.Visible = true;
-        _entryFace.Texture = entry.Sprite;
-        _entryDetails.Text = entry.Name;
-        _entryCategory.Text = Tr(BestiaryCategoryKey(entry.Data.Category));
-        _statLife.Text = entry.Data.BaseHealth.ToString();
-        _statAttack.Text = entry.Data.ContactDamage.ToString();
-        _statDefense.Text = entry.Data.Defense.ToString();
-        _statKnockback.Text = Tr(BestiaryKnockbackKey(entry.Data.KnockbackResistance));
+        int state = BestiaryUnlockState(entry);
+        entry.UnlockState = state;
+        _entryFace.Texture = state == 0 ? null : entry.Sprite;
+        _entryFace.Modulate = entry.Key == "GreenSlime" ? new Color("54db49") : Colors.White;
+        _entryDetails.Text = state == 0 ? "???" : entry.Name;
+        _entryCategory.Text = state == 0 ? string.Empty : Tr(BestiaryCategoryKey(entry.Data.Category));
+        bool showStats = state >= 2;
+        _statLife.Text = showStats ? entry.Data.BaseHealth.ToString() : "???";
+        _statAttack.Text = showStats ? entry.Data.ContactDamage.ToString() : "???";
+        _statDefense.Text = showStats ? entry.Data.Defense.ToString() : "???";
+        _statKnockback.Text = showStats
+            ? Tr(BestiaryKnockbackKey(entry.Data.KnockbackResistance))
+            : "???";
+        var persistence = Player?.MainScene?.Persistence;
+        int kills = persistence?.GetBestiaryKillCount(entry.Key) ?? 0;
+        if (_bestiaryKillPanel != null)
+        {
+            _bestiaryKillPanel.Visible = kills >= 1 && state >= 1;
+            if (_bestiaryKillPanel.Visible)
+                _bestiaryKillCount.Text = kills.ToString();
+        }
     }
 
     private void ToggleUtility(Control panel)
@@ -581,6 +692,8 @@ public partial class MainGameUi
         bool open = !panel.Visible;
         CloseUtilities();
         panel.Visible = open;
+        if (open && ReferenceEquals(panel, _bestiary))
+            RefreshBestiaryView();
         var target = ((_hudRoot.Size - panel.Size) * 0.5f).Round();
         if (ReferenceEquals(panel, _bestiary))
             target.Y = Mathf.Max(target.Y, 250f);

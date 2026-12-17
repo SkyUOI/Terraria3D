@@ -111,6 +111,17 @@ func setup_world() -> bool:
 
 	cam.global_position = floor_top + Vector3(0.0, 3.0, -12.0)
 	cam.look_at(floor_top + Vector3(0.0, 2.0, 0.0), Vector3.UP)
+	# This showcase illustrates the fully populated vanilla layout (100% Collected);
+	# seed every registry entry through the vanilla kill/chat unlock trackers.
+	for node in ui.find_children("Entry_*", "", true, false):
+		var key := str(node.get_meta("bestiary_key", ""))
+		if key.is_empty():
+			continue
+		if int(node.get_meta("bestiary_category", 0)) == 1:
+			scene.WorldEvents.RecordTownNpcChat(key)
+		else:
+			for _i in range(50):
+				scene.WorldEvents.RecordBestiaryKill(key)
 	ui.SetPlayerInventoryOpen(true)
 	await process_frame
 	var book_btn = ui.find_child("BestiaryButton", true, false)

@@ -1298,11 +1298,52 @@ public partial class WorldEventManager : Node3D
     public void RecordEnemyKill(string typeId)
     {
         if (string.IsNullOrEmpty(typeId)) return;
+        string bestiaryKey = BestiaryTracker.ResolveKey(typeId);
+        if (!string.IsNullOrEmpty(bestiaryKey))
+            MainScene?.Persistence?.RecordBestiaryKill(bestiaryKey);
         if (IsSlimeRain && typeId.Contains("Slime", StringComparison.OrdinalIgnoreCase) &&
             !typeId.StartsWith("KingSlime", StringComparison.OrdinalIgnoreCase))
             RecordSlimeRainKill();
         if (!string.IsNullOrEmpty(ActiveInvasion) && typeId.StartsWith("Goblin", StringComparison.OrdinalIgnoreCase))
             AdvanceInvasion(10);
+    }
+
+    /// <summary>GDScript/test bridge for WorldPersistence.RecordBestiaryKill (main menu API).</summary>
+    public void RecordBestiaryKill(string typeId)
+    {
+        string bestiaryKey = BestiaryTracker.ResolveKey(typeId);
+        if (!string.IsNullOrEmpty(bestiaryKey))
+            MainScene?.Persistence?.RecordBestiaryKill(bestiaryKey);
+    }
+
+    public int GetBestiaryKillCount(string typeId)
+    {
+        string bestiaryKey = BestiaryTracker.ResolveKey(typeId);
+        return !string.IsNullOrEmpty(bestiaryKey) && MainScene?.Persistence != null
+            ? MainScene.Persistence.GetBestiaryKillCount(bestiaryKey) : 0;
+    }
+
+    public bool IsBestiaryChatted(string typeId)
+    {
+        string bestiaryKey = BestiaryTracker.ResolveKey(typeId);
+        return !string.IsNullOrEmpty(bestiaryKey) && MainScene?.Persistence != null &&
+            MainScene.Persistence.HasBestiaryChat(bestiaryKey);
+    }
+
+    /// <summary>Record a vanilla Bestiary sight (used for critters when they spawn near the player).</summary>
+    public void RecordBestiarySight(string typeId)
+    {
+        string bestiaryKey = BestiaryTracker.ResolveKey(typeId);
+        if (!string.IsNullOrEmpty(bestiaryKey))
+            MainScene?.Persistence?.MarkBestiarySighted(bestiaryKey);
+    }
+
+    /// <summary>Record a vanilla Bestiary town NPC chat unlock (TownNPCUICollectionInfoProvider).</summary>
+    public void RecordTownNpcChat(string typeId)
+    {
+        string bestiaryKey = BestiaryTracker.ResolveKey(typeId);
+        if (!string.IsNullOrEmpty(bestiaryKey))
+            MainScene?.Persistence?.MarkBestiaryChat(bestiaryKey);
     }
 
     /// <summary>Advance the automatic weather/night clock (exposed for deterministic tests).</summary>

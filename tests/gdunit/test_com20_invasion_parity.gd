@@ -456,6 +456,20 @@ func test_invasion_bestiary_entries_and_localization() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
 	var ui: Node = world.get_node("MainGameUI")
+	# Unlock every registered Bestiary entry through the vanilla kill/chat trackers
+	# so sprite and stat assertions inspect the discovered entries.
+	for node in ui.find_children("Entry_*", "", true, false):
+		var bestiary_key := str(node.get_meta("bestiary_key", ""))
+		if bestiary_key.is_empty():
+			continue
+		if int(node.get_meta("bestiary_category", 0)) == 1:
+			world.WorldEvents.RecordTownNpcChat(bestiary_key)
+		else:
+			for _i in range(50):
+				world.WorldEvents.RecordBestiaryKill(bestiary_key)
+	var refresh_search := ui.find_child("BestiarySearch", true, false)
+	if refresh_search != null:
+		refresh_search.emit_signal("text_changed", refresh_search.text)
 
 	# Bestiary panel registers all Martian/Pirate roster entries with authentic sprites.
 	var grid := ui.find_child("EntriesGrid", true, false)

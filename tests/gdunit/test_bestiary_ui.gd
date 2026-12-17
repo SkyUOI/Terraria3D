@@ -78,6 +78,23 @@ func _set_search(ui: Node, text: String) -> void:
 	await get_tree().process_frame
 
 
+func _unlock_entry(world: Node, key: String, category: int, kills: int = 50) -> void:
+	if category == 1:
+		world.WorldEvents.RecordTownNpcChat(key)
+		return
+	for _i in range(kills):
+		world.WorldEvents.RecordBestiaryKill(key)
+
+
+func _unlock_all_entries(world: Node, ui: Node) -> void:
+	for node in ui.find_children("Entry_*", "", true, false):
+		var key := str(node.get_meta("bestiary_key", ""))
+		if key.is_empty():
+			continue
+		var category := int(node.get_meta("bestiary_category", 0))
+		_unlock_entry(world, key, category)
+
+
 func test_bestiary_vanilla_layout_assets_and_pagination() -> void:
 	for asset_name in BESTIARY_ASSETS:
 		assert_bool(ResourceLoader.exists("res://resources/images/UI/Bestiary/%s.png" % str(asset_name))
@@ -85,6 +102,7 @@ func test_bestiary_vanilla_layout_assets_and_pagination() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
 	var ui: Node = world.get_node("MainGameUI")
+	_unlock_all_entries(world, ui)
 	await _open_bestiary(ui)
 	var panel := ui.find_child("Bestiary", true, false)
 	assert_object(panel).is_not_null()
@@ -150,6 +168,8 @@ func test_bestiary_search_details_and_vanilla_stats() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
 	var ui: Node = world.get_node("MainGameUI")
+	_unlock_entry(world, "ForceBubble", 0, 10)
+	_unlock_entry(world, "Guide", 1)
 	await _open_bestiary(ui)
 	await _set_search(ui, "ForceBubble")
 	var visible := _visible_entries(ui)
@@ -269,5 +289,129 @@ func test_bestiary_filter_sort_and_localization() -> void:
 			assert_bool(str(TranslationServer.translate(key)) != str(key)).override_failure_message(
 				"Missing %s Bestiary localization for %s" % [locale, key]).is_true()
 	TranslationServer.set_locale(previous_locale)
+	ui.SetPlayerInventoryOpen(false)
+	await Helper.dispose_world(self, world)
+
+
+func test_bestiary_unlock_tracking_progress_and_locked_details() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var ui: Node = world.get_node("MainGameUI")
+	var all_entries: Array = ui.find_children("Entry_*", "", true, false)
+	var total := all_entries.size()
+	assert_int(total).is_greater_equal(90)
+	await _open_bestiary(ui)
+	var progress_label := ui.find_child("BestiaryProgressLabel", true, false) as Label
+	var progress_bar := ui.find_child("BestiaryProgressBar", true, false) as ProgressBar
+	var details := ui.find_child("SelectedEntry", true, false) as Label
+	var stat_hp := ui.find_child("BestiaryStatHPValue", true, false) as Label
+	var kill_panel := ui.find_child("BestiaryKillPanel", true, false) as Control
+	var kill_count := ui.find_child("BestiaryKillCount", true, false) as Label
+	assert_object(progress_label).is_not_null()
+	assert_object(progress_bar).is_not_null()
+	assert_str(progress_label.text).override_failure_message(
+		"Fresh world must start at 0% Bestiary progress").contains("0%")
+	assert_int(int(round(progress_bar.value))).is_equal(0)
+
+	# Default town-first page selection is the locked Guide entry.
+	var guide_entry := ui.find_child("Entry_Guide", true, false) as TextureButton
+	assert_object(guide_entry).is_not_null()
+	if guide_entry != null:
+		guide_entry.emit_signal("pressed")
+		await get_tree().process_frame
+		var guide_icon := guide_entry.find_child("Icon", true, false) as TextureRect
+		assert_str(guide_icon.texture.resource_path.get_file()).is_equal("Icon_Locked.png")
+		assert_str(details.text).override_failure_message(
+			"Locked entry name must be ??? like vanilla NamePlateInfoElement").is_equal("???")
+		assert_str(stat_hp.text).override_failure_message(
+			"Locked entry stats must be ???").is_equal("???")
+		assert_bool(bool(kill_panel.visible)).is_false()
+
+	# Talking to Guide (TownNPCUICollectionInfoProvider) unlocks the entry fully.
+	world.WorldEvents.RecordTownNpcChat("Guide")
+	await _set_search(ui, "Guide")
+	var guide_icon2 := guide_entry.find_child("Icon", true, false) as TextureRect
+	assert_str(guide_icon2.texture.resource_path.get_file()).override_failure_message(
+		"Chatted town NPC should show its real sprite").is_not_equal("Icon_Locked.png")
+	assert_str(details.text).is_equal(str(TranslationServer.translate("NPCs.NPCName.Guide")))
+	assert_str(stat_hp.text).is_equal("250")
+	var expected_bar := int(round(100.0 / float(total)))
+	assert_int(int(round(progress_bar.value))).override_failure_message(
+		"Progress bar should reflect 1/%d discovered entries" % total).is_equal(expected_bar)
+	var label_percent := progress_label.text.replace("%", "")
+	# The label contains localized PercentCollected text; extract the leading numeric percent.
+	var number := ""
+	for ch in progress_label.text:
+		if (ch >= "0" and ch <= "9") or ch == ".":
+			number += ch
+		elif number.length() > 0:
+			break
+	assert_bool(number.length() > 0).is_true()
+	assert_bool(absf(float(number) - (100.0 / float(total))) < 0.02).override_failure_message(
+		"Progress label should show vanilla percent formatting: " + progress_label.text).is_true()
+
+	# Common enemy stages use vanilla kill-count thresholds (50 default banner kills:
+	# 1 -> portrait only, 10 -> stats, 25 -> drops, 50 -> full).
+	await _set_search(ui, "")
+	world.WorldEvents.RecordBestiaryKill("GreenSlime")
+	await _set_search(ui, "GreenSlime")
+	var slime_entry := ui.find_child("Entry_GreenSlime", true, false) as TextureButton
+	assert_object(slime_entry).is_not_null()
+	if slime_entry != null:
+		slime_entry.emit_signal("pressed")
+		await get_tree().process_frame
+		assert_str(details.text).is_equal(str(TranslationServer.translate("NPCs.NPCName.GreenSlime")))
+		assert_str(stat_hp.text).override_failure_message(
+			"Stage 1 (unlock portrait only) still hides stats as ???").is_equal("???")
+		assert_bool(bool(kill_panel.visible)).is_true()
+		assert_str(kill_count.text).is_equal("1")
+	for _i in range(9):
+		world.WorldEvents.RecordBestiaryKill("GreenSlime")
+	await _set_search(ui, "GreenSlime")
+	assert_str(stat_hp.text).override_failure_message(
+		"Stage 2 (10 kills = 50/5) should reveal stats").is_equal("50")
+	assert_str(kill_count.text).is_equal("10")
+	for _i in range(40):
+		world.WorldEvents.RecordBestiaryKill("GreenSlime")
+	assert_int(int(world.WorldEvents.GetBestiaryKillCount("GreenSlime"))).is_equal(50)
+	await _set_search(ui, "GreenSlime")
+
+	# Bosses use vanilla quickUnlock: a single kill unlocks the full entry.
+	world.WorldEvents.RecordBestiaryKill("KingSlime")
+	await _set_search(ui, "KingSlime")
+	var boss_entry := ui.find_child("Entry_KingSlime", true, false) as TextureButton
+	assert_object(boss_entry).is_not_null()
+	if boss_entry != null:
+		boss_entry.emit_signal("pressed")
+		await get_tree().process_frame
+		assert_str(stat_hp.text).is_equal("2000")
+		assert_str(kill_count.text).is_equal("1")
+
+	# Runtime special TypeIds resolve to their Bestiary registry keys.
+	world.WorldEvents.RecordBestiaryKill("PirateEnemy_212")
+	world.WorldEvents.RecordBestiaryKill("MartianEnemy_384")
+	world.WorldEvents.RecordBestiaryKill("MartianEnemy_399")
+	world.WorldEvents.RecordBestiaryKill("BloodMoonEnemy_586")
+	world.WorldEvents.RecordEnemyKill("PirateEnemy_214")
+	assert_int(int(world.WorldEvents.GetBestiaryKillCount("PirateDeckhand"))).is_equal(1)
+	assert_int(int(world.WorldEvents.GetBestiaryKillCount("ForceBubble"))).is_equal(1)
+	assert_int(int(world.WorldEvents.GetBestiaryKillCount("MartianProbe"))).is_equal(1)
+	assert_int(int(world.WorldEvents.GetBestiaryKillCount("ZombieMerman"))).is_equal(1)
+	assert_int(int(world.WorldEvents.GetBestiaryKillCount("PirateDeadeye"))).is_equal(1)
+
+	# Per-world persistence round-trip writes Bestiary kills/chats into world_state.json.
+	world.SaveAllState()
+	await get_tree().process_frame
+	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
+	assert_bool(FileAccess.file_exists(state_path)).is_true()
+	if FileAccess.file_exists(state_path):
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(state_path))
+		assert_object(parsed).is_not_null()
+		if parsed is Dictionary:
+			var kills = parsed.get("BestiaryKills", {})
+			assert_object(kills).is_not_null()
+			assert_int(int(kills.get("GreenSlime", 0))).is_equal(50)
+			var chats = parsed.get("BestiaryChats", [])
+			assert_bool(chats.has("Guide")).is_true()
 	ui.SetPlayerInventoryOpen(false)
 	await Helper.dispose_world(self, world)

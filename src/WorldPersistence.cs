@@ -31,6 +31,37 @@ public sealed class WorldPersistence
     public bool DownedInvasionT3 { get; set; }
     public bool DownedMartians { get; set; }
     public bool DownedPirates { get; set; }
+    // Vanilla BestiaryUnlocksTracker data: per-world NPC kills, town chat flags
+    // and sight flags (used for the Bestiary unlock states and progress bar).
+    public Dictionary<string, int> BestiaryKills { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> BestiaryChats { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> BestiarySights { get; } = new(StringComparer.Ordinal);
+
+    public void RecordBestiaryKill(string key)
+    {
+        if (string.IsNullOrEmpty(key)) return;
+        BestiaryKills.TryGetValue(key, out int count);
+        BestiaryKills[key] = Math.Min(world.BestiaryTracker.MaxKillCount, count + 1);
+    }
+
+    public int GetBestiaryKillCount(string key) =>
+        !string.IsNullOrEmpty(key) && BestiaryKills.TryGetValue(key, out int count) ? count : 0;
+
+    public void MarkBestiaryChat(string key)
+    {
+        if (!string.IsNullOrEmpty(key)) BestiaryChats.Add(key);
+    }
+
+    public bool HasBestiaryChat(string key) =>
+        !string.IsNullOrEmpty(key) && BestiaryChats.Contains(key);
+
+    public void MarkBestiarySighted(string key)
+    {
+        if (!string.IsNullOrEmpty(key)) BestiarySights.Add(key);
+    }
+
+    public bool HasBestiarySighted(string key) =>
+        !string.IsNullOrEmpty(key) && BestiarySights.Contains(key);
 
     public void MarkDD2InvasionDefeated(int tier)
     {
@@ -100,6 +131,9 @@ public sealed class WorldPersistence
         DownedInvasionT3 = false;
         DownedMartians = false;
         DownedPirates = false;
+        BestiaryKills.Clear();
+        BestiaryChats.Clear();
+        BestiarySights.Clear();
 
         string path = GetStatePath(worldName);
         if (!File.Exists(path)) return;
@@ -114,6 +148,22 @@ public sealed class WorldPersistence
             DownedInvasionT3 = state.DownedInvasionT3;
             DownedMartians = state.DownedMartians;
             DownedPirates = state.DownedPirates;
+            if (state.BestiaryKills != null)
+            {
+                foreach (var (key, kills) in state.BestiaryKills)
+                    if (!string.IsNullOrEmpty(key) && kills > 0)
+                        BestiaryKills[key] = Math.Min(world.BestiaryTracker.MaxKillCount, kills);
+            }
+            if (state.BestiaryChats != null)
+            {
+                foreach (var key in state.BestiaryChats)
+                    if (!string.IsNullOrEmpty(key)) BestiaryChats.Add(key);
+            }
+            if (state.BestiarySights != null)
+            {
+                foreach (var key in state.BestiarySights)
+                    if (!string.IsNullOrEmpty(key)) BestiarySights.Add(key);
+            }
 
             if (state.DefeatedBosses != null)
             {
@@ -385,6 +435,9 @@ public sealed class WorldPersistence
             DownedInvasionT3 = DownedInvasionT3,
             DownedMartians = DownedMartians,
             DownedPirates = DownedPirates,
+            BestiaryKills = new Dictionary<string, int>(BestiaryKills, StringComparer.Ordinal),
+            BestiaryChats = [.. BestiaryChats],
+            BestiarySights = [.. BestiarySights],
         };
 
         dto.OldOnesArmy = main.WorldEvents?.CaptureOldOnesArmySave();
@@ -604,6 +657,9 @@ public sealed class WorldPersistence
         public bool DownedInvasionT3 { get; set; }
         public bool DownedMartians { get; set; }
         public bool DownedPirates { get; set; }
+        public Dictionary<string, int>? BestiaryKills { get; set; }
+        public List<string>? BestiaryChats { get; set; }
+        public List<string>? BestiarySights { get; set; }
         public List<VoxelEditDto> VoxelEdits { get; set; } = new();
         public List<Vec3Dto> Torches { get; set; } = new();
         public List<StationDto> Stations { get; set; } = new();

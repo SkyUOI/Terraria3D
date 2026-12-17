@@ -2115,6 +2115,9 @@ public partial class Boss : Entity
                 part.QueueFree();
         _parts.Clear();
         main?.Persistence?.MarkBossDefeated(TypeId);
+        string bestiaryKey = world.BestiaryTracker.ResolveKey(TypeId);
+        if (!string.IsNullOrEmpty(bestiaryKey))
+            main?.Persistence?.RecordBestiaryKill(bestiaryKey);
         if (TypeId is "EaterOfWorlds" or "BrainOfCthulhu")
             main?.OnBartenderUnlocked();
         if (TypeId == "WallOfFlesh")

@@ -30,7 +30,7 @@ public partial class PlacedTorch : Node3D
             Position = new Vector3(0f, 0.28f, 0f),
             Mesh = new QuadMesh { Size = new Vector2(0.42f, 0.56f) },
         };
-        var tex = ItemArt.Icon(IconItemId) ?? ItemArt.Icon("Torch");
+        var tex = ItemIcons.Icon(IconItemId) ?? ItemIcons.Icon("Torch");
         _material = new StandardMaterial3D
         {
             AlbedoTexture = tex,
@@ -58,7 +58,7 @@ public partial class PlacedTorch : Node3D
         TorchStyle = style;
         if (_material != null)
         {
-            var tex = ItemArt.Icon(IconItemId) ?? ItemArt.Icon("Torch");
+            var tex = ItemIcons.Icon(IconItemId) ?? ItemIcons.Icon("Torch");
             if (tex != null) _material.AlbedoTexture = tex;
         }
     }

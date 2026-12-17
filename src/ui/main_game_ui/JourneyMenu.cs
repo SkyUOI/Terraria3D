@@ -617,6 +617,16 @@ public partial class JourneyMenu : Control
         party.MouseEntered += () => SetHint(Tr("Main.Terraria3D.Journey.Party"));
         party.MouseExited += SetDefaultHint;
         vbox.AddChild(party);
+
+        var meteor = TerrariaUiKit.CreateOptionButton("MeteoriteButton", Tr("Items.ItemName.Meteorite"), null);
+        meteor.Pressed += () =>
+        {
+            PlaySfx("Menu_Tick");
+            Events?.DropMeteor();
+        };
+        meteor.MouseEntered += () => SetHint(Tr("Items.ItemName.Meteorite"));
+        meteor.MouseExited += SetDefaultHint;
+        vbox.AddChild(meteor);
     }
 
     private void BuildWindow()
@@ -1134,8 +1144,8 @@ public partial class JourneyMenu : Control
         _timeSliderPanel.Position = new Vector2(140f, (viewport.Y - 214f) * 0.5f);
         _timeSliderPanel.Size = new Vector2(176f, 214f);
 
-        _weatherActionsPanel.Position = new Vector2(140f, (viewport.Y - 152f) * 0.5f);
-        _weatherActionsPanel.Size = new Vector2(190f, 152f);
+        _weatherActionsPanel.Position = new Vector2(140f, (viewport.Y - 224f) * 0.5f);
+        _weatherActionsPanel.Size = new Vector2(190f, 224f);
 
         float hintWidth = Mathf.Clamp(viewport.X - 280f, 320f, 760f);
         _hintPanel.Position = new Vector2(20f, viewport.Y - 52f);
@@ -1219,7 +1229,7 @@ public partial class JourneyMenu : Control
     {
         if (_itemIconCache.TryGetValue(itemId, out var cached))
             return cached;
-        var icon = ItemArt.Icon(itemId);
+        var icon = ItemIcons.Icon(itemId);
         _itemIconCache[itemId] = icon;
         return icon;
     }

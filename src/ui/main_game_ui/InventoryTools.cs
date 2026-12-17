@@ -983,7 +983,7 @@ public partial class MainGameUi
             }
             else
             {
-                icon.Texture = ItemArt.Icon(loot.ItemId);
+                icon.Texture = ItemIcons.Icon(loot.ItemId);
                 icon.Position = new Vector2(6, 4);
                 icon.Size = new Vector2(22, 22);
             }

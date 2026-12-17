@@ -42,7 +42,7 @@ public partial class ItemGrid : Control
         if (id != _itemId)
         {
             _itemId = id;
-            ItemIcon.TextureNormal = id == null ? null : ItemArt.Icon(id);
+            ItemIcon.TextureNormal = id == null ? null : ItemIcons.Icon(id);
             TooltipText = id == null ? "" : ItemArt.Name(id);
         }
         ItemIcon.Visible = ItemIcon.TextureNormal != null;

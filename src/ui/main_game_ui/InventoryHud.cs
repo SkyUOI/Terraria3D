@@ -372,7 +372,7 @@ public partial class MainGameUi
     private static void BindStack(SlotWidget sw, ItemStack stack)
     {
         sw.Stack = stack;
-        sw.Icon.Texture = stack.IsEmpty ? sw.Ghost : ItemArt.Icon(stack.ItemId!);
+        sw.Icon.Texture = stack.IsEmpty ? sw.Ghost : ItemIcons.Icon(stack.ItemId!);
         sw.Icon.Modulate = new Color(1, 1, 1, stack.IsEmpty ? 0.36f : 1f);
         sw.Amount.Text = stack.Amount > 1 ? stack.Amount.ToString() : "";
         LayoutContents(sw);
@@ -467,7 +467,7 @@ public partial class MainGameUi
         _cursorVisual.Visible = PlayerInventoryOpen && !_cursorItem.IsEmpty;
         if (_cursorVisual.Visible)
         {
-            _cursorIcon.Texture = ItemArt.Icon(_cursorItem.ItemId!);
+            _cursorIcon.Texture = ItemIcons.Icon(_cursorItem.ItemId!);
             SizeIcon(_cursorIcon, 48);
             _cursorAmount.Text = _cursorItem.Amount > 1 ? _cursorItem.Amount.ToString() : "";
         }

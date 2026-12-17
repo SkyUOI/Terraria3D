@@ -30,6 +30,12 @@ public partial class WorldEventManager : Node3D
     public float EclipseNaturalRollOverrideForTest { get; set; } = -1f;
     public string EclipseSpawnTypeOverrideForTest { get; set; } = string.Empty;
     public string BloodMoonSpawnTypeOverrideForTest { get; set; } = string.Empty;
+    public bool MeteorSpawnPending { get; private set; }
+    public float MeteorNaturalRollOverrideForTest { get; set; } = -1f;
+    public int MeteorLandingCount { get; private set; }
+    public Vector3I LastMeteorCenter { get; private set; }
+    public Vector3I LastMeteorSampleCell { get; private set; }
+    public int LastMeteorBlockCount { get; private set; }
     public bool IsSlimeRain { get; private set; }
     public string ActiveInvasion { get; private set; } = string.Empty;
     public int InvasionProgress { get; private set; }
@@ -138,6 +144,7 @@ public partial class WorldEventManager : Node3D
     private float _slimeDropTimer;
     private float _slimeRainTimeLeft;
     private float _slimeRainCooldown;
+    private double _lastCycleMinutes = -1;
     private const float SlimeRainMinSeconds = 540f;
     private const float SlimeRainMaxSeconds = 900f;
     private const float SlimeRainCooldownMinSeconds = 5040f;
@@ -662,6 +669,132 @@ public partial class WorldEventManager : Node3D
                 !entity.IsQueuedForDeletion() && entity.TypeId == typeId)
                 count++;
         return count;
+    }
+
+    private void TryScheduleMeteor()
+    {
+        if (MeteorSpawnPending) return;
+        if (MainScene?.IsBossDefeated("EaterOfWorlds") != true &&
+            MainScene?.IsBossDefeated("BrainOfCthulhu") != true) return;
+        float roll = MeteorNaturalRollOverrideForTest >= 0f
+            ? MeteorNaturalRollOverrideForTest
+            : GD.Randf();
+        if (roll >= 1f / 50f) return;
+        MeteorSpawnPending = true;
+        GD.Print("[Event] A meteorite will fall tonight...");
+    }
+
+    /// <summary>WorldGen.meteor/dropMeteor adapted to the 3D voxel terrain: carve a
+    /// surface crater 26..38 blocks from the player and embed Meteorite blocks.</summary>
+    public bool DropMeteor()
+    {
+        var main = MainScene;
+        var terrain = main?.Terrain;
+        var player = main?.Player;
+        if (main == null || terrain == null || player == null || !GodotObject.IsInstanceValid(player))
+            return false;
+        int meteorModel = Blocks.Model("Meteorite");
+        if (meteorModel <= 0) return false;
+        using var tool = terrain.GetVoxelTool();
+        if (tool == null) return false;
+
+        Vector3 local = terrain.ToLocal(player.GlobalPosition);
+        float angle = (float)GD.RandRange(0, Mathf.Tau);
+        int distance = GD.RandRange(26, 38);
+        int cx = Mathf.RoundToInt(local.X + Mathf.Cos(angle) * distance);
+        int cz = Mathf.RoundToInt(local.Z + Mathf.Sin(angle) * distance);
+        int centerSurface = BiomeDetector.GetSurfaceHeight(cx, cz);
+        int placed = 0;
+        Vector3I sampleCell = default;
+        bool hasSample = false;
+
+        void SetCell(Vector3I cell, int model)
+        {
+            if (!tool.IsAreaEditable(new Aabb((Vector3)cell, Vector3.One))) return;
+            tool.SetVoxel(cell, (ulong)model);
+            main.Persistence?.RecordVoxelEdit(cell, model);
+            main.Network?.NotifyLocalVoxelEdit(cell, model);
+        }
+
+        // WorldGen.meteor main crater: fill radius Next(17,23), outer debris Next(25,35).
+        int radius = GD.RandRange(17, 22);
+        for (int dx = -radius; dx <= radius; dx++)
+        {
+            for (int dz = -radius; dz <= radius; dz++)
+            {
+                float dist = Mathf.Sqrt(dx * dx + dz * dz);
+                if (dist > radius) continue;
+                int x = cx + dx, z = cz + dz;
+                int surface = BiomeDetector.GetSurfaceHeight(x, z);
+                int drop = Mathf.FloorToInt((radius - dist) * 0.55f) + GD.RandRange(0, 2);
+                int floorY = surface - drop;
+                for (int y = floorY + 1; y <= surface + 2; y++)
+                {
+                    var cell = new Vector3I(x, y, z);
+                    if (!tool.IsAreaEditable(new Aabb((Vector3)cell, Vector3.One))) continue;
+                    if ((int)tool.GetVoxel(cell) != 0)
+                        SetCell(cell, 0);
+                }
+                // Meteor blast strips trees above the impact (vanilla meteor destroys tree tiles).
+                // 3D trees reach roughly 38 voxels of trunk plus canopy; clear up to +60.
+                for (int y = surface + 3; y <= surface + 60; y++)
+                {
+                    var cell = new Vector3I(x, y, z);
+                    if (!tool.IsAreaEditable(new Aabb((Vector3)cell, Vector3.One))) continue;
+                    int existing = (int)tool.GetVoxel(cell);
+                    if (existing <= 0) continue;
+                    string blockId = Blocks.Id(existing);
+                    if (blockId is "Trunk" or "Leaves")
+                        SetCell(cell, 0);
+                }
+                int thickness = dist < radius * 0.55f ? GD.RandRange(3, 6) : GD.RandRange(1, 3);
+                for (int y = floorY - thickness + 1; y <= floorY; y++)
+                {
+                    var cell = new Vector3I(x, y, z);
+                    if (!tool.IsAreaEditable(new Aabb((Vector3)cell, Vector3.One))) continue;
+                    SetCell(cell, meteorModel);
+                    placed++;
+                    if (!hasSample)
+                    {
+                        sampleCell = cell;
+                        hasSample = true;
+                    }
+                }
+            }
+        }
+
+        // WorldGen.meteor outer scattered debris: Next(25,35) * 0.7 with ~10-20% chance.
+        int scatterRadius = GD.RandRange(25, 34);
+        float scatterLimit = scatterRadius * 0.7f;
+        for (int dx = -scatterRadius; dx <= scatterRadius; dx++)
+        {
+            for (int dz = -scatterRadius; dz <= scatterRadius; dz++)
+            {
+                float dist2 = dx * dx + dz * dz;
+                if (dist2 > scatterLimit * scatterLimit || dist2 <= radius * radius) continue;
+                if (GD.Randf() >= 0.15f) continue;
+                int x = cx + dx, z = cz + dz;
+                int surface = BiomeDetector.GetSurfaceHeight(x, z);
+                var cell = new Vector3I(x, surface, z);
+                if (!tool.IsAreaEditable(new Aabb((Vector3)cell, Vector3.One))) continue;
+                if ((int)tool.GetVoxel(cell) == 0) continue;
+                SetCell(cell, meteorModel);
+                placed++;
+            }
+        }
+
+        if (placed <= 0) return false;
+        MeteorSpawnPending = false;
+        MeteorLandingCount++;
+        LastMeteorCenter = new Vector3I(cx, centerSurface, cz);
+        LastMeteorSampleCell = sampleCell;
+        LastMeteorBlockCount = placed;
+        string message = TranslationServer.Translate("Legacy.LegacyWorldGen.59").ToString();
+        if (message == "Legacy.LegacyWorldGen.59")
+            message = "A meteorite has landed!";
+        main.MainGameUi?.PushStatusMessage(message, new Color("ffb066"));
+        GD.Print($"[Event] {message} at {LastMeteorCenter} ({placed} Meteorite blocks)");
+        return true;
     }
 
     /// <summary>NPC.cs Blood Moon rare spawns before the regular night pool: Clown 1/50
@@ -1693,6 +1826,13 @@ public partial class WorldEventManager : Node3D
             TryStartNaturalEclipse();
         if (!night && _wasNight)
             TryStartNaturalParty();
+        double minutesNow = Cycle.Minutes;
+        if (night && !_wasNight)
+            TryScheduleMeteor();
+        if (MeteorSpawnPending && night && _lastCycleMinutes >= 1380.0 &&
+            minutesNow <= 60.0 && minutesNow < _lastCycleMinutes)
+            DropMeteor();
+        _lastCycleMinutes = minutesNow;
         _wasNight = night;
         if (IsBloodMoon && !Cycle.IsNight)
             EndBloodMoon();

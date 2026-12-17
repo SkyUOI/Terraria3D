@@ -71,6 +71,7 @@ internal static class VanillaRecipes
         new("IronBar", 1, [("IronOre", 3)], "Furnace"),
         new("SilverBar", 1, [("SilverOre", 4)], "Furnace"),
         new("GoldBar", 1, [("GoldOre", 4)], "Furnace"),
+        new("MeteoriteBar", 1, [("Meteorite", 3)], "Furnace"),
 
         // Copper Tier
         new("CopperBroadsword", 1, [("CopperBar", 8)], "IronAnvil"),

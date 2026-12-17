@@ -64,6 +64,8 @@ public partial class MiningSystem : Node3D
         "Sandstone" or "Ice" or "Stone" => (35, 70),
         "CopperOre" or "IronOre" => (35, 70),
         "SilverOre" or "GoldOre" => (35, 100),
+        // Vanilla Player.GetPickaxeDamage: tile 37 (Meteorite) requires pickaxe power 50.
+        "Meteorite" => (50, 100),
         // Vanilla Player.HasEnoughPickPowerToHurtTile thresholds: Cobalt/Palladium 100,
         // Mythril/Orichalcum 110, Adamantite/Titanium 150.
         "CobaltOre" or "PalladiumOre" => (100, 140),

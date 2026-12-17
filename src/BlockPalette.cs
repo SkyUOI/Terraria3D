@@ -80,6 +80,7 @@ internal static class BlockPalette
         ("PalladiumOre", 221, "d7813b"),
         ("AdamantiteOre", 111, "c13f52"),
         ("TitaniumOre", 223, "cfd7e3"),
+        ("Meteorite", 37, "b08a6e"),
     ];
 
     // Appended after every existing cube/platform/plant model so legacy voxel IDs stay fixed.

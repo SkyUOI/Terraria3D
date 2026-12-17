@@ -159,22 +159,20 @@ public partial class StubPanel : Control
 
     private void BuildCreditsPanel()
     {
-        var vbox = GetNodeOrNull<VBoxContainer>("PanelContainer/Panel/VBoxContainer");
-        if (vbox == null) return;
-        vbox.GetNodeOrNull<Label>("MessageLabel")?.QueueFree();
+        // Keep the exported BackButton alive in the hidden legacy container so
+        // existing scene wiring and UIManager back flow stay valid; the new view
+        // owns the scrolling vanilla-styled credits screen and its own Back button.
+        var legacy = GetNodeOrNull<Control>("PanelContainer");
+        if (legacy != null)
+            legacy.Visible = false;
 
-        var text = new Label
+        var view = new CreditsView
         {
-            Text = Tr("Main.Terraria3D.UI.Credits"),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            AutowrapMode = TextServer.AutowrapMode.WordSmart,
-            SizeFlagsVertical = SizeFlags.ExpandFill,
+            Name = "CreditsView",
+            BackRequested = OnBackPressed,
         };
-        TerrariaUiKit.StyleLabel(text, 16, Colors.White, outline: 2);
-        vbox.AddChild(text);
-
-        if (BackButton != null)
-            vbox.MoveChild(BackButton, vbox.GetChildCount());
+        view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(view);
     }
 
     private void BuildAchievementList()

@@ -44,6 +44,9 @@
 				}
 			},
 			"UI": {
+				"CreditsTitle": "Credits",
+				"CreditsThanks": "Thanks for playing!",
+				"CreditsScrollHint": "Mouse wheel to scroll · auto-scrolling",
 				"Bestiary": "Bestiary",
 				"BestiarySearch": "Search...",
 				"BestiaryFilter": "Filter",
@@ -65,7 +68,7 @@
 				"TrashCan": "Trash Can",
 				"QuickStackNearby": "Quick Stack to Nearby Chests",
 				"SearchName": "Name",
-				"Credits": "Terraria 3D\n\nBuilt with Godot 4.8 (.NET) + Voxel Tools + Blender\nA tribute to the classic Terraria by Re-Logic\n\nFeatures: voxel world, fluids, wiring, summoner/magic/ranged/melee,\nBoss progression (Eye of Cthulhu -> Eater of Worlds -> Skeletron -> Wall of Flesh -> Moon Lord),\nJourney mode, multiplayer framework and mod support.",
+				"Credits": "Terraria 3D\n\nA free-camera 3D voxel tribute to Terraria\n\nOriginal Game\nTerraria created by Re-Logic\nThank you for the world you built\n\nEngine & Tools\nGodot 4.8 (.NET 10)\nVoxel Tools\nJolt Physics\nBlender\n\nGameplay Systems\nVoxel world, biomes and caves\nFluids, wiring and mechanisms\nBoss progression and world events\nJourney Mode, Bestiary and Achievements\n\nLocalization\n12 languages built from the Terraria 1.4.8.5 localization pipeline\n\nCommunity\nBuilt with care by the Terraria3D contributors",
 				"UnlockedCount": "Unlocked: {0} / {1}",
 				"CategoryFormat": "-- {0} --"
 			},

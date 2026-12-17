@@ -44,6 +44,9 @@
 				}
 			},
 			"UI": {
+				"CreditsTitle": "制作人员名单",
+				"CreditsThanks": "感谢游玩！",
+				"CreditsScrollHint": "滚轮滚动 · 自动滚动中",
 				"Bestiary": "怪物图鉴",
 				"BestiarySearch": "搜索...",
 				"BestiaryFilter": "筛选",
@@ -65,7 +68,7 @@
 				"TrashCan": "垃圾桶",
 				"QuickStackNearby": "快速堆叠至附近的箱子",
 				"SearchName": "名字",
-				"Credits": "Terraria 3D\n\n基于 Godot 4.8 (.NET) + Voxel Tools + Blender 构建\n向 Re-Logic 经典原作《泰拉瑞亚》致敬\n\n支持：体素世界、流体、电路、召唤/魔法/远程/近战、\nBoss 进阶（克苏鲁之眼→世界吞噬怪→骷髅王→血肉墙→月球领主）、\n旅途模式、联机框架与 Mod 扩展系统。",
+				"Credits": "Terraria 3D\n\n自由视角 3D 体素版《泰拉瑞亚》致敬作品\n\n原作\n《泰拉瑞亚》由 Re-Logic 创作\n感谢你们创造的世界\n\n引擎与工具\nGodot 4.8 (.NET 10)\nVoxel Tools\nJolt Physics\nBlender\n\n玩法系统\n体素世界、生物群系与洞穴\n流体、电路与机关\nBoss 进阶与世界事件\n旅途模式、怪物图鉴与成就\n\n本地化\n基于 Terraria 1.4.8.5 本地化管线构建的 12 种语言\n\n社区\n由 Terraria3D 贡献者用心制作",
 				"UnlockedCount": "已解锁：{0} / {1}",
 				"CategoryFormat": "-- {0} --"
 			},

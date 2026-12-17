@@ -38,6 +38,14 @@ public partial class MiningSystem : Node3D
         "TitaniumPickaxe" => 190,
         "Picksaw" => 210,
         "LaserDrill" => 230,
+        // Hardmode ore drills and Chlorophyte mining tools (vanilla Item.pick).
+        "CobaltDrill" => 110,
+        "PalladiumDrill" => 130,
+        "MythrilDrill" => 150,
+        "OrichalcumDrill" => 165,
+        "AdamantiteDrill" => 180,
+        "TitaniumDrill" => 190,
+        "ChlorophytePickaxe" or "ChlorophyteDrill" => 200,
         _ => 0,
     };
 
@@ -49,6 +57,14 @@ public partial class MiningSystem : Node3D
         "Picksaw" => 125,
         "LucyTheAxe" => 30,
         "MeteorHamaxe" => 20,
+        // Hardmode ore waraxes/chainsaws and Chlorophyte axe tools (vanilla Item.axe).
+        "CobaltWaraxe" or "CobaltChainsaw" => 14,
+        "PalladiumWaraxe" or "PalladiumChainsaw" => 15,
+        "MythrilWaraxe" or "MythrilChainsaw" => 17,
+        "OrichalcumWaraxe" or "OrichalcumChainsaw" => 18,
+        "AdamantiteWaraxe" or "AdamantiteChainsaw" => 20,
+        "TitaniumWaraxe" or "TitaniumChainsaw" => 21,
+        "ChlorophyteGreataxe" or "ChlorophyteChainsaw" => 23,
         _ => 0,
     };
 
@@ -57,6 +73,7 @@ public partial class MiningSystem : Node3D
         "WoodenHammer" => 25,
         "Pwnhammer" => 80,
         "MeteorHamaxe" => 60,
+        "ChlorophyteWarhammer" or "ChlorophyteJackhammer" => 90,
         _ => 0,
     };
 

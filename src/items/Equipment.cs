@@ -21,6 +21,9 @@ public class Equipment
         if (id is "ApprenticeTrousers" or "SquireGreaves" or "HuntressPants" or "MonkPants" or
             "ApprenticeAltPants" or "SquireAltPants" or "HuntressAltPants" or "MonkAltPants") return 2;
         if (id is "CobaltHat" or "CobaltHelmet" or "CobaltMask" or "PalladiumMask" or "PalladiumHelmet" or "PalladiumHeadgear" or "MythrilHood" or "MythrilHelmet" or "MythrilHat" or "OrichalcumMask" or "OrichalcumHelmet" or "OrichalcumHeadgear" or "AdamantiteHeadgear" or "AdamantiteHelmet" or "AdamantiteMask" or "TitaniumMask" or "TitaniumHelmet" or "TitaniumHeadgear") return 0;
+        if (id is "ShadowHelmet" or "CrimsonHelmet" or "JungleHat" or "BeeHeadgear" or "NecroHelmet" or "ObsidianHelm" or "SpookyHelmet" or "TikiMask" or "FossilHelm") return 0;
+        if (id is "ShadowScalemail" or "CrimsonScalemail" or "JungleShirt" or "BeeBreastplate" or "NecroBreastplate" or "ObsidianShirt" or "SpookyBreastplate" or "TikiShirt" or "FossilShirt") return 1;
+        if (id is "ShadowGreaves" or "CrimsonGreaves" or "JunglePants" or "BeeGreaves" or "NecroGreaves" or "ObsidianPants" or "SpookyLeggings" or "TikiPants" or "FossilPants") return 2;
         if (id == "MeteorSuit") return 1;
         if (id is "Eyebrella" or "DizzyHat") return 0;
         if (id is "ScarecrowHat" or "ElfHat" or "JackOLanternMask" or "MartianCostumeMask" or

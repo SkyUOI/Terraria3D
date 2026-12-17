@@ -173,18 +173,12 @@ func build_ocean_shore() -> void:
 	var min_z := -14
 	var max_z := 14
 	# Carve a grounded beach at the real surface height around the Ocean strip:
-	# inland sand above the shoreline, and a one-block-deeper seabed under the water.
-	for x in range(min_x, max_x + 1):
-		for z in range(min_z, max_z + 1):
-			for y in range(floor_y - 10, floor_y + 1):
-				var top_beach := y == floor_y and x < shore_x
-				var top_seabed := y == floor_y - 1 and x >= shore_x
-				var model = sand if top_beach or top_seabed else sandstone
-				tool.set_voxel(Vector3i(x, y, z), model)
-			if x >= shore_x:
-				tool.set_voxel(Vector3i(x, floor_y, z), 0)
-			for y in range(floor_y + 1, floor_y + 19):
-				tool.set_voxel(Vector3i(x, y, z), 0)
+	# bulk VoxelTool boxes create one remesh per chunk instead of tens of thousands of edits.
+	tool.do_box(Vector3i(min_x, floor_y - 10, min_z), Vector3i(max_x, floor_y, max_z), sandstone)
+	tool.do_box(Vector3i(min_x, floor_y, min_z), Vector3i(shore_x - 1, floor_y, max_z), sand)
+	tool.do_box(Vector3i(shore_x, floor_y, min_z), Vector3i(max_x, floor_y + 18, max_z), 0)
+	tool.do_box(Vector3i(shore_x, floor_y - 1, min_z), Vector3i(max_x, floor_y - 1, max_z), sand)
+	tool.do_box(Vector3i(min_x, floor_y + 1, min_z), Vector3i(shore_x - 1, floor_y + 18, max_z), 0)
 	# Voxel ocean water volume on the seaward (+X) side of the sandy shore.
 	var water_min_x := float(shore_x) - 0.5
 	var water_max_x := float(max_x) + 0.5
@@ -244,6 +238,7 @@ func build_ocean_shore() -> void:
 	print("DBG player_local=", dbg_player_local, " cam_cell=", Vector3i(int(floor(dbg_cam_local.x)), int(floor(dbg_cam_local.y)), int(floor(dbg_cam_local.z))),
 		" cam_model=", world.GetVoxelModel(Vector3i(int(floor(dbg_cam_local.x)), int(floor(dbg_cam_local.y)), int(floor(dbg_cam_local.z)))),
 		" floor_model=", world.GetVoxelModel(Vector3i(int(beach_x), floor_y, 0)),
+		" mid_model=", world.GetVoxelModel(Vector3i(171, 56, 4)),
 		" above_model=", world.GetVoxelModel(Vector3i(int(beach_x), floor_y + 1, 0)),
 		" deck_local=", terrain.to_local(deckhand.global_position) if deckhand != null else Vector3.ZERO)
 	var target_local := Vector3(float(beach_x) - 0.5, floor_y + 4.0, 0.0)
@@ -268,6 +263,8 @@ func run() -> void:
 
 	await setup_world()
 	await build_ocean_shore()
+	var active_cam := root.get_camera_3d()
+	print("DBG active_cam=", active_cam.name if active_cam != null else "<null>", " pos_world=", active_cam.global_position if active_cam != null else Vector3.ZERO)
 	await shot("02_ocean_surface_pirate_map_drop")
 
 	# Use the dropped map from the Ocean shore -> Pirate Invasion HUD + status message.

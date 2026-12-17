@@ -15,7 +15,6 @@ from tools.tracker.db import TrackerDB, TrackerError, paths_overlap
 from tools.tracker.mcp_server import TrackerMCPHandler
 from tools.tracker.scanner import (
     scan_repository,
-    seed_tasks_from_tasks_md,
     sync_repository_to_db,
 )
 from tools.tracker.server import TrackerHTTPServer
@@ -103,13 +102,6 @@ def _create_fake_repo(root: Path) -> None:
         / "NPCs.json"
     ).write_text(
         '{"NPCName": {"EyeofCthulhu": "克苏鲁之眼", "Guide": "向导", "Bunny": "兔兔", "PirateShip": "荷兰飞盗船"}}',
-        encoding="utf-8",
-    )
-    (root / "TASKS.md").write_text(
-        "## Prioritized Backlog (`TODO`)\n\n"
-        "| ID | Task | Vanilla 1.4.8.5 Reference (`vanilla-source/`) | Target Files | Acceptance Gate |\n"
-        "| :--- | :--- | :--- | :--- | :--- |\n"
-        "| COM-99 | 示例任务：补充测试 | `Player.cs` | `src/Player.cs`, `tests/gdunit/` | build + gdUnit4 |\n",
         encoding="utf-8",
     )
 
@@ -227,10 +219,8 @@ class TrackerCoreTests(unittest.TestCase):
         claimed_t2 = self.db.claim_task(t2["id"], agent_name="DeepSeek-1")
         self.assertEqual(claimed_t2["status"], "in_progress")
 
-    def test_revision_task_auto_creation_and_seed_tasks(self) -> None:
+    def test_revision_task_auto_creation(self) -> None:
         sync_repository_to_db(self.root, self.db)
-        seeded = seed_tasks_from_tasks_md(self.root, self.db)
-        self.assertEqual(seeded["imported"], 1)
 
         updated = self.db.update_item(
             905,

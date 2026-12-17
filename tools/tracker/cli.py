@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .db import TrackerDB, TrackerError
-from .scanner import seed_tasks_from_tasks_md, sync_repository_to_db
+from .scanner import sync_repository_to_db
 from .server import default_db_path, default_repo_root, run_server
 
 
@@ -88,12 +88,7 @@ def main(argv: list[str] | None = None) -> int:
     p_serve.add_argument("--admin-token", default="")
     p_serve.add_argument("--public-mode", action="store_true")
 
-    p_sync = sub.add_parser(
-        "sync", help="Scan repository facts (items, NPCs/Bosses, events)"
-    )
-    p_sync.add_argument(
-        "--seed-tasks", action="store_true", help="Also import TODO rows from TASKS.md"
-    )
+    sub.add_parser("sync", help="Scan repository facts (items, NPCs/Bosses, events)")
 
     sub.add_parser("overview", help="Show overall progress summary")
 
@@ -250,14 +245,9 @@ def _run_via_api(args: argparse.Namespace) -> Any:
             token=tok,
         )
     if args.cmd == "sync":
-        out = {
+        return {
             "sync": _http_call(base, "POST", "/api/sync", {}, actor=actor, token=tok)
         }
-        if args.seed_tasks:
-            out["seed_tasks"] = _http_call(
-                base, "POST", "/api/sync/seed-tasks", {}, actor=actor, token=tok
-            )
-        return out
     if args.cmd == "overview":
         return _http_call(base, "GET", "/api/overview", actor=actor, token=tok)
     if args.cmd == "next":
@@ -400,12 +390,7 @@ def _run_direct(args: argparse.Namespace, repo_root: Path, db: TrackerDB) -> Any
     if args.cmd == "token-revoke":
         return db.revoke_api_token(args.token_id, actor=args.actor)
     if args.cmd == "sync":
-        out = {"sync": sync_repository_to_db(repo_root, db, actor=args.actor)}
-        if args.seed_tasks:
-            out["seed_tasks"] = seed_tasks_from_tasks_md(
-                repo_root, db, actor=args.actor
-            )
-        return out
+        return {"sync": sync_repository_to_db(repo_root, db, actor=args.actor)}
     if args.cmd == "overview":
         return db.get_overview()
     if args.cmd == "next":

@@ -12,7 +12,6 @@ export const zh = {
   },
   actions: {
     syncRepo: "同步仓库事实",
-    seedTasks: "导入 TASKS.md",
     signIn: "登录 / 凭证",
     signOut: "退出",
     close: "关闭",

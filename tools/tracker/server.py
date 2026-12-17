@@ -15,7 +15,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .db import TrackerDB, TrackerError
-from .scanner import seed_tasks_from_tasks_md, sync_repository_to_db
+from .scanner import sync_repository_to_db
 
 FRONTEND_DIST_DIR = Path(__file__).resolve().parent / "frontend" / "dist"
 SEED_STATE_PATH = Path(__file__).resolve().parent / "seed_state.json"
@@ -65,12 +65,7 @@ API_ENDPOINTS_DOC = [
     {
         "method": "POST",
         "path": "/api/sync",
-        "desc": "[Admin] Scan repository (ITEM_MODELS.csv, NPCID.cs, src/, tests/) and refresh facts",
-    },
-    {
-        "method": "POST",
-        "path": "/api/sync/seed-tasks",
-        "desc": "[Admin] Import missing TODO backlog items from TASKS.md",
+        "desc": "[Admin] Scan repository (voxel ledger, NPCID.cs, src/, tests/) and refresh facts",
     },
     {
         "method": "GET",
@@ -555,13 +550,6 @@ class TrackerRequestHandler(BaseHTTPRequestHandler):
                 sync_repository_to_db(repo, db, actor=self._actor(body, ident))
             )
             return
-        if method == "POST" and path == "/api/sync/seed-tasks":
-            ident = self._require_role("admin")
-            body = self._read_json_body()
-            self._send_json(
-                seed_tasks_from_tasks_md(repo, db, actor=self._actor(body, ident))
-            )
-            return
         if method == "GET" and path == "/api/export":
             self._require_role("admin")
             self._send_json(db.export_snapshot())
@@ -836,7 +824,6 @@ def run_server(
                 db.import_snapshot(snap, actor="startup")
             except (OSError, json.JSONDecodeError):
                 pass
-        seed_tasks_from_tasks_md(root, db, actor="startup")
 
     eff_admin = admin_token or os.environ.get("TRACKER_ADMIN_TOKEN", "")
     eff_public = public_mode or os.environ.get("TRACKER_PUBLIC_MODE", "").lower() in (

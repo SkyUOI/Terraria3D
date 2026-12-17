@@ -14,7 +14,6 @@ export const en: Dict = {
   },
   actions: {
     syncRepo: "Sync Repo Facts",
-    seedTasks: "Seed TASKS.md",
     signIn: "Sign In / Tokens",
     signOut: "Sign Out",
     close: "Close",

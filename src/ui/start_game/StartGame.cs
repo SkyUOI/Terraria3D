@@ -1,4 +1,5 @@
 using Godot;
+using Terraria3D.achievements;
 
 namespace Terraria3D.ui.start_game;
 
@@ -21,6 +22,11 @@ public partial class StartGame : Control
         // Child panels build localized labels during their own _Ready.
         TerrariaUiKit.GetFont();
         GameSettings.ApplyLanguage();
+        // Menu panels such as Achievements read the mod content registry and
+        // saved unlock state before Main._Ready has ever run in this process.
+        Terraria3D.modding.ModLoader.Initialize();
+        AchievementRegistry.SetRegistry(Terraria3D.modding.ModLoader.Content.Achievements);
+        AchievementManager.Load();
     }
 
     public override void _Ready()

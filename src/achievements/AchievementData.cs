@@ -3,13 +3,15 @@ using Terraria3D.modding;
 
 namespace Terraria3D.achievements;
 
+// Values match vanilla Terraria.Achievements.AchievementCategory so the
+// 4x2 Achievement_Categories sheet frames and category filter toggles line up.
 public enum AchievementCategory
 {
-    None,
-    Challenger,
-    Collector,
-    Explorer,
-    Slayer,
+    None = -1,
+    Slayer = 0,
+    Collector = 1,
+    Explorer = 2,
+    Challenger = 3,
 }
 
 public record AchievementData(

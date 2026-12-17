@@ -166,26 +166,23 @@ public partial class MainGameUi
                 Heading(Tr("Main.Terraria3D.Settings.Controls.RightClick"));
                 break;
             case 5:
-                Heading($"{Menu(131)}   {AchievementManager.UnlockedCount} / {AchievementManager.TotalCount}");
-                var scroll = new ScrollContainer
+            {
+                string achievementsTitle = TranslationServer.Translate("Main.UI.Achievements").ToString();
+                if (string.IsNullOrEmpty(achievementsTitle) || achievementsTitle == "Main.UI.Achievements")
+                    achievementsTitle = Menu(131);
+                Heading($"{achievementsTitle}   {AchievementManager.UnlockedCount} / {AchievementManager.TotalCount}");
+                var view = new Terraria3D.ui.start_game.AchievementsPanelView
                 {
-                    Position = new Vector2(14, 42),
-                    Size = new Vector2(276, 360),
-                    HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+                    Name = "InGameAchievementsView",
+                    CompactMode = true,
+                    ShowTitleTab = false,
+                    ShowBackButton = false,
+                    Position = new Vector2(0, 38),
+                    Size = new Vector2(304, 382),
                 };
-                _settingsPage.AddChild(scroll);
-                var list = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-                scroll.AddChild(list);
-                foreach (var (id, entry) in AchievementRegistry.Data)
-                {
-                    string nameKey = $"Main.Terraria3D.Achievement.{id}.Name";
-                    string descKey = $"Main.Terraria3D.Achievement.{id}.Description";
-                    Caption(list, id, Tr(nameKey) == nameKey ? entry.Name : Tr(nameKey), 0, 0, 17, 2,
-                        AchievementManager.IsUnlocked(id) ? Colors.Gold : Colors.White);
-                    var description = Caption(list, id + "Description", Tr(descKey) == descKey ? entry.Description : Tr(descKey), 0, 0, 15, 1, new Color("b6c5ef"));
-                    description.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-                }
+                _settingsPage.AddChild(view);
                 break;
+            }
         }
     }
 

@@ -18,6 +18,30 @@ public static class AchievementManager
 
     private static readonly HashSet<string> _unlocked = [];
 
+    // Vanilla AchievementInitializer.RegisterIconIndex order for the
+    // achievements registered by Terraria3D. Each icon is a 64x64 cell in
+    // Images/UI/Achievements.png (8 columns x 66px stride); locked icons live
+    // at x + 528 in the same row.
+    private static readonly Dictionary<string, int> IconIndices = new(StringComparer.Ordinal)
+    {
+        ["TIMBER"] = 0,
+        ["EYE_ON_YOU"] = 9,
+        ["STILL_HUNGRY"] = 19,
+        ["CHAMPION_OF_TERRARIA"] = 37,
+        // First Blood is a Terraria3D-only achievement; it reuses the
+        // closest vanilla Slayer icon (BLOODBATH, icon index 38).
+        ["FIRST_KILL"] = 38,
+        ["WALK_THE_PLANK"] = 41,
+        ["TIN_FOIL_HATTER"] = 43,
+        ["YOU_CAN_DO_IT"] = 85,
+        ["BENCHED"] = 88,
+        ["DEFEAT_DREADNAUTILUS"] = 93,
+        ["DEFEAT_OLD_ONES_ARMY_TIER3"] = 94,
+        ["GAIN_TORCH_GODS_FAVOR"] = 109,
+    };
+
+    public static int GetIconIndex(string id) => IconIndices.TryGetValue(id, out int index) ? index : 0;
+
     /// <summary>Read-only set of unlocked achievement IDs.</summary>
     public static IReadOnlySet<string> Unlocked => _unlocked;
 

@@ -1,5 +1,4 @@
 using Godot;
-using Terraria3D.achievements;
 using Terraria3D.modding;
 
 namespace Terraria3D.ui.start_game;
@@ -180,82 +179,21 @@ public partial class StubPanel : Control
 
     private void BuildAchievementList()
     {
-        // Find the VBoxContainer from the existing scene structure
-        var panelContainer = GetNodeOrNull<PanelContainer>("PanelContainer");
-        var panel = panelContainer?.GetNodeOrNull<Panel>("Panel");
-        var vbox = panel?.GetNodeOrNull<VBoxContainer>("VBoxContainer");
-        if (vbox == null) return;
+        // Replace the old placeholder card with the vanilla UIAchievementsMenu layout.
+        // Keep the exported BackButton node alive in the hidden legacy container so
+        // existing scene wiring and tests stay valid; the new view owns its own
+        // vanilla-styled back button.
+        var legacy = GetNodeOrNull<Control>("PanelContainer");
+        if (legacy != null)
+            legacy.Visible = false;
 
-        // Remove "Coming soon..." message
-        var message = vbox.GetNodeOrNull<Label>("MessageLabel");
-        message?.QueueFree();
-
-        var scroll = new ScrollContainer
+        var view = new AchievementsPanelView
         {
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            Name = "AchievementsView",
+            BackRequested = OnBackPressed,
         };
-        var list = new VBoxContainer();
-        list.AddThemeConstantOverride("separation", 4);
-        scroll.AddChild(list);
-
-        var grouped = AchievementManager.GetAllGrouped();
-
-        var summary = new Label
-        {
-            Text = string.Format(Tr("Main.Terraria3D.UI.UnlockedCount"), AchievementManager.UnlockedCount, AchievementManager.TotalCount),
-            HorizontalAlignment = HorizontalAlignment.Center,
-        };
-        list.AddChild(summary);
-        list.AddChild(new HSeparator());
-
-        foreach (var (category, items) in grouped)
-        {
-            var header = new Label
-            {
-                Text = string.Format(Tr("Main.Terraria3D.UI.CategoryFormat"), AchievementRegistry.CategoryName(category)),
-            };
-            header.AddThemeColorOverride("font_color", new Color(1f, 0.8f, 0.3f));
-            list.AddChild(header);
-
-            foreach (var (id, data, unlocked) in items)
-            {
-                var row = new HBoxContainer();
-                row.AddThemeConstantOverride("separation", 8);
-
-                var icon = new Label { Text = unlocked ? "✓" : "○" };
-                icon.AddThemeColorOverride("font_color", unlocked
-                    ? new Color(0.3f, 1f, 0.3f)
-                    : new Color(0.5f, 0.5f, 0.5f));
-                row.AddChild(icon);
-
-                string nameKey = $"Main.Terraria3D.Achievement.{id}.Name";
-                string localizedName = Tr(nameKey) == nameKey ? data.Name : Tr(nameKey);
-                var name = new Label
-                {
-                    Text = localizedName,
-                    SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                };
-                if (!unlocked)
-                    name.AddThemeColorOverride("font_color", new Color(0.5f, 0.5f, 0.5f));
-                row.AddChild(name);
-
-                string descKey = $"Main.Terraria3D.Achievement.{id}.Description";
-                string localizedDesc = Tr(descKey) == descKey ? data.Description : Tr(descKey);
-                var desc = new Label { Text = unlocked ? localizedDesc : "???" };
-                if (!unlocked)
-                    desc.AddThemeColorOverride("font_color", new Color(0.4f, 0.4f, 0.4f));
-                row.AddChild(desc);
-
-                list.AddChild(row);
-            }
-            list.AddChild(new HSeparator());
-        }
-
-        vbox.AddChild(scroll);
-        // Move BackButton to the end
-        if (BackButton != null)
-            vbox.MoveChild(BackButton, vbox.GetChildCount());
+        view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(view);
     }
 
     private void OnBackPressed()

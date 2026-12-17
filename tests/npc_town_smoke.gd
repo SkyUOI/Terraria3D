@@ -423,4 +423,8 @@ func finish() -> void:
 	if scene != null:
 		scene.queue_free()
 	await create_timer(0.3).timeout
+	# Collect managed Godot wrappers while the engine is still alive so the
+	# isolated process does not finalize C# bindings after shutdown.
+	preload("res://tests/gdunit/WorldCleanup.cs").new().Drain()
+	await process_frame
 	quit(1 if failed else 0)

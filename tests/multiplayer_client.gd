@@ -290,7 +290,7 @@ func run_client_checks():
 			await create_timer(0.1).timeout
 	if enemy_id == 0 or boss_id == 0:
 		return fail("Client never received host enemy/boss spawns (enemy=%d boss=%d proxies=%d)." % [enemy_id, boss_id, net.ProxyCount])
-	if net.GetProxyMaxHealth(enemy_id) != 40:
+	if net.GetProxyMaxHealth(enemy_id) != 60:
 		return fail("GoblinPeon proxy max health mismatch: %d." % net.GetProxyMaxHealth(enemy_id))
 	if net.GetProxyMaxHealth(boss_id) != 2000:
 		return fail("KingSlime proxy max health mismatch: %d." % net.GetProxyMaxHealth(boss_id))
@@ -313,9 +313,9 @@ func run_client_checks():
 	# Client-side hit routes to host; host applies damage (after defense) and syncs HP back.
 	net.RequestEntityDamage(enemy_id, 10, 0)
 	deadline = Time.get_ticks_msec() + 5000
-	while Time.get_ticks_msec() < deadline and net.HasProxy(enemy_id) and net.GetProxyHealth(enemy_id) >= 40:
+	while Time.get_ticks_msec() < deadline and net.HasProxy(enemy_id) and net.GetProxyHealth(enemy_id) >= 60:
 		await create_timer(0.1).timeout
-	if not net.HasProxy(enemy_id) or net.GetProxyHealth(enemy_id) >= 40 or net.GetProxyHealth(enemy_id) <= 0:
+	if not net.HasProxy(enemy_id) or net.GetProxyHealth(enemy_id) >= 60 or net.GetProxyHealth(enemy_id) <= 0:
 		return fail("Host-authoritative damage did not sync reduced HP to client (hp=%d)." % net.GetProxyHealth(enemy_id))
 
 	# Respect the host entity's invincibility frames, then send lethal damage.

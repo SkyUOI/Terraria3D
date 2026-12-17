@@ -20,7 +20,8 @@ public static class MoonBossDropCatalog
     private static readonly string[] IceQueenWeapons = ["BlizzardStaff", "SnowmanCannon", "NorthPole"];
     private static readonly string[] SantaWeapons = ["ElfMelter", "ChainGun"];
 
-    public static List<MoonBossDrop> Roll(string typeId, string difficulty, int wave, bool eventActive, Func<int, int> next)
+    public static List<MoonBossDrop> Roll(string typeId, string difficulty, int wave, bool eventActive,
+        Func<int, int> next, float playerLuck = 0f)
     {
         var drops = new List<MoonBossDrop>();
         bool expert = difficulty is "Expert" or "Master" or "Legendary";
@@ -53,7 +54,7 @@ public static class MoonBossDropCatalog
 
         bool isPumpkinEvent = typeId is "MourningWood" or "Pumpking";
         int effectiveWave = Math.Max(1, Math.Min(20, wave));
-        if (!PassesEventGate(isPumpkinEvent, difficulty, effectiveWave, next)) return drops;
+        if (!PassesEventGate(isPumpkinEvent, difficulty, effectiveWave, next, playerLuck)) return drops;
 
         bool trophyChance()
         {
@@ -135,8 +136,13 @@ public static class MoonBossDropCatalog
         return drops.Count > 0 && drops[^1].ItemId == "StakeLauncher";
     }
 
-    /// <summary>Vanilla PumpkinMoon/FrostMoonDropGatingChance wave-based condition.</summary>
-    private static bool PassesEventGate(bool pumpkin, string difficulty, int wave, Func<int, int> next)
+    /// <summary>
+    /// Vanilla PumpkinMoon/FrostMoonDropGatingChance wave-based condition. The gating roll
+    /// uses Player.RollLuck(denominator) == 0, so positive/negative luck boosts/reduces the
+    /// chance just like the source condition.
+    /// </summary>
+    private static bool PassesEventGate(bool pumpkin, string difficulty, int wave, Func<int, int> next,
+        float playerLuck = 0f)
     {
         bool expert = difficulty is "Expert" or "Master" or "Legendary";
         int waveNumber = Math.Max(1, wave) + (expert ? 5 : 0);
@@ -144,7 +150,35 @@ public static class MoonBossDropCatalog
             ? (int)((24 - waveNumber) / 2.5) - (expert ? 1 : 0)
             : (int)((28 - waveNumber) / 2.5) - (expert ? 2 : 0);
         denominator = Math.Max(1, denominator);
-        return denominator <= 1 || next(denominator) == 0;
+        if (denominator <= 1) return true;
+        if (Math.Abs(playerLuck) < 0.0001f) return next(denominator) == 0;
+        return RollLuckZero(playerLuck, denominator, next);
+    }
+
+    /// <summary>
+    /// Deterministic mirror of Terraria.GameContent.Luck.RollLuck(luck, range) == 0 using
+    /// only a Func&lt;int,int&gt; next(max) source. Untouched next(max) sequence when luck is
+    /// zero is handled by PassesEventGate above.
+    /// </summary>
+    public static bool RollLuckZero(float luck, int range, Func<int, int> next)
+    {
+        range = Math.Max(1, range);
+        if (range <= 1) return true;
+        if (Math.Abs(luck) < 0.0001f) return next(range) == 0;
+        float roll = Math.Clamp((next(10000) % 10000) / 10000f, 0f, 0.9999f);
+        if (luck > 0f && roll < luck)
+        {
+            int low = range / 2;
+            if (low <= 0) return true;
+            int reduced = low + next(Math.Max(1, range - low));
+            return reduced <= 1 || next(reduced) == 0;
+        }
+        if (luck < 0f && roll < -luck)
+        {
+            int expanded = range + next(range);
+            return expanded <= 1 || next(expanded) == 0;
+        }
+        return next(range) == 0;
     }
 
     /// <summary>
@@ -155,13 +189,13 @@ public static class MoonBossDropCatalog
     /// because Terraria3D has no seasonal calendar flag.
     /// </summary>
     public static List<MoonBossDrop> RollEnemyDrops(int npcId, string difficulty, int wave,
-        bool pumpkinMoonActive, bool frostMoonActive, Func<int, int> next)
+        bool pumpkinMoonActive, bool frostMoonActive, Func<int, int> next, float playerLuck = 0f)
     {
         var drops = new List<MoonBossDrop>();
         if (npcId is >= 305 and <= 314)
         {
             if (!pumpkinMoonActive) return drops;
-            if (!PassesEventGate(true, difficulty, Math.Max(1, Math.Min(20, wave)), next)) return drops;
+            if (!PassesEventGate(true, difficulty, Math.Max(1, Math.Min(20, wave)), next, playerLuck)) return drops;
             if (next(10) != 0) return drops;
             string[] pieces = ["ScarecrowHat", "ScarecrowShirt", "ScarecrowPants"];
             drops.Add(new MoonBossDrop(pieces[Math.Clamp(next(pieces.Length), 0, pieces.Length - 1)]));
@@ -169,7 +203,7 @@ public static class MoonBossDropCatalog
         else if (npcId == 315)
         {
             if (!pumpkinMoonActive) return drops;
-            if (!PassesEventGate(true, difficulty, Math.Max(1, Math.Min(20, wave)), next)) return drops;
+            if (!PassesEventGate(true, difficulty, Math.Max(1, Math.Min(20, wave)), next, playerLuck)) return drops;
             if (next(20) == 0) drops.Add(new MoonBossDrop("JackOLanternMask"));
         }
         else if (npcId is >= 338 and <= 340)

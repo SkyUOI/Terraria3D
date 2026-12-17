@@ -115,7 +115,9 @@ func run_host():
 		return fail("Host did not accept the DD2 skip wait request.")
 	if float(events.OldOnesArmyWaveDelayLeft) > 1.01:
 		return fail("Host wave delay was not cut to <= 1 s (got %.3f)." % float(events.OldOnesArmyWaveDelayLeft))
-	await create_timer(0.7).timeout
+	# Keep the ENet session alive long enough for the duplicate skip snapshots to reach
+	# the client even if its main thread hitches while loading terrain.
+	await create_timer(1.8).timeout
 	print("MP_DD2_HOST_OK")
 	if current_scene != null:
 		net.Disconnect()

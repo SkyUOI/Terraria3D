@@ -486,6 +486,9 @@ public partial class WorldEventManager : Node3D
 
     public void StartBloodMoon()
     {
+        // Vanilla Main.UpdateTime clears bloodMoon while pumpkinMoon/snowMoon is active;
+        // the Blood Moon is mutually exclusive with both moon events.
+        if (MoonEventActive) return;
         IsBloodMoon = true;
         if (Cycle != null)
         {
@@ -523,6 +526,8 @@ public partial class WorldEventManager : Node3D
 
     public void StartInvasion(string invasionId)
     {
+        // Old One's Army and Pumpkin/Frost Moon are mutually exclusive in vanilla item use.
+        if (invasionId == "OldOnesArmy" && MoonEventActive) return;
         ActiveInvasion = invasionId;
         InvasionProgress = 0;
         InvasionEnemiesSpawned = 0;
@@ -1296,7 +1301,7 @@ public partial class WorldEventManager : Node3D
     {
         if (Cycle == null) return;
         bool night = Cycle.IsNight;
-        if (night && !_wasNight && !IsBloodMoon && !IsSlimeRain && GD.Randf() < 0.14f)
+        if (night && !_wasNight && !IsBloodMoon && !IsSlimeRain && !MoonEventActive && GD.Randf() < 0.14f)
             StartBloodMoon();
         if (!night && _wasNight && IsBloodMoon)
             EndBloodMoon();
@@ -1343,6 +1348,8 @@ public partial class WorldEventManager : Node3D
             AdvanceWeatherClock(dt);
 
         TickMoonEvent(dt);
+        if (MoonEventActive && IsBloodMoon)
+            EndBloodMoon();
 
         if (IsBloodMoon && Cycle != null && !Cycle.IsNight)
             EndBloodMoon();

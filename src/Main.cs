@@ -370,10 +370,14 @@ public partial class Main : Node3D
     }
 
     /// <summary>Deterministic seeded Pumpkin/Frost Moon boss drop roll for regression tests.</summary>
-    public string RollMoonBossDropsForTest(string typeId, string difficulty, int wave, bool eventActive, int seed)
+    public string RollMoonBossDropsForTest(string typeId, string difficulty, int wave, bool eventActive, int seed) =>
+        RollMoonBossDropsWithLuckForTest(typeId, difficulty, wave, eventActive, seed, 0f);
+
+    public string RollMoonBossDropsWithLuckForTest(string typeId, string difficulty, int wave,
+        bool eventActive, int seed, float playerLuck)
     {
         var rng = new Random(seed);
-        var drops = MoonBossDropCatalog.Roll(typeId, difficulty, wave, eventActive, max => rng.Next(max));
+        var drops = MoonBossDropCatalog.Roll(typeId, difficulty, wave, eventActive, max => rng.Next(max), playerLuck);
         var names = new List<string>();
         foreach (var drop in drops)
             for (int i = 0; i < Math.Max(1, drop.Amount); i++) names.Add(drop.ItemId);
@@ -383,11 +387,16 @@ public partial class Main : Node3D
 
     /// <summary>Deterministic seeded moon-event auxiliary enemy drop roll for regression tests.</summary>
     public string RollMoonEventEnemyDropsForTest(int npcId, string difficulty, int wave,
-        bool pumpkinMoonActive, bool frostMoonActive, int seed)
+        bool pumpkinMoonActive, bool frostMoonActive, int seed) =>
+        RollMoonEventEnemyDropsWithLuckForTest(npcId, difficulty, wave,
+            pumpkinMoonActive, frostMoonActive, seed, 0f);
+
+    public string RollMoonEventEnemyDropsWithLuckForTest(int npcId, string difficulty, int wave,
+        bool pumpkinMoonActive, bool frostMoonActive, int seed, float playerLuck)
     {
         var rng = new Random(seed);
         var drops = MoonBossDropCatalog.RollEnemyDrops(npcId, difficulty, wave,
-            pumpkinMoonActive, frostMoonActive, max => rng.Next(max));
+            pumpkinMoonActive, frostMoonActive, max => rng.Next(max), playerLuck);
         var names = new List<string>();
         foreach (var drop in drops)
             for (int i = 0; i < Math.Max(1, drop.Amount); i++) names.Add(drop.ItemId);

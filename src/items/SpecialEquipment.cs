@@ -34,7 +34,7 @@ public partial class SpecialEquipmentController : Node3D
     public const float ScutlixSpeedMultiplier = 1.55f;
     public bool IsMounted { get; private set; }
     public string ActiveMountKind { get; private set; } = "Slime";
-    public bool IsFlyingMount => IsMounted && (ActiveMountKind == "PirateShip" || ActiveMountKind == "UFO");
+    public bool IsFlyingMount => IsMounted && ActiveMountKind is "PirateShip" or "UFO" or "WitchBroom" or "Reindeer";
     public bool IsUfoMount => IsMounted && ActiveMountKind == "UFO";
     public bool IsScutlixMount => IsMounted && ActiveMountKind == "Scutlix";
     public float PirateShipFlightTicks { get; private set; } = PirateShipFlightMaxTicks;
@@ -250,6 +250,7 @@ public partial class SpecialEquipmentController : Node3D
         _radioOverlay.AddChild(_radioFilterRect);
         AddChild(_radioOverlay);
         SetupDeerclopsParity();
+        SetupMoonEventCompanions();
     }
 
     public bool TryFireHook(Camera3D camera, VoxelTerrain? terrain, string? selectedItemId = null)
@@ -341,12 +342,12 @@ public partial class SpecialEquipmentController : Node3D
         if (string.IsNullOrEmpty(kind)) return false;
         ActiveMountKind = kind;
         IsMounted = true;
-        if (kind == "PirateShip")
-            PirateShipFlightTicks = PirateShipFlightMaxTicks;
+        if (kind is "PirateShip" or "WitchBroom" or "Reindeer")
+            PirateShipFlightTicks = kind == "Reindeer" ? ReindeerFlightMaxTicks : PirateShipFlightMaxTicks;
         ApplyMountVisuals();
         string mountSound = kind switch
         {
-            "UFO" => "Item_25",
+            "UFO" or "WitchBroom" or "Reindeer" or "SpookyWood" or "Santank" => "Item_25",
             "Scutlix" => "Item_90",
             _ => "Double_Jump",
         };
@@ -362,6 +363,8 @@ public partial class SpecialEquipmentController : Node3D
         string mountSlotId = Player.Equipment.Mount.IsEmpty ? string.Empty : Player.Equipment.Mount.ItemId ?? string.Empty;
         string minecartSlotId = Player.Equipment.Minecart.IsEmpty ? string.Empty : Player.Equipment.Minecart.ItemId ?? string.Empty;
 
+        string moonMount = ResolveMoonEventMountKindFromEquipment(selectedId, mountSlotId);
+        if (!string.IsNullOrEmpty(moonMount)) return moonMount;
         if (mountSlotId == "PirateShipMountItem" || selectedId == "PirateShipMountItem" ||
             Player.Equipment.HasAccessory("PirateShipMountItem"))
             return "PirateShip";
@@ -430,11 +433,13 @@ public partial class SpecialEquipmentController : Node3D
             if (scutlix && Player != null && GodotObject.IsInstanceValid(Player))
                 _scutlixMountSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.62f;
         }
+        ApplyMoonEventMountVisuals();
     }
 
     /// <summary>
     /// Mount 44 hover flight: 320-tick budget (refilled while standing on ground); holding
     /// jump thrusts upward and consumes fuel. Returns true while upward thrust is applied.
+    /// Moon mounts share the hover path: Witch Broom = 320 ticks, Reindeer = 160 ticks.
     /// </summary>
     public bool UpdatePirateShipFlight(float dt, bool onFloor, bool jumpHeld)
     {
@@ -443,8 +448,9 @@ public partial class SpecialEquipmentController : Node3D
             PirateShipThrusting = false;
             return false;
         }
+        float maxFlight = ActiveMountKind == "Reindeer" ? ReindeerFlightMaxTicks : PirateShipFlightMaxTicks;
         if (onFloor)
-            PirateShipFlightTicks = PirateShipFlightMaxTicks;
+            PirateShipFlightTicks = maxFlight;
         bool thrust = jumpHeld && PirateShipFlightTicks > 0f;
         if (thrust)
             PirateShipFlightTicks = Mathf.Max(0f, PirateShipFlightTicks - dt * 60f);
@@ -525,6 +531,7 @@ public partial class SpecialEquipmentController : Node3D
         // 4. Deerclops parity companions, Eyebrella rain, Radio Thing monolith + sepia.
         UpdateDeerclopsParity(dt);
         UpdateSentryBackpack(dt);
+        UpdateMoonEventCompanions(dt);
     }
 
     private bool HasItemOrEquip(ItemStack equipSlot, string itemId) =>

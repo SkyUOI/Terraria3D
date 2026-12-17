@@ -69,6 +69,8 @@ public partial class WorldEventManager
     private float _moonSpawnTimer;
     private float _moonEventPointCarry;
     private int _moonEventWaveAnnounced;
+    private int _moonScarecrowVariantIndex;
+    private int _moonZombieElfVariantIndex;
 
     public bool IsPumpkinMoonBossType(string typeId) =>
         typeId is "MourningWood" or "Pumpking";
@@ -104,6 +106,10 @@ public partial class WorldEventManager
     {
         if (moonEvent is not ("PumpkinMoon" or "FrostMoon")) return;
         if (MainScene?.Network?.IsClient == true) return;
+        // The two moon events are mutually exclusive; starting either clears an active
+        // Blood Moon / the other moon event. Item-level Old One's Army exclusion lives
+        // in Player.TryUseMoonEventSummon / TryPlaceEterniaCrystal, matching vanilla
+        // ItemCheck_UseEventItems while still allowing direct test/state setup.
         if (MoonEventActive)
         {
             PumpkinMoonActive = false;
@@ -120,6 +126,8 @@ public partial class WorldEventManager
         _moonEventPointCarry = 0f;
         _moonSpawnTimer = 0.4f;
         _moonEventWaveAnnounced = 1;
+        _moonScarecrowVariantIndex = 0;
+        _moonZombieElfVariantIndex = 0;
         AnnounceMoonEventStart();
         GD.Print($"[Event] {moonEvent} started (wave 1)");
     }
@@ -570,8 +578,21 @@ public partial class WorldEventManager
         else
             npcId = RollMoonEventNpcId(wave);
         if (npcId <= 0) return;
-        if (npcId is >= 305 and <= 310)
-            npcId = 305; // share the Scarecrow actor for all ten palette variants
+        // Vanilla NPC.SpawnAnNPC rolls Main.rand.Next(305, 315) for Scarecrow variants and
+        // Main.rand.Next(338, 341) for Zombie Elf variants. Cycle through each family so
+        // every authentic variant appears (starting at base 305/338 for deterministic runs).
+        if (npcId is >= 305 and <= 314)
+        {
+            npcId = 305 + (_moonScarecrowVariantIndex % 10);
+            _moonScarecrowVariantIndex++;
+        }
+        else if (npcId is >= 338 and <= 340)
+        {
+            npcId = 338 + (_moonZombieElfVariantIndex % 3);
+            _moonZombieElfVariantIndex++;
+        }
+        if (!MoonEventEnemy.Info.ContainsKey(npcId))
+            npcId = PumpkinMoonActive ? 305 : 338;
         Vector3 pos = MoonEventSpawnPoint(around, npcId);
         string bossType = MoonBossTypeForNpcId(npcId);
         if (!string.IsNullOrEmpty(bossType))
@@ -593,8 +614,7 @@ public partial class WorldEventManager
     {
         float angle = (float)GD.RandRange(0.0, Mathf.Tau);
         float dist = (float)GD.RandRange(8.0f, 13.0f);
-        bool flying = MoonEventEnemy.Info.TryGetValue(npcId, out var info) &&
-            info.Behavior is MoonEventEnemy.MoonBehavior.FlyingMelee or MoonEventEnemy.MoonBehavior.FlyingRanged;
+        bool flying = MoonEventEnemy.IsFlyingNpc(npcId);
         return around + new Vector3(Mathf.Cos(angle) * dist, flying ? (float)GD.RandRange(2.4f, 4.2f) : 0.25f,
             Mathf.Sin(angle) * dist);
     }

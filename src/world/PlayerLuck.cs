@@ -1,0 +1,195 @@
+using System;
+using Godot;
+using Terraria3D.items;
+
+namespace Terraria3D;
+
+/// <summary>
+/// Vanilla 1.4.8.5 Player luck integration (Player.RecalculateLuck / Luck.RollLuck):
+/// - Torch luck scans placed torches near the player and rewards the biome-correct
+///   torch style while penalising mismatched biome torches (TorchID/TorchGodCatalog).
+/// - Equipment based luck from Lucky Coin / Lucky Horseshoe / Lucky Clover (+),
+///   Wilted Clover / Raven Feather (-).
+/// - Luck potion buffs when present, with the vanilla -0.7..1.0 cap.
+/// Moon event wave-gate rolls consume this value through Player.RollLuck, matching
+/// Conditions.PumpkinMoonDropGatingChance / FrostMoonDropGatingChance.
+/// </summary>
+public partial class Player
+{
+    public const float LuckMaximumCap = 1f;
+    public const float LuckMinimumCap = -0.7f;
+    public const int TorchLuckScanRadiusTiles = 40;
+
+    /// <summary>Test/showcase override; set to float.NaN to return to derived luck.</summary>
+    public float LuckOverrideForTest { get; set; } = float.NaN;
+
+    public float TorchLuck { get; private set; }
+    public float EquipmentBasedLuckBonus { get; private set; }
+    public float LuckPotionBonus { get; private set; }
+    public float CoinLuck { get; private set; }
+    public int NearbyTorchesScannedForLuck { get; private set; }
+
+    /// <summary>Vanilla Player.luck recalculated from current torches, equipment and buffs.</summary>
+    public float Luck
+    {
+        get
+        {
+            if (!float.IsNaN(LuckOverrideForTest))
+                return Mathf.Clamp(LuckOverrideForTest, LuckMinimumCap, LuckMaximumCap);
+            return RecalculateLuck();
+        }
+    }
+
+    public float NormalizedLuck
+    {
+        get
+        {
+            float luck = Luck;
+            if (luck > 0f) return Mathf.Clamp(luck / LuckMaximumCap, 0f, 1f);
+            if (luck < 0f) return -Mathf.Clamp(luck / Mathf.Abs(LuckMinimumCap), 0f, 1f);
+            return 0f;
+        }
+    }
+
+    /// <summary>Vanilla Player.RecalculateLuck: 20% torch luck + potion + equipment + coin luck.</summary>
+    public float RecalculateLuck()
+    {
+        CalculateTorchLuck();
+        float equipment = 0f;
+        var eq = Equipment;
+        if (eq != null)
+        {
+            if (eq.HasAccessory("LuckyCoin")) equipment += 5f / 100f;
+            if (eq.HasAccessory("LuckyHorseshoe")) equipment += 5f / 100f;
+            if (eq.HasAccessory("LuckyClover")) equipment += 3f / 100f;
+            if (eq.HasAccessory("WiltedClover")) equipment -= 10f / 100f;
+            if (eq.HasAccessory("RavenFeather")) equipment -= 10f / 100f;
+        }
+        EquipmentBasedLuckBonus = equipment;
+
+        float potion = 0f;
+        if (Buffs != null)
+        {
+            if (Buffs.HasBuff("GreaterLucky")) potion = 3f / 10f;
+            else if (Buffs.HasBuff("Lucky")) potion = 2f / 10f;
+            else if (Buffs.HasBuff("LesserLucky")) potion = 1f / 10f;
+            if (Buffs.HasBuff("Unlucky")) potion -= 1f / 10f;
+        }
+        LuckPotionBonus = potion;
+
+        float total = TorchLuck * 0.2f + LuckPotionBonus + EquipmentBasedLuckBonus + CoinLuck;
+        return Mathf.Clamp(total, LuckMinimumCap, LuckMaximumCap);
+    }
+
+    /// <summary>
+    /// Vanilla Luck.RollLuck(luck, range): positive luck occasionally halves the upper
+    /// roll range, negative luck occasionally doubles it. Returns 0..range-1.
+    /// </summary>
+    public int RollLuck(int range, Func<int, int>? next = null)
+    {
+        range = Math.Max(1, range);
+        if (range <= 1) return 0;
+        float luck = Luck;
+        Func<int, int> rng = next ?? (max => max <= 1 ? 0 : (int)GD.RandRange(0, max - 1));
+        if (Mathf.Abs(luck) < 0.0001f)
+            return rng(range);
+        if (luck > 0f && NextFloat01(rng) < luck)
+        {
+            int low = range / 2;
+            if (low <= 0) return 0;
+            int reduced = low + rng(range - low);
+            return reduced <= 1 ? 0 : rng(reduced);
+        }
+        if (luck < 0f && NextFloat01(rng) < -luck)
+        {
+            int expanded = range + rng(range);
+            return expanded <= 1 ? 0 : rng(expanded);
+        }
+        return rng(range);
+    }
+
+    public int RollBadLuck(int range, Func<int, int>? next = null)
+    {
+        range = Math.Max(1, range);
+        if (range <= 1) return 0;
+        float luck = Luck;
+        Func<int, int> rng = next ?? (max => max <= 1 ? 0 : (int)GD.RandRange(0, max - 1));
+        if (Mathf.Abs(luck) < 0.0001f)
+            return rng(range);
+        if (luck > 0f && NextFloat01(rng) < luck)
+        {
+            int expanded = range + rng(range);
+            return expanded <= 1 ? 0 : rng(expanded);
+        }
+        if (luck < 0f && NextFloat01(rng) < -luck)
+        {
+            int low = range / 2;
+            if (low <= 0) return 0;
+            int reduced = low + rng(range - low);
+            return reduced <= 1 ? 0 : rng(reduced);
+        }
+        return rng(range);
+    }
+
+    private static float NextFloat01(Func<int, int> next) =>
+        Mathf.Clamp(next(10000) / 10000f, 0f, 0.9999f);
+
+    /// <summary>
+    /// Simplified Vanilla Player.UpdateTorchLuck_ConsumeCountersAndCalculate:
+    /// counts placed torches in a 40-tile box. The biome-correct torch style grants +1
+    /// torch luck; wrong biome torches subtract 0.5/1/1.5 and clamp at 0 (vanilla floor).
+    /// </summary>
+    private void CalculateTorchLuck()
+    {
+        TorchLuck = 0f;
+        NearbyTorchesScannedForLuck = 0;
+        var main = _main ?? (IsInsideTree() ? GetTree()?.CurrentScene as Main : null);
+        if (main?.Terrain == null || !IsInsideTree())
+            return;
+        var tree = GetTree();
+        if (tree == null) return;
+
+        int expectedStyle = TorchGodCatalog.ResolveBiomeStyle(main, GlobalPosition);
+        Vector3 localPlayer = main.Terrain.ToLocal(GlobalPosition);
+        int goodTorchCount = 0;
+        int badScoreHalfUnits = 0; // 0.5 units per mismatch: 0.5, 1, 1.5
+
+        foreach (Node node in tree.GetNodesInGroup("placed_torch"))
+        {
+            if (node is not PlacedTorch torch || !GodotObject.IsInstanceValid(torch) || !torch.IsLit)
+                continue;
+            Vector3 local = main.Terrain.ToLocal(torch.GlobalPosition);
+            if (Mathf.Abs(local.X - localPlayer.X) > TorchLuckScanRadiusTiles ||
+                Mathf.Abs(local.Z - localPlayer.Z) > TorchLuckScanRadiusTiles ||
+                Mathf.Abs(local.Y - localPlayer.Y) > TorchLuckScanRadiusTiles)
+                continue;
+            NearbyTorchesScannedForLuck++;
+            int style = torch.TorchStyle;
+            if (expectedStyle == TorchGodCatalog.StyleTorch)
+            {
+                // Forest: standard torches are neutral; biome torches are mismatched.
+                if (style != TorchGodCatalog.StyleTorch)
+                    badScoreHalfUnits += 2; // 1.0
+            }
+            else if (style == expectedStyle)
+            {
+                goodTorchCount++;
+            }
+            else if (style == TorchGodCatalog.StyleTorch)
+            {
+                // Standard torch in Snow is -2, in other non-forest biomes -0.5.
+                badScoreHalfUnits += expectedStyle == TorchGodCatalog.StyleIce ? 4 : 1;
+            }
+            else
+            {
+                badScoreHalfUnits += 2; // wrong biome torch: -1
+            }
+        }
+
+        float luckValue = goodTorchCount > 0 ? 1f : 0f;
+        if (badScoreHalfUnits >= 4) luckValue -= 1.5f;
+        else if (badScoreHalfUnits >= 2) luckValue -= 1f;
+        else if (badScoreHalfUnits >= 1) luckValue -= 0.5f;
+        TorchLuck = Mathf.Max(0f, luckValue);
+    }
+}

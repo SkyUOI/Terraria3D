@@ -663,6 +663,10 @@ public partial class MultiplayerManager : Node
         if (!events.TrySkipOldOnesArmyWaveDelay()) return;
         Dd2SkipWaitRequestsAccepted++;
         BroadcastWorldSnapshot();
+        // Also schedule the periodic world snapshot on the next host tick so the
+        // updated <=1 s between-wave delay is retransmitted if this unreliable
+        // snapshot packet is dropped.
+        _worldSyncTimer = WorldSnapshotInterval;
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]

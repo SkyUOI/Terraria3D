@@ -1919,6 +1919,8 @@ public partial class Boss : Entity
             PlayDeerclopsHitSfx();
         else if (TypeId is "DarkMage" or "DarkMageT3" or "Ogre" or "OgreT3" or "Betsy")
             PlayDd2BossDamageSfx();
+        else if (IsMoonEventBoss)
+            PlayMoonEventDamageSfx();
         if (TypeId == "LunaticCultist" && _cultistRitualActive && !IsDead)
             EndCultistCloneRitual(true);
         if (TypeId == "KingSlime" && !IsDead && GD.Randf() < 0.35f)
@@ -2007,6 +2009,8 @@ public partial class Boss : Entity
     {
         GD.Print($"[Boss] {TypeId} defeated!");
         var main = GetTree()?.CurrentScene as Main;
+        if (IsMoonEventBoss)
+            PlayMoonEventDeathSfx();
         if (TypeId == "Deerclops")
         {
             PlayDeerclopsDeathSfx();

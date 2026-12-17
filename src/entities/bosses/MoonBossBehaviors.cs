@@ -16,6 +16,13 @@ public partial class Boss
     public string LastMoonEventAttack { get; private set; } = "";
     public int MoonEventAttackCount { get; private set; }
     public int MoonEventHazardsSpawned { get; private set; }
+    public int MoonEventProjectilesSpawned => MoonEventHazardsSpawned;
+    public int MoonEventHurtSoundCount { get; private set; }
+    public int MoonEventDeathSoundCount { get; private set; }
+    public int MoonEventAttackSoundCount { get; private set; }
+    public int MoonEventDustBurstsSpawned { get; private set; }
+    public bool HasMoonEventAudio =>
+        MoonEventHurtSoundCount > 0 || MoonEventDeathSoundCount > 0 || MoonEventAttackSoundCount > 0;
     public int MoonEventAttackState => _moonAttackState;
     public int MoonEventAttackMode => _moonAttackMode;
 
@@ -52,9 +59,102 @@ public partial class Boss
         LastMoonEventAttack = string.Empty;
         MoonEventAttackCount = 0;
         MoonEventHazardsSpawned = 0;
+        MoonEventHurtSoundCount = 0;
+        MoonEventDeathSoundCount = 0;
+        MoonEventAttackSoundCount = 0;
+        MoonEventDustBurstsSpawned = 0;
         if (TypeId == "Pumpking")
             SetupMoonPumpkingArms();
+        EnsureMoonBossLight();
         MainSprite?.ShowFrame(0);
+    }
+
+    private void EnsureMoonBossLight()
+    {
+        if (GetNodeOrNull<OmniLight3D>("MoonBossLight") != null) return;
+        Color lightColor = TypeId switch
+        {
+            "MourningWood" => new Color(1f, 0.52f, 0.20f),
+            "Pumpking" => new Color(1f, 0.72f, 0.25f),
+            "Everscream" => new Color(0.52f, 0.78f, 0.82f),
+            "IceQueen" => new Color(0.55f, 0.80f, 1f),
+            "SantaNK1" => new Color(1f, 0.45f, 0.32f),
+            _ => Colors.White,
+        };
+        AddChild(new OmniLight3D
+        {
+            Name = "MoonBossLight",
+            Position = Vector3.Up * 0.4f,
+            LightColor = lightColor,
+            LightEnergy = 1.25f,
+            OmniRange = 7.5f,
+            ShadowEnabled = false,
+        });
+    }
+
+    private Color MoonBossDustColor => TypeId switch
+    {
+        "MourningWood" => new Color(1f, 0.52f, 0.20f),
+        "Pumpking" => new Color(1f, 0.68f, 0.24f),
+        "Everscream" => new Color(0.68f, 0.88f, 1f),
+        "IceQueen" => new Color(0.55f, 0.82f, 1f),
+        "SantaNK1" => new Color(1f, 0.56f, 0.32f),
+        _ => new Color(0.9f, 0.9f, 0.9f),
+    };
+
+    private string MoonBossHitSound => TypeId switch
+    {
+        "MourningWood" or "Everscream" or "IceQueen" => "NPC_Hit_7",
+        "Pumpking" => "NPC_Hit_1",
+        "SantaNK1" => "NPC_Hit_4",
+        _ => "NPC_Hit_1",
+    };
+
+    private string MoonBossDeathSound => TypeId switch
+    {
+        "MourningWood" or "Everscream" or "IceQueen" => "NPC_Killed_5",
+        "Pumpking" => "NPC_Killed_1",
+        "SantaNK1" => "NPC_Killed_14",
+        _ => "NPC_Killed_1",
+    };
+
+    private string MoonBossAttackSound(int mode)
+    {
+        if (TypeId == "SantaNK1") return "Item_14";
+        if (TypeId == "Pumpking" && mode == 1) return "Roar_0";
+        if (TypeId == "Pumpking" && mode == 2) return "Item_1";
+        if (TypeId == "MourningWood" && mode == 3) return "Roar_0";
+        return "Item_8";
+    }
+
+    private void PlayMoonBossSound(string sound, float volumeDb)
+    {
+        if (string.IsNullOrEmpty(sound) || LocalAssets.Sound(sound) == null) return;
+        audio.SoundManager.Play(sound, volumeDb, 0.04f);
+    }
+
+    private void SpawnMoonBossDust(Vector3 worldPos, int count, float speed = 1.8f)
+    {
+        var main = MainScene ?? GetTree()?.CurrentScene as Main;
+        if (main == null || main.Network?.IsClient == true) return;
+        DeerclopsDustBurst.Spawn(main, worldPos, count, MoonBossDustColor, speed, 2.4f,
+            0.55f, 0.18f, "moon_boss_dust");
+        MoonEventDustBurstsSpawned++;
+    }
+
+    private void PlayMoonEventDamageSfx()
+    {
+        if (IsDead) return;
+        PlayMoonBossSound(MoonBossHitSound, -7f);
+        MoonEventHurtSoundCount++;
+        SpawnMoonBossDust(GlobalPosition + Vector3.Up * 0.25f, 3, 1.15f);
+    }
+
+    private void PlayMoonEventDeathSfx()
+    {
+        PlayMoonBossSound(MoonBossDeathSound, -2f);
+        MoonEventDeathSoundCount++;
+        SpawnMoonBossDust(GlobalPosition, 16, 2.6f);
     }
 
     private void SetupMoonPumpkingArms()
@@ -174,6 +274,9 @@ public partial class Boss
         _moonShotCounter = 0;
         LastMoonEventAttack = name;
         MoonEventAttackCount++;
+        PlayMoonBossSound(MoonBossAttackSound(mode), -5f);
+        MoonEventAttackSoundCount++;
+        SpawnMoonBossDust(GlobalPosition + Vector3.Up * 0.2f, 4, 1.5f);
     }
 
     private bool TickMoonAttackClock(float dt, float interval, float windowStart = 0f, float windowEnd = 999f)
@@ -563,7 +666,8 @@ public partial class Boss
              (moon.FrostMoonActive && (TypeId is "Everscream" or "IceQueen" or "SantaNK1")));
         int wave = eventActive ? moon!.MoonEventWave : 0;
         int NextRoll(int max) => max <= 1 ? 0 : GD.RandRange(0, max - 1);
-        var drops = MoonBossDropCatalog.Roll(TypeId, main.WorldDifficulty ?? "Classic", wave, eventActive, NextRoll);
+        var drops = MoonBossDropCatalog.Roll(TypeId, main.WorldDifficulty ?? "Classic", wave, eventActive,
+            NextRoll, main.Player?.Luck ?? 0f);
         foreach (var drop in drops)
             SpawnItemDrop(drop.ItemId, drop.Amount, TypeId);
     }

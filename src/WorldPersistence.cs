@@ -185,6 +185,21 @@ public sealed class WorldPersistence
                 }
             }
 
+            if (state.MoonTrophies != null)
+            {
+                foreach (var tr in state.MoonTrophies)
+                {
+                    if (!MoonBossTrophyCatalog.TryGet(tr.ItemId, out _)) continue;
+                    var trophy = new PlacedMoonBossTrophy
+                    {
+                        ItemId = tr.ItemId,
+                        Position = new Vector3(tr.X, tr.Y, tr.Z),
+                        VoxelPos = new Vector3I(tr.Vx, tr.Vy, tr.Vz),
+                    };
+                    main.AddChild(trophy);
+                }
+            }
+
             if (state.Chests != null)
             {
                 foreach (var ch in state.Chests)
@@ -418,6 +433,21 @@ public sealed class WorldPersistence
                     });
             }
 
+            foreach (var node in tree.GetNodesInGroup("placed_moon_boss_trophy"))
+            {
+                if (node is PlacedMoonBossTrophy trophy && GodotObject.IsInstanceValid(trophy))
+                    dto.MoonTrophies.Add(new MoonTrophyDto
+                    {
+                        ItemId = trophy.ItemId,
+                        X = trophy.Position.X,
+                        Y = trophy.Position.Y,
+                        Z = trophy.Position.Z,
+                        Vx = trophy.VoxelPos.X,
+                        Vy = trophy.VoxelPos.Y,
+                        Vz = trophy.VoxelPos.Z,
+                    });
+            }
+
             foreach (var node in tree.GetNodesInGroup("placed_chest"))
             {
                 if (node is PlacedChest ch && GodotObject.IsInstanceValid(ch))
@@ -578,6 +608,7 @@ public sealed class WorldPersistence
         public List<Vec3Dto> Torches { get; set; } = new();
         public List<StationDto> Stations { get; set; } = new();
         public List<EterniaStandDto> EterniaStands { get; set; } = new();
+        public List<MoonTrophyDto> MoonTrophies { get; set; } = new();
         public List<ChestDto> Chests { get; set; } = new();
         public List<PylonDto> Pylons { get; set; } = new();
         public List<FurnitureDto> Furniture { get; set; } = new();
@@ -610,6 +641,17 @@ public sealed class WorldPersistence
 
     private sealed class EterniaStandDto
     {
+        public float X { get; set; }
+        public float Y { get; set; }
+        public float Z { get; set; }
+        public int Vx { get; set; }
+        public int Vy { get; set; }
+        public int Vz { get; set; }
+    }
+
+    private sealed class MoonTrophyDto
+    {
+        public string ItemId { get; set; } = "MourningWoodTrophy";
         public float X { get; set; }
         public float Y { get; set; }
         public float Z { get; set; }

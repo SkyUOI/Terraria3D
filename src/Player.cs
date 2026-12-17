@@ -179,7 +179,9 @@ public partial class Player : CharacterBody3D, IDamageable
             FireGrapplingHook();
             return;
         }
-        if (selected.ItemId is "SlimySaddle" or "QueenSlimeMountSaddle" or "PirateShipMountItem" or "PirateMinecart" or "CosmicCarKey" or "BrainScrambler")
+        if (selected.ItemId is "SlimySaddle" or "QueenSlimeMountSaddle" or "PirateShipMountItem" or "PirateMinecart"
+            or "CosmicCarKey" or "BrainScrambler" or "WitchBroom" or "ReindeerBells" or "SpookyWoodMountItem"
+            or "SantankMountItem")
         {
             ToggleMount();
             return;
@@ -1342,6 +1344,32 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         }
 
+        // Special case: Pumpkin/Frost Moon boss trophies (tile 240 styles 36-40) and
+        // Master relics (tile 617 / Extra_198 frames 17-21).
+        if (MoonBossTrophyCatalog.TryGet(selected.ItemId, out _))
+        {
+            using var trophyTool = _main.Terrain.GetVoxelTool();
+            if (trophyTool == null || trophyTool.GetVoxel(voxelPos) != 0) return false;
+            if (trophyTool.GetVoxel(voxelPos + new Vector3I(0, -1, 0)) == 0) return false;
+            foreach (Node node in GetTree().GetNodesInGroup("placed_moon_boss_trophy"))
+            {
+                if (node is PlacedMoonBossTrophy existing && GodotObject.IsInstanceValid(existing) &&
+                    existing.VoxelPos == voxelPos)
+                    return false;
+            }
+            Vector3 trophyWorld = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f));
+            var trophy = new PlacedMoonBossTrophy
+            {
+                ItemId = selected.ItemId,
+                VoxelPos = voxelPos,
+                Position = trophyWorld,
+            };
+            _main.AddChild(trophy);
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            SoundManager.Play("Menu_Tick", -4f, 0.04f);
+            return true;
+        }
+
         // Special case: War Table (tile 464) / War Table Banner (tile 465) boss-drop furniture.
         if (selected.ItemId is "WarTable" or "WarTableBanner")
         {
@@ -1620,7 +1648,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_main == null || !IsInsideTree()) return false;
         if (Inventory.SelectedItem?.ItemId != "DD2ElderCrystal") return false;
         var events = _main.WorldEvents;
-        if (events == null || !string.IsNullOrEmpty(events.ActiveInvasion)) return false;
+        if (events == null || !string.IsNullOrEmpty(events.ActiveInvasion) || events.MoonEventActive) return false;
         if (GetTree().GetNodesInGroup("eternia_crystal").Count > 0) return false;
         var stand = FindNearbyEterniaStand();
         if (stand == null) return false;

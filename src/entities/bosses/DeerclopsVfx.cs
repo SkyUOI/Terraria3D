@@ -42,7 +42,8 @@ public partial class DeerclopsDustBurst : Node3D
         for (int i = 0; i < count; i++)
         {
             float angle = (float)GD.RandRange(0.0, Mathf.Tau);
-            float radial = (float)GD.RandRange(0.15, 1.0) * spread;
+            float radial = (float)GD.RandRange(0.25, 1.0) * spread;
+            float verticalOffset = (float)GD.RandRange(-0.15, 0.35) * spread;
             float baseScale = (float)GD.RandRange(0.65, 1.35);
             var material = new StandardMaterial3D
             {
@@ -61,6 +62,7 @@ public partial class DeerclopsDustBurst : Node3D
                 MaterialOverride = material,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                 Scale = Vector3.One * baseScale,
+                Position = new Vector3(Mathf.Cos(angle) * radial, verticalOffset, Mathf.Sin(angle) * radial),
             };
             burst._puffs.Add(new Puff
             {

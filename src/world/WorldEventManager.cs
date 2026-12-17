@@ -585,12 +585,14 @@ public partial class WorldEventManager : Node3D
                 MartianInvasionSize = 0;
                 MainScene?.MarkMartianMadnessDefeated();
                 CleanupMartianMadnessHostiles();
+                AchievementManager.Unlock("TIN_FOIL_HATTER");
             }
             else if (finished == "PirateInvasion")
             {
                 PirateInvasionSize = 0;
                 MainScene?.MarkPirateInvasionDefeated();
                 CleanupPirateInvasionHostiles();
+                AchievementManager.Unlock("WALK_THE_PLANK");
             }
             LastInvasionLost = false;
             GD.Print($"[Event] Invasion defeated: {finished}");

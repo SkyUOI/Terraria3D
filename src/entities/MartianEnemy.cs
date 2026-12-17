@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.entities.bosses;
 using Terraria3D.entities.components;
 using Terraria3D.entities.spawning;
@@ -83,12 +84,24 @@ public partial class MartianEnemy : Entity
     public int AttackCount { get; private set; }
     public int TurretsDeployed { get; private set; }
     public string ProjectileSprite => Data.Projectile;
+    public int HurtSoundCount { get; private set; }
+    public int DeathSoundCount { get; private set; }
+    public int DustBurstsSpawned { get; private set; }
+    public bool HasMartianAudio => HurtSoundCount > 0 || DeathSoundCount > 0;
+    public MartianForceBubble? ForceBubble => _forceBubble;
+    public bool HasForceBubble =>
+        _forceBubble != null && GodotObject.IsInstanceValid(_forceBubble) && !_forceBubble.IsDead &&
+        !_forceBubble.IsQueuedForDeletion();
+    public int ForceBubblesSpawned { get; private set; }
+    public float ForceBubbleRespawnTicks => _forceBubbleRespawnTicks;
 
     private float _attackTimer = 1.2f;
     private float _retargetTimer;
     private float _turretTimer = 1.8f;
     private float _turretDeployTimer;
     private Node3D? _target;
+    private MartianForceBubble? _forceBubble;
+    private float _forceBubbleRespawnTicks;
 
     public static MartianEnemy? Spawn(Main? main, int npcId, Vector3 worldPos)
     {
@@ -211,6 +224,8 @@ public partial class MartianEnemy : Entity
             enemy.DamageImmune = true;
             enemy._turretDeployTimer = 2.0f;
         }
+        if (npcId == 383)
+            enemy.SpawnForceBubbleInternal(main);
         main.Network?.TrackHostEntity(enemy);
         return enemy;
     }
@@ -220,6 +235,85 @@ public partial class MartianEnemy : Entity
         base._Ready();
         AddToGroup("martian_enemy");
         AddToGroup("enemy");
+    }
+
+    private static string HitSoundForNpc(int npcId) => npcId switch
+    {
+        387 => "NPC_Hit_53",
+        388 => "NPC_Hit_42",
+        391 => "NPC_Hit_51",
+        520 => "NPC_Hit_4",
+        _ => "NPC_Hit_39",
+    };
+
+    private static string DeathSoundForNpc(int npcId) => npcId switch
+    {
+        387 => "NPC_Killed_56",
+        388 => "NPC_Killed_44",
+        391 => "NPC_Killed_54",
+        520 => "NPC_Killed_14",
+        _ => "NPC_Killed_57",
+    };
+
+    private static Color DustColorForNpc(int npcId) => npcId switch
+    {
+        387 or 388 or 389 or 390 or 391 => new Color(0.48f, 0.86f, 1f),
+        520 => new Color(0.56f, 0.62f, 0.96f),
+        _ => new Color(0.56f, 0.86f, 0.65f),
+    };
+
+    private void PlayEnemySound(string sound, float volumeDb)
+    {
+        if (!string.IsNullOrEmpty(sound))
+            SoundManager.Play(sound, volumeDb, 0.04f);
+    }
+
+    private void SpawnDust(int count, Color? color = null, float speed = 1.6f, float scale = 0.09f)
+    {
+        var main = GetTree()?.CurrentScene as Main;
+        if (main == null || main.Network?.IsClient == true || count <= 0) return;
+        DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 0.35f, count,
+            color ?? DustColorForNpc(NpcId), speed, 0.82f, 0.42f, scale, "martian_enemy_dust");
+        DustBurstsSpawned++;
+    }
+
+    private void SpawnForceBubbleInternal(Main? main = null)
+    {
+        main ??= GetTree()?.CurrentScene as Main;
+        if (main == null || main.Network?.IsClient == true) return;
+        var bubble = MartianForceBubble.Spawn(main, this, GlobalPosition);
+        if (bubble == null) return;
+        _forceBubble = bubble;
+        ForceBubblesSpawned++;
+        _forceBubbleRespawnTicks = 0f;
+        DamageImmune = true;
+        SpawnDust(3, new Color(0.48f, 0.9f, 1f), 1.2f, 0.08f);
+    }
+
+    private void StepForceBubbleRespawn(float dt)
+    {
+        _forceBubbleRespawnTicks = Mathf.Max(0f, _forceBubbleRespawnTicks - dt * 60f);
+        if (_forceBubbleRespawnTicks <= 0f)
+            SpawnForceBubbleInternal();
+    }
+
+    public void NotifyForceBubbleDestroyed(MartianForceBubble bubble)
+    {
+        if (!ReferenceEquals(bubble, _forceBubble)) return;
+        _forceBubble = null;
+        if (IsDead) return;
+        DamageImmune = false;
+        _forceBubbleRespawnTicks = 180f;
+        SpawnDust(4, new Color(0.48f, 0.9f, 1f), 1.5f, 0.09f);
+    }
+
+    /// <summary>Deterministic test helper: advance the 180-tick Force Bubble respawn cooldown.</summary>
+    public void AdvanceForceBubbleRespawnForTest(float seconds)
+    {
+        if (NpcId != 383 || HasForceBubble) return;
+        int steps = Mathf.Max(1, Mathf.CeilToInt(seconds * 60f));
+        for (int i = 0; i < steps && !HasForceBubble; i++)
+            StepForceBubbleRespawn(1f / 60f);
     }
 
     private void RefreshTarget()
@@ -237,6 +331,8 @@ public partial class MartianEnemy : Entity
     {
         if (IsDead) return;
         float dt = (float)delta;
+        if (NpcId == 383 && !HasForceBubble && _forceBubbleRespawnTicks > 0f)
+            StepForceBubbleRespawn(dt);
         if (NpcId == 387 && _turretDeployTimer > 0f)
         {
             _turretDeployTimer -= dt;
@@ -408,9 +504,30 @@ public partial class MartianEnemy : Entity
     /// <summary>Test/showcase helper: deploy a Tesla Turret (NPC 387) immediately.</summary>
     public MartianEnemy? ForceDeployTurretForTest() => SpawnTurretNearby();
 
+    public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
+    {
+        base.OnDamage(amount, knockbackDir, knockbackForce);
+        if (IsDead) return;
+        PlayEnemySound(HitSoundForNpc(NpcId), -8f);
+        HurtSoundCount++;
+        SpawnDust(2, null, 1.1f, 0.08f);
+    }
+
     public override void OnDeath()
     {
         var main = GetTree()?.CurrentScene as Main;
+        PlayEnemySound(DeathSoundForNpc(NpcId), -3f);
+        DeathSoundCount++;
+        SpawnDust(8, null, 1.8f, 0.105f);
+        if (_forceBubble != null && GodotObject.IsInstanceValid(_forceBubble))
+        {
+            if (!_forceBubble.IsDead && !_forceBubble.IsQueuedForDeletion())
+            {
+                main?.Network?.NotifyEntityDied(_forceBubble);
+                _forceBubble.QueueFree();
+            }
+        }
+        _forceBubble = null;
         var events = main?.WorldEvents;
         events?.NotifyMartianEnemyKilled(NpcId);
         if (main?.SpawnManager != null && main.Network?.IsClient != true)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.entities.bosses;
 using Terraria3D.entities.components;
 using Terraria3D.entities.spawning;
@@ -65,6 +66,10 @@ public partial class PirateEnemy : Entity
     public int ShotDamage { get; private set; }
     public int HeavyShotDamage { get; private set; }
     public int AttackCount { get; private set; }
+    public int HurtSoundCount { get; private set; }
+    public int DeathSoundCount { get; private set; }
+    public int DustBurstsSpawned { get; private set; }
+    public bool HasPirateAudio => HurtSoundCount > 0 || DeathSoundCount > 0;
     public string ProjectileSprite => Data.Projectile;
 
     private float _attackTimer = 1.1f;
@@ -110,11 +115,13 @@ public partial class PirateEnemy : Entity
         int shotDamage = data.ShotClassic > 0 ? Math.Max(1, (int)(data.ShotClassic * projMult)) : 0;
         int heavyShotDamage = data.HeavyShotClassic > 0 ? Math.Max(1, (int)(data.HeavyShotClassic * projMult)) : 0;
         bool flying = data.Behavior is PirateBehavior.FlyingMelee or PirateBehavior.GhostChase;
-        bool ghost = npcId == 662;
         var enemy = new PirateEnemy
         {
             Name = $"PirateEnemy_{npcId}",
-            TypeId = ghost ? "PirateGhost" : $"PirateEnemy_{npcId}",
+            // Keep the internal TypeId distinct from the bestiary registry key
+            // ("PirateGhost"); Entity._Ready applies registry stat defaults only when
+            // TypeId matches, which would clobber difficulty-scaled spawn stats.
+            TypeId = $"PirateEnemy_{npcId}",
             NpcId = npcId,
             Data = data,
             Player = main.Player,
@@ -192,6 +199,41 @@ public partial class PirateEnemy : Entity
             mat.Emission = new Color(0.35f, 0.8f, 1f);
             mat.EmissionEnergyMultiplier = 0.85f;
         }
+    }
+
+    private static string HitSoundForNpc(int npcId) => npcId switch
+    {
+        252 => "NPC_Hit_46",
+        _ => "NPC_Hit_1",
+    };
+
+    private static string DeathSoundForNpc(int npcId) => npcId switch
+    {
+        252 => "NPC_Killed_48",
+        662 => "NPC_Killed_6",
+        _ => "NPC_Killed_1",
+    };
+
+    private static Color DustColorForNpc(int npcId) => npcId switch
+    {
+        252 => new Color(0.92f, 0.82f, 0.45f),
+        662 => new Color(0.62f, 0.9f, 1f),
+        _ => new Color(0.82f, 0.58f, 0.36f),
+    };
+
+    private void PlayEnemySound(string sound, float volumeDb)
+    {
+        if (!string.IsNullOrEmpty(sound))
+            SoundManager.Play(sound, volumeDb, 0.04f);
+    }
+
+    private void SpawnDust(int count, Color? color = null, float speed = 1.5f, float scale = 0.09f)
+    {
+        var main = GetTree()?.CurrentScene as Main;
+        if (main == null || main.Network?.IsClient == true || count <= 0) return;
+        DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 0.35f, count,
+            color ?? DustColorForNpc(NpcId), speed, 0.8f, 0.42f, scale, "pirate_enemy_dust");
+        DustBurstsSpawned++;
     }
 
     private void RefreshTarget()
@@ -344,9 +386,21 @@ public partial class PirateEnemy : Entity
         FireProjectile("Projectile_240", HeavyShotDamage, 26f, 0f);
     }
 
+    public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
+    {
+        base.OnDamage(amount, knockbackDir, knockbackForce);
+        if (IsDead) return;
+        PlayEnemySound(HitSoundForNpc(NpcId), -8f);
+        HurtSoundCount++;
+        SpawnDust(2, null, 1.1f, 0.08f);
+    }
+
     public override void OnDeath()
     {
         var main = GetTree()?.CurrentScene as Main;
+        PlayEnemySound(DeathSoundForNpc(NpcId), -3f);
+        DeathSoundCount++;
+        SpawnDust(8, null, 1.8f, 0.105f);
         var events = main?.WorldEvents;
         events?.NotifyPirateEnemyKilled(NpcId);
         if (NpcId == 216 && main != null && main.Network?.IsClient != true)

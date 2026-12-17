@@ -218,5 +218,96 @@ internal static class VanillaEnemyEntities
             MinSpawnDepth: 0,
             MaxSpawnDepth: 200,
             MaxSpawnCount: 4));
+
+        // Pirate Invasion bestiary roster (NPC 212-216/252/662 and Flying Dutchman 491).
+        foreach (var pirate in new (string Id, string Name, int Hp, int Def, int Dmg, float Speed, bool Flying, float Kb, float Aggro)[]
+        {
+            ("PirateDeckhand", "Pirate Deckhand", 300, 17, 35, 2.5f, false, 0.4f, 120f),
+            ("PirateCorsair", "Pirate Corsair", 450, 22, 50, 3.0f, false, 0.2f, 120f),
+            ("PirateDeadeye", "Pirate Deadeye", 225, 14, 30, 3.2f, false, 0.3f, 120f),
+            ("PirateCrossbower", "Pirate Crossbower", 350, 20, 35, 3.0f, false, 0.35f, 120f),
+            ("PirateCaptain", "Pirate Captain", 3000, 30, 70, 2.8f, false, 1.0f, 120f),
+            ("Parrot", "Parrot", 100, 12, 80, 4.5f, true, 0.3f, 120f),
+            ("PirateGhost", "Pirate's Curse", 500, 22, 75, 6.2f, true, 0.2f, 120f),
+        })
+        {
+            mod.AddEntity(pirate.Id, new EntityType(
+                DisplayName: pirate.Name,
+                Category: EntityCategory.Enemy,
+                BaseHealth: pirate.Hp,
+                Defense: pirate.Def,
+                MoveSpeed: pirate.Speed,
+                KnockbackResistance: pirate.Kb,
+                IsFlying: pirate.Flying,
+                ContactDamage: pirate.Dmg,
+                AggroRange: pirate.Aggro,
+                SpawnBiomes: [],
+                MinSpawnDepth: 0,
+                MaxSpawnDepth: 8400,
+                MaxSpawnCount: 99));
+        }
+        mod.AddEntity("PirateShip", new EntityType(
+            DisplayName: "Flying Dutchman",
+            Category: EntityCategory.Boss,
+            BaseHealth: 50,
+            Defense: 100,
+            MoveSpeed: 6.5f,
+            KnockbackResistance: 1.0f,
+            IsFlying: true,
+            ContactDamage: 0,
+            AggroRange: 150.0f,
+            SpawnBiomes: [],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 8400,
+            MaxSpawnCount: 1));
+
+        // Martian Madness bestiary roster (NPC 381-391, 399, 520 and Saucer 392/395).
+        foreach (var martian in new (string Id, string Name, int Hp, int Def, int Dmg, float Speed, bool Flying, float Kb, float Aggro)[]
+        {
+            ("BrainScrambler", "Brain Scrambler", 350, 25, 50, 4.2f, false, 0.5f, 120f),
+            ("RayGunner", "Ray Gunner", 350, 25, 50, 3.6f, false, 0.5f, 120f),
+            ("MartianOfficer", "Martian Officer", 300, 50, 75, 3.4f, false, 0.5f, 120f),
+            ("ForceBubble", "Bubble Shield", 1000, 20, 0, 0f, true, 1.0f, 120f),
+            ("GrayGrunt", "Gray Grunt", 750, 30, 80, 3.2f, false, 1.0f, 120f),
+            ("MartianEngineer", "Martian Engineer", 400, 34, 40, 3.5f, false, 0.4f, 120f),
+            ("MartianTurret", "Tesla Turret", 200, 40, 10, 0f, false, 1.0f, 120f),
+            ("MartianDrone", "Martian Drone", 300, 16, 60, 6.5f, true, 0.4f, 120f),
+            ("GigaZapper", "Gigazapper", 600, 38, 75, 4.4f, false, 0.4f, 120f),
+            ("ScutlixRider", "Scutlix Gunner", 350, 30, 65, 4.2f, false, 0.5f, 120f),
+            ("Scutlix", "Scutlix", 600, 30, 85, 4.2f, false, 0.1f, 120f),
+            ("MartianWalker", "Martian Walker", 2000, 40, 60, 2.2f, false, 1.0f, 120f),
+            ("MartianProbe", "Martian Probe", 500, 5, 5, 5.6f, true, 1.0f, 120f),
+        })
+        {
+            mod.AddEntity(martian.Id, new EntityType(
+                DisplayName: martian.Name,
+                Category: EntityCategory.Enemy,
+                BaseHealth: martian.Hp,
+                Defense: martian.Def,
+                MoveSpeed: martian.Speed,
+                KnockbackResistance: martian.Kb,
+                IsFlying: martian.Flying,
+                ContactDamage: martian.Dmg,
+                AggroRange: martian.Aggro,
+                SpawnBiomes: [],
+                MinSpawnDepth: 0,
+                MaxSpawnDepth: 8400,
+                MaxSpawnCount: 99));
+        }
+        mod.AddEntity("MartianSaucer", new EntityType(
+            DisplayName: "Martian Saucer",
+            Category: EntityCategory.Boss,
+            BaseHealth: 10000,
+            Defense: 0,
+            MoveSpeed: 6.0f,
+            KnockbackResistance: 1.0f,
+            IsFlying: true,
+            ContactDamage: 80,
+            AggroRange: 150.0f,
+            SpawnBiomes: [],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 8400,
+            MaxSpawnCount: 1));
+
     }
 }

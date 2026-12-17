@@ -331,6 +331,14 @@
 					"Name": "Champion of Terraria",
 					"Description": "Defeat the Moon Lord."
 				},
+				"WALK_THE_PLANK": {
+					"Name": "Walk the Plank",
+					"Description": "Triumph over a pirate invasion, a group of pillagers from the sea out for your booty... and your life!"
+				},
+				"TIN_FOIL_HATTER": {
+					"Name": "Tin-Foil Hatter",
+					"Description": "Triumph over a martian invasion, when beings from out of this world come to scramble your brains and probe you in uncomfortable places."
+				},
 				"DEFEAT_DREADNAUTILUS": {
 					"Name": "Don't Dread on Me",
 					"Description": "Defeat the Dreadnautilus, murderous mollusk lurking beneath the surface of the sanguine seas."

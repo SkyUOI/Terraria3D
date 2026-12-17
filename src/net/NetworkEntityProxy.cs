@@ -58,6 +58,16 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
             AlwaysAnimate = IsBoss || TypeId.StartsWith("MoonLord", System.StringComparison.Ordinal),
         };
         AddChild(hd);
+        if (TypeId == "MartianEnemy_384" &&
+            hd.GetNodeOrNull<MeshInstance3D>("Hd2dQuad") is { MaterialOverride: StandardMaterial3D bubbleMat })
+        {
+            // Mirror MartianForceBubble's unshaded alpha-blended glass on clients.
+            bubbleMat.AlbedoColor = new Color(0.78f, 0.98f, 1f, 0.92f);
+            bubbleMat.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
+            bubbleMat.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
+            bubbleMat.NormalEnabled = false;
+            bubbleMat.RenderPriority = 2;
+        }
     }
 
     private static (int Columns, int Rows) ResolveGrid(string typeId) => typeId switch
@@ -190,6 +200,7 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
             "MartianEnemy_381" => ("NPC_381", 9, 0.03125f, -0.75f),
             "MartianEnemy_382" => ("NPC_382", 9, 0.03125f, -0.71875f),
             "MartianEnemy_383" => ("NPC_383", 9, 0.03125f, -0.71875f),
+            "MartianEnemy_384" => ("NPC_384", 1, 0.03125f, -52f * 0.03125f * 0.5f),
             "MartianEnemy_385" => ("NPC_385", 9, 0.03125f, -0.6875f),
             "MartianEnemy_386" => ("NPC_386", 11, 0.03125f, -0.71875f),
             "MartianEnemy_387" => ("NPC_387", 2, 0.03125f, -0.8125f),
@@ -198,7 +209,7 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
             "MartianEnemy_390" => ("NPC_391", 6, 0.03125f, -0.84375f),
             "MartianEnemy_391" => ("NPC_391", 6, 0.03125f, -0.84375f),
             "MartianEnemy_520" => ("NPC_520", 8, 0.03125f, -1.78125f),
-            "MartianProbe" => ("NPC_399", 8, 0.03125f, -1.25f),
+            "MartianEnemy_399" => ("NPC_399", 8, 0.03125f, -1.25f),
             "MartianSaucerTurret" => ("NPC_393", 18, 0.03125f, -0.5f),
             "MartianSaucerCannon" => ("NPC_394", 8, 0.03125f, -0.53125f),
             "BloodMoonEnemy_586" => ("NPC_586", 14, 0.03125f, -60f * 0.03125f * 0.5f),
@@ -212,7 +223,7 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
             "PirateEnemy_215" => ("NPC_215", 20, 0.03125f, -0.9375f),
             "PirateEnemy_216" => ("NPC_216", 20, 0.03125f, -0.9375f),
             "PirateEnemy_252" => ("NPC_252", 5, 0.03125f, -0.6875f),
-            "PirateGhost" => ("NPC_662", 4, 0.03125f, -0.90625f),
+            "PirateEnemy_662" => ("NPC_662", 4, 0.03125f, -0.90625f),
             "PirateShipCannon" => ("NPC_492", 9, 0.03125f, -0.75f),
             _ => ("NPC_3", 3, 0.041f, -0.95f),
         };

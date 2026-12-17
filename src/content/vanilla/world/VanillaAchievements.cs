@@ -47,6 +47,16 @@ internal static class VanillaAchievements
             Category: AchievementCategory.Challenger,
             Description: "Defeat the Moon Lord."));
 
+        mod.AddAchievement("WALK_THE_PLANK", new AchievementData(
+            Name: "Walk the Plank",
+            Category: AchievementCategory.Slayer,
+            Description: "Triumph over a pirate invasion, a group of pillagers from the sea out for your booty... and your life!"));
+
+        mod.AddAchievement("TIN_FOIL_HATTER", new AchievementData(
+            Name: "Tin-Foil Hatter",
+            Category: AchievementCategory.Slayer,
+            Description: "Triumph over a martian invasion, when beings from out of this world come to scramble your brains and probe you in uncomfortable places."));
+
         mod.AddAchievement("DEFEAT_DREADNAUTILUS", new AchievementData(
             Name: "Don't Dread on Me",
             Category: AchievementCategory.Slayer,

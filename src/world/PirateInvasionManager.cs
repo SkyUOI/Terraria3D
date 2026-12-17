@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using Terraria3D.achievements;
 using Terraria3D.entities;
 using Terraria3D.entities.bosses;
 
@@ -188,6 +189,7 @@ public partial class WorldEventManager
             InvasionProgress = 100;
             MainScene?.MarkPirateInvasionDefeated();
             CleanupPirateInvasionHostiles();
+            AchievementManager.Unlock("WALK_THE_PLANK");
             LastInvasionLost = false;
             GD.Print("[Event] Pirate Invasion defeated!");
             ActiveInvasion = string.Empty;

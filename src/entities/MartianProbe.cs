@@ -1,4 +1,6 @@
 using Godot;
+using Terraria3D.audio;
+using Terraria3D.entities.bosses;
 using Terraria3D.entities.components;
 using Terraria3D.entities.spawning;
 using Terraria3D.items;
@@ -16,6 +18,10 @@ public partial class MartianProbe : Entity
     public float StateTimer { get; private set; }
     public float ScanTicks => _scanTicks;
     public bool HasTriggeredInvasion { get; private set; }
+    public int HurtSoundCount { get; private set; }
+    public int DeathSoundCount { get; private set; }
+    public int DustBurstsSpawned { get; private set; }
+    public bool HasProbeAudio => HurtSoundCount > 0 || DeathSoundCount > 0;
 
     private Vector3 _spawnPos;
     private float _baseY;
@@ -47,7 +53,9 @@ public partial class MartianProbe : Entity
         var probe = new MartianProbe
         {
             Name = "MartianProbe",
-            TypeId = "MartianProbe",
+            // Bestiary registry key is "MartianProbe"; keep the runtime TypeId distinct
+            // so Entity._Ready does not overwrite difficulty-scaled probe stats.
+            TypeId = "MartianEnemy_399",
             Player = main.Player,
             ContactDamage = System.Math.Max(1, (int)System.Math.Round(5f * damageMult)),
             MoveSpeed = 5.6f,
@@ -153,6 +161,7 @@ public partial class MartianProbe : Entity
                 StateTimer = 0f;
                 _scanTicks = 0f;
                 UpdateLightColor();
+                SpawnProbeDust(3, null, 1.3f, 0.08f);
             }
         }
         else if (State == 1)
@@ -165,6 +174,7 @@ public partial class MartianProbe : Entity
                 State = 2;
                 StateTimer = 0f;
                 UpdateLightColor();
+                SpawnProbeDust(4, new Color(1f, 0.45f, 0.45f), 1.6f, 0.09f);
             }
         }
         else if (State == 2)
@@ -180,6 +190,32 @@ public partial class MartianProbe : Entity
                 QueueFree();
             }
         }
+    }
+
+    private void SpawnProbeDust(int count, Color? color = null, float speed = 1.6f, float scale = 0.09f)
+    {
+        var main = GetTree()?.CurrentScene as Main;
+        if (main == null || main.Network?.IsClient == true || count <= 0) return;
+        DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 0.3f, count,
+            color ?? new Color(0.45f, 0.85f, 1f), speed, 0.85f, 0.42f, scale, "martian_enemy_dust");
+        DustBurstsSpawned++;
+    }
+
+    public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
+    {
+        base.OnDamage(amount, knockbackDir, knockbackForce);
+        if (IsDead) return;
+        SoundManager.Play("NPC_Hit_4", -8f, 0.04f);
+        HurtSoundCount++;
+        SpawnProbeDust(2, null, 1.1f, 0.08f);
+    }
+
+    public override void OnDeath()
+    {
+        SoundManager.Play("NPC_Killed_14", -3f, 0.04f);
+        DeathSoundCount++;
+        SpawnProbeDust(8, null, 1.8f, 0.11f);
+        base.OnDeath();
     }
 
     private void UpdateLightColor()

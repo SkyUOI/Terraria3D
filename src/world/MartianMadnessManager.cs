@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.achievements;
 using Terraria3D.entities;
 using Terraria3D.entities.bosses;
 
@@ -213,6 +214,7 @@ public partial class WorldEventManager
             InvasionProgress = 100;
             MainScene?.MarkMartianMadnessDefeated();
             CleanupMartianMadnessHostiles();
+            AchievementManager.Unlock("TIN_FOIL_HATTER");
             LastInvasionLost = false;
             GD.Print("[Event] Martian Madness defeated!");
             ActiveInvasion = string.Empty;

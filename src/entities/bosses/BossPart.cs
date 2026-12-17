@@ -1,4 +1,5 @@
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.entities.components;
 using Terraria3D.items;
 
@@ -15,6 +16,10 @@ public abstract partial class BossPart : Entity
     public Boss? OwnerBoss { get; set; }
     public string PartKind { get; set; } = string.Empty;
     public bool DisableContactDamage { get; set; }
+    public int HurtSoundCount { get; private set; }
+    public int DeathSoundCount { get; private set; }
+    public int DustBurstsSpawned { get; private set; }
+    public bool HasPartAudio => HurtSoundCount > 0 || DeathSoundCount > 0;
 
     protected float _partClock;
     protected Main? MainScene => GetTree()?.CurrentScene as Main;
@@ -50,6 +55,29 @@ public abstract partial class BossPart : Entity
     }
 
     protected abstract void TickPart(float dt);
+
+    private bool UsesInvasionPartSfx => OwnerBoss?.TypeId is "MartianSaucer" or "PirateShip";
+
+    private void SpawnInvasionPartDust(int count)
+    {
+        if (!UsesInvasionPartSfx || count <= 0) return;
+        var main = MainScene;
+        if (main == null || main.Network?.IsClient == true) return;
+        bool martian = OwnerBoss?.TypeId == "MartianSaucer";
+        Color color = martian ? new Color(0.45f, 0.85f, 1f) : new Color(0.82f, 0.62f, 0.38f);
+        DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 0.25f, count, color, 1.5f,
+            0.72f, 0.42f, 0.1f, martian ? "martian_boss_dust" : "pirate_boss_dust");
+        DustBurstsSpawned++;
+    }
+
+    public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
+    {
+        base.OnDamage(amount, knockbackDir, knockbackForce);
+        if (IsDead || !UsesInvasionPartSfx) return;
+        SoundManager.Play("NPC_Hit_4", -8f, 0.05f);
+        HurtSoundCount++;
+        SpawnInvasionPartDust(2);
+    }
 
     protected Vector3 PlayerCenter =>
         Player != null && GodotObject.IsInstanceValid(Player)
@@ -107,6 +135,12 @@ public abstract partial class BossPart : Entity
 
     public override void OnDeath()
     {
+        if (UsesInvasionPartSfx)
+        {
+            SoundManager.Play("NPC_Killed_14", -3f, 0.04f);
+            DeathSoundCount++;
+            SpawnInvasionPartDust(7);
+        }
         OnPartDied();
         MainScene?.Network?.NotifyEntityDied(this);
         QueueFree();

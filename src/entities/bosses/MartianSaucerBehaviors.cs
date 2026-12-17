@@ -75,6 +75,7 @@ public partial class Boss
         MartianSaucerScrapSpawned = 0;
         MartianSaucerTurretVolleys = 0;
         MartianSaucerCannonVolleys = 0;
+        ResetMartianSaucerAudioCounters();
         // NPC 395 SetDefaults: dontTakeDamage until the parts are gone / enraged phase begins.
         DamageImmune = true;
         MainSprite?.ShowFrame(0);
@@ -188,6 +189,7 @@ public partial class Boss
         main.AddChild(hazard);
         hazard.GlobalPosition = GlobalPosition + new Vector3(0f, 0.35f, 0f);
         MartianSaucerHazardsSpawned++;
+        PlayMartianSaucerAttackCue("Deathray");
         return hazard;
     }
 
@@ -207,7 +209,11 @@ public partial class Boss
                 "Projectile_449", 1, 0.075f, 0.28f, 3.6f);
             fired = true;
         }
-        if (fired) MartianSaucerTurretVolleys++;
+        if (fired)
+        {
+            MartianSaucerTurretVolleys++;
+            PlayMartianSaucerAttackCue("Turret");
+        }
     }
 
     private void FireMartianCannonVolley()
@@ -228,7 +234,11 @@ public partial class Boss
                 "Projectile_448", 6, 0.06f, 0.36f, 4.5f, homingDelay: 0.33f, homingTurnRate: 2.9f, homingSpeed: 19f);
             fired = true;
         }
-        if (fired) MartianSaucerCannonVolleys++;
+        if (fired)
+        {
+            MartianSaucerCannonVolleys++;
+            PlayMartianSaucerAttackCue("Cannon");
+        }
     }
 
     private void SpawnMartianScrapAt(Vector3 origin, float sideSign)
@@ -243,6 +253,7 @@ public partial class Boss
         SpawnMartianSaucerProjectile("MartianSaucerScrap", origin, velocity, damage,
             "Projectile_450", 5, 0.06f, 0.36f, 4.5f);
         MartianSaucerScrapSpawned++;
+        PlayMartianSaucerAttackCue("Scrap");
     }
 
     private List<(Vector3 Position, float Side)> MartianScrapSources()

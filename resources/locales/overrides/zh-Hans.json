@@ -331,6 +331,14 @@
 					"Name": "泰拉瑞亚斗士",
 					"Description": "击败月亮领主。"
 				},
+				"WALK_THE_PLANK": {
+					"Name": "稳走跳板",
+					"Description": "击败海盗入侵，这群来自海上的劫匪不仅要抢你的战利品……还要你的命！"
+				},
+				"TIN_FOIL_HATTER": {
+					"Name": "锡箔帽商",
+					"Description": "击败火星人入侵，在这事件里不属于这个世界的生物会扰乱你的心神并窥探你的隐私。"
+				},
 				"DEFEAT_DREADNAUTILUS": {
 					"Name": "不要怕我",
 					"Description": "打败恐惧鹦鹉螺，它是潜伏在血染海面之下的残忍软体动物。"

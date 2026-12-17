@@ -93,6 +93,28 @@ public partial class MainGameUi
         Caption(_bestiary, "Title", Tr("Main.Terraria3D.UI.Bestiary"), 24, 15, 25);
         TextAction(_bestiary, "CloseBestiary", Ui(52), CloseUtilities).Position = new Vector2(446, 20);
         Panel(_bestiary, "Entries", new Rect2(15, 64, 290, 251), new Color("43599d"));
+        // Vanilla bestiary grids scroll vertically; the full Terraria 3D registry
+        // (world enemies + bosses + invasion rosters) exceeds one 251 px page.
+        var entriesScroll = new ScrollContainer
+        {
+            Name = "EntriesScroll",
+            Position = new Vector2(18, 67),
+            Size = new Vector2(284, 245),
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Auto,
+            MouseFilter = MouseFilterEnum.Stop,
+            FollowFocus = false,
+        };
+        _bestiary.AddChild(entriesScroll);
+        var entriesGrid = new GridContainer
+        {
+            Name = "EntriesGrid",
+            Columns = 7,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        };
+        entriesGrid.AddThemeConstantOverride("h_separation", 4);
+        entriesGrid.AddThemeConstantOverride("v_separation", 8);
+        entriesScroll.AddChild(entriesGrid);
         Panel(_bestiary, "Details", new Rect2(314, 64, 199, 251), new Color("182647"));
         _entryFace = Picture(_bestiary, "SelectedIcon", null, 389, 84);
         _entryFace.Size = new Vector2(50, 50);
@@ -162,6 +184,26 @@ public partial class MainGameUi
                 "GoblinShark" => Frame("NPC_620", 1, 21, 0),
                 "BloodEelHead" => Frame("NPC_621", 1, 1, 0),
                 "BloodNautilus" => Frame("NPC_618", 1, 4, 0),
+                "PirateDeckhand" => Frame("NPC_212", 1, 16, 0),
+                "PirateCorsair" => Frame("NPC_213", 1, 16, 0),
+                "PirateDeadeye" => Frame("NPC_214", 1, 20, 0),
+                "PirateCrossbower" => Frame("NPC_215", 1, 20, 0),
+                "PirateCaptain" => Frame("NPC_216", 1, 20, 0),
+                "Parrot" => Frame("NPC_252", 1, 5, 0),
+                "PirateGhost" => Frame("NPC_662", 1, 4, 0),
+                "BrainScrambler" => Frame("NPC_381", 1, 9, 0),
+                "RayGunner" => Frame("NPC_382", 1, 9, 0),
+                "MartianOfficer" => Frame("NPC_383", 1, 9, 0),
+                "ForceBubble" => Frame("NPC_384", 1, 1, 0),
+                "GrayGrunt" => Frame("NPC_385", 1, 9, 0),
+                "MartianEngineer" => Frame("NPC_386", 1, 11, 0),
+                "MartianTurret" => Frame("NPC_387", 1, 2, 0),
+                "MartianDrone" => Frame("NPC_388", 1, 2, 0),
+                "GigaZapper" => Frame("NPC_389", 1, 9, 0),
+                "ScutlixRider" => Frame("NPC_390", 1, 5, 0),
+                "Scutlix" => Frame("NPC_391", 1, 6, 0),
+                "MartianProbe" => Frame("NPC_399", 1, 8, 0),
+                "MartianWalker" => Frame("NPC_520", 1, 8, 0),
                 _ => LocalAssets.Image("UI/Bestiary/Button_Filtering"),
             };
             void Select()
@@ -170,9 +212,11 @@ public partial class MainGameUi
                 _entryDetails.Text = $"{name}\n{Tr("Main.Terraria3D.UI.Life")}  {data.BaseHealth}\n{Ui(10)}  {data.Defense}\n" +
                     $"{Tr("Main.Terraria3D.UI.ContactDamage")}  {data.ContactDamage}";
             }
-            // Six compact columns keep the expanded town NPC roster inside the panel.
-            var button = ImageAction(_bestiary, $"Entry_{key}", LocalAssets.Image("Inventory_Back4"),
-                25 + entry % 7 * 38, 76 + entry / 7 * 42, Select);
+            // Seven compact columns with vanilla VScrollBar scrolling inside the
+            // 290x251 Entries panel, matching the vanilla scrollable bestiary grid.
+            var button = ImageAction(entriesGrid, $"Entry_{key}", LocalAssets.Image("Inventory_Back4"),
+                0, 0, Select);
+            button.CustomMinimumSize = new Vector2(34, 34);
             button.Size = new Vector2(34, 34);
             var icon = Picture(button, "Icon", sprite);
             SizeIcon(icon, 32);

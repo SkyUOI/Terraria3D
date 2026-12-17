@@ -1921,6 +1921,10 @@ public partial class Boss : Entity
             PlayDd2BossDamageSfx();
         else if (IsMoonEventBoss)
             PlayMoonEventDamageSfx();
+        else if (TypeId == "MartianSaucer")
+            PlayMartianSaucerDamageSfx();
+        else if (TypeId == "PirateShip")
+            PlayPirateShipDamageSfx();
         if (TypeId == "LunaticCultist" && _cultistRitualActive && !IsDead)
             EndCultistCloneRitual(true);
         if (TypeId == "KingSlime" && !IsDead && GD.Randf() < 0.35f)
@@ -2026,6 +2030,10 @@ public partial class Boss : Entity
         }
         if (TypeId is "DarkMage" or "DarkMageT3" or "Ogre" or "OgreT3" or "Betsy")
             PlayDd2BossDeathSfx();
+        if (TypeId == "MartianSaucer")
+            PlayMartianSaucerDeathSfx();
+        if (TypeId == "PirateShip")
+            PlayPirateShipDeathSfx();
         bool suppressDrops = false;
         if (TypeId is "Retinazer" or "Spazmatism" && main != null)
         {

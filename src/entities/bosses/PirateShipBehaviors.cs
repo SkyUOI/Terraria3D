@@ -61,6 +61,7 @@ public partial class Boss
         PirateShipAttackCount = 0;
         PirateShipCannonsFired = 0;
         PirateShipSpawnedPirates = 0;
+        ResetPirateShipAudioCounters();
         _pirateSpawnTimer = 7f;
         if (Health != null)
             Health.KnockbackResistance = 1f;
@@ -266,6 +267,7 @@ public partial class Boss
         main.Network?.TrackHostBossProjectile(proj);
         PirateShipCannonsFired++;
         LastPirateShipAttack = "Cannonball";
+        PlayPirateShipAttackCue();
     }
 
     private void CheckPirateShipParts()

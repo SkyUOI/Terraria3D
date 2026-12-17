@@ -188,7 +188,15 @@
 					"SwitchView": "V   切换视角",
 					"Map": "M   地图",
 					"RightClick": "右键物品栏   装备/使用"
-				}
+				},
+				"KeyJump": "跳跃",
+				"KeyMoveForward": "向前移动",
+				"KeyMoveBack": "向后移动",
+				"KeyMoveLeft": "向左移动",
+				"KeyMoveRight": "向右移动",
+				"KeyPrompt": "请按下按键...",
+				"KeyUnbound": "未绑定",
+				"KeyReset": "恢复默认按键"
 			},
 			"MP": {
 				"Title": "多人联机",

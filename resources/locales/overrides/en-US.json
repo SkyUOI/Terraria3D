@@ -188,7 +188,15 @@
 					"SwitchView": "V   Switch View",
 					"Map": "M   Map",
 					"RightClick": "Right-Click Inventory   Equip/Use"
-				}
+				},
+				"KeyJump": "Jump",
+				"KeyMoveForward": "Move Forward",
+				"KeyMoveBack": "Move Back",
+				"KeyMoveLeft": "Move Left",
+				"KeyMoveRight": "Move Right",
+				"KeyPrompt": "Press a key...",
+				"KeyUnbound": "Unbound",
+				"KeyReset": "Reset to Defaults"
 			},
 			"MP": {
 				"Title": "Multiplayer",

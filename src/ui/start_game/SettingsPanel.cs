@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace Terraria3D.ui.start_game;
@@ -13,24 +14,74 @@ public partial class SettingsPanel : Control
     [Export]
     public StartGame StartGame { get; set; }
 
+    private const string KeybindingsPath = "user://keybindings.cfg";
+    private static readonly Dictionary<string, Key> DefaultKeybindings = new()
+    {
+        ["jump"] = Key.Space,
+        ["move_forward"] = Key.W,
+        ["move_back"] = Key.S,
+        ["move_left"] = Key.A,
+        ["move_right"] = Key.D,
+    };
+
+    private readonly Dictionary<string, Button> _keyButtons = new();
+    private readonly Dictionary<string, Label> _keyActionLabels = new();
+    private Button? _resetKeybindsButton;
+    private string? _rebindingAction;
+
+    public bool RebindingActive => _rebindingAction != null;
+    public string RebindingAction => _rebindingAction ?? string.Empty;
+
     public override void _Ready()
     {
         Hide();
         UIManager.RegisterPanel(UIManager.MenuPanel.Settings, this);
         LoadSettings();
+        LoadKeybindings();
         ConnectSignals();
         PopulateKeybindings();
         ApplyVanillaTheme();
+        ApplyLocalizedTexts();
         ApplyResponsiveScale();
+        SetProcessInput(true);
         if (GetViewport() != null)
             GetViewport().SizeChanged += ApplyResponsiveScale;
     }
 
     public override void _ExitTree()
     {
+        _rebindingAction = null;
         if (GetViewport() != null)
             GetViewport().SizeChanged -= ApplyResponsiveScale;
         base._ExitTree();
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationVisibilityChanged && !Visible)
+        {
+            _rebindingAction = null;
+            if (_keyButtons.Count > 0) RefreshKeybindingRows();
+        }
+        base._Notification(what);
+    }
+
+    public override void _Input(InputEvent @event)
+    {
+        if (_rebindingAction == null) return;
+        if (@event is InputEventKey key && key.Pressed && !key.Echo)
+        {
+            Key captured = key.PhysicalKeycode != Key.None ? key.PhysicalKeycode : key.Keycode;
+            if (captured == Key.Escape)
+                CancelRebinding();
+            else if (captured != Key.None)
+                ApplyRebinding(_rebindingAction, captured);
+            GetViewport().SetInputAsHandled();
+            AcceptEvent();
+            return;
+        }
+        if (@event is InputEventMouseButton { Pressed: true })
+            CancelRebinding();
     }
 
     private void LoadSettings()
@@ -139,6 +190,186 @@ public partial class SettingsPanel : Control
         }
     }
 
+    private static string ActionDisplayKey(string action) => action switch
+    {
+        "jump" => "Main.Terraria3D.Settings.KeyJump",
+        "move_forward" => "Main.Terraria3D.Settings.KeyMoveForward",
+        "move_back" => "Main.Terraria3D.Settings.KeyMoveBack",
+        "move_left" => "Main.Terraria3D.Settings.KeyMoveLeft",
+        "move_right" => "Main.Terraria3D.Settings.KeyMoveRight",
+        _ => string.Empty,
+    };
+
+    private string ActionDisplayName(string action)
+    {
+        string key = ActionDisplayKey(action);
+        if (key.Length == 0) return action.Capitalize();
+        string translated = Tr(key);
+        return translated == key ? action.Capitalize() : translated;
+    }
+
+    private static InputEventKey? FirstKeyEvent(string action)
+    {
+        foreach (var ev in InputMap.ActionGetEvents(action))
+            if (ev is InputEventKey key) return key;
+        return null;
+    }
+
+    private static Key? FirstKey(string action)
+    {
+        var keyEvent = FirstKeyEvent(action);
+        if (keyEvent == null) return null;
+        Key key = keyEvent.PhysicalKeycode != Key.None ? keyEvent.PhysicalKeycode : keyEvent.Keycode;
+        return key == Key.None ? null : key;
+    }
+
+    private string KeyText(Key? key)
+    {
+        if (key is null || key.Value == Key.None)
+            return Tr("Main.Terraria3D.Settings.KeyUnbound");
+        return OS.GetKeycodeString(key.Value);
+    }
+
+    private static List<string> RebindableActions()
+    {
+        var result = new List<string>();
+        foreach (var actionName in InputMap.GetActions())
+        {
+            string action = actionName.ToString();
+            if (action.StartsWith("ui_", StringComparison.Ordinal) || action == "escape")
+                continue;
+            if (InputMap.ActionGetEvents(actionName).Count == 0) continue;
+            result.Add(action);
+        }
+        result.Sort(StringComparer.Ordinal);
+        return result;
+    }
+
+    private static void SetActionKey(string action, Key key)
+    {
+        if (!InputMap.HasAction(action)) return;
+        var preserved = new List<InputEvent>();
+        foreach (var ev in InputMap.ActionGetEvents(action))
+            if (ev is not InputEventKey)
+                preserved.Add(ev);
+        InputMap.ActionEraseEvents(action);
+        foreach (var ev in preserved)
+            InputMap.ActionAddEvent(action, ev);
+        InputMap.ActionAddEvent(action, new InputEventKey
+        {
+            Keycode = key,
+            PhysicalKeycode = key,
+        });
+    }
+
+    private static void RemoveActionKey(string action)
+    {
+        if (!InputMap.HasAction(action)) return;
+        var preserved = new List<InputEvent>();
+        foreach (var ev in InputMap.ActionGetEvents(action))
+            if (ev is not InputEventKey)
+                preserved.Add(ev);
+        InputMap.ActionEraseEvents(action);
+        foreach (var ev in preserved)
+            InputMap.ActionAddEvent(action, ev);
+    }
+
+    private void LoadKeybindings()
+    {
+        var config = new ConfigFile();
+        if (config.Load(KeybindingsPath) != Error.Ok || !config.HasSection("keys")) return;
+        foreach (string action in config.GetSectionKeys("keys"))
+        {
+            if (!InputMap.HasAction(action)) continue;
+            int value = (int)config.GetValue("keys", action, 0);
+            if (value > 0) SetActionKey(action, (Key)value);
+        }
+    }
+
+    private void SaveKeybindings()
+    {
+        var config = new ConfigFile();
+        foreach (string action in RebindableActions())
+            if (FirstKey(action) is { } key)
+                config.SetValue("keys", action, (int)key);
+        config.Save(KeybindingsPath);
+    }
+
+    public void ResetKeybindings()
+    {
+        foreach (var (action, key) in DefaultKeybindings)
+            if (InputMap.HasAction(action))
+                SetActionKey(action, key);
+        string path = ProjectSettings.GlobalizePath(KeybindingsPath);
+        if (System.IO.File.Exists(path))
+            System.IO.File.Delete(path);
+        CancelRebinding();
+        RefreshKeybindingRows();
+    }
+
+    public void BeginRebinding(string action)
+    {
+        if (!_keyButtons.ContainsKey(action)) return;
+        _rebindingAction = action;
+        RefreshKeybindingRows();
+    }
+
+    public void CancelRebinding()
+    {
+        if (_rebindingAction == null) return;
+        _rebindingAction = null;
+        RefreshKeybindingRows();
+    }
+
+    public void ApplyRebinding(string action, Key newKey)
+    {
+        if (newKey == Key.None || !_keyButtons.ContainsKey(action)) return;
+        Key? previous = FirstKey(action);
+        foreach (string other in RebindableActions())
+        {
+            if (other == action) continue;
+            if (FirstKey(other) != newKey) continue;
+            if (previous is { } swapKey)
+                SetActionKey(other, swapKey);
+            else
+                RemoveActionKey(other);
+        }
+        SetActionKey(action, newKey);
+        _rebindingAction = null;
+        SaveKeybindings();
+        RefreshKeybindingRows();
+    }
+
+    public string KeyLabelFor(string action) => _keyButtons.TryGetValue(action, out var button)
+        ? OptionLabel(button)?.Text ?? string.Empty : string.Empty;
+
+    private static Label? OptionLabel(Button button) =>
+        button.FindChild("OptionLabel", true, false) as Label;
+
+    private void RefreshKeybindingRows()
+    {
+        foreach (var (action, label) in _keyActionLabels)
+            if (GodotObject.IsInstanceValid(label))
+                label.Text = ActionDisplayName(action);
+        foreach (var (action, button) in _keyButtons)
+        {
+            if (!GodotObject.IsInstanceValid(button)) continue;
+            var label = OptionLabel(button);
+            bool prompting = _rebindingAction == action;
+            string text = prompting ? Tr("Main.Terraria3D.Settings.KeyPrompt") : KeyText(FirstKey(action));
+            if (label != null)
+            {
+                label.Text = text;
+                label.AddThemeColorOverride("font_color", prompting ? new Color("ffd86b") : Colors.White);
+            }
+        }
+        if (_resetKeybindsButton != null && GodotObject.IsInstanceValid(_resetKeybindsButton))
+        {
+            var label = _resetKeybindsButton.GetNodeOrNull<Label>("Visual/Content/TextLabel");
+            if (label != null) label.Text = Tr("Main.Terraria3D.Settings.KeyReset");
+        }
+    }
+
     private void PopulateKeybindings()
     {
         var kbList = Find<VBoxContainer>("KeybindingsList");
@@ -146,35 +377,90 @@ public partial class SettingsPanel : Control
 
         foreach (var child in kbList.GetChildren())
             child.QueueFree();
+        _keyButtons.Clear();
+        _keyActionLabels.Clear();
+        _rebindingAction = null;
+        kbList.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        kbList.AddThemeConstantOverride("separation", 6);
 
-        var actions = InputMap.GetActions();
-        actions.Sort();
-        foreach (var actionName in actions)
+        foreach (string action in RebindableActions())
         {
-            var nameStr = actionName.ToString();
-            if (nameStr!.StartsWith("ui_") || nameStr == "escape")
-                continue;
-
-            var events = InputMap.ActionGetEvents(actionName);
-            if (events.Count == 0) continue;
-
-            var label = new Label();
-            string keyStr = "";
-            foreach (var ev in events)
+            var row = new HBoxContainer
             {
-                if (ev is InputEventKey keyEvent)
-                {
-                    keyStr = keyEvent.AsText();
-                    break;
-                }
-            }
-            if (string.IsNullOrEmpty(keyStr))
-                keyStr = "(gamepad)";
+                Name = $"KeyRow_{action}",
+                CustomMinimumSize = new Vector2(0, 38),
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            };
+            row.AddThemeConstantOverride("separation", 8);
+            kbList.AddChild(row);
 
-            label.Text = $"{nameStr.Capitalize()}: {keyStr}";
+            var label = new Label
+            {
+                Name = $"KeyLabel_{action}",
+                Text = ActionDisplayName(action),
+                VerticalAlignment = VerticalAlignment.Center,
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
             label.AddThemeFontSizeOverride("font_size", 18);
-            kbList.AddChild(label);
+            row.AddChild(label);
+            _keyActionLabels[action] = label;
+
+            var button = TerrariaUiKit.CreateOptionButton($"KeyButton_{action}", KeyText(FirstKey(action)), null);
+            button.CustomMinimumSize = new Vector2(170, 36);
+            button.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
+            button.FocusMode = FocusModeEnum.None;
+            row.AddChild(button);
+            _keyButtons[action] = button;
+
+            string actionId = action;
+            button.Pressed += () =>
+            {
+                if (_rebindingAction == actionId)
+                    CancelRebinding();
+                else
+                    BeginRebinding(actionId);
+            };
         }
+
+        var scroll = Find<ScrollContainer>("ScrollContainer");
+        if (scroll != null)
+        {
+            var parent = scroll.GetParent();
+            if (_resetKeybindsButton == null || !GodotObject.IsInstanceValid(_resetKeybindsButton))
+            {
+                _resetKeybindsButton = TerrariaUiKit.CreateBigPanelButton("ResetKeybindingsButton", "", 18);
+                _resetKeybindsButton.CustomMinimumSize = new Vector2(0, 38);
+                _resetKeybindsButton.FocusMode = FocusModeEnum.None;
+                _resetKeybindsButton.Pressed += () =>
+                {
+                    CancelRebinding();
+                    ResetKeybindings();
+                };
+                parent?.AddChild(_resetKeybindsButton);
+                if (parent != null)
+                    parent.MoveChild(_resetKeybindsButton, scroll.GetIndex() + 1);
+            }
+        }
+        RefreshKeybindingRows();
+    }
+
+    private void ApplyLocalizedTexts()
+    {
+        if (Find<TabContainer>("TabContainer") is { } tabs)
+        {
+            tabs.SetTabTitle(0, Tr("Legacy.LegacyMenu.63"));
+            tabs.SetTabTitle(1, Tr("Legacy.LegacyMenu.65"));
+            tabs.SetTabTitle(2, Tr("Legacy.LegacyMenu.66"));
+            tabs.SetTabTitle(3, Tr("Legacy.LegacyMenu.103"));
+        }
+        if (Find<Label>("LanguageLabel") is { } languageLabel)
+            languageLabel.Text = Tr("Legacy.LegacyMenu.103");
+        if (Find<Button>("BackButton") is { } back)
+            back.Text = Tr("Legacy.LegacyMenu.5");
+        RefreshKeybindingRows();
+        UpdateFullscreenToggleLabel();
+        UpdateSettingLabels();
     }
 
     private Label? _fullscreenToggleLabel;
@@ -310,7 +596,8 @@ public partial class SettingsPanel : Control
         if (controls != null)
         {
             controls.SizeFlagsVertical = SizeFlags.ExpandFill;
-            controls.CustomMinimumSize = new Vector2(0, 210);
+            controls.HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled;
+            controls.CustomMinimumSize = new Vector2(0, 232);
         }
 
         var back = Find<Button>("BackButton");
@@ -450,10 +737,12 @@ public partial class SettingsPanel : Control
         var lo = Find<OptionButton>("LanguageOption");
         if (lo == null) return;
         StartGame.SetLanguage((string)lo.GetItemMetadata((int)idx));
+        ApplyLocalizedTexts();
     }
 
     private void OnBackPressed()
     {
+        CancelRebinding();
         UIManager.GoBack();
     }
 

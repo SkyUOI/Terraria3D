@@ -110,6 +110,7 @@ public partial class JourneyMenu : Control
     private AudioStreamPlayer _sfx = null!;
 
     private readonly List<string> _allItemIds = [];
+    private readonly Dictionary<string, Texture2D?> _itemIconCache = new();
     private readonly List<(Button Button, Action Refresh)> _gridSlots = [];
     private readonly Dictionary<Button, Action<bool>> _powerVisualUpdaters = [];
 
@@ -152,6 +153,7 @@ public partial class JourneyMenu : Control
             _sfx.Stop();
             _sfx.Stream = null;
         }
+        _itemIconCache.Clear();
         base._ExitTree();
     }
 
@@ -1203,7 +1205,14 @@ public partial class JourneyMenu : Control
         RefreshFilterButtons();
     }
 
-    private static string ToPascalFilterName(int index) => Filters[index].Name;
+    private Texture2D? ItemIcon(string itemId)
+    {
+        if (_itemIconCache.TryGetValue(itemId, out var cached))
+            return cached;
+        var icon = ItemArt.Icon(itemId);
+        _itemIconCache[itemId] = icon;
+        return icon;
+    }
 
     private void EnsureItemList()
     {
@@ -1447,7 +1456,7 @@ public partial class JourneyMenu : Control
         var icon = new TextureRect
         {
             Name = "Icon",
-            Texture = ItemArt.Icon(itemId),
+            Texture = ItemIcon(itemId),
             Position = new Vector2(4, 4),
             Size = new Vector2(32, 32),
             MouseFilter = MouseFilterEnum.Ignore,
@@ -1565,7 +1574,7 @@ public partial class JourneyMenu : Control
             int requirement = ResearchRequirement(selectedId);
             int progress = GetResearchProgress(selectedId);
             bool done = IsResearched(selectedId);
-            _researchSlotIcon.Texture = ItemArt.Icon(selectedId);
+            _researchSlotIcon.Texture = ItemIcon(selectedId);
             _researchCountLabel.Text = $"({progress}/{requirement})";
             _researchSelectedName.Text = ItemArt.Name(selectedId);
             _researchSelectedName.AddThemeColorOverride("font_color", done ? new Color("ffd86b") : Colors.White);
@@ -1603,7 +1612,7 @@ public partial class JourneyMenu : Control
                 return;
             }
             string selectedId = id!;
-            _duplicateIcon.Texture = ItemArt.Icon(selectedId);
+            _duplicateIcon.Texture = ItemIcon(selectedId);
             _duplicateSelectedName.Text = ItemArt.Name(selectedId);
             _duplicateConfirm.Disabled = false;
             _duplicateConfirm.Modulate = Colors.White;

@@ -79,12 +79,14 @@ public partial class MainGameUi : Control
         BuildJourneyMenu();
         BuildTownUi();
         BuildPylonUi();
+        BuildAchievementPopups();
         LayoutHud();
         SetPlayerInventoryOpen(false);
     }
 
     public override void _ExitTree()
     {
+        TeardownAchievementPopups();
         if (_effects != null && GodotObject.IsInstanceValid(_effects))
         {
             _effects.Stop();
@@ -540,6 +542,7 @@ public partial class MainGameUi : Control
     public override void _Process(double delta)
     {
         base._Process(delta);
+        UpdateAchievementPopups((float)delta);
         if (Player != null)
         {
             Hearts.SetHp(Player.Health);

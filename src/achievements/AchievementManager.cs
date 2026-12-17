@@ -42,6 +42,9 @@ public static class AchievementManager
 
     public static int GetIconIndex(string id) => IconIndices.TryGetValue(id, out int index) ? index : 0;
 
+    /// <summary>Raised when an achievement is newly unlocked (vanilla Achievement.OnCompleted).</summary>
+    public static event Action<string>? UnlockedEvent;
+
     /// <summary>Read-only set of unlocked achievement IDs.</summary>
     public static IReadOnlySet<string> Unlocked => _unlocked;
 
@@ -64,6 +67,7 @@ public static class AchievementManager
 
         Save();
         GD.Print($"[Achievement] Unlocked: {AchievementRegistry.Data[id].Name}");
+        UnlockedEvent?.Invoke(id);
         return true;
     }
 

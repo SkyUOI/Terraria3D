@@ -31,6 +31,8 @@ public sealed class WorldPersistence
     public bool DownedInvasionT3 { get; set; }
     public bool DownedMartians { get; set; }
     public bool DownedPirates { get; set; }
+    public bool LanternNightNextNight { get; set; }
+    public int LanternNightCooldown { get; set; }
     // Vanilla BestiaryUnlocksTracker data: per-world NPC kills, town chat flags
     // and sight flags (used for the Bestiary unlock states and progress bar).
     public Dictionary<string, int> BestiaryKills { get; } = new(StringComparer.Ordinal);
@@ -131,6 +133,8 @@ public sealed class WorldPersistence
         DownedInvasionT3 = false;
         DownedMartians = false;
         DownedPirates = false;
+        LanternNightNextNight = false;
+        LanternNightCooldown = 0;
         BestiaryKills.Clear();
         BestiaryChats.Clear();
         BestiarySights.Clear();
@@ -148,6 +152,8 @@ public sealed class WorldPersistence
             DownedInvasionT3 = state.DownedInvasionT3;
             DownedMartians = state.DownedMartians;
             DownedPirates = state.DownedPirates;
+            LanternNightNextNight = state.LanternNightNextNight;
+            LanternNightCooldown = Math.Max(0, state.LanternNightCooldown);
             if (state.BestiaryKills != null)
             {
                 foreach (var (key, kills) in state.BestiaryKills)
@@ -348,6 +354,7 @@ public sealed class WorldPersistence
                 main.WorldEvents.RestoreMartianMadnessSave(state.MartianMadness, main);
             if (state.PirateInvasion != null && main.WorldEvents != null)
                 main.WorldEvents.RestorePirateInvasionSave(state.PirateInvasion, main);
+            main.WorldEvents?.RestoreLanternNightState(LanternNightNextNight, LanternNightCooldown);
 
             if (state.NpcStates != null)
             {
@@ -435,6 +442,8 @@ public sealed class WorldPersistence
             DownedInvasionT3 = DownedInvasionT3,
             DownedMartians = DownedMartians,
             DownedPirates = DownedPirates,
+            LanternNightNextNight = main.WorldEvents?.NextNightIsLanternNight == true,
+            LanternNightCooldown = main.WorldEvents?.LanternNightsOnCooldown ?? 0,
             BestiaryKills = new Dictionary<string, int>(BestiaryKills, StringComparer.Ordinal),
             BestiaryChats = [.. BestiaryChats],
             BestiarySights = [.. BestiarySights],
@@ -657,6 +666,8 @@ public sealed class WorldPersistence
         public bool DownedInvasionT3 { get; set; }
         public bool DownedMartians { get; set; }
         public bool DownedPirates { get; set; }
+        public bool LanternNightNextNight { get; set; }
+        public int LanternNightCooldown { get; set; }
         public Dictionary<string, int>? BestiaryKills { get; set; }
         public List<string>? BestiaryChats { get; set; }
         public List<string>? BestiarySights { get; set; }

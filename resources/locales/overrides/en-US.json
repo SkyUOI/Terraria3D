@@ -372,7 +372,9 @@
 				"ThunderstormStarted": "A thunderstorm is brewing!",
 				"ThunderstormEnded": "The storm is clearing.",
 				"WindyDayStarted": "It's a windy day!",
-				"WindyDayEnded": "The wind has died down."
+				"WindyDayEnded": "The wind has died down.",
+				"LanternNightStarted": "A lantern night has begun!",
+				"LanternNightEnded": "The lanterns drift away with the dawn."
 			}
 		}
 	},

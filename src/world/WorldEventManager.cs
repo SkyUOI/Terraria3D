@@ -147,6 +147,7 @@ public partial class WorldEventManager : Node3D
             _rainDrops.Add(m);
         }
         BuildWeatherAtmosphere();
+        BuildLanternNight();
     }
 
     public void SetRain(bool active)
@@ -1401,6 +1402,7 @@ public partial class WorldEventManager : Node3D
             AdvanceWeatherSimulation(dt, automatic: true);
         }
         UpdateWeatherVisuals(dt);
+        TickLanternNight(dt);
 
         TickMoonEvent(dt);
         if (MoonEventActive && IsBloodMoon)

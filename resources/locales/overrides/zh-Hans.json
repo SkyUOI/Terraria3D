@@ -372,7 +372,9 @@
 				"ThunderstormStarted": "雷雨交加！",
 				"ThunderstormEnded": "风暴正在消散。",
 				"WindyDayStarted": "今天风很大！",
-				"WindyDayEnded": "风势渐渐平息了。"
+				"WindyDayEnded": "风势渐渐平息了。",
+				"LanternNightStarted": "灯笼夜开始了！",
+				"LanternNightEnded": "灯笼随着黎明飘走了。"
 			}
 		}
 	},

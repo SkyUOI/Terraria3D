@@ -2114,7 +2114,11 @@ public partial class Boss : Entity
             if (part != null && GodotObject.IsInstanceValid(part) && !part.IsQueuedForDeletion())
                 part.QueueFree();
         _parts.Clear();
+        bool firstLanternDefeat = main?.Persistence != null &&
+            !main.Persistence.DefeatedBosses.Contains(TypeId);
         main?.Persistence?.MarkBossDefeated(TypeId);
+        if (firstLanternDefeat)
+            main?.WorldEvents?.NotifyFirstBossDefeat();
         string bestiaryKey = world.BestiaryTracker.ResolveKey(TypeId);
         if (!string.IsNullOrEmpty(bestiaryKey))
             main?.Persistence?.RecordBestiaryKill(bestiaryKey);

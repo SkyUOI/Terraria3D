@@ -77,7 +77,9 @@ public partial class Player
         }
         LuckPotionBonus = potion;
 
-        float total = TorchLuck * 0.2f + LuckPotionBonus + EquipmentBasedLuckBonus + CoinLuck;
+        bool lanternNight = (GetTree()?.CurrentScene as Main)?.WorldEvents?.LanternNightActive == true;
+        float total = TorchLuck * 0.2f + LuckPotionBonus + EquipmentBasedLuckBonus + CoinLuck +
+            (lanternNight ? 3f / 10f : 0f);
         return Mathf.Clamp(total, LuckMinimumCap, LuckMaximumCap);
     }
 

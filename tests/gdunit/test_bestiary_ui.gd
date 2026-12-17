@@ -28,7 +28,14 @@ const BESTIARY_ASSETS := [
 ]
 
 
+func _reset_test_world_state() -> void:
+	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
+	if FileAccess.file_exists(state_path):
+		DirAccess.remove_absolute(state_path)
+
+
 func _spawn_world() -> Array:
+	_reset_test_world_state()
 	var world := Helper.spawn_world(self)
 	get_tree().current_scene = world
 	var player: CharacterBody3D = world.get_node("Player")

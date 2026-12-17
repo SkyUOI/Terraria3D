@@ -122,6 +122,11 @@ public static class ItemIcons
         ["Vine"] = "Item_210",
         ["Cobweb"] = "Item_150",
         ["FossilOre"] = "Item_3380",
+        ["AntlionMandible"] = "Item_323",
+        ["FlinxFur"] = "Item_5070",
+        ["TatteredCloth"] = "Item_362",
+        ["Compass"] = "Item_393",
+        ["CursedFlame"] = "Item_522",
     };
 
     private static Texture2D? _fallenStarIcon;

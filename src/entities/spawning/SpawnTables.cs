@@ -38,11 +38,28 @@ public static class SpawnTables
     /// </summary>
     public static SpawnPool GetPool(string biome, bool isNight, int depth)
     {
-        string key = biome + (isNight ? "Night" : "Day");
-        if (_pools != null && _pools.TryGetValue(key, out var pool))
-            return pool;
-        if (_pools != null && _pools.TryGetValue("Default", out var defaultPool))
-            return defaultPool;
+        string time = isNight ? "Night" : "Day";
+        string layer = depth switch
+        {
+            1 => "Underground",
+            2 => "Cavern",
+            >= 3 => "Underworld",
+            _ => string.Empty,
+        };
+        if (_pools != null)
+        {
+            if (layer.Length > 0)
+            {
+                if (_pools.TryGetValue(biome + layer + time, out var biomeLayerPool))
+                    return biomeLayerPool;
+                if (_pools.TryGetValue(layer + time, out var layerPool))
+                    return layerPool;
+            }
+            if (_pools.TryGetValue(biome + time, out var pool))
+                return pool;
+            if (_pools.TryGetValue("Default", out var defaultPool))
+                return defaultPool;
+        }
         // Hard fallback (pre-initialization or missing Default)
         return new SpawnPool(("GreenSlime", 1.0f));
     }

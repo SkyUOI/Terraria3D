@@ -898,6 +898,16 @@ public partial class SpawnManager : Node3D
         }
     }
 
+    /// <summary>Entity IDs available in the resolved spawn pool for a biome/time/depth combination.</summary>
+    public string[] GetSpawnPoolEntityIds(string biome, bool isNight, int depth)
+    {
+        var pool = SpawnTables.GetPool(biome, isNight, depth);
+        var ids = new string[pool.Entries.Count];
+        for (int i = 0; i < pool.Entries.Count; i++)
+            ids[i] = pool.Entries[i].EntityId;
+        return ids;
+    }
+
     private bool CanSpawnType(string typeId)
     {
         if (!EntityRegistry.Exists(typeId)) return false;
@@ -932,7 +942,13 @@ public partial class SpawnManager : Node3D
             "GoblinSorcerer" or "GoblinSummoner" or "GoblinScout" or
             "Vampire" or "Frankenstein" or "SwampThing" or "Eyezor" or "Reaper" or "Butcher" or
             "CreatureFromTheDeep" or "Fritz" or "Nailhead" or "Psycho" or "DeadlySphere" or
-            "DrManFly" or "ThePossessed" or "Mothron" or "TheGroom" or "TheBride" or "Clown")
+            "DrManFly" or "ThePossessed" or "Mothron" or "TheGroom" or "TheBride" or "Clown" or
+            "Antlion" or "Vulture" or "ManEater" or "Snatcher" or "JungleBat" or
+            "SpikedJungleSlime" or "ToxicSludge" or "IceSlime" or "SpikedIceSlime" or "IceBat" or
+            "SnowFlinx" or "Wolf" or "ArmoredViking" or "IcyMerman" or "Corruptor" or "Clinger" or
+            "Herpling" or "FaceMonster" or "FloatyGross" or "Crimslime" or "BloodCrawler" or
+            "RainbowSlime" or "MotherSlime" or "AngryBones" or "DarkCaster" or "CursedSkull" or
+            "SkeletonArcher" or "LavaSlime" or "Hellbat" or "Demon" or "VoodooDemon")
             path = "res://src/entities/enemies/goblin.tscn";
         if (!ResourceLoader.Exists(path))
         {

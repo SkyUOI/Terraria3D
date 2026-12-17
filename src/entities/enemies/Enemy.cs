@@ -25,33 +25,64 @@ public partial class Enemy : Entity
         var hd = GetNodeOrNull<Hd2dSprite>("Hd2dSprite");
         if (hd == null) return;
         bool goblin = TypeId.StartsWith("Goblin", System.StringComparison.Ordinal);
-        (string sprite, int frames, float pixelSize)? visual = TypeId switch
+        (string sprite, int frames, float pixelSize, float bottomOffset)? visual = TypeId switch
         {
-            "GoblinThief" => ("NPC_27", 16, 0.041f),
-            "GoblinWarrior" => ("NPC_28", 16, 0.041f),
-            "GoblinArcher" => ("NPC_111", 21, 0.041f),
-            "GoblinSorcerer" => ("NPC_29", 3, 0.041f),
-            "GoblinSummoner" => ("NPC_471", 20, 0.041f),
-            "GoblinScout" => ("NPC_73", 16, 0.041f),
-            "GoblinPeon" => ("NPC_26", 16, 0.041f),
-            "Vampire" => ("NPC_159", 15, 0.041f),
-            "Frankenstein" => ("NPC_162", 15, 0.041f),
-            "SwampThing" => ("NPC_166", 13, 0.041f),
-            "Eyezor" => ("NPC_251", 3, 0.044f),
-            "Reaper" => ("NPC_253", 3, 0.044f),
-            "Butcher" => ("NPC_460", 16, 0.036f),
-            "CreatureFromTheDeep" => ("NPC_461", 21, 0.037f),
-            "Fritz" => ("NPC_462", 9, 0.041f),
-            "Nailhead" => ("NPC_463", 16, 0.041f),
-            "Psycho" => ("NPC_466", 18, 0.033f),
-            "DeadlySphere" => ("NPC_467", 13, 0.037f),
-            "DrManFly" => ("NPC_468", 20, 0.041f),
-            "ThePossessed" => ("NPC_469", 12, 0.035f),
-            "Mothron" => ("NPC_477", 6, 0.016f),
-            "TheGroom" => ("NPC_53", 3, 0.041f),
-            "TheBride" => ("NPC_536", 3, 0.041f),
-            "Clown" => ("NPC_109", 12, 0.030f),
-            _ => goblin ? ("NPC_26", 16, 0.041f) : null,
+            "GoblinThief" => ("NPC_27", 16, 0.041f, -0.95f),
+            "GoblinWarrior" => ("NPC_28", 16, 0.041f, -0.95f),
+            "GoblinArcher" => ("NPC_111", 21, 0.041f, -0.95f),
+            "GoblinSorcerer" => ("NPC_29", 3, 0.041f, -0.95f),
+            "GoblinSummoner" => ("NPC_471", 20, 0.041f, -0.95f),
+            "GoblinScout" => ("NPC_73", 16, 0.041f, -0.95f),
+            "GoblinPeon" => ("NPC_26", 16, 0.041f, -0.95f),
+            "Vampire" => ("NPC_159", 15, 0.041f, -0.95f),
+            "Frankenstein" => ("NPC_162", 15, 0.041f, -0.95f),
+            "SwampThing" => ("NPC_166", 13, 0.041f, -0.95f),
+            "Eyezor" => ("NPC_251", 3, 0.044f, -0.95f),
+            "Reaper" => ("NPC_253", 3, 0.044f, -0.95f),
+            "Butcher" => ("NPC_460", 16, 0.036f, -0.95f),
+            "CreatureFromTheDeep" => ("NPC_461", 21, 0.037f, -0.95f),
+            "Fritz" => ("NPC_462", 9, 0.041f, -0.95f),
+            "Nailhead" => ("NPC_463", 16, 0.041f, -0.95f),
+            "Psycho" => ("NPC_466", 18, 0.033f, -0.95f),
+            "DeadlySphere" => ("NPC_467", 13, 0.037f, -0.95f),
+            "DrManFly" => ("NPC_468", 20, 0.041f, -0.95f),
+            "ThePossessed" => ("NPC_469", 12, 0.035f, -0.95f),
+            "Mothron" => ("NPC_477", 6, 0.016f, -0.95f),
+            "TheGroom" => ("NPC_53", 3, 0.041f, -0.95f),
+            "TheBride" => ("NPC_536", 3, 0.041f, -0.95f),
+            "Clown" => ("NPC_109", 12, 0.030f, -0.95f),
+            "Antlion" => ("NPC_69", 5, 0.045f, -0.85f),
+            "Vulture" => ("NPC_61", 6, 0.033f, -0.85f),
+            "ManEater" => ("NPC_43", 3, 0.041f, -0.95f),
+            "Snatcher" => ("NPC_56", 3, 0.041f, -0.95f),
+            "JungleBat" => ("NPC_51", 5, 0.045f, -0.55f),
+            "SpikedJungleSlime" => ("NPC_204", 2, 0.05f, -0.55f),
+            "ToxicSludge" => ("NPC_141", 3, 0.041f, -0.65f),
+            "IceSlime" => ("NPC_147", 2, 0.055f, -0.55f),
+            "SpikedIceSlime" => ("NPC_184", 2, 0.05f, -0.55f),
+            "IceBat" => ("NPC_150", 4, 0.038f, -0.65f),
+            "SnowFlinx" => ("NPC_185", 12, 0.045f, -0.65f),
+            "Wolf" => ("NPC_155", 13, 0.03f, -0.8f),
+            "ArmoredViking" => ("NPC_197", 15, 0.041f, -0.95f),
+            "IcyMerman" => ("NPC_206", 20, 0.036f, -0.95f),
+            "Corruptor" => ("NPC_94", 3, 0.028f, -0.9f),
+            "Clinger" => ("NPC_101", 5, 0.038f, -0.7f),
+            "Herpling" => ("NPC_174", 5, 0.038f, -0.75f),
+            "FaceMonster" => ("NPC_181", 16, 0.041f, -0.95f),
+            "FloatyGross" => ("NPC_182", 5, 0.03f, -0.9f),
+            "Crimslime" => ("NPC_183", 2, 0.06f, -0.55f),
+            "BloodCrawler" => ("NPC_239", 5, 0.036f, -0.55f),
+            "RainbowSlime" => ("NPC_244", 4, 0.038f, -0.55f),
+            "MotherSlime" => ("NPC_16", 2, 0.06f, -0.55f),
+            "AngryBones" => ("NPC_31", 15, 0.041f, -0.95f),
+            "DarkCaster" => ("NPC_32", 6, 0.041f, -0.95f),
+            "CursedSkull" => ("NPC_34", 3, 0.05f, -0.55f),
+            "SkeletonArcher" => ("NPC_110", 20, 0.038f, -0.95f),
+            "LavaSlime" => ("NPC_59", 2, 0.055f, -0.55f),
+            "Hellbat" => ("NPC_60", 5, 0.045f, -0.65f),
+            "Demon" => ("NPC_62", 5, 0.033f, -0.95f),
+            "VoodooDemon" => ("NPC_66", 5, 0.028f, -0.95f),
+            _ => goblin ? ("NPC_26", 16, 0.041f, -0.95f) : null,
         };
         if (visual is not { } v) return;
         hd.SpriteName = v.sprite;
@@ -61,8 +92,21 @@ public partial class Enemy : Entity
         hd.WalkFrameCount = v.frames - 1;
         hd.AnimationFps = 12f;
         hd.PixelWorldSize = v.pixelSize;
-        hd.BottomOffsetY = -0.95f;
+        hd.BottomOffsetY = v.bottomOffset;
         hd.Rebuild();
+    }
+
+    public override void _Process(double delta)
+    {
+        base._Process(delta);
+        // NPC 244 Rainbow Slime uses AI_001_SetRainbowSlimeColor / Main.DiscoRGB
+        // instead of a pre-coloured sheet; tint the HD-2D material to match.
+        if (TypeId == "RainbowSlime" && !IsDead &&
+            BodyMesh?.MaterialOverride is StandardMaterial3D mat)
+        {
+            float hue = (float)(Time.GetTicksMsec() / 1000.0 * 0.35 % 1.0);
+            mat.AlbedoColor = Color.FromHsv(hue, 0.78f, 1f);
+        }
     }
 
     private float _hopTimer;

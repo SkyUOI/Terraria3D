@@ -27,6 +27,77 @@ internal static class VanillaLootTables
         mod.AddLootTable("Zombie",
             [new LootEntry("SilverCoin", 0.7f, 1, 2), new LootEntry("CopperCoin", 1.0f, 20, 60)]);
 
+        // Classic Overworld biome / depth enemies (ItemDropDatabase drops, coins simplified).
+        mod.AddLootTable("Antlion",
+            [new LootEntry("AntlionMandible", 1f / 3f, 1, 2), new LootEntry("CopperCoin", 1.0f, 10, 25)]);
+        mod.AddLootTable("Vulture",
+            [new LootEntry("CopperCoin", 1.0f, 10, 30)]);
+        mod.AddLootTable("ManEater",
+            [new LootEntry("Vine", 0.5f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 45)]);
+        mod.AddLootTable("Snatcher",
+            [new LootEntry("CopperCoin", 1.0f, 15, 35)]);
+        mod.AddLootTable("JungleBat",
+            [new LootEntry("CopperCoin", 1.0f, 15, 40)]);
+        mod.AddLootTable("SpikedJungleSlime",
+            [new LootEntry("Gel", 1.0f, 1, 2), new LootEntry("Stinger", 0.5f, 1, 1),
+             new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+        mod.AddLootTable("ToxicSludge",
+            [new LootEntry("Gel", 1.0f, 1, 2), new LootEntry("CopperCoin", 1.0f, 30, 60)]);
+        mod.AddLootTable("IceSlime",
+            [new LootEntry("Gel", 1.0f, 1, 2), new LootEntry("CopperCoin", 1.0f, 10, 25)]);
+        mod.AddLootTable("SpikedIceSlime",
+            [new LootEntry("Gel", 1.0f, 1, 2), new LootEntry("CopperCoin", 1.0f, 20, 45)]);
+        mod.AddLootTable("IceBat",
+            [new LootEntry("CopperCoin", 1.0f, 15, 40)]);
+        mod.AddLootTable("SnowFlinx",
+            [new LootEntry("FlinxFur", 1.0f, 1, 2), new LootEntry("Compass", 1f / 50f, 1, 1),
+             new LootEntry("CopperCoin", 1.0f, 15, 40)]);
+        mod.AddLootTable("Wolf",
+            [new LootEntry("SilverCoin", 0.8f, 1, 2), new LootEntry("CopperCoin", 1.0f, 25, 60)]);
+        mod.AddLootTable("ArmoredViking",
+            [new LootEntry("Compass", 1f / 50f, 1, 1), new LootEntry("SilverCoin", 0.9f, 1, 3),
+             new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+        mod.AddLootTable("IcyMerman",
+            [new LootEntry("SilverCoin", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+        mod.AddLootTable("Corruptor",
+            [new LootEntry("RottenChunk", 1f / 3f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 45)]);
+        mod.AddLootTable("Clinger",
+            [new LootEntry("CursedFlame", 1.0f, 2, 5), new LootEntry("CopperCoin", 1.0f, 25, 55)]);
+        mod.AddLootTable("Herpling",
+            [new LootEntry("SilverCoin", 0.6f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+        mod.AddLootTable("FaceMonster",
+            [new LootEntry("Vertebrae", 1f / 3f, 1, 1), new LootEntry("CopperCoin", 1.0f, 15, 40)]);
+        mod.AddLootTable("FloatyGross",
+            [new LootEntry("Vertebrae", 1f / 3f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+        mod.AddLootTable("Crimslime",
+            [new LootEntry("Gel", 1.0f, 2, 4), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+        mod.AddLootTable("BloodCrawler",
+            [new LootEntry("Vertebrae", 1f / 3f, 1, 1), new LootEntry("CopperCoin", 1.0f, 10, 30)]);
+        mod.AddLootTable("RainbowSlime",
+            [new LootEntry("Gel", 1.0f, 1, 20)]);
+        mod.AddLootTable("MotherSlime",
+            [new LootEntry("Gel", 1.0f, 1, 2), new LootEntry("Compass", 1f / 50f, 1, 1),
+             new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+        mod.AddLootTable("AngryBones",
+            [new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+        mod.AddLootTable("DarkCaster",
+            [new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+        mod.AddLootTable("CursedSkull",
+            [new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+        mod.AddLootTable("SkeletonArcher",
+            [new LootEntry("MagicQuiver", 1f / 40f, 1, 1), new LootEntry("Bone", 1.0f, 1, 3),
+             new LootEntry("CopperCoin", 1.0f, 25, 60)]);
+        mod.AddLootTable("LavaSlime",
+            [new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+        mod.AddLootTable("Hellbat",
+            [new LootEntry("MagmaStone", 1f / 150f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 45)]);
+        mod.AddLootTable("Demon",
+            [new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+        mod.AddLootTable("VoodooDemon",
+            [new LootEntry("GuideVoodooDoll", 1.0f, 1, 1), new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+        mod.AddLootTable("GoblinScout",
+            [new LootEntry("TatteredCloth", 1.0f, 1, 2), new LootEntry("CopperCoin", 1.0f, 10, 25)]);
+
         mod.AddLootTable("GoblinPeon",
             [new LootEntry("CopperCoin", 1.0f, 15, 40), new LootEntry("SilverCoin", 0.4f, 1, 1)]);
         mod.AddLootTable("GoblinThief",

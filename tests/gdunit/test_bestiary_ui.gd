@@ -314,8 +314,12 @@ func test_bestiary_unlock_tracking_progress_and_locked_details() -> void:
 	var stat_hp := ui.find_child("BestiaryStatHPValue", true, false) as Label
 	var kill_panel := ui.find_child("BestiaryKillPanel", true, false) as Control
 	var kill_count := ui.find_child("BestiaryKillCount", true, false) as Label
+	var drops_scroll := ui.find_child("BestiaryDrops", true, false) as ScrollContainer
+	var drop_list := ui.find_child("BestiaryDropList", true, false) as VBoxContainer
 	assert_object(progress_label).is_not_null()
 	assert_object(progress_bar).is_not_null()
+	assert_object(drops_scroll).is_not_null()
+	assert_object(drop_list).is_not_null()
 	assert_str(progress_label.text).override_failure_message(
 		"Fresh world must start at 0% Bestiary progress").contains("0%")
 	assert_int(int(round(progress_bar.value))).is_equal(0)
@@ -333,6 +337,7 @@ func test_bestiary_unlock_tracking_progress_and_locked_details() -> void:
 		assert_str(stat_hp.text).override_failure_message(
 			"Locked entry stats must be ???").is_equal("???")
 		assert_bool(bool(kill_panel.visible)).is_false()
+		assert_bool(bool(drops_scroll.visible)).is_false()
 
 	# Talking to Guide (TownNPCUICollectionInfoProvider) unlocks the entry fully.
 	world.WorldEvents.RecordTownNpcChat("Guide")
@@ -372,16 +377,48 @@ func test_bestiary_unlock_tracking_progress_and_locked_details() -> void:
 			"Stage 1 (unlock portrait only) still hides stats as ???").is_equal("???")
 		assert_bool(bool(kill_panel.visible)).is_true()
 		assert_str(kill_count.text).is_equal("1")
+		assert_bool(bool(drops_scroll.visible)).override_failure_message(
+			"Stage 1 hides drops like ItemDropBestiaryInfoElement").is_false()
 	for _i in range(9):
 		world.WorldEvents.RecordBestiaryKill("GreenSlime")
 	await _set_search(ui, "GreenSlime")
 	assert_str(stat_hp.text).override_failure_message(
 		"Stage 2 (10 kills = 50/5) should reveal stats").is_equal("50")
 	assert_str(kill_count.text).is_equal("10")
-	for _i in range(40):
+	# Stage 2 reveals the drop lines with locked icons and no visible rates.
+	assert_bool(bool(drops_scroll.visible)).override_failure_message(
+		"Stage 2 should show drop rows").is_true()
+	assert_int(drop_list.get_child_count()).is_equal(2)
+	var drop0 := drop_list.get_child(0) as Control
+	var drop0_icon := drop0.find_child("Icon", true, false) as TextureRect
+	assert_str(drop0_icon.texture.resource_path.get_file()).override_failure_message(
+		"Stage 2 drop icon should be Icon_Locked").is_equal("Icon_Locked.png")
+	assert_str(str(drop0.get_meta("item_id"))).is_equal("Gel")
+	assert_object(drop0.find_child("Rate", true, false)).is_null()
+	# Stage 3 (25 kills = 50/2) shows real item icons and ??? rates.
+	for _i in range(15):
+		world.WorldEvents.RecordBestiaryKill("GreenSlime")
+	await _set_search(ui, "GreenSlime")
+	var drop0_s3 := drop_list.get_child(0) as Control
+	var drop0_icon3 := drop0_s3.find_child("Icon", true, false) as TextureRect
+	assert_str(drop0_icon3.texture.resource_path.get_file()).override_failure_message(
+		"Stage 3 drop icon should be the real item sprite").is_equal("Item_23.png")
+	var drop0_rate3 := drop0_s3.find_child("Rate", true, false) as Label
+	assert_object(drop0_rate3).is_not_null()
+	assert_str(drop0_rate3.text).is_equal("???")
+	# Stage 4 (50 kills) reveals stack range + drop rate percentage.
+	for _i in range(25):
 		world.WorldEvents.RecordBestiaryKill("GreenSlime")
 	assert_int(int(world.WorldEvents.GetBestiaryKillCount("GreenSlime"))).is_equal(50)
 	await _set_search(ui, "GreenSlime")
+	var drop0_s4 := drop_list.get_child(0) as Control
+	var drop0_rate4 := drop0_s4.find_child("Rate", true, false) as Label
+	assert_str(drop0_rate4.text).override_failure_message(
+		"Stage 4 should show vanilla stack range + drop rate").is_equal(" (1-3) 100%")
+	var drop1 := drop_list.get_child(1) as Control
+	var drop1_rate := drop1.find_child("Rate", true, false) as Label
+	assert_str(drop1_rate.text).is_equal(" (5-18) 100%")
+	assert_str(str(drop1.get_meta("item_id"))).is_equal("CopperCoin")
 
 	# Bosses use vanilla quickUnlock: a single kill unlocks the full entry.
 	world.WorldEvents.RecordBestiaryKill("KingSlime")

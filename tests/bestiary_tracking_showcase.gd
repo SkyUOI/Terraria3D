@@ -3,8 +3,8 @@ extends SceneTree
 # Rendered Vulkan showcase for vanilla Bestiary unlock tracking/progress:
 # 01: Fresh world: 0% Collected, locked Icon_Locked silhouettes, ??? name/category/stats,
 #     empty progress bar and hidden kill counter.
-# 02: GreenSlime after 10 kills (stage 2 CanShowStats_2): real sprite/name, revealed stats,
-#     NPCKillCounterInfoElement Stat_Panel with Item_321 icon + "10", partial progress.
+# 02: GreenSlime after 50 kills (stage 4): real sprite/name, revealed stats, kill counter
+#     "50" and ItemDropBestiaryInfoElement drop rows with real item icons + stack/rates.
 # 03: Town NPC chat unlock and 100% Collected after unlocking every registry entry.
 # Run via capture-game.sh at 1536x900, 1280x720 and 1024x768.
 
@@ -142,12 +142,12 @@ func run() -> void:
 	# 01. Fresh world is 0% with locked silhouettes and ??? details.
 	await shot("01_fresh_world_locked_0_percent")
 
-	# 02. GreenSlime at 10 kills (stage 2) shows sprite/name, stats and kill counter.
-	for _i in range(10):
+	# 02. GreenSlime at 50 kills (stage 4) shows sprite/name, stats, counter and drop rows.
+	for _i in range(50):
 		scene.WorldEvents.RecordBestiaryKill("GreenSlime")
 	await set_search("GreenSlime")
 	await press_node("Entry_GreenSlime")
-	await shot("02_greenslime_10_kills_stats_and_counter")
+	await shot("02_greenslime_50_kills_stats_counter_drops")
 
 	# 03. Chat unlock + full completion to 100% Collected.
 	scene.WorldEvents.RecordTownNpcChat("Guide")

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Terraria3D.entities;
+using Terraria3D.items;
 using Terraria3D.modding;
 using static Terraria3D.ui.main_game_ui.HudElements;
 
@@ -54,6 +55,8 @@ public partial class MainGameUi
     private ProgressBar _bestiaryProgressBar = null!;
     private Control _bestiaryKillPanel = null!;
     private Label _bestiaryKillCount = null!;
+    private ScrollContainer _bestiaryDropsScroll = null!;
+    private VBoxContainer _bestiaryDropList = null!;
     private readonly List<BestiaryEntryUi> _bestiaryEntries = [];
     private BestiaryEntryUi? _bestiarySelected;
     private int _bestiaryPage;
@@ -131,7 +134,7 @@ public partial class MainGameUi
             () => ToggleUtility(_emotes), Frame("UI/Emotes", 2, 1, 1));
         Hint(smile, () => Tr("Main.GameUI.Emote"));
 
-        _bestiary = Panel(_expandedExtrasLayer, "Bestiary", new Rect2(0, 0, 660, 438), new Color("253463fa"));
+        _bestiary = Panel(_expandedExtrasLayer, "Bestiary", new Rect2(0, 0, 660, 520), new Color("253463fa"));
         _bestiary.ZIndex = 8;
         _bestiary.MouseFilter = MouseFilterEnum.Stop;
         _bestiary.Visible = false;
@@ -208,7 +211,7 @@ public partial class MainGameUi
             MouseFilter = MouseFilterEnum.Ignore,
         };
         _bestiary.AddChild(entriesGrid);
-        Panel(_bestiary, "Details", new Rect2(385, 78, 260, 298), new Color("182647"));
+        Panel(_bestiary, "Details", new Rect2(385, 78, 260, 380), new Color("182647"));
         _entryFace = Picture(_bestiary, "SelectedIcon", null, 484, 110);
         _entryFace.Size = new Vector2(64, 64);
         _entryFace.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
@@ -257,20 +260,39 @@ public partial class MainGameUi
         _bestiaryKillCount.VerticalAlignment = VerticalAlignment.Center;
         Hint(_bestiaryKillPanel, () => Tr("Game.BestiaryInfo.Slain").ToString());
 
+        _bestiaryDropsScroll = new ScrollContainer
+        {
+            Name = "BestiaryDrops",
+            Position = new Vector2(395, 348),
+            Size = new Vector2(240, 102),
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Auto,
+            MouseFilter = MouseFilterEnum.Stop,
+            Visible = false,
+        };
+        _bestiary.AddChild(_bestiaryDropsScroll);
+        _bestiaryDropList = new VBoxContainer
+        {
+            Name = "BestiaryDropList",
+            CustomMinimumSize = new Vector2(214, 0),
+        };
+        _bestiaryDropList.AddThemeConstantOverride("separation", 2);
+        _bestiaryDropsScroll.AddChild(_bestiaryDropList);
+
         _bestiaryBack = ImageAction(_bestiary, "BestiaryPageBack", LocalAssets.Image("UI/Bestiary/Button_Back"),
-            18, 380, () =>
+            18, 466, () =>
             {
                 if (_bestiaryPage <= 0) return;
                 _bestiaryPage--;
                 Sound("Menu_Tick");
                 RefreshBestiaryView();
             });
-        _bestiaryRange = Caption(_bestiary, "BestiaryRange", "", 54, 380, 16, 2, new Color("b6c5ef"));
+        _bestiaryRange = Caption(_bestiary, "BestiaryRange", "", 54, 466, 16, 2, new Color("b6c5ef"));
         _bestiaryRange.Size = new Vector2(278, 28);
         _bestiaryRange.HorizontalAlignment = HorizontalAlignment.Center;
         _bestiaryRange.VerticalAlignment = VerticalAlignment.Center;
         _bestiaryForward = ImageAction(_bestiary, "BestiaryPageForward",
-            LocalAssets.Image("UI/Bestiary/Button_Forward"), 344, 380, () =>
+            LocalAssets.Image("UI/Bestiary/Button_Forward"), 344, 466, () =>
             {
                 _bestiaryPage++;
                 Sound("Menu_Tick");
@@ -279,7 +301,7 @@ public partial class MainGameUi
         _bestiaryProgressBar = new ProgressBar
         {
             Name = "BestiaryProgressBar",
-            Position = new Vector2(18, 412),
+            Position = new Vector2(18, 498),
             Size = new Vector2(624, 12),
             MinValue = 0,
             MaxValue = 100,
@@ -645,6 +667,151 @@ public partial class MainGameUi
         SelectBestiaryEntry(pageSelection);
     }
 
+    private List<entities.components.LootEntry> BestiaryDropEntries(BestiaryEntryUi entry)
+    {
+        var table = entities.components.LootComponent.GetDefaultTable(entry.Key);
+        bool hardmode = Player?.MainScene?.Persistence?.IsHardmode == true;
+        string evil = BiomeDetector.WorldEvil;
+        var result = new List<entities.components.LootEntry>();
+        foreach (var loot in table)
+        {
+            if (loot.HardmodeOnly && !hardmode) continue;
+            if (!string.IsNullOrEmpty(loot.WorldEvil) &&
+                !string.Equals(loot.WorldEvil, evil, StringComparison.OrdinalIgnoreCase)) continue;
+            result.Add(loot);
+        }
+        return result;
+    }
+
+    private static string BestiaryStackRange(entities.components.LootEntry loot)
+    {
+        if (loot.MinAmount != loot.MaxAmount)
+            return $" ({loot.MinAmount}-{loot.MaxAmount})";
+        if (loot.MinAmount == 1)
+            return string.Empty;
+        return $" ({loot.MinAmount})";
+    }
+
+    private static string BestiaryDropRateText(entities.components.LootEntry loot, int state)
+    {
+        if (state < 4)
+            return "???";
+        return BestiaryStackRange(loot) + " " +
+            world.BestiaryTracker.FormatDropPercent(loot.DropChance);
+    }
+
+    private static string BestiaryDropTooltip(entities.components.LootEntry loot, int state)
+    {
+        if (state < 3)
+            return "???";
+        string name = ItemArt.Name(loot.ItemId);
+        string range = BestiaryStackRange(loot);
+        string rate = state >= 4
+            ? world.BestiaryTracker.FormatDropPercent(loot.DropChance)
+            : "???";
+        return $"{name}{range}\n{rate}";
+    }
+
+    private void UpdateBestiaryDrops(BestiaryEntryUi? entry, int state)
+    {
+        foreach (Node child in _bestiaryDropList.GetChildren())
+        {
+            _bestiaryDropList.RemoveChild(child);
+            child.QueueFree();
+        }
+        if (entry == null || state < 2)
+        {
+            _bestiaryDropsScroll.Visible = false;
+            return;
+        }
+        var drops = BestiaryDropEntries(entry);
+        if (drops.Count == 0)
+        {
+            _bestiaryDropsScroll.Visible = false;
+            return;
+        }
+        _bestiaryDropsScroll.Visible = true;
+        var lockedIcon = LocalAssets.Image("UI/Bestiary/Icon_Locked");
+        for (int i = 0; i < drops.Count; i++)
+        {
+            var loot = drops[i];
+            int rowState = state;
+            var row = new Control
+            {
+                Name = $"BestiaryDrop_{i}",
+                CustomMinimumSize = new Vector2(214, 30),
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                MouseFilter = MouseFilterEnum.Stop,
+                MouseDefaultCursorShape = CursorShape.PointingHand,
+            };
+            row.SetMeta("item_id", loot.ItemId);
+            row.SetMeta("drop_chance", loot.DropChance);
+            var bg = new NinePatchRect
+            {
+                Name = "Bg",
+                Texture = LocalAssets.Image("UI/PanelBackground"),
+                Modulate = new Color(43f / 255f, 56f / 255f, 101f / 255f, 0.85f),
+                PatchMarginLeft = 6,
+                PatchMarginTop = 6,
+                PatchMarginRight = 6,
+                PatchMarginBottom = 6,
+                TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            bg.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            row.AddChild(bg);
+            var border = new NinePatchRect
+            {
+                Name = "Border",
+                Texture = LocalAssets.Image("UI/PanelBorder"),
+                Modulate = new Color(89f / 255f, 116f / 255f, 213f / 255f, 0.9f),
+                PatchMarginLeft = 6,
+                PatchMarginTop = 6,
+                PatchMarginRight = 6,
+                PatchMarginBottom = 6,
+                TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            border.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            row.AddChild(border);
+
+            var icon = new TextureRect
+            {
+                Name = "Icon",
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+                MouseFilter = MouseFilterEnum.Ignore,
+                Modulate = Colors.White,
+            };
+            if (state < 3)
+            {
+                icon.Texture = lockedIcon;
+                icon.Position = new Vector2(102, 4);
+                icon.Size = new Vector2(15, 22);
+                icon.Modulate = new Color(1f, 1f, 1f, 0.55f);
+            }
+            else
+            {
+                icon.Texture = ItemArt.Icon(loot.ItemId);
+                icon.Position = new Vector2(6, 4);
+                icon.Size = new Vector2(22, 22);
+            }
+            row.AddChild(icon);
+
+            if (state >= 3)
+            {
+                var rate = Caption(row, "Rate", BestiaryDropRateText(loot, state), 34, 2, 15, 2, Colors.White);
+                rate.Size = new Vector2(174, 26);
+                rate.HorizontalAlignment = HorizontalAlignment.Right;
+                rate.VerticalAlignment = VerticalAlignment.Center;
+                rate.ClipText = true;
+            }
+            Hint(row, () => BestiaryDropTooltip(loot, rowState));
+            _bestiaryDropList.AddChild(row);
+        }
+    }
+
     private void SelectBestiaryEntry(BestiaryEntryUi? entry)
     {
         if (_bestiarySelected != null && GodotObject.IsInstanceValid(_bestiarySelected.Selection))
@@ -661,6 +828,7 @@ public partial class MainGameUi
                 _bestiaryKillPanel.Visible = false;
                 _bestiaryKillCount.Text = "0";
             }
+            UpdateBestiaryDrops(null, 0);
             return;
         }
         entry.Selection.Visible = true;
@@ -685,6 +853,7 @@ public partial class MainGameUi
             if (_bestiaryKillPanel.Visible)
                 _bestiaryKillCount.Text = kills.ToString();
         }
+        UpdateBestiaryDrops(entry, state);
     }
 
     private void ToggleUtility(Control panel)

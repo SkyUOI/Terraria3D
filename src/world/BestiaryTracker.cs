@@ -89,6 +89,19 @@ public static class BestiaryTracker
         return GetUnlockStateByKillCount(killCount, category == EntityCategory.Boss);
     }
 
+    /// <summary>Vanilla Utils.PrettifyPercentDisplay for drop rates ("P" or "P4" under 0.1%).</summary>
+    public static string FormatDropPercent(float fraction)
+    {
+        if (fraction <= 0f) return "0%";
+        if (fraction >= 1f) return "100%";
+        string format = fraction < 0.001f ? "P4" : "P";
+        string formatted = fraction.ToString(format, CultureInfo.InvariantCulture)
+            .TrimEnd('0', '%', ' ')
+            .TrimEnd('.', ' ')
+            .TrimStart('0', ' ');
+        return string.IsNullOrEmpty(formatted) ? "0%" : formatted + "%";
+    }
+
     /// <summary>Vanilla Utils.PrettifyPercentDisplay(fraction, "P2") equivalent.</summary>
     public static string FormatPercent(float fraction)
     {

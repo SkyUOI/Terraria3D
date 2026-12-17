@@ -27,6 +27,7 @@ public partial class MainGameUi
     {
         public string Key = string.Empty;
         public string Name = string.Empty;
+        public string NameSuffix = string.Empty;
         public EntityType Data = null!;
         public Texture2D? Sprite;
         public TextureButton Button = null!;
@@ -57,6 +58,8 @@ public partial class MainGameUi
     private Label _bestiaryKillCount = null!;
     private ScrollContainer _bestiaryDropsScroll = null!;
     private VBoxContainer _bestiaryDropList = null!;
+    private Control _bestiaryFlavorPanel = null!;
+    private Label _bestiaryFlavorText = null!;
     private readonly List<BestiaryEntryUi> _bestiaryEntries = [];
     private BestiaryEntryUi? _bestiarySelected;
     private int _bestiaryPage;
@@ -134,7 +137,7 @@ public partial class MainGameUi
             () => ToggleUtility(_emotes), Frame("UI/Emotes", 2, 1, 1));
         Hint(smile, () => Tr("Main.GameUI.Emote"));
 
-        _bestiary = Panel(_expandedExtrasLayer, "Bestiary", new Rect2(0, 0, 660, 520), new Color("253463fa"));
+        _bestiary = Panel(_expandedExtrasLayer, "Bestiary", new Rect2(0, 0, 660, 590), new Color("253463fa"));
         _bestiary.ZIndex = 8;
         _bestiary.MouseFilter = MouseFilterEnum.Stop;
         _bestiary.Visible = false;
@@ -211,7 +214,7 @@ public partial class MainGameUi
             MouseFilter = MouseFilterEnum.Ignore,
         };
         _bestiary.AddChild(entriesGrid);
-        Panel(_bestiary, "Details", new Rect2(385, 78, 260, 380), new Color("182647"));
+        Panel(_bestiary, "Details", new Rect2(385, 78, 260, 450), new Color("182647"));
         _entryFace = Picture(_bestiary, "SelectedIcon", null, 484, 110);
         _entryFace.Size = new Vector2(64, 64);
         _entryFace.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
@@ -279,20 +282,28 @@ public partial class MainGameUi
         _bestiaryDropList.AddThemeConstantOverride("separation", 2);
         _bestiaryDropsScroll.AddChild(_bestiaryDropList);
 
+        _bestiaryFlavorPanel = Panel(_bestiary, "BestiaryFlavorPanel",
+            new Rect2(395, 452, 240, 72), new Color("2b3865"));
+        _bestiaryFlavorPanel.Visible = false;
+        _bestiaryFlavorText = Caption(_bestiaryFlavorPanel, "BestiaryFlavorText", "", 10, 5, 12, 2, new Color("e6ecff"));
+        _bestiaryFlavorText.Size = new Vector2(220, 62);
+        _bestiaryFlavorText.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _bestiaryFlavorText.ClipText = true;
+
         _bestiaryBack = ImageAction(_bestiary, "BestiaryPageBack", LocalAssets.Image("UI/Bestiary/Button_Back"),
-            18, 466, () =>
+            18, 536, () =>
             {
                 if (_bestiaryPage <= 0) return;
                 _bestiaryPage--;
                 Sound("Menu_Tick");
                 RefreshBestiaryView();
             });
-        _bestiaryRange = Caption(_bestiary, "BestiaryRange", "", 54, 466, 16, 2, new Color("b6c5ef"));
+        _bestiaryRange = Caption(_bestiary, "BestiaryRange", "", 54, 536, 16, 2, new Color("b6c5ef"));
         _bestiaryRange.Size = new Vector2(278, 28);
         _bestiaryRange.HorizontalAlignment = HorizontalAlignment.Center;
         _bestiaryRange.VerticalAlignment = VerticalAlignment.Center;
         _bestiaryForward = ImageAction(_bestiary, "BestiaryPageForward",
-            LocalAssets.Image("UI/Bestiary/Button_Forward"), 344, 466, () =>
+            LocalAssets.Image("UI/Bestiary/Button_Forward"), 344, 536, () =>
             {
                 _bestiaryPage++;
                 Sound("Menu_Tick");
@@ -301,7 +312,7 @@ public partial class MainGameUi
         _bestiaryProgressBar = new ProgressBar
         {
             Name = "BestiaryProgressBar",
-            Position = new Vector2(18, 498),
+            Position = new Vector2(18, 568),
             Size = new Vector2(624, 12),
             MinValue = 0,
             MaxValue = 100,
@@ -431,6 +442,7 @@ public partial class MainGameUi
             {
                 Key = key,
                 Name = name,
+                NameSuffix = suffix,
                 Data = data,
                 Sprite = sprite,
                 Order = entry++,
@@ -812,6 +824,75 @@ public partial class MainGameUi
         }
     }
 
+    private static string ExpandBestiaryTextReferences(string text)
+    {
+        for (int guard = 0; guard < 4; guard++)
+        {
+            int start = text.IndexOf("{$", StringComparison.Ordinal);
+            if (start < 0) break;
+            int end = text.IndexOf('}', start + 2);
+            if (end < 0) break;
+            string reference = text.Substring(start + 2, end - start - 2);
+            string fullKey = reference.StartsWith("Game.", StringComparison.Ordinal) ? reference : "Game." + reference;
+            string resolved = TranslationServer.Translate(fullKey).ToString();
+            if (resolved == fullKey) break;
+            text = text[..start] + resolved + text[(end + 1)..];
+        }
+        return text;
+    }
+
+    private static string FitBestiaryWrapped(string text, float maxWidth, int maxLines)
+    {
+        if (string.IsNullOrEmpty(text) || maxWidth <= 10f)
+            return text;
+        var font = TerrariaUiKit.GetFont();
+        var lines = new List<string> { "" };
+        foreach (char ch in text)
+        {
+            if (ch == '\n')
+            {
+                lines.Add("");
+                continue;
+            }
+            string candidate = lines[^1] + ch;
+            if (lines[^1].Length > 0 &&
+                font.GetStringSize(candidate, HorizontalAlignment.Left, -1, 12).X > maxWidth)
+                lines.Add(ch.ToString());
+            else
+                lines[^1] = candidate;
+        }
+        if (lines.Count <= maxLines)
+            return text.Replace("\n", " ");
+        string last = lines[maxLines - 1];
+        while (last.Length > 1 &&
+               font.GetStringSize(last + "…", HorizontalAlignment.Left, -1, 12).X > maxWidth)
+            last = last[..^1];
+        var fitted = lines.Take(maxLines).ToList();
+        fitted[^1] = last.TrimEnd() + "…";
+        return string.Join(" ", fitted);
+    }
+
+    private void UpdateBestiaryFlavor(BestiaryEntryUi? entry, int state)
+    {
+        if (entry == null || state < 2)
+        {
+            _bestiaryFlavorPanel.Visible = false;
+            _bestiaryFlavorText.Text = string.Empty;
+            return;
+        }
+        string key = $"Game.Bestiary_FlavorText.npc_{entry.NameSuffix}";
+        string raw = Tr(key);
+        if (raw == key || string.IsNullOrWhiteSpace(raw))
+        {
+            _bestiaryFlavorPanel.Visible = false;
+            _bestiaryFlavorText.Text = string.Empty;
+            return;
+        }
+        string expanded = ExpandBestiaryTextReferences(raw);
+        _bestiaryFlavorText.Text = FitBestiaryWrapped(expanded, 220f, 4);
+        _bestiaryFlavorPanel.Visible = true;
+    }
+
     private void SelectBestiaryEntry(BestiaryEntryUi? entry)
     {
         if (_bestiarySelected != null && GodotObject.IsInstanceValid(_bestiarySelected.Selection))
@@ -829,6 +910,7 @@ public partial class MainGameUi
                 _bestiaryKillCount.Text = "0";
             }
             UpdateBestiaryDrops(null, 0);
+            UpdateBestiaryFlavor(null, 0);
             return;
         }
         entry.Selection.Visible = true;
@@ -854,6 +936,7 @@ public partial class MainGameUi
                 _bestiaryKillCount.Text = kills.ToString();
         }
         UpdateBestiaryDrops(entry, state);
+        UpdateBestiaryFlavor(entry, state);
     }
 
     private void ToggleUtility(Control panel)

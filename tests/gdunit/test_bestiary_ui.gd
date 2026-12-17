@@ -316,10 +316,14 @@ func test_bestiary_unlock_tracking_progress_and_locked_details() -> void:
 	var kill_count := ui.find_child("BestiaryKillCount", true, false) as Label
 	var drops_scroll := ui.find_child("BestiaryDrops", true, false) as ScrollContainer
 	var drop_list := ui.find_child("BestiaryDropList", true, false) as VBoxContainer
+	var flavor_panel := ui.find_child("BestiaryFlavorPanel", true, false) as Control
+	var flavor_text := ui.find_child("BestiaryFlavorText", true, false) as Label
 	assert_object(progress_label).is_not_null()
 	assert_object(progress_bar).is_not_null()
 	assert_object(drops_scroll).is_not_null()
 	assert_object(drop_list).is_not_null()
+	assert_object(flavor_panel).is_not_null()
+	assert_object(flavor_text).is_not_null()
 	assert_str(progress_label.text).override_failure_message(
 		"Fresh world must start at 0% Bestiary progress").contains("0%")
 	assert_int(int(round(progress_bar.value))).is_equal(0)
@@ -338,6 +342,7 @@ func test_bestiary_unlock_tracking_progress_and_locked_details() -> void:
 			"Locked entry stats must be ???").is_equal("???")
 		assert_bool(bool(kill_panel.visible)).is_false()
 		assert_bool(bool(drops_scroll.visible)).is_false()
+		assert_bool(bool(flavor_panel.visible)).is_false()
 
 	# Talking to Guide (TownNPCUICollectionInfoProvider) unlocks the entry fully.
 	world.WorldEvents.RecordTownNpcChat("Guide")
@@ -347,6 +352,11 @@ func test_bestiary_unlock_tracking_progress_and_locked_details() -> void:
 		"Chatted town NPC should show its real sprite").is_not_equal("Icon_Locked.png")
 	assert_str(details.text).is_equal(str(TranslationServer.translate("NPCs.NPCName.Guide")))
 	assert_str(stat_hp.text).is_equal("250")
+	var expected_guide_flavor := str(TranslationServer.translate("Game.Bestiary_FlavorText.npc_Guide"))
+	assert_bool(bool(flavor_panel.visible)).override_failure_message(
+		"Stage 4 unlocked Guide should show vanilla flavor text").is_true()
+	assert_bool(flavor_text.text.begins_with(expected_guide_flavor.substr(0, 12))).override_failure_message(
+		"Guide flavor text mismatch: " + flavor_text.text).is_true()
 	var expected_bar := int(round(100.0 / float(total)))
 	assert_int(int(round(progress_bar.value))).override_failure_message(
 		"Progress bar should reflect 1/%d discovered entries" % total).is_equal(expected_bar)
@@ -379,13 +389,22 @@ func test_bestiary_unlock_tracking_progress_and_locked_details() -> void:
 		assert_str(kill_count.text).is_equal("1")
 		assert_bool(bool(drops_scroll.visible)).override_failure_message(
 			"Stage 1 hides drops like ItemDropBestiaryInfoElement").is_false()
+		assert_bool(bool(flavor_panel.visible)).override_failure_message(
+			"Stage 1 hides flavor text like FlavorTextBestiaryInfoElement").is_false()
 	for _i in range(9):
 		world.WorldEvents.RecordBestiaryKill("GreenSlime")
 	await _set_search(ui, "GreenSlime")
 	assert_str(stat_hp.text).override_failure_message(
 		"Stage 2 (10 kills = 50/5) should reveal stats").is_equal("50")
 	assert_str(kill_count.text).is_equal("10")
-	# Stage 2 reveals the drop lines with locked icons and no visible rates.
+	# Stage 2 reveals the drop lines with locked icons and no visible rates + flavor text.
+	assert_bool(bool(flavor_panel.visible)).override_failure_message(
+		"Stage 2 should show flavor text").is_true()
+	var common_slime := str(TranslationServer.translate("Game.CommonBestiaryFlavor.Slime"))
+	assert_bool(common_slime != "Game.CommonBestiaryFlavor.Slime").is_true()
+	assert_bool(flavor_text.text.contains(common_slime.substr(0, mini(6, common_slime.length())))).override_failure_message(
+		"Slime flavor reference {$CommonBestiaryFlavor.Slime} should expand: " + flavor_text.text).is_true()
+	assert_bool(not flavor_text.text.contains("{$")).is_true()
 	assert_bool(bool(drops_scroll.visible)).override_failure_message(
 		"Stage 2 should show drop rows").is_true()
 	assert_int(drop_list.get_child_count()).is_equal(2)

@@ -245,9 +245,12 @@ func run_checks():
 		return fail("Decorative flower was not removed by cutting.")
 
 	print("Platform hammer cycling, slopes, collision, raycast, and decorative plants passed!")
+	tool = null
 	if current_scene != null:
 		current_scene.queue_free()
 	await create_timer(0.2).timeout
+	preload("res://tests/gdunit/WorldCleanup.cs").new().Drain()
+	await process_frame
 	quit(0)
 
 func fail(reason: String):

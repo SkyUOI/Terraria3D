@@ -174,12 +174,12 @@ public partial class Player : CharacterBody3D, IDamageable
             _main?.Fishing?.CastOrReel(this, _camera3D, _main.FluidSystem);
             return;
         }
-        if (selected.ItemId is "GrapplingHook" or "QueenSlimeHook")
+        if (selected.ItemId is "GrapplingHook" or "QueenSlimeHook" or "AntiGravityHook")
         {
             FireGrapplingHook();
             return;
         }
-        if (selected.ItemId is "SlimySaddle" or "QueenSlimeMountSaddle" or "PirateShipMountItem" or "PirateMinecart")
+        if (selected.ItemId is "SlimySaddle" or "QueenSlimeMountSaddle" or "PirateShipMountItem" or "PirateMinecart" or "CosmicCarKey" or "BrainScrambler")
         {
             ToggleMount();
             return;
@@ -192,13 +192,17 @@ public partial class Player : CharacterBody3D, IDamageable
         float prefixSpeed = ItemPrefix.Get(selected.PrefixId)?.SpeedBonus ?? 0f;
         int baseDamage = Math.Max(1, Mathf.RoundToInt(type.Damage * prefixMult * (1f + Equipment.TotalDamageBonus)));
 
-        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar" or "RavenStaff" or "PirateStaff")
+        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar" or "RavenStaff" or "PirateStaff" or "XenoStaff")
         {
             if (selected.ItemId == "RavenStaff")
                 _useCooldown = Mathf.Max(_useCooldown, 0.45f);
             else if (selected.ItemId == "PirateStaff")
                 _useCooldown = Mathf.Max(_useCooldown, 36f / 60f);
-            SpawnPlayerMinion(selected.ItemId, ComputeSummonDamage(baseDamage));
+            else if (selected.ItemId == "XenoStaff")
+                _useCooldown = Mathf.Max(_useCooldown, 36f / 60f);
+            SpawnPlayerMinionCore(selected.ItemId, ComputeSummonDamage(baseDamage), selected.ItemId != "XenoStaff");
+            if (selected.ItemId == "XenoStaff")
+                SoundManager.Play("Item_44", -4f, 0.06f);
             return;
         }
         if (selected.ItemId is "MoonlordTurretStaff" or "RainbowCrystalStaff" or "HoundiusShootius")
@@ -273,6 +277,14 @@ public partial class Player : CharacterBody3D, IDamageable
                 "Cutlass" => 16f / 60f,
                 "CoinGun" => 8f / 60f,
                 "DeadCellsBarrelLauncher" => 40f / 60f,
+                // Martian drops: vanilla useTime / 60.
+                "LaserMachinegun" => 20f / 60f,
+                "ElectrosphereLauncher" => 12f / 60f,
+                "Xenopopper" => 21f / 60f,
+                "LaserDrill" => 6f / 60f,
+                "ChargedBlasterCannon" => 20f / 60f,
+                "InfluxWaver" => 20f / 60f,
+                "ArcSurge" => 6f / 60f,
                 // Moon event weapons: vanilla useTime / 60.
                 "CandyCornRifle" => 0.15f,
                 "JackOLanternLauncher" => 25f / 60f,
@@ -291,7 +303,7 @@ public partial class Player : CharacterBody3D, IDamageable
             };
             if (selected.ItemId == "ScytheWhip")
                 baseCooldown /= scytheWhipSpeed;
-            bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar" or "ChainGun" or "Razorpine" or "BlizzardStaff" or "ElfMelter";
+            bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar" or "ChainGun" or "Razorpine" or "BlizzardStaff" or "ElfMelter" or "LaserMachinegun" or "LaserDrill" or "ArcSurge";
             _useCooldown = Math.Max(rapidWeapon ? 0.08f : 0.12f,
                 baseCooldown / Math.Max(0.25f, 1f + prefixSpeed));
 
@@ -312,6 +324,18 @@ public partial class Player : CharacterBody3D, IDamageable
             if (selected.ItemId == "DeadCellsBarrelLauncher")
             {
                 if (TryFireBarrelLauncher(baseDamage)) SoundManager.Play("Item_14", -3f, 0.08f);
+                return;
+            }
+            // Martian drops: ElectrosphereLauncher consumes Rockets (Projectile 442 -> 443),
+            // Xenopopper consumes Bullets (4-5 Projectile 444 bubbles that burst into shots).
+            if (selected.ItemId == "ElectrosphereLauncher")
+            {
+                if (TryFireElectrosphereLauncher(baseDamage)) SoundManager.Play("Item_92", -4f, 0.06f);
+                return;
+            }
+            if (selected.ItemId == "Xenopopper")
+            {
+                if (TryFireXenopopper(baseDamage, type.CritBonus)) SoundManager.Play("Item_95", -4f, 0.06f);
                 return;
             }
             // Ranged guns: SDMG consumes bullet ammo, Celebration Mk2 fires explosive rockets,
@@ -395,6 +419,29 @@ public partial class Player : CharacterBody3D, IDamageable
                 return;
             }
 
+            // Martian magic weapons: Laser Machinegun (2 Projectile 440 bolts), Charged Blaster
+            // Cannon (Projectile 459 orb) and Arc Surge (instant Projectile 1122 lightning arcs).
+            if (selected.ItemId is "LaserMachinegun" or "ChargedBlasterCannon" or "ArcSurge")
+            {
+                bool fired = selected.ItemId switch
+                {
+                    "LaserMachinegun" => TryFireLaserMachinegun(baseDamage),
+                    "ChargedBlasterCannon" => TryFireChargedBlasterCannon(baseDamage),
+                    _ => TryFireArcSurge(baseDamage),
+                };
+                if (fired)
+                {
+                    string sound = selected.ItemId switch
+                    {
+                        "LaserMachinegun" => "Item_91",
+                        "ChargedBlasterCannon" => "Item_75",
+                        _ => "Item_15",
+                    };
+                    SoundManager.Play(sound, -4f, 0.06f);
+                }
+                return;
+            }
+
             // Magic Weapons: consume Mana and launch glowing 3D magic bolt!
             if (selected.ItemId != null && TryCastMagicWeapon(selected.ItemId, baseDamage))
             {
@@ -417,6 +464,9 @@ public partial class Player : CharacterBody3D, IDamageable
             // Legendary Beam Swords (Starfury / TerraBlade / Meowmere / StarWrath) also launch a bonus 3D energy projectile!
             if (selected.ItemId is "Starfury" or "TerraBlade" or "Meowmere" or "StarWrath")
                 FireSwordBeam(selected.ItemId, ComputeMeleeDamage(baseDamage));
+            // Influx Waver (2880): launches Projectile 451 that teleports between nearby foes.
+            if (selected.ItemId == "InfluxWaver")
+                FireInfluxWaverProjectile(baseDamage, type.CritBonus);
 
             // Melee: sphere cast in front of the camera
             bool hitEntity = false;
@@ -823,8 +873,12 @@ public partial class Player : CharacterBody3D, IDamageable
         if (!isAxe && !string.IsNullOrEmpty(toolId) && MiningSystem.GetHammerPower(toolId) > 0 &&
             TryHammerTargetedAltar(toolId))
             return true;
-        var hit = RaycastTerrain();
+        // Vanilla Laser Drill tileBoost 11 extends the reach of the 3D mining ray.
+        float reach = toolId == "LaserDrill" ? 47f : 36f;
+        var hit = RaycastTerrain(reach);
         if (hit == null) return false;
+        if (toolId == "LaserDrill")
+            SpawnLaserDrillBeam(_main!.Terrain.ToGlobal((Vector3)hit.Position + Vector3.One * 0.5f));
         if (!isAxe && !string.IsNullOrEmpty(toolId) && _main?.MiningSystem != null)
             return HitVoxelWithTool(hit.Position, toolId);
         return MineVoxelAt(hit.Position, isAxe);
@@ -1870,7 +1924,10 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public bool ToggleMount() => SpecialEquip != null && SpecialEquip.ToggleMount();
 
-    public SummonMinion? SpawnPlayerMinion(string staffId, int baseDamage)
+    public SummonMinion? SpawnPlayerMinion(string staffId, int baseDamage) =>
+        SpawnPlayerMinionCore(staffId, baseDamage, true);
+
+    private SummonMinion? SpawnPlayerMinionCore(string staffId, int baseDamage, bool playSound)
     {
         if (_main == null) return null;
         _activeMinions.RemoveAll(m => !GodotObject.IsInstanceValid(m));
@@ -1890,6 +1947,7 @@ public partial class Player : CharacterBody3D, IDamageable
             "Smolstar" => "EnchantedDagger",
             "RavenStaff" => "Raven",
             "PirateStaff" => "Pirate",
+            "XenoStaff" => "Xeno",
             _ => "BabySlime",
         };
         var minion = new SummonMinion
@@ -1903,7 +1961,8 @@ public partial class Player : CharacterBody3D, IDamageable
         };
         _main.AddChild(minion);
         _activeMinions.Add(minion);
-        SoundManager.PlayMagic();
+        if (playSound)
+            SoundManager.PlayMagic();
         return minion;
     }
 
@@ -3755,8 +3814,22 @@ public partial class Player : CharacterBody3D, IDamageable
         Vector3 velocity = Velocity;
         bool onFloor = IsOnFloor();
         bool shipMount = SpecialEquip?.IsFlyingMount == true;
+        bool ufoMount = SpecialEquip?.IsUfoMount == true;
 
-        if (shipMount)
+        if (ufoMount)
+        {
+            // Cosmic Car Key (vanilla MountID.UFO = 7): infinite hover flight (Mount.cs
+            // DoesHoverIgnoresFatigue), no fall damage and no extra double jumps.
+            _wasAirborne = false;
+            _canDoubleJump = false;
+            _fallStartY = GlobalPosition.Y;
+            bool jumpHeld = !_mainGameUi.BlocksMovement && Input.IsActionPressed("jump");
+            if (jumpHeld)
+                velocity.Y = Mathf.MoveToward(velocity.Y, 6f, 36f * dt);
+            else
+                velocity.Y = Mathf.MoveToward(velocity.Y, 0f, 30f * dt);
+        }
+        else if (shipMount)
         {
             // The Black Spot (vanilla mount 44): hover/flight mount with 320-tick flight
             // budget, no fall damage and no extra double jumps while mounted.
@@ -3840,8 +3913,9 @@ public partial class Player : CharacterBody3D, IDamageable
             _ => 1.0f,
         };
         bool minecartMount = SpecialEquip?.IsMinecartMount == true;
+        bool scutlixMount = SpecialEquip?.IsScutlixMount == true;
         float speed = EffectiveSpeed * fluidSpeedMult *
-            (shipMount ? 1.25f : minecartMount ? 1.55f : 1f);
+            (shipMount ? 1.25f : minecartMount ? 1.55f : scutlixMount ? 1.55f : 1f);
         if (direction != Vector3.Zero)
         {
             velocity.X = direction.X * speed;

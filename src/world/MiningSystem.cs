@@ -37,6 +37,7 @@ public partial class MiningSystem : Node3D
         "AdamantitePickaxe" => 180,
         "TitaniumPickaxe" => 190,
         "Picksaw" => 210,
+        "LaserDrill" => 230,
         _ => 0,
     };
 

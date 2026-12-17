@@ -15,9 +15,11 @@ public partial class SummonMinion : Node3D
     public int BaseDamage { get; set; } = 12;
     public int SlotIndex { get; set; }
     public string ActiveSpriteName { get; private set; } = string.Empty;
+    public int XenoShotCount { get; private set; }
 
     private float _attackCooldown;
     private float _orbitClock;
+    private float _xenoFireCooldown;
 
     public override void _Ready()
     {
@@ -112,6 +114,32 @@ public partial class SummonMinion : Node3D
                 return;
             }
         }
+        if (MinionKind == "Xeno")
+        {
+            // Vanilla Xeno Staff (item 2749) summons Projectile 423 (38x128 sheet, 4 frames of
+            // 38x32) which fires Projectile 433 lasers at nearby enemies every 45 ticks.
+            var frames = Hd2dSprite.GetOrBuildSheet("Projectile_423", 4);
+            if (frames.Length > 0)
+            {
+                ActiveSpriteName = "Projectile_423";
+                AddChild(new Hd2dSprite
+                {
+                    Name = "XenoMinionSprite",
+                    SpriteName = "Projectile_423",
+                    TotalFrames = 4,
+                    SheetColumns = 1,
+                    SheetRows = 4,
+                    IdleFrame = 0,
+                    WalkStartFrame = 0,
+                    WalkFrameCount = 4,
+                    AnimationFps = 10f,
+                    PixelWorldSize = 0.04f,
+                    BottomOffsetY = -frames[0].Height * 0.04f * 0.5f,
+                    AlwaysAnimate = true,
+                });
+                return;
+            }
+        }
         if (MinionKind == "Pirate")
         {
             // Vanilla Pirate Staff (item 2584) spawns one of Projectile 393/394/395, each a
@@ -175,6 +203,12 @@ public partial class SummonMinion : Node3D
         float dt = (float)delta;
         _orbitClock += dt;
         if (_attackCooldown > 0f) _attackCooldown -= dt;
+
+        if (MinionKind == "Xeno")
+        {
+            UpdateXenoMinion(dt);
+            return;
+        }
 
         Entity? target = FindNearestHostile(16f);
         if (target != null)
@@ -241,6 +275,49 @@ public partial class SummonMinion : Node3D
             Vector3 desired = OwnerPlayer.GlobalPosition + new Vector3(Mathf.Cos(angle) * 1.6f, 1.0f + Mathf.Sin(_orbitClock * 3f) * 0.22f, Mathf.Sin(angle) * 1.6f);
             GlobalPosition = GlobalPosition.Lerp(desired, dt * 6f);
         }
+    }
+
+    private void UpdateXenoMinion(float dt)
+    {
+        if (_xenoFireCooldown > 0f) _xenoFireCooldown -= dt;
+        float angle = _orbitClock * 1.5f + SlotIndex * 2.1f;
+        Vector3 desired = OwnerPlayer.GlobalPosition + new Vector3(
+            Mathf.Cos(angle) * 2.3f,
+            1.85f + Mathf.Sin(_orbitClock * 3f) * 0.22f,
+            Mathf.Sin(angle) * 2.3f);
+        GlobalPosition = GlobalPosition.Lerp(desired, dt * 5f);
+
+        Entity? target = FindNearestHostile(16f);
+        if (target == null || _xenoFireCooldown > 0f) return;
+        if (GetTree()?.CurrentScene is not Main main) return;
+        _xenoFireCooldown = 45f / 60f; // vanilla AI_062 type 423: num46 = 45 ticks
+        Vector3 origin = GlobalPosition;
+        Vector3 dir = target.GlobalPosition + Vector3.Up * 0.7f - origin;
+        if (dir.LengthSquared() < 0.001f) dir = Vector3.Forward;
+        dir = dir.Normalized();
+        int bonus = 0;
+        if (target.HasMeta("whip_tagged"))
+            bonus = target.HasMeta("whip_tag_bonus") ? target.GetMeta("whip_tag_bonus").AsInt32() : 6;
+        var shot = new MagicProjectile
+        {
+            Name = "XenoMinionLaser",
+            OwnerPlayer = OwnerPlayer,
+            Position = origin,
+            Velocity = dir * 7.5f, // vanilla Projectile 433 speed 4 px/tick
+            Damage = BaseDamage + bonus,
+            PierceRemaining = 1,
+            BoltColor = new Color(0.62f, 1f, 0.46f),
+            Kind = DamageType.Summon,
+            SpriteName = "Projectile_433",
+            SpriteFrames = 1,
+            SpritePixelWorldSize = 0.05f,
+            SpriteFps = 8f,
+            LifeSeconds = 3.0f,
+            CollisionRadius = 0.45f,
+        };
+        main.AddChild(shot);
+        shot.GlobalPosition = origin;
+        XenoShotCount++;
     }
 
     private Entity? FindNearestHostile(float maxRange)

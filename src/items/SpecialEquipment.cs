@@ -20,14 +20,23 @@ public partial class SpecialEquipmentController : Node3D
     // Grappling Hook state
     public bool IsGrappling { get; private set; }
     public Vector3 GrappleAnchor { get; private set; }
+    public string ActiveHookKind { get; private set; } = "Standard";
+    public bool AntiGravityHookActive => IsGrappling && ActiveHookKind == "AntiGravity";
+    public bool AntiGravityHookTipVisible => _antiGravityHookTipSprite != null && _antiGravityHookTipSprite.Visible;
+    public string AntiGravityHookTipSpriteName => _antiGravityHookTipSprite?.SpriteName ?? string.Empty;
     private MeshInstance3D _hookChainMesh = null!;
     private MeshInstance3D _hookTipMesh = null!;
+    private Hd2dSprite? _antiGravityHookTipSprite;
 
     // Mount state
     public const float PirateShipFlightMaxTicks = 320f;
+    public const float UfoSpeedMultiplier = 1.25f;
+    public const float ScutlixSpeedMultiplier = 1.55f;
     public bool IsMounted { get; private set; }
     public string ActiveMountKind { get; private set; } = "Slime";
-    public bool IsFlyingMount => IsMounted && ActiveMountKind == "PirateShip";
+    public bool IsFlyingMount => IsMounted && (ActiveMountKind == "PirateShip" || ActiveMountKind == "UFO");
+    public bool IsUfoMount => IsMounted && ActiveMountKind == "UFO";
+    public bool IsScutlixMount => IsMounted && ActiveMountKind == "Scutlix";
     public float PirateShipFlightTicks { get; private set; } = PirateShipFlightMaxTicks;
     public bool PirateShipThrusting { get; private set; }
     public bool PirateShipMountVisible => _pirateShipMountSprite != null && _pirateShipMountSprite.Visible;
@@ -38,9 +47,17 @@ public partial class SpecialEquipmentController : Node3D
     public bool PirateMinecartMountVisible => _pirateMinecartSprite != null && _pirateMinecartSprite.Visible;
     public string PirateMinecartMountSpriteName => _pirateMinecartSprite?.SpriteName ?? string.Empty;
     public int PirateMinecartMountFrameCount => _pirateMinecartSprite?.TotalFrames ?? 0;
+    public bool UfoMountVisible => _ufoMountSprite != null && _ufoMountSprite.Visible;
+    public string UfoMountSpriteName => _ufoMountSprite?.SpriteName ?? string.Empty;
+    public int UfoMountFrameCount => _ufoMountSprite?.TotalFrames ?? 0;
+    public bool ScutlixMountVisible => _scutlixMountSprite != null && _scutlixMountSprite.Visible;
+    public string ScutlixMountSpriteName => _scutlixMountSprite?.SpriteName ?? string.Empty;
+    public int ScutlixMountFrameCount => _scutlixMountSprite?.TotalFrames ?? 0;
     private MeshInstance3D _slimeMountMesh = null!;
     private Hd2dSprite? _pirateShipMountSprite;
     private Hd2dSprite? _pirateMinecartSprite;
+    private Hd2dSprite? _ufoMountSprite;
+    private Hd2dSprite? _scutlixMountSprite;
 
     // Light Pet state
     private Node3D _lightPetNode = null!;
@@ -71,6 +88,22 @@ public partial class SpecialEquipmentController : Node3D
         };
         AddChild(_hookChainMesh);
         AddChild(_hookTipMesh);
+        // Anti-Gravity Hook (item 2800) authentic Projectile_446 claw at the latch point.
+        _antiGravityHookTipSprite = new Hd2dSprite
+        {
+            Name = "AntiGravityHookTipSprite",
+            SpriteName = "Projectile_446",
+            TotalFrames = 1,
+            SheetColumns = 1,
+            SheetRows = 1,
+            IdleFrame = 0,
+            WalkFrameCount = 0,
+            PixelWorldSize = 0.032f,
+            BottomOffsetY = -26f * 0.032f * 0.5f,
+            AlwaysAnimate = false,
+            Visible = false,
+        };
+        AddChild(_antiGravityHookTipSprite);
 
         // 2. Slime Mount visual
         _slimeMountMesh = new MeshInstance3D
@@ -127,6 +160,54 @@ public partial class SpecialEquipmentController : Node3D
         };
         AddChild(_pirateMinecartSprite);
 
+        // Cosmic Car Key (MountID.UFO = 7): vanilla Mount_UFO 78x368 sheet, 8 frames
+        // (78x46 per frame, 4-tick frame delay -> 15 fps), infinite hover flight.
+        _ufoMountSprite = new Hd2dSprite
+        {
+            Name = "UfoMount",
+            SpriteName = "Mount_UFO",
+            TotalFrames = 8,
+            SheetColumns = 1,
+            SheetRows = 8,
+            IdleFrame = 0,
+            WalkStartFrame = 0,
+            WalkFrameCount = 8,
+            AnimationFps = 15f,
+            PixelWorldSize = 0.032f,
+            BottomOffsetY = -46f * 0.032f * 0.5f,
+            AlwaysAnimate = true,
+            Visible = false,
+        };
+        _ufoMountSprite.AddChild(new OmniLight3D
+        {
+            Name = "UfoMountLight",
+            LightColor = new Color(0.58f, 0.86f, 1f),
+            LightEnergy = 1.4f,
+            OmniRange = 6.5f,
+            ShadowEnabled = false,
+        });
+        AddChild(_ufoMountSprite);
+
+        // Brain Scrambler (MountID.Scutlix = 9): vanilla Mount_Scutlix 90x648 sheet, 12
+        // frames (90x54 per frame); frames 0-5 form the running cycle.
+        _scutlixMountSprite = new Hd2dSprite
+        {
+            Name = "ScutlixMount",
+            SpriteName = "Mount_Scutlix",
+            TotalFrames = 12,
+            SheetColumns = 1,
+            SheetRows = 12,
+            IdleFrame = 0,
+            WalkStartFrame = 0,
+            WalkFrameCount = 6,
+            AnimationFps = 8f,
+            PixelWorldSize = 0.032f,
+            BottomOffsetY = -54f * 0.032f * 0.5f,
+            AlwaysAnimate = true,
+            Visible = false,
+        };
+        AddChild(_scutlixMountSprite);
+
         // 3. Shadow Orb Light Pet
         _lightPetNode = new Node3D { Name = "ShadowOrbPet", Visible = false };
         _lightPetNode.AddChild(new MeshInstance3D
@@ -177,10 +258,13 @@ public partial class SpecialEquipmentController : Node3D
         if (Player == null || camera == null) return false;
         bool hasHook = HasItemOrEquip(Player.Equipment.Hook, "GrapplingHook") ||
             HasItemOrEquip(Player.Equipment.Hook, "QueenSlimeHook") ||
-            selectedItemId is "GrapplingHook" or "QueenSlimeHook";
+            HasItemOrEquip(Player.Equipment.Hook, "AntiGravityHook") ||
+            selectedItemId is "GrapplingHook" or "QueenSlimeHook" or "AntiGravityHook";
         if (!hasHook) return false;
         bool dissonance = selectedItemId == "QueenSlimeHook" ||
             (selectedItemId == null && Player.Equipment.Hook.ItemId == "QueenSlimeHook");
+        bool antiGravity = selectedItemId == "AntiGravityHook" ||
+            (selectedItemId == null && Player.Equipment.Hook.ItemId == "AntiGravityHook");
 
         Vector3 origin = camera.GlobalPosition;
         Vector3 dir = -camera.GlobalBasis.Z.Normalized();
@@ -193,7 +277,8 @@ public partial class SpecialEquipmentController : Node3D
             {
                 Vector3 localOrigin = terrain.ToLocal(origin);
                 Vector3 localDir = (terrain.ToLocal(origin + dir) - localOrigin).Normalized();
-                var hit = tool.Raycast(localOrigin, localDir, 36f); // 18m = 36 blocks
+                // Vanilla shootSpeed 14 (item 2800) reaches farther than the standard hook.
+                var hit = tool.Raycast(localOrigin, localDir, antiGravity ? 44f : 36f);
                 if (hit != null)
                     hitPoint = terrain.ToGlobal((Vector3)hit.Position + Vector3.One * 0.5f);
             }
@@ -207,26 +292,38 @@ public partial class SpecialEquipmentController : Node3D
             Player.GlobalPosition = hitPoint.Value + Vector3.Up * 1.15f;
             Player.Velocity = Vector3.Zero;
             IsGrappling = false;
+            ActiveHookKind = "QueenSlime";
             _hookChainMesh.Visible = false;
             _hookTipMesh.Visible = false;
+            if (_antiGravityHookTipSprite != null) _antiGravityHookTipSprite.Visible = false;
             SoundManager.PlayMagic();
             return true;
         }
 
         IsGrappling = true;
+        ActiveHookKind = antiGravity ? "AntiGravity" : "Standard";
         GrappleAnchor = hitPoint.Value;
         _hookChainMesh.Visible = true;
-        _hookTipMesh.Visible = true;
+        bool spriteTip = antiGravity;
+        _hookTipMesh.Visible = !spriteTip;
         _hookTipMesh.GlobalPosition = GrappleAnchor;
-        SoundManager.Play("Tink_0", -4f);
+        if (_antiGravityHookTipSprite != null)
+        {
+            _antiGravityHookTipSprite.Visible = spriteTip;
+            if (spriteTip)
+                _antiGravityHookTipSprite.GlobalPosition = GrappleAnchor;
+        }
+        SoundManager.Play(antiGravity ? "Item_1" : "Tink_0", -4f);
         return true;
     }
 
     public void ReleaseHook()
     {
         IsGrappling = false;
+        ActiveHookKind = "Standard";
         _hookChainMesh.Visible = false;
         _hookTipMesh.Visible = false;
+        if (_antiGravityHookTipSprite != null) _antiGravityHookTipSprite.Visible = false;
     }
 
     public bool ToggleMount()
@@ -248,7 +345,13 @@ public partial class SpecialEquipmentController : Node3D
         if (kind == "PirateShip")
             PirateShipFlightTicks = PirateShipFlightMaxTicks;
         ApplyMountVisuals();
-        SoundManager.Play("Double_Jump", -4f);
+        string mountSound = kind switch
+        {
+            "UFO" => "Item_25",
+            "Scutlix" => "Item_90",
+            _ => "Double_Jump",
+        };
+        SoundManager.Play(mountSound, -4f, 0.06f);
         return true;
     }
 
@@ -266,6 +369,12 @@ public partial class SpecialEquipmentController : Node3D
         if (minecartSlotId == "PirateMinecart" || selectedId == "PirateMinecart" ||
             Player.Equipment.HasAccessory("PirateMinecart"))
             return "PirateMinecart";
+        if (mountSlotId == "CosmicCarKey" || selectedId == "CosmicCarKey" ||
+            Player.Equipment.HasAccessory("CosmicCarKey"))
+            return "UFO";
+        if (mountSlotId == "BrainScrambler" || selectedId == "BrainScrambler" ||
+            Player.Equipment.HasAccessory("BrainScrambler"))
+            return "Scutlix";
         if (mountSlotId == "QueenSlimeMountSaddle" || selectedId == "QueenSlimeMountSaddle")
             return "Pillion";
         if (mountSlotId == "SlimySaddle" || selectedId == "SlimySaddle")
@@ -274,6 +383,10 @@ public partial class SpecialEquipmentController : Node3D
             return "PirateShip";
         if (Player.Inventory.HasItem("PirateMinecart", 1))
             return "PirateMinecart";
+        if (Player.Inventory.HasItem("CosmicCarKey", 1))
+            return "UFO";
+        if (Player.Inventory.HasItem("BrainScrambler", 1))
+            return "Scutlix";
         if (Player.Inventory.HasItem("QueenSlimeMountSaddle", 1))
             return "Pillion";
         if (Player.Inventory.HasItem("SlimySaddle", 1))
@@ -285,13 +398,15 @@ public partial class SpecialEquipmentController : Node3D
     {
         bool pirate = IsMounted && ActiveMountKind == "PirateShip";
         bool minecart = IsMounted && ActiveMountKind == "PirateMinecart";
+        bool ufo = IsMounted && ActiveMountKind == "UFO";
+        bool scutlix = IsMounted && ActiveMountKind == "Scutlix";
         if (_slimeMountMesh.MaterialOverride is StandardMaterial3D material)
         {
             material.AlbedoColor = ActiveMountKind == "Pillion"
                 ? new Color(0.88f, 0.58f, 0.97f, 0.78f)
                 : new Color(0.18f, 0.58f, 0.98f, 0.76f);
         }
-        _slimeMountMesh.Visible = IsMounted && !pirate && !minecart;
+        _slimeMountMesh.Visible = IsMounted && !pirate && !minecart && !ufo && !scutlix;
         if (_pirateShipMountSprite != null)
         {
             _pirateShipMountSprite.Visible = pirate;
@@ -303,6 +418,18 @@ public partial class SpecialEquipmentController : Node3D
             _pirateMinecartSprite.Visible = minecart;
             if (minecart && Player != null && GodotObject.IsInstanceValid(Player))
                 _pirateMinecartSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.42f;
+        }
+        if (_ufoMountSprite != null)
+        {
+            _ufoMountSprite.Visible = ufo;
+            if (ufo && Player != null && GodotObject.IsInstanceValid(Player))
+                _ufoMountSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.55f;
+        }
+        if (_scutlixMountSprite != null)
+        {
+            _scutlixMountSprite.Visible = scutlix;
+            if (scutlix && Player != null && GodotObject.IsInstanceValid(Player))
+                _scutlixMountSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.62f;
         }
     }
 
@@ -366,6 +493,16 @@ public partial class SpecialEquipmentController : Node3D
             {
                 if (_pirateMinecartSprite != null)
                     _pirateMinecartSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.42f;
+            }
+            else if (ActiveMountKind == "UFO")
+            {
+                if (_ufoMountSprite != null)
+                    _ufoMountSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.55f;
+            }
+            else if (ActiveMountKind == "Scutlix")
+            {
+                if (_scutlixMountSprite != null)
+                    _scutlixMountSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.62f;
             }
             else if (_slimeMountMesh != null)
             {

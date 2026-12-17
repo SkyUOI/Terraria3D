@@ -15,6 +15,23 @@ public static class ItemIcons
         ["MeteoriteBar"] = "Item_117",
     };
 
-    public static Texture2D? Icon(string id) =>
-        Extra.TryGetValue(id, out string? sprite) ? LocalAssets.Image(sprite) : ItemArt.Icon(id);
+    private static Texture2D? _fallenStarIcon;
+
+    public static Texture2D? Icon(string id)
+    {
+        // Vanilla Item_75 is an 8-frame vertical sheet (22x208); UI slots show frame 0.
+        if (id == "FallenStar")
+            return _fallenStarIcon ??= CropVerticalFrame("Item_75", 0, 8);
+        return Extra.TryGetValue(id, out string? sprite) ? LocalAssets.Image(sprite) : ItemArt.Icon(id);
+    }
+
+    private static Texture2D? CropVerticalFrame(string sprite, int frame, int frames)
+    {
+        var sheet = LocalAssets.Image(sprite)?.GetImage();
+        if (sheet == null || sheet.IsEmpty() || frames <= 0) return null;
+        int height = sheet.GetHeight() / frames;
+        if (height <= 0) return null;
+        var crop = sheet.GetRegion(new Rect2I(0, frame * height, sheet.GetWidth(), height));
+        return ImageTexture.CreateFromImage(crop);
+    }
 }

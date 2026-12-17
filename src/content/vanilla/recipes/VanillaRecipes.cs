@@ -22,6 +22,7 @@ internal static class VanillaRecipes
         new("StoneWall", 4, [("StoneBlock", 1)], "WorkBench"),
         new("WoodPlatform", 2, [("Wood", 1)]),
         new("LesserHealingPotion", 1, [("Gel", 2), ("StoneBlock", 1)]),
+        new("ManaCrystal", 1, [("FallenStar", 5)]),
 
         // Magic Weapons & Progression Swords
         new("WandOfSparking", 1, [("Wood", 6), ("Torch", 3)], "WorkBench"),

@@ -181,6 +181,7 @@ public partial class WorldEventManager : Node3D
         BuildWeatherAtmosphere();
         BuildLanternNight();
         BuildMeteorShower();
+        BuildFallenStars();
     }
 
     public void SetRain(bool active)
@@ -1831,7 +1832,10 @@ public partial class WorldEventManager : Node3D
             TryStartNaturalParty();
         double minutesNow = Cycle.Minutes;
         if (night && !_wasNight)
+        {
             TryScheduleMeteor();
+            SetupFallenStarNight();
+        }
         if (MeteorSpawnPending && night && _lastCycleMinutes >= 1380.0 &&
             minutesNow <= 60.0 && minutesNow < _lastCycleMinutes)
         {
@@ -1895,6 +1899,7 @@ public partial class WorldEventManager : Node3D
         TickEclipse(dt);
         TickParty();
         TickMeteorShower(dt);
+        TickFallenStars(dt);
         UpdateWeatherVisuals(dt);
         TickLanternNight(dt);
 

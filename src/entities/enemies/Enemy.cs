@@ -30,6 +30,8 @@ public partial class Enemy : Entity
             "GoblinThief" => ("NPC_27", 16),
             "GoblinWarrior" => ("NPC_28", 16),
             "GoblinArcher" => ("NPC_111", 21),
+            "GoblinSorcerer" => ("NPC_29", 3),
+            "GoblinSummoner" => ("NPC_471", 20),
             "GoblinScout" => ("NPC_73", 16),
             _ => ("NPC_26", 16),
         };

@@ -902,7 +902,8 @@ public partial class SpawnManager : Node3D
         }
         string snake = typeId.ToSnakeCase();
         string path = $"res://src/entities/enemies/{snake}.tscn";
-        if (typeId is "GoblinPeon" or "GoblinThief" or "GoblinWarrior" or "GoblinArcher" or "GoblinScout")
+        if (typeId is "GoblinPeon" or "GoblinThief" or "GoblinWarrior" or "GoblinArcher" or
+            "GoblinSorcerer" or "GoblinSummoner" or "GoblinScout")
             path = "res://src/entities/enemies/goblin.tscn";
         if (!ResourceLoader.Exists(path))
         {

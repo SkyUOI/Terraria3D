@@ -23,6 +23,9 @@ public partial class WorldEventManager : Node3D
     public bool IsSlimeRain { get; private set; }
     public string ActiveInvasion { get; private set; } = string.Empty;
     public int InvasionProgress { get; private set; }
+    public int InvasionSize { get; private set; }
+    public int InvasionSizeStart { get; private set; }
+    public int InvasionKills => Math.Max(0, InvasionSizeStart - InvasionSize);
     public int SlimeRainKills { get; private set; }
     public float SlimeRainTimeLeft => _slimeRainTimeLeft;
     public float SlimeRainCooldown => _slimeRainCooldown;
@@ -619,9 +622,20 @@ public partial class WorldEventManager : Node3D
         if (invasionId == "OldOnesArmy" && MoonEventActive) return;
         ActiveInvasion = invasionId;
         InvasionProgress = 0;
+        InvasionSize = 0;
+        InvasionSizeStart = 0;
         InvasionEnemiesSpawned = 0;
         LastInvasionLost = false;
         _invasionSpawnTimer = 0f;
+        if (invasionId == "GoblinArmy")
+        {
+            // Main.StartInvasion(1): invasionSize = 80 + 40 * active players.
+            // The project has one local player; keep at least one participant
+            // so the event stays usable before reaching 200 max life (3D mapping).
+            int players = 1;
+            InvasionSizeStart = 80 + 40 * players;
+            InvasionSize = InvasionSizeStart;
+        }
         if (invasionId == "OldOnesArmy")
         {
             OldOnesArmyTier = ComputeOldOnesArmyTier();
@@ -659,7 +673,25 @@ public partial class WorldEventManager : Node3D
     public void AdvanceInvasion(int percent)
     {
         if (string.IsNullOrEmpty(ActiveInvasion)) return;
-        InvasionProgress = Math.Min(100, InvasionProgress + percent);
+        if (ActiveInvasion == "GoblinArmy" && InvasionSizeStart > 0)
+        {
+            if (percent >= 100)
+            {
+                InvasionSize = 0;
+            }
+            else if (percent > 0)
+            {
+                int reduce = (int)Math.Ceiling(InvasionSizeStart * Math.Clamp(percent, 0, 100) / 100.0);
+                InvasionSize = Math.Max(0, InvasionSize - reduce);
+            }
+            InvasionProgress = InvasionSize <= 0
+                ? 100
+                : Math.Min(100, (int)Math.Round(100.0 * (InvasionSizeStart - InvasionSize) / InvasionSizeStart));
+        }
+        else
+        {
+            InvasionProgress = Math.Min(100, InvasionProgress + percent);
+        }
         if (InvasionProgress >= 100)
         {
             string finished = ActiveInvasion;
@@ -1382,6 +1414,41 @@ public partial class WorldEventManager : Node3D
                 projectile.QueueFree();
     }
 
+    public int GoblinInvasionKillWeight(string typeId) => typeId switch
+    {
+        "GoblinSummoner" => 10,
+        "GoblinPeon" or "GoblinThief" or "GoblinWarrior" or "GoblinArcher" or "GoblinSorcerer" => 1,
+        _ => 0,
+    };
+
+    /// <summary>NPC.cs invaders spawn branch for invasionType 1 (Goblin Army).</summary>
+    public string SelectGoblinInvasionSpawn(bool hardmode, int summonerRoll, int sorcererRoll,
+        int peonRoll, int archerRoll, int thiefRoll)
+    {
+        if (hardmode && summonerRoll % 30 == 0) return "GoblinSummoner";
+        if (sorcererRoll % 9 == 0) return "GoblinSorcerer";
+        if (peonRoll % 5 == 0) return "GoblinPeon";
+        if (archerRoll % 3 == 0) return "GoblinArcher";
+        if (thiefRoll % 3 == 0) return "GoblinThief";
+        return "GoblinWarrior";
+    }
+
+    public string PickGoblinInvasionType(bool hardmode) =>
+        SelectGoblinInvasionSpawn(hardmode,
+            GD.RandRange(0, 29), GD.RandRange(0, 8), GD.RandRange(0, 4),
+            GD.RandRange(0, 2), GD.RandRange(0, 2));
+
+    private void AdvanceGoblinInvasionKills(int weight)
+    {
+        if (ActiveInvasion != "GoblinArmy" || InvasionSizeStart <= 0 || weight <= 0) return;
+        InvasionSize = Math.Max(0, InvasionSize - weight);
+        InvasionProgress = InvasionSize <= 0
+            ? 100
+            : Math.Min(100, (int)Math.Round(100.0 * (InvasionSizeStart - InvasionSize) / InvasionSizeStart));
+        if (InvasionProgress >= 100)
+            AdvanceInvasion(100);
+    }
+
     /// <summary>Hook from real enemy deaths: advances Slime Rain and Goblin Army progress.</summary>
     public void RecordEnemyKill(string typeId)
     {
@@ -1392,8 +1459,8 @@ public partial class WorldEventManager : Node3D
         if (IsSlimeRain && typeId.Contains("Slime", StringComparison.OrdinalIgnoreCase) &&
             !typeId.StartsWith("KingSlime", StringComparison.OrdinalIgnoreCase))
             RecordSlimeRainKill();
-        if (!string.IsNullOrEmpty(ActiveInvasion) && typeId.StartsWith("Goblin", StringComparison.OrdinalIgnoreCase))
-            AdvanceInvasion(10);
+        if (ActiveInvasion == "GoblinArmy")
+            AdvanceGoblinInvasionKills(GoblinInvasionKillWeight(typeId));
     }
 
     /// <summary>GDScript/test bridge for WorldPersistence.RecordBestiaryKill (main menu API).</summary>
@@ -1468,8 +1535,8 @@ public partial class WorldEventManager : Node3D
         _invasionSpawnTimer -= dt;
         if (_invasionSpawnTimer > 0f) return;
         _invasionSpawnTimer = 1.8f;
-        string[] types = ["GoblinPeon", "GoblinThief", "GoblinWarrior", "GoblinArcher"];
-        string typeId = types[GD.RandRange(0, types.Length - 1)];
+        bool hardmode = MainScene?.Persistence?.IsHardmode == true;
+        string typeId = PickGoblinInvasionType(hardmode);
         float angle = (float)GD.RandRange(0, Mathf.Tau);
         float dist = (float)GD.RandRange(7f, 12f);
         Vector3 pos = player.GlobalPosition + new Vector3(Mathf.Cos(angle) * dist, 1.0f, Mathf.Sin(angle) * dist);

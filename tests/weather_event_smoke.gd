@@ -100,7 +100,7 @@ func run_checks():
 				break
 	if goblin == null:
 		return fail("Goblin invasion did not spawn any goblin enemy.")
-	var expected_sprites := {"GoblinPeon": "NPC_26", "GoblinThief": "NPC_27", "GoblinWarrior": "NPC_28", "GoblinArcher": "NPC_111"}
+	var expected_sprites := {"GoblinPeon": "NPC_26", "GoblinThief": "NPC_27", "GoblinWarrior": "NPC_28", "GoblinArcher": "NPC_111", "GoblinSorcerer": "NPC_29", "GoblinSummoner": "NPC_471"}
 	var sprite_name: String = goblin.get_node("Hd2dSprite").SpriteName
 	if sprite_name != expected_sprites.get(goblin.TypeId, ""):
 		return fail("Unexpected goblin sprite %s for %s." % [sprite_name, goblin.TypeId])

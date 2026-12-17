@@ -346,6 +346,8 @@ public partial class MainGameUi
                 "GoblinThief" => Frame("NPC_27", 1, 16, 0),
                 "GoblinWarrior" => Frame("NPC_28", 1, 16, 0),
                 "GoblinArcher" => Frame("NPC_111", 1, 21, 0),
+                "GoblinSorcerer" => Frame("NPC_29", 1, 3, 0),
+                "GoblinSummoner" => Frame("NPC_471", 1, 20, 0),
                 "GreenSlime" or "BlueSlime" => Frame("NPC_1", 1, 2, 0),
                 "DemonEye" => Frame("NPC_2", 1, 2, 0),
                 "EaterOfSouls" => Frame("NPC_6", 1, 2, 0),

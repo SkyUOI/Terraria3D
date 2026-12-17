@@ -298,7 +298,8 @@ public partial class MainGameUi
         bool moon = _hudEvents != null && _hudEvents.MoonEventActive;
         bool martian = _hudEvents != null && _hudEvents.ActiveInvasion == "MartianMadness";
         bool pirate = _hudEvents != null && _hudEvents.ActiveInvasion == "PirateInvasion";
-        bool show = _hudEvents != null && (_hudEvents.ActiveInvasion == "OldOnesArmy" || moon || martian || pirate);
+        bool goblin = _hudEvents != null && _hudEvents.ActiveInvasion == "GoblinArmy";
+        bool show = _hudEvents != null && (_hudEvents.ActiveInvasion == "OldOnesArmy" || moon || martian || pirate || goblin);
         _invasionHudAlpha = Mathf.MoveToward(_invasionHudAlpha, show ? 1f : 0f, Mathf.Max(dt * 4f, 0.08f));
         if (_invasionHudAlpha <= 0.01f)
         {
@@ -325,18 +326,23 @@ public partial class MainGameUi
                 : Mathf.Clamp((float)_hudEvents.MoonEventWaveKills / required, 0f, 1f);
             waveText = string.Format(Tr("Main.Game.WaveMessage"), wave, $"{(int)(fraction * 100f)}%");
         }
-        else if (martian || pirate)
+        else if (martian || pirate || goblin)
         {
-            // Vanilla invasion progress icons: Martians icon 7 (Extra_10, Lang.inter[85],
+            // Vanilla invasion progress icons: Goblin Army icon 4 (Extra_9, Lang.inter[88],
+            // color 94,72,131 * 0.5), Martians icon 7 (Extra_10, Lang.inter[85],
             // color 165,160,155 * 0.5) and Pirates icon 6 (Extra_11, Lang.inter[86],
             // color 148,122,72 * 0.5), progressWave 0 so the bar reads "Cleared X%".
-            title = Tr(pirate ? "Game.Bestiary_Invasions.Pirates" : "Game.Bestiary_Invasions.Martian");
+            title = goblin
+                ? Tr("Legacy.LegacyInterface.88")
+                : Tr(pirate ? "Game.Bestiary_Invasions.Pirates" : "Game.Bestiary_Invasions.Martian");
             fraction = Mathf.Clamp(_hudEvents.InvasionProgress / 100f, 0f, 1f);
             waveText = string.Format(Tr("Main.Game.WaveCleared"), $"{(int)(fraction * 100f)}%");
-            iconName = pirate ? "Extra_11" : "Extra_10";
-            titleTint = pirate
-                ? new Color(148f / 255f * 0.5f + 0.12f, 122f / 255f * 0.5f + 0.08f, 72f / 255f * 0.5f + 0.06f, 0.92f)
-                : new Color(165f / 255f * 0.5f + 0.12f, 160f / 255f * 0.5f + 0.08f, 155f / 255f * 0.5f + 0.06f, 0.92f);
+            iconName = goblin ? "Extra_9" : pirate ? "Extra_11" : "Extra_10";
+            titleTint = goblin
+                ? new Color(94f / 255f * 0.5f + 0.12f, 72f / 255f * 0.5f + 0.08f, 131f / 255f * 0.5f + 0.06f, 0.92f)
+                : pirate
+                    ? new Color(148f / 255f * 0.5f + 0.12f, 122f / 255f * 0.5f + 0.08f, 72f / 255f * 0.5f + 0.06f, 0.92f)
+                    : new Color(165f / 255f * 0.5f + 0.12f, 160f / 255f * 0.5f + 0.08f, 155f / 255f * 0.5f + 0.06f, 0.92f);
         }
         else
         {

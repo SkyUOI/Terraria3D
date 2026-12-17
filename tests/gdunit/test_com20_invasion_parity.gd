@@ -37,7 +37,7 @@ const SOUND_ASSETS := [
 	"NPC_Hit_39", "NPC_Killed_57", "NPC_Hit_53", "NPC_Killed_56",
 	"NPC_Hit_42", "NPC_Killed_44", "NPC_Hit_51", "NPC_Killed_54",
 	"NPC_Hit_19", "NPC_Killed_22", "NPC_Hit_46", "NPC_Killed_48",
-	"NPC_Hit_43", "NPC_Killed_45", "Item_12", "Item_39",
+	"NPC_Hit_43", "NPC_Killed_45", "Item_12", "Item_14", "Item_39",
 ]
 
 
@@ -71,6 +71,20 @@ func _nodes(group: String) -> Array:
 	return out
 
 
+func _dust_totals(group: String, dust_id: int) -> Dictionary:
+	var total := {"bursts": 0, "puffs": 0, "atlas": false, "no_gravity": false}
+	for node in get_tree().get_nodes_in_group(group):
+		if not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		if int(node.DustId) != dust_id:
+			continue
+		total["bursts"] = int(total["bursts"]) + 1
+		total["puffs"] = int(total["puffs"]) + int(node.PuffCount)
+		total["atlas"] = bool(total["atlas"]) or bool(node.UsesVanillaAtlas)
+		total["no_gravity"] = bool(total["no_gravity"]) or bool(node.NoGravity)
+	return total
+
+
 func _clear_groups(groups: Array) -> void:
 	for group in groups:
 		for node in get_tree().get_nodes_in_group(str(group)):
@@ -94,10 +108,17 @@ func test_force_bubble_protection_respawn_and_audio() -> void:
 	if officer == null:
 		await Helper.dispose_world(self, world)
 		return
-	officer.set_physics_process(false)
 	assert_bool(ResourceLoader.exists("res://resources/images/NPC_384.png")).is_true()
+	assert_bool(ResourceLoader.exists("res://resources/images/Dust.png")).is_true()
+	# Vanilla NPC 383 creates NPC 384 on its first AI update, not during SetDefaults.
 	assert_bool(bool(officer.HasForceBubble)).override_failure_message(
-		"Martian Officer should deploy Force Bubble NPC 384").is_true()
+		"Force Bubble should not exist before the officer's first AI tick").is_false()
+	assert_bool(bool(officer.DamageImmune)).is_false()
+	assert_int(int(officer.ForceBubblesSpawned)).is_equal(0)
+	await get_tree().physics_frame
+	officer.set_physics_process(false)
+	assert_bool(bool(officer.HasForceBubble)).override_failure_message(
+		"Martian Officer should deploy Force Bubble NPC 384 on its first AI tick").is_true()
 	assert_bool(bool(officer.DamageImmune)).override_failure_message(
 		"Officer must be invulnerable while Force Bubble lives").is_true()
 	assert_int(int(officer.ForceBubblesSpawned)).is_equal(1)
@@ -108,6 +129,8 @@ func test_force_bubble_protection_respawn_and_audio() -> void:
 	assert_int(int(bubble.Health.MaxHealth)).override_failure_message(
 		"Force Bubble Classic HP should be 1000").is_equal(1000)
 	assert_int(int(bubble.Health.Defense)).is_equal(20)
+	assert_int(int(bubble.ContactDamage)).override_failure_message(
+		"Vanilla NPC 384 keeps the default 0 contact damage").is_equal(0)
 	var bubble_sprite = bubble.get_node("Hd2dSprite")
 	assert_str(str(bubble_sprite.SpriteName)).is_equal("NPC_384")
 	assert_int(int(bubble_sprite.TotalFrames)).is_equal(1)
@@ -123,11 +146,19 @@ func test_force_bubble_protection_respawn_and_audio() -> void:
 	officer.global_position += Vector3(1.1, 0.35, -0.4)
 	await get_tree().physics_frame
 	assert_bool((bubble.global_position as Vector3).distance_to(officer.global_position) < 0.2).is_true()
+	var bubble_hp_before := int(bubble.Health.CurrentHealth)
 	bubble.TakeDamage(25, Vector3.ZERO, 0.0, 0)
+	var bubble_dealt := bubble_hp_before - int(bubble.Health.CurrentHealth)
+	var bubble_hit_expected := maxi(1, int(ceil(float(bubble_dealt) / 1000.0 * 50.0)))
 	assert_int(int(bubble.HurtSoundCount)).override_failure_message(
 		"Force Bubble should play NPC_Hit_43").is_equal(1)
 	assert_bool(bool(bubble.HasBubbleAudio)).is_true()
-	assert_bool(int(bubble.DustBurstsSpawned) >= 1).is_true()
+	assert_int(int(bubble.DustBurstsSpawned)).is_equal(1)
+	var bubble_hit_dust := _dust_totals("martian_enemy_dust", 226)
+	assert_int(int(bubble_hit_dust["puffs"])).override_failure_message(
+		"Vanilla NPC 384 hit dust count should be dmg/lifeMax*50 (ceil)").is_equal(bubble_hit_expected)
+	assert_bool(bool(bubble_hit_dust["atlas"])).override_failure_message(
+		"Dust must use the vanilla Dust.png frames").is_true()
 	# Hit flash fades back to the translucent cyan bubble glass tint.
 	for _i in range(12):
 		await get_tree().physics_frame
@@ -138,6 +169,9 @@ func test_force_bubble_protection_respawn_and_audio() -> void:
 	bubble.Health.Kill()
 	assert_int(int(bubble.DeathSoundCount)).override_failure_message(
 		"Force Bubble should play NPC_Killed_45").is_equal(1)
+	var bubble_death_dust := _dust_totals("martian_enemy_dust", 226)
+	assert_int(int(bubble_death_dust["puffs"])).override_failure_message(
+		"Vanilla NPC 384 death dust adds 70x dust 226").is_equal(bubble_hit_expected + 70)
 	await get_tree().process_frame
 	await get_tree().physics_frame
 	assert_bool(bool(officer.HasForceBubble)).is_false()
@@ -149,6 +183,10 @@ func test_force_bubble_protection_respawn_and_audio() -> void:
 	assert_int(int(officer.HurtSoundCount)).override_failure_message(
 		"Martian Officer should play NPC_Hit_39").is_equal(1)
 	assert_bool(int(officer.DustBurstsSpawned) >= 1).is_true()
+	var officer_hit_dust := _dust_totals("martian_enemy_dust", 227)
+	assert_int(int(officer_hit_dust["puffs"])).override_failure_message(
+		"Vanilla NPC 383 hit dust is dust 227").is_equal(1)
+	assert_bool(bool(officer_hit_dust["atlas"])).is_true()
 
 	# Deterministic 180-tick respawn helper.
 	officer.AdvanceForceBubbleRespawnForTest(1.9)
@@ -164,6 +202,9 @@ func test_force_bubble_protection_respawn_and_audio() -> void:
 	officer.Health.Kill()
 	assert_int(int(officer.DeathSoundCount)).override_failure_message(
 		"Martian Officer should play NPC_Killed_57").is_equal(1)
+	var officer_death_dust := _dust_totals("martian_enemy_dust", 227)
+	assert_int(int(officer_death_dust["puffs"])).override_failure_message(
+		"Vanilla NPC 383 death adds 30x dust 227").is_equal(31)
 	await get_tree().process_frame
 	await get_tree().physics_frame
 	await get_tree().process_frame
@@ -183,16 +224,17 @@ func test_invasion_enemy_audio_dust_and_achievements() -> void:
 		assert_bool(ResourceLoader.exists("res://resources/sounds/%s.wav" % str(sound_name))).override_failure_message(
 			"Missing invasion sound asset " + str(sound_name)).is_true()
 
-	# Martian enemy hurt/death audio + dust telemetry for each distinct SetDefaults sound pair.
+	# Martian enemy hurt/death audio + vanilla HitEffect DustIDs/counts (Dust.png atlas).
 	var martian_rows := [
-		[385, "NPC_Hit_39", "NPC_Killed_57"],
-		[387, "NPC_Hit_53", "NPC_Killed_56"],
-		[388, "NPC_Hit_42", "NPC_Killed_44"],
-		[391, "NPC_Hit_51", "NPC_Killed_54"],
-		[520, "NPC_Hit_4", "NPC_Killed_14"],
+		[385, "NPC_Hit_39", "NPC_Killed_57", 227, 30],
+		[387, "NPC_Hit_53", "NPC_Killed_56", 226, 30],
+		[388, "NPC_Hit_42", "NPC_Killed_44", 226, 10],
+		[391, "NPC_Hit_51", "NPC_Killed_54", 227, 30],
+		[520, "NPC_Hit_4", "NPC_Killed_14", 226, 30],
 	]
 	for row in martian_rows:
 		var npc_id := int(row[0])
+		var dust_id := int(row[3])
 		var enemy = events.SpawnMartianEnemyForTest(npc_id, base + Vector3(float(npc_id % 3), 0.0, 0.0))
 		assert_object(enemy).override_failure_message(
 			"Failed to spawn Martian enemy %d" % npc_id).is_not_null()
@@ -205,24 +247,30 @@ func test_invasion_enemy_audio_dust_and_achievements() -> void:
 		assert_int(int(enemy.HurtSoundCount)).override_failure_message(
 			"Martian NPC %d did not play hurt sound %s" % [npc_id, str(row[1])]).is_equal(1)
 		assert_bool(bool(enemy.HasMartianAudio)).is_true()
-		assert_bool(int(enemy.DustBurstsSpawned) >= 1).override_failure_message(
-			"Martian NPC %d did not spawn hit dust" % npc_id).is_true()
-		var dust_before := int(enemy.DustBurstsSpawned)
+		assert_int(int(enemy.DustBurstsSpawned)).override_failure_message(
+			"Martian NPC %d did not spawn hit dust" % npc_id).is_equal(1)
+		var hit_dust := _dust_totals("martian_enemy_dust", dust_id)
+		assert_int(int(hit_dust["puffs"])).override_failure_message(
+			"Martian NPC %d hit dust should be one DustID %d" % [npc_id, dust_id]).is_equal(1)
+		assert_bool(bool(hit_dust["atlas"])).is_true()
 		enemy.Health.Kill()
 		assert_int(int(enemy.DeathSoundCount)).override_failure_message(
 			"Martian NPC %d did not play death sound %s" % [npc_id, str(row[2])]).is_equal(1)
-		assert_bool(int(enemy.DustBurstsSpawned) > dust_before).is_true()
-	await get_tree().process_frame
-	await _clear_groups(["martian_enemy", "martian_projectile", "martian_enemy_dust", "dropped_item"])
+		var death_dust := _dust_totals("martian_enemy_dust", dust_id)
+		assert_int(int(death_dust["puffs"])).override_failure_message(
+			"Martian NPC %d death dust mismatch" % npc_id).is_equal(1 + int(row[4]))
+		await get_tree().process_frame
+		await _clear_groups(["martian_enemy", "martian_projectile", "martian_enemy_dust", "dropped_item"])
 
-	# Pirate enemy hurt/death audio + dust for regular, parrot and Pirate's Curse variants.
+	# Pirate enemy hurt/death audio + HitEffect DustID 5 / 180 counts.
 	var pirate_rows := [
-		[212, "NPC_Hit_1", "NPC_Killed_1"],
-		[252, "NPC_Hit_46", "NPC_Killed_48"],
-		[662, "NPC_Hit_1", "NPC_Killed_6"],
+		[212, "NPC_Hit_1", "NPC_Killed_1", 5, false],
+		[252, "NPC_Hit_46", "NPC_Killed_48", 5, false],
+		[662, "NPC_Hit_1", "NPC_Killed_6", 180, true],
 	]
 	for row in pirate_rows:
 		var npc_id := int(row[0])
+		var dust_id := int(row[3])
 		var enemy = events.SpawnPirateEnemyForTest(npc_id, base + Vector3(float(npc_id % 3), 0.0, 0.0))
 		assert_object(enemy).override_failure_message(
 			"Failed to spawn Pirate enemy %d" % npc_id).is_not_null()
@@ -233,16 +281,23 @@ func test_invasion_enemy_audio_dust_and_achievements() -> void:
 		assert_int(int(enemy.HurtSoundCount)).override_failure_message(
 			"Pirate NPC %d did not play hurt sound %s" % [npc_id, str(row[1])]).is_equal(1)
 		assert_bool(bool(enemy.HasPirateAudio)).is_true()
-		assert_bool(int(enemy.DustBurstsSpawned) >= 1).is_true()
-		var dust_before := int(enemy.DustBurstsSpawned)
+		assert_int(int(enemy.DustBurstsSpawned)).is_equal(1)
+		var hit_dust := _dust_totals("pirate_enemy_dust", dust_id)
+		assert_int(int(hit_dust["puffs"])).override_failure_message(
+			"Pirate NPC %d hit dust should be one DustID %d" % [npc_id, dust_id]).is_equal(1)
+		if bool(row[4]):
+			assert_bool(bool(hit_dust["no_gravity"])).override_failure_message(
+				"Pirate's Curse dust 180 should be noGravity").is_true()
 		enemy.Health.Kill()
 		assert_int(int(enemy.DeathSoundCount)).override_failure_message(
 			"Pirate NPC %d did not play death sound %s" % [npc_id, str(row[2])]).is_equal(1)
-		assert_bool(int(enemy.DustBurstsSpawned) > dust_before).is_true()
-	await get_tree().process_frame
-	await _clear_groups(["pirate_enemy", "pirate_projectile", "pirate_enemy_dust", "dropped_item"])
+		var death_dust := _dust_totals("pirate_enemy_dust", dust_id)
+		assert_int(int(death_dust["puffs"])).override_failure_message(
+			"Pirate NPC %d death dust should add 50x DustID %d" % [npc_id, dust_id]).is_equal(51)
+		await get_tree().process_frame
+		await _clear_groups(["pirate_enemy", "pirate_projectile", "pirate_enemy_dust", "dropped_item"])
 
-	# Martian Probe audio + dust and scan/ascend transition dust.
+	# Martian Probe audio + vanilla HitEffect dust 226 counts (hit 1, death 10).
 	var probe = events.SpawnMartianProbeForTest(base + Vector3(0.0, 5.0, 0.0))
 	assert_object(probe).is_not_null()
 	if probe != null:
@@ -250,10 +305,14 @@ func test_invasion_enemy_audio_dust_and_achievements() -> void:
 		probe.TakeDamage(1, Vector3.ZERO, 0.0, 0)
 		assert_int(int(probe.HurtSoundCount)).override_failure_message(
 			"Martian Probe should play NPC_Hit_4").is_equal(1)
-		assert_int(int(probe.DustBurstsSpawned)).is_greater_equal(1)
+		var probe_hit := _dust_totals("martian_enemy_dust", 226)
+		assert_int(int(probe_hit["puffs"])).is_equal(1)
 		probe.Health.Kill()
 		assert_int(int(probe.DeathSoundCount)).override_failure_message(
 			"Martian Probe should play NPC_Killed_14").is_equal(1)
+		var probe_death := _dust_totals("martian_enemy_dust", 226)
+		assert_int(int(probe_death["puffs"])).override_failure_message(
+			"Vanilla NPC 399 death dust adds 10x dust 226").is_equal(11)
 	await get_tree().process_frame
 	await _clear_groups(["martian_probe", "martian_enemy_dust", "dropped_item"])
 
@@ -302,6 +361,10 @@ func test_invasion_boss_audio_dust_and_attacks() -> void:
 		assert_int(int(saucer.MartianSaucerAttackSoundCount)).override_failure_message(
 			"Saucer attacks should play Item_12/Item_39 cues").is_greater_equal(3)
 		assert_bool(int(saucer.MartianSaucerDustBurstsSpawned) >= 1).is_true()
+		var saucer_attack_dust := _dust_totals("martian_boss_dust", 31)
+		assert_int(int(saucer_attack_dust["puffs"])).override_failure_message(
+			"Saucer attack cues should shed vanilla dust 31").is_greater_equal(6)
+		assert_bool(bool(saucer_attack_dust["atlas"])).is_true()
 		assert_bool(bool(saucer.HasMartianSaucerAudio)).is_true()
 
 		var parts := _nodes("martian_saucer_part")
@@ -311,16 +374,24 @@ func test_invasion_boss_audio_dust_and_attacks() -> void:
 			part.TakeDamage(1, Vector3.ZERO, 0.0, 0)
 			assert_int(int(part.HurtSoundCount)).override_failure_message(
 				"Saucer part should play NPC_Hit_4").is_equal(1)
-			assert_bool(int(part.DustBurstsSpawned) >= 1).is_true()
+			assert_int(int(part.DustBurstsSpawned)).is_equal(1)
+			var part_hit_dust := _dust_totals("martian_boss_dust", 228)
+			assert_int(int(part_hit_dust["puffs"])).is_equal(1)
 			part.Health.Kill()
 			assert_int(int(part.DeathSoundCount)).override_failure_message(
 				"Saucer part should play NPC_Killed_14").is_equal(1)
+			var part_death_dust := _dust_totals("martian_boss_dust", 228)
+			assert_int(int(part_death_dust["puffs"])).override_failure_message(
+				"Vanilla 393/394 death dust adds 30x dust 228").is_equal(31)
 
 		var dust_before := int(saucer.MartianSaucerDustBurstsSpawned)
 		saucer.Health.Kill()
 		assert_int(int(saucer.MartianSaucerDeathSoundCount)).override_failure_message(
 			"Saucer death should play NPC_Killed_14").is_equal(1)
 		assert_bool(int(saucer.MartianSaucerDustBurstsSpawned) > dust_before).is_true()
+		var saucer_death_dust := _dust_totals("martian_boss_dust", 228)
+		assert_int(int(saucer_death_dust["puffs"])).override_failure_message(
+			"Vanilla 395 death dust adds 30x dust 228").is_equal(61)
 		await get_tree().process_frame
 		await get_tree().physics_frame
 	await _clear_groups(["martian_projectile", "martian_saucer_part", "martian_boss_dust", "dropped_item", "boss", "boss_part"])
@@ -338,9 +409,16 @@ func test_invasion_boss_audio_dust_and_attacks() -> void:
 		ship.ForcePirateShipAttack("Cannonball")
 		assert_int(int(ship.PirateShipAttackCount)).is_greater_equal(1)
 		assert_int(int(ship.PirateShipAttackSoundCount)).override_failure_message(
-			"Dutchman cannon attack should play Item_39").is_greater_equal(1)
-		assert_bool(int(ship.PirateShipDustBurstsSpawned) >= 1).is_true()
+			"Dutchman cannon attack should play Projectile 240's Item_14").is_equal(4)
+		assert_bool(int(ship.PirateShipDustBurstsSpawned) >= 12).is_true()
 		assert_bool(bool(ship.HasPirateShipAudio)).is_true()
+		var shot_dust31 := _dust_totals("pirate_boss_dust", 31)
+		var shot_dust6 := _dust_totals("pirate_boss_dust", 6)
+		assert_int(int(shot_dust31["puffs"])).override_failure_message(
+			"4 cannonballs spawn 7x dust 31 each").is_equal(28)
+		assert_int(int(shot_dust6["puffs"])).override_failure_message(
+			"4 cannonballs spawn 6x dust 6 each").is_equal(24)
+		assert_bool(bool(shot_dust31["atlas"])).is_true()
 
 		var cannons := _nodes("pirate_ship_cannon")
 		if cannons.size() >= 1:
@@ -349,16 +427,25 @@ func test_invasion_boss_audio_dust_and_attacks() -> void:
 			cannon.TakeDamage(1, Vector3.ZERO, 0.0, 0)
 			assert_int(int(cannon.HurtSoundCount)).override_failure_message(
 				"Dutchman cannon should play NPC_Hit_4").is_equal(1)
-			assert_bool(int(cannon.DustBurstsSpawned) >= 1).is_true()
+			assert_int(int(cannon.DustBurstsSpawned)).override_failure_message(
+				"Vanilla NPC 492 has no living HitEffect dust").is_equal(0)
+			assert_int(int(_dust_totals("pirate_boss_dust", 31)["puffs"])).is_equal(28)
 			cannon.Health.Kill()
 			assert_int(int(cannon.DeathSoundCount)).override_failure_message(
 				"Dutchman cannon should play NPC_Killed_14").is_equal(1)
+			assert_int(int(cannon.DustBurstsSpawned)).is_equal(1)
+			var cannon_death := _dust_totals("pirate_boss_dust", 31)
+			assert_int(int(cannon_death["puffs"])).override_failure_message(
+				"Vanilla NPC 492 death adds 7x dust 31").is_equal(35)
 
 		var ship_dust_before := int(ship.PirateShipDustBurstsSpawned)
 		ship.Health.Kill()
 		assert_int(int(ship.PirateShipDeathSoundCount)).override_failure_message(
 			"Flying Dutchman death should play NPC_Killed_22").is_equal(1)
 		assert_bool(int(ship.PirateShipDustBurstsSpawned) > ship_dust_before).is_true()
+		var ship_death_dust6 := _dust_totals("pirate_boss_dust", 6)
+		assert_int(int(ship_death_dust6["puffs"])).override_failure_message(
+			"Vanilla NPC 491 death adds 240x dust 6").is_equal(264)
 		await get_tree().process_frame
 		await get_tree().physics_frame
 	await _clear_groups(["pirate_projectile", "pirate_ship_cannon", "pirate_boss_dust", "dropped_item", "boss", "boss_part"])
@@ -406,6 +493,25 @@ func test_invasion_bestiary_entries_and_localization() -> void:
 				assert_str(actual_file).override_failure_message(
 					"Bestiary %s uses fallback sprite %s instead of %s" % [key, actual_file, expected_file]
 					).is_equal(expected_file)
+	# Every registered bestiary entry uses an authentic sprite or boss head, never the
+	# Button_Filtering fallback texture.
+	var fallback_path := "res://resources/images/UI/Bestiary/Button_Filtering.png"
+	var all_entries: Array = ui.find_children("Entry_*", "", true, false)
+	assert_int(all_entries.size()).override_failure_message(
+		"Bestiary should list the full entity registry").is_greater_equal(90)
+	for entry_node in all_entries:
+		var icon_node = entry_node.get_node_or_null("Icon")
+		assert_object(icon_node).override_failure_message(
+			"Bestiary entry missing icon: " + str(entry_node.name)).is_not_null()
+		if icon_node == null or icon_node.texture == null:
+			continue
+		var icon_path := ""
+		if icon_node.texture is AtlasTexture:
+			icon_path = icon_node.texture.atlas.resource_path
+		else:
+			icon_path = icon_node.texture.resource_path
+		assert_bool(icon_path != fallback_path).override_failure_message(
+			"Bestiary entry %s still uses fallback icon" % entry_node.name).is_true()
 	var bubble_entry := ui.find_child("Entry_ForceBubble", true, false)
 	if bubble_entry != null:
 		bubble_entry.emit_signal("pressed")

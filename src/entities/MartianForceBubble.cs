@@ -1,7 +1,6 @@
 using System;
 using Godot;
 using Terraria3D.audio;
-using Terraria3D.entities.bosses;
 using Terraria3D.entities.components;
 using Terraria3D.items;
 
@@ -135,13 +134,13 @@ public partial class MartianForceBubble : Entity
         SetupBubbleVisual();
     }
 
-    public void SpawnDust(int count, Color? color = null, float speed = 1.5f, float scale = 0.09f)
+    private void SpawnDust(int count, float speed = 1.2f)
     {
         var main = GetTree()?.CurrentScene as Main;
         if (main == null || main.Network?.IsClient == true || count <= 0) return;
-        DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 0.35f, count,
-            color ?? new Color(0.48f, 0.9f, 1f), speed, 0.85f, 0.42f, scale, "martian_enemy_dust");
-        DustBurstsSpawned++;
+        if (VanillaDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 0.2f, 226, count, speed,
+                0.55f, 0.6f, 0.5f, "martian_enemy_dust") != null)
+            DustBurstsSpawned++;
     }
 
     private static void RestoreBubbleMaterial(StandardMaterial3D mat)
@@ -197,14 +196,17 @@ public partial class MartianForceBubble : Entity
         _flashRestoreTimer = 0.16f;
         SoundManager.Play("NPC_Hit_43", -8f, 0.04f);
         HurtSoundCount++;
-        SpawnDust(2, null, 1.0f);
+        // Vanilla NPC 384 HitEffect: dust 226 count = dmg / lifeMax * 50, scale 0.5.
+        int count = Math.Max(1, (int)Math.Ceiling(amount / (double)Math.Max(1, Health.MaxHealth) * 50.0));
+        SpawnDust(count, 1.2f);
     }
 
     public override void OnDeath()
     {
         SoundManager.Play("NPC_Killed_45", -3f, 0.04f);
         DeathSoundCount++;
-        SpawnDust(8, null, 1.8f);
+        // Vanilla NPC 384 death HitEffect: 70 dust 226, scale 0.5.
+        SpawnDust(70, 1.8f);
         if (OwnerOfficer != null && GodotObject.IsInstanceValid(OwnerOfficer))
             OwnerOfficer.NotifyForceBubbleDestroyed(this);
         var main = GetTree()?.CurrentScene as Main;

@@ -58,16 +58,16 @@ public abstract partial class BossPart : Entity
 
     private bool UsesInvasionPartSfx => OwnerBoss?.TypeId is "MartianSaucer" or "PirateShip";
 
-    private void SpawnInvasionPartDust(int count)
+    private void SpawnInvasionPartDust(int dustId, int count, float scale, float speed = 1.5f,
+        bool noGravity = false)
     {
         if (!UsesInvasionPartSfx || count <= 0) return;
         var main = MainScene;
         if (main == null || main.Network?.IsClient == true) return;
         bool martian = OwnerBoss?.TypeId == "MartianSaucer";
-        Color color = martian ? new Color(0.45f, 0.85f, 1f) : new Color(0.82f, 0.62f, 0.38f);
-        DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 0.25f, count, color, 1.5f,
-            0.72f, 0.42f, 0.1f, martian ? "martian_boss_dust" : "pirate_boss_dust");
-        DustBurstsSpawned++;
+        if (VanillaDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 0.25f, dustId, count, speed,
+                0.72f, 0.6f, scale, martian ? "martian_boss_dust" : "pirate_boss_dust", noGravity) != null)
+            DustBurstsSpawned++;
     }
 
     public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
@@ -76,7 +76,14 @@ public abstract partial class BossPart : Entity
         if (IsDead || !UsesInvasionPartSfx) return;
         SoundManager.Play("NPC_Hit_4", -8f, 0.05f);
         HurtSoundCount++;
-        SpawnInvasionPartDust(2);
+        // Vanilla HitEffect: 392/393/394/395 dust 228 scale 0.5, count = dmg/lifeMax*20;
+        // NPC 492 only emits dust on death, not while alive.
+        if (OwnerBoss?.TypeId == "MartianSaucer")
+        {
+            int hp = System.Math.Max(1, Health?.MaxHealth ?? 1);
+            int count = System.Math.Max(1, (int)System.Math.Ceiling(amount / (double)hp * 20.0));
+            SpawnInvasionPartDust(228, count, 0.5f, 1.5f);
+        }
     }
 
     protected Vector3 PlayerCenter =>
@@ -139,7 +146,11 @@ public abstract partial class BossPart : Entity
         {
             SoundManager.Play("NPC_Killed_14", -3f, 0.04f);
             DeathSoundCount++;
-            SpawnInvasionPartDust(7);
+            // Vanilla HitEffect: Saucer parts 30x dust 228 scale 0.5; NPC 492 7x dust 31 scale 1.5.
+            if (OwnerBoss?.TypeId == "MartianSaucer")
+                SpawnInvasionPartDust(228, 30, 0.5f, 2.0f);
+            else
+                SpawnInvasionPartDust(31, 7, 1.5f, 2.1f);
         }
         OnPartDied();
         MainScene?.Network?.NotifyEntityDied(this);

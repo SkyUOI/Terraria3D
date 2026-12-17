@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using Terraria3D.audio;
 
@@ -6,8 +7,8 @@ namespace Terraria3D.entities.bosses;
 /// <summary>
 /// Invasion boss combat feedback for Martian Saucer (NPC 395/392) and Flying Dutchman
 /// (NPC 491): authentic NPC_Hit_4 / NPC_Killed_14 / NPC_Hit_19 / NPC_Killed_22 cues,
-/// Item_12/Item_39 attack cues where the vanilla AI plays weapon sounds, faction-colored
-/// dust bursts and test/showcase counters.
+/// Saucer Item_12/Item_39 weapon cues, Projectile 240 Item_14 cannon fire cues and
+/// vanilla Dust.png hit/death/attack dust from NPC.cs HitEffect and Projectile.cs.
 /// </summary>
 public partial class Boss
 {
@@ -26,9 +27,6 @@ public partial class Boss
     public bool HasPirateShipAudio =>
         PirateShipHurtSoundCount > 0 || PirateShipDeathSoundCount > 0 ||
         PirateShipAttackSoundCount > 0;
-
-    private static readonly Color MartianBossDustColor = new(0.48f, 0.86f, 1f);
-    private static readonly Color PirateShipDustColor = new(0.84f, 0.66f, 0.40f);
 
     private void ResetMartianSaucerAudioCounters()
     {
@@ -52,31 +50,36 @@ public partial class Boss
             SoundManager.Play(soundName, volumeDb, 0.04f);
     }
 
-    private void SpawnInvasionBossDust(Vector3 worldPos, int count, Color color, float speed, bool martian)
+    private void SpawnInvasionBossDust(Vector3 worldPos, int dustId, int count, float speed,
+        float scale, bool martian, bool noGravity = false)
     {
         var main = MainScene ?? GetTree()?.CurrentScene as Main;
         if (main == null || main.Network?.IsClient == true || count <= 0) return;
-        DeerclopsDustBurst.Spawn(main, worldPos, count, color, speed, 0.85f, 0.48f, 0.13f,
-            martian ? "martian_boss_dust" : "pirate_boss_dust");
+        if (VanillaDustBurst.Spawn(main, worldPos, dustId, count, speed, 0.9f, 0.65f, scale,
+                martian ? "martian_boss_dust" : "pirate_boss_dust", noGravity) == null) return;
         if (martian)
             MartianSaucerDustBurstsSpawned++;
         else
             PirateShipDustBurstsSpawned++;
     }
 
-    private void PlayMartianSaucerDamageSfx()
+    private void PlayMartianSaucerDamageSfx(int amount)
     {
         if (IsDead) return;
         PlayInvasionBossSound("NPC_Hit_4", -8f);
         MartianSaucerHurtSoundCount++;
-        SpawnInvasionBossDust(GlobalPosition + Vector3.Up * 0.3f, 3, MartianBossDustColor, 1.3f, true);
+        // Vanilla HitEffect: 392/393/394/395 dust 228 scale 0.5, count = dmg/lifeMax*20.
+        int hp = Math.Max(1, Health?.MaxHealth ?? 10000);
+        int count = Math.Max(1, (int)Math.Ceiling(amount / (double)hp * 20.0));
+        SpawnInvasionBossDust(GlobalPosition, 228, count, 1.5f, 0.5f, true);
     }
 
     private void PlayMartianSaucerDeathSfx()
     {
         PlayInvasionBossSound("NPC_Killed_14", -3f);
         MartianSaucerDeathSoundCount++;
-        SpawnInvasionBossDust(GlobalPosition, 14, MartianBossDustColor, 2.8f, true);
+        // Vanilla HitEffect: 30x dust 228 scale 0.5.
+        SpawnInvasionBossDust(GlobalPosition, 228, 30, 2.2f, 0.5f, true);
     }
 
     private void PlayMartianSaucerAttackCue(string kind)
@@ -84,7 +87,8 @@ public partial class Boss
         string sound = kind is "Cannon" or "Scrap" ? "Item_39" : "Item_12";
         PlayInvasionBossSound(sound, -6f);
         MartianSaucerAttackSoundCount++;
-        SpawnInvasionBossDust(GlobalPosition + Vector3.Up * 0.35f, 2, MartianBossDustColor, 1.6f, true);
+        // Vanilla AI_097 turret/cannon ports shed dust 31/228 (mostly 31) around the hull.
+        SpawnInvasionBossDust(GlobalPosition + Vector3.Up * 0.35f, 31, 2, 1.5f, 1f, true);
     }
 
     private void PlayPirateShipDamageSfx()
@@ -92,20 +96,26 @@ public partial class Boss
         if (IsDead) return;
         PlayInvasionBossSound("NPC_Hit_19", -8f);
         PirateShipHurtSoundCount++;
-        SpawnInvasionBossDust(GlobalPosition + Vector3.Up * 0.4f, 3, PirateShipDustColor, 1.3f, false);
+        // NPC 491 is invulnerable with no living HitEffect dust; only the hit sound applies.
     }
 
     private void PlayPirateShipDeathSfx()
     {
         PlayInvasionBossSound("NPC_Killed_22", -3f);
         PirateShipDeathSoundCount++;
-        SpawnInvasionBossDust(GlobalPosition, 14, PirateShipDustColor, 2.8f, false);
+        // Vanilla NPC 491 death HitEffect: 120 iterations x 2 dust 6 (scale 2.5 & 1.5, noGravity).
+        SpawnInvasionBossDust(GlobalPosition, 6, 120, 2.2f, 2.5f, false, true);
+        SpawnInvasionBossDust(GlobalPosition, 6, 120, 1.8f, 1.5f, false, true);
     }
 
     private void PlayPirateShipAttackCue()
     {
-        PlayInvasionBossSound("Item_39", -7f);
+        // Projectile 240 (CannonballHostile) plays Item_14 on its first update and spawns
+        // 7x dust 31 scale 1.5 plus 3x dust 6 scale 2 (noGravity) and 3x dust 6 scale 1.
+        PlayInvasionBossSound("Item_14", -6f);
         PirateShipAttackSoundCount++;
-        SpawnInvasionBossDust(GlobalPosition + Vector3.Up * 0.45f, 2, PirateShipDustColor, 1.5f, false);
+        SpawnInvasionBossDust(GlobalPosition + Vector3.Up * 0.45f, 31, 7, 1.5f, 1.5f, false);
+        SpawnInvasionBossDust(GlobalPosition + Vector3.Up * 0.45f, 6, 3, 2.5f, 2f, false, true);
+        SpawnInvasionBossDust(GlobalPosition + Vector3.Up * 0.45f, 6, 3, 1.8f, 1f, false);
     }
 }

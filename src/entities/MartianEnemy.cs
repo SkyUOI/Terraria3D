@@ -225,7 +225,8 @@ public partial class MartianEnemy : Entity
             enemy._turretDeployTimer = 2.0f;
         }
         if (npcId == 383)
-            enemy.SpawnForceBubbleInternal(main);
+            // Vanilla NPC 383 creates NPC 384 on its first AI tick (ai[2] == 0, localAI[0] == 0).
+            enemy._forceBubbleRespawnTicks = 1f;
         main.Network?.TrackHostEntity(enemy);
         return enemy;
     }
@@ -255,26 +256,19 @@ public partial class MartianEnemy : Entity
         _ => "NPC_Killed_57",
     };
 
-    private static Color DustColorForNpc(int npcId) => npcId switch
-    {
-        387 or 388 or 389 or 390 or 391 => new Color(0.48f, 0.86f, 1f),
-        520 => new Color(0.56f, 0.62f, 0.96f),
-        _ => new Color(0.56f, 0.86f, 0.65f),
-    };
-
     private void PlayEnemySound(string sound, float volumeDb)
     {
         if (!string.IsNullOrEmpty(sound))
             SoundManager.Play(sound, volumeDb, 0.04f);
     }
 
-    private void SpawnDust(int count, Color? color = null, float speed = 1.6f, float scale = 0.09f)
+    private void SpawnDust(int count, int dustId, float speed = 1.6f, float scale = 1f, bool noGravity = false)
     {
         var main = GetTree()?.CurrentScene as Main;
         if (main == null || main.Network?.IsClient == true || count <= 0) return;
-        DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 0.35f, count,
-            color ?? DustColorForNpc(NpcId), speed, 0.82f, 0.42f, scale, "martian_enemy_dust");
-        DustBurstsSpawned++;
+        if (VanillaDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 0.35f, dustId, count,
+                speed, 0.82f, 0.55f, scale, "martian_enemy_dust", noGravity) != null)
+            DustBurstsSpawned++;
     }
 
     private void SpawnForceBubbleInternal(Main? main = null)
@@ -287,7 +281,6 @@ public partial class MartianEnemy : Entity
         ForceBubblesSpawned++;
         _forceBubbleRespawnTicks = 0f;
         DamageImmune = true;
-        SpawnDust(3, new Color(0.48f, 0.9f, 1f), 1.2f, 0.08f);
     }
 
     private void StepForceBubbleRespawn(float dt)
@@ -304,7 +297,6 @@ public partial class MartianEnemy : Entity
         if (IsDead) return;
         DamageImmune = false;
         _forceBubbleRespawnTicks = 180f;
-        SpawnDust(4, new Color(0.48f, 0.9f, 1f), 1.5f, 0.09f);
     }
 
     /// <summary>Deterministic test helper: advance the 180-tick Force Bubble respawn cooldown.</summary>
@@ -504,13 +496,33 @@ public partial class MartianEnemy : Entity
     /// <summary>Test/showcase helper: deploy a Tesla Turret (NPC 387) immediately.</summary>
     public MartianEnemy? ForceDeployTurretForTest() => SpawnTurretNearby();
 
+    private static (int DustId, float Scale) HitDustProfile(int npcId) => npcId switch
+    {
+        387 or 520 => (226, 0.5f),
+        388 => (226, 0.5f),
+        _ => (227, 1f),
+    };
+
+    private int HitDustCount(int npcId, int amount)
+    {
+        int hp = Math.Max(1, Health?.MaxHealth ?? Data.Life);
+        double perHit = npcId switch
+        {
+            387 or 520 => amount / (double)hp * 20.0,
+            388 => amount / (double)hp * 50.0,
+            _ => amount / (double)(hp * 50.0),
+        };
+        return Math.Max(1, (int)Math.Ceiling(perHit));
+    }
+
     public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
     {
         base.OnDamage(amount, knockbackDir, knockbackForce);
         if (IsDead) return;
         PlayEnemySound(HitSoundForNpc(NpcId), -8f);
         HurtSoundCount++;
-        SpawnDust(2, null, 1.1f, 0.08f);
+        var (dustId, scale) = HitDustProfile(NpcId);
+        SpawnDust(HitDustCount(NpcId, amount), dustId, 1.2f, scale);
     }
 
     public override void OnDeath()
@@ -518,7 +530,9 @@ public partial class MartianEnemy : Entity
         var main = GetTree()?.CurrentScene as Main;
         PlayEnemySound(DeathSoundForNpc(NpcId), -3f);
         DeathSoundCount++;
-        SpawnDust(8, null, 1.8f, 0.105f);
+        var (hitDust, hitScale) = HitDustProfile(NpcId);
+        int deathDust = NpcId == 388 ? 10 : 30;
+        SpawnDust(deathDust, hitDust, 2.0f, hitScale);
         if (_forceBubble != null && GodotObject.IsInstanceValid(_forceBubble))
         {
             if (!_forceBubble.IsDead && !_forceBubble.IsQueuedForDeletion())

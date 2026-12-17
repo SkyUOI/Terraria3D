@@ -214,26 +214,19 @@ public partial class PirateEnemy : Entity
         _ => "NPC_Killed_1",
     };
 
-    private static Color DustColorForNpc(int npcId) => npcId switch
-    {
-        252 => new Color(0.92f, 0.82f, 0.45f),
-        662 => new Color(0.62f, 0.9f, 1f),
-        _ => new Color(0.82f, 0.58f, 0.36f),
-    };
-
     private void PlayEnemySound(string sound, float volumeDb)
     {
         if (!string.IsNullOrEmpty(sound))
             SoundManager.Play(sound, volumeDb, 0.04f);
     }
 
-    private void SpawnDust(int count, Color? color = null, float speed = 1.5f, float scale = 0.09f)
+    private void SpawnDust(int count, int dustId, float speed = 1.5f, float scale = 1f, bool noGravity = false)
     {
         var main = GetTree()?.CurrentScene as Main;
         if (main == null || main.Network?.IsClient == true || count <= 0) return;
-        DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 0.35f, count,
-            color ?? DustColorForNpc(NpcId), speed, 0.8f, 0.42f, scale, "pirate_enemy_dust");
-        DustBurstsSpawned++;
+        if (VanillaDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 0.35f, dustId, count,
+                speed, 0.8f, 0.6f, scale, "pirate_enemy_dust", noGravity) != null)
+            DustBurstsSpawned++;
     }
 
     private void RefreshTarget()
@@ -392,7 +385,12 @@ public partial class PirateEnemy : Entity
         if (IsDead) return;
         PlayEnemySound(HitSoundForNpc(NpcId), -8f);
         HurtSoundCount++;
-        SpawnDust(2, null, 1.1f, 0.08f);
+        int hp = Math.Max(1, Health?.MaxHealth ?? Data.Life);
+        int count = Math.Max(1, (int)Math.Ceiling(amount / (double)hp * 100.0));
+        if (NpcId == 662)
+            SpawnDust(count, 180, 1.8f, 1.4f, true);
+        else
+            SpawnDust(count, 5, 1.2f);
     }
 
     public override void OnDeath()
@@ -400,7 +398,10 @@ public partial class PirateEnemy : Entity
         var main = GetTree()?.CurrentScene as Main;
         PlayEnemySound(DeathSoundForNpc(NpcId), -3f);
         DeathSoundCount++;
-        SpawnDust(8, null, 1.8f, 0.105f);
+        if (NpcId == 662)
+            SpawnDust(50, 180, 2.2f, 1.4f, true);
+        else
+            SpawnDust(50, 5, 2.5f);
         var events = main?.WorldEvents;
         events?.NotifyPirateEnemyKilled(NpcId);
         if (NpcId == 216 && main != null && main.Network?.IsClient != true)

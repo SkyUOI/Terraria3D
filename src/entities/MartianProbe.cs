@@ -1,6 +1,6 @@
+using System;
 using Godot;
 using Terraria3D.audio;
-using Terraria3D.entities.bosses;
 using Terraria3D.entities.components;
 using Terraria3D.entities.spawning;
 using Terraria3D.items;
@@ -161,7 +161,6 @@ public partial class MartianProbe : Entity
                 StateTimer = 0f;
                 _scanTicks = 0f;
                 UpdateLightColor();
-                SpawnProbeDust(3, null, 1.3f, 0.08f);
             }
         }
         else if (State == 1)
@@ -174,7 +173,6 @@ public partial class MartianProbe : Entity
                 State = 2;
                 StateTimer = 0f;
                 UpdateLightColor();
-                SpawnProbeDust(4, new Color(1f, 0.45f, 0.45f), 1.6f, 0.09f);
             }
         }
         else if (State == 2)
@@ -192,13 +190,13 @@ public partial class MartianProbe : Entity
         }
     }
 
-    private void SpawnProbeDust(int count, Color? color = null, float speed = 1.6f, float scale = 0.09f)
+    private void SpawnProbeDust(int count, float speed = 1.6f)
     {
         var main = GetTree()?.CurrentScene as Main;
         if (main == null || main.Network?.IsClient == true || count <= 0) return;
-        DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 0.3f, count,
-            color ?? new Color(0.45f, 0.85f, 1f), speed, 0.85f, 0.42f, scale, "martian_enemy_dust");
-        DustBurstsSpawned++;
+        if (VanillaDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 0.3f, 226, count, speed,
+                0.85f, 0.6f, 0.5f, "martian_enemy_dust") != null)
+            DustBurstsSpawned++;
     }
 
     public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
@@ -207,14 +205,16 @@ public partial class MartianProbe : Entity
         if (IsDead) return;
         SoundManager.Play("NPC_Hit_4", -8f, 0.04f);
         HurtSoundCount++;
-        SpawnProbeDust(2, null, 1.1f, 0.08f);
+        int hp = Math.Max(1, Health?.MaxHealth ?? 500);
+        int count = Math.Max(1, (int)Math.Ceiling(amount / (double)hp * 50.0));
+        SpawnProbeDust(count, 1.2f);
     }
 
     public override void OnDeath()
     {
         SoundManager.Play("NPC_Killed_14", -3f, 0.04f);
         DeathSoundCount++;
-        SpawnProbeDust(8, null, 1.8f, 0.11f);
+        SpawnProbeDust(10, 2.0f);
         base.OnDeath();
     }
 

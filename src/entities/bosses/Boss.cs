@@ -1922,7 +1922,7 @@ public partial class Boss : Entity
         else if (IsMoonEventBoss)
             PlayMoonEventDamageSfx();
         else if (TypeId == "MartianSaucer")
-            PlayMartianSaucerDamageSfx();
+            PlayMartianSaucerDamageSfx(amount);
         else if (TypeId == "PirateShip")
             PlayPirateShipDamageSfx();
         if (TypeId == "LunaticCultist" && _cultistRitualActive && !IsDead)

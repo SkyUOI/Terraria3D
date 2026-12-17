@@ -1,0 +1,134 @@
+extends GdUnitTestSuite
+
+const Helper = preload("res://tests/gdunit/world_test_helper.gd")
+
+
+func _spawn_world() -> Array:
+	var world: Node = Helper.spawn_world(self)
+	get_tree().current_scene = world
+	var player: CharacterBody3D = world.get_node("Player")
+	var settled := await Helper.wait_for_player_floor(self, player)
+	assert_bool(settled).override_failure_message("Timed out waiting for player settle.").is_true()
+	world.get_node("SpawnManager/SpawnTimer").stop()
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc):
+			npc.set_physics_process(false)
+	player.Health = 100000
+	player.HealthMax = 100000
+	player.set_physics_process(false)
+	world.DayCycleNode.TimeFrozen = true
+	world.DayCycleNode.SetMinutes(600.0)
+	world.WorldEvents.AutoWeatherEnabled = false
+	world.WorldEvents.SetRain(false)
+	world.WorldEvents.SetWindForTest(0.0, 0.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return [world, player]
+
+
+func _feed_text(ui: Node) -> String:
+	var count := int(ui.StatusFeedCount)
+	return str(ui.StatusFeedText(count - 1)) if count > 0 else ""
+
+
+func _recent_feed_contains(ui: Node, text: String) -> bool:
+	var count := int(ui.StatusFeedCount)
+	for i in range(maxi(0, count - 4), count):
+		if str(ui.StatusFeedText(i)).contains(text):
+			return true
+	return false
+
+
+func test_weather_wind_thunder_and_sandstorm_parity() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var ui: Node = world.get_node("MainGameUI")
+	var events = world.WorldEvents
+	var cycle = world.DayCycleNode
+	assert_bool(bool(events.WeatherOverlayVisible)).override_failure_message(
+		"Weather overlay CanvasLayer(-1) child should be ready").is_true()
+	assert_bool(bool(events.IsWindyDay)).is_false()
+
+	# 1. Windy Day: target >= 0.4 in daytime without rain; vanilla smoothing moves current.
+	events.SetWindForTest(0.0, 0.8)
+	assert_bool(bool(events.IsWindyDay)).override_failure_message(
+		"Daytime wind target >= 0.4 should activate Windy Day").is_true()
+	events.AdvanceWeatherAtmosphere(1.0)
+	var wind_after: float = float(events.WindSpeedCurrent)
+	assert_bool(wind_after > 0.0 and wind_after < 0.8).override_failure_message(
+		"Wind should ease toward target using vanilla per-tick smoothing, got %.4f" % wind_after).is_true()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_str(_feed_text(ui)).is_equal(
+		str(TranslationServer.translate("Main.Terraria3D.Weather.WindyDayStarted")))
+	assert_int(int(events.WeatherParticleCount)).override_failure_message(
+		"Windy Day should emit Dust.png 76 gust particles").is_greater(0)
+
+	# Night disables windy day without rain.
+	cycle.SetMinutes(100.0)
+	await get_tree().process_frame
+	assert_bool(bool(events.IsWindyDay)).is_false()
+	cycle.SetMinutes(600.0)
+	await get_tree().process_frame
+
+	# 2. Rain + wind >= 0.4 becomes Thunderstorm; lightning flash/sound work.
+	events.SetWindForTest(0.5, 0.6)
+	events.SetRain(true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(bool(events.IsThunderstorm)).override_failure_message(
+		"Rain with wind >= 0.4 should be a thunderstorm").is_true()
+	var sounds_before := int(events.ThunderSoundCueCount)
+	events.TriggerLightningForTest(true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(float(events.LightningFlash) > 0.02).override_failure_message(
+		"Instant lightning should raise the flash overlay").is_true()
+	assert_bool(bool(events.LightningBoltVisible)).is_true()
+	assert_int(int(events.ThunderSoundCueCount)).override_failure_message(
+		"Delayed thunder should play one vanilla Thunder_* cue").is_equal(sounds_before + 1)
+	events.SetLightningFlashForTest(0.05, false)
+	await get_tree().create_timer(0.25).timeout
+	assert_bool(float(events.LightningFlash) <= 0.001).is_true()
+	assert_bool(bool(events.LightningBoltVisible)).is_false()
+	events.SetRain(false)
+	await get_tree().process_frame
+	assert_bool(bool(events.IsThunderstorm)).is_false()
+
+	# 3. Sandstorm: vanilla 28800..86400 duration, intended severity 0.4..1.4,
+	#    severity ramps 0.003/tick and no wind drains TimeLeft 15x faster.
+	events.SetWindForTest(0.7, 0.7)
+	events.StartSandstorm()
+	assert_bool(bool(events.SandstormHappening)).is_true()
+	var duration := int(events.SandstormTimeLeft)
+	assert_bool(duration >= 28800 and duration <= 86400).override_failure_message(
+		"Sandstorm duration should be in vanilla 28800..86400 ticks, got %d" % duration).is_true()
+	var intended: float = float(events.SandstormIntendedSeverity)
+	assert_bool(intended >= 0.399 and intended <= 1.401).override_failure_message(
+		"Sandstorm intended severity should be 0.4..1.4, got %.3f" % intended).is_true()
+	events.AdvanceWeatherAtmosphere(2.0)
+	assert_bool(float(events.SandstormSeverity) > 0.3).override_failure_message(
+		"Severity should climb 0.003/tick toward intended").is_true()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(_recent_feed_contains(ui,
+		str(TranslationServer.translate("Main.Terraria3D.Weather.SandstormStarted")))).override_failure_message(
+			"Status feed should announce the sandstorm").is_true()
+	assert_int(int(events.WeatherParticleCount)).override_failure_message(
+		"Sandstorm should emit vanilla Dust.png 268 particles").is_greater(0)
+	await get_tree().create_timer(0.3).timeout
+	var before_drain := int(events.SandstormTimeLeft)
+	events.SetWindForTest(0.0, 0.0)
+	events.AdvanceWeatherAtmosphere(2.0)
+	var after_drain := int(events.SandstormTimeLeft)
+	assert_bool(after_drain < before_drain - 1000).override_failure_message(
+		"Zero wind should drain sandstorm TimeLeft at 15x speed: %d -> %d" % [before_drain, after_drain]).is_true()
+	events.AdvanceWeatherAtmosphere(60.0)
+	assert_bool(bool(events.SandstormHappening)).override_failure_message(
+		"Sandstorm should stop when TimeLeft expires").is_false()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(_recent_feed_contains(ui,
+		str(TranslationServer.translate("Main.Terraria3D.Weather.SandstormEnded")))).override_failure_message(
+			"Status feed should announce the sandstorm ending").is_true()
+	await Helper.dispose_world(self, world)

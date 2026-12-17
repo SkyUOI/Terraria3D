@@ -98,6 +98,9 @@ public partial class MainGameUi
     private bool _lastRaining;
     private bool _lastBloodMoon;
     private bool _lastSlimeRain;
+    private bool _lastSandstorm;
+    private bool _lastThunderstorm;
+    private bool _lastWindyDay;
     private string _lastInvasion = string.Empty;
     private readonly HashSet<string> _knownBosses = new();
 
@@ -365,6 +368,9 @@ public partial class MainGameUi
             _lastRaining = _hudEvents.IsRaining;
             _lastBloodMoon = _hudEvents.IsBloodMoon;
             _lastSlimeRain = _hudEvents.IsSlimeRain;
+            _lastSandstorm = _hudEvents.SandstormHappening;
+            _lastThunderstorm = _hudEvents.IsThunderstorm;
+            _lastWindyDay = _hudEvents.IsWindyDay;
             _lastInvasion = _hudEvents.ActiveInvasion;
             _knownBosses.Clear();
             foreach (var boss in GetTree().GetNodesInGroup("boss"))
@@ -390,6 +396,24 @@ public partial class MainGameUi
             _lastSlimeRain = _hudEvents.IsSlimeRain;
             PushStatusMessage(Tr(_lastSlimeRain ? "Main.Terraria3D.Status.SlimeRainStarted" : "Main.Terraria3D.Status.SlimeRainEnded"),
                 new Color("74d9ff"));
+        }
+        if (_hudEvents.SandstormHappening != _lastSandstorm)
+        {
+            _lastSandstorm = _hudEvents.SandstormHappening;
+            PushStatusMessage(Tr(_lastSandstorm ? "Main.Terraria3D.Weather.SandstormStarted" : "Main.Terraria3D.Weather.SandstormEnded"),
+                _lastSandstorm ? new Color("e0b56c") : new Color("d8c7a4"));
+        }
+        if (_hudEvents.IsThunderstorm != _lastThunderstorm)
+        {
+            _lastThunderstorm = _hudEvents.IsThunderstorm;
+            PushStatusMessage(Tr(_lastThunderstorm ? "Main.Terraria3D.Weather.ThunderstormStarted" : "Main.Terraria3D.Weather.ThunderstormEnded"),
+                _lastThunderstorm ? new Color("a8c8ff") : new Color("b8c8e8"));
+        }
+        if (_hudEvents.IsWindyDay != _lastWindyDay)
+        {
+            _lastWindyDay = _hudEvents.IsWindyDay;
+            PushStatusMessage(Tr(_lastWindyDay ? "Main.Terraria3D.Weather.WindyDayStarted" : "Main.Terraria3D.Weather.WindyDayEnded"),
+                _lastWindyDay ? new Color("b8e8a0") : new Color("b8c8b0"));
         }
         if (_hudEvents.ActiveInvasion != _lastInvasion)
         {

@@ -365,6 +365,14 @@
 				"Explorer": "探索者",
 				"Slayer": "杀手",
 				"General": "通用"
+			},
+			"Weather": {
+				"SandstormStarted": "沙尘暴即将来袭！",
+				"SandstormEnded": "沙尘暴已经过去。",
+				"ThunderstormStarted": "雷雨交加！",
+				"ThunderstormEnded": "风暴正在消散。",
+				"WindyDayStarted": "今天风很大！",
+				"WindyDayEnded": "风势渐渐平息了。"
 			}
 		}
 	},

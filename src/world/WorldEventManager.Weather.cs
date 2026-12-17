@@ -1,0 +1,554 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Terraria3D.audio;
+
+namespace Terraria3D.world;
+
+/// <summary>
+/// Vanilla weather atmosphere adapted to the 3D world:
+/// - Main.UpdateWind/ResetWindCounter wind target drift & smoothing, rainy wind boost.
+/// - GameContent.Events.Sandstorm timing, severity intentions and smoothing.
+/// - Main.NewLightning/UpdateWeather thunder delay, flash decay and Thunder_0..5 sounds.
+/// - Paint the original Dust.png 268 (sandstorm) / 76 (wind gusts) frames plus a
+///   translucent dust tint and lightning bolt/flash on a CanvasLayer below the HUD.
+/// All numeric constants follow the decompiled 1.4.8.5 source; the world has no
+/// 2D desert tile count / background style, so Sandstorm visuals are global rather
+/// than zone-limited (documented 3D mapping).
+/// </summary>
+public partial class WorldEventManager
+{
+    private const float WindMaxAbs = 0.8f;
+    private const float WindSmoothingBasePerTick = 0.0003f;
+    private const float WindSmoothingDiffPerTick = 0.0015f;
+    private const float SandstormDurationMinimumTicks = 28800f;
+    private const float SandstormDurationMaximumTicks = 86400f;
+    private const float SandstormSeverityStepPerTick = 0.003f;
+    private const float ThunderMinWindThreshold = 0.4f;
+
+    public float WindSpeedCurrent { get; private set; }
+    public float WindSpeedTarget { get; private set; }
+
+    public bool SandstormHappening { get; private set; }
+    public int SandstormTimeLeft => (int)Mathf.Ceil(_sandstormTimeLeftTicks);
+    public float SandstormSeverity { get; private set; }
+    public float SandstormIntendedSeverity { get; private set; }
+
+    public float LightningFlash { get; private set; }
+    public bool LightningBoltVisible { get; private set; }
+    public int ThunderSoundCueCount { get; private set; }
+    public int WeatherParticleCount => _weatherOverlay?.ActiveParticleCount ?? 0;
+    public bool WeatherOverlayVisible => _weatherOverlay != null && _weatherOverlay.IsVisibleInTree();
+    public bool IsThunderstorm =>
+        IsRaining && Math.Abs(WindSpeedCurrent) >= ThunderMinWindThreshold;
+    public bool IsWindyDay =>
+        !IsRaining && Cycle != null && !Cycle.IsNight &&
+        Cycle.Minutes >= 288.0 && Cycle.Minutes <= 1152.0 &&
+        Math.Abs(WindSpeedTarget) >= ThunderMinWindThreshold;
+    private bool HasSufficientSandstormWind() => Math.Abs(WindSpeedCurrent) >= 0.6f;
+
+    private float _windCounterTicks = 1800f;
+    private float _extremeWindCounterTicks = 20f;
+    private float _sandstormTimeLeftTicks;
+    private float _sandstormSeverityEventTicks;
+    private float _lightningSpeed;
+    private float _lightningDecay = 0.02f;
+    private float _thunderDelayTicks;
+    private float _thunderDistance;
+    private bool _thunderSkipSound;
+
+    private CanvasLayer _weatherCanvas = null!;
+    private WeatherOverlay _weatherOverlay = null!;
+
+    private void BuildWeatherAtmosphere()
+    {
+        // Stable zero initial wind keeps deterministic screenshots; automatic
+        // weather evolves it with vanilla targets/limits once enabled.
+        WindSpeedCurrent = 0f;
+        WindSpeedTarget = 0f;
+        _windCounterTicks = GD.RandRange(900, 2700);
+        _extremeWindCounterTicks = GD.RandRange(10, 30);
+
+        _weatherCanvas = new CanvasLayer
+        {
+            Name = "WeatherOverlayLayer",
+            Layer = -1,
+        };
+        AddChild(_weatherCanvas);
+        _weatherOverlay = new WeatherOverlay
+        {
+            Name = "WeatherOverlay",
+            Manager = this,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        _weatherCanvas.AddChild(_weatherOverlay);
+    }
+
+    public void StartSandstorm()
+    {
+        SandstormHappening = true;
+        _sandstormTimeLeftTicks = GD.RandRange(
+            (int)SandstormDurationMinimumTicks, (int)SandstormDurationMaximumTicks);
+        ChangeSandstormSeverityIntentions();
+    }
+
+    public void StopSandstorm()
+    {
+        SandstormHappening = false;
+        _sandstormTimeLeftTicks = 0f;
+        ChangeSandstormSeverityIntentions();
+    }
+
+    private void ChangeSandstormSeverityIntentions()
+    {
+        if (SandstormHappening)
+        {
+            SandstormIntendedSeverity = 0.4f + GD.Randf();
+        }
+        else if (GD.RandRange(0, 2) == 0)
+        {
+            SandstormIntendedSeverity = 0f;
+        }
+        else
+        {
+            SandstormIntendedSeverity = GD.Randf() * 0.3f;
+        }
+    }
+
+    /// <summary>Deterministic / showcase controls for the weather simulation.</summary>
+    public void SetWindForTest(float current, float target)
+    {
+        WindSpeedCurrent = Mathf.Clamp(current, -1.25f, 1.25f);
+        WindSpeedTarget = Mathf.Clamp(target, -WindMaxAbs, WindMaxAbs);
+    }
+
+    public void SetLightningFlashForTest(float flash, bool bolt = true)
+    {
+        LightningFlash = Mathf.Clamp(flash, 0f, 1f);
+        _lightningSpeed = 0f;
+        _thunderDelayTicks = 0f;
+        LightningBoltVisible = bolt && LightningFlash > 0f;
+        _weatherOverlay?.QueueRedraw();
+    }
+
+    /// <summary>Advance wind smoothing, sandstorm timers and severity (deterministic API).</summary>
+    public void AdvanceWeatherAtmosphere(float seconds)
+    {
+        if (seconds <= 0f) return;
+        AdvanceWeatherSimulation(seconds, automatic: false);
+    }
+
+    private void AdvanceWeatherSimulation(float dt, bool automatic)
+    {
+        float ticks = dt * 60f;
+        if (automatic)
+        {
+            AdvanceWindTargets(ticks);
+        }
+        UpdateWindCurrent(ticks);
+        UpdateSandstorm(ticks, automatic);
+        if (automatic)
+        {
+            TryScheduleLightning(ticks);
+        }
+    }
+
+    private void AdvanceWindTargets(float ticks)
+    {
+        _windCounterTicks -= ticks;
+        _extremeWindCounterTicks -= ticks;
+        if (_windCounterTicks > 0f)
+        {
+            ClampWindTarget();
+            return;
+        }
+        float previousSign = WindSpeedTarget < 0f ? -1f : 1f;
+        int mode = GD.RandRange(0, 3);
+        if (mode == 0)
+            WindSpeedTarget += GD.RandRange(-25, 25) * 0.001f;
+        else if (mode <= 1)
+            WindSpeedTarget += GD.RandRange(-50, 50) * 0.001f;
+        else
+            WindSpeedTarget += GD.RandRange(-100, 100) * 0.001f;
+
+        if (_extremeWindCounterTicks <= 0f)
+        {
+            _windCounterTicks = GD.RandRange(900, 2700);
+            _extremeWindCounterTicks = GD.RandRange(10, 30);
+            if (GD.RandRange(0, 29) < 13)
+            {
+                if (GD.RandRange(0, 1) == 0)
+                {
+                    WindSpeedTarget = 0f;
+                    _windCounterTicks = GD.RandRange(7200, 28800);
+                }
+                else
+                {
+                    WindSpeedTarget = GD.RandRange(-200, 200) * 0.001f;
+                }
+            }
+            else if (GD.RandRange(0, 19) < 13)
+            {
+                WindSpeedTarget = GD.RandRange(-400, 400) * 0.001f;
+            }
+            else
+            {
+                WindSpeedTarget = GD.RandRange(-850, 850) * 0.001f;
+            }
+            if (Math.Abs(WindSpeedTarget) > 0.3f)
+                _extremeWindCounterTicks += GD.RandRange(5, 10);
+            if (Math.Abs(WindSpeedTarget) > 0.5f)
+                _extremeWindCounterTicks += GD.RandRange(10, 20);
+            if (Math.Abs(WindSpeedTarget) > 0.7f)
+                _extremeWindCounterTicks += GD.RandRange(15, 30);
+        }
+        else
+        {
+            _windCounterTicks = GD.RandRange(900, 2700);
+        }
+        if (GD.RandRange(0, 2) != 0 &&
+            ((previousSign < 0f && WindSpeedTarget > 0f) ||
+             (previousSign > 0f && WindSpeedTarget < 0f)))
+            WindSpeedTarget *= -1f;
+        ClampWindTarget();
+    }
+
+    private void ClampWindTarget()
+    {
+        WindSpeedTarget = Mathf.Clamp(WindSpeedTarget, -WindMaxAbs, WindMaxAbs);
+    }
+
+    private void UpdateWindCurrent(float ticks)
+    {
+        float maxRaining = IsRaining ? 1f : 0f;
+        float target = WindSpeedTarget * (1f + 5f / 9f * maxRaining);
+        float diff = target - WindSpeedCurrent;
+        if (Mathf.Abs(diff) < 0.00001f)
+        {
+            WindSpeedCurrent = target;
+            return;
+        }
+        float step = (WindSmoothingBasePerTick +
+            Mathf.Abs(diff) * WindSmoothingDiffPerTick) * ticks;
+        WindSpeedCurrent = Mathf.MoveToward(WindSpeedCurrent, target, step);
+        WindSpeedCurrent = Mathf.Clamp(WindSpeedCurrent, -1.25f, 1.25f);
+    }
+
+    private void UpdateSandstorm(float ticks, bool automatic)
+    {
+        if (SandstormHappening)
+        {
+            _sandstormTimeLeftTicks -= ticks;
+            if (!HasSufficientSandstormWind())
+                _sandstormTimeLeftTicks -= 15f * ticks;
+            if (WindSpeedCurrent == 0f)
+                _sandstormTimeLeftTicks = 0f;
+            if (_sandstormTimeLeftTicks <= 0f)
+                StopSandstorm();
+        }
+        else if (automatic && HasSufficientSandstormWind())
+        {
+            float denominator = MainScene?.Persistence?.IsHardmode == true
+                ? 21600f * 2f : 21600f * 3f;
+            float chance = ticks / denominator;
+            if (chance > 0f && GD.Randf() < chance)
+                StartSandstorm();
+        }
+
+        _sandstormSeverityEventTicks += ticks;
+        if (_sandstormSeverityEventTicks >= 18000f)
+        {
+            _sandstormSeverityEventTicks %= 18000f;
+            ChangeSandstormSeverityIntentions();
+        }
+        if (float.IsNaN(SandstormSeverity)) SandstormSeverity = 0f;
+        if (float.IsNaN(SandstormIntendedSeverity)) SandstormIntendedSeverity = 0f;
+        SandstormSeverity = Mathf.MoveToward(
+            SandstormSeverity, SandstormIntendedSeverity,
+            SandstormSeverityStepPerTick * ticks);
+    }
+
+    private void TryScheduleLightning(float ticks)
+    {
+        if (!IsThunderstorm || _lightningSpeed > 0f || LightningFlash > 0f || _thunderDelayTicks > 0f)
+            return;
+        float maxRaining = 1f;
+        float minTicks = 600f;
+        float maxTicks = 1600f;
+        if (maxRaining > 0.8f) { minTicks *= 0.6f; maxTicks *= 0.8f; }
+        if (maxRaining > 0.7f) { minTicks *= 0.7f; maxTicks *= 0.9f; }
+        float absWind = Math.Abs(WindSpeedTarget);
+        if (absWind > 0.7f) { minTicks *= 0.6f; maxTicks *= 0.8f; }
+        if (absWind > 0.6f) { minTicks *= 0.7f; maxTicks *= 0.9f; }
+        if (absWind > 0.5f) { minTicks *= 0.8f; maxTicks *= 0.95f; }
+        int roll = GD.RandRange((int)minTicks, Math.Max((int)minTicks + 1, (int)maxTicks));
+        float factored = roll * (1f - maxRaining + 1f) / 2f *
+            (1f - WindSpeedTarget + 1f) / 2f;
+        int chanceDenominator = Math.Max(1, (int)factored);
+        if (GD.Randf() < ticks / chanceDenominator)
+            TriggerLightning(instant: false, skipSound: false);
+    }
+
+    private void TriggerLightning(bool instant, bool skipSound)
+    {
+        if (GD.RandRange(0, 2) == 0)
+            _thunderDelayTicks = GD.RandRange(1, 30);
+        else if (GD.RandRange(0, 1) == 0)
+            _thunderDelayTicks = GD.RandRange(31, 120);
+        else
+            _thunderDelayTicks = GD.RandRange(11, 60);
+        _thunderDistance = _thunderDelayTicks;
+        _lightningDecay = (float)GD.RandRange(0.008f, 0.058f);
+        _lightningSpeed = (float)GD.RandRange(0.05f, 0.1f);
+        _thunderSkipSound = skipSound;
+        LightningBoltVisible = true;
+        if (instant)
+        {
+            _lightningSpeed = 0.2f;
+            _thunderDelayTicks = 1f;
+            _thunderDistance = 0f;
+        }
+    }
+
+    public void TriggerLightningForTest(bool instant = true)
+    {
+        TriggerLightning(instant, skipSound: false);
+    }
+
+    private void UpdateWeatherVisuals(float dt)
+    {
+        if (_weatherOverlay == null) return;
+        float ticks = dt * 60f;
+        if (_lightningSpeed > 0f)
+        {
+            LightningFlash += _lightningSpeed * ticks;
+            if (LightningFlash >= 1f)
+            {
+                LightningFlash = 1f;
+                _lightningSpeed = 0f;
+            }
+        }
+        else if (LightningFlash > 0f)
+        {
+            LightningFlash -= _lightningDecay * ticks;
+            if (LightningFlash <= 0f)
+            {
+                LightningFlash = 0f;
+                LightningBoltVisible = false;
+            }
+        }
+        if (_thunderDelayTicks > 0f)
+        {
+            _thunderDelayTicks -= ticks;
+            if (_thunderDelayTicks <= 0f)
+            {
+                _thunderDelayTicks = 0f;
+                if (!_thunderSkipSound)
+                {
+                    string sound = $"Thunder_{GD.RandRange(0, 5)}";
+                    SoundManager.Play(sound, -2f, 0f);
+                    ThunderSoundCueCount++;
+                }
+            }
+        }
+        _weatherOverlay.Size = GetViewport().GetVisibleRect().Size;
+        _weatherOverlay.Tick(dt);
+    }
+}
+
+/// <summary>Screen-space 2D weather overlay below the HUD using the vanilla Dust.png atlas.</summary>
+public partial class WeatherOverlay : Control
+{
+    public WorldEventManager? Manager { get; set; }
+    public int ActiveParticleCount => _particles.Count;
+
+    private sealed class WeatherParticle
+    {
+        public int DustId;
+        public int Sub;
+        public int Kind; // 0 = sandstorm dust, 1 = windy dust/leaves
+        public Vector2 Position;
+        public Vector2 Velocity;
+        public float Scale;
+        public float Alpha;
+        public Color Tint;
+    }
+
+    private readonly List<WeatherParticle> _particles = new();
+    private Texture2D? _dust;
+    private float _spawnAccumulator;
+    private float _windPhase;
+    private bool _hadVisuals;
+    private int _boltSeed = 17;
+
+    private static readonly Color[] SandstormPalette =
+    [
+        new(200f / 255f, 160f / 255f, 20f / 255f, 180f / 255f),
+        new(103f / 255f, 98f / 255f, 122f / 255f, 180f / 255f),
+        new(135f / 255f, 43f / 255f, 34f / 255f, 180f / 255f),
+        new(213f / 255f, 196f / 255f, 197f / 255f, 180f / 255f),
+    ];
+
+    public override void _Ready()
+    {
+        base._Ready();
+        _dust = LocalAssets.Image("Dust");
+        MouseFilter = MouseFilterEnum.Ignore;
+    }
+
+    public void Tick(float dt)
+    {
+        if (Manager == null) return;
+        Vector2 viewport = Size;
+        if (viewport.X <= 0f || viewport.Y <= 0f) return;
+        bool sandstorm = Manager.SandstormHappening || Manager.SandstormSeverity > 0.01f;
+        bool windy = Manager.IsWindyDay && !sandstorm;
+        int targetSand = sandstorm
+            ? Mathf.RoundToInt(Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f) * 190f)
+            : 0;
+        int targetWind = windy ? 72 : 0;
+        int currentSand = 0, currentWind = 0;
+        foreach (var p in _particles)
+        {
+            if (p.Kind == 0) currentSand++;
+            else currentWind++;
+        }
+        _windPhase += dt;
+        float windSign = Math.Sign(Manager.WindSpeedCurrent);
+        if (windSign == 0f) windSign = Math.Sign(Manager.WindSpeedTarget);
+        if (windSign == 0f) windSign = 1f;
+        float windAbs = Math.Max(0.15f, Math.Abs(Manager.WindSpeedCurrent));
+        if (currentSand < targetSand)
+        {
+            _spawnAccumulator += dt * 180f;
+            int toSpawn = Math.Min(26, targetSand - currentSand);
+            for (int i = 0; i < toSpawn; i++)
+                SpawnSandParticle(viewport, windSign, windAbs);
+        }
+        if (currentWind < targetWind)
+        {
+            _spawnAccumulator += dt * 36f;
+            int toSpawn = Math.Min(8, targetWind - currentWind);
+            for (int i = 0; i < toSpawn; i++)
+                SpawnWindParticle(viewport, windSign, windAbs);
+        }
+        for (int i = _particles.Count - 1; i >= 0; i--)
+        {
+            var p = _particles[i];
+            p.Position += p.Velocity * dt;
+            if (p.Kind == 1)
+                p.Velocity.Y += Mathf.Sin(_windPhase * 2.6f + p.Position.X * 0.01f) * 12f * dt;
+            bool remove = p.Kind == 0
+                ? (p.Position.X < -80f || p.Position.X > viewport.X + 80f ||
+                   p.Position.Y > viewport.Y + 80f)
+                : (p.Position.X < -60f || p.Position.X > viewport.X + 60f);
+            if (remove) _particles.RemoveAt(i);
+        }
+        bool hasVisuals = sandstorm || windy || Manager.LightningFlash > 0.001f ||
+            _particles.Count > 0;
+        if (hasVisuals || _hadVisuals)
+            QueueRedraw();
+        _hadVisuals = hasVisuals;
+    }
+
+    private void SpawnSandParticle(Vector2 viewport, float windSign, float windAbs)
+    {
+        float severity = Mathf.Clamp(Manager?.SandstormSeverity ?? 0f, 0f, 1f);
+        float x = windSign > 0f
+            ? (float)GD.RandRange(-60f, viewport.X)
+            : (float)GD.RandRange(0f, viewport.X + 60f);
+        float y = (float)GD.RandRange(0f, viewport.Y);
+        if (GD.Randf() < 0.2f)
+            x = windSign > 0f ? -25f : viewport.X + 25f;
+        Color baseColor = SandstormPalette[GD.RandRange(0, SandstormPalette.Length - 1)];
+        var color = new Color(baseColor.R, baseColor.G, baseColor.B,
+            baseColor.A * (float)GD.RandRange(0.55f, 0.95f));
+        float speedX = windSign * (240f + 480f * windAbs + 220f * severity) *
+            (float)GD.RandRange(0.8, 1.25);
+        _particles.Add(new WeatherParticle
+        {
+            DustId = 268,
+            Sub = GD.RandRange(0, 2),
+            Kind = 0,
+            Position = new Vector2(x, y),
+            Velocity = new Vector2(speedX, (float)GD.RandRange(25f, 95f)),
+            Scale = (float)GD.RandRange(1.4, 3.0) * (0.7f + 0.5f * severity),
+            Alpha = (float)GD.RandRange(0.5, 0.92),
+            Tint = color,
+        });
+    }
+
+    private void SpawnWindParticle(Vector2 viewport, float windSign, float windAbs)
+    {
+        float x = windSign > 0f
+            ? (float)GD.RandRange(-50f, viewport.X)
+            : (float)GD.RandRange(0f, viewport.X + 50f);
+        float y = (float)GD.RandRange(viewport.Y * 0.12f, viewport.Y * 0.96f);
+        float speedX = windSign * (140f + 340f * windAbs) * (float)GD.RandRange(0.85, 1.2);
+        var color = new Color(0.82f, 0.94f, 0.68f, (float)GD.RandRange(0.45f, 0.82f));
+        _particles.Add(new WeatherParticle
+        {
+            DustId = 76,
+            Sub = GD.RandRange(0, 2),
+            Kind = 1,
+            Position = new Vector2(x, y),
+            Velocity = new Vector2(speedX, (float)GD.RandRange(-18f, 34f)),
+            Scale = (float)GD.RandRange(1.35, 2.45),
+            Alpha = (float)GD.RandRange(0.55, 0.9),
+            Tint = color,
+        });
+    }
+
+    public override void _Draw()
+    {
+        if (Manager == null) return;
+        Vector2 viewport = Size;
+        if (viewport.X <= 0f || viewport.Y <= 0f) return;
+
+        float severity = Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f);
+        if (severity > 0.001f)
+        {
+            DrawRect(new Rect2(Vector2.Zero, viewport),
+                new Color(0.78f, 0.63f, 0.4f, severity * 0.38f));
+        }
+        if (_dust != null)
+        {
+            foreach (var p in _particles)
+            {
+                int column = p.DustId % 100;
+                int band = p.DustId / 100;
+                var source = new Rect2(column * 10f, (band * 3 + p.Sub) * 10f, 8f, 8f);
+                float size = 8f * p.Scale;
+                var destination = new Rect2(p.Position - Vector2.One * size * 0.5f,
+                    Vector2.One * size);
+                var tint = p.Tint;
+                tint.A = p.Tint.A * p.Alpha;
+                DrawTextureRectRegion(_dust, destination, source, tint);
+            }
+        }
+        float flash = Mathf.Clamp(Manager.LightningFlash, 0f, 1f);
+        if (flash > 0.001f)
+        {
+            DrawRect(new Rect2(Vector2.Zero, viewport),
+                new Color(0.9f, 0.94f, 1f, flash * 0.55f));
+            if (Manager.LightningBoltVisible && flash > 0.2f)
+            {
+                var points = new Vector2[9];
+                float baseX = viewport.X * (0.25f + ((_boltSeed * 37) % 50) / 100f);
+                for (int i = 0; i < points.Length; i++)
+                {
+                    float t = i / (float)(points.Length - 1);
+                    float jitter = i == 0 || i == points.Length - 1
+                        ? 0f
+                        : (((_boltSeed * (i + 3) * 17) % 90) - 45f);
+                    points[i] = new Vector2(
+                        baseX + jitter + (float)Math.Sin(i * 1.7f) * 18f,
+                        viewport.Y * 0.06f + t * viewport.Y * 0.62f);
+                }
+                DrawPolyline(points, new Color(0.95f, 0.97f, 1f, flash * 0.95f), 4f, true);
+                DrawPolyline(points, new Color(0.55f, 0.75f, 1f, flash * 0.5f), 10f, true);
+                _boltSeed = (_boltSeed * 13 + 7) % 997;
+            }
+        }
+    }
+}

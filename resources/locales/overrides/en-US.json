@@ -365,6 +365,14 @@
 				"Explorer": "Explorer",
 				"Slayer": "Slayer",
 				"General": "General"
+			},
+			"Weather": {
+				"SandstormStarted": "A sandstorm is approaching!",
+				"SandstormEnded": "The sandstorm has passed.",
+				"ThunderstormStarted": "A thunderstorm is brewing!",
+				"ThunderstormEnded": "The storm is clearing.",
+				"WindyDayStarted": "It's a windy day!",
+				"WindyDayEnded": "The wind has died down."
 			}
 		}
 	},

@@ -146,6 +146,7 @@ public partial class WorldEventManager : Node3D
             _rainContainer.AddChild(m);
             _rainDrops.Add(m);
         }
+        BuildWeatherAtmosphere();
     }
 
     public void SetRain(bool active)
@@ -1395,7 +1396,11 @@ public partial class WorldEventManager : Node3D
         if (player == null || !GodotObject.IsInstanceValid(player)) return;
 
         if (AutoWeatherEnabled)
+        {
             AdvanceWeatherClock(dt);
+            AdvanceWeatherSimulation(dt, automatic: true);
+        }
+        UpdateWeatherVisuals(dt);
 
         TickMoonEvent(dt);
         if (MoonEventActive && IsBloodMoon)

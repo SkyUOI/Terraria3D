@@ -1822,6 +1822,9 @@ public partial class WorldEventManager : Node3D
     {
         if (Cycle == null) return;
         bool night = Cycle.IsNight;
+        // Capture the caller's clock before StartBloodMoon resets Cycle to 1220,
+        // otherwise the midnight meteor wrap check loses the dusk 1380+ timestamp.
+        double minutesNow = Cycle.Minutes;
         if (night && !_wasNight && !IsBloodMoon && !IsSlimeRain && !MoonEventActive && GD.Randf() < 0.14f)
             StartBloodMoon();
         if (!night && _wasNight && IsBloodMoon)
@@ -1830,7 +1833,6 @@ public partial class WorldEventManager : Node3D
             TryStartNaturalEclipse();
         if (!night && _wasNight)
             TryStartNaturalParty();
-        double minutesNow = Cycle.Minutes;
         if (night && !_wasNight)
         {
             TryScheduleMeteor();

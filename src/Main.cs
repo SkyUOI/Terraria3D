@@ -462,6 +462,17 @@ public partial class Main : Node3D
         return string.Join(",", names);
     }
 
+    public int PirateMapDropDenominator => PirateMapDropRules.DropDenominator;
+
+    /// <summary>Regression helper: vanilla Conditions.PirateMap location/value/Hardmode check.</summary>
+    public bool CanDropPirateMapForTest(Godot.Node victimNode, Vector3 worldPosition,
+        bool isSimulation = false) =>
+        PirateMapDropRules.CanDropPirateMap(this, victimNode as entities.Entity, worldPosition, isSimulation);
+
+    /// <summary>Regression helper: run the real global drop spawner with a forced roll.</summary>
+    public bool TryDropPirateMapForTest(Godot.Node victimNode, int forcedRoll) =>
+        PirateMapDropRules.TryDropPirateMap(victimNode as entities.Entity, forcedRoll);
+
     /// <summary>Tavernkeep moves in after the Eater of Worlds or Brain of Cthulhu is defeated.</summary>
     public void TrySpawnTavernkeep()
     {

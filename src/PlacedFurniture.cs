@@ -572,7 +572,28 @@ public partial class PlacedHouseItem : Node3D
     public bool IsOpen { get; private set; }
     private Node3D? _doorPivot;
 
-    public string ModelKey => FurnitureId switch
+    private const string ModelDirectory = "res://src/furniture/placed/";
+    private static readonly HashSet<string> Models = new(StringComparer.Ordinal);
+
+    internal static void RegisterModels(content.TerrariaMod mod)
+    {
+        Models.Clear();
+        foreach (string file in ResourceLoader.ListDirectory(ModelDirectory))
+        {
+            if (!file.EndsWith(".res", StringComparison.Ordinal)) continue;
+            string id = file[..^4];
+            Models.Add(id);
+            if (!mod.Registry.ItemsMutable.ContainsKey(id))
+                mod.AddItem(id, new ItemType(id, ItemCategory.Block, 9999)); // Item.CommonMaxStack
+        }
+    }
+
+    public static bool HasModel(string id) => Models.Contains(id);
+
+    internal static ArrayMesh? MeshFor(string id) =>
+        HasModel(id) ? GD.Load<ArrayMesh>($"{ModelDirectory}{id}.res") : null;
+
+    public string ModelKey => HasModel(FurnitureId) ? FurnitureId : FurnitureId switch
     {
         "WoodenDoor" => "furniture_woodendoor",
         "WoodenChair" => "furniture_woodenchair",
@@ -582,8 +603,10 @@ public partial class PlacedHouseItem : Node3D
 
     public bool IsGoldenFurniture => FurnitureId.StartsWith("Golden", StringComparison.Ordinal);
     public static bool IsDoorFurniture(string id) => id is "WoodenDoor" or "GoldenDoor";
-    public static bool IsTableSurfaceFurniture(string id) => id is "WoodenTable" or "GoldenTable" or "GoldenWorkbench";
-    public static bool IsChairFurniture(string id) => id is "WoodenChair" or "GoldenChair";
+    public static bool IsTableSurfaceFurniture(string id) => id is "WoodenTable" or "GoldenTable" or "GoldenWorkbench" ||
+        (HasModel(id) && (id.EndsWith("Table", StringComparison.Ordinal) || id.EndsWith("Bookcase", StringComparison.Ordinal)));
+    public static bool IsChairFurniture(string id) => id is "WoodenChair" or "GoldenChair" ||
+        (HasModel(id) && (id.EndsWith("Chair", StringComparison.Ordinal) || id.EndsWith("Bed", StringComparison.Ordinal)));
 
     public static bool IsLightSourceFurniture(string id) =>
         id is "GoldenLamp" or "GoldenChandelier" or "GoldenLantern" or "GoldenCandelabra" or "GoldenCandle";
@@ -595,7 +618,19 @@ public partial class PlacedHouseItem : Node3D
 
         bool wooden = FurnitureId is "WoodenTable" or "WoodenChair" or "WoodenDoor" or "WoodPlatform";
         var scene = wooden ? GD.Load<PackedScene>($"res://src/furniture/{ModelKey}.glb") : null;
-        if (scene != null)
+        if (MeshFor(FurnitureId) is { } mesh)
+        {
+            // Eight logical pixels per tile. Chairs are authored in left profile.
+            AddChild(new MeshInstance3D
+            {
+                Name = "FurnitureModel",
+                Mesh = mesh,
+                Scale = Vector3.One * (Constants.BlockSize / 8f),
+                Rotation = FurnitureId.EndsWith("Chair", StringComparison.Ordinal)
+                    ? Vector3.Up * (Mathf.Pi / 2f) : Vector3.Zero,
+            });
+        }
+        else if (scene != null)
         {
             var model = scene.Instantiate<Node3D>();
             model.Name = "FurnitureModel";

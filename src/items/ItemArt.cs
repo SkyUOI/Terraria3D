@@ -753,6 +753,7 @@ public static class ItemArt
             return null;
         }
         return (Icons.TryGetValue(id, out int number) ? LocalAssets.Image($"Item_{number}") : null)
+            ?? PlacedHouseItem.MeshFor(id)?.GetMeta("inventory_icon").As<Texture2D>()
             ?? DropVisual.Icon(id);
     }
 

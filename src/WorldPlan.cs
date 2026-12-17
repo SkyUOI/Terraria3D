@@ -13,6 +13,16 @@ public static class WorldPlan
     public const int MacroHalfX = 180;
     public const int MacroHalfZ = 150;
 
+    // Vanilla Conditions.PirateMap uses 380-tile left/right ocean strips of a 4200-tile
+    // world. The project compresses the 360-block macro map with the same 4200 reference
+    // (Main worldScale), giving round(380 / 4200 * 360) = 33 blocks per edge strip.
+    public const int VanillaOceanMapWidthTiles = 4200;
+    public const int VanillaOceanDropBandTiles = 380;
+    public const int OceanBandWidthVoxels = 33;
+    public const int OceanStartX = MacroHalfX - OceanBandWidthVoxels; // 147
+    public static bool IsInOceanBandVoxelX(float voxelX) =>
+        voxelX <= -OceanStartX || voxelX >= OceanStartX;
+
     // Legacy-compatible deterministic structure anchors (existing tests/chests depend on them).
     public const int DungeonX = 80, DungeonZ = 60;
     public const int TempleX = -90, TempleZ = -70;

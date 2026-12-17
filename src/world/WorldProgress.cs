@@ -41,6 +41,9 @@ public partial class WorldProgress : Node
     public int VDepth => WorldPlan.VDepth;
     public int VHallowSide => WorldPlan.VHallowSide;
     public int VEvilSide => WorldPlan.VEvilSide;
+    public int OceanStartX => WorldPlan.OceanStartX;
+    public int OceanBandWidthVoxels => WorldPlan.OceanBandWidthVoxels;
+    public bool IsInOceanBand(int voxelX) => WorldPlan.IsInOceanBandVoxelX(voxelX);
 
     public override void _Ready()
     {

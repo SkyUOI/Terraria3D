@@ -22,7 +22,7 @@ func run() -> void:
     world.add_child(light)
     light.global_position = center + Vector3(0,1,1)
     light.light_energy = 1.5
-    var items := ["GoldCoin","Ruby","RedDye","RedPaint","Diamond","LifeHairDye"]
+    var items := ["CopperOre","Wood","Silk","Apple","Burger","Lemonade"]
     var drops := []
     for i in items.size():
         var drop = load("res://src/items/dropped_item.tscn").instantiate()
@@ -37,21 +37,21 @@ func run() -> void:
     root.get_texture().get_image().save_png(output.path_join("drops.png"))
     for drop in drops:
         drop.queue_free()
-    var before: int = player.CountInventoryItem("RedPaint")
-    var pickup = world.SpawnManager.SpawnDroppedItem("RedPaint",3,player.global_position)
+    var before: int = player.CountInventoryItem("Burger")
+    var pickup = world.SpawnManager.SpawnDroppedItem("Burger",3,player.global_position)
     if not pickup:
-        push_error("RedPaint not registered")
+        push_error("Burger not registered")
         quit(1)
         return
     pickup.freeze = true
     await create_timer(1.15).timeout
-    if is_instance_valid(pickup) or player.CountInventoryItem("RedPaint") != before+3:
+    if is_instance_valid(pickup) or player.CountInventoryItem("Burger") != before+3:
         push_error("pickup failed")
         quit(1)
         return
-    world.Network.ClientSpawnDrop(42, "RedPaint", 3, center)
+    world.Network.ClientSpawnDrop(42, "Burger", 3, center)
     var proxy = world.get_node("NetDrop_42/DropVisual")
-    if not (proxy.mesh is ArrayMesh and proxy.mesh.resource_name == "RedPaint"):
+    if not (proxy.mesh is ArrayMesh and proxy.mesh.resource_name == "Burger"):
         push_error("wrong client mesh")
         quit(1)
         return

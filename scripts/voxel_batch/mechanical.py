@@ -73,11 +73,11 @@ def inventory():
         yield k, name, category, bars.get(k)
 
 
-def sample(frame):
+def sample(frame, *, max_width=32):
     p = frame.convert("RGBA")
     p = p.crop(p.getbbox())
     w, h = p.size
-    if w > 32 or h > 40 or w % 2 or h % 2:
+    if w > max_width or h > 40 or w % 2 or h % 2:
         raise ValueError("frame")
     q = p.resize((w // 2, h // 2), 0)
     if q.resize(p.size, 0).tobytes() != p.tobytes():
@@ -158,7 +158,7 @@ def main():
     print("Rendered", len(images), time.monotonic() - start)
 
 
-def audit(rows, images, vox, folder=OUT):
+def audit(rows, images, vox, folder=OUT, *, spacing=24):
     checks = json.loads((folder / "checks.json").read_text())
     templates = {}
     rendered = {}
@@ -191,12 +191,14 @@ def audit(rows, images, vox, folder=OUT):
                         (
                             int(
                                 w / 2
-                                + (24 * (i % 5 - 2) + x + 0.5 - q.width / 2) * h / 96
+                                + (spacing * (i % 5 - 2) + x + 0.5 - q.width / 2)
+                                * h
+                                / (4 * spacing)
                             ),
                             int(
                                 h / 8
                                 + h / 4 * ((i % 20) // 5)
-                                + (r + 0.5 - q.height / 2) * h / 96
+                                + (r + 0.5 - q.height / 2) * h / (4 * spacing)
                             ),
                         )
                     )

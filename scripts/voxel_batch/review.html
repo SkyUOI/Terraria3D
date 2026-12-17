@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第三批模型对照</title>
+<style>
+body{margin:0;background:#141d2c;color:#f1f7ff;font:16px system-ui}
+header{position:sticky;top:0;background:#141d2cf7;padding:16px 3%;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+input,select,button{font:inherit;color:inherit;background:#27344a;border:1px solid #4a6080;border-radius:6px;padding:6px 10px}
+button{cursor:pointer}button[aria-pressed=true]{background:#ace9cf;color:#182337}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:12px;padding:0 3% 3%}
+article{background:#27344a;border-radius:8px;text-align:center;padding:8px 0 16px}
+div{margin:auto;width:min(100%,220px);aspect-ratio:1;background-size:500% 100%;background-position:var(--view,50%) 0;image-rendering:pixelated}
+small{color:#ace9cf}article:hover div{background-position:0 0}
+</style>
+<header>
+<strong>第三批模型对照</strong>
+<select aria-label="分类"><option>全部</option>/*CATEGORIES*/</select>
+<input type="search" placeholder="编号或内部名" aria-label="编号或内部名">
+<nav></nav><output></output><small>悬停查看原图</small>
+</header>
+<main></main>
+<script>
+const data=/*DATA*/;
+const select=document.querySelector('select'), input=document.querySelector('input');
+for (const [i, label] of ['原图','正面','38°','侧面','155°'].entries()){
+ const button=document.createElement('button');
+ button.textContent=label;
+ button.setAttribute('aria-pressed',i===2);
+ button.onclick=()=>{
+   document.body.style.setProperty('--view',i*25+'%');
+   for(const b of document.querySelectorAll('button')) b.setAttribute('aria-pressed',b===button);
+ };
+ document.querySelector('nav').append(button);
+}
+const cards=data.map(([id,name,category,png])=>{
+ const card=document.createElement('article'), view=document.createElement('div');
+ view.style.backgroundImage='url(data:image/png;base64,'+png+')';
+ card.append(view,'#'+id+' '+name);
+ document.querySelector('main').append(card);
+ return card;
+});
+function filter(){
+ let count=0;
+ data.forEach(([id,name,category],i)=>{
+   cards[i].hidden=(select.selectedIndex!==0 && category!==select.value) ||
+     !('#'+id+' '+name).toLowerCase().includes(input.value.trim().toLowerCase());
+   if(!cards[i].hidden) count++;
+ });
+ document.querySelector('output').textContent=count+' 件';
+}
+select.onchange=input.oninput=filter;
+filter();
+</script>
+</html>

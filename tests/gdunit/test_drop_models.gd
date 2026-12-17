@@ -26,21 +26,22 @@ func test_world_drop_mesh_and_pickup() -> void:
 		if not drop:
 			continue
 		var visual = drop.get_node("DropVisual")
+		assert_str(visual.mesh.resource_name).is_equal(id)
 		assert_bool(visual.mesh is ArrayMesh).override_failure_message(id).is_true()
 		assert_bool(visual.mesh.get_meta("inventory_icon") is Texture2D).is_true()
 		var size: Vector3 = visual.mesh.get_aabb().size * visual.scale
 		assert_bool(size.length() > 0 and size[size.max_axis_index()] <= 0.451).is_true()
 		drop.free()
 		count += 1
-	assert_int(count).is_equal(171)
-	var other = world.SpawnManager.SpawnDroppedItem("Wood", 1, player.global_position)
+	assert_int(count).is_equal(318)
+	var other = world.SpawnManager.SpawnDroppedItem("WoodenSword", 1, player.global_position)
 	assert_bool(other.get_node("DropVisual").mesh is QuadMesh).is_true()
 	other.free()
-	var before := int(player.CountInventoryItem("RedPaint"))
-	var stack = world.SpawnManager.SpawnDroppedItem("RedPaint", 3, player.global_position)
+	var before := int(player.CountInventoryItem("Burger"))
+	var stack = world.SpawnManager.SpawnDroppedItem("Burger", 3, player.global_position)
 	stack.freeze = true
-	assert_int(player.CountInventoryItem("RedPaint")).is_equal(before)
+	assert_int(player.CountInventoryItem("Burger")).is_equal(before)
 	await get_tree().create_timer(1.15).timeout
 	assert_bool(is_instance_valid(stack)).is_false()
-	assert_int(player.CountInventoryItem("RedPaint")).is_equal(before + 3)
+	assert_int(player.CountInventoryItem("Burger")).is_equal(before + 3)
 	await Helper.dispose_world(self, world)

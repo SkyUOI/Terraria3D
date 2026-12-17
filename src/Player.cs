@@ -1453,7 +1453,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
         // Special case: Housing and decorative furniture. Platforms are hammerable voxels;
         // GoldenChest is routed to the 40-slot PlacedChest branch above.
-        if (selected.ItemId is "WoodenTable" or "WoodenChair" or "WoodenDoor" or
+        if (PlacedHouseItem.HasModel(selected.ItemId) || selected.ItemId is "WoodenTable" or "WoodenChair" or "WoodenDoor" or
             "GoldenChair" or "GoldenToilet" or "GoldenDoor" or "GoldenTable" or "GoldenBed" or
             "GoldenPiano" or "GoldenDresser" or "GoldenSofa" or "GoldenSink" or "GoldenBathtub" or
             "GoldenWorkbench" or "GoldenClock" or "GoldenLamp" or "GoldenBookcase" or

@@ -31,6 +31,11 @@ func _initialize():
                 image.set_pixelv(pixel,Color.from_string(cell[3],Color.MAGENTA))
                 depths[pixel]=cell[1]
         image.resize(image.get_width()*2,image.get_height()*2,Image.INTERPOLATE_NEAREST)
+        if FileAccess.file_exists("res://furniture.flag"):
+            image = Image.load_from_file("res://icon_%s.png" % key)
+            if image == null:
+                quit(1)
+                return
         mesh.set_meta("inventory_icon",ImageTexture.create_from_image(image))
         mesh.resource_name=ids[key]
         err=ResourceSaver.save(mesh,"res://packed/%s.res" % ids[key],ResourceSaver.FLAG_COMPRESS)

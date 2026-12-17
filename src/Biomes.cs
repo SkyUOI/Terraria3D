@@ -159,6 +159,12 @@ public static class BiomeDetector
         int scanRadiusXZ = 16,
         int scanRadiusY = 8)
     {
+        // 3D Ocean layer: outer X strips of the macro world near/above the local surface,
+        // mapping vanilla's left/right ocean bands (WorldGen.oceanDepths + zone check).
+        if (WorldPlan.IsInOceanBandVoxelX(voxelCenter.X) &&
+            voxelCenter.Y >= GetSurfaceHeight(voxelCenter.X, voxelCenter.Z) - 10)
+            return "Ocean";
+
         var bufSize = new Vector3I(
             scanRadiusXZ * 2 + 1,
             scanRadiusY * 2 + 1,

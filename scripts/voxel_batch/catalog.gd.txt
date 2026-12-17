@@ -4,7 +4,8 @@ func _initialize():
 func draw():
     var cam=Camera3D.new()
     cam.projection=Camera3D.PROJECTION_ORTHOGONAL
-    cam.size=96
+    var spacing := 40 if FileAccess.file_exists("res://furniture.flag") else 24
+    cam.size=4*spacing
     cam.keep_aspect=Camera3D.KEEP_HEIGHT
     cam.position.z=70
     root.add_child(cam)
@@ -39,7 +40,7 @@ func draw():
                 if surface:
                     surface.specular_mode=BaseMaterial3D.SPECULAR_DISABLED
         var idx=groups.size()%20
-        group.position=Vector3((idx%5-2)*24,36-floor(idx/5.0)*24,0)
+        group.position=Vector3((idx%5-2)*spacing,(1.5-floor(idx/5.0))*spacing,0)
         groups.append(group)
     for page in range(ceili(groups.size()/20.0)):
         for idx in groups.size():

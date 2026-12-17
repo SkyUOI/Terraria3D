@@ -2,6 +2,7 @@ using Godot;
 using Terraria3D.achievements;
 using Terraria3D.entities.components;
 using Terraria3D.items;
+using Terraria3D.world;
 
 namespace Terraria3D.entities;
 
@@ -60,6 +61,9 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
 
     /// <summary>Is this entity dead (health ≤ 0)?</summary>
     public bool IsDead => Health != null && Health.IsDead;
+
+    /// <summary>Regression/showcase hook for the global 1/100 PirateMap death roll (-1 = random).</summary>
+    public int PirateMapRollOverride { get; set; } = -1;
 
     /// <summary>While true, damage is ignored (e.g. Brain of Cthulhu protected by living Creepers).</summary>
     public bool DamageImmune { get; set; }
@@ -248,6 +252,10 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         // Lucky Coin accessory: 1/5 chance on enemy death for 1-10 extra coins.
         if (Player != null && GodotObject.IsInstanceValid(Player))
             Player.TryDropLuckyCoin(GlobalPosition + Vector3.Up * 0.35f);
+
+        // Vanilla global drop: Hardmode ocean-surface enemy deaths roll PirateMap at 1/100.
+        if (mainScene?.Network?.IsClient != true)
+            PirateMapDropRules.TryDropPirateMap(this, PirateMapRollOverride);
 
         // World events (Slime Rain / Goblin Invasion) listen to real enemy deaths.
         if (!IsInGroup("boss") && mainScene != null)

@@ -5,10 +5,14 @@ import json
 import re
 from collections import Counter
 
+from materials import candidates
 from mechanical import IMG, ROOT, SRC, inventory
 from simple_items import family
 
 LABELS = {
+    "ore": "矿石",
+    "food": "食物",
+    "material": "基础材料",
     "ingot": "金属锭",
     "bottle": "药水",
     "dye": "染料瓶",
@@ -23,6 +27,7 @@ LABELS = {
     "unclassified": "待分类",
 }
 REASONS = {
+    "detail": "细枝或独立部件待拆分",
     "split row": "多段轮廓",
     "asymmetric": "不对称",
     "alpha": "半透明",
@@ -49,7 +54,11 @@ def bindings():
     for mesh in (src / "items/models").glob("*.res"):
         with mesh.open("rb") as stream:
             if stream.read(4) in (b"RSCC", b"RSRC"):
-                result[mesh.stem] = ("掉落物模型", str(mesh.relative_to(ROOT)), "本地与联机掉落物")
+                result[mesh.stem] = (
+                    "掉落物模型",
+                    str(mesh.relative_to(ROOT)),
+                    "本地与联机掉落物",
+                )
     furniture = (src / "PlacedFurniture.cs").read_text()
     blocks = (
         (src / "Blocks.cs")
@@ -60,7 +69,15 @@ def bindings():
     palette = (src / "BlockPalette.cs").read_text()
     for name, block in re.findall(r'"(\w+)" => "(\w+)"', blocks):
         if f'("{block}",' in palette:
-            result[name] = ("体素映射", "src/BlockPalette.cs", block)
+            if name in result:
+                status, path, note = result[name]
+                result[name] = (
+                    status,
+                    path,
+                    f"{note} · 放置映射 src/BlockPalette.cs ({block})",
+                )
+            else:
+                result[name] = ("体素映射", "src/BlockPalette.cs", block)
     for name in (
         "LunarCraftingStation",
         "AdamantiteForge",
@@ -107,7 +124,13 @@ def bindings():
 def experiments():
     models = {}
     holds = {}
-    for group in ["auto-study", "simple-items", "voxel-batch"]:
+    for group in [
+        "auto-study",
+        "simple-items",
+        "voxel-batch",
+        "materials-study",
+        "furniture-study",
+    ]:
         d = ROOT / ".godot" / group
         if (d / "index.csv").exists():
             for r in csv.DictReader((d / "index.csv").read_text().splitlines()):
@@ -145,6 +168,7 @@ def records():
         )
     )["ItemName"]
     cats = {k: c for k, _, c, _ in inventory()}
+    cats.update({k: c for k, _, c in candidates()})
     mapped = bindings()
     studies, holds = experiments()
     for k, name in sorted(names.items()):
@@ -161,6 +185,12 @@ def records():
         if k in holds and not glb and not path:
             status = "规则例外"
             note = holds[k]
+        if status != "掉落物模型" and glb.startswith(".godot/materials-study/"):
+            note = (note + " · " if note else "") + "第三批掉落物样品，待目检"
+        elif glb.startswith(".godot/furniture-study/"):
+            note = "第四批放置家具样品，待目检"
+        elif k in holds and path and not glb:
+            note = (note + " · " if note else "") + holds[k]
         if name.startswith("Fake_"):
             c = "机关家具"
             note = "核对机关和独立外观 " + name[5:]

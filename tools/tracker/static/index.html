@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Terraria3D 进度跟踪与多 Agent 协同台</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="branpc-d-dot"></span>
+      <div>
+        <h1>Terraria3D 项目总控台</h1>
+        <p class="subtitle">1.4.8.5 物品 · NPC/Boss · 游戏事件 · 子系统 · 多 Agent 文件锁协同</p>
+      </div>
+    </div>
+    <nav class="tabs" id="main-tabs">
+      <button class="tab active" data-tab="overview">总览</button>
+      <button class="tab" data-tab="items">物品台账</button>
+      <button class="tab" data-tab="npcs">NPC / Boss</button>
+      <button class="tab" data-tab="events">游戏事件</button>
+      <button class="tab" data-tab="subsystems">子系统</button>
+      <button class="tab" data-tab="tasks">任务看板</button>
+      <button class="tab" data-tab="api">API 与日志</button>
+    </nav>
+    <div class="topbar-actions">
+      <button id="btn-sync" class="btn btn-primary" title="扫描 ITEM_MODELS.csv、src/ 与 tests/">同步仓库事实</button>
+      <button id="btn-seed-tasks" class="btn btn-ghost" title="导入 TASKS.md 中的 TODO 项">导入 TASKS.md</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- OVERVIEW TAB -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="kpi-grid" id="overview-kpis"></div>
+      <div class="two-col">
+        <div class="card">
+          <div class="card-header">
+            <h2>物品五维进度分布</h2>
+            <span class="muted" id="last-scan-label"></span>
+          </div>
+          <div id="overview-bars" class="bar-list"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2>当前活跃 Agent 与文件锁</h2>
+            <button id="btn-reap" class="btn btn-sm btn-ghost">回收超时租约</button>
+          </div>
+          <div id="active-agents-list" class="agent-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ITEMS TAB -->
+    <section id="tab-items" class="tab-panel">
+      <div class="card filter-bar">
+        <input id="f-q" type="text" placeholder="搜索 ID / 中文名 / 内部名 (如 905, CoinGun, 火把)..." />
+        <select id="f-category"><option value="">全部类别</option></select>
+        <select id="f-in-game"><option value="">接入: 全部</option></select>
+        <select id="f-code"><option value="">代码: 全部</option></select>
+        <select id="f-model"><option value="">模型: 全部</option></select>
+        <select id="f-review"><option value="">审查: 全部</option></select>
+        <select id="f-playtest"><option value="">游玩: 全部</option></select>
+        <label class="checkbox-label"><input id="f-registered" type="checkbox" /> 仅已注册</label>
+        <label class="checkbox-label"><input id="f-mesh" type="checkbox" /> 仅 3D 模型</label>
+        <button id="btn-reset-filters" class="btn btn-sm btn-ghost">重置</button>
+      </div>
+
+      <div class="card">
+        <div class="table-meta">
+          <span id="items-count-label" class="muted">加载中...</span>
+          <div class="pagination">
+            <button id="btn-prev-page" class="btn btn-sm btn-ghost">上一页</button>
+            <span id="page-indicator" class="muted">1 / 1</span>
+            <button id="btn-next-page" class="btn btn-sm btn-ghost">下一页</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>图标</th>
+                <th>ID</th>
+                <th>名称</th>
+                <th>类别</th>
+                <th>接入</th>
+                <th>代码</th>
+                <th>模型</th>
+                <th>人工审查</th>
+                <th>人工游玩</th>
+                <th>代码/测试引用</th>
+              </tr>
+            </thead>
+            <tbody id="items-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- NPCS / BOSSES TAB -->
+    <section id="tab-npcs" class="tab-panel">
+      <div class="card filter-bar">
+        <input id="fn-q" type="text" placeholder="搜索 NPC ID / 中文名 / 内部名 (如 4, EyeofCthulhu, 月亮领主)..." />
+        <select id="fn-role">
+          <option value="">角色: 全部</option>
+          <option value="boss">Boss</option>
+          <option value="boss_part">Boss 部件</option>
+          <option value="town_npc">城镇 NPC</option>
+          <option value="town_pet">城镇宠物/史莱姆</option>
+          <option value="enemy">普通/事件敌怪</option>
+          <option value="critter">小动物</option>
+        </select>
+        <select id="fn-in-game"><option value="">接入: 全部</option></select>
+        <select id="fn-ai"><option value="">AI: 全部</option></select>
+        <select id="fn-visual"><option value="">表现: 全部</option></select>
+        <select id="fn-review"><option value="">审查: 全部</option></select>
+        <select id="fn-playtest"><option value="">游玩: 全部</option></select>
+        <label class="checkbox-label"><input id="fn-in-game-only" type="checkbox" /> 仅已接入</label>
+        <button id="btn-reset-npc-filters" class="btn btn-sm btn-ghost">重置</button>
+      </div>
+
+      <div class="card">
+        <div class="table-meta">
+          <span id="npcs-count-label" class="muted">加载中...</span>
+          <div class="pagination">
+            <button id="btn-npc-prev" class="btn btn-sm btn-ghost">上一页</button>
+            <span id="npc-page-indicator" class="muted">1 / 1</span>
+            <button id="btn-npc-next" class="btn btn-sm btn-ghost">下一页</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>贴图</th>
+                <th>ID</th>
+                <th>名称</th>
+                <th>角色</th>
+                <th>所属事件</th>
+                <th>接入</th>
+                <th>AI 实现</th>
+                <th>视觉表现</th>
+                <th>人工审查</th>
+                <th>人工游玩</th>
+                <th>代码/测试</th>
+              </tr>
+            </thead>
+            <tbody id="npcs-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- EVENTS TAB -->
+    <section id="tab-events" class="tab-panel">
+      <div class="section-toolbar">
+        <div class="toolbar-left">
+          <h2>游戏事件、入侵与天气总控</h2>
+          <select id="fe-category">
+            <option value="">全部类别</option>
+            <option value="invasion">入侵事件 (invasion)</option>
+            <option value="lunar_moon">月亮与日食 (lunar_moon)</option>
+            <option value="special">特殊事件 (special)</option>
+            <option value="weather">天气与环境 (weather)</option>
+          </select>
+        </div>
+        <button id="btn-new-event" class="btn btn-primary btn-sm">+ 新增事件</button>
+      </div>
+      <div id="events-grid" class="subsystem-grid"></div>
+    </section>
+
+    <!-- SUBSYSTEMS TAB -->
+    <section id="tab-subsystems" class="tab-panel">
+      <div class="section-toolbar">
+        <h2>子系统完整度矩阵</h2>
+        <button id="btn-new-subsystem" class="btn btn-primary btn-sm">+ 新增子系统</button>
+      </div>
+      <div id="subsystems-grid" class="subsystem-grid"></div>
+    </section>
+
+    <!-- TASKS TAB -->
+    <section id="tab-tasks" class="tab-panel">
+      <div class="section-toolbar">
+        <div class="toolbar-left">
+          <h2>多 Agent 并行任务看板</h2>
+          <select id="f-task-type">
+            <option value="">全部类型</option>
+            <option value="item_batch">物品批次 (item_batch)</option>
+            <option value="npc_boss">NPC / Boss (npc_boss)</option>
+            <option value="event">游戏事件 (event)</option>
+            <option value="subsystem">子系统 (subsystem)</option>
+            <option value="model_art">模型美术 (model_art)</option>
+            <option value="revision">人工返修 (revision)</option>
+            <option value="bugfix">Bug 修复 (bugfix)</option>
+            <option value="review">审查核验 (review)</option>
+          </select>
+        </div>
+        <button id="btn-new-task" class="btn btn-primary btn-sm">+ 新建任务</button>
+      </div>
+      <div class="kanban-grid" id="tasks-kanban"></div>
+    </section>
+
+    <!-- API & LOGS TAB -->
+    <section id="tab-api" class="tab-panel">
+      <div class="two-col">
+        <div class="card">
+          <div class="card-header">
+            <h2>REST API 端点</h2>
+            <span class="muted">基础地址: <code id="api-base-url"></code></span>
+          </div>
+          <div id="api-docs-list" class="api-list"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2>最近操作日志</h2>
+            <button id="btn-refresh-activity" class="btn btn-sm btn-ghost">刷新</button>
+          </div>
+          <div id="activity-list" class="activity-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ITEM DETAIL DRAWER -->
+  <div id="drawer-backdrop" class="backdrop hidden"></div>
+  <aside id="item-drawer" class="drawer hidden">
+    <div class="drawer-header">
+      <div class="drawer-title-row">
+        <img id="d-icon" class="item-icon-lg" alt="" />
+        <div>
+          <h3 id="d-title"></h3>
+          <div id="d-subtitle" class="muted"></div>
+        </div>
+      </div>
+      <button id="btn-close-drawer" class="btn btn-sm btn-ghost">关闭</button>
+    </div>
+    <div class="drawer-body">
+      <div class="fact-box" id="d-facts"></div>
+
+      <div class="form-grid">
+        <label>接入状态
+          <select id="d-in-game"></select>
+        </label>
+        <label>代码实现
+          <select id="d-code"></select>
+        </label>
+        <label>模型情况
+          <select id="d-model"></select>
+        </label>
+        <label>人工审查
+          <select id="d-review"></select>
+        </label>
+        <label>人工游玩
+          <select id="d-playtest"></select>
+        </label>
+        <label>归属子系统
+          <input id="d-subsystem" type="text" placeholder="如 player_movement_combat" />
+        </label>
+      </div>
+
+      <label class="full-label">与原版 1.4.8.5 的已知偏差
+        <textarea id="d-deviations" rows="3" placeholder="记录当前简化实现或未覆盖的原版细节..."></textarea>
+      </label>
+      <label class="full-label">人工审查备注
+        <textarea id="d-review-notes" rows="2" placeholder="模型比例、贴图清晰度、代码规范等意见..."></textarea>
+      </label>
+      <label class="full-label">人工游玩体验反馈
+        <textarea id="d-playtest-notes" rows="2" placeholder="手感、音效、联机、边界 Bug 等..."></textarea>
+      </label>
+
+      <div class="drawer-actions">
+        <button id="btn-save-item" class="btn btn-primary">保存更新</button>
+        <button id="btn-approve-item" class="btn btn-success">审查通过</button>
+        <button id="btn-verify-playtest" class="btn btn-success">游玩通过</button>
+        <button id="btn-reject-revision" class="btn btn-danger">打回并建返修任务</button>
+      </div>
+
+      <div id="d-related-tasks" class="related-box"></div>
+    </div>
+  </aside>
+
+  <!-- NPC DETAIL DRAWER -->
+  <aside id="npc-drawer" class="drawer hidden">
+    <div class="drawer-header">
+      <div class="drawer-title-row">
+        <img id="npc-d-icon" class="item-icon-lg" alt="" />
+        <div>
+          <h3 id="npc-d-title"></h3>
+          <div id="npc-d-subtitle" class="muted"></div>
+        </div>
+      </div>
+      <button id="btn-close-npc-drawer" class="btn btn-sm btn-ghost">关闭</button>
+    </div>
+    <div class="drawer-body">
+      <div class="fact-box" id="npc-d-facts"></div>
+
+      <div class="form-grid">
+        <label>角色分类
+          <select id="npc-d-role"></select>
+        </label>
+        <label>所属事件 Key
+          <input id="npc-d-event" type="text" placeholder="如 pirate_invasion" />
+        </label>
+        <label>接入状态
+          <select id="npc-d-in-game"></select>
+        </label>
+        <label>AI 实现
+          <select id="npc-d-ai"></select>
+        </label>
+        <label>视觉表现
+          <select id="npc-d-visual"></select>
+        </label>
+        <label>人工审查
+          <select id="npc-d-review"></select>
+        </label>
+        <label>人工游玩
+          <select id="npc-d-playtest"></select>
+        </label>
+      </div>
+
+      <label class="full-label">与原版 1.4.8.5 的已知偏差
+        <textarea id="npc-d-deviations" rows="3" placeholder="记录 AI 阶段、弹幕、掉落或 3D 表现偏差..."></textarea>
+      </label>
+      <label class="full-label">人工审查备注
+        <textarea id="npc-d-review-notes" rows="2"></textarea>
+      </label>
+      <label class="full-label">人工游玩体验反馈
+        <textarea id="npc-d-playtest-notes" rows="2"></textarea>
+      </label>
+
+      <div class="drawer-actions">
+        <button id="btn-save-npc" class="btn btn-primary">保存更新</button>
+        <button id="btn-approve-npc" class="btn btn-success">审查通过</button>
+        <button id="btn-verify-npc-playtest" class="btn btn-success">游玩通过</button>
+        <button id="btn-reject-npc-revision" class="btn btn-danger">打回并建返修任务</button>
+      </div>
+
+      <div id="npc-d-related-tasks" class="related-box"></div>
+    </div>
+  </aside>
+
+  <!-- MODAL (NEW TASK / EDIT SUBSYSTEM / CLAIM TASK) -->
+  <div id="modal-backdrop" class="backdrop hidden"></div>
+  <div id="modal" class="modal hidden">
+    <div class="modal-header">
+      <h3 id="modal-title"></h3>
+      <button id="btn-close-modal" class="btn btn-sm btn-ghost">关闭</button>
+    </div>
+    <div id="modal-body" class="modal-body"></div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

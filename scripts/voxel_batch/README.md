@@ -47,3 +47,15 @@ ITEM_MODELS.csv 按 ItemID.cs 的正编号生成，包含没有独立图标的�
 在根目录先执行 simple_items.py，再执行 python scripts/voxel_batch/pack_drops.py。后者将经过本批验收的 172 件单材质 GLB 转为 src/items/models/ 下的 Godot ArrayMesh，嵌入由体素前视投影生成的备用图标。文件名使用 ItemID 的内部名。这个目录只放要登记的掉落物，加载时会为缺少物品定义的条目增加材料占位，支持拾取和堆叠，不实现额外使用效果。已有的注册项、原图标优先。客户端与主机共用 DropVisual。更新后运行 ledger.py 和 workbook.py 刷新登记表。导出游戏时需包含该目录资源。
 
 原版 ItemID.Deprecated 中的 ColorOnlyDye（3978）仅保留显示资源，不增加正常物品注册。其余新物品的堆叠上限沿用原版 Item.CommonMaxStack，已有注册项仍使用原配置。
+
+## 第三批矿石、基础材料与食物
+
+在仓库根目录执行 `python scripts/voxel_batch/materials.py`，再运行 ledger.py 和 workbook.py 刷新台账。脚本读取原版 IsFood 表，按三帧纵排取掉落物首帧，剔除底部两像素间隔。矿块、木捆、杯瓶、盘装食物等按轮廓分配厚度，侧面和背面的颜色由同一行的原图像素推算。
+
+输出在 `.godot/materials-study/`。本地打开 review.html 可筛选编号和类别、切换角度、悬停对照原图。sample.png 和 more.png 对照原图与两个角度，materials.png 和 food.png 按编号展示通过技术检查的模型。index.csv 记录全部候选和暂缓原因，checks.csv 记录已生成模型的网格检查。models.zip 保留了本批的 147 件原始 GLB。用 `python scripts/voxel_batch/pack_drops.py materials` 重建游戏内的掉落物资源，已放置的方块仍使用原来的体素映射。
+
+## 第四批放置家具
+
+在根目录执行 `python scripts/voxel_batch/furniture.py`，再运行 ledger.py 和 workbook.py。脚本从 Item.cs 读取 createTile 和 placeStyle，只处理 TileObjectData 中已核对的首段图集。跳过已有放置模型的普通木桌和木椅。桌椅每格裁掉两像素间隔，底格保留 18 像素。床和书架每格取 16 像素。原图每 2×2 像素对应一个模型单元，底部居中。原版只给出一个方向的轮廓，桌腿间距、座面深度、枕头宽度、书架凹槽和背板都由脚本推算。椅子原图是侧视，正对座面时可用预览页的侧面角度检查。
+
+输出在 `.godot/furniture-study/`。review.html 可对照四个方向，all.png 为总览。models.zip 仅收录通过网格和投影检查的样品。index.csv 和 checks.csv 保留未通过的记录。本批尚未接入游戏，未配置碰撞或交互。

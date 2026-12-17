@@ -32,6 +32,7 @@ public partial class Npc : Entity
         "Demolitionist" => Tr("Town.DemolitionistNames.Dolbere"),
         "DyeTrader" => Tr("Town.DyeTraderNames.Abdosir"),
         "Tavernkeep" => Tr("Town.BartenderNames.Name_1"),
+        "BartenderUnconscious" => TranslateName("NPCs.NPCName.BartenderUnconscious", "Unconscious Man"),
         _ => TypeId,
     };
 
@@ -43,30 +44,80 @@ public partial class Npc : Entity
         ["Demolitionist"] = ("NPC_38", 25),
         ["DyeTrader"] = ("NPC_207", 25),
         ["Tavernkeep"] = ("NPC_550", 25),
+        ["BartenderUnconscious"] = ("NPC_579", 1),
     };
+
+    private string TranslateName(string key, string fallback)
+    {
+        string value = Tr(key);
+        return value == key ? fallback : value;
+    }
 
     public override void _Ready()
     {
         base._Ready();
         AddToGroup("npc");
+        if (TypeId == "BartenderUnconscious")
+            AddToGroup("bartender_unconscious");
         if (HomePosition == Vector3.Zero)
             HomePosition = GlobalPosition;
-        if (TownSpriteOverrides.TryGetValue(TypeId, out var visual))
+        ApplyVisualForType();
+    }
+
+    /// <summary>
+    /// Apply the vanilla sheet/animation for the current TypeId. Called on spawn and
+    /// when the unconscious Tavernkeep (NPC 579) wakes up into the Tavernkeep (NPC 550).
+    /// </summary>
+    public void ApplyVisualForType()
+    {
+        var sprite = GetNodeOrNull<Hd2dSprite>("Hd2dSprite");
+        if (TypeId == "BartenderUnconscious")
         {
-            var sprite = GetNodeOrNull<Hd2dSprite>("Hd2dSprite");
+            if (Ai != null) Ai.SetPhysicsProcess(false);
             if (sprite != null)
             {
-                sprite.SpriteName = visual.Sprite;
-                sprite.TotalFrames = visual.Frames;
+                sprite.SpriteName = "NPC_579";
+                sprite.TotalFrames = 1;
+                sprite.SheetColumns = 1;
+                sprite.SheetRows = 1;
                 sprite.IdleFrame = 0;
-                sprite.WalkStartFrame = 1;
-                sprite.WalkFrameCount = 15;
+                sprite.WalkStartFrame = 0;
+                sprite.WalkFrameCount = 0;
                 sprite.AnimationFps = 12f;
-                sprite.PixelWorldSize = TypeId == "DyeTrader" ? 0.036f : 0.041f;
+                sprite.PixelWorldSize = 0.036f;
                 sprite.BottomOffsetY = -0.95f;
+                sprite.AlwaysAnimate = false;
                 sprite.Rebuild();
             }
+            return;
         }
+        if (Ai != null) Ai.SetPhysicsProcess(true);
+        if (!TownSpriteOverrides.TryGetValue(TypeId, out var visual)) return;
+        if (sprite == null) return;
+        sprite.SpriteName = visual.Sprite;
+        sprite.TotalFrames = visual.Frames;
+        sprite.SheetColumns = 1;
+        sprite.SheetRows = visual.Frames;
+        sprite.IdleFrame = 0;
+        sprite.WalkStartFrame = 1;
+        sprite.WalkFrameCount = 15;
+        sprite.AnimationFps = 12f;
+        sprite.PixelWorldSize = TypeId == "DyeTrader" ? 0.036f : 0.041f;
+        sprite.BottomOffsetY = -0.95f;
+        sprite.AlwaysAnimate = false;
+        sprite.Rebuild();
+    }
+
+    /// <summary>Transform NPC 579 into the Tavernkeep (NPC 550) in place after being spoken to.</summary>
+    public void WakeIntoBartender()
+    {
+        if (TypeId != "BartenderUnconscious") return;
+        TypeId = "Tavernkeep";
+        Name = "Tavernkeep";
+        RemoveFromGroup("bartender_unconscious");
+        HasMovedIn = false;
+        HomePosition = GlobalPosition;
+        ApplyVisualForType();
     }
 
     public override void OnDeath()

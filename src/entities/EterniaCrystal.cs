@@ -20,6 +20,8 @@ public partial class EterniaCrystal : Node3D, entities.IDamageable
     public PlacedEterniaCrystalStand? Stand { get; set; }
     public HealthComponent Health { get; private set; } = null!;
     public int MaxLife { get; private set; } = 5000;
+    /// <summary>Client-side visual mirror driven by host <see cref="MultiplayerManager"/> snapshots.</summary>
+    public bool IsNetworkProxy { get; set; }
 
     private readonly List<MeshInstance3D> _afterimages = [];
     private Node3D? _visual;
@@ -121,10 +123,23 @@ public partial class EterniaCrystal : Node3D, entities.IDamageable
         }
     }
 
+    /// <summary>Apply authoritative host health/position to a client visual mirror.</summary>
+    public void ApplyNetworkState(Vector3 worldPosition, int currentHealth, int maxHealth)
+    {
+        GlobalPosition = worldPosition;
+        MaxLife = Mathf.Max(1, maxHealth);
+        if (Health == null) return;
+        Health.MaxHealth = Mathf.Max(1, maxHealth);
+        Health.CurrentHealth = Mathf.Clamp(currentHealth <= 0 ? MaxLife : currentHealth, 1, Health.MaxHealth);
+    }
+
     private void OnCrystalDied()
     {
-        var main = GetTree()?.CurrentScene as Main;
-        main?.WorldEvents?.NotifyEterniaCrystalDestroyed(this);
+        if (!IsNetworkProxy)
+        {
+            var main = GetTree()?.CurrentScene as Main;
+            main?.WorldEvents?.NotifyEterniaCrystalDestroyed(this);
+        }
         if (!IsQueuedForDeletion())
             QueueFree();
     }

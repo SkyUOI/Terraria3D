@@ -756,6 +756,11 @@ void fragment() {
             GetViewport().SetInputAsHandled();
             return;
         }
+        if (TryHandleSentryBackpackRightClick())
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (ToggleNearbyRadioThingMonolith())
             GetViewport().SetInputAsHandled();
     }

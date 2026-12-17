@@ -110,6 +110,13 @@ public class Equipment
         Accessories.Any(a => a != null && !a.IsEmpty && a.ItemId is
             "ApprenticeScarf" or "SquireShield" or "HuntressBuckler" or "MonkBelt");
 
+    /// <summary>Vanilla 1.4.8.5 sentry-sling accessories (items 6172/6175/6176/6177) allow carrying sentries.</summary>
+    public bool HasSentryBackpack => Accessories.Any(a => a != null && !a.IsEmpty && a.ItemId is
+        "HeavySling" or "ScoutSling" or "TemplarSling" or "RoyalGuardHarness");
+    /// <summary>Templar's Sling: vanilla accGolemSentryBackpack grants sentries a 10% crit chance.</summary>
+    public bool HasGolemSentryBackpack => HasAccessory("TemplarSling");
+    public int AggroReduction => HasAccessory("ScoutSling") ? 400 : 0;
+
     public float TotalSummonDamageBonus => ComputeBonus(i => i.SummonDamageBonus) + (HasDd2Accessory ? 0.10f : 0f);
     public int TotalMaxMinionsBonus => ComputeBonus(i => i.MaxMinionsBonus);
     public int TotalMaxTurretsBonus => ComputeBonus(i => i.MaxTurretsBonus) +
@@ -125,7 +132,8 @@ public class Equipment
     /// <summary>Vanilla Item.shieldSlot &gt; 0 accessories that let Brand of the Inferno guard.</summary>
     public bool HasRaisableShield => Accessories.Any(a => a != null && !a.IsEmpty && a.ItemId is
         "CobaltShield" or "ObsidianShield" or "PaladinsShield" or "AnkhShield" or "EoCShield" or
-        "SquireShield" or "FrozenShield" or "HeroShield" or "SilverShield" or "RestorationShield");
+        "SquireShield" or "FrozenShield" or "HeroShield" or "SilverShield" or "RestorationShield" or
+        "RoyalGuardHarness");
 
     /// <summary>Vanilla Terraria armor set defense bonus.</summary>
     public int SetDefenseBonus

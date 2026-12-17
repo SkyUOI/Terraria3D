@@ -5,6 +5,7 @@ using Godot;
 using System;
 using Terraria3D.achievements;
 using Terraria3D.entities.bosses;
+using Terraria3D.entities.npcs;
 using System.Text.Json.Serialization;
 using System.Linq;
 using System.Threading.Tasks;
@@ -194,7 +195,7 @@ public partial class Main : Node3D
         SpawnManager.SpawnNpcNearSpawn("Dryad", -15, -9);
         SpawnManager.SpawnNpcNearSpawn("Demolitionist", 15, 9);
         SpawnManager.SpawnNpcNearSpawn("DyeTrader", -14, 10);
-        TrySpawnTavernkeep();
+        InitializeBartenderEncounter();
         EnsureStarterTreasureChest();
         EnsureFloatingIslandChest();
         EnsureStructureDecorations();
@@ -473,14 +474,217 @@ public partial class Main : Node3D
     public bool TryDropPirateMapForTest(Godot.Node victimNode, int forcedRoll) =>
         PirateMapDropRules.TryDropPirateMap(victimNode as entities.Entity, forcedRoll);
 
+    // ===== Tavernkeep rescue encounter (vanilla NPC 579 -> NPC 550) =====
+    private const float BartenderSpawnRollIntervalSeconds = 0.75f;
+    private const float BartenderForcedSpawnSeconds = 30f;
+    private bool _bartenderEncounterUnlocked;
+    private float _bartenderSpawnRollTimer;
+    private float _bartenderSpawnElapsed;
+
+    /// <summary>Runtime + disk-backed state for the vanilla savedBartender flag.</summary>
+    public bool BartenderRescued { get; private set; }
+    public bool BartenderEncounterUnlocked => _bartenderEncounterUnlocked;
+    public bool BartenderSpawnPending => _bartenderEncounterUnlocked && !BartenderRescued;
+    public int BartenderSpawnRollRandomCalls { get; private set; }
+    public bool CanFindBartender => IsBossDefeated("EaterOfWorlds") || IsBossDefeated("BrainOfCthulhu");
+
+    /// <summary>True if a Tavernkeep or unconscious Tavernkeep (NPC 579) currently exists.</summary>
+    public bool HasBartenderNpc()
+    {
+        foreach (Node node in GetTree()?.GetNodesInGroup("npc") ?? [])
+            if (node is entities.npcs.Npc npc && GodotObject.IsInstanceValid(npc) && !npc.IsDead &&
+                npc.TypeId is "Tavernkeep" or "BartenderUnconscious")
+                return true;
+        return false;
+    }
+
+    public bool HasUnconsciousBartender()
+    {
+        foreach (Node node in GetTree()?.GetNodesInGroup("npc") ?? [])
+            if (node is entities.npcs.Npc npc && GodotObject.IsInstanceValid(npc) && !npc.IsDead &&
+                npc.TypeId == "BartenderUnconscious")
+                return true;
+        return false;
+    }
+
+    /// <summary>Vanilla savedBartender flag, persisted next to world_state.json.</summary>
+    public void LoadBartenderProgress()
+    {
+        if (string.IsNullOrEmpty(WorldName)) return;
+        try
+        {
+            string path = System.IO.Path.Combine(WorldFile.GetWorldDataPath(WorldName), "bartender_progress.json");
+            if (System.IO.File.Exists(path))
+                BartenderRescued = System.IO.File.ReadAllText(path).Trim() == "true" || BartenderRescued;
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"[NPC] Could not read bartender progress: {ex.Message}");
+        }
+    }
+
+    private void SaveBartenderProgress()
+    {
+        if (string.IsNullOrEmpty(WorldName)) return;
+        try
+        {
+            string dir = WorldFile.GetWorldDataPath(WorldName);
+            System.IO.Directory.CreateDirectory(dir);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "bartender_progress.json"),
+                BartenderRescued ? "true" : "false");
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"[NPC] Could not save bartender progress: {ex.Message}");
+        }
+    }
+
+    private void InitializeBartenderEncounter()
+    {
+        LoadBartenderProgress();
+        if (BartenderRescued)
+        {
+            TrySpawnTavernkeep();
+            return;
+        }
+        if (CanFindBartender)
+        {
+            _bartenderEncounterUnlocked = true;
+            _bartenderSpawnRollTimer = BartenderSpawnRollIntervalSeconds;
+            _bartenderSpawnElapsed = 0f;
+        }
+    }
+
+    /// <summary>Called when Eater of Worlds / Brain of Cthulhu is defeated (vanilla ReadyToFindBartender).</summary>
+    public void OnBartenderUnlocked()
+    {
+        if (BartenderRescued)
+        {
+            TrySpawnTavernkeep();
+            return;
+        }
+        if (!CanFindBartender || HasBartenderNpc()) return;
+        _bartenderEncounterUnlocked = true;
+        _bartenderSpawnRollTimer = BartenderSpawnRollIntervalSeconds;
+        // First roll soon, with a guaranteed fallback spawn after the encounter timer.
+        _bartenderSpawnElapsed = 0f;
+    }
+
+    private void UpdateBartenderEncounter(float dt)
+    {
+        if (!_bartenderEncounterUnlocked || BartenderRescued) return;
+        if (Network?.IsClient == true) return;
+        if (!CanFindBartender)
+        {
+            _bartenderEncounterUnlocked = false;
+            return;
+        }
+        if (HasBartenderNpc())
+        {
+            // An unconscious NPC 579 is already waiting to be rescued.
+            _bartenderEncounterUnlocked = false;
+            return;
+        }
+        _bartenderSpawnRollTimer -= dt;
+        _bartenderSpawnElapsed += dt;
+        if (_bartenderSpawnRollTimer > 0f) return;
+        _bartenderSpawnRollTimer = BartenderSpawnRollIntervalSeconds;
+        if (TryRollUnconsciousBartenderSpawn())
+            return;
+        if (_bartenderSpawnElapsed >= BartenderForcedSpawnSeconds)
+            SpawnUnconsciousBartender();
+    }
+
+    /// <summary>
+    /// Vanilla town spawn roll: after Eater of Worlds / Brain of Cthulhu, while no
+    /// Tavernkeep is saved and no NPC 579 exists, a 1/80 roll spawns the unconscious
+    /// Tavernkeep. Pass forcedRoll = 0/1 for deterministic tests.
+    /// </summary>
+    public bool TryRollUnconsciousBartenderSpawn(int forcedRoll = -1)
+    {
+        if (!CanFindBartender || BartenderRescued || SpawnManager == null) return false;
+        if (HasBartenderNpc()) return false;
+        int roll;
+        if (forcedRoll >= 0)
+        {
+            roll = forcedRoll;
+        }
+        else
+        {
+            roll = GD.RandRange(0, 79);
+            BartenderSpawnRollRandomCalls++;
+        }
+        if (roll != 0) return false;
+        return SpawnUnconsciousBartender() != null;
+    }
+
+    /// <summary>Spawn the unconscious Tavernkeep (NPC 579) at a random surface spot near the player.</summary>
+    public entities.npcs.Npc? SpawnUnconsciousBartender(Vector3? explicitWorldPosition = null)
+    {
+        if (!CanFindBartender || BartenderRescued || SpawnManager == null) return null;
+        if (HasBartenderNpc()) return null;
+        Vector3 position = explicitWorldPosition ?? PickRandomBartenderSpawnPosition();
+        var npc = SpawnManager.SpawnNpcAtPosition("BartenderUnconscious", position);
+        if (npc == null) return null;
+        _bartenderEncounterUnlocked = false;
+        _bartenderSpawnElapsed = 0f;
+        GD.Print($"[NPC] Unconscious Tavernkeep (NPC 579) is lying near {position}");
+        return npc;
+    }
+
+    private Vector3 PickRandomBartenderSpawnPosition()
+    {
+        if (Terrain == null || Player == null || !GodotObject.IsInstanceValid(Player))
+            return GlobalPosition;
+        Vector3 playerWorld = Player.GlobalPosition;
+        Vector3I local = (Vector3I)Terrain.ToLocal(playerWorld).Floor();
+        float angle = (float)GD.RandRange(0.0, Mathf.Tau);
+        int distanceBlocks = Mathf.RoundToInt((float)GD.RandRange(12.0, 24.0)); // 6-12 meters
+        int dx = Mathf.RoundToInt(Mathf.Cos(angle) * distanceBlocks);
+        int dz = Mathf.RoundToInt(Mathf.Sin(angle) * distanceBlocks);
+        int surface = BiomeDetector.GetSurfaceHeight(local.X + dx, local.Z + dz);
+        return Terrain.ToGlobal(new Vector3(local.X + dx + 0.5f, surface + 1, local.Z + dz + 0.5f)) + Vector3.Up * 1.1f;
+    }
+
+    /// <summary>Talk-to rescue: NPC 579 wakes up into Tavernkeep NPC 550 in place.</summary>
+    public void RescueBartender(entities.npcs.Npc? npc)
+    {
+        if (npc == null || !GodotObject.IsInstanceValid(npc) || npc.TypeId != "BartenderUnconscious")
+            return;
+        npc.WakeIntoBartender();
+        if (Player != null && GodotObject.IsInstanceValid(Player))
+            npc.HasMovedIn = CheckHousingNear(Player.GlobalPosition);
+        npc.HomePosition = npc.GlobalPosition;
+        BartenderRescued = true;
+        _bartenderEncounterUnlocked = false;
+        _bartenderSpawnElapsed = 0f;
+        SaveBartenderProgress();
+        audio.SoundManager.Play("Item_28", -4f, 0.05f);
+        GD.Print("[NPC] Unconscious Man woke up: the Tavernkeep has joined the town.");
+    }
+
     /// <summary>Tavernkeep moves in after the Eater of Worlds or Brain of Cthulhu is defeated.</summary>
     public void TrySpawnTavernkeep()
     {
-        if (!IsBossDefeated("EaterOfWorlds") && !IsBossDefeated("BrainOfCthulhu")) return;
+        if (!CanFindBartender) return;
         if (SpawnManager == null) return;
         foreach (Node node in GetTree().GetNodesInGroup("npc"))
-            if (node is entities.npcs.Npc npc && npc.TypeId == "Tavernkeep" && !npc.IsDead)
+        {
+            if (node is not entities.npcs.Npc npc || !GodotObject.IsInstanceValid(npc) || npc.IsDead) continue;
+            if (npc.TypeId == "Tavernkeep")
+            {
+                BartenderRescued = true;
+                _bartenderEncounterUnlocked = false;
                 return;
+            }
+            if (npc.TypeId == "BartenderUnconscious")
+            {
+                RescueBartender(npc);
+                return;
+            }
+        }
+        BartenderRescued = true;
+        _bartenderEncounterUnlocked = false;
         SpawnManager.SpawnNpcNearSpawn("Tavernkeep", -18, -6);
     }
 
@@ -896,6 +1100,8 @@ public partial class Main : Node3D
             int surf = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
             _cycle.CurrentDepth = BiomeDetector.GetDepthLayer(voxel.Y, surf);
         }
+
+        UpdateBartenderEncounter((float)delta);
 
         if (GameSettings.AutoSave && (_saveElapsed += delta) >= 300)
         {

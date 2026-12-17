@@ -40,6 +40,10 @@ public partial class PlayerSentry : Node3D
     public int HoundiusBlastsFired { get; private set; }
     public int HoundiusDustBurstsSpawned { get; private set; }
     public int HoundiusSoundCount { get; private set; }
+    public bool IsCarriedBySentryBackpack { get; private set; }
+    public int BackpackPickupCount { get; private set; }
+    public int BackpackDropCount { get; private set; }
+    public float BackpackGrabCooldown { get; set; }
     public Vector3 HoundiusOrbWorldPosition => _houndiusOrb != null
         ? _houndiusOrb.GlobalPosition
         : GlobalPosition + Vector3.Up * 1.72f;
@@ -198,6 +202,28 @@ public partial class PlayerSentry : Node3D
             Position = localPosition,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
+    }
+
+    /// <summary>Vanilla sentry backpack (Heavy Sling family): lift this sentry off its resting spot to carry it.</summary>
+    public bool BeginBackpackCarry(Player carrier)
+    {
+        if (IsNetworkProxy || IsCarriedBySentryBackpack || IsQueuedForDeletion() || carrier == null) return false;
+        OwnerPlayer = carrier;
+        IsCarriedBySentryBackpack = true;
+        BackpackPickupCount++;
+        BackpackGrabCooldown = 0.15f;
+        return true;
+    }
+
+    /// <summary>Set the carried sentry down at the given relocation point.</summary>
+    public bool DropBackpackCarry(Vector3 position)
+    {
+        if (IsNetworkProxy || !IsCarriedBySentryBackpack) return false;
+        IsCarriedBySentryBackpack = false;
+        GlobalPosition = position;
+        BackpackDropCount++;
+        BackpackGrabCooldown = 0.75f;
+        return true;
     }
 
     public override void _PhysicsProcess(double delta)

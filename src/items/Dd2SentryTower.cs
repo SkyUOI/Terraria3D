@@ -51,6 +51,12 @@ public partial class Dd2SentryTower : Node3D
     public string ItemId { get; set; } = "DD2FlameburstTowerT1Popper";
     public int BaseDamage { get; set; }
     public bool IsNetworkProxy { get; set; }
+    public long OwnerPeerId { get; set; } = 1;
+    public long NetId { get; set; }
+    public bool IsCarriedBySentryBackpack { get; private set; }
+    public int BackpackPickupCount { get; private set; }
+    public int BackpackDropCount { get; private set; }
+    public float BackpackGrabCooldown { get; set; }
     public float RemainingLifetime { get; set; } = VanillaLifetimeSeconds;
     public int LifetimeTicksRemaining => Mathf.Max(0, Mathf.CeilToInt(RemainingLifetime * 60f));
     public string Kind => Spec.Kind;
@@ -203,10 +209,43 @@ public partial class Dd2SentryTower : Node3D
     public float CurrentFlameburstRange => FlameburstRange;
     public float CurrentFlameburstExplosionRadius => OwnerPlayer?.HasApprenticeT3Set == true ? 3.25f : 1.8f;
     public float CurrentLightningAuraRadius => OwnerPlayer?.HasMonkT3Set == true ? 3.5f : 2.5f;
-    public float LightningCritChance => OwnerPlayer?.HasMonkT3Set == true ? 0.25f :
-        OwnerPlayer?.HasMonkT2Set == true ? 1f / 6f : 0f;
+    public float SentryCritChanceBonus => OwnerPlayer?.Equipment.HasGolemSentryBackpack == true ? 0.10f : 0f;
+    public float LightningCritChance => (OwnerPlayer?.HasMonkT3Set == true ? 0.25f :
+        OwnerPlayer?.HasMonkT2Set == true ? 1f / 6f : 0f) + SentryCritChanceBonus;
     private float BallistaShotDelaySeconds => CurrentBallistaDelayTicks / 60f;
     private float ExplosiveTrapCooldown => CurrentExplosiveTrapCooldownTicks / 60f;
+
+    /// <summary>Vanilla sentry backpack (Heavy Sling family): lift this tower off its resting spot to carry it.</summary>
+    public bool BeginBackpackCarry(Player carrier)
+    {
+        if (IsNetworkProxy || IsCarriedBySentryBackpack || IsQueuedForDeletion() || carrier == null) return false;
+        OwnerPlayer = carrier;
+        IsCarriedBySentryBackpack = true;
+        BackpackPickupCount++;
+        BackpackGrabCooldown = 0.15f;
+        return true;
+    }
+
+    /// <summary>Set the carried tower down at the given relocation point.</summary>
+    public bool DropBackpackCarry(Vector3 position)
+    {
+        if (IsNetworkProxy || !IsCarriedBySentryBackpack) return false;
+        IsCarriedBySentryBackpack = false;
+        GlobalPosition = position;
+        BackpackDropCount++;
+        BackpackGrabCooldown = 0.75f;
+        return true;
+    }
+
+    private int RollSentryDamage()
+    {
+        if (SentryCritChanceBonus > 0f && GD.Randf() < SentryCritChanceBonus)
+        {
+            CriticalHits++;
+            return BaseDamage * 2;
+        }
+        return BaseDamage;
+    }
 
     public void PrimeForTest()
     {
@@ -304,7 +343,7 @@ public partial class Dd2SentryTower : Node3D
             OwnerPlayer = OwnerPlayer,
             Kind = "Flameburst",
             SpriteName = $"Projectile_{Spec.ProjectileSprite}",
-            Damage = BaseDamage,
+            Damage = RollSentryDamage(),
             Velocity = aim * FlameburstShotSpeed,
             Radius = 0.4f,
             LifeSeconds = 2.2f,
@@ -370,7 +409,7 @@ public partial class Dd2SentryTower : Node3D
             OwnerPlayer = OwnerPlayer,
             Kind = "Ballista",
             SpriteName = "Projectile_680",
-            Damage = BaseDamage,
+            Damage = RollSentryDamage(),
             Velocity = aim * (16f * PixelWorldSize * 60f),
             Radius = 0.35f,
             LifeSeconds = 1.5f,
@@ -448,7 +487,7 @@ public partial class Dd2SentryTower : Node3D
         {
             Name = "Dd2TrapExplosion",
             OwnerPlayer = OwnerPlayer,
-            Damage = BaseDamage,
+            Damage = RollSentryDamage(),
             Radius = 2.25f,
             SpriteName = $"Projectile_{Spec.ProjectileSprite}",
             Frames = Spec.Tier == 3 ? 5 : 4,

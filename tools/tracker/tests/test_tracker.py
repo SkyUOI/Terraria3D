@@ -626,6 +626,22 @@ class TrackerRBACAuthTests(unittest.TestCase):
             self.assertEqual(resp.status, 200)
             self.assertEqual(resp.headers.get("Content-Type"), "model/gltf-binary")
 
+        # 7. NPC/Boss GLB preview endpoint serves resources/model/*.glb
+        model_dir = self.root / "resources" / "model"
+        model_dir.mkdir(parents=True, exist_ok=True)
+        (model_dir / "eye_of_cthulhu.glb").write_bytes(b"glTF\x02\x00\x00\x00")
+        code, npc_info = self._req("GET", "/api/assets/npc-model-info/4")
+        self.assertEqual(code, 200)
+        self.assertTrue(npc_info["has_glb"])
+        with urllib.request.urlopen(
+            self.base + npc_info["glb_url"], timeout=5
+        ) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.headers.get("Content-Type"), "model/gltf-binary")
+        code, no_npc_info = self._req("GET", "/api/assets/npc-model-info/46")
+        self.assertEqual(code, 200)
+        self.assertFalse(no_npc_info["has_glb"])
+
 
 class TrackerMCPTests(unittest.TestCase):
     def setUp(self) -> None:

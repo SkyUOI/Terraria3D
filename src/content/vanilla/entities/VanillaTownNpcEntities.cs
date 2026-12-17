@@ -126,5 +126,22 @@ internal static class VanillaTownNpcEntities
             MinSpawnDepth: 0,
             MaxSpawnDepth: 200,
             MaxSpawnCount: 1));
+
+        // Vanilla NPC 579: unconscious Tavernkeep found randomly after Eater of Worlds /
+        // Brain of Cthulhu; talking to him transforms him into the Tavernkeep (NPC 550).
+        mod.AddEntity("BartenderUnconscious", new EntityType(
+            DisplayName: "Unconscious Man",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
     }
 }

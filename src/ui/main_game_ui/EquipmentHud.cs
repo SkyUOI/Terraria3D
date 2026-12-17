@@ -116,7 +116,7 @@ public partial class MainGameUi
         int index = 0;
         foreach (var node in GetTree().GetNodesInGroup("npc"))
         {
-            if (node is not Npc npc || npc.IsDead) continue;
+            if (node is not Npc npc || npc.IsDead || npc.TypeId == "BartenderUnconscious") continue;
             string name = npc.GivenName;
             int id = npc.TypeId switch
             {

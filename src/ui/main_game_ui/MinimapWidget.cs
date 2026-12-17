@@ -358,6 +358,7 @@ public partial class MinimapWidget : Control
                     Npc { TypeId: "Nurse" } => "NPC_Head_3",
                     Npc { TypeId: "GoblinTinkerer" } => "NPC_Head_9",
                     Npc { TypeId: "Tavernkeep" } => "NPC_Head_24",
+                    Npc { TypeId: "BartenderUnconscious" } => "NPC_579",
                     Boss { TypeId: "EaterOfWorlds" } => "NPC_Head_Boss_2",
                     Boss { TypeId: "MoonLord" } => "NPC_Head_Boss_8",
                     Boss { TypeId: "WallOfFlesh" } => "NPC_Head_Boss_22",

@@ -524,6 +524,7 @@ public partial class SpecialEquipmentController : Node3D
 
         // 4. Deerclops parity companions, Eyebrella rain, Radio Thing monolith + sepia.
         UpdateDeerclopsParity(dt);
+        UpdateSentryBackpack(dt);
     }
 
     private bool HasItemOrEquip(ItemStack equipSlot, string itemId) =>

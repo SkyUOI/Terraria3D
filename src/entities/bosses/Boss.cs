@@ -2085,7 +2085,7 @@ public partial class Boss : Entity
         _parts.Clear();
         main?.Persistence?.MarkBossDefeated(TypeId);
         if (TypeId is "EaterOfWorlds" or "BrainOfCthulhu")
-            main?.TrySpawnTavernkeep();
+            main?.OnBartenderUnlocked();
         if (TypeId == "WallOfFlesh")
         {
             if (main?.Persistence != null) main.Persistence.IsHardmode = true;

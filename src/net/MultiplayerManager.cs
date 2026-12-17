@@ -152,6 +152,9 @@ public partial class MultiplayerManager : Node
     public int SentryRemovePacketsReceived { get; private set; }
     public int SentryAttackPacketsSent { get; private set; }
     public int SentryAttackPacketsReceived { get; private set; }
+    public int Dd2SkipWaitRequestsSent { get; private set; }
+    public int Dd2SkipWaitRequestsReceived { get; private set; }
+    public int Dd2SkipWaitRequestsAccepted { get; private set; }
     public bool WorldInfoSynced { get; private set; }
     public int WorldResetCount { get; private set; }
     public int ServerHelloCount { get; private set; }
@@ -584,11 +587,15 @@ public partial class MultiplayerManager : Node
         var cycle = MainScene.DayCycleNode;
         var events = MainScene.WorldEvents;
         if (cycle == null || events == null) return;
+        byte[] dd2Visuals = events.SerializeDd2Visuals(() => ++_nextNetId);
         RpcId(peerId, "ClientWorldSnapshot", (float)cycle.Minutes, cycle.TimeFrozen,
             events.IsRaining, events.IsBloodMoon, events.IsSlimeRain, events.SlimeRainKills,
             events.ActiveInvasion, events.InvasionProgress,
             events.ActiveMoonEvent, events.MoonEventWave, events.MoonEventWaveKills,
-            events.MoonEventTotalPoints);
+            events.MoonEventTotalPoints,
+            events.OldOnesArmyTier, events.OldOnesArmyWave, events.OldOnesArmyWaveKills,
+            events.OldOnesArmyRequiredKills, events.OldOnesArmyBetweenWaves,
+            events.OldOnesArmyWaveDelayLeft, events.OldOnesArmyBossSpawned, dd2Visuals);
     }
 
     private void BroadcastWorldSnapshot()
@@ -597,22 +604,61 @@ public partial class MultiplayerManager : Node
         var cycle = MainScene.DayCycleNode;
         var events = MainScene.WorldEvents;
         if (cycle == null || events == null) return;
+        byte[] dd2Visuals = events.SerializeDd2Visuals(() => ++_nextNetId);
         Rpc("ClientWorldSnapshot", (float)cycle.Minutes, cycle.TimeFrozen,
             events.IsRaining, events.IsBloodMoon, events.IsSlimeRain, events.SlimeRainKills,
             events.ActiveInvasion, events.InvasionProgress,
             events.ActiveMoonEvent, events.MoonEventWave, events.MoonEventWaveKills,
-            events.MoonEventTotalPoints);
+            events.MoonEventTotalPoints,
+            events.OldOnesArmyTier, events.OldOnesArmyWave, events.OldOnesArmyWaveKills,
+            events.OldOnesArmyRequiredKills, events.OldOnesArmyBetweenWaves,
+            events.OldOnesArmyWaveDelayLeft, events.OldOnesArmyBossSpawned, dd2Visuals);
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]
     public void ClientWorldSnapshot(float minutes, bool timeFrozen, bool raining, bool bloodMoon,
         bool slimeRain, int slimeRainKills, string activeInvasion, int invasionProgress,
-        string activeMoonEvent, int moonEventWave, int moonEventKills, int moonEventTotalPoints)
+        string activeMoonEvent, int moonEventWave, int moonEventKills, int moonEventTotalPoints,
+        int oldOnesTier, int oldOnesWave, int oldOnesWaveKills, int oldOnesRequiredKills,
+        bool oldOnesBetweenWaves, float oldOnesDelayLeft, bool oldOnesBossSpawned, byte[] dd2VisualData)
     {
         if (IsHosting) return;
         MainScene?.WorldEvents?.ApplyNetworkSnapshot(minutes, timeFrozen, raining, bloodMoon,
             slimeRain, slimeRainKills, activeInvasion ?? string.Empty, invasionProgress,
-            activeMoonEvent ?? string.Empty, moonEventWave, moonEventKills, moonEventTotalPoints);
+            activeMoonEvent ?? string.Empty, moonEventWave, moonEventKills, moonEventTotalPoints,
+            oldOnesTier, oldOnesWave, oldOnesWaveKills, oldOnesRequiredKills,
+            oldOnesBetweenWaves, oldOnesDelayLeft, oldOnesBossSpawned, dd2VisualData);
+    }
+
+    /// <summary>
+    /// Client interaction with the Eternia Crystal Stand during the between-wave wait:
+    /// route the skip request to the host (vanilla NetMessage 143 / DD2Event.RequestToSkipWaitTime).
+    /// </summary>
+    public bool RequestDd2SkipWait()
+    {
+        if (!IsClient) return false;
+        var events = MainScene?.WorldEvents;
+        if (events == null || events.ActiveInvasion != "OldOnesArmy" || !events.OldOnesArmyBetweenWaves)
+            return false;
+        if (events.OldOnesArmyWaveDelayLeft <= 1f) return false;
+        RpcId(1, "ServerRequestDd2SkipWait");
+        Dd2SkipWaitRequestsSent++;
+        return true;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestDd2SkipWait()
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 0 || sender == 1) return;
+        Dd2SkipWaitRequestsReceived++;
+        var events = MainScene.WorldEvents;
+        if (events == null || events.ActiveInvasion != "OldOnesArmy" || !events.OldOnesArmyBetweenWaves)
+            return;
+        if (!events.TrySkipOldOnesArmyWaveDelay()) return;
+        Dd2SkipWaitRequestsAccepted++;
+        BroadcastWorldSnapshot();
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]
@@ -1541,6 +1587,7 @@ public partial class MultiplayerManager : Node
         foreach (var projectile in _bossProjectileProxies.Values)
             if (GodotObject.IsInstanceValid(projectile)) projectile.QueueFree();
         _bossProjectileProxies.Clear();
+        MainScene?.WorldEvents?.ClearDd2NetworkVisuals();
     }
 
     private void SyncHostWorldEntities()

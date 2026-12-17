@@ -12,6 +12,8 @@ public partial class Dd2LanePortal : Node3D
 {
     public const float PixelWorldSize = 0.025f;
     public bool LeftGate { get; set; }
+    /// <summary>Client-side visual mirror driven by host world snapshots.</summary>
+    public bool IsNetworkProxy { get; set; }
 
     public override void _Ready()
     {

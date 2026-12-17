@@ -104,11 +104,15 @@ public partial class MainGameUi
         if (npc == null) return false;
         if (PlayerInventoryOpen) SetPlayerInventoryOpen(false);
         Sound("Menu_Open");
+        bool rescuedNow = npc.TypeId == "BartenderUnconscious";
+        if (rescuedNow)
+            Player.MainScene?.RescueBartender(npc);
         _talkingTo = npc;
         npc.Talking = true;
         _chatBubble.Visible = false;
         _dialog.Visible = true;
-        _portrait.Texture = LocalAssets.Image($"TownNPCs/Portraits/Portrait_{npc.TypeId}");
+        string portraitType = npc.TypeId == "BartenderUnconscious" ? "Tavernkeep" : npc.TypeId;
+        _portrait.Texture = LocalAssets.Image($"TownNPCs/Portraits/Portrait_{portraitType}");
         _speaker.Text = npc.GivenName;
         foreach (Node child in _dialogActions.GetChildren())
         {
@@ -138,7 +142,16 @@ public partial class MainGameUi
             case "Tavernkeep":
                 DialogAction("Shop", Ui(28), OpenShop);
                 DialogAction("Help", Ui(51), () => Say(BartenderHelpLine(_bartenderHelpIndex++ % 9)));
-                Say(Tr("Main.Terraria3D.Town.TavernkeepGreeting"));
+                if (rescuedNow)
+                {
+                    string firstMeeting = Tr("Town.BartenderSpecialText.FirstMeeting");
+                    Say(firstMeeting.StartsWith("Town.", StringComparison.Ordinal)
+                        ? Tr("Main.Terraria3D.Town.TavernkeepGreeting") : firstMeeting);
+                }
+                else
+                {
+                    Say(Tr("Main.Terraria3D.Town.TavernkeepGreeting"));
+                }
                 break;
             case "ArmsDealer":
             case "Dryad":

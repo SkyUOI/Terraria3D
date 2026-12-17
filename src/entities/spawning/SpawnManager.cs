@@ -985,6 +985,32 @@ public partial class SpawnManager : Node3D
         GD.Print($"[SpawnManager] Spawned {typeId} at {position}");
     }
 
+    /// <summary>
+    /// Spawn a registered NPC (e.g. the unconscious Tavernkeep, NPC 579) at a world position
+    /// using the Guide scene template (no hand-authored .tscn scene needed).
+    /// </summary>
+    public entities.npcs.Npc? SpawnNpcAtPosition(string typeId, Vector3 worldPosition)
+    {
+        if (EntitiesContainer == null || !EntityRegistry.Exists(typeId) || !CanSpawnType(typeId))
+            return null;
+        var scene = GD.Load<PackedScene>("res://src/entities/npcs/guide.tscn");
+        if (scene == null) return null;
+        var npc = scene.Instantiate<entities.npcs.Npc>();
+        if (npc == null) return null;
+        npc.Name = typeId;
+        npc.TypeId = typeId;
+        npc.Position = EntitiesContainer is Node3D container3d ? container3d.ToLocal(worldPosition) : worldPosition;
+        npc.Rotation = new Vector3(0, (float)GD.RandRange(0, Mathf.Tau), 0);
+        npc.DroppedItemScene = DroppedItemScene;
+        npc.DropParent = EntitiesContainer as Node3D;
+        npc.Player = Player;
+        EntitiesContainer.AddChild(npc);
+        _activeEntities.Add(npc);
+        HookManager.Fire("OnSpawn", npc);
+        GD.Print($"[SpawnManager] Spawned NPC {typeId} at {worldPosition}");
+        return npc;
+    }
+
     /// <summary>Spawn a friendly town NPC (e.g. Guide, Merchant, Nurse) near the world spawn surface.</summary>
     public void SpawnNpcNearSpawn(string typeId, int voxelOffsetX = 6, int voxelOffsetZ = -6)
     {

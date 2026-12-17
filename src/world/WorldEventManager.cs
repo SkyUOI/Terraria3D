@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Godot;
 using Terraria3D.entities;
 using Terraria3D.entities.bosses;
@@ -77,6 +78,37 @@ public partial class WorldEventManager : Node3D
     private int _etherianManaToDrop;
     private int _etherianManaDropped;
 
+    // Client-side Old One's Army visual mirrors (host snapshots drive these).
+    private const int Dd2VisualSnapshotVersion = 1;
+    private EterniaCrystal? _networkDd2Crystal;
+    private readonly Dictionary<bool, Dd2LanePortal> _networkDd2Portals = [];
+    private readonly Dictionary<long, Dd2SentryTower> _networkDd2Towers = [];
+    private long _localDd2TowerNetId;
+    public int Dd2VisualApplyCount { get; private set; }
+    public bool HasDd2NetworkCrystal => _networkDd2Crystal != null &&
+        GodotObject.IsInstanceValid(_networkDd2Crystal) && !_networkDd2Crystal.IsQueuedForDeletion();
+    public EterniaCrystal? Dd2NetworkCrystal => HasDd2NetworkCrystal ? _networkDd2Crystal : null;
+    public int Dd2NetworkPortalCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (var portal in _networkDd2Portals.Values)
+                if (portal != null && GodotObject.IsInstanceValid(portal) && !portal.IsQueuedForDeletion()) count++;
+            return count;
+        }
+    }
+    public int Dd2NetworkTowerProxyCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (var tower in _networkDd2Towers.Values)
+                if (tower != null && GodotObject.IsInstanceValid(tower) && !tower.IsQueuedForDeletion()) count++;
+            return count;
+        }
+    }
+
     public Main? MainScene { get; set; }
     public DayCycle? Cycle { get; set; }
 
@@ -137,7 +169,15 @@ public partial class WorldEventManager : Node3D
         string activeMoonEvent = "",
         int moonEventWave = 0,
         int moonEventKills = 0,
-        int moonEventTotalPoints = 0)
+        int moonEventTotalPoints = 0,
+        int oldOnesTier = 0,
+        int oldOnesWave = 0,
+        int oldOnesWaveKills = 0,
+        int oldOnesRequiredKills = 0,
+        bool oldOnesBetweenWaves = false,
+        float oldOnesDelayLeft = 0f,
+        bool oldOnesBossSpawned = false,
+        byte[]? dd2VisualData = null)
     {
         if (Cycle != null)
         {
@@ -157,6 +197,278 @@ public partial class WorldEventManager : Node3D
         SyncMartianNetworkState(ActiveInvasion, InvasionProgress);
         SyncPirateNetworkState(ActiveInvasion, InvasionProgress);
         ApplyMoonEventNetworkSnapshot(activeMoonEvent, moonEventWave, moonEventKills, moonEventTotalPoints);
+        if (ActiveInvasion == "OldOnesArmy" && oldOnesTier > 0)
+        {
+            OldOnesArmyTier = Mathf.Clamp(oldOnesTier, 1, 3);
+            OldOnesArmyWave = Mathf.Max(1, oldOnesWave);
+            OldOnesArmyRequiredKills = Mathf.Max(1, oldOnesRequiredKills);
+            OldOnesArmyWaveKills = Mathf.Clamp(oldOnesWaveKills, 0, OldOnesArmyRequiredKills);
+            OldOnesArmyBetweenWaves = oldOnesBetweenWaves;
+            OldOnesArmyWaveDelayLeft = oldOnesBetweenWaves ? Mathf.Max(0f, oldOnesDelayLeft) : 0f;
+            OldOnesArmyBossSpawned = oldOnesBossSpawned;
+        }
+        else if (ActiveInvasion != "OldOnesArmy")
+        {
+            OldOnesArmyBetweenWaves = false;
+            OldOnesArmyWaveDelayLeft = 0f;
+            OldOnesArmyWaveKills = 0;
+            OldOnesArmyRequiredKills = 0;
+            OldOnesArmyBossSpawned = false;
+        }
+        ApplyDd2NetworkVisuals(dd2VisualData);
+    }
+
+    /// <summary>
+    /// Serialize the host's authoritative Old One's Army crystal, lane portals and sentry
+    /// towers for <see cref="MultiplayerManager"/> world snapshots (or unit tests).
+    /// </summary>
+    public byte[] SerializeDd2Visuals(Func<long>? allocateTowerNetId = null)
+    {
+        using var ms = new MemoryStream();
+        using var bw = new BinaryWriter(ms);
+        bw.Write(Dd2VisualSnapshotVersion);
+        var tree = GetTree();
+
+        EterniaCrystal? crystal = null;
+        if (tree != null)
+        {
+            foreach (Node node in tree.GetNodesInGroup("eternia_crystal"))
+            {
+                if (node is EterniaCrystal candidate && GodotObject.IsInstanceValid(candidate) &&
+                    !candidate.IsNetworkProxy && !candidate.IsQueuedForDeletion())
+                {
+                    crystal = candidate;
+                    break;
+                }
+            }
+        }
+        bw.Write(crystal != null);
+        if (crystal != null)
+        {
+            Vector3 cpos = crystal.GlobalPosition;
+            bw.Write(cpos.X);
+            bw.Write(cpos.Y);
+            bw.Write(cpos.Z);
+            bw.Write(crystal.Health?.CurrentHealth ?? crystal.MaxLife);
+            bw.Write(crystal.Health?.MaxHealth ?? crystal.MaxLife);
+        }
+
+        var portals = new List<Dd2LanePortal>();
+        var towers = new List<Dd2SentryTower>();
+        if (tree != null)
+        {
+            foreach (Node node in tree.GetNodesInGroup("dd2_lane_portal"))
+            {
+                if (node is Dd2LanePortal portal && GodotObject.IsInstanceValid(portal) &&
+                    !portal.IsNetworkProxy && !portal.IsQueuedForDeletion())
+                    portals.Add(portal);
+            }
+            portals.Sort((a, b) => a.LeftGate == b.LeftGate ? 0 : a.LeftGate ? -1 : 1);
+            foreach (Node node in tree.GetNodesInGroup("dd2_sentry"))
+            {
+                if (node is Dd2SentryTower tower && GodotObject.IsInstanceValid(tower) &&
+                    !tower.IsNetworkProxy && !tower.IsQueuedForDeletion())
+                    towers.Add(tower);
+            }
+        }
+        bw.Write(portals.Count);
+        foreach (var portal in portals)
+        {
+            Vector3 pos = portal.GlobalPosition;
+            bw.Write(portal.LeftGate);
+            bw.Write(pos.X);
+            bw.Write(pos.Y);
+            bw.Write(pos.Z);
+        }
+        bw.Write(towers.Count);
+        foreach (var tower in towers)
+        {
+            if (tower.NetId <= 0)
+                tower.NetId = allocateTowerNetId != null ? allocateTowerNetId() : ++_localDd2TowerNetId;
+            if (tower.OwnerPeerId <= 0)
+                tower.OwnerPeerId = 1;
+            Vector3 pos = tower.GlobalPosition;
+            bw.Write(tower.NetId);
+            bw.Write(tower.OwnerPeerId);
+            bw.Write(tower.ItemId ?? string.Empty);
+            bw.Write(tower.BaseDamage);
+            bw.Write(pos.X);
+            bw.Write(pos.Y);
+            bw.Write(pos.Z);
+            bw.Write(tower.RemainingLifetime);
+        }
+        bw.Flush();
+        return ms.ToArray();
+    }
+
+    /// <summary>Apply serialized host crystal/portal/sentry visuals to client-side proxy nodes.</summary>
+    public void ApplyDd2NetworkVisuals(byte[]? data)
+    {
+        if (data == null || data.Length < 4)
+        {
+            ClearDd2NetworkVisuals();
+            return;
+        }
+        try
+        {
+            using var ms = new MemoryStream(data, writable: false);
+            using var br = new BinaryReader(ms);
+            int version = br.ReadInt32();
+            if (version != Dd2VisualSnapshotVersion) return;
+
+            bool crystalPresent = br.ReadBoolean();
+            Vector3 crystalPos = default;
+            int crystalHp = 0;
+            int crystalMax = 0;
+            if (crystalPresent)
+            {
+                crystalPos = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle());
+                crystalHp = br.ReadInt32();
+                crystalMax = br.ReadInt32();
+            }
+            int portalCount = Mathf.Clamp(br.ReadInt32(), 0, 8);
+            var portals = new List<(bool Left, Vector3 Pos)>(portalCount);
+            for (int i = 0; i < portalCount; i++)
+            {
+                bool left = br.ReadBoolean();
+                var pos = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle());
+                portals.Add((left, pos));
+            }
+            int towerCount = Mathf.Clamp(br.ReadInt32(), 0, 64);
+            var towers = new List<(long NetId, long Owner, string ItemId, int Damage, Vector3 Pos, float Lifetime)>(towerCount);
+            for (int i = 0; i < towerCount; i++)
+            {
+                long netId = br.ReadInt64();
+                long owner = br.ReadInt64();
+                string itemId = br.ReadString();
+                int damage = br.ReadInt32();
+                var pos = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle());
+                float lifetime = br.ReadSingle();
+                towers.Add((netId, owner, itemId, damage, pos, lifetime));
+            }
+
+            ReconcileDd2NetworkVisuals(crystalPresent, crystalPos, crystalHp, crystalMax, portals, towers);
+            Dd2VisualApplyCount++;
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"[Event] Ignored malformed Old One's Army visual snapshot: {ex.Message}");
+        }
+    }
+
+    private void ReconcileDd2NetworkVisuals(
+        bool crystalPresent, Vector3 crystalPos, int crystalHp, int crystalMax,
+        List<(bool Left, Vector3 Pos)> portals,
+        List<(long NetId, long Owner, string ItemId, int Damage, Vector3 Pos, float Lifetime)> towers)
+    {
+        var parent = (Node?)MainScene ?? this;
+        if (MainScene?.Network?.IsClient != true) return; // host/single-player owns real nodes
+
+        if (crystalPresent)
+        {
+            if (_networkDd2Crystal == null || !GodotObject.IsInstanceValid(_networkDd2Crystal) ||
+                _networkDd2Crystal.IsQueuedForDeletion())
+            {
+                _networkDd2Crystal = new EterniaCrystal
+                {
+                    Name = "NetEterniaCrystal",
+                    IsNetworkProxy = true,
+                };
+                parent.AddChild(_networkDd2Crystal);
+                _networkDd2Crystal.GlobalPosition = crystalPos;
+            }
+            _networkDd2Crystal.ApplyNetworkState(crystalPos, crystalHp, crystalMax);
+        }
+        else if (_networkDd2Crystal != null)
+        {
+            if (GodotObject.IsInstanceValid(_networkDd2Crystal) && !_networkDd2Crystal.IsQueuedForDeletion())
+                _networkDd2Crystal.QueueFree();
+            _networkDd2Crystal = null;
+        }
+
+        var seenPortalSides = new HashSet<bool>();
+        foreach (var (left, pos) in portals)
+        {
+            seenPortalSides.Add(left);
+            if (!_networkDd2Portals.TryGetValue(left, out var portal) ||
+                portal == null || !GodotObject.IsInstanceValid(portal) || portal.IsQueuedForDeletion())
+            {
+                portal = new Dd2LanePortal
+                {
+                    Name = left ? "NetDd2LanePortalLeft" : "NetDd2LanePortalRight",
+                    LeftGate = left,
+                    IsNetworkProxy = true,
+                };
+                parent.AddChild(portal);
+                portal.GlobalPosition = pos;
+                _networkDd2Portals[left] = portal;
+            }
+            portal.GlobalPosition = pos;
+        }
+        foreach (bool side in new List<bool>(_networkDd2Portals.Keys))
+        {
+            if (seenPortalSides.Contains(side)) continue;
+            var portal = _networkDd2Portals[side];
+            if (portal != null && GodotObject.IsInstanceValid(portal) && !portal.IsQueuedForDeletion())
+                portal.QueueFree();
+            _networkDd2Portals.Remove(side);
+        }
+
+        var seenTowerIds = new HashSet<long>();
+        foreach (var entry in towers)
+        {
+            seenTowerIds.Add(entry.NetId);
+            if (!_networkDd2Towers.TryGetValue(entry.NetId, out var tower) ||
+                tower == null || !GodotObject.IsInstanceValid(tower) || tower.IsQueuedForDeletion())
+            {
+                tower = new Dd2SentryTower
+                {
+                    Name = $"NetDd2Tower_{entry.NetId}",
+                    ItemId = entry.ItemId,
+                    BaseDamage = Mathf.Max(1, entry.Damage),
+                    OwnerPeerId = entry.Owner,
+                    NetId = entry.NetId,
+                    IsNetworkProxy = true,
+                    RemainingLifetime = Mathf.Max(0.1f, entry.Lifetime),
+                };
+                parent.AddChild(tower);
+                tower.GlobalPosition = entry.Pos;
+                _networkDd2Towers[entry.NetId] = tower;
+            }
+            else
+            {
+                tower.GlobalPosition = entry.Pos;
+                tower.RemainingLifetime = Mathf.Max(0.1f, entry.Lifetime);
+                tower.BaseDamage = Mathf.Max(1, entry.Damage);
+            }
+        }
+        foreach (long id in new List<long>(_networkDd2Towers.Keys))
+        {
+            if (seenTowerIds.Contains(id)) continue;
+            var tower = _networkDd2Towers[id];
+            if (tower != null && GodotObject.IsInstanceValid(tower) && !tower.IsQueuedForDeletion())
+                tower.QueueFree();
+            _networkDd2Towers.Remove(id);
+        }
+    }
+
+    /// <summary>Remove all client-side Old One's Army visual mirrors (disconnect/event end).</summary>
+    public void ClearDd2NetworkVisuals()
+    {
+        if (_networkDd2Crystal != null)
+        {
+            if (GodotObject.IsInstanceValid(_networkDd2Crystal) && !_networkDd2Crystal.IsQueuedForDeletion())
+                _networkDd2Crystal.QueueFree();
+            _networkDd2Crystal = null;
+        }
+        foreach (var portal in _networkDd2Portals.Values)
+            if (portal != null && GodotObject.IsInstanceValid(portal) && !portal.IsQueuedForDeletion())
+                portal.QueueFree();
+        _networkDd2Portals.Clear();
+        foreach (var tower in _networkDd2Towers.Values)
+            if (tower != null && GodotObject.IsInstanceValid(tower) && !tower.IsQueuedForDeletion())
+                tower.QueueFree();
+        _networkDd2Towers.Clear();
     }
 
     public void StartBloodMoon()
@@ -470,6 +782,8 @@ public partial class WorldEventManager : Node3D
 
     private void TickOldOnesArmy(float dt)
     {
+        // Host-authoritative in multiplayer: clients consume wave state from world snapshots.
+        if (MainScene?.Network?.IsClient == true) return;
         if (OldOnesArmyBetweenWaves)
         {
             OldOnesArmyWaveDelayLeft -= dt;
@@ -622,6 +936,8 @@ public partial class WorldEventManager : Node3D
     {
         if (ActiveInvasion != "OldOnesArmy" || !OldOnesArmyBetweenWaves) return false;
         if (OldOnesArmyWaveDelayLeft <= 1f) return false;
+        if (MainScene?.Network?.IsClient == true)
+            return MainScene.Network.RequestDd2SkipWait();
         OldOnesArmyWaveDelayLeft = 1f;
         return true;
     }

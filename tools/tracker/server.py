@@ -265,6 +265,63 @@ def _resolve_item_glb(
     return "none", None, None
 
 
+_NPC_GLB_ALIASES: dict[str, list[str]] = {
+    "BlueSlime": ["slime"],
+    "EyeofCthulhu": ["eye_of_cthulhu"],
+    "WallofFlesh": ["wall_of_flesh"],
+    "Guide": ["guide_npc", "guide"],
+    "SkeletronHead": ["skeletron"],
+    "MoonLordHead": ["moon_lord"],
+    "MoonLordCore": ["moon_lord"],
+}
+
+
+def _camel_to_snake(name: str) -> str:
+    s1 = re.sub(r"(.)([A-Z][a-z]+)", r"\1_\2", name)
+    return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", s1).lower()
+
+
+def _resolve_npc_glb(
+    repo_root: Path, npc: dict[str, Any]
+) -> tuple[str, Path | None]:
+    """Locate a browser-previewable .glb for an NPC or Boss."""
+    internal = str(npc.get("internal_name") or "").strip()
+    npc_id = int(npc["id"])
+    stems: list[str] = []
+    if internal in _NPC_GLB_ALIASES:
+        stems.extend(_NPC_GLB_ALIASES[internal])
+    if internal:
+        snake = _camel_to_snake(internal)
+        if snake not in stems:
+            stems.append(snake)
+        if internal.endswith("Head"):
+            base_snake = _camel_to_snake(internal.removesuffix("Head"))
+            if base_snake and base_snake not in stems:
+                stems.append(base_snake)
+
+    search_dirs = [
+        ("project_glb", repo_root / "resources" / "model"),
+        ("project_glb", repo_root / "resources" / "models"),
+        ("project_glb", repo_root / "src" / "entities" / "bosses"),
+        ("project_glb", repo_root / "src" / "entities" / "enemies"),
+        ("project_glb", repo_root / "src" / "entities" / "npcs"),
+        ("baked_res_preview", repo_root / ".godot" / "tracker" / "preview_glbs"),
+    ]
+    for source_label, directory in search_dirs:
+        if not directory.is_dir():
+            continue
+        for stem in stems:
+            candidate = directory / f"{stem}.glb"
+            if candidate.is_file():
+                return source_label, candidate
+        for extra in (f"npc_{npc_id}.glb", f"{internal}.glb"):
+            if internal or extra.startswith("npc_"):
+                candidate = directory / extra
+                if candidate.is_file():
+                    return source_label, candidate
+    return "none", None
+
+
 class GitSyncManager:
     """Tracks current Git HEAD and optionally auto-pulls origin/<branch> on a timer."""
 
@@ -714,6 +771,19 @@ class TrackerRequestHandler(BaseHTTPRequestHandler):
             status=404,
         )
 
+    def _serve_npc_glb(self, npc_id: int) -> None:
+        npc = self.server.db.get_npc(npc_id)
+        source, direct_path = _resolve_npc_glb(self.server.repo_root, npc)
+        if direct_path is not None:
+            self._send_bytes(
+                direct_path.read_bytes(), "model/gltf-binary", cache_max_age=600
+            )
+            return
+        self._send_json(
+            {"error": f"No preview .glb found for NPC {npc_id} ({source})"},
+            status=404,
+        )
+
     @staticmethod
     def _q(qs: dict[str, list[str]], key: str, default: str = "") -> str:
         vals = qs.get(key)
@@ -935,7 +1005,14 @@ class TrackerRequestHandler(BaseHTTPRequestHandler):
             self._send_json(db.import_snapshot(body, actor=self._actor(body, ident)))
             return
 
-        # Assets: icons, sprites, and 3D .glb previews
+        # Assets: brand logo, icons, sprites, and 3D .glb previews
+        if method == "GET" and path == "/api/assets/brand-logo":
+            logo_path = repo / "Terraria.png"
+            if logo_path.is_file():
+                self._send_bytes(logo_path.read_bytes(), "image/png", cache_max_age=86400)
+                return
+            self._send_json({"error": "Logo not found"}, status=404)
+            return
         m_icon = re.fullmatch(r"/api/assets/item-icon/(\d+)", path)
         if method == "GET" and m_icon:
             self._serve_item_icon(int(m_icon.group(1)))
@@ -962,6 +1039,25 @@ class TrackerRequestHandler(BaseHTTPRequestHandler):
         m_model_glb = re.fullmatch(r"/api/assets/model-glb/(\d+)", path)
         if method == "GET" and m_model_glb:
             self._serve_item_glb(int(m_model_glb.group(1)))
+            return
+        m_npc_model_info = re.fullmatch(r"/api/assets/npc-model-info/(\d+)", path)
+        if method == "GET" and m_npc_model_info:
+            nid = int(m_npc_model_info.group(1))
+            npc = db.get_npc(nid)
+            source, direct_p = _resolve_npc_glb(repo, npc)
+            has_glb = direct_p is not None
+            self._send_json(
+                {
+                    "npc_id": nid,
+                    "has_glb": has_glb,
+                    "source": source,
+                    "glb_url": f"/api/assets/npc-model-glb/{nid}" if has_glb else "",
+                }
+            )
+            return
+        m_npc_model_glb = re.fullmatch(r"/api/assets/npc-model-glb/(\d+)", path)
+        if method == "GET" and m_npc_model_glb:
+            self._serve_npc_glb(int(m_npc_model_glb.group(1)))
             return
 
         # Items

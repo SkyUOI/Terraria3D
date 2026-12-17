@@ -9,6 +9,10 @@ public static class ItemArt
     private static Texture2D? _aleIcon;
     private static readonly Dictionary<string, int> Icons = new()
     {
+        ["HeavySling"] = 6172,
+        ["ScoutSling"] = 6175,
+        ["TemplarSling"] = 6176,
+        ["RoyalGuardHarness"] = 6177,
         ["DirtBlock"] = 2,
         ["StoneBlock"] = 3,
         ["Torch"] = 8,

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../api";
 import { useI18n } from "../i18n";
-import type { AuthState, FacetsData, NpcRecord } from "../types";
+import type { AuthState, FacetsData, ModelInfo, NpcRecord } from "../types";
+import { ModelViewer3D } from "./ModelViewer3D";
 import { ReviewSection } from "./ReviewSection";
 
 interface Props {
@@ -14,8 +15,9 @@ interface Props {
 }
 
 export function NpcDrawer({ npcId, facets, auth, onClose, onSaved, notify }: Props) {
-  const { t, enumLabel, pickName } = useI18n();
+  const { t, locale, enumLabel, pickName } = useI18n();
   const [npc, setNpc] = useState<NpcRecord | null>(null);
+  const [modelInfo, setModelInfo] = useState<ModelInfo | null>(null);
   const [form, setForm] = useState({
     role: "enemy",
     event_key: "",
@@ -33,8 +35,12 @@ export function NpcDrawer({ npcId, facets, auth, onClose, onSaved, notify }: Pro
   const canReview = auth.role === "reviewer" || auth.role === "admin";
 
   const load = async () => {
-    const data = await apiRequest<NpcRecord>(`/api/npcs/${npcId}`);
+    const [data, mi] = await Promise.all([
+      apiRequest<NpcRecord>(`/api/npcs/${npcId}`),
+      apiRequest<ModelInfo>(`/api/assets/npc-model-info/${npcId}`).catch(() => null),
+    ]);
     setNpc(data);
+    setModelInfo(mi);
     setForm({
       role: data.role,
       event_key: data.event_key || "",
@@ -118,6 +124,48 @@ export function NpcDrawer({ npcId, facets, auth, onClose, onSaved, notify }: Pro
         </div>
 
         <div className="drawer-body">
+          <div className="viewer-wrap">
+            {modelInfo?.has_glb ? (
+              <ModelViewer3D glbUrl={modelInfo.glb_url} sourceLabel={modelInfo.source} />
+            ) : (
+              <div
+                className="viewer-card"
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 6,
+                  height: 150,
+                  padding: "0 16px",
+                  textAlign: "center",
+                }}
+              >
+                <span className="muted">
+                  {locale === "zh"
+                    ? "暂无可预览的独立 3D .glb 模型"
+                    : "No standalone 3D .glb preview available yet"}
+                </span>
+                <span className="muted" style={{ fontSize: 11.5, opacity: 0.75 }}>
+                  {locale === "zh"
+                    ? `当前视觉状态：${enumLabel("npc_visual_status", npc.visual_status)}`
+                    : `Current visual: ${enumLabel("npc_visual_status", npc.visual_status)}`}
+                </span>
+              </div>
+            )}
+            <div className="ref-icon-card">
+              <img
+                className="ref-icon-img"
+                src={`/api/assets/npc-sprite/${npc.id}`}
+                alt=""
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).style.opacity = "0.15";
+                }}
+              />
+              <span className="muted">{locale === "zh" ? "原版 2D 精灵" : "Vanilla 2D"}</span>
+            </div>
+          </div>
+
           <div className="fact-box">
             <div className="fact-row">
               <strong>

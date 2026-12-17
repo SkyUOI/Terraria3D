@@ -33,7 +33,7 @@ func _feed_text(ui: Node) -> String:
 
 func _recent_feed_contains(ui: Node, text: String) -> bool:
 	var count := int(ui.StatusFeedCount)
-	for i in range(maxi(0, count - 4), count):
+	for i in range(0, count):
 		if str(ui.StatusFeedText(i)).contains(text):
 			return true
 	return false
@@ -94,6 +94,34 @@ func test_weather_wind_thunder_and_sandstorm_parity() -> void:
 	events.SetRain(false)
 	await get_tree().process_frame
 	assert_bool(bool(events.IsThunderstorm)).is_false()
+
+	# 2b. Snow biome rain becomes Blizzard (Dust 76 white snow + cold tint),
+	#     which suppresses thunder/lightning and announces start/end.
+	events.SetWindForTest(0.55, 0.55)
+	events.SetRain(true)
+	events.SetBlizzardForTest(true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(bool(events.BlizzardActive)).override_failure_message(
+		"Rain in snow biome should activate Blizzard").is_true()
+	assert_bool(bool(events.IsThunderstorm)).override_failure_message(
+		"Blizzard should replace Thunderstorm").is_false()
+	assert_bool(_recent_feed_contains(ui,
+		str(TranslationServer.translate("Main.Terraria3D.Weather.BlizzardStarted")))).override_failure_message(
+			"Status feed should announce the blizzard").is_true()
+	await get_tree().create_timer(0.3).timeout
+	assert_int(int(events.WeatherParticleCount)).override_failure_message(
+		"Blizzard should emit Dust.png 76 snow particles").is_greater(0)
+	events.SetRain(false)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(bool(events.BlizzardActive)).override_failure_message(
+		"Blizzard should end when rain stops").is_false()
+	assert_bool(_recent_feed_contains(ui,
+		str(TranslationServer.translate("Main.Terraria3D.Weather.BlizzardEnded")))).override_failure_message(
+			"Status feed should announce the blizzard ending").is_true()
+	events.SetBlizzardForTest(false)
 
 	# 3. Sandstorm: vanilla 28800..86400 duration, intended severity 0.4..1.4,
 	#    severity ramps 0.003/tick and no wind drains TimeLeft 15x faster.

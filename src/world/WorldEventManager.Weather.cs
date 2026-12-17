@@ -39,8 +39,9 @@ public partial class WorldEventManager
     public int ThunderSoundCueCount { get; private set; }
     public int WeatherParticleCount => _weatherOverlay?.ActiveParticleCount ?? 0;
     public bool WeatherOverlayVisible => _weatherOverlay != null && _weatherOverlay.IsVisibleInTree();
+    public bool BlizzardActive { get; private set; }
     public bool IsThunderstorm =>
-        IsRaining && Math.Abs(WindSpeedCurrent) >= ThunderMinWindThreshold;
+        IsRaining && !BlizzardActive && Math.Abs(WindSpeedCurrent) >= ThunderMinWindThreshold;
     public bool IsWindyDay =>
         !IsRaining && Cycle != null && !Cycle.IsNight &&
         Cycle.Minutes >= 288.0 && Cycle.Minutes <= 1152.0 &&
@@ -56,6 +57,9 @@ public partial class WorldEventManager
     private float _thunderDelayTicks;
     private float _thunderDistance;
     private bool _thunderSkipSound;
+    private bool _blizzardForcedForTest;
+    private bool _playerInSnowBiome;
+    private float _snowBiomeScanTimer;
 
     private CanvasLayer _weatherCanvas = null!;
     private WeatherOverlay _weatherOverlay = null!;
@@ -122,6 +126,36 @@ public partial class WorldEventManager
         WindSpeedTarget = Mathf.Clamp(target, -WindMaxAbs, WindMaxAbs);
     }
 
+    public void SetBlizzardForTest(bool active)
+    {
+        _blizzardForcedForTest = active;
+        UpdateBlizzardState(0f);
+    }
+
+    private void UpdateBlizzardState(float dt)
+    {
+        _snowBiomeScanTimer -= dt;
+        if (_snowBiomeScanTimer <= 0f || dt <= 0f)
+        {
+            _snowBiomeScanTimer = 0.5f;
+            var main = MainScene;
+            var player = main?.Player;
+            var terrain = main?.Terrain;
+            if (player != null && terrain != null && GodotObject.IsInstanceValid(player))
+            {
+                Vector3 local = terrain.ToLocal(player.GlobalPosition);
+                _playerInSnowBiome =
+                    BiomeDetector.GetGenerationBiome(local.X, local.Z) == "Snow";
+            }
+            else
+            {
+                _playerInSnowBiome = false;
+            }
+        }
+        BlizzardActive = IsRaining && (_blizzardForcedForTest || _playerInSnowBiome) &&
+            !SandstormHappening;
+    }
+
     public void SetLightningFlashForTest(float flash, bool bolt = true)
     {
         LightningFlash = Mathf.Clamp(flash, 0f, 1f);
@@ -140,6 +174,7 @@ public partial class WorldEventManager
 
     private void AdvanceWeatherSimulation(float dt, bool automatic)
     {
+        UpdateBlizzardState(dt);
         float ticks = dt * 60f;
         if (automatic)
         {
@@ -318,6 +353,7 @@ public partial class WorldEventManager
     private void UpdateWeatherVisuals(float dt)
     {
         if (_weatherOverlay == null) return;
+        UpdateBlizzardState(dt);
         float ticks = dt * 60f;
         if (_lightningSpeed > 0f)
         {
@@ -401,17 +437,20 @@ public partial class WeatherOverlay : Control
         if (Manager == null) return;
         Vector2 viewport = Size;
         if (viewport.X <= 0f || viewport.Y <= 0f) return;
-        bool sandstorm = Manager.SandstormHappening || Manager.SandstormSeverity > 0.01f;
-        bool windy = Manager.IsWindyDay && !sandstorm;
+        bool blizzard = Manager.BlizzardActive;
+        bool sandstorm = !blizzard && (Manager.SandstormHappening || Manager.SandstormSeverity > 0.01f);
+        bool windy = !blizzard && Manager.IsWindyDay && !sandstorm;
         int targetSand = sandstorm
             ? Mathf.RoundToInt(Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f) * 190f)
             : 0;
         int targetWind = windy ? 72 : 0;
-        int currentSand = 0, currentWind = 0;
+        int targetSnow = blizzard ? 170 : 0;
+        int currentSand = 0, currentWind = 0, currentSnow = 0;
         foreach (var p in _particles)
         {
             if (p.Kind == 0) currentSand++;
-            else currentWind++;
+            else if (p.Kind == 1) currentWind++;
+            else currentSnow++;
         }
         _windPhase += dt;
         float windSign = Math.Sign(Manager.WindSpeedCurrent);
@@ -432,19 +471,33 @@ public partial class WeatherOverlay : Control
             for (int i = 0; i < toSpawn; i++)
                 SpawnWindParticle(viewport, windSign, windAbs);
         }
+        if (currentSnow < targetSnow)
+        {
+            int toSpawn = Math.Min(26, targetSnow - currentSnow);
+            for (int i = 0; i < toSpawn; i++)
+                SpawnBlizzardParticle(viewport, windSign, windAbs);
+        }
         for (int i = _particles.Count - 1; i >= 0; i--)
         {
             var p = _particles[i];
             p.Position += p.Velocity * dt;
             if (p.Kind == 1)
                 p.Velocity.Y += Mathf.Sin(_windPhase * 2.6f + p.Position.X * 0.01f) * 12f * dt;
+            else if (p.Kind == 2)
+            {
+                p.Position.X += Mathf.Sin(_windPhase * 3.1f + p.Sub * 1.7f + p.Position.Y * 0.01f) * 34f * dt;
+                p.Velocity.Y += 30f * dt;
+            }
             bool remove = p.Kind == 0
                 ? (p.Position.X < -80f || p.Position.X > viewport.X + 80f ||
                    p.Position.Y > viewport.Y + 80f)
-                : (p.Position.X < -60f || p.Position.X > viewport.X + 60f);
+                : p.Kind == 1
+                    ? (p.Position.X < -60f || p.Position.X > viewport.X + 60f)
+                    : (p.Position.Y > viewport.Y + 70f ||
+                       p.Position.X < -90f || p.Position.X > viewport.X + 90f);
             if (remove) _particles.RemoveAt(i);
         }
-        bool hasVisuals = sandstorm || windy || Manager.LightningFlash > 0.001f ||
+        bool hasVisuals = blizzard || sandstorm || windy || Manager.LightningFlash > 0.001f ||
             _particles.Count > 0;
         if (hasVisuals || _hadVisuals)
             QueueRedraw();
@@ -499,6 +552,27 @@ public partial class WeatherOverlay : Control
         });
     }
 
+    private void SpawnBlizzardParticle(Vector2 viewport, float windSign, float windAbs)
+    {
+        float x = (float)GD.RandRange(-70f, viewport.X + 70f);
+        float y = (float)GD.RandRange(-60f, viewport.Y * 0.2f);
+        if (GD.Randf() < 0.45f)
+            y = (float)GD.RandRange(0f, viewport.Y);
+        float speedX = windSign * (120f + 320f * windAbs) * (float)GD.RandRange(0.75, 1.2);
+        float speedY = (float)GD.RandRange(150.0, 330.0);
+        _particles.Add(new WeatherParticle
+        {
+            DustId = 76,
+            Sub = GD.RandRange(0, 2),
+            Kind = 2,
+            Position = new Vector2(x, y),
+            Velocity = new Vector2(speedX, speedY),
+            Scale = (float)GD.RandRange(1.2, 2.6),
+            Alpha = (float)GD.RandRange(0.55, 0.95),
+            Tint = new Color(0.92f, 0.96f, 1f, (float)GD.RandRange(0.65, 0.95)),
+        });
+    }
+
     public override void _Draw()
     {
         if (Manager == null) return;
@@ -506,7 +580,12 @@ public partial class WeatherOverlay : Control
         if (viewport.X <= 0f || viewport.Y <= 0f) return;
 
         float severity = Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f);
-        if (severity > 0.001f)
+        if (Manager.BlizzardActive)
+        {
+            DrawRect(new Rect2(Vector2.Zero, viewport),
+                new Color(0.68f, 0.8f, 0.96f, 0.22f));
+        }
+        else if (severity > 0.001f)
         {
             DrawRect(new Rect2(Vector2.Zero, viewport),
                 new Color(0.78f, 0.63f, 0.4f, severity * 0.38f));

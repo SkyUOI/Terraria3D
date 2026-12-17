@@ -374,7 +374,9 @@
 				"WindyDayStarted": "It's a windy day!",
 				"WindyDayEnded": "The wind has died down.",
 				"LanternNightStarted": "A lantern night has begun!",
-				"LanternNightEnded": "The lanterns drift away with the dawn."
+				"LanternNightEnded": "The lanterns drift away with the dawn.",
+				"BlizzardStarted": "A blizzard is howling!",
+				"BlizzardEnded": "The blizzard subsides."
 			}
 		}
 	},

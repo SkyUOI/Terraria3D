@@ -6,6 +6,7 @@ extends SceneTree
 # 02: Windy Day: Dust.png frame 76 gust particles in daylight, WindyDay feed message.
 # 03: Thunderstorm: rain + lightning bolt/flash overlay from vanilla NewLightning timing,
 #     thunderstorm status feed, HUD visible.
+# 04: Blizzard: snow-biome rain with white Dust.png 76 snow particles + cold blue-white tint.
 # Run via capture-game.sh at 1536x900, 1280x720 and 1024x768.
 
 var output := OS.get_environment("SCREENSHOT_DIR")
@@ -88,6 +89,15 @@ func run() -> void:
 	events.set_process(false)
 	await shot("03_thunderstorm_lightning")
 	events.set_process(true)
+
+	events.SetLightningFlashForTest(0.0, false)
+	events.SetWindForTest(0.55, 0.55)
+	events.SetBlizzardForTest(true)
+	events.SetRain(true)
+	await create_timer(0.65).timeout
+	await shot("04_blizzard_snow")
+	events.SetBlizzardForTest(false)
+	events.SetRain(false)
 
 	print("Weather atmosphere showcase complete.")
 	events.SetRain(false)

@@ -374,7 +374,9 @@
 				"WindyDayStarted": "今天风很大！",
 				"WindyDayEnded": "风势渐渐平息了。",
 				"LanternNightStarted": "灯笼夜开始了！",
-				"LanternNightEnded": "灯笼随着黎明飘走了。"
+				"LanternNightEnded": "灯笼随着黎明飘走了。",
+				"BlizzardStarted": "暴风雪来袭！",
+				"BlizzardEnded": "暴风雪渐渐平息了。"
 			}
 		}
 	},

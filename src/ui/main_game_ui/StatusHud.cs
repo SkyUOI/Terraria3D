@@ -101,6 +101,7 @@ public partial class MainGameUi
     private bool _lastSandstorm;
     private bool _lastThunderstorm;
     private bool _lastWindyDay;
+    private bool _lastBlizzard;
     private bool _lastLanternNight;
     private string _lastInvasion = string.Empty;
     private readonly HashSet<string> _knownBosses = new();
@@ -372,6 +373,7 @@ public partial class MainGameUi
             _lastSandstorm = _hudEvents.SandstormHappening;
             _lastThunderstorm = _hudEvents.IsThunderstorm;
             _lastWindyDay = _hudEvents.IsWindyDay;
+            _lastBlizzard = _hudEvents.BlizzardActive;
             _lastLanternNight = _hudEvents.LanternNightActive;
             _lastInvasion = _hudEvents.ActiveInvasion;
             _knownBosses.Clear();
@@ -416,6 +418,12 @@ public partial class MainGameUi
             _lastWindyDay = _hudEvents.IsWindyDay;
             PushStatusMessage(Tr(_lastWindyDay ? "Main.Terraria3D.Weather.WindyDayStarted" : "Main.Terraria3D.Weather.WindyDayEnded"),
                 _lastWindyDay ? new Color("b8e8a0") : new Color("b8c8b0"));
+        }
+        if (_hudEvents.BlizzardActive != _lastBlizzard)
+        {
+            _lastBlizzard = _hudEvents.BlizzardActive;
+            PushStatusMessage(Tr(_lastBlizzard ? "Main.Terraria3D.Weather.BlizzardStarted" : "Main.Terraria3D.Weather.BlizzardEnded"),
+                _lastBlizzard ? new Color("d8ecff") : new Color("e6eef8"));
         }
         if (_hudEvents.LanternNightActive != _lastLanternNight)
         {

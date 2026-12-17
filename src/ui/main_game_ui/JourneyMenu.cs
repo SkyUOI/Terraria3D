@@ -627,6 +627,16 @@ public partial class JourneyMenu : Control
         meteor.MouseEntered += () => SetHint(Tr("Items.ItemName.Meteorite"));
         meteor.MouseExited += SetDefaultHint;
         vbox.AddChild(meteor);
+
+        var shower = TerrariaUiKit.CreateOptionButton("MeteorShowerButton", Tr("Main.Terraria3D.Journey.MeteorShower"), null);
+        shower.Pressed += () =>
+        {
+            PlaySfx("Menu_Tick");
+            Events?.StartMeteorShower();
+        };
+        shower.MouseEntered += () => SetHint(Tr("Main.Terraria3D.Journey.MeteorShower"));
+        shower.MouseExited += SetDefaultHint;
+        vbox.AddChild(shower);
     }
 
     private void BuildWindow()
@@ -1144,8 +1154,8 @@ public partial class JourneyMenu : Control
         _timeSliderPanel.Position = new Vector2(140f, (viewport.Y - 214f) * 0.5f);
         _timeSliderPanel.Size = new Vector2(176f, 214f);
 
-        _weatherActionsPanel.Position = new Vector2(140f, (viewport.Y - 224f) * 0.5f);
-        _weatherActionsPanel.Size = new Vector2(190f, 224f);
+        _weatherActionsPanel.Position = new Vector2(140f, (viewport.Y - 262f) * 0.5f);
+        _weatherActionsPanel.Size = new Vector2(190f, 262f);
 
         float hintWidth = Mathf.Clamp(viewport.X - 280f, 320f, 760f);
         _hintPanel.Position = new Vector2(20f, viewport.Y - 52f);

@@ -32,6 +32,7 @@ public partial class WorldEventManager : Node3D
     public string BloodMoonSpawnTypeOverrideForTest { get; set; } = string.Empty;
     public bool MeteorSpawnPending { get; private set; }
     public float MeteorNaturalRollOverrideForTest { get; set; } = -1f;
+    public bool MeteorDropBlockedForTest { get; set; }
     public int MeteorLandingCount { get; private set; }
     public Vector3I LastMeteorCenter { get; private set; }
     public Vector3I LastMeteorSampleCell { get; private set; }
@@ -179,6 +180,7 @@ public partial class WorldEventManager : Node3D
         }
         BuildWeatherAtmosphere();
         BuildLanternNight();
+        BuildMeteorShower();
     }
 
     public void SetRain(bool active)
@@ -688,6 +690,7 @@ public partial class WorldEventManager : Node3D
     /// surface crater 26..38 blocks from the player and embed Meteorite blocks.</summary>
     public bool DropMeteor()
     {
+        if (MeteorDropBlockedForTest) return false;
         var main = MainScene;
         var terrain = main?.Terrain;
         var player = main?.Player;
@@ -1831,7 +1834,12 @@ public partial class WorldEventManager : Node3D
             TryScheduleMeteor();
         if (MeteorSpawnPending && night && _lastCycleMinutes >= 1380.0 &&
             minutesNow <= 60.0 && minutesNow < _lastCycleMinutes)
-            DropMeteor();
+        {
+            bool landed = DropMeteor();
+            MeteorSpawnPending = false;
+            if (!landed)
+                RollMeteorShowerAfterFailedMeteor();
+        }
         _lastCycleMinutes = minutesNow;
         _wasNight = night;
         if (IsBloodMoon && !Cycle.IsNight)
@@ -1886,6 +1894,7 @@ public partial class WorldEventManager : Node3D
         TickSlimeRain(dt);
         TickEclipse(dt);
         TickParty();
+        TickMeteorShower(dt);
         UpdateWeatherVisuals(dt);
         TickLanternNight(dt);
 

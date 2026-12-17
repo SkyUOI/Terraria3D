@@ -30,6 +30,11 @@ public partial class SpawnManager : Node3D
     [Export]
     public int MaxSpawns { get; set; } = 10;
 
+    /// <summary>Vanilla night Blood Moon maxSpawns multiplier is 1.8x.</summary>
+    public int EffectiveMaxSpawns => Main?.WorldEvents?.IsBloodMoon == true
+        ? Mathf.Max(MaxSpawns, Mathf.RoundToInt(MaxSpawns * 1.8f))
+        : MaxSpawns;
+
     /// <summary>Horizontal spawn range in world units.</summary>
     [Export]
     public float SpawnHorizontalRange { get; set; } = 42f;
@@ -813,12 +818,17 @@ public partial class SpawnManager : Node3D
         CleanupDeadEntities();
 
         bool bloodMoon = Main?.WorldEvents?.IsBloodMoon == true;
-        int limit = MaxSpawns + (bloodMoon ? 4 : 0);
+        int limit = EffectiveMaxSpawns;
         if (_activeEntities.Count < limit)
         {
             AttemptSpawn();
-            if (bloodMoon && _activeEntities.Count < limit)
-                AttemptSpawn();
+            // NPC.cs Blood Moon: spawnRate *= 0.3 (~3.3x more frequent). Approximate
+            // with up to 3 spawn attempts per timer tick.
+            if (bloodMoon)
+            {
+                for (int i = 0; i < 2 && _activeEntities.Count < limit; i++)
+                    AttemptSpawn();
+            }
         }
     }
 
@@ -858,12 +868,24 @@ public partial class SpawnManager : Node3D
         var pool = SpawnTables.GetPool(biome, Main.IsNight, (int)depth);
         bool eclipseSpawn = Main?.WorldEvents?.IsSolarEclipse == true && !Main.IsNight &&
             depth == DepthLayer.Surface;
+        bool bloodMoonSpawn = Main?.WorldEvents?.IsBloodMoon == true && Main.IsNight;
 
         for (int attempt = 0; attempt < MaxSpawnAttempts; attempt++)
         {
-            string typeId = eclipseSpawn && Main?.WorldEvents != null
-                ? Main.WorldEvents.PickEclipseSpawnType()
-                : SpawnTables.PickRandom(pool);
+            string typeId;
+            if (eclipseSpawn && Main?.WorldEvents != null)
+            {
+                typeId = Main.WorldEvents.PickEclipseSpawnType();
+            }
+            else if (bloodMoonSpawn && Main?.WorldEvents != null)
+            {
+                string rare = Main.WorldEvents.PickBloodMoonSpawnType();
+                typeId = string.IsNullOrEmpty(rare) ? SpawnTables.PickRandom(pool) : rare;
+            }
+            else
+            {
+                typeId = SpawnTables.PickRandom(pool);
+            }
             if (!CanSpawnType(typeId)) continue;
             float angle = (float)GD.RandRange(0, Mathf.Tau);
             float distance = (float)GD.RandRange(SafeZoneRadius, SpawnHorizontalRange);
@@ -910,7 +932,7 @@ public partial class SpawnManager : Node3D
             "GoblinSorcerer" or "GoblinSummoner" or "GoblinScout" or
             "Vampire" or "Frankenstein" or "SwampThing" or "Eyezor" or "Reaper" or "Butcher" or
             "CreatureFromTheDeep" or "Fritz" or "Nailhead" or "Psycho" or "DeadlySphere" or
-            "DrManFly" or "ThePossessed" or "Mothron")
+            "DrManFly" or "ThePossessed" or "Mothron" or "TheGroom" or "TheBride" or "Clown")
             path = "res://src/entities/enemies/goblin.tscn";
         if (!ResourceLoader.Exists(path))
         {

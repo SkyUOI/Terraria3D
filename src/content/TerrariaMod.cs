@@ -53,6 +53,7 @@ public sealed class TerrariaMod : Mod
         VanillaTownNpcEntities.Register(this);
         VanillaGoblinEntities.Register(this);
         VanillaEclipseEntities.Register(this);
+        VanillaBloodMoonEntities.Register(this);
         VanillaBossEntities.Register(this);
 
         // Gameplay data

@@ -29,6 +29,7 @@ public partial class WorldEventManager : Node3D
     public int HardmodeOverrideForTest { get; set; } = -1;
     public float EclipseNaturalRollOverrideForTest { get; set; } = -1f;
     public string EclipseSpawnTypeOverrideForTest { get; set; } = string.Empty;
+    public string BloodMoonSpawnTypeOverrideForTest { get; set; } = string.Empty;
     public bool IsSlimeRain { get; private set; }
     public string ActiveInvasion { get; private set; } = string.Empty;
     public int InvasionProgress { get; private set; }
@@ -661,6 +662,19 @@ public partial class WorldEventManager : Node3D
                 !entity.IsQueuedForDeletion() && entity.TypeId == typeId)
                 count++;
         return count;
+    }
+
+    /// <summary>NPC.cs Blood Moon rare spawns before the regular night pool: Clown 1/50
+    /// (Hardmode, unique), The Groom 1/300, The Bride 1/300.</summary>
+    public string PickBloodMoonSpawnType()
+    {
+        if (!string.IsNullOrEmpty(BloodMoonSpawnTypeOverrideForTest))
+            return BloodMoonSpawnTypeOverrideForTest;
+        bool hardmode = MainScene?.IsHardmode == true;
+        if (hardmode && GD.RandRange(0, 49) == 0 && !HasActiveEnemy("Clown")) return "Clown";
+        if (GD.RandRange(0, 299) == 0 && !HasActiveEnemy("TheGroom")) return "TheGroom";
+        if (GD.RandRange(0, 299) == 0 && !HasActiveEnemy("TheBride")) return "TheBride";
+        return string.Empty;
     }
 
     /// <summary>NPC.cs surface daytime eclipse spawn branch (invasionType 0, Main.eclipse).</summary>

@@ -48,6 +48,9 @@ public partial class Enemy : Entity
             "DrManFly" => ("NPC_468", 20, 0.041f),
             "ThePossessed" => ("NPC_469", 12, 0.035f),
             "Mothron" => ("NPC_477", 6, 0.016f),
+            "TheGroom" => ("NPC_53", 3, 0.041f),
+            "TheBride" => ("NPC_536", 3, 0.041f),
+            "Clown" => ("NPC_109", 12, 0.030f),
             _ => goblin ? ("NPC_26", 16, 0.041f) : null,
         };
         if (visual is not { } v) return;

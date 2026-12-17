@@ -80,6 +80,7 @@ public partial class MainGameUi : Control
         BuildTownUi();
         BuildPylonUi();
         BuildAchievementPopups();
+        BuildAchievementAdvisor();
         LayoutHud();
         SetPlayerInventoryOpen(false);
     }
@@ -543,6 +544,7 @@ public partial class MainGameUi : Control
     {
         base._Process(delta);
         UpdateAchievementPopups((float)delta);
+        UpdateAchievementAdvisor();
         if (Player != null)
         {
             Hearts.SetHp(Player.Health);

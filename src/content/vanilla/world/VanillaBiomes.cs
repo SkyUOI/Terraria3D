@@ -92,5 +92,28 @@ internal static class VanillaBiomes
             TempThreshold: 0f,
             HumidThreshold: 0f,
             BlockThreshold: 80));
+
+        // Structure biomes detected from placed/generated Dungeon and Temple bricks.
+        mod.AddBiome("Dungeon", new BiomeInfo(
+            Name: "Dungeon",
+            SurfaceBlock: "BlueDungeonBrick",
+            SubsurfaceBlock: "BlueDungeonBrick",
+            UndergroundBlock: "BlueDungeonBrick",
+            HeightMultiplier: 1.0f,
+            BaseHeightOffset: 0f,
+            TempThreshold: 0f,
+            HumidThreshold: 0f,
+            BlockThreshold: 24));
+
+        mod.AddBiome("Temple", new BiomeInfo(
+            Name: "Temple",
+            SurfaceBlock: "LihzahrdBrick",
+            SubsurfaceBlock: "LihzahrdBrick",
+            UndergroundBlock: "LihzahrdBrick",
+            HeightMultiplier: 1.0f,
+            BaseHeightOffset: 0f,
+            TempThreshold: 0f,
+            HumidThreshold: 0f,
+            BlockThreshold: 16));
     }
 }

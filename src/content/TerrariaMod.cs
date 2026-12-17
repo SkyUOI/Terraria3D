@@ -40,6 +40,7 @@ public sealed class TerrariaMod : Mod
         VanillaClassArmorItems.Register(this);
         VanillaHardmodeArmorSets.Register(this);
         VanillaEnemyDropItems.Register(this);
+        VanillaHardmodeDropItems.Register(this);
         VanillaStarterItems.Register(this);
         VanillaTownItems.Register(this);
         VanillaBossItems.Register(this);
@@ -55,6 +56,7 @@ public sealed class TerrariaMod : Mod
         // Entities
         VanillaEnemyEntities.Register(this);
         VanillaOverworldEnemies.Register(this);
+        VanillaHardmodeEnemies.Register(this);
         VanillaTownNpcEntities.Register(this);
         VanillaGoblinEntities.Register(this);
         VanillaEclipseEntities.Register(this);

@@ -36,7 +36,7 @@ public static class SpawnTables
     /// Returns the spawn pool for the current biome + time combination.
     /// Falls back to "Default" if no specific pool is defined.
     /// </summary>
-    public static SpawnPool GetPool(string biome, bool isNight, int depth)
+    public static SpawnPool GetPool(string biome, bool isNight, int depth, bool hardmode = false)
     {
         string time = isNight ? "Night" : "Day";
         string layer = depth switch
@@ -48,6 +48,19 @@ public static class SpawnTables
         };
         if (_pools != null)
         {
+            if (hardmode)
+            {
+                string hardTime = "Hardmode" + time;
+                if (layer.Length > 0)
+                {
+                    if (_pools.TryGetValue(biome + layer + hardTime, out var hardBiomeLayerPool))
+                        return hardBiomeLayerPool;
+                    if (_pools.TryGetValue(layer + hardTime, out var hardLayerPool))
+                        return hardLayerPool;
+                }
+                if (_pools.TryGetValue(biome + hardTime, out var hardBiomePool))
+                    return hardBiomePool;
+            }
             if (layer.Length > 0)
             {
                 if (_pools.TryGetValue(biome + layer + time, out var biomeLayerPool))

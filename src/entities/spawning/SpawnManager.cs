@@ -865,7 +865,7 @@ public partial class SpawnManager : Node3D
         var biome = BiomeDetector.GetBiome(voxel, tool);
         int height = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
         var depth = BiomeDetector.GetDepthLayer(voxel.Y, height);
-        var pool = SpawnTables.GetPool(biome, Main.IsNight, (int)depth);
+        var pool = SpawnTables.GetPool(biome, Main.IsNight, (int)depth, Main.IsHardmode);
         bool eclipseSpawn = Main?.WorldEvents?.IsSolarEclipse == true && !Main.IsNight &&
             depth == DepthLayer.Surface;
         bool bloodMoonSpawn = Main?.WorldEvents?.IsBloodMoon == true && Main.IsNight;
@@ -899,9 +899,13 @@ public partial class SpawnManager : Node3D
     }
 
     /// <summary>Entity IDs available in the resolved spawn pool for a biome/time/depth combination.</summary>
-    public string[] GetSpawnPoolEntityIds(string biome, bool isNight, int depth)
+    public string[] GetSpawnPoolEntityIds(string biome, bool isNight, int depth) =>
+        GetSpawnPoolEntityIdsForMode(biome, isNight, depth, false);
+
+    /// <summary>Entity IDs resolved with the Hardmode pool fallback enabled when hardmode is true.</summary>
+    public string[] GetSpawnPoolEntityIdsForMode(string biome, bool isNight, int depth, bool hardmode)
     {
-        var pool = SpawnTables.GetPool(biome, isNight, depth);
+        var pool = SpawnTables.GetPool(biome, isNight, depth, hardmode);
         var ids = new string[pool.Entries.Count];
         for (int i = 0; i < pool.Entries.Count; i++)
             ids[i] = pool.Entries[i].EntityId;
@@ -948,7 +952,16 @@ public partial class SpawnManager : Node3D
             "SnowFlinx" or "Wolf" or "ArmoredViking" or "IcyMerman" or "Corruptor" or "Clinger" or
             "Herpling" or "FaceMonster" or "FloatyGross" or "Crimslime" or "BloodCrawler" or
             "RainbowSlime" or "MotherSlime" or "AngryBones" or "DarkCaster" or "CursedSkull" or
-            "SkeletonArcher" or "LavaSlime" or "Hellbat" or "Demon" or "VoodooDemon")
+            "SkeletonArcher" or "LavaSlime" or "Hellbat" or "Demon" or "VoodooDemon" or
+            "GiantTortoise" or "IceTortoise" or "IceGolem" or "IceElemental" or "Pixie" or
+            "ChaosElemental" or "EnchantedSword" or "IlluminantBat" or "IlluminantSlime" or
+            "Gastropod" or "Moth" or "MossHornet" or "Bee" or "Derpling" or "JungleCreeper" or
+            "MushiLadybug" or "AnomuraFungus" or "FungiBulb" or "FungoFish" or "SporeBat" or
+            "SporeSkeleton" or "IchorSticker" or "CrimsonAxe" or "CursedHammer" or
+            "ShadowFlameApparition" or "ArmoredSkeleton" or "RuneWizard" or "Paladin" or
+            "SkeletonCommando" or "TacticalSkeleton" or "SkeletonSniper" or "Necromancer" or
+            "RaggedCaster" or "GiantCursedSkull" or "IceMimic" or "Lihzahrd" or "FlyingSnake" or
+            "GiantFlyingFox" or "Werewolf" or "WanderingEye")
             path = "res://src/entities/enemies/goblin.tscn";
         if (!ResourceLoader.Exists(path))
         {

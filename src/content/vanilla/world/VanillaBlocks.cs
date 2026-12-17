@@ -53,10 +53,10 @@ internal static class VanillaBlocks
         mod.AddBlock("Ebonstone", new BlockInfo("Ebonstone", Hardness: 2.5f, BiomeAffiliation: "Corruption"));
         mod.AddBlock("Crimstone", new BlockInfo("Crimstone", Hardness: 2.5f, BiomeAffiliation: "Crimson"));
         mod.AddBlock("FleshBlock", new BlockInfo("FleshBlock", Hardness: 2.0f, BiomeAffiliation: "Crimson"));
-        mod.AddBlock("BlueDungeonBrick", new BlockInfo("BlueDungeonBrick", Hardness: 4.0f));
-        mod.AddBlock("PinkDungeonBrick", new BlockInfo("PinkDungeonBrick", Hardness: 4.0f));
-        mod.AddBlock("GreenDungeonBrick", new BlockInfo("GreenDungeonBrick", Hardness: 4.0f));
-        mod.AddBlock("LihzahrdBrick", new BlockInfo("LihzahrdBrick", Hardness: 5.0f));
+        mod.AddBlock("BlueDungeonBrick", new BlockInfo("BlueDungeonBrick", Hardness: 4.0f, BiomeAffiliation: "Dungeon"));
+        mod.AddBlock("PinkDungeonBrick", new BlockInfo("PinkDungeonBrick", Hardness: 4.0f, BiomeAffiliation: "Dungeon"));
+        mod.AddBlock("GreenDungeonBrick", new BlockInfo("GreenDungeonBrick", Hardness: 4.0f, BiomeAffiliation: "Dungeon"));
+        mod.AddBlock("LihzahrdBrick", new BlockInfo("LihzahrdBrick", Hardness: 5.0f, BiomeAffiliation: "Temple"));
         mod.AddBlock("WoodPlatform", new BlockInfo("WoodPlatform", Hardness: 0.4f, IsSolid: false));
         mod.AddBlock("TallGrass", new BlockInfo("TallGrass", Hardness: 0f, IsSolid: false, CanPlace: false));
         mod.AddBlock("YellowMarigold", new BlockInfo("YellowMarigold", Hardness: 0f, IsSolid: false, CanPlace: false));

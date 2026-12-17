@@ -168,6 +168,12 @@ public static class ItemIcons
         ["GlowingMushroom"] = "Item_183",
         ["SpectreBar"] = "Item_3261",
         ["FrostCore"] = "Item_2161",
+        ["Ichor"] = "Item_1332",
+        ["PixieDust"] = "Item_501",
+        ["ButterflyDust"] = "Item_1611",
+        ["FrozenTurtleShell"] = "Item_1253",
+        ["PaladinsHammer"] = "Item_1513",
+        ["BeamSword"] = "Item_723",
     };
 
     private static Texture2D? _fallenStarIcon;

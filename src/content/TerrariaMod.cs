@@ -110,6 +110,7 @@ public sealed class TerrariaMod : Mod
         VanillaCraftableWallItems.Register(this);
         VanillaRemainingTerrainModelItems.Register(this);
         VanillaEchoWallItems.Register(this);
+        VanillaRemainingPlaceableItems.Register(this);
         items.DropVisual.Register(this);
 
         // Entities

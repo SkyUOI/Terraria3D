@@ -769,6 +769,21 @@ new("SilverWatch", 1, [("SilverBar", 10), ("Chain", 1)], "WorkBench"),
         new("MoltenCharm", 1, [("LavaCharm", 1), ("ObsidianSkull", 1)], "IronAnvil"),
         new("CelestialEmblem", 1, [("CelestialMagnet", 1), ("AvengerEmblem", 1)], "IronAnvil"),
         new("CelestialCuffs", 1, [("CelestialMagnet", 1), ("MagicCuffs", 1)], "IronAnvil"),
+
+        // Craftable endgame weapons, mounts, potions, keys and utility items.
+new("Trimarang", 1, [("EnchantedBoomerang", 1), ("Shroomerang", 1), ("IceBoomerang", 1)], "WorkBench"),
+        new("Chik", 1, [("WoodYoyo", 1), ("CrystalShard", 15), ("SoulofLight", 10)], "MythrilAnvil"),
+        new("LightningStrike", 1, [("ThunderStaff", 1), ("AdamantiteBar", 24), ("SoulofNight", 20)], "MythrilAnvil"),
+        new("VelociraptorMountItem", 1, [("FossilOre", 20), ("Amber", 5), ("FallenStar", 5)], "IronAnvil"),
+        new("DrillContainmentUnit", 1, [("LunarBar", 40), ("ChlorophyteBar", 40), ("ShroomiteBar", 40), ("SpectreBar", 40), ("HellstoneBar", 40), ("MeteoriteBar", 40)], "MythrilAnvil"),
+        new("HealingPotion", 1, [("LesserHealingPotion", 2), ("GlowingMushroom", 1)], "WorkBench"),
+        new("ManaPotion", 1, [("LesserManaPotion", 2), ("GlowingMushroom", 1)], "WorkBench"),
+        new("SuperHealingPotion", 1, [("GreaterHealingPotion", 4), ("FragmentNebula", 1), ("FragmentSolar", 1), ("FragmentStardust", 1), ("FragmentVortex", 1)], "WorkBench"),
+        new("SuperManaPotion", 1, [("GreaterManaPotion", 8), ("FallenStar", 2), ("Ectoplasm", 1)], "WorkBench"),
+        new("LightKey", 1, [("SoulofLight", 15)], "WorkBench"),
+        new("NightKey", 1, [("SoulofNight", 15)], "WorkBench"),
+        new("MinecartPowerup", 1, [("MechanicalWheelPiece", 1), ("MechanicalWagonPiece", 1), ("MechanicalBatteryPiece", 1)], "MythrilAnvil"),
+        new("ChestLock", 1, [("Chain", 2), ("Bone", 5)], "IronAnvil"),
     ];
 
     public static void Register(TerrariaMod mod)

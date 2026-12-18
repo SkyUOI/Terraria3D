@@ -1112,6 +1112,19 @@ public static class ItemIcons
         ["CelestialMagnet"] = "Item_2219",
         ["CelestialEmblem"] = "Item_2220",
         ["CelestialCuffs"] = "Item_2221",
+        ["Trimarang"] = "Item_5298",
+        ["Chik"] = "Item_3283",
+        ["LightningStrike"] = "Item_6155",
+        ["VelociraptorMountItem"] = "Item_5510",
+        ["DrillContainmentUnit"] = "Item_2768",
+        ["HealingPotion"] = "Item_188",
+        ["ManaPotion"] = "Item_189",
+        ["SuperHealingPotion"] = "Item_3544",
+        ["SuperManaPotion"] = "Item_2209",
+        ["LightKey"] = "Item_3092",
+        ["NightKey"] = "Item_3091",
+        ["MinecartPowerup"] = "Item_5289",
+        ["ChestLock"] = "Item_5328",
     };
 
     private static Texture2D? _fallenStarIcon;

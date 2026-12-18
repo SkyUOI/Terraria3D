@@ -14,6 +14,9 @@ public class Equipment
     {
         int devRow = DeveloperArmorCatalog.ArmorRow(id);
         if (devRow >= 0) return devRow;
+        if (id is "SpiderMask" or "NinjaHood" or "EskimoHood" or "PinkEskimoHood" or "RainHat") return 0;
+        if (id is "NinjaShirt" or "EskimoCoat" or "PinkEskimoCoat" or "RainCoat") return 1;
+        if (id is "NinjaPants" or "EskimoPants" or "PinkEskimoPants") return 2;
         if (id is "ApprenticeHat" or "SquireGreatHelm" or "HuntressWig" or "MonkBrows" or
             "ApprenticeAltHead" or "SquireAltHead" or "HuntressAltHead" or "MonkAltHead") return 0;
         if (id is "ApprenticeRobe" or "SquirePlating" or "HuntressJerkin" or "MonkShirt" or
@@ -100,7 +103,7 @@ public class Equipment
 
     /// <summary>Cumulative speed bonus from equipment (including Quick-style prefixes).</summary>
     public float TotalSpeedBonus => ComputeBonus(i => i.SpeedBonus) +
-        SumAccessoryPrefix(info => info.SpeedBonus);
+        SumAccessoryPrefix(info => info.SpeedBonus) + (HasNinjaSet ? 0.20f : 0f);
 
     /// <summary>Extra health from equipment.</summary>
     public int TotalHealthBonus => ComputeBonus(i => i.HealthBonus);
@@ -109,11 +112,11 @@ public class Equipment
     public int TotalManaBonus => ComputeBonus(i => i.ManaBonus) +
         (int)SumAccessoryPrefix(info => info.ManaBonus) + (HasMagicHatRobeSet ? 60 : 0);
 
-    public float TotalRangedDamageBonus => ComputeBonus(i => i.RangedDamageBonus);
+    public float TotalRangedDamageBonus => ComputeBonus(i => i.RangedDamageBonus) + (HasPumpkinSet ? 0.10f : 0f);
     public int TotalRangedCritBonus => ComputeBonus(i => i.RangedCritBonus);
-    public float TotalMagicDamageBonus => ComputeBonus(i => i.MagicDamageBonus);
+    public float TotalMagicDamageBonus => ComputeBonus(i => i.MagicDamageBonus) + (HasPumpkinSet ? 0.10f : 0f);
     public int TotalMagicCritBonus => ComputeBonus(i => i.MagicCritBonus) + (HasWizardRobeSet ? 10 : 0);
-    public float TotalMeleeDamageBonus => ComputeBonus(i => i.MeleeDamageBonus);
+    public float TotalMeleeDamageBonus => ComputeBonus(i => i.MeleeDamageBonus) + (HasPumpkinSet ? 0.10f : 0f);
     public int TotalMeleeCritBonus => ComputeBonus(i => i.MeleeCritBonus);
     public float TotalMeleeSpeedBonus => ComputeBonus(i => i.MeleeSpeedBonus);
     public float TotalLifeRegenBonus => ComputeBonus(i => i.LifeRegenBonus);
@@ -130,7 +133,8 @@ public class Equipment
     public bool HasGolemSentryBackpack => HasAccessory("TemplarSling");
     public int AggroReduction => HasAccessory("ScoutSling") ? 400 : 0;
 
-    public float TotalSummonDamageBonus => ComputeBonus(i => i.SummonDamageBonus) + (HasDd2Accessory ? 0.10f : 0f);
+    public float TotalSummonDamageBonus => ComputeBonus(i => i.SummonDamageBonus) + (HasDd2Accessory ? 0.10f : 0f) +
+        (HasPumpkinSet ? 0.10f : 0f) + (HasSpiderSet ? 0.12f : 0f);
     public int TotalMaxMinionsBonus => ComputeBonus(i => i.MaxMinionsBonus);
     public int TotalMaxTurretsBonus => ComputeBonus(i => i.MaxTurretsBonus) +
         (HasDd2Accessory ? 1 : 0) + (HasAnyDd2FullSet ? 1 : 0);
@@ -157,10 +161,20 @@ public class Equipment
             string? b = BodyArmor?.ItemId;
             string? l = LegsArmor?.ItemId;
             if (h == "WoodHelmet" && b == "WoodBreastplate" && l == "WoodGreaves") return 1;
+            if ((h == "EbonwoodHelmet" && b == "EbonwoodBreastplate" && l == "EbonwoodGreaves") ||
+                (h == "RichMahoganyHelmet" && b == "RichMahoganyBreastplate" && l == "RichMahoganyGreaves") ||
+                (h == "PearlwoodHelmet" && b == "PearlwoodBreastplate" && l == "PearlwoodGreaves") ||
+                (h == "ShadewoodHelmet" && b == "ShadewoodBreastplate" && l == "ShadewoodGreaves") ||
+                (h == "BorealWoodHelmet" && b == "BorealWoodBreastplate" && l == "BorealWoodGreaves") ||
+                (h == "PalmWoodHelmet" && b == "PalmWoodBreastplate" && l == "PalmWoodGreaves")) return 1;
             if (h == "CopperHelmet" && b == "CopperChainmail" && l == "CopperGreaves") return 2;
+            if (h == "TinHelmet" && b == "TinChainmail" && l == "TinGreaves") return 2;
             if (h == "IronHelmet" && b == "IronChainmail" && l == "IronGreaves") return 2;
             if (h == "SilverHelmet" && b == "SilverChainmail" && l == "SilverGreaves") return 3;
             if (h == "GoldHelmet" && b == "GoldChainmail" && l == "GoldGreaves") return 3;
+            if (h == "LeadHelmet" && b == "LeadChainmail" && l == "LeadGreaves") return 3;
+            if (h == "TungstenHelmet" && b == "TungstenChainmail" && l == "TungstenGreaves") return 3;
+            if (h == "PlatinumHelmet" && b == "PlatinumChainmail" && l == "PlatinumGreaves") return 4;
             if (h == "MoltenHelmet" && b == "MoltenBreastplate" && l == "MoltenGreaves") return 5;
             // Hallowed's vanilla set bonus is Holy Protection (dodge), not flat defense.
             if (h == "SolarFlareHelmet" && b == "SolarFlareBreastplate" && l == "SolarFlareLeggings") return 12;
@@ -211,6 +225,28 @@ public class Equipment
 
     /// <summary>Magic Hat + any robe: vanilla ArmorSetBonuses.Benefits.MagicHat (+60 max mana).</summary>
     public bool HasMagicHatRobeSet => HeadArmor?.ItemId == "MagicHat" && IsWizardRobe(BodyArmor?.ItemId);
+
+    /// <summary>Vanilla Pumpkin armor set: +10% melee/ranged/magic/summon damage.</summary>
+    public bool HasPumpkinSet => HeadArmor?.ItemId == "PumpkinHelmet" &&
+        BodyArmor?.ItemId == "PumpkinBreastplate" && LegsArmor?.ItemId == "PumpkinLeggings";
+
+    /// <summary>Vanilla Spider armor set: +12% summon damage.</summary>
+    public bool HasSpiderSet => HeadArmor?.ItemId == "SpiderMask" &&
+        BodyArmor?.ItemId == "SpiderBreastplate" && LegsArmor?.ItemId == "SpiderGreaves";
+
+    /// <summary>Vanilla Ninja armor set: +20% movement speed.</summary>
+    public bool HasNinjaSet => HeadArmor?.ItemId == "NinjaHood" &&
+        BodyArmor?.ItemId == "NinjaShirt" && LegsArmor?.ItemId == "NinjaPants";
+
+    /// <summary>Vanilla Cactus armor set detection (cactusThorns).</summary>
+    public bool HasCactusSet => HeadArmor?.ItemId == "CactusHelmet" &&
+        BodyArmor?.ItemId == "CactusBreastplate" && LegsArmor?.ItemId == "CactusLeggings";
+
+    /// <summary>Vanilla Snow armor set (Snow or Pink Snow variants): chilled/frozen immunity.</summary>
+    public bool HasSnowSet =>
+        (HeadArmor?.ItemId is "EskimoHood" or "PinkEskimoHood") &&
+        (BodyArmor?.ItemId is "EskimoCoat" or "PinkEskimoCoat") &&
+        (LegsArmor?.ItemId is "EskimoPants" or "PinkEskimoPants");
 
     public bool HasVortexSet => HeadArmor?.ItemId == "VortexHelmet" &&
         BodyArmor?.ItemId == "VortexBreastplate" && LegsArmor?.ItemId == "VortexLeggings";

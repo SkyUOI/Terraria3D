@@ -274,11 +274,12 @@ internal static class VanillaLootTables
         mod.AddLootTable("AngryTrapper",
             [new LootEntry("CopperCoin", 1.0f, 20, 50)]);
         mod.AddLootTable("BlackRecluse",
-            [new LootEntry("CopperCoin", 1.0f, 25, 60)]);
+            [new LootEntry("SpiderFang", 0.5f, 1, 3), new LootEntry("CopperCoin", 1.0f, 25, 60)]);
         mod.AddLootTable("PossessedArmor",
             [new LootEntry("SilverCoin", 0.9f, 1, 2), new LootEntry("CopperCoin", 1.0f, 25, 60)]);
         mod.AddLootTable("ZombieRaincoat",
-            [new LootEntry("CopperCoin", 1.0f, 10, 35)]);
+            [new LootEntry("RainHat", 0.025f, 1, 1), new LootEntry("RainCoat", 0.025f, 1, 1),
+             new LootEntry("CopperCoin", 1.0f, 10, 35)]);
 
         foreach (string critterId in new[]
         {

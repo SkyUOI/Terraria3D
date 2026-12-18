@@ -1253,6 +1253,18 @@ public static class ItemIcons
         ["BouncyGlowstick"] = "Item_3112",
         ["SpelunkerGlowstick"] = "Item_3002",
         ["IllegalGunParts"] = "Item_324",
+        ["MetalDetector"] = "Item_3102",
+        ["LifeformAnalyzer"] = "Item_3118",
+        ["DPSMeter"] = "Item_3119",
+        ["Stopwatch"] = "Item_3099",
+        ["Radar"] = "Item_3084",
+        ["GoblinTech"] = "Item_3121",
+        ["REK"] = "Item_3122",
+        ["PDA"] = "Item_3123",
+        ["CellPhone"] = "Item_3124",
+        ["Toolbelt"] = "Item_407",
+        ["LaserRuler"] = "Item_2799",
+        ["MechanicalLens"] = "Item_3619",
     };
 
     private static Texture2D? _fallenStarIcon;

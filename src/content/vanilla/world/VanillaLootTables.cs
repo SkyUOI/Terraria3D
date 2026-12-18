@@ -489,9 +489,10 @@ internal static class VanillaLootTables
         mod.AddLootTable("Tim",
             [new LootEntry("WizardHat", 1.0f, 1, 1), new LootEntry("CopperCoin", 1.0f, 25, 55)]);
         mod.AddLootTable("LostGirl",
-            [new LootEntry("CopperCoin", 1.0f, 5, 20)]);
+            [new LootEntry("MetalDetector", 0.5f, 1, 1), new LootEntry("CopperCoin", 1.0f, 5, 20)]);
         mod.AddLootTable("Nymph",
-            [new LootEntry("SilverCoin", 0.8f, 1, 2), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+            [new LootEntry("MetalDetector", 0.5f, 1, 1), new LootEntry("SilverCoin", 0.8f, 1, 2),
+             new LootEntry("CopperCoin", 1.0f, 20, 50)]);
         mod.AddLootTable("AngryNimbus",
             [new LootEntry("NimbusRod", 1f / 15f, 1, 1), new LootEntry("SilverCoin", 0.8f, 1, 2),
              new LootEntry("CopperCoin", 1.0f, 30, 60)]);

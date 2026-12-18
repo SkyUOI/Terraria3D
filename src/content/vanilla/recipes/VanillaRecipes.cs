@@ -870,6 +870,12 @@ new("Sandgun", 1, [("IllegalGunParts", 1), ("AntlionMandible", 10), ("Topaz", 5)
         new("StickyGlowstick", 5, [("Glowstick", 5), ("Gel", 1)]),
         new("BouncyGlowstick", 5, [("Glowstick", 5), ("PinkGel", 1)]),
         new("WandofFrosting", 1, [("WandOfSparking", 1), ("IceTorch", 99)]),
+
+        // Information gadget combinations and Cell Phone.
+new("GoblinTech", 1, [("MetalDetector", 1), ("Stopwatch", 1), ("DPSMeter", 1)], "IronAnvil"),
+        new("REK", 1, [("TallyCounter", 1), ("LifeformAnalyzer", 1), ("Radar", 1)], "IronAnvil"),
+        new("PDA", 1, [("GPS", 1), ("FishFinder", 1), ("GoblinTech", 1), ("REK", 1)], "IronAnvil"),
+        new("CellPhone", 1, [("PDA", 1), ("MagicMirror", 1)], "IronAnvil"),
     ];
 
     public static void Register(TerrariaMod mod)

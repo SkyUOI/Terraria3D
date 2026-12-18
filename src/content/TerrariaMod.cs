@@ -78,6 +78,7 @@ public sealed class TerrariaMod : Mod
         VanillaAccessoryUpgradeItems2.Register(this);
         VanillaLargeGemItems.Register(this);
         VanillaClassicWeaponsItems.Register(this);
+        VanillaInfoGadgetItems.Register(this);
         VanillaEnemyDropItems.Register(this);
         VanillaHardmodeDropItems.Register(this);
         VanillaStarterItems.Register(this);

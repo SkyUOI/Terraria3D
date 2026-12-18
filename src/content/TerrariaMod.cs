@@ -99,6 +99,7 @@ public sealed class TerrariaMod : Mod
         VanillaSpecialTerrainItems.Register(this);
         VanillaDoorChestItems.Register(this);
         VanillaCraftableLightingItems.Register(this);
+        VanillaCraftableFurnitureItems.Register(this);
         PlacedHouseItem.RegisterModels(this);
         VanillaPlatformItems.Register(this);
         VanillaRemainingExplosivesPotionsItems.Register(this);

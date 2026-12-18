@@ -12,12 +12,48 @@ public readonly record struct FishingDropLevels(
     bool Crate);
 
 /// <summary>
+/// Vanilla fishing conditions for GameContent/FishDropRules. The 3D project has a
+/// single block-counting biome per position, so only one rolled biome flag is set;
+/// overlapping vanilla zones (e.g. Snow + Hallow/Evil, Hallow Desert) cannot both
+/// be true yet. Quest fish are omitted because the Angler quest system does not exist.
+/// </summary>
+public readonly record struct FishingCatchContext(
+    bool HardMode,
+    bool InWater,
+    bool InLava,
+    bool InHoney,
+    bool CanFishInLava,
+    bool Crate,
+    bool Common,
+    bool Uncommon,
+    bool Rare,
+    bool VeryRare,
+    bool Legendary,
+    bool BloodMoon,
+    bool DidNotUseCombatBook,
+    bool DownedBoss3,
+    bool Water1000,
+    bool RolledCorruption,
+    bool RolledCrimson,
+    bool RolledJungle,
+    bool RolledSnow,
+    bool RolledDesert,
+    bool ZoneHallow,
+    bool ZoneSnow,
+    bool ZoneDesert,
+    bool ZoneBeach,
+    bool Ocean,
+    bool ZoneDungeon,
+    bool GlowingMushrooms,
+    int HeightLevel);
+
+/// <summary>
 /// Data rules ported from vanilla 1.4.8.5 Item.cs (fishingPole/bait powers),
 /// Player.GetFishingConditions / Fishing_GetPowerMultiplier,
 /// Projectile.FishingCheck_RollDropLevels and
-/// GameContent/FishDropRules/GameContentFishDropPopulator.cs (LavaDrops/CrateDrops).
-/// Moon phases, buffs, luck, water size, chum and CratePotion are not available
-/// yet and are left out; the caller passes only weather/time/blood-moon inputs.
+/// GameContent/FishDropRules/GameContentFishDropPopulator.cs.
+/// Moon phases, buffs, luck, water area (except an approximate Water1000 flag),
+/// chum, CratePotion, Junk condition and Angler quest fish are not implemented.
 /// </summary>
 public static class FishingLoot
 {
@@ -42,6 +78,9 @@ public static class FishingLoot
         "ApprenticeBait" => 15,
         "JourneymanBait" => 30,
         "MasterBait" => 50,
+        "BlueJellyfish" => 20,
+        "GreenJellyfish" => 20,
+        "PinkJellyfish" => 20,
         _ => 0,
     };
 
@@ -179,5 +218,221 @@ public static class FishingLoot
         if (!crate || !canFishInLava) return null;
         if (rollSix != 0) return null;
         return hardMode ? "LavaCrateHard" : "LavaCrate";
+    }
+
+    /// <summary>
+    /// Full GameContentFishDropPopulator.Populate rule order after the Blood Moon
+    /// enemy stopper. Returns the caught item id, or null when vanilla's stopper
+    /// ends the rule list with no item (Honey/Ocean/Lava failures); callers fall
+    /// back to Bass in that case. Quest fish rules and JunkDrops are omitted
+    /// because their conditions (Angler quest / pond area) are not simulated.
+    /// </summary>
+    public static string? SelectCatch(FishingCatchContext s, Func<int, int> nextInt)
+    {
+        string? Rule(bool conditions, int numerator, int denominator, bool rarity, params string[] group)
+        {
+            if (!conditions) return null;
+            if (nextInt(denominator) >= numerator) return null;
+            if (!rarity) return null;
+            return group.Length == 1 ? group[0] : group[nextInt(group.Length)];
+        }
+        string? Rule1(bool conditions, int denominator, bool rarity, string item) =>
+            Rule(conditions, 1, denominator, rarity, item);
+
+        bool hf = s.HardMode;
+
+        // LavaDrops (called first after AnyEnemies stopper).
+        if (s.InLava)
+        {
+            bool lava = s.CanFishInLava;
+            string? r = Rule(lava && s.Crate, 1, 6, true, hf ? "LavaCrateHard" : "LavaCrate");
+            if (r != null) return r;
+            r = Rule(lava && hf, 1, 3, s.Legendary,
+                "DemonConch", "BottomlessLavaBucket", "LavaAbsorbantSponge", "ObsidianSwordfish");
+            if (r != null) return r;
+            r = Rule(lava && !hf, 1, 3, s.Legendary,
+                "DemonConch", "BottomlessLavaBucket", "LavaAbsorbantSponge");
+            if (r != null) return r;
+            r = Rule1(lava, 1, s.VeryRare, "FlarefinKoi");
+            if (r != null) return r;
+            r = Rule1(lava, 1, s.Rare, "Obsidifish");
+            if (r != null) return r;
+            return null; // AddStopper(InLava)
+        }
+
+        // HoneyDrops.
+        if (s.InHoney)
+        {
+            string? r = Rule1(true, 1, s.Rare, "Honeyfin");
+            if (r != null) return r;
+            r = Rule1(true, 2, s.Uncommon, "Honeyfin");
+            if (r != null) return r;
+            return null; // AddStopper(InHoney)
+        }
+
+        // JunkDrops omitted (Junk condition needs pond water-area simulation).
+
+        // CrateDrops.
+        if (s.InWater && s.Crate)
+        {
+            string biomeKey = "";
+            if (s.ZoneDungeon && s.DownedBoss3) biomeKey = "Dungeon";
+            else if (s.ZoneBeach) biomeKey = "Ocean";
+            else if (s.RolledCorruption) biomeKey = "Corruption";
+            else if (s.RolledCrimson) biomeKey = "Crimson";
+            else if (s.ZoneHallow) biomeKey = "Hallow";
+            else if (s.RolledJungle) biomeKey = "Jungle";
+            else if (s.ZoneSnow) biomeKey = "Snow";
+            else if (s.ZoneDesert) biomeKey = "Desert";
+            var levels = new FishingDropLevels(s.Common, s.Uncommon, s.Rare, s.VeryRare, s.Legendary, true);
+            string? crate = SelectCrateItem(hf, biomeKey, s.HeightLevel, levels, nextInt);
+            if (crate != null) return crate;
+        }
+
+        // RareDrops.
+        string? rare = Rule(s.BloodMoon && s.DidNotUseCombatBook, 1, 2, s.Legendary, "CombatBook");
+        if (rare != null) return rare;
+        rare = Rule(s.BloodMoon, 1, 2, s.Legendary, "DreadoftheRedSea");
+        if (rare != null) return rare;
+        rare = Rule1(true, 5, s.Legendary, "FrogLeg");
+        if (rare != null) return rare;
+        rare = Rule1(true, 5, s.Legendary, "BalloonPufferfish");
+        if (rare != null) return rare;
+        rare = Rule1(true, 10, s.Legendary, "ZephyrFish");
+        if (rare != null) return rare;
+        rare = Rule1(true, 5, !s.Legendary && !s.VeryRare && s.Uncommon, "BombFish");
+        if (rare != null) return rare;
+
+        // RemixDrops omitted (remix world not implemented).
+
+        // DungeonDrops.
+        bool dungeon = s.ZoneDungeon && s.DownedBoss3;
+        rare = Rule1(dungeon, 12, s.VeryRare, "AlchemyTable");
+        if (rare != null) return rare;
+        rare = Rule1(dungeon, 12, s.VeryRare, "BewitchingTable");
+        if (rare != null) return rare;
+
+        // CorruptionDrops.
+        bool corruption = s.RolledCorruption;
+        rare = Rule(s.ZoneSnow && corruption && hf && s.HeightLevel == 3, 2, 3, s.Legendary, "ScalyTruffle");
+        if (rare != null) return rare;
+        rare = Rule(corruption && hf, 1, 2, s.Legendary, "Toxikarp");
+        if (rare != null) return rare;
+        rare = Rule1(corruption, 1, s.Rare, "PurpleClubberfish");
+        if (rare != null) return rare;
+        rare = Rule1(corruption, 1, s.Uncommon, "Ebonkoi");
+        if (rare != null) return rare;
+
+        // CrimsonDrops.
+        bool crimson = s.RolledCrimson;
+        rare = Rule(s.ZoneSnow && crimson && hf && s.HeightLevel == 3, 2, 3, s.Legendary, "ScalyTruffle");
+        if (rare != null) return rare;
+        rare = Rule(crimson && hf, 1, 2, s.Legendary, "Bladetongue");
+        if (rare != null) return rare;
+        rare = Rule1(crimson, 1, s.Uncommon, "Hemopiranha");
+        if (rare != null) return rare;
+        rare = Rule1(crimson, 1, s.Common, "CrimsonTigerfish");
+        if (rare != null) return rare;
+
+        // HallowedDrops (rolledHallowDesert rules omitted: single 3D biome cannot be Hallow+Desert).
+        bool hallow = s.ZoneHallow;
+        rare = Rule(s.ZoneSnow && hallow && hf && s.HeightLevel == 3, 2, 3, s.Legendary, "ScalyTruffle");
+        if (rare != null) return rare;
+        rare = Rule(hallow && hf, 1, 2, s.Legendary, "CrystalSerpent");
+        if (rare != null) return rare;
+        rare = Rule(hallow && hf, 2, 3, s.Legendary, "LadyOfTheLake");
+        if (rare != null) return rare;
+        rare = Rule(hallow && s.HeightLevel > 1, 1, 1, s.VeryRare, "ChaosFish");
+        if (rare != null) return rare;
+        rare = Rule1(hallow, 1, s.Rare, "Prismite");
+        if (rare != null) return rare;
+        rare = Rule1(hallow, 1, s.Uncommon, "PrincessFish");
+        if (rare != null) return rare;
+
+        // GlowingMushroomsDrops: only a quest fish, omitted.
+
+        // SnowDrops.
+        bool snow = s.RolledSnow;
+        rare = Rule1(snow, 12, s.Common, "FrostDaggerfish");
+        if (rare != null) return rare;
+        rare = Rule1(snow, 6, s.Uncommon, "FrostDaggerfish");
+        if (rare != null) return rare;
+        rare = Rule1(snow, 1, s.Uncommon, "FrostMinnow");
+        if (rare != null) return rare;
+        rare = Rule1(snow, 1, s.Common, "AtlanticCod");
+        if (rare != null) return rare;
+        rare = Rule(snow && s.HeightLevel > 1, 1, 3, true, "SpecularFish");
+        if (rare != null) return rare;
+
+        // JungleDrops.
+        bool jungle = s.RolledJungle;
+        rare = Rule(jungle && hf, 2, 3, s.Legendary, "DeadCellsBarnacleSummonItem");
+        if (rare != null) return rare;
+        rare = Rule(jungle, 2, 3, s.Legendary, "PaintingItsScragglinTime");
+        if (rare != null) return rare;
+        rare = Rule1(jungle && s.HeightLevel > 1, 1, s.Uncommon, "VariegatedLardfish");
+        if (rare != null) return rare;
+        rare = Rule1(jungle, 1, s.Uncommon, "DoubleCod");
+        if (rare != null) return rare;
+        rare = Rule1(jungle, 1, s.Common, "NeonTetra");
+        if (rare != null) return rare;
+
+        // OceanDrops.
+        bool ocean = s.Ocean;
+        rare = Rule1(ocean, 2, s.VeryRare, "ReaverShark");
+        if (rare != null) return rare;
+        rare = Rule1(ocean, 1, s.VeryRare, "SawtoothShark");
+        if (rare != null) return rare;
+        rare = Rule1(ocean, 5, s.Rare, "PinkJellyfish");
+        if (rare != null) return rare;
+        rare = Rule1(ocean, 3, s.Rare, "Swordfish");
+        if (rare != null) return rare;
+        rare = Rule1(ocean, 1, s.Uncommon, "Shrimp");
+        if (rare != null) return rare;
+        rare = Rule1(ocean, 2, s.Common, "RedSnapper");
+        if (rare != null) return rare;
+        rare = Rule1(ocean, 1, s.Common, "Tuna");
+        if (rare != null) return rare;
+        rare = Rule(ocean, 1, 1, true, "Trout");
+        if (rare != null) return rare;
+        if (ocean) return null; // AddStopper(ocean)
+
+        // DesertDrops.
+        bool desert = s.RolledDesert;
+        rare = Rule1(desert, 3, s.Legendary, "ThisIsCanonNow");
+        if (rare != null) return rare;
+        rare = Rule1(desert, 1, s.Uncommon, "Oyster");
+        if (rare != null) return rare;
+        rare = Rule(desert, 1, 3, true, "RockLobster");
+        if (rare != null) return rare;
+        rare = Rule(desert, 1, 1, true, "Flounder");
+        if (rare != null) return rare;
+
+        // FloatingIslandDrops (quest fish omitted).
+        rare = Rule1(s.HeightLevel == 0, 1, s.Uncommon, "Damselfish");
+        if (rare != null) return rare;
+
+        // SurfaceDrops (quest fish omitted; non-quest order preserved).
+        bool above1 = s.HeightLevel > 1;
+        rare = Rule(above1 && hf, 1, 10, s.Rare, "GreenJellyfish");
+        if (rare != null) return rare;
+        rare = Rule(above1 && hf, 1, 9, s.Rare, "BlueJellyfish");
+        if (rare != null) return rare;
+        rare = Rule(above1 && !hf, 1, 5, s.Rare, "BlueJellyfish");
+        if (rare != null) return rare;
+        rare = Rule(above1, 2, 3, s.Legendary, "GoldenCarp");
+        if (rare != null) return rare;
+        rare = Rule(above1, 1, 2, s.VeryRare, "Rockfish");
+        if (rare != null) return rare;
+        rare = Rule1(above1, 1, s.Rare, "Stinkfish");
+        if (rare != null) return rare;
+        rare = Rule(above1, 3, 4, s.Uncommon, "ArmoredCavefish");
+        if (rare != null) return rare;
+        rare = Rule(above1, 1, 4, s.Uncommon || s.Common,
+            "ArmoredCavefish", "SpecularFish", "SpecularFish", "SpecularFish");
+        if (rare != null) return rare;
+        rare = Rule1(s.Water1000, 1, s.Common, "Salmon");
+        if (rare != null) return rare;
+        return Rule(true, 1, 1, true, "Bass");
     }
 }

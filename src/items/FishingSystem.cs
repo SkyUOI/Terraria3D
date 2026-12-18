@@ -24,6 +24,11 @@ public partial class FishingSystem : Node3D
     public int EnemyChanceRollOverrideForTest { get; set; } = -1;
     /// <summary>Test hook: &gt;=0 forces the exact vanilla Blood Moon enemy NPC id.</summary>
     public int EnemyChoiceOverrideForTest { get; set; } = -1;
+    public string BiomeOverrideForTest { get; set; } = string.Empty;
+    public int HeightLevelOverrideForTest { get; set; } = -1;
+    public int Water1000OverrideForTest { get; set; } = -1;
+    public int DownedBoss3ForTest { get; set; } = -1;
+    public int DidNotUseCombatBookForTest { get; set; } = -1;
 
     private readonly Queue<int> _rollQueue = new();
     private readonly Queue<float> _floatRollQueue = new();
@@ -203,27 +208,60 @@ public partial class FishingSystem : Node3D
         int fishingLevel = FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon);
         var levels = FishingLoot.RollDropLevels(fishingLevel, false, NextInt);
         bool hardMode = main?.IsHardmode == true;
+        bool inWater = ActiveFluid == FluidType.Water;
+        bool inLava = ActiveFluid == FluidType.Lava;
+        bool inHoney = ActiveFluid == FluidType.Honey;
+        bool canFishInLava = FishingLoot.CanFishInLava(poleId);
+        string biome = string.IsNullOrEmpty(BiomeOverrideForTest) ? player.GetPlayerBiome() : BiomeOverrideForTest;
+        int heightLevel = HeightLevelOverrideForTest >= 0 ? HeightLevelOverrideForTest : GetFishingHeightLevel(main, player.GlobalPosition);
+        bool water1000 = Water1000OverrideForTest >= 0 ? Water1000OverrideForTest == 1 : EstimateWaterTiles(main, _bobberBasePos) > 1000;
+        bool downedBoss3 = DownedBoss3ForTest >= 0 ? DownedBoss3ForTest == 1 : main?.IsBossDefeated("Skeletron") == true;
+        bool didNotUseCombatBook = DidNotUseCombatBookForTest >= 0 ? DidNotUseCombatBookForTest == 1 : true;
+        var context = BuildCatchContext(hardMode, inWater, inLava, inHoney, canFishInLava,
+            levels, bloodMoon, didNotUseCombatBook, downedBoss3, water1000, biome, heightLevel);
+        return FishingLoot.SelectCatch(context, NextInt) ?? "Bass";
+    }
 
-        if (ActiveFluid == FluidType.Lava)
+    private static FishingCatchContext BuildCatchContext(
+        bool hardMode, bool inWater, bool inLava, bool inHoney, bool canFishInLava,
+        FishingDropLevels levels, bool bloodMoon, bool didNotUseCombatBook, bool downedBoss3,
+        bool water1000, string biome, int heightLevel)
+    {
+        bool snow = biome == "Snow";
+        bool desert = biome == "Desert";
+        bool hallow = biome == "Hallow";
+        bool corruption = biome == "Corruption";
+        bool crimson = biome == "Crimson";
+        bool jungle = biome == "Jungle";
+        bool dungeon = biome == "Dungeon";
+        bool beach = biome == "Ocean";
+        // Player.ZoneBeach + IsOriginalOcean (heightLevel <= 1, outer ocean band, >1000 water tiles).
+        bool ocean = beach && heightLevel <= 1 && water1000;
+        return new FishingCatchContext(
+            HardMode: hardMode, InWater: inWater, InLava: inLava, InHoney: inHoney,
+            CanFishInLava: canFishInLava, Crate: levels.Crate, Common: levels.Common,
+            Uncommon: levels.Uncommon, Rare: levels.Rare, VeryRare: levels.VeryRare,
+            Legendary: levels.Legendary, BloodMoon: bloodMoon,
+            DidNotUseCombatBook: didNotUseCombatBook, DownedBoss3: downedBoss3,
+            Water1000: water1000, RolledCorruption: corruption, RolledCrimson: crimson,
+            RolledJungle: jungle, RolledSnow: snow, RolledDesert: desert,
+            ZoneHallow: hallow, ZoneSnow: snow, ZoneDesert: desert, ZoneBeach: beach,
+            Ocean: ocean, ZoneDungeon: dungeon, GlowingMushrooms: false, HeightLevel: heightLevel);
+    }
+
+    private static int EstimateWaterTiles(Main? main, Vector3 bobberPos)
+    {
+        if (main?.FluidSystem == null) return 0;
+        int tiles = 0;
+        foreach (var volume in main.FluidSystem.Volumes)
         {
-            if (levels.Crate && FishingLoot.CanFishInLava(poleId))
-            {
-                string? lavaCrate = FishingLoot.SelectLavaCrate(hardMode, true, true, NextInt(6));
-                if (lavaCrate != null) return lavaCrate;
-            }
-            return "Bass";
+            if (volume.Type != FluidType.Water || !volume.Bounds.HasPoint(bobberPos)) continue;
+            int bx = Math.Max(1, (int)(volume.Bounds.Size.X / Constants.BlockSize));
+            int by = Math.Max(1, (int)(volume.Bounds.Size.Y / Constants.BlockSize));
+            int bz = Math.Max(1, (int)(volume.Bounds.Size.Z / Constants.BlockSize));
+            tiles += bx * by * bz;
         }
-        if (ActiveFluid == FluidType.Honey)
-            return "Bass";
-        if (ActiveFluid == FluidType.Water && levels.Crate)
-        {
-            string biome = player.GetPlayerBiome();
-            int heightLevel = GetFishingHeightLevel(main, player.GlobalPosition);
-            string? crate = FishingLoot.SelectCrateItem(hardMode, biome, heightLevel, levels, NextInt);
-            if (crate != null) return crate;
-        }
-        // Other fish species are not registered yet; non-crate catches fall back to Bass.
-        return "Bass";
+        return tiles;
     }
 
     private int NextInt(int maxExclusive)
@@ -298,6 +336,30 @@ public partial class FishingSystem : Node3D
 
     public string SelectLavaCrateForTest(bool hardMode, bool canFishInLava, bool crate, int rollSix) =>
         FishingLoot.SelectLavaCrate(hardMode, canFishInLava, crate, rollSix) ?? string.Empty;
+
+    public string SelectCatchForTest(
+        bool hardMode, string biome, int heightLevel, int fluid, bool canFishInLava,
+        bool crate, bool common, bool uncommon, bool rare, bool veryRare, bool legendary,
+        bool bloodMoon, bool downedBoss3, bool water1000, bool didNotUseCombatBook,
+        int[]? rolls)
+    {
+        var queue = rolls != null ? new Queue<int>(rolls) : new Queue<int>();
+        int Next(int max)
+        {
+            if (max <= 1)
+            {
+                if (queue.Count > 0) queue.Dequeue();
+                return 0;
+            }
+            return queue.Count > 0 ? Math.Clamp(queue.Dequeue(), 0, max - 1) : max - 1;
+        }
+        var levels = new FishingDropLevels(common, uncommon, rare, veryRare, legendary, crate);
+        var context = BuildCatchContext(
+            hardMode, fluid == (int)FluidType.Water, fluid == (int)FluidType.Lava,
+            fluid == (int)FluidType.Honey, canFishInLava, levels, bloodMoon,
+            didNotUseCombatBook, downedBoss3, water1000, biome, heightLevel);
+        return FishingLoot.SelectCatch(context, Next) ?? string.Empty;
+    }
 
     public bool RollBaitConsumptionForTest(int baitPower, float roll) =>
         FishingLoot.RollBaitConsumption(baitPower, roll);

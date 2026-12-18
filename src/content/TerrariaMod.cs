@@ -121,6 +121,7 @@ public sealed class TerrariaMod : Mod
         VanillaRecipes.Register(this);
         VanillaTerrainBrickItems.Register(this);
         VanillaNaturalTerrainItems.Register(this);
+        VanillaPotionConsumablesItems.Register(this);
     }
 
     public override void SetupContent()

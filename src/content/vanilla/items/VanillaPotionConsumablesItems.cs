@@ -1,0 +1,65 @@
+using Terraria3D.items;
+
+namespace Terraria3D.content.vanilla.items;
+
+/// <summary>
+/// Remaining potion, flask, bottled-water and crafting-mushroom items with exact vanilla names and icons.
+/// Buff/healing effects and potion consumption remain data-only placeholders because Player.cs WIP
+/// only implements LesserHealingPotion/LesserManaPotion and drops unhandled consumables;
+/// Material category prevents accidental deletion while recipes and tooltips work.
+/// </summary>
+internal static class VanillaPotionConsumablesItems
+{
+    public static void Register(TerrariaMod mod)
+    {
+        mod.AddItem("BottledWater", new ItemType(DisplayName: "Bottled Water", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("Mushroom", new ItemType(DisplayName: "Mushroom", Category: ItemCategory.Material, MaxStack: 999));
+        mod.AddItem("LesserRestorationPotion", new ItemType(DisplayName: "Lesser Restoration Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("RestorationPotion", new ItemType(DisplayName: "Restoration Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("ObsidianSkinPotion", new ItemType(DisplayName: "Obsidian Skin Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("GillsPotion", new ItemType(DisplayName: "Gills Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("MagicPowerPotion", new ItemType(DisplayName: "Magic Power Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("FeatherfallPotion", new ItemType(DisplayName: "Featherfall Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("SpelunkerPotion", new ItemType(DisplayName: "Spelunker Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("InvisibilityPotion", new ItemType(DisplayName: "Invisibility Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("ShinePotion", new ItemType(DisplayName: "Shine Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("NightOwlPotion", new ItemType(DisplayName: "Night Owl Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("BattlePotion", new ItemType(DisplayName: "Battle Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("ThornsPotion", new ItemType(DisplayName: "Thorns Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("WaterWalkingPotion", new ItemType(DisplayName: "Water Walking Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("ArcheryPotion", new ItemType(DisplayName: "Archery Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("HunterPotion", new ItemType(DisplayName: "Hunter Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("GravitationPotion", new ItemType(DisplayName: "Gravitation Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("FlaskofVenom", new ItemType(DisplayName: "Flask of Venom", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("FlaskofCursedFlames", new ItemType(DisplayName: "Flask of Cursed Flames", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("FlaskofFire", new ItemType(DisplayName: "Flask of Fire", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("FlaskofGold", new ItemType(DisplayName: "Flask of Gold", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("FlaskofIchor", new ItemType(DisplayName: "Flask of Ichor", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("FlaskofNanites", new ItemType(DisplayName: "Flask of Nanites", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("FlaskofParty", new ItemType(DisplayName: "Flask of Party", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("FlaskofPoison", new ItemType(DisplayName: "Flask of Poison", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("MiningPotion", new ItemType(DisplayName: "Mining Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("HeartreachPotion", new ItemType(DisplayName: "Heartreach Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("CalmingPotion", new ItemType(DisplayName: "Calming Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("BuilderPotion", new ItemType(DisplayName: "Builder Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("TitanPotion", new ItemType(DisplayName: "Titan Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("FlipperPotion", new ItemType(DisplayName: "Flipper Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("SummoningPotion", new ItemType(DisplayName: "Summoning Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("TrapsightPotion", new ItemType(DisplayName: "Dangersense Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("AmmoReservationPotion", new ItemType(DisplayName: "Ammo Reservation Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("LifeforcePotion", new ItemType(DisplayName: "Lifeforce Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("EndurancePotion", new ItemType(DisplayName: "Endurance Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("RagePotion", new ItemType(DisplayName: "Rage Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("InfernoPotion", new ItemType(DisplayName: "Inferno Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("WrathPotion", new ItemType(DisplayName: "Wrath Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("TeleportationPotion", new ItemType(DisplayName: "Teleportation Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("LovePotion", new ItemType(DisplayName: "Love Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("FishingPotion", new ItemType(DisplayName: "Fishing Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("SonarPotion", new ItemType(DisplayName: "Sonar Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("CratePotion", new ItemType(DisplayName: "Crate Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("WarmthPotion", new ItemType(DisplayName: "Warmth Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("StrangeBrew", new ItemType(DisplayName: "Strange Brew", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("BiomeSightPotion", new ItemType(DisplayName: "Biome Sight Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("TorchGodPotion", new ItemType(DisplayName: "Torch God's Flavor", Category: ItemCategory.Material, MaxStack: 30));
+    }
+}

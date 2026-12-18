@@ -702,6 +702,14 @@ new("StickyBomb", 1, [("Bomb", 1), ("Gel", 1)]),
         new("DiamondHook", 1, [("Diamond", 15)], "IronAnvil"),
         new("AmberHook", 1, [("Amber", 15)], "IronAnvil"),
         new("LunarHook", 1, [("FragmentNebula", 6), ("FragmentSolar", 6), ("FragmentStardust", 6), ("FragmentVortex", 6)], "LunarCraftingStation"),
+
+        // Classic/hardmode magic weapons (Recipe.cs; Bookcase mapped to WorkBench).
+new("MagicalHarp", 1, [("Harp", 1), ("CrystalShard", 20), ("SoulofNight", 8), ("SoulofSight", 15)], "MythrilAnvil"),
+        new("CrystalStorm", 1, [("SpellTome", 1), ("CrystalShard", 20), ("SoulofLight", 15)], "WorkBench"),
+        new("CursedFlames", 1, [("SpellTome", 1), ("CursedFlame", 20), ("SoulofNight", 15)], "WorkBench"),
+        new("GoldenShower", 1, [("SpellTome", 1), ("Ichor", 20), ("SoulofNight", 15)], "WorkBench"),
+        new("SpiritFlame", 1, [("DjinnLamp", 1), ("AncientBattleArmorMaterial", 2), ("SoulofNight", 12)], "MythrilAnvil"),
+        new("SkyFracture", 1, [("MagicMissile", 1), ("LightShard", 2), ("SoulofLight", 16)], "MythrilAnvil"),
     ];
 
     public static void Register(TerrariaMod mod)

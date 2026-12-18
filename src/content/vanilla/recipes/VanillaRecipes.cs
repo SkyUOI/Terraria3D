@@ -516,6 +516,28 @@ internal static class VanillaRecipes
         new("NebulaDrill", 1, [("FragmentNebula", 12), ("LunarBar", 10)], "LunarCraftingStation"),
         new("SolarFlareDrill", 1, [("FragmentSolar", 12), ("LunarBar", 10)], "LunarCraftingStation"),
         new("StardustDrill", 1, [("FragmentStardust", 12), ("LunarBar", 10)], "LunarCraftingStation"),
+
+        // Classic melee, Phaseblades, Zenith and endgame hamaxes/excavators (Recipe.cs).
+        new("WarAxeoftheNight", 1, [("DemoniteBar", 10)], "IronAnvil"),
+        new("TheBreaker", 1, [("DemoniteBar", 10), ("ShadowScale", 5)], "IronAnvil"),
+        new("Flamarang", 1, [("HellstoneBar", 10), ("EnchantedBoomerang", 1)], "IronAnvil"),
+        new("ThornChakram", 1, [("JungleSpores", 6), ("Stinger", 9)], "IronAnvil"),
+        new("BluePhaseblade", 1, [("MeteoriteBar", 15), ("Sapphire", 15)], "IronAnvil"),
+        new("RedPhaseblade", 1, [("MeteoriteBar", 15), ("Ruby", 15)], "IronAnvil"),
+        new("GreenPhaseblade", 1, [("MeteoriteBar", 15), ("Emerald", 15)], "IronAnvil"),
+        new("PurplePhaseblade", 1, [("MeteoriteBar", 15), ("Amethyst", 15)], "IronAnvil"),
+        new("WhitePhaseblade", 1, [("MeteoriteBar", 15), ("Diamond", 15)], "IronAnvil"),
+        new("YellowPhaseblade", 1, [("MeteoriteBar", 15), ("Topaz", 15)], "IronAnvil"),
+        new("OrangePhaseblade", 1, [("MeteoriteBar", 15), ("Amber", 15)], "IronAnvil"),
+        new("HallowJoustingLance", 1, [("HallowedBar", 12)], "MythrilAnvil"),
+        new("Zenith", 1, [("TerraBlade", 1), ("Meowmere", 1), ("StarWrath", 1), ("InfluxWaver", 1), ("TheHorsemansBlade", 1), ("Seedler", 1), ("Starfury", 1), ("BeeKeeper", 1), ("EnchantedSword", 1), ("CopperShortsword", 1)], "MythrilAnvil"),
+        new("Drax", 1, [("HallowedBar", 18), ("SoulofFright", 1), ("SoulofMight", 1), ("SoulofSight", 1)], "MythrilAnvil"),
+        new("ShroomiteDiggingClaw", 1, [("ShroomiteBar", 18)], "MythrilAnvil"),
+        new("SpectreHamaxe", 1, [("SpectreBar", 18)], "MythrilAnvil"),
+        new("LunarHamaxeSolar", 1, [("FragmentSolar", 14), ("LunarBar", 12)], "LunarCraftingStation"),
+        new("LunarHamaxeVortex", 1, [("FragmentVortex", 14), ("LunarBar", 12)], "LunarCraftingStation"),
+        new("LunarHamaxeNebula", 1, [("FragmentNebula", 14), ("LunarBar", 12)], "LunarCraftingStation"),
+        new("LunarHamaxeStardust", 1, [("FragmentStardust", 14), ("LunarBar", 12)], "LunarCraftingStation"),
     ];
 
     public static void Register(TerrariaMod mod)

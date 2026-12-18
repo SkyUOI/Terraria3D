@@ -289,6 +289,76 @@ internal static class VanillaLootTables
             mod.AddLootTable(critterId,
                 [new LootEntry("CopperCoin", 1.0f, 5, 20)]);
 
+        // Glowing Mushroom / Underground Desert / Hardmode Biome Mimic drops.
+        mod.AddLootTable("ZombieMushroom",
+            [new LootEntry("CopperCoin", 1.0f, 15, 40)]);
+        mod.AddLootTable("ZombieMushroomHat",
+            [new LootEntry("CopperCoin", 1.0f, 18, 45)]);
+        mod.AddLootTable("GiantFungiBulb",
+            [new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+        mod.AddLootTable("FungiSpore",
+            [new LootEntry("CopperCoin", 1.0f, 1, 5)]);
+        mod.AddLootTable("Spore",
+            [new LootEntry("CopperCoin", 1.0f, 1, 5)]);
+
+        mod.AddLootTable("WalkingAntlion",
+            [new LootEntry("AntlionMandible", 1f / 3f, 1, 2), new LootEntry("CopperCoin", 1.0f, 15, 40)]);
+        mod.AddLootTable("FlyingAntlion",
+            [new LootEntry("AntlionMandible", 1f / 3f, 1, 2), new LootEntry("CopperCoin", 1.0f, 15, 40)]);
+        mod.AddLootTable("LarvaeAntlion",
+            [new LootEntry("AntlionMandible", 1f / 6f, 1, 1), new LootEntry("CopperCoin", 1.0f, 5, 20)]);
+        mod.AddLootTable("GiantWalkingAntlion",
+            [new LootEntry("AntlionMandible", 1f / 3f, 1, 2), new LootEntry("SilverCoin", 0.6f, 1, 1),
+             new LootEntry("CopperCoin", 1.0f, 25, 60)]);
+        mod.AddLootTable("GiantFlyingAntlion",
+            [new LootEntry("AntlionMandible", 1f / 3f, 1, 2), new LootEntry("SilverCoin", 0.6f, 1, 1),
+             new LootEntry("CopperCoin", 1.0f, 25, 60)]);
+
+        mod.AddLootTable("DesertGhoul",
+            [new LootEntry("SilverCoin", 0.4f, 1, 1), new LootEntry("CopperCoin", 1.0f, 25, 60)]);
+        mod.AddLootTable("DesertGhoulCorruption",
+            [new LootEntry("CursedFlame", 1f / 3f, 1, 3), new LootEntry("SilverCoin", 0.5f, 1, 1),
+             new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+        mod.AddLootTable("DesertGhoulCrimson",
+            [new LootEntry("Ichor", 1f / 3f, 1, 3), new LootEntry("SilverCoin", 0.5f, 1, 1),
+             new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+        mod.AddLootTable("DesertGhoulHallow",
+            [new LootEntry("SilverCoin", 0.6f, 1, 1), new LootEntry("CopperCoin", 1.0f, 35, 75)]);
+        mod.AddLootTable("DesertLamiaLight",
+            [new LootEntry("SilverCoin", 0.8f, 1, 2), new LootEntry("CopperCoin", 1.0f, 35, 75)]);
+        mod.AddLootTable("DesertLamiaDark",
+            [new LootEntry("SilverCoin", 0.8f, 1, 2), new LootEntry("CopperCoin", 1.0f, 35, 75)]);
+        mod.AddLootTable("DesertScorpionWalk",
+            [new LootEntry("SilverCoin", 0.8f, 1, 1), new LootEntry("CopperCoin", 1.0f, 35, 75)]);
+        mod.AddLootTable("DesertScorpionWall",
+            [new LootEntry("SilverCoin", 0.8f, 1, 1), new LootEntry("CopperCoin", 1.0f, 35, 75)]);
+
+        mod.AddLootTable("BigMimicCorruption",
+            [new LootEntry("SilverCoin", 1.0f, 2, 4), new LootEntry("CopperCoin", 1.0f, 50, 90)]);
+        mod.AddLootTable("BigMimicCrimson",
+            [new LootEntry("SilverCoin", 1.0f, 2, 4), new LootEntry("CopperCoin", 1.0f, 50, 90)]);
+        mod.AddLootTable("BigMimicHallow",
+            [new LootEntry("SilverCoin", 1.0f, 2, 4), new LootEntry("CopperCoin", 1.0f, 50, 90)]);
+        mod.AddLootTable("BigMimicJungle",
+            [new LootEntry("GelBalloon", 1f / 3f, 69, 69), new LootEntry("SilverCoin", 1.0f, 2, 4),
+             new LootEntry("CopperCoin", 1.0f, 50, 90)]);
+
+        mod.AddLootTable("Crawdad",
+            [new LootEntry("CopperCoin", 1.0f, 10, 30)]);
+        mod.AddLootTable("Crawdad2",
+            [new LootEntry("CopperCoin", 1.0f, 10, 30)]);
+        mod.AddLootTable("GiantShelly",
+            [new LootEntry("CopperCoin", 1.0f, 10, 30)]);
+        mod.AddLootTable("GiantShelly2",
+            [new LootEntry("CopperCoin", 1.0f, 10, 30)]);
+        foreach (string salamanderId in new[]
+        {
+            "Salamander", "Salamander2", "Salamander3", "Salamander4", "Salamander5",
+            "Salamander6", "Salamander7", "Salamander8", "Salamander9",
+        })
+            mod.AddLootTable(salamanderId,
+                [new LootEntry("CopperCoin", 1.0f, 10, 30)]);
+
         mod.AddLootTable("GoblinPeon",
             [new LootEntry("CopperCoin", 1.0f, 15, 40), new LootEntry("SilverCoin", 0.4f, 1, 1)]);
         mod.AddLootTable("GoblinThief",

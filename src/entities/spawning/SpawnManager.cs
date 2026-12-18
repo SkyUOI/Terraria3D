@@ -971,7 +971,42 @@ public partial class SpawnManager : Node3D
             "UndeadMiner" or "DoctorBones" or "GiantBat" or "Lavabat" or "RedDevil" or "VampireBat" or
             "AngryTrapper" or "BlackRecluse" or "PossessedArmor" or "ZombieRaincoat" or
             "CorruptBunny" or "CorruptGoldfish" or "CorruptPenguin" or "CrimsonBunny" or
-            "CrimsonGoldfish" or "CrimsonPenguin")
+            "CrimsonGoldfish" or "CrimsonPenguin" or
+            "ZombieMushroom" or
+            "ZombieMushroomHat" or
+            "GiantFungiBulb" or
+            "FungiSpore" or
+            "Spore" or
+            "WalkingAntlion" or
+            "FlyingAntlion" or
+            "LarvaeAntlion" or
+            "GiantWalkingAntlion" or
+            "GiantFlyingAntlion" or
+            "DesertGhoul" or
+            "DesertGhoulCorruption" or
+            "DesertGhoulCrimson" or
+            "DesertGhoulHallow" or
+            "DesertLamiaLight" or
+            "DesertLamiaDark" or
+            "DesertScorpionWalk" or
+            "DesertScorpionWall" or
+            "BigMimicCorruption" or
+            "BigMimicCrimson" or
+            "BigMimicHallow" or
+            "BigMimicJungle" or
+            "Crawdad" or
+            "Crawdad2" or
+            "GiantShelly" or
+            "GiantShelly2" or
+            "Salamander" or
+            "Salamander2" or
+            "Salamander3" or
+            "Salamander4" or
+            "Salamander5" or
+            "Salamander6" or
+            "Salamander7" or
+            "Salamander8" or
+            "Salamander9")
             path = "res://src/entities/enemies/goblin.tscn";
         if (!ResourceLoader.Exists(path))
         {

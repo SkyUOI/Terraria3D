@@ -1006,7 +1006,62 @@ public partial class SpawnManager : Node3D
             "Salamander6" or
             "Salamander7" or
             "Salamander8" or
-            "Salamander9")
+            "Salamander9" or
+            "BlueArmoredBonesNoPants" or
+            "BlueArmoredBonesSword" or
+            "HellArmoredBonesMace" or
+            "HellArmoredBonesSword" or
+            "RaggedCasterOpenCoat" or
+            "NecromancerArmored" or
+            "CorruptSlime" or
+            "Arapaima" or
+            "Tim" or
+            "LostGirl" or
+            "Nymph" or
+            "AngryNimbus" or
+            "CochinealBeetle" or
+            "CyanBeetle" or
+            "LacBeetle" or
+            "HornetFatty" or
+            "HornetHoney" or
+            "HornetLeafy" or
+            "HornetSpikey" or
+            "HornetStingy" or
+            "JungleCreeperWall" or
+            "BlackRecluseWall" or
+            "BloodFeeder" or
+            "BloodJelly" or
+            "LihzahrdCrawler" or
+            "BeeSmall" or
+            "BaldZombie" or
+            "FemaleZombie" or
+            "PincushionZombie" or
+            "SlimedZombie" or
+            "SwampZombie" or
+            "TwiggyZombie" or
+            "ZombieDoctor" or
+            "ZombieSuperman" or
+            "ZombiePixie" or
+            "ZombieXmas" or
+            "ZombieSweater" or
+            "ZombieEskimo" or
+            "ArmedZombieEskimo" or
+            "HeadacheSkeleton" or
+            "MisassembledSkeleton" or
+            "PantlessSkeleton" or
+            "SkeletonTopHat" or
+            "SkeletonAstonaut" or
+            "SkeletonAlien" or
+            "BoneThrowingSkeleton2" or
+            "BoneThrowingSkeleton3" or
+            "BoneThrowingSkeleton4" or
+            "CataractEye" or
+            "SleepyEye" or
+            "DialatedEye" or
+            "GreenEye" or
+            "PurpleEye" or
+            "DemonEyeOwl" or
+            "DemonEyeSpaceship")
             path = "res://src/entities/enemies/goblin.tscn";
         if (!ResourceLoader.Exists(path))
         {

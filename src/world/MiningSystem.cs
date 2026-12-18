@@ -91,6 +91,7 @@ public partial class MiningSystem : Node3D
         "EbonwoodHammer" or "ShadewoodHammer" => 40,
         "RichMahoganyHammer" or "PalmWoodHammer" or "BorealWoodHammer" => 35,
         "PearlwoodHammer" => 55,
+        "AshWoodHammer" => 45,
         "TinHammer" => 38,
         "LeadHammer" => 43,
         "TungstenHammer" => 50,

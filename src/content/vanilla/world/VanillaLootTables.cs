@@ -260,7 +260,8 @@ internal static class VanillaLootTables
              new LootEntry("CopperCoin", 1.0f, 30, 70)]);
 
         mod.AddLootTable("UndeadMiner",
-            [new LootEntry("BonePickaxe", 0.05f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+            [new LootEntry("BonePickaxe", 0.05f, 1, 1), new LootEntry("MiningHelmet", 0.05f, 1, 1),
+             new LootEntry("CopperCoin", 1.0f, 20, 50)]);
         mod.AddLootTable("DoctorBones",
             [new LootEntry("SilverCoin", 1.0f, 1, 2), new LootEntry("CopperCoin", 1.0f, 30, 60)]);
         mod.AddLootTable("GiantBat",

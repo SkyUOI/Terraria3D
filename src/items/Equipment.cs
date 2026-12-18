@@ -19,6 +19,9 @@ public class Equipment
             "AncientBattleArmorHat") return 0;
         if (id is "AncientBattleArmorShirt") return 1;
         if (id is "AncientBattleArmorPants") return 2;
+        if (id is "AnglerHat") return 0;
+        if (id is "MiningShirt" or "AnglerVest") return 1;
+        if (id is "MiningPants" or "AnglerPants") return 2;
         if (id is "SpiderMask" or "NinjaHood" or "EskimoHood" or "PinkEskimoHood" or "RainHat") return 0;
         if (id is "NinjaShirt" or "EskimoCoat" or "PinkEskimoCoat" or "RainCoat") return 1;
         if (id is "NinjaPants" or "EskimoPants" or "PinkEskimoPants") return 2;

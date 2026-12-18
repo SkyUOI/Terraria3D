@@ -455,6 +455,14 @@ internal static class VanillaRecipes
         new("AncientBattleArmorHat", 1, [("AdamantiteBar", 10), ("AncientBattleArmorMaterial", 1)], "MythrilAnvil"),
         new("AncientBattleArmorShirt", 1, [("AdamantiteBar", 20), ("AncientBattleArmorMaterial", 1)], "MythrilAnvil"),
         new("AncientBattleArmorPants", 1, [("AdamantiteBar", 16), ("AncientBattleArmorMaterial", 1)], "MythrilAnvil"),
+
+        // Ash Wood armor and weapons (WorkBench).
+        new("AshWoodHelmet", 1, [("AshWood", 20)], "WorkBench"),
+        new("AshWoodBreastplate", 1, [("AshWood", 30)], "WorkBench"),
+        new("AshWoodGreaves", 1, [("AshWood", 25)], "WorkBench"),
+        new("AshWoodSword", 1, [("AshWood", 7)], "WorkBench"),
+        new("AshWoodHammer", 1, [("AshWood", 8)], "WorkBench"),
+        new("AshWoodBow", 1, [("AshWood", 10)], "WorkBench"),
     ];
 
     public static void Register(TerrariaMod mod)

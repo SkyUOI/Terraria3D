@@ -475,6 +475,15 @@ internal static class VanillaRecipes
         new("CorruptTorch", 3, [("Torch", 3), ("EbonstoneBlock", 1)]),
         new("CrimsonTorch", 3, [("Torch", 3), ("CrimstoneBlock", 1)]),
         new("HallowedTorch", 3, [("Torch", 3), ("PearlstoneBlock", 1)]),
+
+        // Lunar tools, Spectre/Fossil pickaxes and Pickaxe Axe.
+        new("VortexPickaxe", 1, [("FragmentVortex", 12), ("LunarBar", 10)], "LunarCraftingStation"),
+        new("NebulaPickaxe", 1, [("FragmentNebula", 12), ("LunarBar", 10)], "LunarCraftingStation"),
+        new("SolarFlarePickaxe", 1, [("FragmentSolar", 12), ("LunarBar", 10)], "LunarCraftingStation"),
+        new("StardustPickaxe", 1, [("FragmentStardust", 12), ("LunarBar", 10)], "LunarCraftingStation"),
+        new("SpectrePickaxe", 1, [("SpectreBar", 18)], "MythrilAnvil"),
+        new("FossilPickaxe", 1, [("FossilOre", 12), ("Wood", 4)], "IronAnvil"),
+        new("PickaxeAxe", 1, [("HallowedBar", 18), ("SoulofFright", 1), ("SoulofMight", 1), ("SoulofSight", 1)], "MythrilAnvil"),
     ];
 
     public static void Register(TerrariaMod mod)

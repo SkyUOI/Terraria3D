@@ -50,6 +50,7 @@ public sealed class TerrariaMod : Mod
         VanillaAshwoodMiningAnglerItems.Register(this);
         VanillaBiomeTorchItems.Register(this);
         VanillaTorchBlockItems.Register(this);
+        VanillaLunarToolsItems.Register(this);
         VanillaEnemyDropItems.Register(this);
         VanillaHardmodeDropItems.Register(this);
         VanillaStarterItems.Register(this);

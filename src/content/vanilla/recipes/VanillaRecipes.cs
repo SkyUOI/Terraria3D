@@ -1052,6 +1052,18 @@ new("GrayBrick", 1, [("StoneBlock", 2)], "Furnace"),
         new("MarbleBlock", 1, [("Marble", 1)], "WorkBench"),
         new("GraniteBlock", 1, [("Granite", 1)], "WorkBench"),
         new("SpiderBlock", 10, [("Cobweb", 10), ("SpiderFang", 1)], "WorkBench"),
+
+        // Remaining explosive recipes and utility potions (Placed Bottle mapped to WorkBench).
+        new("StickyDynamite", 1, [("Dynamite", 1), ("Gel", 1)]),
+        new("BouncyDynamite", 1, [("Dynamite", 1), ("PinkGel", 1)]),
+        new("ScarabBomb", 1, [("Bomb", 1), ("FossilOre", 1)]),
+        new("DirtBomb", 1, [("Bomb", 1), ("DirtBlock", 25)]),
+        new("DirtStickyBomb", 1, [("DirtBomb", 1), ("Gel", 1)]),
+        new("SuperBomb", 5, [("Bomb", 5), ("CobaltBar", 1)]),
+        new("SuperStickyBomb", 1, [("SuperBomb", 1), ("Gel", 1)]),
+        new("RecallPotion", 1, [("BottledWater", 1), ("SpecularFish", 1), ("Daybloom", 1)], "WorkBench"),
+        new("GenderChangePotion", 1, [("BottledWater", 1), ("Daybloom", 1), ("Moonglow", 1), ("Blinkroot", 1), ("Waterleaf", 1), ("Deathweed", 1), ("Shiverthorn", 1), ("Fireblossom", 1)], "WorkBench"),
+        new("WormholePotion", 3, [("BottledWater", 3), ("SpecularFish", 1), ("Blinkroot", 1)], "WorkBench"),
     ];
 
     public static void Register(TerrariaMod mod)

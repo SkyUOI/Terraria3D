@@ -1598,6 +1598,22 @@ public static class ItemIcons
         ["MarbleBlock"] = "Item_3066",
         ["GraniteBlock"] = "Item_3087",
         ["SpiderBlock"] = "Item_4139",
+        ["SmokeBomb"] = "Item_1168",
+        ["StickyDynamite"] = "Item_2896",
+        ["BouncyDynamite"] = "Item_3547",
+        ["ScarabBomb"] = "Item_4423",
+        ["WetBomb"] = "Item_4824",
+        ["LavaBomb"] = "Item_4825",
+        ["HoneyBomb"] = "Item_4826",
+        ["DryBomb"] = "Item_4827",
+        ["DirtBomb"] = "Item_4908",
+        ["DirtStickyBomb"] = "Item_4909",
+        ["FreezeBomb"] = "Item_5542",
+        ["SuperBomb"] = "Item_5594",
+        ["SuperStickyBomb"] = "Item_5595",
+        ["RecallPotion"] = "Item_2350",
+        ["GenderChangePotion"] = "Item_2756",
+        ["WormholePotion"] = "Item_2997",
     };
 
     private static Texture2D? _fallenStarIcon;

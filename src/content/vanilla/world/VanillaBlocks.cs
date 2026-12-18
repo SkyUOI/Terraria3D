@@ -137,5 +137,26 @@ internal static class VanillaBlocks
         mod.AddBlock("LavaCloud", new BlockInfo("LavaCloud", Hardness: 2.0f));
         mod.AddBlock("StarCloud", new BlockInfo("StarCloud", Hardness: 2.0f));
         mod.AddBlock("RainbowCloud", new BlockInfo("RainbowCloud", Hardness: 2.0f));
+        mod.AddBlock("SiltBlock", new BlockInfo("SiltBlock", Hardness: 2.0f));
+        mod.AddBlock("RedStucco", new BlockInfo("RedStucco", Hardness: 2.0f));
+        mod.AddBlock("YellowStucco", new BlockInfo("YellowStucco", Hardness: 2.0f));
+        mod.AddBlock("GreenStucco", new BlockInfo("GreenStucco", Hardness: 2.0f));
+        mod.AddBlock("GrayStucco", new BlockInfo("GrayStucco", Hardness: 2.0f));
+        mod.AddBlock("LivingFireBlock", new BlockInfo("LivingFireBlock", Hardness: 2.0f));
+        mod.AddBlock("LivingCursedFireBlock", new BlockInfo("LivingCursedFireBlock", Hardness: 2.0f));
+        mod.AddBlock("LivingDemonFireBlock", new BlockInfo("LivingDemonFireBlock", Hardness: 2.0f));
+        mod.AddBlock("LivingFrostFireBlock", new BlockInfo("LivingFrostFireBlock", Hardness: 2.0f));
+        mod.AddBlock("LivingIchorBlock", new BlockInfo("LivingIchorBlock", Hardness: 2.0f));
+        mod.AddBlock("LivingUltrabrightFireBlock", new BlockInfo("LivingUltrabrightFireBlock", Hardness: 2.0f));
+        mod.AddBlock("ActiveStoneBlock", new BlockInfo("ActiveStoneBlock", Hardness: 2.0f));
+        mod.AddBlock("InactiveStoneBlock", new BlockInfo("InactiveStoneBlock", Hardness: 2.0f));
+        mod.AddBlock("CorruptSandstone", new BlockInfo("CorruptSandstone", Hardness: 2.0f));
+        mod.AddBlock("CrimsonSandstone", new BlockInfo("CrimsonSandstone", Hardness: 2.0f));
+        mod.AddBlock("HallowSandstone", new BlockInfo("HallowSandstone", Hardness: 2.0f));
+        mod.AddBlock("LesionBlock", new BlockInfo("LesionBlock", Hardness: 2.0f));
+        mod.AddBlock("TeamBlockRed", new BlockInfo("TeamBlockRed", Hardness: 2.0f));
+        mod.AddBlock("TeamBlockPink", new BlockInfo("TeamBlockPink", Hardness: 2.0f));
+        mod.AddBlock("TeamBlockWhite", new BlockInfo("TeamBlockWhite", Hardness: 2.0f));
+        mod.AddBlock("PineTreeBlock", new BlockInfo("PineTreeBlock", Hardness: 2.0f));
     }
 }

@@ -998,6 +998,20 @@ new("GrayBrick", 1, [("StoneBlock", 2)], "Furnace"),
         new("WarmthPotion", 1, [("BottledWater", 1), ("FrostMinnow", 1), ("Shiverthorn", 1)], "WorkBench"),
         new("BiomeSightPotion", 1, [("BottledWater", 1), ("Fireblossom", 1), ("Blinkroot", 1), ("Moonglow", 1), ("GrassSeeds", 5)]),
         new("TorchGodPotion", 1, [("BottledWater", 1), ("Torch", 1), ("Daybloom", 1), ("Moonglow", 1), ("Blinkroot", 1), ("Fireblossom", 1)], "WorkBench"),
+
+        // Special terrain block recipes (Stucco/Living Fire/active stone/Lesion; Crystal Ball mapped to WorkBench).
+        new("RedStucco", 10, [("SiltBlock", 1), ("ClayBlock", 10)], "Furnace"),
+        new("YellowStucco", 10, [("SiltBlock", 1), ("SandBlock", 10)], "Furnace"),
+        new("GreenStucco", 10, [("SiltBlock", 1), ("StoneBlock", 10), ("GreenThread", 1)], "Furnace"),
+        new("GrayStucco", 10, [("SiltBlock", 1), ("StoneBlock", 10)], "Furnace"),
+        new("LivingCursedFireBlock", 20, [("LivingFireBlock", 20), ("CursedFlame", 1)], "WorkBench"),
+        new("LivingDemonFireBlock", 20, [("LivingFireBlock", 20), ("DemonTorch", 1)], "WorkBench"),
+        new("LivingFrostFireBlock", 20, [("LivingFireBlock", 20), ("IceBlock", 10)], "WorkBench"),
+        new("LivingIchorBlock", 20, [("LivingFireBlock", 20), ("Ichor", 1)], "WorkBench"),
+        new("LivingUltrabrightFireBlock", 20, [("LivingFireBlock", 20), ("UltrabrightTorch", 2)], "WorkBench"),
+        new("ActiveStoneBlock", 1, [("StoneBlock", 1), ("Wire", 1)]),
+        new("InactiveStoneBlock", 1, [("StoneWall", 4), ("Wire", 1)]),
+        new("LesionBlock", 1, [("EbonstoneBlock", 2)]),
     ];
 
     public static void Register(TerrariaMod mod)

@@ -93,6 +93,10 @@ public sealed class TerrariaMod : Mod
         VanillaMartianItems.Register(this);
         VanillaPirateItems.Register(this);
         VanillaTorchGodItems.Register(this);
+        VanillaTerrainBrickItems.Register(this);
+        VanillaNaturalTerrainItems.Register(this);
+        VanillaPotionConsumablesItems.Register(this);
+        VanillaSpecialTerrainItems.Register(this);
         PlacedHouseItem.RegisterModels(this);
         items.DropVisual.Register(this);
 
@@ -119,9 +123,6 @@ public sealed class TerrariaMod : Mod
         VanillaBlocks.Register(this);
         VanillaLootTables.Register(this);
         VanillaRecipes.Register(this);
-        VanillaTerrainBrickItems.Register(this);
-        VanillaNaturalTerrainItems.Register(this);
-        VanillaPotionConsumablesItems.Register(this);
     }
 
     public override void SetupContent()

@@ -26,7 +26,11 @@ public partial class MiningSystem : Node3D
     public static int GetPickaxePower(string? itemId) => itemId switch
     {
         "CopperPickaxe" => 35,
+        "CactusPickaxe" => 35,
         "TinPickaxe" => 35,
+        "BonePickaxe" => 55,
+        "NightmarePickaxe" => 65,
+        "DeathbringerPickaxe" => 70,
         "IronPickaxe" => 40,
         "LeadPickaxe" => 43,
         "SilverPickaxe" => 45,
@@ -56,12 +60,13 @@ public partial class MiningSystem : Node3D
     public static int GetAxePower(string? itemId) => itemId switch
     {
         "CopperAxe" => 35,
+        "IronAxe" => 9,
         "TinAxe" => 8,
-        "IronAxe" => 45,
         "LeadAxe" => 10,
+        "SilverAxe" => 10,
+        "GoldAxe" => 11,
         "TungstenAxe" => 11,
         "PlatinumAxe" => 12,
-        "GoldAxe" => 55,
         "Picksaw" => 125,
         "LucyTheAxe" => 30,
         "MeteorHamaxe" => 20,
@@ -79,6 +84,10 @@ public partial class MiningSystem : Node3D
     public static int GetHammerPower(string? itemId) => itemId switch
     {
         "WoodenHammer" => 25,
+        "CopperHammer" => 35,
+        "IronHammer" => 40,
+        "SilverHammer" => 45,
+        "GoldHammer" => 55,
         "EbonwoodHammer" or "ShadewoodHammer" => 40,
         "RichMahoganyHammer" or "PalmWoodHammer" or "BorealWoodHammer" => 35,
         "PearlwoodHammer" => 55,

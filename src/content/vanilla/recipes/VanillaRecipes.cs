@@ -426,6 +426,23 @@ internal static class VanillaRecipes
         new("TinShortsword", 1, [("TinBar", 5)], "IronAnvil"),
         new("TinBroadsword", 1, [("TinBar", 6)], "IronAnvil"),
         new("TinPickaxe", 1, [("TinBar", 8), ("Wood", 4)], "IronAnvil"),
+
+        // Early metal tools + Corruption/Crimson arsenal (Recipe.cs).
+        new("IronHammer", 1, [("IronBar", 8), ("Wood", 3)], "IronAnvil"),
+        new("IronAxe", 1, [("IronBar", 8), ("Wood", 3)], "IronAnvil"),
+        new("CopperHammer", 1, [("CopperBar", 8), ("Wood", 3)], "IronAnvil"),
+        new("SilverHammer", 1, [("SilverBar", 8), ("Wood", 3)], "IronAnvil"),
+        new("SilverAxe", 1, [("SilverBar", 8), ("Wood", 3)], "IronAnvil"),
+        new("GoldHammer", 1, [("GoldBar", 8), ("Wood", 3)], "IronAnvil"),
+        new("GoldAxe", 1, [("GoldBar", 8), ("Wood", 3)], "IronAnvil"),
+        new("CactusSword", 1, [("Cactus", 10)], "WorkBench"),
+        new("CactusPickaxe", 1, [("Cactus", 15)], "WorkBench"),
+        new("LightsBane", 1, [("DemoniteBar", 10)], "IronAnvil"),
+        new("BloodButcherer", 1, [("CrimtaneBar", 10)], "IronAnvil"),
+        new("NightmarePickaxe", 1, [("DemoniteBar", 12), ("ShadowScale", 6)], "IronAnvil"),
+        new("DeathbringerPickaxe", 1, [("CrimtaneBar", 12), ("TissueSample", 6)], "IronAnvil"),
+        new("DemonBow", 1, [("DemoniteBar", 8)], "IronAnvil"),
+        new("TendonBow", 1, [("CrimtaneBar", 8)], "IronAnvil"),
     ];
 
     public static void Register(TerrariaMod mod)

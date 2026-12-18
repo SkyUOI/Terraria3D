@@ -260,7 +260,7 @@ internal static class VanillaLootTables
              new LootEntry("CopperCoin", 1.0f, 30, 70)]);
 
         mod.AddLootTable("UndeadMiner",
-            [new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+            [new LootEntry("BonePickaxe", 0.05f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
         mod.AddLootTable("DoctorBones",
             [new LootEntry("SilverCoin", 1.0f, 1, 2), new LootEntry("CopperCoin", 1.0f, 30, 60)]);
         mod.AddLootTable("GiantBat",
@@ -437,7 +437,8 @@ internal static class VanillaLootTables
             "BoneThrowingSkeleton3", "BoneThrowingSkeleton4",
         })
             mod.AddLootTable(skeletonId,
-                [new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 15, 40)]);
+                [new LootEntry("BoneSword", 0.005f, 1, 1), new LootEntry("Bone", 1.0f, 1, 3),
+                 new LootEntry("CopperCoin", 1.0f, 15, 40)]);
 
         foreach (string eyeId in new[]
         {

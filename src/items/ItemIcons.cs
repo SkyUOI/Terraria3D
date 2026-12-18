@@ -355,6 +355,23 @@ public static class ItemIcons
         ["TinShortsword"] = "Item_3501",
         ["TinBroadsword"] = "Item_3502",
         ["TinPickaxe"] = "Item_3503",
+        ["IronHammer"] = "Item_7",
+        ["IronAxe"] = "Item_10",
+        ["CopperHammer"] = "Item_3505",
+        ["SilverHammer"] = "Item_3511",
+        ["SilverAxe"] = "Item_3512",
+        ["GoldHammer"] = "Item_3517",
+        ["GoldAxe"] = "Item_3518",
+        ["CactusSword"] = "Item_881",
+        ["CactusPickaxe"] = "Item_882",
+        ["LightsBane"] = "Item_46",
+        ["BloodButcherer"] = "Item_795",
+        ["NightmarePickaxe"] = "Item_103",
+        ["DeathbringerPickaxe"] = "Item_798",
+        ["DemonBow"] = "Item_44",
+        ["TendonBow"] = "Item_796",
+        ["BoneSword"] = "Item_1166",
+        ["BonePickaxe"] = "Item_1320",
     };
 
     private static Texture2D? _fallenStarIcon;

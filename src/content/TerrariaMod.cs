@@ -66,6 +66,7 @@ public sealed class TerrariaMod : Mod
         VanillaMovementLuckShieldItems.Register(this);
         VanillaPlaceableTerrainItems.Register(this);
         VanillaCraftableGearItems.Register(this);
+        VanillaCritterItems.Register(this);
         VanillaEnemyDropItems.Register(this);
         VanillaHardmodeDropItems.Register(this);
         VanillaStarterItems.Register(this);

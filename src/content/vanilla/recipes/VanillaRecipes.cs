@@ -826,6 +826,16 @@ new("Sunglasses", 1, [("BlackLens", 2)], "WorkBench"),
         new("RedSwimsuit", 1, [("Silk", 20)], "WorkBench"),
         new("GreenSwimshorts", 1, [("Silk", 20)], "WorkBench"),
         new("GraySwimshorts", 1, [("Silk", 20)], "WorkBench"),
+
+        // Remaining armor pieces and Mythril Prospector/Captain upgrades.
+new("Goggles", 1, [("Lens", 2)], "WorkBench"),
+        new("FlinxFurCoat", 1, [("Silk", 10), ("FlinxFur", 8), ("GoldBar", 8)], "WorkBench"),
+        new("UpgradedMiningHead", 1, [("MiningHelmet", 1), ("MythrilBar", 10)], "MythrilAnvil"),
+        new("UpgradedMiningBody", 1, [("MiningShirt", 1), ("MythrilBar", 10)], "MythrilAnvil"),
+        new("UpgradedMiningLegs", 1, [("MiningPants", 1), ("MythrilBar", 10)], "MythrilAnvil"),
+        new("UpgradedFishingHead", 1, [("AnglerHat", 1), ("MythrilBar", 10)], "MythrilAnvil"),
+        new("UpgradedFishingBody", 1, [("AnglerVest", 1), ("MythrilBar", 10)], "MythrilAnvil"),
+        new("UpgradedFishingLegs", 1, [("AnglerPants", 1), ("MythrilBar", 10)], "MythrilAnvil"),
     ];
 
     public static void Register(TerrariaMod mod)

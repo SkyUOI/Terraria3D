@@ -1165,6 +1165,19 @@ public static class ItemIcons
         ["RedSwimsuit"] = "Item_5648",
         ["GreenSwimshorts"] = "Item_5649",
         ["GraySwimshorts"] = "Item_5650",
+        ["Goggles"] = "Item_37",
+        ["GreenCap"] = "Item_867",
+        ["VikingHelmet"] = "Item_879",
+        ["Gi"] = "Item_2277",
+        ["MoonLordLegs"] = "Item_5001",
+        ["DeadMansSweater"] = "Item_5007",
+        ["FlinxFurCoat"] = "Item_5068",
+        ["UpgradedMiningHead"] = "Item_5588",
+        ["UpgradedMiningBody"] = "Item_5589",
+        ["UpgradedMiningLegs"] = "Item_5590",
+        ["UpgradedFishingHead"] = "Item_5591",
+        ["UpgradedFishingBody"] = "Item_5592",
+        ["UpgradedFishingLegs"] = "Item_5593",
     };
 
     private static Texture2D? _fallenStarIcon;

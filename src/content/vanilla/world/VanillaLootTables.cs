@@ -58,6 +58,7 @@ internal static class VanillaLootTables
             [new LootEntry("SilverCoin", 0.8f, 1, 2), new LootEntry("CopperCoin", 1.0f, 25, 60)]);
         mod.AddLootTable("ArmoredViking",
             [new LootEntry("Compass", 1f / 50f, 1, 1), new LootEntry("IceSickle", 0.01f, 1, 1),
+             new LootEntry("VikingHelmet", 1f / 50f, 1, 1),
              new LootEntry("SilverCoin", 0.9f, 1, 3), new LootEntry("CopperCoin", 1.0f, 30, 70)]);
         mod.AddLootTable("IcyMerman",
             [new LootEntry("IceSickle", 0.01f, 1, 1), new LootEntry("FrostStaff", 0.02f, 1, 1),

@@ -73,6 +73,7 @@ public sealed class TerrariaMod : Mod
         VanillaRemainingEnemyDropItems.Register(this);
         VanillaAccessoryComboItems.Register(this);
         VanillaEndgameUpgradeItems.Register(this);
+        VanillaVanityOutfitItems.Register(this);
         VanillaEnemyDropItems.Register(this);
         VanillaHardmodeDropItems.Register(this);
         VanillaStarterItems.Register(this);

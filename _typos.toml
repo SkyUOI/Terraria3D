@@ -20,6 +20,8 @@ extend-ignore-re = [
 lod = "lod"
 # Official Terraria 1.4.8.5 item name/id spelling (Lava Absorbant Sponge, ItemID 4872).
 Absorbant = "Absorbant"
+# Official Terraria 1.4.8.5 item name spelling ("Lazer Blazer", ItemID 5062).
+Lazer = "Lazer"
 
 [default.extend-identifiers]
 PNGs = "PNGs"

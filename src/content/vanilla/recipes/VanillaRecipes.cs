@@ -860,6 +860,16 @@ new("AnglerTackleBag", 1, [("HighTestFishingLine", 1), ("TackleBox", 1), ("Angle
         new("LargeRuby", 1, [("Ruby", 15)], "IronAnvil"),
         new("LargeDiamond", 1, [("Diamond", 15)], "IronAnvil"),
         new("LargeAmber", 1, [("Amber", 15)], "IronAnvil"),
+
+        // Classic weapons, thrown consumables and glowsticks.
+new("Sandgun", 1, [("IllegalGunParts", 1), ("AntlionMandible", 10), ("Topaz", 5)], "Furnace"),
+        new("Flamethrower", 1, [("IronBar", 20), ("IllegalGunParts", 1), ("SoulofFright", 20)], "MythrilAnvil"),
+        new("Megashark", 1, [("Minishark", 1), ("IllegalGunParts", 1), ("SharkFin", 5), ("SoulofMight", 20)], "MythrilAnvil"),
+        new("StickyGrenade", 5, [("Grenade", 5), ("Gel", 1)]),
+        new("BouncyGrenade", 2, [("Grenade", 2), ("PinkGel", 1)]),
+        new("StickyGlowstick", 5, [("Glowstick", 5), ("Gel", 1)]),
+        new("BouncyGlowstick", 5, [("Glowstick", 5), ("PinkGel", 1)]),
+        new("WandofFrosting", 1, [("WandOfSparking", 1), ("IceTorch", 99)]),
     ];
 
     public static void Register(TerrariaMod mod)

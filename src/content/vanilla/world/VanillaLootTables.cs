@@ -198,8 +198,8 @@ internal static class VanillaLootTables
             [new LootEntry("Nazar", 0.01f, 1, 1), new LootEntry("SilverCoin", 1.0f, 1, 3),
              new LootEntry("CopperCoin", 1.0f, 25, 55)]);
         mod.AddLootTable("IceMimic",
-            [new LootEntry("Extractinator", 1f / 20f, 1, 1), new LootEntry("SilverCoin", 1.0f, 2, 5),
-             new LootEntry("CopperCoin", 1.0f, 40, 80)]);
+            [new LootEntry("Extractinator", 1f / 20f, 1, 1), new LootEntry("Frostbrand", 0.25f, 1, 1),
+             new LootEntry("SilverCoin", 1.0f, 2, 5), new LootEntry("CopperCoin", 1.0f, 40, 80)]);
         mod.AddLootTable("Lihzahrd",
             [new LootEntry("LizardEgg", 0.001f, 1, 1), new LootEntry("LunarTabletFragment", 1f / 7f, 1, 2),
              new LootEntry("SilverCoin", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 30, 70)]);

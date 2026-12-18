@@ -878,6 +878,14 @@ public static class ItemIcons
         ["ObsidianSkullRose"] = "Item_4004",
         ["FlameWakerBoots"] = "Item_4822",
         ["WhoopieCushion"] = "Item_215",
+        ["Sandstone"] = "Item_3271",
+        ["FleshBlock"] = "Item_763",
+        ["LihzahrdBrick"] = "Item_1101",
+        ["ShimmerBlock"] = "Item_5349",
+        ["PearlsandBlock"] = "Item_408",
+        ["BlueBrick"] = "Item_134",
+        ["GreenBrick"] = "Item_137",
+        ["PinkBrick"] = "Item_139",
     };
 
     private static Texture2D? _fallenStarIcon;

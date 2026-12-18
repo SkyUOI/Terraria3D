@@ -670,6 +670,10 @@ new("ManaRegenerationBand", 1, [("BandofStarpower", 1), ("BandOfRegeneration", 1
         new("LavaSkull", 1, [("ObsidianSkull", 1), ("LavaCharm", 1)], "IronAnvil"),
         new("MoltenSkullRose", 1, [("ObsidianSkullRose", 1), ("LavaCharm", 1)], "IronAnvil"),
         new("ObsidianSkullRose", 1, [("ObsidianSkull", 1), ("ObsidianRose", 1)], "IronAnvil"),
+
+        // Placeable terrain blocks (Recipe.cs; Solidifier/Meat Grinder mapped to Furnace).
+        new("Sandstone", 1, [("SandBlock", 1), ("StoneBlock", 1)], "Furnace"),
+        new("FleshBlock", 1, [("CrimstoneBlock", 2)], "Furnace"),
     ];
 
     public static void Register(TerrariaMod mod)

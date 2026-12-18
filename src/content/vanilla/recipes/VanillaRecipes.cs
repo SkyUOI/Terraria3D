@@ -674,6 +674,34 @@ new("ManaRegenerationBand", 1, [("BandofStarpower", 1), ("BandOfRegeneration", 1
         // Placeable terrain blocks (Recipe.cs; Solidifier/Meat Grinder mapped to Furnace).
         new("Sandstone", 1, [("SandBlock", 1), ("StoneBlock", 1)], "Furnace"),
         new("FleshBlock", 1, [("CrimstoneBlock", 2)], "Furnace"),
+
+        // Craftable gear, gem/lunar hooks, thrown consumables and bombs (Recipe.cs).
+new("StickyBomb", 1, [("Bomb", 1), ("Gel", 1)]),
+        new("Snowball", 15, [("SnowBlock", 1)]),
+        new("MolotovCocktail", 5, [("Ale", 5), ("Gel", 1), ("Silk", 1), ("Torch", 1)]),
+        new("BouncyBomb", 1, [("Bomb", 1), ("PinkGel", 1)]),
+        new("CrystalDart", 100, [("CrystalShard", 1)], "MythrilAnvil"),
+        new("BoneJavelin", 20, [("FossilOre", 1)], "IronAnvil"),
+        new("RainbowRod", 1, [("CrystalShard", 10), ("UnicornHorn", 2), ("PixieDust", 10), ("SoulofLight", 8), ("SoulofSight", 15)], "MythrilAnvil"),
+        new("FormatC", 1, [("AdamantiteBar", 6), ("GoldBar", 12), ("SoulofNight", 8), ("SoulofFright", 15)], "MythrilAnvil"),
+        new("GravediggerShovel", 1, [("IronBar", 12), ("Wood", 3)], "IronAnvil"),
+        new("HiveFive", 1, [("BeeWax", 14)], "IronAnvil"),
+        new("DeadCellsMushroomBoiSummonItem", 1, [("GlowingMushroom", 300), ("MushroomGrassSeeds", 5), ("ShadowScale", 5)], "IronAnvil"),
+        new("DeadCellsFlint", 1, [("AdamantiteBar", 24), ("HellstoneBar", 20)], "AdamantiteForge"),
+        new("PinkPhasesaber", 1, [("PinkPhaseblade", 1), ("CrystalShard", 25)], "MythrilAnvil"),
+        new("RainbowPhasesaber", 1, [("RainbowPhaseblade", 1), ("CrystalShard", 25)], "MythrilAnvil"),
+        new("MudBallPlayer", 1, [("MudBlock", 1)]),
+        new("Petalstorm", 1, [("NaturesGift", 1), ("Moonglow", 2), ("Vine", 3), ("RichMahogany", 7)], "IronAnvil"),
+        new("ClayPotMinion", 1, [("ClayBlock", 30), ("LesserHealingPotion", 1), ("Daybloom", 1), ("Blinkroot", 1)], "Furnace"),
+        new("ForbiddenMinion", 1, [("DarkShard", 1), ("LightShard", 1), ("AncientBattleArmorMaterial", 2), ("SoulofNight", 5), ("SoulofLight", 5)], "MythrilAnvil"),
+        new("AmethystHook", 1, [("Amethyst", 15)], "IronAnvil"),
+        new("TopazHook", 1, [("Topaz", 15)], "IronAnvil"),
+        new("SapphireHook", 1, [("Sapphire", 15)], "IronAnvil"),
+        new("EmeraldHook", 1, [("Emerald", 15)], "IronAnvil"),
+        new("RubyHook", 1, [("Ruby", 15)], "IronAnvil"),
+        new("DiamondHook", 1, [("Diamond", 15)], "IronAnvil"),
+        new("AmberHook", 1, [("Amber", 15)], "IronAnvil"),
+        new("LunarHook", 1, [("FragmentNebula", 6), ("FragmentSolar", 6), ("FragmentStardust", 6), ("FragmentVortex", 6)], "LunarCraftingStation"),
     ];
 
     public static void Register(TerrariaMod mod)

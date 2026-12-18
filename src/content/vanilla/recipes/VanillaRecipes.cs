@@ -468,6 +468,13 @@ internal static class VanillaRecipes
         new("DemonTorch", 3, [("Torch", 3), ("Obsidian", 1)]),
         new("JungleTorch", 25, [("Torch", 25), ("JungleSpores", 1)]),
         new("MushroomTorch", 3, [("Torch", 3), ("GlowingMushroom", 1)]),
+
+        // Remaining biome torches (primary Recipe.cs variants using registered block items).
+        new("IceTorch", 3, [("Torch", 3), ("IceBlock", 1)]),
+        new("DesertTorch", 3, [("Torch", 3), ("HardenedSand", 1)]),
+        new("CorruptTorch", 3, [("Torch", 3), ("EbonstoneBlock", 1)]),
+        new("CrimsonTorch", 3, [("Torch", 3), ("CrimstoneBlock", 1)]),
+        new("HallowedTorch", 3, [("Torch", 3), ("PearlstoneBlock", 1)]),
     ];
 
     public static void Register(TerrariaMod mod)

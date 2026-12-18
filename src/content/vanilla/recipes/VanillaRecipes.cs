@@ -574,6 +574,13 @@ internal static class VanillaRecipes
         new("GemTreeRubySeed", 1, [("Acorn", 1), ("Ruby", 1)]),
         new("GemTreeDiamondSeed", 1, [("Acorn", 1), ("Diamond", 1)]),
         new("GemTreeAmberSeed", 1, [("Acorn", 1), ("Amber", 1)]),
+
+        // Remaining ranged weapon recipes and Poisoned Knife (Recipe.cs).
+        new("StarCannon", 1, [("Minishark", 1), ("MeteoriteBar", 20), ("FallenStar", 5)], "IronAnvil"),
+        new("PhoenixBlaster", 1, [("HellstoneBar", 10), ("Handgun", 1)], "IronAnvil"),
+        new("PoisonedKnife", 50, [("ThrowingKnife", 50), ("VilePowder", 1)]),
+        new("SuperStarCannon", 1, [("HallowedBar", 12), ("StarCannon", 1)], "MythrilAnvil"),
+        new("OnyxBlaster", 1, [("Shotgun", 1), ("DarkShard", 2), ("SoulofNight", 10)], "MythrilAnvil"),
     ];
 
     public static void Register(TerrariaMod mod)

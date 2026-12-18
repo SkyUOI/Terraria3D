@@ -538,6 +538,27 @@ internal static class VanillaRecipes
         new("LunarHamaxeVortex", 1, [("FragmentVortex", 14), ("LunarBar", 12)], "LunarCraftingStation"),
         new("LunarHamaxeNebula", 1, [("FragmentNebula", 14), ("LunarBar", 12)], "LunarCraftingStation"),
         new("LunarHamaxeStardust", 1, [("FragmentStardust", 14), ("LunarBar", 12)], "LunarCraftingStation"),
+
+        // Gem/summon staves and Lunar pillar weapons (Recipe.cs).
+        new("TopazStaff", 1, [("TinBar", 7), ("Topaz", 8)], "IronAnvil"),
+        new("SapphireStaff", 1, [("SilverBar", 7), ("Sapphire", 8)], "IronAnvil"),
+        new("EmeraldStaff", 1, [("TungstenBar", 7), ("Emerald", 8)], "IronAnvil"),
+        new("RubyStaff", 1, [("GoldBar", 7), ("Ruby", 8)], "IronAnvil"),
+        new("AmberStaff", 1, [("FossilOre", 10), ("Amber", 8)], "IronAnvil"),
+        new("SpaceGun", 1, [("MeteoriteBar", 20)], "IronAnvil"),
+        new("MeteorStaff", 1, [("MeteoriteBar", 20), ("PixieDust", 10), ("SoulofLight", 10)], "MythrilAnvil"),
+        new("HornetStaff", 1, [("BeeWax", 14)], "IronAnvil"),
+        new("SpiderStaff", 1, [("SpiderFang", 16)], "MythrilAnvil"),
+        new("QueenSpiderStaff", 1, [("SpiderFang", 24)], "MythrilAnvil"),
+        new("FlinxStaff", 1, [("FlinxFur", 6), ("GoldBar", 10)], "WorkBench"),
+        new("StardustCellStaff", 1, [("FragmentStardust", 18)], "LunarCraftingStation"),
+        new("StardustDragonStaff", 1, [("FragmentStardust", 18)], "LunarCraftingStation"),
+        new("NebulaArcanum", 1, [("FragmentNebula", 18)], "LunarCraftingStation"),
+        new("NebulaBlaze", 1, [("FragmentNebula", 18)], "LunarCraftingStation"),
+        new("SolarEruption", 1, [("FragmentSolar", 18)], "LunarCraftingStation"),
+        new("DayBreak", 1, [("FragmentSolar", 18)], "LunarCraftingStation"),
+        new("VortexBeater", 1, [("FragmentVortex", 18)], "LunarCraftingStation"),
+        new("Phantasm", 1, [("FragmentVortex", 18)], "LunarCraftingStation"),
     ];
 
     public static void Register(TerrariaMod mod)

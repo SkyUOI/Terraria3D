@@ -24,6 +24,8 @@ Absorbant = "Absorbant"
 Lazer = "Lazer"
 # Official Terraria 1.4.8.5 item id prefix ("HerosHat/HerosShirt/HerosPants", ItemID 247-249).
 Heros = "Heros"
+# Official Terraria 1.4.8.5 item name/id ("Hel-Fire", ItemID HelFire 3290).
+Hel = "Hel"
 
 [default.extend-identifiers]
 PNGs = "PNGs"

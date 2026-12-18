@@ -836,6 +836,30 @@ new("Goggles", 1, [("Lens", 2)], "WorkBench"),
         new("UpgradedFishingHead", 1, [("AnglerHat", 1), ("MythrilBar", 10)], "MythrilAnvil"),
         new("UpgradedFishingBody", 1, [("AnglerVest", 1), ("MythrilBar", 10)], "MythrilAnvil"),
         new("UpgradedFishingLegs", 1, [("AnglerPants", 1), ("MythrilBar", 10)], "MythrilAnvil"),
+
+        // Base accessory components and Tinkerer's Workshop combinations (batch 2).
+new("AnglerTackleBag", 1, [("HighTestFishingLine", 1), ("TackleBox", 1), ("AnglerEarring", 1)], "IronAnvil"),
+        new("LavaproofTackleBag", 1, [("AnglerTackleBag", 1), ("LavaFishingHook", 1)], "IronAnvil"),
+        new("MasterNinjaGear", 1, [("TigerClimbingGear", 1), ("Tabi", 1), ("BlackBelt", 1)], "IronAnvil"),
+        new("YoyoBag", 1, [("YoYoGlove", 1), ("StrungCounterweight", 1)], "IronAnvil"),
+        new("MagicYoyoBag", 1, [("MagicString", 1), ("YoyoBag", 1)], "IronAnvil"),
+        new("ArchitectGizmoPack", 1, [("BrickLayer", 1), ("ExtendoGrip", 1), ("PaintSprayer", 1), ("PortableCementMixer", 1)], "IronAnvil"),
+        new("HandOfCreation", 1, [("ArchitectGizmoPack", 1), ("AncientChisel", 1), ("TreasureMagnet", 1), ("PortableStool", 1)], "IronAnvil"),
+        new("FishFinder", 1, [("FishermansGuide", 1), ("WeatherRadio", 1), ("Sextant", 1)], "IronAnvil"),
+        new("StingerNecklace", 1, [("SharkToothNecklace", 1), ("HoneyComb", 1)], "IronAnvil"),
+        new("OuroborosRing", 1, [("SnakeBand", 1), ("MobiusStrip", 1)], "IronAnvil"),
+        new("SweetBarb", 1, [("PoisonBarb", 1), ("HoneyComb", 1)], "IronAnvil"),
+        new("CatalystBand", 1, [("PoisonBarb", 1), ("PhilosophersStone", 1)], "IronAnvil"),
+        new("MysticArtsSash", 1, [("ManaRegenerationBand", 1), ("BlackBelt", 1)], "IronAnvil"),
+
+        // Capture-the-Gem Large Gem recipes (15 gems @ IronAnvil).
+        new("LargeAmethyst", 1, [("Amethyst", 15)], "IronAnvil"),
+        new("LargeTopaz", 1, [("Topaz", 15)], "IronAnvil"),
+        new("LargeSapphire", 1, [("Sapphire", 15)], "IronAnvil"),
+        new("LargeEmerald", 1, [("Emerald", 15)], "IronAnvil"),
+        new("LargeRuby", 1, [("Ruby", 15)], "IronAnvil"),
+        new("LargeDiamond", 1, [("Diamond", 15)], "IronAnvil"),
+        new("LargeAmber", 1, [("Amber", 15)], "IronAnvil"),
     ];
 
     public static void Register(TerrariaMod mod)

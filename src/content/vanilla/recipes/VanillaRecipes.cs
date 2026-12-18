@@ -443,6 +443,18 @@ internal static class VanillaRecipes
         new("DeathbringerPickaxe", 1, [("CrimtaneBar", 12), ("TissueSample", 6)], "IronAnvil"),
         new("DemonBow", 1, [("DemoniteBar", 8)], "IronAnvil"),
         new("TendonBow", 1, [("CrimtaneBar", 8)], "IronAnvil"),
+
+        // Ancient Hallowed armor (vanilla Demon Altar, tile 26).
+        new("AncientHallowedMask", 1, [("HallowedBar", 12)], "DemonAltar"),
+        new("AncientHallowedHelmet", 1, [("HallowedBar", 12)], "DemonAltar"),
+        new("AncientHallowedHeadgear", 1, [("HallowedBar", 12)], "DemonAltar"),
+        new("AncientHallowedHood", 1, [("HallowedBar", 12)], "DemonAltar"),
+        new("AncientHallowedPlateMail", 1, [("HallowedBar", 24)], "DemonAltar"),
+        new("AncientHallowedGreaves", 1, [("HallowedBar", 18)], "DemonAltar"),
+        // Forbidden armor (AdamantiteBar group variant + Forbidden Fragment @ MythrilAnvil).
+        new("AncientBattleArmorHat", 1, [("AdamantiteBar", 10), ("AncientBattleArmorMaterial", 1)], "MythrilAnvil"),
+        new("AncientBattleArmorShirt", 1, [("AdamantiteBar", 20), ("AncientBattleArmorMaterial", 1)], "MythrilAnvil"),
+        new("AncientBattleArmorPants", 1, [("AdamantiteBar", 16), ("AncientBattleArmorMaterial", 1)], "MythrilAnvil"),
     ];
 
     public static void Register(TerrariaMod mod)

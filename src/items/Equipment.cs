@@ -14,6 +14,11 @@ public class Equipment
     {
         int devRow = DeveloperArmorCatalog.ArmorRow(id);
         if (devRow >= 0) return devRow;
+        if (id is "AncientShadowScalemail") return 1;
+        if (id is "AncientHallowedMask" or "AncientHallowedHeadgear" or "AncientHallowedHood" or
+            "AncientBattleArmorHat") return 0;
+        if (id is "AncientBattleArmorShirt") return 1;
+        if (id is "AncientBattleArmorPants") return 2;
         if (id is "SpiderMask" or "NinjaHood" or "EskimoHood" or "PinkEskimoHood" or "RainHat") return 0;
         if (id is "NinjaShirt" or "EskimoCoat" or "PinkEskimoCoat" or "RainCoat") return 1;
         if (id is "NinjaPants" or "EskimoPants" or "PinkEskimoPants") return 2;
@@ -169,9 +174,9 @@ public class Equipment
                 (h == "PalmWoodHelmet" && b == "PalmWoodBreastplate" && l == "PalmWoodGreaves")) return 1;
             if (h == "CopperHelmet" && b == "CopperChainmail" && l == "CopperGreaves") return 2;
             if (h == "TinHelmet" && b == "TinChainmail" && l == "TinGreaves") return 2;
-            if (h == "IronHelmet" && b == "IronChainmail" && l == "IronGreaves") return 2;
+            if ((h == "IronHelmet" || h == "AncientIronHelmet") && b == "IronChainmail" && l == "IronGreaves") return 2;
             if (h == "SilverHelmet" && b == "SilverChainmail" && l == "SilverGreaves") return 3;
-            if (h == "GoldHelmet" && b == "GoldChainmail" && l == "GoldGreaves") return 3;
+            if ((h == "GoldHelmet" || h == "AncientGoldHelmet") && b == "GoldChainmail" && l == "GoldGreaves") return 3;
             if (h == "LeadHelmet" && b == "LeadChainmail" && l == "LeadGreaves") return 3;
             if (h == "TungstenHelmet" && b == "TungstenChainmail" && l == "TungstenGreaves") return 3;
             if (h == "PlatinumHelmet" && b == "PlatinumChainmail" && l == "PlatinumGreaves") return 4;
@@ -183,9 +188,15 @@ public class Equipment
     }
 
     /// <summary>Vanilla Hallowed set head variants (Helmet/Headgear/Mask/Hood) with Plate Mail + Greaves.</summary>
-    public bool HasHallowedSet => BodyArmor?.ItemId == "HallowedPlateMail" &&
-        LegsArmor?.ItemId == "HallowedGreaves" &&
-        (HeadArmor?.ItemId is "HallowedHelmet" or "HallowedHeadgear" or "HallowedMask" or "HallowedHood");
+    public bool HasHallowedSet =>
+        (BodyArmor?.ItemId is "HallowedPlateMail" or "AncientHallowedPlateMail") &&
+        (LegsArmor?.ItemId is "HallowedGreaves" or "AncientHallowedGreaves") &&
+        (HeadArmor?.ItemId is "HallowedHelmet" or "HallowedHeadgear" or "HallowedMask" or "HallowedHood" or
+            "AncientHallowedHelmet" or "AncientHallowedHeadgear" or "AncientHallowedMask" or "AncientHallowedHood");
+
+    /// <summary>Vanilla Forbidden armor detection (sandstorm set effect lives in Player.cs).</summary>
+    public bool HasForbiddenSet => HeadArmor?.ItemId == "AncientBattleArmorHat" &&
+        BodyArmor?.ItemId == "AncientBattleArmorShirt" && LegsArmor?.ItemId == "AncientBattleArmorPants";
 
     public bool HasChlorophyteSet => BodyArmor?.ItemId == "ChlorophytePlateMail" &&
         LegsArmor?.ItemId == "ChlorophyteGreaves" &&

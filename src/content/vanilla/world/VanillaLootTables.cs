@@ -456,7 +456,7 @@ internal static class VanillaLootTables
             "GraniteFlyer", "TorchZombie", "ArmedTorchZombie", "MaggotZombie", "MossZombie",
             "ArmedZombiePincussion", "ArmedZombieSlimed", "ArmedZombieSwamp",
             "ArmedZombieTwiggy", "ArmedZombieCenx", "DesertBeast", "DesertDjinn",
-            "DemonTaxCollector", "SandElemental", "SandShark", "SandsharkCorrupt",
+            "DemonTaxCollector", "SandShark", "SandsharkCorrupt",
             "SandsharkCrimson", "SandsharkHallow",
         })
             mod.AddLootTable(coinOnlyId,
@@ -474,6 +474,9 @@ internal static class VanillaLootTables
 
         mod.AddLootTable("BloodMummy",
             [new LootEntry("Blindfold", 0.01f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 55)]);
+        mod.AddLootTable("SandElemental",
+            [new LootEntry("AncientBattleArmorMaterial", 1.0f, 1, 1),
+             new LootEntry("CopperCoin", 1.0f, 20, 55)]);
 
         mod.AddLootTable("GoblinPeon",
             [new LootEntry("CopperCoin", 1.0f, 15, 40), new LootEntry("SilverCoin", 0.4f, 1, 1)]);

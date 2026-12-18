@@ -326,6 +326,7 @@ public partial class MainGameUi
         int entry = 0;
         foreach (var (key, data) in ModLoader.Content.Entities)
         {
+            if (IsBestiaryHiddenSegment(key)) continue;
             string suffix = key switch { "Skeletron" => "SkeletronHead", "EyeOfCthulhu" => "EyeofCthulhu", "Tavernkeep" => "DD2Bartender", "DarkMage" => "DD2DarkMageT1", "DarkMageT3" => "DD2DarkMageT3", "Ogre" => "DD2OgreT2", "OgreT3" => "DD2OgreT3", "DD2SkeletonT3" => "DD2SkeletonT1", "ChaosBallTim" => "ChaosBall", "VileSpitEaterOfWorlds" => "VileSpit", _ => key };
             string term = $"NPCs.NPCName.{suffix}";
             string customNameKey = $"Main.Terraria3D.NPCName.{key}";
@@ -729,6 +730,18 @@ public partial class MainGameUi
                 "Scutlix" => Frame("NPC_391", 1, 6, 0),
                 "MartianProbe" => Frame("NPC_399", 1, 8, 0),
                 "MartianWalker" => Frame("NPC_520", 1, 8, 0),
+                "DevourerHead" => Frame("NPC_7", 1, 1, 0),
+                "GiantWormHead" => Frame("NPC_10", 1, 1, 0),
+                "BoneSerpentHead" => Frame("NPC_39", 1, 1, 0),
+                "WyvernHead" => Frame("NPC_87", 1, 1, 0),
+                "DiggerHead" => Frame("NPC_95", 1, 1, 0),
+                "SeekerHead" => Frame("NPC_98", 1, 1, 0),
+                "TheHungry" => Frame("NPC_115", 1, 3, 0),
+                "TheHungryII" => Frame("NPC_116", 1, 6, 0),
+                "LeechHead" => Frame("NPC_117", 1, 1, 0),
+                "TargetDummy" => Frame("NPC_488", 1, 11, 0),
+                "DuneSplicerHead" => Frame("NPC_510", 1, 1, 0),
+                "TombCrawlerHead" => Frame("NPC_513", 1, 1, 0),
                 _ => LocalAssets.Image("UI/Bestiary/Button_Filtering"),
             };
             var entryModel = new BestiaryEntryUi
@@ -1031,6 +1044,14 @@ public partial class MainGameUi
 
     private string BestiaryDisplayName(BestiaryEntryUi entry) =>
         BestiaryUnlockState(entry) == 0 ? "???" : entry.Name;
+
+    private static bool IsBestiaryHiddenSegment(string key) =>
+        key is "DevourerBody" or "DevourerTail" or "GiantWormBody" or "GiantWormTail" or
+            "BoneSerpentBody" or "BoneSerpentTail" or "WyvernLegs" or "WyvernBody" or
+            "WyvernBody2" or "WyvernBody3" or "WyvernTail" or "DiggerBody" or "DiggerTail" or
+            "SeekerBody" or "SeekerTail" or "LeechBody" or "LeechTail" or
+            "CultistDragonBody1" or "CultistDragonBody2" or "CultistDragonBody3" or "CultistDragonBody4" or
+            "DuneSplicerBody" or "DuneSplicerTail" or "TombCrawlerBody" or "TombCrawlerTail";
 
     private void RefreshBestiaryProgress(int unlockedCount)
     {

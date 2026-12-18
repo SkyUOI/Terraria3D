@@ -88,6 +88,7 @@ public sealed class TerrariaMod : Mod
         VanillaBloodMoonEntities.Register(this);
         VanillaBossEntities.Register(this);
         VanillaRemainingSoloEnemies.Register(this);
+        VanillaRemainingWormEnemies.Register(this);
 
         // Gameplay data
         VanillaBuffs.Register(this);

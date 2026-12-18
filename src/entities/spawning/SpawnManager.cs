@@ -1025,6 +1025,43 @@ public partial class SpawnManager : Node3D
             "ExplosiveBunny" or
             "ChaosBallTim" or
             "VileSpitEaterOfWorlds" or
+            "DevourerHead" or
+            "DevourerBody" or
+            "DevourerTail" or
+            "GiantWormHead" or
+            "GiantWormBody" or
+            "GiantWormTail" or
+            "BoneSerpentHead" or
+            "BoneSerpentBody" or
+            "BoneSerpentTail" or
+            "WyvernHead" or
+            "WyvernLegs" or
+            "WyvernBody" or
+            "WyvernBody2" or
+            "WyvernBody3" or
+            "WyvernTail" or
+            "DiggerHead" or
+            "DiggerBody" or
+            "DiggerTail" or
+            "SeekerHead" or
+            "SeekerBody" or
+            "SeekerTail" or
+            "TheHungry" or
+            "TheHungryII" or
+            "LeechHead" or
+            "LeechBody" or
+            "LeechTail" or
+            "CultistDragonBody1" or
+            "CultistDragonBody2" or
+            "CultistDragonBody3" or
+            "CultistDragonBody4" or
+            "TargetDummy" or
+            "DuneSplicerHead" or
+            "DuneSplicerBody" or
+            "DuneSplicerTail" or
+            "TombCrawlerHead" or
+            "TombCrawlerBody" or
+            "TombCrawlerTail" or
             "Slimer" or
             "HoppinJack" or
             "Ghost" or

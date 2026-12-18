@@ -876,6 +876,18 @@ new("GoblinTech", 1, [("MetalDetector", 1), ("Stopwatch", 1), ("DPSMeter", 1)], 
         new("REK", 1, [("TallyCounter", 1), ("LifeformAnalyzer", 1), ("Radar", 1)], "IronAnvil"),
         new("PDA", 1, [("GPS", 1), ("FishFinder", 1), ("GoblinTech", 1), ("REK", 1)], "IronAnvil"),
         new("CellPhone", 1, [("PDA", 1), ("MagicMirror", 1)], "IronAnvil"),
+
+        // Ammo, flare and Mini Nuke recipes.
+        new("HighVelocityBullet", 50, [("EmptyBullet", 50), ("Cog", 1)], "WorkBench"),
+        new("VenomBullet", 50, [("EmptyBullet", 50), ("VialofVenom", 1)], "WorkBench"),
+        new("PartyBullet", 50, [("EmptyBullet", 50), ("Confetti", 1)], "WorkBench"),
+        new("NanoBullet", 50, [("EmptyBullet", 50), ("Nanites", 1)], "WorkBench"),
+        new("ExplodingBullet", 50, [("EmptyBullet", 50), ("ExplosivePowder", 1)], "WorkBench"),
+        new("GoldenBullet", 50, [("EmptyBullet", 50), ("GoldDust", 1)], "WorkBench"),
+        new("SpelunkerFlare", 1, [("Flare", 1), ("SpelunkerGlowstick", 1)]),
+        new("CursedFlare", 33, [("Flare", 33), ("CursedFlame", 1)]),
+        new("MiniNukeI", 100, [("RocketIII", 100), ("ShroomiteBar", 1)], "MythrilAnvil"),
+        new("MiniNukeII", 100, [("RocketIV", 100), ("ShroomiteBar", 1)], "MythrilAnvil"),
     ];
 
     public static void Register(TerrariaMod mod)

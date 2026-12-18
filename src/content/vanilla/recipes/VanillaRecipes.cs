@@ -484,6 +484,17 @@ internal static class VanillaRecipes
         new("SpectrePickaxe", 1, [("SpectreBar", 18)], "MythrilAnvil"),
         new("FossilPickaxe", 1, [("FossilOre", 12), ("Wood", 4)], "IronAnvil"),
         new("PickaxeAxe", 1, [("HallowedBar", 18), ("SoulofFright", 1), ("SoulofMight", 1), ("SoulofSight", 1)], "MythrilAnvil"),
+
+        // Hellstone material/tools, classic melee progression and Enchanted Boomerang (Recipe.cs).
+        new("HellstoneBar", 1, [("Hellstone", 3), ("Obsidian", 1)], "Furnace"),
+        new("FieryGreatsword", 1, [("HellstoneBar", 20)], "IronAnvil"),
+        new("MoltenHamaxe", 1, [("HellstoneBar", 15)], "IronAnvil"),
+        new("BladeofGrass", 1, [("Stinger", 12), ("JungleSpores", 15), ("Vine", 3)], "IronAnvil"),
+        new("TrueNightsEdge", 1, [("NightsEdge", 1), ("SoulofFright", 20), ("SoulofMight", 20), ("SoulofSight", 20)], "MythrilAnvil"),
+        new("TrueExcalibur", 1, [("Excalibur", 1), ("ChlorophyteBar", 24)], "MythrilAnvil"),
+        new("Gungnir", 1, [("HallowedBar", 12)], "MythrilAnvil"),
+        new("BloodLustCluster", 1, [("CrimtaneBar", 10)], "IronAnvil"),
+        new("EnchantedBoomerang", 1, [("WoodenBoomerang", 1), ("FallenStar", 1)]),
     ];
 
     public static void Register(TerrariaMod mod)

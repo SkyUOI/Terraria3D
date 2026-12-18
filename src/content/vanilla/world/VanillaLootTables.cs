@@ -337,7 +337,8 @@ internal static class VanillaLootTables
         mod.AddLootTable("BigMimicCorruption",
             [new LootEntry("SilverCoin", 1.0f, 2, 4), new LootEntry("CopperCoin", 1.0f, 50, 90)]);
         mod.AddLootTable("BigMimicCrimson",
-            [new LootEntry("SilverCoin", 1.0f, 2, 4), new LootEntry("CopperCoin", 1.0f, 50, 90)]);
+            [new LootEntry("FetidBaghnakhs", 0.2f, 1, 1),
+             new LootEntry("SilverCoin", 1.0f, 2, 4), new LootEntry("CopperCoin", 1.0f, 50, 90)]);
         mod.AddLootTable("BigMimicHallow",
             [new LootEntry("SilverCoin", 1.0f, 2, 4), new LootEntry("CopperCoin", 1.0f, 50, 90)]);
         mod.AddLootTable("BigMimicJungle",

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using Terraria3D.audio;
 using Terraria3D.entities;
@@ -24,6 +25,8 @@ public partial class FishingSystem : Node3D
     /// <summary>Test hook: &gt;=0 forces the exact vanilla Blood Moon enemy NPC id.</summary>
     public int EnemyChoiceOverrideForTest { get; set; } = -1;
 
+    private readonly Queue<int> _rollQueue = new();
+    private readonly Queue<float> _floatRollQueue = new();
     private MeshInstance3D _bobber = null!;
     private float _biteTimer;
     private Vector3 _bobberBasePos;
@@ -138,17 +141,166 @@ public partial class FishingSystem : Node3D
             }
         }
 
-        string reward = (GD.Randf()) switch
-        {
-            < 0.25f => "GoldenCrate",
-            < 0.60f => "WoodenCrate",
-            _ => "Bass",
-        };
+        string reward = SelectReward(player, main);
         player.Inventory.AddItem(reward, 1);
         SoundManager.PlayGrab();
         GD.Print($"[Fishing] Caught {reward}!");
         return true;
     }
+
+    private string SelectReward(Player player, Main? main)
+    {
+        // Preserve the legacy catch table when the inventory holds no fishing pole:
+        // existing tests arm a bobber directly without granting a pole.
+        int polePower = FishingLoot.GetBestPolePower(player.Inventory, out string? poleId);
+        if (polePower <= 0)
+        {
+            return NextFloat() switch
+            {
+                < 0.25f => "GoldenCrate",
+                < 0.60f => "WoodenCrate",
+                _ => "Bass",
+            };
+        }
+
+        ItemStack? bait = null;
+        int baitPower = 0;
+        foreach (var stack in player.Inventory.Ammo)
+        {
+            if (stack.IsEmpty) continue;
+            int candidate = FishingLoot.GetBaitPower(stack.ItemId);
+            if (candidate <= 0) continue;
+            bait = stack;
+            baitPower = candidate;
+            break;
+        }
+        if (bait == null)
+        {
+            foreach (var stack in player.Inventory.Main)
+            {
+                if (stack.IsEmpty) continue;
+                int candidate = FishingLoot.GetBaitPower(stack.ItemId);
+                if (candidate <= 0) continue;
+                bait = stack;
+                baitPower = candidate;
+                break;
+            }
+        }
+        if (bait != null && FishingLoot.RollBaitConsumption(baitPower, NextFloat()))
+        {
+            bait.Amount--;
+            if (bait.Amount <= 0)
+            {
+                bait.ItemId = null;
+                bait.Amount = 0;
+                bait.PrefixId = 0;
+            }
+        }
+
+        bool raining = main?.WorldEvents?.IsRaining == true;
+        bool bloodMoon = main?.WorldEvents?.IsBloodMoon == true;
+        double minutes = main?.DayCycleNode?.Minutes ?? 600.0;
+        int fishingLevel = FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon);
+        var levels = FishingLoot.RollDropLevels(fishingLevel, false, NextInt);
+        bool hardMode = main?.IsHardmode == true;
+
+        if (ActiveFluid == FluidType.Lava)
+        {
+            if (levels.Crate && FishingLoot.CanFishInLava(poleId))
+            {
+                string? lavaCrate = FishingLoot.SelectLavaCrate(hardMode, true, true, NextInt(6));
+                if (lavaCrate != null) return lavaCrate;
+            }
+            return "Bass";
+        }
+        if (ActiveFluid == FluidType.Honey)
+            return "Bass";
+        if (ActiveFluid == FluidType.Water && levels.Crate)
+        {
+            string biome = player.GetPlayerBiome();
+            int heightLevel = GetFishingHeightLevel(main, player.GlobalPosition);
+            string? crate = FishingLoot.SelectCrateItem(hardMode, biome, heightLevel, levels, NextInt);
+            if (crate != null) return crate;
+        }
+        // Other fish species are not registered yet; non-crate catches fall back to Bass.
+        return "Bass";
+    }
+
+    private int NextInt(int maxExclusive)
+    {
+        if (maxExclusive <= 1)
+        {
+            if (_rollQueue.Count > 0) _rollQueue.Dequeue();
+            return 0;
+        }
+        if (_rollQueue.Count > 0)
+            return Math.Clamp(_rollQueue.Dequeue(), 0, maxExclusive - 1);
+        return GD.RandRange(0, maxExclusive - 1);
+    }
+
+    private float NextFloat()
+    {
+        if (_floatRollQueue.Count > 0)
+            return Math.Clamp(_floatRollQueue.Dequeue(), 0f, 0.99999f);
+        return GD.Randf();
+    }
+
+    private static int GetFishingHeightLevel(Main? main, Vector3 worldPos)
+    {
+        if (main?.Terrain == null) return 1;
+        Vector3 local = main.Terrain.ToLocal(worldPos);
+        int surface = BiomeDetector.GetSurfaceHeight(local.X, local.Z);
+        float delta = local.Y - surface;
+        if (delta >= 180f) return 0; // high sky (vanilla heightLevel 0)
+        if (delta <= -400f) return 4; // underworld
+        if (delta <= -100f) return 3; // cavern
+        if (delta <= -6f) return 2; // underground
+        return 1; // surface
+    }
+
+    public void SetRollQueueForTest(int[]? rolls)
+    {
+        _rollQueue.Clear();
+        if (rolls == null) return;
+        foreach (int roll in rolls) _rollQueue.Enqueue(roll);
+    }
+
+    public void SetFloatRollQueueForTest(float[]? rolls)
+    {
+        _floatRollQueue.Clear();
+        if (rolls == null) return;
+        foreach (float roll in rolls) _floatRollQueue.Enqueue(roll);
+    }
+
+    public int PolePowerForTest(string itemId) => FishingLoot.GetPolePower(itemId);
+    public int BaitPowerForTest(string itemId) => FishingLoot.GetBaitPower(itemId);
+    public int FishingLevelForTest(int polePower, int baitPower, bool raining, double minutes, bool bloodMoon) =>
+        FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon);
+
+    public string SelectCrateForTest(
+        bool hardMode, string biome, int heightLevel,
+        bool crate, bool common, bool uncommon, bool rare, bool veryRare, bool legendary,
+        int[]? rolls)
+    {
+        var queue = rolls != null ? new Queue<int>(rolls) : new Queue<int>();
+        int Next(int max)
+        {
+            if (max <= 1)
+            {
+                if (queue.Count > 0) queue.Dequeue();
+                return 0;
+            }
+            return queue.Count > 0 ? Math.Clamp(queue.Dequeue(), 0, max - 1) : max - 1;
+        }
+        var levels = new FishingDropLevels(common, uncommon, rare, veryRare, legendary, crate);
+        return FishingLoot.SelectCrateItem(hardMode, biome, heightLevel, levels, Next) ?? string.Empty;
+    }
+
+    public string SelectLavaCrateForTest(bool hardMode, bool canFishInLava, bool crate, int rollSix) =>
+        FishingLoot.SelectLavaCrate(hardMode, canFishInLava, crate, rollSix) ?? string.Empty;
+
+    public bool RollBaitConsumptionForTest(int baitPower, float roll) =>
+        FishingLoot.RollBaitConsumption(baitPower, roll);
 
     /// <summary>Deterministic test/setup helpers: arm a ready bobber in Water (1), Lava (2) or Honey (3).</summary>
     public void ArmCastForTest(Vector3 bobberPosition)

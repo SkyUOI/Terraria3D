@@ -588,6 +588,11 @@ internal static class VanillaRecipes
         new("FlamingMace", 1, [("Mace", 1), ("Torch", 99)]),
         new("SlimeSpear", 1, [("Gel", 50)], "Furnace"),
         new("DaybloomStaff", 1, [("Daybloom", 3), ("Gel", 5), ("Wood", 12)]),
+
+        // Remaining fishing poles (Recipe.cs @ IronAnvil; LeadBar group variant omitted by result-id dedupe).
+        new("ReinforcedFishingPole", 1, [("IronBar", 8)], "IronAnvil"),
+        new("FisherofSouls", 1, [("DemoniteBar", 8)], "IronAnvil"),
+        new("Fleshcatcher", 1, [("CrimtaneBar", 8)], "IronAnvil"),
     ];
 
     public static void Register(TerrariaMod mod)

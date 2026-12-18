@@ -60,6 +60,7 @@ public sealed class TerrariaMod : Mod
         VanillaRemainingRangedWeaponsItems.Register(this);
         VanillaRemainingMagicMeleeItems.Register(this);
         VanillaPylonItems.Register(this);
+        VanillaFishingItems.Register(this);
         VanillaEnemyDropItems.Register(this);
         VanillaHardmodeDropItems.Register(this);
         VanillaStarterItems.Register(this);

@@ -1067,6 +1067,32 @@ new("GrayBrick", 1, [("StoneBlock", 2)], "Furnace"),
 
         // Axe of Regrowth recipe (Recipe.cs; CopperAxe variant kept, TinAxe alternate omitted).
         new("AcornAxe", 1, [("StaffofRegrowth", 1), ("CopperAxe", 1), ("JungleSpores", 12), ("Vine", 3)], "WorkBench"),
+
+        // Color torch, campfire and rope/coil recipes (Loom mapped to WorkBench).
+        new("BlueTorch", 10, [("Torch", 10), ("Sapphire", 1)]),
+        new("RedTorch", 10, [("Torch", 10), ("Ruby", 1)]),
+        new("GreenTorch", 10, [("Torch", 10), ("Emerald", 1)]),
+        new("PurpleTorch", 10, [("Torch", 10), ("Amethyst", 1)]),
+        new("WhiteTorch", 10, [("Torch", 10), ("Diamond", 1)]),
+        new("YellowTorch", 10, [("Torch", 10), ("Topaz", 1)]),
+        new("CursedTorch", 33, [("Torch", 33), ("CursedFlame", 1)]),
+        new("OrangeTorch", 20, [("Torch", 20), ("Amber", 1)]),
+        new("IchorTorch", 33, [("Torch", 33), ("Ichor", 1)]),
+        new("RainbowTorch", 10, [("Torch", 10), ("RainbowBrick", 1)]),
+        new("PinkTorch", 3, [("Wood", 1), ("PinkGel", 1)]),
+        new("CoralTorch", 3, [("Torch", 3), ("Coral", 1)]),
+        new("Campfire", 1, [("Wood", 10), ("Torch", 5)]),
+        new("CursedCampfire", 1, [("Wood", 10), ("CursedTorch", 5)]),
+        new("DemonCampfire", 1, [("Wood", 10), ("DemonTorch", 5)]),
+        new("FrozenCampfire", 1, [("Wood", 10), ("IceTorch", 5)]),
+        new("IchorCampfire", 1, [("Wood", 10), ("IchorTorch", 5)]),
+        new("RainbowCampfire", 1, [("Wood", 10), ("RainbowTorch", 5)]),
+        new("RopeCoil", 1, [("Rope", 10)]),
+        new("VineRopeCoil", 1, [("VineRope", 10)]),
+        new("SilkRope", 30, [("Silk", 1)], "WorkBench"),
+        new("WebRope", 3, [("Cobweb", 1)]),
+        new("SilkRopeCoil", 1, [("SilkRope", 10)]),
+        new("WebRopeCoil", 1, [("WebRope", 10)]),
     ];
 
     public static void Register(TerrariaMod mod)

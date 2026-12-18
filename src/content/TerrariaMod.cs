@@ -101,6 +101,7 @@ public sealed class TerrariaMod : Mod
         VanillaPlatformItems.Register(this);
         VanillaRemainingExplosivesPotionsItems.Register(this);
         VanillaRobeAccessoryItems.Register(this);
+        VanillaTorchCampfireRopeItems.Register(this);
         items.DropVisual.Register(this);
 
         // Entities

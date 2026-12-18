@@ -559,6 +559,12 @@ internal static class VanillaRecipes
         new("DayBreak", 1, [("FragmentSolar", 18)], "LunarCraftingStation"),
         new("VortexBeater", 1, [("FragmentVortex", 18)], "LunarCraftingStation"),
         new("Phantasm", 1, [("FragmentVortex", 18)], "LunarCraftingStation"),
+
+        // Crimson weapons and Venom Staff (Recipe.cs).
+        new("TheMeatball", 1, [("CrimtaneBar", 10), ("TissueSample", 5)], "IronAnvil"),
+        new("FleshGrinder", 1, [("CrimtaneBar", 10), ("TissueSample", 5)], "IronAnvil"),
+        new("LightDisc", 1, [("HallowedBar", 12), ("SoulofLight", 15), ("SoulofMight", 15)], "MythrilAnvil"),
+        new("VenomStaff", 1, [("PoisonStaff", 1), ("ChlorophyteBar", 14)], "MythrilAnvil"),
     ];
 
     public static void Register(TerrariaMod mod)

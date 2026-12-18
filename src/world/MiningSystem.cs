@@ -53,6 +53,7 @@ public partial class MiningSystem : Node3D
         "ReaverShark" => 59,
         "VortexDrill" or "NebulaDrill" or "SolarFlareDrill" or "StardustDrill" => 225,
         "Drax" or "ShroomiteDiggingClaw" => 200,
+        "CnadyCanePickaxe" => 55,
         // Hardmode ore drills and Chlorophyte mining tools (vanilla Item.pick).
         "CobaltDrill" => 110,
         "PalladiumDrill" => 130,
@@ -85,6 +86,7 @@ public partial class MiningSystem : Node3D
         "Drax" => 22,
         "ShroomiteDiggingClaw" => 25,
         "SpectreHamaxe" or "LunarHamaxeSolar" or "LunarHamaxeVortex" or "LunarHamaxeNebula" or "LunarHamaxeStardust" => 30,
+        "ButchersChainsaw" => 30,
         "LucyTheAxe" => 30,
         "MeteorHamaxe" => 20,
         // Hardmode ore waraxes/chainsaws and Chlorophyte axe tools (vanilla Item.axe).
@@ -114,7 +116,7 @@ public partial class MiningSystem : Node3D
         "TungstenHammer" => 50,
         "PlatinumHammer" => 59,
         "VortexHammer" or "NebulaHammer" or "SolarFlareHammer" or "StardustHammer" => 100,
-        "TheBreaker" => 55,
+        "TheBreaker" or "FleshGrinder" => 55,
         "MoltenHamaxe" => 70,
         "Pwnhammer" => 80,
         "SpectreHamaxe" => 90,

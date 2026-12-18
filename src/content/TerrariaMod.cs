@@ -55,6 +55,7 @@ public sealed class TerrariaMod : Mod
         VanillaWhipsYoyosLunarToolsItems.Register(this);
         VanillaEndgameMeleeToolsItems.Register(this);
         VanillaMagicSummonCraftingItems.Register(this);
+        VanillaHardmodeMeleeDropsItems.Register(this);
         VanillaEnemyDropItems.Register(this);
         VanillaHardmodeDropItems.Register(this);
         VanillaStarterItems.Register(this);

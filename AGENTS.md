@@ -6,6 +6,12 @@ Every change is judged by one standard: **can a vanilla Terraria player recogniz
 
 ---
 
+## Godot automation on Linux
+
+All agents must keep automated Godot windows off the user's desktop. Use `--headless` for non-rendering jobs. For rendered screenshots use `bash scripts/capture-game.sh <name> <test_script> <WxH>`. Linux `python specified_godot.py test --headed` and voxel batch previews automatically use a private Xvfb display with Openbox. For any other rendered game, editor or smoke test, prefix the engine command with `python scripts/godot_offscreen.py --timeout 70`.
+
+If isolation fails, stop that launch and report the missing dependency or error. Never retry on the host display, use `--minimized` as isolation, or focus an existing editor. Only launch a visible window when the user explicitly requests one. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup.
+
 ## 1. Ground Truth & Faithful Replication
 
 - **Inspect & coordinate before changing:** Check `git status` and the progress tracker ([tools/tracker/README.md](tools/tracker/README.md)), read the current implementation and tests first, and preserve existing uncommitted work. Prefer the `terraria3d-tracker` MCP tools (`tracker_next_task`, `tracker_claim_task`, `tracker_update_item`/`tracker_update_npc`, `tracker_complete_task`) when configured, or fall back to `.venv/bin/python -m tools.tracker.cli claim <TASK_ID> --agent <NAME> --branch <BRANCH>` (or `POST /api/tasks/{id}/claim` with your scoped Bearer token) before editing. Respect `owned_files` lock boundaries, never edit files locked by another `IN_PROGRESS` task, and submit verification evidence (`in_review`) only after verification passes.
@@ -63,7 +69,7 @@ Engine and Voxel Tools versions are pinned in `specified_godot.lock` (local NuGe
 python specified_godot.py setup --jobs 4   # First-time engine build
 dotnet build --nologo                      # Build C# (must be 0 warnings, 0 errors)
 python specified_godot.py import           # Re-import after adding/changing assets
-python specified_godot.py run              # Launch Godot editor
+python specified_godot.py run              # Interactive editor only on explicit request
 python scripts/pre-commit.py               # dotnet format + ruff format
 typos                                      # Spell-check (CI gate)
 python specified_godot.py test             # Full cross-platform regression suite (Python + build + gdUnit4)
@@ -72,5 +78,5 @@ python specified_godot.py test             # Full cross-platform regression suit
 ### Verification Gates
 
 1. **Automated tests:** Run `python specified_godot.py test` (uses a cross-platform isolated disposable user-data directory—never write to real player saves). Add reproducible `gdUnit4` regression tests in `tests/gdunit/` for every new mechanic. Inspect logs for script, shader, or resource-load errors and exit ObjectDB/resource leaks.
-2. **Rendered visual inspection:** Any UI, lighting, shader, terrain, or model change **must** be verified in a rendered Godot window (e.g., `bash .godot/continuation/capture-game.sh <out_dir> <test_script> <WxH>`), checking before/after screenshots, widget bounds, and real interactions across reference, widescreen, and narrow viewports. Passing `dotnet build` or headless tests alone does not validate visuals.
+2. **Rendered visual inspection:** Any UI, lighting, shader, terrain, or model change **must** be verified in a rendered Godot window (e.g., `bash scripts/capture-game.sh <out_dir> <test_script> <WxH>`), checking before/after screenshots, widget bounds, and real interactions across reference, widescreen, and narrow viewports. Passing `dotnet build` or headless tests alone does not validate visuals.
 3. **Honest delivery:** List exact changes, verification commands/results, viewable screenshot paths, notable deviations from vanilla 1.4.8.5, and untested gaps. Claim completion only for what was actually executed and verified.

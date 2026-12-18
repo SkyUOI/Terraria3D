@@ -1,10 +1,19 @@
 import unittest
 
-from batch import sculpt
+from batch import preview_command, sculpt
 from PIL import Image
 
 
 class GeometryTest(unittest.TestCase):
+    def test_linux_preview_is_isolated(self):
+        from unittest.mock import patch
+
+        with patch("sys.platform", "linux"):
+            command = preview_command("1280x720")
+        self.assertTrue(command[1].endswith("godot_offscreen.py"))
+        self.assertIn("godot", command[2:])
+        self.assertEqual(command[-1], "1280x720")
+
     def test_feet(self):
         p = Image.new("RGBA", (3, 3), "#372817")
         p.putpixel((1, 2), (0, 0, 0, 0))

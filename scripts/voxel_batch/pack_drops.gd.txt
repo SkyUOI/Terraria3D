@@ -6,6 +6,9 @@ func _initialize():
     var sizes = JSON.parse_string(FileAccess.get_file_as_string("res://sizes.json"))
     var voxels = JSON.parse_string(FileAccess.get_file_as_string("res://voxels.json"))
     DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://packed"))
+    var music = {}
+    if FileAccess.file_exists("res://music.json"):
+        music = JSON.parse_string(FileAccess.get_file_as_string("res://music.json"))
     for key in ids:
         var doc := GLTFDocument.new()
         var state := GLTFState.new()
@@ -23,20 +26,34 @@ func _initialize():
         material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
         mesh.surface_set_material(0,material)
         # Project the foremost voxel of each column for items without an inventory icon.
-        var image := Image.create_empty(int(sizes[key][0]), int(sizes[key][1]), false, Image.FORMAT_RGBA8)
-        var depths := {}
-        for cell in voxels[key]:
-            var pixel := Vector2i(int(cell[0]), image.get_height()-1-int(cell[2]))
-            if not depths.has(pixel) or cell[1] < depths[pixel]:
-                image.set_pixelv(pixel,Color.from_string(cell[3],Color.MAGENTA))
-                depths[pixel]=cell[1]
-        image.resize(image.get_width()*2,image.get_height()*2,Image.INTERPOLATE_NEAREST)
-        if FileAccess.file_exists("res://furniture.flag"):
+        var image: Image
+        if FileAccess.file_exists("res://icon_%s.png" % key):
             image = Image.load_from_file("res://icon_%s.png" % key)
             if image == null:
                 quit(1)
                 return
+        else:
+            image = Image.create_empty(int(sizes[key][0]), int(sizes[key][1]), false, Image.FORMAT_RGBA8)
+            var depths := {}
+            for cell in voxels[key]:
+                var pixel := Vector2i(int(cell[0]), image.get_height()-1-int(cell[2]))
+                if not depths.has(pixel) or cell[1] < depths[pixel]:
+                    image.set_pixelv(pixel,Color.from_string(cell[3],Color.MAGENTA))
+                    depths[pixel]=cell[1]
+            image.resize(image.get_width()*2,image.get_height()*2,Image.INTERPOLATE_NEAREST)
         mesh.set_meta("inventory_icon",ImageTexture.create_from_image(image))
+        if music.has(key):
+            var playing := GLTFState.new()
+            if doc.append_from_file("res://playing/%s.glb" % key, playing) != OK:
+                quit(1)
+                return
+            var other := doc.generate_scene(playing)
+            var opened: ArrayMesh = other.get_child(0).mesh
+            assert(opened.get_surface_count() == 1 and opened.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR)
+            opened.surface_set_material(0, material)
+            mesh.set_meta("playing_mesh", opened)
+            mesh.set_meta("music_cue", int(music[key]))
+            other.free()
         mesh.resource_name=ids[key]
         err=ResourceSaver.save(mesh,"res://packed/%s.res" % ids[key],ResourceSaver.FLAG_COMPRESS)
         scene.free()

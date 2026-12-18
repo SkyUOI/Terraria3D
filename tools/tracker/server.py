@@ -281,9 +281,7 @@ def _camel_to_snake(name: str) -> str:
     return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", s1).lower()
 
 
-def _resolve_npc_glb(
-    repo_root: Path, npc: dict[str, Any]
-) -> tuple[str, Path | None]:
+def _resolve_npc_glb(repo_root: Path, npc: dict[str, Any]) -> tuple[str, Path | None]:
     """Locate a browser-previewable .glb for an NPC or Boss."""
     internal = str(npc.get("internal_name") or "").strip()
     npc_id = int(npc["id"])
@@ -1009,7 +1007,9 @@ class TrackerRequestHandler(BaseHTTPRequestHandler):
         if method == "GET" and path == "/api/assets/brand-logo":
             logo_path = repo / "Terraria.png"
             if logo_path.is_file():
-                self._send_bytes(logo_path.read_bytes(), "image/png", cache_max_age=86400)
+                self._send_bytes(
+                    logo_path.read_bytes(), "image/png", cache_max_age=86400
+                )
                 return
             self._send_json({"error": "Logo not found"}, status=404)
             return

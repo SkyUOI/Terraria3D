@@ -424,7 +424,7 @@ def build_chest(key, item_number, base, dark, light, trim):
 
 def main():
     # Optional filter after `--`: only rebuild the named variants (keeps existing chests untouched).
-    keys = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    keys = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     for key, (item_number, base, dark, light, trim) in VARIANTS.items():
         if keys and key not in keys:
             continue

@@ -39,6 +39,8 @@ public partial class WiringSystem : Node3D
     private readonly List<MeshInstance3D> _wireVisuals = new();
 
     public Main? MainScene { get; set; }
+    private readonly StatueMechanisms _statues = new();
+    public override void _PhysicsProcess(double delta) => _statues.Advance(delta);
     public int TriggeredCount { get; private set; }
     public int WireCount => _wires.Count;
     public IEnumerable<Vector3I> WirePositions => _wires;
@@ -165,12 +167,19 @@ public partial class WiringSystem : Node3D
 
         // One toggle per furniture object even if the same circuit crosses several tiles.
         if (MainScene != null)
-            foreach (var node in GetTree().GetNodesInGroup("placed_lights"))
-                if (node is PlacedHouseItem light && light.GetParent() == MainScene && light.TouchesWire(visited))
+            foreach (var node in GetTree().GetNodesInGroup("switchable_furniture"))
+                if (node is PlacedHouseItem fixture && !fixture.IsQueuedForDeletion() &&
+                    fixture.GetParent() == MainScene && fixture.TouchesWire(visited))
                 {
-                    light.ToggleLight();
+                    fixture.ToggleFixture();
                     activated++;
                 }
+
+        if (MainScene != null && MainScene.Network?.IsClient != true)
+            foreach (var node in GetTree().GetNodesInGroup("wired_statues"))
+                if (node is PlacedHouseItem statue && statue.GetParent() == MainScene &&
+                    !statue.IsQueuedForDeletion() && statue.TouchesWire(visited) && _statues.Trigger(MainScene, statue))
+                    activated++;
 
         // Teleporter link: teleport player to the other reached Teleporter pad!
         if (reachedTeleporters.Count >= 1 && MainScene?.Player != null)

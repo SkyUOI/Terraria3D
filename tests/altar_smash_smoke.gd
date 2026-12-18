@@ -242,4 +242,6 @@ func finish() -> void:
 	if current_scene != null:
 		current_scene.queue_free()
 	await create_timer(0.2).timeout
+	preload("res://tests/gdunit/WorldCleanup.cs").new().Drain()
+	await process_frame
 	quit(1 if failed else 0)

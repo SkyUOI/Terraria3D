@@ -3,10 +3,16 @@
 import math
 import re
 
-from mechanical import IMG, ROOT, SRC, audit, export_models, inventory, sample
 from PIL import Image, ImageDraw, ImageFont
-from review import review
-from topology import bridge
+
+if __package__:
+    from .mechanical import IMG, ROOT, SRC, audit, export_models, inventory, sample
+    from .review import review
+    from .topology import bridge
+else:
+    from mechanical import IMG, ROOT, SRC, audit, export_models, inventory, sample
+    from review import review
+    from topology import bridge
 
 OUT = ROOT / ".godot/materials-study"
 EXTRAS = {

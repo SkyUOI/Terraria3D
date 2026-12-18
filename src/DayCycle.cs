@@ -30,8 +30,15 @@ public partial class DayCycle : Node
     private ProceduralSkyMaterial _sky;
     private AudioStreamPlayer _day, _night;
     private bool _audioEnabled;
+    private AudioStreamPlayer? _box, _outgoingBox;
+    private float _silenceTicks;
+    private float _dayFade, _nightFade, _boxFade, _outgoingFade;
+    private int _outgoingCue;
+    public int ActiveBoxCue { get; private set; } = -1;
+    public float MusicGain => 1f - Mathf.Pow(_silenceTicks / 240f, 2);
 
-    /// <summary>0 = day track, 1 = night track (tracks selection even in headless runs).</summary>
+
+    /// <summary>0 = day, 1 = night. Other tracks use the vanilla music cue.</summary>
     public int ActiveMusicIndex { get; private set; }
 
     // External atmosphere overrides driven by WorldEventManager & depth layer
@@ -68,6 +75,8 @@ public partial class DayCycle : Node
     {
         StopTrack(_day);
         StopTrack(_night);
+        StopTrack(_box);
+        StopTrack(_outgoingBox);
         base._ExitTree();
     }
 
@@ -125,24 +134,103 @@ public partial class DayCycle : Node
         UpdateBiome((float)delta);
         UpdateSky();
         bool playNightTrack = IsNight || BossActive || CurrentDepth >= DepthLayer.Underground;
-        ActiveMusicIndex = playNightTrack ? 1 : 0;
-        Fade(_day, !playNightTrack, (float)delta);
-        Fade(_night, playNightTrack, (float)delta);
+        UpdateMusic(playNightTrack, (float)delta);
     }
 
-    private void Fade(AudioStreamPlayer player, bool active, float delta)
+    // Main.GetAreaToLight and SceneMetrics.ScanOnScreenTiles. Extend the horizontal
+    // screen radius around the player in X/Z so turning the camera keeps the song.
+    // Vanilla scans left to right, top to bottom. Z breaks ties at the same X/Y.
+    private (int cue, bool silence) ScanMusicBoxes()
+    {
+        if (GetParent() is not Main { Player: { } listener } main ||
+            !GetTree().HasGroup("playing_music_boxes")) return (-1, false);
+        var size = _audioEnabled ? GetViewport().GetVisibleRect().Size : (Vector2)GameSettings.Resolution;
+        var range = (size / (2 * 16)).Floor() + Vector2.One;
+        var origin = listener.GlobalPosition / Constants.BlockSize;
+        bool silence = false;
+        int cue = -1;
+        Vector3I last = default;
+        foreach (var node in GetTree().GetNodesInGroup("playing_music_boxes"))
+        {
+            if (node is not PlacedHouseItem box || box.GetParent() != main || box.IsQueuedForDeletion()) continue;
+            var p = box.VoxelPos;
+            var offset = (Vector3)p - origin;
+            if (new Vector2(offset.X, offset.Z).LengthSquared() > range.X * range.X ||
+                offset.Y > range.Y || offset.Y + 1 < -range.Y) continue;
+            if (box.MusicCue == 0) silence = true;
+            else if (cue < 0 || p.X > last.X || (p.X == last.X &&
+                (p.Y < last.Y || (p.Y == last.Y && p.Z > last.Z))))
+            {
+                last = p;
+                cue = box.MusicCue;
+            }
+        }
+        return (cue, silence);
+    }
+
+    private static void ApplyEquipped(items.ItemStack[] slots, ref int cue, ref bool silence)
+    {
+        foreach (var item in slots)
+        {
+            if (item == null || item.IsEmpty) continue;
+            int equipped = PlacedHouseItem.AccessoryCue(item.ItemId!);
+            if (equipped == 0) silence = true;
+            if (equipped > 0) cue = equipped;
+        }
+    }
+
+    private void UpdateMusic(bool night, float delta)
+    {
+        var (cue, silence) = ScanMusicBoxes();
+        // SceneMetrics applies the local player's equipment after the world scan.
+        if (GetParent() is Main { Player: { } player })
+        {
+            ApplyEquipped(player.Equipment.Accessories, ref cue, ref silence);
+            ApplyEquipped(player.Equipment.VanityAccessories, ref cue, ref silence);
+        }
+        // Main._musicSilencerCounter is independent of the selected song.
+        _silenceTicks = Mathf.Clamp(_silenceTicks + (silence ? 60 : -60) * delta, 0, 240);
+        if (cue != ActiveBoxCue)
+        {
+            ReleaseOutgoing();
+            _outgoingBox = _box;
+            _outgoingFade = _boxFade;
+            _outgoingCue = ActiveBoxCue;
+            _boxFade = 0;
+            _box = cue > 0 && cue is not (1 or 3) ? Track($"Music_{cue}") : null;
+            ActiveBoxCue = cue;
+        }
+        int track = cue < 0 ? (night ? 3 : 1) : cue;
+        ActiveMusicIndex = track == 1 ? 0 : track == 3 ? 1 : track;
+        float current = track == 1 ? _dayFade : track == 3 ? _nightFade : _boxFade;
+        // Account for calls that advance several ticks at once.
+        float fadeOutTime = Mathf.Max(0, delta - Mathf.Max(0, 0.25f - current) / (60 * 0.005f));
+        Fade(_day, ref _dayFade, 1, track, fadeOutTime, delta);
+        Fade(_night, ref _nightFade, 3, track, fadeOutTime, delta);
+        Fade(_box, ref _boxFade, cue, track, fadeOutTime, delta);
+        Fade(_outgoingBox, ref _outgoingFade, _outgoingCue, track, fadeOutTime, delta);
+        if (_outgoingBox != null && !_outgoingBox.Playing) ReleaseOutgoing();
+    }
+
+    private void ReleaseOutgoing()
+    {
+        if (_outgoingBox == null) return;
+        StopTrack(_outgoingBox);
+        _outgoingBox.QueueFree();
+        _outgoingBox = null;
+    }
+
+    // LegacyAudioSystem.UpdateCommonTrack and Main's per-cue volume corrections.
+    private void Fade(AudioStreamPlayer? player, ref float fade, int cue, int track, float fadeOutTime, float delta)
     {
         if (player == null) return;
-        if (!_audioEnabled)
-        {
-            // Headless runs keep the selected track state without starting audio
-            // playbacks that can race engine shutdown.
-            player.VolumeLinear = active ? 0.45f : 0f;
-            return;
-        }
-        if (active && !player.Playing) player.Play();
-        player.VolumeLinear = Mathf.MoveToward(player.VolumeLinear, active ? 0.45f : 0, delta * 0.3f);
-        if (!active && player.VolumeLinear < 0.0001f) player.Stop();
+        if (MusicGain <= 0) fade = 0;
+        else fade = Mathf.MoveToward(fade, cue == track ? 1 : 0, (cue == track ? delta : fadeOutTime) * 60 * 0.005f);
+        float correction = cue switch { >= 62 and <= 88 => 0.9f, 52 => 1.15f, _ => 1f };
+        player.VolumeLinear = 0.45f * MusicGain * fade * correction;
+        if (!_audioEnabled) return;
+        if (fade > 0 && !player.Playing) player.Play();
+        if (fade <= 0 && player.Playing) player.Stop();
     }
 
     private void UpdateSky()

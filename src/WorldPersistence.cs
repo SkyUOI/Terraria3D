@@ -307,6 +307,7 @@ public sealed class WorldPersistence
                     main.AddChild(furn);
                     if (f.IsOpen) furn.ToggleDoor();
                     if (f.LightOff) furn.SetLight(false);
+                    if (f.MusicPlaying) furn.SetMusicPlaying(true);
                 }
             }
 
@@ -564,6 +565,7 @@ public sealed class WorldPersistence
                     Vz = f.VoxelPos.Z,
                     IsOpen = f.IsOpen,
                     LightOff = f.LightOff,
+                    MusicPlaying = f.MusicPlaying,
                 });
             }
 
@@ -749,6 +751,7 @@ public sealed class WorldPersistence
         public int Vz { get; set; }
         public bool IsOpen { get; set; }
         public bool LightOff { get; set; }
+        public bool MusicPlaying { get; set; }
     }
 
     private sealed class WallDto

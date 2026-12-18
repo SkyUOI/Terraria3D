@@ -3,6 +3,7 @@ import math
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -161,6 +162,19 @@ def render(ids, images, stage, builder=sculpt, repair=False):
     export_models(folder, ids, images, vox)
 
 
+def preview_command(size):
+    command = ["godot", "--path", ".", "--script", "preview.gd", "--resolution", size]
+    if sys.platform.startswith("linux"):
+        return [
+            sys.executable,
+            str(ROOT / "scripts/godot_offscreen.py"),
+            "--timeout",
+            "40",
+            *command,
+        ]
+    return [*command, "--audio-driver", "Dummy"]
+
+
 def export_models(folder, ids, images, vox, preview="preview.gd.txt"):
     (folder / "voxels.json").write_text(json.dumps(vox))
     (folder / "sizes.json").write_text(
@@ -192,22 +206,12 @@ def export_models(folder, ids, images, vox, preview="preview.gd.txt"):
             tempfile.TemporaryDirectory() as tmp,
         ):
             subprocess.run(
-                [
-                    "godot",
-                    "--path",
-                    ".",
-                    "--script",
-                    "preview.gd",
-                    "--resolution",
-                    size,
-                    "--audio-driver",
-                    "Dummy",
-                ],
+                preview_command(size),
                 cwd=folder,
                 stdout=f,
                 stderr=subprocess.STDOUT,
                 env=dict(os.environ, XDG_DATA_HOME=tmp),
-                timeout=40,
+                timeout=75,  # Allow the supervisor to stop the isolated display.
                 check=True,
             )
 

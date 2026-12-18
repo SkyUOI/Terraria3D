@@ -1015,7 +1015,16 @@ def run_gdunit_tests(
 
     if run_python:
         run(
-            [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"],
+            [
+                sys.executable,
+                "-m",
+                "unittest",
+                "discover",
+                "-s",
+                "tests",
+                "-p",
+                "test_*.py",
+            ],
             cwd=PROJECT_ROOT,
         )
 
@@ -1034,9 +1043,19 @@ def run_gdunit_tests(
     )
 
     with tempfile.TemporaryDirectory(prefix="terraria3d_gdunit_") as tmp:
-        env, _ = build_isolated_user_env(
-            Path(tmp), platform.scons_platform, editor_bin
-        )
+        env, _ = build_isolated_user_env(Path(tmp), platform.scons_platform, editor_bin)
+        if not headless and sys.platform.startswith("linux"):
+            cmd = [
+                sys.executable,
+                str(PROJECT_ROOT / "scripts/godot_offscreen.py"),
+                "--gdunit",
+                "--timeout",
+                str(timeout),
+                "--data-home",
+                tmp,
+                *cmd,
+            ]
+            timeout += 35  # Allow virtual display startup and teardown.
         print(f"  Running gdUnit4 ({', '.join(paths)}) ...")
         try:
             proc = subprocess.run(
@@ -1198,7 +1217,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--headed",
         action="store_true",
         default=False,
-        help="Run gdUnit4 with a real window instead of --headless",
+        help="Render gdUnit4 with a window (isolated Xvfb + Openbox on Linux)",
     )
     parser.add_argument(
         "--no-build",

@@ -3,8 +3,12 @@
 import math
 import time
 
-from mechanical import IMG, ROOT, audit, export_models, inventory, model, sample
 from PIL import Image, ImageDraw, ImageFont
+
+if __package__:
+    from .mechanical import IMG, ROOT, audit, export_models, inventory, model, sample
+else:
+    from mechanical import IMG, ROOT, audit, export_models, inventory, model, sample
 
 OUT = ROOT / ".godot/simple-items"
 

@@ -382,16 +382,28 @@ class EngineManagerTest(unittest.TestCase):
         fake_bin.write_text("")
 
         for plat, env_key, expected_rel in (
-            ("linuxbsd", "XDG_DATA_HOME", Path("godot/app_userdata/Terraria3D/Worlds/Test.wld")),
-            ("windows", "APPDATA", Path("Godot/app_userdata/Terraria3D/Worlds/Test.wld")),
+            (
+                "linuxbsd",
+                "XDG_DATA_HOME",
+                Path("godot/app_userdata/Terraria3D/Worlds/Test.wld"),
+            ),
+            (
+                "windows",
+                "APPDATA",
+                Path("Godot/app_userdata/Terraria3D/Worlds/Test.wld"),
+            ),
             (
                 "macos",
                 "HOME",
-                Path("Library/Application Support/Godot/app_userdata/Terraria3D/Worlds/Test.wld"),
+                Path(
+                    "Library/Application Support/Godot/app_userdata/Terraria3D/Worlds/Test.wld"
+                ),
             ),
         ):
             tmp = self.root / f"iso_{plat}"
-            env, userdata = manager.build_isolated_user_env(tmp, plat, fake_bin, base_env={})
+            env, userdata = manager.build_isolated_user_env(
+                tmp, plat, fake_bin, base_env={}
+            )
             self.assertEqual(env[env_key], str(tmp))
             self.assertEqual(env["GODOT_BIN"], str(fake_bin.resolve()))
             self.assertTrue((tmp / expected_rel).exists())
@@ -423,5 +435,10 @@ class EngineManagerTest(unittest.TestCase):
 
     def test_native_shutdown_after_passing_summary(self):
         self.assertEqual(manager.gdunit_exit_code(0, "Exit code: 0"), 0)
-        self.assertEqual(manager.gdunit_exit_code(0, "Exit code: 0\nhandle_crash: Program crashed with signal 4"), 1)
+        self.assertEqual(
+            manager.gdunit_exit_code(
+                0, "Exit code: 0\nhandle_crash: Program crashed with signal 4"
+            ),
+            1,
+        )
         self.assertEqual(manager.gdunit_exit_code(2, ""), 2)

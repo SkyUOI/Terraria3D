@@ -21,3 +21,4 @@ lod = "lod"
 
 [default.extend-identifiers]
 PNGs = "PNGs"
+SantaClaus = "SantaClaus"

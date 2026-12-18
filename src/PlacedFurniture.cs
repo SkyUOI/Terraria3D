@@ -575,16 +575,35 @@ public partial class PlacedHouseItem : Node3D
     private const string ModelDirectory = "res://src/furniture/placed/";
     private static readonly HashSet<string> Models = new(StringComparer.Ordinal);
 
+    private static readonly Dictionary<string, int> EquippedCues = new(StringComparer.Ordinal);
+
+    internal static bool IsMusicBox(string? id) =>
+        id != null && id.StartsWith("MusicBox", StringComparison.Ordinal) && HasModel(id);
+
+    internal static int AccessoryCue(string id)
+    {
+        if (!IsMusicBox(id)) return -1;
+        if (!EquippedCues.TryGetValue(id, out int cue))
+        {
+            cue = MeshFor(id)!.GetMeta("music_cue").AsInt32();
+            EquippedCues.Add(id, cue);
+        }
+        return cue;
+    }
+
     internal static void RegisterModels(content.TerrariaMod mod)
     {
         Models.Clear();
+        EquippedCues.Clear();
         foreach (string file in ResourceLoader.ListDirectory(ModelDirectory))
         {
             if (!file.EndsWith(".res", StringComparison.Ordinal)) continue;
             string id = file[..^4];
             Models.Add(id);
             if (!mod.Registry.ItemsMutable.ContainsKey(id))
-                mod.AddItem(id, new ItemType(id, ItemCategory.Block, 9999)); // Item.CommonMaxStack
+                mod.AddItem(id, IsMusicBox(id)
+                    ? new ItemType(id, ItemCategory.Accessory, 1)
+                    : new ItemType(id, ItemCategory.Block, 9999)); // Item.CommonMaxStack
         }
     }
 
@@ -603,12 +622,15 @@ public partial class PlacedHouseItem : Node3D
 
     public bool IsGoldenFurniture => FurnitureId.StartsWith("Golden", StringComparison.Ordinal);
     public static bool IsDoorFurniture(string id) => id is "WoodenDoor" or "GoldenDoor";
+    private static bool IsWorkbench(string id) => id.EndsWith("Workbench", StringComparison.OrdinalIgnoreCase);
+    private static bool IsSideSeat(string id) => id.EndsWith("Chair", StringComparison.Ordinal) ||
+        id.StartsWith("Toilet", StringComparison.Ordinal) || id.EndsWith("Toilet", StringComparison.Ordinal);
     public static bool IsTableSurfaceFurniture(string id) => id is "WoodenTable" or "GoldenTable" or "GoldenWorkbench" ||
-        (HasModel(id) && (id.EndsWith("Table", StringComparison.Ordinal) || id.EndsWith("Bookcase", StringComparison.Ordinal) ||
+        (HasModel(id) && (IsWorkbench(id) || id.EndsWith("Table", StringComparison.Ordinal) || id.EndsWith("Bookcase", StringComparison.Ordinal) ||
             id.EndsWith("Piano", StringComparison.Ordinal) || id.EndsWith("Dresser", StringComparison.Ordinal) ||
             id.EndsWith("Bathtub", StringComparison.Ordinal)));
     public static bool IsChairFurniture(string id) => id is "WoodenChair" or "GoldenChair" ||
-        (HasModel(id) && (id.EndsWith("Chair", StringComparison.Ordinal) || id.EndsWith("Bed", StringComparison.Ordinal) ||
+        (HasModel(id) && (IsSideSeat(id) || id.EndsWith("Bed", StringComparison.Ordinal) ||
             id.EndsWith("Sofa", StringComparison.Ordinal) || id == "Bench"));
 
     // RoomNeeds.CountsAsTorch tests the tile type, independent of the switch frame.
@@ -624,6 +646,25 @@ public partial class PlacedHouseItem : Node3D
     private Vector2I _tiles = Vector2I.One;
     private bool Hanging => FurnitureId.EndsWith("Chandelier", StringComparison.Ordinal) ||
         FurnitureId.EndsWith("Lantern", StringComparison.Ordinal);
+    private ArrayMesh? _closedBox;
+    public int MusicCue { get; private set; } = -1;
+    public bool MusicPlaying { get; private set; }
+
+    public void SetMusicPlaying(bool playing)
+    {
+        if (_closedBox == null || _fixture == null || MusicPlaying == playing) return;
+        MusicPlaying = playing;
+        _fixture.Mesh = playing ? _closedBox.GetMeta("playing_mesh").As<ArrayMesh>() : _closedBox;
+        if (playing) AddToGroup("playing_music_boxes");
+        else RemoveFromGroup("playing_music_boxes");
+    }
+
+    public void ToggleFixture()
+    {
+        if (MusicCue >= 0) SetMusicPlaying(!MusicPlaying);
+        else ToggleLight();
+    }
+
     public bool LightOff { get; private set; }
 
     public void SetLight(bool on)
@@ -640,7 +681,6 @@ public partial class PlacedHouseItem : Node3D
     // The placement cell is the bottom center, or the ceiling cell for suspended lights.
     internal bool TouchesWire(HashSet<Vector3I> cells)
     {
-        if (_glow == null) return false;
         for (int x = 0; x < _tiles.X; x++)
             for (int y = 0; y < _tiles.Y; y++)
             {
@@ -665,22 +705,36 @@ public partial class PlacedHouseItem : Node3D
     {
         base._Ready();
         AddToGroup("placed_furniture");
+        if (IsWorkbench(FurnitureId)) AddToGroup("placed_workbench");
         SetProcess(FurnitureId == "ObsidianChandelier");
 
         bool wooden = FurnitureId is "WoodenTable" or "WoodenChair" or "WoodenDoor" or "WoodPlatform";
         var scene = wooden ? GD.Load<PackedScene>($"res://src/furniture/{ModelKey}.glb") : null;
         if (MeshFor(FurnitureId) is { } mesh)
         {
-            // Eight logical pixels per tile. Chairs are authored in left profile.
+            // Eight logical pixels per tile. Chairs and toilets are authored in left profile.
             var visual = new MeshInstance3D
             {
                 Name = "FurnitureModel",
                 Mesh = mesh,
                 Scale = Vector3.One * (Constants.BlockSize / 8f),
-                Rotation = FurnitureId.EndsWith("Chair", StringComparison.Ordinal)
+                Rotation = IsSideSeat(FurnitureId)
                     ? Vector3.Up * (Mathf.Pi / 2f) : Vector3.Zero,
             };
             AddChild(visual);
+            if (world.StatueMechanisms.IsWired(FurnitureId))
+            {
+                _tiles = new Vector2I(2, 3);
+                AddToGroup("wired_statues");
+            }
+            if (mesh.HasMeta("music_cue"))
+            {
+                _closedBox = mesh;
+                _fixture = visual;
+                _tiles = new Vector2I(2, 2);
+                MusicCue = mesh.GetMeta("music_cue").AsInt32();
+                AddToGroup("switchable_furniture");
+            }
             if (mesh.HasMeta("off_mesh"))
             {
                 _fixture = visual;
@@ -713,6 +767,7 @@ public partial class PlacedHouseItem : Node3D
         if (IsLightSourceFurniture(FurnitureId))
         {
             AddToGroup("placed_lights");
+            AddToGroup("switchable_furniture");
             _glow = new OmniLight3D
             {
                 Name = IsGoldenFurniture ? "GoldenFurnitureGlow" : "FurnitureGlow",

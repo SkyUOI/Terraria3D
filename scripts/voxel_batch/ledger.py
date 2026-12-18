@@ -3,11 +3,15 @@
 import csv
 import json
 import re
-from collections import Counter
 
-from materials import candidates
-from mechanical import IMG, ROOT, SRC, inventory
-from simple_items import family
+if __package__:
+    from .materials import candidates
+    from .mechanical import IMG, ROOT, SRC, inventory
+    from .simple_items import family
+else:
+    from materials import candidates
+    from mechanical import IMG, ROOT, SRC, inventory
+    from simple_items import family
 
 LABELS = {
     "ore": "矿石",
@@ -142,6 +146,11 @@ def experiments():
         "interiors-study",
         "lights-study",
         "fixtures-study",
+        "workshop-study",
+        "statues-study",
+        "monuments-study",
+        "musicboxes-study",
+        "relics-study",
     ]:
         d = ROOT / ".godot" / group
         if (d / "index.csv").exists():
@@ -152,10 +161,23 @@ def experiments():
         report = d / ("report.csv" if group == "voxel-batch" else "checks.csv")
         if not report.exists():
             continue
+        playing = None
+        if group == "musicboxes-study":
+            other = d / "playing" / "checks.csv"
+            if not other.exists():
+                continue
+            playing = {
+                int(r["id"])
+                for r in csv.DictReader(other.read_text().splitlines())
+                if r["status"] == "visual_review"
+                and valid(other.parent / (r["id"] + ".glb"))
+            }
         for r in csv.DictReader(report.read_text().splitlines()):
             if r.get("stage", "1") != "1" or r["status"] != "visual_review":
                 continue
             k = int(r["id"])
+            if playing is not None and k not in playing:
+                continue
             path = (d / "round1" if group == "voxel-batch" else d) / f"{k}.glb"
             if valid(path):
                 models[k] = (
@@ -208,7 +230,32 @@ def records():
             )
         elif glb.startswith(".godot/fixtures-study/"):
             c = "家具"
-            note = "第七批落地钟和水槽，待目检"
+            note = (
+                "静态放置模型" if status == "放置模型" else "第七批落地钟和水槽，待目检"
+            )
+        elif glb.startswith(".godot/workshop-study/"):
+            c = "家具"
+            note = "放置模型" if status == "放置模型" else "第八批工作台与马桶，待目检"
+        elif glb.startswith(".godot/statues-study/"):
+            c = "家具"
+            note = "放置模型" if status == "放置模型" else "第九批雕像与花瓶，待目检"
+        elif glb.startswith(".godot/monuments-study/"):
+            c = "家具"
+            note = (
+                "放置模型"
+                if status == "放置模型"
+                else "第十批字母数字与生物雕像，待目检"
+            )
+        elif glb.startswith(".godot/relics-study/"):
+            c = "家具"
+            note = "第十二批大师圣物，独立悬浮动画和底座，待目检"
+        elif glb.startswith(".godot/musicboxes-study/"):
+            c = "家具"
+            note = (
+                "双状态、播放、饰品、右键与电路开关"
+                if status == "放置模型"
+                else "第十一批音乐盒，关闭与播放双状态，待目检"
+            )
         elif status != "放置模型" and glb.startswith(".godot/interiors-study/"):
             c = "家具"
             note = "第五批放置家具样品，待目检"
@@ -240,39 +287,10 @@ def records():
         yield [k, title, name, c, status, path, glb, tri, shape, note]
 
 
-def main():
-    rows = list(records())
-    header = [
-        "物品ID",
-        "中文名",
-        "内部名",
-        "初筛类别",
-        "登记状态",
-        "项目模型或实现",
-        "实验模型",
-        "实验三角面",
-        "同形代表ID",
-        "备注",
-    ]
-    out_csv = ROOT / ".godot" / "tracker" / "ITEM_MODELS.csv"
-    out_csv.parent.mkdir(parents=True, exist_ok=True)
-    with out_csv.open("w", encoding="utf-8-sig", newline="") as f:
-        writer = csv.writer(f, lineterminator="\n")
-        writer.writerows([header, *rows])
-    print(len(rows), Counter(r[4] for r in rows))
-    print("experimental", sum(bool(r[6]) for r in rows))
-    print("csv", out_csv.relative_to(ROOT))
-    try:
-        from tools.tracker.db import TrackerDB
-        from tools.tracker.scanner import sync_repository_to_db
-        from tools.tracker.server import default_db_path
-
-        db = TrackerDB(default_db_path(ROOT))
-        res = sync_repository_to_db(ROOT, db, actor="voxel_batch.ledger")
-        print("tracker_synced", res["total"], "items")
-    except Exception as exc:  # noqa: BLE001
-        print("tracker_sync_skipped", exc)
-
-
 if __name__ == "__main__":
-    main()
+    import subprocess
+    import sys
+
+    subprocess.run(
+        [sys.executable, "-m", "tools.tracker.cli", "sync"], cwd=ROOT, check=True
+    )

@@ -1438,7 +1438,8 @@ public partial class MultiplayerManager : Node
         if (IsHosting || string.IsNullOrEmpty(itemId) || amount <= 0) return;
         var inventory = MainScene?.Player?.Inventory;
         if (inventory == null) return;
-        inventory.AddItem(itemId, amount, prefixId);
+        if (!DroppedItem.ConsumeRestoration(MainScene!.Player, itemId))
+            inventory.AddItem(itemId, amount, prefixId);
         PickupReceivedCount++;
         LastPickupItemId = itemId;
         GD.Print($"[Multiplayer] Received pickup {amount}x {itemId}");

@@ -107,6 +107,16 @@ public partial class DroppedItem : RigidBody3D
             main.Network?.NotifyDropRemoved(this);
     }
 
+    // Player.PickupItem: instant restorative pickups never occupy an inventory slot.
+    internal static bool ConsumeRestoration(Player player, string id)
+    {
+        if (id == "Heart") player.Health = Mathf.Min(player.EffectiveMaxHealth, player.Health + 20);
+        else if (id == "Star") player.Mana = Mathf.Min(player.EffectiveMaxMana, player.Mana + 100);
+        else return false;
+        audio.SoundManager.PlayGrab();
+        return true;
+    }
+
     private void TryPickup()
     {
         if (Target == null || string.IsNullOrEmpty(ItemId)) return;
@@ -117,7 +127,7 @@ public partial class DroppedItem : RigidBody3D
             return;
         }
 
-        int leftover = Target.Inventory.AddItem(ItemId, Amount);
+        int leftover = ConsumeRestoration(Target, ItemId) ? 0 : Target.Inventory.AddItem(ItemId, Amount);
         if (leftover <= 0)
         {
             NotifyNetworkRemoved();

@@ -85,7 +85,7 @@ func test_golden_furniture_placement_golden_chest_and_door() -> void:
 			continue
 		var node = nodes_by_id[str(item_id)]
 		assert_bool(bool(node.IsGoldenFurniture)).is_true()
-		if item_id in ["GoldenPiano","GoldenDresser","GoldenSofa","GoldenCandle","GoldenCandelabra","GoldenLamp"]:
+		if item_id in ["GoldenPiano","GoldenDresser","GoldenSofa","GoldenCandle","GoldenCandelabra","GoldenLamp","GoldenClock","GoldenSink","GoldenWorkbench"]:
 			var model = node.get_node_or_null("FurnitureModel")
 			assert_object(model).is_not_null()
 			assert_str(model.mesh.resource_name).is_equal(item_id)

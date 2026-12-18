@@ -108,14 +108,26 @@ python specified_godot.py test --no-python --no-build --test-path tests/gdunit/t
 # Run multiple specific suites
 python specified_godot.py test --test-path tests/ChunkTest.cs --test-path tests/gdunit/test_i18n.gd
 
-# Run with a real window instead of --headless (useful for UI/input debugging)
+# Render gdUnit4 in a private virtual desktop on Linux
 python specified_godot.py test --headed --test-path tests/gdunit/test_i18n.gd
 
 # Stop on the first failure
 python specified_godot.py test --fail-fast
 ```
 
-For any UI, rendering, shader, terrain, or 3D model change, also capture and inspect rendered screenshots (e.g., `bash .godot/continuation/capture-game.sh <out_dir> <test_script> <WxH>`) across reference, widescreen (`1536×900` / `1280×720`), and narrow (`1024×768`) viewports, and attach before/after screenshots to your PR.
+### Linux rendered automation
+
+Install the virtual desktop dependencies on Arch with `sudo pacman -S xorg-server-xvfb openbox xorg-xauth xorg-xprop xdotool`. Use headless mode for checks that do not need graphics. For screenshots run the following from the project root.
+
+```bash
+bash scripts/capture-game.sh monuments tests/placed_monuments.gd 1536x900
+```
+
+Find PNGs and `capture.log` in `.godot/continuation/monuments/`. Give concurrent captures distinct output names. Each run starts its own authenticated Xvfb and Openbox, uses temporary Godot data and dummy audio, and shuts down on exit. Check the log for the private display number and GPU renderer. Linux headed tests and voxel previews use the same launcher automatically.
+
+For other rendered automation, prefix the engine command with `python scripts/godot_offscreen.py --timeout 70`. Resolve startup failures before retrying. Never fall back to a visible or minimized desktop window. Keep `python specified_godot.py run` for interactive editor sessions.
+
+For any UI, rendering, shader, terrain, or 3D model change, also capture and inspect rendered screenshots (e.g., `bash scripts/capture-game.sh <out_dir> <test_script> <WxH>`) across reference, widescreen (`1536×900` / `1280×720`), and narrow (`1024×768`) viewports, and attach before/after screenshots to your PR.
 
 ### Pull Request Checklist
 - [ ] References vanilla 1.4.8.5 behavior from `vanilla-source/` (or explicitly notes temporary approximations)

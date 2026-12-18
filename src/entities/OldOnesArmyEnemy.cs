@@ -503,9 +503,14 @@ public partial class OldOnesArmyEnemy : Entity
 
     private int ProjectileDamage() => NpcId switch
     {
-        555 => 20, 556 => 30, 557 => 40,
-        561 => 15, 562 => 30, 563 => 45,
-        570 => 35, 571 => 60,
+        555 => 20,
+        556 => 30,
+        557 => 40,
+        561 => 15,
+        562 => 30,
+        563 => 45,
+        570 => 35,
+        571 => 60,
         578 => 50,
         _ => Mathf.Max(1, Data.Damage / 2),
     };

@@ -579,7 +579,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 TryMineOrChop(isAxe);
             }
         }
-        else if (type.Category == ItemCategory.Block)
+        else if (type.Category == ItemCategory.Block || PlacedHouseItem.IsMusicBox(selected.ItemId))
         {
             TryPlaceBlock();
         }
@@ -1540,6 +1540,15 @@ public partial class Player : CharacterBody3D, IDamageable
                 result.Add(st.StationId);
             }
         }
+        // Tile 18 styles share the vanilla WorkBench recipe adjacency.
+        foreach (var node in tree.GetNodesInGroup("placed_workbench"))
+        {
+            if (node is PlacedHouseItem bench && bench.GlobalPosition.DistanceTo(GlobalPosition) <= maxDistance)
+            {
+                result.Add("WorkBench");
+                break;
+            }
+        }
         return result;
     }
 
@@ -2100,16 +2109,16 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_camera3D == null || _main == null) return false;
         (string ammoKind, float weaponSaveChance, float speed, string sprite, int frames,
             float pixel, float fps, float explosionRadius, Color color, int critBonus, float knockback, float life) = itemId switch
-        {
-            "SDMG" => ("bullet", 2f / 3f, 34f, "", 1, 0.03f, 12f, 0f,
-                new Color(1.0f, 0.86f, 0.35f), 10, 2.5f, 2.0f),
-            "Celeb2" => ("rocket", 0.5f, 22f, "Projectile_714", 7, 0.03f, 14f, 2.8f,
-                new Color(1.0f, 0.58f, 0.22f), 0, 6.0f, 4.0f),
-            // Vanilla Pew-matic Horn: useAmmo Bullet, shoot 968, shootSpeed 14, knockBack 1.
-            "PewMaticHorn" => ("bullet", 0f, 26.25f, "Projectile_968", 24, 0.03125f, 30f, 0f,
-                new Color(0.95f, 0.86f, 0.55f), 0, 1.0f, 1.6f),
-            _ => ("", 0f, 0f, "", 1, 0.03f, 8f, 0f, Colors.White, 0, 3.5f, 2.0f),
-        };
+            {
+                "SDMG" => ("bullet", 2f / 3f, 34f, "", 1, 0.03f, 12f, 0f,
+                    new Color(1.0f, 0.86f, 0.35f), 10, 2.5f, 2.0f),
+                "Celeb2" => ("rocket", 0.5f, 22f, "Projectile_714", 7, 0.03f, 14f, 2.8f,
+                    new Color(1.0f, 0.58f, 0.22f), 0, 6.0f, 4.0f),
+                // Vanilla Pew-matic Horn: useAmmo Bullet, shoot 968, shootSpeed 14, knockBack 1.
+                "PewMaticHorn" => ("bullet", 0f, 26.25f, "Projectile_968", 24, 0.03125f, 30f, 0f,
+                    new Color(0.95f, 0.86f, 0.55f), 0, 1.0f, 1.6f),
+                _ => ("", 0f, 0f, "", 1, 0.03f, 8f, 0f, Colors.White, 0, 3.5f, 2.0f),
+            };
         if (ammoKind.Length == 0) return false;
         if (!TryConsumeAmmo(ammoKind, weaponSaveChance, out int ammoDamage)) return false;
         Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
@@ -3735,9 +3744,15 @@ public partial class Player : CharacterBody3D, IDamageable
             closest = distance;
             activate = action;
         }
-        foreach (var node in GetTree().GetNodesInGroup("placed_lights"))
-            if (node is PlacedHouseItem light && light.GetParent() == _main && light.Fixture is { } mesh)
-                Consider(mesh, () => { light.ToggleLight(); SoundManager.Play("Menu_Tick", -3f); });
+        foreach (var node in GetTree().GetNodesInGroup("switchable_furniture"))
+            if (node is PlacedHouseItem fixture && !fixture.IsQueuedForDeletion() &&
+                fixture.GetParent() == _main && fixture.Fixture is { } mesh)
+                Consider(mesh, () =>
+                {
+                    fixture.ToggleFixture();
+                    if (fixture.MusicCue >= 0) SoundManager.Play("Mech_0", pitchJitter: 0.1f);
+                    else SoundManager.Play("Menu_Tick", -3f);
+                });
         foreach (var device in _main.Wiring.Devices)
             if (device.DeviceType == "Switch" && device.Visual is MeshInstance3D lever)
                 Consider(lever, () => _main.Wiring.TriggerAt(device.VoxelPos));

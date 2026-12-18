@@ -11,6 +11,10 @@ from topology import bridge
 OUT = ROOT / ".godot/furniture-study"
 # TileObjectData. Only the first sheet region, before style wrapping or alternates.
 LAYOUT = {
+    337: ("AlphabetStatue", 2, 3, 36, 0, 36),
+    105: ("Statue", 2, 3, 36, 0, 51),
+    18: ("WorkBench", 2, 1, 36, 0, 51),
+    497: ("Toilet", 1, 2, 0, 40, 51),
     104: ("Clock", 2, 5, 36, 0, 26),
     172: ("Sink", 2, 2, 0, 38, 30),
     87: ("Piano", 3, 2, 54, 0, 21),
@@ -53,10 +57,13 @@ def sheet(tile):
 
 def frame(tile, style):
     _, w, h, dx, dy, _ = LAYOUT[tile]
-    p = Image.new("RGBA", (w * 16, h * 16 + (2 if tile in (14, 15, 172) else 0)))
+    row, style = divmod(style, 55) if tile == 105 else (0, style)
+    p = Image.new(
+        "RGBA", (w * 16, h * 16 + (2 if tile in (14, 15, 18, 172, 497) else 0))
+    )
     for j in range(h):
         for i in range(w):
-            x, y = style * dx + i * 18, style * dy + j * 18
+            x, y = style * dx + i * 18, row * 54 + style * dy + j * 18
             height = min(18, p.height - j * 16) if j == h - 1 else 16
             p.paste(sheet(tile).crop((x, y, x + 16, y + height)), (i * 16, j * 16))
     q = p.resize((p.width // 2, p.height // 2), 0)
@@ -178,7 +185,18 @@ def main():
     gallery(rows, images)
 
 
-def gallery(rows, images, folder=OUT, labels=None, picks=None, *, zoom=False):
+def gallery(
+    rows,
+    images,
+    folder=OUT,
+    labels=None,
+    picks=None,
+    *,
+    zoom=False,
+    alternate=None,
+    title="家具模型对照",
+    caption_gap=0,
+):
     keys = list(images)
 
     def shot(k, a):
@@ -197,8 +215,11 @@ def gallery(rows, images, folder=OUT, labels=None, picks=None, *, zoom=False):
         "Bed": "床",
         "Bookcase": "书架",
     }
-    review(folder, rows, images, shot, title="家具模型对照", categories=labels)
+    strips = review(
+        folder, rows, images, shot, title=title, categories=labels, alternate=alternate
+    )
     keep = [r["id"] for r in rows if r["status"] == "visual_review"]
+    row_height = 218 + caption_gap
     for name, items, cols in [
         ("all", keep, 6),
         (
@@ -212,16 +233,19 @@ def gallery(rows, images, folder=OUT, labels=None, picks=None, *, zoom=False):
         ),
     ]:
         board = Image.new(
-            "RGB", (220 * cols, 218 * ((len(items) + cols - 1) // cols)), "#27344a"
+            "RGB",
+            (220 * cols, row_height * ((len(items) + cols - 1) // cols)),
+            "#27344a",
         )
         d = ImageDraw.Draw(board)
         font = ImageFont.truetype("DejaVuSans.ttf", 15)
         for i, k in enumerate(items):
             x = i % cols * 220
-            y = i // cols * 218
+            y = i // cols * row_height
             board.paste(shot(k, 38), (x, y))
-            d.text((x + 84, y + 193), f"#{k}", fill="#afc7de", font=font)
+            d.text((x + 84, y + row_height - 25), f"#{k}", fill="#afc7de", font=font)
         board.save(folder / f"{name}.png")
+    return strips
 
 
 if __name__ == "__main__":

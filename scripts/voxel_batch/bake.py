@@ -25,6 +25,8 @@ import bmesh
 
 def build(i, vox):
     w, _h = spec[str(i)]
+    # Optional nonuniform Z cells at narrow diagonal joints.
+    edges = slice_edges.get(str(i))
     todo = set(vox)
     components = []
     while todo:
@@ -47,7 +49,10 @@ def build(i, vox):
                 lit_faces.append(len(faces))
             faces.append(
                 [
-                    verts.setdefault((x + u - w / 2, y + v, z + t), len(verts))
+                    verts.setdefault(
+                        (x + u - w / 2, y + v, edges[z + t] if edges else z + t),
+                        len(verts),
+                    )
                     for u, v, t in corners
                 ]
             )
@@ -75,6 +80,10 @@ def build(i, vox):
         "bad_vertices": sum(not v.is_manifold for v in bm.verts),
         "volume": round(bm.calc_volume(signed=True), 3),
     }
+    if slice_edges:
+        checks[str(i)]["expected_volume"] = (
+            sum(edges[z + 1] - edges[z] for x, y, z in vox) if edges else len(vox)
+        )
     bm.free()
     attr = m.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="CORNER")
     for slot, color in zip(attr.data, colors):
@@ -98,8 +107,14 @@ def build(i, vox):
         light = mat.copy()
         light.name = "Flame"
         shader = light.node_tree.nodes.get("Principled BSDF")
-        tint = [sum(col[j] for (x, y, z), col in vox.items() if (x, z) in glowing) for j in range(3)]
-        shader.inputs["Emission Color"].default_value = (*[v / max(tint) for v in tint], 1.0)
+        tint = [
+            sum(col[j] for (x, y, z), col in vox.items() if (x, z) in glowing)
+            for j in range(3)
+        ]
+        shader.inputs["Emission Color"].default_value = (
+            *[v / max(tint) for v in tint],
+            1.0,
+        )
         shader.inputs["Emission Strength"].default_value = 0.38
         m.materials.append(light)
         for face in lit_faces:
@@ -108,18 +123,54 @@ def build(i, vox):
     bpy.context.scene.collection.objects.link(ob)
     if glowing:
         # Local glTF coordinates after Blender Z-up to Godot Y-up conversion.
-        ob["light_anchor"] = [sum(x + 0.5 - w / 2 for x, z in glowing) / len(glowing),
-                              sum(z + 0.5 for x, z in glowing) / len(glowing), 0.0]
+        ob["light_anchor"] = [
+            sum(x + 0.5 - w / 2 for x, z in glowing) / len(glowing),
+            sum(z + 0.5 for x, z in glowing) / len(glowing),
+            0.0,
+        ]
+    return ob
 
 
 spec = json.loads(Path("sizes.json").read_text())
-panes = json.loads(Path("panes.json").read_text()) if Path("panes.json").exists() else {}
-emission = json.loads(Path("emit.json").read_text()) if Path("emit.json").exists() else {}
+panes = (
+    json.loads(Path("panes.json").read_text()) if Path("panes.json").exists() else {}
+)
+emission = (
+    json.loads(Path("emit.json").read_text()) if Path("emit.json").exists() else {}
+)
+slice_edges = (
+    json.loads(Path("slice_edges.json").read_text())
+    if Path("slice_edges.json").exists()
+    else {}
+)
 checks = {}
 for k, values in json.loads(Path("voxels.json").read_text()).items():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    build(k, {(x, y, z): _lin(c) for x, y, z, c in values})
+    cells = {(x, y, z): _lin(c) for x, y, z, c in values}
+    if Path("relic.flag").exists():
+        import math
+
+        edges = slice_edges.get(k, range(36))
+        pedestal = {p: c for p, c in cells.items() if edges[p[2]] < 8}
+        build(k, pedestal).name = "Pedestal"
+        base_stats = checks[k]
+        figure = build(k, {p: c for p, c in cells.items() if p not in pedestal})
+        figure.name = "Relic"
+        for key, value in base_stats.items():
+            checks[k][key] += value
+        # TileDrawing.DrawMasterTrophies, 4 source pixels, period 5 seconds.
+        scene = bpy.context.scene
+        scene.render.fps = 24
+        scene.frame_start, scene.frame_end = 0, 120
+        for frame in range(121):
+            figure.location.z = 2 * math.sin(math.tau * frame / 120)
+            figure.keyframe_insert(data_path="location", frame=frame)
+        scene.frame_set(0)
+    else:
+        build(k, cells)
     bpy.ops.export_scene.gltf(
-        filepath=str(Path.cwd() / f"{k}.glb"), export_format="GLB", export_extras=bool(emission)
+        filepath=str(Path.cwd() / f"{k}.glb"),
+        export_format="GLB",
+        export_extras=bool(emission),
     )
 Path("checks.json").write_text(json.dumps(checks, indent=2))

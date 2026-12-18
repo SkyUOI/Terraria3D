@@ -47,10 +47,14 @@ func draw():
     for page in range(ceili(groups.size()/20.0)):
         for idx in groups.size():
             groups[idx].visible=(floori(idx/20.0)==page)
-        for a in [0,38,90,155]:
+        var views = [0,38,90,155]
+        if FileAccess.file_exists("res://mask.flag"):
+            views.append(360)
+        for a in views:
+            env.background_color = Color("fd00eb") if a == 360 else Color("27344a")
             for g in groups:
                 g.rotation_order=EULER_ORDER_XYZ
-                g.rotation_degrees=Vector3(15 if a in [38,155] else 0,a,0)
+                g.rotation_degrees=Vector3(15 if a in [38,155] else 0,a%360,0)
             await process_frame
             await RenderingServer.frame_post_draw
             root.get_texture().get_image().save_png("res://%d-%d-%d.png"%[root.size.x,page,a])

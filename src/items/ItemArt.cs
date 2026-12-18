@@ -42,6 +42,8 @@ public static class ItemArt
         ["WoodenArrow"] = 40,
         ["MusketBall"] = 97,
         ["Chest"] = 48,
+        ["Heart"] = 58,
+        ["Star"] = 184,
         ["BandOfRegeneration"] = 49,
         ["CloudInABottle"] = 53,
         ["HermesBoots"] = 54,

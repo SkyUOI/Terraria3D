@@ -633,9 +633,7 @@ class TrackerRBACAuthTests(unittest.TestCase):
         code, npc_info = self._req("GET", "/api/assets/npc-model-info/4")
         self.assertEqual(code, 200)
         self.assertTrue(npc_info["has_glb"])
-        with urllib.request.urlopen(
-            self.base + npc_info["glb_url"], timeout=5
-        ) as resp:
+        with urllib.request.urlopen(self.base + npc_info["glb_url"], timeout=5) as resp:
             self.assertEqual(resp.status, 200)
             self.assertEqual(resp.headers.get("Content-Type"), "model/gltf-binary")
         code, no_npc_info = self._req("GET", "/api/assets/npc-model-info/46")

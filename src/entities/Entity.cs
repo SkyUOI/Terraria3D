@@ -59,6 +59,8 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     [Export]
     public bool IsFlying { get; set; }
 
+    public bool SpawnedFromStatue { get; set; }
+
     /// <summary>Is this entity dead (health ≤ 0)?</summary>
     public bool IsDead => Health != null && Health.IsDead;
 
@@ -73,7 +75,7 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         base._Ready();
 
         // Apply data from EntityRegistry if TypeId is set
-        if (!string.IsNullOrEmpty(TypeId) && EntityRegistry.Exists(TypeId))
+        if (!SpawnedFromStatue && !string.IsNullOrEmpty(TypeId) && EntityRegistry.Exists(TypeId))
         {
             var data = EntityRegistry.Get(TypeId);
             if (Health != null)
@@ -114,6 +116,15 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     {
         base._PhysicsProcess(delta);
         if (IsDead) return;
+
+        // Statue spawns consume zero natural spawn slots but share the normal despawn range.
+        if (SpawnedFromStatue && Player?.MainScene is { } world &&
+            GlobalPosition.DistanceTo(Player.GlobalPosition) > world.SpawnManager.DespawnRange)
+        {
+            world.Network?.NotifyEntityDied(this);
+            QueueFree();
+            return;
+        }
 
         if (_hitFlashTimer > 0f)
         {
@@ -250,15 +261,15 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         }
 
         // Lucky Coin accessory: 1/5 chance on enemy death for 1-10 extra coins.
-        if (Player != null && GodotObject.IsInstanceValid(Player))
+        if (!SpawnedFromStatue && Player != null && GodotObject.IsInstanceValid(Player))
             Player.TryDropLuckyCoin(GlobalPosition + Vector3.Up * 0.35f);
 
         // Vanilla global drop: Hardmode ocean-surface enemy deaths roll PirateMap at 1/100.
-        if (mainScene?.Network?.IsClient != true)
+        if (!SpawnedFromStatue && mainScene?.Network?.IsClient != true)
             PirateMapDropRules.TryDropPirateMap(this, PirateMapRollOverride);
 
         // World events (Slime Rain / Goblin Invasion) listen to real enemy deaths.
-        if (!IsInGroup("boss") && mainScene != null)
+        if (!SpawnedFromStatue && !IsInGroup("boss") && mainScene != null)
             mainScene.WorldEvents?.RecordEnemyKill(TypeId);
 
         // Hook: notify mods after death processing

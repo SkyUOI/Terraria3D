@@ -910,19 +910,19 @@ public partial class Main : Node3D
     {
         var cells = new List<Vector3I>();
         for (int dz = -2; dz <= 2; dz++)
-        for (int dx = -2; dx <= 2; dx++)
-        for (int dy = -2; dy <= 2; dy++)
-        {
-            uint h = WorldPlan.HashSeed((int)(seed ^ (uint)(dx * 31 + dy * 97 + dz * 131)), 0x0E1Du);
-            if (dx * dx + dz * dz + dy * dy * 2 > 4 + (int)(h & 1u)) continue;
-            var cell = center + new Vector3I(dx, dy, dz);
-            var area = new Aabb((Vector3)cell, Vector3.One);
-            if (!tool.IsAreaEditable(area)) continue;
-            int model = (int)tool.GetVoxel(cell);
-            if (model <= 0) continue;
-            if (!IsOreHostBlock(Blocks.Id(model))) continue;
-            cells.Add(cell);
-        }
+            for (int dx = -2; dx <= 2; dx++)
+                for (int dy = -2; dy <= 2; dy++)
+                {
+                    uint h = WorldPlan.HashSeed((int)(seed ^ (uint)(dx * 31 + dy * 97 + dz * 131)), 0x0E1Du);
+                    if (dx * dx + dz * dz + dy * dy * 2 > 4 + (int)(h & 1u)) continue;
+                    var cell = center + new Vector3I(dx, dy, dz);
+                    var area = new Aabb((Vector3)cell, Vector3.One);
+                    if (!tool.IsAreaEditable(area)) continue;
+                    int model = (int)tool.GetVoxel(cell);
+                    if (model <= 0) continue;
+                    if (!IsOreHostBlock(Blocks.Id(model))) continue;
+                    cells.Add(cell);
+                }
         if (cells.Count < 4) return false;
         foreach (var cell in cells)
         {

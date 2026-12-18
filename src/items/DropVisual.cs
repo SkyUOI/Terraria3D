@@ -12,6 +12,9 @@ internal static class DropVisual
     public static void Register(content.TerrariaMod mod)
     {
         Models.Clear();
+        foreach (string pickup in new[] { "Heart", "Star" })
+            if (!mod.Registry.ItemsMutable.ContainsKey(pickup))
+                mod.AddItem(pickup, new ItemType(pickup, ItemCategory.Material, 1));
         foreach (string file in ResourceLoader.ListDirectory(Directory))
         {
             if (!file.EndsWith(".res", System.StringComparison.Ordinal)) continue;

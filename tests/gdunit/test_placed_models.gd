@@ -28,8 +28,27 @@ func test_placed_models() -> void:
 		assert_bool(model.mesh.get_meta("inventory_icon") is Texture2D).is_true()
 		assert_bool(is_zero_approx(model.mesh.get_aabb().position.y)).is_true()
 		assert_bool(is_equal_approx(model.scale.x,0.0625)).is_true()
-		if id.ends_with("Chair"):
+		if id.to_lower().ends_with("workbench"):
+			assert_bool(node.IsTableSurfaceFurniture(id)).override_failure_message(id).is_true()
+			assert_bool(player.HasNearbyStation("WorkBench")).override_failure_message(id).is_true()
+			var origin = player.global_position
+			player.global_position = origin + Vector3.UP * 20
+			assert_bool(player.HasNearbyStation("WorkBench")).is_false()
+			player.global_position = origin
+		if id.ends_with("Chair") or id.contains("Toilet"):
+			assert_bool(node.IsChairFurniture(id)).override_failure_message(id).is_true()
 			assert_bool(is_equal_approx(model.rotation.y,PI/2)).is_true()
+		if model.mesh.has_meta("music_cue"):
+			var closed = model.mesh
+			assert_bool(node.MusicPlaying).is_false()
+			assert_bool(node.MusicCue >= 0).is_true()
+			if node.MusicCue not in [0, 1, 3]:
+				assert_bool(ResourceLoader.exists("res://resources/music/Music_%d.ogg" % node.MusicCue)).is_true()
+			node.ToggleFixture()
+			assert_object(model.mesh).is_same(closed.get_meta("playing_mesh"))
+			assert_bool(is_zero_approx(model.mesh.get_aabb().position.y)).is_true()
+			node.ToggleFixture()
+			assert_object(model.mesh).is_same(closed)
 		if model.mesh.has_meta("off_mesh"):
 			var original = model.mesh
 			assert_int(original.get_surface_count()).is_equal(2)
@@ -44,6 +63,8 @@ func test_placed_models() -> void:
 			node.ToggleLight()
 			assert_object(model.mesh).is_same(original)
 		node.free()
+		if id.to_lower().ends_with("workbench"):
+			assert_bool(player.HasNearbyStation("WorkBench")).is_false()
 		count += 1
-	assert_int(count).is_equal(193)
+	assert_int(count).is_equal(564)
 	await Helper.dispose_world(self,world)

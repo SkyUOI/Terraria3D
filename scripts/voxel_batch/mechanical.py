@@ -7,8 +7,12 @@ import re
 import time
 import zipfile
 
-from batch import ROOT, export_models
 from PIL import Image, ImageDraw, ImageFont
+
+if __package__:
+    from .batch import ROOT, export_models
+else:
+    from batch import ROOT, export_models
 
 SRC = ROOT / "vanilla-source/decompiled/Terraria"
 IMG = ROOT / "vanilla-resource/Images"
@@ -158,8 +162,9 @@ def main():
     print("Rendered", len(images), time.monotonic() - start)
 
 
-def audit(rows, images, vox, folder=OUT, *, spacing=24):
+def audit(rows, images, vox, folder=OUT, *, spacing=24, half_pixels=None, components=1):
     checks = json.loads((folder / "checks.json").read_text())
+    angle = 360 if (folder / "mask.flag").exists() else 0
     templates = {}
     rendered = {}
     details = []
@@ -180,37 +185,42 @@ def audit(rows, images, vox, folder=OUT, *, spacing=24):
         for w, h in [(1280, 720), (1536, 900), (1024, 768)]:
             key = (w, i // 20)
             if key not in rendered:
-                rendered[key] = Image.open(folder / f"{w}-{i // 20}-0.png").convert(
-                    "RGB"
-                )
+                rendered[key] = Image.open(
+                    folder / f"{w}-{i // 20}-{angle}.png"
+                ).convert("RGB")
             im = rendered[key]
             bg = im.getpixel((0, 0))
             for x in range(-1, q.width + 1):
                 for r in range(-1, q.height + 1):
-                    p = im.getpixel(
-                        (
-                            int(
-                                w / 2
-                                + (spacing * (i % 5 - 2) + x + 0.5 - q.width / 2)
-                                * h
-                                / (4 * spacing)
-                            ),
-                            int(
-                                h / 8
-                                + h / 4 * ((i % 20) // 5)
-                                + (r + 0.5 - q.height / 2) * h / (4 * spacing)
-                            ),
-                        )
+                    # Half-height details need two samples straddling the centre.
+                    samples = (half_pixels or {}).get(
+                        (k, x, r), ((0.5, (x, r) in expected),)
                     )
-                    foreground = max(abs(a - b) for a, b in zip(p, bg)) > 4
-                    errors += int(foreground != ((x, r) in expected))
+                    for offset, opaque in samples:
+                        p = im.getpixel(
+                            (
+                                int(
+                                    w / 2
+                                    + (spacing * (i % 5 - 2) + x + 0.5 - q.width / 2)
+                                    * h
+                                    / (4 * spacing)
+                                ),
+                                int(
+                                    h / 8
+                                    + h / 4 * ((i % 20) // 5)
+                                    + (r + offset - q.height / 2) * h / (4 * spacing)
+                                ),
+                            )
+                        )
+                        foreground = max(abs(a - b) for a, b in zip(p, bg)) > 4
+                        errors += int(foreground != opaque)
         ok = (
             not errors
             and projected == expected
-            and geo["components"] == 1
+            and geo["components"] == components
             and not geo["bad_edges"]
             and not geo["bad_vertices"]
-            and geo["volume"] == geo["voxels"]
+            and geo["volume"] == geo.get("expected_volume", geo["voxels"])
         )
         row = next(row for row in rows if row["id"] == k)
         row["status"] = "visual_review" if ok else "hold: geometry"

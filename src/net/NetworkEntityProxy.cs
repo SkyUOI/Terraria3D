@@ -225,7 +225,7 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
             "PirateEnemy_252" => ("NPC_252", 5, 0.03125f, -0.6875f),
             "PirateEnemy_662" => ("NPC_662", 4, 0.03125f, -0.90625f),
             "PirateShipCannon" => ("NPC_492", 9, 0.03125f, -0.75f),
-            _ => ("NPC_3", 3, 0.041f, -0.95f),
+            _ => world.StatueMechanisms.ProxySprite(typeId) ?? ("NPC_3", 3, 0.041f, -0.95f),
         };
     }
 

@@ -17,7 +17,7 @@ small{color:#ace9cf}article:hover div{background-position:0 0}
 <strong>第三批模型对照</strong>
 <select aria-label="分类"><option>全部</option>/*CATEGORIES*/</select>
 <input type="search" placeholder="编号或内部名" aria-label="编号或内部名">
-<nav></nav><output></output><small>悬停查看原图</small>
+<nav></nav><button id="state" hidden aria-pressed="false">关闭状态</button><output></output><small>悬停查看原图</small>
 </header>
 <main></main>
 <script>
@@ -29,7 +29,7 @@ for (const [i, label] of ['原图','正面','38°','侧面','155°'].entries()){
  button.setAttribute('aria-pressed',i===2);
  button.onclick=()=>{
    document.body.style.setProperty('--view',i*25+'%');
-   for(const b of document.querySelectorAll('button')) b.setAttribute('aria-pressed',b===button);
+   for(const b of document.querySelectorAll('nav button')) b.setAttribute('aria-pressed',b===button);
  };
  document.querySelector('nav').append(button);
 }
@@ -40,6 +40,18 @@ const cards=data.map(([id,name,category,png])=>{
  document.querySelector('main').append(card);
  return card;
 });
+const state = document.querySelector('#state');
+if (data.length && data.every(entry=>entry.length===5)){
+ state.hidden=false;
+ state.onclick=()=>{
+   const on=state.getAttribute('aria-pressed')!=='true';
+   state.setAttribute('aria-pressed',on);
+   state.textContent=on?'播放状态':'关闭状态';
+   cards.forEach((card,i)=>{
+     card.querySelector('div').style.backgroundImage='url(data:image/png;base64,'+data[i][on?4:3]+')';
+   });
+ };
+}
 function filter(){
  let count=0;
  data.forEach(([id,name,category],i)=>{

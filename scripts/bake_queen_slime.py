@@ -8,6 +8,7 @@ the HD-2D alpha-scissor material, so we deterministically recolor the copied
 PNG at asset-prepare time to approximate that look while keeping the authentic
 2-column x 16-row / 24-frame layout and pixel silhouette.
 """
+
 from __future__ import annotations
 
 import sys

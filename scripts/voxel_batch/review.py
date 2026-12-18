@@ -8,7 +8,9 @@ from pathlib import Path
 from PIL import Image
 
 
-def review(out, rows, images, shot, *, title="第三批模型对照", categories=None):
+def review(
+    out, rows, images, shot, *, title="第三批模型对照", categories=None, alternate=None
+):
     picks = [r for r in rows if r["status"] == "visual_review"]
     labels = categories or {"ore": "矿石", "material": "基础材料", "food": "食物"}
     data = []
@@ -31,8 +33,12 @@ def review(out, rows, images, shot, *, title="第三批模型对照", categories
                 base64.b64encode(buf.getvalue()).decode(),
             ]
         )
+    if alternate is not None:
+        for entry in data:
+            entry.append(alternate[entry[0]])
     template = Path(__file__).with_name("review.html").read_text()
     template = template.replace("第三批模型对照", title).replace(
         "/*CATEGORIES*/", "".join(f"<option>{v}</option>" for v in labels.values())
     )
     (out / "review.html").write_text(template.replace("/*DATA*/", json.dumps(data)))
+    return {entry[0]: entry[3] for entry in data}

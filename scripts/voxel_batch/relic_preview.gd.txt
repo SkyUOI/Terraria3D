@@ -1,0 +1,69 @@
+extends SceneTree
+
+func _initialize():
+    draw.call_deferred()
+
+func draw():
+    var cam := Camera3D.new()
+    cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+    cam.size = 96
+    cam.position.z = 100
+    root.add_child(cam)
+    var env := Environment.new()
+    env.background_mode = Environment.BG_COLOR
+    env.background_color = Color("1b263e")
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    env.ambient_light_color = Color.WHITE
+    env.ambient_light_energy = 0.54
+    cam.environment = env
+    var sun := DirectionalLight3D.new()
+    root.add_child(sun)
+    sun.rotation_degrees = Vector3(-40, -35, 0)
+    sun.light_energy = 0.75
+    var models := []
+    var ids := [4924,4926,4927,4929,4934,4938,4948,5110]
+    for i in ids.size():
+        var doc := GLTFDocument.new()
+        var state := GLTFState.new()
+        if doc.append_from_file("res://%s.glb" % ids[i],state) != OK:
+            quit(1)
+            return
+        var model := doc.generate_scene(state)
+        root.add_child(model)
+        var player: AnimationPlayer
+        var figure: MeshInstance3D
+        var base: MeshInstance3D
+        for child in model.get_children():
+            if child is AnimationPlayer:
+                player = child
+            if child is MeshInstance3D:
+                child.mesh.surface_get_material(0).specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+                if child.name == "Relic":
+                    figure = child
+                else:
+                    base = child
+        if not player or not base or not figure:
+            push_error("Missing relic parts")
+            quit(1)
+            return
+        player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+        player.play(player.get_animation_list()[0])
+        model.position = Vector3((i%4-1.5)*42, (0.5-floori(i/4.0))*47-17, 0)
+        model.rotation_order = EULER_ORDER_XYZ
+        models.append([model,player,figure,base])
+    DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://frames"))
+    for frame in 120:
+        var angle := TAU*frame/120
+        for item in models:
+            item[0].rotation_degrees = Vector3(11, 18 + 38*sin(angle), 0)
+            item[1].seek(frame/24.0,true)
+            if abs(item[2].position.y - 2*sin(angle)) > 0.02 or not item[3].position.is_zero_approx():
+                push_error("Incorrect float animation at frame %s" % frame)
+                quit(1)
+                return
+        await RenderingServer.frame_post_draw
+        if root.get_texture().get_image().save_png("res://frames/%03d.png" % frame) != OK:
+            quit(1)
+            return
+    print("Verified 120 frames of floating relics")
+    quit()

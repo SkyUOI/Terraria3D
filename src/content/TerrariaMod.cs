@@ -70,6 +70,7 @@ public sealed class TerrariaMod : Mod
         VanillaMagicWeaponsDropsItems.Register(this);
         VanillaEnemyDropGearVanityItems.Register(this);
         VanillaWingsItems.Register(this);
+        VanillaRemainingEnemyDropItems.Register(this);
         VanillaEnemyDropItems.Register(this);
         VanillaHardmodeDropItems.Register(this);
         VanillaStarterItems.Register(this);

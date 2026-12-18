@@ -728,6 +728,7 @@ new("DemonWings", 1, [("Feather", 10), ("SoulofFlight", 20), ("SoulofNight", 15)
         new("SpookyWings", 1, [("SoulofFlight", 20), ("SpookyTwig", 1)], "MythrilAnvil"),
         new("Hoverboard", 1, [("SoulofFlight", 20), ("ShroomiteBar", 18)], "MythrilAnvil"),
         new("BeetleWings", 1, [("SoulofFlight", 20), ("BeetleHusk", 8)], "MythrilAnvil"),
+        new("SolarTablet", 1, [("LunarTabletFragment", 8)], "MythrilAnvil"),
     ];
 
     public static void Register(TerrariaMod mod)

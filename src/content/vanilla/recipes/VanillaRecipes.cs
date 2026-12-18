@@ -581,6 +581,13 @@ internal static class VanillaRecipes
         new("PoisonedKnife", 50, [("ThrowingKnife", 50), ("VilePowder", 1)]),
         new("SuperStarCannon", 1, [("HallowedBar", 12), ("StarCannon", 1)], "MythrilAnvil"),
         new("OnyxBlaster", 1, [("Shotgun", 1), ("DarkShard", 2), ("SoulofNight", 10)], "MythrilAnvil"),
+
+        // Remaining magic/melee/summon recipes (Recipe.cs).
+        new("IvyWhip", 1, [("JungleSpores", 12), ("Vine", 3)], "IronAnvil"),
+        new("BoneDagger", 30, [("FossilOre", 1)], "IronAnvil"),
+        new("FlamingMace", 1, [("Mace", 1), ("Torch", 99)]),
+        new("SlimeSpear", 1, [("Gel", 50)], "Furnace"),
+        new("DaybloomStaff", 1, [("Daybloom", 3), ("Gel", 5), ("Wood", 12)]),
     ];
 
     public static void Register(TerrariaMod mod)

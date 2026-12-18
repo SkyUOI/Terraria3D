@@ -59,8 +59,8 @@ internal static class VanillaLootTables
             [new LootEntry("Compass", 1f / 50f, 1, 1), new LootEntry("IceSickle", 0.01f, 1, 1),
              new LootEntry("SilverCoin", 0.9f, 1, 3), new LootEntry("CopperCoin", 1.0f, 30, 70)]);
         mod.AddLootTable("IcyMerman",
-            [new LootEntry("IceSickle", 0.01f, 1, 1), new LootEntry("SilverCoin", 1.0f, 1, 3),
-             new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+            [new LootEntry("IceSickle", 0.01f, 1, 1), new LootEntry("FrostStaff", 0.02f, 1, 1),
+             new LootEntry("SilverCoin", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 30, 70)]);
         mod.AddLootTable("Corruptor",
             [new LootEntry("RottenChunk", 1f / 3f, 1, 1), new LootEntry("Vitamins", 0.01f, 1, 1),
              new LootEntry("CopperCoin", 1.0f, 20, 45)]);
@@ -98,9 +98,10 @@ internal static class VanillaLootTables
         mod.AddLootTable("Hellbat",
             [new LootEntry("MagmaStone", 1f / 150f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 45)]);
         mod.AddLootTable("Demon",
-            [new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+            [new LootEntry("DemonScythe", 1f / 35f, 1, 1), new LootEntry("CopperCoin", 1.0f, 30, 70)]);
         mod.AddLootTable("VoodooDemon",
-            [new LootEntry("GuideVoodooDoll", 1.0f, 1, 1), new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+            [new LootEntry("GuideVoodooDoll", 1.0f, 1, 1), new LootEntry("DemonScythe", 1f / 35f, 1, 1),
+             new LootEntry("CopperCoin", 1.0f, 30, 70)]);
         mod.AddLootTable("GoblinScout",
             [new LootEntry("TatteredCloth", 1.0f, 1, 2), new LootEntry("CopperCoin", 1.0f, 10, 25)]);
 
@@ -114,7 +115,8 @@ internal static class VanillaLootTables
             [new LootEntry("FrostCore", 1.0f, 1, 1), new LootEntry("SilverCoin", 1.0f, 1, 3),
              new LootEntry("CopperCoin", 1.0f, 40, 80)]);
         mod.AddLootTable("IceElemental",
-            [new LootEntry("IceSickle", 0.01f, 1, 1), new LootEntry("CopperCoin", 1.0f, 25, 55)]);
+            [new LootEntry("IceSickle", 0.01f, 1, 1), new LootEntry("FrostStaff", 0.02f, 1, 1),
+             new LootEntry("CopperCoin", 1.0f, 25, 55)]);
         mod.AddLootTable("Pixie",
             [new LootEntry("PixieDust", 1.0f, 1, 3), new LootEntry("FastClock", 0.01f, 1, 1),
              new LootEntry("Megaphone", 0.01f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
@@ -179,9 +181,11 @@ internal static class VanillaLootTables
             [new LootEntry("RifleScope", 1f / 12f, 1, 1), new LootEntry("SniperRifle", 1f / 12f, 1, 1),
              new LootEntry("SilverCoin", 1.0f, 2, 4)]);
         mod.AddLootTable("Necromancer",
-            [new LootEntry("SilverCoin", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 30, 60)]);
+            [new LootEntry("ShadowbeamStaff", 0.05f, 1, 1), new LootEntry("SilverCoin", 1.0f, 1, 3),
+             new LootEntry("CopperCoin", 1.0f, 30, 60)]);
         mod.AddLootTable("RaggedCaster",
-            [new LootEntry("SilverCoin", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 30, 60)]);
+            [new LootEntry("SpectreStaff", 0.05f, 1, 1), new LootEntry("SilverCoin", 1.0f, 1, 3),
+             new LootEntry("CopperCoin", 1.0f, 30, 60)]);
         mod.AddLootTable("GiantCursedSkull",
             [new LootEntry("Nazar", 0.01f, 1, 1), new LootEntry("SilverCoin", 1.0f, 1, 3),
              new LootEntry("CopperCoin", 1.0f, 25, 55)]);
@@ -354,6 +358,12 @@ internal static class VanillaLootTables
             [new LootEntry("GelBalloon", 1f / 3f, 69, 69), new LootEntry("SilverCoin", 1.0f, 2, 4),
              new LootEntry("CopperCoin", 1.0f, 50, 90)]);
 
+        mod.AddLootTable("Mothron",
+            [new LootEntry("BrokenHeroSword", 0.25f, 1, 1), new LootEntry("SilverCoin", 1.0f, 1, 3),
+             new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+        mod.AddLootTable("DeadlySphere",
+            [new LootEntry("DeadlySphereStaff", 1f / 30f, 1, 1), new LootEntry("SilverCoin", 1.0f, 1, 3),
+             new LootEntry("CopperCoin", 1.0f, 30, 70)]);
         mod.AddLootTable("Nailhead",
             [new LootEntry("NailGun", 0.04f, 1, 1), new LootEntry("SilverCoin", 1.0f, 1, 3),
              new LootEntry("CopperCoin", 1.0f, 30, 70)]);
@@ -397,9 +407,11 @@ internal static class VanillaLootTables
             [new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("SilverCoin", 0.9f, 1, 2),
              new LootEntry("CopperCoin", 1.0f, 35, 75)]);
         mod.AddLootTable("RaggedCasterOpenCoat",
-            [new LootEntry("SilverCoin", 1.0f, 1, 2), new LootEntry("CopperCoin", 1.0f, 35, 75)]);
+            [new LootEntry("SpectreStaff", 0.05f, 1, 1), new LootEntry("SilverCoin", 1.0f, 1, 2),
+             new LootEntry("CopperCoin", 1.0f, 35, 75)]);
         mod.AddLootTable("NecromancerArmored",
-            [new LootEntry("SilverCoin", 1.0f, 1, 2), new LootEntry("CopperCoin", 1.0f, 35, 75)]);
+            [new LootEntry("ShadowbeamStaff", 0.05f, 1, 1), new LootEntry("SilverCoin", 1.0f, 1, 2),
+             new LootEntry("CopperCoin", 1.0f, 35, 75)]);
 
         mod.AddLootTable("CorruptSlime",
             [new LootEntry("Gel", 1.0f, 2, 4), new LootEntry("Blindfold", 0.01f, 1, 1),

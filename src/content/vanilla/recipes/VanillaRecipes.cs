@@ -711,6 +711,23 @@ new("MagicalHarp", 1, [("Harp", 1), ("CrystalShard", 20), ("SoulofNight", 8), ("
         new("SpiritFlame", 1, [("DjinnLamp", 1), ("AncientBattleArmorMaterial", 2), ("SoulofNight", 12)], "MythrilAnvil"),
         new("SkyFracture", 1, [("MagicMissile", 1), ("LightShard", 2), ("SoulofLight", 16)], "MythrilAnvil"),
         new("CopperWatch", 1, [("CopperBar", 10), ("Chain", 1)], "WorkBench"),
+
+        // Craftable hardmode wings (Recipe.cs, all Mythril Anvil).
+new("DemonWings", 1, [("Feather", 10), ("SoulofFlight", 20), ("SoulofNight", 15)], "MythrilAnvil"),
+        new("AngelWings", 1, [("Feather", 10), ("SoulofFlight", 20), ("SoulofLight", 15)], "MythrilAnvil"),
+        new("ButterflyWings", 1, [("SoulofFlight", 20), ("ButterflyDust", 1)], "MythrilAnvil"),
+        new("FairyWings", 1, [("SoulofFlight", 20), ("PixieDust", 99)], "MythrilAnvil"),
+        new("HarpyWings", 1, [("SoulofFlight", 20), ("GiantHarpyFeather", 1)], "MythrilAnvil"),
+        new("BoneWings", 1, [("SoulofFlight", 20), ("BoneFeather", 1)], "MythrilAnvil"),
+        new("FlameWings", 1, [("SoulofFlight", 20), ("FireFeather", 1)], "MythrilAnvil"),
+        new("FrozenWings", 1, [("SoulofFlight", 20), ("IceFeather", 1)], "MythrilAnvil"),
+        new("GhostWings", 1, [("SoulofFlight", 20), ("SpectreBar", 10)], "MythrilAnvil"),
+        new("BatWings", 1, [("SoulofFlight", 20), ("BrokenBatWing", 1)], "MythrilAnvil"),
+        new("BeeWings", 1, [("SoulofFlight", 20), ("TatteredBeeWing", 1)], "MythrilAnvil"),
+        new("TatteredFairyWings", 1, [("SoulofFlight", 20), ("BlackFairyDust", 1)], "MythrilAnvil"),
+        new("SpookyWings", 1, [("SoulofFlight", 20), ("SpookyTwig", 1)], "MythrilAnvil"),
+        new("Hoverboard", 1, [("SoulofFlight", 20), ("ShroomiteBar", 18)], "MythrilAnvil"),
+        new("BeetleWings", 1, [("SoulofFlight", 20), ("BeetleHusk", 8)], "MythrilAnvil"),
     ];
 
     public static void Register(TerrariaMod mod)

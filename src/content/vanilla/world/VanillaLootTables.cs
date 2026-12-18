@@ -138,6 +138,7 @@ internal static class VanillaLootTables
              new LootEntry("CopperCoin", 1.0f, 30, 60)]);
         mod.AddLootTable("MossHornet",
             [new LootEntry("Stinger", 1f / 6f, 1, 1), new LootEntry("Bezoar", 0.01f, 1, 1),
+             new LootEntry("TatteredBeeWing", 0.01f, 1, 1, HardmodeOnly: true),
              new LootEntry("CopperCoin", 1.0f, 20, 45)]);
         mod.AddLootTable("Bee",
             [new LootEntry("CopperCoin", 1.0f, 5, 15)]);
@@ -401,6 +402,8 @@ internal static class VanillaLootTables
         mod.AddLootTable("Mothron",
             [new LootEntry("BrokenHeroSword", 0.25f, 1, 1), new LootEntry("SilverCoin", 1.0f, 1, 3),
              new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+        mod.AddLootTable("WyvernHead",
+            [new LootEntry("SoulofFlight", 1.0f, 5, 10)]);
         mod.AddLootTable("DeadlySphere",
             [new LootEntry("DeadlySphereStaff", 1f / 30f, 1, 1), new LootEntry("SilverCoin", 1.0f, 1, 3),
              new LootEntry("CopperCoin", 1.0f, 30, 70)]);

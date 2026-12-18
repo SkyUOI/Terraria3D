@@ -1064,6 +1064,9 @@ new("GrayBrick", 1, [("StoneBlock", 2)], "Furnace"),
         new("RecallPotion", 1, [("BottledWater", 1), ("SpecularFish", 1), ("Daybloom", 1)], "WorkBench"),
         new("GenderChangePotion", 1, [("BottledWater", 1), ("Daybloom", 1), ("Moonglow", 1), ("Blinkroot", 1), ("Waterleaf", 1), ("Deathweed", 1), ("Shiverthorn", 1), ("Fireblossom", 1)], "WorkBench"),
         new("WormholePotion", 3, [("BottledWater", 3), ("SpecularFish", 1), ("Blinkroot", 1)], "WorkBench"),
+
+        // Axe of Regrowth recipe (Recipe.cs; CopperAxe variant kept, TinAxe alternate omitted).
+        new("AcornAxe", 1, [("StaffofRegrowth", 1), ("CopperAxe", 1), ("JungleSpores", 12), ("Vine", 3)], "WorkBench"),
     ];
 
     public static void Register(TerrariaMod mod)

@@ -100,6 +100,7 @@ public sealed class TerrariaMod : Mod
         PlacedHouseItem.RegisterModels(this);
         VanillaPlatformItems.Register(this);
         VanillaRemainingExplosivesPotionsItems.Register(this);
+        VanillaRobeAccessoryItems.Register(this);
         items.DropVisual.Register(this);
 
         // Entities

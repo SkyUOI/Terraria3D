@@ -265,8 +265,14 @@ internal static class VanillaLootTables
              new LootEntry("DarkShard", 0.1f, 1, 1),
              new LootEntry("SilverCoin", 0.9f, 1, 2), new LootEntry("CopperCoin", 1.0f, 30, 70)]);
         mod.AddLootTable("LightMummy",
-            [new LootEntry("TrifoldMap", 0.01f, 1, 1), new LootEntry("SilverCoin", 0.9f, 1, 2),
-             new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+            [new LootEntry("TrifoldMap", 0.01f, 1, 1), new LootEntry("LightShard", 0.1f, 1, 1),
+             new LootEntry("SilverCoin", 0.9f, 1, 2), new LootEntry("CopperCoin", 1.0f, 30, 70)]);
+
+        // ItemDropDatabase: RegisterToNPC(301, Common(5576, 10)) and RegisterToNPC(86, Common(526)).
+        mod.AddLootTable("Raven",
+            [new LootEntry("RavenFeather", 0.1f, 1, 1)]);
+        mod.AddLootTable("Unicorn",
+            [new LootEntry("UnicornHorn", 1.0f, 1, 1)]);
 
         mod.AddLootTable("UndeadMiner",
             [new LootEntry("BonePickaxe", 0.05f, 1, 1), new LootEntry("MiningHelmet", 0.05f, 1, 1),

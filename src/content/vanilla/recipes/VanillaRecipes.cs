@@ -1093,6 +1093,25 @@ new("GrayBrick", 1, [("StoneBlock", 2)], "Furnace"),
         new("WebRope", 3, [("Cobweb", 1)]),
         new("SilkRopeCoil", 1, [("SilkRope", 10)]),
         new("WebRopeCoil", 1, [("WebRope", 10)]),
+
+        // Wiring timers/pumps/conveyor/trap/track/station recipes plus Actuation Rod (Sawmill mapped to WorkBench).
+        new("Timer1Second", 1, [("GoldWatch", 1), ("Wire", 1)], "IronAnvil"),
+        new("Timer3Second", 1, [("SilverWatch", 1), ("Wire", 1)], "IronAnvil"),
+        new("Timer5Second", 1, [("CopperWatch", 1), ("Wire", 1)], "IronAnvil"),
+        new("InletPump", 1, [("IronBar", 10), ("Wire", 2)], "IronAnvil"),
+        new("OutletPump", 1, [("IronBar", 10), ("Wire", 2)], "IronAnvil"),
+        new("ConveyorBeltLeft", 1, [("ConveyorBeltRight", 1)]),
+        new("ConveyorBeltRight", 1, [("ConveyorBeltLeft", 1)]),
+        new("Explosives", 1, [("Dynamite", 3), ("Wire", 1)]),
+        new("VenomDartTrap", 1, [("DartTrap", 1), ("SpiderFang", 2)], "MythrilAnvil"),
+        new("MinecartTrack", 50, [("IronBar", 1), ("Wood", 1)], "IronAnvil"),
+        new("PressureTrack", 1, [("MinecartTrack", 1), ("GrayPressurePlate", 1)], "IronAnvil"),
+        new("Sawmill", 1, [("Wood", 10), ("IronBar", 2), ("Chain", 1)], "WorkBench"),
+        new("Loom", 1, [("Wood", 12)], "WorkBench"),
+        new("ClayPot", 1, [("ClayBlock", 5)], "Furnace"),
+        new("CookingPot", 1, [("IronBar", 10), ("Wood", 2)], "IronAnvil"),
+        new("Sign", 1, [("Wood", 6)], "WorkBench"),
+        new("ActuationRod", 1, [("Actuator", 50), ("IronBar", 10), ("Wire", 10)], "IronAnvil"),
     ];
 
     public static void Register(TerrariaMod mod)

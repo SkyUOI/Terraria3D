@@ -15,7 +15,7 @@ internal static class VanillaLootTables
 
         mod.AddLootTable("DemonEye",
             [new LootEntry("Gel", 0.5f, 1, 2), new LootEntry("SilverCoin", 0.8f, 1, 2),
-             new LootEntry("Lens", 0.3333f, 1, 1)]);
+             new LootEntry("Lens", 0.3333f, 1, 1), new LootEntry("BlackLens", 0.01f, 1, 1)]);
 
         mod.AddLootTable("EaterOfSouls",
             [new LootEntry("RottenChunk", 0.3333f, 1, 1), new LootEntry("VileMushroom", 0.3333f, 1, 1),
@@ -463,7 +463,8 @@ internal static class VanillaLootTables
             "DemonEyeOwl", "DemonEyeSpaceship",
         })
             mod.AddLootTable(eyeId,
-                [new LootEntry("Lens", 0.3333f, 1, 1), new LootEntry("CopperCoin", 1.0f, 10, 30)]);
+                [new LootEntry("Lens", 0.3333f, 1, 1), new LootEntry("BlackLens", 0.01f, 1, 1),
+                 new LootEntry("CopperCoin", 1.0f, 10, 30)]);
 
         // Frost Legion, special slimes, armed zombies and desert/special variants.
         foreach (string coinOnlyId in new[]

@@ -565,6 +565,15 @@ internal static class VanillaRecipes
         new("FleshGrinder", 1, [("CrimtaneBar", 10), ("TissueSample", 5)], "IronAnvil"),
         new("LightDisc", 1, [("HallowedBar", 12), ("SoulofLight", 15), ("SoulofMight", 15)], "MythrilAnvil"),
         new("VenomStaff", 1, [("PoisonStaff", 1), ("ChlorophyteBar", 14)], "MythrilAnvil"),
+
+        // Gemcorn seeds (vanilla hand recipes: Acorn + matching gem).
+        new("GemTreeTopazSeed", 1, [("Acorn", 1), ("Topaz", 1)]),
+        new("GemTreeAmethystSeed", 1, [("Acorn", 1), ("Amethyst", 1)]),
+        new("GemTreeSapphireSeed", 1, [("Acorn", 1), ("Sapphire", 1)]),
+        new("GemTreeEmeraldSeed", 1, [("Acorn", 1), ("Emerald", 1)]),
+        new("GemTreeRubySeed", 1, [("Acorn", 1), ("Ruby", 1)]),
+        new("GemTreeDiamondSeed", 1, [("Acorn", 1), ("Diamond", 1)]),
+        new("GemTreeAmberSeed", 1, [("Acorn", 1), ("Amber", 1)]),
     ];
 
     public static void Register(TerrariaMod mod)

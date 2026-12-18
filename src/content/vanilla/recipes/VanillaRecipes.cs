@@ -1012,6 +1012,10 @@ new("GrayBrick", 1, [("StoneBlock", 2)], "Furnace"),
         new("ActiveStoneBlock", 1, [("StoneBlock", 1), ("Wire", 1)]),
         new("InactiveStoneBlock", 1, [("StoneWall", 4), ("Wire", 1)]),
         new("LesionBlock", 1, [("EbonstoneBlock", 2)]),
+
+        // Event costume recipes (Loom mapped to WorkBench, Mythril Anvil for Welding Mask).
+        new("SuperHeroMask", 1, [("Silk", 20), ("GreenThread", 3)], "WorkBench"),
+        new("WeldingMask", 1, [("IronBar", 10), ("MythrilBar", 5)], "MythrilAnvil"),
     ];
 
     public static void Register(TerrariaMod mod)

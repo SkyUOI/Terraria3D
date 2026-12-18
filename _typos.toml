@@ -26,6 +26,8 @@ Lazer = "Lazer"
 Heros = "Heros"
 # Official Terraria 1.4.8.5 item name/id ("Hel-Fire", ItemID HelFire 3290).
 Hel = "Hel"
+# Official Terraria 1.4.8.5 item name/id ("Mrs. Claus Hat", ItemID MrsClauseHat 1932).
+Claus = "Claus"
 
 [default.extend-identifiers]
 PNGs = "PNGs"

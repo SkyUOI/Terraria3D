@@ -112,6 +112,7 @@ public sealed class TerrariaMod : Mod
         VanillaEchoWallItems.Register(this);
         VanillaRemainingPlaceableItems.Register(this);
         VanillaRemainingFurnitureSetItems.Register(this);
+        VanillaRemainingFurnitureSet2Items.Register(this);
         items.DropVisual.Register(this);
 
         // Entities

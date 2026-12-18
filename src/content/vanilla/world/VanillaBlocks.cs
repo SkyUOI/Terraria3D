@@ -70,5 +70,31 @@ internal static class VanillaBlocks
         mod.AddBlock("CorruptGrass", new BlockInfo("CorruptGrass", Hardness: 0.6f, BiomeAffiliation: "Corruption"));
         mod.AddBlock("CrimsonGrass", new BlockInfo("CrimsonGrass", Hardness: 0.6f, BiomeAffiliation: "Crimson"));
         mod.AddBlock("ShimmerBlock", new BlockInfo("ShimmerBlock", Hardness: 2.0f, BiomeAffiliation: "Aether"));
+        mod.AddBlock("GrayBrick", new BlockInfo("GrayBrick", Hardness: 2.0f));
+        mod.AddBlock("RedBrick", new BlockInfo("RedBrick", Hardness: 2.0f));
+        mod.AddBlock("CopperBrick", new BlockInfo("CopperBrick", Hardness: 2.0f));
+        mod.AddBlock("SilverBrick", new BlockInfo("SilverBrick", Hardness: 2.0f));
+        mod.AddBlock("GoldBrick", new BlockInfo("GoldBrick", Hardness: 2.0f));
+        mod.AddBlock("TinBrick", new BlockInfo("TinBrick", Hardness: 2.0f));
+        mod.AddBlock("TungstenBrick", new BlockInfo("TungstenBrick", Hardness: 2.0f));
+        mod.AddBlock("PlatinumBrick", new BlockInfo("PlatinumBrick", Hardness: 2.0f));
+        mod.AddBlock("IronBrick", new BlockInfo("IronBrick", Hardness: 2.0f));
+        mod.AddBlock("LeadBrick", new BlockInfo("LeadBrick", Hardness: 2.0f));
+        mod.AddBlock("ObsidianBrick", new BlockInfo("ObsidianBrick", Hardness: 2.0f));
+        mod.AddBlock("HellstoneBrick", new BlockInfo("HellstoneBrick", Hardness: 2.0f));
+        mod.AddBlock("SnowBrick", new BlockInfo("SnowBrick", Hardness: 2.0f));
+        mod.AddBlock("IceBrick", new BlockInfo("IceBrick", Hardness: 2.0f));
+        mod.AddBlock("SandstoneBrick", new BlockInfo("SandstoneBrick", Hardness: 2.0f));
+        mod.AddBlock("PearlstoneBrick", new BlockInfo("PearlstoneBrick", Hardness: 2.0f));
+        mod.AddBlock("EbonstoneBrick", new BlockInfo("EbonstoneBrick", Hardness: 2.0f));
+        mod.AddBlock("MudstoneBlock", new BlockInfo("MudstoneBlock", Hardness: 2.0f));
+        mod.AddBlock("CobaltBrick", new BlockInfo("CobaltBrick", Hardness: 2.0f));
+        mod.AddBlock("MythrilBrick", new BlockInfo("MythrilBrick", Hardness: 2.0f));
+        mod.AddBlock("AdamantiteBeam", new BlockInfo("AdamantiteBeam", Hardness: 2.0f));
+        mod.AddBlock("PalladiumColumn", new BlockInfo("PalladiumColumn", Hardness: 2.0f));
+        mod.AddBlock("BubblegumBlock", new BlockInfo("BubblegumBlock", Hardness: 2.0f));
+        mod.AddBlock("TitanstoneBlock", new BlockInfo("TitanstoneBlock", Hardness: 2.0f));
+        mod.AddBlock("LunarBrick", new BlockInfo("LunarBrick", Hardness: 2.0f));
+        mod.AddBlock("CrystalBlock", new BlockInfo("CrystalBlock", Hardness: 2.0f));
     }
 }

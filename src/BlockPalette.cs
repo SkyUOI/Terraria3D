@@ -91,6 +91,37 @@ internal static class BlockPalette
         ("GoldenPlatform", 19, "e2b94c", ExtraKind.Platform, 0, 31),
     ];
 
+    // Appended after every existing model so legacy numeric voxel IDs stay stable.
+    private static readonly (string Id, int Tile, string Color)[] TerrainRows =
+    [
+        ("GrayBrick", 38, "7b7b84"),
+        ("RedBrick", 39, "a64e43"),
+        ("CopperBrick", 47, "b66a45"),
+        ("SilverBrick", 46, "aeb8bf"),
+        ("GoldBrick", 45, "d4aa3a"),
+        ("TinBrick", 175, "9ea7ad"),
+        ("TungstenBrick", 176, "8e9ea8"),
+        ("PlatinumBrick", 177, "b8c4d0"),
+        ("IronBrick", 472, "9c897b"),
+        ("LeadBrick", 473, "7f858d"),
+        ("ObsidianBrick", 75, "3c3157"),
+        ("HellstoneBrick", 76, "8f3d2e"),
+        ("SnowBrick", 148, "e6f2ff"),
+        ("IceBrick", 206, "9bc8f0"),
+        ("SandstoneBrick", 151, "c99a63"),
+        ("PearlstoneBrick", 118, "b5a7bd"),
+        ("EbonstoneBrick", 152, "4b3a5e"),
+        ("MudstoneBlock", 120, "6d5c4f"),
+        ("CobaltBrick", 121, "3f6fb5"),
+        ("MythrilBrick", 122, "53b7b2"),
+        ("AdamantiteBeam", 150, "b6485a"),
+        ("PalladiumColumn", 248, "d38045"),
+        ("BubblegumBlock", 249, "d67ba6"),
+        ("TitanstoneBlock", 250, "9aa6b5"),
+        ("LunarBrick", 409, "5b7f8c"),
+        ("CrystalBlock", 385, "8ad6e8"),
+    ];
+
     private static bool _installed;
     private static readonly List<ShaderMaterial> LightingMaterials = new();
 
@@ -123,7 +154,7 @@ internal static class BlockPalette
     {
         if (_installed) return;
         const int pixels = 16;
-        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length);
+        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length);
         using var atlas = Image.CreateEmpty(size.X * pixels, size.Y * pixels, false, Image.Format.Rgba8);
         var material = new ShaderMaterial
         {
@@ -192,6 +223,7 @@ internal static class BlockPalette
         FillExtraAtlasRows(atlas, pixels);
         FillPostAtlasRows(atlas, pixels);
         FillLateExtraAtlasRows(atlas, pixels);
+        FillTerrainAtlasRows(atlas, pixels);
         var atlasTexture = ImageTexture.CreateFromImage(atlas);
         material.SetShaderParameter("atlas", atlasTexture);
         var cutoutMaterial = new ShaderMaterial
@@ -343,6 +375,33 @@ internal static class BlockPalette
             });
             library.AddModel(monolith);
         }
+        // Append terrain brick/crafted-stone cubes after all preceding models so every legacy
+        // numeric voxel model index remains stable.
+        int terrainRowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length;
+        for (int terrainIndex = 0; terrainIndex < TerrainRows.Length; terrainIndex++)
+        {
+            var (id, tile, color) = TerrainRows[terrainIndex];
+            int row = terrainRowStart + terrainIndex;
+            string name = id.ToLowerInvariant();
+            int index = library.GetModelIndexFromResourceName(name);
+            var cube = index >= 0 ? (VoxelBlockyModelCube)library.GetModel((uint)index)
+                : new VoxelBlockyModelCube { ResourceName = name };
+            if (index < 0) library.AddModel(cube);
+            cube.MeshOrthoRotationIndex = 0;
+            cube.AtlasSizeInTiles = size;
+            cube.SetMaterialOverride(0, material);
+            for (int face = 0; face < 6; face++)
+            {
+                var side = (VoxelBlockyModel.Side)face;
+                int col = side switch
+                {
+                    VoxelBlockyModel.Side.PositiveY => 1,
+                    VoxelBlockyModel.Side.NegativeY => 2,
+                    _ => 0
+                };
+                cube.SetTile(side, new Vector2I(col, row));
+            }
+        }
         library.Bake();
         _installed = true;
     }
@@ -423,6 +482,30 @@ internal static class BlockPalette
                     atlas.SetPixel(x, row * pixels + y, side);
                     atlas.SetPixel(x + pixels, row * pixels + y, top);
                     atlas.SetPixel(x + 2 * pixels, row * pixels + y, bottom);
+                }
+        }
+    }
+
+    private static void FillTerrainAtlasRows(Image atlas, int pixels)
+    {
+        int rowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length;
+        for (int i = 0; i < TerrainRows.Length; i++)
+        {
+            var (id, tile, color) = TerrainRows[i];
+            int row = rowStart + i;
+            using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
+            var fallback = new Color(color);
+            for (int y = 0; y < pixels; y++)
+                for (int x = 0; x < pixels; x++)
+                {
+                    var pixel = new Color(fallback.R + ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f,
+                        fallback.G + ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f,
+                        fallback.B + ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f);
+                    if (source != null)
+                        pixel = Sample(source, x + 18, y + 18, pixel);
+                    atlas.SetPixel(x, row * pixels + y, pixel);
+                    atlas.SetPixel(x + pixels, row * pixels + y, pixel);
+                    atlas.SetPixel(x + 2 * pixels, row * pixels + y, pixel);
                 }
         }
     }

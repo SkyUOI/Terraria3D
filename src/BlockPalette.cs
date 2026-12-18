@@ -182,6 +182,45 @@ internal static class BlockPalette
         ("TeamBlockPink", 433, "732f99"),
         ("TeamBlockWhite", 434, "7f8195"),
         ("PineTreeBlock", 170, "165542"),
+        ("MarbleBlock", 357, "afb9d1"),
+        ("GraniteBlock", 369, "1b1941"),
+        ("SpiderBlock", 498, "725549"),
+    ];
+
+    // Appended after TerrainRows cubes so all legacy platform/terrain model indices stay fixed.
+    private static readonly (string Id, int SourceRow, string Color)[] TerrainPlatformRows =
+    [
+        ("EbonwoodPlatform", 1, "494457"),
+        ("RichMahoganyPlatform", 2, "663b3e"),
+        ("PearlwoodPlatform", 3, "635a44"),
+        ("BonePlatform", 4, "646449"),
+        ("ShadewoodPlatform", 5, "3c4855"),
+        ("BlueBrickPlatform", 6, "363e4e"),
+        ("PinkBrickPlatform", 7, "5a2c45"),
+        ("GreenBrickPlatform", 8, "3c4c48"),
+        ("MetalShelf", 9, "59554b"),
+        ("BrassShelf", 10, "3e3a35"),
+        ("WoodShelf", 11, "42413e"),
+        ("DungeonShelf", 12, "4f473e"),
+        ("ObsidianPlatform", 13, "332121"),
+        ("GlassPlatform", 14, "4c7589"),
+        ("PumpkinPlatform", 15, "a16312"),
+        ("SpookyPlatform", 16, "523e56"),
+        ("PalmWoodPlatform", 17, "695333"),
+        ("MushroomPlatform", 18, "514f5b"),
+        ("BorealWoodPlatform", 19, "443a36"),
+        ("SlimePlatform", 20, "3061bf"),
+        ("SteampunkPlatform", 21, "70644c"),
+        ("SkywarePlatform", 22, "60634d"),
+        ("LivingWoodPlatform", 23, "413822"),
+        ("HoneyPlatform", 24, "996e16"),
+        ("CactusPlatform", 25, "2a5520"),
+        ("MartianPlatform", 26, "677176"),
+        ("MeteoritePlatform", 27, "674553"),
+        ("GranitePlatform", 28, "232750"),
+        ("MarblePlatform", 29, "69675b"),
+        ("SpiderPlatform", 36, "788075"),
+        ("LesionPlatform", 37, "513f41"),
     ];
 
     private static bool _installed;
@@ -216,7 +255,7 @@ internal static class BlockPalette
     {
         if (_installed) return;
         const int pixels = 16;
-        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length);
+        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length);
         using var atlas = Image.CreateEmpty(size.X * pixels, size.Y * pixels, false, Image.Format.Rgba8);
         var material = new ShaderMaterial
         {
@@ -286,6 +325,7 @@ internal static class BlockPalette
         FillPostAtlasRows(atlas, pixels);
         FillLateExtraAtlasRows(atlas, pixels);
         FillTerrainAtlasRows(atlas, pixels);
+        FillTerrainPlatformAtlasRows(atlas, pixels);
         var atlasTexture = ImageTexture.CreateFromImage(atlas);
         material.SetShaderParameter("atlas", atlasTexture);
         var cutoutMaterial = new ShaderMaterial
@@ -464,6 +504,30 @@ internal static class BlockPalette
                 cube.SetTile(side, new Vector2I(col, row));
             }
         }
+        // Append platform/shelf models after all terrain cubes so legacy numeric voxel IDs stay fixed.
+        int terrainPlatformRowStart = terrainRowStart + TerrainRows.Length;
+        for (int platformIndex = 0; platformIndex < TerrainPlatformRows.Length; platformIndex++)
+        {
+            var (id, sourceRow, color) = TerrainPlatformRows[platformIndex];
+            int row = terrainPlatformRowStart + platformIndex;
+            string baseName = id.ToLowerInvariant();
+            for (int shape = 0; shape <= 3; shape++)
+            {
+                string name = baseName + ShapeSuffix(shape);
+                if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+                var model = new VoxelBlockyModelMesh
+                {
+                    ResourceName = name,
+                    Mesh = BuildPlatformMesh(shape, row, size),
+                    CollisionAabbs = BuildPlatformCollisionAabbs(shape),
+                    CollisionMask = 1,
+                    CullsNeighbors = false,
+                    LodSkirtsEnabled = false,
+                };
+                model.SetMaterialOverride(0, material);
+                library.AddModel(model);
+            }
+        }
         library.Bake();
         _installed = true;
     }
@@ -568,6 +632,42 @@ internal static class BlockPalette
                     atlas.SetPixel(x, row * pixels + y, pixel);
                     atlas.SetPixel(x + pixels, row * pixels + y, pixel);
                     atlas.SetPixel(x + 2 * pixels, row * pixels + y, pixel);
+                }
+        }
+    }
+
+    private static void FillTerrainPlatformAtlasRows(Image atlas, int pixels)
+    {
+        int rowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length;
+        for (int i = 0; i < TerrainPlatformRows.Length; i++)
+        {
+            var (id, sourceRow, color) = TerrainPlatformRows[i];
+            int row = rowStart + i;
+            using var source = LocalAssets.Image("Tiles_19")?.GetImage();
+            var fallback = new Color(color);
+            for (int y = 0; y < pixels; y++)
+                for (int x = 0; x < pixels; x++)
+                {
+                    float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
+                    var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
+                    if (source != null)
+                    {
+                        int sy = sourceRow * 18 + (y % 8) switch
+                        {
+                            0 => 0,
+                            1 or 2 => 2,
+                            3 => 3,
+                            4 or 5 => 4,
+                            6 => 5,
+                            _ => 2,
+                        };
+                        if (x < source.GetWidth() && sy < source.GetHeight())
+                        {
+                            var sample = source.GetPixel(x, sy);
+                            if (sample.A >= 0.5f) pixel = sample;
+                        }
+                    }
+                    atlas.SetPixel(x, row * pixels + y, pixel);
                 }
         }
     }

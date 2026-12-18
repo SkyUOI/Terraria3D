@@ -22,6 +22,8 @@ lod = "lod"
 Absorbant = "Absorbant"
 # Official Terraria 1.4.8.5 item name spelling ("Lazer Blazer", ItemID 5062).
 Lazer = "Lazer"
+# Official Terraria 1.4.8.5 item id prefix ("HerosHat/HerosShirt/HerosPants", ItemID 247-249).
+Heros = "Heros"
 
 [default.extend-identifiers]
 PNGs = "PNGs"

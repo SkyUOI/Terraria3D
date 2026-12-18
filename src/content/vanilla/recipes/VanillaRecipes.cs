@@ -463,6 +463,11 @@ internal static class VanillaRecipes
         new("AshWoodSword", 1, [("AshWood", 7)], "WorkBench"),
         new("AshWoodHammer", 1, [("AshWood", 8)], "WorkBench"),
         new("AshWoodBow", 1, [("AshWood", 10)], "WorkBench"),
+
+        // Biome torches (vanilla hand recipes; ingredients available as registered items).
+        new("DemonTorch", 3, [("Torch", 3), ("Obsidian", 1)]),
+        new("JungleTorch", 25, [("Torch", 25), ("JungleSpores", 1)]),
+        new("MushroomTorch", 3, [("Torch", 3), ("GlowingMushroom", 1)]),
     ];
 
     public static void Register(TerrariaMod mod)

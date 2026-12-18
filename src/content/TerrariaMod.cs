@@ -48,6 +48,7 @@ public sealed class TerrariaMod : Mod
         VanillaAncientForbiddenArmorItems.Register(this);
         VanillaEventSpecialEnemies.Register(this);
         VanillaAshwoodMiningAnglerItems.Register(this);
+        VanillaBiomeTorchItems.Register(this);
         VanillaEnemyDropItems.Register(this);
         VanillaHardmodeDropItems.Register(this);
         VanillaStarterItems.Register(this);

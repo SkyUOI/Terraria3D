@@ -66,6 +66,7 @@ public sealed class TerrariaMod : Mod
         VanillaOceanDungeonEnemies.Register(this);
         VanillaMushroomDesertMimicEnemies.Register(this);
         VanillaClassicVariantEnemies.Register(this);
+        VanillaSpecialDesertSlimeEnemies.Register(this);
         VanillaTownNpcEntities.Register(this);
         VanillaGoblinEntities.Register(this);
         VanillaEclipseEntities.Register(this);

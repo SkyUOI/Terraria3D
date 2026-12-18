@@ -448,6 +448,33 @@ internal static class VanillaLootTables
             mod.AddLootTable(eyeId,
                 [new LootEntry("Lens", 0.3333f, 1, 1), new LootEntry("CopperCoin", 1.0f, 10, 30)]);
 
+        // Frost Legion, special slimes, armed zombies and desert/special variants.
+        foreach (string coinOnlyId in new[]
+        {
+            "SnowmanGangsta", "MisterStabby", "SnowBalla", "Tumbleweed", "Gnome",
+            "Dandelion", "RockGolem", "Orca", "LibrarianSkeleton",
+            "GraniteFlyer", "TorchZombie", "ArmedTorchZombie", "MaggotZombie", "MossZombie",
+            "ArmedZombiePincussion", "ArmedZombieSlimed", "ArmedZombieSwamp",
+            "ArmedZombieTwiggy", "ArmedZombieCenx", "DesertBeast", "DesertDjinn",
+            "DemonTaxCollector", "SandElemental", "SandShark", "SandsharkCorrupt",
+            "SandsharkCrimson", "SandsharkHallow",
+        })
+            mod.AddLootTable(coinOnlyId,
+                [new LootEntry("CopperCoin", 1.0f, 20, 55)]);
+        foreach (string slimeId in new[]
+        {
+            "UmbrellaSlime", "SlimeMasked", "SlimeRibbonWhite", "SlimeRibbonYellow",
+            "SlimeRibbonGreen", "SlimeRibbonRed", "SlimeSpiked", "SandSlime",
+            "GoldenSlime", "ShimmerSlime",
+        })
+            mod.AddLootTable(slimeId,
+                [new LootEntry("Gel", 1.0f, 1, 2), new LootEntry("CopperCoin", 1.0f, 8, 25)]);
+        mod.AddLootTable("BloodCrawlerWall",
+            [new LootEntry("Vertebrae", 1f / 3f, 1, 1), new LootEntry("CopperCoin", 1.0f, 10, 30)]);
+
+        mod.AddLootTable("BloodMummy",
+            [new LootEntry("Blindfold", 0.01f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 55)]);
+
         mod.AddLootTable("GoblinPeon",
             [new LootEntry("CopperCoin", 1.0f, 15, 40), new LootEntry("SilverCoin", 0.4f, 1, 1)]);
         mod.AddLootTable("GoblinThief",

@@ -1007,6 +1007,45 @@ public partial class SpawnManager : Node3D
             "Salamander7" or
             "Salamander8" or
             "Salamander9" or
+            "SnowmanGangsta" or
+            "MisterStabby" or
+            "SnowBalla" or
+            "UmbrellaSlime" or
+            "BloodCrawlerWall" or
+            "SlimeMasked" or
+            "SlimeRibbonWhite" or
+            "SlimeRibbonYellow" or
+            "SlimeRibbonGreen" or
+            "SlimeRibbonRed" or
+            "ArmedZombiePincussion" or
+            "ArmedZombieSlimed" or
+            "ArmedZombieSwamp" or
+            "ArmedZombieTwiggy" or
+            "ArmedZombieCenx" or
+            "DesertBeast" or
+            "DesertDjinn" or
+            "DemonTaxCollector" or
+            "SlimeSpiked" or
+            "SandSlime" or
+            "SandElemental" or
+            "SandShark" or
+            "SandsharkCorrupt" or
+            "SandsharkCrimson" or
+            "SandsharkHallow" or
+            "Tumbleweed" or
+            "TorchZombie" or
+            "ArmedTorchZombie" or
+            "Gnome" or
+            "Dandelion" or
+            "BloodMummy" or
+            "RockGolem" or
+            "MaggotZombie" or
+            "GoldenSlime" or
+            "ShimmerSlime" or
+            "MossZombie" or
+            "Orca" or
+            "LibrarianSkeleton" or
+            "GraniteFlyer" or
             "BlueArmoredBonesNoPants" or
             "BlueArmoredBonesSword" or
             "HellArmoredBonesMace" or

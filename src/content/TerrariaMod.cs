@@ -120,6 +120,7 @@ public sealed class TerrariaMod : Mod
         VanillaLootTables.Register(this);
         VanillaRecipes.Register(this);
         VanillaTerrainBrickItems.Register(this);
+        VanillaNaturalTerrainItems.Register(this);
     }
 
     public override void SetupContent()

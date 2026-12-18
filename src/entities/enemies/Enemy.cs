@@ -363,6 +363,8 @@ public partial class Enemy : Entity
             "TombCrawlerHead" => ("NPC_513", 1, 0.042f, -0.55f),
             "TombCrawlerBody" => ("NPC_514", 1, 0.042f, -0.55f),
             "TombCrawlerTail" => ("NPC_515", 1, 0.042f, -0.55f),
+            "Raven" => ("NPC_301", 5, 0.036f, -0.95f),
+            "Unicorn" => ("NPC_86", 16, 0.03125f, -1.28f),
             _ => goblin ? ("NPC_26", 16, 0.041f, -0.95f) : null,
         };
         if (visual is not { } v) return;

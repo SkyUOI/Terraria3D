@@ -742,6 +742,8 @@ public partial class MainGameUi
                 "TargetDummy" => Frame("NPC_488", 1, 11, 0),
                 "DuneSplicerHead" => Frame("NPC_510", 1, 1, 0),
                 "TombCrawlerHead" => Frame("NPC_513", 1, 1, 0),
+                "Raven" => Frame("NPC_301", 1, 5, 0),
+                "Unicorn" => Frame("NPC_86", 1, 16, 0),
                 _ => LocalAssets.Image("UI/Bestiary/Button_Filtering"),
             };
             var entryModel = new BestiaryEntryUi

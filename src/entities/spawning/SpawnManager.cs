@@ -1025,6 +1025,8 @@ public partial class SpawnManager : Node3D
             "ExplosiveBunny" or
             "ChaosBallTim" or
             "VileSpitEaterOfWorlds" or
+            "Raven" or
+            "Unicorn" or
             "DevourerHead" or
             "DevourerBody" or
             "DevourerTail" or

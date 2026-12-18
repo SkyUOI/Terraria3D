@@ -51,6 +51,7 @@ public partial class MiningSystem : Node3D
         "FossilPickaxe" => 55,
         "PickaxeAxe" => 200,
         "ReaverShark" => 59,
+        "VortexDrill" or "NebulaDrill" or "SolarFlareDrill" or "StardustDrill" => 225,
         // Hardmode ore drills and Chlorophyte mining tools (vanilla Item.pick).
         "CobaltDrill" => 110,
         "PalladiumDrill" => 130,
@@ -78,6 +79,7 @@ public partial class MiningSystem : Node3D
         "SawtoothShark" => 14,
         "BloodLustCluster" => 15,
         "MoltenHamaxe" => 30,
+        "VortexChainsaw" or "NebulaChainsaw" or "SolarFlareChainsaw" or "StardustChainsaw" => 27,
         "LucyTheAxe" => 30,
         "MeteorHamaxe" => 20,
         // Hardmode ore waraxes/chainsaws and Chlorophyte axe tools (vanilla Item.axe).

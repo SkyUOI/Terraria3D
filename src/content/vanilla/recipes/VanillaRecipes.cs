@@ -495,6 +495,27 @@ internal static class VanillaRecipes
         new("Gungnir", 1, [("HallowedBar", 12)], "MythrilAnvil"),
         new("BloodLustCluster", 1, [("CrimtaneBar", 10)], "IronAnvil"),
         new("EnchantedBoomerang", 1, [("WoodenBoomerang", 1), ("FallenStar", 1)]),
+
+        // Chain, whips, yoyos and Lunar pillar drills (Recipe.cs).
+        new("Chain", 15, [("IronBar", 1)], "IronAnvil"),
+        new("SwordWhip", 1, [("HallowedBar", 12)], "MythrilAnvil"),
+        new("CoolWhip", 1, [("SoulofLight", 8), ("SoulofNight", 8), ("FrostCore", 1)], "MythrilAnvil"),
+        new("ThornWhip", 1, [("Stinger", 15), ("Vine", 3), ("JungleSpores", 12)], "IronAnvil"),
+        new("BoneWhip", 1, [("Bone", 90), ("Cobweb", 55)], "WorkBench"),
+        new("CobWhip", 1, [("Cobweb", 30), ("Wood", 10)], "WorkBench"),
+        new("CorruptWhip", 1, [("DemoniteBar", 12)], "IronAnvil"),
+        new("CrimsonWhip", 1, [("CrimtaneBar", 12)], "IronAnvil"),
+        new("MeteorWhip", 1, [("MeteoriteBar", 20), ("Chain", 10), ("FallenStar", 10)], "IronAnvil"),
+        new("ConstellationWhip", 1, [("FragmentStardust", 18)], "LunarCraftingStation"),
+        new("SlimeWhip", 1, [("Gel", 50)], "Furnace"),
+        new("WoodYoyo", 1, [("Wood", 10), ("Cobweb", 20)], "WorkBench"),
+        new("CorruptYoyo", 1, [("DemoniteBar", 10)], "IronAnvil"),
+        new("CrimsonYoyo", 1, [("CrimtaneBar", 10)], "IronAnvil"),
+        new("JungleYoyo", 1, [("RichMahogany", 8), ("Stinger", 12), ("Vine", 1), ("JungleSpores", 9)], "IronAnvil"),
+        new("VortexDrill", 1, [("FragmentVortex", 12), ("LunarBar", 10)], "LunarCraftingStation"),
+        new("NebulaDrill", 1, [("FragmentNebula", 12), ("LunarBar", 10)], "LunarCraftingStation"),
+        new("SolarFlareDrill", 1, [("FragmentSolar", 12), ("LunarBar", 10)], "LunarCraftingStation"),
+        new("StardustDrill", 1, [("FragmentStardust", 12), ("LunarBar", 10)], "LunarCraftingStation"),
     ];
 
     public static void Register(TerrariaMod mod)

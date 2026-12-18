@@ -492,6 +492,22 @@ internal static class VanillaLootTables
         mod.AddLootTable("Slimer",
             [new LootEntry("Gel", 1.0f, 2, 4), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
 
+        // Remaining standalone hazard/servant/event enemies.
+        // Vanilla ItemDropDatabase has no coin drops for these; CopperCoin ranges are
+        // the project's simplified currency placeholder. Meteor Head keeps its vanilla
+        // 1/50 Meteorite drop; The Sea of Silence (5486) is not registered yet.
+        mod.AddLootTable("MeteorHead",
+            [new LootEntry("Meteorite", 0.02f, 1, 1), new LootEntry("CopperCoin", 1.0f, 10, 25)]);
+        foreach (string soloId in new[]
+        {
+            "ServantofCthulhu", "BurningSphere", "ChaosBall", "WaterSphere",
+            "SpikeBall", "BlazingWheel", "VileSpit", "TruffleWormDigger", "CultistTablet",
+            "SolarFlare", "SolarGoop", "DD2AttackerTest", "DD2SkeletonT3", "WindyBalloon",
+            "ExplosiveBunny", "ChaosBallTim", "VileSpitEaterOfWorlds",
+        })
+            mod.AddLootTable(soloId,
+                [new LootEntry("CopperCoin", 1.0f, 5, 25)]);
+
         mod.AddLootTable("GoblinPeon",
             [new LootEntry("CopperCoin", 1.0f, 15, 40), new LootEntry("SilverCoin", 0.4f, 1, 1)]);
         mod.AddLootTable("GoblinThief",

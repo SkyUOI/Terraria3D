@@ -51,6 +51,7 @@ public sealed class TerrariaMod : Mod
         VanillaBiomeTorchItems.Register(this);
         VanillaTorchBlockItems.Register(this);
         VanillaLunarToolsItems.Register(this);
+        VanillaRemainingSoloEnemies.Register(this);
         VanillaEnemyDropItems.Register(this);
         VanillaHardmodeDropItems.Register(this);
         VanillaStarterItems.Register(this);

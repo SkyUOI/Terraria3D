@@ -308,10 +308,46 @@ public partial class Enemy : Entity
             "BoundTownSlimePurple" => ("NPC_686", 1, 0.045f, -0.60f),
             "StatueMimic" => ("NPC_690", 1, 0.036f, -0.80f),
             "WaterBoltMimic" => ("NPC_694", 30, 0.036f, -0.70f),
+            "ServantofCthulhu" => ("NPC_5", 2, 0.042f, -0.50f),
+            "MeteorHead" => ("NPC_23", 2, 0.045f, -0.60f),
+            "BurningSphere" => ("NPC_25", 1, 0.042f, -0.50f),
+            "ChaosBall" => ("NPC_30", 1, 0.042f, -0.50f),
+            "WaterSphere" => ("NPC_33", 1, 0.042f, -0.50f),
+            "SpikeBall" => ("NPC_70", 1, 0.040f, -0.50f),
+            "BlazingWheel" => ("NPC_72", 4, 0.045f, -0.50f),
+            "VileSpit" => ("NPC_112", 1, 0.042f, -0.50f),
+            "TruffleWormDigger" => ("NPC_375", 4, 0.042f, -0.50f),
+            "CultistTablet" => ("NPC_437", 4, 0.036f, -0.80f),
+            "SolarFlare" => ("NPC_516", 4, 0.042f, -0.50f),
+            "SolarGoop" => ("NPC_519", 1, 0.042f, -0.50f),
+            "DD2AttackerTest" => ("NPC_547", 1, 0.042f, -0.50f),
+            "DD2SkeletonT3" => ("NPC_567", 9, 0.041f, -0.95f),
+            "WindyBalloon" => ("NPC_594", 1, 0.042f, -0.50f),
+            "ExplosiveBunny" => ("NPC_614", 7, 0.045f, -0.50f),
+            "ChaosBallTim" => ("NPC_665", 1, 0.042f, -0.50f),
+            "VileSpitEaterOfWorlds" => ("NPC_666", 1, 0.042f, -0.50f),
             _ => goblin ? ("NPC_26", 16, 0.041f, -0.95f) : null,
         };
         if (visual is not { } v) return;
         hd.SpriteName = v.sprite;
+        if (TypeId == "WindyBalloon")
+        {
+            // Vanilla NPC 594 draws an 8-column horizontal sheet and selects balloon
+            // color 1..7 through frame.Y (Main.DrawNPC / AI_113_WindyBalloon).
+            hd.TotalFrames = 8;
+            hd.SheetColumns = 8;
+            hd.SheetRows = 1;
+            hd.IdleFrame = (int)(GD.Randi() % 7) + 1;
+            hd.WalkStartFrame = 0;
+            hd.WalkFrameCount = 0;
+            hd.AnimationFps = 12f;
+            hd.PixelWorldSize = v.pixelSize;
+            hd.BottomOffsetY = v.bottomOffset;
+            hd.Rebuild();
+            return;
+        }
+        hd.SheetColumns = 1;
+        hd.SheetRows = 0;
         hd.TotalFrames = v.frames;
         hd.IdleFrame = 0;
         hd.WalkStartFrame = 1;

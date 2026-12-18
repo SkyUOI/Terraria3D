@@ -1007,6 +1007,24 @@ public partial class SpawnManager : Node3D
             "Salamander7" or
             "Salamander8" or
             "Salamander9" or
+            "ServantofCthulhu" or
+            "MeteorHead" or
+            "BurningSphere" or
+            "ChaosBall" or
+            "WaterSphere" or
+            "SpikeBall" or
+            "BlazingWheel" or
+            "VileSpit" or
+            "TruffleWormDigger" or
+            "CultistTablet" or
+            "SolarFlare" or
+            "SolarGoop" or
+            "DD2AttackerTest" or
+            "DD2SkeletonT3" or
+            "WindyBalloon" or
+            "ExplosiveBunny" or
+            "ChaosBallTim" or
+            "VileSpitEaterOfWorlds" or
             "Slimer" or
             "HoppinJack" or
             "Ghost" or

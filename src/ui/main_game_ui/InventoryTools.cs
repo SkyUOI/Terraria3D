@@ -326,7 +326,7 @@ public partial class MainGameUi
         int entry = 0;
         foreach (var (key, data) in ModLoader.Content.Entities)
         {
-            string suffix = key switch { "Skeletron" => "SkeletronHead", "EyeOfCthulhu" => "EyeofCthulhu", "Tavernkeep" => "DD2Bartender", "DarkMage" => "DD2DarkMageT1", "DarkMageT3" => "DD2DarkMageT3", "Ogre" => "DD2OgreT2", "OgreT3" => "DD2OgreT3", _ => key };
+            string suffix = key switch { "Skeletron" => "SkeletronHead", "EyeOfCthulhu" => "EyeofCthulhu", "Tavernkeep" => "DD2Bartender", "DarkMage" => "DD2DarkMageT1", "DarkMageT3" => "DD2DarkMageT3", "Ogre" => "DD2OgreT2", "OgreT3" => "DD2OgreT3", "DD2SkeletonT3" => "DD2SkeletonT1", "ChaosBallTim" => "ChaosBall", "VileSpitEaterOfWorlds" => "VileSpit", _ => key };
             string term = $"NPCs.NPCName.{suffix}";
             string customNameKey = $"Main.Terraria3D.NPCName.{key}";
             string name = Tr(term) == term ? (Tr(customNameKey) == customNameKey ? data.DisplayName : Tr(customNameKey)) : Tr(term);
@@ -629,6 +629,24 @@ public partial class MainGameUi
                 "BoundTownSlimePurple" => Frame("NPC_686", 1, 1, 0),
                 "StatueMimic" => Frame("NPC_690", 1, 1, 0),
                 "WaterBoltMimic" => Frame("NPC_694", 1, 30, 0),
+                "ServantofCthulhu" => Frame("NPC_5", 1, 2, 0),
+                "MeteorHead" => Frame("NPC_23", 1, 2, 0),
+                "BurningSphere" => Frame("NPC_25", 1, 1, 0),
+                "ChaosBall" => Frame("NPC_30", 1, 1, 0),
+                "WaterSphere" => Frame("NPC_33", 1, 1, 0),
+                "SpikeBall" => Frame("NPC_70", 1, 1, 0),
+                "BlazingWheel" => Frame("NPC_72", 1, 4, 0),
+                "VileSpit" => Frame("NPC_112", 1, 1, 0),
+                "TruffleWormDigger" => Frame("NPC_375", 1, 4, 0),
+                "CultistTablet" => Frame("NPC_437", 1, 4, 0),
+                "SolarFlare" => Frame("NPC_516", 1, 4, 0),
+                "SolarGoop" => Frame("NPC_519", 1, 1, 0),
+                "DD2AttackerTest" => Frame("NPC_547", 1, 1, 0),
+                "DD2SkeletonT3" => Frame("NPC_567", 1, 9, 0),
+                "WindyBalloon" => Frame("NPC_594", 8, 1, 1, 0),
+                "ExplosiveBunny" => Frame("NPC_614", 1, 7, 0),
+                "ChaosBallTim" => Frame("NPC_665", 1, 1, 0),
+                "VileSpitEaterOfWorlds" => Frame("NPC_666", 1, 1, 0),
                 "KingSlime" => LocalAssets.Image("NPC_Head_Boss_7"),
                 "EaterOfWorlds" => LocalAssets.Image("NPC_Head_Boss_2"),
                 "Skeletron" => LocalAssets.Image("NPC_Head_Boss_19"),

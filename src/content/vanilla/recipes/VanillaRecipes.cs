@@ -710,6 +710,7 @@ new("MagicalHarp", 1, [("Harp", 1), ("CrystalShard", 20), ("SoulofNight", 8), ("
         new("GoldenShower", 1, [("SpellTome", 1), ("Ichor", 20), ("SoulofNight", 15)], "WorkBench"),
         new("SpiritFlame", 1, [("DjinnLamp", 1), ("AncientBattleArmorMaterial", 2), ("SoulofNight", 12)], "MythrilAnvil"),
         new("SkyFracture", 1, [("MagicMissile", 1), ("LightShard", 2), ("SoulofLight", 16)], "MythrilAnvil"),
+        new("CopperWatch", 1, [("CopperBar", 10), ("Chain", 1)], "WorkBench"),
     ];
 
     public static void Register(TerrariaMod mod)

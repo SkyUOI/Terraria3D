@@ -51,7 +51,6 @@ public sealed class TerrariaMod : Mod
         VanillaBiomeTorchItems.Register(this);
         VanillaTorchBlockItems.Register(this);
         VanillaLunarToolsItems.Register(this);
-        VanillaRemainingSoloEnemies.Register(this);
         VanillaEnemyDropItems.Register(this);
         VanillaHardmodeDropItems.Register(this);
         VanillaStarterItems.Register(this);
@@ -79,6 +78,7 @@ public sealed class TerrariaMod : Mod
         VanillaEclipseEntities.Register(this);
         VanillaBloodMoonEntities.Register(this);
         VanillaBossEntities.Register(this);
+        VanillaRemainingSoloEnemies.Register(this);
 
         // Gameplay data
         VanillaBuffs.Register(this);

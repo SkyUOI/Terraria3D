@@ -478,6 +478,19 @@ internal static class VanillaLootTables
             [new LootEntry("AncientBattleArmorMaterial", 1.0f, 1, 1),
              new LootEntry("CopperCoin", 1.0f, 20, 55)]);
 
+        // Remaining event / cultist / Mothron / special mimic enemies.
+        foreach (string coinSpecialId in new[]
+        {
+            "HoppinJack", "Ghost", "Sharkron", "Sharkron2", "ChatteringTeethBomb",
+            "CultistArcherBlue", "CultistArcherWhite", "CultistDevote", "MothronEgg",
+            "MothronSpawn", "AncientCultistSquidhead", "BoundTownSlimeOld",
+            "BoundTownSlimePurple", "StatueMimic", "WaterBoltMimic",
+        })
+            mod.AddLootTable(coinSpecialId,
+                [new LootEntry("CopperCoin", 1.0f, 20, 55)]);
+        mod.AddLootTable("Slimer",
+            [new LootEntry("Gel", 1.0f, 2, 4), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+
         mod.AddLootTable("GoblinPeon",
             [new LootEntry("CopperCoin", 1.0f, 15, 40), new LootEntry("SilverCoin", 0.4f, 1, 1)]);
         mod.AddLootTable("GoblinThief",

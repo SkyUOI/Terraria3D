@@ -1007,6 +1007,22 @@ public partial class SpawnManager : Node3D
             "Salamander7" or
             "Salamander8" or
             "Salamander9" or
+            "Slimer" or
+            "HoppinJack" or
+            "Ghost" or
+            "Sharkron" or
+            "Sharkron2" or
+            "ChatteringTeethBomb" or
+            "CultistArcherBlue" or
+            "CultistArcherWhite" or
+            "CultistDevote" or
+            "MothronEgg" or
+            "MothronSpawn" or
+            "AncientCultistSquidhead" or
+            "BoundTownSlimeOld" or
+            "BoundTownSlimePurple" or
+            "StatueMimic" or
+            "WaterBoltMimic" or
             "SnowmanGangsta" or
             "MisterStabby" or
             "SnowBalla" or

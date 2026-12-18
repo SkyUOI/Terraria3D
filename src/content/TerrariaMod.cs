@@ -46,6 +46,7 @@ public sealed class TerrariaMod : Mod
         VanillaWoodAltOreGearItems.Register(this);
         VanillaEarlyMetalEvilGearItems.Register(this);
         VanillaAncientForbiddenArmorItems.Register(this);
+        VanillaEventSpecialEnemies.Register(this);
         VanillaEnemyDropItems.Register(this);
         VanillaHardmodeDropItems.Register(this);
         VanillaStarterItems.Register(this);

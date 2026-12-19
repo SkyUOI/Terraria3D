@@ -129,6 +129,7 @@ public sealed class TerrariaMod : Mod
         VanillaRemainingMountPetUtilityItems.Register(this);
         VanillaRemainingPlaceableMechanismItems.Register(this);
         VanillaRemainingMiscItems.Register(this);
+        VanillaFinalMissingItems.Register(this);
         items.DropVisual.Register(this);
 
         // Entities

@@ -2735,6 +2735,15 @@ new("GrayBrick", 1, [("StoneBlock", 2)], "Furnace"),
         new("Fake_OfficeChest", 1, [("OfficeChest", 1), ("Wire", 10)], "WorkBench"),
         new("Fake_ForbiddenChest", 1, [("ForbiddenChest", 1), ("Wire", 10)], "WorkBench"),
         new("Fake_BoulderChest", 1, [("BoulderChest", 1), ("Wire", 10)], "WorkBench"),
+
+        // Final missing vanilla items (Recipe.cs; IronBar/Wood groups use representative entries,
+        // Sawmill/DyeVat stations mapped to WorkBench per project station whitelist).
+        new("Bathtub", 1, [("IronBar", 14)], "IronAnvil"),
+        new("Toilet", 1, [("IronBar", 6)], "IronAnvil"),
+        new("Candelabra", 1, [("GoldBar", 5), ("Torch", 3)], "WorkBench"),
+        new("TargetDummy", 1, [("Wood", 20), ("Hay", 50)], "WorkBench"),
+        new("ExplosiveBunny", 1, [("Bunny", 1), ("Dynamite", 1)]),
+        new("YellowDye", 2, [("YellowMarigold", 1)], "WorkBench"),
     ];
 
     public static void Register(TerrariaMod mod)

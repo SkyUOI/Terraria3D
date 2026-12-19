@@ -31,6 +31,7 @@ public partial class Npc : Entity
         "Dryad" => Tr("Town.DryadNames.Alalia"),
         "Demolitionist" => Tr("Town.DemolitionistNames.Dolbere"),
         "DyeTrader" => Tr("Town.DyeTraderNames.Abdosir"),
+        "Mechanic" => Tr("Town.MechanicNames.Nancy"),
         "Tavernkeep" => Tr("Town.BartenderNames.Name_1"),
         "BartenderUnconscious" => TranslateName("NPCs.NPCName.BartenderUnconscious", "Unconscious Man"),
         _ => TypeId,
@@ -43,6 +44,7 @@ public partial class Npc : Entity
         ["Dryad"] = ("NPC_20", 21),
         ["Demolitionist"] = ("NPC_38", 25),
         ["DyeTrader"] = ("NPC_207", 25),
+        ["Mechanic"] = ("NPC_124", 23),
         ["Tavernkeep"] = ("NPC_550", 25),
         ["BartenderUnconscious"] = ("NPC_579", 1),
     };

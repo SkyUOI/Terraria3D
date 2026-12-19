@@ -340,6 +340,7 @@ public partial class MainGameUi
                 "Dryad" => LocalAssets.Image("NPC_Head_5"),
                 "ArmsDealer" => LocalAssets.Image("NPC_Head_6"),
                 "DyeTrader" => LocalAssets.Image("NPC_Head_14"),
+                "Mechanic" => LocalAssets.Image("NPC_Head_8"),
                 "Tavernkeep" => LocalAssets.Image("NPC_Head_24"),
                 "BartenderUnconscious" => Frame("NPC_579", 1, 1, 0),
                 "GoblinTinkerer" => Frame("NPC_107", 1, 25, 0),

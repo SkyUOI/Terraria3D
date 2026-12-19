@@ -195,6 +195,7 @@ public partial class Main : Node3D
         SpawnManager.SpawnNpcNearSpawn("Dryad", -15, -9);
         SpawnManager.SpawnNpcNearSpawn("Demolitionist", 15, 9);
         SpawnManager.SpawnNpcNearSpawn("DyeTrader", -14, 10);
+        SpawnManager.SpawnNpcNearSpawn("Mechanic", -18, 12);
         InitializeBartenderEncounter();
         EnsureStarterTreasureChest();
         EnsureFloatingIslandChest();
@@ -302,8 +303,8 @@ public partial class Main : Node3D
         if (!existingChests.Contains("Dungeon"))
         {
             AddStructureChest("Dungeon", new Vector3I(dcx + 3, dTop - 15, dcz + 2),
-                ("MagicMirror", 1), ("GoldCoin", 5), ("Torch", 10), ("LesserHealingPotion", 5),
-                ("Bone", 30), ("Ruby", 2));
+                ("MagicMirror", 1), ("WaterBolt", 1), ("GoldCoin", 5), ("Torch", 10),
+                ("LesserHealingPotion", 5), ("Bone", 30), ("Ruby", 2));
             AddStructureTorch(new Vector3I(dcx - 4, dTop - 14, dcz - 3));
             AddStructureTorch(new Vector3I(dcx + 4, dTop - 14, dcz + 3));
             AddStructureTorch(new Vector3I(dcx - 1, dTop - 39, dcz));

@@ -52,6 +52,7 @@ public static class NpcHappiness
         ["Dryad"] = [("Jungle", NpcAffection.Like), ("Desert", NpcAffection.Dislike)],
         ["Demolitionist"] = [("NormalUnderground", NpcAffection.Like), ("Ocean", NpcAffection.Dislike)],
         ["DyeTrader"] = [("Desert", NpcAffection.Like), ("Forest", NpcAffection.Dislike)],
+        ["Mechanic"] = [("Snow", NpcAffection.Like), ("NormalUnderground", NpcAffection.Dislike)],
         ["GoblinTinkerer"] = [("NormalUnderground", NpcAffection.Like), ("Jungle", NpcAffection.Dislike)],
         ["Tavernkeep"] = [("Hallow", NpcAffection.Like), ("Snow", NpcAffection.Dislike)],
     };
@@ -62,9 +63,10 @@ public static class NpcHappiness
         ["Merchant"] = [("Nurse", NpcAffection.Like)],
         ["Nurse"] = [("ArmsDealer", NpcAffection.Love), ("Dryad", NpcAffection.Dislike)],
         ["ArmsDealer"] = [("Nurse", NpcAffection.Love), ("Demolitionist", NpcAffection.Hate)],
-        ["Demolitionist"] = [("Tavernkeep", NpcAffection.Love), ("GoblinTinkerer", NpcAffection.Dislike), ("ArmsDealer", NpcAffection.Dislike)],
-        ["GoblinTinkerer"] = [("DyeTrader", NpcAffection.Like)],
+        ["Demolitionist"] = [("Tavernkeep", NpcAffection.Love), ("Mechanic", NpcAffection.Like), ("GoblinTinkerer", NpcAffection.Dislike), ("ArmsDealer", NpcAffection.Dislike)],
+        ["GoblinTinkerer"] = [("Mechanic", NpcAffection.Love), ("DyeTrader", NpcAffection.Like)],
         ["DyeTrader"] = [("ArmsDealer", NpcAffection.Like)],
+        ["Mechanic"] = [("GoblinTinkerer", NpcAffection.Love), ("ArmsDealer", NpcAffection.Dislike)],
         ["Tavernkeep"] = [("Demolitionist", NpcAffection.Love), ("GoblinTinkerer", NpcAffection.Like), ("Guide", NpcAffection.Dislike), ("DyeTrader", NpcAffection.Hate)],
     };
 
@@ -248,6 +250,7 @@ public static class NpcHappiness
         "Dryad" => TranslationServer.Translate("Town.DryadNames.Alalia").ToString(),
         "Demolitionist" => TranslationServer.Translate("Town.DemolitionistNames.Dolbere").ToString(),
         "DyeTrader" => TranslationServer.Translate("Town.DyeTraderNames.Abdosir").ToString(),
+        "Mechanic" => TranslationServer.Translate("Town.MechanicNames.Nancy").ToString(),
         "Tavernkeep" => TranslationServer.Translate("Town.BartenderNames.Name_1").ToString(),
         _ => typeId,
     };
@@ -277,7 +280,7 @@ public static class NpcHappiness
 public static class TownNpcSystem
 {
     public static bool HasShop(string typeId) => typeId is
-        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Tavernkeep";
+        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Mechanic" or "Tavernkeep";
 
     public static IReadOnlyList<string> GetStock(string typeId, Main? main = null) => typeId switch
     {
@@ -286,6 +289,7 @@ public static class TownNpcSystem
         "Dryad" => BuildDryadStock(main),
         "Demolitionist" => BuildDemolitionistStock(main),
         "DyeTrader" => BuildDyeTraderStock(main),
+        "Mechanic" => BuildMechanicStock(main),
         "Tavernkeep" => BuildTavernkeepStock(main),
         _ => Array.Empty<string>(),
     };
@@ -504,6 +508,47 @@ public static class TownNpcSystem
         if (HasPlayerItem(main, "WetBomb")) Add("WetBomb");
         if (HasPlayerItem(main, "LavaBomb")) Add("LavaBomb");
         if (HasPlayerItem(main, "HoneyBomb")) Add("HoneyBomb");
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 8: Mechanic.</summary>
+    public static List<string> BuildMechanicStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        Add("Wrench");
+        Add("BlueWrench");
+        Add("GreenWrench");
+        Add("YellowWrench");
+        Add("WireCutter");
+        Add("Wire");
+        Add("Lever");
+        Add("Switch");
+        Add("RedPressurePlate");
+        Add("GreenPressurePlate");
+        Add("GrayPressurePlate");
+        Add("BrownPressurePlate");
+        Add("BluePressurePlate");
+        Add("YellowPressurePlate");
+        Add("OrangePressurePlate");
+        Add("ProjectilePressurePad");
+        Add("BoosterTrack");
+        Add("Actuator");
+        Add("Teleporter");
+        Add("WirePipe");
+        Add("PixelBox");
+        Add("LaserRuler");
+        Add("MechanicalLens");
+        Add("EngineeringHelmet");
+        Add("WireBulb");
+        Add("Timer5Second");
+        Add("Timer3Second");
+        Add("Timer1Second");
+        Add("TimerOneHalfSecond");
+        Add("TimerOneFourthSecond");
+        if (ZoneGraveyard(main)) Add("SpectreGoggles");
+        // Vanilla's Golfer (NPC 369) + odd moon phase branch for Mechanic's Rod (2295)
+        // requires a town Golfer and lunar cycle, neither of which exists here yet.
         return stock;
     }
 

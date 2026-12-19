@@ -85,10 +85,12 @@ internal static class VanillaLootTables
         mod.AddLootTable("MotherSlime",
             [new LootEntry("Gel", 1.0f, 1, 2), new LootEntry("Compass", 1f / 50f, 1, 1),
              new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+        // ItemDropDatabase npcNetIds9 (AngryBones/DarkCaster/AngryBonesBig*/LibrarianSkeleton):
+        // RegisterToMultipleNPCs(ItemDropRule.Common(1307, 300), npcNetIds9) -> Clothier Voodoo Doll.
         mod.AddLootTable("AngryBones",
-            [new LootEntry("BoneWand", 1f / 250f, 1, 1), new LootEntry("TallyCounter", 0.01f, 1, 1), new LootEntry("GoldenKey", 1f / 65f, 1, 1), new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+            [new LootEntry("BoneWand", 1f / 250f, 1, 1), new LootEntry("TallyCounter", 0.01f, 1, 1), new LootEntry("GoldenKey", 1f / 65f, 1, 1), new LootEntry("ClothierVoodooDoll", 1f / 300f, 1, 1), new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
         mod.AddLootTable("DarkCaster",
-            [new LootEntry("BoneWand", 1f / 250f, 1, 1), new LootEntry("TallyCounter", 0.01f, 1, 1), new LootEntry("GoldenKey", 1f / 65f, 1, 1), new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+            [new LootEntry("BoneWand", 1f / 250f, 1, 1), new LootEntry("TallyCounter", 0.01f, 1, 1), new LootEntry("GoldenKey", 1f / 65f, 1, 1), new LootEntry("ClothierVoodooDoll", 1f / 300f, 1, 1), new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
         mod.AddLootTable("CursedSkull",
             [new LootEntry("BoneWand", 1f / 250f, 1, 1), new LootEntry("TallyCounter", 0.01f, 1, 1), new LootEntry("GoldenKey", 1f / 65f, 1, 1), new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("Nazar", 0.01f, 1, 1),
              new LootEntry("CopperCoin", 1.0f, 20, 50)]);
@@ -271,11 +273,11 @@ internal static class VanillaLootTables
             [new LootEntry("Ectoplasm", 1.0f, 1, 2), new LootEntry("SilverCoin", 1.0f, 1, 3),
              new LootEntry("CopperCoin", 1.0f, 30, 70)]);
         mod.AddLootTable("AngryBonesBig",
-            [new LootEntry("BoneWand", 1f / 250f, 1, 1), new LootEntry("TallyCounter", 0.01f, 1, 1), new LootEntry("GoldenKey", 1f / 65f, 1, 1), new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+            [new LootEntry("BoneWand", 1f / 250f, 1, 1), new LootEntry("TallyCounter", 0.01f, 1, 1), new LootEntry("GoldenKey", 1f / 65f, 1, 1), new LootEntry("ClothierVoodooDoll", 1f / 300f, 1, 1), new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
         mod.AddLootTable("AngryBonesBigMuscle",
-            [new LootEntry("BoneWand", 1f / 250f, 1, 1), new LootEntry("TallyCounter", 0.01f, 1, 1), new LootEntry("GoldenKey", 1f / 65f, 1, 1), new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+            [new LootEntry("BoneWand", 1f / 250f, 1, 1), new LootEntry("TallyCounter", 0.01f, 1, 1), new LootEntry("GoldenKey", 1f / 65f, 1, 1), new LootEntry("ClothierVoodooDoll", 1f / 300f, 1, 1), new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
         mod.AddLootTable("AngryBonesBigHelmet",
-            [new LootEntry("BoneWand", 1f / 250f, 1, 1), new LootEntry("TallyCounter", 0.01f, 1, 1), new LootEntry("GoldenKey", 1f / 65f, 1, 1), new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
+            [new LootEntry("BoneWand", 1f / 250f, 1, 1), new LootEntry("TallyCounter", 0.01f, 1, 1), new LootEntry("GoldenKey", 1f / 65f, 1, 1), new LootEntry("ClothierVoodooDoll", 1f / 300f, 1, 1), new LootEntry("Bone", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 20, 50)]);
 
         mod.AddLootTable("Mummy",
             [new LootEntry("FastClock", 0.01f, 1, 1), new LootEntry("MummyMask", 1f / 75f, 1, 1),
@@ -575,7 +577,7 @@ internal static class VanillaLootTables
             mod.AddLootTable(coinOnlyId,
                 [new LootEntry("CopperCoin", 1.0f, 20, 55)]);
         mod.AddLootTable("LibrarianSkeleton",
-            [new LootEntry("BoneWand", 1f / 250f, 1, 1), new LootEntry("TallyCounter", 0.01f, 1, 1), new LootEntry("GoldenKey", 1f / 65f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 55)]);
+            [new LootEntry("BoneWand", 1f / 250f, 1, 1), new LootEntry("TallyCounter", 0.01f, 1, 1), new LootEntry("GoldenKey", 1f / 65f, 1, 1), new LootEntry("ClothierVoodooDoll", 1f / 300f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 55)]);
         mod.AddLootTable("RockGolem",
             [new LootEntry("RockGolemHead", 1f / 3f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 55)]);
         mod.AddLootTable("GraniteFlyer",

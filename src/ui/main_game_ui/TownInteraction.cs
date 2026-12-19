@@ -166,6 +166,10 @@ public partial class MainGameUi
             case "Golfer":
             case "Cyborg":
             case "PartyGirl":
+            case "WitchDoctor":
+            case "Pirate":
+            case "Stylist":
+            case "Truffle":
                 DialogAction("Shop", Ui(28), OpenShop);
                 Say(Tr($"Main.Terraria3D.Town.{npc.TypeId}Greeting"));
                 break;

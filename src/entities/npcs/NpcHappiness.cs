@@ -62,6 +62,10 @@ public static class NpcHappiness
         ["Golfer"] = [("Forest", NpcAffection.Like), ("NormalUnderground", NpcAffection.Dislike)],
         ["Cyborg"] = [("Snow", NpcAffection.Like), ("Jungle", NpcAffection.Dislike)],
         ["PartyGirl"] = [("Hallow", NpcAffection.Like), ("NormalUnderground", NpcAffection.Dislike)],
+        ["WitchDoctor"] = [("Jungle", NpcAffection.Like), ("Hallow", NpcAffection.Dislike)],
+        ["Pirate"] = [("Ocean", NpcAffection.Like), ("NormalUnderground", NpcAffection.Dislike)],
+        ["Stylist"] = [("Ocean", NpcAffection.Like), ("Snow", NpcAffection.Dislike)],
+        ["Truffle"] = [("Glowshroom", NpcAffection.Like)],
         ["GoblinTinkerer"] = [("NormalUnderground", NpcAffection.Like), ("Jungle", NpcAffection.Dislike)],
         ["Tavernkeep"] = [("Hallow", NpcAffection.Like), ("Snow", NpcAffection.Dislike)],
     };
@@ -73,17 +77,21 @@ public static class NpcHappiness
         ["Merchant"] = [("Golfer", NpcAffection.Like), ("Nurse", NpcAffection.Like)],
         ["Nurse"] = [("ArmsDealer", NpcAffection.Love), ("Wizard", NpcAffection.Like), ("PartyGirl", NpcAffection.Dislike), ("Dryad", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Hate)],
         ["ArmsDealer"] = [("Nurse", NpcAffection.Love), ("Steampunker", NpcAffection.Like), ("Golfer", NpcAffection.Dislike), ("Demolitionist", NpcAffection.Hate)],
-        ["Dryad"] = [("Golfer", NpcAffection.Hate)],
+        ["Dryad"] = [("WitchDoctor", NpcAffection.Like), ("Truffle", NpcAffection.Like), ("Golfer", NpcAffection.Hate)],
         ["Demolitionist"] = [("Tavernkeep", NpcAffection.Love), ("Mechanic", NpcAffection.Like), ("GoblinTinkerer", NpcAffection.Dislike), ("ArmsDealer", NpcAffection.Dislike)],
-        ["Clothier"] = [("Nurse", NpcAffection.Dislike), ("Mechanic", NpcAffection.Hate)],
-        ["GoblinTinkerer"] = [("Mechanic", NpcAffection.Love), ("DyeTrader", NpcAffection.Like), ("Clothier", NpcAffection.Dislike)],
-        ["Wizard"] = [("Golfer", NpcAffection.Love), ("Merchant", NpcAffection.Like), ("Cyborg", NpcAffection.Hate)],
-        ["DyeTrader"] = [("ArmsDealer", NpcAffection.Like), ("Steampunker", NpcAffection.Dislike)],
+        ["Clothier"] = [("Truffle", NpcAffection.Love), ("Nurse", NpcAffection.Dislike), ("Mechanic", NpcAffection.Hate)],
+        ["GoblinTinkerer"] = [("Mechanic", NpcAffection.Love), ("DyeTrader", NpcAffection.Like), ("Clothier", NpcAffection.Dislike), ("Stylist", NpcAffection.Hate)],
+        ["Wizard"] = [("Golfer", NpcAffection.Love), ("Merchant", NpcAffection.Like), ("WitchDoctor", NpcAffection.Dislike), ("Cyborg", NpcAffection.Hate)],
+        ["DyeTrader"] = [("ArmsDealer", NpcAffection.Like), ("Steampunker", NpcAffection.Dislike), ("Pirate", NpcAffection.Hate)],
         ["Mechanic"] = [("GoblinTinkerer", NpcAffection.Love), ("Cyborg", NpcAffection.Like), ("ArmsDealer", NpcAffection.Dislike), ("Clothier", NpcAffection.Hate)],
         ["Steampunker"] = [("Cyborg", NpcAffection.Love), ("PartyGirl", NpcAffection.Dislike), ("Wizard", NpcAffection.Dislike), ("Dryad", NpcAffection.Dislike)],
-        ["Golfer"] = [("Merchant", NpcAffection.Hate), ("BestiaryGirl", NpcAffection.Like)],
-        ["Cyborg"] = [("Steampunker", NpcAffection.Like), ("Wizard", NpcAffection.Hate), ("BestiaryGirl", NpcAffection.Dislike)],
-        ["PartyGirl"] = [("Wizard", NpcAffection.Love), ("Merchant", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Love)],
+        ["Golfer"] = [("Merchant", NpcAffection.Hate), ("Pirate", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Like)],
+        ["Cyborg"] = [("Stylist", NpcAffection.Like), ("Pirate", NpcAffection.Like), ("Steampunker", NpcAffection.Like), ("Wizard", NpcAffection.Hate), ("BestiaryGirl", NpcAffection.Dislike)],
+        ["PartyGirl"] = [("Wizard", NpcAffection.Love), ("Stylist", NpcAffection.Like), ("Merchant", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Love)],
+        ["WitchDoctor"] = [("Dryad", NpcAffection.Like), ("Guide", NpcAffection.Like), ("Nurse", NpcAffection.Dislike), ("Truffle", NpcAffection.Hate)],
+        ["Pirate"] = [("Tavernkeep", NpcAffection.Like), ("Stylist", NpcAffection.Dislike), ("Guide", NpcAffection.Hate)],
+        ["Stylist"] = [("DyeTrader", NpcAffection.Love), ("Pirate", NpcAffection.Like), ("Tavernkeep", NpcAffection.Dislike), ("GoblinTinkerer", NpcAffection.Hate)],
+        ["Truffle"] = [("Guide", NpcAffection.Love), ("Dryad", NpcAffection.Like), ("Clothier", NpcAffection.Dislike), ("WitchDoctor", NpcAffection.Hate)],
         ["Tavernkeep"] = [("Demolitionist", NpcAffection.Love), ("GoblinTinkerer", NpcAffection.Like), ("Guide", NpcAffection.Dislike), ("DyeTrader", NpcAffection.Hate)],
     };
 
@@ -275,6 +283,10 @@ public static class NpcHappiness
         "Golfer" => TranslationServer.Translate("Town.GolferNames.Name_1").ToString(),
         "Cyborg" => TranslationServer.Translate("Town.CyborgNames.Alpha").ToString(),
         "PartyGirl" => TranslationServer.Translate("Town.PartyGirlNames.Candy").ToString(),
+        "WitchDoctor" => TranslationServer.Translate("Town.WitchDoctorNames.Abibe").ToString(),
+        "Pirate" => TranslationServer.Translate("Town.PirateNames.David").ToString(),
+        "Stylist" => TranslationServer.Translate("Town.StylistNames.Bri").ToString(),
+        "Truffle" => TranslationServer.Translate("Town.TruffleNames.Reishi").ToString(),
         "Tavernkeep" => TranslationServer.Translate("Town.BartenderNames.Name_1").ToString(),
         _ => typeId,
     };
@@ -304,7 +316,7 @@ public static class NpcHappiness
 public static class TownNpcSystem
 {
     public static bool HasShop(string typeId) => typeId is
-        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Clothier" or "Wizard" or "Mechanic" or "Steampunker" or "BestiaryGirl" or "Golfer" or "Cyborg" or "PartyGirl" or "Tavernkeep";
+        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Clothier" or "Wizard" or "Mechanic" or "Steampunker" or "BestiaryGirl" or "Golfer" or "Cyborg" or "PartyGirl" or "WitchDoctor" or "Pirate" or "Stylist" or "Truffle" or "Tavernkeep";
 
     public static IReadOnlyList<string> GetStock(string typeId, Main? main = null) => typeId switch
     {
@@ -321,6 +333,10 @@ public static class TownNpcSystem
         "Golfer" => BuildGolferStock(main),
         "Cyborg" => BuildCyborgStock(main),
         "PartyGirl" => BuildPartyGirlStock(main),
+        "WitchDoctor" => BuildWitchDoctorStock(main),
+        "Pirate" => BuildPirateStock(main),
+        "Stylist" => BuildStylistStock(main),
+        "Truffle" => BuildTruffleStock(main),
         "Tavernkeep" => BuildTavernkeepStock(main),
         _ => Array.Empty<string>(),
     };
@@ -342,6 +358,22 @@ public static class TownNpcSystem
     private static bool BloodMoon(Main? main) => main?.DayCycleNode?.BloodMoonActive == true;
 
     private static int GolferScore(Main? main) => main?.WorldEvents?.GolferScoreOverrideForTest ?? 0;
+
+    private static bool DownedAnyMech(Main? main) =>
+        BossDefeated(main, "TheDestroyer") || BossDefeated(main, "TheTwins") || BossDefeated(main, "SkeletronPrime");
+
+    private static bool HasTownNpc(Main? main, string typeId)
+    {
+        var tree = main?.GetTree();
+        if (tree == null) return false;
+        foreach (Godot.Node node in tree.GetNodesInGroup("npc"))
+        {
+            if (node is Npc npc && Godot.GodotObject.IsInstanceValid(npc) &&
+                !npc.IsQueuedForDeletion() && npc.TypeId == typeId)
+                return true;
+        }
+        return false;
+    }
 
     private static bool Crimson => BiomeDetector.WorldEvil == "Crimson";
 
@@ -404,6 +436,8 @@ public static class TownNpcSystem
     private static bool ZoneGraveyard(Main? main) => PlayerBiome(main) == "Graveyard";
 
     private static bool ZoneGlowshroom(Main? main) => PlayerBiome(main) == "Glowshroom";
+
+    private static bool ZoneBeach(Main? main) => PlayerBiome(main) == "Ocean";
 
     private static bool ZoneHallow(Main? main) => PlayerBiome(main) == "Hallow";
 
@@ -991,6 +1025,115 @@ public static class TownNpcSystem
             Add("SillyBalloonTiedPurple");
             Add("SillyBalloonTiedPink");
         }
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 10: Truffle.</summary>
+    public static List<string> BuildTruffleStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        if (DownedAnyMech(main))
+        {
+            Add("MushroomSpear");
+            Add("Hammush");
+        }
+        Add("MushroomCap");
+        if (DownedPlantera(main)) Add("Autohammer");
+        Add("StrangeGlowingMushroom");
+        Add("MySon");
+        // Normal (non-remix) worlds always stock the Dark Blue Solution.
+        Add("DarkBlueSolution");
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 16: Witch Doctor.</summary>
+    public static List<string> BuildWitchDoctorStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        bool day = IsDay(main);
+        bool hardmode = Hardmode(main);
+        bool jungle = ZoneJungle(main);
+        bool plantera = DownedPlantera(main);
+        Add("ImbuingStation");
+        Add("Blowgun");
+        if (HasTownNpc(main, "Wizard")) Add("BewitchingTable");
+        if (jungle) Add("GiantTiki");
+        if (!day) Add("PygmyNecklace");
+        if (hardmode && plantera)
+        {
+            Add("TikiMask");
+            Add("TikiShirt");
+            Add("TikiPants");
+            if (jungle) Add("HerculesBeetle");
+            Add("VialofVenom");
+        }
+        if (hardmode && jungle)
+        {
+            Add("TikiTotem");
+            if (!day && plantera) Add("LeafWings");
+        }
+        Add("PureWaterFountain");
+        Add("DesertWaterFountain");
+        Add("JungleWaterFountain");
+        Add("IcyWaterFountain");
+        Add("CorruptWaterFountain");
+        Add("CrimsonWaterFountain");
+        Add("HallowedWaterFountain");
+        Add("BloodWaterFountain");
+        Add("CavernFountain");
+        Add("OasisFountain");
+        if (HasPlayerItem(main, "StakeLauncher")) Add("Stake");
+        if (HasPlayerItem(main, "Stynger")) Add("StyngerBolt");
+        // Halloween Cauldron seasonal stock is absent.
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 17: Pirate.</summary>
+    public static List<string> BuildPirateStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        Add("Cannon");
+        Add("Cannonball");
+        Add("PirateHat");
+        Add("PirateShirt");
+        Add("PiratePants");
+        Add("Sail");
+        if (ZoneGraveyard(main)) Add("JellyfishBlock");
+        if (ZoneBeach(main)) Add("ParrotCracker");
+        if (Hardmode(main) && DownedAnyMech(main) && HasTownNpc(main, "PartyGirl")) Add("BunnyCannon");
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 18: Stylist.</summary>
+    public static List<string> BuildStylistStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        bool day = IsDay(main);
+        bool hardmode = Hardmode(main);
+        var player = main?.Player;
+        Add("HairDyeRemover");
+        Add("DepthHairDye");
+        if ((player?.HealthMax ?? 100) >= 400) Add("LifeHairDye");
+        if ((player?.ManaMax ?? 20) >= 200) Add("ManaHairDye");
+        if ((player?.TotalCopperCoins ?? 0L) >= 1000000L) Add("MoneyHairDye");
+        // moonPhase defaults to 0 (even): TimeHairDye appears during daytime.
+        if (day) Add("TimeHairDye");
+        // TeamHairDye requires a non-zero team on a multiplayer client; teams are absent.
+        if (hardmode) Add("BiomeHairDye");
+        if (HasTownNpc(main, "PartyGirl")) Add("PartyHairDye");
+        if (hardmode && DownedBoss1(main) && DownedBoss2(main) && DownedBoss3(main)) Add("RainbowHairDye");
+        if (hardmode && DownedAnyMech(main)) Add("SpeedHairDye");
+        if (hardmode && main?.IsMartianMadnessDefeated() == true)
+        {
+            Add("MartianHairDye");
+            Add("TwilightHairDye");
+        }
+        Add("WilsonBeardShort");
+        if (ZoneGraveyard(main)) Add("PrettyMirror");
         return stock;
     }
 

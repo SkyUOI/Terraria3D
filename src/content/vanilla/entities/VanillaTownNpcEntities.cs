@@ -241,6 +241,70 @@ internal static class VanillaTownNpcEntities
             MaxSpawnDepth: 200,
             MaxSpawnCount: 1));
 
+        // Vanilla NPC 228: Witch Doctor, the tiki and fountain shopkeeper.
+        mod.AddEntity("WitchDoctor", new EntityType(
+            DisplayName: "Witch Doctor",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 229: Pirate, the cannon and pirate outfit shopkeeper.
+        mod.AddEntity("Pirate", new EntityType(
+            DisplayName: "Pirate",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 353: Stylist, the hair dye shopkeeper.
+        mod.AddEntity("Stylist", new EntityType(
+            DisplayName: "Stylist",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 160: Truffle, the mushroom gear shopkeeper.
+        mod.AddEntity("Truffle", new EntityType(
+            DisplayName: "Truffle",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
         // Vanilla NPC 124: Mechanic, the wiring and mechanism shopkeeper.
         mod.AddEntity("Mechanic", new EntityType(
             DisplayName: "Mechanic",

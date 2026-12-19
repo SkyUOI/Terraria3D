@@ -96,6 +96,10 @@
 				"GolferGreeting": "Fore! Looking to hit the links? I've got clubs, balls, and everything for a proper round of golf.",
 				"CyborgGreeting": "Targeting systems online. Need rockets or drone hardware? Browse my inventory.",
 				"PartyGirlGreeting": "Like, hey there! Ready to party? I've got balloons, confetti, and all the fun stuff!",
+				"WitchDoctorGreeting": "The spirits are restless. Need a tiki charm or a powerful brew? Look at my wares.",
+				"PirateGreeting": "Arr! Looking for a cannon or a bit of pirate finery? I've got the goods, matey.",
+				"StylistGreeting": "Oh, honey, your hair needs work! Come see my dyes and let's give you a fresh look.",
+				"TruffleGreeting": "Squeak! Have you seen the glowing mushrooms? I've got mushroom gear for a fellow fungus friend.",
 				"TavernkeepGreeting": "Welcome to my bar! Looking to keep the Old One's Army at bay? Take a look at my wares."
 			},
 			"Pylon": {

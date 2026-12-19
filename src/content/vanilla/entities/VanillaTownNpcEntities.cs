@@ -401,6 +401,22 @@ internal static class VanillaTownNpcEntities
             MaxSpawnDepth: 200,
             MaxSpawnCount: 1));
 
+        // Vanilla NPC 368: Traveling Merchant, the rotating exotic goods shopkeeper.
+        mod.AddEntity("TravellingMerchant", new EntityType(
+            DisplayName: "Traveling Merchant",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
         // Vanilla NPC 124: Mechanic, the wiring and mechanism shopkeeper.
         mod.AddEntity("Mechanic", new EntityType(
             DisplayName: "Mechanic",

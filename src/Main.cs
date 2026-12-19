@@ -213,6 +213,7 @@ public partial class Main : Node3D
         SpawnManager.SpawnNpcNearSpawn("SkeletonMerchant", 30, 4);
         SpawnManager.SpawnNpcNearSpawn("Angler", 20, -16);
         SpawnManager.SpawnNpcNearSpawn("TaxCollector", -28, 16);
+        SpawnManager.SpawnNpcNearSpawn("TravellingMerchant", 32, 14);
         InitializeBartenderEncounter();
         EnsureStarterTreasureChest();
         EnsureFloatingIslandChest();
@@ -488,6 +489,23 @@ public partial class Main : Node3D
             for (int i = 0; i < Math.Max(1, drop.Amount); i++) names.Add(drop.ItemId);
         names.Sort(StringComparer.Ordinal);
         return string.Join(",", names);
+    }
+
+    /// <summary>Test hook: override the Traveling Merchant stock seed (default: WorldSeed).</summary>
+    public int TravelShopSeedOverrideForTest { get; set; } = -1;
+
+    public void ResetTravelShopForTest() => TownNpcSystem.ResetTravellingMerchantStockCache(this);
+
+    /// <summary>Deterministic seeded vanilla Chest.SetupTravelShop stock for regression tests.</summary>
+    public string GenerateTravelShopForTest(int seed, bool hardmode = false, bool expert = false, bool peddlersSatchel = false)
+    {
+        var stock = TravelingMerchantShop.GenerateStock(seed, new TravelShopContext
+        {
+            Hardmode = hardmode,
+            ExpertMode = expert,
+            PeddlersSatchelUsed = peddlersSatchel,
+        });
+        return string.Join(",", stock);
     }
 
     public int PirateMapDropDenominator => PirateMapDropRules.DropDenominator;

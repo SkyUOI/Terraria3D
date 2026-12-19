@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Godot;
 using Terraria3D.items;
 using Terraria3D.modding;
@@ -115,6 +116,9 @@ public static class NpcHappiness
     public static NpcHappinessResult Compute(Player? player, Npc? npc)
     {
         if (npc == null) return new NpcHappinessResult { Report = TranslateMood("Content") };
+        // Vanilla ShopHelper.ProcessMood returns early for NPC 368: no price adjustment or mood report.
+        if (npc.TypeId == "TravellingMerchant")
+            return new NpcHappinessResult { PriceAdjustment = 1f, Report = string.Empty };
         var main = player?.MainScene;
         string biomeKey = GetBiomeKey(player, main);
         string[] moods = [];
@@ -301,6 +305,7 @@ public static class NpcHappiness
         "SkeletonMerchant" => TranslationServer.Translate("Town.SkeletonMerchantNames.Skellington").ToString(),
         "Angler" => TranslationServer.Translate("Town.AnglerNames.Bobby").ToString(),
         "TaxCollector" => TranslationServer.Translate("Town.TaxCollectorNames.McKinly").ToString(),
+        "TravellingMerchant" => TranslationServer.Translate("Town.TravelingMerchantNames.Abraham").ToString(),
         "Tavernkeep" => TranslationServer.Translate("Town.BartenderNames.Name_1").ToString(),
         _ => typeId,
     };
@@ -330,7 +335,7 @@ public static class NpcHappiness
 public static class TownNpcSystem
 {
     public static bool HasShop(string typeId) => typeId is
-        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Clothier" or "Wizard" or "Mechanic" or "Steampunker" or "BestiaryGirl" or "Golfer" or "Cyborg" or "PartyGirl" or "WitchDoctor" or "Pirate" or "Stylist" or "Truffle" or "Painter" or "Princess" or "SantaClaus" or "SkeletonMerchant" or "Tavernkeep";
+        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Clothier" or "Wizard" or "Mechanic" or "Steampunker" or "BestiaryGirl" or "Golfer" or "Cyborg" or "PartyGirl" or "WitchDoctor" or "Pirate" or "Stylist" or "Truffle" or "Painter" or "Princess" or "SantaClaus" or "SkeletonMerchant" or "TravellingMerchant" or "Tavernkeep";
 
     public static IReadOnlyList<string> GetStock(string typeId, Main? main = null) => typeId switch
     {
@@ -356,6 +361,7 @@ public static class TownNpcSystem
         "Princess" => BuildPrincessStock(main),
         "SantaClaus" => BuildSantaClausStock(main),
         "SkeletonMerchant" => BuildSkeletonMerchantStock(main),
+        "TravellingMerchant" => BuildTravellingMerchantStock(main),
         "Tavernkeep" => BuildTavernkeepStock(main),
         _ => Array.Empty<string>(),
     };
@@ -1364,6 +1370,85 @@ public static class TownNpcSystem
         }
         if (!IsDay(main)) Add("MagicLantern");
         return stock;
+    }
+
+    private sealed class TravelShopCache
+    {
+        public int Seed;
+        public bool Generated;
+        public List<string> BaseStock = [];
+    }
+
+    private static readonly ConditionalWeakTable<Main, TravelShopCache> TravelShopCaches = new();
+
+    private static TravelShopContext BuildTravelShopContext(Main? main)
+    {
+        return new TravelShopContext
+        {
+            Hardmode = Hardmode(main),
+            ExpertMode = main?.IsExpertOrMaster == true,
+            PeddlersSatchelUsed = false, // NPC.peddlersSatchelWasUsed has no runtime hook yet.
+            TenthAnniversaryWorld = false,
+            GetGoodWorld = false,
+            DontStarveWorld = false,
+            DownedMoonLord = DownedMoonLord(main),
+            DownedMartians = main?.IsMartianMadnessDefeated() == true,
+            DownedFrost = false, // Frost Moon completion is not persisted as a world flag yet.
+            DownedDeerclops = BossDefeated(main, "Deerclops"),
+            DownedSlimeKing = DownedSlimeKing(main),
+            DownedBoss1 = DownedBoss1(main),
+            DownedBoss2 = DownedBoss2(main),
+            DownedBoss3 = DownedBoss3(main),
+            DownedQueenBee = BossDefeated(main, "QueenBee"),
+            DownedMechBoss1 = BossDefeated(main, "TheDestroyer"),
+            DownedMechBoss2 = BossDefeated(main, "TheTwins"),
+            DownedMechBoss3 = BossDefeated(main, "SkeletronPrime"),
+            ShadowOrbSmashed = false, // WorldGen.shadowOrbSmashed is not tracked yet.
+        };
+    }
+
+    private static bool HasPalworldCarriedItem(Main? main)
+    {
+        foreach (string id in TravelingMerchantShop.PalworldBonusCarriedItems)
+            if (HasPlayerItem(main, id)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Vanilla Chest.SetupShop case 19 + Chest.SetupTravelShop: Main.travelShop is rolled
+    /// once per merchant visit, and the Palworld armor pair is prepended at shop-open time
+    /// while the player carries one of the crossover companion items.
+    /// </summary>
+    public static List<string> BuildTravellingMerchantStock(Main? main)
+    {
+        int seed = main?.TravelShopSeedOverrideForTest is int seedOverride && seedOverride >= 0
+            ? seedOverride : unchecked((int)(main?.WorldSeed ?? 0u));
+        List<string> baseStock;
+        if (main == null)
+        {
+            baseStock = TravelingMerchantShop.GenerateStock(seed, BuildTravelShopContext(null));
+        }
+        else
+        {
+            var cache = TravelShopCaches.GetValue(main, _ => new TravelShopCache());
+            if (!cache.Generated || cache.Seed != seed)
+            {
+                cache.Seed = seed;
+                cache.BaseStock = TravelingMerchantShop.GenerateStock(seed, BuildTravelShopContext(main));
+                cache.Generated = true;
+            }
+            baseStock = cache.BaseStock;
+        }
+        var stock = new List<string>(baseStock.Count + TravelingMerchantShop.PalworldBonusStock.Length);
+        if (HasPalworldCarriedItem(main))
+            stock.AddRange(TravelingMerchantShop.PalworldBonusStock);
+        stock.AddRange(baseStock);
+        return stock;
+    }
+
+    public static void ResetTravellingMerchantStockCache(Main? main)
+    {
+        if (main != null) TravelShopCaches.Remove(main);
     }
 
     /// <summary>Vanilla Chest.SetupShop case 12: Dye Trader.</summary>

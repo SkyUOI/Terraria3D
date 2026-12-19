@@ -358,6 +358,7 @@ public partial class MainGameUi
                 "SkeletonMerchant" => Frame("NPC_453", 1, 26, 0),
                 "Angler" => LocalAssets.Image("NPC_Head_22"),
                 "TaxCollector" => LocalAssets.Image("NPC_Head_23"),
+                "TravellingMerchant" => LocalAssets.Image("NPC_Head_21"),
                 "Tavernkeep" => LocalAssets.Image("NPC_Head_24"),
                 "BartenderUnconscious" => Frame("NPC_579", 1, 1, 0),
                 "GoblinTinkerer" => Frame("NPC_107", 1, 25, 0),

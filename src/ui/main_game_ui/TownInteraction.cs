@@ -173,6 +173,7 @@ public partial class MainGameUi
             case "Princess":
             case "SantaClaus":
             case "SkeletonMerchant":
+            case "TravellingMerchant":
                 DialogAction("Shop", Ui(28), OpenShop);
                 Say(Tr($"Main.Terraria3D.Town.{npc.TypeId}Greeting"));
                 break;

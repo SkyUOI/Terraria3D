@@ -49,6 +49,7 @@ public partial class Npc : Entity
         "SkeletonMerchant" => Tr("Town.SkeletonMerchantNames.Skellington"),
         "Angler" => Tr("Town.AnglerNames.Bobby"),
         "TaxCollector" => Tr("Town.TaxCollectorNames.McKinly"),
+        "TravellingMerchant" => Tr("Town.TravelingMerchantNames.Abraham"),
         "Tavernkeep" => Tr("Town.BartenderNames.Name_1"),
         "BartenderUnconscious" => TranslateName("NPCs.NPCName.BartenderUnconscious", "Unconscious Man"),
         _ => TypeId,
@@ -79,6 +80,7 @@ public partial class Npc : Entity
         ["SkeletonMerchant"] = ("NPC_453", 26),
         ["Angler"] = ("NPC_369", 23),
         ["TaxCollector"] = ("NPC_441", 25),
+        ["TravellingMerchant"] = ("NPC_368", 26),
         ["Tavernkeep"] = ("NPC_550", 25),
         ["BartenderUnconscious"] = ("NPC_579", 1),
     };

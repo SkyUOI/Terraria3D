@@ -291,12 +291,25 @@ func test_bestiary_filter_sort_and_localization() -> void:
 	await get_tree().process_frame
 	assert_str(filter_label.text).is_equal(filters_template.replace("{Count}", "2"))
 	assert_bool((ui.find_child("Entry_Guide", true, false) as Control).is_visible_in_tree()).is_true()
-	assert_bool((ui.find_child("Entry_GreenSlime", true, false) as Control).is_visible_in_tree()).is_true()
+	# Town NPCs sort before enemies on page 1; with more than 30 town NPCs the unlocked
+	# enemy entry is on a later page of the combined Town + Unlocked (OR) result.
+	var forward_btn := ui.find_child("BestiaryPageForward", true, false) as TextureButton
+	var page_guard := 0
+	while not (ui.find_child("Entry_GreenSlime", true, false) as Control).is_visible_in_tree() and not forward_btn.disabled and page_guard < 20:
+		forward_btn.emit_signal("pressed")
+		await get_tree().process_frame
+		page_guard += 1
+	assert_bool((ui.find_child("Entry_GreenSlime", true, false) as Control).is_visible_in_tree()).override_failure_message(
+		"GreenSlime should be visible on a page while Unlocked + Town filters are active").is_true()
 	assert_bool((ui.find_child("Entry_KingSlime", true, false) as Control).is_visible_in_tree()).is_false()
 	town_btn.emit_signal("pressed")
 	unlocked_btn.emit_signal("pressed")
 	await get_tree().process_frame
 	assert_str(filter_label.text).is_equal(filters_template.replace("{Count}", "0"))
+	var back_btn := ui.find_child("BestiaryPageBack", true, false) as TextureButton
+	while not back_btn.disabled:
+		back_btn.emit_signal("pressed")
+		await get_tree().process_frame
 	assert_bool((ui.find_child("Entry_Guide", true, false) as Control).is_visible_in_tree()).is_true()
 	assert_int(_visible_entries(ui).size()).is_equal(30)
 	filter_btn.emit_signal("pressed")

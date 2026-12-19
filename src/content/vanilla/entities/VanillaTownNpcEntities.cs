@@ -417,6 +417,182 @@ internal static class VanillaTownNpcEntities
             MaxSpawnDepth: 200,
             MaxSpawnCount: 1));
 
+        // Vanilla NPC 637: Town Cat town pet/slime (IsTownPet / IsTownSlime).
+        mod.AddEntity("TownCat", new EntityType(
+            DisplayName: "Town Cat",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 638: Town Dog town pet/slime (IsTownPet / IsTownSlime).
+        mod.AddEntity("TownDog", new EntityType(
+            DisplayName: "Town Dog",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 656: Town Bunny town pet/slime (IsTownPet / IsTownSlime).
+        mod.AddEntity("TownBunny", new EntityType(
+            DisplayName: "Town Bunny",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 670: Town Slime (Blue) town pet/slime (IsTownPet / IsTownSlime).
+        mod.AddEntity("TownSlimeBlue", new EntityType(
+            DisplayName: "Town Slime (Blue)",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 678: Town Slime (Green) town pet/slime (IsTownPet / IsTownSlime).
+        mod.AddEntity("TownSlimeGreen", new EntityType(
+            DisplayName: "Town Slime (Green)",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 679: Town Slime (Old) town pet/slime (IsTownPet / IsTownSlime).
+        mod.AddEntity("TownSlimeOld", new EntityType(
+            DisplayName: "Town Slime (Old)",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 680: Town Slime (Purple) town pet/slime (IsTownPet / IsTownSlime).
+        mod.AddEntity("TownSlimePurple", new EntityType(
+            DisplayName: "Town Slime (Purple)",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 681: Town Slime (Rainbow) town pet/slime (IsTownPet / IsTownSlime).
+        mod.AddEntity("TownSlimeRainbow", new EntityType(
+            DisplayName: "Town Slime (Rainbow)",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 682: Town Slime (Red) town pet/slime (IsTownPet / IsTownSlime).
+        mod.AddEntity("TownSlimeRed", new EntityType(
+            DisplayName: "Town Slime (Red)",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 683: Town Slime (Yellow) town pet/slime (IsTownPet / IsTownSlime).
+        mod.AddEntity("TownSlimeYellow", new EntityType(
+            DisplayName: "Town Slime (Yellow)",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 684: Town Slime (Copper) town pet/slime (IsTownPet / IsTownSlime).
+        mod.AddEntity("TownSlimeCopper", new EntityType(
+            DisplayName: "Town Slime (Copper)",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
         // Vanilla NPC 124: Mechanic, the wiring and mechanism shopkeeper.
         mod.AddEntity("Mechanic", new EntityType(
             DisplayName: "Mechanic",

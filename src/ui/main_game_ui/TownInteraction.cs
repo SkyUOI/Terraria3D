@@ -20,6 +20,7 @@ public partial class MainGameUi
     private HBoxContainer _dialogActions = null!;
     private int _helpIndex;
     private int _bartenderHelpIndex;
+    private int _petChatterIndex = 1;
     private bool _guideSearch;
     private Control _shop = null!;
     private TextureRect _priceMood = null!;
@@ -115,6 +116,7 @@ public partial class MainGameUi
         string portraitType = npc.TypeId == "BartenderUnconscious" ? "Tavernkeep" : npc.TypeId;
         _portrait.Texture = LocalAssets.Image($"TownNPCs/Portraits/Portrait_{portraitType}");
         _speaker.Text = npc.GivenName;
+        _petChatterIndex = 1;
         foreach (Node child in _dialogActions.GetChildren())
         {
             _dialogActions.RemoveChild(child);
@@ -180,6 +182,26 @@ public partial class MainGameUi
             case "Angler":
             case "TaxCollector":
                 Say(Tr($"Main.Terraria3D.Town.{npc.TypeId}Greeting"));
+                break;
+            case "TownCat":
+            case "TownDog":
+            case "TownBunny":
+            case "TownSlimeBlue":
+            case "TownSlimeGreen":
+            case "TownSlimeOld":
+            case "TownSlimePurple":
+            case "TownSlimeRainbow":
+            case "TownSlimeRed":
+            case "TownSlimeYellow":
+            case "TownSlimeCopper":
+                DialogAction("Pet", Tr("Main.Terraria3D.Town.PetTheAnimal"), () =>
+                {
+                    string category = TownNpcSystem.PetChatterCategory(npc.TypeId);
+                    int lineCount = TownNpcSystem.PetChatterLineCount(npc.TypeId);
+                    _petChatterIndex = (_petChatterIndex % lineCount) + 1;
+                    Say(Tr($"Town.{category}.Chatter_{_petChatterIndex}"));
+                });
+                Say(Tr($"Town.{TownNpcSystem.PetChatterCategory(npc.TypeId)}.Chatter_1"));
                 break;
             case "Painter":
                 DialogAction("Shop", Ui(28), OpenShop);

@@ -214,6 +214,17 @@ public partial class Main : Node3D
         SpawnManager.SpawnNpcNearSpawn("Angler", 20, -16);
         SpawnManager.SpawnNpcNearSpawn("TaxCollector", -28, 16);
         SpawnManager.SpawnNpcNearSpawn("TravellingMerchant", 32, 14);
+        SpawnManager.SpawnNpcNearSpawn("TownCat", 10, 0);
+        SpawnManager.SpawnNpcNearSpawn("TownDog", -10, 4);
+        SpawnManager.SpawnNpcNearSpawn("TownBunny", 6, 10);
+        SpawnManager.SpawnNpcNearSpawn("TownSlimeBlue", -4, 6);
+        SpawnManager.SpawnNpcNearSpawn("TownSlimeGreen", 0, 8);
+        SpawnManager.SpawnNpcNearSpawn("TownSlimeOld", -8, 0);
+        SpawnManager.SpawnNpcNearSpawn("TownSlimePurple", 4, -12);
+        SpawnManager.SpawnNpcNearSpawn("TownSlimeRainbow", -4, -12);
+        SpawnManager.SpawnNpcNearSpawn("TownSlimeRed", 12, -6);
+        SpawnManager.SpawnNpcNearSpawn("TownSlimeYellow", 0, 12);
+        SpawnManager.SpawnNpcNearSpawn("TownSlimeCopper", -12, 12);
         InitializeBartenderEncounter();
         EnsureStarterTreasureChest();
         EnsureFloatingIslandChest();

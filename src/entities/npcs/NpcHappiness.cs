@@ -116,8 +116,8 @@ public static class NpcHappiness
     public static NpcHappinessResult Compute(Player? player, Npc? npc)
     {
         if (npc == null) return new NpcHappinessResult { Report = TranslateMood("Content") };
-        // Vanilla ShopHelper.ProcessMood returns early for NPC 368: no price adjustment or mood report.
-        if (npc.TypeId == "TravellingMerchant")
+        // Vanilla ShopHelper.ProcessMood returns early for NPC 368 and all town pets/slimes.
+        if (npc.TypeId == "TravellingMerchant" || TownNpcSystem.IsTownPet(npc.TypeId))
             return new NpcHappinessResult { PriceAdjustment = 1f, Report = string.Empty };
         var main = player?.MainScene;
         string biomeKey = GetBiomeKey(player, main);
@@ -306,6 +306,17 @@ public static class NpcHappiness
         "Angler" => TranslationServer.Translate("Town.AnglerNames.Bobby").ToString(),
         "TaxCollector" => TranslationServer.Translate("Town.TaxCollectorNames.McKinly").ToString(),
         "TravellingMerchant" => TranslationServer.Translate("Town.TravelingMerchantNames.Abraham").ToString(),
+        "TownCat" => TranslationServer.Translate("Town.CatNames_Siamese.Zen").ToString(),
+        "TownDog" => TranslationServer.Translate("Town.DogNames_Labrador.Penny").ToString(),
+        "TownBunny" => TranslationServer.Translate("Town.BunnyNames_White.Bunnicula").ToString(),
+        "TownSlimeBlue" => TranslationServer.Translate("Town.SlimeNames_Blue.Steve").ToString(),
+        "TownSlimeGreen" => TranslationServer.Translate("Town.SlimeNames_Green.Sylvester").ToString(),
+        "TownSlimeOld" => TranslationServer.Translate("Town.SlimeNames_Old.Stooge").ToString(),
+        "TownSlimePurple" => TranslationServer.Translate("Town.SlimeNames_Purple.Stewy").ToString(),
+        "TownSlimeRainbow" => TranslationServer.Translate("Town.SlimeNames_Rainbow.Sylvia").ToString(),
+        "TownSlimeRed" => TranslationServer.Translate("Town.SlimeNames_Red.Sparky").ToString(),
+        "TownSlimeYellow" => TranslationServer.Translate("Town.SlimeNames_Yellow.Sandy").ToString(),
+        "TownSlimeCopper" => TranslationServer.Translate("Town.SlimeNames_Copper.Solomon").ToString(),
         "Tavernkeep" => TranslationServer.Translate("Town.BartenderNames.Name_1").ToString(),
         _ => typeId,
     };
@@ -334,6 +345,31 @@ public static class NpcHappiness
 /// <summary>Vanilla shop stock and greeting/special-item tables for all town NPCs.</summary>
 public static class TownNpcSystem
 {
+    // Vanilla NPCID.Sets.IsTownPet: cats, dogs, bunnies and all eight town slimes.
+    public static bool IsTownPet(string typeId) => typeId is
+        "TownCat" or "TownDog" or "TownBunny" or "TownSlimeBlue" or "TownSlimeGreen" or
+        "TownSlimeOld" or "TownSlimePurple" or "TownSlimeRainbow" or "TownSlimeRed" or
+        "TownSlimeYellow" or "TownSlimeCopper";
+
+    // Vanilla BunnyChatter only defines Chatter_1..2; all other pet/slime categories have 3.
+    public static int PetChatterLineCount(string typeId) => typeId == "TownBunny" ? 2 : 3;
+
+    public static string PetChatterCategory(string typeId) => typeId switch
+    {
+        "TownCat" => "CatChatter",
+        "TownDog" => "DogChatter",
+        "TownBunny" => "BunnyChatter",
+        "TownSlimeBlue" => "SlimeBlueChatter",
+        "TownSlimeGreen" => "SlimeGreenChatter",
+        "TownSlimeOld" => "SlimeOldChatter",
+        "TownSlimePurple" => "SlimePurpleChatter",
+        "TownSlimeRainbow" => "SlimeRainbowChatter",
+        "TownSlimeRed" => "SlimeRedChatter",
+        "TownSlimeYellow" => "SlimeYellowChatter",
+        "TownSlimeCopper" => "SlimeCopperChatter",
+        _ => string.Empty,
+    };
+
     public static bool HasShop(string typeId) => typeId is
         "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Clothier" or "Wizard" or "Mechanic" or "Steampunker" or "BestiaryGirl" or "Golfer" or "Cyborg" or "PartyGirl" or "WitchDoctor" or "Pirate" or "Stylist" or "Truffle" or "Painter" or "Princess" or "SantaClaus" or "SkeletonMerchant" or "TravellingMerchant" or "Tavernkeep";
 

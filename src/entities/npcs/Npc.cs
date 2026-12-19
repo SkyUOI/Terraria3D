@@ -50,6 +50,17 @@ public partial class Npc : Entity
         "Angler" => Tr("Town.AnglerNames.Bobby"),
         "TaxCollector" => Tr("Town.TaxCollectorNames.McKinly"),
         "TravellingMerchant" => Tr("Town.TravelingMerchantNames.Abraham"),
+        "TownCat" => Tr("Town.CatNames_Siamese.Zen"),
+        "TownDog" => Tr("Town.DogNames_Labrador.Penny"),
+        "TownBunny" => Tr("Town.BunnyNames_White.Bunnicula"),
+        "TownSlimeBlue" => Tr("Town.SlimeNames_Blue.Steve"),
+        "TownSlimeGreen" => Tr("Town.SlimeNames_Green.Sylvester"),
+        "TownSlimeOld" => Tr("Town.SlimeNames_Old.Stooge"),
+        "TownSlimePurple" => Tr("Town.SlimeNames_Purple.Stewy"),
+        "TownSlimeRainbow" => Tr("Town.SlimeNames_Rainbow.Sylvia"),
+        "TownSlimeRed" => Tr("Town.SlimeNames_Red.Sparky"),
+        "TownSlimeYellow" => Tr("Town.SlimeNames_Yellow.Sandy"),
+        "TownSlimeCopper" => Tr("Town.SlimeNames_Copper.Solomon"),
         "Tavernkeep" => Tr("Town.BartenderNames.Name_1"),
         "BartenderUnconscious" => TranslateName("NPCs.NPCName.BartenderUnconscious", "Unconscious Man"),
         _ => TypeId,
@@ -83,6 +94,23 @@ public partial class Npc : Entity
         ["TravellingMerchant"] = ("NPC_368", 26),
         ["Tavernkeep"] = ("NPC_550", 25),
         ["BartenderUnconscious"] = ("NPC_579", 1),
+    };
+
+    // Town pets/slimes use the vanilla locomotion frame ranges (total frames minus
+    // NPCID.Sets.ExtraFramesCount): Cat 28-18=10, Dog 28-11=17, Bunny 27-20=7, Slimes 14-6=8.
+    private static readonly Dictionary<string, (string Sprite, int Frames, int WalkFrames)> TownPetVisuals = new()
+    {
+        ["TownCat"] = ("NPC_637", 28, 9),
+        ["TownDog"] = ("NPC_638", 28, 16),
+        ["TownBunny"] = ("NPC_656", 27, 6),
+        ["TownSlimeBlue"] = ("NPC_670", 14, 7),
+        ["TownSlimeGreen"] = ("NPC_678", 14, 7),
+        ["TownSlimeOld"] = ("NPC_679", 14, 7),
+        ["TownSlimePurple"] = ("NPC_680", 14, 7),
+        ["TownSlimeRainbow"] = ("NPC_681", 14, 7),
+        ["TownSlimeRed"] = ("NPC_682", 14, 7),
+        ["TownSlimeYellow"] = ("NPC_683", 14, 7),
+        ["TownSlimeCopper"] = ("NPC_684", 14, 7),
     };
 
     private string TranslateName(string key, string fallback)
@@ -130,6 +158,23 @@ public partial class Npc : Entity
             return;
         }
         if (Ai != null) Ai.SetPhysicsProcess(true);
+        if (TownPetVisuals.TryGetValue(TypeId, out var pet))
+        {
+            if (sprite == null) return;
+            sprite.SpriteName = pet.Sprite;
+            sprite.TotalFrames = pet.Frames;
+            sprite.SheetColumns = 1;
+            sprite.SheetRows = pet.Frames;
+            sprite.IdleFrame = 0;
+            sprite.WalkStartFrame = 1;
+            sprite.WalkFrameCount = pet.WalkFrames;
+            sprite.AnimationFps = 12f;
+            sprite.PixelWorldSize = 0.041f;
+            sprite.BottomOffsetY = -0.95f;
+            sprite.AlwaysAnimate = false;
+            sprite.Rebuild();
+            return;
+        }
         if (!TownSpriteOverrides.TryGetValue(TypeId, out var visual)) return;
         if (sprite == null) return;
         sprite.SpriteName = visual.Sprite;

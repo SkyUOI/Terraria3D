@@ -156,10 +156,15 @@ public partial class MainGameUi
                     Say(Tr("Main.Terraria3D.Town.TavernkeepGreeting"));
                 }
                 break;
+            case "DyeTrader":
+                DialogAction("Shop", Ui(28), OpenShop);
+                if (Player.MainScene?.IsHardmode == true)
+                    DialogAction("StrangePlants", Ui(107), ExchangeRarePlant);
+                Say(Tr("Main.Terraria3D.Town.DyeTraderGreeting"));
+                break;
             case "ArmsDealer":
             case "Dryad":
             case "Demolitionist":
-            case "DyeTrader":
             case "Clothier":
             case "Wizard":
             case "Mechanic":
@@ -312,6 +317,13 @@ public partial class MainGameUi
             Say(DialogLine(GD.RandRange(380, 383)));
         else
             Say(DialogLine(GD.RandRange(390, 400)));
+    }
+
+    private void ExchangeRarePlant()
+    {
+        if (_talkingTo?.TypeId != "DyeTrader" || Player.MainScene is not { } main) return;
+        var result = DyeTraderExchange.Exchange(main, Player, _talkingTo);
+        Say(result.Speech);
     }
 
     private void CloseConversation()

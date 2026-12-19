@@ -537,6 +537,7 @@ public partial class Main : Node3D
     public void AddTaxMinutesForTest(double minutes) => TaxCollectorSystem.Tick(this, minutes);
     public void SetTaxMoneyForTest(int copper) => TaxCollectorSystem.SetMoneyForTest(this, copper);
     public void ResetTaxForTest() => TaxCollectorSystem.ResetForTest(this);
+    public void SetHardmodeForTest(bool hardmode) => Persistence.IsHardmode = hardmode;
 
     public int PirateMapDropDenominator => PirateMapDropRules.DropDenominator;
 

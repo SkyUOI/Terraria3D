@@ -88,7 +88,10 @@
 				"DryadGreeting": "Nature is out of balance. Stay close — the world is speaking to us.",
 				"DemolitionistGreeting": "Need something to blow things up? You've come to the right dwarf!",
 				"DyeTraderGreeting": "Ah, a customer with an eye for color! Take a look at my dyes.",
+				"ClothierGreeting": "Looking for something to wear? I've got threads and accessories for every occasion.",
+				"WizardGreeting": "Ah, a seeker of the arcane! Have a look at my magical wares.",
 				"MechanicGreeting": "Got a mechanism that needs fixing? I've got wire, wrenches, and gadgets for whatever you're building.",
+				"SteampunkerGreeting": "Need something with gears and steam? I've got just the contraption for you.",
 				"TavernkeepGreeting": "Welcome to my bar! Looking to keep the Old One's Army at bay? Take a look at my wares."
 			},
 			"Pylon": {

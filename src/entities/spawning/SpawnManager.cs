@@ -819,14 +819,14 @@ public partial class SpawnManager : Node3D
 
         bool bloodMoon = Main?.WorldEvents?.IsBloodMoon == true;
         int limit = EffectiveMaxSpawns;
-        if (_activeEntities.Count < limit)
+        if (ActiveAmbientEnemyCount() < limit)
         {
             AttemptSpawn();
             // NPC.cs Blood Moon: spawnRate *= 0.3 (~3.3x more frequent). Approximate
             // with up to 3 spawn attempts per timer tick.
             if (bloodMoon)
             {
-                for (int i = 0; i < 2 && _activeEntities.Count < limit; i++)
+                for (int i = 0; i < 2 && ActiveAmbientEnemyCount() < limit; i++)
                     AttemptSpawn();
             }
         }
@@ -926,10 +926,27 @@ public partial class SpawnManager : Node3D
         return count < data.MaxSpawnCount;
     }
 
+    /// <summary>
+    /// Count active ambient enemies for the spawn cap. Town NPCs and bosses live in the
+    /// same tracking list but must not consume vanilla enemy spawn slots.
+    /// </summary>
+    private int ActiveAmbientEnemyCount()
+    {
+        int count = 0;
+        foreach (var entity in _activeEntities)
+        {
+            if (!IsInstanceValid(entity) || entity.IsDead) continue;
+            if (entity is Terraria3D.entities.npcs.Npc) continue;
+            if (entity is Terraria3D.entities.bosses.Boss) continue;
+            count++;
+        }
+        return count;
+    }
+
     public void SpawnMinion(string typeId, Vector3 position)
     {
         if (Main?.Network?.IsClient == true) return;
-        if (_activeEntities.Count < MaxSpawns + 6)
+        if (ActiveAmbientEnemyCount() < MaxSpawns + 6)
             SpawnEntity(typeId, position);
     }
 

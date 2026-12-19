@@ -195,7 +195,10 @@ public partial class Main : Node3D
         SpawnManager.SpawnNpcNearSpawn("Dryad", -15, -9);
         SpawnManager.SpawnNpcNearSpawn("Demolitionist", 15, 9);
         SpawnManager.SpawnNpcNearSpawn("DyeTrader", -14, 10);
+        SpawnManager.SpawnNpcNearSpawn("Clothier", -22, -6);
+        SpawnManager.SpawnNpcNearSpawn("Wizard", 18, -14);
         SpawnManager.SpawnNpcNearSpawn("Mechanic", -18, 12);
+        SpawnManager.SpawnNpcNearSpawn("Steampunker", 20, 2);
         InitializeBartenderEncounter();
         EnsureStarterTreasureChest();
         EnsureFloatingIslandChest();
@@ -1060,6 +1063,9 @@ public partial class Main : Node3D
         chest.AddItem("CloudInABottle", 1);
         chest.AddItem("BandOfRegeneration", 1);
         chest.AddItem("MagicMirror", 1);
+        // Vanilla shallow chests roll one of 11 starter items at random (WorldGen.cs
+        // num15 == 7 -> Wand of Sparking 3069); deterministic source for this world.
+        chest.AddItem("WandOfSparking", 1);
         chest.AddItem("LesserHealingPotion", 5);
         chest.AddItem("Torch", 15);
         chest.AddItem("SilverCoin", 25);

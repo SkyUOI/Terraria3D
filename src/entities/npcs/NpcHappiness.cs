@@ -52,7 +52,10 @@ public static class NpcHappiness
         ["Dryad"] = [("Jungle", NpcAffection.Like), ("Desert", NpcAffection.Dislike)],
         ["Demolitionist"] = [("NormalUnderground", NpcAffection.Like), ("Ocean", NpcAffection.Dislike)],
         ["DyeTrader"] = [("Desert", NpcAffection.Like), ("Forest", NpcAffection.Dislike)],
+        ["Clothier"] = [("NormalUnderground", NpcAffection.Like), ("Hallow", NpcAffection.Dislike)],
         ["Mechanic"] = [("Snow", NpcAffection.Like), ("NormalUnderground", NpcAffection.Dislike)],
+        ["Wizard"] = [("Hallow", NpcAffection.Like), ("Ocean", NpcAffection.Dislike)],
+        ["Steampunker"] = [("Desert", NpcAffection.Like), ("Jungle", NpcAffection.Dislike)],
         ["GoblinTinkerer"] = [("NormalUnderground", NpcAffection.Like), ("Jungle", NpcAffection.Dislike)],
         ["Tavernkeep"] = [("Hallow", NpcAffection.Like), ("Snow", NpcAffection.Dislike)],
     };
@@ -60,13 +63,17 @@ public static class NpcHappiness
     // AllPersonalitiesModifier relationships restricted to town NPCs present in this project.
     private static readonly Dictionary<string, (string Other, NpcAffection Affection)[]> Relationships = new()
     {
+        ["Guide"] = [("Clothier", NpcAffection.Like), ("Steampunker", NpcAffection.Dislike)],
         ["Merchant"] = [("Nurse", NpcAffection.Like)],
-        ["Nurse"] = [("ArmsDealer", NpcAffection.Love), ("Dryad", NpcAffection.Dislike)],
-        ["ArmsDealer"] = [("Nurse", NpcAffection.Love), ("Demolitionist", NpcAffection.Hate)],
+        ["Nurse"] = [("ArmsDealer", NpcAffection.Love), ("Wizard", NpcAffection.Like), ("Dryad", NpcAffection.Dislike)],
+        ["ArmsDealer"] = [("Nurse", NpcAffection.Love), ("Steampunker", NpcAffection.Like), ("Demolitionist", NpcAffection.Hate)],
         ["Demolitionist"] = [("Tavernkeep", NpcAffection.Love), ("Mechanic", NpcAffection.Like), ("GoblinTinkerer", NpcAffection.Dislike), ("ArmsDealer", NpcAffection.Dislike)],
-        ["GoblinTinkerer"] = [("Mechanic", NpcAffection.Love), ("DyeTrader", NpcAffection.Like)],
-        ["DyeTrader"] = [("ArmsDealer", NpcAffection.Like)],
-        ["Mechanic"] = [("GoblinTinkerer", NpcAffection.Love), ("ArmsDealer", NpcAffection.Dislike)],
+        ["Clothier"] = [("Nurse", NpcAffection.Dislike), ("Mechanic", NpcAffection.Hate)],
+        ["GoblinTinkerer"] = [("Mechanic", NpcAffection.Love), ("DyeTrader", NpcAffection.Like), ("Clothier", NpcAffection.Dislike)],
+        ["Wizard"] = [("Merchant", NpcAffection.Like)],
+        ["DyeTrader"] = [("ArmsDealer", NpcAffection.Like), ("Steampunker", NpcAffection.Dislike)],
+        ["Mechanic"] = [("GoblinTinkerer", NpcAffection.Love), ("ArmsDealer", NpcAffection.Dislike), ("Clothier", NpcAffection.Hate)],
+        ["Steampunker"] = [("Wizard", NpcAffection.Dislike), ("Dryad", NpcAffection.Dislike)],
         ["Tavernkeep"] = [("Demolitionist", NpcAffection.Love), ("GoblinTinkerer", NpcAffection.Like), ("Guide", NpcAffection.Dislike), ("DyeTrader", NpcAffection.Hate)],
     };
 
@@ -250,7 +257,10 @@ public static class NpcHappiness
         "Dryad" => TranslationServer.Translate("Town.DryadNames.Alalia").ToString(),
         "Demolitionist" => TranslationServer.Translate("Town.DemolitionistNames.Dolbere").ToString(),
         "DyeTrader" => TranslationServer.Translate("Town.DyeTraderNames.Abdosir").ToString(),
+        "Clothier" => TranslationServer.Translate("Town.ClothierNames.Sebastian").ToString(),
+        "Wizard" => TranslationServer.Translate("Town.WizardNames.Dalamar").ToString(),
         "Mechanic" => TranslationServer.Translate("Town.MechanicNames.Nancy").ToString(),
+        "Steampunker" => TranslationServer.Translate("Town.SteampunkerNames.Whitney").ToString(),
         "Tavernkeep" => TranslationServer.Translate("Town.BartenderNames.Name_1").ToString(),
         _ => typeId,
     };
@@ -280,7 +290,7 @@ public static class NpcHappiness
 public static class TownNpcSystem
 {
     public static bool HasShop(string typeId) => typeId is
-        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Mechanic" or "Tavernkeep";
+        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Clothier" or "Wizard" or "Mechanic" or "Steampunker" or "Tavernkeep";
 
     public static IReadOnlyList<string> GetStock(string typeId, Main? main = null) => typeId switch
     {
@@ -289,7 +299,10 @@ public static class TownNpcSystem
         "Dryad" => BuildDryadStock(main),
         "Demolitionist" => BuildDemolitionistStock(main),
         "DyeTrader" => BuildDyeTraderStock(main),
+        "Clothier" => BuildClothierStock(main),
+        "Wizard" => BuildWizardStock(main),
         "Mechanic" => BuildMechanicStock(main),
+        "Steampunker" => BuildSteampunkerStock(main),
         "Tavernkeep" => BuildTavernkeepStock(main),
         _ => Array.Empty<string>(),
     };
@@ -325,6 +338,12 @@ public static class TownNpcSystem
 
     private static bool DownedPlantera(Main? main) => BossDefeated(main, "Plantera");
 
+    private static bool DownedGolem(Main? main) => BossDefeated(main, "Golem");
+
+    private static bool DownedAncientCultist(Main? main) => BossDefeated(main, "LunaticCultist");
+
+    private static bool DownedMoonLord(Main? main) => BossDefeated(main, "MoonLord");
+
     private static bool HasPlayerItem(Main? main, string itemId) =>
         main?.Player?.Inventory.HasItem(itemId) == true;
 
@@ -337,6 +356,26 @@ public static class TownNpcSystem
     private static bool ZoneGraveyard(Main? main) => PlayerBiome(main) == "Graveyard";
 
     private static bool ZoneGlowshroom(Main? main) => PlayerBiome(main) == "Glowshroom";
+
+    private static bool ZoneHallow(Main? main) => PlayerBiome(main) == "Hallow";
+
+    private static bool ZoneSkyHeight(Main? main)
+    {
+        try
+        {
+            var player = main?.Player;
+            if (player == null || main?.Terrain == null) return false;
+            var voxel = (Vector3I)main.Terrain.ToLocal(player.GlobalPosition).Floor();
+            int surface = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
+            // Vanilla ZoneSkyHeight starts far above the surface; in this 3D world the
+            // sky-island layer is generated 44 voxels above the surface, so map it there.
+            return voxel.Y >= surface + 40;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     private static bool ZoneUnderworld(Main? main)
     {
@@ -547,8 +586,154 @@ public static class TownNpcSystem
         Add("TimerOneHalfSecond");
         Add("TimerOneFourthSecond");
         if (ZoneGraveyard(main)) Add("SpectreGoggles");
-        // Vanilla's Golfer (NPC 369) + odd moon phase branch for Mechanic's Rod (2295)
-        // requires a town Golfer and lunar cycle, neither of which exists here yet.
+        // Vanilla's Angler (NPC 369) + odd moon phase branch for Mechanic's Rod (2295)
+        // requires a town Angler and lunar cycle, neither of which exists here yet.
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 5: Clothier.</summary>
+    public static List<string> BuildClothierStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        bool day = IsDay(main);
+        Add("BlackThread");
+        Add("PinkThread");
+        if (day) Add("SummerHat");
+        // Moon phase defaults to 0 (new moon): Plumbers outfit with night tuxedo variants.
+        Add("PlumbersShirt");
+        Add("PlumbersPants");
+        if (!day)
+        {
+            Add("WhiteTuxedoShirt");
+            Add("WhiteTuxedoPants");
+        }
+        Add("FamiliarShirt");
+        Add("FamiliarPants");
+        Add("FamiliarWig");
+        // NPC.downedClown (Blood Moon Clown defeat) is not tracked in this project.
+        if (BloodMoon(main))
+        {
+            Add("MimeMask");
+            if (!day)
+            {
+                Add("FallenTuxedoShirt");
+                Add("FallenTuxedoPants");
+            }
+        }
+        if (DownedAncientCultist(main))
+        {
+            if (day)
+            {
+                Add("WhiteLunaticHood");
+                Add("WhiteLunaticRobe");
+            }
+            else
+            {
+                Add("BlueLunaticHood");
+                Add("BlueLunaticRobe");
+            }
+        }
+        // Tax Collector (NPC 441) town presence is not implemented yet.
+        if (ZoneGraveyard(main))
+        {
+            Add("UndertakerHat");
+            Add("UndertakerCoat");
+            Add("FuneralHat");
+            Add("FuneralCoat");
+            Add("FuneralPants");
+            Add("TragicUmbrella");
+            Add("VictorianGothHat");
+            Add("VictorianGothDress");
+        }
+        if (ZoneSnow(main)) Add("Beanie");
+        // Halloween seasonal stock (GuyFawkesMask, ClothierJacket, ClothierPants) is absent.
+        // Hardmode moon-phase 2..7 outfit variants are inactive with moonPhase fixed at 0.
+        // NPC.downedFrost (Frost Moon completion) is not persisted in this project.
+        if (main?.WorldEvents?.IsPartyActive == true)
+        {
+            Add("PartyBundleOfBalloonsAccessory");
+            Add("PartyBalloonAnimal");
+            Add("FlowerBoyHat");
+            Add("FlowerBoyShirt");
+            Add("FlowerBoyPants");
+        }
+        // Main.LocalPlayer.golferScoreAccumulated >= 2000 (HunterCloak) requires golf scoring.
+        Add("PlacePainting");
+        if (stock.Count < 38) Add("PaintingRPlace2023");
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 7: Wizard.</summary>
+    public static List<string> BuildWizardStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        Add("CrystalBall");
+        Add("IceRod");
+        Add("GreaterManaPotion");
+        Add("Bell");
+        Add("Harp");
+        Add("SpellTome");
+        Add("Book");
+        Add("MusicBox");
+        Add("EmptyDropper");
+        if (Hardmode(main) && BloodMoon(main)) Add("DeadCellsKillingDeck");
+        // Halloween WizardsHat is absent.
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 11: Steampunker.</summary>
+    public static List<string> BuildSteampunkerStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        bool hardmode = Hardmode(main);
+        // Normal (non-remix) world always stocks the Clentaminator.
+        Add("Clentaminator");
+        // Moon phase >= 4 hardmode would stock the Jetpack; moon phase defaults to 0.
+        Add("SteampunkHat");
+        Add("SteampunkShirt");
+        Add("SteampunkPants");
+        if (DownedGolem(main)) Add("SteampunkWings");
+        if (hardmode) Add("StaticHook");
+        Add("LogicGate_AND");
+        Add("LogicGate_OR");
+        Add("LogicGate_XOR");
+        Add("LogicGate_NAND");
+        Add("LogicGate_NOR");
+        Add("LogicGate_NXOR");
+        Add("LogicGateLamp_On");
+        Add("LogicGateLamp_Off");
+        Add("LogicGateLamp_Faulty");
+        Add("ConveyorBeltLeft");
+        Add("ConveyorBeltRight");
+        Add("BlendOMatic");
+        if (DownedBoss1(main) && DownedBoss2(main) && DownedBoss3(main)) Add("SteampunkBoiler");
+        Add(Crimson ? "FleshCloningVaat" : "LesionStation");
+        if (ZoneGraveyard(main)) Add("BoneWelder");
+        if (ZoneJungle(main)) Add("HoneyDispenser");
+        if (ZoneJungle(main) && DownedGolem(main)) Add("LihzahrdFurnace");
+        if (ZoneSnow(main)) Add("IceMachine");
+        if (ZoneSkyHeight(main)) Add("SkyMill");
+        if (main?.WorldEvents?.IsSolarEclipse == true || BloodMoon(main))
+            Add(Crimson ? "RedSolution" : "PurpleSolution");
+        else if (ZoneHallow(main))
+            Add("BlueSolution");
+        else
+            Add("GreenSolution");
+        if (DownedMoonLord(main))
+        {
+            Add("SandSolution");
+            Add("SnowSolution");
+            Add("DirtSolution");
+        }
+        if (hardmode)
+        {
+            Add("Cog");
+            Add("SteampunkMinecart");
+        }
+        // Halloween SteampunkGoggles is absent.
         return stock;
     }
 

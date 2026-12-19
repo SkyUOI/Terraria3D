@@ -68,6 +68,8 @@ public static class NpcHappiness
         ["Truffle"] = [("Glowshroom", NpcAffection.Like)],
         ["Painter"] = [("Jungle", NpcAffection.Like), ("Forest", NpcAffection.Dislike)],
         ["SantaClaus"] = [("Snow", NpcAffection.Love), ("Desert", NpcAffection.Hate)],
+        ["Angler"] = [("Ocean", NpcAffection.Like), ("Desert", NpcAffection.Dislike)],
+        ["TaxCollector"] = [("Snow", NpcAffection.Like), ("Hallow", NpcAffection.Dislike)],
         ["GoblinTinkerer"] = [("NormalUnderground", NpcAffection.Like), ("Jungle", NpcAffection.Dislike)],
         ["Tavernkeep"] = [("Hallow", NpcAffection.Like), ("Snow", NpcAffection.Dislike)],
     };
@@ -76,25 +78,28 @@ public static class NpcHappiness
     private static readonly Dictionary<string, (string Other, NpcAffection Affection)[]> Relationships = new()
     {
         ["Guide"] = [("Clothier", NpcAffection.Like), ("Steampunker", NpcAffection.Dislike), ("Painter", NpcAffection.Hate), ("BestiaryGirl", NpcAffection.Like)],
-        ["Merchant"] = [("Golfer", NpcAffection.Like), ("Nurse", NpcAffection.Like)],
+        ["Merchant"] = [("Golfer", NpcAffection.Like), ("Nurse", NpcAffection.Like), ("TaxCollector", NpcAffection.Dislike), ("Angler", NpcAffection.Hate)],
         ["Nurse"] = [("ArmsDealer", NpcAffection.Love), ("Wizard", NpcAffection.Like), ("PartyGirl", NpcAffection.Dislike), ("Dryad", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Hate)],
         ["ArmsDealer"] = [("Nurse", NpcAffection.Love), ("Steampunker", NpcAffection.Like), ("Golfer", NpcAffection.Dislike), ("Demolitionist", NpcAffection.Hate)],
-        ["Dryad"] = [("WitchDoctor", NpcAffection.Like), ("Truffle", NpcAffection.Like), ("Golfer", NpcAffection.Hate)],
+        ["Dryad"] = [("WitchDoctor", NpcAffection.Like), ("Truffle", NpcAffection.Like), ("Angler", NpcAffection.Dislike), ("Golfer", NpcAffection.Hate)],
         ["Demolitionist"] = [("Tavernkeep", NpcAffection.Love), ("Mechanic", NpcAffection.Like), ("GoblinTinkerer", NpcAffection.Dislike), ("ArmsDealer", NpcAffection.Dislike)],
-        ["Clothier"] = [("Truffle", NpcAffection.Love), ("Nurse", NpcAffection.Dislike), ("Mechanic", NpcAffection.Hate)],
+        ["Clothier"] = [("Truffle", NpcAffection.Love), ("TaxCollector", NpcAffection.Like), ("Nurse", NpcAffection.Dislike), ("Mechanic", NpcAffection.Hate)],
         ["GoblinTinkerer"] = [("Mechanic", NpcAffection.Love), ("DyeTrader", NpcAffection.Like), ("Clothier", NpcAffection.Dislike), ("Stylist", NpcAffection.Hate)],
         ["Wizard"] = [("Golfer", NpcAffection.Love), ("Merchant", NpcAffection.Like), ("WitchDoctor", NpcAffection.Dislike), ("Cyborg", NpcAffection.Hate)],
         ["DyeTrader"] = [("ArmsDealer", NpcAffection.Like), ("Painter", NpcAffection.Like), ("Steampunker", NpcAffection.Dislike), ("Pirate", NpcAffection.Hate)],
         ["Mechanic"] = [("GoblinTinkerer", NpcAffection.Love), ("Cyborg", NpcAffection.Like), ("ArmsDealer", NpcAffection.Dislike), ("Clothier", NpcAffection.Hate)],
         ["Steampunker"] = [("Cyborg", NpcAffection.Love), ("Painter", NpcAffection.Like), ("PartyGirl", NpcAffection.Dislike), ("Wizard", NpcAffection.Dislike), ("Dryad", NpcAffection.Dislike)],
-        ["Golfer"] = [("Painter", NpcAffection.Like), ("Merchant", NpcAffection.Hate), ("Pirate", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Like)],
+        ["Golfer"] = [("Painter", NpcAffection.Like), ("Angler", NpcAffection.Love), ("Merchant", NpcAffection.Hate), ("Pirate", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Like)],
         ["Cyborg"] = [("Stylist", NpcAffection.Like), ("Pirate", NpcAffection.Like), ("Steampunker", NpcAffection.Like), ("Wizard", NpcAffection.Hate), ("BestiaryGirl", NpcAffection.Dislike)],
-        ["PartyGirl"] = [("Wizard", NpcAffection.Love), ("Stylist", NpcAffection.Like), ("Merchant", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Love)],
+        ["PartyGirl"] = [("Wizard", NpcAffection.Love), ("Stylist", NpcAffection.Like), ("Merchant", NpcAffection.Dislike), ("TaxCollector", NpcAffection.Hate), ("BestiaryGirl", NpcAffection.Love)],
         ["WitchDoctor"] = [("Dryad", NpcAffection.Like), ("Guide", NpcAffection.Like), ("Nurse", NpcAffection.Dislike), ("Truffle", NpcAffection.Hate)],
-        ["Pirate"] = [("Tavernkeep", NpcAffection.Like), ("Stylist", NpcAffection.Dislike), ("Guide", NpcAffection.Hate)],
+        ["Pirate"] = [("Angler", NpcAffection.Love), ("Tavernkeep", NpcAffection.Like), ("Stylist", NpcAffection.Dislike), ("Guide", NpcAffection.Hate)],
         ["Stylist"] = [("DyeTrader", NpcAffection.Love), ("Pirate", NpcAffection.Like), ("Tavernkeep", NpcAffection.Dislike), ("GoblinTinkerer", NpcAffection.Hate)],
         ["Truffle"] = [("Guide", NpcAffection.Love), ("Dryad", NpcAffection.Like), ("Clothier", NpcAffection.Dislike), ("WitchDoctor", NpcAffection.Hate)],
         ["Painter"] = [("Dryad", NpcAffection.Love), ("PartyGirl", NpcAffection.Like), ("Cyborg", NpcAffection.Dislike), ("Truffle", NpcAffection.Dislike)],
+        ["SantaClaus"] = [("TaxCollector", NpcAffection.Hate)],
+        ["Angler"] = [("PartyGirl", NpcAffection.Like), ("Demolitionist", NpcAffection.Like), ("TaxCollector", NpcAffection.Like), ("Tavernkeep", NpcAffection.Hate)],
+        ["TaxCollector"] = [("Merchant", NpcAffection.Love), ("PartyGirl", NpcAffection.Like), ("Demolitionist", NpcAffection.Dislike), ("Mechanic", NpcAffection.Dislike), ("SantaClaus", NpcAffection.Hate)],
         ["Tavernkeep"] = [("Demolitionist", NpcAffection.Love), ("GoblinTinkerer", NpcAffection.Like), ("Guide", NpcAffection.Dislike), ("DyeTrader", NpcAffection.Hate)],
     };
 
@@ -293,6 +298,9 @@ public static class NpcHappiness
         "Painter" => TranslationServer.Translate("Town.PainterNames.Marco").ToString(),
         "Princess" => TranslationServer.Translate("Town.PrincessNames.Ai").ToString(),
         "SantaClaus" => TranslationServer.Translate("NPCs.NPCName.SantaClaus").ToString(),
+        "SkeletonMerchant" => TranslationServer.Translate("Town.SkeletonMerchantNames.Skellington").ToString(),
+        "Angler" => TranslationServer.Translate("Town.AnglerNames.Bobby").ToString(),
+        "TaxCollector" => TranslationServer.Translate("Town.TaxCollectorNames.McKinly").ToString(),
         "Tavernkeep" => TranslationServer.Translate("Town.BartenderNames.Name_1").ToString(),
         _ => typeId,
     };
@@ -322,7 +330,7 @@ public static class NpcHappiness
 public static class TownNpcSystem
 {
     public static bool HasShop(string typeId) => typeId is
-        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Clothier" or "Wizard" or "Mechanic" or "Steampunker" or "BestiaryGirl" or "Golfer" or "Cyborg" or "PartyGirl" or "WitchDoctor" or "Pirate" or "Stylist" or "Truffle" or "Painter" or "Princess" or "SantaClaus" or "Tavernkeep";
+        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Clothier" or "Wizard" or "Mechanic" or "Steampunker" or "BestiaryGirl" or "Golfer" or "Cyborg" or "PartyGirl" or "WitchDoctor" or "Pirate" or "Stylist" or "Truffle" or "Painter" or "Princess" or "SantaClaus" or "SkeletonMerchant" or "Tavernkeep";
 
     public static IReadOnlyList<string> GetStock(string typeId, Main? main = null) => typeId switch
     {
@@ -347,6 +355,7 @@ public static class TownNpcSystem
         "PainterDecor" => BuildPainterDecorStock(main),
         "Princess" => BuildPrincessStock(main),
         "SantaClaus" => BuildSantaClausStock(main),
+        "SkeletonMerchant" => BuildSkeletonMerchantStock(main),
         "Tavernkeep" => BuildTavernkeepStock(main),
         _ => Array.Empty<string>(),
     };
@@ -368,6 +377,14 @@ public static class TownNpcSystem
     private static bool BloodMoon(Main? main) => main?.DayCycleNode?.BloodMoonActive == true;
 
     private static int GolferScore(Main? main) => main?.WorldEvents?.GolferScoreOverrideForTest ?? 0;
+
+    // Vanilla case 20 checks Main.time % 60 against a sub-second window for Bone Torch
+    // vs Torch; map it to the first/second half of the current in-game minute.
+    private static bool SkeletonMerchantSellsBoneTorch(Main? main)
+    {
+        double minutes = main?.DayCycleNode?.Minutes ?? 0.0;
+        return minutes % 1.0 <= 0.5;
+    }
 
     private static bool DownedAnyMech(Main? main) =>
         BossDefeated(main, "TheDestroyer") || BossDefeated(main, "TheTwins") || BossDefeated(main, "SkeletronPrime");
@@ -1319,6 +1336,33 @@ public static class TownNpcSystem
         Add("BlueAndGreenLights");
         Add("RedAndBlueLights");
         Add("BlueAndYellowLights");
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 20: Skeleton Merchant (moonPhase fixed 0).</summary>
+    public static List<string> BuildSkeletonMerchantStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        // Moon phase defaults to 0: WoodenBoomerang, StrangeBrew, SpelunkerGlowstick,
+        // BoneArrow, BlueCounterweight; phase-gated RollerSkates/ArtisanLoaf absent.
+        Add("WoodenBoomerang");
+        Add("StrangeBrew");
+        Add("SpelunkerGlowstick");
+        if (HasPlayerItem(main, "FlareGun")) Add("SpelunkerFlare");
+        Add(SkeletonMerchantSellsBoneTorch(main) ? "BoneTorch" : "Torch");
+        Add("BoneArrow");
+        Add("BlueCounterweight");
+        Add("Bomb");
+        Add("Rope");
+        if (Hardmode(main))
+        {
+            Add("Gradient");
+            Add("YoYoGlove");
+            if (DownedAnyMech(main)) Add("MagicString");
+            if (BloodMoon(main)) Add("SlapHand");
+        }
+        if (!IsDay(main)) Add("MagicLantern");
         return stock;
     }
 

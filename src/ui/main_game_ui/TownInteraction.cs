@@ -172,7 +172,12 @@ public partial class MainGameUi
             case "Truffle":
             case "Princess":
             case "SantaClaus":
+            case "SkeletonMerchant":
                 DialogAction("Shop", Ui(28), OpenShop);
+                Say(Tr($"Main.Terraria3D.Town.{npc.TypeId}Greeting"));
+                break;
+            case "Angler":
+            case "TaxCollector":
                 Say(Tr($"Main.Terraria3D.Town.{npc.TypeId}Greeting"));
                 break;
             case "Painter":

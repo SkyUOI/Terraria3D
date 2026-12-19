@@ -103,6 +103,9 @@
 				"PainterGreeting": "啊，一块空白的画布正等着呢！想给你的世界添上一抹色彩吗？",
 				"PrincessGreeting": "你好，忠诚的臣民！见到你让我心里暖暖的。想看看我的皇家商品吗？",
 				"SantaClausGreeting": "呵呵呵！圣诞快乐！想来点节日装饰或一套圣诞老人服装吗？",
+				"SkeletonMerchantGreeting": "咔哒咔哒……想看看我的货物吗？我这儿有来自各处洞穴的稀奇玩意儿。",
+				"AnglerGreeting": "嘿！你看起来像个会钓鱼的人。等你钓到一条好鱼再来找我吧！",
+				"TaxCollectorGreeting": "和普通百姓打交道真是愉快。在有钱人面前可要注意你的言行。",
 				"TavernkeepGreeting": "欢迎光临我的酒吧！想找点东西抵御撒旦军队吗？看看我的货吧。"
 			},
 			"Pylon": {

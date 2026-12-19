@@ -12,7 +12,7 @@ public partial class TradePricesTests
     [TestCase]
     public void VanillaItemValueTableCoversAllFamiliesAndZeroValueItems()
     {
-        AssertInt(Trade.KnownPriceCount).OverrideFailureMessage("All non-zero vanilla item values should be mapped").IsEqual(5308);
+        AssertInt(Trade.KnownPriceCount).OverrideFailureMessage("All non-zero vanilla item values should be mapped").IsEqual(5309);
         var expected = new Dictionary<string, int>
         {
             ["Torch"] = 50,
@@ -146,6 +146,7 @@ public partial class TradePricesTests
             ["KiteBunny"] = 20000,
             ["KiteSpectrum"] = 20000,
             ["GolfBall"] = 10000,
+            ["Gradient"] = 40000,
             ["GolfClubIron"] = 10000,
             ["GolfWhistle"] = 100000,
             ["ShellphoneDummy"] = 500000,

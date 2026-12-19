@@ -2104,6 +2104,7 @@ internal static class VanillaTradePrices
         ["GothicToilet"] = 150,
         ["GothicWorkBench"] = 150,
         ["GPS"] = 150000,
+        ["Gradient"] = 40000,
         ["GraduationCapBlack"] = 100000,
         ["GraduationCapBlue"] = 100000,
         ["GraduationCapMaroon"] = 100000,

@@ -170,8 +170,15 @@ public partial class MainGameUi
             case "Pirate":
             case "Stylist":
             case "Truffle":
+            case "Princess":
+            case "SantaClaus":
                 DialogAction("Shop", Ui(28), OpenShop);
                 Say(Tr($"Main.Terraria3D.Town.{npc.TypeId}Greeting"));
+                break;
+            case "Painter":
+                DialogAction("Shop", Ui(28), OpenShop);
+                DialogAction("Decor", Tr("Main.GameUI.PainterDecor"), OpenPainterDecorShop);
+                Say(Tr("Main.Terraria3D.Town.PainterGreeting"));
                 break;
         }
         DialogAction("Housing", Ui(7) + (npc.HasMovedIn ? "" : " !"), HousingAdvice);
@@ -337,11 +344,17 @@ public partial class MainGameUi
         }
     }
 
-    private void OpenShop()
+    private void OpenShop() => OpenShopForStock(string.Empty);
+
+    private void OpenPainterDecorShop() => OpenShopForStock("PainterDecor");
+
+    private void OpenShopForStock(string stockType)
     {
-        if (_talkingTo == null || !TownNpcSystem.HasShop(_talkingTo.TypeId)) return;
+        if (_talkingTo == null) return;
+        string stockId = string.IsNullOrEmpty(stockType) ? _talkingTo.TypeId : stockType;
+        if (stockId != "PainterDecor" && !TownNpcSystem.HasShop(stockId)) return;
         _shopNpcId = _talkingTo.TypeId;
-        var stock = TownNpcSystem.GetStock(_shopNpcId, Player.MainScene);
+        var stock = TownNpcSystem.GetStock(stockId, Player.MainScene);
         _shopStock = new string[40];
         for (int i = 0; i < _shopStock.Length; i++)
             _shopStock[i] = i < stock.Count ? stock[i] ?? string.Empty : string.Empty;

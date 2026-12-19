@@ -66,6 +66,8 @@ public static class NpcHappiness
         ["Pirate"] = [("Ocean", NpcAffection.Like), ("NormalUnderground", NpcAffection.Dislike)],
         ["Stylist"] = [("Ocean", NpcAffection.Like), ("Snow", NpcAffection.Dislike)],
         ["Truffle"] = [("Glowshroom", NpcAffection.Like)],
+        ["Painter"] = [("Jungle", NpcAffection.Like), ("Forest", NpcAffection.Dislike)],
+        ["SantaClaus"] = [("Snow", NpcAffection.Love), ("Desert", NpcAffection.Hate)],
         ["GoblinTinkerer"] = [("NormalUnderground", NpcAffection.Like), ("Jungle", NpcAffection.Dislike)],
         ["Tavernkeep"] = [("Hallow", NpcAffection.Like), ("Snow", NpcAffection.Dislike)],
     };
@@ -73,7 +75,7 @@ public static class NpcHappiness
     // AllPersonalitiesModifier relationships restricted to town NPCs present in this project.
     private static readonly Dictionary<string, (string Other, NpcAffection Affection)[]> Relationships = new()
     {
-        ["Guide"] = [("Clothier", NpcAffection.Like), ("Steampunker", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Like)],
+        ["Guide"] = [("Clothier", NpcAffection.Like), ("Steampunker", NpcAffection.Dislike), ("Painter", NpcAffection.Hate), ("BestiaryGirl", NpcAffection.Like)],
         ["Merchant"] = [("Golfer", NpcAffection.Like), ("Nurse", NpcAffection.Like)],
         ["Nurse"] = [("ArmsDealer", NpcAffection.Love), ("Wizard", NpcAffection.Like), ("PartyGirl", NpcAffection.Dislike), ("Dryad", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Hate)],
         ["ArmsDealer"] = [("Nurse", NpcAffection.Love), ("Steampunker", NpcAffection.Like), ("Golfer", NpcAffection.Dislike), ("Demolitionist", NpcAffection.Hate)],
@@ -82,16 +84,17 @@ public static class NpcHappiness
         ["Clothier"] = [("Truffle", NpcAffection.Love), ("Nurse", NpcAffection.Dislike), ("Mechanic", NpcAffection.Hate)],
         ["GoblinTinkerer"] = [("Mechanic", NpcAffection.Love), ("DyeTrader", NpcAffection.Like), ("Clothier", NpcAffection.Dislike), ("Stylist", NpcAffection.Hate)],
         ["Wizard"] = [("Golfer", NpcAffection.Love), ("Merchant", NpcAffection.Like), ("WitchDoctor", NpcAffection.Dislike), ("Cyborg", NpcAffection.Hate)],
-        ["DyeTrader"] = [("ArmsDealer", NpcAffection.Like), ("Steampunker", NpcAffection.Dislike), ("Pirate", NpcAffection.Hate)],
+        ["DyeTrader"] = [("ArmsDealer", NpcAffection.Like), ("Painter", NpcAffection.Like), ("Steampunker", NpcAffection.Dislike), ("Pirate", NpcAffection.Hate)],
         ["Mechanic"] = [("GoblinTinkerer", NpcAffection.Love), ("Cyborg", NpcAffection.Like), ("ArmsDealer", NpcAffection.Dislike), ("Clothier", NpcAffection.Hate)],
-        ["Steampunker"] = [("Cyborg", NpcAffection.Love), ("PartyGirl", NpcAffection.Dislike), ("Wizard", NpcAffection.Dislike), ("Dryad", NpcAffection.Dislike)],
-        ["Golfer"] = [("Merchant", NpcAffection.Hate), ("Pirate", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Like)],
+        ["Steampunker"] = [("Cyborg", NpcAffection.Love), ("Painter", NpcAffection.Like), ("PartyGirl", NpcAffection.Dislike), ("Wizard", NpcAffection.Dislike), ("Dryad", NpcAffection.Dislike)],
+        ["Golfer"] = [("Painter", NpcAffection.Like), ("Merchant", NpcAffection.Hate), ("Pirate", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Like)],
         ["Cyborg"] = [("Stylist", NpcAffection.Like), ("Pirate", NpcAffection.Like), ("Steampunker", NpcAffection.Like), ("Wizard", NpcAffection.Hate), ("BestiaryGirl", NpcAffection.Dislike)],
         ["PartyGirl"] = [("Wizard", NpcAffection.Love), ("Stylist", NpcAffection.Like), ("Merchant", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Love)],
         ["WitchDoctor"] = [("Dryad", NpcAffection.Like), ("Guide", NpcAffection.Like), ("Nurse", NpcAffection.Dislike), ("Truffle", NpcAffection.Hate)],
         ["Pirate"] = [("Tavernkeep", NpcAffection.Like), ("Stylist", NpcAffection.Dislike), ("Guide", NpcAffection.Hate)],
         ["Stylist"] = [("DyeTrader", NpcAffection.Love), ("Pirate", NpcAffection.Like), ("Tavernkeep", NpcAffection.Dislike), ("GoblinTinkerer", NpcAffection.Hate)],
         ["Truffle"] = [("Guide", NpcAffection.Love), ("Dryad", NpcAffection.Like), ("Clothier", NpcAffection.Dislike), ("WitchDoctor", NpcAffection.Hate)],
+        ["Painter"] = [("Dryad", NpcAffection.Love), ("PartyGirl", NpcAffection.Like), ("Cyborg", NpcAffection.Dislike), ("Truffle", NpcAffection.Dislike)],
         ["Tavernkeep"] = [("Demolitionist", NpcAffection.Love), ("GoblinTinkerer", NpcAffection.Like), ("Guide", NpcAffection.Dislike), ("DyeTrader", NpcAffection.Hate)],
     };
 
@@ -287,6 +290,9 @@ public static class NpcHappiness
         "Pirate" => TranslationServer.Translate("Town.PirateNames.David").ToString(),
         "Stylist" => TranslationServer.Translate("Town.StylistNames.Bri").ToString(),
         "Truffle" => TranslationServer.Translate("Town.TruffleNames.Reishi").ToString(),
+        "Painter" => TranslationServer.Translate("Town.PainterNames.Marco").ToString(),
+        "Princess" => TranslationServer.Translate("Town.PrincessNames.Ai").ToString(),
+        "SantaClaus" => TranslationServer.Translate("NPCs.NPCName.SantaClaus").ToString(),
         "Tavernkeep" => TranslationServer.Translate("Town.BartenderNames.Name_1").ToString(),
         _ => typeId,
     };
@@ -316,7 +322,7 @@ public static class NpcHappiness
 public static class TownNpcSystem
 {
     public static bool HasShop(string typeId) => typeId is
-        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Clothier" or "Wizard" or "Mechanic" or "Steampunker" or "BestiaryGirl" or "Golfer" or "Cyborg" or "PartyGirl" or "WitchDoctor" or "Pirate" or "Stylist" or "Truffle" or "Tavernkeep";
+        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Clothier" or "Wizard" or "Mechanic" or "Steampunker" or "BestiaryGirl" or "Golfer" or "Cyborg" or "PartyGirl" or "WitchDoctor" or "Pirate" or "Stylist" or "Truffle" or "Painter" or "Princess" or "SantaClaus" or "Tavernkeep";
 
     public static IReadOnlyList<string> GetStock(string typeId, Main? main = null) => typeId switch
     {
@@ -337,6 +343,10 @@ public static class TownNpcSystem
         "Pirate" => BuildPirateStock(main),
         "Stylist" => BuildStylistStock(main),
         "Truffle" => BuildTruffleStock(main),
+        "Painter" => BuildPainterStock(main),
+        "PainterDecor" => BuildPainterDecorStock(main),
+        "Princess" => BuildPrincessStock(main),
+        "SantaClaus" => BuildSantaClausStock(main),
         "Tavernkeep" => BuildTavernkeepStock(main),
         _ => Array.Empty<string>(),
     };
@@ -438,6 +448,12 @@ public static class TownNpcSystem
     private static bool ZoneGlowshroom(Main? main) => PlayerBiome(main) == "Glowshroom";
 
     private static bool ZoneBeach(Main? main) => PlayerBiome(main) == "Ocean";
+
+    private static bool ZoneCorrupt(Main? main) => PlayerBiome(main) == "Corruption";
+
+    private static bool ZoneDesert(Main? main) => PlayerBiome(main) == "Desert";
+
+    private static bool ShoppingZoneForest(Main? main) => PlayerBiome(main) == "Forest";
 
     private static bool ZoneHallow(Main? main) => PlayerBiome(main) == "Hallow";
 
@@ -1134,6 +1150,175 @@ public static class TownNpcSystem
         }
         Add("WilsonBeardShort");
         if (ZoneGraveyard(main)) Add("PrettyMirror");
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 15: Painter.</summary>
+    public static List<string> BuildPainterStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        Add("Paintbrush");
+        Add("PaintRoller");
+        Add("PaintScraper");
+        Add("RedPaint");
+        Add("OrangePaint");
+        Add("YellowPaint");
+        Add("LimePaint");
+        Add("GreenPaint");
+        Add("TealPaint");
+        Add("CyanPaint");
+        Add("SkyBluePaint");
+        Add("BluePaint");
+        Add("PurplePaint");
+        Add("VioletPaint");
+        Add("PinkPaint");
+        Add("BlackPaint");
+        Add("GrayPaint");
+        Add("WhitePaint");
+        Add("BrownPaint");
+        if (Hardmode(main))
+        {
+            Add("ShadowPaint");
+            Add("NegativePaint");
+        }
+        if (ZoneGraveyard(main))
+        {
+            Add("GlowPaint");
+            if (DownedPlantera(main) || HasTownNpc(main, "Mechanic")) Add("EchoCoating");
+        }
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 25: Painter "Decor" second shop.</summary>
+    public static List<string> BuildPainterDecorStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        // Main.xMas Christmas wallpapers (1948..1957) are absent.
+        Add("BubbleWallpaper");
+        Add("CopperPipeWallpaper");
+        Add("DuckyWallpaper");
+        Add("FancyGreyWallpaper");
+        Add("IceFloeWallpaper");
+        Add("MusicWallpaper");
+        Add("PurpleRainWallpaper");
+        Add("RainbowWallpaper");
+        Add("SparkleStoneWallpaper");
+        Add("StarlitHeavenWallpaper");
+        if (!ZoneGraveyard(main))
+        {
+            Add("Daylight");
+            // Moon phase defaults to 0 (<= 1): First Encounter.
+            Add("FirstEncounter");
+        }
+        if (ShoppingZoneForest(main)) Add("Purity");
+        if (Crimson) Add("DeadlandComesAlive");
+        if (ZoneCorrupt(main)) Add("LightlessChasms");
+        if (ZoneHallow(main)) Add("TheLandofDeceivingLooks");
+        if (ZoneJungle(main)) Add("DoNotStepontheGrass");
+        if (ZoneSnow(main))
+        {
+            Add("WinterAtVaringskollen");
+            Add("ColdWatersintheWhiteLand");
+        }
+        if (ZoneDesert(main)) Add("SecretoftheSands");
+        if (BloodMoon(main)) Add("EvilPresence");
+        if (!ZoneGraveyard(main))
+        {
+            if (ZoneSkyHeight(main)) Add("PlaceAbovetheClouds");
+            if (ZoneSkyHeight(main) && Hardmode(main)) Add("SkyGuardian");
+        }
+        if (main?.WorldEvents?.IsThunderstorm == true) Add("Thunderbolt");
+        if (ZoneGraveyard(main))
+        {
+            Add("Nevermore");
+            Add("Reborn");
+            Add("Graveyard");
+            Add("GhostManifestation");
+            Add("WickedUndead");
+            Add("HailtotheKing");
+            Add("BloodyGoblet");
+            Add("StillLife");
+        }
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 24: Princess.</summary>
+    public static List<string> BuildPrincessStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        Add("RoyalTiara");
+        Add("RoyalDressTop");
+        Add("RoyalDressBottom");
+        Add("RoyalScepter");
+        Add("GlassSlipper");
+        Add("PrinceUniform");
+        Add("PrincePants");
+        Add("PrinceCape");
+        Add("PottedCrystalPlantFern");
+        Add("PottedCrystalPlantSpiral");
+        Add("PottedCrystalPlantTeardrop");
+        Add("PottedCrystalPlantTree");
+        Add("Princess64");
+        Add("PaintingOfALass");
+        Add("DarkSideHallow");
+        Add("PrincessStyle");
+        Add("SuspiciouslySparkly");
+        Add("TerraBladeChronicles");
+        if (DownedSlimeKing(main) && BossDefeated(main, "QueenSlime")) Add("RoyalRomance");
+        if (Hardmode(main) && DownedMoonLord(main)) Add("MusicBoxCredits");
+        // Main.tenthAnniversaryWorld special stock block is absent.
+        Add("BerniePetItem");
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 9: Santa Claus.</summary>
+    public static List<string> BuildSantaClausStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        Add("SantaHat");
+        Add("SantaShirt");
+        Add("SantaPants");
+        Add("RedLight");
+        Add("GreenLight");
+        Add("BlueLight");
+        // Vanilla ItemID 1873..1905 Christmas trees, toppers, garlands, bulbs and lights.
+        Add("ChristmasTree");
+        Add("StarTopper1");
+        Add("StarTopper2");
+        Add("StarTopper3");
+        Add("BowTopper");
+        Add("WhiteGarland");
+        Add("WhiteAndRedGarland");
+        Add("RedGardland");
+        Add("RedAndGreenGardland");
+        Add("GreenGardland");
+        Add("GreenAndWhiteGarland");
+        Add("MulticoloredBulb");
+        Add("RedBulb");
+        Add("YellowBulb");
+        Add("GreenBulb");
+        Add("RedAndGreenBulb");
+        Add("YellowAndGreenBulb");
+        Add("RedAndYellowBulb");
+        Add("WhiteBulb");
+        Add("WhiteAndRedBulb");
+        Add("WhiteAndYellowBulb");
+        Add("WhiteAndGreenBulb");
+        Add("MulticoloredLights");
+        Add("RedLights");
+        Add("GreenLights");
+        Add("BlueLights");
+        Add("YellowLights");
+        Add("RedAndYellowLights");
+        Add("RedAndGreenLights");
+        Add("YellowAndGreenLights");
+        Add("BlueAndGreenLights");
+        Add("RedAndBlueLights");
+        Add("BlueAndYellowLights");
         return stock;
     }
 

@@ -207,6 +207,9 @@ public partial class Main : Node3D
         SpawnManager.SpawnNpcNearSpawn("Pirate", 26, -2);
         SpawnManager.SpawnNpcNearSpawn("Stylist", 16, 14);
         SpawnManager.SpawnNpcNearSpawn("Truffle", -16, -14);
+        SpawnManager.SpawnNpcNearSpawn("Painter", 28, -10);
+        SpawnManager.SpawnNpcNearSpawn("Princess", 28, 10);
+        SpawnManager.SpawnNpcNearSpawn("SantaClaus", -30, -10);
         InitializeBartenderEncounter();
         EnsureStarterTreasureChest();
         EnsureFloatingIslandChest();

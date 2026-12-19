@@ -305,10 +305,10 @@ func test_town() -> void:
 		check(not player.BuyItem("Torch", -50), "No purchase for a negative price")
 		var purse: int = player.TotalCopperCoins
 		var torches: int = player.CountInventoryItem("Torch")
-		var torch_price: int = ui.ShopPriceAt(3)
+		var torch_price: int = ui.ShopPriceAt(6)
 		check(torch_price > 0, "Torch price missing")
 		check(ui.find_child("PriceRate", true, false).text != "", "Shop price rate missing")
-		await press("ShopSlot_3")
+		await press("ShopSlot_6")
 		check(player.TotalCopperCoins == purse - torch_price, "Torch price")
 		ui.HandleEscape()
 		check(player.CountInventoryItem("Torch") == torches + 1, "Purchase lost on close")

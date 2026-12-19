@@ -276,52 +276,253 @@ public static class NpcHappiness
 /// <summary>Vanilla shop stock and greeting/special-item tables for all town NPCs.</summary>
 public static class TownNpcSystem
 {
-    public static readonly string[] MerchantStock =
-    [
-        "IronAnvil", "CopperPickaxe", "CopperAxe", "Torch",
-        "LesserHealingPotion", "LesserManaPotion", "WoodenArrow",
-    ];
-
-    public static readonly string[] ArmsDealerStock =
-    [
-        "WoodenBow", "CopperBow", "IronBow", "WoodenArrow", "MusketBall",
-    ];
-
-    public static readonly string[] DryadStock =
-    [
-        "PurificationPowder", "Daybloom",
-    ];
-
-    public static readonly string[] DemolitionistStock =
-    [
-        "Bomb", "Dynamite",
-    ];
-
-    public static readonly string[] DyeTraderStock =
-    [
-        "RedDye", "OrangeDye", "YellowDye", "LimeDye", "GreenDye", "TealDye",
-        "CyanDye", "SkyBlueDye", "BlueDye", "PurpleDye", "VioletDye", "PinkDye",
-    ];
-
-    public static readonly string[] TavernkeepStock =
-    [
-        "Ale", "DD2ElderCrystal", "DD2ElderCrystalStand", "DefendersForge",
-        "DD2FlameburstTowerT1Popper", "DD2BallistraTowerT1Popper", "DD2ExplosiveTrapT1Popper", "DD2LightningAuraT1Popper",
-    ];
-
     public static bool HasShop(string typeId) => typeId is
         "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Tavernkeep";
 
     public static IReadOnlyList<string> GetStock(string typeId, Main? main = null) => typeId switch
     {
-        "Merchant" => MerchantStock,
-        "ArmsDealer" => ArmsDealerStock,
-        "Dryad" => DryadStock,
-        "Demolitionist" => DemolitionistStock,
-        "DyeTrader" => DyeTraderStock,
+        "Merchant" => BuildMerchantStock(main),
+        "ArmsDealer" => BuildArmsDealerStock(main),
+        "Dryad" => BuildDryadStock(main),
+        "Demolitionist" => BuildDemolitionistStock(main),
+        "DyeTrader" => BuildDyeTraderStock(main),
         "Tavernkeep" => BuildTavernkeepStock(main),
         _ => Array.Empty<string>(),
     };
+
+    // ── Vanilla Chest.SetupShop conditions mapped to this project's world state ──
+    // Secret seed traits (remix/tenth-anniversary/not-the-bees/get-good/infected/vampire)
+    // and Halloween seasonal flags are absent from the 3D world and evaluate false.
+    // Moon phase defaults to 0 (no lunar cycle in DayCycle); silver ore tier is the
+    // normal/Test world tier. Graveyard/Glowshroom biomes are checked by name if added.
+
+    private static bool IsDay(Main? main) => main == null || !main.IsNight;
+
+    private static bool Hardmode(Main? main)
+    {
+        int over = main?.WorldEvents?.HardmodeOverrideForTest ?? -1;
+        return over >= 0 ? over != 0 : main?.IsHardmode == true;
+    }
+
+    private static bool BloodMoon(Main? main) => main?.DayCycleNode?.BloodMoonActive == true;
+
+    private static bool Crimson => BiomeDetector.WorldEvil == "Crimson";
+
+    private static bool BossDefeated(Main? main, string id) => main?.IsBossDefeated(id) == true;
+
+    private static bool DownedBoss1(Main? main) => BossDefeated(main, "EyeOfCthulhu");
+
+    private static bool DownedBoss2(Main? main) =>
+        BossDefeated(main, "EaterOfWorlds") || BossDefeated(main, "BrainOfCthulhu");
+
+    private static bool DownedBoss3(Main? main) => BossDefeated(main, "Skeletron");
+
+    private static bool DownedSlimeKing(Main? main) => BossDefeated(main, "KingSlime");
+
+    private static bool DownedPlantera(Main? main) => BossDefeated(main, "Plantera");
+
+    private static bool HasPlayerItem(Main? main, string itemId) =>
+        main?.Player?.Inventory.HasItem(itemId) == true;
+
+    private static string PlayerBiome(Main? main) => NpcHappiness.GetBiomeKey(main?.Player, main);
+
+    private static bool ZoneSnow(Main? main) => PlayerBiome(main) == "Snow";
+
+    private static bool ZoneJungle(Main? main) => PlayerBiome(main) == "Jungle";
+
+    private static bool ZoneGraveyard(Main? main) => PlayerBiome(main) == "Graveyard";
+
+    private static bool ZoneGlowshroom(Main? main) => PlayerBiome(main) == "Glowshroom";
+
+    private static bool ZoneUnderworld(Main? main)
+    {
+        try
+        {
+            var player = main?.Player;
+            if (player == null || main?.Terrain == null) return false;
+            var voxel = (Vector3I)main.Terrain.ToLocal(player.GlobalPosition).Floor();
+            var depth = BiomeDetector.GetDepthLayer(voxel.Y, BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z));
+            return depth == DepthLayer.Underworld;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 1: Merchant.</summary>
+    public static List<string> BuildMerchantStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        bool hardmode = Hardmode(main);
+        bool day = IsDay(main);
+        Add("MiningHelmet");
+        Add("PiggyBank");
+        Add("IronAnvil");
+        Add("BugNet");
+        Add("CopperPickaxe");
+        Add("CopperAxe");
+        Add("Torch");
+        Add("LesserHealingPotion");
+        if (hardmode) Add("HealingPotion");
+        Add("LesserManaPotion");
+        if (hardmode) Add("ManaPotion");
+        Add("WoodenArrow");
+        Add("Shuriken");
+        Add("Rope");
+        if (ZoneSnow(main)) Add("Marshmallow");
+        if (ZoneJungle(main)) Add("Furnace");
+        if (day && main?.WorldEvents?.IsWindyDay == true) Add("PinWheel");
+        if (BloodMoon(main)) Add("ThrowingKnife");
+        if (!day) Add("Glowstick");
+        if (main?.WorldEvents?.IsPartyActive == true) Add("RainbowGlowstick");
+        if (DownedBoss3(main)) Add("Safe");
+        if (hardmode) Add("DiscoBall");
+        if (HasPlayerItem(main, "FlareGun"))
+        {
+            Add("Flare");
+            Add("BlueFlare");
+        }
+        Add("Sickle");
+        if (hardmode) Add("GoldDust");
+        if (hardmode) Add("SharpeningStation");
+        if (DownedBoss2(main) || DownedBoss3(main) || hardmode)
+        {
+            Add("DrumSet");
+            Add("DrumStick");
+        }
+        if (HasPlayerItem(main, "NailGun")) Add("Nail");
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 2: Arms Dealer.</summary>
+    public static List<string> BuildArmsDealerStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        bool hardmode = Hardmode(main);
+        bool day = IsDay(main);
+        Add("MusketBall");
+        if (BloodMoon(main) || hardmode) Add("SilverBullet");
+        if ((DownedBoss2(main) && !day) || hardmode) Add("UnholyArrow");
+        Add("FlintlockPistol");
+        Add("Minishark");
+        if (ZoneGraveyard(main) && DownedBoss3(main)) Add("QuadBarrelShotgun");
+        if (!day) Add("IllegalGunParts");
+        if (hardmode) Add("Shotgun");
+        if (hardmode) Add("EmptyBullet");
+        if (hardmode) Add("AmmoBox");
+        if (HasPlayerItem(main, "Stynger")) Add("StyngerBolt");
+        if (HasPlayerItem(main, "StakeLauncher")) Add("Stake");
+        if (HasPlayerItem(main, "NailGun")) Add("Nail");
+        if (HasPlayerItem(main, "CandyCornRifle")) Add("CandyCorn");
+        if (HasPlayerItem(main, "JackOLanternLauncher")) Add("ExplosiveJackOLantern");
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 3: Dryad.</summary>
+    public static List<string> BuildDryadStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        bool hardmode = Hardmode(main);
+        if (BloodMoon(main))
+        {
+            if (Crimson)
+            {
+                Add("ViciousPowder");
+                Add("CrimsonSeeds");
+                Add("CrimsonGrassEcho");
+            }
+            else
+            {
+                Add("VilePowder");
+                Add("CorruptSeeds");
+                Add("CorruptGrassEcho");
+            }
+        }
+        else
+        {
+            Add("PurificationPowder");
+            Add("GrassSeeds");
+            Add("Sunflower");
+            Add("GrassWall");
+        }
+        if (hardmode && ZoneGraveyard(main))
+            Add(Crimson ? "CorruptSeeds" : "CrimsonSeeds");
+        Add("Acorn");
+        Add("DontHurtNatureBook");
+        Add("DirtRod");
+        Add("PumpkinSeed");
+        Add("FlowerWall");
+        if (hardmode) Add("JungleWall");
+        if (hardmode) Add("HallowedSeeds");
+        if (hardmode) Add("HallowedGrassEcho");
+        if (ZoneUnderworld(main)) Add("AshGrassSeeds");
+        else if (ZoneGlowshroom(main)) Add("MushroomGrassSeeds");
+        Add("DayBloomPlanterBox");
+        Add("MoonglowPlanterBox");
+        Add("BlinkrootPlanterBox");
+        Add(Crimson ? "CrimsonPlanterBox" : "CorruptPlanterBox");
+        Add("WaterleafPlanterBox");
+        Add("ShiverthornPlanterBox");
+        Add("FireBlossomPlanterBox");
+        Add("FlowerPacketWhite");
+        Add("FlowerPacketYellow");
+        Add("FlowerPacketRed");
+        Add("FlowerPacketPink");
+        Add("FlowerPacketMagenta");
+        Add("FlowerPacketViolet");
+        Add("FlowerPacketBlue");
+        Add("FlowerPacketWild");
+        Add("FlowerPacketTallGrass");
+        // Moon phase 0 (case 0): hardmode adds the third cedar; otherwise two potted trees.
+        Add("PottedForestCedar");
+        Add("PottedJungleCedar");
+        if (hardmode) Add("PottedHallowCedar");
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 4: Demolitionist.</summary>
+    public static List<string> BuildDemolitionistStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        bool hardmode = Hardmode(main);
+        bool day = IsDay(main);
+        Add("Grenade");
+        Add("Bomb");
+        if ((DownedBoss1(main) || DownedSlimeKing(main)) && !day) Add("FreezeBomb");
+        Add("Dynamite");
+        if (hardmode) Add("HellfireArrow");
+        Add("PortableKiln");
+        Add("MiteyTitey");
+        if (hardmode && DownedPlantera(main) && main?.IsPirateInvasionDefeated() == true) Add("LandMine");
+        if (hardmode) Add("ExplosivePowder");
+        if (HasPlayerItem(main, "DryBomb")) Add("DryBomb");
+        if (HasPlayerItem(main, "WetBomb")) Add("WetBomb");
+        if (HasPlayerItem(main, "LavaBomb")) Add("LavaBomb");
+        if (HasPlayerItem(main, "HoneyBomb")) Add("HoneyBomb");
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 12: Dye Trader.</summary>
+    public static List<string> BuildDyeTraderStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        Add("DyeVat");
+        Add("EasterBlock");
+        Add("SilverDye");
+        Add("BrownDye");
+        if (main?.Network?.IsClient == true) Add("TeamDye");
+        Add("ShadowDye");
+        Add("NegativeDye");
+        if (!IsDay(main) && BloodMoon(main)) Add("BloodbathDye");
+        if (ZoneGraveyard(main)) Add("FogboundDye");
+        return stock;
+    }
 
     /// <summary>
     /// Vanilla ShopSellbackHelper / Chest shop case 21: the Tavernkeep's 40-slot grid

@@ -13,10 +13,10 @@ var finishing := false
 var start_ms := 0
 
 const NEW_NPCS := {
-	"ArmsDealer": {"sprite": "NPC_19", "frames": 25, "item0": "WoodenBow"},
+	"ArmsDealer": {"sprite": "NPC_19", "frames": 25, "item0": "MusketBall"},
 	"Dryad": {"sprite": "NPC_20", "frames": 21, "item0": "PurificationPowder"},
-	"Demolitionist": {"sprite": "NPC_38", "frames": 25, "item0": "Bomb"},
-	"DyeTrader": {"sprite": "NPC_207", "frames": 25, "item0": "RedDye"},
+	"Demolitionist": {"sprite": "NPC_38", "frames": 25, "item0": "Grenade"},
+	"DyeTrader": {"sprite": "NPC_207", "frames": 25, "item0": "DyeVat"},
 }
 
 func _initialize() -> void:
@@ -221,14 +221,14 @@ func run_checks() -> void:
 		check(is_equal_approx(ui.CurrentShopPriceMultiplier, 1.5), "Homeless Merchant should charge 150%%, got %s" % str(ui.CurrentShopPriceMultiplier))
 		check(ui.find_child("PriceRate", true, false).text == "150%", "PriceRate label should show 150%%")
 		check(not ui.CurrentShopHappinessReport.is_empty(), "Happiness report should not be empty")
-		check(ui.ShopPriceAt(3) == 75, "Homeless Merchant Torch price should be 75, got %d" % ui.ShopPriceAt(3))
+		check(ui.ShopPriceAt(6) == 75, "Homeless Merchant Torch price should be 75, got %d" % ui.ShopPriceAt(6))
 		await close_everything()
 	merchant.HomePosition = player.global_position + Vector3(1.7, 0.0, -2.0)
 	merchant.HasMovedIn = true
 	if await open_shop_for("Merchant"):
 		check(abs(ui.CurrentShopPriceMultiplier - 0.89) < 0.001, "Housed Merchant in Forest alone should be 0.89, got %s" % str(ui.CurrentShopPriceMultiplier))
 		check(ui.find_child("PriceRate", true, false).text == "89%", "PriceRate label should show 89%%")
-		check(ui.ShopPriceAt(3) > 0 and ui.ShopPriceAt(3) < 50, "Housed Merchant Torch should cost less than base")
+		check(ui.ShopPriceAt(6) > 0 and ui.ShopPriceAt(6) < 50, "Housed Merchant Torch should cost less than base")
 		await close_everything()
 	# Merchant likes the Nurse (vanilla AllPersonalitiesModifier).
 	var nurse := find_npc("Nurse")

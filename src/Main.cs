@@ -214,6 +214,8 @@ public partial class Main : Node3D
         SpawnManager.SpawnNpcNearSpawn("Angler", 20, -16);
         SpawnManager.SpawnNpcNearSpawn("TaxCollector", -28, 16);
         SpawnManager.SpawnNpcNearSpawn("TravellingMerchant", 32, 14);
+        if (!IsBossDefeated("Skeletron"))
+            SpawnManager.SpawnNpcNearSpawn("OldMan", WorldFeatures.DungeonCenterX - 8, WorldFeatures.DungeonCenterZ);
         SpawnManager.SpawnNpcNearSpawn("TownCat", 10, 0);
         SpawnManager.SpawnNpcNearSpawn("TownDog", -10, 4);
         SpawnManager.SpawnNpcNearSpawn("TownBunny", 6, 10);

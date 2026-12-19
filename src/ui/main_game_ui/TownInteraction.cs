@@ -203,6 +203,11 @@ public partial class MainGameUi
                 });
                 Say(Tr($"Town.{TownNpcSystem.PetChatterCategory(npc.TypeId)}.Chatter_1"));
                 break;
+            case "OldMan":
+                if (Player.MainScene?.IsNight == true)
+                    DialogAction("Curse", Ui(50), CurseOldMan);
+                Say(Tr("Main.Terraria3D.Town.OldManGreeting"));
+                break;
             case "Painter":
                 DialogAction("Shop", Ui(28), OpenShop);
                 DialogAction("Decor", Tr("Main.GameUI.PainterDecor"), OpenPainterDecorShop);
@@ -275,6 +280,13 @@ public partial class MainGameUi
         }
         _guideSearch = false;
         _buyback.Clear();
+    }
+
+    private void CurseOldMan()
+    {
+        if (_talkingTo?.TypeId != "OldMan" || Player.MainScene?.IsNight != true) return;
+        Player.MainScene.SpawnManager?.SpawnBossNearPlayer("Skeletron");
+        CloseConversation();
     }
 
     private void CloseConversation()

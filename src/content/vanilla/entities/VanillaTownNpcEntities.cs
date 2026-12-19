@@ -593,6 +593,22 @@ internal static class VanillaTownNpcEntities
             MaxSpawnDepth: 200,
             MaxSpawnCount: 1));
 
+        // Vanilla NPC 37: Old Man, bound at the Dungeon entrance until Skeletron falls.
+        mod.AddEntity("OldMan", new EntityType(
+            DisplayName: "Old Man",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
         // Vanilla NPC 124: Mechanic, the wiring and mechanism shopkeeper.
         mod.AddEntity("Mechanic", new EntityType(
             DisplayName: "Mechanic",

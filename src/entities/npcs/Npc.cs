@@ -50,6 +50,7 @@ public partial class Npc : Entity
         "Angler" => Tr("Town.AnglerNames.Bobby"),
         "TaxCollector" => Tr("Town.TaxCollectorNames.McKinly"),
         "TravellingMerchant" => Tr("Town.TravelingMerchantNames.Abraham"),
+        "OldMan" => TranslateName("NPCs.NPCName.OldMan", "Old Man"),
         "TownCat" => Tr("Town.CatNames_Siamese.Zen"),
         "TownDog" => Tr("Town.DogNames_Labrador.Penny"),
         "TownBunny" => Tr("Town.BunnyNames_White.Bunnicula"),
@@ -92,6 +93,7 @@ public partial class Npc : Entity
         ["Angler"] = ("NPC_369", 23),
         ["TaxCollector"] = ("NPC_441", 25),
         ["TravellingMerchant"] = ("NPC_368", 26),
+        ["OldMan"] = ("NPC_37", 21),
         ["Tavernkeep"] = ("NPC_550", 25),
         ["BartenderUnconscious"] = ("NPC_579", 1),
     };
@@ -201,6 +203,14 @@ public partial class Npc : Entity
         HasMovedIn = false;
         HomePosition = GlobalPosition;
         ApplyVisualForType();
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        base._PhysicsProcess(delta);
+        // Vanilla NPC 37 vanishes once Skeletron (boss 3) has been defeated.
+        if (TypeId == "OldMan" && Player?.MainScene?.IsBossDefeated("Skeletron") == true)
+            QueueFree();
     }
 
     public override void OnDeath()

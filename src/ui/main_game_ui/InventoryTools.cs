@@ -359,6 +359,7 @@ public partial class MainGameUi
                 "Angler" => LocalAssets.Image("NPC_Head_22"),
                 "TaxCollector" => LocalAssets.Image("NPC_Head_23"),
                 "TravellingMerchant" => LocalAssets.Image("NPC_Head_21"),
+                "OldMan" => Frame("NPC_37", 1, 21, 0),
                 "TownCat" => LocalAssets.Image("NPC_Head_27"),
                 "TownDog" => LocalAssets.Image("NPC_Head_33"),
                 "TownBunny" => LocalAssets.Image("NPC_Head_39"),

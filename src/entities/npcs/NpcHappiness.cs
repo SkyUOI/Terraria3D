@@ -116,8 +116,8 @@ public static class NpcHappiness
     public static NpcHappinessResult Compute(Player? player, Npc? npc)
     {
         if (npc == null) return new NpcHappinessResult { Report = TranslateMood("Content") };
-        // Vanilla ShopHelper.ProcessMood returns early for NPC 368 and all town pets/slimes.
-        if (npc.TypeId == "TravellingMerchant" || TownNpcSystem.IsTownPet(npc.TypeId))
+        // Vanilla ShopHelper.ProcessMood returns early for NPC 368, Old Man 37 and town pets/slimes.
+        if (npc.TypeId is "TravellingMerchant" or "OldMan" || TownNpcSystem.IsTownPet(npc.TypeId))
             return new NpcHappinessResult { PriceAdjustment = 1f, Report = string.Empty };
         var main = player?.MainScene;
         string biomeKey = GetBiomeKey(player, main);
@@ -306,6 +306,7 @@ public static class NpcHappiness
         "Angler" => TranslationServer.Translate("Town.AnglerNames.Bobby").ToString(),
         "TaxCollector" => TranslationServer.Translate("Town.TaxCollectorNames.McKinly").ToString(),
         "TravellingMerchant" => TranslationServer.Translate("Town.TravelingMerchantNames.Abraham").ToString(),
+        "OldMan" => TranslationServer.Translate("NPCs.NPCName.OldMan").ToString(),
         "TownCat" => TranslationServer.Translate("Town.CatNames_Siamese.Zen").ToString(),
         "TownDog" => TranslationServer.Translate("Town.DogNames_Labrador.Penny").ToString(),
         "TownBunny" => TranslationServer.Translate("Town.BunnyNames_White.Bunnicula").ToString(),

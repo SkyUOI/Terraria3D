@@ -123,6 +123,7 @@ public sealed class TerrariaMod : Mod
         VanillaRemainingPlaceableExtrasItems.Register(this);
         VanillaRemainingMainRecipeItems.Register(this);
         VanillaRemainingFakeChestDecorItems.Register(this);
+        VanillaRemainingVanityCostumeItems.Register(this);
         items.DropVisual.Register(this);
 
         // Entities

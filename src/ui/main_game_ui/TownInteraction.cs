@@ -180,6 +180,9 @@ public partial class MainGameUi
                 Say(Tr($"Main.Terraria3D.Town.{npc.TypeId}Greeting"));
                 break;
             case "Angler":
+                DialogAction("Quest", Ui(64), AnglerQuestAction);
+                Say(Tr($"Main.Terraria3D.Town.{npc.TypeId}Greeting"));
+                break;
             case "TaxCollector":
                 Say(Tr($"Main.Terraria3D.Town.{npc.TypeId}Greeting"));
                 break;
@@ -287,6 +290,12 @@ public partial class MainGameUi
         if (_talkingTo?.TypeId != "OldMan" || Player.MainScene?.IsNight != true) return;
         Player.MainScene.SpawnManager?.SpawnBossNearPlayer("Skeletron");
         CloseConversation();
+    }
+
+    private void AnglerQuestAction()
+    {
+        if (_talkingTo?.TypeId != "Angler" || Player.MainScene is not { } main) return;
+        Say(AnglerQuestSystem.HandleQuestInteraction(main, Player, _talkingTo));
     }
 
     private void CloseConversation()

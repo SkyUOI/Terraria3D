@@ -217,15 +217,16 @@ public partial class FishingSystem : Node3D
         bool water1000 = Water1000OverrideForTest >= 0 ? Water1000OverrideForTest == 1 : EstimateWaterTiles(main, _bobberBasePos) > 1000;
         bool downedBoss3 = DownedBoss3ForTest >= 0 ? DownedBoss3ForTest == 1 : main?.IsBossDefeated("Skeletron") == true;
         bool didNotUseCombatBook = DidNotUseCombatBookForTest >= 0 ? DidNotUseCombatBookForTest == 1 : true;
+        string questFish = AnglerQuestSystem.CanCatchQuestFish(main, player) ?? string.Empty;
         var context = BuildCatchContext(hardMode, inWater, inLava, inHoney, canFishInLava,
-            levels, bloodMoon, didNotUseCombatBook, downedBoss3, water1000, biome, heightLevel);
+            levels, bloodMoon, didNotUseCombatBook, downedBoss3, water1000, biome, heightLevel, questFish);
         return FishingLoot.SelectCatch(context, NextInt) ?? "Bass";
     }
 
     private static FishingCatchContext BuildCatchContext(
         bool hardMode, bool inWater, bool inLava, bool inHoney, bool canFishInLava,
         FishingDropLevels levels, bool bloodMoon, bool didNotUseCombatBook, bool downedBoss3,
-        bool water1000, string biome, int heightLevel)
+        bool water1000, string biome, int heightLevel, string questFish = "")
     {
         bool snow = biome == "Snow";
         bool desert = biome == "Desert";
@@ -235,6 +236,7 @@ public partial class FishingSystem : Node3D
         bool jungle = biome == "Jungle";
         bool dungeon = biome == "Dungeon";
         bool beach = biome == "Ocean";
+        bool glowingMushrooms = biome == "Glowshroom";
         // Player.ZoneBeach + IsOriginalOcean (heightLevel <= 1, outer ocean band, >1000 water tiles).
         bool ocean = beach && heightLevel <= 1 && water1000;
         return new FishingCatchContext(
@@ -246,7 +248,8 @@ public partial class FishingSystem : Node3D
             Water1000: water1000, RolledCorruption: corruption, RolledCrimson: crimson,
             RolledJungle: jungle, RolledSnow: snow, RolledDesert: desert,
             ZoneHallow: hallow, ZoneSnow: snow, ZoneDesert: desert, ZoneBeach: beach,
-            Ocean: ocean, ZoneDungeon: dungeon, GlowingMushrooms: false, HeightLevel: heightLevel);
+            Ocean: ocean, ZoneDungeon: dungeon, GlowingMushrooms: glowingMushrooms,
+            HeightLevel: heightLevel, QuestFish: string.IsNullOrEmpty(questFish) ? null : questFish);
     }
 
     private static int EstimateWaterTiles(Main? main, Vector3 bobberPos)
@@ -358,6 +361,30 @@ public partial class FishingSystem : Node3D
             hardMode, fluid == (int)FluidType.Water, fluid == (int)FluidType.Lava,
             fluid == (int)FluidType.Honey, canFishInLava, levels, bloodMoon,
             didNotUseCombatBook, downedBoss3, water1000, biome, heightLevel);
+        return FishingLoot.SelectCatch(context, Next) ?? string.Empty;
+    }
+
+    public string SelectCatchWithQuestForTest(
+        bool hardMode, string biome, int heightLevel, int fluid, bool canFishInLava,
+        bool crate, bool common, bool uncommon, bool rare, bool veryRare, bool legendary,
+        bool bloodMoon, bool downedBoss3, bool water1000, bool didNotUseCombatBook,
+        int[]? rolls, string questFish)
+    {
+        var queue = rolls != null ? new Queue<int>(rolls) : new Queue<int>();
+        int Next(int max)
+        {
+            if (max <= 1)
+            {
+                if (queue.Count > 0) queue.Dequeue();
+                return 0;
+            }
+            return queue.Count > 0 ? Math.Clamp(queue.Dequeue(), 0, max - 1) : max - 1;
+        }
+        var levels = new FishingDropLevels(common, uncommon, rare, veryRare, legendary, crate);
+        var context = BuildCatchContext(
+            hardMode, fluid == (int)FluidType.Water, fluid == (int)FluidType.Lava,
+            fluid == (int)FluidType.Honey, canFishInLava, levels, bloodMoon,
+            didNotUseCombatBook, downedBoss3, water1000, biome, heightLevel, questFish);
         return FishingLoot.SelectCatch(context, Next) ?? string.Empty;
     }
 

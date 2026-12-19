@@ -45,7 +45,8 @@ public readonly record struct FishingCatchContext(
     bool Ocean,
     bool ZoneDungeon,
     bool GlowingMushrooms,
-    int HeightLevel);
+    int HeightLevel,
+    string? QuestFish = null);
 
 /// <summary>
 /// Data rules ported from vanilla 1.4.8.5 Item.cs (fishingPole/bait powers),
@@ -53,7 +54,8 @@ public readonly record struct FishingCatchContext(
 /// Projectile.FishingCheck_RollDropLevels and
 /// GameContent/FishDropRules/GameContentFishDropPopulator.cs.
 /// Moon phases, buffs, luck, water area (except an approximate Water1000 flag),
-/// chum, CratePotion, Junk condition and Angler quest fish are not implemented.
+/// chum, CratePotion and Junk condition are not implemented. Angler quest fish use
+/// exact GameContentFishDropPopulator AddQuestFish rules and quest conditions.
 /// </summary>
 public static class FishingLoot
 {
@@ -242,8 +244,9 @@ public static class FishingLoot
     /// Full GameContentFishDropPopulator.Populate rule order after the Blood Moon
     /// enemy stopper. Returns the caught item id, or null when vanilla's stopper
     /// ends the rule list with no item (Honey/Ocean/Lava failures); callers fall
-    /// back to Bass in that case. Quest fish rules and JunkDrops are omitted
-    /// because their conditions (Angler quest / pond area) are not simulated.
+    /// back to Bass in that case. Quest fish rules are included at their vanilla
+    /// positions (Uncommon rarity + matching active quest fish); JunkDrops are omitted
+    /// because the pond water-area Junk condition is not simulated.
     /// </summary>
     public static string? SelectCatch(FishingCatchContext s, Func<int, int> nextInt)
     {
@@ -256,6 +259,10 @@ public static class FishingLoot
         }
         string? Rule1(bool conditions, int denominator, bool rarity, string item) =>
             Rule(conditions, 1, denominator, rarity, item);
+        // AddQuestFish(Rarity.Uncommon, 1, item): QuestFishCondition + Uncommon. Chance
+        // denominator 1 always succeeds, so no roll is consumed (vanilla Random.Next(1)).
+        string? Quest(string itemId, bool conditions) =>
+            conditions && s.QuestFish == itemId && s.Uncommon ? itemId : null;
 
         bool hf = s.HardMode;
 
@@ -284,6 +291,8 @@ public static class FishingLoot
             string? r = Rule1(true, 1, s.Rare, "Honeyfin");
             if (r != null) return r;
             r = Rule1(true, 2, s.Uncommon, "Honeyfin");
+            if (r != null) return r;
+            r = Quest("BumblebeeTuna", s.InHoney);
             if (r != null) return r;
             return null; // AddStopper(InHoney)
         }
@@ -338,6 +347,12 @@ public static class FishingLoot
         if (rare != null) return rare;
         rare = Rule1(corruption, 1, s.Rare, "PurpleClubberfish");
         if (rare != null) return rare;
+        rare = Quest("Cursedfish", corruption);
+        if (rare != null) return rare;
+        rare = Quest("InfectedScabbardfish", corruption);
+        if (rare != null) return rare;
+        rare = Quest("EaterofPlankton", corruption);
+        if (rare != null) return rare;
         rare = Rule1(corruption, 1, s.Uncommon, "Ebonkoi");
         if (rare != null) return rare;
 
@@ -346,6 +361,10 @@ public static class FishingLoot
         rare = Rule(s.ZoneSnow && crimson && hf && s.HeightLevel == 3, 2, 3, s.Legendary, "ScalyTruffle");
         if (rare != null) return rare;
         rare = Rule(crimson && hf, 1, 2, s.Legendary, "Bladetongue");
+        if (rare != null) return rare;
+        rare = Quest("BloodyManowar", crimson);
+        if (rare != null) return rare;
+        rare = Quest("Ichorfish", crimson);
         if (rare != null) return rare;
         rare = Rule1(crimson, 1, s.Uncommon, "Hemopiranha");
         if (rare != null) return rare;
@@ -362,15 +381,31 @@ public static class FishingLoot
         if (rare != null) return rare;
         rare = Rule(hallow && s.HeightLevel > 1, 1, 1, s.VeryRare, "ChaosFish");
         if (rare != null) return rare;
+        rare = Quest("MirageFish", hallow && s.HeightLevel > 1);
+        if (rare != null) return rare;
+        rare = Quest("Pixiefish", hallow && s.HeightLevel < 2);
+        if (rare != null) return rare;
         rare = Rule1(hallow, 1, s.Rare, "Prismite");
+        if (rare != null) return rare;
+        rare = Quest("UnicornFish", hallow);
         if (rare != null) return rare;
         rare = Rule1(hallow, 1, s.Uncommon, "PrincessFish");
         if (rare != null) return rare;
 
-        // GlowingMushroomsDrops: only a quest fish, omitted.
+        // GlowingMushroomsDrops: only quest fish Amanita Fungifin.
+        rare = Quest("AmanitaFungifin", s.GlowingMushrooms);
+        if (rare != null) return rare;
 
         // SnowDrops.
         bool snow = s.RolledSnow;
+        rare = Quest("Pengfish", snow && s.HeightLevel < 2);
+        if (rare != null) return rare;
+        rare = Quest("TundraTrout", snow && s.HeightLevel == 1);
+        if (rare != null) return rare;
+        rare = Quest("Fishron", snow && s.HeightLevel > 1);
+        if (rare != null) return rare;
+        rare = Quest("MutantFlinxfin", snow && s.HeightLevel > 1);
+        if (rare != null) return rare;
         rare = Rule1(snow, 12, s.Common, "FrostDaggerfish");
         if (rare != null) return rare;
         rare = Rule1(snow, 6, s.Uncommon, "FrostDaggerfish");
@@ -387,6 +422,14 @@ public static class FishingLoot
         rare = Rule(jungle && hf, 2, 3, s.Legendary, "DeadCellsBarnacleSummonItem");
         if (rare != null) return rare;
         rare = Rule(jungle, 2, 3, s.Legendary, "PaintingItsScragglinTime");
+        if (rare != null) return rare;
+        rare = Quest("Catfish", jungle && s.HeightLevel == 1);
+        if (rare != null) return rare;
+        rare = Quest("Derpfish", jungle && s.HeightLevel == 1);
+        if (rare != null) return rare;
+        rare = Quest("TropicalBarracuda", jungle && s.HeightLevel == 1);
+        if (rare != null) return rare;
+        rare = Quest("Mudfish", jungle && s.HeightLevel >= 1);
         if (rare != null) return rare;
         rare = Rule1(jungle && s.HeightLevel > 1, 1, s.Uncommon, "VariegatedLardfish");
         if (rare != null) return rare;
@@ -405,6 +448,10 @@ public static class FishingLoot
         if (rare != null) return rare;
         rare = Rule1(ocean, 3, s.Rare, "Swordfish");
         if (rare != null) return rare;
+        rare = Quest("CapnTunabeard", ocean);
+        if (rare != null) return rare;
+        rare = Quest("Clownfish", ocean);
+        if (rare != null) return rare;
         rare = Rule1(ocean, 1, s.Uncommon, "Shrimp");
         if (rare != null) return rare;
         rare = Rule1(ocean, 2, s.Common, "RedSnapper");
@@ -419,6 +466,10 @@ public static class FishingLoot
         bool desert = s.RolledDesert;
         rare = Rule1(desert, 3, s.Legendary, "ThisIsCanonNow");
         if (rare != null) return rare;
+        rare = Quest("ScarabFish", desert);
+        if (rare != null) return rare;
+        rare = Quest("ScorpioFish", desert);
+        if (rare != null) return rare;
         rare = Rule1(desert, 1, s.Uncommon, "Oyster");
         if (rare != null) return rare;
         rare = Rule(desert, 1, 3, true, "RockLobster");
@@ -426,11 +477,31 @@ public static class FishingLoot
         rare = Rule(desert, 1, 1, true, "Flounder");
         if (rare != null) return rare;
 
-        // FloatingIslandDrops (quest fish omitted).
+        // FloatingIslandDrops.
+        rare = Quest("Harpyfish", s.HeightLevel < 2);
+        if (rare != null) return rare;
+        rare = Quest("Cloudfish", s.HeightLevel == 0);
+        if (rare != null) return rare;
+        rare = Quest("Wyverntail", s.HeightLevel == 0);
+        if (rare != null) return rare;
+        rare = Quest("Angelfish", s.HeightLevel == 0);
+        if (rare != null) return rare;
+        rare = Quest("FallenStarfish", s.HeightLevel < 2);
+        if (rare != null) return rare;
+        rare = Quest("TheFishofCthulu", s.HeightLevel < 2);
+        if (rare != null) return rare;
         rare = Rule1(s.HeightLevel == 0, 1, s.Uncommon, "Damselfish");
         if (rare != null) return rare;
 
-        // SurfaceDrops (quest fish omitted; non-quest order preserved).
+        // SurfaceDrops.
+        rare = Quest("Dirtfish", s.HeightLevel == 1 || s.HeightLevel == 2);
+        if (rare != null) return rare;
+        rare = Quest("Bunnyfish", s.HeightLevel == 1);
+        if (rare != null) return rare;
+        rare = Quest("DynamiteFish", s.HeightLevel == 1);
+        if (rare != null) return rare;
+        rare = Quest("ZombieFish", s.HeightLevel == 1);
+        if (rare != null) return rare;
         bool above1 = s.HeightLevel > 1;
         rare = Rule(above1 && hf, 1, 10, s.Rare, "GreenJellyfish");
         if (rare != null) return rare;
@@ -444,10 +515,28 @@ public static class FishingLoot
         if (rare != null) return rare;
         rare = Rule1(above1, 1, s.Rare, "Stinkfish");
         if (rare != null) return rare;
+        rare = Quest("Bonefish", above1);
+        if (rare != null) return rare;
+        rare = Quest("Batfish", above1);
+        if (rare != null) return rare;
+        rare = Quest("Jewelfish", above1);
+        if (rare != null) return rare;
+        rare = Quest("Spiderfish", above1);
+        if (rare != null) return rare;
+        rare = Quest("Hungerfish", s.HeightLevel > 2);
+        if (rare != null) return rare;
+        rare = Quest("DemonicHellfish", s.HeightLevel > 2);
+        if (rare != null) return rare;
+        rare = Quest("GuideVoodooFish", s.HeightLevel > 2);
+        if (rare != null) return rare;
+        rare = Quest("Fishotron", s.HeightLevel > 2);
+        if (rare != null) return rare;
         rare = Rule(above1, 3, 4, s.Uncommon, "ArmoredCavefish");
         if (rare != null) return rare;
         rare = Rule(above1, 1, 4, s.Uncommon || s.Common,
             "ArmoredCavefish", "SpecularFish", "SpecularFish", "SpecularFish");
+        if (rare != null) return rare;
+        rare = Quest("Slimefish", true);
         if (rare != null) return rare;
         rare = Rule1(s.Water1000, 1, s.Common, "Salmon");
         if (rare != null) return rare;

@@ -186,6 +186,7 @@ public partial class Main : Node3D
         MouseInGame();
         AchievementManager.Load();
         Persistence.Load(WorldName, this);
+        AnglerQuestSystem.Load(this);
         Player.PrepareSpawn();
         SpawnManager.SpawnNpcNearSpawn("Guide", 6, -6);
         SpawnManager.SpawnNpcNearSpawn("Merchant", -7, -6);
@@ -520,6 +521,14 @@ public partial class Main : Node3D
         });
         return string.Join(",", stock);
     }
+
+    public int AnglerQuestsFinished => AnglerQuestSystem.QuestsFinished(this);
+    public string AnglerActiveQuestFish => AnglerQuestSystem.ActiveQuestFishName(this);
+    public bool AnglerQuestFinishedToday => AnglerQuestSystem.IsFinishedToday(this);
+    public int AnglerQuestFishIdForTest => AnglerQuestSystem.QuestFishId(this);
+    public string AnglerQuestDescriptionForTest() => AnglerQuestSystem.GetQuestDescription(this);
+    public bool SetAnglerQuestForTest(string fishName) => AnglerQuestSystem.SetActiveQuestForTest(this, fishName);
+    public void AdvanceAnglerDayForTest() => AnglerQuestSystem.ForceNextDayForTest(this);
 
     public int PirateMapDropDenominator => PirateMapDropRules.DropDenominator;
 
@@ -1169,6 +1178,7 @@ public partial class Main : Node3D
         }
 
         UpdateBartenderEncounter((float)delta);
+        AnglerQuestSystem.Tick(this);
 
         if (GameSettings.AutoSave && (_saveElapsed += delta) >= 300)
         {
@@ -1326,7 +1336,10 @@ public partial class Main : Node3D
             }
         }
         if (!string.IsNullOrEmpty(WorldName))
+        {
             Persistence.Save(WorldName, this);
+            AnglerQuestSystem.Save(this);
+        }
     }
 
     public void SaveAndExitToMenu()

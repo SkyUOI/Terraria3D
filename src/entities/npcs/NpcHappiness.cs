@@ -59,6 +59,9 @@ public static class NpcHappiness
         ["Wizard"] = [("Hallow", NpcAffection.Like), ("Ocean", NpcAffection.Dislike)],
         ["Steampunker"] = [("Desert", NpcAffection.Like), ("Jungle", NpcAffection.Dislike)],
         ["BestiaryGirl"] = [("Forest", NpcAffection.Like), ("Desert", NpcAffection.Dislike)],
+        ["Golfer"] = [("Forest", NpcAffection.Like), ("NormalUnderground", NpcAffection.Dislike)],
+        ["Cyborg"] = [("Snow", NpcAffection.Like), ("Jungle", NpcAffection.Dislike)],
+        ["PartyGirl"] = [("Hallow", NpcAffection.Like), ("NormalUnderground", NpcAffection.Dislike)],
         ["GoblinTinkerer"] = [("NormalUnderground", NpcAffection.Like), ("Jungle", NpcAffection.Dislike)],
         ["Tavernkeep"] = [("Hallow", NpcAffection.Like), ("Snow", NpcAffection.Dislike)],
     };
@@ -67,16 +70,20 @@ public static class NpcHappiness
     private static readonly Dictionary<string, (string Other, NpcAffection Affection)[]> Relationships = new()
     {
         ["Guide"] = [("Clothier", NpcAffection.Like), ("Steampunker", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Like)],
-        ["Merchant"] = [("Nurse", NpcAffection.Like)],
-        ["Nurse"] = [("ArmsDealer", NpcAffection.Love), ("Wizard", NpcAffection.Like), ("Dryad", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Hate)],
-        ["ArmsDealer"] = [("Nurse", NpcAffection.Love), ("Steampunker", NpcAffection.Like), ("Demolitionist", NpcAffection.Hate)],
+        ["Merchant"] = [("Golfer", NpcAffection.Like), ("Nurse", NpcAffection.Like)],
+        ["Nurse"] = [("ArmsDealer", NpcAffection.Love), ("Wizard", NpcAffection.Like), ("PartyGirl", NpcAffection.Dislike), ("Dryad", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Hate)],
+        ["ArmsDealer"] = [("Nurse", NpcAffection.Love), ("Steampunker", NpcAffection.Like), ("Golfer", NpcAffection.Dislike), ("Demolitionist", NpcAffection.Hate)],
+        ["Dryad"] = [("Golfer", NpcAffection.Hate)],
         ["Demolitionist"] = [("Tavernkeep", NpcAffection.Love), ("Mechanic", NpcAffection.Like), ("GoblinTinkerer", NpcAffection.Dislike), ("ArmsDealer", NpcAffection.Dislike)],
         ["Clothier"] = [("Nurse", NpcAffection.Dislike), ("Mechanic", NpcAffection.Hate)],
         ["GoblinTinkerer"] = [("Mechanic", NpcAffection.Love), ("DyeTrader", NpcAffection.Like), ("Clothier", NpcAffection.Dislike)],
-        ["Wizard"] = [("Merchant", NpcAffection.Like)],
+        ["Wizard"] = [("Golfer", NpcAffection.Love), ("Merchant", NpcAffection.Like), ("Cyborg", NpcAffection.Hate)],
         ["DyeTrader"] = [("ArmsDealer", NpcAffection.Like), ("Steampunker", NpcAffection.Dislike)],
-        ["Mechanic"] = [("GoblinTinkerer", NpcAffection.Love), ("ArmsDealer", NpcAffection.Dislike), ("Clothier", NpcAffection.Hate)],
-        ["Steampunker"] = [("Wizard", NpcAffection.Dislike), ("Dryad", NpcAffection.Dislike)],
+        ["Mechanic"] = [("GoblinTinkerer", NpcAffection.Love), ("Cyborg", NpcAffection.Like), ("ArmsDealer", NpcAffection.Dislike), ("Clothier", NpcAffection.Hate)],
+        ["Steampunker"] = [("Cyborg", NpcAffection.Love), ("PartyGirl", NpcAffection.Dislike), ("Wizard", NpcAffection.Dislike), ("Dryad", NpcAffection.Dislike)],
+        ["Golfer"] = [("Merchant", NpcAffection.Hate), ("BestiaryGirl", NpcAffection.Like)],
+        ["Cyborg"] = [("Steampunker", NpcAffection.Like), ("Wizard", NpcAffection.Hate), ("BestiaryGirl", NpcAffection.Dislike)],
+        ["PartyGirl"] = [("Wizard", NpcAffection.Love), ("Merchant", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Love)],
         ["Tavernkeep"] = [("Demolitionist", NpcAffection.Love), ("GoblinTinkerer", NpcAffection.Like), ("Guide", NpcAffection.Dislike), ("DyeTrader", NpcAffection.Hate)],
     };
 
@@ -265,6 +272,9 @@ public static class NpcHappiness
         "Mechanic" => TranslationServer.Translate("Town.MechanicNames.Nancy").ToString(),
         "Steampunker" => TranslationServer.Translate("Town.SteampunkerNames.Whitney").ToString(),
         "BestiaryGirl" => TranslationServer.Translate("Town.BestiaryGirlNames.Name_1").ToString(),
+        "Golfer" => TranslationServer.Translate("Town.GolferNames.Name_1").ToString(),
+        "Cyborg" => TranslationServer.Translate("Town.CyborgNames.Alpha").ToString(),
+        "PartyGirl" => TranslationServer.Translate("Town.PartyGirlNames.Candy").ToString(),
         "Tavernkeep" => TranslationServer.Translate("Town.BartenderNames.Name_1").ToString(),
         _ => typeId,
     };
@@ -294,7 +304,7 @@ public static class NpcHappiness
 public static class TownNpcSystem
 {
     public static bool HasShop(string typeId) => typeId is
-        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Clothier" or "Wizard" or "Mechanic" or "Steampunker" or "BestiaryGirl" or "Tavernkeep";
+        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Clothier" or "Wizard" or "Mechanic" or "Steampunker" or "BestiaryGirl" or "Golfer" or "Cyborg" or "PartyGirl" or "Tavernkeep";
 
     public static IReadOnlyList<string> GetStock(string typeId, Main? main = null) => typeId switch
     {
@@ -308,6 +318,9 @@ public static class TownNpcSystem
         "Mechanic" => BuildMechanicStock(main),
         "Steampunker" => BuildSteampunkerStock(main),
         "BestiaryGirl" => BuildBestiaryGirlStock(main),
+        "Golfer" => BuildGolferStock(main),
+        "Cyborg" => BuildCyborgStock(main),
+        "PartyGirl" => BuildPartyGirlStock(main),
         "Tavernkeep" => BuildTavernkeepStock(main),
         _ => Array.Empty<string>(),
     };
@@ -327,6 +340,8 @@ public static class TownNpcSystem
     }
 
     private static bool BloodMoon(Main? main) => main?.DayCycleNode?.BloodMoonActive == true;
+
+    private static int GolferScore(Main? main) => main?.WorldEvents?.GolferScoreOverrideForTest ?? 0;
 
     private static bool Crimson => BiomeDetector.WorldEvil == "Crimson";
 
@@ -691,7 +706,7 @@ public static class TownNpcSystem
             Add("FlowerBoyShirt");
             Add("FlowerBoyPants");
         }
-        // Main.LocalPlayer.golferScoreAccumulated >= 2000 (HunterCloak) requires golf scoring.
+        if (stock.Count < 38 && GolferScore(main) >= 2000) Add("HunterCloak");
         Add("PlacePainting");
         if (stock.Count < 38) Add("PaintingRPlace2023");
         return stock;
@@ -812,6 +827,170 @@ public static class TownNpcSystem
         // moonPhase 0: DogEars + DogTail. Vampire seed Torch stock is absent.
         Add("DogEars");
         Add("DogTail");
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 22: Golfer.</summary>
+    public static List<string> BuildGolferStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        int score = GolferScore(main);
+        Add("GolfClubStoneIron");
+        Add("GolfClubWoodDriver");
+        Add("GolfClubBronzeWedge");
+        Add("GolfClubRustyPutter");
+        Add("GolfCupFlagWhite");
+        Add("GolfCupFlagRed");
+        Add("GolfCupFlagGreen");
+        Add("GolfCupFlagBlue");
+        Add("GolfCupFlagYellow");
+        Add("GolfCupFlagPurple");
+        if (score >= 500)
+        {
+            Add("GolfClubIron");
+            Add("GolfClubDriver");
+            Add("GolfClubWedge");
+            Add("GolfClubPutter");
+        }
+        Add("GolfTee");
+        Add("GolfBall");
+        Add("GolfWhistle");
+        Add("GolfCup");
+        Add("ArrowSign");
+        Add("PaintedArrowSign");
+        if (score > 1000)
+        {
+            Add("GolfClubMythrilIron");
+            Add("GolfClubPearlwoodDriver");
+            Add("GolfClubGoldWedge");
+            Add("GolfClubLeadPutter");
+        }
+        Add("GolfHat");
+        Add("GolfVisor");
+        Add("GolfShirt");
+        Add("GolfPants");
+        Add("LawnMower");
+        if (score > 500) Add("GolfChest");
+        if (score > 2000)
+        {
+            Add("GolfClubTitaniumIron");
+            Add("GolfClubChlorophyteDriver");
+            Add("GolfClubDiamondWedge");
+            Add("GolfClubShroomitePutter");
+            if (DownedBoss3(main)) Add("GolfCart");
+        }
+        if (score > 500) Add("GolfTrophyBronze");
+        if (score >= 1000) Add("GolfTrophySilver");
+        if (score >= 2000) Add("GolfTrophyGold");
+        if (score >= 2000)
+        {
+            // Moon phase defaults to 0 (also matches 1): GolfPainting1.
+            Add("GolfPainting1");
+        }
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 14: Cyborg.</summary>
+    public static List<string> BuildCyborgStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        bool hardmode = Hardmode(main);
+        bool day = IsDay(main);
+        bool eclipse = main?.WorldEvents?.IsSolarEclipse == true;
+        bool martians = main?.IsMartianMadnessDefeated() == true;
+        Add("RocketI");
+        if (BloodMoon(main)) Add("RocketII");
+        if (!day || eclipse) Add("RocketIII");
+        if (eclipse) Add("RocketIV");
+        if (martians)
+        {
+            Add("ClusterRocketI");
+            if (BloodMoon(main) || eclipse) Add("ClusterRocketII");
+        }
+        if (hardmode)
+        {
+            Add("DryRocket");
+            Add("ProximityMineLauncher");
+            Add("Nanites");
+            Add("JimsDroneVisor");
+            Add("JimsDrone");
+            Add("RemoteControlCar");
+        }
+        Add("CRTMonolith");
+        Add("RetroMonolith");
+        if (ZoneGraveyard(main))
+        {
+            Add("SpectreGoggles");
+            Add("EchoBlock");
+        }
+        // Halloween CyborgHelmet/Shirt/Pants stock is absent.
+        if (martians)
+        {
+            Add("HiTekSunglasses");
+            Add("NightVisionHelmet");
+        }
+        if (HasPlayerItem(main, "PortalGun") || HasPlayerItem(main, "PortalGunStation"))
+            Add("PortalGunStation");
+        Add("ToyBreakerBlock");
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 13: Party Girl.</summary>
+    public static List<string> BuildPartyGirlStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        bool day = IsDay(main);
+        bool hardmode = Hardmode(main);
+        int score = GolferScore(main);
+        Add("BeachBall");
+        if (score >= 500) Add("Football");
+        Add("ConfettiGun");
+        Add("SmokeBomb");
+        if (day) Add("BubbleMachine");
+        else Add("FogMachine");
+        Add("Confetti");
+        Add("BubbleWand");
+        Add("LavaLamp");
+        Add("PlasmaLamp");
+        Add("FireworksBox");
+        Add("FireworkFountain");
+        Add("PartyMinecart");
+        Add("KiteSpectrum");
+        if (ZoneGraveyard(main)) Add("ReleaseDoves");
+        if (main?.WorldEvents?.LanternNightActive == true) Add("ReleaseLantern");
+        if (HasPlayerItem(main, "PartyGirlGrenade")) Add("PartyGirlGrenade");
+        // NPC.AnyNPCs(229) Pirate town NPC is not implemented yet (ConfettiCannon unavailable).
+        if (DownedGolem(main)) Add("FireworksLauncher");
+        if (hardmode)
+        {
+            Add("Bubble");
+            Add("SmokeBlock");
+            Add("RedRocket");
+            Add("GreenRocket");
+            Add("BlueRocket");
+            Add("YellowRocket");
+        }
+        Add("PogoStick");
+        Add("PartyMonolith");
+        Add("PartyHat");
+        Add("SillyBalloonMachine");
+        if (main?.WorldEvents?.IsPartyActive == true)
+        {
+            Add("PartyPresent");
+            Add("Pigronata");
+            Add("SillyStreamerBlue");
+            Add("SillyStreamerGreen");
+            Add("SillyStreamerPink");
+            Add("SillyBalloonPurple");
+            Add("SillyBalloonGreen");
+            Add("SillyBalloonPink");
+            Add("SillyBalloonTiedGreen");
+            Add("SillyBalloonTiedPurple");
+            Add("SillyBalloonTiedPink");
+        }
         return stock;
     }
 

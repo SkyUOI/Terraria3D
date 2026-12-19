@@ -193,6 +193,54 @@ internal static class VanillaTownNpcEntities
             MaxSpawnDepth: 200,
             MaxSpawnCount: 1));
 
+        // Vanilla NPC 588: Golfer, the golf gear shopkeeper.
+        mod.AddEntity("Golfer", new EntityType(
+            DisplayName: "Golfer",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 209: Cyborg, the rocket and drone hardware shopkeeper.
+        mod.AddEntity("Cyborg", new EntityType(
+            DisplayName: "Cyborg",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 208: PartyGirl, the party supplies shopkeeper.
+        mod.AddEntity("PartyGirl", new EntityType(
+            DisplayName: "Party Girl",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 2.0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
         // Vanilla NPC 124: Mechanic, the wiring and mechanism shopkeeper.
         mod.AddEntity("Mechanic", new EntityType(
             DisplayName: "Mechanic",

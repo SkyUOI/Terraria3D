@@ -93,6 +93,9 @@
 				"WizardGreeting": "Ah, a seeker of the arcane! Have a look at my magical wares.",
 				"MechanicGreeting": "Got a mechanism that needs fixing? I've got wire, wrenches, and gadgets for whatever you're building.",
 				"SteampunkerGreeting": "Need something with gears and steam? I've got just the contraption for you.",
+				"GolferGreeting": "Fore! Looking to hit the links? I've got clubs, balls, and everything for a proper round of golf.",
+				"CyborgGreeting": "Targeting systems online. Need rockets or drone hardware? Browse my inventory.",
+				"PartyGirlGreeting": "Like, hey there! Ready to party? I've got balloons, confetti, and all the fun stuff!",
 				"TavernkeepGreeting": "Welcome to my bar! Looking to keep the Old One's Army at bay? Take a look at my wares."
 			},
 			"Pylon": {

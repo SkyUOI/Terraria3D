@@ -128,6 +128,7 @@ public sealed class TerrariaMod : Mod
         VanillaRemainingAccessoryCosmeticItems.Register(this);
         VanillaRemainingMountPetUtilityItems.Register(this);
         VanillaRemainingPlaceableMechanismItems.Register(this);
+        VanillaRemainingMiscItems.Register(this);
         items.DropVisual.Register(this);
 
         // Entities

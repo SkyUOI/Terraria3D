@@ -187,6 +187,7 @@ public partial class Main : Node3D
         AchievementManager.Load();
         Persistence.Load(WorldName, this);
         AnglerQuestSystem.Load(this);
+        TaxCollectorSystem.Load(this);
         Player.PrepareSpawn();
         SpawnManager.SpawnNpcNearSpawn("Guide", 6, -6);
         SpawnManager.SpawnNpcNearSpawn("Merchant", -7, -6);
@@ -529,6 +530,13 @@ public partial class Main : Node3D
     public string AnglerQuestDescriptionForTest() => AnglerQuestSystem.GetQuestDescription(this);
     public bool SetAnglerQuestForTest(string fishName) => AnglerQuestSystem.SetActiveQuestForTest(this, fishName);
     public void AdvanceAnglerDayForTest() => AnglerQuestSystem.ForceNextDayForTest(this);
+
+    public int TaxMoney => TaxCollectorSystem.Money(this);
+    public double TaxTimerMinutes => TaxCollectorSystem.TimerMinutes(this);
+    public int TaxCollectorTaxableResidents => TaxCollectorSystem.CountTaxableResidents(this);
+    public void AddTaxMinutesForTest(double minutes) => TaxCollectorSystem.Tick(this, minutes);
+    public void SetTaxMoneyForTest(int copper) => TaxCollectorSystem.SetMoneyForTest(this, copper);
+    public void ResetTaxForTest() => TaxCollectorSystem.ResetForTest(this);
 
     public int PirateMapDropDenominator => PirateMapDropRules.DropDenominator;
 
@@ -1179,6 +1187,8 @@ public partial class Main : Node3D
 
         UpdateBartenderEncounter((float)delta);
         AnglerQuestSystem.Tick(this);
+        if (!DayCycleNode.TimeFrozen)
+            TaxCollectorSystem.Tick(this, delta * DayCycleNode.TimeSpeedMultiplier);
 
         if (GameSettings.AutoSave && (_saveElapsed += delta) >= 300)
         {
@@ -1339,6 +1349,7 @@ public partial class Main : Node3D
         {
             Persistence.Save(WorldName, this);
             AnglerQuestSystem.Save(this);
+            TaxCollectorSystem.Save(this);
         }
     }
 

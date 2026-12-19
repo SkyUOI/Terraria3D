@@ -184,8 +184,14 @@ public partial class MainGameUi
                 Say(Tr($"Main.Terraria3D.Town.{npc.TypeId}Greeting"));
                 break;
             case "TaxCollector":
+            {
+                var taxMood = NpcHappiness.Compute(Player, npc);
+                int pending = TaxCollectorSystem.PendingCoinsForTax(
+                    TaxCollectorSystem.Money(Player.MainScene), taxMood.PriceAdjustment);
+                DialogAction("Collect", Ui(89) + (pending > 0 ? " " + Money(pending) : ""), CollectTaxes);
                 Say(Tr($"Main.Terraria3D.Town.{npc.TypeId}Greeting"));
                 break;
+            }
             case "TownCat":
             case "TownDog":
             case "TownBunny":
@@ -296,6 +302,16 @@ public partial class MainGameUi
     {
         if (_talkingTo?.TypeId != "Angler" || Player.MainScene is not { } main) return;
         Say(AnglerQuestSystem.HandleQuestInteraction(main, Player, _talkingTo));
+    }
+
+    private void CollectTaxes()
+    {
+        if (_talkingTo?.TypeId != "TaxCollector" || Player.MainScene is not { } main) return;
+        float adjustment = NpcHappiness.Compute(Player, _talkingTo).PriceAdjustment;
+        if (TaxCollectorSystem.Collect(main, Player, adjustment, out _))
+            Say(DialogLine(GD.RandRange(380, 383)));
+        else
+            Say(DialogLine(GD.RandRange(390, 400)));
     }
 
     private void CloseConversation()

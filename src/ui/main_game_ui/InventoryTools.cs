@@ -326,7 +326,7 @@ public partial class MainGameUi
         int entry = 0;
         foreach (var (key, data) in ModLoader.Content.Entities)
         {
-            if (IsBestiaryHiddenSegment(key)) continue;
+            if (Terraria3D.world.BestiaryTracker.IsHiddenSegment(key)) continue;
             string suffix = key switch { "Skeletron" => "SkeletronHead", "EyeOfCthulhu" => "EyeofCthulhu", "Tavernkeep" => "DD2Bartender", "DarkMage" => "DD2DarkMageT1", "DarkMageT3" => "DD2DarkMageT3", "Ogre" => "DD2OgreT2", "OgreT3" => "DD2OgreT3", "DD2SkeletonT3" => "DD2SkeletonT1", "ChaosBallTim" => "ChaosBall", "VileSpitEaterOfWorlds" => "VileSpit", _ => key };
             string term = $"NPCs.NPCName.{suffix}";
             string customNameKey = $"Main.Terraria3D.NPCName.{key}";
@@ -344,6 +344,7 @@ public partial class MainGameUi
                 "Wizard" => LocalAssets.Image("NPC_Head_10"),
                 "Mechanic" => LocalAssets.Image("NPC_Head_8"),
                 "Steampunker" => LocalAssets.Image("NPC_Head_13"),
+                "BestiaryGirl" => LocalAssets.Image("NPC_Head_26"),
                 "Tavernkeep" => LocalAssets.Image("NPC_Head_24"),
                 "BartenderUnconscious" => Frame("NPC_579", 1, 1, 0),
                 "GoblinTinkerer" => Frame("NPC_107", 1, 25, 0),
@@ -1050,14 +1051,6 @@ public partial class MainGameUi
 
     private string BestiaryDisplayName(BestiaryEntryUi entry) =>
         BestiaryUnlockState(entry) == 0 ? "???" : entry.Name;
-
-    private static bool IsBestiaryHiddenSegment(string key) =>
-        key is "DevourerBody" or "DevourerTail" or "GiantWormBody" or "GiantWormTail" or
-            "BoneSerpentBody" or "BoneSerpentTail" or "WyvernLegs" or "WyvernBody" or
-            "WyvernBody2" or "WyvernBody3" or "WyvernTail" or "DiggerBody" or "DiggerTail" or
-            "SeekerBody" or "SeekerTail" or "LeechBody" or "LeechTail" or
-            "CultistDragonBody1" or "CultistDragonBody2" or "CultistDragonBody3" or "CultistDragonBody4" or
-            "DuneSplicerBody" or "DuneSplicerTail" or "TombCrawlerBody" or "TombCrawlerTail";
 
     private void RefreshBestiaryProgress(int unlockedCount)
     {

@@ -35,6 +35,7 @@ public partial class Npc : Entity
         "Wizard" => Tr("Town.WizardNames.Dalamar"),
         "Mechanic" => Tr("Town.MechanicNames.Nancy"),
         "Steampunker" => Tr("Town.SteampunkerNames.Whitney"),
+        "BestiaryGirl" => Tr("Town.BestiaryGirlNames.Name_1"),
         "Tavernkeep" => Tr("Town.BartenderNames.Name_1"),
         "BartenderUnconscious" => TranslateName("NPCs.NPCName.BartenderUnconscious", "Unconscious Man"),
         _ => TypeId,
@@ -51,6 +52,7 @@ public partial class Npc : Entity
         ["Wizard"] = ("NPC_108", 23),
         ["Mechanic"] = ("NPC_124", 23),
         ["Steampunker"] = ("NPC_178", 23),
+        ["BestiaryGirl"] = ("NPC_633", 23),
         ["Tavernkeep"] = ("NPC_550", 25),
         ["BartenderUnconscious"] = ("NPC_579", 1),
     };

@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Terraria3D.items;
+using Terraria3D.modding;
+using Terraria3D.world;
 
 namespace Terraria3D.entities.npcs;
 
@@ -56,6 +58,7 @@ public static class NpcHappiness
         ["Mechanic"] = [("Snow", NpcAffection.Like), ("NormalUnderground", NpcAffection.Dislike)],
         ["Wizard"] = [("Hallow", NpcAffection.Like), ("Ocean", NpcAffection.Dislike)],
         ["Steampunker"] = [("Desert", NpcAffection.Like), ("Jungle", NpcAffection.Dislike)],
+        ["BestiaryGirl"] = [("Forest", NpcAffection.Like), ("Desert", NpcAffection.Dislike)],
         ["GoblinTinkerer"] = [("NormalUnderground", NpcAffection.Like), ("Jungle", NpcAffection.Dislike)],
         ["Tavernkeep"] = [("Hallow", NpcAffection.Like), ("Snow", NpcAffection.Dislike)],
     };
@@ -63,9 +66,9 @@ public static class NpcHappiness
     // AllPersonalitiesModifier relationships restricted to town NPCs present in this project.
     private static readonly Dictionary<string, (string Other, NpcAffection Affection)[]> Relationships = new()
     {
-        ["Guide"] = [("Clothier", NpcAffection.Like), ("Steampunker", NpcAffection.Dislike)],
+        ["Guide"] = [("Clothier", NpcAffection.Like), ("Steampunker", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Like)],
         ["Merchant"] = [("Nurse", NpcAffection.Like)],
-        ["Nurse"] = [("ArmsDealer", NpcAffection.Love), ("Wizard", NpcAffection.Like), ("Dryad", NpcAffection.Dislike)],
+        ["Nurse"] = [("ArmsDealer", NpcAffection.Love), ("Wizard", NpcAffection.Like), ("Dryad", NpcAffection.Dislike), ("BestiaryGirl", NpcAffection.Hate)],
         ["ArmsDealer"] = [("Nurse", NpcAffection.Love), ("Steampunker", NpcAffection.Like), ("Demolitionist", NpcAffection.Hate)],
         ["Demolitionist"] = [("Tavernkeep", NpcAffection.Love), ("Mechanic", NpcAffection.Like), ("GoblinTinkerer", NpcAffection.Dislike), ("ArmsDealer", NpcAffection.Dislike)],
         ["Clothier"] = [("Nurse", NpcAffection.Dislike), ("Mechanic", NpcAffection.Hate)],
@@ -261,6 +264,7 @@ public static class NpcHappiness
         "Wizard" => TranslationServer.Translate("Town.WizardNames.Dalamar").ToString(),
         "Mechanic" => TranslationServer.Translate("Town.MechanicNames.Nancy").ToString(),
         "Steampunker" => TranslationServer.Translate("Town.SteampunkerNames.Whitney").ToString(),
+        "BestiaryGirl" => TranslationServer.Translate("Town.BestiaryGirlNames.Name_1").ToString(),
         "Tavernkeep" => TranslationServer.Translate("Town.BartenderNames.Name_1").ToString(),
         _ => typeId,
     };
@@ -290,7 +294,7 @@ public static class NpcHappiness
 public static class TownNpcSystem
 {
     public static bool HasShop(string typeId) => typeId is
-        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Clothier" or "Wizard" or "Mechanic" or "Steampunker" or "Tavernkeep";
+        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Clothier" or "Wizard" or "Mechanic" or "Steampunker" or "BestiaryGirl" or "Tavernkeep";
 
     public static IReadOnlyList<string> GetStock(string typeId, Main? main = null) => typeId switch
     {
@@ -303,6 +307,7 @@ public static class TownNpcSystem
         "Wizard" => BuildWizardStock(main),
         "Mechanic" => BuildMechanicStock(main),
         "Steampunker" => BuildSteampunkerStock(main),
+        "BestiaryGirl" => BuildBestiaryGirlStock(main),
         "Tavernkeep" => BuildTavernkeepStock(main),
         _ => Array.Empty<string>(),
     };
@@ -343,6 +348,34 @@ public static class TownNpcSystem
     private static bool DownedAncientCultist(Main? main) => BossDefeated(main, "LunaticCultist");
 
     private static bool DownedMoonLord(Main? main) => BossDefeated(main, "MoonLord");
+
+    private static bool DownedTowerSolar(Main? main) => BossDefeated(main, "SolarPillar");
+
+    private static float BestiaryCompletion(Main? main)
+    {
+        float over = main?.WorldEvents?.BestiaryCompletionOverrideForTest ?? -1f;
+        if (over >= 0f) return over;
+        var persistence = main?.Persistence;
+        return persistence == null ? 0f : BestiaryTracker.GetCompletionPercent(ModLoader.Content.Entities, persistence);
+    }
+
+    private static bool BestiaryEntryDiscovered(Main? main, string entityId)
+    {
+        var persistence = main?.Persistence;
+        if (persistence == null || !ModLoader.Content.Entities.TryGetValue(entityId, out var data))
+            return false;
+        return BestiaryTracker.GetUnlockState(
+            data.Category,
+            persistence.GetBestiaryKillCount(entityId),
+            persistence.HasBestiaryChat(entityId)) > 0;
+    }
+
+    // Vanilla BestiaryGirl_IsFairyTorchAvailable checks NPC 585/584/583 (fairy critters).
+    // Those critter entities are not registered in this project yet, so this stays false.
+    private static bool BestiaryGirlFairyTorchAvailable(Main? main) =>
+        BestiaryEntryDiscovered(main, "FairyCritterPink") &&
+        BestiaryEntryDiscovered(main, "FairyCritterGreen") &&
+        BestiaryEntryDiscovered(main, "FairyCritterBlue");
 
     private static bool HasPlayerItem(Main? main, string itemId) =>
         main?.Player?.Inventory.HasItem(itemId) == true;
@@ -734,6 +767,51 @@ public static class TownNpcSystem
             Add("SteampunkMinecart");
         }
         // Halloween SteampunkGoggles is absent.
+        return stock;
+    }
+
+    /// <summary>Vanilla Chest.SetupShop case 23: Zoologist (BestiaryGirl).</summary>
+    public static List<string> BuildBestiaryGirlStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        float pct = BestiaryCompletion(main);
+        bool hardmode = Hardmode(main);
+        if (BestiaryGirlFairyTorchAvailable(main)) Add("FairyGlowstick");
+        Add("DontHurtCrittersBook");
+        // Moon phase defaults to 0: The Werewolf appears at night; dog ears/tail at the end.
+        if (!IsDay(main)) Add("TheWerewolf");
+        if (pct >= 0.45f) Add("PaintingKaguya");
+        if (pct >= 0.1f) Add("SquirrelHook");
+        // Vanilla BlandWhip (4672) is registered here as LeatherWhip.
+        if (pct >= 0.03f) Add("LeatherWhip");
+        Add("LicenseCat");
+        if (pct >= 0.25f) Add("LicenseDog");
+        if (pct >= 0.45f) Add("LicenseBunny");
+        if (pct >= 0.3f) Add("VanityTreeSakuraSeed");
+        if (pct >= 0.3f) Add("VanityTreeYellowWillowSeed");
+        if (DownedTowerSolar(main)) Add("KiteCrawltipede");
+        if (pct >= 0.1f) Add("KiteKoi");
+        if (pct >= 0.3f) Add("CritterShampoo");
+        if (pct >= 0.25f) Add("MolluskWhistle");
+        if (pct >= 0.3f) Add("PaintedHorseSaddle");
+        if (pct >= 0.3f) Add("MajesticHorseSaddle");
+        if (pct >= 0.3f) Add("DarkHorseSaddle");
+        if (pct >= 0.3f && hardmode) Add("JoustingLance");
+        if (pct >= 0.25f) Add("DiggingMoleMinecart");
+        if (pct >= 0.4f) Add("RabbitOrder");
+        if (hardmode && BloodMoon(main)) Add("FullMoonSqueakyToy");
+        if (DownedPlantera(main)) Add("MudBud");
+        if (pct >= 0.5f) Add("TreeGlobe");
+        if (pct >= 0.5f) Add("WorldGlobe");
+        if (pct >= 0.5f) Add("MoonGlobe");
+        if (pct >= 0.5f) Add("LightningCarrot");
+        if (pct >= 0.7f) Add("BallOfFuseWire");
+        if (pct >= 1f) Add("TeleportationPylonVictory");
+        if (main?.WorldEvents?.IsPartyActive == true) Add("DeadCellsSwarmGrenade");
+        // moonPhase 0: DogEars + DogTail. Vampire seed Torch stock is absent.
+        Add("DogEars");
+        Add("DogTail");
         return stock;
     }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using Terraria3D.entities;
 
@@ -87,6 +88,35 @@ public static class BestiaryTracker
         if (category == EntityCategory.Critter)
             return killCount > 0 ? 4 : 0;
         return GetUnlockStateByKillCount(killCount, category == EntityCategory.Boss);
+    }
+
+    /// <summary>Vanilla Bestiary omits multi-segment worm/tail body entries from the UI/report.</summary>
+    public static bool IsHiddenSegment(string key) =>
+        key is "DevourerBody" or "DevourerTail" or "GiantWormBody" or "GiantWormTail" or
+            "BoneSerpentBody" or "BoneSerpentTail" or "WyvernLegs" or "WyvernBody" or
+            "WyvernBody2" or "WyvernBody3" or "WyvernTail" or "DiggerBody" or "DiggerTail" or
+            "SeekerBody" or "SeekerTail" or "LeechBody" or "LeechTail" or
+            "CultistDragonBody1" or "CultistDragonBody2" or "CultistDragonBody3" or "CultistDragonBody4" or
+            "DuneSplicerBody" or "DuneSplicerTail" or "TombCrawlerBody" or "TombCrawlerTail";
+
+    /// <summary>
+    /// Vanilla <c>Main.GetBestiaryProgressReport</c>: count Bestiary entries whose unlock state
+    /// is above NotKnownAtAll, including town NPCs unlocked by chat, over visible entries.
+    /// </summary>
+    public static float GetCompletionPercent(
+        IReadOnlyDictionary<string, EntityType> entities, WorldPersistence persistence)
+    {
+        int total = 0;
+        int unlocked = 0;
+        foreach (var (key, data) in entities)
+        {
+            if (IsHiddenSegment(key)) continue;
+            total++;
+            int kills = persistence.GetBestiaryKillCount(key);
+            bool chatted = persistence.HasBestiaryChat(key);
+            if (GetUnlockState(data.Category, kills, chatted) > 0) unlocked++;
+        }
+        return total == 0 ? 1f : unlocked / (float)total;
     }
 
     /// <summary>Vanilla Utils.PrettifyPercentDisplay for drop rates ("P" or "P4" under 0.1%).</summary>

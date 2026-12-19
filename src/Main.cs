@@ -199,6 +199,7 @@ public partial class Main : Node3D
         SpawnManager.SpawnNpcNearSpawn("Wizard", 18, -14);
         SpawnManager.SpawnNpcNearSpawn("Mechanic", -18, 12);
         SpawnManager.SpawnNpcNearSpawn("Steampunker", 20, 2);
+        SpawnManager.SpawnNpcNearSpawn("BestiaryGirl", -24, 8);
         InitializeBartenderEncounter();
         EnsureStarterTreasureChest();
         EnsureFloatingIslandChest();

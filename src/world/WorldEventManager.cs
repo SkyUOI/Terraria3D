@@ -27,6 +27,7 @@ public partial class WorldEventManager : Node3D
     public int PartyBalloonCount => _weatherOverlay?.PartyBalloonCount ?? 0;
     public float EclipseLight { get; private set; }
     public int HardmodeOverrideForTest { get; set; } = -1;
+    public float BestiaryCompletionOverrideForTest { get; set; } = -1f;
     public float EclipseNaturalRollOverrideForTest { get; set; } = -1f;
     public string EclipseSpawnTypeOverrideForTest { get; set; } = string.Empty;
     public string BloodMoonSpawnTypeOverrideForTest { get; set; } = string.Empty;

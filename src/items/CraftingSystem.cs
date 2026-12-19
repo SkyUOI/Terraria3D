@@ -27,6 +27,8 @@ public static class CraftingSystem
 
     private static Recipe ResolveRecipe(Recipe recipe)
     {
+        if (recipe.ResultItemId == "NightsEdge" && BiomeDetector.WorldEvil == "Crimson")
+            return recipe with { Ingredients = [("BloodButcherer", 1), ("Muramasa", 1), ("BladeofGrass", 1), ("FieryGreatsword", 1)] };
         if (recipe.ResultItemId == "MechanicalWorm" && BiomeDetector.WorldEvil == "Crimson")
             return recipe with { Ingredients = [("Vertebrae", 6), ("IronBar", 5), ("SoulofNight", 6)] };
         return recipe;

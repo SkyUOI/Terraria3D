@@ -26,8 +26,8 @@ const RECIPES := [
 	{"result": "DrillContainmentUnit", "amount": 1, "ingredients": [["LunarBar", 40], ["ChlorophyteBar", 40], ["ShroomiteBar", 40], ["SpectreBar", 40], ["HellstoneBar", 40], ["MeteoriteBar", 40]]},
 	{"result": "HealingPotion", "amount": 1, "ingredients": [["LesserHealingPotion", 2], ["GlowingMushroom", 1]]},
 	{"result": "ManaPotion", "amount": 1, "ingredients": [["LesserManaPotion", 2], ["GlowingMushroom", 1]]},
-	{"result": "SuperHealingPotion", "amount": 1, "ingredients": [["GreaterHealingPotion", 4], ["FragmentNebula", 1], ["FragmentSolar", 1], ["FragmentStardust", 1], ["FragmentVortex", 1]]},
-	{"result": "SuperManaPotion", "amount": 1, "ingredients": [["GreaterManaPotion", 8], ["FallenStar", 2], ["Ectoplasm", 1]]},
+	{"result": "SuperHealingPotion", "amount": 4, "ingredients": [["GreaterHealingPotion", 4], ["FragmentNebula", 1], ["FragmentSolar", 1], ["FragmentStardust", 1], ["FragmentVortex", 1]]},
+	{"result": "SuperManaPotion", "amount": 8, "ingredients": [["GreaterManaPotion", 8], ["FallenStar", 2], ["Ectoplasm", 1]]},
 	{"result": "LightKey", "amount": 1, "ingredients": [["SoulofLight", 15]]},
 	{"result": "NightKey", "amount": 1, "ingredients": [["SoulofNight", 15]]},
 	{"result": "MinecartPowerup", "amount": 1, "ingredients": [["MechanicalWheelPiece", 1], ["MechanicalWagonPiece", 1], ["MechanicalBatteryPiece", 1]]},
@@ -86,7 +86,7 @@ func test_endgame_upgrade_items_recipes_and_equipment() -> void:
 			player.GiveItem(str(entry[0]), int(entry[1]))
 		assert_bool(player.CraftItem(result_id)).override_failure_message(
 			result_id + " recipe should craft").is_true()
-		assert_int(int(player.CountInventoryItem(result_id))).is_equal(1)
+		assert_int(int(player.CountInventoryItem(result_id))).is_equal(int(recipe.get("amount", 1)))
 		for entry in ingredients:
 			assert_int(int(player.CountInventoryItem(str(entry[0])))).override_failure_message(
 				result_id + " should consume " + str(entry[0])).is_equal(0)

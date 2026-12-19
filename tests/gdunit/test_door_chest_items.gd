@@ -123,7 +123,7 @@ const RECIPES := [
 	{"result": "MarbleChest", "amount": 1, "ingredients": [["MarbleBlock", 8], ["IronBar", 2]]},
 	{"result": "Trapdoor", "amount": 1, "ingredients": [["Wood", 8], ["IronBar", 4]]},
 	{"result": "TallGate", "amount": 1, "ingredients": [["Wood", 12], ["IronBar", 4]]},
-	{"result": "CrystalChest", "amount": 1, "ingredients": [["IronBar", 2]]},
+	{"result": "CrystalChest", "amount": 1, "ingredients": [["CrystalBlock", 20], ["IronBar", 2]]},
 	{"result": "SpiderChest", "amount": 1, "ingredients": [["SpiderBlock", 8], ["IronBar", 2]]},
 	{"result": "SpiderDoor", "amount": 1, "ingredients": [["SpiderBlock", 6]]},
 	{"result": "AshWoodChest", "amount": 1, "ingredients": [["AshWood", 8], ["IronBar", 2]]},

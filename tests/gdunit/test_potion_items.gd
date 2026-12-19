@@ -93,14 +93,14 @@ const RECIPES := [
 	{"result": "RagePotion", "amount": 1, "ingredients": [["BottledWater", 1], ["Hemopiranha", 1], ["Deathweed", 1]]},
 	{"result": "InfernoPotion", "amount": 1, "ingredients": [["BottledWater", 1], ["FlarefinKoi", 1], ["Obsidifish", 2], ["Fireblossom", 1]]},
 	{"result": "WrathPotion", "amount": 1, "ingredients": [["BottledWater", 1], ["Ebonkoi", 1], ["Deathweed", 1]]},
-	{"result": "TeleportationPotion", "amount": 1, "ingredients": [["BottledWater", 1], ["ChaosFish", 1], ["Blinkroot", 1], ["Fireblossom", 1]]},
+	{"result": "TeleportationPotion", "amount": 1, "ingredients": [["BottledWater", 1], ["ChaosFish", 1], ["Fireblossom", 1]]},
 	{"result": "LovePotion", "amount": 1, "ingredients": [["BottledWater", 1], ["PrincessFish", 1], ["Shiverthorn", 1]]},
 	{"result": "FishingPotion", "amount": 1, "ingredients": [["BottledWater", 1], ["CrispyHoneyBlock", 1], ["Waterleaf", 1]]},
 	{"result": "SonarPotion", "amount": 1, "ingredients": [["BottledWater", 1], ["Waterleaf", 1], ["Coral", 1]]},
 	{"result": "CratePotion", "amount": 1, "ingredients": [["BottledWater", 1], ["Amber", 1], ["Moonglow", 1], ["Shiverthorn", 1], ["Waterleaf", 1]]},
 	{"result": "WarmthPotion", "amount": 1, "ingredients": [["BottledWater", 1], ["FrostMinnow", 1], ["Shiverthorn", 1]]},
 	{"result": "BiomeSightPotion", "amount": 1, "ingredients": [["BottledWater", 1], ["Fireblossom", 1], ["Blinkroot", 1], ["Moonglow", 1], ["GrassSeeds", 5]]},
-	{"result": "TorchGodPotion", "amount": 1, "ingredients": [["BottledWater", 1], ["Torch", 1], ["Daybloom", 1], ["Moonglow", 1], ["Blinkroot", 1], ["Fireblossom", 1]]},
+	{"result": "TorchGodPotion", "amount": 1, "ingredients": [["BottledWater", 1], ["Torch", 1], ["Daybloom", 1], ["Moonglow", 1], ["Fireblossom", 1]]},
 ]
 
 func _spawn_world() -> Array:

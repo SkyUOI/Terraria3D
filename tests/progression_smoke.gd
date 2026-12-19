@@ -56,8 +56,9 @@ func run_checks():
 		return fail("Expected EffectiveDefense == 9 with full Iron Armor + set bonus, got %d." % player.EffectiveDefense)
 
 	# 4. Craft LesserHealingPotion, take damage, and verify H-key QuickHeal
+	player.GiveItem("Mushroom", 1)
 	player.GiveItem("Gel", 2)
-	player.GiveItem("StoneBlock", 1)
+	player.GiveItem("Bottle", 2)
 	if not player.CraftItem("LesserHealingPotion"):
 		return fail("Failed to craft LesserHealingPotion.")
 

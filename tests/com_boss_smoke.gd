@@ -189,8 +189,8 @@ func run_checks() -> void:
 		["OrichalcumPickaxe", 18, {"OrichalcumBar": 18}, 1],
 		["AdamantitePickaxe", 18, {"AdamantiteBar": 18}, 1],
 		["TitaniumPickaxe", 20, {"TitaniumBar": 20}, 1],
-		["AdamantiteForge", 30, {"AdamantiteOre": 30}, 1],
-		["TitaniumForge", 30, {"TitaniumOre": 30}, 1],
+		["AdamantiteForge", 30, {"AdamantiteOre": 30, "Hellforge": 1}, 1],
+		["TitaniumForge", 30, {"TitaniumOre": 30, "Hellforge": 1}, 1],
 	]
 	for case in recipe_cases:
 		var result_id: String = case[0]

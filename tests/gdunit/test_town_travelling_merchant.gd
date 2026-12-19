@@ -220,14 +220,10 @@ func test_travellingmerchant_sprite_portrait_name_head_and_dialog() -> void:
 		"TravellingMerchant greeting not localized (got %s)" % greeting).is_true()
 	assert_object(ui.find_child("Shop", true, false)).override_failure_message(
 		"TravellingMerchant missing Shop action").is_not_null()
+	# Vanilla ShopHelper.ProcessMood returns early for NPC 368: no Mood action.
 	var mood_btn = ui.find_child("Mood", true, false)
-	assert_object(mood_btn).override_failure_message("TravellingMerchant missing Mood action").is_not_null()
-	if mood_btn != null:
-		mood_btn.emit_signal("pressed")
-		await get_tree().process_frame
-		var mood_text := str(ui.find_child("Speech", true, false).text)
-		assert_bool(not mood_text.is_empty() and not mood_text.contains("TownNPCMood") and not mood_text.begins_with("Town.")).override_failure_message(
-			"TravellingMerchant mood line not localized (got %s)" % mood_text).is_true()
+	assert_bool(mood_btn == null or not mood_btn.is_visible_in_tree()).override_failure_message(
+		"TravellingMerchant must not expose a Mood action").is_true()
 	await Helper.dispose_world(self, world)
 
 func test_travellingmerchant_dynamic_stock_prices_purchase_and_stability() -> void:

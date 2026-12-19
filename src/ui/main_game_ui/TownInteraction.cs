@@ -229,7 +229,8 @@ public partial class MainGameUi
                 break;
         }
         DialogAction("Housing", Ui(7) + (npc.HasMovedIn ? "" : " !"), HousingAdvice);
-        DialogAction("Mood", Tr("Main.Terraria3D.Town.Happiness"), ShowHappiness);
+        if (NpcHappiness.ShowsHappinessReport(npc.TypeId))
+            DialogAction("Mood", Tr("Main.Terraria3D.Town.Happiness"), ShowHappiness);
         SyncMouseMode();
         return true;
     }

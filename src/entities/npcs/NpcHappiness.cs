@@ -113,11 +113,20 @@ public static class NpcHappiness
         _ => 1f,
     };
 
+    /// <summary>
+    /// Vanilla ShopHelper.ProcessMood early-return set: Travelling Merchant (368),
+    /// Skeleton Merchant (453), Old Man (37, IsNotReallyTownNPC) and all town pets/slimes.
+    /// Their price adjustment stays 1.0 and they have no happiness report action.
+    /// </summary>
+    public static bool ShowsHappinessReport(string? typeId) =>
+        !string.IsNullOrEmpty(typeId) &&
+        typeId is not ("TravellingMerchant" or "OldMan" or "SkeletonMerchant") &&
+        !TownNpcSystem.IsTownPet(typeId);
+
     public static NpcHappinessResult Compute(Player? player, Npc? npc)
     {
         if (npc == null) return new NpcHappinessResult { Report = TranslateMood("Content") };
-        // Vanilla ShopHelper.ProcessMood returns early for NPC 368, Old Man 37 and town pets/slimes.
-        if (npc.TypeId is "TravellingMerchant" or "OldMan" || TownNpcSystem.IsTownPet(npc.TypeId))
+        if (!ShowsHappinessReport(npc.TypeId))
             return new NpcHappinessResult { PriceAdjustment = 1f, Report = string.Empty };
         var main = player?.MainScene;
         string biomeKey = GetBiomeKey(player, main);

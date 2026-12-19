@@ -248,13 +248,18 @@ func test_sat_sprites_portraits_names_and_dialogs() -> void:
 			assert_bool(shop_btn == null or not shop_btn.is_visible_in_tree()).override_failure_message(
 				type_id + " must not expose an invented Shop action").is_true()
 		var mood_btn = ui.find_child("Mood", true, false)
-		assert_object(mood_btn).override_failure_message(type_id + " missing Mood action").is_not_null()
-		if mood_btn != null:
-			mood_btn.emit_signal("pressed")
-			await get_tree().process_frame
-			var mood_text := str(ui.find_child("Speech", true, false).text)
-			assert_bool(not mood_text.is_empty() and not mood_text.contains("TownNPCMood")).override_failure_message(
-				type_id + " mood line not localized (got %s)" % mood_text).is_true()
+		if type_id == "SkeletonMerchant":
+			# Vanilla ShopHelper.ProcessMood early-returns for NPC 453: no Mood action.
+			assert_bool(mood_btn == null or not mood_btn.is_visible_in_tree()).override_failure_message(
+				"SkeletonMerchant must not expose a Mood action").is_true()
+		else:
+			assert_object(mood_btn).override_failure_message(type_id + " missing Mood action").is_not_null()
+			if mood_btn != null:
+				mood_btn.emit_signal("pressed")
+				await get_tree().process_frame
+				var mood_text := str(ui.find_child("Speech", true, false).text)
+				assert_bool(not mood_text.is_empty() and not mood_text.contains("TownNPCMood")).override_failure_message(
+					type_id + " mood line not localized (got %s)" % mood_text).is_true()
 	await Helper.dispose_world(self, world)
 
 func test_skeletonmerchant_stock_conditions_and_purchase() -> void:
@@ -264,6 +269,8 @@ func test_skeletonmerchant_stock_conditions_and_purchase() -> void:
 	var ui: Control = holder[2]
 	assert_bool(await _open_shop(ui, player, "SkeletonMerchant")).override_failure_message(
 		"Could not open SkeletonMerchant").is_true()
+	assert_bool(absf(float(ui.CurrentShopPriceMultiplier) - 1.0) < 0.0001).override_failure_message(
+		"SkeletonMerchant price adjustment must remain 1.0 (vanilla ProcessMood early return)").is_true()
 	await _assert_shop(ui, _skeleton_stock(true, false, false, false, false), "SkeletonMerchant default")
 	await _buy_slot(ui, player, 0, "WoodenBoomerang")
 	await _close_ui(ui)

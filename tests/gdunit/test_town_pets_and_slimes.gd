@@ -230,12 +230,8 @@ func test_town_pets_and_slimes_sprites_portraits_names_dialogs_and_petting() -> 
 				await get_tree().process_frame
 				assert_str(str(ui.find_child("Speech", true, false).text)).override_failure_message(
 					"%s Pet press %d should say Chatter_%d" % [type_id, step + 1, pet_index]).is_equal(expected_pet_line)
+		# Vanilla ShopHelper.ProcessMood returns early for town pets/slimes: no Mood action.
 		var mood_btn = ui.find_child("Mood", true, false)
-		assert_object(mood_btn).override_failure_message(type_id + " missing Mood action").is_not_null()
-		if mood_btn != null:
-			mood_btn.emit_signal("pressed")
-			await get_tree().process_frame
-			var mood_text := str(ui.find_child("Speech", true, false).text)
-			assert_bool(not mood_text.is_empty() and not mood_text.contains("TownNPCMood") and not mood_text.begins_with("Town.")).override_failure_message(
-				type_id + " mood line not localized (got %s)" % mood_text).is_true()
+		assert_bool(mood_btn == null or not mood_btn.is_visible_in_tree()).override_failure_message(
+			type_id + " must not expose a Mood action").is_true()
 	await Helper.dispose_world(self, world)

@@ -272,6 +272,10 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 
 运行 `python scripts/voxel_batch/mechanisms_props.py` 生成 43 款模型，输出到 `.godot/mechanisms-props-study/`。运行 `python scripts/voxel_batch/mechanisms_props.py install` 将 42 款接入 `src/furniture/placed/`（`DartTrap` 保留原有 `WiringSystem` 独立电路装置路径不覆盖），接入 `1×1`/`1×2` 落地占地与存档。
 
-## 第四十二批制作站与增益台（34 款经典工作站，预览待验收）
+## 第四十二批制作站与增益台（34 款经典工作站）
 
-运行 `python scripts/voxel_batch/crafting_stations.py` 从原版各放置图集生成 34 款核心制作站与增益台（含工匠作坊、炼金台、附魔桌、水晶球、锯木机、织布机、地狱熔炉、提炼机、自动锤、天磨、玻璃窑、蜂巢分配器、冰雪机、利器站、弹药箱等），按工作台/桌案、熔炉/机械、锅釜/圆器三类结构分别塑形，输出到 `.godot/crafting-stations-study/`。暂保留在预览阶段待目检验收。
+运行 `python scripts/voxel_batch/crafting_stations.py` 从原版各放置图集生成 34 款核心制作站与增益台（含工匠作坊、炼金台、附魔桌、水晶球、锯木机、织布机、地狱熔炉、铅砧、提炼机、叶绿提炼机、自动锤、天磨、玻璃窑、蜂巢分配器、冰雪机、利器站、弹药箱、蛋糕块等），输出到 `.godot/crafting-stations-study/`。运行 `python scripts/voxel_batch/crafting_stations.py install` 安装到 `src/furniture/placed/`，接入对应 `3×3`/`3×2`/`2×2`/`2×1` 落地占地与存档。
+
+## 第四十三批平台系列（Tiles_19 其余 69 款，预览待验收）
+
+运行 `python scripts/voxel_batch/platforms.py` 从原版 19 号图集独立端盖列（第 5 列）生成除已有木平台外的全部 69 款平台，输出到 `.godot/platforms-study/`。顶面按整格深度（8 逻辑像素）塑形为可站立台面，底部支架与雕饰内收一层。暂保留在预览阶段待目检验收。

@@ -59,6 +59,7 @@ public partial class PlacedHouseItem
                 "RatCage" or "LadybugCage" or "GoldLadybugCage" or "WaterStriderCage" or "GoldWaterStriderCage" or
                 "MagmaSnailCage" or "TruffleWormCage" or "StinkbugCage")
             return new(3, 2);
+        if (id.EndsWith("Cage", System.StringComparison.Ordinal)) return new(6, 3);
         return Vector2I.Zero;
     }
 

@@ -50,6 +50,7 @@ public partial class MainGameUi
     public string ShopItemAt(int index) => index >= 0 && index < _shopStock.Length ? _shopStock[index] ?? string.Empty : string.Empty;
     public string TalkingToNpcId => _talkingTo?.TypeId ?? string.Empty;
     public string TalkingToName => _talkingTo?.GivenName ?? string.Empty;
+    public int NurseHealCostForTest => _talkingTo?.TypeId == "Nurse" ? NurseHealSystem.GetNurseHealCost(Player, _talkingTo) : 0;
     public bool BlocksWorldInput => PlayerInventoryOpen || IsTalking || HairWindowOpen || PylonMenuOpen || ReforgeOpen || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
     public bool BlocksMovement => _dialog?.Visible == true || HairWindowOpen || PylonMenuOpen || ReforgeOpen || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
     private bool HasStoragePanel => _openChest != null || ShopOpen || ReforgeOpen;
@@ -136,9 +137,12 @@ public partial class MainGameUi
                 Say(DialogLine(12));
                 break;
             case "Nurse":
-                DialogAction("Heal", Ui(54) + (Player.NurseCost > 0 ? " " + Money(Player.NurseCost) : ""), Heal);
-                Say(DialogLine(Player.NurseCost > 0 ? 42 : 25));
+            {
+                int nurseCost = NurseHealSystem.GetNurseHealCost(Player, npc);
+                DialogAction("Heal", Ui(54) + (nurseCost > 0 ? " " + Money(nurseCost) : ""), Heal);
+                Say(DialogLine(nurseCost > 0 ? 42 : 25));
                 break;
+            }
             case "GoblinTinkerer":
                 DialogAction("Reforge", Ui(19), OpenReforgePanel);
                 Say(Tr("Main.Terraria3D.Goblin.ReforgeIntro"));
@@ -168,8 +172,13 @@ public partial class MainGameUi
                 DialogAction("HairStyle", Tr("Main.GameUI.HairStyle"), OpenHairWindow);
                 Say(Tr("Main.Terraria3D.Town.StylistGreeting"));
                 break;
-            case "ArmsDealer":
             case "Dryad":
+                DialogAction("Shop", Ui(28), OpenShop);
+                if (DryadStardewSystem.CanPurify(Player))
+                    DialogAction("Purify", DryadStardewSystem.ActionLabel, PurifyWithJojaCola);
+                Say(Tr("Main.Terraria3D.Town.DryadGreeting"));
+                break;
+            case "ArmsDealer":
             case "Demolitionist":
             case "Clothier":
             case "Wizard":
@@ -282,9 +291,16 @@ public partial class MainGameUi
 
     private void Heal()
     {
-        if (Player.NurseCost == 0) Say(DialogLine(45));
-        else if (Player.HealAtNurse()) Say(DialogLine(36));
-        else Say(Tr("Main.Terraria3D.Goblin.NotEnoughMoney"));
+        if (_talkingTo?.TypeId != "Nurse") return;
+        var result = NurseHealSystem.Heal(Player, _talkingTo);
+        Say(DialogLine(result.DialogId));
+    }
+
+    private void PurifyWithJojaCola()
+    {
+        if (_talkingTo?.TypeId != "Dryad" || !DryadStardewSystem.TryPurify(Player)) return;
+        Sound("Item_12");
+        Say(DryadStardewSystem.PurifyLine);
     }
 
     private void EndConversation()

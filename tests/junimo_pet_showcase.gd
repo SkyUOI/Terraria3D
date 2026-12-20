@@ -101,12 +101,15 @@ func run() -> void:
 	var raw_tip := _tr("Items.ItemTooltip.JunimoPetItem")
 	var tip_lines := raw_tip.split("\n")
 	var summon_line := str(tip_lines[0])
-	print("Junimo catalog tooltip_visible=%s pet_visible=%s text=%s" % [
-		str(tooltip_visible), str(bool(spec.JunimoPetVisible)), tooltip_text.replace("\n", " | ")])
+	print("Junimo catalog tooltip_visible=%s pet_visible=%s buff=%s text=%s" % [
+		str(tooltip_visible), str(bool(spec.JunimoPetVisible)), str(bool(player.HasBuff("JunimoPet"))),
+		tooltip_text.replace("\n", " | ")])
 	var ok1 := slot != null and tooltip_visible and bool(spec.JunimoPetVisible) \
+		and bool(player.HasBuff("JunimoPet")) \
 		and tooltip_text.contains(_tr("Items.ItemName.JunimoPetItem")) \
 		and tooltip_text.contains(summon_line)
 	ui.SetPlayerInventoryOpen(false)
+	await process_frame
 	await process_frame
 
 	# 02: Idle Junimo pet visible near player.
@@ -119,12 +122,20 @@ func run() -> void:
 	var idle_frame := int(spec.JunimoPetFrame)
 	var pet_pos: Vector3 = spec.JunimoPetPosition
 	var dist := player.global_position.distance_to(pet_pos)
-	print("Junimo idle visible=%s sprite=%s frames=%d frame=%d dist=%.2f pos=%s" % [
+	var buff_icon := ui.find_child("BuffIcon_0", true, false) as Control
+	var buff_icon_path := ""
+	if buff_icon != null:
+		var icon_tex := buff_icon.find_child("Icon", true, false) as TextureRect
+		if icon_tex != null and icon_tex.texture != null:
+			buff_icon_path = str(icon_tex.texture.resource_path)
+	print("Junimo idle visible=%s sprite=%s frames=%d frame=%d dist=%.2f buff=%s icon=%s pos=%s" % [
 		str(bool(spec.JunimoPetVisible)), str(spec.JunimoPetSpriteName),
-		int(spec.JunimoPetFrameCount), idle_frame, dist, str(pet_pos)])
+		int(spec.JunimoPetFrameCount), idle_frame, dist, str(bool(player.HasBuff("JunimoPet"))),
+		buff_icon_path, str(pet_pos)])
 	var ok2 := bool(spec.JunimoPetVisible) and str(spec.JunimoPetSpriteName) == "Projectile_994" \
 		and int(spec.JunimoPetFrameCount) == 16 \
-		and idle_frame >= 0 and idle_frame <= 3 and dist < 4.0
+		and idle_frame >= 0 and idle_frame <= 3 and dist < 4.0 \
+		and bool(player.HasBuff("JunimoPet")) and buff_icon_path.ends_with("Buff_345.png")
 
 	# 03: Move player away; pet chases using walk frames 5..12. Freeze the pet mid-walk
 	# so the rendered shot stays sharp while the camera frames it.

@@ -132,6 +132,8 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         if (Godmode || _invincibilityTimer > 0 || IsDead) return;
         if (type == DamageType.Lava && IsLavaImmune) return;
+        if (type == DamageType.Cold && HasBuff("Warmth"))
+            amount = Math.Max(1, (int)(amount * 0.7f));
 
         int defense = EffectiveDefense;
         int netDamage = Math.Max(1, amount - (int)(defense * 0.5f));
@@ -3087,13 +3089,22 @@ public partial class Player : CharacterBody3D, IDamageable
     public void ApplyBuff(string buffId, float duration = -1f)
     {
         if (buffId == "OnFire" && IsLavaImmune) return;
-        Buffs.ApplyBuff(buffId, duration >= 0f ? (float?)duration : null);
+        float? customDuration = duration >= 0f ? duration : null;
+        if (HasBuff("Warmth") && buffId is "Chilled" or "Frozen")
+        {
+            float baseDuration = customDuration ?? BuffRegistry.Get(buffId).DefaultDuration;
+            customDuration = buffId == "Frozen" ? baseDuration / 2f : baseDuration / 4f;
+        }
+        Buffs.ApplyBuff(buffId, customDuration);
     }
     public void RemoveBuff(string buffId) => Buffs.RemoveBuff(buffId);
     public float GetBuffRemainingTime(string buffId) => Buffs.GetRemainingTime(buffId);
 
     /// <summary>Vanilla Obsidian Skin (buff 1): lavaImmune + buffImmune[OnFire].</summary>
     public bool IsLavaImmune => Buffs.HasBuff("ObsidianSkin");
+
+    /// <summary>Vanilla Warmth (buff 124): resistCold (Frozen/Chilled shorter, cold damage x0.7).</summary>
+    public bool ResistColdActive => Buffs.HasBuff("Warmth");
 
     /// <summary>Vanilla Item.lifeGrabRange (250 px) granted to hearts/mana stars by Heartreach (buff 105).</summary>
     public const float HeartreachGrabRangeBonus = 250f * 0.03125f;

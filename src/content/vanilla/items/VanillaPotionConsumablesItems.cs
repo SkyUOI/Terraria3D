@@ -7,7 +7,7 @@ namespace Terraria3D.content.vanilla.items;
 /// Healing consumables (BottledWater/Mushroom/RestorationPotion) use exact Item.cs heal values and
 /// Potion Sickness delays; MagicPower/Mining/Summoning/AmmoReservation/Lifeforce/Endurance/Rage/Wrath,
 /// ObsidianSkin/Gills/Battle/Archery/Heartreach/Calming/Flipper/Fishing/Sonar/Crate and
-/// Featherfall/Invisibility/Shine/NightOwl/Torch God's Flavor (plus StrangeBrew random heal) are modeled;
+/// Featherfall/Invisibility/Shine/NightOwl/Torch God's Flavor/Warmth (plus StrangeBrew random heal) are modeled;
 /// other buff potions, flasks and legacy LesserRestorationPotion (item 226 maps to 227 in vanilla Item.cs)
 /// remain Material placeholders until modeled.
 /// </summary>
@@ -60,7 +60,7 @@ internal static class VanillaPotionConsumablesItems
         mod.AddItem("FishingPotion", new ItemType(DisplayName: "Fishing Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Fishing", BuffDuration: 480f)); // ItemID 2354 buff 121, 28800 ticks
         mod.AddItem("SonarPotion", new ItemType(DisplayName: "Sonar Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Sonar", BuffDuration: 480f)); // ItemID 2355 buff 122, 28800 ticks
         mod.AddItem("CratePotion", new ItemType(DisplayName: "Crate Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Crate", BuffDuration: 240f)); // ItemID 2356 buff 123, 14400 ticks
-        mod.AddItem("WarmthPotion", new ItemType(DisplayName: "Warmth Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("WarmthPotion", new ItemType(DisplayName: "Warmth Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Warmth", BuffDuration: 900f)); // ItemID 2359 buff 124 Warmth, 54000 ticks
         mod.AddItem("StrangeBrew", new ItemType(DisplayName: "Strange Brew", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, HealAmount: 70)); // ItemID 3001 healLife 70 -> random 70-120, 40-70s Potion Sickness, 60/120/240t invulnerability
         mod.AddItem("BiomeSightPotion", new ItemType(DisplayName: "Biome Sight Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("TorchGodPotion", new ItemType(DisplayName: "Torch God's Flavor", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "TorchGodPotion", BuffDuration: 480f)); // ItemID 5573 buff 376 Torch Blessing, 28800 ticks

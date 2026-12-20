@@ -70,6 +70,8 @@ public partial class MainGameUi
         ["Lucky"] = (257, "Lucky"),
         ["GreaterLucky"] = (257, "Lucky"),
         ["TorchGodPotion"] = (376, "TorchGodPotion"),
+        ["JunimoPet"] = (345, "JunimoPet"),
+        ["Warmth"] = (124, "Warmth"),
         ["NebulaLife1"] = (173, "NebulaUpLife1"),
         ["NebulaLife2"] = (174, "NebulaUpLife2"),
         ["NebulaLife3"] = (175, "NebulaUpLife3"),

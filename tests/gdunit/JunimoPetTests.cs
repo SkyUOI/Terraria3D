@@ -1,5 +1,7 @@
+using System;
 using GdUnit4;
 using Godot;
+using Terraria3D.buffs;
 using Terraria3D.items;
 using Terraria3D.modding;
 using static GdUnit4.Assertions;
@@ -24,6 +26,17 @@ public partial class JunimoPetTests
             AssertInt(item.MaxStack).IsEqual(1);
         }
 
+        AssertBool(ModLoader.Content.Buffs.TryGetValue("JunimoPet", out var buff))
+            .OverrideFailureMessage("JunimoPet buff must be registered").IsTrue();
+        if (buff != null)
+        {
+            AssertString(buff.Name).IsEqual("Junimo");
+            AssertBool(buff.Category == BuffCategory.Buff).IsTrue();
+            AssertBool(Math.Abs(buff.DefaultDuration) < 0.001f).IsTrue();
+            AssertBool(buff.Cancelable).IsFalse();
+        }
+        AssertBool(ResourceLoader.Exists("res://resources/images/Buff_345.png"))
+            .OverrideFailureMessage("missing vanilla Buff_345.png").IsTrue();
         AssertBool(ResourceLoader.Exists("res://resources/images/Projectile_994.png"))
             .OverrideFailureMessage("missing vanilla Junimo pet sprite Projectile_994.png").IsTrue();
         AssertBool(ResourceLoader.Exists("res://resources/images/Item_5276.png"))

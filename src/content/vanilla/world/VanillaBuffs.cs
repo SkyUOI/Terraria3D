@@ -177,6 +177,19 @@ internal static class VanillaBuffs
             Category: BuffCategory.Buff,
             DefaultDuration: 480f));
 
+        // Junimo pet buff (buff 345 "Junimo"): permanent while Stardrop is carried/equipped.
+        mod.AddBuff("JunimoPet", new BuffData(
+            Name: "Junimo",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 0f,
+            Cancelable: false));
+
+        // Warmth potion buff (buff 124 "Warmth", 54000 ticks = 900s).
+        mod.AddBuff("Warmth", new BuffData(
+            Name: "Warmth",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 900f));
+
         // Food buffs (same group, replace each other)
         mod.AddBuff("WellFed1", new BuffData(
             Name: "Well Fed",

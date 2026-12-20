@@ -12,6 +12,7 @@ public enum DamageType
     Fall,
     Lava,
     Contact,
+    Cold,
 }
 
 /// <summary>

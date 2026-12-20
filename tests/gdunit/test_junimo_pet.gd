@@ -71,6 +71,18 @@ func test_junimo_pet_activation_idle_walk_follow_and_hide() -> void:
 		"Stardrop should activate Junimo pet").is_true()
 	assert_str(str(spec.JunimoPetSpriteName)).is_equal("Projectile_994")
 	assert_int(int(spec.JunimoPetFrameCount)).is_equal(16)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(player.HasBuff("JunimoPet")).override_failure_message(
+		"Stardrop should apply permanent Buff 345 JunimoPet").is_true()
+	assert_int(int(ui.VisibleBuffSlotCount)).is_greater_equal(1)
+	var buff_icon := ui.find_child("BuffIcon_0", true, false) as Control
+	assert_object(buff_icon).is_not_null()
+	if buff_icon != null:
+		var icon_tex := buff_icon.find_child("Icon", true, false) as TextureRect
+		assert_object(icon_tex).is_not_null()
+		if icon_tex != null and icon_tex.texture != null:
+			assert_str(str(icon_tex.texture.resource_path)).ends_with("Buff_345.png")
 	var initial_frame := int(spec.JunimoPetFrame)
 	assert_bool(initial_frame >= 0 and initial_frame <= 15).override_failure_message(
 		"Junimo frame out of 16-frame sheet: %d" % initial_frame).is_true()
@@ -121,6 +133,8 @@ func test_junimo_pet_activation_idle_walk_follow_and_hide() -> void:
 	await get_tree().physics_frame
 	assert_bool(bool(spec.JunimoPetVisible)).override_failure_message(
 		"Junimo pet should hide after Stardrop removed").is_false()
+	assert_bool(player.HasBuff("JunimoPet")).override_failure_message(
+		"Junimo buff should be removed after Stardrop removed").is_false()
 	assert_int(int(spec.JunimoPetFrame)).is_equal(0)
 	assert_bool(float(spec.JunimoPetVelocity.length()) < 0.001).is_true()
 

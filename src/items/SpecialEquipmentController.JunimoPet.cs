@@ -9,7 +9,7 @@ namespace Terraria3D.items;
 /// Frame groups follow Projectile AI: frames 0..3 idle loop (6 ticks/frame), frame 4
 /// while airborne, frames 5..12 walking cycle. Like existing project pets (Chester,
 /// Deerclops, Betsy, moon pets), carrying the Stardrop or placing it in the Pet slot
-/// activates the follower; no Buff_345 bar entry or dye tint yet.
+/// activates the follower and its permanent Buff 345 bar entry (no timer); dye tint remains unimplemented.
 /// </summary>
 public partial class SpecialEquipmentController
 {
@@ -67,6 +67,14 @@ public partial class SpecialEquipmentController
         if (_junimoPetSprite == null || Player == null || !GodotObject.IsInstanceValid(Player)) return;
         bool hasPet = HasItemOrEquip(Player.Equipment.Pet, JunimoPetItemId) ||
             Player.Inventory.HasItem(JunimoPetItemId, 1);
+        if (hasPet)
+        {
+            if (!Player.HasBuff("JunimoPet")) Player.ApplyBuff("JunimoPet", 0f);
+        }
+        else if (Player.HasBuff("JunimoPet"))
+        {
+            Player.RemoveBuff("JunimoPet");
+        }
         bool justShown = hasPet && !_junimoPetSprite.Visible;
         _junimoPetSprite.Visible = hasPet;
         if (!hasPet)

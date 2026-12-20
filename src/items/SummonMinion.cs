@@ -232,7 +232,9 @@ public partial class SummonMinion : Node3D
                     int ignored = Math.Min(25, Math.Max(0, target.Health.Defense));
                     damage += (int)Math.Ceiling(ignored * 0.5f);
                 }
-                target.TakeDamage(damage, toTarget.Normalized(), 3.5f, DamageType.Summon);
+                target.TakeDamage(damage, toTarget.Normalized(),
+                    3.5f + (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer) ? OwnerPlayer.MinionKnockbackBonus : 0f),
+                    DamageType.Summon);
 
                 // Dark Harvest (ScytheWhip item 4680): tagged minion hits spawn vanilla Projectile
                 // 916 black lightning with 3 pierce and 50 armor penetration (15 tag damage).

@@ -30,7 +30,7 @@ internal static class VanillaRemainingMountPetUtilityItems
         mod.AddItem("StrangeGlowingMushroom", new ItemType(DisplayName: "Strange Glowing Mushroom", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("GoodieBag", new ItemType(DisplayName: "Goodie Bag", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("Present", new ItemType(DisplayName: "Present", Category: ItemCategory.Material, MaxStack: 999));
-        mod.AddItem("GingerbreadCookie", new ItemType(DisplayName: "Gingerbread Cookie", Category: ItemCategory.Material, MaxStack: 999));
+        mod.AddItem("GingerbreadCookie", new ItemType(DisplayName: "Gingerbread Cookie", Category: ItemCategory.Consumable, MaxStack: 999, IsConsumable: true, BuffOnUse: "WellFed3", BuffDuration: 240f)); // ItemID 1920, buff 207, 14400 ticks
         mod.AddItem("BiomeHairDye", new ItemType(DisplayName: "Biome Hair Dye", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("HairDyeRemover", new ItemType(DisplayName: "Hair Dye Remover", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("SteampunkCup", new ItemType(DisplayName: "Chalice", Category: ItemCategory.Material, MaxStack: 999));

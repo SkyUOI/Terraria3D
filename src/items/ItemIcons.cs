@@ -9,6 +9,94 @@ namespace Terraria3D.items;
 /// </summary>
 public static class ItemIcons
 {
+    private static readonly Dictionary<string, string> FoodIcons = new()
+    {
+        ["Apple"] = "Item_4009",
+        ["AppleJuice"] = "Item_4614",
+        ["ApplePie"] = "Item_4011",
+        ["Apricot"] = "Item_4282",
+        ["BBQRibs"] = "Item_4013",
+        ["Bacon"] = "Item_3532",
+        ["Banana"] = "Item_4283",
+        ["BananaDaiquiri"] = "Item_4617",
+        ["BananaSplit"] = "Item_4012",
+        ["BlackCurrant"] = "Item_4284",
+        ["BlackenedFish"] = "Item_5537",
+        ["BloodOrange"] = "Item_4285",
+        ["BloodyMoscato"] = "Item_4621",
+        ["BowlofSoup"] = "Item_357",
+        ["BunnyStew"] = "Item_4014",
+        ["Burger"] = "Item_4015",
+        ["Cherry"] = "Item_4286",
+        ["ChickenNugget"] = "Item_4016",
+        ["ChocolateChipCookie"] = "Item_4017",
+        ["ChristmasPudding"] = "Item_1911",
+        ["Coconut"] = "Item_4287",
+        ["CoffeeCup"] = "Item_5042",
+        ["CookedFish"] = "Item_2425",
+        ["CookedMarshmallow"] = "Item_969",
+        ["CookedShrimp"] = "Item_2426",
+        ["CreamSoda"] = "Item_4018",
+        ["Dragonfruit"] = "Item_4288",
+        ["Elderberry"] = "Item_4289",
+        ["Escargot"] = "Item_4019",
+        ["FriedEgg"] = "Item_4020",
+        ["Fries"] = "Item_4021",
+        ["FroggleBunwich"] = "Item_5093",
+        ["FruitJuice"] = "Item_4624",
+        ["FruitSalad"] = "Item_4625",
+        ["GingerbreadCookie"] = "Item_1920",
+        ["GoldenDelight"] = "Item_4022",
+        ["GrapeJuice"] = "Item_4615",
+        ["Grapefruit"] = "Item_4290",
+        ["Grapes"] = "Item_4023",
+        ["GrilledSquirrel"] = "Item_4024",
+        ["GrubSoup"] = "Item_3195",
+        ["Hotdog"] = "Item_4025",
+        ["IceCream"] = "Item_4026",
+        ["JojaCola"] = "Item_5275",
+        ["Lemon"] = "Item_4291",
+        ["Lemonade"] = "Item_4616",
+        ["LobsterTail"] = "Item_4403",
+        ["Mango"] = "Item_4292",
+        ["Marshmallow"] = "Item_967",
+        ["MilkCarton"] = "Item_5041",
+        ["Milkshake"] = "Item_4027",
+        ["MonsterLasagna"] = "Item_5092",
+        ["Nachos"] = "Item_4028",
+        ["PadThai"] = "Item_2267",
+        ["Peach"] = "Item_4293",
+        ["PeachSangria"] = "Item_4618",
+        ["Pho"] = "Item_2268",
+        ["PinaColada"] = "Item_4619",
+        ["Pineapple"] = "Item_4294",
+        ["Pizza"] = "Item_4029",
+        ["Plum"] = "Item_4295",
+        ["Pomegranate"] = "Item_5278",
+        ["PotatoChips"] = "Item_4030",
+        ["PrismaticPunch"] = "Item_4623",
+        ["PumpkinPie"] = "Item_1787",
+        ["Rambutan"] = "Item_4296",
+        ["RoastedBird"] = "Item_4031",
+        ["RoastedDuck"] = "Item_4032",
+        ["RockCandy"] = "Item_5645",
+        ["Sashimi"] = "Item_2427",
+        ["SauteedFrogLegs"] = "Item_4033",
+        ["SeafoodDinner"] = "Item_4034",
+        ["ShrimpPoBoy"] = "Item_4035",
+        ["ShuckedOyster"] = "Item_4411",
+        ["SmoothieofDarkness"] = "Item_4622",
+        ["Spaghetti"] = "Item_4036",
+        ["SpicyPepper"] = "Item_5277",
+        ["Starfruit"] = "Item_4297",
+        ["Steak"] = "Item_4037",
+        ["SugarCookie"] = "Item_1919",
+        ["Teacup"] = "Item_5009",
+        ["TropicalSmoothie"] = "Item_4620",
+    };
+
+    private static readonly Dictionary<string, Texture2D?> CroppedIconCache = new();
+
     private static readonly Dictionary<string, string> Extra = new()
     {
         ["Meteorite"] = "Item_116",
@@ -4168,16 +4256,30 @@ public static class ItemIcons
         // Vanilla Item_75 is an 8-frame vertical sheet (22x208); UI slots show frame 0.
         if (id == "FallenStar")
             return _fallenStarIcon ??= CropVerticalFrame("Item_75", 0, 8);
+        if (FoodIcons.TryGetValue(id, out string? foodSprite))
+            return CropVerticalFrame(foodSprite, 0, 3);
         return Extra.TryGetValue(id, out string? sprite) ? LocalAssets.Image(sprite) : ItemArt.Icon(id);
     }
 
     private static Texture2D? CropVerticalFrame(string sprite, int frame, int frames)
     {
+        string key = $"{sprite}:{frame}:{frames}";
+        if (CroppedIconCache.TryGetValue(key, out var cached)) return cached;
         var sheet = LocalAssets.Image(sprite)?.GetImage();
-        if (sheet == null || sheet.IsEmpty() || frames <= 0) return null;
+        if (sheet == null || sheet.IsEmpty() || frames <= 0)
+        {
+            CroppedIconCache[key] = null;
+            return null;
+        }
         int height = sheet.GetHeight() / frames;
-        if (height <= 0) return null;
+        if (height <= 0)
+        {
+            CroppedIconCache[key] = null;
+            return null;
+        }
         var crop = sheet.GetRegion(new Rect2I(0, frame * height, sheet.GetWidth(), height));
-        return ImageTexture.CreateFromImage(crop);
+        var texture = ImageTexture.CreateFromImage(crop);
+        CroppedIconCache[key] = texture;
+        return texture;
     }
 }

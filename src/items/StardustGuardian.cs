@@ -71,7 +71,8 @@ public partial class StardustGuardian : Node3D
                 PunchCount++;
                 Vector3 dir = targetCenter - GlobalPosition;
                 dir = dir.LengthSquared() > 0.001f ? dir.Normalized() : side;
-                target.TakeDamage(OwnerPlayer.ComputeSummonDamage(PunchDamage), dir, PunchKnockback, DamageType.Summon);
+                target.TakeDamage(OwnerPlayer.ComputeSummonDamage(PunchDamage), dir,
+                    PunchKnockback + OwnerPlayer.MinionKnockbackBonus, DamageType.Summon);
             }
         }
         else

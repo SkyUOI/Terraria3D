@@ -3,29 +3,65 @@ using Terraria3D.buffs;
 namespace Terraria3D.content.vanilla.world;
 
 /// <summary>
-/// Vanilla Terraria 1.4.8.5 Well Fed food buff stat values (Player.cs buffType 26 and 206).
-/// Applies their exact defense and movement-speed modifiers after VanillaBuffs registers them.
-/// Damage, crit, melee-speed, minion-knockback and pick-speed bonuses are not represented by
-/// the current BuffEffect record and remain documented parity gaps.
+/// Vanilla Terraria 1.4.8.5 Well Fed food buff stat values (Player.cs buffType 26, 206 and 207):
+///   * Well Fed: +2 defense, +5% all damage, +2% all crits, +5% melee speed,
+///     +0.5 minion knockback, +20% movement speed, -5% pickSpeed.
+///   * Plenty Satisfied: +3 defense, +7.5% all damage, +3% all crits, +7.5% melee speed,
+///     +0.75 minion knockback, +30% movement speed, -10% pickSpeed.
+///   * Exquisitely Stuffed: +4 defense, +10% all damage, +4% all crits, +10% melee speed,
+///     +1.0 minion knockback, +40% movement speed, -15% pickSpeed.
+/// DamageMultiplier is the all-damage bonus; CritBonus feeds melee/ranged/magic crits;
+/// MeleeSpeedBonus adds to MeleeSpeedMultiplier; MinionKnockbackBonus is applied to minion hits;
+/// PickSpeedReduction maps to vanilla pickSpeed -= value (clamped at 0.3).
 /// </summary>
 internal static class VanillaFoodBuffs
 {
     public static void Apply(TerrariaMod mod)
     {
-        // Buff 26 Well Fed: +2 defense, moveSpeed += 0.20 (20% increased movement speed).
+        // Buff 26 Well Fed: vanilla food items set buffTime per Item.DefaultToFood; 600s is the
+        // fallback duration for direct ApplyBuff calls only.
         mod.ReplaceBuff("WellFed1", new BuffData(
             Name: "Well Fed",
             Category: BuffCategory.Buff,
             DefaultDuration: 600f,
-            Effects: new BuffEffect(DefenseBonus: 2, SpeedMultiplier: 0.20f),
+            Effects: new BuffEffect(
+                DefenseBonus: 2,
+                SpeedMultiplier: 0.20f,
+                DamageMultiplier: 0.05f,
+                CritBonus: 2,
+                MeleeSpeedBonus: 0.05f,
+                MinionKnockbackBonus: 0.5f,
+                PickSpeedReduction: 0.05f),
             Group: "WellFed"));
 
-        // Buff 206 Plenty Satisfied: +3 defense, moveSpeed += 0.30 (30% increased movement speed).
+        // Buff 206 Plenty Satisfied.
         mod.ReplaceBuff("WellFed2", new BuffData(
             Name: "Plenty Satisfied",
             Category: BuffCategory.Buff,
             DefaultDuration: 720f,
-            Effects: new BuffEffect(DefenseBonus: 3, SpeedMultiplier: 0.30f),
+            Effects: new BuffEffect(
+                DefenseBonus: 3,
+                SpeedMultiplier: 0.30f,
+                DamageMultiplier: 0.075f,
+                CritBonus: 3,
+                MeleeSpeedBonus: 0.075f,
+                MinionKnockbackBonus: 0.75f,
+                PickSpeedReduction: 0.10f),
+            Group: "WellFed"));
+
+        // Buff 207 Exquisitely Stuffed (WellFed3); default duration is only a direct-Apply fallback.
+        mod.AddBuff("WellFed3", new BuffData(
+            Name: "Exquisitely Stuffed",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 900f,
+            Effects: new BuffEffect(
+                DefenseBonus: 4,
+                SpeedMultiplier: 0.40f,
+                DamageMultiplier: 0.10f,
+                CritBonus: 4,
+                MeleeSpeedBonus: 0.10f,
+                MinionKnockbackBonus: 1.0f,
+                PickSpeedReduction: 0.15f),
             Group: "WellFed"));
     }
 }

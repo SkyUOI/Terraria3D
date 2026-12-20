@@ -40,6 +40,7 @@ public class BuffManager
     {
         float dt = (float)delta;
         var combined = GetCombinedEffects();
+        player.Equipment.ApplyBuffEffects(combined);
 
         // Apply regeneration
         if (combined.HealthRegenPerSec != 0f)

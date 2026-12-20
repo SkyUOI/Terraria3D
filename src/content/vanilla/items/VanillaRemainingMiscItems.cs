@@ -36,8 +36,8 @@ internal static class VanillaRemainingMiscItems
         mod.AddItem("NebulaPickup2", new ItemType(DisplayName: "Life Booster", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("NebulaPickup3", new ItemType(DisplayName: "Mana Booster", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("CompanionCube", new ItemType(DisplayName: "Companion Cube", Category: ItemCategory.Material, MaxStack: 1));
-        mod.AddItem("BBQRibs", new ItemType(DisplayName: "BBQ Ribs", Category: ItemCategory.Material, MaxStack: 999));
-        mod.AddItem("IceCream", new ItemType(DisplayName: "Ice Cream", Category: ItemCategory.Material, MaxStack: 999));
+        mod.AddItem("BBQRibs", new ItemType(DisplayName: "BBQ Ribs", Category: ItemCategory.Consumable, MaxStack: 999, IsConsumable: true, BuffOnUse: "WellFed3", BuffDuration: 1440f)); // ItemID 4013, buff 207, 86400 ticks
+        mod.AddItem("IceCream", new ItemType(DisplayName: "Ice Cream", Category: ItemCategory.Consumable, MaxStack: 999, IsConsumable: true, BuffOnUse: "WellFed2", BuffDuration: 840f)); // ItemID 4026, buff 206, 50400 ticks
         mod.AddItem("GolfClubIron", new ItemType(DisplayName: "Golf Club (Iron)", Category: ItemCategory.Weapon, MaxStack: 1));
         mod.AddItem("FlowerPacketBlue", new ItemType(DisplayName: "Blue Flower Seeds", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("FlowerPacketMagenta", new ItemType(DisplayName: "Magenta Flower Seeds", Category: ItemCategory.Material, MaxStack: 999));
@@ -147,5 +147,6 @@ internal static class VanillaRemainingMiscItems
         mod.AddItem("AmmoCyclerFullInv", new ItemType(DisplayName: "Chaos Cylinder (Full)", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("AmmoCyclerRandom", new ItemType(DisplayName: "Chaos Cylinder (Random)", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("OldStyleParkourBookInactive", new ItemType(DisplayName: "Guide to Old World Parkour (Inactive)", Category: ItemCategory.Accessory, MaxStack: 1));
+        VanillaFoodItems.Register(mod);
     }
 }

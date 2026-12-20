@@ -65,6 +65,7 @@ public partial class MainGameUi
         ["OnFire"] = (24, "OnFire"),
         ["WellFed1"] = (26, "WellFed"),
         ["WellFed2"] = (206, "WellFed2"),
+        ["WellFed3"] = (207, "WellFed3"),
         ["Slow"] = (32, "Slow"),
         ["Frozen"] = (47, "Frozen"),
         ["BrokenArmor"] = (36, "BrokenArmor"),

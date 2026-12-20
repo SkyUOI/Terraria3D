@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Terraria3D.buffs;
 
 namespace Terraria3D.items;
 
@@ -105,6 +106,13 @@ public class Equipment
 
     // ── Computed stats ────────────────────────────────────────────────
 
+    // Non-equipment buff stats applied by BuffManager.Process through Player.Equipment.
+    // Kept private so Player.cs WIP remains untouched while WellFed/crit/damage stats flow
+    // through the existing Total* properties consumed by Player damage and crit formulas.
+    private BuffEffect _buffEffects;
+    public void ApplyBuffEffects(BuffEffect effects) => _buffEffects = effects;
+    public BuffEffect ActiveBuffEffects => _buffEffects;
+
     /// <summary>Total defense from all equipped armor and accessories.</summary>
     public int TotalDefense => ComputeDefense();
 
@@ -123,13 +131,13 @@ public class Equipment
     public int TotalManaBonus => ComputeBonus(i => i.ManaBonus) +
         (int)SumAccessoryPrefix(info => info.ManaBonus) + (HasMagicHatRobeSet ? 60 : 0);
 
-    public float TotalRangedDamageBonus => ComputeBonus(i => i.RangedDamageBonus) + (HasPumpkinSet ? 0.10f : 0f);
-    public int TotalRangedCritBonus => ComputeBonus(i => i.RangedCritBonus);
-    public float TotalMagicDamageBonus => ComputeBonus(i => i.MagicDamageBonus) + (HasPumpkinSet ? 0.10f : 0f);
-    public int TotalMagicCritBonus => ComputeBonus(i => i.MagicCritBonus) + (HasWizardRobeSet ? 10 : 0);
-    public float TotalMeleeDamageBonus => ComputeBonus(i => i.MeleeDamageBonus) + (HasPumpkinSet ? 0.10f : 0f);
-    public int TotalMeleeCritBonus => ComputeBonus(i => i.MeleeCritBonus);
-    public float TotalMeleeSpeedBonus => ComputeBonus(i => i.MeleeSpeedBonus);
+    public float TotalRangedDamageBonus => ComputeBonus(i => i.RangedDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier;
+    public int TotalRangedCritBonus => ComputeBonus(i => i.RangedCritBonus) + _buffEffects.CritBonus;
+    public float TotalMagicDamageBonus => ComputeBonus(i => i.MagicDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier;
+    public int TotalMagicCritBonus => ComputeBonus(i => i.MagicCritBonus) + (HasWizardRobeSet ? 10 : 0) + _buffEffects.CritBonus;
+    public float TotalMeleeDamageBonus => ComputeBonus(i => i.MeleeDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier;
+    public int TotalMeleeCritBonus => ComputeBonus(i => i.MeleeCritBonus) + _buffEffects.CritBonus;
+    public float TotalMeleeSpeedBonus => ComputeBonus(i => i.MeleeSpeedBonus) + _buffEffects.MeleeSpeedBonus;
     public float TotalLifeRegenBonus => ComputeBonus(i => i.LifeRegenBonus);
 
     /// <summary>Vanilla dd2Accessory flag: any of the four Old One's Army accessories grants +1 sentry and +10% summon once.</summary>
@@ -145,7 +153,7 @@ public class Equipment
     public int AggroReduction => HasAccessory("ScoutSling") ? 400 : 0;
 
     public float TotalSummonDamageBonus => ComputeBonus(i => i.SummonDamageBonus) + (HasDd2Accessory ? 0.10f : 0f) +
-        (HasPumpkinSet ? 0.10f : 0f) + (HasSpiderSet ? 0.12f : 0f);
+        (HasPumpkinSet ? 0.10f : 0f) + (HasSpiderSet ? 0.12f : 0f) + _buffEffects.DamageMultiplier;
     public int TotalMaxMinionsBonus => ComputeBonus(i => i.MaxMinionsBonus);
     public int TotalMaxTurretsBonus => ComputeBonus(i => i.MaxTurretsBonus) +
         (HasDd2Accessory ? 1 : 0) + (HasAnyDd2FullSet ? 1 : 0);

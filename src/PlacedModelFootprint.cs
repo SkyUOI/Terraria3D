@@ -15,6 +15,8 @@ public partial class PlacedHouseItem
         if (IsSideSeat(id) || id.StartsWith("GolfCupFlag", System.StringComparison.Ordinal)) return new(1, 2);
         if (IsWorkbench(id) || id is "Bowl" or "DynastyBowl" or "FancyDishes" or "GlassBowl" or "LeadAnvil") return new(2, 1);
         if (id.EndsWith("PlanterBox", System.StringComparison.Ordinal) ||
+            id.EndsWith("Platform", System.StringComparison.Ordinal) ||
+            id.EndsWith("Shelf", System.StringComparison.Ordinal) ||
             id.EndsWith("PressurePlate", System.StringComparison.Ordinal) ||
             id.EndsWith("Trap", System.StringComparison.Ordinal) ||
             id.StartsWith("Timer", System.StringComparison.Ordinal) ||
@@ -102,9 +104,11 @@ public partial class PlacedHouseItem
     {
         ModelCells = size;
         AddToGroup(FloorModels);
-        // Main.tileSolidTop: 14/469, 18, 87, 101. Bathtubs count for
+        // Main.tileSolidTop: 14/469, 18, 19, 87, 101. Bathtubs count for
         // RoomNeeds, but their rim is not a standable platform.
-        if (!IsTableSurfaceFurniture(FurnitureId) || FurnitureId.EndsWith("Bathtub", System.StringComparison.Ordinal)) return;
+        bool isPlatform = FurnitureId.EndsWith("Platform", System.StringComparison.Ordinal) ||
+            FurnitureId.EndsWith("Shelf", System.StringComparison.Ordinal);
+        if (!isPlatform && (!IsTableSurfaceFurniture(FurnitureId) || FurnitureId.EndsWith("Bathtub", System.StringComparison.Ordinal))) return;
         float thickness = Constants.BlockSize / 8;
         var top = new StaticBody3D
         {

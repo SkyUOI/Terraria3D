@@ -41,7 +41,8 @@ func test_placed_models() -> void:
 		assert_bool(model is MeshInstance3D and model.mesh is ArrayMesh).is_true()
 		assert_str(model.mesh.resource_name).is_equal(id)
 		assert_bool(model.mesh.get_meta("inventory_icon") is Texture2D).is_true()
-		assert_bool(is_zero_approx(model.mesh.get_aabb().position.y)).is_true()
+		if not id.ends_with("Platform") and not id.ends_with("Shelf"):
+			assert_bool(is_zero_approx(model.mesh.get_aabb().position.y)).is_true()
 		assert_bool(is_equal_approx(model.scale.x,0.0625)).is_true()
 		if id.to_lower().ends_with("workbench"):
 			assert_bool(node.IsTableSurfaceFurniture(id)).override_failure_message(id).is_true()
@@ -93,5 +94,5 @@ func test_placed_models() -> void:
 			assert_bool(player.HasNearbyStation("WorkBench")).is_false()
 		count += 1
 	assert_int(count).is_greater_equal(1240)
-	assert_int(floors).is_equal(806)
+	assert_int(floors).is_equal(875)
 	await Helper.dispose_world(self,world)

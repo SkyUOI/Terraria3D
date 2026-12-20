@@ -112,6 +112,8 @@ public partial class MainGameUi
         ["Frozen"] = (47, "Frozen"),
         ["BrokenArmor"] = (36, "BrokenArmor"),
         ["Blackout"] = (80, "Blackout"),
+        ["WaterWalking"] = (15, "WaterWalking"),
+        ["Gravitation"] = (18, "Gravitation"),
         ["Lovestruck"] = (119, "Lovestruck"),
         ["Stinky"] = (120, "Stinky"),
     };

@@ -562,6 +562,71 @@ public partial class FluidSystem : Node3D
         }
     }
 
+    private static float SimulatedCellSurfaceHeight(int level)
+    {
+        float frac = level / (float)MaxCellLevel;
+        return CellSize * Mathf.Clamp(0.25f + 0.75f * frac, 0.25f, 1f) * 0.96f;
+    }
+
+    /// <summary>
+    /// Highest liquid top surface overlapping the player's footprint that the feet cross this tick.
+    /// Mirrors vanilla Collision.WaterCollision with waterWalk=true (top-of-liquid snap, no fallThrough).
+    /// </summary>
+    public bool TryGetWaterWalkingSurface(Vector3 worldCenter, float feetY, float nextFeetY, float footprintRadius,
+        out float surfaceY, out FluidType type)
+    {
+        float maxTop = feetY + 0.08f;
+        float minTop = nextFeetY - 0.04f;
+        float bestY = float.NegativeInfinity;
+        FluidType bestType = FluidType.None;
+
+        void Consider(float top, FluidType fluid)
+        {
+            if (fluid == FluidType.None || top > maxTop || top < minTop || top <= bestY) return;
+            bestY = top;
+            bestType = fluid;
+        }
+
+        // Underworld global lava sea (same y threshold as GetFluidAt).
+        Consider(-85f, FluidType.Lava);
+
+        float r = Mathf.Max(0f, footprintRadius);
+        foreach (var v in _volumes)
+        {
+            if (v.Type == FluidType.None) continue;
+            if (worldCenter.X + r < v.Bounds.Position.X || worldCenter.X - r > v.Bounds.End.X ||
+                worldCenter.Z + r < v.Bounds.Position.Z || worldCenter.Z - r > v.Bounds.End.Z)
+                continue;
+            Consider(v.Bounds.End.Y, v.Type);
+        }
+
+        if (_cells.Count > 0)
+        {
+            int cxMin = Mathf.FloorToInt((worldCenter.X - r) / CellSize);
+            int cxMax = Mathf.FloorToInt((worldCenter.X + r) / CellSize);
+            int czMin = Mathf.FloorToInt((worldCenter.Z - r) / CellSize);
+            int czMax = Mathf.FloorToInt((worldCenter.Z + r) / CellSize);
+            int cyMid = Mathf.FloorToInt(feetY / CellSize);
+            for (int cy = cyMid - 1; cy <= cyMid + 1; cy++)
+            for (int cx = cxMin; cx <= cxMax; cx++)
+            for (int cz = czMin; cz <= czMax; cz++)
+            {
+                var cellPos = new Vector3I(cx, cy, cz);
+                if (!_cells.TryGetValue(cellPos, out var cell) || cell.Level <= 0) continue;
+                var center = CellBottomCenter(cellPos);
+                float half = CellSize * 0.5f;
+                if (worldCenter.X + r < center.X - half || worldCenter.X - r > center.X + half ||
+                    worldCenter.Z + r < center.Z - half || worldCenter.Z - r > center.Z + half)
+                    continue;
+                Consider(center.Y + SimulatedCellSurfaceHeight(cell.Level), cell.Type);
+            }
+        }
+
+        surfaceY = bestY;
+        type = bestType;
+        return bestType != FluidType.None;
+    }
+
     private void RebuildSimulationVisuals()
     {
         if (!_simVisualsBuilt) EnsureSimVisuals();
@@ -632,8 +697,10 @@ public partial class FluidSystem : Node3D
             _drownTickTimer = 0f;
         }
 
-        // Lava burn damage; vanilla Obsidian Skin (buff 1) grants lava immunity.
-        if (bodyFluid == FluidType.Lava && !player.IsLavaImmune)
+        // Lava burn damage; vanilla Obsidian Skin (buff 1) grants lava immunity. Water Walking
+        // across the lava surface/sea still exposes the player to lava unless immune.
+        bool onLavaSurface = player.OnLiquidSurface && player.SurfaceLiquidType == FluidType.Lava;
+        if ((bodyFluid == FluidType.Lava || onLavaSurface) && !player.IsLavaImmune)
         {
             _lavaTickTimer += dt;
             if (_lavaTickTimer >= 0.75f)

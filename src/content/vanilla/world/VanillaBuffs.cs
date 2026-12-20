@@ -275,6 +275,17 @@ internal static class VanillaBuffs
             DefaultDuration: 30f,
             Cancelable: false));
 
+        // Movement potion buffs (buff 15 WaterWalking 36000 ticks=600s; buff 18 Gravitation 10800 ticks=180s).
+        mod.AddBuff("WaterWalking", new BuffData(
+            Name: "Water Walking",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 600f));
+
+        mod.AddBuff("Gravitation", new BuffData(
+            Name: "Gravitation",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 180f));
+
         // Food buffs (same group, replace each other)
         mod.AddBuff("WellFed1", new BuffData(
             Name: "Well Fed",

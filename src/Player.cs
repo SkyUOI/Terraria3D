@@ -105,6 +105,7 @@ public partial class Player : CharacterBody3D, IDamageable
     private bool _canDoubleJump;
     private bool _wasAirborne;
     private float _fallStartY;
+    private bool _gravityFlipped;
     private float _hpRegenTimer;
     private float _armorLifeRegenAccumulator;
     private float _manaRegenTimer;
@@ -121,6 +122,12 @@ public partial class Player : CharacterBody3D, IDamageable
     public float InvincibilityTimeRemaining => _invincibilityTimer;
     public int TorchesConvertedByBlessing { get; private set; }
     public bool HasFeatherfallBuff => Buffs.HasBuff("Featherfall");
+    public bool WaterWalkingActive => Buffs.HasBuff("WaterWalking") && !_gravityFlipped;
+    public bool GravitationActive => Buffs.HasBuff("Gravitation");
+    public bool GravityFlipped => _gravityFlipped;
+    public int GravityDirection => _gravityFlipped ? -1 : 1;
+    public bool OnLiquidSurface { get; private set; }
+    public FluidType SurfaceLiquidType { get; private set; } = FluidType.None;
     public bool IsInvisible => Buffs.HasBuff("Invisibility");
     public bool ShineActive => Buffs.HasBuff("Shine");
     public bool NightOwlActive => Buffs.HasBuff("NightOwl");
@@ -150,6 +157,40 @@ public partial class Player : CharacterBody3D, IDamageable
         Buffs.HasBuff("WeaponImbuePoison") ? "WeaponImbuePoison" : string.Empty;
     public float FeatherfallVelocityCap(bool holdingJump) =>
         holdingJump ? -FeatherfallGlideFallSpeedCap : -FeatherfallBaseFallSpeedCap;
+
+    private float GetFeetOffsetY() =>
+        BodyShape?.Shape is CapsuleShape3D capsule ? capsule.Height * 0.5f : 1.0f;
+
+    private void SetGravityFlipped(bool flipped)
+    {
+        if (_gravityFlipped == flipped) return;
+        _gravityFlipped = flipped;
+        UpDirection = flipped ? Vector3.Down : Vector3.Up;
+    }
+
+    private void ToggleGravityFlip()
+    {
+        // Vanilla Player.Update: gravControl && controlUp && releaseUp flips gravDir, resets
+        // fallStart/jump, and plays SoundID.Item8.
+        SetGravityFlipped(!_gravityFlipped);
+        _fallStartY = GlobalPosition.Y;
+        _canDoubleJump = Equipment.HasAccessory("CloudInABottle");
+        SoundManager.Play("Item_8", -5f, 0.1f);
+    }
+
+    private void ResetGravityFlipIfNeeded()
+    {
+        if (_gravityFlipped)
+            SetGravityFlipped(false);
+    }
+
+    /// <summary>Test/showcase helper: perform the Gravitation buff reverse-gravity toggle.</summary>
+    public bool ToggleGravityFlipForTest()
+    {
+        if (!Buffs.HasBuff("Gravitation")) return false;
+        ToggleGravityFlip();
+        return true;
+    }
 
     public bool IsDead => Health <= 0;
 
@@ -4264,6 +4305,9 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public void PrepareSpawn()
     {
+        SetGravityFlipped(false);
+        OnLiquidSurface = false;
+        SurfaceLiquidType = FluidType.None;
         Enable = false;
         Velocity = Vector3.Zero;
         int surface = BiomeDetector.GetSurfaceHeight(0, 0);
@@ -4689,6 +4733,8 @@ public partial class Player : CharacterBody3D, IDamageable
         float dt = (float)delta;
         var fluid = _main?.FluidSystem?.ProcessPlayerFluid(this, dt) ?? FluidType.None;
         bool inFluid = fluid != FluidType.None;
+        OnLiquidSurface = false;
+        SurfaceLiquidType = FluidType.None;
 
         // While Grappling Hook is pulling the player, Space releases hook; otherwise pull directly
         if (SpecialEquip?.IsGrappling == true)
@@ -4703,9 +4749,40 @@ public partial class Player : CharacterBody3D, IDamageable
         }
 
         Vector3 velocity = Velocity;
-        bool onFloor = IsOnFloor();
         bool shipMount = SpecialEquip?.IsFlyingMount == true;
         bool ufoMount = SpecialEquip?.IsUfoMount == true;
+
+        // Gravitation buff (buff 18): fresh Up key press (reverse_gravity, arrow Up) flips gravity;
+        // buff expiry / mounting resets gravDir to +1 like vanilla gravControl / flag18 handling.
+        if (!Buffs.HasBuff("Gravitation") || ufoMount || shipMount)
+            ResetGravityFlipIfNeeded();
+        else if (!_mainGameUi.BlocksMovement && Input.IsActionJustPressed("reverse_gravity"))
+            ToggleGravityFlip();
+
+        // Water Walking buff (buff 15): stand on the top surface of water/honey/lava (vanilla
+        // Collision.WaterCollision with waterWalk=true) unless holding DOWN (move_back) to enter.
+        bool onLiquidSurface = false;
+        FluidType surfaceFluid = FluidType.None;
+        bool waterWalking = Buffs.HasBuff("WaterWalking") && !_gravityFlipped && !ufoMount && !shipMount;
+        bool holdingDown = !_mainGameUi.BlocksMovement && Input.IsActionPressed("move_back");
+        if (waterWalking && !holdingDown && !inFluid && _main?.FluidSystem != null)
+        {
+            float feetOffset = GetFeetOffsetY();
+            float feetY = GlobalPosition.Y - feetOffset;
+            float nextFeetY = feetY + velocity.Y * dt;
+            if (_main.FluidSystem.TryGetWaterWalkingSurface(GlobalPosition, feetY, nextFeetY, 0.4f,
+                out float surfaceY, out FluidType surfaceType))
+            {
+                onLiquidSurface = true;
+                surfaceFluid = surfaceType;
+                GlobalPosition = new Vector3(GlobalPosition.X, surfaceY + feetOffset, GlobalPosition.Z);
+                if (velocity.Y < 0f) velocity.Y = 0f;
+            }
+        }
+        OnLiquidSurface = onLiquidSurface;
+        SurfaceLiquidType = surfaceFluid;
+        bool onFloor = IsOnFloor() || onLiquidSurface;
+        float gravitySign = GravityDirection;
 
         if (ufoMount)
         {
@@ -4745,10 +4822,10 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         else if (onFloor || inFluid)
         {
-            // Classic Terraria fall damage (> 25 blocks = 12.5m fall distance; water negates fall damage)
-            if (_wasAirborne && !inFluid)
+            // Classic Terraria fall damage (> 25 blocks = 12.5m fall distance; water/liquid surface negates fall damage)
+            if (_wasAirborne && !inFluid && !onLiquidSurface)
             {
-                float fallBlocks = (_fallStartY - GlobalPosition.Y) / Constants.BlockSize;
+                float fallBlocks = (_fallStartY - GlobalPosition.Y) * gravitySign / Constants.BlockSize;
                 if (fallBlocks > 25f)
                 {
                     int fallDmg = Mathf.RoundToInt((fallBlocks - 25f) * 10f);
@@ -4758,7 +4835,9 @@ public partial class Player : CharacterBody3D, IDamageable
             _wasAirborne = false;
             _canDoubleJump = Equipment.HasAccessory("CloudInABottle");
             if (inFluid)
-                velocity += GetGravity() * (fluid == FluidType.Honey ? 0.22f : 0.35f) * dt;
+                velocity += GetGravity() * gravitySign * (fluid == FluidType.Honey ? 0.22f : 0.35f) * dt;
+            else if (onLiquidSurface)
+                velocity.Y = 0f;
         }
         else
         {
@@ -4767,11 +4846,11 @@ public partial class Player : CharacterBody3D, IDamageable
                 _wasAirborne = true;
                 _fallStartY = GlobalPosition.Y;
             }
-            else if (GlobalPosition.Y > _fallStartY)
+            else if ((GlobalPosition.Y - _fallStartY) * gravitySign > 0f)
             {
                 _fallStartY = GlobalPosition.Y;
             }
-            velocity += GetGravity() * dt;
+            velocity += GetGravity() * gravitySign * dt;
         }
 
         // Handle Jump, Swimming & Cloud in a Bottle Double-Jump
@@ -4779,17 +4858,17 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             if (inFluid)
             {
-                velocity.Y = JumpVelocity * (fluid == FluidType.Honey ? HoneyJumpSpeedMultiplier : WaterJumpSpeedMultiplier);
+                velocity.Y = JumpVelocity * (fluid == FluidType.Honey ? HoneyJumpSpeedMultiplier : WaterJumpSpeedMultiplier) * gravitySign;
             }
             else if (onFloor)
             {
                 float mountMult = SpecialEquip?.IsMounted == true ? 1.55f : 1.0f;
-                velocity.Y = JumpVelocity * mountMult;
+                velocity.Y = JumpVelocity * mountMult * gravitySign;
             }
             else if (_canDoubleJump && Equipment.HasAccessory("CloudInABottle"))
             {
                 _canDoubleJump = false;
-                velocity.Y = JumpVelocity * 0.92f;
+                velocity.Y = JumpVelocity * 0.92f * gravitySign;
                 _fallStartY = GlobalPosition.Y; // Cloud jump resets fall distance!
                 SoundManager.PlayDoubleJump();
             }
@@ -4818,10 +4897,10 @@ public partial class Player : CharacterBody3D, IDamageable
             velocity.Z = Mathf.MoveToward(Velocity.Z, 0, speed);
         }
 
-        if (Buffs.HasBuff("Featherfall") && !onFloor && !inFluid && !ufoMount && !shipMount && velocity.Y < 0f)
+        if (Buffs.HasBuff("Featherfall") && !onFloor && !inFluid && !ufoMount && !shipMount && velocity.Y * gravitySign < 0f)
         {
             float cap = FeatherfallVelocityCap(Input.IsActionPressed("jump"));
-            if (velocity.Y < cap) velocity.Y = cap;
+            if (velocity.Y * gravitySign < cap) velocity.Y = cap * gravitySign;
             _fallStartY = GlobalPosition.Y; // slowFall resets fall start every tick (no fall damage).
         }
 

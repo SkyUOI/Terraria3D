@@ -781,9 +781,9 @@ public partial class PlacedHouseItem : Node3D
 
     public void SetLight(bool on)
     {
-        if (_glow == null) return;
+        if (_glow == null && _onMesh == null) return;
         LightOff = !on;
-        _glow.Visible = on;
+        if (_glow != null) _glow.Visible = on;
         if (_fixture != null && _onMesh != null)
             _fixture.Mesh = on ? _onMesh : _onMesh.GetMeta("off_mesh").As<ArrayMesh>();
     }
@@ -871,6 +871,8 @@ public partial class PlacedHouseItem : Node3D
                 _fixture = visual;
                 _onMesh = mesh;
                 _tiles = mesh.GetMeta("tile_size").AsVector2I();
+                if (mesh.HasMeta("water_fountain"))
+                    AddToGroup("switchable_furniture");
                 if (Hanging)
                     visual.Position = Vector3.Up * (Constants.BlockSize - mesh.GetAabb().End.Y * visual.Scale.Y);
             }

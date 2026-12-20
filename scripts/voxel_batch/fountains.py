@@ -1,12 +1,16 @@
 """Sculpt all 10 vanilla Water Fountains (Tile 207), both active and off poses."""
 
+import csv
 import json
 import math
+import shutil
+import subprocess
 import sys
+from pathlib import Path
 
 import lights
 from furniture_sets import INDEX, export_items
-from mechanical import ROOT, audit, export_models
+from mechanical import IMG, ROOT, audit, export_models
 from PIL import Image
 from statues import join_diagonals
 from topology import bridge
@@ -145,7 +149,74 @@ def build(pose):
     return len(rows) - len(picks)
 
 
+def pack(install=False):
+    expected = {str(k): n for k, n, _, _ in candidates()}
+    for pose in ("on", "off"):
+        with (OUT / pose / "checks.csv").open() as f:
+            verified = {
+                row["id"]: row["name"]
+                for row in csv.DictReader(f)
+                if row["status"] == "visual_review"
+            }
+        if verified != expected:
+            raise ValueError(f"fountains/{pose} is incomplete")
+    info = {}
+    out = OUT / "on"
+    (out / "off").mkdir(exist_ok=True)
+    for k, name, _, _ in candidates():
+        info[k] = [name, 2, 4]
+        shutil.copy(IMG / f"Item_{k}.png", out / f"icon_{k}.png")
+        shutil.copy(OUT / "off" / f"{k}.glb", out / "off" / f"{k}.glb")
+    (out / "info.json").write_text(json.dumps(info))
+    (out / "pack_fountains.gd").write_text("""extends SceneTree
+func _read_mesh(path: String) -> ArrayMesh:
+\tvar doc := GLTFDocument.new()
+\tvar state := GLTFState.new()
+\tif doc.append_from_file(path, state) != OK: return null
+\tvar scene := doc.generate_scene(state)
+\tvar mesh: ArrayMesh = scene.get_child(0).mesh
+\tfor i in mesh.get_surface_count():
+\t\tvar mat = mesh.surface_get_material(i)
+\t\tmat.vertex_color_use_as_albedo = true
+\t\tmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+\tscene.free()
+\treturn mesh
+
+func _initialize():
+\tvar info = JSON.parse_string(FileAccess.get_file_as_string("res://info.json"))
+\tDirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://packed"))
+\tfor k in info:
+\t\tvar data = info[k]
+\t\tvar mesh := _read_mesh("res://%s.glb" % k)
+\t\tvar off := _read_mesh("res://off/%s.glb" % k)
+\t\tvar icon := Image.load_from_file("res://icon_%s.png" % k)
+\t\tif mesh == null or off == null or icon == null:
+\t\t\tpush_error(k); quit(1); return
+\t\tmesh.resource_name = data[0]
+\t\toff.resource_name = data[0] + "Off"
+\t\tmesh.set_meta("inventory_icon", ImageTexture.create_from_image(icon))
+\t\tmesh.set_meta("off_mesh", off)
+\t\tmesh.set_meta("tile_size", Vector2i(int(data[1]), int(data[2])))
+\t\tmesh.set_meta("water_fountain", true)
+\t\tif ResourceSaver.save(mesh, "res://packed/%s.res" % data[0], ResourceSaver.FLAG_COMPRESS) != OK:
+\t\t\tquit(1); return
+\tprint("Packed ", info.size(), " water fountains")
+\tquit()
+""")
+    subprocess.run(
+        ["godot", "--headless", "--path", out, "--script", "pack_fountains.gd"],
+        check=True,
+        timeout=90,
+    )
+    if install:
+        for n in expected.values():
+            shutil.copy(out / "packed" / f"{n}.res", ROOT / "src/furniture/placed")
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] in ("pack", "install"):
+        pack(sys.argv[1] == "install")
+        raise SystemExit
     errors = sum(build(pose) for pose in (sys.argv[1:] or ("on", "off")))
     if errors:
         raise SystemExit(f"Unresolved: {errors}")

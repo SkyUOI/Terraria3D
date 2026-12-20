@@ -66,8 +66,9 @@ func test_placed_models() -> void:
 			assert_object(model.mesh).is_same(closed)
 		if model.mesh.has_meta("off_mesh"):
 			var original = model.mesh
-			assert_int(original.get_surface_count()).is_equal(2)
-			assert_bool(original.surface_get_material(0).emission_enabled or original.surface_get_material(1).emission_enabled).is_true()
+			if not original.has_meta("water_fountain"):
+				assert_int(original.get_surface_count()).is_equal(2)
+				assert_bool(original.surface_get_material(0).emission_enabled or original.surface_get_material(1).emission_enabled).is_true()
 			node.ToggleLight()
 			assert_bool(node.LightOff).is_true()
 			assert_object(model.mesh).is_same(original.get_meta("off_mesh"))
@@ -92,5 +93,5 @@ func test_placed_models() -> void:
 			assert_bool(player.HasNearbyStation("WorkBench")).is_false()
 		count += 1
 	assert_int(count).is_greater_equal(1240)
-	assert_int(floors).is_equal(685)
+	assert_int(floors).is_equal(695)
 	await Helper.dispose_world(self,world)

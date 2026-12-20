@@ -99,7 +99,7 @@ public partial class RemotePlayerAvatar : Node3D
         eq.VanityArmor[1] = MakeStack(parts[4]);
         eq.VanityArmor[2] = MakeStack(parts[5]);
 
-        int.TryParse(parts[6], out int hairStyle);
+        int hairStyle = int.TryParse(parts[6], out int parsedHairStyle) ? parsedHairStyle : 1;
         static Color ParseColor(string hex, Color fallback)
         {
             if (string.IsNullOrWhiteSpace(hex)) return fallback;
@@ -107,7 +107,7 @@ public partial class RemotePlayerAvatar : Node3D
             catch { return fallback; }
         }
         _style = new CharacterStyle(
-            HairStyle: Mathf.Clamp(hairStyle <= 0 ? 1 : hairStyle, 1, 162),
+            HairStyle: Mathf.Clamp(hairStyle, 1, 228),
             HairColor: ParseColor(parts[7], PlayerAppearance.DefaultHair),
             EyeColor: ParseColor(parts[8], PlayerAppearance.DefaultEyePupil),
             SkinColor: ParseColor(parts[9], PlayerAppearance.DefaultSkin),

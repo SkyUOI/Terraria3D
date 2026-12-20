@@ -50,8 +50,8 @@ public partial class MainGameUi
     public string ShopItemAt(int index) => index >= 0 && index < _shopStock.Length ? _shopStock[index] ?? string.Empty : string.Empty;
     public string TalkingToNpcId => _talkingTo?.TypeId ?? string.Empty;
     public string TalkingToName => _talkingTo?.GivenName ?? string.Empty;
-    public bool BlocksWorldInput => PlayerInventoryOpen || IsTalking || PylonMenuOpen || ReforgeOpen || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
-    public bool BlocksMovement => _dialog?.Visible == true || PylonMenuOpen || ReforgeOpen || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
+    public bool BlocksWorldInput => PlayerInventoryOpen || IsTalking || HairWindowOpen || PylonMenuOpen || ReforgeOpen || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
+    public bool BlocksMovement => _dialog?.Visible == true || HairWindowOpen || PylonMenuOpen || ReforgeOpen || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
     private bool HasStoragePanel => _openChest != null || ShopOpen || ReforgeOpen;
 
     private void BuildTownUi()
@@ -93,6 +93,7 @@ public partial class MainGameUi
         _dialog.AddChild(_dialogActions);
         BuildShop();
         BuildReforgeUi();
+        BuildHairWindowUi();
     }
 
     private Vector2 PointerPosition() => Input.MouseMode == Input.MouseModeEnum.Captured
@@ -162,6 +163,11 @@ public partial class MainGameUi
                     DialogAction("StrangePlants", Ui(107), ExchangeRarePlant);
                 Say(Tr("Main.Terraria3D.Town.DyeTraderGreeting"));
                 break;
+            case "Stylist":
+                DialogAction("Shop", Ui(28), OpenShop);
+                DialogAction("HairStyle", Tr("Main.GameUI.HairStyle"), OpenHairWindow);
+                Say(Tr("Main.Terraria3D.Town.StylistGreeting"));
+                break;
             case "ArmsDealer":
             case "Dryad":
             case "Demolitionist":
@@ -175,7 +181,6 @@ public partial class MainGameUi
             case "PartyGirl":
             case "WitchDoctor":
             case "Pirate":
-            case "Stylist":
             case "Truffle":
             case "Princess":
             case "SantaClaus":
@@ -284,6 +289,8 @@ public partial class MainGameUi
 
     private void EndConversation()
     {
+        if (_hairWindowRoot?.Visible == true) RestoreHairPreview();
+        if (_hairWindowRoot != null) _hairWindowRoot.Visible = false;
         if (GodotObject.IsInstanceValid(_talkingTo)) _talkingTo!.Talking = false;
         _talkingTo = null;
         _shop.Visible = false;

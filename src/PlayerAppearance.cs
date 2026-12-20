@@ -104,7 +104,7 @@ public static class PlayerAppearance
         Color undershirtCol = style?.UndershirtColor ?? DefaultUndershirt;
         Color pantsCol = style?.PantsColor ?? DefaultPants;
         Color shoesCol = style?.ShoesColor ?? DefaultShoes;
-        int hairId = System.Math.Clamp(style?.HairStyle ?? 1, 1, 162);
+        int hairId = System.Math.Clamp(style?.HairStyle ?? 1, 1, 228);
 
         const int w = 40, h = 56;
         var canvas = Image.CreateEmpty(w, h, false, Image.Format.Rgba8);

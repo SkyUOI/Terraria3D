@@ -40,9 +40,11 @@ public partial class PlacedHouseItem
             "LihzahrdFurnace" or "LesionStation") return new(3, 3);
         if (id.EndsWith("Sink", System.StringComparison.Ordinal) ||
             id == "SpiderSinkSpiderSinkDoesWhateverASpiderSinkDoes" ||
+            id.EndsWith("Jar", System.StringComparison.Ordinal) ||
             id is "Tombstone" or "GraveMarker" or "CrossGraveMarker" or "Headstone" or "Gravestone" or "Obelisk" or
                 "RichGravestone1" or "RichGravestone2" or "RichGravestone3" or "RichGravestone4" or "RichGravestone5" or
-                "Keg" or "CookingPot" or "Cauldron" or "CrystalBall" or "TeaKettle" or "AmmoBox" or "SliceOfCake")
+                "Keg" or "CookingPot" or "Cauldron" or "CrystalBall" or "TeaKettle" or "AmmoBox" or "SliceOfCake" or
+                "FishBowl" or "GoldGoldfishBowl" or "PupfishBowl" or "GoldButterflyCage")
             return new(2, 2);
         if (id.EndsWith("Bookcase", System.StringComparison.OrdinalIgnoreCase)) return new(3, 4);
         if (id.EndsWith("Bed", System.StringComparison.Ordinal) || id.EndsWith("Bathtub", System.StringComparison.Ordinal))
@@ -50,7 +52,12 @@ public partial class PlacedHouseItem
         if (IsBench(id) || id.EndsWith("Table", System.StringComparison.Ordinal) ||
             id.EndsWith("Piano", System.StringComparison.Ordinal) || id == "Bar" ||
             id.EndsWith("Campfire", System.StringComparison.Ordinal) ||
-            id is "Loom" or "TinkerersWorkshop" or "BlendOMatic" or "MeatGrinder" or "Hellforge" or "SharpeningStation")
+            id is "Loom" or "TinkerersWorkshop" or "BlendOMatic" or "MeatGrinder" or "Hellforge" or "SharpeningStation" or
+                "SnailCage" or "GlowingSnailCage" or "FrogCage" or "MouseCage" or "WormCage" or "GrasshopperCage" or
+                "GoldFrogCage" or "GoldGrasshopperCage" or "GoldMouseCage" or "GoldWormCage" or
+                "CageEnchantedNightcrawler" or "CageBuggy" or "CageGrubby" or "CageSluggy" or "MaggotCage" or
+                "RatCage" or "LadybugCage" or "GoldLadybugCage" or "WaterStriderCage" or "GoldWaterStriderCage" or
+                "MagmaSnailCage" or "TruffleWormCage" or "StinkbugCage")
             return new(3, 2);
         return Vector2I.Zero;
     }

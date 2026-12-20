@@ -93,6 +93,6 @@ func test_placed_models() -> void:
 		if id.to_lower().ends_with("workbench"):
 			assert_bool(player.HasNearbyStation("WorkBench")).is_false()
 		count += 1
-	assert_int(count).is_greater_equal(1240)
-	assert_int(floors).is_equal(875)
+	assert_int(count).is_greater_equal(1290)
+	assert_int(floors).is_equal(925)
 	await Helper.dispose_world(self,world)

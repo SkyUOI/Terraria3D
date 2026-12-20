@@ -961,6 +961,8 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         var box = TargetCrate(distance);
         var storage = TargetStorage(from, end);
+        var floor = PlacedHouseItem.TargetFloorModel(_main, from, end, best);
+        if (floor != null) best = from.DistanceSquaredTo(floor.ModelBounds.GetCenter());
         if (TargetDoor(from, end) is { } door)
         {
             float d = from.DistanceSquaredTo(door.DoorBounds.GetCenter());
@@ -980,6 +982,10 @@ public partial class Player : CharacterBody3D, IDamageable
         if (box != null && from.DistanceSquaredTo(box.CrateBounds.GetCenter()) < best)
         {
             if (!box.TakeCrate(_main)) return false;
+        }
+        else if (floor != null)
+        {
+            if (!floor.TakeFloorModel(_main)) return false;
         }
         else if (closest == null || !closest.TakeBanner(_main)) return false;
         SoundManager.Play("Dig_1", -5f);
@@ -1050,6 +1056,8 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_main?.Terrain == null || _main.MiningSystem == null) return false;
         if (PlacedHouseItem.DoorAt(_main, voxelPos) is { } door)
             return MiningSystem.GetPickaxePower(toolId) > 0 && door.TakeDoor(_main);
+        if (PlacedHouseItem.FloorAt(_main, voxelPos) is { } floor)
+            return MiningSystem.GetPickaxePower(toolId) > 0 && floor.TakeFloorModel(_main);
         if (PlacedChest.At(_main, voxelPos) is { } chest)
             return MiningSystem.GetPickaxePower(toolId) > 0 && chest.TryRemove(_main);
         if (PlacedChest.At(_main, voxelPos + Vector3I.Up) != null) return false;
@@ -1138,6 +1146,7 @@ public partial class Player : CharacterBody3D, IDamageable
         tool.SetVoxel(voxelPos, (ulong)nextModel);
         PlacedHouseItem.SupportChanged(_main, voxelPos, nextModel);
         PlacedHouseItem.CrateSupportChanged(_main, voxelPos);
+        PlacedHouseItem.FloorSupportChanged(_main, voxelPos);
         _main.Persistence?.RecordVoxelEdit(voxelPos, nextModel);
         _main.Network?.NotifyLocalVoxelEdit(voxelPos, nextModel);
         SoundManager.PlayDig(blockId);
@@ -1150,6 +1159,7 @@ public partial class Player : CharacterBody3D, IDamageable
         tool.SetVoxel(cell, 0);
         PlacedHouseItem.SupportChanged(_main, cell, 0);
         PlacedHouseItem.CrateSupportChanged(_main, cell);
+        PlacedHouseItem.FloorSupportChanged(_main, cell);
         _main.Walls.RemoveBacking(cell);
         _main.Persistence?.RecordVoxelEdit(cell, 0);
         _main.Network?.NotifyLocalVoxelEdit(cell, 0);
@@ -1225,6 +1235,7 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         if (_main?.Terrain == null) return false;
         if (PlacedHouseItem.DoorAt(_main, voxelPos) is { } door) return !isAxe && door.TakeDoor(_main);
+        if (PlacedHouseItem.FloorAt(_main, voxelPos) is { } floor) return !isAxe && floor.TakeFloorModel(_main);
         if (PlacedChest.At(_main, voxelPos) is { } chest) return !isAxe && chest.TryRemove(_main);
         if (PlacedChest.At(_main, voxelPos + Vector3I.Up) != null) return false;
         if (!isAxe && PlacedHouseItem.CrateAt(_main, voxelPos) is { } crate) return crate.TakeCrate(_main);
@@ -1422,6 +1433,7 @@ public partial class Player : CharacterBody3D, IDamageable
         tool.SetVoxel(voxel, (ulong)model);
         PlacedHouseItem.SupportChanged(_main, voxel, model);
         PlacedHouseItem.CrateSupportChanged(_main, voxel);
+        PlacedHouseItem.FloorSupportChanged(_main, voxel);
         _main.Persistence.RecordVoxelEdit(voxel, model);
         _main.Network?.NotifyLocalVoxelEdit(voxel, model);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
@@ -1463,6 +1475,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (selected == null || selected.IsEmpty || string.IsNullOrEmpty(selected.ItemId)) return false;
 
         if (selected.ItemId != "Wire" && PlacedHouseItem.DoorAt(_main, voxelPos) != null) return false;
+        if (selected.ItemId != "Wire" && PlacedHouseItem.FloorAt(_main, voxelPos) != null) return false;
         if (selected.ItemId != "Wire" && PlacedChest.At(_main, voxelPos) != null) return false;
         if (selected.ItemId != "Wire" && PlacedHouseItem.CrateAt(_main, voxelPos) != null) return false;
         if (selected.ItemId != "Wire" && PlacedHouseItem.BannerAt(_main, voxelPos) != null) return false;
@@ -1660,6 +1673,13 @@ public partial class Player : CharacterBody3D, IDamageable
             using var fTool = _main.Terrain.GetVoxelTool();
             if (fTool == null || fTool.GetVoxel(voxelPos) != 0) return false;
             Vector3 worldPos = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0.0f, 0.5f));
+            var cells = PlacedHouseItem.FloorSize(selected.ItemId);
+            if (cells != Vector2I.Zero)
+            {
+                if (!PlacedHouseItem.FloorFits(_main, voxelPos, cells)) return false;
+                if (cells.X % 2 == 0) worldPos.X += Constants.BlockSize / 2;
+                SoundManager.Play("Dig_1", -5f);
+            }
             if (PlacedHouseItem.IsPanel(selected.ItemId) && !PlacedHouseItem.CanPlaceDoor(_main, voxelPos)) return false;
             if (PlacedHouseItem.IsFishingCrate(selected.ItemId))
             {

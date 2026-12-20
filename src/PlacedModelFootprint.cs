@@ -1,0 +1,106 @@
+using Godot;
+
+namespace Terraria3D;
+
+public partial class PlacedHouseItem
+{
+    private const string FloorModels = "floor_models";
+
+    // TileObjectData.Style3x2 uses the middle bottom tile. Keep the old anchor
+    // in FurnitureDto. The front occupies XY and the footprint is one tile deep.
+    internal static Vector2I FloorSize(string id) =>
+        id.EndsWith("Piano", System.StringComparison.Ordinal) && HasModel(id) ? new(3, 2) : Vector2I.Zero;
+
+    public Vector2I ModelCells { get; private set; }
+    internal Aabb ModelBounds => new(GlobalPosition - new Vector3(ModelCells.X, 0, 1) * (Constants.BlockSize / 2),
+        new Vector3(ModelCells.X, ModelCells.Y, 1) * Constants.BlockSize);
+
+    private static bool Inside(Vector3I delta, Vector2I size) =>
+        delta.Z == 0 && (uint)(delta.X + (size.X - 1) / 2) < size.X && (uint)delta.Y < size.Y;
+
+    internal static PlacedHouseItem? FloorAt(Main main, Vector3I cell)
+    {
+        foreach (var node in main.GetTree().GetNodesInGroup(FloorModels))
+            if (node is PlacedHouseItem item && !item.IsQueuedForDeletion() && item.GetParent() == main &&
+                Inside(cell - item.VoxelPos, item.ModelCells)) return item;
+        return null;
+    }
+
+    internal static bool FloorFits(Main main, Vector3I origin, Vector2I size)
+    {
+        for (int x = 0; x < size.X; x++)
+        {
+            var bottom = origin + Vector3I.Right * (x - (size.X - 1) / 2);
+            if (!SupportsBanner(main.GetVoxelModel(bottom + Vector3I.Down))) return false;
+            for (int y = 0; y < size.Y; y++)
+            {
+                var cell = bottom + Vector3I.Up * y;
+                if (main.GetVoxelModel(cell) != 0 || PlacedChest.At(main, cell) != null ||
+                    CrateAt(main, cell) != null || DoorAt(main, cell) != null || BannerAt(main, cell) != null ||
+                    main.Walls.MountedAt(cell) != null || FloorAt(main, cell) != null) return false;
+            }
+        }
+        foreach (string group in new[] { "placed_furniture", "placed_station", "placed_chest" })
+            foreach (var node in main.GetTree().GetNodesInGroup(group))
+            {
+                if (node.GetParent() != main || node.IsQueuedForDeletion()) continue;
+                Vector3I? anchor = node switch
+                {
+                    PlacedHouseItem item => item.VoxelPos,
+                    PlacedStation station => station.VoxelPos,
+                    PlacedChest chest => chest.VoxelPos,
+                    _ => null,
+                };
+                if (anchor is { } pos && Inside(pos - origin, size)) return false;
+            }
+        return true;
+    }
+
+    private void SetupFloorModel(Vector2I size)
+    {
+        ModelCells = size;
+        AddToGroup(FloorModels);
+        // Main.tileSolidTop[87]. Use the same thin collision deck as crates.
+        if (!IsTableSurfaceFurniture(FurnitureId)) return;
+        float thickness = Constants.BlockSize / 8;
+        var top = new StaticBody3D
+        {
+            Name = "ModelTop",
+            Position = Vector3.Up * (size.Y * Constants.BlockSize - thickness / 2),
+        };
+        top.AddChild(new CollisionShape3D
+        {
+            Shape = new BoxShape3D { Size = new Vector3(size.X * Constants.BlockSize, thickness, Constants.BlockSize) },
+        });
+        AddChild(top);
+    }
+
+    internal bool TakeFloorModel(Main main)
+    {
+        if (IsQueuedForDeletion() || main.SpawnManager.SpawnDroppedItem(FurnitureId, 1, ModelBounds.GetCenter()) == null)
+            return false;
+        QueueFree();
+        return true;
+    }
+
+    internal static void FloorSupportChanged(Main main, Vector3I cell)
+    {
+        if (FloorAt(main, cell + Vector3I.Up) is { } item && item.VoxelPos.Y == cell.Y + 1 &&
+            !SupportsBanner(main.GetVoxelModel(cell))) item.TakeFloorModel(main);
+    }
+
+    internal static PlacedHouseItem? TargetFloorModel(Main main, Vector3 from, Vector3 end, float best)
+    {
+        PlacedHouseItem? nearest = null;
+        foreach (var node in main.GetTree().GetNodesInGroup(FloorModels))
+        {
+            if (node is not PlacedHouseItem item || item.IsQueuedForDeletion() || item.GetParent() != main ||
+                !item.ModelBounds.IntersectsSegment(from, end)) continue;
+            float distance = from.DistanceSquaredTo(item.ModelBounds.GetCenter());
+            if (distance >= best) continue;
+            nearest = item;
+            best = distance;
+        }
+        return nearest;
+    }
+}

@@ -58,9 +58,9 @@ func test_golden_furniture_placement_golden_chest_and_door() -> void:
 	var placed := {}
 	var index := 0
 	for item_id in GOLDEN_FURNITURE_ICONS.keys():
-		var cell := _find_air(world, base, Vector3i(4 + (index % 5) * 2, 4, 4 + (index / 5) * 2))
+		var cell := _find_air(world, base, Vector3i(4 + (index % 5) * 4, 4, 4 + (index / 5) * 2))
 		assert_bool(cell.x < 9000).override_failure_message("No air cell for " + str(item_id)).is_true()
-		if item_id == "GoldenDresser":
+		if item_id in ["GoldenDresser","GoldenPiano"]:
 			for x in range(-1, 2):
 				world.Terrain.get_voxel_tool().set_voxel(cell + Vector3i(x,-1,0), world.GetBlockModel("Stone"))
 		if item_id == "GoldenDoor":

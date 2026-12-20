@@ -379,28 +379,8 @@ public partial class PlacedChest : Node3D
         return null;
     }
 
-    internal static bool CanPlaceDresser(Main main, Vector3I origin)
-    {
-        for (int x = -1; x <= 1; x++)
-        {
-            var bottom = origin + Vector3I.Right * x;
-            if (!PlacedHouseItem.SupportsBanner(main.GetVoxelModel(bottom + Vector3I.Down))) return false;
-            for (int y = 0; y < 2; y++)
-            {
-                var cell = bottom + Vector3I.Up * y;
-                if (main.GetVoxelModel(cell) != 0 || At(main, cell) != null ||
-                    PlacedHouseItem.CrateAt(main, cell) != null || PlacedHouseItem.DoorAt(main, cell) != null ||
-                    PlacedHouseItem.BannerAt(main, cell) != null || main.Walls.MountedAt(cell) != null) return false;
-            }
-        }
-        foreach (var node in main.GetTree().GetNodesInGroup("placed_furniture"))
-        {
-            if (node is not PlacedHouseItem item || item.GetParent() != main || item.IsQueuedForDeletion()) continue;
-            var offset = item.VoxelPos - origin;
-            if (offset.Z == 0 && Math.Abs(offset.X) <= 1 && (uint)offset.Y < 2) return false;
-        }
-        return true;
-    }
+    internal static bool CanPlaceDresser(Main main, Vector3I origin) =>
+        PlacedHouseItem.FloorFits(main, origin, new Vector2I(3, 2));
 
     internal static bool CanPlace(Main main, Vector3I origin, bool storage)
     {
@@ -860,6 +840,12 @@ public partial class PlacedHouseItem : Node3D
             }
             AddChild(visual);
             if (PlacedChest.IsDresserItem(FurnitureId)) return;
+            var cells = FloorSize(FurnitureId);
+            if (cells != Vector2I.Zero)
+            {
+                SetupFloorModel(cells);
+                return;
+            }
             if (mesh.HasMeta("hanging_banner")) HangBanner(visual);
             if (mesh.HasMeta("fishing_crate")) SetupCrate(visual);
             if (world.StatueMechanisms.IsWired(FurnitureId))

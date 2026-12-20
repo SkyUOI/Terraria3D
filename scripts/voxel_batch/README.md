@@ -232,4 +232,4 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 
 运行 `python scripts/voxel_batch/pianos.py`。从 WorldGen.GetItemDrop_Pianos 读取 87 号方块的玻璃钢琴（样式 8）及样式 21–64。立式、单柱式、展翼式、矮柜式分别处理琴身、键盘、谱架和踏板，侧背进深为推演。玻璃高光用四分之一像素厚的连接面固定。与已接入的 20 款合计覆盖 65 种样式。
 
-在 `.godot/pianos-study/review.html` 搜索物品编号、按类型筛选、切换四个视角对照原图。模型和检查结果为同目录的 `models.zip`、`checks.csv`。本批 45 款仅供静态预览。执行 `.venv/bin/python -m tools.tracker.cli sync` 同步管理系统。
+在 `.godot/pianos-study/review.html` 搜索物品编号、按类型筛选、切换四个视角对照原图。模型和检查结果为同目录的 `models.zip`、`checks.csv`。执行 `python scripts/voxel_batch/pack_drops.py pianos` 打包 45 款。全部 65 款按 87 号方块校验 3×2 占位（深一格、正面固定），可站立、回收、存档。云钢琴保留底部两行透明像素。原版无弹奏操作，放置、拆除使用现有音效。执行 `.venv/bin/python -m tools.tracker.cli sync` 同步管理系统。

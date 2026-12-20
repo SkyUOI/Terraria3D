@@ -52,7 +52,7 @@ public partial class PlacedHouseItem
         for (int y = 0; y < 3; y++)
         {
             var cell = bottom + Vector3I.Up * y;
-            if (main.GetVoxelModel(cell) != 0 || DoorAt(main, cell) != null ||
+            if (main.GetVoxelModel(cell) != 0 || FloorAt(main, cell) != null || DoorAt(main, cell) != null ||
                 CrateAt(main, cell) != null || BannerAt(main, cell) != null ||
                 PlacedChest.At(main, cell) != null || main.Walls.MountedAt(cell) != null) return false;
         }

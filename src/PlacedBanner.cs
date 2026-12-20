@@ -26,7 +26,7 @@ public partial class PlacedHouseItem
         for (int i = 0; i < 3; i++)
         {
             var cell = top + Vector3I.Down * i;
-            if (main.GetVoxelModel(cell) != 0 || main.Walls.MountedAt(cell) != null) return false;
+            if (main.GetVoxelModel(cell) != 0 || FloorAt(main, cell) != null || main.Walls.MountedAt(cell) != null) return false;
         }
         foreach (var group in new[] { "placed_furniture", "placed_station", "placed_chest" })
             foreach (var obj in main.GetTree().GetNodesInGroup(group))

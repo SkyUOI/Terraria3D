@@ -12,6 +12,8 @@ func test_placed_models() -> void:
 		if not file.ends_with(".res"):
 			continue
 		var id := file.get_basename()
+		if id.ends_with("Piano"):
+			continue # Covered by test_model_footprints.
 		if id.ends_with("Dresser"):
 			continue # Covered by test_dressers.
 		if id.ends_with("Door"):
@@ -76,5 +78,5 @@ func test_placed_models() -> void:
 		if id.to_lower().ends_with("workbench"):
 			assert_bool(player.HasNearbyStation("WorkBench")).is_false()
 		count += 1
-	assert_int(count).is_equal(548)
+	assert_int(count).is_equal(528)
 	await Helper.dispose_world(self,world)

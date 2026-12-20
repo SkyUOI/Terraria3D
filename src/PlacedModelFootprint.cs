@@ -13,7 +13,7 @@ public partial class PlacedHouseItem
     {
         if (!HasModel(id)) return Vector2I.Zero;
         if (IsSideSeat(id) || id.StartsWith("GolfCupFlag", System.StringComparison.Ordinal)) return new(1, 2);
-        if (IsWorkbench(id) || id is "Bowl" or "DynastyBowl" or "FancyDishes" or "GlassBowl") return new(2, 1);
+        if (IsWorkbench(id) || id is "Bowl" or "DynastyBowl" or "FancyDishes" or "GlassBowl" or "LeadAnvil") return new(2, 1);
         if (id.EndsWith("PlanterBox", System.StringComparison.Ordinal) ||
             id.EndsWith("PressurePlate", System.StringComparison.Ordinal) ||
             id.EndsWith("Trap", System.StringComparison.Ordinal) ||
@@ -31,17 +31,25 @@ public partial class PlacedHouseItem
             "PottedForestBamboo" or "PottedJungleBamboo" or "PottedHallowBamboo" or
             "PottedLavaPlantPalm" or "PottedLavaPlantBush") return new(3, 6);
         if (id.EndsWith("Fountain", System.StringComparison.Ordinal)) return new(2, 4);
+        if (id is "Sawmill" or "ImbuingStation" or "DyeVat" or "HeavyWorkBench" or "AlchemyTable" or
+            "BewitchingTable" or "Autohammer" or "Extractinator" or "ChlorophyteExtractinator" or
+            "BoneWelder" or "GlassKiln" or "HoneyDispenser" or "IceMachine" or "LivingLoom" or
+            "SkyMill" or "Solidifier" or "SteampunkBoiler" or "FleshCloningVaat" or
+            "LihzahrdFurnace" or "LesionStation") return new(3, 3);
         if (id.EndsWith("Sink", System.StringComparison.Ordinal) ||
             id == "SpiderSinkSpiderSinkDoesWhateverASpiderSinkDoes" ||
             id is "Tombstone" or "GraveMarker" or "CrossGraveMarker" or "Headstone" or "Gravestone" or "Obelisk" or
-                "RichGravestone1" or "RichGravestone2" or "RichGravestone3" or "RichGravestone4" or "RichGravestone5")
+                "RichGravestone1" or "RichGravestone2" or "RichGravestone3" or "RichGravestone4" or "RichGravestone5" or
+                "Keg" or "CookingPot" or "Cauldron" or "CrystalBall" or "TeaKettle" or "AmmoBox" or "SliceOfCake")
             return new(2, 2);
         if (id.EndsWith("Bookcase", System.StringComparison.OrdinalIgnoreCase)) return new(3, 4);
         if (id.EndsWith("Bed", System.StringComparison.Ordinal) || id.EndsWith("Bathtub", System.StringComparison.Ordinal))
             return new(4, 2);
         if (IsBench(id) || id.EndsWith("Table", System.StringComparison.Ordinal) ||
             id.EndsWith("Piano", System.StringComparison.Ordinal) || id == "Bar" ||
-            id.EndsWith("Campfire", System.StringComparison.Ordinal)) return new(3, 2);
+            id.EndsWith("Campfire", System.StringComparison.Ordinal) ||
+            id is "Loom" or "TinkerersWorkshop" or "BlendOMatic" or "MeatGrinder" or "Hellforge" or "SharpeningStation")
+            return new(3, 2);
         return Vector2I.Zero;
     }
 

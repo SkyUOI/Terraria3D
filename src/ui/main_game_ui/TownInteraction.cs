@@ -51,6 +51,15 @@ public partial class MainGameUi
     public string TalkingToNpcId => _talkingTo?.TypeId ?? string.Empty;
     public string TalkingToName => _talkingTo?.GivenName ?? string.Empty;
     public int NurseHealCostForTest => _talkingTo?.TypeId == "Nurse" ? NurseHealSystem.GetNurseHealCost(Player, _talkingTo) : 0;
+    public void SetDryadWorldPurityOverrideForTest(int hallowPercent, int corruptPercent, int crimsonPercent) =>
+        DryadWorldPuritySystem.SetOverrideForTest(Player?.MainScene, hallowPercent, corruptPercent, crimsonPercent);
+    public void ClearDryadWorldPurityOverrideForTest() =>
+        DryadWorldPuritySystem.ClearOverrideForTest(Player?.MainScene);
+    public string GetDryadWorldStatusDialogForTest()
+    {
+        if (Player?.MainScene is not { } main) return string.Empty;
+        return DryadWorldPuritySystem.GetWorldStatusDialog(main, out _);
+    }
     public bool BlocksWorldInput => PlayerInventoryOpen || IsTalking || HairWindowOpen || PylonMenuOpen || ReforgeOpen || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
     public bool BlocksMovement => _dialog?.Visible == true || HairWindowOpen || PylonMenuOpen || ReforgeOpen || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
     private bool HasStoragePanel => _openChest != null || ShopOpen || ReforgeOpen;
@@ -179,13 +188,13 @@ public partial class MainGameUi
                     DialogAction("Purify", DryadStardewSystem.ActionLabel, PurifyWithJojaCola);
                     Say(DryadStardewSystem.HoldingColaLine);
                 }
-                else if (DryadStardewSystem.HasCola(Player))
-                {
-                    Say(DryadStardewSystem.CarryingColaLine);
-                }
                 else
                 {
-                    Say(Tr("Main.Terraria3D.Town.DryadGreeting"));
+                    // Vanilla NPCInteractions.DryadPurification: Lang.inter[49] Status action.
+                    DialogAction("Status", Ui(49), ShowDryadWorldStatus);
+                    Say(DryadStardewSystem.HasCola(Player)
+                        ? DryadStardewSystem.CarryingColaLine
+                        : Tr("Main.Terraria3D.Town.DryadGreeting"));
                 }
                 break;
             case "PartyGirl":
@@ -324,6 +333,14 @@ public partial class MainGameUi
         if (_talkingTo?.TypeId != "Dryad" || !DryadStardewSystem.TryPurify(Player)) return;
         Sound("Item_12");
         Say(DryadStardewSystem.PurifyLine);
+    }
+
+    private void ShowDryadWorldStatus()
+    {
+        if (_talkingTo?.TypeId != "Dryad" || DryadStardewSystem.CanPurify(Player) ||
+            Player.MainScene is not { } main) return;
+        Sound("Item_12");
+        Say(DryadWorldPuritySystem.GetWorldStatusDialog(main, out _));
     }
 
     private void TogglePartyGirlMusic()

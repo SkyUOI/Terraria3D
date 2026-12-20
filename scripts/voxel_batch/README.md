@@ -296,6 +296,6 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 
 运行 `python scripts/voxel_batch/classic_props.py` 生成猪猪存钱罐、保险箱、王座、礼物盒、陶盆、木牌、路灯、全圆形南瓜灯、中式灯笼、骷髅灯笼、迪斯科球、铂金烛台/蜡烛、水蜡烛、红蓝绿彩灯、雪球发射器、泡泡机、四色烟花火箭、修复生命水晶、向日葵、进/出水泵与三色系绳气球共 30 款经典摆件，输出到 `.godot/classic-props-study/`。运行 `python scripts/voxel_batch/classic_props.py install` 安装到 `src/furniture/placed/`，接入对应落地占地与 `ceiling_hang` 贴顶悬挂（中式灯笼、迪斯科球）。
 
-## 第四十八批壁炉、虫瓶、庭院派对与奇观摆件（45 款，预览待验收）
+## 第四十八批壁炉、虫瓶、庭院派对与奇观摆件（45 款）
 
-运行 `python scripts/voxel_batch/specialty_decor.py` 生成壁炉、烟囱、虚空保险库、附魔日晷/月晷、训练假人、架子鼓、帽架、巴斯特雕像、便携窑炉、瓶中船、熔岩鱼缸、四款悬挂荧光虫瓶、熔岩灯、等离子灯、和平/暗影蜡烛、悬吊火盆、神灯、庭院/派对装饰及蘑菇/巨石雕像、TNT 桶等 45 款特色摆件，输出到 `.godot/specialty-decor-study/`。暂保留在预览阶段待目检验收。
+运行 `python scripts/voxel_batch/specialty_decor.py` 生成壁炉、烟囱、虚空保险库、附魔日晷/月晷、训练假人、架子鼓、帽架、巴斯特雕像、便携窑炉、瓶中船、熔岩鱼缸、四款悬挂荧光虫瓶、熔岩灯、等离子灯、和平/暗影蜡烛、悬吊火盆、神灯、庭院/派对装饰及蘑菇/巨石雕像、TNT 桶等 45 款特色摆件，输出到 `.godot/specialty-decor-study/`。运行 `python scripts/voxel_batch/specialty_decor.py install` 安装到 `src/furniture/placed/`，接入 39 款落地占地与 6 款 `ceiling_hang` 贴顶悬挂。

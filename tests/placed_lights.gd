@@ -53,6 +53,8 @@ func run():
 	var ids=["GoldenLamp","ShadewoodChandelier","GoldenCandelabra","FrozenLantern","CactusLamp"]
 	if OS.get_environment("GLASS_TEST")=="1":
 		ids=["GlassLamp","ShadewoodChandelier","GlassCandelabra","GlassLantern","GlassCandle"]
+	elif OS.get_environment("LIGHT_SET_TEST")=="1":
+		ids=["SnowCandle","Jackelier","JellyfishCandle","StarinaBottle","MartianLamppost"]
 	var fixtures=[]
 	for i in ids.size():
 		player.ClearMainInventory()

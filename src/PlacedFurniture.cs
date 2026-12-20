@@ -747,14 +747,16 @@ public partial class PlacedHouseItem : Node3D
         id is "GoldenChandelier" or "GoldenLantern" ||
         (HasModel(id) && (id.EndsWith("Lamp", StringComparison.Ordinal) ||
             id.EndsWith("Chandelier", StringComparison.Ordinal) || id.EndsWith("Lantern", StringComparison.Ordinal) ||
-            id.EndsWith("Candelabra", StringComparison.Ordinal) || id.EndsWith("Candle", StringComparison.Ordinal)));
+            id.EndsWith("Candelabra", StringComparison.Ordinal) || id.EndsWith("Candle", StringComparison.Ordinal) ||
+            id is "OilRagSconse" or "StarinaBottle" or "Jackelier" or "TikiTorch" or "MartianLamppost"));
 
     private MeshInstance3D? _fixture;
     private OmniLight3D? _glow;
     private ArrayMesh? _onMesh;
     private Vector2I _tiles = Vector2I.One;
     private bool Hanging => FurnitureId.EndsWith("Chandelier", StringComparison.Ordinal) ||
-        FurnitureId.EndsWith("Lantern", StringComparison.Ordinal);
+        FurnitureId.EndsWith("Lantern", StringComparison.Ordinal) ||
+        FurnitureId is "DiablostLamp" or "OilRagSconse" or "StarinaBottle" or "Jackelier";
     private ArrayMesh? _closedBox;
     public int MusicCue { get; private set; } = -1;
     public bool MusicPlaying { get; private set; }
@@ -820,7 +822,7 @@ public partial class PlacedHouseItem : Node3D
         base._Ready();
         AddToGroup("placed_furniture");
         if (IsWorkbench(FurnitureId)) AddToGroup("placed_workbench");
-        SetProcess(FurnitureId == "ObsidianChandelier");
+        SetProcess(FurnitureId is "ObsidianChandelier" or "ObsidianLantern" or "ObsidianLamp" or "ObsidianCandle" or "ObsidianCandelabra");
 
         bool wooden = FurnitureId is "WoodenTable" or "WoodenChair" or "WoodenDoor" or "WoodPlatform";
         var scene = wooden ? GD.Load<PackedScene>($"res://src/furniture/{ModelKey}.glb") : null;

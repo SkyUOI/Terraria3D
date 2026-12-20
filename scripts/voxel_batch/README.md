@@ -241,3 +241,7 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 执行 `python scripts/voxel_batch/furniture_sets.py` 后查看 `.godot/furniture-sets-study/{tables,beds,baths,fixtures}/review.html` 和 checks.csv。107 款桌椅、104 款床和沙发、103 款浴缸和书架、109 款工作台、钟、水槽及马桶共 423 款。按 TileDrawing 逐图集换页，玻璃高光和悬空镶件在背面用窄连接，三张非完整像素网格的图取 2×2 中的主色。运行 `python scripts/voxel_batch/pack_drops.py sets` 打包，所有批次运行 `.venv/bin/python -m tools.tracker.cli sync` 同步。
 
 放置沿 X 轴横向展开，地面锚点沿用存档坐标，偶数宽向右多占一格。桌、工作台、书架和钢琴有可站立的顶面。现有存档里的家具位置不动，更新前不检查邻格的存档可能有重叠。模型厚度、背面、朝向为三维推演。此批不含睡眠、坐下或多人放置同步。
+
+## 第三十批灯具系列
+
+执行 `python scripts/voxel_batch/light_sets.py` 生成其余 262 款可开关灯具的亮、灭两套模型（117 款悬挂吊灯与灯笼、145 款落地灯、烛台与蜡烛），输出到 `.godot/lighting-sets-study/{hanging,standing}/{on,off}/`。通体变化的半透明灯具（如雪蜡烛、水母蜡烛）按亮度中位数保留深色描边不自发光，玻璃吊灯熄灭帧保留半透明灯罩。运行 `python scripts/voxel_batch/light_sets.py install` 打包并安装到 `src/furniture/placed/`，复用第六批的双态开关、电路脉冲、点光源色值和存档字段；补充识别 `OilRagSconse`、`StarinaBottle`、`Jackelier`、`TikiTorch`、`MartianLamppost` 与 `DiablostLamp` 的照明/悬挂判定及黑曜石系列脉动光色。运行 `.venv/bin/python -m tools.tracker.cli sync` 同步管理系统。

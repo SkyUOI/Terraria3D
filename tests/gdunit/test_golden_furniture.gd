@@ -96,26 +96,13 @@ func test_golden_furniture_placement_golden_chest_and_door() -> void:
 			assert_str(node.get_child(0).get_child(0).mesh.resource_name).is_equal("GoldenDoor")
 			assert_bool(node.get_child(0) is StaticBody3D).is_true()
 			continue
-		if item_id not in ["GoldenChandelier","GoldenLantern"]:
-			var model = node.get_node_or_null("FurnitureModel")
-			assert_object(model).is_not_null()
+		# ART-F30 installed 3D light models for GoldenChandelier/GoldenLantern as well.
+		var model = node.get_node_or_null("FurnitureModel")
+		assert_object(model).override_failure_message(
+			"Missing golden furniture model " + str(item_id)).is_not_null()
+		if model != null:
 			assert_str(model.mesh.resource_name).is_equal(item_id)
-			assert_object(node.get_node_or_null("FurnitureFallbackSprite")).is_null()
-			if item_id in GOLDEN_LIGHT_IDS:
-				assert_object(node.get_node_or_null("GoldenFurnitureGlow")).is_not_null()
-			continue
-		assert_object(node.get_node_or_null("FurnitureModel")).override_failure_message(
-			"Golden furniture should use its authentic icon billboard, not a wooden model: " + str(item_id)).is_null()
-		var sprite = node.get_node_or_null("FurnitureFallbackSprite")
-		assert_object(sprite).override_failure_message(
-			"Missing golden furniture fallback sprite " + str(item_id)).is_not_null()
-		if sprite != null:
-			var path := str(sprite.material_override.albedo_texture.resource_path)
-			var expected_icon := "Item_%d.png" % int(GOLDEN_FURNITURE_ICONS[str(item_id)])
-			assert_bool(path.ends_with(expected_icon)).override_failure_message(
-				"Golden furniture %s should use %s, got %s" % [str(item_id), expected_icon, path]).is_true()
-			assert_int(int(sprite.material_override.shading_mode)).override_failure_message(
-				"Golden furniture sprite should be unshaded").is_equal(int(BaseMaterial3D.SHADING_MODE_UNSHADED))
+		assert_object(node.get_node_or_null("FurnitureFallbackSprite")).is_null()
 		if str(item_id) in GOLDEN_LIGHT_IDS:
 			assert_object(node.get_node_or_null("GoldenFurnitureGlow")).override_failure_message(
 				"Golden light furniture should emit a glow: " + str(item_id)).is_not_null()

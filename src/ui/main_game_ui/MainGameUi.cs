@@ -73,6 +73,7 @@ public partial class MainGameUi : Control
         BuildVanillaHud();
         BuildStatusHud();
         BuildMinimap();
+        BuildInfoHud();
         BuildChestUi();
         BuildSettingsModal();
         BuildBossHealthBar();
@@ -586,6 +587,7 @@ public partial class MainGameUi : Control
             UpdateTools((float)delta);
             UpdateHover();
             UpdateStatusHud((float)delta);
+            UpdateInfoHud((float)delta);
 
             int hash = ComputeHudHash();
             if (hash != _lastStateHash || PlayerInventoryOpen != _lastOpenState)

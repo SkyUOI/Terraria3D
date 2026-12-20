@@ -168,6 +168,7 @@ public partial class MainGameUi
         LayoutEquipment();
         LayoutCrafting();
         LayoutStatusHud();
+        LayoutInfoHud();
     }
 
     private static Vector2 GridPosition(int i) => new Vector2(20 + i % 10 * Pitch, 20 + i / 10 * Pitch).Floor();

@@ -6,8 +6,9 @@ namespace Terraria3D.content.vanilla.items;
 /// Information accessory gadgets and mobile-info combinations: Metal Detector,
 /// Lifeform Analyzer, DPS Meter, Stopwatch, Radar, Goblin Tech, R.E.K. 3000,
 /// PDA and Cell Phone, plus Toolbelt/Mechanical Ruler/Mechanical Lens. Recipes
-/// follow Recipe.cs Tinkerer's Workshop (mapped IronAnvil); info displays and
-/// Cell Phone teleport are data-only until Player.cs work lands.
+/// follow Recipe.cs Tinkerer's Workshop (mapped IronAnvil). Player.InfoAccessories
+/// wires the vanilla inventory-carried info display row for these items; Cell
+/// Phone/Shellphone direct teleport use remains separate item behavior.
 /// </summary>
 internal static class VanillaInfoGadgetItems
 {

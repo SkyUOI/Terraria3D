@@ -5269,6 +5269,7 @@ public class PlrData(string name)
     public int ActiveLoadout { get; set; }
     public PlrLoadout[] OtherLoadouts { get; set; } = [];
     public bool[] HiddenAccessories { get; set; } = [];
+    public bool[] HideInfo { get; set; } = [];
     public PlrItemData? HeadArmor { get; set; }
     public PlrItemData? BodyArmor { get; set; }
     public PlrItemData? LegsArmor { get; set; }
@@ -5366,6 +5367,7 @@ public class PlrFile
             IsFavorite = player.Profile.IsFavorite,
             ActiveLoadout = player.ActiveLoadout,
             HiddenAccessories = player.Equipment.HiddenAccessories,
+            HideInfo = (bool[])player.HideInfo.Clone(),
             OtherLoadouts = player.Loadouts.Select((eq, i) => new PlrLoadout
             {
                 Index = i,
@@ -5434,6 +5436,7 @@ public class PlrFile
         // Keep the active set in the original save fields for backwards compatibility.
         player.ActiveLoadout = Math.Clamp(data.ActiveLoadout, 0, player.Loadouts.Length - 1);
         CopyVisibility(data.HiddenAccessories, player.Equipment.HiddenAccessories);
+        player.CopyInfoHiddenFrom(data.HideInfo);
         foreach (var set in data.OtherLoadouts ?? [])
         {
             if (set == null || set.Index < 0 || set.Index >= player.Loadouts.Length || set.Index == player.ActiveLoadout) continue;

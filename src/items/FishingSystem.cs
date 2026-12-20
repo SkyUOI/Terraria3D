@@ -400,6 +400,37 @@ public partial class FishingSystem : Node3D
         foreach (float roll in rolls) _floatRollQueue.Enqueue(roll);
     }
 
+    /// <summary>
+    /// Player.GetFishingConditions.FinalFishingLevel preview used by the
+    /// Fisherman's Pocket Guide info display when no bobber is being watched.
+    /// </summary>
+    public int CurrentFishingLevel(Player player)
+    {
+        int polePower = FishingLoot.GetBestPolePower(player.Inventory, out _);
+        int baitPower = 0;
+        foreach (var stack in player.Inventory.Ammo)
+        {
+            if (stack.IsEmpty) continue;
+            int candidate = FishingLoot.GetBaitPower(stack.ItemId);
+            if (candidate > 0) { baitPower = candidate; break; }
+        }
+        if (baitPower <= 0)
+        {
+            foreach (var stack in player.Inventory.Main)
+            {
+                if (stack.IsEmpty) continue;
+                int candidate = FishingLoot.GetBaitPower(stack.ItemId);
+                if (candidate > 0) { baitPower = candidate; break; }
+            }
+        }
+        var main = player.MainScene;
+        bool raining = main?.WorldEvents?.IsRaining == true;
+        bool bloodMoon = main?.WorldEvents?.IsBloodMoon == true;
+        double minutes = main?.DayCycleNode?.Minutes ?? 600.0;
+        int buffFishingSkill = player.Buffs.GetCombinedEffects().FishingPowerBonus;
+        return FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon, buffFishingSkill);
+    }
+
     public int PolePowerForTest(string itemId) => FishingLoot.GetPolePower(itemId);
     public int BaitPowerForTest(string itemId) => FishingLoot.GetBaitPower(itemId);
     public int FishingLevelForTest(int polePower, int baitPower, bool raining, double minutes, bool bloodMoon) =>

@@ -33,6 +33,8 @@ public sealed class WorldPersistence
     public bool DownedPirates { get; set; }
     public bool LanternNightNextNight { get; set; }
     public int LanternNightCooldown { get; set; }
+    internal BannerProgress Banners { get; } = new();
+
     // Vanilla BestiaryUnlocksTracker data: per-world NPC kills, town chat flags
     // and sight flags (used for the Bestiary unlock states and progress bar).
     public Dictionary<string, int> BestiaryKills { get; } = new(StringComparer.Ordinal);
@@ -135,6 +137,7 @@ public sealed class WorldPersistence
         DownedPirates = false;
         LanternNightNextNight = false;
         LanternNightCooldown = 0;
+        Banners.Clear();
         BestiaryKills.Clear();
         BestiaryChats.Clear();
         BestiarySights.Clear();
@@ -154,6 +157,13 @@ public sealed class WorldPersistence
             DownedPirates = state.DownedPirates;
             LanternNightNextNight = state.LanternNightNextNight;
             LanternNightCooldown = Math.Max(0, state.LanternNightCooldown);
+            if (state.BannerClaims != null)
+                foreach (var (item, count) in state.BannerClaims)
+                    if (count > 0 && BannerCatalog.Representative.ContainsKey(item))
+                        Banners.BannerClaims[item] = Math.Min(9999, count);
+            if (state.BannerKills != null)
+                foreach (var (item, count) in state.BannerKills)
+                    if (count > 0) Banners.BannerKills[item] = count;
             if (state.BestiaryKills != null)
             {
                 foreach (var (key, kills) in state.BestiaryKills)
@@ -249,6 +259,8 @@ public sealed class WorldPersistence
                     var trophy = new PlacedMoonBossTrophy
                     {
                         ItemId = tr.ItemId,
+                        Variant = tr.Variant,
+                        WallNormal = new Vector3I(tr.Nx, tr.Ny, tr.Nz),
                         Position = new Vector3(tr.X, tr.Y, tr.Z),
                         VoxelPos = new Vector3I(tr.Vx, tr.Vy, tr.Vz),
                     };
@@ -298,6 +310,16 @@ public sealed class WorldPersistence
             {
                 foreach (var f in state.Furniture)
                 {
+                    // Earlier saves placed dressers as decorative furniture with no slots.
+                    if (f.FurnitureId != null && PlacedChest.IsDresserItem(f.FurnitureId))
+                    {
+                        main.AddChild(new PlacedChest
+                        {
+                            ChestKey = f.FurnitureId, Position = new Vector3(f.X, f.Y, f.Z),
+                            VoxelPos = new Vector3I(f.Vx, f.Vy, f.Vz),
+                        });
+                        continue;
+                    }
                     var furn = new PlacedHouseItem
                     {
                         FurnitureId = string.IsNullOrEmpty(f.FurnitureId) ? "WoodenTable" : f.FurnitureId,
@@ -445,6 +467,8 @@ public sealed class WorldPersistence
             DownedPirates = DownedPirates,
             LanternNightNextNight = main.WorldEvents?.NextNightIsLanternNight == true,
             LanternNightCooldown = main.WorldEvents?.LanternNightsOnCooldown ?? 0,
+            BannerKills = new Dictionary<string, int>(Banners.BannerKills, StringComparer.Ordinal),
+            BannerClaims = new Dictionary<string, int>(Banners.BannerClaims, StringComparer.Ordinal),
             BestiaryKills = new Dictionary<string, int>(BestiaryKills, StringComparer.Ordinal),
             BestiaryChats = [.. BestiaryChats],
             BestiarySights = [.. BestiarySights],
@@ -498,7 +522,7 @@ public sealed class WorldPersistence
 
             foreach (var node in tree.GetNodesInGroup("placed_moon_boss_trophy"))
             {
-                if (node is PlacedMoonBossTrophy trophy && GodotObject.IsInstanceValid(trophy))
+                if (node is PlacedMoonBossTrophy trophy && GodotObject.IsInstanceValid(trophy) && !trophy.IsQueuedForDeletion())
                     dto.MoonTrophies.Add(new MoonTrophyDto
                     {
                         ItemId = trophy.ItemId,
@@ -508,12 +532,16 @@ public sealed class WorldPersistence
                         Vx = trophy.VoxelPos.X,
                         Vy = trophy.VoxelPos.Y,
                         Vz = trophy.VoxelPos.Z,
+                        Variant = trophy.Variant,
+                        Nx = trophy.WallNormal.X,
+                        Ny = trophy.WallNormal.Y,
+                        Nz = trophy.WallNormal.Z,
                     });
             }
 
             foreach (var node in tree.GetNodesInGroup("placed_chest"))
             {
-                if (node is PlacedChest ch && GodotObject.IsInstanceValid(ch))
+                if (node is PlacedChest ch && GodotObject.IsInstanceValid(ch) && !ch.IsQueuedForDeletion() && ch.GetParent() == main)
                 {
                     var cdto = new ChestDto
                     {
@@ -553,7 +581,8 @@ public sealed class WorldPersistence
 
             foreach (var node in tree.GetNodesInGroup("placed_furniture"))
             {
-                if (node is not PlacedHouseItem f || !GodotObject.IsInstanceValid(f)) continue;
+                if (node is not PlacedHouseItem f || !GodotObject.IsInstanceValid(f) || f.IsQueuedForDeletion()) continue;
+                if (f.GetParent() is PlacedChest) continue; // Saved with its slots above.
                 dto.Furniture.Add(new FurnitureDto
                 {
                     FurnitureId = f.FurnitureId,
@@ -670,6 +699,8 @@ public sealed class WorldPersistence
         public bool DownedPirates { get; set; }
         public bool LanternNightNextNight { get; set; }
         public int LanternNightCooldown { get; set; }
+        public Dictionary<string, int>? BannerKills { get; set; }
+        public Dictionary<string, int>? BannerClaims { get; set; }
         public Dictionary<string, int>? BestiaryKills { get; set; }
         public List<string>? BestiaryChats { get; set; }
         public List<string>? BestiarySights { get; set; }
@@ -720,7 +751,11 @@ public sealed class WorldPersistence
 
     private sealed class MoonTrophyDto
     {
+        public int Variant { get; set; }
         public string ItemId { get; set; } = "MourningWoodTrophy";
+        public int Nx { get; set; }
+        public int Ny { get; set; }
+        public int Nz { get; set; }
         public float X { get; set; }
         public float Y { get; set; }
         public float Z { get; set; }

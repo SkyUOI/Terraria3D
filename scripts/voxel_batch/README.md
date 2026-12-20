@@ -61,7 +61,7 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 
 ## 第五批钢琴、梳妆台、长椅、沙发和浴缸
 
-运行 `python scripts/voxel_batch/interiors.py`，再用 `.venv/bin/python -m tools.tracker.cli sync` 更新登记。分组编号按 Item.cs 中的 type 范围和 placeStyle 偏移量选取。钢琴键盘、梳妆台抽屉、坐垫和浴缸内槽的深度均为三维推算。输出在 `.godot/interiors-study/`，可打开 review.html 对照原图。运行 `python scripts/voxel_batch/pack_drops.py interiors` 打包已验收的 69 件家具。保留已有金家具的注册和掉落规则，梳妆台仅作放置展示，未增加储物或换装界面。
+运行 `python scripts/voxel_batch/interiors.py`，再用 `.venv/bin/python -m tools.tracker.cli sync` 更新登记。分组编号按 Item.cs 中的 type 范围和 placeStyle 偏移量选取。钢琴键盘、梳妆台抽屉、坐垫和浴缸内槽的深度均为三维推算。输出在 `.godot/interiors-study/`，可打开 review.html 对照原图。运行 `python scripts/voxel_batch/pack_drops.py interiors` 打包已验收的 69 件家具。保留已有金家具的注册和掉落规则，梳妆台的交互见第二十七批。
 
 ## 第六批灯具
 
@@ -112,4 +112,124 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 
 运行 `python scripts/voxel_batch/relics.py` 生成 28 个 GLB，再运行 `python scripts/voxel_batch/render_relics.py` 生成 5 秒循环预览。输出位于 `.godot/relics-study/`，含 `review.html`、`models.zip`、`relics.mp4` 和 `checks.csv`。用 `.venv/bin/python -m tools.tracker.cli sync` 同步到项目跟踪系统。
 
-依据 `Item.cs` 与 `TileDrawing.DrawMasterTrophies`，底座从 Tiles_617 提取，浮雕从 Extra_198 的 28 帧中提取。每个模型含固定的 Pedestal 和独立的 Relic，后者按原版 5 秒周期上下移动 4 个源像素。3D 预览为避免穿插，在中位保留 3 个逻辑像素空隙，比原版最低位置略高。检验时要求两个独立连通体，其他批次仍要求单个。模型待目检，未接入摆放、光晕与粒子。
+依据 `Item.cs` 与 `TileDrawing.DrawMasterTrophies`，底座从 Tiles_617 提取，浮雕从 Extra_198 的 28 帧中提取。每个模型含固定的 Pedestal 和独立的 Relic，后者按原版 5 秒周期上下移动 4 个源像素。3D 预览为避免穿插，在中位保留 3 个逻辑像素空隙，比原版最低位置略高。检验时要求两个独立连通体，其他批次仍要求单个。运行 `python scripts/voxel_batch/pack_drops.py relics` 将底座、金像、物品图标和原版 43 号粒子的三帧打包。游戏沿用 MoonTrophies 存档字段和底部中心支撑格，正面朝向放置时的玩家。相比原版的 3×4 图格范围，目前只校验支撑格和重复占用的中心格。
+
+按 `TileDrawing.DrawMasterTrophies` 在相机平面上绘制六个加法混合轮廓，2 秒脉动一次，随 5 秒浮动周期改变半径。按 `DrawTiles_EmitParticles` 和 `Dust.UpdateDust` 每秒计算 60 次闪光，亮度取 3D 局部光照网格和日照，视野外暂停生成。使用有深度的粒子分布，未给每个光点再添加动态点光源。用 `T3_RELIC_VIDEO=1 bash scripts/capture-game.sh relic-show tests/placed_relics.gd 1280x720` 验证快捷栏使用、底座、光效和存档，并保存 120 帧画面。
+
+## 第十三批挂墙奖杯
+
+运行 `python scripts/voxel_batch/trophies.py`。用 Item.SetDefaults 的 240 号图集样式提取 29 件首领奖杯和 4 件钓鱼奖杯，每行 36 帧。高尔夫奖杯属于 560 号图集，不在此批。木底板取自同类奖杯共有的木纹颜色，背面贴墙，圆眼、骨角、鱼鳍和书页按不同截面成形。对角衔接处仅填充内部纵深空隙，保留源图轮廓与每个像素的颜色。结果位于 `.godot/trophies-study/`，包含 `models.zip`、`review.html`、`sample.png`、`all.png` 和 `checks.csv`。执行 `.venv/bin/python -m tools.tracker.cli sync` 同步模型记录。
+
+已通过目检的 33 件奖杯用 `python scripts/voxel_batch/pack_drops.py trophies` 打包到 `src/furniture/placed/`。依据 `TileObjectData.Style3x3Wall`、`TileObject.CanPlace` 与 `WorldGen.Check3x3Wall`，以瞄准格为中心检查九格背景墙。3D 中只接受同朝向的竖直木墙、石墙，要求背后有体素，前方九格无体素。奖杯之间按九格排斥，普通家具只检查锚点。镐取下奖杯，锤拆任一支撑墙面或挖掉背衬都会使奖杯掉落一次。新增存档字段 Nx、Ny、Nz 表示墙面法线，旧存档缺少法线时保留原落地位置。
+
+运行 `bash scripts/capture-game.sh mounted1280 tests/placed_trophies.gd 1280x720` 在隔离桌面和临时存档中验证铺墙、四件奖杯、读档与拆取。1280×720、1536×900、1024×768、1440×900 分别测试 +Z、−X、−Z、+X。每次使用不同的输出目录。
+
+## 第十四批 3×3 挂画
+
+运行 `python scripts/voxel_batch/paintings.py`，再用 `.venv/bin/python -m tools.tracker.cli sync` 更新模型状态。可在 `.godot/paintings-study/review.html` 比对原图、正面、侧面及背面，另有 `models.zip`、`sample.png`、`all.png` 和 `checks.csv`。56 幅挂画共 23 种几何形状。画面使用原版图格去除间隔后的像素，按外轮廓和画框类型设计内凹画布、凸起角件、包边和四联画接缝。纵深为 3D 设计值。图集中的骷髅、武器架、航海挂件和太阳饰物另行建模。
+
+运行 `python scripts/voxel_batch/pack_drops.py paintings` 安装已验收的 56 幅挂画。它们与奖杯共用 240 号图集的九格放置检测、墙面法线和拆取逻辑，存档沿用 MoonTrophies 列表，通过物品 ID 区分挂画和奖杯。运行 `T3_PAINTINGS=1 bash scripts/capture-game.sh gallery1280 tests/placed_trophies.gd 1280x720` 验证铺墙、挂画、读档和拆卸，其余三种朝向按上一节切换分辨率。
+
+## 第十五批异形墙饰
+
+运行 `python scripts/voxel_batch/wall_decor.py` 生成 12 件装饰，输出目录为 `.godot/wall-decor-study/`，含 `review.html`、`all.png`、`models.zip` 和 `checks.csv`。用 `.venv/bin/python -m tools.tracker.cli sync` 登记。原版 Item.SetDefaults 对应 240 号图集的样式 16–17、41–49、92。与前两批合计覆盖 0–100。骷髅区分铁链、头骨和骨架，工具架分开处理横梁和金属件，救生圈保留内孔和外绳，舵轮凸出轮毂，锚绳绕过锚身。厚度和背面依据正面轮廓设计。工具与武器架为原版装饰图案。本批已经通过目检。
+
+三批共用 `trophies.build_wall_art` 导出与渲染流程。运行 `python -m unittest discover -s scripts/voxel_batch` 验证样式无重复、原图像素投影、贴墙深度和镂空轮廓。
+
+运行 `python scripts/voxel_batch/pack_drops.py wall-decor` 安装 12 件墙饰。运行 `T3_WALL_DECOR=1 bash scripts/capture-game.sh decor1280 tests/placed_trophies.gd 1280x720` 在隔离桌面验证快捷栏、存档、镐取、锤拆和背衬移除。支持的另外三个朝向见第十三批。原版 240 号图集的工具架是静态装饰，交互式武器架使用独立的 471 号图格与 TEWeaponsRack。
+
+## 第十六批矩形墙饰
+
+运行 `python scripts/voxel_batch/rectangular_art.py`，输出到 `.godot/rectangular-art-study/`。用 `.venv/bin/python -m tools.tracker.cli sync` 更新模型记录。打开 `review.html` 查看原图和四个角度，`models.zip` 包含所有外观，另有 `all.png`、`sample.png` 和 `checks.csv`。这批已通过目检。
+
+按照 Item.SetDefaults、TileObjectData 和 WorldGen 的掉落映射，245 号图集按列切出 32 幅 2×3 竖画，246 号图集按行切出 37 幅 3×2 横画及挂饰。保留图格透明边，去掉每格的两像素间隔。奇异植株 5247 的随机外观对应样式 15–18。基础模型沿用物品 ID，另三款文件的后缀为 -16、-17、-18，在清单标为 stage 2，仅登记一次物品。游戏沿用原版的放置原点，2×3 以左列中格为原点，3×2 以上行中格为原点。
+
+卷轴端头、画框、椭圆边和冬青枝叶按轮廓单独成形。4728 与 5530 的非全透明像素使用 RGBA 顶点色和混合材质。4728 的画框下有三处独立滴痕，校验时要求四个连通体，其余仍要求一个。运行 `python -m unittest discover -s scripts/voxel_batch` 验证完整投影、透明度和变体数量。
+
+运行 `python scripts/voxel_batch/pack_drops.py rectangles` 打包 66 个 Godot 资源。奇异植株的三个附加模型内嵌在同一资源中。按 TileObjectData 的 RandomStyleRange 和 TileObject 的随机选择，放置检查通过后均匀抽取 0–3，映射到样式 15–18。用 MoonTrophies 的可选 Variant 字段存档，旧记录默认为 0。拆取仍掉落 5247，重新放置再抽。3D 使用面向墙时的右向和世界上向展开六格，保留完整透明边和原版原点。
+
+运行 `T3_RECT_ART=1 T3_CAPTURE_SIZE=1536x900 bash scripts/capture-game.sh rect1536 tests/placed_trophies.gd 1536x900`，隔离环境为同框展示自动取下并重放重复款，检查存读档后每个位置的样式不变。其他三种分辨率使用混合墙饰，按第十三批选择朝向。截图脚本显式设置无边框视口，防止窗口管理器截短宽度。
+
+## 第十七批 6×4 大幅墙饰
+
+运行 `python scripts/voxel_batch/large_art.py`，然后用跟踪系统的 tracker_sync_repo 刷新。样品位于 `.godot/large-art-study/`，含 `review.html`、`sample.png`、`all.png`、`models.zip` 和 `checks.csv`。已通过目检。
+
+按 WorldGen.Place6x4Wall 的 27 行换列规则从 242 号图集拆出 75 幅，物品映射来自 Item.SetDefaults 和 Check6x4Wall。每幅保留 48×32 个逻辑像素及原版透明度。画框分层处理包角、横杆与内沿，兽皮突出头部和肩部，化石和石板采用浮雕，藏宝图增加折痕。厚度和背面为三维设计值。原版原点为左上角向右两格、向下两格。运行 `python -m unittest discover -s scripts/voxel_batch` 验证换列、样式、轮廓和颜色。
+
+运行 `python scripts/voxel_batch/pack_drops.py large-art` 安装 75 件大幅墙饰。以瞄准格为原点，面向墙时向左两格、向右三格、向上两格、向下一格。与其他挂画共用逐格墙面、前方空间、拆取和存读档逻辑。运行 `T3_LARGE_ART=1 T3_CAPTURE_SIZE=1536x900 bash scripts/capture-game.sh wide1536 tests/placed_trophies.gd 1536x900`，验证四件 6×4 墙饰紧邻挂放，读档后分别用镐、锤和背衬移除测试。其他分辨率和朝向见第十三批。
+
+## 第十八批地下墓穴、宝石锁与大宝石
+
+运行 `python scripts/voxel_batch/special_walls.py`，通过 tracker_sync_repo 或 `.venv/bin/python -m tools.tracker.cli sync` 登记。输出位于 `.godot/special-walls-study/`，包含 `review.html`、`all.png`、`sample.png`、`models.zip`、`checks.csv`。运行 `python scripts/voxel_batch/pack_drops.py special-walls` 安装 15 件物品、30 个模型。Stage 1 为物品主模型，Stage 2 为样式或状态，避免在物品表重复登记。
+
+- 地下墓穴 1417 对应 Tiles_241 的 4×3 墙饰。Item.SetDefaults 使用样式 0，DungeonGlobalPaintings 生成时从 9 个样式中选择。三种边框分别有两种朝向和垂臂姿势，颅骨、骨架与石质外框单独处理深度。
+- 宝石锁 3644–3650 对应 Tiles_440。依据 Player 和 WorldGen 的映射，横向七列分别使用 1526、1524、1525、1523、1522、1527、3643，纵向两行分别为空槽和已嵌入。文件后缀 -gem 表示已嵌入。锁体与宝石的分界取自两帧实际像素差。右键命中墙面任一锁格，插入时从主背包消耗同色大宝石，拔出时在锁前掉落。原版 TripWire 的 3×3 映射到墙前平行的九个空气格，沿用项目单色电路，所有接触点共用一次遍历。拆除返还锁和宝石，不发送脉冲。沿用 Variant 存储锁状态和墓穴样式。尚未增加地牢生成或联机客户端操作。
+- 独立大宝石使用原版物品图标，两侧围绕中心面展开，宝石锁的镶嵌模型共用七种切面规则。深度和背面为三维设计值。运行 `python -m unittest discover -s scripts/voxel_batch` 检查各状态、原图像素、贴墙面与独立宝石轴心。
+
+## 第十九批悬挂装饰旗
+
+运行 `python scripts/voxel_batch/banners.py` 生成 `.godot/banners-study/` 下的 review.html、all.png、sample.png、models.zip 和 checks.csv，再运行 `.venv/bin/python -m tools.tracker.cli sync`。运行 `python scripts/voxel_batch/pack_drops.py banners` 安装 22 个装饰旗模型。
+
+按 Item.SetDefaults 和 TileObjectData 91 的样式 0–21，取原版 1×3 格旗帜，每格裁 16×16 并去掉 2 像素间隙。旗杆居中，顶部位于模型局部 Y=24。两面同步起伏，褶皱转弯处增加重叠以避免顶点单点接触。杆径、布厚、背面和弯曲程度为三维设计值。按顶格定位，向下保留三格。实心块、半砖和上表面斜坡保留实体底面。平台按 BlockPalette 的实际形状抬高悬挂点，三维旗面沿世界 X 轴展开。保存沿用家具坐标。拆掉支撑或用镐直接拆旗均掉落一面。
+
+风速取 WorldEvents.WindSpeedCurrent。按 TileDrawing.GetWindCycle 和 DrawMultiTileVinesInWind 使用共享周期，0.08 到 0.18 逐渐增加幅度。顶点着色器将原版分格转角连续插值到布面，避免出现接缝。原版 WorldGen.InAPlaceWithWind 映射到项目 Surface 层与三个格子，任意水平侧的背景墙或格心液体都会挡风。不含玩家经过时的 WindGrid 扰动、特殊世界反转和怪物旗增益。
+
+## 第二十批生物旗
+
+运行 `python scripts/voxel_batch/creature_banners.py` 与 `.venv/bin/python -m tools.tracker.cli sync`。对应 Item.SetDefaults 1615–1701，共 87 件，Tiles_91 样式 22–108。根据每行连通像素段独立处理圆弧、分叉、触须和末端，保留原图透明间隔。深度和背面为三维设计，原图顶部空白也予以保留。输出在 `.godot/creature-banners-study/`，可通过 review.html 对照原图和四个视角。运行 `python scripts/voxel_batch/pack_drops.py creature-banners` 安装。运行 `python scripts/voxel_batch/banner_catalog.py` 从 NPCID、ItemID 和 BannerSystem 生成旗帜映射、计数例外和门槛，并复制 HUD 原版增益图标。
+
+世界存档 BannerKills 和 BannerClaims 按旗帜物品分别记录击杀和未领数量。旧档只保留既有计数，不追发。门槛取自 ItemID.Sets.KillsToBanner，排除 NPC.ExcludedFromDeathTally 的对象。击杀达到整倍数时广播消息，最多积存 9999 面。背包中点击旗帜切换到列表，再点切换网格，选中后左右键均可领取，长按加速。主机处理共享库存，客户端加入时读取快照，领取响应回到光标，关闭背包后改为收进背包，剩余掉在脚边。
+
+场景扫描沿用 SceneMetrics 的 169×124 格，水平 X、Z 两轴各向两侧扩展 84 格。以角色所在格为中心，旗面任意格进入范围即生效，同族不叠加。经典难度造成伤害乘 1.5，受到接触和已关联敌弹伤害乘 0.75，专家和大师分别乘 2 和 0.5，防御前截断。事件怪物的项目编号由生成器转换为对应的原版 NPC 编号。没有来源信息的弹幕不推断归属。
+
+## 第二十一批生物旗
+
+运行 `python scripts/voxel_batch/creature_banners_2.py` 生成物品 2897–2994 共 98 面旗，样式 109–206。按 TileObjectData 91 的 111 列限制换行，第二行从黑史莱姆旗开始。输出位于 `.godot/creature-banners-2-study/`，包含原图和多视角 review.html、all.png、sample.png、models.zip 和 checks.csv。运行 `.venv/bin/python -m tools.tracker.cli sync` 登记。运行 `python scripts/voxel_batch/pack_drops.py creature-banners-2` 安装。这两批共 185 面，原版索引 94、181、182 没有对应 NPC，保留模型和放置能力。
+
+## 第二十二批生物旗
+
+运行 `python scripts/voxel_batch/creature_banners_3.py` 生成剩余 107 件，物品编号段取自 BannerSystem.BannerToItem，样式 207–310、313–315，按 SceneMetrics 跳过 311 和 312。结果位于 `.godot/creature-banners-3-study/`，运行 `.venv/bin/python -m tools.tracker.cli sync` 登记。使用 `python scripts/voxel_batch/pack_drops.py creature-banners-3` 安装。三批共 292 面，原版 194、200 与前述 94、181、182 一样没有独立的击杀对象。撒旦军队 3837–3846 使用 ItemID.BannerEffect.Reduced 的 0.2 强度，经典造成伤害乘 1.1，专家及大师乘 1.2。减伤分量按单精度计算，专家和大师乘 1 / 1.2，经典乘 (1 + 1 / 1.2) / 2。场景内没有来源信息的弹幕无法匹配，平台和风摆的三维差异同第十九批。
+
+## 第二十三批钓鱼宝匣
+
+运行 `python scripts/voxel_batch/crates.py`。依据原版 WorldGen 的 376 号方块掉落顺序生成 26 个样式，按 TileObjectData 的 16、18 像素分行，剔除间隔后逐像素还原正面。13 组几何轮廓按主题制作框板、斜撑、角饰、积雪和舷窗，侧面和箱盖由正面配色推演。预览和检查报告在 `.godot/crates-study/`。
+
+运行 `python scripts/voxel_batch/pack_drops.py crates` 安装。快捷栏使用放置，挖掘可回收。原版 2×2 在深度方向扩为两格，底部四格需要实体块、平台或宝匣支撑。移除支撑会连带掉落。顶部使用双向薄碰撞体，尚未实现单向穿越、其他桌面承托、熔岩破坏及专用联机同步。背包右键木匣和金匣沿用简化奖励，其余开匣掉落表待补。
+
+## 第二十四批储物箱
+
+运行 `python scripts/voxel_batch/chests.py`。按 WorldGen.GetItemDrop_Chests 读取 21 和 467 号方块，去重上锁变体并跳过已有模型的 9 款。按 TileDrawing 的 38 像素帧距生成关闭、半开、打开三套独立模型。原版正面保留透明度，箱盖深度、内腔和背面由轮廓推演。玻璃箱打开时的悬空高光使用四分之一像素连接。打开 `.godot/chests-study/review.html` 比较 70 款的状态与角度，`chests.zip` 按物品分目录。运行 `.venv/bin/python -m tools.tracker.cli sync` 登记通过全部三态检查的物品。
+
+使用 `python scripts/voxel_batch/pack_drops.py chests` 将每款的三帧和图标封装到一个原生资源中。70 款均已有物品定义，跳过模型扫描时的兜底注册，避免与稍后加载的物品表冲突。
+
+原版 2×2 沿 Z 轴扩展为 2 格，底部四格需平整实体或平台，不能叠放。右键瞄准目标或按 E 使用附近箱子，E 或 Esc 关闭。沿用项目 4.5 世界单位的交互距离，走远也会关闭。Chest.UpdateChestFrames 以 60 Hz 在 0 到 10 刻间计数，中间 9 刻用半开帧，反向操作从当前进度继续。箱子使用已有 PlacedChest、40 格面板和 ChestKey 存档字段，保留物品词缀。旧箱型沿用原场景。已有联机互斥锁，跨端箱体、开合和物品同步待补。无新上锁变体。
+
+验证命令为 `python specified_godot.py test --test-path tests/gdunit/test_storage_chests.gd` 和 `T3_CAPTURE_SIZE=1280x720 T3_LID_PREVIEW=1 bash scripts/capture-game.sh storage-detail tests/placed_storage.gd 1280x720`。后者在隔离显示器中输出摆放、储物界面和三帧近景，并核对重新加载后的坐标、数量和词缀。
+
+## 第二十五批机关箱
+
+运行 `python scripts/voxel_batch/chests.py --trapped`，由 WorldGen.GetItemDrop_FakeChests 和 ItemID 取得 441、468 号方块的 76 个有效样式，跳过无掉落的样式。使用机关箱自身的三帧图集，包括触发后的红色机关细节。五帧存在局部非均匀 2×2 色块，按最近邻采样并核对透明遮罩。雪箱末帧含 6 个离散雪粒，体积和封闭性分别核验。打开 `.godot/trapped-study/review.html` 切换视角和状态，或查阅 `trapped.zip` 中的 228 个模型。此批尚未接入游戏，接入时应走机关触发路径，不共享普通箱子的储物逻辑。
+
+## 第二十六批门扇
+
+运行 `python scripts/voxel_batch/doors.py`。从 WorldGen.GetDoorItem 按样式读取 67 款，跳过已有基础木门和没有物品掉落的样式 11。按 TileObjectData 和 WorldGen.OpenDoor 每 36 种样式换列，以 11 号图集向右开的门扇作正面，以 10 号图集第一种闭合帧作侧面。去除 2 像素间隔，保留完整 24 像素高度，原点位于图格底边中心。每格 8 个逻辑像素。
+
+两张原图约束正面、侧面的轮廓与配色。门板内部的凹凸深度由边框、横档和把手分区推演，背面沿用正面色。玻璃门和办公室门的悬空反光用四分之一像素薄接缝连接。仙人掌门与蒸汽朋克门的环形把手沿高度细分以保留开孔。每款为一个连通网格。
+
+使用 `python scripts/voxel_batch/pack_drops.py doors` 安装。67 款复用既有物品定义、家具存档和 IsOpen 字段。原版门关闭时侧视占 1×3，开启时占 2×3。三维中以所选格为底部铰链，铰链列下方和上方需实心支撑，门扇宽度延伸至 +X 的一格，高三格。右键瞄准切换 90°，打开时沿 +Z，门扇和盒形碰撞体同步旋转。房屋检测仍按闭合的 2×3 边界封闭。可用镐回收，挖掉支撑时连带掉落。当前固定朝向，不含玩家朝向选边、自动开门、线路、角色防夹和专用联机同步。旧木门保留原场景。
+
+使用 `python specified_godot.py test --test-path tests/gdunit/test_doors.gd` 逐款验证，使用 `T3_CAPTURE_SIZE=1280x720 bash scripts/capture-game.sh doors1280 tests/placed_doors.gd 1280x720` 在隔离显示器中检查放置、阻挡、实际碰撞射线及重新载入后的铰链位置。
+
+在 `.godot/doors-study/review.html` 中悬停查看并列的开、关原图，切换四个视角检查门板。三种分辨率下分别检查正面和侧面轮廓。检查表为 `checks.csv`，模型压缩包为 `models.zip`。运行 `.venv/bin/python -m tools.tracker.cli sync` 同步管理系统。
+
+## 第二十七批梳妆台
+
+运行 `python scripts/voxel_batch/dressers.py`。由 WorldGen.GetItemDrop_Dressers 读取 88 号方块样式 16–64，跳过 interiors.py 已接入的前 16 款。按 TileObjectData 的 StyleWrapLimitVisualOverride 每 37 种样式换行，剔除图块间距后保持 24×16 逻辑像素。用抽屉式、柜门式、偏置柜体、异形柜体四组规则推演进深、台面、把手、接缝及柜脚。正面逐像素核验，侧背面为推演。
+
+`.godot/dressers-study/review.html` 提供原图与四视角，`models.zip` 为 49 款预览，`checks.csv` 记录三种分辨率下的轮廓和网格检查。执行 `python scripts/voxel_batch/pack_drops.py dressers` 打包新增 49 款。全部 65 款以底行中心为放置点，朝向固定，宽 3、高 2、深 1，需要三格支撑。右键上排打开独立 40 格储物，下排预览和修改上衣、内衬、裤子、鞋子、眼睛、皮肤六色。旧存档的装饰梳妆台在读取时原位转换，沿用箱子存档结构。换装面板布局适配本项目，未实现服装款式、语音和多人同步。
+
+## 第二十八批钢琴
+
+运行 `python scripts/voxel_batch/pianos.py`。从 WorldGen.GetItemDrop_Pianos 读取 87 号方块的玻璃钢琴（样式 8）及样式 21–64。立式、单柱式、展翼式、矮柜式分别处理琴身、键盘、谱架和踏板，侧背进深为推演。玻璃高光用四分之一像素厚的连接面固定。与已接入的 20 款合计覆盖 65 种样式。
+
+在 `.godot/pianos-study/review.html` 搜索物品编号、按类型筛选、切换四个视角对照原图。模型和检查结果为同目录的 `models.zip`、`checks.csv`。本批 45 款仅供静态预览。执行 `.venv/bin/python -m tools.tracker.cli sync` 同步管理系统。

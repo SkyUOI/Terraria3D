@@ -7,6 +7,8 @@ internal static class VanillaBuffs
 {
     public static void Register(TerrariaMod mod)
     {
+        mod.AddBuff("MonsterBanner", new BuffData("MonsterBanner", BuffCategory.Buff, 2f / 60f, Cancelable: false));
+
         // Potion buffs
         mod.AddBuff("Regeneration", new BuffData(
             Name: "Regeneration",

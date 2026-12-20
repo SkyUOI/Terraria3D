@@ -345,6 +345,7 @@ public partial class PirateEnemy : Entity
             Radius = sprite == "Projectile_240" ? 0.42f : (sprite == "Projectile_82" ? 0.3f : 0.26f),
             LifeSeconds = 4.5f,
             TargetPlayer = Player,
+            BannerSource = TypeId,
             BoltColor = sprite == "Projectile_240" ? new Color(0.45f, 0.45f, 0.48f) : new Color(1f, 0.62f, 0.28f),
             SpriteName = sprite,
             SpriteFrames = sprite == "Projectile_82" ? 4 : 1,

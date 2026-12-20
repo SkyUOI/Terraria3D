@@ -1254,7 +1254,17 @@ public partial class Main : Node3D
             {
                 if (node is PlacedHouseItem f && GodotObject.IsInstanceValid(f) &&
                     PlacedHouseItem.IsDoorFurniture(f.FurnitureId))
-                    doorCells.Add(ToCell(f.GlobalPosition));
+                {
+                    if (f.IsQueuedForDeletion() || f.GetParent() != this) continue;
+                    if (PlacedHouseItem.IsPanel(f.FurnitureId))
+                    {
+                        // Housing counts the doorway as enclosed in either pose.
+                        for (int y = 0; y < 3; y++)
+                            for (int x = 0; x < 2; x++)
+                                doorCells.Add(f.VoxelPos + new Vector3I(x, y, 0));
+                    }
+                    else doorCells.Add(ToCell(f.GlobalPosition));
+                }
             }
 
             Vector3I centerCell = ToCell(center);

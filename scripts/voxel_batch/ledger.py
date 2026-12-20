@@ -151,32 +151,56 @@ def experiments():
         "monuments-study",
         "musicboxes-study",
         "relics-study",
+        "trophies-study",
+        "paintings-study",
+        "wall-decor-study",
+        "rectangular-art-study",
+        "large-art-study",
+        "special-walls-study",
+        "banners-study",
+        "creature-banners-study",
+        "creature-banners-2-study",
+        "creature-banners-3-study",
+        "crates-study",
+        "chests-study",
+        "trapped-study",
+        "doors-study",
+        "dressers-study",
+        "pianos-study",
     ]:
         d = ROOT / ".godot" / group
         if (d / "index.csv").exists():
             for r in csv.DictReader((d / "index.csv").read_text().splitlines()):
-                if r["status"].startswith("hold: "):
+                if r.get("stage", "1") == "1" and r["status"].startswith("hold: "):
                     issue = r["status"][6:]
                     holds[int(r["id"])] = REASONS.get(issue, issue)
         report = d / ("report.csv" if group == "voxel-batch" else "checks.csv")
         if not report.exists():
             continue
-        playing = None
-        if group == "musicboxes-study":
-            other = d / "playing" / "checks.csv"
-            if not other.exists():
-                continue
-            playing = {
-                int(r["id"])
-                for r in csv.DictReader(other.read_text().splitlines())
-                if r["status"] == "visual_review"
-                and valid(other.parent / (r["id"] + ".glb"))
-            }
+        states = {
+            "musicboxes-study": ("playing",),
+            "chests-study": ("ajar", "open"),
+            "trapped-study": ("ajar", "open"),
+        }
+        required = []
+        for state in states.get(group, ()):
+            other = d / state / "checks.csv"
+            rows = (
+                csv.DictReader(other.read_text().splitlines()) if other.exists() else ()
+            )
+            required.append(
+                {
+                    int(r["id"])
+                    for r in rows
+                    if r["status"] == "visual_review"
+                    and valid(other.parent / (r["id"] + ".glb"))
+                }
+            )
         for r in csv.DictReader(report.read_text().splitlines()):
             if r.get("stage", "1") != "1" or r["status"] != "visual_review":
                 continue
             k = int(r["id"])
-            if playing is not None and k not in playing:
+            if any(k not in ids for ids in required):
                 continue
             path = (d / "round1" if group == "voxel-batch" else d) / f"{k}.glb"
             if valid(path):
@@ -248,7 +272,115 @@ def records():
             )
         elif glb.startswith(".godot/relics-study/"):
             c = "家具"
-            note = "第十二批大师圣物，独立悬浮动画和底座，待目检"
+            note = (
+                "独立底座、悬浮、六向光晕和闪光粒子"
+                if status == "放置模型"
+                else "第十二批大师圣物，独立悬浮动画和底座，待目检"
+            )
+        elif glb.startswith(".godot/trophies-study/"):
+            c = "家具"
+            note = (
+                "3×3 背景墙挂放、四向定位、镐拆取、失去墙面时掉落"
+                if status == "放置模型"
+                else "第十三批挂墙奖杯，木底板和立体挂饰，待目检"
+            )
+        elif glb.startswith(".godot/paintings-study/"):
+            c = "家具"
+            note = (
+                "3×3 挂画，四向贴墙、镐取、拆墙掉落与存档"
+                if status == "放置模型"
+                else "第十四批 3×3 挂画，分层画框和内嵌画布，待目检"
+            )
+        elif glb.startswith(".godot/wall-decor-study/"):
+            c = "家具"
+            note = (
+                "3×3 异形墙饰，四向贴墙、镐取、拆墙掉落与存档"
+                if status == "放置模型"
+                else "第十五批异形挂饰，骷髅、工具架、航海挂件和太阳饰物，待目检"
+            )
+        elif glb.startswith(".godot/rectangular-art-study/"):
+            c = "家具"
+            note = (
+                (
+                    "奇异植株，四种外观随机放置并保存"
+                    if k == 5247
+                    else "矩形墙饰，六格占用、四向挂放、拆取和存档"
+                )
+                if status == "放置模型"
+                else "第十六批矩形墙饰，2×3 竖幅和 3×2 横幅，待目检"
+            )
+        elif glb.startswith(".godot/large-art-study/"):
+            c = "家具"
+            note = (
+                "6×4 大幅墙饰，24 格占用、四向挂放、拆取和存档"
+                if status == "放置模型"
+                else "第十七批 6×4 大幅墙饰、兽皮与浮雕，待目检"
+            )
+        elif glb.startswith(".godot/special-walls-study/"):
+            if k == 1417:
+                c = "家具"
+                note = (
+                    "地下墓穴，玩家挂放样式 0，内置九种样式"
+                    if path
+                    else "第十八批地下墓穴，九种地牢样式，待目检"
+                )
+            elif 3644 <= k <= 3650:
+                c = "家具"
+                note = (
+                    "宝石锁，右键插拔、3×3 电路与拆除返还"
+                    if path
+                    else "第十八批宝石锁，空槽和嵌入状态，待目检"
+                )
+            else:
+                note = (
+                    "双面大宝石掉落模型，匹配同色宝石锁"
+                    if path
+                    else "第十八批大宝石，双面切面模型，待目检"
+                )
+        elif glb.startswith(".godot/banners-study/"):
+            c = "家具"
+            note = (
+                "装饰旗，1×3 悬挂、平台和风摆"
+                if path
+                else "第十九批 1×3 装饰旗帜，待目检"
+            )
+        elif glb.startswith(
+            (
+                ".godot/creature-banners-study/",
+                ".godot/creature-banners-2-study/",
+                ".godot/creature-banners-3-study/",
+            )
+        ):
+            c = "家具"
+            note = (
+                "生物旗，世界计数、物品栏领取、悬挂和范围增益"
+                if path
+                else "生物旗，待目检"
+            )
+        elif glb.startswith(".godot/crates-study/"):
+            note = (
+                "钓鱼宝匣，支持放置、堆叠与回收"
+                if path
+                else "第二十三批钓鱼宝匣，待目检"
+            )
+        elif glb.startswith(".godot/pianos-study/"):
+            c = "家具"
+            note = "钢琴，样式 8、21–64" if path else "第二十八批钢琴，待目检"
+        elif glb.startswith(".godot/dressers-study/"):
+            c = "家具"
+            note = "梳妆台，样式 16–64" if path else "第二十七批梳妆台，待目检"
+        elif glb.startswith(".godot/doors-study/"):
+            c = "家具"
+            note = (
+                "门扇，开闭双图集" if path else "第二十六批门扇，双图集四视角，待目检"
+            )
+        elif glb.startswith(".godot/chests-study/"):
+            c = "家具"
+            note = (
+                "储物箱，三帧开合与 40 格独立储物"
+                if path
+                else "第二十四批储物箱，关闭、半开、打开三状态，待目检"
+            )
         elif glb.startswith(".godot/musicboxes-study/"):
             c = "家具"
             note = (
@@ -265,7 +397,11 @@ def records():
             note = (note + " · " if note else "") + holds[k]
         if name.startswith("Fake_"):
             c = "机关家具"
-            note = "核对机关和独立外观 " + name[5:]
+            note = (
+                "第二十五批机关箱，三态待目检"
+                if glb.startswith(".godot/trapped-study/")
+                else "核对机关和独立外观 " + name[5:]
+            )
         if name.startswith("TeleportationPylon"):
             c = "晶塔"
         if name in ("WorkBench", "IronAnvil", "Furnace") or status == "程序建模":

@@ -146,12 +146,24 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         MoveAndSlide();
     }
 
+    private bool _bannerInteraction;
+
     // --- IDamageable implementation ---
 
-    public void TakeDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type)
+    public void TakeDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type) =>
+        ReceiveDamage(amount, knockbackDirection, knockbackForce, type, playerAttack: true);
+
+    internal void ReceiveDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type, bool playerAttack)
     {
         if (Health == null || IsDead || DamageImmune) return;
 
+        // Health emits Died synchronously, so mark participation before the lethal hit.
+        if (playerAttack && !Health.IsInvincible && amount > 0 && Player != null && GodotObject.IsInstanceValid(Player) &&
+            type is DamageType.Melee or DamageType.Ranged or DamageType.Magic or DamageType.Summon)
+        {
+            _bannerInteraction = true;
+            amount = Player.BannerDamage(TypeId, amount, incoming: false);
+        }
         int hpBefore = Health.CurrentHealth;
         bool applied = Health.TakeDamage(amount, type, knockbackDirection, knockbackForce);
         if (applied)
@@ -215,7 +227,13 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     {
         if (target == null || IsDead) return;
         Vector3 knockbackDir = (target.GlobalPosition - GlobalPosition).Normalized();
-        target.TakeDamage(ContactDamage, knockbackDir, 4f, DamageType.Contact);
+        DealContactDamage(target, knockbackDir, 4f);
+    }
+
+    private void DealContactDamage(IDamageable target, Vector3 direction, float force)
+    {
+        int damage = target is Player player ? player.BannerDamage(TypeId, ContactDamage, incoming: true) : ContactDamage;
+        target.TakeDamage(damage, direction, force, DamageType.Contact);
     }
 
     public virtual void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
@@ -268,6 +286,12 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         if (!SpawnedFromStatue && mainScene?.Network?.IsClient != true)
             PirateMapDropRules.TryDropPirateMap(this, PirateMapRollOverride);
 
+        if (_bannerInteraction && !IsInGroup("boss") && GodotObject.IsInstanceValid(Player))
+        {
+            _bannerInteraction = false;
+            Player.CreditBannerKill(TypeId);
+        }
+
         // World events (Slime Rain / Goblin Invasion) listen to real enemy deaths.
         if (!SpawnedFromStatue && !IsInGroup("boss") && mainScene != null)
             mainScene.WorldEvents?.RecordEnemyKill(TypeId);
@@ -306,6 +330,6 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         // Independent boss hitboxes/parts must not damage each other.
         if (body is bosses.DestroyerSegmentHitbox || body is bosses.BossPart || body is bosses.PlanteraBulb) return;
         Vector3 knockbackDir = (body.GlobalPosition - GlobalPosition).Normalized();
-        target.TakeDamage(ContactDamage, knockbackDir, 3f, DamageType.Contact);
+        DealContactDamage(target, knockbackDir, 3f);
     }
 }

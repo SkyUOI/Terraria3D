@@ -799,6 +799,7 @@ public partial class BloodMoonFishingEnemy : Entity
             Radius = radius,
             LifeSeconds = lifeSeconds,
             TargetPlayer = Player,
+            BannerSource = TypeId,
             BoltColor = color,
             SpriteName = sprite,
             SpriteFrames = 1,

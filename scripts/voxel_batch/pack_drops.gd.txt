@@ -24,6 +24,10 @@ func _initialize():
         var material := StandardMaterial3D.new()
         material.vertex_color_use_as_albedo = true
         material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+        for color in mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]:
+            if color.a < 1.0:
+                material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+                break
         mesh.surface_set_material(0,material)
         # Project the foremost voxel of each column for items without an inventory icon.
         var image: Image
@@ -42,6 +46,61 @@ func _initialize():
                     depths[pixel]=cell[1]
             image.resize(image.get_width()*2,image.get_height()*2,Image.INTERPOLATE_NEAREST)
         mesh.set_meta("inventory_icon",ImageTexture.create_from_image(image))
+        if FileAccess.file_exists("res://dresser.flag"):
+            mesh.set_meta("explicit_item",true)
+        if FileAccess.file_exists("res://crate.flag"):
+            mesh.set_meta("fishing_crate",true)
+        if FileAccess.file_exists("res://banner.flag"):
+            mesh.set_meta("hanging_banner",true)
+        if key in ["5247","1417"] or int(key) in range(3644,3651):
+            var styles = range(16,19) if key == "5247" else (range(1,9) if key == "1417" else [1])
+            for style in styles:
+                var suffix = "gem" if int(key) in range(3644,3651) else str(style)
+                var alt := GLTFState.new()
+                if doc.append_from_file("res://%s-%s.glb" % [key,suffix], alt) != OK:
+                    quit(1)
+                    return
+                var root3d := doc.generate_scene(alt)
+                var variant_mesh: ArrayMesh = root3d.get_child(0).mesh
+                variant_mesh.surface_set_material(0,material)
+                variant_mesh.set_meta("inventory_icon",mesh.get_meta("inventory_icon"))
+                variant_mesh.resource_name = "%s_%d" % [ids[key],style]
+                mesh.set_meta("style_%d" % style,variant_mesh)
+                root3d.free()
+        if FileAccess.file_exists("res://relic.flag"):
+            var pedestal: MeshInstance3D
+            var figure: MeshInstance3D
+            for part in scene.get_children():
+                if part.name == "Pedestal":
+                    pedestal = part
+                if part.name == "Relic":
+                    figure = part
+            if not pedestal or not figure or pedestal.mesh != mesh or figure.mesh.get_surface_count() != 1:
+                push_error("Bad relic parts " + key)
+                quit(1)
+                return
+            figure.mesh.surface_set_material(0, material)
+            mesh.set_meta("relic_body", figure.mesh)
+            var dust = Image.load_from_file("res://dust43.png")
+            mesh.set_meta("dust43", ImageTexture.create_from_image(dust))
+        if FileAccess.file_exists("res://chest.flag"):
+            for pose in ["ajar", "open"]:
+                var frame := GLTFState.new()
+                if doc.append_from_file("res://%s/%s.glb" % [pose,key], frame) != OK:
+                    quit(1)
+                    return
+                var pose_root := doc.generate_scene(frame)
+                var pose_mesh: ArrayMesh = pose_root.get_child(0).mesh
+                if pose_mesh.get_surface_count() != 1 or not pose_mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR:
+                    quit(1)
+                    return
+                for color in pose_mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]:
+                    if color.a < 1.0:
+                        material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+                        break
+                pose_mesh.surface_set_material(0,material)
+                mesh.set_meta("chest_" + pose, pose_mesh)
+                pose_root.free()
         if music.has(key):
             var playing := GLTFState.new()
             if doc.append_from_file("res://playing/%s.glb" % key, playing) != OK:

@@ -58,6 +58,7 @@ public partial class MainGameUi
         ["Oiled"] = (204, "Oiled"),
         ["BallistaPanic"] = (205, "BallistaPanic"),
         ["ScytheWhip"] = (311, "ScytheWhipPlayerBuff"),
+        ["MonsterBanner"] = (147, "MonsterBanner"),
         ["WarTable"] = (348, "WarTable"),
         ["Poisoned"] = (20, "Poisoned"),
         ["PotionSickness"] = (21, "PotionSickness"),
@@ -642,13 +643,15 @@ public partial class MainGameUi
             }
             widget.Root.Visible = true;
             _visibleBuffSlots++;
-            widget.BuffId = buff.BuffId;
-            if (widget.Texture == null)
+            if (widget.Texture == null || widget.BuffId != buff.BuffId)
             {
-                widget.Texture = LocalAssets.Image($"Buff_{display.Icon}");
+                widget.BuffId = buff.BuffId;
+                widget.Texture = buff.BuffId == "MonsterBanner"
+                    ? GD.Load<Texture2D>("res://src/ui/main_game_ui/Buff_147.png")
+                    : LocalAssets.Image($"Buff_{display.Icon}");
                 widget.Icon.Texture = widget.Texture;
             }
-            widget.Time.Text = buff.IsPermanent ? string.Empty : FormatBuffDuration(buff.RemainingTime);
+            widget.Time.Text = buff.IsPermanent || buff.BuffId == "MonsterBanner" ? string.Empty : FormatBuffDuration(buff.RemainingTime);
             float targetAlpha = _hoveredBuffSlot == i ? 1f : 0.72f;
             Color c = widget.Root.Modulate;
             c.A = Mathf.MoveToward(c.A, targetAlpha, Math.Max(dt * 1.6f, 0.08f));
@@ -664,6 +667,8 @@ public partial class MainGameUi
             string buffId = _buffSlots[_hoveredBuffSlot].BuffId;
             string name = BuffName(buffId);
             string desc = BuffDescription(buffId);
+            if (buffId == "MonsterBanner" && Player != null)
+                desc += Player.BannerDetails();
             _buffTipText.Text = string.IsNullOrEmpty(desc) ? name : $"{name}\n{desc}";
             _buffTipText.ResetSize();
             _buffTooltip.Size = _buffTipText.GetCombinedMinimumSize() + new Vector2(26, 14);

@@ -272,6 +272,9 @@ public partial class MultiplayerManager : Node
         SentryAttackPacketsReceived = 0;
         _hostEntities.Clear();
         _hostDrops.Clear();
+        _bannerGrants.Clear();
+        RemoteBanners.Clear();
+        BannerPreview = ItemStack.Empty;
         _hostBossProjectiles.Clear();
         _nextNetId = 0;
         _peerNames.Clear();
@@ -333,6 +336,7 @@ public partial class MultiplayerManager : Node
     private void OnPeerDisconnected(long id)
     {
         ConnectedPeers.Remove(id);
+        _bannerGrants.Remove(id);
         _peerNames.Remove(id);
         ReleaseAllChestLocksForPeer(id);
         RemoveRemoteViewer(id);
@@ -411,6 +415,9 @@ public partial class MultiplayerManager : Node
         // reset their local replica and rejoin automatically before receiving world state.
         RpcId(peerId, "ClientWorldInfo", (long)MainScene.WorldSeed, BiomeDetector.WorldEvil,
             MainScene.WorldDifficulty, MainScene.WorldName ?? string.Empty);
+        RpcId(peerId, nameof(ClientResetBanners));
+        foreach (var (item, kills) in MainScene.Persistence.Banners.BannerKills)
+            RpcId(peerId, nameof(ClientBannerState), item, kills, MainScene.Player.BannerClaims(item), "", false);
 
         SendWorldSnapshotToPeer(peerId);
 
@@ -1445,6 +1452,75 @@ public partial class MultiplayerManager : Node
         GD.Print($"[Multiplayer] Received pickup {amount}x {itemId}");
     }
 
+    internal BannerProgress RemoteBanners { get; } = new();
+    // Reliable, ordered responses. Only an unconsumed part of a real grant may become a drop.
+    private readonly Dictionary<long, Queue<(string Item, int Amount)>> _bannerGrants = new();
+    internal ItemStack BannerPreview { get; private set; } = ItemStack.Empty;
+
+    internal void RequestBanners(string item, int amount)
+    {
+        if (!IsClient) return;
+        if (BannerPreview.ItemId != item) BannerPreview = new ItemStack(item, amount);
+        else BannerPreview.Amount += amount;
+        RpcId(1, nameof(ServerClaimBanner), item, amount);
+    }
+
+    internal string? BannerAttacker { get; private set; }
+    internal Vector3? BannerAttackPosition { get; private set; }
+
+    internal void SyncBanner(string item, int count, int pending, string killer, bool milestone)
+    {
+        if (IsHosting && ConnectedPeers.Count > 1)
+            Rpc(nameof(ClientBannerState), item, count, pending, killer, milestone);
+    }
+
+    [Rpc(TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientResetBanners()
+    {
+        if (!IsClient || MainScene == null) return;
+        RemoteBanners.Clear();
+    }
+
+    [Rpc(TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientBannerState(string item, int count, int pending, string killer, bool milestone)
+    {
+        if (IsClient) MainScene?.Player.SetBannerState(item, count, pending, killer, milestone);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerClaimBanner(string item, int requested)
+    {
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (!IsHosting || MainScene == null || sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        int granted = MainScene.Player.TakeBanners(item, requested);
+        if (granted > 0)
+        {
+            if (!_bannerGrants.TryGetValue(sender, out var grants)) _bannerGrants[sender] = grants = new();
+            grants.Enqueue((item, granted));
+        }
+        RpcId(sender, nameof(ClientReceiveBanners), item, granted, requested);
+    }
+
+    [Rpc(TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientReceiveBanners(string item, int amount, int requested)
+    {
+        if (!IsClient || MainScene == null) return;
+        if (BannerPreview.ItemId == item && requested > 0) BannerPreview.Amount -= requested;
+        if (amount <= 0) return;
+        int overflow = MainScene.Player.ReceiveBanners(item, amount);
+        RpcId(1, nameof(ServerBannerOverflow), overflow);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerBannerOverflow(int overflow)
+    {
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (!IsHosting || !_bannerGrants.TryGetValue(sender, out var queue) ||
+            !queue.TryDequeue(out var grant) || overflow <= 0 || overflow > grant.Amount ||
+            !_remotes.TryGetValue(sender, out var avatar)) return;
+        MainScene?.SpawnManager.SpawnDroppedItem(grant.Item, overflow, avatar.TargetPosition);
+    }
+
     private void ApplyHostEntityDamage(long netId, int amount, int damageType)
     {
         if (!IsHosting) return;
@@ -1467,7 +1543,12 @@ public partial class MultiplayerManager : Node
     public void ServerRequestEntityDamage(long netId, int amount, int damageType)
     {
         if (!IsHosting) return;
-        ApplyHostEntityDamage(netId, amount, damageType);
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (!_remotes.TryGetValue(sender, out var avatar)) return;
+        BannerAttacker = _peerNames.GetValueOrDefault(sender);
+        BannerAttackPosition = avatar.TargetPosition;
+        try { ApplyHostEntityDamage(netId, amount, damageType); }
+        finally { BannerAttacker = null; BannerAttackPosition = null; }
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]

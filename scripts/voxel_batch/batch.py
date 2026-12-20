@@ -210,7 +210,7 @@ def export_models(folder, ids, images, vox, preview="preview.gd.txt"):
                 cwd=folder,
                 stdout=f,
                 stderr=subprocess.STDOUT,
-                env=dict(os.environ, XDG_DATA_HOME=tmp),
+                env=dict(os.environ, XDG_DATA_HOME=tmp, T3_CAPTURE_SIZE=size),
                 timeout=75,  # Allow the supervisor to stop the isolated display.
                 check=True,
             )

@@ -325,6 +325,107 @@ public partial class PlacedStation : Node3D
 public partial class PlacedChest : Node3D
 {
     public const int SlotCount = 40;
+    private MeshInstance3D? _visual;
+    private ArrayMesh[]? _frames;
+    private double _counter;
+    public int LidFrame { get; private set; }
+    public bool IsOpen { get; private set; }
+    internal bool Animated => _frames != null;
+    public bool IsDresser => IsDresserItem(ChestKey);
+    internal static bool IsDresserItem(string id) =>
+        id.EndsWith("Dresser", StringComparison.Ordinal) && PlacedHouseItem.HasModel(id);
+
+    // Tile 88: the selected voxel is the middle lower cell of the 3×2 front.
+    internal Aabb Bounds => IsDresser
+        ? new Aabb(GlobalPosition - new Vector3(1.5f, 0, 0.5f) * Constants.BlockSize,
+            new Vector3(3, 2, 1) * Constants.BlockSize)
+        : new(GlobalPosition - new Vector3(1, 0, 1) * Constants.BlockSize,
+        Vector3.One * (2 * Constants.BlockSize));
+
+    internal static bool IsStorage(string id) =>
+        IsDresserItem(id) || (id is "Barrel" or "TrashCan" || id.EndsWith("Chest", StringComparison.Ordinal)) &&
+        PlacedHouseItem.MeshFor(id)?.HasMeta("chest_open") == true;
+
+    internal void SetOpen(bool open)
+    {
+        IsOpen = open;
+        SetPhysicsProcess(Animated);
+    }
+
+    // Chest.UpdateChestFrames: reverse in place, endpoints at 0 and 10 ticks.
+    public override void _PhysicsProcess(double delta)
+    {
+        if (_frames == null || _visual == null) return;
+        _counter = Math.Clamp(_counter + (IsOpen ? 60 : -60) * delta, 0, 10);
+        int frame = _counter <= 0 ? 0 : _counter >= 10 ? 2 : 1;
+        if (frame != LidFrame)
+        {
+            LidFrame = frame;
+            _visual.Mesh = _frames[frame];
+        }
+        if (frame != 1) SetPhysicsProcess(false);
+    }
+
+    internal static PlacedChest? At(Main main, Vector3I cell)
+    {
+        foreach (var node in main.GetTree().GetNodesInGroup("storage_chests"))
+        {
+            if (node is not PlacedChest chest || chest.IsQueuedForDeletion() || chest.GetParent() != main) continue;
+            var offset = cell - chest.VoxelPos;
+            if ((uint)offset.Y >= 2) continue;
+            if (chest.IsDresser ? offset.Z == 0 && Math.Abs(offset.X) <= 1 :
+                (uint)offset.X < 2 && (uint)offset.Z < 2) return chest;
+        }
+        return null;
+    }
+
+    internal static bool CanPlaceDresser(Main main, Vector3I origin)
+    {
+        for (int x = -1; x <= 1; x++)
+        {
+            var bottom = origin + Vector3I.Right * x;
+            if (!PlacedHouseItem.SupportsBanner(main.GetVoxelModel(bottom + Vector3I.Down))) return false;
+            for (int y = 0; y < 2; y++)
+            {
+                var cell = bottom + Vector3I.Up * y;
+                if (main.GetVoxelModel(cell) != 0 || At(main, cell) != null ||
+                    PlacedHouseItem.CrateAt(main, cell) != null || PlacedHouseItem.DoorAt(main, cell) != null ||
+                    PlacedHouseItem.BannerAt(main, cell) != null || main.Walls.MountedAt(cell) != null) return false;
+            }
+        }
+        foreach (var node in main.GetTree().GetNodesInGroup("placed_furniture"))
+        {
+            if (node is not PlacedHouseItem item || item.GetParent() != main || item.IsQueuedForDeletion()) continue;
+            var offset = item.VoxelPos - origin;
+            if (offset.Z == 0 && Math.Abs(offset.X) <= 1 && (uint)offset.Y < 2) return false;
+        }
+        return true;
+    }
+
+    internal static bool CanPlace(Main main, Vector3I origin, bool storage)
+    {
+        if (!PlacedHouseItem.CanPlaceCrate(main, origin)) return false;
+        for (int x = 0; x < 2; x++)
+            for (int z = 0; z < 2; z++)
+            {
+                var cell = origin + new Vector3I(x, 0, z);
+                if (storage && !PlacedHouseItem.SupportsBanner(main.GetVoxelModel(cell + Vector3I.Down))) return false;
+                if (At(main, cell) != null || At(main, cell + Vector3I.Up) != null ||
+                    PlacedHouseItem.DoorAt(main, cell) != null || PlacedHouseItem.DoorAt(main, cell + Vector3I.Up) != null) return false;
+            }
+        return true;
+    }
+
+    internal bool TryRemove(Main main)
+    {
+        if ((!Animated && !IsDresser) || IsQueuedForDeletion() || IsOpen || Array.Exists(Slots, slot => !slot.IsEmpty)) return false;
+        if (main.Network is { SessionActive: true } net && net.GetChestLockHolder(net.ChestKeyFor(this)) != 0)
+            return false;
+        if (main.SpawnManager.SpawnDroppedItem(ChestKey, 1, Bounds.GetCenter()) == null) return false;
+        QueueFree();
+        return true;
+    }
+
 
     public Vector3I VoxelPos { get; set; }
     public string ChestName { get; set; } = string.Empty;
@@ -333,6 +434,7 @@ public partial class PlacedChest : Node3D
     {
         get
         {
+            if (IsStorage(ChestKey)) return TranslationServer.Translate($"Items.ItemName.{ChestKey}").ToString();
             if (ChestKey == "DefendersForge")
                 return TranslationServer.Translate("Items.ItemName.DefendersForge").ToString();
             if (ChestKey == "Golden")
@@ -355,7 +457,7 @@ public partial class PlacedChest : Node3D
             Slots[i] = ItemStack.Empty;
     }
 
-    public string ModelKey => ChestKey switch
+    public string ModelKey => IsStorage(ChestKey) ? ChestKey : ChestKey switch
     {
         "Adventure" or "" => "chest_wood",
         "Skyware" => "chest_skyware",
@@ -374,6 +476,27 @@ public partial class PlacedChest : Node3D
     {
         base._Ready();
         AddToGroup("placed_chest");
+        SetPhysicsProcess(false);
+        if (IsStorage(ChestKey))
+        {
+            AddToGroup("storage_chests");
+            if (IsDresser)
+            {
+                // Retain the placed_furniture group and housing table recognition.
+                AddChild(new PlacedHouseItem { FurnitureId = ChestKey, VoxelPos = VoxelPos });
+                return;
+            }
+            var closed = PlacedHouseItem.MeshFor(ChestKey)!;
+            _frames = [closed, closed.GetMeta("chest_ajar").As<ArrayMesh>(), closed.GetMeta("chest_open").As<ArrayMesh>()];
+            _visual = new MeshInstance3D
+            {
+                Name = "ChestModel", Mesh = closed,
+                Scale = Vector3.One * (Constants.BlockSize / 8f),
+                Position = Vector3.Down * (Constants.BlockSize / 8f),
+            };
+            AddChild(_visual);
+            return;
+        }
 
         if (ChestKey == "DefendersForge")
         {
@@ -600,6 +723,10 @@ public partial class PlacedHouseItem : Node3D
             if (!file.EndsWith(".res", StringComparison.Ordinal)) continue;
             string id = file[..^4];
             Models.Add(id);
+            // Doors and storage items have explicit definitions, some registered later in TerrariaMod.Load.
+            if (IsPanel(id) || (PlacedChest.IsDresserItem(id)
+                ? MeshFor(id)!.HasMeta("explicit_item")
+                : PlacedChest.IsStorage(id))) continue;
             if (!mod.Registry.ItemsMutable.ContainsKey(id))
                 mod.AddItem(id, IsMusicBox(id)
                     ? new ItemType(id, ItemCategory.Accessory, 1)
@@ -621,7 +748,7 @@ public partial class PlacedHouseItem : Node3D
     };
 
     public bool IsGoldenFurniture => FurnitureId.StartsWith("Golden", StringComparison.Ordinal);
-    public static bool IsDoorFurniture(string id) => id is "WoodenDoor" or "GoldenDoor";
+    public static bool IsDoorFurniture(string id) => id is "WoodenDoor" or "GoldenDoor" || IsPanel(id);
     private static bool IsWorkbench(string id) => id.EndsWith("Workbench", StringComparison.OrdinalIgnoreCase);
     private static bool IsSideSeat(string id) => id.EndsWith("Chair", StringComparison.Ordinal) ||
         id.StartsWith("Toilet", StringComparison.Ordinal) || id.EndsWith("Toilet", StringComparison.Ordinal);
@@ -695,6 +822,11 @@ public partial class PlacedHouseItem : Node3D
 
     public override void _Process(double delta)
     {
+        if (IsBanner)
+        {
+            UpdateBanner((Main)GetParent());
+            return;
+        }
         if (_glow == null || LightOff) return;
         // Main.demonTorch oscillates by 0.01 per vanilla tick.
         float phase = Mathf.Abs(1f - Mathf.PosMod((float)(Time.GetTicksMsec() % 10000) * 0.0006f, 2f));
@@ -721,7 +853,15 @@ public partial class PlacedHouseItem : Node3D
                 Rotation = IsSideSeat(FurnitureId)
                     ? Vector3.Up * (Mathf.Pi / 2f) : Vector3.Zero,
             };
+            if (IsPanel(FurnitureId))
+            {
+                SetupDoor(visual);
+                return; // Swing around a fixed hinge, never face the player on reload.
+            }
             AddChild(visual);
+            if (PlacedChest.IsDresserItem(FurnitureId)) return;
+            if (mesh.HasMeta("hanging_banner")) HangBanner(visual);
+            if (mesh.HasMeta("fishing_crate")) SetupCrate(visual);
             if (world.StatueMechanisms.IsWired(FurnitureId))
             {
                 _tiles = new Vector2I(2, 3);

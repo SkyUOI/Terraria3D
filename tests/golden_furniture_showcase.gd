@@ -125,6 +125,11 @@ func build_golden_room(width: int, depth: int, wall_height: int) -> void:
 func place_golden_item(item_id: String, cell: Vector3i) -> void:
 	# Ensure the placement cell is air even if terrain/foliage reaches this height.
 	var tool = world.Terrain.get_voxel_tool()
+	if item_id == "GoldenDoor":
+		tool.set_voxel(cell + Vector3i.DOWN, world.GetBlockModel("Stone"))
+		tool.set_voxel(cell + Vector3i.UP * 3, world.GetBlockModel("Stone"))
+		for y in 3:
+			tool.set_voxel(cell + Vector3i.RIGHT + Vector3i.UP * y, 0)
 	tool.set_voxel(cell, 0)
 	tool.set_voxel(cell + Vector3i(0, 1, 0), 0)
 	tool.set_voxel(cell + Vector3i(0, 1, 0) * 2, 0)

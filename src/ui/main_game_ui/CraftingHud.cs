@@ -65,6 +65,7 @@ public partial class MainGameUi
         Hint(_chestCraft, () => _useChest ? Tr("Main.Terraria3D.Craft.UseOpenChest")
             : Tr("Main.Terraria3D.Craft.InventoryOnly"));
         BuildRecipePanel();
+        BuildBannerPage();
     }
 
     private void LayoutCrafting()
@@ -79,6 +80,7 @@ public partial class MainGameUi
     private void RefreshCraftingStrip()
     {
         if (!PlayerInventoryOpen || Player == null) return;
+        if (DrawBannerPage()) return;
         string oldFocus = FocusedRecipe;
         _lastStationPosition = Player.GlobalPosition;
         _availableRecipes = CraftingSystem.GetCraftableRecipes(Player.Inventory, Player.GetNearbyStations(), Materials());

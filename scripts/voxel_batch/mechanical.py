@@ -176,7 +176,11 @@ def audit(rows, images, vox, folder=OUT, *, spacing=24, half_pixels=None, compon
         for x, y, z, color in sorted(vox[k], key=lambda a: -a[1]):
             projected[x, q.height - z - 1] = bytes.fromhex(color)
         expected = {
-            (x, r): bytes(q.getpixel((x, r))[:3])
+            (x, r): bytes(
+                q.getpixel((x, r))[:3]
+                if q.getpixel((x, r))[3] == 255
+                else q.getpixel((x, r))
+            )
             for r in range(q.height)
             for x in range(q.width)
             if q.getpixel((x, r))[3]
@@ -217,7 +221,8 @@ def audit(rows, images, vox, folder=OUT, *, spacing=24, half_pixels=None, compon
         ok = (
             not errors
             and projected == expected
-            and geo["components"] == components
+            and geo["components"]
+            == (components.get(k, 1) if isinstance(components, dict) else components)
             and not geo["bad_edges"]
             and not geo["bad_vertices"]
             and geo["volume"] == geo.get("expected_volume", geo["voxels"])

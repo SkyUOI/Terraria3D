@@ -461,6 +461,7 @@ public partial class MartianEnemy : Entity
             Radius = NpcId == 520 ? 0.5f : 0.32f,
             LifeSeconds = 4.0f,
             TargetPlayer = Player,
+            BannerSource = TypeId,
             BoltColor = new Color(0.45f, 0.88f, 1f),
             SpriteName = Data.Projectile,
             SpriteFrames = NpcId switch { 435 or 436 => 2, _ => 1 },

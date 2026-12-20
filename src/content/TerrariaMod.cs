@@ -100,7 +100,6 @@ public sealed class TerrariaMod : Mod
         VanillaDoorChestItems.Register(this);
         VanillaCraftableLightingItems.Register(this);
         VanillaCraftableFurnitureItems.Register(this);
-        PlacedHouseItem.RegisterModels(this);
         VanillaPlatformItems.Register(this);
         VanillaRemainingExplosivesPotionsItems.Register(this);
         VanillaRobeAccessoryItems.Register(this);
@@ -130,6 +129,8 @@ public sealed class TerrariaMod : Mod
         VanillaRemainingPlaceableMechanismItems.Register(this);
         VanillaRemainingMiscItems.Register(this);
         VanillaFinalMissingItems.Register(this);
+        // Bind visuals only after explicit vanilla definitions have their final categories and stacks.
+        PlacedHouseItem.RegisterModels(this);
         items.DropVisual.Register(this);
 
         // Entities

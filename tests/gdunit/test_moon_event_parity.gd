@@ -357,11 +357,19 @@ func test_trophy_relic_placement_pets_and_mounts() -> void:
 		"MourningWoodMasterTrophy", "PumpkingMasterTrophy", "IceQueenMasterTrophy",
 		"EverscreamMasterTrophy", "SantankMasterTrophy",
 	]
+	var wall := _find_air_above_solid(world, player) + Vector3i.UP * 8
+	var tool = world.Terrain.get_voxel_tool()
+	for x in range(-1,2):
+		for y in range(-1,2):
+			var backing := wall + Vector3i(x,y,0)
+			tool.set_voxel(backing,world.GetBlockModel("Stone"))
+			tool.set_voxel(backing + Vector3i.BACK,0)
+			world.Walls.PlaceWall(backing,Vector3i.BACK,"WoodWall")
 	for item_id in trophy_ids + relic_ids:
 		player.GiveItem(str(item_id), 1)
 		assert_bool(player.SelectItemById(str(item_id))).override_failure_message(
 			"Could not select " + str(item_id)).is_true()
-		var cell := _find_air_above_solid(world, player)
+		var cell := wall + Vector3i.BACK if item_id in trophy_ids else _find_air_above_solid(world, player)
 		assert_bool(player.PlaceSelectedBlockAt(cell)).override_failure_message(
 			"Could not place " + str(item_id)).is_true()
 		assert_int(player.CountInventoryItem(str(item_id))).is_equal(0)
@@ -380,14 +388,14 @@ func test_trophy_relic_placement_pets_and_mounts() -> void:
 				assert_object(placed.get_node_or_null("MasterTrophyRelicGlow")).is_not_null()
 			else:
 				assert_int(int(placed.TrophyFrameRow)).is_equal(1)
-				assert_bool(placed.get_node_or_null("MoonTrophyQuad") != null).is_true()
+				assert_bool(placed.get_child(0).mesh is ArrayMesh).is_true()
 			placed.queue_free()
 		await get_tree().process_frame
 
 	# Duplicate cell placement is rejected and the second item is not consumed.
 	player.GiveItem("MourningWoodTrophy", 1)
 	player.SelectItemById("MourningWoodTrophy")
-	var dup_cell := _find_air_above_solid(world, player)
+	var dup_cell := wall + Vector3i.BACK
 	assert_bool(player.PlaceSelectedBlockAt(dup_cell)).is_true()
 	player.GiveItem("PumpkingTrophy", 1)
 	player.SelectItemById("PumpkingTrophy")

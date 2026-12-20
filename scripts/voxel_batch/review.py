@@ -35,7 +35,8 @@ def review(
         )
     if alternate is not None:
         for entry in data:
-            entry.append(alternate[entry[0]])
+            variants = alternate[entry[0]]
+            entry.extend(variants if isinstance(variants, list) else [variants])
     template = Path(__file__).with_name("review.html").read_text()
     template = template.replace("第三批模型对照", title).replace(
         "/*CATEGORIES*/", "".join(f"<option>{v}</option>" for v in labels.values())

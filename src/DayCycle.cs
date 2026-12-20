@@ -27,6 +27,7 @@ public partial class DayCycle : Node
     }
 
     private DirectionalLight3D _light;
+    internal float SunEnergy => _light?.LightEnergy ?? 0f;
     private ProceduralSkyMaterial _sky;
     private AudioStreamPlayer _day, _night;
     private bool _audioEnabled;

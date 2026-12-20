@@ -285,6 +285,7 @@ public partial class MainGameUi : Control
     private void OpenChestNow(PlacedChest chest, string key)
     {
         _openChest = chest;
+        chest.SetOpen(true);
         _openChestKey = key;
         _chestTitleLabel.Text = chest.DisplayName;
         SetPlayerInventoryOpen(true);
@@ -322,9 +323,19 @@ public partial class MainGameUi : Control
         PlayerInventoryOpen = open;
         if (!open)
         {
+            if (_dresser != null)
+            {
+                if (IsInstanceValid(_dresser)) _dresser.SetOpen(false);
+                _dresser = null;
+                _clothesPanel!.Hide();
+                _hudRoot.Show();
+            }
+            _bannerPage = _bannerGrid = false;
+            _repeatBanner = null;
             if (IsTalking) EndConversation();
             if (!string.IsNullOrEmpty(_openChestKey))
                 Player?.MainScene?.Network?.ReleaseChestLockKey(_openChestKey);
+            if (IsInstanceValid(_openChest)) _openChest!.SetOpen(false);
             _openChest = null;
             _openChestKey = string.Empty;
             _pendingChest = null;
@@ -361,6 +372,7 @@ public partial class MainGameUi : Control
     public override void _UnhandledKeyInput(InputEvent ev)
     {
         if (ev is not InputEventKey { Pressed: true, Echo: false } key || _settingsModal.Visible) return;
+        if (DresserOpen) return;
         switch (key.Keycode)
         {
             case Key.E when !_minimap.FullscreenOpen:
@@ -406,8 +418,8 @@ public partial class MainGameUi : Control
         if (single)
         {
             if (stack.IsEmpty || (!_cursorItem.IsEmpty && (_cursorItem.ItemId != stack.ItemId ||
-                _cursorItem.Amount >= stack.MaxStack))) return;
-            _cursorItem = new ItemStack(stack.ItemId!, _cursorItem.Amount + 1);
+                _cursorItem.PrefixId != stack.PrefixId || _cursorItem.Amount >= stack.MaxStack))) return;
+            _cursorItem = new ItemStack(stack.ItemId!, _cursorItem.Amount + 1, stack.PrefixId);
             if (--stack.Amount == 0) items[index] = ItemStack.Empty;
         }
         else if (!stack.IsEmpty && stack.ItemId == _cursorItem.ItemId && stack.PrefixId == _cursorItem.PrefixId) stack.Merge(_cursorItem);
@@ -445,6 +457,8 @@ public partial class MainGameUi : Control
             int left = _openChest.AddItem(stack.ItemId!, stack.Amount, stack.PrefixId);
             main[index] = left == 0 ? ItemStack.Empty : new ItemStack(stack.ItemId!, left, stack.PrefixId);
         }
+        else if (right && _cursorItem.IsEmpty && stack.ItemId is "WoodenCrate" or "GoldenCrate")
+            Player.OpenLegacyCrate(index);
         else if (right && _cursorItem.IsEmpty && stack.Type?.Category == ItemCategory.Armor)
             Player.EquipSelectedArmor(stack.ItemId!);
         else if (right && _cursorItem.IsEmpty && stack.Type?.Category == ItemCategory.Accessory)
@@ -553,11 +567,22 @@ public partial class MainGameUi : Control
             Stars.SetMpMax(Player.EffectiveMaxMana);
             UpdateBossHealthBar();
             PollChestLockResults();
+            if (_dresser != null)
+            {
+                if (!IsInstanceValid(_dresser) || _dresser.IsQueuedForDeletion() ||
+                    Player.GlobalPosition.DistanceSquaredTo(_dresser.GlobalPosition) > 4.5f * 4.5f)
+                    SetPlayerInventoryOpen(false);
+                else _clothesPanel!.Position = ((GetViewportRect().Size - _clothesPanel.Size) / 2).Floor();
+            }
+            if (_openChest != null && (!IsInstanceValid(_openChest) || _openChest.IsQueuedForDeletion() ||
+                (_openChest.Animated || _openChest.IsDresser) && Player.GlobalPosition.DistanceSquaredTo(_openChest.GlobalPosition) > 4.5f * 4.5f))
+                SetPlayerInventoryOpen(false);
             UpdatePylonPanel((float)delta);
 
             if (_lastViewport != GetViewportRect().Size) LayoutHud();
             if (!PlayerInventoryOpen) AnimateHotbar((float)delta);
             else if (Player.GlobalPosition.DistanceSquaredTo(_lastStationPosition) > 0.25f) RefreshCraftingStrip();
+            if (PlayerInventoryOpen) UpdateBannerPage(delta);
             UpdateTools((float)delta);
             UpdateHover();
             UpdateStatusHud((float)delta);
@@ -585,6 +610,9 @@ public partial class MainGameUi : Control
         unchecked
         {
             int h = 17;
+            h = h * 31 + (_cursorItem.ItemId?.GetHashCode() ?? 0);
+            h = h * 31 + _cursorItem.Amount;
+            h = h * 31 + (Player.MainScene?.Network?.BannerPreview.Amount ?? 0);
             h = h * 31 + Player.Inventory.SelectedIndex;
             h = h * 31 + Player.EffectiveDefense;
             foreach (var s in Player.Inventory.Main)
@@ -593,6 +621,13 @@ public partial class MainGameUi : Control
                 h = h * 31 + (s?.Amount ?? 0);
                 h = h * 31 + (s?.PrefixId ?? 0);
             }
+            if (_openChest != null)
+                foreach (var slot in _openChest.Slots)
+                {
+                    h = h * 31 + (slot.ItemId?.GetHashCode() ?? 0);
+                    h = h * 31 + slot.Amount;
+                    h = h * 31 + slot.PrefixId;
+                }
             return h;
         }
     }

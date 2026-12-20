@@ -121,12 +121,31 @@ public partial class WiringSystem : Node3D
         if (!_wires.Contains(origin)) return 0;
         SoundManager.Play("Menu_Tick", -3f);
 
-        var visited = new HashSet<Vector3I> { origin };
-        var queue = new Queue<Vector3I>();
-        queue.Enqueue(origin);
-
         if (_devices.TryGetValue(origin, out var source) && source.DeviceType == "Switch")
             source.State = !source.State;
+        return Pulse([origin]);
+    }
+
+    // Vanilla TripWire covers the whole 3x3 lock. Start all branches in one
+    // traversal so a loop that crosses two corners only fires a device once.
+    internal void TriggerGemLock(Vector3I center, Vector3I normal)
+    {
+        SoundManager.Play("Mech_0", pitchJitter: 0.1f);
+        var across = new Vector3I(normal.Z, 0, -normal.X);
+        var sources = new HashSet<Vector3I>();
+        for (int x = -1; x <= 1; x++)
+            for (int y = -1; y <= 1; y++)
+            {
+                var cell = center + across * x + Vector3I.Up * y;
+                if (_wires.Contains(cell)) sources.Add(cell);
+            }
+        if (sources.Count > 0) Pulse(sources);
+    }
+
+    private int Pulse(HashSet<Vector3I> sources)
+    {
+        var visited = new HashSet<Vector3I>(sources);
+        var queue = new Queue<Vector3I>(sources);
         var reachedTeleporters = new List<WiredDevice>();
         int activated = 0;
 
@@ -134,7 +153,7 @@ public partial class WiringSystem : Node3D
         while (queue.Count > 0 && visited.Count < 256)
         {
             var cur = queue.Dequeue();
-            if (cur != origin && _devices.TryGetValue(cur, out var dev))
+            if (!sources.Contains(cur) && _devices.TryGetValue(cur, out var dev))
             {
                 activated++;
                 dev.State = !dev.State;

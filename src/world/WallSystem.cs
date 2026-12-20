@@ -22,6 +22,15 @@ public partial class WallSystem : Node3D
     private static readonly Dictionary<string, Material> MaterialCache = new();
 
     public Main? MainScene { get; set; }
+    // Shared TileDrawing._sunflowerWindCounter, 60 updates per second.
+    internal float BannerPhase { get; private set; }
+    public override void _Process(double delta)
+    {
+        if (MainScene?.WorldEvents is not { } events) return;
+        float speed = Mathf.Clamp((Mathf.Abs(events.WindSpeedCurrent) - 0.08f) / (1.2f - 0.08f), 0, 1);
+        BannerPhase = (BannerPhase + (float)delta * Mathf.Tau * (1 + speed * 5) / 7) % Mathf.Tau;
+    }
+
     public int WallCount => _walls.Count;
 
     public static bool IsUnitAxis(Vector3I v) =>
@@ -95,9 +104,63 @@ public partial class WallSystem : Node3D
     public string GetWallId(Vector3I solidCell, Vector3I normal) =>
         _walls.TryGetValue((solidCell, normal), out var entry) ? entry.WallId : string.Empty;
 
+    internal static readonly Vector3I[] HorizontalNormals =
+        [Vector3I.Back, Vector3I.Forward, Vector3I.Left, Vector3I.Right];
+
+    internal PlacedMoonBossTrophy? MountedAt(Vector3I air)
+    {
+        foreach (var node in GetTree().GetNodesInGroup("placed_moon_boss_trophy"))
+            if (node is PlacedMoonBossTrophy t && t.GetParent() == MainScene && !t.IsQueuedForDeletion() &&
+                t.WallNormal != Vector3I.Zero && t.CoversCell(air))
+                return t;
+        return null;
+    }
+
+    internal bool CanMount(Vector3I solid, Vector3I normal, Rect2I bounds)
+    {
+        if (MainScene == null || normal.Y != 0 || !IsUnitAxis(normal) || !HasWall(solid, normal)) return false;
+        using var tool = MainScene.Terrain.GetVoxelTool();
+        var across = new Vector3I(normal.Z, 0, -normal.X);
+        var trophies = GetTree().GetNodesInGroup("placed_moon_boss_trophy");
+        var furniture = GetTree().GetNodesInGroup("placed_furniture");
+        for (int x = bounds.Position.X; x < bounds.End.X; x++)
+            for (int y = bounds.Position.Y; y < bounds.End.Y; y++)
+            {
+                var backing = solid + across * x + Vector3I.Up * y;
+                var air = backing + normal;
+                if (PlacedHouseItem.BannerAt(MainScene, air) != null || !HasWall(backing, normal) || tool.GetVoxel(backing) == 0 || tool.GetVoxel(air) != 0)
+                    return false;
+                foreach (var node in trophies)
+                    if (node is PlacedMoonBossTrophy t && t.GetParent() == MainScene &&
+                        !t.IsQueuedForDeletion() && t.CoversCell(air)) return false;
+                foreach (var node in furniture)
+                    if (node is PlacedHouseItem f && f.GetParent() == MainScene &&
+                        !f.IsQueuedForDeletion() && f.VoxelPos == air) return false;
+            }
+        return true;
+    }
+
+    internal bool DetachAt(Vector3I solid, Vector3I normal)
+    {
+        if (MountedAt(solid + normal) is not { } trophy || trophy.WallNormal != normal) return false;
+        trophy.QueueFree();
+        MainScene!.SpawnManager.SpawnDroppedItem(trophy.ItemId, 1, trophy.DropPosition);
+        if (trophy.GemInserted)
+            MainScene.SpawnManager.SpawnDroppedItem(trophy.GemId, 1, trophy.DropPosition);
+        return true;
+    }
+
+    internal void RemoveBacking(Vector3I cell)
+    {
+        foreach (var n in HorizontalNormals) RemoveWall(cell, n);
+        RemoveWall(cell, Vector3I.Up);
+        RemoveWall(cell, Vector3I.Down);
+    }
+
     public bool RemoveWall(Vector3I solidCell, Vector3I normal)
     {
         if (!_walls.Remove((solidCell, normal), out var entry)) return false;
+        DetachAt(solidCell, normal);
         if (entry.Visual != null && GodotObject.IsInstanceValid(entry.Visual))
             entry.Visual.QueueFree();
         return true;

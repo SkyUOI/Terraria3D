@@ -627,6 +627,7 @@ public partial class MoonEventEnemy : Entity
             Radius = radius,
             LifeSeconds = lifeSeconds,
             TargetPlayer = Player,
+            BannerSource = TypeId,
             BoltColor = new Color(1f, 0.82f, 0.42f),
             SpriteName = Data.Projectile,
             SpriteFrames = 1,

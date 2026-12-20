@@ -29,7 +29,7 @@ for (const [i, label] of ['原图','正面','38°','侧面','155°'].entries()){
  button.setAttribute('aria-pressed',i===2);
  button.onclick=()=>{
    document.body.style.setProperty('--view',i*25+'%');
-   for(const b of document.querySelectorAll('nav button')) b.setAttribute('aria-pressed',b===button);
+   for(const b of document.querySelectorAll('nav:first-of-type button')) b.setAttribute('aria-pressed',b===button);
  };
  document.querySelector('nav').append(button);
 }
@@ -41,7 +41,22 @@ const cards=data.map(([id,name,category,png])=>{
  return card;
 });
 const state = document.querySelector('#state');
-if (data.length && data.every(entry=>entry.length===5)){
+if (data.length && data.every(entry=>entry.length===6)){
+ const states=document.createElement('nav');
+ for(const [index,label] of ['关闭','半开','打开'].entries()){
+   const button=document.createElement('button');
+   button.textContent=label;
+   button.setAttribute('aria-pressed',index===0);
+   button.onclick=()=>{
+     for(const b of states.children)b.setAttribute('aria-pressed',b===button);
+     cards.forEach((card,i)=>{
+       card.querySelector('div').style.backgroundImage='url(data:image/png;base64,'+data[i][3+index]+')';
+     });
+   };
+   states.append(button);
+ }
+ state.replaceWith(states);
+}else if (data.length && data.every(entry=>entry.length===5)){
  state.hidden=false;
  state.onclick=()=>{
    const on=state.getAttribute('aria-pressed')!=='true';

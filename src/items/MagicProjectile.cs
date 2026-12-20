@@ -364,7 +364,13 @@ public partial class MagicProjectile : Node3D
                 }
                 LastAppliedDamage = appliedDamage;
                 if (appliedDamage > 0)
-                    target.TakeDamage(appliedDamage, kb, 4.5f, Kind);
+                {
+                    // Unowned darts fired by mechanisms do not establish player participation.
+                    if (target is Entity victim && OwnerPlayer == null)
+                        victim.ReceiveDamage(appliedDamage, kb, 4.5f, Kind, playerAttack: false);
+                    else
+                        target.TakeDamage(appliedDamage, kb, 4.5f, Kind);
+                }
                 if (SpawnOnHitCount > 0 && !string.IsNullOrEmpty(SpawnOnHitSprite) && SpawnOnHitDamage > 0)
                 {
                     Vector3 childOrigin = collider is Node3D hitNode

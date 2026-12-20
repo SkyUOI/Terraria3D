@@ -60,6 +60,13 @@ func test_golden_furniture_placement_golden_chest_and_door() -> void:
 	for item_id in GOLDEN_FURNITURE_ICONS.keys():
 		var cell := _find_air(world, base, Vector3i(4 + (index % 5) * 2, 4, 4 + (index / 5) * 2))
 		assert_bool(cell.x < 9000).override_failure_message("No air cell for " + str(item_id)).is_true()
+		if item_id == "GoldenDresser":
+			for x in range(-1, 2):
+				world.Terrain.get_voxel_tool().set_voxel(cell + Vector3i(x,-1,0), world.GetBlockModel("Stone"))
+		if item_id == "GoldenDoor":
+			var tool = world.Terrain.get_voxel_tool()
+			tool.set_voxel(cell + Vector3i.DOWN, world.GetBlockModel("Stone"))
+			tool.set_voxel(cell + 3 * Vector3i.UP, world.GetBlockModel("Stone"))
 		player.ClearMainInventory()
 		player.GiveItem(str(item_id), 1)
 		assert_bool(player.SelectItemById(str(item_id))).override_failure_message(
@@ -85,6 +92,10 @@ func test_golden_furniture_placement_golden_chest_and_door() -> void:
 			continue
 		var node = nodes_by_id[str(item_id)]
 		assert_bool(bool(node.IsGoldenFurniture)).is_true()
+		if item_id == "GoldenDoor":
+			assert_str(node.get_child(0).get_child(0).mesh.resource_name).is_equal("GoldenDoor")
+			assert_bool(node.get_child(0) is StaticBody3D).is_true()
+			continue
 		if item_id in ["GoldenPiano","GoldenDresser","GoldenSofa","GoldenCandle","GoldenCandelabra","GoldenLamp","GoldenClock","GoldenSink","GoldenWorkbench"]:
 			var model = node.get_node_or_null("FurnitureModel")
 			assert_object(model).is_not_null()

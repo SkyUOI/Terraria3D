@@ -5,7 +5,7 @@ def _lin(h):
     v = [int(h[k : k + 2], 16) / 255 for k in (0, 2, 4)]
     return tuple(
         c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in v
-    ) + (1.0,)
+    ) + (int(h[6:], 16) / 255 if len(h) == 8 else 1.0,)
 
 
 _F = (
@@ -40,6 +40,8 @@ def build(i, vox):
         components.append(len(q))
     verts, faces, colors = {}, [], []
     glowing = set(map(tuple, (panes or emission).get(str(i), [])))
+    # The narrow edges of a door have their own palette in tile 10.
+    profile = {(y, z): _lin(c) for y, z, c in edge_colors.get(str(i), [])}
     lit_faces = []
     for (x, y, z), col in vox.items():
         for a, b, c, corners in _F:
@@ -56,7 +58,10 @@ def build(i, vox):
                     for u, v, t in corners
                 ]
             )
-            colors.extend([col] * 4)
+            face_color = col
+            if a and profile:
+                face_color = profile.get((y, int(edges[z]) if edges else z), col)
+            colors.extend([face_color] * 4)
     m = bpy.data.meshes.new("Voxel")
     m.from_pydata(list(verts), [], faces)
     m.update()
@@ -96,6 +101,11 @@ def build(i, vox):
     tree.links.new(
         vc.outputs["Color"], tree.nodes.get("Principled BSDF").inputs["Base Color"]
     )
+    if any(color[3] < 1 for color in colors):
+        mat.surface_render_method = "BLENDED"
+        tree.links.new(
+            vc.outputs["Alpha"], tree.nodes.get("Principled BSDF").inputs["Alpha"]
+        )
     m.materials.append(mat)
     if lit_faces and panes:
         glass = mat.copy()
@@ -141,6 +151,11 @@ emission = (
 slice_edges = (
     json.loads(Path("slice_edges.json").read_text())
     if Path("slice_edges.json").exists()
+    else {}
+)
+edge_colors = (
+    json.loads(Path("edge_colors.json").read_text())
+    if Path("edge_colors.json").exists()
     else {}
 )
 checks = {}

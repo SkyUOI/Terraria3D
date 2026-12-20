@@ -464,12 +464,16 @@ public partial class MainGameUi
             if (ReforgeOpen) RefreshReforge();
         }
         else AnimateHotbar(0);
-        _cursorVisual.Visible = PlayerInventoryOpen && !_cursorItem.IsEmpty;
+        var preview = Player.MainScene?.Network?.BannerPreview;
+        var cursor = preview is { IsEmpty: false }
+            ? new ItemStack(preview.ItemId!, preview.Amount + _cursorItem.Amount)
+            : _cursorItem;
+        _cursorVisual.Visible = PlayerInventoryOpen && !cursor.IsEmpty;
         if (_cursorVisual.Visible)
         {
-            _cursorIcon.Texture = ItemIcons.Icon(_cursorItem.ItemId!);
+            _cursorIcon.Texture = ItemIcons.Icon(cursor.ItemId!);
             SizeIcon(_cursorIcon, 48);
-            _cursorAmount.Text = _cursorItem.Amount > 1 ? _cursorItem.Amount.ToString() : "";
+            _cursorAmount.Text = cursor.Amount > 1 ? cursor.Amount.ToString() : "";
         }
         RefreshTorchSwapButton();
         _lastOpenState = PlayerInventoryOpen;

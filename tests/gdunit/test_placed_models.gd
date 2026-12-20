@@ -12,6 +12,16 @@ func test_placed_models() -> void:
 		if not file.ends_with(".res"):
 			continue
 		var id := file.get_basename()
+		if id.ends_with("Dresser"):
+			continue # Covered by test_dressers.
+		if id.ends_with("Door"):
+			continue # Covered by test_doors.
+		if id.ends_with("MasterTrophy") or player.IsWallDecoration(id) or load("res://src/furniture/placed/"+file).has_meta("hanging_banner"):
+			continue # Covered by test_relics, test_wall_trophies and test_banners.
+		if load("res://src/furniture/placed/"+file).has_meta("chest_open"):
+			continue # Covered by test_storage_chests.
+		if load("res://src/furniture/placed/"+file).has_meta("fishing_crate"):
+			continue # Covered by test_crates.
 		var cell := base + Vector3i(4,4,4)
 		while world.GetVoxelModel(cell) != 0 and cell.y < base.y+40:
 			cell.y += 1
@@ -66,5 +76,5 @@ func test_placed_models() -> void:
 		if id.to_lower().ends_with("workbench"):
 			assert_bool(player.HasNearbyStation("WorkBench")).is_false()
 		count += 1
-	assert_int(count).is_equal(564)
+	assert_int(count).is_equal(548)
 	await Helper.dispose_world(self,world)

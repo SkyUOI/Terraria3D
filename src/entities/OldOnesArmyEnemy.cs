@@ -322,7 +322,7 @@ public partial class OldOnesArmyEnemy : Entity
             DustBurstsSpawned++;
             if (Player != null && GodotObject.IsInstanceValid(Player) && !Player.IsDead &&
                 Player.GlobalPosition.DistanceTo(GlobalPosition) < 2.5f)
-                Player.TakeDamage(Data.Damage, (Player.GlobalPosition - GlobalPosition).Normalized(), 4f, DamageType.Contact);
+                Player.TakeDamage(Player.BannerDamage(TypeId, Data.Damage, incoming: true), (Player.GlobalPosition - GlobalPosition).Normalized(), 4f, DamageType.Contact);
             if (_target is IDamageable damageable && _target is Node3D node && !node.IsQueuedForDeletion() &&
                 node.GlobalPosition.DistanceTo(GlobalPosition) < 2.5f)
                 damageable.TakeDamage(Data.Damage, Vector3.Zero, 0f, DamageType.Contact);
@@ -536,6 +536,7 @@ public partial class OldOnesArmyEnemy : Entity
             Radius = IsBomber ? 0.45f : 0.35f,
             LifeSeconds = arcGravity ? 3.2f : 4.5f,
             TargetPlayer = Player,
+            BannerSource = TypeId,
             BoltColor = FactionDustColor,
             SpriteName = Data.Projectile,
             SpriteFrames = 1,

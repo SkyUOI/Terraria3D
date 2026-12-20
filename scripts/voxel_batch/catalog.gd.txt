@@ -2,11 +2,21 @@ extends SceneTree
 func _initialize():
     draw.call_deferred()
 func draw():
+    # Some window managers constrain decorated windows to half the Xvfb screen.
+    var resolution := OS.get_environment("T3_CAPTURE_SIZE")
+    if not resolution.is_empty():
+        var dims := resolution.split("x")
+        root.borderless = true
+        root.size = Vector2i(int(dims[0]),int(dims[1]))
+        await process_frame
+        await process_frame
     var cam=Camera3D.new()
     cam.projection=Camera3D.PROJECTION_ORTHOGONAL
     var spacing := 40 if FileAccess.file_exists("res://furniture.flag") else 24
     if FileAccess.file_exists("res://tall.flag"):
         spacing = 48
+    if FileAccess.file_exists("res://wide.flag"):
+        spacing = 64
     cam.size=4*spacing
     cam.keep_aspect=Camera3D.KEEP_HEIGHT
     cam.position.z=70
@@ -50,8 +60,10 @@ func draw():
         var views = [0,38,90,155]
         if FileAccess.file_exists("res://mask.flag"):
             views.append(360)
+        if FileAccess.file_exists("res://door.flag"):
+            views.append(450)
         for a in views:
-            env.background_color = Color("fd00eb") if a == 360 else Color("27344a")
+            env.background_color = Color("fd00eb") if a >= 360 else Color("27344a")
             for g in groups:
                 g.rotation_order=EULER_ORDER_XYZ
                 g.rotation_degrees=Vector3(15 if a in [38,155] else 0,a%360,0)

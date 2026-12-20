@@ -16,6 +16,7 @@ public partial class BossHazardProjectile : Node3D
     public float Radius { get; set; } = 0.35f;
     public float LifeSeconds { get; set; } = 5f;
     public Color BoltColor { get; set; } = new(1f, 0.32f, 0.22f);
+    public string BannerSource { get; set; } = "";
     public Player? TargetPlayer { get; set; }
     /// <summary>Host-assigned network id for multiplayer mirroring (0 = not networked).</summary>
     public long NetId { get; set; }
@@ -150,7 +151,8 @@ public partial class BossHazardProjectile : Node3D
             {
                 Vector3 dir = Velocity.LengthSquared() > 0.01f ? Velocity.Normalized() : Vector3.Forward;
                 if (Damage > 0)
-                    TargetPlayer.TakeDamage(Damage, dir, 3.5f, DamageType.Contact);
+                    TargetPlayer.TakeDamage(TargetPlayer.BannerDamage(BannerSource, Damage, incoming: true),
+                        dir, 3.5f, DamageType.Contact);
                 QueueFree();
             }
         }

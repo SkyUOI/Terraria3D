@@ -213,6 +213,55 @@ internal static class VanillaBuffs
             Category: BuffCategory.Buff,
             DefaultDuration: 2700f));
 
+        // Weapon Imbue flask buffs (buff 71/73-79, 72000 ticks = 1200s, mutually exclusive group).
+        mod.AddBuff("WeaponImbueVenom", new BuffData(
+            Name: "Weapon Imbue: Potent Venom",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 1200f,
+            Group: "WeaponImbue"));
+
+        mod.AddBuff("WeaponImbueCursedFlames", new BuffData(
+            Name: "Weapon Imbue: Cursed Flames",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 1200f,
+            Group: "WeaponImbue"));
+
+        mod.AddBuff("WeaponImbueFire", new BuffData(
+            Name: "Weapon Imbue: Fire",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 1200f,
+            Group: "WeaponImbue"));
+
+        mod.AddBuff("WeaponImbueGold", new BuffData(
+            Name: "Weapon Imbue: Gold",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 1200f,
+            Group: "WeaponImbue"));
+
+        mod.AddBuff("WeaponImbueIchor", new BuffData(
+            Name: "Weapon Imbue: Ichor",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 1200f,
+            Group: "WeaponImbue"));
+
+        mod.AddBuff("WeaponImbueNanites", new BuffData(
+            Name: "Weapon Imbue: Nanites",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 1200f,
+            Group: "WeaponImbue"));
+
+        mod.AddBuff("WeaponImbueConfetti", new BuffData(
+            Name: "Weapon Imbue: Confetti",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 1200f,
+            Group: "WeaponImbue"));
+
+        mod.AddBuff("WeaponImbuePoison", new BuffData(
+            Name: "Weapon Imbue: Poison",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 1200f,
+            Group: "WeaponImbue"));
+
         // Food buffs (same group, replace each other)
         mod.AddBuff("WellFed1", new BuffData(
             Name: "Well Fed",

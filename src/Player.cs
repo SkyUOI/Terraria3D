@@ -134,6 +134,19 @@ public partial class Player : CharacterBody3D, IDamageable
     public float PlacementRangeBonusBlocks => Buffs.HasBuff("Builder") ? 1f : 0f;
     public float TilePlacementSpeedMultiplier => Buffs.HasBuff("Builder") ? 1.25f : 1f;
     public float PlacementCooldownSeconds => 0.12f / TilePlacementSpeedMultiplier;
+    public bool HasWeaponImbueBuff =>
+        Buffs.HasBuff("WeaponImbueVenom") || Buffs.HasBuff("WeaponImbueCursedFlames") ||
+        Buffs.HasBuff("WeaponImbueFire") || Buffs.HasBuff("WeaponImbueGold") ||
+        Buffs.HasBuff("WeaponImbueIchor") || Buffs.HasBuff("WeaponImbueNanites") ||
+        Buffs.HasBuff("WeaponImbueConfetti") || Buffs.HasBuff("WeaponImbuePoison");
+    public string ActiveWeaponImbueId => Buffs.HasBuff("WeaponImbueVenom") ? "WeaponImbueVenom" :
+        Buffs.HasBuff("WeaponImbueCursedFlames") ? "WeaponImbueCursedFlames" :
+        Buffs.HasBuff("WeaponImbueFire") ? "WeaponImbueFire" :
+        Buffs.HasBuff("WeaponImbueGold") ? "WeaponImbueGold" :
+        Buffs.HasBuff("WeaponImbueIchor") ? "WeaponImbueIchor" :
+        Buffs.HasBuff("WeaponImbueNanites") ? "WeaponImbueNanites" :
+        Buffs.HasBuff("WeaponImbueConfetti") ? "WeaponImbueConfetti" :
+        Buffs.HasBuff("WeaponImbuePoison") ? "WeaponImbuePoison" : string.Empty;
     public float FeatherfallVelocityCap(bool holdingJump) =>
         holdingJump ? -FeatherfallGlideFallSpeedCap : -FeatherfallBaseFallSpeedCap;
 
@@ -565,6 +578,8 @@ public partial class Player : CharacterBody3D, IDamageable
                         }
                     }
 
+                    if (target is Entity flaskTarget)
+                        damage = ApplyFlaskImbueToEntity(flaskTarget, damage, applyNaniteDamageBoost: !isWhip);
                     target.TakeDamage(damage, knockbackDir, 5f, dmgKind);
 
                     // Hook: notify mods of item hit
@@ -3009,6 +3024,61 @@ public partial class Player : CharacterBody3D, IDamageable
         if (immuneTicks > 0)
             _invincibilityTimer = Math.Max(_invincibilityTimer, immuneTicks / 60f);
     }
+
+    /// <summary>
+    /// Vanilla Player.StatusToNPC weapon-imbue effects (buff 71/73-79): Venom applies Acid Venom 5-9s +
+    /// Potent Acid 1s; Cursed Flames 3-6s; Fire 3-6s; Gold Midas 2s; Ichor 10-19s; Nanites Confused 1-3s
+    /// and +5% damage; Poison 5-9s; Party spawns confetti.
+    /// </summary>
+    private int ApplyFlaskImbueToEntity(Entity target, int damage, bool applyNaniteDamageBoost = true)
+    {
+        if (target == null || target.IsDead) return damage;
+        if (Buffs.HasBuff("WeaponImbueVenom"))
+        {
+            target.ApplyEntityDebuff("Venom", GD.RandRange(5, 9));
+            target.ApplyEntityDebuff("PotentAcid", 1f);
+        }
+        else if (Buffs.HasBuff("WeaponImbueCursedFlames"))
+            target.ApplyEntityDebuff("CursedInferno", GD.RandRange(3, 6));
+        else if (Buffs.HasBuff("WeaponImbueFire"))
+            target.ApplyEntityDebuff("OnFire", GD.RandRange(3, 6));
+        else if (Buffs.HasBuff("WeaponImbueGold"))
+            target.ApplyEntityDebuff("Midas", 2f);
+        else if (Buffs.HasBuff("WeaponImbueIchor"))
+            target.ApplyEntityDebuff("Ichor", GD.RandRange(10, 19));
+        else if (Buffs.HasBuff("WeaponImbueNanites"))
+        {
+            target.ApplyEntityDebuff("Confused", GD.RandRange(1, 3));
+            // Vanilla Player.cs applies GetNanoFlaskDamageBoost (1.05) only on direct melee hits,
+            // not on whip / thrown-melee projectile status application.
+            if (applyNaniteDamageBoost)
+                damage = Math.Max(1, (int)(damage * 1.05f));
+        }
+        else if (Buffs.HasBuff("WeaponImbuePoison"))
+            target.ApplyEntityDebuff("Poisoned", GD.RandRange(5, 9));
+        else if (Buffs.HasBuff("WeaponImbueConfetti"))
+            SpawnFlaskConfetti(target);
+        return damage;
+    }
+
+    private void SpawnFlaskConfetti(Entity target)
+    {
+        var main = _main ?? (IsInsideTree() ? GetTree()?.CurrentScene as Main : null);
+        if (main == null) return;
+        Color[] palette =
+        [
+            new Color(1f, 0.35f, 0.45f), new Color(1f, 0.82f, 0.25f),
+            new Color(0.35f, 0.85f, 1f), new Color(0.55f, 1f, 0.45f),
+            new Color(0.85f, 0.45f, 1f),
+        ];
+        Color color = palette[GD.RandRange(0, palette.Length - 1)];
+        entities.bosses.DeerclopsDustBurst.Spawn(
+            main, target.GlobalPosition + Vector3.Up * 0.6f, 8, color, 1.6f, 0.45f, 0.45f, 0.075f,
+            "party_flask_confetti");
+    }
+
+    /// <summary>Test/showcase helper: apply melee flask imbue to a target and return adjusted damage.</summary>
+    public int ApplyFlaskImbueForTest(Entity target, int damage) => ApplyFlaskImbueToEntity(target, damage);
 
     /// <summary>
     /// Vanilla Terraria Quick Mana (Q here, since J is Journey Powers): restores mana from the

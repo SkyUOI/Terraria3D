@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using Terraria3D.achievements;
 using Terraria3D.entities.components;
@@ -112,9 +113,82 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
 
     private float _hitFlashTimer;
 
+    private readonly Dictionary<string, float> _entityDebuffs = new();
+    private float _debuffDotAccumulator;
+
+    public bool HasDebuff(string debuffId) =>
+        _entityDebuffs.TryGetValue(debuffId, out float remaining) && remaining > 0f;
+
+    public float GetDebuffRemaining(string debuffId) =>
+        _entityDebuffs.TryGetValue(debuffId, out float remaining) ? remaining : 0f;
+
+    public void ApplyEntityDebuff(string debuffId, float seconds)
+    {
+        if (string.IsNullOrEmpty(debuffId) || seconds <= 0f) return;
+        float existing = _entityDebuffs.TryGetValue(debuffId, out float value) ? value : 0f;
+        _entityDebuffs[debuffId] = Mathf.Max(existing, seconds);
+        if (debuffId == "Ichor" && Health != null) Health.DefensePenalty = 15;
+    }
+
+    public void ClearEntityDebuffsForTest()
+    {
+        _entityDebuffs.Clear();
+        _debuffDotAccumulator = 0f;
+        if (Health != null) Health.DefensePenalty = 0;
+    }
+
+    public void AdvanceDebuffsForTest(float delta) => UpdateDebuffs(delta);
+
+    private static float EntityDebuffDps(string debuffId) => debuffId switch
+    {
+        "Poisoned" => 6f,        // vanilla DOTTally AddPoison(12): 1 damage / 10 ticks
+        "OnFire" => 4f,          // AddFlamable(8): 1 damage / 15 ticks
+        "CursedInferno" => 24f,  // AddFlamable(48, 10): 10 damage / 25 ticks
+        "Venom" => 30f,          // AddPoison(60, 15): 15 damage / 30 ticks
+        "PotentAcid" => 90f,     // AddPoison(180, 60): 60 damage / 40 ticks
+        _ => 0f,
+    };
+
+    private void UpdateDebuffs(float delta)
+    {
+        if (delta <= 0f) return;
+        if (_entityDebuffs.Count == 0)
+        {
+            if (Health != null) Health.DefensePenalty = 0;
+            _debuffDotAccumulator = 0f;
+            return;
+        }
+        float totalDps = 0f;
+        var keys = new List<string>(_entityDebuffs.Keys);
+        foreach (string id in keys)
+        {
+            float remaining = _entityDebuffs[id] - delta;
+            if (remaining <= 0f)
+                _entityDebuffs.Remove(id);
+            else
+            {
+                _entityDebuffs[id] = remaining;
+                totalDps += EntityDebuffDps(id);
+            }
+        }
+        if (Health != null) Health.DefensePenalty = HasDebuff("Ichor") ? 15 : 0;
+        if (totalDps > 0f && Health != null && !IsDead)
+        {
+            _debuffDotAccumulator += totalDps * delta;
+            int damage = (int)_debuffDotAccumulator;
+            if (damage > 0)
+            {
+                _debuffDotAccumulator -= damage;
+                Health.ApplyTrueDamage(damage);
+            }
+        }
+    }
+
     public override void _PhysicsProcess(double delta)
     {
         base._PhysicsProcess(delta);
+        if (IsDead) return;
+        UpdateDebuffs((float)delta);
         if (IsDead) return;
 
         // Statue spawns consume zero natural spawn slots but share the normal despawn range.
@@ -199,6 +273,8 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     /// <summary>Move in a normalised direction at MoveSpeed.</summary>
     public void MoveInDirection(Vector3 direction, float delta)
     {
+        if (HasDebuff("Confused"))
+            direction = new Vector3(-direction.X, 0f, -direction.Z);
         var vel = Velocity;
         vel.X = direction.X * MoveSpeed;
         vel.Z = direction.Z * MoveSpeed;

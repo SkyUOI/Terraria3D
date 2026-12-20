@@ -21,6 +21,9 @@ public partial class HealthComponent : Node
     [Export]
     public float KnockbackResistance { get; set; } = 0f;
 
+    /// <summary>Flat defense reduction from debuffs such as Ichor (NPC defense -15).</summary>
+    public int DefensePenalty { get; set; }
+
     /// <summary>Current health. Starts at MaxHealth on _Ready.</summary>
     public int CurrentHealth { get; set; }
 
@@ -75,7 +78,7 @@ public partial class HealthComponent : Node
             amount = modding.hooks.HookManager.FireWithReturn<int>(
                 "ModifyEntityDamage", entity, amount, type, amount);
 
-        int actualDamage = DamageCalculator.Calculate(amount, type, Defense, KnockbackResistance);
+        int actualDamage = DamageCalculator.Calculate(amount, type, Mathf.Max(0, Defense - DefensePenalty), KnockbackResistance);
         float actualKnockback = DamageCalculator.Knockback(knockbackForce, KnockbackResistance);
 
         CurrentHealth = Mathf.Max(0, CurrentHealth - actualDamage);
@@ -98,6 +101,18 @@ public partial class HealthComponent : Node
     {
         if (IsDead) return;
         CurrentHealth = Mathf.Min(MaxHealth, CurrentHealth + amount);
+    }
+
+    /// <summary>Direct damage-over-time hit ignoring defense, knockback and invincibility frames.</summary>
+    public void ApplyTrueDamage(int amount)
+    {
+        if (IsDead || amount <= 0) return;
+        CurrentHealth = Mathf.Max(0, CurrentHealth - amount);
+        if (CurrentHealth <= 0)
+        {
+            IsDead = true;
+            EmitSignal(SignalName.Died);
+        }
     }
 
     /// <summary>Force death (used by scripted vanilla death sequences such as Moon Lord).</summary>

@@ -7,7 +7,7 @@ namespace Terraria3D.content.vanilla.items;
 /// Healing consumables (BottledWater/Mushroom/RestorationPotion) use exact Item.cs heal values and
 /// Potion Sickness delays; MagicPower/Mining/Summoning/AmmoReservation/Lifeforce/Endurance/Rage/Wrath,
 /// ObsidianSkin/Gills/Battle/Archery/Heartreach/Calming/Flipper/Fishing/Sonar/Crate and
-/// Featherfall/Invisibility/Shine/NightOwl/Torch God's Flavor/Warmth/Thorns/Titan/Inferno/Builder (plus StrangeBrew random heal) are modeled;
+/// Featherfall/Invisibility/Shine/NightOwl/Torch God's Flavor/Warmth/Thorns/Titan/Inferno/Builder and 8 weapon-imbue flasks (plus StrangeBrew random heal) are modeled;
 /// other buff potions, flasks and legacy LesserRestorationPotion (item 226 maps to 227 in vanilla Item.cs)
 /// remain Material placeholders until modeled.
 /// </summary>
@@ -33,14 +33,14 @@ internal static class VanillaPotionConsumablesItems
         mod.AddItem("ArcheryPotion", new ItemType(DisplayName: "Archery Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Archery", BuffDuration: 480f)); // ItemID 303 buff 16, 28800 ticks
         mod.AddItem("HunterPotion", new ItemType(DisplayName: "Hunter Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("GravitationPotion", new ItemType(DisplayName: "Gravitation Potion", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("FlaskofVenom", new ItemType(DisplayName: "Flask of Venom", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("FlaskofCursedFlames", new ItemType(DisplayName: "Flask of Cursed Flames", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("FlaskofFire", new ItemType(DisplayName: "Flask of Fire", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("FlaskofGold", new ItemType(DisplayName: "Flask of Gold", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("FlaskofIchor", new ItemType(DisplayName: "Flask of Ichor", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("FlaskofNanites", new ItemType(DisplayName: "Flask of Nanites", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("FlaskofParty", new ItemType(DisplayName: "Flask of Party", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("FlaskofPoison", new ItemType(DisplayName: "Flask of Poison", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("FlaskofVenom", new ItemType(DisplayName: "Flask of Venom", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "WeaponImbueVenom", BuffDuration: 1200f)); // ItemID 1340 buff 71, 72000 ticks
+        mod.AddItem("FlaskofCursedFlames", new ItemType(DisplayName: "Flask of Cursed Flames", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "WeaponImbueCursedFlames", BuffDuration: 1200f)); // ItemID 1353 buff 73, 72000 ticks
+        mod.AddItem("FlaskofFire", new ItemType(DisplayName: "Flask of Fire", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "WeaponImbueFire", BuffDuration: 1200f)); // ItemID 1354 buff 74, 72000 ticks
+        mod.AddItem("FlaskofGold", new ItemType(DisplayName: "Flask of Gold", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "WeaponImbueGold", BuffDuration: 1200f)); // ItemID 1355 buff 75, 72000 ticks
+        mod.AddItem("FlaskofIchor", new ItemType(DisplayName: "Flask of Ichor", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "WeaponImbueIchor", BuffDuration: 1200f)); // ItemID 1356 buff 76, 72000 ticks
+        mod.AddItem("FlaskofNanites", new ItemType(DisplayName: "Flask of Nanites", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "WeaponImbueNanites", BuffDuration: 1200f)); // ItemID 1357 buff 77, 72000 ticks
+        mod.AddItem("FlaskofParty", new ItemType(DisplayName: "Flask of Party", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "WeaponImbueConfetti", BuffDuration: 1200f)); // ItemID 1358 buff 78, 72000 ticks
+        mod.AddItem("FlaskofPoison", new ItemType(DisplayName: "Flask of Poison", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "WeaponImbuePoison", BuffDuration: 1200f)); // ItemID 1359 buff 79, 72000 ticks
         mod.AddItem("MiningPotion", new ItemType(DisplayName: "Mining Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Mining", BuffDuration: 600f)); // ItemID 2322 buff 104, 36000 ticks
         mod.AddItem("HeartreachPotion", new ItemType(DisplayName: "Heartreach Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Heartreach", BuffDuration: 480f)); // ItemID 2323 buff 105, 28800 ticks
         mod.AddItem("CalmingPotion", new ItemType(DisplayName: "Calming Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Calm", BuffDuration: 720f)); // ItemID 2324 buff 106 (Calm), 43200 ticks

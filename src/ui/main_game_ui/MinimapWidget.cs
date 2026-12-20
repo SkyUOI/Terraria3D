@@ -51,6 +51,10 @@ public partial class MinimapWidget : Control
     public float MapZoom => Scales[_zoom];
     public int VisitedCells => _survey.Count;
     public Action? ModeChanged { get; set; }
+    public Action<PlacedPylon>? PylonSelected { get; set; }
+    public int FullscreenZoomFactor => 1 << _topZoom;
+    public Vector2I MapPan => _pan;
+    public string CoordinatesText => _coordinates?.Text ?? string.Empty;
 
     public override void _Ready()
     {
@@ -142,7 +146,22 @@ public partial class MinimapWidget : Control
 
     public void ToggleFullscreenMap()
     {
-        _full.Visible = !_full.Visible;
+        if (_full.Visible)
+        {
+            CloseFullscreenMap();
+            return;
+        }
+        _full.Visible = true;
+        _dragging = false;
+        _pan = Vector2I.Zero;
+        _dirty = true;
+        ModeChanged?.Invoke();
+    }
+
+    public void CloseFullscreenMap()
+    {
+        if (!_full.Visible) return;
+        _full.Visible = false;
         _dragging = false;
         _pan = Vector2I.Zero;
         _dirty = true;
@@ -153,6 +172,21 @@ public partial class MinimapWidget : Control
     {
         if (ev is InputEventMouseButton mouse)
         {
+            if (mouse.ButtonIndex == MouseButton.Left && mouse.Pressed && FullscreenOpen)
+            {
+                Vector2 globalClick = _full.GetGlobalTransformWithCanvas() * mouse.Position;
+                for (int i = _pylonMarkers.Count - 1; i >= 0; i--)
+                {
+                    var marker = _pylonMarkers[i].Marker;
+                    if (marker == null || !GodotObject.IsInstanceValid(marker) || !marker.Visible) continue;
+                    if (!marker.GetGlobalRect().HasPoint(globalClick)) continue;
+                    var pylon = _pylonMarkers[i].Pylon;
+                    _dragging = false;
+                    PylonSelected?.Invoke(pylon);
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
+            }
             if (mouse.ButtonIndex == MouseButton.Left)
             {
                 _dragging = mouse.Pressed;
@@ -330,12 +364,50 @@ public partial class MinimapWidget : Control
     }
 
     private readonly List<TextureRect> _markers = [];
+    private readonly List<(PlacedPylon Pylon, TextureRect Marker)> _pylonMarkers = [];
+    private readonly Texture2D?[] _pylonIcons = new Texture2D?[11];
     private int _usedMarkers;
     private readonly List<Rect2> _occupied = new();
+
+    public int PylonMarkerCount => _pylonMarkers.Count;
+    public string PylonMarkerTypeForTest(int index) =>
+        index >= 0 && index < _pylonMarkers.Count ? _pylonMarkers[index].Pylon.PylonType : string.Empty;
+    public Rect2 PylonMarkerGlobalRect(int index) =>
+        index >= 0 && index < _pylonMarkers.Count && GodotObject.IsInstanceValid(_pylonMarkers[index].Marker)
+            ? _pylonMarkers[index].Marker.GetGlobalRect() : default;
+    public string PylonMarkerTexturePath(int index)
+    {
+        if (index < 0 || index >= _pylonMarkers.Count) return string.Empty;
+        var texture = _pylonMarkers[index].Marker.Texture;
+        return texture is AtlasTexture atlas
+            ? atlas.Atlas?.ResourcePath ?? string.Empty
+            : texture?.ResourcePath ?? string.Empty;
+    }
+
+    private Texture2D? PylonIcon(int style)
+    {
+        if (style < 0 || style >= _pylonIcons.Length) return null;
+        return _pylonIcons[style] ??= Frame("Extra_182", 11, 1, style);
+    }
+
+    /// <summary>Test/showcase hook: synchronously survey the player's column and redraw map markers.</summary>
+    public void RefreshMapForTest()
+    {
+        if (Player?.MainScene?.Terrain == null) return;
+        var center = (Vector3I)Player.MainScene.Terrain.ToLocal(Player.GlobalPosition).Floor();
+        _survey.Load(Player.MainScene.WorldName, Player.PlayerName);
+        _survey.Visit(center);
+        _center = center;
+        _valid = true;
+        _dirty = true;
+        if (FullscreenOpen || _style == 2) RenderOverhead();
+        if (_style != 0 || FullscreenOpen) UpdateMarkers();
+    }
 
     private void UpdateMarkers()
     {
         _usedMarkers = 0;
+        _pylonMarkers.Clear();
         bool section = CornerVisible;
         var view = section ? _terrain : FullscreenOpen ? _overhead : _overlay;
         _occupied.Clear();
@@ -401,17 +473,32 @@ public partial class MinimapWidget : Control
             }
         }
         Marker(view, _center, _face, section, section ? 16 : 28);
+        Color pylonTint = PylonNetwork.FindNearestPylon(Player) != null
+            ? Colors.White : new Color(0.5f, 0.5f, 0.5f, 0.55f);
+        foreach (var node in GetTree().GetNodesInGroup("placed_pylon"))
+        {
+            if (node is not PlacedPylon pylon || !GodotObject.IsInstanceValid(pylon)) continue;
+            var voxel = terrain.ToLocal(pylon.GlobalPosition);
+            if (section && Math.Abs(voxel.Z - _center.Z) > 9) continue;
+            if (!_survey.SeenFromAbove((int)voxel.X, (int)voxel.Z)) continue;
+            var icon = PylonIcon(PylonTypes.MapStyleIndex(pylon.PylonType));
+            if (icon == null) continue;
+            var marker = Marker(view, voxel, icon, section, section ? 16 : 28);
+            if (marker == null) continue;
+            marker.Modulate = pylonTint;
+            _pylonMarkers.Add((pylon, marker));
+        }
         for (int i = _usedMarkers; i < _markers.Count; i++) _markers[i].Visible = false;
     }
 
-    private void Marker(TextureRect view, Vector3 voxel, Texture2D? texture, bool section, int size, bool townNpc = false)
+    private TextureRect? Marker(TextureRect view, Vector3 voxel, Texture2D? texture, bool section, int size, bool townNpc = false)
     {
-        if (texture == null) return;
+        if (texture == null) return null;
         Vector2 pos = view.Size * 0.5f;
         pos += section
             ? new Vector2(voxel.X - _center.X, _center.Y - voxel.Y) * MapZoom
             : new Vector2(voxel.X - OverheadCenter.X, voxel.Z - OverheadCenter.Y) * (view.Size.X / (AtlasSize * Step));
-        if (pos.X < 0 || pos.Y < 0 || pos.X >= view.Size.X || pos.Y >= view.Size.Y) return;
+        if (pos.X < 0 || pos.Y < 0 || pos.X >= view.Size.X || pos.Y >= view.Size.Y) return null;
         if (_markers.Count <= _usedMarkers) _markers.Add(Picture(view, $"Marker_{_usedMarkers}", texture));
         var marker = _markers[_usedMarkers++];
         if (marker.GetParent() != view) marker.Reparent(view, false);
@@ -419,7 +506,7 @@ public partial class MinimapWidget : Control
         marker.Texture = texture;
         marker.Size = (texture.GetSize() * (size / (float)Math.Max(texture.GetWidth(), texture.GetHeight()))).Round();
         marker.Position = (pos - marker.Size * 0.5f).Round();
-        if (!townNpc) return;
+        if (!townNpc) return marker;
 
         // Only displace overlapping portraits. Keep the player and world objects anchored.
         var bounds = new Rect2(Vector2.Zero, view.Size);
@@ -441,6 +528,7 @@ public partial class MinimapWidget : Control
             }
         marker.Position = best.Position;
         _occupied.Add(best);
+        return marker;
     }
 
     public override void _ExitTree() => _survey.Save();

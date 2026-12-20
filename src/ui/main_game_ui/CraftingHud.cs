@@ -314,7 +314,15 @@ public partial class MainGameUi
         _search.Text = "";
         _materialId = null;
         _selectedResult = _scrollRow = 0;
+        if (_recipePanel != null && _recipePanel.Visible)
+            UpdateResults();
     }
+
+    public bool RecipePanelOpen => _recipePanel?.Visible == true;
+    public string LookupMaterialId => _materialId ?? string.Empty;
+    public int LookupResultCount => _results.Count;
+    public string RecipeDetailsText => _recipeDetails?.Text ?? string.Empty;
+    public string LookupHintText => _materialHint?.Text ?? string.Empty;
 
     private void LookupMaterial(string? id)
     {

@@ -67,7 +67,7 @@ public partial class MainGameUi
             int index = i;
             for (int j = 0; j < 2; j++) _setIcons[i * 2 + j] = Frame("Extra_259", 3, 3, i * 3 + j);
             _sets[i] = ImageAction(_armorPage, $"Loadout_{i}", _setIcons[i * 2], 145, i * 36,
-                () => { Player.ChangeLoadout(index); RefreshAllHud(); });
+                () => SwitchLoadoutHotkey(index));
             Hint(_sets[i], () => Tr($"Main.UI.Loadout{index + 1}"));
         }
         var shield = Picture(_armorPage, "DefenseBadge", Frame("Extra_58", 3, 2, 0), -45, 341);
@@ -86,6 +86,14 @@ public partial class MainGameUi
             GearCell(_miscPage, $"UtilityDye_{i}", 47, y, "Inventory_Back12", 1, Ui(57));
             _miscSlots[i] = GearCell(_miscPage, $"Utility_{i}", 94, y, "Inventory_Back3", ghosts[i], Ui(captions[i]));
         }
+    }
+
+    private void SwitchLoadoutHotkey(int index)
+    {
+        if (Player == null || index == Player.ActiveLoadout) return;
+        Player.ChangeLoadout(index);
+        Sound("Menu_Tick");
+        RefreshAllHud();
     }
 
     private SlotWidget GearCell(Control parent, string name, float x, float y, string back, int ghost, string hint)

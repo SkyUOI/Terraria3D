@@ -96,6 +96,16 @@ public partial class MainGameUi
         }
     }
 
+    /// <summary>Fullscreen map pylon icon click: same vanilla validation, close map on success.</summary>
+    public bool TryMapTeleportToPylon(PlacedPylon destination)
+    {
+        if (Player == null || destination == null) return false;
+        bool ok = TryTeleportToPylon(destination);
+        if (ok && _minimap != null && _minimap.FullscreenOpen)
+            _minimap.CloseFullscreenMap();
+        return ok;
+    }
+
     public bool TryTeleportToPylon(PlacedPylon destination)
     {
         var main = Player?.MainScene;

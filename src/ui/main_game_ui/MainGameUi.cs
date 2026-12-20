@@ -127,6 +127,7 @@ public partial class MainGameUi : Control
     {
         _minimap = new MinimapWidget { Name = "MinimapWidget", Player = Player };
         _hudRoot.AddChild(_minimap);
+        _minimap.PylonSelected = pylon => TryMapTeleportToPylon(pylon);
         _minimap.ModeChanged = () =>
         {
             if (_minimap.FullscreenOpen && PlayerInventoryOpen) SetPlayerInventoryOpen(false);
@@ -403,6 +404,15 @@ public partial class MainGameUi : Control
             case Key.Tab when !IsTalking && !_minimap.FullscreenOpen:
                 _minimap.ToggleMinimapVisible();
                 LayoutHud();
+                break;
+            case Key.F1 when !IsTalking && !_minimap.FullscreenOpen:
+                SwitchLoadoutHotkey(0);
+                break;
+            case Key.F2 when !IsTalking && !_minimap.FullscreenOpen:
+                SwitchLoadoutHotkey(1);
+                break;
+            case Key.F3 when !IsTalking && !_minimap.FullscreenOpen:
+                SwitchLoadoutHotkey(2);
                 break;
             default:
                 return;

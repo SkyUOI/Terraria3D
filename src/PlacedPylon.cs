@@ -38,6 +38,17 @@ public static class PylonTypes
 
     public static bool RequiresNpcs(string type) => type != "Victory";
 
+    /// <summary>Vanilla Extra_182 11x1 pylon map icon frame (TeleportPylonType order).</summary>
+    public static int MapStyleIndex(string type) => type switch
+    {
+        "Jungle" => 1,
+        "Hallow" => 2,
+        "Underground" => 3,
+        "Desert" => 5,
+        "Snow" => 6,
+        _ => 0,
+    };
+
     public static Color CrystalColor(string type) => type switch
     {
         "Purity" => new Color(0.18f, 0.95f, 0.45f),
@@ -85,15 +96,7 @@ public partial class PlacedPylon : Node3D
     private void BuildModel()
     {
         // TeleportPylonType order differs from the inventory list.
-        _style = PylonType switch
-        {
-            "Jungle" => 1,
-            "Hallow" => 2,
-            "Underground" => 3,
-            "Desert" => 5,
-            "Snow" => 6,
-            _ => 0,
-        };
+        _style = PylonTypes.MapStyleIndex(PylonType);
         var model = new Node3D { Name = "PylonModel" };
         AddChild(model);
         model.AddChild(LoadPart(_style == 0 ? "Purity" : PylonType, new StandardMaterial3D

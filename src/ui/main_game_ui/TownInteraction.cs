@@ -188,6 +188,11 @@ public partial class MainGameUi
                     Say(Tr("Main.Terraria3D.Town.DryadGreeting"));
                 }
                 break;
+            case "PartyGirl":
+                DialogAction("Shop", Ui(28), OpenShop);
+                DialogAction("Music", Tr("Main.GameUI.Music"), TogglePartyGirlMusic);
+                Say(Tr("Main.Terraria3D.Town.PartyGirlGreeting"));
+                break;
             case "ArmsDealer":
             case "Demolitionist":
             case "Clothier":
@@ -197,7 +202,6 @@ public partial class MainGameUi
             case "BestiaryGirl":
             case "Golfer":
             case "Cyborg":
-            case "PartyGirl":
             case "WitchDoctor":
             case "Pirate":
             case "Truffle":
@@ -320,6 +324,14 @@ public partial class MainGameUi
         if (_talkingTo?.TypeId != "Dryad" || !DryadStardewSystem.TryPurify(Player)) return;
         Sound("Item_12");
         Say(DryadStardewSystem.PurifyLine);
+    }
+
+    private void TogglePartyGirlMusic()
+    {
+        if (_talkingTo?.TypeId != "PartyGirl" || Player.MainScene is not { } main) return;
+        PartyGirlMusicSwap.Toggle(main);
+        Sound("Item_12");
+        Say(Tr($"Town.PartyGirlSpecialText.Music{GD.RandRange(1, 3)}"));
     }
 
     private void EndConversation()

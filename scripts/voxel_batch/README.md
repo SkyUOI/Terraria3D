@@ -256,6 +256,10 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 - **第三十二批 (`ART-F32`)**：将已验收的 65 款金属锭/药水（`auto-study`）、76 款三态机关箱（`trapped-study`，使用 `trapped_ajar`/`trapped_open` 独立元数据避免误入普通储物箱）及 `scripts/voxel_batch/torches.py` 塑形的 24 款火把接入游戏。
 - **第三十三至三十七批 (`ART-F33`–`ART-F37`)**：通过 `scripts/voxel_batch/catalog_sculptor.py` 与 `scripts/voxel_batch/pack_voxels.gd.txt` 按 11 类几何原型（切角方块、嵌框墙面、搁板平台、菱形开刃刀剑、圆柱柄工具、枪械/弓弩、晶顶法杖、圆顶头盔、立体胸甲/羽翼、双腿护胫/战靴、旋转体容器、精装法典与距离场圆润有机体）完成全部剩余 3,377 件物品（1,013 可放置物与墙体 + 488 武器工具 + 666 穿戴与翅膀 + 320 药水/法典/弹药/生物与鱼类 + 890 饰品/坐骑/宠物/召唤物与杂项）的 3D 掉落物建模与打包。每批均导出 Godot 多视角样片图核验，全量 6,195 条目中 6,020 项 `integrated_3d` + 173 项 `voxel_mapped` 覆盖全部 6,193 个有贴图的原版物品（仅 2 个无贴图废弃占位编号 `Fake_newchest1`/`Fake_newchest2` 留空）。
 
-## 第三十八批喷泉（Tiles_207，预览待验收）
+## 第三十八批喷泉（Tiles_207）
 
-运行 `python scripts/voxel_batch/fountains.py` 从原版 207 号图集生成全部 10 款喷泉的开启与关闭双态（共 20 个模型），输出到 `.godot/fountains-study/{on,off}/`，包含四视角交互对照页 `review.html`、`sample.png`、`all.png`、`models.zip` 与 `checks.csv`。底层石盆与台座按圆形阶梯水池塑形，顶部雕饰与水柱分层塑形并避开深色描边像素；绿洲喷泉开启帧保留原版飞溅水滴（2 个连通体）。全部 20 个模型均通过 Blender 水密流形与三分辨率轮廓检查，暂保留在预览阶段待目检后再接入游戏与水体换色交互。
+运行 `python scripts/voxel_batch/fountains.py` 从原版 207 号图集生成全部 10 款喷泉的开启与关闭双态（共 20 个模型），输出到 `.godot/fountains-study/{on,off}/`，包含四视角交互对照页 `review.html`、`sample.png`、`all.png`、`models.zip` 与 `checks.csv`。底层石盆与台座按圆形阶梯水池塑形，顶部雕饰与水柱分层塑形并避开深色描边像素；绿洲喷泉开启帧保留原版飞溅水滴（2 个连通体）。运行 `python scripts/voxel_batch/fountains.py install` 打包安装到 `src/furniture/placed/`，接入 `2×4` 落地占地、右键与电路开关切换及存档保留（水体换色渲染待后续补齐）。
+
+## 第三十九批盆栽与吊盆（Tiles_547 / 548 / 591，预览待验收）
+
+运行 `python scripts/voxel_batch/potted_plants.py` 从原版 547（5 款盆栽树）、548（9 款盆栽棕榈/竹/熔岩植物）与 591（9 款悬挂吊盆）图集生成全部 23 款植物装饰模型，输出到 `.godot/potted-plants-study/`。花盆与吊盆按旋转圆形陶盆塑形，树干/竹节与吊链按细柱塑形，树冠、棕榈叶与垂挂草药按饱满圆润立体叶簇塑形。暂保留在预览阶段待目检验收。

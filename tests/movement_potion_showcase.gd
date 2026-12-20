@@ -155,11 +155,12 @@ func run() -> void:
 		and bool(player.WaterWalkingActive) and int(ui.VisibleBuffSlotCount) == 1 \
 		and water_icon.ends_with("Buff_15.png") \
 		and absf((float(player.global_position.y) - 1.0) - surface_y) < 0.15 \
-		and int(player.CountInventoryItem("WaterWalkingPotion")) == 2
-	print("WaterWalking active=%d icon=%s surface=%s feet_y=%.2f expected=%.2f count=%d remaining=%.1f" % [
+		and int(player.CountInventoryItem("WaterWalkingPotion")) == 2 \
+		and not bool(player.ThirdPersonView) and not bool(player.PlayerModelVisible)
+	print("WaterWalking active=%d icon=%s surface=%s feet_y=%.2f expected=%.2f count=%d remaining=%.1f first_person=%s model_visible=%s" % [
 		int(ui.VisibleBuffSlotCount), water_icon, str(bool(player.OnLiquidSurface)),
 		float(player.global_position.y) - 1.0, surface_y, int(player.CountInventoryItem("WaterWalkingPotion")),
-		float(player.GetBuffRemainingTime("WaterWalking"))])
+		float(player.GetBuffRemainingTime("WaterWalking")), str(bool(player.ThirdPersonView)), str(bool(player.PlayerModelVisible))])
 
 	var water_tip: Array = await _hover_buff_and_capture("04_water_walking_buff_tooltip")
 	var water_tip_ok: bool = bool(water_tip[0]) \
@@ -187,20 +188,28 @@ func run() -> void:
 	await process_frame
 	var grav_icon := _find_icon_path()
 	await shot("05_gravitation_flipped_hud")
+	var model_rot: Vector3 = player.PlayerModelRotationDegrees
 	var ok5: bool = bool(player.HasBuff("Gravitation")) and bool(player.GravitationActive) \
 		and bool(player.GravityFlipped) and int(player.GravityDirection) == -1 \
 		and int(ui.VisibleBuffSlotCount) == 1 and grav_icon.ends_with("Buff_18.png") \
-		and flipped and int(player.CountInventoryItem("GravitationPotion")) == 2
-	print("Gravitation active=%d icon=%s flipped=%s dir=%d up=%s third_person=%s count=%d remaining=%.1f" % [
+		and flipped and int(player.CountInventoryItem("GravitationPotion")) == 2 \
+		and bool(player.ThirdPersonView) and bool(player.PlayerModelVisible) \
+		and bool(player.ThirdPersonModelUpright) and absf(model_rot.z) < 0.01 \
+		and absf(model_rot.x) < 0.01 and absf(model_rot.y) < 0.01
+	print("Gravitation active=%d icon=%s flipped=%s dir=%d up=%s third_person=%s model_visible=%s model_upright=%s model_rot=%s count=%d remaining=%.1f" % [
 		int(ui.VisibleBuffSlotCount), grav_icon, str(bool(player.GravityFlipped)),
 		int(player.GravityDirection), str(player.up_direction), str(bool(player.ThirdPersonView)),
+		str(bool(player.PlayerModelVisible)), str(bool(player.ThirdPersonModelUpright)), str(model_rot),
 		int(player.CountInventoryItem("GravitationPotion")), float(player.GetBuffRemainingTime("Gravitation"))])
 
 	var grav_tip: Array = await _hover_buff_and_capture("06_gravitation_buff_tooltip")
 	var grav_tip_ok: bool = bool(grav_tip[0]) \
 		and str(grav_tip[1]).contains(_tr("Game.BuffName.Gravitation")) \
-		and str(grav_tip[1]).contains(_tr("Game.BuffDescription.Gravitation"))
-	print("Gravitation buff tooltip visible=%s text=%s" % [str(grav_tip[0]), str(grav_tip[1]).replace("\n", " | ")])
+		and str(grav_tip[1]).contains(_tr("Game.BuffDescription.Gravitation")) \
+		and bool(player.PlayerModelVisible) and bool(player.ThirdPersonModelUpright)
+	print("Gravitation buff tooltip visible=%s text=%s model_visible=%s model_upright=%s" % [
+		str(grav_tip[0]), str(grav_tip[1]).replace("\n", " | "),
+		str(bool(player.PlayerModelVisible)), str(bool(player.ThirdPersonModelUpright))])
 
 	player.RemoveBuff("Gravitation")
 	await process_frame

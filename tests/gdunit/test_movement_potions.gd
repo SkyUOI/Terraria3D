@@ -93,6 +93,9 @@ func test_movement_potion_buffs_items_icons_and_tooltips() -> void:
 	var ui: Control = holder[2]
 	player.ClearMainInventory()
 
+	assert_bool(bool(player.ThirdPersonView)).is_false()
+	assert_bool(bool(player.PlayerModelVisible)).override_failure_message(
+		"First-person view must hide the third-person PlayerModel").is_false()
 	assert_bool(bool(player.WaterWalkingActive)).is_false()
 	assert_bool(bool(player.GravitationActive)).is_false()
 	assert_bool(bool(player.GravityFlipped)).is_false()
@@ -252,5 +255,38 @@ func test_gravitation_flip_up_key_gravity_acceleration_and_reset() -> void:
 	assert_int(int(player.GravityDirection)).is_equal(1)
 	assert_bool(player.up_direction == Vector3.UP).is_true()
 	assert_bool(bool(player.ToggleGravityFlipForTest())).is_false()
+
+	# Third-person PlayerModel: visible and upright, stays upright through gravity flip, hidden in first person.
+	player.SetThirdPersonView(true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(bool(player.ThirdPersonView)).is_true()
+	assert_bool(bool(player.PlayerModelVisible)).override_failure_message(
+		"Third-person view should show PlayerModel").is_true()
+	assert_bool(bool(player.ThirdPersonModelUpright)).override_failure_message(
+		"Third-person PlayerModel must be upright (not inverted)").is_true()
+	var model_rot: Vector3 = player.PlayerModelRotationDegrees
+	assert_bool(absf(model_rot.z) < 0.01 and absf(model_rot.x) < 0.01 and absf(model_rot.y) < 0.01).is_true()
+	player.ApplyBuff("Gravitation", 180.0)
+	assert_bool(bool(player.ToggleGravityFlipForTest())).is_true()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	assert_bool(bool(player.GravityFlipped)).is_true()
+	assert_bool(bool(player.ThirdPersonModelUpright)).override_failure_message(
+		"Gravitation flip must not invert the third-person PlayerModel").is_true()
+	model_rot = player.PlayerModelRotationDegrees
+	assert_bool(absf(model_rot.z) < 0.01 and absf(model_rot.x) < 0.01 and absf(model_rot.y) < 0.01).is_true()
+	assert_bool(float(player.get_node("PlayerModel").scale.y) > 0.0).override_failure_message(
+		"Third-person PlayerModel must not be vertically mirrored").is_true()
+	player.RemoveBuff("Gravitation")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	assert_bool(bool(player.GravityFlipped)).is_false()
+	player.SetThirdPersonView(false)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(bool(player.ThirdPersonView)).is_false()
+	assert_bool(bool(player.PlayerModelVisible)).override_failure_message(
+		"Switching back to first-person must hide the third-person PlayerModel").is_false()
 
 	await Helper.dispose_world(self, world)

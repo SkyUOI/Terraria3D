@@ -134,6 +134,10 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool BuffLightActive => _buffLight?.Visible == true;
     public float BuffLightRange => _buffLight?.OmniRange ?? 0f;
     public bool PlayerModelVisible => PlayerModel?.Visible == true;
+    public bool ThirdPersonModelUpright => ThirdPersonView && PlayerModel != null && PlayerModel.Visible &&
+        Mathf.Abs(PlayerModel.Rotation.X) < 0.001f && Mathf.Abs(PlayerModel.Rotation.Y) < 0.001f &&
+        Mathf.Abs(PlayerModel.Rotation.Z) < 0.001f && PlayerModel.Scale.Y > 0f;
+    public Vector3 PlayerModelRotationDegrees => PlayerModel?.RotationDegrees ?? Vector3.Zero;
     public bool InfernoActive => Buffs.HasBuff("Inferno");
     public bool InfernoVisualActive => _infernoRing?.Visible == true;
     public int InfernoDamageTicks { get; private set; }
@@ -166,6 +170,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_gravityFlipped == flipped) return;
         _gravityFlipped = flipped;
         UpDirection = flipped ? Vector3.Down : Vector3.Up;
+        EnsureThirdPersonModelUpright();
     }
 
     private void ToggleGravityFlip()
@@ -3853,7 +3858,7 @@ public partial class Player : CharacterBody3D, IDamageable
     private void UpdateBuffVisuals(float dt)
     {
         if (PlayerModel != null)
-            PlayerModel.Visible = !IsInvisible || _swingTimer > 0f;
+            PlayerModel.Visible = ThirdPersonView && (!IsInvisible || _swingTimer > 0f);
         UpdateBuffLight();
         UpdateTorchBlessing(dt);
         UpdateLoveStinkVfx(dt);
@@ -4190,12 +4195,25 @@ public partial class Player : CharacterBody3D, IDamageable
         _camera3D.Fov = Mathf.RadToDeg(2 * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(37.5f)) / GameSettings.CameraZoom));
     }
 
+    private void EnsureThirdPersonModelUpright()
+    {
+        if (PlayerModel == null) return;
+        PlayerModel.Rotation = Vector3.Zero;
+        PlayerModel.Scale = Vector3.One;
+        if (PlayerModel.GetNodeOrNull<Node3D>("PlayerHd2dQuad") is { } quad)
+            quad.Rotation = Vector3.Zero;
+    }
+
     public void SetThirdPersonView(bool thirdPerson)
     {
         ThirdPersonView = thirdPerson;
         var model = PlayerModel;
         if (model != null)
+        {
             model.Visible = thirdPerson;
+            if (thirdPerson)
+                EnsureThirdPersonModelUpright();
+        }
         if (_camera3D != null)
         {
             _camera3D.Position = thirdPerson ? new Vector3(0f, 1.35f, 3.4f) : Vector3.Up * 0.55f;

@@ -12,8 +12,10 @@ public partial class PlacedHouseItem
     internal static Vector2I FloorSize(string id)
     {
         if (!HasModel(id)) return Vector2I.Zero;
-        if (IsSideSeat(id) || id.StartsWith("GolfCupFlag", System.StringComparison.Ordinal)) return new(1, 2);
-        if (IsWorkbench(id) || id is "Bowl" or "DynastyBowl" or "FancyDishes" or "GlassBowl" or "LeadAnvil") return new(2, 1);
+        if (IsSideSeat(id) || id.StartsWith("GolfCupFlag", System.StringComparison.Ordinal) ||
+            id is "RedRocket" or "GreenRocket" or "BlueRocket" or "YellowRocket") return new(1, 2);
+        if (id == "LampPost") return new(1, 6);
+        if (IsWorkbench(id) || id is "Bowl" or "DynastyBowl" or "FancyDishes" or "GlassBowl" or "LeadAnvil" or "PiggyBank") return new(2, 1);
         if (id.EndsWith("PlanterBox", System.StringComparison.Ordinal) ||
             id.EndsWith("Platform", System.StringComparison.Ordinal) ||
             id.EndsWith("Shelf", System.StringComparison.Ordinal) ||
@@ -24,7 +26,8 @@ public partial class PlacedHouseItem
             id.StartsWith("LogicSensor_", System.StringComparison.Ordinal) ||
             id is "Bottle" or "PlaceableHealingPotion" or "PlaceableManaPotion" or "PinkVase" or "Mug" or
                 "DynastyCup" or "WineGlass" or "HoneyCup" or "SteampunkCup" or
-                "Seashell" or "Starfish" or "LightningWhelkShell" or "TulipShell" or "JunoniaShell") return new(1, 1);
+                "Seashell" or "Starfish" or "LightningWhelkShell" or "TulipShell" or "JunoniaShell" or
+                "Present" or "ClayPot" or "PlatinumCandle" or "WaterCandle" or "BlueLight" or "RedLight" or "GreenLight") return new(1, 1);
         if (id.EndsWith("Clock", System.StringComparison.Ordinal) ||
             id.StartsWith("PottedCrystalPlant", System.StringComparison.Ordinal) ||
             id is "SkywareClock2" or "DungeonClockBlue" or "DungeonClockPink" or "DungeonClockGreen" or
@@ -34,14 +37,15 @@ public partial class PlacedHouseItem
         if (id is "PottedHallowTree" or "PottedForestPalm" or "PottedJunglePalm" or "PottedHallowPalm" or
             "PottedForestBamboo" or "PottedJungleBamboo" or "PottedHallowBamboo" or
             "PottedLavaPlantPalm" or "PottedLavaPlantBush") return new(3, 6);
-        if (id.EndsWith("Fountain", System.StringComparison.Ordinal)) return new(2, 4);
+        if (id.EndsWith("Fountain", System.StringComparison.Ordinal) || id == "Sunflower") return new(2, 4);
         if (id is "Sawmill" or "ImbuingStation" or "DyeVat" or "HeavyWorkBench" or "AlchemyTable" or
             "BewitchingTable" or "Autohammer" or "Extractinator" or "ChlorophyteExtractinator" or
             "BoneWelder" or "GlassKiln" or "HoneyDispenser" or "IceMachine" or "LivingLoom" or
             "SkyMill" or "Solidifier" or "SteampunkBoiler" or "FleshCloningVaat" or
-            "LihzahrdFurnace" or "LesionStation" or "PartyMonolith") return new(3, 3);
+            "LihzahrdFurnace" or "LesionStation" or "PartyMonolith" or "SnowballLauncher") return new(3, 3);
         if (id.EndsWith("Monolith", System.StringComparison.Ordinal) ||
-            id.StartsWith("GolfTrophy", System.StringComparison.Ordinal)) return new(2, 3);
+            id.StartsWith("GolfTrophy", System.StringComparison.Ordinal) ||
+            id.StartsWith("SillyBalloonTied", System.StringComparison.Ordinal)) return new(2, 3);
         if (id.EndsWith("Sink", System.StringComparison.Ordinal) ||
             id == "SpiderSinkSpiderSinkDoesWhateverASpiderSinkDoes" ||
             id.EndsWith("Jar", System.StringComparison.Ordinal) ||
@@ -49,9 +53,10 @@ public partial class PlacedHouseItem
                 "RichGravestone1" or "RichGravestone2" or "RichGravestone3" or "RichGravestone4" or "RichGravestone5" or
                 "Keg" or "CookingPot" or "Cauldron" or "CrystalBall" or "TeaKettle" or "AmmoBox" or "SliceOfCake" or
                 "FishBowl" or "GoldGoldfishBowl" or "PupfishBowl" or "GoldButterflyCage" or
-                "ShadowOrbReplica" or "CrimsonHeartReplica")
+                "ShadowOrbReplica" or "CrimsonHeartReplica" or "Safe" or "Sign" or "JackOLantern" or
+                "SkullLantern" or "PlatinumCandelabra" or "RepairedLifeCrystal" or "InletPump" or "OutletPump")
             return new(2, 2);
-        if (id.EndsWith("Bookcase", System.StringComparison.OrdinalIgnoreCase)) return new(3, 4);
+        if (id.EndsWith("Bookcase", System.StringComparison.OrdinalIgnoreCase) || id == "Throne") return new(3, 4);
         if (id.EndsWith("Bed", System.StringComparison.Ordinal) || id.EndsWith("Bathtub", System.StringComparison.Ordinal) ||
             id.StartsWith("PicnicTable", System.StringComparison.Ordinal))
             return new(4, 2);
@@ -64,7 +69,7 @@ public partial class PlacedHouseItem
                 "CageEnchantedNightcrawler" or "CageBuggy" or "CageGrubby" or "CageSluggy" or "MaggotCage" or
                 "RatCage" or "LadybugCage" or "GoldLadybugCage" or "WaterStriderCage" or "GoldWaterStriderCage" or
                 "MagmaSnailCage" or "TruffleWormCage" or "StinkbugCage" or
-                "CrimsonAltar" or "LihzahrdAltar" or "DemonAltarReplica" or "CrimsonAltarReplica")
+                "CrimsonAltar" or "LihzahrdAltar" or "DemonAltarReplica" or "CrimsonAltarReplica" or "BubbleMachine")
             return new(3, 2);
         if (id.EndsWith("Cage", System.StringComparison.Ordinal)) return new(6, 3);
         return Vector2I.Zero;

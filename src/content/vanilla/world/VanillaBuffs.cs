@@ -396,6 +396,43 @@ internal static class VanillaBuffs
             Effects: new BuffEffect(DefenseBonus: -20),
             Cancelable: false));
 
+        // Red Potion (ItemID 678) normal-world debuffs, 216000 ticks = 3600s (buff IDs 22/23/30/31/33/35/68).
+        mod.AddBuff("Darkness", new BuffData(
+            Name: "Darkness",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 3600f,
+            Cancelable: false));
+        mod.AddBuff("Cursed", new BuffData(
+            Name: "Cursed",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 3600f,
+            Cancelable: false));
+        mod.AddBuff("Bleeding", new BuffData(
+            Name: "Bleeding",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 3600f,
+            Cancelable: false));
+        mod.AddBuff("Confused", new BuffData(
+            Name: "Confused",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 3600f,
+            Cancelable: false));
+        mod.AddBuff("Weak", new BuffData(
+            Name: "Weak",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 3600f,
+            Cancelable: false));
+        mod.AddBuff("Silenced", new BuffData(
+            Name: "Silenced",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 3600f,
+            Cancelable: false));
+        mod.AddBuff("Suffocation", new BuffData(
+            Name: "Suffocation",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 3600f,
+            Cancelable: false));
+
         mod.AddBuff("Slow", new BuffData(
             Name: "Slow",
             Category: BuffCategory.Debuff,

@@ -107,6 +107,7 @@ public partial class Player : CharacterBody3D, IDamageable
     private float _fallStartY;
     private bool _gravityFlipped;
     private SightHighlighter? _sightHighlighter;
+    private Vector3? _wormholeTargetOverrideForTest;
     private Vector3? _potionOfReturnOriginalPosition;
     private Vector3? _potionOfReturnHomePosition;
     private PotionOfReturnPortal? _portalOfReturnHome;
@@ -158,6 +159,11 @@ public partial class Player : CharacterBody3D, IDamageable
         (GodotObject.IsInstanceValid(_portalOfReturnExit) ? 1 : 0);
     public int PotionOfReturnUses { get; private set; }
     public int PotionOfReturnReturns { get; private set; }
+    public int WormholePotionUses { get; private set; }
+    public Vector3 LastWormholeDestination { get; private set; }
+    public void SetWormholeTargetForTest(Vector3 target) => _wormholeTargetOverrideForTest = target;
+    public void ClearWormholeTargetForTest() => _wormholeTargetOverrideForTest = null;
+    public int RedPotionUses { get; private set; }
     public bool IsInvisible => Buffs.HasBuff("Invisibility");
     public bool ShineActive => Buffs.HasBuff("Shine");
     public bool NightOwlActive => Buffs.HasBuff("NightOwl");
@@ -879,6 +885,24 @@ public partial class Player : CharacterBody3D, IDamageable
             {
                 // Vanilla ItemID 2756: toggle male/female character flag.
                 UseGenderChangePotion();
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                _useCooldown = Mathf.Max(_useCooldown, 17f / 60f);
+                return;
+            }
+            if (selected.ItemId == "WormholePotion")
+            {
+                // Vanilla ItemID 2997: teleport to a multiplayer teammate; unusable/unconsumed without one.
+                if (TryUseWormholePotion())
+                {
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                    _useCooldown = Mathf.Max(_useCooldown, 17f / 60f);
+                }
+                return;
+            }
+            if (selected.ItemId == "RedPotion")
+            {
+                // Vanilla ItemID 678 (normal world): 11 debuffs for 216000 ticks = 3600s.
+                UseRedPotion();
                 Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 _useCooldown = Mathf.Max(_useCooldown, 17f / 60f);
                 return;
@@ -4376,6 +4400,43 @@ public partial class Player : CharacterBody3D, IDamageable
         _ => false,
     };
 
+    private bool TryUseWormholePotion()
+    {
+        Vector3 target;
+        if (_wormholeTargetOverrideForTest is { } forced)
+            target = forced;
+        else
+        {
+            var network = _main?.Network;
+            if (network == null || !network.SessionActive) return false;
+            long peerId = network.GetFirstRemotePeerId();
+            if (peerId == 0 || !network.HasRemotePlayer(peerId)) return false;
+            target = network.GetRemotePosition(peerId);
+            if (target == Vector3.Zero) return false;
+        }
+        TeleportToPosition(target, waitForTerrain: true);
+        WormholePotionUses++;
+        LastWormholeDestination = GlobalPosition;
+        SoundManager.Play("Item_6", -4f, 0.04f);
+        return true;
+    }
+
+    private void UseRedPotion()
+    {
+        foreach (string buffId in new[]
+        {
+            "Poisoned", "Darkness", "Cursed", "OnFire", "Bleeding", "Confused",
+            "Slow", "Weak", "Silenced", "BrokenArmor", "Suffocation",
+        })
+            Buffs.ApplyBuff(buffId, 3600f);
+        RedPotionUses++;
+        SoundManager.Play("Item_6", -4f, 0.04f);
+        var main = _main ?? GetTree()?.CurrentScene as Main;
+        if (main != null)
+            entities.bosses.DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 1.1f, 14,
+                new Color(0.85f, 0.12f, 0.14f), 1.6f, 0.55f, 0.5f, 0.06f, "red_potion_effect");
+    }
+
     private void UseGenderChangePotion()
     {
         if (Profile != null)
@@ -5109,6 +5170,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
         Vector2 inputDir = _mainGameUi.BlocksMovement ? Vector2.Zero : Input.GetVector("move_left", "move_right", "move_forward", "move_back");
         Vector3 direction = (Transform.Basis * new Vector3(inputDir.X, 0, inputDir.Y)).Normalized();
+        if (Buffs.HasBuff("Confused")) direction = -direction;
         float fluidSpeedMult = fluid switch
         {
             FluidType.Honey => HoneyMovementSpeedMultiplier,

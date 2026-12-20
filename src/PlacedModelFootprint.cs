@@ -17,12 +17,16 @@ public partial class PlacedHouseItem
         if (id.EndsWith("Clock", System.StringComparison.Ordinal) ||
             id is "SkywareClock2" or "DungeonClockBlue" or "DungeonClockPink" or "DungeonClockGreen") return new(2, 5);
         if (id.EndsWith("Sink", System.StringComparison.Ordinal) ||
-            id == "SpiderSinkSpiderSinkDoesWhateverASpiderSinkDoes") return new(2, 2);
+            id == "SpiderSinkSpiderSinkDoesWhateverASpiderSinkDoes" ||
+            id is "Tombstone" or "GraveMarker" or "CrossGraveMarker" or "Headstone" or "Gravestone" or "Obelisk" or
+                "RichGravestone1" or "RichGravestone2" or "RichGravestone3" or "RichGravestone4" or "RichGravestone5")
+            return new(2, 2);
         if (id.EndsWith("Bookcase", System.StringComparison.OrdinalIgnoreCase)) return new(3, 4);
         if (id.EndsWith("Bed", System.StringComparison.Ordinal) || id.EndsWith("Bathtub", System.StringComparison.Ordinal))
             return new(4, 2);
         if (IsBench(id) || id.EndsWith("Table", System.StringComparison.Ordinal) ||
-            id.EndsWith("Piano", System.StringComparison.Ordinal) || id == "Bar") return new(3, 2);
+            id.EndsWith("Piano", System.StringComparison.Ordinal) || id == "Bar" ||
+            id.EndsWith("Campfire", System.StringComparison.Ordinal)) return new(3, 2);
         return Vector2I.Zero;
     }
 

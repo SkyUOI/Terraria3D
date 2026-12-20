@@ -849,7 +849,7 @@ public partial class PlacedHouseItem : Node3D
             if (cells != Vector2I.Zero)
             {
                 SetupFloorModel(cells);
-                return;
+                if (!mesh.HasMeta("off_mesh")) return;
             }
             if (mesh.HasMeta("hanging_banner")) HangBanner(visual);
             if (mesh.HasMeta("fishing_crate")) SetupCrate(visual);
@@ -912,7 +912,8 @@ public partial class PlacedHouseItem : Node3D
             };
             AddChild(_glow);
         }
-        CallDeferred(nameof(FacePlayerOnSpawn));
+        if (ModelCells == Vector2I.Zero)
+            CallDeferred(nameof(FacePlayerOnSpawn));
     }
 
     /// <summary>

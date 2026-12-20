@@ -46,6 +46,19 @@ public partial class DroppedItem : RigidBody3D
     /// <summary>Vanilla Item.coinGrabRange = 350 px added when the Gold Ring accessory is equipped.</summary>
     public const float GoldRingCoinGrabRangeBonus = 350f * 0.03125f;
 
+    /// <summary>Live pickup range including Heartreach's vanilla lifeGrabRange (250 px) on Heart/Star.</summary>
+    public float EffectivePickupRadius
+    {
+        get
+        {
+            float radius = PickupRadius;
+            if ((ItemId == "Heart" || ItemId == "Star") && Target != null &&
+                GodotObject.IsInstanceValid(Target))
+                radius += Target.HeartPickupRangeBonus;
+            return radius;
+        }
+    }
+
     public static bool IsCoinItem(string? itemId) =>
         itemId is "CopperCoin" or "SilverCoin" or "GoldCoin" or "PlatinumCoin";
 
@@ -82,11 +95,12 @@ public partial class DroppedItem : RigidBody3D
         if (_canPickup && Target != null)
         {
             float dist = GlobalPosition.DistanceTo(Target.GlobalPosition);
-            if (dist < PickupRadius)
+            float pickupRadius = EffectivePickupRadius;
+            if (dist < pickupRadius)
             {
                 TryPickup();
             }
-            else if (dist < PickupRadius * 2.5f)
+            else if (dist < pickupRadius * 2.5f)
             {
                 Vector3 toPlayer = (Target.GlobalPosition - GlobalPosition).Normalized();
                 GlobalPosition += toPlayer * (float)delta * 8.5f;

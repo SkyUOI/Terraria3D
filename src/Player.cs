@@ -113,6 +113,7 @@ public partial class Player : CharacterBody3D, IDamageable
     public void TakeDamage(int amount, Vector3 knockbackDir, float knockbackForce, DamageType type)
     {
         if (Godmode || _invincibilityTimer > 0 || IsDead) return;
+        if (type == DamageType.Lava && IsLavaImmune) return;
 
         int defense = EffectiveDefense;
         int netDamage = Math.Max(1, amount - (int)(defense * 0.5f));
@@ -713,6 +714,15 @@ public partial class Player : CharacterBody3D, IDamageable
             {
                 PrepareSpawn();
                 Enable = true;
+                return;
+            }
+            if (selected.ItemId == "RecallPotion")
+            {
+                // Vanilla ItemID 2350: one-shot teleport home, no Potion Sickness.
+                PrepareSpawn();
+                Enable = true;
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                SoundManager.Play("Item_6", -4f, 0.04f);
                 return;
             }
             if (type.HealAmount > 0)
@@ -2464,7 +2474,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_camera3D == null || _main == null) return false;
         if (!ConsumeArrow()) return false;
         Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
-        int damage = ComputeRangedDamage(bowDamage + 5, RollCritical(RangedCritChance + critBonus));
+        int damage = ComputeArrowDamage(bowDamage + 5, RollCritical(RangedCritChance + critBonus));
         // 38 + 5 (Wooden Arrow) = 43; vanilla 3859 fires 6 Projectile 710 arrows.
         float[] angles = [-0.14f, -0.084f, -0.028f, 0.028f, 0.084f, 0.14f];
         for (int i = 0; i < angles.Length; i++)
@@ -2474,7 +2484,7 @@ public partial class Player : CharacterBody3D, IDamageable
             {
                 Name = "AerialBaneArrow",
                 Position = _camera3D.GlobalPosition + dir * 0.85f,
-                Velocity = dir * 16.5f,
+                Velocity = dir * 16.5f * ArrowSpeedMultiplier,
                 Damage = damage,
                 PierceRemaining = 1,
                 GravityScale = 1.4f,
@@ -2491,7 +2501,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 SplitOnHitCount = 5,
                 SplitDamage = damage,
                 SplitSpreadRadians = Mathf.Pi / 2f,
-                SplitSpeed = 11.25f,
+                SplitSpeed = 11.25f * ArrowSpeedMultiplier,
                 SplitSpriteName = "Projectile_710",
                 SplitSpriteFrames = 1,
                 SplitPixelWorldSize = 0.03125f,
@@ -2600,8 +2610,8 @@ public partial class Player : CharacterBody3D, IDamageable
                 Name = "PhantomPhoenixBird",
                 OwnerPlayer = this,
                 Position = _camera3D.GlobalPosition + forward * 0.9f,
-                Velocity = forward * 30f,
-                Damage = ComputeRangedDamage((bowDamage + 5) * 2, RollCritical(RangedCritChance + critBonus)),
+                Velocity = forward * 30f * ArrowSpeedMultiplier,
+                Damage = ComputeArrowDamage((bowDamage + 5) * 2, RollCritical(RangedCritChance + critBonus)),
                 PierceRemaining = 999,
                 RepeatHitCooldownSeconds = 10f / 60f,
                 BoltColor = new Color(1f, 0.55f, 0.18f),
@@ -2618,14 +2628,14 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         else
         {
-            int damage = ComputeRangedDamage(bowDamage + 5, RollCritical(RangedCritChance + critBonus));
+            int damage = ComputeArrowDamage(bowDamage + 5, RollCritical(RangedCritChance + critBonus));
             foreach (float spread in new[] { -0.025f, 0.025f })
             {
                 Vector3 dir = forward.Rotated(Vector3.Up, spread);
                 var arrow = new ArrowProjectile
                 {
                     Position = _camera3D.GlobalPosition + forward * 0.8f,
-                    Velocity = dir * 22.5f, // vanilla 12 px/tick
+                    Velocity = dir * 22.5f * ArrowSpeedMultiplier, // vanilla 12 px/tick
                     Damage = damage,
                     OwnerPlayer = this,
                 };
@@ -2833,8 +2843,8 @@ public partial class Player : CharacterBody3D, IDamageable
             var arrow = new ArrowProjectile
             {
                 Position = _camera3D.GlobalPosition + dir * 0.8f,
-                Velocity = dir * 26.0f,
-                Damage = ComputeRangedDamage(bowDamage + 5, RollCritical(RangedCritChance)), // WoodenArrow adds +5 vanilla ranged damage
+                Velocity = dir * 26.0f * ArrowSpeedMultiplier,
+                Damage = ComputeArrowDamage(bowDamage + 5, RollCritical(RangedCritChance)), // WoodenArrow adds +5 vanilla ranged damage
                 OwnerPlayer = this,
             };
             _main.AddChild(arrow);
@@ -2862,8 +2872,8 @@ public partial class Player : CharacterBody3D, IDamageable
                 var special = new MagicProjectile
                 {
                     Position = _camera3D.GlobalPosition + dir * 0.8f,
-                    Velocity = dir * 30f,
-                    Damage = ComputeRangedDamage((bowDamage + 5) * 2, RollCritical(RangedCritChance)),
+                    Velocity = dir * 30f * ArrowSpeedMultiplier,
+                    Damage = ComputeArrowDamage((bowDamage + 5) * 2, RollCritical(RangedCritChance)),
                     PierceRemaining = 5,
                     BoltColor = new Color(1f, 0.72f, 0.95f),
                     Kind = DamageType.Ranged,
@@ -2880,8 +2890,8 @@ public partial class Player : CharacterBody3D, IDamageable
                 var arrow = new ArrowProjectile
                 {
                     Position = _camera3D.GlobalPosition + dir * 0.8f,
-                    Velocity = dir * 26f,
-                    Damage = ComputeRangedDamage(bowDamage + 5, RollCritical(RangedCritChance)),
+                    Velocity = dir * 26f * ArrowSpeedMultiplier,
+                    Damage = ComputeArrowDamage(bowDamage + 5, RollCritical(RangedCritChance)),
                     OwnerPlayer = this,
                 };
                 _main.AddChild(arrow);
@@ -3025,9 +3035,30 @@ public partial class Player : CharacterBody3D, IDamageable
     public BuffManager Buffs { get; private set; } = new();
 
     public bool HasBuff(string buffId) => Buffs.HasBuff(buffId);
-    public void ApplyBuff(string buffId, float duration = -1f) => Buffs.ApplyBuff(buffId, duration >= 0f ? (float?)duration : null);
+    public void ApplyBuff(string buffId, float duration = -1f)
+    {
+        if (buffId == "OnFire" && IsLavaImmune) return;
+        Buffs.ApplyBuff(buffId, duration >= 0f ? (float?)duration : null);
+    }
     public void RemoveBuff(string buffId) => Buffs.RemoveBuff(buffId);
     public float GetBuffRemainingTime(string buffId) => Buffs.GetRemainingTime(buffId);
+
+    /// <summary>Vanilla Obsidian Skin (buff 1): lavaImmune + buffImmune[OnFire].</summary>
+    public bool IsLavaImmune => Buffs.HasBuff("ObsidianSkin");
+
+    /// <summary>Vanilla Item.lifeGrabRange (250 px) granted to hearts/mana stars by Heartreach (buff 105).</summary>
+    public const float HeartreachGrabRangeBonus = 250f * 0.03125f;
+    public float HeartPickupRangeBonus => Buffs.HasBuff("Heartreach") ? HeartreachGrabRangeBonus : 0f;
+
+    /// <summary>Vanilla Archery (buff 16): arrowDamage *= 1.1, arrow speed * 1.2.</summary>
+    public float ArrowDamageMultiplier => 1f + Buffs.GetCombinedEffects().ArrowDamageBonus;
+    public float ArrowSpeedMultiplier => Buffs.HasBuff("Archery") ? 1.2f : 1f;
+
+    /// <summary>Vanilla Flipper (buff 109): ignoreWater = normal liquid movement speed and full swim kicks.</summary>
+    public float WaterMovementSpeedMultiplier => Buffs.HasBuff("Flipper") ? 1f : 0.68f;
+    public float HoneyMovementSpeedMultiplier => Buffs.HasBuff("Flipper") ? 1f : 0.45f;
+    public float WaterJumpSpeedMultiplier => Buffs.HasBuff("Flipper") ? 1f : 0.72f;
+    public float HoneyJumpSpeedMultiplier => Buffs.HasBuff("Flipper") ? 1f : 0.52f;
 
     /// <summary>Effective max HP (base + equipment + buffs, including Lifeforce +20%).</summary>
     public int EffectiveMaxHealth
@@ -3155,6 +3186,13 @@ public partial class Player : CharacterBody3D, IDamageable
     public int ComputeRangedDamage(int baseDamage, bool forceCrit = false)
     {
         int damage = Mathf.Max(1, Mathf.RoundToInt(baseDamage * RangedDamageMultiplier));
+        return forceCrit ? damage * 2 : damage;
+    }
+
+    /// <summary>Vanilla archery arrowDamage multiplier applied to bow arrows (1.1x with Archery buff 16).</summary>
+    public int ComputeArrowDamage(int baseDamage, bool forceCrit = false)
+    {
+        int damage = Mathf.Max(1, Mathf.RoundToInt(ComputeRangedDamage(baseDamage) * ArrowDamageMultiplier));
         return forceCrit ? damage * 2 : damage;
     }
 
@@ -4355,7 +4393,7 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             if (inFluid)
             {
-                velocity.Y = JumpVelocity * (fluid == FluidType.Honey ? 0.52f : 0.72f);
+                velocity.Y = JumpVelocity * (fluid == FluidType.Honey ? HoneyJumpSpeedMultiplier : WaterJumpSpeedMultiplier);
             }
             else if (onFloor)
             {
@@ -4375,8 +4413,8 @@ public partial class Player : CharacterBody3D, IDamageable
         Vector3 direction = (Transform.Basis * new Vector3(inputDir.X, 0, inputDir.Y)).Normalized();
         float fluidSpeedMult = fluid switch
         {
-            FluidType.Honey => 0.45f,
-            FluidType.Water or FluidType.Lava => 0.68f,
+            FluidType.Honey => HoneyMovementSpeedMultiplier,
+            FluidType.Water or FluidType.Lava => WaterMovementSpeedMultiplier,
             _ => 1.0f,
         };
         bool minecartMount = SpecialEquip?.IsMinecartMount == true;

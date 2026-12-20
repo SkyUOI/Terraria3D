@@ -83,6 +83,59 @@ internal static class VanillaBuffs
             DefaultDuration: 240f,
             Effects: new BuffEffect(DamageMultiplier: 0.10f)));
 
+        // Utility buff potions (Item.cs buffType 1/4/13/16/105/106/109/121/122/123).
+        mod.AddBuff("ObsidianSkin", new BuffData(
+            Name: "Obsidian Skin",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 360f));
+
+        mod.AddBuff("Gills", new BuffData(
+            Name: "Gills",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 240f));
+
+        mod.AddBuff("Battle", new BuffData(
+            Name: "Battle",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 420f));
+
+        mod.AddBuff("Archery", new BuffData(
+            Name: "Archery",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 480f,
+            Effects: new BuffEffect(ArrowDamageBonus: 0.10f)));
+
+        mod.AddBuff("Heartreach", new BuffData(
+            Name: "Heartreach",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 480f));
+
+        mod.AddBuff("Calm", new BuffData(
+            Name: "Calm",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 720f));
+
+        mod.AddBuff("Flipper", new BuffData(
+            Name: "Flipper",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 480f));
+
+        mod.AddBuff("Fishing", new BuffData(
+            Name: "Fishing",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 480f,
+            Effects: new BuffEffect(FishingPowerBonus: 15)));
+
+        mod.AddBuff("Sonar", new BuffData(
+            Name: "Sonar",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 480f));
+
+        mod.AddBuff("Crate", new BuffData(
+            Name: "Crate",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 240f));
+
         // Food buffs (same group, replace each other)
         mod.AddBuff("WellFed1", new BuffData(
             Name: "Well Fed",

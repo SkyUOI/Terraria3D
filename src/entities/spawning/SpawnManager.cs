@@ -30,10 +30,26 @@ public partial class SpawnManager : Node3D
     [Export]
     public int MaxSpawns { get; set; } = 10;
 
-    /// <summary>Vanilla night Blood Moon maxSpawns multiplier is 1.8x.</summary>
-    public int EffectiveMaxSpawns => Main?.WorldEvents?.IsBloodMoon == true
-        ? Mathf.Max(MaxSpawns, Mathf.RoundToInt(MaxSpawns * 1.8f))
-        : MaxSpawns;
+    private bool BattleBuffActive => Player != null && Player.HasBuff("Battle");
+    private bool CalmBuffActive => Player != null && Player.HasBuff("Calm");
+
+    /// <summary>Vanilla NPC.SpawnNPC: Blood Moon 1.8x, Calm 0.6x, Battle 2x (truncated like vanilla int math).</summary>
+    public int EffectiveMaxSpawns
+    {
+        get
+        {
+            int max = Main?.WorldEvents?.IsBloodMoon == true
+                ? Mathf.Max(MaxSpawns, Mathf.RoundToInt(MaxSpawns * 1.8f))
+                : MaxSpawns;
+            if (CalmBuffActive) max = (int)(max * 0.6f);
+            if (BattleBuffActive) max = (int)(max * 2f);
+            return Mathf.Max(1, max);
+        }
+    }
+
+    /// <summary>Vanilla NPC.SpawnNPC spawnRate multiplier expressed as spawn interval: Calm 1.65x, Battle 0.5x.</summary>
+    public double EffectiveSpawnIntervalMultiplier =>
+        (CalmBuffActive ? 1.65 : 1.0) * (BattleBuffActive ? 0.5 : 1.0);
 
     /// <summary>Horizontal spawn range in world units.</summary>
     [Export]
@@ -82,6 +98,7 @@ public partial class SpawnManager : Node3D
     private readonly List<Entity> _activeEntities = [];
     private string _pendingBossType = string.Empty;
     private float _pendingBossDelay;
+    private float _spawnAttemptCarry;
 
     public bool HasPendingBossSpawn => !string.IsNullOrEmpty(_pendingBossType);
     public string PendingBossType => _pendingBossType;
@@ -819,16 +836,16 @@ public partial class SpawnManager : Node3D
 
         bool bloodMoon = Main?.WorldEvents?.IsBloodMoon == true;
         int limit = EffectiveMaxSpawns;
-        if (ActiveAmbientEnemyCount() < limit)
+        // NPC.cs Blood Moon: spawnRate *= 0.3 (~3.3x more frequent). Approximate
+        // with up to 3 spawn attempts per timer tick. Battle halves spawnRate
+        // (2 attempts/tick) and Calm multiplies it by 1.65 (carried accumulator).
+        double attempts = (bloodMoon ? 3.0 : 1.0) / EffectiveSpawnIntervalMultiplier;
+        _spawnAttemptCarry += (float)attempts;
+        if (_spawnAttemptCarry > 10f) _spawnAttemptCarry = 10f;
+        while (_spawnAttemptCarry >= 1f && ActiveAmbientEnemyCount() < limit)
         {
+            _spawnAttemptCarry -= 1f;
             AttemptSpawn();
-            // NPC.cs Blood Moon: spawnRate *= 0.3 (~3.3x more frequent). Approximate
-            // with up to 3 spawn attempts per timer tick.
-            if (bloodMoon)
-            {
-                for (int i = 0; i < 2 && ActiveAmbientEnemyCount() < limit; i++)
-                    AttemptSpawn();
-            }
         }
     }
 

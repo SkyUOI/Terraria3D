@@ -143,7 +143,8 @@ public static class FishingLoot
         int baitPower,
         bool raining,
         double minutes,
-        bool bloodMoon)
+        bool bloodMoon,
+        int buffFishingSkill = 0)
     {
         float multiplier = 1f;
         if (raining) multiplier *= 1.2f;
@@ -152,7 +153,7 @@ public static class FishingLoot
         if (day && minutes > 540.0 && minutes < 900.0) multiplier *= 0.8f;
         if (!day && ((minutes > 1278.0) || (minutes < 162.0))) multiplier *= 0.8f;
         if (bloodMoon) multiplier *= 1.1f;
-        return (int)((polePower + baitPower) * multiplier);
+        return (int)((polePower + baitPower + buffFishingSkill) * multiplier);
     }
 
     /// <summary>

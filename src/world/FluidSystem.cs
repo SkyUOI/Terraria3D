@@ -609,8 +609,9 @@ public partial class FluidSystem : Node3D
             SoundManager.PlaySplash();
         _lastPlayerFluid = bodyFluid;
 
-        // Breath / Oxygen meter (0..200)
-        if (headFluid == FluidType.Water || headFluid == FluidType.Honey)
+        // Breath / Oxygen meter (0..200); vanilla Gills (buff 4) counts as breathing normally.
+        bool submerged = headFluid == FluidType.Water || headFluid == FluidType.Honey;
+        if (submerged && !player.HasBuff("Gills"))
         {
             player.Breath = Math.Max(0f, player.Breath - dt * 28f);
             if (player.Breath <= 0f)
@@ -629,8 +630,8 @@ public partial class FluidSystem : Node3D
             _drownTickTimer = 0f;
         }
 
-        // Lava burn damage
-        if (bodyFluid == FluidType.Lava)
+        // Lava burn damage; vanilla Obsidian Skin (buff 1) grants lava immunity.
+        if (bodyFluid == FluidType.Lava && !player.IsLavaImmune)
         {
             _lavaTickTimer += dt;
             if (_lavaTickTimer >= 0.75f)

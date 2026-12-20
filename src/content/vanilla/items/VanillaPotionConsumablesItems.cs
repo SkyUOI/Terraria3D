@@ -5,7 +5,8 @@ namespace Terraria3D.content.vanilla.items;
 /// <summary>
 /// Remaining potion, flask, bottled-water and crafting-mushroom items with exact vanilla names and icons.
 /// Healing consumables (BottledWater/Mushroom/RestorationPotion) use exact Item.cs heal values and
-/// Potion Sickness delays; MagicPower/Mining/Summoning/AmmoReservation/Lifeforce/Endurance/Rage/Wrath
+/// Potion Sickness delays; MagicPower/Mining/Summoning/AmmoReservation/Lifeforce/Endurance/Rage/Wrath and
+/// ObsidianSkin/Gills/Battle/Archery/Heartreach/Calming/Flipper/Fishing/Sonar/Crate
 /// use BuffEffect stats; other buff potions, flasks, StrangeBrew and legacy LesserRestorationPotion
 /// (item 226 maps to 227 in vanilla Item.cs) remain Material placeholders until modeled.
 /// </summary>
@@ -17,18 +18,18 @@ internal static class VanillaPotionConsumablesItems
         mod.AddItem("Mushroom", new ItemType(DisplayName: "Mushroom", Category: ItemCategory.Consumable, MaxStack: 999, IsConsumable: true, BuffOnUse: "PotionSickness", BuffDuration: 30f, HealAmount: 15)); // ItemID 5 healLife 15, mushroomDelay 1800 ticks
         mod.AddItem("LesserRestorationPotion", new ItemType(DisplayName: "Lesser Restoration Potion", Category: ItemCategory.Material, MaxStack: 30)); // legacy ItemID 226 converted to 227 by vanilla Item.cs
         mod.AddItem("RestorationPotion", new ItemType(DisplayName: "Restoration Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "PotionSickness", BuffDuration: 45f, HealAmount: 90)); // ItemID 227 healLife 90, restorationDelay 2700 ticks
-        mod.AddItem("ObsidianSkinPotion", new ItemType(DisplayName: "Obsidian Skin Potion", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("GillsPotion", new ItemType(DisplayName: "Gills Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("ObsidianSkinPotion", new ItemType(DisplayName: "Obsidian Skin Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "ObsidianSkin", BuffDuration: 360f)); // ItemID 288 buff 1, 21600 ticks
+        mod.AddItem("GillsPotion", new ItemType(DisplayName: "Gills Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Gills", BuffDuration: 240f)); // ItemID 291 buff 4, 14400 ticks
         mod.AddItem("MagicPowerPotion", new ItemType(DisplayName: "Magic Power Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "MagicPower", BuffDuration: 240f)); // ItemID 294 buff 7, 14400 ticks
         mod.AddItem("FeatherfallPotion", new ItemType(DisplayName: "Featherfall Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("SpelunkerPotion", new ItemType(DisplayName: "Spelunker Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("InvisibilityPotion", new ItemType(DisplayName: "Invisibility Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("ShinePotion", new ItemType(DisplayName: "Shine Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("NightOwlPotion", new ItemType(DisplayName: "Night Owl Potion", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("BattlePotion", new ItemType(DisplayName: "Battle Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("BattlePotion", new ItemType(DisplayName: "Battle Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Battle", BuffDuration: 420f)); // ItemID 300 buff 13, 25200 ticks
         mod.AddItem("ThornsPotion", new ItemType(DisplayName: "Thorns Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("WaterWalkingPotion", new ItemType(DisplayName: "Water Walking Potion", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("ArcheryPotion", new ItemType(DisplayName: "Archery Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("ArcheryPotion", new ItemType(DisplayName: "Archery Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Archery", BuffDuration: 480f)); // ItemID 303 buff 16, 28800 ticks
         mod.AddItem("HunterPotion", new ItemType(DisplayName: "Hunter Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("GravitationPotion", new ItemType(DisplayName: "Gravitation Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("FlaskofVenom", new ItemType(DisplayName: "Flask of Venom", Category: ItemCategory.Material, MaxStack: 30));
@@ -40,11 +41,11 @@ internal static class VanillaPotionConsumablesItems
         mod.AddItem("FlaskofParty", new ItemType(DisplayName: "Flask of Party", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("FlaskofPoison", new ItemType(DisplayName: "Flask of Poison", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("MiningPotion", new ItemType(DisplayName: "Mining Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Mining", BuffDuration: 600f)); // ItemID 2322 buff 104, 36000 ticks
-        mod.AddItem("HeartreachPotion", new ItemType(DisplayName: "Heartreach Potion", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("CalmingPotion", new ItemType(DisplayName: "Calming Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("HeartreachPotion", new ItemType(DisplayName: "Heartreach Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Heartreach", BuffDuration: 480f)); // ItemID 2323 buff 105, 28800 ticks
+        mod.AddItem("CalmingPotion", new ItemType(DisplayName: "Calming Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Calm", BuffDuration: 720f)); // ItemID 2324 buff 106 (Calm), 43200 ticks
         mod.AddItem("BuilderPotion", new ItemType(DisplayName: "Builder Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("TitanPotion", new ItemType(DisplayName: "Titan Potion", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("FlipperPotion", new ItemType(DisplayName: "Flipper Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("FlipperPotion", new ItemType(DisplayName: "Flipper Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Flipper", BuffDuration: 480f)); // ItemID 2327 buff 109, 28800 ticks
         mod.AddItem("SummoningPotion", new ItemType(DisplayName: "Summoning Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Summoning", BuffDuration: 480f)); // ItemID 2328 buff 110, 28800 ticks
         mod.AddItem("TrapsightPotion", new ItemType(DisplayName: "Dangersense Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("AmmoReservationPotion", new ItemType(DisplayName: "Ammo Reservation Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "AmmoReservation", BuffDuration: 480f)); // ItemID 2344 buff 112, 28800 ticks
@@ -55,9 +56,9 @@ internal static class VanillaPotionConsumablesItems
         mod.AddItem("WrathPotion", new ItemType(DisplayName: "Wrath Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Wrath", BuffDuration: 240f)); // ItemID 2349 buff 117, 14400 ticks
         mod.AddItem("TeleportationPotion", new ItemType(DisplayName: "Teleportation Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("LovePotion", new ItemType(DisplayName: "Love Potion", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("FishingPotion", new ItemType(DisplayName: "Fishing Potion", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("SonarPotion", new ItemType(DisplayName: "Sonar Potion", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("CratePotion", new ItemType(DisplayName: "Crate Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("FishingPotion", new ItemType(DisplayName: "Fishing Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Fishing", BuffDuration: 480f)); // ItemID 2354 buff 121, 28800 ticks
+        mod.AddItem("SonarPotion", new ItemType(DisplayName: "Sonar Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Sonar", BuffDuration: 480f)); // ItemID 2355 buff 122, 28800 ticks
+        mod.AddItem("CratePotion", new ItemType(DisplayName: "Crate Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Crate", BuffDuration: 240f)); // ItemID 2356 buff 123, 14400 ticks
         mod.AddItem("WarmthPotion", new ItemType(DisplayName: "Warmth Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("StrangeBrew", new ItemType(DisplayName: "Strange Brew", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("BiomeSightPotion", new ItemType(DisplayName: "Biome Sight Potion", Category: ItemCategory.Material, MaxStack: 30));

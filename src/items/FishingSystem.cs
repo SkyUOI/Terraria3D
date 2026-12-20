@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Godot;
 using Terraria3D.audio;
 using Terraria3D.entities;
+using Terraria3D.ui;
 using Terraria3D.world;
 
 namespace Terraria3D.items;
@@ -19,6 +20,12 @@ public partial class FishingSystem : Node3D
     public int TotalCatches { get; private set; }
     public int BloodMoonEnemiesSpawned { get; private set; }
     public int LastBloodMoonEnemyNpcId { get; private set; }
+    /// <summary>Last computed FishingAttempt.FishingLevel (includes Fishing Potion +15 before weather multiplier).</summary>
+    public int LastFishingLevel { get; private set; }
+    public bool CratePotionActive { get; private set; }
+    public string SonarText => _sonarLabel?.Text ?? string.Empty;
+    public bool SonarTextVisible => _sonarLabel?.Visible == true;
+    public string PendingRewardForTest => _pendingReward ?? string.Empty;
 
     /// <summary>Test hook: -1 random 1/6 roll, 0 forces an enemy spawn, &gt;0 skips the enemy roll.</summary>
     public int EnemyChanceRollOverrideForTest { get; set; } = -1;
@@ -34,6 +41,9 @@ public partial class FishingSystem : Node3D
     private readonly Queue<int> _rollQueue = new();
     private readonly Queue<float> _floatRollQueue = new();
     private MeshInstance3D _bobber = null!;
+    private Label3D? _sonarLabel;
+    private Player? _castPlayer;
+    private string? _pendingReward;
     private float _biteTimer;
     private Vector3 _bobberBasePos;
 
@@ -48,6 +58,21 @@ public partial class FishingSystem : Node3D
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.95f, 0.22f, 0.22f), Roughness = 0.25f },
         };
         AddChild(_bobber);
+        _sonarLabel = new Label3D
+        {
+            Name = "FishingSonarText",
+            Visible = false,
+            Text = "",
+            Font = TerrariaUiKit.GetFont(),
+            FontSize = 40,
+            OutlineSize = 8,
+            PixelSize = 0.015f,
+            Modulate = new Color(0.55f, 0.88f, 1f),
+            OutlineModulate = Colors.Black,
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+            NoDepthTest = true,
+        };
+        AddChild(_sonarLabel);
     }
 
     public bool CastOrReel(Player player, Camera3D camera, FluidSystem? fluids)
@@ -81,6 +106,9 @@ public partial class FishingSystem : Node3D
         IsLineCast = true;
         HasBite = false;
         ActiveFluid = fluid;
+        _castPlayer = player;
+        _pendingReward = null;
+        HideSonar();
         _bobberBasePos = castPos;
         _bobber.GlobalPosition = castPos;
         _bobber.Visible = true;
@@ -89,12 +117,44 @@ public partial class FishingSystem : Node3D
         return true;
     }
 
-    public void ForceBite()
+    public void ForceBite(Player? player = null)
     {
         if (!IsLineCast) return;
         HasBite = true;
         _biteTimer = 0f;
         SoundManager.PlaySplash();
+        if (player != null) PrepareSonar(player);
+    }
+
+    /// <summary>
+    /// Vanilla Projectile.SetFishingCheckResults sonar alert: roll the catch at bite time
+    /// and show its localized item name above the bobber while Sonar (buff 122) is active.
+    /// </summary>
+    private void PrepareSonar(Player player)
+    {
+        if (!player.HasBuff("Sonar") || _pendingReward != null) return;
+        var main = GetTree()?.CurrentScene as Main;
+        if (main?.WorldEvents?.IsBloodMoon == true && ActiveFluid == FluidType.Water)
+            return; // Blood Moon enemy roll is resolved at reel time in this project.
+        _pendingReward = SelectReward(player, main);
+        ShowSonarText(_pendingReward);
+    }
+
+    private void ShowSonarText(string itemId)
+    {
+        if (_sonarLabel == null) return;
+        string key = $"Items.ItemName.{itemId}";
+        string localized = TranslationServer.Translate(key).ToString();
+        if (string.IsNullOrEmpty(localized) || localized == key)
+            localized = itemId;
+        _sonarLabel.Text = localized;
+        _sonarLabel.Visible = true;
+        _sonarLabel.GlobalPosition = _bobberBasePos + Vector3.Up * 0.95f;
+    }
+
+    private void HideSonar()
+    {
+        if (_sonarLabel != null) _sonarLabel.Visible = false;
     }
 
     /// <summary>
@@ -115,6 +175,10 @@ public partial class FishingSystem : Node3D
         if (!IsLineCast) return false;
         IsLineCast = false;
         _bobber.Visible = false;
+        _castPlayer = null;
+        HideSonar();
+        string? pendingReward = _pendingReward;
+        _pendingReward = null;
 
         if (!HasBite) return false;
         HasBite = false;
@@ -147,7 +211,7 @@ public partial class FishingSystem : Node3D
             }
         }
 
-        string reward = SelectReward(player, main);
+        string reward = pendingReward ?? SelectReward(player, main);
         player.Inventory.AddItem(reward, 1);
         SoundManager.PlayGrab();
         GD.Print($"[Fishing] Caught {reward}!");
@@ -156,6 +220,8 @@ public partial class FishingSystem : Node3D
 
     private string SelectReward(Player player, Main? main)
     {
+        LastFishingLevel = 0;
+        CratePotionActive = false;
         // Preserve the legacy catch table when the inventory holds no fishing pole:
         // existing tests arm a bobber directly without granting a pole.
         int polePower = FishingLoot.GetBestPolePower(player.Inventory, out string? poleId);
@@ -206,12 +272,16 @@ public partial class FishingSystem : Node3D
         bool raining = main?.WorldEvents?.IsRaining == true;
         bool bloodMoon = main?.WorldEvents?.IsBloodMoon == true;
         double minutes = main?.DayCycleNode?.Minutes ?? 600.0;
-        int fishingLevel = FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon);
+        int buffFishingSkill = player.Buffs.GetCombinedEffects().FishingPowerBonus;
+        bool cratePotion = player.HasBuff("Crate");
+        int fishingLevel = FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon, buffFishingSkill);
+        LastFishingLevel = fishingLevel;
+        CratePotionActive = cratePotion;
         int waterTilesCount = WaterTilesCountOverrideForTest >= 0 ? WaterTilesCountOverrideForTest : EstimateWaterTiles(main, _bobberBasePos);
         int waterNeededToFish = FishingLoot.BaseWaterNeededToFish;
         fishingLevel = FishingLoot.ApplyWaterQuality(fishingLevel, waterTilesCount, waterNeededToFish);
         bool junk = FishingLoot.RollJunk(fishingLevel, waterTilesCount, waterNeededToFish, NextInt);
-        var levels = FishingLoot.RollDropLevels(fishingLevel, false, NextInt);
+        var levels = FishingLoot.RollDropLevels(fishingLevel, cratePotion, NextInt);
         bool hardMode = main?.IsHardmode == true;
         bool inWater = ActiveFluid == FluidType.Water;
         bool inLava = ActiveFluid == FluidType.Lava;
@@ -429,6 +499,9 @@ public partial class FishingSystem : Node3D
 
     public void ArmCastWithFluidForTest(Vector3 bobberPosition, int fluidType)
     {
+        _castPlayer = null;
+        _pendingReward = null;
+        HideSonar();
         IsLineCast = true;
         HasBite = true;
         ActiveFluid = (FluidType)Mathf.Clamp(fluidType, 0, 3);
@@ -449,9 +522,13 @@ public partial class FishingSystem : Node3D
             {
                 HasBite = true;
                 SoundManager.PlaySplash();
+                if (_castPlayer != null && GodotObject.IsInstanceValid(_castPlayer))
+                    PrepareSonar(_castPlayer);
             }
         }
         float bob = HasBite ? -0.22f : Mathf.Sin((float)Time.GetTicksMsec() * 0.006f) * 0.06f;
         _bobber.GlobalPosition = _bobberBasePos + new Vector3(0f, bob, 0f);
+        if (_sonarLabel != null && _sonarLabel.Visible)
+            _sonarLabel.GlobalPosition = _bobberBasePos + new Vector3(0f, 0.95f + (HasBite ? -0.22f : 0f), 0f);
     }
 }

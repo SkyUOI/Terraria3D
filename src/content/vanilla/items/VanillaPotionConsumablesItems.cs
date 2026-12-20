@@ -5,7 +5,8 @@ namespace Terraria3D.content.vanilla.items;
 /// <summary>
 /// Remaining potion, flask, bottled-water and crafting-mushroom items with exact vanilla names and icons.
 /// Healing consumables (BottledWater/Mushroom/RestorationPotion) use exact Item.cs heal values and
-/// Potion Sickness delays; buff potions, flasks, StrangeBrew and legacy LesserRestorationPotion
+/// Potion Sickness delays; MagicPower/Mining/Summoning/AmmoReservation/Lifeforce/Endurance/Rage/Wrath
+/// use BuffEffect stats; other buff potions, flasks, StrangeBrew and legacy LesserRestorationPotion
 /// (item 226 maps to 227 in vanilla Item.cs) remain Material placeholders until modeled.
 /// </summary>
 internal static class VanillaPotionConsumablesItems
@@ -18,7 +19,7 @@ internal static class VanillaPotionConsumablesItems
         mod.AddItem("RestorationPotion", new ItemType(DisplayName: "Restoration Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "PotionSickness", BuffDuration: 45f, HealAmount: 90)); // ItemID 227 healLife 90, restorationDelay 2700 ticks
         mod.AddItem("ObsidianSkinPotion", new ItemType(DisplayName: "Obsidian Skin Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("GillsPotion", new ItemType(DisplayName: "Gills Potion", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("MagicPowerPotion", new ItemType(DisplayName: "Magic Power Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("MagicPowerPotion", new ItemType(DisplayName: "Magic Power Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "MagicPower", BuffDuration: 240f)); // ItemID 294 buff 7, 14400 ticks
         mod.AddItem("FeatherfallPotion", new ItemType(DisplayName: "Featherfall Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("SpelunkerPotion", new ItemType(DisplayName: "Spelunker Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("InvisibilityPotion", new ItemType(DisplayName: "Invisibility Potion", Category: ItemCategory.Material, MaxStack: 30));
@@ -38,20 +39,20 @@ internal static class VanillaPotionConsumablesItems
         mod.AddItem("FlaskofNanites", new ItemType(DisplayName: "Flask of Nanites", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("FlaskofParty", new ItemType(DisplayName: "Flask of Party", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("FlaskofPoison", new ItemType(DisplayName: "Flask of Poison", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("MiningPotion", new ItemType(DisplayName: "Mining Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("MiningPotion", new ItemType(DisplayName: "Mining Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Mining", BuffDuration: 600f)); // ItemID 2322 buff 104, 36000 ticks
         mod.AddItem("HeartreachPotion", new ItemType(DisplayName: "Heartreach Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("CalmingPotion", new ItemType(DisplayName: "Calming Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("BuilderPotion", new ItemType(DisplayName: "Builder Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("TitanPotion", new ItemType(DisplayName: "Titan Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("FlipperPotion", new ItemType(DisplayName: "Flipper Potion", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("SummoningPotion", new ItemType(DisplayName: "Summoning Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("SummoningPotion", new ItemType(DisplayName: "Summoning Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Summoning", BuffDuration: 480f)); // ItemID 2328 buff 110, 28800 ticks
         mod.AddItem("TrapsightPotion", new ItemType(DisplayName: "Dangersense Potion", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("AmmoReservationPotion", new ItemType(DisplayName: "Ammo Reservation Potion", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("LifeforcePotion", new ItemType(DisplayName: "Lifeforce Potion", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("EndurancePotion", new ItemType(DisplayName: "Endurance Potion", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("RagePotion", new ItemType(DisplayName: "Rage Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("AmmoReservationPotion", new ItemType(DisplayName: "Ammo Reservation Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "AmmoReservation", BuffDuration: 480f)); // ItemID 2344 buff 112, 28800 ticks
+        mod.AddItem("LifeforcePotion", new ItemType(DisplayName: "Lifeforce Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Lifeforce", BuffDuration: 480f)); // ItemID 2345 buff 113, 28800 ticks
+        mod.AddItem("EndurancePotion", new ItemType(DisplayName: "Endurance Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Endurance", BuffDuration: 240f)); // ItemID 2346 buff 114, 14400 ticks
+        mod.AddItem("RagePotion", new ItemType(DisplayName: "Rage Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Rage", BuffDuration: 240f)); // ItemID 2347 buff 115, 14400 ticks
         mod.AddItem("InfernoPotion", new ItemType(DisplayName: "Inferno Potion", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("WrathPotion", new ItemType(DisplayName: "Wrath Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("WrathPotion", new ItemType(DisplayName: "Wrath Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Wrath", BuffDuration: 240f)); // ItemID 2349 buff 117, 14400 ticks
         mod.AddItem("TeleportationPotion", new ItemType(DisplayName: "Teleportation Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("LovePotion", new ItemType(DisplayName: "Love Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("FishingPotion", new ItemType(DisplayName: "Fishing Potion", Category: ItemCategory.Material, MaxStack: 30));

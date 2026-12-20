@@ -34,6 +34,55 @@ internal static class VanillaBuffs
             DefaultDuration: 120f,
             Effects: new BuffEffect(ManaRegenPerSec: 2f)));
 
+        // Remaining vanilla buff potions (Item.cs buffType 7/104/110/112/113/114/115/117).
+        mod.AddBuff("MagicPower", new BuffData(
+            Name: "Magic Power",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 240f,
+            Effects: new BuffEffect(MagicDamageBonus: 0.20f)));
+
+        mod.AddBuff("Mining", new BuffData(
+            Name: "Mining",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 600f,
+            Effects: new BuffEffect(PickSpeedReduction: 0.25f)));
+
+        mod.AddBuff("Summoning", new BuffData(
+            Name: "Summoning",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 480f,
+            Effects: new BuffEffect(MaxMinionsBonus: 1)));
+
+        mod.AddBuff("AmmoReservation", new BuffData(
+            Name: "Ammo Reservation",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 480f,
+            Effects: new BuffEffect(AmmoSaveChance: 0.20f)));
+
+        mod.AddBuff("Lifeforce", new BuffData(
+            Name: "Lifeforce",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 480f,
+            Effects: new BuffEffect(MaxHealthPercentBonus: 0.20f)));
+
+        mod.AddBuff("Endurance", new BuffData(
+            Name: "Endurance",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 240f,
+            Effects: new BuffEffect(DamageReduction: 0.10f)));
+
+        mod.AddBuff("Rage", new BuffData(
+            Name: "Rage",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 240f,
+            Effects: new BuffEffect(CritBonus: 10)));
+
+        mod.AddBuff("Wrath", new BuffData(
+            Name: "Wrath",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 240f,
+            Effects: new BuffEffect(DamageMultiplier: 0.10f)));
+
         // Food buffs (same group, replace each other)
         mod.AddBuff("WellFed1", new BuffData(
             Name: "Well Fed",

@@ -28,7 +28,12 @@ public record BuffEffect(
     float MinionKnockbackBonus = 0f,
     float PickSpeedReduction = 0f,
     float MeleeDamageBonus = 0f,
-    int MeleeCritBonus = 0
+    int MeleeCritBonus = 0,
+    float MagicDamageBonus = 0f,
+    int MaxMinionsBonus = 0,
+    float AmmoSaveChance = 0f,
+    float MaxHealthPercentBonus = 0f,
+    float DamageReduction = 0f
 )
 {
     /// <summary>Whether this effect does nothing.</summary>
@@ -46,7 +51,12 @@ public record BuffEffect(
         && MinionKnockbackBonus == 0f
         && PickSpeedReduction == 0f
         && MeleeDamageBonus == 0f
-        && MeleeCritBonus == 0;
+        && MeleeCritBonus == 0
+        && MagicDamageBonus == 0f
+        && MaxMinionsBonus == 0
+        && AmmoSaveChance == 0f
+        && MaxHealthPercentBonus == 0f
+        && DamageReduction == 0f;
 
     /// <summary>Combine two effects additively.</summary>
     public static BuffEffect operator +(BuffEffect a, BuffEffect b) => new(
@@ -63,7 +73,12 @@ public record BuffEffect(
         MinionKnockbackBonus: a.MinionKnockbackBonus + b.MinionKnockbackBonus,
         PickSpeedReduction: a.PickSpeedReduction + b.PickSpeedReduction,
         MeleeDamageBonus: a.MeleeDamageBonus + b.MeleeDamageBonus,
-        MeleeCritBonus: a.MeleeCritBonus + b.MeleeCritBonus
+        MeleeCritBonus: a.MeleeCritBonus + b.MeleeCritBonus,
+        MagicDamageBonus: a.MagicDamageBonus + b.MagicDamageBonus,
+        MaxMinionsBonus: a.MaxMinionsBonus + b.MaxMinionsBonus,
+        AmmoSaveChance: a.AmmoSaveChance + b.AmmoSaveChance,
+        MaxHealthPercentBonus: a.MaxHealthPercentBonus + b.MaxHealthPercentBonus,
+        DamageReduction: a.DamageReduction + b.DamageReduction
     );
 }
 

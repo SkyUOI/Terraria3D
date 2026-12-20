@@ -116,6 +116,9 @@ public partial class Player : CharacterBody3D, IDamageable
 
         int defense = EffectiveDefense;
         int netDamage = Math.Max(1, amount - (int)(defense * 0.5f));
+        float reduction = Mathf.Clamp(Buffs.GetCombinedEffects().DamageReduction, 0f, 0.99f);
+        if (reduction > 0f)
+            netDamage = Math.Max(1, (int)(netDamage * (1f - reduction)));
         Health -= netDamage;
         _invincibilityTimer = InvincibilityTime;
         Velocity += knockbackDir * knockbackForce;
@@ -3026,9 +3029,21 @@ public partial class Player : CharacterBody3D, IDamageable
     public void RemoveBuff(string buffId) => Buffs.RemoveBuff(buffId);
     public float GetBuffRemainingTime(string buffId) => Buffs.GetRemainingTime(buffId);
 
-    /// <summary>Effective max HP (base + equipment + buffs).</summary>
-    public int EffectiveMaxHealth =>
-        HealthMax + Equipment.TotalHealthBonus + Buffs.GetCombinedEffects().MaxHealthBonus;
+    /// <summary>Effective max HP (base + equipment + buffs, including Lifeforce +20%).</summary>
+    public int EffectiveMaxHealth
+    {
+        get
+        {
+            var effects = Buffs.GetCombinedEffects();
+            int lifeForceBonus = 0;
+            if (effects.MaxHealthPercentBonus > 0f)
+            {
+                int baseStep = HealthMax / 5 / 20 * 20;
+                lifeForceBonus = (int)Math.Round(baseStep * (effects.MaxHealthPercentBonus / 0.20f));
+            }
+            return HealthMax + Equipment.TotalHealthBonus + effects.MaxHealthBonus + lifeForceBonus;
+        }
+    }
 
     /// <summary>Effective max MP (base + equipment + buffs).</summary>
     public int EffectiveMaxMana =>

@@ -149,7 +149,7 @@ public partial class MainGameUi
                 break;
             case "Tavernkeep":
                 DialogAction("Shop", Ui(28), OpenShop);
-                DialogAction("Help", Ui(51), () => Say(BartenderHelpLine(_bartenderHelpIndex++ % 9)));
+                DialogAction("Help", Ui(51), ShowBartenderHelp);
                 if (rescuedNow)
                 {
                     string firstMeeting = Tr("Town.BartenderSpecialText.FirstMeeting");
@@ -266,7 +266,16 @@ public partial class MainGameUi
     private string DialogLine(int id) => Tr($"Legacy.LegacyDialog.{id}")
         .Replace("{PlayerName}", Player.PlayerName).Replace("{InventoryKey}", "Esc");
 
-    private string BartenderHelpLine(int index) => Tr($"Town.BartenderHelpText.Help_{index + 1}");
+    private void ShowBartenderHelp()
+    {
+        if (_talkingTo?.TypeId != "Tavernkeep" || Player.MainScene is not { } main) return;
+        if (BartenderHelpSystem.TryGiveFirstHelp(main, Player))
+        {
+            Say(Tr("Town.BartenderSpecialText.FirstHelp"));
+            return;
+        }
+        Say(Tr(BartenderHelpSystem.HelpLineKey(_bartenderHelpIndex++)));
+    }
 
     private void Say(string line)
     {

@@ -207,6 +207,12 @@ internal static class VanillaBuffs
             Category: BuffCategory.Buff,
             DefaultDuration: 240f));
 
+        // Builder potion buff (buff 107, 162000 ticks = 2700s).
+        mod.AddBuff("Builder", new BuffData(
+            Name: "Builder",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 2700f));
+
         // Food buffs (same group, replace each other)
         mod.AddBuff("WellFed1", new BuffData(
             Name: "Well Fed",

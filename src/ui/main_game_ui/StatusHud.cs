@@ -75,6 +75,7 @@ public partial class MainGameUi
         ["Thorns"] = (14, "Thorns"),
         ["Titan"] = (108, "Titan"),
         ["Inferno"] = (116, "Inferno"),
+        ["Builder"] = (107, "Builder"),
         ["NebulaLife1"] = (173, "NebulaUpLife1"),
         ["NebulaLife2"] = (174, "NebulaUpLife2"),
         ["NebulaLife3"] = (175, "NebulaUpLife3"),

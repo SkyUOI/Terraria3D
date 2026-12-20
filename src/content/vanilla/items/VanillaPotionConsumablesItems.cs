@@ -7,7 +7,7 @@ namespace Terraria3D.content.vanilla.items;
 /// Healing consumables (BottledWater/Mushroom/RestorationPotion) use exact Item.cs heal values and
 /// Potion Sickness delays; MagicPower/Mining/Summoning/AmmoReservation/Lifeforce/Endurance/Rage/Wrath,
 /// ObsidianSkin/Gills/Battle/Archery/Heartreach/Calming/Flipper/Fishing/Sonar/Crate and
-/// Featherfall/Invisibility/Shine/NightOwl/Torch God's Flavor/Warmth/Thorns/Titan/Inferno (plus StrangeBrew random heal) are modeled;
+/// Featherfall/Invisibility/Shine/NightOwl/Torch God's Flavor/Warmth/Thorns/Titan/Inferno/Builder (plus StrangeBrew random heal) are modeled;
 /// other buff potions, flasks and legacy LesserRestorationPotion (item 226 maps to 227 in vanilla Item.cs)
 /// remain Material placeholders until modeled.
 /// </summary>
@@ -44,7 +44,7 @@ internal static class VanillaPotionConsumablesItems
         mod.AddItem("MiningPotion", new ItemType(DisplayName: "Mining Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Mining", BuffDuration: 600f)); // ItemID 2322 buff 104, 36000 ticks
         mod.AddItem("HeartreachPotion", new ItemType(DisplayName: "Heartreach Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Heartreach", BuffDuration: 480f)); // ItemID 2323 buff 105, 28800 ticks
         mod.AddItem("CalmingPotion", new ItemType(DisplayName: "Calming Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Calm", BuffDuration: 720f)); // ItemID 2324 buff 106 (Calm), 43200 ticks
-        mod.AddItem("BuilderPotion", new ItemType(DisplayName: "Builder Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("BuilderPotion", new ItemType(DisplayName: "Builder Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Builder", BuffDuration: 2700f)); // ItemID 2325 buff 107 Builder, 162000 ticks
         mod.AddItem("TitanPotion", new ItemType(DisplayName: "Titan Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Titan", BuffDuration: 480f)); // ItemID 2326 buff 108 Titan, 28800 ticks
         mod.AddItem("FlipperPotion", new ItemType(DisplayName: "Flipper Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Flipper", BuffDuration: 480f)); // ItemID 2327 buff 109, 28800 ticks
         mod.AddItem("SummoningPotion", new ItemType(DisplayName: "Summoning Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Summoning", BuffDuration: 480f)); // ItemID 2328 buff 110, 28800 ticks

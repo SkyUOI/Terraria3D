@@ -130,6 +130,10 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool InfernoVisualActive => _infernoRing?.Visible == true;
     public int InfernoDamageTicks { get; private set; }
     public float InfernoRadius => 200f * 0.03125f;
+    public bool BuilderActive => Buffs.HasBuff("Builder");
+    public float PlacementRangeBonusBlocks => Buffs.HasBuff("Builder") ? 1f : 0f;
+    public float TilePlacementSpeedMultiplier => Buffs.HasBuff("Builder") ? 1.25f : 1f;
+    public float PlacementCooldownSeconds => 0.12f / TilePlacementSpeedMultiplier;
     public float FeatherfallVelocityCap(bool holdingJump) =>
         holdingJump ? -FeatherfallGlideFallSpeedCap : -FeatherfallBaseFallSpeedCap;
 
@@ -624,7 +628,8 @@ public partial class Player : CharacterBody3D, IDamageable
         else if (type.Category == ItemCategory.Block || PlacedHouseItem.HasModel(selected.ItemId) ||
             MoonBossTrophyCatalog.TryGet(selected.ItemId, out _))
         {
-            TryPlaceBlock();
+            if (TryPlaceBlock())
+                _useCooldown = Mathf.Max(_useCooldown, PlacementCooldownSeconds);
         }
         else if (type.Category == ItemCategory.Armor && !string.IsNullOrEmpty(selected.ItemId))
         {
@@ -1472,9 +1477,10 @@ public partial class Player : CharacterBody3D, IDamageable
 
     private bool TryPlaceBlock()
     {
-        using var hit = RaycastTerrain();
+        float reachBlocks = 36f + PlacementRangeBonusBlocks;
+        using var hit = RaycastTerrain(reachBlocks);
         if (Inventory.SelectedItem?.ItemId is { } crateId && PlacedHouseItem.IsFishingCrate(crateId) &&
-            TargetCrate(hit?.Distance / Constants.BlockSize ?? 36f * Constants.BlockSize) is { } support)
+            TargetCrate(hit?.Distance / Constants.BlockSize ?? reachBlocks * Constants.BlockSize) is { } support)
             return PlaceSelectedBlockAt(support.VoxelPos + Vector3I.Up * 2);
         if (hit == null) return false;
         if (MoonBossTrophyCatalog.TryGet(Inventory.SelectedItem?.ItemId, out var info) && !info.IsRelic)
@@ -1720,7 +1726,7 @@ public partial class Player : CharacterBody3D, IDamageable
         // Special case: Background Walls mounted on the air-facing side of solid voxels.
         if (selected.ItemId is "WoodWall" or "StoneWall" && _main.Walls != null)
         {
-            var wallHit = RaycastTerrain(36f);
+            var wallHit = RaycastTerrain(36f + PlacementRangeBonusBlocks);
             if (wallHit == null) return false;
             Vector3I wallNormal = wallHit.PreviousPosition - wallHit.Position;
             if (!_main.Walls.PlaceWallFromHit(wallHit.Position, wallHit.PreviousPosition, selected.ItemId))

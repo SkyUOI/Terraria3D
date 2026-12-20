@@ -276,6 +276,10 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 
 运行 `python scripts/voxel_batch/crafting_stations.py` 从原版各放置图集生成 34 款核心制作站与增益台（含工匠作坊、炼金台、附魔桌、水晶球、锯木机、织布机、地狱熔炉、铅砧、提炼机、叶绿提炼机、自动锤、天磨、玻璃窑、蜂巢分配器、冰雪机、利器站、弹药箱、蛋糕块等），输出到 `.godot/crafting-stations-study/`。运行 `python scripts/voxel_batch/crafting_stations.py install` 安装到 `src/furniture/placed/`，接入对应 `3×3`/`3×2`/`2×2`/`2×1` 落地占地与存档。
 
-## 第四十三批平台系列（Tiles_19 其余 69 款，预览待验收）
+## 第四十三批平台系列（Tiles_19 其余 69 款）
 
-运行 `python scripts/voxel_batch/platforms.py` 从原版 19 号图集独立端盖列（第 5 列）生成除已有木平台外的全部 69 款平台，输出到 `.godot/platforms-study/`。顶面按整格深度（8 逻辑像素）塑形为可站立台面，底部支架与雕饰内收一层。暂保留在预览阶段待目检验收。
+运行 `python scripts/voxel_batch/platforms.py` 生成除已有木平台外的全部 69 款平台，输出到 `.godot/platforms-study/`。运行 `python scripts/voxel_batch/platforms.py install` 安装到 `src/furniture/placed/`，接入 `1×1` 占地、顶部可站立碰撞体与存档。
+
+## 第四十四批鱼缸、昆虫瓶与小型生态箱（50 款，预览待验收）
+
+运行 `python scripts/voxel_batch/critter_jars_terrariums.py` 从原版图集生成 27 款 2×2 鱼缸/蝴蝶瓶/蜻蜓瓶/仙灵瓶/水母瓶与 23 款 3×2 小型动物生态箱，输出到 `.godot/critter-jars-study/`。鱼缸与昆虫瓶按旋转圆形玻璃容器塑形，生态箱按切角长方玻璃箱塑形。暂保留在预览阶段待目检验收。

@@ -852,6 +852,8 @@ public partial class PlacedHouseItem : Node3D
                 if (!mesh.HasMeta("off_mesh")) return;
             }
             if (mesh.HasMeta("hanging_banner")) HangBanner(visual);
+            if (mesh.HasMeta("ceiling_hang"))
+                visual.Position = Vector3.Up * (Constants.BlockSize - mesh.GetAabb().End.Y * visual.Scale.Y);
             if (mesh.HasMeta("fishing_crate")) SetupCrate(visual);
             if (world.StatueMechanisms.IsWired(FurnitureId))
             {

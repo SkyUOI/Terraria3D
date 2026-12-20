@@ -12,7 +12,7 @@ func test_placed_models() -> void:
 	var tool = world.Terrain.get_voxel_tool()
 	var cell := base + Vector3i(4,4,4)
 	for x in range(-1,3):
-		for y in range(-1,5):
+		for y in range(-1,6):
 			tool.set_voxel(cell + Vector3i(x,y,0), world.GetBlockModel("Stone") if y < 0 else 0)
 	for file in ResourceLoader.list_directory("res://src/furniture/placed/"):
 		if not file.ends_with(".res"):
@@ -93,5 +93,5 @@ func test_placed_models() -> void:
 			assert_bool(player.HasNearbyStation("WorkBench")).is_false()
 		count += 1
 	assert_int(count).is_greater_equal(1240)
-	assert_int(floors).is_equal(695)
+	assert_int(floors).is_equal(709)
 	await Helper.dispose_world(self,world)

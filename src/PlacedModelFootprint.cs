@@ -15,7 +15,12 @@ public partial class PlacedHouseItem
         if (IsSideSeat(id)) return new(1, 2);
         if (IsWorkbench(id)) return new(2, 1);
         if (id.EndsWith("Clock", System.StringComparison.Ordinal) ||
-            id is "SkywareClock2" or "DungeonClockBlue" or "DungeonClockPink" or "DungeonClockGreen") return new(2, 5);
+            id is "SkywareClock2" or "DungeonClockBlue" or "DungeonClockPink" or "DungeonClockGreen" or
+                "PottedForestCedar" or "PottedJungleCedar" or "PottedHallowCedar" or
+                "PottedForestTree" or "PottedJungleTree") return new(2, 5);
+        if (id is "PottedHallowTree" or "PottedForestPalm" or "PottedJunglePalm" or "PottedHallowPalm" or
+            "PottedForestBamboo" or "PottedJungleBamboo" or "PottedHallowBamboo" or
+            "PottedLavaPlantPalm" or "PottedLavaPlantBush") return new(3, 6);
         if (id.EndsWith("Fountain", System.StringComparison.Ordinal)) return new(2, 4);
         if (id.EndsWith("Sink", System.StringComparison.Ordinal) ||
             id == "SpiderSinkSpiderSinkDoesWhateverASpiderSinkDoes" ||

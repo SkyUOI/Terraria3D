@@ -257,8 +257,9 @@ func test_fishing_drop_rules_all_biomes_and_treasure() -> void:
 	fishing.Water1000OverrideForTest = 0
 	fishing.DownedBoss3ForTest = 0
 	fishing.DidNotUseCombatBookForTest = 1
+	fishing.WaterTilesCountOverrideForTest = 300
 	fishing.SetFloatRollQueueForTest([1.0])
-	fishing.SetRollQueueForTest([0, 2, 12, 27, 55, 99, 4, 4, 9, 4, 0])
+	fishing.SetRollQueueForTest([0, 0, 2, 12, 27, 55, 99, 4, 4, 9, 4, 0])
 	var base: Vector3 = player.global_position + Vector3(0.0, 0.2, -3.0)
 	fishing.ArmCastForTest(base)
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
@@ -270,6 +271,7 @@ func test_fishing_drop_rules_all_biomes_and_treasure() -> void:
 	fishing.Water1000OverrideForTest = -1
 	fishing.DownedBoss3ForTest = -1
 	fishing.DidNotUseCombatBookForTest = -1
+	fishing.WaterTilesCountOverrideForTest = -1
 	fishing.SetRollQueueForTest([])
 	fishing.SetFloatRollQueueForTest([])
 	await Helper.dispose_world(self, world)

@@ -16,6 +16,9 @@ public static class DryadStardewSystem
     public static bool CanPurify(Player? player) =>
         player?.Inventory.SelectedItem is { IsEmpty: false } held && held.ItemId == ColaItemId;
 
+    public static bool HasCola(Player? player) =>
+        player?.Inventory.HasItem(ColaItemId) == true;
+
     public static bool TryPurify(Player? player)
     {
         if (!CanPurify(player) || player == null) return false;
@@ -26,4 +29,10 @@ public static class DryadStardewSystem
     public static string ActionLabel => TranslationServer.Translate("Game.StardewTalk.GiveColaButtonText").ToString();
 
     public static string PurifyLine => TranslationServer.Translate("Game.StardewTalk.PlayerGivesCola").ToString();
+
+    public static string HoldingColaLine =>
+        TranslationServer.Translate("Game.StardewTalk.PlayerHasColaAndIsHoldingIt").ToString();
+
+    public static string CarryingColaLine =>
+        TranslationServer.Translate("Game.StardewTalk.PlayerHasColaButIsNotHoldingIt").ToString();
 }

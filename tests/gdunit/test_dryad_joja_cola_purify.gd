@@ -117,6 +117,8 @@ func test_dryad_purify_action_requires_held_joja_cola_and_consumes_it() -> void:
 		await Helper.dispose_world(self, world)
 		return
 	assert_bool(ui.IsTalking).is_true()
+	assert_str(str(ui.find_child("Speech", true, false).text)).is_equal(
+		_tr("Main.Terraria3D.Town.DryadGreeting"))
 	assert_object(ui.find_child("Shop", true, false)).is_not_null()
 	var purify_btn = ui.find_child("Purify", true, false)
 	assert_bool(purify_btn == null or not purify_btn.is_visible_in_tree()).override_failure_message(
@@ -132,6 +134,8 @@ func test_dryad_purify_action_requires_held_joja_cola_and_consumes_it() -> void:
 	if talked == null:
 		await Helper.dispose_world(self, world)
 		return
+	assert_str(str(ui.find_child("Speech", true, false).text)).is_equal(
+		_tr("Game.StardewTalk.PlayerHasColaButIsNotHoldingIt"))
 	purify_btn = ui.find_child("Purify", true, false)
 	assert_bool(purify_btn == null or not purify_btn.is_visible_in_tree()).override_failure_message(
 		"Dryad Purify must check the selected held item, not just inventory").is_true()
@@ -144,6 +148,8 @@ func test_dryad_purify_action_requires_held_joja_cola_and_consumes_it() -> void:
 	if talked == null:
 		await Helper.dispose_world(self, world)
 		return
+	assert_str(str(ui.find_child("Speech", true, false).text)).is_equal(
+		_tr("Game.StardewTalk.PlayerHasColaAndIsHoldingIt"))
 	purify_btn = ui.find_child("Purify", true, false)
 	assert_object(purify_btn).override_failure_message("Dryad missing Purify action while holding Joja Cola").is_not_null()
 	if purify_btn != null:

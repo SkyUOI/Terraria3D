@@ -21,6 +21,8 @@ public partial class DryadStardewTests
         {
             "Game.StardewTalk.GiveColaButtonText",
             "Game.StardewTalk.PlayerGivesCola",
+            "Game.StardewTalk.PlayerHasColaAndIsHoldingIt",
+            "Game.StardewTalk.PlayerHasColaButIsNotHoldingIt",
         })
         {
             string text = TranslationServer.Translate(key).ToString();

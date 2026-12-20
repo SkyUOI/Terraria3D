@@ -46,16 +46,21 @@ public readonly record struct FishingCatchContext(
     bool ZoneDungeon,
     bool GlowingMushrooms,
     int HeightLevel,
-    string? QuestFish = null);
+    string? QuestFish = null,
+    bool Junk = false);
 
 /// <summary>
 /// Data rules ported from vanilla 1.4.8.5 Item.cs (fishingPole/bait powers),
 /// Player.GetFishingConditions / Fishing_GetPowerMultiplier,
 /// Projectile.FishingCheck_RollDropLevels and
 /// GameContent/FishDropRules/GameContentFishDropPopulator.cs.
-/// Moon phases, buffs, luck, water area (except an approximate Water1000 flag),
-/// chum, CratePotion and Junk condition are not implemented. Angler quest fish use
-/// exact GameContentFishDropPopulator AddQuestFish rules and quest conditions.
+/// Moon phases, buffs, luck, chum and CratePotion are not implemented. Pond water
+/// area uses the project FluidSystem volume estimate with the vanilla base
+/// waterNeededToFish of 300 (global worldSurface atmosphere scaling omitted because
+/// project coordinates do not match vanilla's global tile rows). JunkDrops use exact
+/// GameContentFishDropPopulator rules (1/8 Joja Cola, then 1/1 junk group). Angler
+/// quest fish use exact GameContentFishDropPopulator AddQuestFish rules and quest
+/// conditions.
 /// </summary>
 public static class FishingLoot
 {
@@ -173,6 +178,29 @@ public static class FishingLoot
         return new FishingDropLevels(common, uncommon, rare, veryRare, legendary, crate);
     }
 
+    public const int BaseWaterNeededToFish = 300;
+
+    /// <summary>Projectile.TryBuildFishingContext waterQuality fishing-level scaling.</summary>
+    public static int ApplyWaterQuality(int fishingLevel, int waterTilesCount, int waterNeededToFish)
+    {
+        if (waterNeededToFish <= 0) return fishingLevel;
+        float waterQuality = (float)waterTilesCount / (float)waterNeededToFish;
+        if (waterQuality < 1f)
+            fishingLevel = (int)((float)fishingLevel * waterQuality);
+        return fishingLevel;
+    }
+
+    /// <summary>
+    /// Projectile.TryBuildFishingContext: two short-circuited Next(50) rolls compared
+    /// against fishingLevel, then waterTilesCount &lt; waterNeededToFish.
+    /// </summary>
+    public static bool RollJunk(int fishingLevel, int waterTilesCount, int waterNeededToFish, Func<int, int> nextInt)
+    {
+        if (nextInt(50) <= fishingLevel) return false;
+        if (nextInt(50) <= fishingLevel) return false;
+        return waterTilesCount < waterNeededToFish;
+    }
+
     /// <summary>
     /// Player.ItemCheck_CheckFishingBobber_ConsumeBait (without Tackle Box):
     /// bait is consumed when NextFloat() * (1 + baitPower / 6) &lt; 1.
@@ -245,8 +273,8 @@ public static class FishingLoot
     /// enemy stopper. Returns the caught item id, or null when vanilla's stopper
     /// ends the rule list with no item (Honey/Ocean/Lava failures); callers fall
     /// back to Bass in that case. Quest fish rules are included at their vanilla
-    /// positions (Uncommon rarity + matching active quest fish); JunkDrops are omitted
-    /// because the pond water-area Junk condition is not simulated.
+    /// positions (Uncommon rarity + matching active quest fish); JunkDrops follow
+    /// the exact vanilla 1/8 Joja Cola then 1/1 junk group order after HoneyDrops.
     /// </summary>
     public static string? SelectCatch(FishingCatchContext s, Func<int, int> nextInt)
     {
@@ -297,7 +325,14 @@ public static class FishingLoot
             return null; // AddStopper(InHoney)
         }
 
-        // JunkDrops omitted (Junk condition needs pond water-area simulation).
+        // JunkDrops: Add(Rarity.Any, 8, 5275, Junk); Add(Rarity.Any, 1, Group(2337,2338,2339), Junk); AddStopper(Junk).
+        if (s.Junk)
+        {
+            string? junk = Rule1(true, 8, true, "JojaCola");
+            if (junk != null) return junk;
+            junk = Rule(true, 1, 1, true, "OldShoe", "FishingSeaweed", "TinCan");
+            return junk ?? "OldShoe";
+        }
 
         // CrateDrops.
         if (s.InWater && s.Crate)

@@ -193,6 +193,7 @@ func test_fishing_system_pole_bait_and_crate_rewards() -> void:
 	var player: CharacterBody3D = holder[1]
 	var fishing = world.Fishing
 	var base: Vector3 = player.global_position + Vector3(0.0, 0.2, -3.0)
+	fishing.WaterTilesCountOverrideForTest = 300
 
 	# Legacy no-pole fallback remains intact for directly armed casts (com22 tests).
 	player.ClearMainInventory()
@@ -209,7 +210,7 @@ func test_fishing_system_pole_bait_and_crate_rewards() -> void:
 	player.GiveItem("MasterBait", 1)
 	assert_bool(player.SelectItemById("GoldenFishingRod")).is_true()
 	fishing.SetFloatRollQueueForTest([0.0])
-	fishing.SetRollQueueForTest([1, 2, 12, 27, 55, 0, 9, 9, 9, 9, 0])
+	fishing.SetRollQueueForTest([0, 1, 2, 12, 27, 55, 0, 9, 9, 9, 9, 0])
 	fishing.ArmCastForTest(base)
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
 	assert_int(int(player.CountInventoryItem("WoodenCrate"))).is_equal(1)
@@ -222,7 +223,7 @@ func test_fishing_system_pole_bait_and_crate_rewards() -> void:
 	player.GiveItem("MasterBait", 1)
 	assert_bool(player.SelectItemById("GoldenFishingRod")).is_true()
 	fishing.SetFloatRollQueueForTest([1.0])
-	fishing.SetRollQueueForTest([1, 2, 12, 27, 55, 99])
+	fishing.SetRollQueueForTest([0, 1, 2, 12, 27, 55, 99])
 	fishing.ArmCastForTest(base)
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
 	assert_int(int(player.CountInventoryItem("Bass"))).is_equal(1)
@@ -234,7 +235,7 @@ func test_fishing_system_pole_bait_and_crate_rewards() -> void:
 	player.GiveItem("MasterBait", 1)
 	assert_bool(player.SelectItemById("HotlineFishingHook")).is_true()
 	fishing.SetFloatRollQueueForTest([0.0])
-	fishing.SetRollQueueForTest([1, 2, 12, 27, 55, 0, 0])
+	fishing.SetRollQueueForTest([0, 1, 2, 12, 27, 55, 0, 0])
 	fishing.ArmCastWithFluidForTest(base, 2)
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
 	assert_int(int(player.CountInventoryItem("LavaCrate"))).is_equal(1)
@@ -245,7 +246,7 @@ func test_fishing_system_pole_bait_and_crate_rewards() -> void:
 	player.GiveItem("GoldenFishingRod", 1)
 	assert_bool(player.SelectItemById("GoldenFishingRod")).is_true()
 	fishing.SetFloatRollQueueForTest([])
-	fishing.SetRollQueueForTest([1, 2, 12, 27, 55, 0])
+	fishing.SetRollQueueForTest([0, 1, 2, 12, 27, 55, 0])
 	fishing.ArmCastWithFluidForTest(base, 2)
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
 	assert_int(int(player.CountInventoryItem("Bass"))).is_equal(1)
@@ -253,4 +254,5 @@ func test_fishing_system_pole_bait_and_crate_rewards() -> void:
 
 	fishing.SetRollQueueForTest([])
 	fishing.SetFloatRollQueueForTest([])
+	fishing.WaterTilesCountOverrideForTest = -1
 	await Helper.dispose_world(self, world)

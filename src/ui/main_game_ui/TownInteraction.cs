@@ -175,8 +175,18 @@ public partial class MainGameUi
             case "Dryad":
                 DialogAction("Shop", Ui(28), OpenShop);
                 if (DryadStardewSystem.CanPurify(Player))
+                {
                     DialogAction("Purify", DryadStardewSystem.ActionLabel, PurifyWithJojaCola);
-                Say(Tr("Main.Terraria3D.Town.DryadGreeting"));
+                    Say(DryadStardewSystem.HoldingColaLine);
+                }
+                else if (DryadStardewSystem.HasCola(Player))
+                {
+                    Say(DryadStardewSystem.CarryingColaLine);
+                }
+                else
+                {
+                    Say(Tr("Main.Terraria3D.Town.DryadGreeting"));
+                }
                 break;
             case "ArmsDealer":
             case "Demolitionist":

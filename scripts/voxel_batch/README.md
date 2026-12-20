@@ -250,3 +250,8 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 
 - 运行 `python scripts/voxel_batch/tombstones.py` 生成 85 号图集全部 11 款墓碑，输出到 `.godot/tombstones-study/`（含 `review.html`、`sample.png`、`all.png`、`models.zip` 与 `checks.csv`）。按款式独立塑形：拱顶斜角石碑与基座、木牌立柱与前挂木板、立体十字架、台座墓碑、凯尔特雕饰碑、四棱锥石质方尖碑（纵深随四面收窄）、金质展翼天使像、台阶碑与旋转球顶骨灰坛碑。
 - 运行 `python scripts/voxel_batch/campfires.py` 生成 215 号图集全部 16 款篝火的亮、灭双态共 32 个模型，输出到 `.godot/campfires-study/{on,off}/`。底座按圆形火塘塑形并避开侧面的深色描边像素，火焰按分层立体火芯塑形并分离 `Flame` 自发光材质，保留原版第 0 帧火星与 `TileLightScanner.cs` 光色。暂保留在预览阶段待目检验收。
+
+## 第三十二至三十七批 · 全量物品 3D 建模收尾
+
+- **第三十二批 (`ART-F32`)**：将已验收的 65 款金属锭/药水（`auto-study`）、76 款三态机关箱（`trapped-study`，使用 `trapped_ajar`/`trapped_open` 独立元数据避免误入普通储物箱）及 `scripts/voxel_batch/torches.py` 塑形的 24 款火把接入游戏。
+- **第三十三至三十七批 (`ART-F33`–`ART-F37`)**：通过 `scripts/voxel_batch/catalog_sculptor.py` 与 `scripts/voxel_batch/pack_voxels.gd.txt` 按 11 类几何原型（切角方块、嵌框墙面、搁板平台、菱形开刃刀剑、圆柱柄工具、枪械/弓弩、晶顶法杖、圆顶头盔、立体胸甲/羽翼、双腿护胫/战靴、旋转体容器、精装法典与距离场圆润有机体）完成全部剩余 3,377 件物品（1,013 可放置物与墙体 + 488 武器工具 + 666 穿戴与翅膀 + 320 药水/法典/弹药/生物与鱼类 + 890 饰品/坐骑/宠物/召唤物与杂项）的 3D 掉落物建模与打包。每批均导出 Godot 多视角样片图核验，全量 6,195 条目中 6,020 项 `integrated_3d` + 173 项 `voxel_mapped` 覆盖全部 6,193 个有贴图的原版物品（仅 2 个无贴图废弃占位编号 `Fake_newchest1`/`Fake_newchest2` 留空）。

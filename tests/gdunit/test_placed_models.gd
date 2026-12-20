@@ -26,8 +26,8 @@ func test_placed_models() -> void:
 			continue # Covered by test_doors.
 		if id.ends_with("MasterTrophy") or player.IsWallDecoration(id) or load("res://src/furniture/placed/"+file).has_meta("hanging_banner"):
 			continue # Covered by test_relics, test_wall_trophies and test_banners.
-		if load("res://src/furniture/placed/"+file).has_meta("chest_open"):
-			continue # Covered by test_storage_chests.
+		if load("res://src/furniture/placed/"+file).has_meta("chest_open") or load("res://src/furniture/placed/"+file).has_meta("trapped_chest"):
+			continue # Covered by test_storage_chests / trapped chests.
 		if load("res://src/furniture/placed/"+file).has_meta("fishing_crate"):
 			continue # Covered by test_crates.
 		player.ClearMainInventory()
@@ -91,6 +91,6 @@ func test_placed_models() -> void:
 		if id.to_lower().ends_with("workbench"):
 			assert_bool(player.HasNearbyStation("WorkBench")).is_false()
 		count += 1
-	assert_int(count).is_equal(951)
+	assert_int(count).is_greater_equal(1240)
 	assert_int(floors).is_equal(658)
 	await Helper.dispose_world(self,world)

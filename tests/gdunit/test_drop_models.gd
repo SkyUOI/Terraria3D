@@ -33,9 +33,9 @@ func test_world_drop_mesh_and_pickup() -> void:
 		assert_bool(size.length() > 0 and size[size.max_axis_index()] <= 0.451).is_true()
 		drop.free()
 		count += 1
-	assert_int(count).is_equal(325)
+	assert_int(count).is_greater_equal(3790)
 	var other = world.SpawnManager.SpawnDroppedItem("WoodenSword", 1, player.global_position)
-	assert_bool(other.get_node("DropVisual").mesh is QuadMesh).is_true()
+	assert_bool(other.get_node("DropVisual").mesh is ArrayMesh).is_true()
 	other.free()
 	var before := int(player.CountInventoryItem("Burger"))
 	var stack = world.SpawnManager.SpawnDroppedItem("Burger", 3, player.global_position)

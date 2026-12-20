@@ -129,6 +129,7 @@ public sealed class TerrariaMod : Mod
         VanillaRemainingPlaceableMechanismItems.Register(this);
         VanillaRemainingMiscItems.Register(this);
         VanillaFinalMissingItems.Register(this);
+        VanillaVanityOutfitItems3.Register(this);
         // Bind visuals only after explicit vanilla definitions have their final categories and stacks.
         PlacedHouseItem.RegisterModels(this);
         items.DropVisual.Register(this);
@@ -157,7 +158,6 @@ public sealed class TerrariaMod : Mod
         VanillaBlocks.Register(this);
         VanillaLootTables.Register(this);
         VanillaRecipes.Register(this);
-        VanillaVanityOutfitItems3.Register(this);
     }
 
     public override void SetupContent()

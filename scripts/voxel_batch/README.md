@@ -260,6 +260,10 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 
 运行 `python scripts/voxel_batch/fountains.py` 从原版 207 号图集生成全部 10 款喷泉的开启与关闭双态（共 20 个模型），输出到 `.godot/fountains-study/{on,off}/`，包含四视角交互对照页 `review.html`、`sample.png`、`all.png`、`models.zip` 与 `checks.csv`。底层石盆与台座按圆形阶梯水池塑形，顶部雕饰与水柱分层塑形并避开深色描边像素；绿洲喷泉开启帧保留原版飞溅水滴（2 个连通体）。运行 `python scripts/voxel_batch/fountains.py install` 打包安装到 `src/furniture/placed/`，接入 `2×4` 落地占地、右键与电路开关切换及存档保留（水体换色渲染待后续补齐）。
 
-## 第三十九批盆栽与吊盆（Tiles_547 / 548 / 591，预览待验收）
+## 第三十九批盆栽与吊盆（Tiles_547 / 548 / 591）
 
-运行 `python scripts/voxel_batch/potted_plants.py` 从原版 547（5 款盆栽树）、548（9 款盆栽棕榈/竹/熔岩植物）与 591（9 款悬挂吊盆）图集生成全部 23 款植物装饰模型，输出到 `.godot/potted-plants-study/`。花盆与吊盆按旋转圆形陶盆塑形，树干/竹节与吊链按细柱塑形，树冠、棕榈叶与垂挂草药按饱满圆润立体叶簇塑形。暂保留在预览阶段待目检验收。
+运行 `python scripts/voxel_batch/potted_plants.py` 从原版 547（5 款盆栽树）、548（9 款盆栽棕榈/竹/熔岩植物）与 591（9 款悬挂草药吊盆）图集生成全部 23 款植物装饰模型，输出到 `.godot/potted-plants-study/`。运行 `python scripts/voxel_batch/potted_plants.py install` 安装到 `src/furniture/placed/`，14 款落地盆栽接入 `2×5`/`3×6` 占地与防重叠，9 款悬挂吊盆使用 `ceiling_hang` 贴顶悬挂。
+
+## 第四十批餐具、种植盆与魂瓶（Tiles_13 / 103 / 380 / 572，预览待验收）
+
+运行 `python scripts/voxel_batch/tableware_planters.py` 从原版 13（9 款瓶杯花瓶）、103（4 款碗碟）、380（8 款种植盆）与 572（6 款悬挂魂瓶）图集生成全部 27 款模型，输出到 `.godot/tableware-planters-study/`。瓶杯花瓶、碗碟与魂瓶按旋转立体容器塑形，种植盆按切角长方木槽塑形。暂保留在预览阶段待目检验收。

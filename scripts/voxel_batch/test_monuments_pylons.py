@@ -6,8 +6,8 @@ from monuments_pylons import candidates, frame, sculpt
 class MonumentsPylonsTests(unittest.TestCase):
     def test_coverage_and_projection(self):
         items = candidates()
-        self.assertEqual(len(items), 46)
-        self.assertEqual(len({r[0] for r in items}), 46)
+        self.assertEqual(len(items), 29)
+        self.assertEqual(len({r[0] for r in items}), 29)
         for k, name, t, s, w, h, fam in items:
             with self.subTest(name=name):
                 q = frame(t, s, w, h)

@@ -288,6 +288,6 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 
 运行 `python scripts/voxel_batch/large_terrariums.py` 从原版各 6×3 动物笼图集生成全部 41 款大型生态箱，输出到 `.godot/large-terrariums-study/`。运行 `python scripts/voxel_batch/large_terrariums.py install` 安装到 `src/furniture/placed/`，接入 `6×3` 占地与存档。
 
-## 第四十六批传送晶塔、天塔柱、困难模式制作站与地标（46 款，预览待验收）
+## 第四十六批天塔柱、祭坛复制体、奖杯与地标装饰（29 款）
 
-运行 `python scripts/voxel_batch/monuments_pylons.py` 生成全部 11 款传送晶塔（按原版 `TileDrawing.DrawTeleportationPylons` 合成 `Tiles_597` 底座与 `Extra_181` 悬浮水晶）、12 款天界与环境天塔柱、12 款困难模式制作站/祭坛/复制体、3 款高尔夫奖杯、6 款水晶与熔岩盆栽以及 2 款野餐桌，输出到 `.godot/monuments-pylons-study/`。暂保留在预览阶段待目检验收。
+运行 `python scripts/voxel_batch/monuments_pylons.py` 生成 12 款天界与环境天塔柱、6 款祭坛与复制体、3 款高尔夫奖杯、6 款水晶与熔岩盆栽以及 2 款野餐桌，输出到 `.godot/monuments-pylons-study/`（保留原有 `src/pylons/` 传送晶塔与 `PlacedStation` 困难模式工作站不覆盖）。运行 `python scripts/voxel_batch/monuments_pylons.py install` 安装到 `src/furniture/placed/`，接入对应占地与存档。

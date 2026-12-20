@@ -1,11 +1,18 @@
-"""Sculpt 46 iconic Terraria Pylons (with floating crystals), Monoliths, Hardmode Stations, Altars, Trophies & Crystal/Lava Plants."""
+"""Sculpt 29 iconic Terraria Monoliths, Altars/Replicas, Golf Trophies, Crystal/Lava Potted Plants & Picnic Tables.
 
+Note: Teleportation Pylons (src/pylons/ + PlacedPylon.cs) and core Hardmode crafting stations
+(PlacedStation in src/Player.cs) already have dedicated models and placement paths, so they are preserved untouched.
+"""
+
+import csv
 import json
 import math
+import shutil
+import subprocess
 import sys
 
 import lights
-from mechanical import ROOT, audit, export_models
+from mechanical import IMG, ROOT, audit, export_models
 from PIL import Image
 from statues import join_diagonals
 from topology import bridge
@@ -14,27 +21,14 @@ import furniture
 
 OUT = ROOT / ".godot/monuments-pylons-study"
 FAMILIES = {
-    "pylon": "传送晶塔 (3×4，含悬浮水晶)",
     "monolith": "天界与环境天塔柱 (2×3 / 3×3)",
-    "station": "困难模式制作站与祭坛",
+    "altar": "祭坛与微缩复制体",
     "decor": "高尔夫奖杯、水晶/熔岩盆栽与野餐桌",
 }
 
 # (item_id, name, tile, style, w, h, family)
 ITEMS = [
-    # Teleportation Pylons (Tiles_597 + Extra_181 floating crystal)
-    (4876, "TeleportationPylonPurity", 597, 0, 3, 4, "pylon"),
-    (4875, "TeleportationPylonJungle", 597, 1, 3, 4, "pylon"),
-    (4916, "TeleportationPylonHallow", 597, 2, 3, 4, "pylon"),
-    (4917, "TeleportationPylonUnderground", 597, 3, 3, 4, "pylon"),
-    (4918, "TeleportationPylonOcean", 597, 4, 3, 4, "pylon"),
-    (4919, "TeleportationPylonDesert", 597, 5, 3, 4, "pylon"),
-    (4920, "TeleportationPylonSnow", 597, 6, 3, 4, "pylon"),
-    (4921, "TeleportationPylonMushroom", 597, 7, 3, 4, "pylon"),
-    (4951, "TeleportationPylonVictory", 597, 8, 3, 4, "pylon"),
-    (5652, "TeleportationPylonUnderworld", 597, 9, 3, 4, "pylon"),
-    (5653, "TeleportationPylonShimmer", 597, 10, 3, 4, "pylon"),
-    # Celestial & Biome Monoliths
+    # Celestial & Biome Monoliths (12)
     (3536, "VortexMonolith", 410, 0, 2, 3, "monolith"),
     (3537, "NebulaMonolith", 410, 1, 2, 3, "monolith"),
     (3538, "StardustMonolith", 410, 2, 2, 3, "monolith"),
@@ -47,20 +41,14 @@ ITEMS = [
     (5598, "CRTMonolith", 720, 0, 2, 3, "monolith"),
     (5599, "RetroMonolith", 721, 0, 2, 3, "monolith"),
     (5655, "NoirMonolith", 725, 0, 2, 3, "monolith"),
-    # Hardmode Stations & Altars
-    (524, "AdamantiteForge", 133, 0, 3, 2, "station"),
-    (1221, "TitaniumForge", 133, 1, 3, 2, "station"),
-    (525, "MythrilAnvil", 134, 0, 2, 1, "station"),
-    (1220, "OrichalcumAnvil", 134, 1, 2, 1, "station"),
-    (3549, "LunarCraftingStation", 412, 0, 3, 3, "station"),
-    (5532, "DemonAltar", 26, 0, 3, 2, "station"),
-    (5533, "CrimsonAltar", 26, 1, 3, 2, "station"),
-    (1292, "LihzahrdAltar", 237, 0, 3, 2, "station"),
-    (5467, "DemonAltarReplica", 695, 0, 3, 2, "station"),
-    (5468, "CrimsonAltarReplica", 695, 1, 3, 2, "station"),
-    (5469, "ShadowOrbReplica", 696, 0, 2, 2, "station"),
-    (5470, "CrimsonHeartReplica", 696, 1, 2, 2, "station"),
-    # Trophies, Crystal/Lava Potted Plants & Picnic Tables
+    # Altars & Replicas (6)
+    (5533, "CrimsonAltar", 26, 1, 3, 2, "altar"),
+    (1292, "LihzahrdAltar", 237, 0, 3, 2, "altar"),
+    (5467, "DemonAltarReplica", 695, 0, 3, 2, "altar"),
+    (5468, "CrimsonAltarReplica", 695, 1, 3, 2, "altar"),
+    (5469, "ShadowOrbReplica", 696, 0, 2, 2, "altar"),
+    (5470, "CrimsonHeartReplica", 696, 1, 2, 2, "altar"),
+    # Trophies, Crystal/Lava Potted Plants & Picnic Tables (11)
     (4599, "GolfTrophyBronze", 560, 0, 2, 3, "decor"),
     (4600, "GolfTrophySilver", 560, 1, 2, 3, "decor"),
     (4601, "GolfTrophyGold", 560, 2, 2, 3, "decor"),
@@ -89,12 +77,6 @@ def frame(tile, style, w, h):
                 sheet.crop((x_off + tx * 18, ty * 18, x_off + tx * 18 + 16, ty * 18 + 16)),
                 (tx * 16, ty * 16),
             )
-    if tile == 597:
-        # Composite vanilla Extra_181 floating crystal at TileDrawing.DrawTeleportationPylons offset (24, 24).
-        ex = lights.atlas("Extra_181")
-        cw, ch = 30, 46
-        crys = ex.crop(((3 + style) * cw, 0, (4 + style) * cw, ch))
-        raw.alpha_composite(crys, (24 - cw // 2, 24 - ch // 2))
     q = raw.resize((w * 8, h * 8), 0)
     bbox = q.getbbox()
     if bbox and bbox[1] > 0:
@@ -111,10 +93,10 @@ def _row_fill(row, a, b, x):
 
 
 def sculpt(q, fam, name=""):
-    """Sculpt rotational 3D pylons/monoliths/trophies/potted plants and architectural 3D stations/altars/picnic tables."""
+    """Sculpt rotational 3D monoliths/trophies/potted plants and architectural 3D altars/picnic tables."""
     w, h = q.size
     vox = []
-    round_style = fam in ("pylon", "monolith") or name.startswith(("GolfTrophy", "Potted", "ShadowOrb", "CrimsonHeart"))
+    round_style = fam == "monolith" or name.startswith(("GolfTrophy", "Potted", "ShadowOrb", "CrimsonHeart"))
     for y in range(h):
         row = [q.getpixel((x, y)) for x in range(w)]
         for x, c in enumerate(row):
@@ -131,13 +113,11 @@ def sculpt(q, fam, name=""):
             rad = math.sqrt(max(0.0, 1.0 - norm * norm))
 
             if round_style:
-                max_d = 12 if fam == "pylon" else 10
-                depth = min(span, max_d)
+                depth = min(span, 10)
                 half = max(1, round(rad * depth / 2.0))
             elif name.startswith("PicnicTable"):
                 half = 6 if dist_edge >= 2 else (5 if dist_edge == 1 else 4)
             else:
-                # Hardmode forges, anvils, Ancient Manipulator, and Altars: sturdy chamfered 3D mass.
                 max_half = 5 if w >= 24 else 4
                 half = max_half if dist_edge >= 2 else max(2, max_half - (2 - dist_edge))
 
@@ -160,11 +140,7 @@ def sculpt(q, fam, name=""):
                     col = fill
                 hex_col = bytes(col).hex() if 0 < col[3] < 255 else bytes(col[:3]).hex()
                 vox.append([x, d, h - 1 - y, hex_col])
-    # Preserve floating pylon crystals (do not bridge across vertical gap for pylons).
-    if fam == "pylon":
-        cells = lights._seal_nonmanifold(vox, q)
-    else:
-        cells = lights._seal_nonmanifold(bridge(vox)[0], q)
+    cells = lights._seal_nonmanifold(bridge(vox)[0], q)
     for cell in cells:
         col = q.getpixel((cell[0], q.height - 1 - cell[2]))
         if 0 < col[3] < 255:
@@ -177,13 +153,13 @@ def build():
     for flag in ("mask", "furniture", "tall"):
         (OUT / f"{flag}.flag").touch()
     images, rows, vox, volumes, edges = {}, [], {}, {}, {}
-    # Hallow/Desert/Snow pylons have a floating crystal above the pedestal; ShimmerMonolith has a floating orb.
-    comps = {4916: 2, 4919: 2, 4920: 2, 5347: 2}
+    # ShimmerMonolith has an authentic floating shimmer orb above the monolith.
+    comps = {5347: 2}
     for k, name, t, s, w, h, fam in candidates():
         q = images[k] = frame(t, s, w, h)
         cells = vox[k] = sculpt(q, fam, name)
         volume, levels = join_diagonals(cells, q.height)
-        volumes[k] = volume if fam == "pylon" else bridge(volume)[0]
+        volumes[k] = bridge(volume)[0]
         if levels:
             edges[k] = levels
         rows.append(
@@ -202,7 +178,7 @@ def build():
     audit(rows, images, vox, OUT, spacing=48, components=comps)
     picks = [r["id"] for r in rows if r["status"] == "visual_review"]
     if picks:
-        preferred = [4876, 4916, 5653, 3539, 4054, 3549, 5532, 4601]
+        preferred = [3539, 4054, 5347, 5599, 5533, 1292, 4601, 4065]
         sample = [k for k in preferred if k in picks] or picks[:8]
         furniture.gallery(
             rows,
@@ -211,13 +187,67 @@ def build():
             FAMILIES,
             sample,
             zoom=True,
-            title="传送晶塔、天塔柱、困难模式制作站与地标 · 46 款模型",
+            title="天塔柱、祭坛复制体、奖杯与地标装饰 · 29 款模型",
         )
     print("monuments_pylons", len(rows), "reviewed", len(picks), flush=True)
     return len(rows) - len(picks)
 
 
+def pack(install=False):
+    with (OUT / "checks.csv").open() as f:
+        approved = {
+            r["id"]: r["name"]
+            for r in csv.DictReader(f)
+            if r["status"] == "visual_review"
+        }
+    expected = {str(k): n for k, n, *_ in candidates()}
+    if approved != expected:
+        raise ValueError("monuments_pylons checks.csv is incomplete")
+    info = {}
+    for k, name, _, _, w, h, _ in candidates():
+        info[k] = [name, w, h]
+        shutil.copy(IMG / f"Item_{k}.png", OUT / f"icon_{k}.png")
+    (OUT / "info.json").write_text(json.dumps(info))
+    (OUT / "pack_monuments.gd").write_text("""extends SceneTree
+func _initialize():
+\tvar info = JSON.parse_string(FileAccess.get_file_as_string("res://info.json"))
+\tDirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://packed"))
+\tfor k in info:
+\t\tvar data = info[k]
+\t\tvar doc := GLTFDocument.new()
+\t\tvar state := GLTFState.new()
+\t\tif doc.append_from_file("res://%s.glb" % k, state) != OK:
+\t\t\tpush_error(k); quit(1); return
+\t\tvar scene := doc.generate_scene(state)
+\t\tvar mesh: ArrayMesh = scene.get_child(0).mesh
+\t\tfor i in mesh.get_surface_count():
+\t\t\tvar mat = mesh.surface_get_material(i)
+\t\t\tmat.vertex_color_use_as_albedo = true
+\t\t\tmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+\t\tscene.free()
+\t\tvar icon := Image.load_from_file("res://icon_%s.png" % k)
+\t\tmesh.resource_name = data[0]
+\t\tmesh.set_meta("inventory_icon", ImageTexture.create_from_image(icon))
+\t\tmesh.set_meta("tile_size", Vector2i(int(data[1]), int(data[2])))
+\t\tif ResourceSaver.save(mesh, "res://packed/%s.res" % data[0], ResourceSaver.FLAG_COMPRESS) != OK:
+\t\t\tquit(1); return
+\tprint("Packed ", info.size(), " monuments & decor")
+\tquit()
+""")
+    subprocess.run(
+        ["godot", "--headless", "--path", OUT, "--script", "pack_monuments.gd"],
+        check=True,
+        timeout=90,
+    )
+    if install:
+        for n in expected.values():
+            shutil.copy(OUT / "packed" / f"{n}.res", ROOT / "src/furniture/placed")
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] in ("pack", "install"):
+        pack(sys.argv[1] == "install")
+        raise SystemExit
     errors = build()
     if errors:
         raise SystemExit(f"Unresolved: {errors}")

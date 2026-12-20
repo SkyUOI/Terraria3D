@@ -95,6 +95,11 @@ func test_stealth_light_luck_torch_blessing_and_strange_brew() -> void:
 	var player: CharacterBody3D = holder[1]
 	var ui: Control = holder[2]
 	player.ClearMainInventory()
+	# Invisibility hides the third-person PlayerModel; first-person view already hides it since the movement fix.
+	player.SetThirdPersonView(true)
+	await get_tree().process_frame
+	assert_bool(bool(player.ThirdPersonView)).is_true()
+	assert_bool(bool(player.PlayerModelVisible)).is_true()
 
 	for entry in POTIONS:
 		var item_id: String = str(entry["id"])

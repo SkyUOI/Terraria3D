@@ -109,8 +109,8 @@ public class Equipment
     // Non-equipment buff stats applied by BuffManager.Process through Player.Equipment.
     // Kept private so Player.cs WIP remains untouched while WellFed/crit/damage stats flow
     // through the existing Total* properties consumed by Player damage and crit formulas.
-    private BuffEffect _buffEffects;
-    public void ApplyBuffEffects(BuffEffect effects) => _buffEffects = effects;
+    private BuffEffect _buffEffects = new();
+    public void ApplyBuffEffects(BuffEffect? effects) => _buffEffects = effects ?? new BuffEffect();
     public BuffEffect ActiveBuffEffects => _buffEffects;
 
     /// <summary>Total defense from all equipped armor and accessories.</summary>

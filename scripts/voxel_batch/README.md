@@ -245,3 +245,8 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 ## 第三十批灯具系列
 
 执行 `python scripts/voxel_batch/light_sets.py` 生成其余 262 款可开关灯具的亮、灭两套模型（117 款悬挂吊灯与灯笼、145 款落地灯、烛台与蜡烛），输出到 `.godot/lighting-sets-study/{hanging,standing}/{on,off}/`。通体变化的半透明灯具（如雪蜡烛、水母蜡烛）按亮度中位数保留深色描边不自发光，玻璃吊灯熄灭帧保留半透明灯罩。运行 `python scripts/voxel_batch/light_sets.py install` 打包并安装到 `src/furniture/placed/`，复用第六批的双态开关、电路脉冲、点光源色值和存档字段；补充识别 `OilRagSconse`、`StarinaBottle`、`Jackelier`、`TikiTorch`、`MartianLamppost` 与 `DiablostLamp` 的照明/悬挂判定及黑曜石系列脉动光色。运行 `.venv/bin/python -m tools.tracker.cli sync` 同步管理系统。
+
+## 第三十一批墓碑与篝火
+
+- 运行 `python scripts/voxel_batch/tombstones.py` 生成 85 号图集全部 11 款墓碑，输出到 `.godot/tombstones-study/`（含 `review.html`、`sample.png`、`all.png`、`models.zip` 与 `checks.csv`）。按款式独立塑形：拱顶斜角石碑与基座、木牌立柱与前挂木板、立体十字架、台座墓碑、凯尔特雕饰碑、四棱锥石质方尖碑（纵深随四面收窄）、金质展翼天使像、台阶碑与旋转球顶骨灰坛碑。
+- 运行 `python scripts/voxel_batch/campfires.py` 生成 215 号图集全部 16 款篝火的亮、灭双态共 32 个模型，输出到 `.godot/campfires-study/{on,off}/`。底座按圆形火塘塑形并避开侧面的深色描边像素，火焰按分层立体火芯塑形并分离 `Flame` 自发光材质，保留原版第 0 帧火星与 `TileLightScanner.cs` 光色。暂保留在预览阶段待目检验收。

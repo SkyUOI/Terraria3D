@@ -12,11 +12,17 @@ public partial class PlacedHouseItem
     internal static Vector2I FloorSize(string id)
     {
         if (!HasModel(id)) return Vector2I.Zero;
-        if (IsSideSeat(id)) return new(1, 2);
+        if (IsSideSeat(id) || id.StartsWith("GolfCupFlag", System.StringComparison.Ordinal)) return new(1, 2);
         if (IsWorkbench(id) || id is "Bowl" or "DynastyBowl" or "FancyDishes" or "GlassBowl") return new(2, 1);
         if (id.EndsWith("PlanterBox", System.StringComparison.Ordinal) ||
+            id.EndsWith("PressurePlate", System.StringComparison.Ordinal) ||
+            id.EndsWith("Trap", System.StringComparison.Ordinal) ||
+            id.StartsWith("Timer", System.StringComparison.Ordinal) ||
+            id.StartsWith("LogicGate_", System.StringComparison.Ordinal) ||
+            id.StartsWith("LogicSensor_", System.StringComparison.Ordinal) ||
             id is "Bottle" or "PlaceableHealingPotion" or "PlaceableManaPotion" or "PinkVase" or "Mug" or
-                "DynastyCup" or "WineGlass" or "HoneyCup" or "SteampunkCup") return new(1, 1);
+                "DynastyCup" or "WineGlass" or "HoneyCup" or "SteampunkCup" or
+                "Seashell" or "Starfish" or "LightningWhelkShell" or "TulipShell" or "JunoniaShell") return new(1, 1);
         if (id.EndsWith("Clock", System.StringComparison.Ordinal) ||
             id is "SkywareClock2" or "DungeonClockBlue" or "DungeonClockPink" or "DungeonClockGreen" or
                 "PottedForestCedar" or "PottedJungleCedar" or "PottedHallowCedar" or

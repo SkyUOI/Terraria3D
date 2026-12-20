@@ -7,7 +7,7 @@ namespace Terraria3D.content.vanilla.items;
 /// Healing consumables (BottledWater/Mushroom/RestorationPotion) use exact Item.cs heal values and
 /// Potion Sickness delays; MagicPower/Mining/Summoning/AmmoReservation/Lifeforce/Endurance/Rage/Wrath,
 /// ObsidianSkin/Gills/Battle/Archery/Heartreach/Calming/Flipper/Fishing/Sonar/Crate and
-/// Featherfall/Invisibility/Shine/NightOwl/Torch God's Flavor/Warmth/Thorns/Titan (plus StrangeBrew random heal) are modeled;
+/// Featherfall/Invisibility/Shine/NightOwl/Torch God's Flavor/Warmth/Thorns/Titan/Inferno (plus StrangeBrew random heal) are modeled;
 /// other buff potions, flasks and legacy LesserRestorationPotion (item 226 maps to 227 in vanilla Item.cs)
 /// remain Material placeholders until modeled.
 /// </summary>
@@ -53,7 +53,7 @@ internal static class VanillaPotionConsumablesItems
         mod.AddItem("LifeforcePotion", new ItemType(DisplayName: "Lifeforce Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Lifeforce", BuffDuration: 480f)); // ItemID 2345 buff 113, 28800 ticks
         mod.AddItem("EndurancePotion", new ItemType(DisplayName: "Endurance Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Endurance", BuffDuration: 240f)); // ItemID 2346 buff 114, 14400 ticks
         mod.AddItem("RagePotion", new ItemType(DisplayName: "Rage Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Rage", BuffDuration: 240f)); // ItemID 2347 buff 115, 14400 ticks
-        mod.AddItem("InfernoPotion", new ItemType(DisplayName: "Inferno Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("InfernoPotion", new ItemType(DisplayName: "Inferno Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Inferno", BuffDuration: 240f)); // ItemID 2348 buff 116 Inferno, 14400 ticks
         mod.AddItem("WrathPotion", new ItemType(DisplayName: "Wrath Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Wrath", BuffDuration: 240f)); // ItemID 2349 buff 117, 14400 ticks
         mod.AddItem("TeleportationPotion", new ItemType(DisplayName: "Teleportation Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("LovePotion", new ItemType(DisplayName: "Love Potion", Category: ItemCategory.Material, MaxStack: 30));

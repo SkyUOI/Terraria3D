@@ -109,6 +109,9 @@ public partial class Player : CharacterBody3D, IDamageable
     private float _manaRegenTimer;
     private OmniLight3D? _buffLight;
     private float _torchBlessingTimer;
+    private OmniLight3D? _infernoLight;
+    private Node3D? _infernoRing;
+    private float _infernoDamageTimer = 1f;
     private const float FeatherfallBaseFallSpeedCap = 3.0f;
     private const float FeatherfallGlideFallSpeedCap = 1.8f;
     public int StrangeBrewHealOverrideForTest { get; set; } = -1;
@@ -123,6 +126,10 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool BuffLightActive => _buffLight?.Visible == true;
     public float BuffLightRange => _buffLight?.OmniRange ?? 0f;
     public bool PlayerModelVisible => PlayerModel?.Visible == true;
+    public bool InfernoActive => Buffs.HasBuff("Inferno");
+    public bool InfernoVisualActive => _infernoRing?.Visible == true;
+    public int InfernoDamageTicks { get; private set; }
+    public float InfernoRadius => 200f * 0.03125f;
     public float FeatherfallVelocityCap(bool holdingJump) =>
         holdingJump ? -FeatherfallGlideFallSpeedCap : -FeatherfallBaseFallSpeedCap;
 
@@ -3675,6 +3682,84 @@ public partial class Player : CharacterBody3D, IDamageable
         UpdateTorchBlessing(dt);
     }
 
+    private void EnsureInfernoVisuals()
+    {
+        if (_infernoRing == null)
+        {
+            var flame = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(1f, 0.62f, 0.18f),
+                EmissionEnabled = true,
+                Emission = new Color(1f, 0.32f, 0.06f),
+                EmissionEnergyMultiplier = 1.9f,
+                Roughness = 0.45f,
+            };
+            _infernoRing = new Node3D { Name = "InfernoRing", Visible = false };
+            for (int i = 0; i < 12; i++)
+            {
+                float angle = i / 12f * Mathf.Tau;
+                float radius = 1.45f + (i % 2) * 0.14f;
+                float height = 0.14f + (i % 4) * 0.15f;
+                float orbRadius = 0.03f + (i % 3) * 0.012f;
+                _infernoRing.AddChild(new MeshInstance3D
+                {
+                    Name = $"InfernoOrb_{i}",
+                    Mesh = new SphereMesh { Radius = orbRadius, Height = orbRadius * 2f },
+                    MaterialOverride = flame,
+                    Position = new Vector3(Mathf.Cos(angle) * radius, height, Mathf.Sin(angle) * radius),
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                });
+            }
+            AddChild(_infernoRing);
+        }
+        if (_infernoLight == null)
+        {
+            _infernoLight = new OmniLight3D
+            {
+                Name = "InfernoLight",
+                Position = Vector3.Up * 0.8f,
+                LightColor = new Color(1f, 0.45f, 0.14f),
+                LightEnergy = 1.3f,
+                OmniRange = InfernoRadius,
+                ShadowEnabled = false,
+                Visible = false,
+            };
+            AddChild(_infernoLight);
+        }
+    }
+
+    private void UpdateInferno(float dt)
+    {
+        bool active = InfernoActive;
+        if (!active)
+        {
+            if (_infernoRing != null) _infernoRing.Visible = false;
+            if (_infernoLight != null) _infernoLight.Visible = false;
+            _infernoDamageTimer = 1f;
+            return;
+        }
+        EnsureInfernoVisuals();
+        if (_infernoRing != null)
+        {
+            _infernoRing.Visible = true;
+            float seconds = (float)Time.GetTicksMsec() * 0.001f;
+            _infernoRing.Rotation = new Vector3(0f, seconds * 2.4f, 0f);
+            float pulse = 1f + 0.035f * Mathf.Sin(seconds * 6f);
+            _infernoRing.Scale = new Vector3(pulse, 1f, pulse);
+        }
+        if (_infernoLight != null) _infernoLight.Visible = true;
+        _infernoDamageTimer -= dt;
+        if (_infernoDamageTimer > 0f) return;
+        _infernoDamageTimer += 1f;
+        foreach (var entity in PlayerSentry.EnumerateHostiles(this, this))
+        {
+            if (entity == null || entity.IsDead || !GodotObject.IsInstanceValid(entity)) continue;
+            if (entity.GlobalPosition.DistanceTo(GlobalPosition) > InfernoRadius) continue;
+            entity.TakeDamage(20, Vector3.Zero, 0f, DamageType.Contact);
+            InfernoDamageTicks++;
+        }
+    }
+
     private void UpdateBuffLight()
     {
         if (!ShineActive && !NightOwlActive)
@@ -4093,6 +4178,7 @@ public partial class Player : CharacterBody3D, IDamageable
             PurgeEtherianMana();
         UpdateHeldItemVisual(dt);
         UpdateBuffVisuals(dt);
+        UpdateInferno(dt);
         UpdateThirdPersonWalkAnim(dt);
     }
 

@@ -201,6 +201,12 @@ internal static class VanillaBuffs
             Category: BuffCategory.Buff,
             DefaultDuration: 480f));
 
+        // Inferno potion buff (buff 116, 14400 ticks = 240s).
+        mod.AddBuff("Inferno", new BuffData(
+            Name: "Inferno",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 240f));
+
         // Food buffs (same group, replace each other)
         mod.AddBuff("WellFed1", new BuffData(
             Name: "Well Fed",

@@ -286,6 +286,25 @@ internal static class VanillaBuffs
             Category: BuffCategory.Buff,
             DefaultDuration: 180f));
 
+        // Sight potion buffs: Spelunker (9, 300s), Hunter (17, 480s),
+        // Dangersense (111, 600s), Biome Sight (343, 300s).
+        mod.AddBuff("Spelunker", new BuffData(
+            Name: "Spelunker",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 300f));
+        mod.AddBuff("Hunter", new BuffData(
+            Name: "Hunter",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 480f));
+        mod.AddBuff("Dangersense", new BuffData(
+            Name: "Dangersense",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 600f));
+        mod.AddBuff("BiomeSight", new BuffData(
+            Name: "Biome Sight",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 300f));
+
         // Food buffs (same group, replace each other)
         mod.AddBuff("WellFed1", new BuffData(
             Name: "Well Fed",

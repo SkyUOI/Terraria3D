@@ -114,6 +114,10 @@ public partial class MainGameUi
         ["Blackout"] = (80, "Blackout"),
         ["WaterWalking"] = (15, "WaterWalking"),
         ["Gravitation"] = (18, "Gravitation"),
+        ["Spelunker"] = (9, "Spelunker"),
+        ["Hunter"] = (17, "Hunter"),
+        ["Dangersense"] = (111, "Dangersense"),
+        ["BiomeSight"] = (343, "BiomeSight"),
         ["Lovestruck"] = (119, "Lovestruck"),
         ["Stinky"] = (120, "Stinky"),
     };

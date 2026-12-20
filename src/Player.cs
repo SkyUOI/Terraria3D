@@ -106,6 +106,7 @@ public partial class Player : CharacterBody3D, IDamageable
     private bool _wasAirborne;
     private float _fallStartY;
     private bool _gravityFlipped;
+    private SightHighlighter? _sightHighlighter;
     private float _hpRegenTimer;
     private float _armorLifeRegenAccumulator;
     private float _manaRegenTimer;
@@ -128,6 +129,16 @@ public partial class Player : CharacterBody3D, IDamageable
     public int GravityDirection => _gravityFlipped ? -1 : 1;
     public bool OnLiquidSurface { get; private set; }
     public FluidType SurfaceLiquidType { get; private set; } = FluidType.None;
+    public bool SpelunkerActive => Buffs.HasBuff("Spelunker");
+    public bool HunterActive => Buffs.HasBuff("Hunter");
+    public bool DangersenseActive => Buffs.HasBuff("Dangersense");
+    public bool BiomeSightActive => Buffs.HasBuff("BiomeSight");
+    public int SightOreHighlightCount => _sightHighlighter?.OreMarkerCount ?? 0;
+    public int SightHazardHighlightCount => _sightHighlighter?.HazardMarkerCount ?? 0;
+    public int SightInfectedHighlightCount => _sightHighlighter?.InfectedMarkerCount ?? 0;
+    public int SightEnemyHighlightCount => _sightHighlighter?.EnemyMarkerCount ?? 0;
+    public int SightHighlightRefreshCount => _sightHighlighter?.RefreshCount ?? 0;
+    public Node? SightHighlighterNode => _sightHighlighter;
     public bool IsInvisible => Buffs.HasBuff("Invisibility");
     public bool ShineActive => Buffs.HasBuff("Shine");
     public bool NightOwlActive => Buffs.HasBuff("NightOwl");
@@ -3862,6 +3873,7 @@ public partial class Player : CharacterBody3D, IDamageable
         UpdateBuffLight();
         UpdateTorchBlessing(dt);
         UpdateLoveStinkVfx(dt);
+        UpdateSightHighlights(dt);
     }
 
     private void UpdateLoveStinkVfx(float dt)
@@ -4320,6 +4332,34 @@ public partial class Player : CharacterBody3D, IDamageable
         "MonkAlt" => Equipment.HasMonkAltSet,
         _ => false,
     };
+
+    private SightHighlighter EnsureSightHighlighter()
+    {
+        if (_sightHighlighter != null && GodotObject.IsInstanceValid(_sightHighlighter))
+            return _sightHighlighter;
+        _sightHighlighter = new SightHighlighter { Name = "SightHighlights", PlayerOwner = this };
+        var parent = _main ?? GetTree()?.CurrentScene as Main;
+        if (parent != null)
+            parent.AddChild(_sightHighlighter);
+        else
+            AddChild(_sightHighlighter);
+        return _sightHighlighter;
+    }
+
+    private void UpdateSightHighlights(float dt)
+    {
+        if (!SpelunkerActive && !HunterActive && !DangersenseActive && !BiomeSightActive)
+        {
+            if (_sightHighlighter != null && GodotObject.IsInstanceValid(_sightHighlighter))
+                _sightHighlighter.UpdateHighlights(this, dt);
+            return;
+        }
+        EnsureSightHighlighter().UpdateHighlights(this, dt);
+    }
+
+    /// <summary>Test/showcase helper: force an immediate sight highlight scan/clear.</summary>
+    public void RefreshSightHighlightsForTest() =>
+        EnsureSightHighlighter().UpdateHighlights(this, 0f, force: true);
 
     public void PrepareSpawn()
     {

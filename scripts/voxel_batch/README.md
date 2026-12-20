@@ -268,6 +268,10 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 
 运行 `python scripts/voxel_batch/tableware_planters.py` 从原版 13（9 款瓶杯花瓶）、103（4 款碗碟）、380（8 款种植盆）与 572（6 款悬挂魂瓶）图集生成全部 27 款模型，输出到 `.godot/tableware-planters-study/`。运行 `python scripts/voxel_batch/tableware_planters.py install` 安装到 `src/furniture/placed/`，21 款落地餐具与种植盆接入 `1×1`/`2×1` 占地，6 款魂瓶使用 `ceiling_hang` 贴顶悬挂。
 
-## 第四十一批机关电路、高尔夫旗与贝壳（Tiles_135 / 137 / 144 / 420 / 423 / 493 / 324，预览待验收）
+## 第四十一批机关电路、高尔夫旗与贝壳（Tiles_135 / 137 / 144 / 420 / 423 / 493 / 324）
 
-运行 `python scripts/voxel_batch/mechanisms_props.py` 从原版 135（8 款压力板）、137（6 款陷阱）、144（5 款计时器）、420（6 款逻辑门）、423（7 款感应器）、493（6 款高尔夫旗）与 324（5 款贝壳海星）图集生成全部 43 款模型，输出到 `.godot/mechanisms-props-study/`。暂保留在预览阶段待目检验收。
+运行 `python scripts/voxel_batch/mechanisms_props.py` 生成 43 款模型，输出到 `.godot/mechanisms-props-study/`。运行 `python scripts/voxel_batch/mechanisms_props.py install` 将 42 款接入 `src/furniture/placed/`（`DartTrap` 保留原有 `WiringSystem` 独立电路装置路径不覆盖），接入 `1×1`/`1×2` 落地占地与存档。
+
+## 第四十二批制作站与增益台（34 款经典工作站，预览待验收）
+
+运行 `python scripts/voxel_batch/crafting_stations.py` 从原版各放置图集生成 34 款核心制作站与增益台（含工匠作坊、炼金台、附魔桌、水晶球、锯木机、织布机、地狱熔炉、提炼机、自动锤、天磨、玻璃窑、蜂巢分配器、冰雪机、利器站、弹药箱等），按工作台/桌案、熔炉/机械、锅釜/圆器三类结构分别塑形，输出到 `.godot/crafting-stations-study/`。暂保留在预览阶段待目检验收。

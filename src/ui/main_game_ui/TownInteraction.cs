@@ -183,7 +183,7 @@ public partial class MainGameUi
                 break;
             case "Dryad":
                 DialogAction("Shop", Ui(28), OpenShop);
-                if (DryadStardewSystem.CanPurify(Player))
+                if (DryadStardewSystem.CanOfferPurify(Player, _talkingTo))
                 {
                     DialogAction("Purify", DryadStardewSystem.ActionLabel, PurifyWithJojaCola);
                     Say(DryadStardewSystem.HoldingColaLine);
@@ -330,7 +330,8 @@ public partial class MainGameUi
 
     private void PurifyWithJojaCola()
     {
-        if (_talkingTo?.TypeId != "Dryad" || !DryadStardewSystem.TryPurify(Player)) return;
+        if (_talkingTo?.TypeId != "Dryad" ||
+            !DryadStardewSystem.TryPurify(Player, _talkingTo, Player.MainScene)) return;
         Sound("Item_12");
         Say(DryadStardewSystem.PurifyLine);
     }

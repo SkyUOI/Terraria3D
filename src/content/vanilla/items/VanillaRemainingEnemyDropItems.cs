@@ -26,8 +26,8 @@ internal static class VanillaRemainingEnemyDropItems
         mod.AddItem("RockGolemHead", new ItemType(DisplayName: "Rock Golem Head", Category: ItemCategory.Vanity, MaxStack: 1));
         mod.AddItem("AntlionClaw", new ItemType(DisplayName: "Mandible Blade", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 16, CritBonus: 7));
         mod.AddItem("Glowstick", new ItemType(DisplayName: "Glowstick", Category: ItemCategory.Material, MaxStack: 999));
-        mod.AddItem("GreaterHealingPotion", new ItemType(DisplayName: "Greater Healing Potion", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("GreaterManaPotion", new ItemType(DisplayName: "Greater Mana Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("GreaterHealingPotion", new ItemType(DisplayName: "Greater Healing Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "PotionSickness", BuffDuration: 60f, HealAmount: 150));
+        mod.AddItem("GreaterManaPotion", new ItemType(DisplayName: "Greater Mana Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "ManaSickness", BuffDuration: 5f, ManaAmount: 200));
         mod.AddItem("LunarTabletFragment", new ItemType(DisplayName: "Solar Tablet Fragment", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("SolarTablet", new ItemType(DisplayName: "Solar Tablet", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("Geode", new ItemType(DisplayName: "Geode", Category: ItemCategory.Material, MaxStack: 999));

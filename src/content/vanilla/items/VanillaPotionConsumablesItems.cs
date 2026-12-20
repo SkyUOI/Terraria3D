@@ -4,18 +4,18 @@ namespace Terraria3D.content.vanilla.items;
 
 /// <summary>
 /// Remaining potion, flask, bottled-water and crafting-mushroom items with exact vanilla names and icons.
-/// Buff/healing effects and potion consumption remain data-only placeholders because Player.cs WIP
-/// only implements LesserHealingPotion/LesserManaPotion and drops unhandled consumables;
-/// Material category prevents accidental deletion while recipes and tooltips work.
+/// Healing consumables (BottledWater/Mushroom/RestorationPotion) use exact Item.cs heal values and
+/// Potion Sickness delays; buff potions, flasks, StrangeBrew and legacy LesserRestorationPotion
+/// (item 226 maps to 227 in vanilla Item.cs) remain Material placeholders until modeled.
 /// </summary>
 internal static class VanillaPotionConsumablesItems
 {
     public static void Register(TerrariaMod mod)
     {
-        mod.AddItem("BottledWater", new ItemType(DisplayName: "Bottled Water", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("Mushroom", new ItemType(DisplayName: "Mushroom", Category: ItemCategory.Material, MaxStack: 999));
-        mod.AddItem("LesserRestorationPotion", new ItemType(DisplayName: "Lesser Restoration Potion", Category: ItemCategory.Material, MaxStack: 30));
-        mod.AddItem("RestorationPotion", new ItemType(DisplayName: "Restoration Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("BottledWater", new ItemType(DisplayName: "Bottled Water", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "PotionSickness", BuffDuration: 45f, HealAmount: 30)); // ItemID 126 healLife 30, restorationDelay 2700 ticks
+        mod.AddItem("Mushroom", new ItemType(DisplayName: "Mushroom", Category: ItemCategory.Consumable, MaxStack: 999, IsConsumable: true, BuffOnUse: "PotionSickness", BuffDuration: 30f, HealAmount: 15)); // ItemID 5 healLife 15, mushroomDelay 1800 ticks
+        mod.AddItem("LesserRestorationPotion", new ItemType(DisplayName: "Lesser Restoration Potion", Category: ItemCategory.Material, MaxStack: 30)); // legacy ItemID 226 converted to 227 by vanilla Item.cs
+        mod.AddItem("RestorationPotion", new ItemType(DisplayName: "Restoration Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "PotionSickness", BuffDuration: 45f, HealAmount: 90)); // ItemID 227 healLife 90, restorationDelay 2700 ticks
         mod.AddItem("ObsidianSkinPotion", new ItemType(DisplayName: "Obsidian Skin Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("GillsPotion", new ItemType(DisplayName: "Gills Potion", Category: ItemCategory.Material, MaxStack: 30));
         mod.AddItem("MagicPowerPotion", new ItemType(DisplayName: "Magic Power Potion", Category: ItemCategory.Material, MaxStack: 30));

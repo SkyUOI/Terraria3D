@@ -115,7 +115,7 @@ internal static class VanillaRemainingMainRecipeItems
         mod.AddItem("ShellphoneDummy", new ItemType(DisplayName: "Shellphone", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("Fertilizer", new ItemType(DisplayName: "Fertilizer", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("DeadCellsBeheadedHead", new ItemType(DisplayName: "The Beheaded's Head", Category: ItemCategory.Vanity, MaxStack: 999));
-        mod.AddItem("LifeFruitHealingPotion", new ItemType(DisplayName: "Jungle Juice", Category: ItemCategory.Material, MaxStack: 999));
+        mod.AddItem("LifeFruitHealingPotion", new ItemType(DisplayName: "Jungle Juice", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "PotionSickness", BuffDuration: 60f, HealAmount: 180)); // ItemID 5496 healLife 180
         mod.AddItem("PufferfishPet", new ItemType(DisplayName: "Puffer Shrimp", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("ChippysWings", new ItemType(DisplayName: "Chippy's Cloak", Category: ItemCategory.Accessory, MaxStack: 999));
         mod.AddItem("ScryingOrb", new ItemType(DisplayName: "Scrying Orb", Category: ItemCategory.Material, MaxStack: 999));

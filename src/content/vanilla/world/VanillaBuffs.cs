@@ -146,6 +146,13 @@ internal static class VanillaBuffs
             DefaultDuration: 60f,
             Cancelable: false));
 
+        // Vanilla buff 94 Mana Sickness: 300 ticks (5s); magic damage scales down by up to 25%.
+        mod.AddBuff("ManaSickness", new BuffData(
+            Name: "Mana Sickness",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 5f,
+            Cancelable: false));
+
         // Moon Lord's Moon Leech Clot debuff (vanilla buff 145, 840 ticks Classic / 960 Expert).
         mod.AddBuff("MoonBite", new BuffData(
             Name: "Moon Bite",

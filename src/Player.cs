@@ -726,11 +726,13 @@ public partial class Player : CharacterBody3D, IDamageable
                 }
                 return;
             }
-            if (selected.ItemId == "LesserManaPotion")
+            if (type.ManaAmount > 0)
             {
                 if (Mana < EffectiveMaxMana)
                 {
-                    Mana = Math.Min(EffectiveMaxMana, Mana + 50);
+                    Mana = Math.Min(EffectiveMaxMana, Mana + type.ManaAmount);
+                    if (!string.IsNullOrEmpty(type.BuffOnUse))
+                        Buffs.ApplyBuff(type.BuffOnUse, type.BuffDuration);
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 }
                 return;
@@ -2885,23 +2887,69 @@ public partial class Player : CharacterBody3D, IDamageable
         return true;
     }
 
-    /// <summary>Vanilla Terraria H-key Quick Heal: consumes a healing potion from inventory.</summary>
+    /// <summary>
+    /// Vanilla Terraria H-key Quick Heal: chooses the best healing potion in the inventory
+    /// (minimizing overheal; Restoration Potion gets its vanilla -30 under-heal adjustment).
+    /// </summary>
     public bool QuickHeal()
     {
         if (Health >= EffectiveMaxHealth || Buffs.HasBuff("PotionSickness")) return false;
-        if (!Inventory.ConsumeItem("LesserHealingPotion", 1)) return false;
-        Health = Math.Min(EffectiveMaxHealth, Health + 50);
-        Buffs.ApplyBuff("PotionSickness", 60f);
+        int lifeDifference = EffectiveMaxHealth - Health;
+        int bestSlot = -1;
+        int bestDifference = -EffectiveMaxHealth;
+        ItemType? bestType = null;
+        for (int i = 0; i < Inventory.Main.Length; i++)
+        {
+            var stack = Inventory.Main[i];
+            if (stack.IsEmpty || stack.Type is not { HealAmount: > 0 } type) continue;
+            int num = type.HealAmount - lifeDifference;
+            if (stack.ItemId == "RestorationPotion" && num < 0)
+            {
+                num += 30;
+                if (num > 0) num = 0;
+            }
+            if (bestDifference < 0)
+            {
+                if (num > bestDifference)
+                {
+                    bestSlot = i;
+                    bestDifference = num;
+                    bestType = type;
+                }
+            }
+            else if (num < bestDifference && num >= 0)
+            {
+                bestSlot = i;
+                bestDifference = num;
+                bestType = type;
+            }
+        }
+        if (bestSlot < 0 || bestType == null) return false;
+        Inventory.RemoveItem(bestSlot, 1);
+        Health = Math.Min(EffectiveMaxHealth, Health + bestType.HealAmount);
+        if (!string.IsNullOrEmpty(bestType.BuffOnUse))
+            Buffs.ApplyBuff(bestType.BuffOnUse, bestType.BuffDuration);
         return true;
     }
 
-    /// <summary>Vanilla Terraria Quick Mana (Q here, since J is Journey Powers): restores mana from the first mana potion.</summary>
+    /// <summary>
+    /// Vanilla Terraria Quick Mana (Q here, since J is Journey Powers): restores mana from the
+    /// first mana potion in the inventory and applies vanilla Mana Sickness.
+    /// </summary>
     public bool QuickMana()
     {
         if (Mana >= EffectiveMaxMana) return false;
-        if (!Inventory.ConsumeItem("LesserManaPotion", 1)) return false;
-        Mana = Math.Min(EffectiveMaxMana, Mana + 50);
-        return true;
+        for (int i = 0; i < Inventory.Main.Length; i++)
+        {
+            var stack = Inventory.Main[i];
+            if (stack.IsEmpty || stack.Type is not { ManaAmount: > 0 } type) continue;
+            Inventory.RemoveItem(i, 1);
+            Mana = Math.Min(EffectiveMaxMana, Mana + type.ManaAmount);
+            if (!string.IsNullOrEmpty(type.BuffOnUse))
+                Buffs.ApplyBuff(type.BuffOnUse, type.BuffDuration);
+            return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -3019,7 +3067,18 @@ public partial class Player : CharacterBody3D, IDamageable
         (TipsyAleTosserBonus ? 0.10f : 0f);
     public int RangedCritChance =>
         Equipment.TotalRangedCritBonus + VortexStealthCritBonus + (TipsyAleTosserBonus ? 5 : 0);
-    public float MagicDamageMultiplier => 1f + Equipment.TotalMagicDamageBonus + NebulaDamageBonus;
+    /// <summary>Vanilla Mana Sickness (buff 94): magicDamage *= 1 - 0.25 * remaining/300 ticks.</summary>
+    public float ManaSicknessMagicMultiplier
+    {
+        get
+        {
+            if (!Buffs.HasBuff("ManaSickness")) return 1f;
+            float remaining = Mathf.Clamp(Buffs.GetRemainingTime("ManaSickness") / 5f, 0f, 1f);
+            return 1f - 0.25f * remaining;
+        }
+    }
+    public float MagicDamageMultiplier =>
+        (1f + Equipment.TotalMagicDamageBonus + NebulaDamageBonus) * ManaSicknessMagicMultiplier;
     public int MagicCritChance => Equipment.TotalMagicCritBonus;
     public float SummonDamageMultiplier => 1f + Equipment.TotalSummonDamageBonus + NebulaDamageBonus;
     public float MeleeDamageMultiplier => 1f + Equipment.TotalMeleeDamageBonus + NebulaDamageBonus;

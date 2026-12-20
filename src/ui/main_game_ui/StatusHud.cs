@@ -62,6 +62,7 @@ public partial class MainGameUi
         ["WarTable"] = (348, "WarTable"),
         ["Poisoned"] = (20, "Poisoned"),
         ["PotionSickness"] = (21, "PotionSickness"),
+        ["ManaSickness"] = (94, "ManaSickness"),
         ["OnFire"] = (24, "OnFire"),
         ["Tipsy"] = (25, "Tipsy"),
         ["WellFed1"] = (26, "WellFed"),
@@ -671,6 +672,11 @@ public partial class MainGameUi
             string desc = BuffDescription(buffId);
             if (buffId == "MonsterBanner" && Player != null)
                 desc += Player.BannerDetails();
+            if (buffId == "ManaSickness" && Player != null)
+            {
+                float remaining = Mathf.Clamp(Player.GetBuffRemainingTime("ManaSickness") / 5f, 0f, 1f);
+                desc += $"{Mathf.RoundToInt(25f * remaining)}%";
+            }
             _buffTipText.Text = string.IsNullOrEmpty(desc) ? name : $"{name}\n{desc}";
             _buffTipText.ResetSize();
             _buffTooltip.Size = _buffTipText.GetCombinedMinimumSize() + new Vector2(26, 14);

@@ -241,6 +241,8 @@ public partial class MainGameUi
         if (data?.Category == ItemCategory.Consumable) text.Add(Tr("Legacy.LegacyTooltip.35"));
         if (data is { HealAmount: > 0 })
             text.Add(string.Format(Tr("Items.CommonItemTooltip.RestoresLife"), data.HealAmount));
+        if (data is { ManaAmount: > 0 })
+            text.Add(string.Format(Tr("Items.CommonItemTooltip.RestoresMana"), data.ManaAmount));
         if (_materials.Contains(stack.ItemId!)) text.Add(Tr("Legacy.LegacyTooltip.36"));
         string key = $"Items.ItemTooltip.{stack.ItemId}";
         string description = Tr(key);

@@ -164,8 +164,9 @@ internal static class VanillaStarterItems
             MaxStack: 30,
             IsConsumable: true,
             Tooltip: "Restores 50 mana",
-            BuffOnUse: "PotionSickness",
-            BuffDuration: 60f));
+            BuffOnUse: "ManaSickness",
+            BuffDuration: 5f,
+            ManaAmount: 50));
 
         mod.AddItem("RegenerationPotion", new ItemType(
             DisplayName: "Regeneration Potion",

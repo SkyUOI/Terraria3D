@@ -58,7 +58,7 @@ internal static class VanillaEnemyDropGearVanityItems
         mod.AddItem("BlackInk", new ItemType(DisplayName: "Black Ink", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("AncientCloth", new ItemType(DisplayName: "Ancient Cloth", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("Coal", new ItemType(DisplayName: "Coal", Category: ItemCategory.Material, MaxStack: 1));
-        mod.AddItem("StinkPotion", new ItemType(DisplayName: "Stink Potion", Category: ItemCategory.Material, MaxStack: 999));
+        mod.AddItem("StinkPotion", new ItemType(DisplayName: "Stink Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true)); // ItemID 2353 thrown projectile 371 -> Stinky 1800 ticks
         mod.AddItem("RedPotion", new ItemType(DisplayName: "Red Potion", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("Extractinator", new ItemType(DisplayName: "Extractinator", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("RodofDiscord", new ItemType(DisplayName: "Rod of Discord", Category: ItemCategory.Material, MaxStack: 1));

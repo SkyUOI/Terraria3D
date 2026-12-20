@@ -90,6 +90,7 @@ public partial class Player : CharacterBody3D, IDamageable
     private float _swingDuration = SwingDuration;
     private const float SwingDuration = 0.22f;
     private float _useCooldown;
+    private float _statusBuffVfxTimer;
     public float UseCooldownRemaining => _useCooldown;
     private int _shieldParryTicks;
     public bool ShieldRaised { get; private set; }
@@ -757,6 +758,14 @@ public partial class Player : CharacterBody3D, IDamageable
             {
                 ThrowGelBalloon();
                 Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId is "LovePotion" or "StinkPotion")
+            {
+                // Vanilla ItemID 2352/2353: throw Projectile 370/371 (useTime 15 ticks).
+                ThrowAffectionPotion(selected.ItemId);
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                _useCooldown = Mathf.Max(_useCooldown, 15f / 60f);
                 return;
             }
             if (selected.ItemId == "MagicMirror")
@@ -2265,6 +2274,56 @@ public partial class Player : CharacterBody3D, IDamageable
         SoundManager.PlaySwing();
     }
 
+    private void ThrowAffectionPotion(string itemId)
+    {
+        if (_camera3D == null || _main == null) return;
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        var projectile = CreateAffectionPotionProjectile(itemId,
+            _camera3D.GlobalPosition + forward * 0.8f,
+            forward * (9f * 0.03125f * 60f));
+        _main.AddChild(projectile);
+        SoundManager.PlaySwing();
+    }
+
+    private MagicProjectile CreateAffectionPotionProjectile(string itemId, Vector3 origin, Vector3 velocity)
+    {
+        bool love = itemId == "LovePotion";
+        return new MagicProjectile
+        {
+            Name = love ? "LovePotionProjectile" : "StinkPotionProjectile",
+            Position = origin,
+            Velocity = velocity,
+            Damage = 0,
+            Kind = DamageType.Ranged,
+            PierceRemaining = 1,
+            // Vanilla Projectile 370/371 (aiStyle 2): shootSpeed 9 px/tick, no gravity for first 15 ticks,
+            // then velocity.Y += 0.3 px/tick^2 and velocity.X *= 0.98 (cap 32 px/tick).
+            GravityScale = 0.3f * 3600f / 32f / 9.8f,
+            GravityDelaySeconds = 15f / 60f,
+            AirDragPerTick = 0.98f,
+            MaxFallSpeed = 32f * 0.03125f * 60f,
+            LifeSeconds = 60f, // vanilla Projectile.timeLeft = 3600 ticks
+            CollisionRadius = 7f * 0.03125f, // 14x14 px hitbox
+            SpriteName = love ? "Projectile_370" : "Projectile_371",
+            SpriteFrames = 1,
+            SpritePixelWorldSize = 0.03125f,
+            OwnerPlayer = this,
+            ShatterStatusBuffId = love ? "Lovestruck" : "Stinky",
+            ShatterRadius = 80f * 0.03125f, // vanilla 80 px
+            ShatterDuration = 1800f / 60f, // vanilla 1800 ticks = 30 s
+            ShatterOnTerrain = true,
+        };
+    }
+
+    /// <summary>Test/showcase helper: spawn a thrown Love/Stink potion with explicit origin and velocity.</summary>
+    public MagicProjectile? ThrowAffectionPotionForTest(string itemId, Vector3 origin, Vector3 velocity)
+    {
+        if (_main == null || itemId is not ("LovePotion" or "StinkPotion")) return null;
+        var projectile = CreateAffectionPotionProjectile(itemId, origin, velocity);
+        _main.AddChild(projectile);
+        return projectile;
+    }
+
     public bool ToggleMount() => SpecialEquip != null && SpecialEquip.ToggleMount();
 
     public SummonMinion? SpawnPlayerMinion(string staffId, int baseDamage) =>
@@ -3756,6 +3815,29 @@ public partial class Player : CharacterBody3D, IDamageable
             PlayerModel.Visible = !IsInvisible || _swingTimer > 0f;
         UpdateBuffLight();
         UpdateTorchBlessing(dt);
+        UpdateLoveStinkVfx(dt);
+    }
+
+    private void UpdateLoveStinkVfx(float dt)
+    {
+        bool love = Buffs.HasBuff("Lovestruck");
+        bool stinky = Buffs.HasBuff("Stinky");
+        if (!love && !stinky)
+        {
+            _statusBuffVfxTimer = 0f;
+            return;
+        }
+        _statusBuffVfxTimer -= dt;
+        if (_statusBuffVfxTimer > 0f) return;
+        _statusBuffVfxTimer = 0.28f;
+        var main = _main ?? GetTree()?.CurrentScene as Main;
+        if (main == null) return;
+        if (love)
+            entities.bosses.DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 1.4f, 3,
+                new Color(1f, 0.35f, 0.55f), 1.2f, 0.45f, 0.6f, 0.06f, "flask_lovestruck_vfx");
+        if (stinky)
+            entities.bosses.DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 1.2f, 4,
+                new Color(0.45f, 0.78f, 0.25f), 0.9f, 0.5f, 0.65f, 0.065f, "flask_stinky_vfx");
     }
 
     private void EnsureInfernoVisuals()

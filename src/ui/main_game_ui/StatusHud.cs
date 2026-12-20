@@ -112,6 +112,8 @@ public partial class MainGameUi
         ["Frozen"] = (47, "Frozen"),
         ["BrokenArmor"] = (36, "BrokenArmor"),
         ["Blackout"] = (80, "Blackout"),
+        ["Lovestruck"] = (119, "Lovestruck"),
+        ["Stinky"] = (120, "Stinky"),
     };
 
     private Control _breathLayer = null!;

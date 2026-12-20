@@ -604,6 +604,8 @@ public partial class FluidSystem : Node3D
     {
         var bodyFluid = GetFluidAt(player.GlobalPosition);
         var headFluid = GetFluidAt(player.GlobalPosition + Vector3.Up * 0.55f);
+        if (bodyFluid != FluidType.None && player.HasBuff("Stinky"))
+            player.RemoveBuff("Stinky");
 
         if (bodyFluid != FluidType.None && _lastPlayerFluid == FluidType.None)
             SoundManager.PlaySplash();

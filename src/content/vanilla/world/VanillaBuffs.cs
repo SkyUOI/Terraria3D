@@ -262,6 +262,19 @@ internal static class VanillaBuffs
             DefaultDuration: 1200f,
             Group: "WeaponImbue"));
 
+        // Thrown potion buffs (buff 119 Lovestruck / buff 120 Stinky, 1800 ticks = 30s).
+        mod.AddBuff("Lovestruck", new BuffData(
+            Name: "Lovestruck",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 30f,
+            Cancelable: false));
+
+        mod.AddBuff("Stinky", new BuffData(
+            Name: "Stinky",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 30f,
+            Cancelable: false));
+
         // Food buffs (same group, replace each other)
         mod.AddBuff("WellFed1", new BuffData(
             Name: "Well Fed",

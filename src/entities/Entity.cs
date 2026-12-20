@@ -115,6 +115,8 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
 
     private readonly Dictionary<string, float> _entityDebuffs = new();
     private float _debuffDotAccumulator;
+    private float _statusVfxTimer;
+    public int StatusVfxPulses { get; private set; }
 
     public bool HasDebuff(string debuffId) =>
         _entityDebuffs.TryGetValue(debuffId, out float remaining) && remaining > 0f;
@@ -134,6 +136,7 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     {
         _entityDebuffs.Clear();
         _debuffDotAccumulator = 0f;
+        _statusVfxTimer = 0f;
         if (Health != null) Health.DefensePenalty = 0;
     }
 
@@ -156,6 +159,7 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         {
             if (Health != null) Health.DefensePenalty = 0;
             _debuffDotAccumulator = 0f;
+            _statusVfxTimer = 0f;
             return;
         }
         float totalDps = 0f;
@@ -181,6 +185,30 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
                 _debuffDotAccumulator -= damage;
                 Health.ApplyTrueDamage(damage);
             }
+        }
+        bool lovestruck = HasDebuff("Lovestruck");
+        bool stinky = HasDebuff("Stinky");
+        if (lovestruck || stinky)
+        {
+            _statusVfxTimer -= delta;
+            if (_statusVfxTimer <= 0f)
+            {
+                _statusVfxTimer = 0.3f;
+                StatusVfxPulses++;
+                if (GetTree()?.CurrentScene is Main statusMain)
+                {
+                    if (lovestruck)
+                        entities.bosses.DeerclopsDustBurst.Spawn(statusMain, GlobalPosition + Vector3.Up * 0.85f, 3,
+                            new Color(1f, 0.35f, 0.55f), 1.1f, 0.4f, 0.6f, 0.06f, "flask_lovestruck_vfx");
+                    if (stinky)
+                        entities.bosses.DeerclopsDustBurst.Spawn(statusMain, GlobalPosition + Vector3.Up * 0.65f, 4,
+                            new Color(0.45f, 0.78f, 0.25f), 0.9f, 0.45f, 0.65f, 0.065f, "flask_stinky_vfx");
+                }
+            }
+        }
+        else
+        {
+            _statusVfxTimer = 0f;
         }
     }
 

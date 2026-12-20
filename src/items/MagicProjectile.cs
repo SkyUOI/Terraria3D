@@ -60,6 +60,17 @@ public partial class MagicProjectile : Node3D
     public string DustGroupName { get; set; } = "deerclops_dust";
     private float _trailTimer;
     public bool BounceOnTerrain { get; set; }
+    /// <summary>Horizontal velocity drag applied per 60 Hz tick after <see cref="GravityDelaySeconds"/> (thrown potions use 0.98 after 15 ticks).</summary>
+    public float AirDragPerTick { get; set; } = 1f;
+    public float MaxFallSpeed { get; set; }
+    /// <summary>When non-empty, the projectile bursts as a thrown Love/Stink potion and applies this status to players/entities in radius.</summary>
+    public string ShatterStatusBuffId { get; set; } = "";
+    public bool ShatterOnTerrain { get; set; }
+    public float ShatterRadius { get; set; } = 2.5f;
+    public float ShatterDuration { get; set; } = 30f;
+    public bool StatusPotionShattered => _statusPotionShattered;
+    public int StatusPotionBursts { get; private set; }
+    private bool _statusPotionShattered;
     public int TerrainBounceCount { get; private set; }
     public Vector3 LastTerrainBounceNormal { get; private set; }
     public bool HasWindLoop => _windLoop != null && GodotObject.IsInstanceValid(_windLoop);
@@ -214,12 +225,25 @@ public partial class MagicProjectile : Node3D
         _age += dt;
         if (_age >= LifeSeconds)
         {
-            QueueFree();
+            if (!string.IsNullOrEmpty(ShatterStatusBuffId))
+                ShatterStatusPotion();
+            else
+                QueueFree();
             return;
         }
 
-        if (GravityScale > 0f && _age >= GravityDelaySeconds)
-            Velocity += Vector3.Down * (9.8f * GravityScale * dt);
+        if (_age >= GravityDelaySeconds)
+        {
+            if (GravityScale > 0f)
+                Velocity += Vector3.Down * (9.8f * GravityScale * dt);
+            if (AirDragPerTick < 1f)
+            {
+                float drag = Mathf.Pow(Mathf.Max(0f, AirDragPerTick), dt * 60f);
+                Velocity = new Vector3(Velocity.X * drag, Velocity.Y, Velocity.Z * drag);
+            }
+        }
+        if (MaxFallSpeed > 0f && Velocity.Y < -MaxFallSpeed)
+            Velocity = new Vector3(Velocity.X, -MaxFallSpeed, Velocity.Z);
 
         if (TrailColor.A > 0f && TrailIntervalSeconds > 0f)
         {
@@ -317,6 +341,24 @@ public partial class MagicProjectile : Node3D
                 }
             }
         }
+        if (ShatterOnTerrain && !string.IsNullOrEmpty(ShatterStatusBuffId) &&
+            moveDelta.LengthSquared() > 0.000001f &&
+            GetTree()?.CurrentScene is Main shatterMain && shatterMain.Terrain != null)
+        {
+            using var tool = shatterMain.Terrain.GetVoxelTool();
+            if (tool != null)
+            {
+                float moveDist = moveDelta.Length();
+                Vector3 rayDir = moveDelta / moveDist;
+                var hit = tool.Raycast(GlobalPosition, rayDir, moveDist + 0.05f);
+                if (hit != null)
+                {
+                    GlobalPosition += rayDir * Mathf.Max(0f, hit.Distance - 0.04f);
+                    ShatterStatusPotion();
+                    return;
+                }
+            }
+        }
         Vector3 nextPos = GlobalPosition + Velocity * dt;
         var space = GetWorld3D()?.DirectSpaceState;
         if (space != null)
@@ -334,7 +376,15 @@ public partial class MagicProjectile : Node3D
                 if (collider == OwnerPlayer || collider is not IDamageable target || target.IsDead)
                     continue;
                 if (collider is entities.npcs.Npc)
+                {
+                    if (!string.IsNullOrEmpty(ShatterStatusBuffId))
+                    {
+                        GlobalPosition = nextPos;
+                        ShatterStatusPotion();
+                        return;
+                    }
                     continue;
+                }
                 ulong id = collider.GetInstanceId();
                 if (RepeatHitCooldownSeconds > 0f)
                 {
@@ -401,13 +451,62 @@ public partial class MagicProjectile : Node3D
                 PierceRemaining--;
                 if (PierceRemaining <= 0)
                 {
-                    QueueFree();
+                    if (!string.IsNullOrEmpty(ShatterStatusBuffId))
+                    {
+                        GlobalPosition = nextPos;
+                        ShatterStatusPotion();
+                    }
+                    else
+                        QueueFree();
                     return;
                 }
             }
         }
 
         GlobalPosition = nextPos;
+    }
+
+    /// <summary>Burst a thrown Love/Stink potion (vanilla Projectile 370/371 Kill): 1800-tick status to the owner and entities within 80px.</summary>
+    public void ShatterStatusPotion()
+    {
+        if (_statusPotionShattered) return;
+        _statusPotionShattered = true;
+        string buffId = ShatterStatusBuffId;
+        if (string.IsNullOrEmpty(buffId))
+        {
+            QueueFree();
+            return;
+        }
+        bool love = buffId == "Lovestruck";
+        Vector3 center = GlobalPosition;
+        var main = GetTree()?.CurrentScene as Main;
+        if (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer) &&
+            OwnerPlayer.GlobalPosition.DistanceTo(center) <= ShatterRadius)
+            OwnerPlayer.ApplyBuff(buffId, ShatterDuration);
+        if (main != null)
+        {
+            var affected = new HashSet<ulong>();
+            foreach (string group in new[] { "enemy", "npc", "boss" })
+            {
+                foreach (Node node in main.GetTree().GetNodesInGroup(group))
+                {
+                    if (node is not Entity entity || entity.IsDead) continue;
+                    if (!affected.Add(entity.GetInstanceId())) continue;
+                    if (entity.GlobalPosition.DistanceTo(center) > ShatterRadius) continue;
+                    entity.ApplyEntityDebuff(buffId, ShatterDuration);
+                }
+            }
+            entities.bosses.DeerclopsDustBurst.Spawn(main, center,
+                love ? 16 : 14,
+                love ? new Color(1f, 0.35f, 0.55f) : new Color(0.45f, 0.78f, 0.25f),
+                love ? 2.2f : 1.8f, 0.75f, 0.55f, 0.07f,
+                love ? "love_potion_burst" : "stink_potion_burst");
+        }
+        // Vanilla Projectile 370 uses SoundID.Item4 and 371 uses SoundID.Item16;
+        // Item_4.wav is not shipped in the project sound pack, so both reuse the shipped Item_16 chime.
+        SoundManager.Play("Item_16", -5f, 0.08f);
+        StatusPotionBursts++;
+        QueueFree();
     }
 
     private void SpawnOnHitChildren(Vector3 hitPos)

@@ -35,8 +35,10 @@ public static class CraftingSystem
     }
 
     public static bool CanCraft(Inventory inventory, Recipe recipe, IReadOnlySet<string>? nearbyStations = null,
-        ItemStack[]? chest = null)
+        ItemStack[]? chest = null, bool inGraveyard = false)
     {
+        // Vanilla Recipe.PlayerMeetsEnvironmentConditions: needGraveyardBiome (Ecto Mist).
+        if (recipe.NeedEctoMist && !inGraveyard) return false;
         if (nearbyStations != null && !string.IsNullOrEmpty(recipe.RequiredStation) &&
             !nearbyStations.Contains(recipe.RequiredStation) &&
             !(recipe.RequiredStation == "MythrilAnvil" && nearbyStations.Contains("OrichalcumAnvil")) &&
@@ -55,7 +57,19 @@ public static class CraftingSystem
     }
 
     public static List<Recipe> GetCraftableRecipes(Inventory inventory, IReadOnlySet<string>? nearbyStations = null,
-        ItemStack[]? chest = null) => AllRecipes().Where(r => CanCraft(inventory, r, nearbyStations, chest)).ToList();
+        ItemStack[]? chest = null, bool inGraveyard = false) =>
+        AllRecipes().Where(r => CanCraft(inventory, r, nearbyStations, chest, inGraveyard)).ToList();
+
+    /// <summary>Localized crafting requirement line: station plus vanilla environment conditions.</summary>
+    public static string RequirementsText(Recipe recipe)
+    {
+        string requirement = recipe.RequiredStation == null
+            ? TranslationServer.Translate("Main.Terraria3D.Craft.ByHand").ToString()
+            : ItemArt.Name(recipe.RequiredStation);
+        if (recipe.NeedEctoMist)
+            requirement += ", " + TranslationServer.Translate("Legacy.LegacyInterface.124").ToString();
+        return requirement;
+    }
 
     public static string StationDisplayName(string? stationId) => stationId switch
     {
@@ -72,9 +86,9 @@ public static class CraftingSystem
     };
 
     public static bool TryCraft(Inventory inventory, Recipe recipe, IReadOnlySet<string>? nearbyStations = null,
-        ItemStack[]? chest = null, bool toCursor = false)
+        ItemStack[]? chest = null, bool toCursor = false, bool inGraveyard = false)
     {
-        if (!CanCraft(inventory, recipe, nearbyStations, chest)) return false;
+        if (!CanCraft(inventory, recipe, nearbyStations, chest, inGraveyard)) return false;
         string result = recipe.ResultItemId;
         int limit = ItemRegistry.Get(result).MaxStack;
         if (toCursor && ((!inventory.Held.IsEmpty && inventory.Held.ItemId != result) ||
@@ -122,9 +136,9 @@ public static class CraftingSystem
         return true;
     }
 
-    public static bool TryCraftById(Inventory inventory, string resultItemId)
+    public static bool TryCraftById(Inventory inventory, string resultItemId, bool inGraveyard = false)
     {
         var recipe = AllRecipes().FirstOrDefault(r => r.ResultItemId == resultItemId);
-        return recipe != null && TryCraft(inventory, recipe);
+        return recipe != null && TryCraft(inventory, recipe, null, null, false, inGraveyard);
     }
 }

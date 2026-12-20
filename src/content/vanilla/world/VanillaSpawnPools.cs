@@ -40,6 +40,26 @@ internal static class VanillaSpawnPools
             ("MothronEgg", 0.01f), ("MothronSpawn", 0.01f),
             ("ServantofCthulhu", 0.003f), ("SolarFlare", 0.003f), ("SolarGoop", 0.003f)));
 
+        // ---- Surface: Graveyard mini-biome --------------------------------
+        // Vanilla NPC.SpawnAnNPC surface branch (ZoneGraveyard): Raven 1/12,
+        // Ghost 1/30, Hoppin' Jack 1/10 in hardmode, Moss Zombie extreme bad luck
+        // 1/30, Maggot Zombie 1/20, plus the normal night surface enemies. The
+        // graveyard uses the night spawn branch during daytime as well.
+        mod.AddSpawnPool("GraveyardDay", new SpawnPool(
+            ("Ghost", 0.06f), ("MaggotZombie", 0.06f), ("Raven", 0.09f), ("MossZombie", 0.03f),
+            ("Zombie", 0.30f), ("DemonEye", 0.24f), ("GreenSlime", 0.11f), ("BlueSlime", 0.11f)));
+        mod.AddSpawnPool("GraveyardNight", new SpawnPool(
+            ("Ghost", 0.06f), ("MaggotZombie", 0.06f), ("Raven", 0.09f), ("MossZombie", 0.03f),
+            ("Zombie", 0.30f), ("DemonEye", 0.24f), ("GreenSlime", 0.11f), ("BlueSlime", 0.11f)));
+        mod.AddSpawnPool("GraveyardHardmodeDay", new SpawnPool(
+            ("HoppinJack", 0.08f), ("Ghost", 0.06f), ("MaggotZombie", 0.06f), ("Raven", 0.09f),
+            ("MossZombie", 0.03f), ("Zombie", 0.26f), ("DemonEye", 0.20f), ("Werewolf", 0.11f),
+            ("WanderingEye", 0.11f)));
+        mod.AddSpawnPool("GraveyardHardmodeNight", new SpawnPool(
+            ("HoppinJack", 0.08f), ("Ghost", 0.06f), ("MaggotZombie", 0.06f), ("Raven", 0.09f),
+            ("MossZombie", 0.03f), ("Zombie", 0.26f), ("DemonEye", 0.20f), ("Werewolf", 0.11f),
+            ("WanderingEye", 0.11f)));
+
         // ---- Surface: Desert (Antlion / Vulture) -------------------------
         mod.AddSpawnPool("DesertDay", new SpawnPool(
             ("Antlion", 0.35f), ("Vulture", 0.15f), ("GreenSlime", 0.25f), ("BlueSlime", 0.15f),

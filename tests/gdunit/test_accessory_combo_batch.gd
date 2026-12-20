@@ -148,7 +148,7 @@ func test_accessory_combo_items_recipes_equipment_and_stats() -> void:
 		player.ClearMainInventory()
 		for entry in ingredients:
 			player.GiveItem(str(entry[0]), int(entry[1]))
-		assert_bool(player.CraftItem(result_id)).override_failure_message(
+		assert_bool(player.CraftItemInGraveyardForTest(result_id)).override_failure_message(
 			result_id + " recipe should craft").is_true()
 		assert_int(int(player.CountInventoryItem(result_id))).is_equal(1)
 		for entry in ingredients:
@@ -159,14 +159,14 @@ func test_accessory_combo_items_recipes_equipment_and_stats() -> void:
 			var entry = ingredients[idx]
 			var qty := int(entry[1]) - (1 if idx == ingredients.size() - 1 else 0)
 			if qty > 0: player.GiveItem(str(entry[0]), qty)
-		assert_bool(player.CraftItem(result_id)).override_failure_message(
+		assert_bool(player.CraftItemInGraveyardForTest(result_id)).override_failure_message(
 			result_id + " recipe should fail when short").is_false()
 	for recipe in SECOND_WAVE_RECIPES:
 		var result2 := str(recipe["result"])
 		player.ClearMainInventory()
 		for entry in recipe["ingredients"]:
 			player.GiveItem(str(entry[0]), int(entry[1]))
-		assert_bool(player.CraftItem(result2)).override_failure_message(
+		assert_bool(player.CraftItemInGraveyardForTest(result2)).override_failure_message(
 			result2 + " second-wave recipe should craft").is_true()
 		assert_int(int(player.CountInventoryItem(result2))).is_equal(1)
 

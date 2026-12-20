@@ -881,9 +881,9 @@ public partial class SpawnManager : Node3D
         var voxel = (Vector3I)Terrain.ToLocal(Target.GlobalPosition).Floor();
         using var tool = Terrain.GetVoxelTool();
         tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
-        var biome = BiomeDetector.GetBiome(voxel, tool);
         int height = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
         var depth = BiomeDetector.GetDepthLayer(voxel.Y, height);
+        var biome = ResolveSpawnBiome(voxel, tool, depth);
         var pool = SpawnTables.GetPool(biome, Main.IsNight, (int)depth, Main.IsHardmode);
         bool eclipseSpawn = Main?.WorldEvents?.IsSolarEclipse == true && !Main.IsNight &&
             depth == DepthLayer.Surface;
@@ -914,6 +914,37 @@ public partial class SpawnManager : Node3D
             var pos = Terrain.ToGlobal((Vector3)hit.Position + new Vector3(0.5f, 1, 0.5f));
             SpawnEntity(typeId, pos + Vector3.Up * (EntityRegistry.Get(typeId).IsFlying ? 3 : 0.6f));
             break;
+        }
+    }
+
+    /// <summary>
+    /// Vanilla SceneMetrics.ZoneGraveyard / NPC.SpawnAnNPC surface branch: the
+    /// graveyard mini-biome overrides the base surface spawn pool (Ghost, Maggot
+    /// Zombie, Raven, Moss Zombie, and hardmode Hoppin' Jack).
+    /// </summary>
+    private string ResolveSpawnBiome(Vector3I voxel, VoxelTool tool, DepthLayer depth) =>
+        Main?.Graveyard?.ZoneActive == true && depth == DepthLayer.Surface
+            ? "Graveyard"
+            : BiomeDetector.GetBiome(voxel, tool);
+
+    /// <summary>Biome key used for the player's current spawn pool (test/showcase diagnostic).</summary>
+    public string ResolveCurrentSpawnBiome()
+    {
+        var target = Target ?? (Node3D?)Player;
+        if (Terrain == null || target == null) return "Forest";
+        try
+        {
+            var voxel = (Vector3I)Terrain.ToLocal(target.GlobalPosition).Floor();
+            using var tool = Terrain.GetVoxelTool();
+            if (tool == null) return "Forest";
+            tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
+            int height = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
+            var depth = BiomeDetector.GetDepthLayer(voxel.Y, height);
+            return ResolveSpawnBiome(voxel, tool, depth);
+        }
+        catch
+        {
+            return "Forest";
         }
     }
 

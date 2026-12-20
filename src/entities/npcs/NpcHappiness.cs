@@ -255,6 +255,9 @@ public static class NpcHappiness
     public static string GetBiomeKey(Player? player, Main? main)
     {
         if (player == null || main?.Terrain == null) return "Forest";
+        // Vanilla Player.ZoneGraveyard / SceneMetrics.ZoneGraveyard: graveyard mini-biome
+        // is an overlay that takes precedence for town NPC dialogues, happiness and shops.
+        if (main.Graveyard?.ZoneActive == true) return "Graveyard";
         try
         {
             var voxel = (Vector3I)main.Terrain.ToLocal(player.GlobalPosition).Floor();
@@ -417,7 +420,7 @@ public static class TownNpcSystem
     // Secret seed traits (remix/tenth-anniversary/not-the-bees/get-good/infected/vampire)
     // and Halloween seasonal flags are absent from the 3D world and evaluate false.
     // Moon phase defaults to 0 (no lunar cycle in DayCycle); silver ore tier is the
-    // normal/Test world tier. Graveyard/Glowshroom biomes are checked by name if added.
+    // normal/Test world tier. Glowshroom is checked by name if added.
 
     private static bool IsDay(Main? main) => main == null || !main.IsNight;
 

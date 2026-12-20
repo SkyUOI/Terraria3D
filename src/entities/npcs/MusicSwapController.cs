@@ -254,7 +254,9 @@ public partial class MusicSwapController : Node
             if (!_hasBiomeCache || voxel != _cachedBiomeVoxel || _biomeRefreshTimer <= 0f)
             {
                 using var tool = main.Terrain.GetVoxelTool();
-                _cachedBiome = tool == null ? "Forest" : BiomeDetector.GetBiome(voxel, tool);
+                _cachedBiome = main.Graveyard?.ZoneActive == true
+                    ? "Graveyard"
+                    : (tool == null ? "Forest" : BiomeDetector.GetBiome(voxel, tool));
                 _cachedBiomeVoxel = voxel;
                 _hasBiomeCache = true;
                 _biomeRefreshTimer = 0.5f;

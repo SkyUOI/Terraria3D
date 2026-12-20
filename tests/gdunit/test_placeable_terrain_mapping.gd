@@ -92,7 +92,7 @@ func test_placeable_terrain_items_recipes_and_block_mappings() -> void:
 		player.ClearMainInventory()
 		for entry in ingredients:
 			player.GiveItem(str(entry[0]), int(entry[1]))
-		assert_bool(player.CraftItem(result_id)).override_failure_message(result_id + " recipe should craft").is_true()
+		assert_bool(player.CraftItemInGraveyardForTest(result_id)).override_failure_message(result_id + " recipe should craft").is_true()
 		assert_int(int(player.CountInventoryItem(result_id))).is_equal(1)
 		for entry in ingredients:
 			assert_int(int(player.CountInventoryItem(str(entry[0])))).is_equal(0)
@@ -101,7 +101,7 @@ func test_placeable_terrain_items_recipes_and_block_mappings() -> void:
 			var entry = ingredients[idx]
 			var qty := int(entry[1]) - (1 if idx == ingredients.size() - 1 else 0)
 			if qty > 0: player.GiveItem(str(entry[0]), qty)
-		assert_bool(player.CraftItem(result_id)).override_failure_message(
+		assert_bool(player.CraftItemInGraveyardForTest(result_id)).override_failure_message(
 			result_id + " recipe should fail when short").is_false()
 
 	# All mappings: place item -> voxel block id, then break block -> correct drop item id.

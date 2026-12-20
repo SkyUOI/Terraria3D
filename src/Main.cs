@@ -108,6 +108,7 @@ public partial class Main : Node3D
     public FluidSystem FluidSystem { get; private set; } = null!;
     public WallSystem Walls { get; private set; } = null!;
     public LightingSystem Lighting { get; private set; } = null!;
+    public GraveyardSystem Graveyard { get; private set; } = null!;
     public WorldEventManager WorldEvents { get; private set; } = null!;
     public TorchGodEventManager TorchGod { get; private set; } = null!;
     public WiringSystem Wiring { get; private set; } = null!;
@@ -169,6 +170,8 @@ public partial class Main : Node3D
         AddChild(Walls);
         Lighting = new LightingSystem { Name = "LightingSystem", MainScene = this };
         AddChild(Lighting);
+        Graveyard = new GraveyardSystem { Name = "GraveyardSystem", MainScene = this };
+        AddChild(Graveyard);
         WorldEvents = new WorldEventManager { Name = "WorldEventManager", MainScene = this, Cycle = _cycle };
         AddChild(WorldEvents);
         TorchGod = new TorchGodEventManager { Name = "TorchGodEventManager", MainScene = this };

@@ -2245,7 +2245,21 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public int CountInventoryItem(string itemId) => Inventory.CountItem(itemId);
 
-    public bool CraftItem(string resultItemId) => CraftingSystem.TryCraftById(Inventory, resultItemId);
+    public bool CraftItem(string resultItemId) =>
+        CraftingSystem.TryCraftById(Inventory, resultItemId, IsInGraveyardZone());
+
+    /// <summary>Test helper preserving old recipe-craft assertions inside the Ecto Mist environment condition.</summary>
+    public bool CraftItemInGraveyardForTest(string resultItemId) =>
+        CraftingSystem.TryCraftById(Inventory, resultItemId, true);
+
+    /// <summary>Localized station + environment requirement text for the given recipe.</summary>
+    public string RecipeRequirementText(string resultItemId)
+    {
+        foreach (var recipe in CraftingSystem.AllRecipes())
+            if (recipe.ResultItemId == resultItemId)
+                return CraftingSystem.RequirementsText(recipe);
+        return string.Empty;
+    }
 
     public void GiveItem(string itemId, int amount) => Inventory.AddItem(itemId, amount);
 
@@ -2383,6 +2397,7 @@ public partial class Player : CharacterBody3D, IDamageable
     /// <summary>Block-counting biome resolved around the player's current position.</summary>
     public string GetPlayerBiome()
     {
+        if (_main?.Graveyard?.ZoneActive == true) return "Graveyard";
         if (_main?.Terrain == null) return "Forest";
         try
         {
@@ -2396,6 +2411,9 @@ public partial class Player : CharacterBody3D, IDamageable
             return "Forest";
         }
     }
+
+    /// <summary>Vanilla Player.ZoneGraveyard (SceneMetrics.ZoneGraveyard).</summary>
+    public bool IsInGraveyardZone() => _main?.Graveyard?.ZoneActive == true;
 
     /// <summary>True when the block-counting biome scan around the player resolves to Hallow.</summary>
     public bool IsInHallowZone() => GetPlayerBiome() == "Hallow";

@@ -140,7 +140,7 @@ func test_movement_luck_shield_items_icons_and_recipes() -> void:
 		player.ClearMainInventory()
 		for entry in ingredients:
 			player.GiveItem(str(entry[0]), int(entry[1]))
-		assert_bool(player.CraftItem(result_id)).override_failure_message(
+		assert_bool(player.CraftItemInGraveyardForTest(result_id)).override_failure_message(
 			result_id + " recipe should craft").is_true()
 		assert_int(int(player.CountInventoryItem(result_id))).override_failure_message(
 			result_id + " result count").is_equal(int(recipe.get("amount", 1)))
@@ -155,7 +155,7 @@ func test_movement_luck_shield_items_icons_and_recipes() -> void:
 				qty -= 1
 			if qty > 0:
 				player.GiveItem(str(entry[0]), qty)
-		assert_bool(player.CraftItem(result_id)).override_failure_message(
+		assert_bool(player.CraftItemInGraveyardForTest(result_id)).override_failure_message(
 			result_id + " recipe should fail when short").is_false()
 	await Helper.dispose_world(self, world)
 

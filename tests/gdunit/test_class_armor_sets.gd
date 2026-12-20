@@ -213,7 +213,7 @@ func test_class_armor_sets_localization_icons_recipes_and_stats() -> void:
 		player.ClearMainInventory()
 		for entry in ingredients:
 			player.GiveItem(str(entry[0]), int(entry[1]))
-		assert_bool(player.CraftItem(result_id)).override_failure_message(
+		assert_bool(player.CraftItemInGraveyardForTest(result_id)).override_failure_message(
 			result_id + " recipe should craft").is_true()
 		assert_int(player.CountInventoryItem(result_id)).is_equal(1)
 		for entry in ingredients:
@@ -226,7 +226,7 @@ func test_class_armor_sets_localization_icons_recipes_and_stats() -> void:
 				amount -= 1
 			if amount > 0:
 				player.GiveItem(str(entry[0]), amount)
-		assert_bool(player.CraftItem(result_id)).override_failure_message(
+		assert_bool(player.CraftItemInGraveyardForTest(result_id)).override_failure_message(
 			result_id + " recipe should fail when short").is_false()
 
 	# Equip each full set in sequence and verify cumulative piece stats.

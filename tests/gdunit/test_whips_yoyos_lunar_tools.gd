@@ -117,7 +117,7 @@ func test_whips_yoyos_lunar_drills_chainsaws_icons_recipes_and_powers() -> void:
 		player.ClearMainInventory()
 		for entry in ingredients:
 			player.GiveItem(str(entry[0]), int(entry[1]))
-		assert_bool(player.CraftItem(result_id)).override_failure_message(
+		assert_bool(player.CraftItemInGraveyardForTest(result_id)).override_failure_message(
 			result_id + " recipe should craft").is_true()
 		assert_int(int(player.CountInventoryItem(result_id))).override_failure_message(
 			result_id + " result count").is_equal(expected_amount)
@@ -132,7 +132,7 @@ func test_whips_yoyos_lunar_drills_chainsaws_icons_recipes_and_powers() -> void:
 				qty -= 1
 			if qty > 0:
 				player.GiveItem(str(entry[0]), qty)
-		assert_bool(player.CraftItem(result_id)).override_failure_message(
+		assert_bool(player.CraftItemInGraveyardForTest(result_id)).override_failure_message(
 			result_id + " recipe should fail when short").is_false()
 
 	# Lunar pillar drills (pick 225) each break Adamantite Ore (requires 150, 160 HP) in one hit.

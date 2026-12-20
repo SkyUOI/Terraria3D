@@ -83,7 +83,8 @@ public partial class MainGameUi
         if (DrawBannerPage()) return;
         string oldFocus = FocusedRecipe;
         _lastStationPosition = Player.GlobalPosition;
-        _availableRecipes = CraftingSystem.GetCraftableRecipes(Player.Inventory, Player.GetNearbyStations(), Materials());
+        _availableRecipes = CraftingSystem.GetCraftableRecipes(Player.Inventory, Player.GetNearbyStations(), Materials(),
+            Player.IsInGraveyardZone());
         int match = _availableRecipes.FindIndex(recipe => recipe.ResultItemId == oldFocus);
         _focusRecipeIndex = match >= 0 ? match : Math.Clamp(_focusRecipeIndex, 0, Math.Max(0, _availableRecipes.Count - 1));
         _strip.Visible = !_recipePanel.Visible;
@@ -162,7 +163,8 @@ public partial class MainGameUi
 
     private void Craft(Recipe recipe, bool toInventory)
     {
-        if (CraftingSystem.TryCraft(Player.Inventory, recipe, Player.GetNearbyStations(), Materials(), !toInventory))
+        if (CraftingSystem.TryCraft(Player.Inventory, recipe, Player.GetNearbyStations(), Materials(), !toInventory,
+                Player.IsInGraveyardZone()))
             RefreshAllHud();
     }
 
@@ -377,11 +379,7 @@ public partial class MainGameUi
             ItemArt.Name(_results[_selectedResult].ResultItemId) + "\n" + IngredientsText(_results[_selectedResult]);
     }
 
-    private static string IngredientsText(Recipe recipe)
-    {
-        string station = recipe.RequiredStation == null
-            ? TranslationServer.Translate("Main.Terraria3D.Craft.ByHand").ToString()
-            : ItemArt.Name(recipe.RequiredStation);
-        return string.Join("  ", recipe.Ingredients.Select(i => $"{ItemArt.Name(i.ItemId)} ×{i.Amount}")) + "\n" + station;
-    }
+    private static string IngredientsText(Recipe recipe) =>
+        string.Join("  ", recipe.Ingredients.Select(i => $"{ItemArt.Name(i.ItemId)} ×{i.Amount}")) + "\n" +
+        CraftingSystem.RequirementsText(recipe);
 }

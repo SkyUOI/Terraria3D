@@ -98,7 +98,10 @@ public partial class PotionHealingManaTests
         if (legacy != null)
         {
             AssertBool(legacy.IsConsumable)
-                .OverrideFailureMessage("Legacy LesserRestorationPotion 226 should remain an inert placeholder").IsFalse();
+                .OverrideFailureMessage("Legacy LesserRestorationPotion 226 is now modeled (vanilla 226 aliases 227)")
+                .IsTrue();
+            AssertInt(legacy.HealAmount).IsEqual(90);
+            AssertString(legacy.BuffOnUse ?? string.Empty).IsEqual("PotionSickness");
         }
     }
 }

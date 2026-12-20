@@ -248,7 +248,10 @@ public partial class Player : CharacterBody3D, IDamageable
         if (type.Category == ItemCategory.Weapon || type.Category == ItemCategory.Tool)
         {
             float scytheWhipSpeed = selected.ItemId == "ScytheWhip" && Buffs.HasBuff("ScytheWhip") ? 1.35f : 1f;
-            _swingDuration = SwingDuration / Math.Max(0.25f, (1f + prefixSpeed) * scytheWhipSpeed);
+            // Vanilla Player.ApplyItemAnimation: meleeSpeed multiplies melee weapon animation/use
+            // time; mining tools use pickSpeed for their cooldown instead (Well Fed 26/206/207).
+            float meleeSpeed = UsesMeleeSpeedBonus(selected.ItemId, type) ? MeleeSpeedMultiplier : 1f;
+            _swingDuration = SwingDuration / Math.Max(0.25f, (1f + prefixSpeed) * scytheWhipSpeed * meleeSpeed);
             _swingTimer = _swingDuration;
             float baseCooldown = selected.ItemId switch
             {
@@ -306,8 +309,12 @@ public partial class Player : CharacterBody3D, IDamageable
             if (selected.ItemId == "ScytheWhip")
                 baseCooldown /= scytheWhipSpeed;
             bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar" or "ChainGun" or "Razorpine" or "BlizzardStaff" or "ElfMelter" or "LaserMachinegun" or "LaserDrill" or "ArcSurge";
-            _useCooldown = Math.Max(rapidWeapon ? 0.08f : 0.12f,
-                baseCooldown / Math.Max(0.25f, 1f + prefixSpeed));
+            float useCooldown = baseCooldown / Math.Max(0.25f, 1f + prefixSpeed);
+            if (type.Category == ItemCategory.Tool)
+                useCooldown *= PickSpeedMultiplier;
+            else if (meleeSpeed != 1f)
+                useCooldown /= meleeSpeed;
+            _useCooldown = Math.Max(rapidWeapon ? 0.08f : 0.12f, useCooldown);
 
             // Moon event ranged weapons (CandyCornRifle, JackOLanternLauncher, StakeLauncher,
             // ChainGun, SnowmanCannon, ElfMelter) consume their vanilla ammo.
@@ -3079,6 +3086,37 @@ public partial class Player : CharacterBody3D, IDamageable
         return forceCrit ? damage * 2 : damage;
     }
 
+    /// <summary>
+    /// Vanilla meleeSpeed applies to melee weapons (not bows/guns/magic/summon staves/whips).
+    /// Used only to scale melee swing/use cooldown; tools use PickSpeedMultiplier instead.
+    /// </summary>
+    private static bool UsesMeleeSpeedBonus(string? itemId, ItemType type)
+    {
+        if (type.Category != ItemCategory.Weapon || string.IsNullOrEmpty(itemId)) return false;
+        if (itemId.EndsWith("Staff", StringComparison.Ordinal) ||
+            itemId.EndsWith("Whip", StringComparison.Ordinal)) return false;
+        if (itemId.Contains("Bow", StringComparison.OrdinalIgnoreCase) ||
+            itemId.Contains("Gun", StringComparison.OrdinalIgnoreCase) ||
+            itemId.Contains("Launcher", StringComparison.OrdinalIgnoreCase) ||
+            itemId.Contains("Cannon", StringComparison.OrdinalIgnoreCase) ||
+            itemId.Contains("Rifle", StringComparison.OrdinalIgnoreCase) ||
+            itemId.Contains("Repeater", StringComparison.OrdinalIgnoreCase) ||
+            itemId.Contains("Blaster", StringComparison.OrdinalIgnoreCase) ||
+            itemId.Contains("Laser", StringComparison.OrdinalIgnoreCase) ||
+            itemId.Contains("Scepter", StringComparison.OrdinalIgnoreCase) ||
+            itemId.Contains("Wand", StringComparison.OrdinalIgnoreCase) ||
+            itemId.Contains("Rod", StringComparison.OrdinalIgnoreCase) ||
+            itemId.Contains("Book", StringComparison.OrdinalIgnoreCase) ||
+            itemId.Contains("Tome", StringComparison.OrdinalIgnoreCase) ||
+            itemId.Contains("FairyQueen", StringComparison.OrdinalIgnoreCase)) return false;
+        if (itemId is "SDMG" or "Celeb2" or "PewMaticHorn" or "CoinGun" or "DeadCellsBarrelLauncher" or
+            "ElectrosphereLauncher" or "Xenopopper" or "ChargedBlasterCannon" or "ArcSurge" or
+            "WeatherPain" or "LastPrism" or "Razorpine" or "BlizzardStaff" or "BatScepter" or
+            "CandyCornRifle" or "ElfMelter" or "StakeLauncher" or "JackOLanternLauncher" or
+            "ChainGun" or "SnowmanCannon") return false;
+        return MagicWeaponSpec(itemId).BaseCost < 0;
+    }
+
     private static (int BaseCost, Color Color, int Pierce, float Speed) MagicWeaponSpec(string itemId) => itemId switch
     {
         "WandOfSparking" => (2, new Color(1f, 0.52f, 0.12f), 1, 20f),
@@ -3753,7 +3791,7 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             if (Health < EffectiveMaxHealth)
             {
-                float hpInterval = Equipment.HasAccessory("BandOfRegeneration") ? 1.0f : 4.5f;
+                float hpInterval = NaturalHealthRegenInterval;
                 _hpRegenTimer += dt;
                 if (_hpRegenTimer >= hpInterval)
                 {

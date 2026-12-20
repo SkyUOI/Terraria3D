@@ -183,3 +183,91 @@ func test_well_fed_full_stats_and_three_food_tiers() -> void:
 	ui.SetPlayerInventoryOpen(false)
 	player.ClearMainInventory()
 	await Helper.dispose_world(self, world)
+
+func _wait_use_cooldown(player: CharacterBody3D) -> void:
+	for _i in range(120):
+		await get_tree().process_frame
+		if float(player.UseCooldownRemaining) <= 0.001:
+			return
+
+func test_well_fed_melee_pick_timing_and_expert_regen() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	player.ClearMainInventory()
+	player.RemoveBuff("WellFed1")
+	player.RemoveBuff("WellFed2")
+	player.RemoveBuff("WellFed3")
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# Melee swing/use cooldown consumes MeleeSpeedMultiplier (WoodenSword, vanilla melee).
+	player.GiveItem("WoodenSword", 1)
+	player.SelectHotbarSlot(0)
+	await _wait_use_cooldown(player)
+	player.UseSelectedItem()
+	var base_swing := float(player.LastSwingDuration)
+	var base_melee_cd := float(player.UseCooldownRemaining)
+	assert_bool(base_melee_cd > 0.2).override_failure_message(
+		"WoodenSword base cooldown unexpectedly low: %f" % base_melee_cd).is_true()
+	await _wait_use_cooldown(player)
+	player.ApplyBuff("WellFed3", 60.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(player.HasBuff("WellFed3")).is_true()
+	assert_bool(absf(float(player.MeleeSpeedMultiplier) - 1.10) < 0.0001).is_true()
+	player.UseSelectedItem()
+	var boosted_swing := float(player.LastSwingDuration)
+	var boosted_melee_cd := float(player.UseCooldownRemaining)
+	assert_bool(absf(boosted_swing - base_swing / 1.10) < 0.003).override_failure_message(
+		"Well Fed3 melee swing duration expected %f got %f" % [base_swing / 1.10, boosted_swing]).is_true()
+	assert_bool(absf(boosted_melee_cd - base_melee_cd / 1.10) < 0.005).override_failure_message(
+		"Well Fed3 melee cooldown expected %f got %f" % [base_melee_cd / 1.10, boosted_melee_cd]).is_true()
+	await _wait_use_cooldown(player)
+	player.RemoveBuff("WellFed3")
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# Tool cooldown consumes PickSpeedMultiplier (CopperPickaxe -15% at Well Fed3).
+	player.ClearMainInventory()
+	player.GiveItem("CopperPickaxe", 1)
+	player.SelectHotbarSlot(0)
+	await get_tree().process_frame
+	assert_bool(absf(float(player.PickSpeedMultiplier) - 1.0) < 0.0001).is_true()
+	player.UseSelectedItem()
+	var base_pick_cd := float(player.UseCooldownRemaining)
+	assert_bool(base_pick_cd > 0.2).override_failure_message(
+		"CopperPickaxe base cooldown unexpectedly low: %f" % base_pick_cd).is_true()
+	await _wait_use_cooldown(player)
+	player.ApplyBuff("WellFed3", 60.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(absf(float(player.PickSpeedMultiplier) - 0.85) < 0.0001).is_true()
+	player.UseSelectedItem()
+	var boosted_pick_cd := float(player.UseCooldownRemaining)
+	assert_bool(absf(boosted_pick_cd - base_pick_cd * 0.85) < 0.005).override_failure_message(
+		"Well Fed3 pickaxe cooldown expected %f got %f" % [base_pick_cd * 0.85, boosted_pick_cd]).is_true()
+	await _wait_use_cooldown(player)
+	player.RemoveBuff("WellFed3")
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# Expert natural regen penalty is lifted by any Well Fed tier (vanilla !wellFed check).
+	world.SetWorldDifficulty("Classic")
+	assert_bool(absf(float(player.NaturalHealthRegenInterval) - 4.5) < 0.001).is_true()
+	world.SetWorldDifficulty("Expert")
+	assert_bool(absf(float(player.NaturalHealthRegenInterval) - 9.0) < 0.001).override_failure_message(
+		"Expert without Well Fed should double natural regen interval, got %f" % float(player.NaturalHealthRegenInterval)).is_true()
+	player.ApplyBuff("WellFed1", 60.0)
+	assert_bool(absf(float(player.NaturalHealthRegenInterval) - 4.5) < 0.001).override_failure_message(
+		"Expert with Well Fed should restore normal regen interval").is_true()
+	world.SetWorldDifficulty("Master")
+	player.RemoveBuff("WellFed1")
+	assert_bool(absf(float(player.NaturalHealthRegenInterval) - 9.0) < 0.001).is_true()
+	player.ApplyBuff("WellFed2", 60.0)
+	assert_bool(absf(float(player.NaturalHealthRegenInterval) - 4.5) < 0.001).is_true()
+	world.SetWorldDifficulty("Classic")
+	player.RemoveBuff("WellFed2")
+	await get_tree().process_frame
+	player.ClearMainInventory()
+	await Helper.dispose_world(self, world)

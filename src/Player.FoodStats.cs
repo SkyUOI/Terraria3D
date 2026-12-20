@@ -5,8 +5,8 @@ namespace Terraria3D;
 
 /// <summary>
 /// Well Fed food-buff helper stats (vanilla Player.cs buffType 26/206/207):
-/// minionKB += 0.5/0.75/1.0 and pickSpeed -= 0.05/0.10/0.15 (clamped to 0.3).
-/// Added as a partial class so the owner-claimed Player.cs WIP is not modified.
+/// minionKB += 0.5/0.75/1.0, pickSpeed -= 0.05/0.10/0.15 (clamped to 0.3), and the
+/// Expert/Master natural-regeneration penalty lifted while any Well Fed tier is active.
 /// </summary>
 public partial class Player : CharacterBody3D, IDamageable
 {
@@ -14,4 +14,24 @@ public partial class Player : CharacterBody3D, IDamageable
 
     /// <summary>Vanilla pickSpeed multiplier (1.0 base; Well Fed reduces by 5/10/15%, min 0.3).</summary>
     public float PickSpeedMultiplier => Mathf.Max(0.3f, 1f - Buffs.GetCombinedEffects().PickSpeedReduction);
+
+    /// <summary>True when any Well Fed food buff tier is active (BuffID.Sets.IsWellFed 26/206/207).</summary>
+    public bool HasWellFedBuff =>
+        Buffs.HasBuff("WellFed1") || Buffs.HasBuff("WellFed2") || Buffs.HasBuff("WellFed3");
+
+    /// <summary>
+    /// Vanilla natural regen interval approximation: Expert/Master halves natural regeneration
+    /// unless Well Fed is active (Player.cs: Main.expertMode &amp;&amp; !wellFed), so Well Fed removes
+    /// the Expert regen penalty relative to the project's Classic 4.5s / Band 1.0s cadence.
+    /// </summary>
+    public float NaturalHealthRegenInterval
+    {
+        get
+        {
+            float interval = Equipment.HasAccessory("BandOfRegeneration") ? 1.0f : 4.5f;
+            if (_main?.IsExpertOrMaster == true && !HasWellFedBuff)
+                interval *= 2f;
+            return interval;
+        }
+    }
 }

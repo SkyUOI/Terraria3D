@@ -141,6 +141,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (reduction > 0f)
             netDamage = Math.Max(1, (int)(netDamage * (1f - reduction)));
         Health -= netDamage;
+        DamageTakenSerial++;
         if (Buffs.HasBuff("Invisibility")) Buffs.RemoveBuff("Invisibility");
         _invincibilityTimer = InvincibilityTime;
         Velocity += knockbackDir * knockbackForce;
@@ -3105,6 +3106,12 @@ public partial class Player : CharacterBody3D, IDamageable
 
     /// <summary>Vanilla Warmth (buff 124): resistCold (Frozen/Chilled shorter, cold damage x0.7).</summary>
     public bool ResistColdActive => Buffs.HasBuff("Warmth");
+
+    /// <summary>Vanilla Thorns (buff 14) and Titan (buff 108) combat flags.</summary>
+    public bool ThornsActive => Buffs.HasBuff("Thorns");
+    public bool TitanActive => Buffs.HasBuff("Titan");
+    public float KnockbackMultiplier => Buffs.HasBuff("Titan") ? 1.5f : 1f;
+    public int DamageTakenSerial { get; private set; }
 
     /// <summary>Vanilla Item.lifeGrabRange (250 px) granted to hearts/mana stars by Heartreach (buff 105).</summary>
     public const float HeartreachGrabRangeBonus = 250f * 0.03125f;

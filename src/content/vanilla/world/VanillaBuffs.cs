@@ -190,6 +190,17 @@ internal static class VanillaBuffs
             Category: BuffCategory.Buff,
             DefaultDuration: 900f));
 
+        // Thorns (buff 14) and Titan (buff 108) combat potion buffs.
+        mod.AddBuff("Thorns", new BuffData(
+            Name: "Thorns",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 480f));
+
+        mod.AddBuff("Titan", new BuffData(
+            Name: "Titan",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 480f));
+
         // Food buffs (same group, replace each other)
         mod.AddBuff("WellFed1", new BuffData(
             Name: "Well Fed",

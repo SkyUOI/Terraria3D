@@ -164,6 +164,9 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
             _bannerInteraction = true;
             amount = Player.BannerDamage(TypeId, amount, incoming: false);
         }
+        if (playerAttack && Player != null && GodotObject.IsInstanceValid(Player) && Player.HasBuff("Titan") &&
+            type is DamageType.Melee or DamageType.Ranged or DamageType.Magic or DamageType.Summon)
+            knockbackForce *= Player.KnockbackMultiplier;
         int hpBefore = Health.CurrentHealth;
         bool applied = Health.TakeDamage(amount, type, knockbackDirection, knockbackForce);
         if (applied)
@@ -232,9 +235,24 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
 
     private void DealContactDamage(IDamageable target, Vector3 direction, float force)
     {
-        int damage = target is Player player ? player.BannerDamage(TypeId, ContactDamage, incoming: true) : ContactDamage;
-        target.TakeDamage(damage, direction, force, DamageType.Contact);
+        if (target is Player player)
+        {
+            int damage = player.BannerDamage(TypeId, ContactDamage, incoming: true);
+            int serialBefore = player.DamageTakenSerial;
+            target.TakeDamage(damage, direction, force, DamageType.Contact);
+            if (player.HasBuff("Thorns") && player.DamageTakenSerial != serialBefore && !IsDead)
+            {
+                int reflected = System.Math.Min(1000, System.Math.Max(1, damage));
+                ReceiveDamage(reflected, -direction, 10f, DamageType.Contact, playerAttack: true);
+            }
+            return;
+        }
+        target.TakeDamage(ContactDamage, direction, force, DamageType.Contact);
     }
+
+    /// <summary>Test/showcase hook: deliver one melee contact hit from this entity to the player.</summary>
+    public void DealContactDamageToPlayerForTest(Player player, float force = 4f) =>
+        DealContactDamage(player, (player.GlobalPosition - GlobalPosition).Normalized(), force);
 
     public virtual void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
     {

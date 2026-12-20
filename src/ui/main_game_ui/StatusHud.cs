@@ -72,6 +72,8 @@ public partial class MainGameUi
         ["TorchGodPotion"] = (376, "TorchGodPotion"),
         ["JunimoPet"] = (345, "JunimoPet"),
         ["Warmth"] = (124, "Warmth"),
+        ["Thorns"] = (14, "Thorns"),
+        ["Titan"] = (108, "Titan"),
         ["NebulaLife1"] = (173, "NebulaUpLife1"),
         ["NebulaLife2"] = (174, "NebulaUpLife2"),
         ["NebulaLife3"] = (175, "NebulaUpLife3"),

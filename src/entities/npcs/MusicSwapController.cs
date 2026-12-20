@@ -1,13 +1,16 @@
+using System.Collections.Generic;
 using Godot;
+using Terraria3D.entities.bosses;
 
 namespace Terraria3D.entities.npcs;
 
 /// <summary>
-/// Runtime controller for the Party Girl "Music" swap: while active and no music box is
-/// playing, pauses DayCycle's own AudioStreamPlayers and plays the Terraria: Otherworld
-/// day/night tracks (MusicID 63/64) on the Music bus. When a music box is active the
-/// box track keeps playing (vanilla ActiveMusicBox overrides the music decision).
-/// Lives as a child of DayCycle so no edits to the WIP DayCycle.cs are required.
+/// Runtime controller for the Party Girl "Music" swap (vanilla Main.swapMusic): while active
+/// and no music box is playing, pauses DayCycle's regular AudioStreamPlayers and plays the
+/// matching Terraria: Otherworld cue (Music_62..Music_88) selected by OtherworldMusicSelector
+/// from the vanilla UpdateAudio_DecideOnTOWMusic scene metrics. Music box ActiveMusicBox keeps
+/// the box track playing. Vanilla swapMusic is client-local session state reset on gameMenu;
+/// this controller lives under DayCycle and is recreated with the world (no save/network sync).
 /// </summary>
 public partial class MusicSwapController : Node
 {
@@ -16,14 +19,24 @@ public partial class MusicSwapController : Node
 
     public bool SwapActive { get; private set; }
     public string SelectedSwapTrack { get; private set; } = string.Empty;
+    public int SelectedSwapCue { get; private set; }
+    public OtherworldMusicContext LastContext { get; private set; } =
+        new(IsNight: false, Depth: DepthLayer.Surface);
     public bool RegularTracksPaused { get; private set; }
     public int RegularPlayerCount { get; private set; }
 
     private AudioStreamPlayer? _swapDay;
     private AudioStreamPlayer? _swapNight;
+    private readonly Dictionary<int, AudioStreamPlayer?> _otherTracks = new();
+    private readonly Dictionary<int, float> _otherFades = new();
     private float _dayFade;
     private float _nightFade;
     private bool _audioEnabled;
+
+    private string _cachedBiome = "Forest";
+    private Vector3I _cachedBiomeVoxel;
+    private float _biomeRefreshTimer;
+    private bool _hasBiomeCache;
 
     public override void _Ready()
     {
@@ -48,6 +61,9 @@ public partial class MusicSwapController : Node
     {
         StopTrack(_swapDay);
         StopTrack(_swapNight);
+        foreach (var kv in _otherTracks) StopTrack(kv.Value);
+        _otherTracks.Clear();
+        _otherFades.Clear();
         base._ExitTree();
     }
 
@@ -67,7 +83,13 @@ public partial class MusicSwapController : Node
         {
             RegularTracksPaused = false;
             SelectedSwapTrack = string.Empty;
+            SelectedSwapCue = 0;
+            _hasBiomeCache = false;
             SetRegularPaused(GetParent<DayCycle>(), false);
+        }
+        else
+        {
+            _hasBiomeCache = false;
         }
     }
 
@@ -85,6 +107,15 @@ public partial class MusicSwapController : Node
         RegularPlayerCount = count;
     }
 
+    private AudioStreamPlayer? EnsureOtherTrack(int cue)
+    {
+        if (_otherTracks.TryGetValue(cue, out var existing)) return existing;
+        var player = Track($"Music_{cue}", $"Swap_{cue}");
+        _otherTracks[cue] = player;
+        _otherFades[cue] = 0f;
+        return player;
+    }
+
     public override void _Process(double delta)
     {
         var cycle = GetParent<DayCycle>();
@@ -97,15 +128,143 @@ public partial class MusicSwapController : Node
         if (!SwapActive || boxActive)
         {
             SelectedSwapTrack = string.Empty;
-            UpdatePlayer(_swapDay, ref _dayFade, false, cycle.MusicGain, delta, 1);
-            UpdatePlayer(_swapNight, ref _nightFade, false, cycle.MusicGain, delta, 3);
+            SelectedSwapCue = 0;
+            UpdatePlayer(_swapDay, ref _dayFade, false, cycle.MusicGain, delta, 63);
+            UpdatePlayer(_swapNight, ref _nightFade, false, cycle.MusicGain, delta, 64);
+            UpdateOtherTracks(0, cycle.MusicGain, delta);
             return;
         }
 
-        bool night = cycle.IsNight || cycle.BossActive || cycle.CurrentDepth >= DepthLayer.Underground;
-        SelectedSwapTrack = (night ? NightTrackName : DayTrackName) + ".ogg";
-        UpdatePlayer(_swapDay, ref _dayFade, !night, cycle.MusicGain, delta, 1);
-        UpdatePlayer(_swapNight, ref _nightFade, night, cycle.MusicGain, delta, 3);
+        var main = cycle.GetParent() as Main;
+        var context = BuildContext(main, cycle, (float)delta);
+        LastContext = context;
+        int cue = OtherworldMusicSelector.SelectCue(context);
+        SelectedSwapCue = cue;
+        SelectedSwapTrack = $"Music_{cue}.ogg";
+        UpdatePlayer(_swapDay, ref _dayFade, cue == 63, cycle.MusicGain, delta, 63);
+        UpdatePlayer(_swapNight, ref _nightFade, cue == 64, cycle.MusicGain, delta, 64);
+        if (cue is not (63 or 64)) EnsureOtherTrack(cue);
+        UpdateOtherTracks(cue, cycle.MusicGain, delta);
+    }
+
+    private void UpdateOtherTracks(int activeCue, float gain, double delta)
+    {
+        if (_otherTracks.Count == 0) return;
+        var keys = new List<int>(_otherTracks.Keys);
+        foreach (int cue in keys)
+        {
+            float fade = _otherFades.TryGetValue(cue, out float current) ? current : 0f;
+            UpdatePlayer(_otherTracks[cue], ref fade, cue == activeCue, gain, delta, cue);
+            _otherFades[cue] = fade;
+        }
+    }
+
+    private OtherworldMusicContext BuildContext(Main? main, DayCycle cycle, float dt)
+    {
+        var events = main?.WorldEvents;
+        bool bloodMoon = cycle.BloodMoonActive || events?.IsBloodMoon == true;
+        bool rain = cycle.RainActive || events?.IsRaining == true;
+        bool eclipse = events?.IsSolarEclipse == true;
+        bool torchGod = main?.TorchGod?.IsEventActive == true;
+        bool moonEvent = events?.MoonEventActive == true;
+        bool invasion = !string.IsNullOrEmpty(events?.ActiveInvasion);
+        bool lunarPillars = false;
+        bool moonLord = false;
+        bool plantera = false;
+        bool wallOfFlesh = false;
+        bool boss2 = false;
+        bool boss1 = false;
+
+        foreach (Node node in GetTree().GetNodesInGroup("boss"))
+        {
+            if (node is not Boss boss || boss.IsDead || boss.IsQueuedForDeletion()) continue;
+            switch (boss.TypeId)
+            {
+                case "MoonLord":
+                    moonLord = true;
+                    break;
+                case "Plantera":
+                    plantera = true;
+                    break;
+                case "WallOfFlesh":
+                    wallOfFlesh = true;
+                    break;
+                case "SolarPillar":
+                case "VortexPillar":
+                case "NebulaPillar":
+                case "StardustPillar":
+                    lunarPillars = true;
+                    break;
+                case "Betsy":
+                case "DarkMage":
+                case "DarkMageT3":
+                case "Ogre":
+                case "OgreT3":
+                case "MartianSaucer":
+                case "PirateShip":
+                    invasion = true;
+                    break;
+                case "Retinazer":
+                case "Spazmatism":
+                case "TheDestroyer":
+                case "SkeletronPrime":
+                case "Golem":
+                case "LunaticCultist":
+                case "DukeFishron":
+                case "EmpressOfLight":
+                case "QueenSlime":
+                case "Deerclops":
+                    boss2 = true;
+                    break;
+                default:
+                    if (boss.IsCelestialPillar) lunarPillars = true;
+                    else boss1 = true;
+                    break;
+            }
+        }
+        if (cycle.BossActive && !moonLord && !plantera && !wallOfFlesh && !lunarPillars && !boss1 && !boss2)
+            boss1 = true;
+
+        string biome = ResolveBiome(main, dt);
+        return new OtherworldMusicContext(
+            IsNight: cycle.IsNight,
+            Depth: cycle.CurrentDepth,
+            Biome: biome,
+            Rain: rain,
+            BloodMoon: bloodMoon,
+            Eclipse: eclipse,
+            TorchGodActive: torchGod,
+            MoonEventActive: moonEvent,
+            InvasionActive: invasion,
+            LunarPillarsActive: lunarPillars,
+            MoonLordActive: moonLord,
+            PlanteraActive: plantera,
+            WallOfFleshActive: wallOfFlesh,
+            Boss2Active: boss2,
+            Boss1Active: boss1);
+    }
+
+    private string ResolveBiome(Main? main, float dt)
+    {
+        _biomeRefreshTimer -= dt;
+        if (main?.Terrain == null || main.Player == null) return "Forest";
+        try
+        {
+            var voxel = (Vector3I)main.Terrain.ToLocal(main.Player.GlobalPosition).Floor();
+            if (!_hasBiomeCache || voxel != _cachedBiomeVoxel || _biomeRefreshTimer <= 0f)
+            {
+                using var tool = main.Terrain.GetVoxelTool();
+                _cachedBiome = tool == null ? "Forest" : BiomeDetector.GetBiome(voxel, tool);
+                _cachedBiomeVoxel = voxel;
+                _hasBiomeCache = true;
+                _biomeRefreshTimer = 0.5f;
+            }
+            return _cachedBiome;
+        }
+        catch
+        {
+            return "Forest";
+        }
     }
 
     private void UpdatePlayer(AudioStreamPlayer? player, ref float fade, bool active, float gain, double delta, int cue)

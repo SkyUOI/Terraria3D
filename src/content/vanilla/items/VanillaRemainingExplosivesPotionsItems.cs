@@ -4,9 +4,10 @@ namespace Terraria3D.content.vanilla.items;
 
 /// <summary>
 /// Remaining explosive throwables as safe Material placeholders and Recall Potion as a
-/// Consumable teleport-home item (ItemID 2350, no Potion Sickness). Recipe.cs bomb variants use
-/// Material maxStack 99 like Sticky Bomb/Bouncy Bomb because Player.cs WIP only handles legacy
-/// Consumable Bomb/Dynamite; GenderChangePotion/WormholePotion use maxStack 30 placeholders.
+/// Consumable teleport-home item (ItemID 2350, no Potion Sickness) and Gender Change Potion
+/// Consumable (ItemID 2756, toggles persisted profile gender with sparkle VFX). Recipe.cs bomb
+/// variants use Material maxStack 99 like Sticky Bomb/Bouncy Bomb because Player.cs WIP only
+/// handles legacy Consumable Bomb/Dynamite; WormholePotion uses a maxStack 30 placeholder.
 /// </summary>
 internal static class VanillaRemainingExplosivesPotionsItems
 {
@@ -26,7 +27,7 @@ internal static class VanillaRemainingExplosivesPotionsItems
         mod.AddItem("SuperBomb", new ItemType(DisplayName: "Power Bomb", Category: ItemCategory.Material, MaxStack: 99));
         mod.AddItem("SuperStickyBomb", new ItemType(DisplayName: "Sticky Power Bomb", Category: ItemCategory.Material, MaxStack: 99));
         mod.AddItem("RecallPotion", new ItemType(DisplayName: "Recall Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true)); // ItemID 2350 teleports home, no Potion Sickness
-        mod.AddItem("GenderChangePotion", new ItemType(DisplayName: "Gender Change Potion", Category: ItemCategory.Material, MaxStack: 30));
+        mod.AddItem("GenderChangePotion", new ItemType(DisplayName: "Gender Change Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true)); // ItemID 2756 toggles Player.IsMale
         mod.AddItem("WormholePotion", new ItemType(DisplayName: "Wormhole Potion", Category: ItemCategory.Material, MaxStack: 30));
     }
 }

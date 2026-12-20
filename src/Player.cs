@@ -107,6 +107,10 @@ public partial class Player : CharacterBody3D, IDamageable
     private float _fallStartY;
     private bool _gravityFlipped;
     private SightHighlighter? _sightHighlighter;
+    private Vector3? _potionOfReturnOriginalPosition;
+    private Vector3? _potionOfReturnHomePosition;
+    private PotionOfReturnPortal? _portalOfReturnHome;
+    private PotionOfReturnPortal? _portalOfReturnExit;
     private float _hpRegenTimer;
     private float _armorLifeRegenAccumulator;
     private float _manaRegenTimer;
@@ -139,6 +143,21 @@ public partial class Player : CharacterBody3D, IDamageable
     public int SightEnemyHighlightCount => _sightHighlighter?.EnemyMarkerCount ?? 0;
     public int SightHighlightRefreshCount => _sightHighlighter?.RefreshCount ?? 0;
     public Node? SightHighlighterNode => _sightHighlighter;
+    public bool IsMale => Profile?.Male ?? true;
+    public int GenderChangeUses { get; private set; }
+    private Vector3? _teleportationTargetOverrideForTest;
+    public int TeleportationPotionUses { get; private set; }
+    public Vector3 LastTeleportDestination { get; private set; }
+    public void SetTeleportationTargetForTest(Vector3 target) => _teleportationTargetOverrideForTest = target;
+    public void ClearTeleportationTargetForTest() => _teleportationTargetOverrideForTest = null;
+    public bool PotionOfReturnActive => _potionOfReturnOriginalPosition.HasValue && _potionOfReturnHomePosition.HasValue;
+    public Vector3 PotionOfReturnOriginalPositionForTest => _potionOfReturnOriginalPosition ?? Vector3.Zero;
+    public Vector3 PotionOfReturnHomePositionForTest => _potionOfReturnHomePosition ?? Vector3.Zero;
+    public int PotionOfReturnPortalCount =>
+        (GodotObject.IsInstanceValid(_portalOfReturnHome) ? 1 : 0) +
+        (GodotObject.IsInstanceValid(_portalOfReturnExit) ? 1 : 0);
+    public int PotionOfReturnUses { get; private set; }
+    public int PotionOfReturnReturns { get; private set; }
     public bool IsInvisible => Buffs.HasBuff("Invisibility");
     public bool ShineActive => Buffs.HasBuff("Shine");
     public bool NightOwlActive => Buffs.HasBuff("NightOwl");
@@ -838,6 +857,30 @@ public partial class Player : CharacterBody3D, IDamageable
                 Enable = true;
                 Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 SoundManager.Play("Item_6", -4f, 0.04f);
+                return;
+            }
+            if (selected.ItemId == "TeleportationPotion")
+            {
+                // Vanilla ItemID 2351: random-location teleport, no buff.
+                UseTeleportationPotion();
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                _useCooldown = Mathf.Max(_useCooldown, 17f / 60f);
+                return;
+            }
+            if (selected.ItemId == "PotionOfReturn")
+            {
+                // Vanilla ItemID 4870: recall home and create a one-round-trip return portal.
+                UsePotionOfReturn();
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                _useCooldown = Mathf.Max(_useCooldown, 30f / 60f);
+                return;
+            }
+            if (selected.ItemId == "GenderChangePotion")
+            {
+                // Vanilla ItemID 2756: toggle male/female character flag.
+                UseGenderChangePotion();
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                _useCooldown = Mathf.Max(_useCooldown, 17f / 60f);
                 return;
             }
             if (selected.ItemId == "StrangeBrew")
@@ -4333,6 +4376,132 @@ public partial class Player : CharacterBody3D, IDamageable
         _ => false,
     };
 
+    private void UseGenderChangePotion()
+    {
+        if (Profile != null)
+            Profile.Male = !Profile.Male;
+        GenderChangeUses++;
+        RefreshAppearance();
+        SoundManager.Play("Item_6", -4f, 0.04f);
+        var main = _main ?? GetTree()?.CurrentScene as Main;
+        if (main != null)
+            entities.bosses.DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 1.1f, 14,
+                new Color(1f, 0.55f, 0.78f), 1.9f, 0.65f, 0.55f, 0.065f, "gender_change_sparkle");
+    }
+
+    /// <summary>Test/showcase helper: toggle gender via the same path as GenderChangePotion.</summary>
+    public void ToggleGenderForTest() => UseGenderChangePotion();
+
+    private void TeleportToPosition(Vector3 target, bool waitForTerrain)
+    {
+        Velocity = Vector3.Zero;
+        GlobalPosition = target;
+        _wasAirborne = false;
+        _fallStartY = target.Y;
+        _canDoubleJump = Equipment.HasAccessory("CloudInABottle");
+        OnLiquidSurface = false;
+        SurfaceLiquidType = FluidType.None;
+        if (waitForTerrain)
+        {
+            Enable = false;
+            StartRunning();
+        }
+    }
+
+    private void UseTeleportationPotion()
+    {
+        if (_main?.Terrain == null) return;
+        Vector3 destination = GlobalPosition;
+        if (_teleportationTargetOverrideForTest is { } forced)
+            destination = forced;
+        else if (TryChooseRandomTeleportDestination(out var chosen))
+            destination = chosen;
+        TeleportToPosition(destination, waitForTerrain: true);
+        TeleportationPotionUses++;
+        LastTeleportDestination = GlobalPosition;
+        SoundManager.Play("Item_6", -4f, 0.04f);
+    }
+
+    private bool TryChooseRandomTeleportDestination(out Vector3 target)
+    {
+        target = GlobalPosition;
+        if (_main?.Terrain == null) return false;
+        Vector3 local = _main.Terrain.ToLocal(GlobalPosition);
+        int cx = Mathf.RoundToInt(local.X);
+        int cz = Mathf.RoundToInt(local.Z);
+        for (int attempt = 0; attempt < 32; attempt++)
+        {
+            int x = cx + GD.RandRange(-140, 140);
+            int z = cz + GD.RandRange(-140, 140);
+            if (Math.Abs(x - cx) < 16 && Math.Abs(z - cz) < 16) continue;
+            int surface = BiomeDetector.GetSurfaceHeight(x, z);
+            Vector3 candidate = _main.Terrain.ToGlobal(new Vector3(x + 0.5f, surface + 1, z + 0.5f)) + Vector3.Up * 1.5f;
+            if (_main.FluidSystem != null && _main.FluidSystem.GetFluidAt(candidate) != FluidType.None)
+                continue;
+            target = candidate;
+            return true;
+        }
+        return false;
+    }
+
+    private void UsePotionOfReturn()
+    {
+        if (_main?.Terrain == null) return;
+        Vector3 original = GlobalPosition;
+        ClearPotionOfReturnPortals();
+        PrepareSpawn();
+        Enable = true;
+        _potionOfReturnOriginalPosition = original;
+        _potionOfReturnHomePosition = GlobalPosition;
+        SpawnPotionOfReturnPortals(original, GlobalPosition);
+        SoundManager.Play("Item_6", -4f, 0.04f);
+        PotionOfReturnUses++;
+    }
+
+    private void SpawnPotionOfReturnPortals(Vector3 original, Vector3 home)
+    {
+        var main = _main ?? GetTree()?.CurrentScene as Main;
+        if (main == null) return;
+        Vector3 forward = -Transform.Basis.Z;
+        forward.Y = 0f;
+        forward = forward.LengthSquared() > 0.001f ? forward.Normalized() : Vector3.Forward;
+        Vector3 offset = forward * 2.0f + Vector3.Up * 0.45f;
+        _portalOfReturnExit = new PotionOfReturnPortal { Name = "PotionOfReturnExitPortal", IsHomePortal = false };
+        main.AddChild(_portalOfReturnExit);
+        _portalOfReturnExit.GlobalPosition = original + offset;
+        _portalOfReturnHome = new PotionOfReturnPortal { Name = "PotionOfReturnHomePortal", IsHomePortal = true };
+        main.AddChild(_portalOfReturnHome);
+        _portalOfReturnHome.GlobalPosition = home + offset;
+    }
+
+    private void ClearPotionOfReturnPortals()
+    {
+        if (_portalOfReturnHome != null && GodotObject.IsInstanceValid(_portalOfReturnHome))
+            _portalOfReturnHome.QueueFree();
+        if (_portalOfReturnExit != null && GodotObject.IsInstanceValid(_portalOfReturnExit))
+            _portalOfReturnExit.QueueFree();
+        _portalOfReturnHome = null;
+        _portalOfReturnExit = null;
+        _potionOfReturnOriginalPosition = null;
+        _potionOfReturnHomePosition = null;
+    }
+
+    /// <summary>Return through the home Potion of Return portal (vanilla gate interaction; right-click nearby in 3D).</summary>
+    public bool TryUsePotionOfReturnPortal()
+    {
+        if (_potionOfReturnHomePosition is not { } home || _potionOfReturnOriginalPosition is not { } original)
+            return false;
+        if (_portalOfReturnHome == null || !GodotObject.IsInstanceValid(_portalOfReturnHome))
+            return false;
+        if (GlobalPosition.DistanceTo(home) > 4.5f)
+            return false;
+        ClearPotionOfReturnPortals();
+        TeleportToPosition(original, waitForTerrain: true);
+        PotionOfReturnReturns++;
+        SoundManager.Play("Item_6", -4f, 0.04f);
+        return true;
+    }
+
     private SightHighlighter EnsureSightHighlighter()
     {
         if (_sightHighlighter != null && GodotObject.IsInstanceValid(_sightHighlighter))
@@ -4364,6 +4533,7 @@ public partial class Player : CharacterBody3D, IDamageable
     public void PrepareSpawn()
     {
         SetGravityFlipped(false);
+        ClearPotionOfReturnPortals();
         OnLiquidSurface = false;
         SurfaceLiquidType = FluidType.None;
         Enable = false;
@@ -4724,6 +4894,11 @@ public partial class Player : CharacterBody3D, IDamageable
                 GetViewport().SetInputAsHandled();
                 return;
             }
+            if (mouseButton.ButtonIndex == MouseButton.Right && TryUsePotionOfReturnPortal())
+            {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
             if (mouseButton.ButtonIndex == MouseButton.Right && TryUseWarTableNearby())
             {
                 GetViewport().SetInputAsHandled();
@@ -5048,6 +5223,7 @@ public class PlrData(string name)
     public PlrBuffData[] ActiveBuffs { get; set; } = [];
 
     // ── Character Appearance Customization ────────────────────────
+    public bool Male { get; set; } = true;
     public int HairStyle { get; set; } = 1;
     public string HairColorHex { get; set; } = "8f4d29";
     public string EyeColorHex { get; set; } = "2e5c9e";
@@ -5106,6 +5282,7 @@ public class PlrFile
             UnlockedBiomeTorches = player.Profile.UnlockedBiomeTorches,
             UsingBiomeTorches = player.Profile.UsingBiomeTorches,
             PlayTimeSeconds = player.Profile.PlayTimeSeconds + (long)player.SessionSeconds,
+            Male = player.Profile.Male,
             HairStyle = player.Profile.HairStyle,
             HairColorHex = player.Profile.HairColorHex,
             EyeColorHex = player.Profile.EyeColorHex,

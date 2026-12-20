@@ -86,7 +86,7 @@ internal static class VanillaRemainingMainRecipeItems
         mod.AddItem("CoffinMinecart", new ItemType(DisplayName: "Coffin Minecart", Category: ItemCategory.Accessory, MaxStack: 999));
         mod.AddItem("DontHurtCrittersBook", new ItemType(DisplayName: "Guide to Critter Companionship", Category: ItemCategory.Accessory, MaxStack: 999));
         mod.AddItem("FireproofBugNet", new ItemType(DisplayName: "Lavaproof Bug Net", Category: ItemCategory.Tool, MaxStack: 999));
-        mod.AddItem("PotionOfReturn", new ItemType(DisplayName: "Potion of Return", Category: ItemCategory.Material, MaxStack: 999));
+        mod.AddItem("PotionOfReturn", new ItemType(DisplayName: "Potion of Return", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true)); // ItemID 4870 recall home + one round-trip return portal
         mod.AddItem("WilsonBeardShort", new ItemType(DisplayName: "Gentleman's Beard", Category: ItemCategory.Vanity, MaxStack: 999));
         mod.AddItem("WilsonBeardLong", new ItemType(DisplayName: "Gentleman's Long Beard", Category: ItemCategory.Vanity, MaxStack: 999));
         mod.AddItem("WilsonBeardMagnificent", new ItemType(DisplayName: "Gentleman's Magnificent Beard", Category: ItemCategory.Vanity, MaxStack: 999));

@@ -117,7 +117,18 @@ public partial class FishingSystem : Node3D
         return true;
     }
 
-    public void ForceBite(Player? player = null)
+    public void ForceBite()
+    {
+        if (!IsLineCast) return;
+        HasBite = true;
+        _biteTimer = 0f;
+        SoundManager.PlaySplash();
+        if (_castPlayer != null && GodotObject.IsInstanceValid(_castPlayer))
+            PrepareSonar(_castPlayer);
+    }
+
+    /// <summary>Test helper: force a bite with an explicit player so Sonar can pre-roll the catch.</summary>
+    public void ForceBiteForTest(Player player)
     {
         if (!IsLineCast) return;
         HasBite = true;

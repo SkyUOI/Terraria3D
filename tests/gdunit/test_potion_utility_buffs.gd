@@ -207,7 +207,7 @@ func test_utility_buff_potions_and_systems() -> void:
 	fishing.SetFloatRollQueueForTest([0.1])
 	fishing.SetRollQueueForTest([])
 	fishing.ArmCastForTest(base_bobber)
-	fishing.ForceBite(player)
+	fishing.ForceBiteForTest(player)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_bool(bool(fishing.SonarTextVisible)).is_true()

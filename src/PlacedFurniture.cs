@@ -748,6 +748,7 @@ public partial class PlacedHouseItem : Node3D
         (HasModel(id) && (id.EndsWith("Lamp", StringComparison.Ordinal) ||
             id.EndsWith("Chandelier", StringComparison.Ordinal) || id.EndsWith("Lantern", StringComparison.Ordinal) ||
             id.EndsWith("Candelabra", StringComparison.Ordinal) || id.EndsWith("Candle", StringComparison.Ordinal) ||
+            id.EndsWith("Campfire", StringComparison.Ordinal) ||
             id is "OilRagSconse" or "StarinaBottle" or "Jackelier" or "TikiTorch" or "MartianLamppost"));
 
     private MeshInstance3D? _fixture;
@@ -822,7 +823,7 @@ public partial class PlacedHouseItem : Node3D
         base._Ready();
         AddToGroup("placed_furniture");
         if (IsWorkbench(FurnitureId)) AddToGroup("placed_workbench");
-        SetProcess(FurnitureId is "ObsidianChandelier" or "ObsidianLantern" or "ObsidianLamp" or "ObsidianCandle" or "ObsidianCandelabra");
+        SetProcess(FurnitureId is "ObsidianChandelier" or "ObsidianLantern" or "ObsidianLamp" or "ObsidianCandle" or "ObsidianCandelabra" or "DemonCampfire");
 
         bool wooden = FurnitureId is "WoodenTable" or "WoodenChair" or "WoodenDoor" or "WoodPlatform";
         var scene = wooden ? GD.Load<PackedScene>($"res://src/furniture/{ModelKey}.glb") : null;

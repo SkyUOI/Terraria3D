@@ -160,6 +160,7 @@ func test_status_hud() -> void:
 	check(player.QuickMana(), "QuickMana failed without a mana potion")
 	check(player.Mana > mana_before, "QuickMana did not restore mana")
 	check(player.CountInventoryItem("LesserManaPotion") == 0, "QuickMana did not consume the potion")
+	check(player.HasBuff("ManaSickness"), "QuickMana did not apply Mana Sickness")
 	var buff_potions := ["RegenerationPotion", "SwiftnessPotion", "IronskinPotion", "ManaRegenerationPotion"]
 	for id in buff_potions:
 		player.GiveItem(id, 1)
@@ -211,8 +212,11 @@ func test_status_hud() -> void:
 	check(widget("BuffTooltip").visible, "Buff tooltip did not appear on hover")
 	await press("BuffIcon_0", MOUSE_BUTTON_RIGHT)
 	await process_frame
-	check(not player.HasBuff("Regeneration"), "Right-click did not cancel the first buff")
-	await press("BuffIcon_3", MOUSE_BUTTON_RIGHT)
+	check(player.HasBuff("ManaSickness"), "Right-click canceled non-cancelable Mana Sickness")
+	await press("BuffIcon_1", MOUSE_BUTTON_RIGHT)
+	await process_frame
+	check(not player.HasBuff("Regeneration"), "Right-click did not cancel the first cancelable buff")
+	await press("BuffIcon_4", MOUSE_BUTTON_RIGHT)
 	await process_frame
 	check(player.HasBuff("Poisoned"), "Right-click canceled a non-cancelable debuff")
 	await shot("08_status_buff_breath")

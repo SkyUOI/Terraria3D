@@ -6,10 +6,25 @@ public partial class PlacedHouseItem
 {
     private const string FloorModels = "floor_models";
 
-    // TileObjectData.Style3x2 uses the middle bottom tile. Keep the old anchor
-    // in FurnitureDto. The front occupies XY and the footprint is one tile deep.
-    internal static Vector2I FloorSize(string id) =>
-        id.EndsWith("Piano", System.StringComparison.Ordinal) && HasModel(id) ? new(3, 2) : Vector2I.Zero;
+    // TileObjectData styles. X runs across the sprite, Z is one tile deep.
+    // Preserve the existing FurnitureDto anchor; even widths extend one extra
+    // tile on the right. The selected voxel is always on the lower row.
+    internal static Vector2I FloorSize(string id)
+    {
+        if (!HasModel(id)) return Vector2I.Zero;
+        if (IsSideSeat(id)) return new(1, 2);
+        if (IsWorkbench(id)) return new(2, 1);
+        if (id.EndsWith("Clock", System.StringComparison.Ordinal) ||
+            id is "SkywareClock2" or "DungeonClockBlue" or "DungeonClockPink" or "DungeonClockGreen") return new(2, 5);
+        if (id.EndsWith("Sink", System.StringComparison.Ordinal) ||
+            id == "SpiderSinkSpiderSinkDoesWhateverASpiderSinkDoes") return new(2, 2);
+        if (id.EndsWith("Bookcase", System.StringComparison.OrdinalIgnoreCase)) return new(3, 4);
+        if (id.EndsWith("Bed", System.StringComparison.Ordinal) || id.EndsWith("Bathtub", System.StringComparison.Ordinal))
+            return new(4, 2);
+        if (IsBench(id) || id.EndsWith("Table", System.StringComparison.Ordinal) ||
+            id.EndsWith("Piano", System.StringComparison.Ordinal) || id == "Bar") return new(3, 2);
+        return Vector2I.Zero;
+    }
 
     public Vector2I ModelCells { get; private set; }
     internal Aabb ModelBounds => new(GlobalPosition - new Vector3(ModelCells.X, 0, 1) * (Constants.BlockSize / 2),
@@ -60,8 +75,9 @@ public partial class PlacedHouseItem
     {
         ModelCells = size;
         AddToGroup(FloorModels);
-        // Main.tileSolidTop[87]. Use the same thin collision deck as crates.
-        if (!IsTableSurfaceFurniture(FurnitureId)) return;
+        // Main.tileSolidTop: 14/469, 18, 87, 101. Bathtubs count for
+        // RoomNeeds, but their rim is not a standable platform.
+        if (!IsTableSurfaceFurniture(FurnitureId) || FurnitureId.EndsWith("Bathtub", System.StringComparison.Ordinal)) return;
         float thickness = Constants.BlockSize / 8;
         var top = new StaticBody3D
         {

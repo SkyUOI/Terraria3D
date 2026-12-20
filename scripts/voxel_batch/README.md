@@ -233,3 +233,11 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 运行 `python scripts/voxel_batch/pianos.py`。从 WorldGen.GetItemDrop_Pianos 读取 87 号方块的玻璃钢琴（样式 8）及样式 21–64。立式、单柱式、展翼式、矮柜式分别处理琴身、键盘、谱架和踏板，侧背进深为推演。玻璃高光用四分之一像素厚的连接面固定。与已接入的 20 款合计覆盖 65 种样式。
 
 在 `.godot/pianos-study/review.html` 搜索物品编号、按类型筛选、切换四个视角对照原图。模型和检查结果为同目录的 `models.zip`、`checks.csv`。执行 `python scripts/voxel_batch/pack_drops.py pianos` 打包 45 款。全部 65 款按 87 号方块校验 3×2 占位（深一格、正面固定），可站立、回收、存档。云钢琴保留底部两行透明像素。原版无弹奏操作，放置、拆除使用现有音效。执行 `.venv/bin/python -m tools.tracker.cli sync` 同步管理系统。
+
+## 第二十九批家具系列
+
+执行 `python scripts/model_pipeline/reference.py` 从本地 Item.cs 的默认分支导出 6195 条建模信息到 `.godot/art-all/items.json`。以仓库提供的源码和图集为准，两份 Main.cs 的 versionNumber 为 v1.4.5.8。程序只提取外观相关字段，不能用来同步玩法数值。没有独立物品图的 62 个机关箱编号和 28 个废弃编号分别核对。
+
+执行 `python scripts/voxel_batch/furniture_sets.py` 后查看 `.godot/furniture-sets-study/{tables,beds,baths,fixtures}/review.html` 和 checks.csv。107 款桌椅、104 款床和沙发、103 款浴缸和书架、109 款工作台、钟、水槽及马桶共 423 款。按 TileDrawing 逐图集换页，玻璃高光和悬空镶件在背面用窄连接，三张非完整像素网格的图取 2×2 中的主色。运行 `python scripts/voxel_batch/pack_drops.py sets` 打包，所有批次运行 `.venv/bin/python -m tools.tracker.cli sync` 同步。
+
+放置沿 X 轴横向展开，地面锚点沿用存档坐标，偶数宽向右多占一格。桌、工作台、书架和钢琴有可站立的顶面。现有存档里的家具位置不动，更新前不检查邻格的存档可能有重叠。模型厚度、背面、朝向为三维推演。此批不含睡眠、坐下或多人放置同步。

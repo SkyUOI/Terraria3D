@@ -58,10 +58,10 @@ func test_golden_furniture_placement_golden_chest_and_door() -> void:
 	var placed := {}
 	var index := 0
 	for item_id in GOLDEN_FURNITURE_ICONS.keys():
-		var cell := _find_air(world, base, Vector3i(4 + (index % 5) * 4, 4, 4 + (index / 5) * 2))
+		var cell := _find_air(world, base, Vector3i(-8 + (index % 5) * 4, 6, 4 + (index / 5) * 2))
 		assert_bool(cell.x < 9000).override_failure_message("No air cell for " + str(item_id)).is_true()
-		if item_id in ["GoldenDresser","GoldenPiano"]:
-			for x in range(-1, 2):
+		if item_id != "GoldenDoor":
+			for x in range(-1, 3):
 				world.Terrain.get_voxel_tool().set_voxel(cell + Vector3i(x,-1,0), world.GetBlockModel("Stone"))
 		if item_id == "GoldenDoor":
 			var tool = world.Terrain.get_voxel_tool()
@@ -96,7 +96,7 @@ func test_golden_furniture_placement_golden_chest_and_door() -> void:
 			assert_str(node.get_child(0).get_child(0).mesh.resource_name).is_equal("GoldenDoor")
 			assert_bool(node.get_child(0) is StaticBody3D).is_true()
 			continue
-		if item_id in ["GoldenPiano","GoldenDresser","GoldenSofa","GoldenCandle","GoldenCandelabra","GoldenLamp","GoldenClock","GoldenSink","GoldenWorkbench"]:
+		if item_id not in ["GoldenChandelier","GoldenLantern"]:
 			var model = node.get_node_or_null("FurnitureModel")
 			assert_object(model).is_not_null()
 			assert_str(model.mesh.resource_name).is_equal(item_id)
@@ -131,7 +131,7 @@ func test_golden_furniture_placement_golden_chest_and_door() -> void:
 		assert_bool(bool(door.IsOpen)).is_false()
 
 	# Golden Chest routes to the 40-slot PlacedChest storage with vanilla name/model.
-	var chest_cell := _find_air(world, base, Vector3i(18, 4, 8))
+	var chest_cell := _find_air(world, base, Vector3i(12, 4, 8))
 	player.ClearMainInventory()
 	player.GiveItem("GoldenChest", 1)
 	assert_bool(player.SelectItemById("GoldenChest")).is_true()

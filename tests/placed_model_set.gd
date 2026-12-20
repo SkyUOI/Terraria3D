@@ -44,10 +44,11 @@ func run():
 	var ids = OS.get_environment("ART_MODELS").split(",",false)
 	if ids.is_empty():
 		ids = PackedStringArray(["GlassPiano","PalmWoodPiano","MartianPiano","StardustPiano","BoulderPiano"])
+	var anchors = OS.get_environment("ART_ANCHORS").split(",",false)
 	for i in ids.size():
 		player.GiveItem(ids[i],1)
 		player.SelectItemById(ids[i])
-		active.global_position = world.Terrain.to_global(Vector3(base)+Vector3(i*3+1.5,6,0.5))
+		active.global_position = world.Terrain.to_global(Vector3(base)+Vector3((int(anchors[i]) if anchors.size() else i*3+1)+0.5,6,0.5))
 		active.look_at(active.global_position+Vector3.DOWN,Vector3.FORWARD)
 		player.UseSelectedItem()
 		if get_nodes_in_group("floor_models").size()!=i+1 or player.CountInventoryItem(ids[i])!=0:
@@ -58,6 +59,7 @@ func run():
 	for item in boxes:
 		pins[item.FurnitureId] = item.global_position
 	var output := OS.get_environment("SCREENSHOT_DIR")
+	world.MainGameUi.hide() # Keep tall models clear of the corner minimap.
 	await create_timer(0.4).timeout
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(output.path_join("placed.png"))

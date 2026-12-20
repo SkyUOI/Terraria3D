@@ -579,8 +579,9 @@ public partial class Player : CharacterBody3D, IDamageable
                 TryMineOrChop(isAxe);
             }
         }
-        else if (type.Category == ItemCategory.Block || PlacedHouseItem.IsMusicBox(selected.ItemId) ||
-            PlacedHouseItem.IsPanel(selected.ItemId) || PlacedHouseItem.IsFishingCrate(selected.ItemId) || PlacedChest.IsStorage(selected.ItemId) ||
+        // Several explicit definitions (e.g. golden pirate furniture) are materials.
+        // The placed mesh registry determines whether their world action is placement.
+        else if (type.Category == ItemCategory.Block || PlacedHouseItem.HasModel(selected.ItemId) ||
             MoonBossTrophyCatalog.TryGet(selected.ItemId, out _))
         {
             TryPlaceBlock();

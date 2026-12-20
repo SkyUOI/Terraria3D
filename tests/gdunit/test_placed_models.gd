@@ -8,6 +8,12 @@ func test_placed_models() -> void:
 	await Helper.wait_for_player_floor(self, player)
 	var base := Vector3i((player.global_position / 0.5).floor())
 	var count := 0
+	var floors := 0
+	var tool = world.Terrain.get_voxel_tool()
+	var cell := base + Vector3i(4,4,4)
+	for x in range(-1,3):
+		for y in range(-1,5):
+			tool.set_voxel(cell + Vector3i(x,y,0), world.GetBlockModel("Stone") if y < 0 else 0)
 	for file in ResourceLoader.list_directory("res://src/furniture/placed/"):
 		if not file.ends_with(".res"):
 			continue
@@ -24,9 +30,6 @@ func test_placed_models() -> void:
 			continue # Covered by test_storage_chests.
 		if load("res://src/furniture/placed/"+file).has_meta("fishing_crate"):
 			continue # Covered by test_crates.
-		var cell := base + Vector3i(4,4,4)
-		while world.GetVoxelModel(cell) != 0 and cell.y < base.y+40:
-			cell.y += 1
 		player.ClearMainInventory()
 		player.GiveItem(id,1)
 		assert_bool(player.SelectItemById(id)).override_failure_message(id).is_true()
@@ -74,9 +77,20 @@ func test_placed_models() -> void:
 				assert_bool(model.mesh.surface_get_material(0).transparency != 0 or model.mesh.surface_get_material(1).transparency != 0).is_true()
 			node.ToggleLight()
 			assert_object(model.mesh).is_same(original)
+		if node.ModelCells != Vector2i.ZERO:
+			floors += 1
+			assert_bool(node.is_in_group("floor_models")).is_true()
+			var extent = node.ModelCells
+			var offset = Vector3i(extent.x / 2, extent.y - 1, 0)
+			player.GiveItem("StoneBlock", 1)
+			player.SelectItemById("StoneBlock")
+			assert_bool(player.PlaceSelectedBlockAt(cell+offset)).override_failure_message(id).is_false()
+			assert_bool(player.HitVoxelWithTool(cell+offset, "CopperPickaxe")).is_true()
+			assert_str(get_tree().get_nodes_in_group("dropped_item").back().ItemId).is_equal(id)
 		node.free()
 		if id.to_lower().ends_with("workbench"):
 			assert_bool(player.HasNearbyStation("WorkBench")).is_false()
 		count += 1
-	assert_int(count).is_equal(528)
+	assert_int(count).is_equal(951)
+	assert_int(floors).is_equal(658)
 	await Helper.dispose_world(self,world)

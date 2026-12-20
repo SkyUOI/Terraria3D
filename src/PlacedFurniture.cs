@@ -730,15 +730,17 @@ public partial class PlacedHouseItem : Node3D
     public bool IsGoldenFurniture => FurnitureId.StartsWith("Golden", StringComparison.Ordinal);
     public static bool IsDoorFurniture(string id) => id is "WoodenDoor" or "GoldenDoor" || IsPanel(id);
     private static bool IsWorkbench(string id) => id.EndsWith("Workbench", StringComparison.OrdinalIgnoreCase);
-    private static bool IsSideSeat(string id) => id.EndsWith("Chair", StringComparison.Ordinal) ||
+    private static bool IsSideSeat(string id) => id == "BarStool" || id.EndsWith("Chair", StringComparison.Ordinal) ||
         id.StartsWith("Toilet", StringComparison.Ordinal) || id.EndsWith("Toilet", StringComparison.Ordinal);
+    private static bool IsBench(string id) => id.EndsWith("Sofa", StringComparison.Ordinal) ||
+        id is "Bench" or "PalmWoodBench" or "MushroomBench" or "CrystalSofaHowDoesThatEvenWork" or "ChippysCouch";
     public static bool IsTableSurfaceFurniture(string id) => id is "WoodenTable" or "GoldenTable" or "GoldenWorkbench" ||
-        (HasModel(id) && (IsWorkbench(id) || id.EndsWith("Table", StringComparison.Ordinal) || id.EndsWith("Bookcase", StringComparison.Ordinal) ||
+        (HasModel(id) && (IsWorkbench(id) || id == "Bar" || id.EndsWith("Table", StringComparison.Ordinal) || id.EndsWith("Bookcase", StringComparison.OrdinalIgnoreCase) ||
             id.EndsWith("Piano", StringComparison.Ordinal) || id.EndsWith("Dresser", StringComparison.Ordinal) ||
             id.EndsWith("Bathtub", StringComparison.Ordinal)));
     public static bool IsChairFurniture(string id) => id is "WoodenChair" or "GoldenChair" ||
         (HasModel(id) && (IsSideSeat(id) || id.EndsWith("Bed", StringComparison.Ordinal) ||
-            id.EndsWith("Sofa", StringComparison.Ordinal) || id == "Bench"));
+            IsBench(id)));
 
     // RoomNeeds.CountsAsTorch tests the tile type, independent of the switch frame.
     public static bool IsLightSourceFurniture(string id) =>

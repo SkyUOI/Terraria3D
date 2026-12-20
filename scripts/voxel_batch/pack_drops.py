@@ -14,6 +14,8 @@ from creature_banners_3 import OUT as CREATURES_3
 from doors import OUT as DOORS
 from dressers import OUT as DRESSERS
 from fixtures import OUT as FIXTURES
+from furniture_sets import GROUPS
+from furniture_sets import OUT as SETS
 from interiors import OUT as INTERIORS
 from large_art import OUT as LARGE_ART
 from materials import OUT as MATERIALS
@@ -36,6 +38,7 @@ from workshop import OUT as WORKSHOP
 from furniture import OUT as FURNITURE
 
 PLACED = (
+    *(SETS / name for name in GROUPS),
     PIANOS,
     DRESSERS,
     DOORS,
@@ -121,6 +124,7 @@ if __name__ == "__main__":
             "creature-banners-2",
             "creature-banners-3",
             "pianos",
+            "sets",
             "dressers",
             "doors",
             "chests",
@@ -130,7 +134,10 @@ if __name__ == "__main__":
         default="simple",
     )
     args = parser.parse_args()
-    if args.batch == "pianos":
+    if args.batch == "sets":
+        for name, count in zip(GROUPS, (107, 104, 103, 109), strict=True):
+            install(SETS / name, count)
+    elif args.batch == "pianos":
         install(PIANOS, 45)
     elif args.batch == "dressers":
         (DRESSERS / "dresser.flag").touch()

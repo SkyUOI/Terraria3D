@@ -107,6 +107,24 @@ public partial class Player : CharacterBody3D, IDamageable
     private float _hpRegenTimer;
     private float _armorLifeRegenAccumulator;
     private float _manaRegenTimer;
+    private OmniLight3D? _buffLight;
+    private float _torchBlessingTimer;
+    private const float FeatherfallBaseFallSpeedCap = 3.0f;
+    private const float FeatherfallGlideFallSpeedCap = 1.8f;
+    public int StrangeBrewHealOverrideForTest { get; set; } = -1;
+    public int StrangeBrewDelayTicksOverrideForTest { get; set; } = -1;
+    public float StrangeBrewImmuneRollOverrideForTest { get; set; } = -1f;
+    public float InvincibilityTimeRemaining => _invincibilityTimer;
+    public int TorchesConvertedByBlessing { get; private set; }
+    public bool HasFeatherfallBuff => Buffs.HasBuff("Featherfall");
+    public bool IsInvisible => Buffs.HasBuff("Invisibility");
+    public bool ShineActive => Buffs.HasBuff("Shine");
+    public bool NightOwlActive => Buffs.HasBuff("NightOwl");
+    public bool BuffLightActive => _buffLight?.Visible == true;
+    public float BuffLightRange => _buffLight?.OmniRange ?? 0f;
+    public bool PlayerModelVisible => PlayerModel?.Visible == true;
+    public float FeatherfallVelocityCap(bool holdingJump) =>
+        holdingJump ? -FeatherfallGlideFallSpeedCap : -FeatherfallBaseFallSpeedCap;
 
     public bool IsDead => Health <= 0;
 
@@ -121,6 +139,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (reduction > 0f)
             netDamage = Math.Max(1, (int)(netDamage * (1f - reduction)));
         Health -= netDamage;
+        if (Buffs.HasBuff("Invisibility")) Buffs.RemoveBuff("Invisibility");
         _invincibilityTimer = InvincibilityTime;
         Velocity += knockbackDir * knockbackForce;
         SoundManager.PlayPlayerHit();
@@ -723,6 +742,17 @@ public partial class Player : CharacterBody3D, IDamageable
                 Enable = true;
                 Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 SoundManager.Play("Item_6", -4f, 0.04f);
+                return;
+            }
+            if (selected.ItemId == "StrangeBrew")
+            {
+                // Vanilla ItemID 3001: random 70-120 heal, 40-70s Potion Sickness and
+                // 60/120/240-tick invulnerability roll (10%/20%/30%).
+                if (!Buffs.HasBuff("PotionSickness"))
+                {
+                    ApplyStrangeBrewEffect();
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                }
                 return;
             }
             if (type.HealAmount > 0)
@@ -2938,11 +2968,30 @@ public partial class Player : CharacterBody3D, IDamageable
             }
         }
         if (bestSlot < 0 || bestType == null) return false;
+        string? bestItemId = Inventory.Main[bestSlot].ItemId;
         Inventory.RemoveItem(bestSlot, 1);
+        if (bestItemId == "StrangeBrew")
+        {
+            ApplyStrangeBrewEffect();
+            return true;
+        }
         Health = Math.Min(EffectiveMaxHealth, Health + bestType.HealAmount);
         if (!string.IsNullOrEmpty(bestType.BuffOnUse))
             Buffs.ApplyBuff(bestType.BuffOnUse, bestType.BuffDuration);
         return true;
+    }
+
+    private void ApplyStrangeBrewEffect()
+    {
+        int heal = StrangeBrewHealOverrideForTest >= 0 ? StrangeBrewHealOverrideForTest : GD.RandRange(70, 120);
+        Health = Math.Min(EffectiveMaxHealth, Health + heal);
+        int delayTicks = StrangeBrewDelayTicksOverrideForTest >= 0
+            ? StrangeBrewDelayTicksOverrideForTest : GD.RandRange(2400, 4200);
+        Buffs.ApplyBuff("PotionSickness", delayTicks / 60f);
+        float roll = StrangeBrewImmuneRollOverrideForTest >= 0f ? StrangeBrewImmuneRollOverrideForTest : GD.Randf();
+        int immuneTicks = roll <= 0.1f ? 240 : roll <= 0.3f ? 120 : roll <= 0.6f ? 60 : 0;
+        if (immuneTicks > 0)
+            _invincibilityTimer = Math.Max(_invincibilityTimer, immuneTicks / 60f);
     }
 
     /// <summary>
@@ -3600,6 +3649,80 @@ public partial class Player : CharacterBody3D, IDamageable
         }
     }
 
+    private void UpdateBuffVisuals(float dt)
+    {
+        if (PlayerModel != null)
+            PlayerModel.Visible = !IsInvisible || _swingTimer > 0f;
+        UpdateBuffLight();
+        UpdateTorchBlessing(dt);
+    }
+
+    private void UpdateBuffLight()
+    {
+        if (!ShineActive && !NightOwlActive)
+        {
+            if (_buffLight != null) _buffLight.Visible = false;
+            return;
+        }
+        if (_buffLight == null)
+        {
+            _buffLight = new OmniLight3D
+            {
+                Name = "BuffLight",
+                Position = Vector3.Up * 0.9f,
+                ShadowEnabled = false,
+            };
+            AddChild(_buffLight);
+        }
+        _buffLight.Visible = true;
+        _buffLight.LightColor = new Color(0.8f, 0.93f, 1f);
+        _buffLight.LightEnergy = NightOwlActive ? 1.3f : 1.1f;
+        _buffLight.OmniRange = NightOwlActive ? 18f : 9f;
+    }
+
+    private void UpdateTorchBlessing(float dt)
+    {
+        if (!Buffs.HasBuff("TorchGodPotion"))
+        {
+            _torchBlessingTimer = 0f;
+            return;
+        }
+        _torchBlessingTimer += dt;
+        if (_torchBlessingTimer < 0.5f) return;
+        _torchBlessingTimer = 0f;
+        ConvertNearbyTorches();
+    }
+
+    /// <summary>Vanilla Torch God's Flavor (buff 376): convert nearby mismatched biome torches to the player's biome style.</summary>
+    public int ConvertNearbyTorches()
+    {
+        var main = _main ?? (IsInsideTree() ? GetTree()?.CurrentScene as Main : null);
+        if (main?.Terrain == null || !IsInsideTree()) return 0;
+        int expectedStyle = TorchGodCatalog.ResolveBiomeStyle(main, GlobalPosition);
+        Vector3 localPlayer = main.Terrain.ToLocal(GlobalPosition);
+        PlacedTorch? candidate = null;
+        float bestDistanceSq = float.MaxValue;
+        foreach (Node node in GetTree().GetNodesInGroup("placed_torch"))
+        {
+            if (node is not PlacedTorch torch || !GodotObject.IsInstanceValid(torch)) continue;
+            if (torch.TorchStyle == expectedStyle) continue;
+            Vector3 local = main.Terrain.ToLocal(torch.GlobalPosition);
+            if (Mathf.Abs(local.X - localPlayer.X) > 60f || Mathf.Abs(local.Z - localPlayer.Z) > 60f ||
+                Mathf.Abs(local.Y - localPlayer.Y) > 37.5f) continue;
+            float distanceSq = local.DistanceSquaredTo(localPlayer);
+            if (distanceSq < bestDistanceSq)
+            {
+                bestDistanceSq = distanceSq;
+                candidate = torch;
+            }
+        }
+        if (candidate == null) return 0;
+        candidate.SetTorchStyle(expectedStyle);
+        TorchesConvertedByBlessing++;
+        main.Lighting?.MarkDirty();
+        return 1;
+    }
+
     private void UpdateLunarArmorState(float dt)
     {
         bool hasVortex = Equipment.HasVortexSet;
@@ -3951,6 +4074,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_main?.WorldEvents?.ActiveInvasion != "OldOnesArmy")
             PurgeEtherianMana();
         UpdateHeldItemVisual(dt);
+        UpdateBuffVisuals(dt);
         UpdateThirdPersonWalkAnim(dt);
     }
 
@@ -4430,6 +4554,13 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             velocity.X = Mathf.MoveToward(Velocity.X, 0, speed);
             velocity.Z = Mathf.MoveToward(Velocity.Z, 0, speed);
+        }
+
+        if (Buffs.HasBuff("Featherfall") && !onFloor && !inFluid && !ufoMount && !shipMount && velocity.Y < 0f)
+        {
+            float cap = FeatherfallVelocityCap(Input.IsActionPressed("jump"));
+            if (velocity.Y < cap) velocity.Y = cap;
+            _fallStartY = GlobalPosition.Y; // slowFall resets fall start every tick (no fall damage).
         }
 
         Velocity = velocity;

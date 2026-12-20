@@ -136,6 +136,47 @@ internal static class VanillaBuffs
             Category: BuffCategory.Buff,
             DefaultDuration: 240f));
 
+        // Stealth/light/variance potion buffs (Item.cs buffType 8/10/11/12/376) and Luck (buff 257).
+        mod.AddBuff("Featherfall", new BuffData(
+            Name: "Featherfall",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 600f));
+
+        mod.AddBuff("Invisibility", new BuffData(
+            Name: "Invisibility",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 180f));
+
+        mod.AddBuff("Shine", new BuffData(
+            Name: "Shine",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 600f));
+
+        mod.AddBuff("NightOwl", new BuffData(
+            Name: "Night Owl",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 600f));
+
+        mod.AddBuff("LesserLucky", new BuffData(
+            Name: "Lucky",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 300f));
+
+        mod.AddBuff("Lucky", new BuffData(
+            Name: "Lucky",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 600f));
+
+        mod.AddBuff("GreaterLucky", new BuffData(
+            Name: "Lucky",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 900f));
+
+        mod.AddBuff("TorchGodPotion", new BuffData(
+            Name: "Torch Blessing",
+            Category: BuffCategory.Buff,
+            DefaultDuration: 480f));
+
         // Food buffs (same group, replace each other)
         mod.AddBuff("WellFed1", new BuffData(
             Name: "Well Fed",

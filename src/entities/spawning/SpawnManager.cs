@@ -32,6 +32,7 @@ public partial class SpawnManager : Node3D
 
     private bool BattleBuffActive => Player != null && Player.HasBuff("Battle");
     private bool CalmBuffActive => Player != null && Player.HasBuff("Calm");
+    private bool InvisibilityBuffActive => Player != null && Player.HasBuff("Invisibility");
 
     /// <summary>Vanilla NPC.SpawnNPC: Blood Moon 1.8x, Calm 0.6x, Battle 2x (truncated like vanilla int math).</summary>
     public int EffectiveMaxSpawns
@@ -41,15 +42,16 @@ public partial class SpawnManager : Node3D
             int max = Main?.WorldEvents?.IsBloodMoon == true
                 ? Mathf.Max(MaxSpawns, Mathf.RoundToInt(MaxSpawns * 1.8f))
                 : MaxSpawns;
+            if (InvisibilityBuffActive) max = (int)(max * 0.8f);
             if (CalmBuffActive) max = (int)(max * 0.6f);
             if (BattleBuffActive) max = (int)(max * 2f);
             return Mathf.Max(1, max);
         }
     }
 
-    /// <summary>Vanilla NPC.SpawnNPC spawnRate multiplier expressed as spawn interval: Calm 1.65x, Battle 0.5x.</summary>
+    /// <summary>Vanilla NPC.SpawnNPC spawnRate multiplier expressed as spawn interval: Invisibility 1.2x, Calm 1.65x, Battle 0.5x.</summary>
     public double EffectiveSpawnIntervalMultiplier =>
-        (CalmBuffActive ? 1.65 : 1.0) * (BattleBuffActive ? 0.5 : 1.0);
+        (InvisibilityBuffActive ? 1.2 : 1.0) * (CalmBuffActive ? 1.65 : 1.0) * (BattleBuffActive ? 0.5 : 1.0);
 
     /// <summary>Horizontal spawn range in world units.</summary>
     [Export]

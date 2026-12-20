@@ -78,9 +78,9 @@ internal static class VanillaRemainingMainRecipeItems
         mod.AddItem("DiamondMinecart", new ItemType(DisplayName: "Diamond Minecart", Category: ItemCategory.Accessory, MaxStack: 999));
         mod.AddItem("AmberMinecart", new ItemType(DisplayName: "Amber Minecart", Category: ItemCategory.Accessory, MaxStack: 999));
         mod.AddItem("BeetleMinecart", new ItemType(DisplayName: "Beetle Minecart", Category: ItemCategory.Accessory, MaxStack: 999));
-        mod.AddItem("LuckPotionLesser", new ItemType(DisplayName: "Lesser Luck Potion", Category: ItemCategory.Material, MaxStack: 999));
-        mod.AddItem("LuckPotion", new ItemType(DisplayName: "Luck Potion", Category: ItemCategory.Material, MaxStack: 999));
-        mod.AddItem("LuckPotionGreater", new ItemType(DisplayName: "Greater Luck Potion", Category: ItemCategory.Material, MaxStack: 999));
+        mod.AddItem("LuckPotionLesser", new ItemType(DisplayName: "Lesser Luck Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "LesserLucky", BuffDuration: 300f)); // ItemID 4477 buff 257, 18000 ticks = +0.1 luck
+        mod.AddItem("LuckPotion", new ItemType(DisplayName: "Luck Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "Lucky", BuffDuration: 600f)); // ItemID 4478 buff 257, 36000 ticks = +0.2 luck
+        mod.AddItem("LuckPotionGreater", new ItemType(DisplayName: "Greater Luck Potion", Category: ItemCategory.Consumable, MaxStack: 30, IsConsumable: true, BuffOnUse: "GreaterLucky", BuffDuration: 900f)); // ItemID 4479 buff 257, 54000 ticks = +0.3 luck
         mod.AddItem("SuperHeroCostume", new ItemType(DisplayName: "Superhero Costume", Category: ItemCategory.Vanity, MaxStack: 999));
         mod.AddItem("SuperHeroTights", new ItemType(DisplayName: "Superhero Tights", Category: ItemCategory.Vanity, MaxStack: 999));
         mod.AddItem("CoffinMinecart", new ItemType(DisplayName: "Coffin Minecart", Category: ItemCategory.Accessory, MaxStack: 999));

@@ -49,7 +49,8 @@ public record ItemType(
     float MeleeDamageBonus = 0f,
     int MeleeCritBonus = 0,
     float MeleeSpeedBonus = 0f,
-    float LifeRegenBonus = 0f
+    float LifeRegenBonus = 0f,
+    int HealAmount = 0
 );
 
 /// <summary>

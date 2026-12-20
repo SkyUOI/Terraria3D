@@ -26,7 +26,9 @@ public record BuffEffect(
     int CritBonus = 0,
     float MeleeSpeedBonus = 0f,
     float MinionKnockbackBonus = 0f,
-    float PickSpeedReduction = 0f
+    float PickSpeedReduction = 0f,
+    float MeleeDamageBonus = 0f,
+    int MeleeCritBonus = 0
 )
 {
     /// <summary>Whether this effect does nothing.</summary>
@@ -42,7 +44,9 @@ public record BuffEffect(
         && CritBonus == 0
         && MeleeSpeedBonus == 0f
         && MinionKnockbackBonus == 0f
-        && PickSpeedReduction == 0f;
+        && PickSpeedReduction == 0f
+        && MeleeDamageBonus == 0f
+        && MeleeCritBonus == 0;
 
     /// <summary>Combine two effects additively.</summary>
     public static BuffEffect operator +(BuffEffect a, BuffEffect b) => new(
@@ -57,7 +61,9 @@ public record BuffEffect(
         CritBonus: a.CritBonus + b.CritBonus,
         MeleeSpeedBonus: a.MeleeSpeedBonus + b.MeleeSpeedBonus,
         MinionKnockbackBonus: a.MinionKnockbackBonus + b.MinionKnockbackBonus,
-        PickSpeedReduction: a.PickSpeedReduction + b.PickSpeedReduction
+        PickSpeedReduction: a.PickSpeedReduction + b.PickSpeedReduction,
+        MeleeDamageBonus: a.MeleeDamageBonus + b.MeleeDamageBonus,
+        MeleeCritBonus: a.MeleeCritBonus + b.MeleeCritBonus
     );
 }
 

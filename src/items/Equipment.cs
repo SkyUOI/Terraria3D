@@ -135,8 +135,8 @@ public class Equipment
     public int TotalRangedCritBonus => ComputeBonus(i => i.RangedCritBonus) + _buffEffects.CritBonus;
     public float TotalMagicDamageBonus => ComputeBonus(i => i.MagicDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier;
     public int TotalMagicCritBonus => ComputeBonus(i => i.MagicCritBonus) + (HasWizardRobeSet ? 10 : 0) + _buffEffects.CritBonus;
-    public float TotalMeleeDamageBonus => ComputeBonus(i => i.MeleeDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier;
-    public int TotalMeleeCritBonus => ComputeBonus(i => i.MeleeCritBonus) + _buffEffects.CritBonus;
+    public float TotalMeleeDamageBonus => ComputeBonus(i => i.MeleeDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + _buffEffects.MeleeDamageBonus;
+    public int TotalMeleeCritBonus => ComputeBonus(i => i.MeleeCritBonus) + _buffEffects.CritBonus + _buffEffects.MeleeCritBonus;
     public float TotalMeleeSpeedBonus => ComputeBonus(i => i.MeleeSpeedBonus) + _buffEffects.MeleeSpeedBonus;
     public float TotalLifeRegenBonus => ComputeBonus(i => i.LifeRegenBonus);
 

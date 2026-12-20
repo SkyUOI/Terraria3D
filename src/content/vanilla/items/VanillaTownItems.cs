@@ -48,8 +48,10 @@ internal static class VanillaTownItems
         mod.AddItem("Ale", new ItemType(
             DisplayName: "Ale",
             Category: ItemCategory.Consumable,
-            MaxStack: 99,
-            IsConsumable: true));
+            MaxStack: 999,
+            IsConsumable: true,
+            BuffOnUse: "Tipsy",
+            BuffDuration: 120f)); // ItemID 353, SetFoodDefaults buff 25, 7200 ticks
         mod.AddItem("DD2ElderCrystalStand", new ItemType(
             DisplayName: "DD2ElderCrystalStand",
             Category: ItemCategory.Block,

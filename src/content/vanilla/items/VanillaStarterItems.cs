@@ -155,7 +155,8 @@ internal static class VanillaStarterItems
             IsConsumable: true,
             Tooltip: "Restores 50 health",
             BuffOnUse: "PotionSickness",
-            BuffDuration: 60f));
+            BuffDuration: 60f,
+            HealAmount: 50));
 
         mod.AddItem("LesserManaPotion", new ItemType(
             DisplayName: "Lesser Mana Potion",

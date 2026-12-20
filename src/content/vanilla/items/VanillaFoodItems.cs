@@ -3,10 +3,12 @@ using Terraria3D.items;
 namespace Terraria3D.content.vanilla.items;
 
 /// <summary>
-/// All missing vanilla 1.4.8.5 Well Fed food items from Item.cs SetFoodDefaults / DefaultToFood.
-/// Each entry carries the exact buff (26 Well Fed / 206 Plenty Satisfied / 207 Exquisitely Stuffed)
-/// and buffTime ticks converted to seconds (ticks / 60). Ale/Sake (Tipsy buff 25), Eggnog
-/// (healing potion 1912), ApplePieSlice (no SetFoodDefaults case) are handled elsewhere/out of scope.
+/// All missing vanilla 1.4.8.5 Well Fed food items from Item.cs SetFoodDefaults / DefaultToFood,
+/// plus the remaining Tipsy food Sake (buff 25, 14400 ticks) and Eggnog healing potion 1912
+/// (DefaultToHealingPotion 80; Item.eggnogDelay 2400 ticks = 40s Potion Sickness).
+/// Each entry carries the exact buff and buffTime ticks converted to seconds (ticks / 60).
+/// ApplePieSlice (4010) is deprecated in vanilla 1.4.8.5 with no SetFoodDefaults case and no
+/// consumable behavior/source, so it remains a registered inert placeholder.
 /// </summary>
 internal static class VanillaFoodItems
 {
@@ -90,5 +92,7 @@ internal static class VanillaFoodItems
         mod.AddItem("Pomegranate", new ItemType(DisplayName: "Pomegranate", Category: ItemCategory.Consumable, MaxStack: 999, IsConsumable: true, BuffOnUse: "WellFed1", BuffDuration: 300f)); // ItemID 5278, DefaultToFood buff 26, 18000 ticks
         mod.AddItem("BlackenedFish", new ItemType(DisplayName: "Blackened Fish", Category: ItemCategory.Consumable, MaxStack: 999, IsConsumable: true, BuffOnUse: "WellFed1", BuffDuration: 300f)); // ItemID 5537, DefaultToFood buff 26, 18000 ticks
         mod.AddItem("RockCandy", new ItemType(DisplayName: "Rock Candy", Category: ItemCategory.Consumable, MaxStack: 999, IsConsumable: true, BuffOnUse: "WellFed1", BuffDuration: 600f)); // ItemID 5645, DefaultToFood buff 26, 36000 ticks
+        mod.AddItem("Sake", new ItemType(DisplayName: "Sake", Category: ItemCategory.Consumable, MaxStack: 999, IsConsumable: true, BuffOnUse: "Tipsy", BuffDuration: 240f)); // ItemID 2266, SetFoodDefaults buff 25, 14400 ticks
+        mod.AddItem("Eggnog", new ItemType(DisplayName: "Eggnog", Category: ItemCategory.Consumable, MaxStack: 999, IsConsumable: true, BuffOnUse: "PotionSickness", BuffDuration: 40f, HealAmount: 80)); // ItemID 1912, DefaultToHealingPotion 80, eggnogDelay 2400 ticks
     }
 }

@@ -13,6 +13,7 @@ namespace Terraria3D.content.vanilla.world;
 /// DamageMultiplier is the all-damage bonus; CritBonus feeds melee/ranged/magic crits;
 /// MeleeSpeedBonus adds to MeleeSpeedMultiplier; MinionKnockbackBonus is applied to minion hits;
 /// PickSpeedReduction maps to vanilla pickSpeed -= value (clamped at 0.3).
+/// MeleeDamageBonus/MeleeCritBonus model vanilla melee-only buff 25 Tipsy (Main.debuff[25]).
 /// </summary>
 internal static class VanillaFoodBuffs
 {
@@ -63,5 +64,18 @@ internal static class VanillaFoodBuffs
                 MinionKnockbackBonus: 1.0f,
                 PickSpeedReduction: 0.15f),
             Group: "WellFed"));
+
+        // Buff 25 Tipsy (vanilla Player.cs buffType 25): defense -4, melee crit +2,
+        // melee damage +10%, melee speed +10%; Main.debuff[25] marks it as a debuff.
+        // Default 120s matches Ale (7200 ticks); Sake explicitly uses 14400 ticks = 240s.
+        mod.AddBuff("Tipsy", new BuffData(
+            Name: "Tipsy",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 120f,
+            Effects: new BuffEffect(
+                DefenseBonus: -4,
+                MeleeDamageBonus: 0.10f,
+                MeleeCritBonus: 2,
+                MeleeSpeedBonus: 0.10f)));
     }
 }

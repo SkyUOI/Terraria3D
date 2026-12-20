@@ -63,6 +63,7 @@ public partial class MainGameUi
         ["Poisoned"] = (20, "Poisoned"),
         ["PotionSickness"] = (21, "PotionSickness"),
         ["OnFire"] = (24, "OnFire"),
+        ["Tipsy"] = (25, "Tipsy"),
         ["WellFed1"] = (26, "WellFed"),
         ["WellFed2"] = (206, "WellFed2"),
         ["WellFed3"] = (207, "WellFed3"),

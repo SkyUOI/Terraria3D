@@ -712,11 +712,16 @@ public partial class Player : CharacterBody3D, IDamageable
                 Enable = true;
                 return;
             }
-            if (selected.ItemId == "LesserHealingPotion")
+            if (type.HealAmount > 0)
             {
-                if (Health < EffectiveMaxHealth)
+                // Vanilla ItemCheck + ApplyPotionDelay: healing consumables are blocked while
+                // their Potion Sickness buff (21) is active and consume immediately when used.
+                bool potionSicknessActive = !string.IsNullOrEmpty(type.BuffOnUse) && Buffs.HasBuff(type.BuffOnUse);
+                if (!potionSicknessActive)
                 {
-                    Health = Math.Min(EffectiveMaxHealth, Health + 50);
+                    Health = Math.Min(EffectiveMaxHealth, Health + type.HealAmount);
+                    if (!string.IsNullOrEmpty(type.BuffOnUse))
+                        Buffs.ApplyBuff(type.BuffOnUse, type.BuffDuration);
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 }
                 return;
@@ -2883,9 +2888,10 @@ public partial class Player : CharacterBody3D, IDamageable
     /// <summary>Vanilla Terraria H-key Quick Heal: consumes a healing potion from inventory.</summary>
     public bool QuickHeal()
     {
-        if (Health >= EffectiveMaxHealth) return false;
+        if (Health >= EffectiveMaxHealth || Buffs.HasBuff("PotionSickness")) return false;
         if (!Inventory.ConsumeItem("LesserHealingPotion", 1)) return false;
         Health = Math.Min(EffectiveMaxHealth, Health + 50);
+        Buffs.ApplyBuff("PotionSickness", 60f);
         return true;
     }
 
@@ -2980,9 +2986,9 @@ public partial class Player : CharacterBody3D, IDamageable
     public int EffectiveMaxMana =>
         ManaMax + Equipment.TotalManaBonus + Buffs.GetCombinedEffects().MaxManaBonus;
 
-    /// <summary>Effective defense (base + equipment + buffs).</summary>
+    /// <summary>Effective defense (base + equipment + buffs). Vanilla clamps statDefense at 0.</summary>
     public int EffectiveDefense =>
-        Equipment.TotalDefense + Buffs.GetCombinedEffects().DefenseBonus + (ShieldRaised ? 20 : 0);
+        Math.Max(0, Equipment.TotalDefense + Buffs.GetCombinedEffects().DefenseBonus + (ShieldRaised ? 20 : 0));
 
     /// <summary>Effective movement speed (base × (1 + equipment% + buffs%)).</summary>
     public float EffectiveSpeed =>
@@ -3003,9 +3009,16 @@ public partial class Player : CharacterBody3D, IDamageable
     public int NebulaDamageLevel => BuffLevel("NebulaDamage");
     public float NebulaDamageBonus => 0.15f * NebulaDamageLevel;
     public int NebulaLifeRegenBonus => 6 * NebulaLifeLevel;
+    /// <summary>Vanilla Tipsy buff 25 special case: HeldItem.type == 3821 (Ale Tosser).</summary>
+    public bool TipsyAleTosserBonus =>
+        Buffs.HasBuff("Tipsy") &&
+        Inventory.SelectedItem is ItemStack { IsEmpty: false } held &&
+        held.ItemId == "AleThrowingGlove";
     public float RangedDamageMultiplier =>
-        1f + Equipment.TotalRangedDamageBonus + VortexStealthDamageBonus + NebulaDamageBonus;
-    public int RangedCritChance => Equipment.TotalRangedCritBonus + VortexStealthCritBonus;
+        1f + Equipment.TotalRangedDamageBonus + VortexStealthDamageBonus + NebulaDamageBonus +
+        (TipsyAleTosserBonus ? 0.10f : 0f);
+    public int RangedCritChance =>
+        Equipment.TotalRangedCritBonus + VortexStealthCritBonus + (TipsyAleTosserBonus ? 5 : 0);
     public float MagicDamageMultiplier => 1f + Equipment.TotalMagicDamageBonus + NebulaDamageBonus;
     public int MagicCritChance => Equipment.TotalMagicCritBonus;
     public float SummonDamageMultiplier => 1f + Equipment.TotalSummonDamageBonus + NebulaDamageBonus;

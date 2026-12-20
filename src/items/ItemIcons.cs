@@ -11,6 +11,7 @@ public static class ItemIcons
 {
     private static readonly Dictionary<string, string> FoodIcons = new()
     {
+        ["Ale"] = "Item_353",
         ["Apple"] = "Item_4009",
         ["AppleJuice"] = "Item_4614",
         ["ApplePie"] = "Item_4011",
@@ -38,6 +39,7 @@ public static class ItemIcons
         ["CookedShrimp"] = "Item_2426",
         ["CreamSoda"] = "Item_4018",
         ["Dragonfruit"] = "Item_4288",
+        ["Eggnog"] = "Item_1912",
         ["Elderberry"] = "Item_4289",
         ["Escargot"] = "Item_4019",
         ["FriedEgg"] = "Item_4020",
@@ -80,6 +82,7 @@ public static class ItemIcons
         ["RoastedBird"] = "Item_4031",
         ["RoastedDuck"] = "Item_4032",
         ["RockCandy"] = "Item_5645",
+        ["Sake"] = "Item_2266",
         ["Sashimi"] = "Item_2427",
         ["SauteedFrogLegs"] = "Item_4033",
         ["SeafoodDinner"] = "Item_4034",

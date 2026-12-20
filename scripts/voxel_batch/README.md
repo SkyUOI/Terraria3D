@@ -291,3 +291,7 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 ## 第四十六批天塔柱、祭坛复制体、奖杯与地标装饰（29 款）
 
 运行 `python scripts/voxel_batch/monuments_pylons.py` 生成 12 款天界与环境天塔柱、6 款祭坛与复制体、3 款高尔夫奖杯、6 款水晶与熔岩盆栽以及 2 款野餐桌，输出到 `.godot/monuments-pylons-study/`（保留原有 `src/pylons/` 传送晶塔与 `PlacedStation` 困难模式工作站不覆盖）。运行 `python scripts/voxel_batch/monuments_pylons.py install` 安装到 `src/furniture/placed/`，接入对应占地与存档。
+
+## 第四十七批经典家居、灯具、烟花与派对装置（30 款，预览待验收）
+
+运行 `python scripts/voxel_batch/classic_props.py` 生成猪猪存钱罐、保险箱、王座、礼物盒、陶盆、木牌、路灯、南瓜灯、中式灯笼、骷髅灯笼、迪斯科球、铂金烛台/蜡烛、水蜡烛、红蓝绿彩灯、雪球发射器、泡泡机、四色烟花火箭、修复生命水晶、向日葵、进/出水泵与三色系绳气球共 30 款经典摆件，输出到 `.godot/classic-props-study/`。暂保留在预览阶段待目检验收。

@@ -381,7 +381,7 @@ public static class TownNpcSystem
     };
 
     public static bool HasShop(string typeId) => typeId is
-        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Clothier" or "Wizard" or "Mechanic" or "Steampunker" or "BestiaryGirl" or "Golfer" or "Cyborg" or "PartyGirl" or "WitchDoctor" or "Pirate" or "Stylist" or "Truffle" or "Painter" or "Princess" or "SantaClaus" or "SkeletonMerchant" or "TravellingMerchant" or "Tavernkeep";
+        "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Clothier" or "Wizard" or "GoblinTinkerer" or "Mechanic" or "Steampunker" or "BestiaryGirl" or "Golfer" or "Cyborg" or "PartyGirl" or "WitchDoctor" or "Pirate" or "Stylist" or "Truffle" or "Painter" or "Princess" or "SantaClaus" or "SkeletonMerchant" or "TravellingMerchant" or "Tavernkeep";
 
     public static IReadOnlyList<string> GetStock(string typeId, Main? main = null) => typeId switch
     {
@@ -392,6 +392,7 @@ public static class TownNpcSystem
         "DyeTrader" => BuildDyeTraderStock(main),
         "Clothier" => BuildClothierStock(main),
         "Wizard" => BuildWizardStock(main),
+        "GoblinTinkerer" => BuildGoblinTinkererStock(main),
         "Mechanic" => BuildMechanicStock(main),
         "Steampunker" => BuildSteampunkerStock(main),
         "BestiaryGirl" => BuildBestiaryGirlStock(main),
@@ -714,6 +715,25 @@ public static class TownNpcSystem
         if (HasPlayerItem(main, "WetBomb")) Add("WetBomb");
         if (HasPlayerItem(main, "LavaBomb")) Add("LavaBomb");
         if (HasPlayerItem(main, "HoneyBomb")) Add("HoneyBomb");
+        return stock;
+    }
+
+    /// <summary>
+    /// Vanilla Chest.SetupShop case 6: Goblin Tinkerer. The 1.4.8.5 stock order is
+    /// Rocket Boots, Ruler, Tinkerer's Workshop, Grappling Hook, Toolbelt, Spiky Ball
+    /// and Rubblemaker (Small).
+    /// </summary>
+    public static List<string> BuildGoblinTinkererStock(Main? main)
+    {
+        var stock = new List<string>();
+        void Add(string id) => stock.Add(id);
+        Add("RocketBoots");
+        Add("Ruler");
+        Add("TinkerersWorkshop");
+        Add("GrapplingHook");
+        Add("Toolbelt");
+        Add("SpikyBall");
+        Add("RubblemakerSmall");
         return stock;
     }
 

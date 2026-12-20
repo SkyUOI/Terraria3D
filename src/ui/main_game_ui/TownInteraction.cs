@@ -153,6 +153,7 @@ public partial class MainGameUi
                 break;
             }
             case "GoblinTinkerer":
+                DialogAction("Shop", Ui(28), OpenShop);
                 DialogAction("Reforge", Ui(19), OpenReforgePanel);
                 Say(Tr("Main.Terraria3D.Goblin.ReforgeIntro"));
                 break;

@@ -1472,7 +1472,7 @@ public partial class MainGameUi
             _emoteBubble.Position = (anchor + new Vector2(25, -56)).Round();
             _expression.Texture = _expressions[_emoteIndex + (int)(_emoteTime * 6) % 2];
         }
-        _ruler.Visible = _showDistance && !BlocksWorldInput;
+        _ruler.Visible = (_showDistance || (Player != null && Player.RulerLineActive)) && !BlocksWorldInput;
         if (!_ruler.Visible) return;
         var target = Player.TargetDisplacement();
         _ruler.Visible = target.HasValue;

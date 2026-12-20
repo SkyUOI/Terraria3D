@@ -259,9 +259,11 @@ public partial class MainGameUi
         return string.Join("\n", text);
     }
 
-    private static string ExpandItemTooltipReferences(string text)
+    private string ExpandItemTooltipReferences(string text)
     {
-        if (string.IsNullOrEmpty(text) || !text.Contains("{$")) return text;
+        if (string.IsNullOrEmpty(text)) return text;
+        text = text.Replace("{InputTrigger_ToggleOrOpen}", Tr("Main.Controls.RightClick"));
+        if (!text.Contains("{$")) return text;
         int start = text.IndexOf("{$", StringComparison.Ordinal);
         while (start >= 0)
         {

@@ -179,7 +179,11 @@ public partial class Player : CharacterBody3D, IDamageable
     public int InfernoDamageTicks { get; private set; }
     public float InfernoRadius => 200f * 0.03125f;
     public bool BuilderActive => Buffs.HasBuff("Builder");
-    public float PlacementRangeBonusBlocks => Buffs.HasBuff("Builder") ? 1f : 0f;
+    public float PlacementRangeBonusBlocks =>
+        (Buffs.HasBuff("Builder") ? 1f : 0f) +
+        (Equipment.HasAccessory("Toolbelt") ? 1f : 0f) +
+        (Equipment.HasAccessory("Toolbox") ? 1f : 0f);
+    public float ToolRangeBonusBlocks => Equipment.HasAccessory("Toolbox") ? 1f : 0f;
     public float TilePlacementSpeedMultiplier => Buffs.HasBuff("Builder") ? 1.25f : 1f;
     public float PlacementCooldownSeconds => 0.12f / TilePlacementSpeedMultiplier;
     public bool HasWeaponImbueBuff =>
@@ -322,6 +326,29 @@ public partial class Player : CharacterBody3D, IDamageable
         if (selected.ItemId == "Bottle")
         {
             if (TryFillBottleWithHoney()) return;
+        }
+        // Recall/travel items are registered as materials/accessories in this project,
+        // so handle them before category-specific weapon/block/consumable branches.
+        if (selected.ItemId == "CellPhone")
+        {
+            UseCellPhoneTeleport();
+            return;
+        }
+        if (selected.ItemId is "Shellphone" or "ShellphoneSpawn" or "ShellphoneOcean" or
+            "ShellphoneHell" or "ShellphoneDummy")
+        {
+            UseShellphoneTeleport(selected.ItemId);
+            return;
+        }
+        if (selected.ItemId == "MagicConch")
+        {
+            UseMagicConch();
+            return;
+        }
+        if (selected.ItemId == "DemonConch")
+        {
+            UseDemonConch();
+            return;
         }
         float prefixMult = ItemPrefix.Get(selected.PrefixId)?.DamageMult ?? 1f;
         float prefixSpeed = ItemPrefix.Get(selected.PrefixId)?.SpeedBonus ?? 0f;
@@ -1086,8 +1113,9 @@ public partial class Player : CharacterBody3D, IDamageable
         if (!isAxe && !string.IsNullOrEmpty(toolId) && MiningSystem.GetHammerPower(toolId) > 0 &&
             TryHammerTargetedAltar(toolId))
             return true;
-        // Vanilla Laser Drill tileBoost 11 extends the reach of the 3D mining ray.
-        float reach = toolId == "LaserDrill" ? 47f : 36f;
+        // Vanilla Laser Drill tileBoost 11 extends the reach of the 3D mining ray;
+        // Toolbox adds +1 block to tool range (Chest.SetupShop / ApplyEquipFunctional 1923).
+        float reach = toolId == "LaserDrill" ? 47f : 36f + ToolRangeBonusBlocks;
         using var hit = RaycastTerrain(reach);
         // Pinned Voxel Tools raycast_generic_world multiplies local distance
         // by the squared scale. Undo the extra factor for a world-space segment.
@@ -2892,6 +2920,9 @@ public partial class Player : CharacterBody3D, IDamageable
     /// <summary>Right-click alternate weapon actions (currently Tome of Infinite Wisdom's 704 tornado).</summary>
     public bool UseAlternateItem()
     {
+        if (Inventory.SelectedItem?.ItemId is "Shellphone" or "ShellphoneSpawn" or "ShellphoneOcean" or
+            "ShellphoneHell" or "ShellphoneDummy")
+            return TryCycleShellphoneSelected();
         if (Inventory.SelectedItem?.ItemId != "BookStaff" || _main == null || _camera3D == null) return false;
         if (_useCooldown <= 0f)
             TryFireTomeTornado();

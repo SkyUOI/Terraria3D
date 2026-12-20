@@ -588,6 +588,7 @@ public partial class MainGameUi : Control
             UpdateHover();
             UpdateStatusHud((float)delta);
             UpdateInfoHud((float)delta);
+            UpdateMechanicalHud((float)delta);
 
             int hash = ComputeHudHash();
             if (hash != _lastStateHash || PlayerInventoryOpen != _lastOpenState)

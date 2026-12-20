@@ -37,8 +37,48 @@ public partial class WiringSystem : Node3D
     private readonly HashSet<Vector3I> _wires = new();
     private readonly Dictionary<Vector3I, WiredDevice> _devices = new();
     private readonly List<MeshInstance3D> _wireVisuals = new();
+    private bool _wireVisionInitialized;
 
     public Main? MainScene { get; set; }
+    public bool WireVisionEnhanced { get; private set; }
+    public float WireVisualScale => WireVisionEnhanced ? 1.45f : 1f;
+
+    /// <summary>
+    /// Mechanical Lens (item 3619) / Wire Kite (3611) improved wire vision
+    /// (vanilla Player.InfoAccMechShowWires): wires remain visible but gain
+    /// brighter emission and a larger 3D readout when the accessory is carried.
+    /// </summary>
+    public void RefreshWireVision(Player? player)
+    {
+        bool enhanced = player != null && player.InfoAccMechShowWires;
+        if (_wireVisionInitialized && enhanced == WireVisionEnhanced) return;
+        _wireVisionInitialized = true;
+        WireVisionEnhanced = enhanced;
+        foreach (var visual in _wireVisuals)
+        {
+            if (!GodotObject.IsInstanceValid(visual)) continue;
+            if (visual.MaterialOverride is StandardMaterial3D material)
+                ApplyWireLook(material);
+            visual.Scale = Vector3.One * WireVisualScale;
+        }
+    }
+
+    private void ApplyWireLook(StandardMaterial3D material)
+    {
+        material.EmissionEnabled = true;
+        if (WireVisionEnhanced)
+        {
+            material.AlbedoColor = new Color(1f, 0.25f, 0.18f, 0.95f);
+            material.Emission = new Color(1f, 0.42f, 0.22f);
+            material.EmissionEnergyMultiplier = 2.4f;
+        }
+        else
+        {
+            material.AlbedoColor = new Color(1f, 0.14f, 0.14f, 0.6f);
+            material.Emission = new Color(1f, 0.12f, 0.12f);
+            material.EmissionEnergyMultiplier = 1.0f;
+        }
+    }
     private readonly StatueMechanisms _statues = new();
     public override void _PhysicsProcess(double delta) => _statues.Advance(delta);
     public int TriggeredCount { get; private set; }
@@ -67,17 +107,17 @@ public partial class WiringSystem : Node3D
         if (!_wires.Add(pos)) return false;
         if (MainScene?.Terrain != null)
         {
+            var wireMaterial = new StandardMaterial3D
+            {
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            };
+            ApplyWireLook(wireMaterial);
             var m = new MeshInstance3D
             {
                 Position = MainScene.Terrain.ToGlobal((Vector3)pos + Vector3.One * 0.5f),
                 Mesh = new BoxMesh { Size = Vector3.One * 0.14f },
-                MaterialOverride = new StandardMaterial3D
-                {
-                    AlbedoColor = new Color(1f, 0.14f, 0.14f, 0.8f),
-                    EmissionEnabled = true,
-                    Emission = new Color(1f, 0.12f, 0.12f),
-                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                },
+                MaterialOverride = wireMaterial,
+                Scale = Vector3.One * WireVisualScale,
             };
             AddChild(m);
             _wireVisuals.Add(m);

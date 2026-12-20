@@ -151,6 +151,7 @@ public sealed class TerrariaMod : Mod
 
         // Gameplay data
         VanillaBuffs.Register(this);
+        VanillaFoodBuffs.Apply(this);
         VanillaAchievements.Register(this);
         VanillaBlocks.Register(this);
         VanillaLootTables.Register(this);

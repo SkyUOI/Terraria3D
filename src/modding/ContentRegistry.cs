@@ -100,6 +100,17 @@ public class ContentRegistry
         }
     }
 
+    /// <summary>Replace an already-registered buff before content is frozen.</summary>
+    public void ReplaceBuff(string id, BuffData data)
+    {
+        lock (LockObj)
+        {
+            if (!BuffsMutable.ContainsKey(id))
+                throw new InvalidOperationException($"Buff '{id}' is not registered.");
+            BuffsMutable[id] = data;
+        }
+    }
+
     public void RegisterAchievement(string id, AchievementData data)
     {
         lock (LockObj)

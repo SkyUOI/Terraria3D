@@ -109,7 +109,14 @@ internal static class VanillaFishingLootItems
         mod.AddItem("LavaAbsorbantSponge", new ItemType(DisplayName: "Lava Absorbant Sponge", Category: ItemCategory.Material, MaxStack: 1));
         mod.AddItem("DreadoftheRedSea", new ItemType(DisplayName: "Dread of the Red Sea", Category: ItemCategory.Block, MaxStack: 99));
         mod.AddItem("LadyOfTheLake", new ItemType(DisplayName: "Lady Of The Lake", Category: ItemCategory.Block, MaxStack: 99));
-        mod.AddItem("JojaCola", new ItemType(DisplayName: "Joja Cola", Category: ItemCategory.Material, MaxStack: 999));
+        // Vanilla Item 5275 SetFoodDefaults: DefaultToFood(22, 22, buff 26 Well Fed, 7200 ticks = 120 s).
+        mod.AddItem("JojaCola", new ItemType(
+            DisplayName: "Joja Cola",
+            Category: ItemCategory.Consumable,
+            MaxStack: 999,
+            IsConsumable: true,
+            BuffOnUse: "WellFed1",
+            BuffDuration: 120f));
         mod.AddItem("DeadCellsBarnacleSummonItem", new ItemType(DisplayName: "Barnacle Staff", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 33));
         mod.AddItem("PaintingItsScragglinTime", new ItemType(DisplayName: "It's Scragglin' Time", Category: ItemCategory.Block, MaxStack: 99));
     }

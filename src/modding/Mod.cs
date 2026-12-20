@@ -86,6 +86,9 @@ public abstract class Mod : IDisposable
     /// <summary>Register a new buff type.</summary>
     protected internal void AddBuff(string id, BuffData data) => Registry.RegisterBuff(id, data);
 
+    /// <summary>Replace an already-registered buff definition before content freezes.</summary>
+    protected internal void ReplaceBuff(string id, BuffData data) => Registry.ReplaceBuff(id, data);
+
     /// <summary>Register a new achievement.</summary>
     protected internal void AddAchievement(string id, AchievementData data) =>
         Registry.RegisterAchievement(id, data);

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Terraria3D;
+using Terraria3D.entities.npcs;
 using Terraria3D.ui;
 using Terraria3D.ui.start_game;
 
@@ -48,6 +49,7 @@ public partial class PlayerChoose : Control
     private Control _customContentHost = null!;
     private int _activeCategoryTab;
     private int _hairStyle = 1;
+    private readonly List<(int TextureId, Button Button)> _hairButtons = [];
     private Color _hairColor = PlayerAppearance.DefaultHair;
     private Color _eyeColor = PlayerAppearance.DefaultEyePupil;
     private Color _skinColor = PlayerAppearance.DefaultSkin;
@@ -568,6 +570,9 @@ public partial class PlayerChoose : Control
         if (_hiddenDeleteBtn != null) _hiddenDeleteBtn.Disabled = empty;
     }
 
+    public int SelectedHairStyleForTest => _hairStyle;
+    public int HairButtonCountForTest => _hairButtons.Count;
+
     private CharacterStyle BuildCurrentStyle() => new(
         HairStyle: _hairStyle,
         HairColor: _hairColor,
@@ -598,6 +603,7 @@ public partial class PlayerChoose : Control
 
         foreach (var ch in _customContentHost.GetChildren())
             ch.QueueFree();
+        _hairButtons.Clear();
 
         if (_activeCategoryTab == 1)
         {
@@ -638,24 +644,65 @@ public partial class PlayerChoose : Control
         else if (_activeCategoryTab == 2)
         {
             _customTitleLabel.Text = string.Format(Tr("Main.Terraria3D.PlayerCreate.HairTitle"), _hairStyle);
-            var grid = new GridContainer { Columns = 8 };
-            grid.AddThemeConstantOverride("h_separation", 5);
-            grid.AddThemeConstantOverride("v_separation", 5);
-            for (int h = 1; h <= 16; h++)
+            // Vanilla UICharacterCreation: 10-column scrolling list of the 213 base hairstyles.
+            var scroll = new ScrollContainer
             {
-                int hid = h;
-                var btn = TerrariaUiKit.CreateOptionButton($"Hair_{hid}", hid.ToString(), null);
-                btn.CustomMinimumSize = new Vector2(48, 36);
-                TerrariaUiKit.SetOptionSelected(btn, hid == _hairStyle);
+                Name = "HairStyleScroll",
+                HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+                VerticalScrollMode = ScrollContainer.ScrollMode.Auto,
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                SizeFlagsVertical = SizeFlags.ExpandFill,
+                CustomMinimumSize = new Vector2(0, 140),
+            };
+            var grid = new GridContainer
+            {
+                Name = "HairStyleGrid",
+                Columns = 10,
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            };
+            grid.AddThemeConstantOverride("h_separation", 2);
+            grid.AddThemeConstantOverride("v_separation", 2);
+            scroll.AddChild(grid);
+            var style = BuildCurrentStyle();
+            foreach (int vanillaHairId in StylistHairCatalog.BuildAvailableHairstyles(
+                         null, atStylist: false, atCharacterCreation: true))
+            {
+                int textureId = vanillaHairId + 1;
+                var btn = TerrariaUiKit.CreateOptionButton($"Hair_{textureId}", "", null);
+                btn.CustomMinimumSize = new Vector2(44, 44);
+                btn.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+                btn.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+                btn.SetMeta("hair_texture_id", textureId);
+                TerrariaUiKit.SetOptionSelected(btn, textureId == _hairStyle);
+                var composite = PlayerAppearance.BuildCompositeFrame0(null, null, null,
+                    style with { HairStyle = textureId });
+                if (composite != null)
+                {
+                    var head = composite.GetRegion(new Rect2I(0, 0, 40, 44));
+                    btn.AddChild(new TextureRect
+                    {
+                        Name = "Preview",
+                        Position = new Vector2(2, 0),
+                        Size = new Vector2(40, 44),
+                        Texture = ImageTexture.CreateFromImage(head),
+                        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                        StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                        TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+                        MouseFilter = MouseFilterEnum.Ignore,
+                    });
+                }
                 btn.Pressed += () =>
                 {
-                    _hairStyle = hid;
+                    _hairStyle = textureId;
                     RefreshStandingPreview();
-                    SelectCategoryTab(2);
+                    _customTitleLabel.Text = string.Format(Tr("Main.Terraria3D.PlayerCreate.HairTitle"), _hairStyle);
+                    foreach (var (id, button) in _hairButtons)
+                        TerrariaUiKit.SetOptionSelected(button, id == _hairStyle);
                 };
                 grid.AddChild(btn);
+                _hairButtons.Add((textureId, btn));
             }
-            _customContentHost.AddChild(grid);
+            _customContentHost.AddChild(scroll);
         }
         else
         {

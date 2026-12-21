@@ -894,6 +894,18 @@ public partial class SpawnManager : Node3D
         LastSpawnWasFriendlyCritter = false;
         LastAttemptSpawnTypeId = string.Empty;
 
+        // Vanilla NPC.SpawnAnNPC dungeon branch: while Skeletron is undefeated, every
+        // Dungeon spawn attempt is replaced by NPC 68 Dungeon Guardian (spawnRate = 10).
+        if (biome == "Dungeon" && Main?.IsBossDefeated("Skeletron") != true && !eclipseSpawn && !bloodMoonSpawn &&
+            Main?.Network?.IsClient != true)
+        {
+            if (TrySpawnDungeonGuardianForDungeon(tool))
+            {
+                LastAttemptSpawnTypeId = "DungeonGuardian";
+                return;
+            }
+        }
+
         // Vanilla NPC.SpawnAnNPC surface branch: in a graveyard, friendly Maggot/Rat
         // critters replace hostile spawns via the 1/10 surface roll and the town-NPC
         // spawnFriendly branch (1/9, 1/6, 1/3 for 1, 2, 3+ nearby town NPCs).
@@ -936,6 +948,22 @@ public partial class SpawnManager : Node3D
             LastAttemptSpawnTypeId = typeId;
             break;
         }
+    }
+
+    private bool TrySpawnDungeonGuardianForDungeon(VoxelTool tool)
+    {
+        if (Target == null || !CanSpawnType("DungeonGuardian")) return false;
+        for (int attempt = 0; attempt < MaxSpawnAttempts; attempt++)
+        {
+            float angle = (float)GD.RandRange(0, Mathf.Tau);
+            float distance = (float)GD.RandRange(SafeZoneRadius, SpawnHorizontalRange);
+            var center = Target.GlobalPosition + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * distance;
+            var hit = tool.Raycast(center + Vector3.Up * SpawnVerticalRange, Vector3.Down, 2 * SpawnVerticalRange);
+            if (hit == null) continue;
+            var pos = Terrain.ToGlobal((Vector3)hit.Position + new Vector3(0.5f, 1, 0.5f));
+            return SpawnBossAt("DungeonGuardian", pos + Vector3.Up * 1.5f) != null;
+        }
+        return false;
     }
 
     private string? PickGraveyardFriendlyCritter()
@@ -1596,6 +1624,7 @@ public partial class SpawnManager : Node3D
             "MoonLord" => new Vector3(0f, 3.6f, -13f),
             "WallOfFlesh" => new Vector3(0f, 4.2f, -12f),
             "BrainOfCthulhu" => new Vector3(0f, 5f, -12f),
+            "DungeonGuardian" => new Vector3(0f, 5f, -12f),
             "QueenBee" => new Vector3(0f, 5f, -12f),
             "Retinazer" => new Vector3(4.5f, 5f, -11f),
             "Spazmatism" => new Vector3(-4.5f, 4.2f, -11f),

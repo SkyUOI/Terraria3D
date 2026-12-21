@@ -436,6 +436,7 @@ public partial class MinimapWidget : Control
                     Boss { TypeId: "WallOfFlesh" } => "NPC_Head_Boss_22",
                     Boss { TypeId: "KingSlime" } => "NPC_Head_Boss_7",
                     Boss { TypeId: "Skeletron" } => "NPC_Head_Boss_19",
+                    Boss { TypeId: "DungeonGuardian" } => "NPC_Head_Boss_19",
                     Boss { TypeId: "BrainOfCthulhu" } => "NPC_Head_Boss_23",
                     Boss { TypeId: "QueenBee" } => "NPC_Head_Boss_14",
                     Boss { TypeId: "Retinazer" } => "NPC_Head_Boss_15",

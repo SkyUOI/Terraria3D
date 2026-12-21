@@ -85,8 +85,8 @@ internal static class VanillaBossEntities
         mod.AddEntity("EaterOfWorlds", new EntityType(
             DisplayName: "Eater of Worlds",
             Category: EntityCategory.Boss,
-            BaseHealth: 1800,
-            Defense: 4,
+            BaseHealth: 10050,
+            Defense: 2,
             MoveSpeed: 6.5f,
             KnockbackResistance: 1.0f,
             IsFlying: true,
@@ -307,5 +307,20 @@ internal static class VanillaBossEntities
             MinSpawnDepth: 0,
             MaxSpawnDepth: 400,
             MaxSpawnCount: 99));
+        // Vanilla NPC 68: lethal pre-Skeletron Dungeon sentry (9999 HP / defense / damage).
+        mod.AddEntity("DungeonGuardian", new EntityType(
+            DisplayName: "Dungeon Guardian",
+            Category: EntityCategory.Boss,
+            BaseHealth: 9999,
+            Defense: 9999,
+            MoveSpeed: 15.0f,
+            KnockbackResistance: 1.0f,
+            IsFlying: true,
+            ContactDamage: 9999,
+            AggroRange: 180.0f,
+            SpawnBiomes: ["Dungeon"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 400,
+            MaxSpawnCount: 4));
     }
 }

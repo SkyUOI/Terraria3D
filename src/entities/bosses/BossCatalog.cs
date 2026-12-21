@@ -37,7 +37,7 @@ public static class BossCatalog
     {
         // Existing bosses: vanilla Classic SetDefaults stats + Expert/Master tweaks.
         ["EyeOfCthulhu"] = new BossDefinition(
-            "EyeOfCthulhu", "NPC_4", 1, 0.04f, 2.4f, true,
+            "EyeOfCthulhu", "NPC_4", 6, 0.04f, 2.4f, true,
             BaseHealth: 2800, Defense: 12, ContactDamage: 15, MoveSpeed: 5.5f,
             ExpertLifeTweak: 0.65f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 1.0f,
             BossHeadIndex: 0,
@@ -49,7 +49,7 @@ public static class BossCatalog
             BagItem: "EyeOfCthulhuBossBag", RelicItem: "EyeofCthulhuMasterTrophy", PetItem: "EyeOfCthulhuPetItem"),
 
         ["KingSlime"] = new BossDefinition(
-            "KingSlime", "NPC_50", 1, 0.04f, 2.4f, false,
+            "KingSlime", "NPC_50", 6, 0.04f, 2.4f, false,
             BaseHealth: 2000, Defense: 10, ContactDamage: 40, MoveSpeed: 4.0f,
             ExpertLifeTweak: 0.7f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 0.8f,
             BossHeadIndex: 7,
@@ -60,9 +60,12 @@ public static class BossCatalog
             ],
             BagItem: "KingSlimeBossBag", RelicItem: "KingSlimeMasterTrophy", PetItem: "KingSlimePetItem"),
 
+        // Vanilla Eater of Worlds: 65 body segments + head + tail in Classic (67 total,
+        // 67 * 150 = 10,050 total HP); Expert/Master spawn 70 body segments (72 total).
+        // Main entity tracks the head (150 HP / 2 defense / 22 contact).
         ["EaterOfWorlds"] = new BossDefinition(
             "EaterOfWorlds", "NPC_13", 1, 0.044f, 1.4f, true,
-            BaseHealth: 1800, Defense: 4, ContactDamage: 22, MoveSpeed: 6.5f,
+            BaseHealth: 10050, Defense: 2, ContactDamage: 22, MoveSpeed: 6.5f,
             ExpertLifeTweak: 0.7f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 1.1f,
             BossHeadIndex: 2,
             Phases:
@@ -72,7 +75,7 @@ public static class BossCatalog
             BagItem: "EaterOfWorldsBossBag", RelicItem: "EaterofWorldsMasterTrophy", PetItem: "EaterOfWorldsPetItem"),
 
         ["Skeletron"] = new BossDefinition(
-            "Skeletron", "NPC_35", 1, 0.04f, 2.2f, true,
+            "Skeletron", "NPC_35", 2, 0.04f, 2.2f, true,
             BaseHealth: 4400, Defense: 10, ContactDamage: 32, MoveSpeed: 6.2f,
             ExpertLifeTweak: 1.0f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 1.1f,
             BossHeadIndex: 19,
@@ -84,7 +87,7 @@ public static class BossCatalog
             BagItem: "SkeletronBossBag", RelicItem: "SkeletronMasterTrophy", PetItem: "SkeletronPetItem"),
 
         ["WallOfFlesh"] = new BossDefinition(
-            "WallOfFlesh", "NPC_113", 1, 0.04f, 2.2f, true,
+            "WallOfFlesh", "NPC_113", 2, 0.04f, 2.2f, true,
             BaseHealth: 8000, Defense: 12, ContactDamage: 50, MoveSpeed: 4.5f,
             ExpertLifeTweak: 0.7f, MasterLifeTweak: 0.85f, ExpertDamageTweak: 1.5f,
             BossHeadIndex: 22,
@@ -130,6 +133,22 @@ public static class BossCatalog
                 new BossPhase("Phase 2 - Enraged Swarm", 0.5f, 1.35f, 1),
             ],
             BagItem: "QueenBeeBossBag", RelicItem: "QueenBeeMasterTrophy", PetItem: "QueenBeePetItem"),
+
+        // Dungeon Guardian (NPC 68): vanilla SetDefaults has 9999 HP / 9999 defense /
+        // 9999 contact damage, no SetDefaults difficulty tweaks (life and damage still
+        // follow the universal Expert x2 / Master x3 enemy multipliers; AI state 2 pins
+        // contact damage at 9999 as a one-hit kill). No treasure bag/relic/pet; drops
+        // Bone Key (Item 1169) unconditionally via ItemDropDatabase.RegisterToNPC(68).
+        ["DungeonGuardian"] = new BossDefinition(
+            "DungeonGuardian", "NPC_68", 1, 0.04f, 2.6f, true,
+            BaseHealth: 9999, Defense: 9999, ContactDamage: 9999, MoveSpeed: 15.0f,
+            ExpertLifeTweak: 1.0f, MasterLifeTweak: 1.0f, ExpertDamageTweak: 1.0f,
+            BossHeadIndex: 19,
+            Phases:
+            [
+                new BossPhase("Dungeon Guardian", 1.0f, 1.0f, 1),
+            ],
+            BagItem: "", RelicItem: "", PetItem: ""),
 
         ["Retinazer"] = new BossDefinition(
             "Retinazer", "NPC_125", 6, 0.030f, 1.9f, true,

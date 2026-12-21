@@ -197,6 +197,8 @@ public partial class Boss : Entity
         get
         {
             if (Health == null) return 1;
+            if (TypeId == "BrainOfCthulhu")
+                return Health.MaxHealth + CreeperSpawnCount * BrainCreeperMaxHealthForDisplay();
             if (TypeId != "MoonLord") return Health.MaxHealth;
             int max = Health.MaxHealth;
             foreach (var part in _parts)
@@ -213,6 +215,17 @@ public partial class Boss : Entity
         get
         {
             if (Health == null) return 0;
+            if (TypeId == "BrainOfCthulhu")
+            {
+                int total = Health.CurrentHealth;
+                foreach (var creeper in _creepers)
+                {
+                    if (creeper != null && GodotObject.IsInstanceValid(creeper) && !creeper.IsDead &&
+                        creeper.Health != null)
+                        total += creeper.Health.CurrentHealth;
+                }
+                return total;
+            }
             if (TypeId != "MoonLord") return Health.CurrentHealth;
             if (_moonLordDeathStarted) return 0;
             int current = Health.CurrentHealth;
@@ -616,7 +629,7 @@ public partial class Boss : Entity
         EmitSignal(SignalName.PhaseChanged, index, Phases[index].Name);
     }
 
-    private Main? MainScene => GetTree()?.CurrentScene as Main;
+    protected Main? MainScene => GetTree()?.CurrentScene as Main;
 
     public override void _Process(double delta)
     {
@@ -632,6 +645,7 @@ public partial class Boss : Entity
     public override void _ExitTree()
     {
         ResetDeerclopsShakeCamera();
+        CleanupPreHardmodeBoss();
         base._ExitTree();
     }
 
@@ -659,6 +673,7 @@ public partial class Boss : Entity
     {
         if (_comInitialized) return;
         _comInitialized = true;
+        InitializePreHardmodeBoss();
         if (TypeId == "DukeFishron")
         {
             CaptureDukeBaseStats();
@@ -775,21 +790,7 @@ public partial class Boss : Entity
         }
         if (TypeId == "BrainOfCthulhu")
         {
-            DamageImmune = true;
-            var main = MainScene;
-            if (main?.SpawnManager != null)
-            {
-                // Vanilla GetBrainOfCthuluCreepersCount() = 20.
-                CreeperSpawnCount = 20;
-                for (int i = 0; i < CreeperSpawnCount; i++)
-                {
-                    float angle = i * Mathf.Tau / CreeperSpawnCount;
-                    float radius = 2.0f + i % 3 * 1.3f;
-                    Vector3 pos = GlobalPosition + new Vector3(Mathf.Cos(angle) * radius, Mathf.Sin(angle * 2f) * 1.4f, Mathf.Sin(angle) * radius);
-                    var creeper = main.SpawnManager.SpawnComCreeper(this, pos);
-                    if (creeper != null) _creepers.Add(creeper);
-                }
-            }
+            // Creepers and mirror illusions are initialized by InitializePreHardmodeBoss().
         }
         else if (TypeId == "TheDestroyer" && _destroyerVisuals.Count > 0)
         {
@@ -940,6 +941,11 @@ public partial class Boss : Entity
     private void ProcessBossSpecialBehavior(float dt)
     {
         _specialTimer += dt;
+        if (IsPreHardmodeVanillaBoss)
+        {
+            TickPreHardmodeBoss(dt);
+            return;
+        }
 
         if (IsCelestialPillar)
         {
@@ -1927,16 +1933,16 @@ public partial class Boss : Entity
             PlayPirateShipDamageSfx();
         if (TypeId == "LunaticCultist" && _cultistRitualActive && !IsDead)
             EndCultistCloneRitual(true);
-        if (TypeId == "KingSlime" && !IsDead && GD.Randf() < 0.35f)
-        {
-            var main = GetTree()?.CurrentScene as Main;
-            main?.SpawnManager?.SpawnMinion("BlueSlime", GlobalPosition + new Vector3((float)GD.RandRange(-1.5, 1.5), 0.8f, (float)GD.RandRange(-1.5, 1.5)));
-        }
+        if (TypeId == "BrainOfCthulhu" && !IsDead)
+            _brainHitFlag = true;
     }
 
     private void CheckPhaseTransition()
     {
         if (Health == null || Phases.Length == 0) return;
+        // Vanilla pre-Hardmode bosses drive their own phase transitions inside their AI
+        // (Eye of Cthulhu 50/65%, Brain of Cthulhu creeper kill, etc.).
+        if (IsPreHardmodeVanillaBoss) return;
         if (TypeId == "MoonLord") return; // Phase 2 is driven by downing the Head and both Hands.
         if (TypeId == "EmpressOfLight")
         {
@@ -1988,8 +1994,11 @@ public partial class Boss : Entity
     protected virtual void OnPhaseChanged(int phaseIndex)
     {
         var phase = Phases[phaseIndex];
-        MoveSpeed *= phase.MoveSpeedMultiplier;
-        ContactDamage *= phase.ContactDamageMultiplier;
+        if (!IsPreHardmodeVanillaBoss)
+        {
+            MoveSpeed *= phase.MoveSpeedMultiplier;
+            ContactDamage *= phase.ContactDamageMultiplier;
+        }
         UpdatePhaseVisuals(phaseIndex);
         if (TypeId == "BrainOfCthulhu" && phaseIndex >= 1)
             DamageImmune = false;
@@ -2012,6 +2021,7 @@ public partial class Boss : Entity
     public override void OnDeath()
     {
         GD.Print($"[Boss] {TypeId} defeated!");
+        CleanupPreHardmodeBoss();
         var main = GetTree()?.CurrentScene as Main;
         if (IsMoonEventBoss)
             PlayMoonEventDeathSfx();
@@ -2101,6 +2111,11 @@ public partial class Boss : Entity
             SpawnPirateShipDrops(main);
             main.WorldEvents?.NotifyPirateShipKilled(GlobalPosition);
         }
+        if (main != null && TypeId == "DungeonGuardian")
+        {
+            // Vanilla ItemDropDatabase.RegisterToNPC(68, CommonDrop(1169)): Bone Key always drops.
+            SpawnItemDrop("BoneKey", 1, TypeId);
+        }
         if (TypeId == "BrainOfCthulhu")
         {
             foreach (var creeper in _creepers)
@@ -2114,12 +2129,16 @@ public partial class Boss : Entity
             if (part != null && GodotObject.IsInstanceValid(part) && !part.IsQueuedForDeletion())
                 part.QueueFree();
         _parts.Clear();
-        bool firstLanternDefeat = main?.Persistence != null &&
+        bool isDungeonGuardian = TypeId == "DungeonGuardian";
+        bool firstLanternDefeat = !isDungeonGuardian && main?.Persistence != null &&
             !main.Persistence.DefeatedBosses.Contains(TypeId);
-        main?.Persistence?.MarkBossDefeated(TypeId);
-        main?.WorldEvents?.NotifyBossKilled(TypeId);
-        if (firstLanternDefeat)
-            main?.WorldEvents?.NotifyFirstBossDefeat();
+        if (!isDungeonGuardian)
+        {
+            main?.Persistence?.MarkBossDefeated(TypeId);
+            main?.WorldEvents?.NotifyBossKilled(TypeId);
+            if (firstLanternDefeat)
+                main?.WorldEvents?.NotifyFirstBossDefeat();
+        }
         string bestiaryKey = world.BestiaryTracker.ResolveKey(TypeId);
         if (!string.IsNullOrEmpty(bestiaryKey))
             main?.Persistence?.RecordBestiaryKill(bestiaryKey);

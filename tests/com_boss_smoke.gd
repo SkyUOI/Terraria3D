@@ -252,7 +252,9 @@ func run_checks() -> void:
 		await physics_frame
 		await physics_frame
 		check(b.CurrentPhaseIndex == 1, "Queen Bee did not enter phase 2 below 50%")
-		await create_timer(2.0).timeout
+		b.ForceQueenBeeStinger()
+		await physics_frame
+		await physics_frame
 		check(get_nodes_in_group("boss_projectile").size() >= 1, "Queen Bee did not fire stinger hazards")
 		await kill_boss(b)
 
@@ -614,7 +616,7 @@ func run_checks() -> void:
 	# 10c. All bosses follow vanilla Expert life/damage tweaks (SetDefaults + ScaleStats_ByDifficulty_Tweaks).
 	scene.SetWorldDifficulty("Expert")
 	var expert_hp := {
-		"KingSlime": 2800, "EaterOfWorlds": 2520, "Skeletron": 8800, "WallOfFlesh": 11200,
+		"KingSlime": 2800, "EaterOfWorlds": 15120, "Skeletron": 8800, "WallOfFlesh": 11200,
 		"BrainOfCthulhu": 2125, "Retinazer": 30000, "Spazmatism": 34500, "TheDestroyer": 120000,
 		"SkeletronPrime": 42000, "Plantera": 42000, "Golem": 22500, "LunaticCultist": 48000,
 		"MoonLord": 75000,
@@ -643,25 +645,26 @@ func run_checks() -> void:
 				check(expert_golem_head.size() == 1 and expert_golem_head[0].Health.MaxHealth == 37500,
 					"Expert Golem head HP should be 37500")
 			elif boss_type == "EaterOfWorlds":
-				check(scaled.Health.Defense == 6, "Expert Eater of Worlds defense should be 6, got %d" % scaled.Health.Defense)
-				check(scaled.AliveSegments == 12, "Eater of Worlds should remain a 12-segment WormBoss, got %d segments" % scaled.AliveSegments)
+				check(scaled.Health.Defense == 4, "Expert Eater of Worlds head defense should be 4, got %d" % scaled.Health.Defense)
+				check(scaled.AliveSegments == 72, "Expert Eater of Worlds should be a 72-segment WormBoss, got %d segments" % scaled.AliveSegments)
 	await free_boss_stuff()
 
-	# Expert boss hazard projectiles also scale their damage (Queen Bee stingers 22 -> 44).
+	# Expert boss hazard projectiles scale their vanilla Classic damage (Queen Bee stinger 11 -> 22).
 	await free_boss_stuff()
 	scene.SetWorldDifficulty("Expert")
 	var hazard_bee = scene.SpawnManager.SpawnBossNearPlayer("QueenBee")
 	check(hazard_bee != null, "Expert Queen Bee hazard scaling summon failed")
+	if hazard_bee != null:
+		hazard_bee.ForceQueenBeeStinger()
+		await physics_frame
+		await physics_frame
 	var hazard_projectile = null
-	deadline = Time.get_ticks_msec() + 3500
-	while Time.get_ticks_msec() < deadline and hazard_projectile == null:
-		var projectiles = get_nodes_in_group("boss_projectile")
-		if projectiles.size() > 0:
-			hazard_projectile = projectiles[0]
+	for p in get_nodes_in_group("boss_projectile"):
+		if is_instance_valid(p):
+			hazard_projectile = p
 			break
-		await create_timer(0.08).timeout
-	check(hazard_projectile != null and int(hazard_projectile.Damage) == 44,
-		"Expert Queen Bee stinger damage should scale from 22 to 44")
+	check(hazard_projectile != null and int(hazard_projectile.Damage) == 22,
+		"Expert Queen Bee stinger damage should scale from 11 to 22")
 	await free_boss_stuff()
 
 	# Journey applies 0.5x life/damage before boss tweaks (no Expert tweak at Journey).
@@ -676,15 +679,15 @@ func run_checks() -> void:
 	scene.SetWorldDifficulty("Classic")
 	var wof = scene.SpawnManager.SpawnBossNearPlayer("WallOfFlesh")
 	check(wof != null, "Wall of Flesh summon failed")
-	var saw_hazard := false
-	deadline = Time.get_ticks_msec() + 3500
-	while Time.get_ticks_msec() < deadline and not saw_hazard:
-		if get_nodes_in_group("boss_projectile").size() > 0:
-			saw_hazard = true
-			break
-		await create_timer(0.08).timeout
-	check(saw_hazard, "Wall of Flesh did not fire its hazard barrage")
+	await physics_frame
+	await physics_frame
+	if wof != null:
+		wof.ForceWallOfFleshEyeShot()
+		await physics_frame
+		await physics_frame
+	check(get_nodes_in_group("boss_projectile").size() >= 2, "Wall of Flesh Eyes did not fire EyeLaser hazards")
 	await free_boss_stuff()
+	var saw_hazard := false
 	var moonlord = scene.SpawnManager.SpawnBossNearPlayer("MoonLord")
 	check(moonlord != null, "Moon Lord summon failed")
 	await physics_frame

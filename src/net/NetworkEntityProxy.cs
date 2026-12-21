@@ -99,6 +99,7 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
                 "KingSlime" => "NPC_Head_Boss_7",
                 "MoonLord" => "NPC_Head_Boss_8",
                 "Skeletron" => "NPC_Head_Boss_19",
+                "DungeonGuardian" => "NPC_Head_Boss_19",
                 "WallOfFlesh" => "NPC_Head_Boss_22",
                 "BrainOfCthulhu" => "NPC_Head_Boss_23",
                 "QueenBee" => "NPC_Head_Boss_14",

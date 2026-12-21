@@ -570,6 +570,7 @@ public partial class MainGameUi
             "EyeOfCthulhu" => "NPCs.NPCName.EyeofCthulhu",
             "EaterOfWorlds" => "NPCs.NPCName.EaterofWorldsHead",
             "Skeletron" => "NPCs.NPCName.SkeletronHead",
+            "DungeonGuardian" => "NPCs.NPCName.DungeonGuardian",
             "WallOfFlesh" => "NPCs.NPCName.WallofFlesh",
             "MoonLord" => "NPCs.NPCName.MoonLordHead",
             "BrainOfCthulhu" => "Main.Terraria3D.NPCName.BrainOfCthulhu",

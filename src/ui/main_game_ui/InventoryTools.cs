@@ -689,6 +689,7 @@ public partial class MainGameUi
                 "MoonLord" => LocalAssets.Image("NPC_Head_Boss_8"),
                 "BrainOfCthulhu" => LocalAssets.Image("NPC_Head_Boss_23"),
                 "QueenBee" => LocalAssets.Image("NPC_Head_Boss_14"),
+                "DungeonGuardian" => Frame("NPC_68", 1, 1, 0),
                 "Retinazer" => LocalAssets.Image("NPC_Head_Boss_15"),
                 "Spazmatism" => LocalAssets.Image("NPC_Head_Boss_20"),
                 "TheDestroyer" => LocalAssets.Image("NPC_Head_Boss_25"),

@@ -32,3 +32,5 @@ Claus = "Claus"
 [default.extend-identifiers]
 PNGs = "PNGs"
 SantaClaus = "SantaClaus"
+# Official Terraria 1.4.8.5 NPC.DOTTally method name spelling.
+AddFlamable = "AddFlamable"

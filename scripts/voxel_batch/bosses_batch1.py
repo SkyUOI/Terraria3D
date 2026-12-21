@@ -240,8 +240,8 @@ def build_boss(rig, spec):
                 while b < w - 1 and mask[y][b + 1]:
                     b += 1
                 fill = _row_fill(row_px, a, b, x)
-                nd = min(1.0, dist[y][x] / max(1.0, max_d * 0.92))
-                half = max(1, round(math.sqrt(max(0.0, 1.0 - (1.0 - nd) ** 2)) * max_half))
+                norm_dist = min(1.0, dist[y][x] / max(1.0, max_d * 0.92))
+                half = max(1, round(math.sqrt(max(0.0, 1.0 - (1.0 - norm_dist) ** 2)) * max_half))
                 wx = x - cx
                 for dz in range(-half, half + 1):
                     px_c = c if dz == half else fill

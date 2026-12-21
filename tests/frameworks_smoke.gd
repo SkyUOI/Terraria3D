@@ -219,12 +219,13 @@ func run_checks():
 			break
 	if worm == null:
 		return fail("WormFood did not summon EaterOfWorlds.")
-	if worm.AliveSegments != 12:
-		return fail("Expected EaterOfWorlds AliveSegments == 12, got %d." % worm.AliveSegments)
-	worm.TakeDamage(360, Vector3.ZERO, 0.0, 0)
+	if worm.SegmentCount != 67 or worm.AliveSegments != 67:
+		return fail("Expected Classic EaterOfWorlds 67 segments, got count=%d alive=%d." % [worm.SegmentCount, worm.AliveSegments])
+	# Damage one middle segment through the real segment hitbox path: it should die and split the worm.
+	worm.ForceWormSegmentDamageForTest(32, 9999)
 	await physics_frame
-	if worm.AliveSegments >= 12:
-		return fail("Expected WormBoss damage to destroy segments (AliveSegments still %d)." % worm.AliveSegments)
+	if worm.AliveSegments >= 67 or worm.SplitCount < 1:
+		return fail("Expected WormBoss segment death to destroy a segment and split the worm (AliveSegments %d, splits %d)." % [worm.AliveSegments, worm.SplitCount])
 	await shot("01_worm_rain_minion_mount")
 	worm.queue_free()
 	await process_frame

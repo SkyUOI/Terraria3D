@@ -15,8 +15,11 @@ public partial class PlacedHouseItem
         if (IsSideSeat(id) || id.StartsWith("GolfCupFlag", System.StringComparison.Ordinal) ||
             id is "RedRocket" or "GreenRocket" or "BlueRocket" or "YellowRocket" or "LavaLamp" or "FireworkFountain") return new(1, 2);
         if (id == "LampPost") return new(1, 6);
+        if (id == "TallGate") return new(1, 5);
+        if (id == "ChristmasTree") return new(4, 8);
+        if (id is "BunnyCannon" or "ConfettiCannon" or "PortalGunStation") return new(4, 3);
         if (IsWorkbench(id) || id is "Bowl" or "DynastyBowl" or "FancyDishes" or "GlassBowl" or "LeadAnvil" or
-            "PiggyBank" or "DjinnLamp" or "FoodPlatter" or "GeyserTrap") return new(2, 1);
+            "PiggyBank" or "DjinnLamp" or "FoodPlatter" or "GeyserTrap" or "Trapdoor") return new(2, 1);
         if (id.EndsWith("PlanterBox", System.StringComparison.Ordinal) ||
             id.EndsWith("Platform", System.StringComparison.Ordinal) ||
             id.EndsWith("Shelf", System.StringComparison.Ordinal) ||
@@ -32,7 +35,8 @@ public partial class PlacedHouseItem
                 "Seashell" or "Starfish" or "LightningWhelkShell" or "TulipShell" or "JunoniaShell" or
                 "Present" or "ClayPot" or "PlatinumCandle" or "WaterCandle" or "BlueLight" or "RedLight" or "GreenLight" or
                 "PeaceCandle" or "ShadowCandle" or "VolcanoSmall" or "WirePipe" or "WireBulb" or "ProjectilePressurePad" or
-                "PixelBox" or "Explosives" or "LandMine" or "GolfCup" or "GolfTee") return new(1, 1);
+                "PixelBox" or "Explosives" or "LandMine" or "GolfCup" or "GolfTee" or
+                "Coral" or "CrystalShard" or "Cannonball" or "StinkbugHousingBlocker" or "StinkbugHousingBlockerEcho") return new(1, 1);
         if (id.EndsWith("Clock", System.StringComparison.Ordinal) ||
             id.StartsWith("PottedCrystalPlant", System.StringComparison.Ordinal) ||
             id is "SkywareClock2" or "DungeonClockBlue" or "DungeonClockPink" or "DungeonClockGreen" or
@@ -69,7 +73,7 @@ public partial class PlacedHouseItem
                 "Detonator" or "AnnouncementBox" or "DeadCellsPotionStation" or "TatteredWoodSign" or
                 "Boulder" or "BouncyBoulder" or "LifeCrystalBoulder" or "RainbowBoulder" or "Poulder" or
                 "LavaBoulder" or "SpiderBoulder" or "Ghoulder" or "Lever" or "ArrowSign" or "PaintedArrowSign" or
-                "BeeHive" or "RollingCactus" or "ItemFrame" or "RockGolemHead")
+                "BeeHive" or "RollingCactus" or "ItemFrame" or "RockGolemHead" or "AntlionEggs")
             return new(2, 2);
         if (id.EndsWith("Bookcase", System.StringComparison.OrdinalIgnoreCase) || id is "Throne" or "HatRack") return new(3, 4);
         if (id.EndsWith("Bed", System.StringComparison.Ordinal) || id.EndsWith("Bathtub", System.StringComparison.Ordinal) ||

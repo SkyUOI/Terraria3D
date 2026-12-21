@@ -175,8 +175,22 @@ func _initialize():
         timeout=90,
     )
     if install:
+        # Preserve the 10 hammerable voxel platforms owned by BlockPalette (see test_remaining_terrain_models.gd).
+        voxel_owned = {
+            "CrystalPlatform",
+            "LihzahrdPlatform",
+            "FleshPlatform",
+            "FrozenPlatform",
+            "StonePlatform",
+            "AshWoodPlatform",
+            "CloudPlatform",
+            "DemonitePlatform",
+            "SnowPlatform",
+            "PinePlatform",
+        }
         for n in expected.values():
-            shutil.copy(OUT / "packed" / f"{n}.res", ROOT / "src/furniture/placed")
+            if n not in voxel_owned:
+                shutil.copy(OUT / "packed" / f"{n}.res", ROOT / "src/furniture/placed")
 
 
 if __name__ == "__main__":

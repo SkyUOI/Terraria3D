@@ -40,7 +40,7 @@ func run():
 	world.DayCycleNode.TimeFrozen = true
 	world.DayCycleNode.SetMinutes(600.0)
 
-	var ids = ["EbonwoodPlatform", "MetalShelf", "SkywarePlatform", "HoneyPlatform", "MartianPlatform", "GoldenPlatform", "CloudPlatform", "CrystalPlatform"]
+	var ids = ["EbonwoodPlatform", "MetalShelf", "SkywarePlatform", "HoneyPlatform", "MartianPlatform", "GoldenPlatform", "GlassPlatform", "ObsidianPlatform"]
 	for i in ids.size():
 		player.ClearMainInventory()
 		player.GiveItem(ids[i], 1)

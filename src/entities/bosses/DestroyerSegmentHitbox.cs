@@ -15,6 +15,8 @@ public partial class DestroyerSegmentHitbox : StaticBody3D, IDamageable
     public int BaseContactDamage { get; set; } = 55;
     public int ContactDamage { get; set; } = 55;
     public bool ProbeSpawned { get; set; }
+    /// <summary>Vanilla type-135 localAI[0] laser charge accumulator.</summary>
+    public float LaserCharge { get; set; }
 
     public bool IsDead => OwnerBoss == null || !GodotObject.IsInstanceValid(OwnerBoss) || OwnerBoss.IsDead;
 

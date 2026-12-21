@@ -368,9 +368,7 @@ public partial class Boss : Entity
 
     public void ResetDestroyerTrail()
     {
-        _destroyerTrail.Clear();
-        for (int i = 0; i < _destroyerVisuals.Count * 5 + 10; i++)
-            _destroyerTrail.Add(GlobalPosition + new Vector3(0f, Mathf.Sin(i * 0.2f) * 0.4f, -(i + 1) * 0.34f));
+        ResetMidDestroyerTrail();
     }
 
     /// <summary>
@@ -388,6 +386,7 @@ public partial class Boss : Entity
         if (spawner == null) return false;
         segment.ProbeSpawned = true;
         var probe = spawner.SpawnDestroyerProbe(this, segment.GlobalPosition + Vector3.Up * 0.6f);
+        if (probe != null) DestroyerProbesSpawned++;
         return probe != null;
     }
 
@@ -395,7 +394,10 @@ public partial class Boss : Entity
     {
         if (TypeId != "Golem") return;
         DamageImmune = false;
-        MainScene?.SpawnManager?.SpawnGolemHead(this, true, position + Vector3.Up * 0.9f);
+        var freeHead = MainScene?.SpawnManager?.SpawnGolemHead(this, true, position + Vector3.Up * 0.9f);
+        // Vanilla NPC 249 Golem Head Free has 16000 HP / 32 defense and is vulnerable.
+        if (freeHead != null) freeHead.DamageImmune = false;
+        GolemHeadsSpawned++;
         GD.Print("[Boss] Golem head destroyed; body is now vulnerable and the free head continues attacking.");
     }
 
@@ -646,6 +648,7 @@ public partial class Boss : Entity
     {
         ResetDeerclopsShakeCamera();
         CleanupPreHardmodeBoss();
+        CleanupMidHardmodeBoss();
         base._ExitTree();
     }
 
@@ -674,6 +677,7 @@ public partial class Boss : Entity
         if (_comInitialized) return;
         _comInitialized = true;
         InitializePreHardmodeBoss();
+        InitializeMidHardmodeBoss();
         if (TypeId == "DukeFishron")
         {
             CaptureDukeBaseStats();
@@ -875,21 +879,7 @@ public partial class Boss : Entity
 
     private void UpdateDestroyerVisuals()
     {
-        if (_destroyerVisuals.Count == 0) return;
-        if (_destroyerTrail.Count == 0 || _destroyerTrail[0].DistanceTo(GlobalPosition) > 0.22f)
-        {
-            _destroyerTrail.Insert(0, GlobalPosition);
-            if (_destroyerTrail.Count > _destroyerVisuals.Count * 8)
-                _destroyerTrail.RemoveAt(_destroyerTrail.Count - 1);
-        }
-        int slot = 0;
-        foreach (var visual in _destroyerVisuals)
-        {
-            if (visual == null || !GodotObject.IsInstanceValid(visual)) continue;
-            int idx = System.Math.Min(_destroyerTrail.Count - 1, slot * 5);
-            visual.GlobalPosition = _destroyerTrail[idx];
-            slot++;
-        }
+        UpdateMidDestroyerVisuals();
     }
 
     private void SpawnHazard(Vector3 origin, Vector3 velocity, Color color, int damage, float radius = 0.35f, float life = 5f)
@@ -944,6 +934,11 @@ public partial class Boss : Entity
         if (IsPreHardmodeVanillaBoss)
         {
             TickPreHardmodeBoss(dt);
+            return;
+        }
+        if (IsMidHardmodeVanillaBoss)
+        {
+            TickMidHardmodeBoss(dt);
             return;
         }
 
@@ -1711,154 +1706,154 @@ public partial class Boss : Entity
             case 0:
             case 5:
             case 10:
-            {
-                bool finalHover = _dukeState == 10;
-                bool phase2Hover = _dukeState == 5;
-                float hoverSeconds = finalHover ? 10f / 60f
-                    : phase2Hover ? (expert ? 22f : 30f) / 60f
-                    : (expert ? 40f : 60f) / 60f;
-                float hoverSpeed = MoveSpeed * (finalHover ? 1.35f : phase2Hover ? (expert ? 1.13f : 1f) : 1f);
-                float accel = finalHover ? 7.5f : phase2Hover ? (expert ? 6.5f : 5.5f) : (expert ? 6f : 5f);
-                MoveDukeToward(DukeHoverTargetPoint(), hoverSpeed, accel, dt);
-                AnimateDukeSwim(dt);
-                if (_dukeStateTimer >= hoverSeconds)
-                    FinishDukeHover();
-                break;
-            }
+                {
+                    bool finalHover = _dukeState == 10;
+                    bool phase2Hover = _dukeState == 5;
+                    float hoverSeconds = finalHover ? 10f / 60f
+                        : phase2Hover ? (expert ? 22f : 30f) / 60f
+                        : (expert ? 40f : 60f) / 60f;
+                    float hoverSpeed = MoveSpeed * (finalHover ? 1.35f : phase2Hover ? (expert ? 1.13f : 1f) : 1f);
+                    float accel = finalHover ? 7.5f : phase2Hover ? (expert ? 6.5f : 5.5f) : (expert ? 6f : 5f);
+                    MoveDukeToward(DukeHoverTargetPoint(), hoverSpeed, accel, dt);
+                    AnimateDukeSwim(dt);
+                    if (_dukeStateTimer >= hoverSeconds)
+                        FinishDukeHover();
+                    break;
+                }
             case 1:
             case 6:
             case 11:
-            {
-                GlobalPosition += _dukeVelocity * dt;
-                Velocity = Vector3.Zero;
-                MainSprite?.ShowFrame(_dukeStateTimer < 10f / 60f ? 6 : 7);
-                float dashSeconds = _dukeState == 11 ? 25f / 60f
-                    : _dukeState == 6 ? 25f / 60f
-                    : (expert ? 28f : 30f) / 60f;
-                if (_dukeStateTimer >= dashSeconds)
                 {
-                    int next = _dukeState == 1 ? 0 : _dukeState == 6 ? 5 : 10;
-                    EnterDukeState(next);
+                    GlobalPosition += _dukeVelocity * dt;
+                    Velocity = Vector3.Zero;
+                    MainSprite?.ShowFrame(_dukeStateTimer < 10f / 60f ? 6 : 7);
+                    float dashSeconds = _dukeState == 11 ? 25f / 60f
+                        : _dukeState == 6 ? 25f / 60f
+                        : (expert ? 28f : 30f) / 60f;
+                    if (_dukeStateTimer >= dashSeconds)
+                    {
+                        int next = _dukeState == 1 ? 0 : _dukeState == 6 ? 5 : 10;
+                        EnterDukeState(next);
+                    }
+                    break;
                 }
-                break;
-            }
             case 2:
-            {
-                MoveDukeToward(DukeHoverTargetPoint(), MoveSpeed * 0.75f, 4.5f, dt);
-                _dukeSpawnTimer -= dt;
-                if (_dukeSpawnTimer <= 0f)
                 {
-                    SpawnDukeBubble();
-                    _dukeSpawnTimer = 4f / 60f;
+                    MoveDukeToward(DukeHoverTargetPoint(), MoveSpeed * 0.75f, 4.5f, dt);
+                    _dukeSpawnTimer -= dt;
+                    if (_dukeSpawnTimer <= 0f)
+                    {
+                        SpawnDukeBubble();
+                        _dukeSpawnTimer = 4f / 60f;
+                    }
+                    MainSprite?.ShowFrame(_dukeStateTimer < 10f / 60f ? 6 : 7);
+                    if (_dukeStateTimer >= 80f / 60f)
+                        EnterDukeState(0);
+                    break;
                 }
-                MainSprite?.ShowFrame(_dukeStateTimer < 10f / 60f ? 6 : 7);
-                if (_dukeStateTimer >= 80f / 60f)
-                    EnterDukeState(0);
-                break;
-            }
             case 3:
-            {
-                MoveDukeToward(DukeHoverTargetPoint(), MoveSpeed * 0.8f, 4.5f, dt);
-                if (!_dukeHazardFired && _dukeStateTimer >= 60f / 60f)
                 {
-                    _dukeHazardFired = true;
-                    SpawnDukeSharknadoPair();
-                    MainSprite?.ShowFrame(6);
+                    MoveDukeToward(DukeHoverTargetPoint(), MoveSpeed * 0.8f, 4.5f, dt);
+                    if (!_dukeHazardFired && _dukeStateTimer >= 60f / 60f)
+                    {
+                        _dukeHazardFired = true;
+                        SpawnDukeSharknadoPair();
+                        MainSprite?.ShowFrame(6);
+                    }
+                    else if (!_dukeHazardFired)
+                    {
+                        AnimateDukeSwim(dt);
+                        if (_dukeStateTimer >= 20f / 60f && _dukeStateTimer < 40f / 60f)
+                            MainSprite?.ShowFrame(7);
+                    }
+                    if (_dukeStateTimer >= 90f / 60f)
+                        EnterDukeState(0);
+                    break;
                 }
-                else if (!_dukeHazardFired)
-                {
-                    AnimateDukeSwim(dt);
-                    if (_dukeStateTimer >= 20f / 60f && _dukeStateTimer < 40f / 60f)
-                        MainSprite?.ShowFrame(7);
-                }
-                if (_dukeStateTimer >= 90f / 60f)
-                    EnterDukeState(0);
-                break;
-            }
             case 4:
             case 9:
-            {
-                _dukeVelocity *= Mathf.Exp(-dt * 3f);
-                GlobalPosition += _dukeVelocity * dt;
-                Velocity = Vector3.Zero;
-                float flashStart = _dukeState == 4 ? 90f / 60f : 120f / 60f;
-                if (_dukeStateTimer >= flashStart && _dukeStateTimer < flashStart + 20f / 60f)
-                    MainSprite?.ShowFrame(6);
-                else if (_dukeStateTimer >= flashStart + 20f / 60f && _dukeStateTimer < flashStart + 30f / 60f)
-                    MainSprite?.ShowFrame(7);
-                else
-                    AnimateDukeSwim(dt);
-                if (_dukeStateTimer >= 180f / 60f)
                 {
-                    if (_dukeState == 4)
-                    {
-                        EnterDukeState(5);
-                    }
+                    _dukeVelocity *= Mathf.Exp(-dt * 3f);
+                    GlobalPosition += _dukeVelocity * dt;
+                    Velocity = Vector3.Zero;
+                    float flashStart = _dukeState == 4 ? 90f / 60f : 120f / 60f;
+                    if (_dukeStateTimer >= flashStart && _dukeStateTimer < flashStart + 20f / 60f)
+                        MainSprite?.ShowFrame(6);
+                    else if (_dukeStateTimer >= flashStart + 20f / 60f && _dukeStateTimer < flashStart + 30f / 60f)
+                        MainSprite?.ShowFrame(7);
                     else
+                        AnimateDukeSwim(dt);
+                    if (_dukeStateTimer >= 180f / 60f)
                     {
-                        _dukeFinalStarted = true;
-                        if (Phases.Length > 2 && CurrentPhaseIndex < 2)
+                        if (_dukeState == 4)
                         {
-                            CurrentPhaseIndex = 2;
-                            OnPhaseChanged(2);
-                            EmitSignal(SignalName.PhaseChanged, 2, Phases[2].Name);
+                            EnterDukeState(5);
                         }
-                        EnterDukeState(10);
+                        else
+                        {
+                            _dukeFinalStarted = true;
+                            if (Phases.Length > 2 && CurrentPhaseIndex < 2)
+                            {
+                                CurrentPhaseIndex = 2;
+                                OnPhaseChanged(2);
+                                EmitSignal(SignalName.PhaseChanged, 2, Phases[2].Name);
+                            }
+                            EnterDukeState(10);
+                        }
                     }
+                    break;
                 }
-                break;
-            }
             case 7:
-            {
-                MoveDukeToward(DukeHoverTargetPoint(), MoveSpeed * 0.6f, 4f, dt);
-                _dukeRingTimer -= dt;
-                if (_dukeRingTimer <= 0f && _dukeRingIndex < 8)
                 {
-                    SpawnDukeVortexBubble();
-                    _dukeRingTimer = 8f / 60f;
+                    MoveDukeToward(DukeHoverTargetPoint(), MoveSpeed * 0.6f, 4f, dt);
+                    _dukeRingTimer -= dt;
+                    if (_dukeRingTimer <= 0f && _dukeRingIndex < 8)
+                    {
+                        SpawnDukeVortexBubble();
+                        _dukeRingTimer = 8f / 60f;
+                    }
+                    MainSprite?.ShowFrame(_dukeStateTimer < 10f / 60f ? 6 : 7);
+                    if (_dukeStateTimer >= 120f / 60f)
+                        EnterDukeState(5);
+                    break;
                 }
-                MainSprite?.ShowFrame(_dukeStateTimer < 10f / 60f ? 6 : 7);
-                if (_dukeStateTimer >= 120f / 60f)
-                    EnterDukeState(5);
-                break;
-            }
             case 8:
-            {
-                MoveDukeToward(DukeHoverTargetPoint(), MoveSpeed * 0.8f, 4.5f, dt);
-                if (!_dukeHazardFired && _dukeStateTimer >= 60f / 60f)
                 {
-                    _dukeHazardFired = true;
-                    SpawnDukeCthulhunado();
-                    MainSprite?.ShowFrame(6);
+                    MoveDukeToward(DukeHoverTargetPoint(), MoveSpeed * 0.8f, 4.5f, dt);
+                    if (!_dukeHazardFired && _dukeStateTimer >= 60f / 60f)
+                    {
+                        _dukeHazardFired = true;
+                        SpawnDukeCthulhunado();
+                        MainSprite?.ShowFrame(6);
+                    }
+                    else if (!_dukeHazardFired)
+                    {
+                        AnimateDukeSwim(dt);
+                    }
+                    if (_dukeStateTimer >= 90f / 60f)
+                        EnterDukeState(5);
+                    break;
                 }
-                else if (!_dukeHazardFired)
-                {
-                    AnimateDukeSwim(dt);
-                }
-                if (_dukeStateTimer >= 90f / 60f)
-                    EnterDukeState(5);
-                break;
-            }
             case 12:
-            {
-                _dukeVelocity *= Mathf.Exp(-dt * 5f);
-                GlobalPosition += _dukeVelocity * dt;
-                Velocity = Vector3.Zero;
-                MainSprite?.ShowFrame(_dukeStateTimer < 15f / 60f ? 6 : 7);
-                if (!_dukeHazardFired && _dukeStateTimer >= 15f / 60f)
                 {
-                    _dukeHazardFired = true;
-                    // Vanilla ai[0]==12 teleports to the opposite side above the player mid-state.
-                    float side = -Mathf.Sign(GlobalPosition.X - Player.GlobalPosition.X);
-                    if (side == 0f) side = 1f;
-                    GlobalPosition = Player.GlobalPosition + new Vector3(side * 7f, 4f, 0f);
-                    _dukeVelocity = Vector3.Zero;
-                    RefreshDukeHoverSide();
+                    _dukeVelocity *= Mathf.Exp(-dt * 5f);
+                    GlobalPosition += _dukeVelocity * dt;
+                    Velocity = Vector3.Zero;
+                    MainSprite?.ShowFrame(_dukeStateTimer < 15f / 60f ? 6 : 7);
+                    if (!_dukeHazardFired && _dukeStateTimer >= 15f / 60f)
+                    {
+                        _dukeHazardFired = true;
+                        // Vanilla ai[0]==12 teleports to the opposite side above the player mid-state.
+                        float side = -Mathf.Sign(GlobalPosition.X - Player.GlobalPosition.X);
+                        if (side == 0f) side = 1f;
+                        GlobalPosition = Player.GlobalPosition + new Vector3(side * 7f, 4f, 0f);
+                        _dukeVelocity = Vector3.Zero;
+                        RefreshDukeHoverSide();
+                    }
+                    if (_dukeStateTimer >= 30f / 60f)
+                        EnterDukeState(10);
+                    break;
                 }
-                if (_dukeStateTimer >= 30f / 60f)
-                    EnterDukeState(10);
-                break;
-            }
             default:
                 EnterDukeState(0);
                 break;
@@ -2022,6 +2017,7 @@ public partial class Boss : Entity
     {
         GD.Print($"[Boss] {TypeId} defeated!");
         CleanupPreHardmodeBoss();
+        CleanupMidHardmodeBoss();
         var main = GetTree()?.CurrentScene as Main;
         if (IsMoonEventBoss)
             PlayMoonEventDeathSfx();
@@ -2256,47 +2252,47 @@ public partial class Boss : Entity
         switch (attack)
         {
             case 2:
-            {
-                EnterBetsyState(2, "WindDash");
-                Vector3 dashVec = playerCenter - GlobalPosition;
-                if (dashVec.LengthSquared() < 0.001f) dashVec = Vector3.Forward;
-                _betsyDashDirection = dashVec.Normalized();
-                _betsyFacing = FlatDirection(_betsyDashDirection);
-                _betsyVelocity = _betsyDashDirection * (23f * BetsyPxPerTickToMetersPerSecond);
-                PlayDd2BossSound("dd2_betsy_wind_attack", 3, -4f);
-                Dd2BossAttackSoundCount++;
-                SpawnDd2Dust(GlobalPosition, 5, new Color(1f, 0.42f, 0.22f), 1.6f);
-                break;
-            }
+                {
+                    EnterBetsyState(2, "WindDash");
+                    Vector3 dashVec = playerCenter - GlobalPosition;
+                    if (dashVec.LengthSquared() < 0.001f) dashVec = Vector3.Forward;
+                    _betsyDashDirection = dashVec.Normalized();
+                    _betsyFacing = FlatDirection(_betsyDashDirection);
+                    _betsyVelocity = _betsyDashDirection * (23f * BetsyPxPerTickToMetersPerSecond);
+                    PlayDd2BossSound("dd2_betsy_wind_attack", 3, -4f);
+                    Dd2BossAttackSoundCount++;
+                    SpawnDd2Dust(GlobalPosition, 5, new Color(1f, 0.42f, 0.22f), 1.6f);
+                    break;
+                }
             case 3:
-            {
-                EnterBetsyState(3, "FlameBreath");
-                _betsyFlameSpawned = false;
-                int side3 = GlobalPosition.X < Player.GlobalPosition.X ? 1 : -1;
-                _betsyFacing = FlatDirection(playerCenter + new Vector3(-side3 * 18.75f, 7.8125f, 0f) - GlobalPosition);
-                _betsyBreathDirection = _betsyFacing;
-                _betsyVelocity = new Vector3(_betsyFacing.X, 0f, _betsyFacing.Z) * -3.75f;
-                PlayDd2BossSound("dd2_betsy_scream", 1, -3f);
-                Dd2BossAttackSoundCount++;
-                break;
-            }
+                {
+                    EnterBetsyState(3, "FlameBreath");
+                    _betsyFlameSpawned = false;
+                    int side3 = GlobalPosition.X < Player.GlobalPosition.X ? 1 : -1;
+                    _betsyFacing = FlatDirection(playerCenter + new Vector3(-side3 * 18.75f, 7.8125f, 0f) - GlobalPosition);
+                    _betsyBreathDirection = _betsyFacing;
+                    _betsyVelocity = new Vector3(_betsyFacing.X, 0f, _betsyFacing.Z) * -3.75f;
+                    PlayDd2BossSound("dd2_betsy_scream", 1, -3f);
+                    Dd2BossAttackSoundCount++;
+                    break;
+                }
             case 4:
                 EnterBetsyState(4, "FireballVolley");
                 _betsyFireballsThisVolley = 0;
                 break;
             case 5:
-            {
-                EnterBetsyState(5, "FlyingCircle");
-                BetsyCircleAttacks++;
-                Vector3 toPlayer = playerCenter - GlobalPosition;
-                Vector3 flatToPlayer = FlatDirection(toPlayer);
-                _betsyVelocity = flatToPlayer * (32f * BetsyPxPerTickToMetersPerSecond);
-                _betsyFacing = flatToPlayer;
-                PlayDd2BossSound("dd2_betsy_flying_circle_attack", 1, -4f);
-                Dd2BossAttackSoundCount++;
-                SpawnDd2Dust(GlobalPosition, 4, new Color(1f, 0.42f, 0.22f), 1.4f);
-                break;
-            }
+                {
+                    EnterBetsyState(5, "FlyingCircle");
+                    BetsyCircleAttacks++;
+                    Vector3 toPlayer = playerCenter - GlobalPosition;
+                    Vector3 flatToPlayer = FlatDirection(toPlayer);
+                    _betsyVelocity = flatToPlayer * (32f * BetsyPxPerTickToMetersPerSecond);
+                    _betsyFacing = flatToPlayer;
+                    PlayDd2BossSound("dd2_betsy_flying_circle_attack", 1, -4f);
+                    Dd2BossAttackSoundCount++;
+                    SpawnDd2Dust(GlobalPosition, 4, new Color(1f, 0.42f, 0.22f), 1.4f);
+                    break;
+                }
             case 6:
                 EnterBetsyState(6, "SummonWyverns");
                 PlayDd2BossSound("dd2_betsy_summon", 3, -3f);
@@ -2520,42 +2516,42 @@ public partial class Boss : Entity
                     SpawnDd2Dust(origin, 4, new Color(0.72f, 0.42f, 1f), 1.4f);
                     break;
                 case 1:
-                {
-                    LastDd2BossAttack = "DarkMageHeal";
-                    PlayDd2BossSound("dd2_dark_mage_cast_heal", 3, -4f);
-                    Dd2BossAttackSoundCount++;
-                    if (Health != null && !Health.IsDead)
                     {
-                        int heal = Mathf.Max(1, Health.MaxHealth / 20);
-                        Health.CurrentHealth = Mathf.Min(Health.MaxHealth, Health.CurrentHealth + heal);
-                    }
-                    for (int i = -1; i <= 1; i++)
-                    {
-                        Vector3 rockPos = Player.GlobalPosition + new Vector3(i * 2.4f, 5.2f, 0f);
-                        SpawnDd2Projectile("DarkMageFallingRock", "Projectile_674", rockPos,
-                            Vector3.Down * 16f, BetsyHazardDamage(30), 3.0f, 0.55f);
-                    }
-                    SpawnDd2Dust(GlobalPosition, 7, new Color(0.78f, 0.42f, 1f), 2.0f);
-                    break;
-                }
-                default:
-                {
-                    LastDd2BossAttack = "DarkMageSummon";
-                    PlayDd2BossSound("dd2_dark_mage_summon_skeleton", 3, -4f);
-                    Dd2BossAttackSoundCount++;
-                    var main = MainScene;
-                    if (main != null)
-                    {
-                        for (int i = 0; i < 2; i++)
+                        LastDd2BossAttack = "DarkMageHeal";
+                        PlayDd2BossSound("dd2_dark_mage_cast_heal", 3, -4f);
+                        Dd2BossAttackSoundCount++;
+                        if (Health != null && !Health.IsDead)
                         {
-                            Vector3 spawn = GlobalPosition + new Vector3(i == 0 ? -2.2f : 2.2f, -0.4f, 0f);
-                            if (OldOnesArmyEnemy.Spawn(main, 566, spawn) != null)
-                                Dd2BossSummons++;
+                            int heal = Mathf.Max(1, Health.MaxHealth / 20);
+                            Health.CurrentHealth = Mathf.Min(Health.MaxHealth, Health.CurrentHealth + heal);
                         }
+                        for (int i = -1; i <= 1; i++)
+                        {
+                            Vector3 rockPos = Player.GlobalPosition + new Vector3(i * 2.4f, 5.2f, 0f);
+                            SpawnDd2Projectile("DarkMageFallingRock", "Projectile_674", rockPos,
+                                Vector3.Down * 16f, BetsyHazardDamage(30), 3.0f, 0.55f);
+                        }
+                        SpawnDd2Dust(GlobalPosition, 7, new Color(0.78f, 0.42f, 1f), 2.0f);
+                        break;
                     }
-                    SpawnDd2Dust(GlobalPosition + Vector3.Down * 0.4f, 6, new Color(0.64f, 0.34f, 1f), 1.8f);
-                    break;
-                }
+                default:
+                    {
+                        LastDd2BossAttack = "DarkMageSummon";
+                        PlayDd2BossSound("dd2_dark_mage_summon_skeleton", 3, -4f);
+                        Dd2BossAttackSoundCount++;
+                        var main = MainScene;
+                        if (main != null)
+                        {
+                            for (int i = 0; i < 2; i++)
+                            {
+                                Vector3 spawn = GlobalPosition + new Vector3(i == 0 ? -2.2f : 2.2f, -0.4f, 0f);
+                                if (OldOnesArmyEnemy.Spawn(main, 566, spawn) != null)
+                                    Dd2BossSummons++;
+                            }
+                        }
+                        SpawnDd2Dust(GlobalPosition + Vector3.Down * 0.4f, 6, new Color(0.64f, 0.34f, 1f), 1.8f);
+                        break;
+                    }
             }
             Dd2BossAttacks++;
         }
@@ -2569,21 +2565,21 @@ public partial class Boss : Entity
             switch (_dd2BossAttackIndex++ % 2)
             {
                 case 0:
-                {
-                    LastDd2BossAttack = "OgreGroundPound";
-                    PlayDd2BossSound("dd2_ogre_ground_pound", 1, -3f);
-                    Dd2BossAttackSoundCount++;
-                    for (int i = -1; i <= 1; i++)
                     {
-                        Vector3 dir = flatAim.Rotated(Vector3.Up, i * 0.35f);
-                        var shock = SpawnDd2Projectile("OgreQuake", "Projectile_683",
-                            new Vector3(GlobalPosition.X, Player.GlobalPosition.Y + 0.4f, GlobalPosition.Z),
-                            dir * 10f, BetsyHazardDamage(60), 2.0f, 0.55f);
-                        if (shock != null) shock.Scale = new Vector3(2.0f, 1.2f, 2.0f);
+                        LastDd2BossAttack = "OgreGroundPound";
+                        PlayDd2BossSound("dd2_ogre_ground_pound", 1, -3f);
+                        Dd2BossAttackSoundCount++;
+                        for (int i = -1; i <= 1; i++)
+                        {
+                            Vector3 dir = flatAim.Rotated(Vector3.Up, i * 0.35f);
+                            var shock = SpawnDd2Projectile("OgreQuake", "Projectile_683",
+                                new Vector3(GlobalPosition.X, Player.GlobalPosition.Y + 0.4f, GlobalPosition.Z),
+                                dir * 10f, BetsyHazardDamage(60), 2.0f, 0.55f);
+                            if (shock != null) shock.Scale = new Vector3(2.0f, 1.2f, 2.0f);
+                        }
+                        SpawnDd2Dust(GlobalPosition + Vector3.Down * 0.6f, 10, new Color(1f, 0.56f, 0.28f), 2.4f);
+                        break;
                     }
-                    SpawnDd2Dust(GlobalPosition + Vector3.Down * 0.6f, 10, new Color(1f, 0.56f, 0.28f), 2.4f);
-                    break;
-                }
                 default:
                     LastDd2BossAttack = "OgreRockSpit";
                     PlayDd2BossSound("dd2_ogre_spit", 1, -3f);
@@ -2761,180 +2757,180 @@ public partial class Boss : Entity
         switch (_betsyState)
         {
             case 0:
-            {
-                if (tick >= 10)
-                    EnterBetsyState(1);
-                break;
-            }
-            case 1:
-            {
-                Vector3 away = FlatDirection(GlobalPosition - Player.GlobalPosition);
-                Vector3 destination = playerCenter + away * (300f * BetsyPixelMeters) + Vector3.Up * (200f * BetsyPixelMeters);
-                Vector3 desired = destination - GlobalPosition;
-                desired = desired.LengthSquared() > 0.0001f
-                    ? desired.Normalized() * (7.5f * BetsyPxPerTickToMetersPerSecond)
-                    : Vector3.Zero;
-                BetsySimpleFly(desired, 0.45f, dt);
-                GlobalPosition += _betsyVelocity * dt;
-                _betsyFacing = FlatDirection(Player.GlobalPosition - GlobalPosition);
-                _betsyBreathDirection = _betsyFacing;
-                if (tick >= 30)
-                    ChooseNextBetsyAttack();
-                break;
-            }
-            case 2:
-            {
-                GlobalPosition += _betsyVelocity * dt;
-                if (tick >= 30)
-                    EnterBetsyState(1);
-                break;
-            }
-            case 3:
-            {
-                if (tick < 40)
                 {
-                    int side = GlobalPosition.X < Player.GlobalPosition.X ? 1 : -1;
-                    Vector3 destination = playerCenter + new Vector3(-side * (600f * BetsyPixelMeters), 250f * BetsyPixelMeters, 0f);
-                    Vector3 to = destination - GlobalPosition;
-                    float dist = to.Length();
-                    if (dist > 0.001f)
-                    {
-                        float step = 12f * BetsyPxPerTickToMetersPerSecond * dt;
-                        GlobalPosition += to / dist * Mathf.Min(dist, step);
-                    }
-                    _betsyFacing = FlatDirection(Player.GlobalPosition - GlobalPosition);
-                    if (dist < 16f * BetsyPixelMeters)
-                        _betsyStateTimer = 39f / 60f;
-                }
-                if (tick >= 40)
-                {
-                    if (!_betsyFlameSpawned)
-                    {
-                        _betsyFlameSpawned = true;
-                        _betsyFacing = FlatDirection(Player.GlobalPosition - GlobalPosition);
-                        Vector3 aim = playerCenter - BetsyBreathOrigin;
-                        if (aim.LengthSquared() < 0.001f) aim = new Vector3(_betsyFacing.X, 0f, _betsyFacing.Z);
-                        _betsyBreathDirection = aim.Normalized();
-                        _betsyVelocity = _betsyBreathDirection * (10f * BetsyPxPerTickToMetersPerSecond);
-                        SpawnBetsyFlameBreath();
-                    }
-                    Vector3 toPlayer = playerCenter - GlobalPosition;
-                    float hdist = new Vector2(toPlayer.X, toPlayer.Z).Length();
-                    float speed = _betsyVelocity.Length();
-                    if (hdist > 550f * BetsyPixelMeters && speed < 20f * BetsyPxPerTickToMetersPerSecond)
-                        _betsyVelocity += _betsyBreathDirection * (0.5f * BetsyPxPerTickToMetersPerSecond * 60f * dt);
-                    GlobalPosition += _betsyVelocity * dt;
-                }
-                if (tick >= 120)
-                    EnterBetsyState(1);
-                break;
-            }
-            case 4:
-            {
-                if (tick < 60)
-                {
-                    int side = GlobalPosition.X < Player.GlobalPosition.X ? 1 : -1;
-                    Vector3 destination = playerCenter + new Vector3(-side * (1500f * BetsyPixelMeters), 350f * BetsyPixelMeters, 0f);
-                    Vector3 desired = destination - GlobalPosition;
-                    desired = desired.LengthSquared() > 0.0001f
-                        ? desired.Normalized() * (13f * BetsyPxPerTickToMetersPerSecond)
-                        : Vector3.Zero;
-                    float alpha = 1f - Mathf.Pow(1f - 1f / 30f, Mathf.Max(1f, ticks));
-                    _betsyVelocity = _betsyVelocity.Lerp(desired, alpha);
-                    GlobalPosition += _betsyVelocity * dt;
-                    _betsyFacing = FlatDirection(Player.GlobalPosition - GlobalPosition);
-                    if (destination.DistanceTo(GlobalPosition) < 16f * BetsyPixelMeters)
-                        _betsyStateTimer = 59f / 60f;
-                }
-                if (tick == 60)
-                {
-                    Vector3 aim = playerCenter - GlobalPosition;
-                    aim.Y *= 0.25f;
-                    if (aim.LengthSquared() < 0.0001f) aim = Vector3.Forward;
-                    _betsyFireballDirection = aim.Normalized();
-                    _betsyFacing = FlatDirection(Player.GlobalPosition - GlobalPosition);
-                    _betsyVelocity = _betsyFireballDirection * (12f * BetsyPxPerTickToMetersPerSecond);
-                }
-                if (tick > 60)
-                {
-                    if (_betsyFireballsThisVolley < 6 && (tick - 61) % 10 == 0)
-                    {
-                        _betsyFireballsThisVolley++;
-                        SpawnBetsyFireball();
-                    }
-                    Vector3 toFlat = new(Player.GlobalPosition.X - GlobalPosition.X, 0f, Player.GlobalPosition.Z - GlobalPosition.Z);
-                    if (toFlat.LengthSquared() > 0.0001f)
-                        GlobalPosition += toFlat.Normalized() * (7f * BetsyPxPerTickToMetersPerSecond) * dt;
-                    float targetY = playerCenter.Y + 400f * BetsyPixelMeters;
-                    GlobalPosition = new Vector3(GlobalPosition.X,
-                        Mathf.MoveToward(GlobalPosition.Y, targetY, 6f * BetsyPxPerTickToMetersPerSecond * dt),
-                        GlobalPosition.Z);
-                    if (tick > 120)
-                        GlobalPosition += Vector3.Up * (0.1f * BetsyPxPerTickToMetersPerSecond) * dt;
-                }
-                if (tick >= 180)
-                    EnterBetsyState(1);
-                break;
-            }
-            case 5:
-            {
-                // 3D adaptation: rotate the 32 px/tick orbit horizontally around the vertical
-                // axis while pulling toward the player, avoiding an off-screen vertical loop.
-                float sign = Player.GlobalPosition.X >= GlobalPosition.X ? 1f : -1f;
-                _betsyVelocity = _betsyVelocity.Rotated(Vector3.Up, -Mathf.Tau / 60f * sign * ticks);
-                Vector3 toTarget = playerCenter - GlobalPosition;
-                if (toTarget.LengthSquared() > 0.0001f)
-                    GlobalPosition += toTarget.Normalized() * (10f * BetsyPxPerTickToMetersPerSecond) * dt;
-                GlobalPosition += _betsyVelocity * dt;
-                GlobalPosition += Vector3.Up * (0.1f * BetsyPxPerTickToMetersPerSecond) * dt;
-                if (tick >= 60)
-                {
-                    _betsyVelocity *= 0.5f;
-                    EnterBetsyState(1);
-                }
-                break;
-            }
-            case 6:
-            {
-                if (_betsySubPhase == 0)
-                {
-                    Vector3 destination = playerCenter + Vector3.Up * (200f * BetsyPixelMeters);
-                    Vector3 desired = destination - GlobalPosition;
-                    desired = desired.LengthSquared() > 0.0001f
-                        ? desired.Normalized() * (15f * BetsyPxPerTickToMetersPerSecond)
-                        : Vector3.Zero;
-                    BetsySimpleFly(desired, 0.9f, dt);
-                    GlobalPosition += _betsyVelocity * dt;
-                    _betsyFacing = FlatDirection(Player.GlobalPosition - GlobalPosition);
-                    _betsySubTimer++;
-                    if (GlobalPosition.DistanceTo(playerCenter) < 350f * BetsyPixelMeters || _betsySubTimer >= 180)
-                    {
-                        _betsySubPhase = 1;
-                        _betsySubTimer = 1;
-                    }
-                }
-                else
-                {
-                    int subTick = _betsySubTimer;
-                    if (subTick < 20)
-                        _betsyVelocity *= Mathf.Pow(0.95f, Mathf.Clamp(ticks, 0f, 4f));
-                    else
-                        _betsyVelocity *= Mathf.Pow(0.98f, Mathf.Clamp(ticks, 0f, 4f));
-                    if (subTick == 20)
-                    {
-                        if (_betsyVelocity.Y > 0f) _betsyVelocity.Y /= 3f;
-                        _betsyVelocity.Y -= 3f * BetsyPxPerTickToMetersPerSecond;
-                    }
-                    if (subTick is 20 or 45 or 70)
-                        SpawnBetsyWyvernNearby();
-                    GlobalPosition += _betsyVelocity * dt;
-                    _betsyFacing = FlatDirection(Player.GlobalPosition - GlobalPosition);
-                    _betsySubTimer++;
-                    if (_betsySubTimer >= 90)
+                    if (tick >= 10)
                         EnterBetsyState(1);
+                    break;
                 }
-                break;
-            }
+            case 1:
+                {
+                    Vector3 away = FlatDirection(GlobalPosition - Player.GlobalPosition);
+                    Vector3 destination = playerCenter + away * (300f * BetsyPixelMeters) + Vector3.Up * (200f * BetsyPixelMeters);
+                    Vector3 desired = destination - GlobalPosition;
+                    desired = desired.LengthSquared() > 0.0001f
+                        ? desired.Normalized() * (7.5f * BetsyPxPerTickToMetersPerSecond)
+                        : Vector3.Zero;
+                    BetsySimpleFly(desired, 0.45f, dt);
+                    GlobalPosition += _betsyVelocity * dt;
+                    _betsyFacing = FlatDirection(Player.GlobalPosition - GlobalPosition);
+                    _betsyBreathDirection = _betsyFacing;
+                    if (tick >= 30)
+                        ChooseNextBetsyAttack();
+                    break;
+                }
+            case 2:
+                {
+                    GlobalPosition += _betsyVelocity * dt;
+                    if (tick >= 30)
+                        EnterBetsyState(1);
+                    break;
+                }
+            case 3:
+                {
+                    if (tick < 40)
+                    {
+                        int side = GlobalPosition.X < Player.GlobalPosition.X ? 1 : -1;
+                        Vector3 destination = playerCenter + new Vector3(-side * (600f * BetsyPixelMeters), 250f * BetsyPixelMeters, 0f);
+                        Vector3 to = destination - GlobalPosition;
+                        float dist = to.Length();
+                        if (dist > 0.001f)
+                        {
+                            float step = 12f * BetsyPxPerTickToMetersPerSecond * dt;
+                            GlobalPosition += to / dist * Mathf.Min(dist, step);
+                        }
+                        _betsyFacing = FlatDirection(Player.GlobalPosition - GlobalPosition);
+                        if (dist < 16f * BetsyPixelMeters)
+                            _betsyStateTimer = 39f / 60f;
+                    }
+                    if (tick >= 40)
+                    {
+                        if (!_betsyFlameSpawned)
+                        {
+                            _betsyFlameSpawned = true;
+                            _betsyFacing = FlatDirection(Player.GlobalPosition - GlobalPosition);
+                            Vector3 aim = playerCenter - BetsyBreathOrigin;
+                            if (aim.LengthSquared() < 0.001f) aim = new Vector3(_betsyFacing.X, 0f, _betsyFacing.Z);
+                            _betsyBreathDirection = aim.Normalized();
+                            _betsyVelocity = _betsyBreathDirection * (10f * BetsyPxPerTickToMetersPerSecond);
+                            SpawnBetsyFlameBreath();
+                        }
+                        Vector3 toPlayer = playerCenter - GlobalPosition;
+                        float hdist = new Vector2(toPlayer.X, toPlayer.Z).Length();
+                        float speed = _betsyVelocity.Length();
+                        if (hdist > 550f * BetsyPixelMeters && speed < 20f * BetsyPxPerTickToMetersPerSecond)
+                            _betsyVelocity += _betsyBreathDirection * (0.5f * BetsyPxPerTickToMetersPerSecond * 60f * dt);
+                        GlobalPosition += _betsyVelocity * dt;
+                    }
+                    if (tick >= 120)
+                        EnterBetsyState(1);
+                    break;
+                }
+            case 4:
+                {
+                    if (tick < 60)
+                    {
+                        int side = GlobalPosition.X < Player.GlobalPosition.X ? 1 : -1;
+                        Vector3 destination = playerCenter + new Vector3(-side * (1500f * BetsyPixelMeters), 350f * BetsyPixelMeters, 0f);
+                        Vector3 desired = destination - GlobalPosition;
+                        desired = desired.LengthSquared() > 0.0001f
+                            ? desired.Normalized() * (13f * BetsyPxPerTickToMetersPerSecond)
+                            : Vector3.Zero;
+                        float alpha = 1f - Mathf.Pow(1f - 1f / 30f, Mathf.Max(1f, ticks));
+                        _betsyVelocity = _betsyVelocity.Lerp(desired, alpha);
+                        GlobalPosition += _betsyVelocity * dt;
+                        _betsyFacing = FlatDirection(Player.GlobalPosition - GlobalPosition);
+                        if (destination.DistanceTo(GlobalPosition) < 16f * BetsyPixelMeters)
+                            _betsyStateTimer = 59f / 60f;
+                    }
+                    if (tick == 60)
+                    {
+                        Vector3 aim = playerCenter - GlobalPosition;
+                        aim.Y *= 0.25f;
+                        if (aim.LengthSquared() < 0.0001f) aim = Vector3.Forward;
+                        _betsyFireballDirection = aim.Normalized();
+                        _betsyFacing = FlatDirection(Player.GlobalPosition - GlobalPosition);
+                        _betsyVelocity = _betsyFireballDirection * (12f * BetsyPxPerTickToMetersPerSecond);
+                    }
+                    if (tick > 60)
+                    {
+                        if (_betsyFireballsThisVolley < 6 && (tick - 61) % 10 == 0)
+                        {
+                            _betsyFireballsThisVolley++;
+                            SpawnBetsyFireball();
+                        }
+                        Vector3 toFlat = new(Player.GlobalPosition.X - GlobalPosition.X, 0f, Player.GlobalPosition.Z - GlobalPosition.Z);
+                        if (toFlat.LengthSquared() > 0.0001f)
+                            GlobalPosition += toFlat.Normalized() * (7f * BetsyPxPerTickToMetersPerSecond) * dt;
+                        float targetY = playerCenter.Y + 400f * BetsyPixelMeters;
+                        GlobalPosition = new Vector3(GlobalPosition.X,
+                            Mathf.MoveToward(GlobalPosition.Y, targetY, 6f * BetsyPxPerTickToMetersPerSecond * dt),
+                            GlobalPosition.Z);
+                        if (tick > 120)
+                            GlobalPosition += Vector3.Up * (0.1f * BetsyPxPerTickToMetersPerSecond) * dt;
+                    }
+                    if (tick >= 180)
+                        EnterBetsyState(1);
+                    break;
+                }
+            case 5:
+                {
+                    // 3D adaptation: rotate the 32 px/tick orbit horizontally around the vertical
+                    // axis while pulling toward the player, avoiding an off-screen vertical loop.
+                    float sign = Player.GlobalPosition.X >= GlobalPosition.X ? 1f : -1f;
+                    _betsyVelocity = _betsyVelocity.Rotated(Vector3.Up, -Mathf.Tau / 60f * sign * ticks);
+                    Vector3 toTarget = playerCenter - GlobalPosition;
+                    if (toTarget.LengthSquared() > 0.0001f)
+                        GlobalPosition += toTarget.Normalized() * (10f * BetsyPxPerTickToMetersPerSecond) * dt;
+                    GlobalPosition += _betsyVelocity * dt;
+                    GlobalPosition += Vector3.Up * (0.1f * BetsyPxPerTickToMetersPerSecond) * dt;
+                    if (tick >= 60)
+                    {
+                        _betsyVelocity *= 0.5f;
+                        EnterBetsyState(1);
+                    }
+                    break;
+                }
+            case 6:
+                {
+                    if (_betsySubPhase == 0)
+                    {
+                        Vector3 destination = playerCenter + Vector3.Up * (200f * BetsyPixelMeters);
+                        Vector3 desired = destination - GlobalPosition;
+                        desired = desired.LengthSquared() > 0.0001f
+                            ? desired.Normalized() * (15f * BetsyPxPerTickToMetersPerSecond)
+                            : Vector3.Zero;
+                        BetsySimpleFly(desired, 0.9f, dt);
+                        GlobalPosition += _betsyVelocity * dt;
+                        _betsyFacing = FlatDirection(Player.GlobalPosition - GlobalPosition);
+                        _betsySubTimer++;
+                        if (GlobalPosition.DistanceTo(playerCenter) < 350f * BetsyPixelMeters || _betsySubTimer >= 180)
+                        {
+                            _betsySubPhase = 1;
+                            _betsySubTimer = 1;
+                        }
+                    }
+                    else
+                    {
+                        int subTick = _betsySubTimer;
+                        if (subTick < 20)
+                            _betsyVelocity *= Mathf.Pow(0.95f, Mathf.Clamp(ticks, 0f, 4f));
+                        else
+                            _betsyVelocity *= Mathf.Pow(0.98f, Mathf.Clamp(ticks, 0f, 4f));
+                        if (subTick == 20)
+                        {
+                            if (_betsyVelocity.Y > 0f) _betsyVelocity.Y /= 3f;
+                            _betsyVelocity.Y -= 3f * BetsyPxPerTickToMetersPerSecond;
+                        }
+                        if (subTick is 20 or 45 or 70)
+                            SpawnBetsyWyvernNearby();
+                        GlobalPosition += _betsyVelocity * dt;
+                        _betsyFacing = FlatDirection(Player.GlobalPosition - GlobalPosition);
+                        _betsySubTimer++;
+                        if (_betsySubTimer >= 90)
+                            EnterBetsyState(1);
+                    }
+                    break;
+                }
         }
 
         Velocity = Vector3.Zero;
@@ -2982,20 +2978,20 @@ public partial class Boss : Entity
                 frame = 3;
                 break;
             case 6:
-            {
-                if (_betsySubPhase == 0)
                 {
-                    int cycle = (int)(_betsyAnimClock * 8f) % 4;
-                    frame = 1 + cycle;
+                    if (_betsySubPhase == 0)
+                    {
+                        int cycle = (int)(_betsyAnimClock * 8f) % 4;
+                        frame = 1 + cycle;
+                    }
+                    else
+                    {
+                        int phaseTick = Mathf.Max(0, _betsySubTimer / 8);
+                        int[] seq = [1, 2, 3, 4, 3, 4, 3, 2, 1, 2, 3, 4];
+                        frame = seq[Mathf.Clamp(phaseTick, 0, seq.Length - 1)];
+                    }
+                    break;
                 }
-                else
-                {
-                    int phaseTick = Mathf.Max(0, _betsySubTimer / 8);
-                    int[] seq = [1, 2, 3, 4, 3, 4, 3, 2, 1, 2, 3, 4];
-                    frame = seq[Mathf.Clamp(phaseTick, 0, seq.Length - 1)];
-                }
-                break;
-            }
             default:
                 frame = (int)(_betsyAnimClock * 9f) % 5;
                 break;
@@ -3693,233 +3689,233 @@ public partial class Boss : Entity
         switch (_deerState)
         {
             case 0:
-            {
-                // Vanilla ShouldRunAway(isChasing:true): dead player or >= 2400 px (75 m).
-                if (Player.IsDead || distanceToPlayer >= 2400f * DeerPixelMeters)
                 {
-                    EnterDeerState(6, "GoHome");
-                    break;
-                }
-                bool grounded = _deerGrounded;
-                float hdist = new Vector2(Player.GlobalPosition.X - GlobalPosition.X,
-                    Player.GlobalPosition.Z - GlobalPosition.Z).Length();
-                float vdiff = Mathf.Abs(playerCenter.Y - GlobalPosition.Y);
-                bool flag4 = hdist >= vdiff * 0.6f || Mathf.Sqrt(hdist * hdist + vdiff * vdiff) < 48f * DeerPixelMeters;
-                bool flag5 = vdiff <= 4.5f;
-                if (grounded && hdist < 120f * DeerPixelMeters && flag5 && _deerCloseSpikeCount >= 2)
-                {
-                    EnterDeerState(4, "BothSidesSpikes");
-                    break;
-                }
-                if (grounded && hdist < 120f * DeerPixelMeters && flag5 && flag4)
-                {
-                    _deerCloseSpikeCount++;
-                    EnterDeerState(1, "ForwardSpikes");
-                    break;
-                }
-                bool moving = _deerHorizontal.Length() > 0.05f;
-                if (grounded && moving && tick >= 240)
-                {
-                    EnterDeerState(2, "GroundSlam");
-                    break;
-                }
-                if (grounded && !moving && tick >= 90)
-                {
-                    EnterDeerState(5, "ShadowHands");
-                    break;
-                }
-                if (grounded && tick >= 120 && !Player.HasBuff("Slow") &&
-                    hdist > 100f * DeerPixelMeters)
-                {
-                    EnterDeerState(3, "SlowRoar");
-                    break;
-                }
-                break;
-            }
-            case 1:
-            {
-                haltMovement = true;
-                // Vanilla MakeSpikesForward: starts at tick 36, 4 spikes per 4 ticks,
-                // xOffset 0..19 placed 3 tiles in front of the boss.
-                if (tick >= 36 && !_deerStartShakeDone)
-                {
-                    _deerStartShakeDone = true;
-                    AddDeerclopsShake(0.65f);
-                }
-                if (tick >= 36 && tick < 80 && (tick - 36) % 4 == 0)
-                {
-                    int groupStart = (tick - 36) / 4 * 4;
-                    for (int i = groupStart; i < groupStart + 4 && i < 20; i++)
-                        SpawnDeerclopsSpike(GlobalPosition, _deerFacing, (3 + i) * 0.5f);
-                }
-                if (tick >= 80)
-                    EnterDeerState(0);
-                break;
-            }
-            case 2:
-            {
-                haltMovement = true;
-                // Vanilla ShootRubbleUp: 20 chunks, one per tick from tick 32..51;
-                // screams at tick 0 and tick 12, rubble sound + downward camera punch at tick 32.
-                if (tick >= 12 && !_deerSecondScreamDone)
-                {
-                    _deerSecondScreamDone = true;
-                    PlayDeerclopsScreamSfx();
-                }
-                if (tick >= 32 && !_deerRubbleSoundDone)
-                {
-                    _deerRubbleSoundDone = true;
-                    PlayDeerclopsRubbleSfx();
-                    AddDeerclopsShake(0.8f);
-                }
-                if (tick >= 32 && tick < 52)
-                    SpawnDeerclopsChunk(tick - 32);
-                if (tick >= 60)
-                    EnterDeerState(0);
-                break;
-            }
-            case 3:
-            {
-                haltMovement = true;
-                if (tick >= 30 && !_deerLateScreamDone)
-                {
-                    _deerLateScreamDone = true;
-                    PlayDeerclopsScreamSfx();
-                }
-                // Vanilla: ticks 28..60 step 4 apply Slow (buff 32) for 720 ticks (12 s) within 800 px.
-                if (tick >= 28 && tick <= 60 && tick % 4 == 0)
-                {
-                    AddDeerclopsShake(0.5f);
-                    if (GlobalPosition.DistanceTo(playerCenter) < 800f * DeerPixelMeters &&
-                        !Player.HasBuff("Slow"))
+                    // Vanilla ShouldRunAway(isChasing:true): dead player or >= 2400 px (75 m).
+                    if (Player.IsDead || distanceToPlayer >= 2400f * DeerPixelMeters)
                     {
-                        Player.ApplyBuff("Slow", 12f);
-                        DeerclopsSlowApplications++;
+                        EnterDeerState(6, "GoHome");
+                        break;
                     }
-                }
-                if (tick >= 60)
-                    EnterDeerState(0);
-                break;
-            }
-            case 4:
-            {
-                haltMovement = true;
-                // Vanilla MakeSpikesBothSides: from tick 56, pairs of xOffset 0..14 on each side.
-                if (tick >= 56 && !_deerStartShakeDone)
-                {
-                    _deerStartShakeDone = true;
-                    AddDeerclopsShake(0.65f);
-                }
-                if (tick >= 56)
-                {
-                    int num4 = tick - 56;
-                    if (num4 >= 0 && num4 < 30 && num4 % 2 == 0)
+                    bool grounded = _deerGrounded;
+                    float hdist = new Vector2(Player.GlobalPosition.X - GlobalPosition.X,
+                        Player.GlobalPosition.Z - GlobalPosition.Z).Length();
+                    float vdiff = Mathf.Abs(playerCenter.Y - GlobalPosition.Y);
+                    bool flag4 = hdist >= vdiff * 0.6f || Mathf.Sqrt(hdist * hdist + vdiff * vdiff) < 48f * DeerPixelMeters;
+                    bool flag5 = vdiff <= 4.5f;
+                    if (grounded && hdist < 120f * DeerPixelMeters && flag5 && _deerCloseSpikeCount >= 2)
                     {
-                        for (int i = num4; i < num4 + 2 && i < 15; i++)
+                        EnterDeerState(4, "BothSidesSpikes");
+                        break;
+                    }
+                    if (grounded && hdist < 120f * DeerPixelMeters && flag5 && flag4)
+                    {
+                        _deerCloseSpikeCount++;
+                        EnterDeerState(1, "ForwardSpikes");
+                        break;
+                    }
+                    bool moving = _deerHorizontal.Length() > 0.05f;
+                    if (grounded && moving && tick >= 240)
+                    {
+                        EnterDeerState(2, "GroundSlam");
+                        break;
+                    }
+                    if (grounded && !moving && tick >= 90)
+                    {
+                        EnterDeerState(5, "ShadowHands");
+                        break;
+                    }
+                    if (grounded && tick >= 120 && !Player.HasBuff("Slow") &&
+                        hdist > 100f * DeerPixelMeters)
+                    {
+                        EnterDeerState(3, "SlowRoar");
+                        break;
+                    }
+                    break;
+                }
+            case 1:
+                {
+                    haltMovement = true;
+                    // Vanilla MakeSpikesForward: starts at tick 36, 4 spikes per 4 ticks,
+                    // xOffset 0..19 placed 3 tiles in front of the boss.
+                    if (tick >= 36 && !_deerStartShakeDone)
+                    {
+                        _deerStartShakeDone = true;
+                        AddDeerclopsShake(0.65f);
+                    }
+                    if (tick >= 36 && tick < 80 && (tick - 36) % 4 == 0)
+                    {
+                        int groupStart = (tick - 36) / 4 * 4;
+                        for (int i = groupStart; i < groupStart + 4 && i < 20; i++)
+                            SpawnDeerclopsSpike(GlobalPosition, _deerFacing, (3 + i) * 0.5f);
+                    }
+                    if (tick >= 80)
+                        EnterDeerState(0);
+                    break;
+                }
+            case 2:
+                {
+                    haltMovement = true;
+                    // Vanilla ShootRubbleUp: 20 chunks, one per tick from tick 32..51;
+                    // screams at tick 0 and tick 12, rubble sound + downward camera punch at tick 32.
+                    if (tick >= 12 && !_deerSecondScreamDone)
+                    {
+                        _deerSecondScreamDone = true;
+                        PlayDeerclopsScreamSfx();
+                    }
+                    if (tick >= 32 && !_deerRubbleSoundDone)
+                    {
+                        _deerRubbleSoundDone = true;
+                        PlayDeerclopsRubbleSfx();
+                        AddDeerclopsShake(0.8f);
+                    }
+                    if (tick >= 32 && tick < 52)
+                        SpawnDeerclopsChunk(tick - 32);
+                    if (tick >= 60)
+                        EnterDeerState(0);
+                    break;
+                }
+            case 3:
+                {
+                    haltMovement = true;
+                    if (tick >= 30 && !_deerLateScreamDone)
+                    {
+                        _deerLateScreamDone = true;
+                        PlayDeerclopsScreamSfx();
+                    }
+                    // Vanilla: ticks 28..60 step 4 apply Slow (buff 32) for 720 ticks (12 s) within 800 px.
+                    if (tick >= 28 && tick <= 60 && tick % 4 == 0)
+                    {
+                        AddDeerclopsShake(0.5f);
+                        if (GlobalPosition.DistanceTo(playerCenter) < 800f * DeerPixelMeters &&
+                            !Player.HasBuff("Slow"))
                         {
-                            SpawnDeerclopsSpike(GlobalPosition, _deerFacing, i * 0.5f);
-                            SpawnDeerclopsSpike(GlobalPosition, -_deerFacing, i * 0.5f);
+                            Player.ApplyBuff("Slow", 12f);
+                            DeerclopsSlowApplications++;
                         }
                     }
-                }
-                if (tick >= 90)
-                    EnterDeerState(0);
-                break;
-            }
-            case 5:
-            {
-                haltMovement = true;
-                if (tick >= 30 && !_deerLateScreamDone)
-                {
-                    _deerLateScreamDone = true;
-                    PlayDeerclopsScreamSfx();
-                }
-                if (tick >= 28 && tick <= 60 && tick % 4 == 0)
-                    AddDeerclopsShake(0.45f);
-                if (tick >= 30 && !_deerShadowHandsDone)
-                {
-                    _deerShadowHandsDone = true;
-                    for (int i = 0; i < 6; i++)
-                        SpawnDeerclopsShadowHand(i);
-                }
-                if (tick >= 60)
-                    EnterDeerState(0);
-                break;
-            }
-            case 6:
-            {
-                // Vanilla ShouldRunAway(isChasing:false): player alive, within 2400 px, and in
-                // Snow or within 480 px of the boss home -> return to idle/chase.
-                bool playerNear = !Player.IsDead && distanceToPlayer < 2400f * DeerPixelMeters;
-                bool snowOrNearHome = Player.IsInSnowZone() ||
-                    Player.GlobalPosition.DistanceTo(_deerHome) <= 480f * DeerPixelMeters;
-                if (playerNear && snowOrNearHome)
-                {
-                    EnterDeerState(0);
+                    if (tick >= 60)
+                        EnterDeerState(0);
                     break;
                 }
-                if (_deerTimeLeftTicks <= 0f)
+            case 4:
                 {
-                    EnterDeerState(8, "Despawn");
-                    break;
-                }
-                goHome = true;
-                float homeDist3 = GlobalPosition.DistanceTo(_deerHome);
-                if (homeDist3 < 1020f * DeerPixelMeters &&
-                    (_deerStateTimer * 60f % 600f) < 420f)
                     haltMovement = true;
-                if (homeDist3 >= 1020f * DeerPixelMeters && tick >= 1500)
-                    EnterDeerState(7, "TeleportHome");
-                break;
-            }
-            case 7:
-            {
-                haltMovement = true;
-                if (tick >= 30 && !_deerLateScreamDone)
-                {
-                    _deerLateScreamDone = true;
-                    PlayDeerclopsScreamSfx();
-                }
-                if (tick >= 28 && tick <= 60 && tick % 4 == 0)
-                    AddDeerclopsShake(0.45f);
-                if (tick >= 40 && !_deerTeleportedDone)
-                {
-                    _deerTeleportedDone = true;
-                    float centerY = _deerHome.Y;
-                    var terrain = MainScene?.Terrain;
-                    if (terrain != null)
+                    // Vanilla MakeSpikesBothSides: from tick 56, pairs of xOffset 0..14 on each side.
+                    if (tick >= 56 && !_deerStartShakeDone)
                     {
-                        using var tool = terrain.GetVoxelTool();
-                        if (tool != null && DeerclopsFindGroundTopWorld(terrain, tool, _deerHome,
-                                _deerHome.Y - _deerHalfHeight + 2f, 95f) is { } ground)
-                            centerY = ground + _deerHalfHeight;
+                        _deerStartShakeDone = true;
+                        AddDeerclopsShake(0.65f);
                     }
-                    GlobalPosition = new Vector3(_deerHome.X, centerY, _deerHome.Z);
-                    _deerVelocity = Vector3.Zero;
-                    _deerHorizontal = Vector2.Zero;
-                    _deerGrounded = true;
-                    DeerclopsTeleports++;
+                    if (tick >= 56)
+                    {
+                        int num4 = tick - 56;
+                        if (num4 >= 0 && num4 < 30 && num4 % 2 == 0)
+                        {
+                            for (int i = num4; i < num4 + 2 && i < 15; i++)
+                            {
+                                SpawnDeerclopsSpike(GlobalPosition, _deerFacing, i * 0.5f);
+                                SpawnDeerclopsSpike(GlobalPosition, -_deerFacing, i * 0.5f);
+                            }
+                        }
+                    }
+                    if (tick >= 90)
+                        EnterDeerState(0);
+                    break;
                 }
-                if (tick >= 60)
-                    EnterDeerState(0);
-                break;
-            }
-            case 8:
-            {
-                haltMovement = true;
-                float progress = Mathf.Clamp(tick / 40f, 0f, 1f);
-                if (MainSprite != null)
-                    MainSprite.Scale = Vector3.One * Mathf.Lerp(1f, 0.05f, progress);
-                if (tick >= 40)
+            case 5:
                 {
-                    SpawnDeerclopsDust(GlobalPosition, 8, new Color(0.9f, 0.96f, 1f),
-                        2.0f, 0.8f, 0.5f, 0.13f);
-                    // Vanilla state 8 despawns without death drops or a boss-defeat flag.
-                    QueueFree();
-                    return;
+                    haltMovement = true;
+                    if (tick >= 30 && !_deerLateScreamDone)
+                    {
+                        _deerLateScreamDone = true;
+                        PlayDeerclopsScreamSfx();
+                    }
+                    if (tick >= 28 && tick <= 60 && tick % 4 == 0)
+                        AddDeerclopsShake(0.45f);
+                    if (tick >= 30 && !_deerShadowHandsDone)
+                    {
+                        _deerShadowHandsDone = true;
+                        for (int i = 0; i < 6; i++)
+                            SpawnDeerclopsShadowHand(i);
+                    }
+                    if (tick >= 60)
+                        EnterDeerState(0);
+                    break;
                 }
-                break;
-            }
+            case 6:
+                {
+                    // Vanilla ShouldRunAway(isChasing:false): player alive, within 2400 px, and in
+                    // Snow or within 480 px of the boss home -> return to idle/chase.
+                    bool playerNear = !Player.IsDead && distanceToPlayer < 2400f * DeerPixelMeters;
+                    bool snowOrNearHome = Player.IsInSnowZone() ||
+                        Player.GlobalPosition.DistanceTo(_deerHome) <= 480f * DeerPixelMeters;
+                    if (playerNear && snowOrNearHome)
+                    {
+                        EnterDeerState(0);
+                        break;
+                    }
+                    if (_deerTimeLeftTicks <= 0f)
+                    {
+                        EnterDeerState(8, "Despawn");
+                        break;
+                    }
+                    goHome = true;
+                    float homeDist3 = GlobalPosition.DistanceTo(_deerHome);
+                    if (homeDist3 < 1020f * DeerPixelMeters &&
+                        (_deerStateTimer * 60f % 600f) < 420f)
+                        haltMovement = true;
+                    if (homeDist3 >= 1020f * DeerPixelMeters && tick >= 1500)
+                        EnterDeerState(7, "TeleportHome");
+                    break;
+                }
+            case 7:
+                {
+                    haltMovement = true;
+                    if (tick >= 30 && !_deerLateScreamDone)
+                    {
+                        _deerLateScreamDone = true;
+                        PlayDeerclopsScreamSfx();
+                    }
+                    if (tick >= 28 && tick <= 60 && tick % 4 == 0)
+                        AddDeerclopsShake(0.45f);
+                    if (tick >= 40 && !_deerTeleportedDone)
+                    {
+                        _deerTeleportedDone = true;
+                        float centerY = _deerHome.Y;
+                        var terrain = MainScene?.Terrain;
+                        if (terrain != null)
+                        {
+                            using var tool = terrain.GetVoxelTool();
+                            if (tool != null && DeerclopsFindGroundTopWorld(terrain, tool, _deerHome,
+                                    _deerHome.Y - _deerHalfHeight + 2f, 95f) is { } ground)
+                                centerY = ground + _deerHalfHeight;
+                        }
+                        GlobalPosition = new Vector3(_deerHome.X, centerY, _deerHome.Z);
+                        _deerVelocity = Vector3.Zero;
+                        _deerHorizontal = Vector2.Zero;
+                        _deerGrounded = true;
+                        DeerclopsTeleports++;
+                    }
+                    if (tick >= 60)
+                        EnterDeerState(0);
+                    break;
+                }
+            case 8:
+                {
+                    haltMovement = true;
+                    float progress = Mathf.Clamp(tick / 40f, 0f, 1f);
+                    if (MainSprite != null)
+                        MainSprite.Scale = Vector3.One * Mathf.Lerp(1f, 0.05f, progress);
+                    if (tick >= 40)
+                    {
+                        SpawnDeerclopsDust(GlobalPosition, 8, new Color(0.9f, 0.96f, 1f),
+                            2.0f, 0.8f, 0.5f, 0.13f);
+                        // Vanilla state 8 despawns without death drops or a boss-defeat flag.
+                        QueueFree();
+                        return;
+                    }
+                    break;
+                }
         }
 
         if (!IsQueuedForDeletion() && _deerState != 8)
@@ -4274,7 +4270,8 @@ public partial class Boss : Entity
         if (main?.SpawnManager == null || main.Network?.IsClient == true) return;
         Vector3 origin = new(GlobalPosition.X, QueenSlimeGroundCenterY() - 1.0f, GlobalPosition.Z);
         var projectile = main.SpawnManager.SpawnHostileProjectile(origin, Vector3.Zero,
-            new Color(1f, 0.45f, 0.92f), QueenSlimeHazardDamage(40), 2.8f, 0.55f, Player, "", 1, 0.04f, 8f, true);
+            new Color(1f, 0.45f, 0.92f), QueenSlimeHazardDamage(40), 2.8f, 0.55f, Player,
+            "Projectile_922", 1, 0.18f, 8f, true);
         if (projectile != null) QueenSlimeShockwavesSpawned++;
     }
 
@@ -4332,209 +4329,21 @@ public partial class Boss : Entity
         switch (_queenState)
         {
             case 0:
-            {
-                if (_queenPhase2)
-                {
-                    QueenFlyMovement(dt);
-                    _queenStateTimer += dt;
-                    if (_queenStateTimer >= 2.0f)
-                    {
-                        _queenStateTimer = 0f;
-                        int next = GD.RandRange(0, 1) == 0 ? 4 : 5;
-                        Vector3 playerPos = Player.GlobalPosition;
-                        float dxz = new Vector2(playerPos.X - GlobalPosition.X, playerPos.Z - GlobalPosition.Z).Length();
-                        if (next == 4 && (playerPos.Y > GlobalPosition.Y + 1.0f || dxz > 7.8f))
-                            next = 5;
-                        EnterQueenState(next, QueenSlimeStateName(next));
-                    }
-                }
-                else
-                {
-                    float groundY = QueenSlimeGroundCenterY();
-                    if (GlobalPosition.Y > groundY + 0.015f)
-                    {
-                        _queenVelocity.Y -= 18f * dt;
-                        GlobalPosition += _queenVelocity * dt;
-                        if (GlobalPosition.Y < groundY)
-                        {
-                            GlobalPosition = new Vector3(GlobalPosition.X, groundY, GlobalPosition.Z);
-                            _queenVelocity.Y = 0f;
-                        }
-                    }
-                    else
-                    {
-                        GlobalPosition = new Vector3(GlobalPosition.X, groundY, GlobalPosition.Z);
-                        _queenVelocity.Y = 0f;
-                        float decay = Mathf.Pow(0.8f, Mathf.Clamp(dt * 60f, 0f, 4f));
-                        _queenVelocity.X *= decay;
-                        _queenVelocity.Z *= decay;
-                        GlobalPosition += new Vector3(_queenVelocity.X * dt, 0f, _queenVelocity.Z * dt);
-                        _queenStateTimer += dt;
-                        if (_queenStateTimer * 60f > 60f)
-                        {
-                            _queenStateTimer = 0f;
-                            int next = GD.RandRange(0, 2) switch
-                            {
-                                0 => 3,
-                                1 => 4,
-                                _ => 5,
-                            };
-                            EnterQueenState(next, QueenSlimeStateName(next));
-                        }
-                    }
-                }
-                break;
-            }
-            case 1:
-            {
-                _queenStateTimer += dt;
-                float progress = Mathf.Clamp(_queenStateTimer * 60f / 30f, 0f, 1f);
-                if (MainSprite != null)
-                    MainSprite.Scale = Vector3.One * (0.5f + progress * 0.5f);
-                if (_queenStateTimer * 60f >= 30f)
-                {
-                    if (MainSprite != null) MainSprite.Scale = Vector3.One;
-                    EnterQueenState(0);
-                }
-                break;
-            }
-            case 2:
-            {
-                immune = true;
-                _queenStateTimer += dt;
-                float progress = Mathf.Clamp(_queenStateTimer * 60f / 60f, 0f, 1f);
-                if (MainSprite != null)
-                    MainSprite.Scale = Vector3.One * Mathf.Lerp(0.5f, 0.04f, progress);
-                if (_queenStateTimer * 60f >= 60f)
-                {
-                    GlobalPosition = _queenTeleportTarget;
-                    _queenVelocity = Vector3.Zero;
-                    _queenTeleportCharge = 0f;
-                    QueenSlimeTeleports++;
-                    EnterQueenState(1);
-                    if (MainSprite != null) MainSprite.Scale = Vector3.One * 0.5f;
-                }
-                break;
-            }
-            case 3:
-            {
-                float groundY = QueenSlimeGroundCenterY();
-                if (GlobalPosition.Y <= groundY + 0.02f && _queenVelocity.Y <= 0f)
-                {
-                    GlobalPosition = new Vector3(GlobalPosition.X, groundY, GlobalPosition.Z);
-                    _queenVelocity.Y = 0f;
-                    float decay = Mathf.Pow(0.8f, Mathf.Clamp(dt * 60f, 0f, 4f));
-                    _queenVelocity.X *= decay;
-                    _queenVelocity.Z *= decay;
-                    GlobalPosition += new Vector3(_queenVelocity.X * dt, 0f, _queenVelocity.Z * dt);
-                    _queenHopChargeTicks += 4f * dt * 60f;
-                    if (Health != null && Health.CurrentHealth < Health.MaxHealth * 0.66f)
-                        _queenHopChargeTicks += 4f * dt * 60f;
-                    if (Health != null && Health.CurrentHealth < Health.MaxHealth * 0.33f)
-                        _queenHopChargeTicks += 4f * dt * 60f;
-                    if (_queenHopChargeTicks >= 0f)
-                    {
-                        Vector3 flat = FlatTowardPlayer();
-                        if (_queenSubState == 3)
-                        {
-                            _queenVelocity = flat * 8.5f + Vector3.Up * 15f;
-                            EnterQueenState(0);
-                        }
-                        else if (_queenSubState == 2)
-                        {
-                            _queenVelocity = flat * 8.5f + Vector3.Up * 8.5f;
-                            _queenHopChargeTicks = -40f;
-                            _queenSubState++;
-                        }
-                        else
-                        {
-                            _queenVelocity = flat * 7.5f + Vector3.Up * 11f;
-                            _queenHopChargeTicks = -40f;
-                            _queenSubState++;
-                        }
-                    }
-                }
-                else
-                {
-                    _queenVelocity.Y -= 20f * dt;
-                    Vector3 flat = new(_queenVelocity.X, 0f, _queenVelocity.Z);
-                    flat = flat.MoveToward(FlatTowardPlayer() * 6f, 14f * dt);
-                    _queenVelocity.X = flat.X;
-                    _queenVelocity.Z = flat.Z;
-                    GlobalPosition += _queenVelocity * dt;
-                    if (GlobalPosition.Y < groundY)
-                    {
-                        GlobalPosition = new Vector3(GlobalPosition.X, groundY, GlobalPosition.Z);
-                        _queenVelocity.Y = 0f;
-                    }
-                }
-                break;
-            }
-            case 4:
-            {
-                if (_queenSubState == 0)
-                {
-                    _queenStateTimer += dt;
-                    Vector3 target = Player.GlobalPosition + Vector3.Up * 8.6f;
-                    Vector3 to = target - GlobalPosition;
-                    float distance = to.Length();
-                    if (distance > 0.1f)
-                    {
-                        Vector3 dir = to / distance;
-                        GlobalPosition += dir * Mathf.Min(distance, 11f * dt);
-                        _queenVelocity = dir * 11f;
-                    }
-                    else
-                    {
-                        _queenVelocity = new Vector3(0f, 2f, 0f);
-                        GlobalPosition += _queenVelocity * dt;
-                    }
-                    if (_queenStateTimer * 60f >= 60f)
-                    {
-                        _queenSubState = 1;
-                        _queenStateTimer = 0f;
-                        _queenVelocity = new Vector3(0f, 2f, 0f);
-                    }
-                }
-                else
-                {
-                    _queenStateTimer += dt;
-                    int slamTick = Mathf.FloorToInt(_queenStateTimer * 60f + 0.0001f);
-                    int delayTicks = _queenPhase2 ? 10 : 30;
-                    if (slamTick <= delayTicks)
-                    {
-                        _queenVelocity *= Mathf.Pow(0.8f, Mathf.Clamp(dt * 60f, 0f, 4f));
-                        GlobalPosition += _queenVelocity * dt;
-                    }
-                    else
-                    {
-                        float decay = Mathf.Pow(0.8f, Mathf.Clamp(dt * 60f, 0f, 4f));
-                        _queenVelocity.X *= decay;
-                        _queenVelocity.Z *= decay;
-                        _queenVelocity.Y = Mathf.Max(-24f, _queenVelocity.Y - 22f * dt);
-                        GlobalPosition += _queenVelocity * dt;
-                    }
-                    float groundY = QueenSlimeGroundCenterY();
-                    bool timedOut = _queenPhase2 && slamTick > delayTicks + 120;
-                    if (GlobalPosition.Y <= groundY || timedOut)
-                    {
-                        GlobalPosition = new Vector3(GlobalPosition.X, groundY, GlobalPosition.Z);
-                        _queenVelocity = Vector3.Zero;
-                        SpawnQueenSlimeShockwave();
-                        SoundManager.PlaySwing();
-                        EnterQueenState(0);
-                    }
-                }
-                break;
-            }
-            case 5:
-            {
-                if (_queenSubState == 0)
                 {
                     if (_queenPhase2)
                     {
                         QueenFlyMovement(dt);
-                        _queenTeleportCharge = 0f;
+                        _queenStateTimer += dt;
+                        if (_queenStateTimer >= 2.0f)
+                        {
+                            _queenStateTimer = 0f;
+                            int next = GD.RandRange(0, 1) == 0 ? 4 : 5;
+                            Vector3 playerPos = Player.GlobalPosition;
+                            float dxz = new Vector2(playerPos.X - GlobalPosition.X, playerPos.Z - GlobalPosition.Z).Length();
+                            if (next == 4 && (playerPos.Y > GlobalPosition.Y + 1.0f || dxz > 7.8f))
+                                next = 5;
+                            EnterQueenState(next, QueenSlimeStateName(next));
+                        }
                     }
                     else
                     {
@@ -4557,26 +4366,214 @@ public partial class Boss : Entity
                             _queenVelocity.X *= decay;
                             _queenVelocity.Z *= decay;
                             GlobalPosition += new Vector3(_queenVelocity.X * dt, 0f, _queenVelocity.Z * dt);
+                            _queenStateTimer += dt;
+                            if (_queenStateTimer * 60f > 60f)
+                            {
+                                _queenStateTimer = 0f;
+                                int next = GD.RandRange(0, 2) switch
+                                {
+                                    0 => 3,
+                                    1 => 4,
+                                    _ => 5,
+                                };
+                                EnterQueenState(next, QueenSlimeStateName(next));
+                            }
                         }
                     }
-                    _queenStateTimer += dt;
-                    if (_queenStateTimer * 60f >= 50f)
-                    {
-                        _queenSubState = 1;
-                        _queenStateTimer = 0f;
-                    }
+                    break;
                 }
-                else
+            case 1:
                 {
                     _queenStateTimer += dt;
-                    if (_queenStateTimer * 60f >= 10f)
+                    float progress = Mathf.Clamp(_queenStateTimer * 60f / 30f, 0f, 1f);
+                    if (MainSprite != null)
+                        MainSprite.Scale = Vector3.One * (0.5f + progress * 0.5f);
+                    if (_queenStateTimer * 60f >= 30f)
                     {
-                        SpawnQueenSlimeGelRing();
+                        if (MainSprite != null) MainSprite.Scale = Vector3.One;
                         EnterQueenState(0);
                     }
+                    break;
                 }
-                break;
-            }
+            case 2:
+                {
+                    immune = true;
+                    _queenStateTimer += dt;
+                    float progress = Mathf.Clamp(_queenStateTimer * 60f / 60f, 0f, 1f);
+                    if (MainSprite != null)
+                        MainSprite.Scale = Vector3.One * Mathf.Lerp(0.5f, 0.04f, progress);
+                    if (_queenStateTimer * 60f >= 60f)
+                    {
+                        GlobalPosition = _queenTeleportTarget;
+                        _queenVelocity = Vector3.Zero;
+                        _queenTeleportCharge = 0f;
+                        QueenSlimeTeleports++;
+                        EnterQueenState(1);
+                        if (MainSprite != null) MainSprite.Scale = Vector3.One * 0.5f;
+                    }
+                    break;
+                }
+            case 3:
+                {
+                    float groundY = QueenSlimeGroundCenterY();
+                    if (GlobalPosition.Y <= groundY + 0.02f && _queenVelocity.Y <= 0f)
+                    {
+                        GlobalPosition = new Vector3(GlobalPosition.X, groundY, GlobalPosition.Z);
+                        _queenVelocity.Y = 0f;
+                        float decay = Mathf.Pow(0.8f, Mathf.Clamp(dt * 60f, 0f, 4f));
+                        _queenVelocity.X *= decay;
+                        _queenVelocity.Z *= decay;
+                        GlobalPosition += new Vector3(_queenVelocity.X * dt, 0f, _queenVelocity.Z * dt);
+                        _queenHopChargeTicks += 4f * dt * 60f;
+                        if (Health != null && Health.CurrentHealth < Health.MaxHealth * 0.66f)
+                            _queenHopChargeTicks += 4f * dt * 60f;
+                        if (Health != null && Health.CurrentHealth < Health.MaxHealth * 0.33f)
+                            _queenHopChargeTicks += 4f * dt * 60f;
+                        if (_queenHopChargeTicks >= 0f)
+                        {
+                            Vector3 flat = FlatTowardPlayer();
+                            if (_queenSubState == 3)
+                            {
+                                _queenVelocity = flat * 8.5f + Vector3.Up * 15f;
+                                EnterQueenState(0);
+                            }
+                            else if (_queenSubState == 2)
+                            {
+                                _queenVelocity = flat * 8.5f + Vector3.Up * 8.5f;
+                                _queenHopChargeTicks = -40f;
+                                _queenSubState++;
+                            }
+                            else
+                            {
+                                _queenVelocity = flat * 7.5f + Vector3.Up * 11f;
+                                _queenHopChargeTicks = -40f;
+                                _queenSubState++;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        _queenVelocity.Y -= 20f * dt;
+                        Vector3 flat = new(_queenVelocity.X, 0f, _queenVelocity.Z);
+                        flat = flat.MoveToward(FlatTowardPlayer() * 6f, 14f * dt);
+                        _queenVelocity.X = flat.X;
+                        _queenVelocity.Z = flat.Z;
+                        GlobalPosition += _queenVelocity * dt;
+                        if (GlobalPosition.Y < groundY)
+                        {
+                            GlobalPosition = new Vector3(GlobalPosition.X, groundY, GlobalPosition.Z);
+                            _queenVelocity.Y = 0f;
+                        }
+                    }
+                    break;
+                }
+            case 4:
+                {
+                    if (_queenSubState == 0)
+                    {
+                        _queenStateTimer += dt;
+                        Vector3 target = Player.GlobalPosition + Vector3.Up * 8.6f;
+                        Vector3 to = target - GlobalPosition;
+                        float distance = to.Length();
+                        if (distance > 0.1f)
+                        {
+                            Vector3 dir = to / distance;
+                            GlobalPosition += dir * Mathf.Min(distance, 11f * dt);
+                            _queenVelocity = dir * 11f;
+                        }
+                        else
+                        {
+                            _queenVelocity = new Vector3(0f, 2f, 0f);
+                            GlobalPosition += _queenVelocity * dt;
+                        }
+                        if (_queenStateTimer * 60f >= 60f)
+                        {
+                            _queenSubState = 1;
+                            _queenStateTimer = 0f;
+                            _queenVelocity = new Vector3(0f, 2f, 0f);
+                        }
+                    }
+                    else
+                    {
+                        _queenStateTimer += dt;
+                        int slamTick = Mathf.FloorToInt(_queenStateTimer * 60f + 0.0001f);
+                        int delayTicks = _queenPhase2 ? 10 : 30;
+                        if (slamTick <= delayTicks)
+                        {
+                            _queenVelocity *= Mathf.Pow(0.8f, Mathf.Clamp(dt * 60f, 0f, 4f));
+                            GlobalPosition += _queenVelocity * dt;
+                        }
+                        else
+                        {
+                            float decay = Mathf.Pow(0.8f, Mathf.Clamp(dt * 60f, 0f, 4f));
+                            _queenVelocity.X *= decay;
+                            _queenVelocity.Z *= decay;
+                            _queenVelocity.Y = Mathf.Max(-24f, _queenVelocity.Y - 22f * dt);
+                            GlobalPosition += _queenVelocity * dt;
+                        }
+                        float groundY = QueenSlimeGroundCenterY();
+                        bool timedOut = _queenPhase2 && slamTick > delayTicks + 120;
+                        if (GlobalPosition.Y <= groundY || timedOut)
+                        {
+                            GlobalPosition = new Vector3(GlobalPosition.X, groundY, GlobalPosition.Z);
+                            _queenVelocity = Vector3.Zero;
+                            SpawnQueenSlimeShockwave();
+                            SoundManager.PlaySwing();
+                            EnterQueenState(0);
+                        }
+                    }
+                    break;
+                }
+            case 5:
+                {
+                    if (_queenSubState == 0)
+                    {
+                        if (_queenPhase2)
+                        {
+                            QueenFlyMovement(dt);
+                            _queenTeleportCharge = 0f;
+                        }
+                        else
+                        {
+                            float groundY = QueenSlimeGroundCenterY();
+                            if (GlobalPosition.Y > groundY + 0.015f)
+                            {
+                                _queenVelocity.Y -= 18f * dt;
+                                GlobalPosition += _queenVelocity * dt;
+                                if (GlobalPosition.Y < groundY)
+                                {
+                                    GlobalPosition = new Vector3(GlobalPosition.X, groundY, GlobalPosition.Z);
+                                    _queenVelocity.Y = 0f;
+                                }
+                            }
+                            else
+                            {
+                                GlobalPosition = new Vector3(GlobalPosition.X, groundY, GlobalPosition.Z);
+                                _queenVelocity.Y = 0f;
+                                float decay = Mathf.Pow(0.8f, Mathf.Clamp(dt * 60f, 0f, 4f));
+                                _queenVelocity.X *= decay;
+                                _queenVelocity.Z *= decay;
+                                GlobalPosition += new Vector3(_queenVelocity.X * dt, 0f, _queenVelocity.Z * dt);
+                            }
+                        }
+                        _queenStateTimer += dt;
+                        if (_queenStateTimer * 60f >= 50f)
+                        {
+                            _queenSubState = 1;
+                            _queenStateTimer = 0f;
+                        }
+                    }
+                    else
+                    {
+                        _queenStateTimer += dt;
+                        if (_queenStateTimer * 60f >= 10f)
+                        {
+                            SpawnQueenSlimeGelRing();
+                            EnterQueenState(0);
+                        }
+                    }
+                    break;
+                }
         }
 
         DamageImmune = immune;
@@ -4860,11 +4857,11 @@ public partial class Boss : Entity
                 EnterEmpressState(1, "Dash");
                 break;
             case 1:
-            {
-                int next = SelectEmpressNextState();
-                EnterEmpressState(next, EmpressStateName(next));
-                break;
-            }
+                {
+                    int next = SelectEmpressNextState();
+                    EnterEmpressState(next, EmpressStateName(next));
+                    break;
+                }
             case 10:
                 _empressAttackCounter = 0;
                 EnterEmpressState(1, "Dash");
@@ -4900,225 +4897,225 @@ public partial class Boss : Entity
         switch (_empressState)
         {
             case 0:
-            {
-                if (tick == 0)
                 {
-                    _empressVelocity = new Vector3(0f, 2.2f, 0f);
-                    SpawnEmpressAurora(0, GlobalPosition + Vector3.Up * 2.4f);
-                }
-                _empressVelocity *= Mathf.Pow(0.95f, Mathf.Clamp(dt * 60f, 0f, 4f));
-                GlobalPosition += _empressVelocity * dt;
-                float progress = Mathf.Clamp(tick / 180f, 0f, 1f);
-                if (MainSprite != null)
-                    MainSprite.Scale = Vector3.One * Mathf.Lerp(0.25f, 1f, progress);
-                immune = true;
-                break;
-            }
-            case 1:
-            {
-                if (tick <= 10)
-                {
-                    Vector3 target = EmpressPlayerPos + new Vector3(0f, 5.2f, 0f);
-                    Vector3 to = target - GlobalPosition;
-                    float dist = to.Length();
-                    if (dist > 2.2f) target -= to / dist * 1.2f;
-                    Vector3 desired = LimitEmpressVector(target - GlobalPosition, 11f);
-                    _empressVelocity = _empressVelocity.Lerp(desired, 1f - Mathf.Exp(-16f * dt));
-                }
-                else
-                {
-                    _empressVelocity *= Mathf.Pow(0.92f, Mathf.Clamp(dt * 60f, 0f, 6f));
-                }
-                GlobalPosition += _empressVelocity * dt;
-                Velocity = Vector3.Zero;
-                break;
-            }
-            case 2:
-            {
-                MoveEmpressToward(EmpressPlayerPos + new Vector3(-3.6f, 4.8f, 0f), 7.5f, 5f, dt);
-                int interval = expert ? 2 : 3;
-                while (_empressNextCadenceTick <= tick + 0.001f && _empressNextCadenceTick < 60f)
-                {
-                    float eventTick = _empressNextCadenceTick;
-                    _empressNextCadenceTick += interval;
-                    float angle = (float)GD.RandRange(0.0, Mathf.Tau);
-                    Vector3 dir = new Vector3(Mathf.Cos(angle), 0.35f + GD.Randf() * 0.55f, Mathf.Sin(angle)).Normalized();
-                    SpawnEmpressBolt(GlobalPosition + new Vector3(-1.6f, 0.9f, 0f), dir * 5.4f, eventTick / 60f,
-                        EmpressHazardDamage(_empressPhase2 ? 50 : 45));
-                }
-                break;
-            }
-            case 3:
-            {
-                MoveEmpressToward(EmpressPlayerPos + new Vector3(3.6f, 4.8f, 0f), 7.5f, 5f, dt);
-                if (!_empressHazardFired)
-                {
-                    _empressHazardFired = true;
-                    SpawnEmpressAurora(EmpressHazardDamage(40), EmpressPlayerCenter + Vector3.Up * 2.8f);
-                }
-                break;
-            }
-            case 4:
-            {
-                MoveEmpressToward(EmpressPlayerPos + new Vector3(0f, 5.8f, 0f), 4.8f, 5f, dt);
-                int orientationCount = expert ? 5 : 4;
-                while (_empressNextCadenceTick <= tick + 0.001f && _empressNextCadenceTick < 100f)
-                {
-                    float eventTick = _empressNextCadenceTick;
-                    _empressNextCadenceTick += 4f;
-                    int index = (int)Mathf.Round(eventTick / 4f);
-                    float angle = Mathf.Pi / (orientationCount * 2f) + index * (Mathf.Pi / orientationCount);
-                    Vector3 radial = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-                    float radius = expert ? 4.2f : 3.3f;
-                    Vector3 center = EmpressPlayerCenter;
-                    Vector3 origin = center + radial * radius;
-                    Vector3 dir = (center - origin).Normalized();
-                    SpawnEmpressLance(origin, dir, EmpressHazardDamage(_empressPhase2 ? 60 : 50), 0.55f);
-                }
-                break;
-            }
-            case 5:
-            {
-                MoveEmpressToward(EmpressPlayerPos + new Vector3(0f, 4.8f, 0f), 4.5f, 5f, dt);
-                if (!_empressHazardFired)
-                {
-                    _empressHazardFired = true;
-                    SpawnEmpressRainbowRing();
-                }
-                break;
-            }
-            case 6:
-            {
-                MoveEmpressToward(EmpressPlayerPos + new Vector3(0f, 7.4f, 0f), 3.6f, 4f, dt);
-                int rayCount = expert ? 8 : 6;
-                while (_empressNextCadenceTick <= tick + 0.001f && _empressNextCadenceTick < 180f)
-                {
-                    float eventTick = _empressNextCadenceTick;
-                    _empressNextCadenceTick += 60f;
-                    int wave = (int)Mathf.Round(eventTick / 60f);
-                    int sideTurn = Player.GlobalPosition.X > GlobalPosition.X ? 1 : 0;
-                    float step = 1f / rayCount;
-                    for (int i = 0; i < rayCount; i++)
+                    if (tick == 0)
                     {
-                        float normalized = (i * step + step * 0.5f + wave * step * 0.5f) % 1f;
-                        float angle = Mathf.Tau * (normalized + sideTurn);
-                        SpawnEmpressSunRay(angle, EmpressHazardDamage(_empressPhase2 ? 60 : 50));
+                        _empressVelocity = new Vector3(0f, 2.2f, 0f);
+                        SpawnEmpressAurora(0, GlobalPosition + Vector3.Up * 2.4f);
                     }
+                    _empressVelocity *= Mathf.Pow(0.95f, Mathf.Clamp(dt * 60f, 0f, 4f));
+                    GlobalPosition += _empressVelocity * dt;
+                    float progress = Mathf.Clamp(tick / 180f, 0f, 1f);
+                    if (MainSprite != null)
+                        MainSprite.Scale = Vector3.One * Mathf.Lerp(0.25f, 1f, progress);
+                    immune = true;
+                    break;
                 }
-                break;
-            }
-            case 7:
-            {
-                MoveEmpressToward(EmpressPlayerPos + new Vector3(-1.5f, 7.2f, 0f), 3.6f, 4f, dt);
-                int interval = expert ? 40 : 60;
-                while (_empressNextCadenceTick <= tick + 0.001f && _empressNextCadenceTick < 240f)
+            case 1:
                 {
-                    _empressNextCadenceTick += interval;
-                    int pattern = _empressVolleyIndex++ % 6;
-                    SpawnEmpressLanceWall(pattern);
+                    if (tick <= 10)
+                    {
+                        Vector3 target = EmpressPlayerPos + new Vector3(0f, 5.2f, 0f);
+                        Vector3 to = target - GlobalPosition;
+                        float dist = to.Length();
+                        if (dist > 2.2f) target -= to / dist * 1.2f;
+                        Vector3 desired = LimitEmpressVector(target - GlobalPosition, 11f);
+                        _empressVelocity = _empressVelocity.Lerp(desired, 1f - Mathf.Exp(-16f * dt));
+                    }
+                    else
+                    {
+                        _empressVelocity *= Mathf.Pow(0.92f, Mathf.Clamp(dt * 60f, 0f, 6f));
+                    }
+                    GlobalPosition += _empressVelocity * dt;
+                    Velocity = Vector3.Zero;
+                    break;
                 }
-                break;
-            }
+            case 2:
+                {
+                    MoveEmpressToward(EmpressPlayerPos + new Vector3(-3.6f, 4.8f, 0f), 7.5f, 5f, dt);
+                    int interval = expert ? 2 : 3;
+                    while (_empressNextCadenceTick <= tick + 0.001f && _empressNextCadenceTick < 60f)
+                    {
+                        float eventTick = _empressNextCadenceTick;
+                        _empressNextCadenceTick += interval;
+                        float angle = (float)GD.RandRange(0.0, Mathf.Tau);
+                        Vector3 dir = new Vector3(Mathf.Cos(angle), 0.35f + GD.Randf() * 0.55f, Mathf.Sin(angle)).Normalized();
+                        SpawnEmpressBolt(GlobalPosition + new Vector3(-1.6f, 0.9f, 0f), dir * 5.4f, eventTick / 60f,
+                            EmpressHazardDamage(_empressPhase2 ? 50 : 45));
+                    }
+                    break;
+                }
+            case 3:
+                {
+                    MoveEmpressToward(EmpressPlayerPos + new Vector3(3.6f, 4.8f, 0f), 7.5f, 5f, dt);
+                    if (!_empressHazardFired)
+                    {
+                        _empressHazardFired = true;
+                        SpawnEmpressAurora(EmpressHazardDamage(40), EmpressPlayerCenter + Vector3.Up * 2.8f);
+                    }
+                    break;
+                }
+            case 4:
+                {
+                    MoveEmpressToward(EmpressPlayerPos + new Vector3(0f, 5.8f, 0f), 4.8f, 5f, dt);
+                    int orientationCount = expert ? 5 : 4;
+                    while (_empressNextCadenceTick <= tick + 0.001f && _empressNextCadenceTick < 100f)
+                    {
+                        float eventTick = _empressNextCadenceTick;
+                        _empressNextCadenceTick += 4f;
+                        int index = (int)Mathf.Round(eventTick / 4f);
+                        float angle = Mathf.Pi / (orientationCount * 2f) + index * (Mathf.Pi / orientationCount);
+                        Vector3 radial = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                        float radius = expert ? 4.2f : 3.3f;
+                        Vector3 center = EmpressPlayerCenter;
+                        Vector3 origin = center + radial * radius;
+                        Vector3 dir = (center - origin).Normalized();
+                        SpawnEmpressLance(origin, dir, EmpressHazardDamage(_empressPhase2 ? 60 : 50), 0.55f);
+                    }
+                    break;
+                }
+            case 5:
+                {
+                    MoveEmpressToward(EmpressPlayerPos + new Vector3(0f, 4.8f, 0f), 4.5f, 5f, dt);
+                    if (!_empressHazardFired)
+                    {
+                        _empressHazardFired = true;
+                        SpawnEmpressRainbowRing();
+                    }
+                    break;
+                }
+            case 6:
+                {
+                    MoveEmpressToward(EmpressPlayerPos + new Vector3(0f, 7.4f, 0f), 3.6f, 4f, dt);
+                    int rayCount = expert ? 8 : 6;
+                    while (_empressNextCadenceTick <= tick + 0.001f && _empressNextCadenceTick < 180f)
+                    {
+                        float eventTick = _empressNextCadenceTick;
+                        _empressNextCadenceTick += 60f;
+                        int wave = (int)Mathf.Round(eventTick / 60f);
+                        int sideTurn = Player.GlobalPosition.X > GlobalPosition.X ? 1 : 0;
+                        float step = 1f / rayCount;
+                        for (int i = 0; i < rayCount; i++)
+                        {
+                            float normalized = (i * step + step * 0.5f + wave * step * 0.5f) % 1f;
+                            float angle = Mathf.Tau * (normalized + sideTurn);
+                            SpawnEmpressSunRay(angle, EmpressHazardDamage(_empressPhase2 ? 60 : 50));
+                        }
+                    }
+                    break;
+                }
+            case 7:
+                {
+                    MoveEmpressToward(EmpressPlayerPos + new Vector3(-1.5f, 7.2f, 0f), 3.6f, 4f, dt);
+                    int interval = expert ? 40 : 60;
+                    while (_empressNextCadenceTick <= tick + 0.001f && _empressNextCadenceTick < 240f)
+                    {
+                        _empressNextCadenceTick += interval;
+                        int pattern = _empressVolleyIndex++ % 6;
+                        SpawnEmpressLanceWall(pattern);
+                    }
+                    break;
+                }
             case 8:
             case 9:
-            {
-                immune = tick >= 6 && tick <= 40;
-                Vector3 center = EmpressPlayerCenter;
-                Vector3 destination = center + Vector3.Right * (-_empressDashSide * 8.5f);
-                if (tick <= 40)
                 {
-                    Vector3 to = destination - GlobalPosition;
-                    Vector3 desired = to.Length() > 0.4f ? to.Normalized() * 17.5f : Vector3.Zero;
-                    _empressVelocity = _empressVelocity.Lerp(desired, 1f - Mathf.Exp(-9f * dt));
-                    if (tick == 40) _empressVelocity *= 0.3f;
-                }
-                else if (tick <= 90)
-                {
-                    Vector3 drift = new Vector3(_empressDashSide * 2.2f, 0f, 0f);
-                    _empressVelocity = _empressVelocity.Lerp(drift, 1f - Mathf.Exp(-3f * dt));
-                    if (tick == 90) _empressVelocity *= 0.7f;
-                }
-                else
-                {
-                    _empressVelocity *= Mathf.Pow(0.92f, Mathf.Clamp(dt * 60f, 0f, 6f));
-                }
-                GlobalPosition += _empressVelocity * dt;
-                Velocity = Vector3.Zero;
-                break;
-            }
-            case 10:
-            {
-                immune = tick >= 30 && tick <= 170;
-                _empressVelocity *= Mathf.Exp(-3f * dt);
-                GlobalPosition += _empressVelocity * dt;
-                Velocity = Vector3.Zero;
-                if (!_empressTeleported && tick >= 90)
-                {
-                    _empressTeleported = true;
-                    _empressPhase2 = true;
-                    _empressAttackCounter = 0;
-                    if (CurrentPhaseIndex < 1 && Phases.Length > 1)
-                    {
-                        CurrentPhaseIndex = 1;
-                        OnPhaseChanged(1);
-                        EmitSignal(SignalName.PhaseChanged, 1, Phases[1].Name);
-                    }
-                    GlobalPosition = EmpressPlayerPos + new Vector3(0f, 8.4f, 0f);
-                    _empressVelocity = Vector3.Zero;
-                    MainSprite?.ShowFrame(1);
-                    SoundManager.PlayBossRoar();
-                }
-                break;
-            }
-            case 11:
-            {
-                MoveEmpressToward(EmpressPlayerPos + new Vector3(0f, 6.2f, 0f), 4.2f, 5f, dt);
-                while (_empressNextCadenceTick <= tick + 0.001f && _empressNextCadenceTick < 100f)
-                {
-                    float eventTick = _empressNextCadenceTick;
-                    _empressNextCadenceTick += 3f;
-                    int index = (int)Mathf.Round(eventTick / 3f);
-                    float angle = index * (Mathf.Tau / 34f);
-                    Vector3 radial = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                    immune = tick >= 6 && tick <= 40;
                     Vector3 center = EmpressPlayerCenter;
-                    Vector3 origin = center + radial * 3.2f;
-                    Vector3 target = center + Player.Velocity * 0.25f;
-                    Vector3 dir = target - origin;
-                    if (dir.LengthSquared() < 0.001f) dir = -radial;
-                    SpawnEmpressLance(origin, dir.Normalized(), EmpressHazardDamage(_empressPhase2 ? 60 : 50), 0.5f);
+                    Vector3 destination = center + Vector3.Right * (-_empressDashSide * 8.5f);
+                    if (tick <= 40)
+                    {
+                        Vector3 to = destination - GlobalPosition;
+                        Vector3 desired = to.Length() > 0.4f ? to.Normalized() * 17.5f : Vector3.Zero;
+                        _empressVelocity = _empressVelocity.Lerp(desired, 1f - Mathf.Exp(-9f * dt));
+                        if (tick == 40) _empressVelocity *= 0.3f;
+                    }
+                    else if (tick <= 90)
+                    {
+                        Vector3 drift = new Vector3(_empressDashSide * 2.2f, 0f, 0f);
+                        _empressVelocity = _empressVelocity.Lerp(drift, 1f - Mathf.Exp(-3f * dt));
+                        if (tick == 90) _empressVelocity *= 0.7f;
+                    }
+                    else
+                    {
+                        _empressVelocity *= Mathf.Pow(0.92f, Mathf.Clamp(dt * 60f, 0f, 6f));
+                    }
+                    GlobalPosition += _empressVelocity * dt;
+                    Velocity = Vector3.Zero;
+                    break;
                 }
-                break;
-            }
+            case 10:
+                {
+                    immune = tick >= 30 && tick <= 170;
+                    _empressVelocity *= Mathf.Exp(-3f * dt);
+                    GlobalPosition += _empressVelocity * dt;
+                    Velocity = Vector3.Zero;
+                    if (!_empressTeleported && tick >= 90)
+                    {
+                        _empressTeleported = true;
+                        _empressPhase2 = true;
+                        _empressAttackCounter = 0;
+                        if (CurrentPhaseIndex < 1 && Phases.Length > 1)
+                        {
+                            CurrentPhaseIndex = 1;
+                            OnPhaseChanged(1);
+                            EmitSignal(SignalName.PhaseChanged, 1, Phases[1].Name);
+                        }
+                        GlobalPosition = EmpressPlayerPos + new Vector3(0f, 8.4f, 0f);
+                        _empressVelocity = Vector3.Zero;
+                        MainSprite?.ShowFrame(1);
+                        SoundManager.PlayBossRoar();
+                    }
+                    break;
+                }
+            case 11:
+                {
+                    MoveEmpressToward(EmpressPlayerPos + new Vector3(0f, 6.2f, 0f), 4.2f, 5f, dt);
+                    while (_empressNextCadenceTick <= tick + 0.001f && _empressNextCadenceTick < 100f)
+                    {
+                        float eventTick = _empressNextCadenceTick;
+                        _empressNextCadenceTick += 3f;
+                        int index = (int)Mathf.Round(eventTick / 3f);
+                        float angle = index * (Mathf.Tau / 34f);
+                        Vector3 radial = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                        Vector3 center = EmpressPlayerCenter;
+                        Vector3 origin = center + radial * 3.2f;
+                        Vector3 target = center + Player.Velocity * 0.25f;
+                        Vector3 dir = target - origin;
+                        if (dir.LengthSquared() < 0.001f) dir = -radial;
+                        SpawnEmpressLance(origin, dir.Normalized(), EmpressHazardDamage(_empressPhase2 ? 60 : 50), 0.5f);
+                    }
+                    break;
+                }
             case 12:
-            {
-                MoveEmpressToward(EmpressPlayerPos + new Vector3(-3.6f, 5.2f, 0f), 6.8f, 5f, dt);
-                int interval = expert ? 4 : 6;
-                while (_empressNextCadenceTick <= tick + 0.001f && _empressNextCadenceTick < 60f)
                 {
-                    float eventTick = _empressNextCadenceTick;
-                    _empressNextCadenceTick += interval;
-                    float normalized = (eventTick - 10f) / 50f;
-                    float angle = Mathf.Tau * normalized;
-                    Vector3 dir = new Vector3(Mathf.Cos(angle), 0.45f, Mathf.Sin(angle)).Normalized();
-                    SpawnEmpressBolt(GlobalPosition + new Vector3(-1.6f, 0.9f, 0f), dir * 5.6f, normalized,
-                        EmpressHazardDamage(_empressPhase2 ? 50 : 45));
+                    MoveEmpressToward(EmpressPlayerPos + new Vector3(-3.6f, 5.2f, 0f), 6.8f, 5f, dt);
+                    int interval = expert ? 4 : 6;
+                    while (_empressNextCadenceTick <= tick + 0.001f && _empressNextCadenceTick < 60f)
+                    {
+                        float eventTick = _empressNextCadenceTick;
+                        _empressNextCadenceTick += interval;
+                        float normalized = (eventTick - 10f) / 50f;
+                        float angle = Mathf.Tau * normalized;
+                        Vector3 dir = new Vector3(Mathf.Cos(angle), 0.45f, Mathf.Sin(angle)).Normalized();
+                        SpawnEmpressBolt(GlobalPosition + new Vector3(-1.6f, 0.9f, 0f), dir * 5.6f, normalized,
+                            EmpressHazardDamage(_empressPhase2 ? 50 : 45));
+                    }
+                    break;
                 }
-                break;
-            }
             case 13:
-            {
-                immune = true;
-                _empressVelocity *= Mathf.Exp(-5f * dt);
-                GlobalPosition += _empressVelocity * dt;
-                Velocity = Vector3.Zero;
-                float progress = Mathf.Clamp((_empressStateTimer * 60f) / 20f, 0f, 1f);
-                if (MainSprite != null)
                 {
-                    MainSprite.Scale = Vector3.One * Mathf.Lerp(1f, 0.05f, progress);
-                    MainSprite.Visible = progress < 0.95f;
+                    immune = true;
+                    _empressVelocity *= Mathf.Exp(-5f * dt);
+                    GlobalPosition += _empressVelocity * dt;
+                    Velocity = Vector3.Zero;
+                    float progress = Mathf.Clamp((_empressStateTimer * 60f) / 20f, 0f, 1f);
+                    if (MainSprite != null)
+                    {
+                        MainSprite.Scale = Vector3.One * Mathf.Lerp(1f, 0.05f, progress);
+                        MainSprite.Visible = progress < 0.95f;
+                    }
+                    break;
                 }
-                break;
-            }
         }
 
         DamageImmune = immune;

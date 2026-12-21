@@ -30,13 +30,14 @@ public partial class DestroyerProbe : BossPart
         {
             _shootTimer = 0f;
             Vector3 origin = GlobalPosition + Vector3.Up * 0.25f;
-            Vector3 dir = (player.GlobalPosition + Vector3.Up * 0.7f - origin);
+            Vector3 dir = player.GlobalPosition + Vector3.Up * 0.75f - origin;
             if (dir.LengthSquared() < 0.001f) dir = Vector3.Forward;
             dir = dir.Normalized();
-            string difficulty = MainScene?.WorldDifficulty ?? "Classic";
-            int laserDamage = difficulty is "Expert" or "Master" or "Legendary" ? 22 : 25;
+            // Vanilla NPC 139: projectile 84 (PinkLaser), 6 px/tick, GetAttackDamage_ForProjectiles(25,22).
+            int laserDamage = ScaleDamage(25, 0.88f);
             MainScene?.SpawnManager?.SpawnHostileProjectile(
-                origin, dir * 8.5f, new Color(1f, 0.38f, 0.18f), laserDamage, 0.28f, 4f, player);
+                origin, dir * (6f * Boss.MidMetersPerPxTick), new Color(1f, 0.42f, 0.86f),
+                laserDamage, 0.25f, 3.0f, player, "Projectile_84", 1, 0.03f, 8f);
         }
     }
 }

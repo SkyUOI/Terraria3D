@@ -25,6 +25,19 @@ NPCS = [
     ("DyeTrader", 25, "c16949", "a54326", "1b766e", "f7f7f7", "351209", 10, {"turban": True, "beard": "2a1410", "beard_dark": "180907"}),
 ]
 
+BATCH2 = [
+    ("Wizard", 23, "ef845a", "d65a31", "524030", "f7f7f7", "481e10", 10, {"hat": True, "beard": "e6e6f0", "beard_dark": "b0b0ca"}),
+    ("Mechanic", 23, "ef845a", "d65a31", "028bda", "f7f7f7", "481e10", 10, {"ponytail": ("c52f03", "8e1e00")}),
+    ("Steampunker", 23, "ed9676", "c97455", "4b8484", "f7f7f7", "542d21", 10, {"hat": True, "goggles": True}),
+    ("BestiaryGirl", 23, "7a4e42", "562823", "21100f", "f7f7f7", "350911", 10, {"fox_ears": ("c44820", "7a220c"), "ponytail": ("9e2618", "68140a")}),
+    ("Golfer", 25, "7a4e42", "562823", "382318", "f7f7f7", "25130b", 10, {"hat": True}),
+    ("Cyborg", 26, "609096", "3c595e", "00ffff", "087070", "041b1a", 10, {"helmet": True}),
+    ("PartyGirl", 23, "ef8474", "c96254", "7a134f", "f7f7f7", "471a16", 10, {"ponytail": ("be1e79", "7a134f")}),
+    ("WitchDoctor", 26, "85522b", "5c3518", "c53c27", "e8d8a0", "3d1a0a", 10, {"hat": True, "mask": True}),
+]
+
+BATCHES = {1: NPCS, 2: BATCH2}
+
 
 def load_frame_grid(name, frames):
     """Sample frame 0 on the 2x2 logical pixel grid, normalized so feet sit at y=26 and body center at cx."""
@@ -216,6 +229,17 @@ def build_npc(rig, spec):
         for y in range(13, 21):
             w = 3 if y < 18 else 2 if y < 20 else 1
             band(y, w, -5, -4, lambda x, z, y=y: hair_hi if (x + y) % 3 == 0 else hair_c if abs(x) < w else hair_lo, 0)
+    # Ponytail (Mechanic, BestiaryGirl, PartyGirl)
+    if feat.get("ponytail"):
+        pc, pd = feat["ponytail"]
+        for y, pw, pb, pf in [(8, 1, -6, -5), (9, 2, -7, -5), (10, 2, -7, -5), (11, 2, -7, -6), (12, 1, -7, -6), (13, 1, -7, -7)]:
+            band(y, pw, pb, pf, lambda x, z, pc=pc, pd=pd, pw=pw: pd if abs(x) == pw and pw > 1 else pc, 0)
+    # Fox ears (BestiaryGirl)
+    if feat.get("fox_ears"):
+        ec, ed = feat["fox_ears"]
+        for s in (-1, 1):
+            for ex, ey, ez in [(2, 5, 0), (3, 5, 0), (3, 4, 0), (3, 3, 0), (2, 4, 0)]:
+                put(s * ex, ey, ez, ed if ey == 3 else ec)
     rig.emit("Headgear", pivot_head)
     # Demolitionist / Clothier / DyeTrader sculpted 3D beard (separate mesh like Merchant's Beard)
     if feat.get("beard"):
@@ -278,19 +302,19 @@ def build_npc(rig, spec):
     print(f"Exported Town NPC 3D: {name}", flush=True)
 
 
-def render_preview():
+def render_preview(specs, out_dir):
     """Render 3/4 party lineup (with Astra's Guide for scale/style reference) and front/side/back sheet in Godot offscreen."""
     import shutil
 
     guide_glb = ROOT / ".godot/town-study/Guide.glb"
-    names = [s[0] for s in NPCS]
+    names = [s[0] for s in specs]
     if guide_glb.exists():
-        shutil.copy(guide_glb, OUT / "Guide_Ref.glb")
+        shutil.copy(guide_glb, out_dir / "Guide_Ref.glb")
         names = ["Guide_Ref"] + names
 
-    (OUT / "project.godot").write_text('config_version=5\n[application]\nconfig/name="town-npcs-study"\n')
-    (OUT / "manifest.json").write_text(json.dumps(names))
-    (OUT / "render_town_npcs.gd").write_text("""extends SceneTree
+    (out_dir / "project.godot").write_text('config_version=5\n[application]\nconfig/name="town-npcs-study"\n')
+    (out_dir / "manifest.json").write_text(json.dumps(names))
+    (out_dir / "render_town_npcs.gd").write_text("""extends SceneTree
 func _initialize():
 \tdraw.call_deferred()
 func draw():
@@ -304,7 +328,7 @@ func draw():
 \tvar names = JSON.parse_string(FileAccess.get_file_as_string("res://manifest.json"))
 \tvar cam := Camera3D.new()
 \tcam.projection = Camera3D.PROJECTION_ORTHOGONAL
-\tcam.size = 4.2
+\tcam.size = 4.6
 \tcam.position = Vector3(0, 1.05, 12.0)
 \troot.add_child(cam)
 \tvar env := Environment.new()
@@ -354,7 +378,7 @@ func _meshes(n):
 """)
     import os
 
-    env = dict(os.environ, T3_CAPTURE_SIZE="1440x520")
+    env = dict(os.environ, T3_CAPTURE_SIZE="1600x520")
     subprocess.run(
         [
             "python3",
@@ -363,30 +387,35 @@ func _meshes(n):
             "60",
             str(ROOT / "specified_godot/bin/godot.linuxbsd.editor.x86_64.mono"),
             "--path",
-            str(OUT),
+            str(out_dir),
             "--script",
             "render_town_npcs.gd",
         ],
         env=env,
         check=True,
     )
-    # Stitch front / side / back into angles.png
     from PIL import Image
 
-    imgs = [Image.open(OUT / f"{k}.png") for k in ("front", "side", "back")]
+    imgs = [Image.open(out_dir / f"{k}.png") for k in ("front", "side", "back")]
     sheet = Image.new("RGBA", (imgs[0].width, imgs[0].height * 3))
     for idx, im in enumerate(imgs):
         sheet.paste(im, (0, idx * im.height))
-    sheet.save(OUT / "angles.png")
-    print("Rendered party.png and angles.png in", OUT, flush=True)
+    sheet.save(out_dir / "angles.png")
+    print("Rendered party.png and angles.png in", out_dir, flush=True)
 
 
 if __name__ == "__main__":
-    OUT.mkdir(parents=True, exist_ok=True)
+    batch = 1
+    if "--batch" in sys.argv:
+        batch = int(sys.argv[sys.argv.index("--batch") + 1])
+    specs = BATCHES[batch]
+    out_dir = OUT if batch == 1 else ROOT / f".godot/town-npcs-batch{batch}"
+    out_dir.mkdir(parents=True, exist_ok=True)
     if "--render-only" in sys.argv:
-        render_preview()
+        render_preview(specs, out_dir)
         raise SystemExit
     import sculpt_avatar as rig
 
-    for spec in NPCS:
+    OUT = out_dir
+    for spec in specs:
         build_npc(rig, spec)

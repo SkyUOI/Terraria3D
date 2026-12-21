@@ -7,6 +7,7 @@ class TownNpcsTests(unittest.TestCase):
     def test_batches_sampling(self):
         self.assertEqual(len(BATCHES[1]), 6)
         self.assertEqual(len(BATCHES[2]), 8)
+        self.assertEqual(len(BATCHES[3]), 12)
         for batch_id, specs in BATCHES.items():
             for spec in specs:
                 name, frames = spec[0], spec[1]

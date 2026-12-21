@@ -36,14 +36,35 @@ BATCH2 = [
     ("WitchDoctor", 26, "85522b", "5c3518", "c53c27", "e8d8a0", "3d1a0a", 10, {"hat": True, "mask": True}),
 ]
 
-BATCHES = {1: NPCS, 2: BATCH2}
+BATCH3 = [
+    ("Pirate", 26, "a86e26", "7a4e1a", "4d1414", "f7f7f7", "4f3210", 11, {"hat": True, "beard": "b0b0ca", "beard_dark": "7a7a8e"}),
+    ("Stylist", 23, "f4a06f", "d17b4e", "06604e", "f1f1f1", "541e0c", 10, {"ponytail": ("be1e79", "7a134f")}),
+    ("Truffle", 23, "d2c7aa", "968f6e", "5f62d7", "dcecf3", "615c43", 10, {"hat": True}),
+    ("Painter", 25, "f5a485", "d17b5e", "524030", "f7f7f7", "481e10", 10, {"hat": True}),
+    ("Princess", 23, "ffd7ac", "e0a97e", "2b6447", "f7f7f7", "5c174f", 11, {"hat": True, "ponytail": ("e6afb1", "b14f6d")}),
+    ("SantaClaus", 25, "edbfad", "c99582", "0258ce", "f7f7f7", "443027", 10, {"hat": True, "beard": "f4f4f8", "beard_dark": "c8c8d8"}),
+    ("SkeletonMerchant", 26, "d2d2ad", "9b9b71", "b51115", "420b0c", "3b3726", 11, {"hat": True}),
+    ("Angler", 23, "eca182", "c8856a", "342d2a", "f7f7f7", "401f18", 12, {"hat": True, "dwarf": True}),
+    ("TaxCollector", 25, "e2aba0", "b88076", "713b32", "f7f7f7", "4b2b25", 11, {"hat": True, "beard": "9f9fb4", "beard_dark": "696979"}),
+    ("TravellingMerchant", 26, "de9e7b", "b87a58", "363682", "f7f7f7", "4d2518", 10, {"hat": True}),
+    ("OldMan", 21, "cda9ac", "a07e82", "be1f1f", "e6d0d2", "3f3031", 11, {"beard": "c0c0dc", "beard_dark": "62626a"}),
+    ("Tavernkeep", 25, "f4c097", "c99570", "481e10", "f7f7f7", "6d3321", 10, {"beard": "927c62", "beard_dark": "6d3321"}),
+]
+
+BATCHES = {1: NPCS, 2: BATCH2, 3: BATCH3}
+
+SHEET_OVERRIDES = {
+    "SantaClaus": "TownNPCs/Santa_Default.png",
+    "TravellingMerchant": "NPC_368.png",
+}
 
 
 def load_frame_grid(name, frames):
     """Sample frame 0 on the 2x2 logical pixel grid, normalized so feet sit at y=26 and body center at cx."""
     from PIL import Image
 
-    p = ROOT / f"vanilla-resource/Images/TownNPCs/{name}_Default.png"
+    rel = SHEET_OVERRIDES.get(name, f"TownNPCs/{name}_Default.png")
+    p = ROOT / "vanilla-resource/Images" / rel
     with Image.open(p) as im:
         im = im.convert("RGBA")
         fh = im.height // frames
@@ -314,6 +335,7 @@ def render_preview(specs, out_dir):
 
     (out_dir / "project.godot").write_text('config_version=5\n[application]\nconfig/name="town-npcs-study"\n')
     (out_dir / "manifest.json").write_text(json.dumps(names))
+    # Split wide batches (>8) into clean spacing so all characters fit comfortably in 1920x520
     (out_dir / "render_town_npcs.gd").write_text("""extends SceneTree
 func _initialize():
 \tdraw.call_deferred()
@@ -328,7 +350,7 @@ func draw():
 \tvar names = JSON.parse_string(FileAccess.get_file_as_string("res://manifest.json"))
 \tvar cam := Camera3D.new()
 \tcam.projection = Camera3D.PROJECTION_ORTHOGONAL
-\tcam.size = 4.6
+\tcam.size = 4.6 if names.size() <= 9 else 5.0
 \tcam.position = Vector3(0, 1.05, 12.0)
 \troot.add_child(cam)
 \tvar env := Environment.new()
@@ -378,7 +400,7 @@ func _meshes(n):
 """)
     import os
 
-    env = dict(os.environ, T3_CAPTURE_SIZE="1600x520")
+    env = dict(os.environ, T3_CAPTURE_SIZE="1920x480" if len(names) > 9 else "1600x520")
     subprocess.run(
         [
             "python3",

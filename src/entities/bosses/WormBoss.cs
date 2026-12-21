@@ -153,6 +153,24 @@ public partial class WormBoss : Boss
                 BottomOffsetY = -0.6f,
             };
             holder.AddChild(sprite);
+            string segModelPath = head
+                ? "res://src/entities/bosses/models/EaterOfWorldsHead.scn"
+                : tail
+                    ? "res://src/entities/bosses/models/EaterOfWorldsTail.scn"
+                    : "res://src/entities/bosses/models/EaterOfWorldsBody.scn";
+            if (ResourceLoader.Exists(segModelPath))
+            {
+                var segScene = GD.Load<PackedScene>(segModelPath);
+                if (segScene != null)
+                {
+                    var segModel = segScene.Instantiate<Node3D>();
+                    segModel.Name = "Model3D";
+                    // Worm segments are sculpted upright along +Y; tilt so +Y points along forward -Z.
+                    segModel.RotationDegrees = new Vector3(-90f, 0f, 0f);
+                    holder.AddChild(segModel);
+                    sprite.Visible = false;
+                }
+            }
             var hitbox = new WormSegmentHitbox
             {
                 Name = $"WormHit_{i}",

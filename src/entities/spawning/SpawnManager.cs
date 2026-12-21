@@ -227,6 +227,7 @@ public partial class SpawnManager : Node3D
         }
         model.AddChild(sprite);
         boss.MainSprite = sprite;
+        BossModel3D.TryAttach(boss, model, sprite, typeId);
 
         if (typeId is "DarkMage" or "DarkMageT3")
         {

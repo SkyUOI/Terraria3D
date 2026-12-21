@@ -140,6 +140,11 @@ internal static class VanillaRemainingPlaceableItems
         mod.AddItem("DeadCellsDisplayJar", new ItemType(DisplayName: "Item Flask", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("PinkBanner", new ItemType(DisplayName: "Pink Banner", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("WhiteBanner", new ItemType(DisplayName: "White Banner", Category: ItemCategory.Block, MaxStack: 999));
+        // Vanilla ItemID 3391-3393 subterranean cavern critter banners, craftable at
+        // Loom (tile 86, mapped to WorkBench) with Ecto Mist (needGraveyardBiome).
+        mod.AddItem("SalamanderBanner", new ItemType(DisplayName: "Salamander Banner", Category: ItemCategory.Block, MaxStack: 999));
+        mod.AddItem("GiantShellyBanner", new ItemType(DisplayName: "Giant Shelly Banner", Category: ItemCategory.Block, MaxStack: 999));
+        mod.AddItem("CrawdadBanner", new ItemType(DisplayName: "Crawdad Banner", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("Feywood", new ItemType(DisplayName: "Feywood", Category: ItemCategory.Block, MaxStack: 999));
     }
 }

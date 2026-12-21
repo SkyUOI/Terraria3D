@@ -98,9 +98,12 @@ public partial class SpawnManager : Node3D
     public Node EntitiesContainer { get; set; }
 
     private readonly List<Entity> _activeEntities = [];
+    private readonly Queue<int> _graveyardFriendlyRollQueueForTest = new();
     private string _pendingBossType = string.Empty;
     private float _pendingBossDelay;
     private float _spawnAttemptCarry;
+    public bool LastSpawnWasFriendlyCritter { get; private set; }
+    public string LastAttemptSpawnTypeId { get; private set; } = string.Empty;
 
     public bool HasPendingBossSpawn => !string.IsNullOrEmpty(_pendingBossType);
     public string PendingBossType => _pendingBossType;
@@ -888,6 +891,23 @@ public partial class SpawnManager : Node3D
         bool eclipseSpawn = Main?.WorldEvents?.IsSolarEclipse == true && !Main.IsNight &&
             depth == DepthLayer.Surface;
         bool bloodMoonSpawn = Main?.WorldEvents?.IsBloodMoon == true && Main.IsNight;
+        LastSpawnWasFriendlyCritter = false;
+        LastAttemptSpawnTypeId = string.Empty;
+
+        // Vanilla NPC.SpawnAnNPC surface branch: in a graveyard, friendly Maggot/Rat
+        // critters replace hostile spawns via the 1/10 surface roll and the town-NPC
+        // spawnFriendly branch (1/9, 1/6, 1/3 for 1, 2, 3+ nearby town NPCs).
+        if (biome == "Graveyard" && depth == DepthLayer.Surface && !eclipseSpawn && !bloodMoonSpawn &&
+            Main?.Graveyard?.ZoneActive == true)
+        {
+            string? friendlyId = PickGraveyardFriendlyCritter();
+            if (friendlyId != null && TrySpawnGraveyardCritterAtRandom(friendlyId, tool))
+            {
+                LastSpawnWasFriendlyCritter = true;
+                LastAttemptSpawnTypeId = friendlyId;
+                return;
+            }
+        }
 
         for (int attempt = 0; attempt < MaxSpawnAttempts; attempt++)
         {
@@ -913,8 +933,55 @@ public partial class SpawnManager : Node3D
             if (hit == null) continue;
             var pos = Terrain.ToGlobal((Vector3)hit.Position + new Vector3(0.5f, 1, 0.5f));
             SpawnEntity(typeId, pos + Vector3.Up * (EntityRegistry.Get(typeId).IsFlying ? 3 : 0.6f));
+            LastAttemptSpawnTypeId = typeId;
             break;
         }
+    }
+
+    private string? PickGraveyardFriendlyCritter()
+    {
+        if (Target == null || Main?.Graveyard?.ZoneActive != true) return null;
+        int townNpcs = CountNearbyTownNpcs();
+        int townFriendlyDenom = townNpcs >= 3 ? 3 : townNpcs == 2 ? 6 : townNpcs == 1 ? 9 : 0;
+        bool friendly = false;
+        if (townFriendlyDenom > 0 && NextGraveyardFriendlyRoll(townFriendlyDenom) == 0)
+            friendly = true;
+        else if (NextGraveyardFriendlyRoll(10) == 0)
+            friendly = true;
+        if (!friendly) return null;
+        return NextGraveyardFriendlyRoll(2) == 0 ? "Maggot" : "Rat";
+    }
+
+    private int CountNearbyTownNpcs()
+    {
+        if (Target == null || !IsInsideTree()) return 0;
+        int count = 0;
+        foreach (Node node in GetTree().GetNodesInGroup("npc"))
+        {
+            if (node is not Terraria3D.entities.npcs.Npc npc || !GodotObject.IsInstanceValid(npc) ||
+                npc.IsQueuedForDeletion() || npc.IsDead) continue;
+            if (npc.TypeId.StartsWith("Town", System.StringComparison.Ordinal) ||
+                npc.TypeId is "OldMan" or "SkeletonMerchant" or "BartenderUnconscious") continue;
+            if (npc.GlobalPosition.DistanceTo(Target.GlobalPosition) > 80f) continue;
+            count++;
+        }
+        return count;
+    }
+
+    private bool TrySpawnGraveyardCritterAtRandom(string typeId, VoxelTool tool)
+    {
+        if (Target == null) return false;
+        for (int attempt = 0; attempt < MaxSpawnAttempts; attempt++)
+        {
+            float angle = (float)GD.RandRange(0, Mathf.Tau);
+            float distance = (float)GD.RandRange(SafeZoneRadius, SpawnHorizontalRange);
+            var center = Target.GlobalPosition + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * distance;
+            var hit = tool.Raycast(center + Vector3.Up * SpawnVerticalRange, Vector3.Down, 2 * SpawnVerticalRange);
+            if (hit == null) continue;
+            var ground = Terrain.ToGlobal((Vector3)hit.Position + new Vector3(0.5f, 1, 0.5f));
+            if (SpawnGraveyardCritter(typeId, ground) != null) return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -962,6 +1029,19 @@ public partial class SpawnManager : Node3D
         return ids;
     }
 
+    /// <summary>Weighted spawn entries for a biome/time/depth combination (test/showcase diagnostic).</summary>
+    public Godot.Collections.Dictionary GetSpawnPoolWeightsForMode(string biome, bool isNight, int depth, bool hardmode)
+    {
+        var result = new Godot.Collections.Dictionary();
+        var pool = SpawnTables.GetPool(biome, isNight, depth, hardmode);
+        foreach (var entry in pool.Entries)
+        {
+            float current = result.ContainsKey(entry.EntityId) ? result[entry.EntityId].AsSingle() : 0f;
+            result[entry.EntityId] = current + entry.Weight;
+        }
+        return result;
+    }
+
     private bool CanSpawnType(string typeId)
     {
         if (!EntityRegistry.Exists(typeId)) return false;
@@ -998,6 +1078,86 @@ public partial class SpawnManager : Node3D
         if (Main?.Network?.IsClient == true) return;
         if (ActiveAmbientEnemyCount() < MaxSpawns + 6)
             SpawnEntity(typeId, position);
+    }
+
+    /// <summary>Deterministic roll queue for graveyard friendly-critter spawn checks.</summary>
+    public void SetGraveyardFriendlyRollQueueForTest(int[]? rolls)
+    {
+        _graveyardFriendlyRollQueueForTest.Clear();
+        if (rolls == null) return;
+        foreach (int roll in rolls) _graveyardFriendlyRollQueueForTest.Enqueue(roll);
+    }
+
+    private int NextGraveyardFriendlyRoll(int maxValue)
+    {
+        if (maxValue <= 1) return 0;
+        if (_graveyardFriendlyRollQueueForTest.Count > 0)
+            return Mathf.Clamp(_graveyardFriendlyRollQueueForTest.Dequeue(), 0, maxValue - 1);
+        return GD.RandRange(0, maxValue - 1);
+    }
+
+    /// <summary>Run one ambient spawn attempt immediately (regression test hook).</summary>
+    public void AttemptSpawnForTest() => AttemptSpawn();
+
+    /// <summary>
+    /// Spawn a friendly vanilla graveyard critter (Maggot NPC 606 / Rat NPC 610).
+    /// worldPosition is the voxel-raycast ground point shared with enemy spawning.
+    /// </summary>
+    public GraveyardCritter? SpawnGraveyardCritter(string typeId, Vector3 worldPosition)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        if (typeId is not ("Maggot" or "Rat") || !EntityRegistry.Exists(typeId) || !CanSpawnType(typeId))
+            return null;
+        bool rat = typeId == "Rat";
+        float width = rat ? 0.44f : 0.32f;
+        float height = rat ? 0.36f : 0.20f;
+        var critter = new GraveyardCritter
+        {
+            Name = typeId,
+            TypeId = typeId,
+            CollisionLayer = 1,
+            CollisionMask = 0,
+        };
+        var collider = new CollisionShape3D
+        {
+            Name = "HitCollider",
+            Shape = new BoxShape3D { Size = new Vector3(width, height, width) },
+        };
+        critter.AddChild(collider);
+        critter.HitCollider = collider;
+        // Vanilla Main.npcFrameCount: Maggot 2 frames, Rat 6 frames (NPC ID 606/610).
+        var sprite = new Hd2dSprite
+        {
+            Name = "Hd2dSprite",
+            SpriteName = rat ? "NPC_610" : "NPC_606",
+            TotalFrames = rat ? 6 : 2,
+            IdleFrame = 0,
+            WalkStartFrame = 0,
+            WalkFrameCount = rat ? 6 : 2,
+            AnimationFps = rat ? 8f : 5f,
+            PixelWorldSize = rat ? 0.030f : 0.028f,
+            BottomOffsetY = -height * 0.5f,
+            AlwaysAnimate = false,
+        };
+        critter.AddChild(sprite);
+        var health = new HealthComponent { Name = "Health" };
+        critter.AddChild(health);
+        critter.Health = health;
+        var ai = new AiController { Name = "Ai", AggroRange = 0f };
+        critter.AddChild(ai);
+        critter.Ai = ai;
+        critter.DroppedItemScene = DroppedItemScene;
+        critter.DropParent = (Node3D)EntitiesContainer;
+        critter.Player = Player;
+        critter.Position = Main.Entities.ToLocal(worldPosition + Vector3.Up * (height * 0.5f + 0.15f));
+        critter.Rotation = new Vector3(0, (float)GD.RandRange(0, Mathf.Tau), 0);
+        EntitiesContainer!.AddChild(critter);
+        _activeEntities.Add(critter);
+        Main?.Network?.TrackHostEntity(critter);
+        Main?.WorldEvents?.RecordBestiarySight(typeId);
+        HookManager.Fire("OnSpawn", critter);
+        GD.Print($"[SpawnManager] Spawned friendly graveyard critter {typeId} at {worldPosition}");
+        return critter;
     }
 
     private void SpawnEntity(string typeId, Vector3 position)

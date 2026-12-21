@@ -50,6 +50,8 @@ public partial class MainGameUi
     public string ShopItemAt(int index) => index >= 0 && index < _shopStock.Length ? _shopStock[index] ?? string.Empty : string.Empty;
     public string TalkingToNpcId => _talkingTo?.TypeId ?? string.Empty;
     public string TalkingToName => _talkingTo?.GivenName ?? string.Empty;
+    public int GraveyardSpecialTextRollOverrideForTest { get; set; } = -1;
+    public int GraveyardSpecialTextLineOverrideForTest { get; set; } = -1;
     public int NurseHealCostForTest => _talkingTo?.TypeId == "Nurse" ? NurseHealSystem.GetNurseHealCost(Player, _talkingTo) : 0;
     public void SetDryadWorldPurityOverrideForTest(int hallowPercent, int corruptPercent, int crimsonPercent) =>
         DryadWorldPuritySystem.SetOverrideForTest(Player?.MainScene, hallowPercent, corruptPercent, crimsonPercent);
@@ -266,10 +268,52 @@ public partial class MainGameUi
                 Say(Tr("Main.Terraria3D.Town.PainterGreeting"));
                 break;
         }
+        // Vanilla NPC.HasSpecialEventText: in a graveyard, 1/3 of conversations use one of
+        // the two Town.<Category>SpecialText.Graveyard lines when that NPC has them.
+        if (TryResolveGraveyardSpecialText(npc.TypeId, out string graveyardLine))
+            Say(graveyardLine);
         DialogAction("Housing", Ui(7) + (npc.HasMovedIn ? "" : " !"), HousingAdvice);
         if (NpcHappiness.ShowsHappinessReport(npc.TypeId))
             DialogAction("Mood", Tr("Main.Terraria3D.Town.Happiness"), ShowHappiness);
         SyncMouseMode();
+        return true;
+    }
+
+    private static string GraveyardSpecialTextCategory(string typeId) => typeId switch
+    {
+        "Tavernkeep" or "BartenderUnconscious" => "Bartender",
+        "SantaClaus" => "Santa",
+        "Guide" or "Merchant" or "Nurse" or "ArmsDealer" or "Dryad" or "Demolitionist" or
+        "Clothier" or "GoblinTinkerer" or "Wizard" or "Mechanic" or "Truffle" or
+        "Steampunker" or "DyeTrader" or "PartyGirl" or "Cyborg" or "Painter" or
+        "WitchDoctor" or "Pirate" or "Stylist" or "Angler" or "TaxCollector" or
+        "Golfer" or "BestiaryGirl" or "Princess" or "TravellingMerchant" or
+        "SkeletonMerchant" => typeId,
+        _ => string.Empty,
+    };
+
+    public string GraveyardSpecialTextKeyForTest(string typeId, int lineIndex)
+    {
+        string category = GraveyardSpecialTextCategory(typeId);
+        if (string.IsNullOrEmpty(category) || lineIndex is < 1 or > 2) return string.Empty;
+        return $"Town.{category}SpecialText.Graveyard{lineIndex}";
+    }
+
+    private bool TryResolveGraveyardSpecialText(string typeId, out string line)
+    {
+        line = string.Empty;
+        if (Player?.IsInGraveyardZone() != true) return false;
+        string category = GraveyardSpecialTextCategory(typeId);
+        if (string.IsNullOrEmpty(category)) return false;
+        int roll = GraveyardSpecialTextRollOverrideForTest >= 0
+            ? GraveyardSpecialTextRollOverrideForTest : GD.RandRange(0, 2);
+        if (roll != 0) return false;
+        int lineIndex = GraveyardSpecialTextLineOverrideForTest is 1 or 2
+            ? GraveyardSpecialTextLineOverrideForTest : GD.RandRange(1, 2);
+        string key = $"Town.{category}SpecialText.Graveyard{lineIndex}";
+        string translated = Tr(key);
+        if (string.IsNullOrWhiteSpace(translated) || translated == key) return false;
+        line = translated;
         return true;
     }
 

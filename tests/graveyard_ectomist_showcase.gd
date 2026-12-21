@@ -1,10 +1,10 @@
 extends SceneTree
 
-# Rendered Vulkan showcase for EVENT-GRAVEYARD-ECTOMIST:
-# 01 Graveyard mini-biome: 9 tombstones -> 36 tiles, desaturated mist filter at full
-#    GraveyardVisualIntensity, with Ghost / Maggot Zombie / Raven enemies.
-# 02 Ecto Mist crafting recipe panel shows the vanilla Ecto Mist requirement.
-# 03 Mechanic graveyard shop stock (Spectre Goggles) through the live zone check.
+# Rendered Vulkan showcase for EVENT-GRAVEYARD-POLISH:
+# 01 Graveyard mini-biome: 9 tombstones -> 36 tiles, FilterGraveyard target/progress/
+#    intensity 1.2 mist, Music_53 active, hostile enemies plus friendly Maggot/Rat.
+# 02 Ecto Mist recipe panel for the new Salamander Banner swap recipe (Loom/WorkBench).
+# 03 Town NPC graveyard special dialogue (Town.PainterSpecialText.Graveyard1).
 
 var output := OS.get_environment("SCREENSHOT_DIR")
 var world: Node
@@ -162,6 +162,9 @@ func run() -> void:
 	]
 	for spec in enemy_specs:
 		spawner.SpawnMinion(str(spec[0]), world.Terrain.to_global(spec[1]))
+	# Friendly graveyard critters (vanilla NPC 606 Maggot / NPC 610 Rat) in the foreground.
+	var maggot = spawner.SpawnGraveyardCritter("Maggot", world.Terrain.to_global(Vector3(origin.x + 5.5, origin.y, origin.z + 7.5)))
+	var rat = spawner.SpawnGraveyardCritter("Rat", world.Terrain.to_global(Vector3(origin.x + 9.5, origin.y, origin.z + 7.0)))
 	await process_frame
 	for enemy in get_nodes_in_group("enemy"):
 		if is_instance_valid(enemy):
@@ -169,6 +172,13 @@ func run() -> void:
 				enemy.get_node("Ai").set_physics_process(false)
 			enemy.set_physics_process(false)
 			enemy.set_process(false)
+	for critter in get_nodes_in_group("graveyard_critters"):
+		if is_instance_valid(critter):
+			critter.set_physics_process(false)
+	world.DayCycleNode._process(0.5)
+	var music_ok := int(world.DayCycleNode.ActiveMusicIndex) == 53
+	var critters_ok: bool = maggot != null and rat != null and \
+		get_nodes_in_group("graveyard_critters").size() >= 2
 
 	var cam := Camera3D.new()
 	cam.name = "GraveyardShowcaseCamera"
@@ -179,14 +189,17 @@ func run() -> void:
 	cam.make_current()
 	await process_frame
 	await process_frame
-	await shot("01_graveyard_ecto_mist_filter")
-	print("Graveyard showcase filter: placed=%d tiles=%d zone=%s biome=%s intensity=%.3f progress=%.3f visible=%s" % [
-		placed, tile_count, str(zone_active), biome_now, intensity, filter_progress, str(filter_visible)])
+	await shot("01_graveyard_polish_mist_critters")
+	print("Graveyard showcase filter: placed=%d tiles=%d zone=%s biome=%s intensity=%.3f progress=%.3f visible=%s music=%d critters=%s" % [
+		placed, tile_count, str(zone_active), biome_now, intensity, filter_progress,
+		str(filter_visible), int(world.DayCycleNode.ActiveMusicIndex), str(critters_ok)])
 
-	# 02: Ecto Mist recipe panel in the active graveyard. Hardened Sand Wall has no
-	# station requirement, so it is immediately craftable from the inventory.
+	# 02: Ecto Mist recipe panel for the new vanilla Salamander Banner swap recipe.
+	# Place a nearby WorkBench (Loom mapped to WorkBench) so the recipe is available.
+	var workbench_ok := _place_item("WorkBench", origin + Vector3i(16, 0, 8))
 	player.ClearMainInventory()
-	player.GiveItem("HardenedSand", 1)
+	player.GiveItem("GiantShellyBanner", 1)
+	player.GiveItem("CrawdadBanner", 1)
 	player.SelectHotbarSlot(0)
 	await process_frame
 	ui.SetPlayerInventoryOpen(true)
@@ -197,10 +210,10 @@ func run() -> void:
 		toggle.emit_signal("pressed")
 		await process_frame
 		await process_frame
-	var search_text := _tr("Items.ItemName.HardenedSandWall")
+	var banner_name := _tr("Items.ItemName.SalamanderBanner")
 	var edit = ui.find_child("RecipeSearch", true, false) as LineEdit
 	if edit != null:
-		edit.text = search_text
+		edit.text = banner_name
 		edit.emit_signal("text_changed", edit.text)
 		await process_frame
 		await process_frame
@@ -209,39 +222,41 @@ func run() -> void:
 	await process_frame
 	var ecto_text := _tr("Legacy.LegacyInterface.124")
 	var details := str(ui.RecipeDetailsText)
-	var recipe_ok: bool = bool(ui.RecipePanelOpen) and int(ui.RecipeResultCount) > 0 \
-		and details.contains(ecto_text)
-	await shot("02_graveyard_ecto_mist_crafting")
-	print("Graveyard showcase craft: panel=%s results=%d ecto=%s details=%s ok=%s" % [
-		str(ui.RecipePanelOpen), int(ui.RecipeResultCount), ecto_text, details.replace("\n", " / "), str(recipe_ok)])
+	var recipe_ok: bool = workbench_ok and bool(ui.RecipePanelOpen) and int(ui.RecipeResultCount) > 0 \
+		and details.contains(banner_name) and details.contains(ecto_text) \
+		and details.contains(_tr("Items.ItemName.GiantShellyBanner")) \
+		and details.contains(_tr("Items.ItemName.CrawdadBanner"))
+	await shot("02_graveyard_polish_banner_recipe")
+	print("Graveyard showcase craft: panel=%s results=%d banner=%s ecto=%s details=%s ok=%s" % [
+		str(ui.RecipePanelOpen), int(ui.RecipeResultCount), banner_name, ecto_text,
+		details.replace("\n", " / "), str(recipe_ok)])
 	ui.SetPlayerInventoryOpen(false)
 	if ui.IsTalking:
 		ui.HandleEscape()
 	await process_frame
 	await process_frame
 
-	# 03: Mechanic graveyard shop stock.
-	var shop_ok := false
-	if await _talk_to("Mechanic"):
-		var shop_button = ui.find_child("Shop", true, false)
-		if shop_button != null:
-			shop_button.emit_signal("pressed")
-			await process_frame
-			await process_frame
-			ui.RefreshAllHud()
-			await process_frame
-			shop_ok = bool(ui.ShopOpen) and _shop_has("SpectreGoggles")
-			await shot("03_graveyard_mechanic_shop")
-	print("Graveyard showcase shop: open=%s spectre=%s ok=%s" % [
-		str(ui.ShopOpen), str(_shop_has("SpectreGoggles")), str(shop_ok)])
+	# 03: Town NPC graveyard special dialogue through the live NPC chat UI.
+	var dialogue_ok := false
+	ui.GraveyardSpecialTextRollOverrideForTest = 0
+	ui.GraveyardSpecialTextLineOverrideForTest = 1
+	if await _talk_to("Painter"):
+		var expected_line := _tr("Town.PainterSpecialText.Graveyard1")
+		var speech := str(ui.find_child("Speech", true, false).text)
+		dialogue_ok = ui.IsTalking and speech == expected_line
+		await shot("03_graveyard_polish_npc_dialogue")
+		print("Graveyard showcase dialogue: talking=%s speech=%s expected=%s ok=%s" % [
+			str(ui.IsTalking), speech, expected_line, str(dialogue_ok)])
+	ui.GraveyardSpecialTextRollOverrideForTest = -1
+	ui.GraveyardSpecialTextLineOverrideForTest = -1
 	await _close_ui()
 
 	var all_ok: bool = placed == 9 and tile_count == 36 and zone_active \
 		and biome_now == "Graveyard" and filter_visible and absf(intensity - 1.0) < 0.01 \
-		and absf(filter_progress - 0.75) < 0.01 and recipe_ok and shop_ok
-	print("Graveyard showcase complete: filter=%s craft=%s shop=%s ok=%s" % [
+		and absf(filter_progress - 0.75) < 0.01 and recipe_ok and dialogue_ok and music_ok and critters_ok
+	print("Graveyard showcase complete: filter=%s craft=%s dialogue=%s music=%s critters=%s ok=%s" % [
 		str(placed == 9 and tile_count == 36 and zone_active and filter_visible),
-		str(recipe_ok), str(shop_ok), str(all_ok)])
+		str(recipe_ok), str(dialogue_ok), str(music_ok), str(critters_ok), str(all_ok)])
 	world.queue_free()
 	await create_timer(1.0).timeout
 	quit(0 if all_ok else 1)

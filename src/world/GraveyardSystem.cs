@@ -30,6 +30,9 @@ public partial class GraveyardSystem : Node
     private const float VisualDownPerTick = 0.1f;
     private const float FilterMaxProgress = 0.75f;
 
+    /// <summary>SceneState.UpdateGraveyard passes UseIntensity(1.2f) to FilterGraveyard.</summary>
+    public const float FilterIntensity = 1.2f;
+
     public Main MainScene { get; set; } = null!;
 
     /// <summary>Weighted tombstone tile count (tombstone cells - sunflower cells / 2).</summary>
@@ -37,7 +40,10 @@ public partial class GraveyardSystem : Node
     public bool ZoneActive { get; private set; }
     public float VisualIntensity { get; private set; }
     public float FilterProgress { get; private set; }
+    /// <summary>Normalized screen-space center corresponding to vanilla UseTargetPosition(metrics.Center).</summary>
+    public Vector2 FilterTargetPosition { get; private set; } = new(0.5f, 0.5f);
     public bool FilterVisible => _filterLayer?.Visible == true;
+    public ShaderMaterial? FilterMaterialForTest => _filterMaterial;
 
     private CanvasLayer? _filterLayer;
     private ShaderMaterial? _filterMaterial;
@@ -135,10 +141,33 @@ public partial class GraveyardSystem : Node
         // SceneState calls MoveTowards once per 60 Hz tick.
         VisualIntensity = Mathf.MoveToward(VisualIntensity, target, rate * Math.Max(0f, delta) * 60f);
         FilterProgress = Mathf.Lerp(0f, FilterMaxProgress, VisualIntensity);
+        UpdateFilterTargetPosition();
         if (_filterMaterial != null)
+        {
             _filterMaterial.SetShaderParameter("progress", FilterProgress);
+            _filterMaterial.SetShaderParameter("intensity", FilterIntensity);
+        }
         if (_filterLayer != null)
             _filterLayer.Visible = VisualIntensity > 0.0001f;
+    }
+
+    private void UpdateFilterTargetPosition()
+    {
+        Vector2 target = new(0.5f, 0.5f);
+        if (IsInsideTree() && MainScene?.Player is { } player && GodotObject.IsInstanceValid(player))
+        {
+            var camera = GetViewport()?.GetCamera3D();
+            Vector2 size = GetViewport()?.GetVisibleRect().Size ?? Vector2.Zero;
+            if (camera != null && size.X > 0.5f && size.Y > 0.5f)
+            {
+                Vector2 screen = camera.UnprojectPosition(player.GlobalPosition + Vector3.Up * 0.5f);
+                target = new Vector2(
+                    Mathf.Clamp(screen.X / size.X, 0f, 1f),
+                    Mathf.Clamp(screen.Y / size.Y, 0f, 1f));
+            }
+        }
+        FilterTargetPosition = target;
+        _filterMaterial?.SetShaderParameter("target_position", target);
     }
 
     /// <summary>Deterministic test helper for the per-tick intensity easing.</summary>
@@ -155,24 +184,28 @@ shader_type canvas_item;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform sampler2D noise_tex : filter_linear, repeat_enable;
 uniform float progress = 0.0;
+uniform float intensity = 1.2;
+uniform vec2 target_position = vec2(0.5, 0.5);
 
 void fragment() {
 	vec2 uv = SCREEN_UV;
 	vec3 col = texture(screen_tex, uv).rgb;
 	float lum = dot(col, vec3(0.299, 0.587, 0.114));
-	// Vanilla Graveyard screen shader: desaturate -> cool grey tint + drifting mist bands,
-	// with progress passed as Lerp(0, 0.75, Main.GraveyardVisualIntensity).
+	// ScreenShaderData("FilterGraveyard") receives progress = Lerp(0, 0.75, intensity),
+	// intensity = 1.2 and target position from SceneState.UpdateGraveyard.
+	float strength = clamp(progress * intensity, 0.0, 1.0);
 	vec3 desaturated = vec3(lum) * vec3(0.93, 0.96, 1.0);
 	vec2 mist_uv = vec2(uv.x * 0.55 - TIME * 0.012, uv.y * 0.30);
 	float mist_a = texture(noise_tex, mist_uv).r;
 	float mist_b = texture(noise_tex, mist_uv * 2.3 + vec2(0.37, TIME * 0.007)).g;
 	float mist = smoothstep(0.32, 0.78, mist_a * 0.65 + mist_b * 0.35);
-	float desat = clamp(progress * 1.45, 0.0, 0.9);
+	float desat = clamp(strength, 0.0, 0.9);
 	vec3 graded = mix(col, desaturated, desat);
-	graded = mix(graded, vec3(0.46, 0.49, 0.53), progress * (0.16 + mist * 0.30));
-	graded *= 1.0 - progress * 0.10;
-	vec2 centered = uv - vec2(0.5);
-	graded *= 1.0 - dot(centered, centered) * progress * 0.45;
+	vec2 centered = uv - target_position;
+	float focus = smoothstep(0.85, 0.05, length(centered));
+	graded = mix(graded, vec3(0.46, 0.49, 0.53), strength * (0.14 + mist * 0.26 + focus * 0.08));
+	graded *= 1.0 - strength * 0.085;
+	graded *= 1.0 - dot(centered, centered) * strength * 0.32;
 	COLOR = vec4(clamp(graded, 0.0, 1.0), 1.0);
 }
 """;
@@ -187,6 +220,8 @@ void fragment() {
         if (noise != null)
             material.SetShaderParameter("noise_tex", noise);
         material.SetShaderParameter("progress", 0f);
+        material.SetShaderParameter("intensity", FilterIntensity);
+        material.SetShaderParameter("target_position", new Vector2(0.5f, 0.5f));
         return material;
     }
 }

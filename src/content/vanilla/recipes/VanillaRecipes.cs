@@ -1692,6 +1692,10 @@ new("GrayBrick", 1, [("StoneBlock", 2)], "Furnace"),
         new("DeadCellsDisplayJar", 1, [("Glass", 6), ("Chain", 1)], "Furnace"),
         new("PinkBanner", 1, [("Silk", 3)]),
         new("WhiteBanner", 1, [("Silk", 3)]),
+        // Graveyard banner swap recipes (Recipe.cs: Loom tile 86 mapped to WorkBench, needGraveyardBiome).
+        new("SalamanderBanner", 1, [("GiantShellyBanner", 1), ("CrawdadBanner", 1)], "WorkBench", true),
+        new("GiantShellyBanner", 1, [("SalamanderBanner", 1), ("CrawdadBanner", 1)], "WorkBench", true),
+        new("CrawdadBanner", 1, [("SalamanderBanner", 1), ("GiantShellyBanner", 1)], "WorkBench", true),
         new("Feywood", 20, [("Wood", 20), ("Mushroom", 1)]),
 
         // Remaining Solar/Vortex/Nebula/Stardust/Sandstone/Bamboo furniture set recipes from Recipe.cs helper methods.

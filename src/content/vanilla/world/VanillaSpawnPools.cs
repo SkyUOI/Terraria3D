@@ -41,24 +41,35 @@ internal static class VanillaSpawnPools
             ("ServantofCthulhu", 0.003f), ("SolarFlare", 0.003f), ("SolarGoop", 0.003f)));
 
         // ---- Surface: Graveyard mini-biome --------------------------------
-        // Vanilla NPC.SpawnAnNPC surface branch (ZoneGraveyard): Raven 1/12,
-        // Ghost 1/30, Hoppin' Jack 1/10 in hardmode, Moss Zombie extreme bad luck
-        // 1/30, Maggot Zombie 1/20, plus the normal night surface enemies. The
-        // graveyard uses the night spawn branch during daytime as well.
+        // Vanilla NPC.SpawnAnNPC surface branch (ZoneGraveyard). Weights are the
+        // exact sequential-roll probabilities averaged across the 8 moon phases:
+        // 1/12 Raven -> 1/30 Ghost -> 1/10 Hoppin' Jack (hardmode) -> 1/6 or
+        // (moonPhase 4) 7/12 demon-eye/zombie branch -> 1/300 The Groom ->
+        // 1/300 The Bride -> night-only hardmode Werewolf (full moon) and
+        // Possessed Armor -> 1/30 Moss Zombie -> 1/20 Maggot Zombie ->
+        // 1/12 Torch Zombie -> final zombie. Graveyard daytime uses the same
+        // night enemy branch as vanilla; hardmode night differs by the two
+        // night-only enemies. Friendly Maggot/Rat critters are spawned by
+        // SpawnManager (1/10 surface roll + the town-NPC spawnFriendly branch).
         mod.AddSpawnPool("GraveyardDay", new SpawnPool(
-            ("Ghost", 0.06f), ("MaggotZombie", 0.06f), ("Raven", 0.09f), ("MossZombie", 0.03f),
-            ("Zombie", 0.30f), ("DemonEye", 0.24f), ("GreenSlime", 0.11f), ("BlueSlime", 0.11f)));
+            ("Zombie", 0.67580f), ("DemonEye", 0.09692f), ("Raven", 0.08333f),
+            ("TorchZombie", 0.05263f), ("MaggotZombie", 0.03324f), ("Ghost", 0.03056f),
+            ("MossZombie", 0.02292f), ("TheGroom", 0.00231f), ("TheBride", 0.00230f)));
         mod.AddSpawnPool("GraveyardNight", new SpawnPool(
-            ("Ghost", 0.06f), ("MaggotZombie", 0.06f), ("Raven", 0.09f), ("MossZombie", 0.03f),
-            ("Zombie", 0.30f), ("DemonEye", 0.24f), ("GreenSlime", 0.11f), ("BlueSlime", 0.11f)));
+            ("Zombie", 0.67580f), ("DemonEye", 0.09692f), ("Raven", 0.08333f),
+            ("TorchZombie", 0.05263f), ("MaggotZombie", 0.03324f), ("Ghost", 0.03056f),
+            ("MossZombie", 0.02292f), ("TheGroom", 0.00231f), ("TheBride", 0.00230f)));
         mod.AddSpawnPool("GraveyardHardmodeDay", new SpawnPool(
-            ("HoppinJack", 0.08f), ("Ghost", 0.06f), ("MaggotZombie", 0.06f), ("Raven", 0.09f),
-            ("MossZombie", 0.03f), ("Zombie", 0.26f), ("DemonEye", 0.20f), ("Werewolf", 0.11f),
-            ("WanderingEye", 0.11f)));
+            ("Zombie", 0.57914f), ("HoppinJack", 0.08861f), ("Raven", 0.08333f),
+            ("DemonEye", 0.05815f), ("WanderingEye", 0.05815f), ("TorchZombie", 0.04736f),
+            ("Ghost", 0.03056f), ("MaggotZombie", 0.02991f), ("MossZombie", 0.02063f),
+            ("TheGroom", 0.00208f), ("TheBride", 0.00207f)));
         mod.AddSpawnPool("GraveyardHardmodeNight", new SpawnPool(
-            ("HoppinJack", 0.08f), ("Ghost", 0.06f), ("MaggotZombie", 0.06f), ("Raven", 0.09f),
-            ("MossZombie", 0.03f), ("Zombie", 0.26f), ("DemonEye", 0.20f), ("Werewolf", 0.11f),
-            ("WanderingEye", 0.11f)));
+            ("Zombie", 0.37461f), ("PossessedArmor", 0.18796f), ("HoppinJack", 0.08861f),
+            ("Raven", 0.08333f), ("DemonEye", 0.05815f), ("WanderingEye", 0.05815f),
+            ("Werewolf", 0.05501f), ("Ghost", 0.03056f), ("TorchZombie", 0.02877f),
+            ("MaggotZombie", 0.01817f), ("MossZombie", 0.01253f),
+            ("TheGroom", 0.00208f), ("TheBride", 0.00207f)));
 
         // ---- Surface: Desert (Antlion / Vulture) -------------------------
         mod.AddSpawnPool("DesertDay", new SpawnPool(

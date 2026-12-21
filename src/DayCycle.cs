@@ -30,10 +30,11 @@ public partial class DayCycle : Node
     internal float SunEnergy => _light?.LightEnergy ?? 0f;
     private ProceduralSkyMaterial _sky;
     private AudioStreamPlayer _day, _night;
+    private AudioStreamPlayer? _graveyard;
     private bool _audioEnabled;
     private AudioStreamPlayer? _box, _outgoingBox;
     private float _silenceTicks;
-    private float _dayFade, _nightFade, _boxFade, _outgoingFade;
+    private float _dayFade, _nightFade, _graveyardFade, _boxFade, _outgoingFade;
     private int _outgoingCue;
     public int ActiveBoxCue { get; private set; } = -1;
     public float MusicGain => 1f - Mathf.Pow(_silenceTicks / 240f, 2);
@@ -76,6 +77,7 @@ public partial class DayCycle : Node
     {
         StopTrack(_day);
         StopTrack(_night);
+        StopTrack(_graveyard);
         StopTrack(_box);
         StopTrack(_outgoingBox);
         base._ExitTree();
@@ -201,13 +203,20 @@ public partial class DayCycle : Node
             _box = cue > 0 && cue is not (1 or 3) ? Track($"Music_{cue}") : null;
             ActiveBoxCue = cue;
         }
-        int track = cue < 0 ? (night ? 3 : 1) : cue;
+        // Main.UpdateAudio_DecideOnNewMusic: an active graveyard plays MusicID.Graveyard (53)
+        // at surface or underground unless a higher-priority boss/event flag is active.
+        bool graveyardMusic = cue < 0 && !BossActive &&
+            GetParent() is Main { Graveyard: { ZoneActive: true } };
+        if (graveyardMusic && _graveyard == null)
+            _graveyard = Track("Music_53");
+        int track = cue < 0 ? (graveyardMusic ? 53 : (night ? 3 : 1)) : cue;
         ActiveMusicIndex = track == 1 ? 0 : track == 3 ? 1 : track;
-        float current = track == 1 ? _dayFade : track == 3 ? _nightFade : _boxFade;
+        float current = track == 1 ? _dayFade : track == 3 ? _nightFade : track == 53 ? _graveyardFade : _boxFade;
         // Account for calls that advance several ticks at once.
         float fadeOutTime = Mathf.Max(0, delta - Mathf.Max(0, 0.25f - current) / (60 * 0.005f));
         Fade(_day, ref _dayFade, 1, track, fadeOutTime, delta);
         Fade(_night, ref _nightFade, 3, track, fadeOutTime, delta);
+        Fade(_graveyard, ref _graveyardFade, 53, track, fadeOutTime, delta);
         Fade(_box, ref _boxFade, cue, track, fadeOutTime, delta);
         Fade(_outgoingBox, ref _outgoingFade, _outgoingCue, track, fadeOutTime, delta);
         if (_outgoingBox != null && !_outgoingBox.Playing) ReleaseOutgoing();

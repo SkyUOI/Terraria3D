@@ -394,9 +394,8 @@ public partial class Boss : Entity
     {
         if (TypeId != "Golem") return;
         DamageImmune = false;
-        var freeHead = MainScene?.SpawnManager?.SpawnGolemHead(this, true, position + Vector3.Up * 0.9f);
-        // Vanilla NPC 249 Golem Head Free has 16000 HP / 32 defense and is vulnerable.
-        if (freeHead != null) freeHead.DamageImmune = false;
+        // Vanilla NPC 249 Golem Head Free has 16000 HP / 32 defense and dontTakeDamage = true.
+        MainScene?.SpawnManager?.SpawnGolemHead(this, true, position + Vector3.Up * 0.9f);
         GolemHeadsSpawned++;
         GD.Print("[Boss] Golem head destroyed; body is now vulnerable and the free head continues attacking.");
     }

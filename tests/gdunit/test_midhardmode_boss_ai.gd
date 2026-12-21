@@ -19,7 +19,7 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 #   Spore NPC 265, bouncy ThornBall 277.
 # - Golem (NPC 245-249 aiStyle 45-48): head-protected body, out-of-temple x2 speed,
 #   300-tick jump cycle, Fireball 258 / EyeBeam 259, attached head free-fire at &lt;50%,
-#   head death spawns vulnerable Free Head, fist wind-up/launch/700 px return.
+#   head death spawns invulnerable Free Head (dontTakeDamage), fist wind-up/launch/700 px return.
 # - Queen Slime (NPC 657): Projectile_922 slam shockwave sprite parity.
 # - Expert difficulty scaling across the mid-Hardmode roster.
 
@@ -647,8 +647,8 @@ func test_golem_body_head_freehead_and_fists() -> void:
 	assert_bool(saw_beam_28).override_failure_message(
 		"Golem attached head did not fire EyeBeam 259 (28 damage)").is_true()
 
-	# Killing the attached head spawns the vulnerable Free Head (NPC 249: 16000 HP / 32 def)
-	# and exposes the body.
+	# Killing the attached head spawns the invulnerable Free Head (NPC 249: 16000 HP / 32 def,
+	# vanilla dontTakeDamage = true) and exposes the body.
 	head.TakeDamage(9999999, Vector3.ZERO, 0.0, 0)
 	await get_tree().process_frame
 	await get_tree().physics_frame
@@ -665,7 +665,11 @@ func test_golem_body_head_freehead_and_fists() -> void:
 			"Golem Free Head should have 16000 HP").is_equal(16000)
 		assert_int(int(free_head.Health.Defense)).is_equal(32)
 		assert_bool(bool(free_head.DamageImmune)).override_failure_message(
-			"Golem Free Head should be vulnerable like vanilla NPC 249").is_false()
+			"Golem Free Head should be invulnerable like vanilla NPC 249 dontTakeDamage").is_true()
+		var free_hp_before := int(free_head.Health.CurrentHealth)
+		free_head.TakeDamage(5000, Vector3.ZERO, 0.0, 0)
+		assert_int(int(free_head.Health.CurrentHealth)).override_failure_message(
+			"Golem Free Head took damage despite dontTakeDamage").is_equal(free_hp_before)
 
 		# Free Head fireballs (20 damage) and beams (28 or 42 no-LoS damage).
 		await _clear_projectiles()

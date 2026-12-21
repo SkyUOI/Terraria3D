@@ -314,6 +314,35 @@ public static class BiomeDetector
         return "Forest";
     }
 
+    // ── Hardmode infection & purification tables ───────────────────────
+
+    /// <summary>Vanilla biome family associated with an infected source block (Hallow/Corruption/Crimson).</summary>
+    public static string GetInfectionBiome(string? blockId) => blockId switch
+    {
+        "HallowedGrass" or "Pearlstone" or "Pearlsand" => "Hallow",
+        "CorruptGrass" or "Ebonstone" => "Corruption",
+        "CrimsonGrass" or "Crimstone" or "FleshBlock" => "Crimson",
+        _ => string.Empty,
+    };
+
+    public static bool IsInfectionSource(string? blockId) =>
+        !string.IsNullOrEmpty(GetInfectionBiome(blockId));
+
+    /// <summary>Blocks eligible for Hardmode biome spread (base terrain and opposing infections).</summary>
+    public static bool IsInfectionTarget(string? blockId) => blockId is
+        "Grass" or "Dirt" or "JungleGrass" or "Stone" or "Sand" or "Sandstone" or "Snow" or "Ice" or "Mud" or
+        "HallowedGrass" or "Pearlstone" or "Pearlsand" or "CorruptGrass" or "Ebonstone" or
+        "CrimsonGrass" or "Crimstone" or "FleshBlock";
+
+    /// <summary>Green Solution / Purification Powder restoration table (vanilla WorldGen.Convert type 0).</summary>
+    public static string PurifyBlockId(string? blockId) => blockId switch
+    {
+        "CorruptGrass" or "CrimsonGrass" or "HallowedGrass" => "Grass",
+        "Ebonstone" or "Crimstone" or "Pearlstone" or "FleshBlock" => "Stone",
+        "Pearlsand" => "Sand",
+        _ => blockId ?? string.Empty,
+    };
+
     // ── Depth & surface utilities ─────────────────────────────────────
 
     /// <summary>

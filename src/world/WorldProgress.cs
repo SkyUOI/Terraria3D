@@ -7,13 +7,18 @@ namespace Terraria3D.world;
 /// <summary>
 /// Runtime progression node for WLD-03: exposes the deterministic WorldPlan to gameplay/tests,
 /// applies the Hardmode V-strip to already-loaded terrain (new chunks are converted by Generator)
-/// and runs deterministic local biome spread around the player.
+/// and runs deterministic chunk-level / local biome spread matching WorldGen.hardUpdateWorld:
+/// infected source tiles spread within a 3-tile radius with 50% cascading conversions, while a
+/// placed Sunflower blocks spread within 2 tiles and Clentaminator solutions convert areas.
 /// </summary>
 public partial class WorldProgress : Node
 {
+    public const int ChunkSize = 16;
+
     private Main? _main;
     private readonly Queue<(Vector3I Cell, string Biome)> _pendingVStrip = new();
     private readonly HashSet<Vector3I> _queuedVStrip = new();
+    private readonly List<(Vector3I Anchor, Vector2I Cells)> _testSunflowers = [];
     private bool _hardmodeApplied;
     private double _spreadTimer;
     private int _spreadTick;
@@ -23,6 +28,14 @@ public partial class WorldProgress : Node
     public int SpreadConvertedCells { get; private set; }
     public int SpreadTicks => _spreadTick;
     public int PendingVStripCount => _pendingVStrip.Count;
+    /// <summary>Maps to WorldGen.AllowedToSpreadInfections (Creative Stop Biome Spread power).</summary>
+    public bool InfectionSpreadAllowed { get; set; } = true;
+    public int SunflowerBlockedSpreadCells { get; private set; }
+    public int SpreadCascadeConversions { get; private set; }
+    public int ChunkSpreadRuns { get; private set; }
+    public int ChunkSpreadSourceCells { get; private set; }
+    public int AreaConvertedCells { get; private set; }
+    public int PurifiedCells { get; private set; }
 
     public int PlanSeed => WorldPlan.Seed;
     public string PlanEvil => WorldPlan.Evil;
@@ -145,19 +158,102 @@ public partial class WorldProgress : Node
         return converted;
     }
 
-    /// <summary>Deterministic local Hardmode spread around the player.</summary>
+    /// <summary>Deterministic local Hardmode spread around the player (chunk sampling).</summary>
     public int SpreadStep(int maxCells = 16)
     {
-        if (_main?.Terrain == null || _main.Player == null || !WorldPlan.HardmodeActive) return 0;
+        if (_main?.Terrain == null || _main.Player == null || !WorldPlan.HardmodeActive ||
+            !InfectionSpreadAllowed) return 0;
         Vector3 local = _main.Terrain.ToLocal(_main.Player.GlobalPosition);
-        var center = new Vector3I(Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
-        return SpreadAround(center, 18, maxCells, sample: true);
+        var centerChunk = new Vector3I(
+            Mathf.FloorToInt(local.X / ChunkSize),
+            Mathf.FloorToInt(local.Y / ChunkSize),
+            Mathf.FloorToInt(local.Z / ChunkSize));
+        return SpreadLoadedChunksAroundPlayer(centerChunk, 1, 12, maxCells);
+    }
+
+    /// <summary>
+    /// Vanilla-style chunk spread: sample source cells in a 16^3 chunk and cascade conversions
+    /// within a 3-tile cube around each infected source (50% chance to continue per conversion).
+    /// </summary>
+    public int SpreadChunk(Vector3I chunkCoord, int maxSourceAttempts = 96, int maxConversions = 24)
+    {
+        if (_main?.Terrain == null || !WorldPlan.HardmodeActive || !InfectionSpreadAllowed) return 0;
+        using var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return 0;
+        _spreadTick++;
+        ChunkSpreadRuns++;
+        int salt = unchecked(chunkCoord.X * 73856093 ^ chunkCoord.Y * 19349663 ^ chunkCoord.Z * 83492791);
+        int converted = SpreadChunkInternal(tool, chunkCoord, maxSourceAttempts, maxConversions, salt);
+        SpreadConvertedCells += converted;
+        return converted;
+    }
+
+    public int SpreadLoadedChunksAroundPlayer(Vector3I centerChunk, int chunkRadius = 1,
+        int sourceAttemptsPerChunk = 12, int maxConversions = 8)
+    {
+        if (_main?.Terrain == null || !WorldPlan.HardmodeActive || !InfectionSpreadAllowed) return 0;
+        using var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return 0;
+        _spreadTick++;
+        int converted = 0;
+        int salt = 0;
+        int radius = Math.Max(0, chunkRadius);
+        for (int dz = -radius; dz <= radius && converted < maxConversions; dz++)
+            for (int dx = -radius; dx <= radius && converted < maxConversions; dx++)
+                for (int dy = -radius; dy <= radius && converted < maxConversions; dy++)
+                {
+                    var chunk = centerChunk + new Vector3I(dx, dy, dz);
+                    converted += SpreadChunkInternal(tool, chunk, sourceAttemptsPerChunk,
+                        maxConversions - converted, salt++);
+                }
+        SpreadConvertedCells += converted;
+        return converted;
+    }
+
+    private int SpreadChunkInternal(VoxelTool tool, Vector3I chunkCoord, int maxSourceAttempts,
+        int maxConversions, int salt)
+    {
+        if (maxSourceAttempts <= 0 || maxConversions <= 0) return 0;
+        int baseX = chunkCoord.X * ChunkSize;
+        int baseY = chunkCoord.Y * ChunkSize;
+        int baseZ = chunkCoord.Z * ChunkSize;
+        int converted = 0;
+        for (int attempt = 0; attempt < maxSourceAttempts && converted < maxConversions; attempt++)
+        {
+            uint h = WorldPlan.HashSeed(WorldPlan.Seed + _spreadTick * 131 + salt * 977 + attempt * 17, 0x5B1Du);
+            var cell = new Vector3I(baseX + (int)(h & 15u), baseY + (int)((h >> 4) & 15u),
+                baseZ + (int)((h >> 8) & 15u));
+            if (!tool.IsAreaEditable(new Aabb((Vector3)cell, Vector3.One))) continue;
+            int model = (int)tool.GetVoxel(cell);
+            if (model <= 0) continue;
+            string id = Blocks.Id(model);
+            if (!BiomeDetector.IsInfectionSource(id)) continue;
+            string biome = BiomeDetector.GetInfectionBiome(id);
+            ChunkSpreadSourceCells++;
+
+            bool again = true;
+            int step = 0;
+            while (again && converted < maxConversions && step < 8)
+            {
+                again = false;
+                step++;
+                uint h2 = WorldPlan.HashSeed(WorldPlan.Seed + _spreadTick * 911 +
+                    (salt + 1) * 53 + attempt * 97 + step * 19, 0x5B23u);
+                var target = cell + new Vector3I(
+                    (int)(h2 % 7u) - 3, (int)((h2 >> 4) % 7u) - 3, (int)((h2 >> 12) % 7u) - 3);
+                if (!TryConvertSpreadCell(tool, target, biome, out _)) continue;
+                converted++;
+                SpreadCascadeConversions++;
+                if ((h2 & (1u << 20)) == 0u) again = true;
+            }
+        }
+        return converted;
     }
 
     /// <summary>Spread all three Hardmode biomes around a cell. Small radii scan deterministically cell by cell.</summary>
     public int SpreadAround(Vector3I center, int radius, int maxCells = 64, bool sample = false)
     {
-        if (_main?.Terrain == null || !WorldPlan.HardmodeActive) return 0;
+        if (_main?.Terrain == null || !WorldPlan.HardmodeActive || !InfectionSpreadAllowed) return 0;
         using var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return 0;
         _spreadTick++;
@@ -196,7 +292,7 @@ public partial class WorldProgress : Node
         int model = (int)tool.GetVoxel(cell);
         if (model <= 0) return false;
         string id = Blocks.Id(model);
-        if (!WorldPlan.IsSpreadCandidate(id)) return false;
+        if (!BiomeDetector.IsInfectionTarget(id)) return false;
 
         bool hasHallow = false, hasEvil = false;
         bool adjacentGrass = false;
@@ -207,12 +303,12 @@ public partial class WorldProgress : Node
             int nbModel = (int)tool.GetVoxel(cell + dir);
             if (nbModel <= 0) continue;
             string nb = Blocks.Id(nbModel);
-            if (WorldPlan.IsBiomeSource(nb, "Hallow")) hasHallow = true;
-            if (WorldPlan.IsBiomeSource(nb, evil)) hasEvil = true;
+            string nbBiome = BiomeDetector.GetInfectionBiome(nb);
+            if (nbBiome == "Hallow") hasHallow = true;
+            if (nbBiome == evil) hasEvil = true;
             if (WorldPlan.IsGrassSource(nb)) adjacentGrass = true;
         }
-        bool allowDirt = id == "Dirt" && adjacentGrass;
-        if (id == "Dirt" && !allowDirt) return false;
+        if (id == "Dirt" && !adjacentGrass) return false;
 
         string chosen = string.Empty;
         if (hasHallow && hasEvil)
@@ -221,13 +317,143 @@ public partial class WorldProgress : Node
         else if (hasEvil) chosen = evil;
         else return false;
 
-        string nextId = WorldPlan.ConvertBlockId(id, chosen, allowDirt);
+        return TryConvertSpreadCell(tool, cell, chosen, out targetBiome);
+    }
+
+    private bool TryConvertSpreadCell(VoxelTool tool, Vector3I cell, string biome, out string targetBiome)
+    {
+        targetBiome = string.Empty;
+        if (!tool.IsAreaEditable(new Aabb((Vector3)cell, Vector3.One))) return false;
+        int model = (int)tool.GetVoxel(cell);
+        if (model <= 0) return false;
+        string id = Blocks.Id(model);
+        if (!BiomeDetector.IsInfectionTarget(id)) return false;
+
+        bool allowDirt = false;
+        if (id == "Dirt")
+        {
+            Vector3I[] dirs = [Vector3I.Left, Vector3I.Right, Vector3I.Up, Vector3I.Down, Vector3I.Forward, Vector3I.Back];
+            foreach (var dir in dirs)
+            {
+                int nbModel = (int)tool.GetVoxel(cell + dir);
+                if (nbModel <= 0) continue;
+                if (WorldPlan.IsGrassSource(Blocks.Id(nbModel)))
+                {
+                    allowDirt = true;
+                    break;
+                }
+            }
+            if (!allowDirt) return false;
+        }
+        string nextId = WorldPlan.ConvertBlockId(id, biome, allowDirt);
         if (nextId == id) return false;
+        if (IsSunflowerProtected(cell))
+        {
+            SunflowerBlockedSpreadCells++;
+            return false;
+        }
         int nextModel = Blocks.Model(nextId);
         if (nextModel <= 0) return false;
         tool.SetVoxel(cell, (ulong)nextModel);
         _main?.Persistence?.RecordVoxelEdit(cell, nextModel);
-        targetBiome = chosen;
+        _main?.Network?.NotifyLocalVoxelEdit(cell, nextModel);
+        targetBiome = biome;
         return true;
     }
+
+    // ── Sunflower blocking (vanilla CountNearBlocksTypes(x,y,2,1,27) > 0) ──
+
+    public bool IsSunflowerProtected(Vector3I cell)
+    {
+        if (IsInsideTree())
+        {
+            foreach (Node node in GetTree().GetNodesInGroup("floor_models"))
+            {
+                if (node is not PlacedHouseItem item || item.IsQueuedForDeletion() || item.GetParent() != _main)
+                    continue;
+                if (item.FurnitureId != "Sunflower") continue;
+                if (CellNearSunflower(cell, item.VoxelPos, item.ModelCells)) return true;
+            }
+        }
+        foreach (var (anchor, cells) in _testSunflowers)
+            if (CellNearSunflower(cell, anchor, cells)) return true;
+        return false;
+    }
+
+    private static bool CellNearSunflower(Vector3I cell, Vector3I anchor, Vector2I cells)
+    {
+        if (cells == Vector2I.Zero) cells = new Vector2I(2, 4);
+        int minX = anchor.X - (cells.X - 1) / 2;
+        int maxX = minX + cells.X - 1;
+        int minY = anchor.Y;
+        int maxY = anchor.Y + cells.Y - 1;
+        return cell.X >= minX - 2 && cell.X <= maxX + 2 &&
+               cell.Y >= minY - 2 && cell.Y <= maxY + 2 &&
+               Math.Abs(cell.Z - anchor.Z) <= 2;
+    }
+
+    /// <summary>Test hook for trees without the optional Sunflower placed model.</summary>
+    public void RegisterSunflowerForTest(Vector3I anchor, Vector2I cells = default)
+    {
+        if (cells == Vector2I.Zero) cells = new Vector2I(2, 4);
+        _testSunflowers.Add((anchor, cells));
+    }
+
+    public void ClearSunflowersForTest() => _testSunflowers.Clear();
+
+    // ── Clentaminator solutions / purification (WorldGen.Convert type 0..4) ──
+
+    /// <summary>
+    /// Convert a spherical area: "Purify"/"Green" restores pure grass/stone/sand,
+    /// "Hallow"/"Blue", "Corruption"/"Purple" and "Crimson"/"Red" spread their biome.
+    /// </summary>
+    public int ConvertArea(Vector3I center, int radius, string mode, int maxCells = 512)
+    {
+        if (_main?.Terrain == null || radius < 0) return 0;
+        using var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return 0;
+        string normalized = mode.Trim();
+        bool purify = normalized is "Purify" or "Green" or "GreenSolution";
+        string? targetBiome = normalized switch
+        {
+            "Hallow" or "Blue" or "BlueSolution" => "Hallow",
+            "Corruption" or "Purple" or "PurpleSolution" => "Corruption",
+            "Crimson" or "Red" or "RedSolution" => "Crimson",
+            _ => null,
+        };
+        if (!purify && targetBiome == null) return 0;
+
+        int converted = 0;
+        int r2 = radius * radius;
+        for (int dx = -radius; dx <= radius && converted < maxCells; dx++)
+            for (int dy = -radius; dy <= radius && converted < maxCells; dy++)
+                for (int dz = -radius; dz <= radius && converted < maxCells; dz++)
+                {
+                    if (dx * dx + dy * dy + dz * dz > r2) continue;
+                    var cell = center + new Vector3I(dx, dy, dz);
+                    if (!tool.IsAreaEditable(new Aabb((Vector3)cell, Vector3.One))) continue;
+                    int model = (int)tool.GetVoxel(cell);
+                    if (model <= 0) continue;
+                    string id = Blocks.Id(model);
+                    string nextId = purify
+                        ? BiomeDetector.PurifyBlockId(id)
+                        : WorldPlan.ConvertBlockId(id, targetBiome!);
+                    if (string.IsNullOrEmpty(nextId) || nextId == id) continue;
+                    int nextModel = Blocks.Model(nextId);
+                    if (nextModel <= 0) continue;
+                    tool.SetVoxel(cell, (ulong)nextModel);
+                    _main.Persistence?.RecordVoxelEdit(cell, nextModel);
+                    _main.Network?.NotifyLocalVoxelEdit(cell, nextModel);
+                    converted++;
+                }
+        if (converted > 0)
+        {
+            AreaConvertedCells += converted;
+            if (purify) PurifiedCells += converted;
+        }
+        return converted;
+    }
+
+    public int PurifyArea(Vector3I center, int radius = 2, int maxCells = 512) =>
+        ConvertArea(center, radius, "Purify", maxCells);
 }

@@ -404,6 +404,12 @@ public partial class Player : CharacterBody3D, IDamageable
             TryUseTorchGodsFavor();
             return;
         }
+        if (selected.ItemId is "Clentaminator" or "Clentaminator2")
+        {
+            if (TryUseClentaminator(selected.ItemId == "Clentaminator2"))
+                _useCooldown = Mathf.Max(_useCooldown, 5f / 60f);
+            return;
+        }
 
         if (type.Category == ItemCategory.Weapon || type.Category == ItemCategory.Tool)
         {
@@ -1034,6 +1040,42 @@ public partial class Player : CharacterBody3D, IDamageable
             tool.Dispose();
         }
         SoundManager.Play("Item14", -3f, 0.08f);
+        return true;
+    }
+
+    private static readonly (string Id, string Mode)[] ClentaminatorSolutions =
+    [
+        ("GreenSolution", "Purify"),
+        ("BlueSolution", "Hallow"),
+        ("PurpleSolution", "Corruption"),
+        ("RedSolution", "Crimson"),
+    ];
+
+    /// <summary>
+    /// Clentaminator / Terraformer (Item 779 / 5134): consumes one Solution ammo item and sprays
+    /// a 2-block (Terraformer 4-block) conversion sphere at the terrain target. Green Solution
+    /// purifies Hallow/Corruption/Crimson blocks; Blue/Purple/Red spread their respective biome.
+    /// </summary>
+    private bool TryUseClentaminator(bool terraformer)
+    {
+        if (_main?.Terrain == null) return false;
+        string solutionId = string.Empty;
+        string mode = string.Empty;
+        foreach (var (id, conversion) in ClentaminatorSolutions)
+        {
+            if (Inventory.CountItem(id) <= 0) continue;
+            solutionId = id;
+            mode = conversion;
+            break;
+        }
+        if (string.IsNullOrEmpty(solutionId)) return false;
+        using var hit = RaycastTerrain(terraformer ? 24f : 18f);
+        if (hit == null) return false;
+        var progress = _main.GetNodeOrNull<WorldProgress>("WorldProgress");
+        if (progress == null) return false;
+        progress.ConvertArea(hit.Position, terraformer ? 4 : 2, mode);
+        Inventory.ConsumeItem(solutionId, 1);
+        SoundManager.Play("Item_16", -5f, 0.06f);
         return true;
     }
 

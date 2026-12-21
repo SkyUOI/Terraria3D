@@ -639,6 +639,8 @@ public partial class MainGameUi
                 "BloodMummy" => Frame("NPC_630", 1, 16, 0),
                 "RockGolem" => Frame("NPC_631", 1, 21, 0),
                 "MaggotZombie" => Frame("NPC_632", 1, 16, 0),
+                "Maggot" => Frame("NPC_606", 1, 2, 0),
+                "Rat" => Frame("NPC_610", 1, 6, 0),
                 "GoldenSlime" => Frame("NPC_667", 1, 2, 0),
                 "ShimmerSlime" => Frame("NPC_676", 1, 2, 0),
                 "MossZombie" => Frame("NPC_691", 1, 3, 0),

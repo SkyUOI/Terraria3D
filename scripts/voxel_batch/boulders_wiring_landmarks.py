@@ -1,11 +1,14 @@
 """Sculpt 42 remaining iconic placeables: 8 Boulders, 6 Team Platforms, 15 Wiring/Traps & 13 Landmarks/Props."""
 
+import csv
 import json
 import math
+import shutil
+import subprocess
 import sys
 
 import lights
-from mechanical import ROOT, audit, export_models
+from mechanical import IMG, ROOT, audit, export_models
 from PIL import Image
 from statues import join_diagonals
 from topology import bridge
@@ -242,7 +245,61 @@ def build():
     return len(rows) - len(picks)
 
 
+def pack(install=False):
+    with (OUT / "checks.csv").open() as f:
+        approved = {
+            r["id"]: r["name"]
+            for r in csv.DictReader(f)
+            if r["status"] == "visual_review"
+        }
+    expected = {str(k): n for k, n, *_ in candidates()}
+    if approved != expected:
+        raise ValueError("boulders_wiring_landmarks checks.csv is incomplete")
+    info = {}
+    for k, name, _, _, w, h, _ in candidates():
+        info[k] = [name, w, h]
+        shutil.copy(IMG / f"Item_{k}.png", OUT / f"icon_{k}.png")
+    (OUT / "info.json").write_text(json.dumps(info))
+    (OUT / "pack_boulders.gd").write_text("""extends SceneTree
+func _initialize():
+\tvar info = JSON.parse_string(FileAccess.get_file_as_string("res://info.json"))
+\tDirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://packed"))
+\tfor k in info:
+\t\tvar data = info[k]
+\t\tvar doc := GLTFDocument.new()
+\t\tvar state := GLTFState.new()
+\t\tif doc.append_from_file("res://%s.glb" % k, state) != OK:
+\t\t\tpush_error(k); quit(1); return
+\t\tvar scene := doc.generate_scene(state)
+\t\tvar mesh: ArrayMesh = scene.get_child(0).mesh
+\t\tfor i in mesh.get_surface_count():
+\t\t\tvar mat = mesh.surface_get_material(i)
+\t\t\tmat.vertex_color_use_as_albedo = true
+\t\t\tmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+\t\tscene.free()
+\t\tvar icon := Image.load_from_file("res://icon_%s.png" % k)
+\t\tmesh.resource_name = data[0]
+\t\tmesh.set_meta("inventory_icon", ImageTexture.create_from_image(icon))
+\t\tmesh.set_meta("tile_size", Vector2i(int(data[1]), int(data[2])))
+\t\tif ResourceSaver.save(mesh, "res://packed/%s.res" % data[0], ResourceSaver.FLAG_COMPRESS) != OK:
+\t\t\tquit(1); return
+\tprint("Packed ", info.size(), " boulders, wiring & landmarks")
+\tquit()
+""")
+    subprocess.run(
+        ["godot", "--headless", "--path", OUT, "--script", "pack_boulders.gd"],
+        check=True,
+        timeout=90,
+    )
+    if install:
+        for n in expected.values():
+            shutil.copy(OUT / "packed" / f"{n}.res", ROOT / "src/furniture/placed")
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] in ("pack", "install"):
+        pack(sys.argv[1] == "install")
+        raise SystemExit
     errors = build()
     if errors:
         raise SystemExit(f"Unresolved: {errors}")

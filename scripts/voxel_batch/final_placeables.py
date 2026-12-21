@@ -34,7 +34,7 @@ ITEMS = [
     (5138, "StinkbugHousingBlockerEcho", 631, 0, 1, 1, "arch"),
 ]
 
-BOX_NAMES = {"BunnyCannon", "ConfettiCannon", "PortalGunStation", "Trapdoor", "TallGate"}
+BOX_NAMES = {"Trapdoor", "TallGate"}
 
 
 def candidates():
@@ -69,8 +69,48 @@ def _row_fill(row, a, b, x):
     return inner[min(len(inner) - 1, max(0, round(t * (len(inner) - 1))))]
 
 
+def _sculpt_horizontal_barrel(q, max_d=14):
+    """Sculpt side-view horizontal cannons by revolving each vertical column x around the X axis."""
+    w, h = q.size
+    vox = []
+    for x in range(w):
+        col_px = [q.getpixel((x, y)) for y in range(h)]
+        for y, c in enumerate(col_px):
+            if not c[3]:
+                continue
+            a = b = y
+            while a > 0 and col_px[a - 1][3]:
+                a -= 1
+            while b < h - 1 and col_px[b + 1][3]:
+                b += 1
+            span = b - a + 1
+            norm = (2 * y - a - b) / max(1, span)
+            rad = math.sqrt(max(0.0, 1.0 - norm * norm))
+            depth = min(span, max_d)
+            half = max(1, round(rad * depth / 2.0))
+            inner = [col_px[i] for i in range(a + 1, b) if col_px[i][3]]
+            fill = inner[min(len(inner) - 1, max(0, round((y - a) / max(1, b - a) * (len(inner) - 1))))] if inner else c
+            for d in range(-half, half):
+                if d == -half:
+                    col = c
+                elif d == half - 1:
+                    col = c
+                else:
+                    col = fill
+                hex_col = bytes(col).hex() if 0 < col[3] < 255 else bytes(col[:3]).hex()
+                vox.append([x, d, h - 1 - y, hex_col])
+    cells = lights._seal_nonmanifold(bridge(vox)[0], q)
+    for cell in cells:
+        col = q.getpixel((cell[0], q.height - 1 - cell[2]))
+        if 0 < col[3] < 255:
+            cell[3] = bytes(col).hex()
+    return cells
+
+
 def sculpt(q, name):
-    """Sculpt conical Christmas Tree, spherical Cannonball, rotational organic props, and sturdy cannons/gates."""
+    """Sculpt conical Christmas Tree, horizontal cylindrical cannons, spherical Cannonball, and sturdy gates."""
+    if name in ("BunnyCannon", "ConfettiCannon", "PortalGunStation"):
+        return _sculpt_horizontal_barrel(q, max_d=14 if name == "BunnyCannon" else 12)
     w, h = q.size
     vox = []
     is_box = name in BOX_NAMES
@@ -93,7 +133,14 @@ def sculpt(q, name):
                 max_half = 5 if name.endswith(("Cannon", "Station")) else (4 if name == "Trapdoor" else 3)
                 half = max_half if dist_edge >= 2 else max(2, max_half - (2 - dist_edge))
             else:
-                depth = span if name in ("ChristmasTree", "Cannonball", "AntlionEggs") else min(span, 10)
+                if name in ("ChristmasTree", "Cannonball", "AntlionEggs"):
+                    depth = span
+                elif name == "BunnyCannon":
+                    depth = min(span, 18)
+                elif name in ("ConfettiCannon", "PortalGunStation"):
+                    depth = min(span, 14)
+                else:
+                    depth = min(span, 10)
                 half = max(1, round(rad * depth / 2.0))
 
             fill = _row_fill(row, a, b, x)

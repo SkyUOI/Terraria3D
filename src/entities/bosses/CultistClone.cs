@@ -9,6 +9,11 @@ namespace Terraria3D.entities.bosses;
 public partial class CultistClone : BossPart
 {
     public int SlotIndex { get; set; }
+    /// <summary>True for clones created by the natural vanilla AI_084 ritual (vs legacy test hook).</summary>
+    public bool NaturalClone { get; set; }
+    /// <summary>Formation offset relative to the real Cultist while clones mirror its movement.</summary>
+    public Vector3 FormationOffset { get; set; }
+    public int RitualId { get; set; }
 
     private bool _dismissed;
 

@@ -264,7 +264,7 @@ public partial class Boss : Entity
             return count;
         }
     }
-    public bool CultistRitualActive => _cultistRitualActive;
+    public bool CultistRitualActive => _cultistRitualActive || _cultistNaturalRitual;
     public string LastCultistAttack { get; private set; } = string.Empty;
     public int CultistAttackCount { get; private set; }
     public int DukeFishronState => _dukeState;
@@ -536,8 +536,11 @@ public partial class Boss : Entity
     public void NotifyCultistCloneHit(CultistClone clone)
     {
         if (clone == null) return;
+        bool natural = clone.NaturalClone;
         _cultistClones.Remove(clone);
         _parts.Remove(clone);
+        if (natural)
+            HandleNaturalCultistCloneHit(clone);
     }
 
     public int PlanteraHooksAnchoredCount
@@ -943,21 +946,7 @@ public partial class Boss : Entity
 
         if (IsCelestialPillar)
         {
-            if (!_pillarBaseYSet)
-            {
-                _pillarBaseY = GlobalPosition.Y;
-                _pillarBaseYSet = true;
-            }
-            Velocity = Vector3.Zero;
-            GlobalPosition = new Vector3(GlobalPosition.X,
-                _pillarBaseY + Mathf.Sin(_specialTimer * 1.4f) * 0.25f, GlobalPosition.Z);
-            _hazardTimer += dt;
-            if (_hazardTimer >= 2.4f && Player != null &&
-                GlobalPosition.DistanceTo(Player.GlobalPosition) < 55f)
-            {
-                _hazardTimer = 0f;
-                MainScene?.SpawnManager?.SpawnLunarEnemyForPillar(this);
-            }
+            TickCelestialPillarEndgame(dt);
             return;
         }
 
@@ -1066,7 +1055,7 @@ public partial class Boss : Entity
         }
         else if (TypeId == "DukeFishron")
         {
-            TickDukeFishron(dt);
+            TickDukeEndgame(dt);
         }
         else if (TypeId == "EmpressOfLight")
         {
@@ -1288,36 +1277,7 @@ public partial class Boss : Entity
         }
         else if (TypeId == "LunaticCultist")
         {
-            if (_cultistRitualActive)
-            {
-                TickCultistCloneRitual(dt);
-                return;
-            }
-            MainSprite?.ShowFrame((int)(_specialTimer * 9f) % 16);
-            if (_dashTimer > 0f)
-            {
-                _dashTimer -= dt;
-                Velocity = Vector3.Zero;
-            }
-            else
-            {
-                Vector3 hover = Player.GlobalPosition + new Vector3(Mathf.Sin(_specialTimer * 0.8f) * 5.5f, 4.2f + Mathf.Cos(_specialTimer * 1.5f) * 1.0f, Mathf.Sin(_specialTimer * 1.1f + 1.2f) * 5.5f);
-                Vector3 toHover = hover - GlobalPosition;
-                Velocity = toHover.LengthSquared() > 0.01f ? toHover.Normalized() * Mathf.Min(MoveSpeed * 1.6f, toHover.Length() * 2.6f) : Vector3.Zero;
-                if (CurrentPhaseIndex > 0 && _specialTimer >= 3.2f)
-                {
-                    _specialTimer = 0f;
-                    _dashTimer = 0.7f;
-                    TeleportNearPlayer(4.4f, 6.0f);
-                }
-            }
-            _cultistAttackTimer += dt;
-            float attackInterval = CurrentPhaseIndex > 0 ? 1.15f : 1.65f;
-            if (_cultistAttackTimer >= attackInterval)
-            {
-                _cultistAttackTimer = 0f;
-                PerformNextCultistAttack();
-            }
+            TickCultistEndgame(dt);
         }
     }
 
@@ -1345,6 +1305,7 @@ public partial class Boss : Entity
             StartCultistCloneRitual();
             return;
         }
+        CancelCultistNaturalStateForForceAttack();
         LastCultistAttack = kind;
         CultistAttackCount++;
         Vector3 origin = GlobalPosition + Vector3.Up * 0.4f;
@@ -1383,6 +1344,7 @@ public partial class Boss : Entity
     public void StartCultistCloneRitual()
     {
         if (TypeId != "LunaticCultist" || IsDead || _cultistRitualActive) return;
+        CleanupCultistNaturalRitualForLegacyHook();
         var main = MainScene;
         var player = Player ?? main?.Player;
         if (main?.SpawnManager == null || player == null) return;
@@ -1873,43 +1835,7 @@ public partial class Boss : Entity
     /// <summary>Force one of the Duke Fishron attack states (used by tests/showcase).</summary>
     public void ForceDukeFishronAttack(string kind)
     {
-        if (TypeId != "DukeFishron" || IsDead) return;
-        if (!_dukeStatsCaptured)
-            CaptureDukeBaseStats();
-        switch (kind)
-        {
-            case "Dash":
-                StartDukeDash(_dukePhase2Started ? (_dukeFinalStarted || _dukeState > 9 ? 11 : 6) : 1);
-                break;
-            case "BubbleSpit":
-                _dukeAttackCounter = 1;
-                EnterDukeState(2, "BubbleSpit");
-                break;
-            case "Sharknado":
-                _dukeAttackCounter = 0;
-                EnterDukeState(3, "Sharknado");
-                break;
-            case "PhaseTransition":
-                _dukePhase2Started = true;
-                _dukeAttackCounter = 0;
-                EnterDukeState(4, "PhaseTransition");
-                break;
-            case "BubbleVortex":
-                _dukeAttackCounter = 1;
-                EnterDukeState(7, "BubbleVortex");
-                break;
-            case "Cthulhunado":
-                _dukeAttackCounter = 0;
-                EnterDukeState(8, "Cthulhunado");
-                break;
-            case "FinalTransition":
-                _dukeFinalStarted = true;
-                EnterDukeState(9, "FinalEnrage");
-                break;
-            case "Teleport":
-                EnterDukeState(12, "Teleport");
-                break;
-        }
+        ForceDukeEndgameAttack(kind);
     }
 
     public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
@@ -1925,8 +1851,13 @@ public partial class Boss : Entity
             PlayMartianSaucerDamageSfx(amount);
         else if (TypeId == "PirateShip")
             PlayPirateShipDamageSfx();
-        if (TypeId == "LunaticCultist" && _cultistRitualActive && !IsDead)
-            EndCultistCloneRitual(true);
+        if (TypeId == "LunaticCultist" && !IsDead)
+        {
+            if (_cultistRitualActive)
+                EndCultistCloneRitual(true);
+            else if (_cultistNaturalRitual)
+                InterruptCultistNaturalRitualByRealHit();
+        }
         if (TypeId == "BrainOfCthulhu" && !IsDead)
             _brainHitFlag = true;
     }
@@ -2118,6 +2049,7 @@ public partial class Boss : Entity
                     creeper.QueueFree();
             _creepers.Clear();
         }
+        CleanupEndgameBossNodes();
         _cultistRitualActive = false;
         _cultistClones.Clear();
         foreach (var part in _parts)
@@ -4950,7 +4882,7 @@ public partial class Boss : Entity
                     if (!_empressHazardFired)
                     {
                         _empressHazardFired = true;
-                        SpawnEmpressAurora(EmpressHazardDamage(40), EmpressPlayerCenter + Vector3.Up * 2.8f);
+                        SpawnEmpressAurora(40, EmpressPlayerCenter + Vector3.Up * 2.8f);
                     }
                     break;
                 }

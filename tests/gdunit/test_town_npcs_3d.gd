@@ -11,6 +11,14 @@ const EXPECTED_3D := [
 	"GoblinTinkerer",
 	"Clothier",
 	"DyeTrader",
+	"Wizard",
+	"Mechanic",
+	"Steampunker",
+	"BestiaryGirl",
+	"Golfer",
+	"Cyborg",
+	"PartyGirl",
+	"WitchDoctor",
 ]
 
 func test_town_npcs_3d_models_attached_and_articulated() -> void:

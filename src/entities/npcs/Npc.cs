@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -20,6 +21,14 @@ public partial class Npc : Entity
     public Vector3 HomePosition { get; set; }
 
     public bool Talking { get; set; }
+
+    private Node3D? _model3d;
+    private Node3D? _armL;
+    private Node3D? _armR;
+    private Node3D? _legL;
+    private Node3D? _legR;
+    private float _walkPhase;
+    private string _loaded3dType = string.Empty;
 
     public string GivenName => TypeId switch
     {
@@ -177,20 +186,62 @@ public partial class Npc : Entity
             sprite.Rebuild();
             return;
         }
-        if (!TownSpriteOverrides.TryGetValue(TypeId, out var visual)) return;
-        if (sprite == null) return;
-        sprite.SpriteName = visual.Sprite;
-        sprite.TotalFrames = visual.Frames;
-        sprite.SheetColumns = 1;
-        sprite.SheetRows = visual.Frames;
-        sprite.IdleFrame = 0;
-        sprite.WalkStartFrame = 1;
-        sprite.WalkFrameCount = 15;
-        sprite.AnimationFps = 12f;
-        sprite.PixelWorldSize = TypeId == "DyeTrader" ? 0.036f : 0.041f;
-        sprite.BottomOffsetY = -0.95f;
-        sprite.AlwaysAnimate = false;
-        sprite.Rebuild();
+        if (!TownSpriteOverrides.TryGetValue(TypeId, out var visual))
+        {
+            TryAttach3dModel(sprite);
+            return;
+        }
+        if (sprite != null)
+        {
+            sprite.SpriteName = visual.Sprite;
+            sprite.TotalFrames = visual.Frames;
+            sprite.SheetColumns = 1;
+            sprite.SheetRows = visual.Frames;
+            sprite.IdleFrame = 0;
+            sprite.WalkStartFrame = 1;
+            sprite.WalkFrameCount = 15;
+            sprite.AnimationFps = 12f;
+            sprite.PixelWorldSize = TypeId == "DyeTrader" ? 0.036f : 0.041f;
+            sprite.BottomOffsetY = -0.95f;
+            sprite.AlwaysAnimate = false;
+            sprite.Rebuild();
+        }
+        TryAttach3dModel(sprite);
+    }
+
+    private void TryAttach3dModel(Hd2dSprite? sprite)
+    {
+        if (_loaded3dType == TypeId && _model3d != null && GodotObject.IsInstanceValid(_model3d))
+        {
+            if (sprite != null) sprite.Visible = false;
+            return;
+        }
+        if (_model3d != null && GodotObject.IsInstanceValid(_model3d))
+        {
+            _model3d.QueueFree();
+            _model3d = null;
+            _armL = _armR = _legL = _legR = null;
+        }
+        _loaded3dType = TypeId;
+        string path = $"res://src/entities/npcs/models/{TypeId}.scn";
+        if (!ResourceLoader.Exists(path))
+        {
+            if (sprite != null) sprite.Visible = true;
+            return;
+        }
+        var packed = GD.Load<PackedScene>(path);
+        if (packed == null) return;
+        var root = packed.Instantiate<Node3D>();
+        if (root == null) return;
+        root.Name = "Npc3dModel";
+        root.Position = new Vector3(0f, -0.95f, 0f);
+        AddChild(root);
+        _model3d = root;
+        _armL = root.GetNodeOrNull<Node3D>("ArmL");
+        _armR = root.GetNodeOrNull<Node3D>("ArmR");
+        _legL = root.GetNodeOrNull<Node3D>("LegL");
+        _legR = root.GetNodeOrNull<Node3D>("LegR");
+        if (sprite != null) sprite.Visible = false;
     }
 
     /// <summary>Transform NPC 579 into the Tavernkeep (NPC 550) in place after being spoken to.</summary>
@@ -208,9 +259,47 @@ public partial class Npc : Entity
     public override void _PhysicsProcess(double delta)
     {
         base._PhysicsProcess(delta);
+        Update3dAnimation((float)delta);
         // Vanilla NPC 37 vanishes once Skeletron (boss 3) has been defeated.
         if (TypeId == "OldMan" && Player?.MainScene?.IsBossDefeated("Skeletron") == true)
             QueueFree();
+    }
+
+    private void Update3dAnimation(float dt)
+    {
+        if (_model3d == null || !GodotObject.IsInstanceValid(_model3d)) return;
+        Vector2 horiz = new(Velocity.X, Velocity.Z);
+        float speed = horiz.Length();
+        if (Talking && Player != null && GodotObject.IsInstanceValid(Player))
+        {
+            Vector3 toPlayer = Player.GlobalPosition - GlobalPosition;
+            if (toPlayer.X * toPlayer.X + toPlayer.Z * toPlayer.Z > 0.01f)
+            {
+                float targetYaw = Mathf.Atan2(toPlayer.X, toPlayer.Z);
+                _model3d.Rotation = new Vector3(0f, Mathf.LerpAngle(_model3d.Rotation.Y, targetYaw, MathF.Min(1f, dt * 10f)), 0f);
+            }
+        }
+        else if (speed > 0.25f)
+        {
+            float targetYaw = Mathf.Atan2(horiz.X, horiz.Y);
+            _model3d.Rotation = new Vector3(0f, Mathf.LerpAngle(_model3d.Rotation.Y, targetYaw, MathF.Min(1f, dt * 10f)), 0f);
+        }
+
+        float swing = 0f;
+        if (speed > 0.25f)
+        {
+            _walkPhase += dt * MathF.Min(12f, 4f + speed * 2.2f);
+            swing = MathF.Sin(_walkPhase) * 0.55f;
+        }
+        else
+        {
+            _walkPhase = 0f;
+        }
+        float blend = MathF.Min(1f, dt * 14f);
+        if (_armL != null) _armL.Rotation = new Vector3(Mathf.Lerp(_armL.Rotation.X, swing, blend), 0f, 0f);
+        if (_armR != null) _armR.Rotation = new Vector3(Mathf.Lerp(_armR.Rotation.X, -swing, blend), 0f, 0f);
+        if (_legL != null) _legL.Rotation = new Vector3(Mathf.Lerp(_legL.Rotation.X, -swing, blend), 0f, 0f);
+        if (_legR != null) _legR.Rotation = new Vector3(Mathf.Lerp(_legR.Rotation.X, swing, blend), 0f, 0f);
     }
 
     public override void OnDeath()

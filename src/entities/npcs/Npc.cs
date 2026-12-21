@@ -171,19 +171,22 @@ public partial class Npc : Entity
         if (Ai != null) Ai.SetPhysicsProcess(true);
         if (TownPetVisuals.TryGetValue(TypeId, out var pet))
         {
-            if (sprite == null) return;
-            sprite.SpriteName = pet.Sprite;
-            sprite.TotalFrames = pet.Frames;
-            sprite.SheetColumns = 1;
-            sprite.SheetRows = pet.Frames;
-            sprite.IdleFrame = 0;
-            sprite.WalkStartFrame = 1;
-            sprite.WalkFrameCount = pet.WalkFrames;
-            sprite.AnimationFps = 12f;
-            sprite.PixelWorldSize = 0.041f;
-            sprite.BottomOffsetY = -0.95f;
-            sprite.AlwaysAnimate = false;
-            sprite.Rebuild();
+            if (sprite != null)
+            {
+                sprite.SpriteName = pet.Sprite;
+                sprite.TotalFrames = pet.Frames;
+                sprite.SheetColumns = 1;
+                sprite.SheetRows = pet.Frames;
+                sprite.IdleFrame = 0;
+                sprite.WalkStartFrame = 1;
+                sprite.WalkFrameCount = pet.WalkFrames;
+                sprite.AnimationFps = 12f;
+                sprite.PixelWorldSize = 0.041f;
+                sprite.BottomOffsetY = -0.95f;
+                sprite.AlwaysAnimate = false;
+                sprite.Rebuild();
+            }
+            TryAttach3dModel(sprite);
             return;
         }
         if (!TownSpriteOverrides.TryGetValue(TypeId, out var visual))
@@ -300,6 +303,14 @@ public partial class Npc : Entity
         if (_armR != null) _armR.Rotation = new Vector3(Mathf.Lerp(_armR.Rotation.X, -swing, blend), 0f, 0f);
         if (_legL != null) _legL.Rotation = new Vector3(Mathf.Lerp(_legL.Rotation.X, -swing, blend), 0f, 0f);
         if (_legR != null) _legR.Rotation = new Vector3(Mathf.Lerp(_legR.Rotation.X, swing, blend), 0f, 0f);
+        // Town Pets & Slimes have no humanoid limbs: give them a bouncy hop squash-and-stretch when moving.
+        if (_armL == null)
+        {
+            float hop = speed > 0.25f ? MathF.Abs(MathF.Sin(_walkPhase)) : 0f;
+            float sy = 1f + hop * 0.14f;
+            float sxz = 1f - hop * 0.07f;
+            _model3d.Scale = _model3d.Scale.Lerp(new Vector3(sxz, sy, sxz), blend);
+        }
     }
 
     public override void OnDeath()

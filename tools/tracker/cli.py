@@ -97,6 +97,26 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_next.add_argument("--type", default="", dest="task_type")
     p_next.add_argument("--subsystem", default="")
+    p_next.add_argument(
+        "--difficulty",
+        default="",
+        choices=["", "low", "medium", "high", "expert"],
+        help="Filter by task difficulty (low/medium/high/expert)",
+    )
+
+    p_ut = sub.add_parser(
+        "update-task", help="Update task metadata such as difficulty or priority"
+    )
+    p_ut.add_argument("task_id")
+    p_ut.add_argument(
+        "--difficulty",
+        default=None,
+        choices=["low", "medium", "high", "expert"],
+    )
+    p_ut.add_argument("--priority", type=int, default=None)
+    p_ut.add_argument("--type", dest="task_type", default=None)
+    p_ut.add_argument("--title", default=None)
+    p_ut.add_argument("--description", default=None)
 
     p_claim = sub.add_parser("claim", help="Claim a task with file-lock conflict check")
     p_claim.add_argument("task_id")
@@ -256,9 +276,29 @@ def _run_via_api(args: argparse.Namespace) -> Any:
             qs.append(f"task_type={args.task_type}")
         if args.subsystem:
             qs.append(f"subsystem_key={args.subsystem}")
+        if args.difficulty:
+            qs.append(f"difficulty={args.difficulty}")
         suffix = f"?{'&'.join(qs)}" if qs else ""
         return _http_call(
             base, "GET", f"/api/tasks/next{suffix}", actor=actor, token=tok
+        )
+    if args.cmd == "update-task":
+        payload = _clean_payload(
+            {
+                "difficulty": args.difficulty,
+                "priority": args.priority,
+                "task_type": args.task_type,
+                "title": args.title,
+                "description": args.description,
+            }
+        )
+        return _http_call(
+            base,
+            "PATCH",
+            f"/api/tasks/{args.task_id}",
+            payload,
+            actor=actor,
+            token=tok,
         )
     if args.cmd == "claim":
         body: dict[str, Any] = {
@@ -396,9 +436,22 @@ def _run_direct(args: argparse.Namespace, repo_root: Path, db: TrackerDB) -> Any
     if args.cmd == "next":
         return {
             "task": db.get_next_claimable_task(
-                task_type=args.task_type, subsystem_key=args.subsystem
+                task_type=args.task_type,
+                subsystem_key=args.subsystem,
+                difficulty=args.difficulty,
             )
         }
+    if args.cmd == "update-task":
+        payload = _clean_payload(
+            {
+                "difficulty": args.difficulty,
+                "priority": args.priority,
+                "task_type": args.task_type,
+                "title": args.title,
+                "description": args.description,
+            }
+        )
+        return db.update_task(args.task_id, payload, actor=args.actor)
     if args.cmd == "claim":
         return db.claim_task(
             args.task_id,

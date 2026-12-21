@@ -262,6 +262,37 @@ internal static class BlockPalette
         ("PinePlatform", 59, "4f2d1e"),
     ];
 
+    // Appended after TerrainPlatformRows so all legacy numeric voxel IDs remain fixed.
+    // Authentic vanilla 1.4.8.5 terrain cubes: grass variants, alt/evil/hellstone ores,
+    // underground desert/slush/clay/hive/mushroom/cactus/life-crystal, and biome wood trunks.
+    private static readonly (string Id, int Tile, string Color)[] VanillaOverhaulRows =
+    [
+        ("JungleGrass", 60, "58c437"),
+        ("MushroomGrass", 70, "2e7cff"),
+        ("AshGrass", 633, "e65529"),
+        ("HellstoneOre", 58, "c74224"),
+        ("ClayBlock", 40, "a66957"),
+        ("SlushBlock", 224, "8db0c4"),
+        ("HardenedSand", 397, "d6a468"),
+        ("HiveBlock", 225, "c47b27"),
+        ("TinOre", 166, "a79f79"),
+        ("LeadOre", 167, "4e5e6e"),
+        ("TungstenOre", 168, "8ba69a"),
+        ("PlatinumOre", 169, "b8c7d9"),
+        ("DemoniteOre", 22, "6b5ca8"),
+        ("CrimtaneOre", 204, "a8333f"),
+        ("CactusBlock", 80, "3d9936"),
+        ("LifeCrystalBlock", 12, "f23873"),
+        ("GlowingMushroomBlock", 72, "2f66e0"),
+        ("BorealTrunk", 191, "6b5748"),
+        ("MahoganyTrunk", 191, "8c4b45"),
+        ("PalmTrunk", 191, "b89356"),
+        ("EbonwoodTrunk", 191, "5c5273"),
+        ("ShadewoodTrunk", 191, "5e4d57"),
+        ("AshTrunk", 191, "524952"),
+        ("CobwebBlock", 51, "e8edf2"),
+    ];
+
     private static bool _installed;
     private static readonly List<ShaderMaterial> LightingMaterials = new();
 
@@ -294,7 +325,7 @@ internal static class BlockPalette
     {
         if (_installed) return;
         const int pixels = 16;
-        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length);
+        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length);
         using var atlas = Image.CreateEmpty(size.X * pixels, size.Y * pixels, false, Image.Format.Rgba8);
         var material = new ShaderMaterial
         {
@@ -365,6 +396,7 @@ internal static class BlockPalette
         FillLateExtraAtlasRows(atlas, pixels);
         FillTerrainAtlasRows(atlas, pixels);
         FillTerrainPlatformAtlasRows(atlas, pixels);
+        FillVanillaOverhaulAtlasRows(atlas, pixels);
         var atlasTexture = ImageTexture.CreateFromImage(atlas);
         material.SetShaderParameter("atlas", atlasTexture);
         var cutoutMaterial = new ShaderMaterial
@@ -567,6 +599,50 @@ internal static class BlockPalette
                 library.AddModel(model);
             }
         }
+        // Append vanilla overhaul terrain cubes & cutout cobweb after all preceding models.
+        int overhaulRowStart = terrainPlatformRowStart + TerrainPlatformRows.Length;
+        for (int overhaulIndex = 0; overhaulIndex < VanillaOverhaulRows.Length; overhaulIndex++)
+        {
+            var (id, tile, color) = VanillaOverhaulRows[overhaulIndex];
+            int row = overhaulRowStart + overhaulIndex;
+            string name = id.ToLowerInvariant();
+            if (id == "CobwebBlock")
+            {
+                if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+                var web = new VoxelBlockyModelMesh
+                {
+                    ResourceName = name,
+                    Mesh = BuildPlantMesh(row, size),
+                    CollisionAabbs = new Godot.Collections.Array<Aabb> { new Aabb(0, 0, 0, 1, 1, 1) },
+                    CollisionMask = 1,
+                    CullsNeighbors = false,
+                    TransparencyIndex = 1,
+                    LodSkirtsEnabled = false,
+                };
+                web.SetMeshCollisionEnabled(0, false);
+                web.SetMaterialOverride(0, cutoutMaterial);
+                library.AddModel(web);
+                continue;
+            }
+            int index = library.GetModelIndexFromResourceName(name);
+            var cube = index >= 0 ? (VoxelBlockyModelCube)library.GetModel((uint)index)
+                : new VoxelBlockyModelCube { ResourceName = name };
+            if (index < 0) library.AddModel(cube);
+            cube.MeshOrthoRotationIndex = 0;
+            cube.AtlasSizeInTiles = size;
+            cube.SetMaterialOverride(0, material);
+            for (int face = 0; face < 6; face++)
+            {
+                var side = (VoxelBlockyModel.Side)face;
+                int col = side switch
+                {
+                    VoxelBlockyModel.Side.PositiveY => 1,
+                    VoxelBlockyModel.Side.NegativeY => 2,
+                    _ => 0
+                };
+                cube.SetTile(side, new Vector2I(col, row));
+            }
+        }
         library.Bake();
         _installed = true;
     }
@@ -711,6 +787,106 @@ internal static class BlockPalette
         }
     }
 
+    private static void FillVanillaOverhaulAtlasRows(Image atlas, int pixels)
+    {
+        int rowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length;
+        int mudRow = Array.FindIndex(Palette, p => p.Id == "Mud");
+        int ashRow = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
+            + Array.FindIndex(TerrainRows, p => p.Id == "AshBlock");
+        for (int i = 0; i < VanillaOverhaulRows.Length; i++)
+        {
+            var (id, tile, color) = VanillaOverhaulRows[i];
+            int row = rowStart + i;
+            using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
+            var fallback = new Color(color);
+            bool isGrass = id is "JungleGrass" or "MushroomGrass" or "AshGrass";
+            bool isTrunk = id is "BorealTrunk" or "MahoganyTrunk" or "PalmTrunk" or "EbonwoodTrunk" or "ShadewoodTrunk" or "AshTrunk";
+            bool isWeb = id == "CobwebBlock";
+            int baseUnderRow = id == "AshGrass" ? ashRow : mudRow;
+
+            if (isWeb)
+            {
+                for (int col = 0; col < 3; col++)
+                    for (int y = 0; y < pixels; y++)
+                        for (int x = 0; x < pixels; x++)
+                            atlas.SetPixel(col * pixels + x, row * pixels + y, new Color(0, 0, 0, 0));
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        var sample = source != null && x < source.GetWidth() && y < source.GetHeight()
+                            ? source.GetPixel(x, y)
+                            : ((x == y || x + y == pixels - 1 || x == 8 || y == 8) ? new Color(0.92f, 0.94f, 0.96f, 0.9f) : new Color(0, 0, 0, 0));
+                        atlas.SetPixel(x, row * pixels + y, sample);
+                    }
+                continue;
+            }
+
+            for (int y = 0; y < pixels; y++)
+                for (int x = 0; x < pixels; x++)
+                {
+                    float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
+                    Color side, top, bottom;
+                    if (isGrass)
+                    {
+                        bottom = baseUnderRow >= 0
+                            ? atlas.GetPixel(x, baseUnderRow * pixels + y)
+                            : new Color("644532");
+                        top = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
+                        if (source != null)
+                            top = Sample(source, x + 144, y + 234, top);
+                        side = y <= 3 + (x * 7 % 3) ? top : bottom;
+                        if (source != null)
+                            side = Sample(source, x + 18, y, side);
+                    }
+                    else if (isTrunk)
+                    {
+                        var bark = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
+                        if (source != null)
+                        {
+                            var sampled = Sample(source, x + 18, y + 18, bark);
+                            float lum = Mathf.Clamp(sampled.R * 0.35f + sampled.G * 0.45f + sampled.B * 0.20f, 0.35f, 1.35f);
+                            bark = new Color(
+                                Mathf.Clamp(fallback.R * (lum * 1.15f) + variation, 0f, 1f),
+                                Mathf.Clamp(fallback.G * (lum * 1.15f) + variation, 0f, 1f),
+                                Mathf.Clamp(fallback.B * (lum * 1.15f) + variation, 0f, 1f));
+                        }
+                        side = bark;
+                        top = bark.Darkened(0.12f);
+                        bottom = bark.Darkened(0.18f);
+                    }
+                    else if (id == "GlowingMushroomBlock")
+                    {
+                        var stem = new Color(0.76f + variation, 0.80f + variation, 0.90f + variation);
+                        if (source != null)
+                            stem = Sample(source, x, y, stem);
+                        bool spot = ((x * 5 + y * 11) % 19) < 3;
+                        var cap = spot
+                            ? new Color(0.55f, 0.82f, 1.0f)
+                            : new Color(0.18f + variation, 0.42f + variation, 0.96f + variation);
+                        side = y < 4 ? cap : stem;
+                        top = cap;
+                        bottom = stem.Darkened(0.12f);
+                    }
+                    else
+                    {
+                        var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
+                        if (source != null)
+                        {
+                            int sx = id is "LifeCrystalBlock" or "CactusBlock" ? x : x + 18;
+                            int sy = id is "LifeCrystalBlock" or "CactusBlock" ? y : y + 18;
+                            pixel = Sample(source, sx, sy, pixel);
+                        }
+                        side = pixel;
+                        top = pixel;
+                        bottom = pixel;
+                    }
+                    atlas.SetPixel(x, row * pixels + y, side);
+                    atlas.SetPixel(x + pixels, row * pixels + y, top);
+                    atlas.SetPixel(x + 2 * pixels, row * pixels + y, bottom);
+                }
+        }
+    }
+
     private static void FillExtraAtlasRows(Image atlas, int pixels)
     {
         for (int i = 0; i < ExtraRows.Length; i++)
@@ -770,7 +946,7 @@ internal static class BlockPalette
 
     public static bool SupportsShaping(string id) => id is not ("Trunk" or "Leaves" or "Air" or "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "RadioThingMonolith");
 
-    public static bool IsCutoutPlant(string id) => id is "TallGrass" or "YellowMarigold" or "SkyBlueFlower";
+    public static bool IsCutoutPlant(string id) => id is "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "CobwebBlock";
 
     public static string ShapeSuffix(int shape) => shape switch
     {

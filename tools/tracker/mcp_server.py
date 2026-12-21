@@ -49,6 +49,11 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "description": "Optional subsystem key filter",
                 },
+                "difficulty": {
+                    "type": "string",
+                    "enum": ["low", "medium", "high", "expert"],
+                    "description": "Optional difficulty filter for model routing: low, medium, high, expert",
+                },
             },
             "additionalProperties": False,
         },
@@ -64,6 +69,10 @@ TOOLS: list[dict[str, Any]] = [
                     "description": "todo | in_progress | in_review | done | blocked | cancelled",
                 },
                 "task_type": {"type": "string"},
+                "difficulty": {
+                    "type": "string",
+                    "enum": ["low", "medium", "high", "expert"],
+                },
                 "claimed_by": {"type": "string"},
                 "subsystem_key": {"type": "string"},
             },
@@ -83,6 +92,12 @@ TOOLS: list[dict[str, Any]] = [
                 "title": {"type": "string"},
                 "description": {"type": "string"},
                 "task_type": {"type": "string", "default": "item_batch"},
+                "difficulty": {
+                    "type": "string",
+                    "enum": ["low", "medium", "high", "expert"],
+                    "default": "medium",
+                    "description": "Task difficulty rating for model routing: low | medium | high | expert",
+                },
                 "priority": {"type": "integer", "default": 50},
                 "subsystem_key": {"type": "string"},
                 "event_key": {"type": "string"},
@@ -94,6 +109,29 @@ TOOLS: list[dict[str, Any]] = [
                 "actor": {"type": "string"},
             },
             "required": ["title"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "tracker_update_task",
+        "description": "Update a task's metadata such as difficulty rating, priority, title, description, task_type, or owned_files.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "string"},
+                "difficulty": {
+                    "type": "string",
+                    "enum": ["low", "medium", "high", "expert"],
+                },
+                "priority": {"type": "integer"},
+                "task_type": {"type": "string"},
+                "title": {"type": "string"},
+                "description": {"type": "string"},
+                "owned_files": {"type": "array", "items": {"type": "string"}},
+                "acceptance_gate": {"type": "string"},
+                "actor": {"type": "string"},
+            },
+            "required": ["task_id"],
             "additionalProperties": False,
         },
     },
@@ -323,6 +361,16 @@ class TrackerMCPHandler:
             )
         if name == "tracker_create_task":
             return _http_call(base, "POST", "/api/tasks", args, actor=actor, token=tok)
+        if name == "tracker_update_task":
+            tid = args["task_id"]
+            body = {
+                k: v
+                for k, v in args.items()
+                if k not in ("task_id", "actor") and v is not None
+            }
+            return _http_call(
+                base, "PATCH", f"/api/tasks/{tid}", body, actor=actor, token=tok
+            )
         if name == "tracker_claim_task":
             tid = args["task_id"]
             body = {k: v for k, v in args.items() if k != "task_id" and v is not None}
@@ -425,6 +473,7 @@ class TrackerMCPHandler:
                 "task": db.get_next_claimable_task(
                     task_type=str(args.get("task_type") or ""),
                     subsystem_key=str(args.get("subsystem_key") or ""),
+                    difficulty=str(args.get("difficulty") or ""),
                 )
             }
         if name == "tracker_list_tasks":
@@ -432,12 +481,20 @@ class TrackerMCPHandler:
                 "tasks": db.list_tasks(
                     status=str(args.get("status") or ""),
                     task_type=str(args.get("task_type") or ""),
+                    difficulty=str(args.get("difficulty") or ""),
                     claimed_by=str(args.get("claimed_by") or ""),
                     subsystem_key=str(args.get("subsystem_key") or ""),
                 )
             }
         if name == "tracker_create_task":
             return db.create_task(args, actor=actor)
+        if name == "tracker_update_task":
+            payload = {
+                k: v
+                for k, v in args.items()
+                if k not in ("task_id", "actor") and v is not None
+            }
+            return db.update_task(str(args["task_id"]), payload, actor=actor)
         if name == "tracker_claim_task":
             return db.claim_task(
                 str(args["task_id"]),

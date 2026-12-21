@@ -165,8 +165,8 @@ public partial class Boss
         {
             bool inTempleXZ = Mathf.Abs(voxel.X - WorldFeatures.TempleCenterX) <= 24 &&
                 Mathf.Abs(voxel.Z - WorldFeatures.TempleCenterZ) <= 24;
-            if (inTempleXZ && voxel.Y <= WorldFeatures.TempleSurfaceY + 5 &&
-                voxel.Y >= WorldFeatures.TempleSurfaceY - 45)
+            if (inTempleXZ && voxel.Y <= WorldFeatures.TempleTopY + 6 &&
+                voxel.Y >= WorldFeatures.TempleTopY - 36)
                 return true;
         }
         return false;

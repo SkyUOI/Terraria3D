@@ -70,9 +70,9 @@ func run_checks():
 		return fail("Unexpected plan seed: %d" % progress.PlanSeed)
 	if progress.PlanEvil != "Corruption":
 		return fail("Fixture Test.wld should use Corruption, got %s." % progress.PlanEvil)
-	if progress.DungeonSite != Vector2i(80, 60) or progress.TempleSite != Vector2i(-90, -70) or \
+	if progress.DungeonSite != Vector2i(118, -26) or progress.TempleSite != Vector2i(-90, -70) or \
 			progress.CorruptionSite != Vector2i(140, 40) or progress.CrimsonSite != Vector2i(-140, 40) or \
-			progress.SkyIslandSite != Vector2i(18, -18) or progress.PondSite != Vector2i(14, 12):
+			progress.SkyIslandSite != Vector2i(96, -96) or progress.PondSite != Vector2i(14, 12):
 		return fail("Fixed structure anchors do not match WorldPlan.")
 	var aether: Vector2i = progress.AetherSite
 	if abs(aether.x) > 180 or abs(aether.y) > 150:

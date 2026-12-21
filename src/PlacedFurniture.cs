@@ -28,6 +28,8 @@ public partial class PlacedStation : Node3D
         "LunarCraftingStation" => "station_lunarcraftingstation",
         "AdamantiteForge" => "station_adamantiteforge",
         "TitaniumForge" => "station_titaniumforge",
+        "Hellforge" => "station_hellforge",
+        "LihzahrdAltar" => "station_lihzahrdaltar",
         _ => "station_workbench",
     };
 
@@ -251,6 +253,60 @@ public partial class PlacedStation : Node3D
                         Mesh = new SphereMesh { Radius = 0.18f, Height = 0.36f },
                         MaterialOverride = star,
                         CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    });
+                    break;
+                }
+            case "Hellforge":
+                {
+                    var obsidian = Mat(new Color(0.24f, 0.14f, 0.17f), 0.78f);
+                    var brick = Mat(new Color(0.44f, 0.18f, 0.16f), 0.68f);
+                    var magma = Mat(new Color(1.0f, 0.36f, 0.10f), 0.25f, new Color(1.0f, 0.28f, 0.06f));
+                    Box(root, "HellforgeBase", new Vector3(0.96f, 0.18f, 0.70f), new Vector3(0f, 0.09f, 0f), obsidian);
+                    Box(root, "HellforgeBody", new Vector3(0.84f, 0.44f, 0.58f), new Vector3(0f, 0.40f, 0f), brick);
+                    Box(root, "HellforgeArch", new Vector3(0.90f, 0.12f, 0.62f), new Vector3(0f, 0.68f, 0f), obsidian);
+                    root.AddChild(new MeshInstance3D
+                    {
+                        Name = "HellforgeFire",
+                        Position = new Vector3(0f, 0.38f, 0.26f),
+                        Mesh = new BoxMesh { Size = new Vector3(0.46f, 0.28f, 0.12f) },
+                        MaterialOverride = magma,
+                        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    });
+                    root.AddChild(new OmniLight3D
+                    {
+                        Name = "HellforgeLight",
+                        Position = new Vector3(0f, 0.62f, 0.2f),
+                        LightColor = new Color(1.0f, 0.38f, 0.12f),
+                        LightEnergy = 1.9f,
+                        OmniRange = 6.5f,
+                        ShadowEnabled = false,
+                    });
+                    break;
+                }
+            case "LihzahrdAltar":
+                {
+                    var brick = Mat(new Color(0.48f, 0.26f, 0.12f), 0.80f);
+                    var gold = Mat(new Color(0.86f, 0.66f, 0.22f), 0.40f);
+                    var sun = Mat(new Color(1.0f, 0.82f, 0.24f), 0.20f, new Color(1.0f, 0.72f, 0.14f));
+                    Box(root, "AltarStep", new Vector3(1.10f, 0.22f, 0.78f), new Vector3(0f, 0.11f, 0f), brick);
+                    Box(root, "AltarPedestal", new Vector3(0.82f, 0.42f, 0.58f), new Vector3(0f, 0.43f, 0f), brick);
+                    Box(root, "AltarTrim", new Vector3(0.92f, 0.10f, 0.66f), new Vector3(0f, 0.68f, 0f), gold);
+                    root.AddChild(new MeshInstance3D
+                    {
+                        Name = "SolarCrystal",
+                        Position = new Vector3(0f, 0.94f, 0f),
+                        Mesh = new SphereMesh { Radius = 0.20f, Height = 0.40f },
+                        MaterialOverride = sun,
+                        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    });
+                    root.AddChild(new OmniLight3D
+                    {
+                        Name = "LihzahrdAltarLight",
+                        Position = new Vector3(0f, 0.98f, 0f),
+                        LightColor = new Color(1.0f, 0.78f, 0.26f),
+                        LightEnergy = 1.8f,
+                        OmniRange = 6.5f,
+                        ShadowEnabled = false,
                     });
                     break;
                 }

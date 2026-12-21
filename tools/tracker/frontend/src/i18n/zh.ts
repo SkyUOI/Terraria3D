@@ -177,6 +177,8 @@ export const zh = {
   tasks: {
     title: "多 Agent 并行任务看板",
     allTypes: "全部类型",
+    allDifficulties: "全部难度",
+    difficulty: "难度",
     cols: {
       todo: "待申领 (TODO)",
       in_progress: "进行中 (IN_PROGRESS)",
@@ -263,6 +265,12 @@ export const zh = {
       bugfix: "Bug 修复",
       revision: "人工返修",
       review: "审查核验",
+    },
+    task_difficulty: {
+      low: "低难度",
+      medium: "中难度",
+      high: "高难度",
+      expert: "极高难度",
     },
   },
 };

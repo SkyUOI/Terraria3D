@@ -302,29 +302,78 @@ public partial class Main : Node3D
             2f * Constants.BlockSize - 0.06f,
             (WorldFeatures.PondHalfZ * 2 + 1) * Constants.BlockSize - 0.12f);
         FluidSystem.AddVolume("ForestPond", FluidType.Water, center, size);
+        EnsureWorldFluidBodies();
     }
+
+    private void EnsureWorldFluidBodies()
+    {
+        if (Terrain == null || FluidSystem == null) return;
+
+        // Floating Sky Lake water basins (CloudLake 1 & 2).
+        int slx = WorldFeatures.SkyLakeCenterX, slz = WorldFeatures.SkyLakeCenterZ;
+        int slTop = WorldFeatures.SkyLakeTopY;
+        FluidSystem.AddVolume("SkyLake", FluidType.Water,
+            Terrain.ToGlobal(new Vector3(slx + 0.5f, slTop - 1.5f, slz + 0.5f)),
+            new Vector3(13f * Constants.BlockSize - 0.12f, 3f * Constants.BlockSize - 0.06f, 9f * Constants.BlockSize - 0.12f));
+        int sl2x = WorldPlan.SkyLake2X, sl2z = WorldPlan.SkyLake2Z;
+        int sl2Top = WorldFeatures.SkyLake2TopY;
+        FluidSystem.AddVolume("SkyLake2", FluidType.Water,
+            Terrain.ToGlobal(new Vector3(sl2x + 0.5f, sl2Top - 1.5f, sl2z + 0.5f)),
+            new Vector3(13f * Constants.BlockSize - 0.12f, 3f * Constants.BlockSize - 0.06f, 9f * Constants.BlockSize - 0.12f));
+
+        // Underground Jungle Beehive honey pool (HiveBiome).
+        int hx = WorldFeatures.HiveCenterX, hz = WorldFeatures.HiveCenterZ, hcy = WorldFeatures.HiveCenterY;
+        FluidSystem.AddVolume("JungleHiveHoney", FluidType.Honey,
+            Terrain.ToGlobal(new Vector3(hx + 0.5f, hcy - 5.2f, hz + 0.5f)),
+            new Vector3(11f * Constants.BlockSize - 0.12f, 2.6f * Constants.BlockSize - 0.06f, 11f * Constants.BlockSize - 0.12f));
+
+        // Deep West & East Ocean basins (24-block-deep water down to seabed Y=20) stretching past horizon.
+        float oceanHalfZ = WorldPlan.MacroHalfZ + 12;
+        float oceanWidth = 96f * Constants.BlockSize;
+        float oceanHeight = (WorldPlan.OceanWaterLevelY - WorldPlan.OceanSeabedFloorY + 1) * Constants.BlockSize;
+        float oceanCenterY = (WorldPlan.OceanWaterLevelY + WorldPlan.OceanSeabedFloorY) * 0.5f;
+        float oceanDepthZ = oceanHalfZ * 2f * Constants.BlockSize;
+        FluidSystem.AddVolume("WestOcean", FluidType.Water,
+            Terrain.ToGlobal(new Vector3(-216f, oceanCenterY, 0f)),
+            new Vector3(oceanWidth, oceanHeight, oceanDepthZ));
+        FluidSystem.AddVolume("EastOcean", FluidType.Water,
+            Terrain.ToGlobal(new Vector3(216f, oceanCenterY, 0f)),
+            new Vector3(oceanWidth, oceanHeight, oceanDepthZ));
+
+        // Underworld Lava Sea beneath the primary Ruined Obsidian Fortress.
+        int hfx = WorldFeatures.HellFortCenterX, hfz = WorldFeatures.HellFortCenterZ;
+        int hfFloor = WorldFeatures.HellFortFloorY;
+        FluidSystem.AddVolume("UnderworldLava", FluidType.Lava,
+            Terrain.ToGlobal(new Vector3(hfx + 0.5f, hfFloor - 5.5f, hfz + 0.5f)),
+            new Vector3(72f * Constants.BlockSize, 5f * Constants.BlockSize, 64f * Constants.BlockSize));
+    }
+
+    private static string PickVanillaLoot(uint salt, params string[] pool) =>
+        pool[(int)(WorldPlan.HashSeed(WorldPlan.Seed, salt) % (uint)pool.Length)];
 
     private void EnsureFloatingIslandChest()
     {
         if (Terrain == null) return;
+        var existing = new HashSet<string>();
         foreach (var n in GetTree().GetNodesInGroup("placed_chest"))
-            if (n is PlacedChest c && (c.ChestKey == "Skyware" ||
-                (Mathf.Abs(c.VoxelPos.X - WorldFeatures.SkyIslandCenterX) <= 2 &&
-                 Mathf.Abs(c.VoxelPos.Z - WorldFeatures.SkyIslandCenterZ) <= 2))) return;
-        int vx = WorldFeatures.SkyIslandCenterX, vz = WorldFeatures.SkyIslandCenterZ;
-        int top = WorldFeatures.SkyIslandTopY;
-        var skyChest = new PlacedChest
+            if (n is PlacedChest c) existing.Add(c.ChestKey);
+
+        // Vanilla Skyware Chests: 1 primary item per island (Starfury / ShinyRedBalloon / LuckyHorseshoe)
+        // + SkyMill crafting station + vanilla consumables/coins (never boss drops).
+        (string Key, int X, int Z, int Top, string Primary)[] islands =
+        [
+            ("Skyware", WorldFeatures.SkyIslandCenterX, WorldFeatures.SkyIslandCenterZ, WorldFeatures.SkyIslandTopY, "Starfury"),
+            ("Skyware2", WorldPlan.SkyIsland2X, WorldPlan.SkyIsland2Z, WorldFeatures.SkyIsland2TopY, "ShinyRedBalloon"),
+            ("Skyware3", WorldPlan.SkyIsland3X, WorldPlan.SkyIsland3Z, WorldFeatures.SkyIsland3TopY, "LuckyHorseshoe"),
+        ];
+        foreach (var isl in islands)
         {
-            ChestKey = "Skyware",
-            VoxelPos = new Vector3I(vx, top + 1, vz),
-            Position = Terrain.ToGlobal(new Vector3(vx + 0.5f, top + 1, vz + 0.5f)),
-        };
-        skyChest.AddItem("Starfury", 1);
-        skyChest.AddItem("GrapplingHook", 1);
-        skyChest.AddItem("SlimySaddle", 1);
-        skyChest.AddItem("ShadowOrb", 1);
-        skyChest.AddItem("GoldCoin", 5);
-        AddChild(skyChest);
+            if (existing.Contains(isl.Key)) continue;
+            AddStructureChest(isl.Key, new Vector3I(isl.X, isl.Top + 1, isl.Z),
+                (isl.Primary, 1), ("SkyMill", 1), ("RecallPotion", 3), ("GoldCoin", 5));
+            AddStructureTorch(new Vector3I(isl.X - 2, isl.Top + 2, isl.Z - 2));
+            AddStructureTorch(new Vector3I(isl.X + 2, isl.Top + 2, isl.Z - 2));
+        }
     }
 
     private void EnsureStructureDecorations()
@@ -334,37 +383,59 @@ public partial class Main : Node3D
         foreach (var node in GetTree().GetNodesInGroup("placed_chest"))
             if (node is PlacedChest c) existingChests.Add(c.ChestKey);
 
+        // Vanilla Dungeon Gold Chests across all 3 catacomb wings (1 primary weapon/accessory + ShadowKey/Bones/Potions).
         int dTop = WorldFeatures.DungeonSurfaceY;
         int dcx = WorldFeatures.DungeonCenterX, dcz = WorldFeatures.DungeonCenterZ;
         if (!existingChests.Contains("Dungeon"))
         {
-            AddStructureChest("Dungeon", new Vector3I(dcx + 3, dTop - 15, dcz + 2),
-                ("MagicMirror", 1), ("WaterBolt", 1), ("GoldCoin", 5), ("Torch", 10),
-                ("LesserHealingPotion", 5), ("Bone", 30), ("Ruby", 2));
-            AddStructureTorch(new Vector3I(dcx - 4, dTop - 14, dcz - 3));
-            AddStructureTorch(new Vector3I(dcx + 4, dTop - 14, dcz + 3));
-            AddStructureTorch(new Vector3I(dcx - 1, dTop - 39, dcz));
+            AddStructureChest("Dungeon", new Vector3I(dcx + 3, dTop - 17, dcz + 2),
+                (PickVanillaLoot(0xD001u, "Muramasa", "CobaltShield", "AquaScepter"), 1),
+                ("ShadowKey", 1), ("Bone", 25), ("HealingPotion", 4), ("GoldCoin", 6));
+            AddStructureTorch(new Vector3I(dcx - 4, dTop - 16, dcz - 3));
+            AddStructureTorch(new Vector3I(dcx + 4, dTop - 16, dcz + 3));
+        }
+        if (!existingChests.Contains("DungeonPink"))
+        {
+            AddStructureChest("DungeonPink", new Vector3I(dcx - 8, dTop - 37, dcz + 6),
+                (PickVanillaLoot(0xD002u, "BlueMoon", "Handgun", "Valor"), 1),
+                ("Bone", 20), ("HealingPotion", 3), ("GoldCoin", 5));
+            AddStructureTorch(new Vector3I(dcx - 11, dTop - 35, dcz + 4));
+        }
+        if (!existingChests.Contains("DungeonGreen"))
+        {
+            AddStructureChest("DungeonGreen", new Vector3I(dcx + 8, dTop - 59, dcz - 6),
+                (PickVanillaLoot(0xD003u, "CobaltShield", "AquaScepter", "Muramasa"), 1),
+                ("Bone", 20), ("RecallPotion", 3), ("GoldCoin", 6));
+            AddStructureTorch(new Vector3I(dcx + 11, dTop - 57, dcz - 4));
         }
 
-        int tTop = WorldFeatures.TempleSurfaceY;
+        // Subterranean Jungle Temple (buried deep inside Underground Jungle, top = TempleTopY).
+        int tTop = WorldFeatures.TempleTopY;
         int tcx = WorldFeatures.TempleCenterX, tcz = WorldFeatures.TempleCenterZ;
         if (!existingChests.Contains("JungleTemple"))
         {
-            AddStructureChest("JungleTemple", new Vector3I(tcx + 2, tTop - 12, tcz + 2),
-                ("DiamondStaff", 1), ("GoldBar", 5), ("GoldCoin", 8), ("Torch", 12), ("LesserHealingPotion", 6),
-                ("Stinger", 2), ("Hive", 5), ("BottledHoney", 1), ("LihzahrdPowerCell", 1));
-            AddStructureTorch(new Vector3I(tcx - 3, tTop - 11, tcz - 3));
-            AddStructureTorch(new Vector3I(tcx + 3, tTop - 11, tcz - 3));
-            AddStructureTorch(new Vector3I(tcx - 3, tTop - 11, tcz + 3));
+            AddStructureChest("JungleTemple", new Vector3I(tcx + 3, tTop - 10, tcz + 2),
+                ("LihzahrdPowerCell", 1), ("SolarTablet", 1), ("LihzahrdBrick", 20), ("HealingPotion", 4), ("GoldCoin", 8));
+            AddStructureTorch(new Vector3I(tcx - 3, tTop - 8, tcz - 3));
+            AddStructureTorch(new Vector3I(tcx + 3, tTop - 8, tcz + 3));
         }
+        if (!existingChests.Contains("LihzahrdAltar"))
+        {
+            AddStructureChest("LihzahrdAltar", new Vector3I(tcx + 4, tTop - 30, tcz + 3),
+                ("LihzahrdPowerCell", 2), ("SolarTablet", 1), ("LihzahrdBrick", 25), ("GoldCoin", 10), ("Torch", 12));
+            AddStructureTorch(new Vector3I(tcx - 6, tTop - 27, tcz - 6));
+            AddStructureTorch(new Vector3I(tcx + 6, tTop - 27, tcz + 6));
+        }
+        AddStructureStationIfMissing("LihzahrdAltar", new Vector3I(tcx, tTop - 29, tcz));
 
+        // Corruption & Crimson chasm treasure chests (vanilla orb/heart weapons + Demon Altars).
         int cTop = WorldFeatures.CorruptionSurfaceY;
         int ccx = WorldFeatures.CorruptionCenterX, ccz = WorldFeatures.CorruptionCenterZ;
         if (!existingChests.Contains("Shadow"))
         {
             AddStructureChest("Shadow", new Vector3I(ccx, cTop - 36, ccz),
-                ("NightsEdge", 1), ("ShadowOrb", 1), ("GoldCoin", 6), ("Obsidian", 10), ("Torch", 8), ("LesserHealingPotion", 4),
-                ("Ruby", 1));
+                (PickVanillaLoot(0xC001u, "Musket", "Vilethorn", "BallOHurt", "BandofStarpower"), 1),
+                ("ShadowOrb", 1), ("GoldCoin", 5), ("LesserHealingPotion", 4), ("Torch", 8));
             AddStructureTorch(new Vector3I(ccx - 1, cTop - 35, ccz));
             AddStructureTorch(new Vector3I(ccx + 1, cTop - 35, ccz));
         }
@@ -375,12 +446,137 @@ public partial class Main : Node3D
         if (!existingChests.Contains("Crimson"))
         {
             AddStructureChest("Crimson", new Vector3I(crcx, crTop - 30, crcz),
-                ("LifeCrystal", 1), ("GoldCoin", 6), ("Torch", 8), ("LesserHealingPotion", 4),
-                ("Ruby", 1));
+                (PickVanillaLoot(0xC002u, "TheUndertaker", "CrimsonRod", "TheRottedFork", "PanicNecklace"), 1),
+                ("LifeCrystal", 1), ("GoldCoin", 5), ("LesserHealingPotion", 4), ("Torch", 8));
             AddStructureTorch(new Vector3I(crcx - 1, crTop - 29, crcz));
             AddStructureTorch(new Vector3I(crcx + 1, crTop - 29, crcz));
         }
         AddStructureStationIfMissing("DemonAltar", new Vector3I(crcx + 2, crTop - 30, crcz));
+
+        // Living Tree underground treasure room chest (LivingWoodWand + LeafWand).
+        int ltx = WorldFeatures.LivingTreeCenterX, ltz = WorldFeatures.LivingTreeCenterZ;
+        int ltTop = WorldFeatures.LivingTreeSurfaceY;
+        if (!existingChests.Contains("LivingTree"))
+        {
+            AddStructureChest("LivingTree", new Vector3I(ltx + 2, ltTop - 24, ltz + 2),
+                ("LivingWoodWand", 1), ("LeafWand", 1), ("Wood", 40), ("RecallPotion", 2), ("GoldCoin", 5));
+            AddStructureTorch(new Vector3I(ltx - 2, ltTop - 23, ltz - 2));
+            AddStructureTorch(new Vector3I(ltx + 2, ltTop - 23, ltz - 2));
+        }
+
+        // Desert Pyramid Pharaoh Chest + Underground Desert Antlion Chest.
+        int pyx = WorldFeatures.PyramidCenterX, pyz = WorldFeatures.PyramidCenterZ;
+        int pyTop = WorldFeatures.PyramidSurfaceY;
+        if (!existingChests.Contains("Pyramid"))
+        {
+            AddStructureChest("Pyramid", new Vector3I(pyx - 2, pyTop - 11, pyz),
+                (PickVanillaLoot(0xB001u, "SandstorminaBottle", "FlyingCarpet", "PharaohsMask"), 1),
+                ("GoldCoin", 12), ("Torch", 10));
+            AddStructureTorch(new Vector3I(pyx - 4, pyTop - 9, pyz - 2));
+            AddStructureTorch(new Vector3I(pyx + 1, pyTop - 9, pyz + 2));
+        }
+        if (!existingChests.Contains("UndergroundDesert"))
+        {
+            AddStructureChest("UndergroundDesert", new Vector3I(pyx, pyTop - 87, pyz),
+                (PickVanillaLoot(0xB002u, "Extractinator", "MagicMirror", "SandstorminaBottle"), 1),
+                ("Sandstone", 30), ("RecallPotion", 3), ("GoldCoin", 6));
+            AddStructureTorch(new Vector3I(pyx - 2, pyTop - 86, pyz));
+        }
+
+        // Enchanted Sword Shrine Chest (90% EnchantedSword / 10% Terragrim per vanilla 1.4.8.5).
+        int swx = WorldFeatures.SwordShrineCenterX, swz = WorldFeatures.SwordShrineCenterZ;
+        int swTop = WorldFeatures.SwordShrineSurfaceY;
+        if (!existingChests.Contains("SwordShrine"))
+        {
+            string sword = (WorldPlan.HashSeed(WorldPlan.Seed, 0x570Du) % 10u) == 0 ? "Terragrim" : "EnchantedSword";
+            AddStructureChest("SwordShrine", new Vector3I(swx, swTop - 35, swz),
+                (sword, 1), ("GoldCoin", 5));
+            AddStructureTorch(new Vector3I(swx - 2, swTop - 34, swz));
+        }
+
+        // Underground Glowing Mushroom Biome Chest.
+        int mux = WorldFeatures.MushroomCenterX, muz = WorldFeatures.MushroomCenterZ;
+        int mucy = WorldFeatures.MushroomCenterY;
+        if (!existingChests.Contains("MushroomCave"))
+        {
+            AddStructureChest("MushroomCave", new Vector3I(mux, mucy - 4, muz),
+                (PickVanillaLoot(0xA001u, "CloudInABottle", "BandOfRegeneration", "ShoeSpikes"), 1),
+                ("GlowingMushroom", 25), ("HealingPotion", 3), ("GoldCoin", 6));
+            AddStructureTorch(new Vector3I(mux - 3, mucy - 3, muz - 2));
+            AddStructureTorch(new Vector3I(mux + 3, mucy - 3, muz + 2));
+        }
+
+        // Underground Jungle Beehive / Shrine Chest.
+        int hx = WorldFeatures.HiveCenterX, hz = WorldFeatures.HiveCenterZ, hcy = WorldFeatures.HiveCenterY;
+        if (!existingChests.Contains("Beehive"))
+        {
+            AddStructureChest("Beehive", new Vector3I(hx + 4, hcy - 3, hz),
+                (PickVanillaLoot(0x9001u, "AnkletoftheWind", "FeralClaws", "Boomstick", "StaffofRegrowth", "FiberglassFishingPole"), 1),
+                ("BottledHoney", 5), ("Hive", 25), ("GoldCoin", 6));
+            AddStructureTorch(new Vector3I(hx - 2, hcy - 2, hz));
+            AddStructureTorch(new Vector3I(hx + 2, hcy - 2, hz));
+        }
+
+        // Marble Cave Gold Chest (1 vanilla cavern primary + Marble).
+        int mx = WorldFeatures.MarbleCenterX, mz = WorldFeatures.MarbleCenterZ, mcy = WorldFeatures.MarbleCenterY;
+        if (!existingChests.Contains("MarbleCave"))
+        {
+            AddStructureChest("MarbleCave", new Vector3I(mx, mcy - 3, mz),
+                (PickVanillaLoot(0x8001u, "MagicMirror", "BandOfRegeneration", "FlareGun"), 1),
+                ("Marble", 40), ("RecallPotion", 3), ("GoldCoin", 6));
+            AddStructureTorch(new Vector3I(mx - 4, mcy - 2, mz - 2));
+            AddStructureTorch(new Vector3I(mx + 4, mcy - 2, mz + 2));
+        }
+
+        // Granite Cave Gold Chest (1 vanilla cavern primary + Granite).
+        int gx = WorldFeatures.GraniteCenterX, gz = WorldFeatures.GraniteCenterZ, gcy = WorldFeatures.GraniteCenterY;
+        if (!existingChests.Contains("GraniteCave"))
+        {
+            AddStructureChest("GraniteCave", new Vector3I(gx, gcy - 4, gz),
+                (PickVanillaLoot(0x8002u, "HermesBoots", "CloudInABottle", "ShoeSpikes"), 1),
+                ("Granite", 40), ("RecallPotion", 3), ("GoldCoin", 6));
+            AddStructureTorch(new Vector3I(gx - 3, gcy - 3, gz - 2));
+            AddStructureTorch(new Vector3I(gx + 3, gcy - 3, gz + 2));
+        }
+
+        // Spider Cave Web Covered Chest (vanilla WebSlinger + potions).
+        int sx = WorldFeatures.SpiderCenterX, sz = WorldFeatures.SpiderCenterZ, scy = WorldFeatures.SpiderCenterY;
+        if (!existingChests.Contains("SpiderCave"))
+        {
+            AddStructureChest("SpiderCave", new Vector3I(sx, scy - 3, sz),
+                ("WebSlinger", 1), ("LesserHealingPotion", 5), ("GoldCoin", 6), ("Torch", 10));
+            AddStructureTorch(new Vector3I(sx - 2, scy - 2, sz - 2));
+            AddStructureTorch(new Vector3I(sx + 2, scy - 2, sz + 2));
+        }
+
+        // Underwater Ocean Water Chests resting on West & East seabeds (WorldGen.UnderwaterChests).
+        if (!existingChests.Contains("OceanWest"))
+        {
+            int wy = BiomeDetector.GetSurfaceHeight(-190, 0);
+            AddStructureChest("OceanWest", new Vector3I(-190, wy + 1, 0),
+                (PickVanillaLoot(0x7001u, "WaterWalkingBoots", "Flipper", "BreathingReed", "Trident"), 1),
+                ("FlipperPotion", 2), ("GoldCoin", 5));
+        }
+        if (!existingChests.Contains("OceanEast"))
+        {
+            int ey = BiomeDetector.GetSurfaceHeight(190, 0);
+            AddStructureChest("OceanEast", new Vector3I(190, ey + 1, 0),
+                (PickVanillaLoot(0x7002u, "Trident", "Flipper", "WaterWalkingBoots", "BreathingReed"), 1),
+                ("FlipperPotion", 2), ("GoldCoin", 5));
+        }
+
+        // Underworld Ruined Obsidian House Shadow Chest (1 vanilla Shadow Chest primary) + Hellforge station.
+        int hfx = WorldFeatures.HellFortCenterX, hfz = WorldFeatures.HellFortCenterZ;
+        int hfFloor = WorldFeatures.HellFortFloorY;
+        if (!existingChests.Contains("ShadowHell"))
+        {
+            AddStructureChest("ShadowHell", new Vector3I(hfx, hfFloor + 1, hfz),
+                (PickVanillaLoot(0x6660u, "Sunfury", "FlowerofFire", "Flamelash", "DarkLance", "HellwingBow"), 1),
+                ("Hellstone", 20), ("HealingPotion", 4), ("GoldCoin", 10));
+            AddStructureTorch(new Vector3I(hfx - 4, hfFloor + 2, hfz - 4));
+            AddStructureTorch(new Vector3I(hfx + 4, hfFloor + 2, hfz + 4));
+        }
+        AddStructureStationIfMissing("Hellforge", new Vector3I(hfx + 3, hfFloor + 1, hfz - 2));
     }
 
     /// <summary>
@@ -1233,10 +1429,28 @@ public partial class Main : Node3D
 
     public bool IsHardmode => Persistence.IsHardmode;
     public int SkyIslandTopY => WorldFeatures.SkyIslandTopY;
+    public int SkyIsland2TopY => WorldFeatures.SkyIsland2TopY;
+    public int SkyIsland3TopY => WorldFeatures.SkyIsland3TopY;
+    public int SkyLakeTopY => WorldFeatures.SkyLakeTopY;
+    public int SkyLake2TopY => WorldFeatures.SkyLake2TopY;
+    public int LivingTreeSurfaceY => WorldFeatures.LivingTreeSurfaceY;
+    public int PyramidSurfaceY => WorldFeatures.PyramidSurfaceY;
+    public int SwordShrineSurfaceY => WorldFeatures.SwordShrineSurfaceY;
+    public int MushroomCenterY => WorldFeatures.MushroomCenterY;
     public int DungeonSurfaceY => WorldFeatures.DungeonSurfaceY;
+    public int TempleTopY => WorldFeatures.TempleTopY;
     public int TempleSurfaceY => WorldFeatures.TempleSurfaceY;
     public int CorruptionSurfaceY => WorldFeatures.CorruptionSurfaceY;
     public int CrimsonSurfaceY => WorldFeatures.CrimsonSurfaceY;
+    public int HiveCenterY => WorldFeatures.HiveCenterY;
+    public int MarbleCenterY => WorldFeatures.MarbleCenterY;
+    public int GraniteCenterY => WorldFeatures.GraniteCenterY;
+    public int SpiderCenterY => WorldFeatures.SpiderCenterY;
+    public int HellFortFloorY => WorldFeatures.HellFortFloorY;
+    public string Tier1Ore => WorldPlan.Tier1Ore;
+    public string Tier2Ore => WorldPlan.Tier2Ore;
+    public string Tier3Ore => WorldPlan.Tier3Ore;
+    public string Tier4Ore => WorldPlan.Tier4Ore;
 
     /// <summary>
     /// Evaluate Terraria-style housing near a 3D point using a voxel flood fill:

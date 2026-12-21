@@ -170,11 +170,20 @@ API_ENDPOINTS_DOC = [
         "path": "/api/subsystems",
         "desc": "List subsystems maturity matrix",
     },
-    {"method": "GET", "path": "/api/tasks", "desc": "List multi-agent tasks"},
+    {
+        "method": "GET",
+        "path": "/api/tasks",
+        "desc": "List multi-agent tasks (supports status, task_type, difficulty, claimed_by, subsystem_key)",
+    },
     {
         "method": "GET",
         "path": "/api/tasks/next",
-        "desc": "Get highest-priority conflict-free TODO task",
+        "desc": "Get highest-priority conflict-free TODO task (supports task_type, subsystem_key, difficulty)",
+    },
+    {
+        "method": "PATCH",
+        "path": "/api/tasks/{id}",
+        "desc": "[Contributor+] Update task metadata (difficulty, priority, title, description, task_type, owned_files)",
     },
     {
         "method": "POST",
@@ -1198,6 +1207,7 @@ class TrackerRequestHandler(BaseHTTPRequestHandler):
                     "tasks": db.list_tasks(
                         status=self._q(qs, "status"),
                         task_type=self._q(qs, "task_type"),
+                        difficulty=self._q(qs, "difficulty"),
                         claimed_by=self._q(qs, "claimed_by"),
                         subsystem_key=self._q(qs, "subsystem_key"),
                     )
@@ -1210,6 +1220,7 @@ class TrackerRequestHandler(BaseHTTPRequestHandler):
                     "task": db.get_next_claimable_task(
                         task_type=self._q(qs, "task_type"),
                         subsystem_key=self._q(qs, "subsystem_key"),
+                        difficulty=self._q(qs, "difficulty"),
                     )
                 }
             )
@@ -1285,9 +1296,18 @@ class TrackerRequestHandler(BaseHTTPRequestHandler):
             return
 
         m_task = re.fullmatch(r"/api/tasks/([A-Za-z0-9_-]+)", path)
-        if m_task and method == "GET":
-            self._send_json(db.get_task(m_task.group(1)))
-            return
+        if m_task:
+            task_id = m_task.group(1)
+            if method == "GET":
+                self._send_json(db.get_task(task_id))
+                return
+            if method == "PATCH":
+                ident = self._require_role("contributor")
+                body = self._read_json_body()
+                self._send_json(
+                    db.update_task(task_id, body, actor=self._actor(body, ident))
+                )
+                return
 
         raise TrackerError(f"Endpoint not found: {method} {path}", status_code=404)
 

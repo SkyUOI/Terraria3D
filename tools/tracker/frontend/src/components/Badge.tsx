@@ -37,6 +37,10 @@ const COLOR_CLASS: Record<string, string> = {
   lunar_moon: "b-purple",
   special: "b-yellow",
   weather: "b-cyan",
+  low: "b-green",
+  medium: "b-blue",
+  high: "b-yellow",
+  expert: "b-red",
 };
 
 export function Badge({ group, value }: { group: keyof Dict["enums"]; value: string }) {

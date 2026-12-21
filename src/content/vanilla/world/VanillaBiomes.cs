@@ -19,10 +19,10 @@ internal static class VanillaBiomes
         mod.AddBiome("Desert", new BiomeInfo(
             Name: "Desert",
             SurfaceBlock: "Sand",
-            SubsurfaceBlock: "Sandstone",
+            SubsurfaceBlock: "Sand",
             UndergroundBlock: "Sandstone",
-            HeightMultiplier: 0.7f,
-            BaseHeightOffset: -5f,
+            HeightMultiplier: 0.75f,
+            BaseHeightOffset: -2f,
             TempThreshold: 0.35f,
             HumidThreshold: -0.1f,
             BlockThreshold: 100));
@@ -30,43 +30,54 @@ internal static class VanillaBiomes
         mod.AddBiome("Snow", new BiomeInfo(
             Name: "Snow",
             SurfaceBlock: "Snow",
-            SubsurfaceBlock: "Ice",
+            SubsurfaceBlock: "Snow",
             UndergroundBlock: "Ice",
-            HeightMultiplier: 1.2f,
-            BaseHeightOffset: 10f,
+            HeightMultiplier: 1.15f,
+            BaseHeightOffset: 6f,
             TempThreshold: -0.35f,
             HumidThreshold: 0f,
             BlockThreshold: 150));
 
         mod.AddBiome("Jungle", new BiomeInfo(
             Name: "Jungle",
-            SurfaceBlock: "Mud",
+            SurfaceBlock: "JungleGrass",
             SubsurfaceBlock: "Mud",
             UndergroundBlock: "Mud",
-            HeightMultiplier: 1.0f,
+            HeightMultiplier: 1.05f,
             BaseHeightOffset: 2f,
             TempThreshold: 0.1f,
             HumidThreshold: 0.3f,
             BlockThreshold: 80));
 
+        mod.AddBiome("Mushroom", new BiomeInfo(
+            Name: "Mushroom",
+            SurfaceBlock: "MushroomGrass",
+            SubsurfaceBlock: "Mud",
+            UndergroundBlock: "Mud",
+            HeightMultiplier: 1.0f,
+            BaseHeightOffset: 0f,
+            TempThreshold: 0f,
+            HumidThreshold: 0f,
+            BlockThreshold: 80));
+
         mod.AddBiome("Corruption", new BiomeInfo(
             Name: "Corruption",
-            SurfaceBlock: "Stone",
+            SurfaceBlock: "CorruptGrass",
             SubsurfaceBlock: "Dirt",
-            UndergroundBlock: "Stone",
-            HeightMultiplier: 1.15f,
-            BaseHeightOffset: -3f,
+            UndergroundBlock: "Ebonstone",
+            HeightMultiplier: 1.1f,
+            BaseHeightOffset: -2f,
             TempThreshold: 0f,
             HumidThreshold: 0f,
             BlockThreshold: 200));
 
         mod.AddBiome("Crimson", new BiomeInfo(
             Name: "Crimson",
-            SurfaceBlock: "Stone",
+            SurfaceBlock: "CrimsonGrass",
             SubsurfaceBlock: "Dirt",
-            UndergroundBlock: "Stone",
-            HeightMultiplier: 1.1f,
-            BaseHeightOffset: -2f,
+            UndergroundBlock: "Crimstone",
+            HeightMultiplier: 1.08f,
+            BaseHeightOffset: -1f,
             TempThreshold: 0f,
             HumidThreshold: 0f,
             BlockThreshold: 200));

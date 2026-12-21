@@ -80,6 +80,13 @@ TASK_TYPES = (
     "review",
 )
 
+TASK_DIFFICULTIES = (
+    "low",
+    "medium",
+    "high",
+    "expert",
+)
+
 TASK_STATUSES = (
     "todo",
     "in_progress",
@@ -244,6 +251,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     title TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     task_type TEXT NOT NULL DEFAULT 'item_batch',
+    difficulty TEXT NOT NULL DEFAULT 'medium',
     priority INTEGER NOT NULL DEFAULT 50,
     status TEXT NOT NULL DEFAULT 'todo',
     subsystem_key TEXT NOT NULL DEFAULT '',

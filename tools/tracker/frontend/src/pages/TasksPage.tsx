@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../api";
+import { Badge } from "../components/Badge";
 import { useI18n } from "../i18n";
 import type { AuthState, TaskRecord } from "../types";
 
@@ -14,6 +15,7 @@ export function TasksPage({
 }) {
   const { t, enumLabel } = useI18n();
   const [taskType, setTaskType] = useState("");
+  const [difficultyFilter, setDifficultyFilter] = useState("");
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
   const [showNew, setShowNew] = useState(false);
   const [claiming, setClaiming] = useState<TaskRecord | null>(null);
@@ -23,6 +25,7 @@ export function TasksPage({
     title: "",
     description: "",
     task_type: "item_batch",
+    difficulty: "medium",
     priority: 30,
     subsystem_key: "",
     event_key: "",
@@ -43,14 +46,17 @@ export function TasksPage({
   const canReview = auth.role === "reviewer" || auth.role === "admin";
 
   const load = async () => {
-    const qs = taskType ? `?task_type=${encodeURIComponent(taskType)}` : "";
+    const params = new URLSearchParams();
+    if (taskType) params.set("task_type", taskType);
+    if (difficultyFilter) params.set("difficulty", difficultyFilter);
+    const qs = params.toString() ? `?${params.toString()}` : "";
     const res = await apiRequest<{ tasks: TaskRecord[] }>(`/api/tasks${qs}`);
     setTasks(res.tasks);
   };
 
   useEffect(() => {
     load().catch((e) => notify((e as Error).message, true));
-  }, [taskType, refreshKey]);
+  }, [taskType, difficultyFilter, refreshKey]);
 
   const handleCreate = async () => {
     try {
@@ -59,6 +65,7 @@ export function TasksPage({
         title: newForm.title.trim(),
         description: newForm.description,
         task_type: newForm.task_type,
+        difficulty: newForm.difficulty,
         priority: newForm.priority,
         subsystem_key: newForm.subsystem_key.trim(),
         event_key: newForm.event_key.trim(),
@@ -73,6 +80,19 @@ export function TasksPage({
       });
       setShowNew(false);
       notify(`${created.id}`);
+      load();
+    } catch (e) {
+      notify((e as Error).message, true);
+    }
+  };
+
+  const updateDifficulty = async (id: string, difficulty: string) => {
+    try {
+      await apiRequest<TaskRecord>(`/api/tasks/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ difficulty }),
+      });
+      notify(`${id} -> ${enumLabel("task_difficulty", difficulty)}`);
       load();
     } catch (e) {
       notify((e as Error).message, true);
@@ -155,6 +175,14 @@ export function TasksPage({
               </option>
             ))}
           </select>
+          <select value={difficultyFilter} onChange={(e) => setDifficultyFilter(e.target.value)}>
+            <option value="">{t.tasks.allDifficulties}</option>
+            {Object.keys(t.enums.task_difficulty).map((k) => (
+              <option key={k} value={k}>
+                {enumLabel("task_difficulty", k)}
+              </option>
+            ))}
+          </select>
         </div>
         {canContribute && (
           <button className="btn btn-primary btn-sm" onClick={() => setShowNew(true)}>
@@ -179,9 +207,12 @@ export function TasksPage({
                   <div key={tk.id} className="task-card">
                     <div className="task-top">
                       <code>{tk.id}</code>
-                      <span className="badge b-purple">
-                        P{tk.priority} · {enumLabel("task_type", tk.task_type)}
-                      </span>
+                      <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+                        <Badge group="task_difficulty" value={tk.difficulty || "medium"} />
+                        <span className="badge b-purple">
+                          P{tk.priority} · {enumLabel("task_type", tk.task_type)}
+                        </span>
+                      </div>
                     </div>
                     <div className="task-title">{tk.title}</div>
                     {tk.description && (
@@ -219,6 +250,18 @@ export function TasksPage({
                     </div>
                     {canContribute && (
                       <div className="task-actions">
+                        <select
+                          aria-label={t.tasks.difficulty}
+                          value={tk.difficulty || "medium"}
+                          onChange={(e) => updateDifficulty(tk.id, e.target.value)}
+                          style={{ padding: "2px 6px", fontSize: 11, height: 26 }}
+                        >
+                          {Object.keys(t.enums.task_difficulty).map((k) => (
+                            <option key={k} value={k}>
+                              {enumLabel("task_difficulty", k)}
+                            </option>
+                          ))}
+                        </select>
                         {(tk.status === "todo" || tk.status === "blocked") && (
                           <button className="btn btn-sm btn-primary" onClick={() => openClaim(tk)}>
                             {t.actions.claim}
@@ -306,6 +349,19 @@ export function TasksPage({
                     {Object.keys(t.enums.task_type).map((k) => (
                       <option key={k} value={k}>
                         {enumLabel("task_type", k)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {t.tasks.difficulty}
+                  <select
+                    value={newForm.difficulty}
+                    onChange={(e) => setNewForm({ ...newForm, difficulty: e.target.value })}
+                  >
+                    {Object.keys(t.enums.task_difficulty).map((k) => (
+                      <option key={k} value={k}>
+                        {enumLabel("task_difficulty", k)}
                       </option>
                     ))}
                   </select>

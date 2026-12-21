@@ -179,6 +179,8 @@ export const en: Dict = {
   tasks: {
     title: "Multi-Agent Task Board",
     allTypes: "All Types",
+    allDifficulties: "All Difficulties",
+    difficulty: "Difficulty",
     cols: {
       todo: "TODO",
       in_progress: "IN_PROGRESS",
@@ -265,6 +267,12 @@ export const en: Dict = {
       bugfix: "Bugfix",
       revision: "Revision",
       review: "Review",
+    },
+    task_difficulty: {
+      low: "Low",
+      medium: "Medium",
+      high: "High",
+      expert: "Expert",
     },
   },
 };

@@ -139,13 +139,20 @@ func _find_cave_cell(world: Node) -> Vector3i:
 
 func _find_natural_ore(world: Node) -> Vector3i:
 	var tool = world.Terrain.get_voxel_tool()
-	var ore_models := [int(world.GetBlockModel("CopperOre")), int(world.GetBlockModel("IronOre"))]
-	for x in range(-34, 35, 2):
-		for z in range(-34, 35, 2):
-			for y in range(12, 46, 2):
+	var ore_models := [
+		int(world.GetBlockModel(str(world.Tier1Ore))),
+		int(world.GetBlockModel(str(world.Tier2Ore))),
+		int(world.GetBlockModel("CopperOre")),
+		int(world.GetBlockModel("TinOre")),
+		int(world.GetBlockModel("IronOre")),
+		int(world.GetBlockModel("LeadOre")),
+	]
+	for x in range(-36, 37, 2):
+		for z in range(-36, 37, 2):
+			for y in range(4, 48, 2):
 				var cell := Vector3i(x, y, z)
 				var model := int(tool.get_voxel(cell))
-				if ore_models.has(model):
+				if model > 0 and ore_models.has(model):
 					return cell
 	return Vector3i.ZERO
 

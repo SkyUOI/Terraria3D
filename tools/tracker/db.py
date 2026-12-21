@@ -30,6 +30,7 @@ from .schema import (
     SCHEMA_SQL,
     SUBSYSTEM_EN_META,
     SUBSYSTEM_STATUSES,
+    TASK_DIFFICULTIES,
     TASK_STATUSES,
     TASK_TYPES,
     TOKEN_ROLES,
@@ -138,6 +139,10 @@ class TrackerDB:
 
                 ensure_col("tasks", "event_key", "TEXT NOT NULL DEFAULT ''")
                 ensure_col("tasks", "npc_ids", "TEXT NOT NULL DEFAULT '[]'")
+                ensure_col("tasks", "difficulty", "TEXT NOT NULL DEFAULT 'medium'")
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_tasks_difficulty ON tasks(difficulty)"
+                )
                 ensure_col("items", "en_name", "TEXT NOT NULL DEFAULT ''")
                 ensure_col("npcs", "en_name", "TEXT NOT NULL DEFAULT ''")
                 ensure_col("subsystems", "name_en", "TEXT NOT NULL DEFAULT ''")
@@ -296,6 +301,7 @@ class TrackerDB:
     @staticmethod
     def _row_to_task(row: sqlite3.Row) -> dict[str, Any]:
         d = dict(row)
+        d["difficulty"] = d.get("difficulty") or "medium"
         d["item_ids"] = _loads_json(d["item_ids"], [])
         d["npc_ids"] = _loads_json(d.get("npc_ids", "[]"), [])
         d["vanilla_refs"] = _loads_json(d["vanilla_refs"], [])
@@ -325,6 +331,7 @@ class TrackerDB:
                 review = group_counts("items", "human_review_status")
                 playtest = group_counts("items", "human_playtest_status")
                 tasks = group_counts("tasks", "status")
+                tasks_by_difficulty = group_counts("tasks", "difficulty")
                 subsystems_by_status = group_counts("subsystems", "status")
 
                 scanned_registered = conn.execute(
@@ -445,6 +452,7 @@ class TrackerDB:
                     },
                     "tasks": {
                         "by_status": tasks,
+                        "by_difficulty": tasks_by_difficulty,
                         "active_agents": active_agents,
                     },
                     "reviews": {
@@ -497,6 +505,7 @@ class TrackerDB:
                         "event_category": list(EVENT_CATEGORIES),
                         "subsystem_status": list(SUBSYSTEM_STATUSES),
                         "task_type": list(TASK_TYPES),
+                        "task_difficulty": list(TASK_DIFFICULTIES),
                         "task_status": list(TASK_STATUSES),
                     },
                 }
@@ -1609,6 +1618,7 @@ class TrackerDB:
         *,
         status: str = "",
         task_type: str = "",
+        difficulty: str = "",
         claimed_by: str = "",
         subsystem_key: str = "",
     ) -> list[dict[str, Any]]:
@@ -1620,6 +1630,10 @@ class TrackerDB:
         if task_type:
             clauses.append("task_type = ?")
             params.append(task_type)
+        if difficulty:
+            _validate_enum("difficulty", difficulty, TASK_DIFFICULTIES)
+            clauses.append("difficulty = ?")
+            params.append(difficulty)
         if claimed_by:
             clauses.append("claimed_by = ?")
             params.append(claimed_by)
@@ -1660,6 +1674,8 @@ class TrackerDB:
             raise TrackerError("Task title is required", status_code=400)
         task_type = str(payload.get("task_type") or "item_batch")
         _validate_enum("task_type", task_type, TASK_TYPES)
+        difficulty = str(payload.get("difficulty") or "medium")
+        _validate_enum("difficulty", difficulty, TASK_DIFFICULTIES)
         status = str(payload.get("status") or "todo")
         _validate_enum("status", status, TASK_STATUSES)
         priority = max(1, min(100, int(payload.get("priority", 50))))
@@ -1693,15 +1709,16 @@ class TrackerDB:
                 conn.execute(
                     """
                     INSERT INTO tasks
-                        (id, title, description, task_type, priority, status, subsystem_key,
+                        (id, title, description, task_type, difficulty, priority, status, subsystem_key,
                          event_key, item_ids, npc_ids, vanilla_refs, owned_files, acceptance_gate, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         task_id,
                         title,
                         str(payload.get("description") or ""),
                         task_type,
+                        difficulty,
                         priority,
                         status,
                         str(payload.get("subsystem_key") or ""),
@@ -1721,7 +1738,93 @@ class TrackerDB:
                     "task.create",
                     "task",
                     task_id,
-                    {"title": title, "owned_files": owned_files},
+                    {
+                        "title": title,
+                        "difficulty": difficulty,
+                        "owned_files": owned_files,
+                    },
+                )
+                conn.execute("COMMIT")
+                return self.get_task(task_id)
+            except Exception:
+                try:
+                    conn.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                raise
+            finally:
+                conn.close()
+
+    def update_task(
+        self, task_id: str, payload: dict[str, Any], actor: str = "human"
+    ) -> dict[str, Any]:
+        updates: dict[str, Any] = {}
+        if "title" in payload and payload["title"] is not None:
+            title = str(payload["title"]).strip()
+            if not title:
+                raise TrackerError("Task title cannot be empty", status_code=400)
+            updates["title"] = title
+        if "description" in payload and payload["description"] is not None:
+            updates["description"] = str(payload["description"])
+        if "task_type" in payload and payload["task_type"] is not None:
+            task_type = str(payload["task_type"])
+            _validate_enum("task_type", task_type, TASK_TYPES)
+            updates["task_type"] = task_type
+        if "difficulty" in payload and payload["difficulty"] is not None:
+            difficulty = str(payload["difficulty"])
+            _validate_enum("difficulty", difficulty, TASK_DIFFICULTIES)
+            updates["difficulty"] = difficulty
+        if "priority" in payload and payload["priority"] is not None:
+            updates["priority"] = max(1, min(100, int(payload["priority"])))
+        if "subsystem_key" in payload and payload["subsystem_key"] is not None:
+            updates["subsystem_key"] = str(payload["subsystem_key"]).strip()
+        if "event_key" in payload and payload["event_key"] is not None:
+            updates["event_key"] = str(payload["event_key"]).strip()
+        if "acceptance_gate" in payload and payload["acceptance_gate"] is not None:
+            updates["acceptance_gate"] = str(payload["acceptance_gate"]).strip()
+        if "owned_files" in payload and payload["owned_files"] is not None:
+            updates["owned_files"] = _dumps_json(
+                [
+                    normalize_repo_path(str(p))
+                    for p in payload["owned_files"]
+                    if str(p).strip()
+                ]
+            )
+        if "item_ids" in payload and payload["item_ids"] is not None:
+            updates["item_ids"] = _dumps_json([int(i) for i in payload["item_ids"]])
+        if "npc_ids" in payload and payload["npc_ids"] is not None:
+            updates["npc_ids"] = _dumps_json([int(i) for i in payload["npc_ids"]])
+        if "vanilla_refs" in payload and payload["vanilla_refs"] is not None:
+            updates["vanilla_refs"] = _dumps_json(
+                [str(v).strip() for v in payload["vanilla_refs"] if str(v).strip()]
+            )
+
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute(
+                    "SELECT * FROM tasks WHERE id = ?", (task_id,)
+                ).fetchone()
+                if row is None:
+                    conn.execute("ROLLBACK")
+                    raise TrackerError(f"Task '{task_id}' not found", status_code=404)
+                if not updates:
+                    conn.execute("ROLLBACK")
+                    return self._row_to_task(row)
+                updates["updated_at"] = utc_now_iso()
+                set_sql = ", ".join(f"{k} = ?" for k in updates)
+                conn.execute(
+                    f"UPDATE tasks SET {set_sql} WHERE id = ?",
+                    [*updates.values(), task_id],
+                )
+                self._log(
+                    conn,
+                    actor,
+                    "task.update",
+                    "task",
+                    task_id,
+                    {k: v for k, v in updates.items() if k != "updated_at"},
                 )
                 conn.execute("COMMIT")
                 return self.get_task(task_id)
@@ -1735,7 +1838,7 @@ class TrackerDB:
                 conn.close()
 
     def get_next_claimable_task(
-        self, task_type: str = "", subsystem_key: str = ""
+        self, task_type: str = "", subsystem_key: str = "", difficulty: str = ""
     ) -> dict[str, Any] | None:
         with self._lock:
             conn = self._connect()
@@ -1749,6 +1852,10 @@ class TrackerDB:
                 if subsystem_key:
                     clauses.append("subsystem_key = ?")
                     params.append(subsystem_key)
+                if difficulty:
+                    _validate_enum("difficulty", difficulty, TASK_DIFFICULTIES)
+                    clauses.append("difficulty = ?")
+                    params.append(difficulty)
                 rows = conn.execute(
                     f"SELECT * FROM tasks WHERE {' AND '.join(clauses)} ORDER BY priority ASC, created_at ASC, id ASC",
                     params,
@@ -2791,17 +2898,21 @@ class TrackerDB:
 
                 task_count = 0
                 for t in snapshot.get("tasks", []):
+                    difficulty = str(t.get("difficulty") or "medium")
+                    if difficulty not in TASK_DIFFICULTIES:
+                        difficulty = "medium"
                     conn.execute(
                         """
                         INSERT INTO tasks
-                            (id, title, description, task_type, priority, status, subsystem_key,
-                             item_ids, vanilla_refs, owned_files, acceptance_gate,
+                            (id, title, description, task_type, difficulty, priority, status, subsystem_key,
+                             event_key, item_ids, npc_ids, vanilla_refs, owned_files, acceptance_gate,
                              claimed_by, branch, claimed_at, lease_expires_at, evidence, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         ON CONFLICT(id) DO UPDATE SET
                             title=excluded.title, description=excluded.description, task_type=excluded.task_type,
-                            priority=excluded.priority, status=excluded.status, subsystem_key=excluded.subsystem_key,
-                            item_ids=excluded.item_ids, vanilla_refs=excluded.vanilla_refs,
+                            difficulty=excluded.difficulty, priority=excluded.priority, status=excluded.status,
+                            subsystem_key=excluded.subsystem_key, event_key=excluded.event_key,
+                            item_ids=excluded.item_ids, npc_ids=excluded.npc_ids, vanilla_refs=excluded.vanilla_refs,
                             owned_files=excluded.owned_files, acceptance_gate=excluded.acceptance_gate,
                             claimed_by=excluded.claimed_by, branch=excluded.branch,
                             claimed_at=excluded.claimed_at, lease_expires_at=excluded.lease_expires_at,
@@ -2812,10 +2923,13 @@ class TrackerDB:
                             t["title"],
                             t.get("description", ""),
                             t.get("task_type", "item_batch"),
+                            difficulty,
                             int(t.get("priority", 50)),
                             t.get("status", "todo"),
                             t.get("subsystem_key", ""),
+                            t.get("event_key", ""),
                             _dumps_json(t.get("item_ids", [])),
+                            _dumps_json(t.get("npc_ids", [])),
                             _dumps_json(t.get("vanilla_refs", [])),
                             _dumps_json(t.get("owned_files", [])),
                             t.get("acceptance_gate", "build + gdUnit4"),

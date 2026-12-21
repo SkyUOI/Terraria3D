@@ -231,5 +231,31 @@ internal static class VanillaBlocks
         mod.AddBlock("DemonitePlatform", new BlockInfo("DemonitePlatform", Hardness: 0.4f, IsSolid: false));
         mod.AddBlock("SnowPlatform", new BlockInfo("SnowPlatform", Hardness: 0.4f, IsSolid: false));
         mod.AddBlock("PinePlatform", new BlockInfo("PinePlatform", Hardness: 0.4f, IsSolid: false));
+
+        // Vanilla 1.4.8.5 terrain overhaul blocks (appended after legacy palette).
+        mod.AddBlock("JungleGrass", new BlockInfo("JungleGrass", Hardness: 0.6f, BiomeAffiliation: "Jungle"));
+        mod.AddBlock("MushroomGrass", new BlockInfo("MushroomGrass", Hardness: 0.6f, BiomeAffiliation: "Mushroom"));
+        mod.AddBlock("AshGrass", new BlockInfo("AshGrass", Hardness: 0.8f));
+        mod.AddBlock("HellstoneOre", new BlockInfo("HellstoneOre", Hardness: 4.0f));
+        mod.AddBlock("ClayBlock", new BlockInfo("ClayBlock", Hardness: 0.6f));
+        mod.AddBlock("SlushBlock", new BlockInfo("SlushBlock", Hardness: 0.5f, BiomeAffiliation: "Snow"));
+        mod.AddBlock("HardenedSand", new BlockInfo("HardenedSand", Hardness: 1.2f, BiomeAffiliation: "Desert"));
+        mod.AddBlock("HiveBlock", new BlockInfo("HiveBlock", Hardness: 1.2f, BiomeAffiliation: "Jungle"));
+        mod.AddBlock("TinOre", new BlockInfo("TinOre", Hardness: 2.5f));
+        mod.AddBlock("LeadOre", new BlockInfo("LeadOre", Hardness: 2.5f));
+        mod.AddBlock("TungstenOre", new BlockInfo("TungstenOre", Hardness: 2.5f));
+        mod.AddBlock("PlatinumOre", new BlockInfo("PlatinumOre", Hardness: 2.5f));
+        mod.AddBlock("DemoniteOre", new BlockInfo("DemoniteOre", Hardness: 3.0f, BiomeAffiliation: "Corruption"));
+        mod.AddBlock("CrimtaneOre", new BlockInfo("CrimtaneOre", Hardness: 3.0f, BiomeAffiliation: "Crimson"));
+        mod.AddBlock("CactusBlock", new BlockInfo("CactusBlock", Hardness: 0.7f, BiomeAffiliation: "Desert"));
+        mod.AddBlock("LifeCrystalBlock", new BlockInfo("LifeCrystalBlock", Hardness: 1.8f, CanPlace: false));
+        mod.AddBlock("GlowingMushroomBlock", new BlockInfo("GlowingMushroomBlock", Hardness: 0.5f, BiomeAffiliation: "Mushroom", CanPlace: false));
+        mod.AddBlock("BorealTrunk", new BlockInfo("BorealTrunk", Hardness: 1.2f, CanPlace: false));
+        mod.AddBlock("MahoganyTrunk", new BlockInfo("MahoganyTrunk", Hardness: 1.2f, CanPlace: false));
+        mod.AddBlock("PalmTrunk", new BlockInfo("PalmTrunk", Hardness: 1.2f, CanPlace: false));
+        mod.AddBlock("EbonwoodTrunk", new BlockInfo("EbonwoodTrunk", Hardness: 1.2f, CanPlace: false));
+        mod.AddBlock("ShadewoodTrunk", new BlockInfo("ShadewoodTrunk", Hardness: 1.2f, CanPlace: false));
+        mod.AddBlock("AshTrunk", new BlockInfo("AshTrunk", Hardness: 1.2f, CanPlace: false));
+        mod.AddBlock("CobwebBlock", new BlockInfo("CobwebBlock", Hardness: 0.1f, IsSolid: false));
     }
 }

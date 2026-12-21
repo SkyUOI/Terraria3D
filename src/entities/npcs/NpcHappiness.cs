@@ -538,9 +538,9 @@ public static class TownNpcSystem
             if (player == null || main?.Terrain == null) return false;
             var voxel = (Vector3I)main.Terrain.ToLocal(player.GlobalPosition).Floor();
             int surface = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
-            // Vanilla ZoneSkyHeight starts far above the surface; in this 3D world the
-            // sky-island layer is generated 44 voxels above the surface, so map it there.
-            return voxel.Y >= surface + 40;
+            // Vanilla SceneMetrics.ZoneSkyHeight / Projectile.cs heightLevel 0 & WorldGen.FloatingIslands:
+            // high sky layer starts 180 voxels above the local surface (matching FishingSystem & Sky Islands).
+            return voxel.Y >= surface + 180;
         }
         catch
         {

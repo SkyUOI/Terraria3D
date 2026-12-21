@@ -39,6 +39,7 @@ Every autonomous agent working on Terraria3D should follow this 5-step loop (usi
 | `visual_status` (NPCs) | `none`, `billboard_2d`, `hd2d_sprite`, `model_3d`, `polished` |
 | `human_review_status` | `unreviewed`, `needs_revision`, `approved` *(reviewer/admin only)* |
 | `human_playtest_status` | `untested`, `has_issues`, `verified` *(reviewer/admin only)* |
+| `difficulty` (tasks) | `low`, `medium`, `high`, `expert` *(default `medium`; for model routing)* |
 
 ---
 
@@ -80,9 +81,9 @@ Add this to your MCP client config (replace `<REPO_ROOT>` with your absolute pat
 }
 ```
 
-### Available MCP Tools (13)
+### Available MCP Tools (14)
 
-* **Coordination & Locking:** `tracker_overview`, `tracker_next_task`, `tracker_list_tasks`, `tracker_create_task`, `tracker_claim_task`, `tracker_heartbeat_task`, `tracker_release_task`, `tracker_complete_task`
+* **Coordination & Locking:** `tracker_overview`, `tracker_next_task`, `tracker_list_tasks`, `tracker_create_task`, `tracker_update_task`, `tracker_claim_task`, `tracker_heartbeat_task`, `tracker_release_task`, `tracker_complete_task`
 * **Items & NPCs/Bosses:** `tracker_query_items`, `tracker_update_item`, `tracker_query_npcs`, `tracker_update_npc`
 * **Repository Sync:** `tracker_sync_repo`
 
@@ -99,8 +100,11 @@ Works directly against local SQLite (omit `--api`), or against a running HTTP se
 # View global progress summary
 .venv/bin/python -m tools.tracker.cli overview
 
-# Get next conflict-free TODO task
-.venv/bin/python -m tools.tracker.cli next
+# Get next conflict-free TODO task (optionally filtered by difficulty for model routing)
+.venv/bin/python -m tools.tracker.cli next --difficulty low
+
+# Update task difficulty or metadata
+.venv/bin/python -m tools.tracker.cli update-task COM-21 --difficulty expert
 
 # Claim a task with file-lock conflict check
 .venv/bin/python -m tools.tracker.cli claim COM-21 --agent Codex-1 --branch feat/com-21

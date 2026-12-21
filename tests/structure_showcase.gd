@@ -45,22 +45,22 @@ func run():
 			break
 	player.set_physics_process(false)
 
-	# Dungeon tower + entrance
+	# Dungeon tower + entrance (outer Dungeon/Snow edge at 118, -26)
 	var dtop: int = current_scene.DungeonSurfaceY
-	look_from(Vector3(62, dtop + 8, 66), Vector3(80, dtop + 3, 60))
+	look_from(Vector3(100, dtop + 8, -14), Vector3(118, dtop + 3, -26))
 	for _i in range(300):
 		await physics_frame
 	await shot("01_dungeon")
 
 	# Dungeon treasure room interior (chest + torches)
-	look_camera(Vector3(78.5, dtop - 14.4, 58.5), Vector3(83.5, dtop - 14.5, 62.5))
+	look_camera(Vector3(116.5, dtop - 14.4, -27.5), Vector3(121.5, dtop - 16.5, -23.5))
 	for _i in range(90):
 		await physics_frame
 	await shot("01b_dungeon_chest_room")
 
-	# Jungle Temple ziggurat
-	var ttop: int = current_scene.TempleSurfaceY
-	look_from(Vector3(-111, ttop + 9, -62), Vector3(-90, ttop + 3, -70))
+	# Subterranean Jungle Temple Golem Chamber
+	var ttop: int = current_scene.TempleTopY
+	look_camera(Vector3(-97.5, ttop - 23.0, -76.5), Vector3(-90.0, ttop - 28.5, -70.0))
 	for _i in range(300):
 		await physics_frame
 	await shot("02_jungle_temple")

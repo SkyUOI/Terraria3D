@@ -45,7 +45,7 @@ func check_world():
 	var underground = count_voxels(deep)
 	if underground.get(grass, 0) != 0 or underground.get(0, 0) == 0:
 		return fail("Expected caves and no grass below the surface.")
-	for id in ["copperore", "ironore", "silverore", "goldore"]:
+	for id in [current_scene.Tier1Ore.to_lower(), current_scene.Tier2Ore.to_lower(), current_scene.Tier3Ore.to_lower(), current_scene.Tier4Ore.to_lower()]:
 		if underground.get(library.get_model_index_from_resource_name(id), 0) == 0:
 			return fail("No vein of %s generated." % id)
 	var lod1 = generate(origin, Vector3i(32, 32, 32), 1)
@@ -56,7 +56,7 @@ func check_world():
 					return fail("LOD sampling moved an underground feature.")
 	# Sky island terrain must exist under the skyware chest at its deterministic height.
 	var sky_top: int = current_scene.SkyIslandTopY
-	var sky = generate(Vector3i(8, sky_top - 8, -26), Vector3i(24, 16, 16))
+	var sky = generate(Vector3i(86, sky_top - 8, -104), Vector3i(24, 16, 16))
 	if sky.get_voxel(10, 8, 8, 0) != grass:
 		return fail("Sky island top block missing at chest column.")
 	if sky.get_voxel(10, 9, 8, 0) != 0:
@@ -94,26 +94,26 @@ func check_world():
 	var flesh = library.get_model_index_from_resource_name("fleshblock")
 
 	var dungeon_top: int = current_scene.DungeonSurfaceY
-	var dungeon = generate(Vector3i(72, dungeon_top, 52), Vector3i(17, 12, 17))
+	var dungeon = generate(Vector3i(110, dungeon_top, -34), Vector3i(17, 12, 17))
 	var dungeon_counts = count_voxels(dungeon)
 	if dungeon_counts.get(blue_brick, 0) < 20:
 		return fail("Dungeon BlueDungeonBrick tower was not generated.")
 	if dungeon.get_voxel(8, 1, 8, 0) != 0:
 		return fail("Dungeon entrance tower interior should be air.")
-	if dungeon.get_voxel(12, 1, 8, 0) != blue_brick:
+	if dungeon.get_voxel(13, 1, 8, 0) != blue_brick:
 		return fail("Dungeon east wall brick missing.")
-	var shaft = generate(Vector3i(77, dungeon_top - 25, 57), Vector3i(7, 10, 7))
+	var shaft = generate(Vector3i(115, dungeon_top - 25, -29), Vector3i(7, 10, 7))
 	if shaft.get_voxel(3, 5, 3, 0) != 0:
 		return fail("Dungeon underground shaft interior should be air.")
 	if shaft.get_voxel(1, 5, 3, 0) == 0:
 		return fail("Dungeon underground shaft wall missing.")
 
-	var temple_top: int = current_scene.TempleSurfaceY
-	var temple = generate(Vector3i(-100, temple_top, -81), Vector3i(20, 12, 20))
+	var temple_top: int = current_scene.TempleTopY
+	var temple = generate(Vector3i(-104, temple_top - 12, -82), Vector3i(26, 14, 24))
 	if count_voxels(temple).get(lihzahrd, 0) < 30:
-		return fail("Jungle Temple LihzahrdBrick structure was not generated.")
-	if temple.get_voxel(-98 - (-100), 1, -70 - (-81), 0) != 0:
-		return fail("Jungle Temple entrance corridor should be air.")
+		return fail("Subterranean Jungle Temple LihzahrdBrick structure was not generated.")
+	if temple.get_voxel(-100 - (-104), (temple_top - 8) - (temple_top - 12), -70 - (-82), 0) != 0:
+		return fail("Subterranean Jungle Temple entrance corridor should be air.")
 
 	var corr_top: int = current_scene.CorruptionSurfaceY
 	var corr = generate(Vector3i(132, corr_top - 12, 32), Vector3i(17, 16, 17))
@@ -141,7 +141,7 @@ func check_world():
 		var chest = structure_chests[key]
 		var vp: Vector3i = chest.VoxelPos
 		var cell = generate(vp - Vector3i(1, 1, 1), Vector3i(3, 3, 3))
-		if cell.get_voxel(1, 2, 1, 0) != 0:
+		if cell.get_voxel(1, 1, 1, 0) != 0:
 			return fail("%s chest cell is not air." % key)
 		if cell.get_voxel(1, 0, 1, 0) == 0:
 			return fail("%s chest has no solid floor beneath it." % key)

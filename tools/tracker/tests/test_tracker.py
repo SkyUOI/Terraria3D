@@ -754,6 +754,142 @@ class TrackerMCPTests(unittest.TestCase):
         self.assertFalse(err)
         self.assertEqual(done["status"], "in_review")
 
+    def test_mcp_task_difficulty_filter_and_update(self) -> None:
+        err, t_low = self._call_tool(
+            "tracker_create_task",
+            {
+                "id": "DIFF-LOW",
+                "title": "Simple voxel batch",
+                "difficulty": "low",
+                "priority": 40,
+            },
+        )
+        self.assertFalse(err)
+        self.assertEqual(t_low["difficulty"], "low")
+
+        err, t_high = self._call_tool(
+            "tracker_create_task",
+            {
+                "id": "DIFF-HIGH",
+                "title": "Complex boss AI",
+                "difficulty": "high",
+                "priority": 10,
+            },
+        )
+        self.assertFalse(err)
+        self.assertEqual(t_high["difficulty"], "high")
+
+        # Next task without difficulty filter picks highest priority (DIFF-HIGH)
+        err, nxt_any = self._call_tool("tracker_next_task", {})
+        self.assertFalse(err)
+        self.assertEqual(nxt_any["task"]["id"], "DIFF-HIGH")
+
+        # Next task with difficulty=low picks DIFF-LOW
+        err, nxt_low = self._call_tool("tracker_next_task", {"difficulty": "low"})
+        self.assertFalse(err)
+        self.assertEqual(nxt_low["task"]["id"], "DIFF-LOW")
+
+        # List tasks filtered by difficulty
+        err, listed = self._call_tool("tracker_list_tasks", {"difficulty": "high"})
+        self.assertFalse(err)
+        self.assertEqual([t["id"] for t in listed["tasks"]], ["DIFF-HIGH"])
+
+        # Update difficulty via MCP tracker_update_task
+        err, updated = self._call_tool(
+            "tracker_update_task",
+            {"task_id": "DIFF-LOW", "difficulty": "expert", "priority": 5},
+        )
+        self.assertFalse(err)
+        self.assertEqual(updated["difficulty"], "expert")
+        self.assertEqual(updated["priority"], 5)
+
+        # Invalid difficulty returns error
+        err, bad = self._call_tool(
+            "tracker_update_task",
+            {"task_id": "DIFF-LOW", "difficulty": "impossible"},
+        )
+        self.assertTrue(err)
+        self.assertEqual(bad["status_code"], 400)
+
+
+class TrackerTaskDifficultyTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        _create_fake_repo(self.root)
+        self.db = TrackerDB(self.root / "tracker.db")
+        self.server = TrackerHTTPServer(("127.0.0.1", 0), self.root, self.db)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self._tmp.cleanup()
+
+    def _req(
+        self, method: str, path: str, body: dict | None = None
+    ) -> tuple[int, dict]:
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}{path}",
+            data=data,
+            method=method,
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(req) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            return exc.code, json.loads(exc.read().decode("utf-8"))
+
+    def test_http_difficulty_crud_filter_and_snapshot(self) -> None:
+        code, t1 = self._req(
+            "POST",
+            "/api/tasks",
+            {"id": "T-DEF", "title": "Default difficulty", "priority": 20},
+        )
+        self.assertEqual(code, 201)
+        self.assertEqual(t1["difficulty"], "medium")
+
+        code, t2 = self._req(
+            "POST",
+            "/api/tasks",
+            {
+                "id": "T-LOW",
+                "title": "Low difficulty",
+                "difficulty": "low",
+                "priority": 30,
+            },
+        )
+        self.assertEqual(code, 201)
+        self.assertEqual(t2["difficulty"], "low")
+
+        code, nxt = self._req("GET", "/api/tasks/next?difficulty=low")
+        self.assertEqual(code, 200)
+        self.assertEqual(nxt["task"]["id"], "T-LOW")
+
+        code, patched = self._req("PATCH", "/api/tasks/T-DEF", {"difficulty": "high"})
+        self.assertEqual(code, 200)
+        self.assertEqual(patched["difficulty"], "high")
+
+        code, listed = self._req("GET", "/api/tasks?difficulty=high")
+        self.assertEqual(code, 200)
+        self.assertEqual([t["id"] for t in listed["tasks"]], ["T-DEF"])
+
+        code, ov = self._req("GET", "/api/overview")
+        self.assertEqual(code, 200)
+        self.assertEqual(ov["tasks"]["by_difficulty"].get("low"), 1)
+        self.assertEqual(ov["tasks"]["by_difficulty"].get("high"), 1)
+
+        # Snapshot export/import preserves difficulty
+        snap = self.db.export_snapshot()
+        db2 = TrackerDB(self.root / "tracker2.db")
+        db2.import_snapshot(snap)
+        self.assertEqual(db2.get_task("T-DEF")["difficulty"], "high")
+        self.assertEqual(db2.get_task("T-LOW")["difficulty"], "low")
+
 
 if __name__ == "__main__":
     unittest.main()

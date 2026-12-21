@@ -20,17 +20,41 @@ public static class WorldPlan
     public const int VanillaOceanDropBandTiles = 380;
     public const int OceanBandWidthVoxels = 33;
     public const int OceanStartX = MacroHalfX - OceanBandWidthVoxels; // 147
+    public const int OceanWaterStartX = 167;
+    public const int OceanWaterLevelY = 44;
+    public const int OceanSeabedFloorY = 20;
     public static bool IsInOceanBandVoxelX(float voxelX) =>
         voxelX <= -OceanStartX || voxelX >= OceanStartX;
 
-    // Legacy-compatible deterministic structure anchors (existing tests/chests depend on them).
-    public const int DungeonX = 80, DungeonZ = 60;
+    // Vanilla-faithful infinite-3D structure coordinates:
+    // - Dungeon on the Dungeon/Snow outer side near East Ocean (WorldGen Dungeon pass)
+    // - Jungle Temple buried deep underground inside Underground Jungle (WorldGen LihzahrdTemple)
+    // - Both Corruption & Crimson chasms coexist in this infinite 3D world
+    // - Floating Sky Islands & Sky Lakes kept well clear of spawn (WorldGen.cs:10885)
+    public const int DungeonX = 118, DungeonZ = -26;
     public const int TempleX = -90, TempleZ = -70;
+    public const int TempleTopDepth = 72;
     public const int CorruptionX = 140, CorruptionZ = 40;
     public const int CrimsonX = -140, CrimsonZ = 40;
-    public const int SkyIslandX = 18, SkyIslandZ = -18;
+    public const int SkyIslandX = 96, SkyIslandZ = -96;
+    public const int SkyIsland2X = -112, SkyIsland2Z = 92;
+    public const int SkyIsland3X = 108, SkyIsland3Z = 104;
     public const int PondX = 14, PondZ = 12;
     public const int SpawnZ = 0;
+
+    public const int SkyLakeX = -104, SkyLakeZ = -24;
+    public const int SkyLake2X = 12, SkyLake2Z = 118;
+    public const int LivingTreeX = -42, LivingTreeZ = 18;
+    public const int PyramidX = -74, PyramidZ = 82;
+    public const int SwordShrineX = 64, SwordShrineZ = 34;
+    public const int MushroomX = 32, MushroomZ = 72;
+    public const int HiveX = -74, HiveZ = -40;
+    public const int MarbleX = 54, MarbleZ = -44;
+    public const int GraniteX = -54, GraniteZ = 62;
+    public const int SpiderX = 48, SpiderZ = 92;
+    public const int HellFortX = 18, HellFortZ = 0;
+    public const int UnderworldBaseDepth = 456;
+    public const int UnderworldHellHouseHalfX = 110; // Vanilla AddHellHouses: central 50%, outer flanks are Ash Forest
 
     // Vanilla Hardmode V-strip (WorldGen.initializeHardMode/GERunner) compressed to this 3D macro map.
     public const int VSurfaceHalfWidth = 72;
@@ -40,27 +64,49 @@ public static class WorldPlan
 
     public const int AetherRadiusXZ = 22;
     public const int AetherRadiusY = 12;
-    public const int AetherSurfaceDepth = 72;
+    public const int AetherSurfaceDepth = 92;
 
     public static int Seed { get; private set; }
     public static string Evil { get; private set; } = "Corruption";
     public static int AetherX { get; private set; }
     public static int AetherZ { get; private set; }
-    public static int AetherCenterY { get; set; } = -20;
+    public static int AetherCenterY { get; set; } = -42;
     public static bool VHallowRight { get; private set; }
     public static int VHallowSide => VHallowRight ? 1 : -1;
     public static int VEvilSide => -VHallowSide;
     public static bool HardmodeActive { get; set; }
 
+    // Vanilla WorldGen.cs:9431-9455 per-world random pre-Hardmode ore tier rolls.
+    public static bool HasTin { get; private set; }
+    public static bool HasLead { get; private set; }
+    public static bool HasTungsten { get; private set; }
+    public static bool HasPlatinum { get; private set; }
+    public static string Tier1Ore => HasTin ? "TinOre" : "CopperOre";
+    public static string Tier2Ore => HasLead ? "LeadOre" : "IronOre";
+    public static string Tier3Ore => HasTungsten ? "TungstenOre" : "SilverOre";
+    public static string Tier4Ore => HasPlatinum ? "PlatinumOre" : "GoldOre";
+
     private static readonly (string Id, int X, int Z, int Radius)[] AnchorSites =
     [
-        ("Dungeon", DungeonX, DungeonZ, 14),
-        ("JungleTemple", TempleX, TempleZ, 15),
+        ("Dungeon", DungeonX, DungeonZ, 16),
+        ("JungleTemple", TempleX, TempleZ, 16),
         ("Corruption", CorruptionX, CorruptionZ, 13),
         ("Crimson", CrimsonX, CrimsonZ, 15),
-        ("SkyIsland", SkyIslandX, SkyIslandZ, 12),
+        ("SkyIsland", SkyIslandX, SkyIslandZ, 14),
+        ("SkyIsland2", SkyIsland2X, SkyIsland2Z, 14),
+        ("SkyIsland3", SkyIsland3X, SkyIsland3Z, 14),
         ("Pond", PondX, PondZ, 10),
         ("Spawn", 0, 0, 12),
+        ("SkyLake", SkyLakeX, SkyLakeZ, 13),
+        ("SkyLake2", SkyLake2X, SkyLake2Z, 13),
+        ("LivingTree", LivingTreeX, LivingTreeZ, 10),
+        ("Pyramid", PyramidX, PyramidZ, 14),
+        ("SwordShrine", SwordShrineX, SwordShrineZ, 8),
+        ("Mushroom", MushroomX, MushroomZ, 14),
+        ("Beehive", HiveX, HiveZ, 12),
+        ("MarbleCave", MarbleX, MarbleZ, 14),
+        ("GraniteCave", GraniteX, GraniteZ, 14),
+        ("SpiderCave", SpiderX, SpiderZ, 11),
     ];
 
     public static IReadOnlyList<(string Id, int X, int Z, int Radius)> FixedSites => AnchorSites;
@@ -72,19 +118,27 @@ public static class WorldPlan
         HardmodeActive = false;
         VHallowRight = (HashSeed(seed, 0x56A1u) & 1u) == 0;
 
-        AetherX = -112;
-        AetherZ = 96;
-        for (int attempt = 0; attempt < 256; attempt++)
+        // Vanilla 50/50 alt-ore rolls per tier (WorldGen.cs:9431-9455).
+        HasTin = (HashSeed(seed, 0x0E01u) & 1u) != 0;
+        HasLead = (HashSeed(seed, 0x0E02u) & 1u) != 0;
+        HasTungsten = (HashSeed(seed, 0x0E03u) & 1u) != 0;
+        HasPlatinum = (HashSeed(seed, 0x0E04u) & 1u) != 0;
+
+        // Vanilla Aether placement: always on the Jungle side (-X) outer cavern near the Ocean.
+        AetherX = -124;
+        AetherZ = -108;
+        for (int attempt = 0; attempt < 512; attempt++)
         {
             uint h = HashSeed(unchecked(seed + attempt * 7919), 0xA37E1u);
-            int x = -128 + (int)(h % 257u);
-            int z = -112 + (int)((h >> 16) % 225u);
-            if (x * x + z * z < 46 * 46) continue;
+            int x = -142 + (int)(h % 35u);  // -142 .. -108 (Jungle-side outer cavern near West Ocean)
+            int z = -126 + (int)((h >> 16) % 100u); // -126 .. -27 (Jungle hemisphere)
+            if (Math.Abs(x) < 32 + AetherRadiusXZ + 3 && Math.Abs(z) < 32 + AetherRadiusXZ + 3) continue;
             bool clear = true;
             foreach (var site in AnchorSites)
             {
+                if (site.Id.StartsWith("Sky", StringComparison.Ordinal)) continue;
                 int dx = x - site.X, dz = z - site.Z;
-                int min = site.Radius + AetherRadiusXZ + 6;
+                int min = site.Radius + AetherRadiusXZ + 4;
                 if (dx * dx + dz * dz < min * min)
                 {
                     clear = false;

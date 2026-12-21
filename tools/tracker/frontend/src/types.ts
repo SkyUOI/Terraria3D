@@ -175,6 +175,7 @@ export interface TaskRecord {
   title: string;
   description: string;
   task_type: string;
+  difficulty: string;
   priority: number;
   status: string;
   subsystem_key: string;
@@ -235,6 +236,7 @@ export interface OverviewData {
   };
   tasks: {
     by_status: Record<string, number>;
+    by_difficulty?: Record<string, number>;
     active_agents: Array<{
       claimed_by: string;
       task_id: string;

@@ -70,7 +70,8 @@ partial class Generator : VoxelGeneratorScript
             if (lod == 0)
             {
                 WorldFeatures.CarveStarterPond(data, origin, size);
-                WorldFeatures.GenerateSkyIsland(data, origin, size);
+                WorldFeatures.GenerateSkyIslands(data, origin, size);
+                WorldFeatures.GenerateSkyLakes(data, origin, size);
                 WorldFeatures.PlantTrees(data, origin, size);
                 WorldFeatures.PlantDecorations(data, origin, size);
                 WorldFeatures.GenerateStructures(data, origin, size);
@@ -136,31 +137,57 @@ partial class Generator : VoxelGeneratorScript
 
     private static void FillTerrain(Span<ushort> data, Vector3I origin, Vector3I size, int step)
     {
+        ushort sandModel = (ushort)Blocks.Model("Sand");
+        ushort sandstoneModel = (ushort)Blocks.Model("Sandstone");
         for (int z = 0; z < size.Z; z++)
             for (int x = 0; x < size.X; x++)
             {
                 int worldX = origin.X + x * step;
                 int worldZ = origin.Z + z * step;
-                var biome = BiomeRegistry.Data[BiomeDetector.GetGenerationBiome(worldX, worldZ)];
+                string biomeName = BiomeDetector.GetGenerationBiome(worldX, worldZ);
+                var biome = BiomeRegistry.Data[biomeName];
                 int height = BiomeDetector.GetSurfaceHeight(worldX, worldZ, biome);
                 if (height < origin.Y) continue;
+
+                // Vanilla OceanSand: sandy beach topsoil & ocean floor inside the coastal strip.
+                bool inOceanBeach = Math.Abs(worldX) >= WorldPlan.OceanStartX - 3 &&
+                    Math.Abs(worldZ) <= WorldPlan.MacroHalfZ + 18 && sandModel != 0;
 
                 // Measure depth from the real surface, never from the top of this buffer.
                 int end = Math.Min(size.Y, (height - origin.Y) / step + 1);
                 var column = data.Slice((z * size.X + x) * size.Y, end);
-                ushort rock = (ushort)Blocks.Model(biome.UndergroundBlock);
-                ushort soil = (ushort)Blocks.Model(biome.SubsurfaceBlock);
-                ushort surface = (ushort)Blocks.Model(biome.SurfaceBlock);
+                ushort rock = inOceanBeach && sandstoneModel != 0
+                    ? sandstoneModel
+                    : (ushort)Blocks.Model(biome.UndergroundBlock);
+                ushort soil = inOceanBeach
+                    ? sandModel
+                    : (ushort)Blocks.Model(biome.SubsurfaceBlock);
+                ushort surface = inOceanBeach
+                    ? sandModel
+                    : (ushort)Blocks.Model(biome.SurfaceBlock);
+                int rockLayerDepth = WorldFeatures.GetRockLayerDepth(worldX, worldZ);
+
                 for (int y = 0; y < end; y++)
                 {
                     int worldY = origin.Y + y * step;
                     int depth = height - worldY;
-                    column[y] = depth switch
+                    if (depth == 0)
                     {
-                        0 => surface,
-                        < 5 => soil,
-                        _ => WorldFeatures.Underground(worldX, worldY, worldZ, depth, rock),
-                    };
+                        column[y] = WorldFeatures.IsSurfaceCaveOpening(worldX, worldY, worldZ, depth)
+                            ? (ushort)0
+                            : surface;
+                    }
+                    else if (depth < 5)
+                    {
+                        column[y] = WorldFeatures.IsSurfaceCaveOpening(worldX, worldY, worldZ, depth)
+                            ? (ushort)0
+                            : soil;
+                    }
+                    else
+                    {
+                        column[y] = WorldFeatures.Underground(
+                            worldX, worldY, worldZ, depth, rock, soil, biomeName, rockLayerDepth);
+                    }
                 }
             }
     }

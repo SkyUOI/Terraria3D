@@ -34,8 +34,8 @@ BOSSES = [
     ("Retinazer_P2", 125, 6, 3, 46, "tube", 0.10),
     ("Spazmatism", 126, 6, 0, 46, "tube", 0.10),
     ("Spazmatism_P2", 126, 6, 3, 46, "tube", 0.10),
-    ("SkeletronPrime", 127, 6, 0, 44, "tube", 0.11),
-    ("SkeletronPrime_P2", 127, 6, 3, 44, "tube", 0.11),
+    ("SkeletronPrime", 127, 6, 0, 44, "skull", 0.11),
+    ("SkeletronPrime_P2", 127, 6, 3, 44, "skull", 0.11),
 ]
 
 
@@ -107,12 +107,21 @@ def build_boss(rig, spec):
                 for dx in range(-half, half + 1):
                     px_c = c if abs(dx) == half else fill
                     occ[(dx, y, z)] = px_c[:3]
-    elif mode == "tube":
-        # Full 360-degree round cylindrical worm segments (Eater of Worlds Head/Body/Tail):
-        # revolve each horizontal row around vertical Y axis with full diameter = span.
+    elif mode in ("tube", "skull"):
+        # Full 360-degree round revolution around vertical Y axis (diameter = span).
+        # For "skull" (Skeletron Prime), face/eyes stay strictly on the front surface (dz == half);
+        # side & back cranium voxels use neutral metallic steel plating (never eye/socket pixels).
         for y in range(h):
             row_px = [q.getpixel((x, y)) for x in range(w)]
             wy = h - 1 - y - cy
+            steel_px = [
+                p
+                for p in row_px
+                if p[3] > 128
+                and abs(p[0] - p[1]) < 22
+                and abs(p[1] - p[2]) < 22
+                and (p[0] + p[1] + p[2]) >= 270
+            ]
             for x, c in enumerate(row_px):
                 if c[3] <= 128:
                     continue
@@ -125,7 +134,14 @@ def build_boss(rig, spec):
                 norm = (2 * x - a - b) / max(1, span)
                 rad = math.sqrt(max(0.0, 1.0 - norm * norm))
                 half = max(1, round(rad * span / 2.0))
-                fill = _row_fill(row_px, a, b, x)
+                if mode == "skull":
+                    if steel_px:
+                        t = (x - a) / max(1, b - a)
+                        fill = steel_px[min(len(steel_px) - 1, max(0, round(t * (len(steel_px) - 1))))]
+                    else:
+                        fill = (165, 170, 178, 255)
+                else:
+                    fill = _row_fill(row_px, a, b, x)
                 wx = x - cx
                 for dz in range(-half, half + 1):
                     px_c = c if dz == half else fill
@@ -277,7 +293,7 @@ func draw():
 \t\t\t\tif mat:
 \t\t\t\t\tmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 \t\tgroups.append(g)
-\tfor shot in [["party", 32.0], ["front", 0.0], ["side", 90.0]]:
+\tfor shot in [["party", 32.0], ["front", 0.0], ["side", 90.0], ["back", 180.0]]:
 \t\tfor g in groups:
 \t\t\tg.rotation_degrees = Vector3(0, shot[1], 0)
 \t\tawait process_frame

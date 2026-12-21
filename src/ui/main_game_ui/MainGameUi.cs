@@ -468,7 +468,7 @@ public partial class MainGameUi : Control
             int left = _openChest.AddItem(stack.ItemId!, stack.Amount, stack.PrefixId);
             main[index] = left == 0 ? ItemStack.Empty : new ItemStack(stack.ItemId!, left, stack.PrefixId);
         }
-        else if (right && _cursorItem.IsEmpty && stack.ItemId is "WoodenCrate" or "GoldenCrate")
+        else if (right && _cursorItem.IsEmpty && FishingCrateLoot.IsFishingCrate(stack.ItemId))
             Player.OpenLegacyCrate(index);
         else if (right && _cursorItem.IsEmpty && stack.Type?.Category == ItemCategory.Armor)
             Player.EquipSelectedArmor(stack.ItemId!);

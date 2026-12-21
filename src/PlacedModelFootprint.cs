@@ -105,7 +105,7 @@ public partial class PlacedHouseItem
         for (int x = 0; x < size.X; x++)
         {
             var bottom = origin + Vector3I.Right * (x - (size.X - 1) / 2);
-            if (!SupportsBanner(main.GetVoxelModel(bottom + Vector3I.Down))) return false;
+            if (!SupportsFloorAnchor(main, bottom + Vector3I.Down)) return false;
             for (int y = 0; y < size.Y; y++)
             {
                 var cell = bottom + Vector3I.Up * y;
@@ -157,13 +157,14 @@ public partial class PlacedHouseItem
         if (IsQueuedForDeletion() || main.SpawnManager.SpawnDroppedItem(FurnitureId, 1, ModelBounds.GetCenter()) == null)
             return false;
         QueueFree();
+        CrateSupportChangedForRemovedFloor(main, this);
         return true;
     }
 
     internal static void FloorSupportChanged(Main main, Vector3I cell)
     {
         if (FloorAt(main, cell + Vector3I.Up) is { } item && item.VoxelPos.Y == cell.Y + 1 &&
-            !SupportsBanner(main.GetVoxelModel(cell))) item.TakeFloorModel(main);
+            !SupportsFloorAnchor(main, cell)) item.TakeFloorModel(main);
     }
 
     internal static PlacedHouseItem? TargetFloorModel(Main main, Vector3 from, Vector3 end, float best)

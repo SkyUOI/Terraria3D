@@ -306,6 +306,7 @@ public partial class FluidSystem : Node3D
     {
         base._Process(delta);
         PumpPendingSolidEdits();
+        PlacedHouseItem.CheckLavaDamage(MainScene!);
         if (_cells.Count == 0) return;
         _simAccumulator += delta;
         bool changed = false;
@@ -334,6 +335,7 @@ public partial class FluidSystem : Node3D
 
     private bool SimulationTick()
     {
+        PlacedHouseItem.CheckLavaDamage(MainScene!);
         if (_cells.Count == 0) return false;
         SimulationTickCount++;
         if (MainScene?.Terrain == null)

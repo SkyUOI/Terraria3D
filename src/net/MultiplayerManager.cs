@@ -169,6 +169,21 @@ public partial class MultiplayerManager : Node
     public int ChestLockDeniedCount { get; private set; }
     public int ChestLockReleasedCount { get; private set; }
     public string LastChestLockDeniedHolder { get; private set; } = string.Empty;
+    public int CrateOpenRequestsSent { get; private set; }
+    public int CrateOpenRequestsReceived { get; private set; }
+    public int CrateLootRollsOnHost { get; private set; }
+    public int CrateLootReceived { get; private set; }
+    public string LastCrateLootItemId { get; private set; } = string.Empty;
+    public int CratePlaceRequestsSent { get; private set; }
+    public int CratePlaceRequestsReceived { get; private set; }
+    public int CrateSpawnPacketsSent { get; private set; }
+    public int CrateSpawnPacketsReceived { get; private set; }
+    public int CrateRemoveRequestsSent { get; private set; }
+    public int CrateRemoveRequestsReceived { get; private set; }
+    public int CrateRemovePacketsSent { get; private set; }
+    public int CrateRemovePacketsReceived { get; private set; }
+    public int CratePlaceRejectionsSent { get; private set; }
+    public int CratePlaceRejectionsReceived { get; private set; }
 
     public bool SessionActive =>
         _peer != null && Multiplayer.MultiplayerPeer != null && (IsHosting || IsConnectedToServer);
@@ -286,6 +301,21 @@ public partial class MultiplayerManager : Node
         PickupGrantedCount = 0;
         PickupReceivedCount = 0;
         LastPickupItemId = string.Empty;
+        CrateOpenRequestsSent = 0;
+        CrateOpenRequestsReceived = 0;
+        CrateLootRollsOnHost = 0;
+        CrateLootReceived = 0;
+        LastCrateLootItemId = string.Empty;
+        CratePlaceRequestsSent = 0;
+        CratePlaceRequestsReceived = 0;
+        CrateSpawnPacketsSent = 0;
+        CrateSpawnPacketsReceived = 0;
+        CrateRemoveRequestsSent = 0;
+        CrateRemoveRequestsReceived = 0;
+        CrateRemovePacketsSent = 0;
+        CrateRemovePacketsReceived = 0;
+        CratePlaceRejectionsSent = 0;
+        CratePlaceRejectionsReceived = 0;
         _worldSyncTimer = 0f;
         _appearanceSyncTimer = 0f;
         _joinAddress = string.Empty;
@@ -1450,6 +1480,145 @@ public partial class MultiplayerManager : Node
         PickupReceivedCount++;
         LastPickupItemId = itemId;
         GD.Print($"[Multiplayer] Received pickup {amount}x {itemId}");
+    }
+
+    // ── Host-authoritative fishing crate open/placement/removal sync ───
+
+    /// <summary>Client asks the host to roll vanilla OpenFishingCrate loot for its crate slot.</summary>
+    public bool RequestCrateOpen(int inventoryIndex, string crateItemId)
+    {
+        if (!SessionActive || IsHosting || !FishingCrateLoot.IsFishingCrate(crateItemId)) return false;
+        RpcId(1, nameof(ServerRequestCrateOpen), inventoryIndex, crateItemId);
+        CrateOpenRequestsSent++;
+        return true;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestCrateOpen(int inventoryIndex, string crateItemId)
+    {
+        if (!IsHosting || !FishingCrateLoot.IsFishingCrate(crateItemId)) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        CrateOpenRequestsReceived++;
+        // Host rolls the authoritative loot; the client only removes its crate item after
+        // receiving this reply, preventing local client rolls/duplication.
+        var drops = MainScene?.Player != null
+            ? FishingCrateLoot.Open(crateItemId, MainScene.Player.NextCrateRoll)
+            : FishingCrateLoot.Open(crateItemId, FishingCrateLoot.DefaultNext);
+        CrateLootRollsOnHost++;
+        RpcId(sender, nameof(ClientReceiveCrateLoot), inventoryIndex, crateItemId,
+            FishingCrateLoot.EncodeDrops(drops));
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientReceiveCrateLoot(int inventoryIndex, string crateItemId, string lootPayload)
+    {
+        if (IsHosting || MainScene?.Player == null) return;
+        var drops = FishingCrateLoot.DecodeDrops(lootPayload);
+        if (!MainScene.Player.ApplyRemoteCrateOpen(inventoryIndex, crateItemId, drops)) return;
+        CrateLootReceived++;
+        if (drops.Count > 0) LastCrateLootItemId = drops[0].ItemId;
+        GD.Print($"[Multiplayer] Received crate loot for {crateItemId} ({drops.Count} stacks)");
+    }
+
+    /// <summary>Broadcast a crate placed locally (host) or request host placement (client).</summary>
+    public void NotifyCratePlaced(Vector3I voxelPos, string crateItemId)
+    {
+        if (!SessionActive || !FishingCrateLoot.IsFishingCrate(crateItemId)) return;
+        if (IsHosting)
+        {
+            BroadcastCrateSpawn(voxelPos, crateItemId);
+        }
+        else
+        {
+            RpcId(1, nameof(ServerRequestCratePlace), voxelPos, crateItemId);
+            CratePlaceRequestsSent++;
+        }
+    }
+
+    private void BroadcastCrateSpawn(Vector3I voxelPos, string crateItemId)
+    {
+        if (!IsHosting || !FishingCrateLoot.IsFishingCrate(crateItemId)) return;
+        if (ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientSpawnCrate), voxelPos, crateItemId);
+        CrateSpawnPacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestCratePlace(Vector3I voxelPos, string crateItemId)
+    {
+        if (!IsHosting || MainScene == null || !FishingCrateLoot.IsFishingCrate(crateItemId)) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        CratePlaceRequestsReceived++;
+        if (PlacedHouseItem.CrateAt(MainScene, voxelPos) != null) return;
+        if (!PlacedHouseItem.CanPlaceCrate(MainScene, voxelPos) ||
+            PlacedHouseItem.SpawnCrateNode(MainScene, voxelPos, crateItemId) == null)
+        {
+            RpcId(sender, nameof(ClientRejectCratePlace), voxelPos, crateItemId);
+            CratePlaceRejectionsSent++;
+            return;
+        }
+        BroadcastCrateSpawn(voxelPos, crateItemId);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientSpawnCrate(Vector3I voxelPos, string crateItemId)
+    {
+        if (IsHosting || MainScene == null || !FishingCrateLoot.IsFishingCrate(crateItemId)) return;
+        CrateSpawnPacketsReceived++;
+        if (PlacedHouseItem.CrateAt(MainScene, voxelPos) != null) return;
+        PlacedHouseItem.SpawnCrateNode(MainScene, voxelPos, crateItemId);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientRejectCratePlace(Vector3I voxelPos, string crateItemId)
+    {
+        if (IsHosting || MainScene == null) return;
+        CratePlaceRejectionsReceived++;
+        var crate = PlacedHouseItem.CrateAt(MainScene, voxelPos);
+        if (crate != null && crate.FurnitureId == crateItemId)
+            crate.RemoveFromNetwork();
+        MainScene.Player?.ReturnCrateToInventory(crateItemId);
+    }
+
+    /// <summary>Host broadcasts authoritative crate removal (including chain removals).</summary>
+    public void NotifyHostCrateRemoved(Vector3I voxelPos)
+    {
+        if (!IsHosting) return;
+        if (ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientRemoveCrate), voxelPos);
+        CrateRemovePacketsSent++;
+    }
+
+    /// <summary>Client optimistically removes its local crate and asks the host to destroy it.</summary>
+    public void RequestCrateRemove(Vector3I voxelPos)
+    {
+        if (!SessionActive || IsHosting) return;
+        RpcId(1, nameof(ServerRequestCrateRemove), voxelPos);
+        CrateRemoveRequestsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestCrateRemove(Vector3I voxelPos)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        CrateRemoveRequestsReceived++;
+        var crate = PlacedHouseItem.CrateAt(MainScene, voxelPos);
+        if (crate == null || crate.IsQueuedForDeletion()) return;
+        // Host destroys the authoritative crate and its stacked chain, spawning one
+        // tracked drop per crate (broadcast through ClientRemoveCrate + ClientSpawnDrop).
+        crate.TakeCrate(MainScene);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientRemoveCrate(Vector3I voxelPos)
+    {
+        if (IsHosting || MainScene == null) return;
+        CrateRemovePacketsReceived++;
+        PlacedHouseItem.CrateAt(MainScene, voxelPos)?.RemoveFromNetwork();
     }
 
     internal BannerProgress RemoteBanners { get; } = new();

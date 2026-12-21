@@ -1136,22 +1136,90 @@ public partial class Player : CharacterBody3D, IDamageable
         return MineVoxelAt(hit.Position, isAxe);
     }
 
-    // Keep the existing two legacy crate rewards available via inventory right-click.
-    internal void OpenLegacyCrate(int index)
+    private readonly Queue<int> _crateRollQueueForTest = new();
+
+    /// <summary>Deterministic crate-loot roll queue for regression tests.</summary>
+    public void SetCrateRollQueueForTest(int[]? rolls)
     {
-        var id = Inventory.Main[index].ItemId;
-        if (id is not ("WoodenCrate" or "GoldenCrate")) return;
-        bool gold = id == "GoldenCrate";
+        _crateRollQueueForTest.Clear();
+        if (rolls == null) return;
+        foreach (int roll in rolls) _crateRollQueueForTest.Enqueue(roll);
+    }
+
+    internal int NextCrateRoll(int minValue, int maxValue)
+    {
+        if (maxValue <= minValue) return minValue;
+        if (_crateRollQueueForTest.Count > 0)
+            return Math.Clamp(_crateRollQueueForTest.Dequeue(), minValue, maxValue - 1);
+        return FishingCrateLoot.DefaultNext(minValue, maxValue);
+    }
+
+    /// <summary>Vanilla Player.OpenFishingCrate: right-click opens all 26 vanilla crates.</summary>
+    internal void OpenLegacyCrate(int index) => TryOpenCrate(index);
+
+    internal bool TryOpenCrate(int index)
+    {
+        if (index < 0 || index >= Inventory.Main.Length) return false;
+        string? id = Inventory.Main[index].ItemId;
+        if (string.IsNullOrEmpty(id) || !FishingCrateLoot.IsFishingCrate(id)) return false;
+        if (_main?.Network?.IsClient == true)
+            return _main.Network.RequestCrateOpen(index, id);
+
         Inventory.RemoveItem(index, 1);
-        void Grant(string item, int amount)
-        {
-            int left = Inventory.AddItem(item, amount);
-            if (left > 0) _main.SpawnManager.SpawnDroppedItem(item, left, GlobalPosition);
-        }
-        Grant(gold ? "GoldCoin" : "SilverCoin", gold ? 5 : 25);
-        Grant(gold ? "GoldBar" : "IronBar", gold ? 6 : 4);
-        Grant("LesserHealingPotion", 3);
+        var drops = FishingCrateLoot.Open(id, NextCrateRoll);
+        GrantCrateDrops(drops);
         SoundManager.PlayCoins();
+        return true;
+    }
+
+    /// <summary>Apply host-authoritative crate loot on a client after server verification.</summary>
+    internal bool ApplyRemoteCrateOpen(int index, string crateItemId, IReadOnlyList<(string ItemId, int Amount)> drops)
+    {
+        if (index < 0 || index >= Inventory.Main.Length) return false;
+        var slot = Inventory.Main[index];
+        if (slot.IsEmpty || slot.ItemId != crateItemId || !FishingCrateLoot.IsFishingCrate(crateItemId))
+            return false;
+        Inventory.RemoveItem(index, 1);
+        GrantCrateDrops(drops);
+        SoundManager.PlayCoins();
+        return true;
+    }
+
+    private void GrantCrateDrops(IReadOnlyList<(string ItemId, int Amount)> drops)
+    {
+        foreach (var (itemId, amount) in drops)
+        {
+            if (amount <= 0 || string.IsNullOrEmpty(itemId)) continue;
+            int left = Inventory.AddItem(itemId, amount);
+            if (left > 0) SpawnCrateOverflowDrop(itemId, left);
+        }
+    }
+
+    internal void ReturnCrateToInventory(string crateItemId)
+    {
+        if (string.IsNullOrEmpty(crateItemId) || !FishingCrateLoot.IsFishingCrate(crateItemId)) return;
+        int left = Inventory.AddItem(crateItemId, 1);
+        if (left > 0) SpawnCrateOverflowDrop(crateItemId, left);
+    }
+
+    private void SpawnCrateOverflowDrop(string itemId, int amount)
+    {
+        if (_main == null || amount <= 0) return;
+        if (_main.Network?.IsClient == true)
+        {
+            var scene = _main.SpawnManager?.DroppedItemScene;
+            if (scene != null)
+            {
+                var localDrop = scene.Instantiate<DroppedItem>();
+                localDrop.ItemId = itemId;
+                localDrop.Amount = amount;
+                localDrop.Target = this;
+                _main.Entities.AddChild(localDrop);
+                localDrop.GlobalPosition = GlobalPosition;
+                return;
+            }
+        }
+        _main.SpawnManager?.SpawnDroppedItem(itemId, amount, GlobalPosition);
     }
 
     private PlacedHouseItem? TargetCrate(float distance)
@@ -1948,6 +2016,8 @@ public partial class Player : CharacterBody3D, IDamageable
                 VoxelPos = voxelPos,
             };
             _main.AddChild(furn);
+            if (PlacedHouseItem.IsFishingCrate(furn.FurnitureId))
+                _main.Network?.NotifyCratePlaced(furn.VoxelPos, furn.FurnitureId);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
             return true;
         }

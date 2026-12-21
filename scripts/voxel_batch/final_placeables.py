@@ -1,0 +1,172 @@
+"""Sculpt the final 12 remaining static placeables: Christmas Tree, Cannons, Tall Gate, Trapdoor, Coral, Crystal & Eggs."""
+
+import json
+import math
+import sys
+
+import lights
+from mechanical import ROOT, audit, export_models
+from PIL import Image
+from statues import join_diagonals
+from topology import bridge
+
+import furniture
+
+OUT = ROOT / ".godot/final-placeables-study"
+FAMILIES = {
+    "centerpiece": "圣诞树与特殊大炮/传送枪站 (4 款)",
+    "arch": "高门、活板门与自然/杂项摆件 (8 款)",
+}
+
+# (item_id, name, tile, col, w, h, family)
+ITEMS = [
+    (1873, "ChristmasTree", 171, 0, 4, 8, "centerpiece"),
+    (1337, "BunnyCannon", 209, 1, 4, 3, "centerpiece"),
+    (3369, "ConfettiCannon", 209, 2, 4, 3, "centerpiece"),
+    (3664, "PortalGunStation", 209, 3, 4, 3, "centerpiece"),
+    (3239, "Trapdoor", 387, 0, 2, 1, "arch"),
+    (3240, "TallGate", 388, 0, 1, 5, "arch"),
+    (275, "Coral", 81, 0, 1, 1, "arch"),
+    (502, "CrystalShard", 129, 0, 1, 1, "arch"),
+    (5067, "AntlionEggs", 485, 0, 2, 2, "arch"),
+    (929, "Cannonball", 726, 0, 1, 1, "arch"),
+    (5137, "StinkbugHousingBlocker", 630, 0, 1, 1, "arch"),
+    (5138, "StinkbugHousingBlockerEcho", 631, 0, 1, 1, "arch"),
+]
+
+BOX_NAMES = {"BunnyCannon", "ConfettiCannon", "PortalGunStation", "Trapdoor", "TallGate"}
+
+
+def candidates():
+    return list(ITEMS)
+
+
+def frame(tile, col, w, h):
+    sheet = lights.atlas(f"Tiles_{tile}")
+    if tile == 171:
+        raw = sheet.crop((0, 0, 64, 128))
+    else:
+        raw = Image.new("RGBA", (w * 16, h * 16))
+        x0 = col * w * 18
+        for tx in range(w):
+            for ty in range(h):
+                raw.paste(
+                    sheet.crop((x0 + tx * 18, ty * 18, x0 + tx * 18 + 16, ty * 18 + 16)),
+                    (tx * 16, ty * 16),
+                )
+    q = raw.resize((w * 8, h * 8), 0)
+    bbox = q.getbbox()
+    if bbox and (bbox[1] > 0 or bbox[3] < q.height):
+        q = q.crop((0, bbox[1], q.width, bbox[3]))
+    return q
+
+
+def _row_fill(row, a, b, x):
+    inner = [row[i] for i in range(a + 1, b) if row[i][3]]
+    if not inner:
+        return row[x]
+    t = (x - a) / max(1, b - a)
+    return inner[min(len(inner) - 1, max(0, round(t * (len(inner) - 1))))]
+
+
+def sculpt(q, name):
+    """Sculpt conical Christmas Tree, spherical Cannonball, rotational organic props, and sturdy cannons/gates."""
+    w, h = q.size
+    vox = []
+    is_box = name in BOX_NAMES
+    for y in range(h):
+        row = [q.getpixel((x, y)) for x in range(w)]
+        for x, c in enumerate(row):
+            if not c[3]:
+                continue
+            a = b = x
+            while a > 0 and row[a - 1][3]:
+                a -= 1
+            while b < w - 1 and row[b + 1][3]:
+                b += 1
+            span = b - a + 1
+            dist_edge = min(x - a, b - x)
+            norm = (2 * x - a - b) / max(1, span)
+            rad = math.sqrt(max(0.0, 1.0 - norm * norm))
+
+            if is_box:
+                max_half = 5 if name.endswith(("Cannon", "Station")) else (4 if name == "Trapdoor" else 3)
+                half = max_half if dist_edge >= 2 else max(2, max_half - (2 - dist_edge))
+            else:
+                depth = span if name in ("ChristmasTree", "Cannonball", "AntlionEggs") else min(span, 10)
+                half = max(1, round(rad * depth / 2.0))
+
+            fill = _row_fill(row, a, b, x)
+            for d in range(-half, half):
+                if d == -half:
+                    col = c
+                elif is_box and d == half - 1:
+                    col = row[b - (x - a)] if row[b - (x - a)][3] else fill
+                elif not is_box:
+                    sx = round(
+                        (a + b) / 2.0
+                        + 0.4
+                        * (span - 1)
+                        * math.cos(2 * math.atan2(d + 0.5, x - (a + b) / 2.0))
+                    )
+                    sx = max(a, min(b, sx))
+                    col = row[sx] if row[sx][3] else fill
+                else:
+                    col = fill
+                hex_col = bytes(col).hex() if 0 < col[3] < 255 else bytes(col[:3]).hex()
+                vox.append([x, d, h - 1 - y, hex_col])
+    cells = lights._seal_nonmanifold(bridge(vox)[0], q)
+    for cell in cells:
+        col = q.getpixel((cell[0], q.height - 1 - cell[2]))
+        if 0 < col[3] < 255:
+            cell[3] = bytes(col).hex()
+    return cells
+
+
+def build():
+    OUT.mkdir(exist_ok=True, parents=True)
+    for flag in ("mask", "furniture", "wide"):
+        (OUT / f"{flag}.flag").touch()
+    images, rows, vox, volumes, edges = {}, [], {}, {}, {}
+    for k, name, t, col, w, h, fam in candidates():
+        q = images[k] = frame(t, col, w, h)
+        cells = vox[k] = sculpt(q, name)
+        volume, levels = join_diagonals(cells, q.height)
+        volumes[k] = bridge(volume)[0]
+        if levels:
+            edges[k] = levels
+        rows.append(
+            {
+                "id": k,
+                "name": name,
+                "tile": t,
+                "style": col,
+                "family": fam,
+                "stage": 1,
+                "status": "built",
+            }
+        )
+    (OUT / "slice_edges.json").write_text(json.dumps(edges))
+    export_models(OUT, list(images), list(images.values()), volumes, "catalog.gd.txt")
+    # TallGate consists of 5 stacked iron gate tile segments.
+    audit(rows, images, vox, OUT, spacing=64, components={3240: 5})
+    picks = [r["id"] for r in rows if r["status"] == "visual_review"]
+    if picks:
+        sample = picks[:8]
+        furniture.gallery(
+            rows,
+            images,
+            OUT,
+            FAMILIES,
+            sample,
+            zoom=True,
+            title="第五十批收官 · 圣诞树、大炮、高门与剩余可放置物 (12 款)",
+        )
+    print("final_placeables", len(rows), "reviewed", len(picks), flush=True)
+    return len(rows) - len(picks)
+
+
+if __name__ == "__main__":
+    errors = build()
+    if errors:
+        raise SystemExit(f"Unresolved: {errors}")

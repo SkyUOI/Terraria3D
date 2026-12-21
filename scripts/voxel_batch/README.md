@@ -303,3 +303,7 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 ## 第四十九批巨石、团队平台、电路机关与 1.4.5 地标（42 款）
 
 运行 `python scripts/voxel_batch/boulders_wiring_landmarks.py` 生成全部 8 款全圆形巨石、6 款团队平台、15 款逻辑门灯/加权压力板/机关陷阱（保留 `Switch`/`DartTrap`/`Teleporter` 原有电路路径）、以及巨型提基、卷须熔岩盆栽、方向标牌、蜂巢、滚球仙人掌、武器架、物品框、收音机、死亡细胞展示瓶、岩石巨人头等 13 款地标，输出到 `.godot/boulders-wiring-study/`。运行 `python scripts/voxel_batch/boulders_wiring_landmarks.py install` 安装到 `src/furniture/placed/`，接入全部 42 款落地占地与团队平台顶部可站立碰撞。
+
+## 第五十批收官：圣诞树、特殊大炮与剩余静态可放置物（12 款，预览待验收）
+
+运行 `python scripts/voxel_batch/final_placeables.py` 生成圣诞树（4×8 全圆锥立体树）、兔兔炮、彩纸炮、传送枪站、活板门、高门、珊瑚、水晶碎块、蚁狮卵、加农炮弹及两款臭虫阻挡器共 12 款最后剩余的静态可放置物，输出到 `.godot/final-placeables-study/`。暂保留在预览阶段待目检验收。

@@ -33,7 +33,7 @@ BOSSES = [
     ("Retinazer", 125, 6, 0, 46, "tube", 0.10),
     ("Retinazer_P2", 125, 6, 3, 46, "tube", 0.10),
     ("Spazmatism", 126, 6, 0, 46, "tube", 0.10),
-    ("Spazmatism_P2", 126, 6, 3, 46, "tube", 0.10),
+    ("Spazmatism_P2", 126, 6, 3, 46, "jaw_eye", 0.10),
     ("SkeletronPrime", 127, 6, 0, 44, "skull", 0.11),
     ("SkeletronPrime_P2", 127, 6, 3, 44, "skull", 0.11),
 ]
@@ -107,6 +107,64 @@ def build_boss(rig, spec):
                 for dx in range(-half, half + 1):
                     px_c = c if abs(dx) == half else fill
                     occ[(dx, y, z)] = px_c[:3]
+    elif mode == "jaw_eye":
+        # Spazmatism Phase 2: 3D spherical mechanical eyeball with slender red tendrils on top
+        # and ONE hinged pair of curved spherical jaws (no overhanging side-flaps / double mouths).
+        solid_counts = [sum(1 for x in range(w) if q.getpixel((x, y))[3] > 128) for y in range(h)]
+        max_solid = max(solid_counts)
+        dome_y0 = next(y for y, cnt in enumerate(solid_counts) if cnt >= max_solid * 0.55)
+        for y in range(h):
+            row_px = [q.getpixel((x, y)) for x in range(w)]
+            wy = h - 1 - y - cy
+            if y < dome_y0:
+                # Top red nerve tendrils: keep slender individual cylindrical tendrils
+                for x, c in enumerate(row_px):
+                    if c[3] <= 128:
+                        continue
+                    a = b = x
+                    while a > 0 and row_px[a - 1][3] > 128:
+                        a -= 1
+                    while b < w - 1 and row_px[b + 1][3] > 128:
+                        b += 1
+                    span = b - a + 1
+                    norm = (2 * x - a - b) / max(1, span)
+                    half = max(1, round(math.sqrt(max(0.0, 1.0 - norm * norm)) * span / 2.0))
+                    wx = x - cx
+                    for dz in range(-half, half + 1):
+                        occ[(wx, wy, dz)] = c[:3]
+                continue
+
+            xs = [x for x in range(w) if row_px[x][3] > 128]
+            if not xs:
+                continue
+            min_x, max_x = xs[0], xs[-1]
+            rcx = (min_x + max_x) / 2.0
+            outer_r = max(1.0, (max_x - min_x) / 2.0)
+            has_gap = any(row_px[x][3] <= 128 for x in range(min_x, max_x + 1))
+            for x in xs:
+                c = row_px[x]
+                a = b = x
+                while a > 0 and row_px[a - 1][3] > 128:
+                    a -= 1
+                while b < w - 1 and row_px[b + 1][3] > 128:
+                    b += 1
+                fill = _row_fill(row_px, a, b, x)
+                # Follow the unified spherical eyeball radius so jaws continue the sphere seamlessly
+                norm = max(-1.0, min(1.0, (x - rcx) / outer_r))
+                sphere_half = max(1, round(math.sqrt(max(0.0, 1.0 - norm * norm)) * outer_r))
+                if has_gap:
+                    # Teeth pointing inward near the gap stay sharp & slender; outer jaw follows sphere
+                    dist_to_outer = min(x - min_x, max_x - x)
+                    if dist_to_outer > 5:
+                        half = min(sphere_half, max(1, (b - a + 1) // 2))
+                    else:
+                        half = sphere_half
+                else:
+                    half = sphere_half
+                wx = x - cx
+                for dz in range(-half, half + 1):
+                    px_c = c if abs(dz) == half else fill
+                    occ[(wx, wy, dz)] = px_c[:3]
     elif mode in ("tube", "skull"):
         # Full 360-degree round revolution around vertical Y axis (diameter = span).
         # For "skull" (Skeletron Prime), face/eyes stay strictly on the front surface (dz == half);

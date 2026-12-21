@@ -24,16 +24,18 @@ OUT = ROOT / ".godot/bosses-batch1"
 
 # (name, npc_id, total_frames, frame_idx, max_dim, mode, voxel_scale)
 BOSSES = [
-    ("BrainofCthulhu", 266, 8, 0, 48, "sphere", 0.12),
-    ("BrainofCthulhu_P2", 266, 8, 4, 48, "sphere", 0.12),
+    ("BrainofCthulhu", 266, 8, 0, 48, "tube", 0.11),
+    ("BrainofCthulhu_P2", 266, 8, 4, 48, "tube", 0.11),
     ("QueenBee", 222, 12, 0, 44, "horiz", 0.11),
-    ("EaterofWorldsHead", 13, 1, 0, 32, "sphere", 0.10),
-    ("Retinazer", 125, 6, 0, 46, "sphere", 0.10),
-    ("Retinazer_P2", 125, 6, 3, 46, "sphere", 0.10),
-    ("Spazmatism", 126, 6, 0, 46, "sphere", 0.10),
-    ("Spazmatism_P2", 126, 6, 3, 46, "sphere", 0.10),
-    ("SkeletronPrime", 127, 6, 0, 44, "sphere", 0.11),
-    ("SkeletronPrime_P2", 127, 6, 3, 44, "sphere", 0.11),
+    ("EaterofWorldsHead", 13, 1, 0, 32, "tube", 0.10),
+    ("EaterofWorldsBody", 14, 1, 0, 32, "tube", 0.10),
+    ("EaterofWorldsTail", 15, 1, 0, 32, "tube", 0.10),
+    ("Retinazer", 125, 6, 0, 46, "tube", 0.10),
+    ("Retinazer_P2", 125, 6, 3, 46, "tube", 0.10),
+    ("Spazmatism", 126, 6, 0, 46, "tube", 0.10),
+    ("Spazmatism_P2", 126, 6, 3, 46, "tube", 0.10),
+    ("SkeletronPrime", 127, 6, 0, 44, "tube", 0.11),
+    ("SkeletronPrime_P2", 127, 6, 3, 44, "tube", 0.11),
 ]
 
 
@@ -105,9 +107,32 @@ def build_boss(rig, spec):
                 for dx in range(-half, half + 1):
                     px_c = c if abs(dx) == half else fill
                     occ[(dx, y, z)] = px_c[:3]
+    elif mode == "tube":
+        # Full 360-degree round cylindrical worm segments (Eater of Worlds Head/Body/Tail):
+        # revolve each horizontal row around vertical Y axis with full diameter = span.
+        for y in range(h):
+            row_px = [q.getpixel((x, y)) for x in range(w)]
+            wy = h - 1 - y - cy
+            for x, c in enumerate(row_px):
+                if c[3] <= 128:
+                    continue
+                a = b = x
+                while a > 0 and row_px[a - 1][3] > 128:
+                    a -= 1
+                while b < w - 1 and row_px[b + 1][3] > 128:
+                    b += 1
+                span = b - a + 1
+                norm = (2 * x - a - b) / max(1, span)
+                rad = math.sqrt(max(0.0, 1.0 - norm * norm))
+                half = max(1, round(rad * span / 2.0))
+                fill = _row_fill(row_px, a, b, x)
+                wx = x - cx
+                for dz in range(-half, half + 1):
+                    px_c = c if dz == half else fill
+                    occ[(wx, wy, dz)] = px_c[:3]
     else:
-        # Spherical/ellipsoidal front-facing or radial bosses (Brain, Twins, Skeletron Prime, EoW Head)
-        # Compute 2D distance transform inside silhouette for smooth 3D rounded dome depth
+        # True full-spherical bosses (Brain of Cthulhu, Mechanical Twins eyeballs, Skeletron Prime skull):
+        # full 3D spherical radius = width/2 so depth == width (no flattening from the side!).
         mask = [[q.getpixel((x, y))[3] > 128 for x in range(w)] for y in range(h)]
         dist = [[0.0] * w for _ in range(h)]
         max_d = 1.0
@@ -116,8 +141,8 @@ def build_boss(rig, spec):
                 if not mask[y][x]:
                     continue
                 best = 999.0
-                for yy in range(max(0, y - 16), min(h, y + 17)):
-                    for xx in range(max(0, x - 16), min(w, x + 17)):
+                for yy in range(max(0, y - 24), min(h, y + 25)):
+                    for xx in range(max(0, x - 24), min(w, x + 25)):
                         if not mask[yy][xx]:
                             d = math.hypot(x - xx, y - yy)
                             if d < best:
@@ -126,7 +151,8 @@ def build_boss(rig, spec):
                 if best > max_d:
                     max_d = best
 
-        max_half = min(14, max(6, round(max_d * 0.95)))
+        # Full spherical half-depth matching actual body radius (~0.48 * width)
+        max_half = max(10, round(w * 0.48))
         for y in range(h):
             row_px = [q.getpixel((x, y)) for x in range(w)]
             wy = h - 1 - y - cy
@@ -140,7 +166,7 @@ def build_boss(rig, spec):
                 while b < w - 1 and mask[y][b + 1]:
                     b += 1
                 fill = _row_fill(row_px, a, b, x)
-                nd = min(1.0, dist[y][x] / max(1.0, max_d * 0.9))
+                nd = min(1.0, dist[y][x] / max(1.0, max_d * 0.92))
                 half = max(1, round(math.sqrt(max(0.0, 1.0 - (1.0 - nd) ** 2)) * max_half))
                 wx = x - cx
                 for dz in range(-half, half + 1):
@@ -218,8 +244,8 @@ func draw():
 \tvar names = JSON.parse_string(FileAccess.get_file_as_string("res://manifest.json"))
 \tvar cam := Camera3D.new()
 \tcam.projection = Camera3D.PROJECTION_ORTHOGONAL
-\tcam.size = 14.5
-\tcam.position = Vector3(0, 0.0, 24.0)
+\tcam.size = 18.0
+\tcam.position = Vector3(0, 0.0, 28.0)
 \troot.add_child(cam)
 \tvar env := Environment.new()
 \tenv.background_mode = Environment.BG_COLOR
@@ -239,9 +265,9 @@ func draw():
 \t\tif doc.append_from_file("res://%s.glb" % names[i], state) != OK:
 \t\t\tpush_error(names[i]); quit(1); return
 \t\tvar g := Node3D.new()
-\t\tvar col: int = i % 5
-\t\tvar row: int = int(i / 5)
-\t\tg.position = Vector3((col - 2.0) * 5.6, (0.5 - row) * 6.5, 0)
+\t\tvar col: int = i % 6
+\t\tvar row: int = int(i / 6)
+\t\tg.position = Vector3((col - 2.5) * 5.2, (0.5 - row) * 6.8, 0)
 \t\troot.add_child(g)
 \t\tvar m := doc.generate_scene(state)
 \t\tg.add_child(m)
@@ -266,7 +292,7 @@ func _meshes(n):
 \t\tout.append_array(_meshes(c))
 \treturn out
 """)
-    env = dict(os.environ, T3_CAPTURE_SIZE="1600x820")
+    env = dict(os.environ, T3_CAPTURE_SIZE="1920x860")
     subprocess.run(
         [
             "python3",

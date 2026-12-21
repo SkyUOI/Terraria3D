@@ -299,3 +299,7 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 ## 第四十八批壁炉、虫瓶、庭院派对与奇观摆件（45 款）
 
 运行 `python scripts/voxel_batch/specialty_decor.py` 生成壁炉、烟囱、虚空保险库、附魔日晷/月晷、训练假人、架子鼓、帽架、巴斯特雕像、便携窑炉、瓶中船、熔岩鱼缸、四款悬挂荧光虫瓶、熔岩灯、等离子灯、和平/暗影蜡烛、悬吊火盆、神灯、庭院/派对装饰及蘑菇/巨石雕像、TNT 桶等 45 款特色摆件，输出到 `.godot/specialty-decor-study/`。运行 `python scripts/voxel_batch/specialty_decor.py install` 安装到 `src/furniture/placed/`，接入 39 款落地占地与 6 款 `ceiling_hang` 贴顶悬挂。
+
+## 第四十九批巨石、团队平台、电路机关与 1.4.5 地标（42 款，预览待验收）
+
+运行 `python scripts/voxel_batch/boulders_wiring_landmarks.py` 生成全部 8 款全圆形巨石、6 款团队平台、15 款逻辑门灯/加权压力板/机关陷阱（保留 `Switch`/`DartTrap`/`Teleporter` 原有电路路径）、以及巨型提基、卷须熔岩盆栽、方向标牌、蜂巢、滚球仙人掌、武器架、物品框、收音机、死亡细胞展示瓶、岩石巨人头等 13 款地标，输出到 `.godot/boulders-wiring-study/`。暂保留在预览阶段待目检验收。

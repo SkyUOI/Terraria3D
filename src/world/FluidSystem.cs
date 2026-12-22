@@ -13,6 +13,7 @@ public enum FluidType
     Water,
     Lava,
     Honey,
+    Shimmer,
 }
 
 /// <summary>
@@ -43,9 +44,9 @@ public partial class FluidSystem : Node3D
     private const double SimTickSeconds = 0.12;
 
     private readonly List<FluidVolume> _volumes = new();
-    private float _lavaTickTimer;
+    private float _lavaContactCooldown;
     private float _honeyTickTimer;
-    private float _drownTickTimer;
+    private double _breathTickAccumulator;
     private FluidType _lastPlayerFluid = FluidType.None;
 
     // ── Cellular liquid simulation ────────────────────────────────────
@@ -61,6 +62,17 @@ public partial class FluidSystem : Node3D
     public int SimulationTickCount { get; private set; }
     public int MixEvents { get; private set; }
     public string LastMixResult { get; private set; } = string.Empty;
+    public int LavaDamageEvents { get; private set; }
+    public int DrownDamageEvents { get; private set; }
+    public int SimulationTotalLevel
+    {
+        get
+        {
+            int total = 0;
+            foreach (var (_, cell) in _cells) total += cell.Level;
+            return total;
+        }
+    }
 
     public void AddFluidBox(string name, int fluidType, Vector3 center, Vector3 size) =>
         AddVolume(name, (FluidType)fluidType, center, size);
@@ -108,6 +120,9 @@ public partial class FluidSystem : Node3D
         {
             FluidType.Lava => "Liquid_1",
             FluidType.Honey => "Liquid_11",
+            // Vanilla Shimmer uses the animated water liquid sheet recolored by the
+            // game's liquid shader; no standalone Liquid_2 sheet is installed here.
+            FluidType.Shimmer => "Liquid_0",
             _ => "Liquid_0",
         };
         var raw = LocalAssets.RawImage(name);
@@ -129,6 +144,7 @@ public partial class FluidSystem : Node3D
         {
             FluidType.Lava => new Color(0.98f, 0.34f, 0.08f, simulation ? 0.90f : 0.88f),
             FluidType.Honey => new Color(0.95f, 0.72f, 0.14f, simulation ? 0.86f : 0.82f),
+            FluidType.Shimmer => new Color(0.88f, 0.52f, 1.0f, simulation ? 0.82f : 0.76f),
             _ => new Color(0.14f, 0.52f, 0.92f, simulation ? 0.72f : 0.62f),
         };
         var mat = new StandardMaterial3D
@@ -143,13 +159,21 @@ public partial class FluidSystem : Node3D
         {
             mat.AlbedoTexture = tex;
             mat.TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest;
-            mat.AlbedoColor = new Color(1f, 1f, 1f, col.A);
+            mat.AlbedoColor = type == FluidType.Shimmer
+                ? new Color(1f, 0.58f, 1f, col.A)
+                : new Color(1f, 1f, 1f, col.A);
         }
         if (type == FluidType.Lava)
         {
             mat.EmissionEnabled = true;
             mat.Emission = new Color(1f, 0.32f, 0.05f);
             mat.EmissionEnergyMultiplier = 1.6f;
+        }
+        else if (type == FluidType.Shimmer)
+        {
+            mat.EmissionEnabled = true;
+            mat.Emission = new Color(0.72f, 0.35f, 1f);
+            mat.EmissionEnergyMultiplier = 0.55f;
         }
         return mat;
     }
@@ -165,7 +189,7 @@ public partial class FluidSystem : Node3D
         if (_simVisualsBuilt) return;
         _simVisualsBuilt = true;
         var box = new BoxMesh { Size = Vector3.One };
-        foreach (FluidType type in new[] { FluidType.Water, FluidType.Lava, FluidType.Honey })
+        foreach (FluidType type in new[] { FluidType.Water, FluidType.Lava, FluidType.Honey, FluidType.Shimmer })
         {
             var mm = new MultiMesh
             {
@@ -294,6 +318,67 @@ public partial class FluidSystem : Node3D
         if (!_cells.Remove(WorldToCell(worldPos))) return false;
         RebuildSimulationVisuals();
         return true;
+    }
+
+    public static bool IsBucketableFluid(FluidType type) =>
+        type is FluidType.Water or FluidType.Lava or FluidType.Honey;
+
+    /// <summary>
+    /// Empty Bucket scoop (vanilla Player.ItemCheck_UseBuckets): a bucket can hold Water, Lava or
+    /// Honey but never Shimmer, and tiny puddles fail the 3x3 sum check (vanilla liquid > 100/255).
+    /// Scooping drains the target cell and enough neighboring cells to fill one 255-unit bucket.
+    /// </summary>
+    public bool TryScoopLiquid(Vector3 worldPos, out FluidType scoopedType)
+    {
+        scoopedType = FluidType.None;
+        var cell = WorldToCell(worldPos);
+        if (_cells.TryGetValue(cell, out var target) && target.Level > 0)
+        {
+            if (!IsBucketableFluid(target.Type)) return false;
+            int total = 0;
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dz = -1; dz <= 1; dz++)
+                        if (_cells.TryGetValue(cell + new Vector3I(dx, dy, dz), out var around) &&
+                            around.Type == target.Type)
+                            total += around.Level;
+            // MaxCellLevel=8 represents 255 vanilla units; >100 units is >=4 eighth-cells.
+            if (total * 255 < 101 * MaxCellLevel) return false;
+
+            scoopedType = target.Type;
+            int capacity = MaxCellLevel;
+            int drained = Math.Min(target.Level, capacity);
+            target.Level -= drained;
+            if (target.Level <= 0) _cells.Remove(cell);
+            else _cells[cell] = target;
+            for (int dx = -1; dx <= 1 && drained < capacity; dx++)
+                for (int dy = -1; dy <= 1 && drained < capacity; dy++)
+                    for (int dz = -1; dz <= 1 && drained < capacity; dz++)
+                    {
+                        if (dx == 0 && dy == 0 && dz == 0) continue;
+                        var neighbor = cell + new Vector3I(dx, dy, dz);
+                        if (!_cells.TryGetValue(neighbor, out var state) ||
+                            state.Type != scoopedType || state.Level <= 0) continue;
+                        int take = Math.Min(state.Level, capacity - drained);
+                        state.Level -= take;
+                        drained += take;
+                        if (state.Level <= 0) _cells.Remove(neighbor);
+                        else _cells[neighbor] = state;
+                    }
+            RebuildSimulationVisuals();
+            return true;
+        }
+
+        FluidType staticType = GetFluidAt(worldPos);
+        if (!IsBucketableFluid(staticType)) return false;
+        scoopedType = staticType;
+        return true;
+    }
+
+    /// <summary>Script-friendly wrapper returning the bucketable FluidType id (0 when scoop fails).</summary>
+    public int TryScoopLiquidAt(Vector3 worldPos)
+    {
+        return TryScoopLiquid(worldPos, out FluidType fluid) ? (int)fluid : 0;
     }
 
     public void RunSimulationSteps(int steps)
@@ -451,49 +536,79 @@ public partial class FluidSystem : Node3D
             // Only spread sideways when the cell is supported (or its fall is blocked).
             if (cell.Level > 1)
             {
+                // First resolve contacts with a different liquid: vanilla LiquidCheck turns
+                // touching Water/Lava/Honey/Shimmer into Obsidian/HoneyBlock/CrispyHoneyBlock/
+                // ShimmerBlock rather than merging the two liquids.
                 foreach (var dir in horizontalDirs)
                 {
                     if (cell.Level <= 1) break;
                     var nb = pos + dir;
                     if (tool != null && tool.GetVoxel(nb) != 0) continue;
+                    if (!_cells.TryGetValue(nb, out var ncell) || ncell.Type == cell.Type) continue;
+                    if (TryMixAt(nb, cell.Type, tool))
+                    {
+                        cell.Level -= 1;
+                        changed = true;
+                    }
+                }
+
+                // Vanilla Liquid.Update equilibrates adjacent columns. Collect lower same-type
+                // neighbors and empty cells above supports, then pour the mobile volume (levels
+                // above 1) into the lowest candidates one unit at a time. This keeps X/Z spread
+                // symmetric, settles surfaces to a <=1 level difference, and conserves volume.
+                var equalize = new List<(Vector3I Cell, int Level)>();
+                foreach (var dir in horizontalDirs)
+                {
+                    var nb = pos + dir;
+                    if (tool != null && tool.GetVoxel(nb) != 0) continue;
                     if (_cells.TryGetValue(nb, out var ncell))
                     {
-                        if (ncell.Type != cell.Type)
-                        {
-                            if (TryMixAt(nb, cell.Type, tool))
-                            {
-                                cell.Level -= 1;
-                                changed = true;
-                                if (cell.Level <= 0) break;
-                            }
-                            continue;
-                        }
-                        int diff = cell.Level - ncell.Level;
-                        int space = MaxCellLevel - ncell.Level;
-                        if (diff > 1 && space > 0)
-                        {
-                            int move = Math.Min(space, Math.Max(1, diff / 2));
-                            move = Math.Min(move, cell.Level - 1);
-                            if (move > 0)
-                            {
-                                ncell.Level += move;
-                                cell.Level -= move;
-                                _cells[nb] = ncell;
-                                touched.Add(nb);
-                                changed = true;
-                            }
-                        }
+                        if (ncell.Type == cell.Type && ncell.Level < cell.Level - 1)
+                            equalize.Add((nb, ncell.Level));
                     }
-                    else if (cell.Level > 1 && _cells.Count < MaxSimCells)
+                    else if (_cells.Count + equalize.Count < MaxSimCells)
                     {
-                        int move = Math.Min(cell.Level - 1, Math.Max(1, cell.Level / 2));
-                        if (move > 0)
+                        equalize.Add((nb, 0));
+                    }
+                }
+                if (equalize.Count > 0 && cell.Level > 1)
+                {
+                    int total = cell.Level;
+                    foreach (var (_, level) in equalize) total += level;
+                    int desired = Math.Max(1, total / (equalize.Count + 1));
+                    int mobile = Math.Max(0, cell.Level - desired);
+                    for (int unit = 0; unit < mobile && cell.Level > 1; unit++)
+                    {
+                        int bestIndex = -1;
+                        int bestLevel = int.MaxValue;
+                        for (int i = 0; i < equalize.Count; i++)
                         {
-                            _cells[nb] = new SimCell(cell.Type, move);
-                            cell.Level -= move;
-                            touched.Add(nb);
-                            changed = true;
+                            int liveLevel = _cells.TryGetValue(equalize[i].Cell, out var live)
+                                ? live.Level
+                                : equalize[i].Level;
+                            if (liveLevel >= MaxCellLevel) continue;
+                            if (liveLevel < bestLevel)
+                            {
+                                bestLevel = liveLevel;
+                                bestIndex = i;
+                            }
                         }
+                        if (bestIndex < 0) break;
+                        var target = equalize[bestIndex];
+                        if (_cells.TryGetValue(target.Cell, out var existing))
+                        {
+                            existing.Level = Math.Min(MaxCellLevel, existing.Level + 1);
+                            _cells[target.Cell] = existing;
+                            equalize[bestIndex] = (target.Cell, existing.Level);
+                        }
+                        else
+                        {
+                            _cells[target.Cell] = new SimCell(cell.Type, 1);
+                            equalize[bestIndex] = (target.Cell, 1);
+                        }
+                        cell.Level--;
+                        touched.Add(target.Cell);
+                        changed = true;
                     }
                 }
             }
@@ -653,10 +768,15 @@ public partial class FluidSystem : Node3D
         }
     }
 
-    /// <summary>Classic Terraria liquid mixing: Water + Lava -> Obsidian, Water + Honey -> HoneyBlock, Lava + Honey -> CrispyHoneyBlock.</summary>
+    /// <summary>
+    /// Classic Terraria liquid mixing (Liquid.GetLiquidMergeTypes / CreateLiquidMergeTile):
+    /// Water + Lava -> Obsidian (56), Water + Honey -> HoneyBlock (229),
+    /// Lava + Honey -> CrispyHoneyBlock (230), and any liquid touching Shimmer -> ShimmerBlock (659).
+    /// </summary>
     public static string? CombineFluids(FluidType a, FluidType b)
     {
         if (a == b || a == FluidType.None || b == FluidType.None) return null;
+        if ((a == FluidType.Shimmer) != (b == FluidType.Shimmer)) return "ShimmerBlock";
         if ((a == FluidType.Water && b == FluidType.Lava) || (a == FluidType.Lava && b == FluidType.Water))
             return "Obsidian";
         if ((a == FluidType.Water && b == FluidType.Honey) || (a == FluidType.Honey && b == FluidType.Water))
@@ -666,9 +786,16 @@ public partial class FluidSystem : Node3D
         return null;
     }
 
+    private bool PlayerHasDivingHelmet(Player player) =>
+        player.Equipment.HasAccessory("DivingHelmet") ||
+        player.Equipment.HasAccessory("DivingGear") ||
+        player.Equipment.HasAccessory("JellyfishDivingGear") ||
+        player.Equipment.HasAccessory("ArcticDivingGear");
+
     /// <summary>Apply fluid physics &amp; status effects to the player every physics tick.</summary>
     public FluidType ProcessPlayerFluid(Player player, float dt)
     {
+        float delta = Math.Max(0f, dt);
         var bodyFluid = GetFluidAt(player.GlobalPosition);
         var headFluid = GetFluidAt(player.GlobalPosition + Vector3.Up * 0.55f);
         if (bodyFluid != FluidType.None && player.HasBuff("Stinky"))
@@ -678,48 +805,65 @@ public partial class FluidSystem : Node3D
             SoundManager.PlaySplash();
         _lastPlayerFluid = bodyFluid;
 
-        // Breath / Oxygen meter (0..200); vanilla Gills (buff 4) counts as breathing normally.
-        bool submerged = headFluid == FluidType.Water || headFluid == FluidType.Honey;
-        if (submerged && !player.HasBuff("Gills"))
+        // Breath / Oxygen meter (0..200). Vanilla CheckDrowning: submerged water/honey
+        // (never lava or shimmer) drains 1 breath every breathCDMax=7 ticks (42 with a
+        // Diving Helmet), dealing 2 direct damage at zero breath; air restores 3 per tick
+        // (180/s). Gills counts as breathing normally.
+        bool submerged = (headFluid == FluidType.Water || headFluid == FluidType.Honey) &&
+            !player.HasBuff("Gills");
+        if (submerged)
         {
-            player.Breath = Math.Max(0f, player.Breath - dt * 28f);
-            if (player.Breath <= 0f)
+            double interval = (PlayerHasDivingHelmet(player) ? 42.0 : 7.0) / 60.0;
+            _breathTickAccumulator += delta;
+            while (_breathTickAccumulator >= interval)
             {
-                _drownTickTimer += dt;
-                if (_drownTickTimer >= 0.8f)
+                _breathTickAccumulator -= interval;
+                player.Breath = Math.Max(0f, player.Breath - 1f);
+                if (player.Breath <= 0f)
                 {
-                    _drownTickTimer = 0f;
-                    player.TakeDamage(10, Vector3.Zero, 0f, DamageType.Fall);
+                    player.ApplyDrowningDamage(2);
+                    DrownDamageEvents++;
                 }
             }
         }
         else
         {
-            player.Breath = Math.Min(Player.MaxBreath, player.Breath + dt * 95f);
-            _drownTickTimer = 0f;
+            _breathTickAccumulator = 0;
+            player.Breath = Math.Min(Player.MaxBreath, player.Breath + delta * 180f);
         }
 
-        // Lava burn damage; vanilla Obsidian Skin (buff 1) grants lava immunity. Water Walking
-        // across the lava surface/sea still exposes the player to lava unless immune.
+        // Lava contact (vanilla Player.Update / lavaTime): first contact deals 80 damage
+        // (Obsidian Skin grants lavaImmune), applies On Fire! for 7 seconds, then cannot
+        // damage again for 420 ticks while continuously submerged. Entering water/honey/
+        // shimmer extinguishes On Fire!.
         bool onLavaSurface = player.OnLiquidSurface && player.SurfaceLiquidType == FluidType.Lava;
-        if ((bodyFluid == FluidType.Lava || onLavaSurface) && !player.IsLavaImmune)
+        bool inLava = bodyFluid == FluidType.Lava || onLavaSurface;
+        if (inLava && !player.IsLavaImmune)
         {
-            _lavaTickTimer += dt;
-            if (_lavaTickTimer >= 0.75f)
+            if (_lavaContactCooldown > 0f)
+                _lavaContactCooldown = Math.Max(0f, _lavaContactCooldown - delta);
+            if (_lavaContactCooldown <= 0f)
             {
-                _lavaTickTimer = 0f;
-                player.TakeDamage(35, Vector3.Up, 3f, DamageType.Lava);
+                _lavaContactCooldown = 7f;
+                player.TakeDamage(80, Vector3.Up, 3f, DamageType.Lava);
+                player.ApplyBuff("OnFire", 7f);
+                LavaDamageEvents++;
             }
         }
         else
         {
-            _lavaTickTimer = 0f;
+            _lavaContactCooldown = Math.Max(0f, _lavaContactCooldown - delta);
+            if (player.IsLavaImmune) _lavaContactCooldown = 0f;
         }
+
+        if (bodyFluid is FluidType.Water or FluidType.Honey or FluidType.Shimmer &&
+            !player.IsLavaImmune && player.HasBuff("OnFire"))
+            player.RemoveBuff("OnFire");
 
         // Honey healing regeneration
         if (bodyFluid == FluidType.Honey && player.Health < player.EffectiveMaxHealth)
         {
-            _honeyTickTimer += dt;
+            _honeyTickTimer += delta;
             if (_honeyTickTimer >= 0.5f)
             {
                 _honeyTickTimer = 0f;

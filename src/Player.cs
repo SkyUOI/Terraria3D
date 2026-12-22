@@ -266,6 +266,19 @@ public partial class Player : CharacterBody3D, IDamageable
     }
 
     /// <summary>
+    /// Vanilla CheckDrowning suffocation tick: once Breath reaches 0, lose 2 HP directly
+    /// (bypasses defense and damage invincibility; acid/water/mud drowning).
+    /// </summary>
+    public void ApplyDrowningDamage(int amount = 2)
+    {
+        if (Godmode || IsDead || amount <= 0) return;
+        Health = Math.Max(0, Health - amount);
+        FloatingDamageText.Spawn(_main, GlobalPosition, amount, isPlayerHit: true);
+        if (Health <= 0)
+            OnPlayerDeath();
+    }
+
+    /// <summary>
     /// Vanilla shield raise (Brand of the Inferno 3823 + a shield-granting accessory): +20 defense
     /// and movement slowed while guarding; raising grants a 20-tick parry window.
     /// </summary>
@@ -378,7 +391,8 @@ public partial class Player : CharacterBody3D, IDamageable
             TryUseDd2SentryTower(selected.ItemId, ComputeSummonDamage(baseDamage));
             return;
         }
-        if (selected.ItemId is "EmptyBucket" or "WaterBucket" or "LavaBucket" or "HoneyBucket")
+        if (selected.ItemId is "EmptyBucket" or "WaterBucket" or "LavaBucket" or "HoneyBucket"
+            or "BottomlessBucket" or "BottomlessLavaBucket" or "BottomlessHoneyBucket" or "BottomlessShimmerBucket")
         {
             UseBucket(selected);
             return;
@@ -1679,33 +1693,42 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_main?.FluidSystem == null || _main.Terrain == null || _camera3D == null || string.IsNullOrEmpty(selected.ItemId))
             return;
 
+        string itemId = selected.ItemId;
+        bool bottomless = itemId is "BottomlessBucket" or "BottomlessLavaBucket" or
+            "BottomlessHoneyBucket" or "BottomlessShimmerBucket";
+        bool scooping = itemId == "EmptyBucket";
+        bool pouring = itemId is "WaterBucket" or "LavaBucket" or "HoneyBucket" || bottomless;
+        if (!scooping && !pouring) return;
+
         Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
-        if (selected.ItemId == "EmptyBucket")
+        if (scooping)
         {
+            // Vanilla ItemCheck_UseBuckets: fill from a reachable liquid cell; Water/Lava/Honey
+            // become their bucket, Shimmer refuses a normal bucket, and tiny puddles (<100 units)
+            // are too small to scoop.
             for (float d = 0.8f; d <= 6.5f; d += 0.35f)
             {
                 Vector3 probe = _camera3D.GlobalPosition + forward * d;
-                FluidType fluid = _main.FluidSystem.GetFluidAt(probe);
-                string? filled = fluid switch
+                if (!_main.FluidSystem.TryScoopLiquid(probe, out FluidType fluid)) continue;
+                if (!FluidSystem.IsBucketableFluid(fluid)) continue;
+                selected.ItemId = fluid switch
                 {
                     FluidType.Water => "WaterBucket",
                     FluidType.Lava => "LavaBucket",
                     FluidType.Honey => "HoneyBucket",
-                    _ => null,
+                    _ => "EmptyBucket",
                 };
-                if (filled == null) continue;
-                _main.FluidSystem.ConsumeSimulationAt(probe);
-                selected.ItemId = filled;
                 SoundManager.PlaySplash();
                 return;
             }
             return;
         }
 
-        FluidType pourType = selected.ItemId switch
+        FluidType pourType = itemId switch
         {
-            "LavaBucket" => FluidType.Lava,
-            "HoneyBucket" => FluidType.Honey,
+            "LavaBucket" or "BottomlessLavaBucket" => FluidType.Lava,
+            "HoneyBucket" or "BottomlessHoneyBucket" => FluidType.Honey,
+            "BottomlessShimmerBucket" => FluidType.Shimmer,
             _ => FluidType.Water,
         };
 
@@ -1729,7 +1752,8 @@ public partial class Player : CharacterBody3D, IDamageable
 
         if (_main.FluidSystem.AddSimulationSource(worldCenter.Value, pourType, FluidSystem.MaxCellLevel))
         {
-            selected.ItemId = "EmptyBucket";
+            if (!bottomless)
+                selected.ItemId = "EmptyBucket";
             SoundManager.PlaySplash();
         }
     }
@@ -5290,7 +5314,20 @@ public partial class Player : CharacterBody3D, IDamageable
             _wasAirborne = false;
             _canDoubleJump = Equipment.HasAccessory("CloudInABottle");
             if (inFluid)
-                velocity += GetGravity() * gravitySign * (fluid == FluidType.Honey ? 0.22f : 0.35f) * dt;
+            {
+                // Vanilla Player.Update liquid gravity ratios (water/lava 0.2/0.4, honey 0.1/0.4,
+                // shimmer 0.15/0.4) and reduced terminal sink speed.
+                float gravityFactor = fluid switch
+                {
+                    FluidType.Honey => 0.25f,
+                    FluidType.Shimmer => 0.375f,
+                    _ => 0.5f,
+                };
+                velocity += GetGravity() * gravitySign * gravityFactor * dt;
+                float maxSink = fluid == FluidType.Honey ? 3.0f : fluid == FluidType.Shimmer ? 5.0f : 6.0f;
+                if (velocity.Y * gravitySign > maxSink)
+                    velocity.Y = maxSink * gravitySign;
+            }
             else if (onLiquidSurface)
                 velocity.Y = 0f;
         }
@@ -5308,14 +5345,19 @@ public partial class Player : CharacterBody3D, IDamageable
             velocity += GetGravity() * gravitySign * dt;
         }
 
-        // Handle Jump, Swimming & Cloud in a Bottle Double-Jump
-        if (!shipMount && !_mainGameUi.BlocksMovement && Input.IsActionJustPressed("jump"))
+        // Handle Jump, Swimming & Cloud in a Bottle Double-Jump. Holding JUMP underwater
+        // swims upward continuously at vanilla jumpSpeed (6.01 water/5.51 honey, scaled by
+        // Flipper), while dry jumps still require a fresh press.
+        bool swimHeld = !shipMount && !_mainGameUi.BlocksMovement && Input.IsActionPressed("jump");
+        bool jumpPressed = !shipMount && !_mainGameUi.BlocksMovement && Input.IsActionJustPressed("jump");
+        if (inFluid && swimHeld)
         {
-            if (inFluid)
-            {
-                velocity.Y = JumpVelocity * (fluid == FluidType.Honey ? HoneyJumpSpeedMultiplier : WaterJumpSpeedMultiplier) * gravitySign;
-            }
-            else if (onFloor)
+            float swimMult = fluid == FluidType.Honey ? HoneyJumpSpeedMultiplier : WaterJumpSpeedMultiplier;
+            velocity.Y = JumpVelocity * swimMult * gravitySign;
+        }
+        else if (jumpPressed)
+        {
+            if (onFloor)
             {
                 float mountMult = SpecialEquip?.IsMounted == true ? 1.55f : 1.0f;
                 velocity.Y = JumpVelocity * mountMult * gravitySign;

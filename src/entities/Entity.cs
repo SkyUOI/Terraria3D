@@ -287,7 +287,7 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
                 type is DamageType.Melee or DamageType.Ranged or DamageType.Magic or DamageType.Summon)
                 Player.RecordInfoDamage(actualDmg);
             FloatingDamageText.Spawn(GetTree()?.CurrentScene, GlobalPosition, actualDmg, isPlayerHit: false);
-            audio.SoundManager.PlayNpcHit();
+            if (!IsDead) audio.SoundManager.PlayNpcHit(GlobalPosition);
             _hitFlashTimer = 0.14f;
             SetHitTint(new Color(1f, 0.38f, 0.38f));
 
@@ -378,7 +378,7 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     public virtual void OnDeath()
     {
         GD.Print($"[Entity] {TypeId} died");
-        audio.SoundManager.PlayNpcKill();
+        audio.SoundManager.PlayNpcKill(GlobalPosition);
 
         // Hook: notify mods before loot drops
         modding.hooks.HookManager.Fire("OnPreKill", this);

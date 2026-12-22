@@ -264,7 +264,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (Buffs.HasBuff("Invisibility")) Buffs.RemoveBuff("Invisibility");
         _invincibilityTimer = InvincibilityTime;
         Velocity += knockbackDir * knockbackForce;
-        SoundManager.PlayPlayerHit();
+        SoundManager.PlayPlayerHit(GlobalPosition);
         FloatingDamageText.Spawn(_main, GlobalPosition, netDamage, isPlayerHit: true);
         if (HasSquireT2Set && BuffRegistry.Exists("BallistaPanic"))
             ApplyBuff("BallistaPanic", 5f);
@@ -1553,7 +1553,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (blockId == "Trunk")
         {
             if (MiningSystem.GetAxePower(toolId) <= 0) return false;
-            SoundManager.PlayDig(blockId);
+            SoundManager.PlayDig(blockId, _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
             return ChopTreeFrom(tool, voxelPos);
         }
 
@@ -1620,7 +1620,7 @@ public partial class Player : CharacterBody3D, IDamageable
         PlacedHouseItem.FloorSupportChanged(_main, voxelPos);
         _main.Persistence?.RecordVoxelEdit(voxelPos, nextModel);
         _main.Network?.NotifyLocalVoxelEdit(voxelPos, nextModel);
-        SoundManager.PlayDig(blockId);
+        SoundManager.PlayDig(blockId, _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
         return true;
     }
 
@@ -1681,7 +1681,7 @@ public partial class Player : CharacterBody3D, IDamageable
     private bool CutPlant(VoxelTool tool, Vector3I voxelPos)
     {
         RemoveTerrainCell(tool, voxelPos);
-        SoundManager.PlayDig("Grass");
+        SoundManager.PlayDig("Grass", _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
         return true;
     }
 

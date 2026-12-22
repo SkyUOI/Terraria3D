@@ -205,7 +205,7 @@ public partial class MiningSystem : Node3D
         var (reqPower, hp) = GetBlockStats(blockId);
         int power = Math.Max(GetPickaxePower(toolId), GetAxePower(toolId));
 
-        SoundManager.PlayDig(blockId);
+        SoundManager.PlayDig(blockId, terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
 
         if (power < reqPower)
         {

@@ -16,6 +16,9 @@ public partial class BossHazardProjectile : Node3D
     public float Radius { get; set; } = 0.35f;
     public float LifeSeconds { get; set; } = 5f;
     public Color BoltColor { get; set; } = new(1f, 0.32f, 0.22f);
+    /// <summary>Banner family inherited along the parent-child spawn chain (vanilla
+    /// Projectile.bannerIdToRespondTo / FindBannerToAssociateTo). Empty means untagged hazards
+    /// such as traps must never receive banner damage reduction.</summary>
     public string BannerSource { get; set; } = "";
     public Player? TargetPlayer { get; set; }
     /// <summary>Host-assigned network id for multiplayer mirroring (0 = not networked).</summary>
@@ -104,6 +107,31 @@ public partial class BossHazardProjectile : Node3D
             ShadowEnabled = false,
         };
         AddChild(_light);
+    }
+
+    /// <summary>Resolve the banner family from a vanilla-style parent source: child projectiles
+    /// inherit their parent projectile's family, and projectiles fired by an entity use its TypeId.</summary>
+    public static string InheritBannerSource(Node? source, string explicitSource = "")
+    {
+        if (!string.IsNullOrEmpty(explicitSource)) return explicitSource;
+        return source switch
+        {
+            BossHazardProjectile projectile => projectile.BannerSource,
+            Entity entity => entity.TypeId,
+            _ => string.Empty,
+        };
+    }
+
+    /// <summary>Spawn a secondary hostile projectile that inherits this projectile's banner family.</summary>
+    public BossHazardProjectile? SpawnChild(Vector3 origin, Vector3 velocity, Color color, int damage,
+        float radius = 0.35f, float lifeSeconds = 5f, string spriteName = "", int spriteFrames = 1,
+        float spritePixel = 0.03f, float spriteFps = 8f, bool disableTerrainCollision = false)
+    {
+        Main? main = GetTree()?.CurrentScene as Main ?? TargetPlayer?.MainScene;
+        if (main == null || main.Network?.IsClient == true) return null;
+        return main.SpawnManager?.SpawnHostileProjectile(origin, velocity, color, damage, radius, lifeSeconds,
+            TargetPlayer, spriteName, spriteFrames, spritePixel, spriteFps, disableTerrainCollision,
+            BannerSource, this);
     }
 
     public override void _ExitTree()

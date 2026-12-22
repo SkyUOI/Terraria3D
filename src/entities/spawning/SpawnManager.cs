@@ -1588,7 +1588,8 @@ public partial class SpawnManager : Node3D
     public BossHazardProjectile SpawnHostileProjectile(Vector3 origin, Vector3 velocity, Color color,
         int damage, float radius = 0.35f, float lifeSeconds = 5f, Player? target = null,
         string spriteName = "", int spriteFrames = 1, float spritePixel = 0.03f,
-        float spriteFps = 8f, bool disableTerrainCollision = false)
+        float spriteFps = 8f, bool disableTerrainCollision = false,
+        string bannerSource = "", Node? source = null)
     {
         var projectile = new BossHazardProjectile
         {
@@ -1599,6 +1600,7 @@ public partial class SpawnManager : Node3D
             Radius = radius,
             LifeSeconds = lifeSeconds,
             TargetPlayer = target ?? Player,
+            BannerSource = BossHazardProjectile.InheritBannerSource(source, bannerSource),
             SpriteName = spriteName,
             SpriteFrames = spriteFrames,
             SpritePixelWorldSize = spritePixel,

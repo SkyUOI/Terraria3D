@@ -520,6 +520,11 @@ public partial class MainGameUi
     // An inventory overlay frees the pointer. Real slot controls consume clicks first.
     public override void _UnhandledInput(InputEvent ev)
     {
+        if (HandleBannerGamepadInput(ev))
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (PlayerInventoryOpen && ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } housingClick &&
             HandleHousingWorldClick(housingClick.Position, housingClick.ButtonIndex == MouseButton.Right))
         {

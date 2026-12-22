@@ -6,6 +6,7 @@ namespace Terraria3D;
 public partial class PlacedHouseItem
 {
     private MeshInstance3D? _banner;
+    private bool _bannerSurface;
     public float BannerWind { get; private set; }
     public bool IsBanner => _banner != null;
 
@@ -84,9 +85,11 @@ public partial class PlacedHouseItem
         model.ExtraCullMargin = Constants.BlockSize;
         AddToGroup("hanging_banners");
         if (BannerCatalog.Thresholds.ContainsKey(FurnitureId)) AddToGroup("creature_banners");
-        bool surface = BiomeDetector.GetDepthLayer(VoxelPos.Y,
+        // Keep processing even below the surface: ambient wind stays surface-gated below, but
+        // player WindGrid pushes must still sway hanging cloth as the player passes through it.
+        _bannerSurface = BiomeDetector.GetDepthLayer(VoxelPos.Y,
             BiomeDetector.GetSurfaceHeight(VoxelPos.X, VoxelPos.Z)) == DepthLayer.Surface;
-        SetProcess(surface);
+        SetProcess(true);
     }
 
     private bool Exposed(Main main)
@@ -104,11 +107,18 @@ public partial class PlacedHouseItem
 
     private void UpdateBanner(Main main)
     {
+        float push = main.Player?.BannerWindPush(VoxelPos) ?? 0f;
         float wind = main.WorldEvents.WindSpeedCurrent;
         float strength = Mathf.Clamp((Mathf.Abs(wind) - 0.08f) / 0.10f, 0, 1);
-        float phase = (VoxelPos.X + VoxelPos.Y / 100) * 0.5f;
-        float cycle = strength > 0 && Exposed(main)
-            ? (wind + 0.5f * Mathf.Cos(main.Walls.BannerPhase + phase)) * strength : 0;
+        bool ambientActive = strength > 0 && _bannerSurface;
+        float cycle = 0f;
+        if ((ambientActive || push != 0f) && Exposed(main))
+        {
+            float phase = (VoxelPos.X + VoxelPos.Y / 100) * 0.5f;
+            float ambient = ambientActive
+                ? (wind + 0.5f * Mathf.Cos(main.Walls.BannerPhase + phase)) * strength : 0f;
+            cycle = ambient + push;
+        }
         if (cycle == BannerWind) return;
         BannerWind = cycle;
         _banner!.SetInstanceShaderParameter("wind_cycle", cycle);

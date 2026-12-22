@@ -26,7 +26,96 @@ internal sealed class BannerProgress
 
 public partial class Player
 {
+    private sealed class BannerWindCell
+    {
+        public int Tick;
+        public int DirectionX;
+    }
+
+    private const int BannerWindLifetimeTicks = 60;
     private readonly HashSet<string> _nearbyBanners = new();
+    private readonly Dictionary<Vector3I, BannerWindCell> _bannerWindCells = new();
+    private int _bannerWindTick;
+    private float _bannerWindTickAccumulator;
+
+    public int BannerWindTick => _bannerWindTick;
+
+    /// <summary>
+    /// 3D mapping of TileDrawing.WindGrid.ScanPlayer: while a living player moves, stamp every
+    /// voxel cell touched by the player capsule with the current tick and horizontal velocity sign.
+    /// Banners sample these cells for a decaying cloth push.
+    /// </summary>
+    private void ScanBannerWindGrid()
+    {
+        _bannerWindTick++;
+        if (_main?.Terrain == null) return;
+        if ((_bannerWindTick & 63) == 0)
+        {
+            List<Vector3I>? expired = null;
+            foreach (var pair in _bannerWindCells)
+                if (_bannerWindTick - pair.Value.Tick > BannerWindLifetimeTicks)
+                    (expired ??= []).Add(pair.Key);
+            if (expired != null)
+                foreach (var cell in expired) _bannerWindCells.Remove(cell);
+        }
+        if (IsDead || Velocity.LengthSquared() < 0.0001f) return;
+        float vx = Velocity.X;
+        float vz = Velocity.Z;
+        int directionX = Mathf.Abs(vx) >= Mathf.Abs(vz) ? System.Math.Sign(vx) : System.Math.Sign(vz);
+        if (directionX == 0) return;
+        float halfHeight = 0.725f;
+        float radius = 0.45f;
+        if (BodyShape?.Shape is CapsuleShape3D capsule)
+        {
+            halfHeight = capsule.Height * 0.5f;
+            radius = capsule.Radius;
+        }
+        Vector3 origin = GlobalPosition;
+        Vector3I min = (Vector3I)_main.Terrain.ToLocal(origin - new Vector3(radius, halfHeight, radius)).Floor();
+        Vector3I max = (Vector3I)_main.Terrain.ToLocal(origin + new Vector3(radius, halfHeight, radius)).Floor();
+        for (int x = min.X; x <= max.X; x++)
+        {
+            for (int y = min.Y; y <= max.Y; y++)
+            {
+                for (int z = min.Z; z <= max.Z; z++)
+                {
+                    var cell = new Vector3I(x, y, z);
+                    if (!_bannerWindCells.TryGetValue(cell, out var wind))
+                    {
+                        wind = new BannerWindCell();
+                        _bannerWindCells[cell] = wind;
+                    }
+                    wind.Tick = _bannerWindTick;
+                    wind.DirectionX = directionX;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// TileDrawing.GetHighestWindGridPushComplex for the banner's three-cell column
+    /// (pushAnimationTimeTotal 60, totalPushForce 1.26, 3 loops, alternating direction).
+    /// </summary>
+    internal float BannerWindPush(Vector3I top)
+    {
+        if (_bannerWindTick <= 0) return 0f;
+        int youngest = int.MaxValue;
+        float result = 0f;
+        for (int i = 0; i < 3; i++)
+        {
+            if (!_bannerWindCells.TryGetValue(top + Vector3I.Down * i, out var wind)) continue;
+            int age = _bannerWindTick - wind.Tick;
+            if (age <= 0 || age > BannerWindLifetimeTicks || age >= youngest) continue;
+            youngest = age;
+            float normalized = age / (float)BannerWindLifetimeTicks;
+            int loopIndex = (int)(normalized * 3f);
+            float fraction = normalized * 3f % 1f;
+            int direction = loopIndex % 2 == 1 ? -wind.DirectionX : wind.DirectionX;
+            float amplitude = 1.26f * direction * (3 - loopIndex);
+            result = fraction > 0.5f ? (1f - fraction) * amplitude : fraction * amplitude;
+        }
+        return result;
+    }
 
     // A visiting client must never write the host's rewards into its local world.
     internal BannerProgress Banners => _main.Network?.IsClient == true
@@ -132,6 +221,15 @@ public partial class Player
 
     private void UpdateBannerBuff(float delta)
     {
+        _bannerWindTickAccumulator += Mathf.Min(delta, 0.1f) * 60f;
+        int steps = 0;
+        while (_bannerWindTickAccumulator >= 1f && steps < 4)
+        {
+            _bannerWindTickAccumulator -= 1f;
+            steps++;
+        }
+        if (steps == 0 && _bannerWindTick == 0) steps = 1;
+        for (int i = 0; i < steps; i++) ScanBannerWindGrid();
         ScanBanners();
         // Vanilla refreshes buff 147 for two ticks while in range.
         // Manage the short timeout here because BuffManager treats exactly zero as permanent.

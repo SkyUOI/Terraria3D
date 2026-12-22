@@ -17,7 +17,8 @@ public partial class MainGameUi
     private readonly List<SlotWidget> _bannerCells = [];
     private readonly List<string> _claimable = [];
     private bool _bannerPage, _bannerGrid;
-    private int _bannerRevision, _bannerFocus, _bannerStart, _bannerColumns;
+    private int _bannerRevision, _bannerFocus, _bannerGridFocus, _bannerStart, _bannerColumns, _bannerGridCapacity;
+    private bool _bannerStickLeft, _bannerStickRight, _bannerStickUp, _bannerStickDown;
     private float _bannerOffset;
     private string? _repeatBanner;
     private int _repeatLimit, _splitCooldown, _splitDelay, _splitCounter, _splitAttempts;
@@ -26,6 +27,25 @@ public partial class MainGameUi
 
     private static Texture2D BannerImage(string name) =>
         GD.Load<Texture2D>("res://src/ui/main_game_ui/banner_claim/" + name + ".png");
+
+    public bool BannerPageOpen => _bannerPage;
+    public bool BannerGridOpen => _bannerGrid;
+    public bool BannerToggleVisible => _bannerToggle != null && _bannerToggle.Visible;
+    public int BannerFocusIndex => _bannerFocus;
+    public int BannerGridFocusIndex => _bannerGridFocus;
+    public int BannerClaimableCount => _claimable.Count;
+    public string BannerFocusedItem => _bannerPage && _claimable.Count > 0
+        ? _claimable[Math.Clamp(_bannerGrid ? _bannerGridFocus : _bannerFocus, 0, _claimable.Count - 1)]
+        : string.Empty;
+    public int BannerVisibleCellCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (var cell in _bannerCells) if (cell.Root.Visible) count++;
+            return count;
+        }
+    }
 
     private void BuildBannerPage()
     {
@@ -49,7 +69,9 @@ public partial class MainGameUi
         _bannerNotice.PivotOffset = _bannerNotice.Size / 2;
         _bannerSelection = new ColorRect
         {
-            Color = Color.Color8(255, 231, 69), Position = new Vector2(2, 33), Size = new Vector2(32, 4),
+            Color = Color.Color8(255, 231, 69),
+            Position = new Vector2(2, 33),
+            Size = new Vector2(32, 4),
             MouseFilter = MouseFilterEnum.Ignore,
         };
         _bannerToggle.AddChild(_bannerSelection);
@@ -89,7 +111,9 @@ public partial class MainGameUi
     {
         _bannerColumns = Math.Max(1, ((int)_hudRoot.Size.X - 590) / 42);
         int capacity = _bannerColumns * Math.Max(1, ((int)_hudRoot.Size.Y - 360) / 42);
+        _bannerGridCapacity = capacity;
         _bannerStart = Math.Clamp(_bannerStart, 0, Math.Max(0, _claimable.Count - capacity));
+        _bannerGridFocus = Math.Clamp(_bannerGridFocus, 0, Math.Max(0, _claimable.Count - 1));
         _bannerUp.Visible = _bannerGrid && _bannerStart > 0;
         _bannerDown.Visible = _bannerGrid && _bannerStart + capacity < _claimable.Count;
         _bannerUp.Position = new Vector2(290, 342) - _strip.Position;
@@ -133,7 +157,9 @@ public partial class MainGameUi
 
     private void SetBannerBackground(SlotWidget cell)
     {
-        bool selected = !_bannerGrid && cell.Root.Size.X == 52;
+        bool gridSelected = _bannerGrid && _bannerGridFocus >= 0 && _bannerGridFocus < _claimable.Count &&
+            cell.Stack.ItemId == _claimable[_bannerGridFocus];
+        bool selected = gridSelected || !_bannerGrid && cell.Root.Size.X == 52;
         cell.Bg.Texture = selected ? LocalAssets.Image("Inventory_Back14")
             : BannerImage(Player.Banners.NewBanners.Contains(cell.Stack.ItemId!) ? "Inventory_Back15" : "Inventory_Back2");
         cell.Bg.Modulate = selected ? Colors.White : new Color(1, 1, 1, 0.82f);
@@ -179,6 +205,168 @@ public partial class MainGameUi
         _splitCooldown = 30;
         _splitAttempts = _splitCounter = 0;
         ClaimBanners(1);
+    }
+
+    private void EnsureBannerGridFocusVisible()
+    {
+        int columns = Math.Max(1, _bannerColumns);
+        int capacity = Math.Max(columns, _bannerGridCapacity);
+        int rows = Math.Max(1, capacity / columns);
+        int row = _bannerGridFocus / columns;
+        int firstRow = _bannerStart / columns;
+        if (row < firstRow) _bannerStart = row * columns;
+        else if (row >= firstRow + rows) _bannerStart = (row - rows + 1) * columns;
+        _bannerStart = Math.Clamp(_bannerStart, 0, Math.Max(0, _claimable.Count - capacity));
+    }
+
+    private void ToggleBannerGrid()
+    {
+        if (!_bannerPage || _claimable.Count == 0) return;
+        if (_bannerGrid)
+        {
+            _bannerGrid = false;
+            _bannerFocus = Math.Clamp(_bannerGridFocus, 0, _claimable.Count - 1);
+            _bannerOffset = _bannerFocus;
+        }
+        else
+        {
+            _bannerGrid = true;
+            _bannerGridFocus = Math.Clamp(_bannerFocus, 0, _claimable.Count - 1);
+            EnsureBannerGridFocusVisible();
+        }
+        Sound("Menu_Tick");
+        RefreshCraftingStrip();
+    }
+
+    private void MoveBannerGrid(int dx, int dy)
+    {
+        if (!_bannerGrid || _claimable.Count == 0) return;
+        int columns = Math.Max(1, _bannerColumns);
+        int index = Math.Clamp(_bannerGridFocus, 0, _claimable.Count - 1);
+        int next = Math.Clamp(index + dx + dy * columns, 0, _claimable.Count - 1);
+        if (next == index) return;
+        _bannerGridFocus = next;
+        EnsureBannerGridFocusVisible();
+        Sound("Menu_Tick");
+        RefreshCraftingStrip();
+    }
+
+    private void ActivateBannerFocus()
+    {
+        if (!_bannerPage || _claimable.Count == 0) return;
+        if (_bannerGrid)
+        {
+            _bannerFocus = Math.Clamp(_bannerGridFocus, 0, _claimable.Count - 1);
+            _bannerOffset = _bannerFocus;
+            _bannerGrid = false;
+            Sound("Menu_Tick");
+            RefreshCraftingStrip();
+            return;
+        }
+        string item = _claimable[Math.Clamp(_bannerFocus, 0, _claimable.Count - 1)];
+        _repeatButton = MouseButton.Left;
+        _repeatBanner = item;
+        _repeatLimit = 1;
+        _splitDelay = 7;
+        _splitCooldown = 30;
+        _splitAttempts = _splitCounter = 0;
+        ClaimBanners(1);
+        _repeatBanner = null;
+    }
+
+    private bool NavigateBanner(int dx, int dy)
+    {
+        if (!_bannerPage || _claimable.Count == 0) return false;
+        if (_bannerGrid)
+        {
+            MoveBannerGrid(dx, dy);
+            return true;
+        }
+        if (dy != 0)
+        {
+            MoveBanners(dy);
+            return true;
+        }
+        if (dx != 0)
+        {
+            ToggleBannerGrid();
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Gamepad banner page controls: strip up/down, grid enter + directional navigation,
+    /// A selects/claims, B leaves grid/page, X/Y toggle grid.</summary>
+    private bool HandleBannerGamepadInput(InputEvent ev)
+    {
+        if (!_bannerPage || _claimable.Count == 0) return false;
+        if (ev is InputEventJoypadButton button)
+        {
+            if (!button.Pressed) return false;
+            return button.ButtonIndex switch
+            {
+                JoyButton.DpadUp => NavigateBanner(0, -1),
+                JoyButton.DpadDown => NavigateBanner(0, 1),
+                JoyButton.DpadLeft => NavigateBanner(-1, 0),
+                JoyButton.DpadRight => NavigateBanner(1, 0),
+                JoyButton.A => ActivateBannerOrClaim(),
+                JoyButton.B => CloseBannerGamepadLevel(),
+                JoyButton.X or JoyButton.Y => ToggleGridFromGamepad(),
+                _ => false,
+            };
+        }
+        if (ev is InputEventJoypadMotion motion)
+        {
+            if (motion.Axis == JoyAxis.LeftX)
+            {
+                bool left = motion.AxisValue < -0.55f;
+                bool right = motion.AxisValue > 0.55f;
+                bool leftEdge = left && !_bannerStickLeft;
+                bool rightEdge = right && !_bannerStickRight;
+                if (Mathf.Abs(motion.AxisValue) < 0.3f) { _bannerStickLeft = _bannerStickRight = false; }
+                _bannerStickLeft = left;
+                _bannerStickRight = right;
+                if (leftEdge) return NavigateBanner(-1, 0);
+                if (rightEdge) return NavigateBanner(1, 0);
+            }
+            else if (motion.Axis == JoyAxis.LeftY)
+            {
+                bool up = motion.AxisValue < -0.55f;
+                bool down = motion.AxisValue > 0.55f;
+                bool upEdge = up && !_bannerStickUp;
+                bool downEdge = down && !_bannerStickDown;
+                if (Mathf.Abs(motion.AxisValue) < 0.3f) { _bannerStickUp = _bannerStickDown = false; }
+                _bannerStickUp = up;
+                _bannerStickDown = down;
+                if (upEdge) return NavigateBanner(0, -1);
+                if (downEdge) return NavigateBanner(0, 1);
+            }
+        }
+        return false;
+    }
+
+    private bool ActivateBannerOrClaim()
+    {
+        ActivateBannerFocus();
+        return true;
+    }
+
+    private bool ToggleGridFromGamepad()
+    {
+        ToggleBannerGrid();
+        return true;
+    }
+
+    private bool CloseBannerGamepadLevel()
+    {
+        if (_bannerGrid)
+        {
+            ToggleBannerGrid();
+            return true;
+        }
+        _bannerPage = false;
+        RefreshCraftingStrip();
+        return true;
     }
 
     private void ClaimBanners(int amount)

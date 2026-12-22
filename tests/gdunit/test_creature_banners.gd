@@ -161,3 +161,133 @@ func test_old_ones_army_reduced_banner_strength():
 	assert_int(player.BannerKills("DD2GoblinBanner")).is_equal(9)
 	assert_bool(player.HasBannerFor("Dd2Enemy_555")).is_false()
 	await Helper.dispose_world(self,world)
+
+func test_projectile_parent_chain_and_untagged_trap():
+	var world = Helper.spawn_world(self)
+	var player = world.Player
+	await Helper.wait_for_player_floor(self,player)
+	world.SetWorldDifficulty("Classic")
+	player.InvincibilityTime = 0.0
+	player.Godmode = false
+	player.Health = 500
+	player.ClearMainInventory()
+	var top := Vector3i(world.Terrain.to_local(player.global_position).floor()) + Vector3i(5,10,0)
+	var tool = world.Terrain.get_voxel_tool()
+	tool.set_voxel(top+Vector3i.UP,world.GetBlockModel("Stone"))
+	player.GiveItem("ZombieBanner",1)
+	assert_bool(player.SelectItemById("ZombieBanner")).is_true()
+	assert_bool(player.PlaceSelectedBlockAt(top)).is_true()
+	assert_bool(player.HasBannerFor("Zombie")).is_true()
+
+	# Parent projectile tagged as Zombie; a child/secondary projectile must inherit the source.
+	var origin: Vector3 = player.global_position + Vector3.UP*0.7
+	var parent = load("res://src/items/BossHazardProjectile.cs").new()
+	parent.name = "BannerParent"
+	parent.BannerSource = "Zombie"
+	parent.TargetPlayer = player
+	parent.Armed = false
+	parent.DisableTerrainCollision = true
+	parent.LifeSeconds = 30.0
+	world.add_child(parent)
+	parent.position = origin + Vector3.UP*3.0
+	var child = parent.SpawnChild(origin,Vector3.ZERO,Color.WHITE,21,2.0,3.0,"",1,0.03,8.0,true)
+	assert_object(child).is_not_null()
+	assert_str(str(child.BannerSource)).is_equal("Zombie")
+	var grandchild = child.SpawnChild(origin,Vector3.ZERO,Color.WHITE,21,2.0,3.0,"",1,0.03,8.0,true)
+	assert_object(grandchild).is_not_null()
+	assert_str(str(grandchild.BannerSource)).is_equal("Zombie")
+	child.set_physics_process(false)
+	grandchild.set_physics_process(false)
+	var hp: int = player.Health
+	grandchild._physics_process(0.001)
+	assert_int(hp-player.Health).is_equal(15)
+	player.Health = hp
+
+	# Untagged trap projectile and its child remain untagged and deal full damage.
+	var trap = load("res://src/items/BossHazardProjectile.cs").new()
+	trap.name = "UntaggedTrap"
+	trap.BannerSource = ""
+	trap.TargetPlayer = player
+	trap.Armed = false
+	trap.DisableTerrainCollision = true
+	trap.LifeSeconds = 30.0
+	world.add_child(trap)
+	trap.position = origin + Vector3.UP*3.0
+	var trap_child = trap.SpawnChild(origin,Vector3.ZERO,Color.WHITE,21,2.0,3.0,"",1,0.03,8.0,true)
+	assert_object(trap_child).is_not_null()
+	assert_str(str(trap_child.BannerSource)).is_equal("")
+	trap_child.set_physics_process(false)
+	hp = player.Health
+	trap_child._physics_process(0.001)
+	assert_int(hp-player.Health).is_equal(21)
+	player.Health = hp
+
+	# Direct entity-sourced projectiles resolve the parent NPC TypeId as their banner family.
+	var zombie = enemy_for(world,"Zombie")
+	var from_entity = world.SpawnManager.SpawnHostileProjectile(origin,Vector3.ZERO,Color.WHITE,1,2.0,3.0,player,"",1,0.03,8.0,true,"",zombie)
+	assert_object(from_entity).is_not_null()
+	assert_str(str(from_entity.BannerSource)).is_equal("Zombie")
+	from_entity.set_physics_process(false)
+	from_entity.queue_free()
+	zombie.queue_free()
+	await get_tree().process_frame
+
+	# Actual unowned trap projectile (MagicProjectile) also ignores the nearby banner.
+	player.InvincibilityTime = 0.0
+	var dart = load("res://src/items/MagicProjectile.cs").new()
+	dart.name = "TrapProjectileTest"
+	dart.OwnerPlayer = null
+	dart.Damage = 21
+	dart.CollisionRadius = 1.1
+	dart.LifeSeconds = 2.0
+	dart.Velocity = Vector3.ZERO
+	world.add_child(dart)
+	dart.global_position = origin
+	for _i in 4:
+		await get_tree().physics_frame
+		if not is_instance_valid(dart) or dart.is_queued_for_deletion():
+			break
+	assert_int(hp-player.Health).is_equal(21)
+	player.Health = hp
+	if is_instance_valid(dart) and not dart.is_queued_for_deletion():
+		dart.queue_free()
+	for node in [parent,child,grandchild,trap,trap_child]:
+		if is_instance_valid(node) and not node.is_queued_for_deletion():
+			node.queue_free()
+	await get_tree().process_frame
+	await Helper.dispose_world(self,world)
+
+func test_wind_grid_player_push():
+	var world = Helper.spawn_world(self)
+	var player = world.Player
+	await Helper.wait_for_player_floor(self,player)
+	world.WorldEvents.AutoWeatherEnabled = false
+	world.WorldEvents.SetWindForTest(0.0,0.0)
+	var base := Vector3i(world.Terrain.to_local(player.global_position).floor())
+	var top := base + Vector3i(4,12,0)
+	var tool = world.Terrain.get_voxel_tool()
+	tool.set_voxel(top+Vector3i.UP,world.GetBlockModel("Stone"))
+	player.ClearMainInventory()
+	player.GiveItem("RedBanner",1)
+	assert_bool(player.SelectItemById("RedBanner")).is_true()
+	assert_bool(player.PlaceSelectedBlockAt(top)).is_true()
+	var banner = get_tree().get_nodes_in_group("hanging_banners").back()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_float(banner.BannerWind).is_zero()
+
+	# Move the player through the banner cells, then leave while the WindGrid push decays.
+	player.set_physics_process(false)
+	var origin: Vector3 = player.global_position
+	player.global_position = world.Terrain.to_global(Vector3(top)+Vector3(0.5,-0.5,0.5))
+	player.velocity = Vector3(6.0,0.0,0.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	player.global_position = origin + Vector3(0.0,0.0,30.0)
+	player.velocity = Vector3.ZERO
+	await get_tree().create_timer(0.10).timeout
+	assert_bool(absf(float(banner.BannerWind)) > 0.01).is_true()
+	assert_bool(float(banner.BannerWind) > 0.0).is_true()
+	await get_tree().create_timer(1.05).timeout
+	assert_float(banner.BannerWind).is_zero()
+	await Helper.dispose_world(self,world)

@@ -277,21 +277,21 @@ public partial class SpecialEquipmentController
         if (broom)
         {
             if (_witchBroomMountSprite != null)
-                _witchBroomMountSprite.GlobalPosition = p + Vector3.Down * 0.55f;
+                _witchBroomMountSprite.GlobalPosition = MountSpritePosition(p, 32f, 0.05f);
             if (_witchBroomTrinketSprite != null)
-                _witchBroomTrinketSprite.GlobalPosition = p + Vector3.Down * 0.22f + Vector3.Right * 0.58f;
+                _witchBroomTrinketSprite.GlobalPosition = MountSpritePosition(p, 18f, 0.05f) + Vector3.Right * 0.58f;
         }
         if (reindeer)
         {
-            Vector3 reindeerPos = p + Vector3.Down * 0.72f;
+            Vector3 reindeerPos = MountSpritePosition(p, 84f, 0.08f);
             if (_reindeerMountSprite != null) _reindeerMountSprite.GlobalPosition = reindeerPos;
             if (_reindeerMountFrontSprite != null) _reindeerMountFrontSprite.GlobalPosition = reindeerPos;
             if (_reindeerMountNoseSprite != null)
                 _reindeerMountNoseSprite.GlobalPosition = reindeerPos + Vector3.Back * 0.01f;
         }
         if (spooky && _spookyWoodMountSprite != null)
-            _spookyWoodMountSprite.GlobalPosition = p + Vector3.Down * 0.66f;
+            _spookyWoodMountSprite.GlobalPosition = MountSpritePosition(p, 74f, 0.08f);
         if (santank && _santankMountSprite != null)
-            _santankMountSprite.GlobalPosition = p + Vector3.Down * 0.62f;
+            _santankMountSprite.GlobalPosition = MountSpritePosition(p, 48f, 0.07f);
     }
 }

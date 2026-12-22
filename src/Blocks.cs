@@ -32,6 +32,7 @@ public static class Blocks
 
     private static FrozenDictionary<string, int> _models = FrozenDictionary<string, int>.Empty;
     private static FrozenDictionary<(string Id, int Shape), int> _shapeModels = FrozenDictionary<(string, int), int>.Empty;
+    private static FrozenDictionary<(string Id, int Mask), int> _trackModels = FrozenDictionary<(string, int), int>.Empty;
     private static FrozenDictionary<int, string> _ids = FrozenDictionary<int, string>.Empty;
     private static FrozenDictionary<int, int> _modelShapes = FrozenDictionary<int, int>.Empty;
 
@@ -46,6 +47,7 @@ public static class Blocks
         BlockPalette.Install(Library);
         var models = new Dictionary<string, int>();
         var shapeModels = new Dictionary<(string Id, int Shape), int>();
+        var trackModels = new Dictionary<(string Id, int Mask), int>();
         var ids = new Dictionary<int, string>();
         var modelShapes = new Dictionary<int, int>();
         foreach (var id in registry.Keys)
@@ -65,9 +67,23 @@ public static class Blocks
                 modelShapes[shaped] = shape;
             }
         }
+        foreach (string trackId in new[] { "MinecartTrack", "PressureTrack", "BoosterTrack" })
+        {
+            string baseName = trackId.ToLowerInvariant();
+            for (int mask = 0; mask < 16; mask++)
+            {
+                string resourceName = mask == 0 ? baseName : baseName + "_m" + mask;
+                int trackModel = Library.GetModelIndexFromResourceName(resourceName);
+                if (trackModel < 0) continue;
+                trackModels[(trackId, mask)] = trackModel;
+                ids[trackModel] = trackId;
+                modelShapes[trackModel] = 0;
+            }
+        }
         _registry = registry;
         _models = models.ToFrozenDictionary();
         _shapeModels = shapeModels.ToFrozenDictionary();
+        _trackModels = trackModels.ToFrozenDictionary();
         _ids = ids.ToFrozenDictionary();
         _modelShapes = modelShapes.ToFrozenDictionary();
     }
@@ -96,6 +112,13 @@ public static class Blocks
     /// <summary>Whether a voxel model is an unshaped solid cube (vanilla WorldGen.SolidTile).</summary>
     public static bool IsFullSolidModel(int model) =>
         model != 0 && _modelShapes.GetValueOrDefault(model, 0) == 0 && IsSolidModel(model);
+
+    /// <summary>Voxel model for a minecart track block with the given cardinal connection mask.</summary>
+    public static int TrackModel(string id, int mask) =>
+        _trackModels.GetValueOrDefault((id, mask), 0);
+
+    /// <summary>Whether a voxel model is any minecart track connection variant.</summary>
+    public static bool IsTrackModel(int model) => BlockPalette.IsTrackBlock(Id(model));
 
     /// <summary>Whether a voxel model is a hammerable Terraria platform.</summary>
     public static bool IsPlatformModel(int model) => Id(model) is "WoodPlatform" or "GoldenPlatform" or "EbonwoodPlatform" or "RichMahoganyPlatform" or "PearlwoodPlatform" or "BonePlatform" or "ShadewoodPlatform" or "BlueBrickPlatform" or "PinkBrickPlatform" or "GreenBrickPlatform" or "MetalShelf" or "BrassShelf" or "WoodShelf" or "DungeonShelf" or "ObsidianPlatform" or "GlassPlatform" or "PumpkinPlatform" or "SpookyPlatform" or "PalmWoodPlatform" or "MushroomPlatform" or "BorealWoodPlatform" or "SlimePlatform" or "SteampunkPlatform" or "SkywarePlatform" or "LivingWoodPlatform" or "HoneyPlatform" or "CactusPlatform" or "MartianPlatform" or "MeteoritePlatform" or "GranitePlatform" or "MarblePlatform" or "SpiderPlatform" or "LesionPlatform" or "CrystalPlatform" or "LihzahrdPlatform" or "FleshPlatform" or "FrozenPlatform" or "StonePlatform" or "AshWoodPlatform" or "CloudPlatform" or "DemonitePlatform" or "SnowPlatform" or "PinePlatform";
@@ -150,6 +173,9 @@ public static class Blocks
         "CrispyHoneyBlock" => "CrispyHoneyBlock",
         "WoodPlatform" => "WoodPlatform",
         "GoldenPlatform" => "GoldenPlatform",
+        "MinecartTrack" => "MinecartTrack",
+        "PressureTrack" => "PressureTrack",
+        "BoosterTrack" => "BoosterTrack",
         "RadioThingMonolith" => "DontStarveShaderItem",
         "Ebonstone" => "EbonstoneBlock",
         "Crimstone" => "CrimstoneBlock",
@@ -389,6 +415,9 @@ public static class Blocks
         "CrispyHoneyBlock" => "CrispyHoneyBlock",
         "WoodPlatform" => "WoodPlatform",
         "GoldenPlatform" => "GoldenPlatform",
+        "MinecartTrack" => "MinecartTrack",
+        "PressureTrack" => "PressureTrack",
+        "BoosterTrack" => "BoosterTrack",
         "DontStarveShaderItem" => "RadioThingMonolith",
         "GrayBrick" => "GrayBrick",
         "RedBrick" => "RedBrick",

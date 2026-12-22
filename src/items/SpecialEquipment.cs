@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Terraria3D.audio;
 using Terraria3D.entities;
@@ -7,26 +9,165 @@ namespace Terraria3D.items;
 
 /// <summary>
 /// Implements vanilla Terraria special equipment mechanics in 3D:
-/// - Grappling Hook (raycast latch + 3D chain beam + smooth reel pull)
-/// - Slime Mount (bouncy blue mount model beneath player + high jump)
-/// - Shadow Orb Light Pet (glowing floating light orb following player)
-/// - Radio Thing (DontStarveShaderItem): vanilla monolith screen filter approximated as a
-///   sepia-multiply viewport overlay while the item is equipped in an accessory slot
+/// - Multi-hook grappling (latched hooks pull toward their average anchor, verify supports,
+///   release on jump/support loss and respect each hook's reach/force/max-latch rules)
+/// - Mounts (Slime, Bee, Unicorn, Goat, Horses, UFO, Witch Broom, Scutlix, Pirate Ship,
+///   Reindeer, Spooky Wood, Santank, carts) with vanilla run/acceleration/jump/flight stats
+/// - Minecart rails (track blocks auto-snap/accelerate carts, boosters add speed, pressure
+///   tracks pulse wiring)
+/// - Shadow Orb Light Pet and Radio Thing sepia filter
 /// </summary>
 public partial class SpecialEquipmentController : Node3D
 {
     public Player Player { get; set; } = null!;
 
-    // Grappling Hook state
-    public bool IsGrappling { get; private set; }
+    // ── Grappling hook catalog & state (vanilla Projectile.AI_007_GrapplingHooks) ──
+    public sealed record HookSpec(string ItemId, string Kind, float ReachCells, float PullSpeed, int MaxLatched, bool Teleports);
+
+    private static readonly Dictionary<string, HookSpec> HookSpecs = new()
+    {
+        ["GrapplingHook"] = new("GrapplingHook", "Standard", 18.75f, 11f, 3, false),
+        ["IvyWhip"] = new("IvyWhip", "Standard", 25f, 11f, 3, false),
+        ["DualHook"] = new("DualHook", "Standard", 27.5f, 12.5f, 1, false),
+        ["WebSlinger"] = new("WebSlinger", "Standard", 23.5f, 11f, 8, false),
+        ["AmethystHook"] = new("AmethystHook", "Standard", 18.75f, 11f, 3, false),
+        ["TopazHook"] = new("TopazHook", "Standard", 20.625f, 11f, 3, false),
+        ["SapphireHook"] = new("SapphireHook", "Standard", 22.5f, 11f, 3, false),
+        ["EmeraldHook"] = new("EmeraldHook", "Standard", 24.375f, 11f, 3, false),
+        ["RubyHook"] = new("RubyHook", "Standard", 26.25f, 11f, 3, false),
+        ["DiamondHook"] = new("DiamondHook", "Standard", 28.125f, 11f, 3, false),
+        ["SkeletronHand"] = new("SkeletronHand", "Standard", 26.5f, 11f, 2, false),
+        ["BatHook"] = new("BatHook", "Standard", 31.25f, 14f, 3, false),
+        ["SpookyHook"] = new("SpookyHook", "Standard", 34.4f, 11f, 3, false),
+        ["CandyCaneHook"] = new("CandyCaneHook", "Standard", 25f, 11f, 3, false),
+        ["ChristmasHook"] = new("ChristmasHook", "Standard", 34.4f, 11f, 3, false),
+        ["SlimeHook"] = new("SlimeHook", "Standard", 18.75f, 11f, 3, false),
+        ["AntiGravityHook"] = new("AntiGravityHook", "AntiGravity", 31.25f, 11f, 3, false),
+        ["TendonHook"] = new("TendonHook", "Standard", 30f, 11f, 3, false),
+        ["ThornHook"] = new("ThornHook", "Standard", 30f, 11f, 3, false),
+        ["IlluminantHook"] = new("IlluminantHook", "Standard", 30f, 11f, 3, false),
+        ["WormHook"] = new("WormHook", "Standard", 30f, 11f, 3, false),
+        ["LunarHook"] = new("LunarHook", "Standard", 34.4f, 16f, 4, false),
+        ["StaticHook"] = new("StaticHook", "Standard", 37.5f, 11f, 1, false),
+        ["AmberHook"] = new("AmberHook", "Standard", 26.25f, 11f, 3, false),
+        ["SquirrelHook"] = new("SquirrelHook", "Standard", 18.75f, 11f, 3, false),
+        ["QueenSlimeHook"] = new("QueenSlimeHook", "QueenSlime", 31.25f, 11f, 1, true),
+    };
+
+    private static readonly string[] HookInventoryOrder =
+    [
+        "GrapplingHook", "AmethystHook", "TopazHook", "SapphireHook", "EmeraldHook",
+        "RubyHook", "DiamondHook", "AmberHook", "IvyWhip", "SlimeHook", "SkeletronHand",
+        "DualHook", "WebSlinger", "SquirrelHook", "BatHook", "CandyCaneHook", "SpookyHook",
+        "ChristmasHook", "TendonHook", "ThornHook", "IlluminantHook", "WormHook",
+        "StaticHook", "AntiGravityHook", "LunarHook", "QueenSlimeHook",
+    ];
+
+    private sealed class HookLatch
+    {
+        public string ItemId = string.Empty;
+        public string Kind = "Standard";
+        public Vector3I Cell;
+        public Vector3 Anchor;
+        public float PullSpeed = 11f;
+        public int MaxLatched = 3;
+        public bool IsAntiGravity;
+    }
+
+    private readonly List<HookLatch> _hookLatches = new();
+    private readonly List<MeshInstance3D> _extraHookChains = new();
+    private readonly List<MeshInstance3D> _extraHookTips = new();
+    public bool IsGrappling => _hookLatches.Count > 0;
     public Vector3 GrappleAnchor { get; private set; }
     public string ActiveHookKind { get; private set; } = "Standard";
-    public bool AntiGravityHookActive => IsGrappling && ActiveHookKind == "AntiGravity";
+    public string ActiveHookItemId { get; private set; } = string.Empty;
+    public int ActiveHookCount => _hookLatches.Count;
+    public bool AntiGravityHookActive => _hookLatches.Any(h => h.Kind == "AntiGravity");
     public bool AntiGravityHookTipVisible => _antiGravityHookTipSprite != null && _antiGravityHookTipSprite.Visible;
     public string AntiGravityHookTipSpriteName => _antiGravityHookTipSprite?.SpriteName ?? string.Empty;
     private MeshInstance3D _hookChainMesh = null!;
     private MeshInstance3D _hookTipMesh = null!;
     private Hd2dSprite? _antiGravityHookTipSprite;
+
+    // ── Mount stats from vanilla Mount.Initialize ───────────────────────────────
+    public sealed record MountStats(
+        float RunSpeed, float DashSpeed, float Acceleration, float JumpSpeed,
+        float FallDamage = 1f, int ExtraFall = 0, bool ConstantJump = false,
+        bool BlockExtraJumps = false, bool Hover = false, int FlightTimeMax = 0,
+        bool IgnoresHoverFatigue = false, bool IsMinecart = false, bool CanRideTracks = false,
+        bool Additive = false);
+
+    private static readonly Dictionary<string, MountStats> MountStatsByKind = new()
+    {
+        ["Slime"] = new(4f, 4f, 0.18f, 8.25f, 0.5f, 10, ConstantJump: true),
+        ["Pillion"] = new(5.5f, 5.5f, 0.2f, 7.25f, 0.5f, 0, ConstantJump: true, FlightTimeMax: 80),
+        ["Bee"] = new(2f, 2f, 0.16f, 4f, 0f, 0, BlockExtraJumps: true, Hover: true, FlightTimeMax: 320),
+        ["UFO"] = new(8f, 8f, 0.16f, 4f, 0f, 0, BlockExtraJumps: true, Hover: true, FlightTimeMax: 320, IgnoresHoverFatigue: true),
+        ["WitchBroom"] = new(9f, 9f, 0.16f, 4f, 0f, 0, BlockExtraJumps: true, Hover: true, FlightTimeMax: 320, IgnoresHoverFatigue: true),
+        ["PirateShip"] = new(3f, 6f, 0.12f, 1f, 0f, 0, BlockExtraJumps: true, FlightTimeMax: 320, IgnoresHoverFatigue: true),
+        ["Reindeer"] = new(5.5f, 12f, 0.09f, 5.31f, 0f, 0, FlightTimeMax: 160),
+        ["Scutlix"] = new(8f, 8f, 0.4f, 10.01f, 0f),
+        ["Unicorn"] = new(4f, 12f, 0.3f, 8.01f, 0.2f),
+        ["Goat"] = new(4f, 12f, 0.3f, 8.01f, 0.2f),
+        ["PaintedHorse"] = new(3f, 9f, 0.25f, 7.01f, 0.5f),
+        ["MajesticHorse"] = new(3f, 9f, 0.25f, 7.01f, 0.5f),
+        ["DarkHorse"] = new(3f, 9f, 0.25f, 7.01f, 0.5f),
+        ["SpookyWood"] = new(12f, 16f, 0.5f, 7f, 0.1f),
+        ["Santank"] = new(8f, 8f, 0.4f, 9.01f, 0f),
+        ["GolfCart"] = new(8f, 8f, 0.25f, 8.01f, 0.2f),
+        ["Wolf"] = new(9.5f, 9.5f, 0.18f, 9.01f, 0.1f),
+        ["Rat"] = new(4.5f, 7.5f, 0.15f, 6.01f, 0.1f),
+        ["Minecart"] = new(13f, 13f, 0.04f, 5.15f, 1f, 0, BlockExtraJumps: true, IsMinecart: true, CanRideTracks: true),
+        ["PirateMinecart"] = new(13f, 13f, 0.04f, 5.15f, 1f, 0, BlockExtraJumps: true, IsMinecart: true, CanRideTracks: true),
+        ["RollerSkates"] = new(1f, 1f, 0.1f, 1f, 1f, 0, Additive: true, CanRideTracks: true),
+        ["RollerSkatesGreen"] = new(1f, 1f, 0.1f, 1f, 1f, 0, Additive: true, CanRideTracks: true),
+        ["RollerSkatesWhite"] = new(1f, 1f, 0.1f, 1f, 1f, 0, Additive: true, CanRideTracks: true),
+        ["RollerSkatesPink"] = new(1f, 1f, 0.1f, 1f, 1f, 0, Additive: true, CanRideTracks: true),
+    };
+
+    private static readonly Dictionary<string, string> MountItemKinds = new()
+    {
+        ["SlimySaddle"] = "Slime",
+        ["HoneyedGoggles"] = "Bee",
+        ["BlessedApple"] = "Unicorn",
+        ["CosmicCarKey"] = "UFO",
+        ["BrainScrambler"] = "Scutlix",
+        ["WitchBroom"] = "WitchBroom",
+        ["ReindeerBells"] = "Reindeer",
+        ["PirateShipMountItem"] = "PirateShip",
+        ["SpookyWoodMountItem"] = "SpookyWood",
+        ["SantankMountItem"] = "Santank",
+        ["QueenSlimeMountSaddle"] = "Pillion",
+        ["WallOfFleshGoatMountItem"] = "Goat",
+        ["GolfCart"] = "GolfCart",
+        ["PaintedHorseSaddle"] = "PaintedHorse",
+        ["MajesticHorseSaddle"] = "MajesticHorse",
+        ["DarkHorseSaddle"] = "DarkHorse",
+        ["WolfMountItem"] = "Wolf",
+        ["RatMountItem"] = "Rat",
+        ["RollerSkatesBlueMountItem"] = "RollerSkates",
+        ["RollerSkatesGreenMountItem"] = "RollerSkatesGreen",
+        ["RollerSkatesClassicMountItem"] = "RollerSkatesWhite",
+        ["RollerSkatesPartyMountItem"] = "RollerSkatesPink",
+    };
+
+    private static readonly HashSet<string> MinecartItemIds = new()
+    {
+        "Minecart", "PirateMinecart", "MinecartMech", "DesertMinecart", "FishMinecart",
+        "BeeMinecart", "LadybugMinecart", "PigronMinecart", "SunflowerMinecart", "HellMinecart",
+        "ShroomMinecart", "AmethystMinecart", "TopazMinecart", "SapphireMinecart", "EmeraldMinecart",
+        "RubyMinecart", "DiamondMinecart", "AmberMinecart", "BeetleMinecart", "MeowmereMinecart",
+        "PartyMinecart", "SteampunkMinecart", "CoffinMinecart", "DiggingMoleMinecart",
+        "FartMinecart", "TerraFartMinecart",
+    };
+
+    private static readonly Dictionary<string, (string Sprite, int Frames, float FrameHeightPx)> MinecartVisuals = new()
+    {
+        ["MinecartMech"] = ("Mount_MinecartMech", 3, 38f),
+        ["MinecartWood"] = ("Mount_MinecartWood", 3, 34f),
+        ["DesertMinecart"] = ("Mount_MinecartDesert", 3, 34f),
+        ["FishMinecart"] = ("Mount_MinecartMineCarp", 3, 34f),
+    };
 
     // Mount state
     public const float PirateShipFlightMaxTicks = 320f;
@@ -34,30 +175,88 @@ public partial class SpecialEquipmentController : Node3D
     public const float ScutlixSpeedMultiplier = 1.55f;
     public bool IsMounted { get; private set; }
     public string ActiveMountKind { get; private set; } = "Slime";
-    public bool IsFlyingMount => IsMounted && ActiveMountKind is "PirateShip" or "UFO" or "WitchBroom" or "Reindeer";
+    public string ActiveMountItemId { get; private set; } = string.Empty;
+    public MountStats CurrentMountStats =>
+        IsMounted && MountStatsByKind.TryGetValue(ActiveMountKind, out var stats) ? stats : MountStatsByKind["Slime"];
+    public bool IsFlyingMount => IsMounted && (CurrentMountStats.Hover || CurrentMountStats.FlightTimeMax > 0);
+    public bool IsHoverMount => IsMounted && CurrentMountStats.Hover;
+    public bool IsPoweredFlightMount => IsMounted && ActiveMountKind is "PirateShip" or "Reindeer";
     public bool IsUfoMount => IsMounted && ActiveMountKind == "UFO";
     public bool IsScutlixMount => IsMounted && ActiveMountKind == "Scutlix";
+    public bool IsBeeMount => IsMounted && ActiveMountKind == "Bee";
+    public bool IsUnicornMount => IsMounted && ActiveMountKind == "Unicorn";
+    public bool IsGoatMount => IsMounted && ActiveMountKind == "Goat";
+    public bool IsSlimeMount => IsMounted && ActiveMountKind is "Slime" or "Pillion";
+    public bool IsPillionMount => IsMounted && ActiveMountKind == "Pillion";
+    public bool IsMinecartMount => IsMounted && CurrentMountStats.IsMinecart;
+    public float MountJumpScale => IsMounted ? CurrentMountStats.JumpSpeed / 5.01f : 1f;
+    public float MountAccelerationMetersPerSecond2 => IsMounted ? CurrentMountStats.Acceleration * 60f : 4.8f;
+    public float MountFallDamageMultiplier => IsMounted ? CurrentMountStats.FallDamage : 1f;
+    public int MountExtraFallBlocks => IsMounted ? CurrentMountStats.ExtraFall : 0;
+    public bool MountConstantJump => IsMounted && CurrentMountStats.ConstantJump;
+    public bool MountBlocksExtraJumps => IsMounted && CurrentMountStats.BlockExtraJumps;
+    public float MountFatigue { get; private set; }
+    public bool MountHoverThrusting { get; private set; }
     public float PirateShipFlightTicks { get; private set; } = PirateShipFlightMaxTicks;
     public bool PirateShipThrusting { get; private set; }
     public bool PirateShipMountVisible => _pirateShipMountSprite != null && _pirateShipMountSprite.Visible;
     public string PirateShipMountSpriteName => _pirateShipMountSprite?.SpriteName ?? string.Empty;
     public int PirateShipMountFrameCount => _pirateShipMountSprite?.TotalFrames ?? 0;
     public const float PirateMinecartSpeedMultiplier = 1.55f;
-    public bool IsMinecartMount => IsMounted && ActiveMountKind == "PirateMinecart";
     public bool PirateMinecartMountVisible => _pirateMinecartSprite != null && _pirateMinecartSprite.Visible;
     public string PirateMinecartMountSpriteName => _pirateMinecartSprite?.SpriteName ?? string.Empty;
     public int PirateMinecartMountFrameCount => _pirateMinecartSprite?.TotalFrames ?? 0;
+    public bool MinecartMountVisible => _minecartMountSprite != null && _minecartMountSprite.Visible;
+    public string MinecartMountSpriteName => _minecartMountSprite?.SpriteName ?? string.Empty;
+    public int MinecartMountFrameCount => _minecartMountSprite?.TotalFrames ?? 0;
     public bool UfoMountVisible => _ufoMountSprite != null && _ufoMountSprite.Visible;
     public string UfoMountSpriteName => _ufoMountSprite?.SpriteName ?? string.Empty;
     public int UfoMountFrameCount => _ufoMountSprite?.TotalFrames ?? 0;
     public bool ScutlixMountVisible => _scutlixMountSprite != null && _scutlixMountSprite.Visible;
     public string ScutlixMountSpriteName => _scutlixMountSprite?.SpriteName ?? string.Empty;
     public int ScutlixMountFrameCount => _scutlixMountSprite?.TotalFrames ?? 0;
+    public bool SlimeMountVisible => _slimeMountSprite != null && _slimeMountSprite.Visible;
+    public string SlimeMountSpriteName => _slimeMountSprite?.SpriteName ?? string.Empty;
+    public int SlimeMountFrameCount => _slimeMountSprite?.TotalFrames ?? 0;
+    public bool PillionMountVisible => _pillionMountSprite != null && _pillionMountSprite.Visible;
+    public string PillionMountSpriteName => _pillionMountSprite?.SpriteName ?? string.Empty;
+    public int PillionMountFrameCount => _pillionMountSprite?.TotalFrames ?? 0;
+    public bool BeeMountVisible => _beeMountSprite != null && _beeMountSprite.Visible;
+    public bool BeeWingsVisible => _beeWingsSprite != null && _beeWingsSprite.Visible;
+    public string BeeMountSpriteName => _beeMountSprite?.SpriteName ?? string.Empty;
+    public string BeeWingsSpriteName => _beeWingsSprite?.SpriteName ?? string.Empty;
+    public int BeeMountFrameCount => _beeMountSprite?.TotalFrames ?? 0;
+    public bool UnicornMountVisible => _unicornMountSprite != null && _unicornMountSprite.Visible;
+    public string UnicornMountSpriteName => _unicornMountSprite?.SpriteName ?? string.Empty;
+    public int UnicornMountFrameCount => _unicornMountSprite?.TotalFrames ?? 0;
+    public bool GoatMountVisible => _goatMountSprite != null && _goatMountSprite.Visible;
+    public string GoatMountSpriteName => _goatMountSprite?.SpriteName ?? string.Empty;
+    public int GoatMountFrameCount => _goatMountSprite?.TotalFrames ?? 0;
     private MeshInstance3D _slimeMountMesh = null!;
+    private Hd2dSprite? _slimeMountSprite;
+    private Hd2dSprite? _pillionMountSprite;
+    private Hd2dSprite? _beeMountSprite;
+    private Hd2dSprite? _beeWingsSprite;
+    private Hd2dSprite? _unicornMountSprite;
+    private Hd2dSprite? _goatMountSprite;
     private Hd2dSprite? _pirateShipMountSprite;
     private Hd2dSprite? _pirateMinecartSprite;
+    private Hd2dSprite? _minecartMountSprite;
     private Hd2dSprite? _ufoMountSprite;
     private Hd2dSprite? _scutlixMountSprite;
+
+    // ── Minecart track state ────────────────────────────────────────────────────
+    public const float TrackSurfaceLocalY = 0.145f;
+    public bool IsOnMinecartTrack { get; private set; }
+    public Vector3I CurrentTrackCell { get; private set; }
+    public string CurrentTrackBlockId { get; private set; } = string.Empty;
+    public int TrackBoostsTriggered { get; private set; }
+    public int TrackPressurePulses { get; private set; }
+    public bool TrackJumpedOffThisTick { get; private set; }
+    public float TrackSpeed { get; private set; }
+    private float _trackReattachCooldown;
+    private Vector3I? _lastTrackCell;
+    private int _trackAxis;
 
     // Light Pet state
     private Node3D _lightPetNode = null!;
@@ -208,6 +407,22 @@ public partial class SpecialEquipmentController : Node3D
         };
         AddChild(_scutlixMountSprite);
 
+        // Slime / Gelatinous Pillion, Bee (+ wings), Unicorn, Goat and generic Minecart mounts.
+        _slimeMountSprite = CreateMoonMountSprite("SlimeMountSprite", "Mount_Slime", 4, 48f, 10f);
+        AddChild(_slimeMountSprite);
+        _pillionMountSprite = CreateMoonMountSprite("PillionMount", "Extra_204", 8, 72f, 10f);
+        AddChild(_pillionMountSprite);
+        _beeMountSprite = CreateMoonMountSprite("BeeMount", "Mount_Bee", 12, 58f, 16f);
+        AddChild(_beeMountSprite);
+        _beeWingsSprite = CreateMoonMountSprite("BeeMountWings", "Mount_BeeWings", 12, 58f, 20f);
+        AddChild(_beeWingsSprite);
+        _unicornMountSprite = CreateMoonMountSprite("UnicornMount", "Mount_Unicorn", 16, 82f, 12f);
+        AddChild(_unicornMountSprite);
+        _goatMountSprite = CreateMoonMountSprite("GoatMount", "Extra_169", 16, 86f, 12f);
+        AddChild(_goatMountSprite);
+        _minecartMountSprite = CreateMoonMountSprite("MinecartMount", "Mount_Minecart", 3, 34f, 8f);
+        AddChild(_minecartMountSprite);
+
         // 3. Shadow Orb Light Pet
         _lightPetNode = new Node3D { Name = "ShadowOrbPet", Visible = false };
         _lightPetNode.AddChild(new MeshInstance3D
@@ -255,78 +470,304 @@ public partial class SpecialEquipmentController : Node3D
         SetupJunimoPet();
     }
 
+    public bool IsHookItemId(string? itemId) => itemId != null && HookSpecs.ContainsKey(itemId);
+
+    public bool IsMountItemId(string? itemId) =>
+        itemId != null && (MountItemKinds.ContainsKey(itemId) || MinecartItemIds.Contains(itemId));
+
+    private HookSpec? ResolveHookSpec(string? selectedItemId)
+    {
+        if (selectedItemId != null && HookSpecs.TryGetValue(selectedItemId, out var selectedSpec))
+            return selectedSpec;
+        if (Player != null)
+        {
+            string slotId = Player.Equipment.Hook.IsEmpty ? string.Empty : Player.Equipment.Hook.ItemId ?? string.Empty;
+            if (HookSpecs.TryGetValue(slotId, out var slotSpec)) return slotSpec;
+            foreach (string itemId in HookInventoryOrder)
+                if (Player.Inventory.HasItem(itemId, 1)) return HookSpecs[itemId];
+        }
+        return null;
+    }
+
+    private static bool IsLatchableModel(int model)
+    {
+        if (model <= 0) return false;
+        string id = Blocks.Id(model);
+        if (string.IsNullOrEmpty(id) || id == "Air") return false;
+        if (BlockPalette.IsCutoutPlant(id)) return false;
+        if (BlockPalette.IsTrackBlock(id)) return true;
+        return Blocks.IsSolidModel(model) || Blocks.IsPlatformModel(model);
+    }
+
+    private void EnsureExtraHookVisuals(int extraCount)
+    {
+        while (_extraHookChains.Count < extraCount)
+        {
+            var chain = new MeshInstance3D
+            {
+                Name = $"GrappleChainExtra{_extraHookChains.Count}",
+                Visible = false,
+                Mesh = new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.04f, Height = 1.0f },
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.55f, 0.58f, 0.64f), Metallic = 0.7f, Roughness = 0.35f },
+            };
+            var tip = new MeshInstance3D
+            {
+                Name = $"GrappleTipExtra{_extraHookTips.Count}",
+                Visible = false,
+                Mesh = new SphereMesh { Radius = 0.14f, Height = 0.28f },
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.82f, 0.85f, 0.90f), Metallic = 0.8f, Roughness = 0.25f },
+            };
+            AddChild(chain);
+            AddChild(tip);
+            _extraHookChains.Add(chain);
+            _extraHookTips.Add(tip);
+        }
+    }
+
+    private void UpdateHookVisuals()
+    {
+        if (_hookChainMesh == null) return;
+        int count = _hookLatches.Count;
+        EnsureExtraHookVisuals(Mathf.Max(0, count - 1));
+        Vector3 origin = Player != null && GodotObject.IsInstanceValid(Player)
+            ? Player.GlobalPosition + Vector3.Up * 0.2f : Vector3.Zero;
+
+        void PlaceChain(MeshInstance3D chain, Vector3 anchor)
+        {
+            Vector3 delta = anchor - origin;
+            float dist = Mathf.Max(0.001f, delta.Length());
+            Vector3 mid = (origin + anchor) * 0.5f;
+            Vector3 yAxis = delta / dist;
+            Vector3 xAxis = Math.Abs(yAxis.Dot(Vector3.Up)) > 0.95f
+                ? Vector3.Right
+                : Vector3.Up.Cross(yAxis).Normalized();
+            Vector3 zAxis = xAxis.Cross(yAxis).Normalized();
+            chain.GlobalTransform = new Transform3D(new Basis(xAxis, yAxis * dist, zAxis), mid);
+            chain.Visible = true;
+        }
+
+        HookLatch? primary = count > 0 ? _hookLatches[0] : null;
+        _hookChainMesh.Visible = primary != null;
+        bool primaryAnti = primary?.IsAntiGravity == true;
+        if (primary != null)
+        {
+            PlaceChain(_hookChainMesh, primary.Anchor);
+            if (!primaryAnti)
+            {
+                _hookTipMesh.Visible = true;
+                _hookTipMesh.GlobalPosition = primary.Anchor;
+            }
+            else
+            {
+                _hookTipMesh.Visible = false;
+            }
+        }
+        else
+        {
+            _hookTipMesh.Visible = false;
+        }
+
+        HookLatch? anyAnti = _hookLatches.FirstOrDefault(l => l.IsAntiGravity);
+        if (_antiGravityHookTipSprite != null)
+        {
+            _antiGravityHookTipSprite.Visible = anyAnti != null;
+            if (anyAnti != null)
+                _antiGravityHookTipSprite.GlobalPosition = anyAnti.Anchor;
+        }
+
+        for (int i = 1; i < count; i++)
+        {
+            var latch = _hookLatches[i];
+            var chain = _extraHookChains[i - 1];
+            var tip = _extraHookTips[i - 1];
+            PlaceChain(chain, latch.Anchor);
+            tip.Visible = true;
+            tip.GlobalPosition = latch.Anchor;
+        }
+        for (int i = Mathf.Max(0, count - 1); i < _extraHookChains.Count; i++)
+        {
+            _extraHookChains[i].Visible = false;
+            _extraHookTips[i].Visible = false;
+        }
+    }
+
+    private bool ValidateHookLatches(VoxelTool? tool)
+    {
+        if (_hookLatches.Count == 0) return false;
+        if (tool == null)
+        {
+            _hookLatches.Clear();
+            UpdateHookVisuals();
+            return false;
+        }
+        bool changed = false;
+        for (int i = _hookLatches.Count - 1; i >= 0; i--)
+        {
+            var latch = _hookLatches[i];
+            int model = (int)tool.GetVoxel(latch.Cell);
+            if (IsLatchableModel(model)) continue;
+            _hookLatches.RemoveAt(i);
+            changed = true;
+        }
+        if (changed)
+        {
+            if (_hookLatches.Count == 0)
+            {
+                ActiveHookKind = "Standard";
+                ActiveHookItemId = string.Empty;
+                GrappleAnchor = Vector3.Zero;
+            }
+            else
+            {
+                GrappleAnchor = _hookLatches[0].Anchor;
+                ActiveHookKind = _hookLatches[^1].Kind;
+                ActiveHookItemId = _hookLatches[^1].ItemId;
+            }
+            UpdateHookVisuals();
+        }
+        return _hookLatches.Count > 0;
+    }
+
+    /// <summary>Compute and apply the vanilla averaged multi-hook pull velocity.</summary>
+    public bool ApplyGrappleVelocity(Player player, Vector3 inputWorldDir, float dt)
+    {
+        var terrain = player.MainScene?.Terrain;
+        if (terrain == null) { ReleaseHook(); return false; }
+        using var tool = terrain.GetVoxelTool();
+        if (!ValidateHookLatches(tool)) return false;
+
+        Vector3 sum = Vector3.Zero;
+        int antiCount = 0;
+        foreach (var latch in _hookLatches)
+        {
+            sum += latch.Anchor;
+            if (latch.IsAntiGravity) antiCount++;
+        }
+        Vector3 target = sum / _hookLatches.Count;
+        if (antiCount > 0)
+            target += inputWorldDir * (1.2f * antiCount);
+
+        Vector3 toTarget = target - player.GlobalPosition;
+        float dist = toTarget.Length();
+        if (dist < 0.05f)
+        {
+            player.Velocity = Vector3.Zero;
+            return true;
+        }
+        // Vanilla GetGrapplingForces uses (target - center) in px/tick, clamped to the hook's
+        // pull speed. Our 16 px = 0.5 m -> 1 m = 32 px, with speed stats mapped 1:1 to m/s.
+        float pullSpeed = _hookLatches[0].PullSpeed;
+        Vector3 desired = toTarget * (16f / Constants.BlockSize);
+        if (desired.Length() > pullSpeed)
+            desired = desired.Normalized() * pullSpeed;
+        player.Velocity = desired;
+        return true;
+    }
+
     public bool TryFireHook(Camera3D camera, VoxelTerrain? terrain, string? selectedItemId = null)
     {
         if (Player == null || camera == null) return false;
-        bool hasHook = HasItemOrEquip(Player.Equipment.Hook, "GrapplingHook") ||
-            HasItemOrEquip(Player.Equipment.Hook, "QueenSlimeHook") ||
-            HasItemOrEquip(Player.Equipment.Hook, "AntiGravityHook") ||
-            selectedItemId is "GrapplingHook" or "QueenSlimeHook" or "AntiGravityHook";
-        if (!hasHook) return false;
-        bool dissonance = selectedItemId == "QueenSlimeHook" ||
-            (selectedItemId == null && Player.Equipment.Hook.ItemId == "QueenSlimeHook");
-        bool antiGravity = selectedItemId == "AntiGravityHook" ||
-            (selectedItemId == null && Player.Equipment.Hook.ItemId == "AntiGravityHook");
+        HookSpec? spec = ResolveHookSpec(selectedItemId);
+        if (spec == null) return false;
+
+        // Vanilla MountID.Sets.CanUseHooks: hooks dismount all mounts except roller skates
+        // (and Velociraptor, which is not a supported mount here).
+        if (IsMounted && !ActiveMountKind.StartsWith("RollerSkates", StringComparison.Ordinal))
+            ToggleMount();
 
         Vector3 origin = camera.GlobalPosition;
         Vector3 dir = -camera.GlobalBasis.Z.Normalized();
         Vector3? hitPoint = null;
+        Vector3I hitCell = default;
 
         if (terrain != null)
         {
-            var tool = terrain.GetVoxelTool();
+            using var tool = terrain.GetVoxelTool();
             if (tool != null)
             {
-                Vector3 localOrigin = terrain.ToLocal(origin);
-                Vector3 localDir = (terrain.ToLocal(origin + dir) - localOrigin).Normalized();
-                // Vanilla shootSpeed 14 (item 2800) reaches farther than the standard hook.
-                var hit = tool.Raycast(localOrigin, localDir, antiGravity ? 44f : 36f);
-                if (hit != null)
-                    hitPoint = terrain.ToGlobal((Vector3)hit.Position + Vector3.One * 0.5f);
+                // VoxelToolTerrain.Raycast takes world-space origin/direction/distance and
+                // reports hit voxel cells in terrain-local integer coordinates.
+                Vector3 worldOrigin = origin;
+                Vector3 worldDir = dir.Normalized();
+                float remainingWorld = spec.ReachCells * Constants.BlockSize;
+                for (int attempt = 0; attempt < 8 && remainingWorld > 0.02f; attempt++)
+                {
+                    using var hit = tool.Raycast(worldOrigin, worldDir, remainingWorld);
+                    if (hit == null) break;
+                    Vector3I cell = hit.Position;
+                    int model = (int)tool.GetVoxel(cell);
+                    if (IsLatchableModel(model))
+                    {
+                        hitCell = cell;
+                        Vector3 anchorLocal = (Vector3)cell + Vector3.One * 0.5f;
+                        Vector3 normal = hit.Normal;
+                        if (normal.LengthSquared() > 0.001f)
+                            anchorLocal += normal.Normalized() * 0.5f;
+                        hitPoint = terrain.ToGlobal(anchorLocal);
+                        break;
+                    }
+                    // Pass through non-latchable cells (cutout plants, cobwebs) and continue.
+                    Vector3 cellCenterWorld = terrain.ToGlobal((Vector3)cell + Vector3.One * 0.5f);
+                    float used = worldOrigin.DistanceTo(cellCenterWorld);
+                    float advance = used + Constants.BlockSize * 0.95f;
+                    worldOrigin += worldDir * advance;
+                    remainingWorld -= advance;
+                }
             }
         }
 
         if (hitPoint == null) return false;
 
-        if (dissonance)
+        if (spec.Teleports)
         {
-            // Vanilla Hook of Dissonance teleports the player to the hook's attach point.
-            Player.GlobalPosition = hitPoint.Value + Vector3.Up * 1.15f;
+            // Hook of Dissonance (Queen Slime Hook): instantly teleports to the latch point.
+            ReleaseHook();
+            Player.GlobalPosition = hitPoint.Value + Vector3.Up * 1.35f;
             Player.Velocity = Vector3.Zero;
-            IsGrappling = false;
             ActiveHookKind = "QueenSlime";
-            _hookChainMesh.Visible = false;
-            _hookTipMesh.Visible = false;
-            if (_antiGravityHookTipSprite != null) _antiGravityHookTipSprite.Visible = false;
+            ActiveHookItemId = spec.ItemId;
             SoundManager.PlayMagic();
             return true;
         }
 
-        IsGrappling = true;
-        ActiveHookKind = antiGravity ? "AntiGravity" : "Standard";
-        GrappleAnchor = hitPoint.Value;
-        _hookChainMesh.Visible = true;
-        bool spriteTip = antiGravity;
-        _hookTipMesh.Visible = !spriteTip;
-        _hookTipMesh.GlobalPosition = GrappleAnchor;
-        if (_antiGravityHookTipSprite != null)
+        bool antiGravity = spec.Kind == "AntiGravity";
+        while (_hookLatches.Count >= spec.MaxLatched)
         {
-            _antiGravityHookTipSprite.Visible = spriteTip;
-            if (spriteTip)
-                _antiGravityHookTipSprite.GlobalPosition = GrappleAnchor;
+            _hookLatches.RemoveAt(0);
         }
+        var latch = new HookLatch
+        {
+            ItemId = spec.ItemId,
+            Kind = spec.Kind,
+            Cell = hitCell,
+            Anchor = hitPoint.Value,
+            PullSpeed = spec.PullSpeed,
+            MaxLatched = spec.MaxLatched,
+            IsAntiGravity = antiGravity,
+        };
+        _hookLatches.Add(latch);
+        GrappleAnchor = latch.Anchor;
+        ActiveHookKind = spec.Kind;
+        ActiveHookItemId = spec.ItemId;
+        UpdateHookVisuals();
         SoundManager.Play(antiGravity ? "Item_1" : "Tink_0", -4f);
         return true;
     }
 
     public void ReleaseHook()
     {
-        IsGrappling = false;
+        _hookLatches.Clear();
         ActiveHookKind = "Standard";
-        _hookChainMesh.Visible = false;
-        _hookTipMesh.Visible = false;
+        ActiveHookItemId = string.Empty;
+        GrappleAnchor = Vector3.Zero;
+        if (_hookChainMesh != null) _hookChainMesh.Visible = false;
+        if (_hookTipMesh != null) _hookTipMesh.Visible = false;
         if (_antiGravityHookTipSprite != null) _antiGravityHookTipSprite.Visible = false;
+        foreach (var chain in _extraHookChains) chain.Visible = false;
+        foreach (var tip in _extraHookTips) tip.Visible = false;
     }
+
+    private string _resolvedMountItemId = string.Empty;
 
     public bool ToggleMount()
     {
@@ -335,7 +776,15 @@ public partial class SpecialEquipmentController : Node3D
         {
             IsMounted = false;
             ActiveMountKind = string.Empty;
+            ActiveMountItemId = string.Empty;
             PirateShipThrusting = false;
+            MountHoverThrusting = false;
+            MountFatigue = 0f;
+            if (IsOnMinecartTrack) DetachTrack();
+            IsOnMinecartTrack = false;
+            _lastTrackCell = null;
+            _trackAxis = 0;
+            TrackSpeed = 0f;
             ApplyMountVisuals();
             SoundManager.Play("Menu_Close", -4f);
             return false;
@@ -343,13 +792,21 @@ public partial class SpecialEquipmentController : Node3D
         string kind = ResolveMountKind();
         if (string.IsNullOrEmpty(kind)) return false;
         ActiveMountKind = kind;
+        ActiveMountItemId = _resolvedMountItemId;
         IsMounted = true;
-        if (kind is "PirateShip" or "WitchBroom" or "Reindeer")
-            PirateShipFlightTicks = kind == "Reindeer" ? ReindeerFlightMaxTicks : PirateShipFlightMaxTicks;
+        MountStats stats = CurrentMountStats;
+        PirateShipFlightTicks = stats.FlightTimeMax > 0 ? stats.FlightTimeMax : 320f;
+        MountFatigue = 0f;
+        MountHoverThrusting = false;
+        IsOnMinecartTrack = false;
+        _lastTrackCell = null;
+        _trackAxis = 0;
+        _trackReattachCooldown = 0f;
+        TrackSpeed = 0f;
         ApplyMountVisuals();
         string mountSound = kind switch
         {
-            "UFO" or "WitchBroom" or "Reindeer" or "SpookyWood" or "Santank" => "Item_25",
+            "UFO" or "WitchBroom" or "Reindeer" or "SpookyWood" or "Santank" or "Bee" => "Item_25",
             "Scutlix" => "Item_90",
             _ => "Double_Jump",
         };
@@ -357,91 +814,187 @@ public partial class SpecialEquipmentController : Node3D
         return true;
     }
 
+    private static readonly Dictionary<string, string> MountKindItemIds = new()
+    {
+        ["Slime"] = "SlimySaddle",
+        ["Bee"] = "HoneyedGoggles",
+        ["Unicorn"] = "BlessedApple",
+        ["UFO"] = "CosmicCarKey",
+        ["Scutlix"] = "BrainScrambler",
+        ["WitchBroom"] = "WitchBroom",
+        ["Reindeer"] = "ReindeerBells",
+        ["PirateShip"] = "PirateShipMountItem",
+        ["SpookyWood"] = "SpookyWoodMountItem",
+        ["Santank"] = "SantankMountItem",
+        ["Pillion"] = "QueenSlimeMountSaddle",
+        ["Goat"] = "WallOfFleshGoatMountItem",
+        ["GolfCart"] = "GolfCart",
+        ["PaintedHorse"] = "PaintedHorseSaddle",
+        ["MajesticHorse"] = "MajesticHorseSaddle",
+        ["DarkHorse"] = "DarkHorseSaddle",
+        ["Wolf"] = "WolfMountItem",
+        ["Rat"] = "RatMountItem",
+        ["RollerSkates"] = "RollerSkatesBlueMountItem",
+        ["RollerSkatesGreen"] = "RollerSkatesGreenMountItem",
+        ["RollerSkatesWhite"] = "RollerSkatesClassicMountItem",
+        ["RollerSkatesPink"] = "RollerSkatesPartyMountItem",
+    };
+
+    private string KindForMountItem(string? itemId)
+    {
+        if (string.IsNullOrEmpty(itemId)) return string.Empty;
+        if (MountItemKinds.TryGetValue(itemId, out string? kind)) return kind;
+        if (MinecartItemIds.Contains(itemId))
+            return itemId == "PirateMinecart" ? "PirateMinecart" : "Minecart";
+        return string.Empty;
+    }
+
     private string ResolveMountKind()
     {
+        _resolvedMountItemId = string.Empty;
         if (Player == null) return string.Empty;
         ItemStack selected = Player.Inventory.SelectedItem ?? ItemStack.Empty;
         string selectedId = selected.IsEmpty ? string.Empty : selected.ItemId ?? string.Empty;
         string mountSlotId = Player.Equipment.Mount.IsEmpty ? string.Empty : Player.Equipment.Mount.ItemId ?? string.Empty;
         string minecartSlotId = Player.Equipment.Minecart.IsEmpty ? string.Empty : Player.Equipment.Minecart.ItemId ?? string.Empty;
 
+        // Selecting a mount item directly always takes priority over equipped accessories/inventory.
+        string selectedKind = KindForMountItem(selectedId);
+        if (!string.IsNullOrEmpty(selectedKind))
+        {
+            _resolvedMountItemId = selectedId;
+            return selectedKind;
+        }
+
         string moonMount = ResolveMoonEventMountKindFromEquipment(selectedId, mountSlotId);
-        if (!string.IsNullOrEmpty(moonMount)) return moonMount;
-        if (mountSlotId == "PirateShipMountItem" || selectedId == "PirateShipMountItem" ||
-            Player.Equipment.HasAccessory("PirateShipMountItem"))
-            return "PirateShip";
-        if (minecartSlotId == "PirateMinecart" || selectedId == "PirateMinecart" ||
-            Player.Equipment.HasAccessory("PirateMinecart"))
-            return "PirateMinecart";
-        if (mountSlotId == "CosmicCarKey" || selectedId == "CosmicCarKey" ||
-            Player.Equipment.HasAccessory("CosmicCarKey"))
-            return "UFO";
-        if (mountSlotId == "BrainScrambler" || selectedId == "BrainScrambler" ||
-            Player.Equipment.HasAccessory("BrainScrambler"))
-            return "Scutlix";
-        if (mountSlotId == "QueenSlimeMountSaddle" || selectedId == "QueenSlimeMountSaddle")
-            return "Pillion";
-        if (mountSlotId == "SlimySaddle" || selectedId == "SlimySaddle")
-            return "Slime";
-        if (Player.Inventory.HasItem("PirateShipMountItem", 1))
-            return "PirateShip";
-        if (Player.Inventory.HasItem("PirateMinecart", 1))
-            return "PirateMinecart";
-        if (Player.Inventory.HasItem("CosmicCarKey", 1))
-            return "UFO";
-        if (Player.Inventory.HasItem("BrainScrambler", 1))
-            return "Scutlix";
-        if (Player.Inventory.HasItem("QueenSlimeMountSaddle", 1))
-            return "Pillion";
-        if (Player.Inventory.HasItem("SlimySaddle", 1))
-            return "Slime";
+        if (!string.IsNullOrEmpty(moonMount))
+        {
+            string moonItem = MountKindItemIds.TryGetValue(moonMount, out string? mapped) ? mapped : string.Empty;
+            if (mountSlotId == moonItem)
+                _resolvedMountItemId = moonItem;
+            else if (!string.IsNullOrEmpty(moonItem) &&
+                (Player.Equipment.HasAccessory(moonItem) || Player.Inventory.HasItem(moonItem, 1)))
+                _resolvedMountItemId = moonItem;
+            return moonMount;
+        }
+
+        string slotKind = KindForMountItem(mountSlotId);
+        if (!string.IsNullOrEmpty(slotKind))
+        {
+            _resolvedMountItemId = mountSlotId;
+            return slotKind;
+        }
+        string cartSlotKind = KindForMountItem(minecartSlotId);
+        if (!string.IsNullOrEmpty(cartSlotKind))
+        {
+            _resolvedMountItemId = minecartSlotId;
+            return cartSlotKind;
+        }
+
+        string[] accessoryOrder =
+        [
+            "PirateShipMountItem", "PirateMinecart", "CosmicCarKey", "BrainScrambler",
+            "QueenSlimeMountSaddle", "SlimySaddle", "HoneyedGoggles", "BlessedApple",
+            "WitchBroom", "ReindeerBells", "SpookyWoodMountItem", "SantankMountItem",
+            "WallOfFleshGoatMountItem", "GolfCart", "PaintedHorseSaddle", "MajesticHorseSaddle",
+            "DarkHorseSaddle", "WolfMountItem", "RatMountItem", "RollerSkatesBlueMountItem",
+            "RollerSkatesGreenMountItem", "RollerSkatesClassicMountItem", "RollerSkatesPartyMountItem",
+        ];
+        foreach (string itemId in accessoryOrder)
+        {
+            if (!Player.Equipment.HasAccessory(itemId)) continue;
+            _resolvedMountItemId = itemId;
+            return KindForMountItem(itemId);
+        }
+        foreach (string itemId in accessoryOrder)
+        {
+            if (!Player.Inventory.HasItem(itemId, 1)) continue;
+            _resolvedMountItemId = itemId;
+            return KindForMountItem(itemId);
+        }
+        foreach (string itemId in MinecartItemIds)
+        {
+            if (!Player.Inventory.HasItem(itemId, 1)) continue;
+            _resolvedMountItemId = itemId;
+            return KindForMountItem(itemId);
+        }
         return string.Empty;
+    }
+
+    private void ConfigureGenericMinecartSprite()
+    {
+        if (_minecartMountSprite == null) return;
+        (string spriteName, int frames, float frameHeight) =
+            MinecartVisuals.TryGetValue(ActiveMountItemId, out var visual)
+                ? visual
+                : ("Mount_Minecart", 3, 34f);
+        if (_minecartMountSprite.SpriteName == spriteName && _minecartMountSprite.TotalFrames == frames)
+            return;
+        _minecartMountSprite.SpriteName = spriteName;
+        _minecartMountSprite.TotalFrames = frames;
+        _minecartMountSprite.SheetRows = frames;
+        _minecartMountSprite.WalkFrameCount = frames;
+        _minecartMountSprite.BottomOffsetY = -frameHeight * 0.032f * 0.5f;
+        _minecartMountSprite.Rebuild();
     }
 
     private void ApplyMountVisuals()
     {
+        bool slime = IsMounted && ActiveMountKind == "Slime";
+        bool pillion = IsMounted && ActiveMountKind == "Pillion";
+        bool bee = IsMounted && ActiveMountKind == "Bee";
+        bool unicorn = IsMounted && ActiveMountKind == "Unicorn";
+        bool goat = IsMounted && ActiveMountKind == "Goat";
         bool pirate = IsMounted && ActiveMountKind == "PirateShip";
-        bool minecart = IsMounted && ActiveMountKind == "PirateMinecart";
+        bool pirateCart = IsMounted && ActiveMountKind == "PirateMinecart";
+        bool genericCart = IsMounted && ActiveMountKind == "Minecart";
         bool ufo = IsMounted && ActiveMountKind == "UFO";
         bool scutlix = IsMounted && ActiveMountKind == "Scutlix";
-        if (_slimeMountMesh.MaterialOverride is StandardMaterial3D material)
-        {
-            material.AlbedoColor = ActiveMountKind == "Pillion"
-                ? new Color(0.88f, 0.58f, 0.97f, 0.78f)
-                : new Color(0.18f, 0.58f, 0.98f, 0.76f);
-        }
-        _slimeMountMesh.Visible = IsMounted && !pirate && !minecart && !ufo && !scutlix;
-        if (_pirateShipMountSprite != null)
-        {
-            _pirateShipMountSprite.Visible = pirate;
-            if (pirate && Player != null && GodotObject.IsInstanceValid(Player))
-                _pirateShipMountSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.95f;
-        }
-        if (_pirateMinecartSprite != null)
-        {
-            _pirateMinecartSprite.Visible = minecart;
-            if (minecart && Player != null && GodotObject.IsInstanceValid(Player))
-                _pirateMinecartSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.42f;
-        }
-        if (_ufoMountSprite != null)
-        {
-            _ufoMountSprite.Visible = ufo;
-            if (ufo && Player != null && GodotObject.IsInstanceValid(Player))
-                _ufoMountSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.55f;
-        }
-        if (_scutlixMountSprite != null)
-        {
-            _scutlixMountSprite.Visible = scutlix;
-            if (scutlix && Player != null && GodotObject.IsInstanceValid(Player))
-                _scutlixMountSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.62f;
-        }
+        if (_slimeMountMesh != null)
+            _slimeMountMesh.Visible = false;
+        if (_slimeMountSprite != null) _slimeMountSprite.Visible = slime;
+        if (_pillionMountSprite != null) _pillionMountSprite.Visible = pillion;
+        if (_beeMountSprite != null) _beeMountSprite.Visible = bee;
+        if (_beeWingsSprite != null) _beeWingsSprite.Visible = bee;
+        if (_unicornMountSprite != null) _unicornMountSprite.Visible = unicorn;
+        if (_goatMountSprite != null) _goatMountSprite.Visible = goat;
+        if (_pirateShipMountSprite != null) _pirateShipMountSprite.Visible = pirate;
+        if (_pirateMinecartSprite != null) _pirateMinecartSprite.Visible = pirateCart;
+        if (genericCart) ConfigureGenericMinecartSprite();
+        if (_minecartMountSprite != null) _minecartMountSprite.Visible = genericCart;
+        if (_ufoMountSprite != null) _ufoMountSprite.Visible = ufo;
+        if (_scutlixMountSprite != null) _scutlixMountSprite.Visible = scutlix;
+        UpdateMountVisualPositions();
         ApplyMoonEventMountVisuals();
     }
 
+    private Vector3 MountSpritePosition(Vector3 playerPos, float frameHeightPx, float sink = 0.06f)
+    {
+        float spriteHeight = frameHeightPx * 0.032f;
+        return new Vector3(playerPos.X, playerPos.Y - Player.FeetOffsetY + spriteHeight * 0.5f - sink, playerPos.Z);
+    }
+
+    private void UpdateMountVisualPositions()
+    {
+        if (Player == null || !GodotObject.IsInstanceValid(Player)) return;
+        Vector3 p = Player.GlobalPosition;
+        if (_slimeMountSprite?.Visible == true) _slimeMountSprite.GlobalPosition = MountSpritePosition(p, 48f, 0.07f);
+        if (_pillionMountSprite?.Visible == true) _pillionMountSprite.GlobalPosition = MountSpritePosition(p, 72f, 0.07f);
+        if (_beeMountSprite?.Visible == true) _beeMountSprite.GlobalPosition = MountSpritePosition(p, 58f, 0.08f);
+        if (_beeWingsSprite?.Visible == true) _beeWingsSprite.GlobalPosition = MountSpritePosition(p, 58f, 0.08f);
+        if (_unicornMountSprite?.Visible == true) _unicornMountSprite.GlobalPosition = MountSpritePosition(p, 82f, 0.08f);
+        if (_goatMountSprite?.Visible == true) _goatMountSprite.GlobalPosition = MountSpritePosition(p, 86f, 0.08f);
+        if (_pirateShipMountSprite?.Visible == true) _pirateShipMountSprite.GlobalPosition = MountSpritePosition(p, 78f, 0.08f);
+        if (_pirateMinecartSprite?.Visible == true) _pirateMinecartSprite.GlobalPosition = MountSpritePosition(p, 34f, 0.05f);
+        if (_minecartMountSprite?.Visible == true)
+            _minecartMountSprite.GlobalPosition = MountSpritePosition(p, _minecartMountSprite.TotalFrames > 0 && ActiveMountItemId == "MinecartMech" ? 38f : 34f, 0.05f);
+        if (_ufoMountSprite?.Visible == true) _ufoMountSprite.GlobalPosition = MountSpritePosition(p, 46f, 0.06f);
+        if (_scutlixMountSprite?.Visible == true) _scutlixMountSprite.GlobalPosition = MountSpritePosition(p, 54f, 0.06f);
+    }
+
     /// <summary>
-    /// Mount 44 hover flight: 320-tick budget (refilled while standing on ground); holding
-    /// jump thrusts upward and consumes fuel. Returns true while upward thrust is applied.
-    /// Moon mounts share the hover path: Witch Broom = 320 ticks, Reindeer = 160 ticks.
+    /// Vanilla 320-tick flight fuel (ground refills); holding jump thrusts upward and consumes
+    /// fuel. Reindeer has a 160-tick budget, Pillion 80. Returns true while thrusting.
     /// </summary>
     public bool UpdatePirateShipFlight(float dt, bool onFloor, bool jumpHeld)
     {
@@ -450,7 +1003,9 @@ public partial class SpecialEquipmentController : Node3D
             PirateShipThrusting = false;
             return false;
         }
-        float maxFlight = ActiveMountKind == "Reindeer" ? ReindeerFlightMaxTicks : PirateShipFlightMaxTicks;
+        float maxFlight = CurrentMountStats.FlightTimeMax > 0
+            ? CurrentMountStats.FlightTimeMax
+            : (ActiveMountKind == "Reindeer" ? ReindeerFlightMaxTicks : PirateShipFlightMaxTicks);
         if (onFloor)
             PirateShipFlightTicks = maxFlight;
         bool thrust = jumpHeld && PirateShipFlightTicks > 0f;
@@ -460,62 +1015,373 @@ public partial class SpecialEquipmentController : Node3D
         return thrust;
     }
 
+    /// <summary>Test helper: set remaining flight fuel for deterministic fatigue tests.</summary>
+    public void SetMountFlightTicksForTest(float ticks)
+    {
+        PirateShipFlightTicks = Mathf.Max(0f, ticks);
+    }
+
+    /// <summary>Hover flight for Bee / UFO / Witch Broom (vanilla Mount.Hover).</summary>
+    public void UpdateMountHover(float dt, bool onFloor, bool jumpHeld, bool downHeld, ref Vector3 velocity)
+    {
+        if (!IsHoverMount) return;
+        MountStats stats = CurrentMountStats;
+        bool ignoreFatigue = stats.IgnoresHoverFatigue;
+        float maxFuel = stats.FlightTimeMax > 0 ? stats.FlightTimeMax : 320f;
+        if (onFloor)
+        {
+            PirateShipFlightTicks = maxFuel;
+            MountFatigue = 0f;
+        }
+        bool canThrust = ignoreFatigue || PirateShipFlightTicks > 0f;
+        if (jumpHeld && canThrust)
+        {
+            velocity.Y = Mathf.MoveToward(velocity.Y, 5.6f, 30f * dt);
+            MountHoverThrusting = true;
+            if (!ignoreFatigue)
+                PirateShipFlightTicks = Mathf.Max(0f, PirateShipFlightTicks - dt * 60f);
+        }
+        else if (downHeld)
+        {
+            velocity.Y = Mathf.MoveToward(velocity.Y, -6f, 30f * dt);
+            MountHoverThrusting = false;
+        }
+        else if (!ignoreFatigue && PirateShipFlightTicks <= 0f)
+        {
+            MountFatigue = Mathf.Min(320f, MountFatigue + dt * 60f);
+            velocity.Y = Mathf.MoveToward(velocity.Y, -2.2f, 12f * dt);
+            MountHoverThrusting = false;
+        }
+        else
+        {
+            velocity.Y = Mathf.MoveToward(velocity.Y, 0f, 36f * dt);
+            MountHoverThrusting = false;
+        }
+    }
+
+    private float MountEffectiveRawRun(bool airborne)
+    {
+        if (!IsMounted) return 3f;
+        MountStats stats = CurrentMountStats;
+        float raw = stats.RunSpeed;
+        if (airborne)
+        {
+            if (ActiveMountKind == "Bee")
+                raw += 4f * (1f - Mathf.Clamp(MountFatigue / 320f, 0f, 1f));
+            else if (ActiveMountKind == "PirateShip")
+                raw += 4f;
+            else if (ActiveMountKind == "Pillion")
+                raw += 2f;
+        }
+        return raw;
+    }
+
+    public float MountRunSpeedMeters(bool airborne)
+    {
+        if (!IsMounted) return Player?.EffectiveSpeed ?? 3f;
+        float baseSpeed = Player?.EffectiveSpeed ?? 3f;
+        MountStats stats = CurrentMountStats;
+        float raw = MountEffectiveRawRun(airborne);
+        return stats.Additive ? baseSpeed * (1f + raw / 3f) : baseSpeed * (raw / 3f);
+    }
+
+    public float MountDashSpeedMeters(bool airborne)
+    {
+        if (!IsMounted) return Player?.EffectiveSpeed ?? 3f;
+        float baseSpeed = Player?.EffectiveSpeed ?? 3f;
+        MountStats stats = CurrentMountStats;
+        float raw = Mathf.Max(stats.DashSpeed, MountEffectiveRawRun(airborne));
+        if (airborne)
+        {
+            if (ActiveMountKind == "Bee")
+                raw = stats.RunSpeed + 4f * (1f - Mathf.Clamp(MountFatigue / 320f, 0f, 1f));
+            else if (ActiveMountKind == "PirateShip")
+                raw = Mathf.Max(raw, stats.RunSpeed + 4f);
+            else if (ActiveMountKind == "Pillion")
+                raw = Mathf.Max(raw, stats.RunSpeed + 2f);
+        }
+        return stats.Additive ? baseSpeed * (1f + raw / 3f) : baseSpeed * (raw / 3f);
+    }
+
+    private static string VoxelBlockIdAt(VoxelTool tool, Vector3I cell)
+    {
+        int model = (int)tool.GetVoxel(cell);
+        return model > 0 ? Blocks.Id(model) : string.Empty;
+    }
+
+    private static bool IsTrackCell(VoxelTool tool, Vector3I cell) =>
+        BlockPalette.IsTrackBlock(VoxelBlockIdAt(tool, cell));
+
+    private static int TrackNeighborDeltaY(VoxelTool tool, Vector3I cell, Vector3I dir)
+    {
+        if (IsTrackCell(tool, cell + dir)) return 0;
+        if (IsTrackCell(tool, cell + dir + Vector3I.Up)) return 1;
+        if (IsTrackCell(tool, cell + dir + Vector3I.Down)) return -1;
+        return int.MinValue;
+    }
+
+    private static float TrackSurfaceAt(VoxelTool tool, Vector3I cell, float localX, float localZ, int axis)
+    {
+        float baseY = cell.Y + TrackSurfaceLocalY;
+        if (axis == 0)
+            axis = Mathf.Abs(localX - (cell.X + 0.5f)) >= Mathf.Abs(localZ - (cell.Z + 0.5f)) ? 1 : 2;
+        if (axis == 1)
+        {
+            float dx = localX - (cell.X + 0.5f);
+            if (dx > 0f)
+            {
+                int dy = TrackNeighborDeltaY(tool, cell, Vector3I.Right);
+                if (dy != int.MinValue && dy != 0)
+                    return baseY + dy * Mathf.Clamp(dx, 0f, 1f);
+            }
+            else if (dx < 0f)
+            {
+                int dy = TrackNeighborDeltaY(tool, cell, Vector3I.Left);
+                if (dy != int.MinValue && dy != 0)
+                    return baseY + dy * Mathf.Clamp(-dx, 0f, 1f);
+            }
+        }
+        else
+        {
+            float dz = localZ - (cell.Z + 0.5f);
+            if (dz > 0f)
+            {
+                int dy = TrackNeighborDeltaY(tool, cell, Vector3I.Back);
+                if (dy != int.MinValue && dy != 0)
+                    return baseY + dy * Mathf.Clamp(dz, 0f, 1f);
+            }
+            else if (dz < 0f)
+            {
+                int dy = TrackNeighborDeltaY(tool, cell, Vector3I.Forward);
+                if (dy != int.MinValue && dy != 0)
+                    return baseY + dy * Mathf.Clamp(-dz, 0f, 1f);
+            }
+        }
+        return baseY;
+    }
+
+    private void DetachTrack()
+    {
+        IsOnMinecartTrack = false;
+        CurrentTrackBlockId = string.Empty;
+        TrackSpeed = 0f;
+        _lastTrackCell = null;
+        _trackAxis = 0;
+        if (Player != null && GodotObject.IsInstanceValid(Player))
+            Player.FloorSnapLength = 0.1f;
+    }
+
+    /// <summary>
+    /// Minecart rail physics: auto-magnet snap, centerline alignment, low-friction rail
+    /// acceleration (vanilla 0.04 px/tick^2), Booster Track +4 speed impulse and Pressure
+    /// Track wiring pulse. Returns true while riding a rail.
+    /// </summary>
+    public bool UpdateMinecartTrackPhysics(Player player, float dt, Vector3 inputWorldDir, bool jumpPressed, ref Vector3 velocity)
+    {
+        TrackJumpedOffThisTick = false;
+        if (_trackReattachCooldown > 0f)
+            _trackReattachCooldown = Mathf.Max(0f, _trackReattachCooldown - dt);
+        var terrain = player.MainScene?.Terrain;
+        if (terrain == null || !IsMounted || !CurrentMountStats.CanRideTracks)
+        {
+            if (IsOnMinecartTrack) DetachTrack();
+            return false;
+        }
+        using var tool = terrain.GetVoxelTool();
+        if (tool == null)
+        {
+            if (IsOnMinecartTrack) DetachTrack();
+            return false;
+        }
+
+        if (IsOnMinecartTrack && jumpPressed)
+        {
+            velocity = new Vector3(velocity.X, player.JumpVelocity * MountJumpScale, velocity.Z);
+            DetachTrack();
+            _trackReattachCooldown = 0.28f;
+            TrackJumpedOffThisTick = true;
+            SoundManager.Play("Double_Jump", -4f, 0.05f);
+            return false;
+        }
+
+        Vector3 localCenter = terrain.ToLocal(player.GlobalPosition);
+        float feetOffsetLocal = player.FeetOffsetY / Constants.BlockSize;
+        float feetY = localCenter.Y - feetOffsetLocal;
+        int cx = Mathf.FloorToInt(localCenter.X);
+        int cz = Mathf.FloorToInt(localCenter.Z);
+        int cy = IsOnMinecartTrack ? CurrentTrackCell.Y : Mathf.FloorToInt(feetY + 0.05f);
+        Vector3I? found = null;
+        float bestScore = float.MaxValue;
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dy = -2; dy <= 2; dy++)
+                {
+                    var cell = new Vector3I(cx + dx, cy + dy, cz + dz);
+                    string bid = VoxelBlockIdAt(tool, cell);
+                    if (!BlockPalette.IsTrackBlock(bid)) continue;
+                    float hx = localCenter.X - (cell.X + 0.5f);
+                    float hz = localCenter.Z - (cell.Z + 0.5f);
+                    if (Mathf.Abs(hx) > 0.62f || Mathf.Abs(hz) > 0.62f) continue;
+                    int axisGuess = _trackAxis;
+                    if (axisGuess == 0)
+                        axisGuess = Mathf.Abs(velocity.X) >= Mathf.Abs(velocity.Z) ? 1 : 2;
+                    float surf = TrackSurfaceAt(tool, cell, localCenter.X, localCenter.Z, axisGuess);
+                    float delta = feetY - surf;
+                    if (IsOnMinecartTrack)
+                    {
+                        if (Mathf.Abs(delta) > 1.2f) continue;
+                    }
+                    else
+                    {
+                        if (_trackReattachCooldown > 0f) continue;
+                        if (delta < -0.4f || delta > 0.95f) continue;
+                    }
+                    float score = Mathf.Abs(delta) + Mathf.Abs(hx) * 0.2f + Mathf.Abs(hz) * 0.2f;
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        found = cell;
+                    }
+                }
+        if (found == null)
+        {
+            if (IsOnMinecartTrack) DetachTrack();
+            return false;
+        }
+
+        Vector3I trackCell = found.Value;
+        string trackId = VoxelBlockIdAt(tool, trackCell);
+        bool newlyAttached = !IsOnMinecartTrack;
+        if (newlyAttached)
+        {
+            IsOnMinecartTrack = true;
+            _trackAxis = 0;
+            _lastTrackCell = null;
+            // The capsule rides slightly above the terrain floor; disable floor snapping
+            // so CharacterBody3D does not pull the cart down onto the ground under the rails.
+            player.FloorSnapLength = 0f;
+        }
+        CurrentTrackCell = trackCell;
+        CurrentTrackBlockId = trackId;
+        bool enteredNewCell = _lastTrackCell != trackCell;
+        bool enteredBooster = false;
+        if (enteredNewCell)
+        {
+            _lastTrackCell = trackCell;
+            if (trackId == "PressureTrack")
+            {
+                TrackPressurePulses++;
+                player.MainScene?.Wiring?.TriggerAt(trackCell);
+                SoundManager.Play("Menu_Tick", -4f, 0.04f);
+            }
+            else if (trackId == "BoosterTrack")
+            {
+                enteredBooster = true;
+            }
+        }
+
+        bool posX = TrackNeighborDeltaY(tool, trackCell, Vector3I.Right) != int.MinValue;
+        bool negX = TrackNeighborDeltaY(tool, trackCell, Vector3I.Left) != int.MinValue;
+        bool posZ = TrackNeighborDeltaY(tool, trackCell, Vector3I.Back) != int.MinValue;
+        bool negZ = TrackNeighborDeltaY(tool, trackCell, Vector3I.Forward) != int.MinValue;
+        bool hasX = posX || negX;
+        bool hasZ = posZ || negZ;
+
+        float dirX = inputWorldDir.X;
+        float dirZ = inputWorldDir.Z;
+        int axis = _trackAxis;
+        if (Mathf.Abs(dirX) > 0.15f && ((dirX > 0f && posX) || (dirX < 0f && negX))) axis = 1;
+        else if (Mathf.Abs(dirZ) > 0.15f && ((dirZ > 0f && posZ) || (dirZ < 0f && negZ))) axis = 2;
+        else if (axis == 1 && !hasX) axis = hasZ ? 2 : 0;
+        else if (axis == 2 && !hasZ) axis = hasX ? 1 : 0;
+        if (axis == 0)
+        {
+            if (Mathf.Abs(velocity.X) > 0.2f && Mathf.Abs(velocity.X) >= Mathf.Abs(velocity.Z) && hasX) axis = 1;
+            else if (Mathf.Abs(velocity.Z) > 0.2f && hasZ) axis = 2;
+            else if (hasX && Mathf.Abs(dirX) >= Mathf.Abs(dirZ) && Mathf.Abs(dirX) > 0.05f) axis = 1;
+            else if (hasZ) axis = 2;
+            else if (hasX) axis = 1;
+        }
+        _trackAxis = axis;
+
+        float trackMaxSpeed = MountRunSpeedMeters(false);
+        float accel = MountAccelerationMetersPerSecond2;
+        if (axis == 1)
+        {
+            float s = velocity.X;
+            float input = dirX;
+            float target = Mathf.Abs(input) > 0.05f ? Mathf.Sign(input) * trackMaxSpeed : 0f;
+            float rate = Mathf.Abs(input) > 0.05f && Mathf.Abs(s) > 0.05f && Mathf.Sign(s) != Mathf.Sign(input)
+                ? accel * 2f : accel;
+            s = Mathf.MoveToward(s, target, rate * dt);
+            if (enteredBooster)
+            {
+                float boostDir = Mathf.Abs(s) > 0.1f ? Mathf.Sign(s) : (Mathf.Abs(input) > 0.05f ? Mathf.Sign(input) : 1f);
+                s += boostDir * 4f;
+                TrackBoostsTriggered++;
+                SoundManager.Play("Menu_Tick", -4f, 0.04f);
+            }
+            float centerErr = (trackCell.Z + 0.5f) - localCenter.Z;
+            float lateral = Mathf.Clamp(centerErr * Constants.BlockSize * 10f, -2.2f, 2.2f);
+            velocity = new Vector3(s, 0f, lateral);
+            TrackSpeed = Mathf.Abs(s);
+        }
+        else if (axis == 2)
+        {
+            float s = velocity.Z;
+            float input = dirZ;
+            float target = Mathf.Abs(input) > 0.05f ? Mathf.Sign(input) * trackMaxSpeed : 0f;
+            float rate = Mathf.Abs(input) > 0.05f && Mathf.Abs(s) > 0.05f && Mathf.Sign(s) != Mathf.Sign(input)
+                ? accel * 2f : accel;
+            s = Mathf.MoveToward(s, target, rate * dt);
+            if (enteredBooster)
+            {
+                float boostDir = Mathf.Abs(s) > 0.1f ? Mathf.Sign(s) : (Mathf.Abs(input) > 0.05f ? Mathf.Sign(input) : 1f);
+                s += boostDir * 4f;
+                TrackBoostsTriggered++;
+                SoundManager.Play("Menu_Tick", -4f, 0.04f);
+            }
+            float centerErr = (trackCell.X + 0.5f) - localCenter.X;
+            float lateral = Mathf.Clamp(centerErr * Constants.BlockSize * 10f, -2.2f, 2.2f);
+            velocity = new Vector3(lateral, 0f, s);
+            TrackSpeed = Mathf.Abs(s);
+        }
+        else
+        {
+            velocity.X = Mathf.MoveToward(velocity.X, 0f, accel * 2f * dt);
+            velocity.Z = Mathf.MoveToward(velocity.Z, 0f, accel * 2f * dt);
+            velocity.Y = 0f;
+            TrackSpeed = 0f;
+        }
+
+        float surface = TrackSurfaceAt(tool, trackCell, localCenter.X, localCenter.Z, _trackAxis);
+        float targetCenterLocalY = surface + feetOffsetLocal;
+        float targetWorldY = terrain.ToGlobal(new Vector3(0f, targetCenterLocalY, 0f)).Y;
+        player.GlobalPosition = new Vector3(player.GlobalPosition.X, targetWorldY, player.GlobalPosition.Z);
+        if (newlyAttached) SoundManager.Play("Menu_Tick", -4f, 0.08f);
+        return true;
+    }
+
     public override void _PhysicsProcess(double delta)
     {
         if (Player == null || !GodotObject.IsInstanceValid(Player)) return;
         float dt = (float)delta;
 
-        // 1. Update Grapple Pull & Chain visual
-        if (IsGrappling)
+        // 1. Validate latched hooks against removed supports & update multi-hook chain visuals.
+        if (_hookLatches.Count > 0)
         {
-            Vector3 toAnchor = GrappleAnchor - Player.GlobalPosition;
-            float dist = toAnchor.Length();
-            if (dist < 1.35f)
+            using var tool = Player.MainScene?.Terrain?.GetVoxelTool();
+            ValidateHookLatches(tool);
+            if (_hookLatches.Count > 0)
             {
-                Player.Velocity = Vector3.Zero;
-                ReleaseHook();
-            }
-            else
-            {
-                Player.Velocity = toAnchor.Normalized() * 14.5f;
-                Vector3 mid = (Player.GlobalPosition + GrappleAnchor) * 0.5f;
-                _hookChainMesh.GlobalPosition = mid;
-                _hookChainMesh.Scale = new Vector3(1f, dist, 1f);
-                Vector3 up = toAnchor.Normalized();
-                Vector3 side = Math.Abs(up.Dot(Vector3.Up)) > 0.95f ? Vector3.Right : Vector3.Up;
-                _hookChainMesh.GlobalBasis = Basis.LookingAt(side, up);
-                _hookTipMesh.GlobalPosition = GrappleAnchor;
+                GrappleAnchor = _hookLatches[0].Anchor;
+                UpdateHookVisuals();
             }
         }
 
-        // 2. Update Mount visual
+        // 2. Update Mount visuals.
         if (IsMounted)
-        {
-            if (ActiveMountKind == "PirateShip")
-            {
-                if (_pirateShipMountSprite != null)
-                    _pirateShipMountSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.95f;
-            }
-            else if (ActiveMountKind == "PirateMinecart")
-            {
-                if (_pirateMinecartSprite != null)
-                    _pirateMinecartSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.42f;
-            }
-            else if (ActiveMountKind == "UFO")
-            {
-                if (_ufoMountSprite != null)
-                    _ufoMountSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.55f;
-            }
-            else if (ActiveMountKind == "Scutlix")
-            {
-                if (_scutlixMountSprite != null)
-                    _scutlixMountSprite.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.62f;
-            }
-            else if (_slimeMountMesh != null)
-            {
-                _slimeMountMesh.GlobalPosition = Player.GlobalPosition + Vector3.Down * 0.72f;
-            }
-        }
+            UpdateMountVisualPositions();
 
         // 3. Update Shadow Orb Light Pet
         bool hasLightPet = HasItemOrEquip(Player.Equipment.LightPet, "ShadowOrb");

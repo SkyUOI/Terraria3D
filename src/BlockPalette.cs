@@ -293,6 +293,20 @@ internal static class BlockPalette
         ("CobwebBlock", 51, "e8edf2"),
     ];
 
+    // Minecart track voxel blocks (TileID 314/315/316). Appended after every existing row so
+    // atlas rows and numeric voxel model IDs remain stable. Shapes are built per neighbor mask.
+    private static readonly (string Id, string AccentColor)[] TrackRows =
+    [
+        ("MinecartTrack", "5c626d"),
+        ("PressureTrack", "e0b83f"),
+        ("BoosterTrack", "ee5e24"),
+    ];
+
+    public const int TrackConnectPosX = 1;
+    public const int TrackConnectNegX = 2;
+    public const int TrackConnectPosZ = 4;
+    public const int TrackConnectNegZ = 8;
+
     private static bool _installed;
     private static readonly List<ShaderMaterial> LightingMaterials = new();
 
@@ -325,7 +339,7 @@ internal static class BlockPalette
     {
         if (_installed) return;
         const int pixels = 16;
-        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length);
+        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length);
         using var atlas = Image.CreateEmpty(size.X * pixels, size.Y * pixels, false, Image.Format.Rgba8);
         var material = new ShaderMaterial
         {
@@ -397,6 +411,7 @@ internal static class BlockPalette
         FillTerrainAtlasRows(atlas, pixels);
         FillTerrainPlatformAtlasRows(atlas, pixels);
         FillVanillaOverhaulAtlasRows(atlas, pixels);
+        FillTrackAtlasRows(atlas, pixels);
         var atlasTexture = ImageTexture.CreateFromImage(atlas);
         material.SetShaderParameter("atlas", atlasTexture);
         var cutoutMaterial = new ShaderMaterial
@@ -655,6 +670,30 @@ internal static class BlockPalette
         for (int overhaulIndex = 0; overhaulIndex < VanillaOverhaulRows.Length; overhaulIndex++)
             AppendShapeVariants(library, material, size, VanillaOverhaulRows[overhaulIndex].Id,
                 overhaulRowStart + overhaulIndex);
+        // Append minecart track models (16 connection masks per track block) after all shapes.
+        int trackRowStart = overhaulRowStart + VanillaOverhaulRows.Length;
+        for (int trackIndex = 0; trackIndex < TrackRows.Length; trackIndex++)
+        {
+            string baseName = TrackRows[trackIndex].Id.ToLowerInvariant();
+            int row = trackRowStart + trackIndex;
+            for (int mask = 0; mask < 16; mask++)
+            {
+                string name = mask == 0 ? baseName : baseName + "_m" + mask;
+                if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+                var model = new VoxelBlockyModelMesh
+                {
+                    ResourceName = name,
+                    Mesh = BuildTrackMesh(mask, row, size),
+                    CollisionAabbs = new Godot.Collections.Array<Aabb>(),
+                    CollisionMask = 0,
+                    CullsNeighbors = false,
+                    LodSkirtsEnabled = false,
+                };
+                model.SetMeshCollisionEnabled(0, false);
+                model.SetMaterialOverride(0, material);
+                library.AddModel(model);
+            }
+        }
         library.Bake();
         _installed = true;
     }
@@ -678,6 +717,41 @@ internal static class BlockPalette
             };
             model.SetMaterialOverride(0, material);
             library.AddModel(model);
+        }
+    }
+
+    private static void FillTrackAtlasRows(Image atlas, int pixels)
+    {
+        int rowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
+            + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length;
+        for (int i = 0; i < TrackRows.Length; i++)
+        {
+            var (id, accentHex) = TrackRows[i];
+            int row = rowStart + i;
+            var accent = new Color(accentHex);
+            for (int y = 0; y < pixels; y++)
+                for (int x = 0; x < pixels; x++)
+                {
+                    // Col 0: steel rail pixels with dark edge seams.
+                    float railShade = (x % 8 == 0 || y % 8 == 0) ? 0.72f : 1.0f;
+                    if ((x + y) % 7 == 0) railShade *= 0.9f;
+                    var metal = new Color(0.66f, 0.70f, 0.76f) * railShade;
+                    // Col 1: wooden track ties with alternating plank grain.
+                    float woodVar = ((x * 7 + y * 13) % 5 - 2) * 0.025f;
+                    var wood = new Color(0.45f + woodVar, 0.31f + woodVar * 0.7f, 0.19f + woodVar * 0.4f);
+                    // Col 2: per-track accent (plain iron / pressure gold / booster orange).
+                    var accentPixel = accent;
+                    if (id == "BoosterTrack" && (x + y) % 4 < 2)
+                        accentPixel = new Color(1.0f, 0.84f, 0.28f);
+                    else if (id == "PressureTrack" && (x % 4 == 0 || y % 4 == 0))
+                        accentPixel = accent * 0.78f;
+                    else
+                        accentPixel *= 0.94f + 0.06f * Mathf.Sin((x + y) * 1.7f);
+                    accentPixel.A = 1f;
+                    atlas.SetPixel(x, row * pixels + y, metal);
+                    atlas.SetPixel(x + pixels, row * pixels + y, wood);
+                    atlas.SetPixel(x + 2 * pixels, row * pixels + y, accentPixel);
+                }
         }
     }
 
@@ -980,7 +1054,10 @@ internal static class BlockPalette
 
     public static bool SupportsShaping(string id) =>
         !id.EndsWith("Trunk", StringComparison.Ordinal) &&
-        id is not ("Leaves" or "Air" or "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "RadioThingMonolith" or "CobwebBlock");
+        id is not ("Leaves" or "Air" or "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "RadioThingMonolith" or "CobwebBlock"
+            or "MinecartTrack" or "PressureTrack" or "BoosterTrack");
+
+    public static bool IsTrackBlock(string id) => id is "MinecartTrack" or "PressureTrack" or "BoosterTrack";
 
     public static bool IsCutoutPlant(string id) => id is "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "CobwebBlock";
 
@@ -1115,6 +1192,74 @@ internal static class BlockPalette
             Quad(BottomCol, new(0, 1, 0), new(0, 1, 1), new(1, 0, 1), new(1, 0, 0), n);
         }
 
+        st.Index();
+        st.GenerateTangents();
+        return st.Commit();
+    }
+
+    private static ArrayMesh BuildTrackMesh(int mask, int row, Vector2I atlasSize)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        const int MetalCol = 0, WoodCol = 1, AccentCol = 2;
+        const float RailBottom = 0.085f, RailTop = 0.14f;
+        const float Gauge = 0.14f, RailHalf = 0.032f;
+        const float TieTop = 0.045f;
+
+        void Box(int col, float x0, float x1, float y0, float y1, float z0, float z1)
+        {
+            Vector3 a = new(x0, y1, z0), b = new(x1, y1, z0), c = new(x1, y1, z1), d = new(x0, y1, z1);
+            AddQuad(st, col, row, atlasSize, a, b, c, d, Vector3.Up, TopUv(a), TopUv(b), TopUv(c), TopUv(d));
+            a = new(x0, y0, z0); b = new(x1, y0, z0); c = new(x1, y0, z1); d = new(x0, y0, z1);
+            AddQuad(st, col, row, atlasSize, a, b, c, d, Vector3.Down, TopUv(a), TopUv(b), TopUv(c), TopUv(d));
+            a = new(x0, y0, z0); b = new(x0, y1, z0); c = new(x0, y1, z1); d = new(x0, y0, z1);
+            AddQuad(st, col, row, atlasSize, a, b, c, d, Vector3.Left,
+                SideUv(a, true), SideUv(b, true), SideUv(c, true), SideUv(d, true));
+            a = new(x1, y0, z0); b = new(x1, y1, z0); c = new(x1, y1, z1); d = new(x1, y0, z1);
+            AddQuad(st, col, row, atlasSize, a, b, c, d, Vector3.Right,
+                SideUv(a, true), SideUv(b, true), SideUv(c, true), SideUv(d, true));
+            a = new(x0, y0, z0); b = new(x1, y0, z0); c = new(x1, y1, z0); d = new(x0, y1, z0);
+            AddQuad(st, col, row, atlasSize, a, b, c, d, new Vector3(0, 0, -1),
+                SideUv(a, false), SideUv(b, false), SideUv(c, false), SideUv(d, false));
+            a = new(x0, y0, z1); b = new(x1, y0, z1); c = new(x1, y1, z1); d = new(x0, y1, z1);
+            AddQuad(st, col, row, atlasSize, a, b, c, d, new Vector3(0, 0, 1),
+                SideUv(a, false), SideUv(b, false), SideUv(c, false), SideUv(d, false));
+        }
+
+        void XSegment(float x0, float x1)
+        {
+            Box(MetalCol, x0, x1, RailBottom, RailTop, 0.5f - Gauge - RailHalf, 0.5f - Gauge + RailHalf);
+            Box(MetalCol, x0, x1, RailBottom, RailTop, 0.5f + Gauge - RailHalf, 0.5f + Gauge + RailHalf);
+        }
+        void ZSegment(float z0, float z1)
+        {
+            Box(MetalCol, 0.5f - Gauge - RailHalf, 0.5f - Gauge + RailHalf, RailBottom, RailTop, z0, z1);
+            Box(MetalCol, 0.5f + Gauge - RailHalf, 0.5f + Gauge + RailHalf, RailBottom, RailTop, z0, z1);
+        }
+        void XTie(float x)
+        {
+            Box(WoodCol, x - 0.035f, x + 0.035f, 0f, TieTop, 0.5f - 0.33f, 0.5f + 0.33f);
+        }
+        void ZTie(float z)
+        {
+            Box(WoodCol, 0.5f - 0.33f, 0.5f + 0.33f, 0f, TieTop, z - 0.035f, z + 0.035f);
+        }
+
+        if (mask == 0)
+        {
+            XSegment(0.3f, 0.7f);
+            XTie(0.36f);
+            XTie(0.64f);
+        }
+        else
+        {
+            if ((mask & TrackConnectPosX) != 0) { XSegment(0.5f, 1.02f); XTie(0.75f); }
+            if ((mask & TrackConnectNegX) != 0) { XSegment(-0.02f, 0.5f); XTie(0.25f); }
+            if ((mask & TrackConnectPosZ) != 0) { ZSegment(0.5f, 1.02f); ZTie(0.75f); }
+            if ((mask & TrackConnectNegZ) != 0) { ZSegment(-0.02f, 0.5f); ZTie(0.25f); }
+        }
+        // Accent plate between the rails: plain dark iron / gold pressure plate / booster pad.
+        Box(AccentCol, 0.5f - 0.22f, 0.5f + 0.22f, 0.035f, 0.075f, 0.5f - 0.22f, 0.5f + 0.22f);
         st.Index();
         st.GenerateTangents();
         return st.Commit();

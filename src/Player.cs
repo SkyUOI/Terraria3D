@@ -2278,7 +2278,7 @@ public partial class Player : CharacterBody3D, IDamageable
             return TryPlaceWiringItemAt(voxelPos, selected.ItemId);
 
         // Special case: Background Walls mounted on the air-facing side of solid voxels.
-        if (selected.ItemId is "WoodWall" or "StoneWall" && _main.Walls != null)
+        if (WallCatalog.IsWallItem(selected.ItemId) && _main.Walls != null)
         {
             var wallHit = RaycastTerrain(36f + PlacementRangeBonusBlocks);
             if (wallHit == null) return false;

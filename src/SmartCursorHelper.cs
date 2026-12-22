@@ -711,8 +711,7 @@ public sealed class SmartCursorHelper
     public static bool IsWaterTorch(string? itemId) => itemId is
         "CursedTorch" or "IchorTorch" or "CoralTorch" or "UltrabrightTorch" or "AetherTorch";
 
-    public static bool IsWallItem(string? itemId) =>
-        itemId is "WoodWall" or "StoneWall";
+    public static bool IsWallItem(string? itemId) => WallCatalog.IsWallItem(itemId);
 
     public static bool IsWireToolItem(string? itemId) => itemId is
         "Wire" or "Wrench" or "BlueWrench" or "GreenWrench" or "YellowWrench" or

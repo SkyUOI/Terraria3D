@@ -5,8 +5,9 @@ namespace Terraria3D.world;
 
 /// <summary>
 /// Terraria-style background walls: non-colliding wallpapered faces mounted on the air-facing
-/// side of solid voxels. Wood/Stone walls use vanilla Wall_4/Wall_1 pixel textures, persist
-/// with the world, satisfy housing background-wall requirements and can be hammered down.
+/// side of solid voxels. Every supported wall item maps through <see cref="WallCatalog"/> to
+/// its original vanilla Wall_&lt;n&gt; texture sheet, persists with the world, satisfies housing
+/// background-wall requirements and can be hammered down.
 /// </summary>
 public partial class WallSystem : Node3D
 {
@@ -41,7 +42,8 @@ public partial class WallSystem : Node3D
     private static Material GetWallMaterial(string wallId)
     {
         if (MaterialCache.TryGetValue(wallId, out var cached)) return cached;
-        string textureName = wallId == "StoneWall" ? "Wall_1" : "Wall_4";
+        string textureName = WallCatalog.TextureName(wallId);
+        if (string.IsNullOrEmpty(textureName)) textureName = "Wall_4";
         var mat = new StandardMaterial3D
         {
             AlbedoTexture = LocalAssets.Image(textureName),
@@ -57,7 +59,7 @@ public partial class WallSystem : Node3D
     public bool PlaceWall(Vector3I solidCell, Vector3I normal, string wallId)
     {
         if (MainScene?.Terrain == null || !IsUnitAxis(normal)) return false;
-        if (wallId is not ("WoodWall" or "StoneWall")) return false;
+        if (!WallCatalog.IsWallItem(wallId)) return false;
         var key = (solidCell, normal);
         if (_walls.ContainsKey(key)) return false;
 
@@ -103,6 +105,12 @@ public partial class WallSystem : Node3D
 
     public string GetWallId(Vector3I solidCell, Vector3I normal) =>
         _walls.TryGetValue((solidCell, normal), out var entry) ? entry.WallId : string.Empty;
+
+    public string GetWallTexturePathForTest(Vector3I solidCell, Vector3I normal) =>
+        _walls.TryGetValue((solidCell, normal), out var entry) &&
+        entry.Visual?.MaterialOverride is StandardMaterial3D mat && mat.AlbedoTexture != null
+            ? mat.AlbedoTexture.ResourcePath
+            : string.Empty;
 
     internal static readonly Vector3I[] HorizontalNormals =
         [Vector3I.Back, Vector3I.Forward, Vector3I.Left, Vector3I.Right];

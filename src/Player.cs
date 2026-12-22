@@ -202,8 +202,13 @@ public partial class Player : CharacterBody3D, IDamageable
     public float FeatherfallVelocityCap(bool holdingJump) =>
         holdingJump ? -FeatherfallGlideFallSpeedCap : -FeatherfallBaseFallSpeedCap;
 
+    private const float FirstPersonEyeHeight = 0.40f;
+
     private float GetFeetOffsetY() =>
-        BodyShape?.Shape is CapsuleShape3D capsule ? capsule.Height * 0.5f : 1.0f;
+        BodyShape?.Shape is CapsuleShape3D capsule ? capsule.Height * 0.5f : 0.725f;
+
+    private float GetBodyRadius() =>
+        BodyShape?.Shape is CapsuleShape3D capsule ? capsule.Radius : 0.45f;
 
     private void SetGravityFlipped(bool flipped)
     {
@@ -2160,10 +2165,12 @@ public partial class Player : CharacterBody3D, IDamageable
         int existingModel = (int)tool.GetVoxel(voxelPos);
         if (existingModel != 0 && !Blocks.IsCuttableModel(existingModel)) return false;
 
-        // Avoid placing a block inside the player's own body
+        // Avoid placing a block inside the player's own body (2x2x3 block collider)
         Vector3 worldCenter = _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
         Vector3 delta = worldCenter - GlobalPosition;
-        if (Mathf.Abs(delta.X) < 0.6f && Mathf.Abs(delta.Z) < 0.6f && delta.Y > -1.0f && delta.Y < 1.0f)
+        float halfW = GetBodyRadius() + 0.1f;
+        float halfH = GetFeetOffsetY() + 0.05f;
+        if (Mathf.Abs(delta.X) < halfW && Mathf.Abs(delta.Z) < halfW && delta.Y > -halfH && delta.Y < halfH)
             return false;
 
         tool.SetVoxel(voxelPos, (ulong)modelId);
@@ -2391,7 +2398,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (npc == null || !GodotObject.IsInstanceValid(npc) || npc.IsQueuedForDeletion() ||
             npc.IsDead || !npc.IsInsideTree() || !IsInsideTree() ||
             GlobalPosition.DistanceSquaredTo(npc.GlobalPosition) > TalkRange * TalkRange) return false;
-        var eye = GlobalPosition + Vector3.Up * 0.55f;
+        var eye = GlobalPosition + Vector3.Up * FirstPersonEyeHeight;
         var target = npc.GlobalPosition + Vector3.Up * 0.35f;
         return RayTarget(eye, target) == npc || eye.DistanceSquaredTo(target) < 0.25f;
     }
@@ -4404,7 +4411,7 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         base._Ready();
         _camera3D.Current = true;
-        _camera3D.Position = Vector3.Up * 0.55f;
+        _camera3D.Position = Vector3.Up * FirstPersonEyeHeight;
         _camera3D.RotationDegrees = new Vector3(-12, 0, 0);
         SpecialEquip = new SpecialEquipmentController { Name = "SpecialEquipmentController", Player = this };
         AddChild(SpecialEquip);
@@ -4541,7 +4548,7 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         if (_camera3D != null)
         {
-            _camera3D.Position = thirdPerson ? new Vector3(0f, 1.35f, 3.4f) : Vector3.Up * 0.55f;
+            _camera3D.Position = thirdPerson ? new Vector3(0f, 1.15f, 3.2f) : Vector3.Up * FirstPersonEyeHeight;
             _camera3D.RotationDegrees = new Vector3(thirdPerson ? -14f : -12f, 0f, 0f);
         }
         if (thirdPerson)

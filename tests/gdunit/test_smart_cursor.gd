@@ -49,6 +49,12 @@ func test_smart_cursor_toggle_hold_and_targeting_steps() -> void:
 	player.ClearMainInventory()
 	var saved_smart_blocks: bool = player.SmartBlocksEnabledForTest
 
+	# 0. Verify player collider fits 2x2x3 blocks (1.0m x 1.0m x 1.5m world units).
+	assert_bool(player.BodyShape != null and player.BodyShape.shape is CapsuleShape3D).is_true()
+	var cap: CapsuleShape3D = player.BodyShape.shape
+	assert_bool(absf(cap.radius - 0.45) < 0.01 and absf(cap.height - 1.45) < 0.01).override_failure_message(
+		"Expected 2x2x3 player capsule (r=0.45, h=1.45), got r=%.3f h=%.3f" % [cap.radius, cap.height]).is_true()
+
 	# 1. Toggle mode (default) & crosshair tint.
 	assert_bool(player.SmartCursorWanted).is_false()
 	player.HandleSmartCursorKey(true, false, false)
@@ -124,23 +130,26 @@ func test_smart_cursor_toggle_hold_and_targeting_steps() -> void:
 	assert_int(diag_target.x).override_failure_message(
 		"3D DDA diagonal sweep must hit the closer corner (x+1) before jumping to x+2, got %s" % str(diag_target)).is_equal(base_cell.x + 1)
 
-	# 2c. 2x2 vertical shaft straight down (under true FeetY = base_cell.y - 2).
+	# 2c. 2x2 vertical shaft straight down (under true FeetY for 2x2x3 capsule).
+	var player_local_y: float = terrain.to_local(player.global_position).y
+	var feet_y: int = int(floor(player_local_y - (cap.height * 0.5) / 0.5 + 0.05))
+	var floor_y: int = feet_y - 1
 	_clear_box(tool, base_cell, 5, -4, 5)
-	tool.set_voxel(base_cell + Vector3i(0, -3, 0), dirt_model)
-	tool.set_voxel(base_cell + Vector3i(1, -3, 0), dirt_model)
+	tool.set_voxel(Vector3i(base_cell.x, floor_y, base_cell.z), dirt_model)
+	tool.set_voxel(Vector3i(base_cell.x + 1, floor_y, base_cell.z), dirt_model)
 	player.SetSmartCursorAimForTest(aim_origin, Vector3.DOWN)
 	assert_bool(player.RefreshSmartCursorForTest(false)).is_true()
 	assert_str(player.SmartCursorStepName).is_equal("Step_Pickaxe_MineSolids")
-	assert_int(player.SmartCursorTargetVoxel.y).is_equal(base_cell.y - 3)
+	assert_int(player.SmartCursorTargetVoxel.y).is_equal(floor_y)
 
 	# 2d. User-reported screenshot regression: looking down at a close dirt step directly under the
 	# crosshair with a distant block visible in an upper gap must lock the close step, NEVER jump far.
 	_clear_box(tool, base_cell, 6, -4, 5)
-	var close_step := base_cell + Vector3i(1, -2, 0)
-	var far_upper_gap := base_cell + Vector3i(4, 1, 0)
+	var close_step := Vector3i(base_cell.x + 1, feet_y, base_cell.z)
+	var far_upper_gap := Vector3i(base_cell.x + 4, feet_y + 2, base_cell.z)
 	tool.set_voxel(close_step, dirt_model)
 	tool.set_voxel(far_upper_gap, dirt_model)
-	var eye_origin: Vector3 = terrain.to_global(Vector3(base_cell) + Vector3(0.5, 1.1, 0.5))
+	var eye_origin: Vector3 = terrain.to_global(Vector3(base_cell.x + 0.5, player_local_y + 0.8, base_cell.z + 0.5))
 	var close_step_world: Vector3 = terrain.to_global(Vector3(close_step) + Vector3.ONE * 0.5)
 	player.SetSmartCursorAimForTest(eye_origin, (close_step_world - eye_origin).normalized())
 	assert_bool(player.RefreshSmartCursorForTest(false)).is_true()

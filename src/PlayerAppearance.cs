@@ -58,7 +58,7 @@ public static class PlayerAppearance
             FrameCache[cacheKey] = pair;
         }
 
-        const float pixelSize = 0.041f;
+        const float pixelSize = 0.0345f;
         float worldW = pair.Width * pixelSize;
         float worldH = pair.Height * pixelSize;
 
@@ -78,7 +78,7 @@ public static class PlayerAppearance
             };
             modelRoot.AddChild(quadNode);
             quadNode.Mesh = new QuadMesh { Size = new Vector2(worldW, worldH) };
-            quadNode.Position = new Vector3(0f, -1.0f + worldH * 0.5f, 0f);
+            quadNode.Position = new Vector3(0f, -0.725f + worldH * 0.5f, 0f);
             quadNode.MaterialOverride = Hd2dSprite.CreateHd2dMaterial(pair.Albedo, pair.Normal);
         }
         else if (quadNode.MaterialOverride is StandardMaterial3D mat)

@@ -101,6 +101,8 @@ public sealed class SmartCursorHelper
         public Vector3 PlayerLocalPos { get; init; }
         public Vector3 PlayerCenterLocal { get; init; }
         public Vector3I PlayerBaseCell { get; init; }
+        public float BodyHalfWidthWorld { get; init; }
+        public float BodyHalfHeightWorld { get; init; }
         public int FeetY { get; init; }
         public int HeadY { get; init; }
         public Vector3I MinReach { get; init; }
@@ -194,8 +196,9 @@ public sealed class SmartCursorHelper
         int reachXZ = Math.Clamp(BaseReachXZ + bonus, 4, 14);
         int reachY = Math.Clamp(BaseReachY + bonus, 4, 12);
 
-        // Player.GlobalPosition sits at the center of CapsuleShape3D (default height 2.0m = 4 voxels).
-        float halfHeightWorld = player.BodyShape?.Shape is CapsuleShape3D capsule ? capsule.Height * 0.5f : 1.0f;
+        // Player.GlobalPosition sits at the center of CapsuleShape3D (2x2x3 blocks: r=0.45m, h=1.45m).
+        float bodyRadiusWorld = player.BodyShape?.Shape is CapsuleShape3D capsuleR ? capsuleR.Radius : 0.45f;
+        float halfHeightWorld = player.BodyShape?.Shape is CapsuleShape3D capsule ? capsule.Height * 0.5f : 0.725f;
         float halfHeightBlocks = halfHeightWorld / Constants.BlockSize;
         Vector3 playerLocal = terrain.ToLocal(player.GlobalPosition);
         Vector3 playerCenterLocal = playerLocal;
@@ -227,6 +230,8 @@ public sealed class SmartCursorHelper
             PlayerLocalPos = playerLocal,
             PlayerCenterLocal = playerCenterLocal,
             PlayerBaseCell = playerBaseCell,
+            BodyHalfWidthWorld = bodyRadiusWorld + 0.1f,
+            BodyHalfHeightWorld = halfHeightWorld + 0.05f,
             FeetY = feetY,
             HeadY = headY,
             MinReach = minReach,
@@ -574,12 +579,13 @@ public sealed class SmartCursorHelper
         p.Y >= min.Y && p.Y <= max.Y &&
         p.Z >= min.Z && p.Z <= max.Z;
 
-    private static bool OverlapsPlayerBody(Main main, Vector3 playerWorldPos, Vector3I voxelPos)
+    private static bool OverlapsPlayerBody(Main main, in AimContext ctx, Vector3I voxelPos)
     {
         // Exact match with Player.PlaceSelectedBlockAt body overlap rejection.
         Vector3 worldCenter = main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
-        Vector3 delta = worldCenter - playerWorldPos;
-        return MathF.Abs(delta.X) < 0.6f && MathF.Abs(delta.Z) < 0.6f && delta.Y > -1.0f && delta.Y < 1.0f;
+        Vector3 delta = worldCenter - ctx.PlayerWorldPos;
+        return MathF.Abs(delta.X) < ctx.BodyHalfWidthWorld && MathF.Abs(delta.Z) < ctx.BodyHalfWidthWorld &&
+               delta.Y > -ctx.BodyHalfHeightWorld && delta.Y < ctx.BodyHalfHeightWorld;
     }
 
     private static bool IsInteractableTileBlockingSmartCursor(Main main, Vector3I hitCell, Vector3I prevCell)
@@ -1117,7 +1123,7 @@ public sealed class SmartCursorHelper
                     int candModel = (int)tool.GetVoxel(candidate);
                     if (candModel != 0 && !Blocks.IsCuttableModel(candModel))
                         continue;
-                    if (OverlapsPlayerBody(main, ctx.PlayerWorldPos, candidate))
+                    if (OverlapsPlayerBody(main, ctx, candidate))
                         continue;
                     if (IsOccupiedByPlacedObject(main, candidate))
                         continue;
@@ -1429,7 +1435,7 @@ public sealed class SmartCursorHelper
                 for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
                 {
                     var pos = new Vector3I(x, y, z);
-                    if (OverlapsPlayerBody(main, ctx.PlayerWorldPos, pos))
+                    if (OverlapsPlayerBody(main, ctx, pos))
                         continue;
 
                     int model = (int)tool.GetVoxel(pos);

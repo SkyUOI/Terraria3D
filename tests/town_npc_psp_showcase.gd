@@ -120,6 +120,11 @@ func run() -> void:
 		await physics_frame
 		if player.is_on_floor():
 			break
+	# Santa Claus arrives after Frost Legion defeat during the Christmas season.
+	world.XMasSeasonOverrideForTest = 1
+	world.MarkFrostLegionDefeated()
+	world.TrySpawnSantaClausIfEligible()
+	await process_frame
 	world.get_node("SpawnManager/SpawnTimer").stop()
 	for npc in get_nodes_in_group("npc"):
 		if is_instance_valid(npc):

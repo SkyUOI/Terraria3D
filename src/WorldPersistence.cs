@@ -31,9 +31,10 @@ public sealed class WorldPersistence
     public bool DownedInvasionT3 { get; set; }
     public bool DownedMartians { get; set; }
     public bool DownedPirates { get; set; }
-    // Vanilla NPC.downedGoblins / savedGoblin / savedWizard / savedMech / savedStylist /
-    // savedAngler / savedGolfer world progress flags for the bound town NPC rescue chain.
+    // Vanilla NPC.downedGoblins / downedFrost / savedGoblin / savedWizard / savedMech /
+    // savedStylist / savedAngler / savedGolfer world progress flags.
     public bool DownedGoblins { get; set; }
+    public bool DownedFrost { get; set; }
     public bool SavedGoblin { get; set; }
     public bool SavedWizard { get; set; }
     public bool SavedMech { get; set; }
@@ -145,6 +146,7 @@ public sealed class WorldPersistence
         DownedMartians = false;
         DownedPirates = false;
         DownedGoblins = false;
+        DownedFrost = false;
         SavedGoblin = false;
         SavedWizard = false;
         SavedMech = false;
@@ -172,6 +174,7 @@ public sealed class WorldPersistence
             DownedMartians = state.DownedMartians;
             DownedPirates = state.DownedPirates;
             DownedGoblins = state.DownedGoblins;
+            DownedFrost = state.DownedFrost;
             SavedGoblin = state.SavedGoblin;
             SavedWizard = state.SavedWizard;
             SavedMech = state.SavedMech;
@@ -400,6 +403,8 @@ public sealed class WorldPersistence
                 main.WorldEvents.RestoreMartianMadnessSave(state.MartianMadness, main);
             if (state.PirateInvasion != null && main.WorldEvents != null)
                 main.WorldEvents.RestorePirateInvasionSave(state.PirateInvasion, main);
+            if (state.FrostLegion != null && main.WorldEvents != null)
+                main.WorldEvents.RestoreFrostLegionSave(state.FrostLegion, main);
             main.WorldEvents?.RestoreLanternNightState(LanternNightNextNight, LanternNightCooldown);
 
             if (state.NpcStates != null)
@@ -497,6 +502,7 @@ public sealed class WorldPersistence
             DownedMartians = DownedMartians,
             DownedPirates = DownedPirates,
             DownedGoblins = DownedGoblins,
+            DownedFrost = DownedFrost,
             SavedGoblin = SavedGoblin,
             SavedWizard = SavedWizard,
             SavedMech = SavedMech,
@@ -516,6 +522,7 @@ public sealed class WorldPersistence
         dto.MoonEvent = main.WorldEvents?.CaptureMoonEventSave();
         dto.MartianMadness = main.WorldEvents?.CaptureMartianMadnessSave();
         dto.PirateInvasion = main.WorldEvents?.CapturePirateInvasionSave();
+        dto.FrostLegion = main.WorldEvents?.CaptureFrostLegionSave();
 
         foreach (var (pos, modelId) in _voxelEdits)
             dto.VoxelEdits.Add(new VoxelEditDto { X = pos.X, Y = pos.Y, Z = pos.Z, ModelId = modelId });
@@ -748,6 +755,7 @@ public sealed class WorldPersistence
         public bool DownedMartians { get; set; }
         public bool DownedPirates { get; set; }
         public bool DownedGoblins { get; set; }
+        public bool DownedFrost { get; set; }
         public bool SavedGoblin { get; set; }
         public bool SavedWizard { get; set; }
         public bool SavedMech { get; set; }
@@ -779,6 +787,7 @@ public sealed class WorldPersistence
         public MoonEventSaveData? MoonEvent { get; set; }
         public MartianMadnessSaveData? MartianMadness { get; set; }
         public PirateInvasionSaveData? PirateInvasion { get; set; }
+        public FrostLegionSaveData? FrostLegion { get; set; }
     }
 
     private sealed class PortalDto

@@ -422,6 +422,11 @@ public partial class Player : CharacterBody3D, IDamageable
             TryUsePirateMap(selected);
             return;
         }
+        if (selected.ItemId == "SnowGlobe")
+        {
+            TryUseSnowGlobe(selected);
+            return;
+        }
         if (selected.ItemId == "TorchGodsFavor")
         {
             TryUseTorchGodsFavor();
@@ -4264,6 +4269,26 @@ public partial class Player : CharacterBody3D, IDamageable
         events.StartPirateInvasion();
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         SoundManager.PlayMagic();
+    }
+
+    /// <summary>
+    /// Vanilla item 602 Snow Globe: consume the globe to start the Frost Legion when no
+    /// other invasion or moon event is active (Player.ItemCheck_UseEventItems:
+    /// CanStartInvasion(2, ignoreDelay: true), useTime/useAnimation 45, SoundID 15).
+    /// </summary>
+    private void TryUseSnowGlobe(ItemStack selected)
+    {
+        var main = _main ?? GetTree()?.CurrentScene as Main;
+        var events = main?.WorldEvents;
+        if (main == null || events == null || selected.ItemId != "SnowGlobe") return;
+        if (main.Network?.IsClient == true) return;
+        if (!string.IsNullOrEmpty(events.ActiveInvasion) || events.MoonEventActive) return;
+        // Main.CanStartInvasion(2) needs an active player with statLifeMax >= 200.
+        if (HealthMax < 200) return;
+        events.StartFrostLegion();
+        Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+        _useCooldown = Mathf.Max(_useCooldown, 45f / 60f);
+        SoundManager.Play("Roar_0", -4f, 0.04f);
     }
 
     /// <summary>Place an Old One's Army sentry tower in front of the player on the ground.</summary>

@@ -6,7 +6,7 @@ namespace Terraria3D.entities.npcs;
 /// <summary>
 /// Vanilla world state consumed by <c>Chest.SetupTravelShop</c>. Conditions that do not
 /// exist in Terraria3D yet (secret seeds, Halloween, player luck, Shadow Orb smash flag,
-/// Peddler's Satchel use and Frost Moon completion) default to false; tests can set them.
+/// Peddler's Satchel use) default to false; DownedFrost is wired to Frost Legion defeat.
 /// </summary>
 public sealed class TravelShopContext
 {

@@ -21,7 +21,7 @@ internal static class VanillaRemainingPlaceableMechanismItems
         mod.AddItem("BluePresent", new ItemType(DisplayName: "Blue Present", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("GreenPresent", new ItemType(DisplayName: "Green Present", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("YellowPresent", new ItemType(DisplayName: "Yellow Present", Category: ItemCategory.Block, MaxStack: 999));
-        mod.AddItem("SnowGlobe", new ItemType(DisplayName: "Snow Globe", Category: ItemCategory.Block, MaxStack: 999));
+        mod.AddItem("SnowGlobe", new ItemType(DisplayName: "Snow Globe", Category: ItemCategory.Consumable, MaxStack: 20, IsConsumable: true));
         mod.AddItem("RedRocket", new ItemType(DisplayName: "Red Rocket", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("GreenRocket", new ItemType(DisplayName: "Green Rocket", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("BlueRocket", new ItemType(DisplayName: "Blue Rocket", Category: ItemCategory.Block, MaxStack: 999));

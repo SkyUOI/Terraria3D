@@ -23,12 +23,12 @@ internal static class VanillaSpecialDesertSlimeEnemies
 
     public static void Register(TerrariaMod mod)
     {
-        // Snowman Gangsta: 200 HP, 20 DEF, 50 DMG, 0.40 resistance.
-        mod.AddEntity("SnowmanGangsta", Enemy("Snowman Gangsta", 200, 20, 50, 0.40f, false, 2.4f, 24f, 2, ["Snow"], 0, 200));
-        // Mister Stabby: 240 HP, 26 DEF, 65 DMG, 0.40 resistance.
-        mod.AddEntity("MisterStabby", Enemy("Mister Stabby", 240, 26, 65, 0.40f, false, 2.6f, 24f, 2, ["Snow"], 0, 200));
-        // Snow Balla: 220 HP, 22 DEF, 55 DMG, 0.40 resistance.
-        mod.AddEntity("SnowBalla", Enemy("Snow Balla", 220, 22, 55, 0.40f, false, 2.2f, 26f, 2, ["Snow"], 0, 200));
+        // Snowman Gangsta: 200 HP, 20 DEF, 50 DMG, 0.60 resistance.
+        mod.AddEntity("SnowmanGangsta", Enemy("Snowman Gangsta", 200, 20, 50, 0.60f, false, 2.4f, 24f, 2, ["Snow"], 0, 200));
+        // Mister Stabby: 240 HP, 26 DEF, 65 DMG, 0.60 resistance.
+        mod.AddEntity("MisterStabby", Enemy("Mister Stabby", 240, 26, 65, 0.60f, false, 2.6f, 24f, 2, ["Snow"], 0, 200));
+        // Snow Balla: 220 HP, 22 DEF, 55 DMG, 0.60 resistance.
+        mod.AddEntity("SnowBalla", Enemy("Snow Balla", 220, 22, 55, 0.60f, false, 2.2f, 26f, 2, ["Snow"], 0, 200));
         // Umbrella Slime: 35 HP, 5 DEF, 10 DMG, 0.25 resistance.
         mod.AddEntity("UmbrellaSlime", Enemy("Umbrella Slime", 35, 5, 10, 0.25f, false, 1.8f, 18f, 3, SurfaceBiomes, 0, 200));
         // Blood Crawler: 60 HP, 8 DEF, 30 DMG, 0.50 resistance.

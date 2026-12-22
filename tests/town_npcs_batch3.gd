@@ -22,6 +22,11 @@ func run():
 		if player.is_on_floor():
 			break
 	player.set_physics_process(false)
+	# Santa Claus arrives after Frost Legion defeat during the Christmas season.
+	world.XMasSeasonOverrideForTest = 1
+	world.MarkFrostLegionDefeated()
+	world.TrySpawnSantaClausIfEligible()
+	await process_frame
 	var base = Vector3i((player.global_position / 0.5).floor()) + Vector3i(0, 4, -10)
 	var tool = world.Terrain.get_voxel_tool()
 	var grass = world.GetBlockModel("Grass")

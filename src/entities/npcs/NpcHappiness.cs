@@ -919,7 +919,8 @@ public static class TownNpcSystem
         if (ZoneSnow(main)) Add("Beanie");
         // Halloween seasonal stock (GuyFawkesMask, ClothierJacket, ClothierPants) is absent.
         // Hardmode moon-phase 2..7 outfit variants are inactive with moonPhase fixed at 0.
-        // NPC.downedFrost (Frost Moon completion) is not persisted in this project.
+        // Vanilla Chest.SetupShop stock item selection is unrestricted by xMas outside stock (see SantaClaus).
+        // NPC.downedFrost (Frost Legion defeat) gates the Traveling Merchant frost paintings.
         if (main?.WorldEvents?.IsPartyActive == true)
         {
             Add("PartyBundleOfBalloonsAccessory");
@@ -1542,7 +1543,7 @@ public static class TownNpcSystem
             DontStarveWorld = false,
             DownedMoonLord = DownedMoonLord(main),
             DownedMartians = main?.IsMartianMadnessDefeated() == true,
-            DownedFrost = false, // Frost Moon completion is not persisted as a world flag yet.
+            DownedFrost = main?.IsFrostLegionDefeated() == true,
             DownedDeerclops = BossDefeated(main, "Deerclops"),
             DownedSlimeKing = DownedSlimeKing(main),
             DownedBoss1 = DownedBoss1(main),

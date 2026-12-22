@@ -36,6 +36,11 @@ func test_town_npcs_3d_models_attached_and_articulated() -> void:
 	var world = Helper.spawn_world(self)
 	var player = world.Player
 	await Helper.wait_for_player_floor(self, player)
+	# Santa Claus arrives only after the Frost Legion is defeated during the Christmas season.
+	world.XMasSeasonOverrideForTest = 1
+	world.MarkFrostLegionDefeated()
+	world.TrySpawnSantaClausIfEligible()
+	await get_tree().process_frame
 	var found := {}
 	for node in get_tree().get_nodes_in_group("npc"):
 		if node.TypeId in EXPECTED_3D:

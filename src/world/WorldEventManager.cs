@@ -231,6 +231,7 @@ public partial class WorldEventManager : Node3D
         InvasionProgress = Mathf.Clamp(invasionProgress, 0, 100);
         SyncMartianNetworkState(ActiveInvasion, InvasionProgress);
         SyncPirateNetworkState(ActiveInvasion, InvasionProgress);
+        SyncFrostLegionNetworkState(ActiveInvasion, InvasionProgress);
         ApplyMoonEventNetworkSnapshot(activeMoonEvent, moonEventWave, moonEventKills, moonEventTotalPoints);
     }
 
@@ -981,6 +982,10 @@ public partial class WorldEventManager : Node3D
         {
             InitializePirateInvasion();
         }
+        else if (invasionId == "FrostLegion")
+        {
+            InitializeFrostLegion();
+        }
         GD.Print($"[Event] Invasion started: {invasionId}");
     }
 
@@ -1020,6 +1025,22 @@ public partial class WorldEventManager : Node3D
                 ? 100
                 : Math.Min(100, (int)Math.Round(100.0 * (InvasionSizeStart - InvasionSize) / InvasionSizeStart));
         }
+        else if (ActiveInvasion == "FrostLegion" && FrostLegionInvasionSizeStart > 0)
+        {
+            if (percent >= 100)
+            {
+                FrostLegionInvasionSize = 0;
+            }
+            else if (percent > 0)
+            {
+                int reduce = (int)Math.Ceiling(FrostLegionInvasionSizeStart * Math.Clamp(percent, 0, 100) / 100.0);
+                FrostLegionInvasionSize = Math.Max(0, FrostLegionInvasionSize - reduce);
+            }
+            InvasionSize = FrostLegionInvasionSize;
+            InvasionProgress = FrostLegionInvasionSize <= 0
+                ? 100
+                : Math.Min(99, (int)Math.Round(100.0 * (FrostLegionInvasionSizeStart - FrostLegionInvasionSize) / FrostLegionInvasionSizeStart));
+        }
         else
         {
             InvasionProgress = Math.Min(100, InvasionProgress + percent);
@@ -1051,6 +1072,14 @@ public partial class WorldEventManager : Node3D
                 // Vanilla Main.SetEventFlagCleared(ref NPC.downedGoblins, 0).
                 MainScene?.MarkGoblinArmyDefeated();
             }
+            else if (finished == "FrostLegion")
+            {
+                // Vanilla Main.UpdateInvasion type 2: SetEventFlagCleared(ref NPC.downedFrost, 1).
+                FrostLegionInvasionSize = 0;
+                InvasionSize = 0;
+                MainScene?.MarkFrostLegionDefeated();
+                CleanupFrostLegionHostiles();
+            }
             LastInvasionLost = false;
             GD.Print($"[Event] Invasion defeated: {finished}");
             ActiveInvasion = string.Empty;
@@ -1073,6 +1102,12 @@ public partial class WorldEventManager : Node3D
         {
             PirateInvasionSize = 0;
             CleanupPirateInvasionHostiles();
+        }
+        else if (cancelled == "FrostLegion")
+        {
+            FrostLegionInvasionSize = 0;
+            InvasionSize = 0;
+            CleanupFrostLegionHostiles();
         }
         LastInvasionLost = true;
         ActiveInvasion = string.Empty;
@@ -1798,6 +1833,8 @@ public partial class WorldEventManager : Node3D
             RecordSlimeRainKill();
         if (ActiveInvasion == "GoblinArmy")
             AdvanceGoblinInvasionKills(GoblinInvasionKillWeight(typeId));
+        if (ActiveInvasion == "FrostLegion")
+            ApplyFrostLegionDeduction(FrostLegionKillWeight(typeId));
     }
 
     /// <summary>GDScript/test bridge for WorldPersistence.RecordBestiaryKill (main menu API).</summary>
@@ -1946,6 +1983,10 @@ public partial class WorldEventManager : Node3D
             else if (ActiveInvasion == "PirateInvasion")
             {
                 TickPirateInvasion(dt);
+            }
+            else if (ActiveInvasion == "FrostLegion")
+            {
+                TickFrostLegion(dt);
             }
             else
             {

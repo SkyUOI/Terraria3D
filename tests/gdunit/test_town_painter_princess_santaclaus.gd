@@ -150,6 +150,11 @@ func _spawn_world() -> Array:
 	var ui: Control = world.get_node("MainGameUI")
 	var settled := await Helper.wait_for_player_floor(self, player)
 	assert_bool(settled).override_failure_message("Timed out waiting for player settle.").is_true()
+	# Santa Claus is gated by NPC.downedFrost + Main.xMas; expose him for these shop tests.
+	world.XMasSeasonOverrideForTest = 1
+	world.MarkFrostLegionDefeated()
+	world.TrySpawnSantaClausIfEligible()
+	await get_tree().process_frame
 	world.get_node("SpawnManager/SpawnTimer").stop()
 	for npc in get_tree().get_nodes_in_group("npc"):
 		if is_instance_valid(npc):

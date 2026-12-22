@@ -214,7 +214,6 @@ public partial class Main : Node3D
         SpawnManager.SpawnNpcNearSpawn("Truffle", -16, -14);
         SpawnManager.SpawnNpcNearSpawn("Painter", 28, -10);
         SpawnManager.SpawnNpcNearSpawn("Princess", 28, 10);
-        SpawnManager.SpawnNpcNearSpawn("SantaClaus", -30, -10);
         SpawnManager.SpawnNpcNearSpawn("SkeletonMerchant", 30, 4);
         SpawnManager.SpawnNpcNearSpawn("Angler", 20, -16);
         SpawnManager.SpawnNpcNearSpawn("TaxCollector", -28, 16);
@@ -238,6 +237,8 @@ public partial class Main : Node3D
         EnsureStructureDecorations();
         RefreshPlanteraBulbs();
         RefreshCelestialPillars();
+        // Vanilla Main.cs townNPC spawn condition: NPC.downedFrost && Main.xMas.
+        TrySpawnSantaClausIfEligible();
         Persistence.ApplyNpcStates(this);
         MainGameUi.InventoryUI.Player = Player;
         MainGameUi.BindWorldSystems(_cycle, WorldEvents);
@@ -992,6 +993,72 @@ public partial class Main : Node3D
     /// <summary>Mark the vanilla NPC.downedGoblins world progress flag (called on Goblin Army defeat).</summary>
     public void MarkGoblinArmyDefeated() => Persistence.DownedGoblins = true;
 
+    // ===== Frost Legion / Santa Claus seasonal arrival (vanilla Main.xMas + NPC.downedFrost) =====
+    /// <summary>Test override: -1 uses system date, 0/1 forces the Christmas season off/on.</summary>
+    public int XMasSeasonOverrideForTest { get; set; } = -1;
+
+    /// <summary>Vanilla Main.xMas: December 15-31 (Main.checkXMas).</summary>
+    public bool IsXMasSeason => XMasSeasonOverrideForTest >= 0
+        ? XMasSeasonOverrideForTest != 0
+        : DateTime.Now.Month == 12 && DateTime.Now.Day >= 15;
+
+    /// <summary>Vanilla NPC.downedFrost world flag (Frost Legion defeated).</summary>
+    public bool DownedFrost => Persistence.DownedFrost;
+
+    public bool IsFrostLegionDefeated() => Persistence.DownedFrost;
+
+    /// <summary>Mark the vanilla NPC.downedFrost world progress flag (Frost Legion defeat).</summary>
+    public void MarkFrostLegionDefeated() => Persistence.DownedFrost = true;
+
+    /// <summary>
+    /// Vanilla town NPC 142 arrival: requires the Frost Legion defeated and the Christmas
+    /// season (NPC.downedFrost && Main.xMas &amp;&amp; no Santa present). Outside December 15-31
+    /// an existing Santa is removed, matching NPC.cs type 142 !Main.xMas self-kill.
+    /// </summary>
+    public entities.npcs.Npc? TrySpawnSantaClausIfEligible()
+    {
+        if (SpawnManager == null || Terrain == null) return null;
+        var existing = FindTownNpcByType("SantaClaus");
+        if (existing != null && existing.IsQueuedForDeletion())
+            existing = null;
+        if (!IsXMasSeason)
+        {
+            if (existing != null)
+                existing.QueueFree();
+            return null;
+        }
+        if (!Persistence.DownedFrost)
+            return null;
+        if (existing != null)
+            return existing;
+        SpawnManager.SpawnNpcNearSpawn("SantaClaus", -30, -10);
+        var npc = FindTownNpcByType("SantaClaus");
+        if (npc == null) return null;
+        if (Player != null && GodotObject.IsInstanceValid(Player))
+            npc.HasMovedIn = CheckHousingNear(Player.GlobalPosition);
+        GD.Print("[NPC] Santa Claus has arrived for the holidays!");
+        return npc;
+    }
+
+    private float _santaArrivalCheckTimer;
+
+    private void UpdateSeasonalTownNpcs(float dt)
+    {
+        if (Network?.IsClient == true) return;
+        _santaArrivalCheckTimer -= dt;
+        if (_santaArrivalCheckTimer > 0f) return;
+        _santaArrivalCheckTimer = 1.0f;
+        if (!IsXMasSeason)
+        {
+            var existing = FindTownNpcByType("SantaClaus");
+            if (existing != null && GodotObject.IsInstanceValid(existing) && !existing.IsQueuedForDeletion())
+                existing.QueueFree();
+            return;
+        }
+        if (Persistence.DownedFrost)
+            TrySpawnSantaClausIfEligible();
+    }
+
     public bool IsBoundNpcSaved(string typeId) => BoundTownNpcSystem.IsSaved(Persistence, typeId);
     public bool IsBoundTownNpcRescued(string typeId) => IsBoundNpcSaved(typeId);
     public bool HasBoundTownNpc(string boundTypeId) => BoundTownNpcSystem.HasActiveBoundNpc(this, boundTypeId);
@@ -1577,6 +1644,7 @@ public partial class Main : Node3D
 
         UpdateBartenderEncounter((float)delta);
         UpdateBoundTownNpcEncounters((float)delta);
+        UpdateSeasonalTownNpcs((float)delta);
         AnglerQuestSystem.Tick(this);
         if (!DayCycleNode.TimeFrozen)
             TaxCollectorSystem.Tick(this, delta * DayCycleNode.TimeSpeedMultiplier);

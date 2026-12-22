@@ -1192,6 +1192,18 @@ public partial class SpawnManager : Node3D
 
     private void SpawnEntity(string typeId, Vector3 position)
     {
+        if (typeId is "SnowmanGangsta" or "MisterStabby" or "SnowBalla")
+        {
+            int frostNpcId = FrostLegionEnemy.NpcIdForTypeId(typeId);
+            var frost = FrostLegionEnemy.Spawn(Main, frostNpcId, position);
+            if (frost != null)
+            {
+                _activeEntities.Add(frost);
+                HookManager.Fire("OnSpawn", frost);
+                GD.Print($"[SpawnManager] Spawned {typeId} at {position}");
+            }
+            return;
+        }
         if (typeId is "EaterOfSouls" or "Crimera")
         {
             SpawnEvilFlyer(typeId, position);

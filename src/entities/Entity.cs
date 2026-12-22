@@ -62,6 +62,12 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
 
     public bool SpawnedFromStatue { get; set; }
 
+    /// <summary>
+    /// When true, <see cref="_Ready"/> skips applying EntityRegistry base stats. Code-built
+    /// event enemies set this after pre-computing difficulty-scaled stats and sprite data.
+    /// </summary>
+    public bool SkipRegistryDefaults { get; set; }
+
     /// <summary>Is this entity dead (health ≤ 0)?</summary>
     public bool IsDead => Health != null && Health.IsDead;
 
@@ -76,7 +82,7 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         base._Ready();
 
         // Apply data from EntityRegistry if TypeId is set
-        if (!SpawnedFromStatue && !string.IsNullOrEmpty(TypeId) && EntityRegistry.Exists(TypeId))
+        if (!SkipRegistryDefaults && !SpawnedFromStatue && !string.IsNullOrEmpty(TypeId) && EntityRegistry.Exists(TypeId))
         {
             var data = EntityRegistry.Get(TypeId);
             if (Health != null)

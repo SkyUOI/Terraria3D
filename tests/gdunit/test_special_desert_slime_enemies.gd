@@ -3,9 +3,9 @@ extends GdUnitTestSuite
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
 const ENEMIES := {
-	"SnowmanGangsta": {"npc": 143, "frames": 4, "hp": 200, "def": 20, "dmg": 50, "kb": 0.40, "flying": false},
-	"MisterStabby": {"npc": 144, "frames": 5, "hp": 240, "def": 26, "dmg": 65, "kb": 0.40, "flying": false},
-	"SnowBalla": {"npc": 145, "frames": 7, "hp": 220, "def": 22, "dmg": 55, "kb": 0.40, "flying": false},
+	"SnowmanGangsta": {"npc": 143, "frames": 4, "hp": 200, "def": 20, "dmg": 50, "kb": 0.60, "flying": false},
+	"MisterStabby": {"npc": 144, "frames": 5, "hp": 240, "def": 26, "dmg": 65, "kb": 0.60, "flying": false},
+	"SnowBalla": {"npc": 145, "frames": 7, "hp": 220, "def": 22, "dmg": 55, "kb": 0.60, "flying": false},
 	"UmbrellaSlime": {"npc": 225, "frames": 2, "hp": 35, "def": 5, "dmg": 10, "kb": 0.25, "flying": false},
 	"BloodCrawlerWall": {"npc": 240, "frames": 4, "hp": 60, "def": 8, "dmg": 30, "kb": 0.50, "flying": true},
 	"SlimeMasked": {"npc": 302, "frames": 2, "hp": 25, "def": 2, "dmg": 7, "kb": 0.00, "flying": false},

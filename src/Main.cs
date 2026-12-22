@@ -189,6 +189,7 @@ public partial class Main : Node3D
         MouseInGame();
         AchievementManager.Load();
         Persistence.Load(WorldName, this);
+        EnsureOceanCoral();
         AnglerQuestSystem.Load(this);
         TaxCollectorSystem.Load(this);
         Player.PrepareSpawn();
@@ -307,6 +308,51 @@ public partial class Main : Node3D
         FluidSystem.AddVolume("ForestPond", FluidType.Water, center, size);
         EnsureWorldFluidBodies();
     }
+
+    /// <summary>
+    /// Vanilla ocean coral cheap tiles (tile 81 -> Coral item 275): deterministic harvestable
+    /// coral models along both seabeds, restored on load unless that site was harvested.
+    /// </summary>
+    public void EnsureOceanCoral()
+    {
+        if (Terrain == null || GetTree() == null) return;
+        var existing = new HashSet<Vector3I>();
+        foreach (Node node in GetTree().GetNodesInGroup(OceanCoralNode.GroupName))
+        {
+            if (node is OceanCoralNode coral && coral.GetParent() == this && !coral.IsQueuedForDeletion())
+                existing.Add(coral.VoxelPos);
+        }
+        foreach (var site in OceanCoralSites.Build())
+        {
+            if (existing.Contains(site.VoxelPos) || Persistence.IsCoralHarvested(site.VoxelPos)) continue;
+            AddChild(new OceanCoralNode
+            {
+                Name = $"OceanCoral_{site.VoxelPos.X}_{site.VoxelPos.Y}_{site.VoxelPos.Z}",
+                VoxelPos = site.VoxelPos,
+                Variant = site.Variant,
+                Position = Terrain.ToGlobal((Vector3)site.VoxelPos + new Vector3(0.5f, 0f, 0.5f)),
+            });
+        }
+    }
+
+    public OceanCoralNode? OceanCoralAt(Vector3I voxelPos)
+    {
+        if (GetTree() == null) return null;
+        foreach (Node node in GetTree().GetNodesInGroup(OceanCoralNode.GroupName))
+        {
+            if (node is OceanCoralNode coral && coral.GetParent() == this &&
+                !coral.IsQueuedForDeletion() && coral.VoxelPos == voxelPos)
+                return coral;
+        }
+        return null;
+    }
+
+    public int ExpectedOceanCoralCount => OceanCoralSites.TotalSites;
+    public int NaturalOceanCoralCount => GetTree()?.GetNodesInGroup(OceanCoralNode.GroupName).Count ?? 0;
+    public bool IsCoralHarvested(Vector3I voxelPos) => Persistence.IsCoralHarvested(voxelPos);
+
+    /// <summary>Toggle Party Girl's Otherworld music swap for regression tests.</summary>
+    public bool TogglePartyGirlMusicSwapForTest() => PartyGirlMusicSwap.Toggle(this);
 
     private void EnsureWorldFluidBodies()
     {

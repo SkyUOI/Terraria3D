@@ -98,6 +98,20 @@ public partial class SoundManager : Node
     // ── Dynamic music routing telemetry (read by regression tests/UI) ──
     public bool AutoMusicRouting { get; set; } = true;
     public int ActiveMusicCue => _activeMusicCue;
+
+    /// <summary>
+    /// Vanilla Main.curMusic equivalent for music-box recording: the audible music box cue
+    /// takes ownership, then Party Girl's Otherworld swap cue, then SoundManager's route cue.
+    /// </summary>
+    public static int CurrentMusicCue(Main? main)
+    {
+        if (main == null) return 0;
+        var cycle = main.DayCycleNode;
+        if (cycle != null && cycle.ActiveBoxCue >= 0) return cycle.ActiveBoxCue;
+        var swap = PartyGirlMusicSwap.Find(main);
+        if (swap?.SwapActive == true && swap.SelectedSwapCue > 0) return swap.SelectedSwapCue;
+        return main.SoundManagerNode != null ? main.SoundManagerNode.ActiveMusicCue : 0;
+    }
     public string ActiveMusicTrack => _activeMusicTrack;
     public string ActiveMusicStreamPath => _activeMusicPath;
     public float ActiveMusicFade => _activeMusicFade;

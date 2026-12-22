@@ -21,6 +21,7 @@ public sealed class WorldPersistence
     public HashSet<string> DefeatedBosses { get; } = new();
     public HashSet<string> BrokenPlanteraBulbs { get; } = new();
     public HashSet<string> BrokenDemonAltars { get; } = new();
+    public HashSet<string> HarvestedCoralSites { get; } = new(StringComparer.Ordinal);
     public int AltarSmashCount { get; set; }
     public string HardmodeOreTier { get; set; } = string.Empty;
     public string AltarCobaltTier { get; set; } = string.Empty;
@@ -97,6 +98,12 @@ public sealed class WorldPersistence
     public bool IsDemonAltarBroken(Vector3I pos) =>
         BrokenDemonAltars.Contains($"{pos.X}_{pos.Y}_{pos.Z}");
 
+    public void MarkCoralHarvested(Vector3I pos) =>
+        HarvestedCoralSites.Add(OceanCoralSites.Key(pos));
+
+    public bool IsCoralHarvested(Vector3I pos) =>
+        HarvestedCoralSites.Contains(OceanCoralSites.Key(pos));
+
     public void MarkPlanteraBulbBroken(string bulbId)
     {
         if (!string.IsNullOrEmpty(bulbId))
@@ -135,6 +142,7 @@ public sealed class WorldPersistence
         DefeatedBosses.Clear();
         BrokenPlanteraBulbs.Clear();
         BrokenDemonAltars.Clear();
+        HarvestedCoralSites.Clear();
         AltarSmashCount = 0;
         HardmodeOreTier = string.Empty;
         AltarCobaltTier = string.Empty;
@@ -221,6 +229,11 @@ public sealed class WorldPersistence
             {
                 foreach (var b in state.BrokenDemonAltars)
                     if (!string.IsNullOrEmpty(b)) BrokenDemonAltars.Add(b);
+            }
+            if (state.HarvestedCoralSites != null)
+            {
+                foreach (var c in state.HarvestedCoralSites)
+                    if (!string.IsNullOrEmpty(c)) HarvestedCoralSites.Add(c);
             }
             AltarSmashCount = Math.Max(0, state.AltarSmashCount);
             HardmodeOreTier = state.HardmodeOreTier ?? string.Empty;
@@ -341,7 +354,8 @@ public sealed class WorldPersistence
                     {
                         main.AddChild(new PlacedChest
                         {
-                            ChestKey = f.FurnitureId, Position = new Vector3(f.X, f.Y, f.Z),
+                            ChestKey = f.FurnitureId,
+                            Position = new Vector3(f.X, f.Y, f.Z),
                             VoxelPos = new Vector3I(f.Vx, f.Vy, f.Vz),
                         });
                         continue;
@@ -494,6 +508,7 @@ public sealed class WorldPersistence
             DefeatedBosses = [.. DefeatedBosses],
             BrokenPlanteraBulbs = [.. BrokenPlanteraBulbs],
             BrokenDemonAltars = [.. BrokenDemonAltars],
+            HarvestedCoralSites = [.. HarvestedCoralSites],
             AltarSmashCount = AltarSmashCount,
             HardmodeOreTier = HardmodeOreTier,
             AltarCobaltTier = AltarCobaltTier,
@@ -745,6 +760,7 @@ public sealed class WorldPersistence
         public List<string> DefeatedBosses { get; set; } = new();
         public List<string> BrokenPlanteraBulbs { get; set; } = new();
         public List<string> BrokenDemonAltars { get; set; } = new();
+        public List<string> HarvestedCoralSites { get; set; } = new();
         public int AltarSmashCount { get; set; }
         public string HardmodeOreTier { get; set; } = string.Empty;
         public string AltarCobaltTier { get; set; } = string.Empty;

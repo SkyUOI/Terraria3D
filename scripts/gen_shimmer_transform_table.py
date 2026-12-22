@@ -5,7 +5,7 @@ Usage: python scripts/gen_shimmer_transform_table.py
 The generated table maps the project's string item IDs to the vanilla
 ItemID.Sets.ShimmerTransformToItem / ShimmerCountsAsItem / ShimmerPostMoonlord /
 CommonCoin sets. Items whose source or target string ID is not registered in this
-repository (AngelStatue -> ShimmerMonolith, MusicBox -> MusicBoxSilence) are omitted.
+repository are omitted.
 """
 from __future__ import annotations
 
@@ -48,9 +48,10 @@ def project_item_names() -> set[str]:
             text = open(os.path.join(base, file), errors="ignore").read()
             names.update(re.findall(r'AddItem\(\s*"([^"]+)"', text))
             names.update(re.findall(r'new\s+ItemType\(\s*"([^"]+)"', text))
-    models = os.path.join(ROOT, "src/items/models")
-    if os.path.isdir(models):
-        names.update(f[:-4] for f in os.listdir(models) if f.endswith(".res"))
+    for models_dir in ("src/items/models", "src/furniture/placed"):
+        models = os.path.join(ROOT, models_dir)
+        if os.path.isdir(models):
+            names.update(f[:-4] for f in os.listdir(models) if f.endswith(".res"))
     names.update({
         "TeleportationPylonDesert", "TeleportationPylonHallow", "TeleportationPylonJungle",
         "TeleportationPylonPurity", "TeleportationPylonSnow", "TeleportationPylonUnderground",

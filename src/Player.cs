@@ -1419,10 +1419,31 @@ public partial class Player : CharacterBody3D, IDamageable
         return closest;
     }
 
+    private OceanCoralNode? TargetOceanCoral(Vector3 from, Vector3 end)
+    {
+        var tree = GetTree();
+        if (tree == null) return null;
+        OceanCoralNode? closest = null;
+        float best = float.PositiveInfinity;
+        foreach (Node node in tree.GetNodesInGroup(OceanCoralNode.GroupName))
+        {
+            if (node is not OceanCoralNode coral || coral.GetParent() != _main || coral.IsQueuedForDeletion()) continue;
+            var bounds = coral.InteractionBounds;
+            if (!bounds.IntersectsSegment(from, end)) continue;
+            float d = from.DistanceSquaredTo(bounds.GetCenter());
+            if (d >= best) continue;
+            best = d;
+            closest = coral;
+        }
+        return closest;
+    }
+
     private bool TryMineFurniture(float distance)
     {
         var from = _camera3D.GlobalPosition;
         var end = from - _camera3D.GlobalBasis.Z * distance;
+        if (TargetOceanCoral(from, end) is { } oceanCoral && oceanCoral.Harvest(_main!))
+            return true;
         PlacedHouseItem? closest = null;
         float best = float.PositiveInfinity;
         foreach (var node in GetTree().GetNodesInGroup("hanging_banners"))
@@ -1532,6 +1553,8 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool HitVoxelWithTool(Vector3I voxelPos, string toolId)
     {
         if (_main?.Terrain == null || _main.MiningSystem == null) return false;
+        if (MiningSystem.GetPickaxePower(toolId) > 0 && _main.OceanCoralAt(voxelPos) is { } coral)
+            return coral.Harvest(_main);
         if (PlacedHouseItem.DoorAt(_main, voxelPos) is { } door)
             return MiningSystem.GetPickaxePower(toolId) > 0 && door.TakeDoor(_main);
         if (PlacedHouseItem.FloorAt(_main, voxelPos) is { } floor)
@@ -1754,6 +1777,7 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool MineVoxelAt(Vector3I voxelPos, bool isAxe)
     {
         if (_main?.Terrain == null) return false;
+        if (!isAxe && _main.OceanCoralAt(voxelPos) is { } coral) return coral.Harvest(_main);
         if (PlacedHouseItem.DoorAt(_main, voxelPos) is { } door) return !isAxe && door.TakeDoor(_main);
         if (PlacedHouseItem.FloorAt(_main, voxelPos) is { } floor) return !isAxe && floor.TakeFloorModel(_main);
         if (PlacedChest.At(_main, voxelPos) is { } chest) return !isAxe && chest.TryRemove(_main);
@@ -5357,6 +5381,7 @@ public partial class Player : CharacterBody3D, IDamageable
             }
             UpdateVolatileGelatin(dt);
             UpdateBoneHelm(dt);
+            UpdateMusicBoxRecording(dt);
         }
 
         if (_main?.WorldEvents?.ActiveInvasion != "OldOnesArmy")
@@ -5443,6 +5468,47 @@ public partial class Player : CharacterBody3D, IDamageable
         _main.AddChild(hand);
         hand.GlobalPosition = hand.SpawnPosition;
         BoneHelmShadowHandsSpawned++;
+    }
+
+    private float _musicBoxRecordAccumulator;
+    public int MusicBoxesRecorded { get; private set; }
+    public int CurrentMusicCueForTest => SoundManager.CurrentMusicCue(_main);
+
+    /// <summary>
+    /// Vanilla Player.UpdateEquips music box recording: 60 Hz ticks, 1/540 chance while a blank
+    /// MusicBox is selected and the audible music cue is recordable.
+    /// </summary>
+    private void UpdateMusicBoxRecording(float dt)
+    {
+        const float TickSeconds = 1f / 60f;
+        _musicBoxRecordAccumulator = Mathf.Min(_musicBoxRecordAccumulator + Mathf.Max(0f, dt), 0.25f);
+        while (_musicBoxRecordAccumulator >= TickSeconds)
+        {
+            _musicBoxRecordAccumulator -= TickSeconds;
+            if (Inventory.SelectedItem?.ItemId != MusicBoxRecording.BlankBoxItemId) continue;
+            int cue = SoundManager.CurrentMusicCue(_main);
+            if (!MusicBoxRecording.CanBeRecorded(cue)) continue;
+            TryRecordMusicBoxAt(cue, force: false);
+        }
+    }
+
+    /// <summary>Deterministic recording helper for regression tests (cueOverride &lt; 0 = current cue).</summary>
+    public bool TryRecordMusicBoxForTest(int cueOverride = -1, bool forceRoll = true)
+    {
+        int cue = cueOverride >= 0 ? cueOverride : SoundManager.CurrentMusicCue(_main);
+        return TryRecordMusicBoxAt(cue, forceRoll);
+    }
+
+    /// <summary>Deterministic 1/540 roll helper: roll 0 records, any other value misses.</summary>
+    public bool TryRecordMusicBoxRollForTest(int cue, int roll) =>
+        TryRecordMusicBoxAt(cue, force: false, roll: _ => roll);
+
+    private bool TryRecordMusicBoxAt(int cue, bool force = false, Func<int, int>? roll = null)
+    {
+        if (!MusicBoxRecording.TryRecord(this, cue, force, roll)) return false;
+        MusicBoxesRecorded++;
+        _mainGameUi?.RefreshAllHud();
+        return true;
     }
 
     private float _volatileGelatinTicks;

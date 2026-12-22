@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
 # Regression for AUDIO-BIOME-EVENT-SFX-WIRE:
-# - resources/sounds/*.wav (286) and resources/music/*.ogg (100) are all discoverable and
+# - resources/sounds/*.wav (287) and resources/music/*.ogg (100) are all discoverable and
 #   resolvable through SoundManager.
 # - 3D positional SFX pool + player/boss auto-origin helpers and block/hit integrations.
 # - Dynamic vanilla music selection (biome/day-night/depth/weather/event/invasion/boss
@@ -70,7 +70,9 @@ func test_catalog_and_spatial_sfx():
 
 	var sound_files := _read_names("res://resources/sounds", ".wav")
 	var music_files := _read_names("res://resources/music", ".ogg")
-	assert_int(sound_files.size()).is_equal(286)
+	assert_int(sound_files.size()).is_equal(287)
+	assert_bool(bool(sm.ContainsSound("Item_166"))).override_failure_message(
+		"Music box recording sound Item_166 should be imported").is_true()
 	assert_int(music_files.size()).is_equal(100)
 	assert_int(int(sm.SoundCatalogCount)).is_equal(sound_files.size())
 	assert_int(int(sm.MusicCatalogCount)).is_equal(music_files.size())

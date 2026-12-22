@@ -65,10 +65,82 @@ public partial class LightingSystem : Node
     private int _lastFluidCells = -1;
     private int _lastFluidMixes = -1;
     private string _lastHeldItem = string.Empty;
-    private int _lastTorchCount = -1;
-    private ulong _lastTorchHash;
+    private long _lastTorchRevision = -1;
+    private readonly Dictionary<long, int> _surfaceCache = new();
+    private readonly LightBucketQueue _sunQueue = new();
+    private readonly LightBucketQueue _localQueue = new();
+
+    /// <summary>Performance telemetry for the last lighting check/rebuild (benchmark diagnostics).</summary>
+    public double LastNeedsRebuildMs { get; private set; }
+    public int NeedsRebuildChecks { get; private set; }
+    public double LastSeedSunlightMs { get; private set; }
+    public double LastPropagateSunlightMs { get; private set; }
+    public double LastSeedLocalLightsMs { get; private set; }
+    public double LastPropagateLocalLightsMs { get; private set; }
+    public double LastUploadMs { get; private set; }
 
     private static int Index(int x, int y, int z) => (z * GridX + x) * GridY + y;
+
+    /// <summary>Reusable quantized max-priority bucket queue for the 0..1 light range.
+    /// Avoids O(log n) generic PriorityQueue operations for ~100k-cell light propagation while
+    /// preserving exact relaxation values (bucket resolution only affects processing order).</summary>
+    private sealed class LightBucketQueue
+    {
+        private const int BucketCount = 2048;
+        private readonly struct Entry
+        {
+            public readonly int Index;
+            public readonly float Priority;
+            public Entry(int index, float priority) { Index = index; Priority = priority; }
+        }
+
+        private readonly List<Entry>[] _buckets = CreateBuckets();
+        private int _top;
+
+        private static List<Entry>[] CreateBuckets()
+        {
+            var buckets = new List<Entry>[BucketCount];
+            for (int i = 0; i < BucketCount; i++) buckets[i] = new List<Entry>();
+            return buckets;
+        }
+
+        public void Clear()
+        {
+            for (int i = 0; i < BucketCount; i++)
+                if (_buckets[i].Count > 0) _buckets[i].Clear();
+            _top = 0;
+        }
+
+        public void Enqueue(int index, float priority)
+        {
+            int bucket = (int)MathF.Ceiling(priority * (BucketCount - 1));
+            if (bucket < 1) bucket = 1;
+            else if (bucket >= BucketCount) bucket = BucketCount - 1;
+            _buckets[bucket].Add(new Entry(index, priority));
+            if (bucket > _top) _top = bucket;
+        }
+
+        public bool TryDequeue(out int index, out float priority)
+        {
+            while (_top > 0)
+            {
+                var bucket = _buckets[_top];
+                if (bucket.Count > 0)
+                {
+                    int last = bucket.Count - 1;
+                    var entry = bucket[last];
+                    bucket.RemoveAt(last);
+                    index = entry.Index;
+                    priority = entry.Priority;
+                    return true;
+                }
+                _top--;
+            }
+            index = 0;
+            priority = 0f;
+            return false;
+        }
+    }
 
     public override void _Ready()
     {
@@ -93,8 +165,45 @@ public partial class LightingSystem : Node
             return;
         }
         if (_timer < 0.12) return;
-        if (!NeedsRebuild()) return;
+        var checkWatch = System.Diagnostics.Stopwatch.StartNew();
+        bool needsRebuild = NeedsRebuild();
+        checkWatch.Stop();
+        LastNeedsRebuildMs = checkWatch.Elapsed.TotalMilliseconds;
+        NeedsRebuildChecks++;
+        if (!needsRebuild) return;
         RebuildNow();
+    }
+
+    /// <summary>Force a reusable surface-height lookup from the cached terrain column table.</summary>
+    public int GetCachedSurfaceHeight(int worldX, int worldZ)
+    {
+        long key = ((long)(uint)worldX << 32) | (uint)worldZ;
+        if (_surfaceCache.TryGetValue(key, out int cached)) return cached;
+        if (_surfaceCache.Count >= 16384) _surfaceCache.Clear();
+        int height = BiomeDetector.GetSurfaceHeight(worldX, worldZ);
+        _surfaceCache[key] = height;
+        return height;
+    }
+
+    /// <summary>Cheap O(1) lighting invalidation probe used by benchmark/regression tests.</summary>
+    public bool CheckNeedsRebuildForTest()
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        bool result = NeedsRebuild();
+        sw.Stop();
+        LastNeedsRebuildMs = sw.Elapsed.TotalMilliseconds;
+        NeedsRebuildChecks++;
+        return result;
+    }
+
+    public override void _ExitTree()
+    {
+        _sunQueue.Clear();
+        _localQueue.Clear();
+        _surfaceCache.Clear();
+        _images.Clear();
+        _texture = null;
+        base._ExitTree();
     }
 
     private void UpdateSkyUniforms()
@@ -136,35 +245,7 @@ public partial class LightingSystem : Node
             fluids.SimulationCellCount != _lastFluidCells || fluids.MixEvents != _lastFluidMixes)) return true;
         string held = player.Inventory?.SelectedItem?.ItemId ?? string.Empty;
         if (held != _lastHeldItem && (held == "Torch" || _lastHeldItem == "Torch")) return true;
-        GetTorchSignature(out int count, out ulong hash);
-        return count != _lastTorchCount || hash != _lastTorchHash;
-    }
-
-    private void GetTorchSignature(out int count, out ulong hash)
-    {
-        count = 0;
-        hash = 1469598103934665603UL;
-        if (!IsInsideTree()) return;
-        foreach (Node node in GetTree().GetNodesInGroup("placed_torch"))
-        {
-            if (node is not Node3D torch || !GodotObject.IsInstanceValid(torch)) continue;
-            count++;
-            Vector3 p = torch.GlobalPosition;
-            int state = 0;
-            if (torch is PlacedTorch placed)
-                state = (placed.IsLit ? 1 : 0) | (placed.TorchStyle << 1);
-            unchecked
-            {
-                hash ^= (ulong)Mathf.RoundToInt(p.X * 16f);
-                hash *= 1099511628211UL;
-                hash ^= (ulong)Mathf.RoundToInt(p.Y * 16f);
-                hash *= 1099511628211UL;
-                hash ^= (ulong)Mathf.RoundToInt(p.Z * 16f);
-                hash *= 1099511628211UL;
-                hash ^= (ulong)state;
-                hash *= 1099511628211UL;
-            }
-        }
+        return PlacedTorch.Revision != _lastTorchRevision;
     }
 
     /// <summary>Force an immediate synchronous light grid rebuild (used by gameplay edits and tests).</summary>
@@ -184,11 +265,21 @@ public partial class LightingSystem : Node
         Array.Clear(_lb);
         Array.Clear(_sunExposure);
 
+        var stageWatch = System.Diagnostics.Stopwatch.StartNew();
         SeedSunlight();
+        LastSeedSunlightMs = stageWatch.Elapsed.TotalMilliseconds;
+        stageWatch.Restart();
         PropagateSunlight();
+        LastPropagateSunlightMs = stageWatch.Elapsed.TotalMilliseconds;
+        stageWatch.Restart();
         SeedLocalLights();
+        LastSeedLocalLightsMs = stageWatch.Elapsed.TotalMilliseconds;
+        stageWatch.Restart();
         PropagateLocalLights();
+        LastPropagateLocalLightsMs = stageWatch.Elapsed.TotalMilliseconds;
+        stageWatch.Restart();
         UploadTexture();
+        LastUploadMs = stageWatch.Elapsed.TotalMilliseconds;
 
         _hasBuilt = true;
         _dirty = false;
@@ -209,7 +300,7 @@ public partial class LightingSystem : Node
             _lastFluidMixes = fluids.MixEvents;
         }
         _lastHeldItem = MainScene.Player?.Inventory?.SelectedItem?.ItemId ?? string.Empty;
-        GetTorchSignature(out _lastTorchCount, out _lastTorchHash);
+        _lastTorchRevision = PlacedTorch.Revision;
     }
 
     private void LoadVoxels()
@@ -265,7 +356,7 @@ public partial class LightingSystem : Node
             for (int x = 0; x < GridX; x++)
             {
                 int worldX = _origin.X + x;
-                int surface = BiomeDetector.GetSurfaceHeight(worldX, worldZ);
+                int surface = GetCachedSurfaceHeight(worldX, worldZ);
                 if (topY < surface) continue;
                 bool openSky = true;
                 for (int y = GridY - 1; y >= 0; y--)
@@ -285,15 +376,37 @@ public partial class LightingSystem : Node
 
     private void PropagateSunlight()
     {
-        var queue = new PriorityQueue<int, float>();
-        for (int i = 0; i < CellCount; i++)
-            if (_sunExposure[i] > 0f) queue.Enqueue(i, -_sunExposure[i]);
+        _sunQueue.Clear();
         const int ZStride = GridX * GridY;
-        while (queue.TryDequeue(out int idx, out float neg))
+        // Seed only open-sky boundary cells that can actually improve a darker neighbor.
+        // The previous sweep enqueued every exposed air cell (~100k), dominating rebuild time.
+        for (int z = 0; z < GridZ; z++)
+        {
+            for (int x = 0; x < GridX; x++)
+            {
+                for (int y = 0; y < GridY; y++)
+                {
+                    int idx = Index(x, y, z);
+                    float current = _sunExposure[idx];
+                    if (current <= MinLight) continue;
+                    float decay = (_opaque[idx] != 0 ? SolidDecay : AirDecay) * LightDecayScale;
+                    float candidate = current * decay;
+                    if (candidate <= MinLight) continue;
+                    bool canRelax = x > 0 && candidate > _sunExposure[idx - GridY] + LightEpsilon ||
+                        x < GridX - 1 && candidate > _sunExposure[idx + GridY] + LightEpsilon ||
+                        y > 0 && candidate > _sunExposure[idx - 1] + LightEpsilon ||
+                        y < GridY - 1 && candidate > _sunExposure[idx + 1] + LightEpsilon ||
+                        z > 0 && candidate > _sunExposure[idx - ZStride] + LightEpsilon ||
+                        z < GridZ - 1 && candidate > _sunExposure[idx + ZStride] + LightEpsilon;
+                    if (canRelax) _sunQueue.Enqueue(idx, current);
+                }
+            }
+        }
+        while (_sunQueue.TryDequeue(out int idx, out float priority))
         {
             float current = _sunExposure[idx];
             if (current <= MinLight) continue;
-            if (-neg < current - LightEpsilon) continue;
+            if (priority < current) continue;
             float decay = (_opaque[idx] != 0 ? SolidDecay : AirDecay) * LightDecayScale;
             float candidate = current * decay;
             if (candidate <= MinLight) continue;
@@ -302,20 +415,20 @@ public partial class LightingSystem : Node
             int xz = idx / GridY;
             int x = xz % GridX;
             int z = xz / GridX;
-            if (x > 0) RelaxSun(idx - GridY, candidate, queue);
-            if (x < GridX - 1) RelaxSun(idx + GridY, candidate, queue);
-            if (y > 0) RelaxSun(idx - 1, candidate, queue);
-            if (y < GridY - 1) RelaxSun(idx + 1, candidate, queue);
-            if (z > 0) RelaxSun(idx - ZStride, candidate, queue);
-            if (z < GridZ - 1) RelaxSun(idx + ZStride, candidate, queue);
+            if (x > 0) RelaxSun(idx - GridY, candidate);
+            if (x < GridX - 1) RelaxSun(idx + GridY, candidate);
+            if (y > 0) RelaxSun(idx - 1, candidate);
+            if (y < GridY - 1) RelaxSun(idx + 1, candidate);
+            if (z > 0) RelaxSun(idx - ZStride, candidate);
+            if (z < GridZ - 1) RelaxSun(idx + ZStride, candidate);
         }
     }
 
-    private void RelaxSun(int idx, float candidate, PriorityQueue<int, float> queue)
+    private void RelaxSun(int idx, float candidate)
     {
         if (candidate <= _sunExposure[idx] + LightEpsilon) return;
         _sunExposure[idx] = candidate;
-        queue.Enqueue(idx, -candidate);
+        _sunQueue.Enqueue(idx, candidate);
     }
 
     private void SeedLocalLights()
@@ -413,19 +526,19 @@ public partial class LightingSystem : Node
 
     private void PropagateLocalLights()
     {
-        var queue = new PriorityQueue<int, float>();
+        _localQueue.Clear();
         for (int i = 0; i < CellCount; i++)
         {
             float max = Math.Max(_lr[i], Math.Max(_lg[i], _lb[i]));
-            if (max > MinLight) queue.Enqueue(i, -max);
+            if (max > MinLight) _localQueue.Enqueue(i, max);
         }
         const int ZStride = GridX * GridY;
-        while (queue.TryDequeue(out int idx, out float neg))
+        while (_localQueue.TryDequeue(out int idx, out float priority))
         {
             float cr = _lr[idx], cg = _lg[idx], cb = _lb[idx];
             float currentMax = Math.Max(cr, Math.Max(cg, cb));
             if (currentMax <= MinLight) continue;
-            if (-neg < currentMax - LightEpsilon) continue;
+            if (priority < currentMax) continue;
             float decay = (_opaque[idx] != 0 ? SolidDecay : AirDecay) * LightDecayScale;
             float nr = cr * decay, ng = cg * decay, nb = cb * decay;
             if (Math.Max(nr, Math.Max(ng, nb)) <= MinLight) continue;
@@ -434,16 +547,16 @@ public partial class LightingSystem : Node
             int xz = idx / GridY;
             int x = xz % GridX;
             int z = xz / GridX;
-            if (x > 0) RelaxLocal(idx - GridY, nr, ng, nb, queue);
-            if (x < GridX - 1) RelaxLocal(idx + GridY, nr, ng, nb, queue);
-            if (y > 0) RelaxLocal(idx - 1, nr, ng, nb, queue);
-            if (y < GridY - 1) RelaxLocal(idx + 1, nr, ng, nb, queue);
-            if (z > 0) RelaxLocal(idx - ZStride, nr, ng, nb, queue);
-            if (z < GridZ - 1) RelaxLocal(idx + ZStride, nr, ng, nb, queue);
+            if (x > 0) RelaxLocal(idx - GridY, nr, ng, nb);
+            if (x < GridX - 1) RelaxLocal(idx + GridY, nr, ng, nb);
+            if (y > 0) RelaxLocal(idx - 1, nr, ng, nb);
+            if (y < GridY - 1) RelaxLocal(idx + 1, nr, ng, nb);
+            if (z > 0) RelaxLocal(idx - ZStride, nr, ng, nb);
+            if (z < GridZ - 1) RelaxLocal(idx + ZStride, nr, ng, nb);
         }
     }
 
-    private void RelaxLocal(int idx, float nr, float ng, float nb, PriorityQueue<int, float> queue)
+    private void RelaxLocal(int idx, float nr, float ng, float nb)
     {
         bool changed = false;
         if (nr > _lr[idx] + (nr > LightEpsilon ? LightEpsilon : 0f))
@@ -463,7 +576,7 @@ public partial class LightingSystem : Node
         }
         if (!changed) return;
         float max = Math.Max(_lr[idx], Math.Max(_lg[idx], _lb[idx]));
-        queue.Enqueue(idx, -max);
+        _localQueue.Enqueue(idx, max);
     }
 
     private void UploadTexture()

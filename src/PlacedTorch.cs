@@ -20,9 +20,16 @@ public partial class PlacedTorch : Node3D
 
     private StandardMaterial3D? _material;
 
+    private static long _revision;
+    /// <summary>Monotonic change counter used by LightingSystem to avoid scanning the whole
+    /// placed_torch group every lighting check frame.</summary>
+    public static long Revision => _revision;
+    private static void MarkChanged() => _revision++;
+
     public override void _Ready()
     {
         base._Ready();
+        MarkChanged();
 
         var quad = new MeshInstance3D
         {
@@ -46,16 +53,30 @@ public partial class PlacedTorch : Node3D
         ApplyLitVisual();
     }
 
+    public override void _ExitTree()
+    {
+        base._ExitTree();
+        MarkChanged();
+    }
+
     /// <summary>Extinguish or relight this torch (vanilla Torch God frameX += 66 / -= 66).</summary>
     public void SetLit(bool lit)
     {
-        IsLit = lit;
+        if (IsLit != lit)
+        {
+            IsLit = lit;
+            MarkChanged();
+        }
         ApplyLitVisual();
     }
 
     public void SetTorchStyle(int style)
     {
-        TorchStyle = style;
+        if (TorchStyle != style)
+        {
+            TorchStyle = style;
+            MarkChanged();
+        }
         if (_material != null)
         {
             var tex = ItemIcons.Icon(IconItemId) ?? ItemIcons.Icon("Torch");

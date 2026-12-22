@@ -857,6 +857,7 @@ public partial class PlacedHouseItem : Node3D
 
     private const string ModelDirectory = "res://src/furniture/placed/";
     private static readonly HashSet<string> Models = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, ArrayMesh> MeshCache = new(StringComparer.Ordinal);
 
     private static readonly Dictionary<string, int> EquippedCues = new(StringComparer.Ordinal);
 
@@ -877,6 +878,7 @@ public partial class PlacedHouseItem : Node3D
     internal static void RegisterModels(content.TerrariaMod mod)
     {
         Models.Clear();
+        MeshCache.Clear();
         EquippedCues.Clear();
         foreach (string file in ResourceLoader.ListDirectory(ModelDirectory))
         {
@@ -901,8 +903,16 @@ public partial class PlacedHouseItem : Node3D
 
     public static bool HasModel(string id) => Models.Contains(id);
 
-    internal static ArrayMesh? MeshFor(string id) =>
-        HasModel(id) ? GD.Load<ArrayMesh>($"{ModelDirectory}{id}.res") : null;
+    public static int CachedMeshCount => MeshCache.Count;
+
+    internal static ArrayMesh? MeshFor(string id)
+    {
+        if (!HasModel(id)) return null;
+        if (MeshCache.TryGetValue(id, out var cached)) return cached;
+        var mesh = GD.Load<ArrayMesh>($"{ModelDirectory}{id}.res");
+        if (mesh != null) MeshCache[id] = mesh;
+        return mesh;
+    }
 
     public string ModelKey => HasModel(FurnitureId) ? FurnitureId : FurnitureId switch
     {

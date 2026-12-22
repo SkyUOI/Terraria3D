@@ -1638,7 +1638,9 @@ public partial class Main : Node3D
         if (Player != null && Terrain != null)
         {
             var voxel = (Vector3I)Terrain.ToLocal(Player.GlobalPosition).Floor();
-            int surf = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
+            int surf = Lighting != null
+                ? Lighting.GetCachedSurfaceHeight(voxel.X, voxel.Z)
+                : BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
             _cycle.CurrentDepth = BiomeDetector.GetDepthLayer(voxel.Y, surf);
         }
 

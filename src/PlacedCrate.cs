@@ -141,7 +141,8 @@ public partial class PlacedHouseItem
                 {
                     var cell = bottom + Vector3I.Up * y;
                     if (main.GetVoxelModel(cell) != 0 || FloorAt(main, cell) != null || main.Walls.MountedAt(cell) != null ||
-                        CrateAt(main, cell) != null || BannerAt(main, cell) != null) return false;
+                        DoorReservesCell(main, cell) || CrateAt(main, cell) != null ||
+                        BannerAt(main, cell) != null || PlacedChest.At(main, cell) != null) return false;
                 }
             }
         foreach (var group in new[] { "placed_furniture", "placed_station", "placed_chest" })

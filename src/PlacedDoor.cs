@@ -108,20 +108,50 @@ public partial class PlacedHouseItem
         return null;
     }
 
+    /// <summary>
+    /// Reservation footprint used by placement checks: the closed 2x3 panel plus the
+    /// open panel when swung, so new dynamic furniture cannot overlap an open door's
+    /// closed footprint and later be clipped when the door swings back.
+    /// </summary>
+    internal static bool DoorReservesCell(Main main, Vector3I cell)
+    {
+        if (main?.GetTree() == null) return false;
+        foreach (var node in main.GetTree().GetNodesInGroup("placed_doors"))
+        {
+            if (node is not PlacedHouseItem door || door.IsQueuedForDeletion() || door.GetParent() != main) continue;
+            var d = cell - door.VoxelPos;
+            if ((uint)d.Y >= 3) continue;
+            if (d.Z == 0 && (d.X == 0 || d.X == 1)) return true;
+            if (door.IsOpen && d.X == 0 && d.Z == door.OpenDirection) return true;
+        }
+        return false;
+    }
+
     private static bool ColumnClear(Main main, Vector3I bottom, PlacedHouseItem? ignore = null)
     {
         for (int y = 0; y < 3; y++)
         {
             var cell = bottom + Vector3I.Up * y;
-            if (main.GetVoxelModel(cell) != 0 || FloorAt(main, cell) != null || DoorAt(main, cell) != null ||
+            if (main.GetVoxelModel(cell) != 0 || FloorAt(main, cell) != null || DoorReservesCell(main, cell) ||
                 CrateAt(main, cell) != null || BannerAt(main, cell) != null ||
                 PlacedChest.At(main, cell) != null || main.Walls.MountedAt(cell) != null) return false;
         }
-        foreach (var node in main.GetTree().GetNodesInGroup("placed_furniture"))
+        foreach (string group in new[] { "placed_furniture", "placed_station", "placed_chest" })
         {
-            if (node is not PlacedHouseItem item || item == ignore || item.IsQueuedForDeletion() || item.GetParent() != main) continue;
-            var delta = item.VoxelPos - bottom;
-            if (delta.X == 0 && delta.Z == 0 && (uint)delta.Y < 3) return false;
+            foreach (var node in main.GetTree().GetNodesInGroup(group))
+            {
+                if (node == ignore || node.GetParent() != main || node.IsQueuedForDeletion()) continue;
+                Vector3I? anchor = node switch
+                {
+                    PlacedHouseItem item => item.VoxelPos,
+                    PlacedStation station => station.VoxelPos,
+                    PlacedChest chest => chest.VoxelPos,
+                    _ => null,
+                };
+                if (anchor is not { } pos) continue;
+                var delta = pos - bottom;
+                if (delta.X == 0 && delta.Z == 0 && (uint)delta.Y < 3) return false;
+            }
         }
         return true;
     }

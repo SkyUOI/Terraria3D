@@ -120,7 +120,7 @@ public partial class PlacedHouseItem
             {
                 var cell = bottom + Vector3I.Up * y;
                 if (main.GetVoxelModel(cell) != 0 || PlacedChest.At(main, cell) != null ||
-                    CrateAt(main, cell) != null || DoorAt(main, cell) != null || BannerAt(main, cell) != null ||
+                    CrateAt(main, cell) != null || DoorReservesCell(main, cell) || BannerAt(main, cell) != null ||
                     main.Walls.MountedAt(cell) != null || FloorAt(main, cell) != null) return false;
             }
         }

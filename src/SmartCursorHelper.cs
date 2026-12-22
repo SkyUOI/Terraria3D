@@ -572,7 +572,8 @@ public sealed class SmartCursorHelper
         itemId is "WoodWall" or "StoneWall";
 
     public static bool IsWireToolItem(string? itemId) => itemId is
-        "Wire" or "Wrench" or "BlueWrench" or "GreenWrench" or "YellowWrench" or "WireKite";
+        "Wire" or "Wrench" or "BlueWrench" or "GreenWrench" or "YellowWrench" or
+        "MulticolorWrench" or "WireCutter" or "ActuationRod" or "WireKite";
 
     private static bool InBounds(Vector3I p, Vector3I min, Vector3I max) =>
         p.X >= min.X && p.X <= max.X &&

@@ -368,7 +368,7 @@ public sealed class WorldPersistence
             if (state.Wires != null && main.Wiring != null)
             {
                 foreach (var w in state.Wires)
-                    main.Wiring.RestoreWire(new Vector3I(w.X, w.Y, w.Z));
+                    main.Wiring.RestoreWireColor(new Vector3I(w.X, w.Y, w.Z), w.Color);
             }
             if (state.WiringDevices != null && main.Wiring != null)
             {
@@ -660,10 +660,8 @@ public sealed class WorldPersistence
 
             if (main.Wiring != null)
             {
-                var devicePositions = new HashSet<Vector3I>();
                 foreach (var dev in main.Wiring.Devices)
                 {
-                    devicePositions.Add(dev.VoxelPos);
                     dto.WiringDevices.Add(new WiringDeviceDto
                     {
                         DeviceType = dev.DeviceType,
@@ -673,10 +671,9 @@ public sealed class WorldPersistence
                         Z = dev.VoxelPos.Z,
                     });
                 }
-                foreach (var pos in main.Wiring.WirePositions)
+                foreach (var (pos, color) in main.Wiring.ColoredWirePositions)
                 {
-                    if (devicePositions.Contains(pos)) continue;
-                    dto.Wires.Add(new Vec3IDto { X = pos.X, Y = pos.Y, Z = pos.Z });
+                    dto.Wires.Add(new Vec3IDto { X = pos.X, Y = pos.Y, Z = pos.Z, Color = color });
                 }
             }
 
@@ -871,6 +868,8 @@ public sealed class WorldPersistence
         public int X { get; set; }
         public int Y { get; set; }
         public int Z { get; set; }
+        /// <summary>Wiring.System wire color 0..3 (Red/Blue/Green/Yellow); old saves default to Red.</summary>
+        public int Color { get; set; }
     }
 
     private sealed class WiringDeviceDto

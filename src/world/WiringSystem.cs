@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 using Terraria3D.audio;
@@ -6,168 +7,820 @@ using Terraria3D.items;
 
 namespace Terraria3D.world;
 
+/// <summary>Vanilla wire colors: Red (1), Blue (2), Green (3), Yellow (4) mapped to 0..3.</summary>
+public enum WireColor
+{
+    Red = 0,
+    Blue = 1,
+    Green = 2,
+    Yellow = 3,
+}
+
 /// <summary>
-/// Terraria Wiring &amp; Mechanisms engine: connects Switch / DartTrap / Teleporter / Lamp / Door
-/// nodes via 3D voxel wire paths and propagates instant BFS circuit pulses.
+/// Terraria Wiring &amp; Mechanisms engine: four independent colored wire grids,
+/// actuators, logic gates and lamps (including faulty lamps), bidirectional teleporters,
+/// inlet/outlet liquid pumps, timers, pressure plates and wired traps.
+/// Pulses propagate as instant 3D voxel BFS per wire color (vanilla Wiring.TripWire/HitWire order).
 /// </summary>
 public partial class WiringSystem : Node3D
 {
+    public const int WireRed = 0;
+    public const int WireBlue = 1;
+    public const int WireGreen = 2;
+    public const int WireYellow = 3;
+
     public sealed class WiredDevice
     {
+        internal WiringSystem? Owner;
         public Vector3I VoxelPos;
         public string DeviceType = "";
-        public Node3D? Visual;
+        public MeshInstance3D? Visual;
+        internal MeshInstance3D? GlowMesh;
+        internal StandardMaterial3D? GlowMaterial;
+
         private bool _state;
         public bool State
         {
             get => _state;
             set
             {
+                if (_state == value) return;
                 _state = value;
-                if (DeviceType == "Switch" && Visual is MeshInstance3D mesh &&
-                    mesh.MaterialOverride is StandardMaterial3D material)
-                {
-                    material.Emission = material.AlbedoColor;
-                    material.EmissionEnabled = value;
-                }
+                Owner?.RefreshDeviceVisual(this);
             }
         }
+
+        public bool Disabled { get; internal set; }
+        public int PulseCount { get; internal set; }
+        public int FireCount { get; internal set; }
+        public int LastProjectileDamage { get; internal set; }
+        public float LastProjectileSpeed { get; internal set; }
+        public Vector3 LastTrapDirection { get; internal set; }
+        public int LogicLastOn { get; internal set; }
+        public int LogicLastTotal { get; internal set; }
+        public int BulbMask { get; internal set; }
+        public double CooldownUntilTick { get; internal set; }
+        public float TimerRemainingTicks { get; internal set; }
+        public bool Pressed { get; internal set; }
     }
 
-    private readonly HashSet<Vector3I> _wires = new();
+    private sealed record TrapSpec(
+        int Damage,
+        float SpeedPxPerTick,
+        int CooldownTicks,
+        Color BoltColor,
+        float GravityScale,
+        float LifeSeconds,
+        float CollisionRadius,
+        bool Vertical = false,
+        bool SingleUse = false);
+
+    private readonly StatueMechanisms _statues = new();
+    private readonly HashSet<Vector3I>[] _wiresByColor = [new(), new(), new(), new()];
     private readonly Dictionary<Vector3I, WiredDevice> _devices = new();
-    private readonly List<MeshInstance3D> _wireVisuals = new();
+    private readonly Dictionary<(Vector3I Pos, WireColor Color), MeshInstance3D> _wireVisualMap = new();
+    private readonly List<(MeshInstance3D Mesh, WireColor Color)> _wireVisuals = new();
+    private readonly Dictionary<Vector3I, int> _inactiveBlocks = new();
+    private readonly Queue<Vector3I> _lampsToCheck = new();
+    private readonly HashSet<Vector3I> _lampsQueued = new();
     private bool _wireVisionInitialized;
+    private double _gameTicks;
+    private Random _logicRng = new(1234567);
 
     public Main? MainScene { get; set; }
     public bool WireVisionEnhanced { get; private set; }
     public float WireVisualScale => WireVisionEnhanced ? 1.45f : 1f;
 
-    /// <summary>
-    /// Mechanical Lens (item 3619) / Wire Kite (3611) improved wire vision
-    /// (vanilla Player.InfoAccMechShowWires): wires remain visible but gain
-    /// brighter emission and a larger 3D readout when the accessory is carried.
-    /// </summary>
+    public int TriggeredCount { get; private set; }
+    public int WireCount => _wiresByColor[0].Count + _wiresByColor[1].Count + _wiresByColor[2].Count + _wiresByColor[3].Count;
+    public int DeviceCount => _devices.Count;
+    public IEnumerable<WiredDevice> Devices => _devices.Values;
+    public IEnumerable<Vector3I> WirePositions
+    {
+        get
+        {
+            var seen = new HashSet<Vector3I>();
+            foreach (var set in _wiresByColor)
+                foreach (var pos in set)
+                    if (seen.Add(pos)) yield return pos;
+        }
+    }
+    public IEnumerable<(Vector3I Pos, int Color)> ColoredWirePositions
+    {
+        get
+        {
+            for (int color = 0; color < 4; color++)
+                foreach (var pos in _wiresByColor[color])
+                    yield return (pos, color);
+        }
+    }
+
+    // ── Test / telemetry counters ─────────────────────────────────────
+    public int ActuatorToggleCount { get; private set; }
+    public int TeleportCount { get; private set; }
+    public int PumpTransferEvents { get; private set; }
+    public int PumpTransferredLevels { get; private set; }
+    public int LastPumpTransferAmount { get; private set; }
+    public int TrapShotsFired { get; private set; }
+    public int LastTrapDamage { get; private set; }
+    public float LastTrapSpeed { get; private set; }
+    public string LastTrapType { get; private set; } = string.Empty;
+    public int TimerFires { get; private set; }
+    public int PressurePlatePulses { get; private set; }
+    public int LogicPulses { get; private set; }
+    public int LogicEvaluations { get; private set; }
+    public int FaultyGateEvaluations { get; private set; }
+    public int InactiveBlockCount => _inactiveBlocks.Count;
+    public bool IsCellInactive(Vector3I pos) => _inactiveBlocks.ContainsKey(pos);
+
+    // ── Vanilla device metadata ────────────────────────────────────────
+    private static readonly Dictionary<string, TrapSpec> TrapSpecs = new()
+    {
+        // Vanilla Wiring.HitWireSingle tile 137 frame variants and special traps.
+        ["DartTrap"] = new(20, 12f, 200, new Color(0.45f, 0.92f, 0.25f), 0f, 3.5f, 0.28f),
+        ["SuperDartTrap"] = new(40, 12f, 200, new Color(1f, 0.72f, 0.18f), 0f, 3.5f, 0.32f),
+        ["FlameTrap"] = new(40, 5f, 200, new Color(1f, 0.36f, 0.08f), 0.02f, 0.9f, 0.42f),
+        ["SpikyBallTrap"] = new(40, 4f, 300, new Color(0.82f, 0.84f, 0.88f), 0.25f, 3.5f, 0.36f),
+        ["SpearTrap"] = new(60, 8f, 90, new Color(0.95f, 0.92f, 0.78f), 0f, 0.55f, 0.30f),
+        ["VenomDartTrap"] = new(30, 12f, 200, new Color(0.55f, 0.95f, 0.28f), 0f, 3.5f, 0.28f),
+        ["SnowballLauncher"] = new(35, 10f, 60, new Color(0.86f, 0.94f, 1f), 0.22f, 2.4f, 0.30f),
+        ["GeyserTrap"] = new(20, 8f, 200, new Color(0.55f, 0.88f, 1f), 0f, 0.8f, 0.42f, Vertical: true),
+        ["LandMine"] = new(250, 0f, 0, new Color(1f, 0.42f, 0.12f), 0f, 0.35f, 1.4f, SingleUse: true),
+        ["Explosives"] = new(500, 0f, 0, new Color(1f, 0.28f, 0.08f), 0f, 0.45f, 1.8f, SingleUse: true),
+    };
+
+    private static readonly Dictionary<string, int> TimerIntervals = new()
+    {
+        ["TimerOneFourthSecond"] = 15,
+        ["TimerOneHalfSecond"] = 30,
+        ["Timer1Second"] = 60,
+        ["Timer3Second"] = 180,
+        ["Timer5Second"] = 300,
+    };
+
+    private static readonly HashSet<string> LogicGateTypes =
+    [
+        "LogicGate_AND", "LogicGate_OR", "LogicGate_NAND",
+        "LogicGate_NOR", "LogicGate_XOR", "LogicGate_NXOR",
+    ];
+
+    private static readonly HashSet<string> LogicLampTypes =
+    [
+        "LogicGateLamp_Off", "LogicGateLamp_On", "LogicGateLamp_Faulty",
+    ];
+
+    private static readonly HashSet<string> LegacyAutoWireTypes =
+    [
+        "Switch", "DartTrap", "Teleporter", "Lamp",
+    ];
+
+    private static readonly HashSet<string> DeviceItems =
+    [
+        "Switch", "DartTrap", "Teleporter", "Lever", "Detonator", "Actuator",
+        "InletPump", "OutletPump",
+        "Timer1Second", "Timer3Second", "Timer5Second", "TimerOneHalfSecond", "TimerOneFourthSecond",
+        "LogicGate_AND", "LogicGate_OR", "LogicGate_NAND", "LogicGate_NOR",
+        "LogicGate_XOR", "LogicGate_NXOR",
+        "LogicGateLamp_Off", "LogicGateLamp_On", "LogicGateLamp_Faulty",
+        "SuperDartTrap", "FlameTrap", "SpikyBallTrap", "SpearTrap", "VenomDartTrap",
+        "SnowballLauncher", "GeyserTrap", "LandMine", "Explosives",
+        "WirePipe", "JunctionBox", "WireBulb",
+        "RedPressurePlate", "GreenPressurePlate", "GrayPressurePlate", "BrownPressurePlate",
+        "BluePressurePlate", "YellowPressurePlate", "LihzahrdPressurePlate", "OrangePressurePlate",
+        "WeightedPressurePlatePink", "WeightedPressurePlateOrange",
+        "WeightedPressurePlatePurple", "WeightedPressurePlateCyan",
+        "ProjectilePressurePad", "ConveyorBeltLeft", "ConveyorBeltRight",
+        "AnnouncementBox", "LogicSensor_Sun", "LogicSensor_Moon", "LogicSensor_Above",
+        "LogicSensor_Water", "LogicSensor_Lava", "LogicSensor_Honey", "LogicSensor_Liquid",
+    ];
+
+    private static readonly HashSet<string> WrenchItems =
+    [
+        "Wrench", "BlueWrench", "GreenWrench", "YellowWrench",
+    ];
+
+    // ── Wire vision (Mechanical Lens / Wire Kite) ─────────────────────
     public void RefreshWireVision(Player? player)
     {
         bool enhanced = player != null && player.InfoAccMechShowWires;
         if (_wireVisionInitialized && enhanced == WireVisionEnhanced) return;
         _wireVisionInitialized = true;
         WireVisionEnhanced = enhanced;
-        foreach (var visual in _wireVisuals)
+        foreach (var (visual, color) in _wireVisuals)
         {
             if (!GodotObject.IsInstanceValid(visual)) continue;
             if (visual.MaterialOverride is StandardMaterial3D material)
-                ApplyWireLook(material);
+                ApplyWireLook(material, color);
             visual.Scale = Vector3.One * WireVisualScale;
         }
     }
 
-    private void ApplyWireLook(StandardMaterial3D material)
+    private static Color WireColorValue(WireColor color) => color switch
+    {
+        WireColor.Blue => new Color(0.18f, 0.42f, 1.0f),
+        WireColor.Green => new Color(0.18f, 0.86f, 0.34f),
+        WireColor.Yellow => new Color(1.0f, 0.84f, 0.16f),
+        _ => new Color(1.0f, 0.14f, 0.14f),
+    };
+
+    private void ApplyWireLook(StandardMaterial3D material, WireColor color)
     {
         material.EmissionEnabled = true;
+        Color baseColor = WireColorValue(color);
         if (WireVisionEnhanced)
         {
-            material.AlbedoColor = new Color(1f, 0.25f, 0.18f, 0.95f);
-            material.Emission = new Color(1f, 0.42f, 0.22f);
+            material.AlbedoColor = new Color(
+                Mathf.Min(1f, baseColor.R * 1.0f + 0.14f),
+                Mathf.Min(1f, baseColor.G * 1.0f + 0.18f),
+                Mathf.Min(1f, baseColor.B * 1.0f + 0.18f), 0.95f);
+            material.Emission = baseColor.Lightened(0.28f);
             material.EmissionEnergyMultiplier = 2.4f;
         }
         else
         {
-            material.AlbedoColor = new Color(1f, 0.14f, 0.14f, 0.6f);
-            material.Emission = new Color(1f, 0.12f, 0.12f);
+            material.AlbedoColor = new Color(baseColor.R, baseColor.G, baseColor.B, 0.6f);
+            material.Emission = baseColor;
             material.EmissionEnergyMultiplier = 1.0f;
         }
     }
-    private readonly StatueMechanisms _statues = new();
-    public override void _PhysicsProcess(double delta) => _statues.Advance(delta);
-    public int TriggeredCount { get; private set; }
-    public int WireCount => _wires.Count;
-    public IEnumerable<Vector3I> WirePositions => _wires;
-    public IEnumerable<WiredDevice> Devices => _devices.Values;
-    public int DeviceCount => _devices.Count;
 
+    // ── Physics / timers / plates ─────────────────────────────────────
+    public override void _PhysicsProcess(double delta)
+    {
+        _statues.Advance(delta);
+        AdvanceMechanisms(delta * 60.0, delta);
+    }
+
+    /// <summary>Deterministic mechanism clock advance used by tests (seconds).</summary>
+    public void AdvanceMechanismsForTest(double seconds)
+    {
+        if (seconds <= 0) return;
+        _statues.Advance(seconds);
+        AdvanceMechanisms(seconds * 60.0, seconds);
+    }
+
+    private void AdvanceMechanisms(double ticks, double seconds)
+    {
+        _gameTicks += ticks;
+        float tickFloat = (float)ticks;
+        UpdateTimers(tickFloat);
+        UpdatePressurePlates();
+    }
+
+    private void UpdateTimers(float ticks)
+    {
+        foreach (var dev in _devices.Values)
+        {
+            if (!TimerIntervals.ContainsKey(dev.DeviceType) || !dev.State || dev.Disabled) continue;
+            dev.TimerRemainingTicks -= ticks;
+            int guard = 0;
+            while (dev.TimerRemainingTicks <= 0f && guard++ < 8)
+            {
+                dev.TimerRemainingTicks += TimerIntervals[dev.DeviceType];
+                dev.FireCount++;
+                TimerFires++;
+                SoundManager.Play("Mech_0", -8f, 0.1f);
+                TriggerSourceCell(dev.VoxelPos);
+            }
+        }
+    }
+
+    private void UpdatePressurePlates()
+    {
+        if (MainScene?.Terrain == null) return;
+        Player? player = MainScene.Player;
+        Vector3? playerPos = player != null && GodotObject.IsInstanceValid(player)
+            ? player.GlobalPosition : null;
+        foreach (var dev in _devices.Values)
+        {
+            if (!IsPressurePlate(dev.DeviceType) || dev.Disabled) continue;
+            bool occupied = false;
+            if (playerPos.HasValue)
+            {
+                Vector3 center = CellWorld(dev.VoxelPos);
+                Vector3 delta = playerPos.Value - center;
+                occupied = Mathf.Abs(delta.X) <= 0.55f && Mathf.Abs(delta.Z) <= 0.55f &&
+                    delta.Y >= -0.25f && delta.Y <= 1.75f;
+            }
+            if (occupied && !dev.Pressed)
+            {
+                dev.Pressed = true;
+                dev.State = true;
+                PressurePlatePulses++;
+                TriggerSourceCell(dev.VoxelPos);
+            }
+            else if (!occupied && dev.Pressed)
+            {
+                dev.Pressed = false;
+                dev.State = false;
+            }
+        }
+    }
+
+    private static bool IsPressurePlate(string deviceType) =>
+        deviceType.EndsWith("PressurePlate", StringComparison.Ordinal) ||
+        deviceType.EndsWith("PressurePlatePink", StringComparison.Ordinal) ||
+        deviceType.EndsWith("PressurePlateOrange", StringComparison.Ordinal) ||
+        deviceType.EndsWith("PressurePlatePurple", StringComparison.Ordinal) ||
+        deviceType.EndsWith("PressurePlateCyan", StringComparison.Ordinal) ||
+        deviceType == "ProjectilePressurePad";
+
+    private static bool IsTimer(string deviceType) => TimerIntervals.ContainsKey(deviceType);
+    private static bool IsTrap(string deviceType) => TrapSpecs.ContainsKey(deviceType);
+    private static bool IsLogicGate(string deviceType) => LogicGateTypes.Contains(deviceType);
+    private static bool IsLogicLamp(string deviceType) => LogicLampTypes.Contains(deviceType);
+
+    // ── Placement / removal APIs ──────────────────────────────────────
     public bool HasDeviceAt(Vector3I pos, string deviceType) =>
         _devices.TryGetValue(pos, out var dev) && dev.DeviceType == deviceType;
+
+    public string GetDeviceTypeAt(Vector3I pos) =>
+        _devices.TryGetValue(pos, out var dev) ? dev.DeviceType : string.Empty;
 
     public bool GetDeviceStateAt(Vector3I pos) =>
         _devices.TryGetValue(pos, out var dev) && dev.State;
 
+    public int GetDevicePulseCount(Vector3I pos) =>
+        _devices.TryGetValue(pos, out var dev) ? dev.PulseCount : 0;
+
+    public int GetDeviceFireCount(Vector3I pos) =>
+        _devices.TryGetValue(pos, out var dev) ? dev.FireCount : 0;
+
+    public int GetDeviceLastProjectileDamage(Vector3I pos) =>
+        _devices.TryGetValue(pos, out var dev) ? dev.LastProjectileDamage : 0;
+
+    public float GetDeviceLastProjectileSpeed(Vector3I pos) =>
+        _devices.TryGetValue(pos, out var dev) ? dev.LastProjectileSpeed : 0f;
+
+    public float GetTimerRemainingTicks(Vector3I pos) =>
+        _devices.TryGetValue(pos, out var dev) ? dev.TimerRemainingTicks : 0f;
+
+    public int GetDeviceBulbMask(Vector3I pos) =>
+        _devices.TryGetValue(pos, out var dev) ? dev.BulbMask : 0;
+
+    public int GetLogicLastOnCount(Vector3I pos) =>
+        _devices.TryGetValue(pos, out var dev) ? dev.LogicLastOn : 0;
+
+    public int GetLogicLastTotalCount(Vector3I pos) =>
+        _devices.TryGetValue(pos, out var dev) ? dev.LogicLastTotal : 0;
+
+    public bool IsFaultyLampAt(Vector3I pos) =>
+        _devices.TryGetValue(pos, out var dev) && dev.DeviceType == "LogicGateLamp_Faulty";
+
+    public bool IsCellDisabled(Vector3I pos) =>
+        _devices.TryGetValue(pos, out var dev) && dev.Disabled;
+
+    public bool HasWire(Vector3I pos, int colorIndex) =>
+        colorIndex >= 0 && colorIndex < 4 && _wiresByColor[colorIndex].Contains(pos);
+
+    public bool HasAnyWire(Vector3I pos)
+    {
+        for (int c = 0; c < 4; c++)
+            if (_wiresByColor[c].Contains(pos)) return true;
+        return false;
+    }
+
+    public int GetWireColorMask(Vector3I pos)
+    {
+        int mask = 0;
+        for (int c = 0; c < 4; c++)
+            if (_wiresByColor[c].Contains(pos)) mask |= 1 << c;
+        return mask;
+    }
+
     public void RestoreWire(Vector3I pos) => PlaceWire(pos);
+
+    public void RestoreWireColor(Vector3I pos, int colorIndex) =>
+        PlaceWireColor(pos, colorIndex);
 
     public WiredDevice RestoreDevice(Vector3I pos, string deviceType, bool state)
     {
-        var dev = PlaceDevice(pos, deviceType);
+        string type = NormalizeDeviceType(deviceType);
+        // New saves store the complete colored wire grid. Old saves omitted device cells,
+        // so only legacy auto-wire devices with no restored wire keep their implicit Red wire.
+        int? autoColor = !HasAnyWire(pos) && LegacyAutoWireTypes.Contains(type) ? WireRed : null;
+        var dev = PlaceDeviceInternal(pos, type, autoColor);
         dev.State = state;
+        RefreshDeviceVisual(dev);
         return dev;
     }
 
-    public bool PlaceWire(Vector3I pos)
+    public bool PlaceWire(Vector3I pos) => PlaceWireColor(pos, WireRed);
+
+    public bool PlaceWireColor(Vector3I pos, int colorIndex)
     {
-        if (!_wires.Add(pos)) return false;
+        colorIndex = Math.Clamp(colorIndex, 0, 3);
+        var set = _wiresByColor[colorIndex];
+        if (!set.Add(pos)) return false;
+        var wireColor = (WireColor)colorIndex;
         if (MainScene?.Terrain != null)
         {
-            var wireMaterial = new StandardMaterial3D
-            {
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            };
-            ApplyWireLook(wireMaterial);
-            var m = new MeshInstance3D
-            {
-                Position = MainScene.Terrain.ToGlobal((Vector3)pos + Vector3.One * 0.5f),
-                Mesh = new BoxMesh { Size = Vector3.One * 0.14f },
-                MaterialOverride = wireMaterial,
-                Scale = Vector3.One * WireVisualScale,
-            };
-            AddChild(m);
-            _wireVisuals.Add(m);
+            RebuildWireVisual(pos, wireColor);
+            foreach (var dir in NeighborDirs)
+                if (set.Contains(pos + dir)) RebuildWireVisual(pos + dir, wireColor);
         }
         return true;
     }
 
+    public bool RemoveWire(Vector3I pos)
+    {
+        bool removed = false;
+        for (int c = 0; c < 4; c++)
+            removed |= RemoveWireColor(pos, c);
+        return removed;
+    }
+
+    public bool RemoveWireColor(Vector3I pos, int colorIndex)
+    {
+        if (colorIndex < 0 || colorIndex > 3) return false;
+        var set = _wiresByColor[colorIndex];
+        if (!set.Remove(pos)) return false;
+        var color = (WireColor)colorIndex;
+        var key = (pos, color);
+        if (_wireVisualMap.Remove(key, out var visual))
+        {
+            _wireVisuals.RemoveAll(entry => entry.Mesh == visual);
+            if (GodotObject.IsInstanceValid(visual)) visual.QueueFree();
+        }
+        if (MainScene?.Terrain != null)
+            foreach (var dir in NeighborDirs)
+                if (set.Contains(pos + dir)) RebuildWireVisual(pos + dir, color);
+        return true;
+    }
+
+    private void RebuildWireVisual(Vector3I pos, WireColor color)
+    {
+        if (MainScene?.Terrain == null) return;
+        int idx = (int)color;
+        if (!_wiresByColor[idx].Contains(pos)) return;
+        if (!_wireVisualMap.TryGetValue((pos, color), out var visual) ||
+            !GodotObject.IsInstanceValid(visual))
+        {
+            var wireMaterial = new StandardMaterial3D
+            {
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            };
+            ApplyWireLook(wireMaterial, color);
+            visual = new MeshInstance3D
+            {
+                Name = $"Wire_{color}_{pos.X}_{pos.Y}_{pos.Z}",
+                Position = MainScene.Terrain.ToGlobal((Vector3)pos + Vector3.One * 0.5f) +
+                    Vector3.Up * ((int)color - 1.5f) * 0.022f,
+                MaterialOverride = wireMaterial,
+                Scale = Vector3.One * WireVisualScale,
+            };
+            AddChild(visual);
+            _wireVisuals.Add((visual, color));
+            _wireVisualMap[(pos, color)] = visual;
+        }
+        visual.Mesh = BuildWireMesh(pos, color);
+    }
+
+    private static readonly Vector3I[] NeighborDirs =
+        [Vector3I.Left, Vector3I.Right, Vector3I.Up, Vector3I.Down, Vector3I.Forward, Vector3I.Back];
+
+    private ArrayMesh BuildWireMesh(Vector3I pos, WireColor color)
+    {
+        var set = _wiresByColor[(int)color];
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        const float thickness = 0.07f;
+        AppendWireBox(st, Vector3.Zero, new Vector3(0.11f, 0.11f, 0.11f));
+        float cell = Constants.BlockSize;
+        float armLen = cell * 0.5f;
+        foreach (var dir in NeighborDirs)
+        {
+            if (!set.Contains(pos + dir)) continue;
+            Vector3 d = new(dir.X, dir.Y, dir.Z);
+            Vector3 center = d * (armLen * 0.5f);
+            Vector3 axis = new(Mathf.Abs(d.X), Mathf.Abs(d.Y), Mathf.Abs(d.Z));
+            Vector3 cross = Vector3.One - axis;
+            Vector3 size = axis * armLen + cross * thickness;
+            AppendWireBox(st, center, size);
+        }
+        return st.Commit();
+    }
+
+    private static void AppendWireBox(SurfaceTool st, Vector3 center, Vector3 size)
+    {
+        Vector3 h = size * 0.5f;
+        Vector3 p000 = center + new Vector3(-h.X, -h.Y, -h.Z);
+        Vector3 p100 = center + new Vector3(h.X, -h.Y, -h.Z);
+        Vector3 p010 = center + new Vector3(-h.X, h.Y, -h.Z);
+        Vector3 p110 = center + new Vector3(h.X, h.Y, -h.Z);
+        Vector3 p001 = center + new Vector3(-h.X, -h.Y, h.Z);
+        Vector3 p101 = center + new Vector3(h.X, -h.Y, h.Z);
+        Vector3 p011 = center + new Vector3(-h.X, h.Y, h.Z);
+        Vector3 p111 = center + new Vector3(h.X, h.Y, h.Z);
+        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n)
+        {
+            st.SetNormal(n); st.AddVertex(a);
+            st.SetNormal(n); st.AddVertex(b);
+            st.SetNormal(n); st.AddVertex(c);
+            st.SetNormal(n); st.AddVertex(a);
+            st.SetNormal(n); st.AddVertex(c);
+            st.SetNormal(n); st.AddVertex(d);
+        }
+        Quad(p001, p101, p111, p011, Vector3.Back);
+        Quad(p100, p000, p010, p110, Vector3.Forward);
+        Quad(p000, p001, p011, p010, Vector3.Left);
+        Quad(p101, p100, p110, p111, Vector3.Right);
+        Quad(p010, p011, p111, p110, Vector3.Up);
+        Quad(p000, p100, p101, p001, Vector3.Down);
+    }
+
     public WiredDevice PlaceDevice(Vector3I pos, string deviceType)
     {
-        _wires.Add(pos);
-        Node3D? visual = null;
-        if (MainScene?.Terrain != null)
-        {
-            Color col = deviceType switch
-            {
-                "Teleporter" => new Color(0.88f, 0.72f, 0.18f),
-                "DartTrap" => new Color(0.45f, 0.48f, 0.52f),
-                "Lamp" => new Color(1f, 0.88f, 0.45f),
-                _ => new Color(0.75f, 0.28f, 0.28f),
-            };
-            var box = new MeshInstance3D
-            {
-                Name = $"{deviceType}_{pos.X}_{pos.Y}_{pos.Z}",
-                Position = MainScene.Terrain.ToGlobal((Vector3)pos + new Vector3(0.5f, 0.25f, 0.5f)),
-                Mesh = new BoxMesh { Size = deviceType == "Teleporter" ? new Vector3(1.1f, 0.18f, 1.1f) : new Vector3(0.42f, 0.42f, 0.42f) },
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = col, Roughness = 0.4f },
-            };
-            AddChild(box);
-            visual = box;
-        }
-        var dev = new WiredDevice { VoxelPos = pos, DeviceType = deviceType, Visual = visual };
-        _devices[pos] = dev;
-        return dev;
+        string type = NormalizeDeviceType(deviceType);
+        bool autoWire = LegacyAutoWireTypes.Contains(type);
+        return PlaceDeviceInternal(pos, type, autoWire ? WireRed : null);
+    }
+
+    public WiredDevice PlaceDeviceColor(Vector3I pos, string deviceType, int colorIndex)
+    {
+        string type = NormalizeDeviceType(deviceType);
+        return PlaceDeviceInternal(pos, type, Math.Clamp(colorIndex, 0, 3));
     }
 
     public bool AddDevice(Vector3I pos, string deviceType) => PlaceDevice(pos, deviceType) != null;
 
-    /// <summary>Fire an electrical pulse from <paramref name="origin"/> along all connected wire cells.</summary>
-    public int TriggerAt(Vector3I origin)
+    /// <summary>GDScript-friendly colored device placement (returns bool instead of WiredDevice).</summary>
+    public bool AddDeviceColored(Vector3I pos, string deviceType, int colorIndex)
     {
-        if (!_wires.Contains(origin)) return 0;
-        SoundManager.Play("Menu_Tick", -3f);
-
-        if (_devices.TryGetValue(origin, out var source) && source.DeviceType == "Switch")
-            source.State = !source.State;
-        return Pulse([origin]);
+        PlaceDeviceColor(pos, deviceType, colorIndex);
+        return true;
     }
 
-    // Vanilla TripWire covers the whole 3x3 lock. Start all branches in one
-    // traversal so a loop that crosses two corners only fires a device once.
+    public bool PlaceDeviceItem(Vector3I pos, string itemId)
+    {
+        if (!DeviceItems.Contains(itemId)) return false;
+        PlaceDevice(pos, itemId);
+        return true;
+    }
+
+    private WiredDevice PlaceDeviceInternal(Vector3I pos, string deviceType, int? wireColorIndex)
+    {
+        if (_devices.TryGetValue(pos, out var previous))
+        {
+            if (previous.Visual != null && GodotObject.IsInstanceValid(previous.Visual))
+                previous.Visual.QueueFree();
+            _devices.Remove(pos);
+        }
+        var dev = new WiredDevice { VoxelPos = pos, DeviceType = deviceType, Owner = this };
+        if (wireColorIndex.HasValue)
+            PlaceWireColor(pos, wireColorIndex.Value);
+        _devices[pos] = dev;
+        if (deviceType == "LogicGateLamp_On")
+            dev.State = true;
+        CreateDeviceVisual(dev);
+        RefreshDeviceVisual(dev);
+        return dev;
+    }
+
+    private static string NormalizeDeviceType(string deviceType) => deviceType switch
+    {
+        "WirePipe" => "JunctionBox",
+        _ => deviceType,
+    };
+
+    public static bool IsWiringDeviceItem(string? itemId) =>
+        itemId != null && DeviceItems.Contains(itemId);
+
+    public static bool IsWiringToolItem(string? itemId) =>
+        itemId is "WireCutter" or "ActuationRod" or "MulticolorWrench" or "WireKite" ||
+        (itemId != null && WrenchItems.Contains(itemId));
+
+    public static bool IsWiringPlacementItem(string? itemId) =>
+        itemId != null && (itemId == "Wire" || IsWiringDeviceItem(itemId) || IsWiringToolItem(itemId));
+
+    /// <summary>Right-click wrench / wire cutter colors. Returns -1 for multicolor tools.</summary>
+    public static int WrenchColorIndex(string itemId) => itemId switch
+    {
+        "Wrench" => WireRed,
+        "BlueWrench" => WireBlue,
+        "GreenWrench" => WireGreen,
+        "YellowWrench" => WireYellow,
+        _ => -1,
+    };
+
+    // ── Device visuals (vanilla Item_*.png billboards + state glow) ──
+    private static string DeviceIconId(string deviceType) => deviceType switch
+    {
+        "Lamp" => "GoldenLamp",
+        "JunctionBox" => "WirePipe",
+        "LogicGateLamp_Off" => "LogicGateLamp_Off",
+        _ => deviceType,
+    };
+
+    private static Color DeviceBaseColor(string deviceType) => deviceType switch
+    {
+        "Teleporter" => new Color(0.88f, 0.72f, 0.18f),
+        "DartTrap" or "SuperDartTrap" or "VenomDartTrap" => new Color(0.55f, 0.58f, 0.62f),
+        "FlameTrap" => new Color(0.95f, 0.42f, 0.12f),
+        "SpikyBallTrap" => new Color(0.72f, 0.74f, 0.78f),
+        "SpearTrap" => new Color(0.86f, 0.82f, 0.68f),
+        "GeyserTrap" => new Color(0.4f, 0.78f, 0.95f),
+        "LandMine" or "Explosives" => new Color(0.95f, 0.28f, 0.12f),
+        "InletPump" or "OutletPump" => new Color(0.25f, 0.55f, 0.95f),
+        "Actuator" => new Color(0.95f, 0.62f, 0.18f),
+        "Lamp" => new Color(1f, 0.88f, 0.45f),
+        "LogicSensor_Sun" or "LogicSensor_Moon" or "LogicSensor_Above" or
+            "LogicSensor_Water" or "LogicSensor_Lava" or "LogicSensor_Honey" or "LogicSensor_Liquid"
+            => new Color(0.35f, 0.85f, 0.75f),
+        _ => new Color(0.78f, 0.3f, 0.3f),
+    };
+
+    private void CreateDeviceVisual(WiredDevice dev)
+    {
+        if (MainScene?.Terrain == null)
+        {
+            RefreshDeviceVisual(dev);
+            return;
+        }
+        Vector3 world = CellWorld(dev.VoxelPos);
+        if (dev.DeviceType == "Actuator")
+        {
+            using var vtool = MainScene.Terrain.GetVoxelTool();
+            if (vtool != null && vtool.GetVoxel(dev.VoxelPos) != 0)
+                world += Vector3.Up * (Constants.BlockSize * 0.75f);
+        }
+        Texture2D? tex = ItemIcons.Icon(DeviceIconId(dev.DeviceType));
+        MeshInstance3D visual;
+        if (tex != null)
+        {
+            var material = new StandardMaterial3D
+            {
+                AlbedoTexture = tex,
+                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+                Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+                AlphaScissorThreshold = 0.5f,
+                BillboardMode = BaseMaterial3D.BillboardModeEnum.FixedY,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                AlbedoColor = Colors.White,
+            };
+            visual = new MeshInstance3D
+            {
+                Name = $"Device_{dev.DeviceType}_{dev.VoxelPos.X}_{dev.VoxelPos.Y}_{dev.VoxelPos.Z}",
+                Position = world,
+                Mesh = new QuadMesh { Size = new Vector2(0.48f, 0.48f) },
+                MaterialOverride = material,
+            };
+        }
+        else
+        {
+            visual = new MeshInstance3D
+            {
+                Name = $"Device_{dev.DeviceType}_{dev.VoxelPos.X}_{dev.VoxelPos.Y}_{dev.VoxelPos.Z}",
+                Position = world,
+                Mesh = new BoxMesh
+                {
+                    Size = dev.DeviceType == "Teleporter"
+                        ? new Vector3(0.92f, 0.12f, 0.92f)
+                        : new Vector3(0.36f, 0.36f, 0.36f),
+                },
+                MaterialOverride = new StandardMaterial3D
+                {
+                    AlbedoColor = DeviceBaseColor(dev.DeviceType),
+                    Roughness = 0.45f,
+                },
+            };
+        }
+        AddChild(visual);
+        dev.Visual = visual;
+
+        var glowMaterial = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoColor = new Color(0.25f, 0.25f, 0.25f),
+            EmissionEnabled = true,
+            Emission = new Color(0.25f, 0.25f, 0.25f),
+            EmissionEnergyMultiplier = 1.6f,
+        };
+        var glow = new MeshInstance3D
+        {
+            Name = "StateGlow",
+            Position = new Vector3(0f, 0.34f, 0f),
+            Mesh = new SphereMesh { Radius = 0.075f, Height = 0.15f },
+            MaterialOverride = glowMaterial,
+        };
+        visual.AddChild(glow);
+        dev.GlowMesh = glow;
+        dev.GlowMaterial = glowMaterial;
+    }
+
+    private void RefreshDeviceVisual(WiredDevice dev)
+    {
+        if (dev.Visual == null || !GodotObject.IsInstanceValid(dev.Visual)) return;
+        dev.Visual.Visible = !dev.Disabled;
+        if (dev.Visual.MaterialOverride is StandardMaterial3D iconMaterial)
+        {
+            Color baseColor = DeviceBaseColor(dev.DeviceType);
+            bool stateful = IsStatefulVisualType(dev.DeviceType);
+            iconMaterial.AlbedoColor = stateful
+                ? (dev.State ? new Color(1f, 0.98f, 0.9f) : new Color(0.68f, 0.68f, 0.72f))
+                : new Color(1f, 1f, 1f);
+            if (dev.Visual.Mesh is BoxMesh && !stateful)
+                iconMaterial.AlbedoColor = baseColor;
+        }
+        if (dev.GlowMaterial == null) return;
+        Color glow = new Color(0.22f, 0.22f, 0.25f);
+        if (dev.Disabled)
+        {
+            glow = new Color(0.08f, 0.08f, 0.08f);
+        }
+        else if (dev.DeviceType == "LogicGateLamp_Faulty")
+        {
+            glow = new Color(0.65f, 0.25f, 0.75f);
+        }
+        else if (dev.DeviceType == "LogicGateLamp_Off" || dev.DeviceType == "LogicGateLamp_On")
+        {
+            glow = dev.State ? new Color(1f, 0.86f, 0.24f) : new Color(0.24f, 0.22f, 0.16f);
+        }
+        else if (IsLogicGate(dev.DeviceType))
+        {
+            glow = dev.State ? new Color(0.25f, 0.95f, 0.45f) : new Color(0.16f, 0.25f, 0.18f);
+        }
+        else if (dev.DeviceType == "WireBulb")
+        {
+            // Wire bulbs display all four colors toggled by their colored wire inputs.
+            float r = (dev.BulbMask & 1) != 0 ? 1f : 0.15f;
+            float b = (dev.BulbMask & 2) != 0 ? 1f : 0.15f;
+            float g = (dev.BulbMask & 4) != 0 ? 1f : 0.15f;
+            float y = (dev.BulbMask & 8) != 0 ? 1f : 0.15f;
+            glow = new Color(Mathf.Max(r, y), Mathf.Max(g, y), Mathf.Max(b, y));
+        }
+        else if (dev.DeviceType is "Teleporter" or "InletPump" or "OutletPump" or "Actuator")
+        {
+            glow = DeviceBaseColor(dev.DeviceType);
+        }
+        else if (IsTrap(dev.DeviceType))
+        {
+            glow = new Color(0.9f, 0.25f, 0.2f);
+        }
+        else if (IsStatefulVisualType(dev.DeviceType))
+        {
+            glow = dev.State ? new Color(1f, 0.86f, 0.3f) : new Color(0.24f, 0.22f, 0.16f);
+        }
+        else if (IsPressurePlate(dev.DeviceType))
+        {
+            glow = dev.State ? new Color(1f, 0.8f, 0.2f) : new Color(0.3f, 0.3f, 0.3f);
+        }
+        dev.GlowMaterial.AlbedoColor = glow;
+        dev.GlowMaterial.Emission = glow;
+    }
+
+    private static bool IsStatefulVisualType(string deviceType) =>
+        deviceType is "Switch" or "Lever" or "Detonator" or "Lamp" or "WireBulb" or
+            "ConveyorBeltLeft" or "ConveyorBeltRight" or "AnnouncementBox" ||
+        IsTimer(deviceType) || IsLogicLamp(deviceType) || IsLogicGate(deviceType) ||
+        IsPressurePlate(deviceType) ||
+        deviceType.StartsWith("LogicSensor", StringComparison.Ordinal);
+
+    private Vector3 CellWorld(Vector3I pos)
+    {
+        if (MainScene?.Terrain == null) return (Vector3)pos + Vector3.One * 0.5f;
+        return MainScene.Terrain.ToGlobal((Vector3)pos + Vector3.One * 0.5f);
+    }
+
+    // ── Pulse triggering ──────────────────────────────────────────────
+    /// <summary>Fire a pulse from an origin cell across every wire color present there.</summary>
+    public int TriggerAt(Vector3I origin)
+    {
+        int mask = GetWireColorMask(origin);
+        if (mask == 0) return 0;
+        SoundManager.Play("Menu_Tick", -3f);
+        ToggleSourceDevice(origin);
+        int total = 0;
+        for (int c = 0; c < 4; c++)
+        {
+            if ((mask & (1 << c)) == 0) continue;
+            total += PulseColor([origin], (WireColor)c);
+        }
+        FlushLogicGates();
+        return total;
+    }
+
+    /// <summary>Fire a single wire color from an origin cell.</summary>
+    public int TriggerAtColor(Vector3I origin, int colorIndex)
+    {
+        if (colorIndex < 0 || colorIndex > 3) return 0;
+        if (!_wiresByColor[colorIndex].Contains(origin)) return 0;
+        SoundManager.Play("Menu_Tick", -3f);
+        ToggleSourceDevice(origin);
+        int total = PulseColor([origin], (WireColor)colorIndex);
+        FlushLogicGates();
+        return total;
+    }
+
+    private void ToggleSourceDevice(Vector3I origin)
+    {
+        if (!_devices.TryGetValue(origin, out var dev)) return;
+        if (dev.DeviceType is not ("Switch" or "Lever" or "Detonator")) return;
+        dev.State = !dev.State;
+    }
+
+    // Vanilla TripWire covers a 3x3 Gem Lock socket; fire all colors present in the area.
     internal void TriggerGemLock(Vector3I center, Vector3I normal)
     {
         SoundManager.Play("Mech_0", pitchJitter: 0.1f);
@@ -177,55 +830,83 @@ public partial class WiringSystem : Node3D
             for (int y = -1; y <= 1; y++)
             {
                 var cell = center + across * x + Vector3I.Up * y;
-                if (_wires.Contains(cell)) sources.Add(cell);
+                if (HasAnyWire(cell)) sources.Add(cell);
             }
-        if (sources.Count > 0) Pulse(sources);
+        if (sources.Count == 0) return;
+        int total = 0;
+        for (int c = 0; c < 4; c++)
+        {
+            bool any = false;
+            foreach (var s in sources)
+                if (_wiresByColor[c].Contains(s)) { any = true; break; }
+            if (any) total += PulseColor(sources, (WireColor)c);
+        }
+        FlushLogicGates();
     }
 
-    private int Pulse(HashSet<Vector3I> sources)
+    /// <summary>Fire every wire color present on a mechanism source cell (timer/plate/gate).</summary>
+    private int TriggerSourceCell(Vector3I origin)
     {
-        var visited = new HashSet<Vector3I>(sources);
-        var queue = new Queue<Vector3I>(sources);
-        var reachedTeleporters = new List<WiredDevice>();
+        int mask = GetWireColorMask(origin);
+        if (mask == 0) return 0;
+        int total = 0;
+        for (int c = 0; c < 4; c++)
+        {
+            if ((mask & (1 << c)) == 0) continue;
+            total += PulseColor([origin], (WireColor)c);
+        }
+        FlushLogicGates();
+        return total;
+    }
+
+    private void PulseColorsAtCell(Vector3I origin)
+    {
+        int mask = GetWireColorMask(origin);
+        if (mask == 0) return;
+        for (int c = 0; c < 4; c++)
+        {
+            if ((mask & (1 << c)) == 0) continue;
+            PulseColor([origin], (WireColor)c);
+        }
+    }
+
+    private int PulseColor(HashSet<Vector3I> sources, WireColor color)
+    {
+        var wireSet = _wiresByColor[(int)color];
+        var visited = new HashSet<Vector3I>();
+        var queue = new Queue<Vector3I>();
+        foreach (var source in sources)
+        {
+            if (!wireSet.Contains(source)) continue;
+            if (visited.Add(source)) queue.Enqueue(source);
+        }
+        if (queue.Count == 0) return 0;
+
+        var teleporters = new List<WiredDevice>();
+        var inlets = new List<Vector3I>();
+        var outlets = new List<Vector3I>();
         int activated = 0;
 
         Vector3I[] dirs = [Vector3I.Left, Vector3I.Right, Vector3I.Up, Vector3I.Down, Vector3I.Forward, Vector3I.Back];
-        while (queue.Count > 0 && visited.Count < 256)
+        while (queue.Count > 0 && visited.Count <= 4096)
         {
             var cur = queue.Dequeue();
             if (!sources.Contains(cur) && _devices.TryGetValue(cur, out var dev))
             {
-                activated++;
-                dev.State = !dev.State;
-                if (dev.DeviceType == "Teleporter")
-                {
-                    reachedTeleporters.Add(dev);
-                }
-                else if (dev.DeviceType == "DartTrap" && MainScene != null && dev.Visual != null)
-                {
-                    var dart = new MagicProjectile
-                    {
-                        Position = dev.Visual.GlobalPosition + Vector3.Forward * 0.6f,
-                        Velocity = Vector3.Forward * 22f,
-                        Damage = 25,
-                        PierceRemaining = 1,
-                        BoltColor = new Color(0.45f, 0.92f, 0.25f),
-                        Kind = DamageType.Ranged,
-                    };
-                    MainScene.AddChild(dart);
-                }
+                if (ActivateDevice(dev, color, teleporters, inlets, outlets))
+                    activated++;
             }
-
             foreach (var d in dirs)
             {
                 var next = cur + d;
-                if (_wires.Contains(next) && visited.Add(next))
+                if (wireSet.Contains(next) && visited.Add(next))
                     queue.Enqueue(next);
             }
         }
 
         // One toggle per furniture object even if the same circuit crosses several tiles.
-        if (MainScene != null)
+        if (MainScene != null && visited.Count > 0)
+        {
             foreach (var node in GetTree().GetNodesInGroup("switchable_furniture"))
                 if (node is PlacedHouseItem fixture && !fixture.IsQueuedForDeletion() &&
                     fixture.GetParent() == MainScene && fixture.TouchesWire(visited))
@@ -234,24 +915,439 @@ public partial class WiringSystem : Node3D
                     activated++;
                 }
 
-        if (MainScene != null && MainScene.Network?.IsClient != true)
-            foreach (var node in GetTree().GetNodesInGroup("wired_statues"))
-                if (node is PlacedHouseItem statue && statue.GetParent() == MainScene &&
-                    !statue.IsQueuedForDeletion() && statue.TouchesWire(visited) && _statues.Trigger(MainScene, statue))
-                    activated++;
+            if (MainScene.Network?.IsClient != true)
+                foreach (var node in GetTree().GetNodesInGroup("wired_statues"))
+                    if (node is PlacedHouseItem statue && statue.GetParent() == MainScene &&
+                        !statue.IsQueuedForDeletion() && statue.TouchesWire(visited) && _statues.Trigger(MainScene, statue))
+                        activated++;
+        }
 
-        // Teleporter link: teleport player to the other reached Teleporter pad!
-        if (reachedTeleporters.Count >= 1 && MainScene?.Player != null)
+        if (inlets.Count > 0 && outlets.Count > 0)
+            TransferLiquid(inlets, outlets);
+
+        if (teleporters.Count >= 2)
         {
-            var dest = reachedTeleporters[^1];
-            if (dest.Visual != null)
-            {
-                MainScene.Player.GlobalPosition = dest.Visual.GlobalPosition + Vector3.Up * 1.1f;
-                SoundManager.Play("Item_6", -3f);
-            }
+            var first = teleporters[0];
+            var last = teleporters[^1];
+            if (first.VoxelPos != last.VoxelPos)
+                TryTeleportPair(first, last);
         }
 
         TriggeredCount += activated;
         return activated;
+    }
+
+    // ── Device activation ─────────────────────────────────────────────
+    private bool ActivateDevice(WiredDevice dev, WireColor color,
+        List<WiredDevice> teleporters, List<Vector3I> inlets, List<Vector3I> outlets)
+    {
+        if (dev.Disabled) return false;
+        dev.PulseCount++;
+        string type = dev.DeviceType;
+        switch (type)
+        {
+            case "Lamp":
+                dev.State = !dev.State;
+                return true;
+            case "Switch":
+            case "Lever":
+                // Vanilla switches/levers are pulse sources, not wire receivers.
+                return true;
+            case "Detonator":
+                dev.State = !dev.State;
+                return true;
+            case "Actuator":
+                ToggleActuatedBlock(dev);
+                return true;
+            case "Teleporter":
+                teleporters.Add(dev);
+                return true;
+            case "InletPump":
+                inlets.Add(dev.VoxelPos);
+                return true;
+            case "OutletPump":
+                outlets.Add(dev.VoxelPos);
+                return true;
+            case "LogicGateLamp_Off":
+            case "LogicGateLamp_On":
+            case "LogicGateLamp_Faulty":
+                if (type != "LogicGateLamp_Faulty")
+                    dev.State = !dev.State;
+                EnqueueLamp(dev.VoxelPos);
+                return true;
+            case "LogicGate_AND":
+            case "LogicGate_OR":
+            case "LogicGate_NAND":
+            case "LogicGate_NOR":
+            case "LogicGate_XOR":
+            case "LogicGate_NXOR":
+                // Vanilla gate tiles do not react to incoming wire pulses themselves.
+                return true;
+            case "WireBulb":
+                dev.BulbMask ^= 1 << (int)color;
+                RefreshDeviceVisual(dev);
+                return true;
+            case "ConveyorBeltLeft":
+            case "ConveyorBeltRight":
+                dev.State = !dev.State;
+                return true;
+            default:
+                if (IsTimer(type))
+                {
+                    dev.State = !dev.State;
+                    if (dev.State)
+                        dev.TimerRemainingTicks = TimerIntervals[type];
+                    return true;
+                }
+                if (IsTrap(type))
+                {
+                    FireTrap(dev);
+                    return true;
+                }
+                if (IsPressurePlate(type))
+                    return true;
+                dev.State = !dev.State;
+                return true;
+        }
+    }
+
+    // ── Actuators (solid <-> inactive blocks) ─────────────────────────
+    private void ToggleActuatedBlock(WiredDevice dev)
+    {
+        if (MainScene?.Terrain == null) return;
+        Vector3I cell = dev.VoxelPos;
+        using var tool = MainScene.Terrain.GetVoxelTool();
+        if (tool == null) return;
+        if (_inactiveBlocks.TryGetValue(cell, out int storedModel))
+        {
+            tool.SetVoxel(cell, (ulong)storedModel);
+            _inactiveBlocks.Remove(cell);
+            dev.State = false;
+            ActuatorToggleCount++;
+            RefreshDeviceVisual(dev);
+            return;
+        }
+        int model = (int)tool.GetVoxel(cell);
+        if (model == 0) return;
+        _inactiveBlocks[cell] = model;
+        tool.SetVoxel(cell, 0);
+        dev.State = true;
+        ActuatorToggleCount++;
+        RefreshDeviceVisual(dev);
+    }
+
+    /// <summary>Actuation Rod: toggle every actuator within a radius around a target voxel.</summary>
+    public int ActuateNear(Vector3I center, int radius = 2)
+    {
+        int toggled = 0;
+        foreach (var dev in new List<WiredDevice>(_devices.Values))
+        {
+            if (dev.DeviceType != "Actuator") continue;
+            var d = dev.VoxelPos - center;
+            if (Math.Abs(d.X) > radius || Math.Abs(d.Y) > radius || Math.Abs(d.Z) > radius) continue;
+            ToggleActuatedBlock(dev);
+            toggled++;
+        }
+        return toggled;
+    }
+
+    // ── Logic gates & lamps ───────────────────────────────────────────
+    public void SetLogicRandomSeedForTest(int seed) => _logicRng = new Random(seed);
+
+    private void EnqueueLamp(Vector3I lampPos)
+    {
+        if (!_lampsQueued.Add(lampPos)) return;
+        _lampsToCheck.Enqueue(lampPos);
+    }
+
+    private void FlushLogicGates()
+    {
+        int guard = 0;
+        while (_lampsToCheck.Count > 0 && guard++ < 512)
+        {
+            var lampPos = _lampsToCheck.Dequeue();
+            _lampsQueued.Remove(lampPos);
+            EvaluateGateForLamp(lampPos);
+        }
+        _lampsToCheck.Clear();
+        _lampsQueued.Clear();
+    }
+
+    private void EvaluateGateForLamp(Vector3I lampPos)
+    {
+        // In 3D, a logic gate occupies a cell and its lamps stack upward in the same X/Z column.
+        // Find the gate below the contiguous lamp stack containing lampPos.
+        Vector3I cursor = lampPos - Vector3I.Up;
+        int guard = 0;
+        while (guard++ < 64 && _devices.TryGetValue(cursor, out var below) && IsLogicLamp(below.DeviceType))
+            cursor -= Vector3I.Up;
+        if (!_devices.TryGetValue(cursor, out var gate) || !IsLogicGate(gate.DeviceType))
+            return;
+
+        var lamps = new List<WiredDevice>();
+        Vector3I scan = cursor + Vector3I.Up;
+        guard = 0;
+        while (guard++ < 64 && _devices.TryGetValue(scan, out var lampDev) && IsLogicLamp(lampDev.DeviceType))
+        {
+            lamps.Add(lampDev);
+            scan += Vector3I.Up;
+        }
+        if (lamps.Count == 0) return;
+
+        // Vanilla CheckLogicGate scans outward from the gate and stops counting at a faulty lamp.
+        int regularSeen = 0;
+        int on = 0;
+        bool hasFaulty = false;
+        int faultyIndex = -1;
+        for (int i = 0; i < lamps.Count; i++)
+        {
+            if (lamps[i].DeviceType == "LogicGateLamp_Faulty")
+            {
+                hasFaulty = true;
+                faultyIndex = i;
+                break;
+            }
+            regularSeen++;
+            if (lamps[i].State) on++;
+        }
+        var pulsed = _devices.TryGetValue(lampPos, out var pulsedDev) ? pulsedDev : null;
+        bool pulsedFaulty = pulsed != null && pulsed.DeviceType == "LogicGateLamp_Faulty";
+
+        gate.LogicLastOn = on;
+        gate.LogicLastTotal = regularSeen;
+        LogicEvaluations++;
+        bool wasOn = gate.State;
+
+        if (hasFaulty && pulsedFaulty)
+        {
+            FaultyGateEvaluations++;
+            bool roll = regularSeen > 0 && _logicRng.NextDouble() * regularSeen < on;
+            gate.State = roll;
+            if (roll)
+            {
+                gate.FireCount++;
+                LogicPulses++;
+                PulseColorsAtCell(gate.VoxelPos);
+            }
+            return;
+        }
+
+        bool computed = EvaluateLogicOutput(gate.DeviceType, on, regularSeen);
+        gate.State = computed;
+        if (computed && !wasOn)
+        {
+            gate.FireCount++;
+            LogicPulses++;
+            PulseColorsAtCell(gate.VoxelPos);
+        }
+    }
+
+    /// <summary>Vanilla LogicGate evaluation table for the six gate types.</summary>
+    public static bool EvaluateLogicOutput(string gateType, int on, int total)
+    {
+        return gateType switch
+        {
+            "LogicGate_AND" => total > 0 && on == total,
+            "LogicGate_OR" => on > 0,
+            "LogicGate_NAND" => total > 0 && on != total,
+            "LogicGate_NOR" => on == 0,
+            "LogicGate_XOR" => on == 1,
+            "LogicGate_NXOR" => on != 1,
+            _ => false,
+        };
+    }
+
+    public bool EvaluateGateForTest(string gateType, int on, int total) =>
+        EvaluateLogicOutput(gateType, on, total);
+
+    // ── Traps ─────────────────────────────────────────────────────────
+    private void FireTrap(WiredDevice dev)
+    {
+        if (!TrapSpecs.TryGetValue(dev.DeviceType, out var spec)) return;
+        if (spec.SingleUse && dev.Disabled) return;
+        if (_gameTicks < dev.CooldownUntilTick) return;
+        dev.CooldownUntilTick = _gameTicks + spec.CooldownTicks;
+        dev.FireCount++;
+        float speed = spec.SpeedPxPerTick * (Constants.BlockSize / 16f * 60f);
+        Vector3 origin = CellWorld(dev.VoxelPos);
+        Vector3 dir = Vector3.Forward;
+        if (spec.Vertical)
+        {
+            dir = Vector3.Up;
+        }
+        else if (spec.Damage > 0)
+        {
+            var player = MainScene?.Player;
+            if (player != null && GodotObject.IsInstanceValid(player))
+            {
+                Vector3 to = player.GlobalPosition - origin;
+                to.Y = 0f;
+                if (to.LengthSquared() > 0.09f) dir = to.Normalized();
+            }
+        }
+        dev.LastProjectileDamage = spec.Damage;
+        dev.LastProjectileSpeed = speed;
+        dev.LastTrapDirection = dir;
+        TrapShotsFired++;
+        LastTrapDamage = spec.Damage;
+        LastTrapSpeed = speed;
+        LastTrapType = dev.DeviceType;
+        if (spec.SingleUse)
+        {
+            dev.Disabled = true;
+            RefreshDeviceVisual(dev);
+        }
+        SoundManager.Play("Mech_0", -7f, 0.12f);
+        if (MainScene == null) return;
+        Vector3 spawn = origin + dir * 0.45f;
+        var projectile = new MagicProjectile
+        {
+            Name = "TrapProjectile_" + dev.DeviceType,
+            OwnerPlayer = null,
+            Position = spawn,
+            Velocity = dir * speed,
+            Damage = spec.Damage,
+            PierceRemaining = 1,
+            GravityScale = spec.GravityScale,
+            BoltColor = spec.BoltColor,
+            Kind = DamageType.Ranged,
+            LifeSeconds = spec.LifeSeconds,
+            CollisionRadius = spec.CollisionRadius,
+        };
+        MainScene.AddChild(projectile);
+        projectile.GlobalPosition = spawn;
+    }
+
+    // ── Pumps ─────────────────────────────────────────────────────────
+    private void TransferLiquid(List<Vector3I> inlets, List<Vector3I> outlets)
+    {
+        var fluid = MainScene?.FluidSystem;
+        if (fluid == null || MainScene?.Terrain == null) return;
+        foreach (var inlet in inlets)
+        {
+            Vector3 inWorld = CellWorld(inlet);
+            int level = fluid.GetSimulationLevelAt(inWorld);
+            if (level <= 0) continue;
+            int type = fluid.GetSimulationFluidTypeAt(inWorld);
+            if (type <= 0) continue;
+            foreach (var outlet in outlets)
+            {
+                Vector3 outWorld = CellWorld(outlet);
+                int outLevel = fluid.GetSimulationLevelAt(outWorld);
+                if (outLevel >= FluidSystem.MaxCellLevel) continue;
+                if (outLevel > 0 && fluid.GetSimulationFluidTypeAt(outWorld) != type) continue;
+                int moved = Math.Min(level, FluidSystem.MaxCellLevel - outLevel);
+                if (moved <= 0) continue;
+                fluid.SetSimulationCell(outlet, type, outLevel + moved);
+                level -= moved;
+                if (level <= 0) fluid.SetSimulationCell(inlet, 0, 0);
+                else fluid.SetSimulationCell(inlet, type, level);
+                PumpTransferEvents++;
+                PumpTransferredLevels += moved;
+                LastPumpTransferAmount = moved;
+                SoundManager.Play("Mech_0", -8f, 0.08f);
+                if (level <= 0) break;
+            }
+        }
+    }
+
+    // ── Teleporters ───────────────────────────────────────────────────
+    private void TryTeleportPair(WiredDevice a, WiredDevice b)
+    {
+        if (MainScene?.Terrain == null) return;
+        Vector3 aCenter = CellWorld(a.VoxelPos);
+        Vector3 bCenter = CellWorld(b.VoxelPos);
+        Vector3 delta = bCenter - aCenter;
+        if (delta.LengthSquared() < (Constants.BlockSize * 1.5f) * (Constants.BlockSize * 1.5f))
+            return;
+        bool moved = false;
+        var player = MainScene.Player;
+        if (player != null && GodotObject.IsInstanceValid(player))
+        {
+            if (IsOnTeleporterPad(player.GlobalPosition, aCenter))
+            {
+                player.GlobalPosition += delta;
+                moved = true;
+            }
+            else if (IsOnTeleporterPad(player.GlobalPosition, bCenter))
+            {
+                player.GlobalPosition -= delta;
+                moved = true;
+            }
+        }
+        // Teleport non-boss enemies and NPCs standing on either pad (bidirectional swap).
+        foreach (string group in new[] { "enemy", "npc" })
+            foreach (Node node in GetTree().GetNodesInGroup(group))
+            {
+                if (node is not Node3D body || !GodotObject.IsInstanceValid(body)) continue;
+                if (body is Entity entity && (entity.IsDead || entity.IsQueuedForDeletion())) continue;
+                if (IsOnTeleporterPad(body.GlobalPosition, aCenter))
+                {
+                    body.GlobalPosition += delta;
+                    moved = true;
+                }
+                else if (IsOnTeleporterPad(body.GlobalPosition, bCenter))
+                {
+                    body.GlobalPosition -= delta;
+                    moved = true;
+                }
+            }
+        if (!moved) return;
+        TeleportCount++;
+        SoundManager.Play("Item_6", -3f);
+    }
+
+    private static bool IsOnTeleporterPad(Vector3 position, Vector3 padCenter)
+    {
+        Vector3 d = position - padCenter;
+        return Mathf.Abs(d.X) <= 0.95f && Mathf.Abs(d.Z) <= 0.95f &&
+            d.Y >= -0.75f && d.Y <= 2.0f;
+    }
+
+    /// <summary>Clear every wire and device (vanilla Wiring.ClearAll; used by showcases/tests).</summary>
+    public void ClearAll()
+    {
+        foreach (var (mesh, _) in _wireVisuals)
+            if (GodotObject.IsInstanceValid(mesh)) mesh.QueueFree();
+        _wireVisuals.Clear();
+        _wireVisualMap.Clear();
+        foreach (var set in _wiresByColor) set.Clear();
+        foreach (var dev in _devices.Values)
+            if (dev.Visual != null && GodotObject.IsInstanceValid(dev.Visual))
+                dev.Visual.QueueFree();
+        _devices.Clear();
+        if (MainScene?.Terrain != null && _inactiveBlocks.Count > 0)
+        {
+            using var tool = MainScene.Terrain.GetVoxelTool();
+            if (tool != null)
+                foreach (var (cell, model) in _inactiveBlocks)
+                    tool.SetVoxel(cell, (ulong)model);
+        }
+        _inactiveBlocks.Clear();
+        _lampsToCheck.Clear();
+        _lampsQueued.Clear();
+        TriggeredCount = 0;
+        ActuatorToggleCount = 0;
+        TeleportCount = 0;
+        PumpTransferEvents = 0;
+        PumpTransferredLevels = 0;
+        LastPumpTransferAmount = 0;
+        TrapShotsFired = 0;
+        TimerFires = 0;
+        PressurePlatePulses = 0;
+        LogicPulses = 0;
+        LogicEvaluations = 0;
+        FaultyGateEvaluations = 0;
+    }
+
+    // ── Wiring tools ──────────────────────────────────────────────────
+    public bool UseWireColorTool(Vector3I pos, int colorIndex) => PlaceWireColor(pos, colorIndex);
+
+    public int CutWiresAt(Vector3I pos)
+    {
+        int removed = 0;
+        for (int c = 0; c < 4; c++)
+            if (RemoveWireColor(pos, c)) removed++;
+        return removed;
     }
 }

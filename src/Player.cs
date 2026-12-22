@@ -330,6 +330,22 @@ public partial class Player : CharacterBody3D, IDamageable
         if (type == null) return;
 
         // Special tools / equipment activated directly from hotbar
+        if (selected.ItemId != null && _main?.Wiring != null &&
+            WiringSystem.IsWiringToolItem(selected.ItemId))
+        {
+            var wiringHit = RaycastTerrain(36f + PlacementRangeBonusBlocks);
+            if (wiringHit != null)
+            {
+                Vector3I wiringTarget = selected.ItemId == "ActuationRod"
+                    ? wiringHit.Position : wiringHit.PreviousPosition;
+                bool wiringUsed = TryPlaceWiringItemAt(wiringTarget, selected.ItemId);
+                if (!wiringUsed && selected.ItemId == "WireCutter" && wiringTarget != wiringHit.Position)
+                    wiringUsed = TryPlaceWiringItemAt(wiringHit.Position, selected.ItemId);
+                if (wiringUsed)
+                    _useCooldown = Mathf.Max(_useCooldown, 0.12f);
+            }
+            return;
+        }
         if (selected.ItemId == "WoodFishingPole")
         {
             _main?.Fishing?.CastOrReel(this, _camera3D, _main.FluidSystem);
@@ -1941,6 +1957,9 @@ public partial class Player : CharacterBody3D, IDamageable
             TargetCrate(hit?.Distance / Constants.BlockSize ?? reachBlocks * Constants.BlockSize) is { } support)
             return PlaceSelectedBlockAt(support.VoxelPos + Vector3I.Up * 2);
         if (hit == null) return false;
+        // Actuators attach to the aimed solid block tile (vanilla tile.actuator()).
+        if (Inventory.SelectedItem?.ItemId == "Actuator")
+            return PlaceSelectedBlockAt(hit.Position);
         if (MoonBossTrophyCatalog.TryGet(Inventory.SelectedItem?.ItemId, out var info) && !info.IsRelic)
             return PlaceSelectedDecorationOnWall(hit.Position, hit.PreviousPosition - hit.Position);
         if (BlockSwap && Inventory.SelectedItem?.ItemId is { } id && Blocks.BlockIdFromItem(id) != null)
@@ -1997,6 +2016,61 @@ public partial class Player : CharacterBody3D, IDamageable
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         SoundManager.Play("Menu_Tick", -4f, 0.04f);
         return true;
+    }
+
+    /// <summary>Multicolor Wrench / Grand Design cycles through four wire colors on successful placements.</summary>
+    public int MulticolorWrenchColorIndex { get; private set; }
+
+    public void SetMulticolorWrenchColorForTest(int colorIndex) =>
+        MulticolorWrenchColorIndex = ((colorIndex % 4) + 4) % 4;
+
+    /// <summary>Place/cut wire, place a wiring device, or use an Actuation Rod at the target cell.</summary>
+    private bool TryPlaceWiringItemAt(Vector3I voxelPos, string itemId)
+    {
+        var wiring = _main?.Wiring;
+        if (wiring == null) return false;
+        if (itemId == "Wire")
+        {
+            if (!wiring.PlaceWireColor(voxelPos, WiringSystem.WireRed)) return false;
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            SoundManager.Play("Menu_Tick", -3f);
+            return true;
+        }
+        if (WiringSystem.IsWiringDeviceItem(itemId))
+        {
+            if (!wiring.PlaceDeviceItem(voxelPos, itemId)) return false;
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            SoundManager.Play("Menu_Tick", -3f);
+            return true;
+        }
+        if (itemId == "WireCutter")
+        {
+            int cut = wiring.CutWiresAt(voxelPos);
+            if (cut <= 0) return false;
+            SoundManager.Play("Menu_Tick", -3f);
+            return true;
+        }
+        if (itemId == "ActuationRod")
+        {
+            int toggled = wiring.ActuateNear(voxelPos, 2);
+            if (toggled <= 0) return false;
+            SoundManager.Play("Mech_0", -4f, 0.08f);
+            return true;
+        }
+        int color = WiringSystem.WrenchColorIndex(itemId);
+        if (color < 0 && itemId is "MulticolorWrench" or "WireKite")
+            color = MulticolorWrenchColorIndex & 3;
+        if (color >= 0)
+        {
+            if (Inventory.CountItem("Wire") <= 0) return false;
+            if (!wiring.PlaceWireColor(voxelPos, color)) return false;
+            Inventory.ConsumeItem("Wire", 1);
+            if (itemId is "MulticolorWrench" or "WireKite")
+                MulticolorWrenchColorIndex = (color + 1) & 3;
+            SoundManager.Play("Menu_Tick", -3f);
+            return true;
+        }
+        return false;
     }
 
     /// <summary>Place the currently selected block item at the target voxel coordinate.</summary>
@@ -2167,19 +2241,8 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         }
 
-        // Special case: Wiring & Mechanisms (Wire, Switch, DartTrap, Teleporter)
-        if (selected.ItemId is "Wire" or "Switch" or "DartTrap" or "Teleporter" && _main.Wiring != null)
-        {
-            if (selected.ItemId == "Wire")
-            {
-                if (!_main.Wiring.PlaceWire(voxelPos)) return false;
-            }
-            else
-                _main.Wiring.PlaceDevice(voxelPos, selected.ItemId);
-            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-            SoundManager.Play("Menu_Tick", -3f);
-            return true;
-        }
+        if (_main?.Wiring != null && (selected.ItemId == "Wire" || WiringSystem.IsWiringPlacementItem(selected.ItemId)))
+            return TryPlaceWiringItemAt(voxelPos, selected.ItemId);
 
         // Special case: Background Walls mounted on the air-facing side of solid voxels.
         if (selected.ItemId is "WoodWall" or "StoneWall" && _main.Walls != null)
@@ -5402,7 +5465,7 @@ public partial class Player : CharacterBody3D, IDamageable
                     else SoundManager.Play("Menu_Tick", -3f);
                 });
         foreach (var device in _main.Wiring.Devices)
-            if (device.DeviceType == "Switch" && device.Visual is MeshInstance3D lever)
+            if (device.DeviceType is "Switch" or "Lever" && device.Visual is MeshInstance3D lever)
                 Consider(lever, () => _main.Wiring.TriggerAt(device.VoxelPos));
         if (activate == null && hit != null &&
             _main.Walls.MountedAt(hit.PreviousPosition) is { Kind: "GemLock" } socket &&

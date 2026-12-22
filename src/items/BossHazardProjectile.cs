@@ -22,6 +22,18 @@ public partial class BossHazardProjectile : Node3D
     public long NetId { get; set; }
     /// <summary>True on clients for display-only mirrors spawned by the host snapshot/RPC.</summary>
     public bool IsNetworkProxy { get; set; }
+    /// <summary>Host-side impact metadata replicated with the removal RPC (vanilla projectile hit sync).</summary>
+    public bool HasImpact { get; private set; }
+    public Vector3 ImpactPosition { get; private set; }
+    public bool ImpactHitPlayer { get; private set; }
+
+    public void RecordImpact(Vector3 position, bool hitPlayer)
+    {
+        if (HasImpact) return;
+        HasImpact = true;
+        ImpactPosition = position;
+        ImpactHitPlayer = hitPlayer;
+    }
 
     // Optional authentic sprite presentation (vanilla Projectile_*.png vertical strips).
     public string SpriteName { get; set; } = "";
@@ -107,6 +119,7 @@ public partial class BossHazardProjectile : Node3D
         _age += dt;
         if (_age >= LifeSeconds)
         {
+            RecordImpact(GlobalPosition, false);
             QueueFree();
             return;
         }
@@ -137,6 +150,7 @@ public partial class BossHazardProjectile : Node3D
                 var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(GlobalPosition, next, uint.MaxValue, TargetPlayer != null ? [TargetPlayer.GetRid()] : []));
                 if (hit.Count > 0 && hit["collider"].AsGodotObject() is not Entity)
                 {
+                    RecordImpact(next, false);
                     QueueFree();
                     return;
                 }
@@ -153,6 +167,7 @@ public partial class BossHazardProjectile : Node3D
                 if (Damage > 0)
                     TargetPlayer.TakeDamage(TargetPlayer.BannerDamage(BannerSource, Damage, incoming: true),
                         dir, 3.5f, DamageType.Contact);
+                RecordImpact(GlobalPosition, true);
                 QueueFree();
             }
         }

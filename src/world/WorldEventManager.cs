@@ -234,6 +234,13 @@ public partial class WorldEventManager : Node3D
         ApplyMoonEventNetworkSnapshot(activeMoonEvent, moonEventWave, moonEventKills, moonEventTotalPoints);
     }
 
+    /// <summary>Apply additional host-authoritative weather/event flags from snapshots.</summary>
+    public void ApplyNetworkEventFlags(bool solarEclipse, bool partyActive)
+    {
+        IsSolarEclipse = solarEclipse;
+        IsPartyActive = partyActive;
+    }
+
     /// <summary>
     /// Apply host-authoritative Old One's Army wave metadata from ClientWorldSnapshot and,
     /// when a serialized visual blob is provided, reconcile crystal/portal/sentry proxies.
@@ -265,9 +272,16 @@ public partial class WorldEventManager : Node3D
             OldOnesArmyWaveDelayLeft = 0f;
             OldOnesArmyWaveKills = 0;
             OldOnesArmyRequiredKills = 0;
+            OldOnesArmyTotalKills = 0;
             OldOnesArmyBossSpawned = false;
         }
         ApplyDd2NetworkVisuals(dd2VisualData);
+    }
+
+    /// <summary>Apply host-authoritative Old One's Army total kill count.</summary>
+    public void ApplyOldOnesArmyTotalKills(int oldOnesTotalKills)
+    {
+        OldOnesArmyTotalKills = Mathf.Max(0, oldOnesTotalKills);
     }
 
     /// <summary>

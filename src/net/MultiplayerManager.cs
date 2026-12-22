@@ -130,6 +130,16 @@ public partial class MultiplayerManager : Node
     }
     public int BossProjectileSpawnPacketsSent { get; private set; }
     public int BossProjectileSpawnPacketsReceived { get; private set; }
+    public int BossProjectileHitPacketsSent { get; private set; }
+    public int BossProjectileHitPacketsReceived { get; private set; }
+    public int BossProjectileRemovePacketsSent { get; private set; }
+    public int BossProjectileRemovePacketsReceived { get; private set; }
+    public int BossProjectileImpactVisualCount { get; private set; }
+    public long LastBossProjectileHitNetId { get; private set; }
+    public Vector3 LastBossProjectileHitPosition { get; private set; }
+    public bool LastBossProjectileHitPlayer { get; private set; }
+    public int WorldSnapshotPacketsSent { get; private set; }
+    public int WorldSnapshotPacketsReceived { get; private set; }
     public int PortalPlacementRequestsReceived { get; private set; }
     public int PortalSyncSentCount { get; private set; }
     public int PortalSyncReceivedCount { get; private set; }
@@ -297,6 +307,18 @@ public partial class MultiplayerManager : Node
         _peerAppearances.Clear();
         _localAppearancePayload = string.Empty;
         EntitySnapshotPacketsReceived = 0;
+        BossProjectileSpawnPacketsSent = 0;
+        BossProjectileSpawnPacketsReceived = 0;
+        BossProjectileHitPacketsSent = 0;
+        BossProjectileHitPacketsReceived = 0;
+        BossProjectileRemovePacketsSent = 0;
+        BossProjectileRemovePacketsReceived = 0;
+        BossProjectileImpactVisualCount = 0;
+        LastBossProjectileHitNetId = 0;
+        LastBossProjectileHitPosition = Vector3.Zero;
+        LastBossProjectileHitPlayer = false;
+        WorldSnapshotPacketsSent = 0;
+        WorldSnapshotPacketsReceived = 0;
         PickupDeniedCount = 0;
         PickupGrantedCount = 0;
         PickupReceivedCount = 0;
@@ -457,7 +479,8 @@ public partial class MultiplayerManager : Node
             int hp = entity.Health?.CurrentHealth ?? 0;
             int maxHp = entity.Health?.MaxHealth ?? 1;
             bool isBoss = entity is Boss || entity.IsInGroup("boss");
-            RpcId(peerId, "ClientSyncEntity", id, entity.TypeId, entity.GlobalPosition, entity.Rotation.Y, hp, maxHp, isBoss);
+            var (bossPhase, bossState) = ReadBossSyncState(entity);
+            RpcId(peerId, "ClientSyncEntity", id, entity.TypeId, entity.GlobalPosition, entity.Rotation.Y, hp, maxHp, isBoss, bossPhase, bossState);
         }
         foreach (var (id, drop) in _hostDrops)
         {
@@ -632,7 +655,9 @@ public partial class MultiplayerManager : Node
             events.MoonEventTotalPoints,
             events.OldOnesArmyTier, events.OldOnesArmyWave, events.OldOnesArmyWaveKills,
             events.OldOnesArmyRequiredKills, events.OldOnesArmyBetweenWaves,
-            events.OldOnesArmyWaveDelayLeft, events.OldOnesArmyBossSpawned, dd2Visuals);
+            events.OldOnesArmyWaveDelayLeft, events.OldOnesArmyBossSpawned, dd2Visuals,
+            events.IsSolarEclipse, events.IsPartyActive, events.OldOnesArmyTotalKills);
+        WorldSnapshotPacketsSent++;
     }
 
     private void BroadcastWorldSnapshot()
@@ -649,7 +674,9 @@ public partial class MultiplayerManager : Node
             events.MoonEventTotalPoints,
             events.OldOnesArmyTier, events.OldOnesArmyWave, events.OldOnesArmyWaveKills,
             events.OldOnesArmyRequiredKills, events.OldOnesArmyBetweenWaves,
-            events.OldOnesArmyWaveDelayLeft, events.OldOnesArmyBossSpawned, dd2Visuals);
+            events.OldOnesArmyWaveDelayLeft, events.OldOnesArmyBossSpawned, dd2Visuals,
+            events.IsSolarEclipse, events.IsPartyActive, events.OldOnesArmyTotalKills);
+        WorldSnapshotPacketsSent++;
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]
@@ -657,7 +684,8 @@ public partial class MultiplayerManager : Node
         bool slimeRain, int slimeRainKills, string activeInvasion, int invasionProgress,
         string activeMoonEvent, int moonEventWave, int moonEventKills, int moonEventTotalPoints,
         int oldOnesTier, int oldOnesWave, int oldOnesWaveKills, int oldOnesRequiredKills,
-        bool oldOnesBetweenWaves, float oldOnesDelayLeft, bool oldOnesBossSpawned, byte[] dd2VisualData)
+        bool oldOnesBetweenWaves, float oldOnesDelayLeft, bool oldOnesBossSpawned, byte[] dd2VisualData,
+        bool solarEclipse, bool partyActive, int oldOnesTotalKills)
     {
         if (IsHosting) return;
         var events = MainScene?.WorldEvents;
@@ -665,10 +693,13 @@ public partial class MultiplayerManager : Node
         events.ApplyNetworkSnapshot(minutes, timeFrozen, raining, bloodMoon,
             slimeRain, slimeRainKills, activeInvasion ?? string.Empty, invasionProgress,
             activeMoonEvent ?? string.Empty, moonEventWave, moonEventKills, moonEventTotalPoints);
+        events.ApplyNetworkEventFlags(solarEclipse, partyActive);
         events.ApplyOldOnesArmyNetworkState(
             string.Equals(activeInvasion, "OldOnesArmy", StringComparison.Ordinal) ? 1 : 0,
             oldOnesTier, oldOnesWave, oldOnesWaveKills, oldOnesRequiredKills,
             oldOnesBetweenWaves, oldOnesDelayLeft, oldOnesBossSpawned, dd2VisualData);
+        events.ApplyOldOnesArmyTotalKills(oldOnesTotalKills);
+        WorldSnapshotPacketsReceived++;
     }
 
     /// <summary>
@@ -879,7 +910,54 @@ public partial class MultiplayerManager : Node
         long id = projectile.NetId;
         if (!_hostBossProjectiles.Remove(id)) return;
         if (ConnectedPeers.Count > 1)
+        {
+            Vector3 impactPos = projectile.HasImpact ? projectile.ImpactPosition : projectile.GlobalPosition;
+            Rpc("ClientBossProjectileHit", id, impactPos, projectile.ImpactHitPlayer);
+            BossProjectileHitPacketsSent++;
             Rpc("ClientRemoveBossProjectile", id);
+            BossProjectileRemovePacketsSent++;
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientBossProjectileHit(long netId, Vector3 position, bool hitPlayer)
+    {
+        if (IsHosting || netId <= 0) return;
+        BossProjectileHitPacketsReceived++;
+        LastBossProjectileHitNetId = netId;
+        LastBossProjectileHitPosition = position;
+        LastBossProjectileHitPlayer = hitPlayer;
+        SpawnProxyImpactVisual(netId, position);
+    }
+
+    private void SpawnProxyImpactVisual(long netId, Vector3 position)
+    {
+        var node = MainScene ?? (Node?)this;
+        if (node == null || !GodotObject.IsInstanceValid(node)) return;
+        Color color = new(1f, 0.55f, 0.25f);
+        if (_bossProjectileProxies.TryGetValue(netId, out var source) && GodotObject.IsInstanceValid(source))
+            color = source.BoltColor;
+        var flash = new MeshInstance3D
+        {
+            Name = $"NetProjectileImpact_{netId}",
+            Mesh = new SphereMesh { Radius = 0.28f, Height = 0.56f },
+            MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoColor = color,
+                EmissionEnabled = true,
+                Emission = color,
+                EmissionEnergyMultiplier = 3.2f,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        var timer = new Timer { WaitTime = 0.18f, OneShot = true, Autostart = true };
+        flash.AddChild(timer);
+        timer.Timeout += flash.QueueFree;
+        node.AddChild(flash);
+        flash.GlobalPosition = position;
+        BossProjectileImpactVisualCount++;
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -962,6 +1040,7 @@ public partial class MultiplayerManager : Node
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     public void ClientRemoveBossProjectile(long netId)
     {
+        BossProjectileRemovePacketsReceived++;
         if (_bossProjectileProxies.Remove(netId, out var proxy) && GodotObject.IsInstanceValid(proxy))
             proxy.QueueFree();
     }
@@ -1698,6 +1777,62 @@ public partial class MultiplayerManager : Node
         entity.TakeDamage(Mathf.Max(1, amount), Vector3.Zero, 2f, (DamageType)Mathf.Clamp(damageType, 0, 6));
     }
 
+    private readonly record struct BossSyncState(int Phase, int State);
+
+    /// <summary>Compact boss AI phase + type-specific sub-state for network replication.</summary>
+    private static BossSyncState ReadBossSyncState(Entity entity)
+    {
+        if (entity is not Boss boss) return default;
+        int phase = boss.Phases != null && boss.Phases.Length > 0 ? boss.CurrentPhaseIndex : 0;
+        int primary = 0, secondary = 0;
+        bool phase2 = false, enraged = false;
+        switch (boss.TypeId)
+        {
+            case "EyeOfCthulhu":
+                primary = boss.EyeState; secondary = boss.EyeSubState; phase2 = boss.EyePhase2; break;
+            case "BrainOfCthulhu":
+                primary = boss.BrainAiState; phase2 = boss.BrainPhase2; break;
+            case "KingSlime":
+                primary = boss.KingSlimeState; break;
+            case "QueenBee":
+                primary = boss.QueenBeeState; enraged = boss.QueenBeeEnraged; break;
+            case "Skeletron":
+                primary = boss.SkeletronState; break;
+            case "DungeonGuardian":
+                primary = boss.DungeonGuardianState; break;
+            case "Retinazer":
+                primary = boss.RetinazerAiState; secondary = boss.RetinazerSubState; phase2 = boss.RetinazerPhase2Active; break;
+            case "Spazmatism":
+                primary = boss.SpazmatismAiState; secondary = boss.SpazmatismSubState; phase2 = boss.SpazmatismPhase2Active; break;
+            case "SkeletronPrime":
+                primary = boss.SkeletronPrimeHeadState; enraged = boss.SkeletronPrimeDayEnraged; break;
+            case "Plantera":
+                primary = boss.PlanteraEnraged ? 1 : 0; phase2 = boss.PlanteraPhase2Started; break;
+            case "Golem":
+                primary = boss.GolemState; break;
+            case "DukeFishron":
+                primary = boss.DukeFishronState; phase2 = boss.DukeFishronFinalPhase; break;
+            case "LunaticCultist":
+                primary = boss.CultistAiState; enraged = boss.CultistRitualActive; break;
+            case "EmpressOfLight":
+                primary = boss.EmpressState; phase2 = boss.EmpressPhase2; enraged = boss.EmpressEnraged; break;
+            case "QueenSlime":
+                primary = boss.QueenSlimeState; secondary = boss.QueenSlimeSubState; phase2 = boss.QueenSlimePhase2; break;
+            case "Deerclops":
+                primary = boss.DeerclopsState; break;
+            case "Betsy":
+                primary = boss.BetsyState; break;
+            case "MoonLord":
+                phase2 = boss.CurrentPhaseIndex > 0; break;
+        }
+        if (phase2 && phase < 1) phase = 1;
+        if (boss.CurrentPhaseIndex > phase) phase = boss.CurrentPhaseIndex;
+        int state = (primary & 0xFF) | ((secondary & 0xFF) << 8);
+        if (phase2) state |= 1 << 16;
+        if (enraged) state |= 1 << 17;
+        return new BossSyncState(phase, state);
+    }
+
     private void BroadcastEntityState(long netId, Entity entity)
     {
         if (!IsHosting || !GodotObject.IsInstanceValid(entity)) return;
@@ -1705,7 +1840,8 @@ public partial class MultiplayerManager : Node
         int hp = entity.Health?.CurrentHealth ?? 0;
         int maxHp = entity.Health?.MaxHealth ?? 1;
         bool isBoss = entity is Boss || entity.IsInGroup("boss");
-        Rpc("ClientSyncEntity", netId, entity.TypeId, entity.GlobalPosition, entity.Rotation.Y, hp, maxHp, isBoss);
+        var (bossPhase, bossState) = ReadBossSyncState(entity);
+        Rpc("ClientSyncEntity", netId, entity.TypeId, entity.GlobalPosition, entity.Rotation.Y, hp, maxHp, isBoss, bossPhase, bossState);
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -1728,11 +1864,12 @@ public partial class MultiplayerManager : Node
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    public void ClientSyncEntity(long netId, string typeId, Vector3 pos, float yaw, int health, int maxHealth, bool isBoss)
+    public void ClientSyncEntity(long netId, string typeId, Vector3 pos, float yaw, int health, int maxHealth, bool isBoss,
+        int bossPhase, int bossState)
     {
         if (IsHosting) return;
         var proxy = EnsureProxy(netId, typeId, isBoss);
-        proxy.ApplyNetworkState(pos, yaw, health, maxHealth);
+        proxy.ApplyNetworkState(pos, yaw, health, maxHealth, bossPhase, bossState);
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -1784,8 +1921,10 @@ public partial class MultiplayerManager : Node
                 float yaw = br.ReadSingle();
                 int hp = br.ReadInt32();
                 int maxHp = br.ReadInt32();
+                int bossPhase = br.ReadInt32();
+                int bossState = br.ReadInt32();
                 if (_proxies.TryGetValue(netId, out var proxy) && GodotObject.IsInstanceValid(proxy))
-                    proxy.ApplyNetworkState(pos, yaw, hp, maxHp);
+                    proxy.ApplyNetworkState(pos, yaw, hp, maxHp, bossPhase, bossState);
             }
             int dropCount = br.ReadInt32();
             for (int i = 0; i < dropCount; i++)
@@ -1898,7 +2037,11 @@ public partial class MultiplayerManager : Node
             foreach (long id in removedProjectiles)
             {
                 _hostBossProjectiles.Remove(id);
-                if (ConnectedPeers.Count > 1) Rpc("ClientRemoveBossProjectile", id);
+                if (ConnectedPeers.Count > 1)
+                {
+                    Rpc("ClientRemoveBossProjectile", id);
+                    BossProjectileRemovePacketsSent++;
+                }
             }
         }
         List<long>? removedSentries = null;
@@ -1945,6 +2088,9 @@ public partial class MultiplayerManager : Node
             bw.Write(entity.Rotation.Y);
             bw.Write(entity.Health?.CurrentHealth ?? 0);
             bw.Write(entity.Health?.MaxHealth ?? 1);
+            var (bossPhase, bossState) = ReadBossSyncState(entity);
+            bw.Write(bossPhase);
+            bw.Write(bossState);
         }
 
         var liveDrops = new List<(long Id, DroppedItem Drop)>();
@@ -1982,6 +2128,21 @@ public partial class MultiplayerManager : Node
 
     public Vector3 GetProxyPosition(long netId) =>
         _proxies.TryGetValue(netId, out var proxy) && GodotObject.IsInstanceValid(proxy) ? proxy.GlobalPosition : Vector3.Zero;
+
+    public int GetProxyBossPhase(long netId) =>
+        _proxies.TryGetValue(netId, out var proxy) && GodotObject.IsInstanceValid(proxy) ? proxy.BossPhaseIndex : 0;
+
+    public int GetProxyBossState(long netId) =>
+        _proxies.TryGetValue(netId, out var proxy) && GodotObject.IsInstanceValid(proxy) ? proxy.BossStateCode : 0;
+
+    public int GetProxyBossPhaseChangeEvents(long netId) =>
+        _proxies.TryGetValue(netId, out var proxy) && GodotObject.IsInstanceValid(proxy) ? proxy.BossPhaseChangeEvents : 0;
+
+    public string GetProxyBossPhaseLabel(long netId) =>
+        _proxies.TryGetValue(netId, out var proxy) && GodotObject.IsInstanceValid(proxy) ? proxy.BossPhaseLabel : string.Empty;
+
+    public bool GetProxyBossPhaseVisualActive(long netId) =>
+        _proxies.TryGetValue(netId, out var proxy) && GodotObject.IsInstanceValid(proxy) && proxy.BossPhaseVisualActive;
 
     public long FirstDropNetId()
     {

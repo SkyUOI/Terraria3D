@@ -22,6 +22,18 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
     private float _targetYaw;
     private float _clock;
     private bool _initialized;
+    private Hd2dSprite? _proxySprite;
+    private StandardMaterial3D? _phaseOverlayMaterial;
+
+    /// <summary>Host-authoritative boss phase index (Boss.CurrentPhaseIndex).</summary>
+    public int BossPhaseIndex { get; private set; }
+    /// <summary>Packed type-specific AI/attack sub-state from MultiplayerManager boss sync.</summary>
+    public int BossStateCode { get; private set; }
+    public int BossPhaseChangeEvents { get; private set; }
+    public bool BossPhaseVisualActive { get; private set; }
+    public bool BossPhase2Flag => (BossStateCode & (1 << 16)) != 0;
+    public bool BossEnragedFlag => (BossStateCode & (1 << 17)) != 0;
+    public string BossPhaseLabel => BossPhaseIndex + (BossEnragedFlag ? ":enraged" : BossPhase2Flag ? ":phase2" : string.Empty);
 
     public override void _Ready()
     {
@@ -58,6 +70,7 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
             AlwaysAnimate = IsBoss || TypeId.StartsWith("MoonLord", System.StringComparison.Ordinal),
         };
         AddChild(hd);
+        _proxySprite = hd;
         if (TypeId == "MartianEnemy_384" &&
             hd.GetNodeOrNull<MeshInstance3D>("Hd2dQuad") is { MaterialOverride: StandardMaterial3D bubbleMat })
         {
@@ -68,6 +81,7 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
             bubbleMat.NormalEnabled = false;
             bubbleMat.RenderPriority = 2;
         }
+        UpdateBossPhaseVisual();
     }
 
     private static (int Columns, int Rows) ResolveGrid(string typeId) => typeId switch
@@ -230,18 +244,61 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
         };
     }
 
-    public void ApplyNetworkState(Vector3 position, float yaw, int health, int maxHealth, bool snap = false)
+    public void ApplyNetworkState(Vector3 position, float yaw, int health, int maxHealth, bool snap = false) =>
+        ApplyNetworkState(position, yaw, health, maxHealth, BossPhaseIndex, BossStateCode, snap);
+
+    public void ApplyNetworkState(Vector3 position, float yaw, int health, int maxHealth,
+        int bossPhase, int bossState, bool snap = false)
     {
         _targetPosition = position;
         _targetYaw = yaw;
         Health = Mathf.Max(0, health);
         MaxHealth = Mathf.Max(1, maxHealth);
+        ApplyBossSyncState(bossPhase, bossState);
         if (snap || !_initialized)
         {
             _initialized = true;
             GlobalPosition = position;
             Rotation = new Vector3(0, yaw, 0);
         }
+    }
+
+    private void ApplyBossSyncState(int phase, int state)
+    {
+        phase = Mathf.Max(0, phase);
+        bool changed = phase != BossPhaseIndex || state != BossStateCode;
+        if (!changed) return;
+        bool phaseEvent = phase != BossPhaseIndex ||
+            ((state ^ BossStateCode) & ((1 << 16) | (1 << 17))) != 0;
+        BossPhaseIndex = phase;
+        BossStateCode = state;
+        if (!phaseEvent) return;
+        BossPhaseChangeEvents++;
+        UpdateBossPhaseVisual();
+    }
+
+    private void UpdateBossPhaseVisual()
+    {
+        var quad = _proxySprite?.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
+        bool active = BossPhaseIndex > 0 || BossPhase2Flag || BossEnragedFlag;
+        BossPhaseVisualActive = active;
+        if (quad == null) return;
+        if (!active)
+        {
+            quad.MaterialOverlay = null;
+            return;
+        }
+        _phaseOverlayMaterial ??= new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Mix,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        };
+        _phaseOverlayMaterial.AlbedoColor = BossEnragedFlag
+            ? new Color(1f, 0.28f, 0.18f, 0.24f)
+            : new Color(1f, 0.72f, 0.32f, 0.2f);
+        quad.MaterialOverlay = _phaseOverlayMaterial;
     }
 
     public void TakeDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type)

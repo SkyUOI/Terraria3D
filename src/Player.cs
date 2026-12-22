@@ -2643,6 +2643,9 @@ public partial class Player : CharacterBody3D, IDamageable
         return false;
     }
 
+    /// <summary>True when the item is routed through the generic placed-furniture model path.</summary>
+    public bool HasPlacedFurnitureModel(string itemId) => PlacedHouseItem.HasModel(itemId);
+
     public int CountInventoryItem(string itemId) => Inventory.CountItem(itemId);
 
     public bool CraftItem(string resultItemId) =>

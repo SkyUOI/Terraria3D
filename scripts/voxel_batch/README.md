@@ -240,7 +240,7 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 
 执行 `python scripts/voxel_batch/furniture_sets.py` 后查看 `.godot/furniture-sets-study/{tables,beds,baths,fixtures}/review.html` 和 checks.csv。107 款桌椅、104 款床和沙发、103 款浴缸和书架、109 款工作台、钟、水槽及马桶共 423 款。按 TileDrawing 逐图集换页，玻璃高光和悬空镶件在背面用窄连接，三张非完整像素网格的图取 2×2 中的主色。运行 `python scripts/voxel_batch/pack_drops.py sets` 打包，所有批次运行 `.venv/bin/python -m tools.tracker.cli sync` 同步。
 
-放置沿 X 轴横向展开，地面锚点沿用存档坐标，偶数宽向右多占一格。桌、工作台、书架和钢琴有可站立的顶面。现有存档里的家具位置不动，更新前不检查邻格的存档可能有重叠。模型厚度、背面、朝向为三维推演。此批不含睡眠、坐下或多人放置同步。
+放置沿 X 轴横向展开，地面锚点沿用存档坐标，偶数宽向右多占一格。桌、工作台、书架和钢琴有可站立的顶面。现有存档里的家具位置不动，更新前不检查邻格的存档可能有重叠。模型厚度、背面、朝向为三维推演。此批不含睡眠、坐下或多人放置同步。模型资源目录中对应既有方块或电路定义的条目（`Blocks.BlockIdFromItem` 已映射的平台与 `DontStarveShaderItem`、`Blocks.BlockIdFromItem` 的 `GoldenPlatform`，以及 `WiringSystem.IsWiringDeviceItem` 的机关装置）保留原版放置、锤击和电路交互路径，不注册进通用 `PlacedHouseItem` 模型表；对应 `.res` 仍保留为离线原版资源索引供核对。
 
 ## 第三十批灯具系列
 

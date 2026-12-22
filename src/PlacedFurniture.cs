@@ -882,7 +882,12 @@ public partial class PlacedHouseItem : Node3D
         {
             if (!file.EndsWith(".res", StringComparison.Ordinal)) continue;
             string id = file[..^4];
-            Models.Add(id);
+            // Preserve existing voxel-block and wiring-device definitions: their .res
+            // assets remain in the offline model catalog, but generic placed-furniture
+            // placement must not hijack those gameplay routes.
+            bool existingDefinition = Blocks.BlockIdFromItem(id) != null ||
+                world.WiringSystem.IsWiringDeviceItem(id) || id == "Wire";
+            if (!existingDefinition) Models.Add(id);
             // Doors and storage items have explicit definitions, some registered later in TerrariaMod.Load.
             if (IsPanel(id) || (PlacedChest.IsDresserItem(id)
                 ? MeshFor(id)!.HasMeta("explicit_item")

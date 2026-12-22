@@ -307,3 +307,9 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 ## 第五十批收官：圣诞树、特殊大炮与剩余静态可放置物（12 款）
 
 运行 `python scripts/voxel_batch/final_placeables.py` 生成圣诞树（4×8 全圆锥立体树）、水平圆柱炮身兔兔炮/彩纸炮/传送枪站、活板门、高门、珊瑚、水晶碎块、蚁狮卵、加农炮弹及两款臭虫阻挡器共 12 款最后剩余的静态可放置物，输出到 `.godot/final-placeables-study/`。运行 `python scripts/voxel_batch/final_placeables.py install` 安装到 `src/furniture/placed/`，接入全部 12 款落地占地与存档，至此全库 2,655 款静态精雕放置物与 3,792 款 3D 掉落物（覆盖全部 6,193/6,193 有贴图原版物品）建模收官。
+
+## Boss 3D 模型（第一、二批）
+
+运行 `python scripts/voxel_batch/bosses_batch1.py` 与 `python scripts/voxel_batch/bosses_batch2.py` 由原版 NPC 帧雕刻 24 款 Boss、阶段与蠕虫节段体素模型，预览分别输出在 `.godot/bosses-batch1/` 与 `.godot/bosses-batch2/`。运行 `specified_godot/bin/godot.linuxbsd.editor.x86_64.mono --headless --script scripts/voxel_batch/pack_bosses.gd -- .godot/bosses-batch2` 将第二批次 GLB 打包为 `src/entities/bosses/models/*.scn`。
+
+`BossModel3D` 为程序化 Boss 挂载 3D 模型，保留原 2D 精灵节点供缩放与显隐动画钩子同步，同时压制其公告板网格；Plantera 按阶段切换到 `_P2` 模型。毁灭者的 80 节身体与尾节沿轨迹切线逐节朝向，头颅模型随头部速度转向；魔像独立头部件挂接 `GolemHead.scn`。使用 `T3_CAPTURE_SIZE=1536x900 bash scripts/capture-game.sh bosses3d tests/bosses_3d_showcase.gd 1536x900` 及另外两种分辨率复核全部 8 个新增 Boss 的正面、侧面与阶段表现。旧场景 Boss（克苏鲁之眼、史莱姆王、骷髅王、血肉墙、月亮领主）继续使用 `resources/model/` 中的既有 GLB。

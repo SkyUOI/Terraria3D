@@ -1529,6 +1529,8 @@ public partial class Boss
         float spacing = 44f * scale * MidPixelMeters;
         int ti = 1;
         Vector3 cursor = _destroyerTrail[0];
+        Vector3 previous = GlobalPosition;
+        var camera = GetViewport()?.GetCamera3D();
         foreach (var visual in _destroyerVisuals)
         {
             if (visual == null || !GodotObject.IsInstanceValid(visual)) continue;
@@ -1547,7 +1549,22 @@ public partial class Boss
                 cursor = next;
                 ti++;
             }
-            visual.GlobalPosition = cursor;
+            if (visual.GetNodeOrNull<Node3D>("Model3D") is { } segmentModel)
+            {
+                Vector3 forward = previous - cursor;
+                if (forward.LengthSquared() < 0.0001f) forward = GlobalPosition - cursor;
+                Vector3 face = camera != null && GodotObject.IsInstanceValid(camera)
+                    ? camera.GlobalPosition - cursor
+                    : MidPlayerCenter - cursor;
+                visual.GlobalTransform = new Transform3D(
+                    BossModel3D.WormBasis(forward, face, Vector3.Up), cursor);
+                segmentModel.Position = Vector3.Zero;
+            }
+            else
+            {
+                visual.GlobalPosition = cursor;
+            }
+            previous = cursor;
         }
     }
 }

@@ -269,8 +269,12 @@ public partial class SpawnManager : Node3D
             for (int i = 0; i < 81; i++)
             {
                 bool tail = i == 80;
-                var segment = CreateBossSprite(tail ? "NPC_136" : "NPC_135", tail ? 1 : 2, segmentPixel, animate: !tail);
-                segment.Name = $"DestroyerSegment_{i}";
+                var segment = new Node3D { Name = $"DestroyerSegment_{i}" };
+                var segmentSprite = CreateBossSprite(tail ? "NPC_136" : "NPC_135", tail ? 1 : 2, segmentPixel, animate: !tail);
+                segmentSprite.Name = "Hd2dSprite";
+                segment.AddChild(segmentSprite);
+                if (BossModel3D.AttachPartModel(segment, tail ? "TheDestroyerTail" : "TheDestroyerBody", 0.68f) != null)
+                    segmentSprite.Visible = false;
                 var hitbox = new DestroyerSegmentHitbox
                 {
                     Name = $"DestroyerHit_{i}",
@@ -549,6 +553,8 @@ public partial class SpawnManager : Node3D
             freeHead ? "NPC_249" : "NPC_246", freeHead ? 2 : 6, 0.026f, position,
             hp, def, contact, 10f, freeHead ? 1.15f : 1.2f);
         head.GolemPartKind = kind;
+        if (BossModel3D.AttachPartModel(head, "GolemHead", freeHead ? 0.72f : 0.8f) != null)
+            head.GetNodeOrNull<Hd2dSprite>("Hd2dSprite")?.Visible = false;
         if (freeHead) head.DamageImmune = true;
         return head;
     }

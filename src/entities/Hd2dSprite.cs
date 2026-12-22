@@ -32,6 +32,19 @@ public partial class Hd2dSprite : Node3D
     [Export] public float BottomOffsetY { get; set; } = -1.0f;
     [Export] public bool AlwaysAnimate { get; set; }
 
+    private bool _suppressMesh;
+    /// <summary>Keep the sprite node logically visible for animation hooks while hiding its quad
+    /// (used when a 3D boss model replaces the 2D billboard but code still scales/toggles it).</summary>
+    public bool SuppressMesh
+    {
+        get => _suppressMesh;
+        set
+        {
+            _suppressMesh = value;
+            if (_meshInstance != null) _meshInstance.Visible = !value;
+        }
+    }
+
     private MeshInstance3D? _meshInstance;
     private StandardMaterial3D? _material;
     private FramePair[] _frames = [];
@@ -64,6 +77,7 @@ public partial class Hd2dSprite : Node3D
         }
 
         _meshInstance.Mesh = new QuadMesh { Size = new Vector2(worldW, worldH) };
+        _meshInstance.Visible = !SuppressMesh;
         _meshInstance.Position = new Vector3(0f, BottomOffsetY + worldH * 0.5f, 0f);
 
         _material = CreateHd2dMaterial(first.Albedo, first.Normal);

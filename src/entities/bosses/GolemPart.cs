@@ -69,6 +69,16 @@ public partial class GolemPart : BossPart
         if (OwnerBoss == null) return;
         var player = OwnerBoss.Player ?? Player;
         if (player == null || !GodotObject.IsInstanceValid(player)) return;
+        if (GetNodeOrNull<Node3D>("Model3D") is { } headModel)
+        {
+            Vector3 toPlayer = player.GlobalPosition + Vector3.Up * 0.75f - GlobalPosition;
+            if (toPlayer.LengthSquared() > 0.0001f)
+            {
+                float yaw = Mathf.Atan2(toPlayer.X, toPlayer.Z);
+                headModel.Rotation = new Vector3(0f,
+                    Mathf.LerpAngle(headModel.Rotation.Y, yaw, Mathf.Min(1f, dt * 8f)), 0f);
+            }
+        }
         float td = Mathf.Min(dt * 60f, 4f);
         if (IsFist)
         {

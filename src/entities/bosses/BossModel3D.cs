@@ -5,7 +5,8 @@ namespace Terraria3D.entities.bosses;
 /// <summary>
 /// Attaches packed 3D voxel models from <c>res://src/entities/bosses/models/{TypeId}.scn</c>
 /// (with optional <c>{TypeId}_P2.scn</c> Phase 2 swap) to programmatic Boss nodes while keeping
-/// the legacy <see cref="Hd2dSprite"/> in the scene tree (hidden) for compatibility.
+/// the legacy <see cref="Hd2dSprite"/> node in the scene tree for presentation hooks with its
+/// billboard quad suppressed.
 /// </summary>
 public partial class BossModel3D : Node3D
 {
@@ -15,6 +16,7 @@ public partial class BossModel3D : Node3D
     private Node3D? _phase1;
     private Node3D? _phase2;
     private bool _showingPhase2;
+    private bool _hasBasis;
     private float _elapsed;
 
     public static BossModel3D? TryAttach(Boss boss, Node3D modelParent, Hd2dSprite? sprite, string typeId)
@@ -49,9 +51,57 @@ public partial class BossModel3D : Node3D
 
         modelParent.AddChild(holder);
         if (sprite != null)
-            sprite.Visible = false;
+            sprite.SuppressMesh = true;
 
         return holder;
+    }
+
+    /// <summary>Attach a fixed 3D model (boss parts / worm segments) under an arbitrary node.</summary>
+    public static Node3D? AttachPartModel(Node3D parent, string modelName, float scale = 1f)
+    {
+        string path = $"{ModelDir}/{modelName}.scn";
+        if (!ResourceLoader.Exists(path)) return null;
+        var scene = GD.Load<PackedScene>(path);
+        if (scene == null) return null;
+        var node = scene.Instantiate<Node3D>();
+        node.Name = "Model3D";
+        node.Scale = Vector3.One * scale;
+        parent.AddChild(node);
+        return node;
+    }
+
+    /// <summary>
+    /// Orient a sculpted vertical (+Y forward) worm segment along a travel direction while
+    /// keeping its relief (+Z) turned as close to the viewer as the travel axis allows.
+    /// </summary>
+    public static Basis WormBasis(Vector3 forward, Vector3 faceToward, Vector3 fallbackUp)
+    {
+        if (forward.LengthSquared() < 0.0001f) forward = Vector3.Forward;
+        Vector3 y = forward.Normalized();
+        Vector3 z = faceToward - y * faceToward.Dot(y);
+        if (z.LengthSquared() < 0.0001f)
+        {
+            z = fallbackUp - y * fallbackUp.Dot(y);
+            if (z.LengthSquared() < 0.0001f)
+            {
+                z = Vector3.Right - y * Vector3.Right.Dot(y);
+                if (z.LengthSquared() < 0.0001f) z = Vector3.Back;
+            }
+        }
+        z = z.Normalized();
+        Vector3 x = y.Cross(z).Normalized();
+        return new Basis(x, y, z);
+    }
+
+    private Vector3 FaceDirection(Vector3 worldPos, Vector3 fallback)
+    {
+        var camera = GetViewport()?.GetCamera3D();
+        if (camera != null && GodotObject.IsInstanceValid(camera))
+        {
+            Vector3 toCamera = camera.GlobalPosition - worldPos;
+            if (toCamera.LengthSquared() > 0.0001f) return toCamera;
+        }
+        return fallback;
     }
 
     public override void _Process(double delta)
@@ -61,6 +111,15 @@ public partial class BossModel3D : Node3D
 
         float dt = (float)delta;
         _elapsed += dt;
+        // Boss presentation code still animates MainSprite.Visible/Scale (Empress shimmer,
+        // Queen Slime hop shrink, Deerclops despawn). Mirror it onto the 3D holder while the
+        // sprite's own billboard quad stays suppressed.
+        var presentation = _boss.MainSprite;
+        if (presentation != null)
+        {
+            Visible = presentation.Visible;
+            Scale = presentation.Scale;
+        }
 
         // Swap Phase 1 -> Phase 2 mesh when the boss enters Phase 2+.
         if (_phase2 != null)
@@ -89,6 +148,20 @@ public partial class BossModel3D : Node3D
         else if (_boss.Velocity.LengthSquared() > 0.04f)
         {
             targetDir = _boss.Velocity;
+        }
+
+        if (_boss.TypeId == "TheDestroyer")
+        {
+            // The head is sculpted upright (+Y forward) like its worm segments; lay it along
+            // the head velocity and keep its face turned toward the camera as far as possible.
+            Vector3 px = _boss.DestroyerHeadVelocityPx;
+            Vector3 forward = px.LengthSquared() > 0.01f ? px : targetDir;
+            Basis desired = WormBasis(forward, FaceDirection(_boss.GlobalPosition, targetDir), Vector3.Up);
+            Basis = _hasBasis ? Basis.Slerp(desired, Mathf.Min(1f, dt * 8f)) : desired;
+            _hasBasis = true;
+            if (presentation != null) Scale = presentation.Scale;
+            Position = new Vector3(0f, Mathf.Sin(_elapsed * 2.4f) * 0.08f, 0f);
+            return;
         }
 
         if (targetDir.LengthSquared() > 0.01f)

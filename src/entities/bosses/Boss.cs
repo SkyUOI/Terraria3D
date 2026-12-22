@@ -4081,7 +4081,8 @@ public partial class Boss : Entity
             }
         }
 
-        var gemTexture = LocalAssets.Image("Extra_186");
+        // The 3D Queen Slime model already carries the painted gem; avoid a floating 2D overlay.
+        var gemTexture = GetNodeOrNull<Node3D>("Model/Model3D") == null ? LocalAssets.Image("Extra_186") : null;
         if (gemTexture != null)
         {
             var gemMaterial = new StandardMaterial3D

@@ -6,6 +6,7 @@ using Godot;
 using Terraria3D.entities;
 using Terraria3D.entities.bosses;
 using Terraria3D.items;
+using Terraria3D.world;
 
 namespace Terraria3D.net;
 
@@ -226,6 +227,20 @@ public partial class MultiplayerManager : Node
     public int DoorRemoveRejectionsReceived { get; private set; }
     public int DoorSnapshotPacketsSent { get; private set; }
     public int DoorSnapshotPacketsReceived { get; private set; }
+    public int WallPlaceRequestsSent { get; private set; }
+    public int WallPlaceRequestsReceived { get; private set; }
+    public int WallPlaceRejectionsSent { get; private set; }
+    public int WallPlaceRejectionsReceived { get; private set; }
+    public int WallSpawnPacketsSent { get; private set; }
+    public int WallSpawnPacketsReceived { get; private set; }
+    public int WallRemoveRequestsSent { get; private set; }
+    public int WallRemoveRequestsReceived { get; private set; }
+    public int WallRemovePacketsSent { get; private set; }
+    public int WallRemovePacketsReceived { get; private set; }
+    public int WallRemoveRejectionsSent { get; private set; }
+    public int WallRemoveRejectionsReceived { get; private set; }
+    public int WallSnapshotPacketsSent { get; private set; }
+    public int WallSnapshotPacketsReceived { get; private set; }
     public int CrateOpenRequestsSent { get; private set; }
     public int CrateOpenRequestsReceived { get; private set; }
     public int CrateLootRollsOnHost { get; private set; }
@@ -431,6 +446,20 @@ public partial class MultiplayerManager : Node
         DoorRemoveRejectionsReceived = 0;
         DoorSnapshotPacketsSent = 0;
         DoorSnapshotPacketsReceived = 0;
+        WallPlaceRequestsSent = 0;
+        WallPlaceRequestsReceived = 0;
+        WallPlaceRejectionsSent = 0;
+        WallPlaceRejectionsReceived = 0;
+        WallSpawnPacketsSent = 0;
+        WallSpawnPacketsReceived = 0;
+        WallRemoveRequestsSent = 0;
+        WallRemoveRequestsReceived = 0;
+        WallRemovePacketsSent = 0;
+        WallRemovePacketsReceived = 0;
+        WallRemoveRejectionsSent = 0;
+        WallRemoveRejectionsReceived = 0;
+        WallSnapshotPacketsSent = 0;
+        WallSnapshotPacketsReceived = 0;
         _worldSyncTimer = 0f;
         _appearanceSyncTimer = 0f;
         _joinAddress = string.Empty;
@@ -567,6 +596,7 @@ public partial class MultiplayerManager : Node
         SendWorldSnapshotToPeer(peerId);
         SendChestSnapshotToPeer(peerId);
         SendDoorSnapshotToPeer(peerId);
+        SendWallSnapshotToPeer(peerId);
 
         foreach (var (id, entity) in _hostEntities)
         {
@@ -2348,6 +2378,217 @@ public partial class MultiplayerManager : Node
         DoorRemoveRejectionsReceived++;
     }
 
+    // ── Host-authoritative background wall placement / removal sync ───
+
+    private sealed class WallNetState
+    {
+        public string WallId { get; set; } = string.Empty;
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public int Nx { get; set; }
+        public int Ny { get; set; }
+        public int Nz { get; set; }
+        public int Variant { get; set; }
+    }
+
+    private sealed class WallSnapshotPayload
+    {
+        public List<WallNetState> Walls { get; set; } = new();
+    }
+
+    private static WallNetState CaptureWallState(Vector3I solid, Vector3I normal, string wallId, int variant) => new()
+    {
+        WallId = wallId,
+        X = solid.X,
+        Y = solid.Y,
+        Z = solid.Z,
+        Nx = normal.X,
+        Ny = normal.Y,
+        Nz = normal.Z,
+        Variant = variant,
+    };
+
+    private static string SerializeWallState(Vector3I solid, Vector3I normal, string wallId, int variant) =>
+        JsonSerializer.Serialize(CaptureWallState(solid, normal, wallId, variant));
+
+    private static bool IsValidWallState(WallNetState? state) =>
+        state != null && WallCatalog.IsWallItem(state.WallId) &&
+        WallSystem.IsUnitAxis(new Vector3I(state.Nx, state.Ny, state.Nz)) &&
+        state.Variant >= 0 && state.Variant <= 2;
+
+    private static bool TryDeserializeWallState(string? payload, out WallNetState? state)
+    {
+        state = null;
+        if (string.IsNullOrEmpty(payload)) return false;
+        try { state = JsonSerializer.Deserialize<WallNetState>(payload); }
+        catch (JsonException) { return false; }
+        return IsValidWallState(state);
+    }
+
+    private void BroadcastWallState(Vector3I solid, Vector3I normal, string wallId, int variant)
+    {
+        if (!IsHosting || MainScene?.Walls == null) return;
+        if (ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientWallSyncState), SerializeWallState(solid, normal, wallId, variant));
+        WallSpawnPacketsSent++;
+    }
+
+    /// <summary>Host broadcasts, or client requests host validation for a locally placed wall.</summary>
+    public void NotifyWallPlaced(Vector3I solid, Vector3I normal, string wallId)
+    {
+        if (!SessionActive || !WallCatalog.IsWallItem(wallId) || !WallSystem.IsUnitAxis(normal)) return;
+        if (IsHosting)
+        {
+            if (MainScene?.Walls == null || !MainScene.Walls.HasWall(solid, normal)) return;
+            string actual = MainScene.Walls.GetWallId(solid, normal);
+            if (string.IsNullOrEmpty(actual)) return;
+            BroadcastWallState(solid, normal, actual, MainScene.Walls.GetWallStoredVariant(solid, normal));
+            return;
+        }
+        if (!IsClient) return;
+        int localVariant = MainScene?.Walls?.GetWallStoredVariant(solid, normal) ?? 0;
+        if (localVariant < 0 || localVariant > 2) localVariant = 0;
+        RpcId(1, nameof(ServerRequestWallPlace), solid, normal, wallId, localVariant);
+        WallPlaceRequestsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestWallPlace(Vector3I solid, Vector3I normal, string wallId, int variant)
+    {
+        if (!IsHosting || MainScene?.Walls == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        WallPlaceRequestsReceived++;
+        bool valid = WallCatalog.IsWallItem(wallId) && WallSystem.IsUnitAxis(normal) &&
+            !MainScene.Walls.HasWall(solid, normal) && MainScene.Walls.HasSolidBacking(solid, normal);
+        if (!valid || !MainScene.Walls.PlaceWallWithVariant(solid, normal, wallId, variant))
+        {
+            RpcId(sender, nameof(ClientWallPlaceRejected), solid, normal, wallId);
+            WallPlaceRejectionsSent++;
+            return;
+        }
+        BroadcastWallState(solid, normal, wallId, MainScene.Walls.GetWallStoredVariant(solid, normal));
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWallSyncState(string payload)
+    {
+        if (IsHosting || MainScene?.Walls == null) return;
+        if (!TryDeserializeWallState(payload, out var state) || state == null) return;
+        var solid = new Vector3I(state.X, state.Y, state.Z);
+        var normal = new Vector3I(state.Nx, state.Ny, state.Nz);
+        var walls = MainScene.Walls;
+        if (walls.HasWall(solid, normal))
+        {
+            if (walls.GetWallId(solid, normal) == state.WallId)
+            {
+                walls.SetWallStoredVariant(solid, normal, state.Variant);
+            }
+            else
+            {
+                walls.RemoveWall(solid, normal);
+                if (!walls.PlaceWallWithVariant(solid, normal, state.WallId, state.Variant)) return;
+            }
+        }
+        else if (!walls.PlaceWallWithVariant(solid, normal, state.WallId, state.Variant))
+        {
+            return;
+        }
+        WallSpawnPacketsReceived++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWallPlaceRejected(Vector3I solid, Vector3I normal, string wallId)
+    {
+        if (IsHosting || MainScene?.Walls == null) return;
+        WallPlaceRejectionsReceived++;
+        if (MainScene.Walls.HasWall(solid, normal) && MainScene.Walls.GetWallId(solid, normal) == wallId)
+        {
+            MainScene.Walls.RemoveWall(solid, normal);
+            MainScene.Player?.GiveItem(wallId, 1);
+        }
+    }
+
+    private void SendWallSnapshotToPeer(long peerId)
+    {
+        if (!IsHosting || MainScene?.Walls == null) return;
+        var payload = new WallSnapshotPayload();
+        foreach (var (solid, normal, wallId, variant) in MainScene.Walls.ExportWallsWithVariant())
+            payload.Walls.Add(CaptureWallState(solid, normal, wallId, variant));
+        RpcId(peerId, nameof(ClientWallSnapshot), JsonSerializer.Serialize(payload));
+        WallSnapshotPacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWallSnapshot(string payload)
+    {
+        if (IsHosting || MainScene?.Walls == null) return;
+        WallSnapshotPayload? snapshot;
+        try { snapshot = JsonSerializer.Deserialize<WallSnapshotPayload>(payload); }
+        catch (JsonException) { return; }
+        if (snapshot == null) return;
+        WallSnapshotPacketsReceived++;
+        MainScene.Walls.ClearWalls();
+        foreach (var state in snapshot.Walls)
+        {
+            if (!IsValidWallState(state)) continue;
+            if (MainScene.Walls.PlaceWallWithVariant(new Vector3I(state!.X, state.Y, state.Z),
+                    new Vector3I(state.Nx, state.Ny, state.Nz), state.WallId, state.Variant))
+                WallSpawnPacketsReceived++;
+        }
+    }
+
+    /// <summary>Host broadcasts a wall removal it performed locally or accepted from a client.</summary>
+    public void NotifyHostWallRemoved(Vector3I solid, Vector3I normal)
+    {
+        if (!IsHosting || MainScene?.Walls == null || !WallSystem.IsUnitAxis(normal)) return;
+        if (ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientRemoveWall), solid, normal);
+        WallRemovePacketsSent++;
+    }
+
+    /// <summary>Client asks the host to remove an authoritative wall face.</summary>
+    public bool RequestWallRemove(Vector3I solid, Vector3I normal)
+    {
+        if (!IsClient || !WallSystem.IsUnitAxis(normal)) return false;
+        RpcId(1, nameof(ServerRequestWallRemove), solid, normal);
+        WallRemoveRequestsSent++;
+        return true;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestWallRemove(Vector3I solid, Vector3I normal)
+    {
+        if (!IsHosting || MainScene?.Walls == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        WallRemoveRequestsReceived++;
+        if (!WallSystem.IsUnitAxis(normal) || !MainScene.Walls.HasWall(solid, normal))
+        {
+            RpcId(sender, nameof(ClientWallRemoveRejected), solid, normal);
+            WallRemoveRejectionsSent++;
+            return;
+        }
+        MainScene.Walls.RemoveWall(solid, normal);
+        NotifyHostWallRemoved(solid, normal);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientRemoveWall(Vector3I solid, Vector3I normal)
+    {
+        if (IsHosting || MainScene?.Walls == null) return;
+        WallRemovePacketsReceived++;
+        MainScene.Walls.RemoveWall(solid, normal);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWallRemoveRejected(Vector3I solid, Vector3I normal)
+    {
+        if (IsHosting) return;
+        WallRemoveRejectionsReceived++;
+    }
+
     // ── Host-authoritative drop pickup (anti-dupe) ─────────────────────
 
     public void RequestDropPickup(long netId)
@@ -3030,11 +3271,20 @@ public partial class MultiplayerManager : Node
         {
             tool.SetVoxel(voxelPos, (ulong)modelId);
             MainScene?.Persistence?.RecordVoxelEdit(voxelPos, modelId);
+            if (modelId == 0 && IsHosting) RemoveBackingWallsForVoxel(voxelPos);
         }
         else
         {
             _pendingRemoteEdits.Add((voxelPos, modelId));
         }
+    }
+
+    private void RemoveBackingWallsForVoxel(Vector3I voxelPos)
+    {
+        if (!IsHosting || MainScene?.Walls == null) return;
+        var removed = MainScene.Walls.RemoveBacking(voxelPos);
+        foreach (var (solid, normal) in removed)
+            NotifyHostWallRemoved(solid, normal);
     }
 
     public bool HasRemotePlayer(long peerId) => _remotes.ContainsKey(peerId);
@@ -3144,6 +3394,7 @@ public partial class MultiplayerManager : Node
             if (!tool.IsAreaEditable(new Aabb((Vector3)pos, Vector3.One))) continue;
             tool.SetVoxel(pos, (ulong)modelId);
             MainScene.Persistence?.RecordVoxelEdit(pos, modelId);
+            if (modelId == 0 && IsHosting) RemoveBackingWallsForVoxel(pos);
             _pendingRemoteEdits.RemoveAt(i);
         }
     }

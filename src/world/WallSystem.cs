@@ -480,6 +480,30 @@ public partial class WallSystem : Node3D
 
     public bool HasWall(Vector3I solidCell, Vector3I normal) => _walls.ContainsKey((solidCell, normal));
 
+    /// <summary>Host-side support check for network placement: solid backing voxel with air in front.</summary>
+    public bool HasSolidBacking(Vector3I solidCell, Vector3I normal)
+    {
+        if (MainScene?.Terrain == null || !IsUnitAxis(normal)) return false;
+        using var tool = MainScene.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        return tool.GetVoxel(solidCell) != 0 && tool.GetVoxel(solidCell + normal) == 0;
+    }
+
+    public int GetWallStoredVariant(Vector3I solidCell, Vector3I normal) =>
+        _walls.TryGetValue((solidCell, normal), out var entry) ? entry.StoredVariant : -1;
+
+    /// <summary>Update a wall's persisted frame variant in place (client authoritative-state apply).</summary>
+    public bool SetWallStoredVariant(Vector3I solidCell, Vector3I normal, int variant)
+    {
+        if (!_walls.TryGetValue((solidCell, normal), out var entry)) return false;
+        if (variant < 0) variant = 0;
+        variant = WallAtlas.PositiveMod(variant, 3);
+        if (entry.StoredVariant == variant) return true;
+        entry.StoredVariant = variant;
+        UpdateWallVisual(entry);
+        return true;
+    }
+
     public string GetWallId(Vector3I solidCell, Vector3I normal) =>
         _walls.TryGetValue((solidCell, normal), out var entry) ? entry.WallId : string.Empty;
 
@@ -582,11 +606,14 @@ public partial class WallSystem : Node3D
         return true;
     }
 
-    internal void RemoveBacking(Vector3I cell)
+    internal List<(Vector3I Solid, Vector3I Normal)> RemoveBacking(Vector3I cell)
     {
-        foreach (var n in HorizontalNormals) RemoveWall(cell, n);
-        RemoveWall(cell, Vector3I.Up);
-        RemoveWall(cell, Vector3I.Down);
+        var removed = new List<(Vector3I Solid, Vector3I Normal)>();
+        foreach (var n in HorizontalNormals)
+            if (RemoveWall(cell, n)) removed.Add((cell, n));
+        if (RemoveWall(cell, Vector3I.Up)) removed.Add((cell, Vector3I.Up));
+        if (RemoveWall(cell, Vector3I.Down)) removed.Add((cell, Vector3I.Down));
+        return removed;
     }
 
     public bool RemoveWall(Vector3I solidCell, Vector3I normal)

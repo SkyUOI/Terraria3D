@@ -821,8 +821,7 @@ public partial class Player : CharacterBody3D, IDamageable
             if (!hitEntity && type.Category == ItemCategory.Tool)
             {
                 if (SmartCursorShowing && SmartCursorTarget.Kind == SmartCursorTargetKind.HammerWall &&
-                    _main?.Walls != null &&
-                    _main.Walls.RemoveWall(SmartCursorTarget.VoxelPos, SmartCursorTarget.WallNormal))
+                    TryRemoveWall(SmartCursorTarget.VoxelPos, SmartCursorTarget.WallNormal))
                 {
                     SoundManager.Play("Dig_1", -5f);
                     return;
@@ -832,8 +831,8 @@ public partial class Player : CharacterBody3D, IDamageable
                     if (TryHammerTargetedAltar(selected.ItemId))
                         return;
                     var wallHit = RaycastTerrain();
-                    if (wallHit != null && _main?.Walls != null &&
-                        _main.Walls.RemoveWall(wallHit.Position, wallHit.PreviousPosition - wallHit.Position))
+                    if (wallHit != null &&
+                        TryRemoveWall(wallHit.Position, wallHit.PreviousPosition - wallHit.Position))
                     {
                         SoundManager.Play("Dig_1", -5f);
                         return;
@@ -1244,9 +1243,9 @@ public partial class Player : CharacterBody3D, IDamageable
         if (SmartCursorShowing)
         {
             var smart = SmartCursorTarget;
-            if (smart.Kind == SmartCursorTargetKind.HammerWall && _main?.Walls != null)
+            if (smart.Kind == SmartCursorTargetKind.HammerWall)
             {
-                if (_main.Walls.RemoveWall(smart.VoxelPos, smart.WallNormal))
+                if (TryRemoveWall(smart.VoxelPos, smart.WallNormal))
                 {
                     SoundManager.Play("Dig_1", -5f);
                     return true;
@@ -1662,7 +1661,13 @@ public partial class Player : CharacterBody3D, IDamageable
         PlacedHouseItem.CrateSupportChanged(_main, cell);
         PlacedHouseItem.FloorSupportChanged(_main, cell);
         WorldPaint.ClearBlock(_main, cell);
-        _main.Walls.RemoveBacking(cell);
+        if (_main.Walls != null)
+        {
+            var removedWalls = _main.Walls.RemoveBacking(cell);
+            if (_main.Network is { SessionActive: true } net)
+                foreach (var (solid, normal) in removedWalls)
+                    net.NotifyHostWallRemoved(solid, normal);
+        }
         _main.Persistence?.RecordVoxelEdit(cell, 0);
         _main.Network?.NotifyLocalVoxelEdit(cell, 0);
         RefreshTrackConnectivity(cell);
@@ -1938,9 +1943,28 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_main?.Walls == null) return false;
         var selected = Inventory.SelectedItem;
         if (selected?.ItemId is not ("WoodenHammer" or "Pwnhammer")) return false;
-        bool removed = _main.Walls.RemoveWall(solidCell, normal);
+        bool removed = TryRemoveWall(solidCell, normal);
         if (removed) SoundManager.Play("Dig_1", -5f);
         return removed;
+    }
+
+    /// <summary>
+    /// Host-authoritative wall removal helper. Host removes locally and broadcasts the
+    /// authoritative removal; a client submits a removal request and waits for the host
+    /// broadcast so both replicas converge on the same wall state.
+    /// </summary>
+    private bool TryRemoveWall(Vector3I solidCell, Vector3I normal)
+    {
+        if (_main?.Walls == null) return false;
+        if (_main.Network is { SessionActive: true } net)
+        {
+            if (net.IsClient)
+                return _main.Walls.HasWall(solidCell, normal) && net.RequestWallRemove(solidCell, normal);
+            if (!_main.Walls.RemoveWall(solidCell, normal)) return false;
+            net.NotifyHostWallRemoved(solidCell, normal);
+            return true;
+        }
+        return _main.Walls.RemoveWall(solidCell, normal);
     }
 
     public bool BlockSwap { get; set; }
@@ -1969,6 +1993,7 @@ public partial class Player : CharacterBody3D, IDamageable
             {
                 if (_main.Walls.PlaceWall(smart.VoxelPos, smart.WallNormal, wallItemId))
                 {
+                    _main.Network?.NotifyWallPlaced(smart.VoxelPos, smart.WallNormal, wallItemId);
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                     SoundManager.Play("Dig_0", -5f);
                     return true;
@@ -2302,6 +2327,7 @@ public partial class Player : CharacterBody3D, IDamageable
             Vector3I wallNormal = wallHit.PreviousPosition - wallHit.Position;
             if (!_main.Walls.PlaceWallFromHit(wallHit.Position, wallHit.PreviousPosition, selected.ItemId))
                 return false;
+            _main.Network?.NotifyWallPlaced(wallHit.Position, wallNormal, selected.ItemId);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
             SoundManager.Play("Dig_0", -5f);
             return true;

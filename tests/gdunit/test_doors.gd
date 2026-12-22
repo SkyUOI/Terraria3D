@@ -63,3 +63,197 @@ func test_panel_doors():
 	assert_bool(player.MineVoxelAt(anchor + Vector3i.DOWN, false)).is_true()
 	assert_bool(last.is_queued_for_deletion()).is_true()
 	await Helper.dispose_world(self, world)
+
+func _spawn_door_test_env() -> Array:
+	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
+	if FileAccess.file_exists(state_path):
+		DirAccess.remove_absolute(state_path)
+	var world = Helper.spawn_world(self)
+	get_tree().current_scene = world
+	var player = world.Player
+	await Helper.wait_for_player_floor(self, player)
+	world.get_node("SpawnManager/SpawnTimer").stop()
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc):
+			npc.set_physics_process(false)
+			if npc.has_node("Ai"):
+				npc.get_node("Ai").set_physics_process(false)
+	for enemy in get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(enemy):
+			enemy.queue_free()
+	player.Health = 100000
+	player.HealthMax = 100000
+	player.set_physics_process(false)
+	world.DayCycleNode.TimeFrozen = true
+	world.DayCycleNode.SetMinutes(600.0)
+	world.WorldEvents.AutoWeatherEnabled = false
+	world.WorldEvents.set_process(false)
+	world.WorldEvents.SetRain(false)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var anchor := Vector3i(world.Terrain.to_local(player.global_position).floor()) + Vector3i(3, 12, 0)
+	var tool = world.Terrain.get_voxel_tool()
+	for x in range(-2, 5):
+		for z in range(-3, 4):
+			for y in range(-2, 6):
+				tool.set_voxel(anchor + Vector3i(x, y, z), 0)
+	var stone = world.GetBlockModel("Stone")
+	for x in [0, 1]:
+		tool.set_voxel(anchor + Vector3i(x, -1, 0), stone)
+		tool.set_voxel(anchor + Vector3i(x, 3, 0), stone)
+	await get_tree().process_frame
+	return [world, player, anchor, tool, stone]
+
+func _place_test_door(world, player, anchor: Vector3i, id: String):
+	player.ClearMainInventory()
+	player.GiveItem(id, 1)
+	player.SelectItemById(id)
+	assert_bool(player.PlaceSelectedBlockAt(anchor)).override_failure_message("Place door failed " + id).is_true()
+	return get_tree().get_nodes_in_group("placed_doors").back()
+
+func test_door_bidirectional_clearance_anticlip_and_auto() -> void:
+	var env: Array = await _spawn_door_test_env()
+	var world = env[0]
+	var player = env[1]
+	var anchor: Vector3i = env[2]
+	var tool = env[3]
+	var stone: int = env[4]
+	var door = _place_test_door(world, player, anchor, "EbonwoodDoor")
+	var front: Vector3 = door.global_position + Vector3(0.25, 0.75, -0.8)
+	var back: Vector3 = door.global_position + Vector3(0.25, 0.75, 0.8)
+	var hinge = door.get_child(0)
+	var mesh = hinge.get_child(0)
+
+	# Approaching from -Z opens toward +Z; approaching from +Z opens toward -Z.
+	assert_bool(door.UseDoorFrom(world, front)).is_true()
+	assert_bool(door.IsOpen).is_true()
+	assert_int(int(door.OpenDirection)).is_equal(1)
+	assert_bool(mesh.global_position.is_equal_approx(door.global_position + Vector3.BACK * 0.25)).is_true()
+	assert_bool(door.UseDoorFrom(world, front)).is_true()
+	assert_bool(door.IsOpen).is_false()
+	assert_bool(mesh.global_position.is_equal_approx(door.global_position + Vector3.RIGHT * 0.25)).is_true()
+	assert_bool(door.UseDoorFrom(world, back)).is_true()
+	assert_int(int(door.OpenDirection)).is_equal(-1)
+	assert_bool(mesh.global_position.is_equal_approx(door.global_position + Vector3.FORWARD * 0.25)).is_true()
+	assert_bool(door.UseDoorFrom(world, back)).is_true()
+	assert_bool(door.IsOpen).is_false()
+
+	# Blocked preferred side falls back to the other side; both blocked refuses to open.
+	tool.set_voxel(anchor + Vector3i(0, 0, -1), stone)
+	assert_bool(door.UseDoorFrom(world, back)).is_true()
+	assert_int(int(door.OpenDirection)).is_equal(1)
+	assert_bool(door.UseDoorFrom(world, front)).is_true()
+	assert_bool(door.IsOpen).is_false()
+	tool.set_voxel(anchor + Vector3i(0, 0, 1), stone)
+	assert_bool(door.UseDoorFrom(world, front)).is_false()
+	assert_bool(door.IsOpen).is_false()
+	tool.set_voxel(anchor + Vector3i(0, 0, -1), 0)
+	tool.set_voxel(anchor + Vector3i(0, 0, 1), 0)
+
+	# Player/NPC in the doorway or swing prevents closing (anti-clip).
+	var guide = null
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc):
+			guide = npc
+			break
+	assert_object(guide).is_not_null()
+	var guide_home: Vector3 = guide.global_position
+	guide.set_physics_process(false)
+	guide.global_position = door.global_position + Vector3(0.25, 0.75, 0.0)
+	assert_bool(door.UseDoorFrom(world, front)).is_true()
+	assert_bool(door.UseDoorFrom(world, front)).override_failure_message(
+		"Door must not close on an NPC in the doorway").is_false()
+	assert_bool(door.IsOpen).is_true()
+	guide.global_position = guide_home
+	player.global_position = door.global_position + Vector3(0.25, 0.75, 0.0)
+	assert_bool(door.UseDoorFrom(world, front)).override_failure_message(
+		"Door must not close on the player in the doorway").is_false()
+	assert_bool(door.IsOpen).is_true()
+	player.global_position = door.global_position + Vector3(5.0, 0.75, 5.0)
+	assert_bool(door.UseDoorFrom(world, front)).is_true()
+	assert_bool(door.IsOpen).is_false()
+
+	# Walking into a closed door auto-opens it; leaving clears it and auto-closes.
+	player.global_position = door.global_position + Vector3(0.25, 0.75, -0.72)
+	for _i in range(4):
+		await get_tree().physics_frame
+	assert_bool(door.IsOpen).override_failure_message(
+		"Player touching a closed door should auto-open it").is_true()
+	assert_bool(door.AutoOpened).is_true()
+	assert_int(int(door.OpenDirection)).is_equal(1)
+	for _i in range(3):
+		await get_tree().physics_frame
+	assert_bool(door.IsOpen).is_true()
+	player.global_position = door.global_position + Vector3(5.0, 0.75, 5.0)
+	for _i in range(4):
+		await get_tree().physics_frame
+	assert_bool(door.IsOpen).override_failure_message(
+		"Auto-opened door should close after the player leaves").is_false()
+	assert_bool(door.AutoOpened).is_false()
+
+	# NPC approaches the same door: auto-opens, then closes after NPC leaves.
+	guide.global_position = door.global_position + Vector3(0.25, 0.75, 0.72)
+	for _i in range(4):
+		await get_tree().physics_frame
+	assert_bool(door.IsOpen).override_failure_message(
+		"Door should auto-open for an NPC").is_true()
+	assert_int(int(door.OpenDirection)).is_equal(-1)
+	guide.global_position = guide_home
+	for _i in range(4):
+		await get_tree().physics_frame
+	assert_bool(door.IsOpen).override_failure_message(
+		"NPC auto-opened door should close after the NPC leaves").is_false()
+
+	await Helper.dispose_world(self, world)
+
+func test_door_wiring_and_saved_direction() -> void:
+	var env: Array = await _spawn_door_test_env()
+	var world = env[0]
+	var player = env[1]
+	var anchor: Vector3i = env[2]
+	var tool = env[3]
+	var stone: int = env[4]
+	var door = _place_test_door(world, player, anchor, "EbonwoodDoor")
+	var wiring = world.Wiring
+	var sw := anchor + Vector3i(3, 0, 0)
+	assert_bool(wiring.AddDeviceColored(sw, "Switch", 0)).is_true()
+	wiring.PlaceWireColor(anchor, 0)
+	wiring.PlaceWireColor(anchor + Vector3i.RIGHT, 0)
+	wiring.PlaceWireColor(anchor + Vector3i.RIGHT * 2, 0)
+
+	assert_bool(wiring.TriggerAtColor(sw, 0) > 0).is_true()
+	assert_bool(door.IsOpen).override_failure_message("Wired pulse should open door").is_true()
+	assert_bool(door.AutoOpened).is_false()
+	assert_bool(wiring.TriggerAtColor(sw, 0) > 0).is_true()
+	assert_bool(door.IsOpen).override_failure_message("Second wired pulse should close door").is_false()
+
+	tool.set_voxel(anchor + Vector3i(0, 0, 1), stone)
+	wiring.TriggerAtColor(sw, 0)
+	assert_bool(door.IsOpen).is_true()
+	assert_int(int(door.OpenDirection)).override_failure_message(
+		"Blocked +Z swing should fall back to -Z").is_equal(-1)
+	tool.set_voxel(anchor + Vector3i(0, 0, 1), 0)
+	wiring.TriggerAtColor(sw, 0)
+	assert_bool(door.IsOpen).is_false()
+
+	# Open toward -Z through interaction and verify DoorDir persists.
+	var back: Vector3 = door.global_position + Vector3(0.25, 0.75, 0.8)
+	assert_bool(door.UseDoorFrom(world, back)).is_true()
+	assert_int(int(door.OpenDirection)).is_equal(-1)
+	player.global_position = door.global_position + Vector3(5.0, 0.75, 5.0)
+	world.SaveAllState()
+	await get_tree().process_frame
+	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
+	assert_bool(FileAccess.file_exists(state_path)).is_true()
+	if FileAccess.file_exists(state_path):
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(state_path))
+		assert_object(parsed).is_not_null()
+		if parsed is Dictionary:
+			var found := false
+			for entry in parsed.get("Furniture", []):
+				if str(entry.get("FurnitureId", "")) == "EbonwoodDoor":
+					found = true
+					assert_bool(bool(entry.get("IsOpen", false))).is_true()
+					assert_int(int(entry.get("DoorDir", 0))).is_equal(-1)
+			assert_bool(found).is_true()
+	await Helper.dispose_world(self, world)

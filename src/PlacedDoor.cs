@@ -1,22 +1,47 @@
+using System.Collections.Generic;
 using Godot;
 using Terraria3D.audio;
+using Terraria3D.net;
 
 namespace Terraria3D;
 
 public partial class PlacedHouseItem
 {
+    public const int DoorDirBack = 1;
+    public const int DoorDirForward = -1;
+
+    private int _doorDir = DoorDirBack;
+    private bool _doorAutoOpened;
+
+    /// <summary>Current swing direction: +1 opens toward +Z (Back), -1 toward -Z (Forward).</summary>
+    public int OpenDirection => _doorDir;
+    /// <summary>True while this door was opened automatically and should auto-close when clear.</summary>
+    public bool AutoOpened => _doorAutoOpened;
+    public bool IsNetworkProxy { get; set; }
+    public string DoorNetworkKey => $"door:{VoxelPos.X},{VoxelPos.Y},{VoxelPos.Z}";
+
     // Tile 10 is 1×3 in side view. Give the panel the two-cell width
     // of tile 11 along X. The hinge stays at the original voxel centre.
     internal static bool IsPanel(string id) =>
         id.EndsWith("Door", System.StringComparison.Ordinal) && HasModel(id);
 
-    internal Aabb DoorBounds => new(
-        GlobalPosition - new Vector3(0.5f, 0, 0.5f) * Constants.BlockSize,
-        (IsOpen ? new Vector3(1, 3, 2) : new Vector3(2, 3, 1)) * Constants.BlockSize);
+    private Aabb DoorBoundsFor(int direction)
+    {
+        float s = Constants.BlockSize;
+        if (direction == 0)
+            return new Aabb(GlobalPosition - new Vector3(0.5f, 0, 0.5f) * s,
+                new Vector3(2, 3, 1) * s);
+        Vector3 start = direction > 0 ? new Vector3(0.5f, 0, 0.5f) : new Vector3(0.5f, 0, 1.5f);
+        return new Aabb(GlobalPosition - start * s, new Vector3(1, 3, 2) * s);
+    }
+
+    internal Aabb DoorBounds => DoorBoundsFor(IsOpen ? _doorDir : 0);
+    private Aabb ClosedDoorBounds => DoorBoundsFor(0);
 
     private void SetupDoor(MeshInstance3D visual)
     {
         AddToGroup("placed_doors");
+        SetPhysicsProcess(true);
         var hinge = new StaticBody3D { Name = "DoorHinge" };
         _doorPivot = hinge;
         AddChild(hinge);
@@ -30,6 +55,20 @@ public partial class PlacedHouseItem
         });
     }
 
+    internal static PlacedHouseItem? SpawnDoor(Main main, string furnitureId, Vector3I voxelPos, bool isNetworkProxy)
+    {
+        if (main?.Terrain == null || !IsPanel(furnitureId)) return null;
+        var door = new PlacedHouseItem
+        {
+            FurnitureId = furnitureId,
+            VoxelPos = voxelPos,
+            Position = main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f)),
+            IsNetworkProxy = isNetworkProxy,
+        };
+        main.AddChild(door);
+        return door;
+    }
+
     internal static PlacedHouseItem? DoorAt(Main main, Vector3I cell, bool support = false)
     {
         foreach (var node in main.GetTree().GetNodesInGroup("placed_doors"))
@@ -40,14 +79,36 @@ public partial class PlacedHouseItem
             {
                 if (d.X == 0 && d.Z == 0 && d.Y is -1 or 3) return door;
             }
-            else if ((uint)d.Y < 3 && (d.X == 0 && d.Z == 0 ||
-                (door.IsOpen ? d.X == 0 && d.Z == 1 : d.X == 1 && d.Z == 0)))
-                return door;
+            else if ((uint)d.Y < 3)
+            {
+                if (!door.IsOpen)
+                {
+                    if ((d.X == 0 || d.X == 1) && d.Z == 0) return door;
+                }
+                else if (door.OpenDirection > 0)
+                {
+                    if (d.X == 0 && (d.Z == 0 || d.Z == 1)) return door;
+                }
+                else if (d.X == 0 && (d.Z == 0 || d.Z == -1))
+                {
+                    return door;
+                }
+            }
         }
         return null;
     }
 
-    private static bool ColumnClear(Main main, Vector3I bottom)
+    internal static PlacedHouseItem? DoorByNetworkKey(Main main, string key)
+    {
+        if (main?.GetTree() == null || string.IsNullOrEmpty(key)) return null;
+        foreach (var node in main.GetTree().GetNodesInGroup("placed_doors"))
+            if (node is PlacedHouseItem door && !door.IsQueuedForDeletion() &&
+                door.GetParent() == main && door.DoorNetworkKey == key)
+                return door;
+        return null;
+    }
+
+    private static bool ColumnClear(Main main, Vector3I bottom, PlacedHouseItem? ignore = null)
     {
         for (int y = 0; y < 3; y++)
         {
@@ -58,7 +119,7 @@ public partial class PlacedHouseItem
         }
         foreach (var node in main.GetTree().GetNodesInGroup("placed_furniture"))
         {
-            if (node is not PlacedHouseItem item || item.IsQueuedForDeletion() || item.GetParent() != main) continue;
+            if (node is not PlacedHouseItem item || item == ignore || item.IsQueuedForDeletion() || item.GetParent() != main) continue;
             var delta = item.VoxelPos - bottom;
             if (delta.X == 0 && delta.Z == 0 && (uint)delta.Y < 3) return false;
         }
@@ -70,19 +131,266 @@ public partial class PlacedHouseItem
         Blocks.IsSolidModel(main.GetVoxelModel(bottom + Vector3I.Up * 3)) &&
         ColumnClear(main, bottom) && ColumnClear(main, bottom + Vector3I.Right);
 
-    internal bool UseDoor(Main main)
+    private static bool AnyBodyIntersects(Main main, Aabb box, Node3D? ignore = null)
     {
-        var next = VoxelPos + (IsOpen ? Vector3I.Right : Vector3I.Back);
-        if (!ColumnClear(main, next)) return false;
-        ToggleDoor();
-        SoundManager.PlayDoor(IsOpen);
+        if (main?.GetTree() == null) return false;
+        var seen = new HashSet<ulong>();
+        foreach (string group in new[] { "player", "remote_player", "npc", "enemy" })
+        {
+            foreach (Node node in main.GetTree().GetNodesInGroup(group))
+            {
+                if (node is not Node3D body || body == ignore || !GodotObject.IsInstanceValid(body) ||
+                    body.IsQueuedForDeletion() || !seen.Add(body.GetInstanceId()))
+                    continue;
+                if (!TryGetDoorBodyBounds(body, out var bodyBox)) continue;
+                if (box.Intersects(bodyBox)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool TryGetDoorBodyBounds(Node3D body, out Aabb box)
+    {
+        box = default;
+        if (body is Player player)
+        {
+            var shape = player.BodyShape?.Shape;
+            float radius = shape is CapsuleShape3D capsule ? capsule.Radius : 0.45f;
+            float height = shape is CapsuleShape3D capHeight ? capHeight.Height : 1.45f;
+            Vector3 center = player.GlobalPosition;
+            box = new Aabb(center - new Vector3(radius, height * 0.5f, radius),
+                new Vector3(radius * 2f, height, radius * 2f));
+            return true;
+        }
+        if (body is RemotePlayerAvatar remote)
+        {
+            Vector3 center = remote.GlobalPosition;
+            box = new Aabb(center - new Vector3(0.4f, 0.725f, 0.4f), new Vector3(0.8f, 1.45f, 0.8f));
+            return true;
+        }
+        if (body is entities.Entity entity)
+        {
+            if (entity.IsDead || entity.IsFlying) return false;
+            var collider = entity.HitCollider;
+            if (collider?.Shape is CapsuleShape3D capsule)
+            {
+                Vector3 center = entity.GlobalPosition;
+                box = new Aabb(center - new Vector3(capsule.Radius, capsule.Height * 0.5f, capsule.Radius),
+                    new Vector3(capsule.Radius * 2f, capsule.Height, capsule.Radius * 2f));
+                return true;
+            }
+            if (collider?.Shape is BoxShape3D boxShape)
+            {
+                Vector3 center = entity.GlobalPosition;
+                box = new Aabb(center - boxShape.Size * 0.5f, boxShape.Size);
+                return true;
+            }
+            Vector3 fallback = entity.GlobalPosition;
+            box = new Aabb(fallback - new Vector3(0.4f, 0.9f, 0.4f), new Vector3(0.8f, 1.8f, 0.8f));
+            return true;
+        }
+        box = default;
+        return false;
+    }
+
+    private bool CanOpenDirection(Main main, int direction, bool checkEntities = true, Node3D? ignoreBody = null)
+    {
+        if (main?.Terrain == null) return false;
+        direction = direction < 0 ? -1 : 1;
+        var side = VoxelPos + new Vector3I(0, 0, direction);
+        // Vanilla WorldGen.OpenDoor validates only the destination swing tiles (no entity test).
+        return ColumnClear(main, side, this);
+    }
+
+    private bool CanCloseDoor(Main main, bool forced)
+    {
+        if (!IsOpen) return false;
+        if (forced) return true;
+        if (AnyBodyIntersects(main, ClosedDoorBounds)) return false;
+        if (AnyBodyIntersects(main, DoorBounds)) return false;
         return true;
+    }
+
+    internal bool TryOpenDoor(Main main, int direction, bool autoOpened, bool checkEntities = true, Node3D? ignoreBody = null)
+    {
+        if (IsOpen || IsQueuedForDeletion()) return false;
+        direction = direction < 0 ? -1 : 1;
+        if (!CanOpenDirection(main, direction, checkEntities, ignoreBody)) return false;
+        ApplyDoorState(true, direction, autoOpened);
+        return true;
+    }
+
+    internal bool TryCloseDoor(Main main, bool forced = false, bool autoClose = false)
+    {
+        if (!IsOpen || IsQueuedForDeletion()) return false;
+        if (!CanCloseDoor(main, forced)) return false;
+        ApplyDoorState(false, _doorDir, false);
+        return true;
+    }
+
+    /// <summary>Apply visual/collision door pose without entity or tile checks (network/load/forced).</summary>
+    public void ApplyDoorState(bool open, int direction, bool autoOpened = false)
+    {
+        if (!IsDoorFurniture(FurnitureId)) return;
+        _doorDir = direction < 0 ? DoorDirForward : DoorDirBack;
+        IsOpen = open;
+        _doorAutoOpened = open && autoOpened;
+        if (_doorPivot != null)
+        {
+            float angle = IsOpen ? (_doorDir > 0 ? -90f : 90f) : 0f;
+            _doorPivot.RotationDegrees = new Vector3(0f, angle, 0f);
+        }
+        else
+        {
+            RotationDegrees = new Vector3(0f, IsOpen ? (_doorDir > 0 ? 90f : -90f) : 0f, 0f);
+        }
+    }
+
+    internal bool ApplyUseLocal(Main main, Vector3 actorPosition)
+    {
+        if (IsOpen)
+        {
+            bool closed = TryCloseDoor(main, false);
+            if (closed) SoundManager.PlayDoor(false);
+            return closed;
+        }
+        // Open away from the interacting actor, falling back to the other side if blocked.
+        int preferred = actorPosition.Z < GlobalPosition.Z ? DoorDirBack : DoorDirForward;
+        bool opened = TryOpenDoor(main, preferred, false);
+        if (!opened) opened = TryOpenDoor(main, -preferred, false);
+        if (opened) SoundManager.PlayDoor(true);
+        return opened;
+    }
+
+    internal bool ApplyWireLocal(Main main)
+    {
+        if (IsOpen)
+        {
+            bool closed = TryCloseDoor(main, false);
+            if (closed) SoundManager.PlayDoor(false);
+            return closed;
+        }
+        // Vanilla Wiring.HitWireSingle tile 10/11: random swing direction, then try the opposite.
+        int direction = GD.RandRange(0, 1) == 0 ? DoorDirBack : DoorDirForward;
+        bool opened = TryOpenDoor(main, direction, false);
+        if (!opened) opened = TryOpenDoor(main, -direction, false);
+        if (opened) SoundManager.PlayDoor(true);
+        return opened;
+    }
+
+    internal bool UseDoor(Main main) => UseDoorFrom(main, main.Player?.GlobalPosition ?? GlobalPosition);
+
+    public bool UseDoorFrom(Main main, Vector3 actorPosition)
+    {
+        if (main?.Terrain == null || !IsDoorFurniture(FurnitureId)) return false;
+        var net = main.Network;
+        if (net is { SessionActive: true })
+        {
+            if (net.IsClient) return net.RequestDoorUse(this, actorPosition);
+            bool changed = ApplyUseLocal(main, actorPosition);
+            if (changed) net.NotifyHostDoorChanged(this);
+            return changed;
+        }
+        return ApplyUseLocal(main, actorPosition);
+    }
+
+    public bool WireTriggerDoor(Main main)
+    {
+        if (main?.Terrain == null || !IsDoorFurniture(FurnitureId)) return false;
+        var net = main.Network;
+        if (net is { SessionActive: true })
+        {
+            if (net.IsClient) return net.RequestDoorWire(this);
+            bool changed = ApplyWireLocal(main);
+            if (changed) net.NotifyHostDoorChanged(this);
+            return changed;
+        }
+        return ApplyWireLocal(main);
+    }
+
+    /// <summary>Host/single-player automatic door opening while entities approach, plus auto-close when clear.</summary>
+    internal void UpdateDoorAuto(Main main, float delta)
+    {
+        if (main?.Terrain == null || !IsDoorFurniture(FurnitureId) || IsQueuedForDeletion()) return;
+        if (!IsInsideTree()) return;
+        var net = main.Network;
+        if (net is { SessionActive: true } && net.IsClient) return; // host drives authoritative auto state
+        if (IsOpen)
+        {
+            if (!_doorAutoOpened) return;
+            Aabb closed = ClosedDoorBounds.Grow(0.12f);
+            Aabb open = DoorBounds.Grow(0.10f);
+            if (AnyBodyIntersects(main, closed) || AnyBodyIntersects(main, open))
+                return;
+            if (TryCloseDoor(main, false, true))
+            {
+                SoundManager.PlayDoor(false);
+                net?.NotifyHostDoorChanged(this);
+            }
+            return;
+        }
+        Aabb approach = ClosedDoorBounds.Grow(0.14f);
+        bool changed = false;
+        foreach (string group in new[] { "player", "remote_player", "npc", "enemy" })
+        {
+            foreach (Node node in main.GetTree().GetNodesInGroup(group))
+            {
+                if (node is not Node3D body || !GodotObject.IsInstanceValid(body) ||
+                    body.IsQueuedForDeletion() || !TryGetDoorBodyBounds(body, out var bodyBox))
+                    continue;
+                if (!approach.Intersects(bodyBox)) continue;
+                int direction = DesiredDoorDirection(body, bodyBox);
+                if (TryOpenDoor(main, direction, true, true, body) ||
+                    TryOpenDoor(main, -direction, true, true, body))
+                {
+                    SoundManager.PlayDoor(true);
+                    changed = true;
+                    break;
+                }
+            }
+            if (changed) break;
+        }
+        if (changed) net?.NotifyHostDoorChanged(this);
+    }
+
+    private int DesiredDoorDirection(Node3D body, Aabb bodyBox)
+    {
+        float moveZ = 0f;
+        if (body is Player player) moveZ = player.LastMoveDirection.Z;
+        else if (body is entities.Entity entity) moveZ = entity.Velocity.Z;
+        if (Mathf.Abs(moveZ) > 0.05f) return moveZ > 0f ? DoorDirBack : DoorDirForward;
+        Vector3 center = bodyBox.GetCenter();
+        return center.Z < GlobalPosition.Z ? DoorDirBack : DoorDirForward;
+    }
+
+    internal bool TouchesDoorWire(HashSet<Vector3I> cells)
+    {
+        for (int y = 0; y < 3; y++)
+        {
+            var up = VoxelPos + Vector3I.Up * y;
+            if (cells.Contains(up)) return true;
+            if (IsOpen)
+            {
+                if (cells.Contains(up + new Vector3I(0, 0, _doorDir))) return true;
+            }
+            else if (cells.Contains(up + Vector3I.Right))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     internal bool TakeDoor(Main main)
     {
-        if (IsQueuedForDeletion() || main.SpawnManager.SpawnDroppedItem(FurnitureId, 1, DoorBounds.GetCenter()) == null)
+        if (IsQueuedForDeletion()) return false;
+        var net = main.Network;
+        if (net is { SessionActive: true } && net.IsClient)
+            return net.RequestDoorRemove(DoorNetworkKey);
+        if (main.SpawnManager.SpawnDroppedItem(FurnitureId, 1, DoorBounds.GetCenter()) == null)
             return false;
+        if (net is { SessionActive: true } && net.IsHosting)
+            net.NotifyHostDoorRemoved(this);
         QueueFree();
         return true;
     }

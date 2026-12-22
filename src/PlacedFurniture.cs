@@ -1158,10 +1158,7 @@ public partial class PlacedHouseItem : Node3D
     public void ToggleDoor()
     {
         if (!IsDoorFurniture(FurnitureId)) return;
-        IsOpen = !IsOpen;
-        if (_doorPivot != null)
-            _doorPivot.RotationDegrees = new Vector3(0f, IsOpen ? -90f : 0f, 0f);
-        else
-            RotationDegrees = new Vector3(0f, IsOpen ? 90f : 0f, 0f);
+        if (IsOpen) ApplyDoorState(false, OpenDirection, false);
+        else ApplyDoorState(true, OpenDirection, false);
     }
 }

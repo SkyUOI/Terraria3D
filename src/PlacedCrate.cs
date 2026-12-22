@@ -39,6 +39,8 @@ public partial class PlacedHouseItem
     public override void _PhysicsProcess(double delta)
     {
         base._PhysicsProcess(delta);
+        if (!IsQueuedForDeletion() && IsDoorFurniture(FurnitureId) && GetParent() is Main doorMain)
+            UpdateDoorAuto(doorMain, (float)delta);
         if (IsQueuedForDeletion() || _crateTopShape == null || !GodotObject.IsInstanceValid(_crateTopShape)) return;
         var main = GetParent() as Main;
         var player = main?.Player;

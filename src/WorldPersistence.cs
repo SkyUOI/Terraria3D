@@ -353,7 +353,9 @@ public sealed class WorldPersistence
                         VoxelPos = new Vector3I(f.Vx, f.Vy, f.Vz),
                     };
                     main.AddChild(furn);
-                    if (f.IsOpen) furn.ToggleDoor();
+                    if (PlacedHouseItem.IsDoorFurniture(furn.FurnitureId))
+                        furn.ApplyDoorState(f.IsOpen, f.DoorDir == 0 ? 1 : f.DoorDir, false);
+                    else if (f.IsOpen) furn.ToggleDoor();
                     if (f.LightOff) furn.SetLight(false);
                     if (f.MusicPlaying) furn.SetMusicPlaying(true);
                 }
@@ -638,6 +640,7 @@ public sealed class WorldPersistence
                     Vy = f.VoxelPos.Y,
                     Vz = f.VoxelPos.Z,
                     IsOpen = f.IsOpen,
+                    DoorDir = PlacedHouseItem.IsDoorFurniture(f.FurnitureId) ? f.OpenDirection : 0,
                     LightOff = f.LightOff,
                     MusicPlaying = f.MusicPlaying,
                 });
@@ -848,6 +851,7 @@ public sealed class WorldPersistence
         public int Vy { get; set; }
         public int Vz { get; set; }
         public bool IsOpen { get; set; }
+        public int DoorDir { get; set; }
         public bool LightOff { get; set; }
         public bool MusicPlaying { get; set; }
     }

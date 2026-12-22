@@ -920,6 +920,12 @@ public partial class WiringSystem : Node3D
                     if (node is PlacedHouseItem statue && statue.GetParent() == MainScene &&
                         !statue.IsQueuedForDeletion() && statue.TouchesWire(visited) && _statues.Trigger(MainScene, statue))
                         activated++;
+
+            foreach (var node in GetTree().GetNodesInGroup("placed_doors"))
+                if (node is PlacedHouseItem door && door.GetParent() == MainScene &&
+                    !door.IsQueuedForDeletion() && door.TouchesDoorWire(visited) &&
+                    door.WireTriggerDoor(MainScene))
+                    activated++;
         }
 
         if (inlets.Count > 0 && outlets.Count > 0)

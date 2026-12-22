@@ -64,12 +64,16 @@ func run():
 	await physics_frame
 	if space.intersect_ray(crossing).get("collider") != hinge:
 		return fail("Closed door has no collider")
-	var blocked: Vector3i = doors[3].VoxelPos + Vector3i.BACK
-	tool.set_voxel(blocked, world.GetBlockModel("Stone"))
+	# Block both swing sides: the door tries the preferred side, then the opposite.
+	var blocked_back: Vector3i = doors[3].VoxelPos + Vector3i.BACK
+	var blocked_front: Vector3i = doors[3].VoxelPos + Vector3i.FORWARD
+	tool.set_voxel(blocked_back, world.GetBlockModel("Stone"))
+	tool.set_voxel(blocked_front, world.GetBlockModel("Stone"))
 	var point = camera.unproject_position(doors[3].global_position + Vector3(0.25,0.85,0))
 	player.TryToggleFixture(point)
 	if doors[3].IsOpen: return fail("Swung through an obstruction")
-	tool.set_voxel(blocked, 0)
+	tool.set_voxel(blocked_back, 0)
+	tool.set_voxel(blocked_front, 0)
 	for i in [1,3,5]:
 		point = camera.unproject_position(doors[i].global_position + Vector3(0.25,0.85,0))
 		if not player.TryToggleFixture(point) or not doors[i].IsOpen:
@@ -80,7 +84,9 @@ func run():
 	await physics_frame
 	if not space.intersect_ray(crossing).is_empty():
 		return fail("Open doorway is obstructed")
-	var swept: Vector3 = doors[3].global_position + Vector3(0, 0.75, 0.5)
+	# The player is on the +Z side, so the door opens away toward -Z.
+	if int(doors[3].OpenDirection) != -1: return fail("Door did not swing away toward -Z")
+	var swept: Vector3 = doors[3].global_position + Vector3(0, 0.75, -0.5)
 	var across = PhysicsRayQueryParameters3D.create(swept + Vector3.RIGHT * 0.45, swept + Vector3.LEFT * 0.45)
 	if space.intersect_ray(across).get("collider") != hinge:
 		return fail("Open door collider did not rotate")

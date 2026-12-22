@@ -2296,6 +2296,8 @@ public partial class Player : CharacterBody3D, IDamageable
             _main.AddChild(furn);
             if (PlacedHouseItem.IsFishingCrate(furn.FurnitureId))
                 _main.Network?.NotifyCratePlaced(furn.VoxelPos, furn.FurnitureId);
+            if (PlacedHouseItem.IsPanel(furn.FurnitureId))
+                _main.Network?.NotifyDoorPlaced(furn);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
             return true;
         }
@@ -5604,6 +5606,9 @@ public partial class Player : CharacterBody3D, IDamageable
     }
 
 
+    /// <summary>Horizontal move intent sampled at the start of the last Move tick (auto-door direction).</summary>
+    public Vector3 LastMoveDirection { get; private set; }
+
     private void Move(double delta)
     {
         float dt = (float)delta;
@@ -5616,6 +5621,7 @@ public partial class Player : CharacterBody3D, IDamageable
         Vector2 inputDir = _mainGameUi.BlocksMovement ? Vector2.Zero : Input.GetVector("move_left", "move_right", "move_forward", "move_back");
         Vector3 direction = (Transform.Basis * new Vector3(inputDir.X, 0, inputDir.Y)).Normalized();
         if (Buffs.HasBuff("Confused")) direction = -direction;
+        LastMoveDirection = new Vector3(direction.X, 0f, direction.Z);
         bool jumpHeld = !_mainGameUi.BlocksMovement && Input.IsActionPressed("jump");
         bool jumpPressed = !_mainGameUi.BlocksMovement && Input.IsActionJustPressed("jump");
         bool holdingDown = !_mainGameUi.BlocksMovement && Input.IsActionPressed("move_back");

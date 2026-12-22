@@ -206,6 +206,26 @@ public partial class MultiplayerManager : Node
     public int ChestSnapshotPacketsReceived { get; private set; }
     public int ChestDisconnectCloses { get; private set; }
     public int ChestSyncRollbacks { get; private set; }
+    public int DoorPlaceRequestsSent { get; private set; }
+    public int DoorPlaceRequestsReceived { get; private set; }
+    public int DoorPlaceRejectionsSent { get; private set; }
+    public int DoorPlaceRejectionsReceived { get; private set; }
+    public int DoorSpawnPacketsSent { get; private set; }
+    public int DoorSpawnPacketsReceived { get; private set; }
+    public int DoorStateRequestsSent { get; private set; }
+    public int DoorStateRequestsReceived { get; private set; }
+    public int DoorStatePacketsSent { get; private set; }
+    public int DoorStatePacketsReceived { get; private set; }
+    public int DoorWireRequestsSent { get; private set; }
+    public int DoorWireRequestsReceived { get; private set; }
+    public int DoorRemoveRequestsSent { get; private set; }
+    public int DoorRemoveRequestsReceived { get; private set; }
+    public int DoorRemovePacketsSent { get; private set; }
+    public int DoorRemovePacketsReceived { get; private set; }
+    public int DoorRemoveRejectionsSent { get; private set; }
+    public int DoorRemoveRejectionsReceived { get; private set; }
+    public int DoorSnapshotPacketsSent { get; private set; }
+    public int DoorSnapshotPacketsReceived { get; private set; }
     public int CrateOpenRequestsSent { get; private set; }
     public int CrateOpenRequestsReceived { get; private set; }
     public int CrateLootRollsOnHost { get; private set; }
@@ -391,6 +411,26 @@ public partial class MultiplayerManager : Node
         ChestSnapshotPacketsReceived = 0;
         ChestDisconnectCloses = 0;
         ChestSyncRollbacks = 0;
+        DoorPlaceRequestsSent = 0;
+        DoorPlaceRequestsReceived = 0;
+        DoorPlaceRejectionsSent = 0;
+        DoorPlaceRejectionsReceived = 0;
+        DoorSpawnPacketsSent = 0;
+        DoorSpawnPacketsReceived = 0;
+        DoorStateRequestsSent = 0;
+        DoorStateRequestsReceived = 0;
+        DoorStatePacketsSent = 0;
+        DoorStatePacketsReceived = 0;
+        DoorWireRequestsSent = 0;
+        DoorWireRequestsReceived = 0;
+        DoorRemoveRequestsSent = 0;
+        DoorRemoveRequestsReceived = 0;
+        DoorRemovePacketsSent = 0;
+        DoorRemovePacketsReceived = 0;
+        DoorRemoveRejectionsSent = 0;
+        DoorRemoveRejectionsReceived = 0;
+        DoorSnapshotPacketsSent = 0;
+        DoorSnapshotPacketsReceived = 0;
         _worldSyncTimer = 0f;
         _appearanceSyncTimer = 0f;
         _joinAddress = string.Empty;
@@ -526,6 +566,7 @@ public partial class MultiplayerManager : Node
 
         SendWorldSnapshotToPeer(peerId);
         SendChestSnapshotToPeer(peerId);
+        SendDoorSnapshotToPeer(peerId);
 
         foreach (var (id, entity) in _hostEntities)
         {
@@ -2013,6 +2054,314 @@ public partial class MultiplayerManager : Node
     {
         if (IsHosting) return;
         ChestRemoveRejectionsReceived++;
+    }
+
+    // ── Host-authoritative panel door placement / state / removal sync ──
+
+    private sealed class DoorNetState
+    {
+        public string Key { get; set; } = string.Empty;
+        public string FurnitureId { get; set; } = string.Empty;
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public bool IsOpen { get; set; }
+        public int Direction { get; set; } = 1;
+    }
+
+    private sealed class DoorSnapshotPayload
+    {
+        public List<DoorNetState> Doors { get; set; } = new();
+    }
+
+    private static DoorNetState CaptureDoorState(PlacedHouseItem door) => new()
+    {
+        Key = door.DoorNetworkKey,
+        FurnitureId = door.FurnitureId,
+        X = door.VoxelPos.X,
+        Y = door.VoxelPos.Y,
+        Z = door.VoxelPos.Z,
+        IsOpen = door.IsOpen,
+        Direction = door.OpenDirection,
+    };
+
+    private static string SerializeDoorState(PlacedHouseItem door) =>
+        JsonSerializer.Serialize(CaptureDoorState(door));
+
+    private static bool TryDeserializeDoorState(string? payload, out DoorNetState? state)
+    {
+        state = null;
+        if (string.IsNullOrEmpty(payload)) return false;
+        try { state = JsonSerializer.Deserialize<DoorNetState>(payload); }
+        catch (JsonException) { return false; }
+        if (state == null || string.IsNullOrEmpty(state.FurnitureId) ||
+            !PlacedHouseItem.IsPanel(state.FurnitureId)) return false;
+        return true;
+    }
+
+    private static List<PlacedHouseItem> EnumerateDoors(Main? main)
+    {
+        var list = new List<PlacedHouseItem>();
+        if (main?.GetTree() == null) return list;
+        foreach (var node in main.GetTree().GetNodesInGroup("placed_doors"))
+            if (node is PlacedHouseItem door && GodotObject.IsInstanceValid(door) &&
+                !door.IsQueuedForDeletion() && door.GetParent() == main &&
+                PlacedHouseItem.IsPanel(door.FurnitureId))
+                list.Add(door);
+        return list;
+    }
+
+    private PlacedHouseItem? FindDoor(string key)
+    {
+        if (MainScene == null || string.IsNullOrEmpty(key)) return null;
+        return PlacedHouseItem.DoorByNetworkKey(MainScene, key);
+    }
+
+    private PlacedHouseItem? FindDoorAt(Vector3I voxelPos)
+    {
+        if (MainScene == null) return null;
+        foreach (var door in EnumerateDoors(MainScene))
+            if (door.VoxelPos == voxelPos) return door;
+        return null;
+    }
+
+    private static void ApplyNetDoorState(PlacedHouseItem door, DoorNetState state, bool proxy)
+    {
+        door.ApplyDoorState(state.IsOpen, state.Direction == 0 ? 1 : state.Direction, false);
+        door.IsNetworkProxy = proxy;
+    }
+
+    private void BroadcastDoorSpawnState(PlacedHouseItem door)
+    {
+        if (!IsHosting || door == null || !GodotObject.IsInstanceValid(door)) return;
+        if (ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientDoorSyncState), SerializeDoorState(door));
+        DoorSpawnPacketsSent++;
+    }
+
+    private void SendDoorSnapshotToPeer(long peerId)
+    {
+        if (!IsHosting || MainScene == null) return;
+        var payload = new DoorSnapshotPayload();
+        foreach (var door in EnumerateDoors(MainScene))
+            payload.Doors.Add(CaptureDoorState(door));
+        RpcId(peerId, nameof(ClientDoorSnapshot), JsonSerializer.Serialize(payload));
+        DoorSnapshotPacketsSent++;
+    }
+
+    /// <summary>Player placement hook: host broadcasts, client asks host to validate and spawn.</summary>
+    public void NotifyDoorPlaced(PlacedHouseItem door)
+    {
+        if (!SessionActive || door == null || !GodotObject.IsInstanceValid(door)) return;
+        if (IsHosting)
+        {
+            door.IsNetworkProxy = false;
+            BroadcastDoorSpawnState(door);
+            return;
+        }
+        if (!IsClient) return;
+        RpcId(1, nameof(ServerRequestDoorPlace), door.FurnitureId, door.VoxelPos);
+        DoorPlaceRequestsSent++;
+    }
+
+    public void NotifyHostDoorChanged(PlacedHouseItem door)
+    {
+        if (!IsHosting || door == null || !GodotObject.IsInstanceValid(door)) return;
+        if (ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientDoorSyncState), SerializeDoorState(door));
+        DoorStatePacketsSent++;
+    }
+
+    public bool RequestDoorUse(PlacedHouseItem door, Vector3 actorPosition)
+    {
+        if (!IsClient || door == null || !GodotObject.IsInstanceValid(door)) return false;
+        RpcId(1, nameof(ServerRequestDoorUse), door.DoorNetworkKey, actorPosition);
+        DoorStateRequestsSent++;
+        return true;
+    }
+
+    public bool RequestDoorWire(PlacedHouseItem door)
+    {
+        if (!IsClient || door == null || !GodotObject.IsInstanceValid(door)) return false;
+        RpcId(1, nameof(ServerRequestDoorWire), door.DoorNetworkKey);
+        DoorWireRequestsSent++;
+        return true;
+    }
+
+    public bool RequestDoorRemove(string key)
+    {
+        if (!IsClient || string.IsNullOrEmpty(key)) return false;
+        RpcId(1, nameof(ServerRequestDoorRemove), key);
+        DoorRemoveRequestsSent++;
+        return true;
+    }
+
+    public void NotifyHostDoorRemoved(PlacedHouseItem door)
+    {
+        if (!IsHosting || door == null || !GodotObject.IsInstanceValid(door)) return;
+        string key = door.DoorNetworkKey;
+        if (ConnectedPeers.Count > 1)
+        {
+            Rpc(nameof(ClientRemoveDoor), key);
+            DoorRemovePacketsSent++;
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestDoorPlace(string furnitureId, Vector3I voxelPos)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        DoorPlaceRequestsReceived++;
+        bool valid = PlacedHouseItem.IsPanel(furnitureId) &&
+            PlacedHouseItem.DoorAt(MainScene, voxelPos) == null &&
+            FindDoorAt(voxelPos) == null &&
+            PlacedHouseItem.CanPlaceDoor(MainScene, voxelPos);
+        if (!valid)
+        {
+            RpcId(sender, nameof(ClientDoorPlaceRejected), voxelPos, furnitureId);
+            DoorPlaceRejectionsSent++;
+            return;
+        }
+        var door = PlacedHouseItem.SpawnDoor(MainScene, furnitureId, voxelPos, false);
+        if (door == null)
+        {
+            RpcId(sender, nameof(ClientDoorPlaceRejected), voxelPos, furnitureId);
+            DoorPlaceRejectionsSent++;
+            return;
+        }
+        BroadcastDoorSpawnState(door);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientDoorSyncState(string payload)
+    {
+        if (IsHosting || MainScene == null) return;
+        if (!TryDeserializeDoorState(payload, out var state) || state == null) return;
+        var voxelPos = new Vector3I(state.X, state.Y, state.Z);
+        var door = FindDoorAt(voxelPos);
+        bool created = false;
+        if (door != null && door.FurnitureId != state.FurnitureId)
+        {
+            door.QueueFree();
+            door = null;
+        }
+        if (door == null)
+        {
+            door = PlacedHouseItem.SpawnDoor(MainScene, state.FurnitureId, voxelPos, true);
+            created = door != null;
+        }
+        if (door == null) return;
+        bool wasProxy = door.IsNetworkProxy;
+        ApplyNetDoorState(door, state, true);
+        DoorStatePacketsReceived++;
+        if (created || !wasProxy) DoorSpawnPacketsReceived++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientDoorPlaceRejected(Vector3I voxelPos, string furnitureId)
+    {
+        if (IsHosting) return;
+        DoorPlaceRejectionsReceived++;
+        var door = FindDoorAt(voxelPos);
+        if (door != null && !door.IsNetworkProxy)
+        {
+            door.QueueFree();
+            MainScene?.Player?.GiveItem(furnitureId, 1);
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientDoorSnapshot(string payload)
+    {
+        if (IsHosting || MainScene == null) return;
+        DoorSnapshotPayload? snapshot;
+        try { snapshot = JsonSerializer.Deserialize<DoorSnapshotPayload>(payload); }
+        catch (JsonException) { return; }
+        if (snapshot == null) return;
+        DoorSnapshotPacketsReceived++;
+        foreach (var old in EnumerateDoors(MainScene))
+            old.QueueFree();
+        foreach (var state in snapshot.Doors)
+        {
+            if (state == null || string.IsNullOrEmpty(state.FurnitureId) ||
+                !PlacedHouseItem.IsPanel(state.FurnitureId)) continue;
+            var door = PlacedHouseItem.SpawnDoor(MainScene, state.FurnitureId,
+                new Vector3I(state.X, state.Y, state.Z), true);
+            if (door != null)
+            {
+                ApplyNetDoorState(door, state, true);
+                DoorSpawnPacketsReceived++;
+            }
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestDoorUse(string key, Vector3 actorPosition)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        DoorStateRequestsReceived++;
+        var door = FindDoor(key);
+        if (door == null) return;
+        if (door.ApplyUseLocal(MainScene, actorPosition))
+            NotifyHostDoorChanged(door);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestDoorWire(string key)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        DoorWireRequestsReceived++;
+        var door = FindDoor(key);
+        if (door == null) return;
+        if (door.ApplyWireLocal(MainScene))
+            NotifyHostDoorChanged(door);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestDoorRemove(string key)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        DoorRemoveRequestsReceived++;
+        var door = FindDoor(key);
+        bool reject = door == null;
+        if (!reject && MainScene.SpawnManager.SpawnDroppedItem(door!.FurnitureId, 1, door.DoorBounds.GetCenter()) == null)
+            reject = true;
+        if (reject)
+        {
+            RpcId(sender, nameof(ClientDoorRemoveRejected), key);
+            DoorRemoveRejectionsSent++;
+            return;
+        }
+        if (ConnectedPeers.Count > 1)
+        {
+            Rpc(nameof(ClientRemoveDoor), key);
+            DoorRemovePacketsSent++;
+        }
+        door!.QueueFree();
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientRemoveDoor(string key)
+    {
+        if (IsHosting || MainScene == null) return;
+        DoorRemovePacketsReceived++;
+        var door = FindDoor(key);
+        if (door != null) door.QueueFree();
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientDoorRemoveRejected(string key)
+    {
+        if (IsHosting) return;
+        DoorRemoveRejectionsReceived++;
     }
 
     // ── Host-authoritative drop pickup (anti-dupe) ─────────────────────

@@ -152,12 +152,14 @@ public static class WorldPaint
         }
         For(main).Walls[(solid, normal)] = value;
         NotifyWallChanged(main, solid, normal, value);
+        main.Walls?.RefreshWallEchoVisibility(solid, normal);
     }
 
     public static void ClearWall(Main main, Vector3I solid, Vector3I normal)
     {
         if (!For(main).Walls.Remove((solid, normal))) return;
         NotifyWallChanged(main, solid, normal, default);
+        main.Walls?.RefreshWallEchoVisibility(solid, normal);
     }
 
     public static void ClearAll(Main main)
@@ -166,6 +168,7 @@ public static class WorldPaint
         store.Blocks.Clear();
         store.Walls.Clear();
         main.GetNodeOrNull<WorldPaintOverlay>("WorldPaintOverlay")?.ClearAll();
+        EchoVisibility.Refresh(main);
     }
 
     public static IEnumerable<(Vector3I Cell, PaintCellData Data)> EnumerateBlocks(Main main)

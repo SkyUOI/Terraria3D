@@ -5,6 +5,8 @@ uniform sampler2D atlas : source_color, filter_nearest, repeat_disable;
 uniform vec2 atlas_size;
 uniform float grass_row;
 uniform float leaf_row;
+uniform float echo_block_row = -1.0;
+uniform bool show_echo_blocks = false;
 uniform sampler3D light_volume : filter_linear, repeat_disable;
 uniform bool light_volume_enabled = false;
 uniform vec3 light_origin = vec3(0.0);
@@ -46,6 +48,7 @@ vec3 shade_voxel_light(vec3 position, vec3 normal, float facing) {
 void fragment() {
 	vec2 uv_scaled = UV * atlas_size;
 	vec2 tile = clamp(floor(uv_scaled), vec2(0.0), atlas_size - vec2(1.0));
+	if (!show_echo_blocks && echo_block_row >= 0.0 && tile.y == echo_block_row) discard;
 	vec2 within = clamp(uv_scaled - tile, vec2(0.001), vec2(0.999));
 	vec4 tex = texture(atlas, (tile + within) / atlas_size);
 	if (tex.a < 0.5) discard;

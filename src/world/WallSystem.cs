@@ -50,12 +50,23 @@ public partial class WallSystem : Node3D
     private static StandardMaterial3D? _outlineMaterial;
     private double _wallTicks;
     private long _animationTick;
+    private bool _echoShow;
+    private bool _echoInitialized;
 
     public Main? MainScene { get; set; }
     // Shared TileDrawing._sunflowerWindCounter, 60 updates per second.
     internal float BannerPhase { get; private set; }
     public override void _Process(double delta)
     {
+        if (MainScene != null)
+        {
+            bool echoShow = EchoVisibility.ShouldShowInvisibleBlocksAndWalls(MainScene);
+            if (!_echoInitialized || echoShow != _echoShow)
+            {
+                _echoInitialized = true;
+                RefreshEchoVisibility(echoShow);
+            }
+        }
         if (MainScene?.WorldEvents is { } events)
         {
             float speed = Mathf.Clamp((Mathf.Abs(events.WindSpeedCurrent) - 0.08f) / (1.2f - 0.08f), 0, 1);
@@ -369,6 +380,55 @@ public partial class WallSystem : Node3D
         entry.NeighborMask = mask;
         entry.OutlineMask = outlineMask;
         entry.AnimationFrame = animationFrame;
+        UpdateWallVisibility(entry);
+    }
+
+    /// <summary>
+    /// Local echo sight hides Echo Wall (WallID 318) and Echo Coated walls without removing
+    /// them from physics/housing/framing state, mirroring vanilla WallDrawing's skip check.
+    /// </summary>
+    public void RefreshEchoVisibility(bool show)
+    {
+        _echoShow = show;
+        _echoInitialized = true;
+        foreach (var entry in _walls.Values)
+            UpdateWallVisibility(entry);
+    }
+
+    /// <summary>Refresh one wall after its Echo coating changed (or sight changed).</summary>
+    public void RefreshWallEchoVisibility(Vector3I solidCell, Vector3I normal)
+    {
+        if (MainScene != null)
+        {
+            bool show = EchoVisibility.ShouldShowInvisibleBlocksAndWalls(MainScene);
+            if (show != _echoShow)
+            {
+                RefreshEchoVisibility(show);
+                return;
+            }
+        }
+        if (_walls.TryGetValue((solidCell, normal), out var entry))
+            UpdateWallVisibility(entry);
+    }
+
+    private void UpdateWallVisibility(WallEntry entry)
+    {
+        bool hidden = false;
+        if (!_echoShow)
+        {
+            if (EchoVisibility.IsEchoWall(entry.WallId))
+                hidden = true;
+            else if (MainScene != null &&
+                EchoVisibility.IsEchoCoated(WorldPaint.GetWall(MainScene, entry.SolidCell, entry.Normal)))
+                hidden = true;
+        }
+        bool visible = !hidden;
+        if (entry.Visual != null && GodotObject.IsInstanceValid(entry.Visual))
+            entry.Visual.Visible = visible;
+        if (entry.Overdraw != null && GodotObject.IsInstanceValid(entry.Overdraw))
+            entry.Overdraw.Visible = visible;
+        if (entry.Outline != null && GodotObject.IsInstanceValid(entry.Outline))
+            entry.Outline.Visible = visible && entry.Outline.Mesh != null;
     }
 
     private void RefreshWall(Vector3I cell, Vector3I normal)
@@ -530,6 +590,12 @@ public partial class WallSystem : Node3D
 
     public bool HasWallOutlineVisibleForTest(Vector3I solidCell, Vector3I normal) =>
         _walls.TryGetValue((solidCell, normal), out var entry) && entry.Outline?.Mesh != null;
+
+    /// <summary>Whether both the tile-face and 32px overdraw wall meshes are currently visible.</summary>
+    public bool IsWallVisualVisibleForTest(Vector3I solidCell, Vector3I normal) =>
+        _walls.TryGetValue((solidCell, normal), out var entry) &&
+        entry.Visual != null && GodotObject.IsInstanceValid(entry.Visual) && entry.Visual.Visible &&
+        entry.Overdraw != null && GodotObject.IsInstanceValid(entry.Overdraw) && entry.Overdraw.Visible;
 
     public int GetWallAnimationFrameForTest(Vector3I solidCell, Vector3I normal) =>
         _walls.TryGetValue((solidCell, normal), out var entry) ? entry.AnimationFrame : -1;

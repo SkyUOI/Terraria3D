@@ -261,5 +261,7 @@ internal static class VanillaBlocks
         mod.AddBlock("MinecartTrack", new BlockInfo("MinecartTrack", Hardness: 0.5f, IsSolid: false));
         mod.AddBlock("PressureTrack", new BlockInfo("PressureTrack", Hardness: 0.5f, IsSolid: false));
         mod.AddBlock("BoosterTrack", new BlockInfo("BoosterTrack", Hardness: 0.5f, IsSolid: false));
+        // Vanilla Echo Block (TileID 541): full solid block, hidden unless echo sight is active.
+        mod.AddBlock("EchoBlock", new BlockInfo("EchoBlock", Hardness: 2.0f));
     }
 }

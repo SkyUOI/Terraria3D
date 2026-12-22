@@ -276,7 +276,7 @@ public partial class Player
     private bool ToggleSmartInteractFixture(PlacedHouseItem fixture)
     {
         fixture.ToggleFixture();
-        if (fixture.MusicCue >= 0)
+        if (fixture.FurnitureId == "EchoMonolith" || fixture.MusicCue >= 0)
             SoundManager.Play("Mech_0", pitchJitter: 0.1f);
         else
             SoundManager.Play("Menu_Tick", -3f);

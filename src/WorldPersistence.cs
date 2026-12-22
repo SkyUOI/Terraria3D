@@ -377,6 +377,7 @@ public sealed class WorldPersistence
                         FurnitureId = string.IsNullOrEmpty(f.FurnitureId) ? "WoodenTable" : f.FurnitureId,
                         Position = new Vector3(f.X, f.Y, f.Z),
                         VoxelPos = new Vector3I(f.Vx, f.Vy, f.Vz),
+                        EchoMonolithActive = f.EchoMonolithActive,
                     };
                     main.AddChild(furn);
                     if (PlacedHouseItem.IsDoorFurniture(furn.FurnitureId))
@@ -384,6 +385,7 @@ public sealed class WorldPersistence
                     else if (f.IsOpen) furn.ToggleDoor();
                     if (f.LightOff) furn.SetLight(false);
                     if (f.MusicPlaying) furn.SetMusicPlaying(true);
+                    if (f.EchoMonolithActive) furn.SetEchoMonolithActive(true);
                 }
             }
 
@@ -456,6 +458,7 @@ public sealed class WorldPersistence
                             n.HasMovedIn, n.ShimmerVariant,
                             new Vector3(n.HomeX, n.HomeY, n.HomeZ), n.HasHome);
             }
+            EchoVisibility.Refresh(main);
         }
         catch (Exception ex)
         {
@@ -683,6 +686,7 @@ public sealed class WorldPersistence
                     DoorDir = PlacedHouseItem.IsDoorFurniture(f.FurnitureId) ? f.OpenDirection : 0,
                     LightOff = f.LightOff,
                     MusicPlaying = f.MusicPlaying,
+                    EchoMonolithActive = f.EchoMonolithActive,
                 });
             }
 
@@ -924,6 +928,7 @@ public sealed class WorldPersistence
         public int DoorDir { get; set; }
         public bool LightOff { get; set; }
         public bool MusicPlaying { get; set; }
+        public bool EchoMonolithActive { get; set; }
     }
 
     private sealed class WallDto

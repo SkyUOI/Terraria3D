@@ -302,6 +302,24 @@ internal static class BlockPalette
         ("BoosterTrack", "ee5e24"),
     ];
 
+    // Vanilla Echo Block (TileID 541) appended after every legacy/track row so numeric voxel
+    // model IDs remain stable. Authentic Tiles_541 sampling with shader-driven echo hiding.
+    private static readonly (string Id, int Tile, string Color)[] EchoRows =
+    [
+        ("EchoBlock", 541, "3b8ea8"),
+    ];
+
+    private static bool _echoBlocksVisible;
+    public static bool EchoBlocksVisible => _echoBlocksVisible;
+
+    public static void SetEchoBlocksVisible(bool visible)
+    {
+        if (_echoBlocksVisible == visible) return;
+        _echoBlocksVisible = visible;
+        foreach (var material in LightingMaterials)
+            material.SetShaderParameter("show_echo_blocks", visible);
+    }
+
     public const int TrackConnectPosX = 1;
     public const int TrackConnectNegX = 2;
     public const int TrackConnectPosZ = 4;
@@ -339,7 +357,10 @@ internal static class BlockPalette
     {
         if (_installed) return;
         const int pixels = 16;
-        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length);
+        _echoBlocksVisible = false;
+        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length);
+        int echoRowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
+            + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length;
         using var atlas = Image.CreateEmpty(size.X * pixels, size.Y * pixels, false, Image.Format.Rgba8);
         var material = new ShaderMaterial
         {
@@ -348,6 +369,8 @@ internal static class BlockPalette
         material.SetShaderParameter("atlas_size", (Vector2)size);
         material.SetShaderParameter("grass_row", (float)Array.FindIndex(Palette, p => p.Id == "Grass"));
         material.SetShaderParameter("leaf_row", (float)Array.FindIndex(Palette, p => p.Id == "Leaves"));
+        material.SetShaderParameter("echo_block_row", (float)echoRowStart);
+        material.SetShaderParameter("show_echo_blocks", false);
         LightingMaterials.Add(material);
 
         for (int row = 0; row < Palette.Length; row++)
@@ -412,6 +435,7 @@ internal static class BlockPalette
         FillTerrainPlatformAtlasRows(atlas, pixels);
         FillVanillaOverhaulAtlasRows(atlas, pixels);
         FillTrackAtlasRows(atlas, pixels);
+        FillEchoAtlasRows(atlas, pixels);
         var atlasTexture = ImageTexture.CreateFromImage(atlas);
         material.SetShaderParameter("atlas", atlasTexture);
         var cutoutMaterial = new ShaderMaterial
@@ -422,6 +446,8 @@ internal static class BlockPalette
         cutoutMaterial.SetShaderParameter("atlas_size", (Vector2)size);
         cutoutMaterial.SetShaderParameter("grass_row", (float)Array.FindIndex(Palette, p => p.Id == "Grass"));
         cutoutMaterial.SetShaderParameter("leaf_row", (float)Array.FindIndex(Palette, p => p.Id == "Leaves"));
+        cutoutMaterial.SetShaderParameter("echo_block_row", (float)echoRowStart);
+        cutoutMaterial.SetShaderParameter("show_echo_blocks", false);
         LightingMaterials.Add(cutoutMaterial);
 
         // Append legacy shaped variants after every base cube so existing voxel model IDs never shift.
@@ -694,6 +720,34 @@ internal static class BlockPalette
                 library.AddModel(model);
             }
         }
+        // Append EchoBlock cube + hammer shapes after every track model so legacy IDs stay fixed.
+        int echoModelRowStart = trackRowStart + TrackRows.Length;
+        for (int echoIndex = 0; echoIndex < EchoRows.Length; echoIndex++)
+        {
+            var (id, tile, color) = EchoRows[echoIndex];
+            int row = echoModelRowStart + echoIndex;
+            string name = id.ToLowerInvariant();
+            int index = library.GetModelIndexFromResourceName(name);
+            var cube = index >= 0 ? (VoxelBlockyModelCube)library.GetModel((uint)index)
+                : new VoxelBlockyModelCube { ResourceName = name };
+            if (index < 0) library.AddModel(cube);
+            cube.MeshOrthoRotationIndex = 0;
+            cube.AtlasSizeInTiles = size;
+            cube.SetMaterialOverride(0, material);
+            for (int face = 0; face < 6; face++)
+            {
+                var side = (VoxelBlockyModel.Side)face;
+                int col = side switch
+                {
+                    VoxelBlockyModel.Side.PositiveY => 1,
+                    VoxelBlockyModel.Side.NegativeY => 2,
+                    _ => 0
+                };
+                cube.SetTile(side, new Vector2I(col, row));
+            }
+        }
+        for (int echoIndex = 0; echoIndex < EchoRows.Length; echoIndex++)
+            AppendShapeVariants(library, material, size, EchoRows[echoIndex].Id, echoModelRowStart + echoIndex);
         library.Bake();
         _installed = true;
     }
@@ -992,6 +1046,39 @@ internal static class BlockPalette
                     atlas.SetPixel(x + pixels, row * pixels + y, top);
                     atlas.SetPixel(x + 2 * pixels, row * pixels + y, bottom);
                 }
+        }
+    }
+
+    private static void FillEchoAtlasRows(Image atlas, int pixels)
+    {
+        int rowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
+            + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length;
+        for (int i = 0; i < EchoRows.Length; i++)
+        {
+            var (id, tile, color) = EchoRows[i];
+            int row = rowStart + i;
+            using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
+            var fallback = new Color(color);
+            // Tiles_541 stores visible EchoBlock faces in the top 13x5 framing grid; the
+            // isolated-block variants are selfFrame8Way frames (9,3), (10,3), (11,3).
+            for (int col = 0; col < 3; col++)
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
+                        var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
+                        if (source != null)
+                        {
+                            int sx = (9 + col) * 18 + x;
+                            int sy = 3 * 18 + y;
+                            if (sx < source.GetWidth() && sy < source.GetHeight())
+                            {
+                                var sample = source.GetPixel(sx, sy);
+                                if (sample.A >= 0.5f) pixel = sample;
+                            }
+                        }
+                        atlas.SetPixel(col * pixels + x, row * pixels + y, pixel);
+                    }
         }
     }
 

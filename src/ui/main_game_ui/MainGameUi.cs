@@ -483,7 +483,8 @@ public partial class MainGameUi : Control
             Player.OpenLegacyCrate(index);
         else if (right && _cursorItem.IsEmpty && stack.Type?.Category == ItemCategory.Armor)
             Player.EquipSelectedArmor(stack.ItemId!);
-        else if (right && _cursorItem.IsEmpty && stack.Type?.Category == ItemCategory.Accessory)
+        else if (right && _cursorItem.IsEmpty && !string.IsNullOrEmpty(stack.ItemId) &&
+            (stack.Type?.Category == ItemCategory.Accessory || stack.ItemId == "EchoMonolith"))
             Player.EquipAccessory(stack.ItemId!);
         else Exchange(main, index, right);
         FinishSlotInput();

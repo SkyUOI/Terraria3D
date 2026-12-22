@@ -5023,7 +5023,7 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool EquipAccessory(string accessoryId)
     {
         if (string.IsNullOrEmpty(accessoryId) || !ItemRegistry.Exists(accessoryId)) return false;
-        if (ItemRegistry.Get(accessoryId).Category != ItemCategory.Accessory) return false;
+        if (ItemRegistry.Get(accessoryId).Category != ItemCategory.Accessory && accessoryId != "EchoMonolith") return false;
         if (!Inventory.HasItem(accessoryId) || Equipment.HasAccessory(accessoryId)) return false;
 
         int targetSlot = -1;
@@ -5072,10 +5072,13 @@ public partial class Player : CharacterBody3D, IDamageable
     }
 
     /// <summary>Equip an accessory into a social (vanity) accessory slot (visual-only override).</summary>
-    public bool EquipVanityAccessory(string accessoryId, int targetSlot = -1)
+    public bool EquipVanityAccessory(string accessoryId) => EquipVanityAccessory(accessoryId, -1);
+
+    public bool EquipVanityAccessory(string accessoryId, int targetSlot)
     {
         if (string.IsNullOrEmpty(accessoryId) || !Inventory.HasItem(accessoryId)) return false;
-        if (!ItemRegistry.Exists(accessoryId) || ItemRegistry.Get(accessoryId).Category != ItemCategory.Accessory)
+        if (!ItemRegistry.Exists(accessoryId) ||
+            (ItemRegistry.Get(accessoryId).Category != ItemCategory.Accessory && accessoryId != "EchoMonolith"))
             return false;
         if (targetSlot < 0)
         {
@@ -5133,9 +5136,19 @@ public partial class Player : CharacterBody3D, IDamageable
         RefreshAppearance();
     }
 
+    public bool EchoSightActiveForTest => EchoVisibility.ShouldShowInvisibleBlocksAndWalls(_main);
+    public bool EchoBlocksShaderVisibleForTest => BlockPalette.EchoBlocksVisible;
+
+    public bool PaintOverlayBlockVisibleForTest(Vector3I cell) =>
+        _main?.PaintOverlay?.IsBlockOverlayVisibleForTest(cell) ?? false;
+
+    public bool PaintOverlayWallVisibleForTest(Vector3I solid, Vector3I normal) =>
+        _main?.PaintOverlay?.IsWallOverlayVisibleForTest(solid, normal) ?? false;
+
     public void RefreshAppearance()
     {
         PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, 0, Profile?.ToCharacterStyle(), DyeTint, AppliedDyeId);
+        EchoVisibility.Refresh(_main);
     }
 
     /// <summary>Test/showcase helper: grant a full developer set by index (0..20).</summary>

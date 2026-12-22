@@ -4,6 +4,7 @@ using System.Text;
 using Godot;
 using Terraria3D.audio;
 using Terraria3D.items;
+using Terraria3D.world;
 
 namespace Terraria3D;
 
@@ -1070,8 +1071,10 @@ public partial class PlacedHouseItem : Node3D
 
     private MeshInstance3D? _fixture;
     private OmniLight3D? _glow;
+    private OmniLight3D? _echoMonolithGlow;
     private ArrayMesh? _onMesh;
     private Vector2I _tiles = Vector2I.One;
+    public bool EchoMonolithActive { get; set; }
     private bool Hanging => FurnitureId.EndsWith("Chandelier", StringComparison.Ordinal) ||
         FurnitureId.EndsWith("Lantern", StringComparison.Ordinal) ||
         FurnitureId is "DiablostLamp" or "OilRagSconse" or "StarinaBottle" or "Jackelier";
@@ -1090,8 +1093,18 @@ public partial class PlacedHouseItem : Node3D
 
     public void ToggleFixture()
     {
-        if (MusicCue >= 0) SetMusicPlaying(!MusicPlaying);
+        if (FurnitureId == "EchoMonolith") SetEchoMonolithActive(!EchoMonolithActive);
+        else if (MusicCue >= 0) SetMusicPlaying(!MusicPlaying);
         else ToggleLight();
+    }
+
+    /// <summary>Vanilla WorldGen.SwitchMonolith for tile 657: active frame enables echo sight.</summary>
+    public void SetEchoMonolithActive(bool active)
+    {
+        if (FurnitureId != "EchoMonolith") return;
+        EchoMonolithActive = active;
+        ApplyEchoMonolithState();
+        EchoVisibility.Refresh(GetParent() as Main);
     }
 
     public bool LightOff { get; private set; }
@@ -1166,6 +1179,11 @@ public partial class PlacedHouseItem : Node3D
             if (cells != Vector2I.Zero)
             {
                 SetupFloorModel(cells);
+                if (FurnitureId == "EchoMonolith")
+                {
+                    SetupEchoMonolith(visual, mesh);
+                    return;
+                }
                 if (!mesh.HasMeta("off_mesh")) return;
             }
             if (mesh.HasMeta("hanging_banner")) HangBanner(visual);
@@ -1235,6 +1253,31 @@ public partial class PlacedHouseItem : Node3D
         }
         if (ModelCells == Vector2I.Zero)
             CallDeferred(nameof(FacePlayerOnSpawn));
+    }
+
+    private void SetupEchoMonolith(MeshInstance3D visual, ArrayMesh mesh)
+    {
+        // Vanilla tile 657 is a 2x3 wired monolith toggled by WorldGen.SwitchMonolith.
+        _fixture = visual;
+        _tiles = mesh.HasMeta("tile_size") ? mesh.GetMeta("tile_size").AsVector2I() : new Vector2I(2, 3);
+        AddToGroup("switchable_furniture");
+        _echoMonolithGlow = new OmniLight3D
+        {
+            Name = "EchoMonolithGlow",
+            Position = Vector3.Up * 1.05f,
+            LightColor = new Color(0.72f, 0.86f, 1f),
+            LightEnergy = 1.6f,
+            OmniRange = 5.5f,
+            ShadowEnabled = false,
+        };
+        AddChild(_echoMonolithGlow);
+        ApplyEchoMonolithState();
+    }
+
+    private void ApplyEchoMonolithState()
+    {
+        if (_echoMonolithGlow != null && GodotObject.IsInstanceValid(_echoMonolithGlow))
+            _echoMonolithGlow.Visible = EchoMonolithActive;
     }
 
     /// <summary>

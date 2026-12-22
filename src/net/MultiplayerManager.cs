@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json;
 using Godot;
 using Terraria3D.entities;
 using Terraria3D.entities.bosses;
@@ -179,6 +180,32 @@ public partial class MultiplayerManager : Node
     public int ChestLockDeniedCount { get; private set; }
     public int ChestLockReleasedCount { get; private set; }
     public string LastChestLockDeniedHolder { get; private set; } = string.Empty;
+    public int ChestPlaceRequestsSent { get; private set; }
+    public int ChestPlaceRequestsReceived { get; private set; }
+    public int ChestPlaceRejectionsSent { get; private set; }
+    public int ChestPlaceRejectionsReceived { get; private set; }
+    public int ChestSpawnPacketsSent { get; private set; }
+    public int ChestSpawnPacketsReceived { get; private set; }
+    public int ChestSlotRequestsSent { get; private set; }
+    public int ChestSlotRequestsReceived { get; private set; }
+    public int ChestSlotSyncPacketsSent { get; private set; }
+    public int ChestSlotSyncPacketsReceived { get; private set; }
+    public int ChestSlotRejectionsSent { get; private set; }
+    public int ChestSlotRejectionsReceived { get; private set; }
+    public int ChestOpenRequestsSent { get; private set; }
+    public int ChestOpenRequestsReceived { get; private set; }
+    public int ChestOpenPacketsSent { get; private set; }
+    public int ChestOpenPacketsReceived { get; private set; }
+    public int ChestRemoveRequestsSent { get; private set; }
+    public int ChestRemoveRequestsReceived { get; private set; }
+    public int ChestRemovePacketsSent { get; private set; }
+    public int ChestRemovePacketsReceived { get; private set; }
+    public int ChestRemoveRejectionsSent { get; private set; }
+    public int ChestRemoveRejectionsReceived { get; private set; }
+    public int ChestSnapshotPacketsSent { get; private set; }
+    public int ChestSnapshotPacketsReceived { get; private set; }
+    public int ChestDisconnectCloses { get; private set; }
+    public int ChestSyncRollbacks { get; private set; }
     public int CrateOpenRequestsSent { get; private set; }
     public int CrateOpenRequestsReceived { get; private set; }
     public int CrateLootRollsOnHost { get; private set; }
@@ -338,6 +365,32 @@ public partial class MultiplayerManager : Node
         CrateRemovePacketsReceived = 0;
         CratePlaceRejectionsSent = 0;
         CratePlaceRejectionsReceived = 0;
+        ChestPlaceRequestsSent = 0;
+        ChestPlaceRequestsReceived = 0;
+        ChestPlaceRejectionsSent = 0;
+        ChestPlaceRejectionsReceived = 0;
+        ChestSpawnPacketsSent = 0;
+        ChestSpawnPacketsReceived = 0;
+        ChestSlotRequestsSent = 0;
+        ChestSlotRequestsReceived = 0;
+        ChestSlotSyncPacketsSent = 0;
+        ChestSlotSyncPacketsReceived = 0;
+        ChestSlotRejectionsSent = 0;
+        ChestSlotRejectionsReceived = 0;
+        ChestOpenRequestsSent = 0;
+        ChestOpenRequestsReceived = 0;
+        ChestOpenPacketsSent = 0;
+        ChestOpenPacketsReceived = 0;
+        ChestRemoveRequestsSent = 0;
+        ChestRemoveRequestsReceived = 0;
+        ChestRemovePacketsSent = 0;
+        ChestRemovePacketsReceived = 0;
+        ChestRemoveRejectionsSent = 0;
+        ChestRemoveRejectionsReceived = 0;
+        ChestSnapshotPacketsSent = 0;
+        ChestSnapshotPacketsReceived = 0;
+        ChestDisconnectCloses = 0;
+        ChestSyncRollbacks = 0;
         _worldSyncTimer = 0f;
         _appearanceSyncTimer = 0f;
         _joinAddress = string.Empty;
@@ -472,6 +525,7 @@ public partial class MultiplayerManager : Node
             RpcId(peerId, nameof(ClientBannerState), item, kills, MainScene.Player.BannerClaims(item), "", false);
 
         SendWorldSnapshotToPeer(peerId);
+        SendChestSnapshotToPeer(peerId);
 
         foreach (var (id, entity) in _hostEntities)
         {
@@ -1366,12 +1420,7 @@ public partial class MultiplayerManager : Node
 
     // ── Server-authoritative chest mutex lock ──────────────────────────
 
-    public string ChestKeyFor(PlacedChest chest)
-    {
-        string prefix = string.IsNullOrEmpty(chest.ChestKey) ? "Chest" : chest.ChestKey;
-        Vector3I p = chest.VoxelPos;
-        return $"{prefix}:{p.X},{p.Y},{p.Z}";
-    }
+    public string ChestKeyFor(PlacedChest chest) => chest.NetworkKey;
 
     public long GetChestLockHolder(string key) => _chestLocks.GetValueOrDefault(key, 0L);
 
@@ -1422,6 +1471,7 @@ public partial class MultiplayerManager : Node
             _chestLockNames.Remove(key);
             ChestLockReleasedCount++;
             if (ConnectedPeers.Count > 1) Rpc("ClientChestUnlocked", key);
+            if (HostCloseChestForKey(key)) ChestDisconnectCloses++;
         }
     }
 
@@ -1458,6 +1508,7 @@ public partial class MultiplayerManager : Node
             if (!_chestLocks.TryGetValue(key, out long holder) || holder != 1) return;
             ReleaseHostChestLock(key, 1);
             if (ConnectedPeers.Count > 1) Rpc("ClientChestUnlocked", key);
+            HostCloseChestForKey(key);
         }
         else if (SessionActive)
         {
@@ -1483,7 +1534,9 @@ public partial class MultiplayerManager : Node
         if (!IsHosting || string.IsNullOrEmpty(key)) return;
         long sender = Multiplayer.GetRemoteSenderId();
         if (sender <= 0 || sender == 1) return;
+        bool held = _chestLocks.TryGetValue(key, out long holder) && holder == sender;
         ReleaseHostChestLock(key, sender);
+        if (held) HostCloseChestForKey(key);
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -1506,6 +1559,460 @@ public partial class MultiplayerManager : Node
     public void ClientChestUnlocked(string key)
     {
         if (IsHosting) return;
+    }
+
+    // ── Host-authoritative storage chest placement / state / slot sync ──
+
+    private sealed class ChestNetSlot
+    {
+        public int Slot { get; set; }
+        public string ItemId { get; set; } = string.Empty;
+        public int Amount { get; set; }
+        public int PrefixId { get; set; }
+    }
+
+    private sealed class ChestNetState
+    {
+        public string Key { get; set; } = string.Empty;
+        public string ChestKey { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public bool IsOpen { get; set; }
+        public List<ChestNetSlot> Slots { get; set; } = new();
+    }
+
+    private sealed class ChestSnapshotPayload
+    {
+        public List<ChestNetState> Chests { get; set; } = new();
+    }
+
+    private static List<ChestNetSlot> CaptureChestSlots(PlacedChest chest)
+    {
+        var list = new List<ChestNetSlot>();
+        for (int i = 0; i < PlacedChest.SlotCount; i++)
+        {
+            var slot = chest.Slots[i];
+            if (slot.IsEmpty || string.IsNullOrEmpty(slot.ItemId)) continue;
+            list.Add(new ChestNetSlot { Slot = i, ItemId = slot.ItemId!, Amount = slot.Amount, PrefixId = slot.PrefixId });
+        }
+        return list;
+    }
+
+    private static ChestNetState CaptureChestState(PlacedChest chest) => new()
+    {
+        Key = chest.NetworkKey,
+        ChestKey = chest.ChestKey,
+        Name = chest.ChestName,
+        X = chest.VoxelPos.X,
+        Y = chest.VoxelPos.Y,
+        Z = chest.VoxelPos.Z,
+        IsOpen = chest.IsOpen,
+        Slots = CaptureChestSlots(chest),
+    };
+
+    private static string SerializeChestState(PlacedChest chest) =>
+        JsonSerializer.Serialize(CaptureChestState(chest));
+
+    private static string SerializeChestSlots(PlacedChest chest) =>
+        JsonSerializer.Serialize(CaptureChestSlots(chest));
+
+    private static bool TryDeserializeChestState(string? payload, out ChestNetState? state)
+    {
+        state = null;
+        if (string.IsNullOrEmpty(payload)) return false;
+        try { state = JsonSerializer.Deserialize<ChestNetState>(payload); }
+        catch (JsonException) { return false; }
+        if (state == null || string.IsNullOrEmpty(state.ChestKey) || !PlacedChest.IsStorage(state.ChestKey)) return false;
+        return true;
+    }
+
+    private static bool TryValidateChestSlots(string? payload, out List<ChestNetSlot> slots)
+    {
+        slots = new List<ChestNetSlot>();
+        if (string.IsNullOrEmpty(payload)) return true;
+        List<ChestNetSlot>? parsed;
+        try { parsed = JsonSerializer.Deserialize<List<ChestNetSlot>>(payload); }
+        catch (JsonException) { return false; }
+        if (parsed == null || parsed.Count > PlacedChest.SlotCount) return false;
+        bool[] used = new bool[PlacedChest.SlotCount];
+        foreach (var s in parsed)
+        {
+            if (s == null) return false;
+            if (s.Slot < 0 || s.Slot >= PlacedChest.SlotCount || used[s.Slot]) return false;
+            if (string.IsNullOrEmpty(s.ItemId) || !ItemRegistry.Exists(s.ItemId)) return false;
+            int max = ItemRegistry.Get(s.ItemId).MaxStack;
+            if (s.Amount <= 0 || s.Amount > max) return false;
+            if (s.PrefixId != 0 && ItemPrefix.Get(s.PrefixId) == null) return false;
+            used[s.Slot] = true;
+            slots.Add(s);
+        }
+        return true;
+    }
+
+    private static List<PlacedChest> EnumerateStorageChests(Main? main)
+    {
+        var list = new List<PlacedChest>();
+        if (main?.GetTree() == null) return list;
+        foreach (var node in main.GetTree().GetNodesInGroup("storage_chests"))
+        {
+            if (node is PlacedChest chest && GodotObject.IsInstanceValid(chest) &&
+                !chest.IsQueuedForDeletion() && chest.GetParent() == main)
+                list.Add(chest);
+        }
+        return list;
+    }
+
+    private PlacedChest? FindStorageChest(string key)
+    {
+        if (MainScene == null || string.IsNullOrEmpty(key)) return null;
+        foreach (var chest in EnumerateStorageChests(MainScene))
+            if (chest.NetworkKey == key) return chest;
+        return null;
+    }
+
+    private PlacedChest? FindStorageChestAt(Vector3I voxelPos)
+    {
+        if (MainScene == null) return null;
+        foreach (var chest in EnumerateStorageChests(MainScene))
+            if (chest.VoxelPos == voxelPos) return chest;
+        return null;
+    }
+
+    private static void ApplyChestStateToNode(PlacedChest chest, ChestNetState state, bool proxy)
+    {
+        chest.ChestKey = state.ChestKey;
+        chest.ChestName = state.Name ?? string.Empty;
+        for (int i = 0; i < PlacedChest.SlotCount; i++) chest.Slots[i] = ItemStack.Empty;
+        if (state.Slots != null)
+            foreach (var s in state.Slots)
+                if (s != null && s.Slot >= 0 && s.Slot < PlacedChest.SlotCount &&
+                    !string.IsNullOrEmpty(s.ItemId) && s.Amount > 0)
+                    chest.Slots[s.Slot] = new ItemStack(s.ItemId!, s.Amount, s.PrefixId);
+        chest.IsNetworkProxy = proxy;
+        chest.SetOpen(state.IsOpen);
+        chest.MarkNetworkSlotsSynced();
+    }
+
+    private static void ApplyChestSlotsToNode(PlacedChest chest, List<ChestNetSlot> slots)
+    {
+        for (int i = 0; i < PlacedChest.SlotCount; i++) chest.Slots[i] = ItemStack.Empty;
+        foreach (var s in slots)
+            chest.Slots[s.Slot] = new ItemStack(s.ItemId!, s.Amount, s.PrefixId);
+        chest.MarkNetworkSlotsSynced();
+    }
+
+    private void BroadcastChestSpawnState(PlacedChest chest)
+    {
+        if (!IsHosting || chest == null || !GodotObject.IsInstanceValid(chest)) return;
+        if (ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientChestSyncState), SerializeChestState(chest));
+        ChestSpawnPacketsSent++;
+    }
+
+    private void SendChestSnapshotToPeer(long peerId)
+    {
+        if (!IsHosting || MainScene == null) return;
+        var payload = new ChestSnapshotPayload();
+        foreach (var chest in EnumerateStorageChests(MainScene))
+            payload.Chests.Add(CaptureChestState(chest));
+        RpcId(peerId, nameof(ClientChestSnapshot), JsonSerializer.Serialize(payload));
+        ChestSnapshotPacketsSent++;
+    }
+
+    private void HostBroadcastChestOpen(string key, bool open)
+    {
+        if (!IsHosting || string.IsNullOrEmpty(key)) return;
+        if (ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientChestOpenState), key, open);
+        ChestOpenPacketsSent++;
+    }
+
+    private bool HostCloseChestForKey(string key)
+    {
+        if (!IsHosting || string.IsNullOrEmpty(key)) return false;
+        var chest = FindStorageChest(key);
+        if (chest == null || !chest.IsOpen) return false;
+        chest.SetOpen(false);
+        HostBroadcastChestOpen(key, false);
+        return true;
+    }
+
+    /// <summary>Local placement hook: host broadcasts, client asks the host to validate and spawn.</summary>
+    public void NotifyChestPlaced(PlacedChest chest)
+    {
+        if (!SessionActive || chest == null || !GodotObject.IsInstanceValid(chest)) return;
+        if (IsHosting)
+        {
+            chest.IsNetworkProxy = false;
+            chest.MarkNetworkSlotsSynced();
+            BroadcastChestSpawnState(chest);
+            return;
+        }
+        if (!IsClient) return;
+        RpcId(1, nameof(ServerRequestChestPlace), chest.ChestKey, chest.ChestName, chest.VoxelPos);
+        ChestPlaceRequestsSent++;
+    }
+
+    /// <summary>Called by PlacedChest after any local slot mutation (host broadcasts, client submits).</summary>
+    public void NotifyChestContentsChanged(PlacedChest chest)
+    {
+        if (!SessionActive || chest == null || !GodotObject.IsInstanceValid(chest)) return;
+        string key = chest.NetworkKey;
+        string payload = SerializeChestSlots(chest);
+        if (IsHosting)
+        {
+            if (ConnectedPeers.Count > 1)
+            {
+                Rpc(nameof(ClientChestSlots), key, payload);
+                ChestSlotSyncPacketsSent++;
+            }
+            return;
+        }
+        if (!IsClient) return;
+        RpcId(1, nameof(ServerRequestChestSlots), key, payload);
+        ChestSlotRequestsSent++;
+    }
+
+    /// <summary>Called on chest lid open/close after the local lock/UI state has been updated.</summary>
+    public void NotifyChestOpen(PlacedChest chest, bool open)
+    {
+        if (!SessionActive || chest == null || !GodotObject.IsInstanceValid(chest)) return;
+        if (IsHosting)
+        {
+            chest.SetOpen(open);
+            HostBroadcastChestOpen(chest.NetworkKey, open);
+            return;
+        }
+        if (!IsClient) return;
+        RpcId(1, nameof(ServerRequestChestOpen), chest.NetworkKey, open);
+        ChestOpenRequestsSent++;
+    }
+
+    /// <summary>Client requests host-authoritative reclaim/removal of a storage chest.</summary>
+    public bool RequestChestRemove(string key)
+    {
+        if (!IsClient || string.IsNullOrEmpty(key)) return false;
+        RpcId(1, nameof(ServerRequestChestRemove), key);
+        ChestRemoveRequestsSent++;
+        return true;
+    }
+
+    /// <summary>Host hook after spawning the reclaim drop for a chest it just removed.</summary>
+    public void NotifyHostChestRemoved(PlacedChest chest)
+    {
+        if (!IsHosting || chest == null) return;
+        string key = chest.NetworkKey;
+        if (ConnectedPeers.Count > 1)
+        {
+            Rpc(nameof(ClientRemoveChest), key);
+            ChestRemovePacketsSent++;
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestChestPlace(string chestKey, string chestName, Vector3I voxelPos)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        ChestPlaceRequestsReceived++;
+        if (!PlacedChest.IsStorage(chestKey) || !PlacedChest.CanPlaceStorage(MainScene, chestKey, voxelPos))
+        {
+            RpcId(sender, nameof(ClientChestPlaceRejected), voxelPos, chestKey);
+            ChestPlaceRejectionsSent++;
+            return;
+        }
+        var chest = PlacedChest.SpawnStorage(MainScene, chestKey, chestName ?? string.Empty, voxelPos, false);
+        if (chest == null)
+        {
+            RpcId(sender, nameof(ClientChestPlaceRejected), voxelPos, chestKey);
+            ChestPlaceRejectionsSent++;
+            return;
+        }
+        BroadcastChestSpawnState(chest);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientChestSyncState(string payload)
+    {
+        if (IsHosting || MainScene == null) return;
+        if (!TryDeserializeChestState(payload, out var state) || state == null) return;
+        var voxelPos = new Vector3I(state.X, state.Y, state.Z);
+        var chest = FindStorageChestAt(voxelPos);
+        if (chest != null && chest.ChestKey != state.ChestKey)
+        {
+            chest.QueueFree();
+            chest = null;
+        }
+        if (chest == null)
+            chest = PlacedChest.SpawnStorage(MainScene, state.ChestKey, state.Name ?? string.Empty, voxelPos, true);
+        if (chest == null) return;
+        ApplyChestStateToNode(chest, state, true);
+        ChestSpawnPacketsReceived++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientChestPlaceRejected(Vector3I voxelPos, string chestKey)
+    {
+        if (IsHosting) return;
+        ChestPlaceRejectionsReceived++;
+        var chest = FindStorageChestAt(voxelPos);
+        if (chest != null && !chest.IsNetworkProxy)
+        {
+            chest.QueueFree();
+            MainScene?.Player?.GiveItem(chestKey, 1);
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientChestSnapshot(string payload)
+    {
+        if (IsHosting || MainScene == null) return;
+        ChestSnapshotPayload? snapshot;
+        try { snapshot = JsonSerializer.Deserialize<ChestSnapshotPayload>(payload); }
+        catch (JsonException) { return; }
+        if (snapshot == null) return;
+        ChestSnapshotPacketsReceived++;
+        foreach (var old in EnumerateStorageChests(MainScene))
+            old.QueueFree();
+        foreach (var state in snapshot.Chests)
+        {
+            if (state == null || string.IsNullOrEmpty(state.ChestKey) || !PlacedChest.IsStorage(state.ChestKey)) continue;
+            var chest = PlacedChest.SpawnStorage(MainScene, state.ChestKey, state.Name ?? string.Empty,
+                new Vector3I(state.X, state.Y, state.Z), true);
+            if (chest != null) ApplyChestStateToNode(chest, state, true);
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestChestSlots(string key, string payload)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        ChestSlotRequestsReceived++;
+        var chest = FindStorageChest(key);
+        bool allowed = false;
+        List<ChestNetSlot>? slots = null;
+        if (chest != null && TryValidateChestSlots(payload, out var parsedSlots) &&
+            _chestLocks.TryGetValue(key, out long holder) && holder == sender)
+        {
+            slots = parsedSlots;
+            allowed = true;
+        }
+        if (!allowed)
+        {
+            if (chest != null)
+            {
+                if (ConnectedPeers.Count > 1)
+                {
+                    RpcId(sender, nameof(ClientChestRollbackState), SerializeChestState(chest));
+                    ChestSlotRejectionsSent++;
+                }
+            }
+            return;
+        }
+        ApplyChestSlotsToNode(chest!, slots!);
+        if (ConnectedPeers.Count > 1)
+        {
+            Rpc(nameof(ClientChestSlots), key, SerializeChestSlots(chest!));
+            ChestSlotSyncPacketsSent++;
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientChestSlots(string key, string payload)
+    {
+        if (IsHosting || MainScene == null) return;
+        if (!TryValidateChestSlots(payload, out var slots)) return;
+        var chest = FindStorageChest(key);
+        if (chest == null) return;
+        ApplyChestSlotsToNode(chest, slots);
+        ChestSlotSyncPacketsReceived++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientChestRollbackState(string payload)
+    {
+        if (IsHosting || MainScene == null) return;
+        if (!TryDeserializeChestState(payload, out var state) || state == null) return;
+        var chest = FindStorageChestAt(new Vector3I(state.X, state.Y, state.Z));
+        if (chest == null) return;
+        ApplyChestStateToNode(chest, state, true);
+        ChestSlotRejectionsReceived++;
+        ChestSyncRollbacks++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestChestOpen(string key, bool open)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        ChestOpenRequestsReceived++;
+        if (!_chestLocks.TryGetValue(key, out long holder) || holder != sender) return;
+        var chest = FindStorageChest(key);
+        if (chest == null) return;
+        chest.SetOpen(open);
+        HostBroadcastChestOpen(key, open);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientChestOpenState(string key, bool open)
+    {
+        if (IsHosting) return;
+        ChestOpenPacketsReceived++;
+        var chest = FindStorageChest(key);
+        if (chest != null) chest.SetOpen(open);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestChestRemove(string key)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        ChestRemoveRequestsReceived++;
+        var chest = FindStorageChest(key);
+        bool reject = chest == null ||
+            (!chest.Animated && !chest.IsDresser) || chest.IsOpen ||
+            Array.Exists(chest.Slots, slot => !slot.IsEmpty) ||
+            (_chestLocks.TryGetValue(key, out long holder) && holder != 0);
+        if (!reject)
+        {
+            if (MainScene.SpawnManager.SpawnDroppedItem(chest!.ChestKey, 1, chest.Bounds.GetCenter()) == null)
+                reject = true;
+        }
+        if (reject)
+        {
+            RpcId(sender, nameof(ClientChestRemoveRejected), key);
+            ChestRemoveRejectionsSent++;
+            return;
+        }
+        if (ConnectedPeers.Count > 1)
+        {
+            Rpc(nameof(ClientRemoveChest), key);
+            ChestRemovePacketsSent++;
+        }
+        chest!.QueueFree();
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientRemoveChest(string key)
+    {
+        if (IsHosting || MainScene == null) return;
+        ChestRemovePacketsReceived++;
+        var chest = FindStorageChest(key);
+        if (chest != null) chest.QueueFree();
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientChestRemoveRejected(string key)
+    {
+        if (IsHosting) return;
+        ChestRemoveRejectionsReceived++;
     }
 
     // ── Host-authoritative drop pickup (anti-dupe) ─────────────────────

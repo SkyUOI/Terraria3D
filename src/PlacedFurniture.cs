@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using Godot;
 using Terraria3D.items;
 
@@ -455,11 +456,101 @@ public partial class PlacedChest : Node3D
     internal bool TryRemove(Main main)
     {
         if ((!Animated && !IsDresser) || IsQueuedForDeletion() || IsOpen || Array.Exists(Slots, slot => !slot.IsEmpty)) return false;
-        if (main.Network is { SessionActive: true } net && net.GetChestLockHolder(net.ChestKeyFor(this)) != 0)
-            return false;
+        var net = main.Network;
+        if (net is { SessionActive: true })
+        {
+            if (net.IsClient)
+                return net.RequestChestRemove(net.ChestKeyFor(this));
+            if (net.GetChestLockHolder(net.ChestKeyFor(this)) != 0)
+                return false;
+            if (main.SpawnManager.SpawnDroppedItem(ChestKey, 1, Bounds.GetCenter()) == null) return false;
+            net.NotifyHostChestRemoved(this);
+            QueueFree();
+            return true;
+        }
         if (main.SpawnManager.SpawnDroppedItem(ChestKey, 1, Bounds.GetCenter()) == null) return false;
         QueueFree();
         return true;
+    }
+
+    /// <summary>Host-authoritative placement validation shared by Player and network requests.</summary>
+    internal static bool CanPlaceStorage(Main main, string chestKey, Vector3I origin)
+    {
+        if (main?.Terrain == null || !IsStorage(chestKey)) return false;
+        if (StorageChestAt(main, origin) != null) return false;
+        if (main.GetVoxelModel(origin) != 0) return false;
+        if (IsDresserItem(chestKey)) return CanPlaceDresser(main, origin);
+        return CanPlace(main, origin, true);
+    }
+
+    internal static PlacedChest? StorageChestAt(Main main, Vector3I cell)
+    {
+        foreach (var node in main.GetTree().GetNodesInGroup("storage_chests"))
+        {
+            if (node is PlacedChest chest && !chest.IsQueuedForDeletion() &&
+                chest.GetParent() == main && chest.VoxelPos == cell)
+                return chest;
+        }
+        return null;
+    }
+
+    /// <summary>Spawn a storage chest node at its canonical world position (used by host placement and client mirrors).</summary>
+    internal static PlacedChest? SpawnStorage(Main main, string chestKey, string chestName, Vector3I voxelPos, bool isNetworkProxy)
+    {
+        if (main?.Terrain == null || !IsStorage(chestKey)) return null;
+        bool dresser = IsDresserItem(chestKey);
+        float offset = !dresser ? 1f : 0.5f;
+        var chest = new PlacedChest
+        {
+            ChestKey = chestKey,
+            ChestName = chestName ?? string.Empty,
+            VoxelPos = voxelPos,
+            Position = main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(offset, 0f, offset)),
+            IsNetworkProxy = isNetworkProxy,
+        };
+        main.AddChild(chest);
+        return chest;
+    }
+
+    public bool IsNetworkProxy { get; set; }
+    public string NetworkKey =>
+        $"{(string.IsNullOrEmpty(ChestKey) ? "Chest" : ChestKey)}:{VoxelPos.X},{VoxelPos.Y},{VoxelPos.Z}";
+
+    internal string LastNetworkSlotSignature { get; set; } = string.Empty;
+    private bool _suppressNetworkNotify;
+
+    internal string ComputeSlotSignature()
+    {
+        var sb = new StringBuilder();
+        for (int i = 0; i < SlotCount; i++)
+        {
+            var slot = Slots[i];
+            if (slot.IsEmpty || string.IsNullOrEmpty(slot.ItemId)) continue;
+            sb.Append(i).Append(':').Append(slot.ItemId).Append(':')
+                .Append(slot.Amount).Append(':').Append(slot.PrefixId).Append(';');
+        }
+        return sb.ToString();
+    }
+
+    internal void MarkNetworkSlotsSynced() => LastNetworkSlotSignature = ComputeSlotSignature();
+
+    /// <summary>Called after any local slot mutation; host broadcasts, clients submit to the host.</summary>
+    public void NotifyNetworkChanged()
+    {
+        if (_suppressNetworkNotify || !IsInsideTree()) return;
+        var net = (GetParent() as Main)?.Network;
+        if (net == null || !net.SessionActive) return;
+        string signature = ComputeSlotSignature();
+        if (signature == LastNetworkSlotSignature) return;
+        LastNetworkSlotSignature = signature;
+        net.NotifyChestContentsChanged(this);
+    }
+
+    internal void BeginNetworkBatch() => _suppressNetworkNotify = true;
+    internal void EndNetworkBatch()
+    {
+        _suppressNetworkNotify = false;
+        NotifyNetworkChanged();
     }
 
 
@@ -634,6 +725,26 @@ public partial class PlacedChest : Node3D
         return false;
     }
 
+    public int FilledSlotCount()
+    {
+        int count = 0;
+        foreach (var s in Slots)
+            if (!s.IsEmpty) count++;
+        return count;
+    }
+
+    public bool AllFilledSlotsMatch(string itemId, int amount, int prefixId)
+    {
+        bool any = false;
+        foreach (var s in Slots)
+        {
+            if (s.IsEmpty) continue;
+            any = true;
+            if (s.ItemId != itemId || s.Amount != amount || s.PrefixId != prefixId) return false;
+        }
+        return any;
+    }
+
     public int CountItem(string itemId)
     {
         int total = 0;
@@ -668,12 +779,15 @@ public partial class PlacedChest : Node3D
                 remaining -= add;
             }
         }
+        if (!_suppressNetworkNotify) NotifyNetworkChanged();
         return remaining;
     }
 
     /// <summary>Vanilla "Loot All" — move all chest items into player inventory.</summary>
     public void LootAll(Inventory playerInv)
     {
+        bool previous = _suppressNetworkNotify;
+        _suppressNetworkNotify = true;
         for (int i = 0; i < SlotCount; i++)
         {
             var s = Slots[i];
@@ -681,11 +795,15 @@ public partial class PlacedChest : Node3D
             int leftover = playerInv.AddItem(s.ItemId, s.Amount, s.PrefixId);
             Slots[i] = leftover > 0 ? new ItemStack(s.ItemId, leftover, s.PrefixId) : ItemStack.Empty;
         }
+        _suppressNetworkNotify = previous;
+        if (!previous) NotifyNetworkChanged();
     }
 
     /// <summary>Vanilla "Deposit All" — move non-hotbar (slots 10..49) items into this chest.</summary>
     public void DepositAll(Inventory playerInv)
     {
+        bool previous = _suppressNetworkNotify;
+        _suppressNetworkNotify = true;
         for (int i = Inventory.HotbarSize; i < Inventory.MainSlots; i++)
         {
             var s = playerInv.Main[i];
@@ -693,11 +811,15 @@ public partial class PlacedChest : Node3D
             int leftover = AddItem(s.ItemId, s.Amount, s.PrefixId);
             playerInv.Main[i] = leftover > 0 ? new ItemStack(s.ItemId, leftover, s.PrefixId) : ItemStack.Empty;
         }
+        _suppressNetworkNotify = previous;
+        if (!previous) NotifyNetworkChanged();
     }
 
     /// <summary>Vanilla "Quick Stack" — deposit matching items from player inventory into chest.</summary>
     public int QuickStack(Inventory playerInv)
     {
+        bool previous = _suppressNetworkNotify;
+        _suppressNetworkNotify = true;
         var existingIds = new HashSet<string>();
         foreach (var s in Slots)
             if (!s.IsEmpty && !string.IsNullOrEmpty(s.ItemId))
@@ -716,6 +838,8 @@ public partial class PlacedChest : Node3D
                 playerInv.Main[i] = leftover > 0 ? new ItemStack(s.ItemId, leftover, s.PrefixId) : ItemStack.Empty;
             }
         }
+        _suppressNetworkNotify = previous;
+        if (!previous) NotifyNetworkChanged();
         return movedStacks;
     }
 }

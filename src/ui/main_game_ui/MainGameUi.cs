@@ -288,6 +288,7 @@ public partial class MainGameUi : Control
     {
         _openChest = chest;
         chest.SetOpen(true);
+        Player?.MainScene?.Network?.NotifyChestOpen(chest, true);
         _openChestKey = key;
         _chestTitleLabel.Text = chest.DisplayName;
         SetPlayerInventoryOpen(true);
@@ -338,9 +339,16 @@ public partial class MainGameUi : Control
             _bannerPage = _bannerGrid = false;
             _repeatBanner = null;
             if (IsTalking) EndConversation();
-            if (!string.IsNullOrEmpty(_openChestKey))
-                Player?.MainScene?.Network?.ReleaseChestLockKey(_openChestKey);
-            if (IsInstanceValid(_openChest)) _openChest!.SetOpen(false);
+            var closingChest = IsInstanceValid(_openChest) ? _openChest : null;
+            string closingKey = _openChestKey;
+            if (closingChest != null)
+            {
+                closingChest.SetOpen(false);
+                if (!string.IsNullOrEmpty(closingKey))
+                    Player?.MainScene?.Network?.NotifyChestOpen(closingChest, false);
+            }
+            if (!string.IsNullOrEmpty(closingKey))
+                Player?.MainScene?.Network?.ReleaseChestLockKey(closingKey);
             _openChest = null;
             _openChestKey = string.Empty;
             _pendingChest = null;
@@ -483,6 +491,8 @@ public partial class MainGameUi : Control
 
     private void FinishSlotInput()
     {
+        if (_openChest != null && IsInstanceValid(_openChest))
+            _openChest.NotifyNetworkChanged();
         Sound("Grab");
         RefreshAllHud();
         GetViewport().SetInputAsHandled();

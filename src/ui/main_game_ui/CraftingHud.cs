@@ -165,7 +165,11 @@ public partial class MainGameUi
     {
         if (CraftingSystem.TryCraft(Player.Inventory, recipe, Player.GetNearbyStations(), Materials(), !toInventory,
                 Player.IsInGraveyardZone()))
+        {
+            if (_openChest != null && IsInstanceValid(_openChest))
+                _openChest.NotifyNetworkChanged();
             RefreshAllHud();
+        }
     }
 
     private void BuildRecipeTabs()

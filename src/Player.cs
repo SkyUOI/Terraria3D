@@ -2237,6 +2237,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 VoxelPos = voxelPos,
             };
             _main.AddChild(chest);
+            _main.Network?.NotifyChestPlaced(chest);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
             return true;
         }

@@ -209,6 +209,8 @@
 				"Green": "Green",
 				"Blue": "Blue",
 				"Crosshair": "Crosshair",
+				"BlockCrosshair": "Block Crosshair",
+				"SmartCursorHoldRelease": "Smart Cursor: Release Mid-Use",
 				"Sensitivity": "Sensitivity",
 				"LanguageEnglish": "English",
 				"LanguageChinese": "Chinese (Simplified)",
@@ -440,6 +442,9 @@
 				"LanternNightEnded": "The lanterns drift away with the dawn.",
 				"BlizzardStarted": "A blizzard is howling!",
 				"BlizzardEnded": "The blizzard subsides."
+			},
+			"SmartInteract": {
+				"Switch": "Switch"
 			}
 		}
 	},

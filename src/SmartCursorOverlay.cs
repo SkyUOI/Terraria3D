@@ -118,7 +118,8 @@ public partial class SmartCursorOverlay : Node3D
         LockedDirection = result.LockedDirection ?? Vector3I.Zero;
 
         Vector3 cellCenter = terrain.ToGlobal((Vector3)result.VoxelPos + Vector3.One * 0.5f);
-        bool isWallFace = result.Kind is SmartCursorTargetKind.PlaceWall or SmartCursorTargetKind.HammerWall &&
+        bool isWallFace = result.Kind is SmartCursorTargetKind.PlaceWall or SmartCursorTargetKind.HammerWall
+                              or SmartCursorTargetKind.PaintWall &&
                           result.WallNormal != Vector3I.Zero;
 
         if (isWallFace)
@@ -250,5 +251,182 @@ public partial class SmartCursorOverlay : Node3D
     {
         _borderMesh.SurfaceAddVertex(a);
         _borderMesh.SurfaceAddVertex(b);
+    }
+}
+
+/// <summary>
+/// 3D world-space renderer for vanilla Terraria's Smart Interact cyan highlight
+/// (<c>Main.DrawSmartInteract</c>): translucent cyan fill rgb(0.1, 0.9, 1.0) and bright
+/// cyan outline rgb(0.3, 0.95, 1.0). Multi-tile chests/doors/pylons light every footprint
+/// cell; NPCs and Potion of Return gates get a cyan bounds box.
+/// </summary>
+public partial class SmartInteractOverlay : Node3D
+{
+    private ImmediateMesh _fillMesh = null!;
+    private MeshInstance3D _fillInstance = null!;
+    private StandardMaterial3D _fillMaterial = null!;
+    private ImmediateMesh _borderMesh = null!;
+    private MeshInstance3D _borderInstance = null!;
+    private StandardMaterial3D _borderMaterial = null!;
+
+    public bool IsShowing => Visible;
+    public SmartInteractKind ActiveKind { get; private set; } = SmartInteractKind.None;
+    public string ActiveKindName => ActiveKind.ToString();
+    public int HighlightedCellCount { get; private set; }
+    public Vector3I[] HighlightedCells { get; private set; } = System.Array.Empty<Vector3I>();
+    public Color FillColor => _fillMaterial != null ? _fillMaterial.AlbedoColor : new Color(0.1f, 0.9f, 1.0f, 0.32f);
+    public Color BorderColor => _borderMaterial != null ? _borderMaterial.AlbedoColor : new Color(0.3f, 0.95f, 1.0f, 1.0f);
+
+    public override void _Ready()
+    {
+        base._Ready();
+        _fillMaterial = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoColor = new Color(0.1f, 0.9f, 1.0f, 0.32f),
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            NoDepthTest = false,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            DisableReceiveShadows = true,
+        };
+        _fillMesh = new ImmediateMesh();
+        _fillInstance = new MeshInstance3D
+        {
+            Name = "SmartInteractFill",
+            Mesh = _fillMesh,
+            MaterialOverride = _fillMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        AddChild(_fillInstance);
+
+        _borderMaterial = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoColor = new Color(0.3f, 0.95f, 1.0f, 1.0f),
+            NoDepthTest = false,
+            DisableReceiveShadows = true,
+        };
+        _borderMesh = new ImmediateMesh();
+        _borderInstance = new MeshInstance3D
+        {
+            Name = "SmartInteractBorder",
+            Mesh = _borderMesh,
+            MaterialOverride = _borderMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        AddChild(_borderInstance);
+        Visible = false;
+    }
+
+    public void UpdateOverlay(Player? player, float delta)
+    {
+        if (player == null || player.IsDead || !player.SmartInteractShowing || player.MainScene?.Terrain == null)
+        {
+            HideOverlay();
+            return;
+        }
+
+        SmartInteractTarget target = player.SmartInteractTarget;
+        ActiveKind = target.Kind;
+        HighlightedCells = target.Cells;
+        HighlightedCellCount = target.Cells.Length;
+        _fillMesh.ClearSurfaces();
+        _borderMesh.ClearSurfaces();
+
+        if (target.Cells.Length > 0)
+        {
+            var terrain = player.MainScene.Terrain;
+            float half = Constants.BlockSize * 0.5f * 1.02f;
+            _fillMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles, _fillMaterial);
+            foreach (Vector3I cell in target.Cells)
+            {
+                Vector3 center = terrain.ToGlobal((Vector3)cell + Vector3.One * 0.5f);
+                AddBoxFaces(_fillMesh, center, Vector3.One * half);
+            }
+            _fillMesh.SurfaceEnd();
+
+            _borderMesh.SurfaceBegin(Mesh.PrimitiveType.Lines, _borderMaterial);
+            foreach (Vector3I cell in target.Cells)
+            {
+                Vector3 center = terrain.ToGlobal((Vector3)cell + Vector3.One * 0.5f);
+                AddBoxEdges(_borderMesh, center, Vector3.One * half);
+            }
+            _borderMesh.SurfaceEnd();
+        }
+        else
+        {
+            Vector3 half = target.WorldSize * (0.5f * 1.04f);
+            if (half.LengthSquared() < 1e-4f) half = Vector3.One * (Constants.BlockSize * 0.55f);
+            _fillMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles, _fillMaterial);
+            AddBoxFaces(_fillMesh, target.WorldCenter, half);
+            _fillMesh.SurfaceEnd();
+            _borderMesh.SurfaceBegin(Mesh.PrimitiveType.Lines, _borderMaterial);
+            AddBoxEdges(_borderMesh, target.WorldCenter, half);
+            _borderMesh.SurfaceEnd();
+        }
+        Visible = true;
+    }
+
+    private void HideOverlay()
+    {
+        if (Visible)
+        {
+            _fillMesh?.ClearSurfaces();
+            _borderMesh?.ClearSurfaces();
+            Visible = false;
+        }
+        ActiveKind = SmartInteractKind.None;
+        HighlightedCellCount = 0;
+        HighlightedCells = System.Array.Empty<Vector3I>();
+    }
+
+    private static void AddBoxFaces(ImmediateMesh mesh, Vector3 c, Vector3 h)
+    {
+        // 8 corners: (-x,-y,-z) ... (+x,+y,+z)
+        Vector3 p000 = c + new Vector3(-h.X, -h.Y, -h.Z);
+        Vector3 p100 = c + new Vector3(h.X, -h.Y, -h.Z);
+        Vector3 p110 = c + new Vector3(h.X, h.Y, -h.Z);
+        Vector3 p010 = c + new Vector3(-h.X, h.Y, -h.Z);
+        Vector3 p001 = c + new Vector3(-h.X, -h.Y, h.Z);
+        Vector3 p101 = c + new Vector3(h.X, -h.Y, h.Z);
+        Vector3 p111 = c + new Vector3(h.X, h.Y, h.Z);
+        Vector3 p011 = c + new Vector3(-h.X, h.Y, h.Z);
+
+        // -Z / +Z
+        AddQuad(mesh, p000, p100, p110, p010);
+        AddQuad(mesh, p001, p011, p111, p101);
+        // -X / +X
+        AddQuad(mesh, p000, p010, p011, p001);
+        AddQuad(mesh, p100, p101, p111, p110);
+        // -Y / +Y
+        AddQuad(mesh, p000, p001, p101, p100);
+        AddQuad(mesh, p010, p110, p111, p011);
+    }
+
+    private static void AddQuad(ImmediateMesh mesh, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+    {
+        mesh.SurfaceAddVertex(a); mesh.SurfaceAddVertex(b); mesh.SurfaceAddVertex(c);
+        mesh.SurfaceAddVertex(a); mesh.SurfaceAddVertex(c); mesh.SurfaceAddVertex(d);
+    }
+
+    private static void AddBoxEdges(ImmediateMesh mesh, Vector3 c, Vector3 h)
+    {
+        Vector3 p000 = c + new Vector3(-h.X, -h.Y, -h.Z);
+        Vector3 p100 = c + new Vector3(h.X, -h.Y, -h.Z);
+        Vector3 p110 = c + new Vector3(h.X, h.Y, -h.Z);
+        Vector3 p010 = c + new Vector3(-h.X, h.Y, -h.Z);
+        Vector3 p001 = c + new Vector3(-h.X, -h.Y, h.Z);
+        Vector3 p101 = c + new Vector3(h.X, -h.Y, h.Z);
+        Vector3 p111 = c + new Vector3(h.X, h.Y, h.Z);
+        Vector3 p011 = c + new Vector3(-h.X, h.Y, h.Z);
+        Edge(mesh, p000, p100); Edge(mesh, p100, p110); Edge(mesh, p110, p010); Edge(mesh, p010, p000);
+        Edge(mesh, p001, p101); Edge(mesh, p101, p111); Edge(mesh, p111, p011); Edge(mesh, p011, p001);
+        Edge(mesh, p000, p001); Edge(mesh, p100, p101); Edge(mesh, p110, p111); Edge(mesh, p010, p011);
+    }
+
+    private static void Edge(ImmediateMesh mesh, Vector3 a, Vector3 b)
+    {
+        mesh.SurfaceAddVertex(a);
+        mesh.SurfaceAddVertex(b);
     }
 }

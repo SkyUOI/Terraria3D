@@ -116,7 +116,15 @@ public partial class MainGameUi
     {
         if (IsTalking || PylonMenuOpen || !_cursorItem.IsEmpty || _settingsModal.Visible || _minimap.FullscreenOpen) return false;
         var npc = Player.NpcAtScreenPoint(point);
-        if (npc == null) return false;
+        return npc != null && TryTalkToNpc(npc);
+    }
+
+    /// <summary>Open the vanilla town NPC conversation for a specific NPC (Smart Interact target).</summary>
+    public bool TryTalkToNpc(Npc npc)
+    {
+        if (IsTalking || PylonMenuOpen || !_cursorItem.IsEmpty || _settingsModal.Visible || _minimap.FullscreenOpen) return false;
+        if (npc == null || !GodotObject.IsInstanceValid(npc) || npc.IsDead || npc.IsQueuedForDeletion()) return false;
+        if (Player == null || !Player.CanTalkTo(npc)) return false;
         if (PlayerInventoryOpen) SetPlayerInventoryOpen(false);
         Sound("Menu_Open");
         bool bartenderRescue = npc.TypeId == "BartenderUnconscious";

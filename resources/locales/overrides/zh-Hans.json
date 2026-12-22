@@ -209,6 +209,8 @@
 				"Green": "绿",
 				"Blue": "蓝",
 				"Crosshair": "准星",
+				"BlockCrosshair": "方块准星",
+				"SmartCursorHoldRelease": "智能光标：使用中可提前松开",
 				"Sensitivity": "灵敏度",
 				"LanguageEnglish": "English",
 				"LanguageChinese": "中文 (简体)",
@@ -440,6 +442,9 @@
 				"LanternNightEnded": "灯笼随着黎明飘走了。",
 				"BlizzardStarted": "暴风雪来袭！",
 				"BlizzardEnded": "暴风雪渐渐平息了。"
+			},
+			"SmartInteract": {
+				"Switch": "开关"
 			}
 		}
 	},

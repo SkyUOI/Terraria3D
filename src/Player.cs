@@ -332,6 +332,10 @@ public partial class Player : CharacterBody3D, IDamageable
         var type = selected.Type;
         if (type == null) return;
 
+        // Smart Cursor item steps that use the resolved highlight instead of the camera ray
+        // (Staff of Regrowth, grass seeds, Lawn Mower, Actuation Rod, paint tools).
+        if (TryUseSmartCursorSpecialAction(selected)) return;
+
         // Special tools / equipment activated directly from hotbar
         if (selected.ItemId != null && _main?.Wiring != null &&
             WiringSystem.IsWiringToolItem(selected.ItemId))
@@ -5632,6 +5636,11 @@ public partial class Player : CharacterBody3D, IDamageable
             var point = Input.MouseMode == Input.MouseModeEnum.Captured
                 ? GetViewport().GetVisibleRect().Size * 0.5f : mouseButton.Position;
             if (mouseButton.ButtonIndex is MouseButton.Left or MouseButton.Right && _mainGameUi.TryTalkAt(point))
+            {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (mouseButton.ButtonIndex == MouseButton.Right && SmartInteractShowing && TryActivateSmartInteract())
             {
                 GetViewport().SetInputAsHandled();
                 return;

@@ -19,6 +19,16 @@ public enum SmartCursorTargetKind
     PlaceWall,
     PlaceWire,
     ScoopLiquid,
+    CultivateDirt,
+    PlantSeed,
+    PlantMoss,
+    PlantSapling,
+    PlantHerb,
+    PlantPumpkin,
+    MowGrass,
+    ToggleActuator,
+    PaintBlock,
+    PaintWall,
 }
 
 /// <summary>Resolved 3D Smart Cursor target for the current frame.</summary>
@@ -183,11 +193,32 @@ public sealed class SmartCursorHelper
         bool isWallItem = IsWallItem(heldId);
         bool isTorchItem = IsTorchItem(heldId);
         bool isPlatformItem = IsPlatformItem(heldId);
-        bool isWireItem = IsWireToolItem(heldId);
+        bool isActuationRod = IsActuationRod(heldId);
+        bool isWireItem = IsWireToolItem(heldId) && !isActuationRod;
         bool isEmptyBucket = heldId == "EmptyBucket";
+        bool isStaffOfRegrowth = IsStaffOfRegrowth(heldId);
+        bool isGrassSeed = IsGrassSeedItem(heldId);
+        bool isMoss = IsMossSeedItem(heldId);
+        bool isAcorn = IsAcornItem(heldId);
+        bool isGemCorn = IsGemCornItem(heldId);
+        bool isHerbSeed = IsHerbSeedItem(heldId);
+        bool isClayPot = IsClayPotItem(heldId);
+        bool isPlanterBox = IsPlanterBoxItem(heldId);
+        bool isPumpkinSeed = IsPumpkinSeedItem(heldId);
+        bool isMinecartTrack = IsMinecartTrackItem(heldId);
+        bool isActuator = heldId == "Actuator";
+        bool isPaintBrush = IsPaintBrush(heldId);
+        bool isPaintRoller = IsPaintRoller(heldId);
+        bool isPaintScraper = IsPaintScraper(heldId);
+        bool isBoulder = IsBoulderItem(heldId);
+        bool isPigronata = IsPigronataItem(heldId);
+        bool isLawnMower = IsLawnMowerItem(heldId);
         string? placeableBlockId = Blocks.BlockIdFromItem(heldId);
         bool isNormalSolidBlock = !isTool && !isWallItem && !isTorchItem && !isPlatformItem &&
-            !isWireItem && !isEmptyBucket &&
+            !isWireItem && !isActuationRod && !isEmptyBucket && !isMinecartTrack && !isActuator &&
+            !isStaffOfRegrowth && !isGrassSeed && !isMoss && !isAcorn && !isGemCorn && !isHerbSeed &&
+            !isClayPot && !isPlanterBox && !isPumpkinSeed && !isPaintBrush && !isPaintRoller &&
+            !isPaintScraper && !isBoulder && !isPigronata && !isLawnMower &&
             placeableBlockId != null && Blocks.Model(placeableBlockId) > 0 && Blocks.Info(placeableBlockId).IsSolid;
 
         int bonus = isTool
@@ -291,10 +322,22 @@ public sealed class SmartCursorHelper
                 return SetResult(hammerKind, hammerPos, hammerNormal, "Step_Hammers");
             }
 
+            if (isActuationRod && main.Wiring != null &&
+                StepActuationRod(tool, main, ctx, out var actuationTarget))
+            {
+                return SetResult(SmartCursorTargetKind.ToggleActuator, actuationTarget, Vector3I.Zero, "Step_ActuationRod");
+            }
+
             if (isPlatformItem &&
                 StepPlatforms(tool, main, ctx, out var platformTarget))
             {
                 return SetResult(SmartCursorTargetKind.PlacePlatform, platformTarget, Vector3I.Zero, "Step_Platforms");
+            }
+
+            if (isMinecartTrack &&
+                StepMinecartTracks(tool, main, ctx, heldId, out var trackTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PlaceBlock, trackTarget, Vector3I.Zero, "Step_MinecartTracks");
             }
 
             if (isWallItem && main.Walls != null &&
@@ -303,10 +346,46 @@ public sealed class SmartCursorHelper
                 return SetResult(SmartCursorTargetKind.PlaceWall, wallSolid, wallNormal, "Step_Walls");
             }
 
+            if (isPumpkinSeed &&
+                StepPumpkinSeeds(tool, main, ctx, out var pumpkinTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PlantPumpkin, pumpkinTarget, Vector3I.Zero, "Step_PumpkinSeeds");
+            }
+
+            if (isGrassSeed &&
+                StepGrassSeeds(tool, main, ctx, heldId, out var grassSeedTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PlantSeed, grassSeedTarget, Vector3I.Zero, "Step_GrassSeeds");
+            }
+
+            if (isMoss &&
+                StepMoss(tool, main, ctx, out var mossTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PlantMoss, mossTarget, Vector3I.Zero, "Step_Moss");
+            }
+
+            if (isPigronata &&
+                StepPigronata(tool, main, ctx, out var pigTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PlaceBlock, pigTarget, Vector3I.Zero, "Step_Pigronata");
+            }
+
+            if (isBoulder &&
+                StepBoulders(tool, main, ctx, out var boulderTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PlaceBlock, boulderTarget, Vector3I.Zero, "Step_Boulders");
+            }
+
             if (isTorchItem &&
                 StepTorch(tool, main, ctx, heldId, out var torchTarget))
             {
                 return SetResult(SmartCursorTargetKind.PlaceTorch, torchTarget, Vector3I.Zero, "Step_Torch");
+            }
+
+            if (isLawnMower &&
+                StepLawnMower(tool, main, ctx, out var mowTarget))
+            {
+                return SetResult(SmartCursorTargetKind.MowGrass, mowTarget, Vector3I.Zero, "Step_LawnMower");
             }
 
             if (isNormalSolidBlock && GameSettings.SmartBlocksEnabled &&
@@ -315,10 +394,71 @@ public sealed class SmartCursorHelper
                 return SetResult(SmartCursorTargetKind.PlaceBlock, blockTarget, Vector3I.Zero, "Step_BlocksLines");
             }
 
+            if (isPaintRoller && main.Walls != null &&
+                StepPaintRoller(tool, main, ctx, heldId, out var paintWallSolid, out var paintWallNormal))
+            {
+                return SetResult(SmartCursorTargetKind.PaintWall, paintWallSolid, paintWallNormal, "Step_PaintRoller");
+            }
+
+            if (isPaintBrush &&
+                StepPaintBrush(tool, main, ctx, heldId, out var paintBlockTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PaintBlock, paintBlockTarget, Vector3I.Zero, "Step_PaintBrush");
+            }
+
+            if (isPaintScraper &&
+                StepPaintScraper(tool, main, ctx, heldId, out var scrapeTarget, out var scrapeNormal, out bool scrapeWall))
+            {
+                return SetResult(scrapeWall ? SmartCursorTargetKind.PaintWall : SmartCursorTargetKind.PaintBlock,
+                    scrapeTarget, scrapeNormal, "Step_PaintScrapper");
+            }
+
+            if (isAcorn &&
+                StepAcorns(tool, main, ctx, heldId, out var acornTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PlantSapling, acornTarget, Vector3I.Zero, "Step_Acorns");
+            }
+
+            if (isGemCorn &&
+                StepGemCorns(tool, main, ctx, heldId, out var gemCornTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PlantSapling, gemCornTarget, Vector3I.Zero, "Step_GemCorns");
+            }
+
             if (isEmptyBucket && main.FluidSystem != null &&
                 StepEmptyBuckets(tool, main, ctx, out var liquidTarget))
             {
                 return SetResult(SmartCursorTargetKind.ScoopLiquid, liquidTarget, Vector3I.Zero, "Step_EmptyBuckets");
+            }
+
+            if (isActuator && main.Wiring != null &&
+                StepActuators(tool, main, ctx, out var actuatorTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PlaceBlock, actuatorTarget, Vector3I.Zero, "Step_Actuators");
+            }
+
+            if (isHerbSeed &&
+                StepAlchemySeeds(tool, main, ctx, heldId, out var herbTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PlantHerb, herbTarget, Vector3I.Zero, "Step_AlchemySeeds");
+            }
+
+            if (isPlanterBox &&
+                StepPlanterBox(tool, main, ctx, out var planterTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PlaceBlock, planterTarget, Vector3I.Zero, "Step_PlanterBox");
+            }
+
+            if (isClayPot &&
+                StepClayPots(tool, main, ctx, out var potTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PlaceBlock, potTarget, Vector3I.Zero, "Step_ClayPots");
+            }
+
+            if (isStaffOfRegrowth &&
+                StepStaffOfRegrowth(tool, main, ctx, out var regrowthTarget))
+            {
+                return SetResult(SmartCursorTargetKind.CultivateDirt, regrowthTarget, Vector3I.Zero, "Step_StaffOfRegrowth");
             }
 
             if (isWireItem && main.Wiring != null &&
@@ -574,6 +714,81 @@ public sealed class SmartCursorHelper
     public static bool IsWireToolItem(string? itemId) => itemId is
         "Wire" or "Wrench" or "BlueWrench" or "GreenWrench" or "YellowWrench" or
         "MulticolorWrench" or "WireCutter" or "ActuationRod" or "WireKite";
+
+    public static bool IsActuationRod(string? itemId) => itemId == "ActuationRod";
+
+    public static bool IsStaffOfRegrowth(string? itemId) => itemId is "StaffofRegrowth" or "AcornAxe";
+
+    public static bool IsGrassSeedItem(string? itemId) => itemId is
+        "GrassSeeds" or "CorruptSeeds" or "HallowedSeeds" or "MushroomGrassSeeds" or
+        "JungleGrassSeeds" or "CrimsonSeeds" or "AshGrassSeeds";
+
+    public static string? GrassBlockForSeed(string? itemId) => itemId switch
+    {
+        "GrassSeeds" or "HallowedSeeds" => itemId == "HallowedSeeds" ? "HallowedGrass" : "Grass",
+        "CorruptSeeds" => "CorruptGrass",
+        "CrimsonSeeds" => "CrimsonGrass",
+        "MushroomGrassSeeds" => "MushroomGrass",
+        "JungleGrassSeeds" => "JungleGrass",
+        "AshGrassSeeds" => "AshGrass",
+        _ => null,
+    };
+
+    private static bool GrassSeedAllowsBase(string? itemId, string baseBlockId) => itemId switch
+    {
+        "GrassSeeds" or "HallowedSeeds" => baseBlockId == "Dirt",
+        "CorruptSeeds" or "CrimsonSeeds" => baseBlockId is "Dirt" or "Mud",
+        "MushroomGrassSeeds" or "JungleGrassSeeds" => baseBlockId == "Mud",
+        "AshGrassSeeds" => baseBlockId == "AshBlock",
+        _ => false,
+    };
+
+    public static bool IsMossSeedItem(string? itemId) => itemId is
+        "GreenMoss" or "BrownMoss" or "RedMoss" or "BlueMoss" or "PurpleMoss" or "LavaMoss" or
+        "KryptonMoss" or "XenonMoss" or "ArgonMoss" or "VioletMoss" or "RainbowMoss";
+
+    public static bool IsHerbSeedItem(string? itemId) => itemId is
+        "DaybloomSeeds" or "MoonglowSeeds" or "BlinkrootSeeds" or "DeathweedSeeds" or
+        "WaterleafSeeds" or "FireblossomSeeds" or "ShiverthornSeeds";
+
+    public static bool IsAcornItem(string? itemId) => itemId == "Acorn";
+
+    public static bool IsGemCornItem(string? itemId) => itemId is
+        "GemTreeTopazSeed" or "GemTreeAmethystSeed" or "GemTreeSapphireSeed" or
+        "GemTreeEmeraldSeed" or "GemTreeRubySeed" or "GemTreeDiamondSeed" or "GemTreeAmberSeed";
+
+    public static bool IsPumpkinSeedItem(string? itemId) => itemId == "PumpkinSeed";
+
+    public static bool IsClayPotItem(string? itemId) => itemId == "ClayPot";
+
+    public static bool IsPlanterBoxItem(string? itemId) => itemId is
+        "DayBloomPlanterBox" or "MoonglowPlanterBox" or "CorruptPlanterBox" or "CrimsonPlanterBox" or
+        "BlinkrootPlanterBox" or "WaterleafPlanterBox" or "ShiverthornPlanterBox" or "FireBlossomPlanterBox";
+
+    public static bool IsMinecartTrackItem(string? itemId) => itemId is
+        "MinecartTrack" or "PressureTrack" or "BoosterTrack";
+
+    public static bool IsPaintBrush(string? itemId) => itemId is "Paintbrush" or "SpectrePaintbrush";
+
+    public static bool IsPaintRoller(string? itemId) => itemId is "PaintRoller" or "SpectrePaintRoller";
+
+    public static bool IsPaintScraper(string? itemId) => itemId is "PaintScraper" or "SpectrePaintScraper";
+
+    public static bool IsBoulderItem(string? itemId) => itemId is
+        "Boulder" or "BouncyBoulder" or "LifeCrystalBoulder" or "RainbowBoulder" or "Poulder" or
+        "LavaBoulder" or "SpiderBoulder" or "Ghoulder";
+
+    public static bool IsPigronataItem(string? itemId) => itemId == "Pigronata";
+
+    public static bool IsLawnMowerItem(string? itemId) => itemId == "LawnMower";
+
+    /// <summary>Vanilla TryFindingPaintInplayerInventory: held coating item resolves paintCoating 1 or 2.</summary>
+    public static int ResolvePaintCoating(Player player)
+    {
+        if (player.Inventory.CountItem("GlowPaint") > 0) return 1;
+        if (player.Inventory.CountItem("EchoCoating") > 0) return 2;
+        return 0;
+    }
 
     private static bool InBounds(Vector3I p, Vector3I min, Vector3I max) =>
         p.X >= min.X && p.X <= max.X &&
@@ -1603,6 +1818,640 @@ public sealed class SmartCursorHelper
 
         if (_targets.Count == 0) return false;
         bool found = TryPickBestByRay(_targets, ctx, out focused);
+        _targets.Clear();
+        return found;
+    }
+
+    // ── Remaining vanilla SmartCursorHelper steps (1.4.8.5) ─────────────────────
+
+    private static bool TryPickBestVisibleByRay(
+        VoxelTool tool,
+        List<Vector3I> candidates,
+        in AimContext ctx,
+        out Vector3I best,
+        float minCosFov = DefaultMinCosFov,
+        bool useDepthHint = true)
+    {
+        best = default;
+        float bestScore = float.PositiveInfinity;
+        bool found = false;
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            Vector3I cand = candidates[i];
+            Vector3 center = (Vector3)cand + Vector3.One * 0.5f;
+            if (!TryScoreCandidate(ctx, center, out float score, minCosFov, useDepthHint))
+                continue;
+            if (!HasLineOfSight(tool, ctx.RayOriginLocal, cand))
+                continue;
+            if (!found || score < bestScore)
+            {
+                found = true;
+                bestScore = score;
+                best = cand;
+            }
+        }
+        return found;
+    }
+
+    private static bool HasExposedSide(VoxelTool tool, Vector3I cell)
+    {
+        foreach (var n in SixNeighbors)
+        {
+            int m = (int)tool.GetVoxel(cell + n);
+            if (m == 0 || Blocks.IsCuttableModel(m)) return true;
+        }
+        return false;
+    }
+
+    private static bool IsAirOrCuttable(VoxelTool tool, Vector3I cell)
+    {
+        int m = (int)tool.GetVoxel(cell);
+        return m == 0 || Blocks.IsCuttableModel(m);
+    }
+
+    private static bool IsSolidFloorCell(VoxelTool tool, Main main, Vector3I cell)
+    {
+        int m = (int)tool.GetVoxel(cell);
+        if (m <= 0) return false;
+        if (Blocks.IsPlatformModel(m)) return true;
+        return Blocks.IsSolidModel(m) && !Blocks.IsPlatformModel(m);
+    }
+
+    private static bool TryScanExposedBlocks(
+        VoxelTool tool,
+        Main main,
+        in AimContext ctx,
+        Func<string, bool> allowsBlock,
+        List<Vector3I> targets)
+    {
+        targets.Clear();
+        for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
+        {
+            for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
+            {
+                for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
+                {
+                    var pos = new Vector3I(x, y, z);
+                    int model = (int)tool.GetVoxel(pos);
+                    if (model <= 0) continue;
+                    string blockId = Blocks.Id(model);
+                    if (!allowsBlock(blockId)) continue;
+                    if (!HasExposedSide(tool, pos)) continue;
+                    if (OverlapsPlayerBody(main, ctx, pos)) continue;
+                    if (!TryScoreCandidate(ctx, (Vector3)pos + Vector3.One * 0.5f, out _)) continue;
+                    targets.Add(pos);
+                }
+            }
+        }
+        return targets.Count > 0;
+    }
+
+    private bool StepStaffOfRegrowth(VoxelTool tool, Main main, in AimContext ctx, out Vector3I focused)
+    {
+        focused = default;
+        if (!TryScanExposedBlocks(tool, main, ctx, id => id == "Dirt", _targets)) return false;
+        bool found = TryPickBestVisibleByRay(tool, _targets, ctx, out focused);
+        _targets.Clear();
+        return found;
+    }
+
+    private bool StepGrassSeeds(
+        VoxelTool tool,
+        Main main,
+        in AimContext ctx,
+        string heldId,
+        out Vector3I focused)
+    {
+        focused = default;
+        if (!TryScanExposedBlocks(tool, main, ctx, id => GrassSeedAllowsBase(heldId, id), _targets)) return false;
+        bool found = TryPickBestVisibleByRay(tool, _targets, ctx, out focused);
+        _targets.Clear();
+        return found;
+    }
+
+    private bool StepMoss(VoxelTool tool, Main main, in AimContext ctx, out Vector3I focused)
+    {
+        focused = default;
+        if (!TryScanExposedBlocks(tool, main, ctx, id => id is "Stone" or "MudstoneBlock", _targets)) return false;
+        bool found = TryPickBestVisibleByRay(tool, _targets, ctx, out focused);
+        _targets.Clear();
+        return found;
+    }
+
+    private static bool IsSaplingGround(string blockId) => blockId is
+        "Grass" or "CorruptGrass" or "CrimsonGrass" or "HallowedGrass" or "AshGrass" or
+        "JungleGrass" or "MushroomGrass" or "Snow" or "Ice" or "Sand" or "EbonsandBlock" or
+        "CrimsandBlock" or "PearlsandBlock";
+
+    private static bool HasVerticalClearance(VoxelTool tool, Vector3I pos, int height)
+    {
+        for (int dy = 0; dy < height; dy++)
+        {
+            var cell = pos + Vector3I.Up * dy;
+            int m = (int)tool.GetVoxel(cell);
+            if (m != 0 && !Blocks.IsCuttableModel(m)) return false;
+        }
+        return true;
+    }
+
+    private bool StepAcornsOrGemCorns(
+        VoxelTool tool,
+        Main main,
+        in AimContext ctx,
+        bool gemCorn,
+        out Vector3I focused)
+    {
+        focused = default;
+        _targets.Clear();
+        int clearance = gemCorn ? 6 : 5;
+        for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
+        {
+            for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
+            {
+                for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
+                {
+                    var pos = new Vector3I(x, y, z);
+                    if (!IsAirOrCuttable(tool, pos)) continue;
+                    var groundCell = pos + Vector3I.Down;
+                    int groundModel = (int)tool.GetVoxel(groundCell);
+                    if (groundModel <= 0) continue;
+                    if (!IsSaplingGround(Blocks.Id(groundModel))) continue;
+                    if (IsOccupiedByPlacedObject(main, pos)) continue;
+                    if (!HasVerticalClearance(tool, pos, clearance)) continue;
+                    if (main.FluidSystem != null)
+                    {
+                        Vector3 w = main.Terrain.ToGlobal((Vector3)pos + Vector3.One * 0.5f);
+                        if (main.FluidSystem.GetFluidAt(w) != FluidType.None ||
+                            main.FluidSystem.GetSimulationLevelAt(w) > 0) continue;
+                    }
+                    if (!TryScoreCandidate(ctx, (Vector3)pos + Vector3.One * 0.5f, out _)) continue;
+                    _targets.Add(pos);
+                }
+            }
+        }
+        bool found = _targets.Count > 0 && TryPickBestVisibleByRay(tool, _targets, ctx, out focused);
+        _targets.Clear();
+        return found;
+    }
+
+    private bool StepAcorns(VoxelTool tool, Main main, in AimContext ctx, string heldId, out Vector3I focused)
+    {
+        focused = default;
+        return IsAcornItem(heldId) && StepAcornsOrGemCorns(tool, main, ctx, gemCorn: false, out focused);
+    }
+
+    private bool StepGemCorns(VoxelTool tool, Main main, in AimContext ctx, string heldId, out Vector3I focused)
+    {
+        focused = default;
+        return IsGemCornItem(heldId) && StepAcornsOrGemCorns(tool, main, ctx, gemCorn: true, out focused);
+    }
+
+    private static bool HerbSeedAllowsBase(string? heldId, string groundBlockId, bool hasPlanterOrPot)
+    {
+        if (hasPlanterOrPot) return true;
+        return heldId switch
+        {
+            "DaybloomSeeds" => groundBlockId is "Grass" or "HallowedGrass" or "Dirt",
+            "MoonglowSeeds" => groundBlockId is "JungleGrass" or "Mud",
+            "DeathweedSeeds" => groundBlockId is "CorruptGrass" or "CrimsonGrass" or "Dirt" or "Mud",
+            "WaterleafSeeds" => groundBlockId is "Sand" or "EbonsandBlock" or "CrimsandBlock" or "PearlsandBlock",
+            "FireblossomSeeds" => groundBlockId is "AshBlock",
+            "ShiverthornSeeds" => groundBlockId is "Snow" or "Ice",
+            "BlinkrootSeeds" => groundBlockId is "Dirt" or "Grass" or "CorruptGrass" or "CrimsonGrass" or
+                "HallowedGrass" or "JungleGrass" or "MushroomGrass" or "AshGrass" or "Snow" or "Ice" or "Mud",
+            _ => false,
+        };
+    }
+
+    private bool StepAlchemySeeds(
+        VoxelTool tool,
+        Main main,
+        in AimContext ctx,
+        string heldId,
+        out Vector3I focused)
+    {
+        focused = default;
+        _targets.Clear();
+        var pots = new HashSet<Vector3I>();
+        var tree = main.GetTree();
+        if (tree != null)
+        {
+            foreach (Node node in tree.GetNodesInGroup("placed_furniture"))
+            {
+                if (node is not PlacedHouseItem item || !GodotObject.IsInstanceValid(item)) continue;
+                if (item.IsQueuedForDeletion() || item.GetParent() != main) continue;
+                if (item.FurnitureId == "ClayPot" || IsPlanterBoxItem(item.FurnitureId))
+                    pots.Add(item.VoxelPos);
+            }
+        }
+        for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
+        {
+            for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
+            {
+                for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
+                {
+                    var pos = new Vector3I(x, y, z);
+                    if (!IsAirOrCuttable(tool, pos)) continue;
+                    var groundCell = pos + Vector3I.Down;
+                    bool hasPot = pots.Contains(groundCell);
+                    int groundModel = (int)tool.GetVoxel(groundCell);
+                    string groundId = groundModel > 0 ? Blocks.Id(groundModel) : string.Empty;
+                    if (!hasPot && !HerbSeedAllowsBase(heldId, groundId, false)) continue;
+                    if (hasPot && !HerbSeedAllowsBase(heldId, groundId, true)) continue;
+                    if (IsOccupiedByPlacedObject(main, pos)) continue;
+                    if (!HasVerticalClearance(tool, pos, 2)) continue;
+                    if (!TryScoreCandidate(ctx, (Vector3)pos + Vector3.One * 0.5f, out _)) continue;
+                    _targets.Add(pos);
+                }
+            }
+        }
+        bool found = _targets.Count > 0 && TryPickBestVisibleByRay(tool, _targets, ctx, out focused);
+        _targets.Clear();
+        return found;
+    }
+
+    private bool StepClayPots(VoxelTool tool, Main main, in AimContext ctx, out Vector3I focused)
+    {
+        focused = default;
+        _targets.Clear();
+        for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
+        {
+            for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
+            {
+                for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
+                {
+                    var pos = new Vector3I(x, y, z);
+                    if (!IsAirOrCuttable(tool, pos)) continue;
+                    if (OverlapsPlayerBody(main, ctx, pos)) continue;
+                    if (!IsSolidFloorCell(tool, main, pos + Vector3I.Down)) continue;
+                    if (!PlacedHouseItem.FloorFits(main, pos, new Vector2I(1, 1))) continue;
+                    if (!TryScoreCandidate(ctx, (Vector3)pos + Vector3.One * 0.5f, out _)) continue;
+                    _targets.Add(pos);
+                }
+            }
+        }
+        bool found = _targets.Count > 0 && TryPickBestVisibleByRay(tool, _targets, ctx, out focused);
+        _targets.Clear();
+        return found;
+    }
+
+    private bool StepPlanterBox(VoxelTool tool, Main main, in AimContext ctx, out Vector3I focused)
+    {
+        focused = default;
+        _targets.Clear();
+        var boxCells = new HashSet<Vector3I>();
+        var tree = main.GetTree();
+        if (tree != null)
+        {
+            foreach (Node node in tree.GetNodesInGroup("placed_furniture"))
+            {
+                if (node is not PlacedHouseItem item || !GodotObject.IsInstanceValid(item)) continue;
+                if (item.IsQueuedForDeletion() || item.GetParent() != main) continue;
+                if (!IsPlanterBoxItem(item.FurnitureId)) continue;
+                boxCells.Add(item.VoxelPos);
+            }
+        }
+        if (boxCells.Count == 0) return false;
+        foreach (var box in boxCells)
+        {
+            foreach (var hn in HorizontalNeighbors)
+            {
+                var cand = box + hn;
+                if (boxCells.Contains(cand)) continue;
+                if (!InBounds(cand, ctx.MinReach, ctx.MaxReach)) continue;
+                if (!IsAirOrCuttable(tool, cand)) continue;
+                if (OverlapsPlayerBody(main, ctx, cand)) continue;
+                if (!PlacedHouseItem.FloorFits(main, cand, new Vector2I(1, 1))) continue;
+                if (!TryScoreCandidate(ctx, (Vector3)cand + Vector3.One * 0.5f, out _)) continue;
+                _targets.Add(cand);
+            }
+        }
+        bool found = _targets.Count > 0 && TryPickBestVisibleByRay(tool, _targets, ctx, out focused);
+        _targets.Clear();
+        return found;
+    }
+
+    private bool StepPumpkinSeeds(VoxelTool tool, Main main, in AimContext ctx, out Vector3I focused)
+    {
+        focused = default;
+        _targets.Clear();
+        static bool IsPumpkinGround(string id) => id is "Grass" or "HallowedGrass";
+        for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
+        {
+            for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
+            {
+                for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
+                {
+                    var pos = new Vector3I(x, y, z);
+                    var right = pos + Vector3I.Right;
+                    if (!InBounds(right, ctx.MinReach, ctx.MaxReach)) continue;
+                    if (IsOccupiedByPlacedObject(main, pos) || IsOccupiedByPlacedObject(main, right)) continue;
+                    if (!IsAirOrCuttable(tool, pos) || !IsAirOrCuttable(tool, right)) continue;
+                    if (!IsAirOrCuttable(tool, pos + Vector3I.Up) || !IsAirOrCuttable(tool, right + Vector3I.Up)) continue;
+                    int groundA = (int)tool.GetVoxel(pos + Vector3I.Down);
+                    int groundB = (int)tool.GetVoxel(right + Vector3I.Down);
+                    if (groundA <= 0 || groundB <= 0) continue;
+                    if (!IsPumpkinGround(Blocks.Id(groundA)) || !IsPumpkinGround(Blocks.Id(groundB))) continue;
+                    if (OverlapsPlayerBody(main, ctx, pos) || OverlapsPlayerBody(main, ctx, right)) continue;
+                    if (!TryScoreCandidate(ctx, (Vector3)pos + Vector3.One * 0.5f, out _)) continue;
+                    _targets.Add(pos);
+                }
+            }
+        }
+        bool found = _targets.Count > 0 && TryPickBestVisibleByRay(tool, _targets, ctx, out focused);
+        _targets.Clear();
+        return found;
+    }
+
+    private bool StepMinecartTracks(
+        VoxelTool tool,
+        Main main,
+        in AimContext ctx,
+        string heldId,
+        out Vector3I focused)
+    {
+        focused = default;
+        var existing = new HashSet<Vector3I>();
+        for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
+            for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
+                for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
+                {
+                    var p = new Vector3I(x, y, z);
+                    int m = (int)tool.GetVoxel(p);
+                    if (m > 0 && Blocks.IsTrackModel(m)) existing.Add(p);
+                }
+        if (existing.Count == 0) return false;
+
+        _targets.Clear();
+        bool pressure = heldId == "PressureTrack";
+        foreach (var track in existing)
+        {
+            foreach (var hn in HorizontalNeighbors)
+            {
+                var baseCand = track + hn;
+                if (!InBounds(baseCand, ctx.MinReach, ctx.MaxReach)) continue;
+                if (pressure)
+                {
+                    if (!CanPlaceTrackAt(tool, main, ctx, baseCand)) continue;
+                    if (!TryScoreCandidate(ctx, (Vector3)baseCand + Vector3.One * 0.5f, out _)) continue;
+                    _targets.Add(baseCand);
+                }
+                else
+                {
+                    for (int dy = -1; dy <= 1; dy++)
+                    {
+                        var cand = baseCand + new Vector3I(0, dy, 0);
+                        if (!InBounds(cand, ctx.MinReach, ctx.MaxReach)) continue;
+                        if (!CanPlaceTrackAt(tool, main, ctx, cand)) continue;
+                        if (!TryScoreCandidate(ctx, (Vector3)cand + Vector3.One * 0.5f, out _)) continue;
+                        _targets.Add(cand);
+                    }
+                }
+            }
+        }
+        bool found = _targets.Count > 0 && TryPickBestVisibleByRay(tool, _targets, ctx, out focused);
+        _targets.Clear();
+        return found;
+    }
+
+    private static bool CanPlaceTrackAt(VoxelTool tool, Main main, in AimContext ctx, Vector3I cell)
+    {
+        if (!InBounds(cell, ctx.MinReach, ctx.MaxReach)) return false;
+        if (!IsAirOrCuttable(tool, cell)) return false;
+        if (OverlapsPlayerBody(main, ctx, cell)) return false;
+        int m = (int)tool.GetVoxel(cell);
+        if (m > 0 && Blocks.IsTrackModel(m)) return false;
+        if (IsOccupiedByPlacedObject(main, cell)) return false;
+        return true;
+    }
+
+    private bool StepActuators(VoxelTool tool, Main main, in AimContext ctx, out Vector3I focused)
+    {
+        focused = default;
+        var wiring = main.Wiring;
+        if (wiring == null) return false;
+        _targets.Clear();
+        foreach (var cell in wiring.WirePositions)
+        {
+            if (!InBounds(cell, ctx.MinReach, ctx.MaxReach)) continue;
+            if (wiring.HasDeviceAt(cell, "Actuator")) continue;
+            int model = (int)tool.GetVoxel(cell);
+            if (model <= 0 || !Blocks.IsSolidModel(model) || Blocks.IsPlatformModel(model)) continue;
+            if (!TryScoreCandidate(ctx, (Vector3)cell + Vector3.One * 0.5f, out _)) continue;
+            _targets.Add(cell);
+        }
+        bool found = _targets.Count > 0 && TryPickBestVisibleByRay(tool, _targets, ctx, out focused);
+        _targets.Clear();
+        return found;
+    }
+
+    private bool StepActuationRod(VoxelTool tool, Main main, in AimContext ctx, out Vector3I focused)
+    {
+        focused = default;
+        var wiring = main.Wiring;
+        if (wiring == null) return false;
+        _targets.Clear();
+        foreach (WiringSystem.WiredDevice device in wiring.Devices)
+        {
+            if (device.DeviceType != "Actuator") continue;
+            if (!InBounds(device.VoxelPos, ctx.MinReach, ctx.MaxReach)) continue;
+            if (!TryScoreCandidate(ctx, (Vector3)device.VoxelPos + Vector3.One * 0.5f, out _)) continue;
+            _targets.Add(device.VoxelPos);
+        }
+        bool found = _targets.Count > 0 && TryPickBestVisibleByRay(tool, _targets, ctx, out focused);
+        _targets.Clear();
+        return found;
+    }
+
+    private bool StepPaintBrush(
+        VoxelTool tool,
+        Main main,
+        in AimContext ctx,
+        string heldId,
+        out Vector3I focused)
+    {
+        focused = default;
+        int coating = ResolvePaintCoating(main.Player ?? throw new InvalidOperationException());
+        if (coating == 0) return false;
+        _targets.Clear();
+        for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
+            for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
+                for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
+                {
+                    var pos = new Vector3I(x, y, z);
+                    int model = (int)tool.GetVoxel(pos);
+                    if (model <= 0 || !Blocks.IsSolidModel(model)) continue;
+                    var paint = WorldPaint.GetBlock(main, pos);
+                    if (paint.Coating == coating) continue;
+                    if (!TryScoreCandidate(ctx, (Vector3)pos + Vector3.One * 0.5f, out _)) continue;
+                    _targets.Add(pos);
+                }
+        bool found = _targets.Count > 0 && TryPickBestVisibleByRay(tool, _targets, ctx, out focused);
+        _targets.Clear();
+        return found;
+    }
+
+    private bool StepPaintRoller(
+        VoxelTool tool,
+        Main main,
+        in AimContext ctx,
+        string heldId,
+        out Vector3I focusedSolid,
+        out Vector3I focusedNormal)
+    {
+        focusedSolid = default;
+        focusedNormal = Vector3I.Zero;
+        if (main.Walls == null) return false;
+        int coating = ResolvePaintCoating(main.Player ?? throw new InvalidOperationException());
+        if (coating == 0) return false;
+        float bestScore = float.PositiveInfinity;
+        bool found = false;
+        foreach (var (solid, normal, _) in main.Walls.ExportWalls())
+        {
+            if (!InBounds(solid, ctx.MinReach, ctx.MaxReach)) continue;
+            if (ctx.RayDirLocal.Dot((Vector3)normal) > 0.20f) continue;
+            if (WorldPaint.GetWall(main, solid, normal).Coating == coating) continue;
+            Vector3 faceCenter = (Vector3)solid + Vector3.One * 0.5f + (Vector3)normal * 0.52f;
+            if (!TryScoreCandidate(ctx, faceCenter, out float score)) continue;
+            if (found && score >= bestScore) continue;
+            if (!HasLineOfSight(tool, ctx.RayOriginLocal, solid + normal)) continue;
+            found = true;
+            bestScore = score;
+            focusedSolid = solid;
+            focusedNormal = normal;
+        }
+        return found;
+    }
+
+    private bool StepPaintScraper(
+        VoxelTool tool,
+        Main main,
+        in AimContext ctx,
+        string heldId,
+        out Vector3I focusedPos,
+        out Vector3I focusedNormal,
+        out bool isWall)
+    {
+        focusedPos = default;
+        focusedNormal = Vector3I.Zero;
+        isWall = false;
+        float bestScore = float.PositiveInfinity;
+        bool found = false;
+
+        for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
+            for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
+                for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
+                {
+                    var pos = new Vector3I(x, y, z);
+                    int model = (int)tool.GetVoxel(pos);
+                    if (model <= 0 || !Blocks.IsSolidModel(model)) continue;
+                    var paint = WorldPaint.GetBlock(main, pos);
+                    if (paint.Coating == 0 && paint.Color == 0) continue;
+                    if (!TryScoreCandidate(ctx, (Vector3)pos + Vector3.One * 0.5f, out float score)) continue;
+                    if (found && score >= bestScore) continue;
+                    if (!HasLineOfSight(tool, ctx.RayOriginLocal, pos)) continue;
+                    found = true;
+                    bestScore = score;
+                    focusedPos = pos;
+                    focusedNormal = Vector3I.Zero;
+                    isWall = false;
+                }
+
+        if (main.Walls != null)
+        {
+            foreach (var (solid, normal, _) in main.Walls.ExportWalls())
+            {
+                if (!InBounds(solid, ctx.MinReach, ctx.MaxReach)) continue;
+                if (ctx.RayDirLocal.Dot((Vector3)normal) > 0.20f) continue;
+                var paint = WorldPaint.GetWall(main, solid, normal);
+                if (paint.Coating == 0 && paint.Color == 0) continue;
+                Vector3 faceCenter = (Vector3)solid + Vector3.One * 0.5f + (Vector3)normal * 0.52f;
+                if (!TryScoreCandidate(ctx, faceCenter, out float score)) continue;
+                if (found && score >= bestScore) continue;
+                if (!HasLineOfSight(tool, ctx.RayOriginLocal, solid + normal)) continue;
+                found = true;
+                bestScore = score;
+                focusedPos = solid;
+                focusedNormal = normal;
+                isWall = true;
+            }
+        }
+        return found;
+    }
+
+    private bool StepBoulders(VoxelTool tool, Main main, in AimContext ctx, out Vector3I focused)
+    {
+        focused = default;
+        _targets.Clear();
+        var size = new Vector2I(2, 2);
+        for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
+        {
+            for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
+            {
+                for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
+                {
+                    var origin = new Vector3I(x, y, z);
+                    if (!IsAirOrCuttable(tool, origin)) continue;
+                    var look = (Vector3)origin + new Vector3(0.5f, 0.25f, 0.5f);
+                    if (!TryScoreCandidate(ctx, look, out _)) continue;
+                    bool overlaps = false;
+                    for (int dx = -1; dx <= 0 && !overlaps; dx++)
+                        for (int dy = 0; dy < size.Y && !overlaps; dy++)
+                            if (OverlapsPlayerBody(main, ctx, origin + new Vector3I(dx, dy, 0)))
+                                overlaps = true;
+                    if (overlaps) continue;
+                    if (!PlacedHouseItem.FloorFits(main, origin, size)) continue;
+                    _targets.Add(origin);
+                }
+            }
+        }
+        bool found = _targets.Count > 0 && TryPickBestVisibleByRay(tool, _targets, ctx, out focused);
+        _targets.Clear();
+        return found;
+    }
+
+    private bool StepPigronata(VoxelTool tool, Main main, in AimContext ctx, out Vector3I focused)
+    {
+        focused = default;
+        _targets.Clear();
+        for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
+        {
+            for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
+            {
+                for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
+                {
+                    var pos = new Vector3I(x, y, z);
+                    if (!IsAirOrCuttable(tool, pos)) continue;
+                    if (!IsSolidFloorCell(tool, main, pos + Vector3I.Down)) continue;
+                    if (!HasVerticalClearance(tool, pos, 3)) continue;
+                    if (OverlapsPlayerBody(main, ctx, pos) || OverlapsPlayerBody(main, ctx, pos + Vector3I.Up)) continue;
+                    if (IsOccupiedByPlacedObject(main, pos)) continue;
+                    if (!TryScoreCandidate(ctx, (Vector3)pos + Vector3.One * 0.5f, out _)) continue;
+                    _targets.Add(pos);
+                }
+            }
+        }
+        bool found = _targets.Count > 0 && TryPickBestVisibleByRay(tool, _targets, ctx, out focused);
+        _targets.Clear();
+        return found;
+    }
+
+    private bool StepLawnMower(VoxelTool tool, Main main, in AimContext ctx, out Vector3I focused)
+    {
+        focused = default;
+        _targets.Clear();
+        for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
+            for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
+                for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
+                {
+                    var pos = new Vector3I(x, y, z);
+                    int model = (int)tool.GetVoxel(pos);
+                    if (model <= 0) continue;
+                    if (Blocks.Id(model) is not ("Grass" or "HallowedGrass")) continue;
+                    if (!TryScoreCandidate(ctx, (Vector3)pos + Vector3.One * 0.5f, out _)) continue;
+                    _targets.Add(pos);
+                }
+        bool found = _targets.Count > 0 && TryPickBestVisibleByRay(tool, _targets, ctx, out focused);
         _targets.Clear();
         return found;
     }

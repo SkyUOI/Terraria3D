@@ -145,6 +145,14 @@ public partial class MainGameUi
                 SliderRow("Green", Tr("Main.Terraria3D.Settings.Green"), GameSettings.CursorColor.G, 0, 1, v => AdjustCursor(1, v));
                 SliderRow("Blue", Tr("Main.Terraria3D.Settings.Blue"), GameSettings.CursorColor.B, 0, 1, v => AdjustCursor(2, v));
                 ToggleRow("Crosshair", Tr("Main.Terraria3D.Settings.Crosshair"), () => GameSettings.ShowCrosshair, v => GameSettings.ShowCrosshair = v);
+                ToggleRow("BlockCrosshair", Tr("Main.Terraria3D.Settings.BlockCrosshair"), () => GameSettings.BlockCrosshair, v =>
+                {
+                    GameSettings.BlockCrosshair = v;
+                    RefreshCrosshairStyle();
+                });
+                ToggleRow("SmartCursorHoldRelease", Tr("Main.Terraria3D.Settings.SmartCursorHoldRelease"),
+                    () => GameSettings.SmartCursorHoldCanReleaseMidUse,
+                    v => GameSettings.SmartCursorHoldCanReleaseMidUse = v);
                 _row += 10;
                 Heading(Menu(161));
                 ActionRow("SmartCursorMode", () => Menu(GameSettings.SmartCursorModeIsToggle ? 121 : 122),

@@ -360,6 +360,18 @@ public sealed class WorldPersistence
                         });
                         continue;
                     }
+                    // Earlier saves placed fake chests as static furniture. Migrate them to
+                    // trapped-chest nodes that support the opening trigger and wire pulse.
+                    if (f.FurnitureId != null && PlacedChest.IsTrappedChestItem(f.FurnitureId))
+                    {
+                        main.AddChild(new PlacedChest
+                        {
+                            ChestKey = f.FurnitureId,
+                            Position = new Vector3(f.X, f.Y, f.Z),
+                            VoxelPos = new Vector3I(f.Vx, f.Vy, f.Vz),
+                        });
+                        continue;
+                    }
                     var furn = new PlacedHouseItem
                     {
                         FurnitureId = string.IsNullOrEmpty(f.FurnitureId) ? "WoodenTable" : f.FurnitureId,

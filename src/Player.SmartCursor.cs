@@ -241,7 +241,7 @@ public partial class Player
         {
             SmartInteractKind.Npc => target.Npc != null && _mainGameUi != null &&
                 _mainGameUi.TryTalkToNpc(target.Npc),
-            SmartInteractKind.Chest => target.Chest != null && _mainGameUi != null &&
+            SmartInteractKind.Chest => target.Chest != null &&
                 OpenSmartInteractChest(target.Chest),
             SmartInteractKind.Door => target.HouseItem != null && target.HouseItem.UseDoor(_main),
             SmartInteractKind.Switch => target.Device != null
@@ -257,6 +257,7 @@ public partial class Player
 
     private bool OpenSmartInteractChest(PlacedChest chest)
     {
+        if (chest.IsTrappedChest) return chest.TriggerTrappedChest(_main!);
         if (_mainGameUi == null) return false;
         if (chest.IsDresser)
             _mainGameUi.OpenDresser(chest);

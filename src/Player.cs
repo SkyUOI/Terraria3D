@@ -2247,6 +2247,23 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         }
 
+        if (PlacedChest.IsTrappedChestItem(selected.ItemId))
+        {
+            using var fTool = _main.Terrain.GetVoxelTool();
+            if (fTool == null || fTool.GetVoxel(voxelPos) != 0) return false;
+            if (!PlacedChest.CanPlace(_main, voxelPos, true)) return false;
+            Vector3 trapPos = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(1f, 0f, 1f));
+            var trappedChest = new PlacedChest
+            {
+                ChestKey = selected.ItemId,
+                Position = trapPos,
+                VoxelPos = voxelPos,
+            };
+            _main.AddChild(trappedChest);
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            return true;
+        }
+
         bool storage = PlacedChest.IsStorage(selected.ItemId);
         if (storage || selected.ItemId is "Chest" or "DefendersForge" or "GoldenChest")
         {
@@ -5650,6 +5667,10 @@ public partial class Player : CharacterBody3D, IDamageable
             closest = distance;
             activate = action;
         }
+        foreach (var node in GetTree().GetNodesInGroup("trapped_chests"))
+            if (node is PlacedChest trapped && !trapped.IsQueuedForDeletion() &&
+                trapped.GetParent() == _main && trapped.Visual is { } trappedMesh)
+                Consider(trappedMesh, () => trapped.TriggerTrappedChest(_main));
         foreach (var node in GetTree().GetNodesInGroup("switchable_furniture"))
             if (node is PlacedHouseItem fixture && !fixture.IsQueuedForDeletion() &&
                 fixture.GetParent() == _main && fixture.Fixture is { } mesh)

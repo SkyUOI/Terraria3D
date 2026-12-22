@@ -306,6 +306,16 @@ public sealed class SmartInteractSystem
                 cells, chest.ChestKey, chest.DisplayName, chest.VoxelPos, chest: chest);
         }
 
+        // Fake trapped chests (vanilla tile 441/468): same chest target, but activation fires wires.
+        foreach (Node node in tree.GetNodesInGroup("trapped_chests"))
+        {
+            if (node is not PlacedChest chest || !chest.IsTrappedChest || !GodotObject.IsInstanceValid(chest)) continue;
+            if (chest.IsQueuedForDeletion() || chest.GetParent() != main) continue;
+            Vector3I[] cells = ChestInteractionCells(chest);
+            Consider(SmartInteractKind.Chest, chest, chest.Bounds.GetCenter(), chest.Bounds.Size,
+                cells, chest.ChestKey, chest.DisplayName, chest.VoxelPos, chest: chest);
+        }
+
         // Doors / tall gates (vanilla tile 10/388/389).
         foreach (Node node in tree.GetNodesInGroup("placed_doors"))
         {

@@ -859,6 +859,31 @@ public partial class WiringSystem : Node3D
         return total;
     }
 
+    /// <summary>
+    /// Vanilla Wiring.TripWire over an arbitrary tile area (fake chest tile 441/468 2x2):
+    /// each wire color present in the area fires once with every wire cell in the area as a source.
+    /// </summary>
+    public int TriggerArea(IEnumerable<Vector3I> cells)
+    {
+        var positions = new List<Vector3I>(cells);
+        if (positions.Count == 0) return 0;
+        int total = 0;
+        for (int c = 0; c < 4; c++)
+        {
+            HashSet<Vector3I>? sources = null;
+            var wireSet = _wiresByColor[c];
+            foreach (var pos in positions)
+            {
+                if (!wireSet.Contains(pos)) continue;
+                sources ??= new HashSet<Vector3I>();
+                sources.Add(pos);
+            }
+            if (sources != null) total += PulseColor(sources, (WireColor)c);
+        }
+        FlushLogicGates();
+        return total;
+    }
+
     private void PulseColorsAtCell(Vector3I origin)
     {
         int mask = GetWireColorMask(origin);

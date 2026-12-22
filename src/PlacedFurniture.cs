@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.items;
 
 namespace Terraria3D;
@@ -382,15 +383,27 @@ public partial class PlacedStation : Node3D
 public partial class PlacedChest : Node3D
 {
     public const int SlotCount = 40;
+    private const int TrappedFrameTicks = 6;
+    private static readonly int[] TrappedFrameData = [1, 2, 2, 2, 1];
     private MeshInstance3D? _visual;
     private ArrayMesh[]? _frames;
     private double _counter;
+    private bool _trappedAnimating;
+    private double _trappedTicks;
+    private int _trappedStep;
     public int LidFrame { get; private set; }
+    public int TrappedAnimationFrame { get; private set; }
+    public int TrappedTriggerCount { get; private set; }
     public bool IsOpen { get; private set; }
     internal bool Animated => _frames != null;
     public bool IsDresser => IsDresserItem(ChestKey);
+    public MeshInstance3D? Visual => _visual;
+    public bool IsTrappedChest => IsTrappedChestItem(ChestKey);
     internal static bool IsDresserItem(string id) =>
         id.EndsWith("Dresser", StringComparison.Ordinal) && PlacedHouseItem.HasModel(id);
+
+    internal static bool IsTrappedChestItem(string id) =>
+        !string.IsNullOrEmpty(id) && PlacedHouseItem.MeshFor(id)?.HasMeta("trapped_chest") == true;
 
     // Tile 88: the selected voxel is the middle lower cell of the 3×2 front.
     internal Aabb Bounds => IsDresser
@@ -415,8 +428,76 @@ public partial class PlacedChest : Node3D
 
     internal void SetOpen(bool open)
     {
+        if (IsTrappedChest) return;
         IsOpen = open;
         SetPhysicsProcess(Animated);
+    }
+
+    /// <summary>
+    /// Vanilla fake chest (tile 441/468) interaction: opening plays the temporary animation
+    /// sequence 1,2,2,2,1 at six ticks per step and pulses all wires in its 2x2 footprint.
+    /// </summary>
+    public bool TriggerTrappedChest(Main main)
+    {
+        if (!IsTrappedChest || _frames == null || _visual == null || IsQueuedForDeletion()) return false;
+        _trappedAnimating = true;
+        _trappedStep = 0;
+        _trappedTicks = 0;
+        TrappedTriggerCount++;
+        ApplyTrappedFrame(TrappedFrameData[0]);
+        SetProcess(true);
+        SoundManager.Play("Mech_0", pitchJitter: 0.08f);
+        main.Wiring.TriggerArea(TrappedFootprintCells());
+        return true;
+    }
+
+    private Vector3I[] TrappedFootprintCells()
+    {
+        var cells = new Vector3I[8];
+        int index = 0;
+        for (int x = 0; x < 2; x++)
+            for (int y = 0; y < 2; y++)
+                for (int z = 0; z < 2; z++)
+                    cells[index++] = VoxelPos + new Vector3I(x, y, z);
+        return cells;
+    }
+
+    private void ApplyTrappedFrame(int frame)
+    {
+        frame = Mathf.Clamp(frame, 0, 2);
+        TrappedAnimationFrame = frame;
+        LidFrame = frame;
+        if (_visual != null && _frames != null) _visual.Mesh = _frames[frame];
+    }
+
+    private void AdvanceTrappedChestTicks(double ticks)
+    {
+        if (!_trappedAnimating) return;
+        _trappedTicks += ticks;
+        while (_trappedTicks >= TrappedFrameTicks)
+        {
+            _trappedTicks -= TrappedFrameTicks;
+            _trappedStep++;
+            if (_trappedStep >= TrappedFrameData.Length)
+            {
+                _trappedAnimating = false;
+                ApplyTrappedFrame(0);
+                SetProcess(false);
+                return;
+            }
+            ApplyTrappedFrame(TrappedFrameData[_trappedStep]);
+        }
+    }
+
+    public void AdvanceTrappedChestForTest(int ticks)
+    {
+        if (ticks < 0) ticks = 0;
+        AdvanceTrappedChestTicks(ticks);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_trappedAnimating) AdvanceTrappedChestTicks(delta * 60.0);
     }
 
     // Chest.UpdateChestFrames: reverse in place, endpoints at 0 and 10 ticks.
@@ -435,14 +516,15 @@ public partial class PlacedChest : Node3D
 
     internal static PlacedChest? At(Main main, Vector3I cell)
     {
-        foreach (var node in main.GetTree().GetNodesInGroup("storage_chests"))
-        {
-            if (node is not PlacedChest chest || chest.IsQueuedForDeletion() || chest.GetParent() != main) continue;
-            var offset = cell - chest.VoxelPos;
-            if ((uint)offset.Y >= 2) continue;
-            if (chest.IsDresser ? offset.Z == 0 && Math.Abs(offset.X) <= 1 :
-                (uint)offset.X < 2 && (uint)offset.Z < 2) return chest;
-        }
+        foreach (string group in new[] { "storage_chests", "trapped_chests" })
+            foreach (var node in main.GetTree().GetNodesInGroup(group))
+            {
+                if (node is not PlacedChest chest || chest.IsQueuedForDeletion() || chest.GetParent() != main) continue;
+                var offset = cell - chest.VoxelPos;
+                if ((uint)offset.Y >= 2) continue;
+                if (chest.IsDresser ? offset.Z == 0 && Math.Abs(offset.X) <= 1 :
+                    (uint)offset.X < 2 && (uint)offset.Z < 2) return chest;
+            }
         return null;
     }
 
@@ -466,6 +548,13 @@ public partial class PlacedChest : Node3D
     internal bool TryRemove(Main main)
     {
         if ((!Animated && !IsDresser) || IsQueuedForDeletion() || IsOpen || Array.Exists(Slots, slot => !slot.IsEmpty)) return false;
+        // Fake chests are local circuit switches (not part of chest-content replication).
+        if (IsTrappedChest)
+        {
+            if (main.SpawnManager.SpawnDroppedItem(DropItemId(ChestKey), 1, Bounds.GetCenter()) == null) return false;
+            QueueFree();
+            return true;
+        }
         var net = main.Network;
         if (net is { SessionActive: true })
         {
@@ -573,7 +662,8 @@ public partial class PlacedChest : Node3D
         {
             if (ChestKey == "Golden")
                 return TranslationServer.Translate("Items.ItemName.GoldenChest").ToString();
-            if (IsStorage(ChestKey)) return TranslationServer.Translate($"Items.ItemName.{ChestKey}").ToString();
+            if (IsTrappedChest || IsStorage(ChestKey))
+                return TranslationServer.Translate($"Items.ItemName.{ChestKey}").ToString();
             if (ChestKey == "DefendersForge")
                 return TranslationServer.Translate("Items.ItemName.DefendersForge").ToString();
             if (!string.IsNullOrEmpty(ChestKey))
@@ -594,25 +684,47 @@ public partial class PlacedChest : Node3D
             Slots[i] = ItemStack.Empty;
     }
 
-    public string ModelKey => ChestKey == "Golden" ? "chest_golden" : IsStorage(ChestKey) ? ChestKey : ChestKey switch
-    {
-        "Adventure" or "" => "chest_wood",
-        "Skyware" => "chest_skyware",
-        "Dungeon" => "chest_gold",
-        "JungleTemple" => "chest_lihzahrd",
-        "Shadow" => "chest_shadow",
-        "Crimson" => "chest_crimson",
-        "Jungle" => "chest_jungle",
-        "Corruption" => "chest_corruption",
-        "DefendersForge" => "defenders_forge",
-        _ => "chest_wood",
-    };
+    public string ModelKey => ChestKey == "Golden" ? "chest_golden" :
+        IsTrappedChest ? ChestKey : IsStorage(ChestKey) ? ChestKey : ChestKey switch
+        {
+            "Adventure" or "" => "chest_wood",
+            "Skyware" => "chest_skyware",
+            "Dungeon" => "chest_gold",
+            "JungleTemple" => "chest_lihzahrd",
+            "Shadow" => "chest_shadow",
+            "Crimson" => "chest_crimson",
+            "Jungle" => "chest_jungle",
+            "Corruption" => "chest_corruption",
+            "DefendersForge" => "defenders_forge",
+            _ => "chest_wood",
+        };
 
     public override void _Ready()
     {
         base._Ready();
         AddToGroup("placed_chest");
         SetPhysicsProcess(false);
+        if (IsTrappedChest)
+        {
+            AddToGroup("trapped_chests");
+            var trappedClosed = PlacedHouseItem.MeshFor(ChestKey)!;
+            _frames =
+            [
+                trappedClosed,
+                trappedClosed.GetMeta("trapped_ajar").As<ArrayMesh>(),
+                trappedClosed.GetMeta("trapped_open").As<ArrayMesh>(),
+            ];
+            _visual = new MeshInstance3D
+            {
+                Name = "ChestModel",
+                Mesh = trappedClosed,
+                Scale = Vector3.One * (Constants.BlockSize / 8f),
+                Position = Vector3.Down * (Constants.BlockSize / 8f),
+            };
+            AddChild(_visual);
+            SetProcess(false);
+            return;
+        }
         if (IsStorage(ChestKey))
         {
             AddToGroup("storage_chests");

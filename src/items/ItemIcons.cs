@@ -3501,6 +3501,8 @@ public static class ItemIcons
         ["Fake_MeteoriteChest"] = "Item_3702",
         ["Fake_GraniteChest"] = "Item_3703",
         ["Fake_MarbleChest"] = "Item_3704",
+        ["Fake_newchest1"] = "Item_3705",
+        ["Fake_newchest2"] = "Item_3706",
         ["Fake_CrystalChest"] = "Item_3886",
         ["Fake_GoldenChest"] = "Item_3887",
         ["CrystalDoor"] = "Item_3888",

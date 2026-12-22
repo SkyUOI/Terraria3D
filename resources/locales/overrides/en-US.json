@@ -449,6 +449,10 @@
 		}
 	},
 	"Items": {
+		"ItemName": {
+			"Fake_newchest1": "Trapped Chest",
+			"Fake_newchest2": "Trapped Chest"
+		},
 		"ItemTooltip": {
 			"WarTable": "Usable when placed\nIncreased your max number of sentries by 1"
 		}

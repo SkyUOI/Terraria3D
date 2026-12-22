@@ -449,6 +449,10 @@
 		}
 	},
 	"Items": {
+		"ItemName": {
+			"Fake_newchest1": "机关宝箱",
+			"Fake_newchest2": "机关宝箱"
+		},
 		"ItemTooltip": {
 			"WarTable": "放置后即可使用\n哨兵数量上限增加1"
 		}

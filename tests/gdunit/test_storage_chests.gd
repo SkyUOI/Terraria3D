@@ -41,9 +41,10 @@ func test_storage_chests():
 		assert_bool(player.PlaceSelectedBlockAt(anchor)).is_false()
 		assert_int(player.CountInventoryItem(id)).is_equal(1)
 		var box = get_tree().get_nodes_in_group("storage_chests").back()
-		assert_str(box.ChestKey).is_equal(id)
+		var chest_key = "Golden" if id == "GoldenChest" else id
+		assert_str(box.ChestKey).is_equal(chest_key)
 		assert_bool(box.IsNetworkProxy).is_false()
-		assert_str(str(box.NetworkKey)).is_equal("%s:%d,%d,%d" % [id, anchor.x, anchor.y, anchor.z])
+		assert_str(str(box.NetworkKey)).is_equal("%s:%d,%d,%d" % [chest_key, anchor.x, anchor.y, anchor.z])
 		box.NotifyNetworkChanged()
 		assert_str(box.DisplayName).is_not_equal("Items.ItemName." + id)
 		var visual = box.get_child(0)
@@ -101,5 +102,5 @@ func test_storage_chests():
 		assert_bool(player.HitVoxelWithTool(anchor + Vector3i.ONE, "CopperPickaxe")).is_true()
 		assert_str(get_tree().get_nodes_in_group("dropped_item").back().ItemId).is_equal(id)
 		count += 1
-	assert_int(count).is_equal(70)
+	assert_int(count).is_equal(79)
 	await Helper.dispose_world(self, world)

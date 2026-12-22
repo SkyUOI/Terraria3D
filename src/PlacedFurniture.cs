@@ -399,9 +399,19 @@ public partial class PlacedChest : Node3D
         : new(GlobalPosition - new Vector3(1, 0, 1) * Constants.BlockSize,
         Vector3.One * (2 * Constants.BlockSize));
 
+    // "Golden" is the saved/network key for the GoldenChest item (model GoldenChest.res);
+    // other storage keys use the item id directly.
+    internal static string StorageModelId(string chestKey) =>
+        chestKey == "Golden" ? "GoldenChest" : chestKey;
+
+    internal static string DropItemId(string chestKey) =>
+        chestKey == "Golden" ? "GoldenChest" : chestKey;
+
     internal static bool IsStorage(string id) =>
-        IsDresserItem(id) || (id is "Barrel" or "TrashCan" || id.EndsWith("Chest", StringComparison.Ordinal)) &&
-        PlacedHouseItem.MeshFor(id)?.HasMeta("chest_open") == true;
+        id == "Golden"
+            ? PlacedHouseItem.MeshFor("GoldenChest")?.HasMeta("chest_open") == true
+            : IsDresserItem(id) || (id is "Barrel" or "TrashCan" || id.EndsWith("Chest", StringComparison.Ordinal)) &&
+              PlacedHouseItem.MeshFor(id)?.HasMeta("chest_open") == true;
 
     internal void SetOpen(bool open)
     {
@@ -463,12 +473,12 @@ public partial class PlacedChest : Node3D
                 return net.RequestChestRemove(net.ChestKeyFor(this));
             if (net.GetChestLockHolder(net.ChestKeyFor(this)) != 0)
                 return false;
-            if (main.SpawnManager.SpawnDroppedItem(ChestKey, 1, Bounds.GetCenter()) == null) return false;
+            if (main.SpawnManager.SpawnDroppedItem(DropItemId(ChestKey), 1, Bounds.GetCenter()) == null) return false;
             net.NotifyHostChestRemoved(this);
             QueueFree();
             return true;
         }
-        if (main.SpawnManager.SpawnDroppedItem(ChestKey, 1, Bounds.GetCenter()) == null) return false;
+        if (main.SpawnManager.SpawnDroppedItem(DropItemId(ChestKey), 1, Bounds.GetCenter()) == null) return false;
         QueueFree();
         return true;
     }
@@ -561,11 +571,11 @@ public partial class PlacedChest : Node3D
     {
         get
         {
+            if (ChestKey == "Golden")
+                return TranslationServer.Translate("Items.ItemName.GoldenChest").ToString();
             if (IsStorage(ChestKey)) return TranslationServer.Translate($"Items.ItemName.{ChestKey}").ToString();
             if (ChestKey == "DefendersForge")
                 return TranslationServer.Translate("Items.ItemName.DefendersForge").ToString();
-            if (ChestKey == "Golden")
-                return TranslationServer.Translate("Items.ItemName.GoldenChest").ToString();
             if (!string.IsNullOrEmpty(ChestKey))
             {
                 string key = $"Main.Terraria3D.Chest.{ChestKey}";
@@ -584,12 +594,11 @@ public partial class PlacedChest : Node3D
             Slots[i] = ItemStack.Empty;
     }
 
-    public string ModelKey => IsStorage(ChestKey) ? ChestKey : ChestKey switch
+    public string ModelKey => ChestKey == "Golden" ? "chest_golden" : IsStorage(ChestKey) ? ChestKey : ChestKey switch
     {
         "Adventure" or "" => "chest_wood",
         "Skyware" => "chest_skyware",
         "Dungeon" => "chest_gold",
-        "Golden" => "chest_golden",
         "JungleTemple" => "chest_lihzahrd",
         "Shadow" => "chest_shadow",
         "Crimson" => "chest_crimson",
@@ -613,11 +622,12 @@ public partial class PlacedChest : Node3D
                 AddChild(new PlacedHouseItem { FurnitureId = ChestKey, VoxelPos = VoxelPos });
                 return;
             }
-            var closed = PlacedHouseItem.MeshFor(ChestKey)!;
+            var closed = PlacedHouseItem.MeshFor(StorageModelId(ChestKey))!;
             _frames = [closed, closed.GetMeta("chest_ajar").As<ArrayMesh>(), closed.GetMeta("chest_open").As<ArrayMesh>()];
             _visual = new MeshInstance3D
             {
-                Name = "ChestModel", Mesh = closed,
+                Name = "ChestModel",
+                Mesh = closed,
                 Scale = Vector3.One * (Constants.BlockSize / 8f),
                 Position = Vector3.Down * (Constants.BlockSize / 8f),
             };

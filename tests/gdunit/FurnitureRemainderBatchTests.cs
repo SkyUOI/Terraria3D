@@ -501,11 +501,11 @@ public partial class FurnitureRemainderBatchTests
                 .OverrideFailureMessage($"ItemIcons.Icon returned null for furniture {id}").IsNotNull();
 
             bool storage = PlacedChest.IsStorage(id) || PlacedChest.IsDresserItem(id);
-            // SkywareChest / LihzahrdChest have closed/open PlacedChest art but no furniture .res yet.
-            bool chestArtOnly = id is "SkywareChest" or "LihzahrdChest";
-            AssertBool(storage || chestArtOnly || PlacedHouseItem.HasModel(id))
+            if (id is "SkywareChest" or "LihzahrdChest")
+                AssertBool(storage).OverrideFailureMessage($"{id} must be a placeable storage chest").IsTrue();
+            AssertBool(storage || PlacedHouseItem.HasModel(id))
                 .OverrideFailureMessage($"{id} missing placed model registration").IsTrue();
-            if (!storage && !chestArtOnly)
+            if (!storage)
                 AssertObject(PlacedHouseItem.MeshFor(id))
                     .OverrideFailureMessage($"{id} .res mesh failed to load").IsNotNull();
 

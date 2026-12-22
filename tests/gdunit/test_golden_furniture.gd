@@ -119,6 +119,12 @@ func test_golden_furniture_placement_golden_chest_and_door() -> void:
 
 	# Golden Chest routes to the 40-slot PlacedChest storage with vanilla name/model.
 	var chest_cell := _find_air(world, base, Vector3i(12, 4, 8))
+	var chest_tool = world.Terrain.get_voxel_tool()
+	for x in 2:
+		for z in 2:
+			for y in range(0, 3):
+				chest_tool.set_voxel(chest_cell + Vector3i(x, y, z), 0)
+			chest_tool.set_voxel(chest_cell + Vector3i(x, -1, z), world.GetBlockModel("Stone"))
 	player.ClearMainInventory()
 	player.GiveItem("GoldenChest", 1)
 	assert_bool(player.SelectItemById("GoldenChest")).is_true()

@@ -2007,7 +2007,7 @@ public partial class MultiplayerManager : Node
             (_chestLocks.TryGetValue(key, out long holder) && holder != 0);
         if (!reject)
         {
-            if (MainScene.SpawnManager.SpawnDroppedItem(chest!.ChestKey, 1, chest.Bounds.GetCenter()) == null)
+            if (MainScene.SpawnManager.SpawnDroppedItem(PlacedChest.DropItemId(chest!.ChestKey), 1, chest.Bounds.GetCenter()) == null)
                 reject = true;
         }
         if (reject)

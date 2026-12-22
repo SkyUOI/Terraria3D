@@ -2259,12 +2259,12 @@ public partial class Player : CharacterBody3D, IDamageable
             Vector3 worldPos = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(offset, 0, offset));
             var chest = new PlacedChest
             {
-                ChestKey = storage ? selected.ItemId : selected.ItemId switch
-                {
-                    "DefendersForge" => "DefendersForge",
-                    "GoldenChest" => "Golden",
-                    _ => string.Empty,
-                },
+                ChestKey = selected.ItemId == "GoldenChest" ? "Golden" :
+                    storage ? selected.ItemId : selected.ItemId switch
+                    {
+                        "DefendersForge" => "DefendersForge",
+                        _ => string.Empty,
+                    },
                 Position = worldPos,
                 VoxelPos = voxelPos,
             };

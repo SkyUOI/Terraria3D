@@ -303,7 +303,7 @@ public sealed class SmartInteractSystem
             if (chest.IsQueuedForDeletion() || chest.GetParent() != main) continue;
             Vector3I[] cells = ChestInteractionCells(chest);
             Consider(SmartInteractKind.Chest, chest, chest.Bounds.GetCenter(), chest.Bounds.Size,
-                cells, chest.ChestKey, ItemArt.Name(chest.ChestKey), chest.VoxelPos, chest: chest);
+                cells, chest.ChestKey, chest.DisplayName, chest.VoxelPos, chest: chest);
         }
 
         // Doors / tall gates (vanilla tile 10/388/389).

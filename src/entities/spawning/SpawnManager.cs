@@ -990,7 +990,8 @@ public partial class SpawnManager : Node3D
             if (node is not Terraria3D.entities.npcs.Npc npc || !GodotObject.IsInstanceValid(npc) ||
                 npc.IsQueuedForDeletion() || npc.IsDead) continue;
             if (npc.TypeId.StartsWith("Town", System.StringComparison.Ordinal) ||
-                npc.TypeId is "OldMan" or "SkeletonMerchant" or "BartenderUnconscious") continue;
+                npc.TypeId is "OldMan" or "SkeletonMerchant" or "BartenderUnconscious" ||
+                npc.IsBoundTownNpc) continue;
             if (npc.GlobalPosition.DistanceTo(Target.GlobalPosition) > 80f) continue;
             count++;
         }

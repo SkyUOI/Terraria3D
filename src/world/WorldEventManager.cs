@@ -612,7 +612,7 @@ public partial class WorldEventManager : Node3D
             int count = 0;
             foreach (Node node in GetTree().GetNodesInGroup("npc"))
                 if (node is entities.npcs.Npc npc && GodotObject.IsInstanceValid(npc) && !npc.IsDead &&
-                    !npc.IsQueuedForDeletion() && npc.HasMovedIn)
+                    !npc.IsQueuedForDeletion() && npc.HasMovedIn && !npc.IsBoundTownNpc)
                     count++;
             return count;
         }
@@ -1045,6 +1045,11 @@ public partial class WorldEventManager : Node3D
                 MainScene?.MarkPirateInvasionDefeated();
                 CleanupPirateInvasionHostiles();
                 AchievementManager.Unlock("WALK_THE_PLANK");
+            }
+            else if (finished == "GoblinArmy")
+            {
+                // Vanilla Main.SetEventFlagCleared(ref NPC.downedGoblins, 0).
+                MainScene?.MarkGoblinArmyDefeated();
             }
             LastInvasionLost = false;
             GD.Print($"[Event] Invasion defeated: {finished}");

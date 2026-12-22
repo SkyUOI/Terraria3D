@@ -969,6 +969,194 @@ public partial class Main : Node3D
         SaveBartenderProgress();
     }
 
+    // ===== Bound town NPC rescue chain (vanilla NPC 105/106/123/354/376/589) =====
+    private const float BoundNpcSpawnRollIntervalSeconds = 0.75f;
+    private const float BoundNpcForcedSpawnSeconds = 30f;
+    private readonly Dictionary<string, float> _boundNpcSpawnElapsed = new();
+    private float _boundNpcSpawnRollTimer;
+    public int BoundNpcSpawnRollRandomCalls { get; private set; }
+    public int BoundNpcSpawnRollOverrideForTest { get; set; } = -1;
+
+    /// <summary>Vanilla NPC.downedGoblins world flag (Goblin Army defeated).</summary>
+    public bool DownedGoblins => Persistence.DownedGoblins;
+    public bool SavedGoblin => Persistence.SavedGoblin;
+    public bool SavedWizard => Persistence.SavedWizard;
+    public bool SavedMech => Persistence.SavedMech;
+    public bool SavedMechanic => Persistence.SavedMech;
+    public bool SavedStylist => Persistence.SavedStylist;
+    public bool SavedAngler => Persistence.SavedAngler;
+    public bool SavedGolfer => Persistence.SavedGolfer;
+
+    /// <summary>Mark the vanilla NPC.downedGoblins world progress flag (called on Goblin Army defeat).</summary>
+    public void MarkGoblinArmyDefeated() => Persistence.DownedGoblins = true;
+
+    public bool IsBoundNpcSaved(string typeId) => BoundTownNpcSystem.IsSaved(Persistence, typeId);
+    public bool IsBoundTownNpcRescued(string typeId) => IsBoundNpcSaved(typeId);
+    public bool HasBoundTownNpc(string boundTypeId) => BoundTownNpcSystem.HasActiveBoundNpc(this, boundTypeId);
+    public bool HasBoundNpc(string boundTypeId) => HasBoundTownNpc(boundTypeId);
+    public Vector3 GetBoundTownNpcSpawnSite(string typeId) =>
+        BoundTownNpcSystem.GetSpawnSite(this, typeId);
+    public Vector3 GetBoundNpcSpawnSite(string typeId) => GetBoundTownNpcSpawnSite(typeId);
+    public string GetBoundTownNpcDialogueKey(string typeId, int lineRoll = -1) =>
+        BoundTownNpcSystem.DialogueKey(typeId, lineRoll);
+    public string GetBoundTownNpcDialogueText(string typeId, int lineRoll = -1) =>
+        BoundTownNpcSystem.DialogueText(typeId, lineRoll);
+    public string GetBoundNpcDialogueText(string typeId, int lineRoll = -1) =>
+        GetBoundTownNpcDialogueText(typeId, lineRoll);
+
+    public bool CanSpawnBoundTownNpcAt(string boundTypeId, Vector3 worldPosition) =>
+        BoundTownNpcSystem.CanSpawn(this, boundTypeId, worldPosition, bypassConditions: false);
+    public bool CanSpawnBoundNpcAt(string boundTypeId, Vector3 worldPosition) =>
+        CanSpawnBoundTownNpcAt(boundTypeId, worldPosition);
+
+    /// <summary>Spawn one of the six bound town NPCs. bypassConditions skips progression/location for tests/showcases.</summary>
+    public entities.npcs.Npc? SpawnBoundTownNpcAt(string boundTypeId, Vector3 worldPosition,
+        bool bypassConditions = false)
+    {
+        if (SpawnManager == null || !BoundTownNpcSystem.CanSpawn(this, boundTypeId, worldPosition, bypassConditions))
+            return null;
+        var npc = SpawnManager.SpawnNpcAtPosition(boundTypeId, worldPosition);
+        if (npc == null) return null;
+        _boundNpcSpawnElapsed.Remove(boundTypeId);
+        GD.Print($"[NPC] Bound town NPC {boundTypeId} is waiting for rescue near {worldPosition}");
+        return npc;
+    }
+
+    public bool TrySpawnBoundTownNpcAt(string boundTypeId, Vector3 worldPosition, bool bypassConditions = false) =>
+        SpawnBoundTownNpcAt(boundTypeId, worldPosition, bypassConditions) != null;
+    public bool TrySpawnBoundNpcAt(string boundTypeId, Vector3 worldPosition, bool bypassConditions = false) =>
+        TrySpawnBoundTownNpcAt(boundTypeId, worldPosition, bypassConditions);
+
+    /// <summary>Deterministic spawn roll used by the encounter timer and regression tests (forcedRoll 0 = success).</summary>
+    public bool TryRollBoundTownNpcSpawn(string boundTypeId, int forcedRoll = -1)
+    {
+        if (SpawnManager == null || !BoundTownNpcSystem.IsBoundType(boundTypeId)) return false;
+        if (IsBoundNpcSaved(boundTypeId) || HasBoundTownNpc(boundTypeId)) return false;
+        if (!BoundTownNpcSystem.IsProgressMet(this, boundTypeId)) return false;
+        int roll;
+        if (forcedRoll >= 0)
+        {
+            roll = forcedRoll;
+        }
+        else
+        {
+            roll = GD.RandRange(0, BoundTownNpcSystem.RollDenominator(boundTypeId) - 1);
+            BoundNpcSpawnRollRandomCalls++;
+        }
+        if (roll != 0) return false;
+        Vector3 position;
+        if (BoundTownNpcSystem.IsSiteBoundType(boundTypeId))
+        {
+            position = BoundTownNpcSystem.GetSpawnSite(this, boundTypeId);
+        }
+        else if (Player != null && GodotObject.IsInstanceValid(Player) &&
+            BoundTownNpcSystem.IsLocationValid(this, boundTypeId, Player.GlobalPosition))
+        {
+            position = BoundTownNpcSystem.PickNearbyCaveSpawnSite(this, boundTypeId);
+        }
+        else
+        {
+            position = BoundTownNpcSystem.GetSpawnSite(this, boundTypeId);
+        }
+        return SpawnBoundTownNpcAt(boundTypeId, position) != null;
+    }
+
+    public bool TryRollBoundNpcSpawn(string boundTypeId, int forcedRoll = -1) =>
+        TryRollBoundTownNpcSpawn(boundTypeId, forcedRoll);
+
+    private void UpdateBoundTownNpcEncounters(float dt)
+    {
+        if (Network?.IsClient == true || SpawnManager?.SpawnTimer == null || SpawnManager.SpawnTimer.IsStopped())
+            return;
+        _boundNpcSpawnRollTimer -= dt;
+        if (_boundNpcSpawnRollTimer > 0f) return;
+        _boundNpcSpawnRollTimer = BoundNpcSpawnRollIntervalSeconds;
+        foreach (string typeId in BoundTownNpcSystem.AllBoundTypes)
+        {
+            if (IsBoundNpcSaved(typeId) || HasBoundTownNpc(typeId))
+            {
+                _boundNpcSpawnElapsed.Remove(typeId);
+                continue;
+            }
+            if (!BoundTownNpcSystem.IsProgressMet(this, typeId))
+            {
+                _boundNpcSpawnElapsed.Remove(typeId);
+                continue;
+            }
+            Vector3 spawnPos;
+            bool eligible;
+            if (BoundTownNpcSystem.IsSiteBoundType(typeId))
+            {
+                spawnPos = BoundTownNpcSystem.GetSpawnSite(this, typeId);
+                eligible = Player != null && GodotObject.IsInstanceValid(Player) &&
+                    Player.GlobalPosition.DistanceTo(spawnPos) <= 56f &&
+                    BoundTownNpcSystem.IsLocationValid(this, typeId, spawnPos);
+            }
+            else
+            {
+                eligible = Player != null && GodotObject.IsInstanceValid(Player) &&
+                    BoundTownNpcSystem.IsLocationValid(this, typeId, Player.GlobalPosition);
+                spawnPos = eligible ? BoundTownNpcSystem.PickNearbyCaveSpawnSite(this, typeId) : Vector3.Zero;
+                if (eligible && !BoundTownNpcSystem.IsLocationValid(this, typeId, spawnPos))
+                    spawnPos = Player!.GlobalPosition;
+            }
+            if (!eligible)
+            {
+                _boundNpcSpawnElapsed.Remove(typeId);
+                continue;
+            }
+            float elapsed = _boundNpcSpawnElapsed.TryGetValue(typeId, out float tracked) ? tracked : 0f;
+            elapsed += BoundNpcSpawnRollIntervalSeconds;
+            _boundNpcSpawnElapsed[typeId] = elapsed;
+            int roll;
+            if (elapsed >= BoundNpcForcedSpawnSeconds)
+                roll = 0;
+            else if (BoundNpcSpawnRollOverrideForTest >= 0)
+                roll = BoundNpcSpawnRollOverrideForTest;
+            else
+            {
+                roll = GD.RandRange(0, BoundTownNpcSystem.RollDenominator(typeId) - 1);
+                BoundNpcSpawnRollRandomCalls++;
+            }
+            if (roll != 0) continue;
+            var npc = SpawnBoundTownNpcAt(typeId, spawnPos);
+            if (npc != null)
+            {
+                _boundNpcSpawnElapsed.Remove(typeId);
+                break;
+            }
+        }
+    }
+
+    /// <summary>Right-click/talk rescue: transform the bound NPC in place and persist the matching saved* flag.</summary>
+    public entities.npcs.Npc? RescueBoundTownNpc(entities.npcs.Npc? npc)
+    {
+        if (npc == null || !GodotObject.IsInstanceValid(npc) || npc.IsDead) return null;
+        if (!BoundTownNpcSystem.TryGetTownType(npc.TypeId, out string targetType)) return null;
+        string boundType = npc.TypeId;
+        if (!npc.RescueBoundTownNpc()) return null;
+        // The project pre-spawns regular town NPCs near world spawn as a shortcut; replace the
+        // existing counterpart so the rescued NPC is the single resident of that town role.
+        foreach (Node node in GetTree()?.GetNodesInGroup("npc") ?? [])
+        {
+            if (node is entities.npcs.Npc other && other != npc && GodotObject.IsInstanceValid(other) &&
+                !other.IsQueuedForDeletion() && !other.IsDead && other.TypeId == targetType)
+                other.QueueFree();
+        }
+        npc.HasMovedIn = Player != null && GodotObject.IsInstanceValid(Player) &&
+            CheckHousingNear(Player.GlobalPosition);
+        npc.HomePosition = npc.GlobalPosition;
+        BoundTownNpcSystem.MarkSaved(Persistence, boundType);
+        _boundNpcSpawnElapsed.Remove(boundType);
+        if (!string.IsNullOrEmpty(WorldName))
+            Persistence.Save(WorldName, this);
+        audio.SoundManager.Play("Item_28", -4f, 0.05f);
+        GD.Print($"[NPC] Freed {boundType}: {targetType} has joined the town.");
+        return npc;
+    }
+
+    public entities.npcs.Npc? RescueBoundNpc(entities.npcs.Npc? npc) => RescueBoundTownNpc(npc);
+
     public void RefreshPlanteraBulbs()
     {
         if (Terrain == null || Persistence.DefeatedBosses.Contains("Plantera")) return;
@@ -1386,6 +1574,7 @@ public partial class Main : Node3D
         }
 
         UpdateBartenderEncounter((float)delta);
+        UpdateBoundTownNpcEncounters((float)delta);
         AnglerQuestSystem.Tick(this);
         if (!DayCycleNode.TimeFrozen)
             TaxCollectorSystem.Tick(this, delta * DayCycleNode.TimeSpeedMultiplier);

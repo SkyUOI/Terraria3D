@@ -641,5 +641,101 @@ internal static class VanillaTownNpcEntities
             MinSpawnDepth: 0,
             MaxSpawnDepth: 200,
             MaxSpawnCount: 1));
+
+        // Vanilla NPC 105: Bound Goblin (tied up in the Cavern after a Goblin Army victory).
+        mod.AddEntity("BoundGoblin", new EntityType(
+            DisplayName: "Bound Goblin",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 400,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 106: Bound Wizard (Hardmode Cavern rescue -> Wizard NPC 108).
+        mod.AddEntity("BoundWizard", new EntityType(
+            DisplayName: "Bound Wizard",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 400,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 123: Bound Mechanic (Dungeon-area Underground rescue -> Mechanic NPC 124).
+        mod.AddEntity("BoundMechanic", new EntityType(
+            DisplayName: "Bound Mechanic",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 400,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 354: Webbed Stylist (Spider Cave rescue -> Stylist NPC 353).
+        mod.AddEntity("WebbedStylist", new EntityType(
+            DisplayName: "Webbed Stylist",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Forest"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 400,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 376: Sleeping Angler (Ocean beach/water rescue -> Angler NPC 369).
+        mod.AddEntity("SleepingAngler", new EntityType(
+            DisplayName: "Sleeping Angler",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Ocean"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
+        // Vanilla NPC 589: Golfer Rescue (Underground Desert rescue -> Golfer NPC 588).
+        mod.AddEntity("GolferRescue", new EntityType(
+            DisplayName: "Golfer",
+            Category: EntityCategory.Npc,
+            BaseHealth: 250,
+            Defense: 15,
+            MoveSpeed: 0f,
+            KnockbackResistance: 0.5f,
+            IsFlying: false,
+            ContactDamage: 0,
+            AggroRange: 0f,
+            SpawnBiomes: ["Desert"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 400,
+            MaxSpawnCount: 1));
     }
 }

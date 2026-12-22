@@ -99,6 +99,7 @@ public static class TaxCollectorSystem
     public static bool IsTaxableResident(string typeId) =>
         !string.IsNullOrEmpty(typeId) &&
         !TownNpcSystem.IsTownPet(typeId) &&
+        !BoundTownNpcSystem.IsBoundType(typeId) &&
         typeId is not ("OldMan" or "TravellingMerchant" or "SkeletonMerchant" or "BartenderUnconscious");
 
     private static bool HasTaxCollector(Main main)

@@ -118,9 +118,14 @@ public partial class MainGameUi
         if (npc == null) return false;
         if (PlayerInventoryOpen) SetPlayerInventoryOpen(false);
         Sound("Menu_Open");
-        bool rescuedNow = npc.TypeId == "BartenderUnconscious";
-        if (rescuedNow)
+        bool bartenderRescue = npc.TypeId == "BartenderUnconscious";
+        bool boundRescue = BoundTownNpcSystem.IsBoundType(npc.TypeId);
+        string boundRescueLine = boundRescue ? BoundTownNpcSystem.DialogueText(npc.TypeId) : string.Empty;
+        bool rescuedNow = bartenderRescue || boundRescue;
+        if (bartenderRescue)
             Player.MainScene?.RescueBartender(npc);
+        else if (boundRescue)
+            Player.MainScene?.RescueBoundTownNpc(npc);
         _talkingTo = npc;
         npc.Talking = true;
         Player.MainScene?.WorldEvents?.RecordTownNpcChat(npc.TypeId);
@@ -275,6 +280,11 @@ public partial class MainGameUi
                 Say(Tr("Main.Terraria3D.Town.PainterGreeting"));
                 break;
         }
+        // Bound NPC rescue uses the original vanilla dialogue (LegacyDialog 120/137/156,
+        // random 315-318 / 353-355, or GolferSpecialText.FirstMeeting1/2) while still
+        // exposing the rescued town NPC's normal Shop/HairStyle/Quest actions.
+        if (boundRescue && !string.IsNullOrEmpty(boundRescueLine))
+            Say(boundRescueLine);
         // Vanilla NPC.HasSpecialEventText: in a graveyard, 1/3 of conversations use one of
         // the two Town.<Category>SpecialText.Graveyard lines when that NPC has them.
         if (TryResolveGraveyardSpecialText(npc.TypeId, out string graveyardLine))

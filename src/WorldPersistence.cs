@@ -31,6 +31,15 @@ public sealed class WorldPersistence
     public bool DownedInvasionT3 { get; set; }
     public bool DownedMartians { get; set; }
     public bool DownedPirates { get; set; }
+    // Vanilla NPC.downedGoblins / savedGoblin / savedWizard / savedMech / savedStylist /
+    // savedAngler / savedGolfer world progress flags for the bound town NPC rescue chain.
+    public bool DownedGoblins { get; set; }
+    public bool SavedGoblin { get; set; }
+    public bool SavedWizard { get; set; }
+    public bool SavedMech { get; set; }
+    public bool SavedStylist { get; set; }
+    public bool SavedAngler { get; set; }
+    public bool SavedGolfer { get; set; }
     public bool LanternNightNextNight { get; set; }
     public int LanternNightCooldown { get; set; }
     internal BannerProgress Banners { get; } = new();
@@ -135,6 +144,13 @@ public sealed class WorldPersistence
         DownedInvasionT3 = false;
         DownedMartians = false;
         DownedPirates = false;
+        DownedGoblins = false;
+        SavedGoblin = false;
+        SavedWizard = false;
+        SavedMech = false;
+        SavedStylist = false;
+        SavedAngler = false;
+        SavedGolfer = false;
         LanternNightNextNight = false;
         LanternNightCooldown = 0;
         Banners.Clear();
@@ -155,6 +171,13 @@ public sealed class WorldPersistence
             DownedInvasionT3 = state.DownedInvasionT3;
             DownedMartians = state.DownedMartians;
             DownedPirates = state.DownedPirates;
+            DownedGoblins = state.DownedGoblins;
+            SavedGoblin = state.SavedGoblin;
+            SavedWizard = state.SavedWizard;
+            SavedMech = state.SavedMech;
+            SavedStylist = state.SavedStylist;
+            SavedAngler = state.SavedAngler;
+            SavedGolfer = state.SavedGolfer;
             LanternNightNextNight = state.LanternNightNextNight;
             LanternNightCooldown = Math.Max(0, state.LanternNightCooldown);
             if (state.BannerClaims != null)
@@ -469,6 +492,13 @@ public sealed class WorldPersistence
             DownedInvasionT3 = DownedInvasionT3,
             DownedMartians = DownedMartians,
             DownedPirates = DownedPirates,
+            DownedGoblins = DownedGoblins,
+            SavedGoblin = SavedGoblin,
+            SavedWizard = SavedWizard,
+            SavedMech = SavedMech,
+            SavedStylist = SavedStylist,
+            SavedAngler = SavedAngler,
+            SavedGolfer = SavedGolfer,
             LanternNightNextNight = main.WorldEvents?.NextNightIsLanternNight == true,
             LanternNightCooldown = main.WorldEvents?.LanternNightsOnCooldown ?? 0,
             BannerKills = new Dictionary<string, int>(Banners.BannerKills, StringComparer.Ordinal),
@@ -701,6 +731,13 @@ public sealed class WorldPersistence
         public bool DownedInvasionT3 { get; set; }
         public bool DownedMartians { get; set; }
         public bool DownedPirates { get; set; }
+        public bool DownedGoblins { get; set; }
+        public bool SavedGoblin { get; set; }
+        public bool SavedWizard { get; set; }
+        public bool SavedMech { get; set; }
+        public bool SavedStylist { get; set; }
+        public bool SavedAngler { get; set; }
+        public bool SavedGolfer { get; set; }
         public bool LanternNightNextNight { get; set; }
         public int LanternNightCooldown { get; set; }
         public Dictionary<string, int>? BannerKills { get; set; }

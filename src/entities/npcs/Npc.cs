@@ -85,6 +85,12 @@ public partial class Npc : Entity
         "TownSlimeCopper" => Tr("Town.SlimeNames_Copper.Solomon"),
         "Tavernkeep" => Tr("Town.BartenderNames.Name_1"),
         "BartenderUnconscious" => TranslateName("NPCs.NPCName.BartenderUnconscious", "Unconscious Man"),
+        "BoundGoblin" => TranslateName("NPCs.NPCName.BoundGoblin", "Bound Goblin"),
+        "BoundWizard" => TranslateName("NPCs.NPCName.BoundWizard", "Bound Wizard"),
+        "BoundMechanic" => TranslateName("NPCs.NPCName.BoundMechanic", "Bound Mechanic"),
+        "WebbedStylist" => TranslateName("NPCs.NPCName.WebbedStylist", "Webbed Stylist"),
+        "SleepingAngler" => TranslateName("NPCs.NPCName.SleepingAngler", "Sleeping Angler"),
+        "GolferRescue" => TranslateName("NPCs.NPCName.GolferRescue", "Golfer"),
         _ => TypeId,
     };
 
@@ -96,6 +102,7 @@ public partial class Npc : Entity
         ["Demolitionist"] = ("NPC_38", 25),
         ["DyeTrader"] = ("NPC_207", 25),
         ["Clothier"] = ("NPC_54", 23),
+        ["GoblinTinkerer"] = ("NPC_107", 25),
         ["Wizard"] = ("NPC_108", 23),
         ["Mechanic"] = ("NPC_124", 23),
         ["Steampunker"] = ("NPC_178", 23),
@@ -190,6 +197,8 @@ public partial class Npc : Entity
         AddToGroup("npc");
         if (TypeId == "BartenderUnconscious")
             AddToGroup("bartender_unconscious");
+        if (BoundTownNpcSystem.IsBoundType(TypeId))
+            AddToGroup("bound_town_npc");
         if (HomePosition == Vector3.Zero)
             HomePosition = GlobalPosition;
         ApplyVisualForType();
@@ -218,6 +227,29 @@ public partial class Npc : Entity
                 sprite.PixelWorldSize = 0.036f;
                 sprite.BottomOffsetY = -0.95f;
                 sprite.AlwaysAnimate = false;
+                sprite.Rebuild();
+            }
+            return;
+        }
+        if (BoundTownNpcSystem.TryGetVisual(TypeId, out var boundVisual))
+        {
+            // Vanilla NPCID.Sets.BoundTownNPCs (105/106/123/354/376/589) lie still and
+            // use their authentic trapped sprite until right-click rescue transforms them.
+            if (Ai != null) Ai.SetPhysicsProcess(false);
+            if (sprite != null)
+            {
+                sprite.Visible = true;
+                sprite.SpriteName = boundVisual.Sprite;
+                sprite.TotalFrames = boundVisual.Frames;
+                sprite.SheetColumns = 1;
+                sprite.SheetRows = boundVisual.Frames;
+                sprite.IdleFrame = boundVisual.IdleFrame;
+                sprite.WalkStartFrame = boundVisual.WalkStartFrame;
+                sprite.WalkFrameCount = boundVisual.WalkFrameCount;
+                sprite.AnimationFps = boundVisual.AnimationFps;
+                sprite.PixelWorldSize = 0.041f;
+                sprite.BottomOffsetY = -0.95f;
+                sprite.AlwaysAnimate = boundVisual.AlwaysAnimate;
                 sprite.Rebuild();
             }
             return;
@@ -426,6 +458,38 @@ public partial class Npc : Entity
         _legL = root.GetNodeOrNull<Node3D>("LegL");
         _legR = root.GetNodeOrNull<Node3D>("LegR");
         if (sprite != null) sprite.Visible = false;
+    }
+
+    /// <summary>True while this NPC is one of the six vanilla bound town NPCs (105/106/123/354/376/589).</summary>
+    public bool IsBoundTownNpc => BoundTownNpcSystem.IsBoundType(TypeId);
+
+    /// <summary>Corresponding vanilla town NPC type after rescue (e.g. BoundGoblin -> GoblinTinkerer).</summary>
+    public string BoundRescueTargetTypeId => BoundTownNpcSystem.TownTypeFor(TypeId) ?? string.Empty;
+
+    /// <summary>
+    /// Right-click rescue transform in place: BoundGoblin -> GoblinTinkerer, BoundWizard -> Wizard,
+    /// BoundMechanic -> Mechanic, WebbedStylist -> Stylist, SleepingAngler -> Angler, GolferRescue -> Golfer.
+    /// The world progress flag is recorded by Main.RescueBoundTownNpc.
+    /// </summary>
+    public bool RescueBoundTownNpc()
+    {
+        if (!BoundTownNpcSystem.TryGetTownType(TypeId, out string target)) return false;
+        if (IsInGroup("bound_town_npc")) RemoveFromGroup("bound_town_npc");
+        TypeId = target;
+        Name = target;
+        if (EntityRegistry.Exists(target))
+        {
+            var data = EntityRegistry.Get(target);
+            MoveSpeed = data.MoveSpeed;
+            ContactDamage = data.ContactDamage;
+            AggroRange = data.AggroRange;
+            IsFlying = data.IsFlying;
+            if (Ai != null) Ai.AggroRange = AggroRange;
+        }
+        HasMovedIn = false;
+        HomePosition = GlobalPosition;
+        ApplyVisualForType();
+        return true;
     }
 
     /// <summary>Transform NPC 579 into the Tavernkeep (NPC 550) in place after being spoken to.</summary>

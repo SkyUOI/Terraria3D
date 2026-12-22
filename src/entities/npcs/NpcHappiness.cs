@@ -169,7 +169,7 @@ public static class NpcHappiness
         {
             foreach (Node node in tree.GetNodesInGroup("npc"))
             {
-                if (node is not Npc other || other == npc || other.IsDead) continue;
+                if (node is not Npc other || other == npc || other.IsDead || other.IsBoundTownNpc) continue;
                 Vector3 otherPos = other.HasMovedIn
                     ? (other.HomePosition == Vector3.Zero ? other.GlobalPosition : other.HomePosition)
                     : other.GlobalPosition;

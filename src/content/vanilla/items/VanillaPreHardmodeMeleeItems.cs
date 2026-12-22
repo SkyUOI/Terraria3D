@@ -36,7 +36,7 @@ internal static class VanillaPreHardmodeMeleeItems
         // Pre-Hardmode bows (bow firing consumes WoodenArrow in the current system).
         mod.AddItem("IceBow", new ItemType(DisplayName: "Ice Bow", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 39, Tooltip: "Uses arrows as ammo"));
         mod.AddItem("HellwingBow", new ItemType(DisplayName: "Hellwing Bow", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 22, Tooltip: "Uses arrows as ammo"));
-        mod.AddItem("ShadowFlameBow", new ItemType(DisplayName: "Shadowflame Bow", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 47, Tooltip: "Uses arrows as ammo"));
+        mod.AddItem("ShadowFlameBow", new ItemType(DisplayName: "Shadowflame Bow", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 47, Tooltip: "Uses arrows as ammo", CritBonus: 3));
 
         // Ocean biome tools.
         mod.AddItem("ReaverShark", new ItemType(DisplayName: "Reaver Shark", Category: ItemCategory.Tool, MaxStack: 1, Damage: 16));

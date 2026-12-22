@@ -39,7 +39,7 @@ internal static class VanillaAmmoFlareItems
         mod.AddItem("DryRocket", new ItemType(DisplayName: "Dry Rocket", Category: ItemCategory.Ammo, MaxStack: 999, Damage: 40));
         mod.AddItem("MiniNukeI", new ItemType(DisplayName: "Mini Nuke I", Category: ItemCategory.Ammo, MaxStack: 999, Damage: 75));
         mod.AddItem("MiniNukeII", new ItemType(DisplayName: "Mini Nuke II", Category: ItemCategory.Ammo, MaxStack: 999, Damage: 75));
-        mod.AddItem("Javelin", new ItemType(DisplayName: "Javelin", Category: ItemCategory.Weapon, MaxStack: 999, Damage: 17));
+        mod.AddItem("Javelin", new ItemType(DisplayName: "Javelin", Category: ItemCategory.Weapon, MaxStack: 999, IsConsumable: true, Damage: 17));
         mod.AddItem("EmptyBullet", new ItemType(DisplayName: "Empty Bullet", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("Cog", new ItemType(DisplayName: "Cog", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("Confetti", new ItemType(DisplayName: "Confetti", Category: ItemCategory.Material, MaxStack: 999));

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Godot;
-using Terraria3D.items;
 using Terraria3D.world;
 
 namespace Terraria3D;
@@ -19,6 +18,7 @@ public enum SmartCursorTargetKind
     PlaceTorch,
     PlaceWall,
     PlaceWire,
+    ScoopLiquid,
 }
 
 /// <summary>Resolved 3D Smart Cursor target for the current frame.</summary>
@@ -40,31 +40,40 @@ public readonly struct SmartCursorResult
 }
 
 /// <summary>
-/// Faithful 3D voxel replication of vanilla Terraria 1.4.8.5
-/// <c>Terraria.GameContent.SmartCursorHelper</c>.
+/// 3D-native replication of vanilla Terraria 1.4.8.5 <c>Terraria.GameContent.SmartCursorHelper</c>.
 ///
-/// 2D → 3D mapping notes:
-/// - Vanilla 2D reachable tile box (<c>tileRangeX = 5</c>, <c>tileRangeY = 4</c> + boosts)
-///   maps to a 3D voxel reach box around the player's voxel center (horizontal radius 6,
-///   vertical radius 5, plus <c>ToolRangeBonusBlocks</c> / <c>PlacementRangeBonusBlocks</c>).
-/// - Vanilla 2D <c>Main.MouseWorld</c> maps to the 3D aim point along the camera ray
-///   (clamped to the raycast hit or reachable distance).
-/// - Vanilla <c>Step_Pickaxe_MineSolids</c> 3:1 axis deadzone and multi-ray body sweep
-///   extend to 3D (X/Z/Y) so looking forward digs a clean 3-block-tall walking tunnel,
-///   looking down digs a shaft, and looking diagonally digs a 45° staircase.
-/// - Vanilla <c>Step_Axe</c> walks downward (<c>Y - 1</c> in Godot Y-up) to target the
-///   lowest reachable <c>Trunk</c> voxel of a tree.
-/// - Vanilla <c>Step_Platforms</c> preserves direction locking (<c>_lockedDesiredDirection</c>)
-///   and continuity (<c>_lockedContinuityCoords</c>, 2-step skip tolerance) across cardinal
-///   and 45° stair directions while holding use-item.
-/// - Vanilla <c>Step_Torch</c> enforces the exact 8-block Chebyshev spacing from existing
-///   <c>PlacedTorch</c> nodes and checks solid/platform/wall support.
+/// Key 3D algorithmic adaptations (VOXEL-SMART-CURSOR-3D-V2):
+/// 1. Camera-Ray Spatial Scoring: replaces 2D Euclidean distance to an arbitrary fixed-depth
+///    MouseWorld point with angular deviation + perpendicular distance to the camera ray
+///    (plus surface-depth alignment when hitting terrain), so the highlight tracks the crosshair
+///    smoothly in 3D without snapping to off-axis cells.
+/// 2. 3D FOV Gate + Amanatides-Woo DDA Line-of-Sight (LOS): rejects cells behind the camera or
+///    occluded behind opaque terrain, preventing through-wall torch/wall placement, through-wall
+///    hammering, or locking onto trees behind the player.
+/// 3. True 3D DDA Multi-Ray Swept-Body Mining (<c>Step_Pickaxe_MineSolids</c>): steps strictly
+///    one voxel axis at a time (matching vanilla <c>Collision.HitLine</c> so diagonal stairs never
+///    skip corner blocks), sweeps a 3-block-tall corridor or 2x2 vertical shaft, protects active
+///    grappling hook anchor cells (<c>_grappleTargets</c>), and falls back to the directly aimed
+///    minable block when the body corridor ahead is already clear.
+/// 4. Edge-First Wall Hammering (<c>Step_Hammers</c>): mirrors <c>Collision.HitLineWall</c> and
+///    <c>Collision.HitWallSubstep</c> with Demon Altar protection.
+/// 5. Bridge-Aware 3D Platforms &amp; Gap-Filling Blocks: biases floor-edge extension for 3D
+///    first-person bridging, enforces exact player-hitbox exclusion, and preserves vanilla
+///    direction lock + 2-skip continuity for platforms.
+/// 6. Fluid-Aware Torches &amp; Empty Bucket Scooping (<c>Step_Torch</c>, <c>Step_EmptyBuckets</c>):
+///    blocks non-water torches inside fluids and targets scoopable Water/Lava/Honey pools meeting
+///    vanilla's 3x3 &gt; 100/255 volume threshold via <see cref="FluidSystem"/>.
 /// </summary>
 public sealed class SmartCursorHelper
 {
     public const int BaseReachXZ = 6;
     public const int BaseReachY = 5;
     public const int TorchSpacingBlocks = 8;
+
+    // 60-degree half-angle cone in front of camera for general 3D Smart Cursor scanning.
+    private const float DefaultMinCosFov = 0.50f;
+    // Slightly wider 72-degree half-angle cone for bridging right at the player's feet.
+    private const float BridgeMinCosFov = 0.30f;
 
     private static readonly Vector3I[] SixNeighbors =
     [
@@ -84,11 +93,29 @@ public sealed class SmartCursorHelper
         Vector3I.Forward,
     ];
 
+    private readonly struct AimContext
+    {
+        public Vector3 RayOriginLocal { get; init; }
+        public Vector3 RayDirLocal { get; init; }
+        public Vector3 PlayerWorldPos { get; init; }
+        public Vector3 PlayerLocalPos { get; init; }
+        public Vector3 PlayerCenterLocal { get; init; }
+        public Vector3I PlayerBaseCell { get; init; }
+        public Vector3I MinReach { get; init; }
+        public Vector3I MaxReach { get; init; }
+        public bool HasDirectHit { get; init; }
+        public Vector3I ScreenTarget { get; init; }
+        public Vector3I ScreenPrev { get; init; }
+        public float HitDistLocal { get; init; }
+    }
+
     private Vector3I? _lockedDesiredDirection;
     private Vector3I? _lockedContinuityCoords;
     private readonly List<Vector3I> _targets = new(64);
     private readonly List<Vector3I> _directions = new(64);
     private readonly List<Vector3I> _torchCells = new(32);
+    private readonly HashSet<Vector3I> _grappleTargets = new();
+    private readonly Dictionary<Vector3I, (FluidType Type, int Level)> _fluidMap = new(128);
 
     public Vector3I? LockedDesiredDirection => _lockedDesiredDirection;
     public SmartCursorResult Current { get; private set; } = SmartCursorResult.Empty;
@@ -142,19 +169,21 @@ public sealed class SmartCursorHelper
         if (tool == null)
             return Current;
 
-        Vector3 dir = aimDirWorld.LengthSquared() > 1e-6f ? aimDirWorld.Normalized() : -Vector3.Forward;
+        Vector3 dirWorld = aimDirWorld.LengthSquared() > 1e-6f ? aimDirWorld.Normalized() : -Vector3.Forward;
 
-        // Compute reachable voxel bounds (vanilla TileReachCheckSettings.Simple.GetTileRegion).
+        // Classify held item capabilities.
         int pickPower = MiningSystem.GetPickaxePower(heldId);
         int axePower = MiningSystem.GetAxePower(heldId);
         int hammerPower = MiningSystem.GetHammerPower(heldId);
         bool isTool = pickPower > 0 || axePower > 0 || hammerPower > 0;
-        bool isWallItem = heldId is "WoodWall" or "StoneWall";
+        bool isWallItem = IsWallItem(heldId);
         bool isTorchItem = IsTorchItem(heldId);
         bool isPlatformItem = IsPlatformItem(heldId);
-        bool isWireItem = heldId == "Wire";
+        bool isWireItem = IsWireToolItem(heldId);
+        bool isEmptyBucket = heldId == "EmptyBucket";
         string? placeableBlockId = Blocks.BlockIdFromItem(heldId);
-        bool isNormalSolidBlock = !isTool && !isWallItem && !isTorchItem && !isPlatformItem && !isWireItem &&
+        bool isNormalSolidBlock = !isTool && !isWallItem && !isTorchItem && !isPlatformItem &&
+            !isWireItem && !isEmptyBucket &&
             placeableBlockId != null && Blocks.Model(placeableBlockId) > 0 && Blocks.Info(placeableBlockId).IsSolid;
 
         int bonus = isTool
@@ -165,97 +194,128 @@ public sealed class SmartCursorHelper
 
         Vector3 playerLocal = terrain.ToLocal(player.GlobalPosition);
         Vector3I playerBaseCell = (Vector3I)playerLocal.Floor();
-        // Player body center is ~1.5 blocks above feet in 3D (vanilla height 42px ≈ 2.625 tiles).
         Vector3 playerCenterLocal = playerLocal + new Vector3(0f, 1.5f, 0f);
         Vector3I centerCell = (Vector3I)playerCenterLocal.Floor();
 
         Vector3I minReach = new(centerCell.X - reachXZ, centerCell.Y - reachY, centerCell.Z - reachXZ);
         Vector3I maxReach = new(centerCell.X + reachXZ, centerCell.Y + reachY, centerCell.Z + reachXZ);
 
+        Vector3 rayOriginLocal = terrain.ToLocal(aimOriginWorld);
+        Vector3 rayDirLocal = (terrain.ToLocal(aimOriginWorld + dirWorld) - rayOriginLocal).Normalized();
+
         float maxRayWorld = (Math.Max(reachXZ, reachY) + 1.5f) * Constants.BlockSize;
-        using var directHit = tool.Raycast(aimOriginWorld, dir, maxRayWorld);
+        using var directHit = tool.Raycast(aimOriginWorld, dirWorld, maxRayWorld);
         bool hasDirectHit = directHit != null;
         Vector3I screenTarget = hasDirectHit ? directHit!.Position : centerCell;
         Vector3I screenPrev = hasDirectHit ? directHit!.PreviousPosition : centerCell;
+        float hitDistLocal = hasDirectHit
+            ? (((Vector3)screenTarget + Vector3.One * 0.5f) - rayOriginLocal).Dot(rayDirLocal)
+            : Math.Min(reachXZ, 6);
 
-        Vector3 aimPointWorld = hasDirectHit
-            ? terrain.ToGlobal((Vector3)screenTarget + Vector3.One * 0.5f)
-            : aimOriginWorld + dir * (Math.Min(reachXZ, 6) * Constants.BlockSize);
-        Vector3 aimPointLocal = terrain.ToLocal(aimPointWorld);
+        var ctx = new AimContext
+        {
+            RayOriginLocal = rayOriginLocal,
+            RayDirLocal = rayDirLocal,
+            PlayerWorldPos = player.GlobalPosition,
+            PlayerLocalPos = playerLocal,
+            PlayerCenterLocal = playerCenterLocal,
+            PlayerBaseCell = playerBaseCell,
+            MinReach = minReach,
+            MaxReach = maxReach,
+            HasDirectHit = hasDirectHit,
+            ScreenTarget = screenTarget,
+            ScreenPrev = screenPrev,
+            HitDistLocal = MathF.Max(0.5f, hitDistLocal),
+        };
 
         // Vanilla IsHoveringOverAnInteractableTileThatBlocksSmartCursor:
-        // If aiming directly at an interactable chest/door/pylon within reach, yield to manual interaction.
         if (hasDirectHit && InBounds(screenTarget, minReach, maxReach) &&
             IsInteractableTileBlockingSmartCursor(main, screenTarget, screenPrev))
         {
             return Current;
         }
 
-        // Exact vanilla SmartCursorLookup step order:
-        if (!GameSettings.SmartAxeAfterPickaxe && axePower > 0 &&
-            StepAxe(tool, minReach, maxReach, aimPointLocal, out var axeTarget))
-        {
-            return SetResult(SmartCursorTargetKind.ChopTree, axeTarget, Vector3I.Zero, "Step_Axe");
-        }
+        // Collect active grappling hook anchor cells so pickaxe never mines out the player's own grapple anchor.
+        PopulateGrappleTargets(player, terrain);
 
-        if (isTool && hasDirectHit &&
-            StepForceCursorToAnyMinableThing(tool, main, screenTarget, minReach, maxReach, pickPower, axePower, hammerPower, out var forcedKind))
+        try
         {
-            return SetResult(forcedKind, screenTarget, Vector3I.Zero, "Step_ForceCursorToAnyMinableThing");
-        }
+            // Exact vanilla SmartCursorLookup step priority order:
+            if (!GameSettings.SmartAxeAfterPickaxe && axePower > 0 &&
+                StepAxe(tool, ctx, out var axeTarget))
+            {
+                return SetResult(SmartCursorTargetKind.ChopTree, axeTarget, Vector3I.Zero, "Step_Axe");
+            }
 
-        if (pickPower > 0 &&
-            StepPickaxeMineShinies(tool, main, minReach, maxReach, aimPointLocal, pickPower, out var shinyTarget))
-        {
-            return SetResult(SmartCursorTargetKind.MineBlock, shinyTarget, Vector3I.Zero, "Step_Pickaxe_MineShinies");
-        }
+            if (isTool && hasDirectHit &&
+                StepForceCursorToAnyMinableThing(tool, main, ctx, pickPower, axePower, hammerPower, out var forcedKind))
+            {
+                return SetResult(forcedKind, screenTarget, Vector3I.Zero, "Step_ForceCursorToAnyMinableThing");
+            }
 
-        if (pickPower > 0 &&
-            StepPickaxeMineSolids(tool, main, playerBaseCell, playerCenterLocal, dir, minReach, maxReach, pickPower, out var solidTarget))
-        {
-            return SetResult(SmartCursorTargetKind.MineBlock, solidTarget, Vector3I.Zero, "Step_Pickaxe_MineSolids");
-        }
+            if (pickPower > 0 &&
+                StepPickaxeMineShinies(tool, main, ctx, pickPower, out var shinyTarget))
+            {
+                return SetResult(SmartCursorTargetKind.MineBlock, shinyTarget, Vector3I.Zero, "Step_Pickaxe_MineShinies");
+            }
 
-        if (GameSettings.SmartAxeAfterPickaxe && axePower > 0 &&
-            StepAxe(tool, minReach, maxReach, aimPointLocal, out axeTarget))
-        {
-            return SetResult(SmartCursorTargetKind.ChopTree, axeTarget, Vector3I.Zero, "Step_Axe");
-        }
+            if (pickPower > 0 &&
+                StepPickaxeMineSolids(tool, main, ctx, pickPower, out var solidTarget))
+            {
+                return SetResult(SmartCursorTargetKind.MineBlock, solidTarget, Vector3I.Zero, "Step_Pickaxe_MineSolids");
+            }
 
-        if (hammerPower > 0 &&
-            StepHammers(tool, main, playerCenterLocal, dir, minReach, maxReach, aimPointLocal, hasDirectHit, screenTarget, out var hammerKind, out var hammerPos, out var hammerNormal))
-        {
-            return SetResult(hammerKind, hammerPos, hammerNormal, "Step_Hammers");
-        }
+            if (GameSettings.SmartAxeAfterPickaxe && axePower > 0 &&
+                StepAxe(tool, ctx, out axeTarget))
+            {
+                return SetResult(SmartCursorTargetKind.ChopTree, axeTarget, Vector3I.Zero, "Step_Axe");
+            }
 
-        if (isPlatformItem &&
-            StepPlatforms(tool, main, minReach, maxReach, aimPointLocal, hasDirectHit, screenTarget, out var platformTarget))
-        {
-            return SetResult(SmartCursorTargetKind.PlacePlatform, platformTarget, Vector3I.Zero, "Step_Platforms");
-        }
+            if (hammerPower > 0 &&
+                StepHammers(tool, main, ctx, hammerPower, out var hammerKind, out var hammerPos, out var hammerNormal))
+            {
+                return SetResult(hammerKind, hammerPos, hammerNormal, "Step_Hammers");
+            }
 
-        if (isWallItem && main.Walls != null &&
-            StepWalls(tool, main, minReach, maxReach, aimPointLocal, dir, out var wallSolid, out var wallNormal))
-        {
-            return SetResult(SmartCursorTargetKind.PlaceWall, wallSolid, wallNormal, "Step_Walls");
-        }
+            if (isPlatformItem &&
+                StepPlatforms(tool, main, ctx, out var platformTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PlacePlatform, platformTarget, Vector3I.Zero, "Step_Platforms");
+            }
 
-        if (isTorchItem &&
-            StepTorch(tool, main, minReach, maxReach, aimPointLocal, out var torchTarget))
-        {
-            return SetResult(SmartCursorTargetKind.PlaceTorch, torchTarget, Vector3I.Zero, "Step_Torch");
-        }
+            if (isWallItem && main.Walls != null &&
+                StepWalls(tool, main, ctx, out var wallSolid, out var wallNormal))
+            {
+                return SetResult(SmartCursorTargetKind.PlaceWall, wallSolid, wallNormal, "Step_Walls");
+            }
 
-        if (isNormalSolidBlock && GameSettings.SmartBlocksEnabled &&
-            StepBlocksLines(tool, main, playerBaseCell, minReach, maxReach, aimPointLocal, hasDirectHit, screenTarget, out var blockTarget))
-        {
-            return SetResult(SmartCursorTargetKind.PlaceBlock, blockTarget, Vector3I.Zero, "Step_BlocksLines");
-        }
+            if (isTorchItem &&
+                StepTorch(tool, main, ctx, heldId, out var torchTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PlaceTorch, torchTarget, Vector3I.Zero, "Step_Torch");
+            }
 
-        if (isWireItem && main.Wiring != null &&
-            StepWire(tool, main, minReach, maxReach, aimPointLocal, out var wireTarget))
+            if (isNormalSolidBlock && GameSettings.SmartBlocksEnabled &&
+                StepBlocksLines(tool, main, ctx, out var blockTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PlaceBlock, blockTarget, Vector3I.Zero, "Step_BlocksLines");
+            }
+
+            if (isEmptyBucket && main.FluidSystem != null &&
+                StepEmptyBuckets(tool, main, ctx, out var liquidTarget))
+            {
+                return SetResult(SmartCursorTargetKind.ScoopLiquid, liquidTarget, Vector3I.Zero, "Step_EmptyBuckets");
+            }
+
+            if (isWireItem && main.Wiring != null &&
+                StepWire(tool, main, ctx, out var wireTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PlaceWire, wireTarget, Vector3I.Zero, "Step_Wire");
+            }
+        }
+        finally
         {
-            return SetResult(SmartCursorTargetKind.PlaceWire, wireTarget, Vector3I.Zero, "Step_Wire");
+            _grappleTargets.Clear();
         }
 
         return Current;
@@ -275,6 +335,204 @@ public sealed class SmartCursorHelper
         return Current;
     }
 
+    private void PopulateGrappleTargets(Player player, VoxelTerrain terrain)
+    {
+        _grappleTargets.Clear();
+        if (player.SpecialEquip == null || !player.SpecialEquip.IsGrappling)
+            return;
+
+        Vector3 anchorLocal = terrain.ToLocal(player.SpecialEquip.GrappleAnchor);
+        Vector3I anchorCell = (Vector3I)anchorLocal.Floor();
+        _grappleTargets.Add(anchorCell);
+        // The hook tip rests on the surface of the latched solid voxel; protect immediate touching cells too.
+        Vector3 frac = anchorLocal - (Vector3)anchorCell;
+        if (frac.X < 0.15f) _grappleTargets.Add(anchorCell + Vector3I.Left);
+        if (frac.X > 0.85f) _grappleTargets.Add(anchorCell + Vector3I.Right);
+        if (frac.Y < 0.15f) _grappleTargets.Add(anchorCell + Vector3I.Down);
+        if (frac.Y > 0.85f) _grappleTargets.Add(anchorCell + Vector3I.Up);
+        if (frac.Z < 0.15f) _grappleTargets.Add(anchorCell + Vector3I.Forward);
+        if (frac.Z > 0.85f) _grappleTargets.Add(anchorCell + Vector3I.Back);
+    }
+
+    // ── 3D Ray Scoring & Amanatides-Woo DDA Line-of-Sight ────────────────────────
+
+    /// <summary>
+    /// Score a 3D candidate point against the camera ray. Returns <c>false</c> if the point lies
+    /// behind the camera or outside the allowed FOV cone. Lower score = tighter alignment with
+    /// the player's crosshair and expected surface depth.
+    /// </summary>
+    private static bool TryScoreCandidate(
+        in AimContext ctx,
+        Vector3 pointLocal,
+        out float score,
+        float minCosFov = DefaultMinCosFov,
+        bool useDepthHint = true)
+    {
+        score = float.PositiveInfinity;
+        Vector3 toPoint = pointLocal - ctx.RayOriginLocal;
+        float distSq = toPoint.LengthSquared();
+        if (distSq < 1e-4f)
+            return false;
+
+        float t = toPoint.Dot(ctx.RayDirLocal);
+        if (t <= 0.15f)
+            return false;
+
+        float dist = MathF.Sqrt(distSq);
+        float cosAngle = t / dist;
+        if (cosAngle < minCosFov)
+            return false;
+
+        float perpSq = MathF.Max(0f, distSq - t * t);
+        float perp = MathF.Sqrt(perpSq);
+        float sinAngle = perp / dist;
+
+        if (useDepthHint && ctx.HasDirectHit)
+        {
+            // When aiming at a surface, strongly track the crosshair ray AND favor cells near hit depth.
+            score = sinAngle * 4.5f + perp * 0.85f + MathF.Abs(t - ctx.HitDistLocal) * 0.28f;
+        }
+        else
+        {
+            // When aiming into open air, hug the crosshair ray tightly and prefer nearer targets.
+            score = sinAngle * 5.0f + perp * 0.90f + t * 0.14f;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Strict single-axis 3D voxel DDA (Amanatides-Woo) checking that no opaque solid non-platform
+    /// voxel lies strictly between <paramref name="originLocal"/> and <paramref name="targetCell"/>.
+    /// </summary>
+    public static bool HasLineOfSight(VoxelTool tool, Vector3 originLocal, Vector3I targetCell)
+    {
+        Vector3 endLocal = (Vector3)targetCell + Vector3.One * 0.5f;
+        Vector3 delta = endLocal - originLocal;
+        float len = delta.Length();
+        if (len < 0.05f) return true;
+
+        Vector3 dir = delta / len;
+        Vector3I cur = (Vector3I)originLocal.Floor();
+        if (cur == targetCell) return true;
+
+        int stepX = MathF.Sign(dir.X);
+        int stepY = MathF.Sign(dir.Y);
+        int stepZ = MathF.Sign(dir.Z);
+
+        float tDeltaX = stepX != 0 ? MathF.Abs(1f / dir.X) : float.PositiveInfinity;
+        float tDeltaY = stepY != 0 ? MathF.Abs(1f / dir.Y) : float.PositiveInfinity;
+        float tDeltaZ = stepZ != 0 ? MathF.Abs(1f / dir.Z) : float.PositiveInfinity;
+
+        float tMaxX = stepX > 0 ? (cur.X + 1f - originLocal.X) * tDeltaX
+            : stepX < 0 ? (originLocal.X - cur.X) * tDeltaX : float.PositiveInfinity;
+        float tMaxY = stepY > 0 ? (cur.Y + 1f - originLocal.Y) * tDeltaY
+            : stepY < 0 ? (originLocal.Y - cur.Y) * tDeltaY : float.PositiveInfinity;
+        float tMaxZ = stepZ > 0 ? (cur.Z + 1f - originLocal.Z) * tDeltaZ
+            : stepZ < 0 ? (originLocal.Z - cur.Z) * tDeltaZ : float.PositiveInfinity;
+
+        const int maxSteps = 48;
+        for (int i = 0; i < maxSteps; i++)
+        {
+            if (tMaxX <= tMaxY && tMaxX <= tMaxZ)
+            {
+                cur.X += stepX;
+                tMaxX += tDeltaX;
+            }
+            else if (tMaxY <= tMaxZ)
+            {
+                cur.Y += stepY;
+                tMaxY += tDeltaY;
+            }
+            else
+            {
+                cur.Z += stepZ;
+                tMaxZ += tDeltaZ;
+            }
+
+            if (cur == targetCell)
+                return true;
+
+            int model = (int)tool.GetVoxel(cur);
+            if (model > 0 && Blocks.IsSolidModel(model) && !Blocks.IsPlatformModel(model))
+                return false;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Strict single-axis 3D DDA traversal from <paramref name="startCell"/> along continuous
+    /// direction <paramref name="dir"/> (matching vanilla <c>Collision.HitLine</c> so diagonal
+    /// lines never skip corner voxels). Returns the first solid minable non-grappled block hit.
+    /// </summary>
+    private bool TraceFirstSolid3D(
+        VoxelTool tool,
+        Main main,
+        Vector3I startCell,
+        Vector3 dir,
+        Vector3I minReach,
+        Vector3I maxReach,
+        int pickPower,
+        out Vector3I hit)
+    {
+        hit = default;
+        if (dir.LengthSquared() < 1e-6f) return false;
+        dir = dir.Normalized();
+
+        Vector3I cur = startCell;
+        int stepX = MathF.Sign(dir.X);
+        int stepY = MathF.Sign(dir.Y);
+        int stepZ = MathF.Sign(dir.Z);
+
+        float tDeltaX = stepX != 0 ? MathF.Abs(1f / dir.X) : float.PositiveInfinity;
+        float tDeltaY = stepY != 0 ? MathF.Abs(1f / dir.Y) : float.PositiveInfinity;
+        float tDeltaZ = stepZ != 0 ? MathF.Abs(1f / dir.Z) : float.PositiveInfinity;
+
+        // Start from center of startCell (offset 0.5 along each axis).
+        float tMaxX = stepX != 0 ? 0.5f * tDeltaX : float.PositiveInfinity;
+        float tMaxY = stepY != 0 ? 0.5f * tDeltaY : float.PositiveInfinity;
+        float tMaxZ = stepZ != 0 ? 0.5f * tDeltaZ : float.PositiveInfinity;
+
+        int maxSteps = (maxReach.X - minReach.X) + (maxReach.Y - minReach.Y) + (maxReach.Z - minReach.Z) + 2;
+        for (int s = 0; s < maxSteps; s++)
+        {
+            if (tMaxX <= tMaxY && tMaxX <= tMaxZ)
+            {
+                cur.X += stepX;
+                tMaxX += tDeltaX;
+            }
+            else if (tMaxY <= tMaxZ)
+            {
+                cur.Y += stepY;
+                tMaxY += tDeltaY;
+            }
+            else
+            {
+                cur.Z += stepZ;
+                tMaxZ += tDeltaZ;
+            }
+
+            if (!InBounds(cur, minReach, maxReach))
+                return false;
+
+            int model = (int)tool.GetVoxel(cur);
+            if (model <= 0) continue;
+            if (!Blocks.IsSolidModel(model) || Blocks.IsPlatformModel(model))
+                continue;
+            if (_grappleTargets.Contains(cur))
+                continue;
+            if (!CanMineVoxelWithPickaxe(main, cur, model, pickPower))
+                return false;
+
+            hit = cur;
+            return true;
+        }
+
+        return false;
+    }
+
+    // ── Item Classification Helpers ──────────────────────────────────────────────
+
     private static bool UsingSmartCursorWithContinuity(string? itemId) =>
         IsPlatformItem(itemId);
 
@@ -293,10 +551,27 @@ public sealed class SmartCursorHelper
         return itemId == "Torch" || itemId.EndsWith("Torch", StringComparison.Ordinal);
     }
 
+    public static bool IsWaterTorch(string? itemId) => itemId is
+        "CursedTorch" or "IchorTorch" or "CoralTorch" or "UltrabrightTorch" or "AetherTorch";
+
+    public static bool IsWallItem(string? itemId) =>
+        itemId is "WoodWall" or "StoneWall";
+
+    public static bool IsWireToolItem(string? itemId) => itemId is
+        "Wire" or "Wrench" or "BlueWrench" or "GreenWrench" or "YellowWrench" or "WireKite";
+
     private static bool InBounds(Vector3I p, Vector3I min, Vector3I max) =>
         p.X >= min.X && p.X <= max.X &&
         p.Y >= min.Y && p.Y <= max.Y &&
         p.Z >= min.Z && p.Z <= max.Z;
+
+    private static bool OverlapsPlayerBody(Main main, Vector3 playerWorldPos, Vector3I voxelPos)
+    {
+        // Exact match with Player.PlaceSelectedBlockAt body overlap rejection.
+        Vector3 worldCenter = main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
+        Vector3 delta = worldCenter - playerWorldPos;
+        return MathF.Abs(delta.X) < 0.6f && MathF.Abs(delta.Z) < 0.6f && delta.Y > -1.0f && delta.Y < 1.0f;
+    }
 
     private static bool IsInteractableTileBlockingSmartCursor(Main main, Vector3I hitCell, Vector3I prevCell)
     {
@@ -322,19 +597,17 @@ public sealed class SmartCursorHelper
     private static bool StepForceCursorToAnyMinableThing(
         VoxelTool tool,
         Main main,
-        Vector3I target,
-        Vector3I minReach,
-        Vector3I maxReach,
+        in AimContext ctx,
         int pickPower,
         int axePower,
         int hammerPower,
         out SmartCursorTargetKind kind)
     {
         kind = SmartCursorTargetKind.None;
-        if (!InBounds(target, minReach, maxReach))
+        if (!InBounds(ctx.ScreenTarget, ctx.MinReach, ctx.MaxReach))
             return false;
 
-        int model = (int)tool.GetVoxel(target);
+        int model = (int)tool.GetVoxel(ctx.ScreenTarget);
         if (model <= 0) return false;
         string blockId = Blocks.Id(model);
         if (blockId == "Air") return false;
@@ -353,7 +626,7 @@ public sealed class SmartCursorHelper
             return false;
         }
 
-        if (pickPower > 0 && CanMineVoxelWithPickaxe(main, target, model, pickPower))
+        if (pickPower > 0 && CanMineVoxelWithPickaxe(main, ctx.ScreenTarget, model, pickPower))
         {
             kind = SmartCursorTargetKind.MineBlock;
             return true;
@@ -373,9 +646,7 @@ public sealed class SmartCursorHelper
     private bool StepPickaxeMineShinies(
         VoxelTool tool,
         Main main,
-        Vector3I minReach,
-        Vector3I maxReach,
-        Vector3 aimPointLocal,
+        in AimContext ctx,
         int pickPower,
         out Vector3I focused)
     {
@@ -383,18 +654,21 @@ public sealed class SmartCursorHelper
         int bestPriority = 0;
         _targets.Clear();
 
-        for (int x = minReach.X; x <= maxReach.X; x++)
+        for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
         {
-            for (int y = minReach.Y; y <= maxReach.Y; y++)
+            for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
             {
-                for (int z = minReach.Z; z <= maxReach.Z; z++)
+                for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
                 {
                     var pos = new Vector3I(x, y, z);
+                    if (_grappleTargets.Contains(pos)) continue;
                     int model = (int)tool.GetVoxel(pos);
                     if (model <= 0) continue;
                     string blockId = Blocks.Id(model);
                     int priority = GetPickaxePriorityOverride(blockId);
                     if (priority <= 0 || !CanMineVoxelWithPickaxe(main, pos, model, pickPower))
+                        continue;
+                    if (!HasLineOfSight(tool, ctx.RayOriginLocal, pos))
                         continue;
 
                     if (priority > bestPriority)
@@ -411,9 +685,9 @@ public sealed class SmartCursorHelper
         if (_targets.Count == 0)
             return false;
 
-        focused = PickClosest(_targets, aimPointLocal);
+        bool found = TryPickBestByRay(_targets, ctx, out focused);
         _targets.Clear();
-        return true;
+        return found;
     }
 
     /// <summary>Vanilla <c>TileID.Sets.SmartCursorPickaxePriorityOverride</c>.</summary>
@@ -423,7 +697,7 @@ public sealed class SmartCursorHelper
         _ => 0,
     };
 
-    // ── Step_Pickaxe_MineSolids (3D Tunnel Sweep) ────────────────────────────────
+    // ── Step_Pickaxe_MineSolids (True 3D DDA Swept-Body Tunnel) ──────────────────
 
     /// <summary>
     /// Quantize a 3D aim direction using vanilla's 3:1 axis deadzone
@@ -467,41 +741,34 @@ public sealed class SmartCursorHelper
     private bool StepPickaxeMineSolids(
         VoxelTool tool,
         Main main,
-        Vector3I playerBaseCell,
-        Vector3 playerCenterLocal,
-        Vector3 aimDir,
-        Vector3I minReach,
-        Vector3I maxReach,
+        in AimContext ctx,
         int pickPower,
         out Vector3I focused)
     {
         focused = default;
-        Vector3I qDir = QuantizeTunnelDirection(aimDir);
+        Vector3I qDir = QuantizeTunnelDirection(ctx.RayDirLocal);
+        Vector3 sweepDir = new Vector3(qDir.X, qDir.Y, qDir.Z).Normalized();
         _targets.Clear();
 
-        // Build sweep start cells covering the player's 3D body profile:
-        // - Horizontal / diagonal tunnel: 3 blocks tall (y = 0, 1, 2 relative to feet)
-        //   so the player can walk straight through the dug tunnel.
-        // - Vertical shaft (up/down): 2x2 footprint centered on playerBaseCell (or 1x1 + forward).
-        int maxSteps = Math.Max(maxReach.X - minReach.X, Math.Max(maxReach.Y - minReach.Y, maxReach.Z - minReach.Z));
         if (qDir.X != 0 || qDir.Z != 0)
         {
-            // Sweep a 3-block tall profile (feet, torso, head), ordering top-to-bottom or bottom-to-top
-            // like vanilla's num3 = (num2 == -1 && num != 0) ? -1 : 1.
+            // Horizontal or 45-degree diagonal tunnel: sweep 3-block-tall body profile
+            // using strict single-axis 3D DDA so diagonal tunnels never skip corner voxels.
             int yStep = qDir.Y > 0 ? 1 : -1;
             int yStart = yStep > 0 ? 0 : 2;
             for (int i = 0; i < 3; i++)
             {
                 int yOff = yStart + i * yStep;
-                var start = new Vector3I(playerBaseCell.X, playerBaseCell.Y + yOff, playerBaseCell.Z);
-                if (TraceFirstSolid(tool, main, start, qDir, maxSteps, minReach, maxReach, pickPower, out var hit))
+                var start = new Vector3I(ctx.PlayerBaseCell.X, ctx.PlayerBaseCell.Y + yOff, ctx.PlayerBaseCell.Z);
+                if (TraceFirstSolid3D(tool, main, start, sweepDir, ctx.MinReach, ctx.MaxReach, pickPower, out var hit))
                     _targets.Add(hit);
             }
-            // If digging diagonally down, also clear the headroom block ahead so the player doesn't bonk.
+
+            // Diagonal down: also ensure headroom cell directly ahead at y+2 is cleared so the player never bonks.
             if (qDir.Y < 0)
             {
-                var headAhead = new Vector3I(playerBaseCell.X + qDir.X, playerBaseCell.Y + 2, playerBaseCell.Z + qDir.Z);
-                if (InBounds(headAhead, minReach, maxReach))
+                var headAhead = new Vector3I(ctx.PlayerBaseCell.X + qDir.X, ctx.PlayerBaseCell.Y + 2, ctx.PlayerBaseCell.Z + qDir.Z);
+                if (InBounds(headAhead, ctx.MinReach, ctx.MaxReach) && !_grappleTargets.Contains(headAhead))
                 {
                     int headModel = (int)tool.GetVoxel(headAhead);
                     if (Blocks.IsSolidModel(headModel) && !Blocks.IsPlatformModel(headModel) &&
@@ -511,95 +778,137 @@ public sealed class SmartCursorHelper
                     }
                 }
             }
+            // Diagonal up: also ensure foot-step cell directly ahead at y+0 is cleared if blocking climb.
+            else if (qDir.Y > 0)
+            {
+                var stepAhead = new Vector3I(ctx.PlayerBaseCell.X + qDir.X, ctx.PlayerBaseCell.Y + 1, ctx.PlayerBaseCell.Z + qDir.Z);
+                if (InBounds(stepAhead, ctx.MinReach, ctx.MaxReach) && !_grappleTargets.Contains(stepAhead))
+                {
+                    int stepModel = (int)tool.GetVoxel(stepAhead);
+                    if (Blocks.IsSolidModel(stepModel) && !Blocks.IsPlatformModel(stepModel) &&
+                        CanMineVoxelWithPickaxe(main, stepAhead, stepModel, pickPower))
+                    {
+                        _targets.Add(stepAhead);
+                    }
+                }
+            }
         }
         else
         {
-            // Purely vertical shaft (straight down or straight up): cover the player's feet/head cell
-            // plus the 2x1 footprint toward the horizontal aim component so a vertical shaft is passable.
-            int startY = qDir.Y > 0 ? playerBaseCell.Y + 2 : playerBaseCell.Y;
-            var start = new Vector3I(playerBaseCell.X, startY, playerBaseCell.Z);
-            if (TraceFirstSolid(tool, main, start, qDir, maxSteps, minReach, maxReach, pickPower, out var hit))
-                _targets.Add(hit);
+            // Purely vertical shaft (straight down / straight up): sweep a 2x2 footprint matching
+            // vanilla's 2-tile-wide shaft (width/16 + 1 = 2) oriented toward the player's fractional XZ offset.
+            int startY = qDir.Y > 0 ? ctx.PlayerBaseCell.Y + 2 : ctx.PlayerBaseCell.Y;
+            float fracX = ctx.PlayerLocalPos.X - ctx.PlayerBaseCell.X;
+            float fracZ = ctx.PlayerLocalPos.Z - ctx.PlayerBaseCell.Z;
+            int offX = fracX >= 0.5f ? 1 : -1;
+            int offZ = fracZ >= 0.5f ? 1 : -1;
+
+            Span<Vector3I> shaftStarts =
+            [
+                new Vector3I(ctx.PlayerBaseCell.X, startY, ctx.PlayerBaseCell.Z),
+                new Vector3I(ctx.PlayerBaseCell.X + offX, startY, ctx.PlayerBaseCell.Z),
+                new Vector3I(ctx.PlayerBaseCell.X, startY, ctx.PlayerBaseCell.Z + offZ),
+                new Vector3I(ctx.PlayerBaseCell.X + offX, startY, ctx.PlayerBaseCell.Z + offZ),
+            ];
+
+            for (int i = 0; i < shaftStarts.Length; i++)
+            {
+                if (TraceFirstSolid3D(tool, main, shaftStarts[i], sweepDir, ctx.MinReach, ctx.MaxReach, pickPower, out var hit))
+                    _targets.Add(hit);
+            }
         }
 
-        if (_targets.Count == 0)
-            return false;
-
-        // Vanilla picks the solid target closest to player.Center.
-        focused = PickClosest(_targets, playerCenterLocal);
-        _targets.Clear();
-        return true;
-    }
-
-    private static bool TraceFirstSolid(
-        VoxelTool tool,
-        Main main,
-        Vector3I start,
-        Vector3I step,
-        int maxSteps,
-        Vector3I minReach,
-        Vector3I maxReach,
-        int pickPower,
-        out Vector3I hit)
-    {
-        hit = default;
-        Vector3I cur = start;
-        for (int s = 1; s <= maxSteps; s++)
+        if (_targets.Count > 0)
         {
-            cur += step;
-            if (!InBounds(cur, minReach, maxReach))
-                return false;
-
-            int model = (int)tool.GetVoxel(cur);
-            if (model <= 0) continue;
-            if (!Blocks.IsSolidModel(model) || Blocks.IsPlatformModel(model))
-                continue;
-            if (!CanMineVoxelWithPickaxe(main, cur, model, pickPower))
-                return false;
-
-            hit = cur;
+            // Vanilla sorts solid tunnel hits closest to player.Center; add a gentle crosshair-ray
+            // tie-breaker so among equally close tunnel layers, the block closest to the crosshair wins.
+            float bestCost = float.PositiveInfinity;
+            Vector3I best = _targets[0];
+            for (int i = 0; i < _targets.Count; i++)
+            {
+                Vector3 center = (Vector3)_targets[i] + Vector3.One * 0.5f;
+                float distToPlayer = center.DistanceTo(ctx.PlayerCenterLocal);
+                float anglePenalty = 0f;
+                Vector3 toTarget = center - ctx.RayOriginLocal;
+                float len = toTarget.Length();
+                if (len > 0.05f)
+                {
+                    float cosA = Math.Clamp(toTarget.Dot(ctx.RayDirLocal) / len, -1f, 1f);
+                    anglePenalty = (1f - cosA) * 0.65f;
+                }
+                float cost = distToPlayer + anglePenalty;
+                if (cost < bestCost)
+                {
+                    bestCost = cost;
+                    best = _targets[i];
+                }
+            }
+            focused = best;
+            _targets.Clear();
             return true;
         }
+
+        // 3D fallback: if the direct body corridor ahead is empty, allow Smart Cursor to lock onto
+        // the directly aimed minable solid block within reach so aiming at side walls/overhangs still feels responsive.
+        if (ctx.HasDirectHit && InBounds(ctx.ScreenTarget, ctx.MinReach, ctx.MaxReach) &&
+            !_grappleTargets.Contains(ctx.ScreenTarget))
+        {
+            int directModel = (int)tool.GetVoxel(ctx.ScreenTarget);
+            if (Blocks.IsSolidModel(directModel) && !Blocks.IsPlatformModel(directModel) &&
+                CanMineVoxelWithPickaxe(main, ctx.ScreenTarget, directModel, pickPower))
+            {
+                focused = ctx.ScreenTarget;
+                return true;
+            }
+        }
+
         return false;
     }
 
-    // ── Step_Axe (Lowest Reachable Trunk) ────────────────────────────────────────
+    // ── Step_Axe (Lowest Reachable Visible Trunk) ────────────────────────────────
 
     private static bool StepAxe(
         VoxelTool tool,
-        Vector3I minReach,
-        Vector3I maxReach,
-        Vector3 aimPointLocal,
+        in AimContext ctx,
         out Vector3I focused)
     {
         focused = default;
-        float bestDistSq = float.PositiveInfinity;
+        float bestScore = float.PositiveInfinity;
         bool found = false;
         int trunkModel = Blocks.Model("Trunk");
         if (trunkModel <= 0) return false;
 
-        for (int x = minReach.X; x <= maxReach.X; x++)
+        for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
         {
-            for (int y = minReach.Y; y <= maxReach.Y; y++)
+            for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
             {
-                for (int z = minReach.Z; z <= maxReach.Z; z++)
+                for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
                 {
-                    if ((int)tool.GetVoxel(new Vector3I(x, y, z)) != trunkModel)
+                    var sample = new Vector3I(x, y, z);
+                    if ((int)tool.GetVoxel(sample) != trunkModel)
                         continue;
 
-                    // Walk downward (Godot Y-down = y - 1) to the lowest reachable trunk block,
-                    // matching vanilla's downward trunk walk so one chop fells the whole tree.
+                    // Reject trunks outside camera FOV before walking down.
+                    Vector3 sampleCenter = (Vector3)sample + Vector3.One * 0.5f;
+                    if (!TryScoreCandidate(ctx, sampleCenter, out float sampleScore))
+                        continue;
+                    if (found && sampleScore > bestScore + 1.5f)
+                        continue;
+                    if (!HasLineOfSight(tool, ctx.RayOriginLocal, sample))
+                        continue;
+
+                    // Vanilla Step_Axe: walk downward (Godot Y-down = y - 1) to lowest reachable trunk voxel.
                     int lowY = y;
-                    while (lowY - 1 >= minReach.Y && (int)tool.GetVoxel(new Vector3I(x, lowY - 1, z)) == trunkModel)
+                    while (lowY - 1 >= ctx.MinReach.Y && (int)tool.GetVoxel(new Vector3I(x, lowY - 1, z)) == trunkModel)
                         lowY--;
 
-                    var candidate = new Vector3I(x, lowY, z);
-                    float distSq = ((Vector3)candidate + Vector3.One * 0.5f).DistanceSquaredTo(aimPointLocal);
-                    if (!found || distSq < bestDistSq)
+                    var lowest = new Vector3I(x, lowY, z);
+                    // Score using the visible trunk sample (so aiming at the middle of a tree picks THAT tree's base).
+                    if (!found || sampleScore < bestScore)
                     {
                         found = true;
-                        bestDistSq = distSq;
-                        focused = candidate;
+                        bestScore = sampleScore;
+                        focused = lowest;
                     }
                 }
             }
@@ -608,18 +917,13 @@ public sealed class SmartCursorHelper
         return found;
     }
 
-    // ── Step_Hammers ─────────────────────────────────────────────────────────────
+    // ── Step_Hammers (HitLineWall + Edge-First HitWallSubstep + LOS) ─────────────
 
     private static bool StepHammers(
         VoxelTool tool,
         Main main,
-        Vector3 playerCenterLocal,
-        Vector3 aimDir,
-        Vector3I minReach,
-        Vector3I maxReach,
-        Vector3 aimPointLocal,
-        bool hasDirectHit,
-        Vector3I screenTarget,
+        in AimContext ctx,
+        int hammerPower,
         out SmartCursorTargetKind kind,
         out Vector3I focusedPos,
         out Vector3I focusedNormal)
@@ -628,34 +932,49 @@ public sealed class SmartCursorHelper
         focusedPos = default;
         focusedNormal = Vector3I.Zero;
 
-        // 1. Vanilla Step_Hammers: prioritize removable background walls in reach, closest to aim point.
+        // 1. Vanilla Step_Hammers: prioritize visible removable background walls in FOV + LOS,
+        // favoring exposed edges (HitWallSubstep) and ray-aligned wall faces.
         if (main.Walls != null)
         {
-            float bestDistSq = float.PositiveInfinity;
+            float bestScore = float.PositiveInfinity;
             bool foundWall = false;
             Vector3I bestSolid = default;
             Vector3I bestNorm = Vector3I.Zero;
 
-            for (int x = minReach.X; x <= maxReach.X; x++)
+            for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
             {
-                for (int y = minReach.Y; y <= maxReach.Y; y++)
+                for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
                 {
-                    for (int z = minReach.Z; z <= maxReach.Z; z++)
+                    for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
                     {
                         var solid = new Vector3I(x, y, z);
                         foreach (var normal in SixNeighbors)
                         {
                             if (!main.Walls.HasWall(solid, normal))
                                 continue;
-                            Vector3 faceCenter = (Vector3)solid + Vector3.One * 0.5f + (Vector3)normal * 0.5f;
-                            float dSq = faceCenter.DistanceSquaredTo(aimPointLocal);
-                            if (!foundWall || dSq < bestDistSq)
-                            {
-                                foundWall = true;
-                                bestDistSq = dSq;
-                                bestSolid = solid;
-                                bestNorm = normal;
-                            }
+                            // Face must point roughly toward the camera (never hammer backfaces).
+                            if (ctx.RayDirLocal.Dot((Vector3)normal) > 0.20f)
+                                continue;
+
+                            Vector3 faceCenter = (Vector3)solid + Vector3.One * 0.5f + (Vector3)normal * 0.52f;
+                            if (!TryScoreCandidate(ctx, faceCenter, out float score))
+                                continue;
+
+                            // Vanilla Collision.HitWallSubstep: prefer edge walls (adjacent to at least one
+                            // empty wall slot on the same face plane) so hammering strips cleanly from outside in.
+                            bool isEdgeWall = IsExposedWallEdge(main.Walls, solid, normal);
+                            float adjustedScore = score + (isEdgeWall ? 0f : 0.65f);
+                            if (foundWall && adjustedScore >= bestScore)
+                                continue;
+
+                            Vector3I airSide = solid + normal;
+                            if (!HasLineOfSight(tool, ctx.RayOriginLocal, airSide))
+                                continue;
+
+                            foundWall = true;
+                            bestScore = adjustedScore;
+                            bestSolid = solid;
+                            bestNorm = normal;
                         }
                     }
                 }
@@ -670,40 +989,52 @@ public sealed class SmartCursorHelper
             }
         }
 
-        // 2. Fallback: if directly aiming at a hammerable solid block or platform within reach.
-        if (hasDirectHit && InBounds(screenTarget, minReach, maxReach))
+        // 2. Fallback: directly aiming at a hammerable solid block or platform (excluding Demon Altars
+        // unless hammer power >= 80 like Pwnhammer).
+        if (ctx.HasDirectHit && InBounds(ctx.ScreenTarget, ctx.MinReach, ctx.MaxReach))
         {
-            int model = (int)tool.GetVoxel(screenTarget);
+            int model = (int)tool.GetVoxel(ctx.ScreenTarget);
             if (model > 0 && (Blocks.IsSolidModel(model) || Blocks.IsPlatformModel(model)))
             {
-                kind = SmartCursorTargetKind.HammerBlock;
-                focusedPos = screenTarget;
-                return true;
+                string blockId = Blocks.Id(model);
+                if (blockId != "DemonAltar" || hammerPower >= 80)
+                {
+                    kind = SmartCursorTargetKind.HammerBlock;
+                    focusedPos = ctx.ScreenTarget;
+                    return true;
+                }
             }
         }
 
-        _ = playerCenterLocal;
-        _ = aimDir;
         return false;
     }
 
-    // ── Step_Platforms (with Continuity & Direction Lock) ────────────────────────
+    private static bool IsExposedWallEdge(WallSystem walls, Vector3I solid, Vector3I normal)
+    {
+        // Check the 4 orthogonal tangent directions on this wall plane.
+        foreach (var tangent in SixNeighbors)
+        {
+            if (tangent == normal || tangent == -normal)
+                continue;
+            if (!walls.HasWall(solid + tangent, normal))
+                return true;
+        }
+        return false;
+    }
+
+    // ── Step_Platforms (3D Bridge-Aware + Continuity & Direction Lock) ───────────
 
     private bool StepPlatforms(
         VoxelTool tool,
         Main main,
-        Vector3I minReach,
-        Vector3I maxReach,
-        Vector3 aimPointLocal,
-        bool hasDirectHit,
-        Vector3I screenTarget,
+        in AimContext ctx,
         out Vector3I focused)
     {
         focused = default;
 
-        // Vanilla: if cursor is already directly over an existing platform, don't override.
-        if (hasDirectHit && InBounds(screenTarget, minReach, maxReach) &&
-            Blocks.IsPlatformModel((int)tool.GetVoxel(screenTarget)))
+        // Vanilla: if cursor is already directly over an existing platform, yield to manual placement/hammering.
+        if (ctx.HasDirectHit && InBounds(ctx.ScreenTarget, ctx.MinReach, ctx.MaxReach) &&
+            Blocks.IsPlatformModel((int)tool.GetVoxel(ctx.ScreenTarget)))
         {
             return false;
         }
@@ -711,18 +1042,30 @@ public sealed class SmartCursorHelper
         _targets.Clear();
         _directions.Clear();
 
-        for (int x = minReach.X; x <= maxReach.X; x++)
+        // Compute an aim reference point along the camera ray at the nearest platform plane depth
+        // so GetDesiredPlatformDirection accurately reflects where the player is looking relative to each platform.
+        Vector3 standCell = new(ctx.PlayerBaseCell.X, ctx.PlayerBaseCell.Y - 1, ctx.PlayerBaseCell.Z);
+        bool standingOnPlatform = Blocks.IsPlatformModel((int)tool.GetVoxel((Vector3I)standCell));
+
+        for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
         {
-            for (int y = minReach.Y; y <= maxReach.Y; y++)
+            for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
             {
-                for (int z = minReach.Z; z <= maxReach.Z; z++)
+                for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
                 {
                     var p = new Vector3I(x, y, z);
                     if (!Blocks.IsPlatformModel((int)tool.GetVoxel(p)))
                         continue;
 
-                    Vector3 offset = aimPointLocal - ((Vector3)p + Vector3.One * 0.5f);
-                    Vector3I desiredDir = GetDesiredPlatformDirection(offset);
+                    Vector3 pCenter = (Vector3)p + Vector3.One * 0.5f;
+                    // Project camera ray onto the depth of p (or slightly ahead) to derive clean 3D extension offset.
+                    float tProj = MathF.Max(1.0f, (pCenter - ctx.RayOriginLocal).Dot(ctx.RayDirLocal) + 0.85f);
+                    Vector3 aimAtDepth = ctx.RayOriginLocal + ctx.RayDirLocal * tProj;
+                    Vector3 offset = aimAtDepth - pCenter;
+
+                    // When standing on this platform looking gently forward/downward, bias toward horizontal bridging.
+                    bool isUnderfootBridge = standingOnPlatform && p.Y == ctx.PlayerBaseCell.Y - 1;
+                    Vector3I desiredDir = GetDesiredPlatformDirection(offset, ctx.RayDirLocal, isUnderfootBridge);
                     if (desiredDir == Vector3I.Zero)
                         continue;
 
@@ -743,17 +1086,24 @@ public sealed class SmartCursorHelper
                     }
 
                     Vector3I candidate = p + desiredDir;
-                    if (!InBounds(candidate, minReach, maxReach))
+                    if (!InBounds(candidate, ctx.MinReach, ctx.MaxReach))
                         continue;
 
                     int candModel = (int)tool.GetVoxel(candidate);
                     if (candModel != 0 && !Blocks.IsCuttableModel(candModel))
                         continue;
-
+                    if (OverlapsPlayerBody(main, ctx.PlayerWorldPos, candidate))
+                        continue;
                     if (IsOccupiedByPlacedObject(main, candidate))
                         continue;
-
                     if (!AllowedForContinuity(candidate, skipsAllowed: 2))
+                        continue;
+
+                    // Visibility gate: must be within FOV and unobstructed from camera.
+                    Vector3 candCenter = (Vector3)candidate + Vector3.One * 0.5f;
+                    if (!TryScoreCandidate(ctx, candCenter, out _, minCosFov: isUnderfootBridge ? BridgeMinCosFov : DefaultMinCosFov))
+                        continue;
+                    if (!HasLineOfSight(tool, ctx.RayOriginLocal, candidate))
                         continue;
 
                     _targets.Add(candidate);
@@ -765,24 +1115,31 @@ public sealed class SmartCursorHelper
         if (_targets.Count == 0)
             return false;
 
-        // Vanilla tie-breaking: shortest distance to aim point, then highest dot product with direction.
-        float bestDist = float.PositiveInfinity;
+        float bestScore = float.PositiveInfinity;
         float bestDot = float.NegativeInfinity;
         Vector3I bestPos = _targets[0];
         Vector3I bestDir = _directions[0];
 
         for (int i = 0; i < _targets.Count; i++)
         {
-            Vector3 diff = aimPointLocal - ((Vector3)_targets[i] + Vector3.One * 0.5f);
-            float dist = diff.Length();
-            float dot = diff.Dot((Vector3)_directions[i]);
-            if (dist < bestDist - 1e-4f || (MathF.Abs(dist - bestDist) <= 1e-4f && dot > bestDot))
+            Vector3 candCenter = (Vector3)_targets[i] + Vector3.One * 0.5f;
+            if (!TryScoreCandidate(ctx, candCenter, out float score, minCosFov: BridgeMinCosFov, useDepthHint: false))
+                continue;
+            float dot = ctx.RayDirLocal.Dot(((Vector3)_directions[i]).Normalized());
+            if (score < bestScore - 1e-3f || (MathF.Abs(score - bestScore) <= 1e-3f && dot > bestDot))
             {
-                bestDist = dist;
+                bestScore = score;
                 bestDot = dot;
                 bestPos = _targets[i];
                 bestDir = _directions[i];
             }
+        }
+
+        if (float.IsPositiveInfinity(bestScore))
+        {
+            _targets.Clear();
+            _directions.Clear();
+            return false;
         }
 
         focused = bestPos;
@@ -793,37 +1150,39 @@ public sealed class SmartCursorHelper
         return true;
     }
 
-    private Vector3I GetDesiredPlatformDirection(Vector3 offset)
+    private Vector3I GetDesiredPlatformDirection(Vector3 offset, Vector3 rayDir, bool isUnderfootBridge)
     {
         if (_lockedDesiredDirection.HasValue)
             return _lockedDesiredDirection.Value;
 
-        if (offset.LengthSquared() < 1e-4f)
-            return Vector3I.Right;
+        Vector3 refVec = offset.LengthSquared() >= 0.04f ? offset : rayDir;
+        float ax = MathF.Abs(refVec.X);
+        float az = MathF.Abs(refVec.Z);
+        float horiz = MathF.Sqrt(ax * ax + az * az);
 
-        // Snap dominant horizontal axis (X or Z) + optional Y stair step (±1 if pitch >= 22.5°).
-        float ax = MathF.Abs(offset.X);
-        float az = MathF.Abs(offset.Z);
-        float horiz = MathF.Max(ax, az);
         int dx = 0;
         int dz = 0;
         if (horiz > 1e-4f)
         {
             if (ax >= az)
-                dx = MathF.Sign(offset.X);
+                dx = MathF.Sign(refVec.X);
             else
-                dz = MathF.Sign(offset.Z);
+                dz = MathF.Sign(refVec.Z);
         }
 
+        // In 3D first-person bridging, looking gently downward at the platform edge (-32 deg)
+        // should still keep building a flat horizontal bridge instead of accidentally dipping into stairs.
+        float pitch = MathF.Atan2(refVec.Y, MathF.Max(horiz, 1e-4f));
+        float upThreshold = MathF.PI / 8f;                             // +22.5°
+        float downThreshold = isUnderfootBridge ? -0.56f : -MathF.PI / 8f; // -32° when bridging underfoot, -22.5° otherwise
+
         int dy = 0;
-        float angleY = MathF.Atan2(offset.Y, MathF.Sqrt(ax * ax + az * az));
-        const float EighthPi = MathF.PI / 8f; // 22.5° (vanilla 8-way π/4 sectors)
-        if (angleY > EighthPi)
+        if (pitch > upThreshold)
             dy = 1;
-        else if (angleY < -EighthPi)
+        else if (pitch < downThreshold)
             dy = -1;
 
-        if (MathF.Abs(angleY) > 3f * EighthPi)
+        if (MathF.Abs(pitch) > 3f * (MathF.PI / 8f))
         {
             dx = 0;
             dz = 0;
@@ -853,15 +1212,12 @@ public sealed class SmartCursorHelper
         return false;
     }
 
-    // ── Step_Walls ───────────────────────────────────────────────────────────────
+    // ── Step_Walls (FOV + LOS + Front-Facing Solid Surfaces) ─────────────────────
 
     private static bool StepWalls(
         VoxelTool tool,
         Main main,
-        Vector3I minReach,
-        Vector3I maxReach,
-        Vector3 aimPointLocal,
-        Vector3 aimDir,
+        in AimContext ctx,
         out Vector3I focusedSolid,
         out Vector3I focusedNormal)
     {
@@ -869,14 +1225,14 @@ public sealed class SmartCursorHelper
         focusedNormal = Vector3I.Zero;
         if (main.Walls == null) return false;
 
-        float bestDistSq = float.PositiveInfinity;
+        float bestScore = float.PositiveInfinity;
         bool found = false;
 
-        for (int x = minReach.X; x <= maxReach.X; x++)
+        for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
         {
-            for (int y = minReach.Y; y <= maxReach.Y; y++)
+            for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
             {
-                for (int z = minReach.Z; z <= maxReach.Z; z++)
+                for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
                 {
                     var solid = new Vector3I(x, y, z);
                     int model = (int)tool.GetVoxel(solid);
@@ -885,25 +1241,29 @@ public sealed class SmartCursorHelper
 
                     foreach (var normal in SixNeighbors)
                     {
-                        // Only consider air-facing sides facing roughly toward the camera.
-                        if (aimDir.Dot((Vector3)normal) > 0.25f)
+                        // Only front-facing air sides relative to the camera.
+                        if (ctx.RayDirLocal.Dot((Vector3)normal) > 0.20f)
                             continue;
                         if (main.Walls.HasWall(solid, normal))
                             continue;
+
                         Vector3I airCell = solid + normal;
                         int airModel = (int)tool.GetVoxel(airCell);
                         if (Blocks.IsSolidModel(airModel) && !Blocks.IsPlatformModel(airModel))
                             continue;
 
-                        Vector3 faceCenter = (Vector3)solid + Vector3.One * 0.5f + (Vector3)normal * 0.5f;
-                        float dSq = faceCenter.DistanceSquaredTo(aimPointLocal);
-                        if (!found || dSq < bestDistSq)
-                        {
-                            found = true;
-                            bestDistSq = dSq;
-                            focusedSolid = solid;
-                            focusedNormal = normal;
-                        }
+                        Vector3 faceCenter = (Vector3)solid + Vector3.One * 0.5f + (Vector3)normal * 0.52f;
+                        if (!TryScoreCandidate(ctx, faceCenter, out float score))
+                            continue;
+                        if (found && score >= bestScore)
+                            continue;
+                        if (!HasLineOfSight(tool, ctx.RayOriginLocal, airCell))
+                            continue;
+
+                        found = true;
+                        bestScore = score;
+                        focusedSolid = solid;
+                        focusedNormal = normal;
                     }
                 }
             }
@@ -912,14 +1272,13 @@ public sealed class SmartCursorHelper
         return found;
     }
 
-    // ── Step_Torch (8-Block Spacing + Valid Support) ─────────────────────────────
+    // ── Step_Torch (8-Block Spacing + Fluid Check + FOV + LOS) ───────────────────
 
     private bool StepTorch(
         VoxelTool tool,
         Main main,
-        Vector3I minReach,
-        Vector3I maxReach,
-        Vector3 aimPointLocal,
+        in AimContext ctx,
+        string heldTorchId,
         out Vector3I focused)
     {
         focused = default;
@@ -939,11 +1298,13 @@ public sealed class SmartCursorHelper
             }
         }
 
-        for (int x = minReach.X; x <= maxReach.X; x++)
+        bool disallowLiquid = !IsWaterTorch(heldTorchId) && main.FluidSystem != null;
+
+        for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
         {
-            for (int y = minReach.Y; y <= maxReach.Y; y++)
+            for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
             {
-                for (int z = minReach.Z; z <= maxReach.Z; z++)
+                for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
                 {
                     var pos = new Vector3I(x, y, z);
                     int model = (int)tool.GetVoxel(pos);
@@ -952,7 +1313,23 @@ public sealed class SmartCursorHelper
                     if (IsOccupiedByPlacedObject(main, pos))
                         continue;
 
-                    // Vanilla Step_Torch: skip if any torch exists within ±8 tiles (Chebyshev distance).
+                    // Reject cells outside camera FOV early before heavier checks.
+                    Vector3 center = (Vector3)pos + Vector3.One * 0.5f;
+                    if (!TryScoreCandidate(ctx, center, out _))
+                        continue;
+
+                    // Vanilla Step_Torch: non-water torches cannot be placed inside liquid.
+                    if (disallowLiquid)
+                    {
+                        Vector3 worldCenter = main.Terrain.ToGlobal(center);
+                        if (main.FluidSystem!.GetFluidAt(worldCenter) != FluidType.None ||
+                            main.FluidSystem.GetSimulationLevelAt(worldCenter) > 0)
+                        {
+                            continue;
+                        }
+                    }
+
+                    // Vanilla Step_Torch: enforce 8-block Chebyshev spacing from existing torches.
                     bool nearbyTorch = false;
                     for (int t = 0; t < _torchCells.Count; t++)
                     {
@@ -968,19 +1345,22 @@ public sealed class SmartCursorHelper
                     if (nearbyTorch)
                         continue;
 
-                    if (IsValidSpotForTorch(tool, main, pos))
+                    if (IsValidSpotForTorch(tool, main, pos) && HasLineOfSight(tool, ctx.RayOriginLocal, pos))
                         _targets.Add(pos);
                 }
             }
         }
 
         if (_targets.Count == 0)
+        {
+            _torchCells.Clear();
             return false;
+        }
 
-        focused = PickClosest(_targets, aimPointLocal);
+        bool found = TryPickBestByRay(_targets, ctx, out focused);
         _targets.Clear();
         _torchCells.Clear();
-        return true;
+        return found;
     }
 
     private static bool IsValidSpotForTorch(VoxelTool tool, Main main, Vector3I pos)
@@ -990,7 +1370,7 @@ public sealed class SmartCursorHelper
         if (belowModel > 0 && (Blocks.IsSolidModel(belowModel) || Blocks.IsPlatformModel(belowModel)))
             return true;
 
-        // 2. Solid non-platform block on any horizontal side (wall-mounted torch) or trunk.
+        // 2. Solid non-platform block on any horizontal side (wall-mounted torch) or background wall.
         foreach (var hn in HorizontalNeighbors)
         {
             int sideModel = (int)tool.GetVoxel(pos + hn);
@@ -1003,33 +1383,28 @@ public sealed class SmartCursorHelper
         return false;
     }
 
-    // ── Step_BlocksLines (Common Solid Block Placement) ──────────────────────────
+    // ── Step_BlocksLines + Gap-Filling & Bridge Bias ─────────────────────────────
 
     private bool StepBlocksLines(
         VoxelTool tool,
         Main main,
-        Vector3I playerBaseCell,
-        Vector3I minReach,
-        Vector3I maxReach,
-        Vector3 aimPointLocal,
-        bool hasDirectHit,
-        Vector3I screenTarget,
+        in AimContext ctx,
         out Vector3I focused)
     {
         focused = default;
-        _targets.Clear();
+        float bestScore = float.PositiveInfinity;
+        bool found = false;
 
-        // Vanilla Step_BlocksLines: scan reachable empty/cuttable cells adjacent to a solid block.
-        for (int x = minReach.X; x <= maxReach.X; x++)
+        int floorY = ctx.PlayerBaseCell.Y - 1;
+
+        for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
         {
-            for (int y = minReach.Y; y <= maxReach.Y; y++)
+            for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
             {
-                for (int z = minReach.Z; z <= maxReach.Z; z++)
+                for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
                 {
                     var pos = new Vector3I(x, y, z);
-                    // Don't place a solid block inside the player's own 1×3 body column.
-                    if (pos.X == playerBaseCell.X && pos.Z == playerBaseCell.Z &&
-                        pos.Y >= playerBaseCell.Y && pos.Y <= playerBaseCell.Y + 2)
+                    if (OverlapsPlayerBody(main, ctx.PlayerWorldPos, pos))
                         continue;
 
                     int model = (int)tool.GetVoxel(pos);
@@ -1038,42 +1413,137 @@ public sealed class SmartCursorHelper
                     if (IsOccupiedByPlacedObject(main, pos))
                         continue;
 
-                    bool hasSolidNeighbor = false;
+                    int solidNeighbors = 0;
                     foreach (var n in SixNeighbors)
                     {
                         int nModel = (int)tool.GetVoxel(pos + n);
                         if (nModel > 0 && Blocks.IsSolidModel(nModel) && !Blocks.IsPlatformModel(nModel))
-                        {
-                            hasSolidNeighbor = true;
-                            break;
-                        }
+                            solidNeighbors++;
                     }
+                    if (solidNeighbors == 0)
+                        continue;
 
-                    if (hasSolidNeighbor)
-                        _targets.Add(pos);
+                    bool isFloorBridge = y == floorY;
+                    Vector3 center = (Vector3)pos + Vector3.One * 0.5f;
+                    if (!TryScoreCandidate(ctx, center, out float score, minCosFov: isFloorBridge ? BridgeMinCosFov : DefaultMinCosFov))
+                        continue;
+
+                    // Gentle bonus for gap-filling (>= 2 solid neighbors, vanilla Step_BlocksFilling intent)
+                    // and bridging at floor level right ahead of the player.
+                    float bonus = 0f;
+                    if (solidNeighbors >= 2)
+                        bonus += MathF.Min(0.35f, (solidNeighbors - 1) * 0.14f);
+                    if (isFloorBridge)
+                        bonus += 0.18f;
+
+                    float adjusted = score - bonus;
+                    if (found && adjusted >= bestScore)
+                        continue;
+                    if (!HasLineOfSight(tool, ctx.RayOriginLocal, pos))
+                        continue;
+
+                    found = true;
+                    bestScore = adjusted;
+                    focused = pos;
                 }
             }
         }
 
-        _ = hasDirectHit;
-        _ = screenTarget;
-
-        if (_targets.Count == 0)
-            return false;
-
-        focused = PickClosest(_targets, aimPointLocal);
-        _targets.Clear();
-        return true;
+        return found;
     }
 
-    // ── Step_Wire ────────────────────────────────────────────────────────────────
+    // ── Step_EmptyBuckets (Vanilla 3x3 > 100/255 Fluid Scoop) ────────────────────
+
+    private bool StepEmptyBuckets(
+        VoxelTool tool,
+        Main main,
+        in AimContext ctx,
+        out Vector3I focused)
+    {
+        focused = default;
+        var fluids = main.FluidSystem;
+        if (fluids == null) return false;
+
+        _fluidMap.Clear();
+        _targets.Clear();
+
+        // Snapshot reachable simulated liquid cells for O(1) 3x3x3 volume checks.
+        foreach (var (cell, typeId, level) in fluids.ExportSimulationCells())
+        {
+            if (level <= 0) continue;
+            var fType = (FluidType)typeId;
+            if (!FluidSystem.IsBucketableFluid(fType)) continue;
+            if (cell.X < ctx.MinReach.X - 1 || cell.X > ctx.MaxReach.X + 1 ||
+                cell.Y < ctx.MinReach.Y - 1 || cell.Y > ctx.MaxReach.Y + 1 ||
+                cell.Z < ctx.MinReach.Z - 1 || cell.Z > ctx.MaxReach.Z + 1)
+                continue;
+            _fluidMap[cell] = (fType, level);
+        }
+
+        // Check simulated cells against vanilla's 3x3 volume > 100/255 threshold (matching FluidSystem.TryScoopLiquid).
+        foreach (var (cell, state) in _fluidMap)
+        {
+            if (!InBounds(cell, ctx.MinReach, ctx.MaxReach))
+                continue;
+            int total = 0;
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dz = -1; dz <= 1; dz++)
+                        if (_fluidMap.TryGetValue(cell + new Vector3I(dx, dy, dz), out var around) &&
+                            around.Type == state.Type)
+                            total += around.Level;
+
+            if (total * 255 < 101 * FluidSystem.MaxCellLevel)
+                continue;
+
+            Vector3 center = (Vector3)cell + Vector3.One * 0.5f;
+            if (!TryScoreCandidate(ctx, center, out _, useDepthHint: false))
+                continue;
+            if (!HasLineOfSight(tool, ctx.RayOriginLocal, cell))
+                continue;
+
+            _targets.Add(cell);
+        }
+
+        // Also check static macro-world ocean/pool water along the camera ray if no simulated cells matched.
+        if (_targets.Count == 0)
+        {
+            for (float d = 1.0f; d <= BaseReachXZ; d += 0.5f)
+            {
+                Vector3 sampleLocal = ctx.RayOriginLocal + ctx.RayDirLocal * d;
+                Vector3I cell = (Vector3I)sampleLocal.Floor();
+                if (!InBounds(cell, ctx.MinReach, ctx.MaxReach)) break;
+                int model = (int)tool.GetVoxel(cell);
+                if (model > 0 && Blocks.IsSolidModel(model) && !Blocks.IsPlatformModel(model))
+                    break;
+                Vector3 sampleWorld = main.Terrain.ToGlobal((Vector3)cell + Vector3.One * 0.5f);
+                FluidType staticFluid = fluids.GetFluidAt(sampleWorld);
+                if (FluidSystem.IsBucketableFluid(staticFluid))
+                {
+                    _targets.Add(cell);
+                    break;
+                }
+            }
+        }
+
+        if (_targets.Count == 0)
+        {
+            _fluidMap.Clear();
+            return false;
+        }
+
+        bool found = TryPickBestByRay(_targets, ctx, out focused, useDepthHint: false);
+        _targets.Clear();
+        _fluidMap.Clear();
+        return found;
+    }
+
+    // ── Step_Wire (FOV + LOS) ────────────────────────────────────────────────────
 
     private bool StepWire(
         VoxelTool tool,
         Main main,
-        Vector3I minReach,
-        Vector3I maxReach,
-        Vector3 aimPointLocal,
+        in AimContext ctx,
         out Vector3I focused)
     {
         focused = default;
@@ -1088,18 +1558,24 @@ public sealed class SmartCursorHelper
             foreach (var n in SixNeighbors)
             {
                 var cand = w + n;
-                if (!InBounds(cand, minReach, maxReach) || existingWires.Contains(cand))
+                if (!InBounds(cand, ctx.MinReach, ctx.MaxReach) || existingWires.Contains(cand))
+                    continue;
+                Vector3 center = (Vector3)cand + Vector3.One * 0.5f;
+                if (!TryScoreCandidate(ctx, center, out _))
+                    continue;
+                if (!HasLineOfSight(tool, ctx.RayOriginLocal, cand))
                     continue;
                 _targets.Add(cand);
             }
         }
 
-        _ = tool;
         if (_targets.Count == 0) return false;
-        focused = PickClosest(_targets, aimPointLocal);
+        bool found = TryPickBestByRay(_targets, ctx, out focused);
         _targets.Clear();
-        return true;
+        return found;
     }
+
+    // ── Shared Utilities ─────────────────────────────────────────────────────────
 
     private static bool IsOccupiedByPlacedObject(Main main, Vector3I cell) =>
         PlacedHouseItem.DoorAt(main, cell) != null ||
@@ -1108,19 +1584,28 @@ public sealed class SmartCursorHelper
         PlacedHouseItem.CrateAt(main, cell) != null ||
         PlacedHouseItem.BannerAt(main, cell) != null;
 
-    private static Vector3I PickClosest(List<Vector3I> candidates, Vector3 targetLocal)
+    private static bool TryPickBestByRay(
+        List<Vector3I> candidates,
+        in AimContext ctx,
+        out Vector3I best,
+        float minCosFov = DefaultMinCosFov,
+        bool useDepthHint = true)
     {
-        float bestDistSq = float.PositiveInfinity;
-        Vector3I best = candidates[0];
+        best = default;
+        float bestScore = float.PositiveInfinity;
+        bool found = false;
         for (int i = 0; i < candidates.Count; i++)
         {
-            float dSq = ((Vector3)candidates[i] + Vector3.One * 0.5f).DistanceSquaredTo(targetLocal);
-            if (dSq < bestDistSq)
+            Vector3 center = (Vector3)candidates[i] + Vector3.One * 0.5f;
+            if (!TryScoreCandidate(ctx, center, out float score, minCosFov, useDepthHint))
+                continue;
+            if (!found || score < bestScore)
             {
-                bestDistSq = dSq;
+                found = true;
+                bestScore = score;
                 best = candidates[i];
             }
         }
-        return best;
+        return found;
     }
 }

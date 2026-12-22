@@ -38,6 +38,43 @@ public partial class Player
     /// <summary>Name of the vanilla SmartCursorHelper step that matched this frame.</summary>
     public string SmartCursorStepName => _smartCursor.Current.StepName;
 
+    /// <summary>Script-accessible Smart Cursor settings bridges for gdUnit4 tests.</summary>
+    public bool SmartBlocksEnabledForTest
+    {
+        get => GameSettings.SmartBlocksEnabled;
+        set => GameSettings.SmartBlocksEnabled = value;
+    }
+
+    public bool SmartAxeAfterPickaxeForTest
+    {
+        get => GameSettings.SmartAxeAfterPickaxe;
+        set => GameSettings.SmartAxeAfterPickaxe = value;
+    }
+
+    /// <summary>Scoop liquid directly from the Smart Cursor target cell when holding EmptyBucket.</summary>
+    private bool TryScoopSmartCursorBucket(items.ItemStack selected)
+    {
+        if (!SmartCursorShowing || SmartCursorTarget.Kind != SmartCursorTargetKind.ScoopLiquid ||
+            _main?.FluidSystem == null || _main.Terrain == null)
+            return false;
+
+        Vector3 targetWorld = _main.Terrain.ToGlobal((Vector3)SmartCursorTarget.VoxelPos + Vector3.One * 0.5f);
+        if (!_main.FluidSystem.TryScoopLiquid(targetWorld, out world.FluidType fluid))
+            return false;
+        if (!world.FluidSystem.IsBucketableFluid(fluid))
+            return false;
+
+        selected.ItemId = fluid switch
+        {
+            world.FluidType.Water => "WaterBucket",
+            world.FluidType.Lava => "LavaBucket",
+            world.FluidType.Honey => "HoneyBucket",
+            _ => "EmptyBucket",
+        };
+        SoundManager.PlaySplash();
+        return true;
+    }
+
     /// <summary>Toggle Smart Cursor on/off directly (plays vanilla Menu_Tick sound 12).</summary>
     public void ToggleSmartCursor()
     {

@@ -1740,6 +1740,8 @@ public partial class Player : CharacterBody3D, IDamageable
         Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
         if (scooping)
         {
+            if (TryScoopSmartCursorBucket(selected))
+                return;
             // Vanilla ItemCheck_UseBuckets: fill from a reachable liquid cell; Water/Lava/Honey
             // become their bucket, Shimmer refuses a normal bucket, and tiny puddles (<100 units)
             // are too small to scoop.

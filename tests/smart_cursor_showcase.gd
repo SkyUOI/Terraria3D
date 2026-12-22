@@ -117,7 +117,27 @@ func run() -> void:
 		str(overlay.ArrowVisible if overlay != null else false)])
 	await shot("02_smart_cursor_platform_arrow")
 
-	# 03: In-Game Settings -> Cursor tab showing Smart Cursor options.
+	# 03: EmptyBucket Step_EmptyBuckets targeting a water pool in front of the player.
+	world.FluidSystem.ClearSimulation()
+	var pool_cell := base_cell + Vector3i(0, 1, -3)
+	tool.set_voxel(pool_cell, 0)
+	world.FluidSystem.SetSimulationCell(pool_cell, 1, 8)
+	var pool_world: Vector3 = terrain.to_global(Vector3(pool_cell) + Vector3.ONE * 0.5)
+	camera.look_at(pool_world, Vector3.UP)
+	player.ClearMainInventory()
+	player.GiveItem("EmptyBucket", 1)
+	player.SelectHotbarSlot(0)
+	player.SetSmartCursorWanted(true, false)
+	player.SetSmartCursorAimForTest(camera.global_position, (pool_world - camera.global_position).normalized())
+	player.RefreshSmartCursorForTest(false)
+	ui.RefreshMechanicalHudForTest()
+	await process_frame
+	print("SmartCursor 03 bucket showing=%s step=%s target=%s" % [
+		str(player.SmartCursorShowing), str(player.SmartCursorStepName), str(player.SmartCursorTargetVoxel)])
+	await shot("03_smart_cursor_bucket")
+	world.FluidSystem.ClearSimulation()
+
+	# 04: In-Game Settings -> Cursor tab showing Smart Cursor options.
 	player.ClearSmartCursorAimForTest()
 	ui.SetPlayerInventoryOpen(true)
 	await process_frame
@@ -129,5 +149,5 @@ func run() -> void:
 		if cat3 != null:
 			cat3.emit_signal("pressed")
 			await process_frame
-	await shot("03_smart_cursor_settings")
+	await shot("04_smart_cursor_settings")
 	quit(0)

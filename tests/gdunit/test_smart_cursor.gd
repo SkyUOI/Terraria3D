@@ -47,8 +47,9 @@ func test_smart_cursor_toggle_hold_and_targeting_steps() -> void:
 	var player: CharacterBody3D = holder[1]
 	var ui: Control = holder[2]
 	player.ClearMainInventory()
+	var saved_smart_blocks: bool = player.SmartBlocksEnabledForTest
 
-	# 1. Toggle mode (default) vs Hold mode.
+	# 1. Toggle mode (default) & crosshair tint.
 	assert_bool(player.SmartCursorWanted).is_false()
 	player.HandleSmartCursorKey(true, false, false)
 	assert_bool(player.SmartCursorWanted).override_failure_message(
@@ -60,7 +61,6 @@ func test_smart_cursor_toggle_hold_and_targeting_steps() -> void:
 	assert_bool(player.SmartCursorWanted).override_failure_message(
 		"Second Ctrl press in Toggle mode should deactivate Smart Cursor").is_false()
 
-	# Crosshair turns golden when Smart Cursor is active, white when off.
 	ui.RefreshMechanicalHudForTest()
 	assert_bool(ui.Crosshair.modulate.is_equal_approx(Color.WHITE)).is_true()
 	player.SetSmartCursorWanted(true, false)
@@ -68,35 +68,25 @@ func test_smart_cursor_toggle_hold_and_targeting_steps() -> void:
 	assert_bool(ui.Crosshair.modulate.r > 0.95 and ui.Crosshair.modulate.b < 0.4).override_failure_message(
 		"Crosshair should tint golden while Smart Cursor is active").is_true()
 
-	# Prepare a clean test arena right next to the player.
+	# Prepare a clean test arena around the player.
 	var terrain: VoxelTerrain = world.Terrain
 	var tool: VoxelTool = terrain.get_voxel_tool()
 	var base_cell := Vector3i(terrain.to_local(player.global_position).floor())
-	_clear_box(tool, base_cell, 5, 0, 5)
-	# Floor under arena so support checks are deterministic.
-	var dirt_model := 1
-	var trunk_model := -1
-	var platform_model := -1
-	for idx in range(1, 200):
-		var id_name: String = world.GetVoxelBlockId(Vector3i(0, -9999, 0))
-		var _unused := id_name
-		break
-	# Place a dirt block via voxel API using Blocks.Model via terrain helper:
-	# Find dirt/trunk/platform models cleanly through existing blocks or placement.
+	_clear_box(tool, base_cell, 6, 0, 5)
+
 	player.GiveItem("DirtBlock", 20)
 	player.SelectHotbarSlot(0)
 	player.SetSmartCursorWanted(false, false)
 	var floor_sample := base_cell + Vector3i(2, 0, 0)
 	assert_bool(player.PlaceSelectedBlockAt(floor_sample)).is_true()
-	dirt_model = int(tool.get_voxel(floor_sample))
+	var dirt_model := int(tool.get_voxel(floor_sample))
 	assert_int(dirt_model).is_greater(0)
 
-	# Build a 3-block-tall wall at +X = 2 (y = 0, 1, 2) for Pickaxe tunnel test.
+	# 2. Pickaxe Step_Pickaxe_MineSolids: 3-block-tall horizontal wall ahead.
 	tool.set_voxel(base_cell + Vector3i(2, 0, 0), dirt_model)
 	tool.set_voxel(base_cell + Vector3i(2, 1, 0), dirt_model)
 	tool.set_voxel(base_cell + Vector3i(2, 2, 0), dirt_model)
 
-	# 2. Pickaxe Step_Pickaxe_MineSolids: aiming +X locks onto the wall ahead.
 	player.ClearMainInventory()
 	player.GiveItem("CopperPickaxe", 1)
 	player.SelectHotbarSlot(0)
@@ -117,25 +107,47 @@ func test_smart_cursor_toggle_hold_and_targeting_steps() -> void:
 	assert_bool(overlay.IsShowing).is_true()
 	assert_bool(overlay.HighlightedCell == mined_target).is_true()
 
-	# Attacking with Smart Cursor mines that exact voxel (CopperPickaxe 35 dmg >= Dirt 35 HP).
+	# Attacking with Smart Cursor mines that exact voxel.
 	player.PerformAttack()
 	assert_int(int(tool.get_voxel(mined_target))).override_failure_message(
 		"Smart Cursor pickaxe attack should break the highlighted dirt block").is_equal(0)
 
+	# 2b. True 3D DDA diagonal mining: looking down-right hits closer corner voxel without skipping it.
+	_clear_box(tool, base_cell, 5, -2, 5)
+	tool.set_voxel(base_cell + Vector3i(1, 0, 0), dirt_model)
+	tool.set_voxel(base_cell + Vector3i(1, 1, 0), dirt_model)
+	tool.set_voxel(base_cell + Vector3i(2, -1, 0), dirt_model)
+	player.SetSmartCursorAimForTest(aim_origin, Vector3(1.0, -1.0, 0.0).normalized())
+	assert_bool(player.RefreshSmartCursorForTest(false)).is_true()
+	assert_str(player.SmartCursorStepName).is_equal("Step_Pickaxe_MineSolids")
+	var diag_target: Vector3i = player.SmartCursorTargetVoxel
+	assert_int(diag_target.x).override_failure_message(
+		"3D DDA diagonal sweep must hit the closer corner (x+1) before jumping to x+2, got %s" % str(diag_target)).is_equal(base_cell.x + 1)
+
+	# 2c. 2x2 vertical shaft straight down.
+	_clear_box(tool, base_cell, 5, -2, 5)
+	tool.set_voxel(base_cell + Vector3i(0, -1, 0), dirt_model)
+	tool.set_voxel(base_cell + Vector3i(1, -1, 0), dirt_model)
+	player.SetSmartCursorAimForTest(aim_origin, Vector3.DOWN)
+	assert_bool(player.RefreshSmartCursorForTest(false)).is_true()
+	assert_str(player.SmartCursorStepName).is_equal("Step_Pickaxe_MineSolids")
+	assert_int(player.SmartCursorTargetVoxel.y).is_equal(base_cell.y - 1)
+
 	# 3. Platforms Step_Platforms: direction lock & continuity arrow.
-	_clear_box(tool, base_cell, 5, 0, 5)
+	_clear_box(tool, base_cell, 6, 0, 5)
 	player.ClearMainInventory()
 	player.GiveItem("WoodPlatform", 20)
 	player.SelectHotbarSlot(0)
 	var seed_plat := base_cell + Vector3i(2, 1, 0)
 	player.SetSmartCursorWanted(false, false)
 	assert_bool(player.PlaceSelectedBlockAt(seed_plat)).is_true()
-	platform_model = int(tool.get_voxel(seed_plat))
+	var platform_model := int(tool.get_voxel(seed_plat))
 	assert_int(platform_model).is_greater(0)
 
-	# Aim past seed_plat toward +X while holding use-item -> targets seed_plat + (1, 0, 0) with locked direction.
-	var plat_aim_origin: Vector3 = terrain.to_global(Vector3(base_cell) + Vector3(0.5, 1.5, 0.5))
-	player.SetSmartCursorAimForTest(plat_aim_origin, Vector3.RIGHT)
+	# Aim slightly past seed_plat toward +X (aiming above it so direct hit doesn't hit seed_plat itself).
+	var plat_origin: Vector3 = terrain.to_global(Vector3(base_cell) + Vector3(0.5, 1.9, 0.5))
+	var plat_look_pt: Vector3 = terrain.to_global(Vector3(seed_plat + Vector3i(1, 0, 0)) + Vector3(0.5, 0.5, 0.5))
+	player.SetSmartCursorAimForTest(plat_origin, (plat_look_pt - plat_origin).normalized())
 	player.SetSmartCursorWanted(true, false)
 	assert_bool(player.RefreshSmartCursorForTest(true)).override_failure_message(
 		"Platform Smart Cursor should target next cell along aim direction").is_true()
@@ -147,31 +159,69 @@ func test_smart_cursor_toggle_hold_and_targeting_steps() -> void:
 	ui.RefreshMechanicalHudForTest()
 	assert_bool(overlay.ArrowVisible).override_failure_message(
 		"Smart Cursor overlay should display direction-lock arrow for platforms").is_true()
-
-	# Releasing use-item clears the continuity lock on next lookup.
 	assert_bool(player.RefreshSmartCursorForTest(false)).is_true()
 
-	# 4. Torch Step_Torch: valid support + 8-block spacing rule.
-	_clear_box(tool, base_cell, 5, 0, 5)
-	# Remove any existing torches near arena.
+	# 4. Torch Step_Torch: FOV/LOS occlusion, fluid avoidance, and 8-block Chebyshev spacing.
+	_clear_box(tool, base_cell, 6, 0, 5)
 	for t in get_tree().get_nodes_in_group("placed_torch"):
 		if is_instance_valid(t):
 			t.queue_free()
+	world.FluidSystem.ClearSimulation()
 	await get_tree().process_frame
-	# Create a solid floor block at base_cell + (2, 0, 0) so (2, 1, 0) is a valid torch spot.
-	tool.set_voxel(base_cell + Vector3i(2, 0, 0), dirt_model)
+
+	# First test FOV rejection: put a valid floor block ONLY behind the player (-X), aim +X -> any target must be strictly in front (+X), never behind (-X).
+	_clear_box(tool, base_cell, 6, -4, 5)
+	tool.set_voxel(base_cell + Vector3i(-3, 0, 0), dirt_model)
 	player.ClearMainInventory()
 	player.GiveItem("Torch", 10)
 	player.SelectHotbarSlot(0)
 	player.SetSmartCursorAimForTest(aim_origin, Vector3.RIGHT)
 	player.SetSmartCursorWanted(true, false)
+	var behind_hit: bool = player.RefreshSmartCursorForTest(false)
+	if behind_hit:
+		assert_int(player.SmartCursorTargetVoxel.x).override_failure_message(
+			"3D FOV gate must NOT lock Torch behind camera (-X while looking +X), got %s" % str(player.SmartCursorTargetVoxel)).is_greater(base_cell.x)
+
+	# Test 3D LOS occlusion: solid 3x3 wall at x+2 blocks LOS to a wall mounted on its far (+X) backface.
+	_clear_box(tool, base_cell, 6, -1, 5)
+	for dy in range(0, 3):
+		for dz in range(-1, 2):
+			tool.set_voxel(base_cell + Vector3i(2, dy, dz), dirt_model)
+	var hidden_wall_solid := base_cell + Vector3i(2, 1, 0)
+	assert_bool(world.Walls.PlaceWall(hidden_wall_solid, Vector3i.RIGHT, "WoodWall")).is_true()
+	player.ClearMainInventory()
+	player.GiveItem("WoodenHammer", 1)
+	player.SelectHotbarSlot(0)
+	player.SetSmartCursorAimForTest(aim_origin, Vector3.RIGHT)
+	player.SetSmartCursorWanted(true, false)
+	if player.RefreshSmartCursorForTest(false):
+		assert_bool(not (player.SmartCursorStepName == "Step_Hammers" and player.SmartCursorTargetVoxel == hidden_wall_solid and player.SmartCursorTargetWallNormal == Vector3i.RIGHT)).override_failure_message(
+			"3D LOS + front-face check must never hammer an occluded backface wall behind solid blocks").is_true()
+	world.Walls.RemoveWall(hidden_wall_solid, Vector3i.RIGHT)
+
+	# Now put a valid floor block ahead (+X) AND submerge its top cell in simulated Water -> normal Torch must skip it.
+	_clear_box(tool, base_cell, 6, -1, 5)
+	tool.set_voxel(base_cell + Vector3i(2, 0, 0), dirt_model)
+	var submerged_cell := base_cell + Vector3i(2, 1, 0)
+	world.FluidSystem.SetSimulationCell(submerged_cell, 1, 8)
+	player.ClearMainInventory()
+	player.GiveItem("Torch", 10)
+	player.SelectHotbarSlot(0)
+	player.SetSmartCursorAimForTest(aim_origin, Vector3.RIGHT)
+	player.SetSmartCursorWanted(true, false)
+	var torch_on_water: bool = player.RefreshSmartCursorForTest(false)
+	if torch_on_water:
+		assert_bool(player.SmartCursorTargetVoxel != submerged_cell).override_failure_message(
+			"Non-water Torch must not lock onto a submerged water cell").is_true()
+
+	# Clear water -> Torch locks onto (2, 1, 0) (or adjacent visible supported cell), places, then enforces >8-block spacing.
+	world.FluidSystem.ClearSimulation()
 	assert_bool(player.RefreshSmartCursorForTest(false)).override_failure_message(
-		"Torch Smart Cursor should find a valid supported spot").is_true()
+		"Torch Smart Cursor should find a valid visible supported spot").is_true()
 	assert_str(player.SmartCursorStepName).is_equal("Step_Torch")
 	var torch_target: Vector3i = player.SmartCursorTargetVoxel
 	assert_bool(player.PlaceSelectedBlockAt(torch_target)).is_true()
 	await get_tree().process_frame
-	# Any subsequent torch target must respect vanilla's 8-block Chebyshev exclusion zone.
 	var second_torch_found: bool = player.RefreshSmartCursorForTest(false)
 	if second_torch_found:
 		var second_pos: Vector3i = player.SmartCursorTargetVoxel
@@ -179,8 +229,27 @@ func test_smart_cursor_toggle_hold_and_targeting_steps() -> void:
 		assert_int(chebyshev).override_failure_message(
 			"Step_Torch must stay > 8 blocks from existing PlacedTorch, got dist %d" % chebyshev).is_greater(8)
 
-	# 5. Walls Step_Walls & Hammer Step_Hammers.
-	_clear_box(tool, base_cell, 5, 0, 5)
+	# 5. Step_EmptyBuckets: scoops valid water pool (>100/255 volume) directly via Smart Cursor.
+	_clear_box(tool, base_cell, 6, 0, 5)
+	world.FluidSystem.ClearSimulation()
+	var pool_cell := base_cell + Vector3i(2, 1, 0)
+	world.FluidSystem.SetSimulationCell(pool_cell, 1, 8)
+	player.ClearMainInventory()
+	player.GiveItem("EmptyBucket", 1)
+	player.SelectHotbarSlot(0)
+	player.SetSmartCursorAimForTest(aim_origin, Vector3.RIGHT)
+	player.SetSmartCursorWanted(true, false)
+	assert_bool(player.RefreshSmartCursorForTest(false)).override_failure_message(
+		"EmptyBucket Smart Cursor should target scoopable Water cell").is_true()
+	assert_str(player.SmartCursorStepName).is_equal("Step_EmptyBuckets")
+	assert_bool(player.SmartCursorTargetVoxel == pool_cell).is_true()
+	player.PerformAttack()
+	assert_str(player.SelectedItemIdForTest).override_failure_message(
+		"Using EmptyBucket with Smart Cursor should scoop Water into WaterBucket").is_equal("WaterBucket")
+	world.FluidSystem.ClearSimulation()
+
+	# 6. Walls Step_Walls & Hammer Step_Hammers (front-facing + LOS + edge-first).
+	_clear_box(tool, base_cell, 6, 0, 5)
 	var wall_solid := base_cell + Vector3i(2, 1, 0)
 	tool.set_voxel(wall_solid, dirt_model)
 	player.ClearMainInventory()
@@ -189,29 +258,51 @@ func test_smart_cursor_toggle_hold_and_targeting_steps() -> void:
 	player.SetSmartCursorAimForTest(aim_origin, Vector3.RIGHT)
 	player.SetSmartCursorWanted(true, false)
 	assert_bool(player.RefreshSmartCursorForTest(false)).override_failure_message(
-		"Wall Smart Cursor should lock onto an air-facing solid face").is_true()
+		"Wall Smart Cursor should lock onto a front-facing air side").is_true()
 	assert_str(player.SmartCursorStepName).is_equal("Step_Walls")
 	var placed_wall_cell: Vector3i = player.SmartCursorTargetVoxel
 	var placed_wall_norm: Vector3i = player.SmartCursorTargetWallNormal
+	# Normal must point toward camera (-X), never the occluded backface (+X).
+	assert_int(placed_wall_norm.x).override_failure_message(
+		"Wall normal should face the camera (-1), got %s" % str(placed_wall_norm)).is_equal(-1)
 	assert_bool(world.Walls.PlaceWall(placed_wall_cell, placed_wall_norm, "WoodWall")).is_true()
-	assert_bool(world.Walls.HasWall(placed_wall_cell, placed_wall_norm)).is_true()
 
 	# Switch to WoodenHammer -> Step_Hammers should target and remove that wall.
 	player.ClearMainInventory()
 	player.GiveItem("WoodenHammer", 1)
 	player.SelectHotbarSlot(0)
 	assert_bool(player.RefreshSmartCursorForTest(false)).override_failure_message(
-		"Hammer Smart Cursor should lock onto placed background wall").is_true()
+		"Hammer Smart Cursor should lock onto visible front-facing wall").is_true()
 	assert_str(player.SmartCursorStepName).is_equal("Step_Hammers")
 	assert_bool(player.SmartCursorTargetVoxel == placed_wall_cell).is_true()
 	player.PerformAttack()
 	assert_bool(world.Walls.HasWall(placed_wall_cell, placed_wall_norm)).override_failure_message(
 		"Smart Cursor hammer attack should remove the highlighted wall").is_false()
 
-	# 6. Turning Smart Cursor off hides the overlay cleanly.
+	# 7. Step_BlocksLines: respects SmartBlocksEnabled toggle and places visible adjacent block.
+	_clear_box(tool, base_cell, 6, 0, 5)
+	tool.set_voxel(base_cell + Vector3i(3, 1, 0), dirt_model)
+	player.ClearMainInventory()
+	player.GiveItem("DirtBlock", 10)
+	player.SelectHotbarSlot(0)
+	player.SetSmartCursorAimForTest(aim_origin, Vector3.RIGHT)
+	player.SetSmartCursorWanted(true, false)
+	player.SmartBlocksEnabledForTest = false
+	assert_bool(player.RefreshSmartCursorForTest(false)).override_failure_message(
+		"Common block Smart Cursor must stay off when SmartBlocksEnabled is false").is_false()
+	player.SmartBlocksEnabledForTest = true
+	assert_bool(player.RefreshSmartCursorForTest(false)).override_failure_message(
+		"Step_BlocksLines should lock onto visible cell adjacent to solid block when enabled").is_true()
+	assert_str(player.SmartCursorStepName).is_equal("Step_BlocksLines")
+	var placed_block_pos: Vector3i = player.SmartCursorTargetVoxel
+	player.PerformAttack()
+	assert_int(int(tool.get_voxel(placed_block_pos))).override_failure_message(
+		"Smart Cursor block placement should place DirtBlock at highlighted cell").is_greater(0)
+
+	# Restore settings & turn off cleanly.
+	player.SmartBlocksEnabledForTest = saved_smart_blocks
 	player.ClearSmartCursorAimForTest()
 	player.SetSmartCursorWanted(false, false)
 	ui.RefreshMechanicalHudForTest()
 	assert_bool(overlay.IsShowing).is_false()
 	assert_bool(ui.Crosshair.modulate.is_equal_approx(Color.WHITE)).is_true()
-	var _unused_trunk := trunk_model

@@ -24,7 +24,13 @@ internal static class DropVisual
             if (id == "ColorOnlyDye") continue;
             // Preserve all existing item behavior. New entries support carrying only.
             if (!mod.Registry.ItemsMutable.ContainsKey(id))
-                mod.AddItem(id, new ItemType(id, ItemCategory.Material, 9999)); // Item.CommonMaxStack
+            {
+                if (PlayerAppearance.IsDyeItem(id))
+                    mod.AddItem(id, new ItemType(id, ItemCategory.Consumable, 99, IsConsumable: true,
+                        Tooltip: "Applies a dye tint to equipped armor"));
+                else
+                    mod.AddItem(id, new ItemType(id, ItemCategory.Material, 9999)); // Item.CommonMaxStack
+            }
         }
     }
 

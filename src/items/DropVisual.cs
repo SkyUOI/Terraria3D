@@ -31,6 +31,8 @@ internal static class DropVisual
     private static ArrayMesh? Model(string id) =>
         Models.Contains(id) ? GD.Load<ArrayMesh>($"{Directory}{id}.res") : null;
 
+    internal static ArrayMesh? ModelFor(string id) => Model(id);
+
     public static Texture2D? Icon(string id) =>
         Model(id)?.GetMeta("inventory_icon").As<Texture2D>();
 

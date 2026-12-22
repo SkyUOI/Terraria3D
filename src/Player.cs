@@ -82,6 +82,9 @@ public partial class Player : CharacterBody3D, IDamageable
     private float _invincibilityTimer;
     private MeshInstance3D? _heldItemMesh;
     private StandardMaterial3D? _heldItemMat;
+    private StandardMaterial3D? _heldVoxelMat;
+    private QuadMesh? _heldItemQuad;
+    private bool _heldItemVoxelActive;
     private OmniLight3D? _handTorchLight;
     private string _lastHeldItemId = string.Empty;
     private int _cachedBiomeTorchStyle = -1;
@@ -4750,10 +4753,19 @@ public partial class Player : CharacterBody3D, IDamageable
             NoDepthTest = true,
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
         };
+        _heldVoxelMat = new StandardMaterial3D
+        {
+            VertexColorUseAsAlbedo = true,
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            NoDepthTest = true,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        };
+        _heldItemQuad = new QuadMesh { Size = new Vector2(0.36f, 0.36f) };
         _heldItemMesh = new MeshInstance3D
         {
             Name = "HeldItemViewModel",
-            Mesh = new QuadMesh { Size = new Vector2(0.36f, 0.36f) },
+            Mesh = _heldItemQuad,
             MaterialOverride = _heldItemMat,
             Position = new Vector3(0.34f, -0.24f, -0.58f),
             RotationDegrees = new Vector3(0f, -18f, -12f),
@@ -4806,9 +4818,28 @@ public partial class Player : CharacterBody3D, IDamageable
         if (heldKey != _lastHeldItemId)
         {
             _lastHeldItemId = heldKey;
+            ArrayMesh? voxelMesh = null;
+            if (!string.IsNullOrEmpty(itemId) && ItemRegistry.Exists(itemId) &&
+                ItemRegistry.Get(itemId).Category is ItemCategory.Weapon or ItemCategory.Tool)
+                voxelMesh = DropVisual.ModelFor(itemId);
+            _heldItemVoxelActive = voxelMesh != null;
+            if (voxelMesh != null && _heldVoxelMat != null)
+            {
+                _heldItemMesh.Mesh = voxelMesh;
+                _heldItemMesh.MaterialOverride = _heldVoxelMat;
+                var size = voxelMesh.GetAabb().Size;
+                float longest = MathF.Max(size.X, MathF.Max(size.Y, size.Z));
+                _heldItemMesh.Scale = Vector3.One * (longest > 0.001f ? 0.38f / longest : 0.02f);
+            }
+            else if (_heldItemQuad != null)
+            {
+                _heldItemMesh.Mesh = _heldItemQuad;
+                _heldItemMesh.MaterialOverride = _heldItemMat;
+                _heldItemMesh.Scale = Vector3.One;
+            }
             var tex = !string.IsNullOrEmpty(iconItemId) ? ItemArt.Icon(iconItemId) ?? ItemArt.Icon(itemId) : null;
             _heldItemMat.AlbedoTexture = tex;
-            _heldItemMesh.Visible = !ThirdPersonView && tex != null;
+            _heldItemMesh.Visible = !ThirdPersonView && (_heldItemVoxelActive || tex != null);
             if (_handTorchLight != null)
                 _handTorchLight.Visible = itemId == "Torch";
         }
@@ -4816,7 +4847,7 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             _heldItemMesh.Visible = false;
         }
-        else if (!ThirdPersonView && _heldItemMat.AlbedoTexture != null && !_heldItemMesh.Visible)
+        else if (!ThirdPersonView && (_heldItemVoxelActive || _heldItemMat.AlbedoTexture != null) && !_heldItemMesh.Visible)
         {
             _heldItemMesh.Visible = true;
         }
@@ -4835,6 +4866,10 @@ public partial class Player : CharacterBody3D, IDamageable
             _heldItemMesh.RotationDegrees = new Vector3(0f, -18f, -12f);
         }
     }
+
+    public bool HeldItemUsesVoxelModel => _heldItemVoxelActive;
+    public bool HeldItemViewModelVisible => _heldItemMesh?.Visible == true;
+    public string HeldItemViewModelMeshPath => _heldItemMesh?.Mesh?.ResourcePath ?? string.Empty;
 
     public bool ThirdPersonView { get; private set; }
 

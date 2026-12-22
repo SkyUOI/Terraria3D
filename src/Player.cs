@@ -1661,6 +1661,7 @@ public partial class Player : CharacterBody3D, IDamageable
         PlacedHouseItem.SupportChanged(_main, cell, 0);
         PlacedHouseItem.CrateSupportChanged(_main, cell);
         PlacedHouseItem.FloorSupportChanged(_main, cell);
+        WorldPaint.ClearBlock(_main, cell);
         _main.Walls.RemoveBacking(cell);
         _main.Persistence?.RecordVoxelEdit(cell, 0);
         _main.Network?.NotifyLocalVoxelEdit(cell, 0);

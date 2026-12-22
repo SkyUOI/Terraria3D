@@ -109,6 +109,7 @@ public partial class Main : Node3D
     public WallSystem Walls { get; private set; } = null!;
     public LightingSystem Lighting { get; private set; } = null!;
     public GraveyardSystem Graveyard { get; private set; } = null!;
+    public WorldPaintOverlay PaintOverlay { get; private set; } = null!;
     public WorldEventManager WorldEvents { get; private set; } = null!;
     public TorchGodEventManager TorchGod { get; private set; } = null!;
     public WiringSystem Wiring { get; private set; } = null!;
@@ -159,6 +160,9 @@ public partial class Main : Node3D
         GameSettings.ApplyCursor();
         Player.ApplyZoom();
         AddChild(_cycle);
+
+        PaintOverlay = new WorldPaintOverlay { Name = "WorldPaintOverlay" };
+        AddChild(PaintOverlay);
 
         SoundManagerNode = new SoundManager { Name = "SoundManager" };
         AddChild(SoundManagerNode);

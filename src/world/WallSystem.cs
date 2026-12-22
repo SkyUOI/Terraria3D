@@ -160,6 +160,7 @@ public partial class WallSystem : Node3D
     public bool RemoveWall(Vector3I solidCell, Vector3I normal)
     {
         if (!_walls.Remove((solidCell, normal), out var entry)) return false;
+        if (MainScene != null) WorldPaint.ClearWall(MainScene, solidCell, normal);
         DetachAt(solidCell, normal);
         if (entry.Visual != null && GodotObject.IsInstanceValid(entry.Visual))
             entry.Visual.QueueFree();

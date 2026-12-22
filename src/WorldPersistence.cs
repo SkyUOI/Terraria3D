@@ -381,6 +381,19 @@ public sealed class WorldPersistence
                     main.Walls.PlaceWall(new Vector3I(w.X, w.Y, w.Z), new Vector3I(w.Nx, w.Ny, w.Nz), w.WallId);
             }
 
+            WorldPaint.ClearAll(main);
+            if (state.PaintBlocks != null)
+            {
+                foreach (var p in state.PaintBlocks)
+                    WorldPaint.SetBlock(main, new Vector3I(p.X, p.Y, p.Z), new PaintCellData(p.Color, p.Coating));
+            }
+            if (state.PaintWalls != null)
+            {
+                foreach (var p in state.PaintWalls)
+                    WorldPaint.SetWall(main, new Vector3I(p.X, p.Y, p.Z), new Vector3I(p.Nx, p.Ny, p.Nz),
+                        new PaintCellData(p.Color, p.Coating));
+            }
+
             if (state.Wires != null && main.Wiring != null)
             {
                 foreach (var w in state.Wires)
@@ -676,6 +689,32 @@ public sealed class WorldPersistence
                     });
             }
 
+            foreach (var (cell, data) in WorldPaint.EnumerateBlocks(main))
+            {
+                dto.PaintBlocks.Add(new PaintBlockDto
+                {
+                    X = cell.X,
+                    Y = cell.Y,
+                    Z = cell.Z,
+                    Color = data.Color,
+                    Coating = data.Coating,
+                });
+            }
+            foreach (var (solid, normal, data) in WorldPaint.EnumerateWalls(main))
+            {
+                dto.PaintWalls.Add(new PaintWallDto
+                {
+                    X = solid.X,
+                    Y = solid.Y,
+                    Z = solid.Z,
+                    Nx = normal.X,
+                    Ny = normal.Y,
+                    Nz = normal.Z,
+                    Color = data.Color,
+                    Coating = data.Coating,
+                });
+            }
+
             if (main.Wiring != null)
             {
                 foreach (var dev in main.Wiring.Devices)
@@ -794,6 +833,8 @@ public sealed class WorldPersistence
         public List<PylonDto> Pylons { get; set; } = new();
         public List<FurnitureDto> Furniture { get; set; } = new();
         public List<WallDto> Walls { get; set; } = new();
+        public List<PaintBlockDto> PaintBlocks { get; set; } = new();
+        public List<PaintWallDto> PaintWalls { get; set; } = new();
         public List<Vec3IDto> Wires { get; set; } = new();
         public List<WiringDeviceDto> WiringDevices { get; set; } = new();
         public List<FluidCellDto> FluidCells { get; set; } = new();
@@ -881,6 +922,27 @@ public sealed class WorldPersistence
         public int Ny { get; set; }
         public int Nz { get; set; }
         public string WallId { get; set; } = "WoodWall";
+    }
+
+    private sealed class PaintBlockDto
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public int Color { get; set; }
+        public int Coating { get; set; }
+    }
+
+    private sealed class PaintWallDto
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public int Nx { get; set; }
+        public int Ny { get; set; }
+        public int Nz { get; set; }
+        public int Color { get; set; }
+        public int Coating { get; set; }
     }
 
     private sealed class Vec3IDto

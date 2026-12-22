@@ -413,20 +413,47 @@ public partial class Player
             SoundManager.Play("Dig_1", -5f);
             return true;
         }
-        int coating = SmartCursorHelper.ResolvePaintCoating(this);
-        if (coating == 0) return false;
-        string coatingItem = coating == 1 ? "GlowPaint" : "EchoCoating";
-        if (!Inventory.ConsumeItem(coatingItem, 1)) return false;
+        var paintStack = WorldPaint.FindPaintOrCoating(Inventory);
+        if (paintStack == null || !WorldPaint.TryGetPaintForItem(paintStack.ItemId, out int color, out int coating) ||
+            (color == 0 && coating == 0)) return false;
+        bool changed = false;
         if (smart.Kind == SmartCursorTargetKind.PaintWall)
         {
             PaintCellData existing = WorldPaint.GetWall(_main, smart.VoxelPos, smart.WallNormal);
-            WorldPaint.SetWall(_main, smart.VoxelPos, smart.WallNormal, existing with { Coating = coating });
+            PaintCellData updated = existing;
+            if (coating != 0 && existing.Coating != coating)
+            {
+                updated = updated with { Coating = coating };
+                changed = true;
+            }
+            if (color != 0 && existing.Color != color)
+            {
+                updated = updated with { Color = color };
+                changed = true;
+            }
+            if (changed)
+                WorldPaint.SetWall(_main, smart.VoxelPos, smart.WallNormal, updated);
         }
         else
         {
             PaintCellData existing = WorldPaint.GetBlock(_main, smart.VoxelPos);
-            WorldPaint.SetBlock(_main, smart.VoxelPos, existing with { Coating = coating });
+            PaintCellData updated = existing;
+            if (coating != 0 && existing.Coating != coating)
+            {
+                updated = updated with { Coating = coating };
+                changed = true;
+            }
+            if (color != 0 && existing.Color != color)
+            {
+                updated = updated with { Color = color };
+                changed = true;
+            }
+            if (changed)
+                WorldPaint.SetBlock(_main, smart.VoxelPos, updated);
         }
+        if (!changed) return false;
+        paintStack.Amount--;
+        if (paintStack.Amount <= 0) paintStack.Clear();
         SoundManager.Play("Dig_0", -5f);
         return true;
     }
@@ -436,6 +463,14 @@ public partial class Player
         if (_main != null) WorldPaint.SetBlock(_main, cell, new PaintCellData(0, coating));
     }
 
+    public void SetBlockPaintColorForTest(Vector3I cell, int color, int coating)
+    {
+        if (_main != null) WorldPaint.SetBlock(_main, cell, new PaintCellData(color, coating));
+    }
+
+    public int BlockPaintColorForTest(Vector3I cell) =>
+        _main != null ? WorldPaint.GetBlock(_main, cell).Color : 0;
+
     public int BlockPaintCoatingForTest(Vector3I cell) =>
         _main != null ? WorldPaint.GetBlock(_main, cell).Coating : 0;
 
@@ -444,8 +479,19 @@ public partial class Player
         if (_main != null) WorldPaint.SetWall(_main, solid, normal, new PaintCellData(0, coating));
     }
 
+    public void SetWallPaintColorForTest(Vector3I solid, Vector3I normal, int color, int coating)
+    {
+        if (_main != null) WorldPaint.SetWall(_main, solid, normal, new PaintCellData(color, coating));
+    }
+
+    public int WallPaintColorForTest(Vector3I solid, Vector3I normal) =>
+        _main != null ? WorldPaint.GetWall(_main, solid, normal).Color : 0;
+
     public int WallPaintCoatingForTest(Vector3I solid, Vector3I normal) =>
         _main != null ? WorldPaint.GetWall(_main, solid, normal).Coating : 0;
+
+    public int PaintOverlayBlockCountForTest => _main?.PaintOverlay?.BlockOverlayCount ?? 0;
+    public int PaintOverlayWallCountForTest => _main?.PaintOverlay?.WallOverlayCount ?? 0;
 
     public void ClearPaintForTest()
     {

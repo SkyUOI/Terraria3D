@@ -49,6 +49,9 @@ public readonly struct SmartCursorResult
     };
 }
 
+/// <summary>Vanilla FindPaintOrCoating result: paint color 1..30 and/or coating 1..2.</summary>
+public readonly record struct PaintSelection(int Color, int Coating);
+
 /// <summary>
 /// 3D-native replication of vanilla Terraria 1.4.8.5 <c>Terraria.GameContent.SmartCursorHelper</c>.
 ///
@@ -782,13 +785,17 @@ public sealed class SmartCursorHelper
 
     public static bool IsLawnMowerItem(string? itemId) => itemId == "LawnMower";
 
-    /// <summary>Vanilla TryFindingPaintInplayerInventory: held coating item resolves paintCoating 1 or 2.</summary>
-    public static int ResolvePaintCoating(Player player)
+    /// <summary>Vanilla FindPaintOrCoating: ammo slots first, then main inventory.</summary>
+    public static PaintSelection ResolvePaintSelection(Player player)
     {
-        if (player.Inventory.CountItem("GlowPaint") > 0) return 1;
-        if (player.Inventory.CountItem("EchoCoating") > 0) return 2;
-        return 0;
+        var slot = WorldPaint.FindPaintOrCoating(player.Inventory);
+        if (slot != null && WorldPaint.TryGetPaintForItem(slot.ItemId, out int color, out int coating))
+            return new PaintSelection(color, coating);
+        return default;
     }
+
+    /// <summary>Vanilla TryFindingPaintInplayerInventory coating component.</summary>
+    public static int ResolvePaintCoating(Player player) => ResolvePaintSelection(player).Coating;
 
     private static bool InBounds(Vector3I p, Vector3I min, Vector3I max) =>
         p.X >= min.X && p.X <= max.X &&
@@ -2271,8 +2278,8 @@ public sealed class SmartCursorHelper
         out Vector3I focused)
     {
         focused = default;
-        int coating = ResolvePaintCoating(main.Player ?? throw new InvalidOperationException());
-        if (coating == 0) return false;
+        var selection = ResolvePaintSelection(main.Player ?? throw new InvalidOperationException());
+        if (selection.Color == 0 && selection.Coating == 0) return false;
         _targets.Clear();
         for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
             for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
@@ -2282,7 +2289,9 @@ public sealed class SmartCursorHelper
                     int model = (int)tool.GetVoxel(pos);
                     if (model <= 0 || !Blocks.IsSolidModel(model)) continue;
                     var paint = WorldPaint.GetBlock(main, pos);
-                    if (paint.Coating == coating) continue;
+                    bool coatingMatches = selection.Coating == 0 || paint.Coating == selection.Coating;
+                    bool colorMatches = selection.Color == 0 || paint.Color == selection.Color;
+                    if (coatingMatches && colorMatches) continue;
                     if (!TryScoreCandidate(ctx, (Vector3)pos + Vector3.One * 0.5f, out _)) continue;
                     _targets.Add(pos);
                 }
@@ -2302,15 +2311,18 @@ public sealed class SmartCursorHelper
         focusedSolid = default;
         focusedNormal = Vector3I.Zero;
         if (main.Walls == null) return false;
-        int coating = ResolvePaintCoating(main.Player ?? throw new InvalidOperationException());
-        if (coating == 0) return false;
+        var selection = ResolvePaintSelection(main.Player ?? throw new InvalidOperationException());
+        if (selection.Color == 0 && selection.Coating == 0) return false;
         float bestScore = float.PositiveInfinity;
         bool found = false;
         foreach (var (solid, normal, _) in main.Walls.ExportWalls())
         {
             if (!InBounds(solid, ctx.MinReach, ctx.MaxReach)) continue;
             if (ctx.RayDirLocal.Dot((Vector3)normal) > 0.20f) continue;
-            if (WorldPaint.GetWall(main, solid, normal).Coating == coating) continue;
+            var paint = WorldPaint.GetWall(main, solid, normal);
+            bool coatingMatches = selection.Coating == 0 || paint.Coating == selection.Coating;
+            bool colorMatches = selection.Color == 0 || paint.Color == selection.Color;
+            if (coatingMatches && colorMatches) continue;
             Vector3 faceCenter = (Vector3)solid + Vector3.One * 0.5f + (Vector3)normal * 0.52f;
             if (!TryScoreCandidate(ctx, faceCenter, out float score)) continue;
             if (found && score >= bestScore) continue;

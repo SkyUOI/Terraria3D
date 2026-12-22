@@ -255,6 +255,25 @@ public partial class MultiplayerManager : Node
     public int PaintWallStatePacketsReceived { get; private set; }
     public int PaintSnapshotPacketsSent { get; private set; }
     public int PaintSnapshotPacketsReceived { get; private set; }
+    public int EchoMonolithPlaceRequestsSent { get; private set; }
+    public int EchoMonolithPlaceRequestsReceived { get; private set; }
+    public int EchoMonolithPlaceRejectionsSent { get; private set; }
+    public int EchoMonolithPlaceRejectionsReceived { get; private set; }
+    public int EchoMonolithStateRequestsSent { get; private set; }
+    public int EchoMonolithStateRequestsReceived { get; private set; }
+    public int EchoMonolithStateRejectionsSent { get; private set; }
+    public int EchoMonolithStateRejectionsReceived { get; private set; }
+    public int EchoMonolithStatePacketsSent { get; private set; }
+    public int EchoMonolithStatePacketsReceived { get; private set; }
+    public int EchoMonolithSpawnPacketsReceived { get; private set; }
+    public int EchoMonolithRemoveRequestsSent { get; private set; }
+    public int EchoMonolithRemoveRequestsReceived { get; private set; }
+    public int EchoMonolithRemoveRejectionsSent { get; private set; }
+    public int EchoMonolithRemoveRejectionsReceived { get; private set; }
+    public int EchoMonolithRemovePacketsSent { get; private set; }
+    public int EchoMonolithRemovePacketsReceived { get; private set; }
+    public int EchoMonolithSnapshotPacketsSent { get; private set; }
+    public int EchoMonolithSnapshotPacketsReceived { get; private set; }
     public int CrateOpenRequestsSent { get; private set; }
     public int CrateOpenRequestsReceived { get; private set; }
     public int CrateLootRollsOnHost { get; private set; }
@@ -488,6 +507,25 @@ public partial class MultiplayerManager : Node
         PaintWallStatePacketsReceived = 0;
         PaintSnapshotPacketsSent = 0;
         PaintSnapshotPacketsReceived = 0;
+        EchoMonolithPlaceRequestsSent = 0;
+        EchoMonolithPlaceRequestsReceived = 0;
+        EchoMonolithPlaceRejectionsSent = 0;
+        EchoMonolithPlaceRejectionsReceived = 0;
+        EchoMonolithStateRequestsSent = 0;
+        EchoMonolithStateRequestsReceived = 0;
+        EchoMonolithStateRejectionsSent = 0;
+        EchoMonolithStateRejectionsReceived = 0;
+        EchoMonolithStatePacketsSent = 0;
+        EchoMonolithStatePacketsReceived = 0;
+        EchoMonolithSpawnPacketsReceived = 0;
+        EchoMonolithRemoveRequestsSent = 0;
+        EchoMonolithRemoveRequestsReceived = 0;
+        EchoMonolithRemoveRejectionsSent = 0;
+        EchoMonolithRemoveRejectionsReceived = 0;
+        EchoMonolithRemovePacketsSent = 0;
+        EchoMonolithRemovePacketsReceived = 0;
+        EchoMonolithSnapshotPacketsSent = 0;
+        EchoMonolithSnapshotPacketsReceived = 0;
         _worldSyncTimer = 0f;
         _appearanceSyncTimer = 0f;
         _joinAddress = string.Empty;
@@ -626,6 +664,7 @@ public partial class MultiplayerManager : Node
         SendDoorSnapshotToPeer(peerId);
         SendWallSnapshotToPeer(peerId);
         SendPaintSnapshotToPeer(peerId);
+        SendEchoMonolithSnapshotToPeer(peerId);
 
         foreach (var (id, entity) in _hostEntities)
         {
@@ -2865,6 +2904,254 @@ public partial class MultiplayerManager : Node
             WorldPaint.SetWall(MainScene, new Vector3I(state.X, state.Y, state.Z), normal,
                 new PaintCellData(state.Color, state.Coating));
         }
+    }
+
+    // ── Host-authoritative Echo Monolith placement / activation / snapshot sync ──
+
+    private sealed class EchoMonolithNetState
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public bool Active { get; set; }
+    }
+
+    private sealed class EchoMonolithSnapshotPayload
+    {
+        public List<EchoMonolithNetState> Monoliths { get; set; } = new();
+    }
+
+    private PlacedHouseItem? FindEchoMonolith(Vector3I voxelPos)
+    {
+        if (MainScene?.GetTree() == null) return null;
+        foreach (Node node in MainScene.GetTree().GetNodesInGroup("placed_furniture"))
+            if (node is PlacedHouseItem item && GodotObject.IsInstanceValid(item) && !item.IsQueuedForDeletion() &&
+                item.GetParent() == MainScene && item.FurnitureId == "EchoMonolith" &&
+                item.VoxelPos == voxelPos)
+                return item;
+        return null;
+    }
+
+    private List<PlacedHouseItem> EnumerateEchoMonoliths()
+    {
+        var list = new List<PlacedHouseItem>();
+        if (MainScene?.GetTree() == null) return list;
+        foreach (Node node in MainScene.GetTree().GetNodesInGroup("placed_furniture"))
+            if (node is PlacedHouseItem item && GodotObject.IsInstanceValid(item) && !item.IsQueuedForDeletion() &&
+                item.GetParent() == MainScene && item.FurnitureId == "EchoMonolith")
+                list.Add(item);
+        return list;
+    }
+
+    private void BroadcastEchoMonolithState(Vector3I voxelPos, bool active)
+    {
+        if (!IsHosting || ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientEchoMonolithSyncState), voxelPos, active);
+        EchoMonolithStatePacketsSent++;
+    }
+
+    private void ApplyEchoMonolithState(Vector3I voxelPos, bool active, bool isNetworkProxy)
+    {
+        if (MainScene == null) return;
+        var monolith = FindEchoMonolith(voxelPos);
+        if (monolith == null)
+        {
+            monolith = PlacedHouseItem.SpawnEchoMonolith(MainScene, voxelPos, active, isNetworkProxy);
+            if (monolith != null) EchoMonolithSpawnPacketsReceived++;
+            return;
+        }
+        monolith.IsNetworkProxy = isNetworkProxy;
+        if (monolith.EchoMonolithActive != active)
+            monolith.SetEchoMonolithActive(active);
+    }
+
+    /// <summary>Host broadcasts its placement; a client submits the optimistic monolith for validation.</summary>
+    public void NotifyEchoMonolithPlaced(PlacedHouseItem monolith)
+    {
+        if (!SessionActive || monolith == null || !GodotObject.IsInstanceValid(monolith) ||
+            monolith.FurnitureId != "EchoMonolith") return;
+        if (IsHosting)
+        {
+            monolith.IsNetworkProxy = false;
+            BroadcastEchoMonolithState(monolith.VoxelPos, monolith.EchoMonolithActive);
+            return;
+        }
+        if (!IsClient) return;
+        RpcId(1, nameof(ServerRequestEchoMonolithPlace), monolith.VoxelPos);
+        EchoMonolithPlaceRequestsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestEchoMonolithPlace(Vector3I voxelPos)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        EchoMonolithPlaceRequestsReceived++;
+        bool valid = FindEchoMonolith(voxelPos) == null &&
+            PlacedHouseItem.FloorFits(MainScene, voxelPos, PlacedHouseItem.FloorSize("EchoMonolith"));
+        if (!valid || PlacedHouseItem.SpawnEchoMonolith(MainScene, voxelPos, false, false) == null)
+        {
+            RpcId(sender, nameof(ClientEchoMonolithPlaceRejected), voxelPos);
+            EchoMonolithPlaceRejectionsSent++;
+            return;
+        }
+        BroadcastEchoMonolithState(voxelPos, false);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientEchoMonolithSyncState(Vector3I voxelPos, bool active)
+    {
+        if (IsHosting || MainScene == null) return;
+        ApplyEchoMonolithState(voxelPos, active, true);
+        EchoMonolithStatePacketsReceived++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientEchoMonolithPlaceRejected(Vector3I voxelPos)
+    {
+        if (IsHosting || MainScene == null) return;
+        EchoMonolithPlaceRejectionsReceived++;
+        var monolith = FindEchoMonolith(voxelPos);
+        if (monolith != null && !monolith.IsNetworkProxy)
+        {
+            monolith.QueueFree();
+            MainScene.Player?.GiveItem("EchoMonolith", 1);
+            EchoVisibility.Refresh(MainScene);
+        }
+    }
+
+    public void NotifyHostEchoMonolithChanged(PlacedHouseItem monolith)
+    {
+        if (!IsHosting || monolith == null || !GodotObject.IsInstanceValid(monolith) ||
+            monolith.IsNetworkProxy || monolith.FurnitureId != "EchoMonolith") return;
+        BroadcastEchoMonolithState(monolith.VoxelPos, monolith.EchoMonolithActive);
+    }
+
+    public bool RequestEchoMonolithState(PlacedHouseItem monolith, bool active)
+    {
+        if (!IsClient || monolith == null || !GodotObject.IsInstanceValid(monolith) ||
+            monolith.FurnitureId != "EchoMonolith") return false;
+        RpcId(1, nameof(ServerRequestEchoMonolithState), monolith.VoxelPos, active);
+        EchoMonolithStateRequestsSent++;
+        return true;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestEchoMonolithState(Vector3I voxelPos, bool active)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        EchoMonolithStateRequestsReceived++;
+        var monolith = FindEchoMonolith(voxelPos);
+        if (monolith == null)
+        {
+            RpcId(sender, nameof(ClientEchoMonolithStateRejected), voxelPos);
+            EchoMonolithStateRejectionsSent++;
+            return;
+        }
+        if (monolith.EchoMonolithActive != active)
+            monolith.SetEchoMonolithActive(active);
+        BroadcastEchoMonolithState(voxelPos, monolith.EchoMonolithActive);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientEchoMonolithStateRejected(Vector3I voxelPos)
+    {
+        if (IsHosting || MainScene == null) return;
+        EchoMonolithStateRejectionsReceived++;
+        var monolith = FindEchoMonolith(voxelPos);
+        if (monolith != null)
+            monolith.SetEchoMonolithActive(false);
+    }
+
+    public bool RequestEchoMonolithRemove(Vector3I voxelPos)
+    {
+        if (!IsClient) return false;
+        RpcId(1, nameof(ServerRequestEchoMonolithRemove), voxelPos);
+        EchoMonolithRemoveRequestsSent++;
+        return true;
+    }
+
+    public void NotifyHostEchoMonolithRemoved(Vector3I voxelPos)
+    {
+        if (!IsHosting || ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientEchoMonolithRemoved), voxelPos);
+        EchoMonolithRemovePacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestEchoMonolithRemove(Vector3I voxelPos)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        EchoMonolithRemoveRequestsReceived++;
+        var monolith = FindEchoMonolith(voxelPos);
+        if (monolith == null || monolith.IsNetworkProxy || !monolith.TakeFloorModel(MainScene))
+        {
+            RpcId(sender, nameof(ClientEchoMonolithRemoveRejected), voxelPos);
+            EchoMonolithRemoveRejectionsSent++;
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientEchoMonolithRemoved(Vector3I voxelPos)
+    {
+        if (IsHosting) return;
+        EchoMonolithRemovePacketsReceived++;
+        var monolith = FindEchoMonolith(voxelPos);
+        if (monolith == null) return;
+        monolith.QueueFree();
+        if (MainScene != null) EchoVisibility.Refresh(MainScene);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientEchoMonolithRemoveRejected(Vector3I voxelPos)
+    {
+        if (IsHosting) return;
+        EchoMonolithRemoveRejectionsReceived++;
+    }
+
+    private void SendEchoMonolithSnapshotToPeer(long peerId)
+    {
+        if (!IsHosting || MainScene == null) return;
+        var payload = new EchoMonolithSnapshotPayload();
+        foreach (var monolith in EnumerateEchoMonoliths())
+        {
+            if (monolith.IsNetworkProxy) continue;
+            payload.Monoliths.Add(new EchoMonolithNetState
+            {
+                X = monolith.VoxelPos.X,
+                Y = monolith.VoxelPos.Y,
+                Z = monolith.VoxelPos.Z,
+                Active = monolith.EchoMonolithActive,
+            });
+        }
+        RpcId(peerId, nameof(ClientEchoMonolithSnapshot), JsonSerializer.Serialize(payload));
+        EchoMonolithSnapshotPacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientEchoMonolithSnapshot(string payload)
+    {
+        if (IsHosting || MainScene == null) return;
+        EchoMonolithSnapshotPayload? snapshot;
+        try { snapshot = JsonSerializer.Deserialize<EchoMonolithSnapshotPayload>(payload); }
+        catch (JsonException) { return; }
+        if (snapshot == null) return;
+        EchoMonolithSnapshotPacketsReceived++;
+        foreach (var old in EnumerateEchoMonoliths())
+            old.QueueFree();
+        foreach (var state in snapshot.Monoliths)
+        {
+            if (state == null) continue;
+            var voxelPos = new Vector3I(state.X, state.Y, state.Z);
+            if (PlacedHouseItem.SpawnEchoMonolith(MainScene, voxelPos, state.Active, true) != null)
+                EchoMonolithSpawnPacketsReceived++;
+        }
+        EchoVisibility.Refresh(MainScene);
     }
 
     // ── Host-authoritative drop pickup (anti-dupe) ─────────────────────

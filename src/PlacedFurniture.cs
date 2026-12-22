@@ -1093,8 +1093,19 @@ public partial class PlacedHouseItem : Node3D
 
     public void ToggleFixture()
     {
-        if (FurnitureId == "EchoMonolith") SetEchoMonolithActive(!EchoMonolithActive);
-        else if (MusicCue >= 0) SetMusicPlaying(!MusicPlaying);
+        if (FurnitureId == "EchoMonolith")
+        {
+            bool target = !EchoMonolithActive;
+            SetEchoMonolithActive(target);
+            var net = (GetParent() as Main)?.Network;
+            if (net is { SessionActive: true })
+            {
+                if (net.IsHosting) net.NotifyHostEchoMonolithChanged(this);
+                else if (net.IsClient) net.RequestEchoMonolithState(this, target);
+            }
+            return;
+        }
+        if (MusicCue >= 0) SetMusicPlaying(!MusicPlaying);
         else ToggleLight();
     }
 
@@ -1278,6 +1289,30 @@ public partial class PlacedHouseItem : Node3D
     {
         if (_echoMonolithGlow != null && GodotObject.IsInstanceValid(_echoMonolithGlow))
             _echoMonolithGlow.Visible = EchoMonolithActive;
+    }
+
+    internal static Vector3 EchoMonolithWorldPosition(Main main, Vector3I voxelPos)
+    {
+        Vector3 worldPos = main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f));
+        if (FloorSize("EchoMonolith").X % 2 == 0)
+            worldPos.X += Constants.BlockSize / 2f;
+        return worldPos;
+    }
+
+    /// <summary>Host placement and client mirror factory using the canonical 2x3 Echo Monolith anchor.</summary>
+    internal static PlacedHouseItem? SpawnEchoMonolith(Main main, Vector3I voxelPos, bool active, bool isNetworkProxy)
+    {
+        if (main?.Terrain == null) return null;
+        var monolith = new PlacedHouseItem
+        {
+            FurnitureId = "EchoMonolith",
+            VoxelPos = voxelPos,
+            Position = EchoMonolithWorldPosition(main, voxelPos),
+            IsNetworkProxy = isNetworkProxy,
+        };
+        main.AddChild(monolith);
+        monolith.SetEchoMonolithActive(active);
+        return monolith;
     }
 
     /// <summary>

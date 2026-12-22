@@ -1,4 +1,5 @@
 using Godot;
+using Terraria3D.world;
 
 namespace Terraria3D;
 
@@ -164,7 +165,22 @@ public partial class PlacedHouseItem
 
     internal bool TakeFloorModel(Main main)
     {
-        if (IsQueuedForDeletion() || main.SpawnManager.SpawnDroppedItem(FurnitureId, 1, ModelBounds.GetCenter()) == null)
+        if (IsQueuedForDeletion()) return false;
+        if (FurnitureId == "EchoMonolith")
+        {
+            var net = main.Network;
+            if (net is { SessionActive: true, IsClient: true })
+                return net.RequestEchoMonolithRemove(VoxelPos);
+            if (main.SpawnManager.SpawnDroppedItem(FurnitureId, 1, ModelBounds.GetCenter()) == null)
+                return false;
+            if (net is { SessionActive: true, IsHosting: true })
+                net.NotifyHostEchoMonolithRemoved(VoxelPos);
+            QueueFree();
+            CrateSupportChangedForRemovedFloor(main, this);
+            EchoVisibility.Refresh(main);
+            return true;
+        }
+        if (main.SpawnManager.SpawnDroppedItem(FurnitureId, 1, ModelBounds.GetCenter()) == null)
             return false;
         QueueFree();
         CrateSupportChangedForRemovedFloor(main, this);

@@ -2372,6 +2372,8 @@ public partial class Player : CharacterBody3D, IDamageable
                 VoxelPos = voxelPos,
             };
             _main.AddChild(furn);
+            if (furn.FurnitureId == "EchoMonolith")
+                _main.Network?.NotifyEchoMonolithPlaced(furn);
             if (PlacedHouseItem.IsFishingCrate(furn.FurnitureId))
                 _main.Network?.NotifyCratePlaced(furn.VoxelPos, furn.FurnitureId);
             if (PlacedHouseItem.IsPanel(furn.FurnitureId))

@@ -489,11 +489,19 @@ public partial class Player : CharacterBody3D, IDamageable
                 "ChristmasTreeSword" => 23f / 60f,
                 "NorthPole" => 0.50f,
                 "ScytheWhip" => 27f / 60f,
+                // Guided/homing core magic staves: vanilla useTime / 60.
+                "MagicMissile" => 22f / 60f,
+                "RainbowRod" => 25f / 60f,
+                "Flamelash" => 30f / 60f,
+                "SpiritFlame" => 22f / 60f,
+                "MeteorStaff" => 10f / 60f,
+                "NebulaArcanum" => 30f / 60f,
+                "NebulaBlaze" => 12f / 60f,
                 _ => 0.28f,
             };
             if (selected.ItemId == "ScytheWhip")
                 baseCooldown /= scytheWhipSpeed;
-            bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar" or "ChainGun" or "Razorpine" or "BlizzardStaff" or "ElfMelter" or "LaserMachinegun" or "LaserDrill" or "ArcSurge";
+            bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar" or "ChainGun" or "Razorpine" or "BlizzardStaff" or "ElfMelter" or "LaserMachinegun" or "LaserDrill" or "ArcSurge" or "MeteorStaff" or "NebulaBlaze";
             float useCooldown = baseCooldown / Math.Max(0.25f, 1f + prefixSpeed);
             if (type.Category == ItemCategory.Tool)
                 useCooldown *= PickSpeedMultiplier;
@@ -593,7 +601,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 return;
             }
             // Ranged Bows: consume an arrow from Ammo slots first, then main inventory
-            if (selected.ItemId != null && selected.ItemId.Contains("Bow", StringComparison.OrdinalIgnoreCase))
+            if (selected.ItemId != null && selected.ItemId.EndsWith("Bow", StringComparison.OrdinalIgnoreCase))
             {
                 if (TryFireBow(baseDamage)) SoundManager.PlayBow();
                 return;
@@ -677,12 +685,16 @@ public partial class Player : CharacterBody3D, IDamageable
                 CollisionMask = 1,
             };
             var results = spaceState.IntersectShape(query);
+            int whipHitsThisSwing = 0;
+            var whipHitIds = new System.Collections.Generic.HashSet<ulong>();
 
             foreach (var result in results)
             {
                 var collider = result["collider"].As<Node>();
                 if (collider is not entities.npcs.Npc && collider is IDamageable target && target != this && !target.IsDead)
                 {
+                    if (isWhip && !whipHitIds.Add(collider.GetInstanceId()))
+                        continue;
                     int damage = isWhip ? ComputeSummonDamage(baseDamage)
                         : ComputeMeleeDamage(baseDamage, RollCritical(type.CritBonus + MeleeCritChance));
                     Vector3 knockbackDir = (target.GlobalPosition - GlobalPosition).Normalized();
@@ -695,14 +707,16 @@ public partial class Player : CharacterBody3D, IDamageable
 
                     if (isWhip)
                     {
+                        var tagInfo = GetWhipTagInfo(selected.ItemId!);
                         collider.SetMeta("whip_tagged", true);
-                        int tagBonus = selected.ItemId switch
-                        {
-                            "RainbowWhip" => 20,
-                            "ScytheWhip" => 15,
-                            _ => 6,
-                        };
-                        collider.SetMeta("whip_tag_bonus", tagBonus);
+                        collider.SetMeta("whip_tag_bonus", tagInfo.Damage);
+                        collider.SetMeta("whip_tag_crit", tagInfo.CritChance);
+                        collider.SetMeta("whip_tag_item", selected.ItemId!);
+                        // Vanilla TagEffectStack: default tag duration 240 ticks (4s);
+                        // Constellation Whip keeps its tag for 480 ticks (8s).
+                        collider.SetMeta("whip_tag_expire", Time.GetTicksMsec() * 0.001 + tagInfo.DurationSeconds);
+                        WhipTagsAppliedTotal++;
+                        whipHitsThisSwing++;
                         if (selected.ItemId == "ScytheWhip")
                         {
                             // Dark Harvest (item 4680): 15 tag damage, 3s Harvest Time whip-speed buff
@@ -715,7 +729,17 @@ public partial class Player : CharacterBody3D, IDamageable
 
                     if (target is Entity flaskTarget)
                         damage = ApplyFlaskImbueToEntity(flaskTarget, damage, applyNaniteDamageBoost: !isWhip);
-                    target.TakeDamage(damage, knockbackDir, 5f, dmgKind);
+                    if (isWhip && target is Entity whipVictim)
+                    {
+                        // Vanilla whip Projectile uses local NPC immunity (-1 cooldown); each swing
+                        // is a fresh projectile and bypasses the target's global 0.66s i-frame.
+                        whipVictim.ReceiveDamage(damage, knockbackDir, 5f, dmgKind, playerAttack: true,
+                            respectInvincibility: false);
+                    }
+                    else
+                    {
+                        target.TakeDamage(damage, knockbackDir, 5f, dmgKind);
+                    }
 
                     // Hook: notify mods of item hit
                     if (selected.ItemId != null)
@@ -723,10 +747,17 @@ public partial class Player : CharacterBody3D, IDamageable
 
                     GD.Print($"[Player] Hit {collider.Name} for {damage} damage");
                     hitEntity = true;
-                    meleeHitTarget = target;
-                    break;
+                    meleeHitTarget ??= target;
+                    // Vanilla whips sweep their arc and can tag multiple enemies in one swing.
+                    if (!isWhip)
+                        break;
+                    continue;
                 }
+                if (!isWhip)
+                    continue;
             }
+            if (isWhip)
+                WhipTargetsHitLastSwing = whipHitsThisSwing;
             // Ghastly Glaive (3836): striking an enemy summons a homing monk ghast (Projectile 700).
             if (hitEntity && selected.ItemId == "MonkStaffT2" && meleeHitTarget is Node3D ghastTarget &&
                 _main != null && _camera3D != null)
@@ -2182,6 +2213,29 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public Main? MainScene => _main;
 
+    /// <summary>Test override: when enabled, guided weapons steer toward AimOverrideForTest.</summary>
+    public bool UseAimOverrideForTest { get; set; }
+    public Vector3 AimOverrideForTest { get; set; } = Vector3.Back;
+    /// <summary>Current 3D aim direction used by guided magic projectiles (Magic Missile/Rainbow Rod/Flamelash).</summary>
+    public Vector3 AimDirection
+    {
+        get
+        {
+            if (UseAimOverrideForTest && AimOverrideForTest.LengthSquared() > 0.0001f)
+                return AimOverrideForTest.Normalized();
+            if (_camera3D != null)
+                return -_camera3D.GlobalBasis.Z.Normalized();
+            return -GlobalBasis.Z.Normalized();
+        }
+    }
+    public Vector3 AimOrigin => _camera3D != null ? _camera3D.GlobalPosition : GlobalPosition + Vector3.Up * 1.5f;
+    /// <summary>Test override for holding the use button (yoyo hover / continuous use).</summary>
+    public bool UseHeldOverrideForTest { get; set; }
+    public bool UseInputHeld => UseHeldOverrideForTest || Input.IsMouseButtonPressed(MouseButton.Left);
+    public static void ResetWeaponHitImmunity() => items.WeaponHitImmunity.Reset();
+    public void ClearWeaponHitImmunityForTest() => items.WeaponHitImmunity.Reset();
+    public void ResetUseCooldownForTest() => _useCooldown = 0f;
+
     public HashSet<string> GetNearbyStations(float maxDistance = 6.5f)
     {
         var result = new HashSet<string>();
@@ -2892,9 +2946,12 @@ public partial class Player : CharacterBody3D, IDamageable
         return true;
     }
 
+    public TerrarianYoyo? ActiveYoyo { get; private set; }
     private void FireTerrarianYoyo(int baseDamage, string itemId = "Terrarian")
     {
         if (_camera3D == null || _main == null) return;
+        if (ActiveYoyo != null && GodotObject.IsInstanceValid(ActiveYoyo) && !ActiveYoyo.IsReturning)
+            return;
         Vector3 forward = -_camera3D.GlobalBasis.Z;
         forward.Y = 0f;
         if (forward.LengthSquared() > 0.001f)
@@ -2934,7 +2991,13 @@ public partial class Player : CharacterBody3D, IDamageable
             OutSpeed = itemId == "FlaironFlail" ? 15.0f : 17.0f,
             ReturnSpeed = itemId == "FlaironFlail" ? 20.0f : 24.0f,
             LightColor = itemId == "Kraken" ? new Color(0.72f, 0.45f, 1.0f) : new Color(0.35f, 1.0f, 0.55f),
+            SourceItemId = itemId,
+            IsFlail = itemId == "FlaironFlail",
+            HoverWhileHeld = itemId != "FlaironFlail",
+            LocalHitCooldownSeconds = itemId == "FlaironFlail" ? 10f / 60f : 0.25f,
+            SpawnBubblesOnHit = itemId == "FlaironFlail",
         };
+        ActiveYoyo = yoyo;
         _main.AddChild(yoyo);
     }
 
@@ -3234,6 +3297,14 @@ public partial class Player : CharacterBody3D, IDamageable
         Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
         (string spriteName, int spriteFrames, float pixel, float fps) = itemId switch
         {
+            // Authentic vanilla projectile sprites (vertical frame strips).
+            "MagicMissile" => ("Projectile_16", 1, 0.035f, 8f),
+            "RainbowRod" => ("Projectile_79", 1, 0.035f, 8f),
+            "Flamelash" => ("Projectile_34", 8, 0.032f, 12f),
+            "SpiritFlame" => ("Projectile_659", 6, 0.035f, 10f),
+            "MeteorStaff" => ("Projectile_424", 1, 0.035f, 8f),
+            "NebulaArcanum" => ("Projectile_617", 1, 0.035f, 8f),
+            "NebulaBlaze" => ("Projectile_634", 4, 0.035f, 12f),
             "BubbleGun" => ("Projectile_410", 1, 0.055f, 12f),
             "RazorbladeTyphoon" => ("Projectile_409", 3, 0.04f, 14f),
             "FairyQueenMagicItem" => ("Projectile_931", 1, 0.045f, 8f),
@@ -3285,15 +3356,64 @@ public partial class Player : CharacterBody3D, IDamageable
             SpritePixelWorldSize = pixel,
             SpriteFps = fps,
         };
-        if (itemId == "WeatherPain")
+        bolt.SourceItemId = itemId;
+        if (itemId is "MagicMissile" or "RainbowRod" or "Flamelash")
+        {
+            // Vanilla channeled guided staves: projectiles steer toward the cursor aim;
+            // Magic Missile/Flame Lash use 6 px/tick speed with strong steering.
+            bolt.GuidedByOwner = true;
+            bolt.GuidedSpeed = spec.Speed;
+            bolt.GuidedTurnRate = itemId == "RainbowRod" ? 0.22f : 0.30f;
+            bolt.LifeSeconds = 2.0f;
+            bolt.CollisionRadius = 0.45f;
+        }
+        else if (itemId == "SpiritFlame")
+        {
+            // Spirit Flame (Projectile 659): slow homing spirit flame, 120-tick lifetime.
+            bolt.HomingRange = 20f;
+            bolt.HomingSpeed = 16f;
+            bolt.HomingTurn = 0.14f;
+            bolt.LifeSeconds = 2.5f;
+            bolt.CollisionRadius = 0.55f;
+        }
+        else if (itemId == "NebulaArcanum")
+        {
+            // Nebula Arcanum (Projectile 617): slow piercing orb with local repeat-hit immunity.
+            bolt.UsesLocalNPCImmunity = true;
+            bolt.LocalHitCooldownSeconds = 0.25f;
+            bolt.PierceRemaining = spec.Pierce;
+            bolt.LifeSeconds = 4.0f;
+            bolt.CollisionRadius = 0.9f;
+        }
+        else if (itemId == "NebulaBlaze")
+        {
+            // Nebula Blaze (Projectile 634): fast homing star.
+            bolt.HomingRange = 18f;
+            bolt.HomingSpeed = 20f;
+            bolt.HomingTurn = 0.10f;
+            bolt.LifeSeconds = 2.0f;
+            bolt.CollisionRadius = 0.5f;
+        }
+        else if (itemId == "MeteorStaff")
+        {
+            // Meteor Staff (Projectile 424): piercing meteor with static immunity (17 ticks).
+            bolt.UsesStaticNPCImmunity = true;
+            bolt.ImmunityKey = "MeteorStaff";
+            bolt.StaticHitCooldownSeconds = 17f / 60f;
+            bolt.LifeSeconds = 2.5f;
+            bolt.CollisionRadius = 0.7f;
+        }
+        else if (itemId == "WeatherPain")
         {
             // Vanilla Projectile 969: homes within 400 px at 8 px/tick, 15 pierce,
-            // ignores 10 defense, 25-tick static NPC immunity, 570-tick lifetime.
+            // ignores 10 defense, 25-tick local NPC immunity, 570-tick lifetime.
             bolt.LifeSeconds = 570f / 60f;
             bolt.HomingRange = 400f * 0.03125f;
             bolt.HomingSpeed = 8f * 0.03125f * 60f;
             bolt.HomingTurn = 0.075f;
             bolt.RepeatHitCooldownSeconds = 25f / 60f;
+            bolt.UsesLocalNPCImmunity = true;
+            bolt.LocalHitCooldownSeconds = 25f / 60f;
             bolt.ArmorPenetration = 10;
             bolt.CollisionRadius = 0.8f;
         }
@@ -3748,6 +3868,32 @@ public partial class Player : CharacterBody3D, IDamageable
     }
     public int Dd2TowersSummoned { get; private set; }
     public float WhipRangeMultiplier => 1f + Equipment.TotalWhipRangeBonus;
+    public int WhipTagsAppliedTotal { get; private set; }
+    public int WhipTargetsHitLastSwing { get; private set; }
+    private readonly record struct WhipTagSpec(int Damage, int CritChance, float DurationSeconds);
+    private static WhipTagSpec GetWhipTagInfo(string itemId) => itemId switch
+    {
+        // ItemID.Sets.UniqueTagEffects vanilla TagDamage / TagDuration (default 240 ticks).
+        "SlimeWhip" => new(3, 0, 4f),
+        "CobWhip" => new(3, 0, 4f),
+        "BlandWhip" or "LeatherWhip" => new(4, 0, 4f),
+        "CorruptWhip" => new(5, 0, 4f),
+        "CrimsonWhip" => new(5, 0, 4f),
+        "MeteorWhip" => new(2, 0, 4f),
+        "ThornWhip" => new(6, 0, 4f),
+        "BoneWhip" => new(7, 0, 4f),
+        "CoolWhip" => new(6, 0, 4f),
+        "SwordWhip" => new(9, 0, 4f),
+        "FlowerWhip" => new(9, 0, 4f),
+        "ScytheWhip" => new(15, 0, 4f),
+        "MaceWhip" => new(8, 10, 4f),
+        "EelWhip" => new(12, 5, 4f),
+        "ConstellationWhip" => new(15, 15, 8f),
+        "RainbowWhip" => new(20, 10, 4f),
+        "MoonLordWhip" => new(25, 10, 4f),
+        "FireWhip" => new(0, 0, 4f), // Firecracker tag is an explosion proc, no flat tag damage.
+        _ => new(6, 0, 4f),
+    };
     public float AmmoSaveChance => Equipment.TotalAmmoSaveChance;
     public float DamageBonus => Equipment.TotalDamageBonus;
     public bool HasStardustGuardian =>
@@ -3806,7 +3952,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (type.Category != ItemCategory.Weapon || string.IsNullOrEmpty(itemId)) return false;
         if (itemId.EndsWith("Staff", StringComparison.Ordinal) ||
             itemId.EndsWith("Whip", StringComparison.Ordinal)) return false;
-        if (itemId.Contains("Bow", StringComparison.OrdinalIgnoreCase) ||
+        if (itemId.EndsWith("Bow", StringComparison.OrdinalIgnoreCase) ||
             itemId.Contains("Gun", StringComparison.OrdinalIgnoreCase) ||
             itemId.Contains("Launcher", StringComparison.OrdinalIgnoreCase) ||
             itemId.Contains("Cannon", StringComparison.OrdinalIgnoreCase) ||
@@ -3856,6 +4002,14 @@ public partial class Player : CharacterBody3D, IDamageable
         "BatScepter" => (6, new Color(0.72f, 0.5f, 1f), 1, 18.75f),
         "Razorpine" => (5, new Color(0.4f, 0.95f, 0.65f), 1, 22.5f),
         "BlizzardStaff" => (9, new Color(0.55f, 0.88f, 1f), 1, 18.75f),
+        // Guided/homing magic staves (vanilla mana / shootSpeed * 0.03125 * 60).
+        "MagicMissile" => (14, new Color(0.45f, 0.78f, 1.0f), 1, 11.25f),
+        "RainbowRod" => (21, new Color(1.0f, 0.62f, 0.95f), 1, 11.25f),
+        "Flamelash" => (21, new Color(1.0f, 0.48f, 0.18f), 1, 11.25f),
+        "SpiritFlame" => (14, new Color(0.62f, 0.92f, 1.0f), 1, 5.625f),
+        "MeteorStaff" => (9, new Color(1.0f, 0.56f, 0.2f), 3, 18.75f),
+        "NebulaArcanum" => (30, new Color(0.68f, 0.4f, 1.0f), 8, 13.125f),
+        "NebulaBlaze" => (12, new Color(1.0f, 0.42f, 0.92f), 1, 11.25f),
         _ => (-1, Colors.White, 0, 0f),
     };
 

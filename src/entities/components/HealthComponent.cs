@@ -67,9 +67,10 @@ public partial class HealthComponent : Node
     /// Apply damage with knockback. Respects invincibility frames and defence.
     /// Returns true if damage was actually applied.
     /// </summary>
-    public bool TakeDamage(int amount, DamageType type, Vector3 knockbackDir, float knockbackForce)
+    public bool TakeDamage(int amount, DamageType type, Vector3 knockbackDir, float knockbackForce,
+        bool respectInvincibility = true)
     {
-        if (IsInvincible || IsDead)
+        if (IsDead || (respectInvincibility && IsInvincible))
             return false;
 
         // Hook: allow mods to modify entity damage
@@ -82,8 +83,11 @@ public partial class HealthComponent : Node
         float actualKnockback = DamageCalculator.Knockback(knockbackForce, KnockbackResistance);
 
         CurrentHealth = Mathf.Max(0, CurrentHealth - actualDamage);
-        IsInvincible = true;
-        _invincibilityTimer = InvincibilityDuration;
+        if (respectInvincibility)
+        {
+            IsInvincible = true;
+            _invincibilityTimer = InvincibilityDuration;
+        }
 
         EmitSignal(SignalName.Damaged, actualDamage, knockbackDir, actualKnockback);
 

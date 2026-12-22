@@ -255,12 +255,14 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     public void TakeDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type) =>
         ReceiveDamage(amount, knockbackDirection, knockbackForce, type, playerAttack: true);
 
-    internal void ReceiveDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type, bool playerAttack)
+    internal void ReceiveDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type,
+        bool playerAttack, bool respectInvincibility = true)
     {
         if (Health == null || IsDead || DamageImmune) return;
 
         // Health emits Died synchronously, so mark participation before the lethal hit.
-        if (playerAttack && !Health.IsInvincible && amount > 0 && Player != null && GodotObject.IsInstanceValid(Player) &&
+        if (playerAttack && (respectInvincibility ? !Health.IsInvincible : true) && amount > 0 &&
+            Player != null && GodotObject.IsInstanceValid(Player) &&
             type is DamageType.Melee or DamageType.Ranged or DamageType.Magic or DamageType.Summon)
         {
             _bannerInteraction = true;
@@ -271,7 +273,7 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
             type is DamageType.Melee or DamageType.Ranged or DamageType.Magic or DamageType.Summon)
             knockbackForce *= Player.KnockbackMultiplier;
         int hpBefore = Health.CurrentHealth;
-        bool applied = Health.TakeDamage(amount, type, knockbackDirection, knockbackForce);
+        bool applied = Health.TakeDamage(amount, type, knockbackDirection, knockbackForce, respectInvincibility);
         if (applied)
         {
             int actualDmg = System.Math.Max(1, hpBefore - Health.CurrentHealth);

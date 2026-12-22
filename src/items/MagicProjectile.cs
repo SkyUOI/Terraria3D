@@ -31,6 +31,25 @@ public partial class MagicProjectile : Node3D
     public float HomingSpeed { get; set; } = 15f;
     public float HomingTurn { get; set; } = 0.075f;
     public float RepeatHitCooldownSeconds { get; set; }
+    /// <summary>Vanilla Projectile.usesLocalNPCImmunity: per projectile+target hit cooldown,
+    /// allowing repeat hits without the target's global 0.66s i-frame blocking them.</summary>
+    public bool UsesLocalNPCImmunity { get; set; }
+    /// <summary>Vanilla Projectile.usesIDStaticNPCImmunity: shared cooldown per shooter/projectile type.</summary>
+    public bool UsesStaticNPCImmunity { get; set; }
+    public string ImmunityKey { get; set; } = "";
+    public float LocalHitCooldownSeconds { get; set; }
+    public float StaticHitCooldownSeconds { get; set; } = 0.5f;
+    /// <summary>Player-guided projectile (Magic Missile / Rainbow Rod / Flamelash): steers toward
+    /// the owner's current aim direction while alive (vanilla channeled projectile control).</summary>
+    public bool GuidedByOwner { get; set; }
+    public float GuidedSpeed { get; set; }
+    public float GuidedTurnRate { get; set; } = 0.25f;
+    public string SourceItemId { get; set; } = "";
+    public int LocalImmunityHits { get; private set; }
+    public int StaticImmunityHits { get; private set; }
+    public int GuidedSteeringTicks { get; private set; }
+    public int RepeatHits { get; private set; }
+    public bool LastHitBypassedGlobalIFrame { get; private set; }
     public int ArmorPenetration { get; set; }
     public float CollisionRadius { get; set; } = 0.55f;
     public float AirborneDamageMultiplier { get; set; } = 1f;
@@ -111,7 +130,6 @@ public partial class MagicProjectile : Node3D
 
     private float _age;
     private readonly HashSet<ulong> _hitIds = new();
-    private readonly Dictionary<ulong, float> _nextRepeatHit = new();
     private float _periodicSpawnTimer;
     private int _periodicIndex;
 
@@ -260,7 +278,21 @@ public partial class MagicProjectile : Node3D
             }
         }
 
-        if (HomingRange > 0f)
+        if (GuidedByOwner && OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
+        {
+            if (GuidedSpeed <= 0f)
+                GuidedSpeed = Mathf.Max(1f, Velocity.Length());
+            Vector3 aim = OwnerPlayer.AimDirection;
+            if (aim.LengthSquared() > 0.0001f)
+            {
+                aim = aim.Normalized();
+                Vector3 desired = aim * GuidedSpeed;
+                float alpha = 1f - Mathf.Pow(1f - Mathf.Clamp(GuidedTurnRate, 0f, 1f), dt * 60f);
+                Velocity = Velocity.Lerp(desired, Mathf.Clamp(alpha, 0f, 1f));
+                GuidedSteeringTicks++;
+            }
+        }
+        if (HomingRange > 0f && !GuidedByOwner)
         {
             Entity? homingTarget = null;
             float bestDistance = HomingRange;
@@ -386,17 +418,36 @@ public partial class MagicProjectile : Node3D
                     continue;
                 }
                 ulong id = collider.GetInstanceId();
-                if (RepeatHitCooldownSeconds > 0f)
+                bool localImmunity = UsesLocalNPCImmunity || RepeatHitCooldownSeconds > 0f;
+                bool repeatHit = false;
+                if (UsesStaticNPCImmunity)
                 {
-                    if (_nextRepeatHit.TryGetValue(id, out float nextHit) && _age < nextHit)
+                    string staticKey = !string.IsNullOrEmpty(ImmunityKey)
+                        ? ImmunityKey
+                        : !string.IsNullOrEmpty(SourceItemId) ? SourceItemId
+                        : !string.IsNullOrEmpty(SpriteName) ? SpriteName : Name;
+                    if (!WeaponHitImmunity.AllowStatic(id, staticKey, StaticHitCooldownSeconds))
                         continue;
-                    _nextRepeatHit[id] = _age + RepeatHitCooldownSeconds;
+                    StaticImmunityHits++;
+                }
+                else if (localImmunity)
+                {
+                    float cooldown = UsesLocalNPCImmunity
+                        ? Mathf.Max(0f, LocalHitCooldownSeconds)
+                        : RepeatHitCooldownSeconds;
+                    if (!WeaponHitImmunity.AllowLocal(id, GetInstanceId(), cooldown))
+                        continue;
+                    LocalImmunityHits++;
+                    if (!_hitIds.Add(id)) repeatHit = true;
                 }
                 else
                 {
                     if (!_hitIds.Add(id))
                         continue;
                 }
+                if (repeatHit) RepeatHits++;
+                bool bypassGlobalIFrame = UsesLocalNPCImmunity || UsesStaticNPCImmunity || RepeatHitCooldownSeconds > 0f;
+                LastHitBypassedGlobalIFrame = bypassGlobalIFrame;
 
                 Vector3 kb = Velocity.LengthSquared() > 0.01f ? Velocity.Normalized() : Vector3.Forward;
                 int appliedDamage = Damage;
@@ -416,10 +467,19 @@ public partial class MagicProjectile : Node3D
                 if (appliedDamage > 0)
                 {
                     // Unowned darts fired by mechanisms do not establish player participation.
-                    if (target is Entity victim && OwnerPlayer == null)
-                        victim.ReceiveDamage(appliedDamage, kb, 4.5f, Kind, playerAttack: false);
+                    if (target is Entity victim)
+                    {
+                        if (OwnerPlayer == null)
+                            victim.ReceiveDamage(appliedDamage, kb, 4.5f, Kind, playerAttack: false,
+                                respectInvincibility: !bypassGlobalIFrame);
+                        else
+                            victim.ReceiveDamage(appliedDamage, kb, 4.5f, Kind, playerAttack: true,
+                                respectInvincibility: !bypassGlobalIFrame);
+                    }
                     else
+                    {
                         target.TakeDamage(appliedDamage, kb, 4.5f, Kind);
+                    }
                 }
                 if (SpawnOnHitCount > 0 && !string.IsNullOrEmpty(SpawnOnHitSprite) && SpawnOnHitDamage > 0)
                 {

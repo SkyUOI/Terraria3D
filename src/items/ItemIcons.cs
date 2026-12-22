@@ -5442,6 +5442,19 @@ public static class ItemIcons
         ["PaintingKaguya"] = "Item_5635",
         ["PaintingGermanBeer"] = "Item_5636",
         ["PaintingRemix"] = "Item_5929",
+        ["Beenade"] = "Item_1130",
+        ["GoblinBomberCap"] = "Item_3849",
+        ["EtherianJavelin"] = "Item_3850",
+        ["KoboldDynamiteBackpack"] = "Item_3851",
+        ["BoringBow"] = "Item_3853",
+        ["BossBagOgre"] = "Item_3861",
+        ["BossBagDarkMage"] = "Item_3862",
+        ["ManaCloakStar"] = "Item_4143",
+        ["FirstFractal"] = "Item_4722",
+        ["SleepingIcon"] = "Item_5013",
+        ["DemonAltarIcon"] = "Item_6135",
+        ["CrimsonAltarIcon"] = "Item_6136",
+        ["Deprecated6143"] = "Item_6143",
     };
 
     private static Texture2D? _fallenStarIcon;

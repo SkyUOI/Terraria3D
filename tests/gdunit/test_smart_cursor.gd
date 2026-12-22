@@ -124,14 +124,30 @@ func test_smart_cursor_toggle_hold_and_targeting_steps() -> void:
 	assert_int(diag_target.x).override_failure_message(
 		"3D DDA diagonal sweep must hit the closer corner (x+1) before jumping to x+2, got %s" % str(diag_target)).is_equal(base_cell.x + 1)
 
-	# 2c. 2x2 vertical shaft straight down.
-	_clear_box(tool, base_cell, 5, -2, 5)
-	tool.set_voxel(base_cell + Vector3i(0, -1, 0), dirt_model)
-	tool.set_voxel(base_cell + Vector3i(1, -1, 0), dirt_model)
+	# 2c. 2x2 vertical shaft straight down (under true FeetY = base_cell.y - 2).
+	_clear_box(tool, base_cell, 5, -4, 5)
+	tool.set_voxel(base_cell + Vector3i(0, -3, 0), dirt_model)
+	tool.set_voxel(base_cell + Vector3i(1, -3, 0), dirt_model)
 	player.SetSmartCursorAimForTest(aim_origin, Vector3.DOWN)
 	assert_bool(player.RefreshSmartCursorForTest(false)).is_true()
 	assert_str(player.SmartCursorStepName).is_equal("Step_Pickaxe_MineSolids")
-	assert_int(player.SmartCursorTargetVoxel.y).is_equal(base_cell.y - 1)
+	assert_int(player.SmartCursorTargetVoxel.y).is_equal(base_cell.y - 3)
+
+	# 2d. User-reported screenshot regression: looking down at a close dirt step directly under the
+	# crosshair with a distant block visible in an upper gap must lock the close step, NEVER jump far.
+	_clear_box(tool, base_cell, 6, -4, 5)
+	var close_step := base_cell + Vector3i(1, -2, 0)
+	var far_upper_gap := base_cell + Vector3i(4, 1, 0)
+	tool.set_voxel(close_step, dirt_model)
+	tool.set_voxel(far_upper_gap, dirt_model)
+	var eye_origin: Vector3 = terrain.to_global(Vector3(base_cell) + Vector3(0.5, 1.1, 0.5))
+	var close_step_world: Vector3 = terrain.to_global(Vector3(close_step) + Vector3.ONE * 0.5)
+	player.SetSmartCursorAimForTest(eye_origin, (close_step_world - eye_origin).normalized())
+	assert_bool(player.RefreshSmartCursorForTest(false)).is_true()
+	assert_str(player.SmartCursorStepName).is_equal("Step_Pickaxe_MineSolids")
+	assert_bool(player.SmartCursorTargetVoxel == close_step).override_failure_message(
+		"Smart Cursor must lock the close step %s under crosshair, not jump to distant %s (got %s)" % [
+			str(close_step), str(far_upper_gap), str(player.SmartCursorTargetVoxel)]).is_true()
 
 	# 3. Platforms Step_Platforms: direction lock & continuity arrow.
 	_clear_box(tool, base_cell, 6, 0, 5)

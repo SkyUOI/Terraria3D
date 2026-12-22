@@ -101,6 +101,8 @@ public sealed class SmartCursorHelper
         public Vector3 PlayerLocalPos { get; init; }
         public Vector3 PlayerCenterLocal { get; init; }
         public Vector3I PlayerBaseCell { get; init; }
+        public int FeetY { get; init; }
+        public int HeadY { get; init; }
         public Vector3I MinReach { get; init; }
         public Vector3I MaxReach { get; init; }
         public bool HasDirectHit { get; init; }
@@ -192,9 +194,14 @@ public sealed class SmartCursorHelper
         int reachXZ = Math.Clamp(BaseReachXZ + bonus, 4, 14);
         int reachY = Math.Clamp(BaseReachY + bonus, 4, 12);
 
+        // Player.GlobalPosition sits at the center of CapsuleShape3D (default height 2.0m = 4 voxels).
+        float halfHeightWorld = player.BodyShape?.Shape is CapsuleShape3D capsule ? capsule.Height * 0.5f : 1.0f;
+        float halfHeightBlocks = halfHeightWorld / Constants.BlockSize;
         Vector3 playerLocal = terrain.ToLocal(player.GlobalPosition);
-        Vector3I playerBaseCell = (Vector3I)playerLocal.Floor();
-        Vector3 playerCenterLocal = playerLocal + new Vector3(0f, 1.5f, 0f);
+        Vector3 playerCenterLocal = playerLocal;
+        int feetY = Mathf.FloorToInt(playerLocal.Y - halfHeightBlocks + 0.05f);
+        int headY = Mathf.FloorToInt(playerLocal.Y + halfHeightBlocks - 0.05f);
+        Vector3I playerBaseCell = new(Mathf.FloorToInt(playerLocal.X), feetY, Mathf.FloorToInt(playerLocal.Z));
         Vector3I centerCell = (Vector3I)playerCenterLocal.Floor();
 
         Vector3I minReach = new(centerCell.X - reachXZ, centerCell.Y - reachY, centerCell.Z - reachXZ);
@@ -220,6 +227,8 @@ public sealed class SmartCursorHelper
             PlayerLocalPos = playerLocal,
             PlayerCenterLocal = playerCenterLocal,
             PlayerBaseCell = playerBaseCell,
+            FeetY = feetY,
+            HeadY = headY,
             MinReach = minReach,
             MaxReach = maxReach,
             HasDirectHit = hasDirectHit,
@@ -752,22 +761,24 @@ public sealed class SmartCursorHelper
 
         if (qDir.X != 0 || qDir.Z != 0)
         {
-            // Horizontal or 45-degree diagonal tunnel: sweep 3-block-tall body profile
-            // using strict single-axis 3D DDA so diagonal tunnels never skip corner voxels.
+            // Horizontal or 45-degree diagonal tunnel: sweep the player's TRUE full body height
+            // (FeetY .. HeadY, 4 voxels for the 2.0m capsule) using strict single-axis 3D DDA
+            // so diagonal tunnels never skip corner voxels or overshoot the lower step under the crosshair.
+            int bodyHeight = Math.Max(1, ctx.HeadY - ctx.FeetY + 1);
             int yStep = qDir.Y > 0 ? 1 : -1;
-            int yStart = yStep > 0 ? 0 : 2;
-            for (int i = 0; i < 3; i++)
+            int yStart = yStep > 0 ? ctx.FeetY : ctx.HeadY;
+            for (int i = 0; i < bodyHeight; i++)
             {
-                int yOff = yStart + i * yStep;
-                var start = new Vector3I(ctx.PlayerBaseCell.X, ctx.PlayerBaseCell.Y + yOff, ctx.PlayerBaseCell.Z);
+                int yCell = yStart + i * yStep;
+                var start = new Vector3I(ctx.PlayerBaseCell.X, yCell, ctx.PlayerBaseCell.Z);
                 if (TraceFirstSolid3D(tool, main, start, sweepDir, ctx.MinReach, ctx.MaxReach, pickPower, out var hit))
                     _targets.Add(hit);
             }
 
-            // Diagonal down: also ensure headroom cell directly ahead at y+2 is cleared so the player never bonks.
+            // Diagonal down: also ensure headroom cell directly ahead at HeadY is cleared so the player never bonks.
             if (qDir.Y < 0)
             {
-                var headAhead = new Vector3I(ctx.PlayerBaseCell.X + qDir.X, ctx.PlayerBaseCell.Y + 2, ctx.PlayerBaseCell.Z + qDir.Z);
+                var headAhead = new Vector3I(ctx.PlayerBaseCell.X + qDir.X, ctx.HeadY, ctx.PlayerBaseCell.Z + qDir.Z);
                 if (InBounds(headAhead, ctx.MinReach, ctx.MaxReach) && !_grappleTargets.Contains(headAhead))
                 {
                     int headModel = (int)tool.GetVoxel(headAhead);
@@ -778,10 +789,10 @@ public sealed class SmartCursorHelper
                     }
                 }
             }
-            // Diagonal up: also ensure foot-step cell directly ahead at y+0 is cleared if blocking climb.
+            // Diagonal up: also ensure foot-step cell directly ahead at FeetY+1 is cleared if blocking climb.
             else if (qDir.Y > 0)
             {
-                var stepAhead = new Vector3I(ctx.PlayerBaseCell.X + qDir.X, ctx.PlayerBaseCell.Y + 1, ctx.PlayerBaseCell.Z + qDir.Z);
+                var stepAhead = new Vector3I(ctx.PlayerBaseCell.X + qDir.X, ctx.FeetY + 1, ctx.PlayerBaseCell.Z + qDir.Z);
                 if (InBounds(stepAhead, ctx.MinReach, ctx.MaxReach) && !_grappleTargets.Contains(stepAhead))
                 {
                     int stepModel = (int)tool.GetVoxel(stepAhead);
@@ -796,8 +807,8 @@ public sealed class SmartCursorHelper
         else
         {
             // Purely vertical shaft (straight down / straight up): sweep a 2x2 footprint matching
-            // vanilla's 2-tile-wide shaft (width/16 + 1 = 2) oriented toward the player's fractional XZ offset.
-            int startY = qDir.Y > 0 ? ctx.PlayerBaseCell.Y + 2 : ctx.PlayerBaseCell.Y;
+            // vanilla's 2-tile-wide shaft (width/16 + 1 = 2) starting from the true FeetY / HeadY.
+            int startY = qDir.Y > 0 ? ctx.HeadY : ctx.FeetY;
             float fracX = ctx.PlayerLocalPos.X - ctx.PlayerBaseCell.X;
             float fracZ = ctx.PlayerLocalPos.Z - ctx.PlayerBaseCell.Z;
             int offX = fracX >= 0.5f ? 1 : -1;
@@ -818,48 +829,62 @@ public sealed class SmartCursorHelper
             }
         }
 
-        if (_targets.Count > 0)
-        {
-            // Vanilla sorts solid tunnel hits closest to player.Center; add a gentle crosshair-ray
-            // tie-breaker so among equally close tunnel layers, the block closest to the crosshair wins.
-            float bestCost = float.PositiveInfinity;
-            Vector3I best = _targets[0];
-            for (int i = 0; i < _targets.Count; i++)
-            {
-                Vector3 center = (Vector3)_targets[i] + Vector3.One * 0.5f;
-                float distToPlayer = center.DistanceTo(ctx.PlayerCenterLocal);
-                float anglePenalty = 0f;
-                Vector3 toTarget = center - ctx.RayOriginLocal;
-                float len = toTarget.Length();
-                if (len > 0.05f)
-                {
-                    float cosA = Math.Clamp(toTarget.Dot(ctx.RayDirLocal) / len, -1f, 1f);
-                    anglePenalty = (1f - cosA) * 0.65f;
-                }
-                float cost = distToPlayer + anglePenalty;
-                if (cost < bestCost)
-                {
-                    bestCost = cost;
-                    best = _targets[i];
-                }
-            }
-            focused = best;
-            _targets.Clear();
-            return true;
-        }
-
-        // 3D fallback: if the direct body corridor ahead is empty, allow Smart Cursor to lock onto
-        // the directly aimed minable solid block within reach so aiming at side walls/overhangs still feels responsive.
+        // Always include the directly aimed minable solid block in reach as a candidate so Smart Cursor
+        // never leaps over a closer block directly under the crosshair to mine a distant gap block.
         if (ctx.HasDirectHit && InBounds(ctx.ScreenTarget, ctx.MinReach, ctx.MaxReach) &&
             !_grappleTargets.Contains(ctx.ScreenTarget))
         {
             int directModel = (int)tool.GetVoxel(ctx.ScreenTarget);
             if (Blocks.IsSolidModel(directModel) && !Blocks.IsPlatformModel(directModel) &&
-                CanMineVoxelWithPickaxe(main, ctx.ScreenTarget, directModel, pickPower))
+                CanMineVoxelWithPickaxe(main, ctx.ScreenTarget, directModel, pickPower) &&
+                !_targets.Contains(ctx.ScreenTarget))
             {
-                focused = ctx.ScreenTarget;
-                return true;
+                _targets.Add(ctx.ScreenTarget);
             }
+        }
+
+        if (_targets.Count > 0)
+        {
+            // Prefer visible (LOS) candidates closer to the player + aligned with the crosshair ray.
+            // Closer unmined corridor blocks beat distant blocks behind holes, while a close block directly
+            // under the crosshair beats off-axis or far-away blocks.
+            float bestCost = float.PositiveInfinity;
+            Vector3I best = _targets[0];
+            bool foundVisible = false;
+
+            for (int pass = 0; pass < 2; pass++)
+            {
+                bool requireLos = pass == 0;
+                for (int i = 0; i < _targets.Count; i++)
+                {
+                    Vector3I cand = _targets[i];
+                    if (requireLos && !HasLineOfSight(tool, ctx.RayOriginLocal, cand))
+                        continue;
+
+                    Vector3 center = (Vector3)cand + Vector3.One * 0.5f;
+                    float distToPlayer = center.DistanceTo(ctx.PlayerCenterLocal);
+                    float anglePenalty = 0f;
+                    Vector3 toTarget = center - ctx.RayOriginLocal;
+                    float len = toTarget.Length();
+                    if (len > 0.05f)
+                    {
+                        float cosA = Math.Clamp(toTarget.Dot(ctx.RayDirLocal) / len, -1f, 1f);
+                        anglePenalty = (1f - cosA) * 2.2f;
+                    }
+                    float cost = distToPlayer + anglePenalty;
+                    if (!foundVisible || cost < bestCost)
+                    {
+                        foundVisible = true;
+                        bestCost = cost;
+                        best = cand;
+                    }
+                }
+                if (foundVisible) break;
+            }
+
+            focused = best;
+            _targets.Clear();
+            return true;
         }
 
         return false;

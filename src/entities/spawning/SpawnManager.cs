@@ -1192,6 +1192,23 @@ public partial class SpawnManager : Node3D
 
     private void SpawnEntity(string typeId, Vector3 position)
     {
+        if (typeId is "Mothron" or "MothronEgg" or "MothronSpawn")
+        {
+            int mothronNpcId = typeId switch
+            {
+                "Mothron" => 477,
+                "MothronEgg" => 478,
+                _ => 479,
+            };
+            var mothron = MothronEnemy.Spawn(Main, mothronNpcId, position);
+            if (mothron != null)
+            {
+                _activeEntities.Add(mothron);
+                HookManager.Fire("OnSpawn", mothron);
+                GD.Print($"[SpawnManager] Spawned {typeId} at {position}");
+            }
+            return;
+        }
         if (typeId is "SnowmanGangsta" or "MisterStabby" or "SnowBalla")
         {
             int frostNpcId = FrostLegionEnemy.NpcIdForTypeId(typeId);

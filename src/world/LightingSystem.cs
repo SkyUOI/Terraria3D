@@ -36,6 +36,10 @@ public partial class LightingSystem : Node
     public double LastRebuildMs { get; private set; }
     public bool HasLightVolume => _texture != null;
     public Vector3I LightOrigin => _origin;
+    /// <summary>Vanilla LightingEngine blackout decay scale (0.85 while player.blackout).</summary>
+    public bool BlackoutApplied => _blackoutActive;
+    public float LightDecayScale => _blackoutActive ? 0.85f : 1f;
+    private bool _blackoutActive;
 
     private DirectionalLight3D? _sun;
     private VoxelBuffer _buffer = new();
@@ -109,9 +113,17 @@ public partial class LightingSystem : Node
 
     public void MarkDirty() => _dirty = true;
 
+    private bool IsBlackoutActive()
+    {
+        var main = MainScene;
+        if (main == null) return false;
+        return main.TorchGod?.IsEventActive == true || main.Player?.HasBuff("Blackout") == true;
+    }
+
     private bool NeedsRebuild()
     {
         if (_dirty) return true;
+        if (_blackoutActive != IsBlackoutActive()) return true;
         var terrain = MainScene.Terrain;
         var player = MainScene.Player;
         var local = terrain.ToLocal(player.GlobalPosition);
@@ -160,6 +172,7 @@ public partial class LightingSystem : Node
     {
         if (MainScene?.Terrain == null || MainScene.Player == null) return;
         var sw = System.Diagnostics.Stopwatch.StartNew();
+        _blackoutActive = IsBlackoutActive();
 
         var local = MainScene.Terrain.ToLocal(MainScene.Player.GlobalPosition);
         _centerCell = new Vector3I(Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
@@ -281,7 +294,7 @@ public partial class LightingSystem : Node
             float current = _sunExposure[idx];
             if (current <= MinLight) continue;
             if (-neg < current - LightEpsilon) continue;
-            float decay = _opaque[idx] != 0 ? SolidDecay : AirDecay;
+            float decay = (_opaque[idx] != 0 ? SolidDecay : AirDecay) * LightDecayScale;
             float candidate = current * decay;
             if (candidate <= MinLight) continue;
 
@@ -413,7 +426,7 @@ public partial class LightingSystem : Node
             float currentMax = Math.Max(cr, Math.Max(cg, cb));
             if (currentMax <= MinLight) continue;
             if (-neg < currentMax - LightEpsilon) continue;
-            float decay = _opaque[idx] != 0 ? SolidDecay : AirDecay;
+            float decay = (_opaque[idx] != 0 ? SolidDecay : AirDecay) * LightDecayScale;
             float nr = cr * decay, ng = cg * decay, nb = cb * decay;
             if (Math.Max(nr, Math.Max(ng, nb)) <= MinLight) continue;
 

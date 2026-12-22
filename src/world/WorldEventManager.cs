@@ -40,6 +40,13 @@ public partial class WorldEventManager : Node3D
     public Vector3I LastMeteorSampleCell { get; private set; }
     public int LastMeteorBlockCount { get; private set; }
     public bool IsSlimeRain { get; private set; }
+    public float BloodMoonPostProcessAlpha => Cycle?.BloodMoonFogBlend ?? 0f;
+    public float EclipsePostProcessDarkness => Cycle?.EclipseDarknessBlend ?? 0f;
+    public float BlackoutPostProcessAlpha => Cycle?.BlackoutBlend ?? 0f;
+    public float EclipseOverlayAlpha => _weatherOverlay?.EclipseOverlayAlpha ?? 0f;
+    public float BloodMoonOverlayAlpha => _weatherOverlay?.BloodMoonOverlayAlpha ?? 0f;
+    public float BlackoutOverlayAlpha => _weatherOverlay?.BlackoutOverlayAlpha ?? 0f;
+    public bool BlackoutOverlayActive => _weatherOverlay?.HasBlackoutPostProcess == true;
     public string ActiveInvasion { get; private set; } = string.Empty;
     public int InvasionProgress { get; private set; }
     public int InvasionSize { get; private set; }
@@ -604,7 +611,12 @@ public partial class WorldEventManager : Node3D
             EclipseLight = Mathf.MoveToward(EclipseLight, 1f, dt * 2f);
         else
             EclipseLight = Mathf.Max(0f, EclipseLight - dt * 0.6f);
+        if (Cycle != null)
+            Cycle.SolarEclipseLight = EclipseLight;
     }
+
+    /// <summary>Deterministic eclipse light ramp helper for regression tests.</summary>
+    public void AdvanceEclipseForTest(float seconds) => TickEclipse(seconds);
 
     public int PartyTownNpcCount
     {
@@ -1441,6 +1453,9 @@ public partial class WorldEventManager : Node3D
     /// <summary>Test/showcase helper: spawn a specific DD2 lane enemy at a world position.</summary>
     public BloodMoonFishingEnemy? SpawnBloodMoonFishingEnemyForTest(int npcId, Vector3 worldPos) =>
         BloodMoonFishingEnemy.Spawn(MainScene, npcId, worldPos);
+
+    public MothronEnemy? SpawnMothronEnemyForTest(int npcId, Vector3 worldPos) =>
+        MothronEnemy.Spawn(MainScene, npcId, worldPos);
 
     public OldOnesArmyEnemy? SpawnDd2EnemyForTest(int npcId, Vector3 worldPos) =>
         OldOnesArmyEnemy.Spawn(MainScene, npcId, worldPos);

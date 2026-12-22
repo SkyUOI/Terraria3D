@@ -400,6 +400,10 @@ public partial class WeatherOverlay : Control
     public int SkySlimeCount => _skySlimes.Count;
     public bool SlimeSkyVisible => _skySlimes.Count > 0;
     public int PartyBalloonCount => _partyBalloons.Count;
+    public float EclipseOverlayAlpha { get; private set; }
+    public float BloodMoonOverlayAlpha { get; private set; }
+    public float BlackoutOverlayAlpha { get; private set; }
+    public bool HasBlackoutPostProcess => BlackoutOverlayAlpha > 0.001f;
 
     private sealed class WeatherParticle
     {
@@ -439,6 +443,8 @@ public partial class WeatherOverlay : Control
     private readonly Texture2D?[] _slimeTextures = new Texture2D?[4];
     private readonly Texture2D?[] _partyTextures = new Texture2D?[3];
     private Texture2D? _dust;
+    private GradientTexture2D? _blackoutVignette;
+    private float _mistPhase;
     private float _spawnAccumulator;
     private float _windPhase;
     private bool _hadVisuals;
@@ -460,6 +466,25 @@ public partial class WeatherOverlay : Control
             _slimeTextures[i] = LocalAssets.Image($"Misc/Sky_Slime_{i + 1}");
         for (int i = 0; i < _partyTextures.Length; i++)
             _partyTextures[i] = LocalAssets.Image($"Extra_{69 + i}");
+        var gradient = new Gradient
+        {
+            Offsets = [0f, 0.18f, 0.52f, 1f],
+            Colors = [
+                new Color(0f, 0f, 0f, 0f),
+                new Color(0f, 0f, 0f, 0.16f),
+                new Color(0f, 0f, 0f, 0.74f),
+                new Color(0f, 0f, 0f, 0.97f),
+            ],
+        };
+        _blackoutVignette = new GradientTexture2D
+        {
+            Gradient = gradient,
+            Width = 256,
+            Height = 256,
+            Fill = GradientTexture2D.FillEnum.Radial,
+            FillFrom = new Vector2(0.5f, 0.5f),
+            FillTo = new Vector2(1f, 0.5f),
+        };
         MouseFilter = MouseFilterEnum.Ignore;
     }
 
@@ -568,6 +593,10 @@ public partial class WeatherOverlay : Control
         bool slimeRain = Manager.IsSlimeRain;
         bool eclipse = Manager.IsSolarEclipse || Manager.EclipseLight > 0.001f;
         bool party = Manager.IsPartyActive;
+        EclipseOverlayAlpha = Mathf.Clamp(Manager.EclipsePostProcessDarkness, 0f, 1f);
+        BloodMoonOverlayAlpha = Mathf.Clamp(Manager.BloodMoonPostProcessAlpha, 0f, 1f);
+        BlackoutOverlayAlpha = Mathf.Clamp(Manager.BlackoutPostProcessAlpha, 0f, 1f);
+        _mistPhase += dt * 0.55f;
         int targetSand = sandstorm
             ? Mathf.RoundToInt(Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f) * 190f)
             : 0;
@@ -628,6 +657,7 @@ public partial class WeatherOverlay : Control
             if (remove) _particles.RemoveAt(i);
         }
         bool hasVisuals = blizzard || sandstorm || windy || slimeRain || eclipse || party ||
+            BloodMoonOverlayAlpha > 0.001f || BlackoutOverlayAlpha > 0.001f ||
             _skySlimes.Count > 0 || _partyBalloons.Count > 0 ||
             Manager.LightningFlash > 0.001f || _particles.Count > 0;
         if (hasVisuals || _hadVisuals)
@@ -710,12 +740,36 @@ public partial class WeatherOverlay : Control
         Vector2 viewport = Size;
         if (viewport.X <= 0f || viewport.Y <= 0f) return;
 
-        float eclipseLight = Mathf.Clamp(Manager.EclipseLight, 0f, 1f);
+        float eclipseLight = EclipseOverlayAlpha > 0.001f
+            ? EclipseOverlayAlpha
+            : Mathf.Clamp(Manager.EclipseLight, 0f, 1f);
         if (eclipseLight > 0.001f)
         {
             // Main eclipse sky colors: R * (1 - 0.925*light), G * (1 - 0.96*light), B * (1 - light).
             DrawRect(new Rect2(Vector2.Zero, viewport),
-                new Color(0.02f, 0.025f, 0.05f, 0.66f * eclipseLight));
+                new Color(0.02f, 0.025f, 0.05f, 0.40f * eclipseLight));
+            Color edge = new(0.01f, 0.015f, 0.03f, 0.18f * eclipseLight);
+            DrawRect(new Rect2(0f, 0f, viewport.X * 0.10f, viewport.Y), edge);
+            DrawRect(new Rect2(viewport.X * 0.90f, 0f, viewport.X * 0.10f, viewport.Y), edge);
+            DrawRect(new Rect2(0f, 0f, viewport.X, viewport.Y * 0.08f), edge);
+        }
+        if (BloodMoonOverlayAlpha > 0.001f)
+        {
+            float blood = BloodMoonOverlayAlpha;
+            // Blood Moon red fog filter + drifting crimson mist bands and vignette edges.
+            DrawRect(new Rect2(Vector2.Zero, viewport),
+                new Color(0.45f, 0.02f, 0.05f, 0.09f * blood));
+            Color edge = new(0.20f, 0.01f, 0.025f, 0.22f * blood);
+            DrawRect(new Rect2(0f, 0f, viewport.X * 0.14f, viewport.Y), edge);
+            DrawRect(new Rect2(viewport.X * 0.86f, 0f, viewport.X * 0.14f, viewport.Y), edge);
+            DrawRect(new Rect2(0f, 0f, viewport.X, viewport.Y * 0.10f), edge);
+            DrawRect(new Rect2(0f, viewport.Y * 0.90f, viewport.X, viewport.Y * 0.10f), edge);
+            for (int i = 0; i < 5; i++)
+            {
+                float y = viewport.Y * (0.48f + 0.105f * i) + Mathf.Sin(_mistPhase + i * 1.3f) * 16f;
+                DrawRect(new Rect2(-40f, y, viewport.X + 80f, viewport.Y * 0.09f),
+                    new Color(0.62f, 0.03f, 0.07f, 0.035f * blood));
+            }
         }
         float severity = Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f);
         if (Manager.BlizzardActive)
@@ -799,6 +853,13 @@ public partial class WeatherOverlay : Control
                 DrawPolyline(points, new Color(0.55f, 0.75f, 1f, flash * 0.5f), 10f, true);
                 _boltSeed = (_boltSeed * 13 + 7) % 997;
             }
+        }
+        if (BlackoutOverlayAlpha > 0.001f && _blackoutVignette != null)
+        {
+            // Torch God Blackout: darken the view into a soft vignette around the player
+            // while keeping nearby torch light readable (vanilla player.blackout).
+            DrawTextureRect(_blackoutVignette, new Rect2(Vector2.Zero, viewport), false,
+                new Color(1f, 1f, 1f, BlackoutOverlayAlpha));
         }
     }
 }

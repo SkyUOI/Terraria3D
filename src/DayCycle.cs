@@ -51,10 +51,31 @@ public partial class DayCycle : Node
     public float TimeSpeedMultiplier { get; set; } = 1f;
     public DepthLayer CurrentDepth { get; set; } = DepthLayer.Surface;
 
+    /// <summary>Vanilla Main.eclipseLight (0..1) supplied by WorldEventManager.TickEclipse.</summary>
+    public float SolarEclipseLight { get; set; }
+
+    // Smoothed event post-processing intensities (used by environment fog/adjustments and
+    // the screen-space WeatherOverlay) so blood moon red fog, eclipse darkening and the
+    // Torch God blackout are real visible 3D/post effects rather than status flags alone.
+    public float BloodMoonFogBlend { get; private set; }
+    public float EclipseDarknessBlend { get; private set; }
+    public float BlackoutBlend { get; private set; }
+    public bool PostProcessFogActive => _environment?.FogEnabled == true;
+    public Color PostProcessFogColor => _environment?.FogLightColor ?? Colors.Transparent;
+    public float PostProcessFogDensity => _environment?.FogDensity ?? 0f;
+    public float PostProcessBrightness => _environment?.AdjustmentBrightness ?? 1f;
+    public float CurrentSunEnergy => _light?.LightEnergy ?? 0f;
+    public Color SkyTopColorForTest => _sky?.SkyTopColor ?? Colors.Black;
+    public Color SkyHorizonColorForTest => _sky?.SkyHorizonColor ?? Colors.Black;
+
+    private Environment _environment = null!;
+
     public override void _Ready()
     {
         _light = GetNode<DirectionalLight3D>("../DirectionalLight3D");
-        _sky = (ProceduralSkyMaterial)GetNode<WorldEnvironment>("../WorldEnvironment").Environment.Sky.SkyMaterial;
+        var worldEnv = GetNode<WorldEnvironment>("../WorldEnvironment");
+        _sky = (ProceduralSkyMaterial)worldEnv.Environment.Sky.SkyMaterial;
+        _environment = worldEnv.Environment;
         _audioEnabled = DisplayServer.GetName() != "headless";
         _day = Track("03 Overworld Day");
         _night = Track("01 Overworld Night");
@@ -135,9 +156,78 @@ public partial class DayCycle : Node
         if (!TimeFrozen)
             Minutes = (Minutes + delta * TimeSpeedMultiplier) % 1440;
         UpdateBiome((float)delta);
+        UpdatePostProcess((float)delta);
         UpdateSky();
         bool playNightTrack = IsNight || BossActive || CurrentDepth >= DepthLayer.Underground;
         UpdateMusic(playNightTrack, (float)delta);
+    }
+
+    private bool IsBlackoutActive()
+    {
+        if (GetParent() is not Main main) return false;
+        return main.TorchGod?.IsEventActive == true || main.Player?.HasBuff("Blackout") == true;
+    }
+
+    private void UpdatePostProcess(float dt)
+    {
+        float targetBloodMoon = BloodMoonActive && IsNight ? 1f : 0f;
+        float targetEclipse = Mathf.Clamp(SolarEclipseLight, 0f, 1f);
+        float targetBlackout = IsBlackoutActive() ? 1f : 0f;
+        BloodMoonFogBlend = Mathf.MoveToward(BloodMoonFogBlend, targetBloodMoon, dt * 1.6f);
+        EclipseDarknessBlend = Mathf.MoveToward(EclipseDarknessBlend, targetEclipse, dt * 2.0f);
+        BlackoutBlend = Mathf.MoveToward(BlackoutBlend, targetBlackout, dt * 5.0f);
+        ApplyPostProcess();
+    }
+
+    /// <summary>Deterministic atmosphere stepping for regression tests/screenshots.</summary>
+    public void AdvancePostProcessForTest(float seconds)
+    {
+        if (seconds <= 0f) return;
+        UpdatePostProcess(seconds);
+        UpdateSky();
+    }
+
+    private void ApplyPostProcess()
+    {
+        if (_environment == null) return;
+        float blood = BloodMoonFogBlend;
+        float eclipse = EclipseDarknessBlend;
+        float blackout = BlackoutBlend;
+        float dark = Mathf.Max(eclipse, blackout);
+        bool any = blood > 0.001f || eclipse > 0.001f || blackout > 0.001f;
+        _environment.FogEnabled = any;
+        if (any)
+        {
+            _environment.FogMode = Environment.FogModeEnum.Exponential;
+            float total = Mathf.Max(0.001f, blood + dark);
+            Color redFog = new(0.74f, 0.06f, 0.10f);
+            Color darkFog = new(0.015f, 0.02f, 0.035f);
+            _environment.FogLightColor = new Color(
+                (redFog.R * blood + darkFog.R * dark) / total,
+                (redFog.G * blood + darkFog.G * dark) / total,
+                (redFog.B * blood + darkFog.B * dark) / total);
+            _environment.FogLightEnergy = 1.0f;
+            _environment.FogDensity = Mathf.Clamp(
+                0.011f * blood + 0.010f * eclipse + 0.045f * blackout, 0f, 0.07f);
+            _environment.FogSkyAffect = Mathf.Clamp(0.42f * blood + 0.82f * dark, 0f, 1f);
+            _environment.FogAerialPerspective = 0.32f * total;
+            _environment.AdjustmentEnabled = true;
+            _environment.AdjustmentBrightness = Mathf.Clamp(
+                1f - 0.12f * eclipse - 0.30f * blackout, 0f, 1f);
+            _environment.AdjustmentContrast = 1f + 0.06f * blood;
+            _environment.AdjustmentSaturation = Mathf.Clamp(
+                1f - 0.12f * eclipse - 0.22f * blackout - 0.03f * blood, 0f, 1f);
+        }
+        else
+        {
+            _environment.FogDensity = 0f;
+            _environment.FogSkyAffect = 0f;
+            _environment.FogAerialPerspective = 0f;
+            _environment.AdjustmentEnabled = false;
+            _environment.AdjustmentBrightness = 1f;
+            _environment.AdjustmentContrast = 1f;
+            _environment.AdjustmentSaturation = 1f;
+        }
     }
 
     // Main.GetAreaToLight and SceneMetrics.ScanOnScreenTiles. Extend the horizontal
@@ -257,13 +347,20 @@ public partial class DayCycle : Node
             DepthLayer.Underworld => 0.25f,
             _ => 1f,
         };
+        float eclipse = Mathf.Clamp(SolarEclipseLight, 0f, 1f);
+        float blackout = Mathf.Clamp(BlackoutBlend, 0f, 1f);
+        float eclipseDim = 1f - 0.50f * eclipse;
+        float blackoutDim = 1f - 0.75f * blackout;
         _light.RotationDegrees = new Vector3(-phase * 180, -65, 0);
-        _light.LightEnergy = altitude * (IsNight ? 0.13f : (RainActive ? 0.72f : 1.15f)) * depthDim;
+        _light.LightEnergy = altitude * (IsNight ? 0.13f : (RainActive ? 0.72f : 1.15f)) * depthDim *
+            eclipseDim * blackoutDim;
         Color baseLight = IsNight
             ? (BloodMoonActive ? new Color("ff5c6c") : new Color("9cbcff"))
             : new Color("ffad69").Lerp(Colors.White, altitude);
         if (CurrentDepth == DepthLayer.Underworld)
             baseLight = new Color("ff6e3a");
+        if (eclipse > 0.001f)
+            baseLight = baseLight.Lerp(new Color(1f, 0.5f, 0.28f), eclipse * 0.75f);
         _light.LightColor = baseLight;
 
         Color skyTop = new Color("050921").Lerp(new Color("367de1"), daylight);
@@ -286,9 +383,25 @@ public partial class DayCycle : Node
             skyHor = new Color("7a1c0e");
         }
 
+        // Main.cs eclipseLight: R*(1-0.925L), G*(1-0.96L), B*(1-1.0L) with brightness floors.
+        if (eclipse > 0.001f)
+        {
+            float rF = 1f - 0.925f * eclipse;
+            float gF = 1f - 0.96f * eclipse;
+            float bF = 1f - 1.0f * eclipse;
+            Color EclipseTone(Color c) => new(
+                Mathf.Max(c.R * rF, 20f / 255f), Mathf.Max(c.G * gF, 10f / 255f),
+                Mathf.Max(c.B * bF, 0f), 1f);
+            skyTop = EclipseTone(skyTop);
+            skyHor = EclipseTone(skyHor);
+        }
+
         _sky.SkyTopColor = skyTop;
         _sky.SkyHorizonColor = skyHor;
         _sky.GroundHorizonColor = skyHor;
-        _sky.GroundBottomColor = new Color("080d1d").Lerp(new Color("555664"), daylight);
+        Color groundBottom = new Color("080d1d").Lerp(new Color("555664"), daylight);
+        if (eclipse > 0.001f)
+            groundBottom *= 1f - 0.8f * eclipse;
+        _sky.GroundBottomColor = groundBottom;
     }
 }

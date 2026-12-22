@@ -116,6 +116,7 @@ public partial class BloodMoonFishingEnemy : Entity
     private int _attackCycle;
     private float _nextBarrageTick = 90f;
     private bool _chargeInitiated;
+    private bool _chargeCuePlayed;
     private Vector3 _chargeDirection = Vector3.Forward;
     private int _summonsDone;
     private bool _emergenceDustSpawned;
@@ -566,7 +567,7 @@ public partial class BloodMoonFishingEnemy : Entity
                 Vector3 point = previous.Lerp(current, Mathf.Clamp(tAlpha, 0f, 1f));
                 var segment = _eelSegments[segmentIndex];
                 if (GodotObject.IsInstanceValid(segment))
-                    segment.GlobalPosition = point;
+                    segment.GlobalPosition = point + Vector3.Up * (Mathf.Sin(_animClock * 4.2f - segmentIndex * 0.62f) * 0.14f);
                 segmentIndex++;
                 targetDistance += spacing;
             }
@@ -629,19 +630,25 @@ public partial class BloodMoonFishingEnemy : Entity
             _stateTicks += dt * 60f;
             if (_stateTicks < 90f)
             {
+                // AI_117 case 1: 90-tick charge windup, then 90-tick dash (Item 172 cue).
                 Velocity *= Mathf.Exp(-dt * 3f);
-            }
-            else if (_stateTicks < 270f)
-            {
                 if (!_chargeInitiated)
                 {
                     _chargeInitiated = true;
+                    _chargeCuePlayed = false;
                     Vector3 aim = targetCenter - GlobalPosition;
                     if (aim.LengthSquared() < 0.001f) aim = Vector3.Forward;
                     _chargeDirection = aim.Normalized();
+                }
+            }
+            else if (_stateTicks < 180f)
+            {
+                if (!_chargeCuePlayed)
+                {
+                    _chargeCuePlayed = true;
                     PlaySoundVariant("Item_172", 1, -5f, 0.04f);
                     AttackSoundCount++;
-                    SpawnDust(7, DustColor(NpcId), 2.2f, 0.11f);
+                    SpawnDust(4, DustColor(NpcId), 1.9f, 0.10f);
                 }
                 Velocity = _chargeDirection * (16f * 0.03125f * 60f);
                 _trailTimer -= dt;
@@ -704,6 +711,7 @@ public partial class BloodMoonFishingEnemy : Entity
         else if (state == 1)
         {
             _chargeInitiated = false;
+            _chargeCuePlayed = false;
         }
         else if (state == 2)
         {
@@ -730,6 +738,8 @@ public partial class BloodMoonFishingEnemy : Entity
         else if (attack == 1)
         {
             LastAttackName = "Charge";
+            PlaySoundVariant("Item_170", 1, -5f, 0.04f);
+            AttackSoundCount++;
         }
         else
         {
@@ -849,6 +859,7 @@ public partial class BloodMoonFishingEnemy : Entity
                 _state = 1;
                 _stateTicks = 0f;
                 _chargeInitiated = false;
+                _chargeCuePlayed = false;
                 AttackCount++;
                 LastAttackName = "Charge";
                 return;

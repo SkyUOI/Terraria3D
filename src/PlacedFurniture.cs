@@ -1072,9 +1072,20 @@ public partial class PlacedHouseItem : Node3D
     private MeshInstance3D? _fixture;
     private OmniLight3D? _glow;
     private OmniLight3D? _echoMonolithGlow;
+    private MeshInstance3D? _echoMonolithGlowMask;
+    private StandardMaterial3D? _echoMonolithGlowMaterial;
+    private ArrayMesh? _echoMonolithOffMesh;
     private ArrayMesh? _onMesh;
     private Vector2I _tiles = Vector2I.One;
     public bool EchoMonolithActive { get; set; }
+    public int EchoMonolithFrameIndex { get; private set; } = -1;
+    public bool EchoMonolithGlowVisibleForTest =>
+        _echoMonolithGlowMask != null && GodotObject.IsInstanceValid(_echoMonolithGlowMask) &&
+        _echoMonolithGlowMask.Visible;
+    public string EchoMonolithBodyMeshNameForTest =>
+        (_fixture?.Mesh as ArrayMesh)?.ResourceName ?? string.Empty;
+    private static readonly ArrayMesh?[] EchoMonolithActiveFrames = new ArrayMesh?[8];
+    private static bool _echoMonolithFramesLoaded;
     private bool Hanging => FurnitureId.EndsWith("Chandelier", StringComparison.Ordinal) ||
         FurnitureId.EndsWith("Lantern", StringComparison.Ordinal) ||
         FurnitureId is "DiablostLamp" or "OilRagSconse" or "StarinaBottle" or "Jackelier";
@@ -1148,6 +1159,11 @@ public partial class PlacedHouseItem : Node3D
 
     public override void _Process(double delta)
     {
+        if (FurnitureId == "EchoMonolith")
+        {
+            if (EchoMonolithActive) UpdateEchoMonolithAnimation();
+            return;
+        }
         if (IsBanner)
         {
             UpdateBanner((Main)GetParent());
@@ -1164,7 +1180,7 @@ public partial class PlacedHouseItem : Node3D
         base._Ready();
         AddToGroup("placed_furniture");
         if (IsWorkbench(FurnitureId)) AddToGroup("placed_workbench");
-        SetProcess(FurnitureId is "ObsidianChandelier" or "ObsidianLantern" or "ObsidianLamp" or "ObsidianCandle" or "ObsidianCandelabra" or "DemonCampfire");
+        SetProcess(FurnitureId is "ObsidianChandelier" or "ObsidianLantern" or "ObsidianLamp" or "ObsidianCandle" or "ObsidianCandelabra" or "DemonCampfire" or "EchoMonolith");
 
         bool wooden = FurnitureId is "WoodenTable" or "WoodenChair" or "WoodenDoor" or "WoodPlatform";
         var scene = wooden ? GD.Load<PackedScene>($"res://src/furniture/{ModelKey}.glb") : null;
@@ -1270,6 +1286,7 @@ public partial class PlacedHouseItem : Node3D
     {
         // Vanilla tile 657 is a 2x3 wired monolith toggled by WorldGen.SwitchMonolith.
         _fixture = visual;
+        _echoMonolithOffMesh = mesh;
         _tiles = mesh.HasMeta("tile_size") ? mesh.GetMeta("tile_size").AsVector2I() : new Vector2I(2, 3);
         AddToGroup("switchable_furniture");
         _echoMonolithGlow = new OmniLight3D
@@ -1282,13 +1299,88 @@ public partial class PlacedHouseItem : Node3D
             ShadowEnabled = false,
         };
         AddChild(_echoMonolithGlow);
+        _echoMonolithGlowMaterial = new StandardMaterial3D
+        {
+            AlbedoTexture = LocalAssets.Image("EchoMonolithGlow"),
+            AlbedoColor = new Color(1.5f, 1.5f, 1.5f, 1f),
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+            BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
+            Uv1Scale = new Vector3(1f / 8f, 1f, 1f),
+            DisableReceiveShadows = true,
+        };
+        _echoMonolithGlowMask = new MeshInstance3D
+        {
+            Name = "EchoMonolithGlowMask",
+            Mesh = new QuadMesh { Size = new Vector2(1.0f, 1.375f) },
+            MaterialOverride = _echoMonolithGlowMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            TopLevel = true,
+            Position = GlobalPosition + Vector3.Up * 0.6875f,
+        };
+        AddChild(_echoMonolithGlowMask);
         ApplyEchoMonolithState();
+    }
+
+    private static ArrayMesh?[] EchoMonolithFrames()
+    {
+        if (_echoMonolithFramesLoaded) return EchoMonolithActiveFrames;
+        _echoMonolithFramesLoaded = true;
+        for (int i = 0; i < 8; i++)
+            EchoMonolithActiveFrames[i] = ResourceLoader.Load<ArrayMesh>(
+                $"res://src/furniture/echo_monolith/EchoMonolithActive{i + 1}.res");
+        return EchoMonolithActiveFrames;
+    }
+
+    private void SetEchoMonolithFrame(int frame)
+    {
+        frame = Math.Clamp(frame, 0, 7);
+        var frames = EchoMonolithFrames();
+        if (_fixture != null && frames[frame] != null)
+            _fixture.Mesh = frames[frame];
+        EchoMonolithFrameIndex = frame;
+        if (_echoMonolithGlowMaterial != null)
+            _echoMonolithGlowMaterial.Uv1Offset = new Vector3(frame / 8f, 0f, 0f);
+    }
+
+    private void UpdateEchoMonolithAnimation()
+    {
+        // Terraria Main.AnimateTiles: tileFrame[657] advances every 8 ticks (60 ticks/s).
+        int frame = (int)(Time.GetTicksMsec() / (8000.0 / 60.0)) & 7;
+        SetEchoMonolithFrame(frame);
+        if (_echoMonolithGlowMask != null && GodotObject.IsInstanceValid(_echoMonolithGlowMask))
+        {
+            Vector3 pos = GlobalPosition + Vector3.Up * 0.6875f;
+            var camera = GetViewport()?.GetCamera3D();
+            if (camera != null)
+            {
+                Vector3 dir = camera.GlobalPosition - pos;
+                if (dir.LengthSquared() > 0.0001f)
+                    pos += dir.Normalized() * 0.45f;
+            }
+            _echoMonolithGlowMask.GlobalPosition = pos;
+        }
     }
 
     private void ApplyEchoMonolithState()
     {
         if (_echoMonolithGlow != null && GodotObject.IsInstanceValid(_echoMonolithGlow))
             _echoMonolithGlow.Visible = EchoMonolithActive;
+        if (_echoMonolithGlowMask != null && GodotObject.IsInstanceValid(_echoMonolithGlowMask))
+            _echoMonolithGlowMask.Visible = EchoMonolithActive;
+        if (EchoMonolithActive)
+        {
+            UpdateEchoMonolithAnimation();
+        }
+        else
+        {
+            EchoMonolithFrameIndex = -1;
+            if (_fixture != null && _echoMonolithOffMesh != null)
+                _fixture.Mesh = _echoMonolithOffMesh;
+        }
     }
 
     internal static Vector3 EchoMonolithWorldPosition(Main main, Vector3I voxelPos)

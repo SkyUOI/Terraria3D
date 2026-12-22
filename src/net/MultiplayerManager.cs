@@ -2849,7 +2849,7 @@ public partial class MultiplayerManager : Node
         if (!IsValidPaintState(color, coating)) return;
         var data = new PaintCellData(color, coating);
         if (WorldPaint.GetBlock(MainScene, cell) != data)
-            WorldPaint.SetBlock(MainScene, cell, data);
+            WorldPaint.SetBlock(MainScene, cell, data, replicate: false);
         PaintBlockStatePacketsReceived++;
     }
 
@@ -2872,7 +2872,7 @@ public partial class MultiplayerManager : Node
         if (!IsValidPaintState(color, coating)) return;
         var data = new PaintCellData(color, coating);
         if (WorldPaint.GetBlock(MainScene, cell) != data)
-            WorldPaint.SetBlock(MainScene, cell, data);
+            WorldPaint.SetBlock(MainScene, cell, data, replicate: false);
         if (!string.IsNullOrEmpty(refundItemId) && WorldPaint.IsPaintOrCoating(refundItemId))
             MainScene.Player?.GiveItem(refundItemId, 1);
     }
@@ -2933,7 +2933,7 @@ public partial class MultiplayerManager : Node
         {
             if (state == null || !IsValidPaintState(state.Color, state.Coating)) continue;
             WorldPaint.SetBlock(MainScene, new Vector3I(state.X, state.Y, state.Z),
-                new PaintCellData(state.Color, state.Coating));
+                new PaintCellData(state.Color, state.Coating), replicate: false);
         }
         foreach (var state in snapshot.Walls)
         {
@@ -4363,13 +4363,21 @@ public partial class MultiplayerManager : Node
     private void RemoveRemoteViewer(long peerId)
     {
         if (!_remoteViewers.Remove(peerId, out var viewer)) return;
-        if (GodotObject.IsInstanceValid(viewer)) viewer.QueueFree();
+        if (!GodotObject.IsInstanceValid(viewer)) return;
+        // Detach immediately so VoxelTerrain unregisters the viewer before any edit
+        // later in the same frame can try to send an area to this departed peer.
+        viewer.GetParent()?.RemoveChild(viewer);
+        viewer.QueueFree();
     }
 
     private void ClearRemoteViewers()
     {
         foreach (var viewer in _remoteViewers.Values)
-            if (GodotObject.IsInstanceValid(viewer)) viewer.QueueFree();
+        {
+            if (!GodotObject.IsInstanceValid(viewer)) continue;
+            viewer.GetParent()?.RemoveChild(viewer);
+            viewer.QueueFree();
+        }
         _remoteViewers.Clear();
     }
 

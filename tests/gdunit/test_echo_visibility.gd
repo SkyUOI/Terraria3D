@@ -80,10 +80,24 @@ func test_echo_block_wall_coating_monolith_equipment_wiring_and_persist() -> voi
 	player.GiveItem("StoneBlock", 1)
 	assert_bool(player.SelectItemById("StoneBlock")).is_true()
 	assert_bool(player.PlaceSelectedBlockAt(coated_block)).is_true()
+	var stone_base_model := int(world.GetBlockModel("Stone"))
+	assert_int(int(world.GetVoxelModel(coated_block))).is_equal(stone_base_model)
+	var coated_model := int(world.GetVoxelModel(coated_block))
 	assert_bool(world.Walls.PlaceWall(echo_wall, Vector3i.BACK, "EchoWall")).is_true()
 	assert_bool(world.Walls.PlaceWall(coated_wall, Vector3i.BACK, "WoodWall")).is_true()
 	assert_bool(world.Walls.PlaceWall(normal_wall, Vector3i.BACK, "WoodWall")).is_true()
 	player.SetBlockPaintColorForTest(coated_block, 5, 2)
+	coated_model = int(world.GetVoxelModel(coated_block))
+	assert_bool(coated_model != stone_base_model).override_failure_message(
+		"EchoCoating should swap the ordinary block to its echo-hidden voxel model variant").is_true()
+	assert_str(str(world.GetVoxelBlockId(coated_block))).override_failure_message(
+		"Echo-coated variant must keep original Stone block identity").is_equal("Stone")
+	assert_str(str(world.GetBlockDropItemId("Stone"))).is_equal("StoneBlock")
+	player.SetBlockPaintColorForTest(coated_block, 0, 0)
+	assert_int(int(world.GetVoxelModel(coated_block))).override_failure_message(
+		"Clearing EchoCoating should restore the base voxel model").is_equal(stone_base_model)
+	player.SetBlockPaintColorForTest(coated_block, 5, 2)
+	assert_int(int(world.GetVoxelModel(coated_block))).is_equal(coated_model)
 	player.SetWallPaintColorForTest(coated_wall, Vector3i.BACK, 12, 2)
 	await get_tree().process_frame
 
@@ -149,13 +163,23 @@ func test_echo_block_wall_coating_monolith_equipment_wiring_and_persist() -> voi
 	assert_bool(monolith.is_in_group("floor_models")).is_true()
 	assert_bool(monolith.EchoMonolithActive).is_false()
 	assert_bool(player.EchoSightActiveForTest).is_false()
+	assert_int(monolith.EchoMonolithFrameIndex).is_equal(-1)
+	assert_bool(monolith.EchoMonolithGlowVisibleForTest).is_false()
+	assert_str(monolith.EchoMonolithBodyMeshNameForTest).is_equal("EchoMonolith")
 
 	monolith.ToggleFixture()
+	await get_tree().process_frame
 	assert_bool(monolith.EchoMonolithActive).is_true()
 	assert_bool(player.EchoSightActiveForTest).is_true()
 	assert_bool(world.Walls.IsWallVisualVisibleForTest(echo_wall, Vector3i.BACK)).is_true()
 	assert_bool(world.Walls.IsWallVisualVisibleForTest(coated_wall, Vector3i.BACK)).is_true()
 	assert_bool(player.EchoBlocksShaderVisibleForTest).is_true()
+	assert_int(monolith.EchoMonolithFrameIndex).override_failure_message(
+		"Active Echo Monolith must use vanilla active animation frame 1..8").is_between(0, 7)
+	assert_bool(monolith.EchoMonolithGlowVisibleForTest).override_failure_message(
+		"Active Echo Monolith must show the vanilla Glow_330 mask").is_true()
+	assert_bool(str(monolith.EchoMonolithBodyMeshNameForTest).begins_with("EchoMonolithActive")).override_failure_message(
+		"Active Echo Monolith must use the active 3D frame mesh, got " + str(monolith.EchoMonolithBodyMeshNameForTest)).is_true()
 
 	# Wiring pulse on a cell covered by the monolith toggles it off (WorldGen.SwitchMonolith path).
 	var wiring = world.Wiring
@@ -163,7 +187,11 @@ func test_echo_block_wall_coating_monolith_equipment_wiring_and_persist() -> voi
 	assert_bool(wiring.TriggerAtColor(monolith_cell, 0) > 0).is_true()
 	assert_bool(monolith.EchoMonolithActive).is_false()
 	assert_bool(player.EchoSightActiveForTest).is_false()
+	assert_int(monolith.EchoMonolithFrameIndex).is_equal(-1)
+	assert_bool(monolith.EchoMonolithGlowVisibleForTest).is_false()
+	assert_str(monolith.EchoMonolithBodyMeshNameForTest).is_equal("EchoMonolith")
 	monolith.ToggleFixture()
+	await get_tree().process_frame
 	assert_bool(monolith.EchoMonolithActive).is_true()
 	assert_bool(player.EchoSightActiveForTest).is_true()
 
@@ -189,8 +217,15 @@ func test_echo_block_wall_coating_monolith_equipment_wiring_and_persist() -> voi
 	assert_object(monolith2).override_failure_message("Reloaded EchoMonolith missing").is_not_null()
 	assert_bool(monolith2.EchoMonolithActive).override_failure_message(
 		"Reloaded EchoMonolithActive should stay true").is_true()
+	assert_int(int(world2.GetVoxelModel(coated_block))).override_failure_message(
+		"Reloaded EchoCoated ordinary block should keep its hidden-compatible voxel model").is_equal(coated_model)
+	assert_str(str(world2.GetVoxelBlockId(coated_block))).is_equal("Stone")
 	assert_bool(player2.EchoSightActiveForTest).override_failure_message(
 		"Active loaded EchoMonolith should grant echo sight").is_true()
+	assert_int(monolith2.EchoMonolithFrameIndex).override_failure_message(
+		"Reloaded active Echo Monolith should animate vanilla active frames").is_between(0, 7)
+	assert_bool(monolith2.EchoMonolithGlowVisibleForTest).override_failure_message(
+		"Reloaded active Echo Monolith should show its glow mask").is_true()
 	assert_bool(world2.Walls.IsWallVisualVisibleForTest(echo_wall, Vector3i.BACK)).override_failure_message(
 		"Loaded active EchoMonolith should reveal EchoWall").is_true()
 	assert_bool(world2.Walls.IsWallVisualVisibleForTest(coated_wall, Vector3i.BACK)).is_true()

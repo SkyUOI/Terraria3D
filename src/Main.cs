@@ -1673,6 +1673,7 @@ public partial class Main : Node3D
     {
         base._Process(delta);
         Persistence.PumpPendingVoxelEdits(Terrain, FluidSystem);
+        WorldPaint.PumpEchoCoatingSync(this);
 
         // Sync dynamic music & atmosphere state (boss fights + underground depth)
         bool hasBoss = false;

@@ -22,6 +22,7 @@ public static class WorldPaint
     {
         public readonly Dictionary<Vector3I, PaintCellData> Blocks = new();
         public readonly Dictionary<(Vector3I Solid, Vector3I Normal), PaintCellData> Walls = new();
+        public readonly Dictionary<Vector3I, bool> PendingEchoModels = new();
     }
 
     private static readonly ConditionalWeakTable<Main, Store> Stores = new();
@@ -123,21 +124,70 @@ public static class WorldPaint
     public static PaintCellData GetBlock(Main main, Vector3I cell) =>
         For(main).Blocks.TryGetValue(cell, out var value) ? value : default;
 
-    public static void SetBlock(Main main, Vector3I cell, PaintCellData value)
+    public static void SetBlock(Main main, Vector3I cell, PaintCellData value,
+        bool syncCoating = true, bool replicate = true)
     {
         if (value.Color == 0 && value.Coating == 0)
         {
-            ClearBlock(main, cell);
+            ClearBlock(main, cell, syncCoating, replicate);
             return;
         }
+        bool hadEcho = GetBlock(main, cell).Coating == 2;
         For(main).Blocks[cell] = value;
         NotifyBlockChanged(main, cell, value);
+        bool hasEcho = value.Coating == 2;
+        if (syncCoating && hadEcho != hasEcho)
+            SyncEchoCoatingModel(main, cell, hasEcho, replicate);
     }
 
-    public static void ClearBlock(Main main, Vector3I cell)
+    public static void ClearBlock(Main main, Vector3I cell, bool syncCoating = true, bool replicate = true)
     {
-        if (!For(main).Blocks.Remove(cell)) return;
+        if (!For(main).Blocks.Remove(cell, out var old)) return;
         NotifyBlockChanged(main, cell, default);
+        if (syncCoating && old.Coating == 2)
+            SyncEchoCoatingModel(main, cell, false, replicate);
+    }
+
+    private static void SyncEchoCoatingModel(Main main, Vector3I cell, bool coated, bool replicate)
+    {
+        if (main?.Terrain == null) return;
+        var store = For(main);
+        if (!store.PendingEchoModels.TryAdd(cell, replicate))
+            store.PendingEchoModels[cell] = replicate;
+        PumpEchoCoatingSync(main);
+    }
+
+    /// <summary>Apply pending echo-coating model swaps once their terrain chunks are editable.</summary>
+    public static void PumpEchoCoatingSync(Main main)
+    {
+        if (main?.Terrain == null) return;
+        var pending = For(main).PendingEchoModels;
+        if (pending.Count == 0) return;
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool == null) return;
+        List<Vector3I>? done = null;
+        foreach (var (cell, replicate) in pending)
+        {
+            if (!tool.IsAreaEditable(new Aabb((Vector3)cell, Vector3.One))) continue;
+            bool coated = GetBlock(main, cell).Coating == 2;
+            ApplyCoatingModel(main, tool, cell, coated, replicate);
+            (done ??= new List<Vector3I>()).Add(cell);
+        }
+        if (done != null)
+            foreach (var cell in done) pending.Remove(cell);
+    }
+
+    private static void ApplyCoatingModel(Main main, VoxelTool tool, Vector3I cell, bool coated, bool replicate)
+    {
+        int current = (int)tool.GetVoxel(cell);
+        if (current <= 0) return;
+        int baseModel = Blocks.BaseModel(current);
+        int target = coated ? Blocks.CoatedModel(baseModel) : baseModel;
+        if (target <= 0 || target == current) return;
+        tool.SetVoxel(cell, (ulong)target);
+        main.Persistence?.RecordVoxelEdit(cell, target);
+        if (replicate && main.Network is { SessionActive: true, IsClient: false })
+            main.Network.NotifyLocalVoxelEdit(cell, target);
     }
 
     public static PaintCellData GetWall(Main main, Vector3I solid, Vector3I normal) =>
@@ -165,8 +215,14 @@ public static class WorldPaint
     public static void ClearAll(Main main)
     {
         var store = For(main);
+        var previous = new List<Vector3I>();
+        foreach (var (cell, data) in store.Blocks)
+            if (data.Coating == 2) previous.Add(cell);
         store.Blocks.Clear();
         store.Walls.Clear();
+        store.PendingEchoModels.Clear();
+        foreach (var cell in previous)
+            SyncEchoCoatingModel(main, cell, false, replicate: false);
         main.GetNodeOrNull<WorldPaintOverlay>("WorldPaintOverlay")?.ClearAll();
         EchoVisibility.Refresh(main);
     }

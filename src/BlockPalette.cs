@@ -311,6 +311,25 @@ internal static class BlockPalette
 
     private static bool _echoBlocksVisible;
     public static bool EchoBlocksVisible => _echoBlocksVisible;
+    private static readonly Dictionary<int, int> EchoCoatedByBase = new();
+    private static readonly Dictionary<int, int> EchoBaseByCoated = new();
+
+    public static int CoatedModel(int baseModel) =>
+        EchoCoatedByBase.TryGetValue(baseModel, out int coated) ? coated : 0;
+
+    public static int BaseModel(int model) =>
+        EchoBaseByCoated.TryGetValue(model, out int baseModel) ? baseModel : model;
+
+    public static bool IsCoatedModel(int model) => EchoBaseByCoated.ContainsKey(model);
+
+    public static IEnumerable<(int Coated, int Base)> CoatedModelAliases
+    {
+        get
+        {
+            foreach (var (baseModel, coated) in EchoCoatedByBase)
+                yield return (coated, baseModel);
+        }
+    }
 
     public static void SetEchoBlocksVisible(bool visible)
     {
@@ -449,6 +468,31 @@ internal static class BlockPalette
         cutoutMaterial.SetShaderParameter("echo_block_row", (float)echoRowStart);
         cutoutMaterial.SetShaderParameter("show_echo_blocks", false);
         LightingMaterials.Add(cutoutMaterial);
+
+        var coatedMaterial = new ShaderMaterial
+        {
+            Shader = GD.Load<Shader>("res://src/block_atlas.gdshader"),
+        };
+        coatedMaterial.SetShaderParameter("atlas", atlasTexture);
+        coatedMaterial.SetShaderParameter("atlas_size", (Vector2)size);
+        coatedMaterial.SetShaderParameter("grass_row", (float)Array.FindIndex(Palette, p => p.Id == "Grass"));
+        coatedMaterial.SetShaderParameter("leaf_row", (float)Array.FindIndex(Palette, p => p.Id == "Leaves"));
+        coatedMaterial.SetShaderParameter("echo_block_row", (float)echoRowStart);
+        coatedMaterial.SetShaderParameter("show_echo_blocks", false);
+        coatedMaterial.SetShaderParameter("hide_when_echo_hidden", true);
+        LightingMaterials.Add(coatedMaterial);
+        var coatedCutoutMaterial = new ShaderMaterial
+        {
+            Shader = GD.Load<Shader>("res://src/block_atlas_cutout.gdshader"),
+        };
+        coatedCutoutMaterial.SetShaderParameter("atlas", atlasTexture);
+        coatedCutoutMaterial.SetShaderParameter("atlas_size", (Vector2)size);
+        coatedCutoutMaterial.SetShaderParameter("grass_row", (float)Array.FindIndex(Palette, p => p.Id == "Grass"));
+        coatedCutoutMaterial.SetShaderParameter("leaf_row", (float)Array.FindIndex(Palette, p => p.Id == "Leaves"));
+        coatedCutoutMaterial.SetShaderParameter("echo_block_row", (float)echoRowStart);
+        coatedCutoutMaterial.SetShaderParameter("show_echo_blocks", false);
+        coatedCutoutMaterial.SetShaderParameter("hide_when_echo_hidden", true);
+        LightingMaterials.Add(coatedCutoutMaterial);
 
         // Append legacy shaped variants after every base cube so existing voxel model IDs never shift.
         for (int row = 0; row < Palette.Length; row++)
@@ -748,8 +792,83 @@ internal static class BlockPalette
         }
         for (int echoIndex = 0; echoIndex < EchoRows.Length; echoIndex++)
             AppendShapeVariants(library, material, size, EchoRows[echoIndex].Id, echoModelRowStart + echoIndex);
+        AppendEchoCoatedVariants(library, material, cutoutMaterial, coatedMaterial, coatedCutoutMaterial);
         library.Bake();
         _installed = true;
+    }
+
+    /// <summary>
+    /// Duplicate every atlas-backed voxel model with a shader that discards the cell when
+    /// Echo Sight is hidden and !show_echo_blocks. Blocking/collision/shape identity stays
+    /// identical, and Blocks.Id maps coated variants back to their original block ID.
+    /// </summary>
+    private static void AppendEchoCoatedVariants(VoxelBlockyLibrary library, Material baseBlockMaterial,
+        Material baseCutoutMaterial, Material coatedBlockMaterial, Material coatedCutoutMaterial)
+    {
+        EchoCoatedByBase.Clear();
+        EchoBaseByCoated.Clear();
+        var existing = library.Models;
+        int baseCount = existing.Count;
+        for (int index = 1; index < baseCount; index++)
+        {
+            var baseModel = existing[index];
+            if (baseModel == null || baseModel is VoxelBlockyModelEmpty) continue;
+            var baseMaterial = baseModel.GetMaterialOverride(0);
+            Material coatedMaterial;
+            if (baseMaterial == baseBlockMaterial) coatedMaterial = coatedBlockMaterial;
+            else if (baseMaterial == baseCutoutMaterial) coatedMaterial = coatedCutoutMaterial;
+            else continue; // Non-atlas helper models (Radio Thing placeholder) are not coatable.
+
+            VoxelBlockyModel clone;
+            if (baseModel is VoxelBlockyModelCube cube)
+            {
+                var copy = new VoxelBlockyModelCube
+                {
+                    ResourceName = cube.ResourceName + "_echo_coated",
+                    MeshOrthoRotationIndex = cube.MeshOrthoRotationIndex,
+                    AtlasSizeInTiles = cube.AtlasSizeInTiles,
+                    Height = cube.Height,
+                    Color = cube.Color,
+                    TransparencyIndex = cube.TransparencyIndex,
+                    CullsNeighbors = cube.CullsNeighbors,
+                    LodSkirtsEnabled = cube.LodSkirtsEnabled,
+                    CollisionAabbs = cube.CollisionAabbs,
+                    CollisionMask = cube.CollisionMask,
+                };
+                for (int side = 0; side < 6; side++)
+                    copy.SetTile((VoxelBlockyModel.Side)side, cube.GetTile((VoxelBlockyModel.Side)side));
+                copy.SetMaterialOverride(0, coatedMaterial);
+                clone = copy;
+            }
+            else if (baseModel is VoxelBlockyModelMesh meshModel && meshModel.Mesh != null)
+            {
+                var copy = new VoxelBlockyModelMesh
+                {
+                    ResourceName = meshModel.ResourceName + "_echo_coated",
+                    Mesh = meshModel.Mesh,
+                    MeshOrthoRotationIndex = meshModel.MeshOrthoRotationIndex,
+                    SideVertexTolerance = meshModel.SideVertexTolerance,
+                    SideCutoutEnabled = meshModel.SideCutoutEnabled,
+                    Color = meshModel.Color,
+                    TransparencyIndex = meshModel.TransparencyIndex,
+                    CullsNeighbors = meshModel.CullsNeighbors,
+                    LodSkirtsEnabled = meshModel.LodSkirtsEnabled,
+                    CollisionAabbs = meshModel.CollisionAabbs,
+                    CollisionMask = meshModel.CollisionMask,
+                };
+                for (int surf = 0; surf < meshModel.Mesh.GetSurfaceCount(); surf++)
+                    copy.SetMeshCollisionEnabled(surf, meshModel.IsMeshCollisionEnabled(surf));
+                copy.SetMaterialOverride(0, coatedMaterial);
+                clone = copy;
+            }
+            else
+            {
+                continue;
+            }
+            int coatedIndex = library.AddModel(clone);
+            EchoCoatedByBase[index] = coatedIndex;
+            EchoBaseByCoated[coatedIndex] = index;
+        }
     }
 
     private static void AppendShapeVariants(VoxelBlockyLibrary library, ShaderMaterial material,

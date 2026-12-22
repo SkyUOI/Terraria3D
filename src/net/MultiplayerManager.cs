@@ -293,6 +293,21 @@ public partial class MultiplayerManager : Node
     public int GemLockToggleRequestsReceived { get; private set; }
     public int GemLockToggleRejectionsSent { get; private set; }
     public int GemLockToggleRejectionsReceived { get; private set; }
+    public int RelicPlaceRequestsSent { get; private set; }
+    public int RelicPlaceRequestsReceived { get; private set; }
+    public int RelicPlaceRejectionsSent { get; private set; }
+    public int RelicPlaceRejectionsReceived { get; private set; }
+    public int RelicStatePacketsSent { get; private set; }
+    public int RelicStatePacketsReceived { get; private set; }
+    public int RelicSpawnPacketsReceived { get; private set; }
+    public int RelicRemoveRequestsSent { get; private set; }
+    public int RelicRemoveRequestsReceived { get; private set; }
+    public int RelicRemoveRejectionsSent { get; private set; }
+    public int RelicRemoveRejectionsReceived { get; private set; }
+    public int RelicRemovePacketsSent { get; private set; }
+    public int RelicRemovePacketsReceived { get; private set; }
+    public int RelicSnapshotPacketsSent { get; private set; }
+    public int RelicSnapshotPacketsReceived { get; private set; }
     public int CrateOpenRequestsSent { get; private set; }
     public int CrateOpenRequestsReceived { get; private set; }
     public int CrateLootRollsOnHost { get; private set; }
@@ -564,6 +579,21 @@ public partial class MultiplayerManager : Node
         GemLockToggleRequestsReceived = 0;
         GemLockToggleRejectionsSent = 0;
         GemLockToggleRejectionsReceived = 0;
+        RelicPlaceRequestsSent = 0;
+        RelicPlaceRequestsReceived = 0;
+        RelicPlaceRejectionsSent = 0;
+        RelicPlaceRejectionsReceived = 0;
+        RelicStatePacketsSent = 0;
+        RelicStatePacketsReceived = 0;
+        RelicSpawnPacketsReceived = 0;
+        RelicRemoveRequestsSent = 0;
+        RelicRemoveRequestsReceived = 0;
+        RelicRemoveRejectionsSent = 0;
+        RelicRemoveRejectionsReceived = 0;
+        RelicRemovePacketsSent = 0;
+        RelicRemovePacketsReceived = 0;
+        RelicSnapshotPacketsSent = 0;
+        RelicSnapshotPacketsReceived = 0;
         _worldSyncTimer = 0f;
         _appearanceSyncTimer = 0f;
         _joinAddress = string.Empty;
@@ -702,6 +732,7 @@ public partial class MultiplayerManager : Node
         SendDoorSnapshotToPeer(peerId);
         SendWallSnapshotToPeer(peerId);
         SendWallDecorationSnapshotToPeer(peerId);
+        SendRelicSnapshotToPeer(peerId);
         SendPaintSnapshotToPeer(peerId);
         SendEchoMonolithSnapshotToPeer(peerId);
 
@@ -3479,6 +3510,222 @@ public partial class MultiplayerManager : Node
             if (PlacedMoonBossTrophy.SpawnWall(MainScene, state.ItemId, voxelPos - normal, normal,
                     state.Variant, true) != null)
                 WallDecorSpawnPacketsReceived++;
+        }
+    }
+
+    // ── Host-authoritative floor Master Relic placement / reclaim / snapshot ──
+
+    private sealed class RelicNetState
+    {
+        public string ItemId { get; set; } = string.Empty;
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+    }
+
+    private sealed class RelicSnapshotPayload
+    {
+        public List<RelicNetState> Relics { get; set; } = new();
+    }
+
+    private PlacedMoonBossTrophy? FindRelic(Vector3I voxelPos)
+    {
+        if (MainScene?.GetTree() == null) return null;
+        foreach (Node node in MainScene.GetTree().GetNodesInGroup("placed_moon_boss_trophy"))
+            if (node is PlacedMoonBossTrophy relic && GodotObject.IsInstanceValid(relic) &&
+                !relic.IsQueuedForDeletion() && relic.GetParent() == MainScene &&
+                relic.IsRelic && relic.VoxelPos == voxelPos)
+                return relic;
+        return null;
+    }
+
+    private bool TrophyOccupies(Vector3I voxelPos)
+    {
+        if (MainScene?.GetTree() == null) return false;
+        foreach (Node node in MainScene.GetTree().GetNodesInGroup("placed_moon_boss_trophy"))
+            if (node is PlacedMoonBossTrophy trophy && GodotObject.IsInstanceValid(trophy) &&
+                !trophy.IsQueuedForDeletion() && trophy.GetParent() == MainScene &&
+                trophy.VoxelPos == voxelPos)
+                return true;
+        return false;
+    }
+
+    private List<PlacedMoonBossTrophy> EnumerateRelics()
+    {
+        var list = new List<PlacedMoonBossTrophy>();
+        if (MainScene?.GetTree() == null) return list;
+        foreach (Node node in MainScene.GetTree().GetNodesInGroup("placed_moon_boss_trophy"))
+            if (node is PlacedMoonBossTrophy relic && GodotObject.IsInstanceValid(relic) &&
+                !relic.IsQueuedForDeletion() && relic.GetParent() == MainScene && relic.IsRelic)
+                list.Add(relic);
+        return list;
+    }
+
+    private void BroadcastRelicState(PlacedMoonBossTrophy relic)
+    {
+        if (!IsHosting || relic == null || !GodotObject.IsInstanceValid(relic) || !relic.IsRelic ||
+            ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientRelicSyncState), relic.ItemId, relic.VoxelPos);
+        RelicStatePacketsSent++;
+    }
+
+    private bool CanHostPlaceRelic(string itemId, Vector3I voxelPos)
+    {
+        if (MainScene?.Terrain == null || !MoonBossTrophyCatalog.TryGet(itemId, out var info) || !info.IsRelic)
+            return false;
+        if (FindRelic(voxelPos) != null || TrophyOccupies(voxelPos)) return false;
+        using var tool = MainScene.Terrain.GetVoxelTool();
+        return tool != null && tool.GetVoxel(voxelPos) == 0 && tool.GetVoxel(voxelPos + Vector3I.Down) != 0;
+    }
+
+    public void NotifyRelicPlaced(PlacedMoonBossTrophy relic)
+    {
+        if (!SessionActive || relic == null || !GodotObject.IsInstanceValid(relic) || !relic.IsRelic) return;
+        if (IsHosting)
+        {
+            relic.IsNetworkProxy = false;
+            BroadcastRelicState(relic);
+            return;
+        }
+        if (!IsClient) return;
+        RpcId(1, nameof(ServerRequestRelicPlace), relic.ItemId, relic.VoxelPos);
+        RelicPlaceRequestsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestRelicPlace(string itemId, Vector3I voxelPos)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        RelicPlaceRequestsReceived++;
+        if (!CanHostPlaceRelic(itemId, voxelPos) ||
+            PlacedMoonBossTrophy.SpawnRelic(MainScene, itemId, voxelPos, false) == null)
+        {
+            RpcId(sender, nameof(ClientRelicPlaceRejected), itemId, voxelPos);
+            RelicPlaceRejectionsSent++;
+            return;
+        }
+        BroadcastRelicState(FindRelic(voxelPos)!);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientRelicSyncState(string itemId, Vector3I voxelPos)
+    {
+        if (IsHosting || MainScene == null) return;
+        if (!MoonBossTrophyCatalog.TryGet(itemId, out var info) || !info.IsRelic) return;
+        var relic = FindRelic(voxelPos);
+        if (relic != null && relic.ItemId != itemId)
+        {
+            relic.QueueFree();
+            relic = null;
+        }
+        if (relic == null)
+        {
+            var spawned = PlacedMoonBossTrophy.SpawnRelic(MainScene, itemId, voxelPos, true);
+            if (spawned != null) RelicSpawnPacketsReceived++;
+        }
+        else
+        {
+            relic.IsNetworkProxy = true;
+        }
+        RelicStatePacketsReceived++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientRelicPlaceRejected(string itemId, Vector3I voxelPos)
+    {
+        if (IsHosting || MainScene == null) return;
+        RelicPlaceRejectionsReceived++;
+        var relic = FindRelic(voxelPos);
+        if (relic == null || relic.IsNetworkProxy) return;
+        relic.QueueFree();
+        MainScene.Player?.GiveItem(itemId, 1);
+    }
+
+    public bool RequestRelicRemove(Vector3I voxelPos)
+    {
+        if (!IsClient) return false;
+        RpcId(1, nameof(ServerRequestRelicRemove), voxelPos);
+        RelicRemoveRequestsSent++;
+        return true;
+    }
+
+    public void NotifyHostRelicRemoved(Vector3I voxelPos)
+    {
+        if (!IsHosting || ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientRelicRemoved), voxelPos);
+        RelicRemovePacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestRelicRemove(Vector3I voxelPos)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        RelicRemoveRequestsReceived++;
+        var relic = FindRelic(voxelPos);
+        if (relic == null || !relic.TakeRelic(MainScene))
+        {
+            RpcId(sender, nameof(ClientRelicRemoveRejected), voxelPos);
+            RelicRemoveRejectionsSent++;
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientRelicRemoved(Vector3I voxelPos)
+    {
+        if (IsHosting || MainScene == null) return;
+        RelicRemovePacketsReceived++;
+        var relic = FindRelic(voxelPos);
+        if (relic != null) relic.QueueFree();
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientRelicRemoveRejected(Vector3I voxelPos)
+    {
+        if (IsHosting) return;
+        RelicRemoveRejectionsReceived++;
+    }
+
+    private void SendRelicSnapshotToPeer(long peerId)
+    {
+        if (!IsHosting || MainScene == null) return;
+        var payload = new RelicSnapshotPayload();
+        foreach (var relic in EnumerateRelics())
+        {
+            if (relic.IsNetworkProxy) continue;
+            payload.Relics.Add(new RelicNetState
+            {
+                ItemId = relic.ItemId,
+                X = relic.VoxelPos.X,
+                Y = relic.VoxelPos.Y,
+                Z = relic.VoxelPos.Z,
+            });
+        }
+        RpcId(peerId, nameof(ClientRelicSnapshot), JsonSerializer.Serialize(payload));
+        RelicSnapshotPacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientRelicSnapshot(string payload)
+    {
+        if (IsHosting || MainScene == null) return;
+        RelicSnapshotPayload? snapshot;
+        try { snapshot = JsonSerializer.Deserialize<RelicSnapshotPayload>(payload); }
+        catch (JsonException) { return; }
+        if (snapshot == null) return;
+        RelicSnapshotPacketsReceived++;
+        foreach (var old in EnumerateRelics())
+            old.QueueFree();
+        foreach (var state in snapshot.Relics)
+        {
+            if (state == null || !MoonBossTrophyCatalog.TryGet(state.ItemId, out var info) || !info.IsRelic)
+                continue;
+            if (PlacedMoonBossTrophy.SpawnRelic(MainScene, state.ItemId,
+                    new Vector3I(state.X, state.Y, state.Z), true) != null)
+                RelicSpawnPacketsReceived++;
         }
     }
 

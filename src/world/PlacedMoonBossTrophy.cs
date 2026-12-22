@@ -460,6 +460,38 @@ public partial class PlacedMoonBossTrophy : Node3D
         return trophy;
     }
 
+    /// <summary>Host placement / client mirror factory for floor-mounted Master Relics (tile 617).</summary>
+    internal static PlacedMoonBossTrophy? SpawnRelic(Main main, string itemId, Vector3I voxelPos, bool isNetworkProxy)
+    {
+        if (main?.Terrain == null || !MoonBossTrophyCatalog.TryGet(itemId, out var info) || !info.IsRelic)
+            return null;
+        var relic = new PlacedMoonBossTrophy
+        {
+            ItemId = itemId,
+            VoxelPos = voxelPos,
+            WallNormal = Vector3I.Zero,
+            IsNetworkProxy = isNetworkProxy,
+            Position = main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f)),
+        };
+        main.AddChild(relic);
+        return relic;
+    }
+
+    /// <summary>Host/local reclaim of a floor relic; clients submit a host-authoritative request.</summary>
+    internal bool TakeRelic(Main main)
+    {
+        if (!IsRelic || IsQueuedForDeletion()) return false;
+        var net = main.Network;
+        if (net is { SessionActive: true, IsClient: true })
+            return net.RequestRelicRemove(VoxelPos);
+        if (main.SpawnManager.SpawnDroppedItem(ItemId, 1, GlobalPosition + Vector3.Up * (Constants.BlockSize * 0.5f)) == null)
+            return false;
+        if (net is { SessionActive: true, IsHosting: true })
+            net.NotifyHostRelicRemoved(VoxelPos);
+        QueueFree();
+        return true;
+    }
+
     private void BuildWallVisual()
     {
         SetProcess(false);

@@ -1401,6 +1401,26 @@ public partial class Player : CharacterBody3D, IDamageable
         return closest;
     }
 
+    private PlacedMoonBossTrophy? TargetRelic(Vector3 from, Vector3 end)
+    {
+        if (_main?.GetTree() == null) return null;
+        PlacedMoonBossTrophy? closest = null;
+        float best = float.PositiveInfinity;
+        foreach (Node node in GetTree().GetNodesInGroup("placed_moon_boss_trophy"))
+        {
+            if (node is not PlacedMoonBossTrophy relic || !relic.IsRelic || relic.IsQueuedForDeletion() ||
+                relic.GetParent() != _main) continue;
+            var bounds = new Aabb(relic.GlobalPosition + Vector3.Up * 0.15f - Vector3.One * 0.45f,
+                new Vector3(0.9f, 1.25f, 0.9f));
+            if (!bounds.IntersectsSegment(from, end)) continue;
+            float distance = from.DistanceSquaredTo(bounds.GetCenter());
+            if (distance >= best) continue;
+            best = distance;
+            closest = relic;
+        }
+        return closest;
+    }
+
     private PlacedHouseItem? TargetDoor(Vector3 from, Vector3 end)
     {
         PlacedHouseItem? closest = null;
@@ -1459,6 +1479,8 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         var box = TargetCrate(distance);
         var storage = TargetStorage(from, end);
+        if (TargetRelic(from, end) is { } relic && relic.TakeRelic(_main!))
+            return true;
         var floor = PlacedHouseItem.TargetFloorModel(_main, from, end, best);
         if (floor != null) best = from.DistanceSquaredTo(floor.ModelBounds.GetCenter());
         if (TargetDoor(from, end) is { } door)
@@ -1556,6 +1578,9 @@ public partial class Player : CharacterBody3D, IDamageable
             return coral.Harvest(_main);
         if (PlacedHouseItem.DoorAt(_main, voxelPos) is { } door)
             return MiningSystem.GetPickaxePower(toolId) > 0 && door.TakeDoor(_main);
+        if ((MiningSystem.GetPickaxePower(toolId) > 0 || MiningSystem.GetHammerPower(toolId) > 0) &&
+            TryRemoveRelicAt(voxelPos))
+            return true;
         if (PlacedHouseItem.FloorAt(_main, voxelPos) is { } floor)
             return MiningSystem.GetPickaxePower(toolId) > 0 && floor.TakeFloorModel(_main);
         if (PlacedChest.At(_main, voxelPos) is { } chest)
@@ -2055,6 +2080,19 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool IsWallDecoration(string id) =>
         MoonBossTrophyCatalog.TryGet(id, out var info) && !info.IsRelic;
 
+    /// <summary>Reclaim a floor-mounted Master Relic at the exact voxel position.</summary>
+    public bool TryRemoveRelicAt(Vector3I voxelPos)
+    {
+        if (_main == null) return false;
+        foreach (Node node in GetTree().GetNodesInGroup("placed_moon_boss_trophy"))
+        {
+            if (node is PlacedMoonBossTrophy relic && relic.IsRelic && !relic.IsQueuedForDeletion() &&
+                relic.GetParent() == _main && relic.VoxelPos == voxelPos)
+                return relic.TakeRelic(_main);
+        }
+        return false;
+    }
+
     public bool PlaceSelectedTrophyOnWall(Vector3I solid, Vector3I normal) =>
         PlaceSelectedDecorationOnWall(solid, normal);
 
@@ -2203,7 +2241,7 @@ public partial class Player : CharacterBody3D, IDamageable
         }
 
         // Floor-mounted Master relics (tile 617 / Extra_198 frames 0-27).
-        if (MoonBossTrophyCatalog.TryGet(selected.ItemId, out _))
+        if (MoonBossTrophyCatalog.TryGet(selected.ItemId, out var relicInfo) && relicInfo.IsRelic)
         {
             using var trophyTool = _main.Terrain.GetVoxelTool();
             if (trophyTool == null || trophyTool.GetVoxel(voxelPos) != 0) return false;
@@ -2214,14 +2252,9 @@ public partial class Player : CharacterBody3D, IDamageable
                     existing.VoxelPos == voxelPos)
                     return false;
             }
-            Vector3 trophyWorld = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f));
-            var trophy = new PlacedMoonBossTrophy
-            {
-                ItemId = selected.ItemId,
-                VoxelPos = voxelPos,
-                Position = trophyWorld,
-            };
-            _main.AddChild(trophy);
+            var trophy = PlacedMoonBossTrophy.SpawnRelic(_main, selected.ItemId, voxelPos, false);
+            if (trophy == null) return false;
+            _main.Network?.NotifyRelicPlaced(trophy);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
             SoundManager.Play("Menu_Tick", -4f, 0.04f);
             return true;

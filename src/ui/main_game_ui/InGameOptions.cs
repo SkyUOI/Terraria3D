@@ -145,6 +145,14 @@ public partial class MainGameUi
                 SliderRow("Green", Tr("Main.Terraria3D.Settings.Green"), GameSettings.CursorColor.G, 0, 1, v => AdjustCursor(1, v));
                 SliderRow("Blue", Tr("Main.Terraria3D.Settings.Blue"), GameSettings.CursorColor.B, 0, 1, v => AdjustCursor(2, v));
                 ToggleRow("Crosshair", Tr("Main.Terraria3D.Settings.Crosshair"), () => GameSettings.ShowCrosshair, v => GameSettings.ShowCrosshair = v);
+                _row += 10;
+                Heading(Menu(161));
+                ActionRow("SmartCursorMode", () => Menu(GameSettings.SmartCursorModeIsToggle ? 121 : 122),
+                    () => GameSettings.SmartCursorModeIsToggle = !GameSettings.SmartCursorModeIsToggle);
+                ActionRow("SmartAxePriority", () => Menu(GameSettings.SmartAxeAfterPickaxe ? 214 : 213),
+                    () => GameSettings.SmartAxeAfterPickaxe = !GameSettings.SmartAxeAfterPickaxe);
+                ActionRow("SmartBlocks", () => Menu(GameSettings.SmartBlocksEnabled ? 215 : 216),
+                    () => GameSettings.SmartBlocksEnabled = !GameSettings.SmartBlocksEnabled);
                 break;
             case 4:
                 Heading(Menu(219));
@@ -164,6 +172,7 @@ public partial class MainGameUi
                 Heading(Tr("Main.Terraria3D.Settings.Controls.SwitchView"));
                 Heading(Tr("Main.Terraria3D.Settings.Controls.Map"));
                 Heading(Tr("Main.Terraria3D.Settings.Controls.RightClick"));
+                Heading("Ctrl   " + Menu(161));
                 break;
             case 5:
             {

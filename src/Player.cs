@@ -752,6 +752,13 @@ public partial class Player : CharacterBody3D, IDamageable
 
             if (!hitEntity && type.Category == ItemCategory.Tool)
             {
+                if (SmartCursorShowing && SmartCursorTarget.Kind == SmartCursorTargetKind.HammerWall &&
+                    _main?.Walls != null &&
+                    _main.Walls.RemoveWall(SmartCursorTarget.VoxelPos, SmartCursorTarget.WallNormal))
+                {
+                    SoundManager.Play("Dig_1", -5f);
+                    return;
+                }
                 if (selected.ItemId is "WoodenHammer" or "Pwnhammer")
                 {
                     if (TryHammerTargetedAltar(selected.ItemId))
@@ -1166,6 +1173,36 @@ public partial class Player : CharacterBody3D, IDamageable
     private bool TryMineOrChop(bool isAxe)
     {
         string? toolId = Inventory.SelectedItem?.ItemId;
+        if (SmartCursorShowing)
+        {
+            var smart = SmartCursorTarget;
+            if (smart.Kind == SmartCursorTargetKind.HammerWall && _main?.Walls != null)
+            {
+                if (_main.Walls.RemoveWall(smart.VoxelPos, smart.WallNormal))
+                {
+                    SoundManager.Play("Dig_1", -5f);
+                    return true;
+                }
+            }
+            else if (smart.Kind == SmartCursorTargetKind.HammerBlock)
+            {
+                return HammerVoxelAt(smart.VoxelPos);
+            }
+            else if (smart.Kind == SmartCursorTargetKind.ChopTree)
+            {
+                if (!string.IsNullOrEmpty(toolId) && _main?.MiningSystem != null)
+                    return HitVoxelWithTool(smart.VoxelPos, toolId);
+                return MineVoxelAt(smart.VoxelPos, isAxe: true);
+            }
+            else if (smart.Kind == SmartCursorTargetKind.MineBlock)
+            {
+                if (toolId == "LaserDrill" && _main?.Terrain != null)
+                    SpawnLaserDrillBeam(_main.Terrain.ToGlobal((Vector3)smart.VoxelPos + Vector3.One * 0.5f));
+                if (!string.IsNullOrEmpty(toolId) && _main?.MiningSystem != null)
+                    return HitVoxelWithTool(smart.VoxelPos, toolId);
+                return MineVoxelAt(smart.VoxelPos, isAxe: false);
+            }
+        }
         if (!isAxe && !string.IsNullOrEmpty(toolId) && MiningSystem.GetHammerPower(toolId) > 0 &&
             TryHammerTargetedAltar(toolId))
             return true;
@@ -1787,6 +1824,28 @@ public partial class Player : CharacterBody3D, IDamageable
 
     private bool TryPlaceBlock()
     {
+        if (SmartCursorShowing)
+        {
+            var smart = SmartCursorTarget;
+            if (smart.Kind == SmartCursorTargetKind.PlaceWall &&
+                Inventory.SelectedItem?.ItemId is { } wallItemId && _main?.Walls != null)
+            {
+                if (_main.Walls.PlaceWall(smart.VoxelPos, smart.WallNormal, wallItemId))
+                {
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                    SoundManager.Play("Dig_0", -5f);
+                    return true;
+                }
+                return false;
+            }
+            if (smart.Kind is SmartCursorTargetKind.PlacePlatform or SmartCursorTargetKind.PlaceTorch
+                or SmartCursorTargetKind.PlaceBlock or SmartCursorTargetKind.PlaceWire)
+            {
+                if (!_smartCursor.TileTargetDesired(smart.VoxelPos))
+                    return false;
+                return PlaceSelectedBlockAt(smart.VoxelPos);
+            }
+        }
         float reachBlocks = 36f + PlacementRangeBonusBlocks;
         using var hit = RaycastTerrain(reachBlocks);
         if (Inventory.SelectedItem?.ItemId is { } crateId && PlacedHouseItem.IsFishingCrate(crateId) &&
@@ -4856,6 +4915,14 @@ public partial class Player : CharacterBody3D, IDamageable
         UpdateBuffVisuals(dt);
         UpdateInferno(dt);
         UpdateThirdPersonWalkAnim(dt);
+        UpdateSmartCursor();
+        if (Enable && !IsDead && SmartCursorWanted && _useCooldown <= 0f &&
+            DisplayServer.GetName() != "headless" &&
+            (_mainGameUi == null || !_mainGameUi.BlocksWorldInput) &&
+            Input.IsMouseButtonPressed(MouseButton.Left))
+        {
+            PerformAttack();
+        }
     }
 
     /// <summary>Vanilla PurgeDD2EnergyCrystals: leftover Etherian Mana vanishes when no invasion is active.</summary>
@@ -5170,6 +5237,13 @@ public partial class Player : CharacterBody3D, IDamageable
             {
                 Inventory.SelectedIndex = (Inventory.SelectedIndex + 1) % Inventory.HotbarSize;
             }
+        }
+        // Smart Cursor key (Left/Right Ctrl): handle both press and release for Toggle and Hold modes.
+        else if (@event is InputEventKey ctrlKey && ctrlKey.Keycode == Key.Ctrl)
+        {
+            if (_mainGameUi != null && _mainGameUi.BlocksWorldInput) return;
+            bool isUsingItem = DisplayServer.GetName() != "headless" && Input.IsMouseButtonPressed(MouseButton.Left);
+            HandleSmartCursorKey(ctrlKey.Pressed, ctrlKey.Echo, isUsingItem);
         }
         // Number keys 1-9,0 → select hotbar slot
         else if (@event is InputEventKey keyEvent && keyEvent.Pressed)

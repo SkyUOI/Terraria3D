@@ -31,6 +31,12 @@ public static class GameSettings
     public static bool VSync { get; set; } = true;
     public static bool AutoSave { get; set; } = true;
 
+    // ── Smart Cursor (vanilla Main.cSmartCursorModeIsToggleAndNotHold & Player.SmartCursorSettings) ──
+    public static bool SmartCursorModeIsToggle { get; set; } = true;
+    public static bool SmartAxeAfterPickaxe { get; set; } = false;
+    public static bool SmartBlocksEnabled { get; set; } = false;
+    public static bool SmartCursorHoldCanReleaseMidUse { get; set; } = false;
+
     // ── General ────────────────────────────────────────────
     public static string Language { get; set; } = "en-US";
 
@@ -108,6 +114,10 @@ public static class GameSettings
         ShowDamage = (bool)config.GetValue("interface", "damage", true);
         VSync = (bool)config.GetValue("video", "vsync", true);
         AutoSave = (bool)config.GetValue("general", "auto_save", true);
+        SmartCursorModeIsToggle = (bool)config.GetValue("controls", "smart_cursor_toggle", true);
+        SmartAxeAfterPickaxe = (bool)config.GetValue("controls", "smart_axe_after_pickaxe", false);
+        SmartBlocksEnabled = (bool)config.GetValue("controls", "smart_blocks_enabled", false);
+        SmartCursorHoldCanReleaseMidUse = (bool)config.GetValue("controls", "smart_cursor_hold_release_mid_use", false);
 
         Language = (string)config.GetValue("general", "language", "");
         if (string.IsNullOrEmpty(Language))
@@ -133,6 +143,10 @@ public static class GameSettings
         config.SetValue("interface", "crosshair", ShowCrosshair);
         config.SetValue("interface", "damage", ShowDamage);
         config.SetValue("controls", "sensitivity", Sensitivity);
+        config.SetValue("controls", "smart_cursor_toggle", SmartCursorModeIsToggle);
+        config.SetValue("controls", "smart_axe_after_pickaxe", SmartAxeAfterPickaxe);
+        config.SetValue("controls", "smart_blocks_enabled", SmartBlocksEnabled);
+        config.SetValue("controls", "smart_cursor_hold_release_mid_use", SmartCursorHoldCanReleaseMidUse);
         config.SetValue("video", "zoom", CameraZoom);
         config.SetValue("video", "vsync", VSync);
         config.SetValue("general", "auto_save", AutoSave);

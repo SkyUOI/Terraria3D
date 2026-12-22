@@ -28,8 +28,8 @@ public partial class MainGameUi
         _pylonPanel.Visible = false;
         _pylonPanel.ZIndex = 11;
         _pylonPanel.MouseFilter = MouseFilterEnum.Stop;
-        _pylonPanel.Size = new Vector2(440, 356);
-        Panel(_pylonPanel, "PylonBack", new Rect2(0, 0, 440, 356), new Color("253463f4"));
+        _pylonPanel.Size = new Vector2(440, 520);
+        Panel(_pylonPanel, "PylonBack", new Rect2(0, 0, 440, 520), new Color("253463f4"));
         Caption(_pylonPanel, "PylonTitle", Tr("Main.Terraria3D.Pylon.Title"), 22, 12, 22);
         var closeTop = TextAction(_pylonPanel, "PylonCloseTop", Ui(52), ClosePylonPanel, 16, new Color("ffe77f"));
         closeTop.Position = new Vector2(352, 8);
@@ -41,18 +41,18 @@ public partial class MainGameUi
         {
             Name = "PylonEntries",
             Position = new Vector2(22, 76),
-            Size = new Vector2(396, 196),
+            Size = new Vector2(396, 354),
             MouseFilter = MouseFilterEnum.Ignore,
         };
         _pylonEntries.AddThemeConstantOverride("separation", 5);
         _pylonPanel.AddChild(_pylonEntries);
 
-        _pylonStatus = Caption(_pylonPanel, "PylonStatus", "", 22, 276, 15, 2, new Color("ffb3b3"));
+        _pylonStatus = Caption(_pylonPanel, "PylonStatus", "", 22, 436, 15, 2, new Color("ffb3b3"));
         _pylonStatus.Size = new Vector2(396, 36);
         _pylonStatus.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 
         var close = TerrariaUiKit.CreateBigPanelButton("PylonClose", Tr("Main.Terraria3D.Pylon.Close"), 17);
-        close.Position = new Vector2(280, 310);
+        close.Position = new Vector2(280, 474);
         close.Size = new Vector2(138, 36);
         close.Pressed += ClosePylonPanel;
         _pylonPanel.AddChild(close);

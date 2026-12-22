@@ -261,26 +261,26 @@ func test_start_gathering_crafting_housing_and_guide_movein() -> void:
 	assert_int(player.CountInventoryItem("WoodenDoor")).is_equal(1)
 	assert_int(player.CountInventoryItem("Torch")).is_equal(3)
 
-	# 4. Build an enclosed 3x3 room with a door opening around the player.
+	# 4. Build an enclosed 5x3x4 (60-tile vanilla minimum) room with a door around the player.
 	var px := int(floor(player.global_position.x / 0.5))
 	var py := int(floor(player.global_position.y / 0.5))
 	var pz := int(floor(player.global_position.z / 0.5))
-	player.GiveItem("StoneBlock", 160)
+	player.GiveItem("StoneBlock", 200)
 	assert_bool(player.SelectItemById("StoneBlock")).is_true()
 	var floor_y := py - 3
 	var interior_bottom := py - 2
 	var ceiling_y := py + 2
-	var door_cell := Vector3i(px + 2, interior_bottom, pz)
+	var door_cell := Vector3i(px + 3, interior_bottom, pz)
 	var wall_failures := 0
-	for dx in range(-1, 2):
-		for dz in range(-1, 2):
+	for dx in range(-3, 4):
+		for dz in range(-2, 3):
 			var c := Vector3i(px + dx, floor_y, pz + dz)
 			if world.GetVoxelModel(c) == 0 and not player.PlaceSelectedBlockAt(c):
 				wall_failures += 1
 	for y in range(interior_bottom, ceiling_y + 1):
-		for dx in range(-2, 3):
+		for dx in range(-3, 4):
 			for dz in range(-2, 3):
-				var edge: bool = abs(dx) == 2 or abs(dz) == 2 or y == ceiling_y
+				var edge: bool = abs(dx) == 3 or abs(dz) == 2 or y == ceiling_y
 				if not edge:
 					continue
 				var c := Vector3i(px + dx, y, pz + dz)
@@ -292,6 +292,14 @@ func test_start_gathering_crafting_housing_and_guide_movein() -> void:
 					wall_failures += 1
 	assert_int(wall_failures).override_failure_message(
 		"Failed to place %d enclosed room blocks" % wall_failures).is_equal(0)
+	# Clear any natural terrain inside the 5x3x4 interior / doorway before furnishing.
+	var build_tool = world.Terrain.get_voxel_tool()
+	for y in range(interior_bottom, ceiling_y):
+		for dx in range(-2, 3):
+			for dz in range(-1, 2):
+				build_tool.set_voxel(Vector3i(px + dx, y, pz + dz), 0)
+	build_tool.set_voxel(door_cell, 0)
+	await get_tree().process_frame
 
 	# Open air / incomplete room cannot house an NPC.
 	assert_bool(world.CheckHousingNear(player.global_position, 8.0)).override_failure_message(
@@ -301,9 +309,9 @@ func test_start_gathering_crafting_housing_and_guide_movein() -> void:
 		assert_bool(player.SelectItemById(item_id)).override_failure_message(
 			"Could not select crafted " + item_id).is_true()
 	var placement := {
-		"Torch": Vector3i(px - 1, interior_bottom, pz - 1),
-		"WoodenTable": Vector3i(px - 1, interior_bottom, pz + 1),
-		"WoodenChair": Vector3i(px + 1, interior_bottom, pz + 1),
+		"Torch": Vector3i(px - 2, interior_bottom, pz - 1),
+		"WoodenTable": Vector3i(px - 2, interior_bottom, pz + 1),
+		"WoodenChair": Vector3i(px + 2, interior_bottom, pz + 1),
 		"WoodenDoor": door_cell,
 	}
 	for item_id in ["Torch", "WoodenTable", "WoodenChair", "WoodenDoor"]:
@@ -314,8 +322,8 @@ func test_start_gathering_crafting_housing_and_guide_movein() -> void:
 	# Background walls are required for vanilla-style NPC housing.
 	assert_bool(world.CheckHousingNear(player.global_position, 8.0)).override_failure_message(
 		"Room without background walls must not count as valid NPC housing").is_false()
-	assert_bool(world.Walls.PlaceWall(Vector3i(px - 2, interior_bottom + 1, pz), Vector3i.RIGHT, "WoodWall")).is_true()
-	assert_bool(world.Walls.PlaceWall(Vector3i(px + 2, interior_bottom + 1, pz), Vector3i.LEFT, "StoneWall")).is_true()
+	assert_bool(world.Walls.PlaceWall(Vector3i(px - 3, interior_bottom + 1, pz), Vector3i.RIGHT, "WoodWall")).is_true()
+	assert_bool(world.Walls.PlaceWall(Vector3i(px + 3, interior_bottom + 1, pz), Vector3i.LEFT, "StoneWall")).is_true()
 	assert_bool(world.Walls.PlaceWall(Vector3i(px, interior_bottom + 1, pz - 2), Vector3i.BACK, "WoodWall")).is_true()
 	assert_bool(world.Walls.PlaceWall(Vector3i(px, interior_bottom + 1, pz + 2), Vector3i.FORWARD, "WoodWall")).is_true()
 	assert_bool(world.CheckHousingNear(player.global_position, 8.0)).override_failure_message(

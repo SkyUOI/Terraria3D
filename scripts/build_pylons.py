@@ -62,10 +62,9 @@ def export(name, cells, center, directional=False):
 # Tiles_597: strip the two pixels of padding from each 18px tile.
 tiles = atlas("Tiles_597")
 for style, name in enumerate(
-    ["Purity", "Jungle", "Hallow", "Underground", None, "Desert", "Snow"]
+    ["Purity", "Jungle", "Hallow", "Underground", "Ocean", "Desert", "Snow",
+     "Mushroom", "Victory", "Underworld", "Shimmer"]
 ):
-    if not name:
-        continue
     cells = {}
     for z in range(32):
         for x in range(24):

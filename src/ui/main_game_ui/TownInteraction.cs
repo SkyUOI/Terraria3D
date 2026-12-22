@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using Terraria3D.entities.npcs;
 using Terraria3D.items;
+using Terraria3D.world;
 using static Terraria3D.ui.main_game_ui.HudElements;
 
 namespace Terraria3D.ui.main_game_ui;
@@ -376,11 +377,26 @@ public partial class MainGameUi
     private void HousingAdvice()
     {
         if (_talkingTo == null) return;
-        if (!_talkingTo.HasMovedIn && Player?.MainScene != null && Player.MainScene.CheckHousingNear(Player.GlobalPosition))
-            _talkingTo.HasMovedIn = true;
-        var mood = $"Town.TownNPCMood_{_talkingTo.TypeId}.NoHome";
-        Say(_talkingTo.HasMovedIn ? Tr("Main.Terraria3D.Goblin.HousingGood") :
-            Tr(mood) + "\n" + Tr("Town.HousingText.HousingRequirements"));
+        if (Player?.MainScene is not { } main) return;
+        if (!_talkingTo.HasMovedIn)
+        {
+            // Preserve the existing talk-to-move-in shortcut, now through the shared 3D
+            // housing validation (occupancy, walls, volume, evil tiles, furniture).
+            var result = HousingSystem.TryMoveIn(main, _talkingTo, Player.GlobalPosition);
+            if (result.IsValid)
+            {
+                Say(Tr("Main.Terraria3D.Goblin.HousingGood"));
+                return;
+            }
+            string mood = $"Town.TownNPCMood_{_talkingTo.TypeId}.NoHome";
+            string moodLine = Tr(mood);
+            if (string.IsNullOrEmpty(moodLine) || moodLine == mood)
+                moodLine = TranslationServer.Translate("Town.TownNPCMood.NoHome").ToString();
+            string feedback = HousingSystem.Describe(result);
+            Say(moodLine + "\n" + feedback + "\n" + Tr("Town.HousingText.HousingRequirements"));
+            return;
+        }
+        Say(Tr("Main.Terraria3D.Goblin.HousingGood"));
     }
 
     private void Heal()
@@ -504,6 +520,12 @@ public partial class MainGameUi
     // An inventory overlay frees the pointer. Real slot controls consume clicks first.
     public override void _UnhandledInput(InputEvent ev)
     {
+        if (PlayerInventoryOpen && ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } housingClick &&
+            HandleHousingWorldClick(housingClick.Position, housingClick.ButtonIndex == MouseButton.Right))
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (PlayerInventoryOpen && ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } button
             && TryTalkAt(button.Position))
             GetViewport().SetInputAsHandled();

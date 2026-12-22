@@ -16,7 +16,7 @@ public sealed class WorldPersistence
 {
     private readonly Dictionary<Vector3I, int> _voxelEdits = new();
     private readonly Queue<(Vector3I Pos, int ModelId)> _pendingReapply = new();
-    private readonly Dictionary<string, (bool MovedIn, bool ShimmerVariant)> _pendingNpcStates = new();
+    private readonly Dictionary<string, (bool MovedIn, bool ShimmerVariant, Vector3 HomePosition, bool HasHome)> _pendingNpcStates = new();
     private readonly List<(Vector3I Cell, int Type, int Level)> _pendingFluidCells = new();
     public HashSet<string> DefeatedBosses { get; } = new();
     public HashSet<string> BrokenPlanteraBulbs { get; } = new();
@@ -405,7 +405,10 @@ public sealed class WorldPersistence
             if (state.NpcStates != null)
             {
                 foreach (var n in state.NpcStates)
-                    if (!string.IsNullOrEmpty(n.NpcId)) _pendingNpcStates[n.NpcId] = (n.HasMovedIn, n.ShimmerVariant);
+                    if (!string.IsNullOrEmpty(n.NpcId))
+                        _pendingNpcStates[n.NpcId] = (
+                            n.HasMovedIn, n.ShimmerVariant,
+                            new Vector3(n.HomeX, n.HomeY, n.HomeZ), n.HasHome);
             }
         }
         catch (Exception ex)
@@ -463,6 +466,7 @@ public sealed class WorldPersistence
                 if (_pendingNpcStates.TryGetValue(key, out var state))
                 {
                     npc.HasMovedIn = state.MovedIn;
+                    if (state.HasHome) npc.HomePosition = state.HomePosition;
                     npc.ShimmerVariant = state.ShimmerVariant;
                     npc.ApplyVisualForType();
                 }
@@ -701,7 +705,19 @@ public sealed class WorldPersistence
                 if (node is not entities.npcs.Npc npc || !GodotObject.IsInstanceValid(npc)) continue;
                 string key = string.IsNullOrEmpty(npc.NpcId) ? npc.TypeId : npc.NpcId;
                 if (!string.IsNullOrEmpty(key))
-                    dto.NpcStates.Add(new NpcStateDto { NpcId = key, HasMovedIn = npc.HasMovedIn, ShimmerVariant = npc.ShimmerVariant });
+                {
+                    Vector3 home = npc.HomePosition;
+                    dto.NpcStates.Add(new NpcStateDto
+                    {
+                        NpcId = key,
+                        HasMovedIn = npc.HasMovedIn,
+                        ShimmerVariant = npc.ShimmerVariant,
+                        HasHome = home != Vector3.Zero,
+                        HomeX = home.X,
+                        HomeY = home.Y,
+                        HomeZ = home.Z,
+                    });
+                }
             }
         }
 
@@ -871,6 +887,10 @@ public sealed class WorldPersistence
         public string NpcId { get; set; } = "";
         public bool HasMovedIn { get; set; }
         public bool ShimmerVariant { get; set; }
+        public bool HasHome { get; set; }
+        public float HomeX { get; set; }
+        public float HomeY { get; set; }
+        public float HomeZ { get; set; }
     }
 
     private sealed class VoxelEditDto

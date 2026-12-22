@@ -60,24 +60,24 @@ func run_checks():
 	var px := int(floor(player.global_position.x / 0.5))
 	var py := int(floor(player.global_position.y / 0.5))
 	var pz := int(floor(player.global_position.z / 0.5))
-	player.GiveItem("StoneBlock", 200)
+	player.GiveItem("StoneBlock", 240)
 	player.SelectItemById("StoneBlock")
 	var floor_y := py - 3
 	var interior_bottom := py - 2
 	var ceiling_y := py + 2
-	var door_cell := Vector3i(px + 2, interior_bottom, pz)
+	var door_cell := Vector3i(px + 3, interior_bottom, pz)
 	var wall_failures := 0
-	# Floor under the 3x3 interior (ground may already be solid)
-	for dx in range(-1, 2):
-		for dz in range(-1, 2):
+	# Floor under the 5x3 (60-tile) interior (ground may already be solid)
+	for dx in range(-3, 4):
+		for dz in range(-2, 3):
 			var c := Vector3i(px + dx, floor_y, pz + dz)
 			if current_scene.GetVoxelModel(c) == 0 and not player.PlaceSelectedBlockAt(c):
 				wall_failures += 1
 	# Four walls + roof
 	for y in range(interior_bottom, ceiling_y + 1):
-		for dx in range(-2, 3):
+		for dx in range(-3, 4):
 			for dz in range(-2, 3):
-				var edge: bool = abs(dx) == 2 or abs(dz) == 2 or y == ceiling_y
+				var edge: bool = abs(dx) == 3 or abs(dz) == 2 or y == ceiling_y
 				if not edge:
 					continue
 				var c := Vector3i(px + dx, y, pz + dz)
@@ -89,13 +89,20 @@ func run_checks():
 					wall_failures += 1
 	if wall_failures > 0:
 		return fail("Failed to build %d enclosed room blocks." % wall_failures)
+	var build_tool = current_scene.Terrain.get_voxel_tool()
+	for y in range(interior_bottom, ceiling_y):
+		for dx in range(-2, 3):
+			for dz in range(-1, 2):
+				build_tool.set_voxel(Vector3i(px + dx, y, pz + dz), 0)
+	build_tool.set_voxel(door_cell, 0)
+	await process_frame
 	for item_id in ["Torch", "WoodenTable", "WoodenChair", "WoodenDoor"]:
 		player.GiveItem(item_id, 1)
 		player.SelectItemById(item_id)
 	var placement := {
-		"Torch": Vector3i(px - 1, interior_bottom, pz - 1),
-		"WoodenTable": Vector3i(px - 1, interior_bottom, pz + 1),
-		"WoodenChair": Vector3i(px + 1, interior_bottom, pz + 1),
+		"Torch": Vector3i(px - 2, interior_bottom, pz - 1),
+		"WoodenTable": Vector3i(px - 2, interior_bottom, pz + 1),
+		"WoodenChair": Vector3i(px + 2, interior_bottom, pz + 1),
 		"WoodenDoor": door_cell,
 	}
 	for item_id in ["Torch", "WoodenTable", "WoodenChair", "WoodenDoor"]:
@@ -109,9 +116,9 @@ func run_checks():
 			return fail("Placed furniture %s fell back to a flat billboard sprite." % furn.FurnitureId)
 	if current_scene.CheckHousingNear(player.global_position, 8.0):
 		return fail("Room without background walls must not count as valid NPC housing yet.")
-	if not current_scene.Walls.PlaceWall(Vector3i(px - 2, interior_bottom + 1, pz), Vector3i.RIGHT, "WoodWall"):
+	if not current_scene.Walls.PlaceWall(Vector3i(px - 3, interior_bottom + 1, pz), Vector3i.RIGHT, "WoodWall"):
 		return fail("Failed to place WoodWall on left interior face.")
-	if not current_scene.Walls.PlaceWall(Vector3i(px + 2, interior_bottom + 1, pz), Vector3i.LEFT, "StoneWall"):
+	if not current_scene.Walls.PlaceWall(Vector3i(px + 3, interior_bottom + 1, pz), Vector3i.LEFT, "StoneWall"):
 		return fail("Failed to place StoneWall on right interior face.")
 	if not current_scene.Walls.PlaceWall(Vector3i(px, interior_bottom + 1, pz - 2), Vector3i.BACK, "WoodWall"):
 		return fail("Failed to place WoodWall on front interior face.")

@@ -2440,6 +2440,29 @@ public partial class Player : CharacterBody3D, IDamageable
         return CanTalkTo(hit) ? hit : null;
     }
 
+    /// <summary>
+    /// Convert a screen-space click to the first air voxel cell along the camera ray
+    /// (used by the Equipment menu Housing query/assign cursor).
+    /// </summary>
+    public bool TryGetHousingCellAtScreen(Vector2 point, out Vector3I cell, float maxBlocks = 80f)
+    {
+        cell = Vector3I.Zero;
+        if (!Enable || _main?.Terrain == null || _camera3D == null) return false;
+        Vector3 from = _camera3D.ProjectRayOrigin(point);
+        Vector3 direction = _camera3D.ProjectRayNormal(point);
+        using var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        using var hit = tool.Raycast(from, direction, maxBlocks * Constants.BlockSize);
+        if (hit != null)
+        {
+            cell = hit.PreviousPosition;
+            return true;
+        }
+        Vector3 fallback = from + direction * 12f;
+        cell = (Vector3I)_main.Terrain.ToLocal(fallback).Floor();
+        return true;
+    }
+
     private GodotObject? RayTarget(Vector3 from, Vector3 to)
     {
         var query = PhysicsRayQueryParameters3D.Create(from, to, uint.MaxValue, [GetRid()]);

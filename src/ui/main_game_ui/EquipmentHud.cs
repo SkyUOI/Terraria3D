@@ -2,6 +2,7 @@ using System;
 using Godot;
 using Terraria3D.entities.npcs;
 using Terraria3D.items;
+using Terraria3D.world;
 using static Terraria3D.ui.main_game_ui.HudElements;
 
 namespace Terraria3D.ui.main_game_ui;
@@ -113,48 +114,216 @@ public partial class MainGameUi
         _equipLayer.Position = new Vector2(extent.X - 186, top);
     }
 
+    private Npc? _housingSelectedNpc;
+    private bool _housingQueryActive;
+    public string HousingStatusText => _housingStatus != null && GodotObject.IsInstanceValid(_housingStatus) ? _housingStatus.Text : string.Empty;
+    public bool HousingQueryMode => _housingQueryActive;
+    public string HousingSelectedNpcId => _housingSelectedNpc != null && GodotObject.IsInstanceValid(_housingSelectedNpc) ? _housingSelectedNpc.TypeId : string.Empty;
+    internal HousingCheckResult? LastHousingResult { get; private set; }
+    public string LastHousingFailureId => LastHousingResult?.FailureId ?? string.Empty;
+    public string LastHousingMessage => LastHousingResult == null ? string.Empty : HousingSystem.Describe(LastHousingResult);
+
     private void TogglePage(Control page)
     {
         var next = page.Visible ? _armorPage : page;
         _armorPage.Visible = next == _armorPage;
         _miscPage.Visible = next == _miscPage;
         _townPage.Visible = next == _townPage;
-        if (!_townPage.Visible) return;
-        foreach (Node child in _townPage.GetChildren()) child.QueueFree();
-        int index = 0;
-        foreach (var node in GetTree().GetNodesInGroup("npc"))
+        if (!_townPage.Visible)
         {
-            if (node is not Npc npc || npc.IsDead || npc.TypeId == "BartenderUnconscious" || npc.IsBoundTownNpc) continue;
-            string name = npc.GivenName;
-            int id = npc.TypeId switch
-            {
-                "Guide" => 1,
-                "Merchant" => 2,
-                "Nurse" => 3,
-                "Demolitionist" => 4,
-                "Dryad" => 5,
-                "ArmsDealer" => 6,
-                "GoblinTinkerer" => 9,
-                "DyeTrader" => 14,
-                "Tavernkeep" => 24,
-                _ => 0,
-            };
-            var entry = ImageAction(_townPage, $"Housing_{npc.TypeId}", LocalAssets.Image("Inventory_Back11"),
-                94 - index % 3 * 47, index / 3 * 47, () =>
-                {
-                    if (!GodotObject.IsInstanceValid(npc)) return;
-                    var pos = npc.GlobalPosition - Player.GlobalPosition;
-                    _housingStatus.Text = $"{name}   X {pos.X:+0.0;-0.0;0}   Z {pos.Z:+0.0;-0.0;0}";
-                });
-            entry.Size = SlotSize;
-            var icon = Picture(entry, "Head", LocalAssets.Image($"NPC_Head_{id}"));
-            icon.Position = ((entry.Size - icon.Size) * 0.5f).Round();
-            Hint(entry, () => name);
-            index++;
+            ResetHousingMode();
+            return;
         }
-        _housingStatus = Caption(_townPage, "HousingStatus", Ui(7), -150, MathF.Ceiling(index / 3f) * 47, 16);
-        _housingStatus.Size = new Vector2(286, 26);
+        BuildTownPage();
+    }
+
+    /// <summary>Open the vanilla Equipment menu Housing page (NPC head list + housing query).</summary>
+    public void ShowHousingPage()
+    {
+        if (!PlayerInventoryOpen) SetPlayerInventoryOpen(true);
+        _armorPage.Visible = false;
+        _miscPage.Visible = false;
+        _townPage.Visible = true;
+        BuildTownPage();
+        SyncMouseMode();
+    }
+
+    private void BuildTownPage()
+    {
+        ResetHousingMode();
+        foreach (Node child in _townPage.GetChildren())
+        {
+            _townPage.RemoveChild(child);
+            child.QueueFree();
+        }
+        _housingStatus = null!;
+        int index = 0;
+        // Vanilla housing UI always starts with the Housing Query head (NPCHeadID.HousingQuery = 0).
+        AddHousingEntry(index++, "HousingQueryBtn", 0, () => BeginHousingQuery(),
+            Tr("Main.Terraria3D.Housing.Query"), Tr("Main.Terraria3D.Housing.QueryHint"), null);
+        foreach (Node node in GetTree().GetNodesInGroup("npc"))
+        {
+            if (node is not Npc npc || !GodotObject.IsInstanceValid(npc) || npc.IsDead ||
+                npc.IsBoundTownNpc || npc.TypeId is "BartenderUnconscious" or "OldMan" or
+                "TravellingMerchant" or "SkeletonMerchant")
+                continue;
+            int head = HousingSystem.HeadIndexForType(npc.TypeId);
+            if (head <= 0) continue;
+            var captured = npc;
+            string label = npc.GivenName + (npc.HasMovedIn ? "  [" + Tr("Main.Terraria3D.Housing.Housed") + "]" : "");
+            var entry = AddHousingEntry(index++, $"Housing_{npc.TypeId}", head,
+                () => BeginHousingAssignment(captured),
+                label, label, captured);
+            entry.GuiInput += ev =>
+            {
+                if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } &&
+                    GodotObject.IsInstanceValid(captured))
+                {
+                    EvictHousingNpc(captured.TypeId);
+                    entry.AcceptEvent();
+                }
+            };
+        }
+        int rows = Mathf.CeilToInt(index / 4f);
+        _housingStatus = Caption(_townPage, "HousingStatus",
+            Tr("Main.Terraria3D.Housing.SelectPrompt"), -345, Math.Max(1, rows) * 44 + 2, 15);
+        _housingStatus.Size = new Vector2(290, 40);
+        _housingStatus.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _housingStatus.HorizontalAlignment = HorizontalAlignment.Right;
+    }
+
+    private TextureButton AddHousingEntry(int index, string name, int headIndex, Action onClick,
+        string hintText, string tooltip, Npc? npc)
+    {
+        float x = 94 - index % 4 * 45;
+        float y = index / 4 * 44;
+        var entry = ImageAction(_townPage, name, LocalAssets.Image("Inventory_Back11"), x, y, onClick);
+        entry.Size = SlotSize;
+        var head = LocalAssets.Image($"NPC_Head_{headIndex}");
+        if (head != null)
+        {
+            var icon = Picture(entry, "Head", head);
+            float maxDim = Math.Max(head.GetWidth(), head.GetHeight());
+            float scale = maxDim > 36f ? 36f / maxDim : 1f;
+            icon.Size = new Vector2(head.GetWidth(), head.GetHeight()) * scale;
+            icon.Position = ((entry.Size - icon.Size) * 0.5f).Round();
+        }
+        if (npc != null && npc.HasMovedIn) entry.Modulate = new Color(0.86f, 1f, 0.86f);
+        Hint(entry, () => tooltip);
+        return entry;
+    }
+
+    public void BeginHousingQuery()
+    {
+        _housingSelectedNpc = null;
+        _housingQueryActive = true;
+        SetHousingStatus(Tr("Main.Terraria3D.Housing.QueryPrompt"));
+    }
+
+    public bool BeginHousingAssignment(string npcTypeId)
+    {
+        var npc = FindHousingNpc(npcTypeId);
+        if (npc == null) return false;
+        _housingSelectedNpc = npc;
+        _housingQueryActive = false;
+        SetHousingStatus(string.Format(Tr("Main.Terraria3D.Housing.AssignPrompt"), npc.GivenName));
+        return true;
+    }
+
+    private void BeginHousingAssignment(Npc npc) => BeginHousingAssignment(npc.TypeId);
+
+    public void ClearHousingSelection()
+    {
+        ResetHousingMode();
+        if (_housingStatus != null && GodotObject.IsInstanceValid(_housingStatus))
+            _housingStatus.Text = Tr("Main.Terraria3D.Housing.SelectPrompt");
+    }
+
+    private void ResetHousingMode()
+    {
+        _housingSelectedNpc = null;
+        _housingQueryActive = false;
+    }
+
+    private void SetHousingStatus(string text)
+    {
+        if (_housingStatus != null && GodotObject.IsInstanceValid(_housingStatus))
+            _housingStatus.Text = text;
+    }
+
+    private Npc? FindHousingNpc(string typeId)
+    {
+        foreach (Node node in GetTree().GetNodesInGroup("npc"))
+            if (node is Npc npc && GodotObject.IsInstanceValid(npc) && !npc.IsDead &&
+                !npc.IsBoundTownNpc && npc.TypeId == typeId)
+                return npc;
+        return null;
+    }
+
+    public bool HousingQueryAtWorld(Vector3 worldPoint)
+    {
+        if (Player?.MainScene is not { } main) return false;
+        var result = HousingSystem.Check(main, worldPoint, 8f, null);
+        LastHousingResult = result;
+        string message = HousingSystem.Describe(result);
+        SetHousingStatus(message);
+        PushStatusMessage(message, result.IsValid ? new Color("9fe8a8") : new Color("ff8a8a"));
+        return result.IsValid;
+    }
+
+    public bool AssignHousingAt(string npcTypeId, Vector3 worldPoint)
+    {
+        if (Player?.MainScene is not { } main) return false;
+        var npc = FindHousingNpc(npcTypeId);
+        if (npc == null) return false;
+        var result = HousingSystem.TryMoveIn(main, npc, worldPoint, 8f);
+        LastHousingResult = result;
+        string message = result.IsValid
+            ? string.Format(Tr("Main.Terraria3D.Housing.MovedIn"), npc.GivenName)
+            : HousingSystem.Describe(result);
+        SetHousingStatus(message);
+        PushStatusMessage(message, result.IsValid ? new Color("9fe8a8") : new Color("ff8a8a"));
+        return result.IsValid;
+    }
+
+    public bool EvictHousingNpc(string npcTypeId)
+    {
+        if (Player?.MainScene is not { } main) return false;
+        var npc = FindHousingNpc(npcTypeId);
+        if (npc == null) return false;
+        HousingSystem.Evict(main, npc);
+        string message = string.Format(Tr("Main.Terraria3D.Housing.Evicted"), npc.GivenName);
+        SetHousingStatus(message);
+        PushStatusMessage(message, new Color("ffe77f"));
+        return true;
+    }
+
+    /// <summary>Convert a screen click inside the world to an air voxel cell for housing interaction.</summary>
+    public bool TryHousingCellAtScreen(Vector2 point, out Vector3I cell)
+    {
+        cell = Vector3I.Zero;
+        if (Player == null || !Player.TryGetHousingCellAtScreen(point, out cell)) return false;
+        return true;
+    }
+
+    /// <summary>Apply a left-click world interaction while the housing page is active.</summary>
+    public bool HandleHousingWorldClick(Vector2 screenPoint, bool rightClick = false)
+    {
+        if (!PlayerInventoryOpen || !_townPage.Visible) return false;
+        if (rightClick)
+        {
+            if (!_housingQueryActive && _housingSelectedNpc == null) return false;
+            ClearHousingSelection();
+            return true;
+        }
+        if (!_housingQueryActive && _housingSelectedNpc == null) return false;
+        if (Player?.MainScene?.Terrain is not { } terrain) return false;
+        if (!TryHousingCellAtScreen(screenPoint, out Vector3I cell)) return false;
+        Vector3 center = terrain.ToGlobal((Vector3)cell + new Vector3(0.5f, 0.5f, 0.5f));
+        if (_housingQueryActive) return HousingQueryAtWorld(center);
+        return _housingSelectedNpc != null &&
+            GodotObject.IsInstanceValid(_housingSelectedNpc) &&
+            AssignHousingAt(_housingSelectedNpc.TypeId, center);
     }
 
     private Label _housingStatus = null!;

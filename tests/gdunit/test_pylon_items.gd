@@ -19,10 +19,15 @@ const PYLONS := {
 const SUPPORTED := {
 	"Purity": "TeleportationPylonPurity",
 	"Jungle": "TeleportationPylonJungle",
-	"Desert": "TeleportationPylonDesert",
-	"Snow": "TeleportationPylonSnow",
 	"Hallow": "TeleportationPylonHallow",
 	"Underground": "TeleportationPylonUnderground",
+	"Ocean": "TeleportationPylonOcean",
+	"Desert": "TeleportationPylonDesert",
+	"Snow": "TeleportationPylonSnow",
+	"Mushroom": "TeleportationPylonMushroom",
+	"Victory": "TeleportationPylonVictory",
+	"Underworld": "TeleportationPylonUnderworld",
+	"Shimmer": "TeleportationPylonShimmer",
 }
 
 
@@ -71,7 +76,7 @@ func test_pylon_items_registry_icons_and_placed_pylon_models() -> void:
 		assert_int(int(player.CountInventoryItem(str(item_id)))).override_failure_message(
 			"Registered item missing from inventory: " + str(item_id)).is_equal(1)
 
-	# Six supported families instantiate PlacedPylon 3D models and localize DisplayName.
+	# All 11 families instantiate PlacedPylon 3D models and localize DisplayName.
 	var spawned := []
 	for family in SUPPORTED:
 		var pylon = load("res://src/PlacedPylon.cs").new()
@@ -88,7 +93,7 @@ func test_pylon_items_registry_icons_and_placed_pylon_models() -> void:
 		assert_object(pylon.get_node_or_null("PylonModel/PylonCrystalPivot")).override_failure_message(
 			"Missing 3D crystal pivot for " + str(family)).is_not_null()
 		spawned.append(pylon)
-	assert_int(get_tree().get_nodes_in_group("placed_pylon").size()).is_equal(6)
+	assert_int(get_tree().get_nodes_in_group("placed_pylon").size()).is_equal(11)
 	for pylon in spawned:
 		pylon.queue_free()
 	await get_tree().process_frame

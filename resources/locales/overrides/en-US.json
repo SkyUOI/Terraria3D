@@ -121,6 +121,16 @@
 				"Ready": "Ready to teleport",
 				"Teleported": "Teleported to {0}."
 			},
+			"Housing": {
+				"Query": "Housing Query",
+				"QueryHint": "Check whether a room is valid housing",
+				"SelectPrompt": "Select an NPC head or Housing Query, then click a room in the world.",
+				"QueryPrompt": "Click a room in the world to check its housing.",
+				"AssignPrompt": "Click a valid house in the world to assign {0}.",
+				"MovedIn": "{0} has moved into this house.",
+				"Evicted": "Evicted {0}.",
+				"Housed": "Housed"
+			},
 			"Goblin": {
 				"ReforgeIntro": "Want a new modifier on your weapons, tools or accessories? Reforging costs 50 copper.",
 				"HousingGood": "This housing is suitable! I have a home here.",

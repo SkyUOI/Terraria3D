@@ -121,6 +121,16 @@
 				"Ready": "可传送",
 				"Teleported": "已传送至 {0}。"
 			},
+			"Housing": {
+				"Query": "房屋查询",
+				"QueryHint": "检查一处空间是否为有效房屋",
+				"SelectPrompt": "选择 NPC 头像或房屋查询，然后点击世界中的房间。",
+				"QueryPrompt": "点击世界中的房间以检查房屋是否有效。",
+				"AssignPrompt": "点击世界中的有效房屋来为{0}安排入住。",
+				"MovedIn": "{0}已入住这座房屋。",
+				"Evicted": "已取消{0}的住房。",
+				"Housed": "已入住"
+			},
 			"Goblin": {
 				"ReforgeIntro": "想给你的武器、工具或饰品换一种词缀吗？每次重铸只需 50 铜币。",
 				"HousingGood": "这是一座合格的房屋，我在这里住得很好！",

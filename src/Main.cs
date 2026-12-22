@@ -1642,112 +1642,95 @@ public partial class Main : Node3D
     public string Tier4Ore => WorldPlan.Tier4Ore;
 
     /// <summary>
-    /// Evaluate Terraria-style housing near a 3D point using a voxel flood fill:
-    /// the space must be fully enclosed by solid blocks/doors, contain a light source,
-    /// a table/work bench, a chair, and have a door on its boundary.
+    /// Evaluate 3D NPC housing validity (see <see cref="HousingSystem"/>): enclosed 60..750
+    /// voxel interior with walls, door, light, table/chair, standing space, no evil corruption
+    /// and not occupied by another housed town NPC.
     /// </summary>
-    public bool CheckHousingNear(Vector3 center, float radius = 8.0f)
+    public bool CheckHousingNear(Vector3 center, float radius = 8.0f) =>
+        HousingSystem.Check(this, center, radius).IsValid;
+
+    internal HousingCheckResult CheckHousingDetailed(Vector3 center, float radius = 8.0f,
+        entities.npcs.Npc? ignoreNpc = null) => HousingSystem.Check(this, center, radius, ignoreNpc);
+
+    private entities.npcs.Npc? FindTownNpcByType(string? typeId)
     {
-        if (Terrain == null) return false;
-        var tool = Terrain.GetVoxelTool();
-        if (tool == null) return false;
-        try
-        {
-            Vector3I ToCell(Vector3 world) => (Vector3I)Terrain.ToLocal(world).Floor();
-
-            var doorCells = new HashSet<Vector3I>();
-            foreach (var node in GetTree().GetNodesInGroup("placed_furniture"))
-            {
-                if (node is PlacedHouseItem f && GodotObject.IsInstanceValid(f) &&
-                    PlacedHouseItem.IsDoorFurniture(f.FurnitureId))
-                {
-                    if (f.IsQueuedForDeletion() || f.GetParent() != this) continue;
-                    if (PlacedHouseItem.IsPanel(f.FurnitureId))
-                    {
-                        // Housing counts the doorway as enclosed in either pose.
-                        for (int y = 0; y < 3; y++)
-                            for (int x = 0; x < 2; x++)
-                                doorCells.Add(f.VoxelPos + new Vector3I(x, y, 0));
-                    }
-                    else doorCells.Add(ToCell(f.GlobalPosition));
-                }
-            }
-
-            Vector3I centerCell = ToCell(center);
-            Vector3I? seed = null;
-            Vector3I[] seedOffsets = [Vector3I.Zero, Vector3I.Up, Vector3I.Down, Vector3I.Left, Vector3I.Right, Vector3I.Forward, Vector3I.Back];
-            foreach (var off in seedOffsets)
-            {
-                Vector3I candidate = centerCell + off;
-                if (tool.GetVoxel(candidate) == 0 && !doorCells.Contains(candidate))
-                {
-                    seed = candidate;
-                    break;
-                }
-            }
-            if (seed == null) return false;
-
-            int maxHalfXZ = Math.Clamp(Mathf.RoundToInt(radius / Constants.BlockSize), 6, 16);
-            const int maxHalfY = 8;
-            const int maxInteriorCells = 700;
-            var start = seed.Value;
-            var visited = new HashSet<Vector3I> { start };
-            var queue = new Queue<Vector3I>();
-            queue.Enqueue(start);
-            Vector3I[] dirs = [Vector3I.Left, Vector3I.Right, Vector3I.Up, Vector3I.Down, Vector3I.Forward, Vector3I.Back];
-
-            while (queue.Count > 0)
-            {
-                var cur = queue.Dequeue();
-                if (visited.Count > maxInteriorCells) return false;
-                foreach (var dir in dirs)
-                {
-                    var next = cur + dir;
-                    bool solid = tool.GetVoxel(next) != 0;
-                    if (solid || doorCells.Contains(next)) continue;
-                    if (Math.Abs(next.X - start.X) > maxHalfXZ ||
-                        Math.Abs(next.Z - start.Z) > maxHalfXZ ||
-                        Math.Abs(next.Y - start.Y) > maxHalfY)
-                        return false; // open to the outside / too large to be a valid room
-                    if (!visited.Add(next)) continue;
-                    queue.Enqueue(next);
-                }
-            }
-            if (visited.Count < 12) return false;
-
-            bool hasLight = false, hasSurface = false, hasChair = false, hasDoor = false;
-            foreach (var node in GetTree().GetNodesInGroup("placed_torch"))
-            {
-                if (node is Node3D n && GodotObject.IsInstanceValid(n) && visited.Contains(ToCell(n.GlobalPosition)))
-                    hasLight = true;
-            }
-            foreach (var node in GetTree().GetNodesInGroup("placed_station"))
-            {
-                if (node is PlacedStation st && GodotObject.IsInstanceValid(st) && st.StationId == "WorkBench" &&
-                    visited.Contains(ToCell(st.GlobalPosition)))
-                    hasSurface = true;
-            }
-            foreach (var node in GetTree().GetNodesInGroup("placed_furniture"))
-            {
-                if (node is not PlacedHouseItem f || !GodotObject.IsInstanceValid(f)) continue;
-                Vector3I cell = ToCell(f.GlobalPosition);
-                if (PlacedHouseItem.IsTableSurfaceFurniture(f.FurnitureId) && visited.Contains(cell)) hasSurface = true;
-                if (PlacedHouseItem.IsChairFurniture(f.FurnitureId) && visited.Contains(cell)) hasChair = true;
-                if (PlacedHouseItem.IsLightSourceFurniture(f.FurnitureId) && visited.Contains(cell)) hasLight = true;
-                if (PlacedHouseItem.IsDoorFurniture(f.FurnitureId))
-                {
-                    foreach (var dir in dirs)
-                        if (visited.Contains(cell + dir)) { hasDoor = true; break; }
-                }
-            }
-            bool hasWall = Walls != null && Walls.HasWallFacing(visited);
-            return hasLight && hasSurface && hasChair && hasDoor && hasWall;
-        }
-        finally
-        {
-            tool.Dispose();
-        }
+        if (string.IsNullOrEmpty(typeId)) return null;
+        var tree = GetTree();
+        if (tree == null) return null;
+        foreach (Node node in tree.GetNodesInGroup("npc"))
+            if (node is entities.npcs.Npc npc && GodotObject.IsInstanceValid(npc) &&
+                !npc.IsDead && !npc.IsBoundTownNpc && npc.TypeId == typeId)
+                return npc;
+        return null;
     }
+
+    private static Godot.Collections.Dictionary HousingInfoToDictionary(HousingCheckResult result) => new()
+    {
+        ["valid"] = result.IsValid,
+        ["failure"] = result.FailureId,
+        ["failure_key"] = result.FailureKey,
+        ["message"] = HousingSystem.Describe(result),
+        ["cells"] = result.InteriorCells,
+        ["occupant"] = result.OccupantTypeId,
+    };
+
+    /// <summary>GDScript-friendly housing query result dictionary.</summary>
+    public Godot.Collections.Dictionary GetHousingInfo(Vector3 center, float radius = 8.0f, string ignoreNpcTypeId = "") =>
+        HousingInfoToDictionary(HousingSystem.Check(this, center, radius, FindTownNpcByType(ignoreNpcTypeId)));
+
+    /// <summary>GDScript-friendly housing assignment using the shared 3D housing rules.</summary>
+    public Godot.Collections.Dictionary TryMoveNpcInByName(string typeId, Vector3 center, float radius = 8.0f)
+    {
+        var npc = FindTownNpcByType(typeId);
+        if (npc == null)
+            return new Godot.Collections.Dictionary { ["valid"] = false, ["failure"] = "NoNpc", ["message"] = string.Empty };
+        var result = HousingSystem.TryMoveIn(this, npc, center, radius);
+        var info = HousingInfoToDictionary(result);
+        info["has_moved_in"] = npc.HasMovedIn;
+        info["home"] = npc.HomePosition;
+        return info;
+    }
+
+    public bool EvictNpcByName(string typeId)
+    {
+        var npc = FindTownNpcByType(typeId);
+        if (npc == null) return false;
+        HousingSystem.Evict(this, npc);
+        return !npc.HasMovedIn;
+    }
+
+    /// <summary>GDScript-friendly vanilla ShopHelper.ProcessMood result dictionary.</summary>
+    public Godot.Collections.Dictionary GetNpcHappinessInfo(string typeId)
+    {
+        var npc = FindTownNpcByType(typeId);
+        var result = NpcHappiness.Compute(Player, npc);
+        var moods = new Godot.Collections.Array();
+        foreach (string key in result.MoodKeys) moods.Add(key);
+        return new Godot.Collections.Dictionary
+        {
+            ["price"] = result.PriceAdjustment,
+            ["report"] = result.Report,
+            ["moods"] = moods,
+        };
+    }
+
+    public string CurrentPlayerBiomeKey() => NpcHappiness.GetBiomeKey(Player, this);
+
+    /// <summary>Test/showcase helper: vanilla Extra_182 map style accepted biome check.</summary>
+    public bool PylonAcceptsBiome(PlacedPylon pylon) => PylonNetwork.AcceptsBiome(this, pylon);
+
+    /// <summary>Test/showcase helper: runtime biome name at a voxel cell.</summary>
+    public string PylonBiomeAt(Vector3I cell) => PylonNetwork.DetectRuntimeBiome(this, cell);
+
+    public string[] PylonFamilyTypes() => [.. PylonTypes.All];
+
+    public int PylonMapStyle(string type) => PylonTypes.MapStyleIndex(type);
+
+    public bool PylonRequiresNpcs(string type) => PylonTypes.RequiresNpcs(type);
+
+    public int TempleCenterX => WorldFeatures.TempleCenterX;
+
+    public int TempleCenterZ => WorldFeatures.TempleCenterZ;
 
     public void SaveAllState()
     {

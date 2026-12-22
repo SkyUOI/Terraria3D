@@ -2,8 +2,8 @@ extends SceneTree
 
 # Rendered Vulkan showcase for Teleportation Pylon items:
 # 01: Inventory with all 11 pylon item icons.
-# 02: 3D lineup of the six supported placed pylon families.
-# 03: Pylon network panel opened from the Forest Pylon.
+# 02: 3D lineup of all eleven placed pylon families.
+# 03: Pylon network panel opened from the Forest Pylon (all 11 families listed).
 # Run via capture-game.sh at 1536x900, 1280x720 and 1024x768.
 
 var output := OS.get_environment("SCREENSHOT_DIR")
@@ -13,7 +13,10 @@ const ITEMS := [
 	"TeleportationPylonOcean", "TeleportationPylonMushroom", "TeleportationPylonVictory",
 	"TeleportationPylonUnderworld", "TeleportationPylonShimmer",
 ]
-const FAMILIES := ["Purity", "Jungle", "Desert", "Snow", "Hallow", "Underground"]
+const FAMILIES := [
+	"Purity", "Jungle", "Hallow", "Underground", "Ocean", "Desert",
+	"Snow", "Mushroom", "Victory", "Underworld", "Shimmer",
+]
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -102,15 +105,17 @@ func run() -> void:
 	ui.SetPlayerInventoryOpen(false)
 	await process_frame
 
-	# 02: six supported 3D pylon families lined up.
+	# 02: all eleven 3D pylon families lined up in a single row.
 	var pylons := []
 	for i in range(FAMILIES.size()):
 		var pylon = load("res://src/PlacedPylon.cs").new()
 		pylon.PylonType = FAMILIES[i]
-		pylon.VoxelPos = Vector3i(floor_x + (i - 2) * 4, floor_y + 1, floor_z)
+		pylon.VoxelPos = Vector3i(floor_x + (i - 5) * 4, floor_y + 1, floor_z)
 		world.add_child(pylon)
-		pylon.global_position = floor_top + Vector3((i - 2.5) * 1.8, 0.0, 0.0)
+		pylon.global_position = floor_top + Vector3((i - 5) * 1.18, 0.0, 0.0)
 		pylons.append(pylon)
+	cam.global_position = floor_top + Vector3(0.0, 3.2, -16.5)
+	cam.look_at(floor_top + Vector3(0.0, 0.85, 0.0), Vector3.UP)
 	await create_timer(0.8).timeout
 	await shot("02_placed_pylon_3d_lineup")
 

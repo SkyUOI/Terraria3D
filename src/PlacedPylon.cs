@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 using Terraria3D.audio;
@@ -9,7 +10,11 @@ namespace Terraria3D;
 /// <summary>Metadata and item mapping for the vanilla Teleportation Pylon families.</summary>
 public static class PylonTypes
 {
-    public static readonly string[] All = ["Purity", "Jungle", "Desert", "Snow", "Hallow", "Underground"];
+    // Vanilla TeleportPylonType order (Tiles_597 styles 0..10 / Extra_182 frames 0..10):
+    // SurfacePurity, Jungle, Hallow, Underground, Beach, Desert, Snow, GlowingMushroom,
+    // Victory, Underworld, Shimmer.
+    public static readonly string[] All =
+        ["Purity", "Jungle", "Hallow", "Underground", "Ocean", "Desert", "Snow", "Mushroom", "Victory", "Underworld", "Shimmer"];
 
     public static string ItemIdFor(string type) => "TeleportationPylon" + type;
 
@@ -29,10 +34,14 @@ public static class PylonTypes
     {
         "Purity" => "Forest",
         "Jungle" => "Jungle",
+        "Hallow" => "Hallow",
+        "Underground" => "NormalUnderground",
+        "Ocean" => "Ocean",
         "Desert" => "Desert",
         "Snow" => "Snow",
-        "Hallow" => "Hallow",
-        "Underground" => "Underground",
+        "Mushroom" => "Mushroom",
+        "Underworld" => "Underworld",
+        "Shimmer" => "Aether",
         _ => string.Empty,
     };
 
@@ -44,8 +53,13 @@ public static class PylonTypes
         "Jungle" => 1,
         "Hallow" => 2,
         "Underground" => 3,
+        "Ocean" => 4,
         "Desert" => 5,
         "Snow" => 6,
+        "Mushroom" => 7,
+        "Victory" => 8,
+        "Underworld" => 9,
+        "Shimmer" => 10,
         _ => 0,
     };
 
@@ -57,6 +71,11 @@ public static class PylonTypes
         "Snow" => new Color(0.55f, 0.82f, 1.00f),
         "Hallow" => new Color(0.78f, 0.42f, 1.00f),
         "Underground" => new Color(0.35f, 0.47f, 0.90f),
+        "Ocean" => new Color(0.20f, 0.72f, 0.95f),
+        "Mushroom" => new Color(0.38f, 0.44f, 0.98f),
+        "Victory" => new Color(1.00f, 0.85f, 0.25f),
+        "Underworld" => new Color(1.00f, 0.32f, 0.16f),
+        "Shimmer" => new Color(0.86f, 0.45f, 1.00f),
         _ => new Color(0.4f, 0.8f, 0.7f),
     };
 }
@@ -99,7 +118,7 @@ public partial class PlacedPylon : Node3D
         _style = PylonTypes.MapStyleIndex(PylonType);
         var model = new Node3D { Name = "PylonModel" };
         AddChild(model);
-        model.AddChild(LoadPart(_style == 0 ? "Purity" : PylonType, new StandardMaterial3D
+        model.AddChild(LoadPart(PylonType, new StandardMaterial3D
         {
             AlbedoTexture = LocalAssets.Image("Tiles_597"),
             TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
@@ -220,14 +239,26 @@ public static class PylonNetwork
         return count;
     }
 
-    public static string DetectRuntimeBiome(Main main, Vector3 worldPosition)
+    public const string ErrTemple = "Main.Net.CannotTeleportToPylonBecauseAccessingLihzahrdTempleEarly";
+
+    // Vanilla SceneMetrics / Main.worldSurface mapping. Project world Y grows upward
+    // while Terraria's Y grows downward, so vanilla above-surface tests invert.
+    public static int WorldSurfaceY => BiomeDetector.GetSurfaceHeight(0, 0);
+    public const int UnderworldDepthFromSurface = 400;
+
+    public static Vector3I CellOf(Main main, PlacedPylon pylon)
     {
-        if (main.Terrain == null) return "Forest";
+        if (pylon.VoxelPos != Vector3I.Zero || main.Terrain == null) return pylon.VoxelPos;
+        return (Vector3I)main.Terrain.ToLocal(pylon.GlobalPosition).Floor();
+    }
+
+    public static string DetectRuntimeBiome(Main main, Vector3I cell)
+    {
+        if (main?.Terrain == null) return "Forest";
         try
         {
-            var voxel = (Vector3I)main.Terrain.ToLocal(worldPosition).Floor();
             using var tool = main.Terrain.GetVoxelTool();
-            return tool == null ? "Forest" : BiomeDetector.GetBiome(voxel, tool);
+            return tool == null ? "Forest" : BiomeDetector.GetBiome(cell, tool);
         }
         catch
         {
@@ -235,25 +266,77 @@ public static class PylonNetwork
         }
     }
 
+    public static string DetectRuntimeBiome(Main main, Vector3 worldPosition)
+    {
+        if (main?.Terrain == null) return "Forest";
+        try
+        {
+            var cell = (Vector3I)main.Terrain.ToLocal(worldPosition).Floor();
+            return DetectRuntimeBiome(main, cell);
+        }
+        catch
+        {
+            return "Forest";
+        }
+    }
+
+    /// <summary>
+    /// Vanilla TeleportPylonsSystem.DoesPylonAcceptTeleportation for all 11 pylon families:
+    /// SurfacePurity (surface Forest away from the ocean/other biomes), Jungle/Hallow/Snow/Desert,
+    /// Beach (ocean band between 35% height and world surface), GlowingMushroom, Underground
+    /// (at/below world surface), Victory (anywhere), Underworld (depth &gt; 400) and Shimmer (Aether).
+    /// </summary>
     public static bool AcceptsBiome(Main main, PlacedPylon pylon)
     {
+        if (main == null || pylon == null) return false;
         string type = pylon.PylonType;
         if (type == "Victory") return true;
-        if (main?.Terrain == null) return false;
-        Vector3I voxel = pylon.VoxelPos;
-        int surface = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
-        if (type == "Underground")
-            return voxel.Y <= surface - 6;
-        string biome = DetectRuntimeBiome(main, pylon.GlobalPosition);
-        return type switch
+        if (main.Terrain == null) return false;
+        Vector3I cell = CellOf(main, pylon);
+        int surfaceY = WorldSurfaceY;
+        switch (type)
         {
-            "Purity" => biome == "Forest" && voxel.Y >= surface - 5,
-            "Jungle" => biome == "Jungle",
-            "Desert" => biome == "Desert",
-            "Snow" => biome == "Snow",
-            "Hallow" => biome == "Hallow",
-            _ => false,
-        };
+            case "Purity":
+                if (cell.Y < surfaceY) return false;
+                if (WorldPlan.IsInOceanBandVoxelX(cell.X)) return false;
+                return DetectRuntimeBiome(main, cell) == "Forest";
+            case "Jungle":
+                return DetectRuntimeBiome(main, cell) == "Jungle";
+            case "Hallow":
+                return DetectRuntimeBiome(main, cell) == "Hallow";
+            case "Snow":
+                return DetectRuntimeBiome(main, cell) == "Snow";
+            case "Desert":
+                return DetectRuntimeBiome(main, cell) == "Desert";
+            case "Ocean":
+                return WorldPlan.IsInOceanBandVoxelX(cell.X) &&
+                    cell.Y >= Mathf.RoundToInt(surfaceY * 0.35f) && cell.Y <= surfaceY;
+            case "Mushroom":
+                return DetectRuntimeBiome(main, cell) == "Mushroom";
+            case "Underground":
+                // Vanilla PositionInTiles.Y >= Main.worldSurface (Y-down) -> Y-up <= surface.
+                return cell.Y <= surfaceY;
+            case "Underworld":
+                return surfaceY - cell.Y > UnderworldDepthFromSurface;
+            case "Shimmer":
+                return DetectRuntimeBiome(main, cell) == "Aether";
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// 3D mapping of vanilla HandleTeleportRequest's Lihzahrd Temple early-access guard
+    /// (wall == 87 below worldSurface before Plantera): blocks pylons inside the carved
+    /// Jungle Temple interior until Plantera is defeated.
+    /// </summary>
+    public static bool IsInsideLihzahrdTemple(Main main, PlacedPylon pylon)
+    {
+        if (main == null || pylon == null) return false;
+        Vector3I cell = CellOf(main, pylon);
+        int cx = WorldFeatures.TempleCenterX, cz = WorldFeatures.TempleCenterZ, top = WorldFeatures.TempleTopY;
+        if (Math.Abs(cell.X - cx) > 14 || Math.Abs(cell.Z - cz) > 14) return false;
+        return cell.Y <= top - 5 && cell.Y >= top - 34;
     }
 
     public static string ValidateTeleport(Main? main, Player? player, PlacedPylon? destination)
@@ -264,6 +347,7 @@ public static class PylonNetwork
         if (HasActiveBoss(main)) return ErrDanger;
         int destinationNeed = PylonTypes.RequiresNpcs(destination.PylonType) ? 2 : 0;
         if (CountResidentsNear(main, destination) < destinationNeed) return ErrNotEnoughNpcs;
+        if (!main.IsBossDefeated("Plantera") && IsInsideLihzahrdTemple(main, destination)) return ErrTemple;
         if (!AcceptsBiome(main, destination)) return ErrBiome;
 
         bool anyNear = false;

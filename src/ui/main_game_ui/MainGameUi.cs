@@ -325,6 +325,9 @@ public partial class MainGameUi : Control
         PlayerInventoryOpen = open;
         if (!open)
         {
+            ResetHousingMode();
+            if (_housingStatus != null && GodotObject.IsInstanceValid(_housingStatus))
+                _housingStatus.Text = Tr("Main.Terraria3D.Housing.SelectPrompt");
             if (_dresser != null)
             {
                 if (IsInstanceValid(_dresser)) _dresser.SetOpen(false);

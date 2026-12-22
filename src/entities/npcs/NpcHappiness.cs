@@ -48,7 +48,7 @@ public static class NpcHappiness
 
     private static readonly Dictionary<string, (string Biome, NpcAffection Affection)[]> BiomePreferences = new()
     {
-        ["Guide"] = [("Forest", NpcAffection.Like), ("Ocean", NpcAffection.Dislike)],
+        ["Guide"] = [("Forest", NpcAffection.Like), ("Desert", NpcAffection.Dislike)],
         ["Merchant"] = [("Forest", NpcAffection.Like), ("Desert", NpcAffection.Dislike)],
         ["Nurse"] = [("Hallow", NpcAffection.Like), ("Snow", NpcAffection.Dislike)],
         ["ArmsDealer"] = [("Desert", NpcAffection.Like), ("Snow", NpcAffection.Dislike)],
@@ -66,7 +66,7 @@ public static class NpcHappiness
         ["WitchDoctor"] = [("Jungle", NpcAffection.Like), ("Hallow", NpcAffection.Dislike)],
         ["Pirate"] = [("Ocean", NpcAffection.Like), ("NormalUnderground", NpcAffection.Dislike)],
         ["Stylist"] = [("Ocean", NpcAffection.Like), ("Snow", NpcAffection.Dislike)],
-        ["Truffle"] = [("Glowshroom", NpcAffection.Like)],
+        ["Truffle"] = [("Mushroom", NpcAffection.Like)],
         ["Painter"] = [("Jungle", NpcAffection.Like), ("Forest", NpcAffection.Dislike)],
         ["SantaClaus"] = [("Snow", NpcAffection.Love), ("Desert", NpcAffection.Hate)],
         ["Angler"] = [("Ocean", NpcAffection.Like), ("Desert", NpcAffection.Dislike)],
@@ -102,6 +102,7 @@ public static class NpcHappiness
         ["Angler"] = [("PartyGirl", NpcAffection.Like), ("Demolitionist", NpcAffection.Like), ("TaxCollector", NpcAffection.Like), ("Tavernkeep", NpcAffection.Hate)],
         ["TaxCollector"] = [("Merchant", NpcAffection.Love), ("PartyGirl", NpcAffection.Like), ("Demolitionist", NpcAffection.Dislike), ("Mechanic", NpcAffection.Dislike), ("SantaClaus", NpcAffection.Hate)],
         ["Tavernkeep"] = [("Demolitionist", NpcAffection.Love), ("GoblinTinkerer", NpcAffection.Like), ("Guide", NpcAffection.Dislike), ("DyeTrader", NpcAffection.Hate)],
+        ["BestiaryGirl"] = [("Angler", NpcAffection.Dislike), ("ArmsDealer", NpcAffection.Hate), ("WitchDoctor", NpcAffection.Love), ("Golfer", NpcAffection.Like)],
     };
 
     public static float MultiplierFor(NpcAffection affection) => affection switch
@@ -123,15 +124,35 @@ public static class NpcHappiness
         typeId is not ("TravellingMerchant" or "OldMan" or "SkeletonMerchant") &&
         !TownNpcSystem.IsTownPet(typeId);
 
+    /// <summary>Vanilla ShopHelper.ProcessMood early-return set for non-townsfolk NPCs.</summary>
+    private static bool IsNotReallyTownNpc(string typeId) =>
+        typeId is "TravellingMerchant" or "OldMan" or "SkeletonMerchant";
+
+    /// <summary>
+    /// Vanilla NPCID.Sets.IsTownPet generalizes the pet/slime species for NPC name keys.
+    /// </summary>
+    private static string TownNpcMoodTypeKey(string typeId) => typeId switch
+    {
+        "Tavernkeep" => "DD2Bartender",
+        "TownCat" or "TownDog" or "TownBunny" => typeId,
+        "TownSlimeBlue" or "TownSlimeGreen" or "TownSlimeOld" or "TownSlimePurple" or
+        "TownSlimeRainbow" or "TownSlimeRed" or "TownSlimeYellow" or "TownSlimeCopper" => "TownSlime",
+        _ => typeId,
+    };
+
     public static NpcHappinessResult Compute(Player? player, Npc? npc)
     {
         if (npc == null) return new NpcHappinessResult { Report = TranslateMood("Content") };
+        // Vanilla ShopHelper.ProcessMood applies loveStruck (0.9x) before the early return
+        // for travelling/skeleton merchants, Old Man and town pets.
+        bool loveStruck = npc.HasDebuff("Lovestruck");
+        float adjustment = loveStruck ? 0.9f : 1f;
         if (!ShowsHappinessReport(npc.TypeId))
-            return new NpcHappinessResult { PriceAdjustment = 1f, Report = string.Empty };
+            return new NpcHappinessResult { PriceAdjustment = adjustment, Report = string.Empty };
         var main = player?.MainScene;
-        string biomeKey = GetBiomeKey(player, main);
+        // Graveyard is a dialogue/shop-availability overlay, not a shopping biome.
+        string biomeKey = GetUnderlyingBiomeKey(player, main);
         string[] moods = [];
-        float adjustment = 1f;
         var moodKeys = new List<string>();
 
         void AddMood(string key, string? biomeName = null, string? npcName = null)
@@ -164,12 +185,15 @@ public static class NpcHappiness
         int npcsWithinHouse = 0;
         int npcsWithinVillage = 0;
         var nearbyTypes = new HashSet<string>();
+        var nearbyOrder = new List<string>();
         var tree = main?.GetTree();
         if (tree != null)
         {
             foreach (Node node in tree.GetNodesInGroup("npc"))
             {
                 if (node is not Npc other || other == npc || other.IsDead || other.IsBoundTownNpc) continue;
+                // Vanilla GetNearbyResidentNPCs counts townNPC && !IsNotReallyTownNPC; pets count.
+                if (IsNotReallyTownNpc(other.TypeId)) continue;
                 Vector3 otherPos = other.HasMovedIn
                     ? (other.HomePosition == Vector3.Zero ? other.GlobalPosition : other.HomePosition)
                     : other.GlobalPosition;
@@ -177,7 +201,7 @@ public static class NpcHappiness
                 if (distance < HouseDistance)
                 {
                     npcsWithinHouse++;
-                    nearbyTypes.Add(other.TypeId);
+                    if (nearbyTypes.Add(other.TypeId)) nearbyOrder.Add(other.TypeId);
                 }
                 else if (distance < VillageDistance)
                 {
@@ -186,14 +210,24 @@ public static class NpcHappiness
             }
         }
 
+        bool isPrincess = npc.TypeId == "Princess";
+        if (isPrincess && npcsWithinHouse < 2 && npcsWithinVillage < 2)
+        {
+            AddMood("HateLonely");
+            adjustment = 1000f;
+        }
+
+        // Princess does not receive the 1.05 crowding penalty (vanilla num = 1f).
+        float crowdingValue = isPrincess ? 1f : CrowdingValue;
         if (npcsWithinHouse > 3)
         {
             for (int i = 3; i < npcsWithinHouse; i++)
-                adjustment *= CrowdingValue;
+                adjustment *= crowdingValue;
             AddMood(npcsWithinHouse > 6 ? "HateCrowded" : "DislikeCrowded");
         }
 
-        if (npcsWithinHouse <= 2 && npcsWithinVillage < 4)
+        // Princess never reports LoveSpace (vanilla flag = false for type 663).
+        if (!isPrincess && npcsWithinHouse <= 2 && npcsWithinVillage < 4)
         {
             AddMood("LoveSpace");
             adjustment *= SpaceValue;
@@ -218,6 +252,26 @@ public static class NpcHappiness
                 adjustment *= MultiplierFor(affection);
                 break;
             }
+        }
+
+        // AllPersonalitiesModifier: Princess loves up to 3 random nearby resident NPC types.
+        if (isPrincess)
+        {
+            var candidates = new List<string>(nearbyOrder);
+            for (int pick = 0; pick < 3 && candidates.Count > 0; pick++)
+            {
+                int index = GD.RandRange(0, candidates.Count - 1);
+                string lovedType = candidates[index];
+                candidates.RemoveAt(index);
+                AddMood($"LoveNPC_{TownNpcMoodTypeKey(lovedType)}", npcName: DisplayNameForType(lovedType));
+                adjustment *= MultiplierFor(NpcAffection.Love);
+            }
+        }
+        else if (nearbyTypes.Contains("Princess"))
+        {
+            // AllPersonalitiesModifier: every non-Princess NPC likes a nearby Princess.
+            AddMood("LikeNPC_Princess", npcName: DisplayNameForType("Princess"));
+            adjustment *= MultiplierFor(NpcAffection.Like);
         }
 
         if (Relationships.TryGetValue(npc.TypeId, out var relations))
@@ -256,8 +310,15 @@ public static class NpcHappiness
     {
         if (player == null || main?.Terrain == null) return "Forest";
         // Vanilla Player.ZoneGraveyard / SceneMetrics.ZoneGraveyard: graveyard mini-biome
-        // is an overlay that takes precedence for town NPC dialogues, happiness and shops.
+        // is an overlay that takes precedence for town NPC dialogues and shops.
         if (main.Graveyard?.ZoneActive == true) return "Graveyard";
+        return GetUnderlyingBiomeKey(player, main);
+    }
+
+    /// <summary>Physical shopping biome ignoring the graveyard overlay (vanilla ShoppingZone_*).</summary>
+    private static string GetUnderlyingBiomeKey(Player? player, Main? main)
+    {
+        if (player == null || main?.Terrain == null) return "Forest";
         try
         {
             var voxel = (Vector3I)main.Terrain.ToLocal(player.GlobalPosition).Floor();
@@ -265,6 +326,10 @@ public static class NpcHappiness
             if (tool == null) return "Forest";
             string biome = BiomeDetector.GetBiome(voxel, tool);
             var depth = BiomeDetector.GetDepthLayer(voxel.Y, BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z));
+            // Vanilla has no Aether shopping biome: Shimmer/Aether falls back to the
+            // surrounding Forest above surface and NormalUnderground below.
+            if (biome == "Aether")
+                return depth == DepthLayer.Surface ? "Forest" : "NormalUnderground";
             if (biome == "Forest" && depth != DepthLayer.Surface)
                 return "NormalUnderground";
             return biome;
@@ -285,7 +350,6 @@ public static class NpcHappiness
     private static string ToVanillaBiomeKey(string biomeKey) => biomeKey switch
     {
         "Underground" => "NormalUnderground",
-        "Aether" => "Hallow",
         _ => biomeKey,
     };
 
@@ -336,14 +400,30 @@ public static class NpcHappiness
 
     private static string TranslateForNpc(string typeId, string moodKey, string? biomeName, string? npcName)
     {
-        string moodNpc = typeId == "Tavernkeep" ? "DD2Bartender" : typeId;
+        string moodNpc = TownNpcMoodTypeKey(typeId);
+        string translated = TranslateNpcMoodKey(moodNpc, moodKey);
+        // NPC-specific dynamic keys (LoveNPC_<Type>, LikeNPC_Princess) fall back to the
+        // generic mood line when a species does not define the specialized text.
+        if (translated.Length == 0 && moodKey.StartsWith("LoveNPC_", StringComparison.Ordinal))
+            translated = TranslateNpcMoodKey(moodNpc, "LoveNPC");
+        if (translated.Length == 0 && moodKey == "LikeNPC_Princess")
+            translated = TranslateNpcMoodKey(moodNpc, "LikeNPC");
+        if (translated.Length == 0) return string.Empty;
+        if (!string.IsNullOrEmpty(biomeName)) translated = translated.Replace("{BiomeName}", biomeName);
+        if (!string.IsNullOrEmpty(npcName)) translated = translated.Replace("{NPCName}", npcName);
+        return translated;
+    }
+
+    private static string TranslateNpcMoodKey(string moodNpc, string moodKey)
+    {
         string key = $"Town.TownNPCMood_{moodNpc}.{moodKey}";
         string translated = TranslationServer.Translate(key).ToString();
         if (translated == key)
-            translated = TranslationServer.Translate($"Town.TownNPCMood.{moodKey}").ToString();
-        if (translated == $"Town.TownNPCMood.{moodKey}") return string.Empty;
-        if (!string.IsNullOrEmpty(biomeName)) translated = translated.Replace("{BiomeName}", biomeName);
-        if (!string.IsNullOrEmpty(npcName)) translated = translated.Replace("{NPCName}", npcName);
+        {
+            string generic = $"Town.TownNPCMood.{moodKey}";
+            translated = TranslationServer.Translate(generic).ToString();
+            if (translated == generic) return string.Empty;
+        }
         return translated;
     }
 
@@ -518,7 +598,7 @@ public static class TownNpcSystem
 
     private static bool ZoneGraveyard(Main? main) => PlayerBiome(main) == "Graveyard";
 
-    private static bool ZoneGlowshroom(Main? main) => PlayerBiome(main) == "Glowshroom";
+    private static bool ZoneGlowshroom(Main? main) => PlayerBiome(main) is "Glowshroom" or "Mushroom";
 
     private static bool ZoneBeach(Main? main) => PlayerBiome(main) == "Ocean";
 

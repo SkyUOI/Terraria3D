@@ -1660,7 +1660,10 @@ public partial class Player : CharacterBody3D, IDamageable
         PlacedHouseItem.SupportChanged(_main, cell, 0);
         PlacedHouseItem.CrateSupportChanged(_main, cell);
         PlacedHouseItem.FloorSupportChanged(_main, cell);
+        bool hadBlockPaint = WorldPaint.GetBlock(_main, cell) != default;
         WorldPaint.ClearBlock(_main, cell);
+        if (hadBlockPaint && _main.Network is { IsHosting: true } paintNet)
+            paintNet.NotifyHostPaintBlockChanged(cell);
         if (_main.Walls != null)
         {
             var removedWalls = _main.Walls.RemoveBacking(cell);

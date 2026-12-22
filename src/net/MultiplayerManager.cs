@@ -241,6 +241,20 @@ public partial class MultiplayerManager : Node
     public int WallRemoveRejectionsReceived { get; private set; }
     public int WallSnapshotPacketsSent { get; private set; }
     public int WallSnapshotPacketsReceived { get; private set; }
+    public int PaintBlockRequestsSent { get; private set; }
+    public int PaintBlockRequestsReceived { get; private set; }
+    public int PaintWallRequestsSent { get; private set; }
+    public int PaintWallRequestsReceived { get; private set; }
+    public int PaintBlockRejectionsSent { get; private set; }
+    public int PaintBlockRejectionsReceived { get; private set; }
+    public int PaintWallRejectionsSent { get; private set; }
+    public int PaintWallRejectionsReceived { get; private set; }
+    public int PaintBlockStatePacketsSent { get; private set; }
+    public int PaintBlockStatePacketsReceived { get; private set; }
+    public int PaintWallStatePacketsSent { get; private set; }
+    public int PaintWallStatePacketsReceived { get; private set; }
+    public int PaintSnapshotPacketsSent { get; private set; }
+    public int PaintSnapshotPacketsReceived { get; private set; }
     public int CrateOpenRequestsSent { get; private set; }
     public int CrateOpenRequestsReceived { get; private set; }
     public int CrateLootRollsOnHost { get; private set; }
@@ -460,6 +474,20 @@ public partial class MultiplayerManager : Node
         WallRemoveRejectionsReceived = 0;
         WallSnapshotPacketsSent = 0;
         WallSnapshotPacketsReceived = 0;
+        PaintBlockRequestsSent = 0;
+        PaintBlockRequestsReceived = 0;
+        PaintWallRequestsSent = 0;
+        PaintWallRequestsReceived = 0;
+        PaintBlockRejectionsSent = 0;
+        PaintBlockRejectionsReceived = 0;
+        PaintWallRejectionsSent = 0;
+        PaintWallRejectionsReceived = 0;
+        PaintBlockStatePacketsSent = 0;
+        PaintBlockStatePacketsReceived = 0;
+        PaintWallStatePacketsSent = 0;
+        PaintWallStatePacketsReceived = 0;
+        PaintSnapshotPacketsSent = 0;
+        PaintSnapshotPacketsReceived = 0;
         _worldSyncTimer = 0f;
         _appearanceSyncTimer = 0f;
         _joinAddress = string.Empty;
@@ -597,6 +625,7 @@ public partial class MultiplayerManager : Node
         SendChestSnapshotToPeer(peerId);
         SendDoorSnapshotToPeer(peerId);
         SendWallSnapshotToPeer(peerId);
+        SendPaintSnapshotToPeer(peerId);
 
         foreach (var (id, entity) in _hostEntities)
         {
@@ -2589,6 +2618,255 @@ public partial class MultiplayerManager : Node
         WallRemoveRejectionsReceived++;
     }
 
+    // ── Host-authoritative block/wall paint + coating sync ─────────────
+
+    private sealed class PaintBlockNetState
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public int Color { get; set; }
+        public int Coating { get; set; }
+    }
+
+    private sealed class PaintWallNetState
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public int Nx { get; set; }
+        public int Ny { get; set; }
+        public int Nz { get; set; }
+        public int Color { get; set; }
+        public int Coating { get; set; }
+    }
+
+    private sealed class PaintSnapshotPayload
+    {
+        public List<PaintBlockNetState> Blocks { get; set; } = new();
+        public List<PaintWallNetState> Walls { get; set; } = new();
+    }
+
+    private static bool IsValidPaintState(int color, int coating) =>
+        color >= 0 && color <= 30 && coating >= 0 && coating <= 2;
+
+    private static bool TryValidatePaintChange(PaintCellData before, int color, int coating, string? paintItemId)
+    {
+        if (!IsValidPaintState(color, coating)) return false;
+        var after = new PaintCellData(color, coating);
+        if (after == before) return false;
+        if (string.IsNullOrEmpty(paintItemId))
+            return color == 0 && coating == 0;
+        if (!WorldPaint.TryGetPaintForItem(paintItemId, out int itemColor, out int itemCoating)) return false;
+        PaintCellData expected = before;
+        if (itemColor != 0) expected = expected with { Color = itemColor };
+        if (itemCoating != 0) expected = expected with { Coating = itemCoating };
+        return expected == after;
+    }
+
+    private void BroadcastPaintBlockState(Vector3I cell, PaintCellData data)
+    {
+        if (!IsHosting || ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientPaintBlockState), cell, data.Color, data.Coating);
+        PaintBlockStatePacketsSent++;
+    }
+
+    private void BroadcastPaintWallState(Vector3I solid, Vector3I normal, PaintCellData data)
+    {
+        if (!IsHosting || ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientPaintWallState), solid, normal, data.Color, data.Coating);
+        PaintWallStatePacketsSent++;
+    }
+
+    /// <summary>Host broadcasts its authoritative changed paint state (including clears).</summary>
+    public void NotifyHostPaintBlockChanged(Vector3I cell)
+    {
+        if (!IsHosting || MainScene == null) return;
+        BroadcastPaintBlockState(cell, WorldPaint.GetBlock(MainScene, cell));
+    }
+
+    public void NotifyHostPaintWallChanged(Vector3I solid, Vector3I normal)
+    {
+        if (!IsHosting || MainScene == null) return;
+        BroadcastPaintWallState(solid, normal, WorldPaint.GetWall(MainScene, solid, normal));
+    }
+
+    /// <summary>Client submits an optimistic block paint/coating or scraper clear to the host.</summary>
+    public bool RequestPaintBlockChange(Vector3I cell, int color, int coating, string paintItemId)
+    {
+        if (!IsClient) return false;
+        RpcId(1, nameof(ServerRequestPaintBlock), cell, color, coating, paintItemId ?? string.Empty);
+        PaintBlockRequestsSent++;
+        return true;
+    }
+
+    public bool RequestPaintWallChange(Vector3I solid, Vector3I normal, int color, int coating, string paintItemId)
+    {
+        if (!IsClient || !WallSystem.IsUnitAxis(normal)) return false;
+        RpcId(1, nameof(ServerRequestPaintWall), solid, normal, color, coating, paintItemId ?? string.Empty);
+        PaintWallRequestsSent++;
+        return true;
+    }
+
+    private void RejectPaintBlock(long sender, Vector3I cell, PaintCellData current, string? paintItemId)
+    {
+        string refund = WorldPaint.IsPaintOrCoating(paintItemId) ? paintItemId! : string.Empty;
+        RpcId(sender, nameof(ClientPaintBlockRejected), cell, current.Color, current.Coating, refund);
+        PaintBlockRejectionsSent++;
+    }
+
+    private void RejectPaintWall(long sender, Vector3I solid, Vector3I normal, PaintCellData current, string? paintItemId)
+    {
+        string refund = WorldPaint.IsPaintOrCoating(paintItemId) ? paintItemId! : string.Empty;
+        RpcId(sender, nameof(ClientPaintWallRejected), solid, normal, current.Color, current.Coating, refund);
+        PaintWallRejectionsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestPaintBlock(Vector3I cell, int color, int coating, string paintItemId)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        PaintBlockRequestsReceived++;
+        PaintCellData before = WorldPaint.GetBlock(MainScene, cell);
+        string item = paintItemId ?? string.Empty;
+        bool valid = MainScene.GetVoxelModel(cell) != 0 &&
+            TryValidatePaintChange(before, color, coating, item);
+        if (!valid)
+        {
+            RejectPaintBlock(sender, cell, before, item);
+            return;
+        }
+        var updated = new PaintCellData(color, coating);
+        WorldPaint.SetBlock(MainScene, cell, updated);
+        BroadcastPaintBlockState(cell, updated);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestPaintWall(Vector3I solid, Vector3I normal, int color, int coating, string paintItemId)
+    {
+        if (!IsHosting || MainScene?.Walls == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        PaintWallRequestsReceived++;
+        PaintCellData before = WorldPaint.GetWall(MainScene, solid, normal);
+        string item = paintItemId ?? string.Empty;
+        bool valid = WallSystem.IsUnitAxis(normal) && MainScene.Walls.HasWall(solid, normal) &&
+            TryValidatePaintChange(before, color, coating, item);
+        if (!valid)
+        {
+            RejectPaintWall(sender, solid, normal, before, item);
+            return;
+        }
+        var updated = new PaintCellData(color, coating);
+        WorldPaint.SetWall(MainScene, solid, normal, updated);
+        BroadcastPaintWallState(solid, normal, updated);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientPaintBlockState(Vector3I cell, int color, int coating)
+    {
+        if (IsHosting || MainScene == null) return;
+        if (!IsValidPaintState(color, coating)) return;
+        var data = new PaintCellData(color, coating);
+        if (WorldPaint.GetBlock(MainScene, cell) != data)
+            WorldPaint.SetBlock(MainScene, cell, data);
+        PaintBlockStatePacketsReceived++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientPaintWallState(Vector3I solid, Vector3I normal, int color, int coating)
+    {
+        if (IsHosting || MainScene == null) return;
+        if (!WallSystem.IsUnitAxis(normal) || !IsValidPaintState(color, coating)) return;
+        var data = new PaintCellData(color, coating);
+        if (WorldPaint.GetWall(MainScene, solid, normal) != data)
+            WorldPaint.SetWall(MainScene, solid, normal, data);
+        PaintWallStatePacketsReceived++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientPaintBlockRejected(Vector3I cell, int color, int coating, string refundItemId)
+    {
+        if (IsHosting || MainScene == null) return;
+        PaintBlockRejectionsReceived++;
+        if (!IsValidPaintState(color, coating)) return;
+        var data = new PaintCellData(color, coating);
+        if (WorldPaint.GetBlock(MainScene, cell) != data)
+            WorldPaint.SetBlock(MainScene, cell, data);
+        if (!string.IsNullOrEmpty(refundItemId) && WorldPaint.IsPaintOrCoating(refundItemId))
+            MainScene.Player?.GiveItem(refundItemId, 1);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientPaintWallRejected(Vector3I solid, Vector3I normal, int color, int coating, string refundItemId)
+    {
+        if (IsHosting || MainScene == null) return;
+        PaintWallRejectionsReceived++;
+        if (!WallSystem.IsUnitAxis(normal) || !IsValidPaintState(color, coating)) return;
+        var data = new PaintCellData(color, coating);
+        if (WorldPaint.GetWall(MainScene, solid, normal) != data)
+            WorldPaint.SetWall(MainScene, solid, normal, data);
+        if (!string.IsNullOrEmpty(refundItemId) && WorldPaint.IsPaintOrCoating(refundItemId))
+            MainScene.Player?.GiveItem(refundItemId, 1);
+    }
+
+    private void SendPaintSnapshotToPeer(long peerId)
+    {
+        if (!IsHosting || MainScene == null) return;
+        var payload = new PaintSnapshotPayload();
+        foreach (var (cell, data) in WorldPaint.EnumerateBlocks(MainScene))
+            payload.Blocks.Add(new PaintBlockNetState
+            {
+                X = cell.X,
+                Y = cell.Y,
+                Z = cell.Z,
+                Color = data.Color,
+                Coating = data.Coating,
+            });
+        foreach (var (solid, normal, data) in WorldPaint.EnumerateWalls(MainScene))
+            payload.Walls.Add(new PaintWallNetState
+            {
+                X = solid.X,
+                Y = solid.Y,
+                Z = solid.Z,
+                Nx = normal.X,
+                Ny = normal.Y,
+                Nz = normal.Z,
+                Color = data.Color,
+                Coating = data.Coating,
+            });
+        RpcId(peerId, nameof(ClientPaintSnapshot), JsonSerializer.Serialize(payload));
+        PaintSnapshotPacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientPaintSnapshot(string payload)
+    {
+        if (IsHosting || MainScene == null) return;
+        PaintSnapshotPayload? snapshot;
+        try { snapshot = JsonSerializer.Deserialize<PaintSnapshotPayload>(payload); }
+        catch (JsonException) { return; }
+        if (snapshot == null) return;
+        PaintSnapshotPacketsReceived++;
+        WorldPaint.ClearAll(MainScene);
+        foreach (var state in snapshot.Blocks)
+        {
+            if (state == null || !IsValidPaintState(state.Color, state.Coating)) continue;
+            WorldPaint.SetBlock(MainScene, new Vector3I(state.X, state.Y, state.Z),
+                new PaintCellData(state.Color, state.Coating));
+        }
+        foreach (var state in snapshot.Walls)
+        {
+            if (state == null || !IsValidPaintState(state.Color, state.Coating)) continue;
+            var normal = new Vector3I(state.Nx, state.Ny, state.Nz);
+            if (!WallSystem.IsUnitAxis(normal)) continue;
+            WorldPaint.SetWall(MainScene, new Vector3I(state.X, state.Y, state.Z), normal,
+                new PaintCellData(state.Color, state.Coating));
+        }
+    }
+
     // ── Host-authoritative drop pickup (anti-dupe) ─────────────────────
 
     public void RequestDropPickup(long netId)
@@ -3271,7 +3549,7 @@ public partial class MultiplayerManager : Node
         {
             tool.SetVoxel(voxelPos, (ulong)modelId);
             MainScene?.Persistence?.RecordVoxelEdit(voxelPos, modelId);
-            if (modelId == 0 && IsHosting) RemoveBackingWallsForVoxel(voxelPos);
+            if (modelId == 0 && IsHosting) ApplyHostVoxelRemovalSideEffects(voxelPos);
         }
         else
         {
@@ -3279,9 +3557,16 @@ public partial class MultiplayerManager : Node
         }
     }
 
-    private void RemoveBackingWallsForVoxel(Vector3I voxelPos)
+    private void ApplyHostVoxelRemovalSideEffects(Vector3I voxelPos)
     {
-        if (!IsHosting || MainScene?.Walls == null) return;
+        if (!IsHosting || MainScene == null) return;
+        PaintCellData paint = WorldPaint.GetBlock(MainScene, voxelPos);
+        if (paint.Color != 0 || paint.Coating != 0)
+        {
+            WorldPaint.ClearBlock(MainScene, voxelPos);
+            NotifyHostPaintBlockChanged(voxelPos);
+        }
+        if (MainScene.Walls == null) return;
         var removed = MainScene.Walls.RemoveBacking(voxelPos);
         foreach (var (solid, normal) in removed)
             NotifyHostWallRemoved(solid, normal);
@@ -3394,7 +3679,7 @@ public partial class MultiplayerManager : Node
             if (!tool.IsAreaEditable(new Aabb((Vector3)pos, Vector3.One))) continue;
             tool.SetVoxel(pos, (ulong)modelId);
             MainScene.Persistence?.RecordVoxelEdit(pos, modelId);
-            if (modelId == 0 && IsHosting) RemoveBackingWallsForVoxel(pos);
+            if (modelId == 0 && IsHosting) ApplyHostVoxelRemovalSideEffects(pos);
             _pendingRemoteEdits.RemoveAt(i);
         }
     }

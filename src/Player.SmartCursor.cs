@@ -408,15 +408,25 @@ public partial class Player
         if (SmartCursorHelper.IsPaintScraper(itemId))
         {
             if (smart.Kind == SmartCursorTargetKind.PaintWall)
-                WorldPaint.ClearWall(_main, smart.VoxelPos, smart.WallNormal);
-            else
+            {
+                if (WorldPaint.GetWall(_main, smart.VoxelPos, smart.WallNormal) != default)
+                {
+                    WorldPaint.ClearWall(_main, smart.VoxelPos, smart.WallNormal);
+                    NotifyPaintWallChange(smart.VoxelPos, smart.WallNormal, default, string.Empty);
+                }
+            }
+            else if (WorldPaint.GetBlock(_main, smart.VoxelPos) != default)
+            {
                 WorldPaint.ClearBlock(_main, smart.VoxelPos);
+                NotifyPaintBlockChange(smart.VoxelPos, default, string.Empty);
+            }
             SoundManager.Play("Dig_1", -5f);
             return true;
         }
         var paintStack = WorldPaint.FindPaintOrCoating(Inventory);
         if (paintStack == null || !WorldPaint.TryGetPaintForItem(paintStack.ItemId, out int color, out int coating) ||
             (color == 0 && coating == 0)) return false;
+        string paintItemId = paintStack.ItemId ?? string.Empty;
         bool changed = false;
         if (smart.Kind == SmartCursorTargetKind.PaintWall)
         {
@@ -433,7 +443,10 @@ public partial class Player
                 changed = true;
             }
             if (changed)
+            {
                 WorldPaint.SetWall(_main, smart.VoxelPos, smart.WallNormal, updated);
+                NotifyPaintWallChange(smart.VoxelPos, smart.WallNormal, updated, paintItemId);
+            }
         }
         else
         {
@@ -450,13 +463,38 @@ public partial class Player
                 changed = true;
             }
             if (changed)
+            {
                 WorldPaint.SetBlock(_main, smart.VoxelPos, updated);
+                NotifyPaintBlockChange(smart.VoxelPos, updated, paintItemId);
+            }
         }
         if (!changed) return false;
         paintStack.Amount--;
         if (paintStack.Amount <= 0) paintStack.Clear();
         SoundManager.Play("Dig_0", -5f);
         return true;
+    }
+
+    /// <summary>
+    /// Host broadcasts the authoritative paint state; a client submits its optimistic
+    /// color/coating change for host validation (with the consumed paint item for refunds).
+    /// </summary>
+    private void NotifyPaintBlockChange(Vector3I cell, PaintCellData value, string paintItemId)
+    {
+        if (_main.Network is not { SessionActive: true } net) return;
+        if (net.IsHosting)
+            net.NotifyHostPaintBlockChanged(cell);
+        else if (net.IsClient)
+            net.RequestPaintBlockChange(cell, value.Color, value.Coating, paintItemId);
+    }
+
+    private void NotifyPaintWallChange(Vector3I solidCell, Vector3I normal, PaintCellData value, string paintItemId)
+    {
+        if (_main.Network is not { SessionActive: true } net) return;
+        if (net.IsHosting)
+            net.NotifyHostPaintWallChanged(solidCell, normal);
+        else if (net.IsClient)
+            net.RequestPaintWallChange(solidCell, normal, value.Color, value.Coating, paintItemId);
     }
 
     public void SetBlockPaintForTest(Vector3I cell, int coating)

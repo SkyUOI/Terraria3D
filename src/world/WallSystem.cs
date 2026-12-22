@@ -621,7 +621,13 @@ public partial class WallSystem : Node3D
         if (!_walls.Remove((solidCell, normal), out var entry)) return false;
         var neighbors = new List<WallKey>();
         UnregisterWallEdges(solidCell, normal, neighbors);
-        if (MainScene != null) WorldPaint.ClearWall(MainScene, solidCell, normal);
+        if (MainScene != null)
+        {
+            bool hadWallPaint = WorldPaint.GetWall(MainScene, solidCell, normal) != default;
+            WorldPaint.ClearWall(MainScene, solidCell, normal);
+            if (hadWallPaint && MainScene.Network is { IsHosting: true } paintNet)
+                paintNet.NotifyHostPaintWallChanged(solidCell, normal);
+        }
         DetachAt(solidCell, normal);
         if (entry.Visual != null && GodotObject.IsInstanceValid(entry.Visual))
             entry.Visual.QueueFree();

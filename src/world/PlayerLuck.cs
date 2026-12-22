@@ -26,8 +26,32 @@ public partial class Player
     public float TorchLuck { get; private set; }
     public float EquipmentBasedLuckBonus { get; private set; }
     public float LuckPotionBonus { get; private set; }
-    public float CoinLuck { get; private set; }
+    private float _coinLuckPoints;
+    /// <summary>Vanilla Player.coinLuck points accumulated by Shimmering coins (capped at 1,000,000).</summary>
+    public float CoinLuckPoints => _coinLuckPoints;
+    public float CoinLuck => CalculateCoinLuckValue(_coinLuckPoints);
     public int NearbyTorchesScannedForLuck { get; private set; }
+
+    /// <summary>Vanilla Player.AddCoinLuck: adds points (cap 1,000,000).</summary>
+    public void AddShimmerCoinLuck(long points)
+    {
+        if (points <= 0) return;
+        _coinLuckPoints = Mathf.Min(1_000_000f, _coinLuckPoints + points);
+    }
+
+    /// <summary>Vanilla Player.CalculateCoinLuck thresholds (0.025 .. 0.2 luck).</summary>
+    private static float CalculateCoinLuckValue(float points)
+    {
+        if (points <= 0f) return 0f;
+        if (points > 249000f) return 0.2f;
+        if (points > 24900f) return 0.175f;
+        if (points > 2490f) return 0.15f;
+        if (points > 249f) return 0.125f;
+        if (points > 24.9f) return 0.1f;
+        if (points > 2.49f) return 0.075f;
+        if (points > 0.249f) return 0.05f;
+        return 0.025f;
+    }
 
     /// <summary>Vanilla Player.luck recalculated from current torches, equipment and buffs.</summary>
     public float Luck

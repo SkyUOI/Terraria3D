@@ -1,5 +1,8 @@
+using System;
+using System.Collections.Generic;
 using Godot;
 using Terraria3D;
+using Terraria3D.world;
 
 namespace Terraria3D.items;
 
@@ -39,9 +42,21 @@ public partial class DroppedItem : RigidBody3D
     private float _age;
     private bool _canPickup;
     private MeshInstance3D? _visualMesh;
+    private Main? _main;
+    private float _baseGravityScale = 1.5f;
+    private float _shimmerTime;
+    private bool _shimmered;
+    private bool _inShimmer;
+    private int _shimmerTransformCount;
 
     /// <summary>True once the spawn bounce delay elapsed and the item may be picked up.</summary>
     public bool CanBePickedUp => _canPickup;
+    /// <summary>Vanilla WorldItem.shimmerTime (0..1): advances in Shimmer, fades after transforming.</summary>
+    public float ShimmerTime => _shimmerTime;
+    /// <summary>True once the item has transformed/decrafted (vanilla WorldItem.shimmered).</summary>
+    public bool Shimmered => _shimmered;
+    public bool InShimmer => _inShimmer;
+    public int ShimmerTransformCount => _shimmerTransformCount;
 
     /// <summary>Vanilla Item.coinGrabRange = 350 px added when the Gold Ring accessory is equipped.</summary>
     public const float GoldRingCoinGrabRangeBonus = 350f * 0.03125f;
@@ -65,13 +80,13 @@ public partial class DroppedItem : RigidBody3D
     public override void _Ready()
     {
         AddToGroup("dropped_item");
+        _baseGravityScale = GravityScale;
+        _main = GetTree()?.CurrentScene as Main;
         if (ItemId == "DD2EnergyCrystal") PickupRadius += 1.5f; // vanilla extra +50 px pickup range
         if (IsCoinItem(ItemId) && Target != null && GodotObject.IsInstanceValid(Target) &&
             Target.HasGoldRingEquipped)
             PickupRadius += GoldRingCoinGrabRangeBonus;
-        _visualMesh = DropVisual.Create(ItemId);
-        AddChild(_visualMesh);
-        DropVisual.Animate(_visualMesh, 0, 0.12f);
+        CreateVisual();
         // Apply a small random bounce so the item pops out of the dead entity
         var impulse = new Vector3(
             (float)(GD.Randf() - 0.5f) * 2f,
@@ -81,14 +96,186 @@ public partial class DroppedItem : RigidBody3D
         ApplyCentralImpulse(impulse);
     }
 
+    private void CreateVisual()
+    {
+        if (_visualMesh != null && GodotObject.IsInstanceValid(_visualMesh))
+            _visualMesh.QueueFree();
+        _visualMesh = DropVisual.Create(ItemId);
+        AddChild(_visualMesh);
+        DropVisual.Animate(_visualMesh, _age, 0.12f);
+    }
+
+    /// <summary>Vanilla SpawnShimmeredItem: starts faded/hovering upward after a decraft spawn.</summary>
+    public void BeginShimmered()
+    {
+        _shimmered = true;
+        _shimmerTime = 1f;
+        _canPickup = false;
+        _age = 0f;
+        _inShimmer = true;
+        GravityScale = 0f;
+        LinearVelocity = new Vector3(LinearVelocity.X * 0.1f, 0.55f, LinearVelocity.Z * 0.1f);
+    }
+
+    /// <summary>True when the current stack can transform/decraft in Shimmer (vanilla Item.CanShimmer).</summary>
+    public bool CanShimmerNow()
+    {
+        _main ??= GetTree()?.CurrentScene as Main;
+        return ShimmerTransforms.CanShimmer(ItemId, Amount, _main);
+    }
+
+    /// <summary>Immediately resolve the vanilla WorldItem.GetShimmered rules (also test hook).</summary>
+    public bool ApplyShimmerTransform()
+    {
+        _main ??= GetTree()?.CurrentScene as Main;
+        var resolution = ShimmerTransforms.Resolve(ItemId, Amount, _main);
+        if (resolution.Action == ShimmerAction.None)
+        {
+            _shimmerTime = 0f;
+            return false;
+        }
+        _shimmerTransformCount++;
+        switch (resolution.Action)
+        {
+            case ShimmerAction.ChangeItem:
+                ItemId = resolution.NewItemId;
+                Amount = Math.Max(1, resolution.RemainingAmount);
+                CreateVisual();
+                MarkRemainingShimmered();
+                break;
+            case ShimmerAction.Decraft:
+                foreach (var (ingredient, qty) in resolution.Drops ?? new List<(string ItemId, int Amount)>())
+                {
+                    var spawned = _main?.SpawnManager?.SpawnDroppedItem(ingredient, qty, GlobalPosition);
+                    if (spawned != null) spawned.BeginShimmered();
+                }
+                if (resolution.RemainingAmount <= 0)
+                {
+                    NotifyNetworkRemoved();
+                    QueueFree();
+                    return true;
+                }
+                Amount = resolution.RemainingAmount;
+                MarkRemainingShimmered();
+                break;
+            case ShimmerAction.CoinLuck:
+                _main?.Player?.AddShimmerCoinLuck(
+                    ShimmerTransforms.GetCoinLuckPoints(ItemId, Amount));
+                NotifyNetworkRemoved();
+                QueueFree();
+                break;
+            case ShimmerAction.StartSlimeRain:
+                _main?.WorldEvents?.StartSlimeRain();
+                if (resolution.RemainingAmount <= 0)
+                {
+                    NotifyNetworkRemoved();
+                    QueueFree();
+                }
+                else
+                {
+                    Amount = resolution.RemainingAmount;
+                    MarkRemainingShimmered();
+                }
+                break;
+            case ShimmerAction.UnlockRainbowSlime:
+                _main?.SpawnManager?.SpawnNpcAtPosition("TownSlimeRainbow", GlobalPosition);
+                if (resolution.RemainingAmount <= 0)
+                {
+                    NotifyNetworkRemoved();
+                    QueueFree();
+                }
+                else
+                {
+                    Amount = resolution.RemainingAmount;
+                    MarkRemainingShimmered();
+                }
+                break;
+        }
+        return true;
+    }
+
+    private void MarkRemainingShimmered()
+    {
+        _shimmered = true;
+        _shimmerTime = 1f;
+        _canPickup = false;
+        _age = 0f;
+    }
+
+    private void UpdateShimmer(float dt)
+    {
+        _main ??= GetTree()?.CurrentScene as Main;
+        var fluids = _main?.FluidSystem;
+        bool inShimmer = false;
+        if (fluids != null)
+        {
+            inShimmer = fluids.GetFluidAt(GlobalPosition) == FluidType.Shimmer ||
+                fluids.GetFluidAt(GlobalPosition + Vector3.Up * 0.1f) == FluidType.Shimmer;
+        }
+        _inShimmer = inShimmer;
+
+        if (_shimmered)
+        {
+            // Vanilla WorldItem.UpdateItem: shimmered items have gravity = 0 forever; inside
+            // Shimmer they drift upward (velocity.Y -= 0.05/tick), outside they damp to a hover.
+            GravityScale = 0f;
+            var velocity = LinearVelocity;
+            if (inShimmer)
+            {
+                velocity.Y = Mathf.MoveToward(velocity.Y, 0.9f, 3.5f * dt);
+                velocity.X = Mathf.MoveToward(velocity.X, 0f, 4f * dt);
+                velocity.Z = Mathf.MoveToward(velocity.Z, 0f, 4f * dt);
+            }
+            else
+            {
+                velocity = velocity.MoveToward(Vector3.Zero, 2.5f * dt);
+            }
+            LinearVelocity = velocity;
+        }
+        else if (inShimmer)
+        {
+            // Untransformed items sink slowly through Shimmer while shimmerTime charges.
+            GravityScale = 0f;
+            var velocity = LinearVelocity;
+            velocity.Y = Mathf.MoveToward(velocity.Y, -0.2f, 2.0f * dt);
+            velocity.X = Mathf.MoveToward(velocity.X, 0f, 4f * dt);
+            velocity.Z = Mathf.MoveToward(velocity.Z, 0f, 4f * dt);
+            LinearVelocity = velocity;
+        }
+        else
+        {
+            GravityScale = _baseGravityScale;
+        }
+
+        if (!_shimmered)
+        {
+            if (inShimmer && CanShimmerNow())
+            {
+                _shimmerTime = Math.Min(0.9f, _shimmerTime + dt * 0.6f);
+                if (_shimmerTime >= 0.9f - 0.0001f)
+                    ApplyShimmerTransform();
+            }
+            else if (_shimmerTime > 0f)
+            {
+                _shimmerTime = Math.Max(0f, _shimmerTime - dt * 0.6f);
+            }
+        }
+        else if (_shimmerTime > 0f)
+        {
+            _shimmerTime = Math.Max(0f, _shimmerTime - dt * 0.6f);
+        }
+    }
+
     public override void _Process(double delta)
     {
-        _age += (float)delta;
+        float dt = (float)delta;
+        _age += dt;
+        UpdateShimmer(dt);
 
         if (_visualMesh != null)
             DropVisual.Animate(_visualMesh, _age, 0.12f);
 
-        if (!_canPickup && _age >= PickupDelay)
+        if (!_canPickup && _age >= PickupDelay && !(_shimmered && _shimmerTime > 0.01f))
             _canPickup = true;
 
         // Magnetic pull + pickup proximity

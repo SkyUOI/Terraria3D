@@ -58,6 +58,13 @@ internal static class WorldFeatures
     public const int CrimsonCenterX = WorldPlan.CrimsonX;
     public const int CrimsonCenterZ = WorldPlan.CrimsonZ;
 
+    // Vanilla Aether/Shimmer cavern: Pearlstone shell and floor around a recessed Shimmer pool.
+    public const int AetherPoolHalfXZ = 10;
+    public const int AetherPoolDepth = 4;
+    public static int AetherCenterX => WorldPlan.AetherX;
+    public static int AetherCenterZ => WorldPlan.AetherZ;
+    public static int AetherFloorY { get; private set; } = -48;
+
     public const int HiveCenterX = WorldPlan.HiveX;
     public const int HiveCenterZ = WorldPlan.HiveZ;
     public const int MarbleCenterX = WorldPlan.MarbleX;
@@ -131,6 +138,7 @@ internal static class WorldFeatures
         HellFortFloorY = BiomeDetector.GetSurfaceHeight(HellFortCenterX, HellFortCenterZ) - WorldPlan.UnderworldBaseDepth;
         WorldPlan.AetherCenterY = BiomeDetector.GetSurfaceHeight(WorldPlan.AetherX, WorldPlan.AetherZ)
             - WorldPlan.AetherSurfaceDepth;
+        AetherFloorY = WorldPlan.AetherCenterY - WorldPlan.AetherRadiusY / 2;
     }
 
     private static void RefreshBlockCache()
@@ -230,30 +238,39 @@ internal static class WorldFeatures
 
     /// <summary>
     /// Vanilla Aether/Shimmer cavern on the Jungle side outer cavern: Pearlstone-lined
-    /// ellipsoid with ShimmerBlock basin (fluid transmutation tracked in WORLD-SHIMMER-AETHER).
+    /// ellipsoid with a recessed 21x21 Shimmer pool five cells deep, two level cave
+    /// openings along +/-X (ShimmerMakeBiomeOpening), and a walkable Pearlstone floor.
+    /// FluidSystem adds the matching "AetherShimmer" static Shimmer volume at the same cells.
     /// </summary>
     private static void GenerateAether(Span<ushort> data, Vector3I origin, Vector3I size)
     {
         int cx = WorldPlan.AetherX, cz = WorldPlan.AetherZ, cy = WorldPlan.AetherCenterY;
         int rx = WorldPlan.AetherRadiusXZ, ry = WorldPlan.AetherRadiusY;
-        int minX = cx - rx - 2, maxX = cx + rx + 2;
+        int floorY = AetherFloorY;
+        int poolSolidY = floorY - AetherPoolDepth;
+        int tunnelHalfZ = 2;
+        int tunnelReach = rx + 18;
+        int minX = cx - tunnelReach - 1, maxX = cx + tunnelReach + 1;
         int minZ = cz - rx - 2, maxZ = cz + rx + 2;
-        int minY = cy - ry - 2, maxY = cy + ry + 2;
+        int minY = poolSolidY - 2, maxY = cy + ry + 2;
         if (origin.X + size.X <= minX || origin.X > maxX ||
             origin.Z + size.Z <= minZ || origin.Z > maxZ ||
             origin.Y + size.Y <= minY || origin.Y > maxY) return;
         ushort pearl = (ushort)Blocks.Model("Pearlstone");
-        ushort shimmer = (ushort)Blocks.Model("ShimmerBlock");
-        if (pearl == 0 || shimmer == 0) return;
+        if (pearl == 0) return;
 
         int x0 = Math.Max(minX, origin.X), x1 = Math.Min(maxX, origin.X + size.X - 1);
         int y0 = Math.Max(minY, origin.Y), y1 = Math.Min(maxY, origin.Y + size.Y - 1);
         int z0 = Math.Max(minZ, origin.Z), z1 = Math.Min(maxZ, origin.Z + size.Z - 1);
-        for (int z = z0; z <= z1; z++)
-            for (int x = x0; x <= x1; x++)
+        // Ellipsoid shell/floor bounds (tunnel reach is larger than the ellipsoid on X).
+        int ex0 = Math.Max(cx - rx - 2, x0), ex1 = Math.Min(cx + rx + 2, x1);
+        int ez0 = Math.Max(cz - rx - 2, z0), ez1 = Math.Min(cz + rx + 2, z1);
+        for (int z = ez0; z <= ez1; z++)
+            for (int x = ex0; x <= ex1; x++)
             {
                 float nx = (x - cx) / (float)rx;
                 float nz = (z - cz) / (float)rx;
+                bool inPoolXZ = Math.Abs(x - cx) <= AetherPoolHalfXZ && Math.Abs(z - cz) <= AetherPoolHalfXZ;
                 for (int y = y0; y <= y1; y++)
                 {
                     float ny = (y - cy) / (float)ry;
@@ -262,15 +279,45 @@ internal static class WorldFeatures
                     int idx = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
                     if (d <= 0.80f)
                     {
-                        float basin = cy - ry * 0.52f + ((int)(Hash(x >> 2, 77, z >> 2) & 7u) - 3) * 0.14f;
-                        data[idx] = y <= basin ? shimmer : (ushort)0;
+                        if (inPoolXZ && y > poolSolidY && y <= floorY)
+                        {
+                            // Recessed pool basin; FluidSystem's AetherShimmer volume fills
+                            // cells floorY-(depth-1) .. floorY (vanilla Shimmer liquid).
+                            data[idx] = 0;
+                        }
+                        else if (y <= floorY)
+                        {
+                            data[idx] = pearl; // floor, pool floor, rim and basement
+                        }
+                        else
+                        {
+                            data[idx] = 0; // open cavern air above the Shimmer surface
+                        }
                     }
                     else
                     {
-                        data[idx] = (Hash(x, y, z) & 7u) == 0 ? shimmer : pearl;
+                        data[idx] = pearl; // outer Pearlstone shell
                     }
                 }
             }
+
+        // Two cave openings on the +/-X sides (vanilla ShimmerMakeBiomeOpening): a 5x5
+        // tunnel at floor level linking the Aether to surrounding caverns.
+        int tx0 = Math.Max(x0, cx - tunnelReach), tx1 = Math.Min(x1, cx + tunnelReach);
+        int tz0 = Math.Max(z0, cz - tunnelHalfZ), tz1 = Math.Min(z1, cz + tunnelHalfZ);
+        if (tx0 <= tx1 && tz0 <= tz1)
+        {
+            for (int x = tx0; x <= tx1; x++)
+                for (int z = tz0; z <= tz1; z++)
+                {
+                    bool inPoolTop = Math.Abs(x - cx) <= AetherPoolHalfXZ &&
+                        Math.Abs(z - cz) <= AetherPoolHalfXZ;
+                    if (!inPoolTop)
+                        SetIfInBounds(data, origin, size, x, floorY, z, pearl);
+                    for (int y = floorY + 1; y <= floorY + 5; y++)
+                        SetIfInBounds(data, origin, size, x, y, z, 0);
+                }
+        }
     }
 
     public static void ApplyHardmodeVStrip(Span<ushort> data, Vector3I origin, Vector3I size)

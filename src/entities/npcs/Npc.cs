@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.world;
 
 namespace Terraria3D.entities.npcs;
 
@@ -21,6 +22,17 @@ public partial class Npc : Entity
     public Vector3 HomePosition { get; set; }
 
     public bool Talking { get; set; }
+
+    /// <summary>Vanilla NPC.townNpcVariationIndex == 1 shimmered town form (saved with world).</summary>
+    public bool ShimmerVariant { get; set; }
+    /// <summary>Seconds submerged in Shimmer toward the vanilla 90-tick (1.5s) transform.</summary>
+    public float ShimmerExposure { get; private set; }
+    public int ShimmerTransformCount { get; private set; }
+    public const float ShimmerTransformSeconds = 1.5f;
+
+    private float _shimmerTransformCooldown;
+    private Node3D? _shimmerGlow;
+    private static StandardMaterial3D? _shimmerOverlayMaterial;
 
     private Node3D? _model3d;
     private Node3D? _armL;
@@ -107,6 +119,48 @@ public partial class Npc : Entity
         ["BartenderUnconscious"] = ("NPC_579", 1),
     };
 
+    // Vanilla NPCID.Sets.ShimmerTownTransform: town NPCs that toggle their shimmered
+    // variation when they soak in Shimmer (NPCID values map to NPC_<id>_Alt_1 sprites).
+    private static readonly Dictionary<string, int> ShimmerTownNpcIds = new()
+    {
+        ["Guide"] = 22,
+        ["Merchant"] = 17,
+        ["Nurse"] = 18,
+        ["ArmsDealer"] = 19,
+        ["Dryad"] = 20,
+        ["Demolitionist"] = 38,
+        ["DyeTrader"] = 207,
+        ["Clothier"] = 54,
+        ["Wizard"] = 108,
+        ["Mechanic"] = 124,
+        ["Steampunker"] = 178,
+        ["BestiaryGirl"] = 633,
+        ["Golfer"] = 588,
+        ["Cyborg"] = 209,
+        ["PartyGirl"] = 208,
+        ["WitchDoctor"] = 228,
+        ["Pirate"] = 229,
+        ["Stylist"] = 353,
+        ["Truffle"] = 160,
+        ["Painter"] = 227,
+        ["Princess"] = 663,
+        ["SantaClaus"] = 142,
+        ["SkeletonMerchant"] = 453,
+        ["Angler"] = 369,
+        ["TaxCollector"] = 441,
+        ["TravellingMerchant"] = 368,
+        ["OldMan"] = 37,
+        ["Tavernkeep"] = 550,
+    };
+
+    private static readonly Dictionary<string, string> DefaultTownSprites = new()
+    {
+        ["Guide"] = "NPC_22",
+        ["Merchant"] = "NPC_17",
+        ["Nurse"] = "NPC_18",
+        ["GoblinTinkerer"] = "NPC_107",
+    };
+
     // Town pets/slimes use the vanilla locomotion frame ranges (total frames minus
     // NPCID.Sets.ExtraFramesCount): Cat 28-18=10, Dog 28-11=17, Bunny 27-20=7, Slimes 14-6=8.
     private static readonly Dictionary<string, (string Sprite, int Frames, int WalkFrames)> TownPetVisuals = new()
@@ -191,12 +245,31 @@ public partial class Npc : Entity
         }
         if (!TownSpriteOverrides.TryGetValue(TypeId, out var visual))
         {
+            if (sprite != null && ShimmerTownNpcIds.TryGetValue(TypeId, out int defaultNpcId))
+            {
+                string baseSprite = DefaultTownSprites.TryGetValue(TypeId, out string? known) ? known : sprite.SpriteName;
+                string altSprite = $"NPC_{defaultNpcId}_Alt_1";
+                string wanted = ShimmerVariant && LocalAssets.RawImage(altSprite) != null ? altSprite : baseSprite;
+                if (sprite.SpriteName != wanted)
+                {
+                    sprite.SpriteName = wanted;
+                    sprite.Rebuild();
+                }
+            }
             TryAttach3dModel(sprite);
+            ApplyShimmerVisual();
             return;
         }
         if (sprite != null)
         {
-            sprite.SpriteName = visual.Sprite;
+            string spriteName = visual.Sprite;
+            if (ShimmerVariant && ShimmerTownNpcIds.TryGetValue(TypeId, out int npcId))
+            {
+                string altSprite = $"NPC_{npcId}_Alt_1";
+                if (LocalAssets.RawImage(altSprite) != null)
+                    spriteName = altSprite;
+            }
+            sprite.SpriteName = spriteName;
             sprite.TotalFrames = visual.Frames;
             sprite.SheetColumns = 1;
             sprite.SheetRows = visual.Frames;
@@ -210,6 +283,114 @@ public partial class Npc : Entity
             sprite.Rebuild();
         }
         TryAttach3dModel(sprite);
+        ApplyShimmerVisual();
+    }
+
+    private static StandardMaterial3D ShimmerOverlayMaterial => _shimmerOverlayMaterial ??= new StandardMaterial3D
+    {
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        AlbedoColor = new Color(0.86f, 0.46f, 1f, 0.22f),
+        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        BlendMode = BaseMaterial3D.BlendModeEnum.Mix,
+        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+    };
+
+    /// <summary>Apply the vanilla shimmered town portrait/sprite/model glow for ShimmerVariant.</summary>
+    private void ApplyShimmerVisual()
+    {
+        bool on = ShimmerVariant && ShimmerTownNpcIds.ContainsKey(TypeId);
+        if (_model3d != null && GodotObject.IsInstanceValid(_model3d))
+            ApplyShimmerOverlay(_model3d, on);
+        if (on)
+        {
+            if (_shimmerGlow == null || !GodotObject.IsInstanceValid(_shimmerGlow))
+            {
+                _shimmerGlow = new OmniLight3D
+                {
+                    Name = "ShimmerGlow",
+                    LightColor = new Color(0.88f, 0.52f, 1f),
+                    LightEnergy = 1.1f,
+                    OmniRange = 3.4f,
+                    Position = new Vector3(0f, 0.1f, 0f),
+                    ShadowEnabled = false,
+                };
+                AddChild(_shimmerGlow);
+            }
+            _shimmerGlow.Visible = true;
+        }
+        else if (_shimmerGlow != null && GodotObject.IsInstanceValid(_shimmerGlow))
+        {
+            _shimmerGlow.Visible = false;
+        }
+    }
+
+    private static void ApplyShimmerOverlay(Node node, bool on)
+    {
+        if (node is MeshInstance3D mesh)
+            mesh.MaterialOverlay = on ? ShimmerOverlayMaterial : null;
+        foreach (Node child in node.GetChildren())
+            ApplyShimmerOverlay(child, on);
+    }
+
+    /// <summary>True while this town NPC is submerged in Shimmer (FluidType 4).</summary>
+    public bool IsInShimmer()
+    {
+        var fluids = Player?.MainScene?.FluidSystem;
+        if (fluids == null) return false;
+        return fluids.GetFluidAt(GlobalPosition) == FluidType.Shimmer ||
+            fluids.GetFluidAt(GlobalPosition - Vector3.Up * 0.5f) == FluidType.Shimmer;
+    }
+
+    /// <summary>Vanilla NPC.GetShimmered town transform: toggle the shimmered variation.</summary>
+    public bool TransformWithShimmer()
+    {
+        if (!ShimmerTownNpcIds.ContainsKey(TypeId)) return false;
+        ShimmerVariant = !ShimmerVariant;
+        ShimmerTransformCount++;
+        ShimmerExposure = 0f;
+        _shimmerTransformCooldown = 1.5f;
+        ApplyVisualForType();
+        TeleportOutOfShimmer();
+        return true;
+    }
+
+    private void TeleportOutOfShimmer()
+    {
+        var main = Player?.MainScene;
+        if (main?.Terrain == null) return;
+        var fluids = main.FluidSystem;
+        if (fluids == null || fluids.GetFluidAt(GlobalPosition) != FluidType.Shimmer) return;
+        var tool = main.Terrain.GetVoxelTool();
+        if (tool == null) return;
+        try
+        {
+            Vector3 local = main.Terrain.ToLocal(GlobalPosition);
+            Vector3I origin = new(Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
+            // Vanilla AI_007_TownEntities_Shimmer_TeleportToLandingSpot: exit the shimmer
+            // onto the nearest free spot that is not submerged in Shimmer.
+            for (int radius = 1; radius <= 10; radius++)
+                for (int dy = -5; dy <= 14; dy++)
+                    for (int dx = -radius; dx <= radius; dx++)
+                        for (int dz = -radius; dz <= radius; dz++)
+                        {
+                            if (Math.Abs(dx) != radius && Math.Abs(dz) != radius) continue;
+                            var cell = origin + new Vector3I(dx, dy, dz);
+                            if (tool.GetVoxel(cell) != 0 || tool.GetVoxel(cell + Vector3I.Up) != 0) continue;
+                            if (tool.GetVoxel(cell + Vector3I.Down) == 0) continue;
+                            Vector3 world = main.Terrain.ToGlobal(new Vector3(
+                                cell.X + 0.5f, cell.Y + 1.05f, cell.Z + 0.5f));
+                            if (fluids.GetFluidAt(world) == FluidType.Shimmer) continue;
+                            GlobalPosition = world;
+                            Velocity = Vector3.Zero;
+                            return;
+                        }
+            GlobalPosition += Vector3.Up * 3f;
+            Velocity = Vector3.Zero;
+        }
+        finally
+        {
+            tool.Dispose();
+        }
     }
 
     private void TryAttach3dModel(Hd2dSprite? sprite)
@@ -262,10 +443,29 @@ public partial class Npc : Entity
     public override void _PhysicsProcess(double delta)
     {
         base._PhysicsProcess(delta);
+        UpdateShimmer((float)delta);
         Update3dAnimation((float)delta);
         // Vanilla NPC 37 vanishes once Skeletron (boss 3) has been defeated.
         if (TypeId == "OldMan" && Player?.MainScene?.IsBossDefeated("Skeletron") == true)
             QueueFree();
+    }
+
+    private void UpdateShimmer(float dt)
+    {
+        if (_shimmerTransformCooldown > 0f)
+            _shimmerTransformCooldown = Math.Max(0f, _shimmerTransformCooldown - dt);
+        if (!ShimmerTownNpcIds.ContainsKey(TypeId) || TypeId == "BartenderUnconscious")
+            return;
+        if (IsInShimmer() && _shimmerTransformCooldown <= 0f)
+        {
+            ShimmerExposure += dt;
+            if (ShimmerExposure >= ShimmerTransformSeconds)
+                TransformWithShimmer();
+        }
+        else
+        {
+            ShimmerExposure = Math.Max(0f, ShimmerExposure - dt * 0.5f);
+        }
     }
 
     private void Update3dAnimation(float dt)

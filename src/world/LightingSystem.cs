@@ -26,6 +26,7 @@ public partial class LightingSystem : Node
     // Terraria/ID/TorchID.cs: TorchColor(TorchID.Torch) and TileLightScanner lava color.
     public static readonly Color TorchLightColor = new(1f, 0.95f, 0.8f);
     public static readonly Color LavaLightColor = new(0.55f, 0.33f, 0.11f);
+    public static readonly Color ShimmerLightColor = new(0.72f, 0.40f, 0.95f);
     public static readonly Color AmbientLightColor = new(0.035f, 0.042f, 0.06f);
     private const float SunGain = 0.98f;
 
@@ -340,7 +341,15 @@ public partial class LightingSystem : Node
 
             foreach (FluidSystem.FluidVolume volume in fluids.Volumes)
             {
-                if (volume.Type != FluidType.Lava) continue;
+                // Vanilla lava and Shimmer liquids emit local light into the tile light map
+                // (Liquid.cs / LightingEngine; Shimmer glows pink-violet in the Aether).
+                Color fluidLight;
+                if (volume.Type == FluidType.Lava)
+                    fluidLight = LavaLightColor;
+                else if (volume.Type == FluidType.Shimmer)
+                    fluidLight = ShimmerLightColor;
+                else
+                    continue;
                 Vector3 localMin = terrain.ToLocal(volume.Bounds.Position);
                 Vector3 localMax = terrain.ToLocal(volume.Bounds.Position + volume.Bounds.Size);
                 int minX = Mathf.Max(0, Mathf.FloorToInt(localMin.X) - _origin.X);
@@ -356,7 +365,7 @@ public partial class LightingSystem : Node
                         {
                             int idx = Index(x, y, z);
                             if (_opaque[idx] == 0)
-                                AddLocalEmitter(new Vector3I(_origin.X + x, _origin.Y + y, _origin.Z + z), LavaLightColor);
+                                AddLocalEmitter(new Vector3I(_origin.X + x, _origin.Y + y, _origin.Z + z), fluidLight);
                         }
             }
         }

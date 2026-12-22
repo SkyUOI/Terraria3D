@@ -127,7 +127,14 @@ public partial class MainGameUi
         _chatBubble.Visible = false;
         _dialog.Visible = true;
         string portraitType = npc.TypeId == "BartenderUnconscious" ? "Tavernkeep" : npc.TypeId;
-        _portrait.Texture = LocalAssets.Image($"TownNPCs/Portraits/Portrait_{portraitType}");
+        string portraitKey = $"TownNPCs/Portraits/Portrait_{portraitType}";
+        if (npc.ShimmerVariant)
+        {
+            string shimmerKey = portraitKey + "_shimmer";
+            if (LocalAssets.Image(shimmerKey) != null)
+                portraitKey = shimmerKey;
+        }
+        _portrait.Texture = LocalAssets.Image(portraitKey);
         _speaker.Text = npc.GivenName;
         _petChatterIndex = 1;
         foreach (Node child in _dialogActions.GetChildren())

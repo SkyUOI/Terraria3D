@@ -116,13 +116,21 @@ func run_checks():
 			for y in 10:
 				if aether_c.get_voxel(x, y, z, 0) != aether_a.get_voxel(x + 4, y + 4, z + 4, 0):
 					return fail("Aether generation mismatch across overlapping buffers.")
-	var shimmer_count := count_ids(aether_a, ["ShimmerBlock"])
+	# WORLD-SHIMMER-AETHER: vanilla Aether uses a Pearlstone shell/floor around a recessed
+	# Shimmer liquid pool (static FluidType 4 volume), not solid ShimmerBlock terrain.
 	var pearl_count := count_ids(aether_a, ["Pearlstone"])
-	if shimmer_count < 200 or pearl_count < 200:
-		return fail("Aether cavern is missing Shimmer/Pearlstone volume (shimmer=%d pearl=%d)." % [shimmer_count, pearl_count])
+	if pearl_count < 200:
+		return fail("Aether cavern is missing Pearlstone shell/floor volume (pearl=%d)." % pearl_count)
 	var center_model: int = aether_a.get_voxel(12, 10, 12, 0)
 	if center_model != 0:
-		return fail("Aether cavern center should be open air above the Shimmer basin.")
+		return fail("Aether cavern center should be open air above the Shimmer pool.")
+	if aether_a.get_voxel(12, 4, 12, 0) != 0:
+		return fail("Aether pool surface cell should be a recessed liquid basin.")
+	if progress.GetBlockIdForModel(aether_a.get_voxel(12, 0, 12, 0)) != "Pearlstone":
+		return fail("Aether pool floor and basement must be Pearlstone.")
+	var aether_pool_world: Vector3 = terrain.to_global(Vector3(aether.x + 0.5, cy - 8.0, aether.y + 0.5))
+	if int(current_scene.FluidSystem.GetFluidTypeAt(aether_pool_world)) != 4:
+		return fail("Aether Shimmer pool static fluid volume is missing (FluidType 4 expected).")
 	# Spawn surface must stay free of progression blocks in non-Hardmode generation.
 	var spawn_buf := generate(Vector3i(-8, 44, -8), Vector3i(16, 16, 16))
 	if count_ids(spawn_buf, ["Pearlstone", "ShimmerBlock", "HallowedGrass", "CorruptGrass", "CrimsonGrass"]) > 0:

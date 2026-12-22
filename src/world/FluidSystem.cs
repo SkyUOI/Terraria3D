@@ -48,6 +48,30 @@ public partial class FluidSystem : Node3D
     private float _honeyTickTimer;
     private double _breathTickAccumulator;
     private FluidType _lastPlayerFluid = FluidType.None;
+    private bool _aetherShimmerAdded;
+    private float _playerShimmerBuff;
+    private float _playerShimmerTime;
+    private uint _playerBaseCollisionMask;
+    private bool _playerMaskOverridden;
+
+    /// <summary>True while the player has vanilla Shimmering (buff 353) phase-sink state.</summary>
+    public bool PlayerShimmering => _playerShimmerBuff > 0f;
+    public float PlayerShimmerBuffSeconds => _playerShimmerBuff;
+    public int ShimmerPhaseEvents { get; private set; }
+    public int ShimmerUnstuckEvents { get; private set; }
+    public string AetherFluidVolumeName => "AetherShimmer";
+    public bool HasFluidVolume(string name)
+    {
+        foreach (var volume in _volumes)
+            if (volume.Name == name) return true;
+        return false;
+    }
+    public int FluidVolumeType(string name)
+    {
+        foreach (var volume in _volumes)
+            if (volume.Name == name) return (int)volume.Type;
+        return 0;
+    }
 
     // ── Cellular liquid simulation ────────────────────────────────────
     private readonly Dictionary<Vector3I, SimCell> _cells = new();
@@ -85,6 +109,11 @@ public partial class FluidSystem : Node3D
     {
         var bounds = new Aabb(center - size * 0.5f, size);
         var material = CreateFluidMaterial(type);
+        // Preserve vanilla 16px liquid pixel density on large static volumes instead of
+        // stretching one liquid tile across the whole box.
+        material.Uv1Triplanar = true;
+        material.Uv1WorldTriplanar = false;
+        material.Uv1Scale = Vector3.One * (1f / Constants.BlockSize);
         var mesh = new MeshInstance3D
         {
             Name = name,
@@ -102,6 +131,17 @@ public partial class FluidSystem : Node3D
                 LightColor = new Color(1f, 0.42f, 0.12f),
                 LightEnergy = 2.2f,
                 OmniRange = Math.Max(size.X, size.Z) + 4f,
+                ShadowEnabled = false,
+            });
+        }
+        else if (type == FluidType.Shimmer)
+        {
+            // Vanilla Shimmer emits a bright pinkish-purple glow; light the Aether cavern.
+            mesh.AddChild(new OmniLight3D
+            {
+                LightColor = new Color(0.88f, 0.52f, 1f),
+                LightEnergy = 4.5f,
+                OmniRange = Math.Max(size.X, size.Z) * 1.35f + 7f,
                 ShadowEnabled = false,
             });
         }
@@ -150,7 +190,7 @@ public partial class FluidSystem : Node3D
         var mat = new StandardMaterial3D
         {
             AlbedoColor = col,
-            Roughness = type == FluidType.Honey ? 0.32f : 0.12f,
+            Roughness = type == FluidType.Honey ? 0.32f : type == FluidType.Shimmer ? 0.85f : 0.12f,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled,
         };
@@ -182,6 +222,26 @@ public partial class FluidSystem : Node3D
     {
         base._Ready();
         EnsureSimVisuals();
+        EnsureAetherShimmerVolume();
+    }
+
+    /// <summary>
+    /// Register the deterministic Aether/Shimmer pool static volume matching the cells carved
+    /// by WorldFeatures.GenerateAether (21x21 cells, 4 cells deep, top cell = AetherFloorY).
+    /// </summary>
+    private void EnsureAetherShimmerVolume()
+    {
+        if (_aetherShimmerAdded || MainScene?.Terrain == null) return;
+        _aetherShimmerAdded = true;
+        int cx = WorldFeatures.AetherCenterX, cz = WorldFeatures.AetherCenterZ;
+        int floorY = WorldFeatures.AetherFloorY;
+        int half = WorldFeatures.AetherPoolHalfXZ;
+        int depth = WorldFeatures.AetherPoolDepth;
+        Vector3 center = MainScene.Terrain.ToGlobal(new Vector3(
+            cx + 0.5f, floorY + 1f - depth * 0.5f, cz + 0.5f));
+        float width = (half * 2 + 1) * Constants.BlockSize - 0.12f;
+        float height = depth * Constants.BlockSize - 0.06f;
+        AddVolume("AetherShimmer", FluidType.Shimmer, center, new Vector3(width, height, width));
     }
 
     private void EnsureSimVisuals()
@@ -390,6 +450,7 @@ public partial class FluidSystem : Node3D
     public override void _Process(double delta)
     {
         base._Process(delta);
+        EnsureAetherShimmerVolume();
         PumpPendingSolidEdits();
         PlacedHouseItem.CheckLavaDamage(MainScene!);
         if (_cells.Count == 0) return;
@@ -875,6 +936,128 @@ public partial class FluidSystem : Node3D
             _honeyTickTimer = 0f;
         }
 
+        UpdateShimmerPhase(player, bodyFluid, headFluid, delta);
         return bodyFluid;
+    }
+
+    // ── Shimmer contact: vanilla buff 353 phase-sink ────────────────────
+    private bool IsWorldSolid(Vector3 worldPos)
+    {
+        if (MainScene?.Terrain == null) return false;
+        return IsSolidCell(WorldToCell(worldPos));
+    }
+
+    /// <summary>
+    /// Vanilla Player buff 353 (Shimmering): while submerged in Shimmer the player gains a
+    /// 60-tick Shimmering buff and ignores tile collisions (position += velocity * 0.375,
+    /// Player.cs lines 14664/22900); embedded in blocks the buff refreshes to 6 ticks until
+    /// TryToShimmerUnstuck finds a Shimmer-free spot after 20s with input (or 60s idle).
+    /// In this 3D adaptation we disable the CharacterBody3D collision mask while shimmering
+    /// and cap phase velocity; leaving Shimmer decays the buff before restoring collisions.
+    /// </summary>
+    private void UpdateShimmerPhase(Player player, FluidType bodyFluid, FluidType headFluid, float delta)
+    {
+        if (player.IsDead) return;
+        bool inShimmer = bodyFluid == FluidType.Shimmer || headFluid == FluidType.Shimmer;
+        if (inShimmer)
+        {
+            if (_playerShimmerBuff <= 0f)
+                ShimmerPhaseEvents++;
+            _playerShimmerBuff = 1f;
+        }
+        else if (_playerShimmerBuff > 0f)
+        {
+            bool embedded = IsWorldSolid(player.GlobalPosition) ||
+                IsWorldSolid(player.GlobalPosition - Vector3.Up * 0.5f);
+            if (embedded)
+                _playerShimmerBuff = Math.Max(_playerShimmerBuff, 0.1f);
+            _playerShimmerBuff = Math.Max(0f, _playerShimmerBuff - delta);
+        }
+
+        if (_playerShimmerBuff > 0f)
+        {
+            if (!_playerMaskOverridden)
+            {
+                _playerBaseCollisionMask = player.CollisionMask;
+                _playerMaskOverridden = true;
+            }
+            _playerShimmerTime += delta;
+            player.CollisionMask = 0;
+            // Phase movement ignores blocks but is slow (vanilla 0.375 movement multiplier).
+            var velocity = player.Velocity;
+            velocity.Y = Mathf.Clamp(velocity.Y, -4.5f, 1.4f);
+            player.Velocity = velocity;
+            bool pressing = Input.IsActionPressed("move_left") || Input.IsActionPressed("move_right") ||
+                Input.IsActionPressed("move_forward") || Input.IsActionPressed("move_back") ||
+                Input.IsActionPressed("jump");
+            if (_playerShimmerTime >= 60f || (pressing && _playerShimmerTime >= 20f))
+                UnstuckShimmerPlayer(player);
+        }
+        else
+        {
+            if (_playerMaskOverridden)
+            {
+                player.CollisionMask = _playerBaseCollisionMask;
+                _playerMaskOverridden = false;
+            }
+            if (_playerShimmerTime > 0f)
+            {
+                _playerShimmerTime = 0f;
+                if (IsWorldSolid(player.GlobalPosition) ||
+                    IsWorldSolid(player.GlobalPosition - Vector3.Up * 0.5f))
+                    UnstuckShimmerPlayer(player);
+            }
+        }
+    }
+
+    /// <summary>Vanilla Player.ShimmerUnstuck: teleport to the closest non-Shimmer free spot.</summary>
+    public void UnstuckShimmerPlayer()
+    {
+        if (MainScene?.Player is Player player)
+            UnstuckShimmerPlayer(player);
+    }
+
+    private void UnstuckShimmerPlayer(Player player)
+    {
+        _playerShimmerBuff = 0f;
+        _playerShimmerTime = 0f;
+        if (_playerMaskOverridden)
+        {
+            player.CollisionMask = _playerBaseCollisionMask;
+            _playerMaskOverridden = false;
+        }
+        if (MainScene?.Terrain == null) return;
+        var tool = MainScene.Terrain.GetVoxelTool();
+        if (tool == null) return;
+        try
+        {
+            Vector3 local = MainScene.Terrain.ToLocal(player.GlobalPosition);
+            Vector3I origin = new(Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
+            for (int radius = 0; radius <= 24; radius++)
+                for (int dy = 0; dy <= 16; dy++)
+                    for (int dx = -radius; dx <= radius; dx++)
+                        for (int dz = -radius; dz <= radius; dz++)
+                        {
+                            if (radius > 0 && Math.Abs(dx) != radius && Math.Abs(dz) != radius) continue;
+                            var cell = origin + new Vector3I(dx, dy, dz);
+                            if (tool.GetVoxel(cell) != 0 || tool.GetVoxel(cell + Vector3I.Up) != 0) continue;
+                            if (tool.GetVoxel(cell + Vector3I.Down) == 0) continue;
+                            Vector3 world = MainScene.Terrain.ToGlobal(new Vector3(
+                                cell.X + 0.5f, cell.Y + 1.02f, cell.Z + 0.5f));
+                            if (GetFluidAt(world) == FluidType.Shimmer) continue;
+                            player.GlobalPosition = world;
+                            player.Velocity = Vector3.Zero;
+                            ShimmerUnstuckEvents++;
+                            return;
+                        }
+            // Fallback: lift out of the current column.
+            player.GlobalPosition += Vector3.Up * 3f;
+            player.Velocity = Vector3.Zero;
+            ShimmerUnstuckEvents++;
+        }
+        finally
+        {
+            tool.Dispose();
+        }
     }
 }

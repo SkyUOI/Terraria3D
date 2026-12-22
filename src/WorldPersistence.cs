@@ -16,7 +16,7 @@ public sealed class WorldPersistence
 {
     private readonly Dictionary<Vector3I, int> _voxelEdits = new();
     private readonly Queue<(Vector3I Pos, int ModelId)> _pendingReapply = new();
-    private readonly Dictionary<string, bool> _pendingNpcStates = new();
+    private readonly Dictionary<string, (bool MovedIn, bool ShimmerVariant)> _pendingNpcStates = new();
     private readonly List<(Vector3I Cell, int Type, int Level)> _pendingFluidCells = new();
     public HashSet<string> DefeatedBosses { get; } = new();
     public HashSet<string> BrokenPlanteraBulbs { get; } = new();
@@ -382,7 +382,7 @@ public sealed class WorldPersistence
             if (state.NpcStates != null)
             {
                 foreach (var n in state.NpcStates)
-                    if (!string.IsNullOrEmpty(n.NpcId)) _pendingNpcStates[n.NpcId] = n.HasMovedIn;
+                    if (!string.IsNullOrEmpty(n.NpcId)) _pendingNpcStates[n.NpcId] = (n.HasMovedIn, n.ShimmerVariant);
             }
         }
         catch (Exception ex)
@@ -437,8 +437,12 @@ public sealed class WorldPersistence
             {
                 if (node is not entities.npcs.Npc npc || !GodotObject.IsInstanceValid(npc)) continue;
                 string key = string.IsNullOrEmpty(npc.NpcId) ? npc.TypeId : npc.NpcId;
-                if (_pendingNpcStates.TryGetValue(key, out bool movedIn))
-                    npc.HasMovedIn = movedIn;
+                if (_pendingNpcStates.TryGetValue(key, out var state))
+                {
+                    npc.HasMovedIn = state.MovedIn;
+                    npc.ShimmerVariant = state.ShimmerVariant;
+                    npc.ApplyVisualForType();
+                }
             }
         }
         _pendingNpcStates.Clear();
@@ -667,7 +671,7 @@ public sealed class WorldPersistence
                 if (node is not entities.npcs.Npc npc || !GodotObject.IsInstanceValid(npc)) continue;
                 string key = string.IsNullOrEmpty(npc.NpcId) ? npc.TypeId : npc.NpcId;
                 if (!string.IsNullOrEmpty(key))
-                    dto.NpcStates.Add(new NpcStateDto { NpcId = key, HasMovedIn = npc.HasMovedIn });
+                    dto.NpcStates.Add(new NpcStateDto { NpcId = key, HasMovedIn = npc.HasMovedIn, ShimmerVariant = npc.ShimmerVariant });
             }
         }
 
@@ -829,6 +833,7 @@ public sealed class WorldPersistence
     {
         public string NpcId { get; set; } = "";
         public bool HasMovedIn { get; set; }
+        public bool ShimmerVariant { get; set; }
     }
 
     private sealed class VoxelEditDto

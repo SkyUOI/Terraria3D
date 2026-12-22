@@ -19,12 +19,21 @@ public partial class WallSystem : Node3D
         public string WallId = "WoodWall";
         public MeshInstance3D? Visual;
         public MeshInstance3D? Overdraw;
+        public MeshInstance3D? Outline;
         public int FrameColumn;
         public int FrameRow;
         public int FrameVariant;
+        public int StoredVariant;
         public int NeighborMask;
+        public int OutlineMask;
         public int AnimationFrame;
     }
+
+    private readonly record struct WallKey(Vector3I SolidCell, Vector3I Normal);
+
+    private readonly record struct EdgeKey(int Axis, int A, int B, int Start);
+
+    private readonly record struct FaceEdge(int Bit, EdgeKey Key);
 
     private sealed class MaterialEntry
     {
@@ -34,8 +43,11 @@ public partial class WallSystem : Node3D
     }
 
     private readonly Dictionary<(Vector3I Cell, Vector3I Normal), WallEntry> _walls = new();
+    private readonly Dictionary<EdgeKey, HashSet<WallKey>> _edgeWalls = new();
     private static readonly Dictionary<string, MaterialEntry> MaterialCache = new();
     private static readonly Dictionary<(int Width, int Height, int FrameX, int FrameY, bool Center), ArrayMesh> MeshCache = new();
+    private static readonly Dictionary<int, ArrayMesh> OutlineMeshCache = new();
+    private static StandardMaterial3D? _outlineMaterial;
     private double _wallTicks;
     private long _animationTick;
 
@@ -163,19 +175,169 @@ public partial class WallSystem : Node3D
         st.AddVertex(position);
     }
 
+    private static Material OutlineMaterial => _outlineMaterial ??= new StandardMaterial3D
+    {
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        AlbedoColor = new Color(0f, 0f, 0f, 71f / 255f),
+        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+    };
+
+    // Vanilla WallDrawing draws a 2x16 strip from Wall_Outline (black alpha 71) on each
+    // differing wallBlend edge. The 3D strip is 2/16 of a block wide on that face.
+    private static ArrayMesh GetOutlineMesh(int mask)
+    {
+        if (OutlineMeshCache.TryGetValue(mask, out var cached)) return cached;
+        float half = Constants.BlockSize * 0.5f;
+        float w = Constants.BlockSize * (2f / 16f);
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        void Quad(float x0, float y0, float x1, float y1)
+        {
+            Vector3 a = new(x0, y1, 0f);
+            Vector3 b = new(x1, y1, 0f);
+            Vector3 c = new(x1, y0, 0f);
+            Vector3 d = new(x0, y0, 0f);
+            AddOutlineVertex(st, a);
+            AddOutlineVertex(st, b);
+            AddOutlineVertex(st, c);
+            AddOutlineVertex(st, a);
+            AddOutlineVertex(st, c);
+            AddOutlineVertex(st, d);
+        }
+        if ((mask & 1) != 0) Quad(-half, half - w, half, half);
+        if ((mask & 2) != 0) Quad(-half, -half, -half + w, half);
+        if ((mask & 4) != 0) Quad(half - w, -half, half, half);
+        if ((mask & 8) != 0) Quad(-half, -half, half, -half + w);
+        var mesh = st.Commit();
+        OutlineMeshCache[mask] = mesh;
+        return mesh;
+    }
+
+    private static void AddOutlineVertex(SurfaceTool st, Vector3 position)
+    {
+        st.SetNormal(Vector3.Back);
+        st.SetUV(Vector2.Zero);
+        st.AddVertex(position);
+    }
+
+    private static int AxisIndex(Vector3I v) => v.X != 0 ? 0 : v.Y != 0 ? 1 : 2;
+
+    private static int AxisComponent(Vector3I v, int axis) => axis == 0 ? v.X : axis == 1 ? v.Y : v.Z;
+
+    private static EdgeKey EdgeFromPoints(Vector3I a, Vector3I b)
+    {
+        if (a.X != b.X) return new EdgeKey(0, a.Y, a.Z, System.Math.Min(a.X, b.X));
+        if (a.Y != b.Y) return new EdgeKey(1, a.X, a.Z, System.Math.Min(a.Y, b.Y));
+        return new EdgeKey(2, a.X, a.Y, System.Math.Min(a.Z, b.Z));
+    }
+
+    /// <summary>
+    /// Face edges in doubled cell coordinates. Matching the same geometric edge connects both
+    /// coplanar neighbors and perpendicular wall faces around 3D corners.
+    /// </summary>
+    private static FaceEdge[] FaceEdges(Vector3I solidCell, Vector3I normal)
+    {
+        var (up, right) = PlaneTangents(normal);
+        int normalAxis = AxisIndex(normal);
+        int rightAxis = AxisIndex(right);
+        int upAxis = AxisIndex(up);
+        int[] lo = [solidCell.X * 2, solidCell.Y * 2, solidCell.Z * 2];
+        int[] hi = [lo[0] + 2, lo[1] + 2, lo[2] + 2];
+        int plane = AxisComponent(normal, normalAxis) > 0 ? hi[normalAxis] : lo[normalAxis];
+        int rightPos = AxisComponent(right, rightAxis) > 0 ? hi[rightAxis] : lo[rightAxis];
+        int leftPos = AxisComponent(right, rightAxis) > 0 ? lo[rightAxis] : hi[rightAxis];
+        int upPos = AxisComponent(up, upAxis) > 0 ? hi[upAxis] : lo[upAxis];
+        int downPos = AxisComponent(up, upAxis) > 0 ? lo[upAxis] : hi[upAxis];
+        Vector3I Point(int r, int u)
+        {
+            int[] c = new int[3];
+            c[normalAxis] = plane;
+            c[rightAxis] = r;
+            c[upAxis] = u;
+            return new Vector3I(c[0], c[1], c[2]);
+        }
+        Vector3I topLeft = Point(leftPos, upPos);
+        Vector3I topRight = Point(rightPos, upPos);
+        Vector3I bottomLeft = Point(leftPos, downPos);
+        Vector3I bottomRight = Point(rightPos, downPos);
+        return
+        [
+            new FaceEdge(1, EdgeFromPoints(topLeft, topRight)),
+            new FaceEdge(2, EdgeFromPoints(topLeft, bottomLeft)),
+            new FaceEdge(4, EdgeFromPoints(topRight, bottomRight)),
+            new FaceEdge(8, EdgeFromPoints(bottomLeft, bottomRight)),
+        ];
+    }
+
+    private void RegisterWallEdges(WallEntry entry, List<WallKey> neighbors)
+    {
+        var self = new WallKey(entry.SolidCell, entry.Normal);
+        foreach (var edge in FaceEdges(entry.SolidCell, entry.Normal))
+        {
+            if (!_edgeWalls.TryGetValue(edge.Key, out var set))
+            {
+                set = new HashSet<WallKey>();
+                _edgeWalls[edge.Key] = set;
+            }
+            foreach (var other in set)
+                if (other != self) neighbors.Add(other);
+            set.Add(self);
+        }
+    }
+
+    private void UnregisterWallEdges(Vector3I solidCell, Vector3I normal, List<WallKey> neighbors)
+    {
+        var self = new WallKey(solidCell, normal);
+        foreach (var edge in FaceEdges(solidCell, normal))
+        {
+            if (!_edgeWalls.TryGetValue(edge.Key, out var set)) continue;
+            set.Remove(self);
+            foreach (var other in set) neighbors.Add(other);
+            if (set.Count == 0) _edgeWalls.Remove(edge.Key);
+        }
+    }
+
+    private void RefreshWallKeys(List<WallKey> neighbors)
+    {
+        if (neighbors.Count == 0) return;
+        var seen = new HashSet<WallKey>();
+        foreach (var neighbor in neighbors)
+            if (seen.Add(neighbor) && _walls.TryGetValue((neighbor.SolidCell, neighbor.Normal), out var entry))
+                UpdateWallVisual(entry);
+    }
+
     private void UpdateWallVisual(WallEntry entry)
     {
         if (entry.Visual == null || !GodotObject.IsInstanceValid(entry.Visual)) return;
         int wallType = WallCatalog.TryGetWallId(entry.WallId, out int parsedWallId) ? parsedWallId : 0;
         var (up, right) = PlaneTangents(entry.Normal);
+        var self = new WallKey(entry.SolidCell, entry.Normal);
+        int ownBlend = WallAtlas.BlendGroup(wallType);
         int mask = 0;
-        if (_walls.ContainsKey((entry.SolidCell + up, entry.Normal))) mask |= 1;
-        if (_walls.ContainsKey((entry.SolidCell - right, entry.Normal))) mask |= 2;
-        if (_walls.ContainsKey((entry.SolidCell + right, entry.Normal))) mask |= 4;
-        if (_walls.ContainsKey((entry.SolidCell - up, entry.Normal))) mask |= 8;
+        int outlineMask = 0;
+        foreach (var edge in FaceEdges(entry.SolidCell, entry.Normal))
+        {
+            if (!_edgeWalls.TryGetValue(edge.Key, out var set)) continue;
+            bool connects = false;
+            bool outline = false;
+            foreach (var other in set)
+            {
+                if (other == self) continue;
+                connects = true;
+                if (!outline && _walls.TryGetValue((other.SolidCell, other.Normal), out var otherEntry))
+                {
+                    int otherType = WallCatalog.TryGetWallId(otherEntry.WallId, out int parsedOther) ? parsedOther : 0;
+                    if (WallAtlas.BlendGroup(otherType) != ownBlend) outline = true;
+                }
+            }
+            if (connects) mask |= edge.Bit;
+            if (outline) outlineMask |= edge.Bit;
+        }
         int i = Dot(entry.SolidCell, right);
         int j = Dot(entry.SolidCell, up);
-        int variant = WallAtlas.Variation(wallType, i, j, CellSeed(entry.SolidCell, entry.Normal));
+        int variant = WallAtlas.Variation(wallType, i, j, entry.StoredVariant);
         var (column, row) = WallAtlas.FrameCell(mask, variant, i, j);
         int animationFrame = WallAtlas.AnimationFrame(wallType, _animationTick, i, j);
         var material = GetWallMaterial(entry.WallId);
@@ -195,21 +357,18 @@ public partial class WallSystem : Node3D
                 float stagger = 0.0012f * (WallAtlas.PositiveMod(CellSeed(entry.SolidCell, entry.Normal), 5) / 4f);
                 entry.Overdraw.Position = basePosition + normalWorld * (Constants.BlockSize * 0.5f + 0.010f + stagger);
             }
+            if (entry.Outline != null && GodotObject.IsInstanceValid(entry.Outline))
+            {
+                entry.Outline.Mesh = outlineMask != 0 ? GetOutlineMesh(outlineMask) : null;
+                entry.Outline.Position = basePosition + normalWorld * (Constants.BlockSize * 0.5f + 0.017f);
+            }
         }
         entry.FrameColumn = column;
         entry.FrameRow = row;
         entry.FrameVariant = variant;
         entry.NeighborMask = mask;
+        entry.OutlineMask = outlineMask;
         entry.AnimationFrame = animationFrame;
-    }
-
-    private void RefreshNeighbors(Vector3I cell, Vector3I normal)
-    {
-        var (up, right) = PlaneTangents(normal);
-        RefreshWall(cell + up, normal);
-        RefreshWall(cell - up, normal);
-        RefreshWall(cell + right, normal);
-        RefreshWall(cell - right, normal);
     }
 
     private void RefreshWall(Vector3I cell, Vector3I normal)
@@ -246,7 +405,14 @@ public partial class WallSystem : Node3D
         SetWallAnimationTickForTest((int)_animationTick + ticks);
     }
 
-    public bool PlaceWall(Vector3I solidCell, Vector3I normal, string wallId)
+    public bool PlaceWall(Vector3I solidCell, Vector3I normal, string wallId) =>
+        PlaceWallWithVariant(solidCell, normal, wallId, -1);
+
+    /// <summary>
+    /// Place a wall face. Normal walls store a persistent random 0..2 frame variant
+    /// (vanilla tile.wallFrameNumber); explicit variant is used for saves and tests.
+    /// </summary>
+    public bool PlaceWallWithVariant(Vector3I solidCell, Vector3I normal, string wallId, int variant)
     {
         if (MainScene?.Terrain == null || !IsUnitAxis(normal)) return false;
         if (!WallCatalog.IsWallItem(wallId)) return false;
@@ -277,6 +443,15 @@ public partial class WallSystem : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(overdraw);
+        var outline = new MeshInstance3D
+        {
+            Name = $"WallOutline_{wallId}_{solidCell.X}_{solidCell.Y}_{solidCell.Z}_{normal.X}_{normal.Y}_{normal.Z}",
+            Transform = new Transform3D(basis, center),
+            MaterialOverride = OutlineMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        AddChild(outline);
+        int storedVariant = variant >= 0 ? WallAtlas.PositiveMod(variant, 3) : (int)(GD.Randi() % 3u);
         var entry = new WallEntry
         {
             SolidCell = solidCell,
@@ -284,10 +459,14 @@ public partial class WallSystem : Node3D
             WallId = wallId,
             Visual = visual,
             Overdraw = overdraw,
+            Outline = outline,
+            StoredVariant = storedVariant,
         };
         _walls[key] = entry;
+        var neighbors = new List<WallKey>();
+        RegisterWallEdges(entry, neighbors);
         UpdateWallVisual(entry);
-        RefreshNeighbors(solidCell, normal);
+        RefreshWallKeys(neighbors);
         return true;
     }
 
@@ -318,6 +497,15 @@ public partial class WallSystem : Node3D
 
     public int GetWallMaskForTest(Vector3I solidCell, Vector3I normal) =>
         _walls.TryGetValue((solidCell, normal), out var entry) ? entry.NeighborMask : -1;
+
+    public int GetWallOutlineMaskForTest(Vector3I solidCell, Vector3I normal) =>
+        _walls.TryGetValue((solidCell, normal), out var entry) ? entry.OutlineMask : -1;
+
+    public int GetWallStoredVariantForTest(Vector3I solidCell, Vector3I normal) =>
+        _walls.TryGetValue((solidCell, normal), out var entry) ? entry.StoredVariant : -1;
+
+    public bool HasWallOutlineVisibleForTest(Vector3I solidCell, Vector3I normal) =>
+        _walls.TryGetValue((solidCell, normal), out var entry) && entry.Outline?.Mesh != null;
 
     public int GetWallAnimationFrameForTest(Vector3I solidCell, Vector3I normal) =>
         _walls.TryGetValue((solidCell, normal), out var entry) ? entry.AnimationFrame : -1;
@@ -404,13 +592,17 @@ public partial class WallSystem : Node3D
     public bool RemoveWall(Vector3I solidCell, Vector3I normal)
     {
         if (!_walls.Remove((solidCell, normal), out var entry)) return false;
+        var neighbors = new List<WallKey>();
+        UnregisterWallEdges(solidCell, normal, neighbors);
         if (MainScene != null) WorldPaint.ClearWall(MainScene, solidCell, normal);
         DetachAt(solidCell, normal);
         if (entry.Visual != null && GodotObject.IsInstanceValid(entry.Visual))
             entry.Visual.QueueFree();
         if (entry.Overdraw != null && GodotObject.IsInstanceValid(entry.Overdraw))
             entry.Overdraw.QueueFree();
-        RefreshNeighbors(solidCell, normal);
+        if (entry.Outline != null && GodotObject.IsInstanceValid(entry.Outline))
+            entry.Outline.QueueFree();
+        RefreshWallKeys(neighbors);
         return true;
     }
 
@@ -422,14 +614,23 @@ public partial class WallSystem : Node3D
                 entry.Visual.QueueFree();
             if (entry.Overdraw != null && GodotObject.IsInstanceValid(entry.Overdraw))
                 entry.Overdraw.QueueFree();
+            if (entry.Outline != null && GodotObject.IsInstanceValid(entry.Outline))
+                entry.Outline.QueueFree();
         }
         _walls.Clear();
+        _edgeWalls.Clear();
     }
 
     public IEnumerable<(Vector3I SolidCell, Vector3I Normal, string WallId)> ExportWalls()
     {
         foreach (var entry in _walls.Values)
             yield return (entry.SolidCell, entry.Normal, entry.WallId);
+    }
+
+    public IEnumerable<(Vector3I SolidCell, Vector3I Normal, string WallId, int Variant)> ExportWallsWithVariant()
+    {
+        foreach (var entry in _walls.Values)
+            yield return (entry.SolidCell, entry.Normal, entry.WallId, entry.StoredVariant);
     }
 
     public bool HasWallFacing(HashSet<Vector3I> interiorCells)

@@ -390,7 +390,7 @@ public sealed class WorldPersistence
             if (state.Walls != null && main.Walls != null)
             {
                 foreach (var w in state.Walls)
-                    main.Walls.PlaceWall(new Vector3I(w.X, w.Y, w.Z), new Vector3I(w.Nx, w.Ny, w.Nz), w.WallId);
+                    main.Walls.PlaceWallWithVariant(new Vector3I(w.X, w.Y, w.Z), new Vector3I(w.Nx, w.Ny, w.Nz), w.WallId, w.Variant);
             }
 
             WorldPaint.ClearAll(main);
@@ -688,7 +688,7 @@ public sealed class WorldPersistence
 
             if (main.Walls != null)
             {
-                foreach (var (cell, normal, wallId) in main.Walls.ExportWalls())
+                foreach (var (cell, normal, wallId, variant) in main.Walls.ExportWallsWithVariant())
                     dto.Walls.Add(new WallDto
                     {
                         X = cell.X,
@@ -698,6 +698,7 @@ public sealed class WorldPersistence
                         Ny = normal.Y,
                         Nz = normal.Z,
                         WallId = wallId,
+                        Variant = variant,
                     });
             }
 
@@ -934,6 +935,8 @@ public sealed class WorldPersistence
         public int Ny { get; set; }
         public int Nz { get; set; }
         public string WallId { get; set; } = "WoodWall";
+        // Vanilla tile.wallFrameNumber; -1 in older saves falls back to a fresh random variant.
+        public int Variant { get; set; } = -1;
     }
 
     private sealed class PaintBlockDto

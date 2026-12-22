@@ -117,6 +117,22 @@ public partial class WallAtlasTests
         AssertInt(WallAtlas.AnimationFrame(242, 0, 2, 0)).IsEqual(2);
         AssertInt(WallAtlas.AnimationFrame(243, 100, 0, 1)).IsEqual(5);
         AssertInt(WallAtlas.AnimationFrame(321, 999, 0, 0)).IsEqual(0);
+
+        // Vanilla WallID.Sets.BlendType (Main.wallBlend) groups for WallOutline seams.
+        AssertInt(WallAtlas.BlendGroup(16)).IsEqual(2);
+        AssertInt(WallAtlas.BlendGroup(1)).IsEqual(1);
+        AssertInt(WallAtlas.BlendGroup(4)).IsEqual(4);
+        AssertInt(WallAtlas.BlendGroup(66)).IsEqual(63);
+        AssertInt(WallAtlas.BlendGroup(68)).IsEqual(63);
+        AssertInt(WallAtlas.BlendGroup(7)).IsEqual(17);
+        AssertInt(WallAtlas.BlendGroup(94)).IsEqual(17);
+        AssertInt(WallAtlas.BlendGroup(95)).IsEqual(17);
+        AssertInt(WallAtlas.BlendGroup(8)).IsEqual(18);
+        AssertInt(WallAtlas.BlendGroup(9)).IsEqual(19);
+        AssertInt(WallAtlas.BlendGroup(20)).IsEqual(14);
+        AssertInt(WallAtlas.BlendGroup(244)).IsEqual(78);
+        AssertInt(WallAtlas.BlendGroup(349)).IsEqual(1);
+        AssertInt(WallAtlas.BlendGroup(999)).IsEqual(999);
     }
 
     [TestCase]

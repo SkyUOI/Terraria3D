@@ -86,6 +86,16 @@ const TILE_IDS := {
 	"PinePlatform": 19,
 }
 
+const GEM_DROPS := {
+	"AmethystStoneBlock": "Amethyst",
+	"TopazStoneBlock": "Topaz",
+	"SapphireStoneBlock": "Sapphire",
+	"EmeraldStoneBlock": "Emerald",
+	"RubyStoneBlock": "Ruby",
+	"DiamondStoneBlock": "Diamond",
+	"AmberStoneBlock": "Amber",
+}
+
 const RECIPES := [
 	{"result": "ChlorophyteBrick", "amount": 5, "ingredients": [["StoneBlock", 5], ["ChlorophyteOre", 1]]},
 	{"result": "CrimtaneBrick", "amount": 5, "ingredients": [["CrimtaneOre", 1], ["CrimstoneBlock", 5]]},
@@ -218,8 +228,12 @@ func test_remaining_terrain_model_items_recipes_and_blocks() -> void:
 			"PlaceSelectedBlockAt failed for " + str(item_id)).is_true()
 		assert_str(str(world.GetVoxelBlockId(cell))).override_failure_message(
 			item_id + " placed wrong block").is_equal(str(item_id))
+		# Vanilla WorldGen.KillTile tiles 63-68+566 drop gem items, not the stone block item.
+		var expected_drop: String = str(item_id)
+		if GEM_DROPS.has(item_id):
+			expected_drop = str(GEM_DROPS[item_id])
 		assert_str(str(world.GetBlockDropItemId(str(item_id)))).override_failure_message(
-			"Drop mapping wrong for " + str(item_id)).is_equal(str(item_id))
+			"Drop mapping wrong for " + str(item_id)).is_equal(expected_drop)
 		var is_platform := str(item_id).ends_with("Platform")
 		if is_platform:
 			player.GiveItem("WoodenHammer", 1)

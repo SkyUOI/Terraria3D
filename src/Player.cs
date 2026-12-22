@@ -1284,7 +1284,7 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         if (hit == null) return false;
         if (MiningSystem.GetPickaxePower(toolId) > 0 &&
-            _main.Walls.DetachAt(hit.Position, hit.PreviousPosition - hit.Position))
+            TryDetachWallDecoration(hit.Position, hit.PreviousPosition - hit.Position))
         {
             SoundManager.Play("Dig_1", -5f);
             return true;
@@ -2063,19 +2063,33 @@ public partial class Player : CharacterBody3D, IDamageable
         var selected = Inventory.SelectedItem;
         if (selected == null || selected.IsEmpty || !MoonBossTrophyCatalog.TryGet(selected.ItemId, out var info) ||
             info.IsRelic || !_main.Walls.CanMount(solid, normal, info.Footprint)) return false;
-        // Wallpaper extends 0.012 + 0.010 world units beyond the backing face.
-        var center = _main.Terrain.ToGlobal((Vector3)solid + Vector3.One * 0.5f);
-        _main.AddChild(new PlacedMoonBossTrophy
-        {
-            ItemId = info.ItemId,
-            VoxelPos = solid + normal,
-            WallNormal = normal,
-            Variant = info.ItemId == "StrangeGrowth" ? GD.RandRange(0, 3) : 0,
-            Position = center + (Vector3)normal * (Constants.BlockSize * 0.5f + 0.023f),
-        });
+        int variant = info.ItemId == "StrangeGrowth" ? GD.RandRange(0, 3) : 0;
+        var trophy = PlacedMoonBossTrophy.SpawnWall(_main, info.ItemId, solid, normal, variant, false);
+        if (trophy == null) return false;
+        _main.Network?.NotifyWallDecorationPlaced(trophy);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         SoundManager.Play("Menu_Tick", -4f, 0.04f);
         return true;
+    }
+
+    /// <summary>Detach the wall-mounted trophy/painting/Gem Lock covering the target air cell.</summary>
+    public bool TryDetachWallDecoration(Vector3I solid, Vector3I normal)
+    {
+        if (_main?.Walls == null) return false;
+        if (_main.Walls.MountedAt(solid + normal) is not { IsRelic: false } trophy ||
+            trophy.WallNormal != normal) return false;
+        var net = _main.Network;
+        if (net is { SessionActive: true })
+        {
+            if (net.IsClient)
+                return net.RequestWallDecorationRemove(solid, normal);
+            var origin = trophy.VoxelPos;
+            var wallNormal = trophy.WallNormal;
+            if (!_main.Walls.DetachAt(solid, normal)) return false;
+            net.NotifyHostWallDecorationRemoved(origin, wallNormal);
+            return true;
+        }
+        return _main.Walls.DetachAt(solid, normal);
     }
 
     /// <summary>Multicolor Wrench / Grand Design cycles through four wire colors on successful placements.</summary>
@@ -5652,16 +5666,35 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public bool TryToggleGemLockAt(Vector3I air)
     {
-        if (_main.Network?.IsClient == true || _main.Walls.MountedAt(air) is not { Kind: "GemLock" } socket ||
+        if (_main.Walls.MountedAt(air) is not { Kind: "GemLock" } socket ||
+            socket.WallNormal == Vector3I.Zero ||
             GlobalPosition.DistanceTo(socket.GlobalPosition) > TalkRange) return false;
-        if (socket.GemInserted)
+        var net = _main.Network;
+        bool inserting = !socket.GemInserted;
+        if (net is { SessionActive: true, IsClient: true })
         {
-            if (_main.SpawnManager.SpawnDroppedItem(socket.GemId, 1, socket.DropPosition) == null) return false;
+            if (inserting && !Inventory.ConsumeItem(socket.GemId, 1))
+                return false;
+            if (!net.RequestGemLockToggle(socket, inserting, socket.GemId))
+            {
+                if (inserting) Inventory.AddItem(socket.GemId, 1);
+                return false;
+            }
+            return true;
         }
-        else if (!Inventory.ConsumeItem(socket.GemId, 1)) return false;
-
-        socket.SetGemInserted(!socket.GemInserted);
+        if (inserting)
+        {
+            if (!Inventory.ConsumeItem(socket.GemId, 1))
+                return false;
+        }
+        else if (_main.SpawnManager.SpawnDroppedItem(socket.GemId, 1, socket.DropPosition) == null)
+        {
+            return false;
+        }
+        socket.SetGemInserted(inserting);
         _main.Wiring.TriggerGemLock(socket.VoxelPos, socket.WallNormal);
+        if (net is { SessionActive: true, IsHosting: true })
+            net.NotifyHostGemLockChanged(socket);
         return true;
     }
 

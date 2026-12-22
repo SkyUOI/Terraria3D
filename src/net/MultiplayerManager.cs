@@ -274,6 +274,25 @@ public partial class MultiplayerManager : Node
     public int EchoMonolithRemovePacketsReceived { get; private set; }
     public int EchoMonolithSnapshotPacketsSent { get; private set; }
     public int EchoMonolithSnapshotPacketsReceived { get; private set; }
+    public int WallDecorPlaceRequestsSent { get; private set; }
+    public int WallDecorPlaceRequestsReceived { get; private set; }
+    public int WallDecorPlaceRejectionsSent { get; private set; }
+    public int WallDecorPlaceRejectionsReceived { get; private set; }
+    public int WallDecorStatePacketsSent { get; private set; }
+    public int WallDecorStatePacketsReceived { get; private set; }
+    public int WallDecorSpawnPacketsReceived { get; private set; }
+    public int WallDecorRemoveRequestsSent { get; private set; }
+    public int WallDecorRemoveRequestsReceived { get; private set; }
+    public int WallDecorRemoveRejectionsSent { get; private set; }
+    public int WallDecorRemoveRejectionsReceived { get; private set; }
+    public int WallDecorRemovePacketsSent { get; private set; }
+    public int WallDecorRemovePacketsReceived { get; private set; }
+    public int WallDecorSnapshotPacketsSent { get; private set; }
+    public int WallDecorSnapshotPacketsReceived { get; private set; }
+    public int GemLockToggleRequestsSent { get; private set; }
+    public int GemLockToggleRequestsReceived { get; private set; }
+    public int GemLockToggleRejectionsSent { get; private set; }
+    public int GemLockToggleRejectionsReceived { get; private set; }
     public int CrateOpenRequestsSent { get; private set; }
     public int CrateOpenRequestsReceived { get; private set; }
     public int CrateLootRollsOnHost { get; private set; }
@@ -526,6 +545,25 @@ public partial class MultiplayerManager : Node
         EchoMonolithRemovePacketsReceived = 0;
         EchoMonolithSnapshotPacketsSent = 0;
         EchoMonolithSnapshotPacketsReceived = 0;
+        WallDecorPlaceRequestsSent = 0;
+        WallDecorPlaceRequestsReceived = 0;
+        WallDecorPlaceRejectionsSent = 0;
+        WallDecorPlaceRejectionsReceived = 0;
+        WallDecorStatePacketsSent = 0;
+        WallDecorStatePacketsReceived = 0;
+        WallDecorSpawnPacketsReceived = 0;
+        WallDecorRemoveRequestsSent = 0;
+        WallDecorRemoveRequestsReceived = 0;
+        WallDecorRemoveRejectionsSent = 0;
+        WallDecorRemoveRejectionsReceived = 0;
+        WallDecorRemovePacketsSent = 0;
+        WallDecorRemovePacketsReceived = 0;
+        WallDecorSnapshotPacketsSent = 0;
+        WallDecorSnapshotPacketsReceived = 0;
+        GemLockToggleRequestsSent = 0;
+        GemLockToggleRequestsReceived = 0;
+        GemLockToggleRejectionsSent = 0;
+        GemLockToggleRejectionsReceived = 0;
         _worldSyncTimer = 0f;
         _appearanceSyncTimer = 0f;
         _joinAddress = string.Empty;
@@ -663,6 +701,7 @@ public partial class MultiplayerManager : Node
         SendChestSnapshotToPeer(peerId);
         SendDoorSnapshotToPeer(peerId);
         SendWallSnapshotToPeer(peerId);
+        SendWallDecorationSnapshotToPeer(peerId);
         SendPaintSnapshotToPeer(peerId);
         SendEchoMonolithSnapshotToPeer(peerId);
 
@@ -3152,6 +3191,295 @@ public partial class MultiplayerManager : Node
                 EchoMonolithSpawnPacketsReceived++;
         }
         EchoVisibility.Refresh(MainScene);
+    }
+
+    // ── Host-authoritative wall-mounted decorations / Gem Locks sync ──
+
+    private sealed class WallDecorNetState
+    {
+        public string ItemId { get; set; } = string.Empty;
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public int Nx { get; set; }
+        public int Ny { get; set; }
+        public int Nz { get; set; }
+        public int Variant { get; set; }
+    }
+
+    private sealed class WallDecorSnapshotPayload
+    {
+        public List<WallDecorNetState> Decorations { get; set; } = new();
+    }
+
+    private PlacedMoonBossTrophy? FindWallDecor(Vector3I voxelPos, Vector3I normal)
+    {
+        if (MainScene?.GetTree() == null) return null;
+        foreach (Node node in MainScene.GetTree().GetNodesInGroup("placed_moon_boss_trophy"))
+            if (node is PlacedMoonBossTrophy decor && GodotObject.IsInstanceValid(decor) &&
+                !decor.IsQueuedForDeletion() && decor.GetParent() == MainScene &&
+                decor.WallNormal == normal && decor.VoxelPos == voxelPos)
+                return decor;
+        return null;
+    }
+
+    private List<PlacedMoonBossTrophy> EnumerateWallDecor()
+    {
+        var list = new List<PlacedMoonBossTrophy>();
+        if (MainScene?.GetTree() == null) return list;
+        foreach (Node node in MainScene.GetTree().GetNodesInGroup("placed_moon_boss_trophy"))
+            if (node is PlacedMoonBossTrophy decor && GodotObject.IsInstanceValid(decor) &&
+                !decor.IsQueuedForDeletion() && decor.GetParent() == MainScene &&
+                !decor.IsRelic && decor.WallNormal != Vector3I.Zero)
+                list.Add(decor);
+        return list;
+    }
+
+    private void BroadcastWallDecorState(PlacedMoonBossTrophy decor)
+    {
+        if (!IsHosting || decor == null || !GodotObject.IsInstanceValid(decor) ||
+            decor.IsRelic || decor.WallNormal == Vector3I.Zero || ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientWallDecorationSyncState), decor.ItemId, decor.VoxelPos, decor.WallNormal, decor.Variant);
+        WallDecorStatePacketsSent++;
+    }
+
+    private void ApplyWallDecorState(string itemId, Vector3I voxelPos, Vector3I normal, int variant,
+        bool isNetworkProxy)
+    {
+        if (MainScene == null || !MoonBossTrophyCatalog.TryGet(itemId, out var info) || info.IsRelic ||
+            normal.Y != 0 || !WallSystem.IsUnitAxis(normal) ||
+            !PlacedMoonBossTrophy.IsValidWallVariant(itemId, variant)) return;
+        var decor = FindWallDecor(voxelPos, normal);
+        if (decor != null && decor.ItemId != itemId)
+        {
+            decor.QueueFree();
+            decor = null;
+        }
+        if (decor == null)
+        {
+            var spawned = PlacedMoonBossTrophy.SpawnWall(MainScene, itemId, voxelPos - normal, normal, variant,
+                isNetworkProxy);
+            if (spawned != null) WallDecorSpawnPacketsReceived++;
+            return;
+        }
+        decor.IsNetworkProxy = isNetworkProxy;
+        if (decor.Kind == "GemLock")
+            decor.SetGemInserted(variant != 0);
+        else
+            decor.SetWallVariant(variant);
+    }
+
+    public void NotifyWallDecorationPlaced(PlacedMoonBossTrophy decor)
+    {
+        if (!SessionActive || decor == null || !GodotObject.IsInstanceValid(decor) ||
+            decor.IsRelic || decor.WallNormal == Vector3I.Zero) return;
+        if (IsHosting)
+        {
+            decor.IsNetworkProxy = false;
+            BroadcastWallDecorState(decor);
+            return;
+        }
+        if (!IsClient) return;
+        RpcId(1, nameof(ServerRequestWallDecorationPlace), decor.ItemId,
+            decor.VoxelPos - decor.WallNormal, decor.WallNormal);
+        WallDecorPlaceRequestsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestWallDecorationPlace(string itemId, Vector3I solid, Vector3I normal)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        WallDecorPlaceRequestsReceived++;
+        if (!MoonBossTrophyCatalog.TryGet(itemId, out var info) || info.IsRelic ||
+            normal.Y != 0 || !WallSystem.IsUnitAxis(normal) || MainScene.Walls == null ||
+            !MainScene.Walls.CanMount(solid, normal, info.Footprint))
+        {
+            RejectWallDecorPlace(sender, itemId, solid, normal);
+            return;
+        }
+        int variant = itemId == "StrangeGrowth" ? GD.RandRange(0, 3) : 0;
+        var decor = PlacedMoonBossTrophy.SpawnWall(MainScene, itemId, solid, normal, variant, false);
+        if (decor == null)
+        {
+            RejectWallDecorPlace(sender, itemId, solid, normal);
+            return;
+        }
+        BroadcastWallDecorState(decor);
+    }
+
+    private void RejectWallDecorPlace(long sender, string itemId, Vector3I solid, Vector3I normal)
+    {
+        RpcId(sender, nameof(ClientWallDecorationPlaceRejected), itemId, solid, normal);
+        WallDecorPlaceRejectionsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWallDecorationSyncState(string itemId, Vector3I voxelPos, Vector3I normal, int variant)
+    {
+        if (IsHosting || MainScene == null) return;
+        ApplyWallDecorState(itemId, voxelPos, normal, variant, true);
+        WallDecorStatePacketsReceived++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWallDecorationPlaceRejected(string itemId, Vector3I solid, Vector3I normal)
+    {
+        if (IsHosting || MainScene == null) return;
+        WallDecorPlaceRejectionsReceived++;
+        var decor = FindWallDecor(solid + normal, normal);
+        if (decor == null || decor.IsNetworkProxy) return;
+        decor.QueueFree();
+        MainScene.Player?.GiveItem(itemId, 1);
+    }
+
+    public bool RequestWallDecorationRemove(Vector3I solid, Vector3I normal)
+    {
+        if (!IsClient || normal.Y != 0 || !WallSystem.IsUnitAxis(normal)) return false;
+        RpcId(1, nameof(ServerRequestWallDecorationRemove), solid, normal);
+        WallDecorRemoveRequestsSent++;
+        return true;
+    }
+
+    public void NotifyHostWallDecorationRemoved(Vector3I voxelPos, Vector3I normal)
+    {
+        if (!IsHosting || ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientWallDecorationRemoved), voxelPos, normal);
+        WallDecorRemovePacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestWallDecorationRemove(Vector3I solid, Vector3I normal)
+    {
+        if (!IsHosting || MainScene?.Walls == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        WallDecorRemoveRequestsReceived++;
+        var origin = solid + normal;
+        var decor = FindWallDecor(origin, normal);
+        if (decor == null || decor.IsRelic || !MainScene.Walls.DetachAt(solid, normal))
+        {
+            RpcId(sender, nameof(ClientWallDecorationRemoveRejected), solid, normal);
+            WallDecorRemoveRejectionsSent++;
+            return;
+        }
+        NotifyHostWallDecorationRemoved(origin, normal);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWallDecorationRemoved(Vector3I voxelPos, Vector3I normal)
+    {
+        if (IsHosting || MainScene == null) return;
+        WallDecorRemovePacketsReceived++;
+        var decor = FindWallDecor(voxelPos, normal);
+        if (decor != null) decor.QueueFree();
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWallDecorationRemoveRejected(Vector3I solid, Vector3I normal)
+    {
+        if (IsHosting) return;
+        WallDecorRemoveRejectionsReceived++;
+    }
+
+    public bool RequestGemLockToggle(PlacedMoonBossTrophy socket, bool inserting, string gemItemId)
+    {
+        if (!IsClient || socket == null || !GodotObject.IsInstanceValid(socket) || socket.Kind != "GemLock")
+            return false;
+        RpcId(1, nameof(ServerRequestGemLockToggle), socket.VoxelPos, socket.WallNormal, inserting,
+            gemItemId ?? string.Empty);
+        GemLockToggleRequestsSent++;
+        return true;
+    }
+
+    public void NotifyHostGemLockChanged(PlacedMoonBossTrophy socket)
+    {
+        if (!IsHosting || socket == null || !GodotObject.IsInstanceValid(socket) || socket.Kind != "GemLock")
+            return;
+        BroadcastWallDecorState(socket);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestGemLockToggle(Vector3I voxelPos, Vector3I normal, bool inserting, string gemItemId)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        GemLockToggleRequestsReceived++;
+        var socket = FindWallDecor(voxelPos, normal);
+        bool valid = socket != null && socket.Kind == "GemLock" && !socket.IsRelic &&
+            socket.GemInserted != inserting &&
+            (!inserting || gemItemId == socket.GemId);
+        if (valid && !inserting &&
+            MainScene.SpawnManager.SpawnDroppedItem(socket!.GemId, 1, socket.DropPosition) == null)
+            valid = false;
+        if (!valid)
+        {
+            RpcId(sender, nameof(ClientGemLockToggleRejected), voxelPos, normal, inserting, gemItemId ?? string.Empty);
+            GemLockToggleRejectionsSent++;
+            return;
+        }
+        socket!.SetGemInserted(inserting);
+        MainScene.Wiring?.TriggerGemLock(socket.VoxelPos, socket.WallNormal);
+        BroadcastWallDecorState(socket);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientGemLockToggleRejected(Vector3I voxelPos, Vector3I normal, bool inserting, string gemItemId)
+    {
+        if (IsHosting || MainScene == null) return;
+        GemLockToggleRejectionsReceived++;
+        if (inserting && !string.IsNullOrEmpty(gemItemId))
+            MainScene.Player?.GiveItem(gemItemId, 1);
+    }
+
+    private void SendWallDecorationSnapshotToPeer(long peerId)
+    {
+        if (!IsHosting || MainScene == null) return;
+        var payload = new WallDecorSnapshotPayload();
+        foreach (var decor in EnumerateWallDecor())
+        {
+            if (decor.IsNetworkProxy) continue;
+            payload.Decorations.Add(new WallDecorNetState
+            {
+                ItemId = decor.ItemId,
+                X = decor.VoxelPos.X,
+                Y = decor.VoxelPos.Y,
+                Z = decor.VoxelPos.Z,
+                Nx = decor.WallNormal.X,
+                Ny = decor.WallNormal.Y,
+                Nz = decor.WallNormal.Z,
+                Variant = decor.Variant,
+            });
+        }
+        RpcId(peerId, nameof(ClientWallDecorationSnapshot), JsonSerializer.Serialize(payload));
+        WallDecorSnapshotPacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWallDecorationSnapshot(string payload)
+    {
+        if (IsHosting || MainScene == null) return;
+        WallDecorSnapshotPayload? snapshot;
+        try { snapshot = JsonSerializer.Deserialize<WallDecorSnapshotPayload>(payload); }
+        catch (JsonException) { return; }
+        if (snapshot == null) return;
+        WallDecorSnapshotPacketsReceived++;
+        foreach (var old in EnumerateWallDecor())
+            old.QueueFree();
+        foreach (var state in snapshot.Decorations)
+        {
+            if (state == null) continue;
+            var voxelPos = new Vector3I(state.X, state.Y, state.Z);
+            var normal = new Vector3I(state.Nx, state.Ny, state.Nz);
+            if (normal.Y != 0 || !WallSystem.IsUnitAxis(normal)) continue;
+            if (!MoonBossTrophyCatalog.TryGet(state.ItemId, out var info) || info.IsRelic ||
+                !PlacedMoonBossTrophy.IsValidWallVariant(state.ItemId, state.Variant)) continue;
+            if (PlacedMoonBossTrophy.SpawnWall(MainScene, state.ItemId, voxelPos - normal, normal,
+                    state.Variant, true) != null)
+                WallDecorSpawnPacketsReceived++;
+        }
     }
 
     // ── Host-authoritative drop pickup (anti-dupe) ─────────────────────

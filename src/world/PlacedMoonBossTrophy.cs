@@ -343,6 +343,7 @@ public partial class PlacedMoonBossTrophy : Node3D
 {
     public string ItemId { get; set; } = "MourningWoodTrophy";
     public Vector3I VoxelPos { get; set; }
+    public bool IsNetworkProxy { get; set; }
 
     public bool IsRelic => Info.IsRelic;
     public string BossType => Info.BossType;
@@ -420,10 +421,43 @@ public partial class PlacedMoonBossTrophy : Node3D
         return StyleIndex == Info.StyleIndex ? mesh : mesh.GetMeta($"style_{StyleIndex}").As<ArrayMesh>();
     }
 
-    internal void SetGemInserted(bool inserted)
+    internal void SetWallVariant(int variant)
     {
-        Variant = inserted ? 1 : 0;
-        _wallModel!.Mesh = WallMesh();
+        Variant = variant;
+        if (_wallModel != null)
+            _wallModel.Mesh = WallMesh();
+    }
+
+    internal void SetGemInserted(bool inserted) => SetWallVariant(inserted ? 1 : 0);
+
+    internal static bool IsValidWallVariant(string itemId, int variant) => variant >= 0 && itemId switch
+    {
+        "GemLockRuby" or "GemLockSapphire" or "GemLockEmerald" or "GemLockTopaz" or
+            "GemLockAmethyst" or "GemLockDiamond" or "GemLockAmber" => variant <= 1,
+        "StrangeGrowth" => variant < 4,
+        "Catacomb" => variant < 9,
+        _ => variant == 0,
+    };
+
+    /// <summary>Host placement / client mirror factory for wall-mounted trophies, paintings and Gem Locks.</summary>
+    internal static PlacedMoonBossTrophy? SpawnWall(Main main, string itemId, Vector3I solid,
+        Vector3I normal, int variant, bool isNetworkProxy)
+    {
+        if (main?.Terrain == null || normal.Y != 0 || !WallSystem.IsUnitAxis(normal) ||
+            !MoonBossTrophyCatalog.TryGet(itemId, out var info) || info.IsRelic ||
+            !IsValidWallVariant(itemId, variant)) return null;
+        var center = main.Terrain.ToGlobal((Vector3)solid + Vector3.One * 0.5f);
+        var trophy = new PlacedMoonBossTrophy
+        {
+            ItemId = itemId,
+            VoxelPos = solid + normal,
+            WallNormal = normal,
+            Variant = variant,
+            IsNetworkProxy = isNetworkProxy,
+            Position = center + (Vector3)normal * (Constants.BlockSize * 0.5f + 0.023f),
+        };
+        main.AddChild(trophy);
+        return trophy;
     }
 
     private void BuildWallVisual()

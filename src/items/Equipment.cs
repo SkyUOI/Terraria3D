@@ -13,6 +13,8 @@ public class Equipment
 {
     public static int ArmorRow(string id)
     {
+        int catalogRow = PlayerAppearance.ArmorSlot(id);
+        if (catalogRow >= 0) return catalogRow;
         int devRow = DeveloperArmorCatalog.ArmorRow(id);
         if (devRow >= 0) return devRow;
         if (id is "AncientShadowScalemail") return 1;

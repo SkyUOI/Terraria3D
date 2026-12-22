@@ -1070,7 +1070,7 @@ public partial class Player : CharacterBody3D, IDamageable
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 return;
             }
-            if (selected.ItemId != null && TownNpcSystem.TryGetDyeColor(selected.ItemId, out _))
+            if (selected.ItemId != null && PlayerAppearance.IsDyeItem(selected.ItemId))
             {
                 AppliedDyeId = selected.ItemId;
                 Inventory.RemoveItem(Inventory.SelectedIndex, 1);
@@ -1914,10 +1914,10 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool BlockSwap { get; set; }
 
     /// <summary>Last dye applied to equipped armor via a Dye Trader dye (cosmetic).</summary>
-    public string AppliedDyeId { get; private set; } = string.Empty;
+    public string AppliedDyeId { get; internal set; } = string.Empty;
 
     public Color? DyeTint =>
-        !string.IsNullOrEmpty(AppliedDyeId) && TownNpcSystem.TryGetDyeColor(AppliedDyeId, out var color)
+        !string.IsNullOrEmpty(AppliedDyeId) && PlayerAppearance.TryGetDyeColor(AppliedDyeId, out var color)
             ? color : null;
 
     public Vector3I? TargetDisplacement()
@@ -4934,12 +4934,95 @@ public partial class Player : CharacterBody3D, IDamageable
 
         if (!previous.IsEmpty && !string.IsNullOrEmpty(previous.ItemId))
             Inventory.AddItem(previous.ItemId, previous.Amount, previous.PrefixId);
+        RefreshAppearance();
         return true;
+    }
+
+    /// <summary>Equip an armor/vanity piece into the social (vanity) armor column.</summary>
+    public bool EquipVanityArmor(string armorId)
+    {
+        if (string.IsNullOrEmpty(armorId) || !Inventory.HasItem(armorId)) return false;
+        if (!ItemRegistry.Exists(armorId) || ItemRegistry.Get(armorId).Category is not (ItemCategory.Armor or ItemCategory.Vanity))
+            return false;
+        int row = Equipment.ArmorRow(armorId);
+        if (row < 0 || row > 2) return false;
+        ItemStack previous = Equipment.VanityArmor[row];
+        Equipment.VanityArmor[row] = new ItemStack(armorId, 1);
+        if (Inventory.SelectedItem?.ItemId == armorId)
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+        else
+            Inventory.ConsumeItem(armorId, 1);
+        if (!previous.IsEmpty && !string.IsNullOrEmpty(previous.ItemId))
+            Inventory.AddItem(previous.ItemId, previous.Amount, previous.PrefixId);
+        RefreshAppearance();
+        return true;
+    }
+
+    /// <summary>Equip an accessory into a social (vanity) accessory slot (visual-only override).</summary>
+    public bool EquipVanityAccessory(string accessoryId, int targetSlot = -1)
+    {
+        if (string.IsNullOrEmpty(accessoryId) || !Inventory.HasItem(accessoryId)) return false;
+        if (!ItemRegistry.Exists(accessoryId) || ItemRegistry.Get(accessoryId).Category != ItemCategory.Accessory)
+            return false;
+        if (targetSlot < 0)
+        {
+            targetSlot = 0;
+            for (int i = 0; i < Equipment.VanityAccessories.Length; i++)
+            {
+                if (Equipment.VanityAccessories[i].IsEmpty)
+                {
+                    targetSlot = i;
+                    break;
+                }
+            }
+        }
+        targetSlot = Math.Clamp(targetSlot, 0, Equipment.VanityAccessories.Length - 1);
+        ItemStack previous = Equipment.VanityAccessories[targetSlot];
+        Equipment.VanityAccessories[targetSlot] = new ItemStack(accessoryId, 1);
+        if (Inventory.SelectedItem?.ItemId == accessoryId)
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+        else
+            Inventory.ConsumeItem(accessoryId, 1);
+        if (!previous.IsEmpty && !string.IsNullOrEmpty(previous.ItemId))
+            Inventory.AddItem(previous.ItemId, previous.Amount, previous.PrefixId);
+        RefreshAppearance();
+        return true;
+    }
+
+    public bool SetAccessoryHidden(int slot, bool hidden)
+    {
+        if (slot < 0 || slot >= Equipment.HiddenAccessories.Length) return false;
+        Equipment.HiddenAccessories[slot] = hidden;
+        RefreshAppearance();
+        return true;
+    }
+
+    public void ClearAppliedDye()
+    {
+        AppliedDyeId = string.Empty;
+        RefreshAppearance();
+    }
+
+    /// <summary>Unequip all gear and applied dye (character reset / display harness helper).</summary>
+    public void ClearEquippedGear()
+    {
+        foreach (var eq in Loadouts)
+        {
+            eq.HeadArmor = ItemStack.Empty;
+            eq.BodyArmor = ItemStack.Empty;
+            eq.LegsArmor = ItemStack.Empty;
+            for (int i = 0; i < eq.Accessories.Length; i++) eq.Accessories[i] = ItemStack.Empty;
+            for (int i = 0; i < eq.VanityArmor.Length; i++) eq.VanityArmor[i] = ItemStack.Empty;
+            for (int i = 0; i < eq.VanityAccessories.Length; i++) eq.VanityAccessories[i] = ItemStack.Empty;
+            for (int i = 0; i < eq.HiddenAccessories.Length; i++) eq.HiddenAccessories[i] = false;
+        }
+        AppliedDyeId = string.Empty;
+        RefreshAppearance();
     }
 
     public void RefreshAppearance()
     {
-        PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, 0, Profile?.ToCharacterStyle(), DyeTint);
+        PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, 0, Profile?.ToCharacterStyle(), DyeTint, AppliedDyeId);
     }
 
     /// <summary>Test/showcase helper: grant a full developer set by index (0..20).</summary>
@@ -5381,7 +5464,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (frame != _lastWalkFrame)
         {
             _lastWalkFrame = frame;
-            PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, frame, Profile?.ToCharacterStyle(), DyeTint);
+            PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, frame, Profile?.ToCharacterStyle(), DyeTint, AppliedDyeId);
         }
     }
 
@@ -5959,6 +6042,7 @@ public class PlrData(string name)
     public PlrItemData? Minecart { get; set; }
     public PlrItemData? Mount { get; set; }
     public PlrItemData? Hook { get; set; }
+    public string AppliedDyeId { get; set; } = string.Empty;
 
     // ── Buff persistence ──────────────────────────────────────────
     public PlrBuffData[] ActiveBuffs { get; set; } = [];
@@ -6066,6 +6150,7 @@ public class PlrFile
             Minecart = SerializeSlot(player.Equipment.Minecart),
             Mount = SerializeSlot(player.Equipment.Mount),
             Hook = SerializeSlot(player.Equipment.Hook),
+            AppliedDyeId = player.AppliedDyeId,
             ActiveBuffs = SerializeBuffs(player.Buffs),
         };
         SaveFiles.Write(GetFilePath(name), data);
@@ -6136,6 +6221,7 @@ public class PlrFile
         DeserializeInto(data.Minecart, player.Equipment.Minecart);
         DeserializeInto(data.Mount, player.Equipment.Mount);
         DeserializeInto(data.Hook, player.Equipment.Hook);
+        player.AppliedDyeId = data.AppliedDyeId ?? string.Empty;
 
         // Restore buffs
         DeserializeBuffs(data.ActiveBuffs, player.Buffs);

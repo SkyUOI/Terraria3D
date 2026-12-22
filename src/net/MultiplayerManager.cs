@@ -672,24 +672,8 @@ public partial class MultiplayerManager : Node
             avatar.ApplyAppearancePayload(payload);
     }
 
-    private static string BuildAppearancePayload(Player player)
-    {
-        static string Id(ItemStack stack) => stack.IsEmpty || string.IsNullOrEmpty(stack.ItemId) ? string.Empty : stack.ItemId;
-        var eq = player.Equipment;
-        var style = player.Profile?.ToCharacterStyle() ?? new CharacterStyle();
-        string Hex(Color? color, Color fallback) => (color ?? fallback).ToHtml(false);
-        return string.Join("|",
-            Id(eq.HeadArmor), Id(eq.BodyArmor), Id(eq.LegsArmor),
-            Id(eq.VanityArmor[0]), Id(eq.VanityArmor[1]), Id(eq.VanityArmor[2]),
-            style.HairStyle.ToString(),
-            Hex(style.HairColor, PlayerAppearance.DefaultHair),
-            Hex(style.EyeColor, PlayerAppearance.DefaultEyePupil),
-            Hex(style.SkinColor, PlayerAppearance.DefaultSkin),
-            Hex(style.ShirtColor, PlayerAppearance.DefaultShirt),
-            Hex(style.UndershirtColor, PlayerAppearance.DefaultUndershirt),
-            Hex(style.PantsColor, PlayerAppearance.DefaultPants),
-            Hex(style.ShoesColor, PlayerAppearance.DefaultShoes));
-    }
+    private static string BuildAppearancePayload(Player player) =>
+        PlayerAppearance.EncodeAppearance(player.Equipment, player.Profile?.ToCharacterStyle(), player.AppliedDyeId);
 
     // ── Host-authoritative world identity / seed mismatch reset ─────────
 

@@ -22,10 +22,13 @@ public partial class RemotePlayerAvatar : Node3D
     private Label3D? _nameplate;
     private Equipment? _equipment;
     private CharacterStyle? _style;
+    private string _dyeId = string.Empty;
     private bool _hasAppearance;
 
     public Vector3 TargetPosition => _targetPosition;
     public bool UsesHd2d => _hasAppearance && _model?.GetNodeOrNull<MeshInstance3D>("PlayerHd2dQuad") != null;
+    public string AppliedDyeId => _dyeId;
+    public int VisibleWingSlot => _equipment != null ? PlayerAppearance.VisibleWingSlot(_equipment) : -1;
 
     public override void _Ready()
     {
@@ -55,6 +58,11 @@ public partial class RemotePlayerAvatar : Node3D
         };
         AddChild(_nameplate);
         _lastPosition = _targetPosition;
+        if (_hasAppearance && _equipment != null && _model != null)
+        {
+            PlayerAppearance.ApplyEquipment(_model, _equipment, 0, _style, null, _dyeId);
+            _lastFrame = 0;
+        }
     }
 
     public void SetTarget(Vector3 position, float yaw, bool snap = false)
@@ -76,51 +84,25 @@ public partial class RemotePlayerAvatar : Node3D
     }
 
     /// <summary>
-    /// Apply the host-relayed equipment/vanity/character-style payload so the remote avatar
-    /// renders the same vanilla HD-2D paper-doll layers as the local third-person player.
-    /// Payload layout: 6 equipment ids (armor 3 + vanity 3), hair style, then 7 color hexes.
+    /// Apply the host-relayed equipment/vanity/wings/accessory/dye/character-style payload so the
+    /// remote avatar renders the same vanilla HD-2D paper-doll layers as the local third-person player.
+    /// Supports both legacy 14-field payloads and extended 26-field VIP wear payloads.
     /// </summary>
     public void ApplyAppearancePayload(string payload)
     {
         if (string.IsNullOrWhiteSpace(payload)) return;
-        string[] parts = payload.Split('|');
-        if (parts.Length < 14) return;
-
-        static ItemStack MakeStack(string id) =>
-            string.IsNullOrWhiteSpace(id) ? ItemStack.Empty : new ItemStack(id, 1);
-
-        var eq = new Equipment
-        {
-            HeadArmor = MakeStack(parts[0]),
-            BodyArmor = MakeStack(parts[1]),
-            LegsArmor = MakeStack(parts[2]),
-        };
-        eq.VanityArmor[0] = MakeStack(parts[3]);
-        eq.VanityArmor[1] = MakeStack(parts[4]);
-        eq.VanityArmor[2] = MakeStack(parts[5]);
-
-        int hairStyle = int.TryParse(parts[6], out int parsedHairStyle) ? parsedHairStyle : 1;
-        static Color ParseColor(string hex, Color fallback)
-        {
-            if (string.IsNullOrWhiteSpace(hex)) return fallback;
-            try { return Color.FromHtml(hex); }
-            catch { return fallback; }
-        }
-        _style = new CharacterStyle(
-            HairStyle: Mathf.Clamp(hairStyle, 1, 228),
-            HairColor: ParseColor(parts[7], PlayerAppearance.DefaultHair),
-            EyeColor: ParseColor(parts[8], PlayerAppearance.DefaultEyePupil),
-            SkinColor: ParseColor(parts[9], PlayerAppearance.DefaultSkin),
-            ShirtColor: ParseColor(parts[10], PlayerAppearance.DefaultShirt),
-            UndershirtColor: ParseColor(parts[11], PlayerAppearance.DefaultUndershirt),
-            PantsColor: ParseColor(parts[12], PlayerAppearance.DefaultPants),
-            ShoesColor: ParseColor(parts[13], PlayerAppearance.DefaultShoes));
-        _equipment = eq;
+        if (!PlayerAppearance.TryDecodeAppearance(payload, out var equipment, out var style, out string dyeId))
+            return;
+        _equipment = equipment;
+        _style = style;
+        _dyeId = dyeId;
         _hasAppearance = true;
         _lastFrame = -1;
         if (_model != null)
-            PlayerAppearance.ApplyEquipment(_model, _equipment, 0, _style);
-        _lastFrame = 0;
+        {
+            PlayerAppearance.ApplyEquipment(_model, _equipment, 0, _style, null, _dyeId);
+            _lastFrame = 0;
+        }
     }
 
     public override void _Process(double delta)
@@ -158,7 +140,7 @@ public partial class RemotePlayerAvatar : Node3D
                 if (frame != _lastFrame)
                 {
                     _lastFrame = frame;
-                    PlayerAppearance.ApplyEquipment(_model, _equipment, frame, _style);
+                    PlayerAppearance.ApplyEquipment(_model, _equipment, frame, _style, null, _dyeId);
                 }
             }
         }

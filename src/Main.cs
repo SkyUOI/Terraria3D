@@ -268,6 +268,8 @@ public partial class Main : Node3D
     /// <summary>Resolve a block ID to its base voxel model ID for tests and world systems.</summary>
     public int GetBlockModel(string blockId) => Blocks.Model(blockId);
 
+    public int GetBlockModel(string blockId, int shape) => Blocks.Model(blockId, shape);
+
     /// <summary>Item dropped when a block ID is broken (empty for decorative plants).</summary>
     public string GetBlockDropItemId(string blockId) => Blocks.DropItemId(blockId) ?? string.Empty;
 

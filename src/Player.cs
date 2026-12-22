@@ -1628,8 +1628,8 @@ public partial class Player : CharacterBody3D, IDamageable
         if (current == 1) return 0;
         bool platformRightUp = Blocks.IsPlatformModel((int)tool.GetVoxel(pos + new Vector3I(1, 1, 0)));
         bool platformLeftDown = Blocks.IsPlatformModel((int)tool.GetVoxel(pos + new Vector3I(-1, -1, 0)));
-        bool solidRight = Blocks.IsSolidModel((int)tool.GetVoxel(pos + Vector3I.Right));
-        bool solidLeft = Blocks.IsSolidModel((int)tool.GetVoxel(pos + Vector3I.Left));
+        bool solidRight = Blocks.IsFullSolidModel((int)tool.GetVoxel(pos + Vector3I.Right));
+        bool solidLeft = Blocks.IsFullSolidModel((int)tool.GetVoxel(pos + Vector3I.Left));
         int num = 1;
         int slope = 2;
         if (platformRightUp || platformLeftDown || (solidRight && !solidLeft))
@@ -1647,10 +1647,10 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         if (current == 0) return 1; // full block -> half block (PoundTile)
 
-        bool solidRight = Blocks.IsSolidModel((int)tool.GetVoxel(pos + Vector3I.Right));
-        bool solidLeft = Blocks.IsSolidModel((int)tool.GetVoxel(pos + Vector3I.Left));
-        bool solidUp = Blocks.IsSolidModel((int)tool.GetVoxel(pos + Vector3I.Up));
-        bool solidDown = Blocks.IsSolidModel((int)tool.GetVoxel(pos + Vector3I.Down));
+        bool solidRight = Blocks.IsFullSolidModel((int)tool.GetVoxel(pos + Vector3I.Right));
+        bool solidLeft = Blocks.IsFullSolidModel((int)tool.GetVoxel(pos + Vector3I.Left));
+        bool solidUp = Blocks.IsFullSolidModel((int)tool.GetVoxel(pos + Vector3I.Up));
+        bool solidDown = Blocks.IsFullSolidModel((int)tool.GetVoxel(pos + Vector3I.Down));
 
         int num12 = 1;
         int num13 = 2;

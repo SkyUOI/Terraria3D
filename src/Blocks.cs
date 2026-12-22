@@ -93,6 +93,10 @@ public static class Blocks
     public static bool IsSolidModel(int model) =>
         model != 0 && _ids.TryGetValue(model, out string? id) && Info(id).IsSolid;
 
+    /// <summary>Whether a voxel model is an unshaped solid cube (vanilla WorldGen.SolidTile).</summary>
+    public static bool IsFullSolidModel(int model) =>
+        model != 0 && _modelShapes.GetValueOrDefault(model, 0) == 0 && IsSolidModel(model);
+
     /// <summary>Whether a voxel model is a hammerable Terraria platform.</summary>
     public static bool IsPlatformModel(int model) => Id(model) is "WoodPlatform" or "GoldenPlatform" or "EbonwoodPlatform" or "RichMahoganyPlatform" or "PearlwoodPlatform" or "BonePlatform" or "ShadewoodPlatform" or "BlueBrickPlatform" or "PinkBrickPlatform" or "GreenBrickPlatform" or "MetalShelf" or "BrassShelf" or "WoodShelf" or "DungeonShelf" or "ObsidianPlatform" or "GlassPlatform" or "PumpkinPlatform" or "SpookyPlatform" or "PalmWoodPlatform" or "MushroomPlatform" or "BorealWoodPlatform" or "SlimePlatform" or "SteampunkPlatform" or "SkywarePlatform" or "LivingWoodPlatform" or "HoneyPlatform" or "CactusPlatform" or "MartianPlatform" or "MeteoritePlatform" or "GranitePlatform" or "MarblePlatform" or "SpiderPlatform" or "LesionPlatform" or "CrystalPlatform" or "LihzahrdPlatform" or "FleshPlatform" or "FrozenPlatform" or "StonePlatform" or "AshWoodPlatform" or "CloudPlatform" or "DemonitePlatform" or "SnowPlatform" or "PinePlatform";
 

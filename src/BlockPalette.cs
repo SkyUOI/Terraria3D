@@ -424,6 +424,7 @@ internal static class BlockPalette
                     ResourceName = name,
                     Mesh = BuildShapeMesh(shape, row, size),
                     CollisionAabbs = BuildShapeCollisionAabbs(shape),
+                    CollisionMask = 1,
                     CullsNeighbors = false,
                 };
                 model.SetMaterialOverride(0, material);
@@ -643,8 +644,41 @@ internal static class BlockPalette
                 cube.SetTile(side, new Vector2I(col, row));
             }
         }
+        // Append hammer shapes for all remaining cube blocks (PostRows, TerrainRows and
+        // VanillaOverhaulRows were previously unshapeable: Blocks.Model(id, shape) returned 0).
+        // Keep them after every legacy model so existing saved voxel model IDs never shift.
+        int postRowStart = Palette.Length + ExtraRows.Length;
+        for (int postIndex = 0; postIndex < PostRows.Length; postIndex++)
+            AppendShapeVariants(library, material, size, PostRows[postIndex].Id, postRowStart + postIndex);
+        for (int terrainIndex = 0; terrainIndex < TerrainRows.Length; terrainIndex++)
+            AppendShapeVariants(library, material, size, TerrainRows[terrainIndex].Id, terrainRowStart + terrainIndex);
+        for (int overhaulIndex = 0; overhaulIndex < VanillaOverhaulRows.Length; overhaulIndex++)
+            AppendShapeVariants(library, material, size, VanillaOverhaulRows[overhaulIndex].Id,
+                overhaulRowStart + overhaulIndex);
         library.Bake();
         _installed = true;
+    }
+
+    private static void AppendShapeVariants(VoxelBlockyLibrary library, ShaderMaterial material,
+        Vector2I atlasSize, string id, int row)
+    {
+        if (!SupportsShaping(id)) return;
+        string baseName = id.ToLowerInvariant();
+        for (int shape = 1; shape <= 5; shape++)
+        {
+            string name = baseName + ShapeSuffix(shape);
+            if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+            var model = new VoxelBlockyModelMesh
+            {
+                ResourceName = name,
+                Mesh = BuildShapeMesh(shape, row, atlasSize),
+                CollisionAabbs = BuildShapeCollisionAabbs(shape),
+                CollisionMask = 1,
+                CullsNeighbors = false,
+            };
+            model.SetMaterialOverride(0, material);
+            library.AddModel(model);
+        }
     }
 
     private static void FillLateExtraAtlasRows(Image atlas, int pixels)
@@ -944,7 +978,9 @@ internal static class BlockPalette
         }
     }
 
-    public static bool SupportsShaping(string id) => id is not ("Trunk" or "Leaves" or "Air" or "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "RadioThingMonolith");
+    public static bool SupportsShaping(string id) =>
+        !id.EndsWith("Trunk", StringComparison.Ordinal) &&
+        id is not ("Leaves" or "Air" or "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "RadioThingMonolith" or "CobwebBlock");
 
     public static bool IsCutoutPlant(string id) => id is "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "CobwebBlock";
 

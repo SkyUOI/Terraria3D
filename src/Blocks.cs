@@ -208,6 +208,7 @@ public static class Blocks
         "Pearlstone" => "PearlstoneBlock",
         "Pearlsand" => "PearlsandBlock",
         "HallowedGrass" => "DirtBlock",
+        "AbigailsFlower" => "AbigailsFlower",
         "CorruptGrass" => "DirtBlock",
         "CrimsonGrass" => "DirtBlock",
         "ShimmerBlock" => "ShimmerBlock",

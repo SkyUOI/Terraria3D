@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace Terraria3D.world;
@@ -50,6 +51,13 @@ public partial class GraveyardSystem : Node
     private float _scanTimer;
     private bool _hasScanned;
 
+    /// <summary>Test/playback adaptation: one vanilla 1/30 growth roll per tombstone tile per second.</summary>
+    public const float AbigailGrowthInterval = 1.0f;
+    private float _abigailGrowthTimer = AbigailGrowthInterval;
+    private readonly HashSet<Vector3I> _knownAbigailFlowers = new();
+    public bool AbigailGrowthEnabledForTest { get; set; } = true;
+    public int AbigailGrowthRollOverrideForTest { get; set; } = -1;
+
     private static bool IsTombstone(string id) => id is
         "Tombstone" or "GraveMarker" or "CrossGraveMarker" or "Headstone" or "Gravestone" or
         "Obelisk" or "RichGravestone1" or "RichGravestone2" or "RichGravestone3" or
@@ -90,6 +98,7 @@ public partial class GraveyardSystem : Node
             RefreshNow();
         }
         StepVisual((float)delta);
+        StepAbigailFlowerGrowth((float)delta);
     }
 
     /// <summary>Rescan placed furniture around the local player immediately.</summary>
@@ -168,6 +177,126 @@ public partial class GraveyardSystem : Node
         }
         FilterTargetPosition = target;
         _filterMaterial?.SetShaderParameter("target_position", target);
+    }
+
+    private void StepAbigailFlowerGrowth(float delta)
+    {
+        if (!AbigailGrowthEnabledForTest || MainScene?.Terrain == null || MainScene.Player == null) return;
+        _abigailGrowthTimer -= Math.Max(0f, delta);
+        if (_abigailGrowthTimer > 0f) return;
+        _abigailGrowthTimer = AbigailGrowthInterval;
+        TickAbigailFlowerGrowth();
+    }
+
+    private void TickAbigailFlowerGrowth()
+    {
+        if (MainScene == null || !IsInsideTree()) return;
+        var player = MainScene.Player;
+        if (player == null) return;
+        Vector3 local = MainScene.Terrain.ToLocal(player.GlobalPosition);
+        var center = new Vector3I(Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
+        using var tool = MainScene.Terrain.GetVoxelTool();
+        if (tool == null) return;
+        foreach (Node node in GetTree().GetNodesInGroup("floor_models"))
+        {
+            if (node is not PlacedHouseItem item || item.IsQueuedForDeletion() || item.GetParent() != MainScene) continue;
+            if (!IsTombstone(item.FurnitureId)) continue;
+            Vector2I cells = item.ModelCells;
+            if (cells == Vector2I.Zero) continue;
+            if (Math.Abs(item.VoxelPos.Y - center.Y) > ScanHalfY + AbigailFlowerRules.NearbyVerticalRadius) continue;
+            if (Math.Abs(item.VoxelPos.Z - center.Z) > ScanHalfZ + AbigailFlowerRules.MinOffset) continue;
+            if (Math.Abs(item.VoxelPos.X - center.X) > ScanHalfX + AbigailFlowerRules.MinOffset) continue;
+            for (int x = 0; x < cells.X; x++)
+                for (int z = 0; z < cells.Y; z++)
+                {
+                    int roll = AbigailGrowthRollOverrideForTest >= 0
+                        ? AbigailGrowthRollOverrideForTest
+                        : GD.RandRange(0, AbigailFlowerRules.GrowthChanceDenominator - 1);
+                    if (!AbigailFlowerRules.ShouldAttemptGrowth(roll)) continue;
+                    int dx = GD.RandRange(AbigailFlowerRules.MinOffset, AbigailFlowerRules.MaxOffset);
+                    int dz = GD.RandRange(AbigailFlowerRules.MinOffset, AbigailFlowerRules.MaxOffset);
+                    if (TryGrowAbigailsFlowerAt(tool, item.VoxelPos + new Vector3I(x, 0, z), dx, dz)) return;
+                }
+        }
+    }
+
+    /// <summary>
+    /// 3D mapping of WorldGen.TryGrowingAbigailsFlower: randomly chosen x/z within
+    /// +/-10 of a tombstone cell, vertical column scanned around the tombstone because
+    /// the 2D random-y selection mapped onto a mostly horizontal 3D surface. Requires
+    /// empty cell above valid grass and no Abigail's Flower within 120 tiles.
+    /// </summary>
+    public bool TryGrowAbigailsFlowerAt(VoxelTool tool, Vector3I origin, int dx, int dz)
+    {
+        if (MainScene == null || tool == null) return false;
+        if (!AbigailFlowerRules.IsValidOffset(dx) || !AbigailFlowerRules.IsValidOffset(dz)) return false;
+        int model = Blocks.Model(AbigailFlowerRules.PlantBlockId);
+        if (model <= 0) return false;
+        Vector3I? spot = null;
+        foreach (int dy in VerticalProbeOrder())
+        {
+            var cell = origin + new Vector3I(dx, dy, dz);
+            if (!AbigailFlowerRules.CanPlaceAt(tool, cell)) continue;
+            if (!IsPlantCellFree(cell)) continue;
+            spot = cell;
+            break;
+        }
+        if (spot is not { } plantCell) return false;
+        if (HasKnownNearbyAbigailFlower(plantCell)) return false;
+        if (AbigailFlowerRules.HasNearbyFlower(tool, plantCell, out var existing))
+        {
+            _knownAbigailFlowers.Add(existing);
+            return false;
+        }
+        tool.SetVoxel(plantCell, (ulong)model);
+        MainScene.Persistence?.RecordVoxelEdit(plantCell, model);
+        MainScene.Network?.NotifyLocalVoxelEdit(plantCell, model);
+        _knownAbigailFlowers.Add(plantCell);
+        return true;
+    }
+
+    public bool TryGrowAbigailsFlowerNearForTest(Vector3I origin, int dx, int dz, int roll = 0)
+    {
+        if (!AbigailFlowerRules.ShouldAttemptGrowth(roll)) return false;
+        if (MainScene?.Terrain == null) return false;
+        using var tool = MainScene.Terrain.GetVoxelTool();
+        return tool != null && TryGrowAbigailsFlowerAt(tool, origin, dx, dz);
+    }
+
+    public void NotifyAbigailFlowerRemoved(Vector3I cell) => _knownAbigailFlowers.Remove(cell);
+
+    public bool HasKnownAbigailFlowerForTest(Vector3I cell) => _knownAbigailFlowers.Contains(cell);
+
+    public void ClearKnownAbigailFlowersForTest() => _knownAbigailFlowers.Clear();
+
+    private bool HasKnownNearbyAbigailFlower(Vector3I cell)
+    {
+        foreach (var flower in _knownAbigailFlowers)
+            if (Math.Abs(flower.X - cell.X) <= AbigailFlowerRules.NearbyRadius &&
+                Math.Abs(flower.Z - cell.Z) <= AbigailFlowerRules.NearbyRadius &&
+                Math.Abs(flower.Y - cell.Y) <= AbigailFlowerRules.NearbyVerticalRadius)
+                return true;
+        return false;
+    }
+
+    private bool IsPlantCellFree(Vector3I cell)
+    {
+        if (MainScene == null) return false;
+        if (PlacedHouseItem.FloorAt(MainScene, cell) != null) return false;
+        return PlacedChest.At(MainScene, cell) == null &&
+            PlacedHouseItem.CrateAt(MainScene, cell) == null &&
+            PlacedHouseItem.DoorAt(MainScene, cell) == null &&
+            PlacedHouseItem.BannerAt(MainScene, cell) == null;
+    }
+
+    private static IEnumerable<int> VerticalProbeOrder()
+    {
+        yield return 0;
+        for (int d = 1; d <= 10; d++)
+        {
+            yield return -d;
+            yield return d;
+        }
     }
 
     /// <summary>Deterministic test helper for the per-tick intensity easing.</summary>

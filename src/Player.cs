@@ -1785,6 +1785,15 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         int model = (int)tool.GetVoxel(voxelPos);
         string blockId = Blocks.Id(model);
+        // Vanilla WorldGen.KillTile_GetItemDrops case 624: Abigail's Flower always drops 5114.
+        if (blockId == world.AbigailFlowerRules.PlantBlockId)
+        {
+            RemoveTerrainCell(tool, voxelPos);
+            SoundManager.PlayDig("Grass", _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
+            _main.Graveyard?.NotifyAbigailFlowerRemoved(voxelPos);
+            Inventory.AddItem(world.AbigailFlowerRules.FlowerItemId, 1);
+            return true;
+        }
         // Vanilla WorldGen.KillTile_GetItemDrops case 3/73 with KillTile_ShouldDropSeeds.
         bool dropSeed = PlantDropRules.ShouldDropSeeds(blockId, PlantSeedRollOverrideForTest,
             Inventory.HasItem(PlantDropRules.BlowpipeItemId), Inventory.HasItem(PlantDropRules.BlowgunItemId));

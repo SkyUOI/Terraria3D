@@ -368,6 +368,13 @@ public partial class Player : CharacterBody3D, IDamageable
             ToggleMount();
             return;
         }
+        if (selected.ItemId == "GoodieBag")
+        {
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            OpenGoodieBag();
+            SoundManager.PlayCoins();
+            return;
+        }
         if (selected.ItemId == "Bottle")
         {
             if (TryFillBottleWithHoney()) return;
@@ -2796,6 +2803,14 @@ public partial class Player : CharacterBody3D, IDamageable
     }
 
     public void GiveItem(string itemId, int amount) => Inventory.AddItem(itemId, amount);
+
+    /// <summary>Vanilla ItemSlot.TryOpenContainer item 1774: Player.OpenGoodieBag rewards.</summary>
+    public void OpenGoodieBag()
+    {
+        int Next(int max) => max <= 1 ? 0 : GD.RandRange(0, max - 1);
+        foreach (var (itemId, amount) in GoodieBagLoot.Roll(Next))
+            Inventory.AddItem(itemId, amount);
+    }
 
     // ── Torch God's Favor (player .plr flags UnlockedBiomeTorches / UsingBiomeTorches) ──
     public bool UnlockedBiomeTorches => Profile?.UnlockedBiomeTorches ?? false;

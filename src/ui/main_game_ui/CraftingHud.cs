@@ -121,7 +121,10 @@ public partial class MainGameUi
             cell.Root.Modulate = new Color(1, 1, 1, Math.Clamp((limit - distance) / 145, 0.12f, 1f));
             cell.Root.Position = position;
             cell.Root.Size = Vector2.One * (52 * scale);
-            cell.Bg.Modulate = new Color(1, 1, 1, offset == 0 ? 1 : 0.8f);
+            // ItemSlot.Draw context 22: non-focused recipe slots use Inventory_Back4
+            // modulated by Main.inventoryBack; focused slot draws Inventory_Back14
+            // (DrawGoldBGForCraftingMaterial) white while inventoryBack.A >= 0.7.
+            cell.Bg.Modulate = offset == 0 ? Colors.White : InventoryBackColor(_inventoryBackByte);
             cell.Note = recipe.RequiredStation == null ? "" : ItemArt.Name(recipe.RequiredStation);
             BindStack(cell, new ItemStack(recipe.ResultItemId, recipe.ResultAmount));
         }
@@ -133,11 +136,34 @@ public partial class MainGameUi
             _strip.AddChild(cell.Root);
             _ingredients.Add(cell);
         }
+        var backColor = InventoryBackColor(_inventoryBackByte);
         for (int i = 0; i < _ingredients.Count; i++)
         {
             _ingredients[i].Root.Visible = i < needs.Length;
-            if (i < needs.Length) BindStack(_ingredients[i], new ItemStack(needs[i].ItemId, needs[i].Amount));
+            if (i >= needs.Length) continue;
+            BindStack(_ingredients[i], new ItemStack(needs[i].ItemId, needs[i].Amount));
+            _ingredients[i].Bg.Modulate = backColor;
         }
+    }
+
+    /// <summary>
+    /// CraftingUI.DrawRecipesList context 22 backgrounds: recipe list and ingredient slots
+    /// use Inventory_Back4 with temporary Main.inventoryBack (pulsing byte RGBA); the
+    /// focused recipe uses Inventory_Back14 white while A/255 >= 0.7.
+    /// </summary>
+    private void ApplyCraftingBackPulse()
+    {
+        if (_strip == null || !_strip.Visible || _recipePanel.Visible) return;
+        var backColor = InventoryBackColor(_inventoryBackByte);
+        for (int offset = -Radius; offset <= Radius; offset++)
+        {
+            var cell = _recipeSlots[Radius + offset];
+            if (!cell.Root.Visible) continue;
+            cell.Bg.Modulate = offset == 0 ? Colors.White : backColor;
+        }
+        for (int i = 0; i < _ingredients.Count; i++)
+            if (_ingredients[i].Root.Visible)
+                _ingredients[i].Bg.Modulate = backColor;
     }
 
     private void RecipeInput(int offset, InputEvent ev)

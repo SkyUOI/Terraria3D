@@ -686,6 +686,7 @@ public partial class MainGameUi
             _ammoSlots[i].Bg.Modulate = color;
         }
         _trashSlot.Bg.Modulate = color;
+        ApplyCraftingBackPulse();
     }
 
     public float InventoryAlphaForTest => _invAlpha;

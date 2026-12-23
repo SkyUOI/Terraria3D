@@ -666,12 +666,12 @@ public static class BossCatalog
 
     public static bool OpenBossBag(string itemId, Player player)
     {
-        void Give(string id, int min, int max)
+        void GiveCount(string id, int count)
         {
-            if (!ItemRegistry.Exists(id)) return;
-            player.Inventory.AddItem(id, GD.RandRange(min, max));
+            if (ItemRegistry.Exists(id)) player.Inventory.AddItem(id, count);
         }
-        void GiveOne(string id) => Give(id, 1, 1);
+        void Give(string id, int min, int max) => GiveCount(id, GD.RandRange(min, max));
+        void GiveOne(string id) => GiveCount(id, 1);
         void Chance(int oneIn, string id) { if (GD.Randi() % (uint)oneIn == 0) GiveOne(id); }
         switch (itemId)
         {
@@ -687,17 +687,20 @@ public static class BossCatalog
                 Give("Gel", 25, 45); Give("GoldCoin", 2, 4);
                 break;
             case "EyeOfCthulhuBossBag":
+                // Vanilla Player.OpenBossBag case 3319: no coins, potions or wooden arrows.
                 Chance(7, "EyeMask"); Chance(30, "Binoculars");
-                Give("UnholyArrow", 20, 50);
-                Give("GoldCoin", 3, 5); Give("LesserHealingPotion", 5, 10); Give("WoodenArrow", 20, 50);
                 if (BiomeDetector.WorldEvil == "Crimson")
                 {
-                    Give("CrimtaneOre", 30, 90); Give("CrimsonSeeds", 1, 3);
+                    GiveCount("CrimtaneOre", GD.RandRange(10, 30) + GD.RandRange(10, 30) + GD.RandRange(10, 30));
+                    Give("CrimsonSeeds", 1, 3);
                 }
                 else
                 {
-                    Give("DemoniteOre", 30, 90); Give("CorruptSeeds", 1, 3);
+                    GiveCount("DemoniteOre", GD.RandRange(10, 30) + GD.RandRange(10, 30) + GD.RandRange(10, 30));
+                    Give("CorruptSeeds", 1, 3);
                 }
+                Give("UnholyArrow", 20, 50);
+                GiveOne("EoCShield");
                 break;
             case "EaterOfWorldsBossBag":
                 Give("DemoniteOre", 80, 110); Give("ShadowScale", 20, 40); Give("UnholyArrow", 20, 50);

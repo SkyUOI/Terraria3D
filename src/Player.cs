@@ -128,6 +128,8 @@ public partial class Player : CharacterBody3D, IDamageable
     public int StrangeBrewHealOverrideForTest { get; set; } = -1;
     public int StrangeBrewDelayTicksOverrideForTest { get; set; } = -1;
     public float StrangeBrewImmuneRollOverrideForTest { get; set; } = -1f;
+    /// <summary>Test override for WorldGen.KillTile_ShouldDropSeeds Next(2): -1 random, 0 success branch, 1 failure.</summary>
+    public int PlantSeedRollOverrideForTest { get; set; } = -1;
     public float InvincibilityTimeRemaining => _invincibilityTimer;
     public int TorchesConvertedByBlessing { get; private set; }
     public bool HasFeatherfallBuff => Buffs.HasBuff("Featherfall");
@@ -1779,8 +1781,15 @@ public partial class Player : CharacterBody3D, IDamageable
 
     private bool CutPlant(VoxelTool tool, Vector3I voxelPos)
     {
+        int model = (int)tool.GetVoxel(voxelPos);
+        string blockId = Blocks.Id(model);
+        // Vanilla WorldGen.KillTile_GetItemDrops case 3/73 with KillTile_ShouldDropSeeds.
+        bool dropSeed = PlantDropRules.ShouldDropSeeds(blockId, PlantSeedRollOverrideForTest,
+            Inventory.HasItem(PlantDropRules.BlowpipeItemId), Inventory.HasItem(PlantDropRules.BlowgunItemId));
         RemoveTerrainCell(tool, voxelPos);
         SoundManager.PlayDig("Grass", _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
+        if (dropSeed)
+            Inventory.AddItem(PlantDropRules.SeedItemId, 1);
         return true;
     }
 

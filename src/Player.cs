@@ -3077,6 +3077,40 @@ public partial class Player : CharacterBody3D, IDamageable
         }
     }
 
+    /// <summary>
+    /// Vanilla SceneMetrics zone set: independent biomes can overlap (e.g. ZoneSnow stays
+    /// true in a Hardmode corrupted snow biome because tiles 163/164/200 count toward Snow),
+    /// unlike GetPlayerBiome's single priority winner used for spawn tables and music.
+    /// </summary>
+    public HashSet<string> GetActiveBiomes()
+    {
+        if (_main?.Graveyard?.ZoneActive == true) return new HashSet<string> { "Graveyard" };
+        if (_main?.Terrain == null) return new HashSet<string> { "Forest" };
+        try
+        {
+            using var tool = _main.Terrain.GetVoxelTool();
+            if (tool == null) return new HashSet<string> { "Forest" };
+            var voxel = (Vector3I)_main.Terrain.ToLocal(GlobalPosition).Floor();
+            return BiomeDetector.GetBiomeSet(voxel, tool);
+        }
+        catch
+        {
+            return new HashSet<string> { "Forest" };
+        }
+    }
+
+    /// <summary>GDScript/test marshallable view of GetActiveBiomes in biome priority order.</summary>
+    public string[] GetActiveBiomeIds()
+    {
+        var active = GetActiveBiomes();
+        var ordered = new List<string>();
+        foreach (var biome in BiomeRegistry.PriorityOrder)
+            if (active.Contains(biome)) ordered.Add(biome);
+        if (ordered.Count == 0)
+            foreach (var biome in active) ordered.Add(biome);
+        return ordered.ToArray();
+    }
+
     /// <summary>Vanilla Player.ZoneGraveyard (SceneMetrics.ZoneGraveyard).</summary>
     public bool IsInGraveyardZone() => _main?.Graveyard?.ZoneActive == true;
 

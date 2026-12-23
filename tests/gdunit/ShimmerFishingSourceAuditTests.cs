@@ -11,7 +11,8 @@ namespace Terraria3D.Tests;
 /// <summary>
 /// ITEM-STUB-SHIMMER-FISHING-SOURCES: verifies 9 remaining Shimmer direct-transform targets
 /// and 3 catchable fish (ReaverShark/SawtoothShark/ThisIsCanonNow).
-/// ScalyTruffle remains stub because it needs ZoneSnow + Corruption/Crimson/Hallow overlap.
+/// ScalyTruffle was later made catchable by ITEM-STUB-SCALYTRUFFLE-FISHING-OVERLAP
+/// (ZoneSnow + Corruption/Crimson/Hallow biome overlap detection).
 /// </summary>
 [TestSuite]
 public partial class ShimmerFishingSourceAuditTests

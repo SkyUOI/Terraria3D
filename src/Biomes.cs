@@ -262,11 +262,60 @@ public static class BiomeDetector
         return ResolveFromCounts(counts);
     }
 
+    /// <summary>Runtime non-ocean biome set at a voxel position (vanilla independent Zones).</summary>
+    public static HashSet<string> GetBiomeSet(
+        Vector3I voxelCenter,
+        VoxelTool voxelTool,
+        int scanRadiusXZ = 16,
+        int scanRadiusY = 8)
+    {
+        var result = new HashSet<string>();
+        if (WorldPlan.IsInOceanBandVoxelX(voxelCenter.X) &&
+            voxelCenter.Y >= GetSurfaceHeight(voxelCenter.X, voxelCenter.Z) - 10)
+        {
+            result.Add("Ocean");
+            return result;
+        }
+
+        var bufSize = new Vector3I(
+            scanRadiusXZ * 2 + 1,
+            scanRadiusY * 2 + 1,
+            scanRadiusXZ * 2 + 1
+        );
+        var bufOrigin = voxelCenter - new Vector3I(scanRadiusXZ, scanRadiusY, scanRadiusXZ);
+
+        using var buffer = new VoxelBuffer();
+        buffer.Create(bufSize.X, bufSize.Y, bufSize.Z);
+        voxelTool.Copy(bufOrigin, buffer, 1, withMetadata: false);
+
+        var counts = CountZoneBlocks(buffer);
+        foreach (var biome in BiomeRegistry.PriorityOrder)
+        {
+            if (biome == "Forest" || !BiomeRegistry.Data.TryGetValue(biome, out var info))
+                continue;
+            if (counts.GetValueOrDefault(biome, 0) >= info.BlockThreshold)
+                result.Add(biome);
+        }
+        if (result.Count == 0) result.Add("Forest");
+        return result;
+    }
+
     /// <summary>
     /// Scan a <see cref="VoxelBuffer"/> and count how many blocks belong
     /// to each biome, based on each block type's <see cref="BlockInfo.BiomeAffiliation"/>.
     /// </summary>
-    public static Dictionary<string, int> CountBiomeBlocks(VoxelBuffer buffer)
+    public static Dictionary<string, int> CountBiomeBlocks(VoxelBuffer buffer) =>
+        CountBlocks(buffer, false);
+
+    /// <summary>
+    /// SceneMetrics-count style biome tally for fishing zones: vanilla SnowTileCount includes
+    /// the infected ice tiles 163/164/200 (PurpleIceBlock/PinkIceBlock/RedIceBlock), so those
+    /// blocks count toward both Snow and their Hallow/Corruption/Crimson zone.
+    /// </summary>
+    public static Dictionary<string, int> CountZoneBlocks(VoxelBuffer buffer) =>
+        CountBlocks(buffer, true);
+
+    private static Dictionary<string, int> CountBlocks(VoxelBuffer buffer, bool tintedIceCountsAsSnow)
     {
         var counts = new Dictionary<string, int>();
         var size = buffer.GetSize();
@@ -285,6 +334,12 @@ public static class BiomeDetector
                     {
                         counts.TryGetValue(affiliation, out int current);
                         counts[affiliation] = current + 1;
+                    }
+                    if (tintedIceCountsAsSnow && affiliation != "Snow" && blockId is
+                            "PurpleIceBlock" or "PinkIceBlock" or "RedIceBlock")
+                    {
+                        counts.TryGetValue("Snow", out int snow);
+                        counts["Snow"] = snow + 1;
                     }
                 }
             }

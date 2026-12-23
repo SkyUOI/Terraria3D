@@ -18,6 +18,9 @@ public static class PlantDropRules
     public const string SkyBlueFlowerItemId = "SkyBlueFlower";
     public const string JungleRoseBlockId = "JungleRose";
     public const string JungleRoseItemId = "JungleRose";
+    public const string VinesBlockId = "Vines";
+    public const string VineRopeItemId = "VineRope";
+    public const string CordageGuideItemId = "CordageGuide";
     /// <summary>WorldGen.KillTile_GetItemDrops tile 61: Main.rand.Next(20) == 0.</summary>
     public const int JungleRoseDropDenominator = 20;
 
@@ -58,6 +61,18 @@ public static class PlantDropRules
     {
         if (blockId != JungleRoseBlockId) return 0;
         int roll = rollOverride >= 0 ? rollOverride : GD.RandRange(0, JungleRoseDropDenominator - 1);
+        return roll == 0 ? 1 : 0;
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.KillTile_GetItemDrops case 52/62/382: Main.rand.Next(2) == 0
+    /// drops VineRope 2996 only when the closest player has Player.cordage
+    /// (CordageGuide 3068 equipped).
+    /// </summary>
+    public static int VineRopeDropCount(string? blockId, int rollOverride, bool hasCordageGuide)
+    {
+        if (blockId != VinesBlockId || !hasCordageGuide) return 0;
+        int roll = rollOverride >= 0 ? rollOverride : GD.RandRange(0, 1);
         return roll == 0 ? 1 : 0;
     }
 

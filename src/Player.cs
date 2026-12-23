@@ -134,6 +134,8 @@ public partial class Player : CharacterBody3D, IDamageable
     public int SickleHayRollOverrideForTest { get; set; } = -1;
     /// <summary>Test override for JungleRose tile 61 Next(20): -1 random, 0 success, >0 fail.</summary>
     public int JungleRoseRollOverrideForTest { get; set; } = -1;
+    /// <summary>Test override for Vines + CordageGuide Next(2): -1 random, 0 success, 1 fail.</summary>
+    public int VineCordageRollOverrideForTest { get; set; } = -1;
     /// <summary>Test override for NPC.SpawnNPC BlueSlime -> Pinky RollLuck(180): -1 random, 0 converts to Pinky.</summary>
     public int PinkySpawnRollOverrideForTest { get; set; } = -1;
     public float InvincibilityTimeRemaining => _invincibilityTimer;
@@ -1858,6 +1860,8 @@ public partial class Player : CharacterBody3D, IDamageable
         // case 61 frameX 108..126 (Jungle Rose 1/20).
         int skyBlueFlowerCount = PlantDropRules.SkyBlueFlowerDropCount(blockId);
         int jungleRoseCount = PlantDropRules.JungleRoseDropCount(blockId, JungleRoseRollOverrideForTest);
+        int vineRopeCount = PlantDropRules.VineRopeDropCount(blockId, VineCordageRollOverrideForTest,
+            Equipment.HasAccessory(PlantDropRules.CordageGuideItemId));
         // Vanilla Player.ItemCheck_CutTiles Sickle branch: cutting wild plants yields Hay.
         int hayCount = 0;
         if (Inventory.SelectedItem?.ItemId == PlantDropRules.SickleItemId)
@@ -1873,6 +1877,8 @@ public partial class Player : CharacterBody3D, IDamageable
             Inventory.AddItem(PlantDropRules.SkyBlueFlowerItemId, skyBlueFlowerCount);
         if (jungleRoseCount > 0)
             Inventory.AddItem(PlantDropRules.JungleRoseItemId, jungleRoseCount);
+        if (vineRopeCount > 0)
+            Inventory.AddItem(PlantDropRules.VineRopeItemId, vineRopeCount);
         if (hayCount > 0)
             Inventory.AddItem(PlantDropRules.HayItemId, hayCount);
         return true;

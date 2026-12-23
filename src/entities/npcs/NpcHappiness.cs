@@ -316,7 +316,7 @@ public static class NpcHappiness
     }
 
     /// <summary>Physical shopping biome ignoring the graveyard overlay (vanilla ShoppingZone_*).</summary>
-    private static string GetUnderlyingBiomeKey(Player? player, Main? main)
+    public static string GetUnderlyingBiomeKey(Player? player, Main? main)
     {
         if (player == null || main?.Terrain == null) return "Forest";
         try
@@ -466,35 +466,100 @@ public static class TownNpcSystem
     public static bool HasShop(string typeId) => typeId is
         "Merchant" or "ArmsDealer" or "Dryad" or "Demolitionist" or "DyeTrader" or "Clothier" or "Wizard" or "GoblinTinkerer" or "Mechanic" or "Steampunker" or "BestiaryGirl" or "Golfer" or "Cyborg" or "PartyGirl" or "WitchDoctor" or "Pirate" or "Stylist" or "Truffle" or "Painter" or "Princess" or "SantaClaus" or "SkeletonMerchant" or "TravellingMerchant" or "Tavernkeep";
 
-    public static IReadOnlyList<string> GetStock(string typeId, Main? main = null) => typeId switch
+    public static IReadOnlyList<string> GetStock(string typeId, Main? main = null)
     {
-        "Merchant" => BuildMerchantStock(main),
-        "ArmsDealer" => BuildArmsDealerStock(main),
-        "Dryad" => BuildDryadStock(main),
-        "Demolitionist" => BuildDemolitionistStock(main),
-        "DyeTrader" => BuildDyeTraderStock(main),
-        "Clothier" => BuildClothierStock(main),
-        "Wizard" => BuildWizardStock(main),
-        "GoblinTinkerer" => BuildGoblinTinkererStock(main),
-        "Mechanic" => BuildMechanicStock(main),
-        "Steampunker" => BuildSteampunkerStock(main),
-        "BestiaryGirl" => BuildBestiaryGirlStock(main),
-        "Golfer" => BuildGolferStock(main),
-        "Cyborg" => BuildCyborgStock(main),
-        "PartyGirl" => BuildPartyGirlStock(main),
-        "WitchDoctor" => BuildWitchDoctorStock(main),
-        "Pirate" => BuildPirateStock(main),
-        "Stylist" => BuildStylistStock(main),
-        "Truffle" => BuildTruffleStock(main),
-        "Painter" => BuildPainterStock(main),
-        "PainterDecor" => BuildPainterDecorStock(main),
-        "Princess" => BuildPrincessStock(main),
-        "SantaClaus" => BuildSantaClausStock(main),
-        "SkeletonMerchant" => BuildSkeletonMerchantStock(main),
-        "TravellingMerchant" => BuildTravellingMerchantStock(main),
-        "Tavernkeep" => BuildTavernkeepStock(main),
-        _ => Array.Empty<string>(),
-    };
+        List<string> stock = typeId switch
+        {
+            "Merchant" => BuildMerchantStock(main),
+            "ArmsDealer" => BuildArmsDealerStock(main),
+            "Dryad" => BuildDryadStock(main),
+            "Demolitionist" => BuildDemolitionistStock(main),
+            "DyeTrader" => BuildDyeTraderStock(main),
+            "Clothier" => BuildClothierStock(main),
+            "Wizard" => BuildWizardStock(main),
+            "GoblinTinkerer" => BuildGoblinTinkererStock(main),
+            "Mechanic" => BuildMechanicStock(main),
+            "Steampunker" => BuildSteampunkerStock(main),
+            "BestiaryGirl" => BuildBestiaryGirlStock(main),
+            "Golfer" => BuildGolferStock(main),
+            "Cyborg" => BuildCyborgStock(main),
+            "PartyGirl" => BuildPartyGirlStock(main),
+            "WitchDoctor" => BuildWitchDoctorStock(main),
+            "Pirate" => BuildPirateStock(main),
+            "Stylist" => BuildStylistStock(main),
+            "Truffle" => BuildTruffleStock(main),
+            "Painter" => BuildPainterStock(main),
+            "PainterDecor" => BuildPainterDecorStock(main),
+            "Princess" => BuildPrincessStock(main),
+            "SantaClaus" => BuildSantaClausStock(main),
+            "SkeletonMerchant" => BuildSkeletonMerchantStock(main),
+            "TravellingMerchant" => BuildTravellingMerchantStock(main),
+            "Tavernkeep" => BuildTavernkeepStock(main),
+            _ => [],
+        };
+        AppendPylonStock(stock, typeId, main);
+        return stock;
+    }
+
+    // Vanilla Chest.SetupShop universal pylon tail (all shops except type 19/20/21).
+    private static void AppendPylonStock(List<string> stock, string typeId, Main? main)
+    {
+        if (main?.Player == null || main.Terrain == null) return;
+        if (typeId is "TravellingMerchant" or "SkeletonMerchant" or "Tavernkeep") return;
+        string biome = NpcHappiness.GetUnderlyingBiomeKey(main.Player, main);
+        if (biome is "Corruption" or "Crimson") return;
+        if (CountHousedResidentsNearPlayer(main) < 2) return;
+        var voxel = (Vector3I)main.Terrain.ToLocal(main.Player.GlobalPosition).Floor();
+        int surface = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
+        bool belowSurface = voxel.Y <= surface;
+        bool snow = biome == "Snow";
+        bool desert = biome == "Desert";
+        bool ocean = biome == "Ocean";
+        bool jungle = biome == "Jungle";
+        bool hallow = biome == "Hallow";
+        bool glowshroom = biome is "Glowshroom" or "Mushroom";
+        bool underworld = BiomeDetector.GetDepthLayer(voxel.Y, surface) == DepthLayer.Underworld;
+        void Add(string id)
+        {
+            if (stock.Count < 39) stock.Add(id);
+        }
+        // Vanilla order: Purity, Snow, Desert, Underworld/Underground, Ocean, Jungle, Hallow, Mushroom.
+        if (!snow && !desert && !ocean && !jungle && !hallow && !glowshroom && !belowSurface)
+            Add("TeleportationPylonPurity");
+        if (snow) Add("TeleportationPylonSnow");
+        if (desert) Add("TeleportationPylonDesert");
+        if (underworld)
+            Add("TeleportationPylonUnderworld");
+        else if (!snow && !desert && !ocean && !jungle && !hallow && !glowshroom && belowSurface)
+            Add("TeleportationPylonUnderground");
+        if (ocean && voxel.Y > surface) Add("TeleportationPylonOcean");
+        if (jungle) Add("TeleportationPylonJungle");
+        if (hallow) Add("TeleportationPylonHallow");
+        if (glowshroom) Add("TeleportationPylonMushroom");
+    }
+
+    // Vanilla TeleportPylonsSystem.DoesPositionHaveEnoughNPCs(2, playerCenter):
+    // housed town NPCs whose home is in the zone-scan box and within 100 tiles.
+    private static int CountHousedResidentsNearPlayer(Main main)
+    {
+        if (!main.IsInsideTree() || main.Player == null) return 0;
+        Vector3 center = main.Player.GlobalPosition;
+        int count = 0;
+        foreach (Node node in main.GetTree().GetNodesInGroup("npc"))
+        {
+            if (node is not Npc npc || !GodotObject.IsInstanceValid(npc) || npc.IsDead || !npc.HasMovedIn)
+                continue;
+            Vector3 home = npc.HomePosition == Vector3.Zero ? npc.GlobalPosition : npc.HomePosition;
+            if (home.DistanceTo(npc.GlobalPosition) > PylonNetwork.ResidentHomeLimit) continue;
+            float dx = home.X - center.X;
+            float dz = home.Z - center.Z;
+            if (dx * dx + dz * dz > PylonNetwork.ResidentRadiusXZ * PylonNetwork.ResidentRadiusXZ) continue;
+            if (new Vector2(dx, dz).Length() >= 50f) continue;
+            if (Mathf.Abs(home.Y - center.Y) > PylonNetwork.ResidentRadiusY) continue;
+            count++;
+        }
+        return count;
+    }
 
     // ── Vanilla Chest.SetupShop conditions mapped to this project's world state ──
     // Secret seed traits (remix/tenth-anniversary/not-the-bees/get-good/infected/vampire)

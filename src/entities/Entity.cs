@@ -74,6 +74,10 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     /// <summary>Regression/showcase hook for the global 1/100 PirateMap death roll (-1 = random).</summary>
     public int PirateMapRollOverride { get; set; } = -1;
 
+    /// <summary>Regression/showcase hooks for global Halloween 1/2000 death rolls (-1 = random).</summary>
+    public int HalloweenMacheteRollOverride { get; set; } = -1;
+    public int HalloweenGloveRollOverride { get; set; } = -1;
+
     /// <summary>While true, damage is ignored (e.g. Brain of Cthulhu protected by living Creepers).</summary>
     public bool DamageImmune { get; set; }
 
@@ -421,6 +425,10 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         // Vanilla global drop: Hardmode ocean-surface enemy deaths roll PirateMap at 1/100.
         if (!SpawnedFromStatue && mainScene?.Network?.IsClient != true)
             PirateMapDropRules.TryDropPirateMap(this, PirateMapRollOverride);
+
+        // Vanilla global Halloween drops: BloodyMachete 1/2000, then BladedGlove 1/2000 on failure.
+        if (!SpawnedFromStatue && mainScene?.Network?.IsClient != true)
+            HalloweenDropRules.TryDropHalloweenWeapons(this, HalloweenMacheteRollOverride, HalloweenGloveRollOverride);
 
         if (_bannerInteraction && !IsInGroup("boss") && GodotObject.IsInstanceValid(Player))
         {

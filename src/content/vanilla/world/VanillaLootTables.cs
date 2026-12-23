@@ -435,6 +435,8 @@ internal static class VanillaLootTables
 
         mod.AddLootTable("Mothron",
             [new LootEntry("BrokenHeroSword", 0.25f, 1, 1), new LootEntry("WingsofEvil", 1f / 15f, 1, 1),
+             // ItemDropDatabase.RegisterEclipse: Plantera-defeated Mothron 1/3 The Eye of Cthulhu (3292).
+             new LootEntry("TheEyeOfCthulhu", 1f / 3f, 1, 1, BossDefeated: "Plantera"),
              new LootEntry("SilverCoin", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 30, 70)]);
         mod.AddLootTable("WyvernHead",
             [new LootEntry("SoulofFlight", 1.0f, 5, 10)]);

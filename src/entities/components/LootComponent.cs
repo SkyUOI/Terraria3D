@@ -14,7 +14,8 @@ public record LootEntry(
     string? WorldEvil = null,
     bool HardmodeOnly = false,
     bool NotHardmodeOnly = false,
-    bool NotExpertOnly = false
+    bool NotExpertOnly = false,
+    string? BossDefeated = null
 );
 
 /// <summary>
@@ -44,13 +45,17 @@ public partial class LootComponent : Node
     /// Legendary (Main.expertMode = Difficulty &gt;= Expert); Journey counts as non-expert.
     /// </summary>
     public static bool IsEntryEligible(LootEntry entry, Main? main) =>
-        IsEntryEligible(entry, main?.IsHardmode == true, main?.WorldDifficulty ?? "Classic", BiomeDetector.WorldEvil);
+        IsEntryEligible(entry, main?.IsHardmode == true, main?.WorldDifficulty ?? "Classic", BiomeDetector.WorldEvil,
+            id => main?.IsBossDefeated(id) == true);
 
-    public static bool IsEntryEligible(LootEntry entry, bool hardmode, string difficulty, string? worldEvil)
+    public static bool IsEntryEligible(LootEntry entry, bool hardmode, string difficulty, string? worldEvil,
+        Func<string, bool>? isBossDefeated = null)
     {
         if (entry.HardmodeOnly && !hardmode) return false;
         if (entry.NotHardmodeOnly && hardmode) return false;
         if (entry.NotExpertOnly && difficulty is "Expert" or "Master" or "Legendary") return false;
+        if (!string.IsNullOrEmpty(entry.BossDefeated) && isBossDefeated?.Invoke(entry.BossDefeated) != true)
+            return false;
         if (!string.IsNullOrEmpty(entry.WorldEvil) &&
             !string.Equals(entry.WorldEvil, worldEvil, StringComparison.OrdinalIgnoreCase))
             return false;

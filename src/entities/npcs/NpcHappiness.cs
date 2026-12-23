@@ -941,7 +941,12 @@ public static class TownNpcSystem
                 Add("BlueLunaticRobe");
             }
         }
-        // Tax Collector (NPC 441) town presence is not implemented yet.
+        if (HasTownNpc(main, "TaxCollector"))
+        {
+            Add("TaxCollectorHat");
+            Add("TaxCollectorSuit");
+            Add("TaxCollectorPants");
+        }
         if (ZoneGraveyard(main))
         {
             Add("UndertakerHat");
@@ -985,7 +990,9 @@ public static class TownNpcSystem
             }
         }
         // Vanilla Chest.SetupShop stock item selection is unrestricted by xMas outside stock (see SantaClaus).
-        // NPC.downedFrost (Frost Legion defeat) gates the Traveling Merchant frost paintings.
+        // NPC.downedFrost gates the Clothier day/night hat pair.
+        if (main?.IsFrostLegionDefeated() == true)
+            Add(day ? "BallaHat" : "GangstaHat");
         if (main?.WorldEvents?.IsPartyActive == true)
         {
             Add("PartyBundleOfBalloonsAccessory");

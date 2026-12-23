@@ -11,24 +11,27 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
 const CLOTHIER_DEFAULT := [
 	"BlackThread", "PinkThread", "SummerHat", "PlumbersShirt", "PlumbersPants",
-	"FamiliarShirt", "FamiliarPants", "FamiliarWig", "PlacePainting", "PaintingRPlace2023",
+	"FamiliarShirt", "FamiliarPants", "FamiliarWig", "TaxCollectorHat", "TaxCollectorSuit",
+	"TaxCollectorPants", "PlacePainting", "PaintingRPlace2023",
 ]
 const CLOTHIER_NIGHT := [
 	"BlackThread", "PinkThread", "PlumbersShirt", "PlumbersPants",
 	"WhiteTuxedoShirt", "WhiteTuxedoPants", "FamiliarShirt", "FamiliarPants",
-	"FamiliarWig", "PlacePainting", "PaintingRPlace2023",
+	"FamiliarWig", "TaxCollectorHat", "TaxCollectorSuit", "TaxCollectorPants",
+	"PlacePainting", "PaintingRPlace2023",
 ]
 const CLOTHIER_BLOOD := [
 	"BlackThread", "PinkThread", "PlumbersShirt", "PlumbersPants",
 	"WhiteTuxedoShirt", "WhiteTuxedoPants", "FamiliarShirt", "FamiliarPants",
 	"FamiliarWig", "MimeMask", "FallenTuxedoShirt", "FallenTuxedoPants",
+	"TaxCollectorHat", "TaxCollectorSuit", "TaxCollectorPants",
 	"PlacePainting", "PaintingRPlace2023",
 ]
 const CLOTHIER_PARTY := [
 	"BlackThread", "PinkThread", "SummerHat", "PlumbersShirt", "PlumbersPants",
-	"FamiliarShirt", "FamiliarPants", "FamiliarWig",
-	"PartyBundleOfBalloonsAccessory", "PartyBalloonAnimal", "FlowerBoyHat",
-	"FlowerBoyShirt", "FlowerBoyPants", "PlacePainting", "PaintingRPlace2023",
+	"FamiliarShirt", "FamiliarPants", "FamiliarWig", "TaxCollectorHat", "TaxCollectorSuit",
+	"TaxCollectorPants", "PartyBundleOfBalloonsAccessory", "PartyBalloonAnimal",
+	"FlowerBoyHat", "FlowerBoyShirt", "FlowerBoyPants", "PlacePainting", "PaintingRPlace2023",
 ]
 const WIZARD_DEFAULT := [
 	"CrystalBall", "IceRod", "GreaterManaPotion", "Bell", "Harp", "SpellTome",
@@ -55,6 +58,7 @@ const TOWN_NPCS := {
 }
 
 const BASE_PRICES := {
+	"BallaHat": 10000,
 	"Bell": 10000,
 	"BlackThread": 10000,
 	"BlendOMatic": 100000,
@@ -78,6 +82,7 @@ const BASE_PRICES := {
 	"FlowerBoyShirt": 30000,
 	"GreaterManaPotion": 500,
 	"GreenSolution": 1500,
+	"GangstaHat": 10000,
 	"Harp": 10000,
 	"IceRod": 500000,
 	"LesionStation": 100000,
@@ -112,6 +117,9 @@ const BASE_PRICES := {
 	"SteampunkShirt": 15000,
 	"SteampunkWings": 3000000,
 	"SummerHat": 10000,
+	"TaxCollectorHat": 30000,
+	"TaxCollectorPants": 30000,
+	"TaxCollectorSuit": 30000,
 	"WhiteTuxedoPants": 250000,
 	"WhiteTuxedoShirt": 250000,
 }
@@ -511,4 +519,43 @@ func test_town_npcs_do_not_consume_enemy_spawn_cap() -> void:
 			"Town NPCs must not consume enemy spawn cap slot %d" % i).is_true()
 		await get_tree().process_frame
 		await get_tree().process_frame
+	await Helper.dispose_world(self, world)
+
+func test_clothier_taxcollector_and_frost_legion_stock() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var ui: Control = holder[2]
+	world.DayCycleNode.SetMinutes(600.0)
+
+	world.MarkFrostLegionDefeated()
+	assert_bool(await _open_shop(ui, player, "Clothier")).override_failure_message(
+		"Could not open Clothier (frost day)").is_true()
+	var frost_day: Array = CLOTHIER_DEFAULT.duplicate()
+	frost_day.insert(frost_day.find("PlacePainting"), "BallaHat")
+	await _assert_shop(ui, frost_day, "Clothier frost day")
+	await _close_ui(ui)
+
+	world.DayCycleNode.SetMinutes(60.0)
+	assert_bool(await _open_shop(ui, player, "Clothier")).is_true()
+	var frost_night: Array = CLOTHIER_NIGHT.duplicate()
+	frost_night.insert(frost_night.find("PlacePainting"), "GangstaHat")
+	await _assert_shop(ui, frost_night, "Clothier frost night")
+	await _close_ui(ui)
+
+	# Removing the town Tax Collector removes TaxCollectorHat/Suit/Pants.
+	var tax := _find_npc("TaxCollector")
+	assert_object(tax).override_failure_message("TaxCollector should spawn").is_not_null()
+	if tax != null:
+		tax.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	world.DayCycleNode.SetMinutes(600.0)
+	assert_bool(await _open_shop(ui, player, "Clothier")).is_true()
+	var without_tax: Array = []
+	for id in frost_day:
+		if not str(id).begins_with("TaxCollector"):
+			without_tax.append(id)
+	await _assert_shop(ui, without_tax, "Clothier frost day without TaxCollector")
+	await _close_ui(ui)
 	await Helper.dispose_world(self, world)

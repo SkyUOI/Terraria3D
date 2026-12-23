@@ -635,7 +635,7 @@ public partial class MainGameUi
         {
             int index = i;
             var cell = CreateSlotWidget($"ShopSlot_{i}", new Vector2(i % 10 * 42.28f, i / 10 * 42.28f).Floor(),
-                new Vector2(39, 39), "Inventory_Back6");
+                new Vector2(39, 39), "Inventory_Back");
             cell.Root.GuiInput += ev => ShopInput(index, ev);
             _shop.AddChild(cell.Root);
             _shopSlots[i] = cell;

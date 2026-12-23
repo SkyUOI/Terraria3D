@@ -2,9 +2,9 @@ extends SceneTree
 
 # Rendered Vulkan showcase for UI-CHEST-SHOP-BACK-PULSE-VANILLA-PARITY:
 # 01: Open IceChest slots at inventoryBack byte 180 (trough): ChestSlot backgrounds
-#     Inventory_Back5 modulated (180,180,180,180)/255.
+#     Inventory_Back2 modulated (180,180,180,180)/255.
 # 02: Open Merchant shop at inventoryBack byte 180: ShopSlot backgrounds
-#     Inventory_Back6 modulated (180,180,180,180)/255.
+#     Inventory_Back modulated (180,180,180,180)/255.
 # 03: Same shop at peak byte 240: ShopSlot backgrounds (240,240,240,240)/255.
 
 var output := OS.get_environment("SCREENSHOT_DIR")
@@ -147,7 +147,7 @@ func run() -> void:
 	ui.ResetInventoryPulseForTest()
 	ui.AdvanceInventoryPulseForTest(1.0 / 60.0)
 	var chest_ok: bool = placed and ui.InventoryBackByteForTest == 180 \
-		and _slots_ok("ChestSlot", [0, 9, 39], 180, "Inventory_Back5.png")
+		and _slots_ok("ChestSlot", [0, 9, 39], 180, "Inventory_Back2.png")
 	await shot("01_chest_slots_pulse_180")
 
 	# Open Merchant shop, pulse trough 180 then peak 240.
@@ -162,13 +162,13 @@ func run() -> void:
 		ui.ResetInventoryPulseForTest()
 		ui.AdvanceInventoryPulseForTest(1.0 / 60.0)
 	var shop_180: bool = shop_opened and ui.InventoryBackByteForTest == 180 \
-		and _slots_ok("ShopSlot", [0, 9, 39], 180, "Inventory_Back6.png")
+		and _slots_ok("ShopSlot", [0, 9, 39], 180, "Inventory_Back.png")
 	await shot("02_shop_slots_pulse_180")
 	if shop_opened:
 		ui.ResetInventoryPulseForTest()
 		ui.AdvanceInventoryPulseForTest(302.0 / 60.0)
 	var shop_240: bool = shop_opened and ui.InventoryBackByteForTest == 240 \
-		and _slots_ok("ShopSlot", [0, 9, 39], 240, "Inventory_Back6.png")
+		and _slots_ok("ShopSlot", [0, 9, 39], 240, "Inventory_Back.png")
 	await shot("03_shop_slots_pulse_240")
 
 	print("Chest/shop back pulse showcase complete: chest=%s shop_open=%s shop180=%s shop240=%s" % [

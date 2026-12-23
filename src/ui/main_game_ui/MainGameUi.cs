@@ -165,7 +165,7 @@ public partial class MainGameUi : Control
                 $"ChestSlot_{i}",
                 new Vector2(Mathf.Floor(col * chestPitch), Mathf.Floor(row * chestPitch)),
                 new Vector2(chestSlotSide, chestSlotSide),
-                "Inventory_Back5");
+                "Inventory_Back2");
             int idx = i;
             sw.Root.GuiInput += ev => OnChestSlotInput(idx, ev);
             _chestLayer.AddChild(sw.Root);

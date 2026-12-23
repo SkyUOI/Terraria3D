@@ -231,19 +231,8 @@ public partial class MainGameUi
         _buffTooltip = Layer(_hudRoot, "BuffTooltip");
         _buffTooltip.ZIndex = 31;
         _buffTooltip.Visible = false;
-        var tipBg = new NinePatchRect
-        {
-            Texture = LocalAssets.Image("UI/PanelBackground"),
-            MouseFilter = MouseFilterEnum.Ignore,
-            PatchMarginLeft = 12,
-            PatchMarginRight = 12,
-            PatchMarginTop = 12,
-            PatchMarginBottom = 12,
-            Modulate = new Color("101735dc"),
-        };
-        _buffTooltip.AddChild(tipBg);
-        tipBg.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _buffTipText = Caption(_buffTooltip, "BuffTooltipText", "", 13, 7, 18);
+        // Vanilla MouseTextHackZoom buff tooltip is plain outlined MouseText (no panel).
+        _buffTipText = Caption(_buffTooltip, "BuffTooltipText", "", 0, 0, 18, 2);
 
         _statusFeed = Layer(_hudRoot, "WorldStatusFeed");
         for (int i = 0; i < StatusFeedMaxLines; i++)
@@ -767,10 +756,18 @@ public partial class MainGameUi
             }
             _buffTipText.Text = string.IsNullOrEmpty(desc) ? name : $"{name}\n{desc}";
             _buffTipText.ResetSize();
-            _buffTooltip.Size = _buffTipText.GetCombinedMinimumSize() + new Vector2(26, 14);
-            Vector2 anchor = _buffSlots[_hoveredBuffSlot].Root.Position + new Vector2(36, 0);
-            _buffTooltip.Position = anchor.Clamp(Vector2.Zero,
-                (_hudRoot.Size - _buffTooltip.Size - Vector2.One * 6).Max(Vector2.Zero)).Round();
+            _buffTipText.Position = Vector2.Zero;
+            Vector2 tooltipSize = _buffTipText.GetCombinedMinimumSize();
+            _buffTooltip.Size = tooltipSize;
+            // Vanilla Main.MouseTextInner: text at mouse + (14,14), or +34 more
+            // horizontally while carrying an item; 24px right / 4px bottom clamp.
+            Vector2 cursor = GetViewport().GetMousePosition() / _hudRoot.Scale;
+            Vector2 pos = cursor + new Vector2(_cursorItem.IsEmpty ? 14f : 48f, 14f);
+            if (pos.X + tooltipSize.X + 24f > _hudRoot.Size.X)
+                pos.X = _hudRoot.Size.X - tooltipSize.X - 24f;
+            if (pos.Y + tooltipSize.Y + 4f > _hudRoot.Size.Y)
+                pos.Y = _hudRoot.Size.Y - tooltipSize.Y - 4f;
+            _buffTooltip.Position = pos.Max(Vector2.Zero).Round();
             _buffTooltip.Visible = true;
         }
         else

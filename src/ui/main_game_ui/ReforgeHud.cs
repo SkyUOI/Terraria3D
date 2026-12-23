@@ -33,7 +33,7 @@ public partial class MainGameUi
         Panel(_reforge, "ReforgeBack", new Rect2(0, 0, 360, 190), new Color("253463f2"));
         Caption(_reforge, "ReforgeTitle", Tr("Main.Terraria3D.Reforge.Title"), 16, 8, 18);
 
-        _reforgeSlot = CreateSlotWidget("ReforgeSlot", new Vector2(18, 44), new Vector2(48, 48), "Inventory_Back6");
+        _reforgeSlot = CreateSlotWidget("ReforgeSlot", new Vector2(18, 44), new Vector2(48, 48), "Inventory_Back4");
         _reforgeSlot.EmptyHint = Tr("Main.Terraria3D.Reforge.PlaceItemHint");
         _reforgeSlot.Root.GuiInput += OnReforgeSlotInput;
         _reforge.AddChild(_reforgeSlot.Root);

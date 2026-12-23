@@ -2,10 +2,12 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for UI-CHEST-SHOP-BACK-PULSE-VANILLA-PARITY:
-# Vanilla ItemSlot.Draw context 4/32 (ChestUI slots) and context 2 (shop slots)
-# default color2 = Main.inventoryBack, so opened ChestSlot_* and ShopSlot_* backgrounds
-# must follow the 60 Hz invAlpha byte pulse (180..240) like other inventory slots.
+# Regression for UI-CHEST-SHOP-SLOT-TEXTURE-VANILLA-PARITY and
+# UI-SHOP-REFORGE-SLOT-CONTEXT-TEXTURES:
+# Vanilla ItemSlot.Draw uses Inventory_Back2 for context 4/32 (ChestUI chest slots),
+# Inventory_Back6 for context 15 (shop grid slots; Main.cs DrawInventory shop loop) and
+# Inventory_Back4 for context 5 (Goblin Tinkerer reforge slot). All use default
+# color2 = Main.inventoryBack, so their backgrounds follow the 60 Hz byte pulse (180..240).
 
 func _spawn_world() -> Array:
 	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
@@ -100,6 +102,47 @@ func _open_merchant_shop(ui: Control, player: CharacterBody3D) -> bool:
 	await get_tree().process_frame
 	return bool(ui.ShopOpen)
 
+func _open_goblin_reforge(ui: Control, player: CharacterBody3D) -> bool:
+	if ui.PlayerInventoryOpen or ui.IsTalking:
+		ui.SetPlayerInventoryOpen(false)
+	if ui.IsTalking:
+		ui.HandleEscape()
+	await get_tree().process_frame
+	var far := player.global_position + Vector3(220.0, 0.0, 0.0)
+	var goblin: Node = null
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc):
+			if str(npc.TypeId) == "GoblinTinkerer":
+				goblin = npc
+			else:
+				npc.global_position = far
+				npc.HomePosition = far
+				npc.HasMovedIn = false
+	if goblin == null:
+		return false
+	goblin.velocity = Vector3.ZERO
+	if goblin.has_node("Ai"):
+		goblin.get_node("Ai").set_physics_process(false)
+	goblin.set_physics_process(false)
+	goblin.global_position = player.global_position + Vector3(1.7, 0.0, -2.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	player.SetThirdPersonView(false)
+	var camera := get_tree().root.get_camera_3d()
+	camera.look_at(goblin.global_position + Vector3.UP * 0.35)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var center := get_tree().root.get_visible_rect().size * 0.5
+	if not ui.TryTalkAt(center):
+		return false
+	var button := ui.find_child("Reforge", true, false) as BaseButton
+	if button == null or not button.is_visible_in_tree():
+		return false
+	button.emit_signal("pressed")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return bool(ui.ReforgeOpen)
+
 func test_chest_and_shop_slot_backgrounds_follow_inventory_back_pulse() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
@@ -165,17 +208,45 @@ func test_chest_and_shop_slot_backgrounds_follow_inventory_back_pulse() -> void:
 	ui.ResetInventoryPulseForTest()
 	ui.AdvanceInventoryPulseForTest(1.0 / 60.0)
 	assert_int(ui.InventoryBackByteForTest).is_equal(180)
-	_assert_slot_bg(ui, "ShopSlot_0", 180, "Inventory_Back.png", "trough")
-	_assert_slot_bg(ui, "ShopSlot_39", 180, "Inventory_Back.png", "trough")
+	_assert_slot_bg(ui, "ShopSlot_0", 180, "Inventory_Back6.png", "trough")
+	_assert_slot_bg(ui, "ShopSlot_39", 180, "Inventory_Back6.png", "trough")
 	ui.AdvanceInventoryPulseForTest(200.0 / 60.0)
 	assert_int(ui.InventoryBackByteForTest).is_equal(219)
-	_assert_slot_bg(ui, "ShopSlot_0", 219, "Inventory_Back.png", "mid")
-	_assert_slot_bg(ui, "ShopSlot_39", 219, "Inventory_Back.png", "mid")
+	_assert_slot_bg(ui, "ShopSlot_0", 219, "Inventory_Back6.png", "mid")
+	_assert_slot_bg(ui, "ShopSlot_39", 219, "Inventory_Back6.png", "mid")
 	ui.ResetInventoryPulseForTest()
 	ui.AdvanceInventoryPulseForTest(302.0 / 60.0)
 	assert_int(ui.InventoryBackByteForTest).is_equal(240)
-	_assert_slot_bg(ui, "ShopSlot_0", 240, "Inventory_Back.png", "peak")
-	_assert_slot_bg(ui, "ShopSlot_39", 240, "Inventory_Back.png", "peak")
+	_assert_slot_bg(ui, "ShopSlot_0", 240, "Inventory_Back6.png", "peak")
+	_assert_slot_bg(ui, "ShopSlot_39", 240, "Inventory_Back6.png", "peak")
 
+	ui.set_process(true)
+	await Helper.dispose_world(self, world)
+
+
+func test_reforge_slot_uses_vanilla_back4_and_follows_inventory_back_pulse() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var ui: Control = holder[2]
+	assert_bool(await _open_goblin_reforge(ui, player)).override_failure_message(
+		"Could not open Goblin Tinkerer reforge panel").is_true()
+	if not ui.ReforgeOpen:
+		await Helper.dispose_world(self, world)
+		return
+	ui.set_process(false)
+	ui.RefreshAllHud()
+	await get_tree().process_frame
+	ui.ResetInventoryPulseForTest()
+	ui.AdvanceInventoryPulseForTest(1.0 / 60.0)
+	assert_int(ui.InventoryBackByteForTest).is_equal(180)
+	_assert_slot_bg(ui, "ReforgeSlot", 180, "Inventory_Back4.png", "trough")
+	ui.AdvanceInventoryPulseForTest(200.0 / 60.0)
+	assert_int(ui.InventoryBackByteForTest).is_equal(219)
+	_assert_slot_bg(ui, "ReforgeSlot", 219, "Inventory_Back4.png", "mid")
+	ui.ResetInventoryPulseForTest()
+	ui.AdvanceInventoryPulseForTest(302.0 / 60.0)
+	assert_int(ui.InventoryBackByteForTest).is_equal(240)
+	_assert_slot_bg(ui, "ReforgeSlot", 240, "Inventory_Back4.png", "peak")
 	ui.set_process(true)
 	await Helper.dispose_world(self, world)

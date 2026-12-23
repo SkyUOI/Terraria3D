@@ -1,11 +1,13 @@
 extends SceneTree
 
-# Rendered Vulkan showcase for UI-CHEST-SHOP-BACK-PULSE-VANILLA-PARITY:
+# Rendered Vulkan showcase for UI-SHOP-REFORGE-SLOT-CONTEXT-TEXTURES:
 # 01: Open IceChest slots at inventoryBack byte 180 (trough): ChestSlot backgrounds
-#     Inventory_Back2 modulated (180,180,180,180)/255.
+#     Inventory_Back2 (vanilla ItemSlot.Draw context 4/32) modulated (180,..)/255.
 # 02: Open Merchant shop at inventoryBack byte 180: ShopSlot backgrounds
-#     Inventory_Back modulated (180,180,180,180)/255.
-# 03: Same shop at peak byte 240: ShopSlot backgrounds (240,240,240,240)/255.
+#     Inventory_Back6 (vanilla Main.cs shop context 15) modulated (180,..)/255.
+# 03: Same shop at peak byte 240: ShopSlot backgrounds (240,..)/255.
+# 04: Goblin Tinkerer reforge slot at byte 180: ReforgeSlot background
+#     Inventory_Back4 (vanilla reforge context 5) modulated (180,..)/255.
 
 var output := OS.get_environment("SCREENSHOT_DIR")
 var world: Node
@@ -34,6 +36,14 @@ func _slot_bg(name: String) -> TextureRect:
 	if slot == null:
 		return null
 	return slot.find_child("Bg", true, false) as TextureRect
+
+func _slot_ok(name: String, byte_value: int, texture_name: String) -> bool:
+	var bg := _slot_bg(name)
+	if bg == null:
+		return false
+	if not str(bg.texture.resource_path).ends_with(texture_name):
+		return false
+	return bg.modulate.is_equal_approx(_gray(byte_value))
 
 func _slots_ok(prefix: String, indices: Array, byte_value: int, texture_name: String) -> bool:
 	for idx in indices:
@@ -86,6 +96,47 @@ func _open_merchant_shop() -> bool:
 	await process_frame
 	await process_frame
 	return bool(ui.ShopOpen)
+
+func _open_goblin_reforge() -> bool:
+	if ui.PlayerInventoryOpen or ui.IsTalking:
+		ui.SetPlayerInventoryOpen(false)
+	if ui.IsTalking:
+		ui.HandleEscape()
+	await process_frame
+	var far := player.global_position + Vector3(220.0, 0.0, 0.0)
+	var goblin: Node = null
+	for npc in get_nodes_in_group("npc"):
+		if is_instance_valid(npc):
+			if str(npc.TypeId) == "GoblinTinkerer":
+				goblin = npc
+			else:
+				npc.global_position = far
+				npc.HomePosition = far
+				npc.HasMovedIn = false
+	if goblin == null:
+		return false
+	goblin.velocity = Vector3.ZERO
+	if goblin.has_node("Ai"):
+		goblin.get_node("Ai").set_physics_process(false)
+	goblin.set_physics_process(false)
+	goblin.global_position = player.global_position + Vector3(1.7, 0.0, -2.0)
+	await physics_frame
+	await physics_frame
+	player.SetThirdPersonView(false)
+	var camera := root.get_camera_3d()
+	camera.look_at(goblin.global_position + Vector3.UP * 0.35)
+	await process_frame
+	await process_frame
+	var center := root.get_visible_rect().size * 0.5
+	if not ui.TryTalkAt(center):
+		return false
+	var button := ui.find_child("Reforge", true, false) as BaseButton
+	if button == null or not button.is_visible_in_tree():
+		return false
+	button.emit_signal("pressed")
+	await process_frame
+	await process_frame
+	return bool(ui.ReforgeOpen)
 
 func run() -> void:
 	world = load("res://src/main.tscn").instantiate()
@@ -162,17 +213,32 @@ func run() -> void:
 		ui.ResetInventoryPulseForTest()
 		ui.AdvanceInventoryPulseForTest(1.0 / 60.0)
 	var shop_180: bool = shop_opened and ui.InventoryBackByteForTest == 180 \
-		and _slots_ok("ShopSlot", [0, 9, 39], 180, "Inventory_Back.png")
+		and _slots_ok("ShopSlot", [0, 9, 39], 180, "Inventory_Back6.png")
 	await shot("02_shop_slots_pulse_180")
 	if shop_opened:
 		ui.ResetInventoryPulseForTest()
 		ui.AdvanceInventoryPulseForTest(302.0 / 60.0)
 	var shop_240: bool = shop_opened and ui.InventoryBackByteForTest == 240 \
-		and _slots_ok("ShopSlot", [0, 9, 39], 240, "Inventory_Back.png")
+		and _slots_ok("ShopSlot", [0, 9, 39], 240, "Inventory_Back6.png")
 	await shot("03_shop_slots_pulse_240")
 
-	print("Chest/shop back pulse showcase complete: chest=%s shop_open=%s shop180=%s shop240=%s" % [
-		str(chest_ok), str(shop_opened), str(shop_180), str(shop_240)])
+	# Open Goblin Tinkerer reforge panel and verify vanilla context-5 Inventory_Back4 + pulse.
+	ui.set_process(true)
+	ui.SetPlayerInventoryOpen(false)
+	await process_frame
+	var reforge_opened := await _open_goblin_reforge()
+	if reforge_opened:
+		ui.set_process(false)
+		ui.RefreshAllHud()
+		await process_frame
+		ui.ResetInventoryPulseForTest()
+		ui.AdvanceInventoryPulseForTest(1.0 / 60.0)
+	var reforge_180: bool = reforge_opened and ui.InventoryBackByteForTest == 180 \
+		and _slot_ok("ReforgeSlot", 180, "Inventory_Back4.png")
+	await shot("04_reforge_slot_pulse_180")
+
+	print("Chest/shop/back/reforge texture showcase complete: chest=%s shop_open=%s shop180=%s shop240=%s reforge=%s" % [
+		str(chest_ok), str(shop_opened), str(shop_180), str(shop_240), str(reforge_180)])
 	world.queue_free()
 	await create_timer(0.3).timeout
-	quit(0 if chest_ok and shop_180 and shop_240 else 1)
+	quit(0 if chest_ok and shop_180 and shop_240 and reforge_180 else 1)

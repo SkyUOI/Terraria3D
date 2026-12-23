@@ -701,6 +701,7 @@ public partial class MainGameUi
             if (_chestSlots[i] != null) _chestSlots[i].Bg.Modulate = color;
         for (int i = 0; i < _shopSlots.Length; i++)
             if (_shopSlots[i] != null) _shopSlots[i].Bg.Modulate = color;
+        if (ReforgeOpen && _reforgeSlot != null) _reforgeSlot.Bg.Modulate = color;
         ApplyCraftingBackPulse();
         ApplyEquipmentBackPulse();
     }

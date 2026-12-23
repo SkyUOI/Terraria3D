@@ -49,6 +49,18 @@ public partial class MainGameUi
     private bool _hotbarLocked;
 
 
+    private static AtlasTexture? LockFrame(string sheet, int frame, Rect2I content)
+    {
+        var texture = LocalAssets.Image(sheet);
+        if (texture == null) return null;
+        return new AtlasTexture
+        {
+            Atlas = texture,
+            Region = new Rect2(frame * 25 + content.Position.X, content.Position.Y, content.Size.X, content.Size.Y),
+            FilterClip = true,
+        };
+    }
+
     private void BuildVanillaInventoryColumnTitle(string name, int textId, string sizeMatcher, float x)
     {
         // Vanilla DrawInventory: MeasureString("Coins"/"Ammo") vs localized text,
@@ -118,15 +130,38 @@ public partial class MainGameUi
         _sortInventoryButton = ImageAction(_quickTools, "SortInventory", LocalAssets.Image("UI/Sort_0"), 36, 0,
             () => { Player.Inventory.SortStorage(); RefreshAllHud(); }, LocalAssets.Image("UI/Sort_1"));
         Hint(_sortInventoryButton, () => Tr("Main.GameUI.SortInventory"));
-        TextureButton hotbarLock = null!;
-        hotbarLock = ImageAction(_expandedExtrasLayer, "HotbarLock", Frame("Lock_1", 2, 1, 0), 1, 22, ToggleLock);
+        var hotbarLock = new Control
+        {
+            Name = "HotbarLock",
+            Position = new Vector2(0.1f, 21f),
+            Size = new Vector2(19.8f, 19.8f),
+            MouseFilter = MouseFilterEnum.Stop,
+            MouseDefaultCursorShape = CursorShape.PointingHand,
+        };
+        var lockIcon = Picture(hotbarLock, "Icon", LockFrame("Lock_1", 0, new Rect2I(2, 2, 18, 18)), 1.7f, 1.8f);
+        lockIcon.Size = new Vector2(16.2f, 16.2f);
+        var lockHover = Picture(hotbarLock, "Hover", LockFrame("Lock_1", 1, new Rect2I(1, 0, 22, 22)), 0.8f, 0f);
+        lockHover.Size = new Vector2(19.8f, 19.8f);
+        lockHover.Modulate = TerrariaUiKit.HoverGold;
+        lockHover.Visible = false;
+        lockHover.ZIndex = 1;
+        hotbarLock.MouseEntered += () => lockHover.Visible = true;
+        hotbarLock.MouseExited += () => lockHover.Visible = false;
         void ToggleLock()
         {
             _hotbarLocked = !_hotbarLocked;
-            hotbarLock.TextureNormal = Frame(_hotbarLocked ? "Lock_0" : "Lock_1", 2, 1, 0);
+            string sheet = _hotbarLocked ? "Lock_0" : "Lock_1";
+            lockIcon.Texture = LockFrame(sheet, 0, new Rect2I(2, 2, 18, 18));
+            lockHover.Texture = LockFrame(sheet, 1, new Rect2I(1, 0, 22, 22));
+            Sound("Menu_Tick");
         }
-        hotbarLock.Size = new Vector2(17, 17);
+        hotbarLock.GuiInput += ev =>
+        {
+            if (ev is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left && !mb.Pressed)
+                ToggleLock();
+        };
         Hint(hotbarLock, () => Ui(_hotbarLocked ? 6 : 5));
+        _expandedExtrasLayer.AddChild(hotbarLock);
 
         BuildInventoryTools();
         BuildEquipment();

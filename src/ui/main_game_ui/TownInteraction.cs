@@ -562,13 +562,19 @@ public partial class MainGameUi
         _shop.Visible = false;
         Caption(_shop, "ShopTitle", Ui(28), 431, -2, 19);
         // The project currently spends carried coins, not vanilla bank savings.
-        var purse = Layer(_shop, "Purse", 431, 38);
-        Caption(purse, "Coins", Ui(26), 0, 0, 17);
+        // Vanilla ItemSlot.DrawMoney: text at (shopx, shopy+40), coin centers
+        // (shopx+11+24*i, shopy+75), ItemStack value labels at 0.75 scale at
+        // (shopx+24*i + no2, shopy+75), clamped to 999 with -6 shift for >99 platinum.
+        var purse = Layer(_shop, "Purse", 431, 40);
+        Caption(purse, "Coins", Ui(26), 0, 0, 18);
         for (int i = 0; i < _purseAmounts.Length; i++)
         {
             var coin = Picture(purse, $"Coin_{i}", LocalAssets.Image($"Item_{74 - i}"));
-            coin.Position = (new Vector2(11 + 24 * i, 36) - coin.Size / 2).Round();
-            _purseAmounts[i] = Caption(purse, $"Value_{i}", "", i * 24, 34, 15);
+            coin.Position = (new Vector2(11 + 24 * i, 35) - coin.Size / 2).Round();
+            var value = Caption(purse, $"Value_{i}", "", 24 * i, 35, 18);
+            value.ThemeTypeVariation = "StackCount";
+            value.Scale = Vector2.One * 0.75f;
+            _purseAmounts[i] = value;
         }
         _shopMedalIcon = Picture(_shop, "DefenderMedalCurrencyIcon", LocalAssets.Image("Item_3817"), 438, 148);
         _shopMedalIcon.Size = new Vector2(24, 24);
@@ -681,10 +687,16 @@ public partial class MainGameUi
         if (_shopUsesMedals)
             _shopMedalAmount.Text = Player.CountInventoryItem("DefenderMedal").ToString();
         long copper = Player.TotalCopperCoins;
+        var coinCounts = new long[_purseAmounts.Length];
         for (int i = _purseAmounts.Length - 1; i >= 0; i--)
         {
-            _purseAmounts[i].Text = (i == 0 ? copper : copper % 100).ToString();
+            coinCounts[i] = i == 0 ? copper : copper % 100;
             copper /= 100;
+        }
+        for (int i = 0; i < _purseAmounts.Length; i++)
+        {
+            _purseAmounts[i].Text = Math.Min(999L, coinCounts[i]).ToString();
+            _purseAmounts[i].Position = new Vector2(24f * i + (i == 0 && coinCounts[i] > 99 ? -6f : 0f), 35f);
         }
     }
 

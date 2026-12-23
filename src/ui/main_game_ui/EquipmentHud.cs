@@ -17,7 +17,9 @@ public partial class MainGameUi
     private double _defenseTime;
     private readonly SlotWidget[] _equipSlots = new SlotWidget[8];
     private readonly SlotWidget[] _vanitySlots = new SlotWidget[8];
+    private readonly SlotWidget[] _dyeSlots = new SlotWidget[8];
     private readonly SlotWidget[] _miscSlots = new SlotWidget[5];
+    private readonly SlotWidget[] _utilityDyeSlots = new SlotWidget[5];
     private readonly TextureButton[] _eyes = new TextureButton[5];
     private readonly TextureButton[] _sets = new TextureButton[3];
     private readonly Texture2D?[] _setIcons = new Texture2D?[6];
@@ -43,10 +45,10 @@ public partial class MainGameUi
             int row = i;
             float y = Mathf.Floor(i * Pitch) + (i >= 3 ? 4 : 0);
             string kind = Ui(i < 3 ? 12 + i : 9);
-            GearCell(_armorPage, $"DyeSlot_{i}", 0, y, "Inventory_Back12", 1, Ui(57));
-            var vanity = GearCell(_armorPage, $"VanitySlot_{i}", 47, y, "Inventory_Back8", i < 3 ? 3 + 6 * i : 2,
+            _dyeSlots[i] = GearCell(_armorPage, $"DyeSlot_{i}", 0, y, "Inventory_Back13", 1, Ui(57));
+            var vanity = GearCell(_armorPage, $"VanitySlot_{i}", 47, y, "Inventory_Back13", i < 3 ? 3 + 6 * i : 2,
                 Ui(11) + " " + kind);
-            var equip = GearCell(_armorPage, $"EquipSlot_{i}", 94, y, "Inventory_Back3", i < 3 ? i * 6 : 11, kind);
+            var equip = GearCell(_armorPage, $"EquipSlot_{i}", 94, y, "Inventory_Back13", i < 3 ? i * 6 : 11, kind);
             vanity.Root.GuiInput += ev => OnEquipSlotInput(row, true, ev);
             equip.Root.GuiInput += ev => OnEquipSlotInput(row, false, ev);
             _equipSlots[i] = equip;
@@ -92,7 +94,7 @@ public partial class MainGameUi
         for (int i = 0; i < ghosts.Length; i++)
         {
             float y = Mathf.Floor(i * Pitch);
-            GearCell(_miscPage, $"UtilityDye_{i}", 47, y, "Inventory_Back12", 1, Ui(57));
+            _utilityDyeSlots[i] = GearCell(_miscPage, $"UtilityDye_{i}", 47, y, "Inventory_Back12", 1, Ui(57));
             _miscSlots[i] = GearCell(_miscPage, $"Utility_{i}", 94, y, "Inventory_Back3", ghosts[i], Ui(captions[i]));
         }
     }
@@ -104,6 +106,58 @@ public partial class MainGameUi
         Sound("Menu_Tick");
         RefreshAllHud();
     }
+
+    // ItemSlot.LoadoutSlotColors [loadoutIndex, column]:
+    // column 0 = context 8/10 armor & accessories, column 1 = context 9/11 vanity,
+    // column 2 = context 12 dye. Applied through ItemSlot.GetColorByLoadout multiplied
+    // component-wise by Main.inventoryBack (pulsing byte RGBA).
+    private static readonly Color[,] LoadoutSlotColors =
+    {
+        {
+            new Color(50 / 255f, 106 / 255f, 64 / 255f),
+            new Color(46 / 255f, 106 / 255f, 98 / 255f),
+            new Color(45 / 255f, 85 / 255f, 105 / 255f),
+        },
+        {
+            new Color(35 / 255f, 106 / 255f, 126 / 255f),
+            new Color(50 / 255f, 89 / 255f, 140 / 255f),
+            new Color(57 / 255f, 70 / 255f, 128 / 255f),
+        },
+        {
+            new Color(122 / 255f, 63 / 255f, 83 / 255f),
+            new Color(104 / 255f, 46 / 255f, 85 / 255f),
+            new Color(84 / 255f, 37 / 255f, 87 / 255f),
+        },
+    };
+
+    private void ApplyEquipmentBackPulse()
+    {
+        if (Player == null) return;
+        int loadout = Math.Clamp(Player.ActiveLoadout, 0, 2);
+        var pulse = InventoryBackColor(_inventoryBackByte);
+        Color Tint(int column)
+        {
+            var c = LoadoutSlotColors[loadout, column];
+            return new Color(c.R * pulse.R, c.G * pulse.G, c.B * pulse.B, pulse.A);
+        }
+        var equipColor = Tint(0);
+        var vanityColor = Tint(1);
+        var dyeColor = Tint(2);
+        for (int i = 0; i < _equipSlots.Length; i++)
+        {
+            _equipSlots[i].Bg.Modulate = equipColor;
+            _vanitySlots[i].Bg.Modulate = vanityColor;
+            _dyeSlots[i].Bg.Modulate = dyeColor;
+        }
+        for (int i = 0; i < _miscSlots.Length; i++)
+        {
+            _miscSlots[i].Bg.Modulate = pulse;
+            _utilityDyeSlots[i].Bg.Modulate = pulse;
+        }
+    }
+
+    public static Color LoadoutSlotColorForTest(int loadout, int column) =>
+        LoadoutSlotColors[Math.Clamp(loadout, 0, 2), Math.Clamp(column, 0, 2)];
 
     private SlotWidget GearCell(Control parent, string name, float x, float y, string back, int ghost, string hint)
     {

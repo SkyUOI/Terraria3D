@@ -2085,6 +2085,8 @@ public partial class Boss : Entity
         }
         if (!suppressDrops && main != null)
             SpawnDifficultyBonusDrops(main);
+        if (main != null && main.WorldEvents?.RecordBadgerHatBossKill(TypeId) == true)
+            SpawnItemDrop("BadgersHat", 1, TypeId);
         if (main != null && IsCelestialPillar)
             SpawnPillarFragmentDrops(main);
         if (main != null && TypeId == "MoonLord")

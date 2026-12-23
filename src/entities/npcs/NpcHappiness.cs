@@ -1388,7 +1388,7 @@ public static class TownNpcSystem
         if (ZoneGraveyard(main)) Add("ReleaseDoves");
         if (main?.WorldEvents?.LanternNightActive == true) Add("ReleaseLantern");
         if (HasPlayerItem(main, "PartyGirlGrenade")) Add("PartyGirlGrenade");
-        // NPC.AnyNPCs(229) Pirate town NPC is not implemented yet (ConfettiCannon unavailable).
+        if (HasTownNpc(main, "Pirate")) Add("ConfettiCannon");
         if (DownedGolem(main)) Add("FireworksLauncher");
         if (hardmode)
         {

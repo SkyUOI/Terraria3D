@@ -342,6 +342,7 @@ func _partygirl_stock(day: bool, hardmode: bool, party: bool, golem: bool,
 		s.append("ReleaseLantern")
 	if self_grenade:
 		s.append("PartyGirlGrenade")
+	s.append("ConfettiCannon")
 	if golem:
 		s.append("FireworksLauncher")
 	if hardmode:

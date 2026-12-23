@@ -321,9 +321,14 @@ public partial class Player : CharacterBody3D, IDamageable
         }
     }
 
+    /// <summary>Vanilla Player.DropTombstone test hooks: -1 uses randomized rolls.</summary>
+    public int DeathTombstoneRoll6ForTest { get; set; } = -1;
+    public int DeathTombstoneRichRollForTest { get; set; } = -1;
+
     private void OnPlayerDeath()
     {
         GD.Print($"[Player] {PlayerName} died — respawning at world spawn");
+        DropDeathTombstone();
         SpecialEquip?.ReleaseHook();
         if (SpecialEquip?.IsMounted == true)
             SpecialEquip.ToggleMount();
@@ -332,6 +337,48 @@ public partial class Player : CharacterBody3D, IDamageable
         Mana = EffectiveMaxMana;
         _invincibilityTimer = InvincibilityTime * 2f;
         PrepareSpawn();
+    }
+
+    /// <summary>
+    /// Vanilla Player.DropTombstone: every death drops a gravestone projectile that lands
+    /// and places tile 85. The 3D world places the matching gravestone furniture at the
+    /// nearest valid floor cell below the death position; if none is valid the gravestone
+    /// item is dropped at the death position so the vanilla item source is never lost.
+    /// coinsOwned &lt;= 100000 picks Tombstone/GraveMarker/CrossGraveMarker/Headstone/Gravestone/Obelisk;
+    /// richer purses pick RichGravestone1..5 (WorldGen tile 85 break drops those item IDs).
+    /// </summary>
+    private void DropDeathTombstone()
+    {
+        if (_main?.Terrain == null) return;
+        long coinsOwned = TotalCopperCoins;
+        int roll6 = DeathTombstoneRoll6ForTest >= 0 ? DeathTombstoneRoll6ForTest : GD.RandRange(0, 5);
+        int richRoll5 = 0;
+        if (coinsOwned > TombstoneDropRules.RichGravestoneCoinThreshold)
+            richRoll5 = DeathTombstoneRichRollForTest >= 0 ? DeathTombstoneRichRollForTest : GD.RandRange(0, 4);
+        string itemId = TombstoneDropRules.PickGravestone(coinsOwned, roll6, richRoll5);
+        var cells = PlacedHouseItem.FloorSize(itemId);
+        if (cells != Vector2I.Zero)
+        {
+            Vector3 local = _main.Terrain.ToLocal(GlobalPosition);
+            var baseCell = new Vector3I(
+                Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
+            for (int dy = 0; dy <= 64; dy++)
+            {
+                var origin = baseCell + Vector3I.Down * dy;
+                if (!PlacedHouseItem.FloorFits(_main, origin, cells)) continue;
+                Vector3 worldPos = _main.Terrain.ToGlobal((Vector3)origin + new Vector3(0.5f, 0.0f, 0.5f));
+                if (cells.X % 2 == 0) worldPos.X += Constants.BlockSize / 2f;
+                var tombstone = new PlacedHouseItem
+                {
+                    FurnitureId = itemId,
+                    Position = worldPos,
+                    VoxelPos = origin,
+                };
+                _main.AddChild(tombstone);
+                return;
+            }
+        }
+        _main.SpawnManager?.SpawnDroppedItem(itemId, 1, GlobalPosition);
     }
 
     /// <summary>Use the selected hotbar item — weapon swing, tool, or consumable.</summary>

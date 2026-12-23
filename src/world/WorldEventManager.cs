@@ -162,6 +162,12 @@ public partial class WorldEventManager : Node3D
     private float _invasionSpawnTimer;
     private float _nextWeatherInterval = 120f;
     private bool _wasNight;
+    private bool _eocKilledToday;
+    private bool _wofKilledToday;
+
+    /// <summary>Vanilla NPC.EoCKilledToday / WoFKilledToday (Badger's Hat daily flags).</summary>
+    public bool EoCKilledTodayForTest => _eocKilledToday;
+    public bool WoFKilledTodayForTest => _wofKilledToday;
 
     public override void _Ready()
     {
@@ -933,6 +939,28 @@ public partial class WorldEventManager : Node3D
     {
         if (typeId == "KingSlime" && IsSlimeRain)
             StopSlimeRain();
+    }
+
+    /// <summary>
+    /// Vanilla NPC.DoDeathEvents_DropBossPotionsAndHearts: killing Eye of Cthulhu (4)
+    /// and Wall of Flesh (113) during the same day drops Badger's Hat (5004) on the
+    /// second kill and resets both flags. Main.UpdateTime_StartNight calls
+    /// NPC.ResetBadgerHatTime when night starts.
+    /// </summary>
+    public bool RecordBadgerHatBossKill(string typeId)
+    {
+        if (typeId == "EyeOfCthulhu") _eocKilledToday = true;
+        else if (typeId == "WallOfFlesh") _wofKilledToday = true;
+        else return false;
+        if (!_eocKilledToday || !_wofKilledToday) return false;
+        ResetBadgerHatTime();
+        return true;
+    }
+
+    public void ResetBadgerHatTime()
+    {
+        _eocKilledToday = false;
+        _wofKilledToday = false;
     }
 
     private void TryStartNaturalSlimeRain(double seconds)
@@ -1908,6 +1936,7 @@ public partial class WorldEventManager : Node3D
             TryStartNaturalParty();
         if (night && !_wasNight)
         {
+            ResetBadgerHatTime();
             TryScheduleMeteor();
             SetupFallenStarNight();
         }

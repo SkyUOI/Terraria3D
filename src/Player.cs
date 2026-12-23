@@ -382,6 +382,27 @@ public partial class Player : CharacterBody3D, IDamageable
             SoundManager.PlayCoins();
             return;
         }
+        if (selected.ItemId == "HerbBag")
+        {
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            OpenHerbBag();
+            SoundManager.PlayCoins();
+            return;
+        }
+        if (selected.ItemId == "CanOfWorms")
+        {
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            OpenCanOfWorms();
+            SoundManager.PlayCoins();
+            return;
+        }
+        if (selected.ItemId == "Oyster")
+        {
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            OpenOyster();
+            SoundManager.PlayCoins();
+            return;
+        }
         if (selected.ItemId == "Bottle")
         {
             if (TryFillBottleWithHoney()) return;
@@ -2825,6 +2846,30 @@ public partial class Player : CharacterBody3D, IDamageable
         int Next(int max) => max <= 1 ? 0 : GD.RandRange(0, max - 1);
         bool hardmode = _main?.IsHardmode == true;
         foreach (var (itemId, amount) in PresentLoot.Roll(Next, hardmode))
+            Inventory.AddItem(itemId, amount);
+    }
+
+    /// <summary>Vanilla ItemSlot.TryOpenContainer item 3093: Player.OpenHerbBag.</summary>
+    public void OpenHerbBag()
+    {
+        int Next(int max) => max <= 1 ? 0 : GD.RandRange(0, max - 1);
+        foreach (var (itemId, amount) in ContainerLoot.RollHerbBag(Next))
+            Inventory.AddItem(itemId, amount);
+    }
+
+    /// <summary>Vanilla ItemSlot.TryOpenContainer item 4345: Player.OpenCanofWorms.</summary>
+    public void OpenCanOfWorms()
+    {
+        int Next(int max) => max <= 1 ? 0 : GD.RandRange(0, max - 1);
+        foreach (var (itemId, amount) in ContainerLoot.RollCanOfWorms(Next))
+            Inventory.AddItem(itemId, amount);
+    }
+
+    /// <summary>Vanilla ItemSlot.TryOpenContainer item 4410: Player.OpenOyster.</summary>
+    public void OpenOyster()
+    {
+        int Next(int max) => max <= 1 ? 0 : GD.RandRange(0, max - 1);
+        foreach (var (itemId, amount) in ContainerLoot.RollOyster(Next))
             Inventory.AddItem(itemId, amount);
     }
 

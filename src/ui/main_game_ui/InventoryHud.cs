@@ -697,6 +697,10 @@ public partial class MainGameUi
             _ammoSlots[i].Bg.Modulate = color;
         }
         _trashSlot.Bg.Modulate = color;
+        for (int i = 0; i < _chestSlots.Length; i++)
+            if (_chestSlots[i] != null) _chestSlots[i].Bg.Modulate = color;
+        for (int i = 0; i < _shopSlots.Length; i++)
+            if (_shopSlots[i] != null) _shopSlots[i].Bg.Modulate = color;
         ApplyCraftingBackPulse();
         ApplyEquipmentBackPulse();
     }

@@ -215,8 +215,17 @@ public partial class MainGameUi
         _hudRoot.Scale = Vector2.One * scale;
         _hudRoot.Size = (_lastViewport / scale).Round();
         Hearts.Scale = Stars.Scale = _hudRoot.Scale;
-        Hearts.Position = new Vector2(_lastViewport.X - 281 * scale, 30 * scale).Round();
-        Stars.Position = new Vector2(_lastViewport.X - 27 * scale, 40 * scale).Round();
+        Hearts.TextureFilter = Stars.TextureFilter = TextureFilterEnum.Nearest;
+        // Resource bar panels are explicitly placed from the virtual top-right anchor;
+        // keep their left/top edges fixed when Hearts.Size / Stars.Size changes with max values.
+        Hearts.SetAnchorsPreset(LayoutPreset.TopLeft);
+        Stars.SetAnchorsPreset(LayoutPreset.TopLeft);
+        Hearts.GrowHorizontal = Stars.GrowHorizontal = GrowDirection.End;
+        Hearts.GrowVertical = Stars.GrowVertical = GrowDirection.End;
+        // FancyClassicPlayerResourcesDisplaySet anchors in virtual screen pixels:
+        // life panel vector = (screenWidth - 300 + 4, 15); mana vector = (screenWidth - 40, 22).
+        Hearts.Position = new Vector2(_lastViewport.X - 296f * scale, 15f * scale).Round();
+        Stars.Position = new Vector2(_lastViewport.X - 40f * scale, 22f * scale).Round();
         _settingsButton.Position = new Vector2(_hudRoot.Size.X - _settingsButton.Size.X - 66, _hudRoot.Size.Y - 64);
         _dialog.Position = new Vector2(Mathf.Floor((_hudRoot.Size.X - 500) * 0.5f), 100);
         _minimap.LayoutMap(PlayerInventoryOpen);

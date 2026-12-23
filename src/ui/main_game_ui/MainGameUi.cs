@@ -586,10 +586,8 @@ public partial class MainGameUi : Control
         UpdateAchievementAdvisor();
         if (Player != null)
         {
-            Hearts.SetHp(Player.Health);
-            Hearts.SetHpMax(Player.EffectiveMaxHealth);
-            Stars.SetMp(Player.Mana);
-            Stars.SetMpMax(Player.EffectiveMaxMana);
+            Hearts.SetVitals(Player.Health, Player.HealthMax, Player.EffectiveMaxHealth);
+            Stars.SetMana(Player.Mana, Player.EffectiveMaxMana);
             UpdateBossHealthBar();
             PollChestLockResults();
             if (_dresser != null)

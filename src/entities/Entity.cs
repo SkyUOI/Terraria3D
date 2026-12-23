@@ -388,6 +388,8 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
 
         Main? mainScene = GetTree()?.CurrentScene as Main;
         mainScene?.Network?.NotifyEntityDied(this);
+        if (TypeId == "Clown" && !SpawnedFromStatue)
+            mainScene?.MarkBossDefeated("Clown");
 
         if (Loot != null && DroppedItemScene != null && Player != null)
         {

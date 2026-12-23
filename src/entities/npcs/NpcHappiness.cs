@@ -881,7 +881,13 @@ public static class TownNpcSystem
         Add("FamiliarShirt");
         Add("FamiliarPants");
         Add("FamiliarWig");
-        // NPC.downedClown (Blood Moon Clown defeat) is not tracked in this project.
+        // Vanilla NPC.downedClown (Blood Moon Clown, NPC 109) unlocks the Clown outfit.
+        if (main?.IsBossDefeated("Clown") == true)
+        {
+            Add("ClownHat");
+            Add("ClownShirt");
+            Add("ClownPants");
+        }
         if (BloodMoon(main))
         {
             Add("MimeMask");

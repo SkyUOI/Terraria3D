@@ -950,6 +950,8 @@ public partial class SpawnManager : Node3D
                 typeId = SpawnTables.PickRandom(pool);
             }
             if (!CanSpawnType(typeId)) continue;
+            typeId = ResolveNaturalSpawnType(typeId);
+            if (!CanSpawnType(typeId)) continue;
             float angle = (float)GD.RandRange(0, Mathf.Tau);
             float distance = (float)GD.RandRange(SafeZoneRadius, SpawnHorizontalRange);
             var center = Target.GlobalPosition + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * distance;
@@ -1200,6 +1202,23 @@ public partial class SpawnManager : Node3D
         GD.Print($"[SpawnManager] Spawned friendly graveyard critter {typeId} at {worldPosition}");
         return critter;
     }
+
+    /// <summary>
+    /// Vanilla NPC.SpawnNPC: when spawning a Blue Slime (NPC 1), RollLuck(180) == 0
+    /// converts the spawn into Pinky (netID -4). The tenthAnniversaryWorld Golden
+    /// Slime secondary branch is not implemented.
+    /// </summary>
+    private string ResolveNaturalSpawnType(string typeId)
+    {
+        if (typeId != "BlueSlime" || !EntityRegistry.Exists("Pinky") || !CanSpawnType("Pinky"))
+            return typeId;
+        int roll = Player != null && Player.PinkySpawnRollOverrideForTest >= 0
+            ? Player.PinkySpawnRollOverrideForTest
+            : Player?.RollLuck(180) ?? -1;
+        return roll == 0 ? "Pinky" : typeId;
+    }
+
+    public string ResolveNaturalSpawnTypeForTest(string typeId) => ResolveNaturalSpawnType(typeId);
 
     private void SpawnEntity(string typeId, Vector3 position)
     {

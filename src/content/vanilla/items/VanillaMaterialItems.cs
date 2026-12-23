@@ -13,6 +13,12 @@ internal static class VanillaMaterialItems
             Category: ItemCategory.Material,
             MaxStack: 999));
 
+        // Vanilla ItemID 3111 Pink Gel (Pinky 25-50 drop; Item.cs alpha 100, value 15).
+        mod.AddItem("PinkGel", new ItemType(
+            DisplayName: "Pink Gel",
+            Category: ItemCategory.Material,
+            MaxStack: 999));
+
         // Blocks
         mod.AddItem("Wood", new ItemType(
             DisplayName: "Wood",

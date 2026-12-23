@@ -444,6 +444,8 @@ public partial class Enemy : Entity
         {
             "GreenSlime" => new Color(0.18f, 0.84f, 0.25f, 0.82f),
             "BlueSlime" => new Color(0.16f, 0.56f, 0.96f, 0.82f),
+            // Vanilla NPC.SetDefaults(-4): color = new Color(250, 30, 90, 90), scale 0.6.
+            "Pinky" => new Color(250f / 255f, 30f / 255f, 90f / 255f, 0.82f),
             "PurpleSlime" => new Color(0.68f, 0.24f, 0.90f, 0.82f),
             "RedSlime" => new Color(0.92f, 0.20f, 0.20f, 0.82f),
             "YellowSlime" => new Color(0.95f, 0.85f, 0.20f, 0.82f),
@@ -454,6 +456,13 @@ public partial class Enemy : Entity
 
         var model = GetNodeOrNull<Node3D>("SlimeModel");
         if (model == null) return;
+        if (TypeId == "Pinky")
+        {
+            // Vanilla SetDefaults_ForNetId(-4) / NPCSpawnParams.WithScale(0.6f).
+            model.Scale = new Vector3(0.6f, 0.6f, 0.6f);
+            if (GetNodeOrNull<CollisionShape3D>("HitCollider") is { } collider)
+                collider.Scale = new Vector3(0.6f, 0.6f, 0.6f);
+        }
         foreach (var child in model.FindChildren("*", "MeshInstance3D", true, false))
         {
             if (child is not MeshInstance3D meshInstance) continue;

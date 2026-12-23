@@ -16,6 +16,11 @@ internal static class VanillaLootTables
         mod.AddLootTable("BlueSlime",
             [new LootEntry("Gel", 1.0f, 2, 5), new LootEntry("CopperCoin", 1.0f, 12, 30)]);
 
+        // ItemDropDatabase RegisterToNPC(-4): Pink Gel 25-50 always; Slime Staff NormalvsExpert 1/100, 1/70.
+        mod.AddLootTable("Pinky",
+            [new LootEntry("PinkGel", 1.0f, 25, 50),
+             new LootEntry("SlimeStaff", 1f / 100f, 1, 1, ExpertChance: 1f / 70f)]);
+
         mod.AddLootTable("DemonEye",
             [new LootEntry("Gel", 0.5f, 1, 2), new LootEntry("SilverCoin", 0.8f, 1, 2),
              new LootEntry("Lens", 0.3333f, 1, 1), new LootEntry("BlackLens", 0.01f, 1, 1)]);

@@ -145,7 +145,7 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
         }
         return typeId switch
         {
-            "GreenSlime" or "BlueSlime" or "PurpleSlime" or "RedSlime" or "YellowSlime" or "BlackSlime" => ("NPC_1", 2, 0.041f, -0.55f),
+            "GreenSlime" or "BlueSlime" or "Pinky" or "PurpleSlime" or "RedSlime" or "YellowSlime" or "BlackSlime" => ("NPC_1", 2, 0.041f, -0.55f),
             "DemonEye" => ("NPC_2", 2, 0.041f, -0.55f),
             "EaterOfSouls" => ("NPC_6", 2, 0.041f, -0.60f),
             "Crimera" => ("NPC_173", 2, 0.041f, -0.60f),

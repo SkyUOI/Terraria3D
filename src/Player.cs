@@ -130,6 +130,8 @@ public partial class Player : CharacterBody3D, IDamageable
     public float StrangeBrewImmuneRollOverrideForTest { get; set; } = -1f;
     /// <summary>Test override for WorldGen.KillTile_ShouldDropSeeds Next(2): -1 random, 0 success branch, 1 failure.</summary>
     public int PlantSeedRollOverrideForTest { get; set; } = -1;
+    /// <summary>Test override for NPC.SpawnNPC BlueSlime -> Pinky RollLuck(180): -1 random, 0 converts to Pinky.</summary>
+    public int PinkySpawnRollOverrideForTest { get; set; } = -1;
     public float InvincibilityTimeRemaining => _invincibilityTimer;
     public int TorchesConvertedByBlessing { get; private set; }
     public bool HasFeatherfallBuff => Buffs.HasBuff("Featherfall");

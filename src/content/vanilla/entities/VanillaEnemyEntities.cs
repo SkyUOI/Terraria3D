@@ -38,6 +38,23 @@ internal static class VanillaEnemyEntities
             MaxSpawnDepth: 200,
             MaxSpawnCount: 3));
 
+        // Vanilla NPC.SetDefaults(-4) Pinky (netID -4, Blue Slime netID 1 variant):
+        // 150 HP, 5 defense, 5 damage, 0.6 spawn scale, rarity 2, value 10000.
+        mod.AddEntity("Pinky", new EntityType(
+            DisplayName: "Pinky",
+            Category: EntityCategory.Enemy,
+            BaseHealth: 150,
+            Defense: 5,
+            MoveSpeed: 1.7f,
+            KnockbackResistance: 0.4f,
+            IsFlying: false,
+            ContactDamage: 5,
+            AggroRange: 14.0f,
+            SpawnBiomes: ["Forest", "Desert", "Snow", "Jungle"],
+            MinSpawnDepth: 0,
+            MaxSpawnDepth: 200,
+            MaxSpawnCount: 1));
+
         mod.AddEntity("DemonEye", new EntityType(
             DisplayName: "Demon Eye",
             Category: EntityCategory.Enemy,

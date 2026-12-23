@@ -26,6 +26,7 @@ public static class ItemArt
         ["SilverBar"] = 21,
         ["IronBar"] = 22,
         ["Gel"] = 23,
+        ["PinkGel"] = 3111,
         ["WoodenSword"] = 24,
         ["WoodenDoor"] = 25,
         ["LesserHealingPotion"] = 28,

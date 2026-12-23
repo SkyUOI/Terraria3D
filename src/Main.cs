@@ -410,8 +410,26 @@ public partial class Main : Node3D
             new Vector3(72f * Constants.BlockSize, 5f * Constants.BlockSize, 64f * Constants.BlockSize));
     }
 
+    private static readonly string[] DungeonPrimaryPool = ["Muramasa", "CobaltShield", "AquaScepter"];
+    private static readonly string[] DungeonPinkPrimaryPool = ["BlueMoon", "Handgun", "Valor"];
+    // WorldGen.GetDungeonLootAndChestStyle: style 4 rolls MagicMissile (ItemID 113).
+    private static readonly string[] DungeonGreenPrimaryPool = ["CobaltShield", "AquaScepter", "Muramasa", "MagicMissile"];
+
+    private static string PickVanillaLoot(int seed, uint salt, params string[] pool) =>
+        pool[(int)(WorldPlan.HashSeed(seed, salt) % (uint)pool.Length)];
+
     private static string PickVanillaLoot(uint salt, params string[] pool) =>
-        pool[(int)(WorldPlan.HashSeed(WorldPlan.Seed, salt) % (uint)pool.Length)];
+        PickVanillaLoot(WorldPlan.Seed, salt, pool);
+
+    internal static string DungeonChestPrimaryForSeed(int seed, int wing) => wing switch
+    {
+        0 => PickVanillaLoot(seed, 0xD001u, DungeonPrimaryPool),
+        1 => PickVanillaLoot(seed, 0xD002u, DungeonPinkPrimaryPool),
+        2 => PickVanillaLoot(seed, 0xD003u, DungeonGreenPrimaryPool),
+        _ => string.Empty,
+    };
+
+    public string DungeonChestPrimaryForTest(int seed, int wing) => DungeonChestPrimaryForSeed(seed, wing);
 
     private void EnsureFloatingIslandChest()
     {
@@ -446,12 +464,14 @@ public partial class Main : Node3D
             if (node is PlacedChest c) existingChests.Add(c.ChestKey);
 
         // Vanilla Dungeon Gold Chests across all 3 catacomb wings (1 primary weapon/accessory + ShadowKey/Bones/Potions).
+        // Vanilla WaterBolt is dropped by Dungeon bookshelf tile 50 frameX=90 / tile 707; since
+        // those breakable bookshelf tiles are not placed yet, keep WaterBolt fixed in the first chest.
         int dTop = WorldFeatures.DungeonSurfaceY;
         int dcx = WorldFeatures.DungeonCenterX, dcz = WorldFeatures.DungeonCenterZ;
         if (!existingChests.Contains("Dungeon"))
         {
             AddStructureChest("Dungeon", new Vector3I(dcx + 3, dTop - 17, dcz + 2),
-                (PickVanillaLoot(0xD001u, "Muramasa", "CobaltShield", "AquaScepter"), 1),
+                (DungeonChestPrimaryForSeed(WorldPlan.Seed, 0), 1), ("WaterBolt", 1),
                 ("ShadowKey", 1), ("Bone", 25), ("HealingPotion", 4), ("GoldCoin", 6));
             AddStructureTorch(new Vector3I(dcx - 4, dTop - 16, dcz - 3));
             AddStructureTorch(new Vector3I(dcx + 4, dTop - 16, dcz + 3));
@@ -459,14 +479,14 @@ public partial class Main : Node3D
         if (!existingChests.Contains("DungeonPink"))
         {
             AddStructureChest("DungeonPink", new Vector3I(dcx - 8, dTop - 37, dcz + 6),
-                (PickVanillaLoot(0xD002u, "BlueMoon", "Handgun", "Valor"), 1),
+                (DungeonChestPrimaryForSeed(WorldPlan.Seed, 1), 1),
                 ("Bone", 20), ("HealingPotion", 3), ("GoldCoin", 5));
             AddStructureTorch(new Vector3I(dcx - 11, dTop - 35, dcz + 4));
         }
         if (!existingChests.Contains("DungeonGreen"))
         {
             AddStructureChest("DungeonGreen", new Vector3I(dcx + 8, dTop - 59, dcz - 6),
-                (PickVanillaLoot(0xD003u, "CobaltShield", "AquaScepter", "Muramasa"), 1),
+                (DungeonChestPrimaryForSeed(WorldPlan.Seed, 2), 1),
                 ("Bone", 20), ("RecallPotion", 3), ("GoldCoin", 6));
             AddStructureTorch(new Vector3I(dcx + 11, dTop - 57, dcz - 4));
         }

@@ -150,7 +150,7 @@ func test_sky_islands_sky_lakes_living_tree_and_dungeon() -> void:
 	assert_int(int(_count_ids(progress, d_green).get("GreenDungeonBrick", 0))).is_greater(40)
 	_assert_chest_grounded_with_any(world, chests, "Dungeon", ["Muramasa", "CobaltShield", "AquaScepter"])
 	_assert_chest_grounded_with_any(world, chests, "DungeonPink", ["BlueMoon", "Handgun", "Valor"])
-	_assert_chest_grounded_with_any(world, chests, "DungeonGreen", ["CobaltShield", "AquaScepter", "Muramasa"])
+	_assert_chest_grounded_with_any(world, chests, "DungeonGreen", ["CobaltShield", "AquaScepter", "Muramasa", "MagicMissile"])
 
 	await Helper.dispose_world(self, world)
 

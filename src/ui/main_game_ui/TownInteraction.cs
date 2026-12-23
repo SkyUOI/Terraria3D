@@ -569,7 +569,7 @@ public partial class MainGameUi
         Caption(purse, "Coins", Ui(26), 0, 0, 18);
         for (int i = 0; i < _purseAmounts.Length; i++)
         {
-            var coin = Picture(purse, $"Coin_{i}", LocalAssets.Image($"Item_{74 - i}"));
+            var coin = Picture(purse, $"Coin_{i}", ItemIcons.CoinIcon(3 - i, 0));
             coin.Position = (new Vector2(11 + 24 * i, 35) - coin.Size / 2).Round();
             var value = Caption(purse, $"Value_{i}", "", 24 * i, 35, 18);
             value.ThemeTypeVariation = "StackCount";

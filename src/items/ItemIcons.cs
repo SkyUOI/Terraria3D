@@ -5461,11 +5461,28 @@ public static class ItemIcons
 
     private static Texture2D? _fallenStarIcon;
 
+    /// <summary>Vanilla TextureAssets.Coin[0..3] vertical 8-frame strips, cropped to one frame.</summary>
+    public static Texture2D? CoinIcon(int coinIndex, int frame = 0)
+    {
+        if (coinIndex is < 0 or > 3) return null;
+        return CropVerticalFrame($"Coin_{coinIndex}", frame, 8);
+    }
+
     public static Texture2D? Icon(string id)
     {
         // Vanilla Item_75 is an 8-frame vertical sheet (22x208); UI slots show frame 0.
         if (id == "FallenStar")
             return _fallenStarIcon ??= CropVerticalFrame("Item_75", 0, 8);
+        int coinIndex = id switch
+        {
+            "CopperCoin" => 0,
+            "SilverCoin" => 1,
+            "GoldCoin" => 2,
+            "PlatinumCoin" => 3,
+            _ => -1,
+        };
+        if (coinIndex >= 0)
+            return CoinIcon(coinIndex, 0);
         if (FoodIcons.TryGetValue(id, out string? foodSprite))
             return CropVerticalFrame(foodSprite, 0, 3);
         return Extra.TryGetValue(id, out string? sprite) ? LocalAssets.Image(sprite) : ItemArt.Icon(id);

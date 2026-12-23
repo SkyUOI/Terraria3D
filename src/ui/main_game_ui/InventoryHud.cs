@@ -36,6 +36,9 @@ public partial class MainGameUi
     private Control _cursorVisual = null!;
     private TextureRect _cursorIcon = null!;
     private Label _cursorAmount = null!;
+    private float _cursorAlpha;
+    private int _cursorColorDirection = 1;
+    private float _cursorPulseTicks;
     private Control _tooltip = null!;
     private Label _tipText = null!;
     private Label _tipBonus = null!;
@@ -441,10 +444,11 @@ public partial class MainGameUi
         return text;
     }
 
-    private void UpdateHover()
+    private void UpdateHover(float delta)
     {
+        StepCursorPulse(delta);
         var cursor = GetViewport().GetMousePosition() / _hudRoot.Scale;
-        _cursorVisual.Position = cursor + new Vector2(10, 10);
+        LayoutCursorVisual(cursor);
         _tooltip.Visible = false;
         if (!GameSettings.ShowTips || !PlayerInventoryOpen || _settingsModal.Visible || _minimap.FullscreenOpen ||
             _hint == null || !GodotObject.IsInstanceValid(_hintOwner) || !_hintOwner!.IsVisibleInTree() ||
@@ -626,6 +630,76 @@ public partial class MainGameUi
         slot.Amount.Modulate = new Color(1, 1, 1, light);
     }
 
+    /// <summary>
+    /// Main.CursorColor: cursorAlpha eases 0.6..1.0 by 0.015 per 60 Hz tick;
+    /// cursorScale = alpha * 0.3 + 0.7 + 0.1. MouseDisplayItem draws ItemSlot.Draw
+    /// context 21 at the cursor with icon centered at +26*scale and stack text at
+    /// +(10,26)*scale.
+    /// </summary>
+    private void StepCursorPulse(float delta)
+    {
+        if (delta <= 0f) return;
+        _cursorPulseTicks += delta * 60f;
+        int ticks = (int)(_cursorPulseTicks + 1e-4f);
+        if (ticks <= 0) return;
+        _cursorPulseTicks = Math.Max(0f, _cursorPulseTicks - ticks);
+        for (int i = 0; i < ticks; i++)
+        {
+            _cursorAlpha += _cursorColorDirection * 0.015f;
+            if (_cursorAlpha >= 1f)
+            {
+                _cursorAlpha = 1f;
+                _cursorColorDirection = -1;
+            }
+            if (_cursorAlpha <= 0.6f)
+            {
+                _cursorAlpha = 0.6f;
+                _cursorColorDirection = 1;
+            }
+        }
+    }
+
+    private float CursorScale => _cursorAlpha * 0.3f + 0.7f + 0.1f;
+
+    private void LayoutCursorVisual(Vector2 cursor)
+    {
+        if (_cursorVisual == null || _cursorIcon == null || _cursorAmount == null) return;
+        float scale = CursorScale;
+        _cursorVisual.Position = cursor;
+        if (_cursorIcon.Texture is { } texture)
+        {
+            Vector2 pixels = texture.GetSize();
+            float shrink = Math.Min(1f, 32f / Math.Max(pixels.X, pixels.Y));
+            Vector2 size = pixels * (shrink * scale);
+            _cursorIcon.Size = size;
+            _cursorIcon.Position = new Vector2(26f, 26f) * scale - size * 0.5f;
+        }
+        _cursorAmount.Scale = Vector2.One * scale;
+        _cursorAmount.Position = new Vector2(10f * scale, 26f * scale);
+    }
+
+    public float CursorAlphaForTest => _cursorAlpha;
+    public float CursorScaleForTest => CursorScale;
+    public int CursorDirectionForTest => _cursorColorDirection;
+
+    public void ResetCursorPulseForTest()
+    {
+        _cursorAlpha = 0f;
+        _cursorColorDirection = 1;
+        _cursorPulseTicks = 0f;
+    }
+
+    public void AdvanceCursorPulseForTest(float seconds)
+    {
+        AdvanceCursorPulseAtForTest(seconds, GetViewport().GetMousePosition() / _hudRoot.Scale);
+    }
+
+    public void AdvanceCursorPulseAtForTest(float seconds, Vector2 logicalCursor)
+    {
+        StepCursorPulse(seconds);
+        LayoutCursorVisual(logicalCursor);
+    }
+
     public void RefreshAllHud()
     {
         if (Player == null) return;
@@ -689,8 +763,8 @@ public partial class MainGameUi
         if (_cursorVisual.Visible)
         {
             _cursorIcon.Texture = ItemIcons.Icon(cursor.ItemId!);
-            SizeIcon(_cursorIcon, 48);
             _cursorAmount.Text = cursor.Amount > 1 ? cursor.Amount.ToString() : "";
+            LayoutCursorVisual(GetViewport().GetMousePosition() / _hudRoot.Scale);
         }
         RefreshTorchSwapButton();
         _lastOpenState = PlayerInventoryOpen;

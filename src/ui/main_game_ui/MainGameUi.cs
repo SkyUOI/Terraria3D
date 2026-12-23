@@ -610,7 +610,7 @@ public partial class MainGameUi : Control
             else if (Player.GlobalPosition.DistanceSquaredTo(_lastStationPosition) > 0.25f) RefreshCraftingStrip();
             if (PlayerInventoryOpen) UpdateBannerPage(delta);
             UpdateTools((float)delta);
-            UpdateHover();
+            UpdateHover((float)delta);
             UpdateStatusHud((float)delta);
             UpdateInfoHud((float)delta);
             UpdateMechanicalHud((float)delta);

@@ -78,6 +78,9 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     public int HalloweenMacheteRollOverride { get; set; } = -1;
     public int HalloweenGloveRollOverride { get; set; } = -1;
 
+    /// <summary>Regression/showcase hook for the global yoyo rule rolls (0 succeeds, -1 = random).</summary>
+    public int YoyoDropRollOverride { get; set; } = -1;
+
     /// <summary>While true, damage is ignored (e.g. Brain of Cthulhu protected by living Creepers).</summary>
     public bool DamageImmune { get; set; }
 
@@ -429,6 +432,10 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         // Vanilla global Halloween drops: BloodyMachete 1/2000, then BladedGlove 1/2000 on failure.
         if (!SpawnedFromStatue && mainScene?.Network?.IsClient != true)
             HalloweenDropRules.TryDropHalloweenWeapons(this, HalloweenMacheteRollOverride, HalloweenGloveRollOverride);
+
+        // Vanilla global yoyo drops: Cascade / Amarok / Yelets / HelFire.
+        if (!SpawnedFromStatue && mainScene?.Network?.IsClient != true)
+            YoyoDropRules.TryDropYoyos(this, YoyoDropRollOverride);
 
         if (_bannerInteraction && !IsInGroup("boss") && GodotObject.IsInstanceValid(Player))
         {

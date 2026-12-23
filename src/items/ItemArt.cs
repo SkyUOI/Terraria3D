@@ -62,6 +62,7 @@ public static class ItemArt
         ["MudBlock"] = 176,
         ["SnowBlock"] = 593,
         ["IceBlock"] = 664,
+        ["SlushBlock"] = 1103,
         ["Hay"] = 1727,
         ["WoodHelmet"] = 727,
         ["WoodBreastplate"] = 728,

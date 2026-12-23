@@ -12,6 +12,7 @@ internal static class VanillaSpecialTerrainItems
     public static void Register(TerrariaMod mod)
     {
         mod.AddItem("SiltBlock", new ItemType(DisplayName: "Silt Block", Category: ItemCategory.Block, MaxStack: 999));
+        mod.AddItem("SlushBlock", new ItemType(DisplayName: "Slush Block", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("GreenThread", new ItemType(DisplayName: "Green Thread", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("UltrabrightTorch", new ItemType(DisplayName: "Ultrabright Torch", Category: ItemCategory.Material, MaxStack: 999));
         mod.AddItem("RedStucco", new ItemType(DisplayName: "Red Stucco", Category: ItemCategory.Block, MaxStack: 999));

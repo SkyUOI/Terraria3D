@@ -178,7 +178,10 @@ public static class Blocks
         "Stone" => "StoneBlock",
         "Sand" => "SandBlock",
         "Sandstone" => "Sandstone",
-        "Snow" or "Ice" => "SnowBlock",
+        // WorldGen.KillTile_GetItemDrops case 147 Snow -> 593 (Snow Block),
+        // case 161 Ice -> 664 (Ice Block).
+        "Snow" => "SnowBlock",
+        "Ice" => "IceBlock",
         "Mud" => "MudBlock",
         "Trunk" or "Wood" => "Wood",
         "CopperOre" => "CopperOre",

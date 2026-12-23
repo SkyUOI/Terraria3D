@@ -300,24 +300,32 @@ public partial class WiringSystem : Node3D
     private void UpdatePressurePlates()
     {
         if (MainScene?.Terrain == null) return;
+        var playerPositions = new List<Vector3>(4);
         Player? player = MainScene.Player;
-        Vector3? playerPos = player != null && GodotObject.IsInstanceValid(player)
-            ? player.GlobalPosition : null;
+        if (player != null && GodotObject.IsInstanceValid(player))
+            playerPositions.Add(player.GlobalPosition);
+        MainScene.Network?.AppendRemotePlayerPositions(playerPositions);
+        bool stateChanged = false;
         foreach (var dev in _devices.Values)
         {
             if (!IsPressurePlate(dev.DeviceType) || dev.Disabled) continue;
             bool occupied = false;
-            if (playerPos.HasValue)
+            Vector3 center = CellWorld(dev.VoxelPos);
+            foreach (var playerPos in playerPositions)
             {
-                Vector3 center = CellWorld(dev.VoxelPos);
-                Vector3 delta = playerPos.Value - center;
-                occupied = Mathf.Abs(delta.X) <= 0.55f && Mathf.Abs(delta.Z) <= 0.55f &&
-                    delta.Y >= -0.25f && delta.Y <= 1.75f;
+                Vector3 delta = playerPos - center;
+                if (Mathf.Abs(delta.X) <= 0.55f && Mathf.Abs(delta.Z) <= 0.55f &&
+                    delta.Y >= -0.25f && delta.Y <= 1.75f)
+                {
+                    occupied = true;
+                    break;
+                }
             }
             if (occupied && !dev.Pressed)
             {
                 dev.Pressed = true;
                 dev.State = true;
+                stateChanged = true;
                 PressurePlatePulses++;
                 TriggerSourceCell(dev.VoxelPos);
             }
@@ -325,8 +333,11 @@ public partial class WiringSystem : Node3D
             {
                 dev.Pressed = false;
                 dev.State = false;
+                stateChanged = true;
             }
         }
+        if (stateChanged && MainScene?.Network is { SessionActive: true, IsHosting: true } net)
+            net.NotifyHostWiringStateChanged();
     }
 
     private static bool IsPressurePlate(string deviceType) =>
@@ -1384,6 +1395,36 @@ public partial class WiringSystem : Node3D
         };
         MainScene.AddChild(projectile);
         projectile.GlobalPosition = spawn;
+        MainScene.Network?.NotifyHostWiringTrapFired(dev.DeviceType, spawn, dir * speed, spec.BoltColor,
+            spec.Damage, spec.GravityScale, spec.LifeSeconds, spec.CollisionRadius);
+    }
+
+    /// <summary>Spawn a display-only trap projectile mirror from a host authoritative pulse.</summary>
+    public void ApplyNetworkTrapFired(string trapType, Vector3 origin, Vector3 velocity, Color boltColor,
+        int damage, float gravityScale, float lifeSeconds, float collisionRadius)
+    {
+        if (MainScene == null) return;
+        TrapShotsFired++;
+        LastTrapDamage = damage;
+        LastTrapSpeed = velocity.Length();
+        LastTrapType = trapType ?? string.Empty;
+        var projectile = new MagicProjectile
+        {
+            Name = "TrapProjectile_" + (trapType ?? string.Empty),
+            OwnerPlayer = null,
+            Position = origin,
+            Velocity = velocity,
+            Damage = 0,
+            NetworkVisualOnly = true,
+            PierceRemaining = 1,
+            GravityScale = gravityScale,
+            BoltColor = boltColor,
+            Kind = DamageType.Ranged,
+            LifeSeconds = lifeSeconds,
+            CollisionRadius = collisionRadius,
+        };
+        MainScene.AddChild(projectile);
+        projectile.GlobalPosition = origin;
     }
 
     // ── Pumps ─────────────────────────────────────────────────────────

@@ -324,6 +324,16 @@ public partial class MultiplayerManager : Node
     public int WiringStatePacketsReceived { get; private set; }
     public int WiringSnapshotPacketsSent { get; private set; }
     public int WiringSnapshotPacketsReceived { get; private set; }
+    public int WiringTrapPacketsSent { get; private set; }
+    public int WiringTrapPacketsReceived { get; private set; }
+    public int FixtureStateRequestsSent { get; private set; }
+    public int FixtureStateRequestsReceived { get; private set; }
+    public int FixtureStateRejectionsSent { get; private set; }
+    public int FixtureStatePacketsSent { get; private set; }
+    public int FixtureStatePacketsReceived { get; private set; }
+    public int FixtureSnapshotPacketsSent { get; private set; }
+    public int FixtureSnapshotPacketsReceived { get; private set; }
+    public int FixtureSpawnPacketsReceived { get; private set; }
     public int CrateOpenRequestsSent { get; private set; }
     public int CrateOpenRequestsReceived { get; private set; }
     public int CrateLootRollsOnHost { get; private set; }
@@ -631,6 +641,16 @@ public partial class MultiplayerManager : Node
         WiringStatePacketsReceived = 0;
         WiringSnapshotPacketsSent = 0;
         WiringSnapshotPacketsReceived = 0;
+        WiringTrapPacketsSent = 0;
+        WiringTrapPacketsReceived = 0;
+        FixtureStateRequestsSent = 0;
+        FixtureStateRequestsReceived = 0;
+        FixtureStateRejectionsSent = 0;
+        FixtureStatePacketsSent = 0;
+        FixtureStatePacketsReceived = 0;
+        FixtureSnapshotPacketsSent = 0;
+        FixtureSnapshotPacketsReceived = 0;
+        FixtureSpawnPacketsReceived = 0;
         _worldSyncTimer = 0f;
         _appearanceSyncTimer = 0f;
         _joinAddress = string.Empty;
@@ -773,6 +793,7 @@ public partial class MultiplayerManager : Node
         SendPaintSnapshotToPeer(peerId);
         SendEchoMonolithSnapshotToPeer(peerId);
         SendWiringSnapshotToPeer(peerId);
+        SendFixtureSnapshotToPeer(peerId);
 
         foreach (var (id, entity) in _hostEntities)
         {
@@ -3802,11 +3823,21 @@ public partial class MultiplayerManager : Node
         public int Model { get; set; }
     }
 
+    private sealed class WiringFluidNetState
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public int Type { get; set; }
+        public int Level { get; set; }
+    }
+
     private sealed class WiringSnapshotPayload
     {
         public List<WiringWireNetState> Wires { get; set; } = new();
         public List<WiringDeviceNetState> Devices { get; set; } = new();
         public List<WiringInactiveNetState> InactiveBlocks { get; set; } = new();
+        public List<WiringFluidNetState> FluidCells { get; set; } = new();
     }
 
     private static string EncodeWiringCells(IReadOnlyList<Vector3I> cells)
@@ -3885,6 +3916,21 @@ public partial class MultiplayerManager : Node
                 Model = model,
             });
         }
+        if (MainScene?.FluidSystem != null)
+        {
+            foreach (var (cell, type, level) in MainScene.FluidSystem.ExportSimulationCells())
+            {
+                if (level <= 0 || type <= 0) continue;
+                payload.FluidCells.Add(new WiringFluidNetState
+                {
+                    X = cell.X,
+                    Y = cell.Y,
+                    Z = cell.Z,
+                    Type = type,
+                    Level = level,
+                });
+            }
+        }
         return payload;
     }
 
@@ -3945,6 +3991,16 @@ public partial class MultiplayerManager : Node
             {
                 if (block == null || block.Model <= 0) continue;
                 wiring.RestoreNetworkInactiveBlock(new Vector3I(block.X, block.Y, block.Z), block.Model);
+            }
+        }
+        if (snapshot.FluidCells != null && MainScene?.FluidSystem != null)
+        {
+            MainScene.FluidSystem.ClearSimulation();
+            foreach (var fluid in snapshot.FluidCells)
+            {
+                if (fluid == null || fluid.Type <= 0 || fluid.Level <= 0) continue;
+                MainScene.FluidSystem.SetSimulationCell(new Vector3I(fluid.X, fluid.Y, fluid.Z),
+                    fluid.Type, fluid.Level);
             }
         }
     }
@@ -4209,6 +4265,176 @@ public partial class MultiplayerManager : Node
         }
         wiring.TriggerAreaLocal(cells);
         BroadcastWiringStateSnapshot();
+    }
+
+    // ── Host-authoritative switchable furniture (lights / music boxes) ──
+
+    private sealed class FixtureNetState
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public string FurnitureId { get; set; } = string.Empty;
+        public bool LightOff { get; set; }
+        public bool MusicPlaying { get; set; }
+    }
+
+    private sealed class FixtureSnapshotPayload
+    {
+        public List<FixtureNetState> Fixtures { get; set; } = new();
+    }
+
+    private PlacedHouseItem? FindSwitchableFixtureAt(Vector3I voxelPos)
+    {
+        if (MainScene?.GetTree() == null) return null;
+        foreach (Node node in MainScene.GetTree().GetNodesInGroup("switchable_furniture"))
+            if (node is PlacedHouseItem fixture && GodotObject.IsInstanceValid(fixture) &&
+                !fixture.IsQueuedForDeletion() && fixture.GetParent() == MainScene &&
+                fixture.FurnitureId != "EchoMonolith" && fixture.VoxelPos == voxelPos)
+                return fixture;
+        return null;
+    }
+
+    private List<PlacedHouseItem> EnumerateSwitchableFixtures()
+    {
+        var list = new List<PlacedHouseItem>();
+        if (MainScene?.GetTree() == null) return list;
+        foreach (Node node in MainScene.GetTree().GetNodesInGroup("switchable_furniture"))
+            if (node is PlacedHouseItem fixture && GodotObject.IsInstanceValid(fixture) &&
+                !fixture.IsQueuedForDeletion() && fixture.GetParent() == MainScene &&
+                fixture.FurnitureId != "EchoMonolith")
+                list.Add(fixture);
+        return list;
+    }
+
+    private void BroadcastFixtureState(PlacedHouseItem fixture)
+    {
+        if (!IsHosting || fixture == null || !GodotObject.IsInstanceValid(fixture) ||
+            fixture.FurnitureId == "EchoMonolith" || ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientFixtureState), fixture.VoxelPos, fixture.FurnitureId, fixture.LightOff, fixture.MusicPlaying);
+        FixtureStatePacketsSent++;
+    }
+
+    public void NotifyHostFixtureStateChanged(PlacedHouseItem fixture)
+    {
+        if (!SessionActive || !IsHosting || fixture == null ||
+            !GodotObject.IsInstanceValid(fixture) || fixture.FurnitureId == "EchoMonolith") return;
+        BroadcastFixtureState(fixture);
+    }
+
+    public bool RequestFixtureState(PlacedHouseItem fixture, bool lightOff, bool musicPlaying)
+    {
+        if (!IsClient || fixture == null || !GodotObject.IsInstanceValid(fixture) ||
+            fixture.FurnitureId == "EchoMonolith") return false;
+        RpcId(1, nameof(ServerRequestFixtureState), fixture.VoxelPos, fixture.FurnitureId, lightOff, musicPlaying);
+        FixtureStateRequestsSent++;
+        return true;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestFixtureState(Vector3I voxelPos, string furnitureId, bool lightOff, bool musicPlaying)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        FixtureStateRequestsReceived++;
+        var fixture = FindSwitchableFixtureAt(voxelPos);
+        if (fixture == null || string.IsNullOrEmpty(furnitureId) || fixture.FurnitureId != furnitureId)
+        {
+            FixtureStateRejectionsSent++;
+            SendFixtureSnapshotToPeer(sender);
+            return;
+        }
+        fixture.ApplyFixtureState(lightOff, musicPlaying);
+        BroadcastFixtureState(fixture);
+    }
+
+    private PlacedHouseItem? ApplyFixtureNetState(Vector3I voxelPos, string furnitureId, bool lightOff,
+        bool musicPlaying)
+    {
+        if (MainScene?.Terrain == null || string.IsNullOrEmpty(furnitureId) || furnitureId == "EchoMonolith")
+            return null;
+        var fixture = FindSwitchableFixtureAt(voxelPos);
+        if (fixture != null && fixture.FurnitureId != furnitureId)
+        {
+            fixture.QueueFree();
+            fixture = null;
+        }
+        if (fixture == null)
+        {
+            fixture = PlacedHouseItem.SpawnSwitchableFixture(MainScene, furnitureId, voxelPos, true);
+            if (fixture != null) FixtureSpawnPacketsReceived++;
+        }
+        fixture?.ApplyFixtureState(lightOff, musicPlaying);
+        return fixture;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientFixtureState(Vector3I voxelPos, string furnitureId, bool lightOff, bool musicPlaying)
+    {
+        if (IsHosting || MainScene == null) return;
+        FixtureStatePacketsReceived++;
+        ApplyFixtureNetState(voxelPos, furnitureId ?? string.Empty, lightOff, musicPlaying);
+    }
+
+    private void SendFixtureSnapshotToPeer(long peerId)
+    {
+        if (!IsHosting || MainScene == null || peerId <= 1) return;
+        var payload = new FixtureSnapshotPayload();
+        foreach (var fixture in EnumerateSwitchableFixtures())
+        {
+            if (fixture.IsNetworkProxy) continue;
+            payload.Fixtures.Add(new FixtureNetState
+            {
+                X = fixture.VoxelPos.X,
+                Y = fixture.VoxelPos.Y,
+                Z = fixture.VoxelPos.Z,
+                FurnitureId = fixture.FurnitureId,
+                LightOff = fixture.LightOff,
+                MusicPlaying = fixture.MusicPlaying,
+            });
+        }
+        RpcId(peerId, nameof(ClientFixtureSnapshot), JsonSerializer.Serialize(payload));
+        FixtureSnapshotPacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientFixtureSnapshot(string payload)
+    {
+        if (IsHosting || MainScene == null) return;
+        FixtureSnapshotPayload? snapshot;
+        try { snapshot = JsonSerializer.Deserialize<FixtureSnapshotPayload>(payload); }
+        catch (JsonException) { return; }
+        if (snapshot == null) return;
+        FixtureSnapshotPacketsReceived++;
+        foreach (var state in snapshot.Fixtures)
+        {
+            if (state == null || string.IsNullOrWhiteSpace(state.FurnitureId) ||
+                state.FurnitureId.Length > 128) continue;
+            ApplyFixtureNetState(new Vector3I(state.X, state.Y, state.Z), state.FurnitureId,
+                state.LightOff, state.MusicPlaying);
+        }
+    }
+
+    // ── Host-authoritative wiring trap projectile mirror ───────────────
+
+    public void NotifyHostWiringTrapFired(string trapType, Vector3 origin, Vector3 velocity, Color boltColor,
+        int damage, float gravityScale, float lifeSeconds, float collisionRadius)
+    {
+        if (!SessionActive || !IsHosting || ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientWiringTrapFired), trapType ?? string.Empty, origin, velocity, boltColor, damage,
+            gravityScale, lifeSeconds, collisionRadius);
+        WiringTrapPacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWiringTrapFired(string trapType, Vector3 origin, Vector3 velocity, Color boltColor,
+        int damage, float gravityScale, float lifeSeconds, float collisionRadius)
+    {
+        if (IsHosting || MainScene?.Wiring == null) return;
+        WiringTrapPacketsReceived++;
+        MainScene.Wiring.ApplyNetworkTrapFired(trapType, origin, velocity, boltColor, damage,
+            gravityScale, lifeSeconds, collisionRadius);
     }
 
     // ── Host-authoritative drop pickup (anti-dupe) ─────────────────────
@@ -4914,6 +5140,13 @@ public partial class MultiplayerManager : Node
         var removed = MainScene.Walls.RemoveBacking(voxelPos);
         foreach (var (solid, normal) in removed)
             NotifyHostWallRemoved(solid, normal);
+    }
+
+    public void AppendRemotePlayerPositions(List<Vector3> positions)
+    {
+        if (positions == null || _remotes.Count == 0) return;
+        foreach (var avatar in _remotes.Values)
+            if (GodotObject.IsInstanceValid(avatar)) positions.Add(avatar.GlobalPosition);
     }
 
     public bool HasRemotePlayer(long peerId) => _remotes.ContainsKey(peerId);

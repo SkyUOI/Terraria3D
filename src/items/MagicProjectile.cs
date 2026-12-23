@@ -22,6 +22,8 @@ public partial class MagicProjectile : Node3D
     public Color BoltColor { get; set; } = new(0.35f, 0.72f, 1.0f);
     public DamageType Kind { get; set; } = DamageType.Magic;
     public Player? OwnerPlayer { get; set; }
+    /// <summary>Client-side visual mirror of a host trap projectile; never collides or deals damage.</summary>
+    public bool NetworkVisualOnly { get; set; }
     public string SpriteName { get; set; } = "";
     public int SpriteFrames { get; set; } = 1;
     public float SpritePixelWorldSize { get; set; } = 0.03f;
@@ -247,6 +249,13 @@ public partial class MagicProjectile : Node3D
                 ShatterStatusPotion();
             else
                 QueueFree();
+            return;
+        }
+        if (NetworkVisualOnly)
+        {
+            if (_age >= GravityDelaySeconds && GravityScale > 0f)
+                Velocity += Vector3.Down * (9.8f * GravityScale * dt);
+            GlobalPosition += Velocity * dt;
             return;
         }
 

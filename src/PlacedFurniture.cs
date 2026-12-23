@@ -1116,8 +1116,64 @@ public partial class PlacedHouseItem : Node3D
             }
             return;
         }
-        if (MusicCue >= 0) SetMusicPlaying(!MusicPlaying);
-        else ToggleLight();
+        bool nextMusic = MusicCue >= 0 ? !MusicPlaying : MusicPlaying;
+        bool nextLightOff = MusicCue >= 0 ? LightOff : !LightOff;
+        var network = (GetParent() as Main)?.Network;
+        if (network is { SessionActive: true })
+        {
+            if (network.IsHosting)
+            {
+                ApplyFixtureState(nextLightOff, nextMusic);
+                network.NotifyHostFixtureStateChanged(this);
+            }
+            else if (network.IsClient)
+            {
+                network.RequestFixtureState(this, nextLightOff, nextMusic);
+            }
+            return;
+        }
+        ApplyFixtureState(nextLightOff, nextMusic);
+    }
+
+    /// <summary>Apply authoritative light/music-box state without triggering network callbacks.</summary>
+    public void ApplyFixtureState(bool lightOff, bool musicPlaying)
+    {
+        if (FurnitureId == "EchoMonolith") return;
+        if (MusicCue >= 0)
+        {
+            SetMusicPlaying(musicPlaying);
+            return;
+        }
+        if (_glow == null && _onMesh == null)
+        {
+            LightOff = lightOff;
+            return;
+        }
+        SetLight(!lightOff);
+    }
+
+    /// <summary>Host/client mirror factory for switchable furniture (lights, music boxes, fountains).</summary>
+    internal static PlacedHouseItem? SpawnSwitchableFixture(Main main, string furnitureId, Vector3I voxelPos,
+        bool isNetworkProxy)
+    {
+        if (main?.Terrain == null || string.IsNullOrEmpty(furnitureId) || !HasModel(furnitureId)) return null;
+        var mesh = MeshFor(furnitureId);
+        bool switchable = IsMusicBox(furnitureId) || IsLightSourceFurniture(furnitureId) ||
+            mesh?.HasMeta("off_mesh") == true;
+        if (!switchable) return null;
+        Vector3 worldPos = main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f));
+        var cells = FloorSize(furnitureId);
+        if (cells.X % 2 == 0)
+            worldPos.X += Constants.BlockSize / 2f;
+        var fixture = new PlacedHouseItem
+        {
+            FurnitureId = furnitureId,
+            VoxelPos = voxelPos,
+            Position = worldPos,
+            IsNetworkProxy = isNetworkProxy,
+        };
+        main.AddChild(fixture);
+        return fixture;
     }
 
     /// <summary>Vanilla WorldGen.SwitchMonolith for tile 657: active frame enables echo sight.</summary>

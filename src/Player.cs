@@ -132,6 +132,8 @@ public partial class Player : CharacterBody3D, IDamageable
     public int PlantSeedRollOverrideForTest { get; set; } = -1;
     /// <summary>Test override for vanilla Sickle cut Hay Next(1,3): -1 random, 0/1 -> 1/2 Hay.</summary>
     public int SickleHayRollOverrideForTest { get; set; } = -1;
+    /// <summary>Test override for JungleRose tile 61 Next(20): -1 random, 0 success, >0 fail.</summary>
+    public int JungleRoseRollOverrideForTest { get; set; } = -1;
     /// <summary>Test override for NPC.SpawnNPC BlueSlime -> Pinky RollLuck(180): -1 random, 0 converts to Pinky.</summary>
     public int PinkySpawnRollOverrideForTest { get; set; } = -1;
     public float InvincibilityTimeRemaining => _invincibilityTimer;
@@ -1852,6 +1854,10 @@ public partial class Player : CharacterBody3D, IDamageable
         // Vanilla WorldGen.KillTile_GetItemDrops case 3/73 with KillTile_ShouldDropSeeds.
         bool dropSeed = PlantDropRules.ShouldDropSeeds(blockId, PlantSeedRollOverrideForTest,
             Inventory.HasItem(PlantDropRules.BlowpipeItemId), Inventory.HasItem(PlantDropRules.BlowgunItemId));
+        // Vanilla WorldGen.KillTile_GetItemDrops case 227 (dye flower self drop) and
+        // case 61 frameX 108..126 (Jungle Rose 1/20).
+        int skyBlueFlowerCount = PlantDropRules.SkyBlueFlowerDropCount(blockId);
+        int jungleRoseCount = PlantDropRules.JungleRoseDropCount(blockId, JungleRoseRollOverrideForTest);
         // Vanilla Player.ItemCheck_CutTiles Sickle branch: cutting wild plants yields Hay.
         int hayCount = 0;
         if (Inventory.SelectedItem?.ItemId == PlantDropRules.SickleItemId)
@@ -1863,6 +1869,10 @@ public partial class Player : CharacterBody3D, IDamageable
         SoundManager.PlayDig("Grass", _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
         if (dropSeed)
             Inventory.AddItem(PlantDropRules.SeedItemId, 1);
+        if (skyBlueFlowerCount > 0)
+            Inventory.AddItem(PlantDropRules.SkyBlueFlowerItemId, skyBlueFlowerCount);
+        if (jungleRoseCount > 0)
+            Inventory.AddItem(PlantDropRules.JungleRoseItemId, jungleRoseCount);
         if (hayCount > 0)
             Inventory.AddItem(PlantDropRules.HayItemId, hayCount);
         return true;

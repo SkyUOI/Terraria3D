@@ -11,6 +11,8 @@ internal static class VanillaRemainingAccessoryCosmeticItems
 {
     public static void Register(TerrariaMod mod)
     {
+        // Vanilla Item.cs 208: accessory+vanity, faceSlot 8, value 100, maxStack 1.
+        mod.AddItem("JungleRose", new ItemType(DisplayName: "Jungle Rose", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("Jetpack", new ItemType(DisplayName: "Jetpack", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("MushroomCap", new ItemType(DisplayName: "Mushroom Cap", Category: ItemCategory.Vanity, MaxStack: 1));
         mod.AddItem("TamOShanter", new ItemType(DisplayName: "Tam O' Shanter", Category: ItemCategory.Vanity, MaxStack: 1));

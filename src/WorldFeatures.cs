@@ -1536,10 +1536,10 @@ internal static class WorldFeatures
             return _amber;
         return (depth, pick % 4u) switch
         {
-            (>= 110, 0) => _diamond != 0 ? _diamond : _ruby,
-            (>= 80, 1) => _ruby != 0 ? _ruby : _emerald,
-            (>= 55, 2) => _emerald != 0 ? _emerald : _sapphire,
-            (>= 40, _) => (pick & 1u) == 0 ? _sapphire : _topaz,
+            ( >= 110, 0) => _diamond != 0 ? _diamond : _ruby,
+            ( >= 80, 1) => _ruby != 0 ? _ruby : _emerald,
+            ( >= 55, 2) => _emerald != 0 ? _emerald : _sapphire,
+            ( >= 40, _) => (pick & 1u) == 0 ? _sapphire : _topaz,
             _ => (pick & 1u) == 0 ? _amethyst : _topaz,
         };
     }
@@ -1552,6 +1552,7 @@ internal static class WorldFeatures
         ushort tallGrass = (ushort)Blocks.Model("TallGrass");
         ushort marigold = (ushort)Blocks.Model("YellowMarigold");
         ushort blueFlower = (ushort)Blocks.Model("SkyBlueFlower");
+        ushort jungleRose = (ushort)Blocks.Model("JungleRose");
         if (grass == 0 || tallGrass == 0 || marigold == 0 || blueFlower == 0) return;
 
         for (int z = origin.Z; z < origin.Z + size.Z; z++)
@@ -1570,7 +1571,11 @@ internal static class WorldFeatures
                 ushort below = data[index - 1];
                 if ((below != grass && below != jungleGrass) || data[index] != 0) continue;
                 uint pick = h >> 8;
-                data[index] = pick % 7 == 0 ? marigold : (pick % 5 == 0 ? blueFlower : tallGrass);
+                // Jungle surface columns prefer the vanilla tile 61 Jungle Rose cutout
+                // alongside the Forest decoration mix.
+                data[index] = biomeName == "Jungle" && jungleRose != 0 && pick % 4 == 0
+                    ? jungleRose
+                    : pick % 7 == 0 ? marigold : (pick % 5 == 0 ? blueFlower : tallGrass);
             }
     }
 

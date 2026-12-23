@@ -14,6 +14,12 @@ public static class PlantDropRules
     public const string BlowgunItemId = "Blowgun";
     public const string HayItemId = "Hay";
     public const string SickleItemId = "Sickle";
+    public const string SkyBlueFlowerBlockId = "SkyBlueFlower";
+    public const string SkyBlueFlowerItemId = "SkyBlueFlower";
+    public const string JungleRoseBlockId = "JungleRose";
+    public const string JungleRoseItemId = "JungleRose";
+    /// <summary>WorldGen.KillTile_GetItemDrops tile 61: Main.rand.Next(20) == 0.</summary>
+    public const int JungleRoseDropDenominator = 20;
 
     public static bool IsSeedDroppingPlant(string? blockId) =>
         blockId is "TallGrass" or "YellowMarigold" or "SkyBlueFlower";
@@ -34,9 +40,26 @@ public static class PlantDropRules
     /// <summary>
     /// Vanilla Player.ItemCheck_CutTiles Sickle (1786) branch: cutting plants in the
     /// tile 3/24/61/110/201/529/637 group yields Hay 1727 x Main.rand.Next(1, 3) (1..2).
-    /// Project's cutout plants map to that group; CobwebBlock is excluded.
+    /// Project's cutout plants map to that group; tile 61 JungleRose is included while
+    /// staying out of the tile 3/73 seed-dropping set; CobwebBlock is excluded.
     /// </summary>
-    public static bool IsHayDroppingPlant(string? blockId) => IsSeedDroppingPlant(blockId);
+    public static bool IsHayDroppingPlant(string? blockId) =>
+        IsSeedDroppingPlant(blockId) || blockId == JungleRoseBlockId;
+
+    /// <summary>Vanilla WorldGen.KillTile_GetItemDrops case 227: dye flower drops its own item.</summary>
+    public static int SkyBlueFlowerDropCount(string? blockId) =>
+        blockId == SkyBlueFlowerBlockId ? 1 : 0;
+
+    /// <summary>
+    /// Vanilla WorldGen.KillTile_GetItemDrops case 61 (frameX 108..126): 1/20 Jungle Rose.
+    /// rollOverride -1 uses randomized Next(20); deterministic tests pass 0..19.
+    /// </summary>
+    public static int JungleRoseDropCount(string? blockId, int rollOverride = -1)
+    {
+        if (blockId != JungleRoseBlockId) return 0;
+        int roll = rollOverride >= 0 ? rollOverride : GD.RandRange(0, JungleRoseDropDenominator - 1);
+        return roll == 0 ? 1 : 0;
+    }
 
     public static int SickleHayDropCount(string? blockId, int roll)
     {

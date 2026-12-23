@@ -102,6 +102,7 @@ public static class ItemIcons
 
     private static readonly Dictionary<string, string> Extra = new()
     {
+        ["JungleRose"] = "Item_208",
         ["Meteorite"] = "Item_116",
         ["MeteoriteBar"] = "Item_117",
         ["MeteoriteBrick"] = "Item_3100",

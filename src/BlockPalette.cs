@@ -65,6 +65,8 @@ internal static class BlockPalette
         ("SkyBlueFlower", 3, "4a9bd8", ExtraKind.CutoutPlant, 20),
         // Vanilla tile 624 (Abigail's Flower): graveyard grass decoration.
         ("AbigailsFlower", 624, "c7a6d9", ExtraKind.CutoutPlant, 0),
+        // Vanilla tile 61 frameX 108..126 (Jungle Rose jungle plant), appended to keep model IDs stable.
+        ("JungleRose", 61, "b65a5e", ExtraKind.CutoutPlant, 6),
     ];
 
     // Cumulative progression blocks appended after VOX-01/plant models so legacy IDs stay stable.
@@ -1390,11 +1392,11 @@ internal static class BlockPalette
     public static bool SupportsShaping(string id) =>
         !id.EndsWith("Trunk", StringComparison.Ordinal) &&
         id is not ("Leaves" or "Air" or "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "AbigailsFlower" or
-            "RadioThingMonolith" or "CobwebBlock" or "MinecartTrack" or "PressureTrack" or "BoosterTrack");
+            "JungleRose" or "RadioThingMonolith" or "CobwebBlock" or "MinecartTrack" or "PressureTrack" or "BoosterTrack");
 
     public static bool IsTrackBlock(string id) => id is "MinecartTrack" or "PressureTrack" or "BoosterTrack";
 
-    public static bool IsCutoutPlant(string id) => id is "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "AbigailsFlower" or "CobwebBlock";
+    public static bool IsCutoutPlant(string id) => id is "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "AbigailsFlower" or "JungleRose" or "CobwebBlock";
 
     public static string ShapeSuffix(int shape) => shape switch
     {

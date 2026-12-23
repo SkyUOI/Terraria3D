@@ -962,7 +962,8 @@ public partial class MultiplayerManager : Node
             events.OldOnesArmyTier, events.OldOnesArmyWave, events.OldOnesArmyWaveKills,
             events.OldOnesArmyRequiredKills, events.OldOnesArmyBetweenWaves,
             events.OldOnesArmyWaveDelayLeft, events.OldOnesArmyBossSpawned, dd2Visuals,
-            events.IsSolarEclipse, events.IsPartyActive, events.OldOnesArmyTotalKills);
+            events.IsSolarEclipse, events.IsPartyActive, events.OldOnesArmyTotalKills,
+            cycle.MoonPhase);
         WorldSnapshotPacketsSent++;
     }
 
@@ -981,7 +982,8 @@ public partial class MultiplayerManager : Node
             events.OldOnesArmyTier, events.OldOnesArmyWave, events.OldOnesArmyWaveKills,
             events.OldOnesArmyRequiredKills, events.OldOnesArmyBetweenWaves,
             events.OldOnesArmyWaveDelayLeft, events.OldOnesArmyBossSpawned, dd2Visuals,
-            events.IsSolarEclipse, events.IsPartyActive, events.OldOnesArmyTotalKills);
+            events.IsSolarEclipse, events.IsPartyActive, events.OldOnesArmyTotalKills,
+            cycle.MoonPhase);
         WorldSnapshotPacketsSent++;
     }
 
@@ -991,7 +993,7 @@ public partial class MultiplayerManager : Node
         string activeMoonEvent, int moonEventWave, int moonEventKills, int moonEventTotalPoints,
         int oldOnesTier, int oldOnesWave, int oldOnesWaveKills, int oldOnesRequiredKills,
         bool oldOnesBetweenWaves, float oldOnesDelayLeft, bool oldOnesBossSpawned, byte[] dd2VisualData,
-        bool solarEclipse, bool partyActive, int oldOnesTotalKills)
+        bool solarEclipse, bool partyActive, int oldOnesTotalKills, int moonPhase)
     {
         if (IsHosting) return;
         var events = MainScene?.WorldEvents;
@@ -999,6 +1001,7 @@ public partial class MultiplayerManager : Node
         events.ApplyNetworkSnapshot(minutes, timeFrozen, raining, bloodMoon,
             slimeRain, slimeRainKills, activeInvasion ?? string.Empty, invasionProgress,
             activeMoonEvent ?? string.Empty, moonEventWave, moonEventKills, moonEventTotalPoints);
+        MainScene?.DayCycleNode?.SetMoonPhase(moonPhase);
         events.ApplyNetworkEventFlags(solarEclipse, partyActive);
         events.ApplyOldOnesArmyNetworkState(
             string.Equals(activeInvasion, "OldOnesArmy", StringComparison.Ordinal) ? 1 : 0,

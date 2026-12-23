@@ -323,3 +323,83 @@ func test_other_town_shops_follow_vanilla_moon_phase_stock() -> void:
 
 	world.SetHardmodeForTest(false)
 	await Helper.dispose_world(self, world)
+
+func _expect_stock_exact(type_id: String, label: String, expected: Array,
+		action_name: String = "Shop") -> void:
+	var opened := await _open_shop(type_id, action_name)
+	assert_bool(opened).override_failure_message("Could not open %s shop (%s)" % [type_id, label]).is_true()
+	if not opened:
+		return
+	var stock := _stock()
+	assert_int(stock.size()).override_failure_message(
+		"%s %s stock size; expected=%s actual=%s" % [type_id, label, str(expected), str(stock)]).is_equal(expected.size())
+	var count := mini(stock.size(), expected.size())
+	for i in range(count):
+		assert_str(str(stock[i])).override_failure_message(
+			"%s %s slot %d expected %s got %s" % [type_id, label, i, str(expected[i]), str(stock[i])]).is_equal(str(expected[i]))
+	await _close_ui()
+
+func test_skeleton_merchant_stock_follows_all_moon_phases() -> void:
+	var holder: Array = await _spawn_world()
+	world = holder[0]
+	player = holder[1]
+	ui = holder[2]
+	var cycle: Node = world.DayCycleNode
+
+	var phase_day := {
+		0: ["WoodenBoomerang", "StrangeBrew", "SpelunkerGlowstick", "BoneTorch", "BoneArrow",
+			"BlueCounterweight", "Bomb", "Rope"],
+		1: ["Umbrella", "LesserHealingPotion", "Glowstick", "BoneTorch", "BoneArrow",
+			"RedCounterweight", "RollerSkatesGreenMountItem", "Bomb", "Rope"],
+		2: ["WandOfSparking", "StrangeBrew", "Glowstick", "BoneTorch", "WoodenArrow",
+			"PurpleCounterweight", "RollerSkatesGreenMountItem", "Bomb", "Rope"],
+		3: ["PortableStool", "LesserHealingPotion", "Glowstick", "BoneTorch", "WoodenArrow",
+			"GreenCounterweight", "RollerSkatesClassicMountItem", "Bomb", "Rope", "ArtisanLoaf"],
+		4: ["Aglet", "StrangeBrew", "Glowstick", "BoneTorch", "BoneArrow",
+			"BlueCounterweight", "Bomb", "Rope", "ArtisanLoaf"],
+		5: ["ClimbingClaws", "LesserHealingPotion", "Glowstick", "BoneTorch", "BoneArrow",
+			"RedCounterweight", "RollerSkatesClassicMountItem", "Bomb", "Rope", "ArtisanLoaf"],
+		6: ["CordageGuide", "StrangeBrew", "Glowstick", "BoneTorch", "WoodenArrow",
+			"PurpleCounterweight", "RollerSkatesPartyMountItem", "Bomb", "Rope"],
+		7: ["Radar", "LesserHealingPotion", "Glowstick", "BoneTorch", "WoodenArrow",
+			"GreenCounterweight", "RollerSkatesPartyMountItem", "Bomb", "Rope"],
+	}
+	cycle.SetMinutes(600.0)
+	for phase in range(8):
+		cycle.SetMoonPhaseForTest(phase)
+		await _expect_stock_exact("SkeletonMerchant", "day phase %d" % phase, phase_day[phase])
+
+	# Phase 0 night adds MagicLantern after Rope; phase 1 night does not.
+	cycle.SetMoonPhaseForTest(0)
+	cycle.SetMinutes(60.0)
+	await _expect_stock_exact("SkeletonMerchant", "phase0 night",
+		["WoodenBoomerang", "StrangeBrew", "SpelunkerGlowstick", "BoneTorch", "BoneArrow",
+		"BlueCounterweight", "Bomb", "Rope", "MagicLantern"])
+	cycle.SetMoonPhaseForTest(1)
+	await _expect_stock_exact("SkeletonMerchant", "phase1 night",
+		["Umbrella", "LesserHealingPotion", "SpelunkerGlowstick", "BoneTorch", "BoneArrow",
+		"RedCounterweight", "RollerSkatesGreenMountItem", "Bomb", "Rope"])
+
+	# Second half of the in-game minute sells Torch instead of BoneTorch.
+	cycle.SetMoonPhaseForTest(0)
+	cycle.SetMinutes(600.75)
+	await _expect_stock_exact("SkeletonMerchant", "phase0 second half minute",
+		["WoodenBoomerang", "StrangeBrew", "SpelunkerGlowstick", "Torch", "BoneArrow",
+		"BlueCounterweight", "Bomb", "Rope"])
+
+	# Hardmode + mech + blood moon + night + FlareGun on odd phase 5.
+	cycle.SetMinutes(60.0)
+	cycle.SetMoonPhaseForTest(5)
+	world.WorldEvents.HardmodeOverrideForTest = 1
+	world.MarkBossDefeated("TheDestroyer")
+	player.GiveItem("FlareGun", 1)
+	world.WorldEvents.StartBloodMoon()
+	await _expect_stock_exact("SkeletonMerchant", "phase5 hardmode bloodmoon night flaregun",
+		["ClimbingClaws", "LesserHealingPotion", "HealingPotion", "SpelunkerGlowstick",
+		"SpelunkerFlare", "BoneTorch", "BoneArrow", "RedCounterweight",
+		"RollerSkatesClassicMountItem", "Bomb", "Rope", "Gradient", "YoYoGlove",
+		"MagicString", "SlapHand", "ArtisanLoaf"])
+	world.WorldEvents.EndBloodMoon()
+	world.WorldEvents.HardmodeOverrideForTest = -1
+	player.ClearMainInventory()
+	await Helper.dispose_world(self, world)

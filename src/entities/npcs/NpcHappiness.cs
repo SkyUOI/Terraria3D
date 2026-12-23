@@ -1619,31 +1619,65 @@ public static class TownNpcSystem
         return stock;
     }
 
-    /// <summary>Vanilla Chest.SetupShop case 20: Skeleton Merchant (subset of stock; phase-0 items only).</summary>
+    /// <summary>Vanilla Chest.SetupShop case 20: Skeleton Merchant rotating moon-phase stock.</summary>
     public static List<string> BuildSkeletonMerchantStock(Main? main)
     {
         var stock = new List<string>();
         void Add(string id) => stock.Add(id);
-        // Only the phase-0 stock subset is implemented: WoodenBoomerang, StrangeBrew,
-        // SpelunkerGlowstick, BoneArrow, BlueCounterweight; phase-gated moon-phase
-        // stock and RollerSkates/ArtisanLoaf remain unimplemented.
-        Add("WoodenBoomerang");
-        Add("StrangeBrew");
-        Add("SpelunkerGlowstick");
-        if (HasPlayerItem(main, "FlareGun")) Add("SpelunkerFlare");
+        int phase = MoonPhase(main);
+        bool day = IsDay(main);
+        bool hardmode = Hardmode(main);
+
+        // First rotating slot: one per moon phase (normal non-remix world).
+        switch (phase)
+        {
+            case 0: Add("WoodenBoomerang"); break;
+            case 1: Add("Umbrella"); break;
+            case 2: Add("WandOfSparking"); break;
+            case 3: Add("PortableStool"); break;
+            case 4: Add("Aglet"); break;
+            case 5: Add("ClimbingClaws"); break;
+            case 6: Add("CordageGuide"); break;
+            default: Add("Radar"); break;
+        }
+        if (phase % 2 == 0) Add("StrangeBrew");
+        else Add("LesserHealingPotion");
+        if (phase % 2 != 0 && hardmode) Add("HealingPotion");
+
+        if (!day || phase == 0)
+        {
+            Add("SpelunkerGlowstick");
+            if (HasPlayerItem(main, "FlareGun")) Add("SpelunkerFlare");
+        }
+        else
+        {
+            Add("Glowstick");
+        }
         Add(SkeletonMerchantSellsBoneTorch(main) ? "BoneTorch" : "Torch");
-        Add("BoneArrow");
-        Add("BlueCounterweight");
+        Add(phase is 0 or 1 or 4 or 5 ? "BoneArrow" : "WoodenArrow");
+        switch (phase % 4)
+        {
+            case 0: Add("BlueCounterweight"); break;
+            case 1: Add("RedCounterweight"); break;
+            case 2: Add("PurpleCounterweight"); break;
+            default: Add("GreenCounterweight"); break;
+        }
+        if (phase is 1 or 2) Add("RollerSkatesGreenMountItem");
+        else if (phase is 3 or 5) Add("RollerSkatesClassicMountItem");
+        else if (phase is 6 or 7) Add("RollerSkatesPartyMountItem");
         Add("Bomb");
         Add("Rope");
-        if (Hardmode(main))
+        if (hardmode)
         {
             Add("Gradient");
             Add("YoYoGlove");
             if (DownedAnyMech(main)) Add("MagicString");
             if (BloodMoon(main)) Add("SlapHand");
         }
-        if (!IsDay(main)) Add("MagicLantern");
+        if (phase == 0 && !day) Add("MagicLantern");
+        // Vanilla checks !player.ateArtisanBread; Artisan Loaf consumption is not
+        // implemented yet, so the flag is always false (phase 3..5 always offered).
+        if (phase is 3 or 4 or 5) Add("ArtisanLoaf");
         return stock;
     }
 

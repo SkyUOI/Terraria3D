@@ -28,11 +28,14 @@ public partial class DayCycle : Node
         UpdateSky();
     }
 
-    /// <summary>Test hook: set vanilla moon phase 0..7 (0 = new moon, 4 = full moon).</summary>
-    public void SetMoonPhaseForTest(int phase)
+    /// <summary>Set vanilla moon phase 0..7 (wrapping; also used to restore save/snapshot state).</summary>
+    public void SetMoonPhase(int phase)
     {
         MoonPhase = ((phase % 8) + 8) % 8;
     }
+
+    /// <summary>Test hook: set vanilla moon phase 0..7 (0 = new moon, 4 = full moon).</summary>
+    public void SetMoonPhaseForTest(int phase) => SetMoonPhase(phase);
 
     private DirectionalLight3D _light;
     internal float SunEnergy => _light?.LightEnergy ?? 0f;

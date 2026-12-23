@@ -27,6 +27,8 @@ public sealed class WorldPersistence
     public string AltarCobaltTier { get; set; } = string.Empty;
     public string AltarAdamantiteTier { get; set; } = string.Empty;
     public bool IsHardmode { get; set; }
+    /// <summary>Vanilla Main.moonPhase (0..7) persisted with world progression.</summary>
+    public int MoonPhase { get; set; }
     public bool DownedInvasionT1 { get; set; }
     public bool DownedInvasionT2 { get; set; }
     public bool DownedInvasionT3 { get; set; }
@@ -148,6 +150,8 @@ public sealed class WorldPersistence
         AltarCobaltTier = string.Empty;
         AltarAdamantiteTier = string.Empty;
         IsHardmode = false;
+        MoonPhase = 0;
+        main.DayCycleNode?.SetMoonPhase(0);
         DownedInvasionT1 = false;
         DownedInvasionT2 = false;
         DownedInvasionT3 = false;
@@ -176,6 +180,8 @@ public sealed class WorldPersistence
             var state = JsonSerializer.Deserialize<WorldStateDto>(File.ReadAllText(path));
             if (state == null) return;
             IsHardmode = state.IsHardmode;
+            MoonPhase = ((state.MoonPhase % 8) + 8) % 8;
+            main.DayCycleNode?.SetMoonPhase(MoonPhase);
             DownedInvasionT1 = state.DownedInvasionT1;
             DownedInvasionT2 = state.DownedInvasionT2;
             DownedInvasionT3 = state.DownedInvasionT3;
@@ -530,9 +536,12 @@ public sealed class WorldPersistence
         string dir = WorldFile.GetWorldDataPath(worldName);
         Directory.CreateDirectory(dir);
 
+        int savedMoonPhase = main.DayCycleNode?.MoonPhase ?? MoonPhase;
+        MoonPhase = ((savedMoonPhase % 8) + 8) % 8;
         var dto = new WorldStateDto
         {
             IsHardmode = IsHardmode,
+            MoonPhase = MoonPhase,
             DefeatedBosses = [.. DefeatedBosses],
             BrokenPlanteraBulbs = [.. BrokenPlanteraBulbs],
             BrokenDemonAltars = [.. BrokenDemonAltars],
@@ -813,6 +822,7 @@ public sealed class WorldPersistence
     private sealed class WorldStateDto
     {
         public bool IsHardmode { get; set; }
+        public int MoonPhase { get; set; }
         public List<string> DefeatedBosses { get; set; } = new();
         public List<string> BrokenPlanteraBulbs { get; set; } = new();
         public List<string> BrokenDemonAltars { get; set; } = new();

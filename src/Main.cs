@@ -101,6 +101,9 @@ public partial class Main : Node3D
     public entities.spawning.SpawnManager SpawnManager { get; set; }
 
     private double _saveElapsed;
+    private bool _pendingJoinAfterTerrain;
+    private string _pendingJoinAddress = string.Empty;
+    private int _pendingJoinPort = net.MultiplayerManager.DefaultPort;
     private readonly DayCycle _cycle = new() { Name = "DayCycle" };
     public DayCycle DayCycleNode => _cycle;
     public SoundManager SoundManagerNode { get; private set; } = null!;
@@ -253,7 +256,13 @@ public partial class Main : Node3D
             if (pendingHost)
                 Network.HostServer(pendingPort);
             else
-                Network.JoinServer(pendingAddress, pendingPort);
+            {
+                // Join after the local world has generated its spawn collision so the
+                // client player settles before the authoritative host stream takes over.
+                _pendingJoinAfterTerrain = true;
+                _pendingJoinAddress = pendingAddress;
+                _pendingJoinPort = pendingPort;
+            }
         }
     }
 
@@ -1672,6 +1681,12 @@ public partial class Main : Node3D
     public override void _Process(double delta)
     {
         base._Process(delta);
+        if (_pendingJoinAfterTerrain && Player != null && Player.Enable)
+        {
+            _pendingJoinAfterTerrain = false;
+            Network.JoinServer(string.IsNullOrEmpty(_pendingJoinAddress) ? "127.0.0.1" : _pendingJoinAddress,
+                _pendingJoinPort);
+        }
         Persistence.PumpPendingVoxelEdits(Terrain, FluidSystem);
         WorldPaint.PumpEchoCoatingSync(this);
 

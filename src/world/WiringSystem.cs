@@ -1334,6 +1334,7 @@ public partial class WiringSystem : Node3D
         if (spec.SingleUse && dev.Disabled) return;
         if (_gameTicks < dev.CooldownUntilTick) return;
         dev.CooldownUntilTick = _gameTicks + spec.CooldownTicks;
+        dev.State = true;
         dev.FireCount++;
         float speed = spec.SpeedPxPerTick * (Constants.BlockSize / 16f * 60f);
         Vector3 origin = CellWorld(dev.VoxelPos);

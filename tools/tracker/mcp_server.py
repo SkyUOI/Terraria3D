@@ -1,7 +1,9 @@
 """Zero-dependency MCP (Model Context Protocol) stdio server for Terraria3D Tracker.
 
-Supports both direct local SQLite access (default) and remote HTTP API forwarding
-when TRACKER_API_URL (and optional TRACKER_TOKEN) environment variables are set.
+Forwards all agent operations to the shared global tracker HTTP API
+(default: https://terraria.limuy.top, overridable via TRACKER_API_URL / --api)
+using a scoped Bearer token from TRACKER_TOKEN, --token, or
+~/.config/terraria3d-tracker/token. Local SQLite mode is deprecated for agents.
 
 Launch:
     .venv/bin/python -m tools.tracker.mcp_server
@@ -11,13 +13,17 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from .cli import _http_call
+from .cli import (
+    DEFAULT_TRACKER_API_URL,
+    _http_call,
+    resolve_tracker_api_url,
+    resolve_tracker_token,
+)
 from .db import TrackerDB, TrackerError
 from .scanner import sync_repository_to_db
 from .server import default_db_path, default_repo_root
@@ -688,17 +694,27 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Terraria3D Tracker MCP stdio server")
     parser.add_argument("--repo-root", type=Path, default=None)
     parser.add_argument("--db", type=Path, default=None)
-    parser.add_argument("--api", default=os.environ.get("TRACKER_API_URL", ""))
-    parser.add_argument("--token", default=os.environ.get("TRACKER_TOKEN", ""))
+    parser.add_argument(
+        "--api",
+        default="",
+        help=f"Remote tracker API URL (default: TRACKER_API_URL or {DEFAULT_TRACKER_API_URL})",
+    )
+    parser.add_argument(
+        "--token",
+        default="",
+        help="Bearer API token (default: TRACKER_TOKEN or ~/.config/terraria3d-tracker/token)",
+    )
     args = parser.parse_args()
 
     root = (args.repo_root or default_repo_root()).resolve()
     db_file = (args.db or default_db_path(root)).resolve()
+    api_url = resolve_tracker_api_url(args.api)
+    token = resolve_tracker_token(args.token, root)
     handler = TrackerMCPHandler(
         repo_root=root,
         db_path=db_file,
-        api_url=args.api,
-        token=args.token,
+        api_url=api_url,
+        token=token,
     )
     run_stdio(handler)
 

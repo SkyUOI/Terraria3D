@@ -22,4 +22,5 @@ startup_timeout_sec = 45
 [mcp_servers.terraria3d-tracker]
 command = ".venv/bin/python"
 args = ["-m", "tools.tracker.mcp_server"]
+env = { TRACKER_API_URL = "https://terraria.limuy.top" }
 startup_timeout_sec = 30

@@ -1,4 +1,9 @@
-"""Command-line interface for multi-agent coordination, RBAC tokens, and progress queries."""
+"""Command-line interface for multi-agent coordination, RBAC tokens, and progress queries.
+
+All client commands target the shared global tracker server (default:
+https://terraria.limuy.top). Local SQLite access for agents is deprecated;
+only the `serve` subcommand opens the server's local SQLite database.
+"""
 
 from __future__ import annotations
 
@@ -11,9 +16,36 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from .db import TrackerDB, TrackerError
-from .scanner import sync_repository_to_db
+from .db import TrackerError
 from .server import default_db_path, default_repo_root, run_server
+
+DEFAULT_TRACKER_API_URL = "https://terraria.limuy.top"
+
+
+def resolve_tracker_api_url(explicit: str = "") -> str:
+    url = (explicit or os.environ.get("TRACKER_API_URL", "")).strip()
+    return (url or DEFAULT_TRACKER_API_URL).rstrip("/")
+
+
+def resolve_tracker_token(explicit: str = "", repo_root: Path | None = None) -> str:
+    if explicit and explicit.strip():
+        return explicit.strip()
+    env_tok = os.environ.get("TRACKER_TOKEN", "").strip()
+    if env_tok:
+        return env_tok
+    candidates = [Path.home() / ".config" / "terraria3d-tracker" / "token"]
+    if repo_root is not None:
+        candidates.append(repo_root / ".godot" / "tracker" / "token")
+    for path in candidates:
+        try:
+            if path.is_file():
+                for line in path.read_text(encoding="utf-8").splitlines():
+                    val = line.strip()
+                    if val and not val.startswith("#"):
+                        return val
+        except OSError:
+            continue
+    return ""
 
 
 def _http_call(
@@ -55,20 +87,32 @@ def _print_json(data: Any) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m tools.tracker.cli",
-        description="Terraria3D Progress Tracker CLI (SQLite direct mode or --api HTTP mode)",
+        description=(
+            "Terraria3D Progress Tracker CLI "
+            f"(defaults to global server {DEFAULT_TRACKER_API_URL})"
+        ),
     )
     parser.add_argument(
         "--api",
         default="",
-        help="Tracker HTTP API base URL (e.g. http://127.0.0.1:8765)",
+        help=(
+            "Tracker HTTP API base URL "
+            f"(or set TRACKER_API_URL; default: {DEFAULT_TRACKER_API_URL})"
+        ),
     )
     parser.add_argument(
         "--token",
-        default=os.environ.get("TRACKER_TOKEN", ""),
-        help="Bearer API token (or set TRACKER_TOKEN)",
+        default="",
+        help=(
+            "Bearer API token (or set TRACKER_TOKEN / "
+            "~/.config/terraria3d-tracker/token)"
+        ),
     )
     parser.add_argument(
-        "--db", type=Path, default=None, help="Override SQLite DB path for direct mode"
+        "--db",
+        type=Path,
+        default=None,
+        help="Override SQLite DB path (only used by `serve`)",
     )
     parser.add_argument(
         "--repo-root", type=Path, default=None, help="Override repo root path"
@@ -220,12 +264,11 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
+    args.api = resolve_tracker_api_url(args.api)
+    args.token = resolve_tracker_token(args.token, repo_root)
+
     try:
-        if args.api:
-            result = _run_via_api(args)
-        else:
-            db = TrackerDB(db_path)
-            result = _run_direct(args, repo_root, db)
+        result = _run_via_api(args)
         _print_json(result)
         return 0
     except TrackerError as exc:
@@ -417,121 +460,6 @@ def _run_via_api(args: argparse.Namespace) -> Any:
     if args.cmd == "import":
         snap = json.loads(args.input.read_text(encoding="utf-8"))
         return _http_call(base, "POST", "/api/import", snap, actor=actor, token=tok)
-    raise TrackerError(f"Unsupported command: {args.cmd}")
-
-
-def _run_direct(args: argparse.Namespace, repo_root: Path, db: TrackerDB) -> Any:
-    if args.cmd == "token-create":
-        return db.create_api_token(
-            owner_name=args.owner, role=args.role, actor=args.actor
-        )
-    if args.cmd == "token-list":
-        return {"tokens": db.list_api_tokens()}
-    if args.cmd == "token-revoke":
-        return db.revoke_api_token(args.token_id, actor=args.actor)
-    if args.cmd == "sync":
-        return {"sync": sync_repository_to_db(repo_root, db, actor=args.actor)}
-    if args.cmd == "overview":
-        return db.get_overview()
-    if args.cmd == "next":
-        return {
-            "task": db.get_next_claimable_task(
-                task_type=args.task_type,
-                subsystem_key=args.subsystem,
-                difficulty=args.difficulty,
-            )
-        }
-    if args.cmd == "update-task":
-        payload = _clean_payload(
-            {
-                "difficulty": args.difficulty,
-                "priority": args.priority,
-                "task_type": args.task_type,
-                "title": args.title,
-                "description": args.description,
-            }
-        )
-        return db.update_task(args.task_id, payload, actor=args.actor)
-    if args.cmd == "claim":
-        return db.claim_task(
-            args.task_id,
-            agent_name=args.agent,
-            branch=args.branch,
-            owned_files=args.files,
-            lease_minutes=args.lease_minutes,
-        )
-    if args.cmd == "heartbeat":
-        return db.heartbeat_task(
-            args.task_id, agent_name=args.agent, lease_minutes=args.lease_minutes
-        )
-    if args.cmd == "release":
-        return db.release_task(
-            args.task_id,
-            agent_name=args.agent,
-            new_status=args.status,
-            reason=args.reason,
-        )
-    if args.cmd == "complete":
-        return db.complete_task(
-            args.task_id,
-            agent_name=args.agent,
-            target_status=args.status,
-            evidence={
-                "commit": args.commit,
-                "tests": args.tests,
-                "screenshots": args.screenshots,
-                "deviations": args.deviations,
-            },
-        )
-    if args.cmd == "update-item":
-        payload = _clean_payload(
-            {
-                "in_game_status": args.in_game_status,
-                "code_status": args.code_status,
-                "model_status": args.model_status,
-                "human_review_status": args.human_review_status,
-                "human_playtest_status": args.human_playtest_status,
-                "deviations": args.deviations,
-                "review_notes": args.review_notes,
-                "playtest_notes": args.playtest_notes,
-                "create_revision_task": args.create_revision or None,
-            }
-        )
-        return db.update_item(args.item_id, payload, actor=args.actor)
-    if args.cmd == "update-npc":
-        payload = _clean_payload(
-            {
-                "in_game_status": args.in_game_status,
-                "ai_status": args.ai_status,
-                "visual_status": args.visual_status,
-                "human_review_status": args.human_review_status,
-                "human_playtest_status": args.human_playtest_status,
-                "deviations": args.deviations,
-                "review_notes": args.review_notes,
-                "playtest_notes": args.playtest_notes,
-                "create_revision_task": args.create_revision or None,
-            }
-        )
-        return db.update_npc(args.npc_id, payload, actor=args.actor)
-    if args.cmd == "update-event":
-        payload = _clean_payload(
-            {
-                "status": args.status,
-                "completion_pct": args.completion_pct,
-                "gaps": args.gaps,
-                "notes": args.notes,
-            }
-        )
-        return db.upsert_event(args.event_key, payload, actor=args.actor)
-    if args.cmd == "export":
-        snap = db.export_snapshot()
-        args.output.write_text(
-            json.dumps(snap, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
-        return {"exported_to": str(args.output), "items": len(snap.get("items", []))}
-    if args.cmd == "import":
-        snap = json.loads(args.input.read_text(encoding="utf-8"))
-        return db.import_snapshot(snap, actor=args.actor)
     raise TrackerError(f"Unsupported command: {args.cmd}")
 
 

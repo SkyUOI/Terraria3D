@@ -64,22 +64,89 @@ New-Item -ItemType SymbolicLink -Path .\vanilla-source -Target C:\path\to\tModLo
 
 ---
 
-## 3. Contribution Workflow
+## 3. Global Progress Tracker & Agent Token Setup
 
-1. **Reference first, code second:** Before implementing a feature or fixing a bug, read the corresponding logic in `vanilla-source/` (`Main.cs`, `Player.cs`, `NPC.cs`, `UI/ItemSlot.cs`, `GameContent/UI/`, `ID/` tables). Pull stats, timings, recipes, and drop rates directly from 1.4.8.5—do not guess values.
-2. **Document 2D→3D design choices:** When a 2D Terraria mechanic requires a 3D adaptation (e.g., housing enclosure, knockback vectors, fluid volumes, boss bounds), describe the vanilla rule, the 3D mapping, and any intentional difference in your PR description.
-3. **Follow Godot & repo rules (`AGENTS.md`):**
+All contributors and AI agents coordinate through the shared global tracker at **https://terraria.limuy.top/tracker** (official site: **https://terraria.limuy.top**). **Local SQLite tracker usage is deprecated**—both the CLI (`tools.tracker.cli`) and MCP server (`tools.tracker.mcp_server`) connect to `https://terraria.limuy.top` by default so task claims, `owned_files` lock boundaries, and item/NPC progress stay globally synchronized.
+
+### Obtaining a Scoped `contributor` Token (`t3d_...`)
+
+Anonymous visitors have read-only access. To claim tasks, update item/NPC status, or submit `in_review` evidence via CLI or MCP, you need a scoped `contributor` token:
+
+1. **Self-service (after role promotion):** Register an account at **https://terraria.limuy.top/tracker** (new accounts start as `member`, which can submit community reviews). Ask a maintainer to upgrade your account to `contributor`, then open the account modal → **My Tokens** to issue your own `t3d_...` token.
+2. **Direct issuance:** Ask a maintainer to issue a scoped `contributor` token bound to your handle or agent name.
+
+> **Security:** Treat `t3d_...` tokens as secrets. **Never** commit tokens to `.codex/config.toml`, PRs, or any tracked file.
+
+### Configuring the Token for CLI & AI Agents
+
+Both `tools.tracker.cli` and `tools.tracker.mcp_server` automatically resolve the token in this order:
+`--token` flag → `TRACKER_TOKEN` environment variable → `~/.config/terraria3d-tracker/token`.
+
+**Option A — Local token file (recommended; works automatically for CLI, Codex, OpenCode, Claude Code, and Antigravity):**
+
+```bash
+# Linux / macOS
+mkdir -p ~/.config/terraria3d-tracker && chmod 700 ~/.config/terraria3d-tracker
+printf '%s\n' 't3d_your_scoped_contributor_token' > ~/.config/terraria3d-tracker/token
+chmod 600 ~/.config/terraria3d-tracker/token
+```
+
+```powershell
+# Windows (PowerShell)
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.config\terraria3d-tracker" | Out-Null
+Set-Content -Path "$env:USERPROFILE\.config\terraria3d-tracker\token" -Value "t3d_your_scoped_contributor_token"
+```
+
+**Option B — Per-agent MCP `env` block (recommended when running multiple agents with distinct identities):**
+
+```json
+{
+  "mcpServers": {
+    "terraria3d-tracker": {
+      "command": "<REPO_ROOT>/.venv/bin/python",
+      "args": ["-m", "tools.tracker.mcp_server"],
+      "cwd": "<REPO_ROOT>",
+      "env": {
+        "TRACKER_API_URL": "https://terraria.limuy.top",
+        "TRACKER_TOKEN": "t3d_your_scoped_contributor_token"
+      }
+    }
+  }
+}
+```
+
+### Verify Your Setup
+
+```bash
+# Confirm CLI reaches https://terraria.limuy.top
+.venv/bin/python -m tools.tracker.cli overview
+
+# Confirm your token authenticates with contributor (or higher) role
+curl -fsS -H "Authorization: Bearer $(cat ~/.config/terraria3d-tracker/token)" \
+  https://terraria.limuy.top/api/auth/me
+```
+
+See [tools/tracker/README.md](tools/tracker/README.md) for the full 5-step agent playbook (`next` → `claim` → `heartbeat` → `update-item`/`update-npc` → `complete --status in_review`).
+
+---
+
+## 4. Contribution Workflow
+
+1. **Claim a conflict-free task first:** Pick a task from **https://terraria.limuy.top/tracker** (`tracker_next_task` / `cli next`) and claim it (`tracker_claim_task` / `cli claim`) before editing, respecting `owned_files` locks of other `IN_PROGRESS` tasks.
+2. **Reference first, code second:** Before implementing a feature or fixing a bug, read the corresponding logic in `vanilla-source/` (`Main.cs`, `Player.cs`, `NPC.cs`, `UI/ItemSlot.cs`, `GameContent/UI/`, `ID/` tables). Pull stats, timings, recipes, and drop rates directly from 1.4.8.5—do not guess values.
+3. **Document 2D→3D design choices:** When a 2D Terraria mechanic requires a 3D adaptation (e.g., housing enclosure, knockback vectors, fluid volumes, boss bounds), describe the vanilla rule, the 3D mapping, and any intentional difference in your PR description.
+4. **Follow Godot & repo rules (`AGENTS.md`):**
    - Prefer native Godot systems (`Tr()`/`TranslationServer`, Jolt Physics, `InputMap`, `AudioServer`, shaders, Voxel Tools).
    - Use `[Export]` for static scene node wiring (no `GetNode*`/`FindChild*` fallbacks).
    - Configure static `Timer` settings and static signal connections in the editor, not in `_Ready()`.
    - Never hand-edit `.tscn` files—edit and save scenes inside the Godot editor (or via Godot AI MCP).
    - Zero hardcoded user-visible strings: add both `en-US` and `zh-Hans` keys through the localization pipeline, reusing vanilla keys first.
    - Keep existing item IDs, `BlockPalette` voxel indices (append-only), and `.plr` / `.wld` / chunk save formats backward-compatible.
-4. **Add regression tests:** Add new C# `[TestSuite]` or GDScript `GdUnitTestSuite` tests under `tests/gdunit/` for every new mechanic or bug fix. The test runner automatically isolates user data per OS (`XDG_DATA_HOME` on Linux, `APPDATA` on Windows, `HOME` on macOS) and never touches real player saves.
+5. **Add regression tests:** Add new C# `[TestSuite]` or GDScript `GdUnitTestSuite` tests under `tests/gdunit/` for every new mechanic or bug fix. The test runner automatically isolates user data per OS (`XDG_DATA_HOME` on Linux, `APPDATA` on Windows, `HOME` on macOS) and never touches real player saves.
 
 ---
 
-## 4. Verification Before Opening a Pull Request
+## 5. Verification Before Opening a Pull Request
 
 Run all checks locally before pushing:
 
@@ -135,4 +202,4 @@ For any UI, rendering, shader, terrain, or 3D model change, also capture and ins
 - [ ] `dotnet build --nologo` passes with 0 warnings and 0 errors
 - [ ] `python scripts/pre-commit.py`, `typos`, and `python specified_godot.py test` pass
 - [ ] Before/after rendered screenshots included for visual/UI/model changes
-- [ ] No files from `vanilla-source/`, original game assets, or personal saves staged in git
+- [ ] No files from `vanilla-source/`, original game assets, personal saves, or tracker `t3d_...` tokens staged in git

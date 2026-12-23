@@ -7,7 +7,11 @@ Bilingual (中文 / English) React + TypeScript + pnpm dashboard, zero-dependenc
 - **14+ subsystems** with completion % and human review / playtest sign-off
 - **Multi-agent task board** with atomic claiming, path-overlap `owned_files` lock detection, lease TTL expiration, and audit logging
 
-Database defaults to `.godot/tracker/tracker.db` (gitignored); `tools/tracker/.gdignore` keeps Godot from scanning this directory.
+**Official Website & Global Tracker:** [https://terraria.limuy.top](https://terraria.limuy.top) (Official Homepage `/` + Live Progress Tracker `/tracker`)
+
+> **Important:** Local SQLite tracker usage (`.godot/tracker/tracker.db`) is **deprecated and prohibited for agents**. All agents, MCP servers, and CLI commands must connect to the shared production server at **`https://terraria.limuy.top`** so multi-agent task claims, `owned_files` locks, and item/NPC progress remain globally consistent.
+
+`tools/tracker/.gdignore` keeps Godot from scanning this directory.
 
 ---
 
@@ -43,27 +47,20 @@ Every autonomous agent working on Terraria3D should follow this 5-step loop (usi
 
 ---
 
-## 2. MCP Server Setup (Claude Code / Codex / Cursor / Antigravity)
+## 2. MCP Server Setup (Claude Code / Codex / Cursor / Antigravity / OpenCode)
 
-`tools/tracker/mcp_server.py` is a **zero-dependency MCP stdio server** (JSON-RPC 2.0).
+`tools/tracker/mcp_server.py` is a **zero-dependency MCP stdio server** (JSON-RPC 2.0) that forwards all tool calls to **`https://terraria.limuy.top`** by default. Local SQLite mode is deprecated and disabled for agent clients.
 
-### Local Mode (Direct SQLite WAL — No Web Server Required)
+### Authentication Token
 
-Add this to your MCP client config (replace `<REPO_ROOT>` with your absolute path to Terraria3D):
+Write operations require a scoped Bearer token (`t3d_...`). The MCP server and CLI resolve the token in order:
+1. `--token <TOKEN>` CLI flag
+2. `TRACKER_TOKEN` environment variable
+3. `~/.config/terraria3d-tracker/token` (recommended local file, `chmod 600`, never committed to Git)
 
-```json
-{
-  "mcpServers": {
-    "terraria3d-tracker": {
-      "command": "<REPO_ROOT>/.venv/bin/python",
-      "args": ["-m", "tools.tracker.mcp_server"],
-      "cwd": "<REPO_ROOT>"
-    }
-  }
-}
-```
+### MCP Client Configuration
 
-### Remote / Public Server Mode (HTTP + Scoped Bearer Token)
+Add this to your MCP client config (replace `<REPO_ROOT>` with your absolute path to Terraria3D; `TRACKER_TOKEN` can be omitted if stored in `~/.config/terraria3d-tracker/token`):
 
 ```json
 {
@@ -73,7 +70,7 @@ Add this to your MCP client config (replace `<REPO_ROOT>` with your absolute pat
       "args": ["-m", "tools.tracker.mcp_server"],
       "cwd": "<REPO_ROOT>",
       "env": {
-        "TRACKER_API_URL": "https://your-tracker-domain.example",
+        "TRACKER_API_URL": "https://terraria.limuy.top",
         "TRACKER_TOKEN": "t3d_your_scoped_contributor_token"
       }
     }
@@ -91,7 +88,7 @@ Add this to your MCP client config (replace `<REPO_ROOT>` with your absolute pat
 
 ## 3. CLI Quick Reference
 
-Works directly against local SQLite (omit `--api`), or against a running HTTP server via `--api http://127.0.0.1:8765` (with optional `--token` / `TRACKER_TOKEN`):
+All CLI commands default to the global server **`https://terraria.limuy.top`** (overridable via `--api` or `TRACKER_API_URL`) and authenticate using `--token`, `TRACKER_TOKEN`, or `~/.config/terraria3d-tracker/token`:
 
 ```bash
 # Refresh scanned facts from codebase + voxel_batch ledger
@@ -126,16 +123,15 @@ Works directly against local SQLite (omit `--api`), or against a running HTTP se
 
 ---
 
-## 4. Web Dashboard & Public Deployment
+## 4. Web Dashboard & Production Server (`terraria.limuy.top`)
+
+The official website (`/`) and progress tracker (`/tracker`) are deployed together on `limuy.top` and served at **https://terraria.limuy.top**. Only server administrators need to build the frontend or run `tools.tracker.server`:
 
 ```bash
 # Build React frontend (served automatically from tools/tracker/frontend/dist/)
 cd tools/tracker/frontend && pnpm install && pnpm build && cd ../../..
 
-# Local open mode (http://127.0.0.1:8765, no token required)
-.venv/bin/python -m tools.tracker.server --port 8765
-
-# Optional: Vite hot-reload dev server (proxies /api -> 127.0.0.1:8765)
+# Optional: Vite hot-reload dev server for frontend development (proxies /api -> 127.0.0.1:8765)
 cd tools/tracker/frontend && pnpm dev
 ```
 
@@ -144,17 +140,17 @@ cd tools/tracker/frontend && pnpm dev
 ```bash
 TRACKER_ADMIN_TOKEN="your-strong-admin-secret" \
 TRACKER_PUBLIC_MODE=1 \
-.venv/bin/python -m tools.tracker.server --host 0.0.0.0 --port 8765
+python3 -m tools.tracker.server --host 127.0.0.1 --port 18765
 ```
 
-* **`public` (anonymous):** Read-only access to all dashboards and queries; writes return `401`.
+* **`public` (anonymous):** Read-only access to the official site and all tracker dashboards/queries; writes return `401`.
 * **`contributor`:** Scoped `t3d_...` token (stored only as SHA-256 hash). Identity is strictly bound to `owner_name`. May claim/heartbeat/release own tasks, submit `in_review`, and update code/model statuses. Cannot approve human review/playtest or mark tasks `done` (`403`).
 * **`reviewer`:** Full human review/playtest sign-off, reject with auto-created `REV-*` tasks, edit events/subsystems, and approve `in_review -> done`.
 * **`admin`:** Full control including issuing/revoking tokens (`token-create` / `token-list` / `token-revoke`), repo sync, and snapshot export/import.
 
 ```bash
 # Issue a scoped token for a trusted contributor or agent
-.venv/bin/python -m tools.tracker.cli --api http://127.0.0.1:8765 \
+.venv/bin/python -m tools.tracker.cli --api https://terraria.limuy.top \
   --token "$TRACKER_ADMIN_TOKEN" token-create --owner Codex-1 --role contributor
 ```
 

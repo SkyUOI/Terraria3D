@@ -399,12 +399,18 @@ public partial class MultiplayerManager : Node
     private void DisconnectInternal(string status, bool clearStatus)
     {
         UnbindSignals();
-        if (_peer != null)
+        var closingPeer = _peer;
+        bool ownsGlobalPeer = closingPeer != null && Multiplayer?.MultiplayerPeer == closingPeer;
+        bool globalPeerAlreadyDetached = Multiplayer != null &&
+            (Multiplayer.MultiplayerPeer == null || Multiplayer.MultiplayerPeer is OfflineMultiplayerPeer);
+        if (closingPeer != null)
         {
-            _peer.Close();
+            closingPeer.Close();
             _peer = null;
         }
-        if (Multiplayer != null)
+        // During a world-mismatch scene reload an old MultiplayerManager may leave the tree
+        // after the new scene already installed its own ENet peer; never clobber that peer.
+        if (Multiplayer != null && (ownsGlobalPeer || globalPeerAlreadyDetached))
             Multiplayer.MultiplayerPeer = new OfflineMultiplayerPeer();
         ClearRemotes();
         ClearRemoteViewers();

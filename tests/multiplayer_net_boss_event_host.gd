@@ -120,7 +120,7 @@ func run_host():
 	#    removal packets via MultiplayerManager.
 	var hit_proj = world.SpawnManager.SpawnHostileProjectile(
 		player.global_position + Vector3(0.0, 0.7, 0.0), Vector3.ZERO,
-		Color(1.0, 0.42, 0.2), 5, 0.5, 5.0, player, "", 1, 0.03, 8.0, false)
+		Color(1.0, 0.42, 0.2), 5, 0.5, 5.0, player, "", 1, 0.03, 8.0, false, "", null)
 	if hit_proj == null or int(net.HostBossProjectileCount) < 1:
 		return fail("Host did not track hit-test projectile (count=%d)." % int(net.HostBossProjectileCount))
 	deadline = Time.get_ticks_msec() + 6000

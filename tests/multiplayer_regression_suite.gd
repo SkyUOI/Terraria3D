@@ -401,7 +401,7 @@ func run_host():
 	var boss_iid := int(boss.get_instance_id())
 	var persistent = world.SpawnManager.SpawnHostileProjectile(
 		player.global_position + Vector3(0.0, 8.0, 0.0), Vector3.ZERO,
-		Color(1.0, 0.45, 0.15), 12, 0.35, 120.0, player, "", 1, 0.03, 8.0, true)
+		Color(1.0, 0.45, 0.15), 12, 0.35, 120.0, player, "", 1, 0.03, 8.0, true, "", null)
 	if persistent == null:
 		return fail("Host failed to spawn boss hazard projectile.")
 	var torch_drop = world.SpawnManager.SpawnDroppedItem("Torch", 5, player.global_position + Vector3(6.0, 0.8, 6.0))

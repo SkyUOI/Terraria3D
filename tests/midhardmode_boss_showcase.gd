@@ -76,7 +76,7 @@ func set_camera(pos: Vector3, target: Vector3, fov: float = 56.0) -> void:
 func spawn_fx(origin: Vector3, velocity: Vector3, color: Color, damage: int, radius: float,
 		sprite: String, frames: int = 1, pixel: float = 0.03) -> Node:
 	return scene.SpawnManager.SpawnHostileProjectile(origin, velocity, color, damage, radius, 5.0,
-		player, sprite, frames, pixel, 8, true)
+		player, sprite, frames, pixel, 8, true, "", null)
 
 func run() -> void:
 	var world = load("res://src/main.tscn").instantiate()

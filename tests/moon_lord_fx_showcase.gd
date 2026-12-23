@@ -36,7 +36,7 @@ func stage_sprite(origin: Vector3, sprite_name: String, frames: int, pixel: floa
 		fps: float, radius: float, color: Color, damage: int) -> Node:
 	var proj = scene.SpawnManager.SpawnHostileProjectile(
 		origin, Vector3.ZERO, color, damage, radius, 99.0, player,
-		sprite_name, frames, pixel, fps, true)
+		sprite_name, frames, pixel, fps, true, "", null)
 	if proj != null:
 		proj.set_physics_process(false)
 		proj.global_position = origin

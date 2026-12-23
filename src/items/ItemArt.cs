@@ -498,6 +498,7 @@ public static class ItemArt
         ["BubbleGun"] = 2623,
         ["EelWhip"] = 5478,
         ["Kraken"] = 3291,
+        ["Flairon"] = 2611,
         ["FlaironFlail"] = 5526,
         ["EmpressButterfly"] = 4961,
         ["FairyQueenBossBag"] = 4782,

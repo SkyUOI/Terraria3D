@@ -14,7 +14,7 @@ internal static class VanillaHardmodeSpecialWeaponsItems
         mod.AddItem("VampireKnives", new ItemType(DisplayName: "Vampire Knives", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 29));
         mod.AddItem("ScourgeoftheCorruptor", new ItemType(DisplayName: "Scourge of the Corruptor", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 70));
         mod.AddItem("StaffoftheFrostHydra", new ItemType(DisplayName: "Staff of the Frost Hydra", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 100));
-        mod.AddItem("Flairon", new ItemType(DisplayName: "Flairon", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 66));
+        mod.AddItem("Flairon", new ItemType(DisplayName: "Flairoon", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 66));
         mod.AddItem("Anchor", new ItemType(DisplayName: "Anchor", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 70));
         mod.AddItem("SlapHand", new ItemType(DisplayName: "Slap Hand", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 55, CritBonus: 15));
         mod.AddItem("TheEyeOfCthulhu", new ItemType(DisplayName: "The Eye of Cthulhu", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 115));

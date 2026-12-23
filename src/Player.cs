@@ -516,7 +516,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 "SDMG" => 0.085f,
                 "Celeb2" => 0.10f,
                 "LastPrism" or "LunarFlareBook" => 0.17f,
-                "Terrarian" or "Kraken" or "FlaironFlail" => 0.42f,
+                "Terrarian" or "Kraken" or "Flairon" or "FlaironFlail" => 0.42f,
                 "BubbleGun" => 0.15f,
                 "RazorbladeTyphoon" => 0.66f,
                 "PiercingStarlight" => 0.12f,
@@ -625,7 +625,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 return;
             }
             // Thrown Melee yoyo/flail: flies out with authentic projectile sprite, hits and returns.
-            if (selected.ItemId is "Terrarian" or "Kraken" or "FlaironFlail")
+            if (selected.ItemId is "Terrarian" or "Kraken" or "Flairon" or "FlaironFlail")
             {
                 FireTerrarianYoyo(baseDamage, selected.ItemId);
                 SoundManager.PlaySwing();
@@ -3399,16 +3399,17 @@ public partial class Player : CharacterBody3D, IDamageable
             forward = forward.Normalized();
         else
             forward = -GlobalBasis.Z;
+        bool flairon = itemId is "Flairon" or "FlaironFlail";
         string sprite = itemId switch
         {
             "Kraken" => "Projectile_554",
+            "Flairon" => "Projectile_404",
             "FlaironFlail" => "Projectile_1058",
             _ => "Projectile_603",
         };
         float pixel = itemId switch
         {
             "Kraken" => 0.06f,
-            "FlaironFlail" => 0.045f,
             _ => 0.045f,
         };
         int damage = itemId == "Kraken"
@@ -3419,7 +3420,8 @@ public partial class Player : CharacterBody3D, IDamageable
             Name = itemId switch
             {
                 "Kraken" => "KrakenYoyo",
-                "FlaironFlail" => "FlaironProjectile",
+                "Flairon" => "FlaironProjectile",
+                "FlaironFlail" => "FlaironFlailProjectile",
                 _ => "TerrarianYoyo",
             },
             OwnerPlayer = this,
@@ -3428,15 +3430,15 @@ public partial class Player : CharacterBody3D, IDamageable
             SpriteName = sprite,
             SpriteFrames = 1,
             PixelWorldSize = pixel,
-            OutRange = itemId == "FlaironFlail" ? 7.0f : 8.0f,
-            OutSpeed = itemId == "FlaironFlail" ? 15.0f : 17.0f,
-            ReturnSpeed = itemId == "FlaironFlail" ? 20.0f : 24.0f,
+            OutRange = flairon ? 7.0f : 8.0f,
+            OutSpeed = flairon ? 15.0f : 17.0f,
+            ReturnSpeed = flairon ? 20.0f : 24.0f,
             LightColor = itemId == "Kraken" ? new Color(0.72f, 0.45f, 1.0f) : new Color(0.35f, 1.0f, 0.55f),
             SourceItemId = itemId,
-            IsFlail = itemId == "FlaironFlail",
-            HoverWhileHeld = itemId != "FlaironFlail",
-            LocalHitCooldownSeconds = itemId == "FlaironFlail" ? 10f / 60f : 0.25f,
-            SpawnBubblesOnHit = itemId == "FlaironFlail",
+            IsFlail = flairon,
+            HoverWhileHeld = !flairon,
+            LocalHitCooldownSeconds = flairon ? 10f / 60f : 0.25f,
+            SpawnBubblesOnHit = flairon,
         };
         ActiveYoyo = yoyo;
         _main.AddChild(yoyo);
@@ -3644,11 +3646,33 @@ public partial class Player : CharacterBody3D, IDamageable
     }
 
     /// <summary>Right-click alternate weapon actions (currently Tome of Infinite Wisdom's 704 tornado).</summary>
+    /// <summary>Vanilla HasItemSwap pair 2611 Flairon (Flairoon) &lt;-&gt; 5526 FlaironFlail.</summary>
+    public static string? ToggledFlaironForm(string? itemId) => itemId switch
+    {
+        "Flairon" => "FlaironFlail",
+        "FlaironFlail" => "Flairon",
+        _ => null,
+    };
+
+    public static bool TryToggleFlaironForm(ItemStack? stack)
+    {
+        if (stack == null || stack.IsEmpty) return false;
+        string? next = ToggledFlaironForm(stack.ItemId);
+        if (next == null) return false;
+        stack.ItemId = next;
+        return true;
+    }
+
     public bool UseAlternateItem()
     {
         if (Inventory.SelectedItem?.ItemId is "Shellphone" or "ShellphoneSpawn" or "ShellphoneOcean" or
             "ShellphoneHell" or "ShellphoneDummy")
             return TryCycleShellphoneSelected();
+        if (TryToggleFlaironForm(Inventory.SelectedItem))
+        {
+            SoundManager.Play("Menu_Tick", -4f, 0.04f);
+            return true;
+        }
         if (Inventory.SelectedItem?.ItemId != "BookStaff" || _main == null || _camera3D == null) return false;
         if (_useCooldown <= 0f)
             TryFireTomeTornado();

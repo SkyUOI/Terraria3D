@@ -8,7 +8,7 @@ namespace Terraria3D.items;
 /// Terrarian yoyo / thrown flail projectile:
 /// - Yoyos (vanilla Projectile 603/554) fly out toward the aim direction, hover at max range
 ///   while the use button is held (following the player's aim), then reel back to the owner.
-/// - Flails (Flairon Projectile 1058) extend to OutRange, immediately retract, use vanilla
+/// - Flails (Flairon Projectile 404 / FlaironFlail Projectile 1058) extend to OutRange, immediately retract, use vanilla
 ///   10-tick local NPC immunity and spawn homing Flairon bubbles (Projectile 405) on hit.
 /// A visible chain ribbon connects the projectile to the owner.
 /// </summary>

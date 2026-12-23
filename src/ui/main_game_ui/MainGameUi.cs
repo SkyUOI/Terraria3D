@@ -480,6 +480,12 @@ public partial class MainGameUi : Control
             int left = _openChest.AddItem(stack.ItemId!, stack.Amount, stack.PrefixId);
             main[index] = left == 0 ? ItemStack.Empty : new ItemStack(stack.ItemId!, left, stack.PrefixId);
         }
+        else if (right && _cursorItem.IsEmpty && Player.TryToggleFlaironForm(stack))
+        {
+            Sound("Menu_Tick");
+            FinishSlotInput(false);
+            return;
+        }
         else if (right && _cursorItem.IsEmpty && FishingCrateLoot.IsFishingCrate(stack.ItemId))
             Player.OpenLegacyCrate(index);
         else if (right && _cursorItem.IsEmpty && stack.Type?.Category == ItemCategory.Armor)
@@ -491,11 +497,11 @@ public partial class MainGameUi : Control
         FinishSlotInput();
     }
 
-    private void FinishSlotInput()
+    private void FinishSlotInput(bool playGrabSound = true)
     {
         if (_openChest != null && IsInstanceValid(_openChest))
             _openChest.NotifyNetworkChanged();
-        Sound("Grab");
+        if (playGrabSound) Sound("Grab");
         RefreshAllHud();
         GetViewport().SetInputAsHandled();
     }

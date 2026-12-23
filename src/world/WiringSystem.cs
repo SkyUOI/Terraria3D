@@ -452,6 +452,19 @@ public partial class WiringSystem : Node3D
         return true;
     }
 
+    /// <summary>Remove a placed mechanism (mining or cleanup) and its wire on that cell.</summary>
+    public string RemoveDeviceAt(Vector3I pos)
+    {
+        if (!_devices.TryGetValue(pos, out var dev)) return string.Empty;
+        _devices.Remove(pos);
+        _lampsQueued.Remove(pos);
+        if (dev.Visual != null && GodotObject.IsInstanceValid(dev.Visual))
+            dev.Visual.QueueFree();
+        dev.Visual = null;
+        RemoveWire(pos);
+        return dev.DeviceType;
+    }
+
     public bool RemoveWire(Vector3I pos)
     {
         bool removed = false;

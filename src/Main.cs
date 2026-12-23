@@ -196,6 +196,7 @@ public partial class Main : Node3D
         MouseInGame();
         AchievementManager.Load();
         Persistence.Load(WorldName, this);
+        EnsureTempleTraps();
         EnsureOceanCoral();
         AnglerQuestSystem.Load(this);
         TaxCollectorSystem.Load(this);
@@ -505,6 +506,79 @@ public partial class Main : Node3D
             AddStructureTorch(new Vector3I(isl.X - 2, isl.Top + 2, isl.Z - 2));
             AddStructureTorch(new Vector3I(isl.X + 2, isl.Top + 2, isl.Z - 2));
         }
+    }
+
+    /// <summary>
+    /// Natural Lihzahrd Temple trap mechanisms (WorldGen tile 135 style 6 plate + tile 137
+    /// styles 1..4 Super Dart / Flame / Spiky Ball / Spear traps) wired together in the
+    /// Golem chamber. Seeded once per world; mined devices are recorded so they never respawn.
+    /// </summary>
+    public static (Vector3I Pos, string Type)[] GetTempleTrapSites()
+    {
+        int cx = WorldFeatures.TempleCenterX;
+        int cz = WorldFeatures.TempleCenterZ;
+        int floor = WorldFeatures.TempleTopY - 30;
+        // Clear of the central Lihzahrd Altar dais and the structure chest at (+4, floor, +3),
+        // whose 2x2 footprint occupies x+4..+6 / z+3..+5.
+        return
+        [
+            (new Vector3I(cx, floor, cz + 2), "LihzahrdPressurePlate"),
+            (new Vector3I(cx - 4, floor, cz), "SuperDartTrap"),
+            (new Vector3I(cx + 4, floor, cz), "FlameTrap"),
+            (new Vector3I(cx - 4, floor, cz - 4), "SpikyBallTrap"),
+            (new Vector3I(cx + 4, floor, cz - 4), "SpearTrap"),
+        ];
+    }
+
+    public string[] GetTempleTrapPositionsForTest() =>
+        GetTempleTrapSites().Select(s => $"{s.Pos.X},{s.Pos.Y},{s.Pos.Z}").ToArray();
+
+    public string[] GetTempleTrapTypesForTest() =>
+        GetTempleTrapSites().Select(s => s.Type).ToArray();
+
+    public bool IsTempleTrapHarvestedForTest(Vector3I pos) =>
+        Persistence.IsWiringDeviceHarvested(pos);
+
+    public static bool IsTempleTrapSite(Vector3I pos)
+    {
+        foreach (var (sitePos, _) in GetTempleTrapSites())
+            if (sitePos == pos) return true;
+        return false;
+    }
+
+    public void EnsureTempleTraps()
+    {
+        if (Terrain == null || Wiring == null || Persistence.NaturalTempleWiringSeeded) return;
+        var sites = GetTempleTrapSites();
+        foreach (var (pos, type) in sites)
+        {
+            if (Persistence.IsWiringDeviceHarvested(pos)) continue;
+            if (string.IsNullOrEmpty(Wiring.GetDeviceTypeAt(pos)))
+                Wiring.PlaceDeviceColor(pos, type, WiringSystem.WireRed);
+        }
+        // Red wire bus one cell above the floor connects the Lihzahrd Pressure Plate to all
+        // four traps (same-cell wire is placed by PlaceDeviceColor; vertical step connects it).
+        var plate = sites[0].Pos;
+        var busY = plate.Y + 1;
+        Wiring.PlaceWireColor(new Vector3I(plate.X, busY, plate.Z), WiringSystem.WireRed);
+        for (int i = 1; i < sites.Length; i++)
+        {
+            if (Persistence.IsWiringDeviceHarvested(sites[i].Pos)) continue;
+            var target = sites[i].Pos;
+            int stepX = Math.Sign(target.X - plate.X);
+            for (int x = plate.X; ; x += stepX)
+            {
+                Wiring.PlaceWireColor(new Vector3I(x, busY, plate.Z), WiringSystem.WireRed);
+                if (x == target.X) break;
+            }
+            int stepZ = Math.Sign(target.Z - plate.Z);
+            for (int z = plate.Z; ; z += stepZ)
+            {
+                Wiring.PlaceWireColor(new Vector3I(target.X, busY, z), WiringSystem.WireRed);
+                if (z == target.Z) break;
+            }
+        }
+        Persistence.NaturalTempleWiringSeeded = true;
     }
 
     private void EnsureStructureDecorations()

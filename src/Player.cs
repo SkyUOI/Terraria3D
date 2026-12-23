@@ -1503,10 +1503,33 @@ public partial class Player : CharacterBody3D, IDamageable
         return closest;
     }
 
+    /// <summary>Nearest visible wiring mechanism intersected by the camera mining ray.</summary>
+    private WiringSystem.WiredDevice? TargetWiringDevice(Vector3 from, Vector3 end)
+    {
+        if (_main?.Wiring == null || _main.Terrain == null) return null;
+        WiringSystem.WiredDevice? closest = null;
+        float best = float.PositiveInfinity;
+        foreach (var dev in _main.Wiring.Devices)
+        {
+            if (dev.Disabled) continue;
+            Vector3 center = _main.Terrain.ToGlobal((Vector3)dev.VoxelPos + Vector3.One * 0.5f);
+            var bounds = new Aabb(center - Vector3.One * 0.3f, Vector3.One * 0.6f);
+            if (!bounds.IntersectsSegment(from, end)) continue;
+            float d = from.DistanceSquaredTo(center);
+            if (d >= best) continue;
+            best = d;
+            closest = dev;
+        }
+        return closest;
+    }
+
     private bool TryMineFurniture(float distance)
     {
         var from = _camera3D.GlobalPosition;
         var end = from - _camera3D.GlobalBasis.Z * distance;
+        if (TargetWiringDevice(from, end) is { } device &&
+            TryBreakWiringDeviceAt(device.VoxelPos, Inventory.SelectedItem?.ItemId))
+            return true;
         if (TargetOceanCoral(from, end) is { } oceanCoral && oceanCoral.Harvest(_main!))
             return true;
         PlacedHouseItem? closest = null;
@@ -1617,9 +1640,34 @@ public partial class Player : CharacterBody3D, IDamageable
     }
 
     /// <summary>Progressive Terraria-style tool strike with pickaxe power gating and 3D crack feedback.</summary>
+    /// <summary>
+    /// Vanilla WorldGen.KillTile_GetItemDrops tile 135 style 6 / tile 137 styles 1..4:
+    /// a pickaxe breaking a wiring mechanism returns the matching mechanism item. Natural
+    /// Jungle Temple traps are marked harvested so they never respawn.
+    /// </summary>
+    private bool TryBreakWiringDeviceAt(Vector3I voxelPos, string? toolId)
+    {
+        if (_main?.Wiring == null || _main.Terrain == null || _main.Network?.IsClient == true)
+            return false;
+        if (MiningSystem.GetPickaxePower(toolId) <= 0) return false;
+        string wiredType = _main.Wiring.GetDeviceTypeAt(voxelPos);
+        if (string.IsNullOrEmpty(wiredType)) return false;
+        string removed = _main.Wiring.RemoveDeviceAt(voxelPos);
+        if (string.IsNullOrEmpty(removed)) return false;
+        if (Main.IsTempleTrapSite(voxelPos))
+            _main.Persistence?.MarkWiringDeviceHarvested(voxelPos);
+        Inventory.AddItem(removed, 1);
+        SoundManager.PlayDig(removed, _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
+        // Host mirrors the authoritative topology snapshot to connected clients.
+        _main.Network?.NotifyHostWiringStateChanged();
+        return true;
+    }
+
     public bool HitVoxelWithTool(Vector3I voxelPos, string toolId)
     {
         if (_main?.Terrain == null || _main.MiningSystem == null) return false;
+        if (_main.Wiring != null && !string.IsNullOrEmpty(_main.Wiring.GetDeviceTypeAt(voxelPos)))
+            return TryBreakWiringDeviceAt(voxelPos, toolId);
         if (MiningSystem.GetPickaxePower(toolId) > 0 && _main.OceanCoralAt(voxelPos) is { } coral)
             return coral.Harvest(_main);
         if (PlacedHouseItem.DoorAt(_main, voxelPos) is { } door)

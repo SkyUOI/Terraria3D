@@ -22,6 +22,10 @@ public sealed class WorldPersistence
     public HashSet<string> BrokenPlanteraBulbs { get; } = new();
     public HashSet<string> BrokenDemonAltars { get; } = new();
     public HashSet<string> HarvestedCoralSites { get; } = new(StringComparer.Ordinal);
+    /// <summary>Natural Jungle Temple wiring mechanisms already mined by the player.</summary>
+    public HashSet<string> HarvestedWiringDevices { get; } = new(StringComparer.Ordinal);
+    /// <summary>True after the natural temple wiring layout has been seeded once for this world.</summary>
+    public bool NaturalTempleWiringSeeded { get; set; }
     public int AltarSmashCount { get; set; }
     public string HardmodeOreTier { get; set; } = string.Empty;
     public string AltarCobaltTier { get; set; } = string.Empty;
@@ -106,6 +110,10 @@ public sealed class WorldPersistence
     public bool IsCoralHarvested(Vector3I pos) =>
         HarvestedCoralSites.Contains(OceanCoralSites.Key(pos));
 
+    private static string WiringKey(Vector3I pos) => $"{pos.X}_{pos.Y}_{pos.Z}";
+    public void MarkWiringDeviceHarvested(Vector3I pos) => HarvestedWiringDevices.Add(WiringKey(pos));
+    public bool IsWiringDeviceHarvested(Vector3I pos) => HarvestedWiringDevices.Contains(WiringKey(pos));
+
     public void MarkPlanteraBulbBroken(string bulbId)
     {
         if (!string.IsNullOrEmpty(bulbId))
@@ -145,6 +153,8 @@ public sealed class WorldPersistence
         BrokenPlanteraBulbs.Clear();
         BrokenDemonAltars.Clear();
         HarvestedCoralSites.Clear();
+        HarvestedWiringDevices.Clear();
+        NaturalTempleWiringSeeded = false;
         AltarSmashCount = 0;
         HardmodeOreTier = string.Empty;
         AltarCobaltTier = string.Empty;
@@ -241,6 +251,12 @@ public sealed class WorldPersistence
                 foreach (var c in state.HarvestedCoralSites)
                     if (!string.IsNullOrEmpty(c)) HarvestedCoralSites.Add(c);
             }
+            if (state.HarvestedWiringDevices != null)
+            {
+                foreach (var d in state.HarvestedWiringDevices)
+                    if (!string.IsNullOrEmpty(d)) HarvestedWiringDevices.Add(d);
+            }
+            NaturalTempleWiringSeeded = state.NaturalTempleWiringSeeded;
             AltarSmashCount = Math.Max(0, state.AltarSmashCount);
             HardmodeOreTier = state.HardmodeOreTier ?? string.Empty;
             AltarCobaltTier = state.AltarCobaltTier ?? string.Empty;
@@ -546,6 +562,8 @@ public sealed class WorldPersistence
             BrokenPlanteraBulbs = [.. BrokenPlanteraBulbs],
             BrokenDemonAltars = [.. BrokenDemonAltars],
             HarvestedCoralSites = [.. HarvestedCoralSites],
+            HarvestedWiringDevices = [.. HarvestedWiringDevices],
+            NaturalTempleWiringSeeded = NaturalTempleWiringSeeded,
             AltarSmashCount = AltarSmashCount,
             HardmodeOreTier = HardmodeOreTier,
             AltarCobaltTier = AltarCobaltTier,
@@ -827,6 +845,8 @@ public sealed class WorldPersistence
         public List<string> BrokenPlanteraBulbs { get; set; } = new();
         public List<string> BrokenDemonAltars { get; set; } = new();
         public List<string> HarvestedCoralSites { get; set; } = new();
+        public List<string> HarvestedWiringDevices { get; set; } = new();
+        public bool NaturalTempleWiringSeeded { get; set; }
         public int AltarSmashCount { get; set; }
         public string HardmodeOreTier { get; set; } = string.Empty;
         public string AltarCobaltTier { get; set; } = string.Empty;

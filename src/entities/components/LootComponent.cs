@@ -12,7 +12,9 @@ public record LootEntry(
     int MinAmount = 1,
     int MaxAmount = 1,
     string? WorldEvil = null,
-    bool HardmodeOnly = false
+    bool HardmodeOnly = false,
+    bool NotHardmodeOnly = false,
+    bool NotExpertOnly = false
 );
 
 /// <summary>
@@ -38,6 +40,24 @@ public partial class LootComponent : Node
     }
 
     /// <summary>
+    /// Vanilla condition gates for one table entry. Expert+ includes Expert, Master and
+    /// Legendary (Main.expertMode = Difficulty &gt;= Expert); Journey counts as non-expert.
+    /// </summary>
+    public static bool IsEntryEligible(LootEntry entry, Main? main) =>
+        IsEntryEligible(entry, main?.IsHardmode == true, main?.WorldDifficulty ?? "Classic", BiomeDetector.WorldEvil);
+
+    public static bool IsEntryEligible(LootEntry entry, bool hardmode, string difficulty, string? worldEvil)
+    {
+        if (entry.HardmodeOnly && !hardmode) return false;
+        if (entry.NotHardmodeOnly && hardmode) return false;
+        if (entry.NotExpertOnly && difficulty is "Expert" or "Master" or "Legendary") return false;
+        if (!string.IsNullOrEmpty(entry.WorldEvil) &&
+            !string.Equals(entry.WorldEvil, worldEvil, StringComparison.OrdinalIgnoreCase))
+            return false;
+        return true;
+    }
+
+    /// <summary>
     /// Roll the drop table and return the IDs of items that dropped.
     /// Each entry is rolled independently.
     /// </summary>
@@ -47,10 +67,7 @@ public partial class LootComponent : Node
         Main? main = GetTree()?.CurrentScene as Main;
         foreach (var entry in LootTable)
         {
-            if (entry.HardmodeOnly && main?.IsHardmode != true) continue;
-            if (!string.IsNullOrEmpty(entry.WorldEvil) &&
-                !string.Equals(entry.WorldEvil, BiomeDetector.WorldEvil, StringComparison.OrdinalIgnoreCase))
-                continue;
+            if (!IsEntryEligible(entry, main)) continue;
             if (GD.Randf() < entry.DropChance)
             {
                 int amount = entry.MinAmount == entry.MaxAmount

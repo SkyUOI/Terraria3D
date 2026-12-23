@@ -766,6 +766,8 @@ public static class BossCatalog
                 if (GD.Randi() % 3 == 0) GiveOne("Picksaw");
                 Give("BeetleHusk", 18, 23);
                 Chance(7, "GolemMask");
+                // Vanilla Player.OpenBossBag case 3329: 1/6 Mobius Strip (6158).
+                Chance(6, "MobiusStrip");
                 break;
             case "CultistBossBag":
                 TryGettingDevArmor(player);

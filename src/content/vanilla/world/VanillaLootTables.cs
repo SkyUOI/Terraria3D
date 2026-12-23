@@ -26,6 +26,7 @@ internal static class VanillaLootTables
 
         mod.AddLootTable("Zombie",
             [new LootEntry("Shackle", 0.02f, 1, 1), new LootEntry("ZombieArm", 0.004f, 1, 1),
+             new LootEntry("SpiffoPlush", 1f / 1500f, 1, 1),
              new LootEntry("SilverCoin", 0.7f, 1, 2), new LootEntry("CopperCoin", 1.0f, 20, 60)]);
 
         // Classic Overworld biome / depth enemies (ItemDropDatabase drops, coins simplified).
@@ -337,7 +338,8 @@ internal static class VanillaLootTables
         mod.AddLootTable("ZombieRaincoat",
             [new LootEntry("RainHat", 0.025f, 1, 1), new LootEntry("RainCoat", 0.025f, 1, 1),
              new LootEntry("Glowstick", 1.0f, 1, 4), new LootEntry("Shackle", 0.02f, 1, 1),
-             new LootEntry("ZombieArm", 0.004f, 1, 1), new LootEntry("CopperCoin", 1.0f, 10, 35)]);
+             new LootEntry("ZombieArm", 0.004f, 1, 1), new LootEntry("SpiffoPlush", 1f / 1500f, 1, 1),
+             new LootEntry("CopperCoin", 1.0f, 10, 35)]);
 
         foreach (string critterId in new[] { "CorruptGoldfish", "CrimsonGoldfish" })
             mod.AddLootTable(critterId,
@@ -554,15 +556,18 @@ internal static class VanillaLootTables
         })
             mod.AddLootTable(zombieId,
                 [new LootEntry("Shackle", 0.02f, 1, 1), new LootEntry("ZombieArm", 0.004f, 1, 1),
+                 new LootEntry("SpiffoPlush", 1f / 1500f, 1, 1),
                  new LootEntry("CopperCoin", 1.0f, 10, 35)]);
         mod.AddLootTable("PincushionZombie",
             [new LootEntry("WoodenArrow", 1.0f, 1, 9), new LootEntry("Shackle", 0.02f, 1, 1),
-             new LootEntry("ZombieArm", 0.004f, 1, 1), new LootEntry("CopperCoin", 1.0f, 10, 35)]);
+             new LootEntry("ZombieArm", 0.004f, 1, 1), new LootEntry("SpiffoPlush", 1f / 1500f, 1, 1),
+             new LootEntry("CopperCoin", 1.0f, 10, 35)]);
         foreach (string snowZombieId in new[] { "ZombieEskimo", "ArmedZombieEskimo" })
             mod.AddLootTable(snowZombieId,
                 [new LootEntry("EskimoHood", 0.0333f, 1, 1), new LootEntry("EskimoCoat", 0.0333f, 1, 1),
                  new LootEntry("EskimoPants", 0.0333f, 1, 1), new LootEntry("Shackle", 0.02f, 1, 1),
-                 new LootEntry("ZombieArm", 0.004f, 1, 1), new LootEntry("CopperCoin", 1.0f, 10, 35)]);
+                 new LootEntry("ZombieArm", 0.004f, 1, 1), new LootEntry("SpiffoPlush", 1f / 1500f, 1, 1),
+                 new LootEntry("CopperCoin", 1.0f, 10, 35)]);
 
         foreach (string skeletonId in new[]
         {
@@ -588,14 +593,21 @@ internal static class VanillaLootTables
         foreach (string coinOnlyId in new[]
         {
             "SnowmanGangsta", "MisterStabby", "SnowBalla", "Tumbleweed", "Gnome",
-            "Dandelion", "Orca",
-            "TorchZombie", "ArmedTorchZombie", "MaggotZombie", "MossZombie",
-            "ArmedZombiePincussion", "ArmedZombieSlimed", "ArmedZombieSwamp",
-            "ArmedZombieTwiggy", "ArmedZombieCenx",
-            "DemonTaxCollector",
+            "Dandelion", "Orca", "MaggotZombie", "MossZombie", "DemonTaxCollector",
         })
             mod.AddLootTable(coinOnlyId,
                 [new LootEntry("CopperCoin", 1.0f, 20, 55)]);
+        // ItemDropDatabase npcNetIds15 includes TorchZombie (590), ArmedTorchZombie (591)
+        // and ArmedZombiePincussion..Cenx (432..436): shared SpiffoPlush 1/1500 drop.
+        foreach (string armedZombieId in new[]
+        {
+            "TorchZombie", "ArmedTorchZombie",
+            "ArmedZombiePincussion", "ArmedZombieSlimed", "ArmedZombieSwamp",
+            "ArmedZombieTwiggy", "ArmedZombieCenx",
+        })
+            mod.AddLootTable(armedZombieId,
+                [new LootEntry("SpiffoPlush", 1f / 1500f, 1, 1),
+                 new LootEntry("CopperCoin", 1.0f, 20, 55)]);
         // ItemDropDatabase.RegisterMiscDrops: RegisterToMultipleNPCs(Common(319, 8), 542..545).
         foreach (string sandSharkId in new[] { "SandShark", "SandsharkCorrupt", "SandsharkCrimson", "SandsharkHallow" })
             mod.AddLootTable(sandSharkId,
@@ -752,6 +764,7 @@ internal static class VanillaLootTables
              new LootEntry("PossessedHatchet", 0.125f, 1, 1), new LootEntry("SunStone", 0.125f, 1, 1),
              new LootEntry("EyeoftheGolem", 0.125f, 1, 1), new LootEntry("HeatRay", 0.125f, 1, 1),
              new LootEntry("StaffofEarth", 0.125f, 1, 1), new LootEntry("GolemFist", 0.125f, 1, 1),
+             new LootEntry("MobiusStrip", 1f / 6f, 1, 1, NotExpertOnly: true),
              new LootEntry("BeetleHusk", 1.0f, 4, 8), new LootEntry("GolemMask", 0.07f, 1, 1),
              new LootEntry("GolemTrophy", 0.1f, 1, 1)]);
         mod.AddLootTable("LunaticCultist",
@@ -802,6 +815,9 @@ internal static class VanillaLootTables
              new LootEntry("TitanGlove", 1f / 6f, 1, 1, HardmodeOnly: true),
              new LootEntry("StarCloak", 1f / 6f, 1, 1, HardmodeOnly: true),
              new LootEntry("CrossNecklace", 1f / 6f, 1, 1, HardmodeOnly: true),
+             // ItemDropDatabase RegisterMimic classic pool OneFromOptions(49, 50, 53, 54, 5011, 975):
+             // only Mace is registered; 1/6 preserves its per-kill vanilla probability.
+             new LootEntry("Mace", 1f / 6f, 1, 1, NotHardmodeOnly: true),
              new LootEntry("SilverCoin", 1.0f, 1, 3), new LootEntry("CopperCoin", 1.0f, 30, 70)]);
         mod.AddLootTable("TheGroom",
             [new LootEntry("TopHat", 1f, 1, 1), new LootEntry("CopperCoin", 1.0f, 10, 30)]);

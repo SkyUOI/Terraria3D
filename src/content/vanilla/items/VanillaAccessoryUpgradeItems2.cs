@@ -33,7 +33,7 @@ internal static class VanillaAccessoryUpgradeItems2
         mod.AddItem("WeatherRadio", new ItemType(DisplayName: "Weather Radio", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("Sextant", new ItemType(DisplayName: "Sextant", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("SharkToothNecklace", new ItemType(DisplayName: "Shark Tooth Necklace", Category: ItemCategory.Accessory, MaxStack: 1));
-        mod.AddItem("MobiusStrip", new ItemType(DisplayName: "Mobius Strip", Category: ItemCategory.Accessory, MaxStack: 1));
+        mod.AddItem("MobiusStrip", new ItemType(DisplayName: "Mobius Strip", Category: ItemCategory.Accessory, MaxStack: 1, WhipRangeBonus: 0.1f));
         mod.AddItem("SharpBarb", new ItemType(DisplayName: "Razortip", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("PoisonBarb", new ItemType(DisplayName: "Poison Barb", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("TimerCrit", new ItemType(DisplayName: "Enchanted Timer", Category: ItemCategory.Accessory, MaxStack: 1));
@@ -48,7 +48,7 @@ internal static class VanillaAccessoryUpgradeItems2
         mod.AddItem("HandOfCreation", new ItemType(DisplayName: "Hand Of Creation", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("FishFinder", new ItemType(DisplayName: "Fish Finder", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("StingerNecklace", new ItemType(DisplayName: "Stinger Necklace", Category: ItemCategory.Accessory, MaxStack: 1));
-        mod.AddItem("OuroborosRing", new ItemType(DisplayName: "Ouroboros Ring", Category: ItemCategory.Accessory, MaxStack: 1));
+        mod.AddItem("OuroborosRing", new ItemType(DisplayName: "Ouroboros Ring", Category: ItemCategory.Accessory, MaxStack: 1, WhipRangeBonus: 0.1f));
         mod.AddItem("SweetBarb", new ItemType(DisplayName: "Sweet Barb", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("CatalystBand", new ItemType(DisplayName: "Catalyst Band", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("MysticArtsSash", new ItemType(DisplayName: "Mystic Arts Sash", Category: ItemCategory.Accessory, MaxStack: 1, LifeRegenBonus: 2f));

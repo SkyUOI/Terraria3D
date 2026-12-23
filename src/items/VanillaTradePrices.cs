@@ -330,7 +330,7 @@ internal static class VanillaTradePrices
         ["BedazzledNectar"] = 1000000,
         ["BeeBreastplate"] = 30000,
         ["BeeCloak"] = 150000,
-        ["Beeenade"] = 2500,
+        ["Beenade"] = 2500,
         ["BeeGreaves"] = 25000,
         ["BeeGun"] = 100000,
         ["BeeHat"] = 25000,

@@ -713,7 +713,7 @@ public static class BossCatalog
             case "QueenBeeBossBag":
                 GiveOne(GD.Randi() % 3 == 0 ? "BeeGun" : (GD.Randi() % 2 == 0 ? "BeeKeeper" : "BeesKnees"));
                 GiveOne("HiveBackpack"); GiveOne("HiveWand");
-                Give("Beeenade", 10, 30);
+                Give("Beenade", 10, 30);
                 Give("BeeWax", 17, 30);
                 GiveOne(GD.Randi() % 3 == 0 ? "BeeHat" : (GD.Randi() % 2 == 0 ? "BeeShirt" : "BeePants"));
                 Chance(3, "HoneyComb"); Chance(9, "Nectar"); Chance(9, "HoneyedGoggles"); Chance(9, "QueenOfBees");

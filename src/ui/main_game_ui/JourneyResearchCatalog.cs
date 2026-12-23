@@ -298,7 +298,7 @@ public static class JourneyResearchCatalog
         ["CorruptSeeds"] = 25,
         ["PlatinumCrown"] = 1,
         ["Hive"] = 100,
-        ["Beeenade"] = 99,
+        ["Beenade"] = 99,
         ["BottledHoney"] = 30,
         ["Vertebrae"] = 25,
         ["ViciousPowder"] = 99,

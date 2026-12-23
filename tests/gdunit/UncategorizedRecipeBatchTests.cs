@@ -10,7 +10,7 @@ namespace Terraria3D.Tests;
 
 /// <summary>
 /// ITEM-STUB-UNCATEGORIZED-RECIPES audit: 610 uncategorized stubs, 13 icon mappings,
-/// and 214 recipe-backed items verified against VanillaRecipes.
+/// and 215 recipe-backed items verified against VanillaRecipes.
 /// </summary>
 [TestSuite]
 public partial class UncategorizedRecipeBatchTests
@@ -685,6 +685,6 @@ public partial class UncategorizedRecipeBatchTests
                         $"{recipe.ResultItemId} unknown station {recipe.RequiredStation}").IsTrue();
             }
         }
-        AssertInt(recipeCount).IsEqual(214);
+        AssertInt(recipeCount).IsEqual(215);
     }
 }

@@ -3270,7 +3270,7 @@ new("GrayBrick", 1, [("StoneBlock", 2)], "Furnace"),
 
         // IronAnvil (incl. Tinkerer's Workshop mapped to IronAnvil)
         new("BandofStarpower", 1, [("PanicNecklace", 1), ("ManaCrystal", 1)], "IronAnvil", true),
-        new("Beeenade", 1, [("Grenade", 1), ("BeeWax", 1)], "IronAnvil"), // legacy typo ID (Beenade)
+        new("Beenade", 1, [("Grenade", 1), ("BeeWax", 1)], "IronAnvil"),
         new("BerserkerGlove", 1, [("PowerGlove", 1), ("FleshKnuckles", 1)], "IronAnvil"),
         new("CactusChandelier", 1, [("Cactus", 4), ("Torch", 4), ("Chain", 1)], "IronAnvil"),
         new("CopperAxe", 1, [("CopperBar", 6), ("Wood", 3)], "IronAnvil"),

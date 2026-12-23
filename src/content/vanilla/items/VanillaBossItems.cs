@@ -91,7 +91,7 @@ internal static class VanillaBossItems
             ("OrichalcumPickaxe", 17), ("AdamantitePickaxe", 20), ("TitaniumPickaxe", 27),
         })
             mod.AddItem(pickId, new ItemType(pickId, ItemCategory.Tool, 1, Damage: pickDamage));
-        mod.AddItem("Beeenade", new ItemType("Beenade", ItemCategory.Consumable, 999, IsConsumable: true));
+        mod.AddItem("Beenade", new ItemType("Beenade", ItemCategory.Weapon, 999, Damage: 12));
         foreach (var (weaponId, damage) in new[]
         {
             ("BeeGun", 21), ("BeeKeeper", 26), ("BeesKnees", 23), ("BoneRattle", 11),

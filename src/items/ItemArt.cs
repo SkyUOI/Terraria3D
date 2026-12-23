@@ -303,7 +303,7 @@ public static class ItemArt
         ["CorruptSeeds"] = 59,
         ["PlatinumCrown"] = 715,
         ["Hive"] = 1124,
-        ["Beeenade"] = 1130,
+        ["Beenade"] = 1130,
         ["BottledHoney"] = 1134,
         ["Vertebrae"] = 1330,
         ["ViciousPowder"] = 2886,

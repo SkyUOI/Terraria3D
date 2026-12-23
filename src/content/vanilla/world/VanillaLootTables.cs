@@ -791,7 +791,7 @@ internal static class VanillaLootTables
              new LootEntry("HoneyComb", 0.33f, 1, 1), new LootEntry("Nectar", 0.067f, 1, 1),
              new LootEntry("HoneyedGoggles", 0.05f, 1, 1), new LootEntry("QueenOfBees", 0.067f, 1, 1),
              new LootEntry("HiveWand", 0.33f, 1, 1), new LootEntry("BeeWax", 1.0f, 17, 30),
-             new LootEntry("BeeMask", 0.07f, 1, 1), new LootEntry("Beeenade", 0.25f, 10, 30),
+             new LootEntry("BeeMask", 0.07f, 1, 1), new LootEntry("Beenade", 0.25f, 10, 30),
              new LootEntry("QueenBeeTrophy", 0.1f, 1, 1)]);
         mod.AddLootTable("Retinazer",
             [new LootEntry("HallowedBar", 1.0f, 15, 30), new LootEntry("SoulofSight", 1.0f, 25, 40),

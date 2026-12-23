@@ -528,7 +528,7 @@ const RECIPES := [
 	{"result": "YellowBanner", "amount": 1, "ingredients": [["Silk", 3]]},
 	{"result": "YellowGradientDye", "amount": 1, "ingredients": [["OrangeDye", 1], ["YellowDye", 1], ["LimeDye", 1]]},
 	{"result": "BandofStarpower", "amount": 1, "ingredients": [["PanicNecklace", 1], ["ManaCrystal", 1]]},
-	{"result": "Beeenade", "amount": 1, "ingredients": [["Grenade", 1], ["BeeWax", 1]]},
+	{"result": "Beenade", "amount": 1, "ingredients": [["Grenade", 1], ["BeeWax", 1]]},
 	{"result": "BerserkerGlove", "amount": 1, "ingredients": [["PowerGlove", 1], ["FleshKnuckles", 1]]},
 	{"result": "CactusChandelier", "amount": 1, "ingredients": [["Cactus", 4], ["Torch", 4], ["Chain", 1]]},
 	{"result": "CopperAxe", "amount": 1, "ingredients": [["CopperBar", 6], ["Wood", 3]]},

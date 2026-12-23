@@ -217,7 +217,7 @@ public partial class TradePricesTests
             ["ScalyTruffle"] = 250000,
             ["TruffleWorm"] = 500000,
             ["Minecart"] = 1000,
-            ["Beeenade"] = 2500,
+            ["Beenade"] = 2500,
             ["LeatherWhip"] = 50000,
             ["CrimsonHeart"] = 75000,
             ["GreenSolution"] = 1500,

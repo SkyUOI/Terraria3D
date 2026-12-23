@@ -18,10 +18,13 @@ public partial class MinimapWidget : Control
     private const int AtlasSize = 320;
     private readonly MapSurvey _survey = new();
     private readonly TextureButton[] _modes = new TextureButton[4];
+    private readonly Dictionary<string, TextureButton> _frameButtons = new();
     private readonly Dictionary<Vector2I, Color> _land = [];
     private Control _corner = null!;
+    private ColorRect _mapBackdrop = null!;
     private Control _modeBar = null!;
     private TextureRect _terrain = null!;
+    private int _modeHovered = -1;
     private Control _full = null!;
     private Label _coordinates = null!;
     private TextureRect _overhead = null!;
@@ -71,12 +74,25 @@ public partial class MinimapWidget : Control
 
         _corner = Layer(this, "CornerMap");
         _corner.Size = new Vector2(256, 264);
-        _terrain = Picture(_corner, "MinimapPixels", _sliceTexture, 8, 12);
+        // MinimapFrame.DrawBackground: black 244x244 at MinimapPosition - 6, where
+        // DrawTo receives miniMapX/Y + 4 and FramePosition = MinimapPosition + (-8,-15).
+        _mapBackdrop = new ColorRect
+        {
+            Name = "MinimapBackdrop",
+            Color = Colors.Black,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Position = new Vector2(2f, 9f),
+            Size = new Vector2(244f, 244f),
+        };
+        _corner.AddChild(_mapBackdrop);
+        // Terrain stays at vanilla miniMapX/Y = (screenWidth - 292, 90): local (+4,+11).
+        _terrain = Picture(_corner, "MinimapPixels", _sliceTexture, 4, 11);
         _terrain.ClipContents = true;
         Picture(_corner, "DefaultFrame", LocalAssets.Image(Skin + "Frame"));
-        MapButton("Reset", 158, 252, () => SetZoom(1));
-        MapButton("ZoomOut", 184, 252, () => SetZoom(_zoom - 1));
-        MapButton("ZoomIn", 210, 252, () => SetZoom(_zoom + 1));
+        // Default MinimapFrameTemplate positions relative FramePosition top-left.
+        MapButton("Reset", new Vector2(150f, 240f), () => SetZoom(1));
+        MapButton("ZoomOut", new Vector2(176f, 240f), () => SetZoom(_zoom - 1));
+        MapButton("ZoomIn", new Vector2(202f, 240f), () => SetZoom(_zoom + 1));
 
         _modeBar = Layer(this, "MapModes");
         for (int i = 0; i < _modes.Length; i++)
@@ -85,6 +101,19 @@ public partial class MinimapWidget : Control
             _modes[i] = ImageAction(_modeBar, $"MapMode_{i}", LocalAssets.Image($"Map_{i}"), i * 32, 0,
                 () => { if (index == 0) ToggleFullscreenMap(); else SetStyle(index - 1); },
                 LocalAssets.Image($"Map_{i + 4}"));
+            _modes[i].MouseEntered += () =>
+            {
+                _modeHovered = index;
+                UpdateModeStyles();
+            };
+            _modes[i].MouseExited += () =>
+            {
+                if (_modeHovered == index)
+                {
+                    _modeHovered = -1;
+                    UpdateModeStyles();
+                }
+            };
         }
         _overlay = Picture(this, "OverlayMap", _mapTexture);
         _overlay.Modulate = new Color(1, 1, 1, 0.47f);
@@ -109,20 +138,45 @@ public partial class MinimapWidget : Control
 
     public void LayoutMap(bool inventory)
     {
-        _corner.Position = new Vector2(Size.X - 300, 78);
-        _modeBar.Position = new Vector2(Size.X - 440, 40);
+        // Default MinimapFrame frameOffset (-8,-15) with DrawTo(miniMapX+4, miniMapY+4)
+        // and fixed MapScale=1 anchors miniMapX=W-292, miniMapY=90 => frame (W-296,79).
+        _corner.Position = new Vector2(Size.X - 296f, 79f);
+        _modeBar.Position = new Vector2(Size.X - 440f, 40f);
         _modeBar.Visible = inventory && !FullscreenOpen;
+        if (!_modeBar.Visible)
+        {
+            _modeHovered = -1;
+            UpdateModeStyles();
+        }
         _overhead.Size = Vector2.One * Math.Max(Size.X, Size.Y);
         _overhead.Position = ((Size - _overhead.Size) / 2).Round();
         _overlay.Size = Vector2.One * Size.Y;
         _overlay.Position = ((Size - _overlay.Size) / 2).Round();
     }
 
-    private void MapButton(string kind, int x, int y, Action action)
+    private void MapButton(string kind, Vector2 topLeft, Action action)
     {
-        var button = ImageAction(_corner, kind, LocalAssets.Image(Skin + "Button_" + kind), x - 9, y - 9, action);
-        button.MouseEntered += () => button.Modulate = new Color(1.35f, 1.35f, 1.35f);
-        button.MouseExited += () => button.Modulate = Colors.White;
+        // Normal buttons are baked into MinimapFrame.png; the standalone 18x18 texture
+        // is MinimapFrame.Button hoverTexture and is drawn only while hovered.
+        var hover = LocalAssets.Image(Skin + "Button_" + kind);
+        var button = ImageAction(_corner, kind, null, topLeft.X, topLeft.Y, action, hover);
+        button.Size = new Vector2(18f, 18f);
+        button.TextureNormal = null;
+        button.Modulate = Colors.White;
+        _frameButtons[kind] = button;
+    }
+
+    private void UpdateModeStyles()
+    {
+        // Main.DrawInventory map mode icons: 120 alpha idle, 200 for active style,
+        // hover frame Map_i+4 at 255. MapMode_0 is the fullscreen map toggle.
+        for (int i = 0; i < _modes.Length; i++)
+        {
+            if (_modes[i] == null) continue;
+            bool selected = i > 0 && _style == i - 1;
+            float alpha = _modeHovered == i ? 1f : selected ? 200f / 255f : 120f / 255f;
+            _modes[i].Modulate = new Color(1f, 1f, 1f, alpha);
+        }
     }
 
     private void SetZoom(int zoom)
@@ -136,8 +190,7 @@ public partial class MinimapWidget : Control
         _style = style;
         _corner.Visible = style == 1;
         _overlay.Visible = style == 2;
-        for (int i = 0; i < _modes.Length; i++)
-            _modes[i].Modulate = new Color(1, 1, 1, i == style + 1 ? 0.86f : 0.54f);
+        UpdateModeStyles();
         _dirty = true;
         if (IsNodeReady()) ModeChanged?.Invoke();
     }
@@ -383,6 +436,33 @@ public partial class MinimapWidget : Control
             ? atlas.Atlas?.ResourcePath ?? string.Empty
             : texture?.ResourcePath ?? string.Empty;
     }
+
+    public Vector2 CornerFrameLocalPosition => _corner.Position;
+    public Vector2 TerrainLocalPosition => _terrain.Position;
+    public Vector2 MapBackdropLocalPosition => _mapBackdrop.Position;
+    public Vector2 MapBackdropSize => _mapBackdrop.Size;
+    public Rect2 CornerFrameGlobalRectForTest => _corner.GetGlobalRect();
+    public Vector2 ModeBarLocalPosition => _modeBar.Position;
+    public bool ModeBarVisibleForTest => _modeBar.Visible;
+
+    public Rect2 FrameButtonLocalRectForTest(string kind) =>
+        _frameButtons.TryGetValue(kind, out var button)
+            ? new Rect2(button.Position, button.Size)
+            : new Rect2();
+
+    public bool FrameButtonHasNormalTextureForTest(string kind) =>
+        _frameButtons.TryGetValue(kind, out var button) && button.TextureNormal != null;
+
+    public bool FrameButtonHoverTextureLoadedForTest(string kind) =>
+        _frameButtons.TryGetValue(kind, out var button) && button.TextureHover != null;
+
+    public Rect2 ModeButtonLocalRectForTest(int index) =>
+        index >= 0 && index < _modes.Length && _modes[index] != null
+            ? new Rect2(_modeBar.Position + _modes[index].Position, _modes[index].Size)
+            : new Rect2();
+
+    public float ModeButtonAlphaForTest(int index) =>
+        index >= 0 && index < _modes.Length && _modes[index] != null ? _modes[index].Modulate.A : -1f;
 
     private Texture2D? PylonIcon(int style)
     {

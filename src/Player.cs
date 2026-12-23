@@ -324,6 +324,9 @@ public partial class Player : CharacterBody3D, IDamageable
     /// <summary>Vanilla Player.DropTombstone test hooks: -1 uses randomized rolls.</summary>
     public int DeathTombstoneRoll6ForTest { get; set; } = -1;
     public int DeathTombstoneRichRollForTest { get; set; } = -1;
+    /// <summary>Vanilla WorldGen.ShakeTree Jungle wand test hooks: -1 uses Next(200).</summary>
+    public int TreeShakeFirstRollForTest { get; set; } = -1;
+    public int TreeShakeSecondRollForTest { get; set; } = -1;
 
     private void OnPlayerDeath()
     {
@@ -2055,6 +2058,7 @@ public partial class Player : CharacterBody3D, IDamageable
         visited.Add(startPos);
 
         int woodDropped = 0;
+        int leavesRemoved = 0;
         const int maxTreeBlocks = 512;
 
         bool IsTreePart(int id) =>
@@ -2068,6 +2072,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
             RemoveTerrainCell(tool, pos);
             if (id == trunkModel) woodDropped++;
+            else if (id == leavesModel) leavesRemoved++;
 
             // Propagate upward and sideways (never below the cut point, matching Terraria)
             Vector3I[] neighbors =
@@ -2091,8 +2096,32 @@ public partial class Player : CharacterBody3D, IDamageable
         }
 
         if (woodDropped > 0)
+        {
             Inventory.AddItem(woodDropId, woodDropped);
+            if (startBlock == TreeShakeRules.JungleTrunkBlockId && leavesRemoved > 0)
+                RollJungleTreeShake();
+        }
         return woodDropped > 0;
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.ShakeTree Jungle tree branch: first Next(200)==0 drops
+    /// LivingMahoganyWand 3360; otherwise a second Next(200)==0 drops
+    /// LivingMahoganyLeafWand 3361.
+    /// </summary>
+    private void RollJungleTreeShake()
+    {
+        int first = TreeShakeFirstRollForTest >= 0
+            ? TreeShakeFirstRollForTest
+            : GD.RandRange(0, TreeShakeRules.WandDropDenominator - 1);
+        int second = -1;
+        if (first != 0)
+            second = TreeShakeSecondRollForTest >= 0
+                ? TreeShakeSecondRollForTest
+                : GD.RandRange(0, TreeShakeRules.WandDropDenominator - 1);
+        string? drop = TreeShakeRules.PickJungleTreeShakeDrop(first, second);
+        if (drop != null)
+            Inventory.AddItem(drop, 1);
     }
 
     private void UseBucket(ItemStack selected)

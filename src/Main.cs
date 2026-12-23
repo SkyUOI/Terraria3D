@@ -447,6 +447,23 @@ public partial class Main : Node3D
 
     public string SurfaceChestPrimaryForTest(int seed, int chest) => SurfaceChestPrimaryForSeed(seed, chest);
 
+    // WorldGen.AddBuriedChest secondary gates:
+    // - chestStyle 32 (Glowing Mushroom): flag7 && genRand.Next(3) == 0 spawns 4779/4780/4781.
+    // - Underworld Shadow Chests (flag8): genRand.Next(5) == 0 spawns 5010 Treasure Magnet.
+    // - Dungeon chests (flag9 && !flag10): genRand.Next(4) == 0 spawns 6156 Silver Bracer.
+    internal static bool MushroomChestVanityForSeed(int seed, int chest) =>
+        chest == 0 && WorldPlan.HashSeed(seed, 0x32A1u) % 3u == 0u;
+
+    internal static bool ShadowChestTreasureMagnetForSeed(int seed, int chest) =>
+        chest == 0 && WorldPlan.HashSeed(seed, 0x4A01u) % 5u == 0u;
+
+    internal static bool DungeonChestSilverBracerForSeed(int seed, int wing) =>
+        wing is >= 0 and <= 2 && WorldPlan.HashSeed(seed, 0x6156u + (uint)wing * 131u) % 4u == 0u;
+
+    public bool MushroomChestVanityForTest(int seed, int chest) => MushroomChestVanityForSeed(seed, chest);
+    public bool ShadowChestTreasureMagnetForTest(int seed, int chest) => ShadowChestTreasureMagnetForSeed(seed, chest);
+    public bool DungeonChestSilverBracerForTest(int seed, int wing) => DungeonChestSilverBracerForSeed(seed, wing);
+
     private void EnsureFloatingIslandChest()
     {
         if (Terrain == null) return;
@@ -498,24 +515,36 @@ public partial class Main : Node3D
         int dcx = WorldFeatures.DungeonCenterX, dcz = WorldFeatures.DungeonCenterZ;
         if (!existingChests.Contains("Dungeon"))
         {
-            AddStructureChest("Dungeon", new Vector3I(dcx + 3, dTop - 17, dcz + 2),
+            var dungeonLoot = new List<(string ItemId, int Amount)>
+            {
                 (DungeonChestPrimaryForSeed(WorldPlan.Seed, 0), 1), ("WaterBolt", 1),
-                ("ShadowKey", 1), ("Bone", 25), ("HealingPotion", 4), ("GoldCoin", 6));
+                ("ShadowKey", 1), ("Bone", 25), ("HealingPotion", 4), ("GoldCoin", 6),
+            };
+            if (DungeonChestSilverBracerForSeed(WorldPlan.Seed, 0)) dungeonLoot.Add(("SilverBracer", 1));
+            AddStructureChest("Dungeon", new Vector3I(dcx + 3, dTop - 17, dcz + 2), dungeonLoot.ToArray());
             AddStructureTorch(new Vector3I(dcx - 4, dTop - 16, dcz - 3));
             AddStructureTorch(new Vector3I(dcx + 4, dTop - 16, dcz + 3));
         }
         if (!existingChests.Contains("DungeonPink"))
         {
-            AddStructureChest("DungeonPink", new Vector3I(dcx - 8, dTop - 37, dcz + 6),
+            var dungeonLoot = new List<(string ItemId, int Amount)>
+            {
                 (DungeonChestPrimaryForSeed(WorldPlan.Seed, 1), 1),
-                ("Bone", 20), ("HealingPotion", 3), ("GoldCoin", 5));
+                ("Bone", 20), ("HealingPotion", 3), ("GoldCoin", 5),
+            };
+            if (DungeonChestSilverBracerForSeed(WorldPlan.Seed, 1)) dungeonLoot.Add(("SilverBracer", 1));
+            AddStructureChest("DungeonPink", new Vector3I(dcx - 8, dTop - 37, dcz + 6), dungeonLoot.ToArray());
             AddStructureTorch(new Vector3I(dcx - 11, dTop - 35, dcz + 4));
         }
         if (!existingChests.Contains("DungeonGreen"))
         {
-            AddStructureChest("DungeonGreen", new Vector3I(dcx + 8, dTop - 59, dcz - 6),
+            var dungeonLoot = new List<(string ItemId, int Amount)>
+            {
                 (DungeonChestPrimaryForSeed(WorldPlan.Seed, 2), 1),
-                ("Bone", 20), ("RecallPotion", 3), ("GoldCoin", 6));
+                ("Bone", 20), ("RecallPotion", 3), ("GoldCoin", 6),
+            };
+            if (DungeonChestSilverBracerForSeed(WorldPlan.Seed, 2)) dungeonLoot.Add(("SilverBracer", 1));
+            AddStructureChest("DungeonGreen", new Vector3I(dcx + 8, dTop - 59, dcz - 6), dungeonLoot.ToArray());
             AddStructureTorch(new Vector3I(dcx + 11, dTop - 57, dcz - 4));
         }
 
@@ -609,9 +638,18 @@ public partial class Main : Node3D
         int mucy = WorldFeatures.MushroomCenterY;
         if (!existingChests.Contains("MushroomCave"))
         {
-            AddStructureChest("MushroomCave", new Vector3I(mux, mucy - 4, muz),
+            var mushroomLoot = new List<(string ItemId, int Amount)>
+            {
                 (PickVanillaLoot(0xA001u, "CloudInABottle", "BandOfRegeneration", "ShoeSpikes"), 1),
-                ("GlowingMushroom", 25), ("HealingPotion", 3), ("GoldCoin", 6));
+                ("GlowingMushroom", 25), ("HealingPotion", 3), ("GoldCoin", 6),
+            };
+            if (MushroomChestVanityForSeed(WorldPlan.Seed, 0))
+            {
+                mushroomLoot.Add(("MushroomHat", 1));
+                mushroomLoot.Add(("MushroomVest", 1));
+                mushroomLoot.Add(("MushroomPants", 1));
+            }
+            AddStructureChest("MushroomCave", new Vector3I(mux, mucy - 4, muz), mushroomLoot.ToArray());
             AddStructureTorch(new Vector3I(mux - 3, mucy - 3, muz - 2));
             AddStructureTorch(new Vector3I(mux + 3, mucy - 3, muz + 2));
         }
@@ -680,9 +718,14 @@ public partial class Main : Node3D
         int hfFloor = WorldFeatures.HellFortFloorY;
         if (!existingChests.Contains("ShadowHell"))
         {
-            AddStructureChest("ShadowHell", new Vector3I(hfx, hfFloor + 1, hfz),
+            var shadowLoot = new List<(string ItemId, int Amount)>
+            {
                 (PickVanillaLoot(0x6660u, "Sunfury", "FlowerofFire", "Flamelash", "DarkLance", "HellwingBow"), 1),
-                ("Hellstone", 20), ("HealingPotion", 4), ("GoldCoin", 10));
+                ("Hellstone", 20), ("HealingPotion", 4), ("GoldCoin", 10),
+            };
+            if (ShadowChestTreasureMagnetForSeed(WorldPlan.Seed, 0))
+                shadowLoot.Add(("TreasureMagnet", 1));
+            AddStructureChest("ShadowHell", new Vector3I(hfx, hfFloor + 1, hfz), shadowLoot.ToArray());
             AddStructureTorch(new Vector3I(hfx - 4, hfFloor + 2, hfz - 4));
             AddStructureTorch(new Vector3I(hfx + 4, hfFloor + 2, hfz + 4));
         }

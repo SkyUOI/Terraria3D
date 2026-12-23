@@ -60,16 +60,21 @@ public partial class DroppedItem : RigidBody3D
 
     /// <summary>Vanilla Item.coinGrabRange = 350 px added when the Gold Ring accessory is equipped.</summary>
     public const float GoldRingCoinGrabRangeBonus = 350f * 0.03125f;
+    /// <summary>Vanilla Item.treasureGrabRange = 150 px added by Treasure Magnet and Hand of Creation.</summary>
+    public const float TreasureMagnetGrabRangeBonus = 150f * 0.03125f;
 
-    /// <summary>Live pickup range including Heartreach's vanilla lifeGrabRange (250 px) on Heart/Star.</summary>
+    /// <summary>Live pickup range including vanilla accessory grab-range bonuses.</summary>
     public float EffectivePickupRadius
     {
         get
         {
             float radius = PickupRadius;
-            if ((ItemId == "Heart" || ItemId == "Star") && Target != null &&
-                GodotObject.IsInstanceValid(Target))
+            if (Target == null || !GodotObject.IsInstanceValid(Target)) return radius;
+            if ((ItemId == "Heart" || ItemId == "Star"))
                 radius += Target.HeartPickupRangeBonus;
+            if (Target.Equipment.HasAccessory("TreasureMagnet") ||
+                Target.Equipment.HasAccessory("HandOfCreation"))
+                radius += TreasureMagnetGrabRangeBonus;
             return radius;
         }
     }

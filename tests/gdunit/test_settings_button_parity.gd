@@ -6,6 +6,8 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 # Main.DrawInterface_29_SettingsButton / DrawSettingButton center, scale and text ratio.
 
 func _spawn_world() -> Array:
+	# GdUnit headless defaults to a 64x64 root; mirror the 1536x900 reference window.
+	get_tree().root.size = Vector2i(1536, 900)
 	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
 	if FileAccess.file_exists(state_path):
 		DirAccess.remove_absolute(state_path)
@@ -70,9 +72,21 @@ func test_settings_button_vanilla_center_font_ratio_scale_and_visibility() -> vo
 	var expected_anchor := Vector2(hud_size.x - 110.0, hud_size.y - 20.0)
 	if expected_anchor.y - 28.0 <= equipment_bottom:
 		expected_anchor = Vector2(hud_size.x - 250.0, equipment_bottom - 47.0 + 30.0)
+	# Keep the largest hovered glyph rect ((0.96-0.2)*textRatio) inside the HUD.
+	var ratio_early: float = float(ui.SettingsTextRatioForTest)
+	var hover_render_scale: float = (0.96 - 0.2) * ratio_early
+	var half_extent: Vector2 = settings.size * (hover_render_scale * 0.5)
+	expected_anchor.x = clampf(expected_anchor.x, 2.0 + half_extent.x, hud_size.x - 2.0 - half_extent.x)
+	expected_anchor.y = clampf(expected_anchor.y, 2.0 + half_extent.y, hud_size.y - 2.0 - half_extent.y)
 	var anchor: Vector2 = ui.SettingsAnchorForTest
 	assert_bool(anchor.is_equal_approx(expected_anchor)).override_failure_message(
 		"Settings anchor expected %s got %s" % [str(expected_anchor), str(anchor)]).is_true()
+
+	# The rendered button rect must remain fully inside the visible viewport at rest.
+	var viewport := get_tree().root.get_visible_rect()
+	assert_bool(viewport.encloses(settings.get_global_rect())).override_failure_message(
+		"Settings button rect %s must fit inside viewport %s (hang %s)" % [
+			str(settings.get_global_rect()), str(viewport), settings.text]).is_true()
 
 	# Centered around anchor in physical screen coordinates after UIScale transform.
 	var hud_root := ui.find_child("VanillaHudRoot", true, false) as Control
@@ -94,6 +108,9 @@ func test_settings_button_vanilla_center_font_ratio_scale_and_visibility() -> vo
 	await get_tree().create_timer(0.30).timeout
 	assert_bool(float(ui.SettingsNativeScaleForTest) >= 0.95).override_failure_message(
 		"Hovered Settings scale should approach 0.96, got %.3f" % float(ui.SettingsNativeScaleForTest)).is_true()
+	assert_bool(viewport.encloses(settings.get_global_rect())).override_failure_message(
+		"Hovered Settings button rect %s must remain inside viewport %s" % [
+			str(settings.get_global_rect()), str(viewport)]).is_true()
 	_close(float(ui.SettingsRenderScaleForTest), (0.96 - 0.2) * ratio, "hovered DeathText render scale", 0.02)
 	settings.emit_signal("mouse_exited")
 	assert_bool(bool(ui.SettingsHoveredForTest)).is_false()

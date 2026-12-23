@@ -74,11 +74,13 @@ func run() -> void:
 	var settings := ui.find_child("VanillaSettingsButton", true, false) as Button
 	await shot("01_settings_button_rest")
 	var rest_scale: float = float(ui.SettingsRenderScaleForTest)
+	var rest_fits: bool = settings != null and root.get_visible_rect().encloses(settings.get_global_rect())
 	if settings != null:
 		await _move_mouse(settings.get_global_rect().get_center())
 	await create_timer(0.35).timeout
 	await shot("02_settings_button_hover")
 	var hover_scale: float = float(ui.SettingsRenderScaleForTest)
+	var hover_fits: bool = settings != null and root.get_visible_rect().encloses(settings.get_global_rect())
 	await _move_mouse(Vector2(640, 500))
 	ui.SetPlayerInventoryOpen(false)
 	await process_frame
@@ -86,8 +88,8 @@ func run() -> void:
 	await shot("03_settings_button_inventory_closed")
 	var hidden_ok: bool = not bool(ui.SettingsButtonVisibleInTreeForTest)
 	var scale_ok: bool = hover_scale > rest_scale + 0.05
-	print("Settings button parity showcase complete: rest=%.3f hover=%.3f hidden=%s" % [
-		rest_scale, hover_scale, str(hidden_ok)])
+	print("Settings button parity showcase complete: rest=%.3f hover=%.3f hidden=%s rest_fit=%s hover_fit=%s" % [
+		rest_scale, hover_scale, str(hidden_ok), str(rest_fits), str(hover_fits)])
 	world.queue_free()
 	await create_timer(0.3).timeout
-	quit(0 if hidden_ok and scale_ok else 1)
+	quit(0 if hidden_ok and scale_ok and rest_fits and hover_fits else 1)

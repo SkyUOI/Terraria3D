@@ -274,7 +274,18 @@ public partial class MainGameUi
             posX -= 140f;
             posY = equipmentBottom - 47f + 30f;
         }
-        _settingsAnchorVirtual = new Vector2(posX, posY);
+        // Vanilla DrawSettingButton centers DeathText at (W-110, H-20). Localized CJK
+        // glyph fallback metrics can be taller than the English font box, so keep the
+        // largest hovered glyph rect (0.96 - 0.2) * textRatio inside the virtual HUD.
+        float hoverRenderScale = (0.96f - 0.2f) * _settingsTextRatio;
+        Vector2 halfExtent = _settingsButton.Size * (hoverRenderScale * 0.5f);
+        const float safeMargin = 2f;
+        var anchor = new Vector2(posX, posY);
+        float minX = safeMargin + halfExtent.X, maxX = _hudRoot.Size.X - safeMargin - halfExtent.X;
+        float minY = safeMargin + halfExtent.Y, maxY = _hudRoot.Size.Y - safeMargin - halfExtent.Y;
+        anchor.X = maxX >= minX ? Mathf.Clamp(anchor.X, minX, maxX) : _hudRoot.Size.X * 0.5f;
+        anchor.Y = maxY >= minY ? Mathf.Clamp(anchor.Y, minY, maxY) : _hudRoot.Size.Y * 0.5f;
+        _settingsAnchorVirtual = anchor;
         ApplySettingsButtonLayout();
     }
 

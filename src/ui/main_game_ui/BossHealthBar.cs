@@ -32,6 +32,7 @@ public partial class BossHealthBar : Control
     public int ShieldFillWidth { get; private set; }
     public int HeadIconTopLeftX => HeadIconLeft;
     public int HeadIconTopLeftY => HeadIconTop;
+    public Texture2D? HeadTextureForTest => _head;
 
     public override void _Ready()
     {
@@ -101,6 +102,7 @@ public partial class BossHealthBar : Control
             "QueenBee" => 14,
             "Retinazer" => 15,
             "Spazmatism" => 20,
+            "PirateShip" => 26,
             "TheDestroyer" => 25,
             "SkeletronPrime" => 18,
             "Plantera" => 11,

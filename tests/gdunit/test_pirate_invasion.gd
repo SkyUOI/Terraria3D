@@ -11,7 +11,7 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 #   HUD title/Extra_11/Cleared %, localized messages, completion + DownedPirates.
 # - Pirate enemies 212-216/252/662 stats, scaling, projectiles 180/82/240, Captain
 #   heavy cannonball and Pirate's Curse spawn.
-# - Flying Dutchman ship 491 (invulnerable 50/100/0, no boss bar), four NPC 492 cannons
+# - Flying Dutchman ship 491 (invulnerable 50/100/0, cannon-based boss bar), four NPC 492 cannons
 #   (2000/20/30, Expert 0.85 tweak), Projectile 240 cannonballs, hull death + drops.
 # - mid-event save roundtrip, network snapshot HUD sync and DownedPirates flag.
 
@@ -576,7 +576,11 @@ func test_flying_dutchman_boss_parts_attacks_scaling_and_drops() -> void:
 	assert_bool(bool(boss.DamageImmune)).override_failure_message(
 		"Flying Dutchman hull should be invulnerable until all cannons die").is_true()
 	assert_bool(bool(boss.HideBossHealthBar)).override_failure_message(
-		"Flying Dutchman has no vanilla boss health bar").is_true()
+		"Flying Dutchman uses vanilla PirateShipBigProgressBar").is_false()
+	assert_int(int(boss.DisplayHealthMax)).override_failure_message(
+		"Flying Dutchman bar max = 4 x 2000 cannon HP").is_equal(8000)
+	assert_int(int(boss.DisplayHealthCurrent)).override_failure_message(
+		"Flying Dutchman bar current = four living cannons").is_equal(8000)
 	assert_str(str(boss.MainSprite.SpriteName)).is_equal("NPC_491")
 	assert_int(int(boss.MainSprite.TotalFrames)).is_equal(1)
 	assert_int(int(boss.PirateShipState)).is_equal(0)
@@ -648,7 +652,10 @@ func test_flying_dutchman_boss_parts_attacks_scaling_and_drops() -> void:
 		assert_int(int(expert.Health.MaxHealth)).is_equal(50)
 		assert_int(int(expert.Health.Defense)).is_equal(100)
 		assert_int(int(expert.ContactDamage)).is_equal(0)
-		assert_bool(bool(expert.HideBossHealthBar)).is_true()
+		assert_bool(bool(expert.HideBossHealthBar)).override_failure_message(
+			"Expert Flying Dutchman keeps cannon-based boss bar").is_false()
+		assert_int(int(expert.DisplayHealthMax)).override_failure_message(
+			"Expert Dutchman bar max = 4 x 3400 cannon HP").is_equal(13600)
 		for part in get_tree().get_nodes_in_group("pirate_ship_cannon"):
 			if is_instance_valid(part):
 				assert_int(int(part.Health.MaxHealth)).override_failure_message(

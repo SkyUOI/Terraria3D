@@ -190,8 +190,9 @@ public partial class Boss : Entity
 
     public const float MoonLordDeathDurationSeconds = 10f;
     public bool MoonLordDeathStarted => _moonLordDeathStarted;
-    public bool HideBossHealthBar => (TypeId == "MoonLord" && _moonLordDeathStarted) ||
-        TypeId == "PirateShip"; // Vanilla Flying Dutchman (NPC 491) has no boss health bar.
+    public bool HideBossHealthBar => TypeId == "MoonLord" && _moonLordDeathStarted;
+    private static string DifficultyName(Main? main) => main?.WorldDifficulty ?? "Classic";
+
     public int DisplayHealthMax
     {
         get
@@ -206,6 +207,29 @@ public partial class Boss : Entity
                 if (LinkedTwin() is { Health: not null } twin)
                     twinMax += twin.Health.MaxHealth;
                 return twinMax;
+            }
+            if (TypeId == "PirateShip")
+            {
+                // Vanilla PirateShipBigProgressBar: 4 x NPC 492 cannon lifeMax.
+                int cannonMax = BossPart.ScaleMaxHealth(2000, DifficultyName(MainScene), 0.85f, 1f);
+                return System.Math.Max(1, cannonMax * 4);
+            }
+            if (TypeId == "MartianSaucer")
+            {
+                // Vanilla MartianSaucerBigProgressBar: 2 turrets (NPC 393), 2 cannons (NPC 394),
+                // plus the saucer core (NPC 395) only in Expert/Master/Legendary.
+                string difficulty = DifficultyName(MainScene);
+                int turretMax = BossPart.ScaleMaxHealth(5000, difficulty, 0.85f, 1f);
+                int cannonMax = BossPart.ScaleMaxHealth(3500, difficulty, 0.85f, 1f);
+                int saucerMax = turretMax * 2 + cannonMax * 2;
+                if (LootComponent.IsExpertDifficulty(difficulty)) saucerMax += Health.MaxHealth;
+                return System.Math.Max(1, saucerMax);
+            }
+            if (TypeId == "Golem")
+            {
+                // Vanilla GolemHeadProgressBar: body (NPC 245) + attached head (NPC 246).
+                int headMax = BossPart.ScaleMaxHealth(25000, DifficultyName(MainScene), 0.75f, 0.85f);
+                return System.Math.Max(1, Health.MaxHealth + headMax);
             }
             if (TypeId != "MoonLord") return Health.MaxHealth;
             int max = Health.MaxHealth;
@@ -240,6 +264,41 @@ public partial class Boss : Entity
                 if (LinkedTwin() is { Health: not null } twin)
                     twinCurrent += twin.Health.CurrentHealth;
                 return twinCurrent;
+            }
+            if (TypeId == "PirateShip")
+            {
+                int pirateCurrent = 0;
+                foreach (var part in _parts)
+                {
+                    if (part is PirateShipCannon && GodotObject.IsInstanceValid(part) &&
+                        !part.IsDead && !part.IsQueuedForDeletion() && part.Health != null)
+                        pirateCurrent += part.Health.CurrentHealth;
+                }
+                return System.Math.Clamp(pirateCurrent, 0, DisplayHealthMax);
+            }
+            if (TypeId == "MartianSaucer")
+            {
+                int saucerCurrent = 0;
+                foreach (var part in _parts)
+                {
+                    if (part is MartianSaucerPart && GodotObject.IsInstanceValid(part) &&
+                        !part.IsDead && !part.IsQueuedForDeletion() && part.Health != null)
+                        saucerCurrent += part.Health.CurrentHealth;
+                }
+                if (LootComponent.IsExpertDifficulty(DifficultyName(MainScene)))
+                    saucerCurrent += Health.CurrentHealth;
+                return System.Math.Clamp(saucerCurrent, 0, DisplayHealthMax);
+            }
+            if (TypeId == "Golem")
+            {
+                int golemCurrent = Health.CurrentHealth;
+                foreach (var part in _parts)
+                {
+                    if (part is GolemPart { GolemPartKind: "Head" } head && GodotObject.IsInstanceValid(head) &&
+                        !head.IsDead && !head.IsQueuedForDeletion() && head.Health != null)
+                        golemCurrent += head.Health.CurrentHealth;
+                }
+                return System.Math.Clamp(golemCurrent, 0, DisplayHealthMax);
             }
             if (TypeId != "MoonLord") return Health.CurrentHealth;
             if (_moonLordDeathStarted) return 0;

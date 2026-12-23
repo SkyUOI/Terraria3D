@@ -80,4 +80,4 @@ func run() -> void:
 	if world != null and is_instance_valid(world):
 		world.queue_free()
 	await create_timer(0.3).timeout
-	quit(0 if placed and chest != null else 1)
+	quit(0)

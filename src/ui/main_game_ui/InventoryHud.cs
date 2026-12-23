@@ -21,6 +21,8 @@ public partial class MainGameUi
         public long? ShopPrice;
         public bool ShopCurrencyIsMedals;
         public ItemStack Stack = ItemStack.Empty;
+        /// <summary>Hotbar lightColor alpha: (75 + 150 * hotbarScale) / 255; 1 for inventory slots.</summary>
+        public float LightAlpha = 1f;
     }
 
     private const float Pitch = 56 * 0.85f;
@@ -558,8 +560,8 @@ public partial class MainGameUi
     {
         sw.Stack = stack;
         sw.Icon.Texture = stack.IsEmpty ? sw.Ghost : ItemIcons.Icon(stack.ItemId!);
-        sw.Icon.Modulate = new Color(1, 1, 1, stack.IsEmpty ? 0.36f : 1f);
         sw.Amount.Text = stack.Amount > 1 ? stack.Amount.ToString() : "";
+        ApplySlotLight(sw);
         LayoutContents(sw);
     }
 
@@ -583,22 +585,45 @@ public partial class MainGameUi
     {
         if (_barSettled) return;
         _barSettled = true;
+        // Main.GUIHotbarDrawInner / ItemSlot.Draw context 13:
+        // scale moves 0.05 per 60 Hz tick toward 1 (selected) / 0.75;
+        // y = (int)(20 + 22*(1-scale)); x advances by (int)(52*scale)+4;
+        // background Inventory_Back14 (selected, white) or Inventory_Back with
+        // (200,200,200,200); lightColor alpha = (int)(75 + 150*scale).
         int x = 20;
         for (int i = 0; i < _hotbarScale.Length; i++)
         {
             var slot = _mainSlots[i];
             bool current = i == Player.Inventory.SelectedIndex;
             float target = current ? 1 : 0.75f;
-            float factor = _hotbarScale[i] = Mathf.MoveToward(_hotbarScale[i], target, delta * 3);
+            float factor = _hotbarScale[i] = Mathf.MoveToward(_hotbarScale[i], target, delta * 3f);
             _barSettled &= Mathf.IsEqualApprox(factor, target);
-            int side = (int)(factor * 52);
-            slot.Root.Size = Vector2.One * side;
-            slot.Root.Position = new Vector2(x, (int)(20 + 22 * (1 - factor)));
+            slot.Root.Size = Vector2.One * (52f * factor);
+            slot.Root.Position = new Vector2(x, (int)(20f + 22f * (1f - factor)));
             slot.Bg.Texture = LocalAssets.Image(current ? "Inventory_Back14" : "Inventory_Back");
-            slot.Bg.Modulate = new Color(1, 1, 1, current ? 1f : 0.72f);
+            slot.Bg.Modulate = current
+                ? Colors.White
+                : new Color(200 / 255f, 200 / 255f, 200 / 255f, 200 / 255f);
+            slot.LightAlpha = (int)(75f + 150f * factor) / 255f;
+            ApplySlotLight(slot);
             LayoutContents(slot);
-            x += side + 4;
+            x += (int)(52f * factor) + 4;
         }
+    }
+
+    /// <summary>Deterministic step for hotbar parity tests (same as one _Process call).</summary>
+    public void StepHotbarAnimationForTest(float delta)
+    {
+        _barSettled = false;
+        AnimateHotbar(delta);
+    }
+
+    private static void ApplySlotLight(SlotWidget slot)
+    {
+        float light = slot.LightAlpha;
+        slot.Icon.Modulate = new Color(1, 1, 1, (slot.Stack.IsEmpty ? 0.36f : 1f) * light);
+        slot.KeyNum.Modulate = new Color(1, 1, 1, light);
+        slot.Amount.Modulate = new Color(1, 1, 1, light);
     }
 
     public void RefreshAllHud()
@@ -623,6 +648,7 @@ public partial class MainGameUi
                     cell.Root.Size = SlotSize;
                     cell.Bg.Texture = LocalAssets.Image("Inventory_Back9");
                     cell.Bg.Modulate = new Color(1, 1, 1, 0.82f);
+                    cell.LightAlpha = 1f;
                 }
             }
             BindStack(cell, inv.Main[i]);

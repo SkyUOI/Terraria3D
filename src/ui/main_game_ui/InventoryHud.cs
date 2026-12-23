@@ -179,9 +179,11 @@ public partial class MainGameUi
         _tooltip = Layer(_hudRoot, "Tooltip");
         _tooltip.ZIndex = 32;
         _tooltip.Visible = false;
-        // Utils.DrawInvBG uses Inventory_Back13 with ten-pixel corners.
+        // Utils.DrawInvBG uses Inventory_Back13 with ten-pixel corners;
+        // Main.MouseText_DrawItemTooltip passes new Color(23,25,81,255) * 0.925f.
         var bg = new NinePatchRect
         {
+            Name = "TooltipBackground",
             Texture = LocalAssets.Image("Inventory_Back13"),
             MouseFilter = MouseFilterEnum.Ignore,
             TextureFilter = TextureFilterEnum.Nearest,
@@ -189,13 +191,13 @@ public partial class MainGameUi
             PatchMarginRight = 10,
             PatchMarginTop = 10,
             PatchMarginBottom = 10,
-            Modulate = new Color(23 / 255f, 25 / 255f, 81 / 255f, 0.925f),
+            Modulate = new Color(23 / 255f, 25 / 255f, 81 / 255f, 1f) * 0.925f,
         };
         _tooltip.AddChild(bg);
         bg.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _tipText = Caption(_tooltip, "TooltipText", "", 14, 9, 18);
-        _tipBonus = Caption(_tooltip, "TooltipBonus", "", 14, 0, 18, color: new Color("78be78"));
-        _tipPenalty = Caption(_tooltip, "TooltipPenalty", "", 14, 0, 18, color: new Color("fa5050"));
+        _tipBonus = Caption(_tooltip, "TooltipBonus", "", 14, 0, 18, color: new Color(120 / 255f, 190 / 255f, 120 / 255f));
+        _tipPenalty = Caption(_tooltip, "TooltipPenalty", "", 14, 0, 18, color: new Color(190 / 255f, 120 / 255f, 120 / 255f));
         _tipPrice = Caption(_tooltip, "TooltipPrice", "", 14, 0, 18);
         foreach (var recipe in CraftingSystem.AllRecipes())
             foreach (var ingredient in recipe.Ingredients)
@@ -461,11 +463,15 @@ public partial class MainGameUi
             _lastTip = state;
             LayoutTip(tip, prefix, price, buying, medalCurrency);
         }
-        var offset = new Vector2(_cursorItem.IsEmpty ? 14 : 52, 17);
-        var pos = cursor + offset;
-        if (pos.X + _tooltip.Size.X > _hudRoot.Size.X - 6) pos.X = cursor.X - _tooltip.Size.X - 12;
-        if (pos.Y + _tooltip.Size.Y > _hudRoot.Size.Y - 6) pos.Y = cursor.Y - _tooltip.Size.Y - 12;
-        _tooltip.Position = pos.Max(Vector2.Zero).Round();
+        // Main.MouseTextInner: X = mouseX + 14 (+34 holding an item), Y = mouseY + 14.
+        // MouseText_DrawItemTooltip adds toolTipDistance 6 and, with the default opaque
+        // tooltip box enabled, X += 8, Y += 2. The panel is drawn at (X - 14, Y - 9).
+        var pos = cursor + new Vector2(_cursorItem.IsEmpty ? 14 : 48, 13);
+        // MouseText_DrawItemTooltip clamps X / Y by text size + 18 against the virtual
+        // screen; converting back to the panel origin gives -4 right / -14 bottom.
+        pos.X = Math.Min(pos.X, _hudRoot.Size.X - _tooltip.Size.X - 4);
+        pos.Y = Math.Min(pos.Y, _hudRoot.Size.Y - _tooltip.Size.Y - 14);
+        _tooltip.Position = pos.Round();
         _tooltip.Visible = true;
     }
 
@@ -484,6 +490,9 @@ public partial class MainGameUi
             Modifier(Mathf.RoundToInt(prefix.SpeedBonus * 100), Tr("Legacy.LegacyTooltip.40"));
             Modifier(prefix.DefenseBonus, " " + Ui(10));
         }
+        // Main.MouseText_DrawItemTooltip: each line is measured with Mouse_Text and
+        // stacked with num3 = 0; zero.Y accumulates exact line heights. The opaque
+        // panel is (text origin - 14, -9) with size (maxTextWidth + 28, zero.Y + 13).
         float width = 0, y = 9;
         void Line(Label label, string text)
         {
@@ -491,38 +500,49 @@ public partial class MainGameUi
             if (!label.Visible) return;
             label.Text = text;
             label.AutowrapMode = TextServer.AutowrapMode.Off;
-            label.AddThemeConstantOverride("line_spacing", 4);
+            label.AddThemeConstantOverride("line_spacing", 0);
             label.ResetSize();
-            if (label.Size.X > 420)
-            {
-                label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-                label.Size = new Vector2(420, 0);
-                label.Size = new Vector2(420, label.GetMinimumSize().Y);
-            }
             label.Position = new Vector2(14, y);
             width = Math.Max(width, label.Size.X);
-            y += label.Size.Y + 4;
+            y += label.Size.Y;
         }
         Line(_tipText, body);
         Line(_tipBonus, string.Join("\n", bonuses));
         Line(_tipPenalty, string.Join("\n", penalties));
         string value = "";
-        if (price is > 0)
+        if (price is { } amount)
         {
-            string amountText = medalCurrency
-                ? $"{(int)price.Value} {ItemArt.Name("DefenderMedal")}"
-                : Money(price.Value);
-            value = string.Format(Tr(buying ? "Main.Terraria3D.Shop.BuyPrice" : "Main.Terraria3D.UI.SellPrice"), amountText);
-            _tipPrice.AddThemeColorOverride("font_color", medalCurrency ? new Color("ffe77f") : price.Value switch
+            if (amount <= 0)
             {
-                >= 1_000_000 => new Color("dcdcc6"),
-                >= 10_000 => new Color("e0c95c"),
-                >= 100 => new Color("b5c0c1"),
-                _ => new Color("f68a60"),
-            });
+                if (_hintSlot?.Stack.ItemId != "DefenderMedal")
+                {
+                    value = Tr("Legacy.LegacyTooltip.51");
+                    _tipPrice.AddThemeColorOverride("font_color", new Color(120 / 255f, 120 / 255f, 120 / 255f));
+                }
+            }
+            else if (medalCurrency)
+            {
+                // CustomCurrencySingleCoin.GetPriceText: Buy price + amount + localized
+                // "defender medals" in (240,100,120), independent of the coin text.
+                string currency = Tr("Main.Currency.DefenderMedals_PriceText");
+                value = $"{Tr("Legacy.LegacyTooltip.50")} {(int)amount} {currency}";
+                _tipPrice.AddThemeColorOverride("font_color", new Color(240 / 255f, 100 / 255f, 120 / 255f));
+            }
+            else
+            {
+                string prefixText = buying ? Tr("Legacy.LegacyTooltip.50") : Tr("Legacy.LegacyTooltip.49");
+                value = $"{prefixText} {Money(amount)}";
+                _tipPrice.AddThemeColorOverride("font_color", amount switch
+                {
+                    >= 1_000_000 => new Color(220 / 255f, 220 / 255f, 198 / 255f),
+                    >= 10_000 => new Color(224 / 255f, 201 / 255f, 92 / 255f),
+                    >= 100 => new Color(181 / 255f, 192 / 255f, 193 / 255f),
+                    _ => new Color(246 / 255f, 138 / 255f, 96 / 255f),
+                });
+            }
         }
         Line(_tipPrice, value);
-        _tooltip.Size = new Vector2(width + 28, y);
+        _tooltip.Size = new Vector2(width + 28, y + 4);
     }
 
     private static void SizeIcon(TextureRect icon, float side, float limit = 32)

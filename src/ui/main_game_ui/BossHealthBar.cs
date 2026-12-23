@@ -9,6 +9,14 @@ public partial class BossHealthBar : Control
 {
     private const int TrackWidth = 456;
     private static readonly Vector2 TrackOrigin = new(32, 24);
+    // BigProgressBarHelper.DrawHealthText: FontAssets.ItemStack at 1:1 (line height 24),
+    // area.Center = (260, 35), line top = area top (y=24), right/center/left anchors ±5.
+    public const int HealthTextLineTop = 24;
+    public const int HealthTextCenterX = 260;
+    public const int HealthTextGap = 5;
+    public const int HealthTextFontSize = 16;
+    public const int HeadIconLeft = 4;
+    public const int HeadIconTop = 20;
     private Texture2D? _atlas;
     private Texture2D? _head;
     private int _current = -1;
@@ -22,6 +30,8 @@ public partial class BossHealthBar : Control
     private Label _maxLabel = null!;
     public int FillWidth { get; private set; }
     public int ShieldFillWidth { get; private set; }
+    public int HeadIconTopLeftX => HeadIconLeft;
+    public int HeadIconTopLeftY => HeadIconTop;
 
     public override void _Ready()
     {
@@ -29,10 +39,10 @@ public partial class BossHealthBar : Control
         TextureFilter = TextureFilterEnum.Nearest;
         _atlas = LocalAssets.Image("UI/UI_BossBar");
         Size = _atlas == null ? new Vector2(520, 58) : new Vector2(_atlas.GetWidth(), _atlas.GetHeight() / 6);
-        _currentLabel = HealthText("Current", 145, 110, HorizontalAlignment.Right);
-        _separator = HealthText("Separator", 254, 12, HorizontalAlignment.Center);
+        _currentLabel = HealthText("Current", HealthTextCenterX - HealthTextGap - 120, 120, HorizontalAlignment.Right);
+        _separator = HealthText("Separator", HealthTextCenterX - 16, 32, HorizontalAlignment.Center);
         _separator.Text = "/";
-        _maxLabel = HealthText("Maximum", 265, 110, HorizontalAlignment.Left);
+        _maxLabel = HealthText("Maximum", HealthTextCenterX + HealthTextGap, 120, HorizontalAlignment.Left);
         Visible = false;
     }
 
@@ -41,13 +51,15 @@ public partial class BossHealthBar : Control
         var label = new Label
         {
             Name = name,
-            Position = new Vector2(x, 23),
+            Position = new Vector2(x, HealthTextLineTop),
             Size = new Vector2(width, 24),
             MouseFilter = MouseFilterEnum.Ignore,
             HorizontalAlignment = alignment,
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            // Vanilla DrawHealthText uses FontAssets.ItemStack at native line height 24,
+            // white text with a 2px black border (Utils.DrawBorderStringFourWay).
+            ThemeTypeVariation = "StackCount",
         };
-        TerrariaUiKit.StyleLabel(label, 19, outline: 2);
         AddChild(label);
         return label;
     }
@@ -139,6 +151,7 @@ public partial class BossHealthBar : Control
                 new Rect2(32, 4 * height + 24, 2, 22));
         }
         DrawTextureRectRegion(_atlas, bounds, bounds);
-        if (_head != null) DrawTexture(_head, new Vector2(17, 34) - _head.GetSize() / 2);
+        // Vanilla: vector + (4,20) + iconSize/2 with origin iconSize/2 -> top-left (4,20).
+        if (_head != null) DrawTexture(_head, new Vector2(HeadIconLeft, HeadIconTop));
     }
 }

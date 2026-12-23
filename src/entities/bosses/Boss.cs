@@ -199,6 +199,14 @@ public partial class Boss : Entity
             if (Health == null) return 1;
             if (TypeId == "BrainOfCthulhu")
                 return Health.MaxHealth + CreeperSpawnCount * BrainCreeperMaxHealthForDisplay();
+            if (TypeId is "Retinazer" or "Spazmatism")
+            {
+                // Vanilla TwinsBigProgressBar sums the other living twin (NPC 125/126).
+                int twinMax = Health.MaxHealth;
+                if (LinkedTwin() is { Health: not null } twin)
+                    twinMax += twin.Health.MaxHealth;
+                return twinMax;
+            }
             if (TypeId != "MoonLord") return Health.MaxHealth;
             int max = Health.MaxHealth;
             foreach (var part in _parts)
@@ -226,6 +234,13 @@ public partial class Boss : Entity
                 }
                 return total;
             }
+            if (TypeId is "Retinazer" or "Spazmatism")
+            {
+                int twinCurrent = Health.CurrentHealth;
+                if (LinkedTwin() is { Health: not null } twin)
+                    twinCurrent += twin.Health.CurrentHealth;
+                return twinCurrent;
+            }
             if (TypeId != "MoonLord") return Health.CurrentHealth;
             if (_moonLordDeathStarted) return 0;
             int current = Health.CurrentHealth;
@@ -237,6 +252,21 @@ public partial class Boss : Entity
             }
             return current;
         }
+    }
+
+    /// <summary>The other living mechanical eye (vanilla TwinsBigProgressBar sums NPC 125 + 126).</summary>
+    private Boss? LinkedTwin()
+    {
+        if (TypeId is not ("Retinazer" or "Spazmatism") || !IsInsideTree()) return null;
+        string otherType = TypeId == "Retinazer" ? "Spazmatism" : "Retinazer";
+        foreach (Node node in GetTree().GetNodesInGroup("boss"))
+        {
+            if (node is Boss other && other != this && GodotObject.IsInstanceValid(other) &&
+                !other.IsDead && !other.IsQueuedForDeletion() && other.TypeId == otherType &&
+                other.Health != null)
+                return other;
+        }
+        return null;
     }
 
     public Hd2dSprite? MainSprite { get; set; }

@@ -2006,6 +2006,8 @@ public partial class Boss : Entity
             SpawnEmpressOfLightDrops(main);
         if (main != null && TypeId == "QueenSlime")
             SpawnQueenSlimeDrops(main);
+        if (main != null && TypeId == "KingSlime")
+            SpawnKingSlimeDrops(main);
         if (main != null && TypeId == "Deerclops")
             SpawnDeerclopsDrops(main);
         if (main != null && TypeId == "Betsy")
@@ -4581,6 +4583,18 @@ public partial class Boss : Entity
     /// one Crystal Assassin armor piece, 1/4 Blade Staff, 1/4 Gelatinous Pillion, 1/3 Hook
     /// of Dissonance. Expert/Master move those into Treasure Bag 4957.
     /// </summary>
+    /// <summary>
+    /// Vanilla ItemDropDatabase.RegisterBoss_KingSlime NotExpert drops:
+    /// OneFromOptions(1, 256 NinjaHood, 257 NinjaShirt, 258 NinjaPants). Expert+ uses
+    /// the treasure bag instead (two distinct pieces in OpenBossBag).
+    /// </summary>
+    private void SpawnKingSlimeDrops(Main main)
+    {
+        string difficulty = main.WorldDifficulty ?? "Classic";
+        if (difficulty is "Expert" or "Master" or "Legendary") return;
+        SpawnItemDrop(BossCatalog.KingSlimeNinjaPiece((int)(GD.Randi() % 3u)), 1, "KingSlime");
+    }
+
     private void SpawnQueenSlimeDrops(Main main)
     {
         if (GD.Randi() % 10 == 0)

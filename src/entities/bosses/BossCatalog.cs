@@ -656,6 +656,14 @@ public static class BossCatalog
         return granted;
     }
 
+    private static readonly string[] KingSlimeNinjaPieces = ["NinjaHood", "NinjaShirt", "NinjaPants"];
+
+    public static string KingSlimeNinjaPiece(int index) =>
+        KingSlimeNinjaPieces[((index % 3) + 3) % 3];
+
+    public static int KingSlimeSecondNinjaIndex(int firstIndex, int offsetOneOrTwo) =>
+        (((firstIndex % 3) + 3) % 3 + (offsetOneOrTwo == 2 ? 2 : 1)) % 3;
+
     public static bool OpenBossBag(string itemId, Player player)
     {
         void Give(string id, int min, int max)
@@ -672,6 +680,10 @@ public static class BossCatalog
                 GiveOne("Solidifier");
                 if (GD.Randi() % 2 == 0) GiveOne("SlimeGun"); else GiveOne("SlimeHook");
                 Chance(7, "KingSlimeMask"); Chance(30, "SlimeStaff");
+                // Vanilla OpenBossBag case 3318: two distinct Ninja pieces among 256..258.
+                int ninjaFirst = GD.RandRange(0, 2);
+                GiveOne(KingSlimeNinjaPiece(ninjaFirst));
+                GiveOne(KingSlimeNinjaPiece(KingSlimeSecondNinjaIndex(ninjaFirst, GD.RandRange(1, 2))));
                 Give("Gel", 25, 45); Give("GoldCoin", 2, 4);
                 break;
             case "EyeOfCthulhuBossBag":

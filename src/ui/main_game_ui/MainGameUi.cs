@@ -356,6 +356,8 @@ public partial class MainGameUi : Control
             _settingsModal.Visible = false;
             _settingsHovered = false;
             _recipePanel.Visible = false;
+            _recipeFocusY = 0f;
+            _recipeAnimTicks = 0f;
             CloseUtilities();
             Player?.Inventory.StowHeld();
         }
@@ -595,6 +597,7 @@ public partial class MainGameUi : Control
         if (Player != null)
         {
             StepInventoryPulse((float)delta);
+            StepCraftingStripAnimation((float)delta);
             Hearts.SetVitals(Player.Health, Player.HealthMax, Player.EffectiveMaxHealth);
             Stars.SetMana(Player.Mana, Player.EffectiveMaxMana);
             UpdateBossHealthBar();

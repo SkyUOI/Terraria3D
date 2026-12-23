@@ -19,6 +19,8 @@ public partial class MainGameUi
     private readonly List<SlotWidget> _ingredients = [];
     private List<Recipe> _availableRecipes = [];
     private int _focusRecipeIndex;
+    private float _recipeFocusY;
+    private float _recipeAnimTicks;
     private Vector3 _lastStationPosition;
     private Control _recipePanel = null!;
     private Control _recipeGrid = null!;
@@ -42,6 +44,9 @@ public partial class MainGameUi
     private int _recipeFilter = -1;
     public string FocusedRecipe => _availableRecipes.Count == 0 ? "" : _availableRecipes[_focusRecipeIndex].ResultItemId;
     public int RecipeResultCount => _results.Count;
+    public int AvailableRecipeCountForTest => _availableRecipes.Count;
+    public float RecipeFocusYForTest => _recipeFocusY;
+    public float RecipeMiddleYForTest => CraftingMiddleY();
 
     private void BuildCrafting()
     {
@@ -77,16 +82,28 @@ public partial class MainGameUi
         if (PlayerInventoryOpen) RefreshCraftingStrip();
     }
 
+    private ItemStack[]? Materials() => _useChest ? _openChest?.Slots : null;
+
     private void RefreshCraftingStrip()
     {
         if (!PlayerInventoryOpen || Player == null) return;
         if (DrawBannerPage()) return;
         string oldFocus = FocusedRecipe;
+        bool hadRecipes = _availableRecipes.Count > 0;
         _lastStationPosition = Player.GlobalPosition;
         _availableRecipes = CraftingSystem.GetCraftableRecipes(Player.Inventory, Player.GetNearbyStations(), Materials(),
             Player.IsInGraveyardZone());
         int match = _availableRecipes.FindIndex(recipe => recipe.ResultItemId == oldFocus);
-        _focusRecipeIndex = match >= 0 ? match : Math.Clamp(_focusRecipeIndex, 0, Math.Max(0, _availableRecipes.Count - 1));
+        int newFocus = match >= 0 ? match : Math.Clamp(_focusRecipeIndex, 0, Math.Max(0, _availableRecipes.Count - 1));
+        // Recipe.UpdateRecipeList + CraftingUI.VisuallyRepositionRecipes keeps the old
+        // focus-row Y anchor when the list is rebuilt (the new focus row takes over the
+        // old focus row's availableRecipeY value).
+        if (!hadRecipes || string.IsNullOrEmpty(oldFocus) || _availableRecipes.Count == 0)
+        {
+            _recipeFocusY = 0f;
+            _recipeAnimTicks = 0f;
+        }
+        _focusRecipeIndex = newFocus;
         _strip.Visible = !_recipePanel.Visible;
         if (_recipePanel.Visible)
         {
@@ -97,37 +114,97 @@ public partial class MainGameUi
         else DrawRecipeStrip();
     }
 
-    private ItemStack[]? Materials() => _useChest ? _openChest?.Slots : null;
+    /// <summary>Main.DrawInterface middleY breakpoints for the crafting/banner recipe list.</summary>
+    private float CraftingMiddleY()
+    {
+        float height = _hudRoot.Size.Y;
+        float middleY = height / 600f * 250f;
+        if (height < 700f) middleY = height / 600f * 200f;
+        else if (height < 850f) middleY = height / 600f * 225f;
+        return (int)middleY;
+    }
 
+    private static Color GrayByte(double value)
+    {
+        byte channel = (byte)Math.Clamp((int)value, 0, 255);
+        return new Color(channel / 255f, channel / 255f, channel / 255f, channel / 255f);
+    }
+
+    /// <summary>
+    /// CraftingUI.GetItemSlotColors(middleY, 100f, i): normal recipe rows keep
+    /// Main.inventoryBack.A + 50; the outer 100px band fades inventoryAlpha
+    /// (150*(middleY-|y|)/100) and the item lightColor (255*(middleY-|y|)/100),
+    /// followed by the caller's inventoryAlpha -= 50 clamp at 0.
+    /// </summary>
+    private void RecipeSlotColors(float y, float middleY, out int bgAlphaByte, out Color iconColor)
+    {
+        double inventoryAlpha = _inventoryBackByte + 50.0;
+        double light = 255.0;
+        double absY = Math.Abs(y);
+        if (absY > middleY - 100.0)
+        {
+            double fade = middleY - absY;
+            inventoryAlpha = 150.0 * fade * 0.01;
+            light = 255.0 * fade * 0.01;
+        }
+        inventoryAlpha -= 50.0;
+        if (inventoryAlpha < 0.0) inventoryAlpha = 0.0;
+        bgAlphaByte = Math.Clamp((int)inventoryAlpha, 0, 255);
+        iconColor = GrayByte(light);
+    }
+
+    /// <summary>
+    /// CraftingUI.DrawRecipesList: availableRecipeY = focus row Y + (index-focus)*65,
+    /// scale = max(0.75, 100/(|y|+100)), x = 46 - 26*scale,
+    /// centered slot y relative to the strip = 30 + y*scale - 30*scale.
+    /// </summary>
     private void DrawRecipeStrip()
     {
         bool any = _availableRecipes.Count > 0;
         _craftTitle.Visible = any;
         _chestCraft.TextureNormal = LocalAssets.Image(_useChest ? "UI/ChestCraft_0" : "UI/ChestCraft_2");
         _chestCraft.TextureHover = LocalAssets.Image(_useChest ? "UI/ChestCraft_1" : "UI/ChestCraft_3");
-        float limit = _hudRoot.Size.Y / 600f * 250;
+        float middleY = CraftingMiddleY();
         for (int offset = -Radius; offset <= Radius; offset++)
         {
             var cell = _recipeSlots[Radius + offset];
             int index = _focusRecipeIndex + offset;
-            float distance = Math.Abs(offset * 65);
-            float scale = offset == 0 ? 1 : 0.75f;
-            var position = new Vector2(46 - 26 * scale, 30 + offset * 65 * scale - 30 * scale).Floor();
-            float top = _strip.Position.Y + position.Y;
-            cell.Root.Visible = index >= 0 && index < _availableRecipes.Count && distance < limit &&
-                top >= 258 && top + 52 * scale <= _hudRoot.Size.Y;
+            float y = _recipeFocusY + offset * 65f;
+            float scale = 100f / (Mathf.Abs(y) + 100f);
+            if (scale < 0.75f) scale = 0.75f;
+            cell.Root.Visible = index >= 0 && index < _availableRecipes.Count && Mathf.Abs(y) <= middleY;
             if (!cell.Root.Visible) continue;
             var recipe = _availableRecipes[index];
-            cell.Root.Modulate = new Color(1, 1, 1, Math.Clamp((limit - distance) / 145, 0.12f, 1f));
-            cell.Root.Position = position;
-            cell.Root.Size = Vector2.One * (52 * scale);
-            // ItemSlot.Draw context 22: non-focused recipe slots use Inventory_Back4
-            // modulated by Main.inventoryBack; focused slot draws Inventory_Back14
-            // (DrawGoldBGForCraftingMaterial) white while inventoryBack.A >= 0.7.
-            cell.Bg.Modulate = offset == 0 ? Colors.White : InventoryBackColor(_inventoryBackByte);
+            cell.Root.Position = new Vector2(46f - 26f * scale,
+                30f + y * scale - 30f * scale).Floor();
+            cell.Root.Size = Vector2.One * (52f * scale);
+            cell.Root.Modulate = Colors.White;
+            RecipeSlotColors(y, middleY, out int bgByte, out Color iconColor);
+            if (offset == 0)
+            {
+                // ItemSlot.Draw context 22 + DrawGoldBGForCraftingMaterial:
+                // focused recipe switches to Inventory_Back14 and dims white while
+                // inventoryBack.A/255 < 0.7 (lerp 0..0.7 -> 0..1).
+                cell.Bg.Texture = LocalAssets.Image("Inventory_Back14");
+                float ratio = bgByte / 255f;
+                float gold = ratio >= 0.7f ? 1f : Mathf.Clamp(ratio / 0.7f, 0f, 1f);
+                cell.Bg.Modulate = new Color(gold, gold, gold, gold);
+            }
+            else
+            {
+                cell.Bg.Texture = LocalAssets.Image("Inventory_Back4");
+                cell.Bg.Modulate = GrayByte(bgByte);
+            }
             cell.Note = recipe.RequiredStation == null ? "" : ItemArt.Name(recipe.RequiredStation);
             BindStack(cell, new ItemStack(recipe.ResultItemId, recipe.ResultAmount));
+            cell.Icon.Modulate = iconColor;
+            cell.Amount.Modulate = iconColor;
+            cell.KeyNum.Modulate = iconColor;
         }
+        // Ingredient rows are fixed at y=380+adjY and share the
+        // min(255, inventoryBack.A + 50 - |focusY|*2) - 50 alpha.
+        double ingredientAlpha = _inventoryBackByte + 50.0 - Math.Abs(_recipeFocusY) * 2.0;
+        bool drawIngredients = any && ingredientAlpha != 0.0;
         var needs = any ? _availableRecipes[_focusRecipeIndex].Ingredients : [];
         while (_ingredients.Count < needs.Length)
         {
@@ -136,34 +213,64 @@ public partial class MainGameUi
             _strip.AddChild(cell.Root);
             _ingredients.Add(cell);
         }
-        var backColor = InventoryBackColor(_inventoryBackByte);
+        double ingredientChannel = Math.Max(0.0, ingredientAlpha - 50.0);
         for (int i = 0; i < _ingredients.Count; i++)
         {
-            _ingredients[i].Root.Visible = i < needs.Length;
-            if (i >= needs.Length) continue;
-            BindStack(_ingredients[i], new ItemStack(needs[i].ItemId, needs[i].Amount));
-            _ingredients[i].Bg.Modulate = backColor;
+            var cell = _ingredients[i];
+            cell.Root.Visible = i < needs.Length && drawIngredients;
+            if (!cell.Root.Visible) continue;
+            BindStack(cell, new ItemStack(needs[i].ItemId, needs[i].Amount));
+            cell.Root.Modulate = Colors.White;
+            cell.Bg.Texture = LocalAssets.Image("Inventory_Back4");
+            cell.Bg.Modulate = GrayByte(ingredientChannel);
+            cell.Icon.Modulate = Colors.White;
+            cell.Amount.Modulate = Colors.White;
+            cell.KeyNum.Modulate = Colors.White;
         }
     }
 
     /// <summary>
+    /// CraftingUI.AdjustRecipeOffsets -> DrawRecipes_AdjustRecipeOffsetSnappy:
+    /// focus row Y = MoveTowards(focusY * 0.97, 0, 6.5) once per 60 Hz tick; crossing
+    /// a 65px row boundary plays Sound 12 ("Menu_Tick").
+    /// </summary>
+    private void StepCraftingStripAnimation(float delta)
+    {
+        if (delta <= 0f || !PlayerInventoryOpen || _strip == null || !_strip.Visible ||
+            _recipePanel.Visible || _availableRecipes.Count == 0) return;
+        _recipeAnimTicks += delta * 60f;
+        int ticks = (int)(_recipeAnimTicks + 1e-4f);
+        if (ticks <= 0) return;
+        _recipeAnimTicks = Math.Max(0f, _recipeAnimTicks - ticks);
+        bool moved = false;
+        for (int i = 0; i < ticks; i++)
+        {
+            float current = _recipeFocusY;
+            if (current == 0f)
+            {
+                _recipeFocusY = 0f;
+                break;
+            }
+            float next = Mathf.MoveToward(current * 0.97f, 0f, 6.5f);
+            if ((int)(current / 65f) != (int)(next / 65f))
+                Sound("Menu_Tick");
+            _recipeFocusY = next;
+            moved = true;
+        }
+        if (moved) DrawRecipeStrip();
+    }
+
+    public void StepCraftingStripAnimationForTest(float seconds) => StepCraftingStripAnimation(seconds);
+
+    /// <summary>
     /// CraftingUI.DrawRecipesList context 22 backgrounds: recipe list and ingredient slots
-    /// use Inventory_Back4 with temporary Main.inventoryBack (pulsing byte RGBA); the
-    /// focused recipe uses Inventory_Back14 white while A/255 >= 0.7.
+    /// use Inventory_Back4 with temporary Main.inventoryBack (pulsing byte RGBA) plus the
+    /// anchor/fade color rules; the focused recipe uses Inventory_Back14.
     /// </summary>
     private void ApplyCraftingBackPulse()
     {
         if (_strip == null || !_strip.Visible || _recipePanel.Visible) return;
-        var backColor = InventoryBackColor(_inventoryBackByte);
-        for (int offset = -Radius; offset <= Radius; offset++)
-        {
-            var cell = _recipeSlots[Radius + offset];
-            if (!cell.Root.Visible) continue;
-            cell.Bg.Modulate = offset == 0 ? Colors.White : backColor;
-        }
-        for (int i = 0; i < _ingredients.Count; i++)
-            if (_ingredients[i].Root.Visible)
-                _ingredients[i].Bg.Modulate = backColor;
+        DrawRecipeStrip();
     }
 
     private void RecipeInput(int offset, InputEvent ev)
@@ -181,8 +288,16 @@ public partial class MainGameUi
         if (step == 0) Craft(_availableRecipes[_focusRecipeIndex], mouse.ShiftPressed);
         else
         {
-            _focusRecipeIndex = Math.Clamp(_focusRecipeIndex + step, 0, _availableRecipes.Count - 1);
-            DrawRecipeStrip();
+            int oldFocus = _focusRecipeIndex;
+            int newFocus = Math.Clamp(oldFocus + step, 0, _availableRecipes.Count - 1);
+            if (newFocus != oldFocus)
+            {
+                // The newly focused row already sits at focusY + (newFocus-oldFocus)*65
+                // in the previous centered list; CraftingUI then eases that Y to 0.
+                _recipeFocusY += (newFocus - oldFocus) * 65f;
+                _focusRecipeIndex = newFocus;
+                DrawRecipeStrip();
+            }
         }
         GetViewport().SetInputAsHandled();
     }

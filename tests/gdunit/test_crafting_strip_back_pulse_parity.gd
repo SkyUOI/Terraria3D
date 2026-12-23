@@ -123,7 +123,9 @@ func test_crafting_strip_and_ingredients_use_inventory_back_pulse() -> void:
 	_assert_bg(ui, "Ingredient_0", 240, false)
 
 	# Scrolling focus down one recipe reveals CraftSlot_-1 as a non-focused Back4 slot
-	# with the current pulse color while CraftSlot_0 stays the focused Back14 slot.
+	# while CraftSlot_0 stays the focused Back14 slot. The focus-row Y anchor starts at
+	# +65 before the first smooth-scroll tick; CraftingUI then fades ingredient slots by
+	# (inventoryBack.A + 50 - |focusY|*2) - 50 = 110 at pulse byte 240.
 	var before := str(ui.FocusedRecipe)
 	_wheel(ui, "CraftSlot_0", MOUSE_BUTTON_WHEEL_DOWN)
 	await get_tree().process_frame
@@ -132,6 +134,15 @@ func test_crafting_strip_and_ingredients_use_inventory_back_pulse() -> void:
 	assert_bool(prev.visible).override_failure_message("CraftSlot_-1 should appear after scrolling focus").is_true()
 	_assert_bg(ui, "CraftSlot_-1", 240, false)
 	_assert_bg(ui, "CraftSlot_0", 240, true)
+	_assert_bg(ui, "CraftSlot_1", 240, false)
+	_assert_bg(ui, "Ingredient_0", 110, false)
+
+	# Ease the 65px focus anchor to 0 (9 ticks): focused row snaps to center and the
+	# ingredient backgrounds return to the plain inventoryBack pulse byte.
+	ui.StepCraftingStripAnimationForTest(9.0 / 60.0)
+	assert_float(ui.RecipeFocusYForTest).is_equal_approx(0.0, 0.001)
+	_assert_bg(ui, "CraftSlot_0", 240, true)
+	_assert_bg(ui, "CraftSlot_-1", 240, false)
 	_assert_bg(ui, "CraftSlot_1", 240, false)
 	_assert_bg(ui, "Ingredient_0", 240, false)
 

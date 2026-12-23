@@ -12,8 +12,9 @@ static func spawn_world(suite: GdUnitTestSuite, disable_collisions: bool = false
 	if disable_collisions:
 		viewer.requires_collisions = false
 	suite.get_tree().root.add_child(world)
-	# Keep shop-stock regression tests deterministic regardless of system date.
+	# Keep seasonal regression tests deterministic regardless of system date.
 	world.HalloweenSeasonOverrideForTest = 0
+	world.XMasSeasonOverrideForTest = 0
 	return world
 
 

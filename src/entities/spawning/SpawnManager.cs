@@ -163,10 +163,15 @@ public partial class SpawnManager : Node3D
     public DroppedItem? SpawnDroppedItem(string itemId, int amount, Vector3 worldPos)
     {
         if (Main?.Network?.IsClient == true || EntitiesContainer == null || DroppedItemScene == null ||
-            amount <= 0 || string.IsNullOrEmpty(itemId) || !ItemRegistry.Exists(itemId))
+            amount <= 0 || string.IsNullOrEmpty(itemId))
+            return null;
+        // Vanilla Item.NewItem transforms Heart/Star pickups during Halloween / Christmas.
+        string resolvedId = SeasonalPickupRules.Resolve(itemId,
+            Main?.IsHalloweenSeason == true, Main?.IsXMasSeason == true);
+        if (!ItemRegistry.Exists(resolvedId))
             return null;
         var item = DroppedItemScene.Instantiate<DroppedItem>();
-        item.ItemId = itemId;
+        item.ItemId = resolvedId;
         item.Amount = amount;
         item.Target = Player;
         EntitiesContainer.AddChild(item);

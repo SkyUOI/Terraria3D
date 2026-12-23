@@ -39,6 +39,11 @@ public partial class MainGameUi
     private float _cursorAlpha;
     private int _cursorColorDirection = 1;
     private float _cursorPulseTicks;
+    private float _invAlpha = 1f;
+    private float _invDir = 1f;
+    private float _invPulseTicks;
+    private int _inventoryBackByte = 220;
+    private int _lastInventoryByte = -1;
     private Control _tooltip = null!;
     private Label _tipText = null!;
     private Label _tipBonus = null!;
@@ -631,6 +636,78 @@ public partial class MainGameUi
     }
 
     /// <summary>
+    /// Main.DrawInterface_24_InterfaceLogic2: invAlpha starts at 1, moves by invDir * 0.2
+    /// per 60 Hz tick, clamps 180..240 and flips direction at the bounds. Main.inventoryBack
+    /// is then ((byte)invAlpha repeated on R,G,B,A), truncating the float alpha.
+    /// </summary>
+    private void StepInventoryPulse(float delta)
+    {
+        if (delta <= 0f) return;
+        _invPulseTicks += delta * 60f;
+        int ticks = (int)(_invPulseTicks + 1e-4f);
+        if (ticks <= 0) return;
+        _invPulseTicks = Math.Max(0f, _invPulseTicks - ticks);
+        for (int i = 0; i < ticks; i++)
+        {
+            _invAlpha += _invDir * 0.2f;
+            if (_invAlpha > 240f)
+            {
+                _invAlpha = 240f;
+                _invDir = -1f;
+            }
+            if (_invAlpha < 180f)
+            {
+                _invAlpha = 180f;
+                _invDir = 1f;
+            }
+        }
+        _inventoryBackByte = (byte)_invAlpha;
+    }
+
+    private static Color InventoryBackColor(int alphaByte)
+    {
+        float channel = alphaByte / 255f;
+        return new Color(channel, channel, channel, channel);
+    }
+
+    /// <summary>ItemSlot.Draw default color2 = Main.inventoryBack for opened inventory slots.</summary>
+    private void ApplyInventoryBackPulse(bool force = false)
+    {
+        if (Player == null || !PlayerInventoryOpen) return;
+        int alphaByte = _inventoryBackByte;
+        if (!force && alphaByte == _lastInventoryByte) return;
+        _lastInventoryByte = alphaByte;
+        var color = InventoryBackColor(alphaByte);
+        for (int i = 0; i < _mainSlots.Length; i++)
+            _mainSlots[i].Bg.Modulate = color;
+        for (int i = 0; i < 4; i++)
+        {
+            _coinSlots[i].Bg.Modulate = color;
+            _ammoSlots[i].Bg.Modulate = color;
+        }
+        _trashSlot.Bg.Modulate = color;
+    }
+
+    public float InventoryAlphaForTest => _invAlpha;
+    public int InventoryDirectionForTest => _invDir > 0f ? 1 : -1;
+    public int InventoryBackByteForTest => _inventoryBackByte;
+
+    public void ResetInventoryPulseForTest()
+    {
+        _invAlpha = 1f;
+        _invDir = 1f;
+        _invPulseTicks = 0f;
+        _inventoryBackByte = 220;
+        _lastInventoryByte = -1;
+    }
+
+    public void AdvanceInventoryPulseForTest(float seconds)
+    {
+        StepInventoryPulse(seconds);
+        ApplyInventoryBackPulse(true);
+    }
+
+    /// <summary>
     /// Main.CursorColor: cursorAlpha eases 0.6..1.0 by 0.015 per 60 Hz tick;
     /// cursorScale = alpha * 0.3 + 0.7 + 0.1. MouseDisplayItem draws ItemSlot.Draw
     /// context 21 at the cursor with icon centered at +26*scale and stack text at
@@ -721,7 +798,6 @@ public partial class MainGameUi
                     cell.Root.Position = GridPosition(i);
                     cell.Root.Size = SlotSize;
                     cell.Bg.Texture = LocalAssets.Image("Inventory_Back9");
-                    cell.Bg.Modulate = new Color(1, 1, 1, 0.82f);
                     cell.LightAlpha = 1f;
                 }
             }
@@ -753,6 +829,7 @@ public partial class MainGameUi
             RefreshShop();
             RefreshCraftingStrip();
             if (ReforgeOpen) RefreshReforge();
+            ApplyInventoryBackPulse(true);
         }
         else AnimateHotbar(0);
         var preview = Player.MainScene?.Network?.BannerPreview;

@@ -588,6 +588,7 @@ public partial class MainGameUi : Control
         UpdateAchievementAdvisor();
         if (Player != null)
         {
+            StepInventoryPulse((float)delta);
             Hearts.SetVitals(Player.Health, Player.HealthMax, Player.EffectiveMaxHealth);
             Stars.SetMana(Player.Mana, Player.EffectiveMaxMana);
             UpdateBossHealthBar();
@@ -611,6 +612,7 @@ public partial class MainGameUi : Control
             if (PlayerInventoryOpen) UpdateBannerPage(delta);
             UpdateTools((float)delta);
             UpdateHover((float)delta);
+            ApplyInventoryBackPulse();
             UpdateStatusHud((float)delta);
             UpdateInfoHud((float)delta);
             UpdateMechanicalHud((float)delta);

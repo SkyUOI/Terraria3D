@@ -46,6 +46,10 @@ public partial class MainGameUi
     private Vector2 _hintPointer;
     private Func<string>? _hint;
     private Button _settingsButton = null!;
+    private float _settingsNativeScale = 0.8f;
+    private float _settingsTextRatio = 1f;
+    private bool _settingsHovered;
+    private Vector2 _settingsAnchorVirtual;
     private bool _hotbarLocked;
 
 
@@ -166,7 +170,7 @@ public partial class MainGameUi
         BuildInventoryTools();
         BuildEquipment();
         BuildCrafting();
-        _settingsButton = TextAction(_expandedExtrasLayer, "VanillaSettingsButton", Ui(62), OpenSettings, 43);
+        BuildSettingsButton();
         _cursorVisual = Layer(_hudRoot, "CursorHeldItem");
         _cursorVisual.ZIndex = 30;
         _cursorIcon = Picture(_cursorVisual, "HeldIcon", null);
@@ -206,6 +210,95 @@ public partial class MainGameUi
         RefreshAllHud();
     }
 
+    private void BuildSettingsButton()
+    {
+        // Main.DrawInterface_29_SettingsButton / DrawSettingButton: DeathText at
+        // (UIScreenWidth - 110, UIScreenHeight - 20), scale (0.8..0.96 - 0.2) *
+        // MouseTextWidth("Settings") / MouseTextWidth(localized), 2px 4-way black outline.
+        _settingsButton = new Button
+        {
+            Name = "VanillaSettingsButton",
+            Text = Ui(62),
+            Flat = true,
+            FocusMode = Control.FocusModeEnum.None,
+            MouseDefaultCursorShape = CursorShape.PointingHand,
+        };
+        _settingsButton.ThemeTypeVariation = "LargeHudAction";
+        _settingsButton.AddThemeFontSizeOverride("font_size", 45);
+        _settingsButton.AddThemeConstantOverride("outline_size", 2);
+        foreach (string colorName in new[]
+                 {
+                     "font_color", "font_hover_color", "font_pressed_color",
+                     "font_focus_color", "font_hover_pressed_color",
+                 })
+            _settingsButton.AddThemeColorOverride(colorName, Colors.White);
+        _settingsButton.Pressed += OpenSettings;
+        _settingsButton.MouseEntered += () => _settingsHovered = true;
+        _settingsButton.MouseExited += () => _settingsHovered = false;
+        _expandedExtrasLayer.AddChild(_settingsButton);
+
+        var font = TerrariaUiKit.GetFont();
+        // Mouse_Text at font_size 18 yields 1:1 vanilla native glyph advances
+        // (Settings 63, 设置 38); Death_Text at 45 yields 1:1 native advances (96).
+        float matchWidth = font.GetStringSize("Settings", HorizontalAlignment.Left, -1, 18).X;
+        float localizedWidth = font.GetStringSize(_settingsButton.Text, HorizontalAlignment.Left, -1, 18).X;
+        _settingsTextRatio = localizedWidth > 0.01f ? matchWidth / localizedWidth : 1f;
+        var nativeSize = _settingsButton.GetCombinedMinimumSize();
+        _settingsButton.Size = nativeSize;
+        _settingsButton.PivotOffset = nativeSize * 0.5f;
+        _settingsNativeScale = 0.8f;
+        LayoutSettingsButton();
+    }
+
+    private void LayoutSettingsButton()
+    {
+        if (_settingsButton == null || _hudRoot == null) return;
+        float posX = _hudRoot.Size.X - 110f;
+        float posY = _hudRoot.Size.Y - 20f;
+        int minimapHeight = _minimap != null && _minimap.CornerVisible ? 256 : 0;
+        float equipmentBottom = 174f + minimapHeight + 47.6f * 8f;
+        if (posY - 28f <= equipmentBottom)
+        {
+            posX -= 140f;
+            posY = equipmentBottom - 47f + 30f;
+        }
+        _settingsAnchorVirtual = new Vector2(posX, posY);
+        ApplySettingsButtonLayout();
+    }
+
+    private void ApplySettingsButtonLayout()
+    {
+        if (_settingsButton == null) return;
+        _settingsButton.Position = _settingsAnchorVirtual - _settingsButton.Size * 0.5f;
+        float renderScale = (_settingsNativeScale - 0.2f) * _settingsTextRatio;
+        _settingsButton.Scale = new Vector2(renderScale, renderScale);
+    }
+
+    private void UpdateSettingsButton(float delta)
+    {
+        if (_settingsButton == null) return;
+        float target = _settingsHovered ? 0.96f : 0.8f;
+        _settingsNativeScale = Mathf.MoveToward(_settingsNativeScale, target, 0.02f * (delta * 60f));
+        ApplySettingsButtonLayout();
+    }
+
+    // ---- Regression/showcase accessors ----
+
+    public Vector2 SettingsAnchorForTest => _settingsAnchorVirtual;
+    public Vector2 SettingsVirtualHudSizeForTest => _hudRoot?.Size ?? Vector2.Zero;
+    public float SettingsNativeScaleForTest => _settingsNativeScale;
+    public float SettingsTextRatioForTest => _settingsTextRatio;
+    public float SettingsRenderScaleForTest => (_settingsNativeScale - 0.2f) * _settingsTextRatio;
+    public int SettingsFontSizeForTest => _settingsButton?.GetThemeFontSize("font_size") ?? -1;
+    public int SettingsOutlineSizeForTest => _settingsButton?.GetThemeConstant("outline_size") ?? -1;
+    public bool SettingsHoveredForTest => _settingsHovered;
+    public bool SettingsButtonVisibleInTreeForTest => _settingsButton != null && _settingsButton.IsVisibleInTree();
+    public Vector2 SettingsButtonGlobalCenterForTest()
+    {
+        if (_settingsButton == null) return Vector2.Zero;
+        return _settingsButton.GetGlobalTransformWithCanvas() * (_settingsButton.Size * 0.5f);
+    }
+
     private void LayoutHud()
     {
         _lastViewport = GetViewportRect().Size;
@@ -226,7 +319,7 @@ public partial class MainGameUi
         // life panel vector = (screenWidth - 300 + 4, 15); mana vector = (screenWidth - 40, 22).
         Hearts.Position = new Vector2(_lastViewport.X - 296f * scale, 15f * scale).Round();
         Stars.Position = new Vector2(_lastViewport.X - 40f * scale, 22f * scale).Round();
-        _settingsButton.Position = new Vector2(_hudRoot.Size.X - _settingsButton.Size.X - 66, _hudRoot.Size.Y - 64);
+        LayoutSettingsButton();
         _dialog.Position = new Vector2(Mathf.Floor((_hudRoot.Size.X - 500) * 0.5f), 100);
         _minimap.LayoutMap(PlayerInventoryOpen);
         PositionSettings();

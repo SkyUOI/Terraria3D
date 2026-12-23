@@ -354,6 +354,7 @@ public partial class MainGameUi : Control
             _pendingChest = null;
             _pendingChestKey = string.Empty;
             _settingsModal.Visible = false;
+            _settingsHovered = false;
             _recipePanel.Visible = false;
             CloseUtilities();
             Player?.Inventory.StowHeld();
@@ -582,6 +583,7 @@ public partial class MainGameUi : Control
     public override void _Process(double delta)
     {
         base._Process(delta);
+        UpdateSettingsButton((float)delta);
         UpdateAchievementPopups((float)delta);
         UpdateAchievementAdvisor();
         if (Player != null)

@@ -6,6 +6,8 @@ public partial class DayCycle : Node
 {
     // One real second advances the world by one minute, measured from midnight.
     public double Minutes { get; private set; } = 495;
+    public int DayCount { get; private set; }
+    public int MoonPhase { get; private set; }
     public bool IsNight => Minutes < 270 || Minutes >= 1170;
     public string FormattedClock
     {
@@ -24,6 +26,12 @@ public partial class DayCycle : Node
     {
         Minutes = ((minutes % 1440) + 1440) % 1440;
         UpdateSky();
+    }
+
+    /// <summary>Test hook: set vanilla moon phase 0..7 (0 = new moon, 4 = full moon).</summary>
+    public void SetMoonPhaseForTest(int phase)
+    {
+        MoonPhase = ((phase % 8) + 8) % 8;
     }
 
     private DirectionalLight3D _light;
@@ -154,7 +162,25 @@ public partial class DayCycle : Node
     public override void _Process(double delta)
     {
         if (!TimeFrozen)
-            Minutes = (Minutes + delta * TimeSpeedMultiplier) % 1440;
+        {
+            double previous = Minutes;
+            double advance = delta * TimeSpeedMultiplier;
+            double rawNext = previous + advance;
+            if (advance > 0.0)
+            {
+                // Vanilla Main.UpdateTime increments moonPhase when night ends at
+                // 4:30 AM (Minute 270), not at midnight.
+                int beforeDawn = (int)System.Math.Floor((previous - 270.0) / 1440.0);
+                int afterDawn = (int)System.Math.Floor((rawNext - 270.0) / 1440.0);
+                int dawns = afterDawn - beforeDawn;
+                if (dawns > 0)
+                {
+                    DayCount += dawns;
+                    MoonPhase = (MoonPhase + dawns) % 8;
+                }
+            }
+            Minutes = ((rawNext % 1440.0) + 1440.0) % 1440.0;
+        }
         UpdateBiome((float)delta);
         UpdatePostProcess((float)delta);
         UpdateSky();

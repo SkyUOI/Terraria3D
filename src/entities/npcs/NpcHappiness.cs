@@ -499,8 +499,10 @@ public static class TownNpcSystem
     // ── Vanilla Chest.SetupShop conditions mapped to this project's world state ──
     // Secret seed traits (remix/tenth-anniversary/not-the-bees/get-good/infected/vampire)
     // and Halloween seasonal flags are absent from the 3D world and evaluate false.
-    // Moon phase defaults to 0 (no lunar cycle in DayCycle); silver ore tier is the
-    // normal/Test world tier. Glowshroom is checked by name if added.
+    // Moon phase: the 8-phase lunar cycle advances at dawn and drives the vanilla
+    // moon-phase shop branches below (Dryad, Clothier, Steampunker, Dye Trader,
+    // Stylist, Skeleton Merchant's subset, Golfer, Zoologist, Mechanic, Painter).
+    // Silver ore tier is the normal/Test world tier. Glowshroom is checked by name if added.
 
     private static bool IsDay(Main? main) => main == null || !main.IsNight;
 
@@ -511,6 +513,8 @@ public static class TownNpcSystem
     }
 
     private static bool BloodMoon(Main? main) => main?.DayCycleNode?.BloodMoonActive == true;
+
+    private static int MoonPhase(Main? main) => main?.DayCycleNode?.MoonPhase ?? 0;
 
     private static int GolferScore(Main? main) => main?.WorldEvents?.GolferScoreOverrideForTest ?? 0;
 
@@ -771,10 +775,29 @@ public static class TownNpcSystem
         Add("FlowerPacketBlue");
         Add("FlowerPacketWild");
         Add("FlowerPacketTallGrass");
-        // Moon phase 0 (case 0): hardmode adds the third cedar; otherwise two potted trees.
-        Add("PottedForestCedar");
-        Add("PottedJungleCedar");
-        if (hardmode) Add("PottedHallowCedar");
+        switch (MoonPhase(main) / 2)
+        {
+            case 0:
+                Add("PottedForestCedar");
+                Add("PottedJungleCedar");
+                if (hardmode) Add("PottedHallowCedar");
+                break;
+            case 1:
+                Add("PottedForestTree");
+                Add("PottedJungleTree");
+                if (hardmode) Add("PottedHallowTree");
+                break;
+            case 2:
+                Add("PottedForestPalm");
+                Add("PottedJunglePalm");
+                if (hardmode) Add("PottedHallowPalm");
+                break;
+            default:
+                Add("PottedForestBamboo");
+                Add("PottedJungleBamboo");
+                if (hardmode) Add("PottedHallowBamboo");
+                break;
+        }
         return stock;
     }
 
@@ -856,8 +879,8 @@ public static class TownNpcSystem
         Add("TimerOneHalfSecond");
         Add("TimerOneFourthSecond");
         if (ZoneGraveyard(main)) Add("SpectreGoggles");
-        // Vanilla's Angler (NPC 369) + odd moon phase branch for Mechanic's Rod (2295)
-        // requires a town Angler and lunar cycle, neither of which exists here yet.
+        // Vanilla Angler (NPC 369) + odd moon phase (1/3/5/7) adds Mechanic's Rod.
+        if (HasTownNpc(main, "Angler") && (MoonPhase(main) & 1) == 1) Add("MechanicsRod");
         return stock;
     }
 
@@ -870,13 +893,21 @@ public static class TownNpcSystem
         Add("BlackThread");
         Add("PinkThread");
         if (day) Add("SummerHat");
-        // Moon phase defaults to 0 (new moon): Plumbers outfit with night tuxedo variants.
-        Add("PlumbersShirt");
-        Add("PlumbersPants");
-        if (!day)
+        int phase = MoonPhase(main);
+        if (phase == 0)
         {
-            Add("WhiteTuxedoShirt");
-            Add("WhiteTuxedoPants");
+            Add("PlumbersShirt");
+            Add("PlumbersPants");
+            if (!day)
+            {
+                Add("WhiteTuxedoShirt");
+                Add("WhiteTuxedoPants");
+            }
+        }
+        else if (phase == 1)
+        {
+            Add("TheDoctorsShirt");
+            Add("TheDoctorsPants");
         }
         Add("FamiliarShirt");
         Add("FamiliarPants");
@@ -924,7 +955,35 @@ public static class TownNpcSystem
         }
         if (ZoneSnow(main)) Add("Beanie");
         // Halloween seasonal stock (GuyFawkesMask, ClothierJacket, ClothierPants) is absent.
-        // Hardmode moon-phase 2..7 outfit variants are inactive with moonPhase fixed at 0.
+        // Vanilla Chest.SetupShop case 5 hardmode moon-phase outfit variants.
+        if (Hardmode(main))
+        {
+            switch (MoonPhase(main))
+            {
+                case 2: Add("TamOShanter"); break;
+                case 3:
+                    Add("GraduationCapBlue");
+                    Add("GraduationGownBlue");
+                    break;
+                case 4:
+                    Add("Tiara");
+                    Add("PrincessDress");
+                    break;
+                case 5:
+                    Add("GraduationCapMaroon");
+                    Add("GraduationGownMaroon");
+                    break;
+                case 6:
+                    Add("CowboyHat");
+                    Add("CowboyJacket");
+                    Add("CowboyPants");
+                    break;
+                case 7:
+                    Add("GraduationCapBlack");
+                    Add("GraduationGownBlack");
+                    break;
+            }
+        }
         // Vanilla Chest.SetupShop stock item selection is unrestricted by xMas outside stock (see SantaClaus).
         // NPC.downedFrost (Frost Legion defeat) gates the Traveling Merchant frost paintings.
         if (main?.WorldEvents?.IsPartyActive == true)
@@ -968,10 +1027,17 @@ public static class TownNpcSystem
         bool hardmode = Hardmode(main);
         // Normal (non-remix) world always stocks the Clentaminator.
         Add("Clentaminator");
-        // Moon phase >= 4 hardmode would stock the Jetpack; moon phase defaults to 0.
-        Add("SteampunkHat");
-        Add("SteampunkShirt");
-        Add("SteampunkPants");
+        // Hardmode moon phase >= 4 replaces the outfit with the Jetpack.
+        if (hardmode && MoonPhase(main) >= 4)
+        {
+            Add("Jetpack");
+        }
+        else
+        {
+            Add("SteampunkHat");
+            Add("SteampunkShirt");
+            Add("SteampunkPants");
+        }
         if (DownedGolem(main)) Add("SteampunkWings");
         if (hardmode) Add("StaticHook");
         Add("LogicGate_AND");
@@ -1023,8 +1089,8 @@ public static class TownNpcSystem
         bool hardmode = Hardmode(main);
         if (BestiaryGirlFairyTorchAvailable(main)) Add("FairyGlowstick");
         Add("DontHurtCrittersBook");
-        // Moon phase defaults to 0: The Werewolf appears at night; dog ears/tail at the end.
-        if (!IsDay(main)) Add("TheWerewolf");
+        // Moon phase 0 at night adds The Werewolf; ear/tail accessory rotates by phase.
+        if (MoonPhase(main) == 0 && !IsDay(main)) Add("TheWerewolf");
         if (pct >= 0.45f) Add("PaintingKaguya");
         if (pct >= 0.1f) Add("SquirrelHook");
         // Vanilla BlandWhip (4672) is registered here as LeatherWhip.
@@ -1053,9 +1119,29 @@ public static class TownNpcSystem
         if (pct >= 0.7f) Add("BallOfFuseWire");
         if (pct >= 1f) Add("TeleportationPylonVictory");
         if (main?.WorldEvents?.IsPartyActive == true) Add("DeadCellsSwarmGrenade");
-        // moonPhase 0: DogEars + DogTail. Vampire seed Torch stock is absent.
-        Add("DogEars");
-        Add("DogTail");
+        // Vanilla moon-phase animal ears/tail pair. Vampire seed Torch stock is absent.
+        switch (MoonPhase(main))
+        {
+            case 0:
+            case 1:
+                Add("DogEars");
+                Add("DogTail");
+                break;
+            case 2:
+            case 3:
+                Add("FoxEars");
+                Add("FoxTail");
+                break;
+            case 4:
+            case 5:
+                Add("LizardEars");
+                Add("LizardTail");
+                break;
+            default:
+                Add("BunnyEars");
+                Add("BunnyTail");
+                break;
+        }
         return stock;
     }
 
@@ -1114,8 +1200,24 @@ public static class TownNpcSystem
         if (score >= 2000) Add("GolfTrophyGold");
         if (score >= 2000)
         {
-            // Moon phase defaults to 0 (also matches 1): GolfPainting1.
-            Add("GolfPainting1");
+            switch (MoonPhase(main))
+            {
+                case 0:
+                case 1:
+                    Add("GolfPainting1");
+                    break;
+                case 2:
+                case 3:
+                    Add("GolfPainting2");
+                    break;
+                case 4:
+                case 5:
+                    Add("GolfPainting3");
+                    break;
+                default:
+                    Add("GolfPainting4");
+                    break;
+            }
         }
         return stock;
     }
@@ -1315,8 +1417,8 @@ public static class TownNpcSystem
         if ((player?.HealthMax ?? 100) >= 400) Add("LifeHairDye");
         if ((player?.ManaMax ?? 20) >= 200) Add("ManaHairDye");
         if ((player?.TotalCopperCoins ?? 0L) >= 1000000L) Add("MoneyHairDye");
-        // moonPhase defaults to 0 (even): TimeHairDye appears during daytime.
-        if (day) Add("TimeHairDye");
+        // Vanilla pattern: even phases during day, odd phases at night.
+        if ((MoonPhase(main) % 2 == 0) == day) Add("TimeHairDye");
         // TeamHairDye requires a non-zero team on a multiplayer client; teams are absent.
         if (hardmode) Add("BiomeHairDye");
         if (HasTownNpc(main, "PartyGirl")) Add("PartyHairDye");
@@ -1388,8 +1490,24 @@ public static class TownNpcSystem
         if (!ZoneGraveyard(main))
         {
             Add("Daylight");
-            // Moon phase defaults to 0 (<= 1): First Encounter.
-            Add("FirstEncounter");
+            switch (MoonPhase(main))
+            {
+                case 0:
+                case 1:
+                    Add("FirstEncounter");
+                    break;
+                case 2:
+                case 3:
+                    Add("GoodMorning");
+                    break;
+                case 4:
+                case 5:
+                    Add("UndergroundReward");
+                    break;
+                default:
+                    Add("ThroughtheWindow");
+                    break;
+            }
         }
         if (ShoppingZoneForest(main)) Add("Purity");
         if (Crimson) Add("DeadlandComesAlive");
@@ -1501,13 +1619,14 @@ public static class TownNpcSystem
         return stock;
     }
 
-    /// <summary>Vanilla Chest.SetupShop case 20: Skeleton Merchant (moonPhase fixed 0).</summary>
+    /// <summary>Vanilla Chest.SetupShop case 20: Skeleton Merchant (subset of stock; phase-0 items only).</summary>
     public static List<string> BuildSkeletonMerchantStock(Main? main)
     {
         var stock = new List<string>();
         void Add(string id) => stock.Add(id);
-        // Moon phase defaults to 0: WoodenBoomerang, StrangeBrew, SpelunkerGlowstick,
-        // BoneArrow, BlueCounterweight; phase-gated RollerSkates/ArtisanLoaf absent.
+        // Only the phase-0 stock subset is implemented: WoodenBoomerang, StrangeBrew,
+        // SpelunkerGlowstick, BoneArrow, BlueCounterweight; phase-gated moon-phase
+        // stock and RollerSkates/ArtisanLoaf remain unimplemented.
         Add("WoodenBoomerang");
         Add("StrangeBrew");
         Add("SpelunkerGlowstick");
@@ -1617,8 +1736,11 @@ public static class TownNpcSystem
         Add("SilverDye");
         Add("BrownDye");
         if (main?.Network?.IsClient == true) Add("TeamDye");
-        Add("ShadowDye");
-        Add("NegativeDye");
+        if (MoonPhase(main) == 0)
+        {
+            Add("ShadowDye");
+            Add("NegativeDye");
+        }
         if (!IsDay(main) && BloodMoon(main)) Add("BloodbathDye");
         if (ZoneGraveyard(main)) Add("FogboundDye");
         return stock;

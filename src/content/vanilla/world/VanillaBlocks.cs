@@ -104,7 +104,7 @@ internal static class VanillaBlocks
         mod.AddBlock("LunarBrick", new BlockInfo("LunarBrick", Hardness: 2.0f));
         mod.AddBlock("CrystalBlock", new BlockInfo("CrystalBlock", Hardness: 2.0f));
         mod.AddBlock("AshBlock", new BlockInfo("AshBlock", Hardness: 2.0f));
-        mod.AddBlock("EbonsandBlock", new BlockInfo("EbonsandBlock", Hardness: 2.0f));
+        mod.AddBlock("EbonsandBlock", new BlockInfo("EbonsandBlock", Hardness: 2.0f, BiomeAffiliation: "Corruption"));
         mod.AddBlock("IridescentBrick", new BlockInfo("IridescentBrick", Hardness: 2.0f));
         mod.AddBlock("DemoniteBrick", new BlockInfo("DemoniteBrick", Hardness: 2.0f));
         mod.AddBlock("CandyCaneBlock", new BlockInfo("CandyCaneBlock", Hardness: 2.0f));
@@ -117,7 +117,7 @@ internal static class VanillaBlocks
         mod.AddBlock("FrozenSlimeBlock", new BlockInfo("FrozenSlimeBlock", Hardness: 2.0f));
         mod.AddBlock("AsphaltBlock", new BlockInfo("AsphaltBlock", Hardness: 2.0f));
         mod.AddBlock("SunplateBlock", new BlockInfo("SunplateBlock", Hardness: 2.0f));
-        mod.AddBlock("CrimsandBlock", new BlockInfo("CrimsandBlock", Hardness: 2.0f));
+        mod.AddBlock("CrimsandBlock", new BlockInfo("CrimsandBlock", Hardness: 2.0f, BiomeAffiliation: "Crimson"));
         mod.AddBlock("AmethystGemsparkBlock", new BlockInfo("AmethystGemsparkBlock", Hardness: 2.0f));
         mod.AddBlock("TopazGemsparkBlock", new BlockInfo("TopazGemsparkBlock", Hardness: 2.0f));
         mod.AddBlock("SapphireGemsparkBlock", new BlockInfo("SapphireGemsparkBlock", Hardness: 2.0f));
@@ -157,9 +157,12 @@ internal static class VanillaBlocks
         mod.AddBlock("LivingUltrabrightFireBlock", new BlockInfo("LivingUltrabrightFireBlock", Hardness: 2.0f));
         mod.AddBlock("ActiveStoneBlock", new BlockInfo("ActiveStoneBlock", Hardness: 2.0f));
         mod.AddBlock("InactiveStoneBlock", new BlockInfo("InactiveStoneBlock", Hardness: 2.0f));
-        mod.AddBlock("CorruptSandstone", new BlockInfo("CorruptSandstone", Hardness: 2.0f));
-        mod.AddBlock("CrimsonSandstone", new BlockInfo("CrimsonSandstone", Hardness: 2.0f));
-        mod.AddBlock("HallowSandstone", new BlockInfo("HallowSandstone", Hardness: 2.0f));
+        mod.AddBlock("CorruptSandstone", new BlockInfo("CorruptSandstone", Hardness: 2.0f, BiomeAffiliation: "Corruption"));
+        mod.AddBlock("CrimsonSandstone", new BlockInfo("CrimsonSandstone", Hardness: 2.0f, BiomeAffiliation: "Crimson"));
+        mod.AddBlock("HallowSandstone", new BlockInfo("HallowSandstone", Hardness: 2.0f, BiomeAffiliation: "Hallow"));
+        mod.AddBlock("CorruptHardenedSand", new BlockInfo("CorruptHardenedSand", Hardness: 1.2f, BiomeAffiliation: "Corruption"));
+        mod.AddBlock("CrimsonHardenedSand", new BlockInfo("CrimsonHardenedSand", Hardness: 1.2f, BiomeAffiliation: "Crimson"));
+        mod.AddBlock("HallowHardenedSand", new BlockInfo("HallowHardenedSand", Hardness: 1.2f, BiomeAffiliation: "Hallow"));
         mod.AddBlock("LesionBlock", new BlockInfo("LesionBlock", Hardness: 2.0f));
         mod.AddBlock("TeamBlockRed", new BlockInfo("TeamBlockRed", Hardness: 2.0f));
         mod.AddBlock("TeamBlockPink", new BlockInfo("TeamBlockPink", Hardness: 2.0f));

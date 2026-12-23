@@ -188,9 +188,13 @@ public static class WorldPlan
             {
                 "Grass" or "CorruptGrass" or "CrimsonGrass" or "JungleGrass" => "HallowedGrass",
                 "Dirt" when allowDirtToGrass => "HallowedGrass",
-                "Stone" or "Ebonstone" or "Crimstone" or "FleshBlock" or "Sandstone" or "Mud" or "Snow" => "Pearlstone",
+                "Stone" or "Ebonstone" or "Crimstone" or "FleshBlock" or "Mud" or "Snow" => "Pearlstone",
                 "Ice" or "PurpleIceBlock" or "RedIceBlock" or "PinkIceBlock" => "PinkIceBlock",
-                "Sand" or "Pearlsand" => "Pearlsand",
+                // WorldGen.Convert type 2: Sand->116 Pearlsand, HardenedSand->402,
+                // Sandstone->403 HallowSandstone (converts opposing infections too).
+                "Sand" or "Pearlsand" or "EbonsandBlock" or "CrimsandBlock" => "Pearlsand",
+                "HardenedSand" or "CorruptHardenedSand" or "CrimsonHardenedSand" or "HallowHardenedSand" => "HallowHardenedSand",
+                "Sandstone" or "CorruptSandstone" or "CrimsonSandstone" or "HallowSandstone" => "HallowSandstone",
                 _ => id,
             };
         }
@@ -200,8 +204,13 @@ public static class WorldPlan
             {
                 "Grass" or "HallowedGrass" or "CrimsonGrass" or "JungleGrass" => "CorruptGrass",
                 "Dirt" when allowDirtToGrass => "CorruptGrass",
-                "Stone" or "Pearlstone" or "Crimstone" or "FleshBlock" or "Sandstone" or "Mud" or "Snow" or "Sand" or "Pearlsand" => "Ebonstone",
+                "Stone" or "Pearlstone" or "Crimstone" or "FleshBlock" or "Mud" or "Snow" => "Ebonstone",
                 "Ice" or "PinkIceBlock" or "RedIceBlock" or "PurpleIceBlock" => "PurpleIceBlock",
+                // WorldGen.Convert corruption: Sand->112 Ebonsand, HardenedSand->398,
+                // Sandstone->400 CorruptSandstone.
+                "Sand" or "Pearlsand" or "EbonsandBlock" or "CrimsandBlock" => "EbonsandBlock",
+                "HardenedSand" or "CorruptHardenedSand" or "CrimsonHardenedSand" or "HallowHardenedSand" => "CorruptHardenedSand",
+                "Sandstone" or "CorruptSandstone" or "CrimsonSandstone" or "HallowSandstone" => "CorruptSandstone",
                 _ => id,
             };
         }
@@ -211,8 +220,13 @@ public static class WorldPlan
             {
                 "Grass" or "HallowedGrass" or "CorruptGrass" or "JungleGrass" => "CrimsonGrass",
                 "Dirt" when allowDirtToGrass => "CrimsonGrass",
-                "Stone" or "Pearlstone" or "Ebonstone" or "Sandstone" or "Mud" or "Snow" or "Sand" or "Pearlsand" => "Crimstone",
+                "Stone" or "Pearlstone" or "Ebonstone" or "Mud" or "Snow" => "Crimstone",
                 "Ice" or "PurpleIceBlock" or "PinkIceBlock" or "RedIceBlock" => "RedIceBlock",
+                // WorldGen.Convert type 4: Sand->234 Crimsand, HardenedSand->399,
+                // Sandstone->401 CrimsonSandstone.
+                "Sand" or "Pearlsand" or "EbonsandBlock" or "CrimsandBlock" => "CrimsandBlock",
+                "HardenedSand" or "CorruptHardenedSand" or "CrimsonHardenedSand" or "HallowHardenedSand" => "CrimsonHardenedSand",
+                "Sandstone" or "CorruptSandstone" or "CrimsonSandstone" or "HallowSandstone" => "CrimsonSandstone",
                 _ => id,
             };
         }
@@ -231,9 +245,12 @@ public static class WorldPlan
 
     public static bool IsBiomeSource(string id, string biome) => biome switch
     {
-        "Hallow" => id is "HallowedGrass" or "Pearlstone" or "Pearlsand" or "PinkIceBlock",
-        "Corruption" => id is "CorruptGrass" or "Ebonstone" or "PurpleIceBlock",
-        "Crimson" => id is "CrimsonGrass" or "Crimstone" or "FleshBlock" or "RedIceBlock",
+        "Hallow" => id is "HallowedGrass" or "Pearlstone" or "Pearlsand" or "PinkIceBlock"
+            or "HallowSandstone" or "HallowHardenedSand",
+        "Corruption" => id is "CorruptGrass" or "Ebonstone" or "PurpleIceBlock"
+            or "EbonsandBlock" or "CorruptSandstone" or "CorruptHardenedSand",
+        "Crimson" => id is "CrimsonGrass" or "Crimstone" or "FleshBlock" or "RedIceBlock"
+            or "CrimsandBlock" or "CrimsonSandstone" or "CrimsonHardenedSand",
         _ => false,
     };
 
@@ -241,9 +258,9 @@ public static class WorldPlan
         id is "HallowedGrass" or "CorruptGrass" or "CrimsonGrass";
 
     public static bool IsSpreadCandidate(string id) => id is
-        "Grass" or "Dirt" or "Stone" or "Sand" or "Sandstone" or "Snow" or "Ice" or "Mud" or
+        "Grass" or "Dirt" or "Stone" or "Sand" or "Sandstone" or "HardenedSand" or "Snow" or "Ice" or "Mud" or
         "PurpleIceBlock" or "PinkIceBlock" or "RedIceBlock" or
-        "Pearlstone" or "Pearlsand" or "HallowedGrass" or
-        "Ebonstone" or "CorruptGrass" or
-        "Crimstone" or "FleshBlock" or "CrimsonGrass";
+        "Pearlstone" or "Pearlsand" or "HallowedGrass" or "HallowSandstone" or "HallowHardenedSand" or
+        "Ebonstone" or "CorruptGrass" or "EbonsandBlock" or "CorruptSandstone" or "CorruptHardenedSand" or
+        "Crimstone" or "FleshBlock" or "CrimsonGrass" or "CrimsandBlock" or "CrimsonSandstone" or "CrimsonHardenedSand";
 }

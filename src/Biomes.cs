@@ -374,9 +374,12 @@ public static class BiomeDetector
     /// <summary>Vanilla biome family associated with an infected source block (Hallow/Corruption/Crimson).</summary>
     public static string GetInfectionBiome(string? blockId) => blockId switch
     {
-        "HallowedGrass" or "Pearlstone" or "Pearlsand" or "PinkIceBlock" => "Hallow",
-        "CorruptGrass" or "Ebonstone" or "PurpleIceBlock" => "Corruption",
-        "CrimsonGrass" or "Crimstone" or "FleshBlock" or "RedIceBlock" => "Crimson",
+        "HallowedGrass" or "Pearlstone" or "Pearlsand" or "PinkIceBlock" or
+            "HallowSandstone" or "HallowHardenedSand" => "Hallow",
+        "CorruptGrass" or "Ebonstone" or "PurpleIceBlock" or
+            "EbonsandBlock" or "CorruptSandstone" or "CorruptHardenedSand" => "Corruption",
+        "CrimsonGrass" or "Crimstone" or "FleshBlock" or "RedIceBlock" or
+            "CrimsandBlock" or "CrimsonSandstone" or "CrimsonHardenedSand" => "Crimson",
         _ => string.Empty,
     };
 
@@ -385,10 +388,13 @@ public static class BiomeDetector
 
     /// <summary>Blocks eligible for Hardmode biome spread (base terrain and opposing infections).</summary>
     public static bool IsInfectionTarget(string? blockId) => blockId is
-        "Grass" or "Dirt" or "JungleGrass" or "Stone" or "Sand" or "Sandstone" or "Snow" or "Ice" or "Mud" or
+        "Grass" or "Dirt" or "JungleGrass" or "Stone" or "Sand" or "Sandstone" or "HardenedSand" or "Snow" or "Ice" or "Mud" or
         "PurpleIceBlock" or "PinkIceBlock" or "RedIceBlock" or
         "HallowedGrass" or "Pearlstone" or "Pearlsand" or "CorruptGrass" or "Ebonstone" or
-        "CrimsonGrass" or "Crimstone" or "FleshBlock";
+        "CrimsonGrass" or "Crimstone" or "FleshBlock" or
+        "EbonsandBlock" or "CrimsandBlock" or
+        "CorruptSandstone" or "CrimsonSandstone" or "HallowSandstone" or
+        "CorruptHardenedSand" or "CrimsonHardenedSand" or "HallowHardenedSand";
 
     /// <summary>Green Solution / Purification Powder restoration table (vanilla WorldGen.Convert type 0).</summary>
     public static string PurifyBlockId(string? blockId) => blockId switch
@@ -396,7 +402,9 @@ public static class BiomeDetector
         "CorruptGrass" or "CrimsonGrass" or "HallowedGrass" => "Grass",
         "Ebonstone" or "Crimstone" or "Pearlstone" or "FleshBlock" => "Stone",
         "PurpleIceBlock" or "PinkIceBlock" or "RedIceBlock" => "Ice",
-        "Pearlsand" => "Sand",
+        "Pearlsand" or "EbonsandBlock" or "CrimsandBlock" => "Sand",
+        "CorruptSandstone" or "CrimsonSandstone" or "HallowSandstone" => "Sandstone",
+        "CorruptHardenedSand" or "CrimsonHardenedSand" or "HallowHardenedSand" => "HardenedSand",
         _ => blockId ?? string.Empty,
     };
 

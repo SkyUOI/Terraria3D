@@ -450,11 +450,10 @@ public partial class MainGameUi
         slot.KeyNum.Scale = Vector2.One * factor;
         if (slot.Amount.Text.Length == 0) return;
         slot.Amount.ResetSize();
-        float scale = Math.Min(factor, (side - 4) / slot.Amount.Size.X);
-        slot.Amount.Scale = Vector2.One * scale;
-        slot.Amount.Position = new Vector2(
-            Math.Min(10 * factor, side - slot.Amount.Size.X * scale - 2),
-            Math.Min(26 * factor, side - slot.Amount.Size.Y * scale)).Floor();
+        // Vanilla ItemSlot.Draw stack text: ItemStack font at inventoryScale factor,
+        // position + (10, 26)*factor (origin LineSpacing cancels in y).
+        slot.Amount.Scale = Vector2.One * factor;
+        slot.Amount.Position = new Vector2(10f * factor, 26f * factor);
     }
 
     private bool _barSettled;

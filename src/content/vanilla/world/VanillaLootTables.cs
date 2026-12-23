@@ -592,11 +592,14 @@ internal static class VanillaLootTables
             "TorchZombie", "ArmedTorchZombie", "MaggotZombie", "MossZombie",
             "ArmedZombiePincussion", "ArmedZombieSlimed", "ArmedZombieSwamp",
             "ArmedZombieTwiggy", "ArmedZombieCenx",
-            "DemonTaxCollector", "SandShark", "SandsharkCorrupt",
-            "SandsharkCrimson", "SandsharkHallow",
+            "DemonTaxCollector",
         })
             mod.AddLootTable(coinOnlyId,
                 [new LootEntry("CopperCoin", 1.0f, 20, 55)]);
+        // ItemDropDatabase.RegisterMiscDrops: RegisterToMultipleNPCs(Common(319, 8), 542..545).
+        foreach (string sandSharkId in new[] { "SandShark", "SandsharkCorrupt", "SandsharkCrimson", "SandsharkHallow" })
+            mod.AddLootTable(sandSharkId,
+                [new LootEntry("SharkFin", 1f / 8f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 55)]);
         mod.AddLootTable("LibrarianSkeleton",
             [new LootEntry("BoneWand", 1f / 250f, 1, 1), new LootEntry("TallyCounter", 0.01f, 1, 1), new LootEntry("GoldenKey", 1f / 65f, 1, 1), new LootEntry("ClothierVoodooDoll", 1f / 300f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 55)]);
         mod.AddLootTable("RockGolem",

@@ -139,24 +139,23 @@ public partial class MainGameUi : Control
 
     private void BuildChestUi()
     {
+        // Vanilla ChestUI.DrawSlots: inventoryScale 0.755, grid origin (73, invBottom 258).
+        const float chestScale = 0.755f;
+        const float chestPitch = 56f * chestScale;
+        const float chestSlotSide = 52f * chestScale;
         _chestLayer = new Control
         {
             Name = "VanillaChestLayer",
             Visible = false,
-            Position = new Vector2(68f, 274f),
-            Size = new Vector2(560f, 224f),
+            Position = new Vector2(73f, 258f),
+            Size = new Vector2(560f * chestScale, 224f * chestScale),
             MouseFilter = MouseFilterEnum.Ignore,
         };
         _hudRoot.AddChild(_chestLayer);
 
-        _chestTitleLabel = new Label
-        {
-            Position = new Vector2(0f, -20f),
-            Text = Tr("Main.Terraria3D.Chest.Default"),
-            MouseFilter = MouseFilterEnum.Ignore,
-        };
-        TerrariaUiKit.StyleLabel(_chestTitleLabel, 15, TerrariaUiKit.HoverGold, outline: 2);
-        _chestLayer.AddChild(_chestTitleLabel);
+        // Vanilla ChestUI.DrawName draws at (504, invBottom) with white MouseText.
+        _chestTitleLabel = Caption(_chestLayer, "ChestTitle", Tr("Main.Terraria3D.Chest.Default"), 431f, -2f, 19);
+        _chestTitleLabel.Name = "ChestTitle";
 
         for (int i = 0; i < PlacedChest.SlotCount; i++)
         {
@@ -164,8 +163,8 @@ public partial class MainGameUi : Control
             int row = i / 10;
             var sw = CreateSlotWidget(
                 $"ChestSlot_{i}",
-                new Vector2(col * 44f, row * 44f),
-                new Vector2(40f, 40f),
+                new Vector2(Mathf.Floor(col * chestPitch), Mathf.Floor(row * chestPitch)),
+                new Vector2(chestSlotSide, chestSlotSide),
                 "Inventory_Back5");
             int idx = i;
             sw.Root.GuiInput += ev => OnChestSlotInput(idx, ev);
@@ -173,26 +172,27 @@ public partial class MainGameUi : Control
             _chestSlots[i] = sw;
         }
 
-        // Right-side vanilla chest action buttons (Loot All / Deposit All / Quick Stack)
-        var actions = new VBoxContainer
+        // Vanilla ChestUI.DrawButtons: left edge x=506, text center y=invBottom+40+ID*26.
+        var actions = Layer(_chestLayer, "ChestActions", 506f - 73f, 0f);
+        void AddAction(string text, Action onClick, int index)
         {
-            Position = new Vector2(448f, 4f),
-            Size = new Vector2(106f, 168f),
-        };
-        actions.AddThemeConstantOverride("separation", 6);
-        actions.AddChild(CreateChestActionBtn(Tr("Main.Terraria3D.Chest.LootAll"), () =>
+            var btn = CreateChestActionBtn(text, onClick);
+            actions.AddChild(btn);
+            btn.Size = btn.GetCombinedMinimumSize();
+            btn.Position = new Vector2(0f, 40f + index * 26f - btn.Size.Y * 0.5f);
+        }
+        AddAction(Tr("Main.Terraria3D.Chest.LootAll"), () =>
         {
             if (_openChest != null && Player != null) { _openChest.LootAll(Player.Inventory); RefreshAllHud(); }
-        }));
-        actions.AddChild(CreateChestActionBtn(Tr("Main.Terraria3D.Chest.DepositAll"), () =>
+        }, 0);
+        AddAction(Tr("Main.Terraria3D.Chest.DepositAll"), () =>
         {
             if (_openChest != null && Player != null) { _openChest.DepositAll(Player.Inventory); RefreshAllHud(); }
-        }));
-        actions.AddChild(CreateChestActionBtn(Tr("Main.Terraria3D.Chest.QuickStack"), () =>
+        }, 1);
+        AddAction(Tr("Main.Terraria3D.Chest.QuickStack"), () =>
         {
             if (_openChest != null && Player != null) { _openChest.QuickStack(Player.Inventory); RefreshAllHud(); }
-        }));
-        _chestLayer.AddChild(actions);
+        }, 2);
     }
 
     private static Button CreateChestActionBtn(string text, Action onClick)

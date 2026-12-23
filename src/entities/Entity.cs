@@ -81,6 +81,9 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     /// <summary>Regression/showcase hook for the global yoyo rule rolls (0 succeeds, -1 = random).</summary>
     public int YoyoDropRollOverride { get; set; } = -1;
 
+    /// <summary>Regression/showcase hook for the global Living Fire Block 1/50 roll (0 succeeds, -1 = random).</summary>
+    public int LivingFireRollOverride { get; set; } = -1;
+
     /// <summary>While true, damage is ignored (e.g. Brain of Cthulhu protected by living Creepers).</summary>
     public bool DamageImmune { get; set; }
 
@@ -436,6 +439,10 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         // Vanilla global yoyo drops: Cascade / Amarok / Yelets / HelFire.
         if (!SpawnedFromStatue && mainScene?.Network?.IsClient != true)
             YoyoDropRules.TryDropYoyos(this, YoyoDropRollOverride);
+
+        // Vanilla global Living Fire Block drop: Hardmode Underworld enemies 1/50 for 20-50 blocks.
+        if (!SpawnedFromStatue && mainScene?.Network?.IsClient != true)
+            LivingFireDropRules.TryDropLivingFire(this, LivingFireRollOverride);
 
         if (_bannerInteraction && !IsInGroup("boss") && GodotObject.IsInstanceValid(Player))
         {

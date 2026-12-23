@@ -7,18 +7,32 @@ using static Terraria3D.ui.main_game_ui.HudElements;
 namespace Terraria3D.ui.main_game_ui;
 
 /// <summary>
-/// Vanilla Main.DrawInfoAccs informational accessory HUD: a right-aligned
-/// vertical list of active info displays (original InfoIcon_0..12 sprites and
-/// text colors), and a horizontal icon row below the corner minimap while the
-/// inventory is open. Hovering shows the display name; left-clicking in the
-/// inventory toggles hideInfo (dimmed icon, hidden while inventory is closed).
+/// Vanilla Main.DrawInfoAccs informational accessory HUD:
+/// - Closed inventory: fixed right column at screenWidth - 280, 22px row step
+///   per vanilla info type slot (20px when screenHeight &lt; 650), +261 below the
+///   corner minimap, Mouse_Text text at +20/-4 with 215px max width compression
+///   (and the &lt; 0.58 vertical scale compensation).
+/// - Open inventory: horizontal InfoIcon row starting at screenWidth - 290,
+///   unless ShouldDrawInfoIconsHorizontally falls back to the two-column
+///   vertical grid left of the equipment slots (GetInfoAccIconPosition).
+/// Hovering shows the display name; left-clicking in the inventory toggles
+/// hideInfo (dimmed icon, hidden while inventory is closed).
 /// </summary>
 public partial class MainGameUi
 {
     private const int MaxInfoRows = 12;
-    private const float InfoRowHeight = 22f;
+    private const float InfoRowStep = 22f;
+    private const float InfoRowStepCompact = 20f;
     private const float InfoIconRowSpacing = 20f;
-    private const float InfoTextWidth = 250f;
+    private const float InfoTextMaxWidth = 215f;
+    private const float InfoRussianExtraWidth = 50f;
+    private const float InfoMinimapOffset = 261f;
+    private const int InfoMinimapReservedHeight = 256;
+
+    // Vanilla DrawInterface_28_InfoAccs forces inventoryScale = 0.6f while
+    // drawing info accessories: (int)(52f * 0.6f) = 31.
+    private const int InfoVerticalGridSlot = 31;
+    private const int RecommendedEquipmentPushUp = 600;
 
     private sealed class InfoWidget
     {
@@ -28,8 +42,10 @@ public partial class MainGameUi
         public TextureRect HoverMark = null!;
         public int HideIndex = -1;
         public int IconIndex;
+        public int Slot = -1;
         public string LabelKey = string.Empty;
         public bool Hidden;
+        public Color BaseColor = Colors.White;
     }
 
     private Control _infoLayer = null!;
@@ -58,17 +74,21 @@ public partial class MainGameUi
             {
                 Name = $"InfoRow_{i}",
                 Position = Vector2.Zero,
-                Size = new Vector2(InfoTextWidth + 20f, InfoRowHeight),
+                Size = new Vector2(14, 14),
                 MouseFilter = MouseFilterEnum.Ignore,
                 Visible = false,
             };
-            var icon = Picture(root, "Icon", null, 2, 4);
+            // Vanilla info icons are native 14x14 sprites drawn at vector2; the
+            // +2/+4 offsets from the old implementation are intentionally gone.
+            var icon = Picture(root, "Icon", null, 0, 0);
             icon.Size = new Vector2(14, 14);
             icon.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
-            var text = Caption(root, "Text", "", 20, -3, 16, 2);
-            text.Size = new Vector2(InfoTextWidth, 24);
+            var text = Caption(root, "Text", "", 20, -4, 18, 2);
+            text.Size = new Vector2(InfoTextMaxWidth + InfoRussianExtraWidth, 24);
             text.VerticalAlignment = VerticalAlignment.Center;
-            var hover = Picture(root, "HoverMark", LocalAssets.Image("InfoIcon_13"), 0, 0);
+            text.PivotOffset = Vector2.Zero;
+            text.ClipText = false;
+            var hover = Picture(root, "HoverMark", LocalAssets.Image("InfoIcon_13"), -2, -2);
             hover.Size = new Vector2(18, 18);
             hover.Visible = false;
             hover.Modulate = new Color(255f / 255f, 231f / 255f, 69f / 255f, 1f);
@@ -116,24 +136,107 @@ public partial class MainGameUi
         PositionInfoRows();
     }
 
+    private bool CornerMinimapShown =>
+        _minimap != null && _minimap.MapStyle == 1 && !_minimap.FullscreenOpen;
+
+    // Vanilla Main.ShouldDrawInfoIconsHorizontally.
+    private bool ShouldDrawInfoIconsHorizontally(Vector2 rawViewport)
+    {
+        int style = _minimap?.MapStyle ?? 0;
+        bool mapEnabled = style != 0;
+        if (style == 1 && mapEnabled && rawViewport.Y < 820f) return false;
+        if (style != 1 && rawViewport.X < 855f) return false;
+        return true;
+    }
+
+    private static bool IsRussianLocale()
+    {
+        string locale = TranslationServer.GetLocale();
+        return locale.StartsWith("ru", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Vanilla info types are rendered in a fixed 0..11 iteration order; the
+    /// HideIndex/IconIndex identify which slot each active display occupies.
+    /// </summary>
+    private static int InfoTypeSlot(int hideIndex, int iconIndex) => hideIndex switch
+    {
+        0 => 0,   // watch
+        1 => 1,   // weather radio
+        7 => 2,   // moon phase calendar
+        2 => 3,   // fish finder
+        10 => 4,  // metal detector
+        11 => 5,  // lifeform analyzer
+        5 => 6,   // radar
+        6 => 7,   // tally counter
+        12 => 8,  // dps meter
+        9 => 9,   // stopwatch
+        3 => 10,  // compass
+        4 => 11,  // depth meter
+        _ => iconIndex,
+    };
+
     private void PositionInfoRows()
     {
         if (_infoLayer == null || _hudRoot == null) return;
         float width = _hudRoot.Size.X;
-        bool corner = _minimap?.CornerVisible == true;
-        float top = corner ? 352f : 94f;
+        float hudHeight = _hudRoot.Size.Y;
+        Vector2 rawViewport = GetViewportRect().Size;
+        bool cornerMap = CornerMinimapShown;
         int count = Math.Min(VisibleInfoDisplayCount, MaxInfoRows);
         if (PlayerInventoryOpen)
         {
-            float startX = width - 50f - InfoIconRowSpacing * count;
-            for (int i = 0; i < count; i++)
-                _infoRows[i].Root.Position = new Vector2(Mathf.Round(startX + InfoIconRowSpacing * i), top);
+            if (ShouldDrawInfoIconsHorizontally(rawViewport))
+            {
+                // GetInfoAccIconPosition playerInventory horizontal branch:
+                // X = screenWidth - 280 + 20 * drawnCount - 10, Y = 94 (+261 minimap).
+                float top = 94f + (cornerMap ? InfoMinimapOffset : 0f);
+                for (int i = 0; i < count; i++)
+                {
+                    float x = width - 280f - 10f + InfoIconRowSpacing * i;
+                    _infoRows[i].Root.Position = new Vector2(Mathf.Round(x), Mathf.Round(top));
+                }
+            }
+            else
+            {
+                // GetInfoAccIconPosition vertical fallback grid (two columns)
+                // with DrawInterface_28_InfoAccs inventoryScale = 0.6f.
+                int mH = cornerMap ? InfoMinimapReservedHeight : 0;
+                mH = Math.Min(mH, Math.Max(0, (int)hudHeight - RecommendedEquipmentPushUp));
+                bool equipPage2 = _miscPage != null && _miscPage.Visible;
+                for (int i = 0; i < count; i++)
+                {
+                    float x = 697f - InfoVerticalGridSlot * 4f + width - 800f
+                        + InfoIconRowSpacing * (i % 2);
+                    float y = 114f + mH + InfoVerticalGridSlot * 7f + (InfoVerticalGridSlot / 2)
+                        + 20f * (i / 2) + 8f * (i / 4) - 20f;
+                    if (equipPage2)
+                    {
+                        x += InfoVerticalGridSlot + InfoVerticalGridSlot / 2f;
+                        y -= InfoVerticalGridSlot;
+                    }
+                    _infoRows[i].Root.Position = new Vector2(Mathf.Round(x), Mathf.Round(y));
+                }
+            }
         }
         else
         {
-            float x = width - 280f;
+            // GetInfoAccIconPosition + DrawInfoAccs non-inventory branch:
+            // icon (screenWidth - 280, 94 + step * typeSlot (+261 minimap));
+            // Russian culture shifts by StartX -50 and widens text to 265.
+            bool russian = IsRussianLocale();
+            float startX = russian ? -50f : 0f;
+            float step = rawViewport.Y < 650f ? InfoRowStepCompact : InfoRowStep;
+            float baseX = width - 280f + startX;
+            float baseY = 94f + (cornerMap ? InfoMinimapOffset : 0f);
             for (int i = 0; i < count; i++)
-                _infoRows[i].Root.Position = new Vector2(x, top + InfoRowHeight * i);
+            {
+                int slot = _infoRows[i].Slot;
+                if (slot < 0 || slot >= MaxInfoRows) slot = i;
+                _infoRows[i].Root.Position = new Vector2(
+                    Mathf.Round(baseX),
+                    Mathf.Round(baseY + step * slot));
+            }
         }
     }
 
@@ -151,6 +254,20 @@ public partial class MainGameUi
         UpdateInfoTooltip();
     }
 
+    private Vector2 ComputeInfoTextScale(Label label, string text, float maxWidth)
+    {
+        label.Scale = Vector2.One;
+        if (string.IsNullOrEmpty(text) || maxWidth <= 0f) return Vector2.One;
+        Font? font = label.GetThemeFont("font");
+        if (font == null) return Vector2.One;
+        int fontSize = label.GetThemeFontSize("font_size");
+        float width = font.GetStringSize(text, HorizontalAlignment.Left, -1, fontSize).X;
+        if (width <= maxWidth || width <= 0f) return Vector2.One;
+        float scaleX = maxWidth / width;
+        float scaleY = scaleX < 0.58f ? 1f - scaleX / 3f : 1f;
+        return new Vector2(scaleX, scaleY);
+    }
+
     private void RefreshInfoHud(bool force)
     {
         if (Player == null || _infoLayer == null) return;
@@ -162,6 +279,9 @@ public partial class MainGameUi
         ActiveInfoDisplayCount = lines.Count;
         VisibleInfoDisplayCount = Math.Min(shown.Count, MaxInfoRows);
 
+        bool inventory = PlayerInventoryOpen;
+        bool russian = IsRussianLocale();
+        float maxTextWidth = InfoTextMaxWidth + (russian ? InfoRussianExtraWidth : 0f);
         bool visible = !_minimap.FullscreenOpen && !_settingsModal.Visible &&
             (!BlocksWorldInput || PlayerInventoryOpen);
         _infoLayer.Visible = visible;
@@ -173,6 +293,7 @@ public partial class MainGameUi
             {
                 widget.Root.Visible = false;
                 widget.HideIndex = -1;
+                widget.Slot = -1;
                 widget.LabelKey = string.Empty;
                 continue;
             }
@@ -180,33 +301,36 @@ public partial class MainGameUi
             widget.Root.Visible = true;
             widget.HideIndex = line.HideIndex;
             widget.IconIndex = line.IconIndex;
+            widget.Slot = InfoTypeSlot(line.HideIndex, line.IconIndex);
             widget.LabelKey = line.LabelKey;
             widget.Hidden = line.Hidden;
+            widget.BaseColor = line.ValueColor;
             widget.Icon.Texture = LocalAssets.Image($"InfoIcon_{line.IconIndex}");
-            widget.Root.MouseFilter = PlayerInventoryOpen ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
-            widget.Root.MouseDefaultCursorShape = PlayerInventoryOpen ? CursorShape.PointingHand : CursorShape.Arrow;
-            if (PlayerInventoryOpen)
+            // Vanilla hit/hover bounds are the native 14x14 icon (the hover
+            // mark extends -2,-2 to 16,16 when inventory is open).
+            widget.Root.Size = new Vector2(14, 14);
+            widget.Root.MouseFilter = inventory ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
+            widget.Root.MouseDefaultCursorShape = inventory ? CursorShape.PointingHand : CursorShape.Arrow;
+            widget.Icon.Position = Vector2.Zero;
+            widget.Icon.Size = new Vector2(14, 14);
+            widget.HoverMark.Position = new Vector2(-2, -2);
+            widget.HoverMark.Visible = false;
+            widget.Text.Modulate = Colors.White;
+            widget.Text.Scale = Vector2.One;
+            if (inventory)
             {
-                widget.Root.Size = new Vector2(18, 18);
-                widget.Icon.Position = new Vector2(2, 2);
-                widget.Icon.Size = new Vector2(14, 14);
                 widget.Icon.Modulate = line.Hidden
                     ? new Color(80f / 255f, 80f / 255f, 80f / 255f, 70f / 255f)
                     : Colors.White;
                 widget.Text.Visible = false;
-                widget.HoverMark.Position = new Vector2(0, 0);
-                widget.HoverMark.Visible = false;
             }
             else
             {
-                widget.Root.Size = new Vector2(InfoTextWidth + 20f, InfoRowHeight);
-                widget.Icon.Position = new Vector2(2, 4);
-                widget.Icon.Size = new Vector2(14, 14);
                 widget.Icon.Modulate = Colors.White;
                 widget.Text.Visible = true;
                 widget.Text.Text = line.Value;
                 widget.Text.Modulate = line.ValueColor;
-                widget.HoverMark.Visible = false;
+                widget.Text.Scale = ComputeInfoTextScale(widget.Text, line.Value, maxTextWidth);
             }
         }
         PositionInfoRows();
@@ -304,4 +428,40 @@ public partial class MainGameUi
 
     public int InfoRowHideIndex(int index) =>
         index >= 0 && index < MaxInfoRows && _infoRows != null ? _infoRows[index].HideIndex : -1;
+
+    // ---- Regression/showcase layout accessors (virtual HUD coordinates) ----
+
+    public bool InfoHorizontalLayoutForTest =>
+        PlayerInventoryOpen && ShouldDrawInfoIconsHorizontally(GetViewportRect().Size);
+
+    public Vector2 InfoRowRootPositionForTest(int index) =>
+        index >= 0 && index < MaxInfoRows && _infoRows != null ? _infoRows[index].Root.Position : Vector2.Zero;
+
+    public Vector2 InfoRowIconPositionForTest(int index) =>
+        index >= 0 && index < MaxInfoRows && _infoRows != null
+            ? _infoRows[index].Root.Position + _infoRows[index].Icon.Position
+            : Vector2.Zero;
+
+    public Vector2 InfoRowTextPositionForTest(int index) =>
+        index >= 0 && index < MaxInfoRows && _infoRows != null
+            ? _infoRows[index].Root.Position + _infoRows[index].Text.Position
+            : Vector2.Zero;
+
+    public Vector2 InfoRowTextScaleForTest(int index) =>
+        index >= 0 && index < MaxInfoRows && _infoRows != null ? _infoRows[index].Text.Scale : Vector2.One;
+
+    public int InfoRowSlotForTest(int index) =>
+        index >= 0 && index < MaxInfoRows && _infoRows != null ? _infoRows[index].Slot : -1;
+
+    public int InfoRowFontSizeForTest(int index) =>
+        index >= 0 && index < MaxInfoRows && _infoRows != null ? _infoRows[index].Text.GetThemeFontSize("font_size") : 0;
+
+    public Vector2 ComputeInfoTextScaleForTest(string text)
+    {
+        float maxWidth = InfoTextMaxWidth + (!PlayerInventoryOpen && IsRussianLocale() ? InfoRussianExtraWidth : 0f);
+        return ComputeInfoTextScale(_infoRows[0].Text, text, maxWidth);
+    }
+
+    public float InfoMaxTextWidthForTest =>
+        InfoTextMaxWidth + (!PlayerInventoryOpen && IsRussianLocale() ? InfoRussianExtraWidth : 0f);
 }

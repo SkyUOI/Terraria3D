@@ -1100,6 +1100,29 @@ public partial class Main : Node3D
     /// <summary>Mark the vanilla NPC.downedGoblins world progress flag (called on Goblin Army defeat).</summary>
     public void MarkGoblinArmyDefeated() => Persistence.DownedGoblins = true;
 
+    // ===== Halloween seasonal town shop stock (vanilla Main.halloween) =====
+    /// <summary>Test override: -1 uses system date, 0/1 forces the Halloween season off/on.</summary>
+    public int HalloweenSeasonOverrideForTest { get; set; } = -1;
+
+    /// <summary>Vanilla Main.isHalloweenDateNow / checkHalloween: October 10 through November 1.</summary>
+    public bool IsHalloweenSeason => HalloweenSeasonOverrideForTest >= 0
+        ? HalloweenSeasonOverrideForTest != 0
+        : IsHalloweenDateNow();
+
+    private static bool IsHalloweenDateNow()
+    {
+        DateTime now = DateTime.Now;
+        int day = now.Day;
+        int month = now.Month;
+        if (day < 10 || month != 10)
+        {
+            if (day <= 1)
+                return month == 11;
+            return false;
+        }
+        return true;
+    }
+
     // ===== Frost Legion / Santa Claus seasonal arrival (vanilla Main.xMas + NPC.downedFrost) =====
     /// <summary>Test override: -1 uses system date, 0/1 forces the Christmas season off/on.</summary>
     public int XMasSeasonOverrideForTest { get; set; } = -1;

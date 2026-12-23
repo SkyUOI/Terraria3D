@@ -498,13 +498,15 @@ public static class TownNpcSystem
 
     // ── Vanilla Chest.SetupShop conditions mapped to this project's world state ──
     // Secret seed traits (remix/tenth-anniversary/not-the-bees/get-good/infected/vampire)
-    // and Halloween seasonal flags are absent from the 3D world and evaluate false.
+    // evaluate false. Halloween seasonal stock follows Main.halloween (Oct 10 - Nov 1).
     // Moon phase: the 8-phase lunar cycle advances at dawn and drives the vanilla
     // moon-phase shop branches below (Dryad, Clothier, Steampunker, Dye Trader,
     // Stylist, Skeleton Merchant's subset, Golfer, Zoologist, Mechanic, Painter).
     // Silver ore tier is the normal/Test world tier. Glowshroom is checked by name if added.
 
     private static bool IsDay(Main? main) => main == null || !main.IsNight;
+
+    private static bool Halloween(Main? main) => main?.IsHalloweenSeason == true;
 
     private static bool Hardmode(Main? main)
     {
@@ -716,6 +718,12 @@ public static class TownNpcSystem
         if (HasPlayerItem(main, "NailGun")) Add("Nail");
         if (HasPlayerItem(main, "CandyCornRifle")) Add("CandyCorn");
         if (HasPlayerItem(main, "JackOLanternLauncher")) Add("ExplosiveJackOLantern");
+        if (Halloween(main))
+        {
+            Add("NurseHat");
+            Add("NurseShirt");
+            Add("NursePants");
+        }
         return stock;
     }
 
@@ -759,6 +767,11 @@ public static class TownNpcSystem
         if (hardmode) Add("HallowedGrassEcho");
         if (ZoneUnderworld(main)) Add("AshGrassSeeds");
         else if (ZoneGlowshroom(main)) Add("MushroomGrassSeeds");
+        if (Halloween(main))
+        {
+            Add("DryadCoverings");
+            Add("DryadLoincloth");
+        }
         Add("DayBloomPlanterBox");
         Add("MoonglowPlanterBox");
         Add("BlinkrootPlanterBox");
@@ -959,7 +972,7 @@ public static class TownNpcSystem
             Add("VictorianGothDress");
         }
         if (ZoneSnow(main)) Add("Beanie");
-        // Halloween seasonal stock (GuyFawkesMask, ClothierJacket, ClothierPants) is absent.
+        if (Halloween(main)) Add("GuyFawkesMask");
         // Vanilla Chest.SetupShop case 5 hardmode moon-phase outfit variants.
         if (Hardmode(main))
         {
@@ -993,6 +1006,11 @@ public static class TownNpcSystem
         // NPC.downedFrost gates the Clothier day/night hat pair.
         if (main?.IsFrostLegionDefeated() == true)
             Add(day ? "BallaHat" : "GangstaHat");
+        if (Halloween(main))
+        {
+            Add("ClothierJacket");
+            Add("ClothierPants");
+        }
         if (main?.WorldEvents?.IsPartyActive == true)
         {
             Add("PartyBundleOfBalloonsAccessory");
@@ -1022,7 +1040,7 @@ public static class TownNpcSystem
         Add("MusicBox");
         Add("EmptyDropper");
         if (Hardmode(main) && BloodMoon(main)) Add("DeadCellsKillingDeck");
-        // Halloween WizardsHat is absent.
+        if (Halloween(main)) Add("WizardsHat");
         return stock;
     }
 
@@ -1083,7 +1101,7 @@ public static class TownNpcSystem
             Add("Cog");
             Add("SteampunkMinecart");
         }
-        // Halloween SteampunkGoggles is absent.
+        if (Halloween(main)) Add("SteampunkGoggles");
         return stock;
     }
 
@@ -1263,7 +1281,12 @@ public static class TownNpcSystem
             Add("SpectreGoggles");
             Add("EchoBlock");
         }
-        // Halloween CyborgHelmet/Shirt/Pants stock is absent.
+        if (Halloween(main))
+        {
+            Add("CyborgHelmet");
+            Add("CyborgShirt");
+            Add("CyborgPants");
+        }
         if (martians)
         {
             Add("HiTekSunglasses");
@@ -1390,7 +1413,7 @@ public static class TownNpcSystem
         Add("OasisFountain");
         if (HasPlayerItem(main, "StakeLauncher")) Add("Stake");
         if (HasPlayerItem(main, "Stynger")) Add("StyngerBolt");
-        // Halloween Cauldron seasonal stock is absent.
+        if (Halloween(main)) Add("Cauldron");
         return stock;
     }
 
@@ -1774,6 +1797,11 @@ public static class TownNpcSystem
         void Add(string id) => stock.Add(id);
         Add("DyeVat");
         Add("EasterBlock");
+        if (Halloween(main))
+        {
+            Add("DyeTraderTurban");
+            Add("DyeTraderRobe");
+        }
         Add("SilverDye");
         Add("BrownDye");
         if (main?.Network?.IsClient == true) Add("TeamDye");

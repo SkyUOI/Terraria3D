@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.items;
 using Terraria3D.world;
 
 namespace Terraria3D.entities.npcs;
@@ -581,6 +582,12 @@ public partial class Npc : Entity
     {
         // Town NPCs don't permanently die — they respawn later
         GD.Print($"[NPC] {NpcId} has been slain (will respawn)");
+        if (GetTree()?.CurrentScene is Main main && main.SpawnManager != null)
+        {
+            int Next(int max) => max <= 1 ? 0 : GD.RandRange(0, max - 1);
+            foreach (var (itemId, amount) in TownNpcDeathDrops.Roll(TypeId, GivenName, main.IsHardmode, Next))
+                main.SpawnManager.SpawnDroppedItem(itemId, amount, GlobalPosition);
+        }
         // Future: schedule respawn after a delay
         QueueFree();
     }

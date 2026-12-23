@@ -177,12 +177,12 @@ func run_host():
 	if b == null or not b.EchoMonolithActive:
 		return fail("Host wiring pulse did not activate monolith B.")
 
-	# 6. Client direct toggle B off, then client local wire pulse B on -> both host-validated.
+	# 6. Client direct toggle B off, then client wire pulse B on -> host-authoritative pulse validates and activates B.
 	if not await _wait_until(func(): return int(net.EchoMonolithStateRequestsReceived) >= 2 and _monolith(client_b) != null and not _monolith(client_b).EchoMonolithActive, 15.0,
 			"Host never applied client direct monolith B toggle off."):
 		return
-	if not await _wait_until(func(): return int(net.EchoMonolithStateRequestsReceived) >= 3 and _monolith(client_b) != null and _monolith(client_b).EchoMonolithActive, 15.0,
-			"Host never applied client wiring monolith B toggle on."):
+	if not await _wait_until(func(): return int(net.WiringPulseRequestsReceived) >= 1 and _monolith(client_b) != null and _monolith(client_b).EchoMonolithActive, 15.0,
+			"Host never applied client wiring monolith B pulse on."):
 		return
 
 	# 7. Host hammer removal of A broadcasts; host drop spawned.

@@ -184,16 +184,15 @@ func run_client():
 	if not world.Wiring.PlaceWireColor(client_b, 0):
 		return fail("Client failed to place local wire at monolith B.")
 	var states_before := int(net.EchoMonolithStatePacketsReceived)
+	var pulses_before := int(net.WiringPulseRequestsSent)
 	if world.Wiring.TriggerAtColor(client_b, 0) <= 0:
-		return fail("Client wiring pulse did not trigger monolith B.")
+		return fail("Client wiring pulse did not dispatch to host for monolith B.")
+	if int(net.WiringPulseRequestsSent) < pulses_before + 1:
+		return fail("Client wiring pulse did not send ServerRequestWiringPulse.")
 	if _monolith(client_b) == null:
-		return fail("Client monolith B missing after wiring pulse.")
-	if not _monolith(client_b).EchoMonolithActive:
-		return fail("Client wiring pulse did not optimistically activate monolith B.")
-	if int(net.EchoMonolithStateRequestsSent) < 3:
-		return fail("Client wiring toggle did not send state request.")
-	if not await _wait_until(func(): return int(net.EchoMonolithStatePacketsReceived) >= states_before + 1 and _monolith(client_b).EchoMonolithActive, 12.0,
-			"Client did not receive host confirmation for wiring activation of B."):
+		return fail("Client monolith B missing after wiring pulse request.")
+	if not await _wait_until(func(): return int(net.EchoMonolithStatePacketsReceived) >= states_before + 1 and _monolith(client_b) != null and _monolith(client_b).EchoMonolithActive, 12.0,
+			"Client did not receive host-authoritative wiring activation of B."):
 		return
 
 	# 7. Host hammers A -> client mirror removes it while active B keeps echo sight.

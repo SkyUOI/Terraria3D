@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using Godot;
 using Terraria3D.entities;
@@ -308,6 +309,21 @@ public partial class MultiplayerManager : Node
     public int RelicRemovePacketsReceived { get; private set; }
     public int RelicSnapshotPacketsSent { get; private set; }
     public int RelicSnapshotPacketsReceived { get; private set; }
+    public int WiringOperationRequestsSent { get; private set; }
+    public int WiringOperationRequestsReceived { get; private set; }
+    public int WiringOperationAcceptancesReceived { get; private set; }
+    public int WiringOperationRejectionsSent { get; private set; }
+    public int WiringOperationRejectionsReceived { get; private set; }
+    public int WiringOperationPacketsSent { get; private set; }
+    public int WiringOperationPacketsReceived { get; private set; }
+    public int WiringPulseRequestsSent { get; private set; }
+    public int WiringPulseRequestsReceived { get; private set; }
+    public int WiringPulseRejectionsSent { get; private set; }
+    public int WiringPulseRejectionsReceived { get; private set; }
+    public int WiringStatePacketsSent { get; private set; }
+    public int WiringStatePacketsReceived { get; private set; }
+    public int WiringSnapshotPacketsSent { get; private set; }
+    public int WiringSnapshotPacketsReceived { get; private set; }
     public int CrateOpenRequestsSent { get; private set; }
     public int CrateOpenRequestsReceived { get; private set; }
     public int CrateLootRollsOnHost { get; private set; }
@@ -594,6 +610,21 @@ public partial class MultiplayerManager : Node
         RelicRemovePacketsReceived = 0;
         RelicSnapshotPacketsSent = 0;
         RelicSnapshotPacketsReceived = 0;
+        WiringOperationRequestsSent = 0;
+        WiringOperationRequestsReceived = 0;
+        WiringOperationAcceptancesReceived = 0;
+        WiringOperationRejectionsSent = 0;
+        WiringOperationRejectionsReceived = 0;
+        WiringOperationPacketsSent = 0;
+        WiringOperationPacketsReceived = 0;
+        WiringPulseRequestsSent = 0;
+        WiringPulseRequestsReceived = 0;
+        WiringPulseRejectionsSent = 0;
+        WiringPulseRejectionsReceived = 0;
+        WiringStatePacketsSent = 0;
+        WiringStatePacketsReceived = 0;
+        WiringSnapshotPacketsSent = 0;
+        WiringSnapshotPacketsReceived = 0;
         _worldSyncTimer = 0f;
         _appearanceSyncTimer = 0f;
         _joinAddress = string.Empty;
@@ -735,6 +766,7 @@ public partial class MultiplayerManager : Node
         SendRelicSnapshotToPeer(peerId);
         SendPaintSnapshotToPeer(peerId);
         SendEchoMonolithSnapshotToPeer(peerId);
+        SendWiringSnapshotToPeer(peerId);
 
         foreach (var (id, entity) in _hostEntities)
         {
@@ -3727,6 +3759,450 @@ public partial class MultiplayerManager : Node
                     new Vector3I(state.X, state.Y, state.Z), true) != null)
                 RelicSpawnPacketsReceived++;
         }
+    }
+
+    // ── Host-authoritative wiring topology / pulse sync ───────────────
+
+    private sealed class WiringWireNetState
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public int Color { get; set; }
+    }
+
+    private sealed class WiringDeviceNetState
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public string DeviceType { get; set; } = string.Empty;
+        public bool State { get; set; }
+        public bool Disabled { get; set; }
+        public int PulseCount { get; set; }
+        public int FireCount { get; set; }
+        public int BulbMask { get; set; }
+        public float TimerRemainingTicks { get; set; }
+        public double CooldownUntilTick { get; set; }
+        public int LogicLastOn { get; set; }
+        public int LogicLastTotal { get; set; }
+    }
+
+    private sealed class WiringInactiveNetState
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public int Model { get; set; }
+    }
+
+    private sealed class WiringSnapshotPayload
+    {
+        public List<WiringWireNetState> Wires { get; set; } = new();
+        public List<WiringDeviceNetState> Devices { get; set; } = new();
+        public List<WiringInactiveNetState> InactiveBlocks { get; set; } = new();
+    }
+
+    private static string EncodeWiringCells(IReadOnlyList<Vector3I> cells)
+    {
+        var builder = new StringBuilder();
+        for (int i = 0; i < cells.Count; i++)
+        {
+            if (i > 0) builder.Append(';');
+            builder.Append(cells[i].X).Append(',').Append(cells[i].Y).Append(',').Append(cells[i].Z);
+        }
+        return builder.ToString();
+    }
+
+    private static List<Vector3I> DecodeWiringCells(string? encoded, int maxCells)
+    {
+        var cells = new List<Vector3I>();
+        if (string.IsNullOrWhiteSpace(encoded)) return cells;
+        foreach (string item in encoded.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (cells.Count >= maxCells) break;
+            string[] parts = item.Split(',');
+            if (parts.Length != 3) continue;
+            if (!int.TryParse(parts[0], out int x) || !int.TryParse(parts[1], out int y) ||
+                !int.TryParse(parts[2], out int z)) continue;
+            cells.Add(new Vector3I(x, y, z));
+        }
+        return cells;
+    }
+
+    private WiringSnapshotPayload CaptureWiringPayload(bool includeWires)
+    {
+        var payload = new WiringSnapshotPayload();
+        var wiring = MainScene?.Wiring;
+        if (wiring == null) return payload;
+        if (includeWires)
+        {
+            foreach (var (pos, color) in wiring.ColoredWirePositions)
+            {
+                payload.Wires.Add(new WiringWireNetState
+                {
+                    X = pos.X,
+                    Y = pos.Y,
+                    Z = pos.Z,
+                    Color = color,
+                });
+            }
+        }
+        foreach (var dev in wiring.Devices)
+        {
+            if (string.IsNullOrEmpty(dev.DeviceType)) continue;
+            payload.Devices.Add(new WiringDeviceNetState
+            {
+                X = dev.VoxelPos.X,
+                Y = dev.VoxelPos.Y,
+                Z = dev.VoxelPos.Z,
+                DeviceType = dev.DeviceType,
+                State = dev.State,
+                Disabled = dev.Disabled,
+                PulseCount = dev.PulseCount,
+                FireCount = dev.FireCount,
+                BulbMask = dev.BulbMask,
+                TimerRemainingTicks = dev.TimerRemainingTicks,
+                CooldownUntilTick = dev.CooldownUntilTick,
+                LogicLastOn = dev.LogicLastOn,
+                LogicLastTotal = dev.LogicLastTotal,
+            });
+        }
+        foreach (var (pos, model) in wiring.InactiveBlocks)
+        {
+            if (model <= 0) continue;
+            payload.InactiveBlocks.Add(new WiringInactiveNetState
+            {
+                X = pos.X,
+                Y = pos.Y,
+                Z = pos.Z,
+                Model = model,
+            });
+        }
+        return payload;
+    }
+
+    private void BroadcastWiringStateSnapshot()
+    {
+        if (!IsHosting || MainScene?.Wiring == null || ConnectedPeers.Count <= 1) return;
+        string json = JsonSerializer.Serialize(CaptureWiringPayload(false));
+        Rpc(nameof(ClientWiringState), json);
+        WiringStatePacketsSent++;
+    }
+
+    public void NotifyHostWiringStateChanged() => BroadcastWiringStateSnapshot();
+
+    private void SendWiringSnapshotToPeer(long peerId)
+    {
+        if (!IsHosting || MainScene?.Wiring == null || peerId <= 1) return;
+        string json = JsonSerializer.Serialize(CaptureWiringPayload(true));
+        RpcId(peerId, nameof(ClientWiringSnapshot), json);
+        WiringSnapshotPacketsSent++;
+    }
+
+    private void ApplyWiringPayload(string payload, bool includeWires)
+    {
+        if (MainScene?.Wiring == null) return;
+        WiringSnapshotPayload? snapshot;
+        try { snapshot = JsonSerializer.Deserialize<WiringSnapshotPayload>(payload); }
+        catch (JsonException) { return; }
+        if (snapshot == null) return;
+        var wiring = MainScene.Wiring;
+        if (includeWires)
+            wiring.ClearTopologyForNetworkSnapshot();
+        else
+            wiring.ClearDevicesAndInactiveForNetworkSnapshot();
+
+        if (includeWires && snapshot.Wires != null)
+        {
+            foreach (var wire in snapshot.Wires)
+            {
+                if (wire == null) continue;
+                wiring.RestoreWireColor(new Vector3I(wire.X, wire.Y, wire.Z), Math.Clamp(wire.Color, 0, 3));
+            }
+        }
+        if (snapshot.Devices != null)
+        {
+            foreach (var device in snapshot.Devices)
+            {
+                if (device == null || string.IsNullOrWhiteSpace(device.DeviceType) ||
+                    device.DeviceType.Length > 128) continue;
+                wiring.RestoreNetworkDevice(new Vector3I(device.X, device.Y, device.Z),
+                    device.DeviceType, device.State, device.Disabled, device.PulseCount,
+                    device.FireCount, device.BulbMask, device.TimerRemainingTicks,
+                    device.CooldownUntilTick, device.LogicLastOn, device.LogicLastTotal);
+            }
+        }
+        if (snapshot.InactiveBlocks != null)
+        {
+            foreach (var block in snapshot.InactiveBlocks)
+            {
+                if (block == null || block.Model <= 0) continue;
+                wiring.RestoreNetworkInactiveBlock(new Vector3I(block.X, block.Y, block.Z), block.Model);
+            }
+        }
+    }
+
+    private static bool ApplyWiringOperationLocal(WiringSystem wiring, string op, Vector3I pos, int arg, string text)
+    {
+        return op switch
+        {
+            "wire" => arg >= 0 && arg <= 3 && wiring.PlaceWireColor(pos, arg),
+            "device" => WiringSystem.IsWiringDeviceItem(text) && wiring.PlaceDeviceItem(pos, text),
+            "cut" => wiring.CutWiresAt(pos) > 0,
+            "rod" => arg > 0 && arg <= 8 && wiring.ActuateNearLocal(pos, arg) > 0,
+            _ => false,
+        };
+    }
+
+    private void BroadcastWiringOperation(string op, Vector3I pos, int arg, string text, long excludePeerId)
+    {
+        if (!IsHosting || ConnectedPeers.Count <= 1) return;
+        foreach (long peerId in ConnectedPeers)
+        {
+            if (peerId == 1 || peerId == excludePeerId) continue;
+            RpcId(peerId, nameof(ClientWiringOperation), op, pos, arg, text);
+            WiringOperationPacketsSent++;
+        }
+    }
+
+    /// <summary>Player placement/cut already applied locally; host broadcasts, client submits.</summary>
+    public void NotifyPlayerWiringOperation(string op, Vector3I pos, int arg, string text)
+    {
+        if (!SessionActive) return;
+        text ??= string.Empty;
+        if (IsHosting)
+        {
+            BroadcastWiringOperation(op, pos, arg, text, excludePeerId: 0);
+            return;
+        }
+        if (!IsClient) return;
+        RpcId(1, nameof(ServerRequestWiringOperation), op, pos, arg, text);
+        WiringOperationRequestsSent++;
+    }
+
+    /// <summary>Client requests a non-optimistic operation (Actuation Rod), applied by host and mirrored by snapshot.</summary>
+    public void RequestWiringOperation(string op, Vector3I pos, int arg, string text)
+    {
+        if (!SessionActive || !IsClient) return;
+        RpcId(1, nameof(ServerRequestWiringOperation), op, pos, arg, text ?? string.Empty);
+        WiringOperationRequestsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestWiringOperation(string op, Vector3I pos, int arg, string text)
+    {
+        if (!IsHosting || MainScene?.Wiring == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        WiringOperationRequestsReceived++;
+        text ??= string.Empty;
+        var wiring = MainScene.Wiring;
+
+        if (op == "rod")
+        {
+            bool rodApplied = arg > 0 && arg <= 8 && wiring.ActuateNearLocal(pos, arg) > 0;
+            if (!rodApplied)
+            {
+                RejectWiringOperation(sender, op, pos, arg, text);
+                return;
+            }
+            // Client did not optimistically apply the rod; broadcast authoritative device/inactive state.
+            // (VoxelSync may have already replicated the air cell before this RPC arrives.)
+            BroadcastWiringStateSnapshot();
+            return;
+        }
+
+        bool applied = false;
+        string normalizedText = text;
+        if (op == "wire")
+        {
+            if (arg >= 0 && arg <= 3)
+                applied = wiring.PlaceWireColor(pos, arg);
+        }
+        else if (op == "device")
+        {
+            if (WiringSystem.IsWiringDeviceItem(text))
+            {
+                applied = wiring.PlaceDeviceItem(pos, text);
+                if (applied) normalizedText = wiring.GetDeviceTypeAt(pos);
+            }
+        }
+        else if (op == "cut")
+        {
+            applied = wiring.CutWiresAt(pos) > 0;
+        }
+
+        if (!applied)
+        {
+            RejectWiringOperation(sender, op, pos, arg, text);
+            return;
+        }
+        // Sender already applied the optimistic operation; mirror it to the other clients.
+        BroadcastWiringOperation(op, pos, arg, normalizedText, excludePeerId: sender);
+        RpcId(sender, nameof(ClientWiringOperationAccepted), op, pos, arg, normalizedText);
+    }
+
+    private void RejectWiringOperation(long sender, string op, Vector3I pos, int arg, string text)
+    {
+        if (sender <= 1) return;
+        RpcId(sender, nameof(ClientWiringOperationRejected), op, pos, arg, text ?? string.Empty);
+        WiringOperationRejectionsSent++;
+        SendWiringSnapshotToPeer(sender);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWiringOperation(string op, Vector3I pos, int arg, string text)
+    {
+        if (IsHosting || MainScene?.Wiring == null) return;
+        WiringOperationPacketsReceived++;
+        ApplyWiringOperationLocal(MainScene.Wiring, op, pos, arg, text ?? string.Empty);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWiringOperationAccepted(string op, Vector3I pos, int arg, string text)
+    {
+        if (IsHosting) return;
+        WiringOperationAcceptancesReceived++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWiringOperationRejected(string op, Vector3I pos, int arg, string text)
+    {
+        if (IsHosting || MainScene == null) return;
+        WiringOperationRejectionsReceived++;
+        string refund = op switch
+        {
+            "wire" => "Wire",
+            "device" => text ?? string.Empty,
+            _ => string.Empty,
+        };
+        if (!string.IsNullOrEmpty(refund) && ItemRegistry.Exists(refund))
+            MainScene.Player?.GiveItem(refund, 1);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWiringSnapshot(string payload)
+    {
+        if (IsHosting || MainScene?.Wiring == null) return;
+        WiringSnapshotPacketsReceived++;
+        ApplyWiringPayload(payload, includeWires: true);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWiringState(string payload)
+    {
+        if (IsHosting || MainScene?.Wiring == null) return;
+        WiringStatePacketsReceived++;
+        ApplyWiringPayload(payload, includeWires: false);
+    }
+
+    public void RequestWiringPulse(Vector3I origin, int colorIndex)
+    {
+        if (!SessionActive || !IsClient) return;
+        RpcId(1, nameof(ServerRequestWiringPulse), origin, colorIndex);
+        WiringPulseRequestsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestWiringPulse(Vector3I origin, int colorIndex)
+    {
+        if (!IsHosting || MainScene?.Wiring == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        WiringPulseRequestsReceived++;
+        var wiring = MainScene.Wiring;
+        bool valid;
+        if (colorIndex == -1)
+            valid = wiring.GetWireColorMask(origin) != 0;
+        else if (colorIndex >= 0 && colorIndex <= 3)
+            valid = wiring.HasWire(origin, colorIndex);
+        else
+            valid = false;
+        if (!valid)
+        {
+            RpcId(sender, nameof(ClientWiringPulseRejected), origin, colorIndex);
+            WiringPulseRejectionsSent++;
+            SendWiringSnapshotToPeer(sender);
+            return;
+        }
+        if (colorIndex == -1)
+            wiring.TriggerAtLocal(origin);
+        else
+            wiring.TriggerAtColorLocal(origin, colorIndex);
+        BroadcastWiringStateSnapshot();
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWiringPulseRejected(Vector3I origin, int colorIndex)
+    {
+        if (IsHosting) return;
+        WiringPulseRejectionsReceived++;
+    }
+
+    public void RequestWiringGemLockPulse(Vector3I center, Vector3I normal)
+    {
+        if (!SessionActive || !IsClient) return;
+        RpcId(1, nameof(ServerRequestWiringGemLockPulse), center, normal);
+        WiringPulseRequestsSent++;
+    }
+
+    private static bool HasGemLockWire(WiringSystem wiring, Vector3I center, Vector3I normal)
+    {
+        var across = new Vector3I(normal.Z, 0, -normal.X);
+        for (int x = -1; x <= 1; x++)
+            for (int y = -1; y <= 1; y++)
+                if (wiring.HasAnyWire(center + across * x + Vector3I.Up * y))
+                    return true;
+        return false;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestWiringGemLockPulse(Vector3I center, Vector3I normal)
+    {
+        if (!IsHosting || MainScene?.Wiring == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        WiringPulseRequestsReceived++;
+        if (normal.Y != 0 || !WallSystem.IsUnitAxis(normal) || !HasGemLockWire(MainScene.Wiring, center, normal))
+        {
+            RpcId(sender, nameof(ClientWiringPulseRejected), center, -2);
+            WiringPulseRejectionsSent++;
+            SendWiringSnapshotToPeer(sender);
+            return;
+        }
+        MainScene.Wiring.TriggerGemLockLocal(center, normal);
+        BroadcastWiringStateSnapshot();
+    }
+
+    public void RequestWiringAreaPulse(Vector3I[] cells)
+    {
+        if (!SessionActive || !IsClient || cells == null || cells.Length == 0) return;
+        RpcId(1, nameof(ServerRequestWiringAreaPulse), EncodeWiringCells(cells));
+        WiringPulseRequestsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestWiringAreaPulse(string encodedCells)
+    {
+        if (!IsHosting || MainScene?.Wiring == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        WiringPulseRequestsReceived++;
+        var cells = DecodeWiringCells(encodedCells, 64);
+        var wiring = MainScene.Wiring;
+        bool hasAny = false;
+        foreach (var cell in cells)
+            if (wiring.HasAnyWire(cell)) { hasAny = true; break; }
+        if (cells.Count == 0 || !hasAny)
+        {
+            RpcId(sender, nameof(ClientWiringPulseRejected), cells.Count > 0 ? cells[0] : Vector3I.Zero, -3);
+            WiringPulseRejectionsSent++;
+            SendWiringSnapshotToPeer(sender);
+            return;
+        }
+        wiring.TriggerAreaLocal(cells);
+        BroadcastWiringStateSnapshot();
     }
 
     // ── Host-authoritative drop pickup (anti-dupe) ─────────────────────

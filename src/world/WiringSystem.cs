@@ -114,6 +114,14 @@ public partial class WiringSystem : Node3D
                     yield return (pos, color);
         }
     }
+    public IEnumerable<(Vector3I Pos, int Model)> InactiveBlocks
+    {
+        get
+        {
+            foreach (var (pos, model) in _inactiveBlocks)
+                yield return (pos, model);
+        }
+    }
 
     // ── Test / telemetry counters ─────────────────────────────────────
     public int ActuatorToggleCount { get; private set; }
@@ -262,6 +270,10 @@ public partial class WiringSystem : Node3D
     private void AdvanceMechanisms(double ticks, double seconds)
     {
         _gameTicks += ticks;
+        // Multiplayer clients mirror authoritative mechanism state from host snapshots;
+        // only the host advances timers and evaluates pressure plates.
+        if (MainScene?.Network is { SessionActive: true, IsClient: true })
+            return;
         float tickFloat = (float)ticks;
         UpdateTimers(tickFloat);
         UpdatePressurePlates();
@@ -339,6 +351,13 @@ public partial class WiringSystem : Node3D
 
     public bool GetDeviceStateAt(Vector3I pos) =>
         _devices.TryGetValue(pos, out var dev) && dev.State;
+
+    public bool SetDeviceState(Vector3I pos, bool state)
+    {
+        if (!_devices.TryGetValue(pos, out var dev)) return false;
+        dev.State = state;
+        return true;
+    }
 
     public int GetDevicePulseCount(Vector3I pos) =>
         _devices.TryGetValue(pos, out var dev) ? dev.PulseCount : 0;
@@ -789,6 +808,27 @@ public partial class WiringSystem : Node3D
     {
         int mask = GetWireColorMask(origin);
         if (mask == 0) return 0;
+        var net = MainScene?.Network;
+        if (net is { SessionActive: true })
+        {
+            if (net.IsClient)
+            {
+                SoundManager.Play("Menu_Tick", -3f);
+                net.RequestWiringPulse(origin, -1);
+                return 1;
+            }
+            int total = TriggerAtLocal(origin);
+            if (net.IsHosting)
+                net.NotifyHostWiringStateChanged();
+            return total;
+        }
+        return TriggerAtLocal(origin);
+    }
+
+    internal int TriggerAtLocal(Vector3I origin)
+    {
+        int mask = GetWireColorMask(origin);
+        if (mask == 0) return 0;
         SoundManager.Play("Menu_Tick", -3f);
         ToggleSourceDevice(origin);
         int total = 0;
@@ -803,6 +843,27 @@ public partial class WiringSystem : Node3D
 
     /// <summary>Fire a single wire color from an origin cell.</summary>
     public int TriggerAtColor(Vector3I origin, int colorIndex)
+    {
+        if (colorIndex < 0 || colorIndex > 3) return 0;
+        if (!_wiresByColor[colorIndex].Contains(origin)) return 0;
+        var net = MainScene?.Network;
+        if (net is { SessionActive: true })
+        {
+            if (net.IsClient)
+            {
+                SoundManager.Play("Menu_Tick", -3f);
+                net.RequestWiringPulse(origin, colorIndex);
+                return 1;
+            }
+            int total = TriggerAtColorLocal(origin, colorIndex);
+            if (net.IsHosting)
+                net.NotifyHostWiringStateChanged();
+            return total;
+        }
+        return TriggerAtColorLocal(origin, colorIndex);
+    }
+
+    internal int TriggerAtColorLocal(Vector3I origin, int colorIndex)
     {
         if (colorIndex < 0 || colorIndex > 3) return 0;
         if (!_wiresByColor[colorIndex].Contains(origin)) return 0;
@@ -822,6 +883,25 @@ public partial class WiringSystem : Node3D
 
     // Vanilla TripWire covers a 3x3 Gem Lock socket; fire all colors present in the area.
     internal void TriggerGemLock(Vector3I center, Vector3I normal)
+    {
+        var net = MainScene?.Network;
+        if (net is { SessionActive: true })
+        {
+            if (net.IsClient)
+            {
+                SoundManager.Play("Mech_0", pitchJitter: 0.1f);
+                net.RequestWiringGemLockPulse(center, normal);
+                return;
+            }
+            TriggerGemLockLocal(center, normal);
+            if (net.IsHosting)
+                net.NotifyHostWiringStateChanged();
+            return;
+        }
+        TriggerGemLockLocal(center, normal);
+    }
+
+    internal void TriggerGemLockLocal(Vector3I center, Vector3I normal)
     {
         SoundManager.Play("Mech_0", pitchJitter: 0.1f);
         var across = new Vector3I(normal.Z, 0, -normal.X);
@@ -856,6 +936,8 @@ public partial class WiringSystem : Node3D
             total += PulseColor([origin], (WireColor)c);
         }
         FlushLogicGates();
+        if (MainScene?.Network is { SessionActive: true, IsHosting: true } net)
+            net.NotifyHostWiringStateChanged();
         return total;
     }
 
@@ -866,6 +948,29 @@ public partial class WiringSystem : Node3D
     public int TriggerArea(IEnumerable<Vector3I> cells)
     {
         var positions = new List<Vector3I>(cells);
+        if (positions.Count == 0) return 0;
+        var net = MainScene?.Network;
+        if (net is { SessionActive: true })
+        {
+            if (net.IsClient)
+            {
+                bool anyWire = false;
+                foreach (var pos in positions)
+                    if (HasAnyWire(pos)) { anyWire = true; break; }
+                if (!anyWire) return 0;
+                net.RequestWiringAreaPulse(positions.ToArray());
+                return 1;
+            }
+            int total = TriggerAreaLocal(positions);
+            if (net.IsHosting)
+                net.NotifyHostWiringStateChanged();
+            return total;
+        }
+        return TriggerAreaLocal(positions);
+    }
+
+    internal int TriggerAreaLocal(IReadOnlyList<Vector3I> positions)
+    {
         if (positions.Count == 0) return 0;
         int total = 0;
         for (int c = 0; c < 4; c++)
@@ -1055,6 +1160,8 @@ public partial class WiringSystem : Node3D
             _inactiveBlocks.Remove(cell);
             dev.State = false;
             ActuatorToggleCount++;
+            if (MainScene.Network?.IsClient != true)
+                MainScene.Persistence?.RecordVoxelEdit(cell, storedModel);
             RefreshDeviceVisual(dev);
             return;
         }
@@ -1064,11 +1171,40 @@ public partial class WiringSystem : Node3D
         tool.SetVoxel(cell, 0);
         dev.State = true;
         ActuatorToggleCount++;
+        if (MainScene.Network?.IsClient != true)
+            MainScene.Persistence?.RecordVoxelEdit(cell, 0);
         RefreshDeviceVisual(dev);
     }
 
     /// <summary>Actuation Rod: toggle every actuator within a radius around a target voxel.</summary>
     public int ActuateNear(Vector3I center, int radius = 2)
+    {
+        var net = MainScene?.Network;
+        if (net is { SessionActive: true })
+        {
+            if (net.IsClient)
+            {
+                int pending = 0;
+                foreach (var dev in _devices.Values)
+                {
+                    if (dev.DeviceType != "Actuator") continue;
+                    var d = dev.VoxelPos - center;
+                    if (Math.Abs(d.X) <= radius && Math.Abs(d.Y) <= radius && Math.Abs(d.Z) <= radius)
+                        pending++;
+                }
+                if (pending <= 0) return 0;
+                net.RequestWiringOperation("rod", center, radius, string.Empty);
+                return pending;
+            }
+            int toggled = ActuateNearLocal(center, radius);
+            if (toggled > 0 && net.IsHosting)
+                net.NotifyHostWiringStateChanged();
+            return toggled;
+        }
+        return ActuateNearLocal(center, radius);
+    }
+
+    internal int ActuateNearLocal(Vector3I center, int radius = 2)
     {
         int toggled = 0;
         foreach (var dev in new List<WiredDevice>(_devices.Values))
@@ -1333,6 +1469,65 @@ public partial class WiringSystem : Node3D
         Vector3 d = position - padCenter;
         return Mathf.Abs(d.X) <= 0.95f && Mathf.Abs(d.Z) <= 0.95f &&
             d.Y >= -0.75f && d.Y <= 2.0f;
+    }
+
+    // ── Network mirror helpers (host-authoritative snapshots) ────────
+    /// <summary>Clear wires, devices and inactive blocks before applying a full host snapshot.</summary>
+    public void ClearTopologyForNetworkSnapshot()
+    {
+        ClearDevicesAndInactiveForNetworkSnapshot();
+        foreach (var (mesh, _) in _wireVisuals)
+            if (GodotObject.IsInstanceValid(mesh)) mesh.QueueFree();
+        _wireVisuals.Clear();
+        _wireVisualMap.Clear();
+        foreach (var set in _wiresByColor) set.Clear();
+    }
+
+    /// <summary>Clear devices and inactive blocks while keeping locally mirrored wires.</summary>
+    public void ClearDevicesAndInactiveForNetworkSnapshot()
+    {
+        foreach (var dev in _devices.Values)
+            if (dev.Visual != null && GodotObject.IsInstanceValid(dev.Visual))
+                dev.Visual.QueueFree();
+        _devices.Clear();
+        _lampsToCheck.Clear();
+        _lampsQueued.Clear();
+        if (MainScene?.Terrain != null && _inactiveBlocks.Count > 0)
+        {
+            using var tool = MainScene.Terrain.GetVoxelTool();
+            if (tool != null)
+                foreach (var (cell, model) in _inactiveBlocks)
+                    tool.SetVoxel(cell, (ulong)model);
+        }
+        _inactiveBlocks.Clear();
+    }
+
+    public WiredDevice RestoreNetworkDevice(Vector3I pos, string deviceType, bool state, bool disabled,
+        int pulseCount, int fireCount, int bulbMask, float timerRemainingTicks, double cooldownUntilTick,
+        int logicLastOn, int logicLastTotal)
+    {
+        string type = NormalizeDeviceType(deviceType);
+        var dev = PlaceDeviceInternal(pos, type, null);
+        dev.Disabled = disabled;
+        dev.PulseCount = pulseCount;
+        dev.FireCount = fireCount;
+        dev.BulbMask = bulbMask;
+        dev.TimerRemainingTicks = timerRemainingTicks;
+        dev.CooldownUntilTick = cooldownUntilTick;
+        dev.LogicLastOn = logicLastOn;
+        dev.LogicLastTotal = logicLastTotal;
+        dev.State = state;
+        RefreshDeviceVisual(dev);
+        return dev;
+    }
+
+    public void RestoreNetworkInactiveBlock(Vector3I cell, int storedModel)
+    {
+        if (storedModel <= 0 || MainScene?.Terrain == null) return;
+        using var tool = MainScene.Terrain.GetVoxelTool();
+        if (tool == null) return;
+        tool.SetVoxel(cell, 0);
+        _inactiveBlocks[cell] = storedModel;
     }
 
     /// <summary>Clear every wire and device (vanilla Wiring.ClearAll; used by showcases/tests).</summary>

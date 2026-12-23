@@ -2145,6 +2145,7 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             if (!wiring.PlaceWireColor(voxelPos, WiringSystem.WireRed)) return false;
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            _main.Network?.NotifyPlayerWiringOperation("wire", voxelPos, WiringSystem.WireRed, string.Empty);
             SoundManager.Play("Menu_Tick", -3f);
             return true;
         }
@@ -2152,6 +2153,7 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             if (!wiring.PlaceDeviceItem(voxelPos, itemId)) return false;
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            _main.Network?.NotifyPlayerWiringOperation("device", voxelPos, 0, itemId);
             SoundManager.Play("Menu_Tick", -3f);
             return true;
         }
@@ -2159,6 +2161,7 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             int cut = wiring.CutWiresAt(voxelPos);
             if (cut <= 0) return false;
+            _main.Network?.NotifyPlayerWiringOperation("cut", voxelPos, 0, string.Empty);
             SoundManager.Play("Menu_Tick", -3f);
             return true;
         }
@@ -2179,6 +2182,7 @@ public partial class Player : CharacterBody3D, IDamageable
             Inventory.ConsumeItem("Wire", 1);
             if (itemId is "MulticolorWrench" or "WireKite")
                 MulticolorWrenchColorIndex = (color + 1) & 3;
+            _main.Network?.NotifyPlayerWiringOperation("wire", voxelPos, color, string.Empty);
             SoundManager.Play("Menu_Tick", -3f);
             return true;
         }

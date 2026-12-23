@@ -29,6 +29,8 @@ public partial class MainGameUi
     private readonly float[] _hotbarScale = new float[10];
     private Vector2 _lastViewport;
     private Control _quickTools = null!;
+    private TextureButton _quickStackButton = null!;
+    private TextureButton _sortInventoryButton = null!;
     private Control _cursorVisual = null!;
     private TextureRect _cursorIcon = null!;
     private Label _cursorAmount = null!;
@@ -91,12 +93,14 @@ public partial class MainGameUi
         _expandedExtrasLayer.AddChild(_trashSlot.Root);
 
         _quickTools = Layer(_expandedExtrasLayer, "InventoryTools", 498, 244);
-        var stack = ImageAction(_quickTools, "QuickStack", LocalAssets.Image("UI/ChestStack_0"), 0, 0,
+        // Vanilla DrawInventory hides only QuickStack/Sort inside ChestOrShopUIVisible;
+        // Bestiary/Emote shift down by 168 and stay visible (drawn separately).
+        _quickStackButton = ImageAction(_quickTools, "QuickStack", LocalAssets.Image("UI/ChestStack_0"), 0, 0,
             QuickStackNearby, LocalAssets.Image("UI/ChestStack_1"));
-        Hint(stack, () => Tr("Main.Terraria3D.UI.QuickStackNearby"));
-        var sort = ImageAction(_quickTools, "SortInventory", LocalAssets.Image("UI/Sort_0"), 36, 0,
+        Hint(_quickStackButton, () => Tr("Main.Terraria3D.UI.QuickStackNearby"));
+        _sortInventoryButton = ImageAction(_quickTools, "SortInventory", LocalAssets.Image("UI/Sort_0"), 36, 0,
             () => { Player.Inventory.SortStorage(); RefreshAllHud(); }, LocalAssets.Image("UI/Sort_1"));
-        Hint(sort, () => Tr("Main.GameUI.SortInventory"));
+        Hint(_sortInventoryButton, () => Tr("Main.GameUI.SortInventory"));
         TextureButton hotbarLock = null!;
         hotbarLock = ImageAction(_expandedExtrasLayer, "HotbarLock", Frame("Lock_1", 2, 1, 0), 1, 22, ToggleLock);
         void ToggleLock()
@@ -458,8 +462,15 @@ public partial class MainGameUi
                 BindStack(_coinSlots[i], inv.Coins[i]);
                 BindStack(_ammoSlots[i], inv.Ammo[i]);
             }
-            _quickTools.Visible = !HasStoragePanel;
-            _trashSlot.Root.Position = new Vector2(448, HasStoragePanel ? 430 : 258);
+            bool storageOpen = HasStoragePanel;
+            _quickTools.Visible = true;
+            _quickStackButton.Visible = _sortInventoryButton.Visible = !storageOpen;
+            _bestiaryButton.Position = storageOpen ? new Vector2(5f, 202f) : new Vector2(0f, 34f);
+            _emoteButton.Position = storageOpen ? new Vector2(41f, 202f) : new Vector2(36f, 34f);
+            _trashSlot.Root.Position = storageOpen ? new Vector2(453f, 426f) : new Vector2(448f, 258f);
+            _trashSlot.Root.Size = storageOpen
+                ? new Vector2(52f * 0.755f, 52f * 0.755f)
+                : SlotSize;
             BindStack(_trashSlot, inv.Trash);
             RefreshEquipment();
             if (_openChest != null)

@@ -23,6 +23,8 @@ public partial class MainGameUi
     private TextureButton _swap = null!;
     private TextureButton _distance = null!;
     private TextureButton _torchSwap = null!;
+    private TextureButton _bestiaryButton = null!;
+    private TextureButton _emoteButton = null!;
     private sealed class BestiaryEntryUi
     {
         public string Key = string.Empty;
@@ -99,46 +101,81 @@ public partial class MainGameUi
         TorchSwapButtonFrame = frame;
         _torchSwap.TextureNormal = Frame("Extra_211", 4, 1, frame);
         _torchSwap.TextureHover = Frame("Extra_211", 4, 1, frame + 2);
+        LayoutBuilderToggles();
+    }
+
+    /// <summary>Vanilla DrawBuilderAccToggles pushes info icons down by 24 when torch swap shows.</summary>
+    private void LayoutBuilderToggles()
+    {
+        if (_distance == null || _torchSwap == null) return;
+        _distance.Position = new Vector2(3f, _torchSwap.Visible ? 94f : 70f);
+    }
+
+    private TextureButton CreateUtilityButton(string name, string sheet, int columns, int rows, int frame,
+        int cropWidth, int cropHeight, float x, float y, Action action, string hintKey)
+    {
+        AtlasTexture? Crop(int index)
+        {
+            var sheetTexture = LocalAssets.Image(sheet);
+            if (sheetTexture == null) return null;
+            int frameWidth = sheetTexture.GetWidth() / Math.Max(1, columns);
+            int frameHeight = sheetTexture.GetHeight() / Math.Max(1, rows);
+            return new AtlasTexture
+            {
+                Atlas = sheetTexture,
+                Region = new Rect2(
+                    index % columns * frameWidth,
+                    index / columns * frameHeight,
+                    Math.Min(cropWidth, frameWidth),
+                    Math.Min(cropHeight, frameHeight)),
+                FilterClip = true,
+            };
+        }
+        var button = ImageAction(_quickTools, name, Crop(frame), x, y, action, Crop(frame + 1));
+        button.Size = new Vector2(30f, 30f);
+        button.StretchMode = TextureButton.StretchModeEnum.KeepAspectCentered;
+        Hint(button, () => Tr(hintKey));
+        return button;
     }
 
     private void BuildInventoryTools()
     {
-        _swap = ImageAction(_expandedExtrasLayer, "BlockSwap", Frame("UI/BlockReplace_0", 3, 1, 1), 1, 44,
+        _swap = ImageAction(_expandedExtrasLayer, "BlockSwap", Frame("UI/BlockReplace_0", 3, 1, 1), 0, 44,
             () =>
             {
                 Player.BlockSwap = !Player.BlockSwap;
                 _swap.TextureNormal = Frame("UI/BlockReplace_0", 3, 1, Player.BlockSwap ? 0 : 1);
                 Sound("Menu_Tick");
             });
-        _swap.Size = new Vector2(17, 17);
+        _swap.TextureHover = null;
+        _swap.Size = new Vector2(24f * 0.9f, 22f * 0.9f);
         Hint(_swap, () => Tr(Player.BlockSwap ? "Main.GameUI.BlockReplacerOn" : "Main.GameUI.BlockReplacerOff"));
-        _distance = ImageAction(_expandedExtrasLayer, "Ruler", Frame("UI/BuilderIcons", 10, 2, 10, 2), 2, 68,
+        _distance = ImageAction(_expandedExtrasLayer, "Ruler", Frame("UI/BuilderIcons", 10, 2, 10, 2), 3, 70,
             () =>
             {
                 _showDistance = !_showDistance;
                 _distance.Modulate = _showDistance ? Colors.White : Colors.Gray;
                 Sound("Menu_Tick");
             });
-        _distance.Size = new Vector2(15, 15);
+        _distance.Size = new Vector2(14, 14);
         _distance.Modulate = Colors.Gray;
         Hint(_distance, () => Tr(_showDistance ? "Main.GameUI.RulerOn" : "Main.GameUI.RulerOff"));
 
         // Vanilla builder toggle 11 (Extra_211 4x1 frames: off/on + hover off/on), shown only
         // after consuming Torch God's Favor (item 5043).
-        _torchSwap = ImageAction(_expandedExtrasLayer, "TorchTypeSwapper", Frame("Extra_211", 4, 1, 0), 1, 92,
+        _torchSwap = ImageAction(_expandedExtrasLayer, "TorchTypeSwapper", Frame("Extra_211", 4, 1, 0), 0, 68,
             () => ToggleBiomeTorchSwap(), Frame("Extra_211", 4, 1, 2));
-        _torchSwap.Size = new Vector2(21, 20);
+        _torchSwap.Size = new Vector2(26f * 0.9f, 24f * 0.9f);
         _torchSwap.Visible = false;
         Hint(_torchSwap, () => Tr(Player.UsingBiomeTorches ? "Main.GameUI.TorchTypeSwapperOn" : "Main.GameUI.TorchTypeSwapperOff"));
         _ruler = Caption(_hudRoot, "RulerDistance", "", 0, 0, 17);
         _ruler.Visible = false;
+        LayoutBuilderToggles();
 
-        var book = ImageAction(_quickTools, "BestiaryButton", Frame("UI/Bestiary", 2, 1, 0), 0, 34,
-            () => ToggleUtility(_bestiary), Frame("UI/Bestiary", 2, 1, 1));
-        Hint(book, () => Tr("Main.GameUI.Bestiary"));
-        var smile = ImageAction(_quickTools, "EmoteButton", Frame("UI/Emotes", 2, 1, 0), 35, 34,
-            () => ToggleUtility(_emotes), Frame("UI/Emotes", 2, 1, 1));
-        Hint(smile, () => Tr("Main.GameUI.Emote"));
+        _bestiaryButton = CreateUtilityButton("BestiaryButton", "UI/Bestiary", 2, 1, 0, 30, 28, 0, 34,
+            () => ToggleUtility(_bestiary), "Main.GameUI.Bestiary");
+        _emoteButton = CreateUtilityButton("EmoteButton", "UI/Emotes", 2, 1, 0, 30, 30, 36, 34,
+            () => ToggleUtility(_emotes), "Main.GameUI.Emote");
 
         _bestiary = Panel(_expandedExtrasLayer, "Bestiary", new Rect2(0, 0, 660, 590), new Color("253463fa"));
         _bestiary.ZIndex = 8;

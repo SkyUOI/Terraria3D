@@ -107,6 +107,8 @@ public static class PlayerAppearance
 
     private static readonly Dictionary<string, CachedOutfit> FrameCache = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, WearSlots> WearCatalog = new(StringComparer.Ordinal);
+    private static readonly WearSlots NoWearSlots = new(
+        -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1);
     private static readonly Dictionary<string, DyeVisual> DyeCatalog = new(StringComparer.Ordinal);
     private static readonly Dictionary<int, int> WingFrameCounts = new();
 
@@ -269,8 +271,8 @@ public static class PlayerAppearance
 
     public static WearSlots GetWearSlots(string? itemId)
     {
-        if (string.IsNullOrEmpty(itemId)) return default;
-        return WearCatalog.TryGetValue(itemId, out var slots) ? slots : default;
+        if (string.IsNullOrEmpty(itemId)) return NoWearSlots;
+        return WearCatalog.TryGetValue(itemId, out var slots) ? slots : NoWearSlots;
     }
 
     /// <summary>0=head, 1=body, 2=legs, -1=not an armor piece.</summary>

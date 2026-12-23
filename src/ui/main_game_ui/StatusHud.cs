@@ -144,13 +144,34 @@ public partial class MainGameUi
     private Control _invasionProgressLayer = null!;
     private Control _invasionWavePanel = null!;
     private Control _invasionTitlePanel = null!;
+    private NinePatchRect _invasionWaveBack = null!;
     private NinePatchRect _invasionTitleBack = null!;
     private TextureRect _invasionTitleIcon = null!;
     private Label _invasionWaveLabel = null!;
     private Label _invasionTitleLabel = null!;
+    private TextureRect _invasionWaveBar = null!;
     private ColorRect _invasionProgressFill = null!;
+    private ColorRect _invasionProgressRemainder = null!;
+    private ColorRect _invasionProgressTip = null!;
     private float _invasionHudAlpha;
-    private const float InvasionBarWidth = 170f;
+    private float _invasionFraction;
+    private int _invasionIconIndex;
+    private int _invasionProgress;
+    private int _invasionProgressMax = 1;
+    private int _invasionProgressWave;
+    private bool _invasionHasWave;
+    private string _invasionIconName = "Extra_9";
+    private string _invasionTitleText = string.Empty;
+    private string _invasionWaveText = string.Empty;
+    private Color _invasionTitleTint = Colors.White;
+    private Vector2 _invasionTitleNativeSize = new(1f, 1f);
+    private const float InvasionWaveWidth = 200f;
+    private const float InvasionWaveHeight = 45f;
+    private const float InvasionBarWidth = 169f;
+    private const float InvasionBarLeft = 16.5f;
+    private const float InvasionBarTop = 26.5f;
+    private const float InvasionBarThickness = 8f;
+    private const float InvasionWaveBarTop = 22.5f;
 
     private world.WorldEventManager? _hudEvents;
     private bool _statusInitialized;
@@ -174,7 +195,7 @@ public partial class MainGameUi
     public string InvasionProgressWaveText => _invasionWaveLabel?.Text ?? string.Empty;
     public string InvasionProgressTitleText => _invasionTitleLabel?.Text ?? string.Empty;
     public string InvasionProgressIconTexture => _invasionTitleIcon?.Texture?.ResourcePath ?? string.Empty;
-    public float InvasionProgressFraction => _invasionProgressFill == null ? 0f : _invasionProgressFill.Size.X / InvasionBarWidth;
+    public float InvasionProgressFraction => _invasionFraction;
 
     public string StatusFeedText(int index) =>
         index >= 0 && index < _statusEntries.Count ? _statusEntries[index].Text : string.Empty;
@@ -245,14 +266,18 @@ public partial class MainGameUi
         BuildInvasionProgressHud();
     }
 
+    private static Color InvasionTitleTint(int r, int g, int b) => new(
+        r / 255f * 0.5f, g / 255f * 0.5f, b / 255f * 0.5f, 0.5f);
+
     private void BuildInvasionProgressHud()
     {
         _invasionProgressLayer = Layer(_hudRoot, "InvasionProgressHud", 0, 0);
         _invasionProgressLayer.MouseFilter = MouseFilterEnum.Ignore;
         _invasionProgressLayer.Visible = false;
 
+        // Vanilla Main.DrawInvasionProgress title panel: background width =
+        // (MeasureString(title).X + 32 icon + 12) * num, height = (textHeight + 6) * num.
         _invasionTitlePanel = Layer(_invasionProgressLayer, "InvasionTitlePanel", 0, 0);
-        _invasionTitlePanel.Size = new Vector2(190, 34);
         _invasionTitleBack = new NinePatchRect
         {
             Name = "TitleBack",
@@ -261,21 +286,24 @@ public partial class MainGameUi
             PatchMarginRight = 10,
             PatchMarginTop = 10,
             PatchMarginBottom = 10,
-            SelfModulate = new Color(88f / 255f * 0.5f + 0.12f, 0.08f, 160f / 255f * 0.62f, 0.92f),
+            SelfModulate = Colors.White,
             MouseFilter = MouseFilterEnum.Ignore,
         };
         _invasionTitlePanel.AddChild(_invasionTitleBack);
         _invasionTitleBack.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _invasionTitleIcon = Picture(_invasionTitlePanel, "InvasionIcon", LocalAssets.Image("Extra_79"), 9, 4);
-        _invasionTitleIcon.Size = new Vector2(26, 26);
+        _invasionTitleIcon = Picture(_invasionTitlePanel, "InvasionIcon", LocalAssets.Image("Extra_9"), 8, 0);
+        _invasionTitleIcon.Size = new Vector2(25.6f, 25.6f);
         _invasionTitleIcon.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
-        _invasionTitleLabel = Caption(_invasionTitlePanel, "InvasionTitle", "", 42, 5, 17, 2);
-        _invasionTitleLabel.Size = new Vector2(142, 24);
+        _invasionTitleLabel = Caption(_invasionTitlePanel, "InvasionTitle", "", 0, 0, 18, 2);
         _invasionTitleLabel.HorizontalAlignment = HorizontalAlignment.Left;
+        _invasionTitleLabel.VerticalAlignment = VerticalAlignment.Center;
+        _invasionTitleLabel.Scale = new Vector2(0.9f, 0.9f);
 
+        // Vanilla wave/cleared panel: 200x45 * num centered at
+        // (screenWidth - 120, screenHeight - 40), DrawInvBG color 63,65,151 * 0.785.
         _invasionWavePanel = Layer(_invasionProgressLayer, "InvasionWavePanel", 0, 0);
-        _invasionWavePanel.Size = new Vector2(200, 45);
-        var waveBack = new NinePatchRect
+        _invasionWavePanel.Size = new Vector2(InvasionWaveWidth, InvasionWaveHeight);
+        _invasionWaveBack = new NinePatchRect
         {
             Name = "WaveBack",
             Texture = LocalAssets.Image("Inventory_Back13"),
@@ -283,35 +311,194 @@ public partial class MainGameUi
             PatchMarginRight = 10,
             PatchMarginTop = 10,
             PatchMarginBottom = 10,
-            SelfModulate = new Color(63f / 255f, 65f / 255f, 151f / 255f, 0.9f),
+            SelfModulate = new Color(
+                63f / 255f * 0.785f, 65f / 255f * 0.785f, 151f / 255f * 0.785f, 0.785f),
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        _invasionWavePanel.AddChild(waveBack);
-        waveBack.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _invasionWaveLabel = Caption(_invasionWavePanel, "WaveLabel", "", 4, 2, 17, 2);
-        _invasionWaveLabel.Size = new Vector2(192, 21);
+        _invasionWavePanel.AddChild(_invasionWaveBack);
+        _invasionWaveBack.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _invasionWaveLabel = Caption(_invasionWavePanel, "WaveLabel", "", 1, 0, 18, 2);
+        _invasionWaveLabel.Size = new Vector2(InvasionWaveWidth, 24f);
         _invasionWaveLabel.HorizontalAlignment = HorizontalAlignment.Center;
-        var bar = Picture(_invasionWavePanel, "WaveBar", LocalAssets.Image("ColorBar"), 15, 23);
-        bar.Size = new Vector2(InvasionBarWidth, 16);
-        bar.StretchMode = TextureRect.StretchModeEnum.Scale;
+        _invasionWaveLabel.VerticalAlignment = VerticalAlignment.Bottom;
+        _invasionWaveBar = Picture(_invasionWavePanel, "WaveBar", LocalAssets.Image("ColorBar"), 11, InvasionWaveBarTop);
+        _invasionWaveBar.Size = new Vector2(178, 16);
+        _invasionWaveBar.StretchMode = TextureRect.StretchModeEnum.Scale;
         _invasionProgressFill = new ColorRect
         {
             Name = "WaveBarFill",
-            Position = new Vector2(15, 25),
-            Size = new Vector2(0, 12),
+            Position = new Vector2(InvasionBarLeft, InvasionBarTop),
+            Size = new Vector2(0, InvasionBarThickness),
             Color = new Color(1f, 241f / 255f, 51f / 255f, 1f),
             MouseFilter = MouseFilterEnum.Ignore,
         };
         _invasionWavePanel.AddChild(_invasionProgressFill);
-        var tip = new ColorRect
+        _invasionProgressTip = new ColorRect
         {
             Name = "WaveBarTip",
-            Position = new Vector2(15, 25),
-            Size = new Vector2(2, 12),
-            Color = new Color(1f, 165f / 255f, 0f, 0.5f),
+            Position = new Vector2(InvasionBarLeft - 2f, InvasionBarTop),
+            Size = new Vector2(2, InvasionBarThickness),
+            Color = new Color(1f, 165f / 255f, 0f, 127f / 255f),
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        _invasionWavePanel.AddChild(tip);
+        _invasionWavePanel.AddChild(_invasionProgressTip);
+        _invasionProgressRemainder = new ColorRect
+        {
+            Name = "WaveBarRemainder",
+            Position = new Vector2(InvasionBarLeft, InvasionBarTop),
+            Size = new Vector2(InvasionBarWidth, InvasionBarThickness),
+            Color = Colors.Black,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        _invasionWavePanel.AddChild(_invasionProgressRemainder);
+    }
+
+    private void PopulateInvasionPresentation(int icon, int progress, int progressMax, int progressWave)
+    {
+        _invasionIconIndex = icon;
+        _invasionProgress = progress;
+        _invasionProgressMax = Math.Max(0, progressMax);
+        _invasionProgressWave = progressWave;
+        string titleKey;
+        switch (icon)
+        {
+            case 1: // Frost Moon
+                _invasionIconName = "Extra_8";
+                titleKey = "Legacy.LegacyInterface.83";
+                _invasionTitleTint = InvasionTitleTint(64, 109, 164);
+                break;
+            case 2: // Pumpkin Moon
+                _invasionIconName = "Extra_12";
+                titleKey = "Legacy.LegacyInterface.84";
+                _invasionTitleTint = InvasionTitleTint(112, 86, 114);
+                break;
+            case 3: // Old One's Army
+                _invasionIconName = "Extra_79";
+                titleKey = "Main.DungeonDefenders2.InvasionProgressTitle";
+                _invasionTitleTint = InvasionTitleTint(88, 0, 160);
+                break;
+            case 4: // Goblin Army
+                _invasionIconName = "Extra_9";
+                titleKey = "Legacy.LegacyInterface.88";
+                _invasionTitleTint = InvasionTitleTint(94, 72, 131);
+                break;
+            case 5: // Frost Legion
+                _invasionIconName = "Extra_7";
+                titleKey = "Legacy.LegacyInterface.87";
+                _invasionTitleTint = InvasionTitleTint(173, 135, 140);
+                break;
+            case 6: // Pirate Invasion
+                _invasionIconName = "Extra_11";
+                titleKey = "Legacy.LegacyInterface.86";
+                _invasionTitleTint = InvasionTitleTint(148, 122, 72);
+                break;
+            case 7: // Martian Madness
+                _invasionIconName = "Extra_10";
+                titleKey = "Legacy.LegacyInterface.85";
+                _invasionTitleTint = InvasionTitleTint(165, 160, 155);
+                break;
+            default:
+                _invasionIconName = "Extra_9";
+                titleKey = string.Empty;
+                _invasionTitleTint = Colors.White;
+                break;
+        }
+        _invasionTitleText = string.IsNullOrEmpty(titleKey) ? string.Empty : Tr(titleKey);
+        _invasionFraction = _invasionProgressMax == 0
+            ? 1f
+            : Mathf.Clamp((float)_invasionProgress / _invasionProgressMax, 0f, 1f);
+        int percent = _invasionProgressMax != 0
+            ? (int)((float)_invasionProgress * 100f / _invasionProgressMax)
+            : 0;
+        _invasionHasWave = _invasionProgressWave > 0;
+        _invasionWaveText = _invasionHasWave
+            ? string.Format(Tr("Main.Game.WaveMessage"), _invasionProgressWave,
+                _invasionProgressMax != 0 ? $"{percent}%" : _invasionProgress.ToString())
+            : string.Format(Tr("Main.Game.WaveCleared"),
+                _invasionProgressMax != 0 ? $"{percent}%" : _invasionProgress.ToString());
+    }
+
+    private void ApplyInvasionProgressVisual()
+    {
+        if (_invasionProgressLayer == null) return;
+        _invasionProgressLayer.Modulate = new Color(1f, 1f, 1f, _invasionHudAlpha);
+        var icon = LocalAssets.Image(_invasionIconName);
+        if (_invasionTitleIcon.Texture != icon)
+            _invasionTitleIcon.Texture = icon;
+        _invasionTitleBack.SelfModulate = _invasionTitleTint;
+        if (_invasionTitleLabel.Text != _invasionTitleText)
+            _invasionTitleLabel.Text = _invasionTitleText;
+        Font? font = _invasionTitleLabel.GetThemeFont("font");
+        int fontSize = _invasionTitleLabel.GetThemeFontSize("font_size");
+        if (string.IsNullOrEmpty(_invasionTitleText))
+            _invasionTitleNativeSize = new Vector2(1f, fontSize + 4f);
+        else if (font != null)
+        {
+            Vector2 measured = font.GetStringSize(_invasionTitleText, HorizontalAlignment.Left, -1, fontSize);
+            _invasionTitleNativeSize = new Vector2(Mathf.Max(1f, measured.X), Mathf.Max(1f, measured.Y));
+        }
+        else
+            _invasionTitleNativeSize = new Vector2(Mathf.Max(1f, _invasionTitleText.Length * fontSize * 0.6f), fontSize + 4f);
+        if (_invasionWaveLabel.Text != _invasionWaveText)
+            _invasionWaveLabel.Text = _invasionWaveText;
+
+        bool drawBar = _invasionHasWave || _invasionProgressMax != 0;
+        _invasionWaveBar.Visible = drawBar;
+        _invasionProgressFill.Visible = drawBar;
+        _invasionProgressRemainder.Visible = drawBar;
+        _invasionProgressTip.Visible = drawBar;
+        if (drawBar)
+        {
+            float fraction = Mathf.Clamp(_invasionFraction, 0f, 1f);
+            float fillWidth = InvasionBarWidth * fraction;
+            _invasionProgressFill.Position = new Vector2(InvasionBarLeft, InvasionBarTop);
+            _invasionProgressFill.Size = new Vector2(fillWidth, InvasionBarThickness);
+            _invasionProgressRemainder.Position = new Vector2(InvasionBarLeft + fillWidth, InvasionBarTop);
+            _invasionProgressRemainder.Size = new Vector2(InvasionBarWidth * (1f - fraction), InvasionBarThickness);
+            _invasionProgressTip.Position = new Vector2(InvasionBarLeft + fillWidth - 2f, InvasionBarTop);
+            _invasionProgressTip.Size = new Vector2(2f, InvasionBarThickness);
+        }
+    }
+
+    private void ApplyInvasionLayout()
+    {
+        if (_invasionProgressLayer == null || _invasionWavePanel == null || _invasionTitlePanel == null ||
+            _hudRoot == null)
+            return;
+        float width = _hudRoot.Size.X;
+        float height = _hudRoot.Size.Y;
+        float num = 0.5f + _invasionHudAlpha * 0.5f;
+        Vector2 scale = new(num, num);
+
+        // Vanilla wave/cleared panel around (screenWidth - 120, screenHeight - 40).
+        _invasionWavePanel.Size = new Vector2(InvasionWaveWidth, InvasionWaveHeight);
+        _invasionWavePanel.PivotOffset = Vector2.Zero;
+        _invasionWavePanel.Scale = scale;
+        Vector2 waveCenter = new(width - 120f, height - 40f);
+        _invasionWavePanel.Position = (waveCenter - new Vector2(InvasionWaveWidth, InvasionWaveHeight) * num * 0.5f).Round();
+        float waveAnchorY = _invasionHasWave ? 30.5f : 26.5f;
+        _invasionWaveLabel.Size = new Vector2(InvasionWaveWidth, 24f);
+        // The vanilla DrawBorderString bottom anchor includes MouseText descent
+        // padding; lift the Godot Label so visible glyphs sit above the ColorBar.
+        _invasionWaveLabel.Position = new Vector2(1f, waveAnchorY - 24f - 5f);
+
+        // Vanilla title panel centered at (screenWidth - num13, screenHeight - 80).
+        Vector2 native = _invasionTitleNativeSize;
+        float baseWidth = native.X + 44f;
+        float baseHeight = native.Y + 6f;
+        _invasionTitlePanel.Size = new Vector2(baseWidth, baseHeight);
+        _invasionTitlePanel.PivotOffset = Vector2.Zero;
+        _invasionTitlePanel.Scale = scale;
+        float num13 = 120f + Mathf.Max(0f, native.X - 200f);
+        Vector2 titleCenter = new(width - num13, height - 80f);
+        _invasionTitlePanel.Position = (titleCenter - new Vector2(baseWidth, baseHeight) * num * 0.5f).Round();
+        _invasionTitleIcon.Size = new Vector2(32f * 0.8f, 32f * 0.8f);
+        _invasionTitleIcon.Position = new Vector2(8f, baseHeight * 0.5f - 32f * 0.8f * 0.5f);
+        _invasionTitleLabel.Scale = new Vector2(0.9f, 0.9f);
+        _invasionTitleLabel.Size = new Vector2(native.X, native.Y + 2f);
+        _invasionTitleLabel.Position = new Vector2(
+            baseWidth - 22f - native.X * 0.9f,
+            baseHeight * 0.5f - native.Y * 0.4f * 0.9f);
     }
 
     private void LayoutStatusHud()
@@ -329,11 +516,7 @@ public partial class MainGameUi
             int row = i / BuffColumns;
             _buffSlots[i].Root.Position = new Vector2(32 + col * 38, 76 + row * 50);
         }
-        if (_invasionProgressLayer != null && _invasionWavePanel != null && _invasionTitlePanel != null)
-        {
-            _invasionWavePanel.Position = new Vector2(_hudRoot.Size.X - 220f, _hudRoot.Size.Y - 62f).Round();
-            _invasionTitlePanel.Position = new Vector2(_hudRoot.Size.X - 210f, _hudRoot.Size.Y - 106f).Round();
-        }
+        ApplyInvasionLayout();
     }
 
     private void UpdateStatusHud(float dt)
@@ -353,78 +536,79 @@ public partial class MainGameUi
         bool pirate = _hudEvents != null && _hudEvents.ActiveInvasion == "PirateInvasion";
         bool goblin = _hudEvents != null && _hudEvents.ActiveInvasion == "GoblinArmy";
         bool frost = _hudEvents != null && _hudEvents.ActiveInvasion == "FrostLegion";
-        bool show = _hudEvents != null && (_hudEvents.ActiveInvasion == "OldOnesArmy" || moon || martian || pirate || goblin || frost);
-        _invasionHudAlpha = Mathf.MoveToward(_invasionHudAlpha, show ? 1f : 0f, Mathf.Max(dt * 4f, 0.08f));
-        if (_invasionHudAlpha <= 0.01f)
+        bool oldOnes = _hudEvents != null && _hudEvents.ActiveInvasion == "OldOnesArmy";
+        bool show = moon || martian || pirate || goblin || frost || oldOnes;
+        // Vanilla Main.DrawInvasionProgress: +/- 0.05 per 60 Hz tick.
+        _invasionHudAlpha = Mathf.MoveToward(_invasionHudAlpha, show ? 1f : 0f,
+            Mathf.Max(dt * 3f, 0.05f));
+        if (_invasionHudAlpha <= 0f)
         {
             _invasionProgressLayer.Visible = false;
             return;
         }
         _invasionProgressLayer.Visible = true;
-        _invasionProgressLayer.Modulate = new Color(1f, 1f, 1f, _invasionHudAlpha);
-        if (_hudEvents == null) return;
-        string title;
-        string waveText;
-        float fraction;
-        string iconName = "Extra_79";
-        Color titleTint = new(88f / 255f * 0.5f + 0.12f, 0.08f, 160f / 255f * 0.62f, 0.92f);
-        if (moon)
+        if (show && _hudEvents != null)
         {
-            title = Tr(_hudEvents.PumpkinMoonActive
-                ? "Game.Bestiary_Invasions.PumpkinMoon"
-                : "Game.Bestiary_Invasions.FrostMoon");
-            int wave = Mathf.Max(1, _hudEvents.MoonEventWave);
-            int required = Mathf.Max(1, _hudEvents.MoonEventWaveRequired);
-            fraction = _hudEvents.MoonEventWaveRequired <= 0
-                ? 0f
-                : Mathf.Clamp((float)_hudEvents.MoonEventWaveKills / required, 0f, 1f);
-            waveText = string.Format(Tr("Main.Game.WaveMessage"), wave, $"{(int)(fraction * 100f)}%");
+            int icon;
+            int progress;
+            int max;
+            int wave;
+            if (moon)
+            {
+                icon = _hudEvents.PumpkinMoonActive ? 2 : 1;
+                progress = _hudEvents.MoonEventWaveKills;
+                max = _hudEvents.MoonEventWaveRequired;
+                wave = Mathf.Max(1, _hudEvents.MoonEventWave);
+            }
+            else if (martian)
+            {
+                icon = 7; progress = _hudEvents.InvasionProgress; max = 100; wave = 0;
+            }
+            else if (pirate)
+            {
+                icon = 6; progress = _hudEvents.InvasionProgress; max = 100; wave = 0;
+            }
+            else if (goblin)
+            {
+                icon = 4; progress = _hudEvents.InvasionProgress; max = 100; wave = 0;
+            }
+            else if (frost)
+            {
+                icon = 5; progress = _hudEvents.InvasionProgress; max = 100; wave = 0;
+            }
+            else
+            {
+                icon = 3; progress = _hudEvents.OldOnesArmyWaveKills;
+                max = _hudEvents.OldOnesArmyRequiredKills;
+                wave = Mathf.Max(1, _hudEvents.OldOnesArmyWave);
+            }
+            PopulateInvasionPresentation(icon, progress, max, wave);
         }
-        else if (martian || pirate || goblin || frost)
-        {
-            // Vanilla invasion progress icons: Goblin Army icon 4 (Extra_9, Lang.inter[88],
-            // color 94,72,131 * 0.5), Frost Legion icon 5 (Extra_7, Lang.inter[87],
-            // color 173,135,140 * 0.5), Pirates icon 6 (Extra_11, Lang.inter[86],
-            // color 148,122,72 * 0.5), Martians icon 7 (Extra_10, Lang.inter[85],
-            // color 165,160,155 * 0.5), progressWave 0 so the bar reads "Cleared X%".
-            title = frost
-                ? Tr("Legacy.LegacyInterface.87")
-                : goblin
-                    ? Tr("Legacy.LegacyInterface.88")
-                    : Tr(pirate ? "Game.Bestiary_Invasions.Pirates" : "Game.Bestiary_Invasions.Martian");
-            fraction = Mathf.Clamp(_hudEvents.InvasionProgress / 100f, 0f, 1f);
-            waveText = string.Format(Tr("Main.Game.WaveCleared"), $"{(int)(fraction * 100f)}%");
-            iconName = frost ? "Extra_7" : goblin ? "Extra_9" : pirate ? "Extra_11" : "Extra_10";
-            titleTint = frost
-                ? new Color(173f / 255f * 0.5f + 0.12f, 135f / 255f * 0.5f + 0.08f, 140f / 255f * 0.5f + 0.06f, 0.92f)
-                : goblin
-                    ? new Color(94f / 255f * 0.5f + 0.12f, 72f / 255f * 0.5f + 0.08f, 131f / 255f * 0.5f + 0.06f, 0.92f)
-                    : pirate
-                        ? new Color(148f / 255f * 0.5f + 0.12f, 122f / 255f * 0.5f + 0.08f, 72f / 255f * 0.5f + 0.06f, 0.92f)
-                        : new Color(165f / 255f * 0.5f + 0.12f, 160f / 255f * 0.5f + 0.08f, 155f / 255f * 0.5f + 0.06f, 0.92f);
-        }
-        else
-        {
-            title = Tr("Main.DungeonDefenders2.InvasionProgressTitle");
-            int wave = Mathf.Max(1, _hudEvents.OldOnesArmyWave);
-            int required = Mathf.Max(1, _hudEvents.OldOnesArmyRequiredKills);
-            fraction = Mathf.Clamp((float)_hudEvents.OldOnesArmyWaveKills / required, 0f, 1f);
-            waveText = string.Format(Tr("Main.Game.WaveMessage"), wave, $"{(int)(fraction * 100f)}%");
-        }
-        if (_invasionTitleLabel.Text != title)
-            _invasionTitleLabel.Text = title;
-        if (_invasionTitleBack != null && _invasionTitleBack.SelfModulate != titleTint)
-            _invasionTitleBack.SelfModulate = titleTint;
-        if (_invasionTitleIcon != null)
-        {
-            var desiredIcon = LocalAssets.Image(iconName);
-            if (_invasionTitleIcon.Texture != desiredIcon)
-                _invasionTitleIcon.Texture = desiredIcon;
-        }
-        if (_invasionWaveLabel.Text != waveText)
-            _invasionWaveLabel.Text = waveText;
-        _invasionProgressFill.Size = new Vector2(InvasionBarWidth * fraction, 12f);
+        ApplyInvasionProgressVisual();
+        ApplyInvasionLayout();
     }
+
+    // ---- Regression/showcase invasion progress accessors ----
+    public void SetInvasionProgressPresentationForTest(int icon, int progress, int progressMax,
+        int progressWave, float alpha)
+    {
+        if (_invasionProgressLayer == null) return;
+        _invasionHudAlpha = Mathf.Clamp(alpha, 0f, 1f);
+        PopulateInvasionPresentation(icon, progress, progressMax, progressWave);
+        ApplyInvasionProgressVisual();
+        ApplyInvasionLayout();
+        _invasionProgressLayer.Visible = _invasionHudAlpha > 0f;
+    }
+
+    public float InvasionProgressAlphaForTest => _invasionHudAlpha;
+    public int InvasionProgressIconIndexForTest => _invasionIconIndex;
+    public Vector2 InvasionTitleNativeSizeForTest => _invasionTitleNativeSize;
+    public Rect2 InvasionWavePanelRectForTest => _invasionWavePanel == null
+        ? new Rect2()
+        : new Rect2(_invasionWavePanel.Position, _invasionWavePanel.Size * _invasionWavePanel.Scale);
+    public Rect2 InvasionTitlePanelRectForTest => _invasionTitlePanel == null
+        ? new Rect2()
+        : new Rect2(_invasionTitlePanel.Position, _invasionTitlePanel.Size * _invasionTitlePanel.Scale);
 
     private void UpdateWorldStatusTransitions()
     {

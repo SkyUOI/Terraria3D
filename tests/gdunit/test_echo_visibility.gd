@@ -166,6 +166,8 @@ func test_echo_block_wall_coating_monolith_equipment_wiring_and_persist() -> voi
 	assert_int(monolith.EchoMonolithFrameIndex).is_equal(-1)
 	assert_bool(monolith.EchoMonolithGlowVisibleForTest).is_false()
 	assert_str(monolith.EchoMonolithBodyMeshNameForTest).is_equal("EchoMonolith")
+	assert_object(monolith.get_node_or_null("EchoMonolithGlowMask")).override_failure_message(
+		"Echo Monolith must not create a camera-facing glow billboard").is_null()
 
 	monolith.ToggleFixture()
 	await get_tree().process_frame
@@ -177,7 +179,19 @@ func test_echo_block_wall_coating_monolith_equipment_wiring_and_persist() -> voi
 	assert_int(monolith.EchoMonolithFrameIndex).override_failure_message(
 		"Active Echo Monolith must use vanilla active animation frame 1..8").is_between(0, 7)
 	assert_bool(monolith.EchoMonolithGlowVisibleForTest).override_failure_message(
-		"Active Echo Monolith must show the vanilla Glow_330 mask").is_true()
+		"Active Echo Monolith must show per-surface Glow_330 emission").is_true()
+	assert_object(monolith.get_node_or_null("EchoMonolithGlowMask")).override_failure_message(
+		"Active Echo Monolith must not use the old camera-facing glow billboard").is_null()
+	var glow_mat = monolith.EchoMonolithSurfaceGlowMaterialForTest
+	assert_object(glow_mat).override_failure_message("Missing surface glow ShaderMaterial").is_not_null()
+	if glow_mat != null:
+		assert_bool(glow_mat is ShaderMaterial).is_true()
+		assert_str(str(glow_mat.shader.resource_path)).override_failure_message(
+			"Unexpected Echo Monolith glow shader").is_equal("res://src/furniture/echo_monolith/echo_monolith_glow.gdshader")
+		assert_object(glow_mat.get_shader_parameter("glow_tex")).override_failure_message(
+			"Surface glow shader missing Glow_330 strip").is_not_null()
+		assert_int(int(round(float(glow_mat.get_shader_parameter("frame_index"))))).override_failure_message(
+			"Surface glow frame must follow active frame animation").is_equal(int(monolith.EchoMonolithFrameIndex))
 	assert_bool(str(monolith.EchoMonolithBodyMeshNameForTest).begins_with("EchoMonolithActive")).override_failure_message(
 		"Active Echo Monolith must use the active 3D frame mesh, got " + str(monolith.EchoMonolithBodyMeshNameForTest)).is_true()
 

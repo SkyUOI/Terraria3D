@@ -138,4 +138,17 @@ func run() -> void:
 		str(monolith.EchoMonolithActive if monolith != null else false)])
 	await create_timer(0.7).timeout
 	await shot("03_echo_monolith_active")
+
+	# Close oblique view: verify Glow_330 emission hugs the monolith's 3D surfaces.
+	var mono_center: Vector3 = terrain.to_global(Vector3(base) + Vector3(14.0, 0.0, 0.0)) + Vector3(0.0, 0.70, 0.0)
+	var close_camera := Camera3D.new()
+	world.add_child(close_camera)
+	close_camera.global_position = mono_center + Vector3(1.70, 0.45, 2.70)
+	close_camera.look_at(mono_center + Vector3(0.0, -0.08, 0.0), Vector3.UP)
+	close_camera.fov = 38.0
+	close_camera.make_current()
+	await create_timer(0.35).timeout
+	for _i in range(6):
+		await process_frame
+	await shot("04_echo_monolith_glow_closeup")
 	quit(0)

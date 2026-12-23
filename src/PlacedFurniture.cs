@@ -1072,16 +1072,16 @@ public partial class PlacedHouseItem : Node3D
     private MeshInstance3D? _fixture;
     private OmniLight3D? _glow;
     private OmniLight3D? _echoMonolithGlow;
-    private MeshInstance3D? _echoMonolithGlowMask;
-    private StandardMaterial3D? _echoMonolithGlowMaterial;
+    private ShaderMaterial? _echoMonolithGlowMaterial;
     private ArrayMesh? _echoMonolithOffMesh;
     private ArrayMesh? _onMesh;
     private Vector2I _tiles = Vector2I.One;
     public bool EchoMonolithActive { get; set; }
     public int EchoMonolithFrameIndex { get; private set; } = -1;
     public bool EchoMonolithGlowVisibleForTest =>
-        _echoMonolithGlowMask != null && GodotObject.IsInstanceValid(_echoMonolithGlowMask) &&
-        _echoMonolithGlowMask.Visible;
+        EchoMonolithActive && _fixture != null && GodotObject.IsInstanceValid(_fixture) &&
+        _echoMonolithGlowMaterial != null && _fixture.MaterialOverride == _echoMonolithGlowMaterial;
+    public ShaderMaterial? EchoMonolithSurfaceGlowMaterialForTest => _echoMonolithGlowMaterial;
     public string EchoMonolithBodyMeshNameForTest =>
         (_fixture?.Mesh as ArrayMesh)?.ResourceName ?? string.Empty;
     private static readonly ArrayMesh?[] EchoMonolithActiveFrames = new ArrayMesh?[8];
@@ -1355,29 +1355,12 @@ public partial class PlacedHouseItem : Node3D
             ShadowEnabled = false,
         };
         AddChild(_echoMonolithGlow);
-        _echoMonolithGlowMaterial = new StandardMaterial3D
+        _echoMonolithGlowMaterial = new ShaderMaterial
         {
-            AlbedoTexture = LocalAssets.Image("EchoMonolithGlow"),
-            AlbedoColor = new Color(1.5f, 1.5f, 1.5f, 1f),
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
-            BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
-            Uv1Scale = new Vector3(1f / 8f, 1f, 1f),
-            DisableReceiveShadows = true,
+            Shader = GD.Load<Shader>("res://src/furniture/echo_monolith/echo_monolith_glow.gdshader"),
         };
-        _echoMonolithGlowMask = new MeshInstance3D
-        {
-            Name = "EchoMonolithGlowMask",
-            Mesh = new QuadMesh { Size = new Vector2(1.0f, 1.375f) },
-            MaterialOverride = _echoMonolithGlowMaterial,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            TopLevel = true,
-            Position = GlobalPosition + Vector3.Up * 0.6875f,
-        };
-        AddChild(_echoMonolithGlowMask);
+        _echoMonolithGlowMaterial.SetShaderParameter("glow_tex", LocalAssets.Image("EchoMonolithGlow"));
+        _echoMonolithGlowMaterial.SetShaderParameter("frame_index", 0.0f);
         ApplyEchoMonolithState();
     }
 
@@ -1397,9 +1380,11 @@ public partial class PlacedHouseItem : Node3D
         var frames = EchoMonolithFrames();
         if (_fixture != null && frames[frame] != null)
             _fixture.Mesh = frames[frame];
+        if (_fixture != null && EchoMonolithActive && _echoMonolithGlowMaterial != null)
+            _fixture.MaterialOverride = _echoMonolithGlowMaterial;
         EchoMonolithFrameIndex = frame;
         if (_echoMonolithGlowMaterial != null)
-            _echoMonolithGlowMaterial.Uv1Offset = new Vector3(frame / 8f, 0f, 0f);
+            _echoMonolithGlowMaterial.SetShaderParameter("frame_index", (float)frame);
     }
 
     private void UpdateEchoMonolithAnimation()
@@ -1407,35 +1392,27 @@ public partial class PlacedHouseItem : Node3D
         // Terraria Main.AnimateTiles: tileFrame[657] advances every 8 ticks (60 ticks/s).
         int frame = (int)(Time.GetTicksMsec() / (8000.0 / 60.0)) & 7;
         SetEchoMonolithFrame(frame);
-        if (_echoMonolithGlowMask != null && GodotObject.IsInstanceValid(_echoMonolithGlowMask))
-        {
-            Vector3 pos = GlobalPosition + Vector3.Up * 0.6875f;
-            var camera = GetViewport()?.GetCamera3D();
-            if (camera != null)
-            {
-                Vector3 dir = camera.GlobalPosition - pos;
-                if (dir.LengthSquared() > 0.0001f)
-                    pos += dir.Normalized() * 0.45f;
-            }
-            _echoMonolithGlowMask.GlobalPosition = pos;
-        }
     }
 
     private void ApplyEchoMonolithState()
     {
         if (_echoMonolithGlow != null && GodotObject.IsInstanceValid(_echoMonolithGlow))
             _echoMonolithGlow.Visible = EchoMonolithActive;
-        if (_echoMonolithGlowMask != null && GodotObject.IsInstanceValid(_echoMonolithGlowMask))
-            _echoMonolithGlowMask.Visible = EchoMonolithActive;
         if (EchoMonolithActive)
         {
+            if (_fixture != null)
+                _fixture.MaterialOverride = _echoMonolithGlowMaterial;
             UpdateEchoMonolithAnimation();
         }
         else
         {
             EchoMonolithFrameIndex = -1;
-            if (_fixture != null && _echoMonolithOffMesh != null)
-                _fixture.Mesh = _echoMonolithOffMesh;
+            if (_fixture != null)
+            {
+                _fixture.MaterialOverride = null;
+                if (_echoMonolithOffMesh != null)
+                    _fixture.Mesh = _echoMonolithOffMesh;
+            }
         }
     }
 

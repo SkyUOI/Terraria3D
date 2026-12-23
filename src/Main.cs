@@ -414,6 +414,12 @@ public partial class Main : Node3D
     private static readonly string[] DungeonPinkPrimaryPool = ["BlueMoon", "Handgun", "Valor"];
     // WorldGen.GetDungeonLootAndChestStyle: style 4 rolls MagicMissile (ItemID 113).
     private static readonly string[] DungeonGreenPrimaryPool = ["CobaltShield", "AquaScepter", "Muramasa", "MagicMissile"];
+    // WorldGen.AddBuriedChest surface chest primary pool: num15 = genRand.Next(11).
+    private static readonly string[] SurfaceChestPrimaryPool =
+    [
+        "Spear", "Blowpipe", "WoodenBoomerang", "Aglet", "ClimbingClaws", "Umbrella",
+        "CordageGuide", "WandofSparking", "Radar", "PortableStool", "PoisonBarb",
+    ];
 
     private static string PickVanillaLoot(int seed, uint salt, params string[] pool) =>
         pool[(int)(WorldPlan.HashSeed(seed, salt) % (uint)pool.Length)];
@@ -430,6 +436,16 @@ public partial class Main : Node3D
     };
 
     public string DungeonChestPrimaryForTest(int seed, int wing) => DungeonChestPrimaryForSeed(seed, wing);
+
+    internal static string SurfaceChestPrimaryForSeed(int seed, int chest) => chest switch
+    {
+        0 => PickVanillaLoot(seed, 0x5101u, SurfaceChestPrimaryPool),
+        1 => PickVanillaLoot(seed, 0x5102u, SurfaceChestPrimaryPool),
+        2 => PickVanillaLoot(seed, 0x5103u, SurfaceChestPrimaryPool),
+        _ => string.Empty,
+    };
+
+    public string SurfaceChestPrimaryForTest(int seed, int chest) => SurfaceChestPrimaryForSeed(seed, chest);
 
     private void EnsureFloatingIslandChest()
     {
@@ -462,6 +478,18 @@ public partial class Main : Node3D
         var existingChests = new HashSet<string>();
         foreach (var node in GetTree().GetNodesInGroup("placed_chest"))
             if (node is PlacedChest c) existingChests.Add(c.ChestKey);
+
+        // Vanilla shallow wooden surface chests: one primary from WorldGen.AddBuriedChest's
+        // 11-item surface pool. Secondary vanilla loot rolls are not modeled yet.
+        (string Key, int X, int Z)[] surfaceSites = [("Surface1", -24, -32), ("Surface2", 24, -28), ("Surface3", -18, 64)];
+        for (int i = 0; i < surfaceSites.Length; i++)
+        {
+            var site = surfaceSites[i];
+            if (existingChests.Contains(site.Key)) continue;
+            int sy = BiomeDetector.GetSurfaceHeight(site.X, site.Z) + 1;
+            AddStructureChest(site.Key, new Vector3I(site.X, sy, site.Z),
+                (SurfaceChestPrimaryForSeed(WorldPlan.Seed, i), 1));
+        }
 
         // Vanilla Dungeon Gold Chests across all 3 catacomb wings (1 primary weapon/accessory + ShadowKey/Bones/Potions).
         // Vanilla WaterBolt is dropped by Dungeon bookshelf tile 50 frameX=90 / tile 707; since

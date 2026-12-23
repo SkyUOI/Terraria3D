@@ -210,11 +210,14 @@ public partial class MainGameUi
                 MouseFilter = MouseFilterEnum.Stop,
                 MouseDefaultCursorShape = CursorShape.PointingHand,
                 Visible = false,
+                Modulate = new Color(1f, 1f, 1f, 0.4f),
             };
             var icon = Picture(root, "Icon", null);
             icon.Size = new Vector2(32, 32);
             icon.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
-            var time = Caption(root, "Time", "", -2, 30, 16, 2);
+            // Vanilla Main.DrawBuffIcon draws ItemStack text at (x, y + icon height)
+            // with 0.8 scale; 16px HUD label matches the 20px font at 0.8.
+            var time = Caption(root, "Time", "", 0, 32, 16, 2);
             root.GuiInput += ev => OnBuffSlotInput(index, ev);
             root.MouseEntered += () => _hoveredBuffSlot = index;
             root.MouseExited += () =>
@@ -667,18 +670,28 @@ public partial class MainGameUi
         return string.Empty;
     }
 
+    // Vanilla Lang.LocalizedDuration(abbreviated: true, showAllAvailableUnits: false):
+    // integer floor seconds, one rounded unit (days/hours/minutes) or raw seconds.
     private static string FormatBuffDuration(float seconds)
     {
-        int total = Math.Max(0, (int)MathF.Ceiling(seconds));
-        if (total >= 3600)
+        int total = Math.Max(0, (int)MathF.Floor(seconds));
+        TimeSpan time = TimeSpan.FromSeconds(total);
+        if (time.Days > 0)
         {
-            int hours = total / 3600;
-            int minutes = total % 3600 / 60;
-            return string.Format(TranslationServer.Translate("Main.Terraria3D.Buff.TimeHours").ToString(), hours, minutes);
+            int days = time.Days + (time > TimeSpan.FromDays(1.0) ? 1 : 0);
+            return $"{days} {TranslationServer.Translate("Main.Misc.ShortDays")}";
         }
-        if (total >= 60)
-            return string.Format(TranslationServer.Translate("Main.Terraria3D.Buff.TimeMinutes").ToString(), total / 60);
-        return string.Format(TranslationServer.Translate("Main.Terraria3D.Buff.TimeSeconds").ToString(), total);
+        if (time.Hours > 0)
+        {
+            int hours = time.Hours + (time > TimeSpan.FromHours(1.0) ? 1 : 0);
+            return $"{hours} {TranslationServer.Translate("Main.Misc.ShortHours")}";
+        }
+        if (time.Minutes > 0)
+        {
+            int minutes = time.Minutes + (time > TimeSpan.FromMinutes(1.0) ? 1 : 0);
+            return $"{minutes} {TranslationServer.Translate("Main.Misc.ShortMinutes")}";
+        }
+        return $"{time.Seconds} {TranslationServer.Translate("Main.Misc.ShortSeconds")}";
     }
 
     private void UpdateBuffBar(float dt)
@@ -703,12 +716,14 @@ public partial class MainGameUi
             if (active == null || i >= count)
             {
                 widget.Root.Visible = false;
+                widget.Root.Modulate = new Color(1f, 1f, 1f, 0.4f);
                 continue;
             }
             var buff = active[i];
             if (!BuffDisplay.TryGetValue(buff.BuffId, out var display))
             {
                 widget.Root.Visible = false;
+                widget.Root.Modulate = new Color(1f, 1f, 1f, 0.4f);
                 continue;
             }
             widget.Root.Visible = true;
@@ -721,11 +736,17 @@ public partial class MainGameUi
                     : LocalAssets.Image($"Buff_{display.Icon}");
                 widget.Icon.Texture = widget.Texture;
             }
-            widget.Time.Text = buff.IsPermanent || buff.BuffId == "MonsterBanner" ? string.Empty : FormatBuffDuration(buff.RemainingTime);
-            float targetAlpha = _hoveredBuffSlot == i ? 1f : 0.72f;
-            Color c = widget.Root.Modulate;
-            c.A = Mathf.MoveToward(c.A, targetAlpha, Math.Max(dt * 1.6f, 0.08f));
-            widget.Root.Modulate = c;
+            // Vanilla TryGetBuffTime / DrawBuffIcon: timer hidden for permanent/pet
+            // buffs and when buffTimeValue <= 2 game ticks; text uses floor seconds.
+            bool showTime = !buff.IsPermanent && buff.BuffId != "MonsterBanner" &&
+                (int)MathF.Floor(buff.RemainingTime * 60f) > 2;
+            widget.Time.Text = showTime ? FormatBuffDuration(buff.RemainingTime) : string.Empty;
+            // Vanilla buffAlpha starts at 0.4, rises +0.1/frame while hovered and
+            // decays -0.05/frame when not hovered, clamped to [0.4, 1].
+            float alpha = widget.Root.Modulate.A;
+            alpha += _hoveredBuffSlot == i ? 0.1f : -0.05f;
+            alpha = Mathf.Clamp(alpha, 0.4f, 1f);
+            widget.Root.Modulate = new Color(1f, 1f, 1f, alpha);
         }
         if (_hoveredBuffSlot >= count || _hoveredBuffSlot < 0)
         {

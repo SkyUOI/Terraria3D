@@ -130,6 +130,8 @@ public partial class Player : CharacterBody3D, IDamageable
     public float StrangeBrewImmuneRollOverrideForTest { get; set; } = -1f;
     /// <summary>Test override for WorldGen.KillTile_ShouldDropSeeds Next(2): -1 random, 0 success branch, 1 failure.</summary>
     public int PlantSeedRollOverrideForTest { get; set; } = -1;
+    /// <summary>Test override for vanilla Sickle cut Hay Next(1,3): -1 random, 0/1 -> 1/2 Hay.</summary>
+    public int SickleHayRollOverrideForTest { get; set; } = -1;
     /// <summary>Test override for NPC.SpawnNPC BlueSlime -> Pinky RollLuck(180): -1 random, 0 converts to Pinky.</summary>
     public int PinkySpawnRollOverrideForTest { get; set; } = -1;
     public float InvincibilityTimeRemaining => _invincibilityTimer;
@@ -579,6 +581,10 @@ public partial class Player : CharacterBody3D, IDamageable
             else if (meleeSpeed != 1f)
                 useCooldown /= meleeSpeed;
             _useCooldown = Math.Max(rapidWeapon ? 0.08f : 0.12f, useCooldown);
+
+            // Vanilla Player.ItemCheck_CutTiles Sickle (1786) branch: cut the targeted
+            // plant first, then fall through to normal melee if no cuttable plant was hit.
+            if (selected.ItemId == PlantDropRules.SickleItemId && TryUseSickleCut()) return;
 
             // Moon event ranged weapons (CandyCornRifle, JackOLanternLauncher, StakeLauncher,
             // ChainGun, SnowmanCannon, ElfMelter) consume their vanilla ammo.
@@ -1797,11 +1803,32 @@ public partial class Player : CharacterBody3D, IDamageable
         // Vanilla WorldGen.KillTile_GetItemDrops case 3/73 with KillTile_ShouldDropSeeds.
         bool dropSeed = PlantDropRules.ShouldDropSeeds(blockId, PlantSeedRollOverrideForTest,
             Inventory.HasItem(PlantDropRules.BlowpipeItemId), Inventory.HasItem(PlantDropRules.BlowgunItemId));
+        // Vanilla Player.ItemCheck_CutTiles Sickle branch: cutting wild plants yields Hay.
+        int hayCount = 0;
+        if (Inventory.SelectedItem?.ItemId == PlantDropRules.SickleItemId)
+        {
+            int roll = SickleHayRollOverrideForTest >= 0 ? SickleHayRollOverrideForTest : GD.RandRange(0, 1);
+            hayCount = PlantDropRules.SickleHayDropCount(blockId, roll);
+        }
         RemoveTerrainCell(tool, voxelPos);
         SoundManager.PlayDig("Grass", _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
         if (dropSeed)
             Inventory.AddItem(PlantDropRules.SeedItemId, 1);
+        if (hayCount > 0)
+            Inventory.AddItem(PlantDropRules.HayItemId, hayCount);
         return true;
+    }
+
+    private bool TryUseSickleCut()
+    {
+        if (_main?.Terrain == null) return false;
+        using var hit = RaycastTerrain(36f + ToolRangeBonusBlocks);
+        if (hit == null) return false;
+        int model = _main.GetVoxelModel(hit.Position);
+        if (!Blocks.IsCuttableModel(model)) return false;
+        using var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        return CutPlant(tool, hit.Position);
     }
 
     /// <summary>

@@ -56,5 +56,6 @@ internal static class VanillaFloraAlchemyItems
         mod.AddItem("VanityTreeYellowWillowSeed", new ItemType(DisplayName: "Yellow Willow Sapling", Category: ItemCategory.Material, MaxStack: 999));
 
         mod.AddItem("SkyBlueFlower", new ItemType(DisplayName: "Sky Blue Flower", Category: ItemCategory.Material, MaxStack: 999));
+        mod.AddItem("Hay", new ItemType(DisplayName: "Hay", Category: ItemCategory.Material, MaxStack: 999));
     }
 }

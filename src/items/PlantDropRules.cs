@@ -12,6 +12,8 @@ public static class PlantDropRules
     public const string SeedItemId = "Seed";
     public const string BlowpipeItemId = "Blowpipe";
     public const string BlowgunItemId = "Blowgun";
+    public const string HayItemId = "Hay";
+    public const string SickleItemId = "Sickle";
 
     public static bool IsSeedDroppingPlant(string? blockId) =>
         blockId is "TallGrass" or "YellowMarigold" or "SkyBlueFlower";
@@ -27,5 +29,18 @@ public static class PlantDropRules
         if (!IsSeedDroppingPlant(blockId)) return false;
         int roll = forcedRoll >= 0 ? forcedRoll : GD.RandRange(0, 1);
         return roll == 0 && (hasBlowpipe || hasBlowgun);
+    }
+
+    /// <summary>
+    /// Vanilla Player.ItemCheck_CutTiles Sickle (1786) branch: cutting plants in the
+    /// tile 3/24/61/110/201/529/637 group yields Hay 1727 x Main.rand.Next(1, 3) (1..2).
+    /// Project's cutout plants map to that group; CobwebBlock is excluded.
+    /// </summary>
+    public static bool IsHayDroppingPlant(string? blockId) => IsSeedDroppingPlant(blockId);
+
+    public static int SickleHayDropCount(string? blockId, int roll)
+    {
+        if (!IsHayDroppingPlant(blockId)) return 0;
+        return roll <= 0 ? 1 : 2;
     }
 }

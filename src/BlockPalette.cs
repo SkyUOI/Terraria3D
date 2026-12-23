@@ -311,6 +311,15 @@ internal static class BlockPalette
         ("EchoBlock", 541, "3b8ea8"),
     ];
 
+    // Vanilla infected ice blocks (TileID 163 CorruptIce / 164 HallowedIce / 200 FleshIce),
+    // appended after every echo model so existing voxel model IDs and echo-coated aliases stay fixed.
+    private static readonly (string Id, int Tile, string Color)[] TintedIceRows =
+    [
+        ("PurpleIceBlock", 163, "7e63c9"),
+        ("PinkIceBlock", 164, "d68ed8"),
+        ("RedIceBlock", 200, "cf4a58"),
+    ];
+
     private static bool _echoBlocksVisible;
     public static bool EchoBlocksVisible => _echoBlocksVisible;
     private static readonly Dictionary<int, int> EchoCoatedByBase = new();
@@ -379,7 +388,7 @@ internal static class BlockPalette
         if (_installed) return;
         const int pixels = 16;
         _echoBlocksVisible = false;
-        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length);
+        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length + TintedIceRows.Length);
         int echoRowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
             + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length;
         using var atlas = Image.CreateEmpty(size.X * pixels, size.Y * pixels, false, Image.Format.Rgba8);
@@ -457,6 +466,7 @@ internal static class BlockPalette
         FillVanillaOverhaulAtlasRows(atlas, pixels);
         FillTrackAtlasRows(atlas, pixels);
         FillEchoAtlasRows(atlas, pixels);
+        FillTintedIceAtlasRows(atlas, pixels);
         var atlasTexture = ImageTexture.CreateFromImage(atlas);
         material.SetShaderParameter("atlas", atlasTexture);
         var cutoutMaterial = new ShaderMaterial
@@ -795,6 +805,34 @@ internal static class BlockPalette
         for (int echoIndex = 0; echoIndex < EchoRows.Length; echoIndex++)
             AppendShapeVariants(library, material, size, EchoRows[echoIndex].Id, echoModelRowStart + echoIndex);
         AppendEchoCoatedVariants(library, material, cutoutMaterial, coatedMaterial, coatedCutoutMaterial);
+        // Append tinted infected ice cubes + hammer shapes after all echo/coated models so
+        // every pre-existing voxel model ID and coated alias remains stable.
+        int tintedRowStart = echoRowStart + EchoRows.Length;
+        for (int tintedIndex = 0; tintedIndex < TintedIceRows.Length; tintedIndex++)
+        {
+            string id = TintedIceRows[tintedIndex].Id;
+            int row = tintedRowStart + tintedIndex;
+            string name = id.ToLowerInvariant();
+            int existingIndex = library.GetModelIndexFromResourceName(name);
+            var cube = existingIndex >= 0 ? (VoxelBlockyModelCube)library.GetModel((uint)existingIndex)
+                : new VoxelBlockyModelCube { ResourceName = name };
+            if (existingIndex < 0) library.AddModel(cube);
+            cube.MeshOrthoRotationIndex = 0;
+            cube.AtlasSizeInTiles = size;
+            cube.SetMaterialOverride(0, material);
+            for (int face = 0; face < 6; face++)
+            {
+                var side = (VoxelBlockyModel.Side)face;
+                int col = side switch
+                {
+                    VoxelBlockyModel.Side.PositiveY => 1,
+                    VoxelBlockyModel.Side.NegativeY => 2,
+                    _ => 0,
+                };
+                cube.SetTile(side, new Vector2I(col, row));
+            }
+            AppendShapeVariants(library, material, size, id, row);
+        }
         library.Bake();
         _installed = true;
     }
@@ -1200,6 +1238,31 @@ internal static class BlockPalette
                         }
                         atlas.SetPixel(col * pixels + x, row * pixels + y, pixel);
                     }
+        }
+    }
+
+    private static void FillTintedIceAtlasRows(Image atlas, int pixels)
+    {
+        int rowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
+            + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length
+            + TrackRows.Length + EchoRows.Length;
+        for (int i = 0; i < TintedIceRows.Length; i++)
+        {
+            var (_, tile, color) = TintedIceRows[i];
+            int row = rowStart + i;
+            using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
+            var fallback = new Color(color);
+            for (int y = 0; y < pixels; y++)
+                for (int x = 0; x < pixels; x++)
+                {
+                    float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
+                    var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
+                    if (source != null)
+                        pixel = Sample(source, x + 18, y + 18, pixel);
+                    atlas.SetPixel(x, row * pixels + y, pixel);
+                    atlas.SetPixel(x + pixels, row * pixels + y, pixel);
+                    atlas.SetPixel(x + 2 * pixels, row * pixels + y, pixel);
+                }
         }
     }
 

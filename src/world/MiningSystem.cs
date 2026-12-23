@@ -129,7 +129,7 @@ public partial class MiningSystem : Node3D
     public static (int RequiredPickPower, int BlockHp) GetBlockStats(string blockId) => blockId switch
     {
         "Dirt" or "Grass" or "Sand" or "Snow" or "Mud" or "Leaves" or "Wood" => (0, 35),
-        "Sandstone" or "Ice" or "Stone" => (35, 70),
+        "Sandstone" or "Ice" or "PurpleIceBlock" or "PinkIceBlock" or "RedIceBlock" or "Stone" => (35, 70),
         "CopperOre" or "IronOre" => (35, 70),
         "SilverOre" or "GoldOre" => (35, 100),
         // Vanilla Player.GetPickaxeDamage: tile 37 (Meteorite) requires pickaxe power 50.

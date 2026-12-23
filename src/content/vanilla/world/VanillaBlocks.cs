@@ -42,6 +42,12 @@ internal static class VanillaBlocks
 
         mod.AddBlock("Ice", new BlockInfo("Ice",
             Hardness: 1.0f, BiomeAffiliation: "Snow"));
+        mod.AddBlock("PurpleIceBlock", new BlockInfo("PurpleIceBlock",
+            Hardness: 1.0f, BiomeAffiliation: "Corruption"));
+        mod.AddBlock("PinkIceBlock", new BlockInfo("PinkIceBlock",
+            Hardness: 1.0f, BiomeAffiliation: "Hallow"));
+        mod.AddBlock("RedIceBlock", new BlockInfo("RedIceBlock",
+            Hardness: 1.0f, BiomeAffiliation: "Crimson"));
 
         mod.AddBlock("Mud", new BlockInfo("Mud",
             Hardness: 0.5f, BiomeAffiliation: "Jungle"));

@@ -319,9 +319,9 @@ public static class BiomeDetector
     /// <summary>Vanilla biome family associated with an infected source block (Hallow/Corruption/Crimson).</summary>
     public static string GetInfectionBiome(string? blockId) => blockId switch
     {
-        "HallowedGrass" or "Pearlstone" or "Pearlsand" => "Hallow",
-        "CorruptGrass" or "Ebonstone" => "Corruption",
-        "CrimsonGrass" or "Crimstone" or "FleshBlock" => "Crimson",
+        "HallowedGrass" or "Pearlstone" or "Pearlsand" or "PinkIceBlock" => "Hallow",
+        "CorruptGrass" or "Ebonstone" or "PurpleIceBlock" => "Corruption",
+        "CrimsonGrass" or "Crimstone" or "FleshBlock" or "RedIceBlock" => "Crimson",
         _ => string.Empty,
     };
 
@@ -331,6 +331,7 @@ public static class BiomeDetector
     /// <summary>Blocks eligible for Hardmode biome spread (base terrain and opposing infections).</summary>
     public static bool IsInfectionTarget(string? blockId) => blockId is
         "Grass" or "Dirt" or "JungleGrass" or "Stone" or "Sand" or "Sandstone" or "Snow" or "Ice" or "Mud" or
+        "PurpleIceBlock" or "PinkIceBlock" or "RedIceBlock" or
         "HallowedGrass" or "Pearlstone" or "Pearlsand" or "CorruptGrass" or "Ebonstone" or
         "CrimsonGrass" or "Crimstone" or "FleshBlock";
 
@@ -339,6 +340,7 @@ public static class BiomeDetector
     {
         "CorruptGrass" or "CrimsonGrass" or "HallowedGrass" => "Grass",
         "Ebonstone" or "Crimstone" or "Pearlstone" or "FleshBlock" => "Stone",
+        "PurpleIceBlock" or "PinkIceBlock" or "RedIceBlock" => "Ice",
         "Pearlsand" => "Sand",
         _ => blockId ?? string.Empty,
     };

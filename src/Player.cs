@@ -517,6 +517,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 "Celeb2" => 0.10f,
                 "LastPrism" or "LunarFlareBook" => 0.17f,
                 "Terrarian" or "Kraken" or "Flairon" or "FlaironFlail" => 0.42f,
+                "RedsYoyo" or "ValkyrieYoyo" => 25f / 60f,
                 "BubbleGun" => 0.15f,
                 "RazorbladeTyphoon" => 0.66f,
                 "PiercingStarlight" => 0.12f,
@@ -625,7 +626,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 return;
             }
             // Thrown Melee yoyo/flail: flies out with authentic projectile sprite, hits and returns.
-            if (selected.ItemId is "Terrarian" or "Kraken" or "Flairon" or "FlaironFlail")
+            if (selected.ItemId is "Terrarian" or "Kraken" or "Flairon" or "FlaironFlail" or "RedsYoyo" or "ValkyrieYoyo")
             {
                 FireTerrarianYoyo(baseDamage, selected.ItemId);
                 SoundManager.PlaySwing();
@@ -3405,6 +3406,8 @@ public partial class Player : CharacterBody3D, IDamageable
             "Kraken" => "Projectile_554",
             "Flairon" => "Projectile_404",
             "FlaironFlail" => "Projectile_1058",
+            "RedsYoyo" => "Projectile_550",
+            "ValkyrieYoyo" => "Projectile_551",
             _ => "Projectile_603",
         };
         float pixel = itemId switch
@@ -3422,6 +3425,8 @@ public partial class Player : CharacterBody3D, IDamageable
                 "Kraken" => "KrakenYoyo",
                 "Flairon" => "FlaironProjectile",
                 "FlaironFlail" => "FlaironFlailProjectile",
+                "RedsYoyo" => "RedsYoyoProjectile",
+                "ValkyrieYoyo" => "ValkyrieYoyoProjectile",
                 _ => "TerrarianYoyo",
             },
             OwnerPlayer = this,
@@ -3433,7 +3438,13 @@ public partial class Player : CharacterBody3D, IDamageable
             OutRange = flairon ? 7.0f : 8.0f,
             OutSpeed = flairon ? 15.0f : 17.0f,
             ReturnSpeed = flairon ? 20.0f : 24.0f,
-            LightColor = itemId == "Kraken" ? new Color(0.72f, 0.45f, 1.0f) : new Color(0.35f, 1.0f, 0.55f),
+            LightColor = itemId switch
+            {
+                "Kraken" => new Color(0.72f, 0.45f, 1.0f),
+                "RedsYoyo" => new Color(1.0f, 0.32f, 0.32f),
+                "ValkyrieYoyo" => new Color(1.0f, 0.86f, 0.35f),
+                _ => new Color(0.35f, 1.0f, 0.55f),
+            },
             SourceItemId = itemId,
             IsFlail = flairon,
             HoverWhileHeld = !flairon,

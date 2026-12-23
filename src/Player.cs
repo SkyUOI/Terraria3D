@@ -375,6 +375,13 @@ public partial class Player : CharacterBody3D, IDamageable
             SoundManager.PlayCoins();
             return;
         }
+        if (selected.ItemId == "Present")
+        {
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            OpenPresent();
+            SoundManager.PlayCoins();
+            return;
+        }
         if (selected.ItemId == "Bottle")
         {
             if (TryFillBottleWithHoney()) return;
@@ -2809,6 +2816,15 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         int Next(int max) => max <= 1 ? 0 : GD.RandRange(0, max - 1);
         foreach (var (itemId, amount) in GoodieBagLoot.Roll(Next))
+            Inventory.AddItem(itemId, amount);
+    }
+
+    /// <summary>Vanilla ItemSlot.TryOpenContainer item 1869: Player.OpenPresent rewards.</summary>
+    public void OpenPresent()
+    {
+        int Next(int max) => max <= 1 ? 0 : GD.RandRange(0, max - 1);
+        bool hardmode = _main?.IsHardmode == true;
+        foreach (var (itemId, amount) in PresentLoot.Roll(Next, hardmode))
             Inventory.AddItem(itemId, amount);
     }
 

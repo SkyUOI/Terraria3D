@@ -49,6 +49,23 @@ public partial class MainGameUi
     private bool _hotbarLocked;
 
 
+    private void BuildVanillaInventoryColumnTitle(string name, int textId, string sizeMatcher, float x)
+    {
+        // Vanilla DrawInventory: MeasureString("Coins"/"Ammo") vs localized text,
+        // draw localized at scale 0.75 * (matcherWidth / localizedWidth) so the
+        // rendered width equals 0.75 * the English label width, with vertical centering.
+        string text = Ui(textId);
+        var label = Caption(_expandedExtrasLayer, name, text, 0f, 0f, 18);
+        label.VerticalAlignment = VerticalAlignment.Top;
+        var font = TerrariaUiKit.GetFont();
+        Vector2 englishSize = font.GetStringSize(sizeMatcher, HorizontalAlignment.Left, -1, 18);
+        Vector2 localizedSize = font.GetStringSize(text, HorizontalAlignment.Left, -1, 18);
+        float ratio = localizedSize.X > 0f ? englishSize.X / localizedSize.X : 1f;
+        float scale = 0.75f * ratio;
+        label.Scale = new Vector2(scale, scale);
+        label.Position = new Vector2(x, 84f + (englishSize.Y - englishSize.Y * ratio) * 0.5f);
+    }
+
     private void BuildVanillaHud()
     {
         _hudRoot = Layer(this, "VanillaHudRoot");
@@ -68,8 +85,8 @@ public partial class MainGameUi
         }
 
         _expandedExtrasLayer = Layer(_hudRoot, "ExpandedExtras");
-        Caption(_expandedExtrasLayer, "CoinTitle", Ui(26), 495, 78, TranslationServer.GetLocale().StartsWith("zh") ? 17 : 14);
-        Caption(_expandedExtrasLayer, "AmmoTitle", Ui(27), 532, 78, TranslationServer.GetLocale().StartsWith("zh") ? 17 : 14);
+        BuildVanillaInventoryColumnTitle("CoinTitle", 26, "Coins", 496f);
+        BuildVanillaInventoryColumnTitle("AmmoTitle", 27, "Ammo", 532f);
         for (int i = 0; i < 4; i++)
         {
             int index = i;

@@ -18,7 +18,7 @@ public partial class MainGameUi
     private TextureRect _portrait = null!;
     private Label _speaker = null!;
     private Label _speech = null!;
-    private HBoxContainer _dialogActions = null!;
+    private Control _dialogActions = null!;
     private int _helpIndex;
     private int _bartenderHelpIndex;
     private int _petChatterIndex = 1;
@@ -86,12 +86,12 @@ public partial class MainGameUi
             PatchMarginTop = 12,
             PatchMarginBottom = 30,
             MouseFilter = MouseFilterEnum.Ignore,
-            SelfModulate = new Color(1, 1, 1, 200f / 255f),
+            SelfModulate = new Color(200f / 255f, 200f / 255f, 200f / 255f, 200f / 255f),
         };
         _dialog.AddChild(panel);
         panel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         var frame = Picture(_dialog, "PortraitFrame", LocalAssets.Image("TownNPCs/Portraits/Portrait_Window"), -118, 6);
-        frame.SelfModulate = new Color(1, 1, 1, 0.8f);
+        frame.SelfModulate = new Color(200f / 255f, 200f / 255f, 200f / 255f, 200f / 255f);
         _portrait = Picture(frame, "Portrait", null, -44, -44);
         _portrait.Size = new Vector2(200, 200);
         _speaker = Caption(frame, "NpcName", "", -24, 96, 19);
@@ -101,8 +101,7 @@ public partial class MainGameUi
         _speech.Size = new Vector2(460, 30);
         _speech.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _speech.AddThemeConstantOverride("line_spacing", 4);
-        _dialogActions = new HBoxContainer { Name = "Actions", MouseFilter = MouseFilterEnum.Ignore };
-        _dialogActions.AddThemeConstantOverride("separation", 30);
+        _dialogActions = new Control { Name = "Actions", MouseFilter = MouseFilterEnum.Ignore };
         _dialog.AddChild(_dialogActions);
         BuildShop();
         BuildReforgeUi();
@@ -352,9 +351,19 @@ public partial class MainGameUi
 
     private void DialogAction(string name, string text, Action action)
     {
-        var button = TextAction(_dialogActions, name, text, action, 17, new Color("ffe77f"), Colors.White);
-        button.MouseEntered += () => button.AddThemeColorOverride("font_outline_color", Colors.Brown);
-        button.MouseExited += () => button.RemoveThemeColorOverride("font_outline_color");
+        var hover = new Color("ffe77f");
+        var button = TextAction(_dialogActions, name, text, action, 18, new Color("ffe77f"), hover);
+        button.MouseEntered += () =>
+        {
+            button.AddThemeColorOverride("font_outline_color", Colors.Brown);
+            button.Scale = Vector2.One * (float)button.GetMeta("dialog_hover_scale", 1.2f);
+        };
+        button.MouseExited += () =>
+        {
+            button.RemoveThemeColorOverride("font_outline_color");
+            button.Scale = Vector2.One * (float)button.GetMeta("dialog_scale", 0.9f);
+        };
+        LayoutDialog();
     }
 
     private string DialogLine(int id) => Tr($"Legacy.LegacyDialog.{id}")
@@ -374,13 +383,49 @@ public partial class MainGameUi
     private void Say(string line)
     {
         _speech.Text = line;
-        int lines = Math.Max(1, _speech.GetLineCount());
-        float height = Math.Max(30 * lines, _speech.GetMinimumSize().Y);
-        _speech.Size = new Vector2(460, height);
-        _dialog.Size = new Vector2(500, 60 + height);
-        _dialog.Position = new Vector2(Mathf.Floor((_hudRoot.Size.X - 500) * 0.5f), 100);
-        _dialogActions.Position = new Vector2(30, _dialog.Size.Y - 32);
+        LayoutDialog();
     }
+
+    /// <summary>
+    /// Vanilla NPCChatPanel layout: height = 30 + 30*textLines + 30*actionRows
+    /// + max(0, 2*(actionRows-1)); 4 actions per row, row step 22, text at x=30.
+    /// </summary>
+    private void LayoutDialog()
+    {
+        int textLines = Math.Max(1, _speech.GetLineCount());
+        float labelHeight = Math.Max(30f * textLines, _speech.GetMinimumSize().Y);
+        _speech.Size = new Vector2(460, labelHeight);
+        int actions = _dialogActions.GetChildCount();
+        int actionRows = Math.Max(1, (actions + 3) / 4);
+        float height = 30f + 30f * textLines + 30f * actionRows + Math.Max(0f, 2f * (actionRows - 1));
+        _dialog.Size = new Vector2(500, height);
+        _dialog.Position = new Vector2(Mathf.Floor((_hudRoot.Size.X - 500) * 0.5f), 100);
+        _dialogActions.Position = Vector2.Zero;
+        float rowStartY = height - 22f * actionRows + Math.Max(0f, 2f * (actionRows - 1)) - 4f;
+        int i = 0;
+        foreach (Node child in _dialogActions.GetChildren())
+        {
+            if (child is not Button button) continue;
+            int row = i / 4;
+            int col = i % 4;
+            if (col == 0) _rowX = 30f;
+            float unscaledWidth = button.Size.X;
+            float fit = unscaledWidth * 0.9f > 260f ? 260f / (unscaledWidth * 0.9f) : 1f;
+            float scale = 0.9f * fit;
+            float visualWidth = unscaledWidth * scale;
+            button.PivotOffset = button.Size * 0.5f;
+            button.SetMeta("dialog_scale", scale);
+            button.SetMeta("dialog_hover_scale", 1.2f * fit);
+            button.Scale = Vector2.One * scale;
+            float rowCenterY = rowStartY + row * 22f + 11f;
+            button.Position = new Vector2(_rowX + visualWidth * 0.5f - button.Size.X * 0.5f,
+                Mathf.Round(rowCenterY - button.Size.Y * 0.5f));
+            _rowX += visualWidth + 30f;
+            i++;
+        }
+    }
+
+    private float _rowX;
 
     private void HousingAdvice()
     {

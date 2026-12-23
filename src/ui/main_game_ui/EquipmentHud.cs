@@ -13,7 +13,8 @@ public partial class MainGameUi
     private Control _armorPage = null!;
     private Control _townPage = null!;
     private Control _miscPage = null!;
-    private Label _defenseLabel = null!;
+    private DefenseCounterView _defenseShield = null!;
+    private double _defenseTime;
     private readonly SlotWidget[] _equipSlots = new SlotWidget[8];
     private readonly SlotWidget[] _vanitySlots = new SlotWidget[8];
     private readonly SlotWidget[] _miscSlots = new SlotWidget[5];
@@ -71,13 +72,20 @@ public partial class MainGameUi
                 () => SwitchLoadoutHotkey(index));
             Hint(_sets[i], () => Tr($"Main.UI.Loadout{index + 1}"));
         }
-        var shield = Picture(_armorPage, "DefenseBadge", Frame("Extra_58", 3, 2, 0), -45, 341);
-        shield.Size = new Vector2(44, 41);
-        shield.MouseFilter = MouseFilterEnum.Stop;
-        Hint(shield, () => $"{Player.EffectiveDefense} " + Ui(10));
-        _defenseLabel = Caption(shield, "Defense", "", 0, -2, 18);
-        _defenseLabel.Size = shield.Size;
-        _defenseLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        // Main.DrawDefenseCounter: vector = (inventoryX - 10 - 47 - 47 - 14,
+        // inventoryY + Inventory_Back.Height * 0.5), frame 52x48 scaled 0.85,
+        // hitbox CenteredRectangle(vector, frame.Size()) = 52x48.
+        Vector2 lastEquip = _equipSlots[^1].Root.Position;
+        Vector2 defenseCenter = new(
+            lastEquip.X - 10f - 47f - 47f - 14f,
+            lastEquip.Y + 52f * 0.5f);
+        _defenseShield = new DefenseCounterView
+        {
+            Name = "DefenseBadge",
+            Position = defenseCenter - new Vector2(DefenseCounterView.HitboxWidth, DefenseCounterView.HitboxHeight) * 0.5f,
+        };
+        _armorPage.AddChild(_defenseShield);
+        Hint(_defenseShield, () => _defenseShield.DefenseTooltip);
 
         int[] ghosts = [4, 13, 10, 7, 17];
         int[] captions = [92, 94, 93, 91, 90];
@@ -358,6 +366,25 @@ public partial class MainGameUi
             _sets[i].TextureNormal = _setIcons[i * 2 + (i == Player.ActiveLoadout ? 1 : 0)];
         ItemStack[] misc = [eq.Pet, eq.LightPet, eq.Minecart, eq.Mount, eq.Hook];
         for (int i = 0; i < misc.Length; i++) BindStack(_miscSlots[i], misc[i]);
-        _defenseLabel.Text = Player.EffectiveDefense.ToString();
+        _defenseShield.SetState(Player.MainScene?.WorldDifficulty ?? "Classic",
+            Player.EffectiveDefense, _defenseTime);
+    }
+
+    private void UpdateDefenseCounter(float delta)
+    {
+        _defenseTime += delta;
+        if (_defenseShield == null || Player == null || !_defenseShield.IsVisibleInTree()) return;
+        _defenseShield.SetState(Player.MainScene?.WorldDifficulty ?? "Classic",
+            Player.EffectiveDefense, _defenseTime);
+    }
+
+    public DefenseCounterView DefenseCounterForTest => _defenseShield;
+
+    public void SetDefenseCounterTimeForTest(double timeSeconds)
+    {
+        _defenseTime = Math.Max(0, timeSeconds);
+        if (_defenseShield != null && Player != null)
+            _defenseShield.SetState(Player.MainScene?.WorldDifficulty ?? "Classic",
+                Player.EffectiveDefense, _defenseTime);
     }
 }

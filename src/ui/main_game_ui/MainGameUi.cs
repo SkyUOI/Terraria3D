@@ -591,6 +591,7 @@ public partial class MainGameUi : Control
             Hearts.SetVitals(Player.Health, Player.HealthMax, Player.EffectiveMaxHealth);
             Stars.SetMana(Player.Mana, Player.EffectiveMaxMana);
             UpdateBossHealthBar();
+            UpdateDefenseCounter((float)delta);
             PollChestLockResults();
             if (_dresser != null)
             {

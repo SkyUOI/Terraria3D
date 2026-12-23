@@ -88,6 +88,8 @@ def desktop(data_home=None):
                     "-screen",
                     "0",
                     "2560x1440x24",
+                    "-crtcs",
+                    "1@2560x1440",
                     "-noreset",
                 ],
                 env=env,

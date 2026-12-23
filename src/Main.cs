@@ -451,6 +451,9 @@ public partial class Main : Node3D
     // - chestStyle 32 (Glowing Mushroom): flag7 && genRand.Next(3) == 0 spawns 4779/4780/4781.
     // - Underworld Shadow Chests (flag8): genRand.Next(5) == 0 spawns 5010 Treasure Magnet.
     // - Dungeon chests (flag9 && !flag10): genRand.Next(4) == 0 spawns 6156 Silver Bracer.
+    // - Living Tree chests (flag6, chestStyle 12): Next(3) == 0 -> 5629 AcornSlingshot;
+    //   Next(6) == 0 then Next(2) -> 4429 SunflowerMinecart / 4427 LadybugMinecart;
+    //   Next(3) != 0 -> 5528 TheRunicPixie.
     internal static bool MushroomChestVanityForSeed(int seed, int chest) =>
         chest == 0 && WorldPlan.HashSeed(seed, 0x32A1u) % 3u == 0u;
 
@@ -460,9 +463,24 @@ public partial class Main : Node3D
     internal static bool DungeonChestSilverBracerForSeed(int seed, int wing) =>
         wing is >= 0 and <= 2 && WorldPlan.HashSeed(seed, 0x6156u + (uint)wing * 131u) % 4u == 0u;
 
+    internal static bool LivingTreeAcornSlingshotForSeed(int seed) =>
+        WorldPlan.HashSeed(seed, 0x5629u) % 3u == 0u;
+
+    internal static bool LivingTreeRunicPixieForSeed(int seed) =>
+        WorldPlan.HashSeed(seed, 0x5528u) % 3u != 0u;
+
+    internal static string LivingTreeMinecartForSeed(int seed)
+    {
+        if (WorldPlan.HashSeed(seed, 0x4427u) % 6u != 0u) return string.Empty;
+        return WorldPlan.HashSeed(seed, 0x4429u) % 2u == 0u ? "SunflowerMinecart" : "LadybugMinecart";
+    }
+
     public bool MushroomChestVanityForTest(int seed, int chest) => MushroomChestVanityForSeed(seed, chest);
     public bool ShadowChestTreasureMagnetForTest(int seed, int chest) => ShadowChestTreasureMagnetForSeed(seed, chest);
     public bool DungeonChestSilverBracerForTest(int seed, int wing) => DungeonChestSilverBracerForSeed(seed, wing);
+    public bool LivingTreeAcornSlingshotForTest(int seed) => LivingTreeAcornSlingshotForSeed(seed);
+    public bool LivingTreeRunicPixieForTest(int seed) => LivingTreeRunicPixieForSeed(seed);
+    public string LivingTreeMinecartForTest(int seed) => LivingTreeMinecartForSeed(seed);
 
     private void EnsureFloatingIslandChest()
     {
@@ -597,8 +615,15 @@ public partial class Main : Node3D
         int ltTop = WorldFeatures.LivingTreeSurfaceY;
         if (!existingChests.Contains("LivingTree"))
         {
-            AddStructureChest("LivingTree", new Vector3I(ltx + 2, ltTop - 24, ltz + 2),
-                ("LivingWoodWand", 1), ("LeafWand", 1), ("Wood", 40), ("RecallPotion", 2), ("GoldCoin", 5));
+            var livingTreeLoot = new List<(string ItemId, int Amount)>
+            {
+                ("LivingWoodWand", 1), ("LeafWand", 1), ("Wood", 40), ("RecallPotion", 2), ("GoldCoin", 5),
+            };
+            if (LivingTreeAcornSlingshotForSeed(WorldPlan.Seed)) livingTreeLoot.Add(("AcornSlingshot", 1));
+            string minecart = LivingTreeMinecartForSeed(WorldPlan.Seed);
+            if (!string.IsNullOrEmpty(minecart)) livingTreeLoot.Add((minecart, 1));
+            if (LivingTreeRunicPixieForSeed(WorldPlan.Seed)) livingTreeLoot.Add(("TheRunicPixie", 1));
+            AddStructureChest("LivingTree", new Vector3I(ltx + 2, ltTop - 24, ltz + 2), livingTreeLoot.ToArray());
             AddStructureTorch(new Vector3I(ltx - 2, ltTop - 23, ltz - 2));
             AddStructureTorch(new Vector3I(ltx + 2, ltTop - 23, ltz - 2));
         }

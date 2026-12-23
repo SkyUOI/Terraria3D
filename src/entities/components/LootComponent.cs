@@ -15,7 +15,10 @@ public record LootEntry(
     bool HardmodeOnly = false,
     bool NotHardmodeOnly = false,
     bool NotExpertOnly = false,
-    string? BossDefeated = null
+    string? BossDefeated = null,
+    // ItemDropRule.NormalvsExpert: when set, Expert/Master/Legendary use this chance
+    // instead of DropChance. DropChance remains the Classic/Journey value.
+    float? ExpertChance = null
 );
 
 /// <summary>
@@ -40,6 +43,16 @@ public partial class LootComponent : Node
         return [];
     }
 
+    /// <summary>Main.expertMode equivalent: Expert, Master and Legendary; Journey is not expert.</summary>
+    public static bool IsExpertDifficulty(string? difficulty) =>
+        difficulty is "Expert" or "Master" or "Legendary";
+
+    /// <summary>Drop chance for the current world difficulty (ItemDropRule.NormalvsExpert).</summary>
+    public static float EffectiveDropChance(LootEntry entry, string? difficulty) =>
+        entry.ExpertChance is { } expertChance && IsExpertDifficulty(difficulty)
+            ? expertChance
+            : entry.DropChance;
+
     /// <summary>
     /// Vanilla condition gates for one table entry. Expert+ includes Expert, Master and
     /// Legendary (Main.expertMode = Difficulty &gt;= Expert); Journey counts as non-expert.
@@ -53,7 +66,7 @@ public partial class LootComponent : Node
     {
         if (entry.HardmodeOnly && !hardmode) return false;
         if (entry.NotHardmodeOnly && hardmode) return false;
-        if (entry.NotExpertOnly && difficulty is "Expert" or "Master" or "Legendary") return false;
+        if (entry.NotExpertOnly && IsExpertDifficulty(difficulty)) return false;
         if (!string.IsNullOrEmpty(entry.BossDefeated) && isBossDefeated?.Invoke(entry.BossDefeated) != true)
             return false;
         if (!string.IsNullOrEmpty(entry.WorldEvil) &&
@@ -61,6 +74,9 @@ public partial class LootComponent : Node
             return false;
         return true;
     }
+
+    /// <summary>Regression/showcase hook: forces the Roll() random value (-1 = random).</summary>
+    public float RollOverrideForTest { get; set; } = -1f;
 
     /// <summary>
     /// Roll the drop table and return the IDs of items that dropped.
@@ -70,10 +86,12 @@ public partial class LootComponent : Node
     {
         var drops = new List<(string, int)>();
         Main? main = GetTree()?.CurrentScene as Main;
+        string difficulty = main?.WorldDifficulty ?? "Classic";
         foreach (var entry in LootTable)
         {
             if (!IsEntryEligible(entry, main)) continue;
-            if (GD.Randf() < entry.DropChance)
+            float roll = RollOverrideForTest >= 0f ? RollOverrideForTest : GD.Randf();
+            if (roll < EffectiveDropChance(entry, difficulty))
             {
                 int amount = entry.MinAmount == entry.MaxAmount
                     ? entry.MinAmount

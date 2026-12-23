@@ -823,7 +823,7 @@ public sealed class SmartCursorHelper
     {
         if (model <= 0) return false;
         string blockId = Blocks.Id(model);
-        if (blockId is "Air" or "Trunk") return false;
+        if (blockId == "Air" || Blocks.IsTreeTrunk(blockId)) return false;
         if (PlacedChest.At(main, cell + Vector3I.Up) != null) return false;
         var (reqPower, _) = MiningSystem.GetBlockStats(blockId);
         return pickPower >= reqPower;
@@ -853,7 +853,7 @@ public sealed class SmartCursorHelper
         if (!isNonSolidOrPlatform)
             return false;
 
-        if (blockId == "Trunk")
+        if (Blocks.IsTreeTrunk(blockId))
         {
             if (axePower > 0)
             {
@@ -1128,8 +1128,7 @@ public sealed class SmartCursorHelper
         focused = default;
         float bestScore = float.PositiveInfinity;
         bool found = false;
-        int trunkModel = Blocks.Model("Trunk");
-        if (trunkModel <= 0) return false;
+        if (Blocks.Model("Trunk") <= 0) return false;
 
         for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
         {
@@ -1138,7 +1137,8 @@ public sealed class SmartCursorHelper
                 for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
                 {
                     var sample = new Vector3I(x, y, z);
-                    if ((int)tool.GetVoxel(sample) != trunkModel)
+                    string trunkBlock = Blocks.Id((int)tool.GetVoxel(sample));
+                    if (!Blocks.IsTreeTrunk(trunkBlock))
                         continue;
 
                     // Reject trunks outside camera FOV before walking down.
@@ -1152,7 +1152,8 @@ public sealed class SmartCursorHelper
 
                     // Vanilla Step_Axe: walk downward (Godot Y-down = y - 1) to lowest reachable trunk voxel.
                     int lowY = y;
-                    while (lowY - 1 >= ctx.MinReach.Y && (int)tool.GetVoxel(new Vector3I(x, lowY - 1, z)) == trunkModel)
+                    while (lowY - 1 >= ctx.MinReach.Y &&
+                           Blocks.Id((int)tool.GetVoxel(new Vector3I(x, lowY - 1, z))) == trunkBlock)
                         lowY--;
 
                     var lowest = new Vector3I(x, lowY, z);

@@ -1639,7 +1639,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (MiningSystem.GetHammerPower(toolId) > 0)
             return HammerVoxelAt(voxelPos);
 
-        if (blockId == "Trunk")
+        if (Blocks.IsTreeTrunk(blockId))
         {
             if (MiningSystem.GetAxePower(toolId) <= 0) return false;
             SoundManager.PlayDig(blockId, _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
@@ -1865,13 +1865,13 @@ public partial class Player : CharacterBody3D, IDamageable
         if (Blocks.IsCuttableModel(modelId))
             return CutPlant(tool, voxelPos);
 
-        if (blockId == "Trunk")
+        if (Blocks.IsTreeTrunk(blockId))
         {
             if (!isAxe) return false;
             return ChopTreeFrom(tool, voxelPos);
         }
 
-        if (isAxe && blockId != "Wood" && blockId != "Leaves")
+        if (isAxe && !Blocks.IsTreeFoliage(blockId) && blockId != "Wood")
             return false;
 
         RemoveTerrainCell(tool, voxelPos);
@@ -1883,21 +1883,29 @@ public partial class Player : CharacterBody3D, IDamageable
 
     private bool ChopTreeFrom(VoxelTool tool, Vector3I startPos)
     {
-        int trunkModel = Blocks.Model("Trunk");
+        int startModel = (int)tool.GetVoxel(startPos);
+        string startBlock = Blocks.Id(startModel);
+        if (!Blocks.IsTreeTrunk(startBlock)) return false;
+        int trunkModel = startModel;
         int leavesModel = Blocks.Model("Leaves");
+        int pineModel = Blocks.Model("PineTreeBlock");
+        string woodDropId = Blocks.DropItemId(startBlock) ?? "Wood";
         var visited = new HashSet<Vector3I>();
         var queue = new Queue<Vector3I>();
         queue.Enqueue(startPos);
         visited.Add(startPos);
 
         int woodDropped = 0;
-        const int maxTreeBlocks = 256;
+        const int maxTreeBlocks = 512;
+
+        bool IsTreePart(int id) =>
+            id == trunkModel || id == leavesModel || (pineModel > 0 && id == pineModel);
 
         while (queue.Count > 0 && visited.Count < maxTreeBlocks)
         {
             var pos = queue.Dequeue();
             int id = (int)tool.GetVoxel(pos);
-            if (id != trunkModel && id != leavesModel) continue;
+            if (id != trunkModel && id != leavesModel && (pineModel <= 0 || id != pineModel)) continue;
 
             RemoveTerrainCell(tool, pos);
             if (id == trunkModel) woodDropped++;
@@ -1915,7 +1923,7 @@ public partial class Player : CharacterBody3D, IDamageable
             {
                 if (next.Y < startPos.Y || visited.Contains(next)) continue;
                 int nid = (int)tool.GetVoxel(next);
-                if (nid == trunkModel || nid == leavesModel)
+                if (IsTreePart(nid))
                 {
                     visited.Add(next);
                     queue.Enqueue(next);
@@ -1924,7 +1932,7 @@ public partial class Player : CharacterBody3D, IDamageable
         }
 
         if (woodDropped > 0)
-            Inventory.AddItem("Wood", woodDropped);
+            Inventory.AddItem(woodDropId, woodDropped);
         return woodDropped > 0;
     }
 
@@ -2098,7 +2106,7 @@ public partial class Player : CharacterBody3D, IDamageable
         string old = Blocks.Id((int)tool.GetVoxel(voxel));
         string? drop = Blocks.DropItemId(old);
         int model = Blocks.Model(replacement);
-        if (model <= 0 || old == replacement || old == "Trunk" || drop == null || !ItemRegistry.Exists(drop)) return false;
+        if (model <= 0 || old == replacement || Blocks.IsTreeTrunk(old) || drop == null || !ItemRegistry.Exists(drop)) return false;
         if (!Inventory.Main.Any(s => s.ItemId?.EndsWith("Pickaxe", StringComparison.Ordinal) == true)) return false;
         if (held.Amount > 1 && !Inventory.CanAdd(drop)) return false;
         tool.SetVoxel(voxel, (ulong)model);

@@ -92,7 +92,7 @@ func test_chest_overlay_layout_matches_vanilla() -> void:
 			var rect := _logical_rect(ui, button)
 			assert_bool(absf(rect.position.x - 506.0) < 0.85).override_failure_message(
 				"Action %d x %s != 506" % [i, str(rect.position.x)]).is_true()
-			var center_y := rect.position.y + rect.size.y * 0.5
+			var center_y := rect.position.y + rect.size.y * button.scale.y * 0.5
 			assert_bool(absf(center_y - (298.0 + 26.0 * i)) < 0.85).override_failure_message(
 				"Action %d center y %s != %s" % [i, str(center_y), str(298.0 + 26.0 * i)]).is_true()
 

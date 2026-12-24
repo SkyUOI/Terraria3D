@@ -174,13 +174,8 @@ public partial class MainGameUi : Control
 
         // Vanilla ChestUI.DrawButtons: left edge x=506, text center y=invBottom+40+ID*26.
         var actions = Layer(_chestLayer, "ChestActions", 506f - 73f, 0f);
-        void AddAction(string text, Action onClick, int index)
-        {
-            var btn = CreateChestActionBtn(text, onClick);
-            actions.AddChild(btn);
-            btn.Size = btn.GetCombinedMinimumSize();
-            btn.Position = new Vector2(0f, 40f + index * 26f - btn.Size.Y * 0.5f);
-        }
+        void AddAction(string text, Action onClick, int index) =>
+            AddChestActionButton(actions, text, onClick, index);
         AddAction(Tr("Main.Terraria3D.Chest.LootAll"), () =>
         {
             if (_openChest != null && Player != null) { _openChest.LootAll(Player.Inventory); RefreshAllHud(); }
@@ -193,26 +188,6 @@ public partial class MainGameUi : Control
         {
             if (_openChest != null && Player != null) { _openChest.QuickStack(Player.Inventory); RefreshAllHud(); }
         }, 2);
-    }
-
-    private static Button CreateChestActionBtn(string text, Action onClick)
-    {
-        var btn = new Button
-        {
-            Text = text,
-            Flat = true,
-            Alignment = HorizontalAlignment.Left,
-            MouseDefaultCursorShape = CursorShape.PointingHand,
-        };
-        var font = TerrariaUiKit.GetFont();
-        if (font != null) btn.AddThemeFontOverride("font", font);
-        btn.AddThemeFontSizeOverride("font_size", 15);
-        btn.AddThemeColorOverride("font_color", Colors.White);
-        btn.AddThemeColorOverride("font_hover_color", TerrariaUiKit.HoverGold);
-        btn.AddThemeColorOverride("font_outline_color", Colors.Black);
-        btn.AddThemeConstantOverride("outline_size", 2);
-        btn.Pressed += onClick;
-        return btn;
     }
 
     private void BuildBossHealthBar()
@@ -615,6 +590,7 @@ public partial class MainGameUi : Control
                 SetPlayerInventoryOpen(false);
             UpdatePylonPanel((float)delta);
             TickHairWindowDrag();
+            UpdateChestActionScales((float)delta);
 
             if (_lastViewport != GetViewportRect().Size) LayoutHud();
             if (!PlayerInventoryOpen) AnimateHotbar((float)delta);

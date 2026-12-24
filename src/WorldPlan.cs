@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 
 namespace Terraria3D;
 
@@ -68,6 +69,50 @@ public static class WorldPlan
 
     public static int Seed { get; private set; }
     public static string Evil { get; private set; } = "Corruption";
+    // Vanilla WorldGen.SecretSeed / SpecialSeedFeatures flags (partial support: only
+    // the seed features needed by implemented item sources are modeled).
+    public static bool DrunkWorld { get; private set; }
+    public static bool GetGoodWorld { get; private set; }
+    public static bool RemixWorld { get; private set; }
+    public static bool Mechdusa => RemixWorld && GetGoodWorld;
+
+    public static string NormalizeSecretSeedText(string? seedText)
+    {
+        if (string.IsNullOrWhiteSpace(seedText)) return string.Empty;
+        var sb = new StringBuilder(seedText.Length);
+        foreach (char raw in seedText)
+        {
+            char c = char.ToLowerInvariant(raw);
+            if (c is >= 'a' and <= 'z' or >= '0' and <= '9') sb.Append(c);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Canonical vanilla special-seed text detection. Returns Drunk, For the Worthy
+    /// (GetGood) and Remix flags; Get Fixed Boi enables GetGood+Remix (Mechdusa).
+    /// </summary>
+    public static (bool Drunk, bool GetGood, bool Remix) DetectSpecialSeedText(string? seedText, uint? numericSeed = null)
+    {
+        string norm = NormalizeSecretSeedText(seedText);
+        bool drunk = norm is "05162020" or "drunk" || numericSeed == 5162020u;
+        bool getGood = norm is "fortheworthy";
+        bool remix = norm is "dontdigup" or "remix";
+        if (norm is "getfixedboi" or "everything" or "zenith")
+        {
+            getGood = true;
+            remix = true;
+        }
+        return (drunk, getGood, remix);
+    }
+
+    public static void SetSpecialSeedFlags(bool drunk, bool getGood, bool remix)
+    {
+        DrunkWorld = drunk;
+        GetGoodWorld = getGood;
+        RemixWorld = remix;
+    }
+
     public static int AetherX { get; private set; }
     public static int AetherZ { get; private set; }
     public static int AetherCenterY { get; set; } = -42;
@@ -111,11 +156,13 @@ public static class WorldPlan
 
     public static IReadOnlyList<(string Id, int X, int Z, int Radius)> FixedSites => AnchorSites;
 
-    public static void Configure(int seed, string evil)
+    public static void Configure(int seed, string evil, bool drunkWorld = false,
+        bool getGoodWorld = false, bool remixWorld = false)
     {
         Seed = seed;
         Evil = evil == "Crimson" ? "Crimson" : "Corruption";
         HardmodeActive = false;
+        SetSpecialSeedFlags(drunkWorld, getGoodWorld, remixWorld);
         VHallowRight = (HashSeed(seed, 0x56A1u) & 1u) == 0;
 
         // Vanilla 50/50 alt-ore rolls per tier (WorldGen.cs:9431-9455).

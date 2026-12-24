@@ -601,8 +601,16 @@ public partial class Main : Node3D
             var site = surfaceSites[i];
             if (existingChests.Contains(site.Key)) continue;
             int sy = BiomeDetector.GetSurfaceHeight(site.X, site.Z) + 1;
-            AddStructureChest(site.Key, new Vector3I(site.X, sy, site.Z),
-                (SurfaceChestPrimaryForSeed(WorldPlan.Seed, i), 1));
+            var surfaceLoot = new List<(string ItemId, int Amount)>
+            {
+                (SurfaceChestPrimaryForSeed(WorldPlan.Seed, i), 1),
+            };
+            // Vanilla WorldGen.FinishDrunkGen inserts MoonLordLegs (5001) into 1/15
+            // existing chests during Drunk seed world generation. Deterministic 3D mapping:
+            // Drunk worlds add it to the first surface chest.
+            if (site.Key == "Surface1" && WorldPlan.DrunkWorld)
+                surfaceLoot.Add(("MoonLordLegs", 1));
+            AddStructureChest(site.Key, new Vector3I(site.X, sy, site.Z), surfaceLoot.ToArray());
         }
 
         // Vanilla Dungeon Gold Chests across all 3 catacomb wings (1 primary weapon/accessory + ShadowKey/Bones/Potions).
@@ -918,6 +926,51 @@ public partial class Main : Node3D
             AddStructureTorch(new Vector3I(hfx + 4, hfFloor + 2, hfz + 4));
         }
         AddStructureStationIfMissing("Hellforge", new Vector3I(hfx + 3, hfFloor + 1, hfz - 2));
+        EnsureSpecialSeedSources();
+    }
+
+    /// <summary>
+    /// Ensures deterministic special-seed chest sources exist. Called after structure
+    /// chest generation and from SetSpecialSeedFlagsForTest so seed flags set after
+    /// world boot can be reflected in existing structure chests.
+    /// </summary>
+    private void EnsureSpecialSeedSources()
+    {
+        if (Terrain == null || GetTree() == null || !WorldPlan.DrunkWorld) return;
+        foreach (Node node in GetTree().GetNodesInGroup("placed_chest"))
+        {
+            if (node is PlacedChest chest && chest.ChestKey == "Surface1" &&
+                chest.CountItem("MoonLordLegs") == 0)
+            {
+                chest.AddItem("MoonLordLegs", 1);
+                break;
+            }
+        }
+    }
+
+    /// <summary>Deterministic seed flags setup for special-seed regression tests.</summary>
+    public void SetSpecialSeedFlagsForTest(bool drunk, bool getGood, bool remix)
+    {
+        WorldPlan.SetSpecialSeedFlags(drunk, getGood, remix);
+        EnsureSpecialSeedSources();
+    }
+
+    public bool DrunkWorldActiveForTest => WorldPlan.DrunkWorld;
+    public bool MechdusaActiveForTest => WorldPlan.Mechdusa;
+
+    public string DetectSpecialSeedTextForTest(string text)
+    {
+        uint? numeric = uint.TryParse(text.Trim(), out uint parsed) ? parsed : null;
+        var (drunk, getGood, remix) = WorldPlan.DetectSpecialSeedText(text, numeric);
+        return $"{(drunk ? 1 : 0)}{(getGood ? 1 : 0)}{(remix ? 1 : 0)}";
+    }
+
+    public string CreateAndReadSpecialSeedWorldForTest(string worldName, string seedText)
+    {
+        WorldFile.CreateWorld(worldName, seedText, "Medium", "Classic", "Corruption");
+        var data = WorldFile.ReadWorldData(worldName);
+        if (data == null) return "missing";
+        return $"{(data.DrunkWorld ? 1 : 0)}{(data.GetGoodWorld ? 1 : 0)}{(data.RemixWorld ? 1 : 0)}:{data.Seed}";
     }
 
     /// <summary>

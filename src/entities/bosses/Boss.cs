@@ -2085,6 +2085,12 @@ public partial class Boss : Entity
         }
         if (!suppressDrops && main != null)
             SpawnDifficultyBonusDrops(main);
+        // Vanilla RegisterBoss_TheDestroyer/SkeletronPrime/Twins: Common(5382, 1)
+        // under Conditions.MechdusaKill (SpecialSeedFeatures.Mechdusa and no other
+        // target mechanical boss alive).
+        if (!suppressDrops && main != null && WorldPlan.Mechdusa && IsMechdusaTarget(TypeId) &&
+            !OtherMechdusaBossAlive())
+            SpawnItemDrop("WaffleIron", 1, TypeId);
         if (main != null && main.WorldEvents?.RecordBadgerHatBossKill(TypeId) == true)
             SpawnItemDrop("BadgersHat", 1, TypeId);
         if (main != null && IsCelestialPillar)
@@ -5408,6 +5414,20 @@ public partial class Boss : Entity
             "EelWhip", "Kraken", "BubbleGun",
         ];
         SpawnItemDrop(weapons[GD.RandRange(0, weapons.Length - 1)], 1, "DukeFishron");
+    }
+
+    private static bool IsMechdusaTarget(string? typeId) =>
+        typeId is "SkeletronPrime" or "TheDestroyer" or "Retinazer" or "Spazmatism";
+
+    private bool OtherMechdusaBossAlive()
+    {
+        if (GetTree() == null) return false;
+        foreach (Node node in GetTree().GetNodesInGroup("boss"))
+        {
+            if (!GodotObject.IsInstanceValid(node) || node == this || node.IsQueuedForDeletion()) continue;
+            if (node is Boss boss && !boss.IsDead && IsMechdusaTarget(boss.TypeId)) return true;
+        }
+        return false;
     }
 
     private void SpawnDifficultyBonusDrops(Main main)

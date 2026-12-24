@@ -77,7 +77,7 @@ public class WorldFile
         };
         main.WorldRandom = rand;
         BiomeDetector.WorldEvil = string.IsNullOrEmpty(data.WorldEvil) ? "Corruption" : data.WorldEvil;
-        BiomeDetector.SeedAll((int)data.Seed);
+        BiomeDetector.SeedAll((int)data.Seed, data.DrunkWorld, data.GetGoodWorld, data.RemixWorld);
         if (main.GetNodeOrNull<WorldProgress>("WorldProgress") == null)
             main.AddChild(new WorldProgress { Name = "WorldProgress" });
     }
@@ -91,16 +91,24 @@ public class WorldFile
     {
         Directory.CreateDirectory(GetWorldDataPath(wldName));
         uint seed;
+        uint? numericSeed = null;
         if (!string.IsNullOrWhiteSpace(seedText))
         {
-            seed = uint.TryParse(seedText.Trim(), out uint parsed)
-                ? parsed
-                : StableSeedFromText(seedText.Trim());
+            if (uint.TryParse(seedText.Trim(), out uint parsed))
+            {
+                seed = parsed;
+                numericSeed = parsed;
+            }
+            else
+            {
+                seed = StableSeedFromText(seedText.Trim());
+            }
         }
         else
         {
             seed = GD.Randi();
         }
+        var special = WorldPlan.DetectSpecialSeedText(seedText, numericSeed);
 
         string resolvedEvil = worldEvil == "Random"
             ? ((seed & 1) == 0 ? "Corruption" : "Crimson")
@@ -112,6 +120,9 @@ public class WorldFile
             WorldSize = worldSize,
             Difficulty = difficulty,
             WorldEvil = resolvedEvil,
+            DrunkWorld = special.Drunk,
+            GetGoodWorld = special.GetGood,
+            RemixWorld = special.Remix,
             CreatedAt = DateTime.Now.ToString("yyyy-MM-dd"),
         };
         using var f = File.Create(GetWldFilePath(wldName));
@@ -227,6 +238,10 @@ public class WldData
     public string WorldSize { get; set; } = "Medium";
     public string Difficulty { get; set; } = "Classic";
     public string WorldEvil { get; set; } = "Corruption";
+    // Persisted vanilla secret-seed flags (WorldGen.SecretSeed / SpecialSeedFeatures).
+    public bool DrunkWorld { get; set; }
+    public bool GetGoodWorld { get; set; }
+    public bool RemixWorld { get; set; }
     public bool IsFavorite { get; set; }
     public string CreatedAt { get; set; } = DateTime.Now.ToString("yyyy-MM-dd");
 

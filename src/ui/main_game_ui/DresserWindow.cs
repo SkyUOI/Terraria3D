@@ -87,6 +87,17 @@ public partial class MainGameUi
         TextAction(_clothesPanel, "DresserCancel", Tr("Main.UI.Cancel"), () => SetPlayerInventoryOpen(false)).Position = new Vector2(365, 201);
     }
 
+    internal void LayoutDresserPanel()
+    {
+        if (_clothesPanel == null) return;
+        Vector2 viewport = GetViewportRect().Size;
+        // Vanilla Main.DrawClothesWindow: x = screenWidth/2 - width/2,
+        // y = screenHeight/2 + 60 (not vertically centered).
+        _clothesPanel.Position = new Vector2(
+            Mathf.Floor((viewport.X - _clothesPanel.Size.X) * 0.5f),
+            Mathf.Floor(viewport.Y * 0.5f + 60f));
+    }
+
     private void SelectClothesPart(int index)
     {
         _clothesPart = index;
@@ -140,7 +151,7 @@ public partial class MainGameUi
         chest.SetOpen(true);
         SetPlayerInventoryOpen(true);
         _hudRoot.Hide();
-        _clothesPanel!.Position = ((GetViewportRect().Size - _clothesPanel.Size) / 2).Floor();
+        LayoutDresserPanel();
         _clothesPanel.Show();
         SelectClothesPart(0);
     }

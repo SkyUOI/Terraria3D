@@ -608,7 +608,7 @@ public partial class MainGameUi : Control
                 if (!IsInstanceValid(_dresser) || _dresser.IsQueuedForDeletion() ||
                     Player.GlobalPosition.DistanceSquaredTo(_dresser.GlobalPosition) > 4.5f * 4.5f)
                     SetPlayerInventoryOpen(false);
-                else _clothesPanel!.Position = ((GetViewportRect().Size - _clothesPanel.Size) / 2).Floor();
+                else LayoutDresserPanel();
             }
             if (_openChest != null && (!IsInstanceValid(_openChest) || _openChest.IsQueuedForDeletion() ||
                 (_openChest.Animated || _openChest.IsDresser) && Player.GlobalPosition.DistanceSquaredTo(_openChest.GlobalPosition) > 4.5f * 4.5f))

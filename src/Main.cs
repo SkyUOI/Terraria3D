@@ -705,6 +705,8 @@ public partial class Main : Node3D
             AddStructureFurnitureAt(site.Id, new Vector3I(site.X, site.Y, site.Z));
         foreach (var site in StatueWorldRules.Sites)
             AddStructureStatueAt(site.ItemId, new Vector3I(site.X, site.Y, site.Z));
+        foreach (var site in BannerWorldRules.Sites)
+            AddStructureBannerAt(site.ItemId, new Vector3I(site.X, site.Y, site.Z), site.SupportBlock);
 
         // Subterranean Jungle Temple (buried deep inside Underground Jungle, top = TempleTopY).
         int tTop = WorldFeatures.TempleTopY;
@@ -1914,6 +1916,22 @@ public partial class Main : Node3D
             FurnitureId = statueId,
             VoxelPos = voxelPos,
             Position = Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f)),
+        });
+    }
+
+    private void AddStructureBannerAt(string bannerId, Vector3I top, string supportBlock)
+    {
+        if (Terrain == null || !PlacedHouseItem.HasModel(bannerId)) return;
+        foreach (Node node in GetTree().GetNodesInGroup("hanging_banners"))
+            if (node is PlacedHouseItem existing && !existing.IsQueuedForDeletion() &&
+                existing.FurnitureId == bannerId) return;
+        int model = Blocks.Model(supportBlock);
+        if (model <= 0) return;
+        AddChild(new PlacedHouseItem
+        {
+            FurnitureId = bannerId,
+            VoxelPos = top,
+            Position = PlacedHouseItem.Attachment(this, top, model),
         });
     }
 

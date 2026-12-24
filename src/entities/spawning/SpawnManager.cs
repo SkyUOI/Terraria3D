@@ -1816,6 +1816,8 @@ public partial class SpawnManager : Node3D
             Main.Network.RequestBossSpawn(typeId);
             return null;
         }
+        if (typeId == "Mechdusa")
+            return SpawnMechdusaNearPlayer();
         if (typeId == "TheTwins")
         {
             var lead = SpawnBossNearPlayer("Retinazer");
@@ -1846,6 +1848,62 @@ public partial class SpawnManager : Node3D
             _ => new Vector3(0f, 6f, -12f),
         };
         return SpawnBossInternal(typeId, spawnPos);
+    }
+
+    public bool AnyMechdusaTargetAlive()
+    {
+        if (GetTree() == null) return false;
+        foreach (Node node in GetTree().GetNodesInGroup("boss"))
+        {
+            if (!GodotObject.IsInstanceValid(node) || node.IsQueuedForDeletion()) continue;
+            if (node is Boss boss && !boss.IsDead && IsMechdusaTarget(boss.TypeId)) return true;
+        }
+        return false;
+    }
+
+    private static bool IsMechdusaTarget(string? typeId) =>
+        typeId is "SkeletronPrime" or "TheDestroyer" or "Retinazer" or "Spazmatism";
+
+    /// <summary>
+    /// Vanilla NPC.SpawnMechQueen in SpecialSeedFeatures.Mechdusa (Get Fixed Boi):
+    /// spawns Skeletron Prime, Retinazer, Spazmatism, The Destroyer and two Probes
+    /// together. Shared mechQueen formation attacks are approximated by the individual
+    /// boss AIs. Vanilla has no four-boss combined health bar: BigProgressBarSystem
+    /// tracks the nearest boss (Twins still share their two-NPC bar).
+    /// </summary>
+    public entities.bosses.Boss? SpawnMechdusaNearPlayer()
+    {
+        if (EntitiesContainer == null || Player == null || !WorldPlan.Mechdusa) return null;
+        if (Main?.Network?.IsClient == true)
+        {
+            Main.Network.RequestBossSpawn("Mechdusa");
+            return null;
+        }
+        if (AnyMechdusaTargetAlive()) return null;
+        var prime = SpawnBossNearPlayer("SkeletronPrime");
+        if (prime == null) return null;
+        SpawnBossNearPlayer("Retinazer");
+        SpawnBossNearPlayer("Spazmatism");
+        var destroyer = SpawnBossNearPlayer("TheDestroyer");
+        if (destroyer != null)
+        {
+            // Vanilla SpawnMechQueen also spawns two NPC 139 Probes linked to the Destroyer.
+            SpawnDestroyerProbe(destroyer, destroyer.GlobalPosition + new Vector3(-1.0f, 1.2f, 0.0f));
+            SpawnDestroyerProbe(destroyer, destroyer.GlobalPosition + new Vector3(1.0f, 1.2f, 0.0f));
+        }
+        return prime;
+    }
+
+    public int MechdusaTargetCountForTest()
+    {
+        if (GetTree() == null) return 0;
+        int count = 0;
+        foreach (Node node in GetTree().GetNodesInGroup("boss"))
+        {
+            if (!GodotObject.IsInstanceValid(node) || node.IsQueuedForDeletion()) continue;
+            if (node is Boss boss && !boss.IsDead && IsMechdusaTarget(boss.TypeId)) count++;
+        }
+        return count;
     }
 
     public entities.bosses.Boss? SpawnBossAt(string typeId, Vector3 worldPos)

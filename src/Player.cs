@@ -446,6 +446,22 @@ public partial class Player : CharacterBody3D, IDamageable
             ToggleMount();
             return;
         }
+        if (selected.ItemId == "MechdusaSummon")
+        {
+            if (WorldPlan.Mechdusa && _main?.SpawnManager != null && !_main.SpawnManager.AnyMechdusaTargetAlive())
+            {
+                bool summoned = _main.Network?.IsClient == true
+                    ? RequestMechdusaSpawn()
+                    : _main.SpawnManager.SpawnMechdusaNearPlayer() != null;
+                if (summoned)
+                {
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                    SoundManager.PlayBossRoar();
+                    _useCooldown = Mathf.Max(_useCooldown, 0.5f);
+                }
+            }
+            return;
+        }
         if (selected.ItemId is "TeamHairDye" or "HairDyeRemover")
         {
             HairDyeId = selected.ItemId == "TeamHairDye" ? "TeamHairDye" : string.Empty;
@@ -3226,6 +3242,13 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         for (int i = 0; i < Inventory.MainSlots; i++)
             Inventory.Main[i].Clear();
+    }
+
+    private bool RequestMechdusaSpawn()
+    {
+        if (_main?.Network == null) return false;
+        _main.Network.RequestBossSpawn("Mechdusa");
+        return true;
     }
 
     public void UseSelectedItem() => PerformAttack();

@@ -709,6 +709,8 @@ public partial class Main : Node3D
             AddStructureBannerAt(site.ItemId, new Vector3I(site.X, site.Y, site.Z), site.SupportBlock);
         foreach (var site in DungeonDecorRules.Sites)
             AddStructureSingleCellAt(site.ItemId, new Vector3I(site.X, site.Y, site.Z));
+        foreach (var site in WallArtWorldRules.Sites)
+            AddStructureWallArtAt(site);
 
         // Subterranean Jungle Temple (buried deep inside Underground Jungle, top = TempleTopY).
         int tTop = WorldFeatures.TempleTopY;
@@ -1935,6 +1937,28 @@ public partial class Main : Node3D
             VoxelPos = top,
             Position = PlacedHouseItem.Attachment(this, top, model),
         });
+    }
+
+    private void AddStructureWallArtAt(WallArtWorldSite site)
+    {
+        if (Terrain == null || Walls == null ||
+            !MoonBossTrophyCatalog.TryGet(site.ItemId, out var info) || info.IsRelic) return;
+        foreach (Node node in GetTree().GetNodesInGroup("placed_moon_boss_trophy"))
+            if (node is PlacedMoonBossTrophy existing && !existing.IsQueuedForDeletion() &&
+                existing.ItemId == site.ItemId) return;
+        var normal = new Vector3I(site.Nx, site.Ny, site.Nz);
+        var anchorAir = new Vector3I(site.X, site.Y, site.Z);
+        var solid = anchorAir - normal;
+        var bounds = info.Footprint;
+        var across = new Vector3I(normal.Z, 0, -normal.X);
+        for (int x = bounds.Position.X; x < bounds.End.X; x++)
+            for (int y = bounds.Position.Y; y < bounds.End.Y; y++)
+            {
+                var backing = solid + across * x + Vector3I.Up * y;
+                if (!Walls.HasWall(backing, normal))
+                    Walls.PlaceWallWithVariant(backing, normal, site.WallId, 0);
+            }
+        PlacedMoonBossTrophy.SpawnWall(this, site.ItemId, solid, normal, 0, false);
     }
 
     private void AddStructureStationIfMissing(string stationId, Vector3I voxelPos)

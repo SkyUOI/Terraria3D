@@ -29,6 +29,12 @@ public partial class MultiplayerManager : Node
     public static int PendingHostPort { get; private set; } = DefaultPort;
     public static string PendingJoinAddress { get; private set; } = string.Empty;
     public static int PendingJoinPort { get; private set; } = DefaultPort;
+    /// <summary>Vanilla player.team selected in the multiplayer menu (0 None .. 5 Pink).</summary>
+    public static int PendingTeam { get; private set; }
+    /// <summary>Team applied to the local player when a pending session starts.</summary>
+    public static int SessionTeam { get; private set; }
+
+    public static void SetPendingTeam(int team) => PendingTeam = Math.Clamp(team, 0, 5);
 
     public static void SetPendingHost(int port)
     {
@@ -51,6 +57,16 @@ public partial class MultiplayerManager : Node
         PendingJoinAddress = string.Empty;
         PendingHostPort = DefaultPort;
         PendingJoinPort = DefaultPort;
+        PendingTeam = 0;
+        SessionTeam = 0;
+    }
+
+    private static void ClearPendingRequest()
+    {
+        PendingHost = false;
+        PendingJoinAddress = string.Empty;
+        PendingHostPort = DefaultPort;
+        PendingJoinPort = DefaultPort;
     }
 
     public static bool HasPending => PendingHost || !string.IsNullOrEmpty(PendingJoinAddress);
@@ -63,16 +79,21 @@ public partial class MultiplayerManager : Node
         if (PendingHost)
         {
             port = PendingHostPort;
-            ClearPending();
+            SessionTeam = PendingTeam;
+            PendingTeam = 0;
+            ClearPendingRequest();
             return true;
         }
         if (!string.IsNullOrEmpty(PendingJoinAddress))
         {
             port = PendingJoinPort;
-            ClearPending();
+            SessionTeam = PendingTeam;
+            PendingTeam = 0;
+            ClearPendingRequest();
             return true;
         }
         port = DefaultPort;
+        SessionTeam = 0;
         return false;
     }
 
@@ -115,7 +136,10 @@ public partial class MultiplayerManager : Node
     private float _appearanceSyncTimer;
     private bool _signalsBound;
 
-    public bool IsClient => SessionActive && !IsHosting;
+    /// <summary>Test/staging override simulating a connected multiplayer client without a socket.</summary>
+    public bool ForceClientModeForTest { get; set; }
+    public void SetForceClientModeForTest(bool value) => ForceClientModeForTest = value;
+    public bool IsClient => (SessionActive && !IsHosting) || ForceClientModeForTest;
     public int ProxyCount => _proxies.Count;
     public int DropProxyCount => _dropProxies.Count;
     public int HostEntityCount => _hostEntities.Count;

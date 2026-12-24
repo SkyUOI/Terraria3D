@@ -160,6 +160,14 @@ public partial class Player : CharacterBody3D, IDamageable
     public int SightHighlightRefreshCount => _sightHighlighter?.RefreshCount ?? 0;
     public Node? SightHighlighterNode => _sightHighlighter;
     public bool IsMale => Profile?.Male ?? true;
+    /// <summary>Vanilla Player.team: 0 None, 1 Red, 2 Green, 3 Blue, 4 Yellow, 5 Pink.</summary>
+    public int Team
+    {
+        get => Profile?.Team ?? 0;
+        set { if (Profile != null) Profile.Team = Math.Clamp(value, 0, 5); }
+    }
+    public void SetTeamForTest(int team) => Team = team;
+    public int GetTeamForTest() => Team;
     public int GenderChangeUses { get; private set; }
     private Vector3? _teleportationTargetOverrideForTest;
     public int TeleportationPotionUses { get; private set; }
@@ -6700,6 +6708,7 @@ public class PlrData(string name)
 
     // ── Character Appearance Customization ────────────────────────
     public bool Male { get; set; } = true;
+    public int Team { get; set; } = 0;
     public int HairStyle { get; set; } = 1;
     public string HairColorHex { get; set; } = "8f4d29";
     public string EyeColorHex { get; set; } = "2e5c9e";

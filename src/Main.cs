@@ -254,6 +254,7 @@ public partial class Main : Node3D
 
         if (net.MultiplayerManager.TryConsumePending(out bool pendingHost, out int pendingPort, out string pendingAddress))
         {
+            Player.Team = net.MultiplayerManager.SessionTeam;
             if (pendingHost)
                 Network.HostServer(pendingPort);
             else
@@ -2150,6 +2151,7 @@ public partial class Main : Node3D
     public int SkyLake2TopY => WorldFeatures.SkyLake2TopY;
     public int LivingTreeSurfaceY => WorldFeatures.LivingTreeSurfaceY;
     public int PyramidSurfaceY => WorldFeatures.PyramidSurfaceY;
+    public string[] StylistStockForTest() => TownNpcSystem.BuildStylistStock(this).ToArray();
     public Vector3I DeadMansChestSiteForTest => WorldSpecialRules.DeadMansChestSite;
     public Vector3I DetonatorSiteForTest => WorldSpecialRules.DetonatorSite;
     public Vector3I ObsidianClockSiteForTest { get; private set; }

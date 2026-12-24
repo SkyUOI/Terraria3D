@@ -1514,7 +1514,8 @@ public static class TownNpcSystem
         if ((player?.TotalCopperCoins ?? 0L) >= 1000000L) Add("MoneyHairDye");
         // Vanilla pattern: even phases during day, odd phases at night.
         if ((MoonPhase(main) % 2 == 0) == day) Add("TimeHairDye");
-        // TeamHairDye requires a non-zero team on a multiplayer client; teams are absent.
+        // Chest.SetupShop case 18: TeamHairDye needs a non-zero team on a multiplayer client.
+        if (player != null && player.Team != 0 && main?.Network?.IsClient == true) Add("TeamHairDye");
         if (hardmode) Add("BiomeHairDye");
         if (HasTownNpc(main, "PartyGirl")) Add("PartyHairDye");
         if (hardmode && DownedBoss1(main) && DownedBoss2(main) && DownedBoss3(main)) Add("RainbowHairDye");

@@ -20,12 +20,17 @@ public partial class MainGameUi
         _settingsModal.ZIndex = 40;
         _settingsModal.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _settingsModal.Visible = false;
-        _options = Panel(_settingsModal, "Options", new Rect2(0, 0, 708, 520), new Color("180f4dbf"));
+        // Vanilla IngameOptions.Draw: Utils.DrawInvBG uses Inventory_Back13 with
+        // ten-pixel corners; outer panel Color(33,15,91,255)*0.685 and the two
+        // category/options columns use the default Color(63,65,151,255)*0.785.
+        _options = VanillaInvPanel(_settingsModal, "Options", new Rect2(0, 0, 708, 520),
+            new Color(33f / 255f, 15f / 255f, 91f / 255f, 1f) * 0.685f);
         var title = Caption(_options, "SettingsTitle", Tr("Main.GameUI.SettingsMenu"), 0, 14, 19);
         title.HorizontalAlignment = HorizontalAlignment.Center;
         title.Size = new Vector2(708, 30);
-        var categories = Panel(_options, "Categories", new Rect2(30, 70, 312, 420), new Color("424599cc"));
-        _settingsPage = Panel(_options, "OptionsPage", new Rect2(374, 70, 304, 420), new Color("424599cc"));
+        var defaultInvBack = new Color(63f / 255f, 65f / 255f, 151f / 255f, 1f) * 0.785f;
+        var categories = VanillaInvPanel(_options, "Categories", new Rect2(30, 70, 312, 420), defaultInvBack);
+        _settingsPage = VanillaInvPanel(_options, "OptionsPage", new Rect2(374, 70, 304, 420), defaultInvBack);
 
         int[] labels = [114, 210, 63, 218, 219, 131];
         for (int i = 0; i < labels.Length; i++)
@@ -40,6 +45,26 @@ public partial class MainGameUi
             SetPlayerInventoryOpen(false);
             Player.MainScene?.SaveAndExitToMenu();
         });
+    }
+
+    private static NinePatchRect VanillaInvPanel(Node parent, string name, Rect2 rect, Color color)
+    {
+        var panel = new NinePatchRect
+        {
+            Name = name,
+            Texture = LocalAssets.Image("Inventory_Back13"),
+            TextureFilter = TextureFilterEnum.Nearest,
+            Position = rect.Position,
+            Size = rect.Size,
+            SelfModulate = color,
+            PatchMarginLeft = 10,
+            PatchMarginRight = 10,
+            PatchMarginTop = 10,
+            PatchMarginBottom = 10,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        parent.AddChild(panel);
+        return panel;
     }
 
     private static Button OptionCategory(Node parent, string name, string text, int row, Action action)

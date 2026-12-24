@@ -20,9 +20,21 @@ public partial class MainGameUi
     // Main.DrawClothesWindow uses six colour targets and HSL with a 0.15 lightness floor.
     private void BuildDresser()
     {
-        _clothesPanel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.PanelBg, name: "DresserPanel");
-        _clothesPanel.Size = new Vector2(510, 248);
-        _clothesPanel.MouseFilter = MouseFilterEnum.Stop;
+        // Vanilla Main.DrawClothesWindow uses Utils.DrawInvBG with default
+        // Inventory_Back13, ten-pixel corners and Color(63,65,151)*0.785.
+        _clothesPanel = new NinePatchRect
+        {
+            Name = "DresserPanel",
+            Texture = LocalAssets.Image("Inventory_Back13"),
+            TextureFilter = TextureFilterEnum.Nearest,
+            PatchMarginLeft = 10,
+            PatchMarginTop = 10,
+            PatchMarginRight = 10,
+            PatchMarginBottom = 10,
+            SelfModulate = new Color(63f / 255f, 65f / 255f, 151f / 255f, 1f) * 0.785f,
+            Size = new Vector2(510, 248),
+            MouseFilter = MouseFilterEnum.Stop,
+        };
         AddChild(_clothesPanel);
         _clothesPreview = new TextureRect
         {

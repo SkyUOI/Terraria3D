@@ -1419,6 +1419,7 @@ public partial class SpawnManager : Node3D
             "SkeletonCommando" or "TacticalSkeleton" or "SkeletonSniper" or "Necromancer" or
             "RaggedCaster" or "GiantCursedSkull" or "IceMimic" or "Lihzahrd" or "FlyingSnake" or
             "GiantFlyingFox" or "Werewolf" or "WanderingEye" or
+            "PigronCorruption" or "PigronHallow" or "PigronCrimson" or
             "PinkJellyfish" or "AnglerFish" or "GreenJellyfish" or "SeaSnail" or "Squid" or
             "FlyingFish" or "DungeonSlime" or "RustyArmoredBonesAxe" or "RustyArmoredBonesFlail" or
             "RustyArmoredBonesSword" or "RustyArmoredBonesSwordNoArmor" or "BlueArmoredBones" or

@@ -287,20 +287,22 @@ internal static class VanillaSpawnPools
             ("EaterOfSouls", 0.16f), ("Corruptor", 0.13f), ("Clinger", 0.13f), ("CursedHammer", 0.13f),
             ("ArmoredSkeleton", 0.08f), ("DarkCaster", 0.08f), ("CursedSkull", 0.08f), ("MotherSlime", 0.05f),
             ("DarkMummy", 0.10f), ("CorruptBunny", 0.02f), ("CorruptGoldfish", 0.02f), ("CorruptPenguin", 0.02f),
-            ("BigMimicCorruption", 0.015f)));
+            ("BigMimicCorruption", 0.015f), ("PigronCorruption", 0.035f)));
         mod.AddSpawnPool("CorruptionCavernHardmodeNight", new SpawnPool(
             ("EaterOfSouls", 0.16f), ("Corruptor", 0.13f), ("Clinger", 0.09f), ("CursedHammer", 0.17f),
             ("ArmoredSkeleton", 0.08f), ("DarkCaster", 0.08f), ("CursedSkull", 0.08f), ("MotherSlime", 0.05f),
             ("DarkMummy", 0.10f), ("CorruptBunny", 0.02f), ("CorruptGoldfish", 0.02f), ("CorruptPenguin", 0.02f),
-            ("BigMimicCorruption", 0.015f)));
+            ("BigMimicCorruption", 0.015f), ("PigronCorruption", 0.035f)));
         mod.AddSpawnPool("CrimsonCavernHardmodeDay", new SpawnPool(
             ("Crimera", 0.20f), ("Herpling", 0.15f), ("Crimslime", 0.10f), ("FloatyGross", 0.10f),
             ("IchorSticker", 0.20f), ("CrimsonAxe", 0.15f), ("BloodCrawler", 0.05f), ("FaceMonster", 0.05f),
-            ("BigMimicCrimson", 0.015f), ("BloodFeeder", 0.03f), ("BloodJelly", 0.03f)));
+            ("BigMimicCrimson", 0.015f), ("BloodFeeder", 0.03f), ("BloodJelly", 0.03f),
+            ("PigronCrimson", 0.035f)));
         mod.AddSpawnPool("CrimsonCavernHardmodeNight", new SpawnPool(
             ("Crimera", 0.20f), ("Herpling", 0.15f), ("Crimslime", 0.10f), ("FloatyGross", 0.10f),
             ("IchorSticker", 0.20f), ("CrimsonAxe", 0.15f), ("BloodCrawler", 0.05f), ("FaceMonster", 0.05f),
-            ("BigMimicCrimson", 0.015f), ("BloodFeeder", 0.03f), ("BloodJelly", 0.03f)));
+            ("BigMimicCrimson", 0.015f), ("BloodFeeder", 0.03f), ("BloodJelly", 0.03f),
+            ("PigronCrimson", 0.035f)));
 
         mod.AddSpawnPool("HallowHardmodeDay", new SpawnPool(
             ("Pixie", 0.45f), ("RainbowSlime", 0.25f), ("BlueSlime", 0.15f), ("GreenSlime", 0.15f)));
@@ -310,11 +312,11 @@ internal static class VanillaSpawnPools
         mod.AddSpawnPool("HallowCavernHardmodeDay", new SpawnPool(
             ("ChaosElemental", 0.18f), ("EnchantedSword", 0.18f), ("IlluminantBat", 0.13f),
             ("IlluminantSlime", 0.13f), ("Gastropod", 0.13f), ("Pixie", 0.12f), ("LightMummy", 0.13f),
-            ("BigMimicHallow", 0.015f)));
+            ("BigMimicHallow", 0.015f), ("PigronHallow", 0.035f)));
         mod.AddSpawnPool("HallowCavernHardmodeNight", new SpawnPool(
             ("ChaosElemental", 0.18f), ("EnchantedSword", 0.18f), ("IlluminantBat", 0.18f),
             ("IlluminantSlime", 0.13f), ("Gastropod", 0.13f), ("Pixie", 0.08f), ("LightMummy", 0.12f),
-            ("BigMimicHallow", 0.015f)));
+            ("BigMimicHallow", 0.015f), ("PigronHallow", 0.035f)));
 
         mod.AddSpawnPool("SnowCavernHardmodeDay", new SpawnPool(
             ("IceTortoise", 0.20f), ("IceElemental", 0.15f), ("IceGolem", 0.05f), ("IceMimic", 0.03f),

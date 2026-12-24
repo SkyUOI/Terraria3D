@@ -102,6 +102,11 @@ internal static class VanillaHardmodeEnemies
         mod.AddEntity("GiantFlyingFox", Enemy("Giant Flying Fox", 220, 24, 80, 0.35f, true, 4.0f, 24f, 3, SurfaceBiomes, 0, 200));
         // Werewolf: 350 HP, 38 DEF, 70 DMG, knockBackResist -> 0.60 resistance.
         mod.AddEntity("Werewolf", Enemy("Werewolf", 350, 38, 70, 0.60f, false, 3.6f, 26f, 2, SurfaceBiomes, 0, 200));
+        // Pigron variants (Corruption NPC 170, Hallow NPC 171, Crimson NPC 180):
+        // 210 HP, 16 DEF, 70 DMG, knockBackResist 0.5; AI_002 floating charge approximated.
+        mod.AddEntity("PigronCorruption", Enemy("Pigron", 210, 16, 70, 0.50f, true, 3.2f, 26f, 2, ["Corruption"], 6, 400));
+        mod.AddEntity("PigronHallow", Enemy("Pigron", 210, 16, 70, 0.50f, true, 3.2f, 26f, 2, ["Hallow"], 6, 400));
+        mod.AddEntity("PigronCrimson", Enemy("Pigron", 210, 16, 70, 0.50f, true, 3.2f, 26f, 2, ["Crimson"], 6, 400));
         // Wandering Eye: 300 HP, 20 DEF, 40 DMG, knockBackResist -> 0.20 resistance.
         mod.AddEntity("WanderingEye", Enemy("Wandering Eye", 300, 20, 40, 0.20f, true, 3.2f, 24f, 2, SurfaceBiomes, 0, 200));
     }

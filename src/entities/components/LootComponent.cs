@@ -18,7 +18,9 @@ public record LootEntry(
     string? BossDefeated = null,
     // ItemDropRule.NormalvsExpert: when set, Expert/Master/Legendary use this chance
     // instead of DropChance. DropChance remains the Classic/Journey value.
-    float? ExpertChance = null
+    float? ExpertChance = null,
+    // Conditions.WindyEnoughForKiteDrops: Kite drops require a windy day.
+    bool WindyOnly = false
 );
 
 /// <summary>
@@ -59,7 +61,8 @@ public partial class LootComponent : Node
     /// </summary>
     public static bool IsEntryEligible(LootEntry entry, Main? main) =>
         IsEntryEligible(entry, main?.IsHardmode == true, main?.WorldDifficulty ?? "Classic", BiomeDetector.WorldEvil,
-            id => main?.IsBossDefeated(id) == true);
+            id => main?.IsBossDefeated(id) == true) &&
+        (!entry.WindyOnly || main?.WorldEvents?.IsWindyDay == true);
 
     public static bool IsEntryEligible(LootEntry entry, bool hardmode, string difficulty, string? worldEvil,
         Func<string, bool>? isBossDefeated = null)

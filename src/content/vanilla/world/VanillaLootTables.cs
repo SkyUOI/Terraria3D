@@ -716,11 +716,16 @@ internal static class VanillaLootTables
             [new LootEntry("Meteorite", 0.02f, 1, 1), new LootEntry("TheSeaOfSilence", 1f / 100f, 1, 1),
              new LootEntry("CopperCoin", 1.0f, 10, 25)]);
         // ItemDropDatabase.RegisterWeirdRules: NormalvsExpert(5488/5489, 200, 150).
-        // Pigron HALLOW/CORRUPTION/CRIMSON entities are not registered yet; their tables
-        // are kept ready for future enemy registration.
-        mod.AddLootTable("PigronHallow", [NormalvsExpert("Crystallize", 200, 150)]);
-        mod.AddLootTable("PigronCorruption", [NormalvsExpert("EaterOfLife", 200, 150)]);
-        mod.AddLootTable("PigronCrimson", [NormalvsExpert("EaterOfLife", 200, 150)]);
+        // ItemDropDatabase lines 1027-1029: 4428 PigronMinecart 1/100,
+        // 4613 KitePigron 1/25 while windy, 5096 HamBat 1/25 (1/10 DontStarveIsUp not modeled).
+        LootEntry[] PigronDrops(string biomeRare) =>
+            [NormalvsExpert(biomeRare, 200, 150),
+             new LootEntry("PigronMinecart", 1f / 100f, 1, 1),
+             new LootEntry("KitePigron", 1f / 25f, 1, 1, WindyOnly: true),
+             new LootEntry("HamBat", 1f / 25f, 1, 1)];
+        mod.AddLootTable("PigronHallow", PigronDrops("Crystallize"));
+        mod.AddLootTable("PigronCorruption", PigronDrops("EaterOfLife"));
+        mod.AddLootTable("PigronCrimson", PigronDrops("EaterOfLife"));
         mod.AddLootTable("SeekerHead", [NormalvsExpert("EaterOfLife", 200, 150)]);
         foreach (string soloId in new[]
         {

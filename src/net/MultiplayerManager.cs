@@ -924,7 +924,11 @@ public partial class MultiplayerManager : Node
     }
 
     private static string BuildAppearancePayload(Player player) =>
-        PlayerAppearance.EncodeAppearance(player.Equipment, player.Profile?.ToCharacterStyle(), player.AppliedDyeId);
+        PlayerAppearance.EncodeAppearance(player.Equipment, player.Profile?.ToCharacterStyle(),
+            player.AppliedDyeId, player.HairDyeId, player.Team);
+
+    /// <summary>Regression access to the local appearance payload including TeamHairDye/team.</summary>
+    public string BuildAppearancePayloadForTest(Player player) => BuildAppearancePayload(player);
 
     // ── Host-authoritative world identity / seed mismatch reset ─────────
 

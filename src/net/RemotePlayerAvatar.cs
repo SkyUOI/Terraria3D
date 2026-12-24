@@ -23,11 +23,19 @@ public partial class RemotePlayerAvatar : Node3D
     private Equipment? _equipment;
     private CharacterStyle? _style;
     private string _dyeId = string.Empty;
+    private string _hairDyeId = string.Empty;
+    private int _team;
     private bool _hasAppearance;
 
     public Vector3 TargetPosition => _targetPosition;
     public bool UsesHd2d => _hasAppearance && _model?.GetNodeOrNull<MeshInstance3D>("PlayerHd2dQuad") != null;
     public string AppliedDyeId => _dyeId;
+    public string HairDyeId => _hairDyeId;
+    public int Team => _team;
+    public Color NameplateColor => _nameplate?.Modulate ?? Colors.White;
+    public int GetTeamForTest() => _team;
+    public string GetHairDyeIdForTest() => _hairDyeId;
+    public Color GetNameplateColorForTest() => NameplateColor;
     public int VisibleWingSlot => _equipment != null ? PlayerAppearance.VisibleWingSlot(_equipment) : -1;
 
     public override void _Ready()
@@ -91,13 +99,18 @@ public partial class RemotePlayerAvatar : Node3D
     public void ApplyAppearancePayload(string payload)
     {
         if (string.IsNullOrWhiteSpace(payload)) return;
-        if (!PlayerAppearance.TryDecodeAppearance(payload, out var equipment, out var style, out string dyeId))
+        if (!PlayerAppearance.TryDecodeAppearance(payload, out var equipment, out var style,
+                out string dyeId, out string hairDyeId, out int team))
             return;
         _equipment = equipment;
         _style = style;
         _dyeId = dyeId;
+        _hairDyeId = hairDyeId;
+        _team = team;
         _hasAppearance = true;
         _lastFrame = -1;
+        if (_nameplate != null)
+            _nameplate.Modulate = PlayerAppearance.TeamColor(_team);
         if (_model != null)
         {
             PlayerAppearance.ApplyEquipment(_model, _equipment, 0, _style, null, _dyeId);

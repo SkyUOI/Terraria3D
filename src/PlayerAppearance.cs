@@ -286,6 +286,25 @@ public static class PlayerAppearance
         return -1;
     }
 
+    /// <summary>Vanilla Main.teamColor[0..5] values used for TeamDye / TeamHairDye.</summary>
+    public static Color TeamColor(int team) => team switch
+    {
+        1 => new Color(218f / 255f, 59f / 255f, 59f / 255f),
+        2 => new Color(59f / 255f, 218f / 255f, 85f / 255f),
+        3 => new Color(59f / 255f, 149f / 255f, 218f / 255f),
+        4 => new Color(242f / 255f, 221f / 255f, 100f / 255f),
+        5 => new Color(224f / 255f, 100f / 255f, 242f / 255f),
+        _ => Colors.White,
+    };
+
+    /// <summary>Apply the TeamHairDye hair-color override (Main.teamColor[player.team]).</summary>
+    public static CharacterStyle ApplyHairDye(CharacterStyle style, string? hairDyeId, int team)
+    {
+        if (hairDyeId == "TeamHairDye")
+            return style with { HairColor = TeamColor(team) };
+        return style;
+    }
+
     public static bool IsDyeItem(string? itemId)
     {
         if (string.IsNullOrEmpty(itemId)) return false;
@@ -900,7 +919,11 @@ public static class PlayerAppearance
     }
 
     /// <summary>Encode equipment, character style and applied dye for host/remote avatar sync.</summary>
-    public static string EncodeAppearance(Equipment? equipment, CharacterStyle? style, string? dyeId)
+    public static string EncodeAppearance(Equipment? equipment, CharacterStyle? style, string? dyeId) =>
+        EncodeAppearance(equipment, style, dyeId, string.Empty, 0);
+
+    public static string EncodeAppearance(Equipment? equipment, CharacterStyle? style, string? dyeId,
+        string? hairDyeId, int team)
     {
         static string Id(ItemStack? stack) =>
             stack == null || stack.IsEmpty || string.IsNullOrEmpty(stack.ItemId) ? string.Empty : stack.ItemId;
@@ -913,9 +936,11 @@ public static class PlayerAppearance
                 if (eq.HiddenAccessories[i]) hiddenMask |= 1 << i;
 
         var sb = new StringBuilder(256);
+        bool firstField = true;
         void Add(string value)
         {
-            if (sb.Length > 0) sb.Append('|');
+            if (!firstField) sb.Append('|');
+            firstField = false;
             sb.Append(value);
         }
         Add(Id(eq?.HeadArmor));
@@ -938,16 +963,28 @@ public static class PlayerAppearance
             Add(Id(eq?.Accessories is { } acc && i < acc.Length ? acc[i] : null));
         Add(hiddenMask.ToString(CultureInfo.InvariantCulture));
         Add(dyeId ?? string.Empty);
+        Add(hairDyeId ?? string.Empty);
+        Add(Math.Clamp(team, 0, 5).ToString(CultureInfo.InvariantCulture));
         return sb.ToString();
     }
 
     /// <summary>Decode appearance payloads; old 14-field payloads remain supported.</summary>
     public static bool TryDecodeAppearance(string? payload, out Equipment equipment,
-        out CharacterStyle style, out string dyeId)
+        out CharacterStyle style, out string dyeId) =>
+        TryDecodeAppearance(payload, out equipment, out style, out dyeId, out _, out _);
+
+    /// <summary>
+    /// Extended decode including TeamHairDye/team fields (indices 26/27); older
+    /// 14/26-field payloads default to no hair dye and team 0.
+    /// </summary>
+    public static bool TryDecodeAppearance(string? payload, out Equipment equipment,
+        out CharacterStyle style, out string dyeId, out string hairDyeId, out int team)
     {
         equipment = new Equipment();
         style = new CharacterStyle();
         dyeId = string.Empty;
+        hairDyeId = string.Empty;
+        team = 0;
         if (string.IsNullOrWhiteSpace(payload)) return false;
         string[] parts = payload.Split('|');
         if (parts.Length < 14) return false;
@@ -987,6 +1024,11 @@ public static class PlayerAppearance
             for (int i = 0; i < 5 && i < equipment.HiddenAccessories.Length; i++)
                 equipment.HiddenAccessories[i] = (mask & (1 << i)) != 0;
         if (parts.Length > 25) dyeId = parts[25].Trim();
+        if (parts.Length > 26) hairDyeId = parts[26].Trim();
+        if (parts.Length > 27 &&
+            int.TryParse(parts[27], NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedTeam))
+            team = Math.Clamp(parsedTeam, 0, 5);
+        style = ApplyHairDye(style, hairDyeId, team);
         return true;
     }
 }

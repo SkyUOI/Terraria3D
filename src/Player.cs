@@ -446,6 +446,14 @@ public partial class Player : CharacterBody3D, IDamageable
             ToggleMount();
             return;
         }
+        if (selected.ItemId is "TeamHairDye" or "HairDyeRemover")
+        {
+            HairDyeId = selected.ItemId == "TeamHairDye" ? "TeamHairDye" : string.Empty;
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            RefreshAppearance();
+            SoundManager.Play("Menu_Tick", -4f, 0.04f);
+            return;
+        }
         if (selected.ItemId == "GoodieBag")
         {
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
@@ -2300,6 +2308,21 @@ public partial class Player : CharacterBody3D, IDamageable
 
     /// <summary>Last dye applied to equipped armor via a Dye Trader dye (cosmetic).</summary>
     public string AppliedDyeId { get; internal set; } = string.Empty;
+
+    public string HairDyeId
+    {
+        get => Profile?.HairDyeId ?? string.Empty;
+        internal set { if (Profile != null) Profile.HairDyeId = value ?? string.Empty; }
+    }
+
+    /// <summary>Character style with active hair dye applied (TeamHairDye uses Main.teamColor).</summary>
+    public CharacterStyle EffectiveCharacterStyle() =>
+        PlayerAppearance.ApplyHairDye(Profile?.ToCharacterStyle() ?? new CharacterStyle(), HairDyeId, Team);
+
+    public string GetHairDyeIdForTest() => HairDyeId;
+    public Color GetEffectiveHairColorForTest() => EffectiveCharacterStyle().HairColor ?? PlayerAppearance.DefaultHair;
+    public string TeamColorHexForTest(int team) => PlayerAppearance.TeamColor(team).ToHtml(false);
+    public string GetHairColorHexForTest() => Profile?.HairColorHex ?? string.Empty;
 
     public Color? DyeTint =>
         !string.IsNullOrEmpty(AppliedDyeId) && PlayerAppearance.TryGetDyeColor(AppliedDyeId, out var color)
@@ -5610,7 +5633,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public void RefreshAppearance()
     {
-        PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, 0, Profile?.ToCharacterStyle(), DyeTint, AppliedDyeId);
+        PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, 0, EffectiveCharacterStyle(), DyeTint, AppliedDyeId);
         EchoVisibility.Refresh(_main);
     }
 
@@ -6095,7 +6118,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (frame != _lastWalkFrame)
         {
             _lastWalkFrame = frame;
-            PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, frame, Profile?.ToCharacterStyle(), DyeTint, AppliedDyeId);
+            PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, frame, EffectiveCharacterStyle(), DyeTint, AppliedDyeId);
         }
     }
 
@@ -6711,6 +6734,7 @@ public class PlrData(string name)
     public int Team { get; set; } = 0;
     public int HairStyle { get; set; } = 1;
     public string HairColorHex { get; set; } = "8f4d29";
+    public string HairDyeId { get; set; } = string.Empty;
     public string EyeColorHex { get; set; } = "2e5c9e";
     public string SkinColorHex { get; set; } = "fac79e";
     public string ShirtColorHex { get; set; } = "5ca88f";
@@ -6768,8 +6792,10 @@ public class PlrFile
             UsingBiomeTorches = player.Profile.UsingBiomeTorches,
             PlayTimeSeconds = player.Profile.PlayTimeSeconds + (long)player.SessionSeconds,
             Male = player.Profile.Male,
+            Team = player.Profile.Team,
             HairStyle = player.Profile.HairStyle,
             HairColorHex = player.Profile.HairColorHex,
+            HairDyeId = player.Profile.HairDyeId,
             EyeColorHex = player.Profile.EyeColorHex,
             SkinColorHex = player.Profile.SkinColorHex,
             ShirtColorHex = player.Profile.ShirtColorHex,

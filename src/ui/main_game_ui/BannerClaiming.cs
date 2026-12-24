@@ -122,7 +122,7 @@ public partial class MainGameUi
         int count = Math.Min(_claimable.Count - first, _bannerGrid ? capacity : Radius * 2 + 1);
         while (_bannerCells.Count < count)
         {
-            var cell = CreateSlotWidget($"BannerClaim_{_bannerCells.Count}", Vector2.Zero, SlotSize, "Inventory_Back4");
+            var cell = CreateSlotWidget($"BannerClaim_{_bannerCells.Count}", Vector2.Zero, SlotSize, "Inventory_Back2");
             cell.Root.GuiInput += ev => BannerInput(cell, ev);
             cell.Root.MouseExited += () => { if (_repeatBanner == cell.Stack.ItemId) _repeatBanner = null; };
             cell.Root.MouseEntered += () =>
@@ -155,14 +155,35 @@ public partial class MainGameUi
         }
     }
 
-    private void SetBannerBackground(SlotWidget cell)
+    private bool IsBannerCellSelected(SlotWidget cell)
     {
         bool gridSelected = _bannerGrid && _bannerGridFocus >= 0 && _bannerGridFocus < _claimable.Count &&
             cell.Stack.ItemId == _claimable[_bannerGridFocus];
-        bool selected = gridSelected || !_bannerGrid && cell.Root.Size.X == 52;
+        return gridSelected || !_bannerGrid && cell.Root.Size.X == 52;
+    }
+
+    /// <summary>
+    /// Vanilla BannerClaimingUI DrawBannersGrid / DrawBannersList ItemSlot.Draw context 35:
+    /// normal cells use Inventory_Back2 with color2 = Main.inventoryBack (pulse), new banners
+    /// use Inventory_Back15 (DrawNewAndShinyHighlightOverride), focused list cell uses
+    /// Inventory_Back14 white via DrawGoldBGForCraftingMaterial.
+    /// </summary>
+    private void SetBannerBackground(SlotWidget cell)
+    {
+        bool selected = IsBannerCellSelected(cell);
+        bool isNew = !selected && Player.Banners.NewBanners.Contains(cell.Stack.ItemId!);
         cell.Bg.Texture = selected ? LocalAssets.Image("Inventory_Back14")
-            : BannerImage(Player.Banners.NewBanners.Contains(cell.Stack.ItemId!) ? "Inventory_Back15" : "Inventory_Back2");
-        cell.Bg.Modulate = selected ? Colors.White : new Color(1, 1, 1, 0.82f);
+            : isNew ? LocalAssets.Image("Inventory_Back15") : LocalAssets.Image("Inventory_Back2");
+        cell.Bg.Modulate = selected ? Colors.White : InventoryBackColor(_inventoryBackByte);
+    }
+
+    private void ApplyBannerBackPulse(Color pulse)
+    {
+        foreach (var cell in _bannerCells)
+        {
+            if (!cell.Root.Visible || cell.Stack.IsEmpty || IsBannerCellSelected(cell)) continue;
+            cell.Bg.Modulate = pulse;
+        }
     }
 
     private void MoveBanners(int step)

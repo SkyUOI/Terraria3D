@@ -160,7 +160,7 @@ public partial class WorldChoose : Control
             OffsetLeft = -250f,
             OffsetRight = 250f,
             OffsetTop = 202f,
-            OffsetBottom = 562f,
+            OffsetBottom = 610f,
         };
         AddChild(_createDialog);
 
@@ -220,7 +220,11 @@ public partial class WorldChoose : Control
         seedRow.AddThemeConstantOverride("separation", 6);
         inputsCol.AddChild(seedRow);
         var randSeedBtn = CreateSquareIconButton("RandSeedBtn", "UI/WorldCreation/IconRandomSeed", Tr("Main.UI.WorldCreationRandomizeSeedDescription"));
-        randSeedBtn.Pressed += () => _seedInput.Text = GD.Randi().ToString();
+        randSeedBtn.Pressed += () =>
+        {
+            _seedInput.Text = GD.Randi().ToString();
+            RefreshSeedDescription();
+        };
         seedRow.AddChild(randSeedBtn);
 
         var seedPanel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.PanelBg, Colors.Black, padding: 4);
@@ -243,7 +247,8 @@ public partial class WorldChoose : Control
         seedInner.AddChild(_seedInput);
         seedPanel.GetNode<MarginContainer>("Content").AddChild(seedInner);
         seedRow.AddChild(seedPanel);
-        _seedInput.FocusEntered += () => SetDesc(Tr("Main.Terraria3D.WorldCreate.SeedDesc"));
+        _seedInput.FocusEntered += RefreshSeedDescription;
+        _seedInput.TextChanged += _ => RefreshSeedDescription();
 
         // Right 84x84 Live Preview Box (exact UIWorldCreationPreview layer stack!)
         var previewBox = new Control
@@ -291,10 +296,11 @@ public partial class WorldChoose : Control
             new Color(32f / 255f, 42f / 255f, 74f / 255f, 0.95f),
             padding: 8,
             name: "DescriptionBox");
-        descSlot.CustomMinimumSize = new Vector2(0, 42);
+        descSlot.CustomMinimumSize = new Vector2(0, 96);
         descSlot.SizeFlagsVertical = SizeFlags.ExpandFill;
         _descriptionLabel = new Label
         {
+            Name = "DescriptionLabel",
             Text = Tr("Main.UI.WorldDescriptionDefault"),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -382,6 +388,27 @@ public partial class WorldChoose : Control
     }
 
     private void SetDesc(string text) => _descriptionLabel.Text = text;
+
+    /// <summary>
+    /// Vanilla UIWorldCreation secret seed feedback: recognized special seed text
+    /// replaces the description box with the localized Seed_*_Title / Seed_* text.
+    /// </summary>
+    private void RefreshSeedDescription()
+    {
+        string text = _seedInput.Text.Trim();
+        uint? numeric = uint.TryParse(text, out uint parsed) ? parsed : null;
+        var (drunk, getGood, remix) = WorldPlan.DetectSpecialSeedText(text, numeric);
+        if (drunk)
+            SetDesc(Tr("Main.UI.Seed_Drunk_Title") + "\n" + Tr("Main.UI.Seed_Drunk"));
+        else if (getGood && remix)
+            SetDesc(Tr("Main.UI.Seed_Everything_Title") + "\n" + Tr("Main.UI.Seed_Everything"));
+        else if (getGood)
+            SetDesc(Tr("Main.UI.Seed_ForTheWorthy_Title") + "\n" + Tr("Main.UI.Seed_ForTheWorthy"));
+        else if (remix)
+            SetDesc(Tr("Main.UI.Seed_Remix_Title") + "\n" + Tr("Main.UI.Seed_Remix"));
+        else
+            SetDesc(Tr("Main.Terraria3D.WorldCreate.SeedDesc"));
+    }
 
     private void UpdateCreationVisuals()
     {
@@ -662,6 +689,7 @@ public partial class WorldChoose : Control
     {
         RandomizeWorldName();
         _seedInput.Text = string.Empty;
+        RefreshSeedDescription();
         _optSize = "Medium";
         _optDiff = "Classic";
         _optEvil = "Random";

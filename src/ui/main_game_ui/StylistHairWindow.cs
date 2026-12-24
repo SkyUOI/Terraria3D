@@ -367,7 +367,9 @@ public partial class MainGameUi
             _hairSlotBacks[i].Texture = LocalAssets.Image(textureStyleId == Player.Profile.HairStyle ? "Inventory_Back14" : "Inventory_Back8");
             _hairSlotBacks[i].SelfModulate = HairSlotBackColor;
             Image? image = PlayerAppearance.BuildCompositeFrame0(null, null, null,
-                baseStyle with { HairStyle = textureStyleId, HairColor = _hairColor });
+                PlayerAppearance.ApplyHairDye(
+                    baseStyle with { HairStyle = textureStyleId, HairColor = _hairColor },
+                    Player.HairDyeId, Player.Team));
             _hairSlotPreviews[i].Texture = image != null ? ImageTexture.CreateFromImage(image) : null;
         }
         bool canPrev = _hairStart >= 1;

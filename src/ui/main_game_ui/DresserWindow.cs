@@ -304,7 +304,7 @@ public partial class MainGameUi
             _clothesSlotIcons[i].SelfModulate = _clothesColors[i];
         }
 
-        var style = Player.Profile.ToCharacterStyle() with
+        var style = Player.EffectiveCharacterStyle() with
         {
             ShirtColor = _clothesColors[0], UndershirtColor = _clothesColors[1],
             PantsColor = _clothesColors[2], ShoesColor = _clothesColors[3],

@@ -546,6 +546,10 @@ public partial class Main : Node3D
         return false;
     }
 
+    public static bool IsDetonatorSite(Vector3I pos) => pos == WorldSpecialRules.DetonatorSite;
+    public bool IsDetonatorHarvestedForTest(Vector3I pos) =>
+        Persistence != null && Persistence.IsWiringDeviceHarvested(pos);
+
     public void EnsureTempleTraps()
     {
         if (Terrain == null || Wiring == null || Persistence.NaturalTempleWiringSeeded) return;
@@ -666,6 +670,11 @@ public partial class Main : Node3D
         int pvx = dcx - 8, pvz = dcz + 6, gvx = dcx + 8, gvz = dcz - 6;
         int hellX = WorldFeatures.HellFortCenterX, hellZ = WorldFeatures.HellFortCenterZ;
         int hellY = WorldFeatures.HellFortFloorY + 1;
+        if (WorldFeatures.TryGetUnderworldRuinedHouse(out Vector3I obsidianClockSite))
+        {
+            ObsidianClockSiteForTest = obsidianClockSite;
+            AddStructureFurnitureAt("ObsidianClock", obsidianClockSite);
+        }
         (string Id, int X, int Y, int Z)[] furnitureSites =
         [
             ("BlueDungeonBookcase", dcx - 4, dTop - 17, dcz - 5),
@@ -711,6 +720,7 @@ public partial class Main : Node3D
             AddStructureSingleCellAt(site.ItemId, new Vector3I(site.X, site.Y, site.Z));
         foreach (var site in WallArtWorldRules.Sites)
             AddStructureWallArtAt(site);
+        EnsureDetonatorSource();
 
         // Subterranean Jungle Temple (buried deep inside Underground Jungle, top = TempleTopY).
         int tTop = WorldFeatures.TempleTopY;
@@ -784,6 +794,12 @@ public partial class Main : Node3D
                 ("GoldCoin", 12), ("Torch", 10));
             AddStructureTorch(new Vector3I(pyx - 4, pyTop - 9, pyz - 2));
             AddStructureTorch(new Vector3I(pyx + 1, pyTop - 9, pyz + 2));
+        }
+        if (!existingChests.Contains("DeadMansChest"))
+        {
+            // Vanilla DeadMansChestBiome places Dead Man's Sweater in the Dead Man's Chest.
+            AddStructureChest("DeadMansChest", WorldSpecialRules.DeadMansChestSite, ("DeadMansSweater", 1));
+            existingChests.Add("DeadMansChest");
         }
         if (!existingChests.Contains("UndergroundDesert"))
         {
@@ -1939,6 +1955,15 @@ public partial class Main : Node3D
         });
     }
 
+    private void EnsureDetonatorSource()
+    {
+        if (Wiring == null || Persistence == null) return;
+        Vector3I pos = WorldSpecialRules.DetonatorSite;
+        if (Persistence.IsWiringDeviceHarvested(pos)) return;
+        if (string.IsNullOrEmpty(Wiring.GetDeviceTypeAt(pos)))
+            Wiring.PlaceDeviceColor(pos, "Detonator", WiringSystem.WireRed);
+    }
+
     private void AddStructureWallArtAt(WallArtWorldSite site)
     {
         if (Terrain == null || Walls == null ||
@@ -2125,6 +2150,9 @@ public partial class Main : Node3D
     public int SkyLake2TopY => WorldFeatures.SkyLake2TopY;
     public int LivingTreeSurfaceY => WorldFeatures.LivingTreeSurfaceY;
     public int PyramidSurfaceY => WorldFeatures.PyramidSurfaceY;
+    public Vector3I DeadMansChestSiteForTest => WorldSpecialRules.DeadMansChestSite;
+    public Vector3I DetonatorSiteForTest => WorldSpecialRules.DetonatorSite;
+    public Vector3I ObsidianClockSiteForTest { get; private set; }
     public int SwordShrineSurfaceY => WorldFeatures.SwordShrineSurfaceY;
     public int MushroomCenterY => WorldFeatures.MushroomCenterY;
     public int DungeonSurfaceY => WorldFeatures.DungeonSurfaceY;

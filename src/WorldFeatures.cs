@@ -1080,6 +1080,33 @@ internal static class WorldFeatures
         }
     }
 
+    /// <summary>
+    /// Deterministic first procedural Underworld Ruined House (same hash grid and floor
+    /// height formula as GenerateUnderworldHousesAndAshForest) used for world decor sources.
+    /// </summary>
+    public static bool TryGetUnderworldRuinedHouse(out Vector3I floorCell)
+    {
+        const int grid = 56;
+        for (int gz = -2; gz <= 2; gz++)
+            for (int gx = -2; gx <= 2; gx++)
+            {
+                uint h = Hash(gx, 666, gz);
+                if ((h % 3) != 0) continue;
+                int hx = gx * grid + 10 + (int)((h >> 4) % 36);
+                int hz = gz * grid + 10 + (int)((h >> 12) % 36);
+                if (System.Math.Abs(hx) > WorldPlan.UnderworldHellHouseHalfX) continue;
+                if (System.Math.Abs(hx - HellFortCenterX) < 22 && System.Math.Abs(hz - HellFortCenterZ) < 22)
+                    continue;
+                int surf = BiomeDetector.GetSurfaceHeight(hx, hz);
+                int floorY = surf - WorldPlan.UnderworldBaseDepth + (int)((h >> 20) % 7) - 3;
+                // StampHellHouse clears the mid-platform hole at cx+2..+4 / cz+2..+4.
+                floorCell = new Vector3I(hx + 2, floorY + 1, hz + 2);
+                return true;
+            }
+        floorCell = default;
+        return false;
+    }
+
     private static void StampHellHouse(Span<ushort> data, Vector3I origin, Vector3I size,
         int cx, int cz, int floorY, ushort obsBrick, ushort hellBrick, ushort obsPlat, ushort ash, bool useHellstonePrimary)
     {

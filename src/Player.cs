@@ -1763,7 +1763,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (string.IsNullOrEmpty(wiredType)) return false;
         string removed = _main.Wiring.RemoveDeviceAt(voxelPos);
         if (string.IsNullOrEmpty(removed)) return false;
-        if (Main.IsTempleTrapSite(voxelPos))
+        if (Main.IsTempleTrapSite(voxelPos) || Main.IsDetonatorSite(voxelPos))
             _main.Persistence?.MarkWiringDeviceHarvested(voxelPos);
         Inventory.AddItem(removed, 1);
         SoundManager.PlayDig(removed, _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));

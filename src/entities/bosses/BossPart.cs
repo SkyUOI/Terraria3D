@@ -38,10 +38,22 @@ public abstract partial class BossPart : Entity
 
     public override void _PhysicsProcess(double delta)
     {
-        if (OwnerBoss == null || !GodotObject.IsInstanceValid(OwnerBoss) || OwnerBoss.IsDead)
+        if (OwnerBoss == null)
         {
-            QueueFree();
-            return;
+            if (this is not DestroyerProbe { DetachedFromOwner: true })
+            {
+                QueueFree();
+                return;
+            }
+        }
+        else if (!GodotObject.IsInstanceValid(OwnerBoss) || OwnerBoss.IsDead ||
+                 OwnerBoss.IsQueuedForDeletion())
+        {
+            if (this is not DestroyerProbe probe || !probe.DetachFromOwner())
+            {
+                QueueFree();
+                return;
+            }
         }
         float dt = (float)delta;
         _partClock += dt;

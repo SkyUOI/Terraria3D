@@ -282,11 +282,12 @@ public partial class SpawnManager : Node3D
 
         if (typeId == "TheDestroyer")
         {
-            // Vanilla GetDestroyerSegmentsCount() = 80 body segments + tail.
+            // Vanilla GetDestroyerSegmentsCount(): 100 in getGoodWorld, else 80, + tail.
+            int destroyerSegmentsCount = WorldPlan.GetGoodWorld ? 100 : 80;
             float segmentPixel = 0.020f;
-            for (int i = 0; i < 81; i++)
+            for (int i = 0; i <= destroyerSegmentsCount; i++)
             {
-                bool tail = i == 80;
+                bool tail = i == destroyerSegmentsCount;
                 var segment = new Node3D { Name = $"DestroyerSegment_{i}" };
                 var segmentSprite = CreateBossSprite(tail ? "NPC_136" : "NPC_135", tail ? 1 : 2, segmentPixel, animate: !tail);
                 segmentSprite.Name = "Hd2dSprite";
@@ -1866,10 +1867,10 @@ public partial class SpawnManager : Node3D
 
     /// <summary>
     /// Vanilla NPC.SpawnMechQueen in SpecialSeedFeatures.Mechdusa (Get Fixed Boi):
-    /// spawns Skeletron Prime, Retinazer, Spazmatism, The Destroyer and two Probes
-    /// together. Shared mechQueen formation attacks are approximated by the individual
-    /// boss AIs. Vanilla has no four-boss combined health bar: BigProgressBarSystem
-    /// tracks the nearest boss (Twins still share their two-NPC bar).
+    /// spawns Skeletron Prime, Retinazer, Spazmatism, The Destroyer and two Probes at
+    /// the same point, linked into the shared mechQueen formation. Vanilla has no
+    /// four-boss combined health bar: BigProgressBarSystem tracks the nearest boss
+    /// (Twins still share their two-NPC bar).
     /// </summary>
     public entities.bosses.Boss? SpawnMechdusaNearPlayer()
     {
@@ -1880,16 +1881,23 @@ public partial class SpawnManager : Node3D
             return null;
         }
         if (AnyMechdusaTargetAlive()) return null;
-        var prime = SpawnBossNearPlayer("SkeletronPrime");
+        Vector3 spawnPos = Player.GlobalPosition + new Vector3(0f, 6f, -12f);
+        var prime = SpawnBossInternal("SkeletronPrime", spawnPos);
         if (prime == null) return null;
-        SpawnBossNearPlayer("Retinazer");
-        SpawnBossNearPlayer("Spazmatism");
-        var destroyer = SpawnBossNearPlayer("TheDestroyer");
+        prime.MarkMechdusaQueen();
+        var retinazer = SpawnBossInternal("Retinazer", spawnPos);
+        if (retinazer != null) retinazer.JoinMechdusaFormation(prime);
+        var spazmatism = SpawnBossInternal("Spazmatism", spawnPos);
+        if (spazmatism != null) spazmatism.JoinMechdusaFormation(prime);
+        var destroyer = SpawnBossInternal("TheDestroyer", spawnPos);
         if (destroyer != null)
         {
-            // Vanilla SpawnMechQueen also spawns two NPC 139 Probes linked to the Destroyer.
-            SpawnDestroyerProbe(destroyer, destroyer.GlobalPosition + new Vector3(-1.0f, 1.2f, 0.0f));
-            SpawnDestroyerProbe(destroyer, destroyer.GlobalPosition + new Vector3(1.0f, 1.2f, 0.0f));
+            destroyer.JoinMechdusaFormation(prime);
+            // Vanilla NewNPC(139, ai3 = -1 / +1, ai2 = Destroyer index): linked Probes.
+            var probeLeft = SpawnDestroyerProbe(destroyer, spawnPos);
+            if (probeLeft != null) probeLeft.LinkMechdusaFormation(destroyer, -1);
+            var probeRight = SpawnDestroyerProbe(destroyer, spawnPos);
+            if (probeRight != null) probeRight.LinkMechdusaFormation(destroyer, 1);
         }
         return prime;
     }

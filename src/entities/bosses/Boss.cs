@@ -2152,8 +2152,14 @@ public partial class Boss : Entity
         _cultistRitualActive = false;
         _cultistClones.Clear();
         foreach (var part in _parts)
-            if (part != null && GodotObject.IsInstanceValid(part) && !part.IsQueuedForDeletion())
-                part.QueueFree();
+        {
+            if (part == null || !GodotObject.IsInstanceValid(part) || part.IsQueuedForDeletion())
+                continue;
+            // Vanilla Destroyer Probes are independent NPC 139 instances; when the
+            // Destroyer dies they keep living (and lose the mechQueen invulnerability).
+            if (part is DestroyerProbe probe && probe.DetachFromOwner()) continue;
+            part.QueueFree();
+        }
         _parts.Clear();
         bool isDungeonGuardian = TypeId == "DungeonGuardian";
         bool firstLanternDefeat = !isDungeonGuardian && main?.Persistence != null &&

@@ -156,8 +156,13 @@ public partial class BossModel3D : Node3D
             // the head velocity and keep its face turned toward the camera as far as possible.
             Vector3 px = _boss.DestroyerHeadVelocityPx;
             Vector3 forward = px.LengthSquared() > 0.01f ? px : targetDir;
-            Basis desired = WormBasis(forward, FaceDirection(_boss.GlobalPosition, targetDir), Vector3.Up);
-            Basis = _hasBasis ? Basis.Slerp(desired, Mathf.Min(1f, dt * 8f)) : desired;
+            Basis desired = WormBasis(forward, FaceDirection(_boss.GlobalPosition, targetDir), Vector3.Up)
+                .Orthonormalized();
+            // Scale mirrors presentation.Scale, so remove any scale from the current basis
+            // before Godot's quaternion Slerp (throws if either basis is not normalized).
+            Basis = _hasBasis
+                ? Basis.Orthonormalized().Slerp(desired, Mathf.Min(1f, dt * 8f)).Orthonormalized()
+                : desired;
             _hasBasis = true;
             if (presentation != null) Scale = presentation.Scale;
             Position = new Vector3(0f, Mathf.Sin(_elapsed * 2.4f) * 0.08f, 0f);

@@ -18,6 +18,66 @@ public partial class Boss
     private int _midBaseContact;
     private int _midBaseDefense;
     private readonly List<PlanteraSpore> _midSpores = [];
+    private Boss? _mechQueen;
+    private bool _isMechQueen;
+
+    // ===== Mechdusa shared formation (vanilla NPC.IsMechQueenUp) =====
+    /// <summary>Vanilla GetMechQueenCenter(): Prime center 14 px up; Queen center for linked bosses.</summary>
+    internal Vector3 MechdusaQueenCenter =>
+        (_isMechQueen ? GlobalPosition : ActiveMechQueen?.GlobalPosition ?? GlobalPosition) +
+        Vector3.Up * (14f * MidPixelMeters);
+    /// <summary>Vanilla rotation angle nPC.velocity.X * 0.025 for the whole formation.</summary>
+    internal float MechdusaAngle =>
+        (_isMechQueen ? _primeVelPx.X : ActiveMechQueen?._primeVelPx.X ?? 0f) * 0.025f;
+    public float MechdusaDestroyerRotation => MechdusaAngle * 0.75f + Mathf.Pi;
+    public bool IsMechdusaQueen => _isMechQueen;
+    public Boss? MechdusaQueen => _mechQueen;
+    public bool MechdusaFormationActive => _isMechQueen
+        ? !IsDead && !IsQueuedForDeletion()
+        : ActiveMechQueen != null;
+    public Vector3 MechdusaQueenCenterForTest => MechdusaQueenCenter;
+    public float MechdusaFormationAngleForTest => MechdusaAngle;
+    public float MechdusaDestroyerRotationForTest => MechdusaDestroyerRotation;
+
+    private Boss? ActiveMechQueen =>
+        _mechQueen != null && GodotObject.IsInstanceValid(_mechQueen) &&
+        !_mechQueen.IsDead && !_mechQueen.IsQueuedForDeletion()
+            ? _mechQueen
+            : null;
+
+    public void MarkMechdusaQueen()
+    {
+        if (TypeId != "SkeletronPrime") return;
+        _isMechQueen = true;
+        _mechQueen = null;
+    }
+
+    public void JoinMechdusaFormation(Boss queen)
+    {
+        if (queen != null && queen.IsMechdusaQueen)
+            _mechQueen = queen;
+    }
+
+    internal Vector3 MechdusaFormationTarget(Vector2 offset2D) =>
+        MechdusaQueenCenter + MechdusaOffsetPx(offset2D, MechdusaAngle);
+
+    internal static Vector3 MechdusaOffsetPx(Vector2 offset2D, float angle2D)
+    {
+        Vector2 rotated = offset2D.Rotated(angle2D);
+        return new Vector3(rotated.X, -rotated.Y, 0f) * MidPixelMeters;
+    }
+
+    internal bool MechdusaDestroyerBodyAlive()
+    {
+        if (GetTree() == null) return false;
+        foreach (Node node in GetTree().GetNodesInGroup("boss"))
+        {
+            if (node is Boss boss && boss.TypeId == "TheDestroyer" && !boss.IsDead &&
+                !boss.IsQueuedForDeletion())
+                return true;
+        }
+        return false;
+    }
 
     private static bool IsMidHardmodeVanillaBossType(string? typeId) =>
         typeId is "Retinazer" or "Spazmatism" or "TheDestroyer" or "SkeletronPrime" or
@@ -297,42 +357,86 @@ public partial class Boss
         int hp = Health.CurrentHealth;
         int maxHp = Health.MaxHealth;
         float hpFrac = maxHp > 0 ? hp / (float)maxHp : 0f;
+        bool formation = MechdusaFormationActive;
 
         if (_retAi0 == 0)
         {
             if (_retAi1 == 0)
             {
-                float speed = MidExpertMode ? 8.25f : 7f;
-                float accel = MidExpertMode ? 0.115f : 0.1f;
-                Vector3 side = MidRadialSideDir();
-                Vector3 target = pc + side * (300f * MidPixelMeters) + Vector3.Up * (300f * MidPixelMeters);
-                Vector3 delta = target - GlobalPosition;
-                float dist = delta.Length();
-                Vector3 desired = dist > 0.0001f ? delta / dist * speed : Vector3.Zero;
-                _retVelPx = MidSteerVector(_retVelPx, desired, accel, td);
+                float dist;
+                if (formation)
+                {
+                    // Vanilla IsMechQueenUp: orbit (-150,-250)*0.75 around mechQueenCenter
+                    // at 14 px/tick with 60-tick smoothing; cycle 1200, laser 90/120.
+                    Vector3 target = MechdusaFormationTarget(new Vector2(-150f, -250f) * 0.75f);
+                    Vector3 deltaPx = (target - GlobalPosition) / MidPixelMeters;
+                    float distPx = deltaPx.Length();
+                    Vector3 desiredPx = distPx > 0.0001f
+                        ? deltaPx / distPx * Mathf.Min(14f, distPx)
+                        : Vector3.Zero;
+                    _retVelPx = (_retVelPx * 59f + desiredPx) / 60f;
 
-                _retAi2 += td;
-                if (_retAi2 >= 600f)
-                {
-                    _retAi1 = 1;
-                    _retAi2 = 0f;
-                    _retAi3 = 0f;
-                }
-                else if (GlobalPosition.Y > pc.Y && dist < 400f * MidPixelMeters)
-                {
-                    _retAi3 += td;
-                    if (MidExpertMode)
+                    _retAi2 += td;
+                    if (_retAi2 >= 1200f)
                     {
-                        if (hpFrac < 0.9f) _retAi3 += 0.3f * td;
-                        if (hpFrac < 0.8f) _retAi3 += 0.3f * td;
-                        if (hpFrac < 0.7f) _retAi3 += 0.3f * td;
-                        if (hpFrac < 0.6f) _retAi3 += 0.3f * td;
-                    }
-                    if (_retAi3 >= 60f)
-                    {
+                        _retAi1 = 1;
+                        _retAi2 = 0f;
                         _retAi3 = 0f;
-                        FireRetinazerLaser(pc, 9f, MidExpertMode ? 10.5f : 9f,
-                            20f, 19f, 0.08f, "Projectile_83", 5.0f);
+                    }
+                    else if (GlobalPosition.Y > pc.Y && distPx < 400f)
+                    {
+                        _retAi3 += td;
+                        if (MidExpertMode)
+                        {
+                            if (hpFrac < 0.9f) _retAi3 += 0.3f * td;
+                            if (hpFrac < 0.8f) _retAi3 += 0.3f * td;
+                            if (hpFrac < 0.7f) _retAi3 += 0.3f * td;
+                            if (hpFrac < 0.6f) _retAi3 += 0.3f * td;
+                        }
+                        if (WorldPlan.GetGoodWorld) _retAi3 += 0.5f * td;
+                        if (_retAi3 >= (MechdusaDestroyerBodyAlive() ? 120f : 90f))
+                        {
+                            _retAi3 = 0f;
+                            FireRetinazerLaser(pc, 9f, MidExpertMode ? 10.5f : 9f,
+                                20f, 19f, 0.08f, "Projectile_83", 5.0f);
+                        }
+                    }
+                }
+                else
+                {
+                    float speed = MidExpertMode ? 8.25f : 7f;
+                    float accel = MidExpertMode ? 0.115f : 0.1f;
+                    Vector3 side = MidRadialSideDir();
+                    Vector3 target = pc + side * (300f * MidPixelMeters) + Vector3.Up * (300f * MidPixelMeters);
+                    Vector3 delta = target - GlobalPosition;
+                    dist = delta.Length();
+                    Vector3 desired = dist > 0.0001f ? delta / dist * speed : Vector3.Zero;
+                    _retVelPx = MidSteerVector(_retVelPx, desired, accel, td);
+
+                    _retAi2 += td;
+                    if (_retAi2 >= 600f)
+                    {
+                        _retAi1 = 1;
+                        _retAi2 = 0f;
+                        _retAi3 = 0f;
+                    }
+                    else if (GlobalPosition.Y > pc.Y && dist < 400f * MidPixelMeters)
+                    {
+                        _retAi3 += td;
+                        if (MidExpertMode)
+                        {
+                            if (hpFrac < 0.9f) _retAi3 += 0.3f * td;
+                            if (hpFrac < 0.8f) _retAi3 += 0.3f * td;
+                            if (hpFrac < 0.7f) _retAi3 += 0.3f * td;
+                            if (hpFrac < 0.6f) _retAi3 += 0.3f * td;
+                        }
+                        if (WorldPlan.GetGoodWorld) _retAi3 += 0.5f * td;
+                        if (_retAi3 >= 60f)
+                        {
+                            _retAi3 = 0f;
+                            FireRetinazerLaser(pc, 9f, MidExpertMode ? 10.5f : 9f,
+                                20f, 19f, 0.08f, "Projectile_83", 5.0f);
+                        }
                     }
                 }
             }
@@ -417,19 +521,40 @@ public partial class Boss
         if (Health != null) Health.Defense = _midBaseDefense + 10;
         if (_retAi1 == 0)
         {
-            float speed = MidExpertMode ? 9.5f : 8f;
-            float accel = MidExpertMode ? 0.175f : 0.15f;
-            Vector3 target = pc + Vector3.Up * (300f * MidPixelMeters);
-            Vector3 delta = target - GlobalPosition;
-            float dist = delta.Length();
-            Vector3 desired = dist > 0.0001f ? delta / dist * speed : Vector3.Zero;
-            _retVelPx = MidSteerVector(_retVelPx, desired, accel, td);
-            _retAi2 += td;
-            if (_retAi2 >= 300f)
+            if (formation)
             {
-                _retAi1 = 1;
-                _retAi2 = 0f;
-                _retAi3 = 0f;
+                // Vanilla phase-2 formation: 14 px/tick, (v*4 + delta)/5, 1200-tick cycle.
+                Vector3 target = MechdusaFormationTarget(new Vector2(-150f, -250f) * 0.75f);
+                Vector3 deltaPx = (target - GlobalPosition) / MidPixelMeters;
+                float distPx = deltaPx.Length();
+                Vector3 desiredPx = distPx > 0.0001f
+                    ? deltaPx / distPx * Mathf.Min(14f, distPx)
+                    : Vector3.Zero;
+                _retVelPx = (_retVelPx * 4f + desiredPx) / 5f;
+                _retAi2 += td;
+                if (_retAi2 >= 1200f)
+                {
+                    _retAi1 = 1;
+                    _retAi2 = 0f;
+                    _retAi3 = 0f;
+                }
+            }
+            else
+            {
+                float speed = MidExpertMode ? 9.5f : 8f;
+                float accel = MidExpertMode ? 0.175f : 0.15f;
+                Vector3 target = pc + Vector3.Up * (300f * MidPixelMeters);
+                Vector3 delta = target - GlobalPosition;
+                float dist = delta.Length();
+                Vector3 desired = dist > 0.0001f ? delta / dist * speed : Vector3.Zero;
+                _retVelPx = MidSteerVector(_retVelPx, desired, accel, td);
+                _retAi2 += td;
+                if (_retAi2 >= 300f)
+                {
+                    _retAi1 = 1;
+                    _retAi2 = 0f;
+                    _retAi3 = 0f;
+                }
             }
 
             _retLocalLaser += td;
@@ -551,36 +676,78 @@ public partial class Boss
         int hp = Health.CurrentHealth;
         int maxHp = Health.MaxHealth;
         float hpFrac = maxHp > 0 ? hp / (float)maxHp : 0f;
+        bool formation = MechdusaFormationActive;
 
         if (_spazAi0 == 0)
         {
             if (_spazAi1 == 0)
             {
-                float speed = 12f;
-                float accel = 0.4f;
-                Vector3 side = MidRadialSideDir();
-                Vector3 target = pc + side * (400f * MidPixelMeters);
-                Vector3 delta = target - GlobalPosition;
-                float dist = delta.Length();
-                Vector3 desired = dist > 0.0001f ? delta / dist * speed : Vector3.Zero;
-                _spazVelPx = MidSteerVector(_spazVelPx, desired, accel, td);
-
-                _spazAi2 += td;
-                if (_spazAi2 >= 600f)
+                if (formation)
                 {
-                    _spazAi1 = 1;
-                    _spazAi2 = 0f;
-                    _spazAi3 = 0f;
+                    // Vanilla IsMechQueenUp: orbit (150,-250)*0.75 at 14 px/tick,
+                    // (v*4 + delta)/5 smoothing, 1200-tick state, side-fire flames.
+                    Vector3 target = MechdusaFormationTarget(new Vector2(150f, -250f) * 0.75f);
+                    Vector3 deltaPx = (target - GlobalPosition) / MidPixelMeters;
+                    float distPx = deltaPx.Length();
+                    Vector3 desiredPx = distPx > 0.0001f
+                        ? deltaPx / distPx * Mathf.Min(14f, distPx)
+                        : Vector3.Zero;
+                    _spazVelPx = (_spazVelPx * 4f + desiredPx) / 5f;
+
+                    _spazAi2 += td;
+                    if (_spazAi2 >= 1200f)
+                    {
+                        _spazAi1 = 1;
+                        _spazAi2 = 0f;
+                        _spazAi3 = 0f;
+                    }
+                    else
+                    {
+                        _spazAi3 += td;
+                        if (MidExpertMode && hpFrac < 0.8f) _spazAi3 += 0.6f * td;
+                        if (WorldPlan.GetGoodWorld) _spazAi3 += 0.4f * td;
+                        if (_spazAi3 >= 60f)
+                        {
+                            _spazAi3 = 0f;
+                            FireSpazmatismFlame(pc, MidExpertMode ? 14f : 12f,
+                                25f, 22f, 0.05f * 40f, 0.95f, "Projectile_96", 25f, true);
+                        }
+                    }
                 }
                 else
                 {
-                    _spazAi3 += td;
-                    if (MidExpertMode && hpFrac < 0.8f) _spazAi3 += 0.6f * td;
-                    if (_spazAi3 >= 60f)
+                    float speed = 12f;
+                    float accel = 0.4f;
+                    if (WorldPlan.GetGoodWorld)
                     {
+                        speed *= 1.15f;
+                        accel *= 1.15f;
+                    }
+                    Vector3 side = MidRadialSideDir();
+                    Vector3 target = pc + side * (400f * MidPixelMeters);
+                    Vector3 delta = target - GlobalPosition;
+                    float dist = delta.Length();
+                    Vector3 desired = dist > 0.0001f ? delta / dist * speed : Vector3.Zero;
+                    _spazVelPx = MidSteerVector(_spazVelPx, desired, accel, td);
+
+                    _spazAi2 += td;
+                    if (_spazAi2 >= 600f)
+                    {
+                        _spazAi1 = 1;
+                        _spazAi2 = 0f;
                         _spazAi3 = 0f;
-                        FireSpazmatismFlame(pc, MidExpertMode ? 14f : 12f,
-                            25f, 22f, 0.05f * 40f, 0.95f, "Projectile_96", 25f);
+                    }
+                    else
+                    {
+                        _spazAi3 += td;
+                        if (MidExpertMode && hpFrac < 0.8f) _spazAi3 += 0.6f * td;
+                        if (WorldPlan.GetGoodWorld) _spazAi3 += 0.4f * td;
+                        if (_spazAi3 >= 60f)
+                        {
+                            _spazAi3 = 0f;
+                            FireSpazmatismFlame(pc, MidExpertMode ? 14f : 12f,
+                                25f, 22f, 0.05f * 40f, 0.95f, "Projectile_96", 25f);
+                        }
                     }
                 }
             }
@@ -669,30 +836,51 @@ public partial class Boss
         if (Health != null) Health.Defense = _midBaseDefense + 18;
         if (_spazAi1 == 0)
         {
-            Vector3 side = MidRadialSideDir();
-            Vector3 target = pc + side * (180f * MidPixelMeters);
-            Vector3 delta = target - GlobalPosition;
-            float dist = delta.Length();
-            float speed = 4f;
-            float accel = 0.1f;
-            if (MidExpertMode)
+            if (formation)
             {
-                float distPx = dist / MidPixelMeters;
-                if (distPx > 300f) speed += 0.5f;
-                if (distPx > 400f) speed += 0.5f;
-                if (distPx > 500f) speed += 0.55f;
-                if (distPx > 600f) speed += 0.55f;
-                if (distPx > 700f) speed += 0.6f;
-                if (distPx > 800f) speed += 0.6f;
+                // Vanilla phase-2 formation: 14 px/tick, 60-tick smoothing, 1200 timer.
+                Vector3 target = MechdusaFormationTarget(new Vector2(150f, -250f) * 0.75f);
+                Vector3 deltaPx = (target - GlobalPosition) / MidPixelMeters;
+                float distPx = deltaPx.Length();
+                Vector3 desiredPx = distPx > 0.0001f
+                    ? deltaPx / distPx * Mathf.Min(14f, distPx)
+                    : Vector3.Zero;
+                _spazVelPx = (_spazVelPx * 59f + desiredPx) / 60f;
+                _spazAi2 += td;
+                if (_spazAi2 >= 1200f)
+                {
+                    _spazAi1 = 1;
+                    _spazAi2 = 0f;
+                    _spazAi3 = 0f;
+                }
             }
-            Vector3 desired = dist > 0.0001f ? delta / dist * speed : Vector3.Zero;
-            _spazVelPx = MidSteerVector(_spazVelPx, desired, accel, td);
-            _spazAi2 += td;
-            if (_spazAi2 >= 400f)
+            else
             {
-                _spazAi1 = 1;
-                _spazAi2 = 0f;
-                _spazAi3 = 0f;
+                Vector3 side = MidRadialSideDir();
+                Vector3 target = pc + side * (180f * MidPixelMeters);
+                Vector3 delta = target - GlobalPosition;
+                float dist = delta.Length();
+                float speed = 4f;
+                float accel = 0.1f;
+                if (MidExpertMode)
+                {
+                    float distPx = dist / MidPixelMeters;
+                    if (distPx > 300f) speed += 0.5f;
+                    if (distPx > 400f) speed += 0.5f;
+                    if (distPx > 500f) speed += 0.55f;
+                    if (distPx > 600f) speed += 0.55f;
+                    if (distPx > 700f) speed += 0.6f;
+                    if (distPx > 800f) speed += 0.6f;
+                }
+                Vector3 desired = dist > 0.0001f ? delta / dist * speed : Vector3.Zero;
+                _spazVelPx = MidSteerVector(_spazVelPx, desired, accel, td);
+                _spazAi2 += td;
+                if (_spazAi2 >= 400f)
+                {
+                    _spazAi1 = 1;
+                    _spazAi2 = 0f;
+                    _spazAi3 = 0f;
+                }
             }
 
             if (MidHasLineOfSightFrom(GlobalPosition, pc))
@@ -707,7 +895,7 @@ public partial class Boss
                 if (_spazLocalFire > 8f)
                 {
                     _spazLocalFire = 0f;
-                    FireSpazmatismFlame(pc, 6f, 30f, 27f, 0.4f, 0.5f, "Projectile_101", 30f);
+                    FireSpazmatismFlame(pc, 6f, 30f, 27f, 0.4f, 0.5f, "Projectile_101", 30f, formation);
                 }
             }
         }
@@ -749,23 +937,53 @@ public partial class Boss
         MainSprite?.ShowFrame((int)(_specialTimer * 8f) % 6);
     }
 
+    public int SpazmatismFormationSideFlamesFired { get; private set; }
+
     private void FireSpazmatismFlame(Vector3 playerCenter, float speedPx, float classicDamage,
-        float expertBaseDamage, float spreadTicks, float inheritBossVel, string sprite, float hitRadiusPx)
+        float expertBaseDamage, float spreadTicks, float inheritBossVel, string sprite, float hitRadiusPx,
+        bool formationSidefire = false)
     {
         Vector3 dir = playerCenter - GlobalPosition;
         dir = dir.LengthSquared() > 27f ? dir.Normalized() : Vector3.Forward;
-        Vector3 velPx = dir * speedPx + _spazVelPx * inheritBossVel;
-        if (spreadTicks > 0f)
+        Vector3 velPx;
+        Vector3 origin;
+        if (formationSidefire)
         {
-            velPx += new Vector3((float)GD.RandRange(-spreadTicks, spreadTicks),
-                (float)GD.RandRange(-spreadTicks, spreadTicks),
-                (float)GD.RandRange(-spreadTicks, spreadTicks));
+            // Vanilla IsMechQueenUp: fire perpendicular to facing ((rotation + PI/2)
+            // * 6 + velocity * 0.5) instead of aiming at the player.
+            Vector2 aim2 = new(dir.X, -dir.Y);
+            if (aim2.LengthSquared() < 0.0001f) aim2 = new Vector2(1f, 0f);
+            Vector2 side2 = aim2.Normalized().Rotated(Mathf.Pi / 2f);
+            Vector3 sideDir = new(side2.X, -side2.Y, 0f);
+            if (sideDir.LengthSquared() < 0.0001f) sideDir = Vector3.Right;
+            velPx = sideDir * speedPx + _spazVelPx * inheritBossVel;
+            if (spreadTicks > 0f)
+            {
+                velPx += new Vector3((float)GD.RandRange(-spreadTicks, spreadTicks),
+                    (float)GD.RandRange(-spreadTicks, spreadTicks),
+                    (float)GD.RandRange(-spreadTicks, spreadTicks));
+            }
+            origin = GlobalPosition - velPx * (3f * MidPixelMeters);
         }
-        Vector3 origin = GlobalPosition - dir * 0.25f;
+        else
+        {
+            velPx = dir * speedPx + _spazVelPx * inheritBossVel;
+            if (spreadTicks > 0f)
+            {
+                velPx += new Vector3((float)GD.RandRange(-spreadTicks, spreadTicks),
+                    (float)GD.RandRange(-spreadTicks, spreadTicks),
+                    (float)GD.RandRange(-spreadTicks, spreadTicks));
+            }
+            origin = GlobalPosition - dir * 0.25f;
+        }
         int damage = MidScaledDamage(classicDamage, expertBaseDamage);
         var hazard = SpawnMidHazard(origin, velPx * MidMetersPerPxTick, new Color(0.35f, 0.95f, 0.3f),
             damage, Mathf.Clamp(hitRadiusPx * MidPixelMeters, 0.25f, 0.5f), 3.2f, sprite, 1, 0.03125f, 8f);
-        if (hazard != null) SpazmatismProjectilesFired++;
+        if (hazard != null)
+        {
+            SpazmatismProjectilesFired++;
+            if (formationSidefire) SpazmatismFormationSideFlamesFired++;
+        }
     }
 
     // ===== Skeletron Prime (NPC 127, aiStyle 32) =====
@@ -800,6 +1018,7 @@ public partial class Boss
         float td = MidTickDelta(dt);
         Vector3 pc = MidPlayerCenter;
         bool night = MainScene?.DayCycleNode?.IsNight ?? true;
+        bool formation = MechdusaFormationActive;
         ContactDamage = _midBaseContact;
         Health.Defense = _midBaseDefense;
 
@@ -833,32 +1052,69 @@ public partial class Boss
             float xAccel = expert ? 0.07f : 0.1f;
             float xMax = expert ? 9.5f : 8f;
 
-            // Vanilla top-left thresholds (200 / 500 px above player) translate to a
-            // center band of 170..470 px above the player center.
-            if (GlobalPosition.Y < pc.Y + 170f * MidPixelMeters)
+            if (formation)
             {
-                if (_primeVelPx.Y < 0f) _primeVelPx.Y *= Mathf.Pow(0.98f, td);
-                _primeVelPx.Y += yAccel * td;
-                if (_primeVelPx.Y < -yMax) _primeVelPx.Y = -yMax;
-            }
-            else if (GlobalPosition.Y > pc.Y + 470f * MidPixelMeters)
-            {
-                if (_primeVelPx.Y > 0f) _primeVelPx.Y *= Mathf.Pow(0.98f, td);
-                _primeVelPx.Y -= yAccel * td;
-                if (_primeVelPx.Y > yMax) _primeVelPx.Y = yMax;
-            }
+                // Vanilla IsMechQueenUp: vertical center band 270..320 px above the
+                // player (top-left 300/350) and horizontal band 350..550 px to the
+                // side Prime started on (num515 = -450 * num516).
+                if (GlobalPosition.Y < pc.Y + 270f * MidPixelMeters)
+                {
+                    if (_primeVelPx.Y < 0f) _primeVelPx.Y *= Mathf.Pow(0.98f, td);
+                    _primeVelPx.Y += yAccel * td;
+                    if (_primeVelPx.Y < -yMax) _primeVelPx.Y = -yMax;
+                }
+                else if (GlobalPosition.Y > pc.Y + 320f * MidPixelMeters)
+                {
+                    if (_primeVelPx.Y > 0f) _primeVelPx.Y *= Mathf.Pow(0.98f, td);
+                    _primeVelPx.Y -= yAccel * td;
+                    if (_primeVelPx.Y > yMax) _primeVelPx.Y = yMax;
+                }
 
-            Vector3 flatAway = new(GlobalPosition.X - pc.X, 0f, GlobalPosition.Z - pc.Z);
-            float flatDist = flatAway.Length();
-            if (flatDist > 100f * MidPixelMeters)
+                _primeVelPx.Z = 0f;
+                float num516 = pc.X >= GlobalPosition.X ? 1f : -1f; // vanilla !(player.Center.X < Center.X)
+                float num515 = -450f * num516;
+                if (GlobalPosition.X > pc.X + (100f + num515) * MidPixelMeters)
+                {
+                    if (_primeVelPx.X > 0f) _primeVelPx.X *= Mathf.Pow(0.98f, td);
+                    _primeVelPx.X -= xAccel * td;
+                    if (_primeVelPx.X < -xMax) _primeVelPx.X = -xMax;
+                }
+                if (GlobalPosition.X < pc.X + (-100f + num515) * MidPixelMeters)
+                {
+                    if (_primeVelPx.X < 0f) _primeVelPx.X *= Mathf.Pow(0.98f, td);
+                    _primeVelPx.X += xAccel * td;
+                    if (_primeVelPx.X > xMax) _primeVelPx.X = xMax;
+                }
+            }
+            else
             {
-                Vector3 away = flatAway / flatDist;
-                Vector3 horiz = new(_primeVelPx.X, 0f, _primeVelPx.Z);
-                if (horiz.Dot(away) > 0f) horiz *= Mathf.Pow(0.98f, td);
-                horiz -= away * (xAccel * td);
-                float outward = horiz.Dot(away);
-                if (outward > xMax) horiz -= away * (outward - xMax);
-                _primeVelPx = new Vector3(horiz.X, _primeVelPx.Y, horiz.Z);
+                // Vanilla top-left thresholds (200 / 500 px above player) translate to a
+                // center band of 170..470 px above the player center.
+                if (GlobalPosition.Y < pc.Y + 170f * MidPixelMeters)
+                {
+                    if (_primeVelPx.Y < 0f) _primeVelPx.Y *= Mathf.Pow(0.98f, td);
+                    _primeVelPx.Y += yAccel * td;
+                    if (_primeVelPx.Y < -yMax) _primeVelPx.Y = -yMax;
+                }
+                else if (GlobalPosition.Y > pc.Y + 470f * MidPixelMeters)
+                {
+                    if (_primeVelPx.Y > 0f) _primeVelPx.Y *= Mathf.Pow(0.98f, td);
+                    _primeVelPx.Y -= yAccel * td;
+                    if (_primeVelPx.Y > yMax) _primeVelPx.Y = yMax;
+                }
+
+                Vector3 flatAway = new(GlobalPosition.X - pc.X, 0f, GlobalPosition.Z - pc.Z);
+                float flatDist = flatAway.Length();
+                if (flatDist > 100f * MidPixelMeters)
+                {
+                    Vector3 away = flatAway / flatDist;
+                    Vector3 horiz = new(_primeVelPx.X, 0f, _primeVelPx.Z);
+                    if (horiz.Dot(away) > 0f) horiz *= Mathf.Pow(0.98f, td);
+                    horiz -= away * (xAccel * td);
+                    float outward = horiz.Dot(away);
+                    if (outward > xMax) horiz -= away * (outward - xMax);
+                    _primeVelPx = new Vector3(horiz.X, _primeVelPx.Y, horiz.Z);
+                }
             }
         }
         else if (_primeAi1 == 1)
@@ -895,6 +1151,8 @@ public partial class Boss
                 if (distPx > 550f) speed *= 1.05f;
                 if (distPx > 600f) speed *= 1.05f;
             }
+            // Vanilla IsMechQueenUp x0.6 while a Destroyer body segment lives, else x0.75.
+            if (formation) speed *= MechdusaDestroyerBodyAlive() ? 0.6f : 0.75f;
             _primeVelPx = toPlayer.LengthSquared() > 0.0001f ? toPlayer.Normalized() * speed : Vector3.Zero;
         }
         else if (_primeAi1 == 2)
@@ -933,6 +1191,19 @@ public partial class Boss
         }
         float td = MidTickDelta(dt);
         Vector3 pc = MidPlayerCenter;
+        if (MechdusaFormationActive)
+        {
+            // Vanilla IsMechQueenUp: Destroyer head is pinned at queenCenter + (0,100)
+            // rotated by nPC.velocity.X * 0.025, velocity zero; trail and segment
+            // lasers continue from the anchored head.
+            GlobalPosition = MechdusaQueenCenter +
+                MechdusaOffsetPx(new Vector2(0f, 100f), MechdusaAngle);
+            _destroyerVelPx = Vector3.Zero;
+            DestroyerInTerrain = false;
+            Velocity = Vector3.Zero;
+            TickDestroyerSegmentLasers(td, pc);
+            return;
+        }
         bool inTerrain = MidPointInTerrain(GlobalPosition, 0.55f);
         DestroyerInTerrain = inTerrain;
         if (Player.IsDead)

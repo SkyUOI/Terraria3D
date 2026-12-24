@@ -23,14 +23,17 @@ public partial class MainGameUi
         // Vanilla IngameOptions.Draw: Utils.DrawInvBG uses Inventory_Back13 with
         // ten-pixel corners; outer panel Color(33,15,91,255)*0.685 and the two
         // category/options columns use the default Color(63,65,151,255)*0.785.
-        _options = VanillaInvPanel(_settingsModal, "Options", new Rect2(0, 0, 708, 520),
+        // Vanilla IngameOptions.Draw: vector2 670x480 and num3 20 => outer
+        // DrawInvBG panel 710x520; left column width 315 at x=30 and right
+        // column width 305 at x=375, both at y=70 with 420 height.
+        _options = VanillaInvPanel(_settingsModal, "Options", new Rect2(0, 0, 710, 520),
             new Color(33f / 255f, 15f / 255f, 91f / 255f, 1f) * 0.685f);
         var title = Caption(_options, "SettingsTitle", Tr("Main.GameUI.SettingsMenu"), 0, 14, 19);
         title.HorizontalAlignment = HorizontalAlignment.Center;
-        title.Size = new Vector2(708, 30);
+        title.Size = new Vector2(710, 30);
         var defaultInvBack = new Color(63f / 255f, 65f / 255f, 151f / 255f, 1f) * 0.785f;
-        var categories = VanillaInvPanel(_options, "Categories", new Rect2(30, 70, 312, 420), defaultInvBack);
-        _settingsPage = VanillaInvPanel(_options, "OptionsPage", new Rect2(374, 70, 304, 420), defaultInvBack);
+        var categories = VanillaInvPanel(_options, "Categories", new Rect2(30, 70, 315, 420), defaultInvBack);
+        _settingsPage = VanillaInvPanel(_options, "OptionsPage", new Rect2(375, 70, 305, 420), defaultInvBack);
 
         int[] labels = [114, 210, 63, 218, 219, 131];
         for (int i = 0; i < labels.Length; i++)
@@ -70,7 +73,7 @@ public partial class MainGameUi
     private static Button OptionCategory(Node parent, string name, string text, int row, Action action)
     {
         var option = TextAction(parent, name, text, action, 33, new Color("ababab"));
-        option.Position = new Vector2(156 - option.Size.X * 0.5f, 10 + row * 47.5f);
+        option.Position = new Vector2(157.5f - option.Size.X * 0.5f, 10 + row * 47.5f);
         return option;
     }
 
@@ -220,7 +223,7 @@ public partial class MainGameUi
                     ShowTitleTab = false,
                     ShowBackButton = false,
                     Position = new Vector2(0, 38),
-                    Size = new Vector2(304, 382),
+                    Size = new Vector2(305, 382),
                 };
                 _settingsPage.AddChild(view);
                 break;
@@ -239,7 +242,7 @@ public partial class MainGameUi
     private void Heading(string title)
     {
         var label = Caption(_settingsPage, "Heading", title, 0, _row, 17);
-        label.Size = new Vector2(304, 25);
+        label.Size = new Vector2(305, 25);
         label.HorizontalAlignment = HorizontalAlignment.Center;
         _row += 28;
     }

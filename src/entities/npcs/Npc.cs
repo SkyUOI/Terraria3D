@@ -65,7 +65,7 @@ public partial class Npc : Entity
         "Pirate" => Tr("Town.PirateNames.David"),
         "Stylist" => Tr("Town.StylistNames.Bri"),
         "Truffle" => Tr("Town.TruffleNames.Reishi"),
-        "Painter" => Tr("Town.PainterNames.Marco"),
+        "Painter" => Tr("Town.PainterNames.Jim"),
         "Princess" => Tr("Town.PrincessNames.Ai"),
         "SantaClaus" => TranslateName("NPCs.NPCName.SantaClaus", "Santa Claus"),
         "SkeletonMerchant" => Tr("Town.SkeletonMerchantNames.Skellington"),

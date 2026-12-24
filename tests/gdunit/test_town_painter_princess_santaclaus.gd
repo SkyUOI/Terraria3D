@@ -10,7 +10,7 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 const TOWN_NPCS := {
 	"Painter": {
 		"sprite": "NPC_227", "frames": 25, "portrait": "Portrait_Painter.png",
-		"name_key": "Town.PainterNames.Marco", "head": "NPC_Head_17.png",
+		"name_key": "Town.PainterNames.Jim", "head": "NPC_Head_17.png",
 	},
 	"Princess": {
 		"sprite": "NPC_663", "frames": 23, "portrait": "Portrait_Princess.png",

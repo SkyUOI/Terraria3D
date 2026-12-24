@@ -375,7 +375,7 @@ public static class NpcHappiness
         "Pirate" => TranslationServer.Translate("Town.PirateNames.David").ToString(),
         "Stylist" => TranslationServer.Translate("Town.StylistNames.Bri").ToString(),
         "Truffle" => TranslationServer.Translate("Town.TruffleNames.Reishi").ToString(),
-        "Painter" => TranslationServer.Translate("Town.PainterNames.Marco").ToString(),
+        "Painter" => TranslationServer.Translate("Town.PainterNames.Jim").ToString(),
         "Princess" => TranslationServer.Translate("Town.PrincessNames.Ai").ToString(),
         "SantaClaus" => TranslationServer.Translate("NPCs.NPCName.SantaClaus").ToString(),
         "SkeletonMerchant" => TranslationServer.Translate("Town.SkeletonMerchantNames.Skellington").ToString(),

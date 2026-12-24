@@ -640,6 +640,27 @@ public partial class Main : Node3D
             AddStructureTorch(new Vector3I(dcx + 11, dTop - 57, dcz - 4));
         }
 
+        // Vanilla DungeonGlobalBiomeChests: five Dungeon biome chests hold the biome
+        // weapons. Placed on the three catacomb vault floors as openable storage chests
+        // (key-lock requirement not modeled yet).
+        (int X, int Y, int Z)[] biomeChestSites =
+        [
+            (dcx - 5, dTop - 17, dcz + 3),
+            (dcx - 2, dTop - 17, dcz - 4),
+            (dcx - 12, dTop - 37, dcz + 9),
+            (dcx + 4, dTop - 59, dcz - 9),
+            (dcx + 11, dTop - 59, dcz - 9),
+        ];
+        var biomeChests = DungeonBiomeChestRules.WorldChests(BiomeDetector.WorldEvil);
+        for (int i = 0; i < biomeChests.Count && i < biomeChestSites.Length; i++)
+        {
+            var spec = biomeChests[i];
+            if (existingChests.Contains(spec.ChestKey)) continue;
+            var site = biomeChestSites[i];
+            AddStructureChest(spec.ChestKey, new Vector3I(site.X, site.Y, site.Z), (spec.WeaponItemId, 1));
+            existingChests.Add(spec.ChestKey);
+        }
+
         // Subterranean Jungle Temple (buried deep inside Underground Jungle, top = TempleTopY).
         int tTop = WorldFeatures.TempleTopY;
         int tcx = WorldFeatures.TempleCenterX, tcz = WorldFeatures.TempleCenterZ;

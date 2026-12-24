@@ -1608,6 +1608,8 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         var floor = PlacedHouseItem.TargetFloorModel(_main, from, end, best);
         if (floor != null) best = from.DistanceSquaredTo(floor.ModelBounds.GetCenter());
+        var statue = PlacedHouseItem.TargetStatue(_main, from, end, best);
+        if (statue != null) best = from.DistanceSquaredTo(statue.GlobalPosition);
         if (TargetDoor(from, end) is { } door)
         {
             float d = from.DistanceSquaredTo(door.DoorBounds.GetCenter());
@@ -1627,6 +1629,11 @@ public partial class Player : CharacterBody3D, IDamageable
         if (box != null && from.DistanceSquaredTo(box.CrateBounds.GetCenter()) < best)
         {
             if (!box.TakeCrate(_main)) return false;
+        }
+        else if (statue != null && (floor == null ||
+            from.DistanceSquaredTo(statue.GlobalPosition) <= from.DistanceSquaredTo(floor.ModelBounds.GetCenter())))
+        {
+            if (!statue.TakeStatue(_main)) return false;
         }
         else if (floor != null)
         {
@@ -1733,6 +1740,8 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         if (PlacedHouseItem.FloorAt(_main, voxelPos) is { } floor)
             return MiningSystem.GetPickaxePower(toolId) > 0 && floor.TakeFloorModel(_main);
+        if (MiningSystem.GetPickaxePower(toolId) > 0 && PlacedHouseItem.StatueAt(_main, voxelPos) is { } statue)
+            return statue.TakeStatue(_main);
         if (PlacedChest.At(_main, voxelPos) is { } chest)
             return MiningSystem.GetPickaxePower(toolId) > 0 && chest.TryRemove(_main);
         if (PlacedChest.At(_main, voxelPos + Vector3I.Up) != null) return false;
@@ -2017,6 +2026,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (!isAxe && _main.OceanCoralAt(voxelPos) is { } coral) return coral.Harvest(_main);
         if (PlacedHouseItem.DoorAt(_main, voxelPos) is { } door) return !isAxe && door.TakeDoor(_main);
         if (PlacedHouseItem.FloorAt(_main, voxelPos) is { } floor) return !isAxe && floor.TakeFloorModel(_main);
+        if (PlacedHouseItem.StatueAt(_main, voxelPos) is { } statue) return !isAxe && statue.TakeStatue(_main);
         if (PlacedChest.At(_main, voxelPos) is { } chest) return !isAxe && chest.TryRemove(_main);
         if (PlacedChest.At(_main, voxelPos + Vector3I.Up) != null) return false;
         if (!isAxe && PlacedHouseItem.CrateAt(_main, voxelPos) is { } crate) return crate.TakeCrate(_main);

@@ -207,4 +207,49 @@ public partial class PlacedHouseItem
         }
         return nearest;
     }
+
+    private static bool IsStatueModel(PlacedHouseItem item) =>
+        item.ModelCells == Vector2I.Zero &&
+        item.FurnitureId.EndsWith("Statue", System.StringComparison.Ordinal);
+
+    internal static PlacedHouseItem? StatueAt(Main main, Vector3I cell)
+    {
+        foreach (var node in main.GetTree().GetNodesInGroup("placed_furniture"))
+        {
+            if (node is not PlacedHouseItem item || item.GetParent() != main ||
+                item.IsQueuedForDeletion() || !IsStatueModel(item)) continue;
+            if (cell.X == item.VoxelPos.X && cell.Z == item.VoxelPos.Z &&
+                cell.Y >= item.VoxelPos.Y && cell.Y <= item.VoxelPos.Y + 2)
+                return item;
+        }
+        return null;
+    }
+
+    internal static PlacedHouseItem? TargetStatue(Main main, Vector3 from, Vector3 end, float best)
+    {
+        PlacedHouseItem? nearest = null;
+        var size = new Vector3(Constants.BlockSize, Constants.BlockSize * 1.5f, Constants.BlockSize);
+        foreach (var node in main.GetTree().GetNodesInGroup("placed_furniture"))
+        {
+            if (node is not PlacedHouseItem item || item.GetParent() != main ||
+                item.IsQueuedForDeletion() || !IsStatueModel(item)) continue;
+            var bounds = new Aabb(item.GlobalPosition - new Vector3(size.X * 0.5f, 0f, size.Z * 0.5f), size);
+            if (!bounds.IntersectsSegment(from, end)) continue;
+            float distance = from.DistanceSquaredTo(bounds.GetCenter());
+            if (distance >= best) continue;
+            nearest = item;
+            best = distance;
+        }
+        return nearest;
+    }
+
+    internal bool TakeStatue(Main main)
+    {
+        if (IsQueuedForDeletion()) return false;
+        if (main.SpawnManager.SpawnDroppedItem(FurnitureId, 1,
+                GlobalPosition + Vector3.Up * (Constants.BlockSize * 0.4f)) == null)
+            return false;
+        QueueFree();
+        return true;
+    }
 }

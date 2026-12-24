@@ -97,6 +97,77 @@ public partial class StubPanel : Control
         addrRow.AddChild(portEdit);
         vbox.AddChild(addrRow);
 
+        // Vanilla team selector icons (Main.DrawPVPIcons uses Images/UI/PVP_1 for the
+        // six 18px team choices and PVP_2 as the 20px hover border) adapted into the
+        // multiplayer panel so TeamHairDye / team state can be chosen before hosting.
+        string[] teamNames = ["None", "Red", "Green", "Blue", "Yellow", "Pink"];
+        var teamRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        teamRow.AddThemeConstantOverride("separation", 6);
+        var teamLabel = new Label { Name = "MpTeamLabel", VerticalAlignment = VerticalAlignment.Center };
+        TerrariaUiKit.StyleLabel(teamLabel, 14, Colors.White, outline: 2);
+        teamRow.AddChild(teamLabel);
+        var iconsRow = new HBoxContainer();
+        iconsRow.AddThemeConstantOverride("separation", 2);
+        teamRow.AddChild(iconsRow);
+        var teamButtons = new TextureButton[6];
+        void RefreshTeamUi()
+        {
+            string selectedName = teamNames[Terraria3D.net.MultiplayerManager.PendingTeam];
+            teamLabel.Text = Tr("Main.UI.TeamIcon" + selectedName + "_Active");
+            for (int i = 0; i < teamButtons.Length; i++)
+            {
+                if (teamButtons[i] == null) continue;
+                bool selected = i == Terraria3D.net.MultiplayerManager.PendingTeam;
+                teamButtons[i].SelfModulate = selected
+                    ? Colors.White
+                    : new Color(0.62f, 0.62f, 0.62f, 0.82f);
+                teamButtons[i].TooltipText = Tr("Main.UI.TeamIcon" + teamNames[i] + (selected ? "_Active" : "_Inactive"));
+            }
+        }
+        var pvpTexture = LocalAssets.Image("UI/PVP_1");
+        for (int i = 0; i < 6; i++)
+        {
+            int team = i;
+            var frame = new AtlasTexture
+            {
+                Atlas = pvpTexture,
+                Region = new Rect2(i * 18, 0, 16, 18),
+                FilterClip = true,
+            };
+            var icon = new TextureButton
+            {
+                Name = $"TeamBtn{i}",
+                TextureNormal = frame,
+                IgnoreTextureSize = true,
+                StretchMode = TextureButton.StretchModeEnum.KeepAspectCentered,
+                CustomMinimumSize = new Vector2(18, 18),
+                FocusMode = FocusModeEnum.None,
+                MouseDefaultCursorShape = CursorShape.PointingHand,
+                TooltipText = Tr("Main.UI.TeamIcon" + teamNames[i] + "_Inactive"),
+            };
+            var hover = new TextureRect
+            {
+                Name = "Hover",
+                Texture = LocalAssets.Image("UI/PVP_2"),
+                Position = new Vector2(-1, -1),
+                Size = new Vector2(20, 20),
+                MouseFilter = MouseFilterEnum.Ignore,
+                Visible = false,
+            };
+            icon.AddChild(hover);
+            icon.MouseEntered += () => hover.Visible = true;
+            icon.MouseExited += () => hover.Visible = false;
+            icon.Pressed += () =>
+            {
+                Terraria3D.net.MultiplayerManager.SetPendingTeam(team);
+                RefreshTeamUi();
+            };
+            teamButtons[i] = icon;
+            iconsRow.AddChild(icon);
+        }
+        RefreshTeamUi();
+        vbox.AddChild(teamRow);
+
         var btnRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         btnRow.AddThemeConstantOverride("separation", 10);
         var hostBtn = TerrariaUiKit.CreateOptionButton("HostServerBtn", Tr("Main.Terraria3D.MP.HostButton"), null);
@@ -119,6 +190,7 @@ public partial class StubPanel : Control
         stopBtn.Pressed += () =>
         {
             Terraria3D.net.MultiplayerManager.ClearPending();
+            RefreshTeamUi();
             statusLbl.Text = Tr("Main.Terraria3D.MP.Cancelled");
         };
         btnRow.AddChild(hostBtn);
@@ -144,6 +216,7 @@ public partial class StubPanel : Control
     public bool PendingSessionActive => Terraria3D.net.MultiplayerManager.HasPending;
     public string PendingJoinAddressValue => Terraria3D.net.MultiplayerManager.PendingJoinAddress;
     public int PendingJoinPortValue => Terraria3D.net.MultiplayerManager.PendingJoinPort;
+    public int PendingTeamValue => Terraria3D.net.MultiplayerManager.PendingTeam;
     public void ClearPendingMultiplayer() => Terraria3D.net.MultiplayerManager.ClearPending();
 
     private void StartMultiplayerFlow()

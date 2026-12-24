@@ -265,7 +265,7 @@ func test_stylist_hair_window_preview_pricing_scroll_cancel_and_buy() -> void:
 	assert_str(str(ui.HairWindowSelectedColorHex)).is_equal(bought_color)
 	assert_int(int(player.TotalCopperCoins)).is_equal(1000000 - price_to_pay)
 
-	# Zero-price buy (no changes) simply closes without charging.
+	# Zero-price buy (no changes) is disabled like vanilla npcChatFocus1; Cancel closes.
 	talked = await _talk_to(ui, player, "Stylist")
 	assert_object(talked).is_not_null()
 	if talked == null:
@@ -273,7 +273,13 @@ func test_stylist_hair_window_preview_pricing_scroll_cancel_and_buy() -> void:
 		return
 	assert_bool(await _press_button(ui, "HairStyle")).is_true()
 	assert_int(int(ui.HairWindowPrice)).is_equal(0)
+	var zero_buy = ui.find_child("HairBuy", true, false) as Button
+	assert_bool(zero_buy != null and zero_buy.disabled).override_failure_message(
+		"Zero-price Buy should be disabled").is_true()
 	assert_bool(await _press_button(ui, "HairBuy")).is_true()
+	assert_bool(ui.HairWindowOpen).override_failure_message(
+		"Zero-price Buy press must not close the hair window").is_true()
+	assert_bool(await _press_button(ui, "HairCancel")).is_true()
 	assert_bool(ui.HairWindowOpen).is_false()
 	assert_int(int(player.TotalCopperCoins)).is_equal(1000000 - price_to_pay)
 

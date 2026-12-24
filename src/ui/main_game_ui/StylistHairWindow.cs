@@ -137,9 +137,9 @@ public partial class MainGameUi
         _hairNext = ImageAction(_hairPanel, "HairNext", LocalAssets.Image("RecRight"), 512, 92, () => ScrollHair(15));
         _hairNext.SelfModulate = scrollTint;
         // Main.DrawHairWindow Buy/Cancel MouseText at x = panel+18 / +148, y = panel+156.
-        _hairBuy = TextAction(_hairPanel, "HairBuy", Tr("Main.GameUI.Buy"), ConfirmHairPurchase, 17, new Color("ffe77f"), Colors.White);
+        _hairBuy = MouseTextAction(_hairPanel, "HairBuy", Tr("Main.GameUI.Buy"), ConfirmHairPurchase, 17);
         _hairBuy.Position = new Vector2(18, 156);
-        _hairCancel = TextAction(_hairPanel, "HairCancel", Tr("Main.GameUI.Cancel"), CancelHairWindow, 17, new Color("ffe77f"), Colors.White);
+        _hairCancel = MouseTextAction(_hairPanel, "HairCancel", Tr("Main.GameUI.Cancel"), CancelHairWindow, 17);
         _hairCancel.Position = new Vector2(148, 156);
 
         _hudRoot.Resized += LayoutHairWindow;
@@ -386,15 +386,15 @@ public partial class MainGameUi
         string label = HairWindowPrice > 0
             ? string.Format(Tr("Main.GameUI.BuyWithValue"), Money(HairWindowPrice))
             : Tr("Main.GameUI.Buy");
-        _hairBuy.Text = label;
-        _hairBuy.Size = _hairBuy.GetCombinedMinimumSize();
-        _hairBuy.PivotOffset = _hairBuy.Size * 0.5f;
+        SetMouseTextActionText(_hairBuy, label);
+        _hairBuy.Disabled = HairWindowPrice <= 0;
+        if (_hairBuy.Disabled) _hairBuy.Scale = new Vector2(0.9f, 0.9f);
     }
 
     private void ConfirmHairPurchase()
     {
-        if (!HairWindowOpen || Player?.Profile == null) return;
-        if (HairWindowPrice > 0 && !Player.Inventory.SpendCopperValue(HairWindowPrice)) return;
+        if (!HairWindowOpen || Player?.Profile == null || HairWindowPrice <= 0) return;
+        if (!Player.Inventory.SpendCopperValue(HairWindowPrice)) return;
         Sound(HairWindowPrice > 0 ? "Coins" : "Item_10");
         _hairWindowRoot.Visible = false;
         EndConversation();

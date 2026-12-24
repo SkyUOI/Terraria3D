@@ -227,11 +227,11 @@ public partial class MainGameUi
         }
 
         // Main.DrawClothesWindow MouseText actions at (22,124) and (152,124).
-        _dresserSave = TextAction(_clothesPanel, "DresserSave", Tr("Main.GameUI.Change"),
-            SaveDresser, 17, new Color("ffe77f"), Colors.White);
+        _dresserSave = MouseTextAction(_clothesPanel, "DresserSave", Tr("Main.GameUI.Change"),
+            SaveDresser, 17);
         _dresserSave.Position = new Vector2(22, 124);
-        _dresserCancel = TextAction(_clothesPanel, "DresserCancel", Tr("Main.GameUI.Cancel"),
-            () => SetPlayerInventoryOpen(false), 17, new Color("ffe77f"), Colors.White);
+        _dresserCancel = MouseTextAction(_clothesPanel, "DresserCancel", Tr("Main.GameUI.Cancel"),
+            () => SetPlayerInventoryOpen(false), 17);
         _dresserCancel.Position = new Vector2(152, 124);
     }
 
@@ -315,7 +315,7 @@ public partial class MainGameUi
 
         bool changed = DresserColorChanged();
         _dresserSave.Disabled = !changed;
-        _dresserSave.AddThemeColorOverride("font_disabled_color", new Color(100, 100, 100));
+        if (!changed) _dresserSave.Scale = new Vector2(0.9f, 0.9f);
     }
 
     internal void OpenDresser(PlacedChest chest)

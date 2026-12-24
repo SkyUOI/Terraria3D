@@ -112,6 +112,57 @@ internal static class HudElements
         return button;
     }
 
+    /// <summary>
+    /// Main MouseText action (e.g. Clothes Change/Cancel, Hair Buy/Cancel):
+    /// outlined 17px text scaled 0.9 normally / 1.1 on hover, Brown on hover and
+    /// grey Color(100,100,100) when disabled.
+    /// </summary>
+    public static Button MouseTextAction(Node parent, string name, string text, Action action,
+        int size = 17, Color? color = null)
+    {
+        var button = new Button
+        {
+            Name = name,
+            Text = text,
+            Flat = true,
+            FocusMode = Control.FocusModeEnum.None,
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+            ThemeTypeVariation = "HudAction",
+            Scale = new Vector2(0.9f, 0.9f),
+        };
+        if (size != 18) button.AddThemeFontSizeOverride("font_size", size);
+        Color normal = color ?? new Color(1f, 231f / 255f, 127f / 255f);
+        Color brown = new(165f / 255f, 42f / 255f, 42f / 255f, 1f);
+        button.AddThemeColorOverride("font_color", normal);
+        button.AddThemeColorOverride("font_hover_color", brown);
+        button.AddThemeColorOverride("font_pressed_color", brown);
+        button.AddThemeColorOverride("font_hover_pressed_color", brown);
+        button.AddThemeColorOverride("font_focus_color", normal);
+        button.AddThemeColorOverride("font_disabled_color", new Color(100f / 255f, 100f / 255f, 100f / 255f, 1f));
+        button.Pressed += action;
+        parent.AddChild(button);
+        ResizeMouseTextAction(button);
+        button.MouseEntered += () =>
+        {
+            if (!button.Disabled) button.Scale = new Vector2(1.1f, 1.1f);
+        };
+        button.MouseExited += () => button.Scale = new Vector2(0.9f, 0.9f);
+        return button;
+    }
+
+    public static void SetMouseTextActionText(Button button, string text)
+    {
+        button.Text = text;
+        ResizeMouseTextAction(button);
+    }
+
+    private static void ResizeMouseTextAction(Button button)
+    {
+        var minimum = button.GetCombinedMinimumSize();
+        button.Size = minimum;
+        button.PivotOffset = minimum * 0.5f;
+    }
+
     public static TextureButton ImageAction(Node parent, string name, Texture2D? texture, float x, float y,
         Action action, Texture2D? hover = null)
     {

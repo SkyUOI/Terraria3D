@@ -20,6 +20,8 @@ public partial class MainGameUi
     private const int HairPanelHeight = 198;
     private const float HairColorBarWidth = 178f;
     private const float HairLightMin = 0.15f;
+    private static readonly Color HairSlotBackColor = new(200f / 255f, 200f / 255f, 200f / 255f, 200f / 255f);
+    private static readonly Color HairSlotHoverColor = new(255f / 255f, 231f / 255f, 69f / 255f, 1f);
 
     private Control _hairWindowRoot = null!;
     private TextureRect _hairPanel = null!;
@@ -101,21 +103,23 @@ public partial class MainGameUi
             _hairPanel.AddChild(slot);
             _hairSlotBacks[i] = Picture(slot, "Back", LocalAssets.Image("Inventory_Back8"), 0, 0);
             _hairSlotBacks[i].Size = new Vector2(52, 52);
-            _hairSlotPreviews[i] = Picture(slot, "Preview", null, 6, 2);
+            _hairSlotBacks[i].SelfModulate = HairSlotBackColor;
+            _hairSlotPreviews[i] = Picture(slot, "Preview", null, 6, 4);
             _hairSlotPreviews[i].Size = new Vector2(40, 56);
             var hover = new NinePatchRect
             {
                 Name = "HoverBorder",
                 Texture = LocalAssets.Image("UI/PanelBorder"),
-                Position = new Vector2(-4, -4),
-                Size = new Vector2(60, 60),
-                PatchMarginLeft = 8,
-                PatchMarginTop = 8,
-                PatchMarginRight = 8,
-                PatchMarginBottom = 8,
+                Position = Vector2.Zero,
+                Size = new Vector2(52, 52),
+                PatchMarginLeft = 13,
+                PatchMarginTop = 13,
+                PatchMarginRight = 13,
+                PatchMarginBottom = 13,
+                TextureFilter = TextureFilterEnum.Nearest,
                 Visible = false,
                 MouseFilter = MouseFilterEnum.Ignore,
-                SelfModulate = new Color(1f, 1f, 0.5f, 1f),
+                SelfModulate = HairSlotHoverColor,
             };
             slot.AddChild(hover);
             _hairSlotHovers[i] = hover;
@@ -313,6 +317,7 @@ public partial class MainGameUi
             int vanillaStyleId = _hairStyles[_hairStart + i];
             int textureStyleId = vanillaStyleId + 1;
             _hairSlotBacks[i].Texture = LocalAssets.Image(textureStyleId == Player.Profile.HairStyle ? "Inventory_Back14" : "Inventory_Back8");
+            _hairSlotBacks[i].SelfModulate = HairSlotBackColor;
             Image? image = PlayerAppearance.BuildCompositeFrame0(null, null, null,
                 baseStyle with { HairStyle = textureStyleId, HairColor = _hairColor });
             _hairSlotPreviews[i].Texture = image != null ? ImageTexture.CreateFromImage(image) : null;

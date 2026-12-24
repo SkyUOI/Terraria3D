@@ -30,11 +30,14 @@ public partial class MainGameUi
     private readonly TextureRect[] _hairSlotPreviews = new TextureRect[HairGridCount];
     private readonly NinePatchRect[] _hairSlotHovers = new NinePatchRect[HairGridCount];
     private readonly TextureRect[] _hairBarSliders = new TextureRect[3];
+    private readonly TextureRect[] _hairBarHighlights = new TextureRect[3];
+    private readonly bool[] _hairBarHovered = new bool[3];
+    private readonly bool[] _hairBarDragging = new bool[3];
     private readonly TextureRect[,] _hairBlips = new TextureRect[2, 168];
     private Button _hairBuy = null!;
     private Button _hairCancel = null!;
-    private Button _hairPrev = null!;
-    private Button _hairNext = null!;
+    private TextureButton _hairPrev = null!;
+    private TextureButton _hairNext = null!;
 
     private readonly List<int> _hairStyles = [];
     private int _hairStart;
@@ -126,14 +129,18 @@ public partial class MainGameUi
             _hairSlots[i] = slot;
         }
 
-        _hairPrev = TextAction(_hairPanel, "HairPrev", "<", () => ScrollHair(-15), 18, new Color("ffe77f"), Colors.White);
-        _hairPrev.Position = new Vector2(202, 88);
-        _hairNext = TextAction(_hairPanel, "HairNext", ">", () => ScrollHair(15), 18, new Color("ffe77f"), Colors.White);
-        _hairNext.Position = new Vector2(512, 88);
+        // Main.DrawHairWindow: ScrollLeftButton/ScrollRightButton = Images/RecLeft, RecRight
+        // (16x16, Color(200,200,200,200)) at panel (216,92) and (512,92).
+        var scrollTint = new Color(200f / 255f, 200f / 255f, 200f / 255f, 200f / 255f);
+        _hairPrev = ImageAction(_hairPanel, "HairPrev", LocalAssets.Image("RecLeft"), 216, 92, () => ScrollHair(-15));
+        _hairPrev.SelfModulate = scrollTint;
+        _hairNext = ImageAction(_hairPanel, "HairNext", LocalAssets.Image("RecRight"), 512, 92, () => ScrollHair(15));
+        _hairNext.SelfModulate = scrollTint;
+        // Main.DrawHairWindow Buy/Cancel MouseText at x = panel+18 / +148, y = panel+156.
         _hairBuy = TextAction(_hairPanel, "HairBuy", Tr("Main.GameUI.Buy"), ConfirmHairPurchase, 17, new Color("ffe77f"), Colors.White);
-        _hairBuy.Position = new Vector2(18, 150);
+        _hairBuy.Position = new Vector2(18, 156);
         _hairCancel = TextAction(_hairPanel, "HairCancel", Tr("Main.GameUI.Cancel"), CancelHairWindow, 17, new Color("ffe77f"), Colors.White);
-        _hairCancel.Position = new Vector2(148, 150);
+        _hairCancel.Position = new Vector2(148, 156);
 
         _hudRoot.Resized += LayoutHairWindow;
         LayoutHairWindow();
@@ -151,6 +158,13 @@ public partial class MainGameUi
         };
         string baseTexture = kind == 0 ? "Hue" : "ColorBar";
         Picture(bar, "Base", LocalAssets.Image(baseTexture), 4, 4);
+        // Main.DrawHairWindow draws ColorHighlight (Images/UI/Slider_Highlight, gold)
+        // over the hovered / dragged bar.
+        var highlight = Picture(bar, "Highlight", LocalAssets.Image("Slider_Highlight"), 4, 4);
+        highlight.Size = new Vector2(HairColorBarWidth, 16);
+        highlight.SelfModulate = new Color(255f / 255f, 231f / 255f, 69f / 255f, 1f);
+        highlight.Visible = false;
+        _hairBarHighlights[kind] = highlight;
         if (kind != 0)
         {
             int blipRow = kind == 1 ? 0 : 1;
@@ -165,7 +179,32 @@ public partial class MainGameUi
         _hairBarSliders[kind] = slider;
         int barKind = kind;
         bar.GuiInput += ev => OnHairBarInput(barKind, ev);
+        bar.MouseEntered += () =>
+        {
+            _hairBarHovered[barKind] = true;
+            UpdateHairBarHighlight(barKind);
+        };
+        bar.MouseExited += () =>
+        {
+            _hairBarHovered[barKind] = false;
+            UpdateHairBarHighlight(barKind);
+        };
         return bar;
+    }
+
+    private void UpdateHairBarHighlight(int kind)
+    {
+        if (_hairBarHighlights[kind] == null) return;
+        _hairBarHighlights[kind].Visible = _hairBarHovered[kind] || _hairBarDragging[kind];
+    }
+
+    internal void TickHairWindowDrag()
+    {
+        if (!HairWindowOpen || _draggingBar < 0) return;
+        if (Input.IsMouseButtonPressed(MouseButton.Left)) return;
+        _hairBarDragging[_draggingBar] = false;
+        UpdateHairBarHighlight(_draggingBar);
+        _draggingBar = -1;
     }
 
     private void LayoutHairWindow()
@@ -193,6 +232,11 @@ public partial class MainGameUi
         _hairStyles.AddRange(StylistHairCatalog.BuildAvailableHairstyles(Player.MainScene, atStylist: true, atCharacterCreation: false));
         _hairStart = 0;
         _draggingBar = -1;
+        for (int i = 0; i < 3; i++)
+        {
+            _hairBarDragging[i] = false;
+            UpdateHairBarHighlight(i);
+        }
         _dialog.Visible = false;
         _shop.Visible = false;
         _hairWindowRoot.Visible = true;
@@ -225,11 +269,15 @@ public partial class MainGameUi
             if (button.Pressed)
             {
                 _draggingBar = kind;
+                _hairBarDragging[kind] = true;
+                UpdateHairBarHighlight(kind);
                 UpdateHairColorFromBar(kind, button.Position.X);
             }
             else if (_draggingBar == kind)
             {
                 _draggingBar = -1;
+                _hairBarDragging[kind] = false;
+                UpdateHairBarHighlight(kind);
             }
         }
         else if (ev is InputEventMouseMotion motion && _draggingBar == kind)

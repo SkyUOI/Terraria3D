@@ -614,6 +614,7 @@ public partial class MainGameUi : Control
                 (_openChest.Animated || _openChest.IsDresser) && Player.GlobalPosition.DistanceSquaredTo(_openChest.GlobalPosition) > 4.5f * 4.5f))
                 SetPlayerInventoryOpen(false);
             UpdatePylonPanel((float)delta);
+            TickHairWindowDrag();
 
             if (_lastViewport != GetViewportRect().Size) LayoutHud();
             if (!PlayerInventoryOpen) AnimateHotbar((float)delta);

@@ -355,7 +355,7 @@ public static class NpcHappiness
 
     public static string DisplayNameForType(string typeId) => typeId switch
     {
-        "Guide" => TranslationServer.Translate("Town.GuideNames.Kevin").ToString(),
+        "Guide" => TranslationServer.Translate("Town.GuideNames.Andrew").ToString(),
         "Merchant" => TranslationServer.Translate("Town.MerchantNames.Alfred").ToString(),
         "Nurse" => TranslationServer.Translate("Town.NurseNames.Caitlin").ToString(),
         "GoblinTinkerer" => TranslationServer.Translate("Town.GoblinTinkererNames.Grodax").ToString(),

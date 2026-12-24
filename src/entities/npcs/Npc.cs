@@ -45,7 +45,7 @@ public partial class Npc : Entity
 
     public string GivenName => TypeId switch
     {
-        "Guide" => Tr("Town.GuideNames.Kevin"),
+        "Guide" => Tr("Town.GuideNames.Andrew"),
         "Merchant" => Tr("Town.MerchantNames.Alfred"),
         "Nurse" => Tr("Town.NurseNames.Caitlin"),
         "GoblinTinkerer" => Tr("Town.GoblinTinkererNames.Grodax"),

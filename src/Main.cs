@@ -704,9 +704,11 @@ public partial class Main : Node3D
         foreach (var site in furnitureSites)
             AddStructureFurnitureAt(site.Id, new Vector3I(site.X, site.Y, site.Z));
         foreach (var site in StatueWorldRules.Sites)
-            AddStructureStatueAt(site.ItemId, new Vector3I(site.X, site.Y, site.Z));
+            AddStructureSingleCellAt(site.ItemId, new Vector3I(site.X, site.Y, site.Z));
         foreach (var site in BannerWorldRules.Sites)
             AddStructureBannerAt(site.ItemId, new Vector3I(site.X, site.Y, site.Z), site.SupportBlock);
+        foreach (var site in DungeonDecorRules.Sites)
+            AddStructureSingleCellAt(site.ItemId, new Vector3I(site.X, site.Y, site.Z));
 
         // Subterranean Jungle Temple (buried deep inside Underground Jungle, top = TempleTopY).
         int tTop = WorldFeatures.TempleTopY;
@@ -1905,15 +1907,15 @@ public partial class Main : Node3D
         });
     }
 
-    private void AddStructureStatueAt(string statueId, Vector3I voxelPos)
+    private void AddStructureSingleCellAt(string itemId, Vector3I voxelPos)
     {
-        if (Terrain == null || !PlacedHouseItem.HasModel(statueId)) return;
+        if (Terrain == null || !PlacedHouseItem.HasModel(itemId)) return;
         foreach (Node node in GetTree().GetNodesInGroup("placed_furniture"))
             if (node is PlacedHouseItem existing && !existing.IsQueuedForDeletion() &&
-                existing.FurnitureId == statueId) return;
+                existing.FurnitureId == itemId) return;
         AddChild(new PlacedHouseItem
         {
-            FurnitureId = statueId,
+            FurnitureId = itemId,
             VoxelPos = voxelPos,
             Position = Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f)),
         });

@@ -1470,15 +1470,18 @@ public partial class JourneyMenu : Control
         button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
         _itemsGrid.AddChild(button);
 
+        // Vanilla UICreativeItemGrid uses ItemSlot.Draw context 29 when fully researched
+        // (Inventory_Back18 tinted 53,69,127,255) and context 34 otherwise
+        // (Inventory_Back18 tinted (25,44,65,180) * 0.9).
         var bg = new TextureRect
         {
             Name = "Bg",
-            Texture = LocalAssets.Image("Inventory_Back"),
+            Texture = LocalAssets.Image("Inventory_Back18"),
             MouseFilter = MouseFilterEnum.Ignore,
             TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.Scale,
-            Modulate = new Color(1, 1, 1, 0.88f),
+            Modulate = new Color(25f / 255f, 44f / 255f, 65f / 255f, 180f / 255f) * 0.9f,
         };
         bg.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         button.AddChild(bg);
@@ -1538,7 +1541,10 @@ public partial class JourneyMenu : Control
         void RefreshSlot()
         {
             bool selected = IsSelected();
-            bg.Texture = LocalAssets.Image(selected ? "Inventory_Back14" : "Inventory_Back");
+            bg.Texture = LocalAssets.Image("Inventory_Back18");
+            bg.Modulate = IsResearched(itemId)
+                ? new Color(53f / 255f, 69f / 255f, 127f / 255f, 1f)
+                : new Color(25f / 255f, 44f / 255f, 65f / 255f, 180f / 255f) * 0.9f;
             selection.Visible = selected;
             if (ActiveCategory == "research")
             {

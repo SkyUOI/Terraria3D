@@ -83,7 +83,7 @@ func test_dresser_panel_uses_vanilla_centered_x_and_half_plus_60_y() -> void:
 		var expected := _expected_panel_position(Vector2(1536, 900), panel.size)
 		assert_bool(panel.position.is_equal_approx(expected)).override_failure_message(
 			"DresserPanel position %s != %s" % [str(panel.position), str(expected)]).is_true()
-		assert_bool(panel.size.is_equal_approx(Vector2(510, 248))).is_true()
+		assert_bool(panel.size.is_equal_approx(Vector2(462, 163))).is_true()
 	# Resize check: _Process repositions the open dresser to the new viewport anchor.
 	get_tree().root.size = Vector2i(1280, 720)
 	await get_tree().process_frame

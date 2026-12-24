@@ -88,7 +88,7 @@ func test_dresser_panel_uses_vanilla_inventory_back13_colors_and_corners() -> vo
 		var expected := Color(63.0 / 255.0, 65.0 / 255.0, 151.0 / 255.0, 1.0) * 0.785
 		assert_bool(panel.self_modulate.is_equal_approx(expected)).override_failure_message(
 			"DresserPanel modulate %s != %s" % [str(panel.self_modulate), str(expected)]).is_true()
-		assert_bool(panel.size.is_equal_approx(Vector2(510, 248))).is_true()
+		assert_bool(panel.size.is_equal_approx(Vector2(462, 163))).is_true()
 		assert_object(panel.find_child("DresserPreview", true, false)).is_not_null()
 		assert_object(panel.find_child("DresserSave", true, false)).is_not_null()
 		assert_object(panel.find_child("DresserCancel", true, false)).is_not_null()

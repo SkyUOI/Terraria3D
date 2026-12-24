@@ -299,6 +299,7 @@ internal static class BlockPalette
         ("ShadewoodTrunk", 191, "5e4d57"),
         ("AshTrunk", 191, "524952"),
         ("CobwebBlock", 51, "e8edf2"),
+        ("PearlwoodTrunk", 191, "d8c7e8"),
     ];
 
     // Minecart track voxel blocks (TileID 314/315/316). Appended after every existing row so
@@ -1166,7 +1167,7 @@ internal static class BlockPalette
             using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
             var fallback = new Color(color);
             bool isGrass = id is "JungleGrass" or "MushroomGrass" or "AshGrass";
-            bool isTrunk = id is "BorealTrunk" or "MahoganyTrunk" or "PalmTrunk" or "EbonwoodTrunk" or "ShadewoodTrunk" or "AshTrunk";
+            bool isTrunk = id is "BorealTrunk" or "MahoganyTrunk" or "PalmTrunk" or "EbonwoodTrunk" or "ShadewoodTrunk" or "AshTrunk" or "PearlwoodTrunk";
             bool isWeb = id == "CobwebBlock";
             int baseUnderRow = id == "AshGrass" ? ashRow : mudRow;
 

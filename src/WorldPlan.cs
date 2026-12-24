@@ -195,6 +195,8 @@ public static class WorldPlan
                 "Sand" or "Pearlsand" or "EbonsandBlock" or "CrimsandBlock" => "Pearlsand",
                 "HardenedSand" or "CorruptHardenedSand" or "CrimsonHardenedSand" or "HallowHardenedSand" => "HallowHardenedSand",
                 "Sandstone" or "CorruptSandstone" or "CrimsonSandstone" or "HallowSandstone" => "HallowSandstone",
+                // Hallow converts forest trees to Pearlwood trees.
+                "Trunk" => "PearlwoodTrunk",
                 _ => id,
             };
         }

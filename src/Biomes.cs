@@ -405,6 +405,7 @@ public static class BiomeDetector
         "Pearlsand" or "EbonsandBlock" or "CrimsandBlock" => "Sand",
         "CorruptSandstone" or "CrimsonSandstone" or "HallowSandstone" => "Sandstone",
         "CorruptHardenedSand" or "CrimsonHardenedSand" or "HallowHardenedSand" => "HardenedSand",
+        "PearlwoodTrunk" => "Trunk",
         _ => blockId ?? string.Empty,
     };
 

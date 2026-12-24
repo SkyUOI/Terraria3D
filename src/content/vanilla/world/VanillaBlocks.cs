@@ -269,6 +269,7 @@ internal static class VanillaBlocks
         mod.AddBlock("EbonwoodTrunk", new BlockInfo("EbonwoodTrunk", Hardness: 1.2f, CanPlace: false));
         mod.AddBlock("ShadewoodTrunk", new BlockInfo("ShadewoodTrunk", Hardness: 1.2f, CanPlace: false));
         mod.AddBlock("AshTrunk", new BlockInfo("AshTrunk", Hardness: 1.2f, CanPlace: false));
+        mod.AddBlock("PearlwoodTrunk", new BlockInfo("PearlwoodTrunk", Hardness: 1.2f, CanPlace: false));
         mod.AddBlock("CobwebBlock", new BlockInfo("CobwebBlock", Hardness: 0.1f, IsSolid: false));
         // Vanilla TileID 314/315/316 minecart rails: non-solid placeable track voxels.
         mod.AddBlock("MinecartTrack", new BlockInfo("MinecartTrack", Hardness: 0.5f, IsSolid: false));

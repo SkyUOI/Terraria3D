@@ -32,6 +32,7 @@ public partial class TreeWoodDropTests
             ("Shadewood", 911, "ShadewoodTrunk"),
             ("PalmWood", 2504, "PalmTrunk"),
             ("AshWood", 5215, "AshTrunk"),
+            ("Pearlwood", 621, "PearlwoodTrunk"),
         };
         foreach (var (itemId, iconId, trunkId) in pairs)
         {

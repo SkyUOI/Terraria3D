@@ -358,9 +358,32 @@ public partial class WorldProgress : Node
         _main?.Persistence?.RecordVoxelEdit(cell, nextModel);
         _main?.Network?.NotifyLocalVoxelEdit(cell, nextModel);
         if (biome == "Hallow" && nextId == "HallowedGrass")
+        {
             TryGrowHallowedPlant(tool, cell);
+            TryConvertTreeToPearlwood(tool, cell);
+        }
         targetBiome = biome;
         return true;
+    }
+
+    /// <summary>
+    /// Hallow spread turns a normal forest tree growing on converted HallowedGrass
+    /// into a Pearlwood tree: contiguous Trunk voxels above the grass become PearlwoodTrunk.
+    /// </summary>
+    private void TryConvertTreeToPearlwood(VoxelTool tool, Vector3I grassCell)
+    {
+        int trunkModel = Blocks.Model("Trunk");
+        int pearlModel = Blocks.Model("PearlwoodTrunk");
+        if (trunkModel <= 0 || pearlModel <= 0) return;
+        var pos = grassCell + Vector3I.Up;
+        for (int i = 0; i < 64; i++, pos += Vector3I.Up)
+        {
+            if ((int)tool.GetVoxel(pos) != trunkModel) break;
+            if (!tool.IsAreaEditable(new Aabb((Vector3)pos, Vector3.One))) break;
+            tool.SetVoxel(pos, (ulong)pearlModel);
+            _main?.Persistence?.RecordVoxelEdit(pos, pearlModel);
+            _main?.Network?.NotifyLocalVoxelEdit(pos, pearlModel);
+        }
     }
 
     /// <summary>
@@ -478,7 +501,10 @@ public partial class WorldProgress : Node
                     _main.Persistence?.RecordVoxelEdit(cell, nextModel);
                     _main.Network?.NotifyLocalVoxelEdit(cell, nextModel);
                     if (targetBiome == "Hallow" && nextId == "HallowedGrass")
+                    {
                         TryGrowHallowedPlant(tool, cell);
+                        TryConvertTreeToPearlwood(tool, cell);
+                    }
                     converted++;
                 }
         if (converted > 0)

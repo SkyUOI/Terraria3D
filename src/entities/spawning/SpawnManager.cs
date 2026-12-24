@@ -98,7 +98,20 @@ public partial class SpawnManager : Node3D
     public Node EntitiesContainer { get; set; }
 
     private readonly List<Entity> _activeEntities = [];
+    private readonly List<AmbientCritter> _ambientCritters = [];
     private readonly Queue<int> _graveyardFriendlyRollQueueForTest = new();
+    private float _critterSpawnCarry;
+    public int AmbientCritterCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (var critter in _ambientCritters)
+                if (IsInstanceValid(critter) && !critter.IsDead && !critter.IsQueuedForDeletion()) count++;
+            return count;
+        }
+    }
+    public string LastAmbientCritterTypeId { get; private set; } = string.Empty;
     private string _pendingBossType = string.Empty;
     private float _pendingBossDelay;
     private float _spawnAttemptCarry;
@@ -850,6 +863,13 @@ public partial class SpawnManager : Node3D
         if (Main?.Network?.IsClient == true) return;
         CleanupFarEntities();
         CleanupDeadEntities();
+        CleanupAmbientCritters();
+        _critterSpawnCarry += 0.35f;
+        if (_critterSpawnCarry >= 1f && AmbientCritterCount < 6)
+        {
+            _critterSpawnCarry -= 1f;
+            AttemptAmbientCritterSpawn();
+        }
 
         bool bloodMoon = Main?.WorldEvents?.IsBloodMoon == true;
         int limit = EffectiveMaxSpawns;
@@ -888,6 +908,127 @@ public partial class SpawnManager : Node3D
     private void CleanupDeadEntities()
     {
         _activeEntities.RemoveAll(e => !IsInstanceValid(e) || e.IsDead);
+    }
+
+    private void CleanupAmbientCritters()
+    {
+        for (int i = _ambientCritters.Count - 1; i >= 0; i--)
+        {
+            var critter = _ambientCritters[i];
+            if (!IsInstanceValid(critter) || critter.IsQueuedForDeletion() || critter.IsDead)
+            {
+                _ambientCritters.RemoveAt(i);
+                continue;
+            }
+            if (Target != null && critter.GlobalPosition.DistanceTo(Target.GlobalPosition) > DespawnRange * 1.5f)
+            {
+                _ambientCritters.RemoveAt(i);
+                critter.QueueFree();
+            }
+        }
+    }
+
+    /// <summary>Test/showcase hook: list all 34 registered vanilla critter types.</summary>
+    public string[] CritterCatalogTypesForTest()
+    {
+        var types = new string[CritterCatalog.All.Length];
+        for (int i = 0; i < types.Length; i++) types[i] = CritterCatalog.All[i].TypeId;
+        return types;
+    }
+
+    /// <summary>Test/showcase hook: caught item id for a critter type.</summary>
+    public string CritterCatchItemForTest(string typeId) =>
+        CritterCatalog.TryGetByType(typeId, out var info) ? info.ItemId : string.Empty;
+
+    /// <summary>Test/showcase hook: spawn one ambient critter of a specific vanilla type.</summary>
+    public AmbientCritter? SpawnAmbientCritterForTest(string typeId, Vector3 worldPosition) =>
+        SpawnAmbientCritter(typeId, worldPosition);
+
+    /// <summary>Test/showcase hook: run one natural critter pool roll immediately.</summary>
+    public bool AttemptAmbientCritterSpawnForTest() => AttemptAmbientCritterSpawn();
+
+    private AmbientCritter? SpawnAmbientCritter(string typeId, Vector3 worldPosition)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        if (!CritterCatalog.TryGetByType(typeId, out var info)) return null;
+        var size = new Vector3(info.WorldWidth, info.WorldHeight, Mathf.Min(info.WorldWidth, info.WorldHeight));
+        var critter = new AmbientCritter
+        {
+            Name = info.TypeId,
+            TypeId = info.TypeId,
+            CatchItemId = info.ItemId,
+            SkipRegistryDefaults = true,
+            MoveSpeed = info.Flies ? 1.5f : 0.8f,
+            IsFlying = info.Flies,
+            CollisionLayer = 1,
+            CollisionMask = 0,
+        };
+        var collider = new CollisionShape3D
+        {
+            Name = "HitCollider",
+            Shape = new BoxShape3D { Size = size },
+        };
+        critter.AddChild(collider);
+        critter.HitCollider = collider;
+        critter.AddChild(new Hd2dSprite
+        {
+            Name = "Hd2dSprite",
+            SpriteName = $"NPC_{info.Sheet}",
+            TotalFrames = info.Frames,
+            IdleFrame = 0,
+            WalkStartFrame = 0,
+            WalkFrameCount = info.Frames,
+            AnimationFps = info.Flies ? 8f : 6f,
+            PixelWorldSize = CritterCatalog.Pixel,
+            BottomOffsetY = -size.Y * 0.5f,
+            AlwaysAnimate = info.Flies,
+        });
+        var health = new HealthComponent { Name = "Health", MaxHealth = 5 };
+        critter.AddChild(health);
+        critter.Health = health;
+        critter.DroppedItemScene = DroppedItemScene;
+        critter.DropParent = (Node3D)EntitiesContainer;
+        critter.Player = Player;
+        float lift = size.Y * 0.5f + (info.Flies ? 0.8f : 0.15f);
+        critter.Position = Main.Entities.ToLocal(worldPosition + Vector3.Up * lift);
+        critter.Rotation = new Vector3(0f, (float)GD.RandRange(0.0, Mathf.Tau), 0f);
+        EntitiesContainer.AddChild(critter);
+        _ambientCritters.Add(critter);
+        LastAmbientCritterTypeId = info.TypeId;
+        Main?.Network?.TrackHostEntity(critter);
+        Main?.WorldEvents?.RecordBestiarySight(info.TypeId);
+        HookManager.Fire("OnSpawn", critter);
+        return critter;
+    }
+
+    private bool AttemptAmbientCritterSpawn()
+    {
+        if (Target == null || Terrain == null || Player == null || !Player.Enable || Player.IsDead ||
+            EntitiesContainer == null) return false;
+        var voxel = (Vector3I)Terrain.ToLocal(Target.GlobalPosition).Floor();
+        using var tool = Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
+        int height = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
+        var depth = BiomeDetector.GetDepthLayer(voxel.Y, height);
+        string biome = Main?.Graveyard?.ZoneActive == true && depth == DepthLayer.Surface
+            ? "Graveyard" : BiomeDetector.GetBiome(voxel, tool);
+        bool night = Main?.IsNight == true;
+        var picked = CritterCatalog.PickNext(biome, night, depth,
+            max => GD.RandRange(0, System.Math.Max(1, max) - 1));
+        if (picked == null) return false;
+        var info = picked.Value;
+        for (int attempt = 0; attempt < 16; attempt++)
+        {
+            float angle = (float)GD.RandRange(0.0, Mathf.Tau);
+            float distance = (float)GD.RandRange(6.0, 16.0);
+            var center = Target.GlobalPosition + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
+            var hit = tool.Raycast(center + Vector3.Up * SpawnVerticalRange, Vector3.Down, 2 * SpawnVerticalRange);
+            if (hit == null) continue;
+            var ground = Terrain.ToGlobal((Vector3)hit.Position + new Vector3(0.5f, 1f, 0.5f));
+            if (SpawnAmbientCritter(info.TypeId, ground) != null) return true;
+        }
+        return false;
     }
 
     private void AttemptSpawn()

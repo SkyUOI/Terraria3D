@@ -420,6 +420,14 @@ public partial class Player : CharacterBody3D, IDamageable
             _main?.Fishing?.CastOrReel(this, _camera3D, _main.FluidSystem);
             return;
         }
+        if (selected.ItemId is "BugNet" or "GoldenBugNet" or "FireproofBugNet")
+        {
+            _swingDuration = SwingDuration;
+            _swingTimer = _swingDuration;
+            bool caught = TryCatchAmbientCritter(selected.ItemId);
+            _useCooldown = Mathf.Max(_useCooldown, caught ? 0.35f : 0.30f);
+            return;
+        }
         if (SpecialEquip?.IsHookItemId(selected.ItemId) == true)
         {
             FireGrapplingHook();
@@ -1314,6 +1322,44 @@ public partial class Player : CharacterBody3D, IDamageable
         SoundManager.Play("Item16", -4f, 0.05f);
         return true;
     }
+
+    private bool TryCatchAmbientCritter(string itemId)
+    {
+        if (_main?.Terrain == null || _camera3D == null) return false;
+        Vector3 from = _camera3D.GlobalPosition;
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        float reach = itemId == "GoldenBugNet" ? 7.5f : 6.0f;
+        float limit = reach;
+        var wallHit = RaycastTerrain(reach);
+        if (wallHit != null) limit = Mathf.Clamp(wallHit.Distance / Constants.BlockSize + 0.5f, 1.0f, reach);
+        Vector3 end = from + forward * limit;
+        AmbientCritter? best = null;
+        float bestPath = float.PositiveInfinity;
+        foreach (Node node in GetTree().GetNodesInGroup("ambient_critters"))
+        {
+            if (node is not AmbientCritter critter || critter.IsQueuedForDeletion() || critter.IsDead) continue;
+            if (critter.GlobalPosition.DistanceTo(GlobalPosition) > 8.0f) continue;
+            Vector3 center = critter.GlobalPosition + Vector3.Up * 0.12f;
+            Vector3 closest = Geometry3D.GetClosestPointToSegment(center, from, end);
+            float radius = 0.85f;
+            var collider = critter.HitCollider?.Shape as BoxShape3D;
+            if (collider != null) radius = Mathf.Max(0.55f, Mathf.Max(collider.Size.X, collider.Size.Z) * 0.9f);
+            if (center.DistanceTo(closest) > radius) continue;
+            float path = from.DistanceTo(closest);
+            if (path >= bestPath) continue;
+            best = critter;
+            bestPath = path;
+        }
+        if (best == null) return false;
+        string catchItem = best.CatchItemId;
+        best.QueueFree();
+        if (!string.IsNullOrEmpty(catchItem))
+            _main.SpawnManager?.SpawnDroppedItem(catchItem, 1, GlobalPosition + Vector3.Up * 0.8f);
+        SoundManager.Play("Item_10", -5f, 0.08f);
+        return true;
+    }
+
+    public bool TryCatchAmbientCritterWithNetForTest(string itemId) => TryCatchAmbientCritter(itemId);
 
     private bool TryFillBottleWithHoney()
     {

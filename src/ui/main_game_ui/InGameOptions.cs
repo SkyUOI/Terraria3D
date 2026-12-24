@@ -11,6 +11,10 @@ public partial class MainGameUi
     private Control _settingsPage = null!;
     private readonly Button[] _categories = new Button[6];
     private float _row;
+    private const float SettingsRightCenterX = 147.5f;
+    private const float SettingsSliderCenterX = 77.5f;
+    private const float SettingsSliderX = 152f;
+    private const float SettingsSliderWidth = 133.5f;
     private string Menu(int key) => Tr($"Legacy.LegacyMenu.{key}");
 
     private void BuildSettingsModal()
@@ -241,7 +245,7 @@ public partial class MainGameUi
 
     private void Heading(string title)
     {
-        var label = Caption(_settingsPage, "Heading", title, 0, _row, 17);
+        var label = Caption(_settingsPage, "Heading", title, SettingsRightCenterX - 152.5f, _row, 17);
         label.Size = new Vector2(305, 25);
         label.HorizontalAlignment = HorizontalAlignment.Center;
         _row += 28;
@@ -249,7 +253,13 @@ public partial class MainGameUi
 
     private void SliderRow(string name, string title, float value, float min, float max, Action<float> onChange)
     {
-        var label = Caption(_settingsPage, name + "Value", $"{title} {value:P0}", 12, _row, 16);
+        var label = Caption(_settingsPage, name + "Value", $"{title} {value:P0}", 0, _row, 16);
+        void CenterLabel(string text)
+        {
+            label.Text = text;
+            label.Position = new Vector2(SettingsSliderCenterX - label.GetCombinedMinimumSize().X * 0.5f, _row);
+        }
+        CenterLabel($"{title} {value:P0}");
         var slider = new HSlider
         {
             Name = name,
@@ -257,8 +267,8 @@ public partial class MainGameUi
             MaxValue = max,
             Step = 0.01,
             Value = value,
-            Position = new Vector2(150, _row),
-            Size = new Vector2(134, 24),
+            Position = new Vector2(SettingsSliderX, _row),
+            Size = new Vector2(SettingsSliderWidth, 24),
             FocusMode = FocusModeEnum.None,
         };
         var grabber = LocalAssets.Image("ColorSlider");
@@ -280,7 +290,7 @@ public partial class MainGameUi
         slider.AddThemeStyleboxOverride("grabber_area_highlight", fill);
         slider.ValueChanged += current =>
         {
-            label.Text = $"{title} {current:P0}";
+            CenterLabel($"{title} {current:P0}");
             onChange((float)current);
         };
         _settingsPage.AddChild(slider);
@@ -295,7 +305,7 @@ public partial class MainGameUi
             action();
             button.Text = title();
         }, 17, new Color("c5c5c5"));
-        button.Position = new Vector2(2, _row);
+        button.Position = new Vector2(SettingsRightCenterX - 150f, _row);
         button.Size = new Vector2(300, 26);
         button.PivotOffset = button.Size * 0.5f;
         _row += 29;

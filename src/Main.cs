@@ -661,6 +661,49 @@ public partial class Main : Node3D
             existingChests.Add(spec.ChestKey);
         }
 
+        // Dungeon wing furniture sets and Underworld ruined-house Obsidian furniture:
+        // placed as world furniture/storage dressers so mining recovers the matching item.
+        int pvx = dcx - 8, pvz = dcz + 6, gvx = dcx + 8, gvz = dcz - 6;
+        int hellX = WorldFeatures.HellFortCenterX, hellZ = WorldFeatures.HellFortCenterZ;
+        int hellY = WorldFeatures.HellFortFloorY + 1;
+        (string Id, int X, int Y, int Z)[] furnitureSites =
+        [
+            ("BlueDungeonBookcase", dcx - 4, dTop - 17, dcz - 5),
+            ("BlueDungeonBed", dcx + 2, dTop - 17, dcz - 5),
+            ("BlueDungeonPiano", dcx - 4, dTop - 17, dcz - 2),
+            ("BlueDungeonDresser", dcx + 4, dTop - 17, dcz - 2),
+            ("BlueDungeonSofa", dcx - 4, dTop - 17, dcz + 2),
+            ("BlueDungeonTable", dcx + 4, dTop - 17, dcz + 4),
+            ("BlueDungeonWorkBench", dcx + 1, dTop - 17, dcz + 1),
+            ("BlueDungeonChair", dcx - 5, dTop - 17, dcz + 1),
+            ("PinkDungeonBookcase", pvx - 4, dTop - 37, pvz - 5),
+            ("PinkDungeonBed", pvx + 2, dTop - 37, pvz - 5),
+            ("PinkDungeonPiano", pvx - 4, dTop - 37, pvz - 2),
+            ("PinkDungeonDresser", pvx + 3, dTop - 37, pvz - 2),
+            ("PinkDungeonSofa", pvx - 4, dTop - 37, pvz + 2),
+            ("PinkDungeonTable", pvx + 3, dTop - 37, pvz + 4),
+            ("PinkDungeonWorkBench", pvx - 5, dTop - 37, pvz + 1),
+            ("PinkDungeonChair", pvx + 4, dTop - 37, pvz + 2),
+            ("GreenDungeonBookcase", gvx - 4, dTop - 59, gvz - 5),
+            ("GreenDungeonBed", gvx + 2, dTop - 59, gvz - 5),
+            ("GreenDungeonPiano", gvx - 4, dTop - 59, gvz + 2),
+            ("GreenDungeonDresser", gvx + 3, dTop - 59, gvz + 2),
+            ("GreenDungeonSofa", gvx - 3, dTop - 59, gvz - 1),
+            ("GreenDungeonTable", gvx + 2, dTop - 59, gvz + 4),
+            ("GreenDungeonWorkBench", gvx - 5, dTop - 59, gvz + 1),
+            ("GreenDungeonChair", gvx + 5, dTop - 59, gvz - 4),
+            ("ObsidianBookcase", hellX - 4, hellY, hellZ - 5),
+            ("ObsidianBed", hellX + 2, hellY, hellZ - 5),
+            ("ObsidianPiano", hellX - 4, hellY, hellZ - 2),
+            ("ObsidianDresser", hellX + 3, hellY, hellZ + 4),
+            ("ObsidianSofa", hellX - 3, hellY, hellZ + 2),
+            ("ObsidianTable", hellX + 3, hellY, hellZ + 2),
+            ("ObsidianWorkBench", hellX - 5, hellY, hellZ + 1),
+            ("ObsidianChair", hellX + 5, hellY, hellZ - 1),
+        ];
+        foreach (var site in furnitureSites)
+            AddStructureFurnitureAt(site.Id, new Vector3I(site.X, site.Y, site.Z));
+
         // Subterranean Jungle Temple (buried deep inside Underground Jungle, top = TempleTopY).
         int tTop = WorldFeatures.TempleTopY;
         int tcx = WorldFeatures.TempleCenterX, tcz = WorldFeatures.TempleCenterZ;
@@ -1830,6 +1873,32 @@ public partial class Main : Node3D
         foreach (var (itemId, amount) in items)
             chest.AddItem(itemId, amount);
         AddChild(chest);
+    }
+
+    private void AddStructureFurnitureAt(string furnitureId, Vector3I voxelPos)
+    {
+        if (Terrain == null) return;
+        foreach (Node node in GetTree().GetNodesInGroup("floor_models"))
+            if (node is PlacedHouseItem existing && !existing.IsQueuedForDeletion() &&
+                existing.FurnitureId == furnitureId) return;
+        if (PlacedChest.IsDresserItem(furnitureId))
+        {
+            foreach (Node node in GetTree().GetNodesInGroup("placed_chest"))
+                if (node is PlacedChest chest && !chest.IsQueuedForDeletion() &&
+                    chest.ChestKey == furnitureId) return;
+            AddStructureChest(furnitureId, voxelPos);
+            return;
+        }
+        var cells = PlacedHouseItem.FloorSize(furnitureId);
+        if (cells == Vector2I.Zero) return;
+        Vector3 worldPos = Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0.0f, 0.5f));
+        if (cells.X % 2 == 0) worldPos.X += Constants.BlockSize / 2f;
+        AddChild(new PlacedHouseItem
+        {
+            FurnitureId = furnitureId,
+            VoxelPos = voxelPos,
+            Position = worldPos,
+        });
     }
 
     private void AddStructureStationIfMissing(string stationId, Vector3I voxelPos)

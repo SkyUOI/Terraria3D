@@ -112,22 +112,13 @@ public partial class MainGameUi
             };
         }
 
+        // Vanilla DrawInfoAccs calls MouseTextNoOverride -> MouseTextInner:
+        // non-item info text is plain outlined MouseText at mouse + (14, 14);
+        // it never draws the item-tooltip DrawInvBG dark panel.
         _infoTooltip = Layer(_hudRoot, "InfoTooltip");
         _infoTooltip.ZIndex = 31;
         _infoTooltip.Visible = false;
-        var tipBg = new NinePatchRect
-        {
-            Texture = LocalAssets.Image("UI/PanelBackground"),
-            MouseFilter = MouseFilterEnum.Ignore,
-            PatchMarginLeft = 12,
-            PatchMarginRight = 12,
-            PatchMarginTop = 12,
-            PatchMarginBottom = 12,
-            Modulate = new Color("101735dc"),
-        };
-        _infoTooltip.AddChild(tipBg);
-        tipBg.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _infoTipText = Caption(_infoTooltip, "InfoTooltipText", "", 13, 7, 18);
+        _infoTipText = Caption(_infoTooltip, "InfoTooltipText", "", 0, 0, 18, 2);
     }
 
     public void LayoutInfoHud()
@@ -382,14 +373,17 @@ public partial class MainGameUi
             return;
         }
         if (_infoTipText.Text != tip) _infoTipText.Text = tip;
-        _infoTooltip.Size = _infoTipText.GetCombinedMinimumSize() + new Vector2(26, 14);
+        _infoTooltip.Size = _infoTipText.GetCombinedMinimumSize();
+        _infoTipText.Size = _infoTooltip.Size;
         Vector2 mouse = GetViewport().GetMousePosition();
         Rect2 iconRect = infoRow.Root.GetGlobalRect();
         Vector2 anchor = iconRect.HasPoint(mouse) ? mouse : iconRect.GetCenter();
         Vector2 localAnchor = anchor / _hudRoot.Scale;
-        Vector2 pos = localAnchor + new Vector2(14, 17);
-        if (pos.X + _infoTooltip.Size.X > _hudRoot.Size.X - 6) pos.X = localAnchor.X - _infoTooltip.Size.X - 12;
-        if (pos.Y + _infoTooltip.Size.Y > _hudRoot.Size.Y - 6) pos.Y = localAnchor.Y - _infoTooltip.Size.Y - 12;
+        Vector2 pos = localAnchor + new Vector2(14, 14);
+        if (pos.X + _infoTooltip.Size.X + 40 > _hudRoot.Size.X)
+            pos.X = _hudRoot.Size.X - _infoTooltip.Size.X - 40;
+        if (pos.Y + _infoTooltip.Size.Y + 40 > _hudRoot.Size.Y)
+            pos.Y = _hudRoot.Size.Y - _infoTooltip.Size.Y - 40;
         _infoTooltip.Position = pos.Max(Vector2.Zero).Round();
         _infoTooltip.Visible = true;
     }

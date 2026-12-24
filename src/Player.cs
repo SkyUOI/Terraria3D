@@ -136,6 +136,8 @@ public partial class Player : CharacterBody3D, IDamageable
     public int JungleRoseRollOverrideForTest { get; set; } = -1;
     /// <summary>Test override for Vines + CordageGuide Next(2): -1 random, 0 success, 1 fail.</summary>
     public int VineCordageRollOverrideForTest { get; set; } = -1;
+    /// <summary>Test override for Hallowed Plants tile 73 Lucky Clover Next(1000): -1 random, 0 success.</summary>
+    public int LuckyCloverRollOverrideForTest { get; set; } = -1;
     /// <summary>Test override for NPC.SpawnNPC BlueSlime -> Pinky RollLuck(180): -1 random, 0 converts to Pinky.</summary>
     public int PinkySpawnRollOverrideForTest { get; set; } = -1;
     public float InvincibilityTimeRemaining => _invincibilityTimer;
@@ -1912,11 +1914,13 @@ public partial class Player : CharacterBody3D, IDamageable
         int jungleRoseCount = PlantDropRules.JungleRoseDropCount(blockId, JungleRoseRollOverrideForTest);
         int vineRopeCount = PlantDropRules.VineRopeDropCount(blockId, VineCordageRollOverrideForTest,
             Equipment.HasAccessory(PlantDropRules.CordageGuideItemId));
+        int luckyCloverCount = PlantDropRules.LuckyCloverDropCount(blockId, LuckyCloverRollOverrideForTest);
         // Vanilla Player.ItemCheck_CutTiles Sickle branch: cutting wild plants yields Hay.
         int hayCount = 0;
         if (Inventory.SelectedItem?.ItemId == PlantDropRules.SickleItemId)
         {
-            int roll = SickleHayRollOverrideForTest >= 0 ? SickleHayRollOverrideForTest : GD.RandRange(0, 1);
+            int maxRoll = blockId == PlantDropRules.HallowedPlantsBlockId ? 2 : 1;
+            int roll = SickleHayRollOverrideForTest >= 0 ? SickleHayRollOverrideForTest : GD.RandRange(0, maxRoll);
             hayCount = PlantDropRules.SickleHayDropCount(blockId, roll);
         }
         RemoveTerrainCell(tool, voxelPos);
@@ -1929,6 +1933,8 @@ public partial class Player : CharacterBody3D, IDamageable
             Inventory.AddItem(PlantDropRules.JungleRoseItemId, jungleRoseCount);
         if (vineRopeCount > 0)
             Inventory.AddItem(PlantDropRules.VineRopeItemId, vineRopeCount);
+        if (luckyCloverCount > 0)
+            Inventory.AddItem(PlantDropRules.LuckyCloverItemId, luckyCloverCount);
         if (hayCount > 0)
             Inventory.AddItem(PlantDropRules.HayItemId, hayCount);
         return true;

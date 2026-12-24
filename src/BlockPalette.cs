@@ -69,6 +69,8 @@ internal static class BlockPalette
         ("JungleRose", 61, "b65a5e", ExtraKind.CutoutPlant, 6),
         // Vanilla tile 52 Vines (case 52/62/382 CordageGuide rope source), appended last.
         ("Vines", 52, "55a844", ExtraKind.CutoutPlant, 0),
+        // Vanilla tile 73 Plants2 frameX<108 (Hallowed grass plants, Lucky Clover 1/1000 source), appended last.
+        ("HallowedPlants", 73, "7ac95a", ExtraKind.CutoutPlant, 0),
     ];
 
     // Cumulative progression blocks appended after VOX-01/plant models so legacy IDs stay stable.
@@ -1394,11 +1396,11 @@ internal static class BlockPalette
     public static bool SupportsShaping(string id) =>
         !id.EndsWith("Trunk", StringComparison.Ordinal) &&
         id is not ("Leaves" or "Air" or "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "AbigailsFlower" or
-            "JungleRose" or "Vines" or "RadioThingMonolith" or "CobwebBlock" or "MinecartTrack" or "PressureTrack" or "BoosterTrack");
+            "JungleRose" or "Vines" or "HallowedPlants" or "RadioThingMonolith" or "CobwebBlock" or "MinecartTrack" or "PressureTrack" or "BoosterTrack");
 
     public static bool IsTrackBlock(string id) => id is "MinecartTrack" or "PressureTrack" or "BoosterTrack";
 
-    public static bool IsCutoutPlant(string id) => id is "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "AbigailsFlower" or "JungleRose" or "Vines" or "CobwebBlock";
+    public static bool IsCutoutPlant(string id) => id is "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "AbigailsFlower" or "JungleRose" or "Vines" or "HallowedPlants" or "CobwebBlock";
 
     public static string ShapeSuffix(int shape) => shape switch
     {

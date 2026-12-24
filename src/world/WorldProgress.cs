@@ -357,8 +357,38 @@ public partial class WorldProgress : Node
         tool.SetVoxel(cell, (ulong)nextModel);
         _main?.Persistence?.RecordVoxelEdit(cell, nextModel);
         _main?.Network?.NotifyLocalVoxelEdit(cell, nextModel);
+        if (biome == "Hallow" && nextId == "HallowedGrass")
+            TryGrowHallowedPlant(tool, cell);
         targetBiome = biome;
         return true;
+    }
+
+    /// <summary>
+    /// Hallowed grass surface growth approximation for vanilla tile 73 Plants2:
+    /// converted exposed HallowedGrass cells can grow the HallowedPlants cutout.
+    /// Deterministic 1/4 hash roll; test override forces grow/skip.
+    /// </summary>
+    private void TryGrowHallowedPlant(VoxelTool tool, Vector3I grassCell)
+    {
+        int plantModel = Blocks.Model("HallowedPlants");
+        if (plantModel <= 0 || _main?.Terrain == null) return;
+        var above = grassCell + Vector3I.Up;
+        if (!tool.IsAreaEditable(new Aabb((Vector3)above, Vector3.One))) return;
+        if ((int)tool.GetVoxel(above) != 0) return;
+        if (grassCell.Y < BiomeDetector.GetSurfaceHeight(grassCell.X, grassCell.Z) - 2) return;
+        bool grow;
+        if (HallowedPlantRollOverrideForTest >= 0)
+            grow = HallowedPlantRollOverrideForTest == 0;
+        else
+        {
+            uint h = WorldPlan.HashSeed(WorldPlan.Seed +
+                (grassCell.X * 73856093 ^ grassCell.Y * 19349663 ^ grassCell.Z * 83492791), 0x73A4u);
+            grow = h % 4u == 0u;
+        }
+        if (!grow) return;
+        tool.SetVoxel(above, (ulong)plantModel);
+        _main.Persistence?.RecordVoxelEdit(above, plantModel);
+        _main.Network?.NotifyLocalVoxelEdit(above, plantModel);
     }
 
     // ── Sunflower blocking (vanilla CountNearBlocksTypes(x,y,2,1,27) > 0) ──
@@ -391,6 +421,9 @@ public partial class WorldProgress : Node
                cell.Y >= minY - 2 && cell.Y <= maxY + 2 &&
                Math.Abs(cell.Z - anchor.Z) <= 2;
     }
+
+    /// <summary>Test override for Hallowed grass conversion plant growth: -1 1/4 hash roll, 0 grow, 1 skip.</summary>
+    public int HallowedPlantRollOverrideForTest { get; set; } = -1;
 
     /// <summary>Test hook for trees without the optional Sunflower placed model.</summary>
     public void RegisterSunflowerForTest(Vector3I anchor, Vector2I cells = default)
@@ -444,6 +477,8 @@ public partial class WorldProgress : Node
                     tool.SetVoxel(cell, (ulong)nextModel);
                     _main.Persistence?.RecordVoxelEdit(cell, nextModel);
                     _main.Network?.NotifyLocalVoxelEdit(cell, nextModel);
+                    if (targetBiome == "Hallow" && nextId == "HallowedGrass")
+                        TryGrowHallowedPlant(tool, cell);
                     converted++;
                 }
         if (converted > 0)

@@ -21,11 +21,13 @@ public static class PlantDropRules
     public const string VinesBlockId = "Vines";
     public const string VineRopeItemId = "VineRope";
     public const string CordageGuideItemId = "CordageGuide";
+    public const string HallowedPlantsBlockId = "HallowedPlants";
+    public const string LuckyCloverItemId = "LuckyClover";
     /// <summary>WorldGen.KillTile_GetItemDrops tile 61: Main.rand.Next(20) == 0.</summary>
     public const int JungleRoseDropDenominator = 20;
 
     public static bool IsSeedDroppingPlant(string? blockId) =>
-        blockId is "TallGrass" or "YellowMarigold" or "SkyBlueFlower";
+        blockId is "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or HallowedPlantsBlockId;
 
     public static bool ShouldDropSeeds(string? blockId, bool hasBlowpipe, bool hasBlowgun)
     {
@@ -76,9 +78,31 @@ public static class PlantDropRules
         return roll == 0 ? 1 : 0;
     }
 
+    /// <summary>
+    /// Vanilla WorldGen.KillTile_DropBait tile 73 frameX<108: Main.rand.Next(1000)==0
+    /// drops Lucky Clover 5574 (Lucky Clover shimmers to Wilted Clover 5575).
+    /// </summary>
+    public const int LuckyCloverDropDenominator = 1000;
+
+    public static int LuckyCloverDropCount(string? blockId, int rollOverride = -1)
+    {
+        if (blockId != HallowedPlantsBlockId) return 0;
+        int roll = rollOverride >= 0 ? rollOverride : GD.RandRange(0, LuckyCloverDropDenominator - 1);
+        return roll == 0 ? 1 : 0;
+    }
+
+    /// <summary>
+    /// Vanilla Player.ItemCheck_CutTiles Sickle branch: tile 3/24/61/110/201/529/637
+    /// yield Hay Next(1,3) (1..2); tile 73/74/113 yield Hay Next(2,5) (2..4).
+    /// </summary>
     public static int SickleHayDropCount(string? blockId, int roll)
     {
         if (!IsHayDroppingPlant(blockId)) return 0;
+        if (blockId == HallowedPlantsBlockId)
+        {
+            int clamped = roll < 0 ? 0 : roll > 2 ? 2 : roll;
+            return 2 + clamped;
+        }
         return roll <= 0 ? 1 : 2;
     }
 }

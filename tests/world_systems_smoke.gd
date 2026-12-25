@@ -44,6 +44,14 @@ func run_checks():
 	if get_nodes_in_group("placed_chest").size() < 1:
 		return fail("Expected starter treasure chest in placed_chest group.")
 	for chest in get_nodes_in_group("placed_chest"):
+		# Storage dressers share the placed_chest group for minimap/storage routing but
+		# use the PlacedHouseItem 3D model rather than ChestModel.
+		if str(chest.ChestKey).ends_with("Dresser"):
+			if chest.get_child_count() == 0:
+				return fail("Storage dresser %s is missing its 3D visual." % str(chest.ChestKey))
+			if chest.get_node_or_null("ChestFallbackSprite") != null:
+				return fail("Storage dresser %s fell back to a flat billboard sprite." % str(chest.ChestKey))
+			continue
 		if chest.get_node_or_null("ChestModel") == null:
 			return fail("Placed chest is missing its Blender 3D ChestModel.")
 		if chest.get_node_or_null("ChestFallbackSprite") != null:

@@ -108,8 +108,8 @@ func _initial_stage_ready() -> bool:
 	return bool(full.IsNetworkProxy) and bool(partial.IsNetworkProxy) and bool(hdyn.IsNetworkProxy)
 
 func _rejoin_stage_ready() -> bool:
-	if _storage_chest_count() != 4:
-		return false
+	# World generation already seeds storage dressers/chests; validate only the
+	# explicit two-process test anchors instead of a global storage_chests count.
 	for key in ["reclaim", "vanish"]:
 		if _chest_at(anchors[key]) != null:
 			return false

@@ -15,6 +15,7 @@ public partial class ArrowProjectile : Node3D
     public float Knockback { get; set; } = 3.5f;
     public Player? OwnerPlayer { get; set; }
     public float Gravity { get; set; } = 12.0f;
+    public float RemainingLifeSeconds => Mathf.Max(0f, MaxLife - _life);
 
     private float _life;
     private const float MaxLife = 6.0f;
@@ -75,6 +76,9 @@ public partial class ArrowProjectile : Node3D
         if (hit.Count > 0)
         {
             var collider = hit["collider"].As<Node>();
+            if (collider is entities.bosses.Boss reflectingBoss &&
+                reflectingBoss.TryReflectPlayerProjectile(this, hit["position"].AsVector3()))
+                return;
             if (collider is not entities.npcs.Npc && collider is IDamageable target && target != OwnerPlayer && !target.IsDead)
             {
                 Vector3 dir = Velocity.Normalized();

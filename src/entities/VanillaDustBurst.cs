@@ -41,8 +41,8 @@ public partial class VanillaDustBurst : Node3D
             GroupName = group,
             NoGravity = noGravity,
         };
-        var atlas = LocalAssets.Image("Dust");
-        if (atlas == null)
+        var atlas = LocalAssets.RawImage("Dust");
+        if (atlas == null || atlas.IsEmpty())
         {
             parent.AddChild(burst);
             burst.GlobalPosition = worldPosition;
@@ -57,10 +57,14 @@ public partial class VanillaDustBurst : Node3D
         {
             int band = dustId / 100;
             int column = dustId % 100;
-            var region = new Rect2(column * 10, (band * 3 + sub) * 10, 8, 8);
+            var region = new Rect2I(column * 10, (band * 3 + sub) * 10, 8, 8);
+            // StandardMaterial3D ignores AtlasTexture remapping in 3D and would
+            // otherwise display the whole Dust atlas as a noisy mosaic; bake each
+            // authentic 8x8 dust subframe into its own ImageTexture instead.
+            var frameImage = atlas.GetRegion(region);
             materials[sub] = new StandardMaterial3D
             {
-                AlbedoTexture = new AtlasTexture { Atlas = atlas, Region = region, FilterClip = true },
+                AlbedoTexture = ImageTexture.CreateFromImage(frameImage),
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
                 BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,

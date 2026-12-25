@@ -35,6 +35,32 @@ public partial class Boss
     public bool MechdusaFormationActive => _isMechQueen
         ? !IsDead && !IsQueuedForDeletion()
         : ActiveMechQueen != null;
+
+    private readonly record struct MidReflectableProjectile(
+        Vector3 Position, Vector3 Velocity, int Damage, Player Owner, Color Color,
+        float Radius, float LifeSeconds, float Gravity,
+        string SpriteName, int SpriteFrames, float SpritePixel, float SpriteFps);
+
+    public int ReflectedPlayerProjectiles { get; private set; }
+
+    /// <summary>Vanilla NPC.reflectsProjectiles: only Retinazer/Spazmatism during their
+    /// 100+100 tick phase-transition spins while IsMechQueenUp (linked to Mechdusa).</summary>
+    public bool ReflectsPlayerProjectiles =>
+        MechdusaFormationActive && (TypeId switch
+        {
+            "Retinazer" => _retAi0 is 1 or 2,
+            "Spazmatism" => _spazAi0 is 1 or 2,
+            _ => false,
+        });
+
+    private Vector3 MidReflectHitCenter =>
+        HitCollider != null && GodotObject.IsInstanceValid(HitCollider)
+            ? HitCollider.GlobalPosition
+            : GlobalPosition;
+
+    private float MidReflectHitRadius =>
+        HitCollider?.Shape is SphereShape3D sphere ? sphere.Radius : 0.75f;
+
     public Vector3 MechdusaQueenCenterForTest => MechdusaQueenCenter;
     public float MechdusaFormationAngleForTest => MechdusaAngle;
     public float MechdusaDestroyerRotationForTest => MechdusaDestroyerRotation;
@@ -56,6 +82,115 @@ public partial class Boss
     {
         if (queen != null && queen.IsMechdusaQueen)
             _mechQueen = queen;
+    }
+
+    /// <summary>
+    /// Vanilla NPC.ReflectProjectiles/ReflectProjectile: convert a friendly player
+    /// magic/gun/arrow projectile overlapping the reflecting eye into a hostile
+    /// BossHazardProjectile keeping its sprite, speed and quarter integer damage.
+    /// </summary>
+    public bool TryReflectPlayerProjectile(Node3D? source, Vector3? positionOverride = null)
+    {
+        if (source == null || !GodotObject.IsInstanceValid(source) || source.IsQueuedForDeletion())
+            return false;
+        if (!ReflectsPlayerProjectiles) return false;
+        var main = MainScene;
+        if (main == null || main.Network?.IsClient == true) return false;
+        var spawner = main.SpawnManager;
+        if (spawner == null) return false;
+        if (!TryCaptureMidReflectable(source, out MidReflectableProjectile data)) return false;
+        Vector3 position = positionOverride ?? source.GlobalPosition;
+        float reach = MidReflectHitRadius + data.Radius;
+        if (MidReflectHitCenter.DistanceSquaredTo(position) > reach * reach)
+            return false;
+
+        // Vanilla ReflectProjectile:
+        // vector = player.Center - proj.Center; Normalize; *= oldVelocity.Length()
+        // velocity = random(-100..100); Normalize; *= oldSpeed;
+        // velocity += vector * 20; Normalize; *= oldSpeed
+        Vector3 toOwner = data.Owner.GlobalPosition + Vector3.Up * 0.75f - position;
+        toOwner = toOwner.LengthSquared() > 0.0001f ? toOwner.Normalized() : Vector3.Forward;
+        float oldSpeed = data.Velocity.Length();
+        Vector3 random = new(
+            (float)GD.RandRange(-100.0, 100.0),
+            (float)GD.RandRange(-100.0, 100.0),
+            (float)GD.RandRange(-100.0, 100.0));
+        random = random.LengthSquared() > 0.0001f ? random.Normalized() : toOwner;
+        Vector3 velocity = random * oldSpeed + toOwner * oldSpeed * 20f;
+        velocity = velocity.LengthSquared() > 0.0001f
+            ? velocity.Normalized() * oldSpeed
+            : Vector3.Zero;
+
+        int reflectedDamage = data.Damage / 2 / 2;
+        var hazard = spawner.SpawnHostileProjectile(position, velocity, data.Color, reflectedDamage,
+            data.Radius, data.LifeSeconds, data.Owner, data.SpriteName, data.SpriteFrames,
+            data.SpritePixel, data.SpriteFps);
+        if (hazard == null) return false;
+        hazard.ArcGravity = data.Gravity;
+
+        // Vanilla SoundID.Item150 + three dust 31 particles at the projectile position.
+        SoundManager.PlayAt("Item_150", position, -4f, 0.04f);
+        Terraria3D.entities.VanillaDustBurst.Spawn(main, position, 31, 3, 1.5f, 0.45f, 0.45f,
+            0.8f, "mechdusa_reflect_dust");
+
+        source.SetPhysicsProcess(false);
+        source.QueueFree();
+        ReflectedPlayerProjectiles++;
+        return true;
+    }
+
+    private static bool IsValidMidReflectOwner(Player? owner) =>
+        owner != null && GodotObject.IsInstanceValid(owner) && !owner.IsDead;
+
+    private bool TryCaptureMidReflectable(Node3D source, out MidReflectableProjectile data)
+    {
+        data = default;
+        switch (source)
+        {
+            case MagicProjectile magic:
+                if (magic.NetworkVisualOnly || !string.IsNullOrEmpty(magic.ShatterStatusBuffId) ||
+                    magic.Damage <= 0 || !IsValidMidReflectOwner(magic.OwnerPlayer))
+                    return false;
+                data = new MidReflectableProjectile(
+                    magic.GlobalPosition, magic.Velocity, magic.Damage, magic.OwnerPlayer!,
+                    magic.BoltColor, Mathf.Max(0.1f, magic.CollisionRadius), magic.RemainingLifeSeconds,
+                    magic.GravityScale > 0f ? 9.8f * magic.GravityScale : 0f,
+                    magic.SpriteName, magic.SpriteFrames, magic.SpritePixelWorldSize, magic.SpriteFps);
+                return true;
+            case GunProjectile gun:
+                if (gun.HasExploded || gun.Damage <= 0 || !IsValidMidReflectOwner(gun.OwnerPlayer))
+                    return false;
+                data = new MidReflectableProjectile(
+                    gun.GlobalPosition, gun.Velocity, gun.Damage, gun.OwnerPlayer!,
+                    gun.BoltColor, gun.ExplosionRadius > 0f ? 0.5f : 0.28f, gun.RemainingLifeSeconds,
+                    gun.Gravity, gun.SpriteName, gun.SpriteFrames, gun.SpritePixelWorldSize,
+                    gun.SpriteFps);
+                return true;
+            case ArrowProjectile arrow:
+                if (arrow.Damage <= 0 || !IsValidMidReflectOwner(arrow.OwnerPlayer))
+                    return false;
+                data = new MidReflectableProjectile(
+                    arrow.GlobalPosition, arrow.Velocity, arrow.Damage, arrow.OwnerPlayer!,
+                    new Color(0.56f, 0.36f, 0.20f), 0.25f, arrow.RemainingLifeSeconds,
+                    arrow.Gravity, "Projectile_1", 2, 0.03125f, 8f);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void TickMechdusaProjectileReflection()
+    {
+        if (!ReflectsPlayerProjectiles || GetTree() == null) return;
+        foreach (Node node in GetTree().GetNodesInGroup("magic_projectile"))
+            if (node is MagicProjectile magic)
+                TryReflectPlayerProjectile(magic);
+        foreach (Node node in GetTree().GetNodesInGroup("ranged_projectile"))
+            if (node is GunProjectile gun)
+                TryReflectPlayerProjectile(gun);
+        foreach (Node node in GetTree().GetNodesInGroup("arrow_projectile"))
+            if (node is ArrowProjectile arrow)
+                TryReflectPlayerProjectile(arrow);
     }
 
     internal Vector3 MechdusaFormationTarget(Vector2 offset2D) =>
@@ -489,6 +624,7 @@ public partial class Boss
 
         if (_retAi0 is 1 or 2)
         {
+            TickMechdusaProjectileReflection();
             if (_retAi0 == 1)
             {
                 _retAi2 = Mathf.Min(0.5f, _retAi2 + 0.005f * td);
@@ -808,6 +944,7 @@ public partial class Boss
 
         if (_spazAi0 is 1 or 2)
         {
+            TickMechdusaProjectileReflection();
             if (_spazAi0 == 1)
                 _spazAi2 = Mathf.Min(0.5f, _spazAi2 + 0.005f * td);
             else

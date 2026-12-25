@@ -29,6 +29,7 @@ public partial class MagicProjectile : Node3D
     public float SpritePixelWorldSize { get; set; } = 0.03f;
     public float SpriteFps { get; set; } = 8f;
     public float LifeSeconds { get; set; } = 3.5f;
+    public float RemainingLifeSeconds => Mathf.Max(0f, LifeSeconds - _age);
     public float HomingRange { get; set; }
     public float HomingSpeed { get; set; } = 15f;
     public float HomingTurn { get; set; } = 0.075f;
@@ -426,6 +427,9 @@ public partial class MagicProjectile : Node3D
                     }
                     continue;
                 }
+                if (collider is entities.bosses.Boss reflectingBoss &&
+                    reflectingBoss.TryReflectPlayerProjectile(this, nextPos))
+                    return;
                 ulong id = collider.GetInstanceId();
                 bool localImmunity = UsesLocalNPCImmunity || RepeatHitCooldownSeconds > 0f;
                 bool repeatHit = false;

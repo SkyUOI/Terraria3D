@@ -31,6 +31,7 @@ public partial class GunProjectile : Node3D
     public Color ExplosionColor { get; set; } = new(1.0f, 0.62f, 0.2f);
     public int HitCount { get; private set; }
     public bool HasExploded { get; private set; }
+    public float RemainingLifeSeconds => Mathf.Max(0f, LifeSeconds - _age);
 
     private readonly HashSet<ulong> _hitIds = new();
     private Node3D? _rocketRig;
@@ -186,6 +187,9 @@ public partial class GunProjectile : Node3D
                 if (collider == OwnerPlayer || collider is entities.npcs.Npc ||
                     collider is not IDamageable target || target.IsDead)
                     continue;
+                if (collider is entities.bosses.Boss reflectingBoss &&
+                    reflectingBoss.TryReflectPlayerProjectile(this, next))
+                    return;
                 if (ExplosionRadius > 0f)
                 {
                     BeginExplosion(next);

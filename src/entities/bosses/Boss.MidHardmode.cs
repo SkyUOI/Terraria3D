@@ -30,6 +30,17 @@ public partial class Boss
     internal float MechdusaAngle =>
         (_isMechQueen ? _primeVelPx.X : ActiveMechQueen?._primeVelPx.X ?? 0f) * 0.025f;
     public float MechdusaDestroyerRotation => MechdusaAngle * 0.75f + Mathf.Pi;
+    /// <summary>Vanilla NPC rotation mapped to 3D: 2D screen up vector (sin r, cos r)
+    /// in the XY plane, with +Y = screen up and MechdusaDestroyerRotation = PI meaning
+    /// the Destroyer head's mandibles point straight down under the queen.</summary>
+    public Vector3 MechdusaDestroyerHeadForward
+    {
+        get
+        {
+            float rotation = MechdusaDestroyerRotation;
+            return new Vector3(Mathf.Sin(rotation), Mathf.Cos(rotation), 0f);
+        }
+    }
     public bool IsMechdusaQueen => _isMechQueen;
     public Boss? MechdusaQueen => _mechQueen;
     public bool MechdusaFormationActive => _isMechQueen
@@ -383,16 +394,18 @@ public partial class Boss
         {
             case "Retinazer":
                 _retAi0 = 0; _retAi1 = 0; _retAi2 = 0f; _retAi3 = 0f;
-                _retLocalLaser = 0f; _retVelPx = Vector3.Zero;
+                _retLocalLaser = 0f; _retVelPx = Vector3.Zero; _retVisualSpin = 0f;
                 RetinazerDashes = 0; RetinazerLasersFired = 0;
                 break;
             case "Spazmatism":
                 _spazAi0 = 0; _spazAi1 = 0; _spazAi2 = 0f; _spazAi3 = 0f;
                 _spazLocalFire = 0f; _spazLocalSound = 0f; _spazVelPx = Vector3.Zero;
+                _spazVisualSpin = 0f;
                 SpazmatismDashes = 0; SpazmatismProjectilesFired = 0;
                 break;
             case "SkeletronPrime":
                 _primeAi1 = 0; _primeAi2 = 0f; _primeVelPx = Vector3.Zero;
+                _primeFormationRoll = 0f;
                 SkeletronPrimeSpins = 0;
                 break;
             case "TheDestroyer":
@@ -448,8 +461,12 @@ public partial class Boss
     private float _retAi3;
     private float _retLocalLaser;
     private Vector3 _retVelPx;
+    private float _retVisualSpin;
 
     public int RetinazerAiState => _retAi0;
+    /// <summary>Accumulated vanilla transition rotation (radians). aiStyle 30 adds
+    /// rotation += ai[2] each tick during the 100+100 tick phase transition.</summary>
+    public float RetinazerTransitionSpin => _retVisualSpin;
     public int RetinazerSubState => (int)_retAi1;
     public float RetinazerStateTimer => _retAi2;
     public bool RetinazerInTransition => _retAi0 is 1 or 2;
@@ -477,6 +494,7 @@ public partial class Boss
         if (TypeId != "Retinazer" || IsDead) return;
         _retAi0 = 3; _retAi1 = 0; _retAi2 = 0f; _retAi3 = 0f;
         _retLocalLaser = 0f;
+        _retVisualSpin = 0f;
         if (CurrentPhaseIndex < 1 && Phases.Length > 1) EnterPhase(1);
     }
 
@@ -633,6 +651,8 @@ public partial class Boss
             {
                 _retAi2 = Mathf.Max(0f, _retAi2 - 0.005f * td);
             }
+            // Vanilla aiStyle 30 phase transition: rotation += ai[2] each tick.
+            _retVisualSpin += _retAi2 * td;
             _retAi1 += td;
             if (_retAi1 >= 100f)
             {
@@ -768,8 +788,11 @@ public partial class Boss
     private float _spazLocalFire;
     private float _spazLocalSound;
     private Vector3 _spazVelPx;
+    private float _spazVisualSpin;
 
     public int SpazmatismAiState => _spazAi0;
+    /// <summary>Accumulated vanilla aiStyle 31 transition rotation (radians).</summary>
+    public float SpazmatismTransitionSpin => _spazVisualSpin;
     public int SpazmatismSubState => (int)_spazAi1;
     public float SpazmatismStateTimer => _spazAi2;
     public bool SpazmatismInTransition => _spazAi0 is 1 or 2;
@@ -796,7 +819,7 @@ public partial class Boss
     {
         if (TypeId != "Spazmatism" || IsDead) return;
         _spazAi0 = 3; _spazAi1 = 0; _spazAi2 = 0f; _spazAi3 = 0f;
-        _spazLocalFire = 0f; _spazLocalSound = 0f;
+        _spazLocalFire = 0f; _spazLocalSound = 0f; _spazVisualSpin = 0f;
         if (CurrentPhaseIndex < 1 && Phases.Length > 1) EnterPhase(1);
     }
 
@@ -949,6 +972,8 @@ public partial class Boss
                 _spazAi2 = Mathf.Min(0.5f, _spazAi2 + 0.005f * td);
             else
                 _spazAi2 = Mathf.Max(0f, _spazAi2 - 0.005f * td);
+            // Vanilla aiStyle 31 phase transition: rotation += ai[2] each tick.
+            _spazVisualSpin += _spazAi2 * td;
             _spazAi1 += td;
             if (_spazAi1 >= 100f)
             {
@@ -1128,7 +1153,11 @@ public partial class Boss
     private float _primeAi2;
     private Vector3 _primeVelPx;
     private bool _primeSpinSoundPlayed;
+    private float _primeFormationRoll;
 
+    /// <summary>Vanilla aiStyle 32 IsMechQueenUp rotation:
+    /// rotation = rotation.AngleLerp(velocity.X / 15f * 0.5f, 0.75f).</summary>
+    public float SkeletronPrimeFormationRoll => _primeFormationRoll;
     public int SkeletronPrimeHeadState => _primeAi1;
     public float SkeletronPrimeHeadTimer => _primeAi2;
     public Vector3 SkeletronPrimeHeadVelocityPx => _primeVelPx;
@@ -1306,6 +1335,12 @@ public partial class Boss
             _primeVelPx *= Mathf.Pow(0.95f, td);
             _primeVelPx.Y -= 0.1f * td;
         }
+
+        // Vanilla aiStyle 32 formation rotation: AngleLerp(velocity.X / 15f * 0.5f, 0.75f)
+        // each tick; free Prime keeps the existing 3D yaw presentation and decays this roll.
+        float primeRollTarget = formation ? _primeVelPx.X / 15f * 0.5f : 0f;
+        float primeRollWeight = 1f - Mathf.Pow(0.25f, td);
+        _primeFormationRoll = Mathf.LerpAngle(_primeFormationRoll, primeRollTarget, primeRollWeight);
 
         GlobalPosition += _primeVelPx * MidMetersPerPxTick * dt;
         Velocity = Vector3.Zero;

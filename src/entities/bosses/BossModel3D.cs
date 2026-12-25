@@ -104,6 +104,19 @@ public partial class BossModel3D : Node3D
         return fallback;
     }
 
+    /// <summary>
+    /// Vanilla 2D sprite rotation mapped to local-Z roll (positive Terraria rotation is
+    /// clockwise on screen; local +Z faces the player/camera, where positive Godot Z roll
+    /// is counterclockwise, so the sign is negated).
+    /// </summary>
+    private static float VisualRollForBoss(Boss boss) => boss.TypeId switch
+    {
+        "Retinazer" => -boss.RetinazerTransitionSpin,
+        "Spazmatism" => -boss.SpazmatismTransitionSpin,
+        "SkeletronPrime" when boss.MechdusaFormationActive => -boss.SkeletronPrimeFormationRoll,
+        _ => 0f,
+    };
+
     public override void _Process(double delta)
     {
         if (_boss == null || !IsInstanceValid(_boss))
@@ -133,10 +146,12 @@ public partial class BossModel3D : Node3D
             }
         }
 
+        float visualRoll = VisualRollForBoss(_boss);
+
         // Orient boss toward player (or spin for Skeletron Prime Phase 2).
         if (_boss.TypeId == "SkeletronPrime" && _showingPhase2)
         {
-            Rotation = new Vector3(0f, Rotation.Y + dt * 10.5f, 0f);
+            Rotation = new Vector3(0f, Rotation.Y + dt * 10.5f, visualRoll);
             return;
         }
 
@@ -154,16 +169,30 @@ public partial class BossModel3D : Node3D
         {
             // The head is sculpted upright (+Y forward) like its worm segments; lay it along
             // the head velocity and keep its face turned toward the camera as far as possible.
+            // In Mechdusa formation vanilla overrides head rotation with
+            // num30 * 0.75 + PI (mandibles pointing straight down under the queen); map its
+            // screen-up vector into XY and orient immediately like the 2D assignment.
             Vector3 px = _boss.DestroyerHeadVelocityPx;
-            Vector3 forward = px.LengthSquared() > 0.01f ? px : targetDir;
+            bool formation = _boss.MechdusaFormationActive;
+            Vector3 forward = formation
+                ? _boss.MechdusaDestroyerHeadForward
+                : px.LengthSquared() > 0.01f ? px : targetDir;
             Basis desired = WormBasis(forward, FaceDirection(_boss.GlobalPosition, targetDir), Vector3.Up)
                 .Orthonormalized();
-            // Scale mirrors presentation.Scale, so remove any scale from the current basis
-            // before Godot's quaternion Slerp (throws if either basis is not normalized).
-            Basis = _hasBasis
-                ? Basis.Orthonormalized().Slerp(desired, Mathf.Min(1f, dt * 8f)).Orthonormalized()
-                : desired;
-            _hasBasis = true;
+            if (formation)
+            {
+                Basis = desired;
+                _hasBasis = true;
+            }
+            else
+            {
+                // Scale mirrors presentation.Scale, so remove any scale from the current basis
+                // before Godot's quaternion Slerp (throws if either basis is not normalized).
+                Basis = _hasBasis
+                    ? Basis.Orthonormalized().Slerp(desired, Mathf.Min(1f, dt * 8f)).Orthonormalized()
+                    : desired;
+                _hasBasis = true;
+            }
             if (presentation != null) Scale = presentation.Scale;
             Position = new Vector3(0f, Mathf.Sin(_elapsed * 2.4f) * 0.08f, 0f);
             return;
@@ -175,7 +204,11 @@ public partial class BossModel3D : Node3D
             // QueenBee is modeled lengthwise along +Z facing -Z/+Z; yaw smoothly toward player.
             float currentYaw = Rotation.Y;
             float newYaw = Mathf.LerpAngle(currentYaw, targetYaw, Mathf.Min(1f, dt * 6f));
-            Rotation = new Vector3(0f, newYaw, 0f);
+            Rotation = new Vector3(0f, newYaw, visualRoll);
+        }
+        else
+        {
+            Rotation = new Vector3(0f, Rotation.Y, visualRoll);
         }
 
         Position = new Vector3(0f, Mathf.Sin(_elapsed * 2.4f) * 0.12f, 0f);

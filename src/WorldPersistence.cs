@@ -28,6 +28,10 @@ public sealed class WorldPersistence
     public bool NaturalTempleWiringSeeded { get; set; }
     /// <summary>True after the Drunk-world FinishDrunkGen dungeon brick paint was seeded once.</summary>
     public bool DrunkDungeonPaintSeeded { get; set; }
+    /// <summary>True after the For the Worthy FinishGetGoodWorld dungeon brick paint was seeded once.</summary>
+    public bool GetGoodDungeonPaintSeeded { get; set; }
+    /// <summary>True after the For the Worthy FinishGetGoodWorld Lihzahrd Temple paint was seeded once.</summary>
+    public bool GetGoodTemplePaintSeeded { get; set; }
     public int AltarSmashCount { get; set; }
     public string HardmodeOreTier { get; set; } = string.Empty;
     public string AltarCobaltTier { get; set; } = string.Empty;
@@ -158,6 +162,8 @@ public sealed class WorldPersistence
         HarvestedWiringDevices.Clear();
         NaturalTempleWiringSeeded = false;
         DrunkDungeonPaintSeeded = false;
+        GetGoodDungeonPaintSeeded = false;
+        GetGoodTemplePaintSeeded = false;
         AltarSmashCount = 0;
         HardmodeOreTier = string.Empty;
         AltarCobaltTier = string.Empty;
@@ -261,6 +267,8 @@ public sealed class WorldPersistence
             }
             NaturalTempleWiringSeeded = state.NaturalTempleWiringSeeded;
             DrunkDungeonPaintSeeded = state.DrunkDungeonPaintSeeded;
+            GetGoodDungeonPaintSeeded = state.GetGoodDungeonPaintSeeded;
+            GetGoodTemplePaintSeeded = state.GetGoodTemplePaintSeeded;
             AltarSmashCount = Math.Max(0, state.AltarSmashCount);
             HardmodeOreTier = state.HardmodeOreTier ?? string.Empty;
             AltarCobaltTier = state.AltarCobaltTier ?? string.Empty;
@@ -569,6 +577,8 @@ public sealed class WorldPersistence
             HarvestedWiringDevices = [.. HarvestedWiringDevices],
             NaturalTempleWiringSeeded = NaturalTempleWiringSeeded,
             DrunkDungeonPaintSeeded = DrunkDungeonPaintSeeded,
+            GetGoodDungeonPaintSeeded = GetGoodDungeonPaintSeeded,
+            GetGoodTemplePaintSeeded = GetGoodTemplePaintSeeded,
             AltarSmashCount = AltarSmashCount,
             HardmodeOreTier = HardmodeOreTier,
             AltarCobaltTier = AltarCobaltTier,
@@ -853,6 +863,8 @@ public sealed class WorldPersistence
         public List<string> HarvestedWiringDevices { get; set; } = new();
         public bool NaturalTempleWiringSeeded { get; set; }
         public bool DrunkDungeonPaintSeeded { get; set; }
+        public bool GetGoodDungeonPaintSeeded { get; set; }
+        public bool GetGoodTemplePaintSeeded { get; set; }
         public int AltarSmashCount { get; set; }
         public string HardmodeOreTier { get; set; } = string.Empty;
         public string AltarCobaltTier { get; set; } = string.Empty;

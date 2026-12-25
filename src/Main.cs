@@ -250,7 +250,7 @@ public partial class Main : Node3D
         EnsureStarterTreasureChest();
         EnsureFloatingIslandChest();
         EnsureStructureDecorations();
-        EnsureDrunkDungeonPaint();
+        EnsureSpecialSeedDungeonPaint();
         RefreshPlanteraBulbs();
         RefreshCelestialPillars();
         // Vanilla Main.cs townNPC spawn condition: NPC.downedFrost && Main.xMas.
@@ -943,31 +943,54 @@ public partial class Main : Node3D
     /// </summary>
     private void EnsureSpecialSeedSources()
     {
-        if (Terrain == null || GetTree() == null || !WorldPlan.DrunkWorld) return;
+        if (Terrain == null || GetTree() == null) return;
+        bool drunk = WorldPlan.DrunkWorld, getGood = WorldPlan.GetGoodWorld;
+        if (!drunk && !getGood) return;
         foreach (Node node in GetTree().GetNodesInGroup("placed_chest"))
         {
             if (node is not PlacedChest chest) continue;
-            // Vanilla FinishDrunkGen chest pass (1/15 MoonLordLegs 5001, 1/30 RedPotion 678).
-            // Deterministic 3D mapping guarantees one Drunk source of each on the surface chests.
-            if (chest.ChestKey == "Surface1" && chest.CountItem("MoonLordLegs") == 0)
+            // Vanilla FinishDrunkGen chest pass (1/15 MoonLordLegs 5001, 1/30 RedPotion 678)
+            // and FinishGetGoodWorld (1/10 RedPotion). Deterministic 3D mapping guarantees
+            // one source per special seed on dedicated surface chests.
+            if (drunk && chest.ChestKey == "Surface1" && chest.CountItem("MoonLordLegs") == 0)
                 chest.AddItem("MoonLordLegs", 1);
-            else if (chest.ChestKey == "Surface2" && chest.CountItem("RedPotion") == 0)
+            if (drunk && chest.ChestKey == "Surface2" && chest.CountItem("RedPotion") == 0)
+                chest.AddItem("RedPotion", 1);
+            if (getGood && chest.ChestKey == "Surface3" && chest.CountItem("RedPotion") == 0)
                 chest.AddItem("RedPotion", 1);
         }
     }
 
     /// <summary>
-    /// Vanilla WorldGen.FinishDrunkGen paints every Dungeon brick one color (13..24)
-    /// and dungeon walls black. Our background walls are player-placed panels, so this
-    /// seeds block paint for all generated Blue/Green/Pink DungeonBrick cells once.
-    /// Persisted through WorldPersistence.DrunkDungeonPaintSeeded so reloading keeps
-    /// player re-paints/scrapes instead of regenerating worldgen paint.
+    /// Vanilla FinishDrunkGen && FinishGetGoodWorld paint Dungeon bricks one color
+    /// (13..24); FinishGetGoodWorld additionally paints LihzahrdBrick (tile 226) with
+    /// color 17. Background walls are player-placed panels in this project, so these
+    /// helpers seed WorldPaint block colors once; persisted flags preserve later player
+    /// re-paints/scrapes instead of regenerating worldgen paint on reload.
     /// </summary>
-    private void EnsureDrunkDungeonPaint()
+    private void EnsureSpecialSeedDungeonPaint()
     {
-        if (!WorldPlan.DrunkWorld || Terrain == null || Persistence == null ||
-            Persistence.DrunkDungeonPaintSeeded)
-            return;
+        if (Terrain == null || Persistence == null) return;
+        bool paintDrunkDungeon = WorldPlan.DrunkWorld && !Persistence.DrunkDungeonPaintSeeded;
+        bool paintGetGoodDungeon = WorldPlan.GetGoodWorld && !Persistence.GetGoodDungeonPaintSeeded;
+        if (paintDrunkDungeon || paintGetGoodDungeon)
+        {
+            int color = WorldPlan.DrunkWorld
+                ? WorldPlan.DrunkDungeonPaintColor
+                : WorldPlan.GetGoodDungeonPaintColor;
+            PaintGeneratedDungeonBricks(color);
+            if (paintDrunkDungeon) Persistence.DrunkDungeonPaintSeeded = true;
+            if (paintGetGoodDungeon) Persistence.GetGoodDungeonPaintSeeded = true;
+        }
+        if (WorldPlan.GetGoodWorld && !Persistence.GetGoodTemplePaintSeeded)
+        {
+            PaintExposedLihzahrdTempleBricks(WorldPlan.GetGoodTemplePaintColor);
+            Persistence.GetGoodTemplePaintSeeded = true;
+        }
+    }
+
+    private void PaintGeneratedDungeonBricks(int color)
+    {
         const int margin = 16;
         const int height = 83; // DungeonTopY - 72 .. DungeonTopY + 10
         int cx = WorldFeatures.DungeonCenterX, cz = WorldFeatures.DungeonCenterZ;
@@ -978,7 +1001,7 @@ public partial class Main : Node3D
         using (var generator = new Generator())
             generator.InitTerrain(buffer, origin, 0);
         uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
-        var paint = new PaintCellData(WorldPlan.DrunkDungeonPaintColor, 0);
+        var paint = new PaintCellData(color, 0);
         for (int z = 0; z < size.Z; z++)
             for (int x = 0; x < size.X; x++)
                 for (int y = 0; y < size.Y; y++)
@@ -991,7 +1014,38 @@ public partial class Main : Node3D
                     WorldPaint.SetBlock(this, origin + new Vector3I(x, y, z), paint,
                         syncCoating: false, replicate: false);
                 }
-        Persistence.DrunkDungeonPaintSeeded = true;
+    }
+
+    private void PaintExposedLihzahrdTempleBricks(int color)
+    {
+        // Temple bounds: stepped hull/body/cavity x/z +-12..15, y TempleTopY-32..TempleTopY.
+        int cx = WorldFeatures.TempleCenterX, cz = WorldFeatures.TempleCenterZ;
+        var origin = new Vector3I(cx - 15, WorldFeatures.TempleTopY - 34, cz - 15);
+        var size = new Vector3I(31, 36, 31);
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        int brickModel = Blocks.Model("LihzahrdBrick");
+        if (brickModel <= 0) return;
+        var paint = new PaintCellData(color, 0);
+        for (int z = 1; z < size.Z - 1; z++)
+            for (int x = 1; x < size.X - 1; x++)
+                for (int y = 1; y < size.Y - 1; y++)
+                {
+                    if ((int)buffer.GetVoxel(x, y, z, channel) != brickModel) continue;
+                    bool exposed =
+                        buffer.GetVoxel(x - 1, y, z, channel) == 0 ||
+                        buffer.GetVoxel(x + 1, y, z, channel) == 0 ||
+                        buffer.GetVoxel(x, y - 1, z, channel) == 0 ||
+                        buffer.GetVoxel(x, y + 1, z, channel) == 0 ||
+                        buffer.GetVoxel(x, y, z - 1, channel) == 0 ||
+                        buffer.GetVoxel(x, y, z + 1, channel) == 0;
+                    if (!exposed) continue;
+                    WorldPaint.SetBlock(this, origin + new Vector3I(x, y, z), paint,
+                        syncCoating: false, replicate: false);
+                }
     }
 
     /// <summary>Deterministic seed flags setup for special-seed regression tests.</summary>
@@ -1002,6 +1056,7 @@ public partial class Main : Node3D
     }
 
     public bool DrunkWorldActiveForTest => WorldPlan.DrunkWorld;
+    public bool GetGoodWorldActiveForTest => WorldPlan.GetGoodWorld;
     public bool MechdusaActiveForTest => WorldPlan.Mechdusa;
 
     public string DetectSpecialSeedTextForTest(string text)
@@ -2259,6 +2314,8 @@ public partial class Main : Node3D
     public int DungeonSurfaceY => WorldFeatures.DungeonSurfaceY;
     public int DungeonTopY => WorldFeatures.DungeonTopY;
     public int DrunkDungeonPaintColorForTest => WorldPlan.DrunkDungeonPaintColor;
+    public int GetGoodDungeonPaintColorForTest => WorldPlan.GetGoodDungeonPaintColor;
+    public int GetGoodTemplePaintColorForTest => WorldPlan.GetGoodTemplePaintColor;
     public int TempleTopY => WorldFeatures.TempleTopY;
     public int TempleSurfaceY => WorldFeatures.TempleSurfaceY;
     public int CorruptionSurfaceY => WorldFeatures.CorruptionSurfaceY;

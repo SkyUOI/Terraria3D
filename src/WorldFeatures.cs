@@ -1362,7 +1362,13 @@ internal static class WorldFeatures
             origin.Z + size.Z <= minZ || origin.Z > maxZ ||
             origin.Y + size.Y <= minY || origin.Y > maxY) return;
 
-        ushort grass = (ushort)Blocks.Model("Grass");
+        // Vanilla FinishGetGoodWorld converts floating-island grass above the lowest cloud
+        // row to CorruptGrass (Tile 23) or CrimsonGrass (Tile 199) by world evil.
+        string grassId = WorldPlan.GetGoodWorld
+            ? (WorldPlan.Evil == "Crimson" ? "CrimsonGrass" : "CorruptGrass")
+            : "Grass";
+        ushort grass = (ushort)Blocks.Model(grassId);
+        if (grass == 0) grass = (ushort)Blocks.Model("Grass");
         ushort dirt = (ushort)Blocks.Model("Dirt");
         ushort stone = (ushort)Blocks.Model("Stone");
         ushort cloud = (ushort)Blocks.Model("Cloud");
@@ -1433,7 +1439,11 @@ internal static class WorldFeatures
 
         ushort cloud = (ushort)Blocks.Model("Cloud");
         ushort rainCloud = (ushort)Blocks.Model("RainCloud");
-        ushort grass = (ushort)Blocks.Model("Grass");
+        string grassId = WorldPlan.GetGoodWorld
+            ? (WorldPlan.Evil == "Crimson" ? "CrimsonGrass" : "CorruptGrass")
+            : "Grass";
+        ushort grass = (ushort)Blocks.Model(grassId);
+        if (grass == 0) grass = (ushort)Blocks.Model("Grass");
         ushort dirt = (ushort)Blocks.Model("Dirt");
         if (cloud == 0) return;
         if (rainCloud == 0) rainCloud = cloud;

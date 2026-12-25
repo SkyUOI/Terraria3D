@@ -90,9 +90,22 @@ internal static class WorldFeatures
     public static int GraniteCenterY { get; private set; } = -54;
     public static int SpiderCenterY { get; private set; } = -38;
     public static int HellFortFloorY { get; private set; } = -406;
+    /// <summary>Top solid Ash floor cell of the compressed Remix Underworld starting mound.</summary>
+    public static int RemixSpawnFloorY { get; private set; } = -406;
+    public const int RemixMoundHalfX = 11;
+    public const int RemixMoundHalfZ = 10;
+
+    /// <summary>Playable surface elevation: normal world surface, or the relocated Don't Dig Up
+    /// surface cavern ground.</summary>
+    public static int GetPlayableSurfaceY(int x, int z) => BiomeDetector.GetPlayableSurfaceHeight(x, z);
+
+    /// <summary>Ground height for player respawn: normal/remix surface band in normal worlds,
+    /// compressed Underworld starting mound in Remix worlds.</summary>
+    public static int GetSpawnGroundHeight(int x, int z) =>
+        WorldPlan.RemixTerrainActive ? RemixSpawnFloorY : GetPlayableSurfaceY(x, z);
 
     // Cached ushort block models populated on main thread in Seed() for fast thread-safe worker generation.
-    private static ushort _dirt, _stone, _wood, _clay, _silt, _slush, _hardenedSand;
+    private static ushort _dirt, _stone, _wood, _clay, _silt, _slush, _hardenedSand, _mud, _mushroomGrass;
     private static ushort _ash, _ashGrass, _obsidian, _hellstoneOre, _lifeCrystal;
     private static ushort _tier1Ore, _tier2Ore, _tier3Ore, _tier4Ore, _demoniteOre, _crimtaneOre;
     private static ushort _amethyst, _topaz, _sapphire, _emerald, _ruby, _diamond, _amber;
@@ -124,23 +137,30 @@ internal static class WorldFeatures
         SkyLake2TopY = BiomeDetector.GetSurfaceHeight(WorldPlan.SkyLake2X, WorldPlan.SkyLake2Z)
             + 192 + (int)(WorldPlan.HashSeed(seed, 0x51A5u) % 33u);
 
-        LivingTreeSurfaceY = BiomeDetector.GetSurfaceHeight(LivingTreeCenterX, LivingTreeCenterZ);
-        PyramidSurfaceY = BiomeDetector.GetSurfaceHeight(PyramidCenterX, PyramidCenterZ);
-        SwordShrineSurfaceY = BiomeDetector.GetSurfaceHeight(SwordShrineCenterX, SwordShrineCenterZ);
-        MushroomCenterY = BiomeDetector.GetSurfaceHeight(MushroomCenterX, MushroomCenterZ) - 96;
-        PondTopY = BiomeDetector.GetSurfaceHeight(PondCenterX, PondCenterZ);
-        DungeonSurfaceY = BiomeDetector.GetSurfaceHeight(DungeonCenterX, DungeonCenterZ);
+        // Vanilla Remix moves ordinary surface biomes/structures into the compressed
+        // remixSurfaceLayer band above the mushroom layer, while the Underworld stays at the
+        // bottom. In normal worlds GetPlayableSurfaceY == BiomeDetector.GetSurfaceHeight.
+        LivingTreeSurfaceY = GetPlayableSurfaceY(LivingTreeCenterX, LivingTreeCenterZ);
+        PyramidSurfaceY = GetPlayableSurfaceY(PyramidCenterX, PyramidCenterZ);
+        SwordShrineSurfaceY = GetPlayableSurfaceY(SwordShrineCenterX, SwordShrineCenterZ);
+        MushroomCenterY = WorldPlan.RemixTerrainActive
+            ? BiomeDetector.GetSurfaceHeight(MushroomCenterX, MushroomCenterZ)
+                - (WorldPlan.RemixMushroomLowDepth + 28)
+            : BiomeDetector.GetSurfaceHeight(MushroomCenterX, MushroomCenterZ) - 96;
+        PondTopY = GetPlayableSurfaceY(PondCenterX, PondCenterZ);
+        DungeonSurfaceY = GetPlayableSurfaceY(DungeonCenterX, DungeonCenterZ);
         DungeonTopY = DungeonSurfaceY - (WorldPlan.DrunkWorld ? WorldPlan.DrunkDungeonTopDepth : 0);
-        TempleSurfaceY = BiomeDetector.GetSurfaceHeight(TempleCenterX, TempleCenterZ);
+        TempleSurfaceY = GetPlayableSurfaceY(TempleCenterX, TempleCenterZ);
         TempleTopY = TempleSurfaceY - WorldPlan.TempleTopDepth;
-        CorruptionSurfaceY = BiomeDetector.GetSurfaceHeight(CorruptionCenterX, CorruptionCenterZ);
-        CrimsonSurfaceY = BiomeDetector.GetSurfaceHeight(CrimsonCenterX, CrimsonCenterZ);
-        HiveCenterY = BiomeDetector.GetSurfaceHeight(HiveCenterX, HiveCenterZ) - 78;
-        MarbleCenterY = BiomeDetector.GetSurfaceHeight(MarbleCenterX, MarbleCenterZ) - 92;
-        GraniteCenterY = BiomeDetector.GetSurfaceHeight(GraniteCenterX, GraniteCenterZ) - 104;
-        SpiderCenterY = BiomeDetector.GetSurfaceHeight(SpiderCenterX, SpiderCenterZ) - 88;
+        CorruptionSurfaceY = GetPlayableSurfaceY(CorruptionCenterX, CorruptionCenterZ);
+        CrimsonSurfaceY = GetPlayableSurfaceY(CrimsonCenterX, CrimsonCenterZ);
+        HiveCenterY = GetPlayableSurfaceY(HiveCenterX, HiveCenterZ) - 78;
+        MarbleCenterY = GetPlayableSurfaceY(MarbleCenterX, MarbleCenterZ) - 92;
+        GraniteCenterY = GetPlayableSurfaceY(GraniteCenterX, GraniteCenterZ) - 104;
+        SpiderCenterY = GetPlayableSurfaceY(SpiderCenterX, SpiderCenterZ) - 88;
         HellFortFloorY = BiomeDetector.GetSurfaceHeight(HellFortCenterX, HellFortCenterZ) - WorldPlan.UnderworldBaseDepth;
-        WorldPlan.AetherCenterY = BiomeDetector.GetSurfaceHeight(WorldPlan.AetherX, WorldPlan.AetherZ)
+        RemixSpawnFloorY = BiomeDetector.GetSurfaceHeight(0, 0) - WorldPlan.UnderworldBaseDepth;
+        WorldPlan.AetherCenterY = GetPlayableSurfaceY(WorldPlan.AetherX, WorldPlan.AetherZ)
             - WorldPlan.AetherSurfaceDepth;
         AetherFloorY = WorldPlan.AetherCenterY - WorldPlan.AetherRadiusY / 2;
     }
@@ -154,6 +174,8 @@ internal static class WorldFeatures
         _silt = (ushort)Blocks.Model("SiltBlock");
         _slush = (ushort)Blocks.Model("SlushBlock");
         _hardenedSand = (ushort)Blocks.Model("HardenedSand");
+        _mud = (ushort)Blocks.Model("Mud");
+        _mushroomGrass = (ushort)Blocks.Model("MushroomGrass");
         _ash = (ushort)Blocks.Model("AshBlock");
         _ashGrass = (ushort)Blocks.Model("AshGrass");
         _obsidian = (ushort)Blocks.Model("Obsidian");
@@ -1107,6 +1129,11 @@ internal static class WorldFeatures
         if (hellBrick == 0) hellBrick = obsBrick;
         if (ash == 0) ash = _stone;
 
+        // 0. Remix starting mound (WorldGen.GenerateUnderworldStartingMound): a safe Ash
+        // terrace around the center where the player and Tax Collector spawn at the bottom.
+        if (WorldPlan.RemixTerrainActive)
+            GenerateRemixStartingMound(data, origin, size, ash, ashLeaves, ashTrunk, ashLeaves);
+
         // 1. Primary Ruined Obsidian Fortress near (HellFortCenterX, HellFortCenterZ)
         StampHellHouse(data, origin, size, HellFortCenterX, HellFortCenterZ, HellFortFloorY,
             obsBrick, hellBrick, obsPlat, ash, useHellstonePrimary: false);
@@ -1169,6 +1196,70 @@ internal static class WorldFeatures
                     }
                 }
         }
+    }
+
+    /// <summary>
+    /// Vanilla Remix GenerateUnderworldStartingMound compressed into a 23x21 Ash terrace
+    /// centered on (0,0) with top solid cell at RemixSpawnFloorY, AshGrass outer rim and
+    /// flaming AshTrees. The central 13x11 core is cleared 16 blocks high for safe spawning.
+    /// </summary>
+    private static void GenerateRemixStartingMound(Span<ushort> data, Vector3I origin, Vector3I size,
+        ushort ash, ushort ashGrass, ushort ashTrunk, ushort ashLeaves)
+    {
+        int cx = 0, cz = 0, floorY = RemixSpawnFloorY;
+        const int rx = RemixMoundHalfX;
+        const int rz = RemixMoundHalfZ;
+        const int clearAbove = 16;
+        int minX = cx - rx - 1, maxX = cx + rx + 1;
+        int minZ = cz - rz - 1, maxZ = cz + rz + 1;
+        int minY = floorY - 7, maxY = floorY + clearAbove + 4;
+        if (origin.X + size.X <= minX || origin.X > maxX ||
+            origin.Z + size.Z <= minZ || origin.Z > maxZ ||
+            origin.Y + size.Y <= minY || origin.Y > maxY) return;
+
+        ushort rim = ashGrass != 0 ? ashGrass : ash;
+        for (int z = cz - rz; z <= cz + rz; z++)
+            for (int x = cx - rx; x <= cx + rx; x++)
+            {
+                float nx = (x - cx) / (float)rx;
+                float nz = (z - cz) / (float)rz;
+                if (nx * nx + nz * nz > 1.0f) continue;
+                bool core = Math.Abs(x - cx) <= 6 && Math.Abs(z - cz) <= 5;
+                // Clear any Underworld vault/cave noise above the mound terrace.
+                FillBox(data, origin, size, x, x, floorY + 1, floorY + clearAbove, z, z, 0);
+                // Solid Ash body with a thin AshGrass top outside the spawn core.
+                FillBox(data, origin, size, x, x, floorY - 6, floorY, z, z, ash);
+                SetIfInBounds(data, origin, size, x, floorY, z, core ? ash : rim);
+            }
+
+        // Deterministic Ash Trees on the outer rim, clear of the spawn core.
+        (int x, int z, int h)[] trees = [(8, 4, 6), (-8, -3, 5), (4, 7, 6), (-5, -7, 5)];
+        if (ashTrunk != 0)
+        {
+            foreach (var (tx, tz, th) in trees)
+            {
+                for (int dy = 1; dy <= th; dy++)
+                    SetIfInBounds(data, origin, size, tx, floorY + dy, tz, ashTrunk);
+                if (ashLeaves != 0)
+                {
+                    for (int dz = -2; dz <= 2; dz++)
+                        for (int dx = -2; dx <= 2; dx++)
+                            for (int dy = -1; dy <= 1; dy++)
+                                if (dx * dx + dz * dz + dy * dy <= 5)
+                                    SetIfInBounds(data, origin, size, tx + dx, floorY + th + dy, tz + dz, ashLeaves);
+                }
+            }
+        }
+
+        // Low perimeter Ash lip so the mound reads as a raised starting island.
+        for (int z = cz - rz - 1; z <= cz + rz + 1; z++)
+            for (int x = cx - rx - 1; x <= cx + rx + 1; x++)
+            {
+                float nx = x / (float)(rx + 1);
+                float nz = z / (float)(rz + 1);
+                if (nx * nx + nz * nz > 1.0f || nx * nx + nz * nz < 0.72f) continue;
+                SetIfInBounds(data, origin, size, x, floorY + 1, z, rim);
+            }
     }
 
     /// <summary>
@@ -1252,6 +1343,10 @@ internal static class WorldFeatures
     /// </summary>
     private static void PlaceNaturalLifeCrystals(Span<ushort> data, Vector3I origin, Vector3I size)
     {
+        // Remix terrain relocates surface bands and swaps Dirt/Stone; the normal-column
+        // Underground() floor probe does not match its layout, so remix chunks skip this pass
+        // until a band-aware crystal placement pass is implemented.
+        if (WorldPlan.RemixTerrainActive) return;
         if (_lifeCrystal == 0 || origin.Y > 30 || origin.Y + size.Y < -360) return;
         for (int z = origin.Z; z < origin.Z + size.Z; z++)
             for (int x = origin.X; x < origin.X + size.X; x++)
@@ -1511,6 +1606,34 @@ internal static class WorldFeatures
     public static ushort Underground(int x, int y, int z, int depth, ushort rock) =>
         Underground(x, y, z, depth, rock, _dirt != 0 ? _dirt : rock, "Forest", GetRockLayerDepth(x, z));
 
+    /// <summary>Vanilla Remix GlowingMushroomPatches converts the Dirt layer below
+    /// remixMushroomLayerLow to Mud (tile 59); compressed 3D mushroom band block.</summary>
+    public static ushort RemixMushroomBandBlock(int x, int y, int z, int depthInBand)
+    {
+        EnsureBlockCache();
+        ushort mud = _mud != 0 ? _mud : (_dirt != 0 ? _dirt : _stone);
+        if (mud == 0) return 0;
+        // Leave the top couple cells solid as the mud cap; below that open natural caves.
+        if (depthInBand < 2) return mud;
+        float n = Caverns.GetNoise3D(x, y * 1.25f, z);
+        float ta = TunnelA.GetNoise3D(x, y * 1.15f, z);
+        float tb = TunnelB.GetNoise3D(x + 41.3f, y * 1.15f - 17.9f, z - 29.1f);
+        bool cave = n > 0.31f || (MathF.Abs(ta) < 0.115f && MathF.Abs(tb) < 0.115f);
+        return cave ? (ushort)0 : mud;
+    }
+
+    public static ushort RemixMushroomGrassModel()
+    {
+        EnsureBlockCache();
+        return _mushroomGrass != 0 ? _mushroomGrass : _mud;
+    }
+
+    public static ushort RemixMudModel()
+    {
+        EnsureBlockCache();
+        return _mud != 0 ? _mud : _dirt;
+    }
+
     public static ushort Underground(int x, int y, int z, int depth, ushort rock, ushort soil,
         string biomeName, int rockLayerDepth)
     {
@@ -1674,7 +1797,8 @@ internal static class WorldFeatures
 
     public static void PlantDecorations(Span<ushort> data, Vector3I origin, Vector3I size)
     {
-        if (origin.Y + size.Y < 8 || origin.Y > 140) return;
+        int minY = WorldPlan.RemixTerrainActive ? -340 : 8;
+        if (origin.Y + size.Y < minY || origin.Y > 140) return;
         ushort grass = (ushort)Blocks.Model("Grass");
         ushort jungleGrass = (ushort)Blocks.Model("JungleGrass");
         ushort tallGrass = (ushort)Blocks.Model("TallGrass");
@@ -1692,7 +1816,7 @@ internal static class WorldFeatures
                 if (h % 13 != 0) continue;
                 string biomeName = BiomeDetector.GetGenerationBiome(x, z);
                 if (biomeName is not ("Forest" or "Jungle")) continue;
-                int ground = BiomeDetector.GetSurfaceHeight(x, z);
+                int ground = GetPlayableSurfaceY(x, z);
                 int y = ground + 1;
                 if (y <= origin.Y || y >= origin.Y + size.Y) continue;
                 int baseIndex = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y;
@@ -1716,7 +1840,8 @@ internal static class WorldFeatures
     {
         const int radius = 5;
         const int cellSize = 10;
-        if (origin.Y + size.Y < 8 || origin.Y > 140) return;
+        int minY = WorldPlan.RemixTerrainActive ? -340 : 8;
+        if (origin.Y + size.Y < minY || origin.Y > 140) return;
         ushort oakTrunk = (ushort)Blocks.Model("Trunk");
         ushort borealTrunk = (ushort)Blocks.Model("BorealTrunk");
         ushort mahoganyTrunk = (ushort)Blocks.Model("MahoganyTrunk");
@@ -1759,7 +1884,7 @@ internal static class WorldFeatures
                 if (Math.Abs(x - CrimsonCenterX) <= 10 && Math.Abs(z - CrimsonCenterZ) <= 10) continue;
                 if (IsSurfaceCaveOpening(x, 0, z, 0)) continue;
 
-                int ground = BiomeDetector.GetSurfaceHeight(x, z);
+                int ground = GetPlayableSurfaceY(x, z);
                 if (Math.Abs(x) >= WorldPlan.OceanWaterStartX - 2 && Math.Abs(z) <= WorldPlan.MacroHalfZ + 22) continue;
 
                 // Ocean Beach Palm Trees (PalmTrunk -> drops PalmWood)

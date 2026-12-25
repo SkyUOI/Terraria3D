@@ -577,18 +577,20 @@ public partial class Player
             return TranslationServer.Translate("Main.GameUI.DepthLevel").ToString() + " " +
                 TranslationServer.Translate("Main.GameUI.LayerSurface").ToString();
         var voxel = (Vector3I)terrain.ToLocal(GlobalPosition).Floor();
-        int surface = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
+        int normalSurface = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
+        int surface = WorldPlan.RemixTerrainActive
+            ? BiomeDetector.GetPlayableSurfaceHeight(voxel.X, voxel.Z) : normalSurface;
         int feet = Math.Abs(surface - voxel.Y) * 2;
         string depth = feet == 0
             ? TranslationServer.Translate("Main.GameUI.DepthLevel").ToString()
             : string.Format(CultureInfo.InvariantCulture,
                 TranslationServer.Translate("Main.GameUI.Depth").ToString(), feet);
         string layerKey;
-        if (voxel.Y >= surface)
-            layerKey = voxel.Y - surface > 180 ? "Main.GameUI.LayerSpace" : "Main.GameUI.LayerSurface";
+        if (voxel.Y >= normalSurface)
+            layerKey = voxel.Y - normalSurface > 180 ? "Main.GameUI.LayerSpace" : "Main.GameUI.LayerSurface";
         else
         {
-            layerKey = BiomeDetector.GetDepthLayer(voxel.Y, surface) switch
+            layerKey = BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z) switch
             {
                 DepthLayer.Surface => "Main.GameUI.LayerSurface",
                 DepthLayer.Underground => "Main.GameUI.LayerUnderground",

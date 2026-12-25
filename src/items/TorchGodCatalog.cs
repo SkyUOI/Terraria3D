@@ -96,8 +96,7 @@ public static class TorchGodCatalog
         if (main?.Terrain == null) return StyleTorch;
         Vector3 local = main.Terrain.ToLocal(worldPos);
         var voxel = new Vector3I(Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
-        int surface = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
-        if (BiomeDetector.GetDepthLayer(voxel.Y, surface) == DepthLayer.Underworld)
+        if (BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z) == DepthLayer.Underworld)
             return StyleDemon;
         using var tool = main.Terrain.GetVoxelTool();
         if (tool == null) return StyleTorch;

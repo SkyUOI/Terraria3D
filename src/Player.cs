@@ -5782,7 +5782,7 @@ public partial class Player : CharacterBody3D, IDamageable
             int x = cx + GD.RandRange(-140, 140);
             int z = cz + GD.RandRange(-140, 140);
             if (Math.Abs(x - cx) < 16 && Math.Abs(z - cz) < 16) continue;
-            int surface = BiomeDetector.GetSurfaceHeight(x, z);
+            int surface = WorldFeatures.GetPlayableSurfaceY(x, z);
             Vector3 candidate = _main.Terrain.ToGlobal(new Vector3(x + 0.5f, surface + 1, z + 0.5f)) + Vector3.Up * 1.5f;
             if (_main.FluidSystem != null && _main.FluidSystem.GetFluidAt(candidate) != FluidType.None)
                 continue;
@@ -5886,7 +5886,7 @@ public partial class Player : CharacterBody3D, IDamageable
         SurfaceLiquidType = FluidType.None;
         Enable = false;
         Velocity = Vector3.Zero;
-        int surface = BiomeDetector.GetSurfaceHeight(0, 0);
+        int surface = WorldFeatures.GetSpawnGroundHeight(0, 0);
         GlobalPosition = _main.Terrain.ToGlobal(new Vector3(0.5f, surface + 1, 0.5f)) + Vector3.Up * 1.5f;
     }
 

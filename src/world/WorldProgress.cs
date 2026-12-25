@@ -68,6 +68,9 @@ public partial class WorldProgress : Node
         WorldPlan.ConvertBlockId(blockId, biome);
 
     public int GetSurfaceHeightAt(int x, int z) => BiomeDetector.GetSurfaceHeight(x, z);
+    public int GetPlayableSurfaceHeightAt(int x, int z) => BiomeDetector.GetPlayableSurfaceHeight(x, z);
+    public bool PlanRemixTerrain => WorldPlan.RemixTerrainActive;
+    public string GetDepthLayerAtForTest(int x, int y, int z) => BiomeDetector.GetDepthLayerAt(x, y, z).ToString();
 
     public string GetBlockIdForModel(int model) => Blocks.Id(model);
 

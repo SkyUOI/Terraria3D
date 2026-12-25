@@ -395,6 +395,18 @@ public partial class FishingSystem : Node3D
     {
         if (main?.Terrain == null) return 1;
         Vector3 local = main.Terrain.ToLocal(worldPos);
+        if (WorldPlan.RemixTerrainActive)
+        {
+            int sx = Mathf.FloorToInt(local.X), sy = Mathf.FloorToInt(local.Y), sz = Mathf.FloorToInt(local.Z);
+            if (local.Y >= BiomeDetector.GetSurfaceHeight(local.X, local.Z) + 180f) return 0;
+            return BiomeDetector.GetDepthLayerAt(sx, sy, sz) switch
+            {
+                DepthLayer.Underworld => 4,
+                DepthLayer.Cavern => 3,
+                DepthLayer.Underground => 2,
+                _ => 1,
+            };
+        }
         int surface = BiomeDetector.GetSurfaceHeight(local.X, local.Z);
         float delta = local.Y - surface;
         if (delta >= 180f) return 0; // high sky (vanilla heightLevel 0)

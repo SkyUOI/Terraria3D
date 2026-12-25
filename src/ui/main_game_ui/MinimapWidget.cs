@@ -307,7 +307,7 @@ public partial class MinimapWidget : Control
             for (int x = from; x <= to; x++)
             {
                 var biome = BiomeRegistry.Data[BiomeDetector.GetGenerationBiome(x, _center.Z)];
-                int ground = BiomeDetector.GetSurfaceHeight(x, _center.Z, biome);
+                int ground = BiomeDetector.GetPlayableSurfaceHeight(x, _center.Z);
                 int top = Math.Min(place.Y + 19, _center.Y + extent);
                 int bottom = Math.Max(place.Y - 19, _center.Y - extent);
                 bool aboveGround = place.Y >= ground - 4;
@@ -404,7 +404,7 @@ public partial class MinimapWidget : Control
                 if (!_land.TryGetValue(p, out var color))
                 {
                     var biome = BiomeRegistry.Data[BiomeDetector.GetGenerationBiome(p.X, p.Y)];
-                    int h = BiomeDetector.GetSurfaceHeight(p.X, p.Y, biome);
+                    int h = BiomeDetector.GetPlayableSurfaceHeight(p.X, p.Y);
                     color = BlockColor(biome.SurfaceBlock, biome, true).Darkened(Math.Clamp(0.27f - (h - 50) * 0.015f, 0f, 0.65f));
                     if (h % 5 == 0) color = color.Darkened(0.08f);
                     if (_land.Count >= 65536) _land.Clear();

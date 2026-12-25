@@ -137,6 +137,11 @@ partial class Generator : VoxelGeneratorScript
 
     private static void FillTerrain(Span<ushort> data, Vector3I origin, Vector3I size, int step)
     {
+        if (WorldPlan.RemixTerrainActive)
+        {
+            FillRemixTerrain(data, origin, size, step);
+            return;
+        }
         ushort sandModel = (ushort)Blocks.Model("Sand");
         ushort sandstoneModel = (ushort)Blocks.Model("Sandstone");
         for (int z = 0; z < size.Z; z++)
@@ -188,6 +193,102 @@ partial class Generator : VoxelGeneratorScript
                         column[y] = WorldFeatures.Underground(
                             worldX, worldY, worldZ, depth, rock, soil, biomeName, rockLayerDepth);
                     }
+                }
+            }
+    }
+
+    /// <summary>
+    /// Don't Dig Up / Remix compressed 3D terrain. From the top down:
+    /// upper inverted stone cavern (DirtInRocks swapped, depth 0..191), open cavern
+    /// headroom (depth 192..219), relocated surface ground + soil + underground surface
+    /// band (depth 220..329), Remix mushroom Mud band with exposed MushroomGrass
+    /// (depth 330..394), then the unchanged absolute Underworld (depth >= 395).
+    /// </summary>
+    private static void FillRemixTerrain(Span<ushort> data, Vector3I origin, Vector3I size, int step)
+    {
+        ushort sandModel = (ushort)Blocks.Model("Sand");
+        ushort sandstoneModel = (ushort)Blocks.Model("Sandstone");
+        ushort mudModel = WorldFeatures.RemixMudModel();
+        ushort mushroomGrassModel = WorldFeatures.RemixMushroomGrassModel();
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+            {
+                int worldX = origin.X + x * step;
+                int worldZ = origin.Z + z * step;
+                string biomeName = BiomeDetector.GetGenerationBiome(worldX, worldZ);
+                var biome = BiomeRegistry.Data[biomeName];
+                int normalTop = BiomeDetector.GetSurfaceHeight(worldX, worldZ, biome);
+                bool inOceanBeach = Math.Abs(worldX) >= WorldPlan.OceanStartX - 3 &&
+                    Math.Abs(worldZ) <= WorldPlan.MacroHalfZ + 18 && sandModel != 0;
+                ushort rock = inOceanBeach && sandstoneModel != 0
+                    ? sandstoneModel
+                    : (ushort)Blocks.Model(biome.UndergroundBlock);
+                ushort soil = inOceanBeach
+                    ? sandModel
+                    : (ushort)Blocks.Model(biome.SubsurfaceBlock);
+                ushort surface = inOceanBeach
+                    ? sandModel
+                    : (ushort)Blocks.Model(biome.SurfaceBlock);
+                int rockLayerDepth = WorldFeatures.GetRockLayerDepth(worldX, worldZ);
+
+                // Fill only until the world bottom depth range; chunks above normalTop stay air.
+                int end = Math.Min(size.Y, (normalTop - origin.Y) / step + 1);
+                if (end <= 0) continue;
+                var column = data.Slice((z * size.X + x) * size.Y, size.Y);
+                bool aboveAir = true;
+                for (int y = end - 1; y >= 0; y--)
+                {
+                    int worldY = origin.Y + y * step;
+                    int depthNormal = normalTop - worldY;
+                    ushort block;
+                    if (depthNormal < 0)
+                    {
+                        block = 0;
+                    }
+                    else if (depthNormal < WorldPlan.RemixCeilingDepth)
+                    {
+                        // Vanilla DirtInRocks swap: the upper inverted layer is Stone-dominant
+                        // with sparse Dirt pockets instead of a grassy Dirt surface layer.
+                        int pseudoDepth = depthNormal + 80;
+                        block = WorldFeatures.Underground(
+                            worldX, worldY, worldZ, pseudoDepth, rock, soil, biomeName, 1);
+                        if (depthNormal == 0 && block == 0)
+                            block = rock != 0 ? rock : (ushort)Blocks.Model("Stone");
+                    }
+                    else if (depthNormal < WorldPlan.RemixSurfaceGroundDepth)
+                    {
+                        // Open cavern headroom above the relocated surface band.
+                        block = 0;
+                    }
+                    else if (depthNormal == WorldPlan.RemixSurfaceGroundDepth)
+                    {
+                        block = surface;
+                    }
+                    else if (depthNormal <= WorldPlan.RemixSurfaceGroundDepth + 4)
+                    {
+                        block = soil;
+                    }
+                    else if (depthNormal < WorldPlan.RemixMushroomLowDepth)
+                    {
+                        int remixDepth = depthNormal - WorldPlan.RemixSurfaceGroundDepth;
+                        block = WorldFeatures.Underground(
+                            worldX, worldY, worldZ, remixDepth, rock, soil, biomeName, rockLayerDepth);
+                    }
+                    else if (depthNormal < WorldPlan.RemixMushroomHighDepth)
+                    {
+                        int bandDepth = depthNormal - WorldPlan.RemixMushroomLowDepth;
+                        block = WorldFeatures.RemixMushroomBandBlock(worldX, worldY, worldZ, bandDepth);
+                        if (block != 0 && block == mudModel && aboveAir && mushroomGrassModel != 0)
+                            block = mushroomGrassModel;
+                    }
+                    else
+                    {
+                        // Absolute Underworld bands are unchanged from normal worlds.
+                        block = WorldFeatures.Underground(
+                            worldX, worldY, worldZ, depthNormal, rock, soil, biomeName, rockLayerDepth);
+                    }
+                    column[y] = block;
+                    aboveAir = block == 0;
                 }
             }
     }

@@ -60,8 +60,7 @@ public partial class Player
         {
             if (_main?.Terrain == null) return false;
             var voxel = (Vector3I)_main.Terrain.ToLocal(GlobalPosition).Floor();
-            int surface = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
-            return BiomeDetector.GetDepthLayer(voxel.Y, surface) == DepthLayer.Underworld;
+            return BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z) == DepthLayer.Underworld;
         }
     }
 
@@ -170,7 +169,7 @@ public partial class Player
             int x = bandCenter + (attempt % 5 - 2) * 3;
             int z = zCenter + (attempt / 5 - 3) * 8;
             if (!WorldPlan.IsInOceanBandVoxelX(x)) continue;
-            int surface = BiomeDetector.GetSurfaceHeight(x, z);
+            int surface = BiomeDetector.GetPlayableSurfaceHeight(x, z);
             var candidate = _main.Terrain.ToGlobal(
                 new Vector3(x + 0.5f, surface + 1, z + 0.5f)) + Vector3.Up * 1.5f;
             if (_main.FluidSystem != null && _main.FluidSystem.GetFluidAt(candidate) != FluidType.None)

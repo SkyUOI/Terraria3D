@@ -180,7 +180,7 @@ public partial class LightingSystem : Node
         long key = ((long)(uint)worldX << 32) | (uint)worldZ;
         if (_surfaceCache.TryGetValue(key, out int cached)) return cached;
         if (_surfaceCache.Count >= 16384) _surfaceCache.Clear();
-        int height = BiomeDetector.GetSurfaceHeight(worldX, worldZ);
+        int height = BiomeDetector.GetPlayableSurfaceHeight(worldX, worldZ);
         _surfaceCache[key] = height;
         return height;
     }

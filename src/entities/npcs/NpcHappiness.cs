@@ -325,7 +325,7 @@ public static class NpcHappiness
             using var tool = main.Terrain.GetVoxelTool();
             if (tool == null) return "Forest";
             string biome = BiomeDetector.GetBiome(voxel, tool);
-            var depth = BiomeDetector.GetDepthLayer(voxel.Y, BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z));
+            var depth = BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z);
             // Vanilla has no Aether shopping biome: Shimmer/Aether falls back to the
             // surrounding Forest above surface and NormalUnderground below.
             if (biome == "Aether")
@@ -690,7 +690,7 @@ public static class TownNpcSystem
             var voxel = (Vector3I)main.Terrain.ToLocal(player.GlobalPosition).Floor();
             int surface = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
             // Vanilla SceneMetrics.ZoneSkyHeight / Projectile.cs heightLevel 0 & WorldGen.FloatingIslands:
-            // high sky layer starts 180 voxels above the local surface (matching FishingSystem & Sky Islands).
+            // high sky layer starts 180 voxels above the TOP of the world (sky stays at the top in Remix).
             return voxel.Y >= surface + 180;
         }
         catch
@@ -706,7 +706,7 @@ public static class TownNpcSystem
             var player = main?.Player;
             if (player == null || main?.Terrain == null) return false;
             var voxel = (Vector3I)main.Terrain.ToLocal(player.GlobalPosition).Floor();
-            var depth = BiomeDetector.GetDepthLayer(voxel.Y, BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z));
+            var depth = BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z);
             return depth == DepthLayer.Underworld;
         }
         catch

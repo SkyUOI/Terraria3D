@@ -1010,8 +1010,7 @@ public partial class SpawnManager : Node3D
         using var tool = Terrain.GetVoxelTool();
         if (tool == null) return false;
         tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
-        int height = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
-        var depth = BiomeDetector.GetDepthLayer(voxel.Y, height);
+        var depth = BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z);
         string biome = Main?.Graveyard?.ZoneActive == true && depth == DepthLayer.Surface
             ? "Graveyard" : BiomeDetector.GetBiome(voxel, tool);
         bool night = Main?.IsNight == true;
@@ -1038,8 +1037,7 @@ public partial class SpawnManager : Node3D
         var voxel = (Vector3I)Terrain.ToLocal(Target.GlobalPosition).Floor();
         using var tool = Terrain.GetVoxelTool();
         tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
-        int height = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
-        var depth = BiomeDetector.GetDepthLayer(voxel.Y, height);
+        var depth = BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z);
         var biome = ResolveSpawnBiome(voxel, tool, depth);
         var pool = SpawnTables.GetPool(biome, Main.IsNight, (int)depth, Main.IsHardmode);
         bool eclipseSpawn = Main?.WorldEvents?.IsSolarEclipse == true && !Main.IsNight &&
@@ -1190,8 +1188,7 @@ public partial class SpawnManager : Node3D
             using var tool = Terrain.GetVoxelTool();
             if (tool == null) return "Forest";
             tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
-            int height = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
-            var depth = BiomeDetector.GetDepthLayer(voxel.Y, height);
+            var depth = BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z);
             return ResolveSpawnBiome(voxel, tool, depth);
         }
         catch
@@ -1746,7 +1743,7 @@ public partial class SpawnManager : Node3D
     {
         if (EntitiesContainer == null || Terrain == null || !CanSpawnType(typeId))
             return;
-        int surface = BiomeDetector.GetSurfaceHeight(voxelOffsetX, voxelOffsetZ);
+        int surface = WorldFeatures.GetPlayableSurfaceY(voxelOffsetX, voxelOffsetZ);
         Vector3 worldPos = Terrain.ToGlobal(new Vector3(voxelOffsetX + 0.5f, surface + 1, voxelOffsetZ + 0.5f)) + Vector3.Up * 1.1f;
         SpawnEntity(typeId, worldPos);
     }

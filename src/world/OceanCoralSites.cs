@@ -34,7 +34,7 @@ public static class OceanCoralSites
                     int xMag = (band == 0 ? 176 + (int)(h % 8u) : 188 + (int)(h % 7u));
                     int z = -150 + row * 27 + (int)((h >> 8) % 17u) - 8;
                     int x = side * xMag;
-                    int y = BiomeDetector.GetSurfaceHeight(x, z) + 1;
+                    int y = BiomeDetector.GetPlayableSurfaceHeight(x, z) + 1;
                     int variant = (int)((h >> 20) & 3u);
                     sites.Add(new OceanCoralSite(new Vector3I(x, y, z), variant));
                 }

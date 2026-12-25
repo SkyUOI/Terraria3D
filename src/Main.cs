@@ -201,51 +201,62 @@ public partial class Main : Node3D
         AnglerQuestSystem.Load(this);
         TaxCollectorSystem.Load(this);
         Player.PrepareSpawn();
-        SpawnManager.SpawnNpcNearSpawn("Guide", 6, -6);
-        SpawnManager.SpawnNpcNearSpawn("Merchant", -7, -6);
-        SpawnManager.SpawnNpcNearSpawn("Nurse", 7, 6);
-        SpawnManager.SpawnNpcNearSpawn("GoblinTinkerer", 10, -10);
-        SpawnManager.SpawnNpcNearSpawn("ArmsDealer", 14, -8);
-        SpawnManager.SpawnNpcNearSpawn("Dryad", -15, -9);
-        SpawnManager.SpawnNpcNearSpawn("Demolitionist", 15, 9);
-        SpawnManager.SpawnNpcNearSpawn("DyeTrader", -14, 10);
-        SpawnManager.SpawnNpcNearSpawn("Clothier", -22, -6);
-        SpawnManager.SpawnNpcNearSpawn("Wizard", 18, -14);
-        SpawnManager.SpawnNpcNearSpawn("Mechanic", -18, 12);
-        SpawnManager.SpawnNpcNearSpawn("Steampunker", 20, 2);
-        SpawnManager.SpawnNpcNearSpawn("BestiaryGirl", -24, 8);
-        SpawnManager.SpawnNpcNearSpawn("Golfer", 24, -8);
-        SpawnManager.SpawnNpcNearSpawn("Cyborg", -26, 0);
-        SpawnManager.SpawnNpcNearSpawn("PartyGirl", 22, 10);
-        SpawnManager.SpawnNpcNearSpawn("WitchDoctor", -28, 6);
-        SpawnManager.SpawnNpcNearSpawn("Pirate", 26, -2);
-        SpawnManager.SpawnNpcNearSpawn("Stylist", 16, 14);
-        SpawnManager.SpawnNpcNearSpawn("Truffle", -16, -14);
-        SpawnManager.SpawnNpcNearSpawn("Painter", 28, -10);
-        SpawnManager.SpawnNpcNearSpawn("Princess", 28, 10);
-        SpawnManager.SpawnNpcNearSpawn("SkeletonMerchant", 30, 4);
-        SpawnManager.SpawnNpcNearSpawn("Angler", 20, -16);
-        SpawnManager.SpawnNpcNearSpawn("TaxCollector", -28, 16);
-        SpawnManager.SpawnNpcNearSpawn("TravellingMerchant", 32, 14);
-        if (!IsBossDefeated("Skeletron"))
+        if (WorldPlan.RemixTerrainActive)
         {
-            if (WorldPlan.DrunkWorld)
-                SpawnManager.SpawnNpcAtVoxel("OldMan", WorldFeatures.DungeonCenterX - 3,
-                    WorldFeatures.DungeonTopY + 1, WorldFeatures.DungeonCenterZ - 3);
-            else
+            // Vanilla WorldGen SpawnStarterNPCs remix branch: spawn Tax Collector at the
+            // Underworld starting mound instead of the normal Guide.
+            SpawnManager.SpawnNpcAtVoxel("TaxCollector", 0, WorldFeatures.RemixSpawnFloorY + 1, 0);
+            if (!IsBossDefeated("Skeletron"))
                 SpawnManager.SpawnNpcNearSpawn("OldMan", WorldFeatures.DungeonCenterX - 8, WorldFeatures.DungeonCenterZ);
         }
-        SpawnManager.SpawnNpcNearSpawn("TownCat", 10, 0);
-        SpawnManager.SpawnNpcNearSpawn("TownDog", -10, 4);
-        SpawnManager.SpawnNpcNearSpawn("TownBunny", 6, 10);
-        SpawnManager.SpawnNpcNearSpawn("TownSlimeBlue", -4, 6);
-        SpawnManager.SpawnNpcNearSpawn("TownSlimeGreen", 0, 8);
-        SpawnManager.SpawnNpcNearSpawn("TownSlimeOld", -8, 0);
-        SpawnManager.SpawnNpcNearSpawn("TownSlimePurple", 4, -12);
-        SpawnManager.SpawnNpcNearSpawn("TownSlimeRainbow", -4, -12);
-        SpawnManager.SpawnNpcNearSpawn("TownSlimeRed", 12, -6);
-        SpawnManager.SpawnNpcNearSpawn("TownSlimeYellow", 0, 12);
-        SpawnManager.SpawnNpcNearSpawn("TownSlimeCopper", -12, 12);
+        else
+        {
+            SpawnManager.SpawnNpcNearSpawn("Guide", 6, -6);
+            SpawnManager.SpawnNpcNearSpawn("Merchant", -7, -6);
+            SpawnManager.SpawnNpcNearSpawn("Nurse", 7, 6);
+            SpawnManager.SpawnNpcNearSpawn("GoblinTinkerer", 10, -10);
+            SpawnManager.SpawnNpcNearSpawn("ArmsDealer", 14, -8);
+            SpawnManager.SpawnNpcNearSpawn("Dryad", -15, -9);
+            SpawnManager.SpawnNpcNearSpawn("Demolitionist", 15, 9);
+            SpawnManager.SpawnNpcNearSpawn("DyeTrader", -14, 10);
+            SpawnManager.SpawnNpcNearSpawn("Clothier", -22, -6);
+            SpawnManager.SpawnNpcNearSpawn("Wizard", 18, -14);
+            SpawnManager.SpawnNpcNearSpawn("Mechanic", -18, 12);
+            SpawnManager.SpawnNpcNearSpawn("Steampunker", 20, 2);
+            SpawnManager.SpawnNpcNearSpawn("BestiaryGirl", -24, 8);
+            SpawnManager.SpawnNpcNearSpawn("Golfer", 24, -8);
+            SpawnManager.SpawnNpcNearSpawn("Cyborg", -26, 0);
+            SpawnManager.SpawnNpcNearSpawn("PartyGirl", 22, 10);
+            SpawnManager.SpawnNpcNearSpawn("WitchDoctor", -28, 6);
+            SpawnManager.SpawnNpcNearSpawn("Pirate", 26, -2);
+            SpawnManager.SpawnNpcNearSpawn("Stylist", 16, 14);
+            SpawnManager.SpawnNpcNearSpawn("Truffle", -16, -14);
+            SpawnManager.SpawnNpcNearSpawn("Painter", 28, -10);
+            SpawnManager.SpawnNpcNearSpawn("Princess", 28, 10);
+            SpawnManager.SpawnNpcNearSpawn("SkeletonMerchant", 30, 4);
+            SpawnManager.SpawnNpcNearSpawn("Angler", 20, -16);
+            SpawnManager.SpawnNpcNearSpawn("TaxCollector", -28, 16);
+            SpawnManager.SpawnNpcNearSpawn("TravellingMerchant", 32, 14);
+            if (!IsBossDefeated("Skeletron"))
+            {
+                if (WorldPlan.DrunkWorld)
+                    SpawnManager.SpawnNpcAtVoxel("OldMan", WorldFeatures.DungeonCenterX - 3,
+                        WorldFeatures.DungeonTopY + 1, WorldFeatures.DungeonCenterZ - 3);
+                else
+                    SpawnManager.SpawnNpcNearSpawn("OldMan", WorldFeatures.DungeonCenterX - 8, WorldFeatures.DungeonCenterZ);
+            }
+            SpawnManager.SpawnNpcNearSpawn("TownCat", 10, 0);
+            SpawnManager.SpawnNpcNearSpawn("TownDog", -10, 4);
+            SpawnManager.SpawnNpcNearSpawn("TownBunny", 6, 10);
+            SpawnManager.SpawnNpcNearSpawn("TownSlimeBlue", -4, 6);
+            SpawnManager.SpawnNpcNearSpawn("TownSlimeGreen", 0, 8);
+            SpawnManager.SpawnNpcNearSpawn("TownSlimeOld", -8, 0);
+            SpawnManager.SpawnNpcNearSpawn("TownSlimePurple", 4, -12);
+            SpawnManager.SpawnNpcNearSpawn("TownSlimeRainbow", -4, -12);
+            SpawnManager.SpawnNpcNearSpawn("TownSlimeRed", 12, -6);
+            SpawnManager.SpawnNpcNearSpawn("TownSlimeYellow", 0, 12);
+            SpawnManager.SpawnNpcNearSpawn("TownSlimeCopper", -12, 12);
+        }
         InitializeBartenderEncounter();
         EnsureStarterTreasureChest();
         EnsureFloatingIslandChest();
@@ -398,11 +409,16 @@ public partial class Main : Node3D
             Terrain.ToGlobal(new Vector3(hx + 0.5f, hcy - 5.2f, hz + 0.5f)),
             new Vector3(11f * Constants.BlockSize - 0.12f, 2.6f * Constants.BlockSize - 0.06f, 11f * Constants.BlockSize - 0.12f));
 
-        // Deep West & East Ocean basins (24-block-deep water down to seabed Y=20) stretching past horizon.
+        // Deep West & East Ocean basins (24-block-deep water down to the seabed) stretching past horizon.
+        // Remix relocates the whole surface/ocean band to the compressed surface layer depth.
+        float oceanWaterLevel = WorldPlan.RemixTerrainActive
+            ? WorldPlan.RemixOceanWaterLevelY : WorldPlan.OceanWaterLevelY;
+        float oceanSeabed = WorldPlan.RemixTerrainActive
+            ? WorldPlan.RemixOceanSeabedFloorY : WorldPlan.OceanSeabedFloorY;
         float oceanHalfZ = WorldPlan.MacroHalfZ + 12;
         float oceanWidth = 96f * Constants.BlockSize;
-        float oceanHeight = (WorldPlan.OceanWaterLevelY - WorldPlan.OceanSeabedFloorY + 1) * Constants.BlockSize;
-        float oceanCenterY = (WorldPlan.OceanWaterLevelY + WorldPlan.OceanSeabedFloorY) * 0.5f;
+        float oceanHeight = (oceanWaterLevel - oceanSeabed + 1) * Constants.BlockSize;
+        float oceanCenterY = (oceanWaterLevel + oceanSeabed) * 0.5f;
         float oceanDepthZ = oceanHalfZ * 2f * Constants.BlockSize;
         FluidSystem.AddVolume("WestOcean", FluidType.Water,
             Terrain.ToGlobal(new Vector3(-216f, oceanCenterY, 0f)),
@@ -607,7 +623,7 @@ public partial class Main : Node3D
         {
             var site = surfaceSites[i];
             if (existingChests.Contains(site.Key)) continue;
-            int sy = BiomeDetector.GetSurfaceHeight(site.X, site.Z) + 1;
+            int sy = WorldFeatures.GetPlayableSurfaceY(site.X, site.Z) + 1;
             var surfaceLoot = new List<(string ItemId, int Amount)>
             {
                 (SurfaceChestPrimaryForSeed(WorldPlan.Seed, i), 1),
@@ -728,14 +744,19 @@ public partial class Main : Node3D
         ];
         foreach (var site in furnitureSites)
             AddStructureFurnitureAt(site.Id, new Vector3I(site.X, site.Y, site.Z));
-        foreach (var site in StatueWorldRules.Sites)
-            AddStructureSingleCellAt(site.ItemId, new Vector3I(site.X, site.Y, site.Z));
-        foreach (var site in BannerWorldRules.Sites)
-            AddStructureBannerAt(site.ItemId, new Vector3I(site.X, site.Y, site.Z), site.SupportBlock);
-        foreach (var site in DungeonDecorRules.Sites)
-            AddStructureSingleCellAt(site.ItemId, new Vector3I(site.X, site.Y, site.Z));
-        foreach (var site in WallArtWorldRules.Sites)
-            AddStructureWallArtAt(site);
+        // These deterministic decoration arrays use absolute normal-surface coordinates;
+        // skip them in Remix worlds rather than leaving floating props at old heights.
+        if (!WorldPlan.RemixTerrainActive)
+        {
+            foreach (var site in StatueWorldRules.Sites)
+                AddStructureSingleCellAt(site.ItemId, new Vector3I(site.X, site.Y, site.Z));
+            foreach (var site in BannerWorldRules.Sites)
+                AddStructureBannerAt(site.ItemId, new Vector3I(site.X, site.Y, site.Z), site.SupportBlock);
+            foreach (var site in DungeonDecorRules.Sites)
+                AddStructureSingleCellAt(site.ItemId, new Vector3I(site.X, site.Y, site.Z));
+            foreach (var site in WallArtWorldRules.Sites)
+                AddStructureWallArtAt(site);
+        }
         EnsureDetonatorSource();
 
         // Subterranean Jungle Temple (buried deep inside Underground Jungle, top = TempleTopY).
@@ -903,14 +924,14 @@ public partial class Main : Node3D
         // Underwater Ocean Water Chests resting on West & East seabeds (WorldGen.UnderwaterChests).
         if (!existingChests.Contains("OceanWest"))
         {
-            int wy = BiomeDetector.GetSurfaceHeight(-190, 0);
+            int wy = WorldFeatures.GetPlayableSurfaceY(-190, 0);
             AddStructureChest("OceanWest", new Vector3I(-190, wy + 1, 0),
                 (PickVanillaLoot(0x7001u, "WaterWalkingBoots", "Flipper", "BreathingReed", "Trident"), 1),
                 ("FlipperPotion", 2), ("GoldCoin", 5));
         }
         if (!existingChests.Contains("OceanEast"))
         {
-            int ey = BiomeDetector.GetSurfaceHeight(190, 0);
+            int ey = WorldFeatures.GetPlayableSurfaceY(190, 0);
             AddStructureChest("OceanEast", new Vector3I(190, ey + 1, 0),
                 (PickVanillaLoot(0x7002u, "Trident", "Flipper", "WaterWalkingBoots", "BreathingReed"), 1),
                 ("FlipperPotion", 2), ("GoldCoin", 5));
@@ -933,6 +954,15 @@ public partial class Main : Node3D
             AddStructureTorch(new Vector3I(hfx + 4, hfFloor + 2, hfz + 4));
         }
         AddStructureStationIfMissing("Hellforge", new Vector3I(hfx + 3, hfFloor + 1, hfz - 2));
+        if (WorldPlan.RemixTerrainActive)
+        {
+            // Light the Underworld starting mound so the remix spawn is readable at night.
+            int sy = WorldFeatures.RemixSpawnFloorY;
+            AddStructureTorch(new Vector3I(-3, sy + 2, -2));
+            AddStructureTorch(new Vector3I(3, sy + 2, 2));
+            AddStructureTorch(new Vector3I(-3, sy + 2, 2));
+            AddStructureTorch(new Vector3I(3, sy + 2, -2));
+        }
         EnsureSpecialSeedSources();
     }
 
@@ -1058,6 +1088,12 @@ public partial class Main : Node3D
     public bool DrunkWorldActiveForTest => WorldPlan.DrunkWorld;
     public bool GetGoodWorldActiveForTest => WorldPlan.GetGoodWorld;
     public bool MechdusaActiveForTest => WorldPlan.Mechdusa;
+    public bool RemixTerrainActiveForTest => WorldPlan.RemixTerrainActive;
+    public int RemixSpawnFloorY => WorldFeatures.RemixSpawnFloorY;
+    public int RemixCeilingDepthForTest => WorldPlan.RemixCeilingDepth;
+    public int RemixSurfaceGroundDepthForTest => WorldPlan.RemixSurfaceGroundDepth;
+    public int RemixMushroomLowDepthForTest => WorldPlan.RemixMushroomLowDepth;
+    public int RemixMushroomHighDepthForTest => WorldPlan.RemixMushroomHighDepth;
 
     public string DetectSpecialSeedTextForTest(string text)
     {
@@ -1416,7 +1452,7 @@ public partial class Main : Node3D
         int distanceBlocks = Mathf.RoundToInt((float)GD.RandRange(12.0, 24.0)); // 6-12 meters
         int dx = Mathf.RoundToInt(Mathf.Cos(angle) * distanceBlocks);
         int dz = Mathf.RoundToInt(Mathf.Sin(angle) * distanceBlocks);
-        int surface = BiomeDetector.GetSurfaceHeight(local.X + dx, local.Z + dz);
+        int surface = WorldFeatures.GetSpawnGroundHeight(local.X + dx, local.Z + dz);
         return Terrain.ToGlobal(new Vector3(local.X + dx + 0.5f, surface + 1, local.Z + dz + 0.5f)) + Vector3.Up * 1.1f;
     }
 
@@ -1759,7 +1795,7 @@ public partial class Main : Node3D
             string bulbId = $"{x}_{z}";
             string nodeName = $"PlanteraBulb_{bulbId}";
             if (existing.Contains(nodeName) || Persistence.IsPlanteraBulbBroken(bulbId)) continue;
-            int surface = BiomeDetector.GetSurfaceHeight(x, z);
+            int surface = WorldFeatures.GetPlayableSurfaceY(x, z);
             AddChild(new entities.bosses.PlanteraBulb
             {
                 Name = nodeName,
@@ -1927,7 +1963,7 @@ public partial class Main : Node3D
                 int dz = (int)((h >> 8) % 61u) - 30;
                 int dy = (int)((h >> 16) % 27u) - 14;
                 int x = anchorCell.X + dx, z = anchorCell.Z + dz;
-                int surface = BiomeDetector.GetSurfaceHeight(x, z);
+                int surface = WorldFeatures.GetPlayableSurfaceY(x, z);
                 int y = Mathf.Clamp(anchorCell.Y + dy, surface - 96, surface - 8);
                 if (TryPlaceHardmodeOreVein(tool, new Vector3I(x, y, z), oreModel, h))
                 {
@@ -1998,7 +2034,7 @@ public partial class Main : Node3D
             anyMissing = true;
             if (existing.Contains(typeId)) continue;
             int x = sites[i].X, z = sites[i].Z;
-            int surface = BiomeDetector.GetSurfaceHeight(x, z);
+            int surface = WorldFeatures.GetPlayableSurfaceY(x, z);
             Vector3 worldPos = Terrain.ToGlobal(new Vector3(x + 0.5f, surface + 12f, z + 0.5f));
             SpawnManager.SpawnBossAt(typeId, worldPos);
         }
@@ -2172,8 +2208,9 @@ public partial class Main : Node3D
     private void EnsureStarterTreasureChest()
     {
         if (GetTree().GetNodesInGroup("placed_chest").Count > 0 || Terrain == null) return;
-        int vx = -10, vz = 8;
-        int surf = BiomeDetector.GetSurfaceHeight(vx, vz);
+        int vx = WorldPlan.RemixTerrainActive ? -4 : -10;
+        int vz = WorldPlan.RemixTerrainActive ? 4 : 8;
+        int surf = WorldFeatures.GetSpawnGroundHeight(vx, vz);
         var chest = new PlacedChest
         {
             ChestKey = "Adventure",
@@ -2247,10 +2284,7 @@ public partial class Main : Node3D
         if (Player != null && Terrain != null)
         {
             var voxel = (Vector3I)Terrain.ToLocal(Player.GlobalPosition).Floor();
-            int surf = Lighting != null
-                ? Lighting.GetCachedSurfaceHeight(voxel.X, voxel.Z)
-                : BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
-            _cycle.CurrentDepth = BiomeDetector.GetDepthLayer(voxel.Y, surf);
+            _cycle.CurrentDepth = BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z);
         }
 
         UpdateBartenderEncounter((float)delta);

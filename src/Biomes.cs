@@ -237,7 +237,7 @@ public static class BiomeDetector
         // 3D Ocean layer: outer X strips of the macro world near/above the local surface,
         // mapping vanilla's left/right ocean bands (WorldGen.oceanDepths + zone check).
         if (WorldPlan.IsInOceanBandVoxelX(voxelCenter.X) &&
-            voxelCenter.Y >= GetSurfaceHeight(voxelCenter.X, voxelCenter.Z) - 10)
+            voxelCenter.Y >= GetPlayableSurfaceHeight(voxelCenter.X, voxelCenter.Z) - 10)
             return "Ocean";
 
         var bufSize = new Vector3I(
@@ -271,7 +271,7 @@ public static class BiomeDetector
     {
         var result = new HashSet<string>();
         if (WorldPlan.IsInOceanBandVoxelX(voxelCenter.X) &&
-            voxelCenter.Y >= GetSurfaceHeight(voxelCenter.X, voxelCenter.Z) - 10)
+            voxelCenter.Y >= GetPlayableSurfaceHeight(voxelCenter.X, voxelCenter.Z) - 10)
         {
             result.Add("Ocean");
             return result;
@@ -426,6 +426,31 @@ public static class BiomeDetector
             <= 400 => DepthLayer.Cavern,
             _ => DepthLayer.Underworld,
         };
+    }
+
+    /// <summary>Gameplay surface elevation: normal terrain surface, or the relocated Remix
+    /// cavern surface ground for Don't Dig Up worlds.</summary>
+    public static int GetPlayableSurfaceHeight(float worldX, float worldZ)
+    {
+        int height = GetSurfaceHeight(worldX, worldZ);
+        return WorldPlan.RemixTerrainActive ? height - WorldPlan.RemixSurfaceGroundDepth : height;
+    }
+
+    /// <summary>Remix-aware depth layer using the compressed Don't Dig Up bands:
+    /// upper inverted cavern -> open surface headroom/ground -> surface dirt band ->
+    /// mushroom layer -> Underworld.</summary>
+    public static DepthLayer GetDepthLayerAt(int voxelX, int voxelY, int voxelZ)
+    {
+        int normalSurface = GetSurfaceHeight(voxelX, voxelZ);
+        if (!WorldPlan.RemixTerrainActive)
+            return GetDepthLayer(voxelY, normalSurface);
+        int depth = normalSurface - voxelY;
+        if (depth <= 0) return DepthLayer.Surface;
+        if (depth < WorldPlan.RemixCeilingDepth) return DepthLayer.Cavern;
+        if (depth <= WorldPlan.RemixSurfaceGroundDepth + 6) return DepthLayer.Surface;
+        if (depth < WorldPlan.RemixMushroomLowDepth) return DepthLayer.Underground;
+        if (depth < WorldPlan.RemixMushroomHighDepth) return DepthLayer.Cavern;
+        return DepthLayer.Underworld;
     }
 
     /// <summary>

@@ -272,9 +272,20 @@ public partial class FluidSystem : Node3D
 
     public FluidType GetFluidAt(Vector3 worldPos)
     {
-        // Underworld global lava sea deep below the caverns
-        if (worldPos.Y < -85f)
+        // Underworld global lava sea deep below the caverns. Remix relocates the surface
+        // and ocean band down near the Underworld; the explicit UnderworldLava volume
+        // covers the fortress sea, while this fallback only triggers deep below the
+        // starting mound floor (local Y <= -413 => world Y <= -206.5) so the Underworld
+        // spawn terrace is not treated as immersed in lava.
+        if (WorldPlan.RemixTerrainActive)
+        {
+            if (worldPos.Y < -206.5f)
+                return FluidType.Lava;
+        }
+        else if (worldPos.Y < -85f)
+        {
             return FluidType.Lava;
+        }
 
         var cell = WorldToCell(worldPos);
         if (_cells.TryGetValue(cell, out var sim) && sim.Level > 0)

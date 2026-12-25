@@ -81,6 +81,24 @@ public static class WorldPlan
     public const int UnderworldBaseDepth = 456;
     public const int UnderworldHellHouseHalfX = 110; // Vanilla AddHellHouses: central 50%, outer flanks are Ash Forest
 
+    // Vanilla Don't Dig Up / Remix (TerrainPass.cs remixSurfaceLayerLow/High,
+    // remixMushroomLayerLow/High, rockLayer; WorldGen.cs DirtInRocks / mushroom Dirt->Mud /
+    // SpawnPoint remix branch). Compressed into this 3D world's 456-block vertical range:
+    //   depth 0..191    inverted stone roof / upper cavern above the playable surface
+    //   depth 192..219  open cavern headroom above the relocated surface
+    //   depth 220       walkable surface ground (surface/subsurface biomes + structures)
+    //   depth 221..329  surface dirt/rock band
+    //   depth 330..394  Remix mushroom layer (Dirt -> Mud, MushroomGrass caves)
+    //   depth 395..     Underworld (unchanged absolute Underworld ceiling/floor + spawn mound)
+    public const int RemixCeilingDepth = 192;
+    public const int RemixSurfaceGroundDepth = 220;
+    public const int RemixHeadroom = RemixSurfaceGroundDepth - RemixCeilingDepth; // 28
+    public const int RemixMushroomLowDepth = 330;
+    public const int RemixMushroomHighDepth = 395;
+    public static bool RemixTerrainActive { get; private set; }
+    public static int RemixOceanWaterLevelY => OceanWaterLevelY - RemixSurfaceGroundDepth;
+    public static int RemixOceanSeabedFloorY => OceanSeabedFloorY - RemixSurfaceGroundDepth;
+
     // Vanilla Hardmode V-strip (WorldGen.initializeHardMode/GERunner) compressed to this 3D macro map.
     public const int VSurfaceHalfWidth = 72;
     public const int VDepth = 150;
@@ -186,6 +204,9 @@ public static class WorldPlan
         Seed = seed;
         Evil = evil == "Crimson" ? "Crimson" : "Corruption";
         HardmodeActive = false;
+        // Snapshot the worldgen layout at world load. Runtime seed-flag toggles used by
+        // Mechdusa tests do not reshape an already-loaded world.
+        RemixTerrainActive = remixWorld;
         SetSpecialSeedFlags(drunkWorld, getGoodWorld, remixWorld);
         VHallowRight = (HashSeed(seed, 0x56A1u) & 1u) == 0;
 

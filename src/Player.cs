@@ -1370,6 +1370,7 @@ public partial class Player : CharacterBody3D, IDamageable
         foreach (Node node in GetTree().GetNodesInGroup("ambient_critters"))
         {
             if (node is not AmbientCritter critter || critter.IsQueuedForDeletion() || critter.IsDead) continue;
+            if (!critter.Catchable) continue;
             if (critter.GlobalPosition.DistanceTo(GlobalPosition) > 8.0f) continue;
             Vector3 center = critter.GlobalPosition + Vector3.Up * 0.12f;
             Vector3 closest = Geometry3D.GetClosestPointToSegment(center, from, end);
@@ -1383,6 +1384,45 @@ public partial class Player : CharacterBody3D, IDamageable
             bestPath = path;
         }
         if (best == null) return false;
+        // Vanilla NPC.CatchNPC special-cases the Mystic Frog (687): it teleports away
+        // instead of dropping a caught item, or poofs if no teleport spot is available.
+        if (best.TypeId == "BoundTownSlimeYellow")
+        {
+            bool escaped = false;
+            if (_main?.Terrain != null)
+            {
+                var tool = _main.Terrain.GetVoxelTool();
+                if (tool != null)
+                {
+                    try
+                    {
+                        for (int attempt = 0; attempt < 12; attempt++)
+                        {
+                            float angle = (float)GD.RandRange(0.0, Mathf.Tau);
+                            float distance = (float)GD.RandRange(7.0, 12.0);
+                            Vector3 target = best.GlobalPosition +
+                                new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
+                            var hit = tool.Raycast(target + Vector3.Up * 8f, Vector3.Down, 16f);
+                            if (hit == null) continue;
+                            Vector3 candidate = _main.Terrain.ToGlobal(
+                                (Vector3)hit.Position + new Vector3(0.5f, 1.1f, 0.5f));
+                            if (candidate.DistanceTo(GlobalPosition) < 4.0f) continue;
+                            best.GlobalPosition = candidate;
+                            best.Velocity = Vector3.Zero;
+                            escaped = true;
+                            break;
+                        }
+                    }
+                    finally
+                    {
+                        tool.Dispose();
+                    }
+                }
+            }
+            if (!escaped) best.QueueFree();
+            SoundManager.Play("Item_10", -5f, 0.08f);
+            return true;
+        }
         string catchItem = best.CatchItemId;
         best.QueueFree();
         if (!string.IsNullOrEmpty(catchItem))

@@ -10,6 +10,8 @@ namespace Terraria3D.entities;
 public partial class AmbientCritter : Entity
 {
     public string CatchItemId { get; set; } = string.Empty;
+    /// <summary>False for vanilla uncatchable critters (Dolphin, Sea Turtle, Owl mimic).</summary>
+    public bool Catchable { get; set; } = true;
     private float _wanderTimer;
     private Vector3 _heading = Vector3.Zero;
     private float _bobPhase;

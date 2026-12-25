@@ -90,6 +90,9 @@ func _unlock_entry(world: Node, key: String, category: int, kills: int = 50) -> 
 	if category == 1:
 		world.WorldEvents.RecordTownNpcChat(key)
 		return
+	if category == 3:
+		world.WorldEvents.RecordBestiarySight(key)
+		return
 	for _i in range(kills):
 		world.WorldEvents.RecordBestiaryKill(key)
 

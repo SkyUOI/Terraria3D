@@ -687,6 +687,12 @@ public partial class MainGameUi
                 "MaggotZombie" => Frame("NPC_632", 1, 16, 0),
                 "Maggot" => Frame("NPC_606", 1, 2, 0),
                 "Rat" => Frame("NPC_610", 1, 6, 0),
+                "GoldGoldfishWalker" => Frame("NPC_593", 1, 6, 0),
+                "Grebe2" => Frame("NPC_609", 1, 15, 0),
+                "Dolphin" => Frame("NPC_615", 1, 5, 0),
+                "SeaTurtle" => Frame("NPC_625", 1, 12, 0),
+                "BoundTownSlimeYellow" => Frame("NPC_687", 1, 13, 0),
+                "OwlMimic" => Frame("NPC_689", 1, 13, 0),
                 "GoldenSlime" => Frame("NPC_667", 1, 2, 0),
                 "ShimmerSlime" => Frame("NPC_676", 1, 2, 0),
                 "MossZombie" => Frame("NPC_691", 1, 3, 0),
@@ -1044,7 +1050,7 @@ public partial class MainGameUi
         0 => BestiaryUnlockState(entry) > 0,
         1 => entry.Data.Category == EntityCategory.Boss,
         2 => entry.Data.Category == EntityCategory.Enemy,
-        _ => entry.Data.Category == EntityCategory.Npc,
+        _ => entry.Data.Category is EntityCategory.Npc or EntityCategory.Critter,
     };
 
     private bool BestiaryFilterAvailable(int index)
@@ -1121,7 +1127,8 @@ public partial class MainGameUi
         var persistence = Player?.MainScene?.Persistence;
         int kills = persistence?.GetBestiaryKillCount(entry.Key) ?? 0;
         bool chatted = persistence?.HasBestiaryChat(entry.Key) ?? false;
-        return world.BestiaryTracker.GetUnlockState(entry.Data.Category, kills, chatted);
+        bool sighted = persistence?.HasBestiarySighted(entry.Key) ?? false;
+        return world.BestiaryTracker.GetUnlockState(entry.Data.Category, kills, chatted, sighted);
     }
 
     private string BestiaryDisplayName(BestiaryEntryUi entry) =>

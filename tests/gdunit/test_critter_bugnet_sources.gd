@@ -2,9 +2,10 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for ITEM-STUB-CRITTER-BUGNET-SOURCES:
-# All 34 remaining critter items spawn as natural AmbientCritter entities and
-# can be caught with Bug Net/Golden Bug Net into their matching dropped items.
+# Regression for ITEM-STUB-CRITTER-BUGNET-SOURCES + remaining critter NPCs:
+# All 40 critter catalog entries spawn as natural AmbientCritter entities.
+# Catchable critters drop their matching item; Dolphin/Sea Turtle/Owl mimic are
+# uncatchable; Mystic Frog teleports away instead of dropping a Frog item.
 
 func _spawn_world() -> Array:
 	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
@@ -45,13 +46,19 @@ func _count_drops(item_id: String) -> int:
 			total += int(drop.Amount)
 	return total
 
-func test_all_34_critters_spawn_and_are_caught_with_bug_net() -> void:
+func _place_in_front(critter: Node, camera: Camera3D) -> void:
+	critter.set_physics_process(false)
+	var forward: Vector3 = -camera.global_basis.z.normalized()
+	critter.global_position = camera.global_position + forward * 1.5
+	critter.velocity = Vector3.ZERO
+
+func test_all_40_critters_spawn_and_follow_vanilla_bug_net_rules() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
 	var spawner = world.SpawnManager
 	var types: Array = spawner.CritterCatalogTypesForTest()
-	assert_int(types.size()).is_equal(34)
+	assert_int(types.size()).is_equal(40)
 	var camera := get_tree().root.get_camera_3d()
 	assert_object(camera).override_failure_message("Missing player camera").is_not_null()
 	if camera == null:
@@ -60,26 +67,57 @@ func test_all_34_critters_spawn_and_are_caught_with_bug_net() -> void:
 	player.ClearMainInventory()
 	player.GiveItem("BugNet", 1)
 	for type_id in types:
-		var item_id := str(spawner.CritterCatchItemForTest(str(type_id)))
-		assert_bool(item_id != "").override_failure_message(
-			"No catch item for %s" % str(type_id)).is_true()
-		var critter = spawner.SpawnAmbientCritterForTest(str(type_id), player.global_position + Vector3(0, 1, 1))
+		for drop in get_tree().get_nodes_in_group("dropped_item"):
+			if is_instance_valid(drop):
+				drop.queue_free()
+		await get_tree().process_frame
+		var type_name := str(type_id)
+		var catchable := bool(spawner.CritterCatchableForTest(type_name))
+		var item_id := str(spawner.CritterCatchItemForTest(type_name))
+		var critter = spawner.SpawnAmbientCritterForTest(type_name, player.global_position + Vector3(0, 1, 1))
 		assert_object(critter).override_failure_message(
-			"Could not spawn critter %s" % str(type_id)).is_not_null()
+			"Could not spawn critter %s" % type_name).is_not_null()
 		if critter == null:
 			continue
-		critter.set_physics_process(false)
-		var forward: Vector3 = -camera.global_basis.z.normalized()
-		critter.global_position = camera.global_position + forward * 1.5
-		critter.velocity = Vector3.ZERO
+		_place_in_front(critter, camera)
 		assert_bool(player.SelectItemById("BugNet")).is_true()
+		if not catchable:
+			assert_str(item_id).override_failure_message(
+				"Uncatchable %s must have no catch item" % type_name).is_equal("")
+			var before_uncatchable := _count_drops("Frog")
+			player.UseSelectedItem()
+			await get_tree().process_frame
+			assert_int(_count_drops("Frog")).is_equal(before_uncatchable)
+			assert_bool(is_instance_valid(critter) and not critter.is_queued_for_deletion()).override_failure_message(
+				"Uncatchable critter %s should remain after bug net swing" % type_name).is_true()
+			if is_instance_valid(critter):
+				critter.queue_free()
+			await get_tree().process_frame
+			continue
+		assert_str(item_id).override_failure_message(
+			"No catch item for catchable %s" % type_name).is_not_equal("")
+		if type_name == "BoundTownSlimeYellow":
+			# Vanilla NPC.CatchNPC special-cases Mystic Frog: no item drop, teleports away/poofs.
+			var before_frog := _count_drops("Frog")
+			var origin: Vector3 = critter.global_position
+			player.UseSelectedItem()
+			await get_tree().process_frame
+			assert_int(_count_drops("Frog")).override_failure_message(
+				"Mystic Frog must not drop a Frog item").is_equal(before_frog)
+			assert_bool(not is_instance_valid(critter) or critter.is_queued_for_deletion()
+				or critter.global_position.distance_to(origin) > 2.0).override_failure_message(
+				"Mystic Frog should teleport away or poof when caught").is_true()
+			if is_instance_valid(critter) and not critter.is_queued_for_deletion():
+				critter.queue_free()
+			await get_tree().process_frame
+			continue
 		var before := _count_drops(item_id)
 		player.UseSelectedItem()
 		await get_tree().process_frame
 		assert_int(_count_drops(item_id) - before).override_failure_message(
-			"Bug Net did not catch %s -> %s" % [str(type_id), item_id]).is_equal(1)
+			"Bug Net did not catch %s -> %s" % [type_name, item_id]).is_equal(1)
 		assert_bool(not is_instance_valid(critter) or critter.is_queued_for_deletion()).override_failure_message(
-			"Caught critter %s should be removed" % str(type_id)).is_true()
+			"Caught critter %s should be removed" % type_name).is_true()
 	# Golden Bug Net also catches naturally spawned ambient critters.
 	world.DayCycleNode.SetMinutes(600.0)
 	var spawned_naturally: bool = spawner.AttemptAmbientCritterSpawnForTest()
@@ -99,12 +137,13 @@ func test_all_34_critters_spawn_and_are_caught_with_bug_net() -> void:
 		natural.velocity = Vector3.ZERO
 		var natural_type := str(natural.TypeId)
 		var expected_item := str(spawner.CritterCatchItemForTest(natural_type))
-		player.ClearMainInventory()
-		player.GiveItem("GoldenBugNet", 1)
-		assert_bool(player.SelectItemById("GoldenBugNet")).is_true()
-		var before := _count_drops(expected_item)
-		player.UseSelectedItem()
-		await get_tree().process_frame
-		assert_int(_count_drops(expected_item) - before).override_failure_message(
-			"Golden Bug Net did not catch %s -> %s" % [natural_type, expected_item]).is_equal(1)
+		if bool(natural.Catchable) and natural_type != "BoundTownSlimeYellow":
+			player.ClearMainInventory()
+			player.GiveItem("GoldenBugNet", 1)
+			assert_bool(player.SelectItemById("GoldenBugNet")).is_true()
+			var before := _count_drops(expected_item)
+			player.UseSelectedItem()
+			await get_tree().process_frame
+			assert_int(_count_drops(expected_item) - before).override_failure_message(
+				"Golden Bug Net did not catch %s -> %s" % [natural_type, expected_item]).is_equal(1)
 	await Helper.dispose_world(self, world)

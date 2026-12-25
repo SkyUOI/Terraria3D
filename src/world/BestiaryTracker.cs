@@ -81,12 +81,12 @@ public static class BestiaryTracker
         return 0;
     }
 
-    public static int GetUnlockState(EntityCategory category, int killCount, bool chatted)
+    public static int GetUnlockState(EntityCategory category, int killCount, bool chatted, bool sighted = false)
     {
         if (category == EntityCategory.Npc)
             return chatted ? 4 : 0;
         if (category == EntityCategory.Critter)
-            return killCount > 0 ? 4 : 0;
+            return sighted ? 4 : 0;
         return GetUnlockStateByKillCount(killCount, category == EntityCategory.Boss);
     }
 
@@ -114,7 +114,8 @@ public static class BestiaryTracker
             total++;
             int kills = persistence.GetBestiaryKillCount(key);
             bool chatted = persistence.HasBestiaryChat(key);
-            if (GetUnlockState(data.Category, kills, chatted) > 0) unlocked++;
+            bool sighted = persistence.HasBestiarySighted(key);
+            if (GetUnlockState(data.Category, kills, chatted, sighted) > 0) unlocked++;
         }
         return total == 0 ? 1f : unlocked / (float)total;
     }

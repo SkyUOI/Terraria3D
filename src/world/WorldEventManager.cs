@@ -1919,6 +1919,14 @@ public partial class WorldEventManager : Node3D
             MainScene?.Persistence?.MarkBestiarySighted(bestiaryKey);
     }
 
+    /// <summary>GDScript/test bridge for critter Bestiary sight-based unlocks.</summary>
+    public bool HasBestiarySighted(string typeId)
+    {
+        string bestiaryKey = BestiaryTracker.ResolveKey(typeId);
+        return !string.IsNullOrEmpty(bestiaryKey) &&
+            MainScene?.Persistence?.HasBestiarySighted(bestiaryKey) == true;
+    }
+
     /// <summary>Record a vanilla Bestiary town NPC chat unlock (TownNPCUICollectionInfoProvider).</summary>
     public void RecordTownNpcChat(string typeId)
     {

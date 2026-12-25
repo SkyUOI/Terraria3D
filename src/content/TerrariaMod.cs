@@ -151,6 +151,7 @@ public sealed class TerrariaMod : Mod
         VanillaRemainingWormEnemies.Register(this);
         VanillaRavenUnicornEnemies.Register(this);
         VanillaGraveyardCritters.Register(this);
+        VanillaRemainingCritterEntities.Register(this);
 
         // Gameplay data
         VanillaBuffs.Register(this);

@@ -17,33 +17,37 @@ public readonly record struct CritterInfo(
     DepthLayer[] Depths,
     bool NightOnly,
     bool DayOnly,
-    int Weight = 10)
+    int Weight = 10,
+    bool Catchable = true,
+    bool RainOnly = false)
 {
     public float WorldWidth => WidthPx * CritterCatalog.Pixel;
     public float WorldHeight => HeightPx * CritterCatalog.Pixel;
 
-    public bool Matches(string biome, bool night, DepthLayer depth)
+    public bool Matches(string biome, bool night, DepthLayer depth, bool raining = false)
     {
         if (!Biomes.Contains(biome) || !Depths.Contains(depth)) return false;
         if (NightOnly && !night) return false;
         if (DayOnly && night) return false;
+        if (RainOnly && !raining) return false;
         return true;
     }
 }
 
 /// <summary>
-/// ITEM-STUB-CRITTER-BUGNET-SOURCES: vanilla NPC sheet/frame/size/catchItem data
-/// for the 34 remaining critter item IDs (NPC.cs DefaultToCapturedCritter and
-/// Main.npcFrameCount). Spawn biome/time/depth pools are a deterministic 3D
-/// mapping of vanilla critter spawn zones, verified reachable in this world.
+/// ITEM-STUB-CRITTER-BUGNET-SOURCES + remaining critter NPCs: vanilla NPC
+/// sheet/frame/size/catchItem data (NPC.cs DefaultToCapturedCritter and
+/// Main.npcFrameCount). Spawn biome/time/depth/rain pools are a deterministic
+/// 3D mapping of vanilla critter spawn zones, verified reachable in this world.
 /// </summary>
 public static class CritterCatalog
 {
     public const float Pixel = Constants.BlockSize / 16f;
 
     private static CritterInfo C(string item, string type, int sheet, int frames, int w, int h,
-        bool flies, string[] biomes, DepthLayer[] depths, bool night = false, bool day = false, int weight = 10) =>
-        new(item, type, sheet, frames, w, h, flies, biomes, depths, night, day, weight);
+        bool flies, string[] biomes, DepthLayer[] depths, bool night = false, bool day = false,
+        int weight = 10, bool catchable = true, bool rainOnly = false) =>
+        new(item, type, sheet, frames, w, h, flies, biomes, depths, night, day, weight, catchable, rainOnly);
 
     private static readonly DepthLayer[] Surface = [DepthLayer.Surface];
     private static readonly DepthLayer[] SurfaceUnderground = [DepthLayer.Surface, DepthLayer.Underground];
@@ -89,14 +93,35 @@ public static class CritterCatalog
         C("Toucan", "Toucan", 673, 6, 14, 14, true, ["Jungle"], Surface, day: true, weight: 6),
         C("YellowCockatiel", "YellowCockatiel", 674, 6, 14, 14, true, ["Desert"], Surface, day: true, weight: 6),
         C("GrayCockatiel", "GrayCockatiel", 675, 6, 14, 14, true, ["Desert"], Surface, day: true, weight: 6),
+        // Remaining vanilla critters: rain-only Gold Goldfish walker, desert Grebe variant,
+        // uncatchable ocean Dolphin/Sea Turtle and night Owl mimic, catchable Jungle Mystic Frog.
+        C("GoldGoldfish", "GoldGoldfishWalker", 593, 6, 18, 20, false,
+            ["Forest", "Snow", "Hallow"], Surface, weight: 1, rainOnly: true),
+        C("Grebe", "Grebe2", 609, 15, 28, 22, false, ["Desert"], Surface, day: true, weight: 8),
+        C("", "Dolphin", 615, 5, 20, 18, false, ["Ocean"], Surface, weight: 6, catchable: false),
+        C("", "SeaTurtle", 625, 12, 22, 20, false, ["Ocean"], Surface, weight: 5, catchable: false),
+        C("Frog", "BoundTownSlimeYellow", 687, 13, 18, 20, false, ["Jungle"], Surface, weight: 1),
+        C("", "OwlMimic", 689, 13, 18, 34, true, ["Forest", "Snow"], Surface,
+            night: true, weight: 1, catchable: false),
     ];
 
-    public static readonly string[] AllItemIds = [.. All.Select(c => c.ItemId)];
+    public static readonly string[] AllItemIds =
+        [.. All.Where(c => !string.IsNullOrEmpty(c.ItemId)).Select(c => c.ItemId).Distinct(StringComparer.Ordinal)];
 
     private static readonly Dictionary<string, CritterInfo> ByType =
         All.ToDictionary(c => c.TypeId, StringComparer.Ordinal);
-    private static readonly Dictionary<string, CritterInfo> ByItem =
-        All.ToDictionary(c => c.ItemId, StringComparer.Ordinal);
+    private static readonly Dictionary<string, CritterInfo> ByItem = BuildByItem();
+
+    private static Dictionary<string, CritterInfo> BuildByItem()
+    {
+        var byItem = new Dictionary<string, CritterInfo>(StringComparer.Ordinal);
+        foreach (var info in All)
+        {
+            if (string.IsNullOrEmpty(info.ItemId)) continue;
+            byItem.TryAdd(info.ItemId, info);
+        }
+        return byItem;
+    }
 
     public static bool TryGetByType(string? typeId, out CritterInfo info)
     {
@@ -113,13 +138,13 @@ public static class CritterCatalog
     }
 
     public static CritterInfo? PickNext(string biome, bool night, DepthLayer depth, Func<int, int> next,
-        string? requiredType = null)
+        string? requiredType = null, bool raining = false)
     {
         List<CritterInfo> pool = [];
         foreach (var info in All)
         {
             if (requiredType != null && info.TypeId != requiredType) continue;
-            if (info.Matches(biome, night, depth)) pool.Add(info);
+            if (info.Matches(biome, night, depth, raining)) pool.Add(info);
         }
         if (pool.Count == 0) return null;
         int total = pool.Sum(c => Math.Max(1, c.Weight));

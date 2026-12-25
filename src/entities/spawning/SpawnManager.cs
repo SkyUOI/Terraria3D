@@ -929,7 +929,7 @@ public partial class SpawnManager : Node3D
         }
     }
 
-    /// <summary>Test/showcase hook: list all 34 registered vanilla critter types.</summary>
+    /// <summary>Test/showcase hook: list all registered vanilla critter types.</summary>
     public string[] CritterCatalogTypesForTest()
     {
         var types = new string[CritterCatalog.All.Length];
@@ -940,6 +940,9 @@ public partial class SpawnManager : Node3D
     /// <summary>Test/showcase hook: caught item id for a critter type.</summary>
     public string CritterCatchItemForTest(string typeId) =>
         CritterCatalog.TryGetByType(typeId, out var info) ? info.ItemId : string.Empty;
+
+    public bool CritterCatchableForTest(string typeId) =>
+        CritterCatalog.TryGetByType(typeId, out var info) && info.Catchable;
 
     /// <summary>Test/showcase hook: spawn one ambient critter of a specific vanilla type.</summary>
     public AmbientCritter? SpawnAmbientCritterForTest(string typeId, Vector3 worldPosition) =>
@@ -958,6 +961,7 @@ public partial class SpawnManager : Node3D
             Name = info.TypeId,
             TypeId = info.TypeId,
             CatchItemId = info.ItemId,
+            Catchable = info.Catchable,
             SkipRegistryDefaults = true,
             MoveSpeed = info.Flies ? 1.5f : 0.8f,
             IsFlying = info.Flies,
@@ -1014,8 +1018,9 @@ public partial class SpawnManager : Node3D
         string biome = Main?.Graveyard?.ZoneActive == true && depth == DepthLayer.Surface
             ? "Graveyard" : BiomeDetector.GetBiome(voxel, tool);
         bool night = Main?.IsNight == true;
+        bool raining = Main?.WorldEvents?.IsRaining == true || Main?.DayCycleNode?.RainActive == true;
         var picked = CritterCatalog.PickNext(biome, night, depth,
-            max => GD.RandRange(0, System.Math.Max(1, max) - 1));
+            max => GD.RandRange(0, System.Math.Max(1, max) - 1), raining: raining);
         if (picked == null) return false;
         var info = picked.Value;
         for (int attempt = 0; attempt < 16; attempt++)

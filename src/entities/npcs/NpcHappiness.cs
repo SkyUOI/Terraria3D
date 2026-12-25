@@ -648,7 +648,8 @@ public static class TownNpcSystem
         return BestiaryTracker.GetUnlockState(
             data.Category,
             persistence.GetBestiaryKillCount(entityId),
-            persistence.HasBestiaryChat(entityId)) > 0;
+            persistence.HasBestiaryChat(entityId),
+            persistence.HasBestiarySighted(entityId)) > 0;
     }
 
     // Vanilla BestiaryGirl_IsFairyTorchAvailable checks NPC 585/584/583 (fairy critters).

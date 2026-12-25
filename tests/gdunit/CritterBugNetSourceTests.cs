@@ -22,6 +22,7 @@ public partial class CritterBugNetSourceTests
         "SquirrelRed", "BlackDragonfly", "BlueDragonfly", "GreenDragonfly", "OrangeDragonfly",
         "RedDragonfly", "YellowDragonfly", "GoldDragonfly", "Seagull", "Owl", "Turtle", "TurtleJungle",
         "ScarletMacaw", "BlueMacaw", "Toucan", "YellowCockatiel", "GrayCockatiel",
+        "GoldGoldfish", "Grebe",
     ];
 
     [TestCase]
@@ -33,21 +34,24 @@ public partial class CritterBugNetSourceTests
         Terraria3D.items.ItemRegistry.SetRegistry(items);
         Blocks.SetRegistry(ModLoader.Content.Blocks);
 
-        AssertInt(CritterCatalog.All.Length).IsEqual(34);
+        AssertInt(CritterCatalog.All.Length).IsEqual(40);
         var itemIds = CritterCatalog.AllItemIds;
-        AssertInt(itemIds.Length).IsEqual(34);
-        AssertInt(itemIds.Distinct(StringComparer.Ordinal).Count()).IsEqual(34);
-        AssertInt(CritterCatalog.All.Select(c => c.TypeId).Distinct(StringComparer.Ordinal).Count()).IsEqual(34);
+        AssertInt(itemIds.Length).IsEqual(36);
+        AssertInt(itemIds.Distinct(StringComparer.Ordinal).Count()).IsEqual(36);
+        AssertInt(CritterCatalog.All.Select(c => c.TypeId).Distinct(StringComparer.Ordinal).Count()).IsEqual(40);
         AssertInt(itemIds.OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(ExpectedCritters.OrderBy(x => x, StringComparer.Ordinal))
-            ? 1 : 0).OverrideFailureMessage("Critter list mismatch").IsEqual(1);
+            ? 1 : 0).OverrideFailureMessage("Critter item list mismatch").IsEqual(1);
 
         foreach (var info in CritterCatalog.All)
         {
-            AssertBool(items.ContainsKey(info.ItemId)).OverrideFailureMessage($"Missing item {info.ItemId}").IsTrue();
-            AssertBool(Terraria3D.items.ItemRegistry.Exists(info.ItemId))
-                .OverrideFailureMessage($"Missing registry item {info.ItemId}").IsTrue();
+            AssertBool(Terraria3D.items.ItemRegistry.Exists(info.ItemId) || !info.Catchable || info.TypeId == "BoundTownSlimeYellow")
+                .OverrideFailureMessage($"Missing item {info.ItemId} for {info.TypeId}").IsTrue();
+            if (!string.IsNullOrEmpty(info.ItemId))
+            {
+                AssertBool(items.ContainsKey(info.ItemId)).OverrideFailureMessage($"Missing item {info.ItemId}").IsTrue();
+                AssertBool(CritterCatalog.TryGetByItem(info.ItemId, out var byItem) && byItem.ItemId == info.ItemId).IsTrue();
+            }
             AssertBool(CritterCatalog.TryGetByType(info.TypeId, out var byType) && byType.ItemId == info.ItemId).IsTrue();
-            AssertBool(CritterCatalog.TryGetByItem(info.ItemId, out var byItem) && byItem.TypeId == info.TypeId).IsTrue();
             AssertInt(info.Frames).OverrideFailureMessage($"Invalid frames for {info.TypeId}").IsGreater(0);
             AssertInt(info.WidthPx).OverrideFailureMessage($"Invalid width for {info.TypeId}").IsGreater(0);
             AssertInt(info.HeightPx).OverrideFailureMessage($"Invalid height for {info.TypeId}").IsGreater(0);

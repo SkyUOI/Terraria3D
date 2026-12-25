@@ -562,17 +562,20 @@ func test_deerclops_terrain_collision_jump_audio_aura_and_grounded_spikes() -> v
 	assert_int(boss.DeerclopsSpikesSpawned).override_failure_message(
 		"ForwardSpikes should spawn 20 terrain-grounded spikes").is_equal(20)
 	var saw_pillar_spike := false
+	var pillar_spike_y := -INF
+	var expected_p: Vector3 = Vector3(pillar_x + 0.5, boss_ground_cell + 3, pillar_z + 0.5)
 	for p in get_tree().get_nodes_in_group("boss_projectile"):
 		if is_instance_valid(p) and str(p.Kind) == "IceSpike":
 			var local_p: Vector3 = terrain.to_local(p.global_position)
-			var expected_p: Vector3 = Vector3(pillar_x + 0.5, boss_ground_cell + 3, pillar_z + 0.5)
 			if Vector2(local_p.x - expected_p.x, local_p.z - expected_p.z).length() < 1.1:
 				saw_pillar_spike = true
-				assert_bool(absf(p.global_position.y - expected_pillar_y) < 0.35).override_failure_message(
-					"Spike on raised pillar should scan terrain top (got %.2f expected %.2f)" % [p.global_position.y, expected_pillar_y]).is_true()
-				break
+				# Nearby spikes are 0.5m apart; the raised column's spike is the highest.
+				pillar_spike_y = maxf(pillar_spike_y, p.global_position.y)
 	assert_bool(saw_pillar_spike).override_failure_message(
 		"ForwardSpikes did not ground-scan the raised voxel pillar").is_true()
+	if saw_pillar_spike:
+		assert_bool(absf(pillar_spike_y - expected_pillar_y) < 0.35).override_failure_message(
+			"Spike on raised pillar should scan terrain top (got %.2f expected %.2f)" % [pillar_spike_y, expected_pillar_y]).is_true()
 	assert_bool(int(boss.DeerclopsScreamCount) > 0).is_true()
 	assert_bool(int(boss.DeerclopsIceSoundCount) > 0).is_true()
 	assert_bool(int(boss.DeerclopsDustBurstsSpawned) > 0).is_true()

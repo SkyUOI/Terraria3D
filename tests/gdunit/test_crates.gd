@@ -163,9 +163,11 @@ func test_crate_tables_one_way_lava_and_save():
 	await get_tree().process_frame
 
 	# Two Ash Wood Tables in adjacent Z rows support the 2x2 bottom footprint.
+	# World structure/decor generation already registers floor models, so check the delta.
+	var floor_models_before := get_tree().get_nodes_in_group("floor_models").size()
 	for z in 2:
 		await _place_item(player, "AshWoodTable", Vector3i(anchor.x + 1, anchor.y - 2, anchor.z + z))
-	assert_int(get_tree().get_nodes_in_group("floor_models").size()).is_equal(2)
+	assert_int(get_tree().get_nodes_in_group("floor_models").size()).is_equal(floor_models_before + 2)
 	await _place_item(player, "WoodenCrate", anchor)
 	assert_int(get_tree().get_nodes_in_group("fishing_crates").size()).is_equal(1)
 	var table_removed: bool = player.HitVoxelWithTool(Vector3i(anchor.x, anchor.y - 2, anchor.z), "CopperPickaxe")

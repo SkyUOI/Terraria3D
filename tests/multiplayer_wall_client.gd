@@ -184,8 +184,8 @@ func run_client():
 	quit(0)
 
 func _rejoin_walls_ready() -> bool:
-	if _wall_count() != 2:
-		return false
+	# Host snapshots include world-generated walls, so validate the test anchors
+	# explicitly rather than comparing global Walls.WallCount to 2.
 	if not _wall_at(anchors["offline"], Vector3i.BACK).is_empty():
 		return false
 	if not _wall_at(anchors["host_a"], Vector3i.BACK).is_empty():
@@ -193,6 +193,8 @@ func _rejoin_walls_ready() -> bool:
 	if not _wall_at(anchors["client_b"], Vector3i.BACK).is_empty():
 		return false
 	if not _wall_at(anchors["backing"], Vector3i.BACK).is_empty():
+		return false
+	if not _wall_at(bad_cell, Vector3i.BACK).is_empty():
 		return false
 	var smart_wall: Array = _wall_at(smart_cell, Vector3i.LEFT)
 	if smart_wall.is_empty() or str(smart_wall[0]) != "DirtWall":

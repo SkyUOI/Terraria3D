@@ -64,9 +64,11 @@ func _decor(solid: Vector3i, normal: Vector3i):
 	return null
 
 func _decor_count() -> int:
+	# World generation already seeds trophies/paintings elsewhere; count only the
+	# decoration anchors owned by this two-process sync test.
 	var count := 0
-	for node in get_nodes_in_group("placed_moon_boss_trophy"):
-		if is_instance_valid(node) and not node.is_queued_for_deletion() and node.get_parent() == world and not node.IsRelic and node.WallNormal != Vector3i.ZERO:
+	for solid in [host_solid, client_solid, gem_solid, late_solid, bad_solid]:
+		if _decor(solid, BACK) != null:
 			count += 1
 	return count
 

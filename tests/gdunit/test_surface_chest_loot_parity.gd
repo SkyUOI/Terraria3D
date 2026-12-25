@@ -10,7 +10,7 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
 const POOL := [
 	"Spear", "Blowpipe", "WoodenBoomerang", "Aglet", "ClimbingClaws", "Umbrella",
-	"CordageGuide", "WandofSparking", "Radar", "PortableStool", "PoisonBarb",
+	"CordageGuide", "WandOfSparking", "Radar", "PortableStool", "PoisonBarb",
 ]
 
 func _spawn_world() -> Array:

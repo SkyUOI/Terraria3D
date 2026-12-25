@@ -443,7 +443,7 @@ public partial class Main : Node3D
     private static readonly string[] SurfaceChestPrimaryPool =
     [
         "Spear", "Blowpipe", "WoodenBoomerang", "Aglet", "ClimbingClaws", "Umbrella",
-        "CordageGuide", "WandofSparking", "Radar", "PortableStool", "PoisonBarb",
+        "CordageGuide", "WandOfSparking", "Radar", "PortableStool", "PoisonBarb",
     ];
 
     private static string PickVanillaLoot(int seed, uint salt, params string[] pool) =>

@@ -1,4 +1,5 @@
 using Godot;
+using System;
 using System.Collections.Generic;
 
 namespace Terraria3D.items;
@@ -7,35 +8,63 @@ namespace Terraria3D.items;
 internal static class DropVisual
 {
     private const string Directory = "res://src/items/models/";
-    private static readonly HashSet<string> Models = new(System.StringComparer.Ordinal);
+    private static readonly HashSet<string> Models = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, string> ModelsByLower = new(StringComparer.OrdinalIgnoreCase);
+    // Content item IDs that intentionally differ from their vanilla model stem.
+    private static readonly Dictionary<string, string> ModelAliases = new(StringComparer.Ordinal)
+    {
+        ["LeatherWhip"] = "BlandWhip",
+    };
 
     public static void Register(content.TerrariaMod mod)
     {
         Models.Clear();
+        ModelsByLower.Clear();
+        var existingIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string key in mod.Registry.ItemsMutable.Keys)
+            existingIds.Add(key);
+        foreach (var (registeredId, modelId) in ModelAliases)
+        {
+            if (mod.Registry.ItemsMutable.ContainsKey(registeredId))
+                existingIds.Add(modelId);
+        }
         foreach (string pickup in new[] { "Heart", "Star" })
-            if (!mod.Registry.ItemsMutable.ContainsKey(pickup))
-                mod.AddItem(pickup, new ItemType(pickup, ItemCategory.Material, 1));
+        {
+            if (mod.Registry.ItemsMutable.ContainsKey(pickup)) continue;
+            mod.AddItem(pickup, new ItemType(pickup, ItemCategory.Material, 1));
+            existingIds.Add(pickup);
+        }
         foreach (string file in ResourceLoader.ListDirectory(Directory))
         {
-            if (!file.EndsWith(".res", System.StringComparison.Ordinal)) continue;
+            if (!file.EndsWith(".res", StringComparison.Ordinal)) continue;
             string id = file[..^4];
             Models.Add(id);
-            // ItemID.Deprecated includes 3978. Keep its art for display only.
+            ModelsByLower.TryAdd(id, id);
             if (id == "ColorOnlyDye") continue;
-            // Preserve all existing item behavior. New entries support carrying only.
-            if (!mod.Registry.ItemsMutable.ContainsKey(id))
-            {
-                if (PlayerAppearance.IsDyeItem(id))
-                    mod.AddItem(id, new ItemType(id, ItemCategory.Consumable, 99, IsConsumable: true,
-                        Tooltip: "Applies a dye tint to equipped armor"));
-                else
-                    mod.AddItem(id, new ItemType(id, ItemCategory.Material, 9999)); // Item.CommonMaxStack
-            }
+            // Preserve explicitly registered items, including case-only aliases
+            // (BandOfRegeneration/CloudInABottle/WandOfSparking) and LeatherWhip/BlandWhip.
+            if (existingIds.Contains(id)) continue;
+            if (PlayerAppearance.IsDyeItem(id))
+                mod.AddItem(id, new ItemType(id, ItemCategory.Consumable, 99, IsConsumable: true,
+                    Tooltip: "Applies a dye tint to equipped armor"));
+            else
+                mod.AddItem(id, new ItemType(id, ItemCategory.Material, 9999)); // Item.CommonMaxStack
+            existingIds.Add(id);
         }
     }
 
-    private static ArrayMesh? Model(string id) =>
-        Models.Contains(id) ? GD.Load<ArrayMesh>($"{Directory}{id}.res") : null;
+    private static ArrayMesh? Model(string id)
+    {
+        string? key = ResolveModelKey(id);
+        return key != null ? GD.Load<ArrayMesh>($"{Directory}{key}.res") : null;
+    }
+
+    private static string? ResolveModelKey(string id)
+    {
+        if (Models.Contains(id)) return id;
+        if (ModelAliases.TryGetValue(id, out string? alias) && Models.Contains(alias)) return alias;
+        return ModelsByLower.TryGetValue(id, out string? byLower) ? byLower : null;
+    }
 
     internal static ArrayMesh? ModelFor(string id) => Model(id);
 

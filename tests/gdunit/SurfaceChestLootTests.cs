@@ -9,7 +9,7 @@ namespace Terraria3D.Tests;
 /// ITEM-STUB-SURFACE-CHEST-PRIMARY-SOURCES:
 /// Vanilla WorldGen.AddBuriedChest surface chest primary pool (num15 = genRand.Next(11)):
 /// Spear 280, Blowpipe 281, WoodenBoomerang 284, Aglet 285, ClimbingClaws 953,
-/// Umbrella 946, CordageGuide 3068, WandofSparking 3069, Radar 3084,
+/// Umbrella 946, CordageGuide 3068, WandOfSparking 3069, Radar 3084,
 /// PortableStool 4341, PoisonBarb 6165.
 /// </summary>
 [TestSuite]
@@ -18,7 +18,7 @@ public partial class SurfaceChestLootTests
     private static readonly string[] Pool =
     [
         "Spear", "Blowpipe", "WoodenBoomerang", "Aglet", "ClimbingClaws", "Umbrella",
-        "CordageGuide", "WandofSparking", "Radar", "PortableStool", "PoisonBarb",
+        "CordageGuide", "WandOfSparking", "Radar", "PortableStool", "PoisonBarb",
     ];
 
     [TestCase]

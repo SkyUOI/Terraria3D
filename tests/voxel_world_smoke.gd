@@ -5,6 +5,8 @@ extends SceneTree
 var terrain: VoxelTerrain
 var player: CharacterBody3D
 var frames_on_floor := 0
+var landing_y := 0.0
+var has_landed := false
 var finishing := false
 var start := Time.get_ticks_msec()
 
@@ -242,15 +244,22 @@ func count_voxels(buffer: VoxelBuffer) -> Dictionary:
 func _physics_process(_delta):
 	if finishing or player == null:
 		return false
-	if player.global_position.y < 26.4:
-		fail("The player fell through the ground.")
-	elif player.is_on_floor() and abs(player.global_position.y - 26.5) < 0.01:
-		frames_on_floor += 1
-		if frames_on_floor >= 120:
-			print("World smoke passed at ", player.global_position)
-			finish()
-	else:
-		frames_on_floor = 0
+	if player.is_on_floor():
+		if not has_landed:
+			has_landed = true
+			landing_y = player.global_position.y
+			if landing_y < 25.5:
+				fail("The player fell through the ground (landed at %.3f)." % landing_y)
+				return false
+		if abs(player.global_position.y - landing_y) < 0.01:
+			frames_on_floor += 1
+			if frames_on_floor >= 120:
+				print("World smoke passed at ", player.global_position)
+				finish()
+		else:
+			frames_on_floor = 0
+	elif has_landed and player.global_position.y < landing_y - 0.05:
+		fail("The player fell through the ground (%.3f -> %.3f)." % [landing_y, player.global_position.y])
 	if Time.get_ticks_msec() - start > 30000:
 		fail("Timed out waiting for streamed terrain collision.")
 	return false

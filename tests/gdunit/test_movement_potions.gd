@@ -146,14 +146,14 @@ func test_water_walking_surface_movement_down_key_and_buff_loss() -> void:
 	var landed := await _wait_for_liquid_surface(player, 180)
 	assert_bool(landed).override_failure_message(
 		"Water Walking should catch the falling player on the liquid surface").is_true()
-	assert_bool(absf((float(player.global_position.y) - 1.0) - surface_y) < 0.15).override_failure_message(
+	assert_bool(absf((float(player.global_position.y) - float(player.FeetOffsetY)) - surface_y) < 0.15).override_failure_message(
 		"Player capsule feet should rest on liquid top surface").is_true()
 	assert_int(int(world.FluidSystem.GetFluidTypeAt(player.global_position))).is_equal(0)
 	for _i in range(30):
 		await get_tree().physics_frame
 	assert_bool(bool(player.OnLiquidSurface)).override_failure_message(
 		"Water Walking should keep supporting the player while idle").is_true()
-	assert_bool(absf((float(player.global_position.y) - 1.0) - surface_y) < 0.15).is_true()
+	assert_bool(absf((float(player.global_position.y) - float(player.FeetOffsetY)) - surface_y) < 0.15).is_true()
 
 	# Walking horizontally while supported keeps the player on the liquid surface.
 	var x_before := float(player.global_position.x)

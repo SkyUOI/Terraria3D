@@ -441,7 +441,7 @@ public partial class MainGameUi
                 "TheGroom" => Frame("NPC_53", 1, 3, 0),
                 "TheBride" => Frame("NPC_536", 1, 3, 0),
                 "Clown" => Frame("NPC_109", 1, 12, 0),
-                "GreenSlime" or "BlueSlime" => Frame("NPC_1", 1, 2, 0),
+                "GreenSlime" or "BlueSlime" or "Pinky" => Frame("NPC_1", 1, 2, 0),
                 "DemonEye" => Frame("NPC_2", 1, 2, 0),
                 "EaterOfSouls" => Frame("NPC_6", 1, 2, 0),
                 "Crimera" => Frame("NPC_173", 1, 2, 0),
@@ -842,7 +842,7 @@ public partial class MainGameUi
             button.Size = new Vector2(52, 52);
             var icon = Picture(button, "Icon", sprite);
             SizeBestiaryIcon(icon, 52);
-            if (key == "GreenSlime") icon.Modulate = new Color("54db49");
+            icon.Modulate = BestiaryIconTint(key);
             entryModel.Icon = icon;
             button.SetMeta("bestiary_key", key);
             button.SetMeta("bestiary_category", (int)data.Category);
@@ -1137,6 +1137,17 @@ public partial class MainGameUi
         _bestiaryProgressBar.Value = Mathf.RoundToInt(fraction * 100f);
     }
 
+    /// <summary>
+    /// Vanilla bestiary/NPC tint: Green Slime is GreenSlime green; Pinky uses
+    /// NPC.SetDefaults(-4) pink color (250,30,90), matching Enemy.ApplySlimeTint.
+    /// </summary>
+    private static Color BestiaryIconTint(string key) => key switch
+    {
+        "GreenSlime" => new Color("54db49"),
+        "Pinky" => new Color(250f / 255f, 30f / 255f, 90f / 255f),
+        _ => Colors.White,
+    };
+
     private void RefreshBestiaryEntryIcon(BestiaryEntryUi entry, int state)
     {
         if (entry.Icon == null) return;
@@ -1149,7 +1160,7 @@ public partial class MainGameUi
         else
         {
             entry.Icon.Texture = entry.Sprite;
-            entry.Icon.Modulate = entry.Key == "GreenSlime" ? new Color("54db49") : Colors.White;
+            entry.Icon.Modulate = BestiaryIconTint(entry.Key);
         }
         SizeBestiaryIcon(entry.Icon, 52);
     }
@@ -1466,7 +1477,7 @@ public partial class MainGameUi
         int state = BestiaryUnlockState(entry);
         entry.UnlockState = state;
         _entryFace.Texture = state == 0 ? null : entry.Sprite;
-        _entryFace.Modulate = entry.Key == "GreenSlime" ? new Color("54db49") : Colors.White;
+        _entryFace.Modulate = BestiaryIconTint(entry.Key);
         _entryDetails.Text = state == 0 ? "???" : entry.Name;
         _entryCategory.Text = state == 0 ? string.Empty : Tr(BestiaryCategoryKey(entry.Data.Category));
         bool showStats = state >= 2;

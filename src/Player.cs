@@ -1269,7 +1269,7 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             tool.Dispose();
         }
-        SoundManager.Play("Item14", -3f, 0.08f);
+        SoundManager.Play("Item_14", -3f, 0.08f);
         return true;
     }
 
@@ -1351,7 +1351,7 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             tool.Dispose();
         }
-        SoundManager.Play("Item16", -4f, 0.05f);
+        SoundManager.Play("Item_16", -4f, 0.05f);
         return true;
     }
 

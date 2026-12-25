@@ -190,20 +190,27 @@ func run_checks():
 	if not events.ActiveInvasion.is_empty():
 		return fail("Expected Invasion to complete at 100%.")
 
-	# 8. WiringSystem (Switch -> Wire -> DartTrap + Teleporter)
+	# 8. WiringSystem (Switch -> Wire -> DartTrap + paired Teleporters)
 	var wiring = current_scene.Wiring
 	var sw_pos := Vector3i(px - 4, py + 1, pz - 4)
+	var pad_a := sw_pos + Vector3i(4, 0, 0)
+	var pad_b := sw_pos + Vector3i(6, 0, 0)
 	wiring.AddDevice(sw_pos, "Switch")
 	wiring.PlaceWire(sw_pos + Vector3i(1, 0, 0))
 	wiring.AddDevice(sw_pos + Vector3i(2, 0, 0), "DartTrap")
 	wiring.PlaceWire(sw_pos + Vector3i(3, 0, 0))
-	wiring.AddDevice(sw_pos + Vector3i(4, 0, 0), "Teleporter")
+	wiring.AddDevice(pad_a, "Teleporter")
+	wiring.PlaceWire(sw_pos + Vector3i(5, 0, 0))
+	wiring.AddDevice(pad_b, "Teleporter")
+	var a_world: Vector3 = current_scene.Terrain.to_global(Vector3(pad_a) + Vector3.ONE * 0.5)
+	var b_world: Vector3 = current_scene.Terrain.to_global(Vector3(pad_b) + Vector3.ONE * 0.5)
+	player.global_position = a_world + Vector3.UP
 	var pre_tp := player.global_position
 	var activated: int = wiring.TriggerAt(sw_pos)
 	if activated < 2 or wiring.TriggeredCount < 2:
-		return fail("Expected Wiring.TriggerAt to activate DartTrap + Teleporter (>=2), got %d." % activated)
-	if player.global_position.distance_to(pre_tp) < 0.5:
-		return fail("Expected Teleporter to move player to destination pad.")
+		return fail("Expected Wiring.TriggerAt to activate DartTrap + paired Teleporters (>=2), got %d." % activated)
+	if player.global_position.distance_to(pre_tp) < 0.5 or player.global_position.distance_to(b_world + Vector3.UP) > 0.25:
+		return fail("Expected paired Teleporter to move player from pad A to pad B.")
 	player.global_position = saved_pos
 
 	# 9. Multi-Segment Worm Boss (Eater of Worlds via WormFood)

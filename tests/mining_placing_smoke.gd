@@ -23,7 +23,7 @@ func setup():
 func _physics_process(_delta):
 	if finishing or player == null:
 		return false
-	if player.is_on_floor() and abs(player.global_position.y - 26.5) < 0.05:
+	if player.is_on_floor():
 		frames_on_floor += 1
 		if frames_on_floor >= 15:
 			finishing = true

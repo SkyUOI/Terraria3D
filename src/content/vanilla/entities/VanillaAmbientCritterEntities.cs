@@ -1,0 +1,38 @@
+using Terraria3D.entities;
+
+namespace Terraria3D.content.vanilla.entities;
+
+/// <summary>
+/// Registers Bestiary EntityTypes for the original 34 AmbientCritter catalog
+/// entries. The six remaining critters are registered explicitly by
+/// VanillaRemainingCritterEntities; existing entries are skipped so each TypeId
+/// is owned by exactly one content module.
+/// </summary>
+internal static class VanillaAmbientCritterEntities
+{
+    public static void Register(TerrariaMod mod)
+    {
+        foreach (var info in CritterCatalog.All)
+        {
+            if (mod.Registry.EntitiesMutable.ContainsKey(info.TypeId)) continue;
+            string displayName = info.TypeId;
+            if (!string.IsNullOrEmpty(info.ItemId) &&
+                mod.Registry.ItemsMutable.TryGetValue(info.ItemId, out var item))
+                displayName = item.DisplayName;
+            mod.AddEntity(info.TypeId, new EntityType(
+                DisplayName: displayName,
+                Category: EntityCategory.Critter,
+                BaseHealth: 5,
+                Defense: 0,
+                MoveSpeed: info.Flies ? 1.5f : 0.8f,
+                KnockbackResistance: 0f,
+                IsFlying: info.Flies,
+                ContactDamage: 0,
+                AggroRange: 0f,
+                SpawnBiomes: info.Biomes,
+                MinSpawnDepth: 0,
+                MaxSpawnDepth: 200,
+                MaxSpawnCount: 5));
+        }
+    }
+}

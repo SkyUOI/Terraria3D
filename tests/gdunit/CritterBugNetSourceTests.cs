@@ -4,6 +4,7 @@ using GdUnit4;
 using Godot;
 using Terraria3D.entities;
 using Terraria3D.modding;
+using Terraria3D.world;
 using static GdUnit4.Assertions;
 
 namespace Terraria3D.Tests;
@@ -32,6 +33,7 @@ public partial class CritterBugNetSourceTests
         ModLoader.Initialize();
         var items = ModLoader.Content.Items;
         Terraria3D.items.ItemRegistry.SetRegistry(items);
+        EntityRegistry.SetRegistry(ModLoader.Content.Entities);
         Blocks.SetRegistry(ModLoader.Content.Blocks);
 
         AssertInt(CritterCatalog.All.Length).IsEqual(40);
@@ -59,6 +61,22 @@ public partial class CritterBugNetSourceTests
             AssertBool(info.Depths.Length > 0).OverrideFailureMessage($"Missing depths for {info.TypeId}").IsTrue();
             AssertObject(LocalAssets.Image($"NPC_{info.Sheet}"))
                 .OverrideFailureMessage($"Missing vanilla sprite NPC_{info.Sheet} for {info.TypeId}").IsNotNull();
+
+            AssertBool(ModLoader.Content.Entities.TryGetValue(info.TypeId, out var entity))
+                .OverrideFailureMessage($"Missing Bestiary EntityType {info.TypeId}").IsTrue();
+            if (entity != null)
+            {
+                AssertBool(entity.Category == EntityCategory.Critter)
+                    .OverrideFailureMessage($"{info.TypeId} not Critter category").IsTrue();
+                AssertInt(entity.BaseHealth).OverrideFailureMessage($"{info.TypeId} HP").IsEqual(5);
+                AssertInt(entity.Defense).OverrideFailureMessage($"{info.TypeId} defense").IsEqual(0);
+                AssertInt(entity.ContactDamage).OverrideFailureMessage($"{info.TypeId} damage").IsEqual(0);
+            }
+            string nameKey = $"NPCs.NPCName.{info.TypeId}";
+            string localized = TranslationServer.Translate(nameKey).ToString();
+            AssertBool(!string.IsNullOrWhiteSpace(localized) && localized != nameKey && !localized.Contains("{$", StringComparison.Ordinal))
+                .OverrideFailureMessage($"Missing localized Bestiary name for {info.TypeId}").IsTrue();
+            AssertString(BestiaryTracker.ResolveKey(info.TypeId)).IsEqual(info.TypeId);
         }
     }
 }

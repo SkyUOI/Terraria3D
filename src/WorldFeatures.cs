@@ -1513,6 +1513,44 @@ internal static class WorldFeatures
                 SetIfInBounds(data, origin, size, cx + 2, top + 3, cz - 2, skyPlat);
             }
         }
+
+        // Vanilla FinishGetGoodWorld kills small plants above floating-island grass that
+        // was converted to evil grass; normal worlds keep their deterministic sky flora.
+        if (!WorldPlan.GetGoodWorld)
+            StampSkyIslandFlora(data, origin, size, cx, cz, top);
+    }
+
+    private static void StampSkyIslandFlora(Span<ushort> data, Vector3I origin, Vector3I size,
+        int cx, int cz, int top)
+    {
+        ushort tallGrass = (ushort)Blocks.Model("TallGrass");
+        ushort marigold = (ushort)Blocks.Model("YellowMarigold");
+        ushort blueFlower = (ushort)Blocks.Model("SkyBlueFlower");
+        if (tallGrass == 0 || marigold == 0 || blueFlower == 0) return;
+        int py = top + 1;
+        if (py < origin.Y || py >= origin.Y + size.Y) return;
+        int x0 = Math.Max(cx - 10, origin.X), x1 = Math.Min(cx + 10, origin.X + size.X - 1);
+        int z0 = Math.Max(cz - 10, origin.Z), z1 = Math.Min(cz + 10, origin.Z + size.Z - 1);
+        float dy = 2.6f / 3.4f;
+        for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
+            {
+                // Keep the Sunplate IslandHouse interior/footprint clear.
+                if (Math.Abs(x - cx) <= 3 && Math.Abs(z - cz) <= 3) continue;
+                float dx = (x - cx) / 9.5f;
+                float dz = (z - cz) / 7.5f;
+                if (dx * dx + dz * dz + dy * dy > 1f) continue;
+                uint h = Hash(x, 0x51F0, z);
+                if (h % 3u != 0) continue;
+                int offset = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (py - origin.Y);
+                if (data[offset] != 0) continue;
+                data[offset] = ((h >> 8) % 3u) switch
+                {
+                    0 => marigold,
+                    1 => blueFlower,
+                    _ => tallGrass,
+                };
+            }
     }
 
     public static void GenerateSkyLakes(Span<ushort> data, Vector3I origin, Vector3I size)
@@ -1566,6 +1604,43 @@ internal static class WorldFeatures
                     else
                         data[offset] = (y <= top - 6 && (Hash(x, y, z) & 2u) == 0) ? rainCloud : cloud;
                 }
+
+        // FinishGetGoodWorld plant cleanup also applies to grass on floating Sky Lake rims.
+        if (!WorldPlan.GetGoodWorld)
+            StampSkyLakeFlora(data, origin, size, cx, cz, top);
+    }
+
+    private static void StampSkyLakeFlora(Span<ushort> data, Vector3I origin, Vector3I size,
+        int cx, int cz, int top)
+    {
+        ushort tallGrass = (ushort)Blocks.Model("TallGrass");
+        ushort marigold = (ushort)Blocks.Model("YellowMarigold");
+        ushort blueFlower = (ushort)Blocks.Model("SkyBlueFlower");
+        if (tallGrass == 0 || marigold == 0 || blueFlower == 0) return;
+        int py = top + 1;
+        if (py < origin.Y || py >= origin.Y + size.Y) return;
+        int x0 = Math.Max(cx - 9, origin.X), x1 = Math.Min(cx + 9, origin.X + size.X - 1);
+        int z0 = Math.Max(cz - 7, origin.Z), z1 = Math.Min(cz + 7, origin.Z + size.Z - 1);
+        float dy = 3.6f / 4.8f;
+        for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
+            {
+                int adx = Math.Abs(x - cx), adz = Math.Abs(z - cz);
+                if (!(adx >= 7 || adz >= 5)) continue; // Sky Lake grass rim
+                float dx = (x - cx) / 12.0f;
+                float dz = (z - cz) / 10.0f;
+                if (dx * dx + dz * dz + dy * dy > 1.0f) continue;
+                uint h = Hash(x, 0x51F1, z);
+                if (h % 3u != 0) continue;
+                int offset = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (py - origin.Y);
+                if (data[offset] != 0) continue;
+                data[offset] = ((h >> 8) % 3u) switch
+                {
+                    0 => marigold,
+                    1 => blueFlower,
+                    _ => tallGrass,
+                };
+            }
     }
 
     private static uint Hash(int x, int y, int z)
@@ -1634,6 +1709,84 @@ internal static class WorldFeatures
         return _mud != 0 ? _mud : _dirt;
     }
 
+    // Vanilla WorldGen.FinishGetGoodWorld scans every active Ash tile (TileID 57) and
+    // converts 1/15 of them into full-lava pockets (unless Remix worldgen is active).
+    // The 3D world has no cheap per-tile liquid byte, so the pass is compressed to the
+    // Hell Fortress Underworld floor region and backed by persistent FluidSystem cells.
+    public const int GoodAshLavaRegionHalfX = 28;
+    public const int GoodAshLavaRegionHalfZ = 24;
+    public const int GoodAshLavaSelectionModulus = 15;
+
+    public static bool IsInGoodAshLavaRegion(int x, int z) =>
+        Math.Abs(x - HellFortCenterX) <= GoodAshLavaRegionHalfX &&
+        Math.Abs(z - HellFortCenterZ) <= GoodAshLavaRegionHalfZ;
+
+    private static bool GoodAshLavaRoll(int x, int y, int z) =>
+        (Hash(x ^ 0x57A5, y ^ 0x1F, z ^ 0x0A57) % GoodAshLavaSelectionModulus) == 0;
+
+    private static ushort UnderworldBlock(int x, int y, int z, int depth, ushort rock)
+    {
+        EnsureBlockCache();
+        ushort ash = _ash != 0 ? _ash : rock;
+        int ceilingDepth = 408 + Mathf.RoundToInt(UnderworldCeilingNoise.GetNoise2D(x, z) * 8f);
+        int floorDepth = 456 + Mathf.RoundToInt(UnderworldFloorNoise.GetNoise2D(x, z) * 14f);
+
+        if (depth < ceilingDepth)
+        {
+            if (Caverns.GetNoise3D(x * 0.7f, y * 0.9f, z * 0.7f) > 0.48f) return 0;
+            return ash;
+        }
+
+        if (depth < floorDepth)
+        {
+            if (Caverns.GetNoise3D(x * 0.45f, y * 0.25f, z * 0.45f) > 0.66f) return ash;
+            return 0;
+        }
+
+        // Outer flanks (|x| > 110): Vanilla Ash Grass covering exposed Ash islands (WorldGen.cs:11546)
+        if (depth == floorDepth && Math.Abs(x) > WorldPlan.UnderworldHellHouseHalfX && _ashGrass != 0)
+            return _ashGrass;
+
+        if (Caverns.GetNoise3D(x * 0.85f, y * 1.15f, z * 0.85f) > 0.44f) return 0;
+        uint uh = Hash(x >> 2, y >> 2, z >> 2);
+        if ((uh % 11u) == 0 && _hellstoneOre != 0)
+            return _hellstoneOre;
+        if ((uh % 17u) == 0 && _obsidian != 0)
+            return _obsidian;
+        return ash;
+    }
+
+    /// <summary>True when a cell is raw, exposed Underworld floor Ash with solid support
+    /// inside the bounded Hell Fortress region (before the 1/15 FinishGetGoodWorld roll).</summary>
+    public static bool IsGoodAshLavaPocketCandidate(int x, int y, int z)
+    {
+        if (!WorldPlan.GetGoodWorld || WorldPlan.RemixTerrainActive) return false;
+        if (!IsInGoodAshLavaRegion(x, z)) return false;
+        EnsureBlockCache();
+        int depth = BiomeDetector.GetSurfaceHeight(x, z) - y;
+        if (depth <= 398) return false;
+        ushort rock = _stone != 0 ? _stone : _ash;
+        if (UnderworldBlock(x, y, z, depth, rock) != _ash) return false;
+        return UnderworldBlock(x, y + 1, z, depth - 1, rock) == 0 &&
+            UnderworldBlock(x, y - 1, z, depth + 1, rock) == _ash;
+    }
+
+    /// <summary>True for the 1/15 exposed Ash cells selected by the FinishGetGoodWorld
+    /// lava-pocket transformation (non-Remix, Hell Fortress region).</summary>
+    public static bool IsGoodAshLavaPocketCell(int x, int y, int z)
+    {
+        if (!WorldPlan.GetGoodWorld || WorldPlan.RemixTerrainActive) return false;
+        if (!IsInGoodAshLavaRegion(x, z)) return false;
+        if (!GoodAshLavaRoll(x, y, z)) return false;
+        EnsureBlockCache();
+        int depth = BiomeDetector.GetSurfaceHeight(x, z) - y;
+        if (depth <= 398) return false;
+        ushort rock = _stone != 0 ? _stone : _ash;
+        if (UnderworldBlock(x, y, z, depth, rock) != _ash) return false;
+        return UnderworldBlock(x, y + 1, z, depth - 1, rock) == 0 &&
+            UnderworldBlock(x, y - 1, z, depth + 1, rock) == _ash;
+    }
+
     public static ushort Underground(int x, int y, int z, int depth, ushort rock, ushort soil,
         string biomeName, int rockLayerDepth)
     {
@@ -1643,33 +1796,18 @@ internal static class WorldFeatures
         //    Ash ceiling -> huge open vault -> Ash islands (+ outer AshGrass Ash Forests) + native HellstoneOre & Obsidian.
         if (depth >= 395)
         {
-            ushort ash = _ash != 0 ? _ash : rock;
-            int ceilingDepth = 408 + Mathf.RoundToInt(UnderworldCeilingNoise.GetNoise2D(x, z) * 8f);
-            int floorDepth = 456 + Mathf.RoundToInt(UnderworldFloorNoise.GetNoise2D(x, z) * 14f);
-
-            if (depth < ceilingDepth)
-            {
-                if (Caverns.GetNoise3D(x * 0.7f, y * 0.9f, z * 0.7f) > 0.48f) return 0;
-                return ash;
-            }
-
-            if (depth < floorDepth)
-            {
-                if (Caverns.GetNoise3D(x * 0.45f, y * 0.25f, z * 0.45f) > 0.66f) return ash;
+            ushort block = UnderworldBlock(x, y, z, depth, rock);
+            // Vanilla WorldGen.FinishGetGoodWorld converts 1/15 Ash tiles into full-lava
+            // pockets (non-Remix only). Compressed 3D mapping: exposed Underworld floor Ash
+            // in the bounded Hell Fortress region becomes an air cavity backed by a full
+            // FluidSystem lava simulation cell (seeded once in Main).
+            if (block == _ash && depth > 398 && WorldPlan.GetGoodWorld &&
+                !WorldPlan.RemixTerrainActive && IsInGoodAshLavaRegion(x, z) &&
+                GoodAshLavaRoll(x, y, z) &&
+                UnderworldBlock(x, y + 1, z, depth - 1, rock) == 0 &&
+                UnderworldBlock(x, y - 1, z, depth + 1, rock) == _ash)
                 return 0;
-            }
-
-            // Outer flanks (|x| > 110): Vanilla Ash Grass covering exposed Ash islands (WorldGen.cs:11546)
-            if (depth == floorDepth && Math.Abs(x) > WorldPlan.UnderworldHellHouseHalfX && _ashGrass != 0)
-                return _ashGrass;
-
-            if (Caverns.GetNoise3D(x * 0.85f, y * 1.15f, z * 0.85f) > 0.44f) return 0;
-            uint uh = Hash(x >> 2, y >> 2, z >> 2);
-            if ((uh % 11u) == 0 && _hellstoneOre != 0)
-                return _hellstoneOre;
-            if ((uh % 17u) == 0 && _obsidian != 0)
-                return _obsidian;
-            return ash;
+            return block;
         }
 
         // 2. Underground Cabin (Vanilla CaveHouseBiome)

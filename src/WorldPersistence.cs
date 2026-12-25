@@ -32,6 +32,8 @@ public sealed class WorldPersistence
     public bool GetGoodDungeonPaintSeeded { get; set; }
     /// <summary>True after the For the Worthy FinishGetGoodWorld Lihzahrd Temple paint was seeded once.</summary>
     public bool GetGoodTemplePaintSeeded { get; set; }
+    /// <summary>True after the For the Worthy FinishGetGoodWorld Ash lava pockets were seeded once.</summary>
+    public bool GetGoodLavaPocketsSeeded { get; set; }
     public int AltarSmashCount { get; set; }
     public string HardmodeOreTier { get; set; } = string.Empty;
     public string AltarCobaltTier { get; set; } = string.Empty;
@@ -164,6 +166,7 @@ public sealed class WorldPersistence
         DrunkDungeonPaintSeeded = false;
         GetGoodDungeonPaintSeeded = false;
         GetGoodTemplePaintSeeded = false;
+        GetGoodLavaPocketsSeeded = false;
         AltarSmashCount = 0;
         HardmodeOreTier = string.Empty;
         AltarCobaltTier = string.Empty;
@@ -269,6 +272,7 @@ public sealed class WorldPersistence
             DrunkDungeonPaintSeeded = state.DrunkDungeonPaintSeeded;
             GetGoodDungeonPaintSeeded = state.GetGoodDungeonPaintSeeded;
             GetGoodTemplePaintSeeded = state.GetGoodTemplePaintSeeded;
+            GetGoodLavaPocketsSeeded = state.GetGoodLavaPocketsSeeded;
             AltarSmashCount = Math.Max(0, state.AltarSmashCount);
             HardmodeOreTier = state.HardmodeOreTier ?? string.Empty;
             AltarCobaltTier = state.AltarCobaltTier ?? string.Empty;
@@ -579,6 +583,7 @@ public sealed class WorldPersistence
             DrunkDungeonPaintSeeded = DrunkDungeonPaintSeeded,
             GetGoodDungeonPaintSeeded = GetGoodDungeonPaintSeeded,
             GetGoodTemplePaintSeeded = GetGoodTemplePaintSeeded,
+            GetGoodLavaPocketsSeeded = GetGoodLavaPocketsSeeded,
             AltarSmashCount = AltarSmashCount,
             HardmodeOreTier = HardmodeOreTier,
             AltarCobaltTier = AltarCobaltTier,
@@ -865,6 +870,7 @@ public sealed class WorldPersistence
         public bool DrunkDungeonPaintSeeded { get; set; }
         public bool GetGoodDungeonPaintSeeded { get; set; }
         public bool GetGoodTemplePaintSeeded { get; set; }
+        public bool GetGoodLavaPocketsSeeded { get; set; }
         public int AltarSmashCount { get; set; }
         public string HardmodeOreTier { get; set; } = string.Empty;
         public string AltarCobaltTier { get; set; } = string.Empty;

@@ -262,6 +262,7 @@ public partial class Main : Node3D
         EnsureFloatingIslandChest();
         EnsureStructureDecorations();
         EnsureSpecialSeedDungeonPaint();
+        EnsureSpecialSeedAshLavaPockets();
         RefreshPlanteraBulbs();
         RefreshCelestialPillars();
         // Vanilla Main.cs townNPC spawn condition: NPC.downedFrost && Main.xMas.
@@ -1019,6 +1020,65 @@ public partial class Main : Node3D
         }
     }
 
+    private readonly List<Vector3I> _getGoodLavaPocketCells = new();
+
+    private static (Vector3I Origin, Vector3I Size) GetGoodAshLavaRegion()
+    {
+        const int halfX = WorldFeatures.GoodAshLavaRegionHalfX;
+        const int halfZ = WorldFeatures.GoodAshLavaRegionHalfZ;
+        const int halfY = 24;
+        int cx = WorldFeatures.HellFortCenterX, cz = WorldFeatures.HellFortCenterZ;
+        int cy = WorldFeatures.HellFortFloorY;
+        return (new Vector3I(cx - halfX, cy - halfY, cz - halfZ),
+            new Vector3I(halfX * 2 + 1, halfY * 2 + 1, halfZ * 2 + 1));
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.FinishGetGoodWorld turns 1/15 Ash tiles into lava pockets
+    /// (non-Remix worlds only). Compressed 3D mapping: the deterministic terrain pass in
+    /// WorldFeatures removes selected exposed Underworld floor Ash cells in the bounded
+    /// Hell Fortress region; this helper seeds one full lava simulation cell per final
+    /// air pocket once and persists GetGoodLavaPocketsSeeded so player changes survive
+    /// reloads.
+    /// </summary>
+    private void EnsureSpecialSeedAshLavaPockets()
+    {
+        _getGoodLavaPocketCells.Clear();
+        if (Terrain == null || FluidSystem == null || Persistence == null) return;
+        if (!WorldPlan.GetGoodWorld || WorldPlan.RemixTerrainActive) return;
+        if (Persistence.GetGoodLavaPocketsSeeded) return;
+        ScanGoodAshLavaRegion(seedPockets: true);
+        Persistence.GetGoodLavaPocketsSeeded = true;
+    }
+
+    private int ScanGoodAshLavaRegion(bool seedPockets)
+    {
+        if (!WorldPlan.GetGoodWorld || WorldPlan.RemixTerrainActive) return 0;
+        var (origin, size) = GetGoodAshLavaRegion();
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        int candidates = 0;
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+                for (int y = 1; y < size.Y - 1; y++)
+                {
+                    if ((int)buffer.GetVoxel(x, y, z, channel) != 0) continue;
+                    if ((int)buffer.GetVoxel(x, y + 1, z, channel) != 0) continue;
+                    int belowModel = (int)buffer.GetVoxel(x, y - 1, z, channel);
+                    if (belowModel == 0 || Blocks.Id(belowModel) != "AshBlock") continue;
+                    var cell = origin + new Vector3I(x, y, z);
+                    if (!WorldFeatures.IsGoodAshLavaPocketCandidate(cell.X, cell.Y, cell.Z)) continue;
+                    candidates++;
+                    if (!seedPockets || !WorldFeatures.IsGoodAshLavaPocketCell(cell.X, cell.Y, cell.Z)) continue;
+                    _getGoodLavaPocketCells.Add(cell);
+                    FluidSystem.SetSimulationCell(cell, FluidType.Lava, FluidSystem.MaxCellLevel);
+                }
+        return candidates;
+    }
+
     private void PaintGeneratedDungeonBricks(int color)
     {
         const int margin = 16;
@@ -1087,6 +1147,28 @@ public partial class Main : Node3D
 
     public bool DrunkWorldActiveForTest => WorldPlan.DrunkWorld;
     public bool GetGoodWorldActiveForTest => WorldPlan.GetGoodWorld;
+    public bool GetGoodLavaPocketsSeededForTest => Persistence.GetGoodLavaPocketsSeeded;
+    public int GetGoodLavaPocketCountForTest => _getGoodLavaPocketCells.Count;
+    public Vector3I GetGoodLavaPocketCellAtForTest(int index) =>
+        index >= 0 && index < _getGoodLavaPocketCells.Count ? _getGoodLavaPocketCells[index] : default;
+
+    /// <summary>Counts raw exposed Ash candidates in the bounded FinishGetGoodWorld
+    /// lava-pocket region (before the 1/15 roll) for regression ratio checks.</summary>
+    public int CountGetGoodAshLavaPocketCandidatesForTest()
+    {
+        if (!WorldPlan.GetGoodWorld || WorldPlan.RemixTerrainActive) return 0;
+        var (origin, size) = GetGoodAshLavaRegion();
+        int count = 0;
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+                for (int y = 0; y < size.Y; y++)
+                {
+                    int wx = origin.X + x, wy = origin.Y + y, wz = origin.Z + z;
+                    if (WorldFeatures.IsGoodAshLavaPocketCandidate(wx, wy, wz))
+                        count++;
+                }
+        return count;
+    }
     public bool MechdusaActiveForTest => WorldPlan.Mechdusa;
     public bool RemixTerrainActiveForTest => WorldPlan.RemixTerrainActive;
     public int RemixSpawnFloorY => WorldFeatures.RemixSpawnFloorY;

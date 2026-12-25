@@ -326,7 +326,11 @@ func test_martian_event_pool_probe_hud_and_completion() -> void:
 	assert_int(int(events.MartianInvasionSize)).is_equal(0)
 	assert_bool(bool(world.IsMartianMadnessDefeated())).override_failure_message(
 		"Completing Martian Madness should set downedMartians").is_true()
-	for _i in range(20):
+	# Vanilla +/-0.05 per 60 Hz tick fade needs 20 UI updates; allow process_frame
+	# ordering margin and stop as soon as the layer hides.
+	for _i in range(40):
+		if not bool(ui.InvasionProgressHudVisible):
+			break
 		await get_tree().process_frame
 	assert_bool(bool(ui.InvasionProgressHudVisible)).override_failure_message(
 		"Martian HUD should hide after completion").is_false()

@@ -1067,11 +1067,21 @@ public partial class MultiplayerManager : Node
             return;
         if (!events.TrySkipOldOnesArmyWaveDelay()) return;
         Dd2SkipWaitRequestsAccepted++;
+        // The skip response must not depend on the unreliable periodic WorldSnapshot;
+        // send a small reliable authority update so the client cuts its delay at once.
+        Rpc(nameof(ClientDd2SkipWaitDelay), events.OldOnesArmyWaveDelayLeft);
         BroadcastWorldSnapshot();
         // Also schedule the periodic world snapshot on the next host tick so the
         // updated <=1 s between-wave delay is retransmitted if this unreliable
         // snapshot packet is dropped.
         _worldSyncTimer = WorldSnapshotInterval;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientDd2SkipWaitDelay(float delayLeft)
+    {
+        if (IsHosting) return;
+        MainScene?.WorldEvents?.ApplyOldOnesArmyNetworkDelay(delayLeft);
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]

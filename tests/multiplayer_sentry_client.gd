@@ -75,7 +75,10 @@ func run_client():
 	if not bool(host_sentry.IsNetworkProxy) or int(host_sentry.NetId) <= 0:
 		return fail("Host sentry mirror metadata wrong (proxy=%s netId=%d)." % [
 			str(host_sentry.IsNetworkProxy), int(host_sentry.NetId)])
-	if abs(float(host_sentry.RemainingLifetime) - 180.0) > 6.0:
+	# Host sets ~180 s before READY, then the sentry keeps ticking during client
+	# world load; allow slow headless loads while still rejecting a fresh 600 s sentry.
+	var synced_lifetime := float(host_sentry.RemainingLifetime)
+	if synced_lifetime < 140.0 or synced_lifetime > 181.0:
 		return fail("Late-join sentry did not sync remaining lifetime (~180 s), got %s." % str(host_sentry.RemainingLifetime))
 	if int(net.SentrySyncReceivedCount) < 1:
 		return fail("Client SentrySyncReceivedCount too low (%d)." % int(net.SentrySyncReceivedCount))

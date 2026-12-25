@@ -298,6 +298,13 @@ public partial class WorldEventManager : Node3D
         OldOnesArmyTotalKills = Mathf.Max(0, oldOnesTotalKills);
     }
 
+    /// <summary>Apply a reliable host-authoritative between-wave delay update (DD2 crystal skip).</summary>
+    public void ApplyOldOnesArmyNetworkDelay(float delayLeft)
+    {
+        if (ActiveInvasion != "OldOnesArmy" || !OldOnesArmyBetweenWaves) return;
+        OldOnesArmyWaveDelayLeft = Mathf.Clamp(delayLeft, 0f, OldOnesArmyWaveDelaySeconds);
+    }
+
     /// <summary>
     /// Serialize the host's authoritative Old One's Army crystal, lane portals and sentry
     /// towers for <see cref="MultiplayerManager"/> world snapshots (or unit tests).

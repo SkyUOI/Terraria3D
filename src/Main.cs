@@ -228,7 +228,13 @@ public partial class Main : Node3D
         SpawnManager.SpawnNpcNearSpawn("TaxCollector", -28, 16);
         SpawnManager.SpawnNpcNearSpawn("TravellingMerchant", 32, 14);
         if (!IsBossDefeated("Skeletron"))
-            SpawnManager.SpawnNpcNearSpawn("OldMan", WorldFeatures.DungeonCenterX - 8, WorldFeatures.DungeonCenterZ);
+        {
+            if (WorldPlan.DrunkWorld)
+                SpawnManager.SpawnNpcAtVoxel("OldMan", WorldFeatures.DungeonCenterX - 3,
+                    WorldFeatures.DungeonTopY + 1, WorldFeatures.DungeonCenterZ - 3);
+            else
+                SpawnManager.SpawnNpcNearSpawn("OldMan", WorldFeatures.DungeonCenterX - 8, WorldFeatures.DungeonCenterZ);
+        }
         SpawnManager.SpawnNpcNearSpawn("TownCat", 10, 0);
         SpawnManager.SpawnNpcNearSpawn("TownDog", -10, 4);
         SpawnManager.SpawnNpcNearSpawn("TownBunny", 6, 10);
@@ -616,7 +622,7 @@ public partial class Main : Node3D
         // Vanilla Dungeon Gold Chests across all 3 catacomb wings (1 primary weapon/accessory + ShadowKey/Bones/Potions).
         // Vanilla WaterBolt is dropped by Dungeon bookshelf tile 50 frameX=90 / tile 707; since
         // those breakable bookshelf tiles are not placed yet, keep WaterBolt fixed in the first chest.
-        int dTop = WorldFeatures.DungeonSurfaceY;
+        int dTop = WorldFeatures.DungeonTopY;
         int dcx = WorldFeatures.DungeonCenterX, dcz = WorldFeatures.DungeonCenterZ;
         if (!existingChests.Contains("Dungeon"))
         {
@@ -2211,6 +2217,7 @@ public partial class Main : Node3D
     public int SwordShrineSurfaceY => WorldFeatures.SwordShrineSurfaceY;
     public int MushroomCenterY => WorldFeatures.MushroomCenterY;
     public int DungeonSurfaceY => WorldFeatures.DungeonSurfaceY;
+    public int DungeonTopY => WorldFeatures.DungeonTopY;
     public int TempleTopY => WorldFeatures.TempleTopY;
     public int TempleSurfaceY => WorldFeatures.TempleSurfaceY;
     public int CorruptionSurfaceY => WorldFeatures.CorruptionSurfaceY;

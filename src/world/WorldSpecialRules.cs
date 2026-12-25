@@ -15,6 +15,6 @@ public static class WorldSpecialRules
 
     public static Vector3I DetonatorSite => new(
         WorldFeatures.DungeonCenterX + 6,
-        WorldFeatures.DungeonSurfaceY - 17,
+        WorldFeatures.DungeonTopY - 17,
         WorldFeatures.DungeonCenterZ - 1);
 }

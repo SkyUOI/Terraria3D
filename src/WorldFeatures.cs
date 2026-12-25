@@ -77,6 +77,9 @@ internal static class WorldFeatures
     public const int HellFortCenterZ = WorldPlan.HellFortZ;
 
     public static int DungeonSurfaceY { get; private set; } = 55;
+    /// <summary>Floor Y of the Dungeon entrance hall. Drunk worlds bury the whole
+    /// Dungeon by WorldPlan.DrunkDungeonTopDepth (vanilla worldSurface+70 tiles).</summary>
+    public static int DungeonTopY { get; private set; } = 55;
     /// <summary>Subterranean roof Y of the Jungle Temple buried inside Underground Jungle.</summary>
     public static int TempleTopY { get; private set; } = -20;
     public static int TempleSurfaceY { get; private set; } = 55;
@@ -127,6 +130,7 @@ internal static class WorldFeatures
         MushroomCenterY = BiomeDetector.GetSurfaceHeight(MushroomCenterX, MushroomCenterZ) - 96;
         PondTopY = BiomeDetector.GetSurfaceHeight(PondCenterX, PondCenterZ);
         DungeonSurfaceY = BiomeDetector.GetSurfaceHeight(DungeonCenterX, DungeonCenterZ);
+        DungeonTopY = DungeonSurfaceY - (WorldPlan.DrunkWorld ? WorldPlan.DrunkDungeonTopDepth : 0);
         TempleSurfaceY = BiomeDetector.GetSurfaceHeight(TempleCenterX, TempleCenterZ);
         TempleTopY = TempleSurfaceY - WorldPlan.TempleTopDepth;
         CorruptionSurfaceY = BiomeDetector.GetSurfaceHeight(CorruptionCenterX, CorruptionCenterZ);
@@ -352,13 +356,16 @@ internal static class WorldFeatures
     /// Vanilla Dungeon on the Snow/Dungeon outer edge near East Ocean:
     /// Colonnade entrance tower, deep multi-band brick shaft, and 3 interconnected
     /// subterranean catacomb wings with Blue/Pink/Green Brick platforms and Gold Chest vaults.
+    /// Drunk worlds bury the entrance (WorldGen.cs:12328 worldSurface+70) and grow a
+    /// giant dungeon tree whose hollow trunk passage leads down into the entrance hall.
     /// </summary>
     private static void GenerateDungeon(Span<ushort> data, Vector3I origin, Vector3I size)
     {
-        int cx = DungeonCenterX, cz = DungeonCenterZ, top = DungeonSurfaceY;
+        int cx = DungeonCenterX, cz = DungeonCenterZ, top = DungeonTopY;
+        int maxY = WorldPlan.DrunkWorld ? DungeonSurfaceY + 32 : top + 12;
         if (origin.X + size.X <= cx - 16 || origin.X > cx + 16 ||
             origin.Z + size.Z <= cz - 16 || origin.Z > cz + 16 ||
-            origin.Y + size.Y <= top - 72 || origin.Y > top + 12) return;
+            origin.Y + size.Y <= top - 72 || origin.Y > maxY) return;
 
         ushort blue = (ushort)Blocks.Model("BlueDungeonBrick");
         ushort pink = (ushort)Blocks.Model("PinkDungeonBrick");
@@ -367,20 +374,25 @@ internal static class WorldFeatures
         ushort pinkPlat = (ushort)Blocks.Model("PinkBrickPlatform");
         ushort greenPlat = (ushort)Blocks.Model("GreenBrickPlatform");
 
-        // Surface colonnade entrance hall (11x9x11) facing west where Old Man awaits
+        // Surface colonnade entrance hall (11x9x11) facing west where Old Man awaits.
+        // On Drunk worlds it is buried and only the tree passage opens through the roof.
         FillBox(data, origin, size, cx - 5, cx + 5, top - 3, top, cz - 5, cz + 5, blue);
         BoxRing(data, origin, size, cx - 5, cx + 5, top + 1, top + 8, cz - 5, cz + 5, blue, roof: true, floor: false);
         FillBox(data, origin, size, cx - 4, cx + 4, top + 1, top + 7, cz - 4, cz + 4, 0);
-        // Battlement parapet
-        for (int k = -5; k <= 5; k += 2)
+        if (!WorldPlan.DrunkWorld)
         {
-            SetIfInBounds(data, origin, size, cx + k, top + 9, cz - 5, blue);
-            SetIfInBounds(data, origin, size, cx + k, top + 9, cz + 5, blue);
-            SetIfInBounds(data, origin, size, cx - 5, top + 9, cz + k, blue);
-            SetIfInBounds(data, origin, size, cx + 5, top + 9, cz + k, blue);
+            // Battlement parapet
+            for (int k = -5; k <= 5; k += 2)
+            {
+                SetIfInBounds(data, origin, size, cx + k, top + 9, cz - 5, blue);
+                SetIfInBounds(data, origin, size, cx + k, top + 9, cz + 5, blue);
+                SetIfInBounds(data, origin, size, cx - 5, top + 9, cz + k, blue);
+                SetIfInBounds(data, origin, size, cx + 5, top + 9, cz + k, blue);
+            }
+            // West archway entrance
+            FillBox(data, origin, size, cx - 9, cx - 5, top + 1, top + 4, cz - 1, cz + 1, 0);
         }
-        // West archway entrance + open descending floor pit
-        FillBox(data, origin, size, cx - 9, cx - 5, top + 1, top + 4, cz - 1, cz + 1, 0);
+        // Open descending floor pit
         FillBox(data, origin, size, cx - 1, cx + 1, top - 3, top, cz - 1, cz + 1, 0);
 
         // Deep descending brick shaft (68 blocks deep)
@@ -428,6 +440,85 @@ internal static class WorldFeatures
             // Re-open shaft interior
             FillBox(data, origin, size, cx - 1, cx + 1, vy + 1, vy + 5, cz - 1, cz + 1, 0);
         }
+
+        if (WorldPlan.DrunkWorld)
+            GenerateDrunkDungeonEntranceTree(data, origin, size, cx, cz, top);
+    }
+
+    /// <summary>
+    /// Vanilla Drunk-world Dungeon entrance (SpecialSeedFeatures.DungeonEntranceHasATree /
+    /// DungeonEntranceIsUnderground, DungeonUtils.GenerateDungeonTree + MakePassage):
+    /// a giant trunk rooted at the surface with closed canopy, hollow shaft, alternating
+    /// LivingWoodPlatform ledges, and an open passage into the buried Dungeon roof.
+    /// </summary>
+    private static void GenerateDrunkDungeonEntranceTree(Span<ushort> data, Vector3I origin, Vector3I size,
+        int cx, int cz, int dungeonTop)
+    {
+        int surface = DungeonSurfaceY;
+        const int canopyR = 8;
+        int trunkTop = surface + 24;
+        if (origin.X + size.X <= cx - canopyR - 1 || origin.X > cx + canopyR + 1 ||
+            origin.Z + size.Z <= cz - canopyR - 1 || origin.Z > cz + canopyR + 1 ||
+            origin.Y + size.Y <= dungeonTop + 7 || origin.Y > trunkTop + 6)
+            return;
+
+        ushort trunk = (ushort)Blocks.Model("Trunk");
+        ushort leaves = (ushort)Blocks.Model("Leaves");
+        ushort plat = (ushort)Blocks.Model("LivingWoodPlatform");
+        if (trunk == 0 || leaves == 0) return;
+        if (plat == 0) plat = (ushort)Blocks.Model("WoodPlatform");
+
+        // 5x5 trunk rising from above the buried dungeon roof to the canopy.
+        FillBox(data, origin, size, cx - 2, cx + 2, dungeonTop + 9, trunkTop, cz - 2, cz + 2, trunk);
+        // Hollow 3x3 shaft from the surface opening down through the dungeon roof
+        // into the entrance hall (top+8 is the hall roof, top+1..top+7 is open hall).
+        FillBox(data, origin, size, cx - 1, cx + 1, dungeonTop + 8, surface + 3, cz - 1, cz + 1, 0);
+        // Three-wide east/west doorways at the trunk base (vanilla 4-tile passage
+        // opening compressed into the 3x3 hollow trunk interior).
+        FillBox(data, origin, size, cx + 2, cx + 3, surface + 1, surface + 3, cz - 1, cz + 1, 0);
+        FillBox(data, origin, size, cx - 3, cx - 2, surface + 1, surface + 3, cz - 1, cz + 1, 0);
+        if (plat != 0)
+        {
+            for (int y = surface - 1; y >= dungeonTop + 12; y -= 3)
+            {
+                int side = ((surface - y) / 3) & 1;
+                SetIfInBounds(data, origin, size, cx + (side == 0 ? 1 : -1), y, cz, plat);
+            }
+        }
+
+        // Flared roots around the dungeon entrance surface.
+        int[] rootDx = [1, -1, 0, 0, 1, -1, 1, -1];
+        int[] rootDz = [0, 0, 1, -1, 1, -1, -1, 1];
+        for (int r = 0; r < rootDx.Length; r++)
+        {
+            for (int step = 2; step <= 5; step++)
+            {
+                int rx = cx + rootDx[r] * step;
+                int rz = cz + rootDz[r] * step;
+                int ry = surface + Math.Max(0, 3 - step);
+                FillBox(data, origin, size, rx, rx, ry - 2, ry, rz, rz, trunk);
+            }
+        }
+
+        // Lush closed canopy above the surface opening.
+        int crownY = surface + 23;
+        int x0 = Math.Max(cx - canopyR, origin.X), x1 = Math.Min(cx + canopyR, origin.X + size.X - 1);
+        int z0 = Math.Max(cz - canopyR, origin.Z), z1 = Math.Min(cz + canopyR, origin.Z + size.Z - 1);
+        int y0 = Math.Max(crownY - 4, origin.Y), y1 = Math.Min(crownY + 5, origin.Y + size.Y - 1);
+        for (int wz = z0; wz <= z1; wz++)
+            for (int wx = x0; wx <= x1; wx++)
+                for (int wy = y0; wy <= y1; wy++)
+                {
+                    float dx = (wx - cx) / 7.8f;
+                    float dz = (wz - cz) / 7.8f;
+                    float dy = (wy - (crownY + 0.5f)) / 4.2f;
+                    float n = ((Hash(wx, wy, wz) & 7u) - 3) * 0.05f;
+                    if (dx * dx + dz * dz + dy * dy <= 1.02f + n)
+                    {
+                        int idx = ((wz - origin.Z) * size.X + (wx - origin.X)) * size.Y + (wy - origin.Y);
+                        if (data[idx] == 0) data[idx] = leaves;
+                    }
+                }
     }
 
     /// <summary>

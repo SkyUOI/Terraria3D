@@ -1751,6 +1751,16 @@ public partial class SpawnManager : Node3D
         SpawnEntity(typeId, worldPos);
     }
 
+    /// <summary>Spawn a friendly town NPC at an explicit voxel air cell (e.g. Old Man
+    /// inside the buried Drunk-world dungeon entrance hall at DungeonTopY).</summary>
+    public void SpawnNpcAtVoxel(string typeId, int x, int y, int z)
+    {
+        if (EntitiesContainer == null || Terrain == null || !CanSpawnType(typeId))
+            return;
+        Vector3 worldPos = Terrain.ToGlobal(new Vector3(x + 0.5f, y, z + 0.5f)) + Vector3.Up * 1.1f;
+        SpawnEntity(typeId, worldPos);
+    }
+
     /// <summary>Create and network-track a hostile boss projectile.</summary>
     public BossHazardProjectile SpawnHostileProjectile(Vector3 origin, Vector3 velocity, Color color,
         int damage, float radius = 0.35f, float lifeSeconds = 5f, Player? target = null,

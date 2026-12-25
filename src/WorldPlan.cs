@@ -33,6 +33,10 @@ public static class WorldPlan
     // - Both Corruption & Crimson chasms coexist in this infinite 3D world
     // - Floating Sky Islands & Sky Lakes kept well clear of spawn (WorldGen.cs:10885)
     public const int DungeonX = 118, DungeonZ = -26;
+    // Vanilla Drunk world (WorldGen.cs:12328) places the Dungeon top at
+    // Main.worldSurface + 70 tiles instead of the surface. Compressed into the 3D
+    // underground layer (5..100 depth) this maps to 28 voxel blocks below the surface.
+    public const int DrunkDungeonTopDepth = 28;
     public const int TempleX = -90, TempleZ = -70;
     public const int TempleTopDepth = 72;
     public const int CorruptionX = 140, CorruptionZ = 40;

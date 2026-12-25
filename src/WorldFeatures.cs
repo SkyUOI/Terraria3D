@@ -359,7 +359,7 @@ internal static class WorldFeatures
         for (int z = Math.Max(zMin, origin.Z); z <= Math.Min(zMax, origin.Z + size.Z - 1); z++)
             for (int x = Math.Max(xMin, origin.X); x <= Math.Min(xMax, origin.X + size.X - 1); x++)
             {
-                int surface = BiomeDetector.GetSurfaceHeight(x, z);
+                int surface = BiomeDetector.GetPlayableSurfaceHeight(x, z);
                 int yLo = Math.Max(origin.Y, surface - WorldPlan.VDepth - 2);
                 int yHi = Math.Min(origin.Y + size.Y - 1, surface + 2);
                 for (int y = yLo; y <= yHi; y++)

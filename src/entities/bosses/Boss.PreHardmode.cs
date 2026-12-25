@@ -1849,7 +1849,7 @@ public partial class Boss
             if (terrain != null)
             {
                 Vector3I voxel = (Vector3I)terrain.ToLocal(GlobalPosition).Floor();
-                int surface = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
+                int surface = BiomeDetector.GetPlayableSurfaceHeight(voxel.X, voxel.Z);
                 if (voxel.Y > surface + 1) score += 1f;
             }
             if (Player != null && GodotObject.IsInstanceValid(Player) && Player.GetPlayerBiome() != "Jungle")

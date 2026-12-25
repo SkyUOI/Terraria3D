@@ -749,7 +749,7 @@ public partial class WorldEventManager : Node3D
         int distance = GD.RandRange(26, 38);
         int cx = Mathf.RoundToInt(local.X + Mathf.Cos(angle) * distance);
         int cz = Mathf.RoundToInt(local.Z + Mathf.Sin(angle) * distance);
-        int centerSurface = BiomeDetector.GetSurfaceHeight(cx, cz);
+        int centerSurface = BiomeDetector.GetPlayableSurfaceHeight(cx, cz);
         int placed = 0;
         Vector3I sampleCell = default;
         bool hasSample = false;
@@ -771,7 +771,7 @@ public partial class WorldEventManager : Node3D
                 float dist = Mathf.Sqrt(dx * dx + dz * dz);
                 if (dist > radius) continue;
                 int x = cx + dx, z = cz + dz;
-                int surface = BiomeDetector.GetSurfaceHeight(x, z);
+                int surface = BiomeDetector.GetPlayableSurfaceHeight(x, z);
                 int drop = Mathf.FloorToInt((radius - dist) * 0.55f) + GD.RandRange(0, 2);
                 int floorY = surface - drop;
                 for (int y = floorY + 1; y <= surface + 2; y++)
@@ -782,8 +782,10 @@ public partial class WorldEventManager : Node3D
                         SetCell(cell, 0);
                 }
                 // Meteor blast strips trees above the impact (vanilla meteor destroys tree tiles).
-                // 3D trees reach roughly 38 voxels of trunk plus canopy; clear up to +60.
-                for (int y = surface + 3; y <= surface + 60; y++)
+                // 3D trees reach roughly 38 voxels of trunk plus canopy; Remix surface trees
+                // live inside the compressed 28-block surface headroom.
+                int treeClearTop = surface + (WorldPlan.RemixTerrainActive ? 30 : 60);
+                for (int y = surface + 3; y <= treeClearTop; y++)
                 {
                     var cell = new Vector3I(x, y, z);
                     if (!tool.IsAreaEditable(new Aabb((Vector3)cell, Vector3.One))) continue;
@@ -820,7 +822,7 @@ public partial class WorldEventManager : Node3D
                 if (dist2 > scatterLimit * scatterLimit || dist2 <= radius * radius) continue;
                 if (GD.Randf() >= 0.15f) continue;
                 int x = cx + dx, z = cz + dz;
-                int surface = BiomeDetector.GetSurfaceHeight(x, z);
+                int surface = BiomeDetector.GetPlayableSurfaceHeight(x, z);
                 var cell = new Vector3I(x, surface, z);
                 if (!tool.IsAreaEditable(new Aabb((Vector3)cell, Vector3.One))) continue;
                 if ((int)tool.GetVoxel(cell) == 0) continue;

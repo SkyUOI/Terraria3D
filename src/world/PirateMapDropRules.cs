@@ -43,7 +43,7 @@ internal static class PirateMapDropRules
         Vector3 local = main.Terrain.ToLocal(worldPosition);
         int x = Mathf.FloorToInt(local.X);
         int z = Mathf.FloorToInt(local.Z);
-        int surface = BiomeDetector.GetSurfaceHeight(x, z);
+        int surface = BiomeDetector.GetPlayableSurfaceHeight(x, z);
         return local.Y >= surface - SurfaceToleranceBlocks;
     }
 

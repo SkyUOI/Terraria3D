@@ -125,7 +125,7 @@ public partial class WorldProgress : Node
                     for (int dx = -WorldPlan.VStripHalfThickness; dx <= WorldPlan.VStripHalfThickness; dx++)
                     {
                         int x = baseX + dx;
-                        int surface = BiomeDetector.GetSurfaceHeight(x, z);
+                        int surface = BiomeDetector.GetPlayableSurfaceHeight(x, z);
                         int y = surface - depth;
                         var cell = new Vector3I(x, y, z);
                         if (!_queuedVStrip.Add(cell)) continue;
@@ -401,7 +401,7 @@ public partial class WorldProgress : Node
         var above = grassCell + Vector3I.Up;
         if (!tool.IsAreaEditable(new Aabb((Vector3)above, Vector3.One))) return;
         if ((int)tool.GetVoxel(above) != 0) return;
-        if (grassCell.Y < BiomeDetector.GetSurfaceHeight(grassCell.X, grassCell.Z) - 2) return;
+        if (grassCell.Y < BiomeDetector.GetPlayableSurfaceHeight(grassCell.X, grassCell.Z) - 2) return;
         bool grow;
         if (HallowedPlantRollOverrideForTest >= 0)
             grow = HallowedPlantRollOverrideForTest == 0;

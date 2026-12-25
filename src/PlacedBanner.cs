@@ -87,8 +87,8 @@ public partial class PlacedHouseItem
         if (BannerCatalog.Thresholds.ContainsKey(FurnitureId)) AddToGroup("creature_banners");
         // Keep processing even below the surface: ambient wind stays surface-gated below, but
         // player WindGrid pushes must still sway hanging cloth as the player passes through it.
-        _bannerSurface = BiomeDetector.GetDepthLayer(VoxelPos.Y,
-            BiomeDetector.GetSurfaceHeight(VoxelPos.X, VoxelPos.Z)) == DepthLayer.Surface;
+        _bannerSurface = BiomeDetector.GetDepthLayerAt(
+            VoxelPos.X, VoxelPos.Y, VoxelPos.Z) == DepthLayer.Surface;
         SetProcess(true);
     }
 

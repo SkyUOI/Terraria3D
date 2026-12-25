@@ -510,7 +510,7 @@ public static class TownNpcSystem
         if (biome is "Corruption" or "Crimson") return;
         if (CountHousedResidentsNearPlayer(main) < 2) return;
         var voxel = (Vector3I)main.Terrain.ToLocal(main.Player.GlobalPosition).Floor();
-        int surface = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
+        int surface = BiomeDetector.GetPlayableSurfaceHeight(voxel.X, voxel.Z);
         bool belowSurface = voxel.Y <= surface;
         bool snow = biome == "Snow";
         bool desert = biome == "Desert";
@@ -518,7 +518,7 @@ public static class TownNpcSystem
         bool jungle = biome == "Jungle";
         bool hallow = biome == "Hallow";
         bool glowshroom = biome is "Glowshroom" or "Mushroom";
-        bool underworld = BiomeDetector.GetDepthLayer(voxel.Y, surface) == DepthLayer.Underworld;
+        bool underworld = BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z) == DepthLayer.Underworld;
         void Add(string id)
         {
             if (stock.Count < 39) stock.Add(id);

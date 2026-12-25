@@ -243,7 +243,7 @@ public static class PylonNetwork
 
     // Vanilla SceneMetrics / Main.worldSurface mapping. Project world Y grows upward
     // while Terraria's Y grows downward, so vanilla above-surface tests invert.
-    public static int WorldSurfaceY => BiomeDetector.GetSurfaceHeight(0, 0);
+    public static int WorldSurfaceY => BiomeDetector.GetPlayableSurfaceHeight(0, 0);
     public const int UnderworldDepthFromSurface = 400;
 
     public static Vector3I CellOf(Main main, PlacedPylon pylon)
@@ -309,6 +309,9 @@ public static class PylonNetwork
             case "Desert":
                 return DetectRuntimeBiome(main, cell) == "Desert";
             case "Ocean":
+                if (WorldPlan.RemixTerrainActive)
+                    return WorldPlan.IsInOceanBandVoxelX(cell.X) &&
+                        DetectRuntimeBiome(main, cell) == "Ocean";
                 return WorldPlan.IsInOceanBandVoxelX(cell.X) &&
                     cell.Y >= Mathf.RoundToInt(surfaceY * 0.35f) && cell.Y <= surfaceY;
             case "Mushroom":
@@ -317,6 +320,8 @@ public static class PylonNetwork
                 // Vanilla PositionInTiles.Y >= Main.worldSurface (Y-down) -> Y-up <= surface.
                 return cell.Y <= surfaceY;
             case "Underworld":
+                if (WorldPlan.RemixTerrainActive)
+                    return BiomeDetector.GetDepthLayerAt(cell.X, cell.Y, cell.Z) == DepthLayer.Underworld;
                 return surfaceY - cell.Y > UnderworldDepthFromSurface;
             case "Shimmer":
                 return DetectRuntimeBiome(main, cell) == "Aether";

@@ -186,11 +186,21 @@ public partial class WorldEventManager
         float baseYaw = Mathf.Atan2(forwardWorld.Z, forwardWorld.X);
         float angle = baseYaw + Mathf.DegToRad((float)GD.RandRange(-60.0, 60.0));
         float radius = (float)GD.RandRange(16.0, 42.0);
-        float altitude = (float)GD.RandRange(36.0, 62.0);
-        Vector3 spawnLocal = new(
-            localPlayer.X + Mathf.Cos(angle) * radius,
-            localPlayer.Y + altitude,
-            localPlayer.Z + Mathf.Sin(angle) * radius);
+        float spawnX = localPlayer.X + Mathf.Cos(angle) * radius;
+        float spawnZ = localPlayer.Z + Mathf.Sin(angle) * radius;
+        float spawnY;
+        if (WorldPlan.RemixTerrainActive)
+        {
+            float altitude = (float)GD.RandRange(12.0, 18.0);
+            float targetSurface = BiomeDetector.GetPlayableSurfaceHeight(spawnX, spawnZ);
+            spawnY = Mathf.Max(localPlayer.Y + 2.0f, targetSurface + 2.0f) + altitude;
+        }
+        else
+        {
+            float altitude = (float)GD.RandRange(36.0, 62.0);
+            spawnY = localPlayer.Y + altitude;
+        }
+        Vector3 spawnLocal = new(spawnX, spawnY, spawnZ);
 
         float vx = GD.RandRange(-100, 100) / 100f;
         float vy = GD.RandRange(100, 300) / 100f;
@@ -306,7 +316,7 @@ public partial class WorldEventManager
             if (terrain != null)
             {
                 Vector3 local = terrain.ToLocal(star.Node.GlobalPosition);
-                int surface = BiomeDetector.GetSurfaceHeight(local.X, local.Z);
+                int surface = BiomeDetector.GetPlayableSurfaceHeight(local.X, local.Z);
                 if (local.Y <= surface + 1.0f)
                 {
                     hitGround = true;

@@ -239,6 +239,9 @@ public static class BoundTownNpcSystem
         int lz = Mathf.FloorToInt(localVec.Z);
         int surface = BiomeDetector.GetSurfaceHeight(lx, lz);
         int depth = surface - ly;
+        int playableSurface = WorldPlan.RemixTerrainActive
+            ? BiomeDetector.GetPlayableSurfaceHeight(lx, lz) : surface;
+        int playableDepth = playableSurface - ly;
         switch (typeId)
         {
             case "BoundGoblin":
@@ -264,7 +267,8 @@ public static class BoundTownNpcSystem
             {
                 if (!WorldPlan.IsInOceanBandVoxelX(lx)) return false;
                 if (Math.Abs(lz) > WorldPlan.MacroHalfZ + 24) return false;
-                return depth >= -15 && depth <= 25;
+                // Remix ocean/beach water sits at the relocated surface band.
+                return playableDepth >= -15 && playableDepth <= 25;
             }
             case "GolferRescue":
             {
@@ -313,7 +317,7 @@ public static class BoundTownNpcSystem
             case "SleepingAngler":
             {
                 int ax = WorldPlan.OceanStartX + 6;
-                int surface = BiomeDetector.GetSurfaceHeight(ax, 0);
+                int surface = BiomeDetector.GetPlayableSurfaceHeight(ax, 0);
                 return main.Terrain.ToGlobal(new Vector3(ax + 0.5f, surface + 2.1f, 0.5f));
             }
             case "GolferRescue":
@@ -324,7 +328,8 @@ public static class BoundTownNpcSystem
                     WorldFeatures.PyramidCenterZ + 0.5f));
             }
         }
-        return main.Terrain.ToGlobal(new Vector3(0.5f, 52.1f, 0.5f));
+        return main.Terrain.ToGlobal(new Vector3(
+            0.5f, BiomeDetector.GetPlayableSurfaceHeight(0, 0) + 2.1f, 0.5f));
     }
 
     /// <summary>Find a free floor cell around the player for cavern bound NPC spawn rolls.</summary>

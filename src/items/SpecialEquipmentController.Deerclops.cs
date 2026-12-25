@@ -644,7 +644,7 @@ public partial class SpecialEquipmentController
         if (main?.Terrain != null)
         {
             Vector3 local = main.Terrain.ToLocal(Player.GlobalPosition);
-            surface = BiomeDetector.GetSurfaceHeight(local.X, local.Z);
+            surface = BiomeDetector.GetPlayableSurfaceHeight(local.X, local.Z);
             float depth = local.Y - surface;
             nightlightPower *= 1f - Mathf.SmoothStep(0f, 30f, depth);
             daylightPower *= 1f - Mathf.SmoothStep(0f, 30f, depth);

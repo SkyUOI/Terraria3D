@@ -135,11 +135,24 @@ public partial class WorldEventManager
         float baseYaw = Mathf.Atan2(forwardWorld.Z, forwardWorld.X);
         float angle = baseYaw + Mathf.DegToRad((float)GD.RandRange(-55.0, 55.0));
         float radius = (float)GD.RandRange(12.0, 38.0);
-        float altitude = (float)GD.RandRange(44.0, 64.0);
-        Vector3 spawnLocal = new(
-            localPlayer.X + Mathf.Cos(angle) * radius,
-            localPlayer.Y + altitude,
-            localPlayer.Z + Mathf.Sin(angle) * radius);
+        float spawnX = localPlayer.X + Mathf.Cos(angle) * radius;
+        float spawnZ = localPlayer.Z + Mathf.Sin(angle) * radius;
+        float spawnY;
+        if (WorldPlan.RemixTerrainActive)
+        {
+            // Remix relocates the surface band under the upper rock roof; spawn the star
+            // inside the 28-block headroom (or above the player when higher) and let it
+            // fall to the relocated surface.
+            float altitude = (float)GD.RandRange(14.0, 20.0);
+            float targetSurface = BiomeDetector.GetPlayableSurfaceHeight(spawnX, spawnZ);
+            spawnY = Mathf.Max(localPlayer.Y + 2.0f, targetSurface + 2.0f) + altitude;
+        }
+        else
+        {
+            float altitude = (float)GD.RandRange(44.0, 64.0);
+            spawnY = localPlayer.Y + altitude;
+        }
+        Vector3 spawnLocal = new(spawnX, spawnY, spawnZ);
 
         float vx = GD.RandRange(-100, 100) / 100f;
         float vy = GD.RandRange(100, 300) / 100f;
@@ -247,7 +260,7 @@ public partial class WorldEventManager
             if (terrain != null)
             {
                 Vector3 local = terrain.ToLocal(star.Node.GlobalPosition);
-                int surface = BiomeDetector.GetSurfaceHeight(local.X, local.Z);
+                int surface = BiomeDetector.GetPlayableSurfaceHeight(local.X, local.Z);
                 if (local.Y <= surface + 1.0f)
                 {
                     hitGround = true;

@@ -226,7 +226,7 @@ public static class DryadWorldPuritySystem
                     for (int dx = -4; dx <= 4; dx++)
                     {
                         int x = side * center + dx;
-                        int surface = BiomeDetector.GetSurfaceHeight(x, z);
+                        int surface = BiomeDetector.GetPlayableSurfaceHeight(x, z);
                         int y = surface - depth;
                         if (!WorldPlan.IsHardmodeArmCell(x, y, z, surface, out _)) continue;
                         chunks.Add(new Vector3I(FloorDiv(x, 16), FloorDiv(y, 16), FloorDiv(z, 16)));
@@ -288,18 +288,29 @@ public static class DryadWorldPuritySystem
             {
                 string biomeName = BiomeDetector.GetGenerationBiome(x, z);
                 var biome = BiomeRegistry.Data[biomeName];
-                int surface = BiomeDetector.GetSurfaceHeight(x, z, biome);
+                int surface = BiomeDetector.GetPlayableSurfaceHeight(x, z);
                 int surfaceModel = Blocks.Model(biome.SurfaceBlock);
                 int subsoilModel = Blocks.Model(biome.SubsurfaceBlock);
                 int rockModel = Blocks.Model(biome.UndergroundBlock);
                 for (int depth = 0; depth < SurveyDepth; depth += SurveyStrideDepth)
                 {
                     int y = surface - depth;
-                    int model = depth == 0
-                        ? surfaceModel
-                        : depth < 5
-                            ? subsoilModel
-                            : (int)WorldFeatures.Underground(x, y, z, depth, (ushort)rockModel);
+                    int model;
+                    if (WorldPlan.RemixTerrainActive)
+                    {
+                        // Remix's relocated surface starts at playable depth 0 with the
+                        // same surface/subsoil band; deeper samples count the biome's
+                        // rock/soil base solid rather than the normal-column Underground().
+                        model = depth == 0 ? surfaceModel : depth < 5 ? subsoilModel : rockModel;
+                    }
+                    else
+                    {
+                        model = depth == 0
+                            ? surfaceModel
+                            : depth < 5
+                                ? subsoilModel
+                                : (int)WorldFeatures.Underground(x, y, z, depth, (ushort)rockModel);
+                    }
                     if (sets.BaseSolid.Contains(model)) baseSolidSamples++;
                 }
             }
@@ -318,7 +329,8 @@ public static class DryadWorldPuritySystem
         if (entry.HasOverride) return entry.OverrideSnapshot;
 
         bool hardmode = WorldPlan.HardmodeActive;
-        string key = $"{WorldPlan.Seed}|{WorldPlan.Evil}|{(hardmode ? 1 : 0)}|{WorldPlan.AetherX}|{WorldPlan.AetherZ}|{WorldPlan.AetherCenterY}";
+        int remix = WorldPlan.RemixTerrainActive ? 1 : 0;
+        string key = $"{WorldPlan.Seed}|{WorldPlan.Evil}|{(hardmode ? 1 : 0)}|{remix}|{WorldPlan.AetherX}|{WorldPlan.AetherZ}|{WorldPlan.AetherCenterY}";
         if (!entry.HasCached || entry.Key != key)
         {
             entry.Cached = ComputeSurvey(main, hardmode);

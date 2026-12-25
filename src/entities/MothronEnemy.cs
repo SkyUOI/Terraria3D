@@ -790,7 +790,7 @@ public partial class MothronEnemy : Entity
             float radiusBlocks = (float)GD.RandRange(6.0, 24.0);
             int lx = px + Mathf.RoundToInt(Mathf.Cos(angle) * radiusBlocks);
             int lz = pz + Mathf.RoundToInt(Mathf.Sin(angle) * radiusBlocks);
-            int surface = BiomeDetector.GetSurfaceHeight(lx, lz);
+            int surface = BiomeDetector.GetPlayableSurfaceHeight(lx, lz);
             Vector3 groundTop = terrain.ToGlobal(new Vector3(lx + 0.5f, surface + 1f, lz + 0.5f));
             Vector3 flat = groundTop - playerWorldCenter;
             flat.Y = 0f;

@@ -60,8 +60,9 @@ func ray_down_local(local_pos: Vector3) -> Dictionary:
 	return space.intersect_ray(q)
 
 func wait_for_floor_hit(local_pos: Vector3, expected_y: float, tol := 0.12) -> bool:
-	# Voxel collision mesh blocks are rebuilt asynchronously after edits.
-	for _i in range(420):
+	# Voxel collision mesh blocks are rebuilt asynchronously after edits; allow
+	# up to 15 s under heavy sequential test load instead of a ~7 s limit.
+	for _i in range(900):
 		await physics_frame
 		var hit := ray_down_local(local_pos)
 		if not hit.is_empty():

@@ -453,6 +453,9 @@ class EngineManagerTest(unittest.TestCase):
         (gdunit_dir / "AlphaTests.cs").write_text(
             "[TestSuite]\npublic partial class AlphaTests {}\n"
         )
+        (gdunit_dir / "MultiProcessTests.cs").write_text(
+            "[TestSuite]\npublic class MultiProcessTests { ProcessTestHelper.RunChildScript(); }\n"
+        )
         (gdunit_dir / "ProcessTestHelper.cs").write_text(
             "internal static class ProcessTestHelper {}\n"
         )
@@ -470,6 +473,7 @@ class EngineManagerTest(unittest.TestCase):
             [
                 "tests/ChunkTest.cs",
                 "tests/gdunit/AlphaTests.cs",
+                "tests/gdunit/MultiProcessTests.cs",
                 "tests/gdunit/test_alpha.gd",
                 "tests/gdunit/test_beta.gd",
                 "tests/gdunit/test_gamma.gd",
@@ -486,11 +490,13 @@ class EngineManagerTest(unittest.TestCase):
             batch_size=2,
             project_root=self.root,
         )
-        # C# suites may share a process; every GDScript suite is isolated alone.
+        # Lightweight C# suites may share a process; ProcessTestHelper and GDScript
+        # suites are isolated alone.
         self.assertEqual(
             batches,
             [
                 ["tests/ChunkTest.cs", "tests/gdunit/AlphaTests.cs"],
+                ["tests/gdunit/MultiProcessTests.cs"],
                 ["tests/gdunit/test_alpha.gd"],
                 ["tests/gdunit/test_beta.gd"],
                 ["tests/gdunit/test_gamma.gd"],

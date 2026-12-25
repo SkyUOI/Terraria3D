@@ -924,8 +924,9 @@ GDUNIT_CMD_TOOL = "res://addons/gdUnit4/bin/GdUnitCmdTool.gd"
 # Loading all ~470 suites in one Godot process grows memory until the OS OOM-kills
 # it. Default directory runs are split into sequential batches so each process exits
 # and releases its heap before the next starts. GDScript suites spawn full 3D worlds
-# and are always isolated one suite per process; lightweight C# suites may share a
-# process up to DEFAULT_GDUNIT_BATCH_SIZE.
+# and are always isolated one suite per process; C# suites that launch child Godot
+# worlds through ProcessTestHelper are isolated too. Lightweight C# suites may share
+# a process up to DEFAULT_GDUNIT_BATCH_SIZE.
 DEFAULT_GDUNIT_BATCH_SIZE = 8
 
 
@@ -976,6 +977,17 @@ def discover_gdunit_test_files(
     return sorted(discovered)
 
 
+def _cs_suite_spawns_child_processes(path: Path) -> bool:
+    """True for C# suites that launch child Godot world processes (2-2.5GB each)."""
+    if path.suffix.lower() != ".cs":
+        return False
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return "ProcessTestHelper" in text
+
+
 def plan_gdunit_batches(
     test_paths: list[str] | tuple[str, ...],
     batch_size: int = DEFAULT_GDUNIT_BATCH_SIZE,
@@ -984,10 +996,10 @@ def plan_gdunit_batches(
     """Split test paths into sequential gdUnit4 process batches.
 
     GDScript suites always get their own process because a single 3D world suite can
-    retain a large heap; C# suites, which do not instantiate the whole scene, are
-    grouped up to ``batch_size`` per process. Batches are executed one at a time
-    (concurrency 1), never concurrently. ``batch_size <= 0`` opts into the legacy
-    single-process run.
+    retain a large heap; C# suites that spawn child Godot worlds via ProcessTestHelper
+    (2-2.5GB each) are also isolated alone. Other lightweight C# suites are grouped up
+    to ``batch_size`` per process. Batches are executed one at a time (concurrency 1),
+    never concurrently. ``batch_size <= 0`` opts into the legacy single-process run.
     """
     paths = [str(path) for path in test_paths]
     if not paths:
@@ -1007,6 +1019,13 @@ def plan_gdunit_batches(
 
     for path in expanded:
         if path.lower().endswith(".cs"):
+            cs_path = Path(path)
+            if not cs_path.is_absolute():
+                cs_path = Path(project_root) / cs_path
+            if _cs_suite_spawns_child_processes(cs_path):
+                flush_cs_batch()
+                batches.append([path])
+                continue
             cs_batch.append(path)
             if len(cs_batch) >= batch_size:
                 flush_cs_batch()
@@ -1372,9 +1391,9 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=DEFAULT_GDUNIT_BATCH_SIZE,
         help=(
-            "Maximum C# suites per sequential Godot process; GDScript suites always "
-            "run one per process (default: "
-            f"{DEFAULT_GDUNIT_BATCH_SIZE}; use 0 to disable batching/isolation)"
+            "Maximum lightweight C# suites per sequential Godot process; GDScript "
+            "suites and C# suites using ProcessTestHelper always run one per process "
+            f"(default: {DEFAULT_GDUNIT_BATCH_SIZE}; use 0 to disable batching/isolation)"
         ),
     )
     parser.add_argument(

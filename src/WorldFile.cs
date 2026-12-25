@@ -187,6 +187,41 @@ public class WorldFile
         }
     }
 
+    /// <summary>
+    /// Read only the world-select summary flags from world_state.json. Mirrors vanilla
+    /// WorldFileData.IsHardMode / DefeatedMoonlord used by AWorldListItem/UIWorldListItem.
+    /// </summary>
+    public static WorldListProgress ReadWorldListProgress(string worldName)
+    {
+        if (string.IsNullOrEmpty(worldName)) return default;
+        string path = WorldPersistence.GetStatePath(worldName);
+        if (!File.Exists(path)) return default;
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            var root = doc.RootElement;
+            bool hardmode = root.TryGetProperty("IsHardmode", out var hard) &&
+                hard.ValueKind == JsonValueKind.True;
+            bool defeatedMoonlord = false;
+            if (root.TryGetProperty("DefeatedBosses", out var bosses) &&
+                bosses.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var boss in bosses.EnumerateArray())
+                {
+                    if (boss.ValueKind != JsonValueKind.String) continue;
+                    if (!string.Equals(boss.GetString(), "MoonLord", StringComparison.Ordinal)) continue;
+                    defeatedMoonlord = true;
+                    break;
+                }
+            }
+            return new WorldListProgress(hardmode, defeatedMoonlord);
+        }
+        catch
+        {
+            return default;
+        }
+    }
+
     private static uint StableSeedFromText(string text)
     {
         unchecked
@@ -228,6 +263,8 @@ public class WorldFile
         return chunkPos.X + "_" + chunkPos.Y + "_" + chunkPos.Z + ".chunk";
     }
 }
+
+public readonly record struct WorldListProgress(bool IsHardMode, bool DefeatedMoonlord);
 
 [Serializable]
 public class WldData

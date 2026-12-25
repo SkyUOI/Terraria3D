@@ -506,6 +506,28 @@ public partial class WorldChoose : Control
             _worldList.AddChild(CreateWorldCard(world));
     }
 
+    /// <summary>Current seed detector treats For the Worthy + Remix as Zenith (get fixed boi).</summary>
+    public static bool IsZenithWorld(WldData world) => world.GetGoodWorld && world.RemixWorld;
+
+    /// <summary>
+    /// Vanilla AWorldListItem.GetIcons/GetSeedIcon frame order:
+    /// Drunk (CorruptionCrimson) -> FTW -> Remix -> base, with optional Hallow
+    /// hardmode prefix and Corruption/Crimson suffix; Zenith uses the animated sheet.
+    /// </summary>
+    public static IReadOnlyList<string> WorldIconFrameNames(WldData world, bool isHardMode)
+    {
+        if (IsZenithWorld(world))
+            return ["UI/IconEverythingAnimated"];
+        string prefix = "UI/Icon" + (isHardMode ? "Hallow" : "");
+        string evil = world.WorldEvil == "Crimson" ? "Crimson" : "Corruption";
+        var frames = new List<string>();
+        if (world.DrunkWorld) frames.Add(prefix + "CorruptionCrimson");
+        if (world.GetGoodWorld) frames.Add(prefix + evil + "FTW");
+        if (world.RemixWorld) frames.Add(prefix + evil + "Remix");
+        if (frames.Count == 0) frames.Add(prefix + evil);
+        return frames;
+    }
+
     private Control CreateWorldCard(WldData world)
     {
         bool isSelected = world.WorldName == _selectedWorldName;
@@ -521,21 +543,21 @@ public partial class WorldChoose : Control
         row.AddThemeConstantOverride("separation", 10);
         card.GetNode<MarginContainer>("Content").AddChild(row);
 
-        // Left 64x64 World Tree Icon frame
+        // Left World Tree icon frame: vanilla seed cycling / Zenith glitch / overlays.
         var iconFrame = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.InnerSlotBg, TerrariaUiKit.CardBorder, padding: 4);
         iconFrame.CustomMinimumSize = new Vector2(68, 76);
-        string iconName = world.WorldEvil == "Crimson" ? "UI/IconCrimson" : "UI/IconCorruption";
-        var treeTex = LocalAssets.Image(iconName);
-        if (treeTex != null)
+        var progress = WorldFile.ReadWorldListProgress(world.WorldName);
+        var iconFrames = WorldIconFrameNames(world, progress.IsHardMode);
+        bool zenith = IsZenithWorld(world);
+        var iconView = new WorldListIconView();
+        iconView.Configure(iconFrames, zenith, !zenith && iconFrames.Count >= 2, progress.DefeatedMoonlord);
+        var center = new CenterContainer
         {
-            iconFrame.GetNode<MarginContainer>("Content").AddChild(new TextureRect
-            {
-                Texture = treeTex,
-                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-                TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
-            });
-        }
+            Name = "WorldIconHost",
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        center.AddChild(iconView);
+        iconFrame.GetNode<MarginContainer>("Content").AddChild(center);
         row.AddChild(iconFrame);
 
         // Right column: Title -> Divider -> Info pills -> Icon action bar

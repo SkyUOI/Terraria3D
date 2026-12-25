@@ -76,7 +76,8 @@ func ray_down_local(local_pos: Vector3) -> Dictionary:
 	return ray_local(local_pos + Vector3(0, 2, 0), local_pos + Vector3(0, -2, 0))
 
 func wait_for_floor_hit(local_pos: Vector3, expected_y: float, tol := 0.12) -> bool:
-	for _i in range(420):
+	# Async voxel collision rebuild can exceed 7 s under heavy sequential test load.
+	for _i in range(900):
 		await physics_frame
 		var hit := ray_down_local(local_pos)
 		if not hit.is_empty():

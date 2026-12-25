@@ -921,6 +921,100 @@ def run_editor(
 DEFAULT_GDUNIT_PATHS = ("tests/gdunit", "tests/ChunkTest.cs")
 DEFAULT_TEST_WORLD_JSON = '{"WorldName":"Test","Seed":2111255746}\n'
 GDUNIT_CMD_TOOL = "res://addons/gdUnit4/bin/GdUnitCmdTool.gd"
+# Loading all ~470 suites in one Godot process grows memory until the OS OOM-kills
+# it. Default directory runs are split into sequential batches so each process exits
+# and releases its heap before the next starts. GDScript suites spawn full 3D worlds
+# and are always isolated one suite per process; lightweight C# suites may share a
+# process up to DEFAULT_GDUNIT_BATCH_SIZE.
+DEFAULT_GDUNIT_BATCH_SIZE = 8
+
+
+def _is_gdunit_test_file(path: Path) -> bool:
+    """Return True for GDScript/C# gdUnit4 suites and False for helper scripts."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    if path.suffix == ".gd":
+        return re.search(r"(?m)^\s*extends\s+GdUnitTestSuite\b", text) is not None
+    if path.suffix == ".cs":
+        return "[TestSuite]" in text
+    return False
+
+
+def discover_gdunit_test_files(
+    test_paths: list[str] | tuple[str, ...],
+    project_root: Path = PROJECT_ROOT,
+) -> list[str]:
+    """Expand directories to concrete gdUnit4 suite paths, skipping helper files."""
+    discovered: list[str] = []
+    seen: set[str] = set()
+    root = Path(project_root).resolve()
+    for raw in test_paths:
+        raw_path = Path(raw)
+        path = raw_path if raw_path.is_absolute() else Path(project_root) / raw_path
+        if not path.is_dir():
+            # Explicit files are passed through unchanged (preserves legacy behavior
+            # and lets callers target a suite path that has not been generated yet).
+            key = raw_path.as_posix()
+            if key not in seen:
+                seen.add(key)
+                discovered.append(key)
+            continue
+        for candidate in sorted(path.rglob("*")):
+            if not candidate.is_file() or candidate.suffix not in (".gd", ".cs"):
+                continue
+            if not _is_gdunit_test_file(candidate):
+                continue
+            try:
+                key = candidate.resolve().relative_to(root).as_posix()
+            except ValueError:
+                key = candidate.as_posix()
+            if key not in seen:
+                seen.add(key)
+                discovered.append(key)
+    return sorted(discovered)
+
+
+def plan_gdunit_batches(
+    test_paths: list[str] | tuple[str, ...],
+    batch_size: int = DEFAULT_GDUNIT_BATCH_SIZE,
+    project_root: Path = PROJECT_ROOT,
+) -> list[list[str]]:
+    """Split test paths into sequential gdUnit4 process batches.
+
+    GDScript suites always get their own process because a single 3D world suite can
+    retain a large heap; C# suites, which do not instantiate the whole scene, are
+    grouped up to ``batch_size`` per process. Batches are executed one at a time
+    (concurrency 1), never concurrently. ``batch_size <= 0`` opts into the legacy
+    single-process run.
+    """
+    paths = [str(path) for path in test_paths]
+    if not paths:
+        return []
+    if batch_size <= 0:
+        return [paths]
+    expanded = discover_gdunit_test_files(paths, project_root=project_root)
+    if not expanded:
+        return [paths]
+    batches: list[list[str]] = []
+    cs_batch: list[str] = []
+
+    def flush_cs_batch() -> None:
+        if cs_batch:
+            batches.append(list(cs_batch))
+            cs_batch.clear()
+
+    for path in expanded:
+        if path.lower().endswith(".cs"):
+            cs_batch.append(path)
+            if len(cs_batch) >= batch_size:
+                flush_cs_batch()
+        else:
+            flush_cs_batch()
+            batches.append([path])
+    flush_cs_batch()
+    return batches
 
 
 def build_isolated_user_env(
@@ -1001,6 +1095,7 @@ def run_gdunit_tests(
     run_python: bool = True,
     fail_fast: bool = False,
     timeout: int = 900,
+    batch_size: int = DEFAULT_GDUNIT_BATCH_SIZE,
 ) -> None:
     """Build C# (optional), run Python unit tests (optional), and run gdUnit4 suites."""
     env_bin = os.environ.get("GODOT_BIN")
@@ -1035,50 +1130,79 @@ def run_gdunit_tests(
         run(["dotnet", "build", "--nologo"], cwd=PROJECT_ROOT)
 
     paths = test_paths if test_paths else list(DEFAULT_GDUNIT_PATHS)
-    cmd = build_gdunit_command(
-        editor_bin,
-        paths,
-        headless=headless,
-        fail_fast=fail_fast,
-    )
+    batches = plan_gdunit_batches(paths, batch_size=batch_size)
 
     with tempfile.TemporaryDirectory(prefix="terraria3d_gdunit_") as tmp:
-        env, _ = build_isolated_user_env(Path(tmp), platform.scons_platform, editor_bin)
-        if not headless and sys.platform.startswith("linux"):
-            cmd = [
-                sys.executable,
-                str(PROJECT_ROOT / "scripts/godot_offscreen.py"),
-                "--gdunit",
-                "--timeout",
-                str(timeout),
-                "--data-home",
-                tmp,
-                *cmd,
-            ]
-            timeout += 35  # Allow virtual display startup and teardown.
-        print(f"  Running gdUnit4 ({', '.join(paths)}) ...")
-        try:
-            proc = subprocess.run(
-                cmd,
-                cwd=PROJECT_ROOT,
-                env=env,
-                timeout=timeout,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                check=False,
+        failures: list[int] = []
+        for index, batch in enumerate(batches, start=1):
+            batch_tmp = Path(tmp) / f"batch_{index:03d}"
+            env, _ = build_isolated_user_env(
+                batch_tmp, platform.scons_platform, editor_bin
             )
-        except subprocess.TimeoutExpired as exc:
-            print((exc.stdout or b"").decode(errors="replace"))
+            cmd = build_gdunit_command(
+                editor_bin,
+                batch,
+                headless=headless,
+                fail_fast=fail_fast,
+            )
+            batch_timeout = timeout
+            if not headless and sys.platform.startswith("linux"):
+                cmd = [
+                    sys.executable,
+                    str(PROJECT_ROOT / "scripts/godot_offscreen.py"),
+                    "--gdunit",
+                    "--timeout",
+                    str(timeout),
+                    "--data-home",
+                    str(batch_tmp),
+                    *cmd,
+                ]
+                batch_timeout += 35  # Allow virtual display startup and teardown.
+            if len(batches) > 1:
+                print(
+                    f"  Running gdUnit4 batch {index}/{len(batches)} "
+                    f"({len(batch)} suites) ...",
+                    flush=True,
+                )
+            else:
+                print(f"  Running gdUnit4 ({', '.join(batch)}) ...", flush=True)
+            try:
+                proc = subprocess.run(
+                    cmd,
+                    cwd=PROJECT_ROOT,
+                    env=env,
+                    timeout=batch_timeout,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raw = exc.stdout or b""
+                output = raw.decode(errors="replace") if isinstance(raw, bytes) else raw
+                print(output, flush=True)
+                print(
+                    f"{Style.error('Error:')} gdUnit4 batch {index} timed out "
+                    f"after {batch_timeout}s.",
+                    file=sys.stderr,
+                )
+                failures.append(124)
+                if fail_fast:
+                    sys.exit(124)
+                continue
+            output = proc.stdout.decode(errors="replace")
+            print(output, end="" if output.endswith("\n") else "\n", flush=True)
+            code = gdunit_exit_code(proc.returncode, output)
+            if code:
+                failures.append(code)
+                if fail_fast:
+                    sys.exit(code)
+        if failures:
             print(
-                f"{Style.error('Error:')} gdUnit4 test run timed out after {timeout}s.",
+                f"{Style.error('Error:')} {len(failures)} gdUnit4 batch(es) failed: "
+                f"{failures}",
                 file=sys.stderr,
             )
-            sys.exit(124)
-        output = proc.stdout.decode(errors="replace")
-        print(output)
-        code = gdunit_exit_code(proc.returncode, output)
-        if code:
-            sys.exit(code)
+            sys.exit(failures[0] or 1)
 
 
 # ---------------------------------------------------------------------------
@@ -1241,7 +1365,23 @@ def build_parser() -> argparse.ArgumentParser:
         "--timeout",
         type=int,
         default=900,
-        help="Timeout in seconds for the gdUnit4 test run (default: 900)",
+        help="Timeout in seconds per gdUnit4 batch (default: 900)",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=DEFAULT_GDUNIT_BATCH_SIZE,
+        help=(
+            "Maximum C# suites per sequential Godot process; GDScript suites always "
+            "run one per process (default: "
+            f"{DEFAULT_GDUNIT_BATCH_SIZE}; use 0 to disable batching/isolation)"
+        ),
+    )
+    parser.add_argument(
+        "--no-batch",
+        action="store_true",
+        default=False,
+        help="Run all selected suites in one Godot process (legacy high-memory mode)",
     )
     return parser
 
@@ -1273,6 +1413,7 @@ def main() -> None:
             run_python=not args.no_python,
             fail_fast=args.fail_fast,
             timeout=args.timeout,
+            batch_size=0 if args.no_batch else args.batch_size,
         )
         print(f"\n{Style.success('Done.')} ({command})")
         return

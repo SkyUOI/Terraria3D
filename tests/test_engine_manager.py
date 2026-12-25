@@ -442,3 +442,138 @@ class EngineManagerTest(unittest.TestCase):
             1,
         )
         self.assertEqual(manager.gdunit_exit_code(2, ""), 2)
+
+    def _write_gdunit_fixture_files(self) -> Path:
+        gdunit_dir = self.root / "tests/gdunit"
+        gdunit_dir.mkdir(parents=True)
+        (gdunit_dir / "test_alpha.gd").write_text("extends GdUnitTestSuite\n")
+        (gdunit_dir / "test_beta.gd").write_text("extends GdUnitTestSuite\n")
+        (gdunit_dir / "test_gamma.gd").write_text("extends GdUnitTestSuite\n")
+        (gdunit_dir / "world_test_helper.gd").write_text("extends Node\n")
+        (gdunit_dir / "AlphaTests.cs").write_text(
+            "[TestSuite]\npublic partial class AlphaTests {}\n"
+        )
+        (gdunit_dir / "ProcessTestHelper.cs").write_text(
+            "internal static class ProcessTestHelper {}\n"
+        )
+        chunk = self.root / "tests/ChunkTest.cs"
+        chunk.write_text("[TestSuite]\npublic class ChunkTest {}\n")
+        return gdunit_dir
+
+    def test_discover_gdunit_test_files_filters_helpers(self):
+        self._write_gdunit_fixture_files()
+        discovered = manager.discover_gdunit_test_files(
+            ["tests/gdunit", "tests/ChunkTest.cs"], project_root=self.root
+        )
+        self.assertEqual(
+            discovered,
+            [
+                "tests/ChunkTest.cs",
+                "tests/gdunit/AlphaTests.cs",
+                "tests/gdunit/test_alpha.gd",
+                "tests/gdunit/test_beta.gd",
+                "tests/gdunit/test_gamma.gd",
+            ],
+        )
+
+    def test_plan_gdunit_batches_splits_and_disables(self):
+        self._write_gdunit_fixture_files()
+        expanded = manager.discover_gdunit_test_files(
+            ["tests/gdunit", "tests/ChunkTest.cs"], project_root=self.root
+        )
+        batches = manager.plan_gdunit_batches(
+            ["tests/gdunit", "tests/ChunkTest.cs"],
+            batch_size=2,
+            project_root=self.root,
+        )
+        # C# suites may share a process; every GDScript suite is isolated alone.
+        self.assertEqual(
+            batches,
+            [
+                ["tests/ChunkTest.cs", "tests/gdunit/AlphaTests.cs"],
+                ["tests/gdunit/test_alpha.gd"],
+                ["tests/gdunit/test_beta.gd"],
+                ["tests/gdunit/test_gamma.gd"],
+            ],
+        )
+        self.assertEqual(
+            [path for batch in batches for path in batch],
+            expanded,
+        )
+        self.assertEqual(
+            manager.plan_gdunit_batches(
+                ["tests/gdunit", "tests/ChunkTest.cs"],
+                batch_size=0,
+                project_root=self.root,
+            ),
+            [["tests/gdunit", "tests/ChunkTest.cs"]],
+        )
+
+    def test_run_gdunit_tests_runs_sequential_batches(self):
+        platform = manager.get_platform_config("linuxbsd")
+        fake_bin = self.target / platform.editor_binary
+        fake_bin.parent.mkdir(parents=True, exist_ok=True)
+        fake_bin.touch()
+
+        def fake_run(cmd, **kwargs):
+            return subprocess.CompletedProcess(
+                cmd, 0, stdout=b"Exit code: 0\n", stderr=None
+            )
+
+        with patch.object(manager.subprocess, "run", side_effect=fake_run) as run:
+            manager.run_gdunit_tests(
+                self.target,
+                platform,
+                [
+                    "tests/ChunkTest.cs",
+                    "tests/gdunit/PlayerAppearanceTests.cs",
+                    "tests/gdunit/TeamHairDyeAppearanceTests.cs",
+                    "tests/gdunit/test_alpha.gd",
+                    "tests/gdunit/test_beta.gd",
+                ],
+                headless=True,
+                build=False,
+                run_python=False,
+                batch_size=2,
+                timeout=30,
+            )
+        self.assertEqual(run.call_count, 4)
+        batch_counts = [call.args[0].count("-a") for call in run.call_args_list]
+        self.assertEqual(batch_counts, [2, 1, 1, 1])
+        home_dirs = [
+            call.kwargs["env"]["XDG_DATA_HOME"] for call in run.call_args_list
+        ]
+        self.assertEqual(len(set(home_dirs)), 4)
+        self.assertEqual(
+            [Path(path).name for path in home_dirs],
+            ["batch_001", "batch_002", "batch_003", "batch_004"],
+        )
+
+    def test_run_gdunit_tests_aggregates_batch_failures(self):
+        platform = manager.get_platform_config("linuxbsd")
+        fake_bin = self.target / platform.editor_binary
+        fake_bin.parent.mkdir(parents=True, exist_ok=True)
+        fake_bin.touch()
+
+        def fake_run(cmd, **_kwargs):
+            code = 1 if cmd.count("-a") == 1 else 0
+            return subprocess.CompletedProcess(
+                cmd, code, stdout=f"Exit code: {code}\n".encode(), stderr=None
+            )
+
+        with (
+            patch.object(manager.subprocess, "run", side_effect=fake_run) as run,
+            self.assertRaises(SystemExit) as raised,
+        ):
+            manager.run_gdunit_tests(
+                self.target,
+                platform,
+                ["tests/gdunit/test_alpha.gd", "tests/gdunit/test_beta.gd"],
+                headless=True,
+                build=False,
+                run_python=False,
+                batch_size=1,
+                timeout=30,
+            )
+        self.assertEqual(raised.exception.code, 1)
+        self.assertEqual(run.call_count, 2)

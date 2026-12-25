@@ -77,6 +77,8 @@ func test_fake_chest_placement_trigger_animation_wiring_smart_interact_and_remov
 	var world = holder[0]
 	var player = holder[1]
 	var base := Vector3i(world.Terrain.to_local(player.global_position).floor()) + Vector3i(4, 4, 0)
+	var storage_before := get_tree().get_nodes_in_group("storage_chests").size()
+	var trapped_before := get_tree().get_nodes_in_group("trapped_chests").size()
 	var tool = world.Terrain.get_voxel_tool()
 	var stone: int = int(world.GetBlockModel("Stone"))
 	_clear_and_floor(world, base)
@@ -93,8 +95,8 @@ func test_fake_chest_placement_trigger_animation_wiring_smart_interact_and_remov
 	assert_bool(player.PlaceSelectedBlockAt(base)).is_true()
 	assert_bool(player.PlaceSelectedBlockAt(base)).is_false()
 	assert_int(player.CountInventoryItem("Fake_Chest")).is_equal(1)
-	assert_int(get_tree().get_nodes_in_group("storage_chests").size()).is_equal(0)
-	assert_int(get_tree().get_nodes_in_group("trapped_chests").size()).is_equal(1)
+	assert_int(get_tree().get_nodes_in_group("storage_chests").size()).is_equal(storage_before)
+	assert_int(get_tree().get_nodes_in_group("trapped_chests").size()).is_equal(trapped_before + 1)
 	var chest = get_tree().get_nodes_in_group("trapped_chests").back()
 	assert_bool(bool(chest.IsTrappedChest)).is_true()
 	assert_str(str(chest.ChestKey)).is_equal("Fake_Chest")

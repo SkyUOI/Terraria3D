@@ -72,6 +72,11 @@ func test_multicell_floor_footprint_vs_dynamic_furniture():
 	var world: Node = holder[0]
 	var player = holder[1]
 	var base: Vector3i = holder[2]
+	var floor_before := get_tree().get_nodes_in_group("floor_models").size()
+	var doors_before := get_tree().get_nodes_in_group("placed_doors").size()
+	var banners_before := get_tree().get_nodes_in_group("hanging_banners").size()
+	var crates_before := get_tree().get_nodes_in_group("fishing_crates").size()
+	var storage_before := get_tree().get_nodes_in_group("storage_chests").size()
 
 	# Lane 0: a placed AshWoodTable (3x2 footprint) blocks door/banner/crate/chest
 	# attempts whose cursor cell is outside the table but whose footprint overlaps.
@@ -88,15 +93,15 @@ func test_multicell_floor_footprint_vs_dynamic_furniture():
 			supports0.append(b0 + Vector3i(x, -1, z))
 	_stone(world, supports0)
 	_place_ok(player, "AshWoodTable", b0, "table baseline placement")
-	assert_int(get_tree().get_nodes_in_group("floor_models").size()).is_equal(1)
+	assert_int(get_tree().get_nodes_in_group("floor_models").size()).is_equal(floor_before + 1)
 	_expect_rejected(player, "EbonwoodDoor", b0 + Vector3i(-2, 0, 0), "door must not overlap table second column")
 	_expect_rejected(player, "RedBanner", b0 + Vector3i(0, 2, 0), "banner lower cells must not overlap table")
 	_expect_rejected(player, "WoodenCrate", b0 + Vector3i(-2, 0, 0), "crate footprint must not overlap table")
 	_expect_rejected(player, "IceChest", b0 + Vector3i(-2, 0, 0), "chest footprint must not overlap table")
-	assert_int(get_tree().get_nodes_in_group("placed_doors").size()).is_equal(0)
-	assert_int(get_tree().get_nodes_in_group("hanging_banners").size()).is_equal(0)
-	assert_int(get_tree().get_nodes_in_group("fishing_crates").size()).is_equal(0)
-	assert_int(get_tree().get_nodes_in_group("storage_chests").size()).is_equal(0)
+	assert_int(get_tree().get_nodes_in_group("placed_doors").size()).is_equal(doors_before)
+	assert_int(get_tree().get_nodes_in_group("hanging_banners").size()).is_equal(banners_before)
+	assert_int(get_tree().get_nodes_in_group("fishing_crates").size()).is_equal(crates_before)
+	assert_int(get_tree().get_nodes_in_group("storage_chests").size()).is_equal(storage_before)
 
 	# Lane 1: existing hanging banner blocks a multi-cell floor model in a lower cell.
 	var b1 := base + Vector3i(-12, 0, 0)

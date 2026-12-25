@@ -250,6 +250,7 @@ public partial class Main : Node3D
         EnsureStarterTreasureChest();
         EnsureFloatingIslandChest();
         EnsureStructureDecorations();
+        EnsureDrunkDungeonPaint();
         RefreshPlanteraBulbs();
         RefreshCelestialPillars();
         // Vanilla Main.cs townNPC spawn condition: NPC.downedFrost && Main.xMas.
@@ -945,13 +946,52 @@ public partial class Main : Node3D
         if (Terrain == null || GetTree() == null || !WorldPlan.DrunkWorld) return;
         foreach (Node node in GetTree().GetNodesInGroup("placed_chest"))
         {
-            if (node is PlacedChest chest && chest.ChestKey == "Surface1" &&
-                chest.CountItem("MoonLordLegs") == 0)
-            {
+            if (node is not PlacedChest chest) continue;
+            // Vanilla FinishDrunkGen chest pass (1/15 MoonLordLegs 5001, 1/30 RedPotion 678).
+            // Deterministic 3D mapping guarantees one Drunk source of each on the surface chests.
+            if (chest.ChestKey == "Surface1" && chest.CountItem("MoonLordLegs") == 0)
                 chest.AddItem("MoonLordLegs", 1);
-                break;
-            }
+            else if (chest.ChestKey == "Surface2" && chest.CountItem("RedPotion") == 0)
+                chest.AddItem("RedPotion", 1);
         }
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.FinishDrunkGen paints every Dungeon brick one color (13..24)
+    /// and dungeon walls black. Our background walls are player-placed panels, so this
+    /// seeds block paint for all generated Blue/Green/Pink DungeonBrick cells once.
+    /// Persisted through WorldPersistence.DrunkDungeonPaintSeeded so reloading keeps
+    /// player re-paints/scrapes instead of regenerating worldgen paint.
+    /// </summary>
+    private void EnsureDrunkDungeonPaint()
+    {
+        if (!WorldPlan.DrunkWorld || Terrain == null || Persistence == null ||
+            Persistence.DrunkDungeonPaintSeeded)
+            return;
+        const int margin = 16;
+        const int height = 83; // DungeonTopY - 72 .. DungeonTopY + 10
+        int cx = WorldFeatures.DungeonCenterX, cz = WorldFeatures.DungeonCenterZ;
+        var origin = new Vector3I(cx - margin, WorldFeatures.DungeonTopY - 72, cz - margin);
+        var size = new Vector3I(margin * 2 + 1, height, margin * 2 + 1);
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        var paint = new PaintCellData(WorldPlan.DrunkDungeonPaintColor, 0);
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+                for (int y = 0; y < size.Y; y++)
+                {
+                    int model = (int)buffer.GetVoxel(x, y, z, channel);
+                    if (model <= 0) continue;
+                    string id = Blocks.Id(model);
+                    if (id is not ("BlueDungeonBrick" or "GreenDungeonBrick" or "PinkDungeonBrick"))
+                        continue;
+                    WorldPaint.SetBlock(this, origin + new Vector3I(x, y, z), paint,
+                        syncCoating: false, replicate: false);
+                }
+        Persistence.DrunkDungeonPaintSeeded = true;
     }
 
     /// <summary>Deterministic seed flags setup for special-seed regression tests.</summary>
@@ -2218,6 +2258,7 @@ public partial class Main : Node3D
     public int MushroomCenterY => WorldFeatures.MushroomCenterY;
     public int DungeonSurfaceY => WorldFeatures.DungeonSurfaceY;
     public int DungeonTopY => WorldFeatures.DungeonTopY;
+    public int DrunkDungeonPaintColorForTest => WorldPlan.DrunkDungeonPaintColor;
     public int TempleTopY => WorldFeatures.TempleTopY;
     public int TempleSurfaceY => WorldFeatures.TempleSurfaceY;
     public int CorruptionSurfaceY => WorldFeatures.CorruptionSurfaceY;

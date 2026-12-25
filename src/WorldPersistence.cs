@@ -26,6 +26,8 @@ public sealed class WorldPersistence
     public HashSet<string> HarvestedWiringDevices { get; } = new(StringComparer.Ordinal);
     /// <summary>True after the natural temple wiring layout has been seeded once for this world.</summary>
     public bool NaturalTempleWiringSeeded { get; set; }
+    /// <summary>True after the Drunk-world FinishDrunkGen dungeon brick paint was seeded once.</summary>
+    public bool DrunkDungeonPaintSeeded { get; set; }
     public int AltarSmashCount { get; set; }
     public string HardmodeOreTier { get; set; } = string.Empty;
     public string AltarCobaltTier { get; set; } = string.Empty;
@@ -155,6 +157,7 @@ public sealed class WorldPersistence
         HarvestedCoralSites.Clear();
         HarvestedWiringDevices.Clear();
         NaturalTempleWiringSeeded = false;
+        DrunkDungeonPaintSeeded = false;
         AltarSmashCount = 0;
         HardmodeOreTier = string.Empty;
         AltarCobaltTier = string.Empty;
@@ -257,6 +260,7 @@ public sealed class WorldPersistence
                     if (!string.IsNullOrEmpty(d)) HarvestedWiringDevices.Add(d);
             }
             NaturalTempleWiringSeeded = state.NaturalTempleWiringSeeded;
+            DrunkDungeonPaintSeeded = state.DrunkDungeonPaintSeeded;
             AltarSmashCount = Math.Max(0, state.AltarSmashCount);
             HardmodeOreTier = state.HardmodeOreTier ?? string.Empty;
             AltarCobaltTier = state.AltarCobaltTier ?? string.Empty;
@@ -564,6 +568,7 @@ public sealed class WorldPersistence
             HarvestedCoralSites = [.. HarvestedCoralSites],
             HarvestedWiringDevices = [.. HarvestedWiringDevices],
             NaturalTempleWiringSeeded = NaturalTempleWiringSeeded,
+            DrunkDungeonPaintSeeded = DrunkDungeonPaintSeeded,
             AltarSmashCount = AltarSmashCount,
             HardmodeOreTier = HardmodeOreTier,
             AltarCobaltTier = AltarCobaltTier,
@@ -847,6 +852,7 @@ public sealed class WorldPersistence
         public List<string> HarvestedCoralSites { get; set; } = new();
         public List<string> HarvestedWiringDevices { get; set; } = new();
         public bool NaturalTempleWiringSeeded { get; set; }
+        public bool DrunkDungeonPaintSeeded { get; set; }
         public int AltarSmashCount { get; set; }
         public string HardmodeOreTier { get; set; } = string.Empty;
         public string AltarCobaltTier { get; set; } = string.Empty;

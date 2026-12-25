@@ -37,6 +37,25 @@ public static class WorldPlan
     // Main.worldSurface + 70 tiles instead of the surface. Compressed into the 3D
     // underground layer (5..100 depth) this maps to 28 voxel blocks below the surface.
     public const int DrunkDungeonTopDepth = 28;
+    /// <summary>Vanilla WorldGen.FinishDrunkGen picks one paint color (13..24) and
+    /// recolors every dungeon brick; the final color is tied to the last dungeon brick
+    /// style scanned (Pink 44 -> 13..14/23..24, Green 43 -> 15..18, Blue 41 -> 19..22).
+    /// Compressed deterministic mapping: hash the world seed to one of those vanilla ranges.
+    /// </summary>
+    public static int DrunkDungeonPaintColor
+    {
+        get
+        {
+            uint h = HashSeed(Seed, 0xD0F1u);
+            int offset = (int)((h >> 8) & 3u);
+            return (int)(h % 3u) switch
+            {
+                0 => 19 + offset, // BlueDungeonBrick range 19..22
+                1 => 15 + offset, // GreenDungeonBrick range 15..18
+                _ => (((h >> 12) & 1u) == 0 ? 13 : 23) + (int)((h >> 13) & 1u), // Pink 13..14 or 23..24
+            };
+        }
+    }
     public const int TempleX = -90, TempleZ = -70;
     public const int TempleTopDepth = 72;
     public const int CorruptionX = 140, CorruptionZ = 40;

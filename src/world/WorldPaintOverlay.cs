@@ -15,6 +15,10 @@ public partial class WorldPaintOverlay : Node3D
     private readonly Dictionary<(Vector3I Solid, Vector3I Normal), MeshInstance3D> _walls = new();
     private readonly Dictionary<(Vector3I Solid, Vector3I Normal), PaintCellData> _wallData = new();
     private static readonly Dictionary<int, StandardMaterial3D> MaterialCache = new();
+    private static readonly BoxMesh BlockOverlayMesh = new()
+    {
+        Size = Vector3.One * (Constants.BlockSize * 1.008f),
+    };
     private Main? _main;
     private bool _echoShow;
     private bool _echoInitialized;
@@ -111,7 +115,7 @@ public partial class WorldPaintOverlay : Node3D
         var visual = new MeshInstance3D
         {
             Name = $"PaintBlock_{cell.X}_{cell.Y}_{cell.Z}",
-            Mesh = new BoxMesh { Size = Vector3.One * (Constants.BlockSize * 1.008f) },
+            Mesh = BlockOverlayMesh,
             MaterialOverride = MaterialFor(data.Color),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };

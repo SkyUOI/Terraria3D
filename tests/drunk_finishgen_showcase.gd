@@ -129,7 +129,10 @@ func run() -> void:
 				if m == 0:
 					continue
 				var id := str(progress.GetBlockIdForModel(m))
-				if id in ["BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick"]:
+				if id in [
+					"BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick",
+					"CrackedBlueBrick", "CrackedGreenBrick", "CrackedPinkBrick",
+				]:
 					brick_count += 1
 	var overlay_count := int(player.PaintOverlayBlockCountForTest)
 	var paint_ok: bool = flags_ok and hall_sample_paint == paint_color \

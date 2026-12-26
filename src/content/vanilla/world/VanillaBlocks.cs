@@ -62,6 +62,9 @@ internal static class VanillaBlocks
         mod.AddBlock("BlueDungeonBrick", new BlockInfo("BlueDungeonBrick", Hardness: 4.0f, BiomeAffiliation: "Dungeon"));
         mod.AddBlock("PinkDungeonBrick", new BlockInfo("PinkDungeonBrick", Hardness: 4.0f, BiomeAffiliation: "Dungeon"));
         mod.AddBlock("GreenDungeonBrick", new BlockInfo("GreenDungeonBrick", Hardness: 4.0f, BiomeAffiliation: "Dungeon"));
+        mod.AddBlock("CrackedBlueBrick", new BlockInfo("CrackedBlueBrick", Hardness: 4.0f, BiomeAffiliation: "Dungeon"));
+        mod.AddBlock("CrackedGreenBrick", new BlockInfo("CrackedGreenBrick", Hardness: 4.0f, BiomeAffiliation: "Dungeon"));
+        mod.AddBlock("CrackedPinkBrick", new BlockInfo("CrackedPinkBrick", Hardness: 4.0f, BiomeAffiliation: "Dungeon"));
         mod.AddBlock("LihzahrdBrick", new BlockInfo("LihzahrdBrick", Hardness: 5.0f, BiomeAffiliation: "Temple"));
         mod.AddBlock("WoodPlatform", new BlockInfo("WoodPlatform", Hardness: 0.4f, IsSolid: false));
         mod.AddBlock("TallGrass", new BlockInfo("TallGrass", Hardness: 0f, IsSolid: false, CanPlace: false));

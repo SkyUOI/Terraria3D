@@ -1099,7 +1099,8 @@ public partial class Main : Node3D
                     int model = (int)buffer.GetVoxel(x, y, z, channel);
                     if (model <= 0) continue;
                     string id = Blocks.Id(model);
-                    if (id is not ("BlueDungeonBrick" or "GreenDungeonBrick" or "PinkDungeonBrick"))
+                    if (id is not ("BlueDungeonBrick" or "GreenDungeonBrick" or "PinkDungeonBrick" or
+                        "CrackedBlueBrick" or "CrackedGreenBrick" or "CrackedPinkBrick"))
                         continue;
                     WorldPaint.SetBlock(this, origin + new Vector3I(x, y, z), paint,
                         syncCoating: false, replicate: false);

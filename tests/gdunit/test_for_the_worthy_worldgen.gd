@@ -117,12 +117,18 @@ func test_for_the_worthy_dungeon_temple_paint_evil_sky_islands_and_redpotion() -
 				if m == 0:
 					continue
 				var id := str(progress.GetBlockIdForModel(m))
-				if id in ["BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick"]:
+				if id in [
+					"BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick",
+					"CrackedBlueBrick", "CrackedGreenBrick", "CrackedPinkBrick",
+				]:
 					dungeon_bricks += 1
 					if not d_sample.has(id):
 						d_sample[id] = d_origin + Vector3i(x, y, z)
 	assert_int(dungeon_bricks).is_greater(1000)
-	for style_id in ["BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick"]:
+	for style_id in [
+		"BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick",
+		"CrackedBlueBrick", "CrackedGreenBrick", "CrackedPinkBrick",
+	]:
 		assert_bool(d_sample.has(style_id)).override_failure_message(
 			"Missing " + style_id).is_true()
 		if d_sample.has(style_id):

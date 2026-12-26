@@ -337,6 +337,16 @@ internal static class BlockPalette
         ("HallowHardenedSand", 402, "a98cc0"),
     ];
 
+    // Vanilla cracked dungeon bricks (TileID 481 CrackedBlue / 482 CrackedGreen /
+    // 483 CrackedPink), appended after infected hardened sand so every pre-existing
+    // voxel model ID and echo-coated alias stays fixed.
+    private static readonly (string Id, int Tile, string Color)[] CrackedBrickRows =
+    [
+        ("CrackedBlueBrick", 481, "3b5a94"),
+        ("CrackedGreenBrick", 482, "4f8860"),
+        ("CrackedPinkBrick", 483, "b35b86"),
+    ];
+
     private static bool _echoBlocksVisible;
     public static bool EchoBlocksVisible => _echoBlocksVisible;
     private static readonly Dictionary<int, int> EchoCoatedByBase = new();
@@ -405,7 +415,7 @@ internal static class BlockPalette
         if (_installed) return;
         const int pixels = 16;
         _echoBlocksVisible = false;
-        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length + TintedIceRows.Length + InfectedHardenedSandRows.Length);
+        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length + TintedIceRows.Length + InfectedHardenedSandRows.Length + CrackedBrickRows.Length);
         int echoRowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
             + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length;
         using var atlas = Image.CreateEmpty(size.X * pixels, size.Y * pixels, false, Image.Format.Rgba8);
@@ -485,6 +495,7 @@ internal static class BlockPalette
         FillEchoAtlasRows(atlas, pixels);
         FillTintedIceAtlasRows(atlas, pixels);
         FillInfectedHardenedSandAtlasRows(atlas, pixels);
+        FillCrackedBrickAtlasRows(atlas, pixels);
         var atlasTexture = ImageTexture.CreateFromImage(atlas);
         material.SetShaderParameter("atlas", atlasTexture);
         var cutoutMaterial = new ShaderMaterial
@@ -858,6 +869,34 @@ internal static class BlockPalette
         {
             string id = InfectedHardenedSandRows[hardenedIndex].Id;
             int row = hardenedRowStart + hardenedIndex;
+            string name = id.ToLowerInvariant();
+            int existingIndex = library.GetModelIndexFromResourceName(name);
+            var cube = existingIndex >= 0 ? (VoxelBlockyModelCube)library.GetModel((uint)existingIndex)
+                : new VoxelBlockyModelCube { ResourceName = name };
+            if (existingIndex < 0) library.AddModel(cube);
+            cube.MeshOrthoRotationIndex = 0;
+            cube.AtlasSizeInTiles = size;
+            cube.SetMaterialOverride(0, material);
+            for (int face = 0; face < 6; face++)
+            {
+                var side = (VoxelBlockyModel.Side)face;
+                int col = side switch
+                {
+                    VoxelBlockyModel.Side.PositiveY => 1,
+                    VoxelBlockyModel.Side.NegativeY => 2,
+                    _ => 0,
+                };
+                cube.SetTile(side, new Vector2I(col, row));
+            }
+            AppendShapeVariants(library, material, size, id, row);
+        }
+        // Append cracked dungeon brick cubes + hammer shapes after infected hardened sand
+        // so every pre-existing voxel model ID/echo-coated alias remains stable.
+        int crackedRowStart = hardenedRowStart + InfectedHardenedSandRows.Length;
+        for (int crackedIndex = 0; crackedIndex < CrackedBrickRows.Length; crackedIndex++)
+        {
+            string id = CrackedBrickRows[crackedIndex].Id;
+            int row = crackedRowStart + crackedIndex;
             string name = id.ToLowerInvariant();
             int existingIndex = library.GetModelIndexFromResourceName(name);
             var cube = existingIndex >= 0 ? (VoxelBlockyModelCube)library.GetModel((uint)existingIndex)
@@ -1320,6 +1359,31 @@ internal static class BlockPalette
         for (int i = 0; i < InfectedHardenedSandRows.Length; i++)
         {
             var (_, tile, color) = InfectedHardenedSandRows[i];
+            int row = rowStart + i;
+            using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
+            var fallback = new Color(color);
+            for (int y = 0; y < pixels; y++)
+                for (int x = 0; x < pixels; x++)
+                {
+                    float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
+                    var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
+                    if (source != null)
+                        pixel = Sample(source, x + 18, y + 18, pixel);
+                    atlas.SetPixel(x, row * pixels + y, pixel);
+                    atlas.SetPixel(x + pixels, row * pixels + y, pixel);
+                    atlas.SetPixel(x + 2 * pixels, row * pixels + y, pixel);
+                }
+        }
+    }
+
+    private static void FillCrackedBrickAtlasRows(Image atlas, int pixels)
+    {
+        int rowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
+            + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length
+            + TrackRows.Length + EchoRows.Length + TintedIceRows.Length + InfectedHardenedSandRows.Length;
+        for (int i = 0; i < CrackedBrickRows.Length; i++)
+        {
+            var (_, tile, color) = CrackedBrickRows[i];
             int row = rowStart + i;
             using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
             var fallback = new Color(color);

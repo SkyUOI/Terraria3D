@@ -392,6 +392,9 @@ internal static class WorldFeatures
         ushort blue = (ushort)Blocks.Model("BlueDungeonBrick");
         ushort pink = (ushort)Blocks.Model("PinkDungeonBrick");
         ushort green = (ushort)Blocks.Model("GreenDungeonBrick");
+        ushort crackedBlue = (ushort)Blocks.Model("CrackedBlueBrick");
+        ushort crackedPink = (ushort)Blocks.Model("CrackedPinkBrick");
+        ushort crackedGreen = (ushort)Blocks.Model("CrackedGreenBrick");
         ushort bluePlat = (ushort)Blocks.Model("BlueBrickPlatform");
         ushort pinkPlat = (ushort)Blocks.Model("PinkBrickPlatform");
         ushort greenPlat = (ushort)Blocks.Model("GreenBrickPlatform");
@@ -448,6 +451,16 @@ internal static class WorldFeatures
             int vx = cx + v.ox, vz = cz + v.oz, vy = top + v.yOff;
             BoxRing(data, origin, size, vx - v.rx, vx + v.rx, vy, vy + 6, vz - v.rz, vz + v.rz, v.wall,
                 roof: true, floor: true);
+            // Vanilla DungeonPitTrap places cracked dungeon bricks (TileID 481/482/483)
+            // across a 3-wide floor strip in each style wing.
+            ushort cracked = v.wall == pink ? crackedPink : (v.wall == green ? crackedGreen : crackedBlue);
+            if (cracked != 0)
+            {
+                int innerMinZ = vz - v.rz + 1, innerMaxZ = vz + v.rz - 1;
+                for (int tx = vx - 1; tx <= vx + 1; tx++)
+                    for (int tz = innerMinZ; tz <= innerMaxZ; tz++)
+                        SetIfInBounds(data, origin, size, tx, vy, tz, cracked);
+            }
             FillBox(data, origin, size, vx - v.rx + 1, vx + v.rx - 1, vy + 1, vy + 5,
                 vz - v.rz + 1, vz + v.rz - 1, 0);
             if (v.plat != 0)
@@ -1659,6 +1672,147 @@ internal static class WorldFeatures
     /// </summary>
     public static int GetRockLayerDepth(int x, int z) =>
         55 + Mathf.RoundToInt(RockLayerNoise.GetNoise2D(x, z) * 18f);
+
+    /// <summary>
+    /// Vanilla WorldGen.FinishDrunkGen converts SnowBlock (TileID 147) and IceBlock
+    /// (TileID 161) within a 3x3 neighborhood of JungleGrass (TileID 60) into Mud
+    /// (TileID 59). Compressed 3D mapping: report the min/max surface Y of natural
+    /// JungleGrass columns in the surrounding 8 x/z neighbor columns (excluding ocean
+    /// beach sand and carved surface-cave openings). A Snow/Ice voxel within Y +/- 1
+    /// of that range converts to Mud in Drunk worlds.
+    /// </summary>
+    private static int NaturalJungleGrassSurfaceY(int x, int z)
+    {
+        if (Math.Abs(x) >= WorldPlan.OceanStartX - 3 &&
+            Math.Abs(z) <= WorldPlan.MacroHalfZ + 18) return -2;
+        if (BiomeDetector.GetGenerationBiome(x, z) != "Jungle") return -2;
+        int ny = BiomeDetector.GetSurfaceHeight(x, z);
+        if (IsSurfaceCaveOpening(x, ny, z, 0)) return -2;
+        return ny;
+    }
+
+    public static bool TryGetDrunkJungleGrassSurfaceRange(int x, int z, out int minY, out int maxY)
+    {
+        minY = int.MaxValue;
+        maxY = int.MinValue;
+        if (!WorldPlan.DrunkWorld || WorldPlan.RemixTerrainActive) return false;
+        for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                if (dx == 0 && dz == 0) continue;
+                int ny = NaturalJungleGrassSurfaceY(x + dx, z + dz);
+                if (ny < 0) continue;
+                if (ny < minY) minY = ny;
+                if (ny > maxY) maxY = ny;
+            }
+        return minY != int.MaxValue;
+    }
+
+    public static bool IsDrunkSnowToMudCell(int x, int y, int z) =>
+        TryGetDrunkJungleGrassSurfaceRange(x, z, out int minY, out int maxY) &&
+        y >= minY - 1 && y <= maxY + 1;
+
+    /// <summary>
+    /// FinishDrunkGen snow-to-mud post-pass applied once to each generated chunk buffer
+    /// (LOD0). Local JungleGrass cells convert Snow/Ice in their 3x3x3 neighborhood; the
+    /// one-column ring outside the buffer supplies natural JungleGrass surface heights so
+    /// conversions stay seam-free across chunk boundaries without querying biome/height
+    /// noise for every interior Snow/Ice column.
+    /// </summary>
+    public static void ApplyDrunkSnowNearJungleGrass(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        if (!WorldPlan.DrunkWorld || WorldPlan.RemixTerrainActive) return;
+        ushort snow = (ushort)Blocks.Model("Snow");
+        ushort ice = (ushort)Blocks.Model("Ice");
+        ushort mud = (ushort)Blocks.Model("Mud");
+        ushort jungleGrass = (ushort)Blocks.Model("JungleGrass");
+        if (mud == 0 || jungleGrass == 0) return;
+        int sx = size.X, sy = size.Y, sz = size.Z;
+        bool hasSnowIce = false;
+        for (int z = 0; z < sz; z++)
+            for (int x = 0; x < sx; x++)
+            {
+                int colBase = (z * sx + x) * sy;
+                for (int y = 0; y < sy; y++)
+                {
+                    ushort block = data[colBase + y];
+                    if (block == snow || block == ice)
+                    {
+                        hasSnowIce = true;
+                        continue;
+                    }
+                    if (block != jungleGrass) continue;
+                    int x0 = Math.Max(0, x - 1), x1 = Math.Min(sx - 1, x + 1);
+                    int y0 = Math.Max(0, y - 1), y1 = Math.Min(sy - 1, y + 1);
+                    int z0 = Math.Max(0, z - 1), z1 = Math.Min(sz - 1, z + 1);
+                    for (int nz = z0; nz <= z1; nz++)
+                        for (int nx = x0; nx <= x1; nx++)
+                        {
+                            int nbBase = (nz * sx + nx) * sy;
+                            for (int ny = y0; ny <= y1; ny++)
+                            {
+                                ushort nb = data[nbBase + ny];
+                                if (nb == snow || nb == ice) data[nbBase + ny] = mud;
+                            }
+                        }
+                }
+            }
+        if (!hasSnowIce) return;
+
+        const int Unknown = int.MinValue;
+        int[] ring = new int[(sx + 2) * (sz + 2)];
+        Array.Fill(ring, Unknown);
+        var heights = new int[8];
+        for (int z = 0; z < sz; z++)
+            for (int x = 0; x < sx; x++)
+            {
+                if (x != 0 && x != sx - 1 && z != 0 && z != sz - 1) continue;
+                int colBase = (z * sx + x) * sy;
+                bool columnSnowIce = false;
+                for (int y = 0; y < sy; y++)
+                {
+                    ushort block = data[colBase + y];
+                    if (block == snow || block == ice)
+                    {
+                        columnSnowIce = true;
+                        break;
+                    }
+                }
+                if (!columnSnowIce) continue;
+                int heightCount = 0;
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (dx == 0 && dz == 0) continue;
+                        int nx = x + dx, nz = z + dz;
+                        if (nx >= 0 && nx < sx && nz >= 0 && nz < sz) continue;
+                        int ridx = (nz + 1) * (sx + 2) + (nx + 1);
+                        int h = ring[ridx];
+                        if (h == Unknown)
+                        {
+                            h = NaturalJungleGrassSurfaceY(origin.X + nx, origin.Z + nz);
+                            ring[ridx] = h;
+                        }
+                        if (h >= 0) heights[heightCount++] = h;
+                    }
+                if (heightCount == 0) continue;
+                for (int y = 0; y < sy; y++)
+                {
+                    int idx = colBase + y;
+                    ushort block = data[idx];
+                    if (block != snow && block != ice) continue;
+                    int worldY = origin.Y + y;
+                    for (int i = 0; i < heightCount; i++)
+                    {
+                        if (Math.Abs(worldY - heights[i]) <= 1)
+                        {
+                            data[idx] = mud;
+                            break;
+                        }
+                    }
+                }
+            }
+    }
 
     public static bool IsSurfaceCaveOpening(int x, int y, int z, int depth)
     {

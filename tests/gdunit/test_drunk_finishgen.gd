@@ -103,14 +103,20 @@ func test_drunk_finishgen_dungeon_paint_persistence_and_redpotion_chest() -> voi
 				if m == 0:
 					continue
 				var id := str(progress.GetBlockIdForModel(m))
-				if id not in ["BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick"]:
+				if id not in [
+					"BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick",
+					"CrackedBlueBrick", "CrackedGreenBrick", "CrackedPinkBrick",
+				]:
 					continue
 				brick_cells += 1
 				if not sample_by_style.has(id):
 					sample_by_style[id] = origin + Vector3i(x, y, z)
 	assert_int(brick_cells).override_failure_message(
 		"Dungeon bounds must contain brick cells").is_greater(1000)
-	for style_id in ["BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick"]:
+	for style_id in [
+		"BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick",
+		"CrackedBlueBrick", "CrackedGreenBrick", "CrackedPinkBrick",
+	]:
 		assert_bool(sample_by_style.has(style_id)).override_failure_message(
 			"Missing dungeon brick style " + style_id).is_true()
 		if sample_by_style.has(style_id):

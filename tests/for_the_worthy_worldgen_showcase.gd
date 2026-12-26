@@ -124,7 +124,9 @@ func run() -> void:
 		and temple_color == 17
 	var d_buf := _gen(Vector3i(CX - 16, dtop - 72, CZ - 16), Vector3i(33, 83, 33))
 	var dungeon_bricks := _count_id(d_buf, "BlueDungeonBrick") \
-		+ _count_id(d_buf, "GreenDungeonBrick") + _count_id(d_buf, "PinkDungeonBrick")
+		+ _count_id(d_buf, "GreenDungeonBrick") + _count_id(d_buf, "PinkDungeonBrick") \
+		+ _count_id(d_buf, "CrackedBlueBrick") + _count_id(d_buf, "CrackedGreenBrick") \
+		+ _count_id(d_buf, "CrackedPinkBrick")
 	var ttop := int(world.TempleTopY)
 	var t_origin := Vector3i(TCX - 15, ttop - 34, TCZ - 15)
 	var t_size := Vector3i(31, 36, 31)

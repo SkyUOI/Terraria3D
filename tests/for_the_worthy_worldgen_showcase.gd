@@ -86,6 +86,11 @@ func _count_id(buf: VoxelBuffer, target: String) -> int:
 func run() -> void:
 	_write_getgood_world_file()
 	world = load("res://src/main.tscn").instantiate()
+	# Showcase-only: reduce the viewer radius so teleported showcase sites seed their
+	# terrain meshes quickly and deterministically under Xvfb.
+	var viewer = world.get_node("Player/VoxelViewer")
+	viewer.view_distance = 32
+	viewer.view_distance_vertical_ratio = 0.5
 	root.add_child(world)
 	current_scene = world
 	player = world.get_node("Player")
@@ -120,8 +125,11 @@ func run() -> void:
 	var dtop := int(world.DungeonTopY)
 	var paint_color := int(world.GetGoodDungeonPaintColorForTest)
 	var temple_color := int(world.GetGoodTemplePaintColorForTest)
-	var flags_ok := bool(world.GetGoodWorldActiveForTest) and paint_color == 20 \
-		and temple_color == 17
+	var final_style := str(world.GetGoodDungeonPaintFinalStyleForTest)
+	var scanned_bricks := int(world.GetGoodDungeonPaintScannedBricksForTest)
+	var flags_ok := bool(world.GetGoodWorldActiveForTest) and paint_color == 24 \
+		and temple_color == 17 and scanned_bricks > 0 \
+		and final_style in ["BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick"]
 	var d_buf := _gen(Vector3i(CX - 16, dtop - 72, CZ - 16), Vector3i(33, 83, 33))
 	var dungeon_bricks := _count_id(d_buf, "BlueDungeonBrick") \
 		+ _count_id(d_buf, "GreenDungeonBrick") + _count_id(d_buf, "PinkDungeonBrick") \
@@ -184,7 +192,7 @@ func run() -> void:
 	root.add_child(temple_light)
 	temple_light.global_position = terrain.to_global(Vector3(TCX, ttop - 25.0, TCZ))
 
-	# 01: Painted Dungeon entrance hall (DeepSkyBlue color 20 overlay).
+	# 01: Painted Dungeon entrance hall (DeepPink color 24 overlay from seed 2026 first-column Pink scan).
 	await _look_at_site(
 		Vector3(CX + 3.9, dtop + 2.4, CZ + 3.9),
 		Vector3(CX - 0.5, dtop + 5.2, CZ - 0.5),
@@ -209,9 +217,9 @@ func run() -> void:
 	await shot("03_ftw_evil_sky_island")
 
 	var ok := paint_ok and sky_ok and chest_ok
-	print("For the Worthy worldgen showcase complete: ok=%s flags=%s paint=%s sky=%s chest=%s color=%d temple_color=%d dungeon_bricks=%d exposed_temple=%d overlays=%d corrupt_grass=%d normal_grass=%d red=%d" % [
+	print("For the Worthy worldgen showcase complete: ok=%s flags=%s paint=%s sky=%s chest=%s color=%d style=%s scanned=%d temple_color=%d dungeon_bricks=%d exposed_temple=%d overlays=%d corrupt_grass=%d normal_grass=%d red=%d" % [
 		str(ok), str(flags_ok), str(paint_ok), str(sky_ok), str(chest_ok),
-		paint_color, temple_color, dungeon_bricks, exposed_temple, overlay_count,
+		paint_color, final_style, scanned_bricks, temple_color, dungeon_bricks, exposed_temple, overlay_count,
 		sky_corrupt, sky_normal, red_count])
 	world.queue_free()
 	await create_timer(0.3).timeout

@@ -992,31 +992,53 @@ public partial class Main : Node3D
         }
     }
 
+    private int _drunkDungeonPaintColor;
+    private int _getGoodDungeonPaintColor;
+    private string _drunkDungeonPaintFinalStyle = string.Empty;
+    private string _getGoodDungeonPaintFinalStyle = string.Empty;
+    private int _drunkDungeonPaintScannedBricks;
+    private int _getGoodDungeonPaintScannedBricks;
+
     /// <summary>
     /// Vanilla FinishDrunkGen && FinishGetGoodWorld paint Dungeon bricks one color
-    /// (13..24); FinishGetGoodWorld additionally paints LihzahrdBrick (tile 226) with
-    /// color 17. Background walls are player-placed panels in this project, so these
-    /// helpers seed WorldPaint block colors once; persisted flags preserve later player
-    /// re-paints/scrapes instead of regenerating worldgen paint on reload.
+    /// (13..24) selected by scanning active dungeon bricks in order; FinishDrunkGen
+    /// additionally paints LihzahrdBrick (tile 226) with color 16 while
+    /// FinishGetGoodWorld uses color 17. Background walls are player-placed panels in
+    /// this project, so these helpers seed WorldPaint block colors once; persisted flags
+    /// preserve later player re-paints/scrapes instead of regenerating worldgen paint on
+    /// reload.
     /// </summary>
     private void EnsureSpecialSeedDungeonPaint()
     {
         if (Terrain == null || Persistence == null) return;
-        bool paintDrunkDungeon = WorldPlan.DrunkWorld && !Persistence.DrunkDungeonPaintSeeded;
-        bool paintGetGoodDungeon = WorldPlan.GetGoodWorld && !Persistence.GetGoodDungeonPaintSeeded;
-        if (paintDrunkDungeon || paintGetGoodDungeon)
+        // Vanilla finish order: FinishDrunkGen, then FinishGetGoodWorld.
+        if (WorldPlan.DrunkWorld)
         {
-            int color = WorldPlan.DrunkWorld
-                ? WorldPlan.DrunkDungeonPaintColor
-                : WorldPlan.GetGoodDungeonPaintColor;
-            PaintGeneratedDungeonBricks(color);
-            if (paintDrunkDungeon) Persistence.DrunkDungeonPaintSeeded = true;
-            if (paintGetGoodDungeon) Persistence.GetGoodDungeonPaintSeeded = true;
+            if (!Persistence.DrunkDungeonPaintSeeded)
+            {
+                var (color, _, _) = PaintGeneratedDungeonBricks(getGood: false, apply: true);
+                _drunkDungeonPaintColor = color;
+                Persistence.DrunkDungeonPaintSeeded = true;
+            }
+            if (!Persistence.DrunkTemplePaintSeeded)
+            {
+                PaintExposedLihzahrdTempleBricks(WorldPlan.DrunkTemplePaintColor);
+                Persistence.DrunkTemplePaintSeeded = true;
+            }
         }
-        if (WorldPlan.GetGoodWorld && !Persistence.GetGoodTemplePaintSeeded)
+        if (WorldPlan.GetGoodWorld)
         {
-            PaintExposedLihzahrdTempleBricks(WorldPlan.GetGoodTemplePaintColor);
-            Persistence.GetGoodTemplePaintSeeded = true;
+            if (!Persistence.GetGoodDungeonPaintSeeded)
+            {
+                var (color, _, _) = PaintGeneratedDungeonBricks(getGood: true, apply: true);
+                _getGoodDungeonPaintColor = color;
+                Persistence.GetGoodDungeonPaintSeeded = true;
+            }
+            if (!Persistence.GetGoodTemplePaintSeeded)
+            {
+                PaintExposedLihzahrdTempleBricks(WorldPlan.GetGoodTemplePaintColor);
+                Persistence.GetGoodTemplePaintSeeded = true;
+            }
         }
     }
 
@@ -1079,7 +1101,8 @@ public partial class Main : Node3D
         return candidates;
     }
 
-    private void PaintGeneratedDungeonBricks(int color)
+    private (int Color, string FinalStyle, int ScannedBricks) PaintGeneratedDungeonBricks(
+        bool getGood, bool apply)
     {
         const int margin = 16;
         const int height = 83; // DungeonTopY - 72 .. DungeonTopY + 10
@@ -1091,7 +1114,8 @@ public partial class Main : Node3D
         using (var generator = new Generator())
             generator.InitTerrain(buffer, origin, 0);
         uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
-        var paint = new PaintCellData(color, 0);
+        var samples = new List<WorldPlan.DungeonPaintSample>();
+        var brickCells = new List<Vector3I>();
         for (int z = 0; z < size.Z; z++)
             for (int x = 0; x < size.X; x++)
                 for (int y = 0; y < size.Y; y++)
@@ -1102,9 +1126,33 @@ public partial class Main : Node3D
                     if (id is not ("BlueDungeonBrick" or "GreenDungeonBrick" or "PinkDungeonBrick" or
                         "CrackedBlueBrick" or "CrackedGreenBrick" or "CrackedPinkBrick"))
                         continue;
-                    WorldPaint.SetBlock(this, origin + new Vector3I(x, y, z), paint,
-                        syncCoating: false, replicate: false);
+                    brickCells.Add(origin + new Vector3I(x, y, z));
+                    if (id is "BlueDungeonBrick" or "GreenDungeonBrick" or "PinkDungeonBrick")
+                        samples.Add(new WorldPlan.DungeonPaintSample(
+                            origin.X + x, origin.Y + y, origin.Z + z, id));
                 }
+        var mode = getGood
+            ? WorldPlan.FinishDungeonPaintMode.GetGood
+            : WorldPlan.FinishDungeonPaintMode.Drunk;
+        var (color, finalStyle, scanned) = WorldPlan.ComputeFinishDungeonPaintColor(
+            samples, mode, WorldPlan.Seed, getGood ? 0x600Du : 0xD0F1u);
+        if (getGood)
+        {
+            _getGoodDungeonPaintFinalStyle = finalStyle;
+            _getGoodDungeonPaintScannedBricks = scanned;
+        }
+        else
+        {
+            _drunkDungeonPaintFinalStyle = finalStyle;
+            _drunkDungeonPaintScannedBricks = scanned;
+        }
+        if (apply)
+        {
+            var paint = new PaintCellData(color, 0);
+            foreach (var cell in brickCells)
+                WorldPaint.SetBlock(this, cell, paint, syncCoating: false, replicate: false);
+        }
+        return (color, finalStyle, scanned);
     }
 
     private void PaintExposedLihzahrdTempleBricks(int color)
@@ -2430,8 +2478,14 @@ public partial class Main : Node3D
     public int MushroomCenterY => WorldFeatures.MushroomCenterY;
     public int DungeonSurfaceY => WorldFeatures.DungeonSurfaceY;
     public int DungeonTopY => WorldFeatures.DungeonTopY;
-    public int DrunkDungeonPaintColorForTest => WorldPlan.DrunkDungeonPaintColor;
-    public int GetGoodDungeonPaintColorForTest => WorldPlan.GetGoodDungeonPaintColor;
+    public int DrunkDungeonPaintColorForTest => _drunkDungeonPaintColor;
+    public int GetGoodDungeonPaintColorForTest => _getGoodDungeonPaintColor;
+    public string DrunkDungeonPaintFinalStyleForTest => _drunkDungeonPaintFinalStyle;
+    public string GetGoodDungeonPaintFinalStyleForTest => _getGoodDungeonPaintFinalStyle;
+    public int DrunkDungeonPaintScannedBricksForTest => _drunkDungeonPaintScannedBricks;
+    public int GetGoodDungeonPaintScannedBricksForTest => _getGoodDungeonPaintScannedBricks;
+    public int DrunkTemplePaintColorForTest => WorldPlan.DrunkTemplePaintColor;
+    public bool DrunkTemplePaintSeededForTest => Persistence.DrunkTemplePaintSeeded;
     public int GetGoodTemplePaintColorForTest => WorldPlan.GetGoodTemplePaintColor;
     public int TempleTopY => WorldFeatures.TempleTopY;
     public int TempleSurfaceY => WorldFeatures.TempleSurfaceY;

@@ -97,10 +97,22 @@ func test_for_the_worthy_dungeon_temple_paint_evil_sky_islands_and_redpotion() -
 		"Written GetGoodWorld metadata must activate WorldPlan.GetGoodWorld").is_true()
 	var paint_color := int(world.GetGoodDungeonPaintColorForTest)
 	var temple_color := int(world.GetGoodTemplePaintColorForTest)
+	var final_style := str(world.GetGoodDungeonPaintFinalStyleForTest)
+	var scanned_bricks := int(world.GetGoodDungeonPaintScannedBricksForTest)
 	assert_int(paint_color).override_failure_message(
 		"FinishGetGoodWorld dungeon color must be vanilla 13..24").is_between(13, 24)
-	assert_int(paint_color).is_equal(20) # seed 2026 deterministic mapping
+	assert_int(paint_color).override_failure_message(
+		"actual For the Worthy color %d style %s scanned %d" % [paint_color, final_style, scanned_bricks]
+		).is_equal(24) # seed 2026 deterministic first-column scan: Pink final -> 23..24
 	assert_int(temple_color).is_equal(17)
+	assert_bool(final_style in ["BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick"]) \
+		.override_failure_message("GetGood paint must end on a dungeon brick style").is_true()
+	if final_style == "BlueDungeonBrick":
+		assert_int(paint_color).is_between(19, 22)
+	elif final_style == "GreenDungeonBrick":
+		assert_int(paint_color).is_between(15, 18)
+	elif final_style == "PinkDungeonBrick":
+		assert_bool(paint_color in [13, 14, 23, 24]).is_true()
 
 	# 1. All generated Dungeon bricks are painted one FinishGetGoodWorld color.
 	var cx: int = 118
@@ -109,6 +121,8 @@ func test_for_the_worthy_dungeon_temple_paint_evil_sky_islands_and_redpotion() -
 	var d_origin := Vector3i(cx - 16, dtop - 72, cz - 16)
 	var d_buf := _gen(world, d_origin, Vector3i(33, 83, 33))
 	var dungeon_bricks := 0
+	var main_bricks := 0
+	var main_bricks_by_x := {}
 	var d_sample := {}
 	for z in 33:
 		for x in 33:
@@ -122,9 +136,21 @@ func test_for_the_worthy_dungeon_temple_paint_evil_sky_islands_and_redpotion() -
 					"CrackedBlueBrick", "CrackedGreenBrick", "CrackedPinkBrick",
 				]:
 					dungeon_bricks += 1
+					if id in ["BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick"]:
+						main_bricks += 1
+						main_bricks_by_x[x] = int(main_bricks_by_x.get(x, 0)) + 1
 					if not d_sample.has(id):
 						d_sample[id] = d_origin + Vector3i(x, y, z)
 	assert_int(dungeon_bricks).is_greater(1000)
+	var first_column_x := 999
+	for x_key in main_bricks_by_x:
+		first_column_x = min(first_column_x, int(x_key))
+	var first_column_bricks := int(main_bricks_by_x.get(first_column_x, 0))
+	assert_int(first_column_bricks).is_greater(0)
+	assert_int(scanned_bricks).override_failure_message(
+		"FinishGetGoodWorld must stop after the first dungeon brick x column").is_equal(first_column_bricks)
+	assert_int(scanned_bricks).override_failure_message(
+		"First dungeon column must be a strict subset of all dungeon bricks").is_less(main_bricks)
 	for style_id in [
 		"BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick",
 		"CrackedBlueBrick", "CrackedGreenBrick", "CrackedPinkBrick",

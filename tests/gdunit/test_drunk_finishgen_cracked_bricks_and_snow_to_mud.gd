@@ -5,6 +5,7 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 # Regression for WORLDGEN-DRUNK-FINISHGEN-CRACKED-BRICKS-AND-SNOW-TO-MUD:
 # Vanilla WorldGen.FinishDrunkGen (WorldGen.cs:21784):
 # - paints dungeon bricks AND TileID.Sets.CrackedBricks (481/482/483) with one color 13..24;
+# - paints exposed LihzahrdBrick (TileID 226) with color 16;
 # - converts SnowBlock (147) / IceBlock (161) within a 3x3 neighborhood of JungleGrass (60)
 #   into Mud (59).
 # Vanilla DungeonPitTrap places cracked dungeon bricks in floor strips; in this project each
@@ -251,10 +252,52 @@ func test_drunk_snow_near_jungle_grass_to_mud_and_cracked_brick_paint_coverage()
 	# FinishDrunkGen paints cracked bricks along with Blue/Green/Pink dungeon bricks.
 	var paint_color := int(world.DrunkDungeonPaintColorForTest)
 	assert_int(paint_color).is_between(13, 24)
+	var final_style := str(world.DrunkDungeonPaintFinalStyleForTest)
+	if final_style == "BlueDungeonBrick":
+		assert_int(paint_color).is_between(19, 22)
+	elif final_style == "GreenDungeonBrick":
+		assert_int(paint_color).is_between(15, 18)
+	elif final_style == "PinkDungeonBrick":
+		assert_bool(paint_color in [13, 14, 23, 24]).is_true()
+	else:
+		assert_bool(false).override_failure_message("Unexpected Drunk final style " + final_style).is_true()
 	for cell in cracked_cells:
 		assert_int(int(player.BlockPaintColorForTest(cell))).override_failure_message(
 			"Generated %s at %s must be FinishDrunkGen painted" % [str(cracked_cells[cell]), str(cell)]
 			).is_equal(paint_color)
+
+	# Vanilla FinishDrunkGen paints exposed LihzahrdBrick color 16 as well.
+	var temple_color := int(world.DrunkTemplePaintColorForTest)
+	assert_int(temple_color).is_equal(16)
+	assert_bool(bool(world.DrunkTemplePaintSeededForTest)).is_true()
+	var tcx := int(world.TempleCenterX)
+	var tcz := int(world.TempleCenterZ)
+	var ttop := int(world.TempleTopY)
+	var t_origin := Vector3i(tcx - 15, ttop - 34, tcz - 15)
+	var t_size := Vector3i(31, 36, 31)
+	var t_buf := _gen(world, t_origin, t_size)
+	var exposed_temple := 0
+	var temple_sample := Vector3i.ZERO
+	for z in range(1, t_size.z - 1):
+		for x in range(1, t_size.x - 1):
+			for y in range(1, t_size.y - 1):
+				var tm := int(t_buf.get_voxel(x, y, z, 0))
+				if tm == 0 or str(progress.GetBlockIdForModel(tm)) != "LihzahrdBrick":
+					continue
+				var exposed: bool = int(t_buf.get_voxel(x - 1, y, z, 0)) == 0 \
+					or int(t_buf.get_voxel(x + 1, y, z, 0)) == 0 \
+					or int(t_buf.get_voxel(x, y - 1, z, 0)) == 0 \
+					or int(t_buf.get_voxel(x, y + 1, z, 0)) == 0 \
+					or int(t_buf.get_voxel(x, y, z - 1, 0)) == 0 \
+					or int(t_buf.get_voxel(x, y, z + 1, 0)) == 0
+				if exposed:
+					exposed_temple += 1
+					if temple_sample == Vector3i.ZERO:
+						temple_sample = t_origin + Vector3i(x, y, z)
+	assert_int(exposed_temple).is_greater(200)
+	assert_int(int(player.BlockPaintColorForTest(temple_sample))).override_failure_message(
+		"Exposed LihzahrdBrick in Drunk world must be painted 16").is_equal(16)
 	assert_int(int(player.PaintOverlayBlockCountForTest)).override_failure_message(
-		"Paint overlay count must include cracked dungeon bricks").is_equal(brick_cells)
+		"Paint overlay count must include cracked dungeon bricks and exposed temple bricks"
+		).is_equal(brick_cells + exposed_temple)
 	await Helper.dispose_world(self, world)

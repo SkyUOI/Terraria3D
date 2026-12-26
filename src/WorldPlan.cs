@@ -37,24 +37,135 @@ public static class WorldPlan
     // Main.worldSurface + 70 tiles instead of the surface. Compressed into the 3D
     // underground layer (5..100 depth) this maps to 28 voxel blocks below the surface.
     public const int DrunkDungeonTopDepth = 28;
-    /// <summary>Vanilla WorldGen.FinishDrunkGen / FinishGetGoodWorld picks one paint
-    /// color (13..24) and recolors every dungeon brick; the final color is tied to the
-    /// scanned dungeon brick style (Pink 44 -> 13..14/23..24, Green 43 -> 15..18,
-    /// Blue 41 -> 19..22). Compressed deterministic mapping: hash the world seed + salt
-    /// to one of those vanilla ranges.</summary>
-    private static int FinishDungeonPaintColor(uint salt)
+    public enum FinishDungeonPaintMode
     {
-        uint h = HashSeed(Seed, salt);
-        int offset = (int)((h >> 8) & 3u);
-        return (int)(h % 3u) switch
-        {
-            0 => 19 + offset, // BlueDungeonBrick range 19..22
-            1 => 15 + offset, // GreenDungeonBrick range 15..18
-            _ => (((h >> 12) & 1u) == 0 ? 13 : 23) + (int)((h >> 13) & 1u), // Pink 13..14 or 23..24
-        };
+        Drunk,
+        GetGood,
     }
-    public static int DrunkDungeonPaintColor => FinishDungeonPaintColor(0xD0F1u);
-    public static int GetGoodDungeonPaintColor => FinishDungeonPaintColor(0x600Du);
+
+    public readonly record struct DungeonPaintSample(int X, int Y, int Z, string BrickId);
+
+    /// <summary>
+    /// Terraria 1.4.8.5 WorldGen.genRand is a UnifiedRandom: a Knuth subtractive
+    /// generator (the same algorithm as System.Random) seeded from the world seed.
+    /// Reimplemented locally so Finish* paint color draws use vanilla Next(min,max)
+    /// sampling semantics without a runtime reference to vanilla-source.
+    /// </summary>
+    internal sealed class FinishDungeonPaintRng
+    {
+        private const int MBIG = int.MaxValue;
+        private const int MSEED = 161803398;
+        private readonly int[] _seedArray = new int[56];
+        private uint _inext;
+
+        public FinishDungeonPaintRng(int seed)
+        {
+            for (int i = 0; i < _seedArray.Length; i++) _seedArray[i] = 0;
+            int num = seed == int.MinValue ? int.MaxValue : Math.Abs(seed);
+            int num2 = MSEED - num;
+            _seedArray[55] = num2;
+            int num3 = 1;
+            for (int j = 1; j < 55; j++)
+            {
+                int num4 = 21 * j % 55;
+                _seedArray[num4] = num3;
+                num3 = num2 - num3;
+                if (num3 < 0) num3 += MBIG;
+                num2 = _seedArray[num4];
+            }
+            for (int k = 1; k < 5; k++)
+            {
+                for (int l = 1; l < 56; l++)
+                {
+                    _seedArray[l] -= _seedArray[1 + (l + 30) % 55];
+                    if (_seedArray[l] < 0) _seedArray[l] += MBIG;
+                }
+            }
+            _inext = 0;
+        }
+
+        private int InternalSample()
+        {
+            uint num = _inext + 1;
+            if (num > 55) num = 1;
+            uint num2 = num + 21;
+            if (num2 > 55) num2 -= 55;
+            int num3 = _seedArray[num] - _seedArray[num2];
+            if (num3 == MBIG) num3--;
+            num3 = _seedArray[num] = num3 + ((num3 >> 31) & 0x7FFFFFFF);
+            _inext = num;
+            return num3;
+        }
+
+        private double Sample() => InternalSample() * 4.656612875245797E-10;
+
+        public int NextRange(int minInclusive, int maxInclusive) =>
+            minInclusive + (int)(Sample() * (maxInclusive - minInclusive + 1));
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.FinishDrunkGen / FinishGetGoodWorld scans active dungeon tiles
+    /// (Main.tileDungeon: Blue 41, Green 43, Pink 44) and picks one paint color 13..24.
+    /// Each encountered brick re-rolls the color according to its style:
+    /// Pink -> 13..14 or (1/2) 23..24; Green -> 15..18; Blue -> 19..22.
+    /// FinishGetGoodWorld stops after the first scanned column containing dungeon bricks,
+    /// while FinishDrunkGen scans all columns. Compressed 3D mapping: x ascending, then
+    /// vertical top-to-bottom (Y descending), then z ascending. Vanilla genRand state
+    /// after full 2D worldgen cannot be replayed in this compressed 3D world, so a
+    /// UnifiedRandom clone seeded from the world seed + mode salt drives the draws.
+    /// </summary>
+    public static (int Color, string FinalStyle, int ScannedBricks) ComputeFinishDungeonPaintColor(
+        IEnumerable<DungeonPaintSample> samples, FinishDungeonPaintMode mode, int seed, uint salt)
+    {
+        var bricks = new List<DungeonPaintSample>();
+        foreach (var sample in samples)
+        {
+            if (sample.BrickId is "BlueDungeonBrick" or "GreenDungeonBrick" or "PinkDungeonBrick")
+                bricks.Add(sample);
+        }
+        bricks.Sort(static (a, b) =>
+        {
+            int c = a.X.CompareTo(b.X);
+            if (c != 0) return c;
+            c = b.Y.CompareTo(a.Y);
+            if (c != 0) return c;
+            return a.Z.CompareTo(b.Z);
+        });
+
+        var rng = new FinishDungeonPaintRng(unchecked((int)HashSeed(seed, salt)));
+        int color = rng.NextRange(13, 24);
+        string finalStyle = string.Empty;
+        int scanned = 0;
+        int currentX = 0;
+        bool hasColumn = false;
+        for (int i = 0; i < bricks.Count; i++)
+        {
+            var brick = bricks[i];
+            if (mode == FinishDungeonPaintMode.GetGood && hasColumn && brick.X != currentX) break;
+            currentX = brick.X;
+            hasColumn = true;
+            switch (brick.BrickId)
+            {
+                case "PinkDungeonBrick":
+                    color = rng.NextRange(13, 14);
+                    if (rng.NextRange(0, 1) == 0)
+                        color = rng.NextRange(23, 24);
+                    break;
+                case "GreenDungeonBrick":
+                    color = rng.NextRange(15, 18);
+                    break;
+                case "BlueDungeonBrick":
+                    color = rng.NextRange(19, 22);
+                    break;
+            }
+            finalStyle = brick.BrickId;
+            scanned++;
+        }
+        return (color, finalStyle, scanned);
+    }
+
+    /// <summary>Vanilla FinishDrunkGen paints LihzahrdBrick (TileID 226) with color 16.</summary>
+    public const int DrunkTemplePaintColor = 16;
     /// <summary>Vanilla FinishGetGoodWorld paints LihzahrdBrick (TileID 226) color 17.</summary>
     public const int GetGoodTemplePaintColor = 17;
     public const int TempleX = -90, TempleZ = -70;

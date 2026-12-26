@@ -1,10 +1,11 @@
 extends SceneTree
 
-# Rendered Vulkan showcase for WORLDGEN-DRUNK-FINISHGEN-PAINT-AND-REDPOTION-CHEST:
+# Rendered Vulkan showcase for WORLDGEN-FINISHGEN-COLUMN-SCAN-PAINT-AND-DRUNK-TEMPLE-COLOR:
 # 01: Buried Drunk Dungeon entrance hall with all dungeon bricks painted by the
-#     deterministic FinishDrunkGen color (seed 5162020 -> DeepTeal color 18).
+#     column-scanned FinishDrunkGen color.
 # 02: Painted pink-brick catacomb vault with its Dungeon Gold Chest.
-# 03: Surface2 wooden chest opened showing the Drunk-world RedPotion (ItemID 678) with tooltip.
+# 03: Exposed Lihzahrd Temple bricks painted color 16 by FinishDrunkGen.
+# 04: Surface2 wooden chest opened showing the Drunk-world RedPotion (ItemID 678) with tooltip.
 
 const CX := 118
 const CZ := -26
@@ -83,6 +84,11 @@ func _gen(origin: Vector3i, size: Vector3i) -> VoxelBuffer:
 func run() -> void:
 	_write_drunk_world_file()
 	world = load("res://src/main.tscn").instantiate()
+	# Showcase-only: reduce the viewer radius so teleported showcase sites seed their
+	# terrain meshes quickly and deterministically under Xvfb.
+	var viewer = world.get_node("Player/VoxelViewer")
+	viewer.view_distance = 32
+	viewer.view_distance_vertical_ratio = 0.5
 	root.add_child(world)
 	current_scene = world
 	player = world.get_node("Player")
@@ -114,8 +120,10 @@ func run() -> void:
 
 	var dtop := int(world.DungeonTopY)
 	var paint_color := int(world.DrunkDungeonPaintColorForTest)
-	var expected_color := 18 # seed 5162020 deterministic FinishDrunkGen mapping
+	var expected_color := 18 # seed 5162020 deterministic FinishDrunkGen column scan
 	var flags_ok := bool(world.DrunkWorldActiveForTest) and paint_color == expected_color
+	var final_style := str(world.DrunkDungeonPaintFinalStyleForTest)
+	var scanned_bricks := int(world.DrunkDungeonPaintScannedBricksForTest)
 	# Sample one painted BlueDungeonBrick cell in the entrance hall.
 	var hall_sample := Vector3i(CX - 5, dtop + 4, CZ - 3)
 	var hall_sample_paint := int(player.BlockPaintColorForTest(hall_sample))
@@ -134,9 +142,39 @@ func run() -> void:
 					"CrackedBlueBrick", "CrackedGreenBrick", "CrackedPinkBrick",
 				]:
 					brick_count += 1
+	# FinishDrunkGen paints exposed LihzahrdBrick (TileID 226) with color 16.
+	var temple_color := int(world.DrunkTemplePaintColorForTest)
+	var tcx := int(world.TempleCenterX)
+	var tcz := int(world.TempleCenterZ)
+	var ttop := int(world.TempleTopY)
+	var t_origin := Vector3i(tcx - 15, ttop - 34, tcz - 15)
+	var t_size := Vector3i(31, 36, 31)
+	var t_buf := _gen(t_origin, t_size)
+	var exposed_temple := 0
+	var temple_sample := Vector3i.ZERO
+	for tz_i in range(1, t_size.z - 1):
+		for tx_i in range(1, t_size.x - 1):
+			for ty_i in range(1, t_size.y - 1):
+				var tm := int(t_buf.get_voxel(tx_i, ty_i, tz_i, 0))
+				if tm == 0 or str(progress.GetBlockIdForModel(tm)) != "LihzahrdBrick":
+					continue
+				var exposed: bool = int(t_buf.get_voxel(tx_i - 1, ty_i, tz_i, 0)) == 0 \
+					or int(t_buf.get_voxel(tx_i + 1, ty_i, tz_i, 0)) == 0 \
+					or int(t_buf.get_voxel(tx_i, ty_i - 1, tz_i, 0)) == 0 \
+					or int(t_buf.get_voxel(tx_i, ty_i + 1, tz_i, 0)) == 0 \
+					or int(t_buf.get_voxel(tx_i, ty_i, tz_i - 1, 0)) == 0 \
+					or int(t_buf.get_voxel(tx_i, ty_i, tz_i + 1, 0)) == 0
+				if exposed:
+					exposed_temple += 1
+					if temple_sample == Vector3i.ZERO:
+						temple_sample = t_origin + Vector3i(tx_i, ty_i, tz_i)
+	var temple_ok: bool = temple_color == 16 and exposed_temple > 200 \
+		and int(player.BlockPaintColorForTest(temple_sample)) == 16
 	var overlay_count := int(player.PaintOverlayBlockCountForTest)
 	var paint_ok: bool = flags_ok and hall_sample_paint == paint_color \
-		and brick_count > 1000 and overlay_count == brick_count
+		and brick_count > 1000 and overlay_count == brick_count + exposed_temple \
+		and temple_ok and scanned_bricks > 0 \
+		and final_style in ["BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick"]
 	var surface2_chest: Node = null
 	var surface1_chest: Node = null
 	for node in get_nodes_in_group("placed_chest"):
@@ -168,6 +206,13 @@ func run() -> void:
 	vault_light.shadow_enabled = false
 	root.add_child(vault_light)
 	vault_light.global_position = terrain.to_global(Vector3(CX - 8 + 0.5, pink_vault_y + 3.6, CZ + 6 + 0.5))
+	var temple_light := OmniLight3D.new()
+	temple_light.light_color = Color(1.0, 0.92, 0.8)
+	temple_light.light_energy = 2.8
+	temple_light.omni_range = 22.0
+	temple_light.shadow_enabled = false
+	root.add_child(temple_light)
+	temple_light.global_position = terrain.to_global(Vector3(tcx, ttop - 25.0, tcz))
 
 	# 01: Painted buried Dungeon entrance hall (teal-painted blue bricks + Old Man + tree shaft).
 	await _look_at_site(
@@ -185,7 +230,15 @@ func run() -> void:
 	free_cam.fov = 74.0
 	await shot("02_drunk_painted_pink_vault_chest")
 
-	# 03: Surface2 chest opened showing Drunk FinishDrunkGen RedPotion tooltip.
+	# 03: Exposed Lihzahrd Temple bricks painted Drunk color 16.
+	await _look_at_site(
+		Vector3(tcx - 4.0, ttop - 24.5, tcz - 4.5),
+		Vector3(tcx, ttop - 28.5, tcz),
+		220)
+	free_cam.fov = 74.0
+	await shot("03_drunk_painted_lihzahrd_temple")
+
+	# 04: Surface2 chest opened showing Drunk FinishDrunkGen RedPotion tooltip.
 	if surface2_chest != null:
 		var cp: Vector3 = surface2_chest.global_position
 		var local_chest: Vector3 = terrain.to_local(cp)
@@ -203,12 +256,13 @@ func run() -> void:
 		var slot := ui.find_child("ChestSlot_1", true, false) as Control
 		if slot != null:
 			await _move_mouse(slot.get_global_rect().get_center())
-		await shot("03_drunk_surface2_redpotion_chest")
+		await shot("04_drunk_surface2_redpotion_chest")
 		var tooltip := ui.find_child("Tooltip", true, false) as Control
 		var tooltip_ok: bool = tooltip != null and tooltip.visible and tooltip.is_visible_in_tree()
-		print("Drunk FinishDrunkGen showcase complete: ok=%s paint=%s chest=%s tooltip=%s color=%d sample=%d bricks=%d overlays=%d red=%d legs=%d" % [
-			str(paint_ok and chest_ok and tooltip_ok), str(paint_ok), str(chest_ok), str(tooltip_ok),
-			paint_color, hall_sample_paint, brick_count, overlay_count, red_count, legs_count])
+		print("Drunk FinishDrunkGen showcase complete: ok=%s paint=%s temple=%s chest=%s tooltip=%s color=%d style=%s scanned=%d sample=%d bricks=%d exposed=%d overlays=%d temple_color=%d red=%d legs=%d" % [
+			str(paint_ok and chest_ok and tooltip_ok), str(paint_ok), str(temple_ok), str(chest_ok), str(tooltip_ok),
+			paint_color, final_style, scanned_bricks, hall_sample_paint, brick_count, exposed_temple,
+			overlay_count, temple_color, red_count, legs_count])
 		world.queue_free()
 		await create_timer(0.3).timeout
 		quit(0 if paint_ok and chest_ok and tooltip_ok else 1)

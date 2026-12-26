@@ -28,6 +28,8 @@ public sealed class WorldPersistence
     public bool NaturalTempleWiringSeeded { get; set; }
     /// <summary>True after the Drunk-world FinishDrunkGen dungeon brick paint was seeded once.</summary>
     public bool DrunkDungeonPaintSeeded { get; set; }
+    /// <summary>True after the Drunk-world FinishDrunkGen Lihzahrd Temple paint was seeded once.</summary>
+    public bool DrunkTemplePaintSeeded { get; set; }
     /// <summary>True after the For the Worthy FinishGetGoodWorld dungeon brick paint was seeded once.</summary>
     public bool GetGoodDungeonPaintSeeded { get; set; }
     /// <summary>True after the For the Worthy FinishGetGoodWorld Lihzahrd Temple paint was seeded once.</summary>
@@ -164,6 +166,7 @@ public sealed class WorldPersistence
         HarvestedWiringDevices.Clear();
         NaturalTempleWiringSeeded = false;
         DrunkDungeonPaintSeeded = false;
+        DrunkTemplePaintSeeded = false;
         GetGoodDungeonPaintSeeded = false;
         GetGoodTemplePaintSeeded = false;
         GetGoodLavaPocketsSeeded = false;
@@ -270,6 +273,7 @@ public sealed class WorldPersistence
             }
             NaturalTempleWiringSeeded = state.NaturalTempleWiringSeeded;
             DrunkDungeonPaintSeeded = state.DrunkDungeonPaintSeeded;
+            DrunkTemplePaintSeeded = state.DrunkTemplePaintSeeded;
             GetGoodDungeonPaintSeeded = state.GetGoodDungeonPaintSeeded;
             GetGoodTemplePaintSeeded = state.GetGoodTemplePaintSeeded;
             GetGoodLavaPocketsSeeded = state.GetGoodLavaPocketsSeeded;
@@ -581,6 +585,7 @@ public sealed class WorldPersistence
             HarvestedWiringDevices = [.. HarvestedWiringDevices],
             NaturalTempleWiringSeeded = NaturalTempleWiringSeeded,
             DrunkDungeonPaintSeeded = DrunkDungeonPaintSeeded,
+            DrunkTemplePaintSeeded = DrunkTemplePaintSeeded,
             GetGoodDungeonPaintSeeded = GetGoodDungeonPaintSeeded,
             GetGoodTemplePaintSeeded = GetGoodTemplePaintSeeded,
             GetGoodLavaPocketsSeeded = GetGoodLavaPocketsSeeded,
@@ -868,6 +873,7 @@ public sealed class WorldPersistence
         public List<string> HarvestedWiringDevices { get; set; } = new();
         public bool NaturalTempleWiringSeeded { get; set; }
         public bool DrunkDungeonPaintSeeded { get; set; }
+        public bool DrunkTemplePaintSeeded { get; set; }
         public bool GetGoodDungeonPaintSeeded { get; set; }
         public bool GetGoodTemplePaintSeeded { get; set; }
         public bool GetGoodLavaPocketsSeeded { get; set; }

@@ -177,9 +177,40 @@ func run() -> void:
 					cracked_style_count[id] = int(cracked_style_count[id]) + 1
 					if not cracked_samples.has(id):
 						cracked_samples[id] = d_origin + Vector3i(x, y, z)
+	# FinishDrunkGen also paints exposed LihzahrdBrick (TileID 226) with color 16.
+	var temple_color := int(world.DrunkTemplePaintColorForTest)
+	var tcx := int(world.TempleCenterX)
+	var tcz := int(world.TempleCenterZ)
+	var ttop := int(world.TempleTopY)
+	var t_origin := Vector3i(tcx - 15, ttop - 34, tcz - 15)
+	var t_size := Vector3i(31, 36, 31)
+	var t_buf := _gen(t_origin, t_size)
+	var exposed_temple := 0
+	var temple_sample := Vector3i.ZERO
+	for tz_i in range(1, t_size.z - 1):
+		for tx_i in range(1, t_size.x - 1):
+			for ty_i in range(1, t_size.y - 1):
+				var tm := int(t_buf.get_voxel(tx_i, ty_i, tz_i, 0))
+				if tm == 0 or str(progress.GetBlockIdForModel(tm)) != "LihzahrdBrick":
+					continue
+				var exposed: bool = int(t_buf.get_voxel(tx_i - 1, ty_i, tz_i, 0)) == 0 \
+					or int(t_buf.get_voxel(tx_i + 1, ty_i, tz_i, 0)) == 0 \
+					or int(t_buf.get_voxel(tx_i, ty_i - 1, tz_i, 0)) == 0 \
+					or int(t_buf.get_voxel(tx_i, ty_i + 1, tz_i, 0)) == 0 \
+					or int(t_buf.get_voxel(tx_i, ty_i, tz_i - 1, 0)) == 0 \
+					or int(t_buf.get_voxel(tx_i, ty_i, tz_i + 1, 0)) == 0
+				if exposed:
+					exposed_temple += 1
+					if temple_sample == Vector3i.ZERO:
+						temple_sample = t_origin + Vector3i(tx_i, ty_i, tz_i)
+	var temple_ok: bool = temple_color == 16 and exposed_temple > 200 \
+		and int(player.BlockPaintColorForTest(temple_sample)) == 16
+	var final_style := str(world.DrunkDungeonPaintFinalStyleForTest)
+	var scanned_bricks := int(world.DrunkDungeonPaintScannedBricksForTest)
 	var overlay_count := int(player.PaintOverlayBlockCountForTest)
-	var paint_ok: bool = flags_ok and brick_cells > 1000 and overlay_count == brick_cells \
-		and paint_color >= 13 and paint_color <= 24
+	var paint_ok: bool = flags_ok and brick_cells > 1000 and overlay_count == brick_cells + exposed_temple \
+		and paint_color >= 13 and paint_color <= 24 and temple_ok and scanned_bricks > 0 \
+		and final_style in ["BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick"]
 	for id in CRACKED_IDS:
 		if int(cracked_style_count[id]) < 3:
 			paint_ok = false
@@ -337,9 +368,10 @@ func run() -> void:
 	await shot("03_drunk_snow_jungle_border_mud")
 
 	var ok := border_ok and paint_ok and placed_ok and tip_ok
-	print("Drunk FinishDrunkGen cracked bricks & snow-to-mud showcase complete: ok=%s border=%s paint=%s placed=%s tip=%s color=%d snow=%s jungle=%s bricks=%d overlays=%d cracked=%s" % [
-		str(ok), str(border_ok), str(paint_ok), str(placed_ok), str(tip_ok),
-		paint_color, snow_id, jungle_id, brick_cells, overlay_count, str(cracked_style_count)])
+	print("Drunk FinishDrunkGen cracked bricks & snow-to-mud showcase complete: ok=%s border=%s paint=%s temple=%s placed=%s tip=%s color=%d style=%s scanned=%d temple_color=%d exposed=%d snow=%s jungle=%s bricks=%d overlays=%d cracked=%s" % [
+		str(ok), str(border_ok), str(paint_ok), str(temple_ok), str(placed_ok), str(tip_ok),
+		paint_color, final_style, scanned_bricks, temple_color, exposed_temple,
+		snow_id, jungle_id, brick_cells, overlay_count, str(cracked_style_count)])
 	world.queue_free()
 	await create_timer(0.3).timeout
 	quit(0 if ok else 1)

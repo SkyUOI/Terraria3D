@@ -1460,6 +1460,19 @@ internal static class WorldFeatures
             }
     }
 
+    /// <summary>Vanilla FinishRemixWorld converts Cloud/RainCloud (TileID 189/196) and
+    /// Sunplate (TileID 202) sky tiles into LesionBlock 474 (Corruption) or FleshBlock 195
+    /// (Crimson); Drunk+Remix splits by world X half around x=0.</summary>
+    private static ushort RemixEvilSkyModel(int worldX, ushort fallback,
+        ushort fleshBlock, ushort lesionBlock)
+    {
+        if (!WorldPlan.RemixTerrainActive) return fallback;
+        bool crimson = WorldPlan.IsRemixFinishCrimsonSide(worldX, WorldPlan.Evil,
+            WorldPlan.DrunkWorld, WorldPlan.Seed);
+        ushort evil = crimson ? fleshBlock : lesionBlock;
+        return evil != 0 ? evil : fallback;
+    }
+
     private static void StampSkyIsland(Span<ushort> data, Vector3I origin, Vector3I size,
         int cx, int cz, int top)
     {
@@ -1483,14 +1496,20 @@ internal static class WorldFeatures
         ushort rainCloud = (ushort)Blocks.Model("RainCloud");
         ushort sunplate = (ushort)Blocks.Model("SunplateBlock");
         ushort skyPlat = (ushort)Blocks.Model("SkywarePlatform");
+        ushort fleshBlock = (ushort)Blocks.Model("FleshBlock");
+        ushort lesionBlock = (ushort)Blocks.Model("LesionBlock");
         if (cloud == 0) cloud = stone;
         if (rainCloud == 0) rainCloud = cloud;
+        ushort skySunplate = RemixEvilSkyModel(cx, sunplate, fleshBlock, lesionBlock);
 
         int x0 = Math.Max(minX, origin.X), x1 = Math.Min(maxX, origin.X + size.X - 1);
         int z0 = Math.Max(minZ, origin.Z), z1 = Math.Min(maxZ, origin.Z + size.Z - 1);
         int y0 = Math.Max(minY, origin.Y), y1 = Math.Min(top, origin.Y + size.Y - 1);
         for (int z = z0; z <= z1; z++)
             for (int x = x0; x <= x1; x++)
+            {
+                ushort cellCloud = RemixEvilSkyModel(x, cloud, fleshBlock, lesionBlock);
+                ushort cellRainCloud = RemixEvilSkyModel(x, rainCloud, fleshBlock, lesionBlock);
                 for (int y = y0; y <= y1; y++)
                 {
                     int offset = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
@@ -1501,7 +1520,7 @@ internal static class WorldFeatures
                         float cdy = (y - (top - 4.2f)) / 4.2f;
                         float puff = ((Hash(x >> 1, y, z >> 1) & 7u) - 3) * 0.045f;
                         if (cdx * cdx + cdz * cdz + cdy * cdy <= 1.0f + puff)
-                            data[offset] = (y <= top - 6 && (Hash(x, y, z) & 3u) == 0) ? rainCloud : cloud;
+                            data[offset] = (y <= top - 6 && (Hash(x, y, z) & 3u) == 0) ? cellRainCloud : cellCloud;
                     }
 
                     float dx = (x - cx) / 9.5f;
@@ -1510,12 +1529,13 @@ internal static class WorldFeatures
                     if (dx * dx + dz * dz + dy * dy <= 1f)
                         data[offset] = y == top ? grass : (y >= top - 2 ? dirt : stone);
                 }
+            }
 
         if (sunplate != 0)
         {
-            BoxRing(data, origin, size, cx - 3, cx + 3, top + 1, top + 5, cz - 3, cz + 3, sunplate, roof: true, floor: false);
+            BoxRing(data, origin, size, cx - 3, cx + 3, top + 1, top + 5, cz - 3, cz + 3, skySunplate, roof: true, floor: false);
             FillBox(data, origin, size, cx - 2, cx + 2, top + 1, top + 4, cz - 2, cz + 2, 0);
-            FillBox(data, origin, size, cx - 2, cx + 2, top + 6, top + 6, cz - 2, cz + 2, sunplate);
+            FillBox(data, origin, size, cx - 2, cx + 2, top + 6, top + 6, cz - 2, cz + 2, skySunplate);
             FillBox(data, origin, size, cx - 1, cx + 1, top + 1, top + 3, cz + 3, cz + 3, 0);
             FillBox(data, origin, size, cx, cx, top + 1, top + 2, cz - 3, cz - 3, 0);
             FillBox(data, origin, size, cx - 3, cx - 3, top + 2, top + 3, cz - 1, cz + 1, 0);
@@ -1585,6 +1605,8 @@ internal static class WorldFeatures
 
         ushort cloud = (ushort)Blocks.Model("Cloud");
         ushort rainCloud = (ushort)Blocks.Model("RainCloud");
+        ushort fleshBlock = (ushort)Blocks.Model("FleshBlock");
+        ushort lesionBlock = (ushort)Blocks.Model("LesionBlock");
         string grassId = WorldPlan.GetGoodWorld
             ? (WorldPlan.Evil == "Crimson" ? "CrimsonGrass" : "CorruptGrass")
             : "Grass";
@@ -1599,6 +1621,9 @@ internal static class WorldFeatures
         int y0 = Math.Max(minY, origin.Y), y1 = Math.Min(top, origin.Y + size.Y - 1);
         for (int z = z0; z <= z1; z++)
             for (int x = x0; x <= x1; x++)
+            {
+                ushort cellCloud = RemixEvilSkyModel(x, cloud, fleshBlock, lesionBlock);
+                ushort cellRainCloud = RemixEvilSkyModel(x, rainCloud, fleshBlock, lesionBlock);
                 for (int y = y0; y <= y1; y++)
                 {
                     float dx = (x - cx) / 12.0f;
@@ -1611,12 +1636,13 @@ internal static class WorldFeatures
                     if (inLakeBasin)
                         data[offset] = 0;
                     else if (y == top && (Math.Abs(x - cx) >= 7 || Math.Abs(z - cz) >= 5))
-                        data[offset] = Math.Abs(x - cx) <= 9 && Math.Abs(z - cz) <= 7 ? grass : cloud;
+                        data[offset] = Math.Abs(x - cx) <= 9 && Math.Abs(z - cz) <= 7 ? grass : cellCloud;
                     else if (y == top - 1 && Math.Abs(x - cx) <= 9 && Math.Abs(z - cz) <= 7)
                         data[offset] = dirt;
                     else
-                        data[offset] = (y <= top - 6 && (Hash(x, y, z) & 2u) == 0) ? rainCloud : cloud;
+                        data[offset] = (y <= top - 6 && (Hash(x, y, z) & 2u) == 0) ? cellRainCloud : cellCloud;
                 }
+            }
 
         // FinishGetGoodWorld plant cleanup also applies to grass on floating Sky Lake rims.
         if (!WorldPlan.GetGoodWorld)

@@ -168,6 +168,38 @@ public static class WorldPlan
     public const int DrunkTemplePaintColor = 16;
     /// <summary>Vanilla FinishGetGoodWorld paints LihzahrdBrick (TileID 226) color 17.</summary>
     public const int GetGoodTemplePaintColor = 17;
+    /// <summary>Vanilla FinishRemixWorld paints dungeon/cracked bricks and Lihzahrd temple
+    /// bricks DeepPurple (22) on Corruption worlds and DeepRed (13) on Crimson worlds.</summary>
+    public const int RemixFinishCorruptionPaintColor = 22;
+    public const int RemixFinishCrimsonPaintColor = 13;
+
+    /// <summary>Vanilla WorldGen setup rolls GenVars.crimsonLeft from genRand.Next(2);
+    /// deterministic compressed equivalent from the world seed.</summary>
+    public static bool RemixCrimsonLeftFor(int seed) => (HashSeed(seed, 0xC41Fu) & 1u) != 0;
+
+    /// <summary>FinishRemixWorld splits Drunk+Remix dungeon/temple paint and sky cloud
+    /// conversion by world X half: (crimsonLeft &amp;&amp; k &lt; maxTilesX/2) ||
+    /// (!crimsonLeft &amp;&amp; k &gt; maxTilesX/2). Compressed macro world x=0 is the center
+    /// column (left x&lt;0, right x&gt;0). Non-Drunk Remix worlds use WorldPlan.Evil.</summary>
+    public static bool IsRemixFinishCrimsonSide(int worldX, string evil, bool drunk, int seed)
+    {
+        if (drunk)
+        {
+            bool crimsonLeft = RemixCrimsonLeftFor(seed);
+            return crimsonLeft ? worldX < 0 : worldX > 0;
+        }
+        return evil == "Crimson";
+    }
+
+    public static int RemixFinishPaintColorForX(int worldX, string evil, bool drunk, int seed) =>
+        IsRemixFinishCrimsonSide(worldX, evil, drunk, seed)
+            ? RemixFinishCrimsonPaintColor
+            : RemixFinishCorruptionPaintColor;
+
+    public static string RemixEvilCloudBlockIdForX(int worldX, string evil, bool drunk, int seed) =>
+        IsRemixFinishCrimsonSide(worldX, evil, drunk, seed)
+            ? "FleshBlock"
+            : "LesionBlock";
     public const int TempleX = -90, TempleZ = -70;
     public const int TempleTopDepth = 72;
     public const int CorruptionX = 140, CorruptionZ = 40;

@@ -1000,18 +1000,19 @@ public partial class Main : Node3D
     private int _getGoodDungeonPaintScannedBricks;
 
     /// <summary>
-    /// Vanilla FinishDrunkGen && FinishGetGoodWorld paint Dungeon bricks one color
-    /// (13..24) selected by scanning active dungeon bricks in order; FinishDrunkGen
-    /// additionally paints LihzahrdBrick (tile 226) with color 16 while
-    /// FinishGetGoodWorld uses color 17. Background walls are player-placed panels in
-    /// this project, so these helpers seed WorldPaint block colors once; persisted flags
-    /// preserve later player re-paints/scrapes instead of regenerating worldgen paint on
-    /// reload.
+    /// Vanilla FinishDrunkGen / FinishGetGoodWorld / FinishRemixWorld paint Dungeon bricks
+    /// and Lihzahrd temple bricks. FinishDrunkGen and FinishGetGoodWorld scan dungeon
+    /// bricks for one color 13..24 (temple colors 16 and 17); FinishRemixWorld runs last
+    /// and repaints every dungeon/cracked and exposed temple brick DeepPurple 22 on
+    /// Corruption or DeepRed 13 on Crimson (Drunk+Remix splits by world X half).
+    /// Background walls are player-placed panels in this project, so these helpers seed
+    /// WorldPaint block colors once; persisted flags preserve later player
+    /// re-paints/scrapes instead of regenerating worldgen paint on reload.
     /// </summary>
     private void EnsureSpecialSeedDungeonPaint()
     {
         if (Terrain == null || Persistence == null) return;
-        // Vanilla finish order: FinishDrunkGen, then FinishGetGoodWorld.
+        // Vanilla finish order: FinishDrunkGen, FinishGetGoodWorld, then FinishRemixWorld.
         if (WorldPlan.DrunkWorld)
         {
             if (!Persistence.DrunkDungeonPaintSeeded)
@@ -1038,6 +1039,19 @@ public partial class Main : Node3D
             {
                 PaintExposedLihzahrdTempleBricks(WorldPlan.GetGoodTemplePaintColor);
                 Persistence.GetGoodTemplePaintSeeded = true;
+            }
+        }
+        if (WorldPlan.RemixTerrainActive)
+        {
+            if (!Persistence.RemixDungeonPaintSeeded)
+            {
+                PaintGeneratedRemixDungeonBricks();
+                Persistence.RemixDungeonPaintSeeded = true;
+            }
+            if (!Persistence.RemixTemplePaintSeeded)
+            {
+                PaintExposedLihzahrdTempleBricks(0, remixSplit: true);
+                Persistence.RemixTemplePaintSeeded = true;
             }
         }
     }
@@ -1101,14 +1115,19 @@ public partial class Main : Node3D
         return candidates;
     }
 
-    private (int Color, string FinalStyle, int ScannedBricks) PaintGeneratedDungeonBricks(
-        bool getGood, bool apply)
+    private static (Vector3I Origin, Vector3I Size) GetDungeonPaintRegion()
     {
         const int margin = 16;
         const int height = 83; // DungeonTopY - 72 .. DungeonTopY + 10
         int cx = WorldFeatures.DungeonCenterX, cz = WorldFeatures.DungeonCenterZ;
-        var origin = new Vector3I(cx - margin, WorldFeatures.DungeonTopY - 72, cz - margin);
-        var size = new Vector3I(margin * 2 + 1, height, margin * 2 + 1);
+        return (new Vector3I(cx - margin, WorldFeatures.DungeonTopY - 72, cz - margin),
+            new Vector3I(margin * 2 + 1, height, margin * 2 + 1));
+    }
+
+    private (int Color, string FinalStyle, int ScannedBricks) PaintGeneratedDungeonBricks(
+        bool getGood, bool apply)
+    {
+        var (origin, size) = GetDungeonPaintRegion();
         using var buffer = new VoxelBuffer();
         buffer.Create(size.X, size.Y, size.Z);
         using (var generator = new Generator())
@@ -1155,7 +1174,38 @@ public partial class Main : Node3D
         return (color, finalStyle, scanned);
     }
 
-    private void PaintExposedLihzahrdTempleBricks(int color)
+    /// <summary>Vanilla FinishRemixWorld repaints all dungeon/cracked bricks after
+    /// FinishDrunkGen/FinishGetGoodWorld: DeepPurple 22 on Corruption worlds or DeepRed 13
+    /// on Crimson worlds, split by world X half in Drunk+Remix worlds.</summary>
+    private void PaintGeneratedRemixDungeonBricks()
+    {
+        var (origin, size) = GetDungeonPaintRegion();
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+            {
+                var paint = new PaintCellData(
+                    WorldPlan.RemixFinishPaintColorForX(origin.X + x, WorldPlan.Evil,
+                        WorldPlan.DrunkWorld, WorldPlan.Seed), 0);
+                for (int y = 0; y < size.Y; y++)
+                {
+                    int model = (int)buffer.GetVoxel(x, y, z, channel);
+                    if (model <= 0) continue;
+                    string id = Blocks.Id(model);
+                    if (id is not ("BlueDungeonBrick" or "GreenDungeonBrick" or "PinkDungeonBrick" or
+                        "CrackedBlueBrick" or "CrackedGreenBrick" or "CrackedPinkBrick"))
+                        continue;
+                    WorldPaint.SetBlock(this, origin + new Vector3I(x, y, z), paint,
+                        syncCoating: false, replicate: false);
+                }
+            }
+    }
+
+    private void PaintExposedLihzahrdTempleBricks(int color, bool remixSplit = false)
     {
         // Temple bounds: stepped hull/body/cavity x/z +-12..15, y TempleTopY-32..TempleTopY.
         int cx = WorldFeatures.TempleCenterX, cz = WorldFeatures.TempleCenterZ;
@@ -1168,9 +1218,14 @@ public partial class Main : Node3D
         uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
         int brickModel = Blocks.Model("LihzahrdBrick");
         if (brickModel <= 0) return;
-        var paint = new PaintCellData(color, 0);
         for (int z = 1; z < size.Z - 1; z++)
             for (int x = 1; x < size.X - 1; x++)
+            {
+                var paint = new PaintCellData(
+                    remixSplit
+                        ? WorldPlan.RemixFinishPaintColorForX(origin.X + x, WorldPlan.Evil,
+                            WorldPlan.DrunkWorld, WorldPlan.Seed)
+                        : color, 0);
                 for (int y = 1; y < size.Y - 1; y++)
                 {
                     if ((int)buffer.GetVoxel(x, y, z, channel) != brickModel) continue;
@@ -1185,6 +1240,7 @@ public partial class Main : Node3D
                     WorldPaint.SetBlock(this, origin + new Vector3I(x, y, z), paint,
                         syncCoating: false, replicate: false);
                 }
+            }
     }
 
     /// <summary>Deterministic seed flags setup for special-seed regression tests.</summary>
@@ -2487,6 +2543,12 @@ public partial class Main : Node3D
     public int DrunkTemplePaintColorForTest => WorldPlan.DrunkTemplePaintColor;
     public bool DrunkTemplePaintSeededForTest => Persistence.DrunkTemplePaintSeeded;
     public int GetGoodTemplePaintColorForTest => WorldPlan.GetGoodTemplePaintColor;
+    public bool RemixDungeonPaintSeededForTest => Persistence.RemixDungeonPaintSeeded;
+    public bool RemixTemplePaintSeededForTest => Persistence.RemixTemplePaintSeeded;
+    public int RemixFinishPaintColorForXForTest(int x) =>
+        WorldPlan.RemixFinishPaintColorForX(x, WorldPlan.Evil, WorldPlan.DrunkWorld, WorldPlan.Seed);
+    public string RemixEvilCloudBlockIdForXForTest(int x) =>
+        WorldPlan.RemixEvilCloudBlockIdForX(x, WorldPlan.Evil, WorldPlan.DrunkWorld, WorldPlan.Seed);
     public int TempleTopY => WorldFeatures.TempleTopY;
     public int TempleSurfaceY => WorldFeatures.TempleSurfaceY;
     public int CorruptionSurfaceY => WorldFeatures.CorruptionSurfaceY;

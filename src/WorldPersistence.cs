@@ -34,6 +34,10 @@ public sealed class WorldPersistence
     public bool GetGoodDungeonPaintSeeded { get; set; }
     /// <summary>True after the For the Worthy FinishGetGoodWorld Lihzahrd Temple paint was seeded once.</summary>
     public bool GetGoodTemplePaintSeeded { get; set; }
+    /// <summary>True after the Remix FinishRemixWorld dungeon brick paint was seeded once.</summary>
+    public bool RemixDungeonPaintSeeded { get; set; }
+    /// <summary>True after the Remix FinishRemixWorld Lihzahrd Temple paint was seeded once.</summary>
+    public bool RemixTemplePaintSeeded { get; set; }
     /// <summary>True after the For the Worthy FinishGetGoodWorld Ash lava pockets were seeded once.</summary>
     public bool GetGoodLavaPocketsSeeded { get; set; }
     public int AltarSmashCount { get; set; }
@@ -169,6 +173,8 @@ public sealed class WorldPersistence
         DrunkTemplePaintSeeded = false;
         GetGoodDungeonPaintSeeded = false;
         GetGoodTemplePaintSeeded = false;
+        RemixDungeonPaintSeeded = false;
+        RemixTemplePaintSeeded = false;
         GetGoodLavaPocketsSeeded = false;
         AltarSmashCount = 0;
         HardmodeOreTier = string.Empty;
@@ -276,6 +282,8 @@ public sealed class WorldPersistence
             DrunkTemplePaintSeeded = state.DrunkTemplePaintSeeded;
             GetGoodDungeonPaintSeeded = state.GetGoodDungeonPaintSeeded;
             GetGoodTemplePaintSeeded = state.GetGoodTemplePaintSeeded;
+            RemixDungeonPaintSeeded = state.RemixDungeonPaintSeeded;
+            RemixTemplePaintSeeded = state.RemixTemplePaintSeeded;
             GetGoodLavaPocketsSeeded = state.GetGoodLavaPocketsSeeded;
             AltarSmashCount = Math.Max(0, state.AltarSmashCount);
             HardmodeOreTier = state.HardmodeOreTier ?? string.Empty;
@@ -588,6 +596,8 @@ public sealed class WorldPersistence
             DrunkTemplePaintSeeded = DrunkTemplePaintSeeded,
             GetGoodDungeonPaintSeeded = GetGoodDungeonPaintSeeded,
             GetGoodTemplePaintSeeded = GetGoodTemplePaintSeeded,
+            RemixDungeonPaintSeeded = RemixDungeonPaintSeeded,
+            RemixTemplePaintSeeded = RemixTemplePaintSeeded,
             GetGoodLavaPocketsSeeded = GetGoodLavaPocketsSeeded,
             AltarSmashCount = AltarSmashCount,
             HardmodeOreTier = HardmodeOreTier,
@@ -876,6 +886,8 @@ public sealed class WorldPersistence
         public bool DrunkTemplePaintSeeded { get; set; }
         public bool GetGoodDungeonPaintSeeded { get; set; }
         public bool GetGoodTemplePaintSeeded { get; set; }
+        public bool RemixDungeonPaintSeeded { get; set; }
+        public bool RemixTemplePaintSeeded { get; set; }
         public bool GetGoodLavaPocketsSeeded { get; set; }
         public int AltarSmashCount { get; set; }
         public string HardmodeOreTier { get; set; } = string.Empty;

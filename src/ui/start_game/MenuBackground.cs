@@ -64,17 +64,16 @@ public partial class MenuBackground : Control
         startRoot.MoveChild(_skyRect, 0);
 
         // Keep the scene's forest as a fallback if the local asset pack is absent.
+        // Reference Menu.png uses the vanilla blue cliff/valley sky-island backdrop
+        // (Background_93 + Background_94), without foreground pines or cloud bands.
         if (LocalAssets.Image("Background_93") is { } cliffs &&
-            LocalAssets.Image("Background_11") is { } pines)
+            LocalAssets.Image("Background_94") is { } valley)
         {
             foreach (var child in GetChildren())
                 if (child is Parallax2D trees) trees.Hide();
 
-            AddBand("HighClouds", LocalAssets.Image("Background_112"), 0.015f, 0.78f, 10);
-            AddBand("Cliffs", cliffs, 0.245f, 2f, 3);
-            AddBand("Valley", LocalAssets.Image("Background_94"), 0.51f, 1.65f, 6);
-            AddBand("LowClouds", LocalAssets.Image("Background_112"), 0.39f, 0.62f, 16);
-            AddBand("Pines", pines, 0.55f, 2.7f, 14);
+            AddBand("Cliffs", cliffs, 0.30f, 1.72f, 3);
+            AddBand("Valley", valley, 0.55f, 1.55f, 6);
         }
 
         var mainButtons = GetParent<StartGame>().UIManager.MainButtons;

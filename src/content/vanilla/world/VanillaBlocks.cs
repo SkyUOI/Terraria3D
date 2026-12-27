@@ -253,6 +253,7 @@ internal static class VanillaBlocks
         mod.AddBlock("JungleGrass", new BlockInfo("JungleGrass", Hardness: 0.6f, BiomeAffiliation: "Jungle"));
         mod.AddBlock("MushroomGrass", new BlockInfo("MushroomGrass", Hardness: 0.6f, BiomeAffiliation: "Mushroom"));
         mod.AddBlock("AshGrass", new BlockInfo("AshGrass", Hardness: 0.8f));
+        mod.AddBlock("AshPlants", new BlockInfo("AshPlants", Hardness: 0f, IsSolid: false, CanPlace: false));
         mod.AddBlock("HellstoneOre", new BlockInfo("HellstoneOre", Hardness: 4.0f));
         mod.AddBlock("ClayBlock", new BlockInfo("ClayBlock", Hardness: 0.6f));
         mod.AddBlock("SlushBlock", new BlockInfo("SlushBlock", Hardness: 0.5f, BiomeAffiliation: "Snow"));

@@ -137,6 +137,8 @@ public partial class Player : CharacterBody3D, IDamageable
     /// <summary>Test overrides for MushroomPlants tile 71 Next(40) seed / Next(2) mushroom rolls.</summary>
     public int MushroomPlantSeedRollOverrideForTest { get; set; } = -1;
     public int MushroomPlantMushroomRollOverrideForTest { get; set; } = -1;
+    /// <summary>Test override for AshPlants tile 637 Next(100) seed roll: -1 random, 0 success.</summary>
+    public int AshPlantsSeedRollOverrideForTest { get; set; } = -1;
     /// <summary>Test override for Vines + CordageGuide Next(2): -1 random, 0 success, 1 fail.</summary>
     public int VineCordageRollOverrideForTest { get; set; } = -1;
     /// <summary>Test override for Hallowed Plants tile 73 Lucky Clover Next(1000): -1 random, 0 success.</summary>
@@ -2047,6 +2049,7 @@ public partial class Player : CharacterBody3D, IDamageable
         int luckyCloverCount = PlantDropRules.LuckyCloverDropCount(blockId, LuckyCloverRollOverrideForTest);
         var mushroomPlantDrops = PlantDropRules.MushroomPlantDrops(blockId,
             MushroomPlantSeedRollOverrideForTest, MushroomPlantMushroomRollOverrideForTest);
+        int ashPlantsSeedCount = PlantDropRules.AshPlantsSeedDropCount(blockId, AshPlantsSeedRollOverrideForTest);
         // Vanilla Player.ItemCheck_CutTiles Sickle branch: cutting wild plants yields Hay.
         int hayCount = 0;
         if (Inventory.SelectedItem?.ItemId == PlantDropRules.SickleItemId)
@@ -2071,6 +2074,8 @@ public partial class Player : CharacterBody3D, IDamageable
             Inventory.AddItem(PlantDropRules.MushroomGrassSeedsItemId, mushroomPlantDrops.Seeds);
         if (mushroomPlantDrops.Mushrooms > 0)
             Inventory.AddItem(PlantDropRules.GlowingMushroomItemId, mushroomPlantDrops.Mushrooms);
+        if (ashPlantsSeedCount > 0)
+            Inventory.AddItem(PlantDropRules.AshGrassSeedsItemId, ashPlantsSeedCount);
         if (hayCount > 0)
             Inventory.AddItem(PlantDropRules.HayItemId, hayCount);
         return true;

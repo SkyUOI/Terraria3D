@@ -26,6 +26,9 @@ public static class PlantDropRules
     public const string MushroomPlantsBlockId = "MushroomPlants";
     public const string MushroomGrassSeedsItemId = "MushroomGrassSeeds";
     public const string GlowingMushroomItemId = "GlowingMushroom";
+    public const string AshPlantsBlockId = "AshPlants";
+    public const string AshGrassSeedsItemId = "AshGrassSeeds";
+    public const int AshPlantsSeedDropDenominator = 100;
     /// <summary>WorldGen.KillTile_GetItemDrops tile 61: Main.rand.Next(20) == 0.</summary>
     public const int JungleRoseDropDenominator = 20;
 
@@ -52,7 +55,7 @@ public static class PlantDropRules
     /// staying out of the tile 3/73 seed-dropping set; CobwebBlock is excluded.
     /// </summary>
     public static bool IsHayDroppingPlant(string? blockId) =>
-        IsSeedDroppingPlant(blockId) || blockId == JungleRoseBlockId || blockId == MushroomPlantsBlockId;
+        IsSeedDroppingPlant(blockId) || blockId == JungleRoseBlockId || blockId == MushroomPlantsBlockId || blockId == AshPlantsBlockId;
 
     /// <summary>Vanilla WorldGen.KillTile_GetItemDrops case 227: dye flower drops its own item.</summary>
     public static int SkyBlueFlowerDropCount(string? blockId) =>
@@ -108,6 +111,18 @@ public static class PlantDropRules
         if (seedRoll % 40 == 0) return (1, 0);
         int mushroomRoll = mushroomRollOverride >= 0 ? mushroomRollOverride : GD.RandRange(0, 1);
         return mushroomRoll % 2 == 0 ? (0, 1) : (0, 0);
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.KillTile_GetItemDrops case 637 (AshPlants): Main.rand.Next(100)==0
+    /// drops AshGrassSeeds 5214; otherwise no item. rollOverride &lt; 0 uses randomized
+    /// Next(100); deterministic tests pass 0..99.
+    /// </summary>
+    public static int AshPlantsSeedDropCount(string? blockId, int rollOverride = -1)
+    {
+        if (blockId != AshPlantsBlockId) return 0;
+        int roll = rollOverride >= 0 ? rollOverride : GD.RandRange(0, AshPlantsSeedDropDenominator - 1);
+        return roll == 0 ? 1 : 0;
     }
 
     /// <summary>

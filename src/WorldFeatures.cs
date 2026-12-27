@@ -260,6 +260,118 @@ internal static class WorldFeatures
         GenerateGraniteCave(data, origin, size);
         GenerateSpiderCave(data, origin, size);
         GenerateUnderworldHousesAndAshForest(data, origin, size);
+        PlantAshPlants(data, origin, size);
+    }
+
+    /// <summary>
+    /// Vanilla GrassPlantsEvilPlantsAndPumpkinsOnSurface pass (WorldGen.cs:16724):
+    /// every exposed AshGrass (TileID 633) cell gets an AshPlants (TileID 637) cutout.
+    /// Compressed 3D mapping: outer Underworld Ash Forest floors and the Remix
+    /// starting mound AshGrass rim/lip, excluding ruined Underworld house footprints.
+    /// Runs after all structures so trees/houses/chests are never overwritten, and uses
+    /// a pure world-coordinate floor probe for a sub-buffer's bottom row so overlap
+    /// generation matches full chunks exactly.
+    /// </summary>
+    public static void PlantAshPlants(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        EnsureBlockCache();
+        ushort plants = (ushort)Blocks.Model("AshPlants");
+        if (_ashGrass == 0 || plants == 0) return;
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+            {
+                int worldX = origin.X + x, worldZ = origin.Z + z;
+                int colBase = (z * size.X + x) * size.Y;
+                for (int y = 0; y < size.Y; y++)
+                {
+                    int idx = colBase + y;
+                    if (data[idx] != 0) continue;
+                    int worldY = origin.Y + y;
+                    if (!IsAshGrassForPlantSurfaceAt(worldX, worldY - 1, worldZ)) continue;
+                    if (y > 0 && data[idx - 1] != _ashGrass) continue;
+                    data[idx] = plants;
+                }
+            }
+    }
+
+    private static bool IsAshGrassForPlantSurfaceAt(int worldX, int worldY, int worldZ)
+    {
+        if (IsInUnderworldStructureFootprint(worldX, worldY, worldZ)) return false;
+        if (WorldPlan.RemixTerrainActive && IsRemixMoundOverwriteCell(worldX, worldY, worldZ))
+            return IsRemixMoundAshGrassSurface(worldX, worldY, worldZ);
+        int depth = BiomeDetector.GetSurfaceHeight(worldX, worldZ) - worldY;
+        if (depth < WorldPlan.UnderworldBaseDepth) return false;
+        return UnderworldBlock(worldX, worldY, worldZ, depth, _ash) == _ashGrass;
+    }
+
+    /// <summary>True inside any ruined Underworld house or fortress footprint box (cleared/
+    /// re-walled by StampHellHouse); no AshGrass flora is placed in those cells.</summary>
+    private static bool IsInUnderworldStructureFootprint(int x, int y, int z)
+    {
+        const int half = 6;
+        const int height = 14;
+        static bool InHouse(int x, int y, int z, int hx, int hz, int floorY) =>
+            Math.Abs(x - hx) <= half + 2 && Math.Abs(z - hz) <= half + 2 &&
+            y >= floorY - 10 && y <= floorY + height + 2;
+        if (InHouse(x, y, z, HellFortCenterX, HellFortCenterZ, HellFortFloorY)) return true;
+
+        static int FloorDiv(int value, int divisor) =>
+            value >= 0 ? value / divisor : (value - divisor + 1) / divisor;
+        const int grid = 56;
+        int minGx = FloorDiv(x - 70, grid), maxGx = FloorDiv(x + 70, grid);
+        int minGz = FloorDiv(z - 70, grid), maxGz = FloorDiv(z + 70, grid);
+        for (int gz = minGz; gz <= maxGz; gz++)
+            for (int gx = minGx; gx <= maxGx; gx++)
+            {
+                uint h = Hash(gx, 666, gz);
+                if ((h % 3) != 0) continue;
+                int hx = gx * grid + 10 + (int)((h >> 4) % 36);
+                int hz = gz * grid + 10 + (int)((h >> 12) % 36);
+                if (Math.Abs(hx) > WorldPlan.UnderworldHellHouseHalfX) continue;
+                if (Math.Abs(hx - HellFortCenterX) < 22 && Math.Abs(hz - HellFortCenterZ) < 22)
+                    continue;
+                int surf = BiomeDetector.GetSurfaceHeight(hx, hz);
+                int floorY = surf - WorldPlan.UnderworldBaseDepth + (int)((h >> 20) % 7) - 3;
+                if (InHouse(x, y, z, hx, hz, floorY)) return true;
+            }
+        return false;
+    }
+
+    private static bool IsRemixMoundOverwriteCell(int x, int y, int z)
+    {
+        int rx = RemixMoundHalfX, rz = RemixMoundHalfZ;
+        float nx = x / (float)rx, nz = z / (float)rz;
+        if (nx * nx + nz * nz <= 1.0f &&
+            y >= RemixSpawnFloorY - 6 && y <= RemixSpawnFloorY + 16)
+            return true;
+        float lx = x / (float)(rx + 1), lz = z / (float)(rz + 1);
+        float ld = lx * lx + lz * lz;
+        return y == RemixSpawnFloorY + 1 && ld <= 1.0f && ld >= 0.72f;
+    }
+
+    private static bool IsRemixMoundAshGrassSurface(int x, int y, int z)
+    {
+        int floorY = RemixSpawnFloorY;
+        int rx = RemixMoundHalfX, rz = RemixMoundHalfZ;
+        if (y == floorY)
+        {
+            float nx = x / (float)rx, nz = z / (float)rz;
+            if (nx * nx + nz * nz > 1.0f) return false;
+            bool core = Math.Abs(x) <= 6 && Math.Abs(z) <= 5;
+            return !core;
+        }
+        if (y == floorY + 1)
+        {
+            // Deterministic Remix mound Ash Trees root at floorY+1; those cells are trunks,
+            // not exposed AshGrass.
+            (int tx, int tz)[] trees = [(8, 4), (-8, -3), (4, 7), (-5, -7)];
+            foreach (var (tx, tz) in trees)
+                if (x == tx && z == tz) return false;
+            float lx = x / (float)(rx + 1), lz = z / (float)(rz + 1);
+            float ld = lx * lx + lz * lz;
+            return ld <= 1.0f && ld >= 0.72f;
+        }
+        return false;
     }
 
     /// <summary>

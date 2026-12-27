@@ -67,6 +67,7 @@ func _build_anchors() -> void:
 		"inlet": pump_sw + Vector3i.RIGHT,
 		"outlet": pump_sw + Vector3i.RIGHT * 3,
 		"late": base + Vector3i(54, 16, 0),
+		"stale": base + Vector3i(60, 16, 0),
 		"ack": base + Vector3i(-10, 16, 4),
 	}
 
@@ -184,7 +185,15 @@ func run_client():
 			"Client did not mirror pump liquid transfer (out=%d/%d in=%d)." % [world.FluidSystem.GetSimulationLevelAt(outlet_world), world.FluidSystem.GetSimulationFluidTypeAt(outlet_world), world.FluidSystem.GetSimulationLevelAt(inlet_world)]):
 		return
 
-	# Phase E: rejoin fixture snapshot updates existing fixtures and spawns late fixture.
+	# Phase E: rejoin fixture snapshot updates existing fixtures, removes host-absent
+	# local fixtures (stale + wrong-id at host late cell) and spawns late fixture.
+	var stale_cell: Vector3i = a["stale"]
+	if not _place_device("MusicBoxUnderground", stale_cell):
+		return fail("Client failed to place stale local fixture.")
+	if not _place_device("MusicBoxUnderground", late_cell):
+		return fail("Client failed to place wrong-id local fixture at late cell.")
+	if _fixture_at(stale_cell) == null or _fixture_at(late_cell) == null:
+		return fail("Client local stale/wrong-id fixtures missing before rejoin.")
 	await process_frame
 	net.Disconnect()
 	await create_timer(0.8).timeout
@@ -197,10 +206,10 @@ func run_client():
 	if not await _wait_until(func(): return net.FixtureSnapshotPacketsReceived >= 1, 15.0,
 			"Client did not receive rejoin fixture snapshot."):
 		return
-	if not await _wait_until(func(): return _fixture_at(late_cell) != null and bool(_fixture_at(late_cell).IsNetworkProxy) and bool(_fixture_at(late_cell).LightOff) and _fixture_at(music) != null and not bool(_fixture_at(music).MusicPlaying) and _fixture_at(lamp) != null and bool(_fixture_at(lamp).LightOff), 20.0,
-			"Rejoin fixture snapshot did not restore/spawn late lights."):
+	if not await _wait_until(func(): return _fixture_at(late_cell) != null and str(_fixture_at(late_cell).FurnitureId) == "GoldenLamp" and bool(_fixture_at(late_cell).IsNetworkProxy) and bool(_fixture_at(late_cell).LightOff) and _fixture_at(music) != null and not bool(_fixture_at(music).MusicPlaying) and _fixture_at(lamp) != null and bool(_fixture_at(lamp).LightOff) and _fixture_at(stale_cell) == null and int(net.FixtureSnapshotRemovals) >= 2, 20.0,
+			"Rejoin fixture snapshot did not restore/spawn late lights or remove stale/wrong-id fixtures (removed=%d)." % int(net.FixtureSnapshotRemovals)):
 		return
-	print("MP_WIRING_FX_CLIENT_OK fixtures=%d spawned=%d" % [net.FixtureStatePacketsReceived, net.FixtureSpawnPacketsReceived])
+	print("MP_WIRING_FX_CLIENT_OK fixtures=%d spawned=%d removed=%d" % [net.FixtureStatePacketsReceived, net.FixtureSpawnPacketsReceived, net.FixtureSnapshotRemovals])
 	await create_timer(0.9).timeout
 	if is_instance_valid(net):
 		net.Disconnect()

@@ -357,6 +357,7 @@ public partial class MultiplayerManager : Node
     public int FixtureStatePacketsReceived { get; private set; }
     public int FixtureSnapshotPacketsSent { get; private set; }
     public int FixtureSnapshotPacketsReceived { get; private set; }
+    public int FixtureSnapshotRemovals { get; private set; }
     public int FixtureSpawnPacketsReceived { get; private set; }
     public int CrateOpenRequestsSent { get; private set; }
     public int CrateOpenRequestsReceived { get; private set; }
@@ -674,6 +675,7 @@ public partial class MultiplayerManager : Node
         FixtureStatePacketsReceived = 0;
         FixtureSnapshotPacketsSent = 0;
         FixtureSnapshotPacketsReceived = 0;
+        FixtureSnapshotRemovals = 0;
         FixtureSpawnPacketsReceived = 0;
         _worldSyncTimer = 0f;
         _appearanceSyncTimer = 0f;
@@ -4399,6 +4401,7 @@ public partial class MultiplayerManager : Node
         if (fixture != null && fixture.FurnitureId != furnitureId)
         {
             fixture.QueueFree();
+            FixtureSnapshotRemovals++;
             fixture = null;
         }
         if (fixture == null)
@@ -4448,12 +4451,23 @@ public partial class MultiplayerManager : Node
         catch (JsonException) { return; }
         if (snapshot == null) return;
         FixtureSnapshotPacketsReceived++;
+        var keep = new HashSet<string>(StringComparer.Ordinal);
         foreach (var state in snapshot.Fixtures)
         {
             if (state == null || string.IsNullOrWhiteSpace(state.FurnitureId) ||
                 state.FurnitureId.Length > 128) continue;
-            ApplyFixtureNetState(new Vector3I(state.X, state.Y, state.Z), state.FurnitureId,
-                state.LightOff, state.MusicPlaying);
+            var pos = new Vector3I(state.X, state.Y, state.Z);
+            keep.Add($"{pos.X},{pos.Y},{pos.Z}|{state.FurnitureId}");
+            ApplyFixtureNetState(pos, state.FurnitureId, state.LightOff, state.MusicPlaying);
+        }
+        // Host-authoritative fixture set: remove local switchable fixtures that the host
+        // no longer has (including stale fixtures from before a rejoin).
+        foreach (var fixture in EnumerateSwitchableFixtures())
+        {
+            string key = $"{fixture.VoxelPos.X},{fixture.VoxelPos.Y},{fixture.VoxelPos.Z}|{fixture.FurnitureId}";
+            if (keep.Contains(key)) continue;
+            fixture.QueueFree();
+            FixtureSnapshotRemovals++;
         }
     }
 

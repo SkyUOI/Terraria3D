@@ -84,12 +84,15 @@ func _assert_plants_on_grass(progress: Node, buf: VoxelBuffer, label: String) ->
 	var bad_floor := 0
 	var first_bad := Vector3i(-999, -999, -999)
 	var first_plant := Vector3i(-999, -999, -999)
+	var models := {}
 	for z in sz.z:
 		for x in sz.x:
 			for y in range(1, sz.y):
-				if _id(progress, int(buf.get_voxel(x, y, z, 0))) != "AshPlants":
+				var m := int(buf.get_voxel(x, y, z, 0))
+				if _id(progress, m) != "AshPlants":
 					continue
 				plants += 1
+				models[m] = int(models.get(m, 0)) + 1
 				if first_plant == Vector3i(-999, -999, -999):
 					first_plant = Vector3i(x, y, z)
 				if _id(progress, int(buf.get_voxel(x, y - 1, z, 0))) != "AshGrass":
@@ -98,7 +101,7 @@ func _assert_plants_on_grass(progress: Node, buf: VoxelBuffer, label: String) ->
 						first_bad = Vector3i(x, y, z)
 	assert_int(bad_floor).override_failure_message(
 		"%s: AshPlants must sit on AshGrass, first bad=%s" % [label, str(first_bad)]).is_equal(0)
-	return {"plants": plants, "first": first_plant}
+	return {"plants": plants, "first": first_plant, "models": models}
 
 func _seam_mismatch(full: VoxelBuffer, full_size: Vector3i, sub: VoxelBuffer, sub_origin_local: Vector3i, sub_size: Vector3i) -> int:
 	var mismatches := 0
@@ -126,6 +129,13 @@ func test_ash_plants_generate_on_mound_and_ash_forest_with_seams() -> void:
 	var mound_plants := int(mound_info.get("plants", 0))
 	assert_int(mound_plants).override_failure_message(
 		"Remix starting mound AshGrass rim must grow AshPlants").is_greater(30)
+	var mound_models: Dictionary = mound_info.get("models", {})
+	assert_int(mound_models.size()).override_failure_message(
+		"Remix mound FinishRemixWorld flower patch must use frames 6..10 (got models %s)" % str(mound_models)).is_greater_equal(4)
+	for model_key in mound_models.keys():
+		assert_int(int(model_key)).override_failure_message(
+			"Remix mound AshPlants must use flower frame model %d..%d, got %d" % [
+				plant_model + 6, plant_model + 10, int(model_key)]).is_between(plant_model + 6, plant_model + 10)
 
 	# Sub-buffer whose bottom row has plants sitting on AshGrass outside the buffer.
 	var sub_y := floor_y + 1
@@ -138,7 +148,8 @@ func test_ash_plants_generate_on_mound_and_ash_forest_with_seams() -> void:
 	var bottom_plants := 0
 	for z in sub_size.z:
 		for x in sub_size.x:
-			if int(mound_sub.get_voxel(x, 0, z, 0)) == plant_model:
+			var bottom_model := int(mound_sub.get_voxel(x, 0, z, 0))
+			if _id(progress, bottom_model) == "AshPlants":
 				bottom_plants += 1
 	assert_int(bottom_plants).override_failure_message(
 		"Seam probe should cover AshPlants in sub-buffer bottom row").is_greater(0)
@@ -152,6 +163,13 @@ func test_ash_plants_generate_on_mound_and_ash_forest_with_seams() -> void:
 	var forest_plants := int(forest_info.get("plants", 0))
 	assert_int(forest_plants).override_failure_message(
 		"Remix outer Underworld Ash Forest must grow AshPlants").is_greater(50)
+	var forest_models: Dictionary = forest_info.get("models", {})
+	assert_int(forest_models.size()).override_failure_message(
+		"Outer Ash Forest AshPlants must use default frames 0..5 (got models %s)" % str(forest_models)).is_greater_equal(3)
+	for model_key in forest_models.keys():
+		assert_int(int(model_key)).override_failure_message(
+			"Outer Ash Forest AshPlants must use grass frame model %d..%d, got %d" % [
+				plant_model, plant_model + 5, int(model_key)]).is_between(plant_model, plant_model + 5)
 
 	# Pick an interior AshPlants cell and regenerate a 16^3 sub-buffer with the plant in
 	# its bottom row to exercise the pure world-coordinate floor probe.
@@ -159,7 +177,7 @@ func test_ash_plants_generate_on_mound_and_ash_forest_with_seams() -> void:
 	for z in range(9, 23):
 		for x in range(9, 23):
 			for y in range(1, 44):
-				if int(forest_buf.get_voxel(x, y, z, 0)) == plant_model:
+				if _id(progress, int(forest_buf.get_voxel(x, y, z, 0))) == "AshPlants":
 					interior_plant = Vector3i(x, y, z)
 					break
 			if interior_plant.x >= 0:
@@ -168,18 +186,19 @@ func test_ash_plants_generate_on_mound_and_ash_forest_with_seams() -> void:
 			break
 	assert_int(interior_plant.x).override_failure_message(
 		"Ash Forest probe region must contain an interior AshPlants").is_greater_equal(0)
+	var interior_model := int(forest_buf.get_voxel(interior_plant.x, interior_plant.y, interior_plant.z, 0))
 	var probe_origin_local := Vector3i(interior_plant.x - 8, interior_plant.y - 0, interior_plant.z - 8)
 	var probe_size := Vector3i(16, 16, 16)
 	var probe_world := forest_origin + probe_origin_local
 	var probe_buf := _gen(world, probe_world, probe_size)
 	assert_int(int(probe_buf.get_voxel(8, 0, 8, 0))).override_failure_message(
-		"Sub-buffer bottom-row AshPlants probe must match full chunk").is_equal(plant_model)
+		"Sub-buffer bottom-row AshPlants probe must match full chunk").is_equal(interior_model)
 	var forest_seam := _seam_mismatch(forest_buf, forest_size, probe_buf, probe_origin_local, probe_size)
 	assert_int(forest_seam).override_failure_message(
 		"Ash Forest AshPlants sub-buffer seam mismatch").is_equal(0)
 
-	# Remix FinishRemixWorld random glowing frame patches are represented by frame 0 only;
-	# no frame metadata here. Ensure the starting core remains clear of plants.
+	# Remix FinishRemixWorld central flower frames 6..10 are verified above; ensure the
+	# starting mound core remains clear of plants.
 	assert_str(_id(progress, int(mound_buf.get_voxel(16, 3, 14, 0)))).is_equal("Air")
 	await Helper.dispose_world(self, world)
 
@@ -194,8 +213,15 @@ func test_ash_plants_generate_on_mound_and_ash_forest_with_seams() -> void:
 	var normal_plants := int(normal_info.get("plants", 0))
 	assert_int(normal_plants).override_failure_message(
 		"Normal world outer Underworld Ash Forest must grow AshPlants").is_greater(50)
-	print("AshPlants worldgen: mound_plants=%d bottom_plants=%d forest_plants=%d normal_forest_plants=%d seam_mismatch=%d" % [
-		mound_plants, bottom_plants, forest_plants, normal_plants, seam_mismatches + forest_seam])
+	var normal_models: Dictionary = normal_info.get("models", {})
+	assert_int(normal_models.size()).override_failure_message(
+		"Normal world AshPlants must use default frames 0..5 (got models %s)" % str(normal_models)).is_greater_equal(3)
+	var normal_base := int(normal_world.GetBlockModel("AshPlants"))
+	for model_key in normal_models.keys():
+		assert_int(int(model_key)).is_between(normal_base, normal_base + 5)
+	print("AshPlants worldgen: mound_plants=%d mound_models=%s bottom_plants=%d forest_plants=%d forest_models=%s normal_forest_plants=%d normal_models=%s seam_mismatch=%d" % [
+		mound_plants, str(mound_models), bottom_plants, forest_plants, str(forest_models),
+		normal_plants, str(normal_models), seam_mismatches + forest_seam])
 	await Helper.dispose_world(self, normal_world)
 
 func test_ash_plants_cut_drops_follow_vanilla_case_637() -> void:

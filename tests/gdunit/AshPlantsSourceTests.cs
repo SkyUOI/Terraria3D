@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GdUnit4;
 using Godot;
 using Terraria3D;
@@ -44,6 +45,19 @@ public partial class AshPlantsSourceTests
         AssertObject(image).OverrideFailureMessage("Tiles_637 image decode").IsNotNull();
         AssertInt(image?.GetWidth() ?? 0).IsEqual(198);
         AssertInt(image?.GetHeight() ?? 0).IsEqual(22);
+
+        // All 11 Tiles_637 frames are appended as plant model variants aliased to AshPlants.
+        AssertInt(BlockPalette.AshPlantFrameCount).IsEqual(11);
+        var variantModels = new HashSet<int>();
+        for (int frame = 0; frame < BlockPalette.AshPlantFrameCount; frame++)
+        {
+            int frameModel = frame == 0 ? model : Blocks.Model($"ashplants_f{frame}");
+            AssertInt(frameModel).OverrideFailureMessage($"AshPlants frame {frame} model").IsNotEqual(0);
+            AssertBool(variantModels.Add(frameModel)).OverrideFailureMessage($"AshPlants frame {frame} unique model").IsTrue();
+            AssertString(Blocks.Id(frameModel)).OverrideFailureMessage($"frame {frame} maps back to AshPlants").IsEqual("AshPlants");
+            AssertBool(Blocks.IsCuttableModel(frameModel)).IsTrue();
+        }
+        AssertInt(variantModels.Count).IsEqual(11);
 
         AssertBool(items.ContainsKey("AshGrassSeeds")).IsTrue();
         AssertBool(PlantDropRules.IsSeedDroppingPlant("AshPlants")).IsFalse();

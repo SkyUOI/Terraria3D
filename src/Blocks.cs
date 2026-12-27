@@ -86,6 +86,16 @@ public static class Blocks
                 ids[coated] = baseId;
             modelShapes[coated] = modelShapes.GetValueOrDefault(baseModel, 0);
         }
+        foreach (var (resourceName, blockId) in BlockPalette.PlantVariantModelAliases)
+        {
+            int variantModel = Library.GetModelIndexFromResourceName(resourceName);
+            if (variantModel >= 0 && registry.ContainsKey(blockId))
+            {
+                models[resourceName] = variantModel;
+                ids[variantModel] = blockId;
+                modelShapes[variantModel] = 0;
+            }
+        }
         _registry = registry;
         _models = models.ToFrozenDictionary();
         _shapeModels = shapeModels.ToFrozenDictionary();

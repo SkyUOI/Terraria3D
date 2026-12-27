@@ -170,12 +170,15 @@ func run() -> void:
 	var mound_buf := _gen(mound_origin, mound_size)
 	var mound_plants := 0
 	var mound_bad_floor := 0
+	var mound_models := {}
 	for z in mound_size.z:
 		for x in mound_size.x:
 			for y in range(1, mound_size.y):
-				if int(mound_buf.get_voxel(x, y, z, 0)) != plant_model:
+				var mm := int(mound_buf.get_voxel(x, y, z, 0))
+				if _id(mm) != "AshPlants":
 					continue
 				mound_plants += 1
+				mound_models[mm] = int(mound_models.get(mm, 0)) + 1
 				if _id(int(mound_buf.get_voxel(x, y - 1, z, 0))) != "AshGrass":
 					mound_bad_floor += 1
 
@@ -186,13 +189,16 @@ func run() -> void:
 	var forest_buf := _gen(forest_origin, forest_size)
 	var forest_plants := 0
 	var forest_bad_floor := 0
+	var forest_models := {}
 	var plant_cells: Array[Vector3i] = []
 	for z in forest_size.z:
 		for x in forest_size.x:
 			for y in range(1, forest_size.y):
-				if int(forest_buf.get_voxel(x, y, z, 0)) != plant_model:
+				var fm := int(forest_buf.get_voxel(x, y, z, 0))
+				if _id(fm) != "AshPlants":
 					continue
 				forest_plants += 1
+				forest_models[fm] = int(forest_models.get(fm, 0)) + 1
 				if _id(int(forest_buf.get_voxel(x, y - 1, z, 0))) != "AshGrass":
 					forest_bad_floor += 1
 				if x >= 8 and x < forest_size.x - 8 and z >= 8 and z < forest_size.z - 8 and y < forest_size.y - 8:
@@ -221,7 +227,7 @@ func run() -> void:
 					if q.x < 0 or q.y < 0 or q.z < 0 or q.x >= forest_size.x or q.y >= forest_size.y or q.z >= forest_size.z:
 						continue
 					var qm := int(forest_buf.get_voxel(q.x, q.y, q.z, 0))
-					if qm == plant_model and absi(dz) <= 5 and absi(dx) <= 5 and dy >= 0 and dy <= 2:
+					if _id(qm) == "AshPlants" and absi(dz) <= 5 and absi(dx) <= 5 and dy >= 0 and dy <= 2:
 						nearby += 1
 					elif qm != 0 and _id(qm) == "AshTrunk":
 						nearby_trunks += 1
@@ -232,8 +238,15 @@ func run() -> void:
 			best_target = pcell
 			best_cam = cam
 
+	var frames_ok := mound_models.size() >= 4 and forest_models.size() >= 3
+	for mk in mound_models.keys():
+		if int(mk) < plant_model + 6 or int(mk) > plant_model + 10:
+			frames_ok = false
+	for mk in forest_models.keys():
+		if int(mk) < plant_model or int(mk) > plant_model + 5:
+			frames_ok = false
 	var counts_ok := flags_and_model and mound_plants > 30 and forest_plants > 50 \
-		and mound_bad_floor == 0 and forest_bad_floor == 0 and best_target.x >= 0
+		and mound_bad_floor == 0 and forest_bad_floor == 0 and best_target.x >= 0 and frames_ok
 
 	light = OmniLight3D.new()
 	light.omni_range = 30.0
@@ -265,10 +278,10 @@ func run() -> void:
 		await shot("02_ash_forest_ash_plants")
 
 	var ok := counts_ok and best_target.x >= 0
-	print("Ash plants showcase complete: ok=%s flags_model=%s counts=%s mound_plants=%d forest_plants=%d mound_bad=%d forest_bad=%d target=%s cam=%s forest_origin=%s" % [
-		str(ok), str(flags_and_model), str(counts_ok), mound_plants, forest_plants,
-		mound_bad_floor, forest_bad_floor, str(forest_origin + best_target),
-		str(forest_origin + best_cam), str(forest_origin)])
+	print("Ash plants showcase complete: ok=%s flags_model=%s counts=%s frames=%s mound_plants=%d forest_plants=%d mound_models=%s forest_models=%s mound_bad=%d forest_bad=%d target=%s cam=%s forest_origin=%s" % [
+		str(ok), str(flags_and_model), str(counts_ok), str(frames_ok), mound_plants, forest_plants,
+		str(mound_models), str(forest_models), mound_bad_floor, forest_bad_floor,
+		str(forest_origin + best_target), str(forest_origin + best_cam), str(forest_origin)])
 	world.queue_free()
 	await create_timer(0.3).timeout
 	quit(0 if ok else 1)

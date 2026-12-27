@@ -127,6 +127,7 @@ internal static class WorldFeatures
     // Cached ushort block models populated on main thread in Seed() for fast thread-safe worker generation.
     private static ushort _dirt, _stone, _wood, _clay, _silt, _slush, _hardenedSand, _mud, _mushroomGrass;
     private static ushort _ash, _ashGrass, _obsidian, _hellstoneOre, _lifeCrystal;
+    private static readonly ushort[] _ashPlantFrames = new ushort[BlockPalette.AshPlantFrameCount];
     private static ushort _crispyHoneyBlock, _shimmerBlock;
     private static ushort _tier1Ore, _tier2Ore, _tier3Ore, _tier4Ore, _demoniteOre, _crimtaneOre;
     private static ushort _amethyst, _topaz, _sapphire, _emerald, _ruby, _diamond, _amber;
@@ -204,6 +205,9 @@ internal static class WorldFeatures
         _obsidian = (ushort)Blocks.Model("Obsidian");
         _hellstoneOre = (ushort)Blocks.Model("HellstoneOre");
         _lifeCrystal = (ushort)Blocks.Model("LifeCrystalBlock");
+        _ashPlantFrames[0] = (ushort)Blocks.Model("AshPlants");
+        for (int frame = 1; frame < BlockPalette.AshPlantFrameCount; frame++)
+            _ashPlantFrames[frame] = (ushort)Blocks.Model($"ashplants_f{frame}");
         _crispyHoneyBlock = (ushort)Blocks.Model("CrispyHoneyBlock");
         _shimmerBlock = (ushort)Blocks.Model("ShimmerBlock");
         _tier1Ore = (ushort)Blocks.Model(WorldPlan.Tier1Ore);
@@ -398,8 +402,7 @@ internal static class WorldFeatures
     public static void PlantAshPlants(Span<ushort> data, Vector3I origin, Vector3I size)
     {
         EnsureBlockCache();
-        ushort plants = (ushort)Blocks.Model("AshPlants");
-        if (_ashGrass == 0 || plants == 0) return;
+        if (_ashGrass == 0 || _ashPlantFrames[0] == 0) return;
         for (int z = 0; z < size.Z; z++)
             for (int x = 0; x < size.X; x++)
             {
@@ -412,9 +415,21 @@ internal static class WorldFeatures
                     int worldY = origin.Y + y;
                     if (!IsAshGrassForPlantSurfaceAt(worldX, worldY - 1, worldZ)) continue;
                     if (y > 0 && data[idx - 1] != _ashGrass) continue;
-                    data[idx] = plants;
+                    data[idx] = PickAshPlantModel(worldX, worldY, worldZ);
                 }
             }
+    }
+
+    /// <summary>Vanilla Tile 637 AshPlants frame selection: default random frame 0..5;
+    /// FinishRemixWorld central Underworld bands override flowers to frames 6..10.</summary>
+    private static ushort PickAshPlantModel(int worldX, int worldY, int worldZ)
+    {
+        uint h = Hash(worldX, 0x637, worldZ);
+        int frame = (int)(h % 6u);
+        if (WorldPlan.RemixTerrainActive && IsInRemixCentralClearedCell(worldX, worldY, worldZ))
+            frame = 6 + (int)((h >> 8) % 5u);
+        ushort model = _ashPlantFrames[frame];
+        return model != 0 ? model : _ashPlantFrames[0];
     }
 
     private static bool IsAshGrassForPlantSurfaceAt(int worldX, int worldY, int worldZ)

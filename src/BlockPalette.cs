@@ -360,6 +360,10 @@ internal static class BlockPalette
     [
         ("AshPlants", 637, "e65529"),
     ];
+    // Vanilla Tiles_637 strip has 11 frames: default placement picks 0..5; FinishRemixWorld
+    // central Underworld bands override to flower frames 6..10. Every frame gets its own
+    // appended atlas row/model alias mapped back to block id AshPlants.
+    public const int AshPlantFrameCount = 11;
 
     private static bool _echoBlocksVisible;
     public static bool EchoBlocksVisible => _echoBlocksVisible;
@@ -380,6 +384,16 @@ internal static class BlockPalette
         {
             foreach (var (baseModel, coated) in EchoCoatedByBase)
                 yield return (coated, baseModel);
+        }
+    }
+
+    public static IEnumerable<(string ResourceName, string BlockId)> PlantVariantModelAliases
+    {
+        get
+        {
+            foreach (var row in AshPlantRows)
+                for (int frame = 1; frame < AshPlantFrameCount; frame++)
+                    yield return ($"{row.Id.ToLowerInvariant()}_f{frame}", row.Id);
         }
     }
 
@@ -429,7 +443,7 @@ internal static class BlockPalette
         if (_installed) return;
         const int pixels = 16;
         _echoBlocksVisible = false;
-        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length + TintedIceRows.Length + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length + AshPlantRows.Length);
+        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length + TintedIceRows.Length + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length + AshPlantRows.Length * AshPlantFrameCount);
         int echoRowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
             + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length;
         using var atlas = Image.CreateEmpty(size.X * pixels, size.Y * pixels, false, Image.Format.Rgba8);
@@ -962,22 +976,26 @@ internal static class BlockPalette
         for (int ashPlantIndex = 0; ashPlantIndex < AshPlantRows.Length; ashPlantIndex++)
         {
             string id = AshPlantRows[ashPlantIndex].Id;
-            int row = ashPlantRowStart + ashPlantIndex;
-            string name = id.ToLowerInvariant();
-            if (library.GetModelIndexFromResourceName(name) >= 0) continue;
-            var model = new VoxelBlockyModelMesh
+            string baseName = id.ToLowerInvariant();
+            for (int frame = 0; frame < AshPlantFrameCount; frame++)
             {
-                ResourceName = name,
-                Mesh = BuildPlantMesh(row, size),
-                CollisionAabbs = new Godot.Collections.Array<Aabb> { new Aabb(0, 0, 0, 1, 1, 1) },
-                CollisionMask = 1,
-                CullsNeighbors = false,
-                TransparencyIndex = 1,
-                LodSkirtsEnabled = false,
-            };
-            model.SetMeshCollisionEnabled(0, false);
-            model.SetMaterialOverride(0, cutoutMaterial);
-            library.AddModel(model);
+                int row = ashPlantRowStart + ashPlantIndex * AshPlantFrameCount + frame;
+                string name = frame == 0 ? baseName : $"{baseName}_f{frame}";
+                if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+                var model = new VoxelBlockyModelMesh
+                {
+                    ResourceName = name,
+                    Mesh = BuildPlantMesh(row, size),
+                    CollisionAabbs = new Godot.Collections.Array<Aabb> { new Aabb(0, 0, 0, 1, 1, 1) },
+                    CollisionMask = 1,
+                    CullsNeighbors = false,
+                    TransparencyIndex = 1,
+                    LodSkirtsEnabled = false,
+                };
+                model.SetMeshCollisionEnabled(0, false);
+                model.SetMaterialOverride(0, cutoutMaterial);
+                library.AddModel(model);
+            }
         }
         library.Bake();
         _installed = true;
@@ -1495,18 +1513,21 @@ internal static class BlockPalette
         for (int i = 0; i < AshPlantRows.Length; i++)
         {
             var (_, tile, _) = AshPlantRows[i];
-            int row = rowStart + i;
             using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
             if (source == null) continue;
-            for (int y = 0; y < pixels; y++)
-                for (int x = 0; x < pixels; x++)
-                {
-                    // Tiles_637.png is an 11-frame horizontal strip (18x20 frames); use frame 0.
-                    int sx = x;
-                    int sy = Mathf.Min(19, y * 20 / pixels);
-                    if (sx >= source.GetWidth() || sy >= source.GetHeight()) continue;
-                    atlas.SetPixel(x, row * pixels + y, source.GetPixel(sx, sy));
-                }
+            for (int frame = 0; frame < AshPlantFrameCount; frame++)
+            {
+                int row = rowStart + i * AshPlantFrameCount + frame;
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        // Tiles_637.png is an 11-frame horizontal strip (18x20 frames).
+                        int sx = frame * 18 + x;
+                        int sy = Mathf.Min(19, y * 20 / pixels);
+                        if (sx >= source.GetWidth() || sy >= source.GetHeight()) continue;
+                        atlas.SetPixel(x, row * pixels + y, source.GetPixel(sx, sy));
+                    }
+            }
         }
     }
 

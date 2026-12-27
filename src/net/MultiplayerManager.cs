@@ -252,6 +252,21 @@ public partial class MultiplayerManager : Node
     public int DoorRemoveRejectionsReceived { get; private set; }
     public int DoorSnapshotPacketsSent { get; private set; }
     public int DoorSnapshotPacketsReceived { get; private set; }
+    public int FurniturePlaceRequestsSent { get; private set; }
+    public int FurniturePlaceRequestsReceived { get; private set; }
+    public int FurniturePlaceRejectionsSent { get; private set; }
+    public int FurniturePlaceRejectionsReceived { get; private set; }
+    public int FurnitureSpawnPacketsSent { get; private set; }
+    public int FurnitureSpawnPacketsReceived { get; private set; }
+    public int FurnitureRemoveRequestsSent { get; private set; }
+    public int FurnitureRemoveRequestsReceived { get; private set; }
+    public int FurnitureRemoveRejectionsSent { get; private set; }
+    public int FurnitureRemoveRejectionsReceived { get; private set; }
+    public int FurnitureRemovePacketsSent { get; private set; }
+    public int FurnitureRemovePacketsReceived { get; private set; }
+    public int FurnitureSnapshotPacketsSent { get; private set; }
+    public int FurnitureSnapshotPacketsReceived { get; private set; }
+    public int FurnitureSnapshotRemovals { get; private set; }
     public int WallPlaceRequestsSent { get; private set; }
     public int WallPlaceRequestsReceived { get; private set; }
     public int WallPlaceRejectionsSent { get; private set; }
@@ -570,6 +585,21 @@ public partial class MultiplayerManager : Node
         DoorRemoveRejectionsReceived = 0;
         DoorSnapshotPacketsSent = 0;
         DoorSnapshotPacketsReceived = 0;
+        FurniturePlaceRequestsSent = 0;
+        FurniturePlaceRequestsReceived = 0;
+        FurniturePlaceRejectionsSent = 0;
+        FurniturePlaceRejectionsReceived = 0;
+        FurnitureSpawnPacketsSent = 0;
+        FurnitureSpawnPacketsReceived = 0;
+        FurnitureRemoveRequestsSent = 0;
+        FurnitureRemoveRequestsReceived = 0;
+        FurnitureRemoveRejectionsSent = 0;
+        FurnitureRemoveRejectionsReceived = 0;
+        FurnitureRemovePacketsSent = 0;
+        FurnitureRemovePacketsReceived = 0;
+        FurnitureSnapshotPacketsSent = 0;
+        FurnitureSnapshotPacketsReceived = 0;
+        FurnitureSnapshotRemovals = 0;
         WallPlaceRequestsSent = 0;
         WallPlaceRequestsReceived = 0;
         WallPlaceRejectionsSent = 0;
@@ -820,6 +850,7 @@ public partial class MultiplayerManager : Node
         SendEchoMonolithSnapshotToPeer(peerId);
         SendWiringSnapshotToPeer(peerId);
         SendFixtureSnapshotToPeer(peerId);
+        SendFurnitureSnapshotToPeer(peerId);
 
         foreach (var (id, entity) in _hostEntities)
         {
@@ -4468,6 +4499,245 @@ public partial class MultiplayerManager : Node
             if (keep.Contains(key)) continue;
             fixture.QueueFree();
             FixtureSnapshotRemovals++;
+        }
+    }
+
+    // ── Host-authoritative generic placed furniture / hanging banner sync ──
+
+    private sealed class FurnitureNetState
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public string FurnitureId { get; set; } = string.Empty;
+        public bool LightOff { get; set; }
+        public bool MusicPlaying { get; set; }
+    }
+
+    private sealed class FurnitureSnapshotPayload
+    {
+        public List<FurnitureNetState> Furniture { get; set; } = new();
+    }
+
+    private PlacedHouseItem? FindSyncedFurnitureAt(Vector3I voxelPos, string? furnitureId = null)
+    {
+        if (MainScene?.GetTree() == null) return null;
+        foreach (Node node in MainScene.GetTree().GetNodesInGroup("placed_furniture"))
+            if (node is PlacedHouseItem item && GodotObject.IsInstanceValid(item) &&
+                !item.IsQueuedForDeletion() && item.GetParent() == MainScene &&
+                PlacedHouseItem.IsSyncedFurniture(item.FurnitureId) &&
+                item.VoxelPos == voxelPos &&
+                (furnitureId == null || item.FurnitureId == furnitureId))
+                return item;
+        return null;
+    }
+
+    private List<PlacedHouseItem> EnumerateGeneralFurniture(bool skipSwitchable, bool skipProxies)
+    {
+        var list = new List<PlacedHouseItem>();
+        if (MainScene?.GetTree() == null) return list;
+        foreach (Node node in MainScene.GetTree().GetNodesInGroup("placed_furniture"))
+        {
+            if (node is not PlacedHouseItem item || !GodotObject.IsInstanceValid(item) ||
+                item.IsQueuedForDeletion() || item.GetParent() != MainScene ||
+                !PlacedHouseItem.IsSyncedFurniture(item.FurnitureId)) continue;
+            if (skipSwitchable && item.IsInGroup("switchable_furniture")) continue;
+            if (skipProxies && item.IsNetworkProxy) continue;
+            list.Add(item);
+        }
+        return list;
+    }
+
+    private PlacedHouseItem? ApplyFurnitureNetState(Vector3I voxelPos, string furnitureId,
+        bool lightOff, bool musicPlaying)
+    {
+        if (MainScene?.Terrain == null || string.IsNullOrWhiteSpace(furnitureId) ||
+            furnitureId.Length > 128 || !PlacedHouseItem.IsSyncedFurniture(furnitureId)) return null;
+        var furn = FindSyncedFurnitureAt(voxelPos);
+        if (furn != null && furn.FurnitureId != furnitureId)
+        {
+            furn.QueueFree();
+            FurnitureSnapshotRemovals++;
+            furn = null;
+        }
+        if (furn == null)
+            furn = PlacedHouseItem.SpawnSyncedFurniture(MainScene, furnitureId, voxelPos, true);
+        if (furn == null) return null;
+        furn.IsNetworkProxy = true;
+        furn.ApplyFixtureState(lightOff, musicPlaying);
+        return furn;
+    }
+
+    private void BroadcastFurnitureSpawnState(PlacedHouseItem furn)
+    {
+        if (!IsHosting || furn == null || !GodotObject.IsInstanceValid(furn) ||
+            !PlacedHouseItem.IsSyncedFurniture(furn.FurnitureId) || ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientFurnitureSyncState), furn.VoxelPos, furn.FurnitureId, furn.LightOff, furn.MusicPlaying);
+        FurnitureSpawnPacketsSent++;
+    }
+
+    /// <summary>Player furniture placement hook: host broadcasts; client asks host to validate/spawn.</summary>
+    public void NotifyFurniturePlaced(PlacedHouseItem furn)
+    {
+        if (!SessionActive || furn == null || !GodotObject.IsInstanceValid(furn) ||
+            !PlacedHouseItem.IsSyncedFurniture(furn.FurnitureId)) return;
+        if (IsHosting)
+        {
+            furn.IsNetworkProxy = false;
+            BroadcastFurnitureSpawnState(furn);
+            return;
+        }
+        if (!IsClient) return;
+        RpcId(1, nameof(ServerRequestFurniturePlace), furn.FurnitureId, furn.VoxelPos);
+        FurniturePlaceRequestsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestFurniturePlace(string furnitureId, Vector3I voxelPos)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        FurniturePlaceRequestsReceived++;
+        string id = furnitureId ?? string.Empty;
+        if (!PlacedHouseItem.CanSpawnSyncedFurniture(MainScene, id, voxelPos))
+        {
+            RpcId(sender, nameof(ClientFurniturePlaceRejected), voxelPos, id);
+            FurniturePlaceRejectionsSent++;
+            return;
+        }
+        var furn = PlacedHouseItem.SpawnSyncedFurniture(MainScene, id, voxelPos, false);
+        if (furn == null)
+        {
+            RpcId(sender, nameof(ClientFurniturePlaceRejected), voxelPos, id);
+            FurniturePlaceRejectionsSent++;
+            return;
+        }
+        BroadcastFurnitureSpawnState(furn);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientFurnitureSyncState(Vector3I voxelPos, string furnitureId, bool lightOff, bool musicPlaying)
+    {
+        if (IsHosting || MainScene == null) return;
+        if (ApplyFurnitureNetState(voxelPos, furnitureId ?? string.Empty, lightOff, musicPlaying) != null)
+            FurnitureSpawnPacketsReceived++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientFurniturePlaceRejected(Vector3I voxelPos, string furnitureId)
+    {
+        if (IsHosting) return;
+        FurniturePlaceRejectionsReceived++;
+        var furn = FindSyncedFurnitureAt(voxelPos, furnitureId);
+        if (furn != null && !furn.IsNetworkProxy)
+        {
+            furn.QueueFree();
+            MainScene?.Player?.GiveItem(furnitureId, 1);
+        }
+    }
+
+    /// <summary>Client asks the host to destroy a synced furniture piece and spawn its drop.</summary>
+    public bool RequestFurnitureRemove(Vector3I voxelPos, string furnitureId)
+    {
+        if (!SessionActive || IsHosting || string.IsNullOrEmpty(furnitureId)) return false;
+        RpcId(1, nameof(ServerRequestFurnitureRemove), voxelPos, furnitureId);
+        FurnitureRemoveRequestsSent++;
+        return true;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestFurnitureRemove(Vector3I voxelPos, string furnitureId)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        FurnitureRemoveRequestsReceived++;
+        var furn = FindSyncedFurnitureAt(voxelPos, furnitureId);
+        if (furn == null || furn.IsNetworkProxy || !PlacedHouseItem.IsSyncedFurniture(furn.FurnitureId))
+        {
+            RpcId(sender, nameof(ClientFurnitureRemoveRejected), voxelPos, furnitureId ?? string.Empty);
+            FurnitureRemoveRejectionsSent++;
+            return;
+        }
+        bool removed = furn.ModelCells != Vector2I.Zero ? furn.TakeFloorModel(MainScene)
+            : furn.IsBanner ? furn.TakeBanner(MainScene)
+            : furn.TakeSmallDecor(MainScene);
+        if (!removed)
+        {
+            RpcId(sender, nameof(ClientFurnitureRemoveRejected), voxelPos, furnitureId);
+            FurnitureRemoveRejectionsSent++;
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientFurnitureRemoveRejected(Vector3I voxelPos, string furnitureId)
+    {
+        if (IsHosting) return;
+        FurnitureRemoveRejectionsReceived++;
+    }
+
+    public void NotifyHostFurnitureRemoved(Vector3I voxelPos, string furnitureId)
+    {
+        if (!IsHosting || string.IsNullOrEmpty(furnitureId) || ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientRemoveFurniture), voxelPos, furnitureId);
+        FurnitureRemovePacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientRemoveFurniture(Vector3I voxelPos, string furnitureId)
+    {
+        if (IsHosting || MainScene == null) return;
+        FurnitureRemovePacketsReceived++;
+        var furn = FindSyncedFurnitureAt(voxelPos, furnitureId);
+        if (furn != null) furn.QueueFree();
+    }
+
+    private void SendFurnitureSnapshotToPeer(long peerId)
+    {
+        if (!IsHosting || MainScene == null || peerId <= 1) return;
+        var payload = new FurnitureSnapshotPayload();
+        foreach (var furn in EnumerateGeneralFurniture(skipSwitchable: true, skipProxies: true))
+            payload.Furniture.Add(new FurnitureNetState
+            {
+                X = furn.VoxelPos.X,
+                Y = furn.VoxelPos.Y,
+                Z = furn.VoxelPos.Z,
+                FurnitureId = furn.FurnitureId,
+                LightOff = furn.LightOff,
+                MusicPlaying = furn.MusicPlaying,
+            });
+        RpcId(peerId, nameof(ClientFurnitureSnapshot), JsonSerializer.Serialize(payload));
+        FurnitureSnapshotPacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientFurnitureSnapshot(string payload)
+    {
+        if (IsHosting || MainScene == null) return;
+        FurnitureSnapshotPayload? snapshot;
+        try { snapshot = JsonSerializer.Deserialize<FurnitureSnapshotPayload>(payload); }
+        catch (JsonException) { return; }
+        if (snapshot == null) return;
+        FurnitureSnapshotPacketsReceived++;
+        var keep = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var state in snapshot.Furniture)
+        {
+            if (state == null || string.IsNullOrWhiteSpace(state.FurnitureId) ||
+                state.FurnitureId.Length > 128 ||
+                !PlacedHouseItem.IsSyncedFurniture(state.FurnitureId)) continue;
+            var pos = new Vector3I(state.X, state.Y, state.Z);
+            keep.Add($"{pos.X},{pos.Y},{pos.Z}|{state.FurnitureId}");
+            ApplyFurnitureNetState(pos, state.FurnitureId, state.LightOff, state.MusicPlaying);
+        }
+        // Switchable fixtures are authoritative through ClientFixtureSnapshot; generic
+        // furniture and banners use this snapshot and remove host-absent stale nodes.
+        foreach (var old in EnumerateGeneralFurniture(skipSwitchable: true, skipProxies: false))
+        {
+            string key = $"{old.VoxelPos.X},{old.VoxelPos.Y},{old.VoxelPos.Z}|{old.FurnitureId}";
+            if (keep.Contains(key)) continue;
+            old.QueueFree();
+            FurnitureSnapshotRemovals++;
         }
     }
 

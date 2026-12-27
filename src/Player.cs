@@ -2823,6 +2823,8 @@ public partial class Player : CharacterBody3D, IDamageable
                 _main.Network?.NotifyCratePlaced(furn.VoxelPos, furn.FurnitureId);
             if (PlacedHouseItem.IsPanel(furn.FurnitureId))
                 _main.Network?.NotifyDoorPlaced(furn);
+            if (PlacedHouseItem.IsSyncedFurniture(furn.FurnitureId))
+                _main.Network?.NotifyFurniturePlaced(furn);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
             return true;
         }

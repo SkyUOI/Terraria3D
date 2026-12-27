@@ -1176,6 +1176,68 @@ public partial class PlacedHouseItem : Node3D
         return fixture;
     }
 
+    /// <summary>Generic placed furniture covered by host-authoritative multiplayer sync.
+    /// Doors, storage/trapped chests, fishing crates and the Echo Monolith keep their
+    /// dedicated sync protocols so their existing state machines stay unchanged.</summary>
+    internal static bool IsSyncedFurniture(string id) =>
+        HasModel(id) && !IsPanel(id) && !IsFishingCrate(id) && id != "EchoMonolith" &&
+        !PlacedChest.IsStorage(id) && !PlacedChest.IsTrappedChestItem(id);
+
+    internal static PlacedHouseItem? SyncedFurnitureAt(Main main, Vector3I voxelPos)
+    {
+        if (main?.GetTree() == null) return null;
+        foreach (Node node in main.GetTree().GetNodesInGroup("placed_furniture"))
+            if (node is PlacedHouseItem item && GodotObject.IsInstanceValid(item) &&
+                !item.IsQueuedForDeletion() && item.GetParent() == main &&
+                IsSyncedFurniture(item.FurnitureId) && item.VoxelPos == voxelPos)
+                return item;
+        return null;
+    }
+
+    internal static Vector3 SyncedFurnitureWorldPosition(Main main, string furnitureId, Vector3I voxelPos)
+    {
+        Vector3 worldPos = main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f));
+        var cells = FloorSize(furnitureId);
+        if (cells != Vector2I.Zero && cells.X % 2 == 0)
+            worldPos.X += Constants.BlockSize / 2f;
+        if (MeshFor(furnitureId)?.HasMeta("hanging_banner") == true)
+            worldPos = Attachment(main, voxelPos, main.GetVoxelModel(voxelPos + Vector3I.Up));
+        return worldPos;
+    }
+
+    internal static bool CanSpawnSyncedFurniture(Main main, string furnitureId, Vector3I voxelPos)
+    {
+        if (main?.Terrain == null || string.IsNullOrEmpty(furnitureId) || furnitureId.Length > 128 ||
+            !IsSyncedFurniture(furnitureId)) return false;
+        if (SyncedFurnitureAt(main, voxelPos) != null) return false;
+        if (main.GetVoxelModel(voxelPos) != 0) return false;
+        if (DoorAt(main, voxelPos) != null || FloorAt(main, voxelPos) != null ||
+            SmallDecorAt(main, voxelPos) != null || BannerAt(main, voxelPos) != null ||
+            PlacedChest.At(main, voxelPos) != null || CrateAt(main, voxelPos) != null ||
+            main.Walls?.MountedAt(voxelPos) != null) return false;
+        var cells = FloorSize(furnitureId);
+        if (cells != Vector2I.Zero && !FloorFits(main, voxelPos, cells)) return false;
+        if (MeshFor(furnitureId)?.HasMeta("hanging_banner") == true && !CanHang(main, voxelPos))
+            return false;
+        return true;
+    }
+
+    internal static PlacedHouseItem? SpawnSyncedFurniture(Main main, string furnitureId, Vector3I voxelPos,
+        bool isNetworkProxy)
+    {
+        if (main?.Terrain == null || string.IsNullOrEmpty(furnitureId) ||
+            !IsSyncedFurniture(furnitureId)) return null;
+        var furn = new PlacedHouseItem
+        {
+            FurnitureId = furnitureId,
+            VoxelPos = voxelPos,
+            Position = SyncedFurnitureWorldPosition(main, furnitureId, voxelPos),
+            IsNetworkProxy = isNetworkProxy,
+        };
+        main.AddChild(furn);
+        return furn;
+    }
+
     /// <summary>Vanilla WorldGen.SwitchMonolith for tile 657: active frame enables echo sight.</summary>
     public void SetEchoMonolithActive(bool active)
     {

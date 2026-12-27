@@ -61,8 +61,22 @@ public partial class PlacedHouseItem
 
     internal bool TakeBanner(Main main)
     {
-        if (!IsBanner || IsQueuedForDeletion() ||
-            main.SpawnManager.SpawnDroppedItem(FurnitureId, 1, GlobalPosition + Vector3.Down * Constants.BlockSize) == null)
+        if (!IsBanner || IsQueuedForDeletion()) return false;
+        var net = main.Network;
+        if (IsSyncedFurniture(FurnitureId))
+        {
+            if (net is { SessionActive: true, IsClient: true })
+                return net.RequestFurnitureRemove(VoxelPos, FurnitureId);
+            if (main.SpawnManager.SpawnDroppedItem(FurnitureId, 1,
+                    GlobalPosition + Vector3.Down * Constants.BlockSize) == null)
+                return false;
+            if (net is { SessionActive: true, IsHosting: true })
+                net.NotifyHostFurnitureRemoved(VoxelPos, FurnitureId);
+            QueueFree();
+            return true;
+        }
+        if (main.SpawnManager.SpawnDroppedItem(FurnitureId, 1,
+                GlobalPosition + Vector3.Down * Constants.BlockSize) == null)
             return false;
         QueueFree();
         return true;

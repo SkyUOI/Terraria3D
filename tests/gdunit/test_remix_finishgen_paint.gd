@@ -10,7 +10,8 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 # - repaints all dungeon/cracked bricks and LihzahrdBrick (226) DeepPurple 22
 #   (Corruption) or DeepRed 13 (Crimson), overriding earlier FinishDrunkGen /
 #   FinishGetGoodWorld colors.
-# Compressed 3D mapping: world x<0 is left, x>0 right, x=0 center; exposed temple bricks.
+# Compressed 3D mapping: world x<0 is left, x>0 right, x=0 center; all temple bricks,
+# including hidden interior bricks, are painted (not only air-exposed ones).
 
 const CX := 118
 const CZ := -26
@@ -119,6 +120,7 @@ func _scan_temple(world: Node, progress: Node) -> Dictionary:
 	var size := Vector3i(31, 36, 31)
 	var buf := _gen(world, origin, size)
 	var exposed_cells: Array[Vector3i] = []
+	var all_cells: Array[Vector3i] = []
 	var hidden_sample := Vector3i.ZERO
 	var hidden_found := false
 	for z in range(1, size.z - 1):
@@ -127,19 +129,21 @@ func _scan_temple(world: Node, progress: Node) -> Dictionary:
 				var m := int(buf.get_voxel(x, y, z, 0))
 				if m == 0 or _id(progress, m) != "LihzahrdBrick":
 					continue
+				var cell := origin + Vector3i(x, y, z)
+				all_cells.append(cell)
 				var exposed: bool = int(buf.get_voxel(x - 1, y, z, 0)) == 0 \
 					or int(buf.get_voxel(x + 1, y, z, 0)) == 0 \
 					or int(buf.get_voxel(x, y - 1, z, 0)) == 0 \
 					or int(buf.get_voxel(x, y + 1, z, 0)) == 0 \
 					or int(buf.get_voxel(x, y, z - 1, 0)) == 0 \
 					or int(buf.get_voxel(x, y, z + 1, 0)) == 0
-				var cell := origin + Vector3i(x, y, z)
 				if exposed:
 					exposed_cells.append(cell)
 				elif not hidden_found:
 					hidden_found = true
 					hidden_sample = cell
-	return {"exposed_cells": exposed_cells, "hidden_found": hidden_found, "hidden_sample": hidden_sample}
+	return {"exposed_cells": exposed_cells, "all_cells": all_cells,
+		"hidden_found": hidden_found, "hidden_sample": hidden_sample}
 
 func _assert_all_painted(player: CharacterBody3D, cells: Array[Vector3i],
 		color: int, label: String) -> void:
@@ -208,14 +212,16 @@ func test_remix_corruption_paint_evil_sky_and_persistence() -> void:
 
 	var temple := _scan_temple(world, progress)
 	var exposed_temple: Array[Vector3i] = temple["exposed_cells"]
+	var temple_cells: Array[Vector3i] = temple["all_cells"]
 	assert_int(exposed_temple.size()).is_greater(200)
+	assert_int(temple_cells.size()).is_greater(exposed_temple.size())
 	assert_bool(bool(temple["hidden_found"])).is_true()
-	_assert_all_painted(player, exposed_temple, 22, "Remix Corruption exposed temple bricks")
+	_assert_all_painted(player, temple_cells, 22, "Remix Corruption all temple bricks")
 	assert_int(int(player.BlockPaintColorForTest(temple["hidden_sample"]))).override_failure_message(
-		"Interior hidden LihzahrdBrick cells are intentionally not overlay-painted").is_equal(0)
-	var full_overlays := brick_cells.size() + exposed_temple.size()
+		"Interior hidden LihzahrdBrick cells must also be painted Remix color 22").is_equal(22)
+	var full_overlays := brick_cells.size() + temple_cells.size()
 	assert_int(int(player.PaintOverlayBlockCountForTest)).override_failure_message(
-		"Overlay count must equal painted Remix dungeon + exposed temple bricks"
+		"Overlay count must equal painted Remix dungeon + all temple bricks"
 		).is_equal(full_overlays)
 
 	_assert_sky_evil_blocks(world, progress)
@@ -270,10 +276,12 @@ func test_remix_crimson_paint_and_flesh_clouds() -> void:
 	_assert_all_painted(player, brick_cells, 13, "Remix Crimson dungeon bricks")
 	var temple := _scan_temple(world, progress)
 	var exposed_temple: Array[Vector3i] = temple["exposed_cells"]
+	var temple_cells: Array[Vector3i] = temple["all_cells"]
 	assert_int(exposed_temple.size()).is_greater(200)
-	_assert_all_painted(player, exposed_temple, 13, "Remix Crimson exposed temple bricks")
+	assert_int(temple_cells.size()).is_greater(exposed_temple.size())
+	_assert_all_painted(player, temple_cells, 13, "Remix Crimson all temple bricks")
 	assert_int(int(player.PaintOverlayBlockCountForTest)).is_equal(
-		brick_cells.size() + exposed_temple.size())
+		brick_cells.size() + temple_cells.size())
 	_assert_sky_evil_blocks(world, progress)
 	await Helper.dispose_world(self, world)
 
@@ -301,10 +309,11 @@ func test_remix_drunk_split_and_getgood_override() -> void:
 	_assert_all_painted(player, brick_cells, dungeon_color, "Drunk+Remix dungeon bricks")
 	var temple := _scan_temple(world, progress)
 	var exposed_temple: Array[Vector3i] = temple["exposed_cells"]
+	var temple_cells: Array[Vector3i] = temple["all_cells"]
 	assert_int(exposed_temple.size()).is_greater(200)
-	_assert_all_painted(player, exposed_temple, temple_color, "Drunk+Remix exposed temple bricks")
+	_assert_all_painted(player, temple_cells, temple_color, "Drunk+Remix all temple bricks")
 	assert_int(int(player.PaintOverlayBlockCountForTest)).is_equal(
-		brick_cells.size() + exposed_temple.size())
+		brick_cells.size() + temple_cells.size())
 	_assert_sky_evil_blocks(world, progress)
 	await Helper.dispose_world(self, world)
 
@@ -324,9 +333,10 @@ func test_remix_drunk_split_and_getgood_override() -> void:
 	_assert_all_painted(gg_player, gg_bricks, 22, "GetGood+Remix dungeon bricks")
 	var gg_temple := _scan_temple(gg_world, gg_progress)
 	var gg_exposed: Array[Vector3i] = gg_temple["exposed_cells"]
+	var gg_temple_cells: Array[Vector3i] = gg_temple["all_cells"]
 	assert_int(gg_exposed.size()).is_greater(200)
-	_assert_all_painted(gg_player, gg_exposed, 22, "GetGood+Remix exposed temple bricks")
+	_assert_all_painted(gg_player, gg_temple_cells, 22, "GetGood+Remix all temple bricks")
 	assert_int(int(gg_player.PaintOverlayBlockCountForTest)).is_equal(
-		gg_bricks.size() + gg_exposed.size())
+		gg_bricks.size() + gg_temple_cells.size())
 	_assert_sky_evil_blocks(gg_world, gg_progress)
 	await Helper.dispose_world(self, gg_world)

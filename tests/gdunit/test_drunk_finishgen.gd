@@ -144,7 +144,8 @@ func test_drunk_finishgen_dungeon_paint_persistence_and_redpotion_chest() -> voi
 	assert_int(scanned_bricks).override_failure_message(
 		"FinishDrunkGen scans every column, so every main dungeon brick re-rolls the color").is_equal(main_brick_cells)
 
-	# Vanilla FinishDrunkGen also paints exposed LihzahrdBrick (TileID 226) color 16.
+	# Vanilla FinishDrunkGen paints every LihzahrdBrick (TileID 226), including hidden
+	# interior bricks, color 16.
 	var temple_color := int(world.DrunkTemplePaintColorForTest)
 	assert_int(temple_color).is_equal(16)
 	var tcx := int(world.TempleCenterX)
@@ -154,6 +155,7 @@ func test_drunk_finishgen_dungeon_paint_persistence_and_redpotion_chest() -> voi
 	var t_size := Vector3i(31, 36, 31)
 	var t_buf := _gen(world, t_origin, t_size)
 	var exposed_temple := 0
+	var temple_bricks := 0
 	var temple_sample := Vector3i.ZERO
 	var temple_sample2 := Vector3i.ZERO
 	var hidden_sample := Vector3i.ZERO
@@ -164,6 +166,7 @@ func test_drunk_finishgen_dungeon_paint_persistence_and_redpotion_chest() -> voi
 				var tm := int(t_buf.get_voxel(tx_i, ty_i, tz_i, 0))
 				if tm == 0 or str(progress.GetBlockIdForModel(tm)) != "LihzahrdBrick":
 					continue
+				temple_bricks += 1
 				var exposed: bool = int(t_buf.get_voxel(tx_i - 1, ty_i, tz_i, 0)) == 0 \
 					or int(t_buf.get_voxel(tx_i + 1, ty_i, tz_i, 0)) == 0 \
 					or int(t_buf.get_voxel(tx_i, ty_i - 1, tz_i, 0)) == 0 \
@@ -185,10 +188,12 @@ func test_drunk_finishgen_dungeon_paint_persistence_and_redpotion_chest() -> voi
 		"Exposed LihzahrdBrick must be FinishDrunkGen painted color 16").is_equal(16)
 	assert_bool(hidden_temple).is_true()
 	assert_int(int(player.BlockPaintColorForTest(hidden_sample))).override_failure_message(
-		"Interior hidden LihzahrdBrick cells are intentionally not overlay-painted").is_equal(0)
+		"Interior hidden LihzahrdBrick cells must also be FinishDrunkGen painted color 16").is_equal(16)
+	assert_int(temple_bricks).override_failure_message(
+		"Drunk temple must contain hidden interior bricks").is_greater(exposed_temple)
 	assert_int(int(player.PaintOverlayBlockCountForTest)).override_failure_message(
-		"Overlay count must equal painted dungeon/cracked bricks + exposed temple bricks"
-		).is_equal(brick_cells + exposed_temple)
+		"Overlay count must equal painted dungeon/cracked bricks + all temple bricks"
+		).is_equal(brick_cells + temple_bricks)
 
 	# Non-dungeon surface blocks are not painted by FinishDrunkGen.
 	var spawn_surface := Vector3i(0, int(progress.GetSurfaceHeightAt(0, 0)), 0)
@@ -237,7 +242,7 @@ func test_drunk_finishgen_dungeon_paint_persistence_and_redpotion_chest() -> voi
 	if temple_sample2 != Vector3i.ZERO:
 		assert_int(int(player2.BlockPaintColorForTest(temple_sample2))).override_failure_message(
 			"Reload must retain Drunk color 16 on untouched temple bricks").is_equal(16)
-	assert_int(int(player2.PaintOverlayBlockCountForTest)).is_equal(brick_cells + exposed_temple)
+	assert_int(int(player2.PaintOverlayBlockCountForTest)).is_equal(brick_cells + temple_bricks)
 	var chests2 := _find_chests()
 	if chests2.has("Surface1"):
 		assert_int(int(chests2["Surface1"].CountItem("MoonLordLegs"))).is_equal(1)

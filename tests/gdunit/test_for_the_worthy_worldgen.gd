@@ -163,7 +163,8 @@ func test_for_the_worthy_dungeon_temple_paint_evil_sky_islands_and_redpotion() -
 				"Dungeon brick %s must be painted with %d" % [style_id, paint_color]
 				).is_equal(paint_color)
 
-	# 2. Exposed LihzahrdBrick cells receive vanilla FinishGetGoodWorld color 17.
+	# 2. All LihzahrdBrick cells (including hidden interior bricks) receive vanilla
+	#    FinishGetGoodWorld color 17.
 	var tcx := int(world.TempleCenterX)
 	var tcz := int(world.TempleCenterZ)
 	var ttop := int(world.TempleTopY)
@@ -171,6 +172,7 @@ func test_for_the_worthy_dungeon_temple_paint_evil_sky_islands_and_redpotion() -
 	var t_size := Vector3i(31, 36, 31)
 	var t_buf := _gen(world, t_origin, t_size)
 	var exposed_temple := 0
+	var temple_bricks := 0
 	var temple_sample := Vector3i.ZERO
 	var hidden_sample := Vector3i.ZERO
 	var hidden_temple := false
@@ -180,6 +182,7 @@ func test_for_the_worthy_dungeon_temple_paint_evil_sky_islands_and_redpotion() -
 				var m := int(t_buf.get_voxel(x, y, z, 0))
 				if m == 0 or str(progress.GetBlockIdForModel(m)) != "LihzahrdBrick":
 					continue
+				temple_bricks += 1
 				var exposed: bool = int(t_buf.get_voxel(x - 1, y, z, 0)) == 0 \
 					or int(t_buf.get_voxel(x + 1, y, z, 0)) == 0 \
 					or int(t_buf.get_voxel(x, y - 1, z, 0)) == 0 \
@@ -199,10 +202,12 @@ func test_for_the_worthy_dungeon_temple_paint_evil_sky_islands_and_redpotion() -
 		"Exposed LihzahrdBrick must be painted color 17").is_equal(temple_color)
 	assert_bool(hidden_temple).is_true()
 	assert_int(int(player.BlockPaintColorForTest(hidden_sample))).override_failure_message(
-		"Interior hidden LihzahrdBrick cells are intentionally not overlay-painted").is_equal(0)
+		"Interior hidden LihzahrdBrick cells must also be painted color 17").is_equal(temple_color)
+	assert_int(temple_bricks).override_failure_message(
+		"Temple must contain hidden interior bricks").is_greater(exposed_temple)
 	assert_int(int(player.PaintOverlayBlockCountForTest)).override_failure_message(
-		"Overlay count must equal painted dungeon bricks + exposed temple bricks"
-		).is_equal(dungeon_bricks + exposed_temple)
+		"Overlay count must equal painted dungeon bricks + all temple bricks"
+		).is_equal(dungeon_bricks + temple_bricks)
 
 	# 3. Floating island grass becomes evil grass; surface spawn grass stays normal.
 	var sky_top := int(world.SkyIslandTopY)
@@ -249,7 +254,7 @@ func test_for_the_worthy_dungeon_temple_paint_evil_sky_islands_and_redpotion() -
 		"Reload must preserve player temple repaint").is_equal(6)
 	var untouched_dungeon: Vector3i = d_sample["GreenDungeonBrick"]
 	assert_int(int(player2.BlockPaintColorForTest(untouched_dungeon))).is_equal(paint_color)
-	assert_int(int(player2.PaintOverlayBlockCountForTest)).is_equal(dungeon_bricks + exposed_temple)
+	assert_int(int(player2.PaintOverlayBlockCountForTest)).is_equal(dungeon_bricks + temple_bricks)
 	var chests2 := _find_chests()
 	if chests2.has("Surface3"):
 		assert_int(int(chests2["Surface3"].CountItem("RedPotion"))).is_equal(1)

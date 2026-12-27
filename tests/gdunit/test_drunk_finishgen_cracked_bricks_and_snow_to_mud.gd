@@ -266,7 +266,7 @@ func test_drunk_snow_near_jungle_grass_to_mud_and_cracked_brick_paint_coverage()
 			"Generated %s at %s must be FinishDrunkGen painted" % [str(cracked_cells[cell]), str(cell)]
 			).is_equal(paint_color)
 
-	# Vanilla FinishDrunkGen paints exposed LihzahrdBrick color 16 as well.
+	# Vanilla FinishDrunkGen paints every LihzahrdBrick (including hidden interior bricks) color 16.
 	var temple_color := int(world.DrunkTemplePaintColorForTest)
 	assert_int(temple_color).is_equal(16)
 	assert_bool(bool(world.DrunkTemplePaintSeededForTest)).is_true()
@@ -277,6 +277,7 @@ func test_drunk_snow_near_jungle_grass_to_mud_and_cracked_brick_paint_coverage()
 	var t_size := Vector3i(31, 36, 31)
 	var t_buf := _gen(world, t_origin, t_size)
 	var exposed_temple := 0
+	var temple_bricks := 0
 	var temple_sample := Vector3i.ZERO
 	for z in range(1, t_size.z - 1):
 		for x in range(1, t_size.x - 1):
@@ -284,6 +285,7 @@ func test_drunk_snow_near_jungle_grass_to_mud_and_cracked_brick_paint_coverage()
 				var tm := int(t_buf.get_voxel(x, y, z, 0))
 				if tm == 0 or str(progress.GetBlockIdForModel(tm)) != "LihzahrdBrick":
 					continue
+				temple_bricks += 1
 				var exposed: bool = int(t_buf.get_voxel(x - 1, y, z, 0)) == 0 \
 					or int(t_buf.get_voxel(x + 1, y, z, 0)) == 0 \
 					or int(t_buf.get_voxel(x, y - 1, z, 0)) == 0 \
@@ -297,7 +299,9 @@ func test_drunk_snow_near_jungle_grass_to_mud_and_cracked_brick_paint_coverage()
 	assert_int(exposed_temple).is_greater(200)
 	assert_int(int(player.BlockPaintColorForTest(temple_sample))).override_failure_message(
 		"Exposed LihzahrdBrick in Drunk world must be painted 16").is_equal(16)
+	assert_int(temple_bricks).override_failure_message(
+		"Temple must include hidden interior bricks").is_greater(exposed_temple)
 	assert_int(int(player.PaintOverlayBlockCountForTest)).override_failure_message(
-		"Paint overlay count must include cracked dungeon bricks and exposed temple bricks"
-		).is_equal(brick_cells + exposed_temple)
+		"Paint overlay count must include cracked dungeon bricks and all temple bricks"
+		).is_equal(brick_cells + temple_bricks)
 	await Helper.dispose_world(self, world)

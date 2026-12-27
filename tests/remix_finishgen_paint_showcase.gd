@@ -148,13 +148,14 @@ func run() -> void:
 	var hall_sample := Vector3i(CX - 5, dtop + 4, CZ - 3)
 	var hall_paint := int(player.BlockPaintColorForTest(hall_sample))
 
-	# Temple: exposed LihzahrdBrick cells painted 22.
+	# Temple: all LihzahrdBrick cells, including hidden interior bricks, painted 22.
 	var tcx := int(world.TempleCenterX)
 	var tcz := int(world.TempleCenterZ)
 	var ttop := int(world.TempleTopY)
 	var t_origin := Vector3i(tcx - 15, ttop - 34, tcz - 15)
 	var t_size := Vector3i(31, 36, 31)
 	var t_buf := _gen(t_origin, t_size)
+	var temple_bricks := 0
 	var exposed_temple := 0
 	var temple_sample := Vector3i.ZERO
 	var hidden_sample := Vector3i.ZERO
@@ -165,6 +166,7 @@ func run() -> void:
 				var tm := int(t_buf.get_voxel(tx_i, ty_i, tz_i, 0))
 				if tm == 0 or str(progress.GetBlockIdForModel(tm)) != "LihzahrdBrick":
 					continue
+				temple_bricks += 1
 				var exposed: bool = int(t_buf.get_voxel(tx_i - 1, ty_i, tz_i, 0)) == 0 \
 					or int(t_buf.get_voxel(tx_i + 1, ty_i, tz_i, 0)) == 0 \
 					or int(t_buf.get_voxel(tx_i, ty_i - 1, tz_i, 0)) == 0 \
@@ -182,8 +184,9 @@ func run() -> void:
 	var hidden_paint := int(player.BlockPaintColorForTest(hidden_sample))
 	var overlay_count := int(player.PaintOverlayBlockCountForTest)
 	var paint_ok: bool = flags_ok and brick_cells > 1000 and exposed_temple > 200 \
-		and hall_paint == paint_color and temple_paint == paint_color and hidden_paint == 0 \
-		and hidden_found and overlay_count == brick_cells + exposed_temple
+		and temple_bricks > exposed_temple and hall_paint == paint_color \
+		and temple_paint == paint_color and hidden_paint == paint_color \
+		and hidden_found and overlay_count == brick_cells + temple_bricks
 	for style_id in BRICK_IDS:
 		if not sample_by_style.has(style_id):
 			paint_ok = false
@@ -252,6 +255,26 @@ func run() -> void:
 	free_cam.fov = 74.0
 	await shot("02_remix_painted_lihzahrd_temple")
 
+	# 04 (taken after 02): mine a 3x3 patch of the altar chamber wall to expose the
+	# hidden interior LihzahrdBrick layer and verify it is also painted DeepPurple 22.
+	var cutaway_wall_x := tcx + 10
+	var cutaway_removed := 0
+	for wy in range(ttop - 27, ttop - 24):
+		for wz in range(tcz - 3, tcz):
+			var cut_cell := Vector3i(cutaway_wall_x, wy, wz)
+			for _hit in range(4):
+				if bool(player.HitVoxelWithTool(cut_cell, "CopperPickaxe")):
+					cutaway_removed += 1
+					break
+	var inner_hidden_cell := Vector3i(tcx + 11, ttop - 26, tcz - 2)
+	var inner_hidden_paint := int(player.BlockPaintColorForTest(inner_hidden_cell))
+	await _look_at_site(
+		Vector3(tcx + 4.5, ttop - 25.5, tcz - 2.0),
+		Vector3(tcx + 11.0, ttop - 26.0, tcz - 2.0),
+		120)
+	free_cam.fov = 68.0
+	await shot("04_temple_hidden_inner_bricks_cutaway")
+
 	# 03: Remix Sky Island with LesionBlock evil clouds + converted Sunplate.
 	await _look_at_site(
 		Vector3(106.5, sky_top + 5.5, -88.5),
@@ -260,11 +283,12 @@ func run() -> void:
 	free_cam.fov = 62.0
 	await shot("03_remix_evil_cloud_sky_island")
 
-	var ok := paint_ok and sky_ok
-	print("Remix FinishRemixWorld paint & evil sky showcase complete: ok=%s flags=%s paint=%s sky=%s color=%d hall=%d bricks=%d exposed=%d overlays=%d hidden=%d lesion=%d cloud=%d rain=%d sunplate=%d" % [
-		str(ok), str(flags_ok), str(paint_ok), str(sky_ok), paint_color,
-		hall_paint, brick_cells, exposed_temple, overlay_count, hidden_paint,
-		lesion, cloud, rain_cloud, sunplate])
+	var cutaway_ok := cutaway_removed == 9 and inner_hidden_paint == paint_color
+	var ok := paint_ok and sky_ok and cutaway_ok
+	print("Remix FinishRemixWorld paint & evil sky showcase complete: ok=%s flags=%s paint=%s sky=%s cutaway=%s color=%d hall=%d bricks=%d temple=%d exposed=%d overlays=%d hidden=%d removed=%d inner=%d lesion=%d cloud=%d rain=%d sunplate=%d" % [
+		str(ok), str(flags_ok), str(paint_ok), str(sky_ok), str(cutaway_ok), paint_color,
+		hall_paint, brick_cells, temple_bricks, exposed_temple, overlay_count, hidden_paint,
+		cutaway_removed, inner_hidden_paint, lesion, cloud, rain_cloud, sunplate])
 	world.queue_free()
 	await create_timer(0.3).timeout
 	quit(0 if ok else 1)

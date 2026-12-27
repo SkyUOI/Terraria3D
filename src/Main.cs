@@ -1046,7 +1046,7 @@ public partial class Main : Node3D
             }
             if (!Persistence.DrunkTemplePaintSeeded)
             {
-                PaintExposedLihzahrdTempleBricks(WorldPlan.DrunkTemplePaintColor);
+                PaintLihzahrdTemplePaint(WorldPlan.DrunkTemplePaintColor);
                 Persistence.DrunkTemplePaintSeeded = true;
             }
         }
@@ -1060,7 +1060,7 @@ public partial class Main : Node3D
             }
             if (!Persistence.GetGoodTemplePaintSeeded)
             {
-                PaintExposedLihzahrdTempleBricks(WorldPlan.GetGoodTemplePaintColor);
+                PaintLihzahrdTemplePaint(WorldPlan.GetGoodTemplePaintColor);
                 Persistence.GetGoodTemplePaintSeeded = true;
             }
         }
@@ -1073,7 +1073,7 @@ public partial class Main : Node3D
             }
             if (!Persistence.RemixTemplePaintSeeded)
             {
-                PaintExposedLihzahrdTempleBricks(0, remixSplit: true);
+                PaintLihzahrdTemplePaint(0, remixSplit: true);
                 Persistence.RemixTemplePaintSeeded = true;
             }
         }
@@ -1228,7 +1228,15 @@ public partial class Main : Node3D
             }
     }
 
-    private void PaintExposedLihzahrdTempleBricks(int color, bool remixSplit = false)
+    /// <summary>
+    /// Vanilla FinishDrunkGen / FinishGetGoodWorld / FinishRemixWorld paint every active
+    /// LihzahrdBrick (TileID 226), including interior bricks that only become visible
+    /// after mining the outer shell. Drunk/GetGood also color adjacent JungleGrass
+    /// (TileID 60) sitting directly on a brick; Remix colors adjacent JunglePlants
+    /// (TileID 61 / JungleRose model) instead. TileID 137 temple traps are wiring devices
+    /// in this project, not voxel cells, so they are not overlay-painted here.
+    /// </summary>
+    private void PaintLihzahrdTemplePaint(int color, bool remixSplit = false)
     {
         // Temple bounds: stepped hull/body/cavity x/z +-12..15, y TempleTopY-32..TempleTopY.
         int cx = WorldFeatures.TempleCenterX, cz = WorldFeatures.TempleCenterZ;
@@ -1241,27 +1249,32 @@ public partial class Main : Node3D
         uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
         int brickModel = Blocks.Model("LihzahrdBrick");
         if (brickModel <= 0) return;
-        for (int z = 1; z < size.Z - 1; z++)
-            for (int x = 1; x < size.X - 1; x++)
+        int adjacentGrassModel = Blocks.Model(remixSplit ? "JungleRose" : "JungleGrass");
+        var painted = new HashSet<Vector3I>();
+        int PaintedColorForX(int localX) => remixSplit
+            ? WorldPlan.RemixFinishPaintColorForX(origin.X + localX, WorldPlan.Evil,
+                WorldPlan.DrunkWorld, WorldPlan.Seed)
+            : color;
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
             {
-                var paint = new PaintCellData(
-                    remixSplit
-                        ? WorldPlan.RemixFinishPaintColorForX(origin.X + x, WorldPlan.Evil,
-                            WorldPlan.DrunkWorld, WorldPlan.Seed)
-                        : color, 0);
-                for (int y = 1; y < size.Y - 1; y++)
+                var paint = new PaintCellData(PaintedColorForX(x), 0);
+                for (int y = 0; y < size.Y; y++)
                 {
-                    if ((int)buffer.GetVoxel(x, y, z, channel) != brickModel) continue;
-                    bool exposed =
-                        buffer.GetVoxel(x - 1, y, z, channel) == 0 ||
-                        buffer.GetVoxel(x + 1, y, z, channel) == 0 ||
-                        buffer.GetVoxel(x, y - 1, z, channel) == 0 ||
-                        buffer.GetVoxel(x, y + 1, z, channel) == 0 ||
-                        buffer.GetVoxel(x, y, z - 1, channel) == 0 ||
-                        buffer.GetVoxel(x, y, z + 1, channel) == 0;
-                    if (!exposed) continue;
-                    WorldPaint.SetBlock(this, origin + new Vector3I(x, y, z), paint,
-                        syncCoating: false, replicate: false);
+                    int model = (int)buffer.GetVoxel(x, y, z, channel);
+                    if (model == brickModel)
+                    {
+                        var cell = origin + new Vector3I(x, y, z);
+                        WorldPaint.SetBlock(this, cell, paint, syncCoating: false, replicate: false);
+                        painted.Add(cell);
+                    }
+                    else if (adjacentGrassModel > 0 && model == adjacentGrassModel && y > 0 &&
+                        (int)buffer.GetVoxel(x, y - 1, z, channel) == brickModel)
+                    {
+                        var cell = origin + new Vector3I(x, y, z);
+                        if (painted.Add(cell))
+                            WorldPaint.SetBlock(this, cell, paint, syncCoating: false, replicate: false);
+                    }
                 }
             }
     }

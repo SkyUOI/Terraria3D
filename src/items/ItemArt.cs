@@ -759,6 +759,9 @@ public static class ItemArt
         ["OgreMasterTrophy"] = 4947,
     };
 
+    internal static bool TryGetNumericId(string id, out int number) =>
+        Icons.TryGetValue(id, out number);
+
     public static Texture2D? Icon(string id)
     {
         if (id == "PlanterasBulb") return LocalAssets.Image("Tiles_238");

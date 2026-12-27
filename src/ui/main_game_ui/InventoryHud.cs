@@ -46,12 +46,15 @@ public partial class MainGameUi
     private int _lastInventoryByte = -1;
     private Control _tooltip = null!;
     private Label _tipText = null!;
+    private Label _tipName = null!;
     private Label _tipBonus = null!;
     private Label _tipPenalty = null!;
     private Label _tipPrice = null!;
+    private int _tipRarity;
+    private double _tipRarityTime;
     private SlotWidget? _hintSlot;
     private readonly HashSet<string> _materials = new();
-    private (string Body, PrefixInfo? Prefix, long? Price, bool Buying, string Locale, bool MedalCurrency) _lastTip;
+    private (string Body, PrefixInfo? Prefix, long? Price, bool Buying, string Locale, bool MedalCurrency, string? ItemId) _lastTip;
     private Control? _hintOwner;
     private Vector2 _hintPointer;
     private Func<string>? _hint;
@@ -206,6 +209,10 @@ public partial class MainGameUi
         _tooltip.AddChild(bg);
         bg.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _tipText = Caption(_tooltip, "TooltipText", "", 14, 9, 18);
+        // MouseText_DrawItemTooltip line 0 uses Item.rare color; overlay sits exactly on
+        // the first line of TooltipText while keeping TooltipText as the measured body.
+        _tipName = Caption(_tooltip, "TooltipName", "", 14, 9, 18);
+        _tipName.Visible = false;
         _tipBonus = Caption(_tooltip, "TooltipBonus", "", 14, 0, 18, color: new Color(120 / 255f, 190 / 255f, 120 / 255f));
         _tipPenalty = Caption(_tooltip, "TooltipPenalty", "", 14, 0, 18, color: new Color(190 / 255f, 120 / 255f, 120 / 255f));
         _tipPrice = Caption(_tooltip, "TooltipPrice", "", 14, 0, 18);
@@ -463,6 +470,7 @@ public partial class MainGameUi
     private void UpdateHover(float delta)
     {
         StepCursorPulse(delta);
+        _tipRarityTime += delta;
         var cursor = GetViewport().GetMousePosition() / _hudRoot.Scale;
         LayoutCursorVisual(cursor);
         _tooltip.Visible = false;
@@ -479,11 +487,11 @@ public partial class MainGameUi
         bool medalCurrency = buying && _hintSlot!.ShopCurrencyIsMedals;
         if (!buying && ShopOpen && stack is { IsEmpty: false } && _hintSlot!.Note.Length == 0)
             price = Trade.SellPrice(stack, CurrentShopPriceMultiplier);
-        var state = (tip, prefix, price, buying, TranslationServer.GetLocale(), medalCurrency);
+        var state = (tip, prefix, price, buying, TranslationServer.GetLocale(), medalCurrency, stack?.ItemId);
         if (state != _lastTip)
         {
             _lastTip = state;
-            LayoutTip(tip, prefix, price, buying, medalCurrency);
+            LayoutTip(tip, prefix, price, buying, medalCurrency, stack?.ItemId);
         }
         // Main.MouseTextInner: X = mouseX + 14 (+34 holding an item), Y = mouseY + 14.
         // MouseText_DrawItemTooltip adds toolTipDistance 6 and, with the default opaque
@@ -495,9 +503,12 @@ public partial class MainGameUi
         pos.Y = Math.Min(pos.Y, _hudRoot.Size.Y - _tooltip.Size.Y - 14);
         _tooltip.Position = pos.Round();
         _tooltip.Visible = true;
+        if (_tipName.Visible)
+            _tipName.AddThemeColorOverride("font_color", ItemRarity.GetNameColor(_tipRarity, _tipRarityTime));
     }
 
-    private void LayoutTip(string body, PrefixInfo? prefix, long? price, bool buying, bool medalCurrency = false)
+    private void LayoutTip(string body, PrefixInfo? prefix, long? price, bool buying,
+        bool medalCurrency = false, string? itemId = null)
     {
         var bonuses = new List<string>();
         var penalties = new List<string>();
@@ -529,6 +540,21 @@ public partial class MainGameUi
             y += label.Size.Y;
         }
         Line(_tipText, body);
+        if (!string.IsNullOrEmpty(itemId) && body.Length > 0)
+        {
+            int nl = body.IndexOf('\n');
+            _tipName.Text = nl >= 0 ? body[..nl] : body;
+            _tipName.Position = new Vector2(14, 9);
+            _tipName.ResetSize();
+            _tipRarity = ItemRarity.GetTooltipRarity(itemId);
+            _tipName.Visible = _tipRarity != 0;
+            if (_tipName.Visible)
+                _tipName.AddThemeColorOverride("font_color", ItemRarity.GetNameColor(_tipRarity, _tipRarityTime));
+        }
+        else
+        {
+            _tipName.Visible = false;
+        }
         Line(_tipBonus, string.Join("\n", bonuses));
         Line(_tipPenalty, string.Join("\n", penalties));
         string value = "";

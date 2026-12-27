@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -5533,6 +5534,20 @@ public static class ItemIcons
         if (coinIndex is < 0 or > 3) return null;
         return CropVerticalFrame($"Coin_{coinIndex}", frame, 8);
     }
+
+    /// <summary>Canonical numeric ItemID for a registry item ID string (icon mappings).</summary>
+    public static int NumericId(string id)
+    {
+        if (id == "ApplePieSlice") return 4010;
+        if (ItemArt.TryGetNumericId(id, out int number)) return number;
+        if (FoodIcons.TryGetValue(id, out string? foodSprite)) return SpriteItemNumber(foodSprite);
+        if (Extra.TryGetValue(id, out string? sprite)) return SpriteItemNumber(sprite);
+        return 0;
+    }
+
+    private static int SpriteItemNumber(string sprite) =>
+        sprite.StartsWith("Item_", StringComparison.Ordinal) &&
+        int.TryParse(sprite.AsSpan(5), out int number) ? number : 0;
 
     public static Texture2D? Icon(string id)
     {

@@ -95,6 +95,26 @@ internal static class WorldFeatures
     public const int RemixMoundHalfX = 11;
     public const int RemixMoundHalfZ = 10;
 
+    // Vanilla WorldGen.FinishRemixWorld central Underworld clearing loop
+    // (WorldGen.cs:22043-22091): x from 38% to 62% of the 4200-tile reference width
+    // plus the +15 tile right skirt maps to voxel X -43..44; y maxTilesY-200 .. -125
+    // maps to the compressed Underworld vault down through spawnFloorY-18 (covering
+    // the spawnY-15..+10 dry window and vanilla's below-mound skirt). Tile 58
+    // Hellstone becomes Ash (57); Obsidian (56), CrispyHoneyBlock (230) and
+    // ShimmerBlock (659) are killed; liquids in the band are drained.
+    public const int RemixCentralClearMinX = -43;
+    public const int RemixCentralClearMaxX = 44;
+    public const int RemixCentralClearBottomBelowSpawn = 18;
+
+    public static bool IsInRemixCentralClearedCell(int worldX, int worldY, int worldZ)
+    {
+        if (!WorldPlan.RemixTerrainActive) return false;
+        if (worldX < RemixCentralClearMinX || worldX > RemixCentralClearMaxX) return false;
+        if (worldY < RemixSpawnFloorY - RemixCentralClearBottomBelowSpawn) return false;
+        int depth = BiomeDetector.GetSurfaceHeight(worldX, worldZ) - worldY;
+        return depth >= WorldPlan.RemixMushroomHighDepth;
+    }
+
     /// <summary>Playable surface elevation: normal world surface, or the relocated Don't Dig Up
     /// surface cavern ground.</summary>
     public static int GetPlayableSurfaceY(int x, int z) => BiomeDetector.GetPlayableSurfaceHeight(x, z);
@@ -107,6 +127,7 @@ internal static class WorldFeatures
     // Cached ushort block models populated on main thread in Seed() for fast thread-safe worker generation.
     private static ushort _dirt, _stone, _wood, _clay, _silt, _slush, _hardenedSand, _mud, _mushroomGrass;
     private static ushort _ash, _ashGrass, _obsidian, _hellstoneOre, _lifeCrystal;
+    private static ushort _crispyHoneyBlock, _shimmerBlock;
     private static ushort _tier1Ore, _tier2Ore, _tier3Ore, _tier4Ore, _demoniteOre, _crimtaneOre;
     private static ushort _amethyst, _topaz, _sapphire, _emerald, _ruby, _diamond, _amber;
 
@@ -181,6 +202,8 @@ internal static class WorldFeatures
         _obsidian = (ushort)Blocks.Model("Obsidian");
         _hellstoneOre = (ushort)Blocks.Model("HellstoneOre");
         _lifeCrystal = (ushort)Blocks.Model("LifeCrystalBlock");
+        _crispyHoneyBlock = (ushort)Blocks.Model("CrispyHoneyBlock");
+        _shimmerBlock = (ushort)Blocks.Model("ShimmerBlock");
         _tier1Ore = (ushort)Blocks.Model(WorldPlan.Tier1Ore);
         _tier2Ore = (ushort)Blocks.Model(WorldPlan.Tier2Ore);
         _tier3Ore = (ushort)Blocks.Model(WorldPlan.Tier3Ore);
@@ -260,7 +283,50 @@ internal static class WorldFeatures
         GenerateGraniteCave(data, origin, size);
         GenerateSpiderCave(data, origin, size);
         GenerateUnderworldHousesAndAshForest(data, origin, size);
+        ApplyRemixCentralUnderworldClear(data, origin, size);
         PlantAshPlants(data, origin, size);
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.FinishRemixWorld central Underworld clearing pass. Converts
+    /// TileID 58 Hellstone (HellstoneOre model) to AshBlock and kills Obsidian,
+    /// CrispyHoneyBlock and ShimmerBlock inside the central cleared band after all
+    /// structures. Point-wise and seam-safe.
+    /// </summary>
+    public static void ApplyRemixCentralUnderworldClear(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        if (!WorldPlan.RemixTerrainActive) return;
+        int x0 = Math.Max(origin.X, RemixCentralClearMinX);
+        int x1 = Math.Min(origin.X + size.X - 1, RemixCentralClearMaxX);
+        int y0 = Math.Max(origin.Y, RemixSpawnFloorY - RemixCentralClearBottomBelowSpawn);
+        int y1 = origin.Y + size.Y - 1;
+        if (x0 > x1 || y0 > y1) return;
+        EnsureBlockCache();
+        ushort hellstone = _hellstoneOre, ash = _ash, obsidian = _obsidian;
+        ushort crispy = _crispyHoneyBlock, shimmer = _shimmerBlock;
+        if (hellstone == 0 && obsidian == 0 && crispy == 0 && shimmer == 0) return;
+        for (int z = origin.Z; z < origin.Z + size.Z; z++)
+            for (int x = x0; x <= x1; x++)
+            {
+                int colBase = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y;
+                for (int y = y0; y <= y1; y++)
+                {
+                    if (!IsInRemixCentralClearedCell(x, y, z)) continue;
+                    int idx = colBase + (y - origin.Y);
+                    ushort model = data[idx];
+                    if (model == 0) continue;
+                    if (hellstone != 0 && model == hellstone)
+                    {
+                        if (ash != 0) data[idx] = ash;
+                    }
+                    else if ((obsidian != 0 && model == obsidian) ||
+                        (crispy != 0 && model == crispy) ||
+                        (shimmer != 0 && model == shimmer))
+                    {
+                        data[idx] = 0;
+                    }
+                }
+            }
     }
 
     /// <summary>

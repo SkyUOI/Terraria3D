@@ -429,11 +429,34 @@ public partial class Main : Node3D
             new Vector3(oceanWidth, oceanHeight, oceanDepthZ));
 
         // Underworld Lava Sea beneath the primary Ruined Obsidian Fortress.
+        // Vanilla FinishRemixWorld drains liquids in the central Underworld band
+        // (voxel X -43..44 on the macro map), so Remix worlds only keep the part of
+        // the fortress sea outside that cleared band.
         int hfx = WorldFeatures.HellFortCenterX, hfz = WorldFeatures.HellFortCenterZ;
         int hfFloor = WorldFeatures.HellFortFloorY;
-        FluidSystem.AddVolume("UnderworldLava", FluidType.Lava,
-            Terrain.ToGlobal(new Vector3(hfx + 0.5f, hfFloor - 5.5f, hfz + 0.5f)),
-            new Vector3(72f * Constants.BlockSize, 5f * Constants.BlockSize, 64f * Constants.BlockSize));
+        void AddUnderworldLava(string name, float minLocalX, float maxLocalX)
+        {
+            float widthBlocks = maxLocalX - minLocalX;
+            if (widthBlocks <= 0.01f) return;
+            FluidSystem.AddVolume(name, FluidType.Lava,
+                Terrain.ToGlobal(new Vector3((minLocalX + maxLocalX) * 0.5f, hfFloor - 5.5f, hfz + 0.5f)),
+                new Vector3(widthBlocks * Constants.BlockSize, 5f * Constants.BlockSize, 64f * Constants.BlockSize));
+        }
+        float lavaMinX = hfx + 0.5f - 36f;
+        float lavaMaxX = hfx + 0.5f + 36f;
+        if (!WorldPlan.RemixTerrainActive)
+        {
+            AddUnderworldLava("UnderworldLava", lavaMinX, lavaMaxX);
+        }
+        else
+        {
+            float clearStart = WorldFeatures.RemixCentralClearMinX;
+            float clearEnd = WorldFeatures.RemixCentralClearMaxX + 1f;
+            if (lavaMinX < clearStart)
+                AddUnderworldLava("UnderworldLavaWest", lavaMinX, Math.Min(lavaMaxX, clearStart));
+            if (lavaMaxX > clearEnd)
+                AddUnderworldLava("UnderworldLava", Math.Max(lavaMinX, clearEnd), lavaMaxX);
+        }
     }
 
     private static readonly string[] DungeonPrimaryPool = ["Muramasa", "CobaltShield", "AquaScepter"];

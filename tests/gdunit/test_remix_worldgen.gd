@@ -163,7 +163,13 @@ func test_remix_layers_underworld_spawn_structures_mushroom_and_ocean() -> void:
 		"Remix Underworld starting mound spawn must not be treated as lava").is_false()
 	assert_int(int(world.FluidSystem.GetFluidTypeAt(
 		world.Terrain.to_global(Vector3(34.5, world.HellFortFloorY - 5.5, 0.5))))).override_failure_message(
-		"Remix Underworld lava sea volume must still be Lava").is_equal(2)
+		"FinishRemixWorld central Underworld clearing must drain lava near spawn").is_equal(0)
+	assert_int(int(world.FluidSystem.GetFluidTypeAt(
+		world.Terrain.to_global(Vector3(50.5, world.HellFortFloorY - 5.5, 0.5))))).override_failure_message(
+		"Remix Underworld lava sea outside the central cleared band must remain Lava").is_equal(2)
+	assert_int(int(world.FluidSystem.GetFluidTypeAt(
+		world.Terrain.to_global(Vector3(34.5, world.RemixSpawnFloorY - 25.5, 0.5))))).override_failure_message(
+		"Deep Remix Underworld lava sea below the cleared band must remain Lava").is_equal(2)
 	assert_str(str(progress.GetDepthLayerAtForTest(0, int(local.y), 0))).is_equal("Underworld")
 	assert_str(str(progress.GetDepthLayerAtForTest(0, playable, 0))).is_equal("Surface")
 	assert_str(str(progress.GetDepthLayerAtForTest(0, playable + 32, 0))).is_equal("Cavern")

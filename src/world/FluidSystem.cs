@@ -272,14 +272,18 @@ public partial class FluidSystem : Node3D
 
     public FluidType GetFluidAt(Vector3 worldPos)
     {
+        var cell = WorldToCell(worldPos);
+        bool remixCentralDry = WorldFeatures.IsInRemixCentralClearedCell(cell.X, cell.Y, cell.Z);
         // Underworld global lava sea deep below the caverns. Remix relocates the surface
         // and ocean band down near the Underworld; the explicit UnderworldLava volume
         // covers the fortress sea, while this fallback only triggers deep below the
         // starting mound floor (local Y <= -413 => world Y <= -206.5) so the Underworld
-        // spawn terrace is not treated as immersed in lava.
+        // spawn terrace is not treated as immersed in lava. FinishRemixWorld's central
+        // Underworld clearing drains generated static liquids inside the central band,
+        // while simulation cells placed later still win inside that band.
         if (WorldPlan.RemixTerrainActive)
         {
-            if (worldPos.Y < -206.5f)
+            if (!remixCentralDry && worldPos.Y < -206.5f)
                 return FluidType.Lava;
         }
         else if (worldPos.Y < -85f)
@@ -287,9 +291,10 @@ public partial class FluidSystem : Node3D
             return FluidType.Lava;
         }
 
-        var cell = WorldToCell(worldPos);
         if (_cells.TryGetValue(cell, out var sim) && sim.Level > 0)
             return sim.Type;
+        if (remixCentralDry)
+            return FluidType.None;
 
         foreach (var v in _volumes)
         {
@@ -797,18 +802,18 @@ public partial class FluidSystem : Node3D
             int czMax = Mathf.FloorToInt((worldCenter.Z + r) / CellSize);
             int cyMid = Mathf.FloorToInt(feetY / CellSize);
             for (int cy = cyMid - 1; cy <= cyMid + 1; cy++)
-            for (int cx = cxMin; cx <= cxMax; cx++)
-            for (int cz = czMin; cz <= czMax; cz++)
-            {
-                var cellPos = new Vector3I(cx, cy, cz);
-                if (!_cells.TryGetValue(cellPos, out var cell) || cell.Level <= 0) continue;
-                var center = CellBottomCenter(cellPos);
-                float half = CellSize * 0.5f;
-                if (worldCenter.X + r < center.X - half || worldCenter.X - r > center.X + half ||
-                    worldCenter.Z + r < center.Z - half || worldCenter.Z - r > center.Z + half)
-                    continue;
-                Consider(center.Y + SimulatedCellSurfaceHeight(cell.Level), cell.Type);
-            }
+                for (int cx = cxMin; cx <= cxMax; cx++)
+                    for (int cz = czMin; cz <= czMax; cz++)
+                    {
+                        var cellPos = new Vector3I(cx, cy, cz);
+                        if (!_cells.TryGetValue(cellPos, out var cell) || cell.Level <= 0) continue;
+                        var center = CellBottomCenter(cellPos);
+                        float half = CellSize * 0.5f;
+                        if (worldCenter.X + r < center.X - half || worldCenter.X - r > center.X + half ||
+                            worldCenter.Z + r < center.Z - half || worldCenter.Z - r > center.Z + half)
+                            continue;
+                        Consider(center.Y + SimulatedCellSurfaceHeight(cell.Level), cell.Type);
+                    }
         }
 
         surfaceY = bestY;

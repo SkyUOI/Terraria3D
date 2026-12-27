@@ -213,6 +213,7 @@ public partial class TorchGodEventManager : Node3D
         var main = MainScene;
         if (main == null || !GodotObject.IsInstanceValid(torch) || !torch.IsLit) return null;
         torch.SetLit(false);
+        main.Network?.NotifyHostTorchStateChanged(torch);
         _unlitTorches.Add(torch);
         NumberOfTorchAttacksMade++;
 
@@ -281,7 +282,10 @@ public partial class TorchGodEventManager : Node3D
         foreach (var torch in _unlitTorches)
         {
             if (torch != null && GodotObject.IsInstanceValid(torch))
+            {
                 torch.SetLit(true);
+                MainScene?.Network?.NotifyHostTorchStateChanged(torch);
+            }
         }
         _unlitTorches.Clear();
     }

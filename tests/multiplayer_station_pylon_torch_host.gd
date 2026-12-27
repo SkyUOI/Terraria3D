@@ -162,6 +162,22 @@ func run_host():
 			or bool(_torch_at_cell(anchors["client_torch"]).IsNetworkProxy):
 		return fail("Host authoritative station/pylon/torch must not be network proxies.")
 
+	# Torch God attack extinguishes the host torch and broadcasts IsLit=false; client then
+	# requests style 23 + relight via host-authoritative ServerRequestTorchState.
+	world.TorchGod.AttackTorchForTest(_torch_at_cell(anchors["host_torch"]), false)
+	if _torch_at_cell(anchors["host_torch"]).IsLit:
+		return fail("Host Torch God attack did not extinguish host torch.")
+	if not await _wait_until(func(): return net.TorchStatePacketsSent >= 1, 8.0,
+			"Host did not broadcast torch lit state change."):
+		return
+	if not await _wait_until(func(): return net.TorchStateRequestsReceived >= 1 \
+			and bool(_torch_at_cell(anchors["host_torch"]).IsLit) \
+			and int(_torch_at_cell(anchors["host_torch"]).TorchStyle) == 23 \
+			and net.TorchStatePacketsSent >= 2, 12.0,
+			"Host did not apply/broadcast client torch style+lit state request."):
+		return
+	world.TorchGod.ResetForTest()
+
 	# Client Pwnhammer smashes host DemonAltar: host validates Hardmode/hammer and
 	# generates hardmode ore veins, then broadcasts station removal.
 	if not await _wait_until(func(): return net.AltarHammerRequestsReceived >= 1 \
@@ -196,6 +212,7 @@ func run_host():
 		return
 	if not _place_item("WorkBench", anchors["offline_station"]):
 		return
+	_torch_at_cell(anchors["host_torch"]).SetLit(false)
 	await process_frame
 	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 25.0,
 			"Client did not rejoin host."):

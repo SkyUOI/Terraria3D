@@ -150,6 +150,25 @@ func run_client():
 			"Client placements were not confirmed by host spawn broadcasts."):
 		return
 
+	# Host Torch God attack extinguishes host torch; client sees IsLit=false, then requests
+	# style 23 + relight through host-authoritative ServerRequestTorchState.
+	if not await _wait_until(func(): return not bool(_torch_at_cell(anchors["host_torch"]).IsLit) \
+			and net.TorchStatePacketsReceived >= 1, 12.0,
+			"Client did not receive host torch unlit state."):
+		return
+	if not net.RequestTorchState(anchors["host_torch"], 23, true):
+		return fail("Client failed to send torch state request.")
+	if not await _wait_until(func(): return net.TorchStateRequestsSent >= 1 \
+			and bool(_torch_at_cell(anchors["host_torch"]).IsLit) \
+			and int(_torch_at_cell(anchors["host_torch"]).TorchStyle) == 23 \
+			and net.TorchStatePacketsReceived >= 2, 12.0,
+			"Client torch state request was not confirmed by host broadcast."):
+		return
+	net.rpc_id(1, "ServerRequestTorchState", Vector3i(9999, 9999, 9999), 0, true)
+	if not await _wait_until(func(): return net.TorchStateRejectionsReceived >= 1, 8.0,
+			"Host did not reject invalid torch state request."):
+		return
+
 	# Client smashes host DemonAltar with Pwnhammer: host validates Hardmode/hammer,
 	# generates hardmode ore veins and broadcasts removal; invalid request rejected.
 	player.ClearMainInventory()
@@ -276,7 +295,11 @@ func _rejoin_ready() -> bool:
 		return false
 	if _torch_at_cell(anchors["host_torch"]) == null or not bool(_torch_at_cell(anchors["host_torch"]).IsNetworkProxy):
 		return false
+	if bool(_torch_at_cell(anchors["host_torch"]).IsLit):
+		return false
 	if _torch_at_cell(anchors["client_torch"]) == null or not bool(_torch_at_cell(anchors["client_torch"]).IsNetworkProxy):
+		return false
+	if not bool(_torch_at_cell(anchors["client_torch"]).IsLit):
 		return false
 	if _station_at(anchors["stale_station"], "WorkBench") != null:
 		return false

@@ -5334,7 +5334,12 @@ public partial class Player : CharacterBody3D, IDamageable
             }
         }
         if (candidate == null) return 0;
+        var torchCell = (Vector3I)main.Terrain.ToLocal(candidate.Position).Floor();
+        if (main.Network is { SessionActive: true, IsClient: true } clientNet)
+            clientNet.RequestTorchState(torchCell, expectedStyle, candidate.IsLit);
         candidate.SetTorchStyle(expectedStyle);
+        if (main.Network is { SessionActive: true, IsHosting: true } hostNet)
+            hostNet.NotifyHostTorchStateChanged(candidate);
         TorchesConvertedByBlessing++;
         main.Lighting?.MarkDirty();
         return 1;

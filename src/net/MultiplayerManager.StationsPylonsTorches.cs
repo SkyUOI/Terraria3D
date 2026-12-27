@@ -49,6 +49,12 @@ public partial class MultiplayerManager
     public int TorchSnapshotPacketsSent { get; private set; }
     public int TorchSnapshotPacketsReceived { get; private set; }
     public int TorchSnapshotRemovals { get; private set; }
+    public int TorchStatePacketsSent { get; private set; }
+    public int TorchStatePacketsReceived { get; private set; }
+    public int TorchStateRequestsSent { get; private set; }
+    public int TorchStateRequestsReceived { get; private set; }
+    public int TorchStateRejectionsSent { get; private set; }
+    public int TorchStateRejectionsReceived { get; private set; }
 
     private void ResetStationPylonTorchSyncCounters()
     {
@@ -92,6 +98,12 @@ public partial class MultiplayerManager
         TorchSnapshotPacketsSent = 0;
         TorchSnapshotPacketsReceived = 0;
         TorchSnapshotRemovals = 0;
+        TorchStatePacketsSent = 0;
+        TorchStatePacketsReceived = 0;
+        TorchStateRequestsSent = 0;
+        TorchStateRequestsReceived = 0;
+        TorchStateRejectionsSent = 0;
+        TorchStateRejectionsReceived = 0;
     }
 
     private void SendStationPylonTorchSnapshotsToPeer(long peerId)
@@ -605,6 +617,7 @@ public partial class MultiplayerManager
         public int Y { get; set; }
         public int Z { get; set; }
         public int Style { get; set; }
+        public bool IsLit { get; set; } = true;
     }
 
     private sealed class TorchSnapshotPayload
@@ -659,7 +672,7 @@ public partial class MultiplayerManager
         return torch;
     }
 
-    private PlacedTorch? ApplyTorchNetState(Vector3I cell, int style)
+    private PlacedTorch? ApplyTorchNetState(Vector3I cell, int style, bool isLit = true)
     {
         if (MainScene?.Terrain == null) return null;
         var torch = FindTorchAt(cell);
@@ -667,6 +680,7 @@ public partial class MultiplayerManager
         if (torch == null) return null;
         torch.IsNetworkProxy = true;
         if (torch.TorchStyle != style) torch.SetTorchStyle(style);
+        if (torch.IsLit != isLit) torch.SetLit(isLit);
         return torch;
     }
 
@@ -674,8 +688,51 @@ public partial class MultiplayerManager
     {
         if (!IsHosting || torch == null || !GodotObject.IsInstanceValid(torch) ||
             ConnectedPeers.Count <= 1) return;
-        Rpc(nameof(ClientTorchSyncState), TorchCell(torch), torch.TorchStyle);
+        Rpc(nameof(ClientTorchSyncState), TorchCell(torch), torch.TorchStyle, torch.IsLit);
         TorchSpawnPacketsSent++;
+    }
+
+    public void NotifyHostTorchStateChanged(PlacedTorch torch)
+    {
+        if (!IsHosting || torch == null || !GodotObject.IsInstanceValid(torch) ||
+            ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientTorchSyncState), TorchCell(torch), torch.TorchStyle, torch.IsLit);
+        TorchStatePacketsSent++;
+    }
+
+    public bool RequestTorchState(Vector3I cell, int style, bool isLit)
+    {
+        if (!SessionActive || IsHosting) return false;
+        RpcId(1, nameof(ServerRequestTorchState), cell, style, isLit);
+        TorchStateRequestsSent++;
+        return true;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestTorchState(Vector3I cell, int style, bool isLit)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        TorchStateRequestsReceived++;
+        var torch = FindTorchAt(cell);
+        if (torch == null || torch.IsNetworkProxy || style < 0 || style > 23)
+        {
+            RpcId(sender, nameof(ClientTorchStateRejected), cell);
+            TorchStateRejectionsSent++;
+            return;
+        }
+        if (torch.TorchStyle != style) torch.SetTorchStyle(style);
+        if (torch.IsLit != isLit) torch.SetLit(isLit);
+        Rpc(nameof(ClientTorchSyncState), cell, torch.TorchStyle, torch.IsLit);
+        TorchStatePacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientTorchStateRejected(Vector3I cell)
+    {
+        if (IsHosting) return;
+        TorchStateRejectionsReceived++;
     }
 
     public void NotifyTorchPlaced(Vector3I cell, int style)
@@ -718,10 +775,14 @@ public partial class MultiplayerManager
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    public void ClientTorchSyncState(Vector3I cell, int style)
+    public void ClientTorchSyncState(Vector3I cell, int style, bool isLit)
     {
         if (IsHosting || MainScene == null) return;
-        if (ApplyTorchNetState(cell, style) != null) TorchSpawnPacketsReceived++;
+        if (ApplyTorchNetState(cell, style, isLit) != null)
+        {
+            TorchSpawnPacketsReceived++;
+            TorchStatePacketsReceived++;
+        }
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -750,6 +811,7 @@ public partial class MultiplayerManager
                 Y = cell.Y,
                 Z = cell.Z,
                 Style = torch.TorchStyle,
+                IsLit = torch.IsLit,
             });
         }
         RpcId(peerId, nameof(ClientTorchSnapshot), JsonSerializer.Serialize(payload));
@@ -771,7 +833,7 @@ public partial class MultiplayerManager
             if (state == null) continue;
             var cell = new Vector3I(state.X, state.Y, state.Z);
             keep.Add($"{cell.X},{cell.Y},{cell.Z}");
-            ApplyTorchNetState(cell, state.Style);
+            ApplyTorchNetState(cell, state.Style, state.IsLit);
         }
         foreach (var old in EnumerateTorches(skipProxies: false))
         {

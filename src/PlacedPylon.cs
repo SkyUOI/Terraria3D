@@ -88,6 +88,7 @@ public partial class PlacedPylon : Node3D
 {
     public string PylonType { get; set; } = "Purity";
     public Vector3I VoxelPos { get; set; }
+    public bool IsNetworkProxy { get; set; }
     public string ItemId => PylonTypes.ItemIdFor(PylonType);
     public string DisplayName => ItemArt.Name(ItemId);
 

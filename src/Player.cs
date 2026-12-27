@@ -1921,8 +1921,13 @@ public partial class Player : CharacterBody3D, IDamageable
             if (node is PlacedStation table && GodotObject.IsInstanceValid(table) &&
                 table.VoxelPos == voxelPos && table.StationId is "WarTable" or "WarTableBanner")
             {
+                var stationNet = _main.Network;
+                if (stationNet is { SessionActive: true, IsClient: true })
+                    return stationNet.RequestStationRemove(voxelPos, table.StationId);
                 table.RemoveFromGroup("placed_station");
                 table.QueueFree();
+                if (stationNet is { SessionActive: true, IsHosting: true })
+                    stationNet.NotifyHostStationRemoved(voxelPos, table.StationId);
                 Inventory.AddItem(table.StationId, 1);
                 SoundManager.Play("Menu_Tick", -4f, 0.04f);
                 return true;
@@ -2617,6 +2622,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 Position = pylonWorld,
             };
             _main.AddChild(pylon);
+            _main.Network?.NotifyPylonPlaced(pylon);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
             SoundManager.Play("Menu_Tick", -4f, 0.04f);
             return true;
@@ -2634,6 +2640,7 @@ public partial class Player : CharacterBody3D, IDamageable
             var torch = new PlacedTorch { Position = torchWorld, TorchStyle = torchStyle };
             torch.AddToGroup("placed_torch");
             _main.AddChild(torch);
+            _main.Network?.NotifyTorchPlaced(voxelPos, torchStyle);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
             return true;
         }
@@ -2678,6 +2685,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 VoxelPos = voxelPos,
             };
             _main.AddChild(table);
+            _main.Network?.NotifyStationPlaced(table);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
             SoundManager.Play("Menu_Tick", -4f, 0.04f);
             return true;
@@ -2716,6 +2724,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 VoxelPos = voxelPos,
             };
             _main.AddChild(station);
+            _main.Network?.NotifyStationPlaced(station);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
             return true;
         }

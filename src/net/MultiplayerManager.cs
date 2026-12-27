@@ -600,6 +600,7 @@ public partial class MultiplayerManager : Node
         FurnitureSnapshotPacketsSent = 0;
         FurnitureSnapshotPacketsReceived = 0;
         FurnitureSnapshotRemovals = 0;
+        ResetStationPylonTorchSyncCounters();
         WallPlaceRequestsSent = 0;
         WallPlaceRequestsReceived = 0;
         WallPlaceRejectionsSent = 0;
@@ -851,6 +852,7 @@ public partial class MultiplayerManager : Node
         SendWiringSnapshotToPeer(peerId);
         SendFixtureSnapshotToPeer(peerId);
         SendFurnitureSnapshotToPeer(peerId);
+        SendStationPylonTorchSnapshotsToPeer(peerId);
 
         foreach (var (id, entity) in _hostEntities)
         {

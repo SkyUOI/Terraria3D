@@ -16,6 +16,7 @@ public partial class PlacedStation : Node3D
 {
     public string StationId { get; set; } = "WorkBench";
     public Vector3I VoxelPos { get; set; }
+    public bool IsNetworkProxy { get; set; }
     private readonly List<ImageTexture> _warTableFrames = new();
     private StandardMaterial3D? _warTableMaterial;
     private float _warTableFrameTimer;

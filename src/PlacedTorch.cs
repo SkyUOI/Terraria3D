@@ -14,6 +14,7 @@ public partial class PlacedTorch : Node3D
     /// <summary>Vanilla TorchID style index: 0 Torch, 7 Demon, 9 Ice, 13 Bone, 16 Desert, 18 Corrupt, 19 Crimson, 20 Hallowed, 21 Jungle, 22 Mushroom, 23 Shimmer.</summary>
     [Export]
     public int TorchStyle { get; set; }
+    public bool IsNetworkProxy { get; set; }
     public bool IsLit { get; private set; } = true;
     public Color LightColor => TorchGodCatalog.StyleLightColor(TorchStyle);
     public string IconItemId => TorchGodCatalog.StyleItemId(TorchStyle);

@@ -186,7 +186,9 @@ func run() -> void:
 	await _go_to_site(
 		Vector3(angler_local.x - 2.0, angler_local.y - 1.0, 1.0),
 		Vector3(angler_local.x - 11.0, angler_local.y + 8.0, 13.0), 64.0, 250)
-	var ocean_ready := str(world.GetVoxelBlockId(ocean_floor_cell)) in ["Sand", "Dirt", "Grass", "Sandstone"]
+	var ocean_ready := str(world.GetVoxelBlockId(ocean_floor_cell)) in [
+		"Sand", "Dirt", "Grass", "Sandstone",
+		"EbonsandBlock", "CorruptSandstone", "CrimsandBlock", "CrimsonSandstone"]
 	var angler_ok: bool = angler != null and angler_site_valid and not old_angler_valid
 	await shot("02_remix_ocean_sleeping_angler")
 

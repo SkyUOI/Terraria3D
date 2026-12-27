@@ -166,7 +166,8 @@ func run() -> void:
 		terrain.to_global(Vector3(-190.5, -190.0, 0.5))))
 	var old_ocean_water := int(world.FluidSystem.GetFluidTypeAt(
 		terrain.to_global(Vector3(190.5, 32.5, 0.5))))
-	var layers_ok := int(upper.get("Stone", 0)) > 2500 and int(upper.get("Grass", 0)) == 0 \
+	var layers_ok := int(upper.get("Ebonstone", 0)) > 2500 \
+		and int(upper.get("Stone", 0)) == 0 and int(upper.get("Grass", 0)) == 0 \
 		and int(surf.get("Grass", 0)) > 500 and int(surf.get("Trunk", 0)) > 30 \
 		and int(surf.get("Leaves", 0)) > 500
 	var mushroom_ok := int(mush.get("Mud", 0)) > 5000 \
@@ -175,8 +176,9 @@ func run() -> void:
 		and int(cave.get("MushroomGrass", 0)) > 350
 	var mound_ok := int(mound.get("AshBlock", 0)) > 1500 \
 		and int(mound.get("AshGrass", 0)) > 150 and int(mound.get("AshTrunk", 0)) > 8
-	var ocean_ok := int(ocean.get("Sand", 0)) > 200 \
-		and int(ocean.get("Sandstone", 0)) > 800 \
+	var ocean_ok := int(ocean.get("EbonsandBlock", 0)) > 200 \
+		and int(ocean.get("CorruptSandstone", 0)) > 800 \
+		and int(ocean.get("Sand", 0)) == 0 and int(ocean.get("Sandstone", 0)) == 0 \
 		and ocean_water == 1 and old_ocean_water == 0
 	var structures_ok := dungeon_bricks > 1500 and temple_bricks > 5000
 
@@ -220,15 +222,15 @@ func run() -> void:
 
 	var ok := remix_ok and npc_ok and layers_ok and mushroom_ok and mound_ok \
 		and ocean_ok and structures_ok
-	print("Remix worldgen showcase complete: ok=%s remix=%s npc=%s layers=%s mushroom=%s mound=%s ocean=%s structures=%s playable=%d spawn_floor=%d upper_stone=%d surface_grass=%d surface_trunk=%d surface_leaves=%d mud=%d mush_grass=%d mound_ash=%d mound_grass=%d dungeon_bricks=%d temple_bricks=%d ocean_sand=%d ocean_sandstone=%d ocean_water=%d old_ocean=%d" % [
+	print("Remix worldgen showcase complete: ok=%s remix=%s npc=%s layers=%s mushroom=%s mound=%s ocean=%s structures=%s playable=%d spawn_floor=%d upper_ebonstone=%d upper_stone=%d surface_grass=%d surface_trunk=%d surface_leaves=%d mud=%d mush_grass=%d mound_ash=%d mound_grass=%d dungeon_bricks=%d temple_bricks=%d ocean_ebonsand=%d ocean_corruptsandstone=%d ocean_water=%d old_ocean=%d" % [
 		str(ok), str(remix_ok), str(npc_ok), str(layers_ok), str(mushroom_ok),
 		str(mound_ok), str(ocean_ok), str(structures_ok), playable, spawn_floor,
-		int(upper.get("Stone", 0)), int(surf.get("Grass", 0)),
+		int(upper.get("Ebonstone", 0)), int(upper.get("Stone", 0)), int(surf.get("Grass", 0)),
 		int(surf.get("Trunk", 0)), int(surf.get("Leaves", 0)),
 		int(mush.get("Mud", 0)), int(mush.get("MushroomGrass", 0)),
 		int(mound.get("AshBlock", 0)), int(mound.get("AshGrass", 0)),
-		dungeon_bricks, temple_bricks, int(ocean.get("Sand", 0)),
-		int(ocean.get("Sandstone", 0)), ocean_water, old_ocean_water])
+		dungeon_bricks, temple_bricks, int(ocean.get("EbonsandBlock", 0)),
+		int(ocean.get("CorruptSandstone", 0)), ocean_water, old_ocean_water])
 	world.queue_free()
 	await create_timer(0.3).timeout
 	quit(0 if ok else 1)

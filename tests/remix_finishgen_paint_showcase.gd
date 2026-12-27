@@ -202,6 +202,10 @@ func run() -> void:
 	var cloud := 0
 	var rain_cloud := 0
 	var sunplate := 0
+	var evil_grass := 0
+	var evil_stone := 0
+	var normal_grass := 0
+	var normal_stone := 0
 	for z in sky_size.z:
 		for x in sky_size.x:
 			for y in sky_size.y:
@@ -214,7 +218,17 @@ func run() -> void:
 						rain_cloud += 1
 					"SunplateBlock":
 						sunplate += 1
-	var sky_ok := lesion > 100 and cloud == 0 and rain_cloud == 0 and sunplate == 0
+					"CorruptGrass":
+						evil_grass += 1
+					"Ebonstone":
+						evil_stone += 1
+					"Grass":
+						normal_grass += 1
+					"Stone":
+						normal_stone += 1
+	# FinishRemixWorld also converts all other active sky tiles above worldSurface.
+	var sky_ok := lesion > 100 and cloud == 0 and rain_cloud == 0 and sunplate == 0 \
+		and evil_grass > 0 and evil_stone > 0 and normal_grass == 0 and normal_stone == 0
 
 	# Showcase-only fill lights for buried Remix dungeon / temple interiors.
 	var hall_light := OmniLight3D.new()

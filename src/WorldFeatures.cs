@@ -130,6 +130,8 @@ internal static class WorldFeatures
     private static ushort _crispyHoneyBlock, _shimmerBlock;
     private static ushort _tier1Ore, _tier2Ore, _tier3Ore, _tier4Ore, _demoniteOre, _crimtaneOre;
     private static ushort _amethyst, _topaz, _sapphire, _emerald, _ruby, _diamond, _amber;
+    private static readonly System.Collections.Generic.Dictionary<ushort, ushort> _remixEvilCorruption = new();
+    private static readonly System.Collections.Generic.Dictionary<ushort, ushort> _remixEvilCrimson = new();
 
     public static void Seed(int seed)
     {
@@ -217,6 +219,61 @@ internal static class WorldFeatures
         _ruby = (ushort)Blocks.Model("RubyStoneBlock");
         _diamond = (ushort)Blocks.Model("DiamondStoneBlock");
         _amber = (ushort)Blocks.Model("AmberStoneBlock");
+
+        // Vanilla TileID.Sets.Conversion mappings for type 1 (Corruption) and 4 (Crimson)
+        // used by FinishRemixWorld / SpreadingGrass. Dirt, Mud, Snow and ores/gems are not
+        // in the vanilla conversion sets and intentionally stay unchanged. JungleGrass
+        // falls back to the target evil grass because tiles 661/662 are not in this palette.
+        _remixEvilCorruption.Clear();
+        _remixEvilCrimson.Clear();
+        void MapRemixEvil(string corruptId, string crimsonId, params string[] sourceIds)
+        {
+            int corruptModel = Blocks.Model(corruptId);
+            int crimsonModel = Blocks.Model(crimsonId);
+            foreach (string sourceId in sourceIds)
+            {
+                int sourceModel = Blocks.Model(sourceId);
+                if (sourceModel == 0) continue;
+                if (corruptModel != 0 && sourceModel != corruptModel)
+                    _remixEvilCorruption[(ushort)sourceModel] = (ushort)corruptModel;
+                if (crimsonModel != 0 && sourceModel != crimsonModel)
+                    _remixEvilCrimson[(ushort)sourceModel] = (ushort)crimsonModel;
+            }
+        }
+        MapRemixEvil("CorruptGrass", "CrimsonGrass",
+            "Grass", "CorruptGrass", "CrimsonGrass", "HallowedGrass");
+        MapRemixEvil("CorruptGrass", "CrimsonGrass", "JungleGrass");
+        MapRemixEvil("Ebonstone", "Crimstone",
+            "Stone", "Ebonstone", "Crimstone", "Pearlstone");
+        MapRemixEvil("PurpleIceBlock", "RedIceBlock",
+            "Ice", "PurpleIceBlock", "PinkIceBlock", "RedIceBlock");
+        MapRemixEvil("EbonsandBlock", "CrimsandBlock",
+            "Sand", "EbonsandBlock", "CrimsandBlock", "Pearlsand");
+        MapRemixEvil("CorruptHardenedSand", "CrimsonHardenedSand",
+            "HardenedSand", "CorruptHardenedSand", "CrimsonHardenedSand", "HallowHardenedSand");
+        MapRemixEvil("CorruptSandstone", "CrimsonSandstone",
+            "Sandstone", "CorruptSandstone", "CrimsonSandstone", "HallowSandstone");
+    }
+
+    /// <summary>Vanilla FinishRemixWorld/SpreadingGrass evil conversion cells: active base
+    /// terrain above Main.worldSurface (compressed horizontal line Y=6) or anywhere inside
+    /// the outer 1/7 X strips (|worldX| >= 129).</summary>
+    public static bool IsRemixFinishEvilCell(int worldX, int worldY) =>
+        WorldPlan.RemixTerrainActive &&
+        (worldY > WorldPlan.RemixFinishWorldSurfaceLineY || WorldPlan.IsInRemixOuterEvilStrip(worldX));
+
+    /// <summary>Converts one voxel model using the vanilla Convert type 1 (Corruption) or
+    /// type 4 (Crimson) sets for FinishRemixWorld/SpreadingGrass. Drunk+Remix splits the
+    /// target evil by world X half using GenVars.crimsonLeft. Pure world-coordinate mapping
+    /// so overlapping chunk/sub-buffer generation is identical.</summary>
+    public static ushort RemixFinishConvertBlock(ushort model, int worldX, int worldY)
+    {
+        if (model == 0 || !IsRemixFinishEvilCell(worldX, worldY)) return model;
+        EnsureBlockCache();
+        bool crimson = WorldPlan.IsRemixFinishCrimsonSide(
+            worldX, WorldPlan.Evil, WorldPlan.DrunkWorld, WorldPlan.Seed);
+        var map = crimson ? _remixEvilCrimson : _remixEvilCorruption;
+        return map.TryGetValue(model, out ushort next) ? next : model;
     }
 
     private static void EnsureBlockCache()
@@ -1683,8 +1740,10 @@ internal static class WorldFeatures
             origin.Y + size.Y <= minY || origin.Y > maxY) return;
 
         // Vanilla FinishGetGoodWorld converts floating-island grass above the lowest cloud
-        // row to CorruptGrass (Tile 23) or CrimsonGrass (Tile 199) by world evil.
-        string grassId = WorldPlan.GetGoodWorld
+        // row to CorruptGrass/CrimsonGrass; FinishRemixWorld then converts all active sky
+        // tiles above Main.worldSurface to the world evil (Drunk+Remix splits by X half),
+        // turning both grass and interior Stone into evil variants.
+        string grassId = !WorldPlan.RemixTerrainActive && WorldPlan.GetGoodWorld
             ? (WorldPlan.Evil == "Crimson" ? "CrimsonGrass" : "CorruptGrass")
             : "Grass";
         ushort grass = (ushort)Blocks.Model(grassId);
@@ -1709,6 +1768,12 @@ internal static class WorldFeatures
             {
                 ushort cellCloud = RemixEvilSkyModel(x, cloud, fleshBlock, lesionBlock);
                 ushort cellRainCloud = RemixEvilSkyModel(x, rainCloud, fleshBlock, lesionBlock);
+                ushort cellGrass = WorldPlan.RemixTerrainActive
+                    ? RemixFinishConvertBlock(grass, x, top)
+                    : grass;
+                ushort cellStone = WorldPlan.RemixTerrainActive
+                    ? RemixFinishConvertBlock(stone, x, top)
+                    : stone;
                 for (int y = y0; y <= y1; y++)
                 {
                     int offset = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
@@ -1726,7 +1791,7 @@ internal static class WorldFeatures
                     float dz = (z - cz) / 7.5f;
                     float dy = (y - (top - 2.6f)) / 3.4f;
                     if (dx * dx + dz * dz + dy * dy <= 1f)
-                        data[offset] = y == top ? grass : (y >= top - 2 ? dirt : stone);
+                        data[offset] = y == top ? cellGrass : (y >= top - 2 ? dirt : cellStone);
                 }
             }
 
@@ -1806,7 +1871,7 @@ internal static class WorldFeatures
         ushort rainCloud = (ushort)Blocks.Model("RainCloud");
         ushort fleshBlock = (ushort)Blocks.Model("FleshBlock");
         ushort lesionBlock = (ushort)Blocks.Model("LesionBlock");
-        string grassId = WorldPlan.GetGoodWorld
+        string grassId = !WorldPlan.RemixTerrainActive && WorldPlan.GetGoodWorld
             ? (WorldPlan.Evil == "Crimson" ? "CrimsonGrass" : "CorruptGrass")
             : "Grass";
         ushort grass = (ushort)Blocks.Model(grassId);
@@ -1823,6 +1888,9 @@ internal static class WorldFeatures
             {
                 ushort cellCloud = RemixEvilSkyModel(x, cloud, fleshBlock, lesionBlock);
                 ushort cellRainCloud = RemixEvilSkyModel(x, rainCloud, fleshBlock, lesionBlock);
+                ushort cellGrass = WorldPlan.RemixTerrainActive
+                    ? RemixFinishConvertBlock(grass, x, top)
+                    : grass;
                 for (int y = y0; y <= y1; y++)
                 {
                     float dx = (x - cx) / 12.0f;
@@ -1835,7 +1903,7 @@ internal static class WorldFeatures
                     if (inLakeBasin)
                         data[offset] = 0;
                     else if (y == top && (Math.Abs(x - cx) >= 7 || Math.Abs(z - cz) >= 5))
-                        data[offset] = Math.Abs(x - cx) <= 9 && Math.Abs(z - cz) <= 7 ? grass : cellCloud;
+                        data[offset] = Math.Abs(x - cx) <= 9 && Math.Abs(z - cz) <= 7 ? cellGrass : cellCloud;
                     else if (y == top - 1 && Math.Abs(x - cx) <= 9 && Math.Abs(z - cz) <= 7)
                         data[offset] = dirt;
                     else
@@ -2106,6 +2174,7 @@ internal static class WorldFeatures
         int normalTop = BiomeDetector.GetSurfaceHeight(worldX, worldZ, biome);
         int depthNormal = normalTop - worldY;
         if (depthNormal < 0) return 0;
+        ushort Finish(ushort block) => RemixFinishConvertBlock(block, worldX, worldY);
         bool inOceanBeach = Math.Abs(worldX) >= WorldPlan.OceanStartX - 3 &&
             Math.Abs(worldZ) <= WorldPlan.MacroHalfZ + 18 && sandModel != 0;
         ushort rock = inOceanBeach && sandstoneModel != 0
@@ -2124,25 +2193,25 @@ internal static class WorldFeatures
             ushort block = Underground(worldX, worldY, worldZ, pseudoDepth, rock, soil, biomeName, 1);
             if (depthNormal == 0 && block == 0)
                 block = rock != 0 ? rock : (ushort)Blocks.Model("Stone");
-            return block;
+            return Finish(block);
         }
         if (depthNormal < WorldPlan.RemixSurfaceGroundDepth) return 0;
-        if (depthNormal == WorldPlan.RemixSurfaceGroundDepth) return surface;
-        if (depthNormal <= WorldPlan.RemixSurfaceGroundDepth + 4) return soil;
+        if (depthNormal == WorldPlan.RemixSurfaceGroundDepth) return Finish(surface);
+        if (depthNormal <= WorldPlan.RemixSurfaceGroundDepth + 4) return Finish(soil);
         if (depthNormal < WorldPlan.RemixMushroomLowDepth)
         {
             int remixDepth = depthNormal - WorldPlan.RemixSurfaceGroundDepth;
-            return Underground(worldX, worldY, worldZ, remixDepth, rock, soil, biomeName, rockLayerDepth);
+            return Finish(Underground(worldX, worldY, worldZ, remixDepth, rock, soil, biomeName, rockLayerDepth));
         }
         if (depthNormal < WorldPlan.RemixMushroomHighDepth)
         {
             int bandDepth = depthNormal - WorldPlan.RemixMushroomLowDepth;
             ushort block = RemixMushroomBandBlock(worldX, worldY, worldZ, bandDepth);
             if (block != 0 && block == mudModel && mushroomGrassModel != 0)
-                return mushroomGrassModel;
-            return block;
+                return Finish(mushroomGrassModel);
+            return Finish(block);
         }
-        return Underground(worldX, worldY, worldZ, depthNormal, rock, soil, biomeName, rockLayerDepth);
+        return Finish(Underground(worldX, worldY, worldZ, depthNormal, rock, soil, biomeName, rockLayerDepth));
     }
 
     /// <summary>
@@ -2196,7 +2265,7 @@ internal static class WorldFeatures
                                     break;
                                 }
                             }
-                    if (exposed) data[idx] = grass;
+                    if (exposed) data[idx] = RemixFinishConvertBlock(grass, worldX, worldY);
                 }
             }
     }

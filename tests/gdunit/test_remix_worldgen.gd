@@ -5,10 +5,13 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 # Regression for WORLDGEN-REMIX-INVERTED-LAYERS-UNDERWORLD-SPAWN-AND-MUSHROOM-BAND:
 # Vanilla Don't Dig Up / Remix (TerrainPass.cs remixSurfaceLayerLow/High,
 # remixMushroomLayerLow/High; WorldGen.cs DirtInRocks swap, remix mushroom Dirt->Mud,
-# GenerateUnderworldStartingMound, SpawnPoint remix branch, SpawnStarterNPCs Tax Collector).
+# GenerateUnderworldStartingMound, SpawnPoint remix branch, SpawnStarterNPCs Tax Collector;
+# FinishRemixWorld/SpreadingGrass evil surface + outer 1/7 strip Convert).
 # Compressed 3D layout: upper stone roof depth 0..191, open headroom depth 192..219,
 # relocated surface ground depth 220, surface dirt band..329, Mud/MushroomGrass band
 # 330..394, unchanged Underworld depth >=395 with center starting mound spawn at -406.
+# FinishRemixWorld converts base terrain above worldSurface line Y=6 and the outer strips
+# |x| >= 129 to the world evil (Corruption -> Ebonstone/CorruptGrass/EbonsandBlock etc).
 
 func _write_remix_world_file() -> void:
 	var wld_path := ProjectSettings.globalize_path("user://Worlds/Test.wld")
@@ -215,15 +218,17 @@ func test_remix_layers_underworld_spawn_structures_mushroom_and_ocean() -> void:
 		"Remix starting mound must place lit torches").is_greater_equal(4)
 	_assert_overlap_equal(world, Vector3i(-12, spawn_floor - 16, -12), Vector3i(24, 32, 24), "RemixMound")
 
-	# 4. Inverted upper rock roof above headroom, with no normal surface grass at top.
+	# 4. Inverted upper rock roof above headroom, evil-converted above the worldSurface line.
 	var upper := _counts(world, Vector3i(-8, 20, -8), Vector3i(16, 24, 16))
+	assert_int(int(upper.get("Ebonstone", 0))).override_failure_message(
+		"FinishRemixWorld surface conversion must convert upper roof Stone to Ebonstone").is_greater(2500)
 	assert_int(int(upper.get("Stone", 0))).override_failure_message(
-		"Upper inverted layer must be Stone-dominant (DirtInRocks swap)").is_greater(2500)
+		"Upper roof above worldSurface line must not retain normal Stone").is_equal(0)
 	assert_int(int(upper.get("Air", 0))).is_greater(100)
 	assert_int(int(upper.get("Grass", 0))).is_equal(0)
 	assert_int(int(upper.get("CorruptGrass", 0))).is_equal(0)
 	assert_str(_block_at(world, Vector3i(0, 50, 0))).override_failure_message(
-		"Top of Remix world must be stone roof, not grass").is_equal("Stone")
+		"Top of Remix world must be evil stone roof, not grass").is_equal("Ebonstone")
 	assert_str(_block_at(world, Vector3i(0, playable, 0))).is_equal("Grass")
 	assert_str(_block_at(world, Vector3i(0, playable + 1, 0))).is_equal("Air")
 	assert_str(_block_at(world, Vector3i(0, playable + 20, 0))).is_equal("Air")
@@ -299,11 +304,16 @@ func test_remix_layers_underworld_spawn_structures_mushroom_and_ocean() -> void:
 			assert_int(int(chests[key].VoxelPos.y)).override_failure_message(
 				"Skyware chests stay in the top sky").is_greater(200)
 
-	# 8. Relocated ocean basin: Sand/Sandstone terrain + Water volume at remix depth,
-	#    no leftover ocean water at the old surface elevation; forest pond still water.
+	# 8. Relocated ocean basin in the outer 1/7 evil strip: Sand/Sandstone converted to
+	#    EbonsandBlock/CorruptSandstone + Water volume at remix depth, no leftover ocean
+	#    water at the old surface elevation; forest pond still water.
 	var ocean_counts := _counts(world, Vector3i(-200, -208, -8), Vector3i(16, 40, 16))
-	assert_int(int(ocean_counts.get("Sand", 0))).is_greater(200)
-	assert_int(int(ocean_counts.get("Sandstone", 0))).is_greater(800)
+	assert_int(int(ocean_counts.get("EbonsandBlock", 0))).override_failure_message(
+		"Outer strip FinishRemixWorld conversion must convert ocean Sand to EbonsandBlock").is_greater(200)
+	assert_int(int(ocean_counts.get("CorruptSandstone", 0))).override_failure_message(
+		"Outer strip FinishRemixWorld conversion must convert ocean Sandstone to CorruptSandstone").is_greater(800)
+	assert_int(int(ocean_counts.get("Sand", 0))).is_equal(0)
+	assert_int(int(ocean_counts.get("Sandstone", 0))).is_equal(0)
 	assert_int(int(ocean_counts.get("Air", 0))).is_greater(400)
 	var ocean_water_pos: Vector3 = world.Terrain.to_global(Vector3(-190.5, -190.0, 0.5))
 	assert_int(int(world.FluidSystem.GetFluidTypeAt(ocean_water_pos))).override_failure_message(

@@ -200,6 +200,24 @@ public static class WorldPlan
         IsRemixFinishCrimsonSide(worldX, evil, drunk, seed)
             ? "FleshBlock"
             : "LesionBlock";
+    /// <summary>Vanilla WorldGen.FinishRemixWorld / SpreadingGrass remix pass converts
+    /// active terrain above Main.worldSurface (global deepest surface + 25 tiles) across
+    /// the whole map. Compressed 3D mapping: world Y grows upward, so cells above the
+    /// horizontal line OceanSeabedFloorY - 14 are converted. OceanSeabedFloorY (20) is the
+    /// lowest generated surface height; the vanilla 25-tile worldSurface buffer scales with
+    /// the compressed inverted roof ratio (~192/350 ≈ 0.55) to 14 voxel blocks, giving
+    /// line Y=6. Below the line, the vanilla surface conversion has no active base cells
+    /// in the Remix overhead except sky islands, which are converted by their own pass.</summary>
+    public const int RemixWorldSurfaceBuffer = 14;
+    public static int RemixFinishWorldSurfaceLineY => OceanSeabedFloorY - RemixWorldSurfaceBuffer;
+
+    /// <summary>SpreadingGrass remix pass also converts the outer maxTilesX/7 strips at
+    /// every depth (WorldGen.cs:15264-15285). The 4200-tile reference maxTilesX/7 = 600
+    /// maps to the compressed 360-wide macro world as |x| >= ceil(180 * 5 / 7) = 129.</summary>
+    public const int RemixOuterEvilStripMinAbsX = 129;
+
+    public static bool IsInRemixOuterEvilStrip(int worldX) =>
+        Math.Abs(worldX) >= RemixOuterEvilStripMinAbsX;
     public const int TempleX = -90, TempleZ = -70;
     public const int TempleTopDepth = 72;
     public const int CorruptionX = 140, CorruptionZ = 40;

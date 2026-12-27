@@ -169,6 +169,9 @@ func _sky_lake_origin(world: Node) -> Array:
 func _assert_sky_evil_blocks(world: Node, progress: Node) -> void:
 	var island_id := str(world.RemixEvilCloudBlockIdForXForTest(96))
 	var island_other := "LesionBlock" if island_id == "FleshBlock" else "FleshBlock"
+	var island_crimson := int(world.RemixFinishPaintColorForXForTest(96)) == 13
+	var island_grass := "CrimsonGrass" if island_crimson else "CorruptGrass"
+	var island_stone := "Crimstone" if island_crimson else "Ebonstone"
 	var island: Array = _sky_island_origin(world)
 	var ic := _count_ids(world, progress, island[0], island[1])
 	assert_int(int(ic.get(island_id, 0))).override_failure_message(
@@ -180,14 +183,30 @@ func _assert_sky_evil_blocks(world: Node, progress: Node) -> void:
 	assert_int(int(ic.get("RainCloud", 0))).is_equal(0)
 	assert_int(int(ic.get("SunplateBlock", 0))).override_failure_message(
 		"Remix sky island SunplateBlock must be converted").is_equal(0)
+	# FinishRemixWorld converts every active tile above Main.worldSurface: sky island
+	# grass and interior stone also become world evil (Drunk+Remix splits by X half).
+	assert_int(int(ic.get("Grass", 0))).override_failure_message(
+		"Remix sky island must convert Grass to %s" % island_grass).is_equal(0)
+	assert_int(int(ic.get(island_grass, 0))).override_failure_message(
+		"Remix sky island must contain %s" % island_grass).is_greater(0)
+	assert_int(int(ic.get("Stone", 0))).override_failure_message(
+		"Remix sky island must convert Stone to %s" % island_stone).is_equal(0)
+	assert_int(int(ic.get(island_stone, 0))).override_failure_message(
+		"Remix sky island must contain %s" % island_stone).is_greater(0)
 
 	var lake_id := str(world.RemixEvilCloudBlockIdForXForTest(-104))
+	var lake_crimson := int(world.RemixFinishPaintColorForXForTest(-104)) == 13
+	var lake_grass := "CrimsonGrass" if lake_crimson else "CorruptGrass"
 	var lake: Array = _sky_lake_origin(world)
 	var lc := _count_ids(world, progress, lake[0], lake[1])
 	assert_int(int(lc.get(lake_id, 0))).override_failure_message(
 		"Remix sky lake must convert Cloud to %s" % lake_id).is_greater(100)
 	assert_int(int(lc.get("Cloud", 0))).is_equal(0)
 	assert_int(int(lc.get("RainCloud", 0))).is_equal(0)
+	assert_int(int(lc.get("Grass", 0))).override_failure_message(
+		"Remix sky lake must convert Grass to %s" % lake_grass).is_equal(0)
+	assert_int(int(lc.get(lake_grass, 0))).override_failure_message(
+		"Remix sky lake must contain %s" % lake_grass).is_greater(0)
 
 func test_remix_corruption_paint_evil_sky_and_persistence() -> void:
 	var holder: Array = await _spawn_world(true, 2026, "Corruption", false, false, true)

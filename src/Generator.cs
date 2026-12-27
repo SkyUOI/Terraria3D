@@ -303,6 +303,7 @@ partial class Generator : VoxelGeneratorScript
                         block = WorldFeatures.Underground(
                             worldX, worldY, worldZ, depthNormal, rock, soil, biomeName, rockLayerDepth);
                     }
+                    block = WorldFeatures.RemixFinishConvertBlock(block, worldX, worldY);
                     column[y] = block;
                     aboveAir = block == 0;
                 }

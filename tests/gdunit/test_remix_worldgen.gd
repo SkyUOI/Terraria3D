@@ -247,7 +247,9 @@ func test_remix_layers_underworld_spawn_structures_mushroom_and_ocean() -> void:
 	assert_int(mucy).override_failure_message(
 		"Remix Glowing Mushroom biome must move into the compressed mushroom band").is_between(-345, -280)
 	var mush_cave := _counts(world, Vector3i(18, mucy - 8, 59), Vector3i(28, 16, 26))
-	assert_int(int(mush_cave.get("MushroomGrass", 0))).is_greater(400)
+	# Seam-accurate band bounds no longer convert the artificial top row of an arbitrary
+	# sub-buffer, so the fixed Glowing Mushroom biome region holds 390 MushroomGrass cells.
+	assert_int(int(mush_cave.get("MushroomGrass", 0))).is_greater(350)
 	assert_int(int(mush_cave.get("GlowingMushroomBlock", 0))).is_greater(50)
 	assert_int(int(mush_cave.get("Mud", 0))).is_greater(2000)
 	assert_int(int(mush_cave.get("Air", 0))).is_greater(1000)

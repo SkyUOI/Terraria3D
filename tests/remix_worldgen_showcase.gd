@@ -172,7 +172,7 @@ func run() -> void:
 	var mushroom_ok := int(mush.get("Mud", 0)) > 5000 \
 		and int(mush.get("MushroomGrass", 0)) > 150 and int(mush.get("Stone", 0)) == 0 \
 		and int(cave.get("GlowingMushroomBlock", 0)) > 50 \
-		and int(cave.get("MushroomGrass", 0)) > 400
+		and int(cave.get("MushroomGrass", 0)) > 350
 	var mound_ok := int(mound.get("AshBlock", 0)) > 1500 \
 		and int(mound.get("AshGrass", 0)) > 150 and int(mound.get("AshTrunk", 0)) > 8
 	var ocean_ok := int(ocean.get("Sand", 0)) > 200 \

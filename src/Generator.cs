@@ -70,7 +70,10 @@ partial class Generator : VoxelGeneratorScript
             if (lod == 0)
             {
                 if (WorldPlan.RemixTerrainActive)
+                {
+                    WorldFeatures.DecorateRemixMushroomPatches(data, origin, size);
                     WorldFeatures.ApplyRemixExposedDirtGrass(data, origin, size);
+                }
                 WorldFeatures.CarveStarterPond(data, origin, size);
                 WorldFeatures.GenerateSkyIslands(data, origin, size);
                 WorldFeatures.GenerateSkyLakes(data, origin, size);
@@ -240,6 +243,15 @@ partial class Generator : VoxelGeneratorScript
                 if (end <= 0) continue;
                 var column = data.Slice((z * size.X + x) * size.Y, size.Y);
                 bool aboveAir = true;
+                int topWorldY = origin.Y + (end - 1) * step;
+                if (topWorldY < normalTop)
+                {
+                    // Chunk starts below the sky: seed aboveAir from the actual base cell
+                    // immediately above this buffer so deep-chunk top rows match overlap.
+                    int aboveY = topWorldY + step;
+                    aboveAir = aboveY > normalTop ||
+                        WorldFeatures.RemixBaseBlock(worldX, aboveY, worldZ) == 0;
+                }
                 for (int y = end - 1; y >= 0; y--)
                 {
                     int worldY = origin.Y + y * step;

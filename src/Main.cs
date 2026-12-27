@@ -1281,6 +1281,10 @@ public partial class Main : Node3D
     public int RemixSurfaceGroundDepthForTest => WorldPlan.RemixSurfaceGroundDepth;
     public int RemixMushroomLowDepthForTest => WorldPlan.RemixMushroomLowDepth;
     public int RemixMushroomHighDepthForTest => WorldPlan.RemixMushroomHighDepth;
+    public bool RemixMushroomPatchClusterExistsForTest(int gx, int gz) =>
+        WorldFeatures.HasRemixMushroomPatchCluster(gx, gz);
+    public Vector3I RemixMushroomPatchClusterCenterForTest(int gx, int gz) =>
+        WorldFeatures.RemixMushroomPatchClusterCenter(gx, gz);
 
     public string DetectSpecialSeedTextForTest(string text)
     {

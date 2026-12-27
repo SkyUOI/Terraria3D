@@ -2002,6 +2002,193 @@ internal static class WorldFeatures
             }
     }
 
+    // Vanilla GlowingMushroomPatches (WorldGen.cs:10520) places seeded ShroomPatch
+    // clusters in the Remix mushroom band. Compressed 3D mapping: a 2D grid of seeded
+    // clusters in the band (depth RemixMushroomLowDepth..RemixMushroomHighDepth) with a
+    // main ellipsoid + 2-3 satellite ellipsoids; blob interiors are open air caves,
+    // inner shell is MushroomGrass and outer shell Mud. Giant GlowingMushroomBlock
+    // mushrooms are stamped on deterministic cavity floors. All results are pure world
+    // coordinates so chunk overlap/sub-buffer generation is identical.
+    public const int RemixMushroomPatchCellSize = 40;
+
+    private readonly record struct RemixMushroomBlob(int X, int Y, int Z, int Rx, int Ry, int Rz);
+
+    private static bool TryGetRemixMushroomCluster(int gx, int gz, out int cx, out int cy,
+        out int cz, out uint hash)
+    {
+        hash = Hash(gx, 0x5A00, gz);
+        cx = cy = cz = 0;
+        if ((hash & 3u) == 0) return false;
+        cx = gx * RemixMushroomPatchCellSize + 12 + (int)((hash >> 2) % 17u);
+        cz = gz * RemixMushroomPatchCellSize + 12 + (int)((hash >> 9) % 17u);
+        int normalTop = BiomeDetector.GetSurfaceHeight(cx, cz);
+        int depth = WorldPlan.RemixMushroomLowDepth + 14 + (int)((hash >> 16) % 33u);
+        cy = normalTop - depth;
+        return true;
+    }
+
+    private static RemixMushroomBlob GetRemixMushroomBlob(int gx, int gz, int cx, int cy, int cz,
+        int blobIndex)
+    {
+        if (blobIndex == 0)
+        {
+            uint hx = Hash(gx, 0x5A02, gz), hy = Hash(gx, 0x5A03, gz), hz = Hash(gx, 0x5A04, gz);
+            return new(cx, cy, cz, 7 + (int)(hx % 5u), 4 + (int)(hy % 3u), 7 + (int)(hz % 5u));
+        }
+        uint hs = Hash(gx, 0x5A10 + (blobIndex - 1), gz);
+        int ox = (int)(hs % 25u) - 12;
+        int oz = (int)((hs >> 8) % 25u) - 12;
+        int oy = (int)((hs >> 16) % 5u) - 2;
+        int rx = 3 + (int)((hs >> 20) % 3u);
+        int rz = 3 + (int)((hs >> 24) % 3u);
+        int ry = 3 + (int)((hs >> 28) % 2u);
+        return new(cx + ox, cy + oy, cz + oz, rx, ry, rz);
+    }
+
+    private static float RemixMushroomBlobDistance(RemixMushroomBlob blob, int x, int y, int z)
+    {
+        float dx = (x - blob.X) / blob.Rx;
+        float dy = (y - blob.Y) / blob.Ry;
+        float dz = (z - blob.Z) / blob.Rz;
+        float d = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
+        float wobble = ((Hash(x, y ^ 0x5B00, z) & 7u) * 0.025f) - 0.0875f;
+        return d + wobble;
+    }
+
+    private static bool InFixedGlowingMushroomBiomeZone(int x, int y, int z) =>
+        Math.Abs(x - MushroomCenterX) <= 18 &&
+        Math.Abs(y - MushroomCenterY) <= 10 &&
+        Math.Abs(z - MushroomCenterZ) <= 16;
+
+    private static ushort RemixMushroomClusterCell(ReadOnlySpan<RemixMushroomBlob> blobs,
+        int x, int y, int z, ushort mud, ushort mushroomGrass)
+    {
+        float best = float.MaxValue;
+        for (int i = 0; i < blobs.Length; i++)
+        {
+            float d = RemixMushroomBlobDistance(blobs[i], x, y, z);
+            if (d < best) best = d;
+        }
+        if (best <= 0.68f) return 0;
+        if (best <= 0.82f) return mushroomGrass != 0 ? mushroomGrass : mud;
+        if (best <= 1.0f) return mud;
+        return ushort.MaxValue;
+    }
+
+    public static bool HasRemixMushroomPatchCluster(int gx, int gz) =>
+        (Hash(gx, 0x5A00, gz) & 3u) != 0;
+
+    public static Vector3I RemixMushroomPatchClusterCenter(int gx, int gz) =>
+        TryGetRemixMushroomCluster(gx, gz, out int cx, out int cy, out int cz, out _)
+            ? new Vector3I(cx, cy, cz)
+            : Vector3I.Zero;
+
+    /// <summary>Stamps Remix ShroomPatch cluster caves and giant glowing mushrooms into
+    /// the generated LOD0 voxel buffer (world-coordinate deterministic, chunk-clipped).</summary>
+    public static void DecorateRemixMushroomPatches(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        if (!WorldPlan.RemixTerrainActive) return;
+        if (origin.Y + size.Y <= -380 || origin.Y >= -240) return;
+        ushort mud = (ushort)Blocks.Model("Mud");
+        ushort mushroomGrass = RemixMushroomGrassModel();
+        ushort glow = (ushort)Blocks.Model("GlowingMushroomBlock");
+        if (mud == 0) return;
+        int sx = size.X, sy = size.Y, sz = size.Z;
+        static int FloorDiv(int v, int d) => v >= 0 ? v / d : (v - d + 1) / d;
+        int gx0 = FloorDiv(origin.X - 22, RemixMushroomPatchCellSize);
+        int gx1 = FloorDiv(origin.X + sx - 1 + 22, RemixMushroomPatchCellSize);
+        int gz0 = FloorDiv(origin.Z - 22, RemixMushroomPatchCellSize);
+        int gz1 = FloorDiv(origin.Z + sz - 1 + 22, RemixMushroomPatchCellSize);
+        var blobBuffer = new RemixMushroomBlob[4];
+        for (int gz = gz0; gz <= gz1; gz++)
+            for (int gx = gx0; gx <= gx1; gx++)
+            {
+                if (!TryGetRemixMushroomCluster(gx, gz, out int cx, out int cy, out int cz, out _))
+                    continue;
+                int satelliteCount = 2 + (int)(Hash(gx, 0x5A05, gz) & 1u);
+                int blobCount = 1 + satelliteCount;
+                for (int i = 0; i < blobCount; i++)
+                    blobBuffer[i] = GetRemixMushroomBlob(gx, gz, cx, cy, cz, i);
+                for (int blobIndex = 0; blobIndex < blobCount; blobIndex++)
+                {
+                    var b = blobBuffer[blobIndex];
+                    int minX = Math.Max(b.X - b.Rx - 1, origin.X);
+                    int maxX = Math.Min(b.X + b.Rx + 1, origin.X + sx - 1);
+                    int minY = Math.Max(b.Y - b.Ry - 1, origin.Y);
+                    int maxY = Math.Min(b.Y + b.Ry + 1, origin.Y + sy - 1);
+                    int minZ = Math.Max(b.Z - b.Rz - 1, origin.Z);
+                    int maxZ = Math.Min(b.Z + b.Rz + 1, origin.Z + sz - 1);
+                    if (minX > maxX || minY > maxY || minZ > maxZ) continue;
+                    for (int z = minZ; z <= maxZ; z++)
+                        for (int x = minX; x <= maxX; x++)
+                        {
+                            int colBase = ((z - origin.Z) * sx + (x - origin.X)) * sy;
+                            for (int y = minY; y <= maxY; y++)
+                            {
+                                if (InFixedGlowingMushroomBiomeZone(x, y, z)) continue;
+                                float d = RemixMushroomBlobDistance(b, x, y, z);
+                                if (d > 1.0f) continue;
+                                ushort cell = d <= 0.68f
+                                    ? (ushort)0
+                                    : d <= 0.82f
+                                        ? (mushroomGrass != 0 ? mushroomGrass : mud)
+                                        : mud;
+                                data[colBase + (y - origin.Y)] = cell;
+                            }
+                        }
+                }
+                if (glow == 0) continue;
+                for (int blobIndex = 0; blobIndex < blobCount; blobIndex++)
+                {
+                    var blob = blobBuffer[blobIndex];
+                    int mushroomCount = blobIndex == 0 ? 2 : 1;
+                    for (int k = 0; k < mushroomCount; k++)
+                    {
+                        uint hm = Hash(gx, 0x5A20 + blobIndex * 8 + k, gz);
+                        int spanX = Math.Max(1, blob.Rx / 3);
+                        int spanZ = Math.Max(1, blob.Rz / 3);
+                        int ox = (int)(hm % (uint)(spanX * 2 + 1)) - spanX;
+                        int oz = (int)((hm >> 8) % (uint)(spanZ * 2 + 1)) - spanZ;
+                        int mx = blob.X + ox, mz = blob.Z + oz;
+                        int baseY = int.MinValue;
+                        for (int y = blob.Y - blob.Ry - 1; y <= blob.Y; y++)
+                        {
+                            if (RemixMushroomClusterCell(blobBuffer.AsSpan(0, blobCount), mx, y, mz, mud, mushroomGrass) == 0)
+                            {
+                                baseY = y;
+                                break;
+                            }
+                        }
+                        if (baseY == int.MinValue) continue;
+                        int height = 3 + (int)((hm >> 16) % 3u);
+                        int topY = baseY + height;
+                        for (int dy = 0; dy < height; dy++)
+                            SetRemixPatchSolidCell(data, origin, size, mx, baseY + dy, mz, glow);
+                        int capRadius = blobIndex == 0 ? 2 : 1;
+                        for (int dz = -capRadius; dz <= capRadius; dz++)
+                            for (int dx = -capRadius; dx <= capRadius; dx++)
+                            {
+                                if (capRadius == 2 && Math.Abs(dx) == 2 && Math.Abs(dz) == 2) continue;
+                                SetRemixPatchSolidCell(data, origin, size, mx + dx, topY, mz + dz, glow);
+                            }
+                        if (capRadius == 2)
+                            for (int dz = -1; dz <= 1; dz++)
+                                for (int dx = -1; dx <= 1; dx++)
+                                    SetRemixPatchSolidCell(data, origin, size, mx + dx, topY - 1, mz + dz, glow);
+                    }
+                }
+            }
+    }
+
+    private static void SetRemixPatchSolidCell(Span<ushort> data, Vector3I origin, Vector3I size,
+        int worldX, int worldY, int worldZ, ushort model)
+    {
+        if (InFixedGlowingMushroomBiomeZone(worldX, worldY, worldZ)) return;
+        int x = worldX - origin.X, y = worldY - origin.Y, z = worldZ - origin.Z;
+        if ((uint)x >= (uint)size.X || (uint)y >= (uint)size.Y || (uint)z >= (uint)size.Z) return;
+        data[(z * size.X + x) * size.Y + y] = model;
+    }
+
     // Vanilla WorldGen.FinishGetGoodWorld scans every active Ash tile (TileID 57) and
     // converts 1/15 of them into full-lava pockets (unless Remix worldgen is active).
     // The 3D world has no cheap per-tile liquid byte, so the pass is compressed to the

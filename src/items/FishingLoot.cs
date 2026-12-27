@@ -48,17 +48,20 @@ public readonly record struct FishingCatchContext(
     int HeightLevel,
     string? QuestFish = null,
     bool Junk = false,
-    bool Remix = false);
+    bool Remix = false,
+    bool RolledInfectedDesert = false);
 
 /// <summary>
 /// Data rules ported from vanilla 1.4.8.5 Item.cs (fishingPole/bait powers),
 /// Player.GetFishingConditions / Fishing_GetPowerMultiplier,
 /// Projectile.FishingCheck_RollDropLevels and
 /// GameContent/FishDropRules/GameContentFishDropPopulator.cs.
-/// Moon phases, buffs, luck, chum and CratePotion are not implemented. Pond water
-/// area uses the project FluidSystem volume estimate with the vanilla base
-/// waterNeededToFish of 300 (global worldSurface atmosphere scaling omitted because
-/// project coordinates do not match vanilla's global tile rows). JunkDrops use exact
+/// Moon phases, luck, buffs and CratePotion follow Player.GetFishingConditions /
+/// Projectile.TryBuildFishingContext. Chum buckets in water and cloud-background wind
+/// bonus are not implemented. Pond water area uses the project FluidSystem volume
+/// estimate with the vanilla base waterNeededToFish of 300 (global worldSurface
+/// atmosphere scaling omitted because project coordinates do not match vanilla's
+/// global tile rows). JunkDrops use exact
 /// GameContentFishDropPopulator rules (1/8 Joja Cola, then 1/1 junk group). Angler
 /// quest fish use exact GameContentFishDropPopulator AddQuestFish rules and quest
 /// conditions.
@@ -152,7 +155,8 @@ public static class FishingLoot
         bool raining,
         double minutes,
         bool bloodMoon,
-        int buffFishingSkill = 0)
+        int buffFishingSkill = 0,
+        int moonPhase = 2)
     {
         float multiplier = 1f;
         if (raining) multiplier *= 1.2f;
@@ -160,8 +164,32 @@ public static class FishingLoot
         if (day && (minutes < 360.0 || minutes > 1080.0)) multiplier *= 1.3f;
         if (day && minutes > 540.0 && minutes < 900.0) multiplier *= 0.8f;
         if (!day && ((minutes > 1278.0) || (minutes < 162.0))) multiplier *= 0.8f;
+        // Player.Fishing_GetPowerMultiplier moon phase factors (0 = new moon ... 4 = full moon).
+        if (moonPhase == 0) multiplier *= 1.1f;
+        if (moonPhase == 1 || moonPhase == 7) multiplier *= 1.05f;
+        if (moonPhase == 3 || moonPhase == 5) multiplier *= 0.95f;
+        if (moonPhase == 4) multiplier *= 0.9f;
         if (bloodMoon) multiplier *= 1.1f;
         return (int)((polePower + baitPower + buffFishingSkill) * multiplier);
+    }
+
+    /// <summary>
+    /// Projectile.TryBuildFishingContext luck scaling after water quality:
+    /// negative luck may reduce the level to 90%..60%, positive luck may raise it
+    /// to 110%..140% using a trigger NextFloat then a multiplier NextFloat.
+    /// </summary>
+    public static int ApplyLuck(int fishingLevel, float luck, Func<float> nextFloat)
+    {
+        if (luck < 0f)
+        {
+            if (nextFloat() < -luck)
+                fishingLevel = (int)(fishingLevel * (0.9 - nextFloat() * 0.3));
+        }
+        else if (nextFloat() < luck)
+        {
+            fishingLevel = (int)(fishingLevel * (1.1 + nextFloat() * 0.3));
+        }
+        return fishingLevel;
     }
 
     /// <summary>
@@ -421,7 +449,23 @@ public static class FishingLoot
         rare = Rule1(crimson, 1, s.Common, "CrimsonTigerfish");
         if (rare != null) return rare;
 
-        // HallowedDrops (rolledHallowDesert rules omitted: single 3D biome cannot be Hallow+Desert).
+        // HallowedDrops: rolledHallowDesert = RolledInfectedDesert && Player.ZoneHallow.
+        // The roll happens once in PrepareFishingContext (RolledDesert && Next(2)==0), so
+        // overlapping Hallow+Desert uses these rules before regular Hallow or Desert drops.
+        bool hallowDesert = s.RolledInfectedDesert && s.ZoneHallow;
+        rare = Rule1(hallowDesert, 1, s.Legendary, "ThisIsCanonNow");
+        if (rare != null) return rare;
+        rare = Quest("ScarabFish", hallowDesert);
+        if (rare != null) return rare;
+        rare = Quest("ScorpioFish", hallowDesert);
+        if (rare != null) return rare;
+        rare = Rule1(hallowDesert, 1, s.Uncommon, "Oyster");
+        if (rare != null) return rare;
+        rare = Rule(hallowDesert, 1, 3, true, "RockLobster");
+        if (rare != null) return rare;
+        rare = Rule(hallowDesert, 1, 1, true, "Flounder");
+        if (rare != null) return rare;
+
         bool hallow = s.ZoneHallow;
         rare = Rule(s.ZoneSnow && hallow && hf && s.HeightLevel == 3, 2, 3, s.Legendary, "ScalyTruffle");
         if (rare != null) return rare;

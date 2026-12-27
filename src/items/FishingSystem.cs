@@ -22,6 +22,8 @@ public partial class FishingSystem : Node3D
     public int LastBloodMoonEnemyNpcId { get; private set; }
     /// <summary>Last computed FishingAttempt.FishingLevel (includes Fishing Potion +15 before weather multiplier).</summary>
     public int LastFishingLevel { get; private set; }
+    /// <summary>Last effective fishing level after water quality and luck, used for junk/drop rolls.</summary>
+    public int LastRollFishingLevel { get; private set; }
     public bool CratePotionActive { get; private set; }
     public string SonarText => _sonarLabel?.Text ?? string.Empty;
     public bool SonarTextVisible => _sonarLabel?.Visible == true;
@@ -232,6 +234,7 @@ public partial class FishingSystem : Node3D
     private string SelectReward(Player player, Main? main)
     {
         LastFishingLevel = 0;
+        LastRollFishingLevel = 0;
         CratePotionActive = false;
         // Preserve the legacy catch table when the inventory holds no fishing pole:
         // existing tests arm a bobber directly without granting a pole.
@@ -285,12 +288,15 @@ public partial class FishingSystem : Node3D
         double minutes = main?.DayCycleNode?.Minutes ?? 600.0;
         int buffFishingSkill = player.Buffs.GetCombinedEffects().FishingPowerBonus;
         bool cratePotion = player.HasBuff("Crate");
-        int fishingLevel = FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon, buffFishingSkill);
+        int moonPhase = main?.DayCycleNode?.MoonPhase ?? 2;
+        int fishingLevel = FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon, buffFishingSkill, moonPhase);
         LastFishingLevel = fishingLevel;
         CratePotionActive = cratePotion;
         int waterTilesCount = WaterTilesCountOverrideForTest >= 0 ? WaterTilesCountOverrideForTest : EstimateWaterTiles(main, _bobberBasePos);
         int waterNeededToFish = FishingLoot.BaseWaterNeededToFish;
         fishingLevel = FishingLoot.ApplyWaterQuality(fishingLevel, waterTilesCount, waterNeededToFish);
+        fishingLevel = FishingLoot.ApplyLuck(fishingLevel, player.Luck, NextFloat);
+        LastRollFishingLevel = fishingLevel;
         bool junk = FishingLoot.RollJunk(fishingLevel, waterTilesCount, waterNeededToFish, NextInt);
         var levels = FishingLoot.RollDropLevels(fishingLevel, cratePotion, NextInt);
         bool hardMode = main?.IsHardmode == true;
@@ -302,26 +308,35 @@ public partial class FishingSystem : Node3D
         HashSet<string> zones = string.IsNullOrEmpty(BiomeOverrideForTest)
             ? player.GetActiveBiomes()
             : new HashSet<string> { biome };
-        // Projectile.PrepareFishingContext: overlapping Corruption/Crimson picks one at random,
-        // and overlapping Snow/Jungle clears the rolled Snow flag 50% of the time.
+        // Projectile.PrepareFishingContext: Remix height 0 clears Corruption/Crimson,
+        // otherwise overlapping Corruption/Crimson picks one at random; overlapping
+        // Snow/Jungle clears the rolled Snow flag 50% of the time.
+        int heightLevel = HeightLevelOverrideForTest >= 0 ? HeightLevelOverrideForTest : GetFishingHeightLevel(main, player.GlobalPosition);
         bool rolledCorruption = zones.Contains("Corruption");
         bool rolledCrimson = zones.Contains("Crimson");
         bool rolledSnow = zones.Contains("Snow");
         bool rolledJungle = zones.Contains("Jungle");
-        if (rolledCorruption && rolledCrimson)
+        if (WorldPlan.RemixTerrainActive && heightLevel == 0)
+        {
+            rolledCorruption = false;
+            rolledCrimson = false;
+        }
+        else if (rolledCorruption && rolledCrimson)
         {
             if (NextInt(2) == 0) rolledCrimson = false;
             else rolledCorruption = false;
         }
         if (rolledSnow && rolledJungle && NextInt(2) == 0) rolledSnow = false;
-        int heightLevel = HeightLevelOverrideForTest >= 0 ? HeightLevelOverrideForTest : GetFishingHeightLevel(main, player.GlobalPosition);
         bool water1000 = Water1000OverrideForTest >= 0 ? Water1000OverrideForTest == 1 : waterTilesCount > 1000;
         bool downedBoss3 = DownedBoss3ForTest >= 0 ? DownedBoss3ForTest == 1 : main?.IsBossDefeated("Skeletron") == true;
         bool didNotUseCombatBook = DidNotUseCombatBookForTest >= 0 ? DidNotUseCombatBookForTest == 1 : true;
+        bool rolledDesert = zones.Contains("Desert") && !(zones.Contains("Dungeon") && downedBoss3);
+        bool rolledInfectedDesert = rolledDesert && NextInt(2) == 0;
         string questFish = AnglerQuestSystem.CanCatchQuestFish(main, player) ?? string.Empty;
         var context = BuildCatchContext(hardMode, inWater, inLava, inHoney, canFishInLava,
             levels, bloodMoon, didNotUseCombatBook, downedBoss3, water1000, zones,
-            rolledCorruption, rolledCrimson, rolledSnow, heightLevel, questFish, junk);
+            rolledCorruption, rolledCrimson, rolledSnow, heightLevel, questFish, junk,
+            rolledInfectedDesert);
         return FishingLoot.SelectCatch(context, NextInt) ?? "Bass";
     }
 
@@ -332,7 +347,8 @@ public partial class FishingSystem : Node3D
         FishingDropLevels levels, bool bloodMoon, bool didNotUseCombatBook, bool downedBoss3,
         bool water1000, IReadOnlySet<string> zones,
         bool rolledCorruption, bool rolledCrimson, bool rolledSnow,
-        int heightLevel, string questFish = "", bool junk = false)
+        int heightLevel, string questFish = "", bool junk = false,
+        bool rolledInfectedDesert = false)
     {
         bool zoneSnow = zones.Contains("Snow");
         bool zoneDesert = zones.Contains("Desert");
@@ -341,6 +357,13 @@ public partial class FishingSystem : Node3D
         bool zoneDungeon = zones.Contains("Dungeon");
         bool beach = zones.Contains("Ocean");
         bool glowingMushrooms = zones.Contains("Glowshroom");
+        if (WorldPlan.RemixTerrainActive && heightLevel == 0)
+        {
+            rolledCorruption = false;
+            rolledCrimson = false;
+        }
+        bool dungeon = zoneDungeon && downedBoss3;
+        bool rolledDesert = zoneDesert && !dungeon;
         // Player.ZoneBeach + IsOriginalOcean (heightLevel <= 1, outer ocean band, >1000 water tiles).
         bool ocean = beach && heightLevel <= 1 && water1000;
         return new FishingCatchContext(
@@ -350,11 +373,12 @@ public partial class FishingSystem : Node3D
             Legendary: levels.Legendary, BloodMoon: bloodMoon,
             DidNotUseCombatBook: didNotUseCombatBook, DownedBoss3: downedBoss3,
             Water1000: water1000, RolledCorruption: rolledCorruption, RolledCrimson: rolledCrimson,
-            RolledJungle: zoneJungle, RolledSnow: rolledSnow, RolledDesert: zoneDesert,
+            RolledJungle: zoneJungle, RolledSnow: rolledSnow, RolledDesert: rolledDesert,
             ZoneHallow: zoneHallow, ZoneSnow: zoneSnow, ZoneDesert: zoneDesert, ZoneBeach: beach,
             Ocean: ocean, ZoneDungeon: zoneDungeon, GlowingMushrooms: glowingMushrooms,
             HeightLevel: heightLevel, QuestFish: string.IsNullOrEmpty(questFish) ? null : questFish,
-            Junk: junk, Remix: WorldPlan.RemixTerrainActive);
+            Junk: junk, Remix: WorldPlan.RemixTerrainActive,
+            RolledInfectedDesert: rolledDesert && rolledInfectedDesert);
     }
 
     private static int EstimateWaterTiles(Main? main, Vector3 bobberPos)
@@ -458,13 +482,17 @@ public partial class FishingSystem : Node3D
         bool bloodMoon = main?.WorldEvents?.IsBloodMoon == true;
         double minutes = main?.DayCycleNode?.Minutes ?? 600.0;
         int buffFishingSkill = player.Buffs.GetCombinedEffects().FishingPowerBonus;
-        return FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon, buffFishingSkill);
+        int moonPhase = main?.DayCycleNode?.MoonPhase ?? 2;
+        return FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon, buffFishingSkill, moonPhase);
     }
 
     public int PolePowerForTest(string itemId) => FishingLoot.GetPolePower(itemId);
     public int BaitPowerForTest(string itemId) => FishingLoot.GetBaitPower(itemId);
     public int FishingLevelForTest(int polePower, int baitPower, bool raining, double minutes, bool bloodMoon) =>
         FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon);
+
+    public int FishingLevelWithMoonPhaseForTest(int polePower, int baitPower, bool raining, double minutes, bool bloodMoon, int moonPhase) =>
+        FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon, 0, moonPhase);
 
     public string SelectCrateForTest(
         bool hardMode, string biome, int heightLevel,

@@ -47,6 +47,7 @@ func _spawn_world() -> void:
 	world.SetWorldDifficulty("Classic")
 	world.DayCycleNode.TimeFrozen = true
 	world.DayCycleNode.SetMinutes(600.0)
+	world.DayCycleNode.SetMoonPhaseForTest(2)
 	world.WorldEvents.AutoWeatherEnabled = false
 	world.WorldEvents.set_process(false)
 	world.WorldEvents.SetRain(false)

@@ -42,6 +42,7 @@ func _spawn_world() -> Array:
 	player.set_physics_process(false)
 	world.SetWorldDifficulty("Classic")
 	world.DayCycleNode.TimeFrozen = true
+	world.DayCycleNode.SetMoonPhaseForTest(2)
 	world.WorldEvents.set_process(false)
 	return [world, player]
 

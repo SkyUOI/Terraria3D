@@ -394,8 +394,9 @@ public static class FishingLoot
             return junk ?? "OldShoe";
         }
 
-        // CrateDrops.
-        if (s.InWater && s.Crate)
+        // CrateDrops: vanilla Crate condition only (Lava/Honey branches already returned;
+        // Not the Bees can clear inHoney during honey fishing so crate rules still apply).
+        if (s.Crate)
         {
             string biomeKey = "";
             if (s.ZoneDungeon && s.DownedBoss3) biomeKey = "Dungeon";

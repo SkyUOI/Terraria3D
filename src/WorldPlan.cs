@@ -277,6 +277,8 @@ public static class WorldPlan
     public static bool DrunkWorld { get; private set; }
     public static bool GetGoodWorld { get; private set; }
     public static bool RemixWorld { get; private set; }
+    /// <summary>Vanilla Main.notTheBeesWorld (WorldSeedOption_NotTheBees).</summary>
+    public static bool NotTheBeesWorld { get; private set; }
     public static bool Mechdusa => RemixWorld && GetGoodWorld;
 
     public static string NormalizeSecretSeedText(string? seedText)
@@ -293,27 +295,31 @@ public static class WorldPlan
 
     /// <summary>
     /// Canonical vanilla special-seed text detection. Returns Drunk, For the Worthy
-    /// (GetGood) and Remix flags; Get Fixed Boi enables GetGood+Remix (Mechdusa).
+    /// (GetGood), Remix and Not the Bees flags; Get Fixed Boi (Zenith) depends on
+    /// GetGood + Remix + Not the Bees (Mechdusa = GetGood + Remix).
     /// </summary>
-    public static (bool Drunk, bool GetGood, bool Remix) DetectSpecialSeedText(string? seedText, uint? numericSeed = null)
+    public static (bool Drunk, bool GetGood, bool Remix, bool NotTheBees) DetectSpecialSeedText(string? seedText, uint? numericSeed = null)
     {
         string norm = NormalizeSecretSeedText(seedText);
         bool drunk = norm is "05162020" or "drunk" || numericSeed == 5162020u;
         bool getGood = norm is "fortheworthy";
         bool remix = norm is "dontdigup" or "remix";
+        bool notTheBees = norm is "notthebees";
         if (norm is "getfixedboi" or "everything" or "zenith")
         {
             getGood = true;
             remix = true;
+            notTheBees = true;
         }
-        return (drunk, getGood, remix);
+        return (drunk, getGood, remix, notTheBees);
     }
 
-    public static void SetSpecialSeedFlags(bool drunk, bool getGood, bool remix)
+    public static void SetSpecialSeedFlags(bool drunk, bool getGood, bool remix, bool notTheBees = false)
     {
         DrunkWorld = drunk;
         GetGoodWorld = getGood;
         RemixWorld = remix;
+        NotTheBeesWorld = notTheBees;
     }
 
     public static int AetherX { get; private set; }
@@ -360,7 +366,7 @@ public static class WorldPlan
     public static IReadOnlyList<(string Id, int X, int Z, int Radius)> FixedSites => AnchorSites;
 
     public static void Configure(int seed, string evil, bool drunkWorld = false,
-        bool getGoodWorld = false, bool remixWorld = false)
+        bool getGoodWorld = false, bool remixWorld = false, bool notTheBeesWorld = false)
     {
         Seed = seed;
         Evil = evil == "Crimson" ? "Crimson" : "Corruption";
@@ -368,7 +374,7 @@ public static class WorldPlan
         // Snapshot the worldgen layout at world load. Runtime seed-flag toggles used by
         // Mechdusa tests do not reshape an already-loaded world.
         RemixTerrainActive = remixWorld;
-        SetSpecialSeedFlags(drunkWorld, getGoodWorld, remixWorld);
+        SetSpecialSeedFlags(drunkWorld, getGoodWorld, remixWorld, notTheBeesWorld);
         VHallowRight = (HashSeed(seed, 0x56A1u) & 1u) == 0;
 
         // Vanilla 50/50 alt-ore rolls per tier (WorldGen.cs:9431-9455).

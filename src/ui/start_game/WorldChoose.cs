@@ -406,7 +406,7 @@ public partial class WorldChoose : Control
     {
         string text = _seedInput.Text.Trim();
         uint? numeric = uint.TryParse(text, out uint parsed) ? parsed : null;
-        var (drunk, getGood, remix) = WorldPlan.DetectSpecialSeedText(text, numeric);
+        var (drunk, getGood, remix, notTheBees) = WorldPlan.DetectSpecialSeedText(text, numeric);
         if (drunk)
             SetDesc(Tr("Main.UI.Seed_Drunk_Title") + "\n" + Tr("Main.UI.Seed_Drunk"));
         else if (getGood && remix)
@@ -415,6 +415,8 @@ public partial class WorldChoose : Control
             SetDesc(Tr("Main.UI.Seed_ForTheWorthy_Title") + "\n" + Tr("Main.UI.Seed_ForTheWorthy"));
         else if (remix)
             SetDesc(Tr("Main.UI.Seed_Remix_Title") + "\n" + Tr("Main.UI.Seed_Remix"));
+        else if (notTheBees)
+            SetDesc(Tr("Main.UI.Seed_NotTheBees_Title") + "\n" + Tr("Main.UI.Seed_NotTheBees"));
         else
             SetDesc(Tr("Main.Terraria3D.WorldCreate.SeedDesc"));
     }
@@ -526,8 +528,9 @@ public partial class WorldChoose : Control
 
     /// <summary>
     /// Vanilla AWorldListItem.GetIcons/GetSeedIcon frame order:
-    /// Drunk (CorruptionCrimson) -> FTW -> Remix -> base, with optional Hallow
-    /// hardmode prefix and Corruption/Crimson suffix; Zenith uses the animated sheet.
+    /// Drunk (CorruptionCrimson) -> FTW -> Not the Bees -> Remix -> base, with
+    /// optional Hallow hardmode prefix and Corruption/Crimson suffix; Zenith uses
+    /// the animated sheet.
     /// </summary>
     public static IReadOnlyList<string> WorldIconFrameNames(WldData world, bool isHardMode)
     {
@@ -538,6 +541,7 @@ public partial class WorldChoose : Control
         var frames = new List<string>();
         if (world.DrunkWorld) frames.Add(prefix + "CorruptionCrimson");
         if (world.GetGoodWorld) frames.Add(prefix + evil + "FTW");
+        if (world.NotTheBeesWorld) frames.Add(prefix + evil + "NotTheBees");
         if (world.RemixWorld) frames.Add(prefix + evil + "Remix");
         if (frames.Count == 0) frames.Add(prefix + evil);
         return frames;

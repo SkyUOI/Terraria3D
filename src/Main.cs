@@ -1385,12 +1385,20 @@ public partial class Main : Node3D
     /// <summary>Deterministic seed flags setup for special-seed regression tests.</summary>
     public void SetSpecialSeedFlagsForTest(bool drunk, bool getGood, bool remix)
     {
-        WorldPlan.SetSpecialSeedFlags(drunk, getGood, remix);
+        WorldPlan.SetSpecialSeedFlags(drunk, getGood, remix, false);
+        EnsureSpecialSeedSources();
+    }
+
+    /// <summary>Deterministic special-seed setup including vanilla Not the Bees.</summary>
+    public void SetSpecialSeedFlagsWithNotTheBeesForTest(bool drunk, bool getGood, bool remix, bool notTheBees)
+    {
+        WorldPlan.SetSpecialSeedFlags(drunk, getGood, remix, notTheBees);
         EnsureSpecialSeedSources();
     }
 
     public bool DrunkWorldActiveForTest => WorldPlan.DrunkWorld;
     public bool GetGoodWorldActiveForTest => WorldPlan.GetGoodWorld;
+    public bool NotTheBeesWorldActiveForTest => WorldPlan.NotTheBeesWorld;
     public bool GetGoodLavaPocketsSeededForTest => Persistence.GetGoodLavaPocketsSeeded;
     public int GetGoodLavaPocketCountForTest => _getGoodLavaPocketCells.Count;
     public Vector3I GetGoodLavaPocketCellAtForTest(int index) =>
@@ -1429,8 +1437,15 @@ public partial class Main : Node3D
     public string DetectSpecialSeedTextForTest(string text)
     {
         uint? numeric = uint.TryParse(text.Trim(), out uint parsed) ? parsed : null;
-        var (drunk, getGood, remix) = WorldPlan.DetectSpecialSeedText(text, numeric);
+        var (drunk, getGood, remix, _) = WorldPlan.DetectSpecialSeedText(text, numeric);
         return $"{(drunk ? 1 : 0)}{(getGood ? 1 : 0)}{(remix ? 1 : 0)}";
+    }
+
+    public string DetectSecretSeedFlagsForTest(string text)
+    {
+        uint? numeric = uint.TryParse(text.Trim(), out uint parsed) ? parsed : null;
+        var (drunk, getGood, remix, notTheBees) = WorldPlan.DetectSpecialSeedText(text, numeric);
+        return $"{(drunk ? 1 : 0)}{(getGood ? 1 : 0)}{(remix ? 1 : 0)}{(notTheBees ? 1 : 0)}";
     }
 
     public string CreateAndReadSpecialSeedWorldForTest(string worldName, string seedText)
@@ -1439,6 +1454,14 @@ public partial class Main : Node3D
         var data = WorldFile.ReadWorldData(worldName);
         if (data == null) return "missing";
         return $"{(data.DrunkWorld ? 1 : 0)}{(data.GetGoodWorld ? 1 : 0)}{(data.RemixWorld ? 1 : 0)}:{data.Seed}";
+    }
+
+    public string CreateAndReadSecretSeedFlagsForTest(string worldName, string seedText)
+    {
+        WorldFile.CreateWorld(worldName, seedText, "Medium", "Classic", "Corruption");
+        var data = WorldFile.ReadWorldData(worldName);
+        if (data == null) return "missing";
+        return $"{(data.DrunkWorld ? 1 : 0)}{(data.GetGoodWorld ? 1 : 0)}{(data.RemixWorld ? 1 : 0)}{(data.NotTheBeesWorld ? 1 : 0)}:{data.Seed}";
     }
 
     /// <summary>

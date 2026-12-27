@@ -104,4 +104,14 @@ public partial class FishingJunkTests
         AssertString(Catch(HallowDesert(false, false, null, infected: true), 4, 4, 9, 4, 1))
             .OverrideFailureMessage("Hallow Desert guaranteed Flounder").IsEqual("Flounder");
     }
+
+    [TestCase]
+    public void ChumBucketWaterBonusMatchesVanilla()
+    {
+        AssertInt(FishingLoot.ApplyChum(80, 0)).IsEqual(80);
+        AssertInt(FishingLoot.ApplyChum(80, 1)).IsEqual(91);
+        AssertInt(FishingLoot.ApplyChum(80, 2)).IsEqual(97);
+        AssertInt(FishingLoot.ApplyChum(80, 3)).IsEqual(100);
+        AssertInt(FishingLoot.ApplyChum(80, 4)).IsEqual(100);
+    }
 }

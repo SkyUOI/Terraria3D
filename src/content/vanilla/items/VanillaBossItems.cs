@@ -120,7 +120,7 @@ internal static class VanillaBossItems
         mod.AddItem("DD2BetsyBow", new ItemType("DD2BetsyBow", ItemCategory.Weapon, 1,
             Damage: 38, CritBonus: 3));
         // Blood Moon fishing enemy drops (ItemDropDatabase.RegisterBloodMoonFishing).
-        mod.AddItem("ChumBucket", new ItemType("ChumBucket", ItemCategory.Consumable, 999));
+        mod.AddItem("ChumBucket", new ItemType("ChumBucket", ItemCategory.Consumable, 999, IsConsumable: true));
         mod.AddItem("VampireFrogStaff", new ItemType("VampireFrogStaff", ItemCategory.Weapon, 1, Damage: 11));
         mod.AddItem("BloodRainBow", new ItemType("BloodRainBow", ItemCategory.Weapon, 1, Damage: 14));
         mod.AddItem("BloodFishingRod", new ItemType("BloodFishingRod", ItemCategory.Tool, 1));

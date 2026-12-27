@@ -57,8 +57,8 @@ public readonly record struct FishingCatchContext(
 /// Projectile.FishingCheck_RollDropLevels and
 /// GameContent/FishDropRules/GameContentFishDropPopulator.cs.
 /// Moon phases, luck, buffs and CratePotion follow Player.GetFishingConditions /
-/// Projectile.TryBuildFishingContext. Chum buckets in water and cloud-background wind
-/// bonus are not implemented. Pond water area uses the project FluidSystem volume
+/// Projectile.TryBuildFishingContext. Floating Chum Bucket +11/+6/+3 pond bonuses are
+/// implemented; cloud-background wind bonus is not implemented. Pond water area uses the project FluidSystem volume
 /// estimate with the vanilla base waterNeededToFish of 300 (global worldSurface
 /// atmosphere scaling omitted because project coordinates do not match vanilla's
 /// global tile rows). JunkDrops use exact
@@ -141,6 +141,18 @@ public static class FishingLoot
             }
         }
         return power;
+    }
+
+    /// <summary>
+    /// Projectile.TryBuildFishingContext chum bonus: any chum in the pond adds +11,
+    /// a second one adds +6 and a third or later adds +3 (total +20 cap).
+    /// </summary>
+    public static int ApplyChum(int fishingLevel, int chumsInWater)
+    {
+        if (chumsInWater > 0) fishingLevel += 11;
+        if (chumsInWater > 1) fishingLevel += 6;
+        if (chumsInWater > 2) fishingLevel += 3;
+        return fishingLevel;
     }
 
     /// <summary>

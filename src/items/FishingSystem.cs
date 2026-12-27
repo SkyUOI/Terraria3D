@@ -24,6 +24,8 @@ public partial class FishingSystem : Node3D
     public int LastFishingLevel { get; private set; }
     /// <summary>Last effective fishing level after water quality and luck, used for junk/drop rolls.</summary>
     public int LastRollFishingLevel { get; private set; }
+    /// <summary>Number of floating Chum Buckets counted in the bobber's pond on the last cast.</summary>
+    public int LastChumsInWater { get; private set; }
     public bool CratePotionActive { get; private set; }
     public string SonarText => _sonarLabel?.Text ?? string.Empty;
     public bool SonarTextVisible => _sonarLabel?.Visible == true;
@@ -225,6 +227,7 @@ public partial class FishingSystem : Node3D
         }
 
         string reward = pendingReward ?? SelectReward(player, main);
+        ConsumeChumUses(main);
         player.Inventory.AddItem(reward, 1);
         SoundManager.PlayGrab();
         GD.Print($"[Fishing] Caught {reward}!");
@@ -235,6 +238,7 @@ public partial class FishingSystem : Node3D
     {
         LastFishingLevel = 0;
         LastRollFishingLevel = 0;
+        LastChumsInWater = 0;
         CratePotionActive = false;
         // Preserve the legacy catch table when the inventory holds no fishing pole:
         // existing tests arm a bobber directly without granting a pole.
@@ -292,6 +296,8 @@ public partial class FishingSystem : Node3D
         int fishingLevel = FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon, buffFishingSkill, moonPhase);
         LastFishingLevel = fishingLevel;
         CratePotionActive = cratePotion;
+        LastChumsInWater = CountChumsInWater(main);
+        fishingLevel = FishingLoot.ApplyChum(fishingLevel, LastChumsInWater);
         int waterTilesCount = WaterTilesCountOverrideForTest >= 0 ? WaterTilesCountOverrideForTest : EstimateWaterTiles(main, _bobberBasePos);
         int waterNeededToFish = FishingLoot.BaseWaterNeededToFish;
         fishingLevel = FishingLoot.ApplyWaterQuality(fishingLevel, waterTilesCount, waterNeededToFish);
@@ -379,6 +385,43 @@ public partial class FishingSystem : Node3D
             HeightLevel: heightLevel, QuestFish: string.IsNullOrEmpty(questFish) ? null : questFish,
             Junk: junk, Remix: WorldPlan.RemixTerrainActive,
             RolledInfectedDesert: rolledDesert && rolledInfectedDesert);
+    }
+
+    private int CountChumsInWater(Main? main)
+    {
+        if (main?.FluidSystem == null) return 0;
+        int count = 0;
+        foreach (Node node in GetTree().GetNodesInGroup(ChumBucketProjectile.GroupName))
+        {
+            if (node is not ChumBucketProjectile chum || !GodotObject.IsInstanceValid(chum) ||
+                chum.IsQueuedForDeletion() || !chum.ActiveForFishing) continue;
+            if (!SameWaterBody(main.FluidSystem, _bobberBasePos, chum.GlobalPosition)) continue;
+            count++;
+        }
+        return count;
+    }
+
+    private static bool SameWaterBody(FluidSystem fluids, Vector3 bobber, Vector3 chum)
+    {
+        foreach (var volume in fluids.Volumes)
+            if (volume.Type == FluidType.Water &&
+                volume.Bounds.HasPoint(bobber) && volume.Bounds.HasPoint(chum))
+                return true;
+        // Simulated liquid cells / small streams: treat nearby floating chum as the same
+        // compressed 3D pond (vanilla sums chum over every water tile in the bobber pond).
+        return bobber.DistanceTo(chum) <= 16f;
+    }
+
+    private void ConsumeChumUses(Main? main)
+    {
+        if (main?.FluidSystem == null) return;
+        foreach (Node node in GetTree().GetNodesInGroup(ChumBucketProjectile.GroupName))
+        {
+            if (node is not ChumBucketProjectile chum || !GodotObject.IsInstanceValid(chum) ||
+                chum.IsQueuedForDeletion() || !chum.ActiveForFishing) continue;
+            if (!SameWaterBody(main.FluidSystem, _bobberBasePos, chum.GlobalPosition)) continue;
+            chum.ConsumeFishingUse();
+        }
     }
 
     private static int EstimateWaterTiles(Main? main, Vector3 bobberPos)

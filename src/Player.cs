@@ -1104,6 +1104,14 @@ public partial class Player : CharacterBody3D, IDamageable
                 TryPlaceEterniaCrystal();
                 return;
             }
+            if (selected.ItemId == "ChumBucket")
+            {
+                // Vanilla ItemID 4608: consumable throw (Projectile 820, shootSpeed 7, useTime 19).
+                ThrowChumBucket();
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                _useCooldown = Mathf.Max(_useCooldown, 19f / 60f);
+                return;
+            }
             if (selected.ItemId == "GelBalloon")
             {
                 ThrowGelBalloon();
@@ -3512,6 +3520,33 @@ public partial class Player : CharacterBody3D, IDamageable
             ShatterOnTerrain = true,
         };
     }
+
+    private void ThrowChumBucket()
+    {
+        if (_camera3D == null || _main == null) return;
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        ThrowChumBucketAt(_camera3D.GlobalPosition + forward * 0.8f,
+            forward * ChumBucketProjectile.ShootSpeed);
+        SoundManager.PlaySwing();
+    }
+
+    private ChumBucketProjectile? ThrowChumBucketAt(Vector3 origin, Vector3 velocity)
+    {
+        if (_main == null) return null;
+        var projectile = new ChumBucketProjectile
+        {
+            Name = "ChumBucketProjectile",
+            Velocity = velocity,
+            OwnerPlayer = this,
+        };
+        _main.AddChild(projectile);
+        projectile.GlobalPosition = origin;
+        return projectile;
+    }
+
+    /// <summary>Test/showcase helper: spawn a thrown Chum Bucket projectile with explicit origin/velocity.</summary>
+    public ChumBucketProjectile? ThrowChumBucketForTest(Vector3 origin, Vector3 velocity) =>
+        ThrowChumBucketAt(origin, velocity);
 
     /// <summary>Test/showcase helper: spawn a thrown Love/Stink potion with explicit origin and velocity.</summary>
     public MagicProjectile? ThrowAffectionPotionForTest(string itemId, Vector3 origin, Vector3 velocity)

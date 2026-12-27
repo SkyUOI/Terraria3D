@@ -290,7 +290,8 @@ public partial class FishingSystem : Node3D
         bool raining = main?.WorldEvents?.IsRaining == true;
         bool bloodMoon = main?.WorldEvents?.IsBloodMoon == true;
         double minutes = main?.DayCycleNode?.Minutes ?? 600.0;
-        int buffFishingSkill = player.Buffs.GetCombinedEffects().FishingPowerBonus;
+        int buffFishingSkill = player.Buffs.GetCombinedEffects().FishingPowerBonus +
+            (player.Buffs.HasBuff("Tipsy") ? 5 : 0);
         bool cratePotion = player.HasBuff("Crate");
         int moonPhase = main?.DayCycleNode?.MoonPhase ?? 2;
         int fishingLevel = FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon, buffFishingSkill, moonPhase);
@@ -337,12 +338,15 @@ public partial class FishingSystem : Node3D
         bool downedBoss3 = DownedBoss3ForTest >= 0 ? DownedBoss3ForTest == 1 : main?.IsBossDefeated("Skeletron") == true;
         bool didNotUseCombatBook = DidNotUseCombatBookForTest >= 0 ? DidNotUseCombatBookForTest == 1 : true;
         bool rolledDesert = zones.Contains("Desert") && !(zones.Contains("Dungeon") && downedBoss3);
+        bool underRockLayer = IsUnderRockLayer(main, player.GlobalPosition);
+        bool rolledRemixOcean = WorldPlan.RemixTerrainActive && heightLevel == 1 &&
+            underRockLayer && NextInt(3) == 0;
         bool rolledInfectedDesert = rolledDesert && NextInt(2) == 0;
         string questFish = AnglerQuestSystem.CanCatchQuestFish(main, player) ?? string.Empty;
         var context = BuildCatchContext(hardMode, inWater, inLava, inHoney, canFishInLava,
             levels, bloodMoon, didNotUseCombatBook, downedBoss3, water1000, zones,
             rolledCorruption, rolledCrimson, rolledSnow, heightLevel, questFish, junk,
-            rolledInfectedDesert);
+            rolledInfectedDesert, rolledRemixOcean, underRockLayer);
         return FishingLoot.SelectCatch(context, NextInt) ?? "Bass";
     }
 
@@ -354,7 +358,8 @@ public partial class FishingSystem : Node3D
         bool water1000, IReadOnlySet<string> zones,
         bool rolledCorruption, bool rolledCrimson, bool rolledSnow,
         int heightLevel, string questFish = "", bool junk = false,
-        bool rolledInfectedDesert = false)
+        bool rolledInfectedDesert = false, bool rolledRemixOcean = false,
+        bool underRockLayer = false)
     {
         bool zoneSnow = zones.Contains("Snow");
         bool zoneDesert = zones.Contains("Desert");
@@ -370,8 +375,8 @@ public partial class FishingSystem : Node3D
         }
         bool dungeon = zoneDungeon && downedBoss3;
         bool rolledDesert = zoneDesert && !dungeon;
-        // Player.ZoneBeach + IsOriginalOcean (heightLevel <= 1, outer ocean band, >1000 water tiles).
-        bool ocean = beach && heightLevel <= 1 && water1000;
+        // Ocean = RolledRemixOcean || IsOriginalOcean (ZoneBeach + heightLevel <= 1 + >1000 water).
+        bool ocean = FishingLoot.IsOceanContext(beach, heightLevel, water1000, rolledRemixOcean);
         return new FishingCatchContext(
             HardMode: hardMode, InWater: inWater, InLava: inLava, InHoney: inHoney,
             CanFishInLava: canFishInLava, Crate: levels.Crate, Common: levels.Common,
@@ -384,7 +389,8 @@ public partial class FishingSystem : Node3D
             Ocean: ocean, ZoneDungeon: zoneDungeon, GlowingMushrooms: glowingMushrooms,
             HeightLevel: heightLevel, QuestFish: string.IsNullOrEmpty(questFish) ? null : questFish,
             Junk: junk, Remix: WorldPlan.RemixTerrainActive,
-            RolledInfectedDesert: rolledDesert && rolledInfectedDesert);
+            RolledInfectedDesert: rolledDesert && rolledInfectedDesert,
+            UnderRockLayer: underRockLayer, RolledRemixOcean: rolledRemixOcean);
     }
 
     private int CountChumsInWater(Main? main)
@@ -458,6 +464,16 @@ public partial class FishingSystem : Node3D
         return GD.Randf();
     }
 
+    private static bool IsUnderRockLayer(Main? main, Vector3 worldPos)
+    {
+        if (main?.Terrain == null) return false;
+        Vector3 local = main.Terrain.ToLocal(worldPos);
+        int x = Mathf.FloorToInt(local.X);
+        int z = Mathf.FloorToInt(local.Z);
+        int depth = BiomeDetector.GetSurfaceHeight(local.X, local.Z) - Mathf.FloorToInt(local.Y);
+        return depth >= WorldFeatures.GetRockLayerDepth(x, z);
+    }
+
     private static int GetFishingHeightLevel(Main? main, Vector3 worldPos)
     {
         if (main?.Terrain == null) return 1;
@@ -524,7 +540,8 @@ public partial class FishingSystem : Node3D
         bool raining = main?.WorldEvents?.IsRaining == true;
         bool bloodMoon = main?.WorldEvents?.IsBloodMoon == true;
         double minutes = main?.DayCycleNode?.Minutes ?? 600.0;
-        int buffFishingSkill = player.Buffs.GetCombinedEffects().FishingPowerBonus;
+        int buffFishingSkill = player.Buffs.GetCombinedEffects().FishingPowerBonus +
+            (player.Buffs.HasBuff("Tipsy") ? 5 : 0);
         int moonPhase = main?.DayCycleNode?.MoonPhase ?? 2;
         return FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon, buffFishingSkill, moonPhase);
     }
@@ -555,6 +572,29 @@ public partial class FishingSystem : Node3D
         var levels = new FishingDropLevels(common, uncommon, rare, veryRare, legendary, crate);
         return FishingLoot.SelectCrateItem(hardMode, biome, heightLevel, levels, Next) ?? string.Empty;
     }
+
+    public string SelectCrateWithRemixOceanForTest(
+        bool hardMode, bool remix, bool underRockLayer, int heightLevel,
+        bool crate, bool common, bool uncommon, bool rare, bool veryRare, bool legendary,
+        int[]? rolls)
+    {
+        var queue = rolls != null ? new Queue<int>(rolls) : new Queue<int>();
+        int Next(int max)
+        {
+            if (max <= 1)
+            {
+                if (queue.Count > 0) queue.Dequeue();
+                return 0;
+            }
+            return queue.Count > 0 ? Math.Clamp(queue.Dequeue(), 0, max - 1) : max - 1;
+        }
+        var levels = new FishingDropLevels(common, uncommon, rare, veryRare, legendary, crate);
+        return FishingLoot.SelectCrateItem(hardMode, "Forest",
+            heightLevel, levels, Next, remix, underRockLayer) ?? string.Empty;
+    }
+
+    public bool UnderRockLayerForTest(Vector3 worldPos) =>
+        IsUnderRockLayer(GetTree()?.CurrentScene as Main, worldPos);
 
     public string SelectLavaCrateForTest(bool hardMode, bool canFishInLava, bool crate, int rollSix) =>
         FishingLoot.SelectLavaCrate(hardMode, canFishInLava, crate, rollSix) ?? string.Empty;

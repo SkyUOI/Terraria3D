@@ -124,6 +124,35 @@ func _test_moon_phase_and_luck() -> void:
 	assert_int(int(fishing.LastRollFishingLevel)).override_failure_message(
 		"Negative luck should lower effective level to 90%").is_equal(72)
 
+	# Vanilla GetFishingConditions Tipsy buff 25 adds +5 fishing skill before weather:
+	# (50 + 50 + 5) * 0.8 midday = 84.
+	player.LuckOverrideForTest = 0.0
+	world.DayCycleNode.SetMoonPhaseForTest(2)
+	player.ApplyBuff("Tipsy", 60.0)
+	assert_int(int(fishing.CurrentFishingLevel(player))).override_failure_message(
+		"Tipsy +5 should raise fishing level 80 -> 84").is_equal(84)
+	fishing.SetFloatRollQueueForTest([1.0, 0.0])
+	fishing.SetRollQueueForTest([1, 1, 1, 1, 0, 50, 9, 9, 9, 9])
+	fishing.ArmCastForTest(base)
+	assert_bool(bool(fishing.ReelIn(player))).is_true()
+	assert_int(int(fishing.LastFishingLevel)).override_failure_message(
+		"ReelIn should include Tipsy +5").is_equal(84)
+	player.RemoveBuff("Tipsy")
+
+	# Exact CrateDrops priority and Remix + Height1 + UnderRockLayer Ocean crate.
+	assert_str(str(fishing.SelectCrateWithRemixOceanForTest(
+		false, true, true, 1, true, false, false, true, false, false, []))).override_failure_message(
+		"Remix height 1 under rock layer rare crate must be OceanCrate").is_equal("OceanCrate")
+	assert_str(str(fishing.SelectCrateWithRemixOceanForTest(
+		true, true, true, 1, true, false, false, true, false, false, []))).is_equal("OceanCrateHard")
+	assert_str(str(fishing.SelectCrateWithRemixOceanForTest(
+		false, true, false, 1, true, false, false, true, false, false, []))).override_failure_message(
+		"Without UnderRockLayer rare crate falls to IronCrate").is_equal("IronCrate")
+	assert_str(str(fishing.SelectCrateWithRemixOceanForTest(
+		false, false, true, 1, true, false, false, true, false, false, []))).is_equal("IronCrate")
+	assert_str(str(fishing.SelectCrateWithRemixOceanForTest(
+		false, true, true, 1, true, false, false, false, false, true, []))).is_equal("GoldenCrate")
+
 	# Normal world Corruption is still rolled at height 0.
 	assert_str(str(fishing.SelectCatchForTest(false, "Corruption", 0, 1, false, false,
 		false, true, false, false, false, false, false, false, true, [4, 4, 9, 4]))).override_failure_message(

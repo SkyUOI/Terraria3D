@@ -49,7 +49,9 @@ public readonly record struct FishingCatchContext(
     string? QuestFish = null,
     bool Junk = false,
     bool Remix = false,
-    bool RolledInfectedDesert = false);
+    bool RolledInfectedDesert = false,
+    bool UnderRockLayer = false,
+    bool RolledRemixOcean = false);
 
 /// <summary>
 /// Data rules ported from vanilla 1.4.8.5 Item.cs (fishingPole/bait powers),
@@ -156,6 +158,13 @@ public static class FishingLoot
     }
 
     /// <summary>
+    /// GameContentFishDropRules Ocean condition: RolledRemixOcean || OriginalOcean
+    /// (ZoneBeach + heightLevel <= 1 + >1000 water tiles).
+    /// </summary>
+    public static bool IsOceanContext(bool zoneBeach, int heightLevel, bool water1000, bool rolledRemixOcean) =>
+        rolledRemixOcean || (zoneBeach && heightLevel <= 1 && water1000);
+
+    /// <summary>
     /// Player.GetFishingConditions: base pole + bait powers scaled by the
     /// implementable parts of Fishing_GetPowerMultiplier (rain, dawn/dusk 1.3,
     /// day midday 0.8, night 0.8, Blood Moon 1.1). Minutes use 24h clock
@@ -260,49 +269,49 @@ public static class FishingLoot
     public static bool CanFishInLava(string? poleId) => poleId == "HotlineFishingHook";
 
     /// <summary>
-    /// GameContentFishDropPopulator.CrateDrops in exact rule order. Each matching
-    /// biome/classic-or-hardmode rule draws a 1/10 chance roll before its rarity
-    /// check (as FishDropRule.Attempt does), then the Legendary/VeryRare golden,
-    /// Rare/Uncommon iron and finally Any wooden crate rules. A crate flag always
-    /// resolves to a crate because the Wooden rule has denominator 1.
+    /// GameContentFishDropPopulator.CrateDrops in exact rule order. Every crate rule is
+    /// AddWithHardmode(..., chanceDenominator: 1, ...) -> FishDropRule.Attempt passes the
+    /// 1/1 chance check deterministically, so rule order + rarity/condition flags decide
+    /// the crate (no extra 1/10 roll). Includes Remix + Height1 + UnderRockLayer Ocean crate.
     /// </summary>
     public static string? SelectCrateItem(
         bool hardMode,
         string biome,
         int heightLevel,
         FishingDropLevels levels,
-        Func<int, int> nextInt)
+        Func<int, int> nextInt,
+        bool remix = false,
+        bool underRockLayer = false)
     {
+        _ = nextInt;
         if (!levels.Crate) return null;
 
-        if (biome == "Dungeon" && nextInt(10) == 0 && levels.Rare)
+        if (biome == "Dungeon" && levels.Rare)
             return hardMode ? "DungeonFishingCrateHard" : "DungeonFishingCrate";
-        if (biome == "Ocean" && nextInt(10) == 0 && levels.Rare)
+        if (biome == "Ocean" && levels.Rare)
             return hardMode ? "OceanCrateHard" : "OceanCrate";
-        if (biome == "Corruption" && nextInt(10) == 0 && levels.Rare)
+        if (biome == "Corruption" && levels.Rare)
             return hardMode ? "CorruptFishingCrateHard" : "CorruptFishingCrate";
-        if (biome == "Crimson" && nextInt(10) == 0 && levels.Rare)
+        if (biome == "Crimson" && levels.Rare)
             return hardMode ? "CrimsonFishingCrateHard" : "CrimsonFishingCrate";
-        if (biome == "Hallow" && nextInt(10) == 0 && levels.Rare)
+        if (biome == "Hallow" && levels.Rare)
             return hardMode ? "HallowedFishingCrateHard" : "HallowedFishingCrate";
-        if (biome == "Jungle" && nextInt(10) == 0 && levels.Rare)
+        if (biome == "Jungle" && levels.Rare)
             return hardMode ? "JungleFishingCrateHard" : "JungleFishingCrate";
-        if (biome == "Snow" && nextInt(10) == 0 && levels.Rare)
+        if (biome == "Snow" && levels.Rare)
             return hardMode ? "FrozenCrateHard" : "FrozenCrate";
-        if (biome == "Desert" && nextInt(10) == 0 && levels.Rare)
+        if (biome == "Desert" && levels.Rare)
             return hardMode ? "OasisCrateHard" : "OasisCrate";
-        if (heightLevel == 0 && nextInt(10) == 0 && levels.Rare)
+        if (heightLevel == 0 && levels.Rare)
             return hardMode ? "FloatingIslandFishingCrateHard" : "FloatingIslandFishingCrate";
+        // AddWithHardmode(Rarity.Rare, 1, 5002, 5003, Crate, Remix, Height1, UnderRockLayer)
+        if (remix && heightLevel == 1 && underRockLayer && levels.Rare)
+            return hardMode ? "OceanCrateHard" : "OceanCrate";
 
-        if (nextInt(10) == 0 && levels.Legendary)
-            return hardMode ? "GoldenCrateHard" : "GoldenCrate";
-        if (nextInt(10) == 0 && levels.VeryRare)
-            return hardMode ? "GoldenCrateHard" : "GoldenCrate";
-        if (nextInt(10) == 0 && levels.Rare)
-            return hardMode ? "IronCrateHard" : "IronCrate";
-        if (nextInt(10) == 0 && levels.Uncommon)
-            return hardMode ? "IronCrateHard" : "IronCrate";
-        nextInt(1);
+        if (levels.Legendary) return hardMode ? "GoldenCrateHard" : "GoldenCrate";
+        if (levels.VeryRare) return hardMode ? "GoldenCrateHard" : "GoldenCrate";
+        if (levels.Rare) return hardMode ? "IronCrateHard" : "IronCrate";
+        if (levels.Uncommon) return hardMode ? "IronCrateHard" : "IronCrate";
         return hardMode ? "WoodenCrateHard" : "WoodenCrate";
     }
 
@@ -396,7 +405,8 @@ public static class FishingLoot
             else if (s.ZoneSnow) biomeKey = "Snow";
             else if (s.ZoneDesert) biomeKey = "Desert";
             var levels = new FishingDropLevels(s.Common, s.Uncommon, s.Rare, s.VeryRare, s.Legendary, true);
-            string? crate = SelectCrateItem(hf, biomeKey, s.HeightLevel, levels, nextInt);
+            string? crate = SelectCrateItem(hf, biomeKey, s.HeightLevel, levels, nextInt,
+                s.Remix, s.UnderRockLayer);
             if (crate != null) return crate;
         }
 
@@ -544,8 +554,8 @@ public static class FishingLoot
         rare = Rule1(jungle, 1, s.Common, "NeonTetra");
         if (rare != null) return rare;
 
-        // OceanDrops.
-        bool ocean = s.Ocean;
+        // OceanDrops: Ocean = RolledRemixOcean || IsOriginalOcean.
+        bool ocean = s.RolledRemixOcean || s.Ocean;
         rare = Rule1(ocean, 2, s.VeryRare, "ReaverShark");
         if (rare != null) return rare;
         rare = Rule1(ocean, 1, s.VeryRare, "SawtoothShark");

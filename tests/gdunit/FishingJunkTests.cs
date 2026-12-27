@@ -114,4 +114,79 @@ public partial class FishingJunkTests
         AssertInt(FishingLoot.ApplyChum(80, 3)).IsEqual(100);
         AssertInt(FishingLoot.ApplyChum(80, 4)).IsEqual(100);
     }
+
+    [TestCase]
+    public void VanillaCratePriorityRemixOceanUnderRockAndTipsy()
+    {
+        static FishingDropLevels Levels(bool crate = true, bool rare = false, bool veryRare = false,
+            bool legendary = false, bool uncommon = false) =>
+            new(false, uncommon, rare, veryRare, legendary, crate);
+        int rolls = 0;
+        int Next(int max) { rolls++; return 9; }
+
+        // CrateDrops AddWithHardmode rules use chance denominator 1: no 1/10 roll.
+        AssertString(FishingLoot.SelectCrateItem(false, "Dungeon", 1, Levels(rare: true), Next))
+            .IsEqual("DungeonFishingCrate");
+        AssertString(FishingLoot.SelectCrateItem(true, "Dungeon", 1, Levels(rare: true), Next))
+            .IsEqual("DungeonFishingCrateHard");
+        AssertString(FishingLoot.SelectCrateItem(false, "Dungeon", 1, Levels(), Next))
+            .IsEqual("WoodenCrate");
+        AssertInt(rolls).IsEqual(0);
+        // Priority: biome rare > Height0 sky crate > Remix UnderRockLayer > Golden > Iron > Wooden.
+        AssertString(FishingLoot.SelectCrateItem(false, "Ocean", 0, Levels(rare: true), Next))
+            .IsEqual("OceanCrate");
+        AssertString(FishingLoot.SelectCrateItem(false, "Forest", 0, Levels(rare: true), Next))
+            .IsEqual("FloatingIslandFishingCrate");
+        AssertString(FishingLoot.SelectCrateItem(false, "Forest", 1, Levels(rare: true), Next,
+            remix: true, underRockLayer: true)).IsEqual("OceanCrate");
+        AssertString(FishingLoot.SelectCrateItem(true, "Forest", 1, Levels(rare: true), Next,
+            remix: true, underRockLayer: true)).IsEqual("OceanCrateHard");
+        AssertString(FishingLoot.SelectCrateItem(false, "Forest", 1, Levels(rare: true), Next,
+            remix: true, underRockLayer: false)).IsEqual("IronCrate");
+        AssertString(FishingLoot.SelectCrateItem(false, "Forest", 2, Levels(rare: true), Next,
+            remix: true, underRockLayer: true)).IsEqual("IronCrate");
+        AssertString(FishingLoot.SelectCrateItem(false, "Forest", 1, Levels(legendary: true), Next,
+            remix: true, underRockLayer: true)).IsEqual("GoldenCrate");
+        AssertString(FishingLoot.SelectCrateItem(false, "Forest", 1, Levels(veryRare: true), Next))
+            .IsEqual("GoldenCrate");
+        AssertString(FishingLoot.SelectCrateItem(false, "Forest", 1, Levels(uncommon: true), Next))
+            .IsEqual("IronCrate");
+        AssertInt(rolls).IsEqual(0);
+
+        // Ocean condition = RolledRemixOcean || original ocean.
+        AssertBool(FishingLoot.IsOceanContext(false, 1, false, true)).IsTrue();
+        AssertBool(FishingLoot.IsOceanContext(true, 1, true, false)).IsTrue();
+        AssertBool(FishingLoot.IsOceanContext(true, 2, true, false)).IsFalse();
+        AssertBool(FishingLoot.IsOceanContext(true, 1, false, false)).IsFalse();
+        AssertBool(FishingLoot.IsOceanContext(false, 1, true, false)).IsFalse();
+
+        static FishingCatchContext Ctx(bool remix, bool underRock, bool rare = false,
+            bool veryRare = false, bool crate = false, bool rolledRemixOcean = false) => new(
+            HardMode: false, InWater: true, InLava: false, InHoney: false, CanFishInLava: false,
+            Crate: crate, Common: false, Uncommon: false, Rare: rare, VeryRare: veryRare,
+            Legendary: false, BloodMoon: false, DidNotUseCombatBook: true, DownedBoss3: false,
+            Water1000: false, RolledCorruption: false, RolledCrimson: false,
+            RolledJungle: false, RolledSnow: false, RolledDesert: false, ZoneHallow: false,
+            ZoneSnow: false, ZoneDesert: false, ZoneBeach: false, Ocean: false,
+            ZoneDungeon: false, GlowingMushrooms: false, HeightLevel: 1,
+            Junk: false, Remix: remix, UnderRockLayer: underRock,
+            RolledRemixOcean: rolledRemixOcean);
+        static string? Catch(FishingCatchContext ctx, params int[] values)
+        {
+            int i = 0;
+            return FishingLoot.SelectCatch(ctx, max => max <= 1 ? 0 : (i < values.Length ? values[i++] : 0));
+        }
+        // Remix Ocean action: RolledRemixOcean true without ZoneBeach/Ocean enables OceanDrops.
+        // RareDrops rolls 4 then OceanDrops ReaverShark 1/2 roll 0.
+        AssertString(Catch(Ctx(remix: true, underRock: true, veryRare: true, rolledRemixOcean: true),
+            4, 4, 9, 4, 0)).IsEqual("ReaverShark");
+        // Without RolledRemixOcean OceanDrops is disabled (falls to later rules/Bass).
+        AssertString(Catch(Ctx(remix: true, underRock: true, veryRare: true, rolledRemixOcean: false),
+            4, 4, 9, 4, 0)).IsNotEqual("ReaverShark");
+        // CrateDrops Remix+Height1+UnderRockLayer rare crate rule returns OceanCrate.
+        AssertString(Catch(Ctx(remix: true, underRock: true, rare: true, crate: true)))
+            .IsEqual("OceanCrate");
+        AssertString(Catch(Ctx(remix: true, underRock: false, rare: true, crate: true)))
+            .IsEqual("IronCrate");
+    }
 }

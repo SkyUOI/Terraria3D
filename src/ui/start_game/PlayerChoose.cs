@@ -427,13 +427,18 @@ public partial class PlayerChoose : Control
         card.CustomMinimumSize = new Vector2(0, 96);
         card.SetMeta("player_name", player.Name);
 
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 10);
-        card.GetNode<MarginContainer>("Content").AddChild(row);
+        var cardColumn = new VBoxContainer { Name = "CardLayout" };
+        cardColumn.AddThemeConstantOverride("separation", 2);
+        card.GetNode<MarginContainer>("Content").AddChild(cardColumn);
 
-        // Left 58x76 Paper-doll Portrait Box (exact vanilla UICharacter panel!)
-        var portraitFrame = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.InnerSlotBg, TerrariaUiKit.CardBorder, padding: 4);
-        portraitFrame.CustomMinimumSize = new Vector2(62, 76);
+        var topRow = new HBoxContainer { Name = "CardTopRow" };
+        topRow.AddThemeConstantOverride("separation", 10);
+        cardColumn.AddChild(topRow);
+
+        // Left compact 54x54 paper-doll portrait box (reference UI.png card top row).
+        var portraitFrame = TerrariaUiKit.CreateNineSlicePanel(
+            TerrariaUiKit.InnerSlotBg, TerrariaUiKit.CardBorder, padding: 4, name: "CardPortrait");
+        portraitFrame.CustomMinimumSize = new Vector2(54, 54);
         var composite = PlayerAppearance.BuildCompositeFrame0(
             player.HeadArmor?.Id,
             player.BodyArmor?.Id,
@@ -447,13 +452,15 @@ public partial class PlayerChoose : Control
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
                 TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                SizeFlagsVertical = SizeFlags.ExpandFill,
             });
         }
-        row.AddChild(portraitFrame);
+        topRow.AddChild(portraitFrame);
 
         var rightCol = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         rightCol.AddThemeConstantOverride("separation", 1);
-        row.AddChild(rightCol);
+        topRow.AddChild(rightCol);
 
         // Row 1: Character Name
         var nameLbl = new Label
@@ -497,10 +504,11 @@ public partial class PlayerChoose : Control
         timePill.CustomMinimumSize = new Vector2(110, 26);
         statStrip.AddChild(timePill);
 
-        // Row 3: Vanilla action buttons (Play / Favorite / Rename left, Delete right) + hover hint.
-        var bottomBar = new HBoxContainer { Name = "CardActions" };
+        // Row 3: Full-width vanilla action row (Play / Favorite / Rename left, Delete far right)
+        // matching reference UI.png; hover hint fills the gap before Delete.
+        var bottomBar = new HBoxContainer { Name = "CardActions", SizeFlagsHorizontal = SizeFlags.ExpandFill };
         bottomBar.AddThemeConstantOverride("separation", 6);
-        rightCol.AddChild(bottomBar);
+        cardColumn.AddChild(bottomBar);
         var hint = new Label
         {
             Name = "CardActionHint",

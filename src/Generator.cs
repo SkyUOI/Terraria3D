@@ -69,6 +69,8 @@ partial class Generator : VoxelGeneratorScript
             FillTerrain(data, origin, size, 1 << lod);
             if (lod == 0)
             {
+                if (WorldPlan.RemixTerrainActive)
+                    WorldFeatures.ApplyRemixExposedDirtGrass(data, origin, size);
                 WorldFeatures.CarveStarterPond(data, origin, size);
                 WorldFeatures.GenerateSkyIslands(data, origin, size);
                 WorldFeatures.GenerateSkyLakes(data, origin, size);

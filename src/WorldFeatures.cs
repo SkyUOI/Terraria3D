@@ -1889,6 +1889,119 @@ internal static class WorldFeatures
         return _mud != 0 ? _mud : _dirt;
     }
 
+    /// <summary>
+    /// Compressed 3D Remix base terrain model at one world cell (matching
+    /// Generator.FillRemixTerrain before LOD0 decoration/structure passes). Used as the
+    /// seam-free neighbor probe for FinishRemixWorld exposed-Dirt-to-Grass conversion
+    /// outside the current chunk. Mushroom-band Mud/MushroomGrass surface variant is
+    /// represented as Mud here; both are solid for exposure checks.
+    /// </summary>
+    public static ushort RemixBaseBlock(int worldX, int worldY, int worldZ)
+    {
+        ushort sandModel = (ushort)Blocks.Model("Sand");
+        ushort sandstoneModel = (ushort)Blocks.Model("Sandstone");
+        ushort mudModel = RemixMudModel();
+        ushort mushroomGrassModel = RemixMushroomGrassModel();
+        string biomeName = BiomeDetector.GetGenerationBiome(worldX, worldZ);
+        var biome = BiomeRegistry.Data[biomeName];
+        int normalTop = BiomeDetector.GetSurfaceHeight(worldX, worldZ, biome);
+        int depthNormal = normalTop - worldY;
+        if (depthNormal < 0) return 0;
+        bool inOceanBeach = Math.Abs(worldX) >= WorldPlan.OceanStartX - 3 &&
+            Math.Abs(worldZ) <= WorldPlan.MacroHalfZ + 18 && sandModel != 0;
+        ushort rock = inOceanBeach && sandstoneModel != 0
+            ? sandstoneModel
+            : (ushort)Blocks.Model(biome.UndergroundBlock);
+        ushort soil = inOceanBeach
+            ? sandModel
+            : (ushort)Blocks.Model(biome.SubsurfaceBlock);
+        ushort surface = inOceanBeach
+            ? sandModel
+            : (ushort)Blocks.Model(biome.SurfaceBlock);
+        int rockLayerDepth = GetRockLayerDepth(worldX, worldZ);
+        if (depthNormal < WorldPlan.RemixCeilingDepth)
+        {
+            int pseudoDepth = depthNormal + 80;
+            ushort block = Underground(worldX, worldY, worldZ, pseudoDepth, rock, soil, biomeName, 1);
+            if (depthNormal == 0 && block == 0)
+                block = rock != 0 ? rock : (ushort)Blocks.Model("Stone");
+            return block;
+        }
+        if (depthNormal < WorldPlan.RemixSurfaceGroundDepth) return 0;
+        if (depthNormal == WorldPlan.RemixSurfaceGroundDepth) return surface;
+        if (depthNormal <= WorldPlan.RemixSurfaceGroundDepth + 4) return soil;
+        if (depthNormal < WorldPlan.RemixMushroomLowDepth)
+        {
+            int remixDepth = depthNormal - WorldPlan.RemixSurfaceGroundDepth;
+            return Underground(worldX, worldY, worldZ, remixDepth, rock, soil, biomeName, rockLayerDepth);
+        }
+        if (depthNormal < WorldPlan.RemixMushroomHighDepth)
+        {
+            int bandDepth = depthNormal - WorldPlan.RemixMushroomLowDepth;
+            ushort block = RemixMushroomBandBlock(worldX, worldY, worldZ, bandDepth);
+            if (block != 0 && block == mudModel && mushroomGrassModel != 0)
+                return mushroomGrassModel;
+            return block;
+        }
+        return Underground(worldX, worldY, worldZ, depthNormal, rock, soil, biomeName, rockLayerDepth);
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.FinishRemixWorld converts active Dirt (TileID 0) in the Remix
+    /// surface band (rockLayer &lt; y &lt; maxTilesY - 350) into Grass (TileID 2) whenever
+    /// any neighboring tile is inactive/non-solid. Compressed 3D mapping: base-terrain
+    /// LOD0 pass over depth RemixSurfaceGroundDepth..RemixMushroomLowDepth-1 using a
+    /// 3x3x3 neighborhood; in-chunk neighbors read the generated array and boundary
+    /// neighbors call RemixBaseBlock so chunk seams match overlap generation.
+    /// </summary>
+    public static void ApplyRemixExposedDirtGrass(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        if (!WorldPlan.RemixTerrainActive) return;
+        if (origin.Y + size.Y <= -340 || origin.Y >= -100) return;
+        ushort dirt = (ushort)Blocks.Model("Dirt");
+        ushort grass = (ushort)Blocks.Model("Grass");
+        if (dirt == 0 || grass == 0) return;
+        int sx = size.X, sy = size.Y, sz = size.Z;
+        for (int z = 0; z < sz; z++)
+            for (int x = 0; x < sx; x++)
+            {
+                int worldX = origin.X + x, worldZ = origin.Z + z;
+                string biomeName = BiomeDetector.GetGenerationBiome(worldX, worldZ);
+                var biome = BiomeRegistry.Data[biomeName];
+                int normalTop = BiomeDetector.GetSurfaceHeight(worldX, worldZ, biome);
+                int colBase = (z * sx + x) * sy;
+                for (int y = 0; y < sy; y++)
+                {
+                    int idx = colBase + y;
+                    if (data[idx] != dirt) continue;
+                    int worldY = origin.Y + y;
+                    int depthNormal = normalTop - worldY;
+                    if (depthNormal < WorldPlan.RemixSurfaceGroundDepth ||
+                        depthNormal >= WorldPlan.RemixMushroomLowDepth)
+                        continue;
+                    bool exposed = false;
+                    for (int dz = -1; dz <= 1 && !exposed; dz++)
+                        for (int dx = -1; dx <= 1 && !exposed; dx++)
+                            for (int dy = -1; dy <= 1; dy++)
+                            {
+                                if (dx == 0 && dy == 0 && dz == 0) continue;
+                                int nx = x + dx, ny = y + dy, nz = z + dz;
+                                ushort neighbor;
+                                if ((uint)nx < (uint)sx && (uint)ny < (uint)sy && (uint)nz < (uint)sz)
+                                    neighbor = data[(nz * sx + nx) * sy + ny];
+                                else
+                                    neighbor = RemixBaseBlock(worldX + dx, worldY + dy, worldZ + dz);
+                                if (neighbor == 0)
+                                {
+                                    exposed = true;
+                                    break;
+                                }
+                            }
+                    if (exposed) data[idx] = grass;
+                }
+            }
+    }
+
     // Vanilla WorldGen.FinishGetGoodWorld scans every active Ash tile (TileID 57) and
     // converts 1/15 of them into full-lava pockets (unless Remix worldgen is active).
     // The 3D world has no cheap per-tile liquid byte, so the pass is compressed to the
@@ -1931,8 +2044,13 @@ internal static class WorldFeatures
         uint uh = Hash(x >> 2, y >> 2, z >> 2);
         if ((uh % 11u) == 0 && _hellstoneOre != 0)
             return _hellstoneOre;
-        if ((uh % 17u) == 0 && _obsidian != 0)
-            return _obsidian;
+        if ((uh % 17u) == 0)
+        {
+            // Vanilla FinishRemixWorld kills active Obsidian (TileID 56) tiles; skip
+            // native Underworld Obsidian directly in Remix worlds (same final air cell).
+            if (WorldPlan.RemixTerrainActive) return 0;
+            if (_obsidian != 0) return _obsidian;
+        }
         return ash;
     }
 

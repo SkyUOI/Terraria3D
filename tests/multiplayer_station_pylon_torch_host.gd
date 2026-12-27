@@ -105,6 +105,7 @@ func run_host():
 		"stale_torch": base + Vector3i(36, 0, 0),
 		"stale_pylon": base + Vector3i(40, 0, 0),
 		"offline_station": base + Vector3i(44, 0, 0),
+		"altar": base + Vector3i(48, 0, 0),
 	}
 	var err = net.HostServer(PORT, 4)
 	if err != OK or not net.IsHosting:
@@ -114,7 +115,7 @@ func run_host():
 		return
 
 	var tool = world.Terrain.get_voxel_tool()
-	for x in range(-2, 50):
+	for x in range(-2, 52):
 		for z in range(-2, 3):
 			for y in range(-3, 6):
 				tool.set_voxel(base + Vector3i(x, y, z), 0)
@@ -131,6 +132,9 @@ func run_host():
 	await create_timer(0.4).timeout
 
 	# Host placements.
+	world.SetHardmodeForTest(true)
+	if not _place_item("DemonAltar", anchors["altar"]):
+		return
 	if not _place_item("WorkBench", anchors["host_station"]):
 		return
 	if not _place_item("TeleportationPylonPurity", anchors["host_pylon"]):
@@ -157,6 +161,18 @@ func run_host():
 			or bool(_pylon_at(anchors["client_pylon"], "Jungle").IsNetworkProxy) \
 			or bool(_torch_at_cell(anchors["client_torch"]).IsNetworkProxy):
 		return fail("Host authoritative station/pylon/torch must not be network proxies.")
+
+	# Client Pwnhammer smashes host DemonAltar: host validates Hardmode/hammer and
+	# generates hardmode ore veins, then broadcasts station removal.
+	if not await _wait_until(func(): return net.AltarHammerRequestsReceived >= 1 \
+			and net.AltarHammerAcceptedSent >= 1 \
+			and _station_at(anchors["altar"], "DemonAltar") == null \
+			and int(world.AltarSmashCount) == 1 and int(world.LastAltarOreBlocks) > 0, 15.0,
+			"Host did not process client DemonAltar hammer hardmode ore flow."):
+		return
+	if not await _wait_until(func(): return net.AltarHammerRejectionsSent >= 1, 10.0,
+			"Host did not reject invalid altar hammer request."):
+		return
 
 	# Host reclaims its WarTable; client WarTable reclaim waits for request.
 	player.ClearMainInventory()

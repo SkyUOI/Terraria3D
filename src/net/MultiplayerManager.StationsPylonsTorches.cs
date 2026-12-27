@@ -25,6 +25,12 @@ public partial class MultiplayerManager
     public int StationSnapshotPacketsSent { get; private set; }
     public int StationSnapshotPacketsReceived { get; private set; }
     public int StationSnapshotRemovals { get; private set; }
+    public int AltarHammerRequestsSent { get; private set; }
+    public int AltarHammerRequestsReceived { get; private set; }
+    public int AltarHammerAcceptedSent { get; private set; }
+    public int AltarHammerAcceptedReceived { get; private set; }
+    public int AltarHammerRejectionsSent { get; private set; }
+    public int AltarHammerRejectionsReceived { get; private set; }
     public int PylonPlaceRequestsSent { get; private set; }
     public int PylonPlaceRequestsReceived { get; private set; }
     public int PylonPlaceRejectionsSent { get; private set; }
@@ -62,6 +68,12 @@ public partial class MultiplayerManager
         StationSnapshotPacketsSent = 0;
         StationSnapshotPacketsReceived = 0;
         StationSnapshotRemovals = 0;
+        AltarHammerRequestsSent = 0;
+        AltarHammerRequestsReceived = 0;
+        AltarHammerAcceptedSent = 0;
+        AltarHammerAcceptedReceived = 0;
+        AltarHammerRejectionsSent = 0;
+        AltarHammerRejectionsReceived = 0;
         PylonPlaceRequestsSent = 0;
         PylonPlaceRequestsReceived = 0;
         PylonPlaceRejectionsSent = 0;
@@ -345,6 +357,49 @@ public partial class MultiplayerManager
             old.QueueFree();
             StationSnapshotRemovals++;
         }
+    }
+
+    public bool RequestAltarHammer(Vector3I voxelPos, string toolId)
+    {
+        if (!SessionActive || IsHosting || string.IsNullOrEmpty(toolId)) return false;
+        RpcId(1, nameof(ServerRequestAltarHammer), voxelPos, toolId);
+        AltarHammerRequestsSent++;
+        return true;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestAltarHammer(Vector3I voxelPos, string toolId)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        AltarHammerRequestsReceived++;
+        var altar = FindStationAt(voxelPos, "DemonAltar");
+        bool valid = altar != null && !altar.IsNetworkProxy &&
+            MainScene.IsHardmode && world.MiningSystem.GetHammerPower(toolId) >= 80;
+        if (!valid || !MainScene.HammerDemonAltar(altar, null, toolId))
+        {
+            RpcId(sender, nameof(ClientAltarHammerRejected), voxelPos);
+            AltarHammerRejectionsSent++;
+            return;
+        }
+        RpcId(sender, nameof(ClientAltarHammerAccepted), voxelPos);
+        AltarHammerAcceptedSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientAltarHammerAccepted(Vector3I voxelPos)
+    {
+        if (IsHosting) return;
+        AltarHammerAcceptedReceived++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientAltarHammerRejected(Vector3I voxelPos)
+    {
+        if (IsHosting) return;
+        AltarHammerRejectionsReceived++;
+        audio.SoundManager.Play("Tink_0", -4f, 0.06f);
     }
 
     // ── Teleportation pylons (PlacedPylon) ─────────────────────────────

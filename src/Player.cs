@@ -1814,14 +1814,21 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_main == null) return false;
         var altar = FindTargetedDemonAltar();
         if (altar == null) return false;
-        _main.HammerDemonAltar(altar, this, toolId);
-        return true;
+        return HammerAltarNetworkAware(altar, toolId);
     }
 
     private bool HammerAltarStation(PlacedStation altar)
     {
         string? toolId = Inventory.SelectedItem?.ItemId;
         if (_main == null || string.IsNullOrEmpty(toolId)) return false;
+        return HammerAltarNetworkAware(altar, toolId);
+    }
+
+    private bool HammerAltarNetworkAware(PlacedStation altar, string toolId)
+    {
+        if (_main == null) return false;
+        if (_main.Network is { SessionActive: true, IsClient: true })
+            return _main.Network.RequestAltarHammer(altar.VoxelPos, toolId);
         return _main.HammerDemonAltar(altar, this, toolId);
     }
 

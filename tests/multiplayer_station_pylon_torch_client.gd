@@ -110,6 +110,7 @@ func run_client():
 		"stale_torch": base + Vector3i(36, 0, 0),
 		"stale_pylon": base + Vector3i(40, 0, 0),
 		"offline_station": base + Vector3i(44, 0, 0),
+		"altar": base + Vector3i(48, 0, 0),
 	}
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
@@ -147,6 +148,23 @@ func run_client():
 			and bool(_torch_at_cell(anchors["client_torch"]).IsNetworkProxy) \
 			and bool(_station_at(anchors["client_wartable"], "WarTable").IsNetworkProxy), 20.0,
 			"Client placements were not confirmed by host spawn broadcasts."):
+		return
+
+	# Client smashes host DemonAltar with Pwnhammer: host validates Hardmode/hammer,
+	# generates hardmode ore veins and broadcasts removal; invalid request rejected.
+	player.ClearMainInventory()
+	player.GiveItem("Pwnhammer", 1)
+	player.SelectItemById("Pwnhammer")
+	if not player.HammerVoxelAt(anchors["altar"]):
+		return fail("Client failed to send DemonAltar hammer request.")
+	if not await _wait_until(func(): return net.AltarHammerRequestsSent >= 1 \
+			and net.AltarHammerAcceptedReceived >= 1 \
+			and _station_at(anchors["altar"], "DemonAltar") == null, 15.0,
+			"Client DemonAltar hammer was not accepted by host."):
+		return
+	net.rpc_id(1, "ServerRequestAltarHammer", Vector3i(9999, 9999, 9999), "Pwnhammer")
+	if not await _wait_until(func(): return net.AltarHammerRejectionsReceived >= 1, 10.0,
+			"Host did not reject invalid DemonAltar hammer request."):
 		return
 
 	# Reject duplicate/invalid placement and removal requests.
@@ -267,7 +285,8 @@ func _rejoin_ready() -> bool:
 	if _torch_at_cell(anchors["stale_torch"]) != null:
 		return false
 	if _station_at(anchors["host_wartable"], "WarTable") != null \
-			or _station_at(anchors["client_wartable"], "WarTable") != null:
+			or _station_at(anchors["client_wartable"], "WarTable") != null \
+			or _station_at(anchors["altar"], "DemonAltar") != null:
 		return false
 	return true
 

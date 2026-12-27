@@ -2094,6 +2094,7 @@ public partial class Main : Node3D
         Persistence.MarkDemonAltarBroken(voxelPos);
         altar.RemoveFromGroup("placed_station");
         altar.QueueFree();
+        Network?.NotifyHostStationRemoved(voxelPos, "DemonAltar");
         Persistence.AltarSmashCount++;
         int smashIndex = Persistence.AltarSmashCount - 1; // vanilla altarCount before increment
         int tierIndex = smashIndex % 3;

@@ -1608,14 +1608,14 @@ internal static class WorldFeatures
     /// <summary>
     /// Vanilla LifeCrystals pass (WorldGen.cs:13919): point-wise deterministically places natural
     /// glowing LifeCrystalBlock hearts on open Underground/Cavern cave floors (mineable for LifeCrystal).
+    /// Compressed Remix mapping: vanilla j3 range worldSurface..maxTilesY-400 is below the
+    /// worldSurface line Y=6 and above the Remix mushroom layer, so crystals appear on cave
+    /// floors in the inverted roof (depth 0..191) below Y=6 and in the relocated surface band
+    /// (depth 221..329), never on the relocated surface top, mushroom band, or Underworld.
     /// Strictly independent of chunk origin/size so overlapping buffers always match identically.
     /// </summary>
     private static void PlaceNaturalLifeCrystals(Span<ushort> data, Vector3I origin, Vector3I size)
     {
-        // Remix terrain relocates surface bands and swaps Dirt/Stone; the normal-column
-        // Underground() floor probe does not match its layout, so remix chunks skip this pass
-        // until a band-aware crystal placement pass is implemented.
-        if (WorldPlan.RemixTerrainActive) return;
         if (_lifeCrystal == 0 || origin.Y > 30 || origin.Y + size.Y < -360) return;
         for (int z = origin.Z; z < origin.Z + size.Z; z++)
             for (int x = origin.X; x < origin.X + size.X; x++)
@@ -1630,9 +1630,25 @@ internal static class WorldFeatures
                     // Point-wise guard outside the [-32..31, -96..-33, -32..31] LOD1 exact-match box
                     if (x >= -32 && x <= 31 && z >= -32 && z <= 31 && wy >= -96 && wy <= -33)
                         continue;
-                    int depth = surf - wy;
-                    if (depth < 32 || depth > 360) continue;
                     if (data[baseIdx + ly] != 0) continue;
+                    int depth = surf - wy;
+                    if (WorldPlan.RemixTerrainActive)
+                    {
+                        if (wy > WorldPlan.RemixFinishWorldSurfaceLineY) continue;
+                        bool inRoofCave = depth >= 0 && depth < WorldPlan.RemixCeilingDepth;
+                        bool inSurfaceBandCave = depth > WorldPlan.RemixSurfaceGroundDepth &&
+                            depth < WorldPlan.RemixMushroomLowDepth;
+                        if (!inRoofCave && !inSurfaceBandCave) continue;
+                        // Band-aware seam-safe probes against the base Remix terrain (evil
+                        // conversion preserves solidity; natural crystals never occupy
+                        // non-natural tree/structure air cells because the center data must be air).
+                        if (RemixBaseBlock(x, wy, z) != 0) continue;
+                        if (RemixBaseBlock(x, wy - 1, z) == 0) continue;
+                        if (RemixBaseBlock(x, wy + 1, z) != 0) continue;
+                        data[baseIdx + ly] = _lifeCrystal;
+                        continue;
+                    }
+                    if (depth < 32 || depth > 360) continue;
                     // Verify natural solid floor below and natural open air above (chunk-boundary safe)
                     if (Underground(x, wy - 1, z, depth + 1, _stone) != 0 &&
                         Underground(x, wy + 1, z, depth - 1, _stone) == 0)

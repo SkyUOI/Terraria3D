@@ -74,6 +74,7 @@ internal static class VanillaBlocks
         mod.AddBlock("JungleRose", new BlockInfo("JungleRose", Hardness: 0f, IsSolid: false, CanPlace: false));
         mod.AddBlock("Vines", new BlockInfo("Vines", Hardness: 0f, IsSolid: false, CanPlace: false));
         mod.AddBlock("HallowedPlants", new BlockInfo("HallowedPlants", Hardness: 0f, IsSolid: false, CanPlace: false));
+        mod.AddBlock("MushroomPlants", new BlockInfo("MushroomPlants", Hardness: 0f, IsSolid: false, CanPlace: false, BiomeAffiliation: "Mushroom"));
         mod.AddBlock("GoldenPlatform", new BlockInfo("GoldenPlatform", Hardness: 0.4f, IsSolid: false));
         // Vanilla TileID 733 Radio Thing monolith (placed by ItemID 5113 DontStarveShaderItem).
         mod.AddBlock("RadioThingMonolith", new BlockInfo("RadioThingMonolith", Hardness: 2.0f));

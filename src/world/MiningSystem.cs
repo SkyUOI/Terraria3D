@@ -143,7 +143,7 @@ public partial class MiningSystem : Node3D
         "AdamantiteOre" or "TitaniumOre" => (150, 160),
         "Obsidian" or "Hellstone" => (55, 140),
         "WoodPlatform" or "GoldenPlatform" or "MinecartTrack" or "PressureTrack" or "BoosterTrack" => (0, 35),
-        "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "JungleRose" or "Vines" => (0, 1),
+        "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "JungleRose" or "Vines" or "MushroomPlants" => (0, 1),
         _ => (0, 50),
     };
 

@@ -822,6 +822,7 @@ internal static class WorldFeatures
         ushort mud = (ushort)Blocks.Model("Mud");
         ushort mGrass = (ushort)Blocks.Model("MushroomGrass");
         ushort gShroom = (ushort)Blocks.Model("GlowingMushroomBlock");
+        ushort plants = (ushort)Blocks.Model("MushroomPlants");
         if (mGrass == 0) mGrass = mud;
 
         int x0 = Math.Max(cx - rx, origin.X), x1 = Math.Min(cx + rx, origin.X + size.X - 1);
@@ -846,9 +847,9 @@ internal static class WorldFeatures
         // Flat MushroomGrass floor & giant Glowing Mushrooms
         FillBox(data, origin, size, cx - 9, cx + 9, cy - 5, cy - 5, cz - 7, cz + 7, mGrass);
         FillBox(data, origin, size, cx - 8, cx + 8, cy - 4, cy + 3, cz - 6, cz + 6, 0);
+        (int mx, int mz, int h)[] shrooms = [(-5, -3, 5), (5, -2, 6), (-4, 4, 4), (4, 4, 5)];
         if (gShroom != 0)
         {
-            (int mx, int mz, int h)[] shrooms = [(-5, -3, 5), (5, -2, 6), (-4, 4, 4), (4, 4, 5)];
             foreach (var s in shrooms)
             {
                 int sx = cx + s.mx, sz = cz + s.mz;
@@ -856,6 +857,26 @@ internal static class WorldFeatures
                 FillBox(data, origin, size, sx - 2, sx + 2, cy - 4 + s.h, cy - 4 + s.h, sz - 2, sz + 2, gShroom);
                 FillBox(data, origin, size, sx - 1, sx + 1, cy - 3 + s.h, cy - 3 + s.h, sz - 1, sz + 1, gShroom);
             }
+        }
+        // Vanilla GlowingMushroomPlantsUnderground: small MushroomPlants cutouts on exposed
+        // MushroomGrass floor surfaces (deterministic hash, seam-safe fixed structure bounds).
+        if (plants != 0)
+        {
+            for (int pz = cz - 6; pz <= cz + 6; pz++)
+                for (int px = cx - 8; px <= cx + 8; px++)
+                {
+                    if (px == cx && pz == cz) continue; // MushroomCave chest anchor cell
+                    bool nearShroom = false;
+                    foreach (var s in shrooms)
+                        if (Math.Abs(px - (cx + s.mx)) <= 1 && Math.Abs(pz - (cz + s.mz)) <= 1)
+                        {
+                            nearShroom = true;
+                            break;
+                        }
+                    if (nearShroom) continue;
+                    if ((Hash(px, 0x71A2, pz) % 7u) != 0) continue;
+                    SetIfInBounds(data, origin, size, px, cy - 4, pz, plants);
+                }
         }
     }
 
@@ -2178,6 +2199,63 @@ internal static class WorldFeatures
                     }
                 }
             }
+        ushort plants = (ushort)Blocks.Model("MushroomPlants");
+        if (plants == 0 || mushroomGrass == 0) return;
+        for (int z = 0; z < sz; z++)
+            for (int x = 0; x < sx; x++)
+            {
+                int worldX = origin.X + x, worldZ = origin.Z + z;
+                int normalTop = BiomeDetector.GetSurfaceHeight(worldX, worldZ);
+                int colBase = (z * sx + x) * sy;
+                for (int y = 0; y < sy; y++)
+                {
+                    int idx = colBase + y;
+                    if (data[idx] != 0) continue;
+                    int worldY = origin.Y + y;
+                    int depth = normalTop - worldY;
+                    if (depth < WorldPlan.RemixMushroomLowDepth ||
+                        depth >= WorldPlan.RemixMushroomHighDepth)
+                        continue;
+                    if (InFixedGlowingMushroomBiomeZone(worldX, worldY, worldZ)) continue;
+                    bool floorGrass = y > 0
+                        ? data[idx - 1] == mushroomGrass
+                        : RemixMushroomBandFloorIsGrassBelow(worldX, worldY - 1, worldZ, mud, mushroomGrass);
+                    if (!floorGrass) continue;
+                    if ((Hash(worldX, 0x71A1, worldZ) % 10u) != 0) continue;
+                    data[idx] = plants;
+                }
+            }
+    }
+
+    private static bool RemixMushroomBandFloorIsGrassBelow(int x, int y, int z, ushort mud,
+        ushort mushroomGrass)
+    {
+        if (InFixedGlowingMushroomBiomeZone(x, y, z))
+            return RemixBaseBlock(x, y, z) != 0;
+        ushort model = ushort.MaxValue;
+        static int FloorDiv(int v, int d) => v >= 0 ? v / d : (v - d + 1) / d;
+        int gx0 = FloorDiv(x - 18, RemixMushroomPatchCellSize);
+        int gx1 = FloorDiv(x + 18, RemixMushroomPatchCellSize);
+        int gz0 = FloorDiv(z - 18, RemixMushroomPatchCellSize);
+        int gz1 = FloorDiv(z + 18, RemixMushroomPatchCellSize);
+        for (int gz = gz0; gz <= gz1; gz++)
+            for (int gx = gx0; gx <= gx1; gx++)
+            {
+                if (!TryGetRemixMushroomCluster(gx, gz, out int cx, out int cy, out int cz, out _))
+                    continue;
+                int satelliteCount = 2 + (int)(Hash(gx, 0x5A05, gz) & 1u);
+                for (int b = 0; b <= satelliteCount; b++)
+                {
+                    var blob = GetRemixMushroomBlob(gx, gz, cx, cy, cz, b);
+                    float d = RemixMushroomBlobDistance(blob, x, y, z);
+                    if (d > 1.0f) continue;
+                    model = d <= 0.68f ? (ushort)0 : d <= 0.82f ? mushroomGrass : mud;
+                }
+            }
+        if (model != ushort.MaxValue) return model == mushroomGrass;
+        // In the band, any solid base cell under an air cell vertically exposes Mud to air,
+        // which FillRemixTerrain turns into MushroomGrass (same as RemixBaseBlock's solidity).
+        return RemixBaseBlock(x, y, z) != 0;
     }
 
     private static void SetRemixPatchSolidCell(Span<ushort> data, Vector3I origin, Vector3I size,

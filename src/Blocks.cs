@@ -389,6 +389,7 @@ public static class Blocks
         "PinePlatform" => "PinePlatform",
         "JungleGrass" => "MudBlock",
         "MushroomGrass" => "MudBlock",
+        "MushroomPlants" => "GlowingMushroom",
         "AshGrass" => "AshBlock",
         "HellstoneOre" => "Hellstone",
         "ClayBlock" => "DirtBlock",

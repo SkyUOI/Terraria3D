@@ -23,6 +23,9 @@ public static class PlantDropRules
     public const string CordageGuideItemId = "CordageGuide";
     public const string HallowedPlantsBlockId = "HallowedPlants";
     public const string LuckyCloverItemId = "LuckyClover";
+    public const string MushroomPlantsBlockId = "MushroomPlants";
+    public const string MushroomGrassSeedsItemId = "MushroomGrassSeeds";
+    public const string GlowingMushroomItemId = "GlowingMushroom";
     /// <summary>WorldGen.KillTile_GetItemDrops tile 61: Main.rand.Next(20) == 0.</summary>
     public const int JungleRoseDropDenominator = 20;
 
@@ -49,7 +52,7 @@ public static class PlantDropRules
     /// staying out of the tile 3/73 seed-dropping set; CobwebBlock is excluded.
     /// </summary>
     public static bool IsHayDroppingPlant(string? blockId) =>
-        IsSeedDroppingPlant(blockId) || blockId == JungleRoseBlockId;
+        IsSeedDroppingPlant(blockId) || blockId == JungleRoseBlockId || blockId == MushroomPlantsBlockId;
 
     /// <summary>Vanilla WorldGen.KillTile_GetItemDrops case 227: dye flower drops its own item.</summary>
     public static int SkyBlueFlowerDropCount(string? blockId) =>
@@ -89,6 +92,22 @@ public static class PlantDropRules
         if (blockId != HallowedPlantsBlockId) return 0;
         int roll = rollOverride >= 0 ? rollOverride : GD.RandRange(0, LuckyCloverDropDenominator - 1);
         return roll == 0 ? 1 : 0;
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.KillTile_GetItemDrops case 71/72 (MushroomPlants / GlowingMushroomBlock):
+    /// 1/40 chance MushroomGrassSeeds (194), else 1/2 chance GlowingMushroom (183).
+    /// seedRollOverride/mushroomRollOverride &lt; 0 use random rolls; deterministic tests
+    /// pass 0..39 and 0..1.
+    /// </summary>
+    public static (int Seeds, int Mushrooms) MushroomPlantDrops(string? blockId,
+        int seedRollOverride = -1, int mushroomRollOverride = -1)
+    {
+        if (blockId != MushroomPlantsBlockId) return (0, 0);
+        int seedRoll = seedRollOverride >= 0 ? seedRollOverride : GD.RandRange(0, 39);
+        if (seedRoll % 40 == 0) return (1, 0);
+        int mushroomRoll = mushroomRollOverride >= 0 ? mushroomRollOverride : GD.RandRange(0, 1);
+        return mushroomRoll % 2 == 0 ? (0, 1) : (0, 0);
     }
 
     /// <summary>

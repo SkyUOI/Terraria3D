@@ -347,6 +347,13 @@ internal static class BlockPalette
         ("CrackedPinkBrick", 483, "b35b86"),
     ];
 
+    // Vanilla TileID 71 MushroomPlants (small glowing mushroom cutout plant),
+    // appended after cracked bricks so every pre-existing voxel model ID stays fixed.
+    private static readonly (string Id, int Tile, string Color)[] GlowPlantRows =
+    [
+        ("MushroomPlants", 71, "5f8cff"),
+    ];
+
     private static bool _echoBlocksVisible;
     public static bool EchoBlocksVisible => _echoBlocksVisible;
     private static readonly Dictionary<int, int> EchoCoatedByBase = new();
@@ -415,7 +422,7 @@ internal static class BlockPalette
         if (_installed) return;
         const int pixels = 16;
         _echoBlocksVisible = false;
-        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length + TintedIceRows.Length + InfectedHardenedSandRows.Length + CrackedBrickRows.Length);
+        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length + TintedIceRows.Length + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length);
         int echoRowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
             + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length;
         using var atlas = Image.CreateEmpty(size.X * pixels, size.Y * pixels, false, Image.Format.Rgba8);
@@ -496,6 +503,7 @@ internal static class BlockPalette
         FillTintedIceAtlasRows(atlas, pixels);
         FillInfectedHardenedSandAtlasRows(atlas, pixels);
         FillCrackedBrickAtlasRows(atlas, pixels);
+        FillGlowPlantAtlasRows(atlas, pixels);
         var atlasTexture = ImageTexture.CreateFromImage(atlas);
         material.SetShaderParameter("atlas", atlasTexture);
         var cutoutMaterial = new ShaderMaterial
@@ -917,6 +925,29 @@ internal static class BlockPalette
                 cube.SetTile(side, new Vector2I(col, row));
             }
             AppendShapeVariants(library, material, size, id, row);
+        }
+        // Append MushroomPlants (TileID 71) as a cutout plant after every existing model so
+        // all legacy numeric voxel model IDs and echo-coated aliases remain stable.
+        int glowPlantRowStart = crackedRowStart + CrackedBrickRows.Length;
+        for (int glowPlantIndex = 0; glowPlantIndex < GlowPlantRows.Length; glowPlantIndex++)
+        {
+            string id = GlowPlantRows[glowPlantIndex].Id;
+            int row = glowPlantRowStart + glowPlantIndex;
+            string name = id.ToLowerInvariant();
+            if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+            var model = new VoxelBlockyModelMesh
+            {
+                ResourceName = name,
+                Mesh = BuildPlantMesh(row, size),
+                CollisionAabbs = new Godot.Collections.Array<Aabb> { new Aabb(0, 0, 0, 1, 1, 1) },
+                CollisionMask = 1,
+                CullsNeighbors = false,
+                TransparencyIndex = 1,
+                LodSkirtsEnabled = false,
+            };
+            model.SetMeshCollisionEnabled(0, false);
+            model.SetMaterialOverride(0, cutoutMaterial);
+            library.AddModel(model);
         }
         library.Bake();
         _installed = true;
@@ -1401,6 +1432,30 @@ internal static class BlockPalette
         }
     }
 
+    private static void FillGlowPlantAtlasRows(Image atlas, int pixels)
+    {
+        int rowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
+            + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length
+            + TrackRows.Length + EchoRows.Length + TintedIceRows.Length
+            + InfectedHardenedSandRows.Length + CrackedBrickRows.Length;
+        for (int i = 0; i < GlowPlantRows.Length; i++)
+        {
+            var (_, tile, _) = GlowPlantRows[i];
+            int row = rowStart + i;
+            using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
+            if (source == null) continue;
+            for (int y = 0; y < pixels; y++)
+                for (int x = 0; x < pixels; x++)
+                {
+                    // Tiles_71.png is a 5-frame horizontal strip (18x20 frames); use frame 0.
+                    int sx = x;
+                    int sy = Mathf.Min(19, y * 20 / pixels);
+                    if (sx >= source.GetWidth() || sy >= source.GetHeight()) continue;
+                    atlas.SetPixel(x, row * pixels + y, source.GetPixel(sx, sy));
+                }
+        }
+    }
+
     private static void FillExtraAtlasRows(Image atlas, int pixels)
     {
         for (int i = 0; i < ExtraRows.Length; i++)
@@ -1461,11 +1516,11 @@ internal static class BlockPalette
     public static bool SupportsShaping(string id) =>
         !id.EndsWith("Trunk", StringComparison.Ordinal) &&
         id is not ("Leaves" or "Air" or "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "AbigailsFlower" or
-            "JungleRose" or "Vines" or "HallowedPlants" or "RadioThingMonolith" or "CobwebBlock" or "MinecartTrack" or "PressureTrack" or "BoosterTrack");
+            "JungleRose" or "Vines" or "HallowedPlants" or "MushroomPlants" or "RadioThingMonolith" or "CobwebBlock" or "MinecartTrack" or "PressureTrack" or "BoosterTrack");
 
     public static bool IsTrackBlock(string id) => id is "MinecartTrack" or "PressureTrack" or "BoosterTrack";
 
-    public static bool IsCutoutPlant(string id) => id is "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "AbigailsFlower" or "JungleRose" or "Vines" or "HallowedPlants" or "CobwebBlock";
+    public static bool IsCutoutPlant(string id) => id is "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "AbigailsFlower" or "JungleRose" or "Vines" or "HallowedPlants" or "MushroomPlants" or "CobwebBlock";
 
     public static string ShapeSuffix(int shape) => shape switch
     {

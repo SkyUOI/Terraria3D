@@ -229,6 +229,60 @@ public partial class PlacedHouseItem
          item.FurnitureId.EndsWith("Chandelier", System.StringComparison.Ordinal) ||
          item.FurnitureId.EndsWith("Candelabra", System.StringComparison.Ordinal));
 
+    // ── Player seating (vanilla PlayerSittingHelper mapping) ─────────────
+    // All placed seats are authored front-on or side-profile rotated +90° so
+    // their backrest is on -Z and the seated player faces +Z. Seat heights in
+    // metres follow the 8-pixels-per-tile furniture models (seat ~1 tile).
+    internal static bool IsSeatFurniture(PlacedHouseItem? item) =>
+        item != null && IsChairFurniture(item.FurnitureId);
+
+    internal static bool IsToiletSeat(string id) =>
+        id == "GoldenToilet" || id.EndsWith("Toilet", System.StringComparison.Ordinal);
+
+    internal static Vector3 SeatFacingDirection(PlacedHouseItem item) => Vector3.Back; // +Z
+
+    internal static float SeatFacingYaw(PlacedHouseItem item)
+    {
+        Vector3 forward = SeatFacingDirection(item);
+        return Mathf.Atan2(-forward.X, -forward.Z);
+    }
+
+    internal static float SeatHeight(string id)
+    {
+        if (id == "BarStool") return 0.38f;
+        if (IsToiletSeat(id)) return 0.42f;
+        if (IsBench(id) || id.EndsWith("Sofa", System.StringComparison.Ordinal) ||
+            id.EndsWith("Bed", System.StringComparison.Ordinal) ||
+            id.StartsWith("PicnicTable", System.StringComparison.Ordinal)) return 0.34f;
+        return 0.5f;
+    }
+
+    internal static Vector3 SeatAnchorWorld(PlacedHouseItem item) =>
+        new(item.GlobalPosition.X, item.GlobalPosition.Y + SeatHeight(item.FurnitureId), item.GlobalPosition.Z);
+
+    internal static Aabb SeatBounds(PlacedHouseItem item)
+    {
+        if (item.ModelCells != Vector2I.Zero) return item.ModelBounds;
+        // WoodenChair (glb) is not in FloorSize yet; vanilla footprint is 1x2.
+        float half = Constants.BlockSize * 0.5f;
+        return new Aabb(item.GlobalPosition - new Vector3(half, 0f, half),
+            new Vector3(Constants.BlockSize, Constants.BlockSize * 2f, Constants.BlockSize));
+    }
+
+    internal static Vector3I[] SeatCells(PlacedHouseItem item)
+    {
+        var size = item.ModelCells;
+        if (size == Vector2I.Zero)
+            return [item.VoxelPos, item.VoxelPos + Vector3I.Up];
+        var cells = new Vector3I[size.X * size.Y];
+        int left = (size.X - 1) / 2;
+        int index = 0;
+        for (int x = -left; x < size.X - left; x++)
+            for (int y = 0; y < size.Y; y++)
+                cells[index++] = item.VoxelPos + new Vector3I(x, y, 0);
+        return cells;
+    }
+
     internal static PlacedHouseItem? SmallDecorAt(Main main, Vector3I cell)
     {
         foreach (var node in main.GetTree().GetNodesInGroup("placed_furniture"))

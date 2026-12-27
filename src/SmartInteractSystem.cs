@@ -18,6 +18,7 @@ public enum SmartInteractKind
     Pylon,
     PotionOfReturn,
     Fixture,
+    Seat,
 }
 
 /// <summary>Resolved Smart Interact candidate for the current frame.</summary>
@@ -366,6 +367,19 @@ public sealed class SmartInteractSystem
             Vector3I[] cells = [pylon.VoxelPos, pylon.VoxelPos + Vector3I.Up, pylon.VoxelPos + Vector3I.Up * 2];
             Consider(SmartInteractKind.Pylon, pylon, center, size, cells,
                 pylon.PylonType, pylon.DisplayName, pylon.VoxelPos, pylon: pylon);
+        }
+
+        // Chairs / benches / beds (vanilla TileID.Sets.CanBeSatOnForPlayers 15/497/89/102/487).
+        foreach (Node node in tree.GetNodesInGroup("placed_furniture"))
+        {
+            if (node is not PlacedHouseItem seat || !GodotObject.IsInstanceValid(seat)) continue;
+            if (seat.IsQueuedForDeletion() || seat.GetParent() != main ||
+                !PlacedHouseItem.IsSeatFurniture(seat)) continue;
+            if (!player.IsSittingOnChair(seat) && !player.IsWithinChairSittingRange(seat)) continue;
+            Aabb bounds = PlacedHouseItem.SeatBounds(seat);
+            Vector3I[] cells = PlacedHouseItem.SeatCells(seat);
+            Consider(SmartInteractKind.Seat, seat, bounds.GetCenter(), bounds.Size, cells,
+                seat.FurnitureId, ItemArt.Name(seat.FurnitureId), seat.VoxelPos, house: seat);
         }
 
         target = best;

@@ -649,7 +649,7 @@ public static class PlayerAppearance
     }
 
     private static Image? BuildOutfitImage(VisibleOutfit outfit, int frameIndex, CharacterStyle? style,
-        DyeVisual? dye, out int bodyOffsetX, out int bodyOffsetY)
+        DyeVisual? dye, out int bodyOffsetX, out int bodyOffsetY, bool sitting = false)
     {
         int offsetX = 0, offsetY = 0;
         bodyOffsetX = 0;
@@ -718,6 +718,39 @@ public static class PlayerAppearance
             }
         }
 
+        void BlitSittingLegs(string spriteName, Color tint, int frame, bool dyeable)
+        {
+            var src = LocalAssets.RawImage(spriteName);
+            if (src == null || src.GetWidth() < BodyPixelWidth || src.GetHeight() < BodyPixelHeight) return;
+            int maxFrames = src.GetHeight() / BodyPixelHeight;
+            int fy = (frame >= 0 && frame < maxFrames) ? frame * BodyPixelHeight : 0;
+            drewAny = true;
+            // Vanilla PlayerDrawLayers.DrawSittingLegs default legs (direction=1,
+            // seatYOffset=-2): folded slices extend the lower leg to the right.
+            void BlitSlice(int srcY, int height, int dstDx, int dstY)
+            {
+                for (int y = 0; y < height; y++)
+                {
+                    for (int x = 0; x < BodyPixelWidth; x++)
+                    {
+                        var px = src.GetPixel(x, fy + srcY + y);
+                        if (px.A < 0.05f) continue;
+                        Color rgb = new(Clamp01(px.R * tint.R), Clamp01(px.G * tint.G),
+                            Clamp01(px.B * tint.B), px.A);
+                        if (dyeable && dye != null)
+                            rgb = ApplyDye(rgb, dye, x, srcY + y, frameIndex, BodyPixelWidth, BodyPixelHeight);
+                        int dx = x + dstDx;
+                        int dy = dstY + y;
+                        if (dx >= 0 && dx < BodyPixelWidth && dy >= 0 && dy < BodyPixelHeight)
+                            CompositePixel(offsetX + dx, offsetY + dy, rgb);
+                    }
+                }
+            }
+            BlitSlice(46, 10, 6, 42);
+            BlitSlice(44, 2, 4, 42);
+            BlitSlice(42, 2, 2, 42);
+        }
+
         void BlitWing(Image sheet)
         {
             if (sheet == null) return;
@@ -778,13 +811,25 @@ public static class PlayerAppearance
         // 1. Legs & Shoes (or Greaves) — 20-frame vertical sheets animate legs.
         string? legSprite = ArmorSpriteFor(outfit.LegsId, 2);
         if (legSprite != null)
-            BlitSheetTint(legSprite, Colors.White, frameIndex, true);
+            if (sitting)
+                BlitSittingLegs(legSprite, Colors.White, frameIndex, true);
+            else
+                BlitSheetTint(legSprite, Colors.White, frameIndex, true);
+        else if (sitting)
+        {
+            BlitSittingLegs("Player_0_10", pantsCol, frameIndex, false);
+            BlitSittingLegs("Player_0_11", shoesCol, frameIndex, false);
+        }
         else
         {
             BlitSheetTint("Player_0_10", pantsCol, frameIndex, false);
             BlitSheetTint("Player_0_11", shoesCol, frameIndex, false);
         }
-        if (outfit.Shoe >= 0) BlitSheetTint($"Acc_Shoes_{outfit.Shoe}", Colors.White, frameIndex, true);
+        if (outfit.Shoe >= 0)
+            if (sitting)
+                BlitSittingLegs($"Acc_Shoes_{outfit.Shoe}", Colors.White, frameIndex, true);
+            else
+                BlitSheetTint($"Acc_Shoes_{outfit.Shoe}", Colors.White, frameIndex, true);
 
         // 2. Torso & Arms (or Breastplate) — Armor/Armor_* composite sheets use frame 0.
         BlitSheetTint("Player_0_3", undershirtCol, 0, false);
@@ -820,17 +865,17 @@ public static class PlayerAppearance
     }
 
     private static CachedOutfit? GetOrBuildOutfit(VisibleOutfit outfit, int frameIndex,
-        CharacterStyle? style, DyeVisual? dye)
+        CharacterStyle? style, DyeVisual? dye, bool sitting = false)
     {
         string styleKey = style?.CacheKey ?? "default";
         string dyeKey = dye != null
             ? $"{dye.Id}:{dye.Kind}:{dye.Primary.ToHtml(false)}:{dye.Secondary.ToHtml(false)}:{dye.Saturation:F2}"
             : "none";
-        string cacheKey = $"{outfit.Signature}|{frameIndex}|{styleKey}|{dyeKey}";
+        string cacheKey = $"{outfit.Signature}|{frameIndex}|{styleKey}|{dyeKey}|{(sitting ? "sit" : "stand")}";
         if (FrameCache.TryGetValue(cacheKey, out var cached)) return cached;
 
         var composite = BuildOutfitImage(outfit, frameIndex, style, dye,
-            out int bodyOffsetX, out int bodyOffsetY);
+            out int bodyOffsetX, out int bodyOffsetY, sitting);
         if (composite == null) return null;
         var pair = Hd2dSprite.BuildNormalLitFrame(composite);
         var entry = new CachedOutfit(pair, bodyOffsetX, bodyOffsetY);
@@ -839,13 +884,13 @@ public static class PlayerAppearance
     }
 
     public static void ApplyEquipment(Node3D? modelRoot, Equipment? equipment, int frameIndex = 0,
-        CharacterStyle? style = null, Color? dyeTint = null, string? dyeId = null)
+        CharacterStyle? style = null, Color? dyeTint = null, string? dyeId = null, bool sitting = false)
     {
         if (modelRoot == null) return;
 
         var outfit = ResolveVisibleOutfit(equipment);
         var dye = ResolveDye(dyeId, dyeTint);
-        var entry = GetOrBuildOutfit(outfit, frameIndex, style, dye);
+        var entry = GetOrBuildOutfit(outfit, frameIndex, style, dye, sitting);
         if (entry == null) return;
         var pair = entry.Pair;
 

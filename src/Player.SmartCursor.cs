@@ -251,6 +251,7 @@ public partial class Player
             SmartInteractKind.Pylon => target.Pylon != null && _mainGameUi != null &&
                 OpenSmartInteractPylon(target.Pylon),
             SmartInteractKind.PotionOfReturn => TryUsePotionOfReturnPortal(),
+            SmartInteractKind.Seat => target.HouseItem != null && TrySitOnChair(target.HouseItem),
             _ => false,
         };
     }

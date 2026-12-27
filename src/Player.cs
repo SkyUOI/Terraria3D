@@ -348,6 +348,7 @@ public partial class Player : CharacterBody3D, IDamageable
     private void OnPlayerDeath()
     {
         GD.Print($"[Player] {PlayerName} died — respawning at world spawn");
+        SitUp();
         DropDeathTombstone();
         SpecialEquip?.ReleaseHook();
         if (SpecialEquip?.IsMounted == true)
@@ -3559,7 +3560,11 @@ public partial class Player : CharacterBody3D, IDamageable
         return projectile;
     }
 
-    public bool ToggleMount() => SpecialEquip != null && SpecialEquip.ToggleMount();
+    public bool ToggleMount()
+    {
+        SitUp();
+        return SpecialEquip != null && SpecialEquip.ToggleMount();
+    }
 
     public SummonMinion? SpawnPlayerMinion(string staffId, int baseDamage) =>
         SpawnPlayerMinionCore(staffId, baseDamage, true);
@@ -5600,8 +5605,8 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         if (_camera3D != null)
         {
-            _camera3D.Position = thirdPerson ? new Vector3(0f, 1.15f, 3.2f) : Vector3.Up * FirstPersonEyeHeight;
-            _camera3D.RotationDegrees = new Vector3(thirdPerson ? -14f : -12f, 0f, 0f);
+            ApplySittingView();
+            _camera3D.RotationDegrees = new Vector3(thirdPerson ? -14f : -12f, _camera3D.RotationDegrees.Y, 0f);
         }
         if (thirdPerson)
             RefreshAppearance();
@@ -5770,7 +5775,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public void RefreshAppearance()
     {
-        PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, 0, EffectiveCharacterStyle(), DyeTint, AppliedDyeId);
+        PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, 0, EffectiveCharacterStyle(), DyeTint, AppliedDyeId, sitting: IsSitting);
         EchoVisibility.Refresh(_main);
     }
 
@@ -6255,7 +6260,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (frame != _lastWalkFrame)
         {
             _lastWalkFrame = frame;
-            PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, frame, EffectiveCharacterStyle(), DyeTint, AppliedDyeId);
+            PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, frame, EffectiveCharacterStyle(), DyeTint, AppliedDyeId, sitting: IsSitting);
         }
     }
 
@@ -6380,7 +6385,13 @@ public partial class Player : CharacterBody3D, IDamageable
         base._Input(@event);
         if (@event is InputEventMouseMotion mouseMotion && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
-            RotateY(Mathf.DegToRad(-mouseMotion.Relative.X * RotateSenX * GameSettings.Sensitivity));
+            float yawDelta = Mathf.DegToRad(-mouseMotion.Relative.X * RotateSenX * GameSettings.Sensitivity);
+            // While seated the body faces the chair; mouse yaw turns the camera in place
+            // and is folded back into player yaw on SitUp.
+            if (IsSitting && _camera3D != null)
+                _camera3D.RotateY(yawDelta);
+            else
+                RotateY(yawDelta);
             _camera3D.RotateX(Mathf.DegToRad(-mouseMotion.Relative.Y * RotateSenY * GameSettings.Sensitivity));
             var tmpX = Mathf.Clamp(_camera3D.Rotation.X, Mathf.DegToRad(-89), Mathf.DegToRad(89));
             _camera3D.Rotation = new Vector3(tmpX, _camera3D.Rotation.Y, 0);
@@ -6413,6 +6424,11 @@ public partial class Player : CharacterBody3D, IDamageable
                 return;
             }
             if (mouseButton.ButtonIndex == MouseButton.Right && SmartInteractShowing && TryActivateSmartInteract())
+            {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (mouseButton.ButtonIndex == MouseButton.Right && TryUseChairAt(point))
             {
                 GetViewport().SetInputAsHandled();
                 return;
@@ -6514,6 +6530,11 @@ public partial class Player : CharacterBody3D, IDamageable
     private void Move(double delta)
     {
         float dt = (float)delta;
+        if (IsSitting)
+        {
+            UpdateSitting(dt);
+            if (IsSitting) return;
+        }
         var fluid = _main?.FluidSystem?.ProcessPlayerFluid(this, dt) ?? FluidType.None;
         bool inFluid = fluid != FluidType.None;
         OnLiquidSurface = false;

@@ -261,6 +261,7 @@ public partial class Main : Node3D
         EnsureStarterTreasureChest();
         EnsureFloatingIslandChest();
         EnsureStructureDecorations();
+        EnsureNaturalSunflowers();
         EnsureSpecialSeedDungeonPaint();
         EnsureSpecialSeedAshLavaPockets();
         RefreshPlanteraBulbs();
@@ -631,6 +632,108 @@ public partial class Main : Node3D
             }
         }
         Persistence.NaturalTempleWiringSeeded = true;
+    }
+
+    /// <summary>
+    /// Vanilla natural surface Sunflowers (TileID 27):
+    /// - Normal worlds: WorldGen.SunflowersPart2 places M=ceil(maxTilesX*0.002)=9 patches of
+    ///   contiguous grass columns with width 15..27 tiles. Compressed 3D mapping scales the
+    ///   patch width with the 360/4200 macro width (1..2 columns) and spreads patch centers
+    ///   over the macro XZ surface.
+    /// - Remix worlds: SpreadingGrass's remix block converts exposed dirt to Grass in the
+    ///   relocated surface band and rolls Next(20)==0 per grass column. Compressed 3D mapping
+    ///   deterministically samples 1 in 20*16 surface columns across the XZ plane.
+    /// Each candidate is validated against a tiny LOD0 generated terrain slice (so unloaded
+    /// far chunks still match natural terrain, trees, plants and structures), then persisted
+    /// as a normal placed_furniture node. NaturalSunflowersSeeded ensures broken flowers
+    /// never respawn on reload.
+    /// </summary>
+    private void EnsureNaturalSunflowers()
+    {
+        if (Terrain == null || Persistence == null || Persistence.NaturalSunflowersSeeded) return;
+        Persistence.NaturalSunflowersSeeded = true;
+        using var generator = new Generator();
+        using var buffer = new VoxelBuffer();
+        buffer.Create(2, 6, 1);
+        if (WorldPlan.RemixTerrainActive)
+        {
+            for (int z = -WorldPlan.MacroHalfZ; z <= WorldPlan.MacroHalfZ; z++)
+                for (int x = -WorldPlan.MacroHalfX; x <= WorldPlan.MacroHalfX; x++)
+                {
+                    uint hash = WorldPlan.HashSeed(WorldPlan.Seed,
+                        unchecked(0x5A17u ^ (uint)x * 0x9E3779B1u ^ (uint)z * 0x85EBCA77u));
+                    if (hash % 320u != 0u) continue;
+                    TryPlaceNaturalSunflower(generator, buffer, x, z);
+                }
+            return;
+        }
+
+        int worldWidth = WorldPlan.MacroHalfX * 2 + 1;
+        const int maxTilesX = 4200;
+        int patchIterations = (int)Math.Ceiling(maxTilesX * 0.002);
+        int minWidth = Math.Max(1, (int)Math.Round(15.0 * worldWidth / maxTilesX));
+        int maxWidth = Math.Max(minWidth, (int)Math.Round(27.0 * worldWidth / maxTilesX));
+        for (int i = 0; i < patchIterations; i++)
+        {
+            uint h = WorldPlan.HashSeed(WorldPlan.Seed, 0x5A17u + (uint)i * 0x9E37u);
+            int width = minWidth + (int)((h >> 8) % (uint)(maxWidth - minWidth + 1));
+            int startX = -WorldPlan.MacroHalfX + (int)((h >> 12) % (uint)worldWidth);
+            int z = -WorldPlan.MacroHalfZ + (int)((h >> 24) % (uint)(WorldPlan.MacroHalfZ * 2 + 1));
+            for (int dx = 0; dx < width; dx++)
+            {
+                int x = startX + dx;
+                if (x > WorldPlan.MacroHalfX) x -= worldWidth;
+                TryPlaceNaturalSunflower(generator, buffer, x, z);
+            }
+        }
+    }
+
+    private bool TryPlaceNaturalSunflower(Generator generator, VoxelBuffer buffer, int x, int z)
+    {
+        int groundY = WorldFeatures.GetPlayableSurfaceY(x, z);
+        buffer.Create(2, 6, 1);
+        generator.InitTerrain(buffer, new Vector3I(x, groundY - 1, z), 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        int supportL = (int)buffer.GetVoxel(0, 1, 0, channel);
+        int supportR = (int)buffer.GetVoxel(1, 1, 0, channel);
+        if (Blocks.Id(supportL) != "Grass" || Blocks.Id(supportR) != "Grass") return false;
+        if (!PlacedHouseItem.SupportsBanner(supportL) || !PlacedHouseItem.SupportsBanner(supportR))
+            return false;
+        for (int lx = 0; lx < 2; lx++)
+            for (int ly = 2; ly < 6; ly++)
+                if ((int)buffer.GetVoxel(lx, ly, 0, channel) != 0) return false;
+        var anchor = new Vector3I(x, groundY + 1, z);
+        for (int lx = 0; lx < 2; lx++)
+            for (int ly = 0; ly < 4; ly++)
+            {
+                var cell = anchor + new Vector3I(lx, ly, 0);
+                if (PlacedHouseItem.FloorAt(this, cell) != null || PlacedChest.At(this, cell) != null)
+                    return false;
+            }
+        foreach (string group in new[] { "placed_furniture", "placed_station", "placed_chest" })
+            foreach (Node node in GetTree().GetNodesInGroup(group))
+            {
+                if (node.GetParent() != this || node.IsQueuedForDeletion()) continue;
+                Vector3I? pos = node switch
+                {
+                    PlacedHouseItem item => item.VoxelPos,
+                    PlacedStation station => station.VoxelPos,
+                    PlacedChest chest => chest.VoxelPos,
+                    _ => null,
+                };
+                if (pos is { } p && p.Z == anchor.Z && p.X >= anchor.X && p.X <= anchor.X + 1 &&
+                    p.Y >= anchor.Y && p.Y <= anchor.Y + 3)
+                    return false;
+            }
+        Vector3 worldPos = Terrain.ToGlobal((Vector3)anchor + new Vector3(0.5f, 0f, 0.5f));
+        worldPos.X += Constants.BlockSize / 2f;
+        AddChild(new PlacedHouseItem
+        {
+            FurnitureId = "Sunflower",
+            VoxelPos = anchor,
+            Position = worldPos,
+        });
+        return true;
     }
 
     private void EnsureStructureDecorations()
@@ -1312,6 +1415,7 @@ public partial class Main : Node3D
     }
     public bool MechdusaActiveForTest => WorldPlan.Mechdusa;
     public bool RemixTerrainActiveForTest => WorldPlan.RemixTerrainActive;
+    public bool NaturalSunflowersSeededForTest => Persistence.NaturalSunflowersSeeded;
     public int RemixSpawnFloorY => WorldFeatures.RemixSpawnFloorY;
     public int RemixCeilingDepthForTest => WorldPlan.RemixCeilingDepth;
     public int RemixSurfaceGroundDepthForTest => WorldPlan.RemixSurfaceGroundDepth;

@@ -139,6 +139,12 @@ func test_graveyard_metrics_ecto_mist_visual_filter_spawns_and_shops() -> void:
 	var player: CharacterBody3D = holder[1]
 	var ui: Control = holder[2]
 	var graveyard = world.Graveyard
+	# Natural surface sunflowers (WORLDGEN-NATURAL-SUNFLOWERS) near the test site would
+	# subtract half their cells from GraveyardTileCount; clear them for exact metrics.
+	for node in get_tree().get_nodes_in_group("floor_models"):
+		if is_instance_valid(node) and str(node.FurnitureId) == "Sunflower":
+			node.queue_free()
+	await get_tree().process_frame
 	var anchor_base := await _build_graveyard_platform(world, player)
 
 	# 0 tombstones: no graveyard, no filter, Ecto Mist recipes reject and keep materials.

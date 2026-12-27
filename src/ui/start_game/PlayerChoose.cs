@@ -39,6 +39,13 @@ public partial class PlayerChoose : Control
     private string _selectedDifficulty = "Classic";
     private Label _diffDescLabel = null!;
     private readonly Dictionary<string, Button> _diffButtons = new();
+    private Control _renameView = null!;
+    private LineEdit _renameInput = null!;
+    private Label _renameError = null!;
+    private string _renamingPlayerName = string.Empty;
+    private Control _deleteView = null!;
+    private Label _deleteMessage = null!;
+    private string _deletingPlayerName = string.Empty;
 
     // 10-tab character customization state
     private TextureRect? _standingPreview;
@@ -80,6 +87,8 @@ public partial class PlayerChoose : Control
 
         BuildSelectView();
         BuildCreationView();
+        BuildRenameDialog();
+        BuildDeleteDialog();
     }
 
     private void BuildSelectView()
@@ -364,6 +373,8 @@ public partial class PlayerChoose : Control
     public void LoadAndShow()
     {
         _creationView.Hide();
+        _renameView?.Hide();
+        _deleteView?.Hide();
         _selectView.Show();
         RefreshPlayerList();
         Show();
@@ -372,7 +383,12 @@ public partial class PlayerChoose : Control
     public void RefreshPlayerList()
     {
         foreach (var child in _listContainer.GetChildren())
+        {
+            // Detach before QueueFree so updated cards do not get auto-renamed against
+            // still-queued siblings (keeps PlayerCard_<name> lookup stable after refresh).
+            _listContainer.RemoveChild(child);
             child.QueueFree();
+        }
 
         _selectedPlayerName = string.Empty;
         UpdateActionButtons();
@@ -405,7 +421,7 @@ public partial class PlayerChoose : Control
         bool isSelected = player.Name == _selectedPlayerName;
         var card = TerrariaUiKit.CreateNineSlicePanel(
             isSelected ? TerrariaUiKit.PanelHoverBg : TerrariaUiKit.PanelBg,
-            (player.IsFavorite || isSelected) ? TerrariaUiKit.HoverGold : TerrariaUiKit.CardBorder,
+            isSelected ? TerrariaUiKit.HoverGold : TerrariaUiKit.CardBorder,
             padding: 6,
             name: $"PlayerCard_{player.Name}");
         card.CustomMinimumSize = new Vector2(0, 96);
@@ -446,7 +462,7 @@ public partial class PlayerChoose : Control
             TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
-        TerrariaUiKit.StyleLabel(nameLbl, 18, player.IsFavorite ? TerrariaUiKit.HoverGold : Colors.White, outline: 2);
+        TerrariaUiKit.StyleLabel(nameLbl, 18, Colors.White, outline: 2);
         rightCol.AddChild(nameLbl);
 
         rightCol.AddChild(TerrariaUiKit.CreateDivider());
@@ -481,10 +497,20 @@ public partial class PlayerChoose : Control
         timePill.CustomMinimumSize = new Vector2(110, 26);
         statStrip.AddChild(timePill);
 
-        // Row 3: Action buttons (Play / Favorite on left, Delete on right)
-        var bottomBar = new HBoxContainer();
+        // Row 3: Vanilla action buttons (Play / Favorite / Rename left, Delete right) + hover hint.
+        var bottomBar = new HBoxContainer { Name = "CardActions" };
         bottomBar.AddThemeConstantOverride("separation", 6);
         rightCol.AddChild(bottomBar);
+        var hint = new Label
+        {
+            Name = "CardActionHint",
+            Text = string.Empty,
+            VerticalAlignment = VerticalAlignment.Center,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        TerrariaUiKit.StyleLabel(hint, 14, Colors.White, outline: 2);
 
         var playIcon = TerrariaUiKit.CreateIconButton("CardPlay", "UI/ButtonPlay", Tr("Main.UI.Play"));
         playIcon.Pressed += () =>
@@ -492,30 +518,48 @@ public partial class PlayerChoose : Control
             OnPlayerClicked(player.Name);
             OnPlayPressed();
         };
+        playIcon.MouseEntered += () => hint.Text = Tr("Main.UI.Play");
+        playIcon.MouseExited += () => hint.Text = string.Empty;
         bottomBar.AddChild(playIcon);
 
+        string favHover = player.IsFavorite ? Tr("Main.UI.Unfavorite") : Tr("Main.UI.Favorite");
         string favTex = player.IsFavorite ? "UI/ButtonFavoriteActive" : "UI/ButtonFavoriteInactive";
-        var favIcon = TerrariaUiKit.CreateIconButton("CardFav", favTex, Tr("Main.UI.Favorite"));
+        var favIcon = TerrariaUiKit.CreateIconButton("CardFav", favTex, favHover);
+        favIcon.Modulate = new Color(1f, 1f, 1f, player.IsFavorite ? 0.8f : 0.4f);
         favIcon.Pressed += () =>
         {
             player.IsFavorite = !player.IsFavorite;
             SaveFiles.Write(PlrFile.GetFilePath(player.Name), player);
             RefreshPlayerList();
         };
+        favIcon.MouseEntered += () => hint.Text = favHover;
+        favIcon.MouseExited += () => hint.Text = string.Empty;
         bottomBar.AddChild(favIcon);
 
-        bottomBar.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        var renameIcon = TerrariaUiKit.CreateIconButton("CardRename", "UI/ButtonRename", Tr("Main.UI.Rename"));
+        renameIcon.Pressed += () => OpenRenameDialog(player.Name);
+        renameIcon.MouseEntered += () => hint.Text = Tr("Main.UI.Rename");
+        renameIcon.MouseExited += () => hint.Text = string.Empty;
+        bottomBar.AddChild(renameIcon);
 
+        bottomBar.AddChild(hint);
+
+        string deleteHint = player.IsFavorite ? Tr("Main.UI.CannotDeleteFavorited") : Tr("Main.UI.Delete");
+        var delIcon = TerrariaUiKit.CreateIconButton("CardDelete", "UI/ButtonDelete", deleteHint);
         if (!player.IsFavorite)
         {
-            var delIcon = TerrariaUiKit.CreateIconButton("CardDelete", "UI/ButtonDelete", Tr("Main.UI.Delete"));
-            delIcon.Pressed += () =>
-            {
-                PlrFile.DeletePlayer(player.Name);
-                RefreshPlayerList();
-            };
-            bottomBar.AddChild(delIcon);
+            delIcon.Pressed += () => OpenDeleteDialog(player.Name);
+            delIcon.MouseEntered += () => hint.Text = Tr("Main.UI.Delete");
+            delIcon.MouseExited += () => hint.Text = string.Empty;
         }
+        else
+        {
+            // Vanilla keeps the trash button visible for favorites but does not attach
+            // the delete handler; hover reports UI.CannotDeleteFavorited.
+            delIcon.MouseEntered += () => hint.Text = Tr("Main.UI.CannotDeleteFavorited");
+            delIcon.MouseExited += () => hint.Text = string.Empty;
+        }
+        bottomBar.AddChild(delIcon);
 
         card.GuiInput += @event =>
         {
@@ -568,6 +612,188 @@ public partial class PlayerChoose : Control
         bool empty = string.IsNullOrEmpty(_selectedPlayerName);
         if (_hiddenPlayBtn != null) _hiddenPlayBtn.Disabled = empty;
         if (_hiddenDeleteBtn != null) _hiddenDeleteBtn.Disabled = empty;
+    }
+
+    private void BuildRenameDialog()
+    {
+        _renameView = CreateModal("AuthenticRenameView", out VBoxContainer body);
+        var title = new Label { Text = Tr("Main.UI.Rename"), HorizontalAlignment = HorizontalAlignment.Center };
+        TerrariaUiKit.StyleLabel(title, 20, Colors.White, outline: 2);
+        body.AddChild(title);
+
+        var nameBar = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.PanelBg, Colors.Black, padding: 6, name: "RenameBar");
+        nameBar.CustomMinimumSize = new Vector2(0, 40);
+        var nameRow = new HBoxContainer();
+        nameRow.AddThemeConstantOverride("separation", 8);
+        var prefix = new Label { Text = Tr("Main.UI.PlayerNameSlot"), VerticalAlignment = VerticalAlignment.Center };
+        TerrariaUiKit.StyleLabel(prefix, 17, Colors.White, outline: 2);
+        nameRow.AddChild(prefix);
+        _renameInput = new LineEdit
+        {
+            Name = "RenameInput",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0, 30),
+            MaxLength = 20,
+            Flat = true,
+        };
+        TerrariaUiKit.StyleLineEdit(_renameInput, 17);
+        _renameInput.TextSubmitted += _ => ConfirmRename();
+        nameRow.AddChild(_renameInput);
+        nameBar.GetNode<MarginContainer>("Content").AddChild(nameRow);
+        body.AddChild(nameBar);
+
+        _renameError = new Label
+        {
+            Name = "RenameError",
+            Text = string.Empty,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Modulate = new Color(1f, 0.45f, 0.45f),
+        };
+        TerrariaUiKit.StyleLabel(_renameError, 14, new Color(1f, 0.45f, 0.45f), outline: 2);
+        body.AddChild(_renameError);
+
+        var buttons = new HBoxContainer { Name = "Buttons" };
+        buttons.AddThemeConstantOverride("separation", 10);
+        body.AddChild(buttons);
+        var cancel = TerrariaUiKit.CreateBigPanelButton("RenameCancel", Tr("Main.UI.Cancel"));
+        cancel.Pressed += CloseRenameDialog;
+        buttons.AddChild(cancel);
+        var submit = TerrariaUiKit.CreateBigPanelButton("RenameSubmit", Tr("Main.UI.Submit"));
+        submit.Pressed += ConfirmRename;
+        buttons.AddChild(submit);
+    }
+
+    private void BuildDeleteDialog()
+    {
+        _deleteView = CreateModal("AuthenticDeleteView", out VBoxContainer body);
+        var title = new Label { Text = Tr("Main.UI.Delete"), HorizontalAlignment = HorizontalAlignment.Center };
+        TerrariaUiKit.StyleLabel(title, 20, Colors.White, outline: 2);
+        body.AddChild(title);
+        _deleteMessage = new Label
+        {
+            Name = "DeleteMessage",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+        };
+        TerrariaUiKit.StyleLabel(_deleteMessage, 17, Colors.White, outline: 2);
+        body.AddChild(_deleteMessage);
+        var buttons = new HBoxContainer { Name = "Buttons" };
+        buttons.AddThemeConstantOverride("separation", 10);
+        body.AddChild(buttons);
+        var cancel = TerrariaUiKit.CreateBigPanelButton("DeleteCancel", Tr("Main.UI.Cancel"));
+        cancel.Pressed += CloseDeleteDialog;
+        buttons.AddChild(cancel);
+        var confirm = TerrariaUiKit.CreateBigPanelButton("DeleteConfirm", Tr("Main.UI.Delete"));
+        confirm.Pressed += ConfirmDelete;
+        buttons.AddChild(confirm);
+    }
+
+    private Control CreateModal(string name, out VBoxContainer body)
+    {
+        var overlay = new Control { Name = name, Visible = false, MouseFilter = MouseFilterEnum.Stop };
+        overlay.SetAnchorsPreset(LayoutPreset.FullRect);
+        var dim = new ColorRect { Color = new Color(0f, 0f, 0f, 0.45f), MouseFilter = MouseFilterEnum.Stop };
+        dim.SetAnchorsPreset(LayoutPreset.FullRect);
+        overlay.AddChild(dim);
+        var panel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.ContainerBg, Colors.Black, padding: 14, name: "DialogPanel");
+        panel.AnchorLeft = 0.5f;
+        panel.AnchorRight = 0.5f;
+        panel.AnchorTop = 0.5f;
+        panel.AnchorBottom = 0.5f;
+        panel.OffsetLeft = -230f;
+        panel.OffsetRight = 230f;
+        panel.OffsetTop = -105f;
+        panel.OffsetBottom = 105f;
+        overlay.AddChild(panel);
+        body = new VBoxContainer { Name = "Body" };
+        body.AddThemeConstantOverride("separation", 10);
+        panel.GetNode<MarginContainer>("Content").AddChild(body);
+        AddChild(overlay);
+        return overlay;
+    }
+
+    public void OpenRenameDialog(string playerName)
+    {
+        if (string.IsNullOrEmpty(playerName)) return;
+        _deletingPlayerName = string.Empty;
+        _deleteView.Hide();
+        _renamingPlayerName = playerName;
+        _renameInput.Text = playerName;
+        _renameError.Text = string.Empty;
+        _renameView.Show();
+        _renameInput.GrabFocus();
+        _renameInput.SelectAll();
+    }
+
+    public void CloseRenameDialog()
+    {
+        _renamingPlayerName = string.Empty;
+        _renameView.Hide();
+    }
+
+    public void ConfirmRename()
+    {
+        if (string.IsNullOrEmpty(_renamingPlayerName)) return;
+        string newName = _renameInput.Text.Trim();
+        if (!SaveFiles.ValidName(newName))
+        {
+            _renameError.Text = Tr("Main.Terraria3D.PlayerCreate.RenameInvalid");
+            return;
+        }
+        if (newName == _renamingPlayerName)
+        {
+            CloseRenameDialog();
+            return;
+        }
+        if (PlrFile.PlayerExists(newName))
+        {
+            _renameError.Text = Tr("Main.Terraria3D.PlayerCreate.RenameExists");
+            return;
+        }
+        if (!PlrFile.RenamePlayer(_renamingPlayerName, newName))
+        {
+            _renameError.Text = Tr("Main.Terraria3D.PlayerCreate.RenameInvalid");
+            return;
+        }
+        _renamingPlayerName = string.Empty;
+        _renameView.Hide();
+        RefreshPlayerList();
+        OnPlayerClicked(newName);
+    }
+
+    public void OpenDeleteDialog(string playerName)
+    {
+        if (string.IsNullOrEmpty(playerName)) return;
+        if (!PlrFile.PlayerExists(playerName)) return;
+        var players = PlrFile.ListPlayers();
+        var data = players.Find(p => p.Name == playerName);
+        if (data != null && data.IsFavorite)
+        {
+            RefreshPlayerList();
+            return;
+        }
+        _renamingPlayerName = string.Empty;
+        _renameView.Hide();
+        _deletingPlayerName = playerName;
+        _deleteMessage.Text = string.Format(Tr("Main.Terraria3D.PlayerCreate.DeleteConfirmation"), playerName);
+        _deleteView.Show();
+    }
+
+    public void CloseDeleteDialog()
+    {
+        _deletingPlayerName = string.Empty;
+        _deleteView.Hide();
+    }
+
+    public void ConfirmDelete()
+    {
+        if (string.IsNullOrEmpty(_deletingPlayerName)) return;
+        string name = _deletingPlayerName;
+        _deletingPlayerName = string.Empty;
+        _deleteView.Hide();
+        PlrFile.DeletePlayer(name);
+        if (_selectedPlayerName == name) _selectedPlayerName = string.Empty;
+        RefreshPlayerList();
     }
 
     public int SelectedHairStyleForTest => _hairStyle;
@@ -817,6 +1043,16 @@ public partial class PlayerChoose : Control
 
     public void OnBackPressed()
     {
+        if (_renameView.Visible)
+        {
+            CloseRenameDialog();
+            return;
+        }
+        if (_deleteView.Visible)
+        {
+            CloseDeleteDialog();
+            return;
+        }
         Terraria3D.net.MultiplayerManager.ClearPending();
         UIManager?.GoBack();
     }

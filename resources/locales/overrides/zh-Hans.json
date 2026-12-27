@@ -296,7 +296,10 @@
 				"ShirtColor": "上衣颜色",
 				"UndershirtColor": "内衬颜色",
 				"PantsColor": "裤子颜色",
-				"ShoesColor": "鞋子颜色"
+				"ShoesColor": "鞋子颜色",
+				"RenameInvalid": "人物名称无效。",
+				"RenameExists": "已存在同名人物。",
+				"DeleteConfirmation": "确定要删除{0}？"
 			},
 			"Mods": {
 				"Title": "Mod",

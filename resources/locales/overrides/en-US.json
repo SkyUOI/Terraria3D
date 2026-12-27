@@ -296,7 +296,10 @@
 				"ShirtColor": "Shirt Color",
 				"UndershirtColor": "Undershirt Color",
 				"PantsColor": "Pants Color",
-				"ShoesColor": "Shoes Color"
+				"ShoesColor": "Shoes Color",
+				"RenameInvalid": "Invalid character name.",
+				"RenameExists": "A character with that name already exists.",
+				"DeleteConfirmation": "Really delete {0}?"
 			},
 			"Mods": {
 				"Title": "Mods",

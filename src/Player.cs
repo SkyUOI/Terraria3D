@@ -7082,6 +7082,37 @@ public class PlrFile
             File.Delete(filePath);
     }
 
+    /// <summary>Rename a player save file, preserving all character data and favorite state.</summary>
+    public static bool RenamePlayer(string oldName, string newName)
+    {
+        if (!SaveFiles.ValidName(oldName) || !SaveFiles.ValidName(newName)) return false;
+        if (oldName == newName) return PlayerExists(oldName);
+        string oldPath = GetFilePath(oldName);
+        if (!File.Exists(oldPath) || PlayerExists(newName)) return false;
+        PlrData? data;
+        try
+        {
+            data = JsonSerializer.Deserialize<PlrData>(File.ReadAllText(oldPath));
+        }
+        catch
+        {
+            return false;
+        }
+        if (data == null) return false;
+        data.Name = newName;
+        try
+        {
+            SaveFiles.Write(GetFilePath(newName), data, overwrite: false);
+        }
+        catch
+        {
+            return false;
+        }
+        try { File.Delete(oldPath); }
+        catch { /* new save is already written and valid */ }
+        return true;
+    }
+
     /// <summary>Check if a player save file exists.</summary>
     public static bool PlayerExists(string name)
     {

@@ -273,7 +273,11 @@
 				"EmptyHint": "尚无世界存档 — 点击下方「新建」创建你的第一个世界",
 				"PlayTip": "进入此世界",
 				"DeleteTip": "删除世界",
-				"SeedLabel": "种子: {0}"
+				"SeedLabel": "种子: {0}",
+				"NameLabel": "名称：",
+				"RenameInvalid": "世界名称无效。",
+				"RenameExists": "已存在同名世界。",
+				"DeleteConfirmation": "确定要删除{0}？"
 			},
 			"PlayerCreate": {
 				"ClassicDesc": "经典人物死亡时会掉落金钱。",

@@ -31,6 +31,13 @@ public partial class WorldChoose : Control
 
     // Creation View (authentic UIWorldCreation)
     private Control _createDialog = null!;
+    private Control _renameView = null!;
+    private LineEdit _renameInput = null!;
+    private Label _renameError = null!;
+    private string _renamingWorldName = string.Empty;
+    private Control _deleteView = null!;
+    private Label _deleteMessage = null!;
+    private string _deletingWorldName = string.Empty;
     private LineEdit _nameInput = null!;
     private LineEdit _seedInput = null!;
     private Label _descriptionLabel = null!;
@@ -64,6 +71,8 @@ public partial class WorldChoose : Control
 
         BuildSelectView();
         BuildCreationView();
+        BuildRenameDialog();
+        BuildDeleteDialog();
     }
 
     // ── 1. Authentic UIWorldSelect ──────────────────────────────────────
@@ -470,6 +479,8 @@ public partial class WorldChoose : Control
     public void LoadAndShow()
     {
         _createDialog.Hide();
+        _renameView?.Hide();
+        _deleteView?.Hide();
         _selectView.Show();
         RefreshWorldList();
         Show();
@@ -478,7 +489,11 @@ public partial class WorldChoose : Control
     public void RefreshWorldList()
     {
         foreach (var child in _worldList.GetChildren())
+        {
+            // Detach before freeing so refreshed WorldCard_<name> nodes keep stable names.
+            _worldList.RemoveChild(child);
             child.QueueFree();
+        }
 
         _selectedWorldName = string.Empty;
         UpdateActionButtons();
@@ -533,7 +548,7 @@ public partial class WorldChoose : Control
         bool isSelected = world.WorldName == _selectedWorldName;
         var card = TerrariaUiKit.CreateNineSlicePanel(
             isSelected ? TerrariaUiKit.PanelHoverBg : TerrariaUiKit.PanelBg,
-            (world.IsFavorite || isSelected) ? TerrariaUiKit.HoverGold : TerrariaUiKit.CardBorder,
+            isSelected ? TerrariaUiKit.HoverGold : TerrariaUiKit.CardBorder,
             padding: 6,
             name: $"WorldCard_{world.WorldName}");
         card.CustomMinimumSize = new Vector2(0, 96);
@@ -574,12 +589,8 @@ public partial class WorldChoose : Control
             TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
-        TerrariaUiKit.StyleLabel(titleLbl, 18, world.IsFavorite ? TerrariaUiKit.HoverGold : Colors.White, outline: 2);
+        TerrariaUiKit.StyleLabel(titleLbl, 18, Colors.White, outline: 2);
         topBar.AddChild(titleLbl);
-
-        var actionHint = new Label { Text = "" };
-        TerrariaUiKit.StyleLabel(actionHint, 14, TerrariaUiKit.HoverGold, outline: 2);
-        topBar.AddChild(actionHint);
 
         rightCol.AddChild(TerrariaUiKit.CreateDivider());
 
@@ -620,12 +631,21 @@ public partial class WorldChoose : Control
         datePill.CustomMinimumSize = new Vector2(168, 26);
         statStrip.AddChild(datePill);
 
-        // Row 3: Action icon buttons (Play / Favorite / Seed on left, Delete on right)
-        var bottomBar = new HBoxContainer();
+        // Row 3: Vanilla action buttons (Play / Favorite / Seed / Rename left, Delete right) + hint.
+        var bottomBar = new HBoxContainer { Name = "CardActions" };
         bottomBar.AddThemeConstantOverride("separation", 6);
         rightCol.AddChild(bottomBar);
+        var actionHint = new Label
+        {
+            Name = "CardActionHint",
+            Text = "",
+            VerticalAlignment = VerticalAlignment.Center,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        TerrariaUiKit.StyleLabel(actionHint, 14, TerrariaUiKit.HoverGold, outline: 2);
 
-        // Play button
         var playIcon = TerrariaUiKit.CreateIconButton("CardPlay", "UI/ButtonPlay", Tr("Main.Terraria3D.WorldCreate.PlayTip"));
         playIcon.MouseEntered += () => actionHint.Text = Tr("Main.UI.Play");
         playIcon.MouseExited += () => actionHint.Text = "";
@@ -636,10 +656,11 @@ public partial class WorldChoose : Control
         };
         bottomBar.AddChild(playIcon);
 
-        // Favorite button
+        string favHover = world.IsFavorite ? Tr("Main.UI.Unfavorite") : Tr("Main.UI.Favorite");
         string favTex = world.IsFavorite ? "UI/ButtonFavoriteActive" : "UI/ButtonFavoriteInactive";
-        var favIcon = TerrariaUiKit.CreateIconButton("CardFav", favTex, Tr("Main.UI.Favorite"));
-        favIcon.MouseEntered += () => actionHint.Text = world.IsFavorite ? Tr("Main.UI.Unfavorite") : Tr("Main.UI.Favorite");
+        var favIcon = TerrariaUiKit.CreateIconButton("CardFav", favTex, favHover);
+        favIcon.Modulate = new Color(1f, 1f, 1f, world.IsFavorite ? 0.8f : 0.4f);
+        favIcon.MouseEntered += () => actionHint.Text = favHover;
         favIcon.MouseExited += () => actionHint.Text = "";
         favIcon.Pressed += () =>
         {
@@ -649,28 +670,34 @@ public partial class WorldChoose : Control
         };
         bottomBar.AddChild(favIcon);
 
-        // Copy Seed button
         var seedIcon = TerrariaUiKit.CreateIconButton("CardSeed", "UI/ButtonSeed", string.Format(Tr("Main.UI.CopySeed"), world.Seed));
         seedIcon.MouseEntered += () => actionHint.Text = string.Format(Tr("Main.Terraria3D.WorldCreate.SeedLabel"), world.Seed);
         seedIcon.MouseExited += () => actionHint.Text = "";
         seedIcon.Pressed += () => DisplayServer.ClipboardSet(world.Seed.ToString());
         bottomBar.AddChild(seedIcon);
 
-        var spacer = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        bottomBar.AddChild(spacer);
+        var renameIcon = TerrariaUiKit.CreateIconButton("CardRename", "UI/ButtonRename", Tr("Main.UI.Rename"));
+        renameIcon.MouseEntered += () => actionHint.Text = Tr("Main.UI.Rename");
+        renameIcon.MouseExited += () => actionHint.Text = "";
+        renameIcon.Pressed += () => OpenRenameDialog(world.WorldName);
+        bottomBar.AddChild(renameIcon);
 
+        bottomBar.AddChild(actionHint);
+
+        string deleteHint = world.IsFavorite ? Tr("Main.UI.CannotDeleteFavorited") : Tr("Main.Terraria3D.WorldCreate.DeleteTip");
+        var delIcon = TerrariaUiKit.CreateIconButton("CardDelete", "UI/ButtonDelete", deleteHint);
         if (!world.IsFavorite)
         {
-            var delIcon = TerrariaUiKit.CreateIconButton("CardDelete", "UI/ButtonDelete", Tr("Main.Terraria3D.WorldCreate.DeleteTip"));
             delIcon.MouseEntered += () => actionHint.Text = Tr("Main.Terraria3D.WorldCreate.DeleteTip");
             delIcon.MouseExited += () => actionHint.Text = "";
-            delIcon.Pressed += () =>
-            {
-                WorldFile.DeleteWorld(world.WorldName);
-                RefreshWorldList();
-            };
-            bottomBar.AddChild(delIcon);
+            delIcon.Pressed += () => OpenDeleteDialog(world.WorldName);
         }
+        else
+        {
+            delIcon.MouseEntered += () => actionHint.Text = Tr("Main.UI.CannotDeleteFavorited");
+            delIcon.MouseExited += () => actionHint.Text = "";
+        }
+        bottomBar.AddChild(delIcon);
 
         card.GuiInput += @event =>
         {
@@ -705,6 +732,182 @@ public partial class WorldChoose : Control
         bool empty = string.IsNullOrEmpty(_selectedWorldName);
         _playButton.Disabled = empty;
         _deleteButton.Disabled = empty;
+    }
+
+    private void BuildRenameDialog()
+    {
+        _renameView = CreateModal("AuthenticRenameView", out VBoxContainer body);
+        var title = new Label { Text = Tr("Main.UI.Rename"), HorizontalAlignment = HorizontalAlignment.Center };
+        TerrariaUiKit.StyleLabel(title, 20, Colors.White, outline: 2);
+        body.AddChild(title);
+        var nameBar = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.PanelBg, Colors.Black, padding: 6, name: "RenameBar");
+        nameBar.CustomMinimumSize = new Vector2(0, 40);
+        var nameRow = new HBoxContainer();
+        nameRow.AddThemeConstantOverride("separation", 8);
+        var prefix = new Label { Text = Tr("Main.Terraria3D.WorldCreate.NameLabel"), VerticalAlignment = VerticalAlignment.Center };
+        TerrariaUiKit.StyleLabel(prefix, 17, Colors.White, outline: 2);
+        nameRow.AddChild(prefix);
+        _renameInput = new LineEdit
+        {
+            Name = "RenameInput",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0, 30),
+            MaxLength = 40,
+            Flat = true,
+        };
+        TerrariaUiKit.StyleLineEdit(_renameInput, 17);
+        _renameInput.TextSubmitted += _ => ConfirmRename();
+        nameRow.AddChild(_renameInput);
+        nameBar.GetNode<MarginContainer>("Content").AddChild(nameRow);
+        body.AddChild(nameBar);
+        _renameError = new Label
+        {
+            Name = "RenameError",
+            Text = string.Empty,
+            HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        TerrariaUiKit.StyleLabel(_renameError, 14, new Color(1f, 0.45f, 0.45f), outline: 2);
+        body.AddChild(_renameError);
+        var buttons = new HBoxContainer { Name = "Buttons" };
+        buttons.AddThemeConstantOverride("separation", 10);
+        body.AddChild(buttons);
+        var cancel = TerrariaUiKit.CreateBigPanelButton("RenameCancel", Tr("Main.UI.Cancel"));
+        cancel.Pressed += CloseRenameDialog;
+        buttons.AddChild(cancel);
+        var submit = TerrariaUiKit.CreateBigPanelButton("RenameSubmit", Tr("Main.UI.Submit"));
+        submit.Pressed += ConfirmRename;
+        buttons.AddChild(submit);
+    }
+
+    private void BuildDeleteDialog()
+    {
+        _deleteView = CreateModal("AuthenticDeleteView", out VBoxContainer body);
+        var title = new Label { Text = Tr("Main.UI.Delete"), HorizontalAlignment = HorizontalAlignment.Center };
+        TerrariaUiKit.StyleLabel(title, 20, Colors.White, outline: 2);
+        body.AddChild(title);
+        _deleteMessage = new Label
+        {
+            Name = "DeleteMessage",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+        };
+        TerrariaUiKit.StyleLabel(_deleteMessage, 17, Colors.White, outline: 2);
+        body.AddChild(_deleteMessage);
+        var buttons = new HBoxContainer { Name = "Buttons" };
+        buttons.AddThemeConstantOverride("separation", 10);
+        body.AddChild(buttons);
+        var cancel = TerrariaUiKit.CreateBigPanelButton("DeleteCancel", Tr("Main.UI.Cancel"));
+        cancel.Pressed += CloseDeleteDialog;
+        buttons.AddChild(cancel);
+        var confirm = TerrariaUiKit.CreateBigPanelButton("DeleteConfirm", Tr("Main.UI.Delete"));
+        confirm.Pressed += ConfirmDelete;
+        buttons.AddChild(confirm);
+    }
+
+    private Control CreateModal(string name, out VBoxContainer body)
+    {
+        var overlay = new Control { Name = name, Visible = false, MouseFilter = MouseFilterEnum.Stop };
+        overlay.SetAnchorsPreset(LayoutPreset.FullRect);
+        var dim = new ColorRect { Color = new Color(0f, 0f, 0f, 0.45f), MouseFilter = MouseFilterEnum.Stop };
+        dim.SetAnchorsPreset(LayoutPreset.FullRect);
+        overlay.AddChild(dim);
+        var panel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.ContainerBg, Colors.Black, padding: 14, name: "DialogPanel");
+        panel.AnchorLeft = 0.5f;
+        panel.AnchorRight = 0.5f;
+        panel.AnchorTop = 0.5f;
+        panel.AnchorBottom = 0.5f;
+        panel.OffsetLeft = -230f;
+        panel.OffsetRight = 230f;
+        panel.OffsetTop = -105f;
+        panel.OffsetBottom = 105f;
+        overlay.AddChild(panel);
+        body = new VBoxContainer { Name = "Body" };
+        body.AddThemeConstantOverride("separation", 10);
+        panel.GetNode<MarginContainer>("Content").AddChild(body);
+        AddChild(overlay);
+        return overlay;
+    }
+
+    public void OpenRenameDialog(string worldName)
+    {
+        if (string.IsNullOrEmpty(worldName)) return;
+        _deletingWorldName = string.Empty;
+        _deleteView.Hide();
+        _renamingWorldName = worldName;
+        _renameInput.Text = worldName;
+        _renameError.Text = string.Empty;
+        _renameView.Show();
+        _renameInput.GrabFocus();
+        _renameInput.SelectAll();
+    }
+
+    public void CloseRenameDialog()
+    {
+        _renamingWorldName = string.Empty;
+        _renameView.Hide();
+    }
+
+    public void ConfirmRename()
+    {
+        if (string.IsNullOrEmpty(_renamingWorldName)) return;
+        string newName = _renameInput.Text.Trim();
+        if (!SaveFiles.ValidName(newName))
+        {
+            _renameError.Text = Tr("Main.Terraria3D.WorldCreate.RenameInvalid");
+            return;
+        }
+        if (newName == _renamingWorldName)
+        {
+            CloseRenameDialog();
+            return;
+        }
+        if (WorldFile.WorldExists(newName))
+        {
+            _renameError.Text = Tr("Main.Terraria3D.WorldCreate.RenameExists");
+            return;
+        }
+        if (!WorldFile.RenameWorld(_renamingWorldName, newName))
+        {
+            _renameError.Text = Tr("Main.Terraria3D.WorldCreate.RenameInvalid");
+            return;
+        }
+        _renamingWorldName = string.Empty;
+        _renameView.Hide();
+        RefreshWorldList();
+        OnWorldClicked(newName);
+    }
+
+    public void OpenDeleteDialog(string worldName)
+    {
+        if (string.IsNullOrEmpty(worldName) || !WorldFile.WorldExists(worldName)) return;
+        var data = WorldFile.ReadWorldData(worldName);
+        if (data != null && data.IsFavorite)
+        {
+            RefreshWorldList();
+            return;
+        }
+        _renamingWorldName = string.Empty;
+        _renameView.Hide();
+        _deletingWorldName = worldName;
+        _deleteMessage.Text = string.Format(Tr("Main.Terraria3D.WorldCreate.DeleteConfirmation"), worldName);
+        _deleteView.Show();
+    }
+
+    public void CloseDeleteDialog()
+    {
+        _deletingWorldName = string.Empty;
+        _deleteView.Hide();
+    }
+
+    public void ConfirmDelete()
+    {
+        if (string.IsNullOrEmpty(_deletingWorldName)) return;
+        string name = _deletingWorldName;
+        _deletingWorldName = string.Empty;
+        _deleteView.Hide();
+        WorldFile.DeleteWorld(name);
+        if (_selectedWorldName == name) _selectedWorldName = string.Empty;
+        RefreshWorldList();
     }
 
     public void OnNewWorldPressed()
@@ -754,5 +957,18 @@ public partial class WorldChoose : Control
         EmitSignal(SignalName.WorldSelected, _selectedWorldName);
     }
 
-    public void OnBackPressed() => UIManager?.GoBack();
+    public void OnBackPressed()
+    {
+        if (_renameView != null && _renameView.Visible)
+        {
+            CloseRenameDialog();
+            return;
+        }
+        if (_deleteView != null && _deleteView.Visible)
+        {
+            CloseDeleteDialog();
+            return;
+        }
+        UIManager?.GoBack();
+    }
 }

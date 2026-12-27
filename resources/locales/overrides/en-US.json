@@ -273,7 +273,11 @@
 				"EmptyHint": "No worlds yet — click \"New\" below to create your first world",
 				"PlayTip": "Enter this world",
 				"DeleteTip": "Delete World",
-				"SeedLabel": "Seed: {0}"
+				"SeedLabel": "Seed: {0}",
+				"NameLabel": "Name:",
+				"RenameInvalid": "Invalid world name.",
+				"RenameExists": "A world with that name already exists.",
+				"DeleteConfirmation": "Really delete {0}?"
 			},
 			"PlayerCreate": {
 				"ClassicDesc": "Classic characters drop money on death.",

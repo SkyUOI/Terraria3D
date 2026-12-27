@@ -233,6 +233,49 @@ public class WorldFile
         }
     }
 
+    /// <summary>
+    /// Rename a world, moving its data folder (chunks/state/maps) and updating the .wld
+    /// metadata name; rolls back the folder move if writing the new metadata fails.
+    /// </summary>
+    public static bool RenameWorld(string oldName, string newName)
+    {
+        if (!SaveFiles.ValidName(oldName) || !SaveFiles.ValidName(newName)) return false;
+        if (oldName == newName) return WorldExists(oldName);
+        string oldWld = GetWldFilePath(oldName);
+        string newWld = GetWldFilePath(newName);
+        if (!File.Exists(oldWld) || File.Exists(newWld)) return false;
+        var data = ReadWorldData(oldName);
+        if (data == null) return false;
+        string oldDir = GetWorldDataPath(oldName);
+        string newDir = GetWorldDataPath(newName);
+        bool movedDir = false;
+        try
+        {
+            if (Directory.Exists(oldDir))
+            {
+                if (Directory.Exists(newDir)) Directory.Delete(newDir, true);
+                Directory.Move(oldDir, newDir);
+                movedDir = true;
+            }
+            data.WorldName = newName;
+            Directory.CreateDirectory(newDir);
+            File.WriteAllBytes(newWld, JsonSerializer.SerializeToUtf8Bytes(data));
+            File.Delete(oldWld);
+            return true;
+        }
+        catch
+        {
+            try
+            {
+                if (File.Exists(newWld)) File.Delete(newWld);
+                if (movedDir && Directory.Exists(newDir) && !Directory.Exists(oldDir))
+                    Directory.Move(newDir, oldDir);
+            }
+            catch { /* best-effort rollback */ }
+            return false;
+        }
+    }
+
     public static void DeleteWorld(string wldName)
     {
         string dir = GetWorldDataPath(wldName);

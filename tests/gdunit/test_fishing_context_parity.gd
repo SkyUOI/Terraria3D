@@ -178,6 +178,30 @@ func _test_moon_phase_and_luck() -> void:
 	assert_int(int(fishing.CurrentFishingLevel(player))).override_failure_message(
 		"Wet without FloatingTube after unequip should return 80").is_equal(80)
 
+	# Vanilla cloudBGActive/cloudBGAlpha overcast: +1.1 fishing multiplier when > 0.
+	player.ClearEquippedGear()
+	world.DayCycleNode.SetMoonPhaseForTest(2)
+	player.LuckOverrideForTest = 0.0
+	world.WorldEvents.SetCloudBackgroundForTest(100.0, 0.0)
+	world.WorldEvents.AdvanceWeatherAtmosphere(1.0)
+	assert_float(float(world.WorldEvents.CloudBackgroundAlpha)).override_failure_message(
+		"cloudBGAlpha should ease up by 0.0005/tick while active").is_greater(0.0)
+	assert_bool(bool(world.WorldEvents.CloudBackgroundActive)).is_true()
+	assert_int(int(fishing.CurrentFishingLevel(player))).override_failure_message(
+		"Overcast 1.1 should raise fishing level 80 -> 88").is_equal(88)
+	fishing.SetFloatRollQueueForTest([1.0, 0.0])
+	fishing.SetRollQueueForTest([1, 1, 1, 1, 0, 50, 9, 9, 9, 9])
+	fishing.ArmCastForTest(base)
+	assert_bool(bool(fishing.ReelIn(player))).is_true()
+	assert_int(int(fishing.LastFishingLevel)).override_failure_message(
+		"ReelIn should include cloudBGAlpha 1.1").is_equal(88)
+	world.WorldEvents.SetCloudBackgroundForTest(-10.0, 0.5)
+	world.WorldEvents.AdvanceWeatherAtmosphere(0.05)
+	assert_float(float(world.WorldEvents.CloudBackgroundAlpha)).override_failure_message(
+		"cloudBGAlpha should ease down while inactive").is_less(0.5)
+	world.WorldEvents.SetCloudBackgroundForTest(0.0, 0.0)
+	assert_int(int(fishing.CurrentFishingLevel(player))).is_equal(80)
+
 	# Normal world Corruption is still rolled at height 0.
 	assert_str(str(fishing.SelectCatchForTest(false, "Corruption", 0, 1, false, false,
 		false, true, false, false, false, false, false, false, true, [4, 4, 9, 4]))).override_failure_message(

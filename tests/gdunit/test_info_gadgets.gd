@@ -99,6 +99,19 @@ func test_info_accessory_displays_scans_toggle_and_hover() -> void:
 	world.WorldEvents.SetRain(false)
 	ui.RefreshInfoHudForTest()
 	assert_str(ui.InfoRowText(1)).is_equal(_tr("Main.GameUI.Clear"))
+	world.WorldEvents.SetCloudBackgroundForTest(100.0, 0.5)
+	ui.RefreshInfoHudForTest()
+	assert_str(ui.InfoRowText(1)).override_failure_message(
+		"Weather Radio should show Overcast when cloud background active").is_equal(
+			_tr("Main.GameUI.Overcast"))
+	world.WorldEvents.SetRain(true)
+	ui.RefreshInfoHudForTest()
+	assert_str(ui.InfoRowText(1)).override_failure_message(
+		"Rain should still take priority over Overcast").is_equal(_tr("Main.GameUI.Rain"))
+	world.WorldEvents.SetRain(false)
+	world.WorldEvents.SetCloudBackgroundForTest(0.0, 0.0)
+	ui.RefreshInfoHudForTest()
+	assert_str(ui.InfoRowText(1)).is_equal(_tr("Main.GameUI.Clear"))
 
 	# Moon phase icon switches to InfoIcon_8 during a night Blood Moon.
 	assert_str(ui.InfoRowText(2)).is_equal(_tr("Main.GameUI.FullMoon"))

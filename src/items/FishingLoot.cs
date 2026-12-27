@@ -59,8 +59,8 @@ public readonly record struct FishingCatchContext(
 /// Projectile.FishingCheck_RollDropLevels and
 /// GameContent/FishDropRules/GameContentFishDropPopulator.cs.
 /// Moon phases, luck, buffs and CratePotion follow Player.GetFishingConditions /
-/// Projectile.TryBuildFishingContext. Floating Chum Bucket +11/+6/+3 pond bonuses are
-/// implemented; cloud-background wind bonus is not implemented. Pond water area uses the project FluidSystem volume
+/// Projectile.TryBuildFishingContext. Floating Chum Bucket +11/+6/+3 pond bonuses and
+/// cloudBGAlpha 1.1 overcast bonus are implemented. Pond water area uses the project FluidSystem volume
 /// estimate with the vanilla base waterNeededToFish of 300 (global worldSurface
 /// atmosphere scaling omitted because project coordinates do not match vanilla's
 /// global tile rows). JunkDrops use exact
@@ -177,10 +177,12 @@ public static class FishingLoot
         double minutes,
         bool bloodMoon,
         int buffFishingSkill = 0,
-        int moonPhase = 2)
+        int moonPhase = 2,
+        bool cloudBackground = false)
     {
         float multiplier = 1f;
         if (raining) multiplier *= 1.2f;
+        if (cloudBackground) multiplier *= 1.1f;
         bool day = minutes >= 270.0 && minutes < 1170.0;
         if (day && (minutes < 360.0 || minutes > 1080.0)) multiplier *= 1.3f;
         if (day && minutes > 540.0 && minutes < 900.0) multiplier *= 0.8f;

@@ -394,8 +394,10 @@ public partial class Player
         if (flags.WeatherRadio)
         {
             bool raining = _main?.WorldEvents?.IsRaining == true;
+            bool overcast = !raining && _main?.WorldEvents?.CloudBackgroundActive == true;
+            string weatherKey = overcast ? "Main.GameUI.Overcast" : raining ? "Main.GameUI.Rain" : "Main.GameUI.Clear";
             Add(1, 1, 96,
-                TranslationServer.Translate(raining ? "Main.GameUI.Rain" : "Main.GameUI.Clear").ToString(),
+                TranslationServer.Translate(weatherKey).ToString(),
                 InfoValueColor);
         }
 

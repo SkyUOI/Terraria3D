@@ -51,6 +51,10 @@ public partial class FishingJunkTests
         AssertInt(FishingLoot.ComputeFishingLevel(50, 50, false, 600.0, false, 15)).IsEqual(92);
         // Full moon + Blood Moon +1.1: 100 * 0.8 * 0.9 * 1.1 = 79.2 -> 79.
         AssertInt(FishingLoot.ComputeFishingLevel(50, 50, false, 600.0, true, 0, 4)).IsEqual(79);
+        // cloudBGAlpha > 0 / cloud background active multiplies by 1.1: 100 * 0.8 * 1.1 = 88.
+        AssertInt(FishingLoot.ComputeFishingLevel(50, 50, false, 600.0, false, 0, 2, cloudBackground: true)).IsEqual(88);
+        AssertInt(FishingLoot.ComputeFishingLevel(50, 50, true, 600.0, false, 0, 2, cloudBackground: true))
+            .IsEqual(105); // 100 * 1.2 rain * 1.1 overcast * 0.8 midday = 105.6 -> 105
 
         // Projectile.TryBuildFishingContext luck scaling and NextFloat consumption.
         int floats = 0;

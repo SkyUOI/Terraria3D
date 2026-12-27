@@ -60,6 +60,13 @@ public partial class WorldEventManager
     private bool _blizzardForcedForTest;
     private bool _playerInSnowBiome;
     private float _snowBiomeScanTimer;
+    // Vanilla Main.cloudBGActive / cloudBGAlpha overcast background state.
+    private const int CloudBgHourTicks = 3600;
+    private const int CloudBgDayTicks = 86400;
+    private float _cloudBgActiveTicks;
+    public float CloudBackgroundAlpha { get; private set; }
+    public float CloudBackgroundActiveTicks => _cloudBgActiveTicks;
+    public bool CloudBackgroundActive => CloudBackgroundAlpha > 0f;
 
     private CanvasLayer _weatherCanvas = null!;
     private WeatherOverlay _weatherOverlay = null!;
@@ -72,6 +79,10 @@ public partial class WorldEventManager
         WindSpeedTarget = 0f;
         _windCounterTicks = GD.RandRange(900, 2700);
         _extremeWindCounterTicks = GD.RandRange(10, 30);
+        // WorldGen.FinishSetup cloudBGActive = -genRand.Next(8640, 86400).
+        int delay = 8640 + (int)(WorldPlan.HashSeed(WorldPlan.Seed, 0xC10Du) % 77760u);
+        _cloudBgActiveTicks = -delay;
+        CloudBackgroundAlpha = 0f;
 
         _weatherCanvas = new CanvasLayer
         {
@@ -182,10 +193,56 @@ public partial class WorldEventManager
         }
         UpdateWindCurrent(ticks);
         UpdateSandstorm(ticks, automatic);
+        UpdateCloudBackground(ticks);
         if (automatic)
         {
             TryScheduleLightning(ticks);
         }
+    }
+
+    /// <summary>
+    /// Vanilla Main.updateCloudLayer: cloudBGActive counts down through negative idle
+    /// delays and positive overcast durations; cloudBGAlpha eases toward 1 when active
+    /// (+0.0005/tick) and toward 0 when idle. Random transitions use aggregated
+    /// per-frame probabilities equivalent to the vanilla per-tick Next(...) checks.
+    /// </summary>
+    private void UpdateCloudBackground(float ticks)
+    {
+        if (ticks <= 0f) return;
+        float factor = Mathf.Max(1f, 1f + 4f * (IsRaining ? 1f : 0f));
+        if (_cloudBgActiveTicks > 0f)
+        {
+            if (_cloudBgActiveTicks > 1f)
+                _cloudBgActiveTicks -= ticks / factor;
+            if (_cloudBgActiveTicks < 1f)
+                _cloudBgActiveTicks = 1f;
+            if (_cloudBgActiveTicks <= 1f && GD.Randf() < ticks / (7200f * factor))
+                _cloudBgActiveTicks = -GD.RandRange(CloudBgHourTicks * 4, CloudBgDayTicks * 4);
+            CloudBackgroundAlpha = Mathf.Clamp(CloudBackgroundAlpha + 0.0005f * ticks, 0f, 1f);
+            return;
+        }
+        if (_cloudBgActiveTicks < 0f)
+        {
+            _cloudBgActiveTicks += ticks * factor;
+            if (IsRaining) _cloudBgActiveTicks += ticks * 2f * factor;
+            if (_cloudBgActiveTicks > 0f) _cloudBgActiveTicks = 0f;
+        }
+        if (_cloudBgActiveTicks == 0f)
+        {
+            float chance = ticks * factor / (CloudBgHourTicks * 12f);
+            if (GD.Randf() < chance)
+                _cloudBgActiveTicks = GD.RandRange(CloudBgHourTicks * 3, CloudBgDayTicks * 2);
+            else if (IsThunderstorm)
+                _cloudBgActiveTicks = GD.RandRange(CloudBgHourTicks, CloudBgHourTicks * 4);
+        }
+        CloudBackgroundAlpha = Mathf.Clamp(CloudBackgroundAlpha - 0.0005f * ticks, 0f, 1f);
+    }
+
+    /// <summary>Deterministic test/showcase hook for cloudBGActive and cloudBGAlpha.</summary>
+    public void SetCloudBackgroundForTest(float activeTicks, float alpha)
+    {
+        _cloudBgActiveTicks = activeTicks;
+        CloudBackgroundAlpha = Mathf.Clamp(alpha, 0f, 1f);
     }
 
     private void AdvanceWindTargets(float ticks)

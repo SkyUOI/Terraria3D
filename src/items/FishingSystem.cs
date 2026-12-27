@@ -297,7 +297,8 @@ public partial class FishingSystem : Node3D
             (player.CanFloatInWater && wet ? 5 : 0);
         bool cratePotion = player.HasBuff("Crate");
         int moonPhase = main?.DayCycleNode?.MoonPhase ?? 2;
-        int fishingLevel = FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon, buffFishingSkill, moonPhase);
+        bool cloudBackground = main?.WorldEvents?.CloudBackgroundActive == true;
+        int fishingLevel = FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon, buffFishingSkill, moonPhase, cloudBackground);
         LastFishingLevel = fishingLevel;
         CratePotionActive = cratePotion;
         LastChumsInWater = CountChumsInWater(main);
@@ -549,7 +550,8 @@ public partial class FishingSystem : Node3D
             (player.Buffs.HasBuff("Tipsy") ? 5 : 0) +
             (player.CanFloatInWater && wet ? 5 : 0);
         int moonPhase = main?.DayCycleNode?.MoonPhase ?? 2;
-        return FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon, buffFishingSkill, moonPhase);
+        bool cloudBackground = main?.WorldEvents?.CloudBackgroundActive == true;
+        return FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon, buffFishingSkill, moonPhase, cloudBackground);
     }
 
     public int PolePowerForTest(string itemId) => FishingLoot.GetPolePower(itemId);

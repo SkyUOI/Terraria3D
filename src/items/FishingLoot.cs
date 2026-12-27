@@ -47,7 +47,8 @@ public readonly record struct FishingCatchContext(
     bool GlowingMushrooms,
     int HeightLevel,
     string? QuestFish = null,
-    bool Junk = false);
+    bool Junk = false,
+    bool Remix = false);
 
 /// <summary>
 /// Data rules ported from vanilla 1.4.8.5 Item.cs (fishingPole/bait powers),
@@ -64,6 +65,13 @@ public readonly record struct FishingCatchContext(
 /// </summary>
 public static class FishingLoot
 {
+    /// <summary>Vanilla GameContentFishDropPopulator.RemixDrops order (Uncommon, 1/1).</summary>
+    public static readonly string[] RemixQuestFish =
+    [
+        "Harpyfish", "FallenStarfish", "TheFishofCthulu", "Bunnyfish", "DynamiteFish",
+        "ZombieFish", "Bonefish", "Batfish", "Jewelfish", "Spiderfish",
+    ];
+
     public static int GetPolePower(string? itemId) => itemId switch
     {
         "WoodFishingPole" => 5,
@@ -366,7 +374,13 @@ public static class FishingLoot
         rare = Rule1(true, 5, !s.Legendary && !s.VeryRare && s.Uncommon, "BombFish");
         if (rare != null) return rare;
 
-        // RemixDrops omitted (remix world not implemented).
+        // RemixDrops: AddQuestFishForRemix(Uncommon, 1, item) for 10 quest fish,
+        // matching only when Main.remixWorld and the active Angler quest is that fish.
+        if (s.Remix && s.Uncommon)
+        {
+            for (int i = 0; i < RemixQuestFish.Length; i++)
+                if (s.QuestFish == RemixQuestFish[i]) return RemixQuestFish[i];
+        }
 
         // DungeonDrops.
         bool dungeon = s.ZoneDungeon && s.DownedBoss3;

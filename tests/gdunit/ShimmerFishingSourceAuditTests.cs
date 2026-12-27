@@ -123,4 +123,42 @@ public partial class ShimmerFishingSourceAuditTests
             ZoneBeach: false, Ocean: false, ZoneDungeon: false, GlowingMushrooms: false, HeightLevel: 1);
         AssertString(Catch(desert, [4, 4, 9, 4, 0])).OverrideFailureMessage("Desert legendary roll 0 should catch ThisIsCanonNow").IsEqual("ThisIsCanonNow");
     }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void RemixDropsCatchTenQuestFishOnlyInRemixWorld()
+    {
+        string[] expectedFish =
+        [
+            "Harpyfish", "FallenStarfish", "TheFishofCthulu", "Bunnyfish", "DynamiteFish",
+            "ZombieFish", "Bonefish", "Batfish", "Jewelfish", "Spiderfish",
+        ];
+        AssertInt(FishingLoot.RemixQuestFish.Length).IsEqual(10);
+        AssertInt(expectedFish.Length).IsEqual(10);
+        for (int i = 0; i < expectedFish.Length; i++)
+            AssertString(FishingLoot.RemixQuestFish[i]).IsEqual(expectedFish[i]);
+
+        FishingCatchContext Make(string fish, bool remix) => new(
+            HardMode: false, InWater: true, InLava: false, InHoney: false, CanFishInLava: false,
+            Crate: false, Common: false, Uncommon: true, Rare: false, VeryRare: false, Legendary: false,
+            BloodMoon: false, DidNotUseCombatBook: true, DownedBoss3: false, Water1000: false,
+            RolledCorruption: false, RolledCrimson: false, RolledJungle: false, RolledSnow: false,
+            RolledDesert: false, ZoneHallow: false, ZoneSnow: false, ZoneDesert: false,
+            ZoneBeach: false, Ocean: false, ZoneDungeon: false, GlowingMushrooms: false,
+            HeightLevel: 0, QuestFish: fish, Junk: false, Remix: remix);
+
+        foreach (string fish in expectedFish)
+        {
+            AssertString(Catch(Make(fish, remix: true), []))
+                .OverrideFailureMessage($"Remix world Uncommon quest {fish} must catch via RemixDrops at any height")
+                .IsEqual(fish);
+            string normalCatch = Catch(Make(fish, remix: false), []);
+            if (fish is "Harpyfish" or "FallenStarfish" or "TheFishofCthulu")
+                AssertString(normalCatch).OverrideFailureMessage($"Normal world HeightLevel 0 FloatingIsland quest {fish}").IsEqual(fish);
+            else
+                AssertString(normalCatch)
+                    .OverrideFailureMessage($"Normal world Uncommon quest {fish} must not use RemixDrops at HeightLevel 0")
+                    .IsNotEqual(fish);
+        }
+    }
 }

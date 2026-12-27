@@ -354,7 +354,7 @@ public partial class FishingSystem : Node3D
             ZoneHallow: zoneHallow, ZoneSnow: zoneSnow, ZoneDesert: zoneDesert, ZoneBeach: beach,
             Ocean: ocean, ZoneDungeon: zoneDungeon, GlowingMushrooms: glowingMushrooms,
             HeightLevel: heightLevel, QuestFish: string.IsNullOrEmpty(questFish) ? null : questFish,
-            Junk: junk);
+            Junk: junk, Remix: WorldPlan.RemixTerrainActive);
     }
 
     private static int EstimateWaterTiles(Main? main, Vector3 bobberPos)

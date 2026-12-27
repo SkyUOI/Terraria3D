@@ -26,6 +26,10 @@ public partial class FishingSystem : Node3D
     public int LastRollFishingLevel { get; private set; }
     /// <summary>Number of floating Chum Buckets counted in the bobber's pond on the last cast.</summary>
     public int LastChumsInWater { get; private set; }
+    /// <summary>Last Projectile.TryBuildFishingContext fishery atmosphere factor (0.25..1).</summary>
+    public float LastFishingAtmosphere { get; private set; } = 1f;
+    /// <summary>Last waterNeededToFish after altitude atmosphere scaling of base 300.</summary>
+    public int LastWaterNeededToFish { get; private set; } = FishingLoot.BaseWaterNeededToFish;
     public bool CratePotionActive { get; private set; }
     public string SonarText => _sonarLabel?.Text ?? string.Empty;
     public bool SonarTextVisible => _sonarLabel?.Visible == true;
@@ -239,6 +243,8 @@ public partial class FishingSystem : Node3D
         LastFishingLevel = 0;
         LastRollFishingLevel = 0;
         LastChumsInWater = 0;
+        LastFishingAtmosphere = 1f;
+        LastWaterNeededToFish = FishingLoot.BaseWaterNeededToFish;
         CratePotionActive = false;
         // Preserve the legacy catch table when the inventory holds no fishing pole:
         // existing tests arm a bobber directly without granting a pole.
@@ -312,7 +318,10 @@ public partial class FishingSystem : Node3D
         // inHoney before GetFishingConditions (applies in Remix too).
         if (WorldPlan.NotTheBeesWorld && NextInt(2) == 0)
             inHoney = false;
-        int waterNeededToFish = FishingLoot.BaseWaterNeededToFish;
+        float atmosphere = GetFishingAtmosphere(main, _bobberBasePos);
+        LastFishingAtmosphere = atmosphere;
+        int waterNeededToFish = FishingLoot.WaterNeededToFishFromAtmosphere(atmosphere);
+        LastWaterNeededToFish = waterNeededToFish;
         fishingLevel = FishingLoot.ApplyWaterQuality(fishingLevel, waterTilesCount, waterNeededToFish);
         fishingLevel = FishingLoot.ApplyLuck(fishingLevel, player.Luck, NextFloat);
         LastRollFishingLevel = fishingLevel;
@@ -475,6 +484,27 @@ public partial class FishingSystem : Node3D
             return Math.Clamp(_floatRollQueue.Dequeue(), 0f, 0.99999f);
         return GD.Randf();
     }
+
+    /// <summary>
+    /// Projectile.TryBuildFishingContext atmosphere factor mapped to 3D coordinates:
+    /// bobber voxel Y relative to BiomeDetector.GetPlayableSurfaceHeight (relocated
+    /// surface in Remix worlds) with the compressed project width 360 voxels.
+    /// </summary>
+    private static float GetFishingAtmosphere(Main? main, Vector3 bobberWorld)
+    {
+        if (main?.Terrain == null) return 1f;
+        Vector3 local = main.Terrain.ToLocal(bobberWorld);
+        float surface = BiomeDetector.GetPlayableSurfaceHeight(local.X, local.Z);
+        return FishingLoot.ComputeFishingAtmosphere(local.Y, surface,
+            WorldPlan.MacroHalfX * 2f, FishingLoot.ProjectWorldSurfaceVoxels);
+    }
+
+    public float FishingAtmosphereForTest(float bobberVoxelY, float surfaceVoxelY,
+        float worldWidthVoxels, float worldSurfaceVoxels) =>
+        FishingLoot.ComputeFishingAtmosphere(bobberVoxelY, surfaceVoxelY, worldWidthVoxels, worldSurfaceVoxels);
+
+    public int WaterNeededToFishForTest(float atmo) =>
+        FishingLoot.WaterNeededToFishFromAtmosphere(atmo);
 
     private static bool IsUnderRockLayer(Main? main, Vector3 worldPos)
     {

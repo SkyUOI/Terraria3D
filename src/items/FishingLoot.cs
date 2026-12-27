@@ -61,9 +61,9 @@ public readonly record struct FishingCatchContext(
 /// Moon phases, luck, buffs and CratePotion follow Player.GetFishingConditions /
 /// Projectile.TryBuildFishingContext. Floating Chum Bucket +11/+6/+3 pond bonuses and
 /// cloudBGAlpha 1.1 overcast bonus are implemented. Pond water area uses the project FluidSystem volume
-/// estimate with the vanilla base waterNeededToFish of 300 (global worldSurface
-/// atmosphere scaling omitted because project coordinates do not match vanilla's
-/// global tile rows). JunkDrops use exact
+/// estimate with the vanilla base waterNeededToFish of 300 scaled by the
+/// Projectile.TryBuildFishingContext altitude atmosphere factor (3D mapping in
+/// ComputeFishingAtmosphere). JunkDrops use exact
 /// GameContentFishDropPopulator rules (1/8 Joja Cola, then 1/1 junk group). Angler
 /// quest fish use exact GameContentFishDropPopulator AddQuestFish rules and quest
 /// conditions.
@@ -239,6 +239,46 @@ public static class FishingLoot
     }
 
     public const int BaseWaterNeededToFish = 300;
+
+    /// <summary>
+    /// Vanilla Main.worldSurface equivalent (in voxels) for the compressed 3D map.
+    /// GetFishingHeightLevel maps vanilla heightLevel 0 (row &lt; worldSurface * 0.5)
+    /// to altitude delta &gt;= 180 voxels, so worldSurface = 2 * 180 = 360.
+    /// </summary>
+    public const float ProjectWorldSurfaceVoxels = 360f;
+
+    /// <summary>Project macro map width in voxels (WorldPlan.MacroHalfX * 2).</summary>
+    public const float ProjectWorldWidthVoxels = 360f;
+
+    /// <summary>
+    /// Vanilla Projectile.TryBuildFishingContext atmosphere factor:
+    /// num = maxTilesX / 4200; threshold = 60 + 10 * num^2;
+    /// atmo = (row - threshold) / (worldSurface / 6), clamped to [0.25, 1].
+    /// 3D mapping: project Y grows upward and the playable surface is the row=worldSurface
+    /// line, so row = worldSurfaceVoxels - (bobberVoxelY - surfaceVoxelY). Width 360 vs
+    /// vanilla 4200 keeps the same world-scale compression used by ocean structures.
+    /// </summary>
+    public static float ComputeFishingAtmosphere(float bobberVoxelY, float surfaceVoxelY,
+        float worldWidthVoxels = ProjectWorldWidthVoxels,
+        float worldSurfaceVoxels = ProjectWorldSurfaceVoxels)
+    {
+        if (worldSurfaceVoxels <= 0f) return 1f;
+        float num = worldWidthVoxels / 4200f;
+        num *= num;
+        float row = worldSurfaceVoxels - (bobberVoxelY - surfaceVoxelY);
+        float atmo = (row - (60f + 10f * num)) / (worldSurfaceVoxels / 6f);
+        if (atmo < 0.25f) atmo = 0.25f;
+        if (atmo > 1f) atmo = 1f;
+        return atmo;
+    }
+
+    /// <summary>Projectile.TryBuildFishingContext (int)(300f * fisher.atmo).</summary>
+    public static int WaterNeededToFishFromAtmosphere(float atmo)
+    {
+        if (atmo < 0.25f) atmo = 0.25f;
+        if (atmo > 1f) atmo = 1f;
+        return (int)(BaseWaterNeededToFish * atmo);
+    }
 
     /// <summary>Projectile.TryBuildFishingContext waterQuality fishing-level scaling.</summary>
     public static int ApplyWaterQuality(int fishingLevel, int waterTilesCount, int waterNeededToFish)

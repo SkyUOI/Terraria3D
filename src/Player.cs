@@ -212,6 +212,8 @@ public partial class Player : CharacterBody3D, IDamageable
         (Equipment.HasAccessory("Toolbelt") ? 1f : 0f) +
         (Equipment.HasAccessory("Toolbox") ? 1f : 0f);
     public float ToolRangeBonusBlocks => Equipment.HasAccessory("Toolbox") ? 1f : 0f;
+    /// <summary>Vanilla Player.canFloatInWater: Inner Tube (ItemID 4404) equipped in an accessory slot.</summary>
+    public bool CanFloatInWater => Equipment.HasAccessory("FloatingTube");
     public float TilePlacementSpeedMultiplier => Buffs.HasBuff("Builder") ? 1.25f : 1f;
     public float PlacementCooldownSeconds => 0.12f / TilePlacementSpeedMultiplier;
     public bool HasWeaponImbueBuff =>

@@ -153,6 +153,31 @@ func _test_moon_phase_and_luck() -> void:
 	assert_str(str(fishing.SelectCrateWithRemixOceanForTest(
 		false, true, true, 1, true, false, false, false, false, true, []))).is_equal("GoldenCrate")
 
+	# Vanilla FloatingTube (Item 4404) canFloatInWater && wet +5 fishing skill:
+	# dry = 80; wet + Inner Tube = (50+50+5)*0.8 = 84; wet without Inner Tube = 80.
+	player.ClearEquippedGear()
+	assert_int(int(fishing.CurrentFishingLevel(player))).override_failure_message(
+		"Dry fishing level should be 80").is_equal(80)
+	world.FluidSystem.AddFluidBox("WetFishingTest", 1, player.global_position, Vector3(1.2, 1.2, 1.2))
+	assert_int(int(fishing.CurrentFishingLevel(player))).override_failure_message(
+		"Wet without FloatingTube should stay 80").is_equal(80)
+	player.GiveItem("FloatingTube", 1)
+	assert_bool(player.EquipAccessory("FloatingTube")).override_failure_message(
+		"Could not equip FloatingTube").is_true()
+	assert_bool(bool(player.CanFloatInWater)).is_true()
+	assert_int(int(fishing.CurrentFishingLevel(player))).override_failure_message(
+		"Wet with FloatingTube +5 should raise 80 -> 84").is_equal(84)
+	fishing.SetFloatRollQueueForTest([1.0, 0.0])
+	fishing.SetRollQueueForTest([1, 1, 1, 1, 0, 50, 9, 9, 9, 9])
+	fishing.ArmCastForTest(base)
+	assert_bool(bool(fishing.ReelIn(player))).is_true()
+	assert_int(int(fishing.LastFishingLevel)).override_failure_message(
+		"ReelIn should include wet FloatingTube +5").is_equal(84)
+	player.ClearEquippedGear()
+	assert_bool(bool(player.CanFloatInWater)).is_false()
+	assert_int(int(fishing.CurrentFishingLevel(player))).override_failure_message(
+		"Wet without FloatingTube after unequip should return 80").is_equal(80)
+
 	# Normal world Corruption is still rolled at height 0.
 	assert_str(str(fishing.SelectCatchForTest(false, "Corruption", 0, 1, false, false,
 		false, true, false, false, false, false, false, false, true, [4, 4, 9, 4]))).override_failure_message(

@@ -290,8 +290,11 @@ public partial class FishingSystem : Node3D
         bool raining = main?.WorldEvents?.IsRaining == true;
         bool bloodMoon = main?.WorldEvents?.IsBloodMoon == true;
         double minutes = main?.DayCycleNode?.Minutes ?? 600.0;
+        bool wet = main?.FluidSystem?.GetFluidAt(player.GlobalPosition) is { } bodyFluid &&
+            bodyFluid != FluidType.None;
         int buffFishingSkill = player.Buffs.GetCombinedEffects().FishingPowerBonus +
-            (player.Buffs.HasBuff("Tipsy") ? 5 : 0);
+            (player.Buffs.HasBuff("Tipsy") ? 5 : 0) +
+            (player.CanFloatInWater && wet ? 5 : 0);
         bool cratePotion = player.HasBuff("Crate");
         int moonPhase = main?.DayCycleNode?.MoonPhase ?? 2;
         int fishingLevel = FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon, buffFishingSkill, moonPhase);
@@ -540,8 +543,11 @@ public partial class FishingSystem : Node3D
         bool raining = main?.WorldEvents?.IsRaining == true;
         bool bloodMoon = main?.WorldEvents?.IsBloodMoon == true;
         double minutes = main?.DayCycleNode?.Minutes ?? 600.0;
+        bool wet = main?.FluidSystem?.GetFluidAt(player.GlobalPosition) is { } bodyFluid &&
+            bodyFluid != FluidType.None;
         int buffFishingSkill = player.Buffs.GetCombinedEffects().FishingPowerBonus +
-            (player.Buffs.HasBuff("Tipsy") ? 5 : 0);
+            (player.Buffs.HasBuff("Tipsy") ? 5 : 0) +
+            (player.CanFloatInWater && wet ? 5 : 0);
         int moonPhase = main?.DayCycleNode?.MoonPhase ?? 2;
         return FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon, buffFishingSkill, moonPhase);
     }

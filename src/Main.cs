@@ -311,6 +311,16 @@ public partial class Main : Node3D
     /// <summary>Resolve a block ID to its base voxel model ID for tests and world systems.</summary>
     public int GetBlockModel(string blockId) => Blocks.Model(blockId);
 
+    /// <summary>Test helper: write a generated-palette block directly into the loaded terrain.</summary>
+    public void SetVoxelForTest(Vector3I voxelPos, string blockId)
+    {
+        if (Terrain == null) return;
+        int model = Blocks.Model(blockId);
+        if (model <= 0) return;
+        using var tool = Terrain.GetVoxelTool();
+        tool?.SetVoxel(voxelPos, (ulong)model);
+    }
+
     public int GetBlockModel(string blockId, int shape) => Blocks.Model(blockId, shape);
 
     /// <summary>Item dropped when a block ID is broken (empty for decorative plants).</summary>

@@ -1481,6 +1481,11 @@ internal static class WorldFeatures
             FillBox(data, origin, size, cx - 5, cx - 2, cy, cy, cz - 1, cz + 1, honeyPlat);
             FillBox(data, origin, size, cx + 2, cx + 5, cy + 1, cy + 1, cz - 1, cz + 1, honeyPlat);
         }
+        // Vanilla HiveBiome.CreateStandForLarva / BeeLarvaInBeehives: one Larva (Tile 231)
+        // resting on the beehive floor/platform; breaking it summons Queen Bee.
+        ushort larvaBlock = (ushort)Blocks.Model("Larva");
+        if (larvaBlock != 0)
+            SetIfInBounds(data, origin, size, cx + 4, cy + 2, cz, larvaBlock);
     }
 
     private static void GenerateMarbleCave(Span<ushort> data, Vector3I origin, Vector3I size)

@@ -370,6 +370,7 @@ internal static class BlockPalette
     private static readonly (string Id, int Tile, string Color)[] LatePlantRows =
     [
         ("JungleVines", 62, "3f7a2f"),
+        ("Larva", 231, "6b5a2a"),
     ];
 
     private static bool _echoBlocksVisible;
@@ -1573,6 +1574,20 @@ internal static class BlockPalette
             int row = rowStart + i;
             using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
             if (source == null) continue;
+            if (tile == 231)
+            {
+                // Tiles_231.png is a 7-frame vertical strip of 54x54 (3x3 tile) Larva frames;
+                // compress frame 0 into the single 16x16 cutout atlas cell.
+                using var frame = source.GetRegion(new Rect2I(0, 0, Math.Min(54, source.GetWidth()), Math.Min(54, source.GetHeight())));
+                if (frame != null)
+                {
+                    frame.Resize(pixels, pixels, Image.Interpolation.Nearest);
+                    for (int y = 0; y < pixels; y++)
+                        for (int x = 0; x < pixels; x++)
+                            atlas.SetPixel(x, row * pixels + y, frame.GetPixel(x, y));
+                }
+                continue;
+            }
             for (int y = 0; y < pixels; y++)
                 for (int x = 0; x < pixels; x++)
                 {
@@ -1644,7 +1659,7 @@ internal static class BlockPalette
     public static bool SupportsShaping(string id) =>
         !id.EndsWith("Trunk", StringComparison.Ordinal) &&
         id is not ("Leaves" or "Air" or "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "AbigailsFlower" or
-            "JungleRose" or "Vines" or "JungleVines" or "HallowedPlants" or "MushroomPlants" or "AshPlants" or "RadioThingMonolith" or "CobwebBlock" or "MinecartTrack" or "PressureTrack" or "BoosterTrack");
+            "JungleRose" or "Vines" or "JungleVines" or "HallowedPlants" or "MushroomPlants" or "AshPlants" or "Larva" or "RadioThingMonolith" or "CobwebBlock" or "MinecartTrack" or "PressureTrack" or "BoosterTrack");
 
     public static bool IsTrackBlock(string id) => id is "MinecartTrack" or "PressureTrack" or "BoosterTrack";
 

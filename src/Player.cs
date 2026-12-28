@@ -1898,6 +1898,16 @@ public partial class Player : CharacterBody3D, IDamageable
         string blockId = Blocks.Id(modelId);
         if (blockId == "Air") return false;
 
+        if (blockId == "Larva")
+        {
+            if (MiningSystem.GetPickaxePower(toolId) <= 0) return false;
+            bool brokeLarva = _main.MiningSystem.StrikeBlock(_main.Terrain, voxelPos, blockId, toolId, out _);
+            if (!brokeLarva) return false;
+            RemoveTerrainCell(tool, voxelPos);
+            _main.SpawnManager?.SpawnBossNearPlayer("QueenBee");
+            return true;
+        }
+
         if (Blocks.IsCuttableModel(modelId))
             return CutPlant(tool, voxelPos);
 

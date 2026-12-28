@@ -304,11 +304,15 @@ internal static class WorldFeatures
     /// with MushroomGrass/CrispyHoneyBlock in the lava-adjacent band; SlushBlock becomes
     /// HoneyBlock and ocean-strip Sand becomes HoneyBlock. Ores, dungeon/temple bricks,
     /// clay/silt, clouds, wood, structures and the Underworld keep their identities.
+    /// Remix + Not the Bees (Get Fixed Boi/Zenith) compressed mapping converts the
+    /// relocated surface/underground/mushroom bands (depth 220..394) only in the central
+    /// map, preserving the outer 1/7 evil strips (|x| >= 129) and inverted roof/headroom/
+    /// Underworld, matching Vanilla NotTheBees' Remix skip conditions.
     /// Compressed 3D mapping is pure world coordinates so chunks overlap seamlessly.
     /// </summary>
     public static void ApplyNotTheBeesTerrain(Span<ushort> data, Vector3I origin, Vector3I size)
     {
-        if (!WorldPlan.NotTheBeesWorld || WorldPlan.RemixTerrainActive) return;
+        if (!WorldPlan.NotTheBeesWorld) return;
         EnsureBlockCache();
         if (_notTheBeesMap.Count == 0) RefreshBlockCache();
         if (_notTheBeesMap.Count == 0) return;
@@ -334,7 +338,18 @@ internal static class WorldFeatures
                     if (model == 0) continue;
                     int worldY = origin.Y + y;
                     int depth = surface - worldY;
-                    if (depth < 0 || depth > NotTheBeesCrispyBottomDepth) continue;
+                    if (WorldPlan.RemixTerrainActive)
+                    {
+                        // Remix+NotBees central surface/underground/mushroom bands only;
+                        // keep outer evil strips (FinishRemixWorld) and roof/Underworld.
+                        if (depth < WorldPlan.RemixSurfaceGroundDepth ||
+                            depth >= WorldPlan.RemixMushroomHighDepth) continue;
+                        if (System.Math.Abs(worldX) >= WorldPlan.RemixOuterEvilStripMinAbsX) continue;
+                    }
+                    else if (depth < 0 || depth > NotTheBeesCrispyBottomDepth)
+                    {
+                        continue;
+                    }
                     ushort next = model;
                     if (_notTheBeesMap.TryGetValue(model, out byte kind))
                     {

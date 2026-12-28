@@ -48,13 +48,11 @@ func test_menu_night_sky_color_formula_and_starfield() -> void:
 	var background = menu.get_node("Background")
 	var starfield = background.get_parent().find_child("MenuStarfield", true, false)
 	var sky := menu.find_child("TerrariaSkyGradient", true, false) as TextureRect
-	var cliffs := background.find_child("Cliffs", true, false) as TextureRect
-	var valley := background.find_child("Valley", true, false) as TextureRect
 	assert_object(sky).override_failure_message("Sky gradient missing").is_not_null()
-	assert_object(cliffs).is_not_null()
-	assert_object(valley).is_not_null()
 	assert_object(starfield).override_failure_message("MenuStarfield missing").is_not_null()
-	if sky == null or cliffs == null or valley == null or starfield == null:
+	assert_int(int(background.LayerCountForTest)).override_failure_message(
+		"Vanilla style-13 surface layers missing").is_equal(5)
+	if sky == null or starfield == null:
 		menu.queue_free()
 		return
 
@@ -76,8 +74,7 @@ func test_menu_night_sky_color_formula_and_starfield() -> void:
 	await get_tree().process_frame
 	_assert_color(background.CurrentSkyTintForTest, Color(1, 1, 1), "day tint")
 	_assert_color(sky.modulate, Color(1, 1, 1), "day sky gradient modulate")
-	_assert_color(cliffs.modulate, Color(1, 1, 1), "day cliffs modulate")
-	_assert_color(valley.modulate, Color(1, 1, 1), "day valley modulate")
+	_assert_color(background.LayerTintForTest, Color(1, 1, 1), "day layers tint")
 	assert_bool(bool(starfield.IsActiveForTest)).is_false()
 	assert_bool(bool(starfield.StarsVisibleForTest)).is_false()
 	var count := int(starfield.StarCountForTest)
@@ -104,8 +101,7 @@ func test_menu_night_sky_color_formula_and_starfield() -> void:
 	var night := Color(35.0 / 255.0, 35.0 / 255.0, 35.0 / 255.0)
 	_assert_color(background.CurrentSkyTintForTest, night, "night tint")
 	_assert_color(sky.modulate, night, "night sky gradient modulate")
-	_assert_color(cliffs.modulate, night, "night cliffs modulate")
-	_assert_color(valley.modulate, night, "night valley modulate")
+	_assert_color(background.LayerTintForTest, night, "night layers tint")
 	assert_bool(bool(starfield.IsActiveForTest)).is_true()
 	assert_bool(bool(starfield.StarsVisibleForTest)).is_true()
 	var brightness := int(starfield.StarBrightnessForTest(0))

@@ -40,6 +40,20 @@ func test_title_sun_moon_matches_vanilla_timing_and_path() -> void:
 	if sun_moon == null:
 		menu.queue_free()
 		return
+	# Vanilla draw order: stars -> sun/moon -> surface trees -> logo/buttons.
+	# SunMoon must not be top_level (which rendered it above menu controls).
+	assert_bool(sun_moon.top_level).override_failure_message(
+		"SunMoon must stay in tree order behind the title layers/buttons, not top_level").is_false()
+	var sun_parent: Node = sun_moon.get_parent().get_parent()
+	var background_node: Node = menu.get_node("Background")
+	var main_buttons: Node = menu.get_node("MainButtons")
+	var logo_node: Node = menu.get_node("LocateLogo")
+	assert_bool(sun_parent.get_index() < background_node.get_index()).override_failure_message(
+		"Sun/moon must draw before the surface background layers").is_true()
+	assert_bool(background_node.get_index() < main_buttons.get_index()).override_failure_message(
+		"Surface layers must draw behind menu buttons").is_true()
+	assert_bool(background_node.get_index() < logo_node.get_index()).override_failure_message(
+		"Surface layers must draw behind the animated logo").is_true()
 	menu.set_process(false)
 
 	# Vanilla title defaults: dayTime=true, Main.time=13500.
@@ -62,11 +76,11 @@ func test_title_sun_moon_matches_vanilla_timing_and_path() -> void:
 	assert_bool(sun_moon.visible).is_true()
 	assert_str(sun_moon.texture.resource_path).ends_with("Sun.png")
 	assert_int(sun_moon.vframes).is_equal(1)
-	assert_vector(sun_moon.position).is_equal_approx(sun["position"], Vector2(0.01, 0.01))
-	assert_float(sun_moon.position.x / 1536.0).is_equal_approx(762.0 / 1700.0, 0.002)
-	assert_float(sun_moon.scale.x).is_equal_approx(sun["scale"], 0.001)
-	assert_float(sun_moon.scale.y).is_equal_approx(sun["scale"], 0.001)
-	assert_float(sun_moon.rotation).is_equal_approx(sun["rotation"], 0.001)
+	assert_vector(sun_moon.global_position).is_equal_approx(sun["position"], Vector2(0.01, 0.01))
+	assert_float(sun_moon.global_position.x / 1536.0).is_equal_approx(762.0 / 1700.0, 0.002)
+	assert_float(sun_moon.global_scale.x).is_equal_approx(float(sun["scale"]), 0.001)
+	assert_float(sun_moon.global_scale.y).is_equal_approx(float(sun["scale"]), 0.001)
+	assert_float(absf(angle_difference(float(sun_moon.global_rotation), float(sun["rotation"])))).is_equal_approx(0.0, 0.001)
 
 	# Day runs 0..54000 then wraps to time=0 nightTime=false.
 	menu.SetMenuCelestialForTest(53980.0, true, 0, 0)
@@ -91,11 +105,11 @@ func test_title_sun_moon_matches_vanilla_timing_and_path() -> void:
 	assert_str(sun_moon.texture.resource_path).ends_with("Moon_2.png")
 	assert_int(sun_moon.vframes).is_equal(8)
 	assert_int(sun_moon.frame).is_equal(3)
-	assert_vector(sun_moon.position).is_equal_approx(moon["position"], Vector2(0.01, 0.01))
-	assert_vector(sun_moon.position).is_equal_approx(Vector2(768, 180), Vector2(0.01, 0.01))
-	assert_float(sun_moon.scale.x).is_equal_approx(moon["scale"], 0.001)
-	assert_float(sun_moon.scale.y).is_equal_approx(moon["scale"], 0.001)
-	assert_float(sun_moon.rotation).is_equal_approx(moon["rotation"], 0.001)
+	assert_vector(sun_moon.global_position).is_equal_approx(moon["position"], Vector2(0.01, 0.01))
+	assert_vector(sun_moon.global_position).is_equal_approx(Vector2(768, 180), Vector2(0.01, 0.01))
+	assert_float(sun_moon.global_scale.x).is_equal_approx(float(moon["scale"]), 0.001)
+	assert_float(sun_moon.global_scale.y).is_equal_approx(float(moon["scale"]), 0.001)
+	assert_float(absf(angle_difference(float(sun_moon.global_rotation), float(moon["rotation"])))).is_equal_approx(0.0, 0.001)
 
 	# Night runs 0..32400 then wraps to time=0 dayTime=true and increments moonPhase.
 	menu.SetMenuCelestialForTest(32390.0, false, 3, 2)
@@ -109,7 +123,7 @@ func test_title_sun_moon_matches_vanilla_timing_and_path() -> void:
 	await get_tree().process_frame
 	assert_str(sun_moon.texture.resource_path).ends_with("Sun.png")
 	assert_int(sun_moon.vframes).is_equal(1)
-	assert_vector(sun_moon.position).is_equal_approx(Vector2(-114, 430), Vector2(0.01, 0.01))
+	assert_vector(sun_moon.global_position).is_equal_approx(Vector2(-114, 430), Vector2(0.01, 0.01))
 
 	# Responsive 1024x768 path uses current viewport width.
 	get_tree().root.size = Vector2i(1024, 768)
@@ -117,7 +131,7 @@ func test_title_sun_moon_matches_vanilla_timing_and_path() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var moon_small := _moon_expected(1024.0, 16200.0)
-	assert_vector(sun_moon.position).is_equal_approx(moon_small["position"], Vector2(0.01, 0.01))
+	assert_vector(sun_moon.global_position).is_equal_approx(moon_small["position"], Vector2(0.01, 0.01))
 
 	get_tree().root.size = Vector2i(1536, 900)
 	menu.queue_free()

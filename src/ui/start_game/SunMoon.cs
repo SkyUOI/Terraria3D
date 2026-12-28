@@ -15,9 +15,10 @@ public partial class SunMoon : Sprite2D
 
     public override void _Ready()
     {
-        // Vanilla title celestial bodies are positioned directly in screen space.
-        TopLevel = true;
-        _startGame = Owner as StartGame ?? GetParent()?.GetParent() as StartGame;
+        // Vanilla DrawSunAndMoon draws in screen space, before DrawBG (trees) and
+        // DrawMenu (logo/buttons), so it must stay in the scene's tree order rather
+        // than using top_level (which draws above the menu controls).
+        _startGame = Owner as StartGame ?? GetParent()?.GetParent()?.GetParent() as StartGame;
         ApplyCelestialState();
     }
 
@@ -55,9 +56,7 @@ public partial class SunMoon : Sprite2D
             Frame = 0;
             Texture = Sun;
         }
-        Position = new Vector2(x, y);
-        Rotation = rotation;
-        Scale = new Vector2(scale, scale);
+        GlobalTransform = new Transform2D(rotation, new Vector2(scale, scale), 0f, new Vector2(x, y));
         Visible = true;
     }
 
@@ -88,9 +87,7 @@ public partial class SunMoon : Sprite2D
         int frame = Math.Clamp(moonPhase, 0, MoonFrames - 1);
         if (Frame != frame)
             Frame = frame;
-        Position = new Vector2(x, y);
-        Rotation = rotation;
-        Scale = new Vector2(scale, scale);
+        GlobalTransform = new Transform2D(rotation, new Vector2(scale, scale), 0f, new Vector2(x, y));
         Visible = true;
     }
 

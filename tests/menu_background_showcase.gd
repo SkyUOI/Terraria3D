@@ -1,8 +1,8 @@
 extends SceneTree
 
-# Rendered Vulkan showcase for UI-MAIN-MENU-BACKGROUND-PARITY:
-# 01: Main menu using reference Menu.png-style vanilla cliff/valley sky-island
-#     backdrop (Background_93 + Background_94) without pines or cloud bands.
+# Rendered Vulkan showcase for UI-MAIN-MENU-LOADING-TREES-SUN-FIX:
+# Vanilla forest background style 13 (WorldGen.SetForestBGSet):
+#   Mountain7/8 + three scrolling forest layers 343/342/341.
 
 var output := OS.get_environment("SCREENSHOT_DIR")
 
@@ -28,16 +28,18 @@ func run() -> void:
 		mask.visible = false
 	for _i in range(6):
 		await process_frame
-	var background := menu.get_node("Background") as Control
-	var cliffs := background.find_child("Cliffs", true, false) as TextureRect
-	var valley := background.find_child("Valley", true, false) as TextureRect
-	await shot("01_main_menu_reference_backdrop")
-	var ok := cliffs != null and valley != null and cliffs.visible and valley.visible \
-		and background.find_child("Pines", true, false) == null \
-		and background.find_child("HighClouds", true, false) == null \
-		and background.find_child("LowClouds", true, false) == null
-	print("Menu background showcase complete: ok=%s cliffs=%s valley=%s" % [
-		str(ok), str(cliffs != null), str(valley != null)])
+	var background: Node = menu.get_node("Background")
+	if background.has_method("SetLayerClockForTest"):
+		background.SetLayerClockForTest(0.0, 0.0)
+	await shot("01_main_menu_style13_layers")
+	var names := ["Mountain7", "Mountain8", "Forest343", "Forest342", "Forest341"]
+	var ok: bool = int(background.LayerCountForTest) == 5
+	for n in names:
+		ok = ok and bool(background.HasLayerForTest(n))
+	ok = ok and str(background.LayerTexturePathForTest("Forest343")).ends_with("Background_343.png")
+	ok = ok and str(background.LayerTexturePathForTest("Forest342")).ends_with("Background_342.png")
+	ok = ok and str(background.LayerTexturePathForTest("Forest341")).ends_with("Background_341.png")
+	print("Menu background showcase complete: ok=%s layers=%s" % [str(ok), str(background.LayerCountForTest)])
 	menu.queue_free()
 	await create_timer(0.3).timeout
 	quit(0 if ok else 1)

@@ -30,6 +30,14 @@ public partial class Loading : Control
 
     public override void _Ready()
     {
+        // Vanilla DrawSplash draws the splash back cover-scaled across the whole
+        // viewport; KeepAspectCovered avoids exposing the engine clear color on
+        // widescreen/high-resolution windows.
+        BG.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        BG.ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize;
+        BG.StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered;
+        BG.MouseFilter = MouseFilterEnum.Ignore;
+
         Mask.Show();
         Tree.PivotOffset = Tree.Size;
         RandomTitle();
@@ -52,9 +60,26 @@ public partial class Loading : Control
         });
     }
 
-    private void Next()
+    private async void Next()
     {
-        GetTree().ChangeSceneToPacked(NextScene);
+        // Keep this loading screen (whose mask is already fully black) alive while
+        // the title scene runs its heavy _EnterTree/ModLoader initialization. A raw
+        // ChangeSceneToPacked removes the loading scene first, exposing the gray
+        // engine clear color for the whole initialization freeze.
+        Mask.Color = new Color(0, 0, 0, 1);
+        // Make sure the opaque black loading frame reaches the screen before the
+        // blocking title-scene initialization stalls the main thread.
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        if (!IsInsideTree()) return;
+        var tree = GetTree();
+        var oldScene = tree.CurrentScene;
+        var nextScene = NextScene.Instantiate();
+        if (oldScene != null)
+            oldScene.ProcessMode = ProcessModeEnum.Disabled;
+        tree.Root.AddChild(nextScene);
+        tree.CurrentScene = nextScene;
+        if (oldScene != null && oldScene != nextScene)
+            oldScene.QueueFree();
     }
 
     private void RandomTitle()

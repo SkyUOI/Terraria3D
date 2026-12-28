@@ -2,10 +2,7 @@
 
 [ext_resource type="Script" uid="uid://cb2cqk1bbugia" path="res://src/ui/start_game/StartGame.cs" id="1_0v006"]
 [ext_resource type="Script" uid="uid://dxmc5sl5kjs8q" path="res://src/ui/start_game/StartButton.cs" id="1_35y3l"]
-[ext_resource type="Texture2D" uid="uid://bxnpjduqknug2" path="res://src/ui/start_game/background/Background_53.png" id="2_pbyqp"]
-[ext_resource type="Texture2D" uid="uid://dls0nj74sr1w0" path="res://src/ui/start_game/background/Background_55.png" id="2_u75u3"]
 [ext_resource type="Script" uid="uid://bcuv7fyvon3um" path="res://src/ui/start_game/SunPathFollow.cs" id="3_1giy0"]
-[ext_resource type="Texture2D" uid="uid://d06hm0a7aq8xm" path="res://src/ui/start_game/background/Background_54.png" id="3_5o22s"]
 [ext_resource type="Texture2D" uid="uid://dbafgriyofipl" path="res://src/ui/start_game/sun_moon/Sun.png" id="3_jk8po"]
 [ext_resource type="Script" uid="uid://bm1iesi213dcb" path="res://src/ui/start_game/StartGameMask.cs" id="3_mvjoi"]
 [ext_resource type="Texture2D" uid="uid://t14i6ud13qyn" path="res://src/ui/start_game/sun_moon/moon/Moon_0.png" id="4_1giy0"]
@@ -28,6 +25,11 @@
 [ext_resource type="Script" uid="uid://ldbuwnkcj1nt" path="res://src/ui/start_game/MenuBackground.cs" id="14_5o22s"]
 [ext_resource type="Texture2D" uid="uid://ufv25yhj1ac8" path="res://src/ui/start_game/sun_moon/moon/Moon_8.png" id="14_sdq55"]
 [ext_resource type="Script" uid="uid://dmsk5eobdkg4d" path="res://src/ui/start_game/ExitButton.cs" id="14_vo4f1"]
+[ext_resource type="Texture2D" uid="uid://bsshb8bvf0n3u" path="res://src/ui/start_game/background/Background_7.png" id="15_80eri"]
+[ext_resource type="Texture2D" uid="uid://bhmp2neyshhgx" path="res://src/ui/start_game/background/Background_341.png" id="15_jyqst"]
+[ext_resource type="Texture2D" uid="uid://b6ndld6807l4g" path="res://src/ui/start_game/background/Background_8.png" id="16_iel43"]
+[ext_resource type="Texture2D" uid="uid://dhk6c4axa2qx1" path="res://src/ui/start_game/background/Background_342.png" id="16_sdq55"]
+[ext_resource type="Texture2D" uid="uid://d32vowtjdrnur" path="res://src/ui/start_game/background/Background_343.png" id="17_80eri"]
 [ext_resource type="PackedScene" uid="uid://b5du1hplkppul" path="res://src/ui/start_game/player_choose.tscn" id="29_sdq55"]
 [ext_resource type="Script" uid="uid://c8ifis0lg4aoi" path="res://src/ui/start_game/UIManager.cs" id="31_sdq55"]
 [ext_resource type="Script" uid="uid://p2u1bb43jbxm" path="res://src/ui/start_game/SettingsPanel.cs" id="32_80eri"]
@@ -84,48 +86,10 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("14_5o22s")
-FirstDayLayers = Array[Texture2D]([ExtResource("2_u75u3")])
-SecondDayLayers = Array[Texture2D]([ExtResource("3_5o22s")])
-ThirdDayLayers = Array[Texture2D]([ExtResource("2_pbyqp")])
-
-[node name="Parallax2D3" type="Parallax2D" parent="Background" unique_id=760019293]
-scroll_offset = Vector2(0, 264)
-repeat_size = Vector2(1843.2, 0)
-autoscroll = Vector2(15, 0)
-
-[node name="ThirdLayer" type="Sprite2D" parent="Background/Parallax2D3" unique_id=1937925452]
-texture_repeat = 2
-scale = Vector2(0.9, 0.9)
-texture = ExtResource("2_pbyqp")
-centered = false
-region_enabled = true
-region_rect = Rect2(0, 0, 2048, 533)
-
-[node name="Parallax2D2" type="Parallax2D" parent="Background" unique_id=1387157753]
-scroll_offset = Vector2(0, 315)
-repeat_size = Vector2(2048, 0)
-autoscroll = Vector2(30, 0)
-
-[node name="SecondLayer" type="Sprite2D" parent="Background/Parallax2D2" unique_id=456612720]
-texture_repeat = 2
-texture = ExtResource("3_5o22s")
-centered = false
-region_enabled = true
-region_rect = Rect2(0, 0, 2048, 533)
-
-[node name="Parallax2D" type="Parallax2D" parent="Background" unique_id=1313805337]
-scroll_offset = Vector2(0, 355)
-repeat_size = Vector2(3072, 0)
-autoscroll = Vector2(50, 0)
-
-[node name="FirstLayer" type="Sprite2D" parent="Background/Parallax2D" unique_id=859617933]
-texture_repeat = 2
-scale = Vector2(1.5, 1.5)
-texture = ExtResource("2_u75u3")
-centered = false
-region_enabled = true
-region_rect = Rect2(0, 0, 2048, 533)
-region_filter_clip_enabled = true
+BackMountainLayers = [ExtResource("15_80eri"), ExtResource("16_iel43")]
+FirstDayLayers = [ExtResource("15_jyqst")]
+SecondDayLayers = [ExtResource("16_sdq55")]
+ThirdDayLayers = [ExtResource("17_80eri")]
 
 [node name="Start" type="Button" parent="." unique_id=1830542477]
 visible = false
@@ -161,11 +125,11 @@ grow_vertical = 2
 [node name="SinglePlayer" type="Button" parent="MainButtons" unique_id=452789790 node_paths=PackedStringArray("PlayerChoose", "UiManager")]
 layout_mode = 2
 size_flags_horizontal = 4
+theme_override_styles/focus = SubResource("StyleBoxFlat_wja57")
 theme_override_colors/font_color = Color(0.568627, 0.568627, 0.576471, 1)
 theme_override_colors/font_hover_color = Color(1, 0.843137, 0.305882, 1)
-theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 30
-theme_override_styles/focus = SubResource("StyleBoxFlat_wja57")
+theme_override_constants/outline_size = 3
 text = "Legacy.LegacyMenu.12"
 flat = true
 script = ExtResource("8_wja57")
@@ -175,11 +139,11 @@ UiManager = NodePath("../../UIManager")
 [node name="MultiPlayer" type="Button" parent="MainButtons" unique_id=748355948 node_paths=PackedStringArray("UiManager")]
 layout_mode = 2
 size_flags_horizontal = 4
+theme_override_styles/focus = SubResource("StyleBoxFlat_wja57")
 theme_override_colors/font_color = Color(0.568627, 0.568627, 0.576471, 1)
 theme_override_colors/font_hover_color = Color(1, 0.843137, 0.305882, 1)
-theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 30
-theme_override_styles/focus = SubResource("StyleBoxFlat_wja57")
+theme_override_constants/outline_size = 3
 text = "Legacy.LegacyMenu.13"
 flat = true
 script = ExtResource("9_wgx8q")
@@ -188,11 +152,11 @@ UiManager = NodePath("../../UIManager")
 [node name="Achievements" type="Button" parent="MainButtons" unique_id=1319711184 node_paths=PackedStringArray("UiManager")]
 layout_mode = 2
 size_flags_horizontal = 4
+theme_override_styles/focus = SubResource("StyleBoxFlat_wja57")
 theme_override_colors/font_color = Color(0.568627, 0.568627, 0.576471, 1)
 theme_override_colors/font_hover_color = Color(1, 0.843137, 0.305882, 1)
-theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 30
-theme_override_styles/focus = SubResource("StyleBoxFlat_wja57")
+theme_override_constants/outline_size = 3
 text = "Legacy.LegacyMenu.131"
 flat = true
 script = ExtResource("10_jk8po")
@@ -201,11 +165,11 @@ UiManager = NodePath("../../UIManager")
 [node name="Workshop" type="Button" parent="MainButtons" unique_id=1244709125 node_paths=PackedStringArray("UiManager")]
 layout_mode = 2
 size_flags_horizontal = 4
+theme_override_styles/focus = SubResource("StyleBoxFlat_wja57")
 theme_override_colors/font_color = Color(0.568627, 0.568627, 0.576471, 1)
 theme_override_colors/font_hover_color = Color(1, 0.843137, 0.305882, 1)
-theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 30
-theme_override_styles/focus = SubResource("StyleBoxFlat_wja57")
+theme_override_constants/outline_size = 3
 text = "Main.UI.Workshop"
 flat = true
 script = ExtResource("11_1giy0")
@@ -214,11 +178,11 @@ UiManager = NodePath("../../UIManager")
 [node name="Settings" type="Button" parent="MainButtons" unique_id=1469978759 node_paths=PackedStringArray("UiManager")]
 layout_mode = 2
 size_flags_horizontal = 4
+theme_override_styles/focus = SubResource("StyleBoxFlat_wja57")
 theme_override_colors/font_color = Color(0.568627, 0.568627, 0.576471, 1)
 theme_override_colors/font_hover_color = Color(1, 0.843137, 0.305882, 1)
-theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 30
-theme_override_styles/focus = SubResource("StyleBoxFlat_wja57")
+theme_override_constants/outline_size = 3
 text = "Legacy.LegacyMenu.14"
 flat = true
 script = ExtResource("12_upgu8")
@@ -227,11 +191,11 @@ UiManager = NodePath("../../UIManager")
 [node name="Credits" type="Button" parent="MainButtons" unique_id=850584924 node_paths=PackedStringArray("UiManager")]
 layout_mode = 2
 size_flags_horizontal = 4
+theme_override_styles/focus = SubResource("StyleBoxFlat_wja57")
 theme_override_colors/font_color = Color(0.568627, 0.568627, 0.576471, 1)
 theme_override_colors/font_hover_color = Color(1, 0.843137, 0.305882, 1)
-theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 30
-theme_override_styles/focus = SubResource("StyleBoxFlat_wja57")
+theme_override_constants/outline_size = 3
 text = "Main.UI.Credits"
 flat = true
 script = ExtResource("13_tu0qo")
@@ -240,11 +204,11 @@ UiManager = NodePath("../../UIManager")
 [node name="Exit" type="Button" parent="MainButtons" unique_id=1638908582]
 layout_mode = 2
 size_flags_horizontal = 4
+theme_override_styles/focus = SubResource("StyleBoxFlat_wgx8q")
 theme_override_colors/font_color = Color(0.568627, 0.568627, 0.576471, 1)
 theme_override_colors/font_hover_color = Color(1, 0.843137, 0.305882, 1)
-theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 30
-theme_override_styles/focus = SubResource("StyleBoxFlat_wgx8q")
+theme_override_constants/outline_size = 3
 text = "Legacy.LegacyMenu.15"
 flat = true
 script = ExtResource("14_vo4f1")

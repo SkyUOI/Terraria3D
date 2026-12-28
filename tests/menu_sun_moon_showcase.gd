@@ -39,12 +39,12 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	var sun_moon := menu.find_child("SunMoon", true, false) as Sprite2D
-	var ok_node: bool = sun_moon != null
+	var ok_node: bool = sun_moon != null and not sun_moon.top_level
 	if ok_node:
 		menu.SetMenuCelestialForTest(24535.0, true, 0, 0)
 		sun_moon.ApplyCelestialState()
 		await process_frame
-		var sun_pos: Vector2 = sun_moon.position
+		var sun_pos: Vector2 = sun_moon.global_position
 		var ok_sun: bool = sun_moon.texture.resource_path.ends_with("Sun.png") \
 			and absf(sun_pos.x / float(root.size.x) - 762.0 / 1700.0) < 0.01
 		await shot("01_day_sun_reference_phase_24535")
@@ -57,13 +57,27 @@ func run() -> void:
 		menu.SetMenuCelestialForTest(16200.0, false, 3, 2)
 		sun_moon.ApplyCelestialState()
 		await process_frame
-		var moon_pos: Vector2 = sun_moon.position
+		var moon_pos: Vector2 = sun_moon.global_position
 		var ok_moon: bool = sun_moon.texture.resource_path.ends_with("Moon_2.png") \
 			and sun_moon.vframes == 8 and sun_moon.frame == 3 \
 			and absf(moon_pos.x - float(root.size.x) * 0.5) < 1.0 \
 			and absf(moon_pos.y - 180.0) < 1.0
 		await shot("03_night_moon_midnight_phase3")
-		var ok: bool = ok_sun and ok_moon
+
+		# Explicit layering regression: at noon the sun sits behind the centered menu
+		# buttons (1024x768 overlaps SinglePlayer text). Capture to inspect that the
+		# button glyph outlines remain on top of the sun disc.
+		menu.SetMenuCelestialForTest(27000.0, true, 0, 0)
+		sun_moon.ApplyCelestialState()
+		await process_frame
+		await process_frame
+		var layered_ok: bool = not sun_moon.top_level \
+			and sun_moon.get_parent().get_parent().get_index() \
+				< menu.get_node("Background").get_index() \
+			and menu.get_node("Background").get_index() \
+				< menu.get_node("MainButtons").get_index()
+		await shot("04_sun_behind_buttons")
+		var ok: bool = ok_sun and ok_moon and layered_ok
 		print("Menu sun/moon showcase complete: ok=%s sun=%s moon=%s size=%s moon_pos=%s moon_tex=%s moon_vf=%s moon_frame=%s" % [
 			str(ok), str(ok_sun), str(ok_moon), str(root.size), str(moon_pos),
 			str(sun_moon.texture.resource_path), str(sun_moon.vframes), str(sun_moon.frame)])

@@ -2686,7 +2686,7 @@ public partial class MultiplayerManager : Node
         JsonSerializer.Serialize(CaptureWallState(solid, normal, wallId, variant));
 
     private static bool IsValidWallState(WallNetState? state) =>
-        state != null && WallCatalog.IsWallItem(state.WallId) &&
+        state != null && WallCatalog.IsKnownWall(state.WallId) &&
         WallSystem.IsUnitAxis(new Vector3I(state.Nx, state.Ny, state.Nz)) &&
         state.Variant >= 0 && state.Variant <= 2;
 

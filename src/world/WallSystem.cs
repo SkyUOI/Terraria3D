@@ -475,7 +475,7 @@ public partial class WallSystem : Node3D
     public bool PlaceWallWithVariant(Vector3I solidCell, Vector3I normal, string wallId, int variant)
     {
         if (MainScene?.Terrain == null || !IsUnitAxis(normal)) return false;
-        if (!WallCatalog.IsWallItem(wallId)) return false;
+        if (!WallCatalog.IsKnownWall(wallId)) return false;
         var key = (solidCell, normal);
         if (_walls.ContainsKey(key)) return false;
 

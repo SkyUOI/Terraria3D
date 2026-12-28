@@ -227,16 +227,34 @@ public static class WallCatalog
         ["BoulderBlockWall"] = 366,
     };
 
+    // Natural world-gen background walls that have no placeable item in 1.4.8.5
+    // (WallID.MudUnsafe 15, JungleUnsafe 64, MushroomUnsafe 80). Kept separate from
+    // WallByItem so WallCatalog.Count/WallIds remain the 214 item walls.
+    private static readonly Dictionary<string, int> NaturalWallByItem = new(StringComparer.Ordinal)
+    {
+        ["MudWallUnsafe"] = 15,
+        ["JungleWallUnsafe"] = 64,
+        ["MushroomWallUnsafe"] = 80,
+    };
+
     public static int Count => WallByItem.Count;
 
     public static IReadOnlyDictionary<string, int> WallIds => WallByItem;
 
+    public static IReadOnlyDictionary<string, int> NaturalWallIds => NaturalWallByItem;
+
     public static bool IsWallItem(string? itemId) =>
         !string.IsNullOrEmpty(itemId) && WallByItem.ContainsKey(itemId);
 
+    public static bool IsNaturalWall(string? wallId) =>
+        !string.IsNullOrEmpty(wallId) && NaturalWallByItem.ContainsKey(wallId);
+
+    public static bool IsKnownWall(string? wallId) => IsWallItem(wallId) || IsNaturalWall(wallId);
+
     public static bool TryGetWallId(string? itemId, out int wallId)
     {
-        if (!string.IsNullOrEmpty(itemId) && WallByItem.TryGetValue(itemId, out wallId))
+        if (!string.IsNullOrEmpty(itemId) &&
+            (WallByItem.TryGetValue(itemId, out wallId) || NaturalWallByItem.TryGetValue(itemId, out wallId)))
             return true;
         wallId = 0;
         return false;

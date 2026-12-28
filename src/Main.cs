@@ -266,6 +266,7 @@ public partial class Main : Node3D
         EnsureNaturalSunflowers();
         EnsureNaturalSkyIslandWalls();
         EnsureNotTheBeesHiveWalls();
+        EnsureNotTheBeesMushroomWalls();
         EnsureRemixWallConversion();
         EnsureSpecialSeedDungeonPaint();
         EnsureSpecialSeedAshLavaPockets();
@@ -1218,6 +1219,73 @@ public partial class Main : Node3D
         PlaceHiveInteriorWalls(WorldFeatures.HiveCenterX, WorldFeatures.HiveCenterY, WorldFeatures.HiveCenterZ);
         Persistence.NotTheBeesHiveWallsSeeded = true;
     }
+
+    /// <summary>
+    /// Not the Bees natural wall coverage for the Glowing Mushroom biome cavity:
+    /// vanilla converts MushroomUnsafe(80) to HiveUnsafe(86) while preserving
+    /// MudUnsafe(15). Seed air-facing background panels once on the cave shell:
+    /// Mud faces get MudWallUnsafe(15); MushroomGrass/GlowingMushroomBlock faces
+    /// resolve through NotTheBeesWallIdFor(MushroomWallUnsafe) to project HiveWall
+    /// (108, identical Wall_86 sheet). Persisted via NotTheBeesMushroomWallsSeeded.
+    /// </summary>
+    private void EnsureNotTheBeesMushroomWalls()
+    {
+        if (Terrain == null || Walls == null || Persistence == null) return;
+        if (!WorldPlan.NotTheBeesWorld) return;
+        if (Persistence.NotTheBeesMushroomWallsSeeded) return;
+        PlaceMushroomInteriorWalls(WorldFeatures.MushroomCenterX, WorldFeatures.MushroomCenterY, WorldFeatures.MushroomCenterZ);
+        Persistence.NotTheBeesMushroomWallsSeeded = true;
+    }
+
+    private void PlaceMushroomInteriorWalls(int cx, int cy, int cz)
+    {
+        const int radiusX = 15, radiusY = 8, radiusZ = 13;
+        var origin = new Vector3I(cx - radiusX, cy - radiusY, cz - radiusZ);
+        var size = new Vector3I(radiusX * 2 + 1, radiusY * 2 + 1, radiusZ * 2 + 1);
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        int ModelAt(Vector3I cell)
+        {
+            var local = cell - origin;
+            if (local.X < 0 || local.X >= size.X || local.Y < 0 || local.Y >= size.Y ||
+                local.Z < 0 || local.Z >= size.Z) return 0;
+            return (int)buffer.GetVoxel(local.X, local.Y, local.Z, channel);
+        }
+        Vector3I[] directions =
+        [
+            Vector3I.Left, Vector3I.Right, Vector3I.Down, Vector3I.Up, Vector3I.Back, Vector3I.Forward,
+        ];
+        for (int y = cy - radiusY; y <= cy + radiusY; y++)
+            for (int z = cz - radiusZ; z <= cz + radiusZ; z++)
+                for (int x = cx - radiusX; x <= cx + radiusX; x++)
+                {
+                    var air = new Vector3I(x, y, z);
+                    if (ModelAt(air) != 0) continue;
+                    foreach (var dir in directions)
+                    {
+                        var solid = air + dir;
+                        int model = ModelAt(solid);
+                        if (model == 0) continue;
+                        string solidId = Blocks.Id(model);
+                        string wallId = solidId switch
+                        {
+                            "Mud" => WorldFeatures.NotTheBeesWallIdFor("MudWallUnsafe"),
+                            "MushroomGrass" or "GlowingMushroomBlock" =>
+                                WorldFeatures.NotTheBeesWallIdFor("MushroomWallUnsafe"),
+                            _ => string.Empty,
+                        };
+                        if (string.IsNullOrEmpty(wallId)) continue;
+                        var normal = -dir;
+                        if (Walls.HasWall(solid, normal)) continue;
+                        Walls.PlaceWallWithVariant(solid, normal, wallId, 0);
+                    }
+                }
+    }
+
+    public bool NotTheBeesMushroomWallsSeededForTest => Persistence.NotTheBeesMushroomWallsSeeded;
 
     private void PlaceHiveInteriorWalls(int cx, int cy, int cz)
     {

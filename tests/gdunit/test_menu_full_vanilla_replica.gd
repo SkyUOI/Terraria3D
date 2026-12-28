@@ -152,6 +152,65 @@ func test_forest_style_catalog_and_night_corruption_backdrop() -> void:
 	menu.queue_free()
 	await get_tree().process_frame
 
+func _layer_set_ok(background: Node, names: Array) -> bool:
+	if int(background.LayerCountForTest) != names.size():
+		return false
+	for n in names:
+		if not bool(background.HasLayerForTest(str(n))):
+			return false
+	return true
+
+func test_every_vanilla_forest_and_corruption_background_style() -> void:
+	var menu = await _ready_menu(Vector2i(1536, 900))
+	var background = menu.get_node("Background")
+	var forests := {
+		0: ["Mountain7", "Mountain8", "Forest9", "Forest10", "Forest11"],
+		1: ["Mountain7", "Mountain8", "Forest50", "Forest51", "Forest52"],
+		2: ["Mountain7", "Mountain8", "Forest53", "Forest54", "Forest55"],
+		3: ["Mountain7", "Mountain90", "Forest91", "Forest92"],
+		31: ["Mountain7", "Mountain90", "Forest91", "Forest11"],
+		4: ["Mountain93", "Mountain94"],
+		5: ["Mountain93", "Mountain94", "Forest55"],
+		51: ["Mountain93", "Mountain94", "Forest11"],
+		6: ["Mountain171", "Mountain172", "Forest173"],
+		7: ["Mountain176", "Mountain177", "Forest178"],
+		71: ["Mountain176", "Mountain177", "Forest178", "Forest11"],
+		72: ["Mountain176", "Mountain177", "Forest178", "Forest52"],
+		73: ["Mountain176", "Mountain177", "Forest178", "Forest55"],
+		8: ["Mountain179", "Mountain180", "Forest184"],
+		9: ["Mountain277", "Mountain278", "Forest279"],
+		10: ["Mountain280", "Mountain281", "Forest282"],
+		11: ["Mountain7", "Mountain331", "Forest330", "Forest329", "Forest328"],
+		12: ["Mountain7", "Mountain336", "Forest335", "Forest334", "Forest333"],
+		13: ["Mountain7", "Forest343", "Forest342", "Forest341"],
+	}
+	for style in forests.keys():
+		menu.TitleForestStyle = int(style)
+		background.RebuildBackgroundStyleForTest()
+		assert_bool(_layer_set_ok(background, forests[style])).override_failure_message(
+			"Forest style %d layers mismatch" % int(style)).is_true()
+
+	var corrupts := {
+		0: ["Mountain7", "Mountain8", "Forest12", "Forest13", "Forest14"],
+		1: ["Mountain7", "Mountain8", "Forest56", "Forest57", "Forest58"],
+		2: ["Mountain7", "Mountain8", "Forest211", "Forest212", "Forest213"],
+		3: ["Mountain7", "Mountain8", "Forest225", "Forest226", "Forest227"],
+		4: ["Mountain7", "Mountain8", "Forest240", "Forest241", "Forest242"],
+		51: ["Mountain7", "Mountain8", "Forest324", "Forest323", "Forest322"],
+		52: ["Mountain7", "Mountain8", "Forest324", "Forest226", "Forest322"],
+	}
+	menu.SetMenuCelestialForTest(16200.0, false, 3, 2)
+	for cstyle in corrupts.keys():
+		menu.TitleCorruptStyle = int(cstyle)
+		background.RebuildBackgroundStyleForTest()
+		assert_bool(_layer_set_ok(background, corrupts[cstyle])).override_failure_message(
+			"Corruption style %d layers mismatch" % int(cstyle)).is_true()
+	menu.TitleForestStyle = 13
+	menu.TitleCorruptStyle = 0
+	menu.SetMenuCelestialForTest(13500.0, true, 0, 0)
+	menu.queue_free()
+	await get_tree().process_frame
+
 func test_logo_day_night_crossfade_and_old_logo_on_grab() -> void:
 	var menu = await _ready_menu(Vector2i(1536, 900))
 	var logo = menu.find_child("Logo", true, false)

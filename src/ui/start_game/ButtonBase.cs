@@ -115,7 +115,7 @@ public partial class ButtonBase : Button
         if (!_menuInteractionEnabled) return false;
         if (point.Y < 0f || point.Y > Size.Y) return false;
         Font font = GetThemeFont("font");
-        int fontSize = GetThemeFontSize("font");
+        int fontSize = GetThemeFontSize("font_size");
         string text = Tr(Text);
         float width = font.GetStringSize(text, HorizontalAlignment.Left, -1, fontSize).X;
         float half = width * 0.5f;

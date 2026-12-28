@@ -44,9 +44,18 @@ func run() -> void:
 		menu.SetMenuCelestialForTest(24535.0, true, 0, 0)
 		sun_moon.ApplyCelestialState()
 		await process_frame
+		var vp: Vector2 = Vector2(root.size)
+		var bg_zoom: float = maxf(1.0, maxf(vp.x / 1920.0, vp.y / 1200.0))
+		var logical_w: float = vp.x / bg_zoom
+		var ref_frac: float = 24535.0 / 54000.0
+		var ref_curve: float = absf(ref_frac * 2.0 - 1.0)
+		var expected_sun_x: float = float(int(ref_frac * (logical_w + 228.0)) - 114) * bg_zoom
+		var ref_curve_sq: int = int(ref_curve * ref_curve * 250.0)
+		var expected_sun_y: float = float(ref_curve_sq + 180) * bg_zoom
 		var sun_pos: Vector2 = sun_moon.global_position
 		var ok_sun: bool = sun_moon.texture.resource_path.ends_with("Sun.png") \
-			and absf(sun_pos.x / float(root.size.x) - 762.0 / 1700.0) < 0.01
+			and absf(sun_pos.x - expected_sun_x) < 1.0 \
+			and absf(sun_pos.y - expected_sun_y) < 1.0
 		await shot("01_day_sun_reference_phase_24535")
 
 		menu.SetMenuCelestialForTest(13500.0, true, 0, 0)
@@ -61,7 +70,7 @@ func run() -> void:
 		var ok_moon: bool = sun_moon.texture.resource_path.ends_with("Moon_2.png") \
 			and sun_moon.vframes == 8 and sun_moon.frame == 3 \
 			and absf(moon_pos.x - float(root.size.x) * 0.5) < 1.0 \
-			and absf(moon_pos.y - 180.0) < 1.0
+			and absf(moon_pos.y - 180.0 * bg_zoom) < 1.0
 		await shot("03_night_moon_midnight_phase3")
 
 		# Explicit layering regression: at noon the sun sits behind the centered menu

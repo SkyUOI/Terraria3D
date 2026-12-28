@@ -59,8 +59,13 @@ public partial class MenuFooter : Control
             _lastSize = Size;
             LayoutFooter();
         }
-        if (GetParent() is StartGame start && start.UIManager != null)
-            Visible = start.UIManager.CurrentPanel == UIManager.MenuPanel.Main;
+        if (GetParent() is StartGame start)
+        {
+            if (start.UIManager != null)
+                Visible = start.UIManager.CurrentPanel == UIManager.MenuPanel.Main;
+            float menu = (1f + start.MenuColor.R) * 0.5f;
+            _versionLabel?.AddThemeColorOverride("font_color", new Color(menu, menu, menu, 1f));
+        }
     }
 
     private void Build()

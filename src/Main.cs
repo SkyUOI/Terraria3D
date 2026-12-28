@@ -1401,7 +1401,13 @@ public partial class Main : Node3D
     private void EnsureSpecialSeedDungeonPaint()
     {
         if (Terrain == null || Persistence == null) return;
-        // Vanilla finish order: FinishDrunkGen, FinishGetGoodWorld, then FinishRemixWorld.
+        // Vanilla WorldGen order: NotTheBees color(14) first, then FinishDrunkGen /
+        // FinishGetGoodWorld random selected color, then FinishRemixWorld 22/13 overwrite.
+        if (WorldPlan.NotTheBeesWorld && !Persistence.NotTheBeesDungeonPaintSeeded)
+        {
+            PaintGeneratedNotTheBeesDungeonBricks();
+            Persistence.NotTheBeesDungeonPaintSeeded = true;
+        }
         if (WorldPlan.DrunkWorld)
         {
             if (!Persistence.DrunkDungeonPaintSeeded)
@@ -1561,6 +1567,33 @@ public partial class Main : Node3D
                 WorldPaint.SetBlock(this, cell, paint, syncCoating: false, replicate: false);
         }
         return (color, finalStyle, scanned);
+    }
+
+    /// <summary>Vanilla WorldGen.NotTheBees paints every active dungeon/cracked brick
+    /// tile DeepOrangePaint(14) (and dungeon walls color 14; this project's dungeon has
+    /// no generated background walls yet). Runs before GetGood/Drunk/Remix paint.</summary>
+    private void PaintGeneratedNotTheBeesDungeonBricks()
+    {
+        var (origin, size) = GetDungeonPaintRegion();
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        var paint = new PaintCellData(WorldPlan.NotTheBeesDungeonPaintColor, 0);
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+                for (int y = 0; y < size.Y; y++)
+                {
+                    int model = (int)buffer.GetVoxel(x, y, z, channel);
+                    if (model <= 0) continue;
+                    string id = Blocks.Id(model);
+                    if (id is not ("BlueDungeonBrick" or "GreenDungeonBrick" or "PinkDungeonBrick" or
+                        "CrackedBlueBrick" or "CrackedGreenBrick" or "CrackedPinkBrick"))
+                        continue;
+                    WorldPaint.SetBlock(this, origin + new Vector3I(x, y, z), paint,
+                        syncCoating: false, replicate: false);
+                }
     }
 
     /// <summary>Vanilla FinishRemixWorld repaints all dungeon/cracked bricks after
@@ -2978,6 +3011,8 @@ public partial class Main : Node3D
     public bool RemixTemplePaintSeededForTest => Persistence.RemixTemplePaintSeeded;
     public bool NaturalSkyWallsSeededForTest => Persistence.NaturalSkyWallsSeeded;
     public bool RemixWallConversionSeededForTest => Persistence.RemixWallConversionSeeded;
+    public bool NotTheBeesDungeonPaintSeededForTest => Persistence.NotTheBeesDungeonPaintSeeded;
+    public int NotTheBeesDungeonPaintColorForTest => WorldPlan.NotTheBeesDungeonPaintColor;
     public int RemixFinishPaintColorForXForTest(int x) =>
         WorldPlan.RemixFinishPaintColorForX(x, WorldPlan.Evil, WorldPlan.DrunkWorld, WorldPlan.Seed);
     public string RemixEvilCloudBlockIdForXForTest(int x) =>

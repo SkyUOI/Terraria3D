@@ -186,6 +186,7 @@ public static class WorldPlan
     /// bricks DeepPurple (22) on Corruption worlds and DeepRed (13) on Crimson worlds.</summary>
     public const int RemixFinishCorruptionPaintColor = 22;
     public const int RemixFinishCrimsonPaintColor = 13;
+    public const int NotTheBeesDungeonPaintColor = 14;
 
     /// <summary>Vanilla WorldGen setup rolls GenVars.crimsonLeft from genRand.Next(2);
     /// deterministic compressed equivalent from the world seed.</summary>

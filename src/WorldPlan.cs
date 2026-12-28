@@ -200,6 +200,17 @@ public static class WorldPlan
         IsRemixFinishCrimsonSide(worldX, evil, drunk, seed)
             ? "FleshBlock"
             : "LesionBlock";
+
+    /// <summary>Vanilla FinishRemixWorld converts background walls CloudWall (WallID 73)
+    /// and DiscWall (WallID 82) to FleshBlockWall (77) on Crimson worlds or
+    /// LesionBlockWall (233) on Corruption worlds; Drunk+Remix splits by world X half.</summary>
+    public const string RemixFinishCrimsonWallId = "FleshBlockWall";
+    public const string RemixFinishCorruptionWallId = "LesionBlockWall";
+
+    public static string RemixFinishWallIdForX(int worldX, string evil, bool drunk, int seed) =>
+        IsRemixFinishCrimsonSide(worldX, evil, drunk, seed)
+            ? RemixFinishCrimsonWallId
+            : RemixFinishCorruptionWallId;
     /// <summary>Vanilla WorldGen.FinishRemixWorld / SpreadingGrass remix pass converts
     /// active terrain above Main.worldSurface (global deepest surface + 25 tiles) across
     /// the whole map. Compressed 3D mapping: world Y grows upward, so cells above the

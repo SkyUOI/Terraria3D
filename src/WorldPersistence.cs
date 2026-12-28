@@ -40,6 +40,10 @@ public sealed class WorldPersistence
     public bool RemixDungeonPaintSeeded { get; set; }
     /// <summary>True after the Remix FinishRemixWorld Lihzahrd Temple paint was seeded once.</summary>
     public bool RemixTemplePaintSeeded { get; set; }
+    /// <summary>True after natural sky-island house background walls (DiscWall) were seeded once.</summary>
+    public bool NaturalSkyWallsSeeded { get; set; }
+    /// <summary>True after Remix FinishRemixWorld Cloud/Disc wall conversion was applied once.</summary>
+    public bool RemixWallConversionSeeded { get; set; }
     /// <summary>True after the For the Worthy FinishGetGoodWorld Ash lava pockets were seeded once.</summary>
     public bool GetGoodLavaPocketsSeeded { get; set; }
     public int AltarSmashCount { get; set; }
@@ -178,6 +182,8 @@ public sealed class WorldPersistence
         GetGoodTemplePaintSeeded = false;
         RemixDungeonPaintSeeded = false;
         RemixTemplePaintSeeded = false;
+        NaturalSkyWallsSeeded = false;
+        RemixWallConversionSeeded = false;
         GetGoodLavaPocketsSeeded = false;
         AltarSmashCount = 0;
         HardmodeOreTier = string.Empty;
@@ -288,6 +294,8 @@ public sealed class WorldPersistence
             GetGoodTemplePaintSeeded = state.GetGoodTemplePaintSeeded;
             RemixDungeonPaintSeeded = state.RemixDungeonPaintSeeded;
             RemixTemplePaintSeeded = state.RemixTemplePaintSeeded;
+            NaturalSkyWallsSeeded = state.NaturalSkyWallsSeeded;
+            RemixWallConversionSeeded = state.RemixWallConversionSeeded;
             GetGoodLavaPocketsSeeded = state.GetGoodLavaPocketsSeeded;
             AltarSmashCount = Math.Max(0, state.AltarSmashCount);
             HardmodeOreTier = state.HardmodeOreTier ?? string.Empty;
@@ -603,6 +611,8 @@ public sealed class WorldPersistence
             GetGoodTemplePaintSeeded = GetGoodTemplePaintSeeded,
             RemixDungeonPaintSeeded = RemixDungeonPaintSeeded,
             RemixTemplePaintSeeded = RemixTemplePaintSeeded,
+            NaturalSkyWallsSeeded = NaturalSkyWallsSeeded,
+            RemixWallConversionSeeded = RemixWallConversionSeeded,
             GetGoodLavaPocketsSeeded = GetGoodLavaPocketsSeeded,
             AltarSmashCount = AltarSmashCount,
             HardmodeOreTier = HardmodeOreTier,
@@ -894,6 +904,8 @@ public sealed class WorldPersistence
         public bool GetGoodTemplePaintSeeded { get; set; }
         public bool RemixDungeonPaintSeeded { get; set; }
         public bool RemixTemplePaintSeeded { get; set; }
+        public bool NaturalSkyWallsSeeded { get; set; }
+        public bool RemixWallConversionSeeded { get; set; }
         public bool GetGoodLavaPocketsSeeded { get; set; }
         public int AltarSmashCount { get; set; }
         public string HardmodeOreTier { get; set; } = string.Empty;

@@ -262,6 +262,8 @@ public partial class Main : Node3D
         EnsureFloatingIslandChest();
         EnsureStructureDecorations();
         EnsureNaturalSunflowers();
+        EnsureNaturalSkyIslandWalls();
+        EnsureRemixWallConversion();
         EnsureSpecialSeedDungeonPaint();
         EnsureSpecialSeedAshLavaPockets();
         RefreshPlanteraBulbs();
@@ -1117,6 +1119,103 @@ public partial class Main : Node3D
                 chest.AddItem("RedPotion", 1);
         }
     }
+
+    /// <summary>
+    /// Vanilla WorldGen.IslandHouse generates DiscWall (WallID 82) behind the interior of
+    /// floating-island Sunplate houses. Compressed 3D mapping: wall panels attach to the
+    /// air-facing side of solid voxels bordering the clear 5x5x3 room interior; placed once
+    /// before FinishRemixWorld wall conversion and persisted with NaturalSkyWallsSeeded.
+    /// </summary>
+    private void EnsureNaturalSkyIslandWalls()
+    {
+        if (Terrain == null || Walls == null || Persistence == null) return;
+        if (Persistence.NaturalSkyWallsSeeded) return;
+        (int X, int Z, int Top)[] islands =
+        [
+            (WorldFeatures.SkyIslandCenterX, WorldFeatures.SkyIslandCenterZ, WorldFeatures.SkyIslandTopY),
+            (WorldPlan.SkyIsland2X, WorldPlan.SkyIsland2Z, WorldFeatures.SkyIsland2TopY),
+            (WorldPlan.SkyIsland3X, WorldPlan.SkyIsland3Z, WorldFeatures.SkyIsland3TopY),
+        ];
+        foreach (var (cx, cz, top) in islands)
+            PlaceSkyIslandHouseWalls(cx, cz, top);
+        Persistence.NaturalSkyWallsSeeded = true;
+    }
+
+    private void PlaceSkyIslandHouseWalls(int cx, int cz, int top)
+    {
+        var origin = new Vector3I(cx - 3, top, cz - 3);
+        var size = new Vector3I(7, 8, 7);
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        int ModelAt(Vector3I cell)
+        {
+            var local = cell - origin;
+            if (local.X < 0 || local.X >= size.X || local.Y < 0 || local.Y >= size.Y ||
+                local.Z < 0 || local.Z >= size.Z) return 0;
+            return (int)buffer.GetVoxel(local.X, local.Y, local.Z, channel);
+        }
+        Vector3I[] directions =
+        [
+            Vector3I.Left, Vector3I.Right, Vector3I.Down, Vector3I.Up, Vector3I.Back, Vector3I.Forward,
+        ];
+        for (int y = top + 1; y <= top + 4; y++)
+            for (int z = cz - 2; z <= cz + 2; z++)
+                for (int x = cx - 2; x <= cx + 2; x++)
+                {
+                    var air = new Vector3I(x, y, z);
+                    if (ModelAt(air) != 0) continue;
+                    foreach (var dir in directions)
+                    {
+                        var solid = air + dir;
+                        if (ModelAt(solid) == 0) continue;
+                        var normal = -dir;
+                        if (Walls.HasWall(solid, normal)) continue;
+                        Walls.PlaceWallWithVariant(solid, normal, "DiscWall", 0);
+                    }
+                }
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.FinishRemixWorld converts CloudWall (73) and DiscWall (82) to
+    /// FleshBlockWall (77) on Crimson worlds or LesionBlockWall (233) on Corruption worlds
+    /// (Drunk+Remix splits by world X half). Runs once after natural sky-island walls and is
+    /// persisted via RemixWallConversionSeeded.
+    /// </summary>
+    private void EnsureRemixWallConversion()
+    {
+        if (Walls == null || Persistence == null) return;
+        if (!WorldPlan.RemixTerrainActive) return;
+        if (Persistence.RemixWallConversionSeeded) return;
+        ConvertRemixWalls();
+        Persistence.RemixWallConversionSeeded = true;
+    }
+
+    private int ConvertRemixWalls()
+    {
+        if (Walls == null) return 0;
+        var targets = new List<(Vector3I Solid, Vector3I Normal, int Variant)>();
+        foreach (var (solid, normal, wallId) in Walls.ExportWalls())
+        {
+            if (wallId is not ("CloudWall" or "DiscWall")) continue;
+            targets.Add((solid, normal, Walls.GetWallStoredVariant(solid, normal)));
+        }
+        int converted = 0;
+        foreach (var (solid, normal, variant) in targets)
+        {
+            // Wall panels sit on the air cell's boundary; use the wall cell world X for the
+            // Drunk+Remix left/right split.
+            var air = solid + normal;
+            string target = WorldPlan.RemixFinishWallIdForX(air.X, WorldPlan.Evil,
+                WorldPlan.DrunkWorld, WorldPlan.Seed);
+            if (Walls.SetWallType(solid, normal, target, variant)) converted++;
+        }
+        return converted;
+    }
+
+    public int ConvertRemixWallsForTest() => ConvertRemixWalls();
 
     private int _drunkDungeonPaintColor;
     private int _getGoodDungeonPaintColor;
@@ -2713,10 +2812,14 @@ public partial class Main : Node3D
     public int GetGoodTemplePaintColorForTest => WorldPlan.GetGoodTemplePaintColor;
     public bool RemixDungeonPaintSeededForTest => Persistence.RemixDungeonPaintSeeded;
     public bool RemixTemplePaintSeededForTest => Persistence.RemixTemplePaintSeeded;
+    public bool NaturalSkyWallsSeededForTest => Persistence.NaturalSkyWallsSeeded;
+    public bool RemixWallConversionSeededForTest => Persistence.RemixWallConversionSeeded;
     public int RemixFinishPaintColorForXForTest(int x) =>
         WorldPlan.RemixFinishPaintColorForX(x, WorldPlan.Evil, WorldPlan.DrunkWorld, WorldPlan.Seed);
     public string RemixEvilCloudBlockIdForXForTest(int x) =>
         WorldPlan.RemixEvilCloudBlockIdForX(x, WorldPlan.Evil, WorldPlan.DrunkWorld, WorldPlan.Seed);
+    public string RemixFinishWallIdForXForTest(int x) =>
+        WorldPlan.RemixFinishWallIdForX(x, WorldPlan.Evil, WorldPlan.DrunkWorld, WorldPlan.Seed);
     public int TempleTopY => WorldFeatures.TempleTopY;
     public int TempleSurfaceY => WorldFeatures.TempleSurfaceY;
     public int CorruptionSurfaceY => WorldFeatures.CorruptionSurfaceY;

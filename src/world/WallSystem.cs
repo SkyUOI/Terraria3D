@@ -567,6 +567,45 @@ public partial class WallSystem : Node3D
     public string GetWallId(Vector3I solidCell, Vector3I normal) =>
         _walls.TryGetValue((solidCell, normal), out var entry) ? entry.WallId : string.Empty;
 
+    /// <summary>
+    /// Change an existing wall face's type/variant in place without changing its solid
+    /// backing or normal; used by worldgen conversion (FinishRemixWorld Cloud/Disc walls)
+    /// and preserves stored variant/framing.
+    /// </summary>
+    public bool SetWallType(Vector3I solidCell, Vector3I normal, string wallId, int variant = -1)
+    {
+        if (!WallCatalog.IsWallItem(wallId)) return false;
+        if (!_walls.TryGetValue((solidCell, normal), out var entry)) return false;
+        bool changed = entry.WallId != wallId;
+        entry.WallId = wallId;
+        if (variant >= 0)
+        {
+            int stored = WallAtlas.PositiveMod(variant, 3);
+            if (entry.StoredVariant != stored)
+            {
+                entry.StoredVariant = stored;
+                changed = true;
+            }
+        }
+        if (!changed) return true;
+        var material = GetWallMaterial(wallId);
+        if (entry.Visual != null && GodotObject.IsInstanceValid(entry.Visual))
+            entry.Visual.MaterialOverride = material.Material;
+        if (entry.Overdraw != null && GodotObject.IsInstanceValid(entry.Overdraw))
+            entry.Overdraw.MaterialOverride = material.Material;
+        var self = new WallKey(entry.SolidCell, entry.Normal);
+        var neighbors = new List<WallKey>();
+        foreach (var edge in FaceEdges(entry.SolidCell, entry.Normal))
+        {
+            if (!_edgeWalls.TryGetValue(edge.Key, out var set)) continue;
+            foreach (var other in set)
+                if (other != self) neighbors.Add(other);
+        }
+        UpdateWallVisual(entry);
+        RefreshWallKeys(neighbors);
+        return true;
+    }
+
     public string GetWallTexturePathForTest(Vector3I solidCell, Vector3I normal) =>
         _walls.TryGetValue((solidCell, normal), out var entry) &&
         entry.Visual?.MaterialOverride is StandardMaterial3D mat && mat.AlbedoTexture != null

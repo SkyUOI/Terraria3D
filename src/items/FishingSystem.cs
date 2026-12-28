@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Godot;
 using Terraria3D.audio;
 using Terraria3D.entities;
+using Terraria3D.entities.bosses;
 using Terraria3D.ui;
 using Terraria3D.world;
 
@@ -38,6 +39,12 @@ public partial class FishingSystem : Node3D
     public bool BiteResolvedForTest => _biteResolved;
     /// <summary>True when ItemCheck_CheckFishingBobber_PullBobber snapped the line (Next(7) == 0 without fishing line).</summary>
     public bool LastReelSnapped { get; private set; }
+    /// <summary>Vanilla TryBuildFishingContext sets GameUI.FishingWarning whenever bait is TruffleWorm.</summary>
+    public bool LastTruffleWormWarning { get; private set; }
+    /// <summary>TypeId of the boss spawned by Truffle Worm fishing on the last reel, if any.</summary>
+    public string LastFishingBossSpawned { get; private set; } = string.Empty;
+    public int TruffleWormBossesSpawned { get; private set; }
+    public bool PendingTruffleWormBossForTest => _pendingTruffleWormBoss;
 
     /// <summary>Test hook: -1 rolls Next(100) for Projectile.FishingCheck bite success; 0..99 overrides it.</summary>
     public int BiteSuccessRollOverrideForTest { get; set; } = -1;
@@ -51,6 +58,8 @@ public partial class FishingSystem : Node3D
     public int WaterTilesCountOverrideForTest { get; set; } = -1;
     public int DownedBoss3ForTest { get; set; } = -1;
     public int DidNotUseCombatBookForTest { get; set; } = -1;
+    /// <summary>Test hook: -1 evaluates bobber X against WorldPlan ocean band; 0/1 overrides it.</summary>
+    public int TruffleOceanEdgeOverrideForTest { get; set; } = -1;
 
     private readonly Queue<int> _rollQueue = new();
     private readonly Queue<float> _floatRollQueue = new();
@@ -59,6 +68,7 @@ public partial class FishingSystem : Node3D
     private Player? _castPlayer;
     private string? _pendingReward;
     private int _pendingEnemyNpcId = -1;
+    private bool _pendingTruffleWormBoss;
     private bool _biteResolved;
     private float _biteTimer;
     private Vector3 _bobberBasePos;
@@ -125,7 +135,9 @@ public partial class FishingSystem : Node3D
         _castPlayer = player;
         _pendingReward = null;
         _pendingEnemyNpcId = -1;
+        _pendingTruffleWormBoss = false;
         _biteResolved = false;
+        LastTruffleWormWarning = false;
         HideSonar();
         _bobberBasePos = castPos;
         _bobber.GlobalPosition = castPos;
@@ -164,13 +176,17 @@ public partial class FishingSystem : Node3D
     {
         if (_biteResolved) return;
         var main = GetTree()?.CurrentScene as Main;
-        string? reward = SelectReward(player, main, vanillaBiteChecks: true, out int enemyNpcId);
+        string? reward = SelectReward(player, main, vanillaBiteChecks: true,
+            out int enemyNpcId, out bool truffleWormBoss);
         _pendingReward = reward;
         _pendingEnemyNpcId = enemyNpcId;
+        _pendingTruffleWormBoss = truffleWormBoss;
         _biteResolved = true;
         if (player.HasBuff("Sonar"))
         {
-            if (enemyNpcId >= 0)
+            if (truffleWormBoss)
+                HideSonar();
+            else if (enemyNpcId >= 0)
                 ShowSonarLocalized(BloodMoonEnemySonarName(enemyNpcId));
             else if (reward != null)
                 ShowSonarText(reward);
@@ -277,15 +293,18 @@ public partial class FishingSystem : Node3D
     {
         if (!IsLineCast) return false;
         LastReelSnapped = false;
+        LastFishingBossSpawned = string.Empty;
         IsLineCast = false;
         _bobber.Visible = false;
         _castPlayer = null;
         HideSonar();
         string? pendingReward = _pendingReward;
         int pendingEnemy = _pendingEnemyNpcId;
+        bool pendingTruffleWormBoss = _pendingTruffleWormBoss;
         bool biteResolved = _biteResolved;
         _pendingReward = null;
         _pendingEnemyNpcId = -1;
+        _pendingTruffleWormBoss = false;
         _biteResolved = false;
 
         if (!HasBite) return false;
@@ -295,6 +314,14 @@ public partial class FishingSystem : Node3D
         var main = GetTree()?.CurrentScene as Main;
         if (biteResolved)
         {
+            if (pendingTruffleWormBoss)
+            {
+                // Vanilla ItemCheck_CheckFishingBobber_ConsumeBait/PullBobber:
+                // TruffleWorm forces consumption and spawns Duke Fishron with no fish reward.
+                ConsumeBaitOnReel(player);
+                TrySpawnDukeFishron(main);
+                return true;
+            }
             if (pendingEnemy >= 0)
             {
                 ConsumeBaitOnReel(player);
@@ -339,7 +366,18 @@ public partial class FishingSystem : Node3D
             }
         }
 
-        string reward = pendingReward ?? SelectReward(player, main, vanillaBiteChecks: false, out _) ?? "Bass";
+        bool legacyTruffleWormBoss = false;
+        string? selectedReward = pendingReward;
+        if (selectedReward == null)
+            selectedReward = SelectReward(player, main, vanillaBiteChecks: false,
+                out _, out legacyTruffleWormBoss);
+        if (legacyTruffleWormBoss)
+        {
+            ConsumeBaitOnReel(player);
+            TrySpawnDukeFishron(main);
+            return true;
+        }
+        string reward = selectedReward ?? "Bass";
         ConsumeBaitOnReel(player);
         if (RollPullBobberLineSnap(player))
             return true;
@@ -348,6 +386,37 @@ public partial class FishingSystem : Node3D
         SoundManager.PlayGrab();
         GD.Print($"[Fishing] Caught {reward}!");
         return true;
+    }
+
+    private bool TrySpawnDukeFishron(Main? main)
+    {
+        var boss = main?.SpawnManager?.SpawnBossNearPlayer("DukeFishron");
+        if (boss == null) return false;
+        LastFishingBossSpawned = "DukeFishron";
+        TruffleWormBossesSpawned++;
+        SoundManager.PlaySplash();
+        GD.Print("[Fishing] Truffle Worm summoned Duke Fishron!");
+        return true;
+    }
+
+    private bool HasActiveDukeFishron()
+    {
+        var tree = GetTree();
+        if (tree == null) return false;
+        foreach (Node node in tree.GetNodesInGroup("boss"))
+        {
+            if (node is Boss boss && GodotObject.IsInstanceValid(boss) && !boss.IsQueuedForDeletion() &&
+                !boss.IsDead && boss.TypeId == "DukeFishron")
+                return true;
+        }
+        return false;
+    }
+
+    private bool IsTruffleWormOceanEdge(Main? main)
+    {
+        if (main?.Terrain == null) return false;
+        float voxelX = main.Terrain.ToLocal(_bobberBasePos).X;
+        return WorldPlan.IsInOceanBandVoxelX(voxelX);
     }
 
     /// <summary>
@@ -429,7 +498,9 @@ public partial class FishingSystem : Node3D
         bool consumed = FishingLoot.RollBaitConsumption(baitPower, roll, HasEquippedTackleBox(player));
         // Vanilla ItemCheck_CheckFishingBobber_ConsumeBait: GoldWorm (2895) overrides the
         // normal roll with Main.rand.Next(20) == 0 after NextFloat has already been drawn.
-        if (bait.ItemId == "GoldWorm")
+        if (bait.ItemId == "TruffleWorm")
+            consumed = true;
+        else if (bait.ItemId == "GoldWorm")
             consumed = NextInt(20) == 0;
         if (!consumed) return;
         bait.Amount--;
@@ -441,9 +512,12 @@ public partial class FishingSystem : Node3D
         }
     }
 
-    private string? SelectReward(Player player, Main? main, bool vanillaBiteChecks, out int enemyNpcId)
+    private string? SelectReward(Player player, Main? main, bool vanillaBiteChecks,
+        out int enemyNpcId, out bool truffleWormBoss)
     {
         enemyNpcId = -1;
+        truffleWormBoss = false;
+        LastTruffleWormWarning = false;
         LastFishingLevel = 0;
         LastRollFishingLevel = 0;
         LastChumsInWater = 0;
@@ -463,7 +537,24 @@ public partial class FishingSystem : Node3D
             };
         }
 
-        _ = FindBait(player, out int baitPower);
+        ItemStack? bait = FindBait(player, out int baitPower);
+        int waterTilesCount = WaterTilesCountOverrideForTest >= 0
+            ? WaterTilesCountOverrideForTest
+            : EstimateWaterTiles(main, _bobberBasePos);
+        if (bait?.ItemId == "TruffleWorm")
+        {
+            // Vanilla Projectile.TryBuildFishingContext bait 2673 branch: always
+            // displays GameUI.FishingWarning and returns FinalFishingLevel 0; a bite
+            // is only armed at ocean outer 380 tiles with >1000 water tiles and no
+            // active Duke Fishron (NPC 370).
+            LastTruffleWormWarning = true;
+            bool oceanEdge = TruffleOceanEdgeOverrideForTest >= 0
+                ? TruffleOceanEdgeOverrideForTest == 1
+                : IsTruffleWormOceanEdge(main);
+            if (oceanEdge && waterTilesCount > 1000 && !HasActiveDukeFishron())
+                truffleWormBoss = true;
+            return null;
+        }
 
         bool raining = main?.WorldEvents?.IsRaining == true;
         bool bloodMoon = main?.WorldEvents?.IsBloodMoon == true;
@@ -483,7 +574,6 @@ public partial class FishingSystem : Node3D
         CratePotionActive = cratePotion;
         LastChumsInWater = CountChumsInWater(main);
         fishingLevel = FishingLoot.ApplyChum(fishingLevel, LastChumsInWater);
-        int waterTilesCount = WaterTilesCountOverrideForTest >= 0 ? WaterTilesCountOverrideForTest : EstimateWaterTiles(main, _bobberBasePos);
         bool inWater = ActiveFluid == FluidType.Water;
         bool inLava = ActiveFluid == FluidType.Lava;
         bool inHoney = ActiveFluid == FluidType.Honey;
@@ -753,11 +843,12 @@ public partial class FishingSystem : Node3D
     {
         int polePower = FishingLoot.GetBestPolePower(player.Inventory, out _);
         int baitPower = 0;
+        string? baitId = null;
         foreach (var stack in player.Inventory.Ammo)
         {
             if (stack.IsEmpty) continue;
             int candidate = FishingLoot.GetBaitPower(stack.ItemId);
-            if (candidate > 0) { baitPower = candidate; break; }
+            if (candidate > 0) { baitPower = candidate; baitId = stack.ItemId; break; }
         }
         if (baitPower <= 0)
         {
@@ -765,9 +856,10 @@ public partial class FishingSystem : Node3D
             {
                 if (stack.IsEmpty) continue;
                 int candidate = FishingLoot.GetBaitPower(stack.ItemId);
-                if (candidate > 0) { baitPower = candidate; break; }
+                if (candidate > 0) { baitPower = candidate; baitId = stack.ItemId; break; }
             }
         }
+        if (baitId == "TruffleWorm") return 0;
         var main = player.MainScene;
         bool raining = main?.WorldEvents?.IsRaining == true;
         bool bloodMoon = main?.WorldEvents?.IsBloodMoon == true;
@@ -938,7 +1030,10 @@ public partial class FishingSystem : Node3D
         _castPlayer = null;
         _pendingReward = null;
         _pendingEnemyNpcId = -1;
+        _pendingTruffleWormBoss = false;
         _biteResolved = false;
+        LastFishingBossSpawned = string.Empty;
+        LastTruffleWormWarning = false;
         HideSonar();
         IsLineCast = true;
         HasBite = true;

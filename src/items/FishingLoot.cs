@@ -122,6 +122,8 @@ public static class FishingLoot
         "GoldWorm" => 50,
         "LadyBug" => 17,
         "GoldLadyBug" => 50,
+        // Vanilla Item.cs TruffleWorm (2673): bait = 666; special Duke Fishron flow.
+        "TruffleWorm" => 666,
         _ => 0,
     };
 

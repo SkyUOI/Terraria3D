@@ -1,4 +1,5 @@
 using Godot;
+using Terraria3D.world;
 
 namespace Terraria3D.entities;
 
@@ -12,9 +13,15 @@ public partial class AmbientCritter : Entity
     public string CatchItemId { get; set; } = string.Empty;
     /// <summary>False for vanilla uncatchable critters (Dolphin, Sea Turtle, Owl mimic).</summary>
     public bool Catchable { get; set; } = true;
+    public int FormTransformCount { get; private set; }
+    public string LastTransformFrom { get; private set; } = string.Empty;
+    public string LastTransformTo { get; private set; } = string.Empty;
     private float _wanderTimer;
     private Vector3 _heading = Vector3.Zero;
     private float _bobPhase;
+    private float _hopPhase;
+    private Node3D? _model3d;
+    private float _modelBaseY;
 
     public override void _Ready()
     {
@@ -22,12 +29,113 @@ public partial class AmbientCritter : Entity
         AddToGroup("ambient_critters");
         ContactDamage = 0;
         AggroRange = 0f;
+        _model3d = AttachCritterModel(this, out _modelBaseY);
+    }
+
+    internal static Node3D? AttachCritterModel(Entity owner, out float baseY)
+    {
+        baseY = -0.25f;
+        if (string.IsNullOrEmpty(owner.TypeId)) return null;
+        string path = $"res://src/entities/critters/models/{owner.TypeId}.scn";
+        if (!ResourceLoader.Exists(path)) return null;
+        var packed = GD.Load<PackedScene>(path);
+        if (packed == null) return null;
+        var model = packed.Instantiate<Node3D>();
+        if (model == null) return null;
+        model.Name = "Critter3dModel";
+        Hd2dSprite? sprite = null;
+        foreach (var child in owner.GetChildren())
+        {
+            if (child is Hd2dSprite s)
+            {
+                sprite = s;
+                break;
+            }
+        }
+        baseY = sprite != null ? sprite.BottomOffsetY : -0.25f;
+        model.Position = new Vector3(0f, baseY, 0f);
+        owner.AddChild(model);
+        if (sprite != null)
+            sprite.SuppressMesh = true;
+        return model;
+    }
+
+    /// <summary>Vanilla NPC.FishTransformationDuringRain wet state: submerged in water.</summary>
+    public bool IsWetForTest() => IsWet();
+
+    private bool IsWet()
+    {
+        var fluids = Player?.MainScene?.FluidSystem;
+        if (fluids == null) return false;
+        if (fluids.GetFluidAt(GlobalPosition) == FluidType.Water) return true;
+        return fluids.GetFluidAt(GlobalPosition - Vector3.Up * 0.25f) == FluidType.Water;
+    }
+
+    /// <summary>
+    /// Vanilla NPC.FishTransformationDuringRain (NPC.cs):
+    /// Goldfish 55 / GoldGoldfish 592 become Walkers 230 / 593 when dry in rain;
+    /// Walkers 230 / 593 return to 55 / 592 when wet.
+    /// </summary>
+    public bool TryTransformForWeatherAndWater()
+    {
+        if (IsDead) return false;
+        var main = Player?.MainScene;
+        bool wet = IsWet();
+        bool raining = main?.WorldEvents?.IsRaining == true || main?.DayCycleNode?.RainActive == true;
+        string? next = CritterCatalog.FishTransformationFor(TypeId, wet, raining);
+        if (string.IsNullOrEmpty(next)) return false;
+        TransformCritterForm(next);
+        if (wet && Velocity.Y < 0f)
+            Velocity = new Vector3(Velocity.X, 0f, Velocity.Z);
+        return true;
+    }
+
+    private void TransformCritterForm(string targetTypeId)
+    {
+        if (targetTypeId == TypeId || !CritterCatalog.TryGetByType(targetTypeId, out var info)) return;
+        string previous = TypeId;
+        TypeId = targetTypeId;
+        Name = targetTypeId;
+        CatchItemId = info.ItemId;
+        Catchable = info.Catchable;
+        IsFlying = info.Flies;
+        if (HitCollider?.Shape is BoxShape3D box)
+        {
+            box.Size = new Vector3(
+                info.WorldWidth, info.WorldHeight, Mathf.Min(info.WorldWidth, info.WorldHeight));
+        }
+        var sprite = GetNodeOrNull<Hd2dSprite>("Hd2dSprite");
+        if (sprite != null)
+        {
+            sprite.SpriteName = $"NPC_{info.Sheet}";
+            sprite.TotalFrames = info.Frames;
+            sprite.IdleFrame = 0;
+            sprite.WalkStartFrame = 0;
+            sprite.WalkFrameCount = info.Frames;
+            sprite.AnimationFps = info.Flies ? 8f : 6f;
+            sprite.AlwaysAnimate = info.Flies;
+            sprite.BottomOffsetY = -info.WorldHeight * 0.5f;
+            sprite.Rebuild();
+        }
+        if (_model3d != null && GodotObject.IsInstanceValid(_model3d))
+        {
+            RemoveChild(_model3d);
+            _model3d.QueueFree();
+        }
+        _model3d = AttachCritterModel(this, out _modelBaseY);
+        FormTransformCount++;
+        LastTransformFrom = previous;
+        LastTransformTo = targetTypeId;
+        Player?.MainScene?.WorldEvents?.RecordBestiarySight(targetTypeId);
     }
 
     public override void _PhysicsProcess(double delta)
     {
         if (IsDead) return;
-        _wanderTimer -= (float)delta;
+        if (TypeId is "Goldfish" or "GoldfishWalker" or "GoldGoldfish" or "GoldGoldfishWalker")
+            TryTransformForWeatherAndWater();
+        float dt = (float)delta;
+        _wanderTimer -= dt;
         if (_wanderTimer <= 0f)
         {
             _wanderTimer = (float)GD.RandRange(1.0, 3.4);
@@ -46,10 +154,43 @@ public partial class AmbientCritter : Entity
         velocity.Z = _heading.Z * MoveSpeed;
         if (IsFlying)
         {
-            _bobPhase += (float)delta * 2.4f;
+            _bobPhase += dt * 2.4f;
             velocity.Y = Mathf.Sin(_bobPhase) * 0.35f;
         }
         Velocity = velocity;
+        Update3dAnimation(dt);
         base._PhysicsProcess(delta);
+    }
+
+    private void Update3dAnimation(float dt)
+    {
+        if (_model3d == null || !GodotObject.IsInstanceValid(_model3d)) return;
+        float speed = new Vector2(_heading.X * MoveSpeed, _heading.Z * MoveSpeed).Length();
+        float blend = Mathf.Min(1f, dt * 10f);
+        if (speed > 0.05f)
+        {
+            float targetYaw = Mathf.Atan2(_heading.X, _heading.Z) - Rotation.Y;
+            float newYaw = Mathf.LerpAngle(_model3d.Rotation.Y, targetYaw, blend);
+            float tilt = IsFlying ? Mathf.Sin(_bobPhase * 2.2f) * 0.12f : 0f;
+            _model3d.Rotation = new Vector3(tilt, newYaw, 0f);
+        }
+
+        if (IsFlying)
+        {
+            float flutter = Mathf.Sin(_bobPhase * 3.5f);
+            _model3d.Position = new Vector3(0f, _modelBaseY + flutter * 0.04f, 0f);
+            _model3d.Scale = new Vector3(1f + flutter * 0.04f, 1f - flutter * 0.04f, 1f);
+        }
+        else
+        {
+            if (speed > 0.05f)
+                _hopPhase += dt * 8.5f;
+            else
+                _hopPhase = 0f;
+            float hop = speed > 0.05f ? Mathf.Abs(Mathf.Sin(_hopPhase)) : 0f;
+            _model3d.Position = new Vector3(0f, _modelBaseY + hop * 0.06f, 0f);
+            _model3d.Scale = _model3d.Scale.Lerp(
+                new Vector3(1f - hop * 0.06f, 1f + hop * 0.12f, 1f - hop * 0.06f), blend);
+        }
     }
 }

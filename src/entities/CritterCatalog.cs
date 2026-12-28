@@ -105,12 +105,39 @@ public static class CritterCatalog
             night: true, weight: 1, catchable: false),
     ];
 
+    /// <summary>
+    /// Vanilla alternate forms reached through NPC.FishTransformationDuringRain
+    /// rather than natural critter pools: NPC 230 Goldfish Walker and NPC 592 Gold Goldfish.
+    /// </summary>
+    public static readonly CritterInfo[] AlternateForms =
+    [
+        C("Goldfish", "GoldfishWalker", 230, 6, 18, 20, false, ["Ocean", "Forest"], Surface, weight: 10),
+        C("GoldGoldfish", "GoldGoldfish", 592, 6, 20, 18, false,
+            ["Forest", "Snow", "Hallow"], Surface, weight: 1),
+    ];
+
     public static readonly string[] AllItemIds =
         [.. All.Where(c => !string.IsNullOrEmpty(c.ItemId)).Select(c => c.ItemId).Distinct(StringComparer.Ordinal)];
 
     private static readonly Dictionary<string, CritterInfo> ByType =
         All.ToDictionary(c => c.TypeId, StringComparer.Ordinal);
+    private static readonly Dictionary<string, CritterInfo> AlternateByType =
+        AlternateForms.ToDictionary(c => c.TypeId, StringComparer.Ordinal);
     private static readonly Dictionary<string, CritterInfo> ByItem = BuildByItem();
+
+    /// <summary>
+    /// Vanilla NPC.FishTransformationDuringRain:
+    /// 55 Goldfish -> 230 GoldfishWalker when dry during rain, 230 -> 55 when wet;
+    /// 592 GoldGoldfish -> 593 GoldGoldfishWalker when dry during rain, 593 -> 592 when wet.
+    /// </summary>
+    public static string? FishTransformationFor(string typeId, bool wet, bool raining) => typeId switch
+    {
+        "Goldfish" when !wet && raining => "GoldfishWalker",
+        "GoldfishWalker" when wet => "Goldfish",
+        "GoldGoldfish" when !wet && raining => "GoldGoldfishWalker",
+        "GoldGoldfishWalker" when wet => "GoldGoldfish",
+        _ => null,
+    };
 
     private static Dictionary<string, CritterInfo> BuildByItem()
     {
@@ -125,7 +152,9 @@ public static class CritterCatalog
 
     public static bool TryGetByType(string? typeId, out CritterInfo info)
     {
-        if (!string.IsNullOrEmpty(typeId) && ByType.TryGetValue(typeId, out info)) return true;
+        if (!string.IsNullOrEmpty(typeId) &&
+            (ByType.TryGetValue(typeId, out info) || AlternateByType.TryGetValue(typeId, out info)))
+            return true;
         info = default;
         return false;
     }

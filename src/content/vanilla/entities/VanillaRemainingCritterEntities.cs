@@ -3,14 +3,19 @@ using Terraria3D.entities;
 namespace Terraria3D.content.vanilla.entities;
 
 /// <summary>
-/// Remaining vanilla critter Bestiary entries (NPCID 593 GoldGoldfishWalker,
-/// 609 Grebe2, 615 Dolphin, 625 SeaTurtle, 687 BoundTownSlimeYellow/Mystic Frog,
-/// 689 OwlMimic). AmbientCritter spawning/catching uses CritterCatalog.
+/// Remaining vanilla critter Bestiary entries (NPCID 230 GoldfishWalker,
+/// 592 GoldGoldfish, 593 GoldGoldfishWalker, 609 Grebe2, 615 Dolphin,
+/// 625 SeaTurtle, 687 BoundTownSlimeYellow/Mystic Frog, 689 OwlMimic).
+/// AmbientCritter spawning/catching uses CritterCatalog.
 /// </summary>
 internal static class VanillaRemainingCritterEntities
 {
     public static void Register(TerrariaMod mod)
     {
+        mod.AddEntity("GoldfishWalker", Critter(
+            "Goldfish", ["Ocean", "Forest"], flying: false, moveSpeed: 0.85f));
+        mod.AddEntity("GoldGoldfish", Critter(
+            "Gold Goldfish", ["Forest", "Snow", "Hallow"], flying: false, moveSpeed: 0.85f));
         mod.AddEntity("GoldGoldfishWalker", Critter(
             "Gold Goldfish", ["Forest", "Snow", "Hallow"], flying: false, moveSpeed: 0.85f));
         mod.AddEntity("Grebe2", Critter(

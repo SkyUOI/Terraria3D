@@ -1277,9 +1277,12 @@ public partial class SpawnManager : Node3D
             case "UmbrellaSlime":
             case "FlyingFish":
             case "ZombieRaincoat":
+            case "RainbowSlime":
                 return raining;
             case "AngryNimbus":
                 return raining && Main?.IsHardmode == true;
+            case "Tumbleweed":
+                return events?.SandstormHappening == true;
             case "SandElemental":
                 return events?.SandstormHappening == true && Main?.IsHardmode == true;
             default:
@@ -1289,6 +1292,10 @@ public partial class SpawnManager : Node3D
 
     /// <summary>Regression helper exposing the weather gate used by AttemptSpawn.</summary>
     public bool IsWeatherAllowedForSpawnForTest(string typeId) => IsWeatherAllowedForSpawn(typeId);
+
+    /// <summary>Vanilla CountNPCS(250) < 2 for Angry Nimbus; other types use EntityType max.</summary>
+    public static int EffectiveMaxSpawnCountForTest(string typeId) =>
+        typeId == "AngryNimbus" ? 2 : EntityRegistry.Exists(typeId) ? EntityRegistry.Get(typeId).MaxSpawnCount : 0;
 
     private bool CanSpawnType(string typeId)
     {
@@ -1301,7 +1308,8 @@ public partial class SpawnManager : Node3D
             if (IsInstanceValid(entity) && entity.TypeId == typeId)
                 count++;
         }
-        return count < data.MaxSpawnCount;
+        int maxCount = typeId == "AngryNimbus" ? 2 : data.MaxSpawnCount;
+        return count < maxCount;
     }
 
     /// <summary>

@@ -118,7 +118,10 @@ func test_natural_jungle_mud_wall_mapping_and_persistence() -> void:
 	assert_str(str(world.NaturalJungleWallIdForBlockForTest("JungleGrass", 310))).is_equal("MudWallUnsafe")
 	assert_str(str(world.NaturalJungleWallIdForBlockForTest("MushroomGrass", 26))).is_equal("MushroomWallUnsafe")
 	assert_str(str(world.NaturalJungleWallIdForBlockForTest("GlowingMushroomBlock", 26))).is_equal("MushroomWallUnsafe")
-	assert_str(str(world.NaturalJungleWallIdForBlockForTest("Stone", 26))).is_empty()
+	# Remaining natural biomes now stream too (NATURAL-WALL-STREAMING-REMAINING-BIOMES);
+	# non-terrain blocks such as Wood remain unmapped.
+	assert_str(str(world.NaturalJungleWallIdForBlockForTest("Stone", 26))).is_equal("StoneWall")
+	assert_str(str(world.NaturalJungleWallIdForBlockForTest("Wood", 26))).is_empty()
 
 	var cells := _build_underground_patch(world)
 	await get_tree().process_frame

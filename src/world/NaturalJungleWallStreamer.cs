@@ -45,7 +45,9 @@ public sealed class NaturalJungleWallStreamer
     /// Compressed vanilla wall selection for underground natural blocks. Mud keeps
     /// MudUnsafe(15); shallow JungleGrass uses JungleUnsafe(64) and deep JungleGrass
     /// below the lava-adjacent threshold switches to MudUnsafe(15); glowing mushroom
-    /// blocks use MushroomUnsafe(80).
+    /// blocks use MushroomUnsafe(80); other biomes use their vanilla unsafe WallID
+    /// terrain wall sheets (Stone/Dirt/Snow/Ice/Ebonstone/Crimstone/Pearlstone/grass/
+    /// sandstone/hardened sand/marble/granite/spider).
     /// </summary>
     public static string? WallIdForBlock(string? blockId, int depth) => blockId switch
     {
@@ -53,6 +55,24 @@ public sealed class NaturalJungleWallStreamer
         "JungleGrass" => depth >= DeepMudWallDepth ? "MudWallUnsafe" : "JungleWallUnsafe",
         "MushroomGrass" or "GlowingMushroomBlock" => "MushroomWallUnsafe",
         "HiveBlock" or "CrispyHoneyBlock" => "HiveWall",
+        "Stone" => "StoneWall",
+        "Dirt" => "DirtWallUnsafe",
+        "Grass" => "GrassWallUnsafe",
+        "Snow" => "SnowWallUnsafe",
+        "Ice" or "PurpleIceBlock" or "PinkIceBlock" or "RedIceBlock" => "IceWallUnsafe",
+        "Ebonstone" => "EbonstoneWallUnsafe",
+        "Crimstone" => "CrimstoneWallUnsafe",
+        "Pearlstone" => "PearlstoneWallUnsafe",
+        "CorruptGrass" => "CorruptGrassWallUnsafe",
+        "HallowedGrass" => "HallowedGrassWallUnsafe",
+        "CrimsonGrass" => "CrimsonGrassWallUnsafe",
+        "Sandstone" or "CorruptSandstone" or "CrimsonSandstone" or "HallowSandstone" =>
+            "SandstoneWallUnsafe",
+        "HardenedSand" or "CorruptHardenedSand" or "CrimsonHardenedSand" or "HallowHardenedSand" =>
+            "HardenedSandWallUnsafe",
+        "Marble" => "MarbleWallUnsafe",
+        "Granite" => "GraniteWallUnsafe",
+        "SpiderBlock" => "SpiderWallUnsafe",
         _ => null,
     };
 
@@ -155,9 +175,14 @@ public sealed class NaturalJungleWallStreamer
                     string? wallId = WallIdForBlock(Blocks.Id(model), depth);
                     if (string.IsNullOrEmpty(wallId)) continue;
                     // Not the Bees FinishNotTheBees wall conversion: Mud/Jungle walls are
-                    // preserved, Mushroom/Hive/generic walls become HiveWall (Wall_86/108).
+                    // preserved, GrassUnsafe(63) maps to JungleUnsafe(64), Mushroom/Hive/
+                    // generic walls become HiveWall (Wall_86/108).
                     if (WorldPlan.NotTheBeesWorld)
-                        wallId = WorldFeatures.NotTheBeesWallIdFor(wallId);
+                    {
+                        wallId = wallId == "GrassWallUnsafe"
+                            ? "JungleWallUnsafe"
+                            : WorldFeatures.NotTheBeesWallIdFor(wallId);
+                    }
                     foreach (var dir in Directions)
                     {
                         if ((int)buffer.GetVoxel(lx + dir.X, ly + dir.Y, lz + dir.Z, channel) != 0) continue;

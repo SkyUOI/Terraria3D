@@ -228,13 +228,25 @@ public static class WallCatalog
     };
 
     // Natural world-gen background walls that have no placeable item in 1.4.8.5
-    // (WallID.MudUnsafe 15, JungleUnsafe 64, MushroomUnsafe 80). Kept separate from
-    // WallByItem so WallCatalog.Count/WallIds remain the 214 item walls.
+    // (WallID unsafe walls for Mud/Jungle/Mushroom/Ebonstone/Pearlstone/Snow/Grass/Ice/
+    // Corruption/Crimson/Hallow/Marble/Granite). Kept separate from WallByItem so
+    // WallCatalog.Count/WallIds remain the 214 item walls.
     private static readonly Dictionary<string, int> NaturalWallByItem = new(StringComparer.Ordinal)
     {
         ["MudWallUnsafe"] = 15,
         ["JungleWallUnsafe"] = 64,
         ["MushroomWallUnsafe"] = 80,
+        ["EbonstoneWallUnsafe"] = 3,
+        ["PearlstoneWallUnsafe"] = 28,
+        ["SnowWallUnsafe"] = 40,
+        ["GrassWallUnsafe"] = 63,
+        ["CorruptGrassWallUnsafe"] = 69,
+        ["HallowedGrassWallUnsafe"] = 70,
+        ["IceWallUnsafe"] = 71,
+        ["CrimsonGrassWallUnsafe"] = 81,
+        ["CrimstoneWallUnsafe"] = 83,
+        ["MarbleWallUnsafe"] = 178,
+        ["GraniteWallUnsafe"] = 180,
     };
 
     public static int Count => WallByItem.Count;

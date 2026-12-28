@@ -120,15 +120,18 @@ func test_catch_is_rolled_at_bite_and_bait_rolls_on_reel() -> void:
 	fishing.BiteSuccessRollOverrideForTest = 78
 	fishing.ArmCastForTest(base)
 	fishing.ForceBiteForTest(player)
-	assert_bool(bool(fishing.BiteResolvedForTest)).is_true()
+	assert_bool(bool(fishing.BiteResolvedForTest)).override_failure_message(
+		"Failed Next(100) bite-success roll must not resolve a bite").is_false()
+	assert_bool(bool(fishing.HasBite)).is_false()
 	assert_str(str(fishing.PendingRewardForTest)).override_failure_message(
-		"Bite roll 78 > threshold 77 must fail and resolve no catch").is_empty()
-	assert_bool(bool(fishing.ReelIn(player))).is_true()
+		"Bite roll 78 > threshold 77 must produce no catch").is_empty()
+	assert_bool(bool(fishing.ReelIn(player))).override_failure_message(
+		"Reeling an unbitten bobber is an empty reel").is_false()
 	assert_int(int(player.CountInventoryItem("Bass")) + int(player.CountInventoryItem("GoldenCrate")) +
 		int(player.CountInventoryItem("WoodenCrate"))).override_failure_message(
 			"Failed bite success roll must not award a catch").is_equal(0)
 	assert_int(int(player.CountInventoryItem("MasterBait"))).override_failure_message(
-		"Failed bite still consumes bait on reel with float 0.0").is_equal(0)
+		"Empty reel after failed bite must not consume bait").is_equal(1)
 
 	_give_rod_and_bait(player)
 	fishing.SetFloatRollQueueForTest([0.0, 1.0])

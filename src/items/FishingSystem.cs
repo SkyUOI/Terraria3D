@@ -150,34 +150,70 @@ public partial class FishingSystem : Node3D
     public void ForceBite()
     {
         if (!IsLineCast) return;
-        HasBite = true;
+        HasBite = false;
         _biteTimer = 0f;
-        SoundManager.PlaySplash();
-        if (_castPlayer != null && GodotObject.IsInstanceValid(_castPlayer))
-            PrepareCatchOnBite(_castPlayer);
+        if (_castPlayer == null || !GodotObject.IsInstanceValid(_castPlayer))
+        {
+            HasBite = true;
+            SoundManager.PlaySplash();
+            return;
+        }
+        if (PrepareCatchOnBite(_castPlayer))
+        {
+            HasBite = true;
+            SoundManager.PlaySplash();
+        }
+        else
+        {
+            _biteTimer = 1.8f;
+        }
     }
 
     /// <summary>Test helper: force a bite with an explicit player so the catch is rolled at bite time.</summary>
     public void ForceBiteForTest(Player player)
     {
         if (!IsLineCast) return;
-        HasBite = true;
+        HasBite = false;
         _biteTimer = 0f;
-        SoundManager.PlaySplash();
-        if (player != null) PrepareCatchOnBite(player);
+        if (player == null)
+        {
+            HasBite = true;
+            SoundManager.PlaySplash();
+            return;
+        }
+        if (PrepareCatchOnBite(player))
+        {
+            HasBite = true;
+            SoundManager.PlaySplash();
+        }
+        else
+        {
+            _biteTimer = 1.8f;
+        }
     }
 
     /// <summary>
     /// Vanilla Projectile.FishingCheck at bite time: build context, roll Next(100) bite
     /// success against (fishingLevel + 75) / 2, then roll Blood Moon enemy spawns before the
-    /// item drop rules. Sonar (buff 122) displays the localized item or enemy name.
+    /// item drop rules. Returns true only when a catch, enemy or TruffleWorm boss result was
+    /// produced; otherwise no bite occurs (no HasBite, no bait consumption on empty reel).
+    /// Sonar (buff 122) displays the localized item or enemy name.
     /// </summary>
-    private void PrepareCatchOnBite(Player player)
+    private bool PrepareCatchOnBite(Player player)
     {
-        if (_biteResolved) return;
+        if (_biteResolved) return true;
         var main = GetTree()?.CurrentScene as Main;
         string? reward = SelectReward(player, main, vanillaBiteChecks: true,
             out int enemyNpcId, out bool truffleWormBoss);
+        bool biteOccurred = reward != null || enemyNpcId >= 0 || truffleWormBoss;
+        if (!biteOccurred)
+        {
+            _pendingReward = null;
+            _pendingEnemyNpcId = -1;
+            _pendingTruffleWormBoss = false;
+            HideSonar();
+            return false;
+        }
         _pendingReward = reward;
         _pendingEnemyNpcId = enemyNpcId;
         _pendingTruffleWormBoss = truffleWormBoss;
@@ -193,6 +229,7 @@ public partial class FishingSystem : Node3D
             else
                 HideSonar();
         }
+        return true;
     }
 
     private void ShowSonarText(string itemId)
@@ -839,6 +876,9 @@ public partial class FishingSystem : Node3D
     /// Player.GetFishingConditions.FinalFishingLevel preview used by the
     /// Fisherman's Pocket Guide info display when no bobber is being watched.
     /// </summary>
+    public bool IsTruffleWormBait(Player player) =>
+        FindBait(player, out _)?.ItemId == "TruffleWorm";
+
     public int CurrentFishingLevel(Player player)
     {
         int polePower = FishingLoot.GetBestPolePower(player.Inventory, out _);
@@ -1053,10 +1093,16 @@ public partial class FishingSystem : Node3D
             _biteTimer -= dt;
             if (_biteTimer <= 0f)
             {
-                HasBite = true;
-                SoundManager.PlaySplash();
-                if (_castPlayer != null && GodotObject.IsInstanceValid(_castPlayer))
-                    PrepareCatchOnBite(_castPlayer);
+                if (_castPlayer != null && GodotObject.IsInstanceValid(_castPlayer) &&
+                    PrepareCatchOnBite(_castPlayer))
+                {
+                    HasBite = true;
+                    SoundManager.PlaySplash();
+                }
+                else
+                {
+                    _biteTimer = 1.8f;
+                }
             }
         }
         float bob = HasBite ? -0.22f : Mathf.Sin((float)Time.GetTicksMsec() * 0.006f) * 0.06f;

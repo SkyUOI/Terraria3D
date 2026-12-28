@@ -414,9 +414,19 @@ public partial class Player
 
         if (flags.FishFinder)
         {
-            int level = _main?.Fishing?.CurrentFishingLevel(this) ?? 0;
-            string text = string.Format(CultureInfo.InvariantCulture,
-                TranslationServer.Translate("Main.GameUI.FishingPower").ToString(), level);
+            // Vanilla Main.DrawInfoAccs: BaitItemType 2673 (TruffleWorm) shows
+            // GameUI.FishingWarning even when no bobber is cast.
+            string text;
+            if (_main?.Fishing?.IsTruffleWormBait(this) == true)
+            {
+                text = TranslationServer.Translate("Main.GameUI.FishingWarning").ToString();
+            }
+            else
+            {
+                int level = _main?.Fishing?.CurrentFishingLevel(this) ?? 0;
+                text = string.Format(CultureInfo.InvariantCulture,
+                    TranslationServer.Translate("Main.GameUI.FishingPower").ToString(), level);
+            }
             Add(2, 2, 97, text, InfoValueColor);
         }
 

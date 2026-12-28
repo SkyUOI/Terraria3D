@@ -124,7 +124,15 @@ func test_target_dummy_place_immortal_hits_recoil_dps_and_break_drop() -> void:
 		"TargetDummy AI must be disabled (AI_092 static)").is_false()
 	assert_bool(world.WorldEvents.HasBestiarySighted("TargetDummy")).override_failure_message(
 		"Placing dummy should record Bestiary sight").is_true()
-	assert_object(dummy.get_node_or_null("Enemy3dModel")).is_not_null()
+	if ResourceLoader.exists("res://src/entities/enemies/models/TargetDummy.scn"):
+		assert_object(dummy.get_node_or_null("Enemy3dModel")).override_failure_message(
+			"TargetDummy 3D model should be attached when model asset exists").is_not_null()
+	else:
+		var fallback_sprite = dummy.get_node_or_null("Hd2dSprite")
+		assert_object(fallback_sprite).override_failure_message(
+			"TargetDummy fallback Hd2dSprite missing in clean baseline").is_not_null()
+		if fallback_sprite != null:
+			assert_str(str(fallback_sprite.SpriteName)).is_equal("NPC_488")
 
 	# Wait for physics settle and confirm the dummy stays put (no AI chase/contact).
 	var home_pos: Vector3 = dummy.global_position

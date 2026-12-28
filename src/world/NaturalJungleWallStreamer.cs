@@ -31,7 +31,7 @@ public sealed class NaturalJungleWallStreamer
     public int WallsPlaced { get; private set; }
     public int PendingChunks => _pending.Count;
     public Vector3I LastPlayerChunk => _lastPlayerChunk;
-    public static bool IsActiveWorld => !WorldPlan.NotTheBeesWorld && !WorldPlan.RemixTerrainActive;
+    public static bool IsActiveWorld => true;
 
     public static string ChunkKey(Vector3I chunk) => $"{chunk.X}_{chunk.Y}_{chunk.Z}";
 
@@ -52,8 +52,12 @@ public sealed class NaturalJungleWallStreamer
         "Mud" => "MudWallUnsafe",
         "JungleGrass" => depth >= DeepMudWallDepth ? "MudWallUnsafe" : "JungleWallUnsafe",
         "MushroomGrass" or "GlowingMushroomBlock" => "MushroomWallUnsafe",
+        "HiveBlock" or "CrispyHoneyBlock" => "HiveWall",
         _ => null,
     };
+
+    public static int MaxWallDepth =>
+        WorldPlan.NotTheBeesWorld ? WorldFeatures.NotTheBeesCrispyBottomDepth : 400;
 
     public static bool ChunkMayContainWalls(Vector3I chunk)
     {
@@ -64,8 +68,8 @@ public sealed class NaturalJungleWallStreamer
         int surface = BiomeDetector.GetSurfaceHeight(centerX, centerZ);
         int depthBottom = surface - minY;
         int depthTop = surface - maxY;
-        // Underground (5..100) and Cavern (100..400) depth bands.
-        return depthBottom >= 5 && depthTop <= 400;
+        // Underground (5..100) and Cavern (100..400/408) depth bands.
+        return depthBottom >= 5 && depthTop <= MaxWallDepth;
     }
 
     public void Tick(Main? main, double delta)
@@ -147,9 +151,13 @@ public sealed class NaturalJungleWallStreamer
                     if (model == 0) continue;
                     var cell = origin + new Vector3I(x, y, z);
                     int depth = BiomeDetector.GetSurfaceHeight(cell.X, cell.Z) - cell.Y;
-                    if (depth < 5 || depth > 400) continue;
+                    if (depth < 5 || depth > MaxWallDepth) continue;
                     string? wallId = WallIdForBlock(Blocks.Id(model), depth);
                     if (string.IsNullOrEmpty(wallId)) continue;
+                    // Not the Bees FinishNotTheBees wall conversion: Mud/Jungle walls are
+                    // preserved, Mushroom/Hive/generic walls become HiveWall (Wall_86/108).
+                    if (WorldPlan.NotTheBeesWorld)
+                        wallId = WorldFeatures.NotTheBeesWallIdFor(wallId);
                     foreach (var dir in Directions)
                     {
                         if ((int)buffer.GetVoxel(lx + dir.X, ly + dir.Y, lz + dir.Z, channel) != 0) continue;

@@ -1108,6 +1108,34 @@ public partial class SpawnManager : Node3D
             }
         }
 
+        // Vanilla NPC.SpawnAnNPC surface daytime branch: 1/160 chance in Forest/
+        // Corruption/Jungle/Hallow away from world spawn while no distressed Palworld
+        // pal is active. Carrying Cattiva/Foxparks biases which pal is offered.
+        if (IsPalworldDistressedSpawnContext(biome, depth, Main.IsNight, voxel.X,
+                Main?.Graveyard?.ZoneActive == true || biome == "Graveyard") &&
+            GD.RandRange(0, 159) == 0)
+        {
+            string? palType = PickPalworldDistressedType(
+                Player?.RollLuck(100) ?? 40,
+                (Player?.CountInventoryItem("PalworldMinionCattiva") ?? 0) > 0,
+                (Player?.CountInventoryItem("PalworldMinionFoxsparks") ?? 0) > 0);
+            if (palType != null)
+            {
+                for (int attempt = 0; attempt < MaxSpawnAttempts; attempt++)
+                {
+                    float palAngle = (float)GD.RandRange(0, Mathf.Tau);
+                    float palDistance = (float)GD.RandRange(SafeZoneRadius, SpawnHorizontalRange);
+                    var palCenter = Target.GlobalPosition + new Vector3(Mathf.Cos(palAngle), 0, Mathf.Sin(palAngle)) * palDistance;
+                    var palHit = tool.Raycast(palCenter + Vector3.Up * SpawnVerticalRange, Vector3.Down, 2 * SpawnVerticalRange);
+                    if (palHit == null) continue;
+                    var palPos = Terrain.ToGlobal((Vector3)palHit.Position + new Vector3(0.5f, 1, 0.5f));
+                    SpawnEntity(palType, palPos + Vector3.Up * 0.6f);
+                    LastAttemptSpawnTypeId = palType;
+                    return;
+                }
+            }
+        }
+
         for (int attempt = 0; attempt < MaxSpawnAttempts; attempt++)
         {
             string typeId;
@@ -1342,6 +1370,94 @@ public partial class SpawnManager : Node3D
             SpawnEntity(typeId, position);
     }
 
+    private bool AnyPalworldDistressedActive()
+    {
+        foreach (var entity in _activeEntities)
+        {
+            if (!IsInstanceValid(entity) || entity.IsDead) continue;
+            if (entity.TypeId is "PalworldCattivaDistressed" or "PalworldFoxsparksDistressed")
+                return true;
+        }
+        return false;
+    }
+
+    private bool IsPalworldDistressedSpawnContext(string biome, DepthLayer depth, bool isNight,
+        int voxelX, bool graveyard) =>
+        !graveyard && depth == DepthLayer.Surface && !isNight &&
+        (biome is "Forest" or "Corruption" or "Jungle" or "Hallow") &&
+        System.Math.Abs(voxelX) > WorldPlan.MacroHalfX / 8 &&
+        !AnyPalworldDistressedActive();
+
+    private static string PickPalworldDistressedType(int luckRoll, bool hasCattiva, bool hasFoxsparks)
+    {
+        bool rollFoxparks = luckRoll < 40;
+        if (!hasFoxsparks && hasCattiva) rollFoxparks = true;
+        if (!hasCattiva && hasFoxsparks) rollFoxparks = false;
+        return rollFoxparks ? "PalworldFoxsparksDistressed" : "PalworldCattivaDistressed";
+    }
+
+    /// <summary>
+    /// Deterministic regression hook mirroring NPC.cs 1.4.8.5 surface spawn branch
+    /// (1/160 chance, surface day Forest/Corruption/Jungle/Hallow away from spawn,
+    /// single active pal, inventory bias for Cattiva 5663 / Foxparks 5664).
+    /// </summary>
+    public string? PickPalworldDistressedSpawnForTest(string biome, int depth, bool isNight,
+        bool graveyard, int voxelX, int chanceRoll, int luckRoll, bool hasCattiva, bool hasFoxsparks)
+    {
+        if (!IsPalworldDistressedSpawnContext(biome, (DepthLayer)depth, isNight, voxelX, graveyard))
+            return null;
+        if (chanceRoll != 0)
+            return null;
+        return PickPalworldDistressedType(luckRoll, hasCattiva, hasFoxsparks);
+    }
+
+    /// <summary>Spawn one GoblinArcher guard (NPC 111) bound to a distressed Palworld pal.</summary>
+    public entities.enemies.Enemy? SpawnPalworldGuardFor(entities.enemies.Enemy pal, float side)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null ||
+            !GodotObject.IsInstanceValid(pal))
+            return null;
+        Vector3 origin = pal.GlobalPosition + new Vector3(side * 2.4f, 0f, 0f);
+        if (Terrain != null)
+        {
+            using var tool = Terrain.GetVoxelTool();
+            tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
+            var hit = tool.Raycast(origin + Vector3.Up * 4f, Vector3.Down, 10f);
+            if (hit != null)
+            {
+                var ground = Terrain.ToGlobal((Vector3)hit.Position + new Vector3(0.5f, 1f, 0.5f));
+                origin = ground + Vector3.Up * 0.6f;
+            }
+            else
+            {
+                origin += Vector3.Up * 1.2f;
+            }
+        }
+        else
+        {
+            origin += Vector3.Up * 1.2f;
+        }
+        const string path = "res://src/entities/enemies/goblin.tscn";
+        if (!ResourceLoader.Exists(path)) return null;
+        var guard = GD.Load<PackedScene>(path).Instantiate<entities.enemies.Enemy>();
+        if (guard == null) return null;
+        guard.Name = $"GoblinArcherGuard_{_activeEntities.Count}";
+        guard.TypeId = "GoblinArcher";
+        guard.PendingGuardTarget = pal;
+        guard.Position = Main.Entities.ToLocal(origin);
+        guard.Rotation = new Vector3(0f, (float)GD.RandRange(0.0, Mathf.Tau), 0f);
+        guard.DroppedItemScene = DroppedItemScene;
+        guard.DropParent = (Node3D)EntitiesContainer;
+        guard.Player = Player;
+        if (guard.Loot != null)
+            guard.Loot.LootTable = LootComponent.GetDefaultTable("GoblinArcher");
+        EntitiesContainer.AddChild(guard);
+        _activeEntities.Add(guard);
+        Main?.Network?.TrackHostEntity(guard);
+        HookManager.Fire("OnSpawn", guard);
+        return guard;
+    }
+
     /// <summary>
     /// Spawn one trailing worm body/tail segment for a live <see cref="entities.enemies.WormChain"/>.
     /// The segment is a full Enemy using the shared goblin template so it keeps vanilla
@@ -1509,7 +1625,8 @@ public partial class SpawnManager : Node3D
         }
         string snake = typeId.ToSnakeCase();
         string path = $"res://src/entities/enemies/{snake}.tscn";
-        if (typeId is "GoblinPeon" or "GoblinThief" or "GoblinWarrior" or "GoblinArcher" or
+        if (typeId is "PalworldCattivaDistressed" or "PalworldFoxsparksDistressed" or
+            "GoblinPeon" or "GoblinThief" or "GoblinWarrior" or "GoblinArcher" or
             "GoblinSorcerer" or "GoblinSummoner" or "GoblinScout" or
             "Vampire" or "Frankenstein" or "SwampThing" or "Eyezor" or "Reaper" or "Butcher" or
             "CreatureFromTheDeep" or "Fritz" or "Nailhead" or "Psycho" or "DeadlySphere" or

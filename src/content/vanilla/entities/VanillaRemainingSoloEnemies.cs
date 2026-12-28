@@ -57,5 +57,20 @@ internal static class VanillaRemainingSoloEnemies
         mod.AddEntity("ChaosBallTim", Enemy("Chaos Ball", 1, 0, 20, 0.00f, true, 2.8f, 20f, 2, CavernBiomes, 6, 400));
         // Vile Spit: 1 HP, 0 DEF, 65 DMG, 0.00 knockBackResist.
         mod.AddEntity("VileSpitEaterOfWorlds", Enemy("Vile Spit", 1, 0, 65, 0.00f, true, 3.0f, 20f, 2, ["Corruption"], 0, 200));
+        // Palworld crossover distressed pals (NPC 695/696 AI_127_Pal): friendly 250 HP,
+        // 15 DEF, 0 DMG, 0.5 KB resist; rescued from two GoblinArcher guards for a summon item.
+        // Hidden from Bestiary per vanilla NPCBestiaryDrawOffset Hide=true.
+        mod.AddEntity("PalworldCattivaDistressed", new EntityType(
+            DisplayName: "Cattiva", Category: EntityCategory.Critter, BaseHealth: 250,
+            Defense: 15, MoveSpeed: 0f, KnockbackResistance: 0.5f, IsFlying: false,
+            ContactDamage: 0, AggroRange: 0f,
+            SpawnBiomes: ["Forest", "Corruption", "Jungle", "Hallow"],
+            MinSpawnDepth: 0, MaxSpawnDepth: 200, MaxSpawnCount: 1));
+        mod.AddEntity("PalworldFoxsparksDistressed", new EntityType(
+            DisplayName: "Foxparks", Category: EntityCategory.Critter, BaseHealth: 250,
+            Defense: 15, MoveSpeed: 0f, KnockbackResistance: 0.5f, IsFlying: false,
+            ContactDamage: 0, AggroRange: 0f,
+            SpawnBiomes: ["Forest", "Corruption", "Jungle", "Hallow"],
+            MinSpawnDepth: 0, MaxSpawnDepth: 200, MaxSpawnCount: 1));
     }
 }

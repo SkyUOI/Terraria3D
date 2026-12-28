@@ -90,14 +90,18 @@ public static class BestiaryTracker
         return GetUnlockStateByKillCount(killCount, category == EntityCategory.Boss);
     }
 
-    /// <summary>Vanilla Bestiary omits multi-segment worm/tail body entries from the UI/report.</summary>
+    /// <summary>
+    /// Vanilla Bestiary omits multi-segment worm/tail body entries and NPCs flagged
+    /// NPCBestiaryDrawOffset Hide=true (Palworld distressed pals 695/696) from the UI/report.
+    /// </summary>
     public static bool IsHiddenSegment(string key) =>
         key is "DevourerBody" or "DevourerTail" or "GiantWormBody" or "GiantWormTail" or
             "BoneSerpentBody" or "BoneSerpentTail" or "WyvernLegs" or "WyvernBody" or
             "WyvernBody2" or "WyvernBody3" or "WyvernTail" or "DiggerBody" or "DiggerTail" or
             "SeekerBody" or "SeekerTail" or "LeechBody" or "LeechTail" or
             "CultistDragonBody1" or "CultistDragonBody2" or "CultistDragonBody3" or "CultistDragonBody4" or
-            "DuneSplicerBody" or "DuneSplicerTail" or "TombCrawlerBody" or "TombCrawlerTail";
+            "DuneSplicerBody" or "DuneSplicerTail" or "TombCrawlerBody" or "TombCrawlerTail" or
+            "PalworldCattivaDistressed" or "PalworldFoxsparksDistressed";
 
     /// <summary>
     /// Vanilla <c>Main.GetBestiaryProgressReport</c>: count Bestiary entries whose unlock state

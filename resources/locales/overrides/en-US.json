@@ -761,7 +761,9 @@
 	"NPCs": {
 		"NPCName": {
 			"DD2DarkMageT3": "Dark Mage",
-			"DD2OgreT3": "Ogre"
+			"DD2OgreT3": "Ogre",
+			"PalworldCattivaDistressed": "Cattiva",
+			"PalworldFoxsparksDistressed": "Foxparks"
 		}
 	}
 }

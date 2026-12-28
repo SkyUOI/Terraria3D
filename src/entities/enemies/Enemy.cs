@@ -1,4 +1,5 @@
 using Godot;
+using Terraria3D.audio;
 
 namespace Terraria3D.entities.enemies;
 
@@ -27,9 +28,34 @@ public partial class Enemy : Entity
     private bool _isWormSegment;
     private Enemy? _wormParent;
 
+    private bool _palDistressed;
+    private bool _palFoxparks;
+    private int _palStage;
+    private float _palRewardTimer;
+    private float _palSoundTimer;
+    private float _palAnimClock;
+    private bool _palGuardsSpawned;
+    private Enemy? _palGuardA;
+    private Enemy? _palGuardB;
+    private OmniLight3D? _palLight;
+    private Enemy? _palGuardTarget;
+    private bool _palGuardReleased;
+
     /// <summary>Set by SpawnManager before AddChild when spawning a trailing worm segment.</summary>
     public WormChain? PendingWormChain { get; set; }
     public Enemy? PendingWormParent { get; set; }
+
+    /// <summary>Set before AddChild for a GoblinArcher guarding a distressed Palworld pal.</summary>
+    public Enemy? PendingGuardTarget { get; set; }
+
+    public bool IsPalworldDistressed => _palDistressed;
+    public bool IsPalworldFoxparks => _palFoxparks;
+    public int PalworldStage => _palStage;
+    public bool PalworldRewarded { get; private set; }
+    public string PalworldRewardItemId => _palFoxparks ? "PalworldMinionFoxsparks" : "PalworldMinionCattiva";
+    public int PalworldGuardCount => (IsPalGuardActive(_palGuardA) ? 1 : 0) + (IsPalGuardActive(_palGuardB) ? 1 : 0);
+    public bool IsGuardingPal =>
+        _palGuardTarget != null && !_palGuardReleased && IsPalGuardActive(_palGuardTarget);
 
     public bool IsWormHead => _wormChain != null && !_isWormSegment;
     public bool IsWormSegment => _isWormSegment;
@@ -77,6 +103,17 @@ public partial class Enemy : Entity
             }
             CallDeferred(nameof(InitializeWormHeadChain));
         }
+        if (TypeId is "PalworldCattivaDistressed" or "PalworldFoxsparksDistressed")
+            ConfigurePalworldDistressed();
+        if (PendingGuardTarget != null && GodotObject.IsInstanceValid(PendingGuardTarget))
+        {
+            _palGuardTarget = PendingGuardTarget;
+            if (Ai != null)
+            {
+                Ai.SetPhysicsProcess(false);
+                Ai.SetProcess(false);
+            }
+        }
         if (TypeId == "TargetDummy")
         {
             // Vanilla NPC 488: immortal target dummy (AI_092 static, no movement/contact,
@@ -107,8 +144,141 @@ public partial class Enemy : Entity
         chain.Initialize();
     }
 
+    // ===== Vanilla NPC 695/696 Palworld distressed pals (AI_127_Pal) =====
+
+    private void ConfigurePalworldDistressed()
+    {
+        _palDistressed = true;
+        _palFoxparks = TypeId == "PalworldFoxsparksDistressed";
+        // NPC.SetDefaults 695/696: friendly, 250 HP, 15 DEF, 0 DMG, 0.5 KB resist.
+        MoveSpeed = 0f;
+        AggroRange = 0f;
+        ContactDamage = 0;
+        IsFlying = false;
+        if (Ai != null)
+        {
+            Ai.SetPhysicsProcess(false);
+            Ai.SetProcess(false);
+        }
+        if (HitCollider != null)
+            HitCollider.Shape = new BoxShape3D { Size = new Vector3(0.56f, 0.56f, 0.56f) };
+        _palSoundTimer = (float)GD.RandRange(10.0, 30.0);
+        if (_palFoxparks)
+        {
+            _palLight = new OmniLight3D
+            {
+                Name = "PalworldFoxparksLight",
+                LightColor = new Color(0.5f, 0.3f, 0.1f),
+                LightEnergy = 1.2f,
+                OmniRange = 5.0f,
+                ShadowEnabled = false,
+            };
+            AddChild(_palLight);
+        }
+        CallDeferred(nameof(InitializePalworldDistressed));
+    }
+
+    private void InitializePalworldDistressed()
+    {
+        if (!_palDistressed || IsDead || !IsInsideTree() || IsQueuedForDeletion() || _palGuardsSpawned)
+            return;
+        _palGuardsSpawned = true;
+        var spawner = Player?.MainScene?.SpawnManager;
+        if (spawner == null) return;
+        _palGuardA = spawner.SpawnPalworldGuardFor(this, -1f);
+        _palGuardB = spawner.SpawnPalworldGuardFor(this, 1f);
+    }
+
+    private static bool IsPalGuardActive(Enemy? guard) =>
+        guard != null && GodotObject.IsInstanceValid(guard) && !guard.IsDead && !guard.IsQueuedForDeletion();
+
+    private void PlayPalDistressedSound(string kind)
+    {
+        string owner = _palFoxparks ? "pal_foxparks" : "pal_cattiva";
+        SoundManager.PlayAt($"{owner}_{kind}", GlobalPosition, -8f, 0.05f);
+    }
+
+    private void TickPalworldDistressed(float dt)
+    {
+        if (IsDead || dt <= 0f) return;
+        // AI_127_Pal: velocity.X *= 0.93f each tick.
+        float drag = Mathf.Pow(0.93f, dt * 60f);
+        Velocity = new Vector3(Velocity.X * drag, Velocity.Y, Velocity.Z * drag);
+        if (_palStage == 0)
+        {
+            _palSoundTimer -= dt;
+            if (_palSoundTimer <= 0f)
+            {
+                _palSoundTimer = (float)GD.RandRange(10.0, 30.0);
+                PlayPalDistressedSound("pain");
+            }
+            if (_palGuardsSpawned && !IsPalGuardActive(_palGuardA) && !IsPalGuardActive(_palGuardB))
+                _palStage = 1;
+        }
+        else if (_palStage == 1)
+        {
+            if (Player != null && GodotObject.IsInstanceValid(Player) &&
+                GlobalPosition.DistanceTo(Player.GlobalPosition) < 100f * 0.03125f)
+            {
+                _palStage = 2;
+                _palRewardTimer = 2f; // vanilla ai[1] >= 120 ticks
+                PlayPalDistressedSound("joy");
+            }
+        }
+        else if (_palStage == 2)
+        {
+            _palRewardTimer -= dt;
+            if (_palRewardTimer <= 0f)
+            {
+                PalworldRewarded = true;
+                if (Player?.MainScene?.Network?.IsClient != true)
+                    Player?.MainScene?.SpawnManager?.SpawnDroppedItem(
+                        PalworldRewardItemId, 1, GlobalPosition + Vector3.Up * 0.25f);
+                QueueFree();
+            }
+        }
+    }
+
+    private void UpdatePalworldDistressedVisual(float dt)
+    {
+        var sprite = GetNodeOrNull<Hd2dSprite>("Hd2dSprite");
+        if (sprite == null) return;
+        _palAnimClock += dt;
+        if (_palFoxparks)
+        {
+            // NPC 696: 24-frame baked strip [idle 0..7 | waiting 8..15 | reward 16..23].
+            int baseFrame = _palStage == 0 ? 0 : _palStage == 1 ? 8 : 16;
+            float fps = _palStage == 0 ? 10f : 4f;
+            sprite.ShowFrame(baseFrame + (int)(_palAnimClock * fps) % 8);
+        }
+        else
+        {
+            // NPC 695: 3-frame sheet, ai[0] 0 -> 0, 1 -> 2, 2 -> 1.
+            sprite.ShowFrame(_palStage == 0 ? 0 : _palStage == 1 ? 2 : 1);
+        }
+        if (_palLight != null && GodotObject.IsInstanceValid(_palLight))
+            _palLight.LightEnergy = 1.1f + Mathf.Sin(_palAnimClock * 4f) * 0.15f;
+    }
+
+    /// <summary>Release a guarding GoblinArcher into its normal chase AI (hit or player within 200 px).</summary>
+    public void ReleasePalworldGuard()
+    {
+        if (_palGuardReleased) return;
+        _palGuardReleased = true;
+        _palGuardTarget = null;
+        if (Ai != null)
+        {
+            Ai.SetPhysicsProcess(true);
+            Ai.SetProcess(true);
+        }
+    }
+
     public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
     {
+        if (_palGuardTarget != null)
+            ReleasePalworldGuard();
+        if (_palDistressed)
+            PlayPalDistressedSound("pain");
         if (TypeId == "TargetDummy")
         {
             TargetDummyHitCount++;
@@ -130,6 +300,11 @@ public partial class Enemy : Entity
             _wormChain?.OnMemberDied(this);
             QueueFree();
             return;
+        }
+        if (_palDistressed)
+        {
+            if (IsPalGuardActive(_palGuardA)) _palGuardA!.ReleasePalworldGuard();
+            if (IsPalGuardActive(_palGuardB)) _palGuardB!.ReleasePalworldGuard();
         }
         _wormChain?.OnMemberDied(this);
         base.OnDeath();
@@ -172,6 +347,25 @@ public partial class Enemy : Entity
     {
         var hd = GetNodeOrNull<Hd2dSprite>("Hd2dSprite");
         if (hd == null) return;
+        if (TypeId is "PalworldCattivaDistressed" or "PalworldFoxsparksDistressed")
+        {
+            bool fox = TypeId == "PalworldFoxsparksDistressed";
+            float pixel = fox ? 0.028f : 0.030f;
+            hd.SpriteName = fox ? "NPC_696_Distressed" : "NPC_695";
+            hd.TotalFrames = fox ? 24 : 3;
+            hd.SheetColumns = 1;
+            hd.SheetRows = fox ? 24 : 3;
+            hd.ColumnMajorFrames = false;
+            hd.IdleFrame = 0;
+            hd.WalkStartFrame = 0;
+            hd.WalkFrameCount = 0;
+            hd.AnimationFps = 0f;
+            hd.AlwaysAnimate = false;
+            hd.PixelWorldSize = pixel;
+            hd.BottomOffsetY = -(fox ? 46f : 38f) * pixel * 0.5f;
+            hd.Rebuild();
+            return;
+        }
         bool goblin = TypeId.StartsWith("Goblin", System.StringComparison.Ordinal);
         (string sprite, int frames, float pixelSize, float bottomOffset)? visual = TypeId switch
         {
@@ -556,6 +750,11 @@ public partial class Enemy : Entity
             UpdateTargetDummyVisual((float)delta);
             return;
         }
+        if (_palDistressed)
+        {
+            UpdatePalworldDistressedVisual((float)delta);
+            return;
+        }
         // NPC 244 Rainbow Slime uses AI_001_SetRainbowSlimeColor / Main.DiscoRGB
         // instead of a pre-coloured sheet; tint the HD-2D material to match.
         if (TypeId == "RainbowSlime" && !IsDead &&
@@ -609,6 +808,34 @@ public partial class Enemy : Entity
     public override void _PhysicsProcess(double delta)
     {
         if (_isWormSegment) return;
+        if (_palGuardTarget != null && !_palGuardReleased)
+        {
+            bool targetGone = !GodotObject.IsInstanceValid(_palGuardTarget) || _palGuardTarget.IsDead;
+            bool playerClose = Player != null && GodotObject.IsInstanceValid(Player) &&
+                GlobalPosition.DistanceTo(Player.GlobalPosition) < 200f * 0.03125f;
+            if (targetGone || playerClose)
+            {
+                ReleasePalworldGuard();
+            }
+            else
+            {
+                Velocity = new Vector3(0f, Velocity.Y, 0f);
+                _model3d?.Update((float)delta);
+                base._PhysicsProcess(delta);
+                return;
+            }
+        }
+        if (_palDistressed)
+        {
+            if (!IsDead)
+            {
+                TickPalworldDistressed((float)delta);
+                if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            }
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
+            return;
+        }
         if (_wormFamily != null && !IsDead)
         {
             float dt = (float)delta;

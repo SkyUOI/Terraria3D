@@ -761,7 +761,9 @@
 	"NPCs": {
 		"NPCName": {
 			"DD2DarkMageT3": "黑暗魔法师",
-			"DD2OgreT3": "食人魔"
+			"DD2OgreT3": "食人魔",
+			"PalworldCattivaDistressed": "捣蛋猫",
+			"PalworldFoxsparksDistressed": "火绒狐"
 		}
 	}
 }

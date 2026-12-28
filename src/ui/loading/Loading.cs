@@ -30,6 +30,11 @@ public partial class Loading : Control
 
     public override void _Ready()
     {
+        // Vanilla Main.DrawSplash draws Back -> Tree -> Front (the Re-Logic logo).
+        // Keep the biome tree behind the logo so tall trees (e.g. the ocean palm)
+        // never cover the lettering; Mask stays on top for the black fade.
+        MoveChild(Tree, Title.GetIndex());
+
         // Vanilla DrawSplash draws the splash back cover-scaled across the whole
         // viewport; KeepAspectCovered avoids exposing the engine clear color on
         // widescreen/high-resolution windows.
@@ -44,7 +49,10 @@ public partial class Loading : Control
 
         var selected = (int)(GD.Randi() % (ResMaxNumber - ResMinNumber + 1)) + ResMinNumber;
         BG.Texture = BgTextures[selected - 1];
-        float scaleRatio = GetViewportRect().Size.Y / 1000f;
+        // Vanilla DrawSplash scales both Tree and Front with the same fit factor:
+        // min(screenWidth / 1920, screenHeight / 1080).
+        Vector2 viewportSize = GetViewportRect().Size;
+        float scaleRatio = Mathf.Min(viewportSize.X / 1920f, viewportSize.Y / 1080f);
         Title.Texture = TitleTextures[selected - 1];
         Title.Scale = new Vector2(scaleRatio, scaleRatio);
         Tree.Texture = TreeTextures[selected - 1];

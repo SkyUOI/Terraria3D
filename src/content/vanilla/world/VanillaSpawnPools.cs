@@ -257,11 +257,13 @@ internal static class VanillaSpawnPools
         mod.AddSpawnPool("SnowHardmodeDay", new SpawnPool(
             ("SnowFlinx", 0.25f), ("IceSlime", 0.20f), ("IceTortoise", 0.20f),
             ("IceElemental", 0.15f), ("SpikedIceSlime", 0.10f), ("BlueSlime", 0.10f),
-            ("SnowmanGangsta", 0.03f), ("MisterStabby", 0.03f), ("SnowBalla", 0.03f)));
+            ("SnowmanGangsta", 0.03f), ("MisterStabby", 0.03f), ("SnowBalla", 0.03f),
+            ("IceGolem", 0.05f)));
         mod.AddSpawnPool("SnowHardmodeNight", new SpawnPool(
             ("IceBat", 0.20f), ("Werewolf", 0.20f), ("IceTortoise", 0.15f),
             ("IceElemental", 0.15f), ("Wolf", 0.10f), ("SpikedIceSlime", 0.10f), ("DemonEye", 0.10f),
-            ("SnowmanGangsta", 0.03f), ("MisterStabby", 0.03f), ("SnowBalla", 0.03f)));
+            ("SnowmanGangsta", 0.03f), ("MisterStabby", 0.03f), ("SnowBalla", 0.03f),
+            ("IceGolem", 0.05f)));
 
         mod.AddSpawnPool("JungleHardmodeDay", new SpawnPool(
             ("MossHornet", 0.20f), ("Moth", 0.10f), ("Bee", 0.10f), ("Derpling", 0.20f),
@@ -319,10 +321,10 @@ internal static class VanillaSpawnPools
             ("BigMimicHallow", 0.015f), ("PigronHallow", 0.035f)));
 
         mod.AddSpawnPool("SnowCavernHardmodeDay", new SpawnPool(
-            ("IceTortoise", 0.20f), ("IceElemental", 0.15f), ("IceGolem", 0.05f), ("IceMimic", 0.03f),
+            ("IceTortoise", 0.20f), ("IceElemental", 0.15f), ("IceMimic", 0.03f),
             ("ArmoredViking", 0.15f), ("IcyMerman", 0.15f), ("SpikedIceSlime", 0.12f), ("IceBat", 0.15f)));
         mod.AddSpawnPool("SnowCavernHardmodeNight", new SpawnPool(
-            ("IceBat", 0.20f), ("IceTortoise", 0.15f), ("IceElemental", 0.15f), ("IceGolem", 0.05f),
+            ("IceBat", 0.20f), ("IceTortoise", 0.15f), ("IceElemental", 0.15f),
             ("IceMimic", 0.05f), ("ArmoredViking", 0.15f), ("IcyMerman", 0.15f), ("SpikedIceSlime", 0.10f)));
 
         mod.AddSpawnPool("JungleCavernHardmodeDay", new SpawnPool(

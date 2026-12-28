@@ -56,10 +56,10 @@ const DROP_ITEMS := {
 
 const POOL_EXPECTATIONS := [
 	["Forest", true, 0, true, ["Werewolf", "WanderingEye", "GiantFlyingFox"]],
-	["Snow", false, 0, true, ["IceTortoise", "IceElemental", "SnowFlinx"]],
-	["Snow", true, 0, true, ["Werewolf", "IceTortoise", "IceElemental"]],
-	["Snow", false, 2, true, ["IceTortoise", "IceElemental", "IceGolem", "IceMimic"]],
-	["Snow", true, 2, true, ["IceTortoise", "IceElemental", "IceGolem", "IceBat"]],
+	["Snow", false, 0, true, ["IceTortoise", "IceElemental", "SnowFlinx", "IceGolem"]],
+	["Snow", true, 0, true, ["Werewolf", "IceTortoise", "IceElemental", "IceGolem"]],
+	["Snow", false, 2, true, ["IceTortoise", "IceElemental", "IceMimic"]],
+	["Snow", true, 2, true, ["IceTortoise", "IceElemental", "IceBat"]],
 	["Jungle", false, 0, true, ["MossHornet", "Moth", "Bee", "Derpling"]],
 	["Jungle", true, 0, true, ["MossHornet", "Moth", "Derpling", "Bee"]],
 	["Jungle", false, 2, true, ["GiantTortoise", "JungleCreeper", "MossHornet", "Moth"]],

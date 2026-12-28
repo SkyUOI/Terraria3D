@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Terraria3D.audio;
+using Terraria3D.entities;
 using Terraria3D.entities.bosses;
 
 namespace Terraria3D.world;
@@ -25,6 +26,8 @@ public partial class WorldEventManager
     public int MeteorShowerImpacts { get; private set; }
     public int MeteorShowerDropsSpawned { get; private set; }
     public int MeteorShowerSoundCues { get; private set; }
+    public int MeteorShowerEnemyHits { get; private set; }
+    public int MeteorShowerPlayerHits { get; private set; }
     public int MeteorShowerActiveStars => _meteorShowerStars.Count;
     public float MeteorShowerNaturalRollOverrideForTest { get; set; } = -1f;
     public float MeteorShowerDropRollOverrideForTest { get; set; } = -1f;
@@ -328,11 +331,11 @@ public partial class WorldEventManager
             _meteorShowerStars.RemoveAt(i);
             star.Node.QueueFree();
             if (hitGround)
-                ImpactMeteorShowerStar(impactWorld);
+                ImpactMeteorShowerStar(impactWorld, star.BaseScale);
         }
     }
 
-    private void ImpactMeteorShowerStar(Vector3 worldPos)
+    private void ImpactMeteorShowerStar(Vector3 worldPos, float scale = 1f)
     {
         MeteorShowerImpacts++;
         // Projectile.Kill type 1078: rand.Next(1,4) tracked meteor_shower sounds.
@@ -371,7 +374,63 @@ public partial class WorldEventManager
                     worldPos + Vector3.Up * 0.35f) != null)
                 MeteorShowerDropsSpawned++;
         }
+
+        ApplyMeteorShowerImpactDamage(worldPos, scale);
     }
+
+    /// <summary>
+    /// Projectile.Kill type 1078 calls Damage() with a 192*scale pixel hitbox and
+    /// OnHit/StatusPlayer add OnFire buff 24 for rand.Next(300, 600) ticks. WorldGen
+    /// spawns the meteor with damage 50 / 40 (Expert) / 35 (Master).
+    /// </summary>
+    private void ApplyMeteorShowerImpactDamage(Vector3 worldPos, float scale)
+    {
+        var main = MainScene;
+        if (main == null) return;
+        int damage = main.WorldDifficulty switch
+        {
+            "Master" => 35,
+            "Expert" => 40,
+            _ => 50,
+        };
+        // 192*scale px = 12*scale tiles diameter -> 6*scale tiles radius in 3D block units.
+        float radius = 6f * Mathf.Max(0.5f, scale) * Constants.BlockSize;
+        float radiusSq = radius * radius;
+        if (main.GetTree() is { } tree)
+        {
+            foreach (string group in new[] { "enemy", "boss" })
+            {
+                foreach (Node node in tree.GetNodesInGroup(group))
+                {
+                    if (node is not Entity entity || !GodotObject.IsInstanceValid(entity) || entity.IsDead)
+                        continue;
+                    Vector3 delta = entity.GlobalPosition - worldPos;
+                    if (delta.LengthSquared() > radiusSq) continue;
+                    Vector3 dir = delta.LengthSquared() > 0.0001f ? delta.Normalized() : Vector3.Up;
+                    entity.TakeDamage(damage, dir, 5f, DamageType.Contact);
+                    if (!entity.IsDead)
+                        entity.ApplyEntityDebuff("OnFire", (float)GD.RandRange(5.0f, 10.0f));
+                    MeteorShowerEnemyHits++;
+                }
+            }
+        }
+        var player = main.Player;
+        if (player != null && GodotObject.IsInstanceValid(player) && !player.IsDead && !player.Godmode)
+        {
+            Vector3 delta = player.GlobalPosition - worldPos;
+            if (delta.LengthSquared() <= radiusSq)
+            {
+                Vector3 dir = delta.LengthSquared() > 0.0001f ? delta.Normalized() : Vector3.Up;
+                player.TakeDamage(damage, dir, 5f, DamageType.Contact);
+                player.ApplyBuff("OnFire", (float)GD.RandRange(5.0f, 10.0f));
+                MeteorShowerPlayerHits++;
+            }
+        }
+    }
+
+    /// <summary>Regression helper: trigger one meteor impact at a world position.</summary>
+    public void ImpactMeteorShowerStarForTest(Vector3 worldPos, float scale = 1f) =>
+        ImpactMeteorShowerStar(worldPos, scale);
 
     private void UpdateMeteorShowerFlashes(float dt)
     {

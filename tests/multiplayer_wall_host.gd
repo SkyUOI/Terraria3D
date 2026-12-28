@@ -173,8 +173,13 @@ func run_host():
 	player.GiveItem("WoodenHammer", 1)
 	if not player.SelectItemById("WoodenHammer"):
 		return fail("Host could not select WoodenHammer.")
-	if not player.RemoveWallWithHammer(anchors["host_a"], Vector3i.BACK):
-		return fail("Host failed to remove wall A with hammer.")
+	var host_removed := false
+	for _hammer_hit in range(4):
+		if player.RemoveWallWithHammer(anchors["host_a"], Vector3i.BACK):
+			host_removed = true
+			break
+	if not host_removed:
+		return fail("Host failed to remove wall A with hammer after accumulating PickWall damage.")
 	if not _wall_at(anchors["host_a"], Vector3i.BACK).is_empty():
 		return fail("Host wall A still exists after hammer removal.")
 

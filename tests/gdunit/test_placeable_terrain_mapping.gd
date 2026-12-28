@@ -120,7 +120,14 @@ func test_placeable_terrain_items_recipes_and_block_mappings() -> void:
 			item_id + " placed wrong block").is_equal(str(expected[0]))
 		assert_str(str(world.GetBlockDropItemId(str(expected[0])))).override_failure_message(
 			"Drop mapping wrong for " + str(item_id)).is_equal(str(expected[1]))
-		assert_bool(player.HitVoxelWithTool(cell, "Picksaw")).override_failure_message(
+		# LihzahrdBrick (tile 226) takes pickPower/4 = 52 per Picksaw hit (2 hits);
+		# other terrain blocks break in one hit.
+		var mined_picksaw := false
+		for _hit in range(4):
+			if bool(player.HitVoxelWithTool(cell, "Picksaw")):
+				mined_picksaw = true
+				break
+		assert_bool(mined_picksaw).override_failure_message(
 			"Picksaw should mine " + str(item_id)).is_true()
 		assert_int(int(world.GetVoxelModel(cell))).override_failure_message(
 			item_id + " block should be removed after mining").is_equal(0)

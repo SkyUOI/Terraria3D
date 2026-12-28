@@ -224,11 +224,23 @@ public sealed class SmartCursorHelper
             !isPaintScraper && !isBoulder && !isPigronata && !isLawnMower &&
             placeableBlockId != null && Blocks.Model(placeableBlockId) > 0 && Blocks.Info(placeableBlockId).IsSolid;
 
-        int bonus = isTool
-            ? (heldId == "LaserDrill" ? 11 : 0) + Mathf.RoundToInt(player.ToolRangeBonusBlocks)
-            : Mathf.RoundToInt(player.PlacementRangeBonusBlocks);
-        int reachXZ = Math.Clamp(BaseReachXZ + bonus, 4, 14);
-        int reachY = Math.Clamp(BaseReachY + bonus, 4, 12);
+        // Vanilla TileReachCheckSettings.Simple: tileRangeX/Y + held Item.tileBoost,
+        // capped at 20 tiles per axis. Toolbox adds +1/+1; Extendo Grip, Architect Gizmo
+        // Pack and Hand Of Creation add +3 X/+2 Y once. Non-tool placement uses the
+        // PlacementRangeBonusBlocks mapping (Builder/Toolbelt + Toolbox/tile range).
+        int reachXZ;
+        int reachY;
+        if (isTool)
+        {
+            reachXZ = player.SmartCursorReachX(heldId);
+            reachY = player.SmartCursorReachY(heldId);
+        }
+        else
+        {
+            int bonus = Mathf.RoundToInt(player.PlacementRangeBonusBlocks);
+            reachXZ = Mathf.Clamp(BaseReachXZ + bonus, 4, 20);
+            reachY = Math.Clamp(BaseReachY + bonus, 4, 20);
+        }
 
         // Player.GlobalPosition sits at the center of CapsuleShape3D (2x2x3 blocks: r=0.45m, h=1.45m).
         float bodyRadiusWorld = player.BodyShape?.Shape is CapsuleShape3D capsuleR ? capsuleR.Radius : 0.45f;
@@ -825,8 +837,8 @@ public sealed class SmartCursorHelper
         string blockId = Blocks.Id(model);
         if (blockId == "Air" || Blocks.IsTreeTrunk(blockId)) return false;
         if (PlacedChest.At(main, cell + Vector3I.Up) != null) return false;
-        var (reqPower, _) = MiningSystem.GetBlockStats(blockId);
-        return pickPower >= reqPower;
+        var context = MiningSystem.MiningHitContext.ForVoxel(cell);
+        return MiningSystem.GetPickaxeDamageForBlock(blockId, pickPower, context) > 0;
     }
 
     // ── Step_ForceCursorToAnyMinableThing ────────────────────────────────────────
@@ -1205,6 +1217,10 @@ public sealed class SmartCursorHelper
                         foreach (var normal in SixNeighbors)
                         {
                             if (!main.Walls.HasWall(solid, normal))
+                                continue;
+                            // Vanilla CanPlayerSmashWall: protected wall 350 and interior
+                            // non-house walls are not hammer targets.
+                            if (!main.Walls.CanPlayerSmashWall(solid, normal))
                                 continue;
                             // Face must point roughly toward the camera (never hammer backfaces).
                             if (ctx.RayDirLocal.Dot((Vector3)normal) > 0.20f)

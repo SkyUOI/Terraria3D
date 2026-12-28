@@ -11,6 +11,7 @@ namespace Terraria3D.entities.bosses;
 public partial class CultistDragon : BossPart
 {
     private readonly List<Node3D> _segments = [];
+    private readonly List<Node3D?> _segmentModels = [];
     private readonly List<Vector3> _trail = [];
 
     public int SegmentCount => _segments.Count;
@@ -34,6 +35,8 @@ public partial class CultistDragon : BossPart
             };
             AddChild(segment);
             _segments.Add(segment);
+            string? segModelId = enemies.EnemyModel3D.ResolveNpcSpriteToModelId(sprite);
+            _segmentModels.Add(enemies.EnemyModel3D.TryAttachCenteredModel(segment, segModelId));
         }
     }
 
@@ -65,6 +68,11 @@ public partial class CultistDragon : BossPart
         {
             int idx = System.Math.Min(_trail.Count - 1, (i + 1) * 2);
             _segments[i].GlobalPosition = _trail[idx];
+            if (i < _segmentModels.Count && _segmentModels[i] != null)
+            {
+                Vector3 lead = i == 0 ? GlobalPosition : _segments[i - 1].GlobalPosition;
+                enemies.EnemyModel3D.OrientForwardZ(_segmentModels[i], lead - _segments[i].GlobalPosition);
+            }
         }
         if (PartSprite != null)
             PartSprite.ShowFrame((int)(_partClock * 10f) % 3);

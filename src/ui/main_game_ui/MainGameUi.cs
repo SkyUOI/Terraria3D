@@ -72,6 +72,7 @@ public partial class MainGameUi : Control
 
         BuildVanillaHud();
         BuildStatusHud();
+        BuildChatHud();
         BuildMinimap();
         BuildInfoHud();
         BuildChestUi();
@@ -218,6 +219,7 @@ public partial class MainGameUi : Control
     public void HandleEscape()
     {
         if (_settingsModal.Visible) CloseSettings();
+        else if (ChatOpen) CloseChat();
         else if (_journeyMenu?.Visible == true) ToggleJourneyMenu();
         else if (_bestiary.Visible || _emotes.Visible) CloseUtilities();
         else if (_minimap.FullscreenOpen) ToggleMap();
@@ -363,7 +365,23 @@ public partial class MainGameUi : Control
     public override void _UnhandledKeyInput(InputEvent ev)
     {
         if (ev is not InputEventKey { Pressed: true, Echo: false } key || _settingsModal.Visible) return;
+        if (ChatOpen)
+        {
+            if (key.Keycode == Key.Escape)
+            {
+                CloseChat();
+                GetViewport().SetInputAsHandled();
+            }
+            return;
+        }
         if (DresserOpen) return;
+        if ((key.Keycode == Key.Enter || key.Keycode == Key.KpEnter) &&
+            !key.AltPressed && !key.CtrlPressed && !key.MetaPressed && CanOpenChat())
+        {
+            OpenChat();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         switch (key.Keycode)
         {
             case Key.E when !_minimap.FullscreenOpen:

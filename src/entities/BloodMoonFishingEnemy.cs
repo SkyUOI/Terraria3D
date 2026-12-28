@@ -100,6 +100,7 @@ public partial class BloodMoonFishingEnemy : Entity
     public int DropRollOverrideForTest { get; set; } = -1;
 
     private readonly List<Hd2dSprite> _eelSegments = [];
+    private readonly List<Node3D?> _eelSegmentModels = [];
     private readonly List<Vector3> _eelTrail = [];
     private float _attackCooldown = 0.9f;
     private float _retargetTimer;
@@ -259,8 +260,12 @@ public partial class BloodMoonFishingEnemy : Entity
             };
             head.AddChild(segment);
             head._eelSegments.Add(segment);
+            head._eelSegmentModels.Add(enemies.EnemyModel3D.TryAttachCenteredModel(
+                segment, tail ? "BloodEelTail" : "BloodEelBody"));
         }
     }
+
+    private enemies.EnemyModel3D? _model3d;
 
     public override void _Ready()
     {
@@ -269,6 +274,17 @@ public partial class BloodMoonFishingEnemy : Entity
         AddToGroup("enemy");
         if (IsDreadnautilus)
             AddToGroup("blood_moon_boss");
+        string modelId = NpcId switch
+        {
+            586 => "ZombieMerman",
+            587 => "EyeballFlyingFish",
+            618 => "BloodNautilus",
+            619 => "BloodSquid",
+            620 => "GoblinShark",
+            621 => "BloodEelHead",
+            _ => TypeId,
+        };
+        _model3d = enemies.EnemyModel3D.TryAttach(this, modelId);
     }
 
     private void RefreshTarget()
@@ -303,6 +319,7 @@ public partial class BloodMoonFishingEnemy : Entity
         if (IsDead) return;
         float dt = (float)delta;
         _animClock += dt;
+        _model3d?.Update(dt);
         _retargetTimer -= dt;
         if (_retargetTimer <= 1e-5f || _target == null || !GodotObject.IsInstanceValid(_target))
         {
@@ -583,6 +600,14 @@ public partial class BloodMoonFishingEnemy : Entity
                 if (GodotObject.IsInstanceValid(segment))
                     segment.GlobalPosition = tailPoint;
             }
+        }
+        for (int i = 0; i < _eelSegments.Count && i < _eelSegmentModels.Count; i++)
+        {
+            var seg = _eelSegments[i];
+            var model = _eelSegmentModels[i];
+            if (model == null || !GodotObject.IsInstanceValid(seg)) continue;
+            Vector3 lead = i == 0 ? GlobalPosition : _eelSegments[i - 1].GlobalPosition;
+            enemies.EnemyModel3D.OrientForwardZ(model, lead - seg.GlobalPosition);
         }
     }
 

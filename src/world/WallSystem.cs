@@ -54,6 +54,76 @@ public partial class WallSystem : Node3D
     private bool _echoInitialized;
 
     public Main? MainScene { get; set; }
+
+    // Vanilla Main.wallHouse (1.4.8.5 Main.cs Initialize): walls valid for housing and
+    // therefore always smashable by a hammer (except UnbreakableBlockWall 350).
+    private static readonly HashSet<int> HouseWallTypes =
+    [
+        1, 4, 5, 6, 10, 11, 12, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 29,
+        30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 41, 42, 43, 44, 45, 46, 47, 60, 66, 67,
+        68, 72, 73, 74, 75, 76, 77, 78, 82, 84, 85, 88, 89, 90, 91, 92, 93, 100, 101, 102,
+        103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122,
+        123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142,
+        143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 167, 168, 169, 172, 173, 174, 175, 176, 177, 179,
+        181, 182, 183, 184, 186, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238,
+        239, 240, 241, 242, 243, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259,
+        260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279,
+        280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299,
+        300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319,
+        320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339,
+        340, 341, 342, 343, 344, 345, 346, 347, 348, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361,
+        362, 363, 364, 365, 366,
+    ];
+
+    // Vanilla Main.wallDungeon (7/8/9/94..99) and LihzahrdWallUnsafe 87 are boss-gated in
+    // WorldGen.KillWall_CheckFailure. UnbreakableBlockWall 350 is never smashable.
+    private static readonly HashSet<int> DungeonWallTypes = [7, 8, 9, 94, 95, 96, 97, 98, 99];
+
+    public const int UnbreakableWallType = 350;
+
+    public static bool IsHouseWallType(int wallType) => HouseWallTypes.Contains(wallType);
+    public static bool IsHouseWall(string? wallId) =>
+        WallCatalog.TryGetWallId(wallId, out int wallType) && HouseWallTypes.Contains(wallType);
+    public static bool IsDungeonWallType(int wallType) => DungeonWallTypes.Contains(wallType);
+    public static bool IsUnbreakableWallType(int wallType) => wallType == UnbreakableWallType;
+
+    /// <summary>
+    /// Vanilla Player.CanPlayerSmashWall(type) decision, ignoring the 3x3 neighbourhood query:
+    /// wall 350 is always protected; house walls are always smashable; non-house walls require
+    /// at least one open (no wall) or house-wall cell in the surrounding 3x3 grid.
+    /// </summary>
+    public static bool CanSmashWallType(int wallType, bool hasOpenOrHouseNeighbor)
+    {
+        if (wallType <= 0 || wallType == UnbreakableWallType) return false;
+        if (HouseWallTypes.Contains(wallType)) return true;
+        return hasOpenOrHouseNeighbor;
+    }
+
+    /// <summary>
+    /// 3D mapping of vanilla Player.CanPlayerSmashWall: the 2D tile 3x3 neighbourhood maps to
+    /// the same-plane 3x3 wall faces (solid cells shifted along the wall face's two tangents).
+    /// Perpendicular walls around a 3D corner are separate planes and do not expose each other.
+    /// </summary>
+    public bool CanPlayerSmashWall(Vector3I solidCell, Vector3I normal)
+    {
+        if (!_walls.TryGetValue((solidCell, normal), out var entry)) return false;
+        if (!WallCatalog.TryGetWallId(entry.WallId, out int wallType)) return false;
+        if (wallType <= 0 || wallType == UnbreakableWallType) return false;
+        if (HouseWallTypes.Contains(wallType)) return true;
+        var (up, right) = PlaneTangents(normal);
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                if (dx == 0 && dy == 0) continue;
+                Vector3I neighbor = solidCell + right * dx + up * dy;
+                if (!_walls.TryGetValue((neighbor, normal), out var other) || IsHouseWall(other.WallId))
+                    return CanSmashWallType(wallType, hasOpenOrHouseNeighbor: true);
+            }
+        }
+        return CanSmashWallType(wallType, hasOpenOrHouseNeighbor: false);
+    }
+
     // Shared TileDrawing._sunflowerWindCounter, 60 updates per second.
     internal float BannerPhase { get; private set; }
     public override void _Process(double delta)
@@ -134,7 +204,7 @@ public partial class WallSystem : Node3D
     private static int CellSeed(Vector3I cell, Vector3I normal) =>
         cell.X * 31 + cell.Y * 17 + cell.Z * 13 + normal.X * 7 + normal.Y * 5 + normal.Z * 3;
 
-    private static Basis WallBasis(Vector3I normal)
+    internal static Basis WallBasis(Vector3I normal)
     {
         if (normal == new Vector3I(0, 0, -1)) return Basis.Identity.Rotated(Vector3.Up, Mathf.Pi);
         if (normal == new Vector3I(1, 0, 0)) return Basis.Identity.Rotated(Vector3.Up, Mathf.Pi / 2f);
@@ -588,6 +658,7 @@ public partial class WallSystem : Node3D
             }
         }
         if (!changed) return true;
+        MainScene?.MiningSystem?.ClearWallDamage(solidCell, normal);
         var material = GetWallMaterial(wallId);
         if (entry.Visual != null && GodotObject.IsInstanceValid(entry.Visual))
             entry.Visual.MaterialOverride = material.Material;
@@ -724,6 +795,7 @@ public partial class WallSystem : Node3D
     public bool RemoveWall(Vector3I solidCell, Vector3I normal)
     {
         if (!_walls.Remove((solidCell, normal), out var entry)) return false;
+        MainScene?.MiningSystem?.ClearWallDamage(solidCell, normal);
         var neighbors = new List<WallKey>();
         UnregisterWallEdges(solidCell, normal, neighbors);
         if (MainScene != null)
@@ -757,6 +829,7 @@ public partial class WallSystem : Node3D
         }
         _walls.Clear();
         _edgeWalls.Clear();
+        MainScene?.MiningSystem?.ClearAllWallDamage();
     }
 
     public IEnumerable<(Vector3I SolidCell, Vector3I Normal, string WallId)> ExportWalls()

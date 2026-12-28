@@ -102,6 +102,7 @@ public partial class MartianEnemy : Entity
     private Node3D? _target;
     private MartianForceBubble? _forceBubble;
     private float _forceBubbleRespawnTicks;
+    private enemies.EnemyModel3D? _model3d;
 
     public static MartianEnemy? Spawn(Main? main, int npcId, Vector3 worldPos)
     {
@@ -236,6 +237,7 @@ public partial class MartianEnemy : Entity
         base._Ready();
         AddToGroup("martian_enemy");
         AddToGroup("enemy");
+        _model3d = enemies.EnemyModel3D.TryAttach(this, Data.NameKey);
     }
 
     private static string HitSoundForNpc(int npcId) => npcId switch
@@ -350,6 +352,7 @@ public partial class MartianEnemy : Entity
         {
             Velocity = Vector3.Zero;
             TickRanged(dt, dist, targetCenter, Vector3.Up * 0.75f);
+            _model3d?.Update(dt);
             return;
         }
         if (NpcId == 386)
@@ -360,6 +363,7 @@ public partial class MartianEnemy : Entity
             Vector3 dir = dist > 0.01f ? to / dist : Vector3.Zero;
             Velocity = dir * MoveSpeed;
             MoveAndSlide();
+            _model3d?.Update(dt);
             return;
         }
 
@@ -385,6 +389,7 @@ public partial class MartianEnemy : Entity
         else if (Velocity.Y < 0f)
             Velocity = new Vector3(Velocity.X, 0f, Velocity.Z);
         MoveAndSlide();
+        _model3d?.Update(dt);
     }
 
     private void TickEngineerTurret(float dt)

@@ -378,6 +378,70 @@ internal static class BlockPalette
     private static readonly Dictionary<int, int> EchoCoatedByBase = new();
     private static readonly Dictionary<int, int> EchoBaseByCoated = new();
 
+    // Vanilla TileID for each voxel block ID (used by Player.PickTile / GetPickaxeDamage parity).
+    // Platforms all sample Tiles_19 (TileID 19) while TerrainPlatformRows stores their source row;
+    // the three minecart-rail blocks share TileID 314 (3D maps pressure/booster rails onto it).
+    private static readonly Dictionary<string, int> TileIdsById = new(StringComparer.Ordinal);
+    private static bool _tileIdsPopulated;
+
+    private static void EnsureTileIds()
+    {
+        if (_tileIdsPopulated) return;
+        _tileIdsPopulated = true;
+        foreach (var row in Palette) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in ExtraRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in PostRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in LateExtraRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in TerrainRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in TerrainPlatformRows) TileIdsById[row.Id] = 19;
+        foreach (var row in VanillaOverhaulRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in TrackRows) TileIdsById[row.Id] = 314;
+        foreach (var row in EchoRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in TintedIceRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in InfectedHardenedSandRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in CrackedBrickRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in GlowPlantRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in AshPlantRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in LatePlantRows) TileIdsById[row.Id] = row.Tile;
+        TileIdsById["RadioThingMonolith"] = 733;
+    }
+
+    /// <summary>Vanilla TileID for a voxel block ID, or -1 when unmapped (e.g. Air).</summary>
+    public static int TileIdOf(string id)
+    {
+        EnsureTileIds();
+        return TileIdsById.TryGetValue(id, out int tile) ? tile : -1;
+    }
+
+    public static IReadOnlyDictionary<string, int> AllTileIds
+    {
+        get
+        {
+            EnsureTileIds();
+            return TileIdsById;
+        }
+    }
+
+    private static readonly Dictionary<string, int> PlatformRowById = new(StringComparer.Ordinal);
+    private static bool _platformRowsPopulated;
+
+    private static void EnsurePlatformRows()
+    {
+        if (_platformRowsPopulated) return;
+        _platformRowsPopulated = true;
+        PlatformRowById["WoodPlatform"] = 0;
+        PlatformRowById["GoldenPlatform"] = 31;
+        foreach (var row in TerrainPlatformRows)
+            PlatformRowById[row.Id] = row.SourceRow;
+    }
+
+    /// <summary>Tiles_19 platform style row (Tile.frameY / 18) for a platform block, or -1.</summary>
+    public static int PlatformRowOf(string id)
+    {
+        EnsurePlatformRows();
+        return PlatformRowById.TryGetValue(id, out int row) ? row : -1;
+    }
+
     public static int CoatedModel(int baseModel) =>
         EchoCoatedByBase.TryGetValue(baseModel, out int coated) ? coated : 0;
 
@@ -418,6 +482,7 @@ internal static class BlockPalette
     public const int TrackConnectPosZ = 4;
     public const int TrackConnectNegZ = 8;
 
+    private const int AtlasVariants = 3;
     private static bool _installed;
     private static readonly List<ShaderMaterial> LightingMaterials = new();
 
@@ -446,6 +511,145 @@ internal static class BlockPalette
         }
     }
 
+    /// <summary>Update the world-space biome foliage tint map sampled by Leaves blocks.</summary>
+    public static void SetBiomeTintMap(Texture2D map, Vector2 origin, Vector2 size)
+    {
+        foreach (var material in LightingMaterials)
+        {
+            material.SetShaderParameter("biome_tint_map", map);
+            material.SetShaderParameter("biome_tint_origin", origin);
+            material.SetShaderParameter("biome_tint_size", size);
+            material.SetShaderParameter("biome_tint_enabled", true);
+        }
+    }
+
+    /// <summary>Update seamless shader-space aerial horizon haze and outside-volume sun exposure.</summary>
+    public static void SetHorizonFog(Color color, float start, float end, float strength, float farSunExposure)
+    {
+        var fogCol = new Vector3(color.R, color.G, color.B);
+        foreach (var material in LightingMaterials)
+        {
+            material.SetShaderParameter("horizon_fog_color", fogCol);
+            material.SetShaderParameter("horizon_fog_start", start);
+            material.SetShaderParameter("horizon_fog_end", end);
+            material.SetShaderParameter("horizon_fog_strength", strength);
+            material.SetShaderParameter("far_sun_exposure", farSunExposure);
+        }
+    }
+
+    /// <summary>Update wind speed for gentle vanilla TilesSwayInWind flora animation.</summary>
+    public static void SetWindSpeed(float windSpeed)
+    {
+        foreach (var material in LightingMaterials)
+            material.SetShaderParameter("wind_speed", windSpeed);
+    }
+
+    private static void SetAtlasCell(Image atlas, int variant, int col, int row, int x, int y, Color color, int pixels = 16)
+    {
+        atlas.SetPixel((variant * 3 + col) * pixels + x, row * pixels + y, color);
+    }
+
+    private static Image? LoadWorldStyleImage(string name)
+    {
+        string path = $"res://resources/images/world_style/{name}.png";
+        if (!ResourceLoader.Exists(path)) return null;
+        var tex = GD.Load<Texture2D>(path);
+        var img = tex?.GetImage();
+        if (img == null || img.IsEmpty()) return null;
+        if (img.IsCompressed()) img.Decompress();
+        if (img.GetFormat() != Image.Format.Rgba8) img.Convert(Image.Format.Rgba8);
+        return img;
+    }
+
+    /// <summary>Sample one of the 3 authentic vanilla interior variants (18,18), (36,18), (54,18).</summary>
+    private static Color SampleInterior(Image? source, int variant, int x, int y, Color fallback)
+    {
+        if (source == null) return fallback;
+        int sx = (1 + (variant % 3)) * 18 + x;
+        int sy = 18 + y;
+        if (sx < source.GetWidth() && sy < source.GetHeight())
+        {
+            var c = source.GetPixel(sx, sy);
+            if (c.A >= 0.5f) return c;
+        }
+        return Sample(source, 18 + x, 18 + y, fallback);
+    }
+
+    /// <summary>Sample authentic vanilla surface grass overhang from row 0 cols 1..3 without transparent holes.</summary>
+    private static Color SampleGrassSide(Image? source, int variant, int x, int y, Color fallbackTop, Color fallbackBottom)
+    {
+        Color fallback = y <= 3 + (x * 7 % 3) ? fallbackTop : fallbackBottom;
+        if (source == null) return fallback;
+        int sx = (1 + (variant % 3)) * 18 + x;
+        if (sx >= source.GetWidth()) sx = 18 + x;
+        if (sx < source.GetWidth() && y < source.GetHeight())
+        {
+            var c = source.GetPixel(sx, y);
+            if (c.A >= 0.5f) return c;
+            // Top edge row 0..1 has occasional 1px notches in 2D sprites; fill with turf just below.
+            for (int probe = 1; probe <= 3 && y + probe < source.GetHeight(); probe++)
+            {
+                var below = source.GetPixel(sx, y + probe);
+                if (below.A >= 0.5f) return below;
+            }
+        }
+        return fallback;
+    }
+
+    /// <summary>Build a seamless waffle-free grass turf top surface directly from row 0 y=2..5 turf pixels.</summary>
+    private static Color SampleSeamlessGrassTop(Image? source, int variant, int x, int y, Color fallback)
+    {
+        if (source == null) return fallback;
+        int band = y >> 2;
+        int colVariant = (variant + band) % 3;
+        int u = (x + band * 5 + variant * 7) & 15;
+        int sx = (1 + colVariant) * 18 + u;
+        int sy = 2 + (y & 3);
+        if (sx < source.GetWidth() && sy < source.GetHeight())
+        {
+            var c = source.GetPixel(sx, sy);
+            if (c.A >= 0.5f) return c;
+        }
+        return Sample(source, 18 + x, 3, fallback);
+    }
+
+    /// <summary>Sample authentic vanilla tree bark from Tiles_5.png (groups 0..7) or Tiles_323.png (Palm).</summary>
+    private static Color SampleTreeBark(Image? tiles5, Image? tiles323, string id, int variant, int x, int y, Color fallback)
+    {
+        if (id == "PalmTrunk" && tiles323 != null)
+        {
+            int sx = (variant % 3) * 22 + 2 + x;
+            int sy = 2 + y;
+            if (sx < tiles323.GetWidth() && sy < tiles323.GetHeight())
+            {
+                var c = tiles323.GetPixel(sx, sy);
+                if (c.A >= 0.5f) return c;
+            }
+        }
+        int group = id switch
+        {
+            "Trunk" => 0,
+            "EbonwoodTrunk" => 1,
+            "MahoganyTrunk" => 2,
+            "PearlwoodTrunk" => 3,
+            "BorealTrunk" => 4,
+            "ShadewoodTrunk" => 5,
+            "GlowingMushroomBlock" => 7,
+            _ => -1,
+        };
+        if (group >= 0 && tiles5 != null)
+        {
+            int sx = group * 176 + 2 + x;
+            int sy = (variant % 3) * 22 + 2 + y;
+            if (sx < tiles5.GetWidth() && sy < tiles5.GetHeight())
+            {
+                var c = tiles5.GetPixel(sx, sy);
+                if (c.A >= 0.5f) return c;
+            }
+        }
+        return fallback;
+    }
+
     public static void Install(VoxelBlockyLibrary library)
     {
         if (_installed) return;
@@ -454,12 +658,15 @@ internal static class BlockPalette
         var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length + TintedIceRows.Length + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length + AshPlantRows.Length * AshPlantFrameCount + LatePlantRows.Length);
         int echoRowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
             + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length;
-        using var atlas = Image.CreateEmpty(size.X * pixels, size.Y * pixels, false, Image.Format.Rgba8);
+        using var atlas = Image.CreateEmpty(size.X * AtlasVariants * pixels, size.Y * pixels, false, Image.Format.Rgba8);
+        using var tiles5 = LoadWorldStyleImage("Tiles_5");
+        using var tiles323 = LoadWorldStyleImage("Tiles_323");
         var material = new ShaderMaterial
         {
             Shader = GD.Load<Shader>("res://src/block_atlas.gdshader"),
         };
         material.SetShaderParameter("atlas_size", (Vector2)size);
+        material.SetShaderParameter("atlas_variants", (float)AtlasVariants);
         material.SetShaderParameter("grass_row", (float)Array.FindIndex(Palette, p => p.Id == "Grass"));
         material.SetShaderParameter("leaf_row", (float)Array.FindIndex(Palette, p => p.Id == "Leaves"));
         material.SetShaderParameter("echo_block_row", (float)echoRowStart);
@@ -490,43 +697,53 @@ internal static class BlockPalette
             }
 
             using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
-            for (int y = 0; y < pixels; y++)
-                for (int x = 0; x < pixels; x++)
-                {
-                    var pixel = new Color(color);
-                    float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
-                    pixel = new Color(pixel.R + variation, pixel.G + variation, pixel.B + variation);
-                    if (source != null)
-                        pixel = Sample(source, x + 18, y + 18, pixel);
-                    if (id == "Leaves")
-                        pixel = new Color("224a29").Lerp(new Color("73b840"), Mathf.Clamp(pixel.G, 0f, 1f));
-                    var side = pixel;
-                    var top = pixel;
-                    var bottom = pixel;
-                    if (id == "Grass")
+            var fallbackBase = new Color(color);
+            for (int variant = 0; variant < AtlasVariants; variant++)
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
                     {
-                        bottom = atlas.GetPixel(x, y);
-                        top = new Color(color).Lightened((variation + 0.1f) * 0.6f);
-                        side = y <= 3 + (x * 7 % 3) ? top : bottom;
-                        if (source != null)
+                        float variation = (((x + variant * 5) * 71 + (y + variant * 3) * 13 + x * y * 37) % 17 - 8) * 0.010f;
+                        var fallback = new Color(
+                            Mathf.Clamp(fallbackBase.R + variation, 0f, 1f),
+                            Mathf.Clamp(fallbackBase.G + variation, 0f, 1f),
+                            Mathf.Clamp(fallbackBase.B + variation, 0f, 1f));
+                        Color pixel = SampleInterior(source, variant, x, y, fallback);
+                        if (id == "Leaves")
                         {
-                            side = Sample(source, x + 18, y, side);
-                            var sample = Sample(source, x + 144, y + 234, top);
-                            top = GrassColor(sample, variation);
-                            if (side.G > side.R * 1.2f) side = GrassColor(side, variation);
+                            // Keep authentic Tiles_192 emerald palette with subtle lift so shaded 3D canopies stay crisp.
+                            pixel = new Color(
+                                Mathf.Clamp(pixel.R * 1.15f + 0.015f, 0f, 1f),
+                                Mathf.Clamp(pixel.G * 1.18f + 0.025f, 0f, 1f),
+                                Mathf.Clamp(pixel.B * 1.10f + 0.015f, 0f, 1f));
                         }
+                        var side = pixel;
+                        var top = pixel;
+                        var bottom = pixel;
+                        if (id == "Trunk")
+                        {
+                            // Authentic vanilla Forest tree bark (Tiles_5 group 0) matching Forest.png.
+                            var bark = SampleTreeBark(tiles5, tiles323, id, variant, x, y, pixel);
+                            side = bark;
+                            top = bark.Darkened(0.10f);
+                            bottom = bark.Darkened(0.16f);
+                        }
+                        else if (id == "Grass")
+                        {
+                            bottom = atlas.GetPixel((variant * 3 + 0) * pixels + x, y);
+                            top = SampleSeamlessGrassTop(source, variant, x, y, fallback);
+                            side = SampleGrassSide(source, variant, x, y, top, bottom);
+                        }
+                        SetAtlasCell(atlas, variant, 0, row, x, y, side, pixels);
+                        SetAtlasCell(atlas, variant, 1, row, x, y, top, pixels);
+                        SetAtlasCell(atlas, variant, 2, row, x, y, bottom, pixels);
                     }
-                    atlas.SetPixel(x, row * pixels + y, side);
-                    atlas.SetPixel(x + pixels, row * pixels + y, top);
-                    atlas.SetPixel(x + 2 * pixels, row * pixels + y, bottom);
-                }
         }
         FillExtraAtlasRows(atlas, pixels);
         FillPostAtlasRows(atlas, pixels);
         FillLateExtraAtlasRows(atlas, pixels);
         FillTerrainAtlasRows(atlas, pixels);
         FillTerrainPlatformAtlasRows(atlas, pixels);
-        FillVanillaOverhaulAtlasRows(atlas, pixels);
+        FillVanillaOverhaulAtlasRows(atlas, pixels, tiles5, tiles323);
         FillTrackAtlasRows(atlas, pixels);
         FillEchoAtlasRows(atlas, pixels);
         FillTintedIceAtlasRows(atlas, pixels);
@@ -543,6 +760,7 @@ internal static class BlockPalette
         };
         cutoutMaterial.SetShaderParameter("atlas", atlasTexture);
         cutoutMaterial.SetShaderParameter("atlas_size", (Vector2)size);
+        cutoutMaterial.SetShaderParameter("atlas_variants", (float)AtlasVariants);
         cutoutMaterial.SetShaderParameter("grass_row", (float)Array.FindIndex(Palette, p => p.Id == "Grass"));
         cutoutMaterial.SetShaderParameter("leaf_row", (float)Array.FindIndex(Palette, p => p.Id == "Leaves"));
         cutoutMaterial.SetShaderParameter("echo_block_row", (float)echoRowStart);
@@ -555,6 +773,7 @@ internal static class BlockPalette
         };
         coatedMaterial.SetShaderParameter("atlas", atlasTexture);
         coatedMaterial.SetShaderParameter("atlas_size", (Vector2)size);
+        coatedMaterial.SetShaderParameter("atlas_variants", (float)AtlasVariants);
         coatedMaterial.SetShaderParameter("grass_row", (float)Array.FindIndex(Palette, p => p.Id == "Grass"));
         coatedMaterial.SetShaderParameter("leaf_row", (float)Array.FindIndex(Palette, p => p.Id == "Leaves"));
         coatedMaterial.SetShaderParameter("echo_block_row", (float)echoRowStart);
@@ -567,12 +786,34 @@ internal static class BlockPalette
         };
         coatedCutoutMaterial.SetShaderParameter("atlas", atlasTexture);
         coatedCutoutMaterial.SetShaderParameter("atlas_size", (Vector2)size);
+        coatedCutoutMaterial.SetShaderParameter("atlas_variants", (float)AtlasVariants);
         coatedCutoutMaterial.SetShaderParameter("grass_row", (float)Array.FindIndex(Palette, p => p.Id == "Grass"));
         coatedCutoutMaterial.SetShaderParameter("leaf_row", (float)Array.FindIndex(Palette, p => p.Id == "Leaves"));
         coatedCutoutMaterial.SetShaderParameter("echo_block_row", (float)echoRowStart);
         coatedCutoutMaterial.SetShaderParameter("show_echo_blocks", false);
         coatedCutoutMaterial.SetShaderParameter("hide_when_echo_hidden", true);
         LightingMaterials.Add(coatedCutoutMaterial);
+
+        var propPalette = GD.Load<Texture2D>("res://resources/tiles/models/props_palette.png");
+        var propMaterial = new ShaderMaterial
+        {
+            Shader = GD.Load<Shader>("res://src/block_voxel_prop.gdshader"),
+        };
+        if (propPalette != null)
+            propMaterial.SetShaderParameter("prop_palette", propPalette);
+        propMaterial.SetShaderParameter("show_echo_blocks", false);
+        propMaterial.SetShaderParameter("hide_when_echo_hidden", false);
+        LightingMaterials.Add(propMaterial);
+
+        var coatedPropMaterial = new ShaderMaterial
+        {
+            Shader = GD.Load<Shader>("res://src/block_voxel_prop.gdshader"),
+        };
+        if (propPalette != null)
+            coatedPropMaterial.SetShaderParameter("prop_palette", propPalette);
+        coatedPropMaterial.SetShaderParameter("show_echo_blocks", false);
+        coatedPropMaterial.SetShaderParameter("hide_when_echo_hidden", true);
+        LightingMaterials.Add(coatedPropMaterial);
 
         // Append legacy shaped variants after every base cube so existing voxel model IDs never shift.
         for (int row = 0; row < Palette.Length; row++)
@@ -625,10 +866,11 @@ internal static class BlockPalette
             else
             {
                 if (library.GetModelIndexFromResourceName(baseName) >= 0) continue;
+                var mesh = LoadOrBuildPlantMesh(baseName, row, size, propMaterial, cutoutMaterial, out var plantMat);
                 var model = new VoxelBlockyModelMesh
                 {
                     ResourceName = baseName,
-                    Mesh = BuildPlantMesh(row, size),
+                    Mesh = mesh,
                     CollisionAabbs = new Godot.Collections.Array<Aabb> { new Aabb(0, 0, 0, 1, 1, 1) },
                     CollisionMask = 1,
                     CullsNeighbors = false,
@@ -636,7 +878,7 @@ internal static class BlockPalette
                     LodSkirtsEnabled = false,
                 };
                 model.SetMeshCollisionEnabled(0, false);
-                model.SetMaterialOverride(0, cutoutMaterial);
+                model.SetMaterialOverride(0, plantMat);
                 library.AddModel(model);
             }
         }
@@ -775,10 +1017,11 @@ internal static class BlockPalette
             if (id == "CobwebBlock")
             {
                 if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+                var webMesh = LoadOrBuildPlantMesh(name, row, size, propMaterial, cutoutMaterial, out var webMat);
                 var web = new VoxelBlockyModelMesh
                 {
                     ResourceName = name,
-                    Mesh = BuildPlantMesh(row, size),
+                    Mesh = webMesh,
                     CollisionAabbs = new Godot.Collections.Array<Aabb> { new Aabb(0, 0, 0, 1, 1, 1) },
                     CollisionMask = 1,
                     CullsNeighbors = false,
@@ -786,7 +1029,7 @@ internal static class BlockPalette
                     LodSkirtsEnabled = false,
                 };
                 web.SetMeshCollisionEnabled(0, false);
-                web.SetMaterialOverride(0, cutoutMaterial);
+                web.SetMaterialOverride(0, webMat);
                 library.AddModel(web);
                 continue;
             }
@@ -872,7 +1115,8 @@ internal static class BlockPalette
         }
         for (int echoIndex = 0; echoIndex < EchoRows.Length; echoIndex++)
             AppendShapeVariants(library, material, size, EchoRows[echoIndex].Id, echoModelRowStart + echoIndex);
-        AppendEchoCoatedVariants(library, material, cutoutMaterial, coatedMaterial, coatedCutoutMaterial);
+        AppendEchoCoatedVariants(library, material, cutoutMaterial, propMaterial,
+            coatedMaterial, coatedCutoutMaterial, coatedPropMaterial);
         // Append tinted infected ice cubes + hammer shapes after all echo/coated models so
         // every pre-existing voxel model ID and coated alias remains stable.
         int tintedRowStart = echoRowStart + EchoRows.Length;
@@ -967,10 +1211,11 @@ internal static class BlockPalette
             int row = glowPlantRowStart + glowPlantIndex;
             string name = id.ToLowerInvariant();
             if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+            var mesh = LoadOrBuildPlantMesh(name, row, size, propMaterial, cutoutMaterial, out var plantMat);
             var model = new VoxelBlockyModelMesh
             {
                 ResourceName = name,
-                Mesh = BuildPlantMesh(row, size),
+                Mesh = mesh,
                 CollisionAabbs = new Godot.Collections.Array<Aabb> { new Aabb(0, 0, 0, 1, 1, 1) },
                 CollisionMask = 1,
                 CullsNeighbors = false,
@@ -978,7 +1223,7 @@ internal static class BlockPalette
                 LodSkirtsEnabled = false,
             };
             model.SetMeshCollisionEnabled(0, false);
-            model.SetMaterialOverride(0, cutoutMaterial);
+            model.SetMaterialOverride(0, plantMat);
             library.AddModel(model);
         }
         int ashPlantRowStart = glowPlantRowStart + GlowPlantRows.Length;
@@ -991,10 +1236,11 @@ internal static class BlockPalette
                 int row = ashPlantRowStart + ashPlantIndex * AshPlantFrameCount + frame;
                 string name = frame == 0 ? baseName : $"{baseName}_f{frame}";
                 if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+                var mesh = LoadOrBuildPlantMesh(name, row, size, propMaterial, cutoutMaterial, out var plantMat);
                 var model = new VoxelBlockyModelMesh
                 {
                     ResourceName = name,
-                    Mesh = BuildPlantMesh(row, size),
+                    Mesh = mesh,
                     CollisionAabbs = new Godot.Collections.Array<Aabb> { new Aabb(0, 0, 0, 1, 1, 1) },
                     CollisionMask = 1,
                     CullsNeighbors = false,
@@ -1002,7 +1248,7 @@ internal static class BlockPalette
                     LodSkirtsEnabled = false,
                 };
                 model.SetMeshCollisionEnabled(0, false);
-                model.SetMaterialOverride(0, cutoutMaterial);
+                model.SetMaterialOverride(0, plantMat);
                 library.AddModel(model);
             }
         }
@@ -1013,10 +1259,11 @@ internal static class BlockPalette
             int row = latePlantRowStart + latePlantIndex;
             string name = id.ToLowerInvariant();
             if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+            var mesh = LoadOrBuildPlantMesh(name, row, size, propMaterial, cutoutMaterial, out var plantMat);
             var model = new VoxelBlockyModelMesh
             {
                 ResourceName = name,
-                Mesh = BuildPlantMesh(row, size),
+                Mesh = mesh,
                 CollisionAabbs = new Godot.Collections.Array<Aabb> { new Aabb(0, 0, 0, 1, 1, 1) },
                 CollisionMask = 1,
                 CullsNeighbors = false,
@@ -1024,7 +1271,7 @@ internal static class BlockPalette
                 LodSkirtsEnabled = false,
             };
             model.SetMeshCollisionEnabled(0, false);
-            model.SetMaterialOverride(0, cutoutMaterial);
+            model.SetMaterialOverride(0, plantMat);
             library.AddModel(model);
         }
         library.Bake();
@@ -1037,7 +1284,8 @@ internal static class BlockPalette
     /// identical, and Blocks.Id maps coated variants back to their original block ID.
     /// </summary>
     private static void AppendEchoCoatedVariants(VoxelBlockyLibrary library, Material baseBlockMaterial,
-        Material baseCutoutMaterial, Material coatedBlockMaterial, Material coatedCutoutMaterial)
+        Material baseCutoutMaterial, Material basePropMaterial, Material coatedBlockMaterial,
+        Material coatedCutoutMaterial, Material coatedPropMaterial)
     {
         EchoCoatedByBase.Clear();
         EchoBaseByCoated.Clear();
@@ -1051,6 +1299,7 @@ internal static class BlockPalette
             Material coatedMaterial;
             if (baseMaterial == baseBlockMaterial) coatedMaterial = coatedBlockMaterial;
             else if (baseMaterial == baseCutoutMaterial) coatedMaterial = coatedCutoutMaterial;
+            else if (baseMaterial == basePropMaterial) coatedMaterial = coatedPropMaterial;
             else continue; // Non-atlas helper models (Radio Thing placeholder) are not coatable.
 
             VoxelBlockyModel clone;
@@ -1155,9 +1404,12 @@ internal static class BlockPalette
                     else
                         accentPixel *= 0.94f + 0.06f * Mathf.Sin((x + y) * 1.7f);
                     accentPixel.A = 1f;
-                    atlas.SetPixel(x, row * pixels + y, metal);
-                    atlas.SetPixel(x + pixels, row * pixels + y, wood);
-                    atlas.SetPixel(x + 2 * pixels, row * pixels + y, accentPixel);
+                    for (int variant = 0; variant < AtlasVariants; variant++)
+                    {
+                        SetAtlasCell(atlas, variant, 0, row, x, y, metal, pixels);
+                        SetAtlasCell(atlas, variant, 1, row, x, y, wood, pixels);
+                        SetAtlasCell(atlas, variant, 2, row, x, y, accentPixel, pixels);
+                    }
                 }
         }
     }
@@ -1196,7 +1448,8 @@ internal static class BlockPalette
                             if (sample.A >= 0.5f) pixel = sample;
                         }
                     }
-                    atlas.SetPixel(x, row * pixels + y, pixel);
+                    for (int variant = 0; variant < AtlasVariants; variant++)
+                        SetAtlasCell(atlas, variant, 0, row, x, y, pixel, pixels);
                 }
         }
     }
@@ -1210,35 +1463,33 @@ internal static class BlockPalette
             using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
             var fallback = new Color(color);
             bool grass = id is "HallowedGrass" or "CorruptGrass" or "CrimsonGrass";
-            for (int y = 0; y < pixels; y++)
-                for (int x = 0; x < pixels; x++)
-                {
-                    float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
-                    Color side, top, bottom;
-                    if (grass)
+            for (int variant = 0; variant < AtlasVariants; variant++)
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
                     {
-                        bottom = atlas.GetPixel(x, y); // Dirt row 0 side texture
-                        top = fallback;
-                        if (source != null)
-                            top = Sample(source, x + 144, y + 234, top);
-                        top = new Color(top.R + variation, top.G + variation, top.B + variation);
-                        side = y <= 3 + (x * 7 % 3) ? top : bottom;
-                        if (source != null)
-                            side = Sample(source, x + 18, y, side);
+                        float variation = (((x + variant * 5) * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.010f;
+                        var fb = new Color(
+                            Mathf.Clamp(fallback.R + variation, 0f, 1f),
+                            Mathf.Clamp(fallback.G + variation, 0f, 1f),
+                            Mathf.Clamp(fallback.B + variation, 0f, 1f));
+                        Color side, top, bottom;
+                        if (grass)
+                        {
+                            bottom = atlas.GetPixel((variant * 3 + 0) * pixels + x, y); // Dirt row 0 variant
+                            top = SampleSeamlessGrassTop(source, variant, x, y, fb);
+                            side = SampleGrassSide(source, variant, x, y, top, bottom);
+                        }
+                        else
+                        {
+                            var pixel = SampleInterior(source, variant, x, y, fb);
+                            side = pixel;
+                            top = pixel;
+                            bottom = pixel;
+                        }
+                        SetAtlasCell(atlas, variant, 0, row, x, y, side, pixels);
+                        SetAtlasCell(atlas, variant, 1, row, x, y, top, pixels);
+                        SetAtlasCell(atlas, variant, 2, row, x, y, bottom, pixels);
                     }
-                    else
-                    {
-                        var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
-                        if (source != null)
-                            pixel = Sample(source, x + 18, y + 18, pixel);
-                        side = pixel;
-                        top = pixel;
-                        bottom = pixel;
-                    }
-                    atlas.SetPixel(x, row * pixels + y, side);
-                    atlas.SetPixel(x + pixels, row * pixels + y, top);
-                    atlas.SetPixel(x + 2 * pixels, row * pixels + y, bottom);
-                }
         }
     }
 
@@ -1251,18 +1502,20 @@ internal static class BlockPalette
             int row = rowStart + i;
             using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
             var fallback = new Color(color);
-            for (int y = 0; y < pixels; y++)
-                for (int x = 0; x < pixels; x++)
-                {
-                    var pixel = new Color(fallback.R + ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f,
-                        fallback.G + ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f,
-                        fallback.B + ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f);
-                    if (source != null)
-                        pixel = Sample(source, x + 18, y + 18, pixel);
-                    atlas.SetPixel(x, row * pixels + y, pixel);
-                    atlas.SetPixel(x + pixels, row * pixels + y, pixel);
-                    atlas.SetPixel(x + 2 * pixels, row * pixels + y, pixel);
-                }
+            for (int variant = 0; variant < AtlasVariants; variant++)
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        float variation = (((x + variant * 5) * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.010f;
+                        var fb = new Color(
+                            Mathf.Clamp(fallback.R + variation, 0f, 1f),
+                            Mathf.Clamp(fallback.G + variation, 0f, 1f),
+                            Mathf.Clamp(fallback.B + variation, 0f, 1f));
+                        var pixel = SampleInterior(source, variant, x, y, fb);
+                        SetAtlasCell(atlas, variant, 0, row, x, y, pixel, pixels);
+                        SetAtlasCell(atlas, variant, 1, row, x, y, pixel, pixels);
+                        SetAtlasCell(atlas, variant, 2, row, x, y, pixel, pixels);
+                    }
         }
     }
 
@@ -1297,12 +1550,13 @@ internal static class BlockPalette
                             if (sample.A >= 0.5f) pixel = sample;
                         }
                     }
-                    atlas.SetPixel(x, row * pixels + y, pixel);
+                    for (int variant = 0; variant < AtlasVariants; variant++)
+                        SetAtlasCell(atlas, variant, 0, row, x, y, pixel, pixels);
                 }
         }
     }
 
-    private static void FillVanillaOverhaulAtlasRows(Image atlas, int pixels)
+    private static void FillVanillaOverhaulAtlasRows(Image atlas, int pixels, Image? tiles5, Image? tiles323)
     {
         int rowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length;
         int mudRow = Array.FindIndex(Palette, p => p.Id == "Mud");
@@ -1321,84 +1575,109 @@ internal static class BlockPalette
 
             if (isWeb)
             {
-                for (int col = 0; col < 3; col++)
+                for (int variant = 0; variant < AtlasVariants; variant++)
+                    for (int col = 0; col < 3; col++)
+                        for (int y = 0; y < pixels; y++)
+                            for (int x = 0; x < pixels; x++)
+                                SetAtlasCell(atlas, variant, col, row, x, y, new Color(0, 0, 0, 0), pixels);
+                for (int variant = 0; variant < AtlasVariants; variant++)
                     for (int y = 0; y < pixels; y++)
                         for (int x = 0; x < pixels; x++)
-                            atlas.SetPixel(col * pixels + x, row * pixels + y, new Color(0, 0, 0, 0));
-                for (int y = 0; y < pixels; y++)
-                    for (int x = 0; x < pixels; x++)
-                    {
-                        var sample = source != null && x < source.GetWidth() && y < source.GetHeight()
-                            ? source.GetPixel(x, y)
-                            : ((x == y || x + y == pixels - 1 || x == 8 || y == 8) ? new Color(0.92f, 0.94f, 0.96f, 0.9f) : new Color(0, 0, 0, 0));
-                        atlas.SetPixel(x, row * pixels + y, sample);
-                    }
+                        {
+                            int sx = variant * 18 + x;
+                            if (source != null && sx >= source.GetWidth()) sx = x;
+                            var sample = source != null && sx < source.GetWidth() && y < source.GetHeight()
+                                ? source.GetPixel(sx, y)
+                                : ((x == y || x + y == pixels - 1 || x == 8 || y == 8) ? new Color(0.92f, 0.94f, 0.96f, 0.9f) : new Color(0, 0, 0, 0));
+                            SetAtlasCell(atlas, variant, 0, row, x, y, sample, pixels);
+                        }
                 continue;
             }
 
-            for (int y = 0; y < pixels; y++)
-                for (int x = 0; x < pixels; x++)
-                {
-                    float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
-                    Color side, top, bottom;
-                    if (isGrass)
+            for (int variant = 0; variant < AtlasVariants; variant++)
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
                     {
-                        bottom = baseUnderRow >= 0
-                            ? atlas.GetPixel(x, baseUnderRow * pixels + y)
-                            : new Color("644532");
-                        top = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
-                        if (source != null)
-                            top = Sample(source, x + 144, y + 234, top);
-                        side = y <= 3 + (x * 7 % 3) ? top : bottom;
-                        if (source != null)
-                            side = Sample(source, x + 18, y, side);
-                    }
-                    else if (isTrunk)
-                    {
-                        var bark = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
-                        if (source != null)
+                        float variation = (((x + variant * 5) * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.010f;
+                        var fb = new Color(
+                            Mathf.Clamp(fallback.R + variation, 0f, 1f),
+                            Mathf.Clamp(fallback.G + variation, 0f, 1f),
+                            Mathf.Clamp(fallback.B + variation, 0f, 1f));
+                        Color side, top, bottom;
+                        if (isGrass)
                         {
-                            var sampled = Sample(source, x + 18, y + 18, bark);
-                            float lum = Mathf.Clamp(sampled.R * 0.35f + sampled.G * 0.45f + sampled.B * 0.20f, 0.35f, 1.35f);
-                            bark = new Color(
-                                Mathf.Clamp(fallback.R * (lum * 1.15f) + variation, 0f, 1f),
-                                Mathf.Clamp(fallback.G * (lum * 1.15f) + variation, 0f, 1f),
-                                Mathf.Clamp(fallback.B * (lum * 1.15f) + variation, 0f, 1f));
+                            bottom = baseUnderRow >= 0
+                                ? atlas.GetPixel((variant * 3 + 0) * pixels + x, baseUnderRow * pixels + y)
+                                : new Color("644532");
+                            top = SampleSeamlessGrassTop(source, variant, x, y, fb);
+                            side = SampleGrassSide(source, variant, x, y, top, bottom);
                         }
-                        side = bark;
-                        top = bark.Darkened(0.12f);
-                        bottom = bark.Darkened(0.18f);
-                    }
-                    else if (id == "GlowingMushroomBlock")
-                    {
-                        var stem = new Color(0.76f + variation, 0.80f + variation, 0.90f + variation);
-                        if (source != null)
-                            stem = Sample(source, x, y, stem);
-                        bool spot = ((x * 5 + y * 11) % 19) < 3;
-                        var cap = spot
-                            ? new Color(0.55f, 0.82f, 1.0f)
-                            : new Color(0.18f + variation, 0.42f + variation, 0.96f + variation);
-                        side = y < 4 ? cap : stem;
-                        top = cap;
-                        bottom = stem.Darkened(0.12f);
-                    }
-                    else
-                    {
-                        var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
-                        if (source != null)
+                        else if (isTrunk)
                         {
-                            int sx = id is "LifeCrystalBlock" or "CactusBlock" ? x : x + 18;
-                            int sy = id is "LifeCrystalBlock" or "CactusBlock" ? y : y + 18;
-                            pixel = Sample(source, sx, sy, pixel);
+                            Color bark;
+                            if (id == "AshTrunk")
+                            {
+                                var sampled = SampleInterior(source, variant, x, y, fb);
+                                float lum = Mathf.Clamp(sampled.R * 0.35f + sampled.G * 0.45f + sampled.B * 0.20f, 0.35f, 1.35f);
+                                bark = new Color(
+                                    Mathf.Clamp(fallback.R * (lum * 1.15f) + variation, 0f, 1f),
+                                    Mathf.Clamp(fallback.G * (lum * 1.15f) + variation, 0f, 1f),
+                                    Mathf.Clamp(fallback.B * (lum * 1.15f) + variation, 0f, 1f));
+                            }
+                            else
+                            {
+                                bark = SampleTreeBark(tiles5, tiles323, id, variant, x, y, fb);
+                            }
+                            side = bark;
+                            top = bark.Darkened(0.10f);
+                            bottom = bark.Darkened(0.16f);
                         }
-                        side = pixel;
-                        top = pixel;
-                        bottom = pixel;
+                        else if (id == "CactusBlock")
+                        {
+                            // Vanilla Tiles_80 col 0 row 1 (y=18..33, x=2..13) is a seamless vertical ribbed cactus stalk.
+                            int cx = 2 + (x * 12) / pixels;
+                            int cy = 18 + ((y + variant * 5) & 15);
+                            Color stalk = source != null && cx < source.GetWidth() && cy < source.GetHeight()
+                                ? Sample(source, cx, cy, fb)
+                                : fb;
+                            // Top cap uses clean vertical rib center without black outer border.
+                            int tx = 2 + ((x * 10) / pixels + 1);
+                            int ty = 18 + ((y * 10) / pixels + 3);
+                            Color cap = source != null && tx < source.GetWidth() && ty < source.GetHeight()
+                                ? Sample(source, tx, ty, fb)
+                                : fb;
+                            side = stalk;
+                            top = cap.Lightened(0.08f);
+                            bottom = cap.Darkened(0.15f);
+                        }
+                        else if (id == "GlowingMushroomBlock")
+                        {
+                            // Authentic giant glowing mushroom stalk (Tiles_5 group 7) & luminous blue spotted cap.
+                            var stem = SampleTreeBark(tiles5, tiles323, id, variant, x, y,
+                                new Color(0.76f + variation, 0.75f + variation, 0.62f + variation));
+                            bool spot = (((x + variant * 3) * 5 + (y + variant * 2) * 11) % 19) < 3;
+                            var cap = spot
+                                ? new Color(0.62f, 0.88f, 1.0f)
+                                : new Color(0.16f + variation, 0.36f + variation, 0.94f + variation);
+                            side = y < 4 ? cap : stem;
+                            top = cap;
+                            bottom = stem.Darkened(0.12f);
+                        }
+                        else
+                        {
+                            Color pixel;
+                            if (id == "LifeCrystalBlock" && source != null)
+                                pixel = Sample(source, x, y, fb);
+                            else
+                                pixel = SampleInterior(source, variant, x, y, fb);
+                            side = pixel;
+                            top = pixel;
+                            bottom = pixel;
+                        }
+                        SetAtlasCell(atlas, variant, 0, row, x, y, side, pixels);
+                        SetAtlasCell(atlas, variant, 1, row, x, y, top, pixels);
+                        SetAtlasCell(atlas, variant, 2, row, x, y, bottom, pixels);
                     }
-                    atlas.SetPixel(x, row * pixels + y, side);
-                    atlas.SetPixel(x + pixels, row * pixels + y, top);
-                    atlas.SetPixel(x + 2 * pixels, row * pixels + y, bottom);
-                }
         }
     }
 
@@ -1414,24 +1693,25 @@ internal static class BlockPalette
             var fallback = new Color(color);
             // Tiles_541 stores visible EchoBlock faces in the top 13x5 framing grid; the
             // isolated-block variants are selfFrame8Way frames (9,3), (10,3), (11,3).
-            for (int col = 0; col < 3; col++)
-                for (int y = 0; y < pixels; y++)
-                    for (int x = 0; x < pixels; x++)
-                    {
-                        float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
-                        var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
-                        if (source != null)
+            for (int variant = 0; variant < AtlasVariants; variant++)
+                for (int col = 0; col < 3; col++)
+                    for (int y = 0; y < pixels; y++)
+                        for (int x = 0; x < pixels; x++)
                         {
-                            int sx = (9 + col) * 18 + x;
-                            int sy = 3 * 18 + y;
-                            if (sx < source.GetWidth() && sy < source.GetHeight())
+                            float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
+                            var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
+                            if (source != null)
                             {
-                                var sample = source.GetPixel(sx, sy);
-                                if (sample.A >= 0.5f) pixel = sample;
+                                int sx = (9 + ((col + variant) % 3)) * 18 + x;
+                                int sy = 3 * 18 + y;
+                                if (sx < source.GetWidth() && sy < source.GetHeight())
+                                {
+                                    var sample = source.GetPixel(sx, sy);
+                                    if (sample.A >= 0.5f) pixel = sample;
+                                }
                             }
+                            SetAtlasCell(atlas, variant, col, row, x, y, pixel, pixels);
                         }
-                        atlas.SetPixel(col * pixels + x, row * pixels + y, pixel);
-                    }
         }
     }
 
@@ -1446,17 +1726,17 @@ internal static class BlockPalette
             int row = rowStart + i;
             using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
             var fallback = new Color(color);
-            for (int y = 0; y < pixels; y++)
-                for (int x = 0; x < pixels; x++)
-                {
-                    float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
-                    var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
-                    if (source != null)
-                        pixel = Sample(source, x + 18, y + 18, pixel);
-                    atlas.SetPixel(x, row * pixels + y, pixel);
-                    atlas.SetPixel(x + pixels, row * pixels + y, pixel);
-                    atlas.SetPixel(x + 2 * pixels, row * pixels + y, pixel);
-                }
+            for (int variant = 0; variant < AtlasVariants; variant++)
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.010f;
+                        var fb = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
+                        var pixel = SampleInterior(source, variant, x, y, fb);
+                        SetAtlasCell(atlas, variant, 0, row, x, y, pixel, pixels);
+                        SetAtlasCell(atlas, variant, 1, row, x, y, pixel, pixels);
+                        SetAtlasCell(atlas, variant, 2, row, x, y, pixel, pixels);
+                    }
         }
     }
 
@@ -1471,17 +1751,17 @@ internal static class BlockPalette
             int row = rowStart + i;
             using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
             var fallback = new Color(color);
-            for (int y = 0; y < pixels; y++)
-                for (int x = 0; x < pixels; x++)
-                {
-                    float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
-                    var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
-                    if (source != null)
-                        pixel = Sample(source, x + 18, y + 18, pixel);
-                    atlas.SetPixel(x, row * pixels + y, pixel);
-                    atlas.SetPixel(x + pixels, row * pixels + y, pixel);
-                    atlas.SetPixel(x + 2 * pixels, row * pixels + y, pixel);
-                }
+            for (int variant = 0; variant < AtlasVariants; variant++)
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.010f;
+                        var fb = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
+                        var pixel = SampleInterior(source, variant, x, y, fb);
+                        SetAtlasCell(atlas, variant, 0, row, x, y, pixel, pixels);
+                        SetAtlasCell(atlas, variant, 1, row, x, y, pixel, pixels);
+                        SetAtlasCell(atlas, variant, 2, row, x, y, pixel, pixels);
+                    }
         }
     }
 
@@ -1496,17 +1776,17 @@ internal static class BlockPalette
             int row = rowStart + i;
             using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
             var fallback = new Color(color);
-            for (int y = 0; y < pixels; y++)
-                for (int x = 0; x < pixels; x++)
-                {
-                    float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.012f;
-                    var pixel = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
-                    if (source != null)
-                        pixel = Sample(source, x + 18, y + 18, pixel);
-                    atlas.SetPixel(x, row * pixels + y, pixel);
-                    atlas.SetPixel(x + pixels, row * pixels + y, pixel);
-                    atlas.SetPixel(x + 2 * pixels, row * pixels + y, pixel);
-                }
+            for (int variant = 0; variant < AtlasVariants; variant++)
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        float variation = ((x * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.010f;
+                        var fb = new Color(fallback.R + variation, fallback.G + variation, fallback.B + variation);
+                        var pixel = SampleInterior(source, variant, x, y, fb);
+                        SetAtlasCell(atlas, variant, 0, row, x, y, pixel, pixels);
+                        SetAtlasCell(atlas, variant, 1, row, x, y, pixel, pixels);
+                        SetAtlasCell(atlas, variant, 2, row, x, y, pixel, pixels);
+                    }
         }
     }
 
@@ -1522,15 +1802,17 @@ internal static class BlockPalette
             int row = rowStart + i;
             using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
             if (source == null) continue;
-            for (int y = 0; y < pixels; y++)
-                for (int x = 0; x < pixels; x++)
-                {
-                    // Tiles_71.png is a 5-frame horizontal strip (18x20 frames); use frame 0.
-                    int sx = x;
-                    int sy = Mathf.Min(19, y * 20 / pixels);
-                    if (sx >= source.GetWidth() || sy >= source.GetHeight()) continue;
-                    atlas.SetPixel(x, row * pixels + y, source.GetPixel(sx, sy));
-                }
+            for (int variant = 0; variant < AtlasVariants; variant++)
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        // Tiles_71.png is a 5-frame horizontal strip (18x20 frames); sample frames 0, 1, 2.
+                        int sx = variant * 18 + x;
+                        if (sx >= source.GetWidth()) sx = x;
+                        int sy = Mathf.Min(19, y * 20 / pixels);
+                        if (sx >= source.GetWidth() || sy >= source.GetHeight()) continue;
+                        SetAtlasCell(atlas, variant, 0, row, x, y, source.GetPixel(sx, sy), pixels);
+                    }
         }
     }
 
@@ -1555,7 +1837,9 @@ internal static class BlockPalette
                         int sx = frame * 18 + x;
                         int sy = Mathf.Min(19, y * 20 / pixels);
                         if (sx >= source.GetWidth() || sy >= source.GetHeight()) continue;
-                        atlas.SetPixel(x, row * pixels + y, source.GetPixel(sx, sy));
+                        var px = source.GetPixel(sx, sy);
+                        for (int variant = 0; variant < AtlasVariants; variant++)
+                            SetAtlasCell(atlas, variant, 0, row, x, y, px, pixels);
                     }
             }
         }
@@ -1584,18 +1868,24 @@ internal static class BlockPalette
                     frame.Resize(pixels, pixels, Image.Interpolation.Nearest);
                     for (int y = 0; y < pixels; y++)
                         for (int x = 0; x < pixels; x++)
-                            atlas.SetPixel(x, row * pixels + y, frame.GetPixel(x, y));
+                        {
+                            var px = frame.GetPixel(x, y);
+                            for (int variant = 0; variant < AtlasVariants; variant++)
+                                SetAtlasCell(atlas, variant, 0, row, x, y, px, pixels);
+                        }
                 }
                 continue;
             }
-            for (int y = 0; y < pixels; y++)
-                for (int x = 0; x < pixels; x++)
-                {
-                    int sx = x;
-                    int sy = Mathf.Min(19, y * 20 / pixels);
-                    if (sx >= source.GetWidth() || sy >= source.GetHeight()) continue;
-                    atlas.SetPixel(x, row * pixels + y, source.GetPixel(sx, sy));
-                }
+            for (int variant = 0; variant < AtlasVariants; variant++)
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        int sx = variant * 18 + x;
+                        if (sx >= source.GetWidth()) sx = x;
+                        int sy = Mathf.Min(19, y * 20 / pixels);
+                        if (sx >= source.GetWidth() || sy >= source.GetHeight()) continue;
+                        SetAtlasCell(atlas, variant, 0, row, x, y, source.GetPixel(sx, sy), pixels);
+                    }
         }
     }
 
@@ -1634,24 +1924,42 @@ internal static class BlockPalette
                                 if (sample.A >= 0.5f) pixel = sample;
                             }
                         }
-                        atlas.SetPixel(x, row * pixels + y, pixel);
+                        for (int variant = 0; variant < AtlasVariants; variant++)
+                            SetAtlasCell(atlas, variant, 0, row, x, y, pixel, pixels);
                     }
             }
             else
             {
-                for (int col = 0; col < 3; col++)
+                for (int variant = 0; variant < AtlasVariants; variant++)
+                    for (int col = 0; col < 3; col++)
+                        for (int y = 0; y < pixels; y++)
+                            for (int x = 0; x < pixels; x++)
+                                SetAtlasCell(atlas, variant, col, row, x, y, new Color(0, 0, 0, 0), pixels);
+                if (source == null) continue;
+                // Sample 3 authentic plant/flower variants per cutout plant row from vanilla strip.
+                int[] variantCols = extra.Id switch
+                {
+                    "TallGrass" => [0, 3, 5],
+                    "YellowMarigold" => [7, 8, 12],
+                    "SkyBlueFlower" => [10, 14, 20],
+                    "JungleRose" => [6, 7, 8],
+                    "Vines" => [0, 1, 2],
+                    "HallowedPlants" => [0, 2, 4],
+                    _ => [extra.SourceCol, extra.SourceCol, extra.SourceCol],
+                };
+                for (int variant = 0; variant < AtlasVariants; variant++)
+                {
+                    int srcCol = variantCols[variant];
+                    if (srcCol * 18 + pixels > source.GetWidth()) srcCol = extra.SourceCol;
                     for (int y = 0; y < pixels; y++)
                         for (int x = 0; x < pixels; x++)
-                            atlas.SetPixel(col * pixels + x, row * pixels + y, new Color(0, 0, 0, 0));
-                if (source == null) continue;
-                for (int y = 0; y < pixels; y++)
-                    for (int x = 0; x < pixels; x++)
-                    {
-                        int sx = extra.SourceCol * 18 + x;
-                        int sy = Mathf.Min(19, y * 20 / pixels);
-                        if (sx >= source.GetWidth() || sy >= source.GetHeight()) continue;
-                        atlas.SetPixel(x, row * pixels + y, source.GetPixel(sx, sy));
-                    }
+                        {
+                            int sx = srcCol * 18 + x;
+                            int sy = Mathf.Min(19, y * 20 / pixels);
+                            if (sx >= source.GetWidth() || sy >= source.GetHeight()) continue;
+                            SetAtlasCell(atlas, variant, 0, row, x, y, source.GetPixel(sx, sy), pixels);
+                        }
+                }
             }
         }
     }
@@ -1977,6 +2285,19 @@ internal static class BlockPalette
         return st.Commit();
     }
 
+    private static Mesh LoadOrBuildPlantMesh(string resourceName, int row, Vector2I atlasSize,
+        ShaderMaterial propMaterial, ShaderMaterial cutoutMaterial, out ShaderMaterial chosenMaterial)
+    {
+        string path = $"res://resources/tiles/models/{resourceName}.res";
+        if (ResourceLoader.Exists(path) && GD.Load<Mesh>(path) is { } bakedMesh && bakedMesh.GetSurfaceCount() > 0)
+        {
+            chosenMaterial = propMaterial;
+            return bakedMesh;
+        }
+        chosenMaterial = cutoutMaterial;
+        return BuildPlantMesh(row, atlasSize);
+    }
+
     private static ArrayMesh BuildPlantMesh(int row, Vector2I atlasSize)
     {
         var st = new SurfaceTool();
@@ -2036,13 +2357,6 @@ internal static class BlockPalette
             }
         }
         return aabbs;
-    }
-
-    private static Color GrassColor(Color sample, float variation)
-    {
-        // Map the 2D sprite's high-contrast greens into a sunlit 3D palette.
-        float intensity = Mathf.Clamp(sample.G + variation * 0.8f, 0, 1);
-        return new Color("386327").Lerp(new Color("8bcc49"), intensity);
     }
 
     private static Color Sample(Image image, int x, int y, Color fallback)

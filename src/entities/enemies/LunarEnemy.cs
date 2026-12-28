@@ -17,11 +17,13 @@ public partial class LunarEnemy : Entity
     private LunarEnemyDefinition? _definition;
     private float _clock;
     private readonly List<Node3D> _trailNodes = [];
+    private readonly List<Node3D?> _trailModels = [];
     private readonly List<Vector3> _trail = [];
     private float _dashCooldown = 1.2f;
     private float _dashRemaining;
     private Vector3 _dashVelocity;
     private bool _deathHandled;
+    private EnemyModel3D? _model3d;
 
     public override void _Ready()
     {
@@ -35,6 +37,7 @@ public partial class LunarEnemy : Entity
         _definition = LunarEnemyCatalog.Find(TypeId);
         if (_definition != null)
             BuildTrail(_definition);
+        _model3d = EnemyModel3D.TryAttach(this);
     }
 
     private void BuildTrail(LunarEnemyDefinition definition)
@@ -59,6 +62,8 @@ public partial class LunarEnemy : Entity
             };
             AddChild(sprite);
             _trailNodes.Add(sprite);
+            string? segModelId = EnemyModel3D.ResolveNpcSpriteToModelId(spriteName);
+            _trailModels.Add(EnemyModel3D.TryAttachCenteredModel(sprite, segModelId));
         }
     }
 
@@ -115,6 +120,7 @@ public partial class LunarEnemy : Entity
         }
 
         UpdateTrail(_definition);
+        _model3d?.Update(dt);
     }
 
     private void UpdateTrail(LunarEnemyDefinition? definition)
@@ -136,6 +142,11 @@ public partial class LunarEnemy : Entity
         {
             int idx = Mathf.Min(_trail.Count - 1, i + 1);
             _trailNodes[i].GlobalPosition = _trail[idx];
+            if (i < _trailModels.Count && _trailModels[i] != null)
+            {
+                Vector3 lead = i == 0 ? GlobalPosition : _trailNodes[i - 1].GlobalPosition;
+                EnemyModel3D.OrientForwardZ(_trailModels[i], lead - _trailNodes[i].GlobalPosition);
+            }
         }
     }
 

@@ -171,6 +171,8 @@ public partial class Boss
                 WalkFrameCount = 0,
                 AlwaysAnimate = false,
             };
+            if (GetNodeOrNull<Node3D>("Model/Model3D") != null)
+                arm.SuppressMesh = true;
             AddChild(arm);
             _moonArms.Add(arm);
         }

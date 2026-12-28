@@ -46,6 +46,9 @@ func test_wall_crafting_placement_and_hammer_removal() -> void:
 	player.GiveItem("WoodenHammer", 1)
 	player.SelectItemById("WoodenHammer")
 	assert_bool(walls.PlaceWall(ground, Vector3i.UP, "StoneWall")).is_true()
+	# WoodenHammer deals int(25 * 1.5) = 37 PickWall damage per hit -> 3 hits to 100.
+	assert_bool(player.RemoveWallWithHammer(ground, Vector3i.UP)).is_false()
+	assert_bool(player.RemoveWallWithHammer(ground, Vector3i.UP)).is_false()
 	assert_bool(player.RemoveWallWithHammer(ground, Vector3i.UP)).is_true()
 	assert_bool(walls.HasWall(ground, Vector3i.UP)).is_false()
 

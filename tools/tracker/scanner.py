@@ -719,9 +719,37 @@ def scan_npcs(repo_root: Path) -> list[dict[str, Any]]:
     model_names: set[str] = set()
     for search_dir in (repo_root / "src" / "entities", repo_root / "resources"):
         if search_dir.is_dir():
-            for ext in ("*.glb", "*.tscn"):
+            for ext in ("*.glb", "*.tscn", "*.scn"):
                 for p in search_dir.rglob(ext):
                     model_names.add(p.stem.lower().replace("_", ""))
+
+    # Map vanilla NPCID internal names to packed 3D model stems when naming differs
+    npc_model_aliases: dict[str, str] = {
+        "cultistboss": "lunaticcultist",
+        "cultistbossclone": "lunaticcultist",
+        "hallowboss": "empressoflight",
+        "queenslimeboss": "queenslime",
+        "dd2bartender": "tavernkeep",
+        "dd2betsy": "betsy",
+        "dd2darkmaget1": "darkmage",
+        "dd2darkmaget3": "darkmage",
+        "dd2ogret2": "ogre",
+        "dd2ogret3": "ogre",
+        "lunartowersolar": "solarpillar",
+        "lunartowervortex": "vortexpillar",
+        "lunartowernebula": "nebulapillar",
+        "lunartowerstardust": "stardustpillar",
+        "skeletronhead": "skeletron",
+        "skeletronhand": "skeletron",
+        "dungeonguardian": "skeletron",
+        "moonlordhead": "moonlord",
+        "moonlordcore": "moonlord",
+        "moonlordhand": "moonlord",
+        "golemheadfree": "golemhead",
+        "wallofflesheye": "wallofflesh",
+        "blueslime": "slime",
+        "greenslime": "slime",
+    }
 
     # Scan tests/ for NPC references
     test_by_id: dict[int, set[str]] = {}
@@ -757,7 +785,10 @@ def scan_npcs(repo_root: Path) -> list[dict[str, Any]]:
         c_files = sorted(code_by_id.get(npc_id, set()) | code_by_name.get(name, set()))
         t_files = sorted(test_by_id.get(npc_id, set()) | test_by_name.get(name, set()))
         has_sprite = npc_id in imported_sprites
-        has_3d = name.lower() in model_names
+        norm_name = name.lower()
+        has_3d = norm_name in model_names or (
+            npc_model_aliases.get(norm_name, "") in model_names
+        )
         in_game = bool(c_files) or has_3d
 
         if in_game and (t_files or len(c_files) >= 2):

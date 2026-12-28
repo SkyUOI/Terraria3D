@@ -114,6 +114,7 @@ public partial class MultiplayerManager : Node
     private readonly Dictionary<long, RemotePlayerAvatar> _remotes = new();
     private readonly Dictionary<long, string> _peerNames = new();
     private readonly List<(Vector3I Pos, int ModelId)> _pendingRemoteEdits = new();
+    private readonly Dictionary<(Vector3I Solid, Vector3I Normal), string> _clientWallBreakAuthorized = new();
     private readonly Dictionary<long, NetworkEntityProxy> _proxies = new();
     private readonly Dictionary<long, NetworkDropProxy> _dropProxies = new();
     private readonly Dictionary<string, long> _chestLocks = new();
@@ -389,6 +390,27 @@ public partial class MultiplayerManager : Node
     public int CrateRemovePacketsReceived { get; private set; }
     public int CratePlaceRejectionsSent { get; private set; }
     public int CratePlaceRejectionsReceived { get; private set; }
+    // ── Mining hit sync (Phase 5 / vanilla NetMessage 125) ──────────────
+    public int MiningBlockHitRequestsSent { get; private set; }
+    public int MiningBlockHitRequestsReceived { get; private set; }
+    public int MiningWallHitRequestsSent { get; private set; }
+    public int MiningWallHitRequestsReceived { get; private set; }
+    public int MiningBlockHitPacketsSent { get; private set; }
+    public int MiningBlockHitPacketsReceived { get; private set; }
+    public int MiningWallHitPacketsSent { get; private set; }
+    public int MiningWallHitPacketsReceived { get; private set; }
+    public int MiningHitRejectionsSent { get; private set; }
+    public int MiningHitClearPacketsSent { get; private set; }
+    public int MiningHitClearPacketsReceived { get; private set; }
+    public int MiningBlockHitVisualsApplied { get; private set; }
+    public int MiningWallHitVisualsApplied { get; private set; }
+    public Vector3I LastRemoteMiningBlockCell { get; private set; }
+    public int LastRemoteMiningBlockDamage { get; private set; }
+    public Vector3I LastRemoteMiningWallCell { get; private set; }
+    public Vector3I LastRemoteMiningWallNormal { get; private set; }
+    public int LastRemoteMiningWallDamage { get; private set; }
+    public int VoxelEditRejectionsSent { get; private set; }
+    public int VoxelEditRejectionsReceived { get; private set; }
 
     public bool SessionActive =>
         _peer != null && Multiplayer.MultiplayerPeer != null && (IsHosting || IsConnectedToServer);
@@ -505,6 +527,7 @@ public partial class MultiplayerManager : Node
         _nextNetId = 0;
         _peerNames.Clear();
         _pendingRemoteEdits.Clear();
+        _clientWallBreakAuthorized.Clear();
         _peerAppearances.Clear();
         _localAppearancePayload = string.Empty;
         EntitySnapshotPacketsReceived = 0;
@@ -711,6 +734,26 @@ public partial class MultiplayerManager : Node
         _worldSyncTimer = 0f;
         _appearanceSyncTimer = 0f;
         _joinAddress = string.Empty;
+        MiningBlockHitRequestsSent = 0;
+        MiningBlockHitRequestsReceived = 0;
+        MiningWallHitRequestsSent = 0;
+        MiningWallHitRequestsReceived = 0;
+        MiningBlockHitPacketsSent = 0;
+        MiningBlockHitPacketsReceived = 0;
+        MiningWallHitPacketsSent = 0;
+        MiningWallHitPacketsReceived = 0;
+        MiningHitRejectionsSent = 0;
+        MiningHitClearPacketsSent = 0;
+        MiningHitClearPacketsReceived = 0;
+        MiningBlockHitVisualsApplied = 0;
+        MiningWallHitVisualsApplied = 0;
+        LastRemoteMiningBlockCell = default;
+        LastRemoteMiningBlockDamage = 0;
+        LastRemoteMiningWallCell = default;
+        LastRemoteMiningWallNormal = default;
+        LastRemoteMiningWallDamage = 0;
+        VoxelEditRejectionsSent = 0;
+        VoxelEditRejectionsReceived = 0;
         WorldInfoSynced = false;
         ServerHelloCount = 0;
         IsHosting = false;
@@ -837,6 +880,7 @@ public partial class MultiplayerManager : Node
         // reset their local replica and rejoin automatically before receiving world state.
         RpcId(peerId, "ClientWorldInfo", (long)MainScene.WorldSeed, BiomeDetector.WorldEvil,
             MainScene.WorldDifficulty, MainScene.WorldName ?? string.Empty);
+        RpcId(peerId, nameof(ClientClearAllMiningHits));
         RpcId(peerId, nameof(ClientResetBanners));
         foreach (var (item, kills) in MainScene.Persistence.Banners.BannerKills)
             RpcId(peerId, nameof(ClientBannerState), item, kills, MainScene.Player.BannerClaims(item), "", false);
@@ -1147,13 +1191,47 @@ public partial class MultiplayerManager : Node
         if (!IsHosting) return;
         long sender = Multiplayer.GetRemoteSenderId();
         if (sender <= 0 || sender == 1) return;
+        if (modelId == 0 && MainScene?.Terrain != null && MainScene.MiningSystem != null)
+        {
+            int currentModel = 0;
+            using (var tool = MainScene.Terrain.GetVoxelTool())
+            {
+                if (tool != null) currentModel = (int)tool.GetVoxel(voxelPos);
+            }
+            if (currentModel > 0)
+            {
+                string blockId = Blocks.Id(currentModel);
+                bool protectedBlock = !Blocks.IsCuttableModel(currentModel) &&
+                    MiningSystem.RequiresPickPowerGate(blockId, voxelPos);
+                // Host-authoritative check: clients may not delete pick-power protected
+                // tiles (hardmode ores, dungeon bricks, Lihzahrd brick, etc.) unless the
+                // host has observed >=100 accumulated authorized mining hit damage for
+                // that cell from replicated client hits.
+                if (protectedBlock && MainScene.MiningSystem.GetBlockDamage(voxelPos) < 100)
+                {
+                    RpcId(sender, nameof(ClientVoxelEditRejected), voxelPos, currentModel);
+                    VoxelEditRejectionsSent++;
+                    return;
+                }
+            }
+        }
         GD.Print($"[Multiplayer] Peer {sender} edited voxel {voxelPos} -> {modelId}");
         // Applying the edit on the host VoxelTerrain triggers
         // VoxelTerrainMultiplayerSynchronizer.send_area(), which broadcasts the
         // compressed edited area to every remote VoxelViewer in range.
         ApplyVoxelEditLocal(voxelPos, modelId);
+        if (modelId == 0)
+            BroadcastMiningBlockHitClear(sender, voxelPos);
         if (MainScene?.VoxelSync == null)
             Rpc("ClientApplyVoxelEdit", voxelPos, modelId);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientVoxelEditRejected(Vector3I voxelPos, int modelId)
+    {
+        if (IsHosting || MainScene?.Terrain == null) return;
+        VoxelEditRejectionsReceived++;
+        ApplyVoxelEditLocal(voxelPos, modelId);
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -1168,10 +1246,14 @@ public partial class MultiplayerManager : Node
     public void NotifyLocalVoxelEdit(Vector3I voxelPos, int modelId)
     {
         if (!SessionActive) return;
+        if (modelId == 0)
+            MainScene?.MiningSystem?.ClearBlockDamage(voxelPos);
         if (IsHosting)
         {
             // Host edits already go through VoxelTool -> VoxelTerrain.post_edit_area(),
             // which the voxel synchronizer replicates automatically.
+            if (modelId == 0)
+                BroadcastMiningBlockHitClear(0, voxelPos);
             if (MainScene?.VoxelSync == null)
                 Rpc("ClientApplyVoxelEdit", voxelPos, modelId);
         }
@@ -2716,6 +2798,7 @@ public partial class MultiplayerManager : Node
             if (MainScene?.Walls == null || !MainScene.Walls.HasWall(solid, normal)) return;
             string actual = MainScene.Walls.GetWallId(solid, normal);
             if (string.IsNullOrEmpty(actual)) return;
+            _clientWallBreakAuthorized.Remove((solid, normal));
             BroadcastWallState(solid, normal, actual, MainScene.Walls.GetWallStoredVariant(solid, normal));
             return;
         }
@@ -2741,6 +2824,7 @@ public partial class MultiplayerManager : Node
             WallPlaceRejectionsSent++;
             return;
         }
+        _clientWallBreakAuthorized.Remove((solid, normal));
         BroadcastWallState(solid, normal, wallId, MainScene.Walls.GetWallStoredVariant(solid, normal));
     }
 
@@ -2816,6 +2900,7 @@ public partial class MultiplayerManager : Node
     public void NotifyHostWallRemoved(Vector3I solid, Vector3I normal)
     {
         if (!IsHosting || MainScene?.Walls == null || !WallSystem.IsUnitAxis(normal)) return;
+        _clientWallBreakAuthorized.Remove((solid, normal));
         if (ConnectedPeers.Count <= 1) return;
         Rpc(nameof(ClientRemoveWall), solid, normal);
         WallRemovePacketsSent++;
@@ -2837,14 +2922,32 @@ public partial class MultiplayerManager : Node
         long sender = Multiplayer.GetRemoteSenderId();
         if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
         WallRemoveRequestsReceived++;
-        if (!WallSystem.IsUnitAxis(normal) || !MainScene.Walls.HasWall(solid, normal))
+        string wallId = MainScene.Walls.HasWall(solid, normal)
+            ? MainScene.Walls.GetWallId(solid, normal) : string.Empty;
+        bool authorized = _clientWallBreakAuthorized.TryGetValue((solid, normal), out string? authorizedId) &&
+            authorizedId == wallId;
+        if (!WallSystem.IsUnitAxis(normal) || !MainScene.Walls.HasWall(solid, normal) ||
+            !MainScene.Walls.CanPlayerSmashWall(solid, normal) || !authorized ||
+            !CanHostBreakWallType(MainScene.Walls, wallId))
         {
+            _clientWallBreakAuthorized.Remove((solid, normal));
             RpcId(sender, nameof(ClientWallRemoveRejected), solid, normal);
             WallRemoveRejectionsSent++;
             return;
         }
         MainScene.Walls.RemoveWall(solid, normal);
         NotifyHostWallRemoved(solid, normal);
+    }
+
+    private static bool CanHostBreakWallType(WallSystem walls, string? wallId)
+    {
+        if (string.IsNullOrEmpty(wallId) || !WallCatalog.TryGetWallId(wallId, out int wallType)) return false;
+        if (wallType == 87 && walls.MainScene is Main golemMain && !golemMain.IsBossDefeated("Golem"))
+            return false;
+        if (WallSystem.IsDungeonWallType(wallType) &&
+            walls.MainScene is Main skeletonMain && !skeletonMain.IsBossDefeated("Skeletron"))
+            return false;
+        return true;
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -2860,6 +2963,238 @@ public partial class MultiplayerManager : Node
     {
         if (IsHosting) return;
         WallRemoveRejectionsReceived++;
+    }
+
+    // ── Mining hit sync (vanilla NetMessage 125 / GetOtherPlayersPickTile) ──
+
+    /// <summary>
+    /// Local block pick/axe strike entry point. Clients send a validated hit request to
+    /// the host; the host relays authoritative per-strike damage to every other client
+    /// (and applies its own remote visual) while local clients apply the incoming damage
+    /// to their MiningSystem hit layer for progressive cracks/dust.
+    /// </summary>
+    public void NotifyLocalMiningBlockHit(Vector3I voxelPos, int mode, string toolId, int damage)
+    {
+        if (!SessionActive || damage <= 0) return;
+        if (IsHosting)
+        {
+            BroadcastMiningBlockHitToClients(0, voxelPos, damage);
+            return;
+        }
+        if (!IsClient || string.IsNullOrEmpty(toolId)) return;
+        RpcId(1, nameof(ServerSubmitMiningBlockHit), voxelPos, mode, toolId);
+        MiningBlockHitRequestsSent++;
+    }
+
+    public void NotifyLocalMiningWallHit(Vector3I solidCell, Vector3I normal, string toolId, int damage)
+    {
+        if (!SessionActive || damage <= 0 || !WallSystem.IsUnitAxis(normal)) return;
+        if (IsHosting)
+        {
+            BroadcastMiningWallHitToClients(0, solidCell, normal, damage);
+            return;
+        }
+        if (!IsClient || string.IsNullOrEmpty(toolId)) return;
+        RpcId(1, nameof(ServerSubmitMiningWallHit), solidCell, normal, toolId);
+        MiningWallHitRequestsSent++;
+    }
+
+    private void BroadcastMiningBlockHitToClients(long exceptPeer, Vector3I voxelPos, int damage)
+    {
+        if (!IsHosting || damage <= 0) return;
+        int sent = 0;
+        foreach (long peer in ConnectedPeers)
+        {
+            if (peer <= 1 || peer == exceptPeer) continue;
+            RpcId(peer, nameof(ClientMiningBlockHit), voxelPos, damage);
+            sent++;
+        }
+        if (sent > 0) MiningBlockHitPacketsSent++;
+    }
+
+    private void BroadcastMiningWallHitToClients(long exceptPeer, Vector3I solid, Vector3I normal, int damage)
+    {
+        if (!IsHosting || damage <= 0) return;
+        int sent = 0;
+        foreach (long peer in ConnectedPeers)
+        {
+            if (peer <= 1 || peer == exceptPeer) continue;
+            RpcId(peer, nameof(ClientMiningWallHit), solid, normal, damage);
+            sent++;
+        }
+        if (sent > 0) MiningWallHitPacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerSubmitMiningBlockHit(Vector3I voxelPos, int mode, string toolId)
+    {
+        if (!IsHosting || MainScene?.Terrain == null || MainScene.MiningSystem == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        MiningBlockHitRequestsReceived++;
+        if ((mode != 0 && mode != 1) || string.IsNullOrEmpty(toolId))
+        {
+            MiningHitRejectionsSent++;
+            return;
+        }
+        int model;
+        using (var tool = MainScene.Terrain.GetVoxelTool())
+        {
+            if (tool == null)
+            {
+                MiningHitRejectionsSent++;
+                return;
+            }
+            model = (int)tool.GetVoxel(voxelPos);
+        }
+        if (model <= 0)
+        {
+            MiningHitRejectionsSent++;
+            return;
+        }
+        string blockId = Blocks.Id(model);
+        if (string.IsNullOrEmpty(blockId) || blockId == "Air")
+        {
+            MiningHitRejectionsSent++;
+            return;
+        }
+        int tileId = Blocks.TileId(blockId);
+        var context = MiningSystem.MiningHitContext.ForVoxel(voxelPos);
+        int damage;
+        if (mode == 0)
+        {
+            int pickPower = MiningSystem.GetPickaxePower(toolId);
+            if (pickPower <= 0 || Blocks.IsTreeTrunk(blockId) || MiningSystem.IsAxeTile(tileId))
+            {
+                MiningHitRejectionsSent++;
+                return;
+            }
+            damage = MiningSystem.GetPickaxeDamageForBlock(blockId, pickPower, context);
+        }
+        else
+        {
+            int axePower = MiningSystem.GetAxePower(toolId);
+            if (axePower <= 0 || !(Blocks.IsTreeTrunk(blockId) || MiningSystem.IsAxeTile(tileId)))
+            {
+                MiningHitRejectionsSent++;
+                return;
+            }
+            damage = MiningSystem.GetAxeDamageForBlock(blockId, axePower, context);
+        }
+        if (damage <= 0)
+        {
+            MiningHitRejectionsSent++;
+            return;
+        }
+        if (MainScene.MiningSystem.ReceiveRemoteBlockHit(MainScene.Terrain, voxelPos, damage))
+        {
+            MiningBlockHitVisualsApplied++;
+            LastRemoteMiningBlockCell = voxelPos;
+            LastRemoteMiningBlockDamage = damage;
+        }
+        BroadcastMiningBlockHitToClients(sender, voxelPos, damage);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerSubmitMiningWallHit(Vector3I solid, Vector3I normal, string toolId)
+    {
+        if (!IsHosting || MainScene?.Walls == null || MainScene.Terrain == null ||
+            MainScene.MiningSystem == null)
+            return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        MiningWallHitRequestsReceived++;
+        if (!WallSystem.IsUnitAxis(normal) || string.IsNullOrEmpty(toolId))
+        {
+            MiningHitRejectionsSent++;
+            return;
+        }
+        int hammerPower = MiningSystem.GetHammerPower(toolId);
+        if (hammerPower <= 0 || !MainScene.Walls.HasWall(solid, normal) ||
+            !MainScene.Walls.CanPlayerSmashWall(solid, normal))
+        {
+            MiningHitRejectionsSent++;
+            return;
+        }
+        string wallId = MainScene.Walls.GetWallId(solid, normal);
+        if (string.IsNullOrEmpty(wallId) || !WallCatalog.TryGetWallId(wallId, out _))
+        {
+            MiningHitRejectionsSent++;
+            return;
+        }
+        int damage = MiningSystem.GetHammerWallDamage(hammerPower);
+        if (damage <= 0)
+        {
+            MiningHitRejectionsSent++;
+            return;
+        }
+        int previous = MainScene.MiningSystem.GetWallDamage(solid, normal);
+        if (previous + damage >= 100)
+            _clientWallBreakAuthorized[(solid, normal)] = wallId;
+        if (MainScene.MiningSystem.ReceiveRemoteWallHit(MainScene.Terrain, MainScene.Walls, solid, normal, damage))
+        {
+            MiningWallHitVisualsApplied++;
+            LastRemoteMiningWallCell = solid;
+            LastRemoteMiningWallNormal = normal;
+            LastRemoteMiningWallDamage = damage;
+        }
+        BroadcastMiningWallHitToClients(sender, solid, normal, damage);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientMiningBlockHit(Vector3I voxelPos, int damage)
+    {
+        if (IsHosting || damage <= 0 || MainScene?.Terrain == null ||
+            MainScene.MiningSystem == null)
+            return;
+        MiningBlockHitPacketsReceived++;
+        LastRemoteMiningBlockCell = voxelPos;
+        LastRemoteMiningBlockDamage = damage;
+        if (MainScene.MiningSystem.ReceiveRemoteBlockHit(MainScene.Terrain, voxelPos, damage))
+            MiningBlockHitVisualsApplied++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientMiningWallHit(Vector3I solid, Vector3I normal, int damage)
+    {
+        if (IsHosting || damage <= 0 || MainScene?.Terrain == null ||
+            MainScene.Walls == null || MainScene.MiningSystem == null)
+            return;
+        MiningWallHitPacketsReceived++;
+        LastRemoteMiningWallCell = solid;
+        LastRemoteMiningWallNormal = normal;
+        LastRemoteMiningWallDamage = damage;
+        if (MainScene.MiningSystem.ReceiveRemoteWallHit(MainScene.Terrain, MainScene.Walls, solid, normal, damage))
+            MiningWallHitVisualsApplied++;
+    }
+
+    private void BroadcastMiningBlockHitClear(long exceptPeer, Vector3I voxelPos)
+    {
+        if (!IsHosting) return;
+        int sent = 0;
+        foreach (long peer in ConnectedPeers)
+        {
+            if (peer <= 1 || peer == exceptPeer) continue;
+            RpcId(peer, nameof(ClientClearMiningBlockHit), voxelPos);
+            sent++;
+        }
+        if (sent > 0) MiningHitClearPacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientClearMiningBlockHit(Vector3I voxelPos)
+    {
+        if (IsHosting || MainScene?.MiningSystem == null) return;
+        MiningHitClearPacketsReceived++;
+        MainScene.MiningSystem.ClearBlockDamage(voxelPos);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientClearAllMiningHits()
+    {
+        if (IsHosting || MainScene?.MiningSystem == null) return;
+        MiningHitClearPacketsReceived++;
+        MainScene.MiningSystem.ClearAllTransientHits();
     }
 
     // ── Host-authoritative block/wall paint + coating sync ─────────────
@@ -5446,7 +5781,11 @@ public partial class MultiplayerManager : Node
         {
             tool.SetVoxel(voxelPos, (ulong)modelId);
             MainScene?.Persistence?.RecordVoxelEdit(voxelPos, modelId);
-            if (modelId == 0 && IsHosting) ApplyHostVoxelRemovalSideEffects(voxelPos);
+            if (modelId == 0)
+            {
+                MainScene.MiningSystem?.ClearBlockDamage(voxelPos);
+                if (IsHosting) ApplyHostVoxelRemovalSideEffects(voxelPos);
+            }
         }
         else
         {
@@ -5583,7 +5922,11 @@ public partial class MultiplayerManager : Node
             if (!tool.IsAreaEditable(new Aabb((Vector3)pos, Vector3.One))) continue;
             tool.SetVoxel(pos, (ulong)modelId);
             MainScene.Persistence?.RecordVoxelEdit(pos, modelId);
-            if (modelId == 0 && IsHosting) ApplyHostVoxelRemovalSideEffects(pos);
+            if (modelId == 0)
+            {
+                MainScene.MiningSystem?.ClearBlockDamage(pos);
+                if (IsHosting) ApplyHostVoxelRemovalSideEffects(pos);
+            }
             _pendingRemoteEdits.RemoveAt(i);
         }
     }
@@ -5674,6 +6017,218 @@ public partial class MultiplayerManager : Node
     {
         if (!_remotes.TryGetValue(peerId, out var avatar) || !GodotObject.IsInstanceValid(avatar)) return;
         avatar.SetTarget(pos, yaw);
+    }
+
+    /// <summary>Optional host-side hook for player chat or command messages submitted over multiplayer.</summary>
+    public Func<long, string, bool>? HostChatHandler { get; set; }
+
+    public void SendPlayerChat(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        string trimmed = text.Trim();
+        if (!SessionActive)
+        {
+            string localName = SanitizeName(Player?.PlayerName ?? LocalDisplayName, 1);
+            MainScene?.MainGameUi?.AddChatMessage($"<{localName}> {trimmed}", Colors.White);
+            return;
+        }
+        if (IsHosting)
+            HandleHostPlayerChat(1, trimmed);
+        else
+            RpcId(1, nameof(RpcSubmitPlayerChat), trimmed);
+    }
+
+    public void BroadcastChatMessage(string text, Color? color = null)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        Color tint = color ?? Colors.White;
+        MainScene?.MainGameUi?.AddChatMessage(text, tint);
+        if (IsHosting && SessionActive)
+            Rpc(nameof(RpcReceiveChatMessage), text, tint.R, tint.G, tint.B);
+    }
+
+    public void SendChatMessageToPeer(long peerId, string text, Color? color = null)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        Color tint = color ?? Colors.White;
+        if (peerId == 1 || !SessionActive)
+            MainScene?.MainGameUi?.AddChatMessage(text, tint);
+        else if (IsHosting)
+            RpcId(peerId, nameof(RpcReceiveChatMessage), text, tint.R, tint.G, tint.B);
+    }
+
+    public string GetPeerDisplayName(long peerId)
+    {
+        if (peerId == 1)
+            return SanitizeName(Player?.PlayerName ?? LocalDisplayName, 1);
+        return _peerNames.TryGetValue(peerId, out string? name) ? name : SanitizeName(null, peerId);
+    }
+
+    private void HandleHostPlayerChat(long senderPeerId, string text)
+    {
+        if (HostChatHandler != null && HostChatHandler(senderPeerId, text))
+            return;
+        string senderName = GetPeerDisplayName(senderPeerId);
+        BroadcastChatMessage($"<{senderName}> {text}", Colors.White);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void RpcSubmitPlayerChat(string text)
+    {
+        if (!IsHosting || string.IsNullOrWhiteSpace(text)) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        HandleHostPlayerChat(sender, text.Trim());
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void RpcReceiveChatMessage(string text, float r, float g, float b)
+    {
+        MainScene?.MainGameUi?.AddChatMessage(text, new Color(r, g, b, 1f));
+    }
+
+    public bool TryGetPeerPosition(long peerId, out Vector3 position)
+    {
+        if (peerId == 1 && Player != null)
+        {
+            position = Player.GlobalPosition;
+            return true;
+        }
+        if (_remotes.TryGetValue(peerId, out var avatar) && GodotObject.IsInstanceValid(avatar))
+        {
+            position = avatar.GlobalPosition;
+            return true;
+        }
+        position = Vector3.Zero;
+        return false;
+    }
+
+    public void SetPeerDisplayName(long peerId, string newName)
+    {
+        string sanitized = SanitizeName(newName, peerId);
+        if (peerId == 1)
+        {
+            LocalDisplayName = sanitized;
+            if (Player != null) Player.PlayerName = sanitized;
+        }
+        else
+        {
+            _peerNames[peerId] = sanitized;
+        }
+    }
+
+    public void SendGrantItemToPeer(long peerId, string itemId, int amount, int prefixId)
+    {
+        if (IsHosting && SessionActive && peerId != 1)
+            RpcId(peerId, nameof(RpcReceiveGrantedItem), itemId, amount, prefixId);
+    }
+
+    public void SendHealToPeer(long peerId)
+    {
+        if (IsHosting && SessionActive && peerId != 1)
+            RpcId(peerId, nameof(RpcReceiveHeal));
+    }
+
+    public bool TogglePeerGodmode(long peerId)
+    {
+        if (!IsHosting || !SessionActive || peerId == 1) return false;
+        bool next = !_peerGodmode.GetValueOrDefault(peerId);
+        _peerGodmode[peerId] = next;
+        RpcId(peerId, nameof(RpcReceiveGodmode), next);
+        return next;
+    }
+
+    public void SendApplyBuffToPeer(long peerId, string buffId, float duration)
+    {
+        if (IsHosting && SessionActive && peerId != 1)
+            RpcId(peerId, nameof(RpcReceiveApplyBuff), buffId, duration);
+    }
+
+    public void SendClearBuffsToPeer(long peerId)
+    {
+        if (IsHosting && SessionActive && peerId != 1)
+            RpcId(peerId, nameof(RpcReceiveClearBuffs));
+    }
+
+    public void SendDamageToPeer(long peerId, int damage)
+    {
+        if (IsHosting && SessionActive && peerId != 1)
+            RpcId(peerId, nameof(RpcReceiveAdminDamage), damage);
+    }
+
+    public void SendTeleportToPeer(long peerId, Vector3 worldPos)
+    {
+        if (IsHosting && SessionActive && peerId != 1)
+            RpcId(peerId, nameof(RpcReceiveAdminTeleport), worldPos);
+    }
+
+    public void KickPeer(long peerId, string reason)
+    {
+        if (!IsHosting || !SessionActive || peerId == 1) return;
+        if (!string.IsNullOrWhiteSpace(reason))
+            SendChatMessageToPeer(peerId, reason, new Color("ff7b7b"));
+        _peer?.DisconnectPeer((int)peerId, false);
+    }
+
+    private readonly Dictionary<long, bool> _peerGodmode = new();
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void RpcReceiveGrantedItem(string itemId, int amount, int prefixId)
+    {
+        Player?.Inventory.AddItem(itemId, amount, prefixId);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void RpcReceiveHeal()
+    {
+        if (Player == null) return;
+        Player.Health = Player.EffectiveMaxHealth;
+        Player.Mana = Player.EffectiveMaxMana;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void RpcReceiveGodmode(bool enabled)
+    {
+        if (Player != null) Player.Godmode = enabled;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void RpcReceiveApplyBuff(string buffId, float duration)
+    {
+        Player?.Buffs.ApplyBuff(buffId, duration);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void RpcReceiveClearBuffs()
+    {
+        if (Player == null) return;
+        var ids = new List<string>();
+        foreach (var b in Player.Buffs.ActiveBuffs) ids.Add(b.BuffId);
+        foreach (string id in ids) Player.Buffs.RemoveBuff(id);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void RpcReceiveAdminDamage(int damage)
+    {
+        if (Player == null) return;
+        if (damage >= 99999)
+        {
+            bool prev = Player.Godmode;
+            Player.Godmode = false;
+            Player.ApplyDrowningDamage(Math.Max(Player.EffectiveMaxHealth + 100, 9999));
+            Player.Godmode = prev;
+        }
+        else
+        {
+            Player.TakeDamage(damage, Vector3.Up, 6f, DamageType.Contact);
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void RpcReceiveAdminTeleport(Vector3 worldPos)
+    {
+        if (Player == null) return;
+        Player.Velocity = Vector3.Zero;
+        Player.GlobalPosition = worldPos;
     }
 
     private static string SanitizeName(string? name, long fallbackId)

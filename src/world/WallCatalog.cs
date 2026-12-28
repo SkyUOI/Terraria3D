@@ -247,6 +247,17 @@ public static class WallCatalog
         ["CrimstoneWallUnsafe"] = 83,
         ["MarbleWallUnsafe"] = 178,
         ["GraniteWallUnsafe"] = 180,
+        ["CaveWallUnsafe"] = 54,
+        ["Cave2WallUnsafe"] = 55,
+        ["Cave3WallUnsafe"] = 56,
+        ["Cave4WallUnsafe"] = 57,
+        ["Cave5WallUnsafe"] = 58,
+        ["Cave6WallUnsafe"] = 59,
+        ["Cave7WallUnsafe"] = 61,
+        ["ObsidianBackWallUnsafe"] = 79,
+        ["CaveOldWallUnsafe"] = 170,
+        ["CaveOld2WallUnsafe"] = 171,
+        ["Cave8WallUnsafe"] = 185,
     };
 
     public static int Count => WallByItem.Count;

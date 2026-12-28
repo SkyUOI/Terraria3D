@@ -35,9 +35,9 @@ public partial class AshPlantsSourceTests
         AssertBool(Blocks.IsCuttableModel(model)).OverrideFailureMessage("AshPlants cuttable").IsTrue();
         AssertString(Blocks.DropItemId("AshPlants") ?? string.Empty)
             .OverrideFailureMessage("case 637 has no guaranteed drop item").IsEqual(string.Empty);
-        var stats = MiningSystem.GetBlockStats("AshPlants");
-        AssertInt(stats.RequiredPickPower).IsEqual(0);
-        AssertInt(stats.BlockHp).IsEqual(1);
+        AssertInt(Blocks.TileId("AshPlants")).OverrideFailureMessage("AshPlants tile 637").IsEqual(637);
+        AssertBool(MiningSystem.IsNoFailTile(637)).OverrideFailureMessage("Tile 637 is tileNoFail").IsTrue();
+        AssertInt(MiningSystem.GetPickaxeDamage(637, 35, default)).IsEqual(135);
 
         var tex = LocalAssets.Image("Tiles_637");
         AssertObject(tex).OverrideFailureMessage("Tiles_637 texture load").IsNotNull();

@@ -141,10 +141,13 @@ func test_remix_streaming_seeds_mud_jungle_mushroom_walls_and_skips_underworld_s
 	var world: Node = holder[0]
 	assert_bool(bool(world.NaturalJungleWallStreamingActiveForTest)).override_failure_message(
 		"Remix should enable natural wall streaming").is_true()
-	# Remix spawn mound is at normal depth 456 => chunk (0,-26,0) is outside 5..400.
+	# Remix spawn mound is at normal depth 456 (Underworld): auto streaming now covers
+	# the Underworld ObsidianBack wall layer around the spawn chunk (0,-26,0).
+	int(world.FlushNaturalJungleWallQueueForTest(64))
 	assert_bool(bool(world.IsNaturalJungleWallChunkSeededForTest(0, -26, 0))).override_failure_message(
-		"Underworld spawn chunk should not be seeded by natural wall streaming").is_false()
-	assert_int(int(world.NaturalJungleWallPendingChunksForTest)).is_equal(0)
+		"Underworld spawn chunk should now be seeded with ObsidianBack walls").is_true()
+	assert_int(int(world.NaturalJungleWallWallsPlacedForTest)).override_failure_message(
+		"Remix Underworld spawn should stream natural wall faces").is_greater(0)
 
 	# Move the player up to the loaded Remix underground band (chunk -19) so the
 	# VoxelViewer loads nearby terrain; put the synthetic patch in chunk -16 (outside

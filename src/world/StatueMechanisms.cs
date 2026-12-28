@@ -302,4 +302,11 @@ internal sealed class StatueMechanisms
     }
 }
 
-internal partial class StatueCritter : Entity { }
+internal partial class StatueCritter : Entity
+{
+    public override void _Ready()
+    {
+        base._Ready();
+        AmbientCritter.AttachCritterModel(this, out _);
+    }
+}

@@ -21,6 +21,8 @@ internal static class VanillaNaturalTerrainItems
         mod.AddItem("SlimeBlock", new ItemType(DisplayName: "Slime Block", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("RainCloud", new ItemType(DisplayName: "Rain Cloud", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("BoneBlock", new ItemType(DisplayName: "Bone Block", Category: ItemCategory.Block, MaxStack: 999));
+        // WorldGen.KillTile_GetItemDrops case 40: ClayBlock drops ClayBlock item 133.
+        mod.AddItem("ClayBlock", new ItemType(DisplayName: "Clay Block", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("FrozenSlimeBlock", new ItemType(DisplayName: "Frozen Slime Block", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("AsphaltBlock", new ItemType(DisplayName: "Asphalt Block", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("SunplateBlock", new ItemType(DisplayName: "Sunplate Block", Category: ItemCategory.Block, MaxStack: 999));

@@ -9,6 +9,7 @@ namespace Terraria3D.entities.enemies;
 public partial class WraithEnemy : Entity
 {
     private float _clock;
+    private EnemyModel3D? _model3d;
 
     public override void _Ready()
     {
@@ -20,6 +21,7 @@ public partial class WraithEnemy : Entity
         base._Ready();
         AddToGroup("enemy");
         AddToGroup("wraith");
+        _model3d = EnemyModel3D.TryAttach(this, string.IsNullOrEmpty(TypeId) ? "Wraith" : TypeId);
     }
 
     public override void _PhysicsProcess(double delta)
@@ -37,5 +39,6 @@ public partial class WraithEnemy : Entity
         Vector3 dir = target - GlobalPosition;
         if (dir.LengthSquared() > 0.01f)
             GlobalPosition += dir.Normalized() * MoveSpeed * dt;
+        _model3d?.Update(dt);
     }
 }

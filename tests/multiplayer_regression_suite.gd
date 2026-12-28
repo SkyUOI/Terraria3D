@@ -300,8 +300,10 @@ func run_host():
 	var stone_before_mine := int(player.CountInventoryItem("StoneBlock"))
 	if player.HitVoxelWithTool(anchors["build_b"], "CopperPickaxe"):
 		return fail("Host CopperPickaxe broke StoneBlock in one hit.")
+	if player.HitVoxelWithTool(anchors["build_b"], "CopperPickaxe"):
+		return fail("Host CopperPickaxe broke StoneBlock in two hits (vanilla needs three).")
 	if not player.HitVoxelWithTool(anchors["build_b"], "CopperPickaxe"):
-		return fail("Host failed to mine client-placed build_b in two hits.")
+		return fail("Host failed to mine client-placed build_b in three hits.")
 	if world.GetVoxelModel(anchors["build_b"]) != 0:
 		return fail("Host build_b voxel remained after mining.")
 	if int(player.CountInventoryItem("StoneBlock")) != stone_before_mine + 1:
@@ -531,8 +533,10 @@ func run_client():
 		return fail("Client build_b placement did not consume the StoneBlock.")
 	if player.HitVoxelWithTool(anchors["build_a"], "CopperPickaxe"):
 		return fail("Client CopperPickaxe broke StoneBlock in one hit.")
+	if player.HitVoxelWithTool(anchors["build_a"], "CopperPickaxe"):
+		return fail("Client CopperPickaxe broke StoneBlock in two hits (vanilla needs three).")
 	if not player.HitVoxelWithTool(anchors["build_a"], "CopperPickaxe"):
-		return fail("Client failed to mine host-placed build_a in two hits.")
+		return fail("Client failed to mine host-placed build_a in three hits.")
 	if world.GetVoxelModel(anchors["build_a"]) != 0:
 		return fail("Client build_a voxel remained after mining.")
 	if int(player.CountInventoryItem("StoneBlock")) != stone_initial + 1:

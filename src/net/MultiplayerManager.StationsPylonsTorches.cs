@@ -133,7 +133,7 @@ public partial class MultiplayerManager
         "OrichalcumAnvil" or "LunarCraftingStation" or "AdamantiteForge" or "TitaniumForge" or
         "WarTable" or "WarTableBanner" or "Hellforge" or "LihzahrdAltar" or "CrimsonAltar";
 
-    private static bool IsRemovableStationId(string? id) => id is "WarTable" or "WarTableBanner";
+    private static bool IsRemovableStationId(string? id) => id is "WarTable" or "WarTableBanner" or "LihzahrdAltar";
 
     private PlacedStation? FindStationAt(Vector3I voxelPos, string? stationId = null)
     {

@@ -33,7 +33,6 @@ public partial class DrunkFinishGenCrackedBrickTests
             ("CrackedGreenBrick", 482, "Green"),
             ("CrackedPinkBrick", 483, "Pink"),
         ];
-        var brickStats = MiningSystem.GetBlockStats("BlueDungeonBrick");
         foreach (var (id, tile, _) in rows)
         {
             AssertBool(items.ContainsKey(id)).OverrideFailureMessage($"Missing item {id}").IsTrue();
@@ -55,10 +54,19 @@ public partial class DrunkFinishGenCrackedBrickTests
             AssertObject(tex?.GetImage()).OverrideFailureMessage($"Tiles_{tile} image decode").IsNotNull();
             AssertBool(Blocks.Library.GetModel((uint)model) is VoxelBlockyModelCube)
                 .OverrideFailureMessage($"{id} must be a cube model").IsTrue();
-            var stats = MiningSystem.GetBlockStats(id);
-            AssertInt(stats.RequiredPickPower).OverrideFailureMessage($"{id} pick power matches dungeon brick").IsEqual(brickStats.RequiredPickPower);
-            AssertInt(stats.BlockHp).OverrideFailureMessage($"{id} HP matches dungeon brick").IsEqual(brickStats.BlockHp);
+            AssertInt(Blocks.TileId(id)).OverrideFailureMessage($"{id} tile {tile}").IsEqual(tile);
+            AssertBool(MiningSystem.IsNoFailTile(tile)).OverrideFailureMessage($"{id} tileNoFail like vanilla 481-483").IsTrue();
+            var belowSurface = new MiningSystem.MiningHitContext(BelowSurface: true);
+            AssertInt(MiningSystem.GetPickaxeDamage(tile, 35, belowSurface))
+                .OverrideFailureMessage($"{id} cracked bricks break instantly (100 + pick)").IsEqual(135);
         }
+        AssertInt(Blocks.TileId("BlueDungeonBrick")).IsEqual(41);
+        AssertBool(MiningSystem.IsDungeonTile(41)).IsTrue();
+        var dungeonCtx = new MiningSystem.MiningHitContext(BelowSurface: true);
+        AssertInt(MiningSystem.GetPickaxeDamage(41, 35, dungeonCtx))
+            .OverrideFailureMessage("Dungeon brick needs 100 pick below surface").IsEqual(0);
+        AssertInt(MiningSystem.GetPickaxeDamage(41, 210, dungeonCtx))
+            .OverrideFailureMessage("Picksaw deals pick/2 to dungeon brick").IsEqual(105);
         AssertInt(Blocks.Model("CrackedBlueBrick")).IsNotEqual(Blocks.Model("CrackedGreenBrick"));
         AssertInt(Blocks.Model("CrackedGreenBrick")).IsNotEqual(Blocks.Model("CrackedPinkBrick"));
 

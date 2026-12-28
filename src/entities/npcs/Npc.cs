@@ -230,6 +230,7 @@ public partial class Npc : Entity
                 sprite.AlwaysAnimate = false;
                 sprite.Rebuild();
             }
+            TryAttach3dModel(sprite);
             return;
         }
         if (BoundTownNpcSystem.TryGetVisual(TypeId, out var boundVisual))
@@ -253,6 +254,7 @@ public partial class Npc : Entity
                 sprite.AlwaysAnimate = boundVisual.AlwaysAnimate;
                 sprite.Rebuild();
             }
+            TryAttach3dModel(sprite);
             return;
         }
         if (Ai != null) Ai.SetPhysicsProcess(true);

@@ -236,8 +236,13 @@ func run_host():
 	if int(player.WallPaintColorForTest(wall_cell, Vector3i.BACK)) != 9:
 		return fail("Host wall repaint failed.")
 	_select("WoodenHammer")
-	if not player.RemoveWallWithHammer(wall_cell, Vector3i.BACK):
-		return fail("Host failed to remove painted wall with hammer.")
+	var painted_wall_removed := false
+	for _hammer_hit in range(4):
+		if player.RemoveWallWithHammer(wall_cell, Vector3i.BACK):
+			painted_wall_removed = true
+			break
+	if not painted_wall_removed:
+		return fail("Host failed to remove painted wall with hammer after accumulating PickWall damage.")
 	if (
 		int(player.WallPaintColorForTest(wall_cell, Vector3i.BACK)) != 0 or
 		int(player.WallPaintCoatingForTest(wall_cell, Vector3i.BACK)) != 0):

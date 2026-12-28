@@ -133,6 +133,31 @@ public class Equipment
     public int TotalManaBonus => ComputeBonus(i => i.ManaBonus) +
         (int)SumAccessoryPrefix(info => info.ManaBonus) + (HasMagicHatRobeSet ? 60 : 0);
 
+    /// <summary>
+    /// Vanilla Player.UpdateEquips pickSpeed reductions from mining armor pieces and
+    /// chiselSpeed accessories: Mining Shirt/Pants and Prospector Body/Legs (items 410,
+    /// 411, 5589, 5590) each subtract 0.1; Ancient Chisel (4056) or Hand Of Creation
+    /// (5126) sets chiselSpeed once and subtracts 0.25 (they do not stack with each other).
+    /// </summary>
+    public float PickSpeedReduction
+    {
+        get
+        {
+            float reduction = 0f;
+            if (HeadArmor?.ItemId is "MiningShirt" or "MiningPants" or "UpgradedMiningBody" or "UpgradedMiningLegs")
+                reduction += 0.1f;
+            if (BodyArmor?.ItemId is "MiningShirt" or "MiningPants" or "UpgradedMiningBody" or "UpgradedMiningLegs")
+                reduction += 0.1f;
+            if (LegsArmor?.ItemId is "MiningShirt" or "MiningPants" or "UpgradedMiningBody" or "UpgradedMiningLegs")
+                reduction += 0.1f;
+            if (HasChiselSpeed)
+                reduction += 0.25f;
+            return reduction;
+        }
+    }
+
+    public bool HasChiselSpeed => HasAccessory("AncientChisel") || HasAccessory("HandOfCreation");
+
     public float TotalRangedDamageBonus => ComputeBonus(i => i.RangedDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier;
     public int TotalRangedCritBonus => ComputeBonus(i => i.RangedCritBonus) + _buffEffects.CritBonus;
     public float TotalMagicDamageBonus => ComputeBonus(i => i.MagicDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + _buffEffects.MagicDamageBonus;

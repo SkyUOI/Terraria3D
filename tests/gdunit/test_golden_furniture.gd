@@ -182,8 +182,13 @@ func test_golden_platform_hammer_cycle_and_pickaxe_drop() -> void:
 	assert_bool(player.HammerVoxelAt(cell)).is_true() # shape 1
 	assert_int(int(world.GetVoxelShape(cell))).is_equal(1)
 	var before: int = int(player.CountInventoryItem("GoldenPlatform"))
+	# Platform tile 19 takes 40 damage per Iron Pickaxe hit -> 3 hits (vanilla 100-point total).
 	assert_bool(player.HitVoxelWithTool(cell, "IronPickaxe")).override_failure_message(
-		"Iron Pickaxe should break the half Golden Platform").is_true()
+		"Iron Pickaxe first hit should crack the half Golden Platform").is_false()
+	assert_bool(player.HitVoxelWithTool(cell, "IronPickaxe")).override_failure_message(
+		"Iron Pickaxe second hit should still crack the half Golden Platform").is_false()
+	assert_bool(player.HitVoxelWithTool(cell, "IronPickaxe")).override_failure_message(
+		"Iron Pickaxe third hit should break the half Golden Platform").is_true()
 	assert_int(int(world.GetVoxelModel(cell))).is_equal(0)
 	assert_int(int(player.CountInventoryItem("GoldenPlatform"))).override_failure_message(
 		"Breaking GoldenPlatform should drop a GoldenPlatform item").is_equal(before + 1)

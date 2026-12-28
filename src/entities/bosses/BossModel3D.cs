@@ -15,13 +15,24 @@ public partial class BossModel3D : Node3D
     private Boss? _boss;
     private Node3D? _phase1;
     private Node3D? _phase2;
+    private Node3D? _bladeLeft;
+    private Node3D? _bladeRight;
+    private Node3D? _saucerCore;
     private bool _showingPhase2;
     private bool _hasBasis;
     private float _elapsed;
 
+    private static string ResolveModelName(string typeId) => typeId switch
+    {
+        "DarkMageT3" => "DarkMage",
+        "OgreT3" => "Ogre",
+        _ => typeId,
+    };
+
     public static BossModel3D? TryAttach(Boss boss, Node3D modelParent, Hd2dSprite? sprite, string typeId)
     {
-        string p1Path = $"{ModelDir}/{typeId}.scn";
+        string modelName = ResolveModelName(typeId);
+        string p1Path = $"{ModelDir}/{modelName}.scn";
         if (!ResourceLoader.Exists(p1Path))
             return null;
 
@@ -35,7 +46,7 @@ public partial class BossModel3D : Node3D
         holder.AddChild(p1Node);
         holder._phase1 = p1Node;
 
-        string p2Path = $"{ModelDir}/{typeId}_P2.scn";
+        string p2Path = $"{ModelDir}/{modelName}_P2.scn";
         if (ResourceLoader.Exists(p2Path))
         {
             var p2Scene = GD.Load<PackedScene>(p2Path);
@@ -46,6 +57,35 @@ public partial class BossModel3D : Node3D
                 p2Node.Visible = false;
                 holder.AddChild(p2Node);
                 holder._phase2 = p2Node;
+            }
+        }
+
+        if (modelName == "Pumpking")
+        {
+            var bladeL = AttachPartModel(holder, "PumpkingBlade", 0.82f);
+            if (bladeL != null)
+            {
+                bladeL.Name = "PumpkingBladeLeft";
+                bladeL.Position = new Vector3(-2.45f, -0.25f, 0.35f);
+                bladeL.Scale = new Vector3(-0.82f, 0.82f, 0.82f);
+                holder._bladeLeft = bladeL;
+            }
+            var bladeR = AttachPartModel(holder, "PumpkingBlade", 0.82f);
+            if (bladeR != null)
+            {
+                bladeR.Name = "PumpkingBladeRight";
+                bladeR.Position = new Vector3(2.45f, -0.25f, 0.35f);
+                holder._bladeRight = bladeR;
+            }
+        }
+        else if (modelName == "MartianSaucer")
+        {
+            var core = AttachPartModel(holder, "MartianSaucerCore", 0.85f);
+            if (core != null)
+            {
+                core.Name = "MartianSaucerCore";
+                core.Position = new Vector3(0f, -0.78f, 0.25f);
+                holder._saucerCore = core;
             }
         }
 
@@ -146,7 +186,33 @@ public partial class BossModel3D : Node3D
             }
         }
 
+        if (_bladeLeft != null && IsInstanceValid(_bladeLeft))
+        {
+            _bladeLeft.Position = new Vector3(-2.45f, -0.25f + Mathf.Sin(_elapsed * 3.1f) * 0.38f, 0.35f);
+            _bladeLeft.Rotation = new Vector3(0f, 0f, Mathf.Sin(_elapsed * 2.6f) * 0.28f);
+        }
+        if (_bladeRight != null && IsInstanceValid(_bladeRight))
+        {
+            _bladeRight.Position = new Vector3(2.45f, -0.25f + Mathf.Sin(_elapsed * 3.1f + Mathf.Pi) * 0.38f, 0.35f);
+            _bladeRight.Rotation = new Vector3(0f, 0f, -Mathf.Sin(_elapsed * 2.6f + Mathf.Pi) * 0.28f);
+        }
+        if (_saucerCore != null && IsInstanceValid(_saucerCore))
+        {
+            float coreSpin = _boss.MartianSaucerEnraged ? 4.2f : 1.1f;
+            _saucerCore.Rotation = new Vector3(0f, _saucerCore.Rotation.Y + dt * coreSpin, 0f);
+            float pulse = 0.85f * (1f + Mathf.Sin(_elapsed * (_boss.MartianSaucerEnraged ? 7f : 3f)) * 0.06f);
+            _saucerCore.Scale = Vector3.One * pulse;
+        }
+
         float visualRoll = VisualRollForBoss(_boss);
+
+        // Celestial Pillars slowly rotate and bob inside their shield aura.
+        if (BossCatalog.IsCelestialPillar(_boss.TypeId))
+        {
+            Rotation = new Vector3(0f, Rotation.Y + dt * 0.45f, 0f);
+            Position = new Vector3(0f, Mathf.Sin(_elapsed * 1.8f) * 0.16f, 0f);
+            return;
+        }
 
         // Orient boss toward player (or spin for Skeletron Prime Phase 2).
         if (_boss.TypeId == "SkeletronPrime" && _showingPhase2)

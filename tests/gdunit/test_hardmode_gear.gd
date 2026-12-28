@@ -176,11 +176,15 @@ func test_hardmode_gear_icons_recipes_tool_gates_and_shotbow() -> void:
 	assert_bool(player.HitVoxelWithTool(mythril_cell, "GoldPickaxe")).override_failure_message(
 		"Gold Pickaxe must not mine Mythril Ore").is_false()
 	assert_str(str(world.GetVoxelBlockId(mythril_cell))).is_equal("MythrilOre")
+	# Mythril Ore (tile 108) requires pick >= 110 and takes pickPower / 3:
+	# Cobalt Drill 110 -> 36 per hit, so 3 hits (36 + 36 + 36 >= 100).
 	assert_bool(player.HitVoxelWithTool(mythril_cell, "CobaltDrill")).override_failure_message(
-		"Cobalt Drill (110) should take two hits on Mythril Ore (140 HP)").is_false()
+		"First Cobalt Drill (110) hit should crack Mythril Ore").is_false()
 	assert_str(str(world.GetVoxelBlockId(mythril_cell))).is_equal("MythrilOre")
 	assert_bool(player.HitVoxelWithTool(mythril_cell, "CobaltDrill")).override_failure_message(
-		"Second Cobalt Drill hit should break Mythril Ore").is_true()
+		"Second Cobalt Drill hit should still crack Mythril Ore (72/100)").is_false()
+	assert_bool(player.HitVoxelWithTool(mythril_cell, "CobaltDrill")).override_failure_message(
+		"Third Cobalt Drill hit should break Mythril Ore (108/100)").is_true()
 	assert_int(int(world.GetVoxelModel(mythril_cell))).is_equal(0)
 
 	var adamantite_cell := _air_cell(world, player, Vector3i(-7, 0, -5))
@@ -190,8 +194,13 @@ func test_hardmode_gear_icons_recipes_tool_gates_and_shotbow() -> void:
 	assert_bool(player.HitVoxelWithTool(adamantite_cell, "CobaltDrill")).override_failure_message(
 		"Cobalt Drill (110) must not mine Adamantite Ore (150)").is_false()
 	assert_str(str(world.GetVoxelBlockId(adamantite_cell))).is_equal("AdamantiteOre")
+	# Adamantite Ore (tile 111) takes pickPower / 4: Orichalcum Drill 165 -> 41 per hit, 3 hits.
 	assert_bool(player.HitVoxelWithTool(adamantite_cell, "OrichalcumDrill")).override_failure_message(
-		"Orichalcum Drill (165) should break Adamantite Ore (160 HP) in one hit").is_true()
+		"First Orichalcum Drill (165) hit should crack Adamantite Ore").is_false()
+	assert_bool(player.HitVoxelWithTool(adamantite_cell, "OrichalcumDrill")).override_failure_message(
+		"Second Orichalcum Drill hit should still crack Adamantite Ore").is_false()
+	assert_bool(player.HitVoxelWithTool(adamantite_cell, "OrichalcumDrill")).override_failure_message(
+		"Third Orichalcum Drill hit should break Adamantite Ore").is_true()
 	assert_int(int(world.GetVoxelModel(adamantite_cell))).is_equal(0)
 
 	var chloro_cell := _air_cell(world, player, Vector3i(-9, 0, -5))
@@ -200,7 +209,9 @@ func test_hardmode_gear_icons_recipes_tool_gates_and_shotbow() -> void:
 	await get_tree().process_frame
 	assert_bool(player.HitVoxelWithTool(chloro_cell, "GoldPickaxe")).is_false()
 	assert_bool(player.HitVoxelWithTool(chloro_cell, "ChlorophytePickaxe")).override_failure_message(
-		"Chlorophyte Pickaxe (200) should break Adamantite Ore in one hit").is_true()
+		"First Chlorophyte Pickaxe (200) hit should crack Adamantite Ore (50 damage)").is_false()
+	assert_bool(player.HitVoxelWithTool(chloro_cell, "ChlorophytePickaxe")).override_failure_message(
+		"Second Chlorophyte Pickaxe hit should break Adamantite Ore (100 damage)").is_true()
 	assert_int(int(world.GetVoxelModel(chloro_cell))).is_equal(0)
 
 	# Chlorophyte Warhammer hammer power 90 pounds a full block into a half block.

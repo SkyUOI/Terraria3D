@@ -2,6 +2,7 @@ using System;
 using Godot;
 using Terraria3D.achievements;
 using Terraria3D.buffs;
+using Terraria3D.commands;
 using Terraria3D.entities;
 using Terraria3D.entities.components;
 using Terraria3D.entities.spawning;
@@ -106,6 +107,10 @@ public abstract class Mod : IDisposable
     /// <summary>Register loot table entries for an entity.</summary>
     protected internal void AddLootTable(string entityId, LootEntry[] entries) =>
         Registry.RegisterLootTable(entityId, entries);
+
+    /// <summary>Register a custom chat/console command contributed by this mod.</summary>
+    protected internal void AddCommand(CommandDefinition command) =>
+        TShockCommandService.RegisterModCommand(command);
 
     // ── Global hook instances ───────────────────────────────────────────
 

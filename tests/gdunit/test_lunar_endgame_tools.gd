@@ -93,11 +93,14 @@ func test_lunar_endgame_tools_icons_recipes_and_powers() -> void:
 	await get_tree().process_frame
 	assert_bool(player.HitVoxelWithTool(fcell, "FossilPickaxe")).override_failure_message("FossilPickaxe 55 must not mine AdamantiteOre 150").is_false()
 	assert_str(str(world.GetVoxelBlockId(fcell))).is_equal("AdamantiteOre")
+	# Adamantite Ore (tile 111) takes pickPower / 4: 225 -> 56 and 200 -> 50 per hit,
+	# so every post-Plantera pickaxe needs two hits (vanilla 100-point accumulation).
 	for pid in ["VortexPickaxe", "NebulaPickaxe", "SolarFlarePickaxe", "StardustPickaxe", "SpectrePickaxe", "PickaxeAxe"]:
 		var cell := _air_cell(world, player, Vector3i(-7 - (ICONS[pid] % 9), 0, -5))
 		tool.value = int(world.GetBlockModel("AdamantiteOre")); tool.do_box(cell, cell)
 		await get_tree().process_frame
-		assert_bool(player.HitVoxelWithTool(cell, pid)).override_failure_message(pid + " should break AdamantiteOre in one hit").is_true()
+		assert_bool(player.HitVoxelWithTool(cell, pid)).override_failure_message(pid + " first hit should crack AdamantiteOre").is_false()
+		assert_bool(player.HitVoxelWithTool(cell, pid)).override_failure_message(pid + " second hit should break AdamantiteOre").is_true()
 		assert_int(int(world.GetVoxelModel(cell))).is_equal(0)
 	for hid in ["VortexHammer", "NebulaHammer", "SolarFlareHammer", "StardustHammer"]:
 		var cell := _air_cell(world, player, Vector3i(-11 - (ICONS[hid] % 9), 0, -5))

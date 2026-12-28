@@ -25,6 +25,7 @@ public partial class MartianForceBubble : Entity
     private float _pulseClock;
     private float _flashRestoreTimer;
     private OmniLight3D? _light;
+    private enemies.EnemyModel3D? _model3d;
 
     public static MartianForceBubble? Spawn(Main? main, MartianEnemy? owner, Vector3 worldPos)
     {
@@ -132,6 +133,7 @@ public partial class MartianForceBubble : Entity
         AddToGroup("martian_force_bubble");
         AddToGroup("enemy");
         SetupBubbleVisual();
+        _model3d = enemies.EnemyModel3D.TryAttach(this, "ForceBubble");
     }
 
     private void SpawnDust(int count, float speed = 1.2f)

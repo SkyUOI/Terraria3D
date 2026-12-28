@@ -113,10 +113,16 @@ func test_smart_cursor_toggle_hold_and_targeting_steps() -> void:
 	assert_bool(overlay.IsShowing).is_true()
 	assert_bool(overlay.HighlightedCell == mined_target).is_true()
 
-	# Attacking with Smart Cursor mines that exact voxel.
+	# Attacking with Smart Cursor mines that exact voxel. Dirt (soft tile 0) takes two
+	# CopperPickaxe hits under vanilla 100-point accumulation (70 damage per hit).
+	player.ResetUseCooldownForTest()
 	player.PerformAttack()
 	assert_int(int(tool.get_voxel(mined_target))).override_failure_message(
-		"Smart Cursor pickaxe attack should break the highlighted dirt block").is_equal(0)
+		"First Smart Cursor pickaxe hit should crack (not break) the dirt block").is_not_equal(0)
+	player.ResetUseCooldownForTest()
+	player.PerformAttack()
+	assert_int(int(tool.get_voxel(mined_target))).override_failure_message(
+		"Second Smart Cursor pickaxe attack should break the highlighted dirt block").is_equal(0)
 
 	# 2b. True 3D DDA diagonal mining: looking down-right hits closer corner voxel without skipping it.
 	_clear_box(tool, base_cell, 5, -2, 5)
@@ -300,9 +306,12 @@ func test_smart_cursor_toggle_hold_and_targeting_steps() -> void:
 		"Hammer Smart Cursor should lock onto visible front-facing wall").is_true()
 	assert_str(player.SmartCursorStepName).is_equal("Step_Hammers")
 	assert_bool(player.SmartCursorTargetVoxel == placed_wall_cell).is_true()
-	player.PerformAttack()
+	# WoodenHammer PickWall damage 37: three Smart Cursor strikes break the house wall.
+	for _hammer_hit in range(3):
+		player.ResetUseCooldownForTest()
+		player.PerformAttack()
 	assert_bool(world.Walls.HasWall(placed_wall_cell, placed_wall_norm)).override_failure_message(
-		"Smart Cursor hammer attack should remove the highlighted wall").is_false()
+		"Smart Cursor hammer attacks should remove the highlighted wall after accumulation").is_false()
 
 	# 7. Step_BlocksLines: respects SmartBlocksEnabled toggle and places visible adjacent block.
 	_clear_box(tool, base_cell, 6, 0, 5)

@@ -123,17 +123,15 @@ func test_prehardmode_melee_tools_icons_recipes_powers_bows_and_drop() -> void:
 			result_id + " recipe should fail when short").is_false()
 
 	var tool = world.Terrain.get_voxel_tool()
-	# Reaver Shark pick power 59: can break Obsidian (requires 55, 140 HP -> 3 hits of 59)
-	# but cannot mine Cobalt Ore (requires 100).
+	# Reaver Shark pick power 59: Obsidian requires 55 and takes 59 per hit -> 2 hits;
+	# cannot mine Cobalt Ore (requires 100).
 	var obsidian_cell := _air_cell(world, player, Vector3i(-5, 0, -5))
 	tool.value = int(world.GetBlockModel("Obsidian")); tool.do_box(obsidian_cell, obsidian_cell)
 	await get_tree().process_frame
 	assert_bool(player.HitVoxelWithTool(obsidian_cell, "ReaverShark")).override_failure_message(
 		"Reaver Shark (59) first hit should crack Obsidian").is_false()
 	assert_bool(player.HitVoxelWithTool(obsidian_cell, "ReaverShark")).override_failure_message(
-		"Reaver Shark (59) second hit should crack Obsidian").is_false()
-	assert_bool(player.HitVoxelWithTool(obsidian_cell, "ReaverShark")).override_failure_message(
-		"Reaver Shark (59) third hit should break Obsidian").is_true()
+		"Reaver Shark (59) second hit should break Obsidian (118 >= 100)").is_true()
 	assert_int(int(world.GetVoxelModel(obsidian_cell))).is_equal(0)
 
 	var cobalt_cell := _air_cell(world, player, Vector3i(-7, 0, -5))
@@ -144,13 +142,19 @@ func test_prehardmode_melee_tools_icons_recipes_powers_bows_and_drop() -> void:
 			"Reaver Shark (59) must not mine Cobalt Ore (requires 100)").is_false()
 	assert_str(str(world.GetVoxelBlockId(cobalt_cell))).is_equal("CobaltOre")
 
-	# Sawtooth Shark (axe 14) and Blood Lust Cluster (axe 15) chop tree trunks.
-	for axe_id in ["SawtoothShark", "BloodLustCluster"]:
+	# Sawtooth Shark (axe 14 -> int(16.8)=16, 7 hits) and Blood Lust Cluster
+	# (axe 15 -> int(18)=18, 6 hits) chop tree trunks after vanilla accumulation.
+	for axe_entry in [["SawtoothShark", 7], ["BloodLustCluster", 6]]:
+		var axe_id := str(axe_entry[0])
+		var expected_hits := int(axe_entry[1])
 		var trunk_cell := _air_cell(world, player, Vector3i(-9 - int(ICONS[axe_id]) % 5, 0, -5))
 		tool.value = int(world.GetBlockModel("Trunk")); tool.do_box(trunk_cell, trunk_cell)
 		await get_tree().process_frame
-		assert_bool(player.HitVoxelWithTool(trunk_cell, str(axe_id))).override_failure_message(
-			str(axe_id) + " should chop a trunk").is_true()
+		for _i in range(expected_hits - 1):
+			assert_bool(player.HitVoxelWithTool(trunk_cell, axe_id)).override_failure_message(
+				axe_id + " should crack a trunk before the final hit").is_false()
+		assert_bool(player.HitVoxelWithTool(trunk_cell, axe_id)).override_failure_message(
+			axe_id + " should chop a trunk on hit %d" % expected_hits).is_true()
 		assert_int(int(world.GetVoxelModel(trunk_cell))).is_equal(0)
 
 	# Molten Hamaxe hammer power 70 pounds full Stone into half blocks.

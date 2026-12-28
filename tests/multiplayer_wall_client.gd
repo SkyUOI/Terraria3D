@@ -134,8 +134,14 @@ func run_client():
 	player.GiveItem("WoodenHammer", 1)
 	if not player.SelectItemById("WoodenHammer"):
 		return fail("Client could not select WoodenHammer.")
-	if not player.RemoveWallWithHammer(anchors["client_b"], Vector3i.BACK):
-		return fail("Client failed to request wall B hammer removal.")
+	# WoodenHammer needs 3 hits (37 PickWall damage each) before the client requests removal.
+	var requested_removal := false
+	for _hammer_hit in range(4):
+		if player.RemoveWallWithHammer(anchors["client_b"], Vector3i.BACK):
+			requested_removal = true
+			break
+	if not requested_removal:
+		return fail("Client failed to request wall B hammer removal after accumulating 100 damage.")
 	if int(net.WallRemoveRequestsSent) < 1:
 		return fail("Client hammer removal did not send ServerRequestWallRemove.")
 	if not await _wait_until(func(): return _wall_at(anchors["client_b"], Vector3i.BACK).is_empty() and int(net.WallRemovePacketsReceived) >= 1, 12.0,

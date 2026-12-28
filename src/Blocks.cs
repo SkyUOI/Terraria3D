@@ -130,6 +130,9 @@ public static class Blocks
     /// <summary>Base block ID for a full or shaped voxel model.</summary>
     public static string Id(int model) => _ids.GetValueOrDefault(model, "Air");
 
+    /// <summary>Vanilla TileID for a block ID (-1 for Air / unmapped pseudo blocks).</summary>
+    public static int TileId(string id) => BlockPalette.TileIdOf(id);
+
     /// <summary>Hammer shape of a voxel model (0 = full cube, 1 = half, 2..5 = slopes 1..4).</summary>
     public static int ShapeOf(int model) => _modelShapes.GetValueOrDefault(model, 0);
 
@@ -180,6 +183,73 @@ public static class Blocks
 
     public static IEnumerable<string> AllIds =>
         _registry?.Keys ?? Enumerable.Empty<string>();
+
+    // ── Vanilla 1.4.8.5 mining support / pick-kill transform rules ─────
+
+    /// <summary>
+    /// Cutout plants/vines that require a valid supporting block below in the 3D mapping
+    /// (vanilla PlantCheck/Vines SquareTileFrame support). Cobweb is cuttable but survives
+    /// without support, so it is excluded.
+    /// </summary>
+    public static bool RequiresPlantSupport(string? blockId) => blockId is
+        "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "AbigailsFlower" or
+        "JungleRose" or "Vines" or "JungleVines" or "HallowedPlants" or
+        "MushroomPlants" or "AshPlants";
+
+    /// <summary>
+    /// 3D support validation for cutout plants. The 2D "tile below" cell maps to the 3D
+    /// cell at -Y along world up, and the support must be a full unshaped cube (vanilla
+    /// PlantCheck rejects halfBrick/sloped support). Biome-specific support types follow
+    /// vanilla PlantCheck/CheckVines rules for the registered cutout plant set.
+    /// </summary>
+    public static bool IsValidPlantSupport(string? plantId, string? supportId, int supportModel)
+    {
+        if (string.IsNullOrEmpty(plantId) || !RequiresPlantSupport(plantId)) return false;
+        if (plantId is "Vines" or "JungleVines")
+        {
+            if (supportId == plantId) return true;
+            if (supportModel == 0 || !IsFullSolidModel(supportModel)) return false;
+        }
+        else if (supportModel == 0 || !IsFullSolidModel(supportModel))
+        {
+            return false;
+        }
+        return plantId switch
+        {
+            "TallGrass" or "YellowMarigold" or "SkyBlueFlower" =>
+                supportId is "Grass" or "CorruptGrass" or "CrimsonGrass" or "HallowedGrass",
+            "HallowedPlants" => supportId == "HallowedGrass",
+            "JungleRose" => supportId is "JungleGrass" or "LihzahrdBrick",
+            "MushroomPlants" => supportId == "MushroomGrass",
+            "AshPlants" => supportId == "AshGrass",
+            "AbigailsFlower" => supportId is "Grass" or "CorruptGrass" or "CrimsonGrass" or
+                "HallowedGrass" or "MushroomGrass" or "AshGrass",
+            "Vines" => supportId is "Grass" or "CorruptGrass" or "CrimsonGrass" or
+                "HallowedGrass" or "JungleGrass" or "Leaves" or "Vines" or "JungleVines",
+            "JungleVines" => supportId is "JungleGrass" or "LihzahrdBrick" or "JungleVines",
+            _ => false,
+        };
+    }
+
+    public static bool IsCrackedDungeonBrick(string? blockId) => blockId is
+        "CrackedBlueBrick" or "CrackedGreenBrick" or "CrackedPinkBrick";
+
+    public static bool IsCactusBlock(string? blockId) => blockId == "CactusBlock";
+
+    /// <summary>
+    /// Vanilla Player.DoesPickTargetTransformOnKill / WorldGen.KillTile(fail:true) block
+    /// conversion for registered grass blocks: Grass/Corrupt/Hallowed/Crimson -> Dirt,
+    /// Jungle/Mushroom grass -> Mud, AshGrass -> AshBlock. Returns null when the block
+    /// does not transform (moss/moss-brick tile transforms are handled in MiningSystem by
+    /// TileID since this project does not register moss block items).
+    /// </summary>
+    public static string? PickKillTransformBlockId(string? blockId) => blockId switch
+    {
+        "Grass" or "CorruptGrass" or "HallowedGrass" or "CrimsonGrass" => "Dirt",
+        "JungleGrass" or "MushroomGrass" => "Mud",
+        "AshGrass" => "AshBlock",
+        _ => null,
+    };
 
     /// <summary>Map a broken block ID to the item ID it drops (null if no drop).</summary>
     public static string? DropItemId(string blockId) => blockId switch
@@ -272,7 +342,8 @@ public static class Blocks
         "Cloud" => "Cloud",
         "SlimeBlock" => "SlimeBlock",
         "RainCloud" => "RainCloud",
-        "BoneBlock" => "BoneBlock",
+        // WorldGen.KillTile_GetItemDrops case 194: Bone Block drops Bone (154).
+        "BoneBlock" => "Bone",
         "FrozenSlimeBlock" => "FrozenSlimeBlock",
         "AsphaltBlock" => "AsphaltBlock",
         "SunplateBlock" => "SunplateBlock",
@@ -402,7 +473,8 @@ public static class Blocks
         "MushroomPlants" => "GlowingMushroom",
         "AshGrass" => "AshBlock",
         "HellstoneOre" => "Hellstone",
-        "ClayBlock" => "DirtBlock",
+        // WorldGen.KillTile_GetItemDrops case 40: ClayBlock drops ClayBlock (133).
+        "ClayBlock" => "ClayBlock",
         "SlushBlock" => "SlushBlock",
         "HardenedSand" => "HardenedSand",
         "CorruptHardenedSand" => "CorruptHardenedSand",
@@ -436,6 +508,7 @@ public static class Blocks
         "StoneBlock" => "Stone",
         "SandBlock" => "Sand",
         "Sandstone" => "Sandstone",
+        "ClayBlock" => "ClayBlock",
         "SlushBlock" => "SlushBlock",
         "CorruptHardenedSand" => "CorruptHardenedSand",
         "CrimsonHardenedSand" => "CrimsonHardenedSand",

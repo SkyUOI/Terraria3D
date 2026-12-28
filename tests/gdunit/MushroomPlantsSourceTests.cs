@@ -32,9 +32,10 @@ public partial class MushroomPlantsSourceTests
         AssertInt(model).OverrideFailureMessage("MushroomPlants voxel model").IsNotEqual(0);
         AssertBool(Blocks.IsCuttableModel(model)).OverrideFailureMessage("MushroomPlants cuttable").IsTrue();
         AssertString(Blocks.DropItemId("MushroomPlants")).IsEqual("GlowingMushroom");
-        var stats = MiningSystem.GetBlockStats("MushroomPlants");
-        AssertInt(stats.RequiredPickPower).IsEqual(0);
-        AssertInt(stats.BlockHp).IsEqual(1);
+        AssertInt(Blocks.TileId("MushroomPlants")).OverrideFailureMessage("MushroomPlants tile 71").IsEqual(71);
+        // Tile 71 is in Main.tileCut (cut instantly by Player.ItemCheck_CutTiles/CutPlant), not tileNoFail.
+        AssertBool(MiningSystem.IsNoFailTile(71)).OverrideFailureMessage("Tile 71 is tileCut, not tileNoFail").IsFalse();
+        AssertInt(MiningSystem.GetPickaxeDamage(71, 35, default)).IsEqual(35);
 
         var tex = LocalAssets.Image("Tiles_71");
         AssertObject(tex).OverrideFailureMessage("Tiles_71 texture load").IsNotNull();

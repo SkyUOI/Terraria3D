@@ -52,7 +52,11 @@ func _place_tree(world: Node, base: Vector3i, trunk_id: String) -> void:
 	tool = null
 
 func _chop(player: CharacterBody3D, base: Vector3i) -> bool:
-	return bool(player.HitVoxelWithTool(base, "CopperAxe"))
+	# Copper Axe (axe 7) needs 13 hits on a trunk under vanilla damage accumulation.
+	for _i in range(13):
+		if bool(player.HitVoxelWithTool(base, "CopperAxe")):
+			return true
+	return false
 
 func test_jungle_tree_shake_drops_mahogany_wands_per_vanilla_rolls() -> void:
 	var holder: Array = await _spawn_world()

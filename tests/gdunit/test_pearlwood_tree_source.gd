@@ -103,8 +103,13 @@ func test_hallow_spread_and_blue_solution_convert_tree_to_pearlwood() -> void:
 	player.ClearMainInventory()
 	player.GiveItem("CopperAxe", 1)
 	player.SelectItemById("CopperAxe")
-	var chopped: bool = player.HitVoxelWithTool(spread_ground + Vector3i(0, 1, 0), "CopperAxe")
-	assert_bool(chopped).override_failure_message("Axe swing should chop PearlwoodTrunk").is_true()
+	# Copper Axe (axe 7) deals int(7 * 1.2) = 8 per hit; vanilla requires 13 hits (104 >= 100).
+	var pearl_trunk := spread_ground + Vector3i(0, 1, 0)
+	for _i in range(12):
+		assert_bool(player.HitVoxelWithTool(pearl_trunk, "CopperAxe")).override_failure_message(
+			"Copper Axe should crack PearlwoodTrunk before hit 13").is_false()
+	var chopped: bool = player.HitVoxelWithTool(pearl_trunk, "CopperAxe")
+	assert_bool(chopped).override_failure_message("13th Copper Axe hit should chop PearlwoodTrunk").is_true()
 	var dropped_pearl: int = int(player.CountInventoryItem("Pearlwood"))
 	var dropped_wood: int = int(player.CountInventoryItem("Wood"))
 	assert_int(dropped_pearl).override_failure_message(

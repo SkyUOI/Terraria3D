@@ -934,6 +934,8 @@ public partial class Boss
                 BottomOffsetY = -182f * 0.026f * 0.5f,
             };
             holder.AddChild(sprite);
+            if (BossModel3D.AttachPartModel(holder, "BrainOfCthulhu_P2", 0.82f) != null)
+                sprite.SuppressMesh = true;
             _brainIllusionNodes.Add(holder);
             _brainIllusionSprites.Add(sprite);
         }
@@ -978,8 +980,25 @@ public partial class Boss
                 sprite.ShowFrame(frame);
                 SetSpriteMaterialAlpha(sprite, opacity * 0.7f, new Color(0.62f, 0.24f, 0.36f));
             }
+            if (holder.GetNodeOrNull<Node3D>("Model3D") is { } illModel)
+            {
+                var toPlayer = Player.GlobalPosition - pos;
+                toPlayer.Y = 0f;
+                if (toPlayer.LengthSquared() > 0.01f)
+                    illModel.Rotation = new Vector3(0f, Mathf.Atan2(toPlayer.X, toPlayer.Z), 0f);
+                ApplyIllusionAlpha(illModel, opacity * 0.7f);
+            }
             idx++;
         }
+    }
+
+    private static void ApplyIllusionAlpha(Node node, float alpha)
+    {
+        float clamped = Mathf.Clamp(alpha, 0f, 1f);
+        if (node is MeshInstance3D mesh)
+            mesh.Transparency = 1f - clamped;
+        foreach (var child in node.GetChildren())
+            ApplyIllusionAlpha(child, clamped);
     }
 
     private void CleanupBrainIllusions()
@@ -1256,6 +1275,7 @@ public partial class Boss
         SkeletronSkullProjectilesSpawned = 0;
         SkeletronHandsSpawned = 0;
         DungeonGuardianRushes = 0;
+        HideStaticSkeletronGlbHands(GetNodeOrNull<Node3D>("Model"));
         if (TypeId == "DungeonGuardian")
         {
             _skelState = 2;
@@ -1269,6 +1289,15 @@ public partial class Boss
             SpawnSkeletronHand(-1);
             SpawnSkeletronHand(1);
         }
+    }
+
+    private static void HideStaticSkeletronGlbHands(Node? node)
+    {
+        if (node == null) return;
+        if (node is Node3D n3d && (n3d.Name == "SkeletronHandL" || n3d.Name == "SkeletronHandR"))
+            n3d.Visible = false;
+        foreach (var child in node.GetChildren())
+            HideStaticSkeletronGlbHands(child);
     }
 
     private void SpawnSkeletronHand(int side)
@@ -1323,6 +1352,11 @@ public partial class Boss
             BottomOffsetY = -78f * 0.037f * 0.5f,
         };
         hand.AddChild(sprite);
+        if (BossModel3D.AttachPartModel(hand, side < 0 ? "SkeletronHandLeft" : "SkeletronHand", 0.9f) is { } handModel)
+        {
+            handModel.Position = new Vector3(0f, -1.05f, 0f);
+            sprite.SuppressMesh = true;
+        }
         container.AddChild(hand);
         hand.GlobalPosition = pos;
         RegisterBossPart(hand);
@@ -1624,6 +1658,11 @@ public partial class Boss
             BottomOffsetY = -106f * 0.03125f * 0.5f,
         };
         eye.AddChild(sprite);
+        if (BossModel3D.AttachPartModel(eye, "WallOfFleshEye", 1.0f) is { } eyeModel)
+        {
+            eyeModel.Position = new Vector3(0f, -1.4f, 0f);
+            sprite.SuppressMesh = true;
+        }
         container.AddChild(eye);
         eye.GlobalPosition = pos;
         RegisterBossPart(eye);

@@ -452,6 +452,300 @@
 			},
 			"SmartInteract": {
 				"Switch": "Switch"
+			},
+			"Command": {
+				"PartyTag": "Party",
+				"Err": {
+					"Unknown": "Invalid command: /{0}. Type /help for a list of commands.",
+					"NoPermission": "You do not have permission to use /{0} ({1}).",
+					"Failed": "Command /{0} failed: {1}",
+					"Usage": "Usage: {0}",
+					"NoPlayer": "No active player available for this command.",
+					"PlayerNotFound": "Player '{0}' was not found.",
+					"ItemNotFound": "Item '{0}' was not found.",
+					"BuffNotFound": "Buff '{0}' was not found.",
+					"NpcNotFound": "NPC '{0}' was not found.",
+					"InvalidNumber": "Invalid number: '{0}'.",
+					"InvalidPrefix": "Unknown item prefix: '{0}'.",
+					"ItemBanned": "Item '{0}' is banned on this server.",
+					"MultipleMatches": "Multiple matches found: {0}",
+					"Muted": "You are muted and cannot chat.",
+					"NoChatPermission": "You do not have permission to chat."
+				},
+				"Desc": {
+					"Help": "Lists available commands or shows details for one command.",
+					"Who": "Lists currently connected players.",
+					"Pos": "Shows your current 3D voxel and world coordinates.",
+					"Motd": "Displays or updates the server message of the day.",
+					"Rules": "Displays the server rules.",
+					"Me": "Broadcasts an emote action message.",
+					"Whisper": "Sends a private message to a player.",
+					"Reply": "Replies to the last player who whispered you.",
+					"PartyChat": "Sends a message to your party.",
+					"Broadcast": "Broadcasts a server announcement.",
+					"Roll": "Rolls a random number from 1 to 100.",
+					"Rps": "Plays rock-paper-scissors in chat.",
+					"Item": "Spawns an item into your inventory.",
+					"Give": "Gives an item to another player.",
+					"GiveAll": "Gives an item to all online players.",
+					"Clear": "Clears dropped items and/or projectiles in the world.",
+					"Heal": "Restores health and mana to full.",
+					"Godmode": "Toggles invincibility (godmode).",
+					"Buff": "Applies a buff to yourself.",
+					"GBuff": "Applies a buff to another player.",
+					"ClearBuffs": "Removes all active buffs.",
+					"Kill": "Kills a player.",
+					"Slap": "Slaps a player for damage.",
+					"Nick": "Changes your display name.",
+					"Tp": "Teleports you to a player, or one player to another.",
+					"TpHere": "Teleports a player to your position.",
+					"TpPos": "Teleports to 3D voxel coordinates (x y z or x z).",
+					"TpNpc": "Teleports to a town NPC.",
+					"Spawn": "Teleports to the world spawn point.",
+					"Home": "Teleports to your personal home/spawn point.",
+					"SetSpawn": "Sets the world spawn point to your current position.",
+					"Warp": "Teleports to or manages saved warps.",
+					"TpAllow": "Toggles whether others may teleport to you.",
+					"Time": "Checks or sets world time, freeze, or speed.",
+					"Rain": "Toggles rain in the world.",
+					"Wind": "Checks or sets global wind speed.",
+					"Sandstorm": "Toggles a sandstorm.",
+					"BloodMoon": "Toggles a Blood Moon.",
+					"Eclipse": "Toggles a Solar Eclipse.",
+					"FullMoon": "Sets the night to a Full Moon.",
+					"SlimeRain": "Toggles Slime Rain.",
+					"DropMeteor": "Drops a meteorite into the world.",
+					"Invade": "Starts or cancels an invasion or moon event.",
+					"WorldParty": "Toggles a town Party event.",
+					"ForceHalloween": "Toggles forced Halloween season.",
+					"ForceXmas": "Toggles Frost Legion / Christmas event.",
+					"Expert": "Toggles Expert world difficulty.",
+					"Master": "Toggles Master world difficulty.",
+					"Journey": "Toggles Journey world difficulty.",
+					"WorldMode": "Sets world difficulty (classic/expert/master/journey).",
+					"Hardmode": "Toggles Hardmode state.",
+					"SpawnMob": "Spawns monsters or town NPCs near you.",
+					"SpawnBoss": "Spawns a boss near you.",
+					"Butcher": "Kills active enemies and bosses (optional radius).",
+					"MaxSpawns": "Gets or sets maximum concurrent enemy spawns.",
+					"SpawnRate": "Gets or sets spawn attempt interval in seconds.",
+					"RenameNpc": "Renames a town NPC.",
+					"Save": "Saves world, player, and command configuration.",
+					"Settle": "Runs fluid simulation steps to settle liquids.",
+					"WorldInfo": "Displays current world metadata and state.",
+					"Firework": "Launches a celebratory firework burst.",
+					"Group": "Creates, deletes, or edits permission groups.",
+					"User": "Manages user accounts and group assignments.",
+					"Register": "Registers a new user account with a password.",
+					"Login": "Logs into a registered account.",
+					"Logout": "Logs out of your current account.",
+					"Password": "Changes your account password.",
+					"Auth": "Authorizes yourself as SuperAdmin with the startup code.",
+					"UserInfo": "Displays details about a registered user account.",
+					"Kick": "Kicks a connected player.",
+					"Ban": "Manages permanent player bans.",
+					"TempBan": "Temporarily bans a player for a given duration.",
+					"Mute": "Mutes a player from sending chat messages.",
+					"Unmute": "Unmutes a muted player.",
+					"Freeze": "Freezes or unfreezes a player.",
+					"Whitelist": "Manages the server whitelist.",
+					"Region": "Creates and manages 3D voxel protection regions.",
+					"ItemBan": "Bans or unbans specific items.",
+					"TileBan": "Bans or unbans specific blocks/tiles.",
+					"ProjBan": "Bans or unbans specific projectiles.",
+					"Reload": "Reloads TShock sidecar configuration files.",
+					"ServerInfo": "Displays server status and command statistics.",
+					"Off": "Saves state and stops the active multiplayer host.",
+					"Annoy": "Sends an attention ping to a player."
+				},
+				"Account": {
+					"Exists": "Account '{0}' already exists.",
+					"Registered": "Registered account '{0}'.",
+					"InvalidLogin": "Invalid username or password.",
+					"LoggedIn": "Logged in as '{0}' (group: {1}).",
+					"LoggedOut": "You have logged out.",
+					"PasswordChanged": "Password updated.",
+					"InvalidAuth": "Invalid authorization code.",
+					"AuthSuccess": "Authorized as SuperAdmin!",
+					"NotFound": "Account '{0}' was not found.",
+					"Deleted": "Deleted account '{0}'.",
+					"GroupChanged": "Moved '{0}' to group '{1}'.",
+					"List": "Accounts: {0}",
+					"Info": "Account '{0}' | Group: {1} | Registered: {2}"
+				},
+				"Group": {
+					"List": "Groups: {0}",
+					"Exists": "Group '{0}' already exists.",
+					"Added": "Created group '{0}'.",
+					"Deleted": "Deleted group '{0}'.",
+					"NotFound": "Group '{0}' was not found.",
+					"Updated": "Updated group '{0}'."
+				},
+				"Mod": {
+					"DefaultReason": "No reason specified",
+					"Kicked": "Kicked {0}: {1}",
+					"Banned": "Banned {0}: {1}",
+					"Unbanned": "Unbanned {0}.",
+					"BanListEmpty": "No active bans.",
+					"BanList": "Banned targets: {0}",
+					"Muted": "Muted {0}.",
+					"Unmuted": "Unmuted {0}.",
+					"Frozen": "Froze {0}.",
+					"Unfrozen": "Unfroze {0}.",
+					"WhitelistOn": "Whitelist enabled.",
+					"WhitelistOff": "Whitelist disabled.",
+					"WhitelistAdded": "Added '{0}' to whitelist.",
+					"WhitelistRemoved": "Removed '{0}' from whitelist.",
+					"WhitelistList": "Whitelist: {0}"
+				},
+				"Region": {
+					"PointSet": "Region point {0} set to ({1}, {2}, {3}).",
+					"NeedPoints": "Set both point 1 and point 2 first (/region set 1 and /region set 2).",
+					"Exists": "Region '{0}' already exists.",
+					"Defined": "Defined 3D region '{0}'.",
+					"Deleted": "Deleted region '{0}'.",
+					"NotFound": "Region '{0}' was not found.",
+					"Updated": "Updated region '{0}'.",
+					"Empty": "No regions defined.",
+					"List": "Regions: {0}",
+					"Info": "Region '{0}' | Bounds: ({1},{2},{3})..({4},{5},{6}) | Protected: {7} | Z: {8}"
+				},
+				"Server": {
+					"Reloaded": "Reloaded TShock command configuration.",
+					"Info": "Players: {0} | Commands: {1} | Groups: {2} | Warps: {3} | Regions: {4}",
+					"ShuttingDown": "Saving world and stopping multiplayer host...",
+					"Annoyed": "Pinged {0}.",
+					"BanAdded": "Added '{1}' to {0} list.",
+					"BanRemoved": "Removed '{1}' from {0} list."
+				},
+				"Common": {
+					"Yes": "Yes",
+					"No": "No"
+				},
+				"Time": {
+					"Current": "Current time: {0}",
+					"Set": "Time set to {0}.",
+					"Frozen": "World time frozen.",
+					"Unfrozen": "World time resumed.",
+					"SpeedSet": "Time speed set to {0}x."
+				},
+				"World": {
+					"RainOn": "Rain started.",
+					"RainOff": "Rain stopped.",
+					"WindInfo": "Current wind speed: {0}",
+					"WindSet": "Wind speed set to {0}.",
+					"FullMoon": "A full moon rises!",
+					"MeteorDropped": "A meteorite has been summoned!",
+					"MeteorFailed": "Could not drop a meteorite right now.",
+					"InvasionStarted": "Started invasion/event: {0}.",
+					"InvasionStopped": "Active invasion/event cancelled.",
+					"HalloweenOn": "Forced Halloween mode enabled.",
+					"HalloweenOff": "Forced Halloween mode disabled.",
+					"XmasOn": "Christmas / Frost event enabled.",
+					"XmasOff": "Christmas / Frost event disabled.",
+					"ModeSet": "World difficulty set to {0}.",
+					"HardmodeOn": "Hardmode enabled.",
+					"HardmodeOff": "Hardmode disabled.",
+					"Saved": "World saved.",
+					"Settled": "Settled liquids ({0} steps).",
+					"Info": "World '{0}' | Seed: {1} | Mode: {2} | Hardmode: {3} | Time: {4}",
+					"Firework": "{0} launched a firework!"
+				},
+				"Npc": {
+					"SpawnedMob": "Spawned {0}x {1}.",
+					"SpawnedBoss": "Spawned {0} boss(es): {1}.",
+					"Butchered": "Butchered {0} creature(s).",
+					"MaxSpawnsInfo": "Max spawns: {0}",
+					"MaxSpawnsSet": "Max spawns set to {0}.",
+					"SpawnRateInfo": "Spawn interval: {0}s",
+					"SpawnRateSet": "Spawn interval set to {0}s.",
+					"Renamed": "Renamed {0} to {1}."
+				},
+				"Help": {
+					"Header": "Commands (Page {0}/{1}) - type /help <command> for details:",
+					"Usage": "Usage: {0}",
+					"Permission": "Permission: {0}"
+				},
+				"Who": {
+					"List": "Online players ({0}): {1}"
+				},
+				"Pos": {
+					"Report": "Position: voxel ({0}, {1}, {2}) | world ({3}, {4}, {5})"
+				},
+				"Motd": {
+					"Default": "Welcome to Terraria3D! Type /help for commands.",
+					"Updated": "MOTD updated."
+				},
+				"Rules": {
+					"Default": "1. Be respectful. 2. No griefing."
+				},
+				"Whisper": {
+					"To": "[To {0}] {1}",
+					"From": "[From {0}] {1}",
+					"NoReplyTarget": "No recent whisper to reply to."
+				},
+				"Roll": {
+					"Result": "{0} rolled a {1}!"
+				},
+				"Rps": {
+					"Rock": "Rock",
+					"Paper": "Paper",
+					"Scissors": "Scissors",
+					"Result": "{0} threw {1}!"
+				},
+				"Item": {
+					"GaveSelf": "Gave {0}x {1}.",
+					"GaveOther": "Gave {0}x {1} to {2}.",
+					"Received": "{0} gave you {1}x {2}.",
+					"GaveAll": "Gave {0}x {1} to all {2} player(s)."
+				},
+				"Clear": {
+					"Done": "Cleared {0} {1}."
+				},
+				"Heal": {
+					"Done": "Healed {0}."
+				},
+				"Godmode": {
+					"On": "Enabled godmode for {0}.",
+					"Off": "Disabled godmode for {0}."
+				},
+				"Buff": {
+					"Applied": "Applied {0} to {1} for {2}s.",
+					"Cleared": "Cleared all buffs on {0}."
+				},
+				"Kill": {
+					"Done": "{0} killed {1}."
+				},
+				"Slap": {
+					"Done": "{0} slapped {1} for {2} damage."
+				},
+				"Nick": {
+					"Changed": "{0} is now known as {1}."
+				},
+				"Tp": {
+					"ToPlayer": "Teleported to {0}.",
+					"MovedOther": "Teleported {0} to {1}.",
+					"Here": "Teleported {0} to you.",
+					"DeniedByTarget": "{0} has teleportation disabled.",
+					"ToPos": "Teleported to ({0}, {1}, {2}).",
+					"ToNpc": "Teleported to {0}.",
+					"Spawn": "Teleported to world spawn.",
+					"Home": "Teleported home.",
+					"SetSpawn": "World spawn set to ({0}, {1}, {2}).",
+					"AllowOn": "Other players may now teleport to you.",
+					"AllowOff": "Other players can no longer teleport to you."
+				},
+				"Warp": {
+					"Empty": "No warps defined.",
+					"List": "Warps: {0}",
+					"Added": "Added warp '{0}'.",
+					"Deleted": "Deleted warp '{0}'.",
+					"NotFound": "Warp '{0}' was not found.",
+					"Hidden": "Warp '{0}' is now hidden.",
+					"Unhidden": "Warp '{0}' is now visible.",
+					"Teleported": "Warped to '{0}'.",
+					"Sent": "Sent {0} to warp '{1}'."
+				}
 			}
 		}
 	},

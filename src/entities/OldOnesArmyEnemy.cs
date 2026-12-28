@@ -90,6 +90,7 @@ public partial class OldOnesArmyEnemy : Entity
     private float _dustTimer;
     private float _witherAuraTimer = 1.8f;
     private float _spawnPuffCooldown;
+    private enemies.EnemyModel3D? _model3d;
 
     private bool IsKoboldWalker => NpcId is 572 or 573;
     private bool IsDivingFlyer => NpcId is 558 or 559 or 560 or 574 or 575;
@@ -188,6 +189,34 @@ public partial class OldOnesArmyEnemy : Entity
         base._Ready();
         AddToGroup("dd2_enemy");
         AddToGroup("enemy");
+        string modelId = NpcId switch
+        {
+            552 => "DD2GoblinT1",
+            553 => "DD2GoblinT2",
+            554 => "DD2GoblinT3",
+            555 => "DD2GoblinBomberT1",
+            556 => "DD2GoblinBomberT2",
+            557 => "DD2GoblinBomberT3",
+            558 => "DD2WyvernT1",
+            559 => "DD2WyvernT2",
+            560 => "DD2WyvernT3",
+            561 => "DD2JavelinstT1",
+            562 => "DD2JavelinstT2",
+            563 => "DD2JavelinstT3",
+            566 => "DD2SkeletonT1",
+            567 => "DD2SkeletonT3",
+            568 => "DD2WitherBeastT2",
+            569 => "DD2WitherBeastT3",
+            570 => "DD2DrakinT2",
+            571 => "DD2DrakinT3",
+            572 => "DD2KoboldWalkerT2",
+            573 => "DD2KoboldWalkerT3",
+            574 => "DD2KoboldFlyerT2",
+            575 => "DD2KoboldFlyerT3",
+            578 => "DD2LightningBugT3",
+            _ => TypeId,
+        };
+        _model3d = enemies.EnemyModel3D.TryAttach(this, modelId);
     }
 
     private Node3D? FindCrystal()
@@ -223,6 +252,7 @@ public partial class OldOnesArmyEnemy : Entity
         if (Data.Flying)
         {
             TickFlying(dt, targetCenter, to, dist);
+            _model3d?.Update(dt);
             return;
         }
 
@@ -273,6 +303,7 @@ public partial class OldOnesArmyEnemy : Entity
         else if (Velocity.Y < 0f)
             Velocity = new Vector3(Velocity.X, 0f, Velocity.Z);
         MoveAndSlide();
+        _model3d?.Update(dt);
     }
 
     private void TickKoboldWalker(float dt, Vector3 targetCenter, Vector3 moveDir, float flatDist)

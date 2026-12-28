@@ -132,25 +132,27 @@ func test_hardmode_melee_drops_icons_recipes_powers_and_loot() -> void:
 		"Flesh Grinder should pound Stone").is_true()
 	assert_int(int(world.GetVoxelShape(hammer_cell))).is_equal(1)
 
-	# Butcher's Chainsaw (axe 30) chops a trunk.
+	# Butcher's Chainsaw (axe 30) deals int(30*1.2)=36 per hit, so 3 hits chop a trunk.
 	var trunk_cell := _air_cell(world, player, Vector3i(-7, 0, -5))
 	tool.value = int(world.GetBlockModel("Trunk")); tool.do_box(trunk_cell, trunk_cell)
 	await get_tree().process_frame
 	assert_bool(player.HitVoxelWithTool(trunk_cell, "ButchersChainsaw")).override_failure_message(
-		"Butcher's Chainsaw should chop a trunk").is_true()
+		"First Butcher's Chainsaw hit should crack a trunk").is_false()
+	assert_bool(player.HitVoxelWithTool(trunk_cell, "ButchersChainsaw")).override_failure_message(
+		"Second Butcher's Chainsaw hit should crack a trunk").is_false()
+	assert_bool(player.HitVoxelWithTool(trunk_cell, "ButchersChainsaw")).override_failure_message(
+		"Third Butcher's Chainsaw hit should chop a trunk").is_true()
 	assert_int(int(world.GetVoxelModel(trunk_cell))).is_equal(0)
 
-	# Candy Cane Pickaxe (pick 55): breaks Obsidian (requires 55, 140 HP -> 3 hits of 55)
-	# and cannot mine Cobalt Ore (requires 100).
+	# Candy Cane Pickaxe (pick 55): Obsidian requires 55 and takes 55 per hit -> 2 hits;
+	# Cobalt Ore requires 100.
 	var obsidian_cell := _air_cell(world, player, Vector3i(-9, 0, -5))
 	tool.value = int(world.GetBlockModel("Obsidian")); tool.do_box(obsidian_cell, obsidian_cell)
 	await get_tree().process_frame
 	assert_bool(player.HitVoxelWithTool(obsidian_cell, "CnadyCanePickaxe")).override_failure_message(
 		"Candy Cane Pickaxe (55) first hit should crack Obsidian").is_false()
 	assert_bool(player.HitVoxelWithTool(obsidian_cell, "CnadyCanePickaxe")).override_failure_message(
-		"Candy Cane Pickaxe (55) second hit should crack Obsidian").is_false()
-	assert_bool(player.HitVoxelWithTool(obsidian_cell, "CnadyCanePickaxe")).override_failure_message(
-		"Candy Cane Pickaxe (55) third hit should break Obsidian").is_true()
+		"Candy Cane Pickaxe (55) second hit should break Obsidian (110 >= 100)").is_true()
 	assert_int(int(world.GetVoxelModel(obsidian_cell))).is_equal(0)
 	var cobalt_cell := _air_cell(world, player, Vector3i(-11, 0, -5))
 	tool.value = int(world.GetBlockModel("CobaltOre")); tool.do_box(cobalt_cell, cobalt_cell)

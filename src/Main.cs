@@ -3156,6 +3156,8 @@ public partial class Main : Node3D
         _naturalWalls?.FlushPendingForTest(this, maxChunks) ?? 0;
     public string NaturalJungleWallIdForBlockForTest(string blockId, int depth) =>
         NaturalJungleWallStreamer.WallIdForBlock(blockId, depth) ?? string.Empty;
+    public string NaturalJungleWallIdForCellForTest(string blockId, int depth, int x, int y, int z) =>
+        NaturalJungleWallStreamer.WallIdForCell(blockId, depth, new Vector3I(x, y, z)) ?? string.Empty;
     public bool RemixWallConversionSeededForTest => Persistence.RemixWallConversionSeeded;
     public bool NotTheBeesDungeonPaintSeededForTest => Persistence.NotTheBeesDungeonPaintSeeded;
     public int NotTheBeesDungeonPaintColorForTest => WorldPlan.NotTheBeesDungeonPaintColor;

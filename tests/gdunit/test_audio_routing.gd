@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
 # Regression for AUDIO-BIOME-EVENT-SFX-WIRE:
-# - resources/sounds/*.wav (289) and resources/music/*.ogg (100) are all discoverable and
+# - resources/sounds/*.wav (297) and resources/music/*.ogg (100) are all discoverable and
 #   resolvable through SoundManager.
 # - 3D positional SFX pool + player/boss auto-origin helpers and block/hit integrations.
 # - Dynamic vanilla music selection (biome/day-night/depth/weather/event/invasion/boss
@@ -70,7 +70,7 @@ func test_catalog_and_spatial_sfx():
 
 	var sound_files := _read_names("res://resources/sounds", ".wav")
 	var music_files := _read_names("res://resources/music", ".ogg")
-	assert_int(sound_files.size()).is_equal(289)
+	assert_int(sound_files.size()).is_equal(297)
 	assert_bool(bool(sm.ContainsSound("Item_166"))).override_failure_message(
 		"Music box recording sound Item_166 should be imported").is_true()
 	assert_int(music_files.size()).is_equal(100)
@@ -160,8 +160,9 @@ func test_catalog_and_spatial_sfx():
 	assert_bool(world.Player.PlaceSelectedBlockAt(block)).is_true()
 	var spatial_before_mine := int(sm.SpatialPlayedCount)
 	assert_bool(world.Player.HitVoxelWithTool(block, "CopperPickaxe")).is_false()
+	assert_bool(world.Player.HitVoxelWithTool(block, "CopperPickaxe")).is_false()
 	assert_bool(world.Player.HitVoxelWithTool(block, "CopperPickaxe")).is_true()
-	assert_int(int(sm.SpatialPlayedCount)).is_equal(spatial_before_mine + 2)
+	assert_int(int(sm.SpatialPlayedCount)).is_equal(spatial_before_mine + 3)
 	var expected_block_pos: Vector3 = world.Terrain.to_global(Vector3(block) + Vector3(0.5, 0.5, 0.5))
 	assert_bool(str(sm.LastSpatialSound).begins_with("Tink_")).is_true()
 	assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(expected_block_pos))).is_true()

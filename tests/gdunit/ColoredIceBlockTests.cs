@@ -66,9 +66,12 @@ public partial class ColoredIceBlockTests
             AssertObject(tex?.GetImage()).OverrideFailureMessage($"Tiles_{tile} image decode").IsNotNull();
             AssertBool((Blocks.Library.GetModel((uint)model) as VoxelBlockyModelCube) != null)
                 .OverrideFailureMessage($"{id} must be a cube model").IsTrue();
-            (int req, int hp) = MiningSystem.GetBlockStats(id);
-            AssertInt(req).OverrideFailureMessage($"{id} pick power 35").IsEqual(35);
-            AssertInt(hp).OverrideFailureMessage($"{id} HP 70").IsEqual(70);
+            AssertInt(Blocks.TileId(id)).OverrideFailureMessage($"{id} tile {tile}").IsEqual(tile);
+            AssertBool(MiningSystem.IsNoFailTile(tile)).OverrideFailureMessage($"{id} not tileNoFail").IsFalse();
+            AssertInt(MiningSystem.GetPickaxeDamage(tile, 35, default))
+                .OverrideFailureMessage($"{id} CopperPickaxe damage 35").IsEqual(35);
+            AssertInt(MiningSystem.GetPickaxeDamage(tile, 0, default))
+                .OverrideFailureMessage($"{id} no pick = no damage").IsEqual(0);
         }
 
         // Vanilla infection conversion / purification tables.

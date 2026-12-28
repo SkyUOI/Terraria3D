@@ -112,6 +112,7 @@ public partial class MoonEventEnemy : Entity
     private float _damageMultiplier = 1f;
     private Vector3 _dashVelocity;
     private Vector3 _orbitSide = Vector3.Right;
+    private enemies.EnemyModel3D? _model3d;
 
     public static bool IsFlyingNpc(int npcId) =>
         Info.TryGetValue(npcId, out var info) &&
@@ -219,6 +220,7 @@ public partial class MoonEventEnemy : Entity
         AddToGroup("enemy");
         _orbitAngle = (float)GD.RandRange(0.0, Mathf.Tau);
         _orbitSide = new Vector3(Mathf.Cos(_orbitAngle), 0f, Mathf.Sin(_orbitAngle));
+        _model3d = enemies.EnemyModel3D.TryAttach(this, Data.NameKey);
     }
 
     private void RefreshTarget()
@@ -252,6 +254,7 @@ public partial class MoonEventEnemy : Entity
     {
         if (IsDead) return;
         float dt = (float)delta;
+        _model3d?.Update(dt);
         if (NpcId == 348 && !_nutcrackerTransformed && Health != null &&
             Health.CurrentHealth <= Health.MaxHealth * 0.55f)
             TransformIntoSpinningNutcracker();

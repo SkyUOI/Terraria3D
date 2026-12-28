@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 using Terraria3D.entities;
+using Terraria3D.entities.bosses;
 using Terraria3D.entities.components;
 
 namespace Terraria3D;
@@ -25,6 +26,7 @@ public partial class EterniaCrystal : Node3D, entities.IDamageable
 
     private readonly List<MeshInstance3D> _afterimages = [];
     private Node3D? _visual;
+    private Node3D? _model3d;
     private float _clock;
 
     public override void _Ready()
@@ -87,6 +89,13 @@ public partial class EterniaCrystal : Node3D, entities.IDamageable
         };
         AddChild(sprite);
         _visual = sprite;
+        _model3d = BossModel3D.AttachPartModel(this, "DD2EterniaCrystal", 0.74f);
+        if (_model3d != null)
+        {
+            sprite.SuppressMesh = true;
+            foreach (var ghost in _afterimages)
+                ghost.Visible = false;
+        }
 
         AddChild(new OmniLight3D
         {
@@ -113,6 +122,11 @@ public partial class EterniaCrystal : Node3D, entities.IDamageable
         float bob = Mathf.Sin(_clock * 2.2f) * 0.06f;
         if (_visual != null)
             _visual.Position = new Vector3(0f, bob, 0f);
+        if (_model3d != null && GodotObject.IsInstanceValid(_model3d))
+        {
+            _model3d.Position = new Vector3(0f, bob, 0f);
+            _model3d.Rotation = new Vector3(0f, _model3d.Rotation.Y + (float)delta * 0.85f, 0f);
+        }
         for (int i = 0; i < _afterimages.Count; i++)
         {
             float angle = _clock * 0.9f + i * Mathf.Tau / Mathf.Max(1, _afterimages.Count);

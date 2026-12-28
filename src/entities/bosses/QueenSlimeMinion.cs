@@ -21,6 +21,7 @@ public partial class QueenSlimeMinion : Entity
     private float _clock;
     private float _verticalVelocity;
     private bool _initialized;
+    private enemies.EnemyModel3D? _model3d;
 
     public override void _Ready()
     {
@@ -34,6 +35,7 @@ public partial class QueenSlimeMinion : Entity
         ApplyDifficultyScaledStats();
         _clock = (float)GD.RandRange(0.0, Mathf.Tau);
         ShootCooldown = (float)GD.RandRange(0.35, 0.9);
+        _model3d = enemies.EnemyModel3D.TryAttach(this);
     }
 
     private void ApplyDifficultyScaledStats()
@@ -83,6 +85,7 @@ public partial class QueenSlimeMinion : Entity
         if (IsDead) return;
         if (Player == null || !GodotObject.IsInstanceValid(Player) || Player.IsDead) return;
         float dt = (float)delta;
+        _model3d?.Update(dt);
         _clock += dt;
         if (ShootCooldown > 0f) ShootCooldown -= dt;
 

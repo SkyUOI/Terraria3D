@@ -1,5 +1,6 @@
 using Godot;
 using Terraria3D.entities;
+using Terraria3D.entities.bosses;
 
 namespace Terraria3D;
 
@@ -14,6 +15,9 @@ public partial class Dd2LanePortal : Node3D
     public bool LeftGate { get; set; }
     /// <summary>Client-side visual mirror driven by host world snapshots.</summary>
     public bool IsNetworkProxy { get; set; }
+
+    private Node3D? _model3d;
+    private float _clock;
 
     public override void _Ready()
     {
@@ -36,6 +40,12 @@ public partial class Dd2LanePortal : Node3D
             AlwaysAnimate = true,
         };
         AddChild(sprite);
+        _model3d = BossModel3D.AttachPartModel(this, "DD2LanePortal", 1.20f);
+        if (_model3d != null)
+        {
+            _model3d.Position = new Vector3(0f, 2.74f, 0f);
+            sprite.SuppressMesh = true;
+        }
         AddChild(new OmniLight3D
         {
             Name = "PortalGlow",
@@ -45,6 +55,15 @@ public partial class Dd2LanePortal : Node3D
             OmniRange = 10f,
             ShadowEnabled = false,
         });
+    }
+
+    public override void _Process(double delta)
+    {
+        base._Process(delta);
+        if (_model3d == null || !GodotObject.IsInstanceValid(_model3d)) return;
+        _clock += (float)delta;
+        float pulse = 1f + Mathf.Sin(_clock * 3.2f) * 0.035f;
+        _model3d.Scale = new Vector3(1.20f * pulse, 1.20f * (2f - pulse), 1.20f);
     }
 
     /// <summary>World-space spawn point at the bottom center of the portal.</summary>

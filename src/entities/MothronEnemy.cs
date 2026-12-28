@@ -105,6 +105,7 @@ public partial class MothronEnemy : Entity
     private bool _hasEggSpot;
     private float _contactBase;
     private float _bobSeed;
+    private enemies.EnemyModel3D? _model3d;
 
     private static bool IsExpertOrMaster(Main? main) =>
         main?.WorldDifficulty is "Expert" or "Master" or "Legendary";
@@ -212,6 +213,7 @@ public partial class MothronEnemy : Entity
         if (NpcId is 478 or 479)
             AddToGroup("mothron_young");
         _bobSeed = (float)GD.RandRange(0.0, Mathf.Tau);
+        _model3d = enemies.EnemyModel3D.TryAttach(this, Data.NameKey);
     }
 
     private static string HitSoundForNpc(int npcId) => npcId == 477 ? "NPC_Hit_44" : "NPC_Hit_1";
@@ -278,15 +280,18 @@ public partial class MothronEnemy : Entity
         if (NpcId == 478)
         {
             TickEgg(dt);
+            _model3d?.Update(dt);
             return;
         }
         if (_target == null) return;
         if (NpcId == 479)
         {
             TickMothronSpawn(dt);
+            _model3d?.Update(dt);
             return;
         }
         TickMothron(dt);
+        _model3d?.Update(dt);
     }
 
     // ── NPC 478 Mothron Egg (AI_089) ─────────────────────────────────

@@ -1,0 +1,160 @@
+shader_type spatial;
+render_mode unshaded, cull_front, depth_draw_never;
+
+uniform sampler2D sky_gradient : source_color, filter_linear, repeat_disable;
+uniform sampler2D clouds_far : source_color, filter_nearest, repeat_enable;
+uniform sampler2D clouds_near : source_color, filter_nearest, repeat_enable;
+uniform sampler2D sun_texture : source_color, filter_nearest, repeat_disable;
+uniform sampler2D moon_texture : source_color, filter_nearest, repeat_disable;
+uniform sampler2D pano_primary : source_color, filter_nearest, repeat_enable;
+uniform sampler2D pano_secondary : source_color, filter_nearest, repeat_enable;
+
+uniform float pano_blend = 0.0;
+uniform vec3 sky_tint = vec3(1.0, 1.0, 1.0);
+uniform vec3 sky_night_top = vec3(0.025, 0.042, 0.14);
+uniform vec3 sky_night_horizon = vec3(0.08, 0.125, 0.27);
+uniform float night_amount = 0.0;
+uniform float twilight_amount = 0.0;
+uniform vec3 twilight_color = vec3(1.0, 0.56, 0.34);
+uniform vec3 cloud_color = vec3(1.0, 1.0, 1.0);
+uniform float cloud_opacity = 0.96;
+uniform float cloud_scroll_far = 0.0;
+uniform float cloud_scroll_near = 0.0;
+uniform vec3 panorama_tint = vec3(1.0, 1.0, 1.0);
+uniform float underground_dim = 0.0;
+uniform bool is_underworld = false;
+
+uniform vec3 celestial_dir = vec3(0.25, 0.72, -0.64);
+uniform vec3 celestial_color = vec3(1.0, 0.98, 0.88);
+uniform bool is_moon = false;
+uniform float moon_phase = 0.0;
+uniform float star_alpha = 0.0;
+uniform float blood_moon_amount = 0.0;
+
+varying vec3 local_dir;
+
+void vertex() {
+	local_dir = normalize(VERTEX);
+}
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+vec3 sample_stars(vec3 dir, float az) {
+	if (star_alpha <= 0.005 || dir.y < 0.02) return vec3(0.0);
+	// Crisp pixel-art starfield inspired by vanilla Star_0..4.png
+	vec2 grid_uv = vec2(az * 96.0, asin(clamp(dir.y, 0.0, 1.0)) * 64.0);
+	vec2 cell = floor(grid_uv);
+	vec2 f = fract(grid_uv) - 0.5;
+	float h = hash21(cell);
+	if (h < 0.925) return vec3(0.0);
+	vec2 offset = (vec2(hash21(cell + 19.1), hash21(cell + 73.7)) - 0.5) * 0.45;
+	vec2 d = abs(f - offset);
+	float cross_shape = max(
+		step(d.x, 0.055) * step(d.y, 0.19),
+		step(d.y, 0.055) * step(d.x, 0.19)
+	);
+	float core = step(max(d.x, d.y), 0.09);
+	float mask = max(cross_shape * 0.75, core);
+	if (mask <= 0.0) return vec3(0.0);
+	float twinkle = 0.55 + 0.45 * sin(TIME * (1.8 + fract(h * 17.3) * 2.8) + h * 62.8);
+	float elev_fade = smoothstep(0.02, 0.22, dir.y);
+	vec3 star_tint = mix(vec3(0.84, 0.91, 1.0), vec3(1.0, 0.96, 0.80), fract(h * 41.7));
+	return star_tint * mask * twinkle * elev_fade * star_alpha;
+}
+
+void fragment() {
+	vec3 dir = normalize(local_dir);
+	float az = atan(dir.z, dir.x) / TAU + 0.5;
+
+	// 1. Authentic vanilla Background_0.png vertical sky gradient
+	float sky_v = clamp(1.0 - pow(max(dir.y, 0.0), 0.72), 0.0, 1.0);
+	vec3 day_sky = texture(sky_gradient, vec2(0.5, sky_v)).rgb * sky_tint;
+	vec3 night_sky = mix(sky_night_horizon, sky_night_top, pow(max(dir.y, 0.0), 0.65));
+	if (blood_moon_amount > 0.001) {
+		vec3 blood_sky = mix(vec3(0.43, 0.07, 0.12), vec3(0.16, 0.02, 0.04), pow(max(dir.y, 0.0), 0.65));
+		night_sky = mix(night_sky, blood_sky, blood_moon_amount);
+	}
+	vec3 col = mix(day_sky, night_sky, night_amount);
+	if (twilight_amount > 0.001) {
+		float hor_band = exp(-max(dir.y, 0.0) * 5.2);
+		col = mix(col, twilight_color, hor_band * twilight_amount * 0.62);
+	}
+	if (is_underworld) {
+		// Deep fiery obsidian cavern ceiling glow for Underworld
+		col = mix(vec3(0.46, 0.11, 0.06), vec3(0.11, 0.03, 0.03), pow(max(dir.y, 0.0), 0.55));
+	}
+
+	// 2. Twinkling night stars
+	if (!is_underworld) {
+		col += sample_stars(dir, az);
+	}
+
+	// 3. Authentic vanilla Sun.png & Moon_0..8.png celestial disc
+	if (!is_underworld && underground_dim < 0.95) {
+		vec3 cdir = normalize(celestial_dir);
+		float cos_ang = dot(dir, cdir);
+		if (cos_ang > 0.84) {
+			vec3 up_ref = abs(cdir.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+			vec3 right_axis = normalize(cross(up_ref, cdir));
+			vec3 up_axis = normalize(cross(cdir, right_axis));
+			vec2 proj = vec2(dot(dir, right_axis), dot(dir, up_axis));
+			float rad = is_moon ? 0.072 : 0.088;
+			float dist_n = length(proj) / rad;
+			// Soft Terraria golden solar glow around the sun sprite (matches Desert/Sea/Snow references)
+			if (!is_moon) {
+				float glow = exp(-dist_n * dist_n * 1.45) * 0.52 * (1.0 - night_amount);
+				col += celestial_color * glow;
+			}
+			vec2 suv = proj / (rad * 2.0) + 0.5;
+			if (suv.x >= 0.0 && suv.x <= 1.0 && suv.y >= 0.0 && suv.y <= 1.0) {
+				suv.y = 1.0 - suv.y;
+				vec4 ctex;
+				if (is_moon) {
+					float phase_v = (clamp(floor(moon_phase), 0.0, 7.0) + suv.y) / 8.0;
+					ctex = texture(moon_texture, vec2(suv.x, phase_v));
+				} else {
+					ctex = texture(sun_texture, suv);
+				}
+				float vis = smoothstep(-0.04, 0.05, dir.y);
+				col = mix(col, ctex.rgb * celestial_color, ctex.a * vis);
+			}
+		}
+	}
+
+	// 4. Layered drifting vanilla pixel-art clouds (Cloud_0..21.png)
+	if (!is_underworld && cloud_opacity > 0.005 && dir.y > -0.02 && dir.y < 0.72) {
+		float cloud_v = clamp(1.0 - (dir.y + 0.02) / 0.66, 0.0, 1.0);
+		float zenith_fade = smoothstep(0.70, 0.44, dir.y) * smoothstep(-0.02, 0.04, dir.y);
+		vec4 cf = texture(clouds_far, vec2(fract(az * 2.0 + cloud_scroll_far), cloud_v));
+		vec4 cn = texture(clouds_near, vec2(fract(az * 2.0 + cloud_scroll_near), cloud_v));
+		col = mix(col, cf.rgb * cloud_color, cf.a * zenith_fade * cloud_opacity * 0.85);
+		col = mix(col, cn.rgb * cloud_color, cn.a * zenith_fade * cloud_opacity * 0.98);
+	}
+
+	// 5. 360-degree layered vanilla biome horizon panorama (Background_*.png)
+	// Maps dir.y in [-0.34 .. +0.26] to v in [1.0 .. 0.0]; below -0.34 holds bottom biome fill.
+	float pano_v = clamp((0.26 - dir.y) / 0.60, 0.0, 0.996);
+	if (dir.y < 0.26) {
+		float pano_u = fract(az * 3.0);
+		vec4 pa = texture(pano_primary, vec2(pano_u, pano_v));
+		vec4 pano = pa;
+		if (pano_blend > 0.001) {
+			vec4 pb = texture(pano_secondary, vec2(pano_u, pano_v));
+			pano = mix(pa, pb, pano_blend);
+		}
+		// Keep crisp silhouettes while seamlessly covering the horizon & lower dome.
+		vec3 pano_col = pano.rgb * panorama_tint;
+		col = mix(col, pano_col, pano.a);
+	}
+
+	// 6. Underground / Cavern darkening (matches Underground.png pitch-black backdrop)
+	if (underground_dim > 0.001 && !is_underworld) {
+		col = mix(col, vec3(0.015, 0.014, 0.020), underground_dim);
+	}
+
+	ALBEDO = col;
+}

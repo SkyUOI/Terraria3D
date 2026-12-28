@@ -132,12 +132,15 @@ func test_endgame_melee_tools_icons_recipes_and_powers() -> void:
 
 	var tool = world.Terrain.get_voxel_tool()
 
-	# War Axe of the Night (axe 15) chops tree trunks.
+	# War Axe of the Night (axe 15 -> int(18)=18, 6 hits) chops tree trunks.
 	var axe_cell := _air_cell(world, player, Vector3i(-5, 0, -5))
 	tool.value = int(world.GetBlockModel("Trunk")); tool.do_box(axe_cell, axe_cell)
 	await get_tree().process_frame
+	for _i in range(5):
+		assert_bool(player.HitVoxelWithTool(axe_cell, "WarAxeoftheNight")).override_failure_message(
+			"War Axe of the Night should crack a trunk before hit 6").is_false()
 	assert_bool(player.HitVoxelWithTool(axe_cell, "WarAxeoftheNight")).override_failure_message(
-		"War Axe of the Night should chop a trunk").is_true()
+		"War Axe of the Night should chop a trunk on hit 6").is_true()
 	assert_int(int(world.GetVoxelModel(axe_cell))).is_equal(0)
 
 	# The Breaker (hammer 55) pounds Stone; HammerVoxelAt uses the selected inventory item.
@@ -151,19 +154,27 @@ func test_endgame_melee_tools_icons_recipes_and_powers() -> void:
 		"The Breaker should pound Stone").is_true()
 	assert_int(int(world.GetVoxelShape(breaker_cell))).is_equal(1)
 
-	# Drax and Shroomite Digging Claw (pick 200, axe 22/25): break Adamantite Ore in one hit and chop Trunk.
-	for tool_id in ["Drax", "ShroomiteDiggingClaw"]:
+	# Drax and Shroomite Digging Claw (pick 200, axe 22/25): Adamantite Ore takes
+	# pickPower/4 = 50 per hit (2 hits); axe 22 -> 26/hit and axe 25 -> 30/hit (4 hits).
+	for entry in [["Drax", 4], ["ShroomiteDiggingClaw", 4]]:
+		var tool_id := str(entry[0])
+		var trunk_hits := int(entry[1])
 		var ore_cell := _air_cell(world, player, Vector3i(-9 - int(ICONS[tool_id]) % 7, 0, -5))
 		tool.value = int(world.GetBlockModel("AdamantiteOre")); tool.do_box(ore_cell, ore_cell)
 		await get_tree().process_frame
-		assert_bool(player.HitVoxelWithTool(ore_cell, str(tool_id))).override_failure_message(
-			str(tool_id) + " (pick 200) should break Adamantite Ore in one hit").is_true()
+		assert_bool(player.HitVoxelWithTool(ore_cell, tool_id)).override_failure_message(
+			tool_id + " (pick 200) first hit should crack Adamantite Ore (50/100)").is_false()
+		assert_bool(player.HitVoxelWithTool(ore_cell, tool_id)).override_failure_message(
+			tool_id + " (pick 200) second hit should break Adamantite Ore").is_true()
 		assert_int(int(world.GetVoxelModel(ore_cell))).is_equal(0)
 		var trunk_cell := _air_cell(world, player, Vector3i(-19 - int(ICONS[tool_id]) % 7, 0, -5))
 		tool.value = int(world.GetBlockModel("Trunk")); tool.do_box(trunk_cell, trunk_cell)
 		await get_tree().process_frame
-		assert_bool(player.HitVoxelWithTool(trunk_cell, str(tool_id))).override_failure_message(
-			str(tool_id) + " (axe) should chop a trunk").is_true()
+		for _i in range(trunk_hits - 1):
+			assert_bool(player.HitVoxelWithTool(trunk_cell, tool_id)).override_failure_message(
+				tool_id + " axe should crack a trunk before final hit").is_false()
+		assert_bool(player.HitVoxelWithTool(trunk_cell, tool_id)).override_failure_message(
+			tool_id + " (axe) should chop a trunk on hit %d" % trunk_hits).is_true()
 		assert_int(int(world.GetVoxelModel(trunk_cell))).is_equal(0)
 
 	# Spectre Hamaxe and the four Lunar Hamaxes pound full Stone blocks into half blocks.

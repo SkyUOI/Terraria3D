@@ -22,6 +22,7 @@ public abstract partial class BossPart : Entity
     public bool HasPartAudio => HurtSoundCount > 0 || DeathSoundCount > 0;
 
     protected float _partClock;
+    private enemies.EnemyModel3D? _model3d;
     protected Main? MainScene => GetTree()?.CurrentScene as Main;
     protected Hd2dSprite? PartSprite => GetNodeOrNull<Hd2dSprite>("Hd2dSprite");
 
@@ -34,6 +35,7 @@ public abstract partial class BossPart : Entity
         CollisionMask = 0;
         if (DisableContactDamage)
             GetNodeOrNull<Area3D>("ContactArea")?.QueueFree();
+        _model3d = enemies.EnemyModel3D.TryAttach(this);
     }
 
     public override void _PhysicsProcess(double delta)
@@ -62,6 +64,23 @@ public abstract partial class BossPart : Entity
         // three axes directly while keeping Entity's hit-flash timer updated.
         Vector3 step = Velocity;
         GlobalPosition += step * dt;
+        _model3d?.Update(dt);
+        if (_model3d == null &&
+            GetNodeOrNull<Node3D>("Model3D") is { } part3d &&
+            PartKind is "SkeletronHand" or "WallOfFleshEye" or "MoonLordHead"
+                or "MoonLordHandLeft" or "MoonLordHandRight" or "CultistClone")
+        {
+            Vector3 toPlayer = PlayerCenter - GlobalPosition;
+            toPlayer.Y = 0f;
+            if (toPlayer.LengthSquared() > 0.01f)
+            {
+                float targetYaw = Mathf.Atan2(toPlayer.X, toPlayer.Z) - Rotation.Y;
+                part3d.Rotation = new Vector3(
+                    part3d.Rotation.X,
+                    Mathf.LerpAngle(part3d.Rotation.Y, targetYaw, Mathf.Min(1f, dt * 8f)),
+                    part3d.Rotation.Z);
+            }
+        }
         Velocity = Vector3.Zero;
         base._PhysicsProcess(delta);
     }

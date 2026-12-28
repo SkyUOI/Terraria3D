@@ -22,7 +22,7 @@ public partial class PlanteraBulb : StaticBody3D, IDamageable
             Name = "BulbCollider",
             Shape = new SphereShape3D { Radius = 0.65f },
         });
-        AddChild(new Hd2dSprite
+        var sprite = new Hd2dSprite
         {
             Name = "Hd2dSprite",
             SpriteName = "Tiles_238",
@@ -33,7 +33,13 @@ public partial class PlanteraBulb : StaticBody3D, IDamageable
             PixelWorldSize = 0.045f,
             BottomOffsetY = -0.80f,
             AlwaysAnimate = false,
-        });
+        };
+        AddChild(sprite);
+        if (BossModel3D.AttachPartModel(this, "PlanteraBulb", 1.0f) is { } bulbModel)
+        {
+            bulbModel.Position = new Vector3(0f, -0.80f, 0f);
+            sprite.SuppressMesh = true;
+        }
         AddChild(new OmniLight3D
         {
             Name = "BulbGlow",

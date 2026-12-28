@@ -1,0 +1,237 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace Terraria3D.world;
+
+/// <summary>
+/// 360-degree vanilla Terraria sky backdrop dome attached to DayCycle.
+/// Renders authentic Background_0 sky gradient, Sun/Moon (with exact vanilla moon phase),
+/// twinkling pixel stars, two parallax layers of drifting Cloud_*.png pixel clouds, and
+/// seamlessly cross-fading layered biome Background_*.png horizon panoramas.
+/// Keeps ProceduralSkyMaterial untouched on WorldEnvironment for full test compatibility.
+/// </summary>
+public partial class TerrariaSkyBackdrop : Node3D
+{
+    private const float DefaultDomeRadius = 320f;
+    private static readonly string[] SupportedBiomes =
+    [
+        "Forest", "Corruption", "Crimson", "Desert", "Snow", "Ocean", "Jungle", "Hallow", "Underworld"
+    ];
+
+    private MeshInstance3D? _dome;
+    private ShaderMaterial? _material;
+    private readonly Dictionary<string, Texture2D> _panoramas = new(StringComparer.Ordinal);
+    private readonly Texture2D?[] _moons = new Texture2D?[9];
+
+    private string _primaryBiome = "Forest";
+    private string _secondaryBiome = "Forest";
+    private float _biomeBlend;
+    private float _cloudScrollFar;
+    private float _cloudScrollNear;
+    private int _activeMoonStyle;
+
+    public string ActiveBiome => _biomeBlend > 0.5f ? _secondaryBiome : _primaryBiome;
+    public bool IsInitialized => _material != null;
+    public int LoadedPanoramaCount => _panoramas.Count;
+
+    public override void _Ready()
+    {
+        base._Ready();
+        if (DisplayServer.GetName() == "headless")
+        {
+            // Still track logical biome state for headless unit tests without allocating GPU meshes.
+            return;
+        }
+        BuildSkyDome();
+    }
+
+    private static Texture2D? LoadStyleTex(string name)
+    {
+        string path = $"res://resources/images/world_style/{name}.png";
+        return ResourceLoader.Exists(path) ? GD.Load<Texture2D>(path) : null;
+    }
+
+    private void BuildSkyDome()
+    {
+        var shader = GD.Load<Shader>("res://src/world/terraria_sky_dome.gdshader");
+        if (shader == null) return;
+
+        var mat = new ShaderMaterial { Shader = shader };
+        if (LoadStyleTex("sky_gradient") is { } grad)
+            mat.SetShaderParameter("sky_gradient", grad);
+        if (LoadStyleTex("clouds_far") is { } cFar)
+            mat.SetShaderParameter("clouds_far", cFar);
+        if (LoadStyleTex("clouds_near") is { } cNear)
+            mat.SetShaderParameter("clouds_near", cNear);
+        if (LoadStyleTex("Sun") is { } sun)
+            mat.SetShaderParameter("sun_texture", sun);
+
+        for (int i = 0; i < _moons.Length; i++)
+            _moons[i] = LoadStyleTex($"Moon_{i}");
+        if (_moons[0] != null)
+            mat.SetShaderParameter("moon_texture", _moons[0]);
+
+        foreach (string biome in SupportedBiomes)
+        {
+            string file = biome switch
+            {
+                "Corruption" => "pano_corrupt",
+                "Crimson" => "pano_crimson",
+                "Desert" => "pano_desert",
+                "Snow" => "pano_snow",
+                "Ocean" => "pano_ocean",
+                "Jungle" => "pano_jungle",
+                "Hallow" => "pano_hallow",
+                "Underworld" => "pano_underworld",
+                _ => "pano_forest",
+            };
+            if (LoadStyleTex(file) is { } tex)
+                _panoramas[biome] = tex;
+        }
+
+        if (_panoramas.TryGetValue("Forest", out var forestTex))
+        {
+            mat.SetShaderParameter("pano_primary", forestTex);
+            mat.SetShaderParameter("pano_secondary", forestTex);
+        }
+
+        var sphere = new SphereMesh
+        {
+            Radius = DefaultDomeRadius,
+            Height = DefaultDomeRadius * 2f,
+            RadialSegments = 48,
+            Rings = 24,
+        };
+        _dome = new MeshInstance3D
+        {
+            Name = "SkyDomeMesh",
+            Mesh = sphere,
+            MaterialOverride = mat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            GIMode = GeometryInstance3D.GIModeEnum.Disabled,
+            ExtraCullMargin = 4096f,
+        };
+        AddChild(_dome);
+        _material = mat;
+    }
+
+    public void UpdateAtmosphere(
+        float delta,
+        string targetBiome,
+        DepthLayer depth,
+        double minutes,
+        bool isNight,
+        int moonPhase,
+        float daylight,
+        float twilight,
+        Color skyTint,
+        Color panoramaTint,
+        Color cloudColor,
+        Color celestialColor,
+        Vector3 celestialDir,
+        bool rainActive,
+        bool bloodMoonActive,
+        float eclipseLight,
+        float windSpeed,
+        bool snapTransition = false)
+    {
+        if (depth == DepthLayer.Underworld)
+            targetBiome = "Underworld";
+        if (!_panoramas.ContainsKey(targetBiome) && Array.IndexOf(SupportedBiomes, targetBiome) < 0)
+            targetBiome = "Forest";
+
+        if (snapTransition)
+        {
+            _primaryBiome = targetBiome;
+            _secondaryBiome = targetBiome;
+            _biomeBlend = 0f;
+            BindPanoramaTextures();
+        }
+        else if (targetBiome != _secondaryBiome)
+        {
+            if (_biomeBlend >= 0.5f)
+                _primaryBiome = _secondaryBiome;
+            _secondaryBiome = targetBiome;
+            _biomeBlend = _primaryBiome == _secondaryBiome ? 0f : 0.001f;
+            BindPanoramaTextures();
+        }
+        else if (_primaryBiome != _secondaryBiome)
+        {
+            _biomeBlend = Mathf.MoveToward(_biomeBlend, 1f, Mathf.Max(0.001f, delta) * 1.4f);
+            if (_biomeBlend >= 0.999f)
+            {
+                _primaryBiome = _secondaryBiome;
+                _biomeBlend = 0f;
+                BindPanoramaTextures();
+            }
+        }
+
+        // Advance cloud drift proportional to vanilla wind speed with a gentle baseline breeze.
+        float driftBase = 0.0035f + windSpeed * 0.014f;
+        _cloudScrollFar = (_cloudScrollFar + delta * driftBase * 0.55f) % 1f;
+        _cloudScrollNear = (_cloudScrollNear + delta * driftBase * 1.0f) % 1f;
+        if (_cloudScrollFar < 0f) _cloudScrollFar += 1f;
+        if (_cloudScrollNear < 0f) _cloudScrollNear += 1f;
+
+        // Follow whichever Camera3D is currently rendering (player camera or showcase free_cam).
+        if (_dome != null && IsInsideTree())
+        {
+            var cam = GetViewport()?.GetCamera3D();
+            if (cam != null && GodotObject.IsInstanceValid(cam))
+            {
+                _dome.GlobalPosition = cam.GlobalPosition;
+                float safeScale = cam.Far < 380f ? Mathf.Max(0.15f, (cam.Far * 0.82f) / DefaultDomeRadius) : 1f;
+                _dome.Scale = Vector3.One * safeScale;
+            }
+        }
+
+        if (_material == null) return;
+
+        float nightAmount = 1f - daylight;
+        float starAlpha = Mathf.Clamp((nightAmount - 0.35f) / 0.65f, 0f, 1f) * (rainActive ? 0.25f : 1f) * (1f - eclipseLight * 0.6f);
+        float undergroundDim = depth switch
+        {
+            DepthLayer.Underground => 0.72f,
+            DepthLayer.Cavern => 0.98f,
+            _ => 0f,
+        };
+        float cloudOpacity = depth == DepthLayer.Underworld
+            ? 0f
+            : Mathf.Clamp((rainActive ? 1.0f : 0.95f) * (1f - undergroundDim), 0f, 1f);
+
+        _material.SetShaderParameter("pano_blend", _biomeBlend);
+        _material.SetShaderParameter("sky_tint", new Vector3(skyTint.R, skyTint.G, skyTint.B));
+        _material.SetShaderParameter("night_amount", nightAmount);
+        _material.SetShaderParameter("twilight_amount", twilight * (1f - eclipseLight));
+        _material.SetShaderParameter("cloud_color", new Vector3(cloudColor.R, cloudColor.G, cloudColor.B));
+        _material.SetShaderParameter("cloud_opacity", cloudOpacity);
+        _material.SetShaderParameter("cloud_scroll_far", _cloudScrollFar);
+        _material.SetShaderParameter("cloud_scroll_near", _cloudScrollNear);
+        _material.SetShaderParameter("panorama_tint", new Vector3(panoramaTint.R, panoramaTint.G, panoramaTint.B));
+        _material.SetShaderParameter("underground_dim", undergroundDim);
+        _material.SetShaderParameter("is_underworld", depth == DepthLayer.Underworld);
+        _material.SetShaderParameter("celestial_dir", celestialDir.Normalized());
+        _material.SetShaderParameter("celestial_color", new Vector3(celestialColor.R, celestialColor.G, celestialColor.B));
+        _material.SetShaderParameter("is_moon", isNight);
+        _material.SetShaderParameter("moon_phase", (float)(moonPhase & 7));
+        _material.SetShaderParameter("star_alpha", starAlpha);
+        _material.SetShaderParameter("blood_moon_amount", bloodMoonActive && isNight ? 1f : 0f);
+    }
+
+    public void SetMoonStyle(int style)
+    {
+        _activeMoonStyle = Math.Clamp(style, 0, _moons.Length - 1);
+        if (_material != null && _moons[_activeMoonStyle] is { } tex)
+            _material.SetShaderParameter("moon_texture", tex);
+    }
+
+    private void BindPanoramaTextures()
+    {
+        if (_material == null) return;
+        if (_panoramas.TryGetValue(_primaryBiome, out var a))
+            _material.SetShaderParameter("pano_primary", a);
+        if (_panoramas.TryGetValue(_secondaryBiome, out var b))
+            _material.SetShaderParameter("pano_secondary", b);
+    }
+}

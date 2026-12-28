@@ -166,6 +166,8 @@ public partial class Boss
             BottomOffsetY = -frameHeightPx * px * 0.5f,
             AlwaysAnimate = frames > 1,
         };
+        if (GetNodeOrNull<Node3D>("Model/Model3D") != null)
+            overlay.SuppressMesh = true;
         AddChild(overlay);
         _pirateOverlays.Add((overlay, screenXpx, screenYpx));
     }

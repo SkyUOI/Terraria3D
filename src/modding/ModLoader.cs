@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 using Godot;
+using Terraria3D.commands;
 using Terraria3D.entities;
 using Terraria3D.entities.components;
 using Terraria3D.modding.assembly;
@@ -105,6 +106,7 @@ public static class ModLoader
         GD.Print("[ModLoader] Unloading all mods...");
 
         HookManager.UnsubscribeAll("*");
+        TShockCommandService.ClearModCommands();
 
         for (int i = Mods.Count - 1; i >= 0; i--)
         {

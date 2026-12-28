@@ -58,6 +58,7 @@ public partial class BossHazardProjectile : Node3D
     private float _age;
     private OmniLight3D? _light;
     private Hd2dSprite? _sprite;
+    private Node3D? _model3d;
 
     public override void _Ready()
     {
@@ -82,6 +83,9 @@ public partial class BossHazardProjectile : Node3D
                     AlwaysAnimate = count > 1,
                 };
                 AddChild(_sprite);
+                string? npcModel = entities.enemies.EnemyModel3D.ResolveNpcSpriteToModelId(SpriteName);
+                if (!string.IsNullOrEmpty(npcModel))
+                    _model3d = entities.enemies.EnemyModel3D.TryAttachCenteredModel(_sprite, npcModel);
             }
         }
         if (_sprite == null)
@@ -185,6 +189,8 @@ public partial class BossHazardProjectile : Node3D
             }
         }
         GlobalPosition = next;
+        if (_model3d != null && GodotObject.IsInstanceValid(_model3d))
+            _model3d.RotateY(dt * 2.2f);
 
         if (Armed && TargetPlayer != null && GodotObject.IsInstanceValid(TargetPlayer) && !TargetPlayer.IsDead)
         {

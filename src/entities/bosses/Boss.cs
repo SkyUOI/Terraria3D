@@ -956,6 +956,11 @@ public partial class Boss : Entity
             AddChild(coreSprite);
             MainSprite = coreSprite;
             BodyMesh = coreSprite.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
+            if (BossModel3D.AttachPartModel(this, "MoonLordCore", 1.0f) is { } coreModel)
+            {
+                coreModel.Position = new Vector3(0f, -1.7f, 0f);
+                coreSprite.SuppressMesh = true;
+            }
 
             DamageImmune = true;
             var spawner = MainScene?.SpawnManager;
@@ -2738,6 +2743,9 @@ public partial class Boss : Entity
             MaterialOverride = _betsyWingLeftMat,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
+        bool has3dModel = GetNodeOrNull<Node3D>("Model/Model3D") != null;
+        _betsyWingRight.Visible = !has3dModel;
+        _betsyWingLeft.Visible = !has3dModel;
         AddChild(_betsyWingRight);
         AddChild(_betsyWingLeft);
     }

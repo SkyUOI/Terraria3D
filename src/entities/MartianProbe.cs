@@ -30,6 +30,7 @@ public partial class MartianProbe : Entity
     private float _patrolClock;
     private float _scanTicks;
     private OmniLight3D? _light;
+    private enemies.EnemyModel3D? _model3d;
 
     public static MartianProbe? Spawn(Main? main, Vector3 worldPos)
     {
@@ -115,12 +116,15 @@ public partial class MartianProbe : Entity
             ShadowEnabled = false,
         };
         AddChild(_light);
+        _model3d = enemies.EnemyModel3D.TryAttach(this, "MartianProbe");
     }
 
     public override void _PhysicsProcess(double delta)
     {
         if (IsDead) return;
-        StepProbe((float)delta);
+        float dt = (float)delta;
+        StepProbe(dt);
+        _model3d?.Update(dt);
     }
 
     /// <summary>Deterministic test helper: advance probe AI by the given seconds at 60 Hz.</summary>

@@ -376,6 +376,103 @@ public partial class SoundManager : Node
     public static void PlayDig(string blockId, Vector3 position) =>
         PlaySpatial(PickDigSound(blockId), position, -5f, 0.1f);
 
+    // Vanilla WorldGen.KillTile_PlaySounds tile classification (1.4.8.5).
+    private static readonly HashSet<int> TinkTiles =
+    [
+        1, 6, 7, 8, 9, 22, 140, 25, 37, 38, 39, 41, 43, 44, 45, 46, 47, 48, 56, 58,
+        63, 64, 65, 66, 67, 68, 75, 76, 107, 108, 111, 117, 118, 119, 120, 121, 122,
+        150, 151, 152, 153, 154, 155, 156, 160, 161, 166, 167, 168, 169, 175, 176, 177,
+        203, 202, 204, 206, 211, 221, 222, 223, 226, 248, 249, 250, 272, 273, 274, 478,
+        284, 325, 346, 347, 348, 350, 367, 357, 368, 369, 370, 407, 472, 473, 500, 501,
+        502, 503, 546, 557, 566, 618, 408, 409, 669, 670, 671, 672, 673, 674, 675, 676,
+        677, 678, 679, 680, 681, 682, 683, 684, 685, 686, 687, 689, 688, 690, 691, 692,
+        726, 749, 747, 743, 735, 737, 745, 750, 733, 472, 473,
+    ];
+
+    private static readonly HashSet<int> GrassSoundTiles =
+    [
+        518, 519, 528, 529, 549, 637, 638, 636, 530, 705, 3, 110, 24, 254, 82, 83, 84,
+        384, 227, 32, 51, 697, 52, 61, 703, 62, 69, 655, 71, 73, 74, 113, 115, 184, 192,
+        205, 233, 352, 382, 624, 656, 700, 701, 201,
+    ];
+
+    private static readonly HashSet<int> LiquidShatterTiles =
+        [13, 54, 326, 327, 328, 329, 345, 458, 459, 507, 508, 708, 748];
+
+    private static readonly HashSet<int> CoinSoundTiles = [330, 331, 332, 333];
+
+    /// <summary>
+    /// Vanilla WorldGen.KillTile_PlaySounds primary sound for a tile ID and hit/break state.
+    /// <paramref name="roll"/> makes random variant selection deterministic in tests.
+    /// </summary>
+    public static string ResolveTileImpactSound(int tileId, bool broke, int? roll = null)
+    {
+        int Pick(int count) => ((roll ?? GD.RandRange(0, count - 1)) % count + count) % count;
+        if (tileId is 127 or 623) return "Item_27";
+        if (tileId is 147 or 224)
+            return Pick(2) == 0 ? "Item_48" : "Item_49";
+        if (tileId is 161 or 163 or 164 or 200 or 541 or 736) return "Item_50";
+        if (GrassSoundTiles.Contains(tileId)) return "Grass";
+        if (tileId is 481 or 482 or 483) return "Item_127";
+        if (TinkTiles.Contains(tileId)) return $"Tink_{Pick(3)}";
+        if (tileId == 666) return "Item_177";
+        if (tileId == 739) return "NPC_Hit_25";
+        if (tileId is 231 or 195 or 474) return "NPC_Killed_1";
+        if (tileId == 314) return "Item_52";
+        if (CoinSoundTiles.Contains(tileId)) return "Coins";
+        if (tileId is 162 or 385 or 129 or 165)
+            return broke ? "Item_27" : $"Dig_{Pick(3)}";
+        if (tileId == 138) return string.Empty;
+        return $"Dig_{Pick(3)}";
+    }
+
+    /// <summary>Vanilla extra break-only sound(s) played after the primary tile sound.</summary>
+    public static string ResolveTileImpactExtraSound(int tileId, bool broke)
+    {
+        if (tileId == 231) return "Item_173";
+        if (broke && LiquidShatterTiles.Contains(tileId)) return "Shatter";
+        return string.Empty;
+    }
+
+    /// <summary>
+    /// 3D positional mining impact using vanilla KillTile_PlaySounds tile mapping for both
+    /// failed/cracking hits and the final break.
+    /// </summary>
+    public static void PlayTileImpact(int tileId, bool broke, Vector3 position, int? roll = null)
+    {
+        string primary = ResolveTileImpactSound(tileId, broke, roll);
+        if (!string.IsNullOrEmpty(primary))
+            PlayAt(primary, position, -5f, 0.1f);
+        string extra = ResolveTileImpactExtraSound(tileId, broke);
+        if (!string.IsNullOrEmpty(extra))
+            PlayAt(extra, position, -5f, 0.08f);
+    }
+
+    // Vanilla WorldGen.KillWall_PlaySounds wall classification (1.4.8.5).
+    private static readonly HashSet<int> WallShatterTypes =
+    [
+        241, 88, 89, 90, 91, 92, 93, 21, 186, 136, 137, 168, 169, 172, 226, 227,
+        242, 243, 347, 365,
+    ];
+
+    /// <summary>Vanilla KillWall_PlaySounds sound name for a WallID.</summary>
+    public static string ResolveWallImpactSound(int wallType, int? roll = null)
+    {
+        int Pick(int count) => ((roll ?? GD.RandRange(0, count - 1)) % count + count) % count;
+        if (WallShatterTypes.Contains(wallType)) return "Shatter";
+        if (wallType is >= 63 and <= 70 or 264 or 265 or 268) return "Grass";
+        if (wallType == 357) return "NPC_Hit_25";
+        return $"Dig_{Pick(3)}";
+    }
+
+    /// <summary>3D positional wall hammer impact (KillWall_PlaySounds).</summary>
+    public static void PlayWallImpact(int wallType, bool broke, Vector3 position, int? roll = null)
+    {
+        string sound = ResolveWallImpactSound(wallType, roll);
+        if (!string.IsNullOrEmpty(sound))
+            PlayAt(sound, position, -5f, 0.1f);
+    }
+
     public static void PlaySwing() => PlaySpatial("Item_1", null, -6f, 0.08f);
     public static void PlaySwing(Vector3 position) => PlaySpatial("Item_1", position, -6f, 0.08f);
     public static void PlayBow() => PlaySpatial("Item_5", null, -5f, 0.08f);

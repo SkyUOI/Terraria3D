@@ -245,8 +245,10 @@ func test_well_fed_melee_pick_timing_and_expert_regen() -> void:
 	assert_bool(absf(float(player.PickSpeedMultiplier) - 0.85) < 0.0001).is_true()
 	player.UseSelectedItem()
 	var boosted_pick_cd := float(player.UseCooldownRemaining)
-	assert_bool(absf(boosted_pick_cd - base_pick_cd * 0.85) < 0.005).override_failure_message(
-		"Well Fed3 pickaxe cooldown expected %f got %f" % [base_pick_cd * 0.85, boosted_pick_cd]).is_true()
+	# Vanilla itemTime = (int)(useTime * pickSpeed): int(15 * 0.85) = 12 ticks, not 12.75.
+	var expected_pick_cd := float(int(15.0 * 0.85)) / 60.0
+	assert_bool(absf(boosted_pick_cd - expected_pick_cd) < 0.002).override_failure_message(
+		"Well Fed3 pickaxe cooldown expected %f got %f" % [expected_pick_cd, boosted_pick_cd]).is_true()
 	await _wait_use_cooldown(player)
 	player.RemoveBuff("WellFed3")
 	await get_tree().process_frame

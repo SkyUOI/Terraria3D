@@ -10,6 +10,8 @@ namespace Terraria3D.entities.enemies;
 /// </summary>
 public partial class Enemy : Entity
 {
+    private EnemyModel3D? _model3d;
+
     public override void _Ready()
     {
         base._Ready();
@@ -18,6 +20,7 @@ public partial class Enemy : Entity
         AddToGroup("enemy");
         ApplySlimeTint();
         ApplyEnemySprite();
+        _model3d = EnemyModel3D.TryAttach(this);
     }
 
     private void ApplyEnemySprite()
@@ -438,6 +441,7 @@ public partial class Enemy : Entity
                 Velocity = hopDir * (MoveSpeed * 1.45f) + Vector3.Up * 5.8f;
             }
         }
+        _model3d?.Update((float)delta);
         base._PhysicsProcess(delta);
     }
 

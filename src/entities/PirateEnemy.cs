@@ -78,6 +78,7 @@ public partial class PirateEnemy : Entity
     private float _captainTimer = 0.4f;
     private int _captainBurstRemaining = 20;
     private float _animClock;
+    private enemies.EnemyModel3D? _model3d;
 
     public static PirateEnemy? Spawn(Main? main, int npcId, Vector3 worldPos)
     {
@@ -185,6 +186,7 @@ public partial class PirateEnemy : Entity
         AddToGroup("enemy");
         if (NpcId == 662)
             ApplyGhostAppearance();
+        _model3d = enemies.EnemyModel3D.TryAttach(this, Data.NameKey);
     }
 
     private void ApplyGhostAppearance()
@@ -264,6 +266,7 @@ public partial class PirateEnemy : Entity
                 : Vector3.Zero;
             Velocity = dir * MoveSpeed + wobble;
             MoveAndSlide();
+            _model3d?.Update(dt);
             return;
         }
 
@@ -294,6 +297,7 @@ public partial class PirateEnemy : Entity
         else if (Velocity.Y < 0f)
             Velocity = new Vector3(Velocity.X, 0f, Velocity.Z);
         MoveAndSlide();
+        _model3d?.Update(dt);
     }
 
     private void TickRanged(float dt, float dist, Vector3 targetCenter)

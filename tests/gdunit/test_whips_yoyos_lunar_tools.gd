@@ -135,23 +135,29 @@ func test_whips_yoyos_lunar_drills_chainsaws_icons_recipes_and_powers() -> void:
 		assert_bool(player.CraftItemInGraveyardForTest(result_id)).override_failure_message(
 			result_id + " recipe should fail when short").is_false()
 
-	# Lunar pillar drills (pick 225) each break Adamantite Ore (requires 150, 160 HP) in one hit.
+	# Lunar pillar drills (pick 225) deal pickPower / 4 = 56 to Adamantite Ore (requires 150),
+	# so two hits are needed under vanilla 100-point accumulation.
 	var tool = world.Terrain.get_voxel_tool()
 	for drill_id in DRILLS:
 		var cell := _air_cell(world, player, Vector3i(-5 - (int(ICONS[drill_id]) % 9), 0, -5))
 		tool.value = int(world.GetBlockModel("AdamantiteOre")); tool.do_box(cell, cell)
 		await get_tree().process_frame
 		assert_bool(player.HitVoxelWithTool(cell, str(drill_id))).override_failure_message(
-			str(drill_id) + " (pick 225) should break Adamantite Ore in one hit").is_true()
+			str(drill_id) + " (pick 225) first hit should crack Adamantite Ore").is_false()
+		assert_bool(player.HitVoxelWithTool(cell, str(drill_id))).override_failure_message(
+			str(drill_id) + " (pick 225) second hit should break Adamantite Ore").is_true()
 		assert_int(int(world.GetVoxelModel(cell))).is_equal(0)
 
-	# Lunar pillar chainsaws (axe 27) chop tree trunks.
+	# Lunar pillar chainsaws (axe 27 -> int(32.4)=32) chop tree trunks in 4 hits.
 	for saw_id in CHAINSAWS:
 		var cell := _air_cell(world, player, Vector3i(-15 - (int(ICONS[saw_id]) % 9), 0, -5))
 		tool.value = int(world.GetBlockModel("Trunk")); tool.do_box(cell, cell)
 		await get_tree().process_frame
+		for _i in range(3):
+			assert_bool(player.HitVoxelWithTool(cell, str(saw_id))).override_failure_message(
+				str(saw_id) + " should crack a trunk before final hit").is_false()
 		assert_bool(player.HitVoxelWithTool(cell, str(saw_id))).override_failure_message(
-			str(saw_id) + " should chop a trunk").is_true()
+			str(saw_id) + " should chop a trunk on hit 4").is_true()
 		assert_int(int(world.GetVoxelModel(cell))).is_equal(0)
 	tool = null
 	await Helper.dispose_world(self, world)

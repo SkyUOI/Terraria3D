@@ -12,8 +12,16 @@ public partial class Player : CharacterBody3D, IDamageable
 {
     public float MinionKnockbackBonus => Buffs.GetCombinedEffects().MinionKnockbackBonus;
 
-    /// <summary>Vanilla pickSpeed multiplier (1.0 base; Well Fed reduces by 5/10/15%, min 0.3).</summary>
-    public float PickSpeedMultiplier => Mathf.Max(0.3f, 1f - Buffs.GetCombinedEffects().PickSpeedReduction);
+    /// <summary>
+    /// Vanilla Player.pickSpeed multiplier: 1.0 base minus buff reductions (Mining potion
+    /// 0.25, Well Fed 0.05/0.10/0.15), mining armor pieces (0.1 each) and chiselSpeed
+    /// accessories (Ancient Chisel / Hand Of Creation 0.25 once), clamped to a 0.3 minimum.
+    /// </summary>
+    public float PickSpeedMultiplier => Mathf.Max(0.3f,
+        1f - Buffs.GetCombinedEffects().PickSpeedReduction - Equipment.PickSpeedReduction);
+
+    public float EquipmentPickSpeedReduction => Equipment.PickSpeedReduction;
+    public bool HasChiselSpeedEquipment => Equipment.HasChiselSpeed;
 
     /// <summary>True when any Well Fed food buff tier is active (BuffID.Sets.IsWellFed 26/206/207).</summary>
     public bool HasWellFedBuff =>

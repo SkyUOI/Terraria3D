@@ -306,6 +306,9 @@ func test_all_wall_catalog_place_smartcursor_hammer_persist():
 	player.ClearMainInventory()
 	player.GiveItem("WoodenHammer", 1)
 	assert_bool(player.SelectItemById("WoodenHammer")).is_true()
+	# DirtWall 16 is a house wall: WoodenHammer deals 37 per hit -> 3 hits to 100.
+	assert_bool(player.RemoveWallWithHammer(placed_cell, placed_norm)).is_false()
+	assert_bool(player.RemoveWallWithHammer(placed_cell, placed_norm)).is_false()
 	assert_bool(player.RemoveWallWithHammer(placed_cell, placed_norm)).is_true()
 	assert_str(str(world.Walls.GetWallId(placed_cell, placed_norm))).is_empty()
 

@@ -27,8 +27,11 @@ public partial class LightingSystem : Node
     public static readonly Color TorchLightColor = new(1f, 0.95f, 0.8f);
     public static readonly Color LavaLightColor = new(0.55f, 0.33f, 0.11f);
     public static readonly Color ShimmerLightColor = new(0.72f, 0.40f, 0.95f);
-    public static readonly Color AmbientLightColor = new(0.035f, 0.042f, 0.06f);
+    // Calibrated to vanilla Underground.png: deep dark crevices outside torchlight falloff.
+    public static readonly Color AmbientLightColor = new(0.018f, 0.020f, 0.028f);
     private const float SunGain = 0.98f;
+    private const int BiomeTintGrid = 64;
+    private const int BiomeTintCellScale = 2;
 
     public Main MainScene { get; set; } = null!;
 
@@ -54,6 +57,9 @@ public partial class LightingSystem : Node
     private readonly byte[] _sliceBytes = new byte[GridX * GridY * 4];
     private readonly Godot.Collections.Array<Image> _images = new();
     private ImageTexture3D? _texture;
+    private readonly byte[] _biomeTintBytes = new byte[BiomeTintGrid * BiomeTintGrid * 4];
+    private Image? _biomeTintImage;
+    private ImageTexture? _biomeTintTexture;
 
     private Vector3I _origin;
     private Vector3I _centerCell;
@@ -203,6 +209,8 @@ public partial class LightingSystem : Node
         _surfaceCache.Clear();
         _images.Clear();
         _texture = null;
+        _biomeTintImage = null;
+        _biomeTintTexture = null;
         base._ExitTree();
     }
 
@@ -611,6 +619,72 @@ public partial class LightingSystem : Node
             _texture.Update(_images);
         }
         BlockPalette.SetLightVolume(_texture, new Vector3(_origin.X, _origin.Y, _origin.Z), new Vector3(GridX, GridY, GridZ));
+        UploadBiomeTintMap();
+    }
+
+    /// <summary>
+    /// Upload a lightweight 64x64 world-space biome foliage tint map covering 128x128 voxels
+    /// around the player so Leaves canopies reflect authentic vanilla Tree_Tops biome palettes
+    /// (violet Corruption, crimson Crimson, bright tropical Palm/Jungle, emerald Forest).
+    /// </summary>
+    private void UploadBiomeTintMap()
+    {
+        int span = BiomeTintGrid * BiomeTintCellScale;
+        int originX = _centerCell.X - span / 2;
+        int originZ = _centerCell.Z - span / 2;
+        for (int tz = 0; tz < BiomeTintGrid; tz++)
+        {
+            int wz = originZ + tz * BiomeTintCellScale + 1;
+            for (int tx = 0; tx < BiomeTintGrid; tx++)
+            {
+                int wx = originX + tx * BiomeTintCellScale + 1;
+                byte r = 0, g = 0, b = 0, a = 0;
+                if (Math.Abs(wx) >= WorldPlan.OceanStartX - 3 && Math.Abs(wz) <= WorldPlan.MacroHalfZ + 22)
+                {
+                    // Sea.png tropical palm frond green
+                    r = 124; g = 204; b = 46; a = 220;
+                }
+                else
+                {
+                    string biome = BiomeDetector.GetGenerationBiome(wx, wz);
+                    switch (biome)
+                    {
+                        case "Corruption":
+                            // Corrupt.png deep violet-indigo Ebonwood foliage
+                            r = 114; g = 92; b = 192; a = 255;
+                            break;
+                        case "Crimson":
+                            // Crimson blood-red Shadewood foliage
+                            r = 196; g = 58; b = 68; a = 255;
+                            break;
+                        case "Jungle":
+                            // Vibrant warm tropical rainforest canopy
+                            r = 98; g = 188; b = 40; a = 195;
+                            break;
+                        case "Hallow":
+                            // Pastel Hallow canopy
+                            r = 86; g = 198; b = 222; a = 235;
+                            break;
+                    }
+                }
+                int off = (tz * BiomeTintGrid + tx) * 4;
+                _biomeTintBytes[off] = r;
+                _biomeTintBytes[off + 1] = g;
+                _biomeTintBytes[off + 2] = b;
+                _biomeTintBytes[off + 3] = a;
+            }
+        }
+        if (_biomeTintImage == null)
+        {
+            _biomeTintImage = Image.CreateFromData(BiomeTintGrid, BiomeTintGrid, false, Image.Format.Rgba8, _biomeTintBytes);
+            _biomeTintTexture = ImageTexture.CreateFromImage(_biomeTintImage);
+        }
+        else
+        {
+            _biomeTintImage.SetData(BiomeTintGrid, BiomeTintGrid, false, Image.Format.Rgba8, _biomeTintBytes);
+            _biomeTintTexture!.Update(_biomeTintImage);
+        }
+        BlockPalette.SetBiomeTintMap(_biomeTintTexture!, new Vector2(originX, originZ), new Vector2(span, span));
     }
 
     private bool TryIndex(Vector3I cell, out int idx)

@@ -16,17 +16,10 @@ public partial class MainGameUi
 {
     private const int MaxBuffSlots = 44;
     private const int BuffColumns = 11;
-    private const int StatusFeedMaxLines = 7;
-    private const float StatusFeedDuration = 9f;
+    private const int StatusFeedMaxLines = ChatVisibleLineCountMax;
+    private const float StatusFeedDuration = ChatMessageVisibleSeconds;
     private const float StatusFeedFade = 1.5f;
     private const float BreathStep = 20f;
-
-    private sealed class StatusEntry
-    {
-        public string Text = "";
-        public Color Color = Colors.White;
-        public float Remaining;
-    }
 
     private sealed class BuffSlotWidget
     {
@@ -140,7 +133,6 @@ public partial class MainGameUi
     private int _visibleBuffSlots;
     private Control _statusFeed = null!;
     private readonly Label[] _statusLabels = new Label[StatusFeedMaxLines];
-    private readonly List<StatusEntry> _statusEntries = new();
     private Control _invasionProgressLayer = null!;
     private Control _invasionWavePanel = null!;
     private Control _invasionTitlePanel = null!;
@@ -188,7 +180,7 @@ public partial class MainGameUi
     private string _lastInvasion = string.Empty;
     private readonly HashSet<string> _knownBosses = new();
 
-    public int StatusFeedCount => _statusEntries.Count;
+    public int StatusFeedCount => _visibleChatLines.Count;
     public int VisibleBreathBubbleCount => _visibleBreathCount;
     public int VisibleBuffSlotCount => _visibleBuffSlots;
     public bool InvasionProgressHudVisible => _invasionProgressLayer?.Visible == true;
@@ -198,15 +190,9 @@ public partial class MainGameUi
     public float InvasionProgressFraction => _invasionFraction;
 
     public string StatusFeedText(int index) =>
-        index >= 0 && index < _statusEntries.Count ? _statusEntries[index].Text : string.Empty;
+        index >= 0 && index < _visibleChatLines.Count ? _visibleChatLines[index].Text : string.Empty;
 
-    public void PushStatusMessage(string text, Color? color = null)
-    {
-        if (string.IsNullOrWhiteSpace(text) || _statusFeed == null) return;
-        _statusEntries.Add(new StatusEntry { Text = text, Color = color ?? Colors.White, Remaining = StatusFeedDuration });
-        while (_statusEntries.Count > StatusFeedMaxLines)
-            _statusEntries.RemoveAt(0);
-    }
+    public void PushStatusMessage(string text, Color? color = null) => AddChatMessage(text, color ?? Colors.White);
 
     private void BuildStatusHud()
     {
@@ -258,8 +244,8 @@ public partial class MainGameUi
         _statusFeed = Layer(_hudRoot, "WorldStatusFeed");
         for (int i = 0; i < StatusFeedMaxLines; i++)
         {
-            var line = Caption(_statusFeed, $"StatusLine_{i}", "", 0, 0, 17, 2);
-            line.Size = new Vector2(620, 23);
+            var line = Caption(_statusFeed, $"StatusLine_{i}", "", 0, 0, ChatFontSize, 2);
+            line.Size = new Vector2(620, ChatLineStepY);
             line.Visible = false;
             _statusLabels[i] = line;
         }
@@ -503,13 +489,7 @@ public partial class MainGameUi
 
     private void LayoutStatusHud()
     {
-        if (_statusFeed == null) return;
-        float feedHeight = StatusFeedMaxLines * 23f;
-        _statusFeed.Size = new Vector2(Mathf.Min(640f, Mathf.Max(200f, _hudRoot.Size.X - 40f)), feedHeight);
-        _statusFeed.Position = new Vector2(20f, Mathf.Max(120f, _hudRoot.Size.Y - feedHeight - 28f)).Round();
-        float width = _statusFeed.Size.X;
-        foreach (var line in _statusLabels)
-            line.Size = new Vector2(width, 23);
+        LayoutChatHud();
         for (int i = 0; i < _buffSlots.Length; i++)
         {
             int col = i % BuffColumns;
@@ -871,7 +851,7 @@ public partial class MainGameUi
     {
         var active = Player?.Buffs?.ActiveBuffs;
         if (_buffBar == null) return;
-        bool visible = !BlocksWorldInput;
+        bool visible = !BlocksWorldInput || ChatOpen;
         _buffBar.Visible = visible;
         if (!visible)
         {
@@ -1011,31 +991,7 @@ public partial class MainGameUi
         }
     }
 
-    private void UpdateStatusFeed(float dt)
-    {
-        for (int i = _statusEntries.Count - 1; i >= 0; i--)
-        {
-            _statusEntries[i].Remaining -= dt;
-            if (_statusEntries[i].Remaining <= 0f)
-                _statusEntries.RemoveAt(i);
-        }
-        for (int i = 0; i < _statusLabels.Length; i++)
-        {
-            var label = _statusLabels[i];
-            if (i >= _statusEntries.Count)
-            {
-                label.Visible = false;
-                continue;
-            }
-            var entry = _statusEntries[i];
-            label.Visible = true;
-            if (label.Text != entry.Text) label.Text = entry.Text;
-            float alpha = Mathf.Clamp(entry.Remaining / StatusFeedFade, 0f, 1f);
-            label.SelfModulate = new Color(entry.Color.R, entry.Color.G, entry.Color.B, alpha);
-            int row = StatusFeedMaxLines - _statusEntries.Count + i;
-            label.Position = new Vector2(0, row * 23f);
-        }
-    }
+    private void UpdateStatusFeed(float dt) => UpdateChatMonitor(dt);
 
     private bool PointInBuffBar(Vector2 point)
     {

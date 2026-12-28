@@ -77,6 +77,7 @@ public partial class FrostLegionEnemy : Entity
     private int _ai2;
     private bool _jumpedThisFrame;
     private float _aiTickAccumulator;
+    private enemies.EnemyModel3D? _model3d;
 
     private static int NpcIdForType(string typeId) => typeId switch
     {
@@ -193,6 +194,7 @@ public partial class FrostLegionEnemy : Entity
         base._Ready();
         AddToGroup("frost_enemy");
         AddToGroup("enemy");
+        _model3d = enemies.EnemyModel3D.TryAttach(this, Data.NameKey);
     }
 
     private void PlayEnemySound(string sound, float volumeDb)
@@ -366,6 +368,7 @@ public partial class FrostLegionEnemy : Entity
         for (int i = 0; i < ticks; i++)
             TickAi60(grounded);
         FinishPhysicsStep(dt);
+        _model3d?.Update(dt);
     }
 
     private void FinishPhysicsStep(float dt)

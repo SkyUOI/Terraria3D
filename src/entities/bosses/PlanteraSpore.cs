@@ -18,6 +18,7 @@ public partial class PlanteraSpore : Node3D
     private Vector3 _velPx;
     private float _age;
     private bool _hit;
+    private Node3D? _model3d;
 
     public override void _Ready()
     {
@@ -30,7 +31,7 @@ public partial class PlanteraSpore : Node3D
         if (frames.Length > 0)
         {
             const float pixel = 0.045f;
-            AddChild(new Hd2dSprite
+            var sporeSprite = new Hd2dSprite
             {
                 Name = "SporeSprite",
                 SpriteName = "NPC_265",
@@ -41,7 +42,13 @@ public partial class PlanteraSpore : Node3D
                 PixelWorldSize = pixel,
                 BottomOffsetY = -frames[0].Height * pixel * 0.5f,
                 AlwaysAnimate = false,
-            });
+            };
+            AddChild(sporeSprite);
+            _model3d = enemies.EnemyModel3D.TryAttachCenteredModel(sporeSprite, "Spore");
+        }
+        else
+        {
+            _model3d = enemies.EnemyModel3D.TryAttachCenteredModel(this, "Spore");
         }
     }
 
@@ -82,6 +89,8 @@ public partial class PlanteraSpore : Node3D
             _velPx.Y *= Mathf.Pow(0.95f, td);
 
         GlobalPosition += _velPx * Boss.MidMetersPerPxTick * dt;
+        if (_model3d != null && GodotObject.IsInstanceValid(_model3d))
+            _model3d.RotateY(dt * 1.4f);
 
         Vector3 center = TargetPlayer.GlobalPosition + Vector3.Up * 0.75f;
         if (GlobalPosition.DistanceTo(center) <= 1.15f)

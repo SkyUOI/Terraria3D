@@ -23,6 +23,7 @@ public partial class BetsyWyvern : Entity
     private float _diveTimer;
     private float _diveCooldown = 1.2f;
     private bool _diving;
+    private enemies.EnemyModel3D? _model3d;
 
     public override void _Ready()
     {
@@ -42,6 +43,7 @@ public partial class BetsyWyvern : Entity
         AddToGroup("boss_minion");
         ApplyDifficultyScaledStats();
         _phase = (float)GD.RandRange(0.0, Mathf.Tau);
+        _model3d = enemies.EnemyModel3D.TryAttach(this, "DD2WyvernT3");
     }
 
     private void ApplyDifficultyScaledStats()
@@ -112,8 +114,13 @@ public partial class BetsyWyvern : Entity
             }
         }
         Vector3 to = destination - GlobalPosition;
-        if (to.LengthSquared() > 0.0001f)
-            GlobalPosition += to.Normalized() * Mathf.Min(speed, to.Length() * 3f) * dt;
+        Vector3 moveVel = to.LengthSquared() > 0.0001f
+            ? to.Normalized() * Mathf.Min(speed, to.Length() * 3f)
+            : Vector3.Zero;
+        Velocity = moveVel;
+        if (moveVel.LengthSquared() > 0.0001f)
+            GlobalPosition += moveVel * dt;
+        _model3d?.Update(dt);
     }
 
     public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)

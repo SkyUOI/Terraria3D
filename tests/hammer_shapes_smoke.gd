@@ -113,8 +113,9 @@ func run_checks():
 		return fail("Could not hammer to half block for mining test.")
 	var stone_before: int = player.CountInventoryItem("StoneBlock")
 	player.HitVoxelWithTool(cell, "IronPickaxe")
+	player.HitVoxelWithTool(cell, "IronPickaxe")
 	if not player.HitVoxelWithTool(cell, "IronPickaxe"):
-		return fail("IronPickaxe should break the hammered half block in 2 hits.")
+		return fail("IronPickaxe should break the hammered half Stone block in 3 hits.")
 	if current_scene.GetVoxelModel(cell) != 0:
 		return fail("Hammered block was not removed after breaking.")
 	if player.CountInventoryItem("StoneBlock") != stone_before + 1:

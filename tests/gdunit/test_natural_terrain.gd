@@ -215,8 +215,10 @@ func test_natural_terrain_items_recipes_and_block_mappings() -> void:
 			"PlaceSelectedBlockAt failed for " + str(item_id)).is_true()
 		assert_str(str(world.GetVoxelBlockId(cell))).override_failure_message(
 			item_id + " placed wrong block").is_equal(str(item_id))
+		# WorldGen.KillTile_GetItemDrops case 194: BoneBlock drops Bone (154), not Bone Block.
+		var expected_drop := "Bone" if str(item_id) == "BoneBlock" else str(item_id)
 		assert_str(str(world.GetBlockDropItemId(str(item_id)))).override_failure_message(
-			"Drop mapping wrong for " + str(item_id)).is_equal(str(item_id))
+			"Drop mapping wrong for " + str(item_id)).is_equal(expected_drop)
 		assert_bool(player.HitVoxelWithTool(cell, "Picksaw")).override_failure_message(
 			"Picksaw should mine " + str(item_id)).is_true()
 		assert_int(int(world.GetVoxelModel(cell))).override_failure_message(

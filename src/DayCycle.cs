@@ -1,4 +1,5 @@
 using Godot;
+using Terraria3D.world;
 
 namespace Terraria3D;
 
@@ -78,8 +79,12 @@ public partial class DayCycle : Node
     public float CurrentSunEnergy => _light?.LightEnergy ?? 0f;
     public Color SkyTopColorForTest => _sky?.SkyTopColor ?? Colors.Black;
     public Color SkyHorizonColorForTest => _sky?.SkyHorizonColor ?? Colors.Black;
+    public TerrariaSkyBackdrop? SkyBackdrop => _backdrop;
+    public string ActiveVisualBiome => _currentVisualBiome;
 
     private Environment _environment = null!;
+    private TerrariaSkyBackdrop? _backdrop;
+    private string _currentVisualBiome = "Forest";
 
     public override void _Ready()
     {
@@ -87,6 +92,10 @@ public partial class DayCycle : Node
         var worldEnv = GetNode<WorldEnvironment>("../WorldEnvironment");
         _sky = (ProceduralSkyMaterial)worldEnv.Environment.Sky.SkyMaterial;
         _environment = worldEnv.Environment;
+        // Vanilla Terraria renders direct sRGB pixel colors without filmic ACES desaturation.
+        _environment.TonemapMode = Environment.ToneMapper.Linear;
+        _backdrop = new TerrariaSkyBackdrop { Name = "TerrariaSkyBackdrop" };
+        AddChild(_backdrop);
         _audioEnabled = DisplayServer.GetName() != "headless";
         _day = Track("03 Overworld Day");
         _night = Track("01 Overworld Night");
@@ -129,6 +138,30 @@ public partial class DayCycle : Node
     public string GetSurfaceBiome(Vector2I column) =>
         BiomeDetector.GetGenerationBiome(column.X, column.Y);
 
+    public string GetVisualBiomeAt(Vector2I column)
+    {
+        if (WorldPlan.IsInOceanBandVoxelX(column.X))
+            return "Ocean";
+        string gen = BiomeDetector.GetGenerationBiome(column.X, column.Y);
+        if (WorldPlan.HardmodeActive && gen == "Forest" && column.X > 36 && column.Y < -12)
+            return "Hallow";
+        return gen;
+    }
+
+    public void ForceVisualBiomeForTest(string biome)
+    {
+        _currentVisualBiome = string.IsNullOrEmpty(biome) ? "Forest" : biome;
+        _target = _currentVisualBiome switch
+        {
+            "Corruption" => Vector3.Right,
+            "Crimson" => Vector3.Up,
+            "Jungle" => Vector3.Back,
+            _ => Vector3.Zero,
+        };
+        _influence = _target;
+        UpdateSky(snapBackdrop: true);
+    }
+
     private void UpdateBiome(float delta)
     {
         if (GetParent() is not Main { Player: { } player, Terrain: { } terrain }) return;
@@ -138,7 +171,9 @@ public partial class DayCycle : Node
         {
             // Several biomes share voxel IDs. Use the same X/Z field as generation
             // and ease across borders until local biome tile counts are available.
-            _target = GetSurfaceBiome(column) switch
+            string surfaceBiome = GetSurfaceBiome(column);
+            _currentVisualBiome = GetVisualBiomeAt(column);
+            _target = surfaceBiome switch
             {
                 "Corruption" => Vector3.Right,
                 "Crimson" => Vector3.Up,
@@ -186,7 +221,7 @@ public partial class DayCycle : Node
         }
         UpdateBiome((float)delta);
         UpdatePostProcess((float)delta);
-        UpdateSky();
+        UpdateSky((float)delta);
         bool playNightTrack = IsNight || BossActive || CurrentDepth >= DepthLayer.Underground;
         UpdateMusic(playNightTrack, (float)delta);
     }
@@ -362,7 +397,7 @@ public partial class DayCycle : Node
         if (fade <= 0 && player.Playing) player.Stop();
     }
 
-    private void UpdateSky()
+    private void UpdateSky(float delta = 0f, bool snapBackdrop = false)
     {
         float time = (float)Minutes;
         float phase = IsNight ? ((time + 270) % 1440) / 540 : (time - 270) / 900;
@@ -381,19 +416,20 @@ public partial class DayCycle : Node
         float eclipseDim = 1f - 0.50f * eclipse;
         float blackoutDim = 1f - 0.75f * blackout;
         _light.RotationDegrees = new Vector3(-phase * 180, -65, 0);
-        _light.LightEnergy = altitude * (IsNight ? 0.13f : (RainActive ? 0.72f : 1.15f)) * depthDim *
+        _light.LightEnergy = altitude * (IsNight ? 0.15f : (RainActive ? 0.78f : 1.08f)) * depthDim *
             eclipseDim * blackoutDim;
         Color baseLight = IsNight
             ? (BloodMoonActive ? new Color("ff5c6c") : new Color("9cbcff"))
-            : new Color("ffad69").Lerp(Colors.White, altitude);
+            : new Color("ffd1a3").Lerp(Colors.White, Mathf.Pow(Mathf.Clamp(altitude, 0f, 1f), 0.65f));
         if (CurrentDepth == DepthLayer.Underworld)
-            baseLight = new Color("ff6e3a");
+            baseLight = new Color("ff7848");
         if (eclipse > 0.001f)
             baseLight = baseLight.Lerp(new Color(1f, 0.5f, 0.28f), eclipse * 0.75f);
         _light.LightColor = baseLight;
 
-        Color skyTop = new Color("050921").Lerp(new Color("367de1"), daylight);
-        Color skyHor = new Color("19264b").Lerp(new Color("c4eaff"), daylight).Lerp(new Color("ff9561"), twilight);
+        // Calibrated directly to vanilla Background_0.png (#352bf3 zenith -> #84aaf8 horizon).
+        Color skyTop = new Color("050921").Lerp(new Color("3a4df4"), daylight);
+        Color skyHor = new Color("152147").Lerp(new Color("82a9f9"), daylight).Lerp(new Color("ff9a62"), twilight);
         skyTop = BiomeSky(skyTop);
         skyHor = BiomeSky(skyHor);
         if (BloodMoonActive && IsNight)
@@ -403,8 +439,8 @@ public partial class DayCycle : Node
         }
         else if (RainActive)
         {
-            skyTop = skyTop.Lerp(new Color("445163"), 0.55f);
-            skyHor = skyHor.Lerp(new Color("6d7b8c"), 0.55f);
+            skyTop = skyTop.Lerp(new Color("4c5c75"), 0.52f);
+            skyHor = skyHor.Lerp(new Color("77879e"), 0.52f);
         }
         else if (CurrentDepth == DepthLayer.Underworld)
         {
@@ -428,9 +464,106 @@ public partial class DayCycle : Node
         _sky.SkyTopColor = skyTop;
         _sky.SkyHorizonColor = skyHor;
         _sky.GroundHorizonColor = skyHor;
-        Color groundBottom = new Color("080d1d").Lerp(new Color("555664"), daylight);
+        Color groundBottom = new Color("080d1d").Lerp(new Color("4c6f5e"), daylight);
         if (eclipse > 0.001f)
             groundBottom *= 1f - 0.8f * eclipse;
         _sky.GroundBottomColor = groundBottom;
+
+        // Drive the 360-degree vanilla Terraria sky backdrop (clouds, sun/moon, stars, biome horizons).
+        Color skyTint = BiomeSky(Colors.White);
+        if (RainActive)
+            skyTint = skyTint.Lerp(new Color(0.62f, 0.68f, 0.78f), 0.45f);
+        if (eclipse > 0.001f)
+            skyTint = new Color(
+                Mathf.Max(skyTint.R * (1f - 0.925f * eclipse), 20f / 255f),
+                Mathf.Max(skyTint.G * (1f - 0.96f * eclipse), 10f / 255f),
+                Mathf.Max(skyTint.B * (1f - 1.0f * eclipse), 0f));
+
+        Color panoTint = new Color(0.14f, 0.16f, 0.24f).Lerp(Colors.White, daylight);
+        panoTint = BiomeSky(panoTint);
+        if (twilight > 0.001f)
+            panoTint = panoTint.Lerp(new Color(1.0f, 0.78f, 0.62f), twilight * 0.42f);
+        if (BloodMoonActive && IsNight)
+            panoTint = new Color(0.45f, 0.12f, 0.16f);
+        else if (RainActive)
+            panoTint = panoTint.Lerp(new Color(0.64f, 0.70f, 0.78f), 0.40f);
+        if (CurrentDepth == DepthLayer.Underworld)
+            panoTint = new Color(1.0f, 0.92f, 0.86f);
+        if (eclipse > 0.001f)
+            panoTint *= 1f - 0.78f * eclipse;
+
+        Color cloudColor = new Color(0.22f, 0.26f, 0.38f).Lerp(Colors.White, daylight);
+        cloudColor = BiomeSky(cloudColor);
+        if (twilight > 0.001f)
+            cloudColor = cloudColor.Lerp(new Color(1.0f, 0.76f, 0.60f), twilight * 0.55f);
+        if (BloodMoonActive && IsNight)
+            cloudColor = new Color(0.62f, 0.16f, 0.20f);
+        else if (RainActive)
+            cloudColor = cloudColor.Lerp(new Color(0.55f, 0.60f, 0.68f), 0.55f);
+        if (eclipse > 0.001f)
+            cloudColor *= 1f - 0.75f * eclipse;
+
+        Color celestialColor = IsNight
+            ? (BloodMoonActive ? new Color(1.0f, 0.35f, 0.38f) : new Color(0.95f, 0.97f, 1.0f))
+            : new Color(1.0f, 0.88f, 0.66f).Lerp(Colors.White, Mathf.Clamp(altitude * 1.4f, 0f, 1f));
+        if (eclipse > 0.001f && !IsNight)
+            celestialColor = new Color(0.28f, 0.18f, 0.12f);
+
+        // Place the visual Sun/Moon along the sky arc matching DirectionalLight3D direction.
+        Vector3 celestialDir = _light != null && _light.IsInsideTree()
+            ? _light.GlobalBasis.Z.Normalized()
+            : new Vector3(0.25f, 0.68f, -0.68f).Normalized();
+        if (celestialDir.Y < -0.15f)
+            celestialDir = new Vector3(celestialDir.X, -celestialDir.Y, celestialDir.Z);
+
+        float windSpeed = GetParent() is Main { WorldEvents: { } events } ? events.WindSpeedCurrent : 0f;
+        _backdrop?.UpdateAtmosphere(
+            delta,
+            _currentVisualBiome,
+            CurrentDepth,
+            Minutes,
+            IsNight,
+            MoonPhase,
+            daylight,
+            twilight,
+            skyTint,
+            panoTint,
+            cloudColor,
+            celestialColor,
+            celestialDir,
+            RainActive,
+            BloodMoonActive,
+            eclipse,
+            windSpeed,
+            snapBackdrop);
+
+        // Sync seamless shader-space aerial haze & flora wind across all voxel materials.
+        Color hazeColor = CurrentDepth switch
+        {
+            DepthLayer.Underground => new Color(0.05f, 0.045f, 0.055f),
+            DepthLayer.Cavern => new Color(0.015f, 0.015f, 0.02f),
+            DepthLayer.Underworld => new Color(0.32f, 0.08f, 0.05f),
+            _ => _currentVisualBiome switch
+            {
+                "Desert" => skyHor.Lerp(new Color("dfd5ab"), 0.55f * daylight),
+                "Snow" => skyHor.Lerp(new Color("a8cdf4"), 0.45f * daylight),
+                "Corruption" => skyHor.Lerp(new Color("4f467a"), 0.45f * daylight),
+                "Crimson" => skyHor.Lerp(new Color("6e3f44"), 0.40f * daylight),
+                "Ocean" => skyHor.Lerp(new Color("3e6fe0"), 0.35f * daylight),
+                _ => skyHor,
+            },
+        };
+        float hazeStrength = CurrentDepth switch
+        {
+            DepthLayer.Underground => 0.48f,
+            DepthLayer.Cavern => 0.62f,
+            DepthLayer.Underworld => 0.55f,
+            _ => 0.48f,
+        };
+        float hazeStart = CurrentDepth == DepthLayer.Surface ? 44f : 26f;
+        float hazeEnd = CurrentDepth == DepthLayer.Surface ? 98f : 62f;
+        float farSun = CurrentDepth == DepthLayer.Surface ? 1f : 0f;
+        BlockPalette.SetHorizonFog(hazeColor, hazeStart, hazeEnd, hazeStrength, farSun);
+        BlockPalette.SetWindSpeed(windSpeed);
     }
 }

@@ -117,10 +117,17 @@ func test_meteor_gear_armor_tool_brick_recipes_and_icons() -> void:
 	cam.look_at(trunk_world, Vector3.UP)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	player.UseSelectedItem()
-	await get_tree().process_frame
-	assert_int(int(world.GetVoxelModel(trunk_cell))).override_failure_message(
-		"MeteorHamaxe axe mode should chop the trunk").is_equal(0)
+	# Meteor Hamaxe axe 20 deals int(20 * 1.2) = 24 per hit, so 5 hits chop the trunk.
+	var trunk_broke := false
+	for _i in range(5):
+		player.ResetUseCooldownForTest()
+		player.UseSelectedItem()
+		await get_tree().process_frame
+		if int(world.GetVoxelModel(trunk_cell)) == 0:
+			trunk_broke = true
+			break
+	assert_bool(trunk_broke).override_failure_message(
+		"MeteorHamaxe axe mode (24/hit) should chop the trunk in 5 hits").is_true()
 	assert_bool(int(player.CountInventoryItem("Wood")) > 0).is_true()
 
 	# Meteorite Brick block metadata, placement, mining and drop.

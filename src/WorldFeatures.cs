@@ -3020,7 +3020,8 @@ internal static class WorldFeatures
             {
                 if (Math.Abs(x) >= WorldPlan.OceanStartX - 3) continue;
                 uint h = Hash(x, 733, z);
-                if (h % 13 != 0) continue;
+                // Vanilla Forest.png has lush meadow clusters of grass blades & wildflowers.
+                if (h % 5 != 0) continue;
                 string biomeName = BiomeDetector.GetGenerationBiome(x, z);
                 if (biomeName is not ("Forest" or "Jungle")) continue;
                 int ground = GetPlayableSurfaceY(x, z);
@@ -3031,15 +3032,14 @@ internal static class WorldFeatures
                 ushort below = data[index - 1];
                 if ((below != grass && below != jungleGrass) || data[index] != 0) continue;
                 uint pick = h >> 8;
-                // Jungle surface columns add the vanilla tile 61 Jungle Rose and tile 52
-                // Vines cutouts alongside the Forest/Jungle decoration mix.
-                bool vineColumn = vines != 0 && (biomeName == "Forest" && pick % 6 == 0 ||
-                    biomeName == "Jungle" && pick % 7 == 0);
+                // Keep meadow primarily lush green grass tufts punctuated by wildflowers & vines.
+                bool vineColumn = vines != 0 && (biomeName == "Forest" && pick % 14 == 0 ||
+                    biomeName == "Jungle" && pick % 9 == 0);
                 data[index] = vineColumn
                     ? vines
-                    : biomeName == "Jungle" && jungleRose != 0 && pick % 4 == 0
+                    : biomeName == "Jungle" && jungleRose != 0 && pick % 6 == 0
                         ? jungleRose
-                        : pick % 7 == 0 ? marigold : (pick % 5 == 0 ? blueFlower : tallGrass);
+                        : pick % 9 == 0 ? marigold : (pick % 7 == 0 ? blueFlower : tallGrass);
             }
     }
 
@@ -3131,11 +3131,13 @@ internal static class WorldFeatures
 
                 int trunkHeight = biome == "Jungle"
                     ? 14 + (int)((h >> 12) % 8)
-                    : 11 + (int)((h >> 12) % 9);
+                    : 12 + (int)((h >> 12) % 9);
                 int crown = ground + trunkHeight;
-                int crownRadius = biome == "Jungle" ? 4 : 3 + (int)((h >> 18) & 1);
+                // Vanilla Forest.png / Corrupt.png: slender tall trees with rounded tufted crowns
+                // instead of massive boxy Minecraft canopy blocks.
+                int crownRadius = biome == "Jungle" ? 3 : 2 + (int)((h >> 18) & 1);
                 int crownTop = crown + (biome == "Jungle" ? 2 : 3);
-                int crownBottom = crown - 2;
+                int crownBottom = crown - 1;
                 if (origin.Y > crownTop || origin.Y + size.Y <= ground + 1) continue;
 
                 int rootMask = (int)((h >> 20) & 0xF);
@@ -3228,10 +3230,12 @@ internal static class WorldFeatures
 
                             if (cell == 0 && wy >= crownBottom && wy <= crownTop)
                             {
-                                float dy = (wy - (crown + 0.5f)) * (biome == "Jungle" ? 1.55f : 1.15f);
+                                float dy = (wy - (crown + 0.65f)) * (biome == "Jungle" ? 1.45f : 1.08f);
                                 float dist2 = r2 + dy * dy;
-                                float edgeNoise = ((Hash(wx, wy, wz) & 7) - 3) * 0.35f;
-                                float maxR2 = crownRadius * crownRadius + 0.5f + edgeNoise;
+                                // Taper top & bottom layers for rounded Terraria tree crown silhouette.
+                                float layerScale = wy == crownTop ? 0.62f : (wy == crownBottom ? 0.80f : 1.0f);
+                                float edgeNoise = ((Hash(wx, wy, wz) & 7) - 3) * 0.25f;
+                                float maxR2 = (crownRadius * layerScale) * (crownRadius * layerScale) + 0.45f + edgeNoise;
                                 if (dist2 <= maxR2)
                                     cell = leaves;
                             }
@@ -3298,30 +3302,34 @@ internal static class WorldFeatures
     private static void StampPalmTree(Span<ushort> data, Vector3I origin, Vector3I size,
         int x, int ground, int z, uint h, ushort trunk, ushort leaves)
     {
-        int height = 8 + (int)((h >> 12) % 5);
+        // Vanilla Sea.png: tall graceful single-lean palm trunk with arching feathery fronds.
+        int height = 10 + (int)((h >> 12) % 6);
         int leanX = x >= 0 ? 1 : -1;
-        if (origin.Y > ground + height + 2 || origin.Y + size.Y <= ground + 1) return;
-        int bendY = height / 2;
+        if (origin.Y > ground + height + 3 || origin.Y + size.Y <= ground + 1) return;
+        int bendY = height * 3 / 5;
         int topX = x + leanX;
         for (int dy = 1; dy <= height; dy++)
         {
             int curX = x + (dy > bendY ? leanX : 0);
             SetIfInBounds(data, origin, size, curX, ground + dy, z, trunk);
-            if (dy == bendY)
-                SetIfInBounds(data, origin, size, curX + leanX, ground + dy, z, trunk);
         }
         int crownY = ground + height;
-        for (int dz = -1; dz <= 1; dz++)
-            for (int dx = -1; dx <= 1; dx++)
-                SetIfInBounds(data, origin, size, topX + dx, crownY + 1, z + dz, leaves);
+        // Central palm tuft cap
+        SetIfInBounds(data, origin, size, topX, crownY + 1, z, leaves);
+        SetIfInBounds(data, origin, size, topX, crownY + 2, z, leaves);
+        // 8 graceful arching palm fronds (rise slightly then droop outward)
         int[] fdx = [1, -1, 0, 0, 1, -1, 1, -1];
         int[] fdz = [0, 0, 1, -1, 1, -1, -1, 1];
         for (int f = 0; f < fdx.Length; f++)
         {
+            SetIfInBounds(data, origin, size, topX + fdx[f], crownY + 1, z + fdz[f], leaves);
             SetIfInBounds(data, origin, size, topX + fdx[f] * 2, crownY + 1, z + fdz[f] * 2, leaves);
             SetIfInBounds(data, origin, size, topX + fdx[f] * 2, crownY, z + fdz[f] * 2, leaves);
             if (f < 4)
+            {
                 SetIfInBounds(data, origin, size, topX + fdx[f] * 3, crownY, z + fdz[f] * 3, leaves);
+                SetIfInBounds(data, origin, size, topX + fdx[f] * 3, crownY - 1, z + fdz[f] * 3, leaves);
+            }
         }
     }
 }

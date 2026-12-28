@@ -108,12 +108,8 @@ public partial class FluidSystem : Node3D
     public FluidVolume AddVolume(string name, FluidType type, Vector3 center, Vector3 size)
     {
         var bounds = new Aabb(center - size * 0.5f, size);
-        var material = CreateFluidMaterial(type);
-        // Preserve vanilla 16px liquid pixel density on large static volumes instead of
-        // stretching one liquid tile across the whole box.
-        material.Uv1Triplanar = true;
-        material.Uv1WorldTriplanar = false;
-        material.Uv1Scale = Vector3.One * (1f / Constants.BlockSize);
+        string biome = ResolveFluidBiomeAt(center);
+        var material = CreateFluidMaterial(type, simulation: false, biome: biome);
         var mesh = new MeshInstance3D
         {
             Name = name,
@@ -151,35 +147,70 @@ public partial class FluidSystem : Node3D
         return vol;
     }
 
-    private static readonly Dictionary<FluidType, Texture2D?> LiquidTextures = new();
+    private static Shader? _waterShader;
+    private readonly List<ShaderMaterial> _waterMaterials = new();
+    private double _waterAtmosphereTimer;
 
-    private static Texture2D? GetLiquidTexture(FluidType type)
+    private string ResolveFluidBiomeAt(Vector3 worldPos)
     {
-        if (LiquidTextures.TryGetValue(type, out var cached)) return cached;
-        string name = type switch
-        {
-            FluidType.Lava => "Liquid_1",
-            FluidType.Honey => "Liquid_11",
-            // Vanilla Shimmer uses the animated water liquid sheet recolored by the
-            // game's liquid shader; no standalone Liquid_2 sheet is installed here.
-            FluidType.Shimmer => "Liquid_0",
-            _ => "Liquid_0",
-        };
-        var raw = LocalAssets.RawImage(name);
-        Texture2D? tex = null;
-        if (raw != null)
-        {
-            int w = Math.Min(16, raw.GetWidth());
-            int h = Math.Min(16, raw.GetHeight());
-            var tile = raw.GetRegion(new Rect2I(0, 0, w, h));
-            tex = ImageTexture.CreateFromImage(tile);
-        }
-        LiquidTextures[type] = tex;
-        return tex;
+        int vx = Mathf.FloorToInt(worldPos.X / CellSize);
+        int vz = Mathf.FloorToInt(worldPos.Z / CellSize);
+        if (WorldPlan.IsInOceanBandVoxelX(vx)) return "Ocean";
+        return BiomeDetector.GetGenerationBiome(vx, vz);
     }
 
-    private static StandardMaterial3D CreateFluidMaterial(FluidType type, bool simulation = false)
+    /// <summary>Vanilla Liquid_0..13 biome water palette calibrated to Sea.png and Snow.png.</summary>
+    public static (Color Deep, Color Shallow, Color Crest) GetBiomeWaterPalette(string biome, bool bloodMoon = false)
     {
+        if (bloodMoon)
+            return (new Color("7c0f14"), new Color("d41c1d"), new Color("ff8086"));
+        return biome switch
+        {
+            // Snow.png: bright glacial teal-cyan water
+            "Snow" => (new Color("0b4c7a"), new Color("279dce"), new Color("a8ecff")),
+            // Jungle: tropical turquoise water (Liquid_3)
+            "Jungle" => (new Color("0c625b"), new Color("18a89a"), new Color("8ff0df")),
+            // Desert: warm oasis emerald-amber water (Liquid_6/12)
+            "Desert" => (new Color("1e6e58"), new Color("35b88e"), new Color("b0f2d4")),
+            // Corruption: deep violet water (Liquid_2)
+            "Corruption" => (new Color("2c1a5c"), new Color("4b2e90"), new Color("a68ce8")),
+            // Crimson: blood-rose water (Liquid_10)
+            "Crimson" => (new Color("681f31"), new Color("bf4961"), new Color("f09aa8")),
+            // Hallow: magenta water (Liquid_4)
+            "Hallow" => (new Color("6b127c"), new Color("bf23d5"), new Color("f4a6ff")),
+            // Sea.png & Forest: deep cobalt ocean blue (Liquid_0/13) with crisp cyan crest
+            _ => (new Color("0d3194"), new Color("1f5fce"), new Color("8fd6ff")),
+        };
+    }
+
+    private Material CreateFluidMaterial(FluidType type, bool simulation = false, string biome = "Forest")
+    {
+        _waterShader ??= GD.Load<Shader>("res://src/world/terraria_water.gdshader");
+        if (_waterShader != null)
+        {
+            var (deep, shallow, crest) = GetBiomeWaterPalette(biome);
+            var mat = new ShaderMaterial { Shader = _waterShader };
+            mat.SetShaderParameter("fluid_kind", type switch
+            {
+                FluidType.Lava => 1,
+                FluidType.Honey => 2,
+                FluidType.Shimmer => 3,
+                _ => 0,
+            });
+            mat.SetShaderParameter("deep_color", new Vector3(deep.R, deep.G, deep.B));
+            mat.SetShaderParameter("shallow_color", new Vector3(shallow.R, shallow.G, shallow.B));
+            mat.SetShaderParameter("crest_color", new Vector3(crest.R, crest.G, crest.B));
+            mat.SetShaderParameter("base_alpha", type switch
+            {
+                FluidType.Lava => 0.94f,
+                FluidType.Honey => 0.84f,
+                FluidType.Shimmer => 0.82f,
+                _ => simulation ? 0.82f : 0.78f,
+            });
+            _waterMaterials.Add(mat);
+            return mat;
+        }
+
         Color col = type switch
         {
             FluidType.Lava => new Color(0.98f, 0.34f, 0.08f, simulation ? 0.90f : 0.88f),
@@ -187,35 +218,44 @@ public partial class FluidSystem : Node3D
             FluidType.Shimmer => new Color(0.88f, 0.52f, 1.0f, simulation ? 0.82f : 0.76f),
             _ => new Color(0.14f, 0.52f, 0.92f, simulation ? 0.72f : 0.62f),
         };
-        var mat = new StandardMaterial3D
+        return new StandardMaterial3D
         {
             AlbedoColor = col,
-            Roughness = type == FluidType.Honey ? 0.32f : type == FluidType.Shimmer ? 0.85f : 0.12f,
+            Roughness = 0.2f,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled,
         };
-        var tex = GetLiquidTexture(type);
-        if (tex != null)
+    }
+
+    private void SyncFluidAtmosphere(double delta)
+    {
+        _waterAtmosphereTimer += delta;
+        if (_waterAtmosphereTimer < 0.25) return;
+        _waterAtmosphereTimer = 0;
+        var cycle = MainScene?.DayCycleNode;
+        if (cycle == null || _waterMaterials.Count == 0) return;
+
+        float dayFactor = cycle.IsNight ? 0.32f : 1.0f;
+        Color tint = cycle.BloodMoonActive && cycle.IsNight
+            ? new Color(0.75f, 0.26f, 0.28f)
+            : new Color(dayFactor, dayFactor * 0.98f, dayFactor * 0.95f);
+        Color fog = cycle.SkyHorizonColorForTest;
+        bool isSurface = cycle.CurrentDepth == DepthLayer.Surface;
+        float fogStrength = isSurface ? 0.45f : 0.55f;
+        if (!isSurface) fog = new Color(0.03f, 0.03f, 0.04f);
+
+        for (int i = _waterMaterials.Count - 1; i >= 0; i--)
         {
-            mat.AlbedoTexture = tex;
-            mat.TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest;
-            mat.AlbedoColor = type == FluidType.Shimmer
-                ? new Color(1f, 0.58f, 1f, col.A)
-                : new Color(1f, 1f, 1f, col.A);
+            var mat = _waterMaterials[i];
+            if (mat == null || !GodotObject.IsInstanceValid(mat))
+            {
+                _waterMaterials.RemoveAt(i);
+                continue;
+            }
+            mat.SetShaderParameter("light_tint", new Vector3(tint.R, tint.G, tint.B));
+            mat.SetShaderParameter("horizon_fog_color", new Vector3(fog.R, fog.G, fog.B));
+            mat.SetShaderParameter("horizon_fog_strength", fogStrength);
         }
-        if (type == FluidType.Lava)
-        {
-            mat.EmissionEnabled = true;
-            mat.Emission = new Color(1f, 0.32f, 0.05f);
-            mat.EmissionEnergyMultiplier = 1.6f;
-        }
-        else if (type == FluidType.Shimmer)
-        {
-            mat.EmissionEnabled = true;
-            mat.Emission = new Color(0.72f, 0.35f, 1f);
-            mat.EmissionEnergyMultiplier = 0.55f;
-        }
-        return mat;
     }
 
     public override void _Ready()
@@ -463,10 +503,17 @@ public partial class FluidSystem : Node3D
             SimulationTick();
     }
 
+    public override void _ExitTree()
+    {
+        _waterMaterials.Clear();
+        base._ExitTree();
+    }
+
     public override void _Process(double delta)
     {
         base._Process(delta);
         EnsureAetherShimmerVolume();
+        SyncFluidAtmosphere(delta);
         PumpPendingSolidEdits();
         PlacedHouseItem.CheckLavaDamage(MainScene!);
         if (_cells.Count == 0) return;

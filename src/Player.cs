@@ -141,6 +141,9 @@ public partial class Player : CharacterBody3D, IDamageable
     public int AshPlantsSeedRollOverrideForTest { get; set; } = -1;
     /// <summary>Test override for Vines + CordageGuide Next(2): -1 random, 0 success, 1 fail.</summary>
     public int VineCordageRollOverrideForTest { get; set; } = -1;
+    /// <summary>Test override for cracked dungeon brick cascade rolls: -1 random, 0 break, 1 save.</summary>
+    public int CrackedBrickCascadeRollOverrideForTest { get; set; } = -1;
+    private bool _supportCascadeActive;
     /// <summary>Test override for Hallowed Plants tile 73 Lucky Clover Next(1000): -1 random, 0 success.</summary>
     public int LuckyCloverRollOverrideForTest { get; set; } = -1;
     /// <summary>Test override for NPC.SpawnNPC BlueSlime -> Pinky RollLuck(180): -1 random, 0 converts to Pinky.</summary>
@@ -207,11 +210,72 @@ public partial class Player : CharacterBody3D, IDamageable
     public int InfernoDamageTicks { get; private set; }
     public float InfernoRadius => 200f * 0.03125f;
     public bool BuilderActive => Buffs.HasBuff("Builder");
+    /// <summary>
+    /// Vanilla tileRangeX/Y equipment bonuses (Player.UpdateEquips):
+    /// Toolbox (ItemID 1923) adds +1 X/+1 Y; Extendo Grip / Architect Gizmo Pack /
+    /// Hand Of Creation set equippedAnyTileRangeAcc once for +3 X/+2 Y (not stacking).
+    /// </summary>
+    public int TileRangeXBonusBlocks =>
+        (Equipment.HasAccessory("Toolbox") ? 1 : 0) +
+        (Equipment.HasAccessory("ExtendoGrip") ||
+         Equipment.HasAccessory("ArchitectGizmoPack") ||
+         Equipment.HasAccessory("HandOfCreation") ? 3 : 0);
+    public int TileRangeYBonusBlocks =>
+        (Equipment.HasAccessory("Toolbox") ? 1 : 0) +
+        (Equipment.HasAccessory("ExtendoGrip") ||
+         Equipment.HasAccessory("ArchitectGizmoPack") ||
+         Equipment.HasAccessory("HandOfCreation") ? 2 : 0);
+    /// <summary>Backward-compatible X-axis tile/tool range bonus accessor.</summary>
+    public float ToolRangeBonusBlocks => TileRangeXBonusBlocks;
+    public float ToolRangeYBonusBlocks => TileRangeYBonusBlocks;
+    /// <summary>
+    /// Placement reach bonus: Builder potion blockRange + Toolbelt blockRange + the
+    /// tileRangeX accessory bonuses (Toolbox +1, Extendo/Architect/Hand +3).
+    /// </summary>
     public float PlacementRangeBonusBlocks =>
         (Buffs.HasBuff("Builder") ? 1f : 0f) +
         (Equipment.HasAccessory("Toolbelt") ? 1f : 0f) +
-        (Equipment.HasAccessory("Toolbox") ? 1f : 0f);
-    public float ToolRangeBonusBlocks => Equipment.HasAccessory("Toolbox") ? 1f : 0f;
+        TileRangeXBonusBlocks;
+    /// <summary>
+    /// 3D mapping of vanilla Item.tileBoost for the camera-ray mining/placement ray length.
+    /// The project's first-person direct ray historically uses a 36-block baseline; the
+    /// vanilla tileRange X equipment bonus and held tool tileBoost are added on top
+    /// (e.g. CopperPickaxe -1 -> 35, Laser Drill +11 -> 47, The Axe +1 -> 37).
+    /// </summary>
+    public float MiningRayReachBlocks(string? toolId) =>
+        Mathf.Max(1f, 36f + TileRangeXBonusBlocks + MiningSystem.GetToolTileBoost(toolId));
+
+    /// <summary>Smart Cursor / vanilla IsInTileInteractionRange X radius (vanilla cap 20).</summary>
+    public int SmartCursorReachX(string? toolId) =>
+        Mathf.Clamp(SmartCursorHelper.BaseReachXZ + TileRangeXBonusBlocks + MiningSystem.GetToolTileBoost(toolId), 4, 20);
+
+    /// <summary>Smart Cursor / vanilla IsInTileInteractionRange Y radius (vanilla cap 20).</summary>
+    public int SmartCursorReachY(string? toolId) =>
+        Mathf.Clamp(SmartCursorHelper.BaseReachY + TileRangeYBonusBlocks + MiningSystem.GetToolTileBoost(toolId), 4, 20);
+
+    /// <summary>Vanilla pickaxe itemTime ticks: int(useTime * pickSpeed), axes/hammers unaffected.</summary>
+    public int ToolUseTicks(string? toolId)
+    {
+        ToolStats stats = VanillaToolStats.Get(toolId);
+        float speed = stats.Pick > 0 ? PickSpeedMultiplier : 1f;
+        return Mathf.Max(1, (int)(stats.UseTime * speed));
+    }
+
+    /// <summary>Vanilla ApplyItemAnimation/SetItemAnimation ticks using tool useAnimation and pickSpeed.</summary>
+    public int ToolAnimationTicks(string? toolId)
+    {
+        ToolStats stats = VanillaToolStats.Get(toolId);
+        float speed = stats.Pick > 0 ? PickSpeedMultiplier : 1f;
+        return Mathf.Max(1, (int)(stats.UseAnimation * speed));
+    }
+
+    /// <summary>Vanilla PickWall hit cooldown: itemTime = sItem.useTime / 2 (integer division).</summary>
+    public int WallHammerUseTicks(string? toolId)
+    {
+        ToolStats stats = VanillaToolStats.Get(toolId);
+        return Mathf.Max(1, stats.UseTime / 2);
+    }
+
     /// <summary>Vanilla Player.canFloatInWater: Inner Tube (ItemID 4404) equipped in an accessory slot.</summary>
     public bool CanFloatInWater => Equipment.HasAccessory("FloatingTube");
     public float TilePlacementSpeedMultiplier => Buffs.HasBuff("Builder") ? 1.25f : 1f;
@@ -610,10 +674,21 @@ public partial class Player : CharacterBody3D, IDamageable
         if (type.Category == ItemCategory.Weapon || type.Category == ItemCategory.Tool)
         {
             float scytheWhipSpeed = selected.ItemId == "ScytheWhip" && Buffs.HasBuff("ScytheWhip") ? 1.35f : 1f;
-            // Vanilla Player.ApplyItemAnimation: meleeSpeed multiplies melee weapon animation/use
-            // time; mining tools use pickSpeed for their cooldown instead (Well Fed 26/206/207).
+            bool isMiningTool = type.Category == ItemCategory.Tool &&
+                VanillaToolStats.TryGet(selected.ItemId, out ToolStats swingMiningStats) &&
+                swingMiningStats.IsMiningTool;
             float meleeSpeed = UsesMeleeSpeedBonus(selected.ItemId, type) ? MeleeSpeedMultiplier : 1f;
-            _swingDuration = SwingDuration / Math.Max(0.25f, (1f + prefixSpeed) * scytheWhipSpeed * meleeSpeed);
+            if (isMiningTool)
+            {
+                // Tool animation uses vanilla useAnimation; pickSpeed applies to pickaxes.
+                _swingDuration = ToolAnimationTicks(selected.ItemId) / 60f;
+            }
+            else
+            {
+                // Vanilla Player.ApplyItemAnimation: meleeSpeed multiplies melee weapon animation/use
+                // time; mining tools use their own useAnimation above.
+                _swingDuration = SwingDuration / Math.Max(0.25f, (1f + prefixSpeed) * scytheWhipSpeed * meleeSpeed);
+            }
             _swingTimer = _swingDuration;
             float baseCooldown = selected.ItemId switch
             {
@@ -680,12 +755,22 @@ public partial class Player : CharacterBody3D, IDamageable
             if (selected.ItemId == "ScytheWhip")
                 baseCooldown /= scytheWhipSpeed;
             bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar" or "ChainGun" or "Razorpine" or "BlizzardStaff" or "ElfMelter" or "LaserMachinegun" or "LaserDrill" or "ArcSurge" or "MeteorStaff" or "NebulaBlaze";
-            float useCooldown = baseCooldown / Math.Max(0.25f, 1f + prefixSpeed);
-            if (type.Category == ItemCategory.Tool)
-                useCooldown *= PickSpeedMultiplier;
-            else if (meleeSpeed != 1f)
-                useCooldown /= meleeSpeed;
-            _useCooldown = Math.Max(rapidWeapon ? 0.08f : 0.12f, useCooldown);
+            if (isMiningTool)
+            {
+                // Vanilla Player.ItemCheck_UseMiningTools: pickaxe branch uses
+                // itemTime = (int)(useTime * pickSpeed); axe/hammer branches ApplyItemTime(useTime).
+                // Do not apply the generic 0.12s weapon floor to mining tools.
+                _useCooldown = Math.Max(1f / 60f, ToolUseTicks(selected.ItemId) / 60f);
+            }
+            else
+            {
+                float useCooldown = baseCooldown / Math.Max(0.25f, 1f + prefixSpeed);
+                if (type.Category == ItemCategory.Tool)
+                    useCooldown *= PickSpeedMultiplier;
+                else if (meleeSpeed != 1f)
+                    useCooldown /= meleeSpeed;
+                _useCooldown = Math.Max(rapidWeapon ? 0.08f : 0.12f, useCooldown);
+            }
 
             // Vanilla Player.ItemCheck_CutTiles Sickle (1786) branch: cut the targeted
             // plant first, then fall through to normal melee if no cuttable plant was hit.
@@ -970,26 +1055,9 @@ public partial class Player : CharacterBody3D, IDamageable
 
             if (!hitEntity && type.Category == ItemCategory.Tool)
             {
-                if (SmartCursorShowing && SmartCursorTarget.Kind == SmartCursorTargetKind.HammerWall &&
-                    TryRemoveWall(SmartCursorTarget.VoxelPos, SmartCursorTarget.WallNormal))
-                {
-                    SoundManager.Play("Dig_1", -5f);
-                    return;
-                }
-                if (selected.ItemId is "WoodenHammer" or "Pwnhammer")
-                {
-                    if (TryHammerTargetedAltar(selected.ItemId))
-                        return;
-                    var wallHit = RaycastTerrain();
-                    if (wallHit != null &&
-                        TryRemoveWall(wallHit.Position, wallHit.PreviousPosition - wallHit.Position))
-                    {
-                        SoundManager.Play("Dig_1", -5f);
-                        return;
-                    }
-                }
-                bool isAxe = selected.ItemId != null && selected.ItemId.Contains("Axe", StringComparison.OrdinalIgnoreCase);
-                TryMineOrChop(isAxe);
+                // Any tool with hammer power strikes walls (and altars) inside TryMineOrChop;
+                // wall strikes override the cooldown to vanilla sItem.useTime / 2 there.
+                TryMineOrChop();
             }
         }
         // Several explicit definitions (e.g. golden pirate furniture) are materials.
@@ -1473,23 +1541,22 @@ public partial class Player : CharacterBody3D, IDamageable
         return tool.Raycast(origin, dir, maxBlocks * Constants.BlockSize);
     }
 
-    private bool TryMineOrChop(bool isAxe)
+    private bool TryMineOrChop()
     {
         string? toolId = Inventory.SelectedItem?.ItemId;
+        ToolStats toolStats = VanillaToolStats.Get(toolId);
         if (SmartCursorShowing)
         {
             var smart = SmartCursorTarget;
             if (smart.Kind == SmartCursorTargetKind.HammerWall)
             {
-                if (TryRemoveWall(smart.VoxelPos, smart.WallNormal))
-                {
-                    SoundManager.Play("Dig_1", -5f);
+                if (toolStats.Hammer > 0 && TryStrikeWall(smart.VoxelPos, smart.WallNormal, toolId))
                     return true;
-                }
             }
             else if (smart.Kind == SmartCursorTargetKind.HammerBlock)
             {
-                return HammerVoxelAt(smart.VoxelPos);
+                if (toolStats.Hammer > 0)
+                    return HammerVoxelAtWithTool(smart.VoxelPos, toolId);
             }
             else if (smart.Kind == SmartCursorTargetKind.ChopTree)
             {
@@ -1506,20 +1573,29 @@ public partial class Player : CharacterBody3D, IDamageable
                 return MineVoxelAt(smart.VoxelPos, isAxe: false);
             }
         }
-        if (!isAxe && !string.IsNullOrEmpty(toolId) && MiningSystem.GetHammerPower(toolId) > 0 &&
-            TryHammerTargetedAltar(toolId))
+        if (toolStats.Hammer > 0 && TryHammerTargetedAltar(toolId))
             return true;
-        // Vanilla Laser Drill tileBoost 11 extends the reach of the 3D mining ray;
-        // Toolbox adds +1 block to tool range (Chest.SetupShop / ApplyEquipFunctional 1923).
-        float reach = toolId == "LaserDrill" ? 47f : 36f + ToolRangeBonusBlocks;
+        // Vanilla tool reach = tileRangeX/Y + Item.tileBoost (plus Toolbox/Extendo/Architect/Hand).
+        // The first-person camera ray keeps the project's 36-block baseline and adds the same
+        // tile-range X bonus + held tool tileBoost (Laser Drill +11 -> 47, CopperPickaxe -1 -> 35).
+        float reach = MiningRayReachBlocks(toolId);
         using var hit = RaycastTerrain(reach);
         // Pinned Voxel Tools raycast_generic_world multiplies local distance
         // by the squared scale. Undo the extra factor for a world-space segment.
-        if (MiningSystem.GetPickaxePower(toolId) > 0 &&
+        if (toolStats.Pick > 0 &&
             TryMineFurniture(hit?.Distance / Constants.BlockSize ?? reach * Constants.BlockSize))
             return true;
         if (hit == null) return false;
-        if (MiningSystem.GetPickaxePower(toolId) > 0 &&
+        // Hammering an exposed wall face on the aimed solid voxel takes priority over
+        // pounding the backing block shape; every hammer power works (PickWall).
+        if (toolStats.Hammer > 0)
+        {
+            Vector3I wallNormal = hit.PreviousPosition - hit.Position;
+            if (_main?.Walls?.HasWall(hit.Position, wallNormal) == true &&
+                TryStrikeWall(hit.Position, wallNormal, toolId))
+                return true;
+        }
+        if (toolStats.Pick > 0 &&
             TryDetachWallDecoration(hit.Position, hit.PreviousPosition - hit.Position))
         {
             SoundManager.Play("Dig_1", -5f);
@@ -1527,10 +1603,35 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         if (toolId == "LaserDrill")
             SpawnLaserDrillBeam(_main!.Terrain.ToGlobal((Vector3)hit.Position + Vector3.One * 0.5f));
-        if (!isAxe && !string.IsNullOrEmpty(toolId) && _main?.MiningSystem != null)
+        if (!string.IsNullOrEmpty(toolId) && _main?.MiningSystem != null)
             return HitVoxelWithTool(hit.Position, toolId);
-        return MineVoxelAt(hit.Position, isAxe);
+        return MineVoxelAt(hit.Position, isAxe: toolStats.Axe > 0);
     }
+
+    /// <summary>
+    /// Apply one hammer strike to a wall face. Returns true when the wall strike was
+    /// handled (cracking or breaking), and sets the vanilla PickWall cooldown
+    /// itemTime = sItem.useTime / 2 (integer division). Any hammer power is valid.
+    /// </summary>
+    private bool TryStrikeWall(Vector3I solidCell, Vector3I normal, string? toolId, out bool broke)
+    {
+        broke = false;
+        if (_main?.Walls == null || _main.MiningSystem == null || _main.Terrain == null ||
+            string.IsNullOrEmpty(toolId))
+            return false;
+        if (MiningSystem.GetHammerPower(toolId) <= 0) return false;
+        if (!_main.Walls.HasWall(solidCell, normal) || !_main.Walls.CanPlayerSmashWall(solidCell, normal))
+            return false;
+        if (!_main.MiningSystem.StrikeWall(_main.Terrain, _main.Walls, solidCell, normal, toolId, out broke))
+            return false;
+        _useCooldown = Math.Max(1f / 60f, WallHammerUseTicks(toolId) / 60f);
+        if (broke)
+            TryRemoveWall(solidCell, normal);
+        return true;
+    }
+
+    private bool TryStrikeWall(Vector3I solidCell, Vector3I normal, string? toolId) =>
+        TryStrikeWall(solidCell, normal, toolId, out _);
 
     private readonly Queue<int> _crateRollQueueForTest = new();
 
@@ -1771,6 +1872,14 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         else if (floor != null)
         {
+            // Vanilla Player.GetPickaxeDamage tile 237: LihzahrdAltar requires 210 pick power.
+            if (floor.FurnitureId == "LihzahrdAltar")
+            {
+                int pick = VanillaToolStats.Get(Inventory.SelectedItem?.ItemId).Pick;
+                if (MiningSystem.GetPickaxeDamage(237, pick,
+                    MiningSystem.MiningHitContext.ForVoxel(floor.VoxelPos)) <= 0)
+                    return false;
+            }
             if (!floor.TakeFloorModel(_main)) return false;
         }
         else if (closest == null || !closest.TakeBanner(_main)) return false;
@@ -1828,9 +1937,9 @@ public partial class Player : CharacterBody3D, IDamageable
         return HammerAltarNetworkAware(altar, toolId);
     }
 
-    private bool HammerAltarStation(PlacedStation altar)
+    private bool HammerAltarStation(PlacedStation altar, string? toolIdOverride = null)
     {
-        string? toolId = Inventory.SelectedItem?.ItemId;
+        string? toolId = toolIdOverride ?? Inventory.SelectedItem?.ItemId;
         if (_main == null || string.IsNullOrEmpty(toolId)) return false;
         return HammerAltarNetworkAware(altar, toolId);
     }
@@ -1870,25 +1979,36 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool HitVoxelWithTool(Vector3I voxelPos, string toolId)
     {
         if (_main?.Terrain == null || _main.MiningSystem == null) return false;
+        ToolStats stats = VanillaToolStats.Get(toolId);
         if (_main.Wiring != null && !string.IsNullOrEmpty(_main.Wiring.GetDeviceTypeAt(voxelPos)))
             return TryBreakWiringDeviceAt(voxelPos, toolId);
-        if (MiningSystem.GetPickaxePower(toolId) > 0 && _main.OceanCoralAt(voxelPos) is { } coral)
+        if (stats.Pick > 0 && _main.OceanCoralAt(voxelPos) is { } coral)
             return coral.Harvest(_main);
         if (PlacedHouseItem.DoorAt(_main, voxelPos) is { } door)
-            return MiningSystem.GetPickaxePower(toolId) > 0 && door.TakeDoor(_main);
-        if ((MiningSystem.GetPickaxePower(toolId) > 0 || MiningSystem.GetHammerPower(toolId) > 0) &&
+            return stats.Pick > 0 && door.TakeDoor(_main);
+        if ((stats.Pick > 0 || stats.Hammer > 0) &&
             TryRemoveRelicAt(voxelPos))
             return true;
+        // LihzahrdAltar station (tile 237): pickaxe mining requires 210 pick power
+        // (Vanilla Player.GetPickaxeDamage tile 226/237 gate) and returns the altar item.
+        if (FindStationAt(voxelPos, "LihzahrdAltar") is { } lihzahrdAltar)
+            return TryTakeLihzahrdAltarStation(lihzahrdAltar, stats);
         if (PlacedHouseItem.FloorAt(_main, voxelPos) is { } floor)
-            return MiningSystem.GetPickaxePower(toolId) > 0 && floor.TakeFloorModel(_main);
-        if (MiningSystem.GetPickaxePower(toolId) > 0 && PlacedHouseItem.SmallDecorAt(_main, voxelPos) is { } statue)
+        {
+            if (stats.Pick <= 0) return false;
+            if (floor.FurnitureId == "LihzahrdAltar" &&
+                MiningSystem.GetPickaxeDamage(237, stats.Pick, MiningSystem.MiningHitContext.ForVoxel(voxelPos)) <= 0)
+                return false;
+            return floor.TakeFloorModel(_main);
+        }
+        if (stats.Pick > 0 && PlacedHouseItem.SmallDecorAt(_main, voxelPos) is { } statue)
             return statue.TakeSmallDecor(_main);
         if (PlacedChest.At(_main, voxelPos) is { } chest)
-            return MiningSystem.GetPickaxePower(toolId) > 0 && chest.TryRemove(_main);
+            return stats.Pick > 0 && chest.TryRemove(_main);
         if (PlacedChest.At(_main, voxelPos + Vector3I.Up) != null) return false;
-        if (MiningSystem.GetPickaxePower(toolId) > 0 && PlacedHouseItem.CrateAt(_main, voxelPos) is { } crate)
+        if (stats.Pick > 0 && PlacedHouseItem.CrateAt(_main, voxelPos) is { } crate)
             return crate.TakeCrate(_main);
-        if (MiningSystem.GetPickaxePower(toolId) > 0 && PlacedHouseItem.BannerAt(_main, voxelPos) is { } flag)
+        if (stats.Pick > 0 && PlacedHouseItem.BannerAt(_main, voxelPos) is { } flag)
             return flag.TakeBanner(_main);
         var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return false;
@@ -1898,12 +2018,15 @@ public partial class Player : CharacterBody3D, IDamageable
         string blockId = Blocks.Id(modelId);
         if (blockId == "Air") return false;
 
+        // Vanilla tile 231 Larva is in Main.tileCut: a pickaxe removes it in one hit and
+        // Queen Bee spawns from the hive larva stand.
         if (blockId == "Larva")
         {
-            if (MiningSystem.GetPickaxePower(toolId) <= 0) return false;
-            bool brokeLarva = _main.MiningSystem.StrikeBlock(_main.Terrain, voxelPos, blockId, toolId, out _);
-            if (!brokeLarva) return false;
+            if (stats.Pick <= 0) return false;
+            Vector3 larvaCenter = _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
             RemoveTerrainCell(tool, voxelPos);
+            SoundManager.PlayTileImpact(231, true, larvaCenter);
+            MiningDust.Spawn(_main, larvaCenter, 231, true, blockId);
             _main.SpawnManager?.SpawnBossNearPlayer("QueenBee");
             return true;
         }
@@ -1911,37 +2034,268 @@ public partial class Player : CharacterBody3D, IDamageable
         if (Blocks.IsCuttableModel(modelId))
             return CutPlant(tool, voxelPos);
 
-        if (MiningSystem.GetHammerPower(toolId) > 0)
-            return HammerVoxelAt(voxelPos);
-
-        if (Blocks.IsTreeTrunk(blockId))
+        int tileId = Blocks.TileId(blockId);
+        bool isTreeTrunk = Blocks.IsTreeTrunk(blockId);
+        // Vanilla Main.tileAxe targets (tree trunks/cacti and other axe tiles): only axes
+        // damage them; picks/hammers cannot mine them. Hammer pounding still applies when
+        // holding a hammer without an axe (e.g. WoodenHammer on a CactusBlock).
+        if (isTreeTrunk || MiningSystem.IsAxeTile(tileId))
         {
-            if (MiningSystem.GetAxePower(toolId) <= 0) return false;
-            SoundManager.PlayDig(blockId, _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
-            return ChopTreeFrom(tool, voxelPos);
+            if (stats.Axe > 0)
+            {
+                bool broke = _main.MiningSystem.StrikeAxe(_main.Terrain, voxelPos, blockId, toolId, out _);
+                if (!broke) return false;
+                if (isTreeTrunk)
+                    return ChopTreeFrom(tool, voxelPos);
+                RemoveTerrainCell(tool, voxelPos);
+                string? axeDrop = Blocks.DropItemId(blockId);
+                if (!string.IsNullOrEmpty(axeDrop))
+                    Inventory.AddItem(axeDrop, 1);
+                return true;
+            }
+            if (stats.Hammer > 0 && stats.Pick == 0)
+                return HammerVoxelAtWithTool(voxelPos, toolId);
+            return false;
         }
 
-        bool broke = _main.MiningSystem.StrikeBlock(_main.Terrain, voxelPos, blockId, toolId, out _);
-        if (!broke) return false;
+        // Vanilla Main.tileHammer targets (altars/orbs) are hammered, never picked.
+        if (MiningSystem.IsHammerTile(tileId))
+        {
+            if (stats.Hammer > 0)
+                return HammerVoxelAtWithTool(voxelPos, toolId);
+            return false;
+        }
+
+        if (stats.Pick <= 0)
+        {
+            if (stats.Hammer > 0)
+                return HammerVoxelAtWithTool(voxelPos, toolId);
+            return false;
+        }
+
+        bool picked = _main.MiningSystem.StrikeBlock(
+            _main.Terrain, voxelPos, blockId, toolId, out _, out string? transformedBlockId);
+        if (!picked)
+        {
+            if (!string.IsNullOrEmpty(transformedBlockId))
+                ApplyPickKillTransform(tool, voxelPos, modelId, transformedBlockId);
+            return false;
+        }
 
         RemoveTerrainCell(tool, voxelPos);
         string? dropId = Blocks.DropItemId(blockId);
         if (!string.IsNullOrEmpty(dropId))
             Inventory.AddItem(dropId, 1);
+        if (Blocks.IsCrackedDungeonBrick(blockId))
+            TriggerCrackedBrickCascade(tool, voxelPos);
         return true;
+    }
+
+    /// <summary>
+    /// Apply vanilla KillTile(fail:true) grass/moss block conversion (Grass->Dirt,
+    /// JungleGrass/MushroomGrass->Mud, AshGrass->AshBlock) preserving hammer shape when
+    /// available and refreshing supports/plants above the transformed cell.
+    /// </summary>
+    private void ApplyPickKillTransform(VoxelTool tool, Vector3I voxelPos, int oldModel, string transformedBlockId)
+    {
+        int shape = Blocks.ShapeOf(oldModel);
+        int newModel = Blocks.Model(transformedBlockId, shape);
+        if (newModel <= 0) newModel = Blocks.Model(transformedBlockId);
+        if (newModel <= 0) return;
+        tool.SetVoxel(voxelPos, (ulong)newModel);
+        PlacedHouseItem.SupportChanged(_main, voxelPos, newModel);
+        PlacedHouseItem.CrateSupportChanged(_main, voxelPos);
+        PlacedHouseItem.FloorSupportChanged(_main, voxelPos);
+        _main?.Persistence?.RecordVoxelEdit(voxelPos, newModel);
+        _main?.Network?.NotifyLocalVoxelEdit(voxelPos, newModel);
+        CascadeUnsupportedAbove(tool, voxelPos);
+    }
+
+    /// <summary>Test-only spawner for a LihzahrdAltar crafting station at a voxel cell.</summary>
+    public PlacedStation AddLihzahrdAltarStationForTest(Vector3I voxelPos)
+    {
+        var station = new PlacedStation
+        {
+            StationId = "LihzahrdAltar",
+            VoxelPos = voxelPos,
+            Position = _main!.Terrain != null
+                ? _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f))
+                : Vector3.Zero,
+        };
+        _main.AddChild(station);
+        return station;
+    }
+
+    /// <summary>Find a host/local PlacedStation at a voxel cell, optionally matching StationId.</summary>
+    private PlacedStation? FindStationAt(Vector3I voxelPos, string? stationId = null)
+    {
+        if (_main == null) return null;
+        foreach (Node node in GetTree().GetNodesInGroup("placed_station"))
+        {
+            if (node is PlacedStation station && GodotObject.IsInstanceValid(station) &&
+                !station.IsQueuedForDeletion() && station.GetParent() == _main &&
+                station.VoxelPos == voxelPos &&
+                (stationId == null || station.StationId == stationId))
+                return station;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Vanilla tile 237 LihzahrdAltar mining: requires pick power 210 and returns the
+    /// LihzahrdAltar item. Host-authoritative when networked; clients request removal.
+    /// </summary>
+    private bool TryTakeLihzahrdAltarStation(PlacedStation station, ToolStats stats)
+    {
+        if (_main == null) return false;
+        if (stats.Pick <= 0) return false;
+        if (MiningSystem.GetPickaxeDamage(237, stats.Pick, MiningSystem.MiningHitContext.ForVoxel(station.VoxelPos)) <= 0)
+            return false;
+        var net = _main.Network;
+        if (net is { SessionActive: true, IsClient: true })
+            return net.RequestStationRemove(station.VoxelPos, station.StationId);
+        Vector3 center = _main.Terrain != null
+            ? _main.Terrain.ToGlobal((Vector3)station.VoxelPos + Vector3.One * 0.5f)
+            : station.GlobalPosition;
+        station.RemoveFromGroup("placed_station");
+        station.QueueFree();
+        if (net is { SessionActive: true, IsHosting: true })
+            net.NotifyHostStationRemoved(station.VoxelPos, station.StationId);
+        Inventory.AddItem("LihzahrdAltar", 1);
+        SoundManager.PlayTileImpact(237, true, center);
+        MiningDust.Spawn(_main, center, 237, true);
+        return true;
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.KillTile cracked dungeon brick cascade (tiles 481..483): each
+    /// broken cracked brick rolls its 6 face neighbours; upward neighbour uses 1/3 chance
+    /// (vanilla num16 /= 2 for y-1) and the other 5 use 1/6. 2D 8-neighbourhood maps to
+    /// the 3D 6 face neighbours. Chain-broken bricks are removed with no item drops
+    /// (vanilla KillTile(..., noItem:true)) and each applies sound/dust and persistence.
+    /// </summary>
+    private void TriggerCrackedBrickCascade(VoxelTool tool, Vector3I origin)
+    {
+        if (_main == null) return;
+        var queue = new Queue<Vector3I>();
+        queue.Enqueue(origin);
+        int removed = 0;
+        const int maxCascade = 512;
+        Vector3I[] dirs =
+        [
+            Vector3I.Up, Vector3I.Down, Vector3I.Left, Vector3I.Right,
+            Vector3I.Forward, Vector3I.Back,
+        ];
+        while (queue.Count > 0 && removed < maxCascade)
+        {
+            Vector3I cur = queue.Dequeue();
+            foreach (Vector3I dir in dirs)
+            {
+                if (removed >= maxCascade) break;
+                Vector3I next = cur + dir;
+                int model = (int)tool.GetVoxel(next);
+                if (model <= 0) continue;
+                string id = Blocks.Id(model);
+                if (!Blocks.IsCrackedDungeonBrick(id)) continue;
+                bool up = dir == Vector3I.Up;
+                bool breaks;
+                if (CrackedBrickCascadeRollOverrideForTest >= 0)
+                    breaks = CrackedBrickCascadeRollOverrideForTest == 0;
+                else
+                    breaks = GD.RandRange(0, up ? 2 : 5) == 0;
+                if (!breaks) continue;
+
+                int tileId = Blocks.TileId(id);
+                Vector3I worldCenter = next;
+                RemoveTerrainCell(tool, next);
+                Vector3 center = _main.Terrain.ToGlobal((Vector3)worldCenter + Vector3.One * 0.5f);
+                SoundManager.PlayTileImpact(tileId, true, center);
+                MiningDust.Spawn(_main, center, tileId, true, id);
+                queue.Enqueue(next);
+                removed++;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Cascade plant/vine/cactus support when the supporting block below changes or is
+    /// removed. Cutout plants use Vanilla PlantCheck/CheckVines-style support validity;
+    /// CactusBlock columns collapse when their sand/cactus support disappears. Existing
+    /// plant/sickle/Abigail/Vines drop rules in CutPlant are reused unchanged.
+    /// </summary>
+    private void CascadeUnsupportedAbove(VoxelTool tool, Vector3I changedCell)
+    {
+        if (_supportCascadeActive || _main?.Terrain == null) return;
+        _supportCascadeActive = true;
+        try
+        {
+            Vector3I cell = changedCell + Vector3I.Up;
+            int guard = 0;
+            while (guard++ < 256)
+            {
+                int model = (int)tool.GetVoxel(cell);
+                if (model <= 0) break;
+                string blockId = Blocks.Id(model);
+                if (Blocks.RequiresPlantSupport(blockId))
+                {
+                    int supportModel = (int)tool.GetVoxel(cell + Vector3I.Down);
+                    string supportId = supportModel <= 0 ? string.Empty : Blocks.Id(supportModel);
+                    if (!Blocks.IsValidPlantSupport(blockId, supportId, supportModel))
+                    {
+                        CutPlant(tool, cell);
+                        cell += Vector3I.Up;
+                        continue;
+                    }
+                }
+                break;
+            }
+            // Cactus column collapse: bottom cactus requires sand family below (vanilla
+            // CheckCactus); removing support collapses the vertical stack.
+            Vector3I cactusCell = changedCell + Vector3I.Up;
+            while (guard++ < 512)
+            {
+                int model = (int)tool.GetVoxel(cactusCell);
+                if (model <= 0) break;
+                string blockId = Blocks.Id(model);
+                if (blockId == "CactusBlock")
+                {
+                    int belowModel = (int)tool.GetVoxel(cactusCell + Vector3I.Down);
+                    string belowId = belowModel <= 0 ? string.Empty : Blocks.Id(belowModel);
+                    bool supported = belowId is "Sand" or "EbonsandBlock" or "CrimsandBlock" or
+                        "Pearlsand" or "CactusBlock";
+                    if (!supported)
+                    {
+                        RemoveTerrainCell(tool, cactusCell);
+                        Vector3 center = _main.Terrain.ToGlobal((Vector3)cactusCell + Vector3.One * 0.5f);
+                        SoundManager.PlayTileImpact(80, true, center);
+                        MiningDust.Spawn(_main, center, 80, true, "CactusBlock");
+                        Inventory.AddItem("Cactus", 1);
+                        cactusCell += Vector3I.Up;
+                        continue;
+                    }
+                }
+                break;
+            }
+        }
+        finally
+        {
+            _supportCascadeActive = false;
+        }
     }
 
     /// <summary>
     /// Vanilla hammer pound: full block -> half block -> four slopes -> full block, choosing
     /// slope orientation from left/right and ceiling support like Player.ItemCheck_UseMiningTools.
     /// </summary>
-    public bool HammerVoxelAt(Vector3I voxelPos)
+    public bool HammerVoxelAt(Vector3I voxelPos) =>
+        HammerVoxelAtWithTool(voxelPos, Inventory.SelectedItem?.ItemId);
+
+    private bool HammerVoxelAtWithTool(Vector3I voxelPos, string? toolId)
     {
         if (_main?.Terrain == null || PlacedChest.At(_main, voxelPos + Vector3I.Up) != null) return false;
-        var selected = Inventory.SelectedItem;
-        if (MiningSystem.GetHammerPower(selected?.ItemId) <= 0) return false;
+        if (MiningSystem.GetHammerPower(toolId) <= 0) return false;
         if (FindDemonAltarAt(voxelPos) is { } altar)
-            return HammerAltarStation(altar);
+            return HammerAltarStation(altar, toolId);
         var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return false;
         foreach (Node node in GetTree().GetNodesInGroup("placed_station"))
@@ -1989,12 +2343,14 @@ public partial class Player : CharacterBody3D, IDamageable
         PlacedHouseItem.FloorSupportChanged(_main, voxelPos);
         _main.Persistence?.RecordVoxelEdit(voxelPos, nextModel);
         _main.Network?.NotifyLocalVoxelEdit(voxelPos, nextModel);
+        CascadeUnsupportedAbove(tool, voxelPos);
         SoundManager.PlayDig(blockId, _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
         return true;
     }
 
     private void RemoveTerrainCell(VoxelTool tool, Vector3I cell)
     {
+        _main?.MiningSystem?.ClearBlockDamage(cell);
         PlacedHouseItem.DoorAt(_main, cell, support: true)?.TakeDoor(_main);
         tool.SetVoxel(cell, 0);
         PlacedHouseItem.SupportChanged(_main, cell, 0);
@@ -2013,6 +2369,7 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         _main.Persistence?.RecordVoxelEdit(cell, 0);
         _main.Network?.NotifyLocalVoxelEdit(cell, 0);
+        CascadeUnsupportedAbove(tool, cell);
         RefreshTrackConnectivity(cell);
     }
 
@@ -2190,12 +2547,24 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_main?.Terrain == null) return false;
         if (!isAxe && _main.OceanCoralAt(voxelPos) is { } coral) return coral.Harvest(_main);
         if (PlacedHouseItem.DoorAt(_main, voxelPos) is { } door) return !isAxe && door.TakeDoor(_main);
-        if (PlacedHouseItem.FloorAt(_main, voxelPos) is { } floor) return !isAxe && floor.TakeFloorModel(_main);
+        if (PlacedHouseItem.FloorAt(_main, voxelPos) is { } floor)
+        {
+            if (isAxe) return false;
+            if (floor.FurnitureId == "LihzahrdAltar" &&
+                MiningSystem.GetPickaxeDamage(237,
+                    VanillaToolStats.Get(Inventory.SelectedItem?.ItemId).Pick,
+                    MiningSystem.MiningHitContext.ForVoxel(voxelPos)) <= 0)
+                return false;
+            return floor.TakeFloorModel(_main);
+        }
         if (PlacedHouseItem.SmallDecorAt(_main, voxelPos) is { } statue) return !isAxe && statue.TakeSmallDecor(_main);
         if (PlacedChest.At(_main, voxelPos) is { } chest) return !isAxe && chest.TryRemove(_main);
         if (PlacedChest.At(_main, voxelPos + Vector3I.Up) != null) return false;
         if (!isAxe && PlacedHouseItem.CrateAt(_main, voxelPos) is { } crate) return crate.TakeCrate(_main);
         if (!isAxe && PlacedHouseItem.BannerAt(_main, voxelPos) is { } flag) return flag.TakeBanner(_main);
+        if (!isAxe && FindStationAt(voxelPos, "LihzahrdAltar") is { } lihzahrdAltar)
+            return TryTakeLihzahrdAltarStation(lihzahrdAltar,
+                VanillaToolStats.Get(Inventory.SelectedItem?.ItemId));
         var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return false;
 
@@ -2221,6 +2590,8 @@ public partial class Player : CharacterBody3D, IDamageable
         string? dropId = Blocks.DropItemId(blockId);
         if (!string.IsNullOrEmpty(dropId))
             Inventory.AddItem(dropId, 1);
+        if (Blocks.IsCrackedDungeonBrick(blockId))
+            TriggerCrackedBrickCascade(tool, voxelPos);
         return true;
     }
 
@@ -2377,15 +2748,20 @@ public partial class Player : CharacterBody3D, IDamageable
         }
     }
 
-    /// <summary>Hammer the background wall mounted on a specific solid voxel face.</summary>
+    /// <summary>
+    /// Hammer the background wall mounted on a specific solid voxel face using the selected
+    /// tool. Any hammer power is accepted and follows vanilla PickWall accumulation; returns
+    /// true only on the strike that reaches 100 damage and removes/requests removal of the wall.
+    /// </summary>
     public bool RemoveWallWithHammer(Vector3I solidCell, Vector3I normal)
     {
         if (_main?.Walls == null) return false;
-        var selected = Inventory.SelectedItem;
-        if (selected?.ItemId is not ("WoodenHammer" or "Pwnhammer")) return false;
-        bool removed = TryRemoveWall(solidCell, normal);
-        if (removed) SoundManager.Play("Dig_1", -5f);
-        return removed;
+        string? toolId = Inventory.SelectedItem?.ItemId;
+        if (MiningSystem.GetHammerPower(toolId) <= 0) return false;
+        if (!_main.Walls.HasWall(solidCell, normal) || !_main.Walls.CanPlayerSmashWall(solidCell, normal))
+            return false;
+        bool handled = TryStrikeWall(solidCell, normal, toolId, out bool broke);
+        return handled && broke;
     }
 
     /// <summary>
@@ -2499,6 +2875,7 @@ public partial class Player : CharacterBody3D, IDamageable
         PlacedHouseItem.FloorSupportChanged(_main, voxel);
         _main.Persistence.RecordVoxelEdit(voxel, model);
         _main.Network?.NotifyLocalVoxelEdit(voxel, model);
+        CascadeUnsupportedAbove(tool, voxel);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         Inventory.AddItem(drop, 1);
         return true;

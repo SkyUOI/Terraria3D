@@ -71,8 +71,12 @@ func run_checks():
 	player.SelectItemById("WoodenHammer")
 	if not walls.PlaceWall(ground, Vector3i.UP, "StoneWall"):
 		return fail("Could not replace wall with StoneWall.")
+	if player.RemoveWallWithHammer(ground, Vector3i.UP):
+		return fail("WoodenHammer should accumulate PickWall damage before breaking.")
+	if player.RemoveWallWithHammer(ground, Vector3i.UP):
+		return fail("WoodenHammer should need three hits (37 + 37 + 37 >= 100).")
 	if not player.RemoveWallWithHammer(ground, Vector3i.UP):
-		return fail("WoodenHammer failed to remove the wall face.")
+		return fail("WoodenHammer failed to break the wall face on the third strike.")
 	if walls.HasWall(ground, Vector3i.UP):
 		return fail("Wall still exists after hammer removal.")
 

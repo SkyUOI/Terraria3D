@@ -180,10 +180,12 @@ func run_checks():
 	if half_rc == null or half_rc.position != flat_cell:
 		return fail("VoxelTool raycast missed the half platform.")
 
-	# 6. Pickaxe breaks hammered platform and drops WoodPlatform.
+	# 6. Pickaxe breaks hammered platform and drops WoodPlatform (tile 19, IronPickaxe 40 -> 3 hits).
 	var platform_before: int = player.CountInventoryItem("WoodPlatform")
+	if player.HitVoxelWithTool(flat_cell, "IronPickaxe") or player.HitVoxelWithTool(flat_cell, "IronPickaxe"):
+		return fail("IronPickaxe should not break the platform before 3 hits.")
 	if not player.HitVoxelWithTool(flat_cell, "IronPickaxe"):
-		return fail("IronPickaxe should break the half platform in one hit.")
+		return fail("IronPickaxe third hit should break the half platform.")
 	if current_scene.GetVoxelModel(flat_cell) != 0:
 		return fail("Platform was not removed after breaking.")
 	if player.CountInventoryItem("WoodPlatform") != platform_before + 1:

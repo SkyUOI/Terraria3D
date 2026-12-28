@@ -17,11 +17,21 @@ public sealed class NaturalJungleWallStreamer
 {
     public const int ChunkSize = 16;
     public const int DeepMudWallDepth = WorldFeatures.NotTheBeesLavaLineDepth - 50; // vanilla lavaLine - 50
+    public const int UnderworldWallStreamMaxDepth = WorldPlan.UnderworldBaseDepth + 150;
     private const int RadiusChunks = 1;
     private const int ChunksPerTick = 2;
 
     private static readonly Vector3I[] Directions =
         [Vector3I.Left, Vector3I.Right, Vector3I.Down, Vector3I.Up, Vector3I.Back, Vector3I.Forward];
+
+    // Vanilla WallID cave/moss variants (54..59, 61, 170/171, 185). In Cavern
+    // enclosed pockets WorldGen spreads CaveWall variants and moss caves use 54..58.
+    private static readonly string[] CaveWallVariants =
+    [
+        "CaveWallUnsafe", "Cave2WallUnsafe", "Cave3WallUnsafe", "Cave4WallUnsafe",
+        "Cave5WallUnsafe", "Cave6WallUnsafe", "Cave7WallUnsafe", "CaveOldWallUnsafe",
+        "CaveOld2WallUnsafe", "Cave8WallUnsafe",
+    ];
 
     private readonly Queue<Vector3I> _pending = new();
     private readonly HashSet<Vector3I> _queued = new();
@@ -73,11 +83,48 @@ public sealed class NaturalJungleWallStreamer
         "Marble" => "MarbleWallUnsafe",
         "Granite" => "GraniteWallUnsafe",
         "SpiderBlock" => "SpiderWallUnsafe",
+        "AshBlock" or "AshGrass" or "HellstoneOre" or "Obsidian" => "ObsidianBackWallUnsafe",
         _ => null,
     };
 
+    /// <summary>
+    /// Cell-aware natural wall selection: Cavern Stone faces use deterministic coarse
+    /// patches of vanilla CaveWall/moss variants (WallID 54..59,61,170/171,185) mixed
+    /// with base StoneWall; Underworld Stone and Ash/Hellstone/Obsidian use
+    /// ObsidianBackUnsafe (79).
+    /// </summary>
+    public static string? WallIdForCell(string? blockId, int depth, Vector3I cell)
+    {
+        if (blockId == "Stone")
+        {
+            if (depth >= 400) return "ObsidianBackWallUnsafe";
+            if (depth >= 100)
+            {
+                int cx = cell.X >> 4, cy = cell.Y >> 3, cz = cell.Z >> 4;
+                uint hash = CellHash(cx, cy, cz);
+                uint roll = hash % 48u;
+                if (roll >= 38u)
+                    return CaveWallVariants[(int)(roll - 38u) % CaveWallVariants.Length];
+            }
+            return "StoneWall";
+        }
+        return WallIdForBlock(blockId, depth);
+    }
+
+    private static uint CellHash(int x, int y, int z)
+    {
+        unchecked
+        {
+            uint h = (uint)(x * 374761393 + y * 668265263 + z * 1274126177);
+            h ^= h >> 13;
+            h *= 1274126177u;
+            h ^= h >> 16;
+            return h;
+        }
+    }
+
     public static int MaxWallDepth =>
-        WorldPlan.NotTheBeesWorld ? WorldFeatures.NotTheBeesCrispyBottomDepth : 400;
+        WorldPlan.NotTheBeesWorld ? WorldFeatures.NotTheBeesCrispyBottomDepth : UnderworldWallStreamMaxDepth;
 
     public static bool ChunkMayContainWalls(Vector3I chunk)
     {
@@ -172,7 +219,7 @@ public sealed class NaturalJungleWallStreamer
                     var cell = origin + new Vector3I(x, y, z);
                     int depth = BiomeDetector.GetSurfaceHeight(cell.X, cell.Z) - cell.Y;
                     if (depth < 5 || depth > MaxWallDepth) continue;
-                    string? wallId = WallIdForBlock(Blocks.Id(model), depth);
+                    string? wallId = WallIdForCell(Blocks.Id(model), depth, cell);
                     if (string.IsNullOrEmpty(wallId)) continue;
                     // Not the Bees FinishNotTheBees wall conversion: Mud/Jungle walls are
                     // preserved, GrassUnsafe(63) maps to JungleUnsafe(64), Mushroom/Hive/

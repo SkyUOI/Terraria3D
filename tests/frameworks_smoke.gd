@@ -63,15 +63,19 @@ func run_checks():
 	if not player.PlaceSelectedBlockAt(stone_pos):
 		return fail("Failed to place StoneBlock for MiningSystem test.")
 	if player.HitVoxelWithTool(stone_pos, "CopperPickaxe"):
-		return fail("Stone (70 HP) should not break in 1 hit of CopperPickaxe (35 power).")
+		return fail("Stone (100 vanilla HP) should not break in 1 hit of CopperPickaxe (35 power).")
 	if current_scene.MiningSystem.GetBlockDamage(stone_pos) != 35:
 		return fail("Expected Stone block damage == 35 after 1 hit, got %d." % current_scene.MiningSystem.GetBlockDamage(stone_pos))
+	if player.HitVoxelWithTool(stone_pos, "CopperPickaxe"):
+		return fail("Stone should not break on 2nd hit of CopperPickaxe (70 damage).")
+	if current_scene.MiningSystem.GetBlockDamage(stone_pos) != 70:
+		return fail("Expected Stone block damage == 70 after 2 hits, got %d." % current_scene.MiningSystem.GetBlockDamage(stone_pos))
 	if not player.HitVoxelWithTool(stone_pos, "CopperPickaxe"):
-		return fail("Stone should break on 2nd hit of CopperPickaxe.")
+		return fail("Stone should break on 3rd hit of CopperPickaxe (105 >= 100).")
 	if current_scene.SoundManagerNode.PlayedCount <= 0:
 		return fail("Expected SoundManagerNode.PlayedCount > 0 after mining.")
 
-	# Pickaxe power gating on Obsidian (requires 55 pickaxe power)
+	# Pickaxe power gating on Obsidian (requires 55 pickaxe power, 55 damage per GoldPickaxe hit)
 	var obs_pos := Vector3i(px + 3, py + 1, pz - 3)
 	player.GiveItem("Obsidian", 1)
 	player.SelectItemById("Obsidian")
@@ -81,12 +85,12 @@ func run_checks():
 		return fail("CopperPickaxe (35) must NOT break Obsidian (requires 55).")
 	if current_scene.MiningSystem.GetBlockDamage(obs_pos) != 0:
 		return fail("CopperPickaxe should deal 0 damage to Obsidian.")
-	player.HitVoxelWithTool(obs_pos, "GoldPickaxe")
-	if current_scene.MiningSystem.GetBlockDamage(obs_pos) < 55:
-		return fail("GoldPickaxe (55) should damage Obsidian.")
-	player.HitVoxelWithTool(obs_pos, "GoldPickaxe")
+	if player.HitVoxelWithTool(obs_pos, "GoldPickaxe"):
+		return fail("GoldPickaxe (55) should crack Obsidian, not break it in one hit.")
+	if current_scene.MiningSystem.GetBlockDamage(obs_pos) != 55:
+		return fail("GoldPickaxe (55) should deal exactly 55 damage to Obsidian.")
 	if not player.HitVoxelWithTool(obs_pos, "GoldPickaxe"):
-		return fail("GoldPickaxe should break Obsidian on 3rd strike (3*55 >= 140).")
+		return fail("GoldPickaxe should break Obsidian on 2nd strike (2*55 >= 100).")
 
 	# 2. WorldSaver region-packed chunk persistence round-trip
 	if not current_scene.TestChunkRoundTrip(Vector3i(99, 0, 99)):
@@ -239,6 +243,8 @@ func run_checks():
 
 	# 10. FishingSystem (Cast into Water -> Bite -> Reel In)
 	var fishing = current_scene.Fishing
+	# Deterministic vanilla bite-success check; mining SFX calls consume global RNG.
+	fishing.BiteSuccessRollOverrideForTest = 0
 	player.global_position = test_pool_center + Vector3(0.0, 0.5, 3.5)
 	player.rotation_degrees = Vector3.ZERO
 	player.GiveItem("WoodFishingPole", 1)

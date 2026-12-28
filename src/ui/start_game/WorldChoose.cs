@@ -79,15 +79,21 @@ public partial class WorldChoose : Control
 
     private void BuildSelectView()
     {
+        // Vanilla UIWorldSelect.OnInitialize root:
+        // Width = 0.8f max 650, fixed Top = 220, Height = screenHeight - 220, centered.
+        // The 650px max applies on every supported viewport (>=1024 wide), matching
+        // UIPanel height = rootHeight - 110.
         _selectView = new Control
         {
             Name = "SelectView",
             AnchorLeft = 0.5f,
             AnchorRight = 0.5f,
-            AnchorTop = 0.22f,
-            AnchorBottom = 0.94f,
+            AnchorTop = 0f,
+            AnchorBottom = 1f,
             OffsetLeft = -325f,
             OffsetRight = 325f,
+            OffsetTop = 220f,
+            OffsetBottom = 0f,
         };
         AddChild(_selectView);
 
@@ -95,8 +101,8 @@ public partial class WorldChoose : Control
         var mainPanel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.ContainerBg, Colors.Black, padding: 14, name: "ContainerPanel");
         mainPanel.AnchorRight = 1f;
         mainPanel.AnchorBottom = 1f;
-        mainPanel.OffsetTop = 18f;
-        mainPanel.OffsetBottom = -62f;
+        mainPanel.OffsetTop = 0f;
+        mainPanel.OffsetBottom = -110f;
         _selectView.AddChild(mainPanel);
 
         var scroll = new ScrollContainer { Name = "WorldListScroll", HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
@@ -107,14 +113,13 @@ public partial class WorldChoose : Control
         _worldList.AddThemeConstantOverride("separation", 5);
         scroll.AddChild(_worldList);
 
-        // Floating header badge ("选择世界") straddling top edge, matching vanilla UITextPanel
+        // Vanilla header UITextPanel: HAlign center, Top = -40, padding 15 enough for the
+        // 0.8 large title (~55px tall, auto width from localized text).
         var header = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.HeaderBg, Colors.Black, padding: 2, name: "HeaderBadge");
         header.AnchorLeft = 0.5f;
         header.AnchorRight = 0.5f;
-        header.OffsetLeft = -110f;
-        header.OffsetRight = 110f;
-        header.OffsetTop = -18f;
-        header.OffsetBottom = 34f;
+        header.OffsetTop = -40f;
+        header.OffsetBottom = 15f;
         var headerLbl = new Label
         {
             Text = Tr("Main.UI.SelectWorld"),
@@ -124,14 +129,19 @@ public partial class WorldChoose : Control
         headerLbl.ThemeTypeVariation = "SelectTitle";
         header.GetNode<MarginContainer>("Content").AddChild(headerLbl);
         _selectView.AddChild(header);
+        float headerWidth = Mathf.Clamp(Mathf.Ceil(headerLbl.GetCombinedMinimumSize().X) + 30f, 120f, 400f);
+        header.OffsetLeft = -Mathf.Round(headerWidth * 0.5f);
+        header.OffsetRight = Mathf.Round(headerWidth * 0.5f);
 
-        // Bottom big buttons row (Back / New, plus hidden/accessible Delete & Play for keyboard/test parity)
+        // Vanilla Back/New UITextPanels: Height 50, VAlign bottom Top = -45 (45px below
+        // screen bottom), each Width = 50% parent - 10 (315px in the 650px root, 20px gap).
         var actions = new HBoxContainer { Name = "ActionButtons" };
         actions.AnchorTop = 1f;
         actions.AnchorBottom = 1f;
         actions.AnchorRight = 1f;
-        actions.OffsetTop = -50f;
-        actions.AddThemeConstantOverride("separation", 14);
+        actions.OffsetTop = -95f;
+        actions.OffsetBottom = -45f;
+        actions.AddThemeConstantOverride("separation", 20);
         _selectView.AddChild(actions);
 
         var backBtn = TerrariaUiKit.CreateBigPanelButton("BackButton", Tr("Main.UI.Back"));

@@ -267,6 +267,7 @@ public partial class Main : Node3D
         EnsureNaturalSkyIslandWalls();
         EnsureNotTheBeesHiveWalls();
         EnsureNotTheBeesMushroomWalls();
+        EnsureNotTheBeesStructureWalls();
         EnsureRemixWallConversion();
         EnsureSpecialSeedDungeonPaint();
         EnsureSpecialSeedAshLavaPockets();
@@ -1341,6 +1342,99 @@ public partial class Main : Node3D
     public bool NotTheBeesHiveWallsSeededForTest => Persistence.NotTheBeesHiveWallsSeeded;
     public int NotTheBeesConvertWallTypeForTest(int wallId) => WorldFeatures.NotTheBeesConvertWallType(wallId);
     public string NotTheBeesWallIdForTest(string wallId) => WorldFeatures.NotTheBeesWallIdFor(wallId);
+
+    /// <summary>
+    /// Not the Bees natural background walls for generated Dungeon and Jungle Temple
+    /// cavities: Dungeon Blue/Green/Pink/Cracked bricks get matching Dungeon wall sheets
+    /// (BlueBrickWallUnsafe 7 / GreenBrickWallUnsafe 8 / PinkBrickWallUnsafe 9) painted
+    /// DeepOrange(14) like vanilla NotTheBees wallColor(14); LihzahrdBrick faces get
+    /// protected LihzahrdWallUnsafe(87) (excluded from Hive conversion). Seeded once.
+    /// </summary>
+    private void EnsureNotTheBeesStructureWalls()
+    {
+        if (Terrain == null || Walls == null || Persistence == null) return;
+        if (!WorldPlan.NotTheBeesWorld) return;
+        if (Persistence.NotTheBeesStructureWallsSeeded) return;
+        PlaceNotTheBeesDungeonWalls();
+        PlaceNotTheBeesTempleWalls();
+        Persistence.NotTheBeesStructureWallsSeeded = true;
+    }
+
+    private void PlaceNotTheBeesDungeonWalls()
+    {
+        var (origin, size) = GetDungeonPaintRegion();
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        int ModelAt(int x, int y, int z) =>
+            x < 0 || x >= size.X || y < 0 || y >= size.Y || z < 0 || z >= size.Z
+                ? 0 : (int)buffer.GetVoxel(x, y, z, channel);
+        Vector3I[] dirs = [Vector3I.Left, Vector3I.Right, Vector3I.Up, Vector3I.Down, Vector3I.Back, Vector3I.Forward];
+        var paint = new PaintCellData(WorldPlan.NotTheBeesDungeonPaintColor, 0);
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+                for (int y = 0; y < size.Y; y++)
+                {
+                    if (ModelAt(x, y, z) != 0) continue;
+                    var air = origin + new Vector3I(x, y, z);
+                    foreach (var dir in dirs)
+                    {
+                        var local = new Vector3I(x, y, z) + dir;
+                        int model = ModelAt(local.X, local.Y, local.Z);
+                        if (model == 0) continue;
+                        string wallId = Blocks.Id(model) switch
+                        {
+                            "BlueDungeonBrick" or "CrackedBlueBrick" => "BlueBrickWallUnsafe",
+                            "GreenDungeonBrick" or "CrackedGreenBrick" => "GreenBrickWallUnsafe",
+                            "PinkDungeonBrick" or "CrackedPinkBrick" => "PinkBrickWallUnsafe",
+                            _ => string.Empty,
+                        };
+                        if (string.IsNullOrEmpty(wallId)) continue;
+                        var solid = air + dir;
+                        var normal = -dir;
+                        if (Walls.HasWall(solid, normal)) continue;
+                        Walls.PlaceWallWithVariant(solid, normal, wallId, 0);
+                        WorldPaint.SetWall(this, solid, normal, paint);
+                    }
+                }
+    }
+
+    private void PlaceNotTheBeesTempleWalls()
+    {
+        int cx = WorldFeatures.TempleCenterX, cz = WorldFeatures.TempleCenterZ, top = WorldFeatures.TempleTopY;
+        var origin = new Vector3I(cx - 14, top - 33, cz - 14);
+        var size = new Vector3I(29, 35, 29);
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        int ModelAt(int x, int y, int z) =>
+            x < 0 || x >= size.X || y < 0 || y >= size.Y || z < 0 || z >= size.Z
+                ? 0 : (int)buffer.GetVoxel(x, y, z, channel);
+        Vector3I[] dirs = [Vector3I.Left, Vector3I.Right, Vector3I.Up, Vector3I.Down, Vector3I.Back, Vector3I.Forward];
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+                for (int y = 0; y < size.Y; y++)
+                {
+                    if (ModelAt(x, y, z) != 0) continue;
+                    var air = origin + new Vector3I(x, y, z);
+                    foreach (var dir in dirs)
+                    {
+                        var local = new Vector3I(x, y, z) + dir;
+                        int model = ModelAt(local.X, local.Y, local.Z);
+                        if (model == 0 || Blocks.Id(model) != "LihzahrdBrick") continue;
+                        var solid = air + dir;
+                        var normal = -dir;
+                        if (Walls.HasWall(solid, normal)) continue;
+                        Walls.PlaceWallWithVariant(solid, normal, "LihzahrdWallUnsafe", 0);
+                    }
+                }
+    }
+
+    public bool NotTheBeesStructureWallsSeededForTest => Persistence.NotTheBeesStructureWallsSeeded;
 
     /// <summary>
     /// Vanilla WorldGen.FinishRemixWorld converts CloudWall (73) and DiscWall (82) to

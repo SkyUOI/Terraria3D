@@ -165,55 +165,57 @@ public partial class WorldChoose : Control
         actions.AddChild(_playButton);
     }
 
-    // ── 2. Authentic UIWorldCreation (520px page + live 4-layer preview) ──
+    // ── 2. Authentic UIWorldCreation (vanilla 500x452 fixed page + live 4-layer preview) ──
 
     private void BuildCreationView()
     {
-        // Exact vanilla UIWorldCreation: compact 500px panel centered below logo (no header pill!)
+        // Vanilla UIWorldCreation.BuildPage:
+        // outer root 500x452 fixed Top=152 (170-18), HAlign 0.5;
+        // UIPanel 500x298 at Top=50; inner info rect 480x278 (L/R 10, top 8, bottom 12).
         _createDialog = new Control
         {
             Name = "CreateDialog",
             Visible = false,
             AnchorLeft = 0.5f,
             AnchorRight = 0.5f,
+            AnchorTop = 0f,
+            AnchorBottom = 0f,
             OffsetLeft = -250f,
             OffsetRight = 250f,
-            OffsetTop = 202f,
-            OffsetBottom = 610f,
+            OffsetTop = 152f,
+            OffsetBottom = 604f,
         };
         AddChild(_createDialog);
 
-        var dialogPanel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.ContainerBg, Colors.Black, padding: 9, name: "DialogPanel");
+        var dialogPanel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.ContainerBg, Colors.Black, padding: 10, name: "DialogPanel");
+        dialogPanel.AnchorLeft = 0f;
         dialogPanel.AnchorRight = 1f;
-        dialogPanel.AnchorBottom = 1f;
-        dialogPanel.OffsetTop = 0f;
-        dialogPanel.OffsetBottom = -62f;
+        dialogPanel.AnchorTop = 0f;
+        dialogPanel.AnchorBottom = 0f;
+        dialogPanel.OffsetLeft = 0f;
+        dialogPanel.OffsetRight = 0f;
+        dialogPanel.OffsetTop = 50f;
+        dialogPanel.OffsetBottom = 348f;
+        var dialogContent = dialogPanel.GetNode<MarginContainer>("Content");
+        // Vanilla UIPanel padding 0 + inner element PaddingTop 8 / Bottom 12 + info menu Padding 10.
+        dialogContent.AddThemeConstantOverride("margin_left", 10);
+        dialogContent.AddThemeConstantOverride("margin_right", 10);
+        dialogContent.AddThemeConstantOverride("margin_top", 8);
+        dialogContent.AddThemeConstantOverride("margin_bottom", 12);
         _createDialog.AddChild(dialogPanel);
 
-        var vbox = new VBoxContainer { Name = "VBoxContainer" };
-        vbox.AddThemeConstantOverride("separation", 6);
-        dialogPanel.GetNode<MarginContainer>("Content").AddChild(vbox);
+        var layout = new Control { Name = "CreationLayout", MouseFilter = MouseFilterEnum.Pass };
+        layout.SetAnchorsPreset(LayoutPreset.FullRect);
+        dialogContent.AddChild(layout);
 
-        // Top section: Left (Randomize + Name row, Randomize + Seed row) | Right (84x84 UIWorldCreationPreview)
-        var topRow = new HBoxContainer();
-        topRow.AddThemeConstantOverride("separation", 8);
-        vbox.AddChild(topRow);
-
-        var inputsCol = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        inputsCol.AddThemeConstantOverride("separation", 6);
-        topRow.AddChild(inputsCol);
-
-        // Name row
-        var nameRow = new HBoxContainer();
-        nameRow.AddThemeConstantOverride("separation", 6);
-        inputsCol.AddChild(nameRow);
+        // Row 1: randomize name button (0,0,40,40) + name plate (88,0,392,40).
         var randNameBtn = CreateSquareIconButton("RandNameBtn", "UI/WorldCreation/IconRandomName", Tr("Main.UI.WorldCreationRandomizeNameDescription"));
-        nameRow.AddChild(randNameBtn);
+        PlaceControl(randNameBtn, 0f, 0f, 40f, 40f);
+        layout.AddChild(randNameBtn);
         randNameBtn.Pressed += RandomizeWorldName;
 
-        var namePanel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.PanelBg, Colors.Black, padding: 4);
-        namePanel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        namePanel.CustomMinimumSize = new Vector2(0, 38);
+        var namePanel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.PanelBg, Colors.Black, padding: 4, name: "NamePanel");
+        PlaceControl(namePanel, 88f, 0f, 392f, 40f);
         var nameInner = new HBoxContainer();
         nameInner.AddThemeConstantOverride("separation", 6);
         var nameLbl = new Label { Text = Tr("Main.UI.WorldCreationName"), VerticalAlignment = VerticalAlignment.Center };
@@ -231,24 +233,21 @@ public partial class WorldChoose : Control
         TerrariaUiKit.StyleLineEdit(_nameInput, 16);
         nameInner.AddChild(_nameInput);
         namePanel.GetNode<MarginContainer>("Content").AddChild(nameInner);
-        nameRow.AddChild(namePanel);
+        layout.AddChild(namePanel);
         _nameInput.FocusEntered += () => SetDesc(Tr("Main.UI.WorldDescriptionName"));
 
-        // Seed row
-        var seedRow = new HBoxContainer();
-        seedRow.AddThemeConstantOverride("separation", 6);
-        inputsCol.AddChild(seedRow);
+        // Row 2: randomize seed button (0,44,40,40) + seed plate (88,44,392,40).
         var randSeedBtn = CreateSquareIconButton("RandSeedBtn", "UI/WorldCreation/IconRandomSeed", Tr("Main.UI.WorldCreationRandomizeSeedDescription"));
+        PlaceControl(randSeedBtn, 0f, 44f, 40f, 40f);
+        layout.AddChild(randSeedBtn);
         randSeedBtn.Pressed += () =>
         {
             _seedInput.Text = GD.Randi().ToString();
             RefreshSeedDescription();
         };
-        seedRow.AddChild(randSeedBtn);
 
-        var seedPanel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.PanelBg, Colors.Black, padding: 4);
-        seedPanel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        seedPanel.CustomMinimumSize = new Vector2(0, 38);
+        var seedPanel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.PanelBg, Colors.Black, padding: 4, name: "SeedPanel");
+        PlaceControl(seedPanel, 88f, 44f, 392f, 40f);
         var seedInner = new HBoxContainer();
         seedInner.AddThemeConstantOverride("separation", 6);
         var seedLbl = new Label { Text = Tr("Main.UI.WorldCreationSeed"), VerticalAlignment = VerticalAlignment.Center };
@@ -265,17 +264,18 @@ public partial class WorldChoose : Control
         TerrariaUiKit.StyleLineEdit(_seedInput, 16);
         seedInner.AddChild(_seedInput);
         seedPanel.GetNode<MarginContainer>("Content").AddChild(seedInner);
-        seedRow.AddChild(seedPanel);
+        layout.AddChild(seedPanel);
         _seedInput.FocusEntered += RefreshSeedDescription;
         _seedInput.TextChanged += _ => RefreshSeedDescription();
 
-        // Right 84x84 Live Preview Box (exact UIWorldCreationPreview layer stack!)
+        // Right 84x84 live UIWorldCreationPreview box at HAlign=1 (content x 396..480).
         var previewBox = new Control
         {
             Name = "WorldPreview",
             CustomMinimumSize = new Vector2(84, 84),
         };
-        topRow.AddChild(previewBox);
+        PlaceControl(previewBox, 396f, 0f, 84f, 84f);
+        layout.AddChild(previewBox);
 
         _prevBg = MakePreviewLayer(previewBox, new Vector2(4, 4));
         _prevSize = MakePreviewLayer(previewBox, new Vector2(4, 4));
@@ -284,58 +284,92 @@ public partial class WorldChoose : Control
         var prevBorder = MakePreviewLayer(previewBox, Vector2.Zero);
         prevBorder.Texture = LocalAssets.Image("UI/WorldCreation/PreviewBorder");
 
-        // World Size options row (exact vanilla "小 / 中 / 大")
-        var sizeRow = new HBoxContainer();
-        sizeRow.AddThemeConstantOverride("separation", 6);
-        vbox.AddChild(sizeRow);
-        AddSizeButton(sizeRow, "Small", Tr("Main.UI.WorldSizeSmall"), "UI/WorldCreation/IconSizeSmall", Tr("Main.UI.WorldDescriptionSizeSmall"));
-        AddSizeButton(sizeRow, "Medium", Tr("Main.UI.WorldSizeMedium"), "UI/WorldCreation/IconSizeMedium", Tr("Main.UI.WorldDescriptionSizeMedium"));
-        AddSizeButton(sizeRow, "Large", Tr("Main.UI.WorldSizeLarge"), "UI/WorldCreation/IconSizeLarge", Tr("Main.UI.WorldDescriptionSizeLarge"));
+        // Vanilla separators at accumulatedHeight-8 (86, 134, 182, 230).
+        AddCreationSeparator(layout, 86f);
+        AddCreationSeparator(layout, 134f);
+        AddCreationSeparator(layout, 182f);
+        AddCreationSeparator(layout, 230f);
 
-        // World Difficulty options row
-        var diffRow = new HBoxContainer();
-        diffRow.AddThemeConstantOverride("separation", 6);
-        vbox.AddChild(diffRow);
-        AddDiffButton(diffRow, "Journey", Tr("Main.UI.Creative"), "UI/WorldCreation/IconDifficultyCreative", Colors.HotPink.Lerp(Colors.White, 0.1f), Tr("Main.UI.WorldDescriptionCreative"));
-        AddDiffButton(diffRow, "Classic", Tr("Main.UI.Normal"), "UI/WorldCreation/IconDifficultyNormal", Colors.White, Tr("Main.UI.WorldDescriptionNormal"));
-        AddDiffButton(diffRow, "Expert", Tr("Main.UI.Expert"), "UI/WorldCreation/IconDifficultyExpert", new Color(1f, 0.6f, 0f), Tr("Main.UI.WorldDescriptionExpert"));
-        AddDiffButton(diffRow, "Master", Tr("Main.UI.Master"), "UI/WorldCreation/IconDifficultyMaster", new Color(1f, 0.15f, 0.1f), Tr("Main.UI.WorldDescriptionMaster"));
+        // Row 3: world size options at y=94, three 152x34 buttons (12px gaps).
+        var sizeRow = new Control { Name = "SizeRow" };
+        PlaceControl(sizeRow, 0f, 94f, 480f, 34f);
+        layout.AddChild(sizeRow);
+        AddSizeButton(sizeRow, 0, "Small", Tr("Main.UI.WorldSizeSmall"), "UI/WorldCreation/IconSizeSmall", Tr("Main.UI.WorldDescriptionSizeSmall"));
+        AddSizeButton(sizeRow, 1, "Medium", Tr("Main.UI.WorldSizeMedium"), "UI/WorldCreation/IconSizeMedium", Tr("Main.UI.WorldDescriptionSizeMedium"));
+        AddSizeButton(sizeRow, 2, "Large", Tr("Main.UI.WorldSizeLarge"), "UI/WorldCreation/IconSizeLarge", Tr("Main.UI.WorldDescriptionSizeLarge"));
 
-        // World Evil options row
-        var evilRow = new HBoxContainer();
-        evilRow.AddThemeConstantOverride("separation", 6);
-        vbox.AddChild(evilRow);
-        AddEvilButton(evilRow, "Random", Tr("Legacy.LegacyMenu.27"), "UI/WorldCreation/IconEvilRandom", Tr("Main.UI.WorldDescriptionEvilRandom"));
-        AddEvilButton(evilRow, "Corruption", Tr("Legacy.LegacyMisc.101"), "UI/WorldCreation/IconEvilCorruption", Colors.MediumPurple, Tr("Main.UI.WorldDescriptionEvilCorrupt"));
-        AddEvilButton(evilRow, "Crimson", Tr("Legacy.LegacyMisc.102"), "UI/WorldCreation/IconEvilCrimson", Colors.IndianRed, Tr("Main.UI.WorldDescriptionEvilCrimson"));
+        // Row 4: world difficulty options at y=142, four 117x34 buttons (4px gaps).
+        var diffRow = new Control { Name = "DifficultyRow" };
+        PlaceControl(diffRow, 0f, 142f, 480f, 34f);
+        layout.AddChild(diffRow);
+        AddDiffButton(diffRow, 0, "Journey", Tr("Main.UI.Creative"), "UI/WorldCreation/IconDifficultyCreative", Colors.HotPink.Lerp(Colors.White, 0.1f), Tr("Main.UI.WorldDescriptionCreative"));
+        AddDiffButton(diffRow, 1, "Classic", Tr("Main.UI.Normal"), "UI/WorldCreation/IconDifficultyNormal", Colors.White, Tr("Main.UI.WorldDescriptionNormal"));
+        AddDiffButton(diffRow, 2, "Expert", Tr("Main.UI.Expert"), "UI/WorldCreation/IconDifficultyExpert", new Color(1f, 0.6f, 0f), Tr("Main.UI.WorldDescriptionExpert"));
+        AddDiffButton(diffRow, 3, "Master", Tr("Main.UI.Master"), "UI/WorldCreation/IconDifficultyMaster", new Color(1f, 0.15f, 0.1f), Tr("Main.UI.WorldDescriptionMaster"));
 
-        // Compact lighter periwinkle description box matching ref/create-world.png!
-        var descSlot = TerrariaUiKit.CreateNineSlicePanel(
-            new Color(98f / 255f, 118f / 255f, 178f / 255f, 0.90f),
-            new Color(32f / 255f, 42f / 255f, 74f / 255f, 0.95f),
-            padding: 8,
-            name: "DescriptionBox");
-        descSlot.CustomMinimumSize = new Vector2(0, 96);
-        descSlot.SizeFlagsVertical = SizeFlags.ExpandFill;
+        // Row 5: world evil options at y=190, three 152x34 buttons (12px gaps).
+        var evilRow = new Control { Name = "EvilRow" };
+        PlaceControl(evilRow, 0f, 190f, 480f, 34f);
+        layout.AddChild(evilRow);
+        AddEvilButton(evilRow, 0, "Random", Tr("Legacy.LegacyMenu.27"), "UI/WorldCreation/IconEvilRandom", Tr("Main.UI.WorldDescriptionEvilRandom"));
+        AddEvilButton(evilRow, 1, "Corruption", Tr("Legacy.LegacyMisc.101"), "UI/WorldCreation/IconEvilCorruption", Colors.MediumPurple, Tr("Main.UI.WorldDescriptionEvilCorrupt"));
+        AddEvilButton(evilRow, 2, "Crimson", Tr("Legacy.LegacyMisc.102"), "UI/WorldCreation/IconEvilCrimson", Colors.IndianRed, Tr("Main.UI.WorldDescriptionEvilCrimson"));
+
+        // Vanilla description panel: CategoryPanelHighlight bottom-anchored 40px tall,
+        // Color.LightGray * 0.7, text left aligned with 20px horizontal / 6px top padding.
+        var descSlot = new Control
+        {
+            Name = "DescriptionBox",
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        PlaceControl(descSlot, 0f, 240f, 480f, 40f);
+        var descTex = LocalAssets.Image("UI/CharCreation/CategoryPanelHighlight");
+        if (descTex != null)
+        {
+            var descBg = new NinePatchRect
+            {
+                Name = "DescriptionBg",
+                Texture = descTex,
+                Modulate = Colors.LightGray * 0.7f,
+                PatchMarginLeft = 10,
+                PatchMarginRight = 10,
+                PatchMarginTop = 10,
+                PatchMarginBottom = 10,
+                TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            descBg.SetAnchorsPreset(LayoutPreset.FullRect);
+            descSlot.AddChild(descBg);
+        }
         _descriptionLabel = new Label
         {
             Name = "DescriptionLabel",
             Text = Tr("Main.UI.WorldDescriptionDefault"),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         };
+        _descriptionLabel.SetAnchorsPreset(LayoutPreset.FullRect);
+        _descriptionLabel.OffsetLeft = 20f;
+        _descriptionLabel.OffsetRight = -20f;
+        _descriptionLabel.OffsetTop = 12f;
+        _descriptionLabel.OffsetBottom = 0f;
         TerrariaUiKit.StyleLabel(_descriptionLabel, 15, Colors.White, outline: 2);
-        descSlot.GetNode<MarginContainer>("Content").AddChild(_descriptionLabel);
-        vbox.AddChild(descSlot);
+        descSlot.AddChild(_descriptionLabel);
+        layout.AddChild(descSlot);
 
-        // Bottom Back / Create big buttons (matching vanilla MakeBackAndCreatebuttons)
+        // Vanilla MakeBackAndCreatebuttons: 50px tall, each 50% - 10 (240px in 500px root),
+        // bottom-aligned at Top=-45 (root bottom 604 => screen y 509..559), 20px gap.
         var bottomBtns = new HBoxContainer { Name = "Buttons" };
+        bottomBtns.AnchorLeft = 0f;
+        bottomBtns.AnchorRight = 1f;
         bottomBtns.AnchorTop = 1f;
         bottomBtns.AnchorBottom = 1f;
-        bottomBtns.AnchorRight = 1f;
-        bottomBtns.OffsetTop = -50f;
-        bottomBtns.AddThemeConstantOverride("separation", 14);
+        bottomBtns.OffsetLeft = 0f;
+        bottomBtns.OffsetRight = 0f;
+        bottomBtns.OffsetTop = -95f;
+        bottomBtns.OffsetBottom = -45f;
+        bottomBtns.AddThemeConstantOverride("separation", 20);
         _createDialog.AddChild(bottomBtns);
 
         var cancelBtn = TerrariaUiKit.CreateBigPanelButton("CancelButton", Tr("Main.UI.Back"));
@@ -347,6 +381,52 @@ public partial class WorldChoose : Control
         bottomBtns.AddChild(createBtn);
 
         UpdateCreationVisuals();
+    }
+
+    private static void PlaceControl(Control node, float x, float y, float w, float h)
+    {
+        node.Position = new Vector2(x, y);
+        node.Size = new Vector2(w, h);
+    }
+
+    private static void PlaceRowOption(Control row, Button btn, int index, int count)
+    {
+        // Vanilla GroupOptionButton widths: rowWidth/count - pixelReduction, with
+        // HAlign i/(count-1) spreading the buttons edge-to-edge across the 480px row.
+        float rowWidth = 480f;
+        float width = count == 4
+            ? rowWidth / 4f - 1f * (count - 1)
+            : rowWidth / 3f - 4f * (count - 1);
+        float x = count == 1 ? 0f : index * (rowWidth - width) / (count - 1);
+        btn.CustomMinimumSize = new Vector2(0f, 34f);
+        PlaceControl(btn, x, 0f, width, 34f);
+        row.AddChild(btn);
+    }
+
+    private static void AddCreationSeparator(Control layout, float top)
+    {
+        var sep = new Control
+        {
+            Name = "Separator",
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        PlaceControl(sep, 0f, top, 480f, 4f);
+        Color sepColor = Colors.White.Lerp(new Color(63f / 255f, 65f / 255f, 151f / 255f), 0.85f) * 0.9f;
+        sep.AddChild(new ColorRect
+        {
+            Position = Vector2.Zero,
+            Size = new Vector2(480f, 2f),
+            Color = sepColor,
+            MouseFilter = MouseFilterEnum.Ignore,
+        });
+        sep.AddChild(new ColorRect
+        {
+            Position = new Vector2(0f, 2f),
+            Size = new Vector2(480f, 2f),
+            Color = sepColor * 0.5f,
+            MouseFilter = MouseFilterEnum.Ignore,
+        });
+        layout.AddChild(sep);
     }
 
     private static TextureRect MakePreviewLayer(Control parent, Vector2 pos)
@@ -364,13 +444,13 @@ public partial class WorldChoose : Control
     private static Button CreateSquareIconButton(string name, string iconPath, string tooltip)
     {
         var btn = TerrariaUiKit.CreateOptionButton(name, "", iconPath);
-        btn.CustomMinimumSize = new Vector2(40, 38);
+        btn.CustomMinimumSize = new Vector2(40, 40);
         btn.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         btn.TooltipText = tooltip;
         return btn;
     }
 
-    private void AddSizeButton(HBoxContainer row, string id, string label, string icon, string desc)
+    private void AddSizeButton(Control row, int index, string id, string label, string icon, string desc)
     {
         var tint = id switch
         {
@@ -381,32 +461,57 @@ public partial class WorldChoose : Control
         var btn = TerrariaUiKit.CreateGroupOption($"Size_{id}", label, icon, tint);
         btn.MouseEntered += () => SetDesc(desc);
         btn.Pressed += () => { _optSize = id; SetDesc(desc); UpdateCreationVisuals(); };
-        row.AddChild(btn);
+        PlaceRowOption(row, btn, index, 3);
         _sizeBtns[id] = btn;
     }
 
-    private void AddDiffButton(HBoxContainer row, string id, string label, string icon, Color color, string desc)
+    private void AddDiffButton(Control row, int index, string id, string label, string icon, Color color, string desc)
     {
         var btn = TerrariaUiKit.CreateGroupOption($"Diff_{id}", label, icon, color);
         btn.MouseEntered += () => SetDesc(desc);
         btn.Pressed += () => { _optDiff = id; SetDesc(desc); UpdateCreationVisuals(); };
-        row.AddChild(btn);
+        PlaceRowOption(row, btn, index, 4);
         _diffBtns[id] = btn;
     }
 
-    private void AddEvilButton(HBoxContainer row, string id, string label, string icon, string desc) =>
-        AddEvilButton(row, id, label, icon, Colors.White, desc);
+    private void AddEvilButton(Control row, int index, string id, string label, string icon, string desc) =>
+        AddEvilButton(row, index, id, label, icon, Colors.White, desc);
 
-    private void AddEvilButton(HBoxContainer row, string id, string label, string icon, Color color, string desc)
+    private void AddEvilButton(Control row, int index, string id, string label, string icon, Color color, string desc)
     {
         var btn = TerrariaUiKit.CreateGroupOption($"Evil_{id}", label, icon, color);
         btn.MouseEntered += () => SetDesc(desc);
         btn.Pressed += () => { _optEvil = id; SetDesc(desc); UpdateCreationVisuals(); };
-        row.AddChild(btn);
+        PlaceRowOption(row, btn, index, 3);
         _evilBtns[id] = btn;
     }
 
-    private void SetDesc(string text) => _descriptionLabel.Text = text;
+    private void SetDesc(string text)
+    {
+        _descriptionLabel.Text = text;
+        // Vanilla descriptions are one-line option hints inside the 40px panel.
+        // Secret-seed title+body strings (Terraria3D extra) are much longer; flow
+        // them into a taller panel directly below the vanilla Back/Create row so
+        // nothing overlaps the buttons while the default geometry stays exact.
+        bool longDescription = text.Contains('\n') || text.Length > 80;
+        if (_descriptionLabel.GetParent() is Control box)
+        {
+            if (longDescription)
+            {
+                box.Position = new Vector2(0f, 360f);
+                box.Size = new Vector2(480f, 120f);
+                _descriptionLabel.OffsetTop = 8f;
+                _descriptionLabel.OffsetBottom = -6f;
+            }
+            else
+            {
+                box.Position = new Vector2(0f, 240f);
+                box.Size = new Vector2(480f, 40f);
+                _descriptionLabel.OffsetTop = 12f;
+                _descriptionLabel.OffsetBottom = 0f;
+            }
+        }
+    }
 
     /// <summary>
     /// Vanilla UIWorldCreation secret seed feedback: recognized special seed text

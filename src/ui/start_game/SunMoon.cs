@@ -91,6 +91,7 @@ public partial class SunMoon : Sprite2D
         _currentLogicalY = y;
         _currentScale = scale;
         GlobalTransform = new Transform2D(rotation, new Vector2(scale * zoom, scale * zoom), 0f, new Vector2(x * zoom, y * zoom));
+        _startGame.SetCelestialLogicalPosition(new Vector2(x, y));
         Modulate = Colors.White;
         // Second vanilla pass: new Color(sunColor.R, G, B, B) (alpha = blue channel).
         Color tint = new(sunColor.R, sunColor.G, sunColor.B, sunColor.B);
@@ -136,6 +137,7 @@ public partial class SunMoon : Sprite2D
         _currentLogicalY = y;
         _currentScale = scale;
         GlobalTransform = new Transform2D(rotation, new Vector2(scale * zoom, scale * zoom), 0f, new Vector2(x * zoom, y * zoom));
+        _startGame.SetCelestialLogicalPosition(new Vector2(x, y));
         Modulate = moonColor;
         if (_sunOverlay != null)
             _sunOverlay.Visible = false;

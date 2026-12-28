@@ -7,6 +7,9 @@ extends GdUnitTestSuite
 # 1920x1200 arena, visible only when 255-bgR-25 > 0, brightness
 # (255-bg-100)*twinkle*1.4.
 
+func _drain_wrappers() -> void:
+	preload("res://tests/gdunit/WorldCleanup.cs").new().Drain()
+
 func _expected_sky(day: bool, time: float) -> Color:
 	var r := 255
 	var g := 255
@@ -44,6 +47,7 @@ func test_menu_night_sky_color_formula_and_starfield() -> void:
 	add_child(menu)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	menu.PinTitleBackgroundForTest(13, 0)
 	await get_tree().process_frame
 	var background = menu.get_node("Background")
 	var starfield = background.get_parent().find_child("MenuStarfield", true, false)
@@ -127,12 +131,17 @@ func test_menu_night_sky_color_formula_and_starfield() -> void:
 	assert_bool(tw1 >= 0.6 and tw1 <= 1.0).is_true()
 
 	# Dusk phase activates stars before full night while tinting sky pink/dusk.
+	# Main.SetBackColor applies NextHorizonRenderer.ModifyHorizonLight on top of the raw sky.
 	menu.SetMenuCelestialForTest(50000.0, true, 0, 0)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_assert_color(background.CurrentSkyTintForTest, _expected_sky(true, 50000.0), "dusk tint")
+	var dusk_expected: Color = background.MenuSkyColorWithHorizonForTest(true, 50000.0, 0)
+	_assert_color(background.CurrentSkyTintForTest, dusk_expected, "dusk tint")
+	assert_bool(dusk_expected.r > _expected_sky(true, 50000.0).r).override_failure_message(
+		"ModifyHorizonLight must lift sky tint toward sunset gradient at dusk").is_true()
 	assert_bool(bool(starfield.IsActiveForTest)).is_true()
 
 	get_tree().root.size = Vector2i(1536, 900)
 	menu.queue_free()
 	await get_tree().process_frame
+	_drain_wrappers()

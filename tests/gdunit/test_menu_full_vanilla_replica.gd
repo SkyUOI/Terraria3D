@@ -9,12 +9,16 @@ extends GdUnitTestSuite
 #  - LogoA/LogoB day-night crossfade and Logo3/Logo4 while grabbing celestial
 #  - button menuItemScale 0.8->1.0, alpha 0.6->1.0, gold hover
 
+func _drain_wrappers() -> void:
+	preload("res://tests/gdunit/WorldCleanup.cs").new().Drain()
+
 func _ready_menu(menu_size: Vector2i) -> Node:
 	get_tree().root.size = menu_size
 	var menu = load("res://src/ui/start_game/start_game.tscn").instantiate()
 	add_child(menu)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	menu.PinTitleBackgroundForTest(13, 0)
 	await get_tree().process_frame
 	return menu
 
@@ -49,6 +53,7 @@ func test_sky_background0_and_ui_scale_layout() -> void:
 	get_tree().root.size = Vector2i(1536, 900)
 	menu.queue_free()
 	await get_tree().process_frame
+	_drain_wrappers()
 
 func test_button_hover_menu_item_scale_alpha_and_gold() -> void:
 	var menu = await _ready_menu(Vector2i(1536, 900))
@@ -72,6 +77,7 @@ func test_button_hover_menu_item_scale_alpha_and_gold() -> void:
 
 	menu.queue_free()
 	await get_tree().process_frame
+	_drain_wrappers()
 
 func test_cloud_system_matches_vanilla_rules() -> void:
 	var menu = await _ready_menu(Vector2i(1536, 900))
@@ -99,7 +105,7 @@ func test_cloud_system_matches_vanilla_rules() -> void:
 		assert_bool(type_id >= 0 and type_id <= 41).is_true()
 		assert_bool(FileAccess.file_exists("res://src/ui/start_game/clouds/Cloud_%d.png" % type_id)).is_true()
 		var p0: Vector2 = background.CloudPositionAtForTest(idx)
-		background.AdvanceCloudsForTest(60)
+		background.CloudAdvanceSingleForTest(idx, 60)
 		if bool(background.CloudActiveAtForTest(idx)):
 			var p1: Vector2 = background.CloudPositionAtForTest(idx)
 			# Cloud.Update: position.X += wind * 9 * GetParallax(scale) per 60Hz update.
@@ -117,9 +123,11 @@ func test_cloud_system_matches_vanilla_rules() -> void:
 			num2 *= num2
 			var expected_dx: float = wind * 9.0 * num * num2 * 60.0
 			assert_float(p1.x - p0.x).is_equal_approx(expected_dx, 0.5)
+	background.SetCloudSeedForTest(12345)
 
 	menu.queue_free()
 	await get_tree().process_frame
+	_drain_wrappers()
 
 func test_forest_style_catalog_and_night_corruption_backdrop() -> void:
 	var menu = await _ready_menu(Vector2i(1536, 900))
@@ -142,15 +150,19 @@ func test_forest_style_catalog_and_night_corruption_backdrop() -> void:
 	menu.TitleForestStyle = 13
 	background.RebuildBackgroundStyleForTest()
 	assert_int(int(background.LayerCountForTest)).is_equal(4)
-	# Night title backdrop uses DrawSurfaceBG_Corrupt default style 12/13/14.
+	# Night title backdrop uses DrawSurfaceBG bgStyle 1: far layers 24/25 + corrupt 12/13/14.
 	menu.SetMenuCelestialForTest(16200.0, false, 3, 2)
 	background.RebuildBackgroundStyleForTest()
 	assert_bool(bool(background.HasLayerForTest("Forest12"))).override_failure_message(
 		"Night title uses corruption backdrop layers 12/13/14").is_true()
 	assert_bool(bool(background.HasLayerForTest("Forest13"))).is_true()
 	assert_bool(bool(background.HasLayerForTest("Forest14"))).is_true()
+	assert_bool(bool(background.HasLayerForTest("Mountain24"))).is_true()
+	assert_bool(bool(background.HasLayerForTest("Mountain25"))).is_true()
+	assert_int(int(background.LayerCountForTest)).is_equal(5)
 	menu.queue_free()
 	await get_tree().process_frame
+	_drain_wrappers()
 
 func _layer_set_ok(background: Node, names: Array) -> bool:
 	if int(background.LayerCountForTest) != names.size():
@@ -191,13 +203,13 @@ func test_every_vanilla_forest_and_corruption_background_style() -> void:
 			"Forest style %d layers mismatch" % int(style)).is_true()
 
 	var corrupts := {
-		0: ["Mountain7", "Mountain8", "Forest12", "Forest13", "Forest14"],
-		1: ["Mountain7", "Mountain8", "Forest56", "Forest57", "Forest58"],
-		2: ["Mountain7", "Mountain8", "Forest211", "Forest212", "Forest213"],
-		3: ["Mountain7", "Mountain8", "Forest225", "Forest226", "Forest227"],
-		4: ["Mountain7", "Mountain8", "Forest240", "Forest241", "Forest242"],
-		51: ["Mountain7", "Mountain8", "Forest324", "Forest323", "Forest322"],
-		52: ["Mountain7", "Mountain8", "Forest324", "Forest226", "Forest322"],
+		0: ["Mountain24", "Mountain25", "Forest12", "Forest13", "Forest14"],
+		1: ["Mountain24", "Mountain25", "Forest56", "Forest57", "Forest58"],
+		2: ["Mountain24", "Mountain25", "Forest211", "Forest212", "Forest213"],
+		3: ["Mountain24", "Mountain25", "Forest225", "Forest226", "Forest227"],
+		4: ["Mountain24", "Mountain25", "Forest240", "Forest241", "Forest242"],
+		51: ["Mountain24", "Mountain25", "Forest324", "Forest323", "Forest322"],
+		52: ["Mountain24", "Mountain25", "Forest324", "Forest226", "Forest322"],
 	}
 	menu.SetMenuCelestialForTest(16200.0, false, 3, 2)
 	for cstyle in corrupts.keys():
@@ -210,6 +222,7 @@ func test_every_vanilla_forest_and_corruption_background_style() -> void:
 	menu.SetMenuCelestialForTest(13500.0, true, 0, 0)
 	menu.queue_free()
 	await get_tree().process_frame
+	_drain_wrappers()
 
 func test_logo_day_night_crossfade_and_old_logo_on_grab() -> void:
 	var menu = await _ready_menu(Vector2i(1536, 900))
@@ -244,6 +257,7 @@ func test_logo_day_night_crossfade_and_old_logo_on_grab() -> void:
 	menu.queue_free()
 	get_tree().root.size = Vector2i(1536, 900)
 	await get_tree().process_frame
+	_drain_wrappers()
 
 func test_sun_moon_uses_background_logical_width_and_zoom() -> void:
 	var menu = await _ready_menu(Vector2i(2560, 1440))
@@ -266,3 +280,4 @@ func test_sun_moon_uses_background_logical_width_and_zoom() -> void:
 	menu.queue_free()
 	get_tree().root.size = Vector2i(1536, 900)
 	await get_tree().process_frame
+	_drain_wrappers()

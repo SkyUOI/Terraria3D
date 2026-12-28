@@ -32,9 +32,12 @@ func run() -> void:
 	var mask = menu.find_child("Mask", true, false)
 	if mask != null:
 		mask.visible = false
-	for _i in range(6):
+	for _i in range(3):
 		await process_frame
+	menu.PinTitleBackgroundForTest(13, 0)
+	await process_frame
 	background = menu.get_node("Background")
+	background.SetBackgroundTransitionImmediateForTest(false)
 	logo = menu.find_child("Logo", true, false)
 
 	# Move the pointer off the centered menu rows so no entry is hovered.
@@ -61,6 +64,7 @@ func run() -> void:
 	# Night title with corruption backdrop and crossfaded night logo.
 	root.warp_mouse(Vector2(root.size.x * 0.82, root.size.y * 0.55))
 	menu.SetMenuCelestialForTest(16200.0, false, 3, 2)
+	background.SetBackgroundTransitionImmediateForTest(true)
 	background.SetLayerClockForTest(0.0, 560.0)
 	logo.ResetAnimationForTest()
 	logo.AdvanceTicksForTest(260)
@@ -68,9 +72,13 @@ func run() -> void:
 	await process_frame
 	await shot("03_night_corruption_stars_logo")
 
-	var ok := int(background.LayerCountForTest) >= 4 \
+	var ok := int(background.LayerCountForTest) == 5 \
+		and bool(background.HasLayerForTest("Mountain24")) \
+		and bool(background.HasLayerForTest("Mountain25")) \
 		and bool(background.HasLayerForTest("Forest12")) \
-		and str(background.SkyTexturePathForTest()).ends_with("Background_0.png")
+		and str(background.SkyTexturePathForTest()).ends_with("Background_0.png") \
+		and bool(background.SunFlarePresentForTest) \
+		and bool(background.LensFlarePresentForTest)
 	print("Menu full vanilla showcase complete: ok=%s" % str(ok))
 	menu.queue_free()
 	await create_timer(0.3).timeout

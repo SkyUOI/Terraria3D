@@ -38,6 +38,9 @@ func run() -> void:
 				break
 	await process_frame
 	await process_frame
+	menu.PinTitleBackgroundForTest(13, 0)
+	menu.get_node("Background").SetBackgroundTransitionImmediateForTest(false)
+	await process_frame
 	var sun_moon := menu.find_child("SunMoon", true, false) as Sprite2D
 	var ok_node: bool = sun_moon != null and not sun_moon.top_level
 	if ok_node:
@@ -59,11 +62,13 @@ func run() -> void:
 		await shot("01_day_sun_reference_phase_24535")
 
 		menu.SetMenuCelestialForTest(13500.0, true, 0, 0)
+		menu.get_node("Background").SetBackgroundTransitionImmediateForTest(false)
 		sun_moon.ApplyCelestialState()
 		await process_frame
 		await shot("02_day_sun_initial_vanilla_13500")
 
 		menu.SetMenuCelestialForTest(16200.0, false, 3, 2)
+		menu.get_node("Background").SetBackgroundTransitionImmediateForTest(true)
 		sun_moon.ApplyCelestialState()
 		await process_frame
 		var moon_pos: Vector2 = sun_moon.global_position
@@ -77,6 +82,7 @@ func run() -> void:
 		# buttons (1024x768 overlaps SinglePlayer text). Capture to inspect that the
 		# button glyph outlines remain on top of the sun disc.
 		menu.SetMenuCelestialForTest(27000.0, true, 0, 0)
+		menu.get_node("Background").SetBackgroundTransitionImmediateForTest(false)
 		sun_moon.ApplyCelestialState()
 		await process_frame
 		await process_frame

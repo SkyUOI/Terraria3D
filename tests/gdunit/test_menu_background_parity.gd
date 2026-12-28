@@ -10,12 +10,16 @@ extends GdUnitTestSuite
 #   Forest341   scale 2.68 parallax 0.49 topY 480-50=430, startX-120,
 #               2x2 atlas animated with (GlobalTimeWrappedHourly*40/15)%4
 
+func _drain_wrappers() -> void:
+	preload("res://tests/gdunit/WorldCleanup.cs").new().Drain()
+
 func test_main_menu_vanilla_style13_three_scrolling_tree_layers() -> void:
 	get_tree().root.size = Vector2i(1536, 900)
 	var menu = load("res://src/ui/start_game/start_game.tscn").instantiate()
 	add_child(menu)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	menu.PinTitleBackgroundForTest(13, 0)
 	await get_tree().process_frame
 	var background: Node = menu.get_node("Background")
 	assert_object(background).override_failure_message("Menu Background missing").is_not_null()
@@ -75,3 +79,4 @@ func test_main_menu_vanilla_style13_three_scrolling_tree_layers() -> void:
 
 	menu.queue_free()
 	await get_tree().process_frame
+	_drain_wrappers()

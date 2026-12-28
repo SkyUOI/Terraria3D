@@ -39,7 +39,10 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	await process_frame
+	menu.PinTitleBackgroundForTest(13, 0)
+	await process_frame
 	var background = menu.get_node("Background")
+	background.SetBackgroundTransitionImmediateForTest(false)
 	var starfield = background.get_parent().find_child("MenuStarfield", true, false)
 	var ok_node: bool = starfield != null
 	if ok_node:
@@ -59,6 +62,7 @@ func run() -> void:
 		await shot("02_dusk_tinted_sky_50000")
 
 		menu.SetMenuCelestialForTest(8100.0, false, 3, 2)
+		background.SetBackgroundTransitionImmediateForTest(true)
 		await process_frame
 		await process_frame
 		var night_tint: Color = background.CurrentSkyTintForTest

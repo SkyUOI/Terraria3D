@@ -47,6 +47,8 @@ func run() -> void:
 			await save_shot("01_loading_splash_cover")
 		if current_scene != null and current_scene.scene_file_path.ends_with("start_game.tscn"):
 			switched = true
+			current_scene.PinTitleBackgroundForTest(13, 0)
+			current_scene.get_node("Background").SetBackgroundTransitionImmediateForTest(false)
 			# Let the StartGameMask black fade complete before the menu shot.
 			await create_timer(2.25).timeout
 			await save_shot("02_start_game_after_transition")

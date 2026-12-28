@@ -6,9 +6,11 @@ namespace Terraria3D.ui.start_game;
 /// <summary>
 /// Vanilla main-menu footer (Main.cs:46092-46100, 46261-46326):
 /// DrawVersionNumber at logical x=10, top = logicalH - 63 (with upBump 32) using
-/// Mouse_Text native 18 px and DrawSocialMediaButtons with TitleLinkButtons at
+/// Mouse_Text and DrawSocialMediaButtons with TitleLinkButtons at
 /// centered (18 + 30*i, logicalH - 26), scaled by PreDrawMenu UIScale.
-/// Current 1.4.5.8/1.4.8.5 LinkButtonsInitializer has 8 links including Bluesky (column 4).
+/// Current 1.4.8.5 LinkButtonsInitializer has 8 links including Bluesky (column 4).
+/// Hover renders TitleLinkButton.DrawTooltip via MouseText_DrawItemTooltip: rare=8
+/// yellow name, opaque Inventory_Back13 box Color(23,25,81,255)*0.925f and Mouse_Text 18.
 /// </summary>
 public partial class MenuFooter : Control
 {
@@ -22,6 +24,7 @@ public partial class MenuFooter : Control
     private const int VersionX = 10;
     private const int VersionUpBump = 32;
     private const int VersionFontSize = 25; // calibrated Mouse_Text footer size matching reference Menu.png
+    private const int ToolTipDistance = 6;
 
     private static readonly (string Id, string TooltipKey, string Url, int Column)[] Links =
     [
@@ -35,12 +38,21 @@ public partial class MenuFooter : Control
         ("Wiki", "Main.TitleLinks.Wiki", "https://terraria.wiki.gg/", 7),
     ];
 
-    public string VersionText { get; set; } = "v0.1.0";
+    private static readonly Color TooltipNameColor = new(1f, 1f, 10f / 255f, 1f);
+    private static readonly Color TooltipBackColor = new Color(23 / 255f, 25 / 255f, 81 / 255f, 1f) * 0.925f;
+
+    public string VersionText { get; set; } = StartGame.TitleVersionText;
     public bool SuppressExternalLinksForTest { get; set; }
+    public bool SuppressLiveHoverForTest { get; set; }
     public string LastOpenedLinkForTest { get; private set; } = string.Empty;
+    public int LastHoveredLinkIndexForTest { get; private set; } = -1;
 
     private readonly List<TextureButton> _buttons = new();
     private Label? _versionLabel;
+    private Control? _tooltipRoot;
+    private NinePatchRect? _tooltipBg;
+    private Label? _tooltipLabel;
+    private int _hoveredLink = -1;
     private Vector2 _lastSize = new(-1, -1);
 
     public override void _Ready()
@@ -66,6 +78,27 @@ public partial class MenuFooter : Control
             float menu = (1f + start.MenuColor.R) * 0.5f;
             _versionLabel?.AddThemeColorOverride("font_color", new Color(menu, menu, menu, 1f));
         }
+        if (SuppressLiveHoverForTest) return;
+        if (!Visible)
+        {
+            SetHoveredLink(-1, Vector2.Zero);
+            return;
+        }
+        Vector2 mousePhysical = GetViewport().GetMousePosition();
+        int hover = -1;
+        for (int i = 0; i < _buttons.Count; i++)
+        {
+            var b = _buttons[i];
+            Rect2 rect = new(b.Position, b.Size * b.Scale);
+            if (rect.HasPoint(mousePhysical))
+            {
+                hover = i;
+                break;
+            }
+        }
+        float ui = StartGame.ComputeUiScale(Size);
+        Vector2 mouseLogical = mousePhysical / Mathf.Max(1f, ui);
+        SetHoveredLink(hover, mouseLogical);
     }
 
     private void Build()
@@ -96,7 +129,8 @@ public partial class MenuFooter : Control
                     TextureFocused = selected,
                     TextureFilter = TextureFilterEnum.Nearest,
                     MouseDefaultCursorShape = CursorShape.PointingHand,
-                    TooltipText = Tr(link.TooltipKey),
+                    // Native tooltip disabled: TitleLinkButton.DrawTooltip draws vanilla MouseText tooltip.
+                    TooltipText = "",
                     FocusMode = FocusModeEnum.None,
                     MouseFilter = MouseFilterEnum.Stop,
                 };
@@ -122,6 +156,42 @@ public partial class MenuFooter : Control
         _versionLabel.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.75f));
         _versionLabel.AddThemeConstantOverride("outline_size", 2);
         AddChild(_versionLabel);
+
+        // TitleLinkButton.DrawTooltip -> Main.MouseText_DrawItemTooltip fake item rare=8.
+        _tooltipRoot = new Control
+        {
+            Name = "TitleLinkVanillaTooltip",
+            MouseFilter = MouseFilterEnum.Ignore,
+            Visible = false,
+            ZIndex = 10,
+            Position = Vector2.Zero,
+            Scale = Vector2.One,
+        };
+        AddChild(_tooltipRoot);
+        _tooltipBg = new NinePatchRect
+        {
+            Name = "TooltipBackground",
+            Texture = LocalAssets.Image("Inventory_Back13"),
+            TextureFilter = TextureFilterEnum.Nearest,
+            PatchMarginLeft = 10,
+            PatchMarginRight = 10,
+            PatchMarginTop = 10,
+            PatchMarginBottom = 10,
+            Modulate = TooltipBackColor,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        _tooltipRoot.AddChild(_tooltipBg);
+        _tooltipLabel = new Label
+        {
+            Name = "TooltipName",
+            Text = "",
+            MouseFilter = MouseFilterEnum.Ignore,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        TerrariaUiKit.StyleLabel(_tooltipLabel, 18, TooltipNameColor, outline: 2);
+        _tooltipLabel.AddThemeColorOverride("font_color", TooltipNameColor);
+        _tooltipRoot.AddChild(_tooltipLabel);
     }
 
     private void LayoutFooter()
@@ -149,6 +219,72 @@ public partial class MenuFooter : Control
             _versionLabel.Position = new Vector2(VersionX * ui, Size.Y - 76f * ui);
             _versionLabel.Size = new Vector2(260f * ui, 36f * ui);
         }
+        if (_tooltipRoot != null)
+            _tooltipRoot.Scale = new Vector2(ui, ui);
+    }
+
+    private void SetHoveredLink(int index, Vector2 mouseLogical)
+    {
+        if (index < 0 || index >= _buttons.Count || index >= Links.Length)
+        {
+            _hoveredLink = -1;
+            LastHoveredLinkIndexForTest = -1;
+            if (_tooltipRoot != null) _tooltipRoot.Visible = false;
+            return;
+        }
+        ShowLinkTooltip(index, mouseLogical);
+    }
+
+    private void ShowLinkTooltip(int index, Vector2 mouseLogical)
+    {
+        if (index < 0 || index >= Links.Length || _tooltipRoot == null ||
+            _tooltipBg == null || _tooltipLabel == null) return;
+        _hoveredLink = index;
+        LastHoveredLinkIndexForTest = index;
+
+        float ui = StartGame.ComputeUiScale(Size);
+        float logicalScreenW = Size.X / Mathf.Max(1f, ui);
+        float logicalScreenH = Size.Y / Mathf.Max(1f, ui);
+
+        string text = Tr(Links[index].TooltipKey);
+        _tooltipLabel.Text = text;
+        _tooltipLabel.ResetSize();
+        float textW = _tooltipLabel.Size.X;
+        float textH = _tooltipLabel.Size.Y;
+
+        // Main.MouseTextInner: X = mouseX + 14, Y = mouseY + 14.
+        // MouseText_DrawItemTooltip: X/Y += toolTipDistance 6; opaque box X += 8, Y += 2.
+        float x = mouseLogical.X + 14f + ToolTipDistance + 8f;
+        float y = mouseLogical.Y + 14f + ToolTipDistance + 2f;
+        if (x + textW + 18f > logicalScreenW)
+            x = logicalScreenW - textW - 18f;
+        if (y + textH + 18f > logicalScreenH)
+            y = logicalScreenH - textH - 18f;
+        float px = Mathf.Round(x);
+        float py = Mathf.Round(y);
+
+        // Panel: Utils.DrawInvBG at (X - 14, Y - 9, textW + 28, textH + 13).
+        float panelW = (int)textW + 28f;
+        float panelH = (int)textH + 13f;
+        float panelX = px - 14f;
+        float panelY = py - 9f;
+        _tooltipLabel.Position = new Vector2(px, py);
+        _tooltipBg.Position = new Vector2(panelX, panelY);
+        _tooltipBg.Size = new Vector2(panelW, panelH);
+        _tooltipRoot.Scale = new Vector2(ui, ui);
+        _tooltipRoot.Visible = true;
+    }
+
+    public void ShowLinkTooltipForTest(int index, Vector2 logicalMouse)
+    {
+        SuppressLiveHoverForTest = true;
+        ShowLinkTooltip(index, logicalMouse);
+    }
+
+    public void HideLinkTooltipForTest()
+    {
+        SuppressLiveHoverForTest = true;
+        SetHoveredLink(-1, Vector2.Zero);
     }
 
     private void OpenLink(string url)
@@ -162,6 +298,9 @@ public partial class MenuFooter : Control
     public string LinkUrlForTest(int index) =>
         index >= 0 && index < _buttons.Count ? _buttons[index].GetMeta("link_url").AsString() : string.Empty;
     public string LinkTooltipForTest(int index) =>
+        index >= 0 && index < _buttons.Count
+            ? Tr(_buttons[index].GetMeta("link_tooltip_key").AsString()) : string.Empty;
+    public string LinkNativeTooltipForTest(int index) =>
         index >= 0 && index < _buttons.Count ? _buttons[index].TooltipText : string.Empty;
     public string LinkNameForTest(int index) =>
         index >= 0 && index < _buttons.Count ? _buttons[index].Name : string.Empty;
@@ -173,4 +312,24 @@ public partial class MenuFooter : Control
     }
     public Rect2 VersionRectForTest => _versionLabel?.GetRect() ?? new Rect2();
     public string VersionTextForTest => _versionLabel?.Text ?? string.Empty;
+
+    public bool TooltipVisibleForTest => _tooltipRoot?.Visible ?? false;
+    public string TooltipTextForTest => _tooltipLabel?.Text ?? string.Empty;
+    public Color TooltipNameColorForTest => _tooltipLabel?.GetThemeColor("font_color") ?? Colors.Transparent;
+    public Color TooltipBackgroundColorForTest => _tooltipBg?.Modulate ?? Colors.Transparent;
+    public string TooltipBackgroundTexturePathForTest => _tooltipBg?.Texture?.ResourcePath ?? string.Empty;
+    public Rect2 TooltipPanelRectForTest
+    {
+        get
+        {
+            if (_tooltipRoot == null || _tooltipBg == null) return new Rect2();
+            float ui = StartGame.ComputeUiScale(Size);
+            return new Rect2(_tooltipRoot.Position + _tooltipBg.Position * ui, _tooltipBg.Size * ui);
+        }
+    }
+    public Rect2 TooltipPanelLogicalRectForTest =>
+        _tooltipBg != null && _tooltipRoot != null
+            ? new Rect2(_tooltipBg.Position, _tooltipBg.Size) : new Rect2();
+    public Vector2 TooltipLabelLogicalPositionForTest => _tooltipLabel?.Position ?? Vector2.Zero;
+    public int HoveredLinkIndexForTest => _hoveredLink;
 }

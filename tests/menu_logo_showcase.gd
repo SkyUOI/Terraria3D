@@ -36,6 +36,10 @@ func run() -> void:
 		mask.visible = false
 	await process_frame
 	await process_frame
+	menu.PinTitleBackgroundForTest(13, 0)
+	menu.SetMenuCelestialForTest(20770.0, true, 0, 0)
+	menu.get_node("Background").SetBackgroundTransitionImmediateForTest(false)
+	await process_frame
 	logo = menu.find_child("Logo", true, false)
 	if logo == null:
 		print("Menu logo showcase complete: ok=false")

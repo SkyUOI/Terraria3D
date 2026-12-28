@@ -17,12 +17,16 @@ const EXPECTED := [
 	["TitleLink_Wiki", 7, "https://terraria.wiki.gg/", "Main.TitleLinks.Wiki"],
 ]
 
+func _drain_wrappers() -> void:
+	preload("res://tests/gdunit/WorldCleanup.cs").new().Drain()
+
 func test_main_menu_footer_social_link_row_and_version_layout() -> void:
 	get_tree().root.size = Vector2i(1536, 900)
 	var menu = load("res://src/ui/start_game/start_game.tscn").instantiate()
 	add_child(menu)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	menu.PinTitleBackgroundForTest(13, 0)
 	await get_tree().process_frame
 	var footer = menu.find_child("MenuFooter", true, false)
 	assert_object(footer).override_failure_message("MenuFooter missing").is_not_null()
@@ -31,7 +35,7 @@ func test_main_menu_footer_social_link_row_and_version_layout() -> void:
 		return
 	assert_bool(bool(footer.visible)).is_true()
 	assert_int(int(footer.LinkButtonCountForTest)).is_equal(8)
-	assert_str(str(footer.VersionTextForTest)).is_equal("v0.1.0")
+	assert_str(str(footer.VersionTextForTest)).is_equal("v1.4.6.2")
 	var legacy = menu.find_child("Version", true, false) as Label
 	if legacy != null:
 		assert_bool(legacy.visible).override_failure_message(
@@ -106,3 +110,73 @@ func test_main_menu_footer_social_link_row_and_version_layout() -> void:
 	get_tree().root.size = Vector2i(1536, 900)
 	menu.queue_free()
 	await get_tree().process_frame
+	_drain_wrappers()
+
+func test_footer_tooltip_matches_vanilla_mouse_text_draw_item_tooltip() -> void:
+	get_tree().root.size = Vector2i(1536, 900)
+	var menu = load("res://src/ui/start_game/start_game.tscn").instantiate()
+	add_child(menu)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	menu.PinTitleBackgroundForTest(13, 0)
+	await get_tree().process_frame
+	var footer = menu.find_child("MenuFooter", true, false)
+	assert_object(footer).is_not_null()
+	if footer == null:
+		menu.queue_free()
+		return
+
+	# Native Control tooltip is disabled; TitleLinkButton.DrawTooltip paints MouseText.
+	for i in range(8):
+		assert_str(str(footer.LinkNativeTooltipForTest(i))).is_equal("")
+		assert_str(str(footer.LinkTooltipForTest(i))).is_equal(
+			str(TranslationServer.translate(str(EXPECTED[i][3]))))
+
+	# Fake item: rare=8 yellow name + opaque Inventory_Back13 box at (X-14, Y-9).
+	footer.ShowLinkTooltipForTest(0, Vector2(100.0, 100.0))
+	assert_bool(bool(footer.TooltipVisibleForTest)).is_true()
+	assert_int(int(footer.HoveredLinkIndexForTest)).is_equal(0)
+	assert_str(str(footer.TooltipTextForTest)).is_equal(
+		str(TranslationServer.translate("Main.TitleLinks.Discord")))
+	assert_str(str(footer.TooltipBackgroundTexturePathForTest)).ends_with("Inventory_Back13.png")
+	var name_color: Color = footer.TooltipNameColorForTest
+	assert_float(name_color.r).is_equal_approx(1.0, 0.002)
+	assert_float(name_color.g).is_equal_approx(1.0, 0.002)
+	assert_float(name_color.b).is_equal_approx(10.0 / 255.0, 0.002)
+	var bg_color: Color = footer.TooltipBackgroundColorForTest
+	assert_float(bg_color.r).is_equal_approx(23.0 / 255.0 * 0.925, 0.002)
+	assert_float(bg_color.g).is_equal_approx(25.0 / 255.0 * 0.925, 0.002)
+	assert_float(bg_color.b).is_equal_approx(81.0 / 255.0 * 0.925, 0.002)
+	assert_float(bg_color.a).is_equal_approx(0.925, 0.002)
+
+	# MouseText X=mouse+14, +toolTipDistance 6, +opaque box 8; Y=+14+6+2.
+	# Panel is DrawInvBG(X-14, Y-9, int(textW)+28, int(textH)+13).
+	var panel: Rect2 = footer.TooltipPanelLogicalRectForTest
+	var label_pos: Vector2 = footer.TooltipLabelLogicalPositionForTest
+	assert_float(panel.position.x).is_equal_approx(114.0, 0.6)
+	assert_float(panel.position.y).is_equal_approx(113.0, 0.6)
+	assert_float(label_pos.x).is_equal_approx(128.0, 0.6)
+	assert_float(label_pos.y).is_equal_approx(122.0, 0.6)
+	assert_float(panel.position.x).is_equal_approx(label_pos.x - 14.0, 0.6)
+	assert_float(panel.position.y).is_equal_approx(label_pos.y - 9.0, 0.6)
+	assert_bool(float(panel.size.x) >= 28.0 + 10.0).is_true()
+	assert_bool(float(panel.size.y) >= 13.0 + 18.0).is_true()
+
+	# Bottom-right clamp: X <= screenW - textW - 18, Y <= screenH - textH - 18,
+	# which puts panel right at W-4 and panel bottom at H-14.
+	footer.ShowLinkTooltipForTest(7, Vector2(1535.0, 899.0))
+	var clamped: Rect2 = footer.TooltipPanelLogicalRectForTest
+	var text_size := Vector2(clamped.size.x - 28.0, clamped.size.y - 13.0)
+	assert_float(clamped.end.x).is_equal_approx(1536.0 - 4.0, 0.8)
+	assert_float(clamped.end.y).is_equal_approx(900.0 - 14.0, 0.8)
+	assert_float(clamped.position.x).is_equal_approx(1536.0 - text_size.x - 32.0, 0.8)
+	assert_float(clamped.position.y).is_equal_approx(900.0 - text_size.y - 27.0, 0.8)
+	assert_str(str(footer.TooltipTextForTest)).is_equal(
+		str(TranslationServer.translate("Main.TitleLinks.Wiki")))
+
+	footer.HideLinkTooltipForTest()
+	assert_bool(bool(footer.TooltipVisibleForTest)).is_false()
+	get_tree().root.size = Vector2i(1536, 900)
+	menu.queue_free()
+	await get_tree().process_frame
+	_drain_wrappers()

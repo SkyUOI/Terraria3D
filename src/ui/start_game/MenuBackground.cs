@@ -21,6 +21,15 @@ public partial class MenuBackground : Control
     [Export]
     public Godot.Collections.Array<Texture2D> ThirdDayLayers { get; set; }
 
+    private enum MountainCycle
+    {
+        None = 0,
+        // DoUpdate_AnimateBackgrounds_UpdateForest: 93/168/169/170 + 94/114/115/116
+        ForestPairs = 1,
+        // 180/181/182/183
+        Hallow = 2,
+    }
+
     private sealed class BackgroundLayer
     {
         public string Name = string.Empty;
@@ -33,20 +42,28 @@ public partial class MenuBackground : Control
         public bool Flip;
         public bool AnimatedAtlas341;
         public bool Animated173;
+        public MountainCycle Cycle;
     }
 
-    private readonly List<BackgroundLayer> _layers = new();
-    private readonly List<BackgroundLayer> _frontLayers = new();
-    private BackgroundLayer? _mountainStep1;
-    private BackgroundLayer? _mountainStep2;
-    private readonly List<(int TextureId, float BaseTopY, int StartXAdjust)> _pendingMountains = new();
-    private readonly List<(int TextureId, int Slot, int FirstTextureId, bool Corrupt)> _pendingFront = new();
+    private readonly List<BackgroundLayer> _forestLayers = new();
+    private readonly List<BackgroundLayer> _corruptLayers = new();
+    private readonly List<BackgroundLayer> _forestFront = new();
+    private readonly List<BackgroundLayer> _corruptFront = new();
+    private BackgroundLayer? _forestM0;
+    private BackgroundLayer? _forestM1;
+    private BackgroundLayer? _corruptM0;
+    private BackgroundLayer? _corruptM1;
+    private readonly float[] _frontAlpha = new float[16];
+    private readonly float[] _farAlpha = new float[16];
+    private double _fadeAccumulator;
+    private readonly Dictionary<string, Image?> _imageCache = new();
 
     private TextureRect? _skyRect;
     private MenuStarfield? _starfield;
+    private MenuHorizon? _horizon;
     private StartGame? _startGame;
     private VBoxContainer? _mainButtons;
-    private MenuClouds _clouds = new();
+    private readonly MenuClouds _clouds = new();
     private Color _skyTint = Colors.White;
     private Color _sunColor = Colors.White;
     private Color _moonColor = Colors.White;
@@ -54,7 +71,6 @@ public partial class MenuBackground : Control
     private double _elapsed;
     private double _scroll;
     private int _animatedFrame;
-    private bool _builtStyleForNight;
     private int _builtForestStyle = -999;
     private int _builtCorruptStyle = -999;
     private Vector2 _lastViewportSize;
@@ -64,7 +80,9 @@ public partial class MenuBackground : Control
     public Color SunColorForTest => _sunColor;
     public Color MoonColorForTest => _moonColor;
     public Color MenuColorForTest => _menuColor;
-    public int LayerCountForTest => _layers.Count;
+    public int LayerCountForTest => ActiveLayersForTest().Count;
+    public int ForestLayerCountForTest => _forestLayers.Count;
+    public int CorruptLayerCountForTest => _corruptLayers.Count;
     public Color LayerTintForTest => _skyTint;
     public double LayerScrollForTest => _scroll;
     public int AnimatedForestFrameForTest => _animatedFrame;
@@ -73,13 +91,24 @@ public partial class MenuBackground : Control
     public int CloudTargetCountForTest => _clouds.TargetCount;
     public float CloudWindSpeedForTest => _clouds.WindSpeed;
     public int CloudCountInPassForTest(int pass) => _clouds.ActiveInPassForTest(pass);
+    public MenuHorizon? HorizonForTest => _horizon;
+    public bool LensFlarePresentForTest => GetParent()?.FindChild("MenuLensFlare", true, false) != null;
+    public bool SunFlarePresentForTest => GetParent()?.FindChild("MenuSunFlare", true, false) != null;
 
-    /// <summary>Vanilla Main.SetBackColor title-screen sky color.</summary>
+    /// <summary>Vanilla Main.SetBackColor title-screen sky color (before HorizonRenderer.ModifyHorizonLight).</summary>
     public static Color ComputeMenuSkyColor(bool dayTime, double time) =>
         StartGame.ComputeSkyColor(dayTime, time);
 
     public Color MenuSkyColorForTest(bool dayTime, double time) =>
         StartGame.ComputeSkyColor(dayTime, time);
+
+    /// <summary>Vanilla Utils.Remap for GDScript test hooks.</summary>
+    public static float RemapForTest(float value, float fromMin, float fromMax, float toMin, float toMax) =>
+        MenuHorizonData.Remap(value, fromMin, fromMax, toMin, toMax);
+
+    /// <summary>NextHorizonRenderer.ModifyHorizonLight (ColorOfTheSkies final tint).</summary>
+    public Color MenuSkyColorWithHorizonForTest(bool dayTime, double time, int moonPhase = 0) =>
+        MenuHorizonData.ModifyHorizonLight(StartGame.ComputeSkyColor(dayTime, time), dayTime, time, moonPhase);
 
     public override void _Ready()
     {
@@ -88,6 +117,12 @@ public partial class MenuBackground : Control
         TextureFilter = TextureFilterEnum.Nearest;
         TextureRepeat = TextureRepeatEnum.Disabled;
         _startGame = GetParent() as StartGame;
+        if (_startGame != null)
+            _startGame.BackgroundStylesChanged += HandleBackgroundStylesChanged;
+
+        // Main.Initialize: bgAlphaFrontLayer[0] = 1f; bgAlphaFarBackLayer[0] = 1f;
+        _frontAlpha[0] = 1f;
+        _farAlpha[0] = 1f;
 
         foreach (Node child in GetChildren())
         {
@@ -97,6 +132,31 @@ public partial class MenuBackground : Control
 
         RebuildLayers();
         CallDeferred(nameof(BuildAuthenticSkyAndClouds));
+    }
+
+    public override void _ExitTree()
+    {
+        if (_startGame != null)
+            _startGame.BackgroundStylesChanged -= HandleBackgroundStylesChanged;
+        base._ExitTree();
+    }
+
+    private void HandleBackgroundStylesChanged()
+    {
+        RebuildLayers();
+        QueueRedraw();
+    }
+
+    private List<BackgroundLayer> ActiveLayersForTest()
+    {
+        bool night = _startGame != null && !_startGame.IsDayTime;
+        return night ? _corruptLayers : _forestLayers;
+    }
+
+    private IEnumerable<BackgroundLayer> AllLayers()
+    {
+        foreach (var layer in _forestLayers) yield return layer;
+        foreach (var layer in _corruptLayers) yield return layer;
     }
 
     private void EnsureCloudsInitialized()
@@ -112,86 +172,54 @@ public partial class MenuBackground : Control
 
     private void RebuildLayers()
     {
-        _layers.Clear();
-        _frontLayers.Clear();
-        _mountainStep1 = null;
-        _mountainStep2 = null;
-        _pendingMountains.Clear();
-        _pendingFront.Clear();
+        _forestLayers.Clear();
+        _corruptLayers.Clear();
+        _forestFront.Clear();
+        _corruptFront.Clear();
+        _forestM0 = null;
+        _forestM1 = null;
+        _corruptM0 = null;
+        _corruptM1 = null;
 
-        bool night = _startGame != null && !_startGame.IsDayTime;
         int forestStyle = _startGame?.TitleForestStyle ?? 13;
         int corruptStyle = _startGame?.TitleCorruptStyle ?? 0;
-        _builtStyleForNight = night;
         _builtForestStyle = forestStyle;
         _builtCorruptStyle = corruptStyle;
 
-        (int m0, int m1, int[] trees) = night
-            ? (7, 8, GetCorruptLayers(corruptStyle))
-            : GetForestLayers(forestStyle);
-
-        if (m0 >= 0) _pendingMountains.Add((m0, 280f, 0));
-        if (m1 >= 0) _pendingMountains.Add((m1, 410f, -500));
+        // ── Day forest set (WorldGen.SetForestBGSet) ──────────────
+        (int m0, int m1, int[] trees) = StartGame.GetForestBGSet(forestStyle);
+        if (m0 >= 0)
+            _forestM0 = BuildMountainLayer($"Mountain{m0}", m0, 280f, 0,
+                m0 == 93 ? MountainCycle.ForestPairs : MountainCycle.None);
+        if (m1 >= 0)
+            _forestM1 = BuildMountainLayer($"Mountain{m1}", m1, 410f, -500,
+                m1 == 94 ? MountainCycle.ForestPairs : (m1 == 180 ? MountainCycle.Hallow : MountainCycle.None));
+        if (_forestM0 != null) _forestLayers.Add(_forestM0);
+        if (_forestM1 != null) _forestLayers.Add(_forestM1);
         for (int slot = 0; slot < trees.Length; slot++)
-            if (trees[slot] >= 0) _pendingFront.Add((trees[slot], slot, trees[0], night));
-
-        // Build in vanilla draw order: step1 mountain, step2 mountain, forest/corrupt layers.
-        if (_pendingMountains.Count > 0)
-            _mountainStep1 = BuildMountainLayer(_pendingMountains[0]);
-        if (_pendingMountains.Count > 1)
-            _mountainStep2 = BuildMountainLayer(_pendingMountains[1]);
-        if (_mountainStep1 != null) _layers.Add(_mountainStep1);
-        if (_mountainStep2 != null) _layers.Add(_mountainStep2);
-        foreach (var def in _pendingFront)
         {
-            var layer = BuildFrontLayer(def.TextureId, def.Slot, def.FirstTextureId, def.Corrupt);
+            if (trees[slot] < 0) continue;
+            var layer = BuildFrontLayer(trees[slot], slot, trees[0], corrupt: false);
             if (layer == null) continue;
-            _frontLayers.Add(layer);
-            _layers.Add(layer);
+            _forestFront.Add(layer);
+            _forestLayers.Add(layer);
         }
-    }
 
-    private static (int m0, int m1, int[] trees) GetForestLayers(int style)
-    {
-        int m0 = 7, m1 = 8;
-        int[] t;
-        switch (style)
+        // ── Night corruption set: UpdateBGVisibility_BackLayer case 1 draws
+        // BackMountainsStep1 offset 24 and Step2 offset 25 + corruptBG layers.
+        _corruptM0 = BuildMountainLayer("Mountain24", 24, 280f, 0, MountainCycle.None);
+        _corruptM1 = BuildMountainLayer("Mountain25", 25, 410f, -500, MountainCycle.None);
+        if (_corruptM0 != null) _corruptLayers.Add(_corruptM0);
+        if (_corruptM1 != null) _corruptLayers.Add(_corruptM1);
+        int[] corruptTrees = StartGame.GetCorruptBGSet(corruptStyle);
+        for (int slot = 0; slot < corruptTrees.Length; slot++)
         {
-            case 1: t = new[] { 50, 51, 52 }; break;
-            case 2: t = new[] { 53, 54, 55 }; break;
-            case 3: m1 = 90; t = new[] { 91, -1, 92 }; break;
-            case 31: m1 = 90; t = new[] { 91, -1, 11 }; break;
-            case 4: m0 = 93; m1 = 94; t = new[] { -1, -1, -1 }; break;
-            case 5: m0 = 93; m1 = 94; t = new[] { -1, -1, 55 }; break;
-            case 51: m0 = 93; m1 = 94; t = new[] { -1, -1, 11 }; break;
-            case 6: m0 = 171; m1 = 172; t = new[] { 173, -1, -1 }; break;
-            case 7: m0 = 176; m1 = 177; t = new[] { 178, -1, -1 }; break;
-            case 71: m0 = 176; m1 = 177; t = new[] { 178, -1, 11 }; break;
-            case 72: m0 = 176; m1 = 177; t = new[] { 178, -1, 52 }; break;
-            case 73: m0 = 176; m1 = 177; t = new[] { 178, -1, 55 }; break;
-            case 8: m0 = 179; m1 = 180; t = new[] { 184, -1, -1 }; break;
-            case 9: m0 = 277; m1 = 278; t = new[] { 279, -1, -1 }; break;
-            case 10: m0 = 280; m1 = 281; t = new[] { 282, -1, -1 }; break;
-            case 11: m1 = 331; t = new[] { 330, 329, 328 }; break;
-            case 12: m1 = 336; t = new[] { 335, 334, 333 }; break;
-            case 13: m1 = -1; t = new[] { 343, 342, 341 }; break;
-            default: t = new[] { 9, 10, 11 }; break;
+            if (corruptTrees[slot] < 0) continue;
+            var layer = BuildFrontLayer(corruptTrees[slot], slot, corruptTrees[0], corrupt: true);
+            if (layer == null) continue;
+            _corruptFront.Add(layer);
+            _corruptLayers.Add(layer);
         }
-        return (m0, m1, t);
-    }
-
-    private static int[] GetCorruptLayers(int style)
-    {
-        return style switch
-        {
-            1 => new[] { 56, 57, 58 },
-            2 => new[] { 211, 212, 213 },
-            3 => new[] { 225, 226, 227 },
-            4 => new[] { 240, 241, 242 },
-            51 => new[] { 324, 323, 322 },
-            52 => new[] { 324, 226, 322 },
-            _ => new[] { 12, 13, 14 },
-        };
     }
 
     private static float GetMountainLayerYOffset(int textureId)
@@ -222,19 +250,21 @@ public partial class MenuBackground : Control
         };
     }
 
-    private BackgroundLayer? BuildMountainLayer((int TextureId, float BaseTopY, int StartXAdjust) def)
+    private BackgroundLayer? BuildMountainLayer(string name, int textureId, float baseTopY,
+        int startXAdjust, MountainCycle cycle)
     {
-        Texture2D? texture = LoadBackgroundTexture(def.TextureId);
+        Texture2D? texture = LoadBackgroundTexture(textureId);
         if (texture == null) return null;
         return new BackgroundLayer
         {
-            Name = $"Mountain{def.TextureId}",
+            Name = name,
             Texture = texture,
-            TextureId = def.TextureId,
+            TextureId = textureId,
             LogicalScale = 2f, // vanilla DrawSurfaceBG bgGlobalScaleMultiplier = 2 for gameMenu
             Parallax = 0.15,
-            TopY = def.BaseTopY + GetMountainLayerYOffset(def.TextureId),
-            StartXAdjust = def.StartXAdjust,
+            TopY = baseTopY + GetMountainLayerYOffset(textureId),
+            StartXAdjust = startXAdjust,
+            Cycle = cycle,
         };
     }
 
@@ -323,30 +353,39 @@ public partial class MenuBackground : Control
         };
     }
 
+    private static readonly Dictionary<int, Texture2D?> BackgroundTextureCache = new();
+
     private Texture2D? LoadBackgroundTexture(int id)
     {
+        if (BackgroundTextureCache.TryGetValue(id, out var cached)) return cached;
+        Texture2D? texture = null;
         if (id == 7 && BackMountainLayers != null && BackMountainLayers.Count > 0)
-            return BackMountainLayers[0];
-        if (id == 8 && BackMountainLayers != null && BackMountainLayers.Count > 1)
-            return BackMountainLayers[1];
-        if (id == 341 && FirstDayLayers != null && FirstDayLayers.Count > 0)
-            return FirstDayLayers[0];
-        if (id == 342 && SecondDayLayers != null && SecondDayLayers.Count > 0)
-            return SecondDayLayers[0];
-        if (id == 343 && ThirdDayLayers != null && ThirdDayLayers.Count > 0)
-            return ThirdDayLayers[0];
-        string path = $"res://src/ui/start_game/background/Background_{id}.png";
-        return ResourceLoader.Exists(path) ? GD.Load<Texture2D>(path) : null;
+            texture = BackMountainLayers[0];
+        else if (id == 8 && BackMountainLayers != null && BackMountainLayers.Count > 1)
+            texture = BackMountainLayers[1];
+        else if (id == 341 && FirstDayLayers != null && FirstDayLayers.Count > 0)
+            texture = FirstDayLayers[0];
+        else if (id == 342 && SecondDayLayers != null && SecondDayLayers.Count > 0)
+            texture = SecondDayLayers[0];
+        else if (id == 343 && ThirdDayLayers != null && ThirdDayLayers.Count > 0)
+            texture = ThirdDayLayers[0];
+        else
+        {
+            string path = $"res://src/ui/start_game/background/Background_{id}.png";
+            texture = ResourceLoader.Exists(path) ? GD.Load<Texture2D>(path) : null;
+        }
+        BackgroundTextureCache[id] = texture;
+        return texture;
     }
 
     private void BuildAuthenticSkyAndClouds()
     {
-        var startRoot = GetParent<Control>();
-        if (startRoot == null) return;
+        if (GetParent() is not Control startRoot) return;
         _startGame = startRoot as StartGame;
 
         // Vanilla title sky: TextureAssets.Background[0] (48x1400 vertical gradient)
-        // drawn with ColorOfTheSkies tint and stretched to max(screenHeight, 1400) logical.
+        // tiled 42 times horizontally under ColorOfTheSkies and stretched vertically
+        // to max(screenHeightLogical, 1400) * BackgroundZoom.
         _skyRect = new TextureRect
         {
             Name = "TerrariaSkyGradient",
@@ -360,6 +399,37 @@ public partial class MenuBackground : Control
         _skyRect.Position = Vector2.Zero;
         startRoot.AddChild(_skyRect);
         startRoot.MoveChild(_skyRect, 0);
+
+        // NextHorizonRenderer.DrawHorizon layer (above sky, below stars/sun).
+        _horizon = new MenuHorizon { Name = "MenuHorizon" };
+        if (_startGame != null) _horizon.Configure(_startGame, this);
+        startRoot.AddChild(_horizon);
+        startRoot.MoveChild(_horizon, 1);
+
+        // Vanilla DrawStarsInBackground: star field between horizon and sun/moon.
+        _starfield = new MenuStarfield
+        {
+            Name = "MenuStarfield",
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        _starfield.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        startRoot.AddChild(_starfield);
+        startRoot.MoveChild(_starfield, 2);
+
+        // NextHorizonRenderer.DrawSun additive flares after the sun sprite and before surface BG.
+        int backgroundIndex = GetIndex();
+        var sunFlare = new MenuSunFlare { Name = "MenuSunFlare" };
+        if (_startGame != null) sunFlare.Configure(_startGame);
+        startRoot.AddChild(sunFlare);
+        startRoot.MoveChild(sunFlare, backgroundIndex);
+        backgroundIndex = GetIndex();
+
+        // NextHorizonRenderer.DrawLensFlare after DrawBG (surface background) and before title UI.
+        var lensFlare = new MenuLensFlare { Name = "MenuLensFlare" };
+        if (_startGame != null) lensFlare.Configure(_startGame, this);
+        startRoot.AddChild(lensFlare);
+        startRoot.MoveChild(lensFlare, backgroundIndex + 1);
+
         Vector2 initialView = GetViewportRect().Size;
         if (initialView.X > 0f && initialView.Y > 0f)
         {
@@ -368,17 +438,6 @@ public partial class MenuBackground : Control
             UpdateSkyRectSize(initialView);
             EnsureCloudsInitialized();
         }
-
-        // Vanilla DrawStarsInBackground: star field sits above the sky gradient,
-        // behind the sun/moon and surface background layers.
-        _starfield = new MenuStarfield
-        {
-            Name = "MenuStarfield",
-            MouseFilter = MouseFilterEnum.Ignore,
-        };
-        _starfield.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        startRoot.AddChild(_starfield);
-        startRoot.MoveChild(_starfield, 1);
 
         var mainButtons = startRoot is StartGame startGame ? startGame.UIManager?.MainButtons : null;
         _mainButtons = mainButtons;
@@ -410,11 +469,22 @@ public partial class MenuBackground : Control
         }
     }
 
+    private bool _freezeScrollForTest;
+
+    public void SetScrollFrozenForTest(bool frozen) => _freezeScrollForTest = frozen;
+
+    private bool _freezeCloudsForTest;
+
+    public void SetCloudsFrozenForTest(bool frozen) => _freezeCloudsForTest = frozen;
+
     public override void _Process(double delta)
     {
-        _elapsed += delta;
-        // Vanilla Main.DrawMenu: MenuXMovement = 4 per draw (60 Hz) in logical pixels.
-        _scroll += 4.0 * 60.0 * delta;
+        if (!_freezeScrollForTest)
+        {
+            _elapsed += delta;
+            // Vanilla Main.DrawMenu: MenuXMovement = 4 per draw (60 Hz) in logical pixels.
+            _scroll += 4.0 * 60.0 * delta;
+        }
         Vector2 view = GetViewportRect().Size;
         if (_startGame != null && view != _lastViewportSize)
         {
@@ -424,18 +494,45 @@ public partial class MenuBackground : Control
             EnsureCloudsInitialized();
             LayoutMainButtons(view);
         }
-        if (_startGame != null)
+        if (_startGame != null &&
+            (_startGame.TitleForestStyle != _builtForestStyle ||
+             _startGame.TitleCorruptStyle != _builtCorruptStyle))
+            RebuildLayers();
+
+        // DrawBG -> UpdateBGVisibility_BackLayer/FrontLayer: 0.02 per draw frame.
+        _fadeAccumulator += delta * 60.0;
+        int fadeTicks = 0;
+        while (_fadeAccumulator >= 1.0 && fadeTicks < 8)
         {
-            bool night = !_startGame.IsDayTime;
-            if (night != _builtStyleForNight ||
-                _startGame.TitleForestStyle != _builtForestStyle ||
-                _startGame.TitleCorruptStyle != _builtCorruptStyle)
-                RebuildLayers();
-            LayoutMainButtons(view);
+            _fadeAccumulator -= 1.0;
+            fadeTicks++;
+            StepBackgroundFade();
         }
+        if (fadeTicks >= 8) _fadeAccumulator = 0.0;
+
         UpdateSkyState(delta);
-        _clouds.Update(delta);
+        if (!_freezeCloudsForTest)
+            _clouds.Update(delta);
+        LayoutMainButtons(view);
         QueueRedraw();
+    }
+
+    private void StepBackgroundFade()
+    {
+        bool night = _startGame != null && !_startGame.IsDayTime;
+        int desiredFar = night ? 2 : 0;
+        int desiredFront = night ? 1 : 0;
+        const float speed = 0.02f;
+        for (int i = 0; i < _frontAlpha.Length; i++)
+        {
+            bool active = i == desiredFront;
+            _frontAlpha[i] = Mathf.Clamp(_frontAlpha[i] + (active ? speed : -speed), 0f, 1f);
+        }
+        for (int i = 0; i < _farAlpha.Length; i++)
+        {
+            bool active = i == desiredFar;
+            _farAlpha[i] = Mathf.Clamp(_farAlpha[i] + (active ? speed : -speed), 0f, 1f);
+        }
     }
 
     private void UpdateSkyRectSize(Vector2 view)
@@ -476,12 +573,34 @@ public partial class MenuBackground : Control
         }
     }
 
+    private int CurrentMountainFrame()
+    {
+        // DoUpdate_AnimateBackgrounds_UpdateForest: bgFrame increments every 6 updates.
+        int updateTick = (int)(_elapsed * 60.0);
+        return (updateTick / 6) % 4;
+    }
+
     private Texture2D GetLayerTexture(BackgroundLayer layer, uint counter)
     {
         if (layer.Animated173)
         {
             int variant = (int)(counter / 10u) % 4;
             Texture2D? alt = LoadBackgroundTexture(251 + variant);
+            if (alt != null) return alt;
+        }
+        if (layer.Cycle == MountainCycle.ForestPairs)
+        {
+            int frame = CurrentMountainFrame();
+            int id = layer.TextureId == 94
+                ? frame switch { 0 => 94, 1 => 114, 2 => 115, _ => 116 }
+                : frame switch { 0 => 93, 1 => 168, 2 => 169, _ => 170 };
+            Texture2D? alt = LoadBackgroundTexture(id);
+            if (alt != null) return alt;
+        }
+        else if (layer.Cycle == MountainCycle.Hallow)
+        {
+            int frame = CurrentMountainFrame();
+            Texture2D? alt = LoadBackgroundTexture(180 + frame);
             if (alt != null) return alt;
         }
         return layer.Texture!;
@@ -504,8 +623,9 @@ public partial class MenuBackground : Control
         return new Rect2(0, 0, texture.GetWidth(), texture.GetHeight());
     }
 
-    private void DrawLayer(CanvasItem canvas, BackgroundLayer layer, uint counter, Color tint)
+    private void DrawLayer(CanvasItem canvas, BackgroundLayer layer, uint counter, Color tint, float alpha)
     {
+        if (alpha <= 0f) return;
         Texture2D texture = GetLayerTexture(layer, counter);
         Rect2 source = GetLayerSourceRect(layer, texture, out int baseWidth);
         int widthScaled = (int)(baseWidth * layer.LogicalScale);
@@ -523,6 +643,7 @@ public partial class MenuBackground : Control
         float step = widthScaled * zoom;
         float x = startX * zoom;
         int loops = (int)(view.X / Mathf.Max(1f, step)) + 3;
+        Color color = new(tint.R, tint.G, tint.B, alpha);
 
         for (int i = 0; i < loops; i++)
         {
@@ -531,17 +652,16 @@ public partial class MenuBackground : Control
             if (drawX >= view.X) break;
             if (layer.Flip)
             {
-                // SpriteEffects.FlipHorizontally around the tile's own span.
                 canvas.DrawSetTransform(new Vector2(drawX + drawWidth, y), 0f,
                     new Vector2(-physicalScale, physicalScale));
                 canvas.DrawTextureRectRegion(texture,
-                    new Rect2(0f, 0f, source.Size.X, source.Size.Y), source, tint);
+                    new Rect2(0f, 0f, source.Size.X, source.Size.Y), source, color);
                 canvas.DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
             }
             else
             {
                 canvas.DrawTextureRectRegion(texture,
-                    new Rect2(drawX, y, drawWidth, drawHeight), source, tint);
+                    new Rect2(drawX, y, drawWidth, drawHeight), source, color);
             }
         }
     }
@@ -549,24 +669,177 @@ public partial class MenuBackground : Control
     public override void _Draw()
     {
         Vector2 view = GetViewportRect().Size;
-        if (view.X <= 0f || view.Y <= 0f) return;
+        if (view.X <= 0f || view.Y <= 0f || _startGame == null) return;
 
         float zoom = _backgroundZoom > 0f ? _backgroundZoom : StartGame.ComputeBackgroundZoom(view);
         Color tint = new(_skyTint.R, _skyTint.G, _skyTint.B, 1f);
         uint counter = (uint)((_elapsed % 3600.0) * 40.0);
         _animatedFrame = (int)((counter / 15u) % 4u);
-        Vector2 bgSize = view / zoom;
 
-        // Vanilla DrawSurfaceBG order:
-        // distant clouds -> mountain step 1 -> closer clouds -> mountain step 2 ->
-        // closest clouds -> forest / corruption front layers.
-        _clouds.Draw(this, 1, zoom, _skyTint);
-        if (_mountainStep1 != null) DrawLayer(this, _mountainStep1, counter, tint);
-        _clouds.Draw(this, 2, zoom, _skyTint);
-        if (_mountainStep2 != null) DrawLayer(this, _mountainStep2, counter, tint);
-        _clouds.Draw(this, 3, zoom, _skyTint);
-        foreach (var layer in _frontLayers)
-            DrawLayer(this, layer, counter, tint);
+        // Vanilla DrawSurfaceBG draw order:
+        // layer0 (no-op) -> distant clouds -> mountain step1 -> layer1 ->
+        // closer clouds -> mountain step2 -> closest clouds -> layer2 ->
+        // forest/corruption front layers -> layer3 horizon colorgradient.
+        MenuHorizonData.GetVisibilities(_startGame.IsDayTime, _startGame.Time,
+            out float sunsetVisibility, out float sunriseVisibility, out float celestialVisibility);
+        float cloudHorizonPower = Mathf.Max(sunsetVisibility, sunriseVisibility) * celestialVisibility;
+        if (!_startGame.IsDayTime)
+            cloudHorizonPower = Mathf.Max(cloudHorizonPower, celestialVisibility * 0.15f);
+        MenuHorizonData.GetCelestialBodyColors(_startGame.MoonPhase, _startGame.MoonType,
+            out Color cloudSunColor, out Color cloudMoonColor);
+        Color cloudCelestialColor = _startGame.IsDayTime ? cloudSunColor : cloudMoonColor;
+        Vector2 cloudCelestialPos = _startGame.CelestialLogicalPosition;
+
+        MenuHorizon.DrawSurfaceLayerOverlay(this, _startGame, this, 0);
+        _clouds.Draw(this, 1, zoom, _skyTint, cloudCelestialPos, cloudHorizonPower, cloudCelestialColor);
+        MenuHorizon.DrawSurfaceLayerOverlay(this, _startGame, this, 1);
+        if (_forestM0 != null) DrawLayer(this, _forestM0, counter, tint, _farAlpha[0]);
+        if (_corruptM0 != null) DrawLayer(this, _corruptM0, counter, tint, _farAlpha[2]);
+        _clouds.Draw(this, 2, zoom, _skyTint, cloudCelestialPos, cloudHorizonPower, cloudCelestialColor);
+        if (_forestM1 != null) DrawLayer(this, _forestM1, counter, tint, _farAlpha[0]);
+        if (_corruptM1 != null) DrawLayer(this, _corruptM1, counter, tint, _farAlpha[2]);
+        _clouds.Draw(this, 3, zoom, _skyTint, cloudCelestialPos, cloudHorizonPower, cloudCelestialColor);
+        MenuHorizon.DrawSurfaceLayerOverlay(this, _startGame, this, 2);
+        foreach (var layer in _forestFront)
+            DrawLayer(this, layer, counter, tint, _frontAlpha[0]);
+        foreach (var layer in _corruptFront)
+            DrawLayer(this, layer, counter, tint, _frontAlpha[1]);
+        MenuHorizon.DrawSurfaceLayerOverlay(this, _startGame, this, 3);
+    }
+
+    // ── HorizonHelper.UpdateSunVisibility analytic layer-alpha sampling ──
+
+    private Image? GetCachedImage(Texture2D texture)
+    {
+        string key = texture.ResourcePath;
+        if (string.IsNullOrEmpty(key)) key = texture.GetRid().ToString();
+        if (_imageCache.TryGetValue(key, out var cached)) return cached;
+        Image? image = null;
+        try
+        {
+            image = texture.GetImage();
+            if (image != null)
+            {
+                if (image.IsCompressed()) image.Decompress();
+                if (image.GetFormat() != Image.Format.Rgba8) image.Convert(Image.Format.Rgba8);
+            }
+        }
+        catch
+        {
+            image = null;
+        }
+        _imageCache[key] = image;
+        return image;
+    }
+
+    private readonly struct SampleLayer
+    {
+        public readonly Image? Image;
+        public readonly Rect2 Source;
+        public readonly float StartX;
+        public readonly float LogicalStep;
+        public readonly float DrawWidth;
+        public readonly float DrawHeight;
+        public readonly float YTop;
+        public readonly float Alpha;
+        public readonly bool Flip;
+        public readonly int Loops;
+
+        public SampleLayer(Image? image, Rect2 source, float startX, float logicalStep,
+            float drawWidth, float drawHeight, float yTop, float alpha, bool flip, int loops)
+        {
+            Image = image; Source = source; StartX = startX; LogicalStep = logicalStep;
+            DrawWidth = drawWidth; DrawHeight = drawHeight; YTop = yTop; Alpha = alpha;
+            Flip = flip; Loops = loops;
+        }
+
+        public float Sample(float x, float y)
+        {
+            if (Image == null || Loops <= 0) return 0f;
+            float rel = x - StartX;
+            int i = (int)MathF.Floor(rel / MathF.Max(0.001f, LogicalStep));
+            if (i < 0 || i >= Loops) return 0f;
+            float drawX = StartX + LogicalStep * i;
+            if (x < drawX || x >= drawX + DrawWidth || y < YTop || y >= YTop + DrawHeight) return 0f;
+            float u = Flip ? (drawX + DrawWidth - x) / DrawWidth : (x - drawX) / DrawWidth;
+            float v = (y - YTop) / DrawHeight;
+            int px = Math.Clamp((int)(Source.Position.X + u * Source.Size.X), (int)Source.Position.X, (int)(Source.Position.X + Source.Size.X) - 1);
+            int py = Math.Clamp((int)(Source.Position.Y + v * Source.Size.Y), (int)Source.Position.Y, (int)(Source.Position.Y + Source.Size.Y) - 1);
+            int iw = Image.GetWidth();
+            int ih = Image.GetHeight();
+            if (px < 0 || py < 0 || px >= iw || py >= ih) return 0f;
+            return Image.GetPixel(px, py).A * Alpha;
+        }
+    }
+
+    private void AddSampleLayer(List<SampleLayer> list, BackgroundLayer layer, uint counter, float alpha)
+    {
+        if (alpha <= 0f) return;
+        Texture2D texture = GetLayerTexture(layer, counter);
+        Rect2 source = GetLayerSourceRect(layer, texture, out int baseWidth);
+        int widthScaled = (int)(baseWidth * layer.LogicalScale);
+        if (widthScaled <= 0) widthScaled = 1;
+        double remainder = Math.IEEERemainder(_scroll * layer.Parallax, widthScaled);
+        float startX = (float)(0.0 - remainder - widthScaled / 2.0) + layer.StartXAdjust;
+        Vector2 view = GetViewportRect().Size;
+        float zoom = _backgroundZoom > 0f ? _backgroundZoom : 1f;
+        float logicalViewWidth = view.X / zoom;
+        int loops = (int)(logicalViewWidth / Mathf.Max(1f, widthScaled)) + 3;
+        Image? image = GetCachedImage(texture);
+        list.Add(new SampleLayer(image, source, startX, widthScaled,
+            source.Size.X * layer.LogicalScale, source.Size.Y * layer.LogicalScale,
+            layer.TopY, alpha, layer.Flip, loops));
+    }
+
+    /// <summary>
+    /// HorizonHelper.UpdateSunVisibility equivalent: samples the 128x128 logical area around
+    /// the celestial body and returns (1 - opaque coverage) = 1 - average screenTarget alpha.
+    /// </summary>
+    public float SampleSunVisibility(Vector2 sunLogical, float halfSize = 64f)
+    {
+        if (_startGame == null) return 1f;
+        uint counter = (uint)((_elapsed % 3600.0) * 40.0);
+        _animatedFrame = (int)((counter / 15u) % 4u);
+        var samples = new List<SampleLayer>();
+        if (_forestM0 != null) AddSampleLayer(samples, _forestM0, counter, _farAlpha[0]);
+        if (_forestM1 != null) AddSampleLayer(samples, _forestM1, counter, _farAlpha[0]);
+        foreach (var layer in _forestFront) AddSampleLayer(samples, layer, counter, _frontAlpha[0]);
+        if (_corruptM0 != null) AddSampleLayer(samples, _corruptM0, counter, _farAlpha[2]);
+        if (_corruptM1 != null) AddSampleLayer(samples, _corruptM1, counter, _farAlpha[2]);
+        foreach (var layer in _corruptFront) AddSampleLayer(samples, layer, counter, _frontAlpha[1]);
+        if (samples.Count == 0) return 1f;
+
+        const int grid = 16;
+        float totalOpaque = 0f;
+        float step = (halfSize * 2f) / grid;
+        Vector2 view = GetViewportRect().Size;
+        float zoom = _backgroundZoom > 0f ? _backgroundZoom : 1f;
+        _clouds.PrepareSunSampling(view, zoom, _skyTint);
+        for (int gy = 0; gy < grid; gy++)
+        {
+            float y = sunLogical.Y - halfSize + (gy + 0.5f) * step;
+            for (int gx = 0; gx < grid; gx++)
+            {
+                float x = sunLogical.X - halfSize + (gx + 0.5f) * step;
+                float transparent = 1f;
+                for (int i = 0; i < samples.Count; i++)
+                {
+                    float a = samples[i].Sample(x, y);
+                    if (a <= 0f) continue;
+                    transparent *= 1f - Mathf.Clamp(a, 0f, 1f);
+                    if (transparent <= 0.001f) break;
+                }
+                if (transparent > 0.001f)
+                {
+                    float cloudAlpha = _clouds.SampleOpacityAt(new Vector2(x, y));
+                    if (cloudAlpha > 0f)
+                        transparent *= 1f - Mathf.Clamp(cloudAlpha, 0f, 1f);
+                }
+                totalOpaque += 1f - transparent;
+            }
+        }
+        float coverage = totalOpaque / (grid * grid);
+        return Mathf.Clamp(1f - coverage, 0f, 1f);
     }
 
     // ── Deterministic test hooks ────────────────────────────
@@ -591,6 +864,69 @@ public partial class MenuBackground : Control
     }
 
     public void AdvanceCloudsForTest(int ticks) => _clouds.AdvanceClouds(ticks);
+    public void CloudAdvanceSingleForTest(int index, int ticks) => _clouds.AdvanceSingleCloudForTest(index, ticks);
+
+    public void CloudSetProgressionFlagsForTest(bool hardMode, bool downedBoss1, bool downedBoss2,
+        bool downedBoss3, bool crimson, bool dontStarveWorld, bool tenthAnniversaryWorld) =>
+        _clouds.SetProgressionFlagsForTest(hardMode, downedBoss1, downedBoss2, downedBoss3, crimson,
+            dontStarveWorld, tenthAnniversaryWorld);
+
+    public void CloudSetWorldFlagsForTest(bool drunkWorldGenText, bool onlyShimmerOceanWorlds,
+        bool dontStarveWorldGen, bool getGoodWorldGen, float cloudAlpha, float cloudBgActive,
+        float bgAlphaFront4) =>
+        _clouds.SetWorldFlagsForTest(drunkWorldGenText, onlyShimmerOceanWorlds, dontStarveWorldGen,
+            getGoodWorldGen, cloudAlpha, cloudBgActive, bgAlphaFront4);
+
+    public void ForceNextRareCloudForTest() => _clouds.ForceNextRareCloudForTest();
+    public int RollRareCloudForTest() => _clouds.RollRareCloud();
+    public int CloudRareRollCountForTest => _clouds.RareCloudRollCountForTest;
+    public int CloudLastRareTypeForTest => _clouds.LastRareCloudTypeForTest;
+    public bool CloudIsRareTypeForTest(int type) => _clouds.IsRareCloudTypeForTest(type);
+    public int CloudRarePoolCountForTest(bool celebration) => _clouds.RareCloudPoolCountForTest(celebration);
+
+    public float HorizonSunriseVisibilityForTest(bool dayTime, double time, float atmo, float cloudAlpha)
+    {
+        MenuHorizonData.GetVisibilities(dayTime, time, out _, out float sunrise, out _, atmo, cloudAlpha);
+        return sunrise;
+    }
+
+    public float HorizonSunsetVisibilityForTest(bool dayTime, double time, float atmo, float cloudAlpha)
+    {
+        MenuHorizonData.GetVisibilities(dayTime, time, out float sunset, out _, out _, atmo, cloudAlpha);
+        return sunset;
+    }
+
+    public float HorizonCelestialPowerForTest(bool dayTime, double time) =>
+        MenuHorizonData.GetCelestialEffectPower(dayTime, time);
+
+    public float HorizonLensIntensityForTest(bool sunrise, bool dayTime, double time)
+    {
+        MenuHorizonData.GetVisibilities(dayTime, time, out float sunset, out float rise, out float celestial);
+        float temporal = sunrise ? rise : sunset;
+        return MenuLensFlare.AdjustIntensity(temporal, celestial);
+    }
+
+    public int HorizonPhaseForTest(bool dayTime, double time, int moonPhase) =>
+        MenuHorizonData.HorizonPhase(dayTime, time, moonPhase);
+
+    public void AdvanceBackgroundFadeTicksForTest(int ticks)
+    {
+        for (int i = 0; i < ticks; i++) StepBackgroundFade();
+        QueueRedraw();
+    }
+
+    public void SetBackgroundTransitionImmediateForTest(bool night)
+    {
+        Array.Clear(_frontAlpha);
+        Array.Clear(_farAlpha);
+        _frontAlpha[night ? 1 : 0] = 1f;
+        _farAlpha[night ? 2 : 0] = 1f;
+        QueueRedraw();
+    }
+
+    public float FrontAlphaForTest(int index) => index >= 0 && index < _frontAlpha.Length ? _frontAlpha[index] : 0f;
+    public float FarBackAlphaForTest(int index) => index >= 0 && index < _farAlpha.Length ? _farAlpha[index] : 0f;
+    public float GetFrontAlphaForDrawerForTest(int index) => FrontAlphaForTest(index);
 
     public string SkyTexturePathForTest()
     {
@@ -608,20 +944,21 @@ public partial class MenuBackground : Control
     public bool CloudActiveAtForTest(int index) => _clouds.IsActiveForTest(index);
     public float CloudScaleAtForTest(int index) => _clouds.ScaleForTest(index);
     public int CloudTypeAtForTest(int index) => _clouds.TypeForTest(index);
+    public Vector2 CloudPositionForTest(int index) => _clouds.PositionForTest(index);
     public Vector2 CloudPositionAtForTest(int index) => _clouds.PositionForTest(index);
     public float CloudAlphaAtForTest(int index) => _clouds.AlphaForTest(index);
     public int CloudPassAtForTest(int index) => _clouds.PassForSlotForTest(index);
 
     public bool HasLayerForTest(string name)
     {
-        foreach (var layer in _layers)
+        foreach (var layer in AllLayers())
             if (layer.Name == name) return true;
         return false;
     }
 
     public string LayerTexturePathForTest(string name)
     {
-        foreach (var layer in _layers)
+        foreach (var layer in AllLayers())
             if (layer.Name == name && layer.Texture != null)
                 return layer.Texture.ResourcePath;
         return string.Empty;
@@ -629,28 +966,28 @@ public partial class MenuBackground : Control
 
     public float LayerLogicalScaleForTest(string name)
     {
-        foreach (var layer in _layers)
+        foreach (var layer in AllLayers())
             if (layer.Name == name) return layer.LogicalScale;
         return 0f;
     }
 
     public double LayerParallaxForTest(string name)
     {
-        foreach (var layer in _layers)
+        foreach (var layer in AllLayers())
             if (layer.Name == name) return layer.Parallax;
         return 0.0;
     }
 
     public float LayerTopYForTest(string name)
     {
-        foreach (var layer in _layers)
+        foreach (var layer in AllLayers())
             if (layer.Name == name) return layer.TopY;
         return 0f;
     }
 
     public float LayerLogicalStartXForTest(string name, double scrollLogical)
     {
-        foreach (var layer in _layers)
+        foreach (var layer in AllLayers())
         {
             if (layer.Name != name || layer.Texture == null) continue;
             int baseWidth = layer.AnimatedAtlas341 ? layer.Texture.GetWidth() / 2 : layer.Texture.GetWidth();
@@ -662,5 +999,15 @@ public partial class MenuBackground : Control
         return 0f;
     }
 
+    public string LayerCurrentTexturePathForTest(string name)
+    {
+        uint counter = (uint)((_elapsed % 3600.0) * 40.0);
+        foreach (var layer in AllLayers())
+            if (layer.Name == name)
+                return GetLayerTexture(layer, counter).ResourcePath;
+        return string.Empty;
+    }
+
     public void RebuildBackgroundStyleForTest() => RebuildLayers();
+    public void ResetBackgroundTransitionForTest(bool night = false) => SetBackgroundTransitionImmediateForTest(night);
 }

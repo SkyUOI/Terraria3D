@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Rendered Vulkan showcase for UI-MAIN-MENU-FOOTER-SOCIAL-LINKS:
-# 01: Main menu footer matching reference Menu.png (version label + 7 TitleLinkButtons icons)
+# 01: Main menu footer matching reference Menu.png (version label + 8 TitleLinkButtons icons)
 #     with the logo frozen at the reference pulse scale ~1.24.
 
 var output := OS.get_environment("SCREENSHOT_DIR")
@@ -29,6 +29,8 @@ func run() -> void:
 		mask.visible = false
 	await process_frame
 	await process_frame
+	menu.PinTitleBackgroundForTest(13, 0)
+	await process_frame
 	var logo = menu.find_child("Logo", true, false)
 	if logo != null:
 		logo.SetAnimationPausedForTest(true)
@@ -39,12 +41,13 @@ func run() -> void:
 				break
 	await process_frame
 	var footer = menu.find_child("MenuFooter", true, false)
-	var ok_count: bool = footer != null and int(footer.LinkButtonCountForTest) == 7
+	var ok_count: bool = footer != null and int(footer.LinkButtonCountForTest) == 8
 	var ok_geo := false
 	if ok_count:
 		ok_geo = absf(float(footer.LinkCenterForTest(0).x) - 18.0) < 0.6 \
-			and absf(float(footer.LinkCenterForTest(6).x) - 198.0) < 0.6 \
-			and absf(float(footer.LinkCenterForTest(0).y) - (float(root.size.y) - 26.0)) < 0.6
+			and absf(float(footer.LinkCenterForTest(7).x) - 228.0) < 0.6 \
+			and absf(float(footer.LinkCenterForTest(0).y) - (float(root.size.y) - 26.0)) < 0.6 \
+			and str(footer.VersionTextForTest) == "v1.4.6.2"
 	await shot("01_main_menu_footer_social_links")
 	var ok: bool = ok_count and ok_geo
 	print("Menu footer showcase complete: ok=%s count=%s geo=%s" % [

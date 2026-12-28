@@ -15,13 +15,25 @@ public partial class StartGame : Control
     /// <summary>Vanilla UpdateMenu title day/night time steps per 60Hz tick.</summary>
     public const double MenuDayTimeStep = 33.88235294117647;
     public const double MenuNightTimeStep = 30.857142857142858;
+    /// <summary>Version text shown by Main.DrawVersionNumber in resources/references/Menu.png.</summary>
+    public const string TitleVersionText = "v1.4.6.2";
+    public const int DefaultTitleForestStyle = 13;
+    public const int DefaultTitleCorruptStyle = 0;
 
     [Export]
     public bool SunManual { get; set; } = false;
+    /// <summary>Vanilla Main.Initialize/UpdateMenu randomizes title backgrounds from Main.rand.</summary>
     [Export]
-    public int TitleForestStyle { get; set; } = 13;
+    public bool RandomizeTitleBackgrounds { get; set; } = true;
+    /// <summary>Non-zero pins the title background RNG for deterministic tests.</summary>
     [Export]
-    public int TitleCorruptStyle { get; set; } = 0;
+    public int TitleBackgroundSeed { get; set; } = 0;
+    /// <summary>Visible daytime forest style (WorldGen.treeBG1); fixed style 13 when not randomized.</summary>
+    [Export]
+    public int TitleForestStyle { get; set; } = DefaultTitleForestStyle;
+    /// <summary>Nightly corruption backdrop style (WorldGen.corruptBG).</summary>
+    [Export]
+    public int TitleCorruptStyle { get; set; } = DefaultTitleCorruptStyle;
     [Export]
     public PlayerChoose PlayerChoose { get; set; }
     [Export]
@@ -32,6 +44,36 @@ public partial class StartGame : Control
     public int MoonPhase { get; private set; }
     public int MoonType { get; private set; }
     public bool GrabbingCelestial { get; set; }
+    /// <summary>Logical background-space center of the drawn sun/moon (Main.LastCelestialBodyPosition * ScreenSize).</summary>
+    public Vector2 CelestialLogicalPosition { get; private set; }
+
+    public int TreeBG1 { get; private set; } = DefaultTitleForestStyle;
+    public int TreeBG2 { get; private set; }
+    public int TreeBG3 { get; private set; }
+    public int TreeBG4 { get; private set; }
+    public int CorruptBG { get; private set; } = DefaultTitleCorruptStyle;
+    public int JungleBG { get; private set; }
+    public int SnowBG { get; private set; }
+    public int HallowBG { get; private set; }
+    public int CrimsonBG { get; private set; }
+    public int DesertBG { get; private set; }
+    public int OceanBG { get; private set; }
+    public int MushroomBG { get; private set; }
+    public int UnderworldBG { get; private set; }
+
+    private int[] _treeMountainSet1 = { 7, 8 };
+    private int[] _treeBGSet1 = { 9, 10, 11 };
+    private int[] _corruptLayers = { 12, 13, 14 };
+    private readonly RandomNumberGenerator _titleRng = new();
+    private bool _menuBGChangedDay;
+    private bool _menuBGChangedNight;
+    public event Action? BackgroundStylesChanged;
+
+    public int TreeMountainId1ForTest(int index) => index >= 0 && index < 2 ? _treeMountainSet1[index] : -1;
+    public int TreeBGSetIdForTest(int index) => index >= 0 && index < 3 ? _treeBGSet1[index] : -1;
+    public int CorruptLayerIdForTest(int index) => index >= 0 && index < 3 ? _corruptLayers[index] : -1;
+    public int MenuBGChangedDayForTest => _menuBGChangedDay ? 1 : 0;
+    public int MenuBGChangedNightForTest => _menuBGChangedNight ? 1 : 0;
 
     public Vector2 ViewportSize => GetViewportRect().Size;
     public float BackgroundZoom => ComputeBackgroundZoom(ViewportSize);
@@ -55,7 +97,6 @@ public partial class StartGame : Control
     }
 
     private WorldChoose _worldChoose = null!;
-    private bool _menuNightMoonChosen;
     private double _menuTickAccumulator;
 
     public override void _EnterTree()
@@ -73,6 +114,7 @@ public partial class StartGame : Control
     public override void _Ready()
     {
         base._Ready();
+        InitializeTitleBackgrounds();
         RefreshMenuColors();
         PlayerChoose.UIManager = UIManager;
 
@@ -85,18 +127,246 @@ public partial class StartGame : Control
         GameSettings.Apply();
 
         // Vanilla title footer: replace the legacy low version label with the
-        // localized version + TitleLinkButtons social link row.
-        string versionText = "v0.1.0";
+        // localized version + TitleLinkButtons social link row. Reference Menu.png
+        // shows v1.4.6.2 (Terraria 1.4.6.2 title screenshot).
         foreach (Node child in GetChildren())
         {
             if (child is Label legacyVersion && legacyVersion.Name == "Version")
-            {
-                versionText = legacyVersion.Text;
                 legacyVersion.Visible = false;
-            }
         }
-        AddChild(new MenuFooter { Name = "MenuFooter", VersionText = versionText });
+        AddChild(new MenuFooter { Name = "MenuFooter", VersionText = TitleVersionText });
     }
+
+    // ── WorldGen.RandomizeBackgrounds / SetForestBGSet / setBG ──
+
+    /// <summary>WorldGen.SetForestBGSet(style, mountainSet, treeSet).</summary>
+    public static (int M0, int M1, int[] Trees) GetForestBGSet(int style)
+    {
+        int m0 = 7, m1 = 8;
+        int[] t;
+        switch (style)
+        {
+            case 1: t = new[] { 50, 51, 52 }; break;
+            case 2: t = new[] { 53, 54, 55 }; break;
+            case 3: m1 = 90; t = new[] { 91, -1, 92 }; break;
+            case 31: m1 = 90; t = new[] { 91, -1, 11 }; break;
+            case 4: m0 = 93; m1 = 94; t = new[] { -1, -1, -1 }; break;
+            case 5: m0 = 93; m1 = 94; t = new[] { -1, -1, 55 }; break;
+            case 51: m0 = 93; m1 = 94; t = new[] { -1, -1, 11 }; break;
+            case 6: m0 = 171; m1 = 172; t = new[] { 173, -1, -1 }; break;
+            case 7: m0 = 176; m1 = 177; t = new[] { 178, -1, -1 }; break;
+            case 71: m0 = 176; m1 = 177; t = new[] { 178, -1, 11 }; break;
+            case 72: m0 = 176; m1 = 177; t = new[] { 178, -1, 52 }; break;
+            case 73: m0 = 176; m1 = 177; t = new[] { 178, -1, 55 }; break;
+            case 8: m0 = 179; m1 = 180; t = new[] { 184, -1, -1 }; break;
+            case 9: m0 = 277; m1 = 278; t = new[] { 279, -1, -1 }; break;
+            case 10: m0 = 280; m1 = 281; t = new[] { 282, -1, -1 }; break;
+            case 11: m1 = 331; t = new[] { 330, 329, 328 }; break;
+            case 12: m1 = 336; t = new[] { 335, 334, 333 }; break;
+            case 13: m1 = -1; t = new[] { 343, 342, 341 }; break;
+            default: t = new[] { 9, 10, 11 }; break;
+        }
+        return (m0, m1, t);
+    }
+
+    /// <summary>WorldGen.setBG(1, style) corruption backdrop texture set.</summary>
+    public static int[] GetCorruptBGSet(int style)
+    {
+        return style switch
+        {
+            1 => new[] { 56, 57, 58 },
+            2 => new[] { 211, 212, 213 },
+            3 => new[] { 225, 226, 227 },
+            4 => new[] { 240, 241, 242 },
+            51 => new[] { 324, 323, 322 },
+            52 => new[] { 324, 226, 322 },
+            _ => new[] { 12, 13, 14 },
+        };
+    }
+
+    private static void SetForestBGSet(int style, int[] mountainSet, int[] treeSet)
+    {
+        (int m0, int m1, int[] trees) = GetForestBGSet(style);
+        mountainSet[0] = m0;
+        mountainSet[1] = m1;
+        treeSet[0] = trees[0];
+        treeSet[1] = trees[1];
+        treeSet[2] = trees[2];
+    }
+
+    private void SetBG(int bg, int style)
+    {
+        // Full bg ids: 0/10/11/12 forest, 1 corruption, 2 jungle, 3 snow,
+        // 4 hallow, 5 crimson, 6 desert, 7 ocean, 8 mushroom, 9 underworld.
+        switch (bg)
+        {
+            case 0:
+                TreeBG1 = style;
+                SetForestBGSet(style, _treeMountainSet1, _treeBGSet1);
+                break;
+            case 10: TreeBG2 = style; break;
+            case 11: TreeBG3 = style; break;
+            case 12: TreeBG4 = style; break;
+            case 1:
+                CorruptBG = style;
+                _corruptLayers = GetCorruptBGSet(style);
+                break;
+            case 2: JungleBG = style; break;
+            case 3: SnowBG = style; break;
+            case 4: HallowBG = style; break;
+            case 5: CrimsonBG = style; break;
+            case 6: DesertBG = style; break;
+            case 7: OceanBG = style; break;
+            case 8: MushroomBG = style; break;
+            case 9: UnderworldBG = style; break;
+        }
+    }
+
+    private static int Next(RandomNumberGenerator rng, int maxValue) =>
+        maxValue <= 0 ? 0 : rng.RandiRange(0, maxValue - 1);
+
+    private static int Next(RandomNumberGenerator rng, int minValue, int maxValue) =>
+        maxValue <= minValue ? minValue : rng.RandiRange(minValue, maxValue - 1);
+
+    /// <summary>WorldGen.RollRandomForestBGStyle(random).</summary>
+    public static int RollRandomForestBGStyle(RandomNumberGenerator random)
+    {
+        int maxValue = 14;
+        int num = Next(random, maxValue);
+        if ((num == 1 || num == 2) && Next(random, 2) == 0)
+            num = Next(random, maxValue);
+        if (num == 0)
+            num = Next(random, maxValue);
+        if (num == 3 && Next(random, 3) == 0)
+            num = 31;
+        if (num == 5 && Next(random, 2) == 0)
+            num = 51;
+        if (num == 7 && Next(random, 4) == 0)
+            num = Next(random, 71, 74);
+        return num;
+    }
+
+    /// <summary>WorldGen.RandomizeBackgrounds_Corruption(random).</summary>
+    public static int RandomizeBackgroundsCorruption(RandomNumberGenerator random)
+    {
+        int num = Next(random, 6);
+        if (num == 5)
+            num = Next(random, 2) == 0 ? 51 : 52;
+        return num;
+    }
+
+    /// <summary>WorldGen.RandomizeBackgrounds_Desert(random).</summary>
+    public static int RandomizeBackgroundsDesert(RandomNumberGenerator random)
+    {
+        int num = Next(random, 6);
+        if (num == 5)
+        {
+            int num2 = Next(random, 5);
+            num = 51 + num2 / 2;
+        }
+        return num;
+    }
+
+    /// <summary>WorldGen.RandomizeBackgrounds(random) full RNG call order.</summary>
+    public void RandomizeBackgrounds(RandomNumberGenerator random)
+    {
+        int tree1 = RollRandomForestBGStyle(random);
+        int tree2;
+        for (tree2 = RollRandomForestBGStyle(random); tree2 == tree1; tree2 = RollRandomForestBGStyle(random)) { }
+        int tree3;
+        for (tree3 = RollRandomForestBGStyle(random); tree3 == tree1 || tree3 == tree2; tree3 = RollRandomForestBGStyle(random)) { }
+        int tree4;
+        for (tree4 = RollRandomForestBGStyle(random); tree4 == tree1 || tree4 == tree2 || tree4 == tree3; tree4 = RollRandomForestBGStyle(random)) { }
+
+        SetBG(0, tree1);
+        SetBG(10, tree2);
+        SetBG(11, tree3);
+        SetBG(12, tree4);
+        SetBG(1, RandomizeBackgroundsCorruption(random));
+        SetBG(2, Next(random, 7));
+        int snow = Next(random, 9);
+        if (snow == 2 && Next(random, 2) == 0)
+            snow = Next(random, 2) == 0 ? 21 : 22;
+        if (snow == 3 && Next(random, 2) == 0)
+            snow = Next(random, 2) == 0 ? 31 : 32;
+        if (snow == 4 && Next(random, 2) == 0)
+            snow = Next(random, 2) == 0 ? 41 : 42;
+        SetBG(3, snow);
+        SetBG(4, Next(random, 6));
+        SetBG(5, Next(random, 7));
+        SetBG(6, RandomizeBackgroundsDesert(random));
+        SetBG(7, Next(random, 8));
+        SetBG(8, Next(random, 5));
+        SetBG(9, Next(random, 3));
+    }
+
+    private void RandomizeTitleBackgroundsOnce() => RandomizeBackgrounds(_titleRng);
+
+    private void InitializeTitleBackgrounds()
+    {
+        if (TitleBackgroundSeed != 0)
+            _titleRng.Seed = (ulong)TitleBackgroundSeed;
+        else
+            _titleRng.Randomize();
+
+        if (!RandomizeTitleBackgrounds)
+        {
+            SetBG(0, TitleForestStyle);
+            SetBG(1, TitleCorruptStyle);
+            SetBG(2, 0);
+            SetBG(3, 0);
+            SetBG(4, 0);
+            SetBG(5, 0);
+            SetBG(6, 0);
+            SetBG(7, 0);
+            SetBG(8, 0);
+            SetBG(9, 0);
+            TitleForestStyle = TreeBG1;
+            TitleCorruptStyle = CorruptBG;
+            return;
+        }
+
+        // Main.Initialize: WorldGen.RandomizeBackgrounds(rand); reroll twice
+        // while treeBGSet1[0] == 173 (forest style 6).
+        RandomizeTitleBackgroundsOnce();
+        if (_treeBGSet1[0] == 173)
+            RandomizeTitleBackgroundsOnce();
+        if (_treeBGSet1[0] == 173)
+            RandomizeTitleBackgroundsOnce();
+        TitleForestStyle = TreeBG1;
+        TitleCorruptStyle = CorruptBG;
+    }
+
+    /// <summary>Fixed style 13 option for tests/screenshots (disables UpdateMenu randomization).</summary>
+    public void PinTitleBackgroundForTest(int forestStyle = DefaultTitleForestStyle, int corruptStyle = DefaultTitleCorruptStyle)
+    {
+        RandomizeTitleBackgrounds = false;
+        TitleForestStyle = forestStyle;
+        TitleCorruptStyle = corruptStyle;
+        SetBG(0, forestStyle);
+        SetBG(1, corruptStyle);
+        BackgroundStylesChanged?.Invoke();
+    }
+
+    /// <summary>Re-run Main.Initialize seeded background roll for deterministic tests.</summary>
+    public void RandomizeTitleBackgroundsWithSeedForTest(int seed)
+    {
+        RandomizeTitleBackgrounds = true;
+        TitleBackgroundSeed = seed;
+        _titleRng.Seed = (ulong)seed;
+        RandomizeTitleBackgroundsOnce();
+        if (_treeBGSet1[0] == 173)
+            RandomizeTitleBackgroundsOnce();
+        if (_treeBGSet1[0] == 173)
+            RandomizeTitleBackgroundsOnce();
+        TitleForestStyle = TreeBG1;
+        TitleCorruptStyle = CorruptBG;
+        _menuBGChangedDay = false;
+        _menuBGChangedNight = false;
+        BackgroundStylesChanged?.Invoke();
+    }
+
+
 
     public override void _Process(double delta)
     {
@@ -203,23 +473,93 @@ public partial class StartGame : Control
 
     public void RefreshMenuColors()
     {
-        SkyTint = ComputeSkyColor(IsDayTime, Time);
+        Color baseSky = ComputeSkyColor(IsDayTime, Time);
+        SkyTint = MenuHorizonData.ModifyHorizonLight(baseSky, IsDayTime, Time, MoonPhase);
         SunColor = ComputeSunColor(IsDayTime, Time);
         MoonColor = ComputeMoonColor(IsDayTime, Time);
         MenuColor = ComputeMenuColor(SkyTint);
+        UpdateCelestialLogicalPosition();
     }
 
-    /// <summary>Vanilla Main.UpdateMenu title-screen time/phase transition.</summary>
+    private void UpdateCelestialLogicalPosition()
+    {
+        Vector2 view = GetViewportRect().Size;
+        if (view.X <= 0f || view.Y <= 0f) return;
+        float zoom = ComputeBackgroundZoom(view);
+        float logicalWidth = view.X / zoom;
+        double time = Time;
+        if (IsDayTime)
+        {
+            double fraction = time / DayDurationTime;
+            double curve = Math.Abs(fraction * 2.0 - 1.0);
+            int x = (int)(fraction * (logicalWidth + 114 * 2.0)) - 114;
+            float y = (float)(int)(curve * curve * 250.0) + 180f;
+            CelestialLogicalPosition = new Vector2(x, y);
+        }
+        else
+        {
+            double fraction = time / NightDurationTime;
+            double curve = Math.Abs(fraction * 2.0 - 1.0);
+            int x = (int)(fraction * (logicalWidth + 50 * 2.0)) - 50;
+            float y = (float)(int)(curve * curve * 250.0) + 180f;
+            CelestialLogicalPosition = new Vector2(x, y);
+        }
+    }
+
+    /// <summary>Called by SunMoon after applying drag offset so flares follow the clicked sun/moon.</summary>
+    public void SetCelestialLogicalPosition(Vector2 position) => CelestialLogicalPosition = position;
+
+    /// <summary>Vanilla Main.UpdateMenu title-screen time/phase transition (60Hz tick).</summary>
     private void AdvanceMenuTick()
     {
+        // Main.UpdateMenu: title background changes happen BEFORE the time step.
+        if (IsDayTime)
+        {
+            _menuBGChangedDay = false;
+        }
+        else if (!_menuBGChangedDay && Time >= 16200.0)
+        {
+            _menuBGChangedDay = true;
+            int style = CorruptBG;
+            if (RandomizeTitleBackgrounds)
+            {
+                RandomizeTitleBackgroundsOnce();
+                if (_treeBGSet1[0] == 173)
+                    RandomizeTitleBackgroundsOnce();
+                if (_treeBGSet1[0] == 173)
+                    RandomizeTitleBackgroundsOnce();
+                SetBG(1, style);
+                TitleForestStyle = TreeBG1;
+                TitleCorruptStyle = style;
+                BackgroundStylesChanged?.Invoke();
+            }
+        }
+
+        if (!IsDayTime)
+        {
+            _menuBGChangedNight = false;
+        }
+        else if (!_menuBGChangedNight && Time >= 27000.0)
+        {
+            MoonType = Next(_titleRng, 9);
+            _menuBGChangedNight = true;
+            if (RandomizeTitleBackgrounds)
+            {
+                int treeBG = TreeBG1;
+                RandomizeTitleBackgroundsOnce();
+                SetBG(0, treeBG);
+                TitleForestStyle = treeBG;
+                TitleCorruptStyle = CorruptBG;
+                BackgroundStylesChanged?.Invoke();
+            }
+        }
+
+        if (GrabbingCelestial)
+            return;
+
         if (IsDayTime)
         {
             Time += MenuDayTimeStep;
-            if (!_menuNightMoonChosen && Time >= 27000.0)
-            {
-                MoonType = (int)(GD.Randi() % 9);
-                _menuNightMoonChosen = true;
-            }
             if (Time > DayDurationTime)
             {
                 Time = 0.0;
@@ -231,10 +571,9 @@ public partial class StartGame : Control
             Time += MenuNightTimeStep;
             if (Time > NightDurationTime)
             {
-                Time = 0.0;
                 IsDayTime = true;
+                Time = 0.0;
                 MoonPhase = (MoonPhase + 1) % 8;
-                _menuNightMoonChosen = false;
             }
         }
     }
@@ -250,6 +589,7 @@ public partial class StartGame : Control
     public void SetTitleTimeFromGrab(double time)
     {
         Time = time;
+        RefreshMenuColors();
     }
 
     /// <summary>Test helper: pin the vanilla title celestial phase without advancing real time.</summary>
@@ -260,7 +600,8 @@ public partial class StartGame : Control
         IsDayTime = isDayTime;
         MoonPhase = moonPhase & 7;
         MoonType = moonType;
-        _menuNightMoonChosen = !isDayTime || time >= 27000.0;
+        _menuBGChangedDay = !isDayTime && time >= 16200.0;
+        _menuBGChangedNight = isDayTime && time >= 27000.0;
         _menuTickAccumulator = 0.0;
         RefreshMenuColors();
     }

@@ -1,5 +1,8 @@
 extends GdUnitTestSuite
 
+func _drain_wrappers() -> void:
+	preload("res://tests/gdunit/WorldCleanup.cs").new().Drain()
+
 # Regression for UI-CHARACTER-CREATION-VANILLA-FRAME-LAYOUT:
 # Vanilla UICharacterCreation.BuildPage:
 # - root 500x384 fixed Top=220 centered
@@ -100,6 +103,7 @@ func _assert_creation(view_size: Vector2i) -> void:
 
 	menu.queue_free()
 	await get_tree().process_frame
+	_drain_wrappers()
 
 func test_character_creation_vanilla_layout_across_viewports() -> void:
 	await _assert_creation(Vector2i(1536, 900))

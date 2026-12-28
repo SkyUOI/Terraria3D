@@ -26,9 +26,12 @@ func run() -> void:
 	var mask = menu.find_child("Mask", true, false)
 	if mask != null:
 		mask.visible = false
-	for _i in range(6):
+	for _i in range(3):
 		await process_frame
+	menu.PinTitleBackgroundForTest(13, 0)
+	await process_frame
 	var background: Node = menu.get_node("Background")
+	background.SetBackgroundTransitionImmediateForTest(false)
 	if background.has_method("SetLayerClockForTest"):
 		background.SetLayerClockForTest(0.0, 560.0)
 	menu.SetMenuCelestialForTest(20770.0, true, 0, 0)

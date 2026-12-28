@@ -42,6 +42,8 @@ public sealed class WorldPersistence
     public bool RemixTemplePaintSeeded { get; set; }
     /// <summary>True after natural sky-island house background walls (DiscWall) were seeded once.</summary>
     public bool NaturalSkyWallsSeeded { get; set; }
+    /// <summary>True after Not the Bees natural HiveWall backgrounds were seeded once.</summary>
+    public bool NotTheBeesHiveWallsSeeded { get; set; }
     /// <summary>True after Remix FinishRemixWorld Cloud/Disc wall conversion was applied once.</summary>
     public bool RemixWallConversionSeeded { get; set; }
     /// <summary>True after the For the Worthy FinishGetGoodWorld Ash lava pockets were seeded once.</summary>
@@ -183,6 +185,7 @@ public sealed class WorldPersistence
         RemixDungeonPaintSeeded = false;
         RemixTemplePaintSeeded = false;
         NaturalSkyWallsSeeded = false;
+        NotTheBeesHiveWallsSeeded = false;
         RemixWallConversionSeeded = false;
         GetGoodLavaPocketsSeeded = false;
         AltarSmashCount = 0;
@@ -295,6 +298,7 @@ public sealed class WorldPersistence
             RemixDungeonPaintSeeded = state.RemixDungeonPaintSeeded;
             RemixTemplePaintSeeded = state.RemixTemplePaintSeeded;
             NaturalSkyWallsSeeded = state.NaturalSkyWallsSeeded;
+            NotTheBeesHiveWallsSeeded = state.NotTheBeesHiveWallsSeeded;
             RemixWallConversionSeeded = state.RemixWallConversionSeeded;
             GetGoodLavaPocketsSeeded = state.GetGoodLavaPocketsSeeded;
             AltarSmashCount = Math.Max(0, state.AltarSmashCount);
@@ -612,6 +616,7 @@ public sealed class WorldPersistence
             RemixDungeonPaintSeeded = RemixDungeonPaintSeeded,
             RemixTemplePaintSeeded = RemixTemplePaintSeeded,
             NaturalSkyWallsSeeded = NaturalSkyWallsSeeded,
+            NotTheBeesHiveWallsSeeded = NotTheBeesHiveWallsSeeded,
             RemixWallConversionSeeded = RemixWallConversionSeeded,
             GetGoodLavaPocketsSeeded = GetGoodLavaPocketsSeeded,
             AltarSmashCount = AltarSmashCount,
@@ -905,6 +910,7 @@ public sealed class WorldPersistence
         public bool RemixDungeonPaintSeeded { get; set; }
         public bool RemixTemplePaintSeeded { get; set; }
         public bool NaturalSkyWallsSeeded { get; set; }
+        public bool NotTheBeesHiveWallsSeeded { get; set; }
         public bool RemixWallConversionSeeded { get; set; }
         public bool GetGoodLavaPocketsSeeded { get; set; }
         public int AltarSmashCount { get; set; }

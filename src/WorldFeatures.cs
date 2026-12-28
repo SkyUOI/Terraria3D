@@ -330,6 +330,10 @@ internal static class WorldFeatures
             {
                 int worldX = origin.X + x;
                 int worldZ = origin.Z + z;
+                // Vanilla dungeon-side NotTheBees skip: preserve normal terrain/sand on the
+                // Dungeon-side ocean and coastal strip (project Dungeon is East).
+                if (!WorldPlan.RemixTerrainActive && WorldPlan.IsInNotTheBeesDungeonSideOceanCoast(worldX))
+                    continue;
                 int surface = BiomeDetector.GetSurfaceHeight(worldX, worldZ);
                 int colBase = (z * sx + x) * sy;
                 for (int y = 0; y < sy; y++)
@@ -362,13 +366,50 @@ internal static class WorldFeatures
                             _ => model,
                         };
                     }
-                    else if (model == sand && WorldPlan.IsInOceanBandVoxelX(worldX))
+                    else if (model == sand && WorldPlan.IsInNotTheBeesOppositeOceanCoast(worldX))
                     {
                         next = honey;
                     }
                     if (next != 0 && next != model) data[colBase + y] = next;
                 }
             }
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.NotTheBees background-wall pass (WallID ids). Preserves MudUnsafe
+    /// (15), JungleUnsafe (64/204..207), LihzahrdBrickUnsafe (87), DiscWall (82), Cloud (73),
+    /// SpiderUnsafe (62), Granite/Marble, Hell/Obsidian brick, Iridescent/Mudstone/Mahogany,
+    /// GoldBrick, sand/hardened-sand/sandstone, LivingWoodUnsafe, glass walls, dungeon walls
+    /// and the Dirt/Grass special cases (2 stays 2, 196..199 stay, 63 -> 64). Every other
+    /// positive natural wall converts to HiveUnsafe (86). The project catalog exposes
+    /// HiveWall (108), whose Wall_108 sheet is identical to vanilla Wall_86 (BlendGroup 86=108).
+    /// </summary>
+    public static int NotTheBeesConvertWallType(int wallId)
+    {
+        if (wallId <= 0) return wallId;
+        if (wallId == 2 || (wallId >= 196 && wallId <= 199)) return wallId;
+        if (wallId == 63) return 64;
+        if (wallId == 3 || wallId == 83 || wallId == 73 || wallId == 62 ||
+            wallId == 180 || wallId == 178 || wallId == 13 || wallId == 14 ||
+            wallId == 312 || wallId == 313 || wallId == 10 || wallId == 23 ||
+            wallId == 24 || wallId == 42 || wallId == 34 || wallId == 82 ||
+            wallId == 87 || wallId == 187 || wallId == 216 || wallId == 244 ||
+            wallId == 15 || wallId == 64 || (wallId >= 204 && wallId <= 207) ||
+            wallId == 21 || (wallId >= 88 && wallId <= 93) ||
+            wallId == 241 || wallId == 242 || wallId == 243 ||
+            wallId == 7 || wallId == 8 || wallId == 9 || (wallId >= 94 && wallId <= 99))
+            return wallId;
+        return 86;
+    }
+
+    /// <summary>Maps a catalog wall id through NotTheBeesConvertWallType. HiveUnsafe (86)
+    /// resolves to the project's HiveWall item id (108, identical Wall_86/Wall_108 sheet).</summary>
+    public static string NotTheBeesWallIdFor(string wallId)
+    {
+        if (!world.WallCatalog.TryGetWallId(wallId, out int numeric)) return wallId;
+        int mapped = NotTheBeesConvertWallType(numeric);
+        if (mapped == 86 || mapped == 108) return "HiveWall";
+        return mapped == numeric ? wallId : wallId;
     }
 
     /// <summary>Vanilla FinishRemixWorld/SpreadingGrass evil conversion cells: active base

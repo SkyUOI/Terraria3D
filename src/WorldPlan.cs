@@ -27,6 +27,20 @@ public static class WorldPlan
     public static bool IsInOceanBandVoxelX(float voxelX) =>
         voxelX <= -OceanStartX || voxelX >= OceanStartX;
 
+    // Vanilla WorldGen.NotTheBees dungeon-side branch (dungeonSide compare) skips the
+    // ocean/coastal strip on the Dungeon side, preserving normal sand/stone/dirt and water.
+    // The project's Dungeon is at DungeonX (East), so that is the preserved ocean; the
+    // opposite (West) ocean is converted to Honey outside the central water band.
+    public const int NotTheBeesCoastMarginVoxels = 3;
+    public static bool IsInNotTheBeesDungeonSideOceanCoast(int worldX) =>
+        DungeonX >= 0
+            ? worldX >= OceanStartX - NotTheBeesCoastMarginVoxels
+            : worldX <= -(OceanStartX - NotTheBeesCoastMarginVoxels);
+    public static bool IsInNotTheBeesOppositeOceanCoast(int worldX) =>
+        DungeonX >= 0
+            ? worldX <= -(OceanStartX - NotTheBeesCoastMarginVoxels)
+            : worldX >= OceanStartX - NotTheBeesCoastMarginVoxels;
+
     // Vanilla-faithful infinite-3D structure coordinates:
     // - Dungeon on the Dungeon/Snow outer side near East Ocean (WorldGen Dungeon pass)
     // - Jungle Temple buried deep underground inside Underground Jungle (WorldGen LihzahrdTemple)

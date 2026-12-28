@@ -265,6 +265,7 @@ public partial class Main : Node3D
         EnsureStructureDecorations();
         EnsureNaturalSunflowers();
         EnsureNaturalSkyIslandWalls();
+        EnsureNotTheBeesHiveWalls();
         EnsureRemixWallConversion();
         EnsureSpecialSeedDungeonPaint();
         EnsureSpecialSeedAshLavaPockets();
@@ -344,7 +345,7 @@ public partial class Main : Node3D
             (WorldFeatures.PondHalfX * 2 + 1) * Constants.BlockSize - 0.12f,
             2f * Constants.BlockSize - 0.06f,
             (WorldFeatures.PondHalfZ * 2 + 1) * Constants.BlockSize - 0.12f);
-        FluidSystem.AddVolume("ForestPond", FluidType.Water, center, size);
+        FluidSystem.AddVolume("ForestPond", NotTheBeesWaterType(WorldFeatures.PondCenterX), center, size);
         EnsureWorldFluidBodies();
     }
 
@@ -398,7 +399,9 @@ public partial class Main : Node3D
         if (!WorldPlan.NotTheBeesWorld || WorldPlan.RemixTerrainActive) return FluidType.Water;
         int absX = Math.Abs(centerX);
         if (absX <= WorldFeatures.NotTheBeesCentralWaterHalfWidth) return FluidType.Water;
-        if (absX >= WorldPlan.OceanStartX) return FluidType.Water;
+        // Vanilla NotTheBees preserves water in the Dungeon-side ocean/coast; the opposite
+        // ocean outside the central 20% converts to honey.
+        if (WorldPlan.IsInNotTheBeesDungeonSideOceanCoast(centerX)) return FluidType.Water;
         return FluidType.Honey;
     }
 
@@ -438,10 +441,10 @@ public partial class Main : Node3D
         float oceanHeight = (oceanWaterLevel - oceanSeabed + 1) * Constants.BlockSize;
         float oceanCenterY = (oceanWaterLevel + oceanSeabed) * 0.5f;
         float oceanDepthZ = oceanHalfZ * 2f * Constants.BlockSize;
-        FluidSystem.AddVolume("WestOcean", FluidType.Water,
+        FluidSystem.AddVolume("WestOcean", NotTheBeesWaterType(-216),
             Terrain.ToGlobal(new Vector3(-216f, oceanCenterY, 0f)),
             new Vector3(oceanWidth, oceanHeight, oceanDepthZ));
-        FluidSystem.AddVolume("EastOcean", FluidType.Water,
+        FluidSystem.AddVolume("EastOcean", NotTheBeesWaterType(216),
             Terrain.ToGlobal(new Vector3(216f, oceanCenterY, 0f)),
             new Vector3(oceanWidth, oceanHeight, oceanDepthZ));
 
@@ -1191,6 +1194,68 @@ public partial class Main : Node3D
                     }
                 }
     }
+
+    /// <summary>
+    /// Vanilla WorldGen.NotTheBees turns eligible natural underground walls into
+    /// HiveUnsafe (86); in this project the Underground Beehive chamber had no natural
+    /// background walls yet. Seed HiveWall panels on the air-facing shell of the
+    /// generated HiveBiome dome once (only for Not the Bees), persisted with
+    /// NotTheBeesHiveWallsSeeded so player removals are preserved. HiveWall (108) uses
+    /// the byte-identical Wall_86/Wall_108 sheet and blend group.
+    /// </summary>
+    private void EnsureNotTheBeesHiveWalls()
+    {
+        if (Terrain == null || Walls == null || Persistence == null) return;
+        if (!WorldPlan.NotTheBeesWorld) return;
+        if (Persistence.NotTheBeesHiveWallsSeeded) return;
+        PlaceHiveInteriorWalls(WorldFeatures.HiveCenterX, WorldFeatures.HiveCenterY, WorldFeatures.HiveCenterZ);
+        Persistence.NotTheBeesHiveWallsSeeded = true;
+    }
+
+    private void PlaceHiveInteriorWalls(int cx, int cy, int cz)
+    {
+        const int halfX = 11, halfY = 9, halfZ = 11;
+        var origin = new Vector3I(cx - halfX, cy - halfY, cz - halfZ);
+        var size = new Vector3I(halfX * 2 + 1, halfY * 2 + 1, halfZ * 2 + 1);
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        int ModelAt(Vector3I cell)
+        {
+            var local = cell - origin;
+            if (local.X < 0 || local.X >= size.X || local.Y < 0 || local.Y >= size.Y ||
+                local.Z < 0 || local.Z >= size.Z) return 0;
+            return (int)buffer.GetVoxel(local.X, local.Y, local.Z, channel);
+        }
+        bool IsHiveShell(int model) =>
+            model != 0 && Blocks.Id(model) is "HiveBlock" or "HoneyBlock" or "CrispyHoneyBlock" or "HoneyPlatform";
+        string wallId = WorldFeatures.NotTheBeesWallIdFor("HiveWall");
+        Vector3I[] directions =
+        [
+            Vector3I.Left, Vector3I.Right, Vector3I.Down, Vector3I.Up, Vector3I.Back, Vector3I.Forward,
+        ];
+        for (int y = cy - halfY; y <= cy + halfY; y++)
+            for (int z = cz - halfZ; z <= cz + halfZ; z++)
+                for (int x = cx - halfX; x <= cx + halfX; x++)
+                {
+                    var air = new Vector3I(x, y, z);
+                    if (ModelAt(air) != 0) continue;
+                    foreach (var dir in directions)
+                    {
+                        var solid = air + dir;
+                        if (!IsHiveShell(ModelAt(solid))) continue;
+                        var normal = -dir;
+                        if (Walls.HasWall(solid, normal)) continue;
+                        Walls.PlaceWallWithVariant(solid, normal, wallId, 0);
+                    }
+                }
+    }
+
+    public bool NotTheBeesHiveWallsSeededForTest => Persistence.NotTheBeesHiveWallsSeeded;
+    public int NotTheBeesConvertWallTypeForTest(int wallId) => WorldFeatures.NotTheBeesConvertWallType(wallId);
+    public string NotTheBeesWallIdForTest(string wallId) => WorldFeatures.NotTheBeesWallIdFor(wallId);
 
     /// <summary>
     /// Vanilla WorldGen.FinishRemixWorld converts CloudWall (73) and DiscWall (82) to

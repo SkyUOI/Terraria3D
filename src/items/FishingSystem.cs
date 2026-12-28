@@ -34,8 +34,12 @@ public partial class FishingSystem : Node3D
     public string SonarText => _sonarLabel?.Text ?? string.Empty;
     public bool SonarTextVisible => _sonarLabel?.Visible == true;
     public string PendingRewardForTest => _pendingReward ?? string.Empty;
+    public int PendingEnemyNpcForTest => _pendingEnemyNpcId;
+    public bool BiteResolvedForTest => _biteResolved;
 
-    /// <summary>Test hook: -1 random 1/6 roll, 0 forces an enemy spawn, &gt;0 skips the enemy roll.</summary>
+    /// <summary>Test hook: -1 rolls Next(100) for Projectile.FishingCheck bite success; 0..99 overrides it.</summary>
+    public int BiteSuccessRollOverrideForTest { get; set; } = -1;
+    /// <summary>Test hook: -1 random 1/6 roll (Blood Fishing Rod 1/3), 0 forces an enemy spawn, &gt;0 skips the enemy roll.</summary>
     public int EnemyChanceRollOverrideForTest { get; set; } = -1;
     /// <summary>Test hook: &gt;=0 forces the exact vanilla Blood Moon enemy NPC id.</summary>
     public int EnemyChoiceOverrideForTest { get; set; } = -1;
@@ -52,6 +56,8 @@ public partial class FishingSystem : Node3D
     private Label3D? _sonarLabel;
     private Player? _castPlayer;
     private string? _pendingReward;
+    private int _pendingEnemyNpcId = -1;
+    private bool _biteResolved;
     private float _biteTimer;
     private Vector3 _bobberBasePos;
 
@@ -116,6 +122,8 @@ public partial class FishingSystem : Node3D
         ActiveFluid = fluid;
         _castPlayer = player;
         _pendingReward = null;
+        _pendingEnemyNpcId = -1;
+        _biteResolved = false;
         HideSonar();
         _bobberBasePos = castPos;
         _bobber.GlobalPosition = castPos;
@@ -146,38 +154,77 @@ public partial class FishingSystem : Node3D
     }
 
     /// <summary>
-    /// Vanilla Projectile.FishingCheck: resolve the catch from bite-time conditions and roll
-    /// the item once at bite; ReelIn uses this pending reward. Sonar (buff 122) displays its
-    /// localized name above the bobber. Blood Moon water keeps its enemy roll at reel time
-    /// in this project, so its catch roll stays deferred.
+    /// Vanilla Projectile.FishingCheck at bite time: build context, roll Next(100) bite
+    /// success against (fishingLevel + 75) / 2, then roll Blood Moon enemy spawns before the
+    /// item drop rules. Sonar (buff 122) displays the localized item or enemy name.
     /// </summary>
     private void PrepareCatchOnBite(Player player)
     {
-        if (_pendingReward != null) return;
+        if (_biteResolved) return;
         var main = GetTree()?.CurrentScene as Main;
-        if (main?.WorldEvents?.IsBloodMoon == true && ActiveFluid == FluidType.Water)
-            return;
-        _pendingReward = SelectReward(player, main);
+        string? reward = SelectReward(player, main, vanillaBiteChecks: true, out int enemyNpcId);
+        _pendingReward = reward;
+        _pendingEnemyNpcId = enemyNpcId;
+        _biteResolved = true;
         if (player.HasBuff("Sonar"))
-            ShowSonarText(_pendingReward);
+        {
+            if (enemyNpcId >= 0)
+                ShowSonarLocalized(BloodMoonEnemySonarName(enemyNpcId));
+            else if (reward != null)
+                ShowSonarText(reward);
+            else
+                HideSonar();
+        }
     }
 
     private void ShowSonarText(string itemId)
     {
-        if (_sonarLabel == null) return;
         string key = $"Items.ItemName.{itemId}";
         string localized = TranslationServer.Translate(key).ToString();
         if (string.IsNullOrEmpty(localized) || localized == key)
             localized = itemId;
+        ShowSonarLocalized(localized);
+    }
+
+    private void ShowSonarLocalized(string localized)
+    {
+        if (_sonarLabel == null) return;
         _sonarLabel.Text = localized;
         _sonarLabel.Visible = true;
         _sonarLabel.GlobalPosition = _bobberBasePos + Vector3.Up * 0.95f;
+    }
+
+    private static string BloodMoonEnemyNameKey(int npcId) => npcId switch
+    {
+        586 => "ZombieMerman",
+        587 => "EyeballFlyingFish",
+        619 => "BloodSquid",
+        620 => "GoblinShark",
+        621 => "BloodEelHead",
+        618 => "BloodNautilus",
+        _ => string.Empty,
+    };
+
+    private static string BloodMoonEnemySonarName(int npcId)
+    {
+        string typeId = BloodMoonEnemyNameKey(npcId);
+        if (!string.IsNullOrEmpty(typeId))
+        {
+            string key = $"NPCs.NPCName.{typeId}";
+            string localized = TranslationServer.Translate(key).ToString();
+            if (!string.IsNullOrEmpty(localized) && localized != key)
+                return localized;
+        }
+        return $"NPC {npcId}";
     }
 
     private void HideSonar()
     {
         if (_sonarLabel != null) _sonarLabel.Visible = false;
     }
+
+    /// <summary>Vanilla FishingCheck_RollEnemySpawns maxValue: Blood Fishing Rod 4325 rolls 1/3, other poles 1/6.</summary>
+    public static int BloodMoonEnemyChanceMax(string? poleId) => poleId == "BloodFishingRod" ? 3 : 6;
 
     /// <summary>
     /// Vanilla Projectile.FishingCheck_RollEnemySpawns adaptation: only Water during a
@@ -192,6 +239,38 @@ public partial class FishingSystem : Node3D
         return Math.Abs(dreadnautilusRoll) % 10 == 0 ? 618 : pool[index];
     }
 
+    private int RollBloodMoonFishingEnemy(Main? main, string? poleId, bool inLava, bool inHoney,
+        bool bloodMoon, bool night)
+    {
+        if (inLava || inHoney || !bloodMoon || !night) return -1;
+        int maxValue = BloodMoonEnemyChanceMax(poleId);
+        int roll = EnemyChanceRollOverrideForTest >= 0
+            ? EnemyChanceRollOverrideForTest
+            : NextInt(maxValue);
+        if (roll != 0) return -1;
+        if (EnemyChoiceOverrideForTest >= 0) return EnemyChoiceOverrideForTest;
+        bool hardMode = main?.IsHardmode == true;
+        if (hardMode)
+        {
+            int poolIndex = NextInt(4);
+            int dreadRoll = NextInt(10);
+            return SelectBloodMoonEnemy(true, poolIndex, dreadRoll);
+        }
+        return SelectBloodMoonEnemy(false, NextInt(2), 0);
+    }
+
+    private bool TrySpawnBloodMoonEnemy(Main? main, int npcId)
+    {
+        if (main == null || !BloodMoonFishingEnemy.Info.ContainsKey(npcId)) return false;
+        var enemy = BloodMoonFishingEnemy.Spawn(main, npcId, _bobberBasePos + Vector3.Up * 0.35f);
+        if (enemy == null) return false;
+        LastBloodMoonEnemyNpcId = npcId;
+        BloodMoonEnemiesSpawned++;
+        SoundManager.PlaySplash();
+        GD.Print($"[Fishing] Blood Moon enemy {npcId} surfaced!");
+        return true;
+    }
+
     public bool ReelIn(Player player)
     {
         if (!IsLineCast) return false;
@@ -200,13 +279,41 @@ public partial class FishingSystem : Node3D
         _castPlayer = null;
         HideSonar();
         string? pendingReward = _pendingReward;
+        int pendingEnemy = _pendingEnemyNpcId;
+        bool biteResolved = _biteResolved;
         _pendingReward = null;
+        _pendingEnemyNpcId = -1;
+        _biteResolved = false;
 
         if (!HasBite) return false;
         HasBite = false;
         TotalCatches++;
 
         var main = GetTree()?.CurrentScene as Main;
+        if (biteResolved)
+        {
+            if (pendingEnemy >= 0)
+            {
+                ConsumeBaitOnReel(player);
+                TrySpawnBloodMoonEnemy(main, pendingEnemy);
+                return true;
+            }
+            if (pendingReward == null)
+            {
+                // Vanilla Projectile.FishingCheck bite-success roll failed: no enemy or item.
+                ConsumeBaitOnReel(player);
+                return true;
+            }
+            ConsumeBaitOnReel(player);
+            ConsumeChumUses(main);
+            player.Inventory.AddItem(pendingReward, 1);
+            SoundManager.PlayGrab();
+            GD.Print($"[Fishing] Caught {pendingReward}!");
+            return true;
+        }
+
+        // Legacy direct-arm test path (ArmCastForTest / ForceBite without player) keeps
+        // the previous reel-time enemy/catch roll for backwards-compatible helpers.
         if (pendingReward == null && main != null &&
             main.WorldEvents?.IsBloodMoon == true && ActiveFluid == FluidType.Water)
         {
@@ -219,23 +326,15 @@ public partial class FishingSystem : Node3D
                     ? EnemyChoiceOverrideForTest
                     : SelectBloodMoonEnemy(main.IsHardmode,
                         GD.RandRange(0, main.IsHardmode ? 3 : 1), GD.RandRange(0, 9));
-                if (BloodMoonFishingEnemy.Info.ContainsKey(npcId))
+                if (TrySpawnBloodMoonEnemy(main, npcId))
                 {
-                    var enemy = BloodMoonFishingEnemy.Spawn(main, npcId, _bobberBasePos + Vector3.Up * 0.35f);
-                    if (enemy != null)
-                    {
-                        ConsumeBaitOnReel(player);
-                        LastBloodMoonEnemyNpcId = npcId;
-                        BloodMoonEnemiesSpawned++;
-                        SoundManager.PlaySplash();
-                        GD.Print($"[Fishing] Blood Moon enemy {npcId} surfaced!");
-                        return true;
-                    }
+                    ConsumeBaitOnReel(player);
+                    return true;
                 }
             }
         }
 
-        string reward = pendingReward ?? SelectReward(player, main);
+        string reward = pendingReward ?? SelectReward(player, main, vanillaBiteChecks: false, out _) ?? "Bass";
         ConsumeBaitOnReel(player);
         ConsumeChumUses(main);
         player.Inventory.AddItem(reward, 1);
@@ -284,8 +383,9 @@ public partial class FishingSystem : Node3D
         }
     }
 
-    private string SelectReward(Player player, Main? main)
+    private string? SelectReward(Player player, Main? main, bool vanillaBiteChecks, out int enemyNpcId)
     {
+        enemyNpcId = -1;
         LastFishingLevel = 0;
         LastRollFishingLevel = 0;
         LastChumsInWater = 0;
@@ -383,6 +483,20 @@ public partial class FishingSystem : Node3D
             levels, bloodMoon, didNotUseCombatBook, downedBoss3, water1000, zones,
             rolledCorruption, rolledCrimson, rolledSnow, rolledJungle, heightLevel, questFish, junk,
             rolledInfectedDesert, rolledRemixOcean, underRockLayer);
+        if (vanillaBiteChecks)
+        {
+            // Projectile.FishingCheck: (fisher.fishingLevel + 75) / 2 vs Main.rand.Next(100).
+            int biteSuccessRoll = BiteSuccessRollOverrideForTest >= 0
+                ? BiteSuccessRollOverrideForTest
+                : NextInt(100);
+            if (biteSuccessRoll > (LastRollFishingLevel + 75) / 2)
+                return null;
+            // FishingCheck_RollEnemySpawns happens before item drops; an enemy replaces the fish.
+            bool night = main?.DayCycleNode?.IsNight ?? (minutes < 270.0 || minutes >= 1170.0);
+            enemyNpcId = RollBloodMoonFishingEnemy(main, poleId, inLava, inHoney, bloodMoon, night);
+            if (enemyNpcId >= 0)
+                return null;
+        }
         return FishingLoot.SelectCatch(context, NextInt) ?? "Bass";
     }
 
@@ -519,6 +633,8 @@ public partial class FishingSystem : Node3D
 
     public int WaterNeededToFishForTest(float atmo) =>
         FishingLoot.WaterNeededToFishFromAtmosphere(atmo);
+
+    public int BloodMoonEnemyChanceMaxForTest(string poleId) => BloodMoonEnemyChanceMax(poleId);
 
     private static bool IsUnderRockLayer(Main? main, Vector3 worldPos)
     {
@@ -754,6 +870,8 @@ public partial class FishingSystem : Node3D
     {
         _castPlayer = null;
         _pendingReward = null;
+        _pendingEnemyNpcId = -1;
+        _biteResolved = false;
         HideSonar();
         IsLineCast = true;
         HasBite = true;

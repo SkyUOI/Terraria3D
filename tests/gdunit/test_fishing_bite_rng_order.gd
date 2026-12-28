@@ -64,7 +64,7 @@ func test_catch_is_rolled_at_bite_and_bait_rolls_on_reel() -> void:
 	# level 80 -> junk roll 0 short-circuits, drop-level rolls all fail -> Bass.
 	_give_rod_and_bait(player)
 	fishing.SetFloatRollQueueForTest([0.0, 1.0])
-	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99])
+	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99, 0])
 	fishing.ArmCastForTest(base)
 	assert_str(str(fishing.PendingRewardForTest)).is_empty()
 	fishing.ForceBiteForTest(player)
@@ -91,7 +91,7 @@ func test_catch_is_rolled_at_bite_and_bait_rolls_on_reel() -> void:
 	_give_rod_and_bait(player)
 	fishing.BiomeOverrideForTest = "Forest"
 	fishing.SetFloatRollQueueForTest([0.0, 0.0])
-	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99])
+	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99, 0])
 	fishing.ArmCastForTest(base)
 	fishing.ForceBiteForTest(player)
 	assert_str(str(fishing.PendingRewardForTest)).is_equal("Bass")
@@ -110,6 +110,83 @@ func test_catch_is_rolled_at_bite_and_bait_rolls_on_reel() -> void:
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
 	assert_int(int(player.CountInventoryItem("Bass"))).is_equal(1)
 	assert_int(int(player.CountInventoryItem("MasterBait"))).is_equal(0)
+
+	# Bite-success roll: (LastRollFishingLevel 80 + 75) / 2 = 77; 78 fails, 77 succeeds.
+	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99])
+	_give_rod_and_bait(player)
+	fishing.SetFloatRollQueueForTest([0.0, 0.0])
+	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99])
+	fishing.BiteSuccessRollOverrideForTest = 78
+	fishing.ArmCastForTest(base)
+	fishing.ForceBiteForTest(player)
+	assert_bool(bool(fishing.BiteResolvedForTest)).is_true()
+	assert_str(str(fishing.PendingRewardForTest)).override_failure_message(
+		"Bite roll 78 > threshold 77 must fail and resolve no catch").is_empty()
+	assert_bool(bool(fishing.ReelIn(player))).is_true()
+	assert_int(int(player.CountInventoryItem("Bass")) + int(player.CountInventoryItem("GoldenCrate")) +
+		int(player.CountInventoryItem("WoodenCrate"))).override_failure_message(
+			"Failed bite success roll must not award a catch").is_equal(0)
+	assert_int(int(player.CountInventoryItem("MasterBait"))).override_failure_message(
+		"Failed bite still consumes bait on reel with float 0.0").is_equal(0)
+
+	_give_rod_and_bait(player)
+	fishing.SetFloatRollQueueForTest([0.0, 1.0])
+	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99])
+	fishing.BiteSuccessRollOverrideForTest = 77
+	fishing.ArmCastForTest(base)
+	fishing.ForceBiteForTest(player)
+	assert_str(str(fishing.PendingRewardForTest)).override_failure_message(
+		"Bite roll 77 <= threshold 77 must succeed").is_equal("Bass")
+	assert_bool(bool(fishing.ReelIn(player))).is_true()
+	assert_int(int(player.CountInventoryItem("Bass"))).is_equal(1)
+	fishing.BiteSuccessRollOverrideForTest = -1
+
+	# Vanilla Blood Moon enemy sequencing happens at bite before item drops and
+	# replaces the fish; only water at night during Blood Moon rolls enemies.
+	assert_int(int(fishing.BloodMoonEnemyChanceMaxForTest("BloodFishingRod"))).is_equal(3)
+	assert_int(int(fishing.BloodMoonEnemyChanceMaxForTest("GoldenFishingRod"))).is_equal(6)
+	world.WorldEvents.StartBloodMoon()
+	world.DayCycleNode.SetMinutes(1200.0)
+	_give_rod_and_bait(player)
+	player.ApplyBuff("Sonar", 600.0)
+	fishing.EnemyChanceRollOverrideForTest = 0
+	fishing.EnemyChoiceOverrideForTest = 586
+	fishing.SetFloatRollQueueForTest([0.0, 1.0])
+	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99, 0])
+	fishing.ArmCastWithFluidForTest(base, 1)
+	fishing.ForceBiteForTest(player)
+	assert_int(int(fishing.PendingEnemyNpcForTest)).override_failure_message(
+		"Blood Moon enemy must be decided at bite time").is_equal(586)
+	assert_str(str(fishing.PendingRewardForTest)).is_empty()
+	assert_str(str(fishing.SonarText)).override_failure_message(
+		"Sonar must show the hooked Blood Moon enemy name").is_equal(
+			str(TranslationServer.translate("NPCs.NPCName.ZombieMerman")))
+	var spawned_before := int(fishing.BloodMoonEnemiesSpawned)
+	assert_bool(bool(fishing.ReelIn(player))).is_true()
+	assert_int(int(fishing.BloodMoonEnemiesSpawned)).is_equal(spawned_before + 1)
+	assert_int(int(fishing.LastBloodMoonEnemyNpcId)).is_equal(586)
+	assert_int(int(player.CountInventoryItem("Bass")) + int(player.CountInventoryItem("GoldenCrate")) +
+		int(player.CountInventoryItem("WoodenCrate"))).is_equal(0)
+	player.RemoveBuff("Sonar")
+	for enemy in get_tree().get_nodes_in_group("blood_moon_enemy"):
+		if is_instance_valid(enemy):
+			enemy.queue_free()
+
+	# Daytime Blood Moon never rolls fishing enemies; bite resolves normal Fish.
+	world.DayCycleNode.SetMinutes(600.0)
+	_give_rod_and_bait(player)
+	fishing.SetFloatRollQueueForTest([0.0, 1.0])
+	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99, 0])
+	fishing.ArmCastWithFluidForTest(base, 1)
+	fishing.ForceBiteForTest(player)
+	assert_int(int(fishing.PendingEnemyNpcForTest)).override_failure_message(
+		"Daytime Blood Moon must not roll fishing enemies").is_equal(-1)
+	assert_str(str(fishing.PendingRewardForTest)).is_equal("Bass")
+	assert_bool(bool(fishing.ReelIn(player))).is_true()
+	assert_int(int(player.CountInventoryItem("Bass"))).is_equal(1)
+	world.WorldEvents.EndBloodMoon()
+	fishing.EnemyChanceRollOverrideForTest = -1
+	fishing.EnemyChoiceOverrideForTest = -1
 
 	fishing.SetRollQueueForTest([])
 	fishing.SetFloatRollQueueForTest([])

@@ -108,7 +108,7 @@ func _prime_fishing() -> void:
 	fishing.DidNotUseCombatBookForTest = 1
 	fishing.WaterTilesCountOverrideForTest = 300
 	fishing.SetFloatRollQueueForTest([0.0, 1.0])
-	fishing.SetRollQueueForTest(LEVEL_ROLLS + SCALY_ROLLS)
+	fishing.SetRollQueueForTest(LEVEL_ROLLS + [0] + SCALY_ROLLS)
 
 func _sonar_scaly_ok() -> bool:
 	var expected := _tr("Items.ItemName.ScalyTruffle")

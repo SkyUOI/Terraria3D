@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+
 from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -81,7 +82,7 @@ def composite_panorama(
         # Extend each column's lowest opaque pixel down to canvas bottom so layers never float
         tpx = temp.load()
         lpx = layer.load()
-        lw, lh = layer.size
+        _lw, lh = layer.size
         bottom_y = y_off + lh
         if bottom_y < height:
             for x in range(width):
@@ -118,40 +119,36 @@ def bake_sky_gradient() -> None:
 
 def bake_cloud_layers() -> None:
     """Pack authentic vanilla Cloud_*.png sprites into two seamlessly-wrapping 2048x512 layers."""
-    # Layer 0 (far/high wispy & smaller cumulus clouds)
+    # Layer 0 (far/high scattered classic fluffy Terraria cumulus clusters)
     far_specs = [
-        (12, 40, 62),
-        (13, 210, 145),
-        (3, 355, 86),
-        (11, 520, 180),
-        (17, 730, 52),
-        (12, 920, 128),
-        (16, 1085, 76),
-        (13, 1340, 175),
-        (3, 1480, 92),
-        (11, 1650, 48),
-        (17, 1840, 152),
-        (13, 1985, 98),
+        (3, 50, 68),
+        (7, 230, 120),
+        (8, 560, 72),
+        (3, 860, 155),
+        (6, 1060, 62),
+        (7, 1390, 135),
+        (3, 1710, 82),
+        (8, 1860, 148),
         # Lower distant cloudlets closer to horizon
-        (2, 125, 255),
-        (8, 440, 295),
-        (14, 825, 265),
-        (15, 1180, 310),
-        (2, 1560, 268),
-        (8, 1890, 298),
+        (2, 130, 265),
+        (6, 460, 285),
+        (14, 830, 270),
+        (8, 1180, 305),
+        (2, 1550, 268),
+        (15, 1840, 295),
     ]
     # Layer 1 (near iconic billowing Terraria cumulus clouds matching Desert/Sea/Snow references)
     near_specs = [
         (0, 70, 135),
         (1, 410, 235),
         (4, 650, 115),
-        (21, 1030, 250),
+        (21, 1030, 245),
         (5, 1290, 125),
         (1, 1680, 215),
-        (7, 1880, 140),
-        (6, 220, 315),
-        (14, 860, 335),
-        (15, 1480, 320),
+        (20, 1830, 135),
+        (19, 210, 305),
+        (14, 860, 330),
+        (15, 1480, 315),
     ]
 
     for filename, specs in [
@@ -296,7 +293,9 @@ def copy_supporting_sprites() -> None:
         if src.exists():
             shutil.copy2(src, OUT_DIR / name)
             copied += 1
-    print(f"Copied {copied} vanilla support sprites into {OUT_DIR.relative_to(REPO_ROOT)}")
+    print(
+        f"Copied {copied} vanilla support sprites into {OUT_DIR.relative_to(REPO_ROOT)}"
+    )
 
 
 def main() -> None:

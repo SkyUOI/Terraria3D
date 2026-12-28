@@ -816,6 +816,30 @@ public partial class WallSystem : Node3D
         return true;
     }
 
+    /// <summary>
+    /// Player/host-authoritative wall destruction: remove the wall and spawn the vanilla
+    /// WorldGen.KillWall_GetItemDrops item (if any) as a dropped item at the wall face.
+    /// Callers must already have passed CanPlayerSmashWall and the boss-break gate.
+    /// Direct worldgen/backing removal must call RemoveWall so it never drops an item.
+    /// </summary>
+    public bool RemoveWallAndDrop(Vector3I solidCell, Vector3I normal)
+    {
+        string wallId = GetWallId(solidCell, normal);
+        if (string.IsNullOrEmpty(wallId) || !RemoveWall(solidCell, normal)) return false;
+        SpawnBreakDrop(solidCell, normal, wallId);
+        return true;
+    }
+
+    /// <summary>Spawn the KillWall_GetItemDrops item for a broken wall, if the wall has one.</summary>
+    public void SpawnBreakDrop(Vector3I solidCell, Vector3I normal, string? wallId)
+    {
+        if (MainScene?.Terrain == null || string.IsNullOrEmpty(wallId)) return;
+        string? itemId = WallDropRules.DropItemIdForWallId(wallId);
+        if (string.IsNullOrEmpty(itemId)) return;
+        Vector3 pos = MiningSystem.WallFaceCenterWorld(MainScene.Terrain, solidCell, normal);
+        MainScene.SpawnManager?.SpawnDroppedItem(itemId, 1, pos);
+    }
+
     public void ClearWalls()
     {
         foreach (var entry in _walls.Values)

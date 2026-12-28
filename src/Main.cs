@@ -3050,6 +3050,7 @@ public partial class Main : Node3D
                 _pendingJoinPort);
         }
         Persistence.PumpPendingVoxelEdits(Terrain, FluidSystem);
+        TryRunFinalSeedCleanupMigration();
         _naturalWalls?.Tick(this, delta);
         WorldPaint.PumpEchoCoatingSync(this);
 
@@ -3298,6 +3299,60 @@ public partial class Main : Node3D
         SaveAllState();
         MouseOutGame();
         GetTree().ChangeSceneToFile("res://src/ui/start_game/start_game.tscn");
+    }
+
+    /// <summary>
+    /// Old-save one-time migration: loaded natural voxel cells that still contain floating
+    /// falling blocks from a pre-cleanup world get vanilla FinalSeedCleanup repair once.
+    /// Player-recorded voxel edits are preserved; new chunks are already cleaned by Generator.
+    /// </summary>
+    private void TryRunFinalSeedCleanupMigration()
+    {
+        if (Persistence.FinalSeedCleanupMigrated || Persistence.IsRestoringWorldState ||
+            Terrain == null || Player == null || !Player.Enable ||
+            Network is { IsClient: true })
+            return;
+        Vector3 local = Terrain.ToLocal(Player.GlobalPosition);
+        var center = new Vector3I(
+            Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
+        var min = center + new Vector3I(-32, -48, -32);
+        var max = center + new Vector3I(32, 48, 32);
+        int converted = RunFinalSeedCleanupMigrationBox(min, max);
+        Persistence.FinalSeedCleanupMigrated = true;
+        if (converted > 0 && !string.IsNullOrEmpty(WorldName))
+            Persistence.Save(WorldName, this);
+    }
+
+    private int RunFinalSeedCleanupMigrationBox(Vector3I min, Vector3I max)
+    {
+        if (Terrain == null) return 0;
+        using var tool = Terrain.GetVoxelTool();
+        if (tool == null) return 0;
+        return world.SeedFinalCleanup.MigrateLiveGrid(tool, min, max,
+            pos => Persistence.HasRecordedVoxelEdit(pos),
+            (pos, model) =>
+            {
+                MiningSystem?.ClearBlockDamage(pos);
+                Persistence.RecordVoxelEdit(pos, model);
+                Network?.NotifyLocalVoxelEdit(pos, model);
+            });
+    }
+
+    /// <summary>Deterministic old-save migration test hook over an explicit voxel box.</summary>
+    public int RunFinalSeedCleanupMigrationForTest(Vector3I min, Vector3I max, bool markMigrated = true)
+    {
+        int converted = RunFinalSeedCleanupMigrationBox(min, max);
+        if (markMigrated)
+            Persistence.FinalSeedCleanupMigrated = true;
+        return converted;
+    }
+
+    public bool FinalSeedCleanupMigratedForTest => Persistence.FinalSeedCleanupMigrated;
+    public void RecordVoxelEditForTest(Vector3I pos, int modelId) => Persistence.RecordVoxelEdit(pos, modelId);
+    public void SaveWorldStateForTest()
+    {
+        if (!string.IsNullOrEmpty(WorldName))
+            Persistence.Save(WorldName, this);
     }
 
     public override void _Notification(int what)

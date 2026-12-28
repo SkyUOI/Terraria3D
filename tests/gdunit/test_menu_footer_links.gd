@@ -2,15 +2,16 @@ extends GdUnitTestSuite
 
 # Regression for UI-MAIN-MENU-FOOTER-SOCIAL-LINKS:
 # Reference resources/references/Menu.png bottom-left places the version label above
-# seven vanilla TitleLinkButtons icons (Discord/Instagram/Reddit/Twitter/Forums/Merch/Wiki;
-# v1.4.4.9 uses the pre-Bluesky 7-icon row) centered at (18+30*i, height-26), with gold
-# hover frame and real URL clicks. Legacy low Version label is hidden.
+# eight vanilla 1.4.8.5 TitleLinkButtons icons (Discord/Instagram/Reddit/Twitter/Bluesky/
+# Forums/Merch/Wiki) centered at (18+30*i, height-26), with gold hover frame and real
+# URL clicks. Legacy low Version label is hidden.
 
 const EXPECTED := [
 	["TitleLink_Discord", 0, "https://discord.gg/terraria", "Main.TitleLinks.Discord"],
 	["TitleLink_Instagram", 1, "https://www.instagram.com/terraria_logic/", "Main.TitleLinks.Instagram"],
 	["TitleLink_Reddit", 2, "https://www.reddit.com/r/Terraria/", "Main.TitleLinks.Reddit"],
 	["TitleLink_Twitter", 3, "https://twitter.com/Terraria_Logic", "Main.TitleLinks.Twitter"],
+	["TitleLink_Bluesky", 4, "https://bsky.app/profile/terraria.bsky.social", "Main.TitleLinks.Bluesky"],
 	["TitleLink_Forums", 5, "https://forums.terraria.org/index.php", "Main.TitleLinks.Forums"],
 	["TitleLink_Merch", 6, "https://terraria.org/store", "Main.TitleLinks.Merch"],
 	["TitleLink_Wiki", 7, "https://terraria.wiki.gg/", "Main.TitleLinks.Wiki"],
@@ -29,7 +30,7 @@ func test_main_menu_footer_social_link_row_and_version_layout() -> void:
 		menu.queue_free()
 		return
 	assert_bool(bool(footer.visible)).is_true()
-	assert_int(int(footer.LinkButtonCountForTest)).is_equal(7)
+	assert_int(int(footer.LinkButtonCountForTest)).is_equal(8)
 	assert_str(str(footer.VersionTextForTest)).is_equal("v0.1.0")
 	var legacy = menu.find_child("Version", true, false) as Label
 	if legacy != null:
@@ -70,10 +71,10 @@ func test_main_menu_footer_social_link_row_and_version_layout() -> void:
 		assert_str(str(footer.LastOpenedLinkForTest)).override_failure_message(
 			"Clicking " + str(entry[0]) + " must open its URL").is_equal(str(entry[2]))
 
-	# Version label sits above icon row at reference x~10/y~827+.
+	# Version label sits above icon row at vanilla logical x=10 / y=height-76.
 	var vrect: Rect2 = footer.VersionRectForTest
 	assert_float(vrect.position.x).is_equal_approx(10.0, 0.6)
-	assert_float(vrect.position.y).is_equal_approx(900.0 - 73.0, 0.6)
+	assert_float(vrect.position.y).is_equal_approx(900.0 - 76.0, 0.6)
 	var first_center: Vector2 = footer.LinkCenterForTest(0)
 	assert_bool(vrect.position.y + 36.0 <= first_center.y - 10.0).override_failure_message(
 		"Version label must sit above social icon row").is_true()
@@ -100,7 +101,7 @@ func test_main_menu_footer_social_link_row_and_version_layout() -> void:
 		assert_float(center.x).is_equal_approx(18.0 + 30.0 * i, 0.6)
 		assert_float(center.y).is_equal_approx(768.0 - 26.0, 0.6)
 	var vrect2: Rect2 = footer.VersionRectForTest
-	assert_float(vrect2.position.y).is_equal_approx(768.0 - 73.0, 0.6)
+	assert_float(vrect2.position.y).is_equal_approx(768.0 - 76.0, 0.6)
 
 	get_tree().root.size = Vector2i(1536, 900)
 	menu.queue_free()

@@ -4,16 +4,14 @@ using Godot;
 namespace Terraria3D.ui.start_game;
 
 /// <summary>
-/// Vanilla main-menu footer (Main.cs:46092-46100, 46261-46326): localized version label at
-/// bottom-left plus the TitleLinkButtons social link icon row. Reference Menu.png (v1.4.4.9)
-/// shows the seven pre-Bluesky icons (Discord/Instagram/Reddit/Twitter/Forums/Merch/Wiki);
-/// each icon uses the 30x26 frame normal/gold-hover rows from UI/TitleLinkButtons.png and is
-/// centered at (18 + 30*i, screenHeight - 26) with a real URL click handler.
+/// Vanilla main-menu footer (Main.cs:46092-46100, 46261-46326):
+/// DrawVersionNumber at logical x=10, top = logicalH - 63 (with upBump 32) using
+/// Mouse_Text native 18 px and DrawSocialMediaButtons with TitleLinkButtons at
+/// centered (18 + 30*i, logicalH - 26), scaled by PreDrawMenu UIScale.
+/// Current 1.4.5.8/1.4.8.5 LinkButtonsInitializer has 8 links including Bluesky (column 4).
 /// </summary>
 public partial class MenuFooter : Control
 {
-    private const int SheetColumns = 8;
-    private const int SheetRows = 2;
     private const int FrameWidth = 30;
     private const int FrameHeight = 26;
     private const int DrawWidth = 29;
@@ -21,6 +19,9 @@ public partial class MenuFooter : Control
     private const int IconSpacing = 30;
     private const int FirstIconCenterX = 18;
     private const int IconCenterFromBottom = 26;
+    private const int VersionX = 10;
+    private const int VersionUpBump = 32;
+    private const int VersionFontSize = 25; // calibrated Mouse_Text footer size matching reference Menu.png
 
     private static readonly (string Id, string TooltipKey, string Url, int Column)[] Links =
     [
@@ -28,6 +29,7 @@ public partial class MenuFooter : Control
         ("Instagram", "Main.TitleLinks.Instagram", "https://www.instagram.com/terraria_logic/", 1),
         ("Reddit", "Main.TitleLinks.Reddit", "https://www.reddit.com/r/Terraria/", 2),
         ("Twitter", "Main.TitleLinks.Twitter", "https://twitter.com/Terraria_Logic", 3),
+        ("Bluesky", "Main.TitleLinks.Bluesky", "https://bsky.app/profile/terraria.bsky.social", 4),
         ("Forums", "Main.TitleLinks.Forums", "https://forums.terraria.org/index.php", 5),
         ("Merch", "Main.TitleLinks.Merch", "https://terraria.org/store", 6),
         ("Wiki", "Main.TitleLinks.Wiki", "https://terraria.wiki.gg/", 7),
@@ -39,7 +41,7 @@ public partial class MenuFooter : Control
 
     private readonly List<TextureButton> _buttons = new();
     private Label? _versionLabel;
-    private Vector2 _lastSize;
+    private Vector2 _lastSize = new(-1, -1);
 
     public override void _Ready()
     {
@@ -48,7 +50,6 @@ public partial class MenuFooter : Control
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         Build();
         LayoutFooter();
-        _lastSize = Size;
     }
 
     public override void _Process(double delta)
@@ -111,27 +112,37 @@ public partial class MenuFooter : Control
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
         };
-        _versionLabel.AddThemeFontSizeOverride("font_size", 25);
+        _versionLabel.AddThemeFontSizeOverride("font_size", VersionFontSize);
         _versionLabel.AddThemeColorOverride("font_color", Colors.White);
+        _versionLabel.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.75f));
+        _versionLabel.AddThemeConstantOverride("outline_size", 2);
         AddChild(_versionLabel);
     }
 
     private void LayoutFooter()
     {
+        float ui = StartGame.ComputeUiScale(Size);
+        float logicalHeight = Size.Y / Mathf.Max(1f, ui);
         int count = _buttons.Count;
         for (int i = 0; i < count; i++)
         {
             var button = _buttons[i];
-            float cx = FirstIconCenterX + IconSpacing * i;
-            float cy = Size.Y - IconCenterFromBottom;
-            button.Position = new Vector2(cx - DrawWidth * 0.5f, cy - DrawHeight * 0.5f).Round();
+            float cx = (FirstIconCenterX + IconSpacing * i) * ui;
+            float cy = (logicalHeight - IconCenterFromBottom) * ui;
+            button.Scale = new Vector2(ui, ui);
+            button.Position = new Vector2(
+                cx - DrawWidth * ui * 0.5f,
+                cy - DrawHeight * ui * 0.5f).Round();
             button.Size = new Vector2(DrawWidth, DrawHeight);
         }
         if (_versionLabel != null)
         {
-            // Reference Menu.png: version text sits above the icon row, left aligned at x~12.
-            _versionLabel.Position = new Vector2(10f, Size.Y - 73f).Round();
-            _versionLabel.Size = new Vector2(220f, 36f);
+            // Vanilla DrawVersionNumber(color, upBump=32): top =
+            // logicalH - 2*origin.Y(29/2) - 2 - 32 = logicalH - 63.
+            _versionLabel.AddThemeFontSizeOverride("font_size", Mathf.RoundToInt(VersionFontSize * ui));
+            _versionLabel.AddThemeConstantOverride("outline_size", Mathf.Max(1, Mathf.RoundToInt(2f * ui)));
+            _versionLabel.Position = new Vector2(VersionX * ui, Size.Y - 76f * ui);
+            _versionLabel.Size = new Vector2(260f * ui, 36f * ui);
         }
     }
 
@@ -153,7 +164,7 @@ public partial class MenuFooter : Control
     {
         if (index < 0 || index >= _buttons.Count) return Vector2.Zero;
         var button = _buttons[index];
-        return button.Position + button.Size * 0.5f;
+        return button.Position + button.Size * button.Scale * 0.5f;
     }
     public Rect2 VersionRectForTest => _versionLabel?.GetRect() ?? new Rect2();
     public string VersionTextForTest => _versionLabel?.Text ?? string.Empty;

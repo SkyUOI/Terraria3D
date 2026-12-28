@@ -21,6 +21,7 @@ uniform float cloud_opacity = 0.96;
 uniform float cloud_scroll_far = 0.0;
 uniform float cloud_scroll_near = 0.0;
 uniform vec3 panorama_tint = vec3(1.0, 1.0, 1.0);
+uniform vec3 nadir_color = vec3(0.15, 0.40, 0.29);
 uniform float underground_dim = 0.0;
 uniform bool is_underworld = false;
 
@@ -136,9 +137,10 @@ void fragment() {
 	}
 
 	// 5. 360-degree layered vanilla biome horizon panorama (Background_*.png)
-	// Maps dir.y in [-0.34 .. +0.26] to v in [1.0 .. 0.0]; below -0.34 holds bottom biome fill.
-	float pano_v = clamp((0.26 - dir.y) / 0.60, 0.0, 0.996);
-	if (dir.y < 0.26) {
+	// Maps dir.y in [-0.30 .. +0.28] to v in [1.0 .. 0.0]; smoothly blends below -0.22
+	// into the solid biome nadir color so bottom tree roots never streak vertically.
+	float pano_v = clamp((0.28 - dir.y) / 0.58, 0.0, 0.992);
+	if (dir.y < 0.28) {
 		float pano_u = fract(az * 3.0);
 		vec4 pa = texture(pano_primary, vec2(pano_u, pano_v));
 		vec4 pano = pa;
@@ -146,9 +148,11 @@ void fragment() {
 			vec4 pb = texture(pano_secondary, vec2(pano_u, pano_v));
 			pano = mix(pa, pb, pano_blend);
 		}
-		// Keep crisp silhouettes while seamlessly covering the horizon & lower dome.
 		vec3 pano_col = pano.rgb * panorama_tint;
-		col = mix(col, pano_col, pano.a);
+		float nadir_fade = smoothstep(-0.20, -0.34, dir.y);
+		pano_col = mix(pano_col, nadir_color * panorama_tint, nadir_fade);
+		float pano_alpha = max(pano.a, nadir_fade);
+		col = mix(col, pano_col, pano_alpha);
 	}
 
 	// 6. Underground / Cavern darkening (matches Underground.png pitch-black backdrop)

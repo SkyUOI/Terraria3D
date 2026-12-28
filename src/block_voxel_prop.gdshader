@@ -9,6 +9,7 @@ uniform bool light_volume_enabled = false;
 uniform vec3 light_origin = vec3(0.0);
 uniform vec3 light_size = vec3(64.0, 48.0, 64.0);
 uniform float far_sun_exposure = 1.0;
+uniform float far_sun_min_y = 32.0;
 uniform vec3 sun_light = vec3(1.0, 0.98, 0.94);
 uniform vec3 ambient_light = vec3(0.018, 0.022, 0.032);
 uniform vec3 sun_direction = vec3(0.0, -1.0, 0.0);
@@ -49,12 +50,14 @@ vec3 shade_voxel_light(vec3 position, vec3 normal, float facing) {
 	if (light_volume_enabled) {
 		vec3 sample_pos = floor(position) + vec3(0.5) + normal * 0.35;
 		vec3 raw_uvw = (sample_pos - light_origin) / light_size;
-		vec3 edge_dist = min(raw_uvw, vec3(1.0) - raw_uvw);
-		float inside = smoothstep(0.0, 0.06, min(edge_dist.x, min(edge_dist.y, edge_dist.z)));
+		float inside_xz = smoothstep(0.0, 0.06, min(min(raw_uvw.x, 1.0 - raw_uvw.x), min(raw_uvw.z, 1.0 - raw_uvw.z)));
+		float inside_y = smoothstep(0.0, 0.06, min(raw_uvw.y, 1.0 - raw_uvw.y));
+		float inside = min(inside_xz, inside_y);
 		vec3 uvw = clamp(raw_uvw, vec3(0.0), vec3(1.0));
 		vec4 sampled = texture(light_volume, uvw);
 		volume.rgb = sampled.rgb * inside;
-		volume.a = mix(far_sun_exposure, sampled.a, inside);
+		float horiz_far_sun = far_sun_exposure * smoothstep(far_sun_min_y - 4.0, far_sun_min_y + 2.0, sample_pos.y);
+		volume.a = raw_uvw.y < 0.0 ? sampled.a : mix(horiz_far_sun, sampled.a, inside_xz);
 	}
 	vec3 local_light = volume.rgb * mix(0.80, 1.0, facing);
 	vec3 sun_lighted = sun_light * volume.a * mix(0.76, 1.02, ndl);

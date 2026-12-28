@@ -208,7 +208,11 @@ public partial class TerrariaSkyBackdrop : Node3D
         _material.SetShaderParameter("cloud_opacity", cloudOpacity);
         _material.SetShaderParameter("cloud_scroll_far", _cloudScrollFar);
         _material.SetShaderParameter("cloud_scroll_near", _cloudScrollNear);
+        Color nadirA = BiomeNadirColor(_primaryBiome);
+        Color nadirB = BiomeNadirColor(_secondaryBiome);
+        Color nadir = nadirA.Lerp(nadirB, _biomeBlend);
         _material.SetShaderParameter("panorama_tint", new Vector3(panoramaTint.R, panoramaTint.G, panoramaTint.B));
+        _material.SetShaderParameter("nadir_color", new Vector3(nadir.R, nadir.G, nadir.B));
         _material.SetShaderParameter("underground_dim", undergroundDim);
         _material.SetShaderParameter("is_underworld", depth == DepthLayer.Underworld);
         _material.SetShaderParameter("celestial_dir", celestialDir.Normalized());
@@ -225,6 +229,19 @@ public partial class TerrariaSkyBackdrop : Node3D
         if (_material != null && _moons[_activeMoonStyle] is { } tex)
             _material.SetShaderParameter("moon_texture", tex);
     }
+
+    private static Color BiomeNadirColor(string biome) => biome switch
+    {
+        "Corruption" => new Color("3c3654"),
+        "Crimson" => new Color("603e42"),
+        "Desert" => new Color("d6c993"),
+        "Snow" => new Color("86b6e2"),
+        "Ocean" => new Color("163e9e"),
+        "Jungle" => new Color("2c6e2a"),
+        "Hallow" => new Color("365680"),
+        "Underworld" => new Color("260c10"),
+        _ => new Color("26664a"),
+    };
 
     private void BindPanoramaTextures()
     {

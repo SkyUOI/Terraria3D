@@ -22,6 +22,7 @@ public partial class MultiplayerManager : Node
     private const float TransformSyncInterval = 0.08f;
     private const float WorldSnapshotInterval = 0.5f;
     private const float AppearanceSyncInterval = 0.25f;
+    private const float MiningToolStateSyncInterval = 0.25f;
     private const float DropPickupValidationRadius = 2.6f;
 
     // Pending menu intent survives the start_game -> main scene change.
@@ -129,6 +130,29 @@ public partial class MultiplayerManager : Node
     private string _joinAddress = string.Empty;
     private readonly Dictionary<long, VoxelViewer> _remoteViewers = new();
     private readonly Dictionary<long, string> _peerAppearances = new();
+    private sealed record MiningInventorySlot(string ItemId, int Amount);
+    private sealed class MiningToolState
+    {
+        public int SelectedIndex { get; }
+        public Dictionary<int, MiningInventorySlot> Slots { get; } = new();
+
+        public MiningToolState(int selectedIndex, Dictionary<int, MiningInventorySlot> slots)
+        {
+            SelectedIndex = selectedIndex;
+            Slots = slots;
+        }
+
+        public bool CanUseSelectedTool(string toolId)
+        {
+            if (!Slots.TryGetValue(SelectedIndex, out var slot) || slot.Amount <= 0) return false;
+            if (!string.Equals(slot.ItemId, toolId, StringComparison.Ordinal)) return false;
+            var stats = VanillaToolStats.Get(slot.ItemId);
+            return stats.Pick > 0 || stats.Axe > 0 || stats.Hammer > 0;
+        }
+    }
+    private readonly Dictionary<long, MiningToolState> _peerMiningToolStates = new();
+    private string _lastSentMiningToolState = string.Empty;
+    private float _miningToolStateTimer;
     private string _localAppearancePayload = string.Empty;
     private long _nextNetId;
     private float _syncTimer;
@@ -411,6 +435,11 @@ public partial class MultiplayerManager : Node
     public int LastRemoteMiningWallDamage { get; private set; }
     public int VoxelEditRejectionsSent { get; private set; }
     public int VoxelEditRejectionsReceived { get; private set; }
+    public int MiningToolStatePacketsSent { get; private set; }
+    public int MiningToolStatePacketsReceived { get; private set; }
+    public int MiningToolStateRejectionsSent { get; private set; }
+    public int MiningOwnershipRejectionsSent { get; private set; }
+    public int MiningDistanceRejectionsSent { get; private set; }
 
     public bool SessionActive =>
         _peer != null && Multiplayer.MultiplayerPeer != null && (IsHosting || IsConnectedToServer);
@@ -529,6 +558,9 @@ public partial class MultiplayerManager : Node
         _pendingRemoteEdits.Clear();
         _clientWallBreakAuthorized.Clear();
         _peerAppearances.Clear();
+        _peerMiningToolStates.Clear();
+        _lastSentMiningToolState = string.Empty;
+        _miningToolStateTimer = 0f;
         _localAppearancePayload = string.Empty;
         EntitySnapshotPacketsReceived = 0;
         BossProjectileSpawnPacketsSent = 0;
@@ -754,6 +786,11 @@ public partial class MultiplayerManager : Node
         LastRemoteMiningWallDamage = 0;
         VoxelEditRejectionsSent = 0;
         VoxelEditRejectionsReceived = 0;
+        MiningToolStatePacketsSent = 0;
+        MiningToolStatePacketsReceived = 0;
+        MiningToolStateRejectionsSent = 0;
+        MiningOwnershipRejectionsSent = 0;
+        MiningDistanceRejectionsSent = 0;
         WorldInfoSynced = false;
         ServerHelloCount = 0;
         IsHosting = false;
@@ -803,6 +840,7 @@ public partial class MultiplayerManager : Node
         ConnectedPeers.Remove(id);
         _bannerGrants.Remove(id);
         _peerNames.Remove(id);
+        _peerMiningToolStates.Remove(id);
         ReleaseAllChestLocksForPeer(id);
         RemoveRemoteViewer(id);
         RemoveRemote(id);
@@ -2935,7 +2973,7 @@ public partial class MultiplayerManager : Node
             WallRemoveRejectionsSent++;
             return;
         }
-        MainScene.Walls.RemoveWall(solid, normal);
+        MainScene.Walls.RemoveWallAndDrop(solid, normal);
         NotifyHostWallRemoved(solid, normal);
     }
 
@@ -2982,6 +3020,7 @@ public partial class MultiplayerManager : Node
             return;
         }
         if (!IsClient || string.IsNullOrEmpty(toolId)) return;
+        SendMiningToolStateIfChanged();
         RpcId(1, nameof(ServerSubmitMiningBlockHit), voxelPos, mode, toolId);
         MiningBlockHitRequestsSent++;
     }
@@ -2995,6 +3034,7 @@ public partial class MultiplayerManager : Node
             return;
         }
         if (!IsClient || string.IsNullOrEmpty(toolId)) return;
+        SendMiningToolStateIfChanged();
         RpcId(1, nameof(ServerSubmitMiningWallHit), solidCell, normal, toolId);
         MiningWallHitRequestsSent++;
     }
@@ -3025,6 +3065,118 @@ public partial class MultiplayerManager : Node
         if (sent > 0) MiningWallHitPacketsSent++;
     }
 
+    /// <summary>
+    /// Client inventory snapshot request: selected hotbar index plus occupied main slots
+    /// (slot:itemId:amount, comma-separated). The host validates and stores this as the
+    /// peer's authoritative mining inventory ledger instead of trusting per-hit tool sets.
+    /// </summary>
+    private static string BuildMiningInventoryPayload(Player player)
+    {
+        int selected = Math.Clamp(player.Inventory.SelectedIndex, 0, Inventory.HotbarSize - 1);
+        var parts = new List<string>();
+        for (int i = 0; i < Inventory.MainSlots; i++)
+        {
+            var stack = player.Inventory.Main[i];
+            if (stack == null || stack.IsEmpty || stack.Amount <= 0 || string.IsNullOrEmpty(stack.ItemId))
+                continue;
+            parts.Add($"{i}:{stack.ItemId}:{stack.Amount}");
+        }
+        return $"{selected}|{string.Join(",", parts)}";
+    }
+
+    private static bool TryParseMiningInventoryPayload(string? payload, out int selectedIndex,
+        out Dictionary<int, MiningInventorySlot> slots)
+    {
+        selectedIndex = 0;
+        slots = new Dictionary<int, MiningInventorySlot>();
+        if (string.IsNullOrEmpty(payload) || payload.Length > 8192) return false;
+        int sep = payload.IndexOf('|');
+        if (sep < 0) return false;
+        if (!int.TryParse(payload[..sep], out selectedIndex)) return false;
+        if (selectedIndex < 0 || selectedIndex >= Inventory.HotbarSize) return false;
+        string list = payload[(sep + 1)..];
+        if (list.Length == 0) return true;
+        foreach (string entry in list.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] fields = entry.Split(':');
+            if (fields.Length != 3) return false;
+            if (!int.TryParse(fields[0], out int slotIndex)) return false;
+            if (slotIndex < 0 || slotIndex >= Inventory.MainSlots) return false;
+            if (slots.ContainsKey(slotIndex)) return false;
+            string itemId = fields[1];
+            if (string.IsNullOrEmpty(itemId) || !ItemRegistry.Exists(itemId)) return false;
+            if (!int.TryParse(fields[2], out int amount) || amount <= 0) return false;
+            int maxStack = Math.Max(1, ItemRegistry.Get(itemId).MaxStack);
+            if (amount > maxStack) return false;
+            slots[slotIndex] = new MiningInventorySlot(itemId, amount);
+            if (slots.Count > Inventory.MainSlots) return false;
+        }
+        return true;
+    }
+
+    private void SendMiningToolStateIfChanged()
+    {
+        if (IsHosting || Player == null || !GodotObject.IsInstanceValid(Player) || !HandshakeCompleted)
+            return;
+        string payload = BuildMiningInventoryPayload(Player);
+        if (payload == _lastSentMiningToolState) return;
+        _lastSentMiningToolState = payload;
+        RpcId(1, nameof(ServerSubmitMiningInventoryState), payload);
+        MiningToolStatePacketsSent++;
+    }
+
+    /// <summary>Force-send the local mining inventory snapshot (tests/after inventory mutation).</summary>
+    public void ForceMiningToolStateSyncForTest()
+    {
+        if (IsHosting || Player == null || !GodotObject.IsInstanceValid(Player) || !HandshakeCompleted)
+            return;
+        string payload = BuildMiningInventoryPayload(Player);
+        if (payload == _lastSentMiningToolState && _lastSentMiningToolState.Length > 0) return;
+        _lastSentMiningToolState = payload;
+        RpcId(1, nameof(ServerSubmitMiningInventoryState), payload);
+        MiningToolStatePacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerSubmitMiningInventoryState(string payload)
+    {
+        if (!IsHosting) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        if (!TryParseMiningInventoryPayload(payload, out int selectedIndex, out var slots))
+        {
+            MiningToolStateRejectionsSent++;
+            return;
+        }
+        _peerMiningToolStates[sender] = new MiningToolState(selectedIndex, slots);
+        MiningToolStatePacketsReceived++;
+    }
+
+    private bool ValidateMiningToolOwnership(long sender, string toolId)
+    {
+        if (!_peerMiningToolStates.TryGetValue(sender, out var state)) return false;
+        return state.CanUseSelectedTool(toolId);
+    }
+
+    private bool ValidateMiningReach(long sender, string toolId, Vector3 targetWorld)
+    {
+        if (MainScene?.Terrain == null) return false;
+        if (!_remotes.TryGetValue(sender, out var avatar) || !GodotObject.IsInstanceValid(avatar))
+            return false;
+        Vector3 origin = avatar.TargetPosition;
+        if (origin == Vector3.Zero) return false;
+        // Host does not decode full remote accessory state for every hit; allow the maximum
+        // vanilla tileRangeX accessory bonus (Toolbox +1 and Extendo/Architect/Hand +3) plus
+        // 2 blocks of body/network interpolation tolerance.
+        const float BaseReachBlocks = 36f;
+        const float MaxTileRangeXBonusBlocks = 4f;
+        const float ToleranceBlocks = 2f;
+        float maxBlocks = BaseReachBlocks + MaxTileRangeXBonusBlocks +
+            MiningSystem.GetToolTileBoost(toolId) + ToleranceBlocks;
+        float distanceBlocks = origin.DistanceTo(targetWorld) / Constants.BlockSize;
+        return distanceBlocks <= maxBlocks;
+    }
+
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     public void ServerSubmitMiningBlockHit(Vector3I voxelPos, int mode, string toolId)
     {
@@ -3034,6 +3186,19 @@ public partial class MultiplayerManager : Node
         MiningBlockHitRequestsReceived++;
         if ((mode != 0 && mode != 1) || string.IsNullOrEmpty(toolId))
         {
+            MiningHitRejectionsSent++;
+            return;
+        }
+        if (!ValidateMiningToolOwnership(sender, toolId))
+        {
+            MiningOwnershipRejectionsSent++;
+            MiningHitRejectionsSent++;
+            return;
+        }
+        Vector3 targetWorld = MainScene.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
+        if (!ValidateMiningReach(sender, toolId, targetWorld))
+        {
+            MiningDistanceRejectionsSent++;
             MiningHitRejectionsSent++;
             return;
         }
@@ -3109,10 +3274,23 @@ public partial class MultiplayerManager : Node
             MiningHitRejectionsSent++;
             return;
         }
+        if (!ValidateMiningToolOwnership(sender, toolId))
+        {
+            MiningOwnershipRejectionsSent++;
+            MiningHitRejectionsSent++;
+            return;
+        }
         int hammerPower = MiningSystem.GetHammerPower(toolId);
         if (hammerPower <= 0 || !MainScene.Walls.HasWall(solid, normal) ||
             !MainScene.Walls.CanPlayerSmashWall(solid, normal))
         {
+            MiningHitRejectionsSent++;
+            return;
+        }
+        Vector3 wallWorld = MiningSystem.WallFaceCenterWorld(MainScene.Terrain, solid, normal);
+        if (!ValidateMiningReach(sender, toolId, wallWorld))
+        {
+            MiningDistanceRejectionsSent++;
             MiningHitRejectionsSent++;
             return;
         }
@@ -5786,6 +5964,13 @@ public partial class MultiplayerManager : Node
                 MainScene.MiningSystem?.ClearBlockDamage(voxelPos);
                 if (IsHosting) ApplyHostVoxelRemovalSideEffects(voxelPos);
             }
+            if (MainScene.Terrain != null)
+            {
+                if (modelId == 0)
+                    FallingBlockSystem.Ensure(MainScene).NotifyTerrainChanged(tool, voxelPos);
+                else
+                    FallingBlockSystem.Ensure(MainScene).NotifyPlacedBlock(tool, voxelPos);
+            }
         }
         else
         {
@@ -5879,6 +6064,15 @@ public partial class MultiplayerManager : Node
                     }
                 }
             }
+            if (!IsHosting && HandshakeCompleted)
+            {
+                _miningToolStateTimer += dt;
+                if (_miningToolStateTimer >= MiningToolStateSyncInterval)
+                {
+                    _miningToolStateTimer = 0f;
+                    SendMiningToolStateIfChanged();
+                }
+            }
         }
         if (IsHosting)
         {
@@ -5926,6 +6120,13 @@ public partial class MultiplayerManager : Node
             {
                 MainScene.MiningSystem?.ClearBlockDamage(pos);
                 if (IsHosting) ApplyHostVoxelRemovalSideEffects(pos);
+            }
+            if (MainScene.Terrain != null)
+            {
+                if (modelId == 0)
+                    FallingBlockSystem.Ensure(MainScene).NotifyTerrainChanged(tool, pos);
+                else
+                    FallingBlockSystem.Ensure(MainScene).NotifyPlacedBlock(tool, pos);
             }
             _pendingRemoteEdits.RemoveAt(i);
         }

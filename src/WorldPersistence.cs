@@ -56,6 +56,8 @@ public sealed class WorldPersistence
     public bool RemixWallConversionSeeded { get; set; }
     /// <summary>True after the For the Worthy FinishGetGoodWorld Ash lava pockets were seeded once.</summary>
     public bool GetGoodLavaPocketsSeeded { get; set; }
+    /// <summary>True after the one-time loaded-terrain FinalSeedCleanup migration completed for old saves.</summary>
+    public bool FinalSeedCleanupMigrated { get; set; }
     public int AltarSmashCount { get; set; }
     public string HardmodeOreTier { get; set; } = string.Empty;
     public string AltarCobaltTier { get; set; } = string.Empty;
@@ -163,6 +165,9 @@ public sealed class WorldPersistence
         _voxelEdits[pos] = modelId;
     }
 
+    /// <summary>Whether a cell has a persisted player edit (old-save cleanup migration skips these).</summary>
+    public bool HasRecordedVoxelEdit(Vector3I pos) => _voxelEdits.ContainsKey(pos);
+
     public void MarkBossDefeated(string bossId)
     {
         if (!string.IsNullOrEmpty(bossId))
@@ -200,6 +205,7 @@ public sealed class WorldPersistence
         NotTheBeesStructureWallsSeeded = false;
         RemixWallConversionSeeded = false;
         GetGoodLavaPocketsSeeded = false;
+        FinalSeedCleanupMigrated = false;
         AltarSmashCount = 0;
         HardmodeOreTier = string.Empty;
         AltarCobaltTier = string.Empty;
@@ -325,6 +331,8 @@ public sealed class WorldPersistence
             HardmodeOreTier = state.HardmodeOreTier ?? string.Empty;
             AltarCobaltTier = state.AltarCobaltTier ?? string.Empty;
             AltarAdamantiteTier = state.AltarAdamantiteTier ?? string.Empty;
+
+            FinalSeedCleanupMigrated = state.FinalSeedCleanupMigrated;
 
             if (state.VoxelEdits != null)
             {
@@ -643,6 +651,7 @@ public sealed class WorldPersistence
             NotTheBeesStructureWallsSeeded = NotTheBeesStructureWallsSeeded,
             RemixWallConversionSeeded = RemixWallConversionSeeded,
             GetGoodLavaPocketsSeeded = GetGoodLavaPocketsSeeded,
+            FinalSeedCleanupMigrated = FinalSeedCleanupMigrated,
             AltarSmashCount = AltarSmashCount,
             HardmodeOreTier = HardmodeOreTier,
             AltarCobaltTier = AltarCobaltTier,
@@ -958,6 +967,7 @@ public sealed class WorldPersistence
         public bool SavedStylist { get; set; }
         public bool SavedAngler { get; set; }
         public bool SavedGolfer { get; set; }
+        public bool FinalSeedCleanupMigrated { get; set; }
         public bool LanternNightNextNight { get; set; }
         public int LanternNightCooldown { get; set; }
         public Dictionary<string, int>? BannerKills { get; set; }

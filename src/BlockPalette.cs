@@ -487,13 +487,14 @@ internal static class BlockPalette
     private static readonly List<ShaderMaterial> LightingMaterials = new();
 
     /// <summary>Update the shared voxel light volume sampled by every terrain material.</summary>
-    public static void SetLightVolume(Texture3D volume, Vector3 origin, Vector3 size)
+    public static void SetLightVolume(Texture3D volume, Vector3 origin, Vector3 size, float farSunMinY = 32f)
     {
         foreach (var material in LightingMaterials)
         {
             material.SetShaderParameter("light_volume", volume);
             material.SetShaderParameter("light_origin", origin);
             material.SetShaderParameter("light_size", size);
+            material.SetShaderParameter("far_sun_min_y", farSunMinY);
             material.SetShaderParameter("light_volume_enabled", true);
         }
     }
@@ -575,55 +576,73 @@ internal static class BlockPalette
         return Sample(source, 18 + x, 18 + y, fallback);
     }
 
-    /// <summary>Sample authentic vanilla surface grass overhang from row 0 cols 1..3 without transparent holes.</summary>
+    /// <summary>Sample authentic vanilla surface grass overhang from row 0 cols 1..3 without black top-border dots.</summary>
     private static Color SampleGrassSide(Image? source, int variant, int x, int y, Color fallbackTop, Color fallbackBottom)
     {
-        Color fallback = y <= 3 + (x * 7 % 3) ? fallbackTop : fallbackBottom;
+        Color fallback = y <= 5 + (x * 7 % 3) ? fallbackTop : fallbackBottom;
         if (source == null) return fallback;
         int sx = (1 + (variant % 3)) * 18 + x;
         if (sx >= source.GetWidth()) sx = 18 + x;
-        if (sx < source.GetWidth() && y < source.GetHeight())
+        // Vanilla row 0 y=0..3 contains the 2D silhouette outline; rows y=4..15 are the lush
+        // hanging grass blades blending smoothly into dirt/mud/ash below.
+        int sy = y < 12 ? y + 4 : y;
+        if (y >= 12) return fallbackBottom;
+        if (sx < source.GetWidth() && sy < source.GetHeight())
         {
-            var c = source.GetPixel(sx, y);
-            if (c.A >= 0.5f) return c;
-            // Top edge row 0..1 has occasional 1px notches in 2D sprites; fill with turf just below.
-            for (int probe = 1; probe <= 3 && y + probe < source.GetHeight(); probe++)
+            var c = source.GetPixel(sx, sy);
+            if (c.A >= 0.5f)
             {
-                var below = source.GetPixel(sx, y + probe);
-                if (below.A >= 0.5f) return below;
+                // Subtle crisp shaded top lip on y=0 without harsh black polka-dot dashes.
+                if (y == 0) return c.Darkened(0.18f);
+                return c;
             }
         }
-        return fallback;
+        return fallbackBottom;
     }
 
-    /// <summary>Build a seamless waffle-free grass turf top surface directly from row 0 y=2..5 turf pixels.</summary>
+    /// <summary>Build a seamless waffle-free, outline-free grass turf top surface directly from row 0 y=4..9 turf pixels.</summary>
     private static Color SampleSeamlessGrassTop(Image? source, int variant, int x, int y, Color fallback)
     {
         if (source == null) return fallback;
-        int band = y >> 2;
-        int colVariant = (variant + band) % 3;
-        int u = (x + band * 5 + variant * 7) & 15;
+        // Vanilla grass tiles use 2x2 pixel blocks; y=0..3 carry the black top outline, while
+        // y=4..9 across cols 1..3 are 100% pure sunlit/midtone/shaded grass turf (0 dark outline pixels).
+        int blockY = y >> 1;
+        int blockX = x >> 1;
+        int hash = ((blockX * 37 + blockY * 73 + variant * 19) & 0x7FFFFFFF);
+        int colVariant = (variant + (hash % 3)) % 3;
+        int u = ((blockX * 2 + (blockY % 4) * 4 + variant * 6) & 14) + (x & 1);
+        // Weight toward sunlit highlight (y=4..5) and rich midtone (y=6..7) with organic shaded tufts (y=8..9).
+        int shadeBand = (hash >> 3) % 5;
+        int sy = shadeBand switch
+        {
+            0 or 1 => 4 + (y & 1),
+            2 or 3 => 6 + (y & 1),
+            _ => 8 + (y & 1),
+        };
         int sx = (1 + colVariant) * 18 + u;
-        int sy = 2 + (y & 3);
         if (sx < source.GetWidth() && sy < source.GetHeight())
         {
             var c = source.GetPixel(sx, sy);
             if (c.A >= 0.5f) return c;
         }
-        return Sample(source, 18 + x, 3, fallback);
+        return Sample(source, 18 + x, 5, fallback);
     }
 
-    /// <summary>Sample authentic vanilla tree bark from Tiles_5.png (groups 0..7) or Tiles_323.png (Palm).</summary>
+    /// <summary>Sample authentic vanilla tree bark from Tiles_5.png (groups 0..7) or Tiles_323.png (Palm) without 2D black outer bars.</summary>
     private static Color SampleTreeBark(Image? tiles5, Image? tiles323, string id, int variant, int x, int y, Color fallback)
     {
+        // Map 0..15 across the pure inner 12px bark grain (x=4..15 inside the 20px frame) so
+        // wide Living Trees and slender trunks both have crisp wood grain without black border seams.
+        int innerX = 4 + (x * 12) / 16;
+        float edgeShade = (x == 0 || x == 15) ? 0.88f : 1.0f;
         if (id == "PalmTrunk" && tiles323 != null)
         {
-            int sx = (variant % 3) * 22 + 2 + x;
+            int sx = (variant % 3) * 22 + innerX;
             int sy = 2 + y;
             if (sx < tiles323.GetWidth() && sy < tiles323.GetHeight())
             {
                 var c = tiles323.GetPixel(sx, sy);
-                if (c.A >= 0.5f) return c;
+                if (c.A >= 0.5f) return new Color(c.R * edgeShade, c.G * edgeShade, c.B * edgeShade, 1f);
             }
         }
         int group = id switch
@@ -639,12 +658,12 @@ internal static class BlockPalette
         };
         if (group >= 0 && tiles5 != null)
         {
-            int sx = group * 176 + 2 + x;
+            int sx = group * 176 + innerX;
             int sy = (variant % 3) * 22 + 2 + y;
             if (sx < tiles5.GetWidth() && sy < tiles5.GetHeight())
             {
                 var c = tiles5.GetPixel(sx, sy);
-                if (c.A >= 0.5f) return c;
+                if (c.A >= 0.5f) return new Color(c.R * edgeShade, c.G * edgeShade, c.B * edgeShade, 1f);
             }
         }
         return fallback;
@@ -710,11 +729,12 @@ internal static class BlockPalette
                         Color pixel = SampleInterior(source, variant, x, y, fallback);
                         if (id == "Leaves")
                         {
-                            // Keep authentic Tiles_192 emerald palette with subtle lift so shaded 3D canopies stay crisp.
-                            pixel = new Color(
-                                Mathf.Clamp(pixel.R * 1.15f + 0.015f, 0f, 1f),
-                                Mathf.Clamp(pixel.G * 1.18f + 0.025f, 0f, 1f),
-                                Mathf.Clamp(pixel.B * 1.10f + 0.015f, 0f, 1f));
+                            // Keep authentic Tiles_192 emerald palette while lifting near-black crevices
+                            // into rich shaded woodland green matching Forest.png tree crowns.
+                            float r = Mathf.Clamp(pixel.R * 1.18f + 0.045f, 0.05f, 1f);
+                            float g = Mathf.Clamp(pixel.G * 1.18f + 0.145f, 0.19f, 1f);
+                            float b = Mathf.Clamp(pixel.B * 1.12f + 0.055f, 0.07f, 1f);
+                            pixel = new Color(r, g, b);
                         }
                         var side = pixel;
                         var top = pixel;

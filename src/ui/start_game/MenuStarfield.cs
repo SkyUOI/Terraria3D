@@ -34,6 +34,7 @@ public partial class MenuStarfield : Control
     public int StarCountForTest => _stars.Length;
     public bool IsActiveForTest => _active;
     public bool StarsVisibleForTest => Visible;
+    public float VisualScale { get; set; } = 1f;
 
     public override void _Ready()
     {
@@ -158,7 +159,8 @@ public partial class MenuStarfield : Control
             Vector2 screenPosition = new(
                 star.Position.X / ArenaWidth * view.X,
                 star.Position.Y / ArenaHeight * view.Y);
-            DrawSetTransform(screenPosition, star.Rotation, new Vector2(star.Scale, star.Scale));
+            DrawSetTransform(screenPosition, star.Rotation,
+                new Vector2(star.Scale * VisualScale, star.Scale * VisualScale));
             float v = brightness / 255f;
             DrawTexture(texture, -texture.GetSize() * 0.5f, new Color(v, v, v, 1f));
         }

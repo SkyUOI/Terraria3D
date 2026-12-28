@@ -531,6 +531,9 @@ func run_client():
 		return fail("Client build_b placement did not write a voxel model.")
 	if int(player.CountInventoryItem("StoneBlock")) != stone_initial:
 		return fail("Client build_b placement did not consume the StoneBlock.")
+	player.GiveItem("CopperPickaxe", 1)
+	if not player.SelectItemById("CopperPickaxe"):
+		return fail("Client could not select CopperPickaxe for build phase mining.")
 	if player.HitVoxelWithTool(anchors["build_a"], "CopperPickaxe"):
 		return fail("Client CopperPickaxe broke StoneBlock in one hit.")
 	if player.HitVoxelWithTool(anchors["build_a"], "CopperPickaxe"):

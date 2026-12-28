@@ -78,23 +78,24 @@ void fragment() {
 		alpha = clamp(0.78 + smoothstep(0.0, 2.2, water_depth) * 0.16, 0.72, 0.94);
 	} else {
 		// Terraria Water (calibrated to Sea.png cobalt ocean & Snow.png glacial cyan-teal water).
-		float depth_t = smoothstep(0.15, 4.2, water_depth);
+		float depth_t = smoothstep(0.18, 4.5, water_depth);
 		col = mix(shallow_color, deep_color, depth_t);
 
-		// Crisp slow pixel-art surface ripples & shoreline white-cyan crest line.
-		float w1 = sin(px.x * 4.5 + TIME * 1.35 + sin(px.y * 2.4 + TIME * 0.6)) * 0.5 + 0.5;
-		float w2 = cos(px.y * 5.2 - TIME * 1.1 + px.x * 1.8) * 0.5 + 0.5;
-		float ripple = smoothstep(0.68, 0.92, w1 * w2) * detail_fade;
-		float shore_foam = (1.0 - smoothstep(0.0, 0.42, water_depth)) * 0.75;
+		// Crisp elongated horizontal Terraria pixel wave crests & gentle shoreline foam.
+		vec2 wave_px = floor(uv_plane * vec2(12.0, 28.0)) / vec2(12.0, 28.0);
+		float streak = sin(wave_px.y * 9.5 + TIME * 1.45 + sin(wave_px.x * 2.2 + TIME * 0.55) * 1.4) * 0.5 + 0.5;
+		float modulate = sin(wave_px.x * 1.7 - TIME * 0.65 + wave_px.y * 1.2) * 0.5 + 0.5;
+		float crest_line = smoothstep(0.76, 0.94, streak * (0.45 + 0.55 * modulate)) * detail_fade;
+		float shore_foam = (1.0 - smoothstep(0.0, 0.34, water_depth)) * 0.68;
 		float top_face = smoothstep(0.4, 0.8, abs(world_normal.y));
-		col = mix(col, crest_color, clamp((ripple * 0.42 + shore_foam * 0.72) * top_face, 0.0, 0.85));
+		col = mix(col, crest_color, clamp((crest_line * 0.34 + shore_foam * 0.65) * top_face, 0.0, 0.78));
 
-		// Subtle horizontal pixel shimmer bands (authentic Terraria water sparkle).
-		float band = step(0.88, fract(sin(floor(uv_plane.y * 16.0) * 12.9898 + floor(uv_plane.x * 6.0 + TIME * 0.8) * 78.233) * 43758.5453));
-		col = mix(col, crest_color, band * 0.22 * detail_fade * top_face);
+		// Subtle crisp pixel glints along wave ridges.
+		float glint = step(0.94, hash21(floor(uv_plane * vec2(8.0, 20.0) + vec2(floor(TIME * 1.4), 0.0)))) * detail_fade;
+		col = mix(col, crest_color, glint * 0.24 * top_face);
 
 		col *= light_tint;
-		alpha = clamp(mix(base_alpha * 0.72, min(0.95, base_alpha + 0.14), depth_t) + shore_foam * 0.18, 0.48, 0.96);
+		alpha = clamp(mix(base_alpha * 0.68, min(0.94, base_alpha + 0.14), depth_t) + shore_foam * 0.16, 0.46, 0.95);
 	}
 
 	if (horizon_fog_strength > 0.001 && fluid_kind != 1) {

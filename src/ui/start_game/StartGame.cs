@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using Terraria3D.achievements;
 
@@ -18,6 +19,10 @@ public partial class StartGame : Control
     [Export]
     public bool SunManual { get; set; } = false;
     [Export]
+    public int TitleForestStyle { get; set; } = 13;
+    [Export]
+    public int TitleCorruptStyle { get; set; } = 0;
+    [Export]
     public PlayerChoose PlayerChoose { get; set; }
     [Export]
     public UIManager UIManager { get; set; }
@@ -26,6 +31,28 @@ public partial class StartGame : Control
     public bool IsDayTime { get; private set; } = true;
     public int MoonPhase { get; private set; }
     public int MoonType { get; private set; }
+    public bool GrabbingCelestial { get; set; }
+
+    public Vector2 ViewportSize => GetViewportRect().Size;
+    public float BackgroundZoom => ComputeBackgroundZoom(ViewportSize);
+    public float UiScale => ComputeUiScale(ViewportSize);
+    public Vector2 BackgroundLogicalSize => ViewportSize / BackgroundZoom;
+    public Color SkyTint { get; private set; } = Colors.White;
+    public Color SunColor { get; private set; } = Colors.White;
+    public Color MoonColor { get; private set; } = Colors.White;
+    public Color MenuColor { get; private set; } = Colors.White;
+
+    /// <summary>Vanilla Main.BackgroundViewMatrix zoom: max(1, W/1920, H/1200).</summary>
+    public static float ComputeBackgroundZoom(Vector2 viewport) =>
+        Mathf.Max(1f, Mathf.Max(viewport.X / 1920f, viewport.Y / 1200f));
+
+    /// <summary>Vanilla Main.PreDrawMenu UIScale = max(1, H/900) capped by UIScaleMax.</summary>
+    public static float ComputeUiScale(Vector2 viewport)
+    {
+        float scale = Mathf.Max(1f, viewport.Y / 900f);
+        float max = Mathf.Max(1f, Mathf.Min(viewport.X / 800f, viewport.Y / 600f));
+        return Mathf.Min(scale, max);
+    }
 
     private WorldChoose _worldChoose = null!;
     private bool _menuNightMoonChosen;
@@ -46,6 +73,7 @@ public partial class StartGame : Control
     public override void _Ready()
     {
         base._Ready();
+        RefreshMenuColors();
         PlayerChoose.UIManager = UIManager;
 
         _worldChoose = new WorldChoose { UIManager = UIManager };
@@ -73,13 +101,112 @@ public partial class StartGame : Control
     public override void _Process(double delta)
     {
         base._Process(delta);
-        if (SunManual) return;
-        _menuTickAccumulator += delta * 60.0;
-        if (_menuTickAccumulator < 1.0) return;
-        int ticks = (int)_menuTickAccumulator;
-        _menuTickAccumulator -= ticks;
-        for (int i = 0; i < ticks; i++)
-            AdvanceMenuTick();
+        if (!SunManual)
+        {
+            _menuTickAccumulator += delta * 60.0;
+            if (_menuTickAccumulator >= 1.0)
+            {
+                int ticks = (int)_menuTickAccumulator;
+                _menuTickAccumulator -= ticks;
+                for (int i = 0; i < ticks; i++)
+                    AdvanceMenuTick();
+            }
+        }
+        RefreshMenuColors();
+    }
+
+    /// <summary>Vanilla Main.SetBackColor for the title screen (gameMenu=true, no biome/event).</summary>
+    public static Color ComputeSkyColor(bool dayTime, double time)
+    {
+        double num2;
+        int r = 255, g = 255, b = 255;
+        if (dayTime)
+        {
+            if (time < 13500.0)
+            {
+                num2 = time / 13500.0;
+                r = (int)(num2 * 230.0 + 25.0);
+                g = (int)(num2 * 220.0 + 35.0);
+                b = (int)(num2 * 220.0 + 35.0);
+            }
+            if (time > 45900.0)
+            {
+                num2 = 1.0 - (time / 54000.0 - 0.85) * 6.666666666666667;
+                r = (int)(num2 * 200.0 + 35.0);
+                g = (int)(num2 * 85.0 + 35.0);
+                b = (int)(num2 * 135.0 + 35.0);
+            }
+            else if (time > 37800.0)
+            {
+                num2 = 1.0 - (time / 54000.0 - 0.7) * 6.666666666666667;
+                r = (int)(num2 * 20.0 + 235.0);
+                g = (int)(num2 * 135.0 + 120.0);
+                b = (int)(num2 * 85.0 + 170.0);
+            }
+        }
+        else
+        {
+            // Main.SetBackColor: isInGameMenuOrIsServer && !dayTime => RGB(35,35,35)
+            r = 35;
+            g = 35;
+            b = 35;
+        }
+        r = Math.Clamp(r, 0, 255);
+        g = Math.Clamp(g, 0, 255);
+        b = Math.Clamp(b, 0, 255);
+        return new Color(r / 255f, g / 255f, b / 255f, 1f);
+    }
+
+    public static Color ComputeSunColor(bool dayTime, double time)
+    {
+        int r = 255, g = 255, b = 255;
+        if (dayTime)
+        {
+            if (time < 13500.0)
+            {
+                float num2 = (float)(time / 13500.0);
+                r = (byte)(num2 * 200f + 55f);
+                g = (byte)(num2 * 180f + 75f);
+                b = (byte)(num2 * 250f + 5f);
+            }
+            if (time > 45900.0)
+            {
+                float num2 = (float)(1.0 - (time / 54000.0 - 0.85) * 6.666666666666667);
+                r = (byte)(num2 * 120f + 55f);
+                g = (byte)(num2 * 100f + 25f);
+                b = (byte)(num2 * 120f + 55f);
+            }
+            else if (time > 37800.0)
+            {
+                float num2 = (float)(1.0 - (time / 54000.0 - 0.7) * 6.666666666666667);
+                r = (byte)(num2 * 80f + 175f);
+                g = (byte)(num2 * 130f + 125f);
+                b = (byte)(num2 * 100f + 155f);
+            }
+        }
+        return new Color(r / 255f, g / 255f, b / 255f, 1f);
+    }
+
+    /// <summary>Main.SetBackColor resets moonColor to white on the title screen (no Blood Moon).</summary>
+    public static Color ComputeMoonColor(bool dayTime, double time) => Colors.White;
+
+    public static Color ComputeMenuColor(Color skyTint)
+    {
+        int r = (int)MathF.Round(skyTint.R * 255f);
+        int g = (int)MathF.Round(skyTint.G * 255f);
+        int b = (int)MathF.Round(skyTint.B * 255f);
+        // Main.ApplyColorOfTheSkiesToTiles
+        int tr = (r + g + b + r * 7) / 10;
+        int menu = (255 + tr * 2) / 3;
+        return new Color(menu / 255f, menu / 255f, menu / 255f, 1f);
+    }
+
+    public void RefreshMenuColors()
+    {
+        SkyTint = ComputeSkyColor(IsDayTime, Time);
+        SunColor = ComputeSunColor(IsDayTime, Time);
+        MoonColor = ComputeMoonColor(IsDayTime, Time);
+        MenuColor = ComputeMenuColor(SkyTint);
     }
 
     /// <summary>Vanilla Main.UpdateMenu title-screen time/phase transition.</summary>
@@ -119,6 +246,12 @@ public partial class StartGame : Control
             AdvanceMenuTick();
     }
 
+    /// <summary>Main.DrawSunAndMoon mouse drag writes Main.time directly.</summary>
+    public void SetTitleTimeFromGrab(double time)
+    {
+        Time = time;
+    }
+
     /// <summary>Test helper: pin the vanilla title celestial phase without advancing real time.</summary>
     public void SetMenuCelestialForTest(double time, bool isDayTime, int moonPhase = 0, int moonType = 0)
     {
@@ -129,6 +262,7 @@ public partial class StartGame : Control
         MoonType = moonType;
         _menuNightMoonChosen = !isDayTime || time >= 27000.0;
         _menuTickAccumulator = 0.0;
+        RefreshMenuColors();
     }
 
     // ── Settings bridge for GDScript ────────────────────────

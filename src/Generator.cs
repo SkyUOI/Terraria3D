@@ -66,26 +66,43 @@ partial class Generator : VoxelGeneratorScript
             // The native buffer stores contiguous vertical columns, in Z-X-Y order.
             var data = rental.AsSpan(0, count);
             data.Clear();
-            FillTerrain(data, origin, size, 1 << lod);
             if (lod == 0)
             {
-                if (WorldPlan.RemixTerrainActive)
+                // Generate one extra row above the chunk so FinalSeedCleanup sees falling
+                // blocks in the chunk above and can harden this chunk's top row; the extra
+                // row is discarded before upload. This makes vertical chunk seams match
+                // vanilla WorldGen.FinalSeedCleanup's neighbor behavior.
+                int extSy = size.Y + 1;
+                var extSize = new Vector3I(size.X, extSy, size.Z);
+                int extCount = checked(size.X * extSy * size.Z);
+                var extRental = ArrayPool<ushort>.Shared.Rent(extCount);
+                try
                 {
-                    WorldFeatures.DecorateRemixMushroomPatches(data, origin, size);
-                    WorldFeatures.ApplyRemixExposedDirtGrass(data, origin, size);
+                    var ext = extRental.AsSpan(0, extCount);
+                    ext.Clear();
+                    FillTerrain(ext, origin, extSize, 1);
+                    ApplyLod0WorldFeatures(ext, origin, extSize);
+                    // Vanilla WorldGen.FinalSeedCleanup runs after all worldgen passes and
+                    // prevents generated floating Sand/Silt/Slush from immediately collapsing.
+                    Terraria3D.world.SeedFinalCleanup.Apply(ext, extSize);
+                    for (int z = 0; z < size.Z; z++)
+                    {
+                        for (int x = 0; x < size.X; x++)
+                        {
+                            int src = (z * size.X + x) * extSy;
+                            int dst = (z * size.X + x) * size.Y;
+                            ext.Slice(src, size.Y).CopyTo(data.Slice(dst, size.Y));
+                        }
+                    }
                 }
-                WorldFeatures.CarveStarterPond(data, origin, size);
-                WorldFeatures.GenerateSkyIslands(data, origin, size);
-                WorldFeatures.GenerateSkyLakes(data, origin, size);
-                WorldFeatures.PlantTrees(data, origin, size);
-                WorldFeatures.PlantDecorations(data, origin, size);
-                WorldFeatures.GenerateStructures(data, origin, size);
-                if (WorldPlan.HardmodeActive)
-                    WorldFeatures.ApplyHardmodeVStrip(data, origin, size);
-                if (WorldPlan.DrunkWorld && !WorldPlan.RemixTerrainActive)
-                    WorldFeatures.ApplyDrunkSnowNearJungleGrass(data, origin, size);
-                if (WorldPlan.NotTheBeesWorld)
-                    WorldFeatures.ApplyNotTheBeesTerrain(data, origin, size);
+                finally
+                {
+                    ArrayPool<ushort>.Shared.Return(extRental);
+                }
+            }
+            else
+            {
+                FillTerrain(data, origin, size, 1 << lod);
             }
 
             UploadChannel(buffer, data);
@@ -98,6 +115,27 @@ partial class Generator : VoxelGeneratorScript
             LastGenerateMilliseconds = watch.Elapsed.TotalMilliseconds;
             LastGeneratedVoxelCount = count;
         }
+    }
+
+    private static void ApplyLod0WorldFeatures(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        if (WorldPlan.RemixTerrainActive)
+        {
+            WorldFeatures.DecorateRemixMushroomPatches(data, origin, size);
+            WorldFeatures.ApplyRemixExposedDirtGrass(data, origin, size);
+        }
+        WorldFeatures.CarveStarterPond(data, origin, size);
+        WorldFeatures.GenerateSkyIslands(data, origin, size);
+        WorldFeatures.GenerateSkyLakes(data, origin, size);
+        WorldFeatures.PlantTrees(data, origin, size);
+        WorldFeatures.PlantDecorations(data, origin, size);
+        WorldFeatures.GenerateStructures(data, origin, size);
+        if (WorldPlan.HardmodeActive)
+            WorldFeatures.ApplyHardmodeVStrip(data, origin, size);
+        if (WorldPlan.DrunkWorld && !WorldPlan.RemixTerrainActive)
+            WorldFeatures.ApplyDrunkSnowNearJungleGrass(data, origin, size);
+        if (WorldPlan.NotTheBeesWorld)
+            WorldFeatures.ApplyNotTheBeesTerrain(data, origin, size);
     }
 
     /// <summary>

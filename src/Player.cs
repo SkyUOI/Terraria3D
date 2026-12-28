@@ -80,6 +80,8 @@ public partial class Player : CharacterBody3D, IDamageable
     public float InvincibilityTime { get; set; } = 0.66f;
 
     private float _invincibilityTimer;
+    private int _suffocateDelay;
+    private int _suffocationRegenCount;
     private MeshInstance3D? _heldItemMesh;
     private StandardMaterial3D? _heldItemMat;
     private StandardMaterial3D? _heldVoxelMat;
@@ -371,13 +373,19 @@ public partial class Player : CharacterBody3D, IDamageable
     /// Vanilla CheckDrowning suffocation tick: once Breath reaches 0, lose 2 HP directly
     /// (bypasses defense and damage invincibility; acid/water/mud drowning).
     /// </summary>
-    public void ApplyDrowningDamage(int amount = 2)
+    public void ApplyDrowningDamage(int amount = 2) => ApplyDirectHealthDamage(amount);
+
+    /// <summary>Vanilla UpdateLifeRegen suffocation HurtLifeRegen(5): true direct damage.</summary>
+    public void ApplySuffocationDamage(int amount = 5) => ApplyDirectHealthDamage(amount);
+
+    private bool ApplyDirectHealthDamage(int amount)
     {
-        if (Godmode || IsDead || amount <= 0) return;
+        if (Godmode || IsDead || amount <= 0) return false;
         Health = Math.Max(0, Health - amount);
         FloatingDamageText.Spawn(_main, GlobalPosition, amount, isPlayerHit: true);
         if (Health <= 0)
             OnPlayerDeath();
+        return true;
     }
 
     /// <summary>
@@ -2281,6 +2289,7 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             _supportCascadeActive = false;
         }
+        FallingBlockSystem.Ensure(_main).NotifyTerrainChanged(tool, changedCell);
     }
 
     /// <summary>
@@ -2346,6 +2355,156 @@ public partial class Player : CharacterBody3D, IDamageable
         CascadeUnsupportedAbove(tool, voxelPos);
         SoundManager.PlayDig(blockId, _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
         return true;
+    }
+
+    /// <summary>Clear a terrain cell on behalf of FallingBlockSystem (full support/persistence effects).</summary>
+    internal void RemoveTerrainCellForFalling(VoxelTool tool, Vector3I cell) => RemoveTerrainCell(tool, cell);
+
+    /// <summary>Deterministic falling-block tick advance for tests.</summary>
+    public void AdvanceFallingBlocksForTest(int ticks) =>
+        FallingBlockSystem.Ensure(_main).AdvanceTicksForTest(ticks);
+
+    public int ActiveFallingBlockCountForTest() =>
+        FallingBlockSystem.Ensure(_main).ActiveFallCount;
+
+    /// <summary>Number of vanilla HurtLifeRegen(5) suffocation damage applications.</summary>
+    public int SuffocationDamageEvents { get; private set; }
+    public int SuffocationDelayTicks => _suffocateDelay;
+    public bool InSuffocatingBlockForTest => IsInsideSuffocatingBlock();
+
+    /// <summary>
+    /// Deterministic fixed 60Hz suffocation tick advance for tests (also ticks buff timers
+    /// so the one-tick vanilla tile Suffocation refresh expires after leaving the block).
+    /// </summary>
+    public void AdvanceTileSuffocationForTest(int ticks)
+    {
+        for (int i = 0; i < Math.Max(0, ticks); i++)
+        {
+            UpdateTileSuffocation();
+            Buffs.Process(1.0 / 60.0, this);
+        }
+    }
+
+    /// <summary>
+    /// Vanilla Collision.HurtTiles for TileID.Sets.Suffocate (the six falling blocks):
+    /// checks block cells overlapping the player's vertical capsule inset by 2px
+    /// (0.125 voxel) on all sides, skipping hammered slopes. Shape 1 (half block) uses
+    /// its lower-half [y, y+0.5] AABB instead of the full voxel cube.
+    /// </summary>
+    private bool IsInsideSuffocatingBlock()
+    {
+        if (_main?.Terrain == null || IsDead) return false;
+        if (_main.FluidSystem?.PlayerShimmering == true) return false;
+        var shapeNode = BodyShape;
+        if (shapeNode == null || !GodotObject.IsInstanceValid(shapeNode)) return false;
+
+        Vector3 center = _main.Terrain.ToLocal(shapeNode.GlobalPosition);
+        float radius = 0.45f;
+        float halfHeight = FeetOffsetY;
+        if (shapeNode.Shape is CapsuleShape3D capsule)
+        {
+            radius = capsule.Radius;
+            halfHeight = capsule.Height * 0.5f;
+        }
+        const float insetVoxels = 2f / 16f;
+        float capsuleRadius = Mathf.Max(0f, radius / Constants.BlockSize - insetVoxels);
+        float capsuleHalfHeight = Mathf.Max(0f, halfHeight / Constants.BlockSize - insetVoxels);
+        // CapsuleShape3D height includes hemispherical caps: vertical segment half-length.
+        float segmentHalf = Mathf.Max(0f, capsuleHalfHeight - capsuleRadius);
+        float axisMinY = center.Y - segmentHalf;
+        float axisMaxY = center.Y + segmentHalf;
+        float radiusSq = capsuleRadius * capsuleRadius;
+
+        using var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        int minX = Mathf.FloorToInt(center.X - capsuleRadius) - 1;
+        int maxX = Mathf.FloorToInt(center.X + capsuleRadius) + 1;
+        int minY = Mathf.FloorToInt(axisMinY - capsuleRadius) - 1;
+        int maxY = Mathf.FloorToInt(axisMaxY + capsuleRadius) + 1;
+        int minZ = Mathf.FloorToInt(center.Z - capsuleRadius) - 1;
+        int maxZ = Mathf.FloorToInt(center.Z + capsuleRadius) + 1;
+        for (int x = minX; x <= maxX; x++)
+        for (int y = minY; y <= maxY; y++)
+        for (int z = minZ; z <= maxZ; z++)
+        {
+            var cell = new Vector3I(x, y, z);
+            int model = (int)tool.GetVoxel(cell);
+            if (model <= 0) continue;
+            string id = Blocks.Id(model);
+            if (!FallingBlockSystem.IsFallingBlockId(id)) continue;
+            // Vanilla HurtTiles ignores slopes when num6 > 0 for Suffocate tiles.
+            int shape = Blocks.ShapeOf(model);
+            if (shape >= 2) continue;
+            float cellMaxY = y + (shape == 1 ? 0.5f : 1f);
+            float dx = Math.Max(0f, Math.Max(x - center.X, center.X - (x + 1f)));
+            float dz = Math.Max(0f, Math.Max(z - center.Z, center.Z - (z + 1f)));
+            float gapY = 0f;
+            if (axisMaxY < y)
+                gapY = y - axisMaxY;
+            else if (axisMinY > cellMaxY)
+                gapY = axisMinY - cellMaxY;
+            if (dx * dx + gapY * gapY + dz * dz <= radiusSq)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Vanilla Player ApplyTouchDamage/UpdateLifeRegen suffocation: after 5 consecutive ticks
+    /// inside a suffocating block, refresh buff 68; while suffocating lifeRegenCount loses 40
+    /// per tick and every <= -600 deals 5 direct damage (bypasses defense/i-frames).
+    /// </summary>
+    private void UpdateTileSuffocation()
+    {
+        if (IsDead) return;
+        bool inside = IsInsideSuffocatingBlock();
+        bool appliedThisTick = false;
+        if (inside)
+        {
+            if (_suffocateDelay < 5)
+            {
+                _suffocateDelay++;
+            }
+            else
+            {
+                // Just over one 60Hz tick: refresh survives BuffManager.Process (<1 tick later)
+                // and expires on the next tick after leaving, without landing on the 0f
+                // permanent-buff sentinel.
+                Buffs.ApplyBuff("Suffocation", 1f / 60f + 0.0001f, log: false);
+                appliedThisTick = true;
+            }
+        }
+        else
+        {
+            _suffocateDelay = 0;
+        }
+
+        // Vanilla only starts UpdateLifeRegen suffocation damage once AddBuff(68, 1)
+        // actually fires (tick 6), not on the tick suffocateDelay reaches 5.
+        bool suffocating = appliedThisTick || Buffs.HasBuff("Suffocation");
+        if (suffocating)
+        {
+            _suffocationRegenCount -= 40;
+            while (_suffocationRegenCount <= -600)
+            {
+                _suffocationRegenCount += 600;
+                if (ApplyDirectHealthDamage(5))
+                    SuffocationDamageEvents++;
+            }
+        }
+        else
+        {
+            // Vanilla UpdateLifeRegen non-suffocating negative lifeRegenCount branch:
+            // drain chunks of at most 4 HP (lifeRegenCount / -120 capped at 4) while
+            // count <= -120, carrying the remainder across subsequent ticks/entries.
+            while (_suffocationRegenCount <= -120)
+            {
+                int damage = Math.Min(-_suffocationRegenCount / 120, 4);
+                if (damage <= 0) break;
+                _suffocationRegenCount += 120 * damage;
+                ApplyDirectHealthDamage(damage);
+            }
+        }
     }
 
     private void RemoveTerrainCell(VoxelTool tool, Vector3I cell)
@@ -2776,11 +2935,11 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             if (net.IsClient)
                 return _main.Walls.HasWall(solidCell, normal) && net.RequestWallRemove(solidCell, normal);
-            if (!_main.Walls.RemoveWall(solidCell, normal)) return false;
+            if (!_main.Walls.RemoveWallAndDrop(solidCell, normal)) return false;
             net.NotifyHostWallRemoved(solidCell, normal);
             return true;
         }
-        return _main.Walls.RemoveWall(solidCell, normal);
+        return _main.Walls.RemoveWallAndDrop(solidCell, normal);
     }
 
     public bool BlockSwap { get; set; }
@@ -2876,6 +3035,7 @@ public partial class Player : CharacterBody3D, IDamageable
         _main.Persistence.RecordVoxelEdit(voxel, model);
         _main.Network?.NotifyLocalVoxelEdit(voxel, model);
         CascadeUnsupportedAbove(tool, voxel);
+        FallingBlockSystem.Ensure(_main).NotifyPlacedBlock(tool, voxel);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         Inventory.AddItem(drop, 1);
         return true;
@@ -3267,6 +3427,7 @@ public partial class Player : CharacterBody3D, IDamageable
         _main.Network?.NotifyLocalVoxelEdit(voxelPos, modelId);
         if (BlockPalette.IsTrackBlock(blockId))
             RefreshTrackConnectivity(voxelPos);
+        FallingBlockSystem.Ensure(_main).NotifyPlacedBlock(tool, voxelPos);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         return true;
     }
@@ -6660,6 +6821,7 @@ public partial class Player : CharacterBody3D, IDamageable
             return;
         }
         Move(delta);
+        UpdateTileSuffocation();
         // GD.Print(Utils.GetChunk(Position));
     }
 

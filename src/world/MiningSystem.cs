@@ -40,18 +40,17 @@ public partial class MiningSystem : Node3D
             bool underworld = depth >= (WorldPlan.RemixTerrainActive
                 ? WorldPlan.RemixMushroomHighDepth
                 : WorldPlan.UnderworldBaseDepth);
-            // The project models the vanilla special seed flags it needs explicitly. The
-            // Infected (vampire), No Traps and Tenth Anniversary seeds are not tracked in
-            // WorldPlan yet, so they map to false; Not the Bees is tracked and used for the
-            // Tile 137 trap exception.
+            // Infected (vampire) is not tracked in WorldPlan yet and maps to false;
+            // Not the Bees, No Traps and Tenth Anniversary are persisted world flags and
+            // feed the Tile 137 trap pick-power exception.
             return new MiningHitContext(
                 BelowSurface: voxelPos.Y < surface,
                 Underworld: underworld,
                 GetGoodWorld: WorldPlan.GetGoodWorld,
                 InfectedSeed: false,
                 NotTheBeesWorld: WorldPlan.NotTheBeesWorld,
-                NoTrapsWorld: false,
-                TenthAnniversaryWorld: false);
+                NoTrapsWorld: WorldPlan.NoTrapsWorld,
+                TenthAnniversaryWorld: WorldPlan.TenthAnniversaryWorld);
         }
     }
 
@@ -642,7 +641,8 @@ public partial class MiningSystem : Node3D
         return true;
     }
 
-    private static Vector3 WallFaceCenterWorld(VoxelTerrain terrain, Vector3I solidCell, Vector3I normal)
+    /// <summary>World-space center of the visible wall face (slightly in front of the backing face).</summary>
+    public static Vector3 WallFaceCenterWorld(VoxelTerrain terrain, Vector3I solidCell, Vector3I normal)
     {
         Vector3 solidCenter = terrain.ToGlobal((Vector3)solidCell + Vector3.One * 0.5f);
         Vector3 facing = terrain.ToGlobal((Vector3)solidCell + Vector3.One * 0.5f + (Vector3)normal * 0.5f) - solidCenter;

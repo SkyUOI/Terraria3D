@@ -618,7 +618,9 @@ public partial class LightingSystem : Node
         {
             _texture.Update(_images);
         }
-        BlockPalette.SetLightVolume(_texture, new Vector3(_origin.X, _origin.Y, _origin.Z), new Vector3(GridX, GridY, GridZ));
+        int surfaceY = GetCachedSurfaceHeight(_centerCell.X, _centerCell.Z);
+        float farSunMinY = Math.Min(surfaceY, WorldPlan.OceanWaterLevelY) - 6f;
+        BlockPalette.SetLightVolume(_texture, new Vector3(_origin.X, _origin.Y, _origin.Z), new Vector3(GridX, GridY, GridZ), farSunMinY);
         UploadBiomeTintMap();
     }
 

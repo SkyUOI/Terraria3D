@@ -4,8 +4,7 @@ extends GdUnitTestSuite
 # Reference Menu.png is vanilla forest background style 13 (WorldGen.SetForestBGSet):
 #   mountainSet = 7, 8; treeSet = 343, 342, 341
 # Main.DrawSurfaceBG/DrawSurfaceBG_Forest (gameMenu=true, global scale 2):
-#   Mountain7   scale 2.00 parallax 0.15 topY 100+180=280
-#   Mountain8   scale 2.00 parallax 0.15 topY 230+180=410, startX-500
+#   Mountain7   scale 2.00 parallax 0.15 topY 100+180=280 (style 13 mountainSet[1]=-1)
 #   Forest343   scale 2.50 parallax 0.40 topY 320-300=20
 #   Forest342   scale 2.62 parallax 0.43 topY 400-300=100, startX-80
 #   Forest341   scale 2.68 parallax 0.49 topY 480-50=430, startX-120,
@@ -25,10 +24,9 @@ func test_main_menu_vanilla_style13_three_scrolling_tree_layers() -> void:
 		return
 
 	assert_int(int(background.LayerCountForTest)).override_failure_message(
-		"Vanilla style 13 has 5 surface layers (2 mountains + 3 forest layers)").is_equal(5)
+		"Vanilla style 13 has 4 surface layers (1 mountain + 3 forest layers)").is_equal(4)
 	var expected := {
 		"Mountain7": ["Background_7.png", 2.0, 0.15, 280.0],
-		"Mountain8": ["Background_8.png", 2.0, 0.15, 410.0],
 		"Forest343": ["Background_343.png", 2.5, 0.40, 20.0],
 		"Forest342": ["Background_342.png", 2.62, 0.43, 100.0],
 		"Forest341": ["Background_341.png", 2.68, 0.49, 430.0],
@@ -42,7 +40,8 @@ func test_main_menu_vanilla_style13_three_scrolling_tree_layers() -> void:
 		assert_float(float(background.LayerParallaxForTest(layer_name))).is_equal_approx(e[2], 0.001)
 		assert_float(float(background.LayerTopYForTest(layer_name))).is_equal_approx(e[3], 0.001)
 
-	# Old non-vanilla Parallax2D/Sprite2D placeholder layers are gone from the scene.
+	# Sky uses vanilla Background_0 gradient texture.
+	assert_str(str(background.SkyTexturePathForTest())).ends_with("Background_0.png")
 	assert_object(background.find_child("Parallax2D", true, false)).is_null()
 	assert_object(background.find_child("Parallax2D2", true, false)).is_null()
 	assert_object(background.find_child("Parallax2D3", true, false)).is_null()

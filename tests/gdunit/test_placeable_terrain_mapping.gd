@@ -110,6 +110,9 @@ func test_placeable_terrain_items_recipes_and_block_mappings() -> void:
 		var expected: Array = MAPPINGS[item_id]
 		var cell := _air_cell(world, player, Vector3i(-4 - idx, 0, -4))
 		idx += 1
+		# Falling terrain (Pearlsand) needs solid support below in this placement mapping check.
+		if str(expected[0]) == "Pearlsand":
+			world.SetVoxelForTest(cell + Vector3i.DOWN, "Stone")
 		player.ClearMainInventory()
 		player.GiveItem(str(item_id), 1)
 		assert_bool(player.SelectItemById(str(item_id))).override_failure_message(
@@ -131,4 +134,6 @@ func test_placeable_terrain_items_recipes_and_block_mappings() -> void:
 			"Picksaw should mine " + str(item_id)).is_true()
 		assert_int(int(world.GetVoxelModel(cell))).override_failure_message(
 			item_id + " block should be removed after mining").is_equal(0)
+		if str(expected[0]) == "Pearlsand":
+			world.SetVoxelForTest(cell + Vector3i.DOWN, "Air")
 	await Helper.dispose_world(self, world)

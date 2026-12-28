@@ -77,7 +77,8 @@ public class WorldFile
         };
         main.WorldRandom = rand;
         BiomeDetector.WorldEvil = string.IsNullOrEmpty(data.WorldEvil) ? "Corruption" : data.WorldEvil;
-        BiomeDetector.SeedAll((int)data.Seed, data.DrunkWorld, data.GetGoodWorld, data.RemixWorld, data.NotTheBeesWorld);
+        BiomeDetector.SeedAll((int)data.Seed, data.DrunkWorld, data.GetGoodWorld, data.RemixWorld,
+            data.NotTheBeesWorld, data.NoTrapsWorld, data.TenthAnniversaryWorld);
         if (main.GetNodeOrNull<WorldProgress>("WorldProgress") == null)
             main.AddChild(new WorldProgress { Name = "WorldProgress" });
     }
@@ -108,7 +109,7 @@ public class WorldFile
         {
             seed = GD.Randi();
         }
-        var special = WorldPlan.DetectSpecialSeedText(seedText, numericSeed);
+        var special = WorldPlan.DetectSpecialSeedFlags(seedText, numericSeed);
 
         string resolvedEvil = worldEvil == "Random"
             ? ((seed & 1) == 0 ? "Corruption" : "Crimson")
@@ -124,6 +125,8 @@ public class WorldFile
             GetGoodWorld = special.GetGood,
             RemixWorld = special.Remix,
             NotTheBeesWorld = special.NotTheBees,
+            NoTrapsWorld = special.NoTraps,
+            TenthAnniversaryWorld = special.TenthAnniversary,
             CreatedAt = DateTime.Now.ToString("yyyy-MM-dd"),
         };
         using var f = File.Create(GetWldFilePath(wldName));
@@ -324,6 +327,8 @@ public class WldData
     public bool GetGoodWorld { get; set; }
     public bool RemixWorld { get; set; }
     public bool NotTheBeesWorld { get; set; }
+    public bool NoTrapsWorld { get; set; }
+    public bool TenthAnniversaryWorld { get; set; }
     public bool IsFavorite { get; set; }
     public string CreatedAt { get; set; } = DateTime.Now.ToString("yyyy-MM-dd");
 

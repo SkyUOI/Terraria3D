@@ -3312,6 +3312,8 @@ internal static class WorldFeatures
         {
             int curX = x + (dy > bendY ? leanX : 0);
             SetIfInBounds(data, origin, size, curX, ground + dy, z, trunk);
+            if (dy == bendY)
+                SetIfInBounds(data, origin, size, curX + leanX, ground + dy, z, trunk);
         }
         int crownY = ground + height;
         // Central palm tuft cap

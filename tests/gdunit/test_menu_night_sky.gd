@@ -51,7 +51,7 @@ func test_menu_night_sky_color_formula_and_starfield() -> void:
 	assert_object(sky).override_failure_message("Sky gradient missing").is_not_null()
 	assert_object(starfield).override_failure_message("MenuStarfield missing").is_not_null()
 	assert_int(int(background.LayerCountForTest)).override_failure_message(
-		"Vanilla style-13 surface layers missing").is_equal(5)
+		"Vanilla style-13 surface layers missing").is_equal(4)
 	if sky == null or starfield == null:
 		menu.queue_free()
 		return

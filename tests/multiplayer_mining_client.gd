@@ -62,6 +62,13 @@ func _wait_until(cond: Callable, timeout_sec: float, reason: String) -> bool:
 		await create_timer(0.05).timeout
 	return fail(reason)
 
+func _proxy_drop_count(item_id: String) -> int:
+	var count := 0
+	for node in get_nodes_in_group("network_drop_proxy"):
+		if is_instance_valid(node) and not node.is_queued_for_deletion() and str(node.ItemId) == item_id:
+			count += 1
+	return count
+
 func _select_tool(item_id: String) -> void:
 	player.ClearMainInventory()
 	player.GiveItem(item_id, 1)
@@ -71,8 +78,15 @@ func _select_tool(item_id: String) -> void:
 func _initial_ready() -> bool:
 	var stone := int(world.GetBlockModel("Stone"))
 	var lihzahrd := int(world.GetBlockModel("LihzahrdBrick"))
-	for key in ["block_remote", "block_break", "block_host", "wall_host", "wall_client", "late"]:
+	for key in ["block_remote", "block_break", "block_host", "wall_host", "wall_client", "late",
+			"fall_host", "fall_client"]:
 		if world.GetVoxelModel(anchors[key]) != stone:
+			return false
+	var dirt := int(world.GetBlockModel("Dirt"))
+	var sand := int(world.GetBlockModel("Sand"))
+	for key in ["fall_host", "fall_client"]:
+		if world.GetVoxelModel(anchors[key] + Vector3i.UP) != dirt or \
+				world.GetVoxelModel(anchors[key] + Vector3i.UP * 2) != sand:
 			return false
 	if world.GetVoxelModel(anchors["protected"]) != lihzahrd:
 		return false
@@ -98,6 +112,9 @@ func run_client():
 		"wall_client": base + Vector3i(20, 12, 0),
 		"protected": base + Vector3i(24, 12, 0),
 		"late": base + Vector3i(28, 12, 0),
+		"fall_host": base + Vector3i(32, 12, 0),
+		"fall_client": base + Vector3i(36, 12, 0),
+		"far": base + Vector3i(70, 12, 0),
 	}
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
@@ -115,6 +132,17 @@ func run_client():
 			world.Walls.HasWall(anchors["wall_client"], Vector3i.BACK), 12.0,
 			"Host did not reject unauthorized wall removal request."):
 		return
+
+	# Invalid host-validation probes: malformed/duplicate inventory payloads, forged/unheld
+	# tool and out-of-range hit must be rejected by host before the legitimate chain.
+	_select_tool("CopperPickaxe")
+	net.rpc_id(1, "ServerSubmitMiningInventoryState", "0|0:CopperPickaxe:1,0:Picksaw:1")
+	net.rpc_id(1, "ServerSubmitMiningInventoryState", "10|0:CopperPickaxe:1")
+	net.rpc_id(1, "ServerSubmitMiningInventoryState", "0|0:CopperPickaxe:2")
+	net.ForceMiningToolStateSyncForTest()
+	net.rpc_id(1, "ServerSubmitMiningBlockHit", anchors["block_remote"], 0, "Picksaw")
+	net.rpc_id(1, "ServerSubmitMiningBlockHit", anchors["far"], 0, "CopperPickaxe")
+	await create_timer(0.15).timeout
 
 	# 1. Client first hit on block_remote -> ServerSubmitMiningBlockHit; host observes it.
 	if player.HitVoxelWithTool(anchors["block_remote"], "CopperPickaxe"):
@@ -195,9 +223,27 @@ func run_client():
 			int(net.WallRemovePacketsReceived) >= 2, 15.0,
 			"Client did not mirror host-authoritative wall removals/state clears."):
 		return
+	if not await _wait_until(func(): return _proxy_drop_count("DirtWall") >= 2, 15.0,
+			"Client did not receive host-synced DirtWall wall drops."):
+		return
+
+	# 3b. Host-triggered falling sand mirrors to client; client mining support triggers
+	# host-authoritative fall and mirrors the landed sand block back.
+	if not await _wait_until(func(): return world.GetVoxelBlockId(anchors["fall_host"] + Vector3i.UP) == "Sand" and \
+			world.GetVoxelBlockId(anchors["fall_host"] + Vector3i.UP * 2) == "Air", 15.0,
+			"Client did not mirror host-triggered falling sand landing."):
+		return
+	_select_tool("Picksaw")
+	if not player.HitVoxelWithTool(anchors["fall_client"] + Vector3i.UP, "Picksaw"):
+		return fail("Client failed to mine fall_client Dirt support.")
+	if not await _wait_until(func(): return world.GetVoxelBlockId(anchors["fall_client"] + Vector3i.UP) == "Sand" and \
+			world.GetVoxelBlockId(anchors["fall_client"] + Vector3i.UP * 2) == "Air", 15.0,
+			"Client did not mirror host-authoritative falling sand after client support removal."):
+		return
 
 	# 4. Protected LihzahrdBrick: local pick gate; malicious direct edit rejected; Picksaw works.
 	var lihzahrd_model := int(world.GetBlockModel("LihzahrdBrick"))
+	_select_tool("CopperPickaxe")
 	if player.HitVoxelWithTool(anchors["protected"], "CopperPickaxe"):
 		return fail("Client CopperPickaxe should not break protected LihzahrdBrick.")
 	if world.GetVoxelModel(anchors["protected"]) != lihzahrd_model:
@@ -211,6 +257,7 @@ func run_client():
 			world.GetVoxelModel(anchors["protected"]) == lihzahrd_model, 15.0,
 			"Client malicious protected block removal was not rejected/restored by host."):
 		return
+	_select_tool("Picksaw")
 	var hits_before := int(net.MiningBlockHitRequestsSent)
 	if player.HitVoxelWithTool(anchors["protected"], "Picksaw"):
 		return fail("Client first Picksaw hit should not break LihzahrdBrick.")
@@ -244,10 +291,11 @@ func run_client():
 			not bool(world.MiningSystem.HasCrackOverlay(anchors["late"])), 15.0,
 			"Late-join transient mining hit state was not cleared."):
 		return
-	print("MP_MINING_CLIENT_OK block_req=%d block_pkt=%d wall_req=%d wall_pkt=%d clear=%d reject=%d" % [
+	print("MP_MINING_CLIENT_OK block_req=%d block_pkt=%d wall_req=%d wall_pkt=%d clear=%d reject=%d tool_state=%d" % [
 		int(net.MiningBlockHitRequestsSent), int(net.MiningBlockHitPacketsReceived),
 		int(net.MiningWallHitRequestsSent), int(net.MiningWallHitPacketsReceived),
-		int(net.MiningHitClearPacketsReceived), int(net.VoxelEditRejectionsReceived)])
+		int(net.MiningHitClearPacketsReceived), int(net.VoxelEditRejectionsReceived),
+		int(net.MiningToolStatePacketsSent)])
 	net.Disconnect()
 	current_scene.queue_free()
 	await create_timer(0.2).timeout

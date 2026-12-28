@@ -416,10 +416,10 @@ public partial class DayCycle : Node
         float eclipseDim = 1f - 0.50f * eclipse;
         float blackoutDim = 1f - 0.75f * blackout;
         _light.RotationDegrees = new Vector3(-phase * 180, -65, 0);
-        _light.LightEnergy = altitude * (IsNight ? 0.15f : (RainActive ? 0.78f : 1.08f)) * depthDim *
+        _light.LightEnergy = altitude * (IsNight ? 0.085f : (RainActive ? 0.78f : 1.08f)) * depthDim *
             eclipseDim * blackoutDim;
         Color baseLight = IsNight
-            ? (BloodMoonActive ? new Color("ff5c6c") : new Color("9cbcff"))
+            ? (BloodMoonActive ? new Color("ff5c6c") : new Color("6c8cd8"))
             : new Color("ffd1a3").Lerp(Colors.White, Mathf.Pow(Mathf.Clamp(altitude, 0f, 1f), 0.65f));
         if (CurrentDepth == DepthLayer.Underworld)
             baseLight = new Color("ff7848");

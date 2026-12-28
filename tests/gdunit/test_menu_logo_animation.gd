@@ -101,18 +101,18 @@ func test_menu_logo_matches_vanilla_pulse_physics_and_viewport_fit() -> void:
 	assert_float(max_rotation).is_greater_equal(0.080)
 	assert_float(min_rotation).is_less_equal(-0.080)
 
-	# Small viewports preserve fit factor while pulsing.
+	# Small viewports: PreDrawMenu UIScale = max(1, H/900) = 1, logo logical position y=100 unchanged.
 	get_tree().root.size = Vector2i(1024, 768)
 	await get_tree().process_frame
 	logo.SetAnimationPausedForTest(true)
 	logo.ResetAnimationForTest()
 	await get_tree().process_frame
 	assert_float(float(logo.global_position.x)).is_equal_approx(512.0, 0.5)
-	assert_float(float(logo.global_position.y)).is_equal_approx(85.0, 0.5)
-	assert_float(float(logo.scale.x)).is_equal_approx(768.0 / 900.0, 0.001)
+	assert_float(float(logo.global_position.y)).is_equal_approx(100.0, 0.5)
+	assert_float(float(logo.scale.x)).is_equal_approx(1.0, 0.001)
 	logo.AdvanceTicksForTest(600)
 	assert_float(float(logo.scale.x)).is_equal_approx(
-		float(logo.LogoScaleForTest) * (768.0 / 900.0), 0.002)
+		float(logo.LogoScaleForTest), 0.002)
 
 	get_tree().root.size = Vector2i(1536, 900)
 	menu.queue_free()

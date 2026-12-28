@@ -82,7 +82,7 @@ func test_vanilla_junk_drop_rules_and_small_pond_reel_joja_cola() -> void:
 	fishing.DownedBoss3ForTest = 0
 	fishing.DidNotUseCombatBookForTest = 1
 	fishing.SetFloatRollQueueForTest([])
-	fishing.SetRollQueueForTest([49, 49, 99, 99, 99, 99, 99, 99, 0])
+	fishing.SetRollQueueForTest([49, 49, 99, 99, 99, 99, 99, 99, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	var base: Vector3 = player.global_position + Vector3(0.0, 0.2, -3.0)
 	fishing.ArmCastForTest(base)
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
@@ -96,7 +96,7 @@ func test_vanilla_junk_drop_rules_and_small_pond_reel_joja_cola() -> void:
 	assert_bool(player.SelectItemById("GoldenFishingRod")).is_true()
 	fishing.WaterTilesCountOverrideForTest = 300
 	# 49>40 twice consumes both, then drop levels rolls (common 0 true etc) lead to normal fallback.
-	fishing.SetRollQueueForTest([49, 49, 99, 99, 99, 99, 99, 99])
+	fishing.SetRollQueueForTest([49, 49, 99, 99, 99, 99, 99, 99, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	fishing.ArmCastForTest(base)
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
 	assert_int(int(player.CountInventoryItem("JojaCola"))).is_equal(0)

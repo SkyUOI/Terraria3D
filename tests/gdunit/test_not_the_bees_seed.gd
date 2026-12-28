@@ -193,7 +193,9 @@ func _cast_reel(player: CharacterBody3D, fishing, fluid_type: int, floats: Array
 	player.GiveItem("MasterBait", 1)
 	assert_bool(player.SelectItemById("GoldenFishingRod")).is_true()
 	fishing.SetFloatRollQueueForTest(floats)
-	fishing.SetRollQueueForTest(ints)
+	var queue := ints.duplicate()
+	queue.append_array([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+	fishing.SetRollQueueForTest(queue)
 	fishing.ArmCastWithFluidForTest(player.global_position + Vector3(0.0, 0.2, -3.0), fluid_type)
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
 

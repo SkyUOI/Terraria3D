@@ -239,7 +239,7 @@ func test_chair_sitting_fishing_bonus_and_standup_rules() -> void:
 	assert_int(int(fishing.CurrentFishingLevel(player))).override_failure_message(
 		"Sitting should add vanilla +5 fishing skill (80 -> 84)").is_equal(84)
 	fishing.SetFloatRollQueueForTest([0.0, 1.0])
-	fishing.SetRollQueueForTest([1, 1, 1, 1, 0, 50, 9, 9, 9, 9])
+	fishing.SetRollQueueForTest([1, 1, 1, 1, 0, 50, 9, 9, 9, 9, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	fishing.ArmCastForTest(player.global_position + Vector3(0.0, 0.2, -3.0))
 	assert_bool(bool(fishing.ReelIn(player))).override_failure_message(
 		"ReelIn should resolve sitting bonus").is_true()

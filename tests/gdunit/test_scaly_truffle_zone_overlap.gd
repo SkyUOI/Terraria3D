@@ -121,7 +121,9 @@ func _prime_rod() -> void:
 	fishing.SetFloatRollQueueForTest([0.0, 1.0])
 
 func _reel_with(rolls: Array) -> String:
-	fishing.SetRollQueueForTest(rolls)
+	var queue := rolls.duplicate()
+	queue.append_array([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+	fishing.SetRollQueueForTest(queue)
 	fishing.ArmCastForTest(player.global_position + Vector3(0.0, 0.2, -3.0))
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
 	for item_id in ["ScalyTruffle", "SpecularFish", "DeadCellsBarnacleSummonItem", "GoldenCarp", "Toxikarp"]:

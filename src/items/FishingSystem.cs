@@ -36,6 +36,8 @@ public partial class FishingSystem : Node3D
     public string PendingRewardForTest => _pendingReward ?? string.Empty;
     public int PendingEnemyNpcForTest => _pendingEnemyNpcId;
     public bool BiteResolvedForTest => _biteResolved;
+    /// <summary>True when ItemCheck_CheckFishingBobber_PullBobber snapped the line (Next(7) == 0 without fishing line).</summary>
+    public bool LastReelSnapped { get; private set; }
 
     /// <summary>Test hook: -1 rolls Next(100) for Projectile.FishingCheck bite success; 0..99 overrides it.</summary>
     public int BiteSuccessRollOverrideForTest { get; set; } = -1;
@@ -274,6 +276,7 @@ public partial class FishingSystem : Node3D
     public bool ReelIn(Player player)
     {
         if (!IsLineCast) return false;
+        LastReelSnapped = false;
         IsLineCast = false;
         _bobber.Visible = false;
         _castPlayer = null;
@@ -305,6 +308,8 @@ public partial class FishingSystem : Node3D
                 return true;
             }
             ConsumeBaitOnReel(player);
+            if (RollPullBobberLineSnap(player))
+                return true;
             ConsumeChumUses(main);
             player.Inventory.AddItem(pendingReward, 1);
             SoundManager.PlayGrab();
@@ -336,11 +341,57 @@ public partial class FishingSystem : Node3D
 
         string reward = pendingReward ?? SelectReward(player, main, vanillaBiteChecks: false, out _) ?? "Bass";
         ConsumeBaitOnReel(player);
+        if (RollPullBobberLineSnap(player))
+            return true;
         ConsumeChumUses(main);
         player.Inventory.AddItem(reward, 1);
         SoundManager.PlayGrab();
         GD.Print($"[Fishing] Caught {reward}!");
         return true;
+    }
+
+    /// <summary>
+    /// Vanilla Player.ItemCheck_CheckFishingBobber_PullBobber: Next(7) is rolled before
+    /// checking accFishingLine; a 0 without HighTestFishingLine/AnglerTackleBag/LavaproofTackleBag
+    /// snaps the line (bait already consumed, no catch awarded).
+    /// </summary>
+    private bool RollPullBobberLineSnap(Player player)
+    {
+        int snapRoll = NextInt(7);
+        if (snapRoll != 0 || HasEquippedFishingLine(player)) return false;
+        LastReelSnapped = true;
+        GD.Print("[Fishing] Line snapped!");
+        return true;
+    }
+
+    private static bool HasEquippedFishingLine(Player player) =>
+        HasAnyEquippedAccessory(player, "HighTestFishingLine", "AnglerTackleBag", "LavaproofTackleBag");
+
+    private static bool HasEquippedTackleBox(Player player) =>
+        HasAnyEquippedAccessory(player, "TackleBox", "AnglerTackleBag", "LavaproofTackleBag");
+
+    private static bool HasAnyEquippedAccessory(Player player, string first, string second, string third)
+    {
+        foreach (var stack in player.Equipment.Accessories)
+        {
+            if (stack.IsEmpty) continue;
+            if (stack.ItemId == first || stack.ItemId == second || stack.ItemId == third)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Vanilla Player.UpdateEquips: AnglerEarring, AnglerTackleBag and LavaproofTackleBag each grant +10 fishing skill.</summary>
+    private static int FishingAccessorySkill(Player player)
+    {
+        int skill = 0;
+        foreach (var stack in player.Equipment.Accessories)
+        {
+            if (stack.IsEmpty) continue;
+            if (stack.ItemId is "AnglerEarring" or "AnglerTackleBag" or "LavaproofTackleBag")
+                skill += 10;
+        }
+        return skill;
     }
 
     private static ItemStack? FindBait(Player player, out int baitPower)
@@ -373,7 +424,14 @@ public partial class FishingSystem : Node3D
     {
         if (FishingLoot.GetBestPolePower(player.Inventory, out _) <= 0) return;
         ItemStack? bait = FindBait(player, out int baitPower);
-        if (bait == null || !FishingLoot.RollBaitConsumption(baitPower, NextFloat())) return;
+        if (bait == null) return;
+        float roll = NextFloat();
+        bool consumed = FishingLoot.RollBaitConsumption(baitPower, roll, HasEquippedTackleBox(player));
+        // Vanilla ItemCheck_CheckFishingBobber_ConsumeBait: GoldWorm (2895) overrides the
+        // normal roll with Main.rand.Next(20) == 0 after NextFloat has already been drawn.
+        if (bait.ItemId == "GoldWorm")
+            consumed = NextInt(20) == 0;
+        if (!consumed) return;
         bait.Amount--;
         if (bait.Amount <= 0)
         {
@@ -413,6 +471,7 @@ public partial class FishingSystem : Node3D
         bool wet = main?.FluidSystem?.GetFluidAt(player.GlobalPosition) is { } bodyFluid &&
             bodyFluid != FluidType.None;
         int buffFishingSkill = player.Buffs.GetCombinedEffects().FishingPowerBonus +
+            FishingAccessorySkill(player) +
             (player.Buffs.HasBuff("Tipsy") ? 5 : 0) +
             (player.CanFloatInWater && wet ? 5 : 0) +
             (player.IsSittingOnSeat ? 5 : 0);
@@ -442,7 +501,8 @@ public partial class FishingSystem : Node3D
         bool junk = FishingLoot.RollJunk(fishingLevel, waterTilesCount, waterNeededToFish, NextInt);
         var levels = FishingLoot.RollDropLevels(fishingLevel, cratePotion, NextInt);
         bool hardMode = main?.IsHardmode == true;
-        bool canFishInLava = FishingLoot.CanFishInLava(poleId);
+        bool canFishInLava = FishingLoot.CanFishInLava(poleId,
+            player.Equipment.HasAccessory("LavaproofTackleBag"));
         string biome = string.IsNullOrEmpty(BiomeOverrideForTest) ? player.GetPlayerBiome() : BiomeOverrideForTest;
         HashSet<string> zones = string.IsNullOrEmpty(BiomeOverrideForTest)
             ? player.GetActiveBiomes()
@@ -715,6 +775,7 @@ public partial class FishingSystem : Node3D
         bool wet = main?.FluidSystem?.GetFluidAt(player.GlobalPosition) is { } bodyFluid &&
             bodyFluid != FluidType.None;
         int buffFishingSkill = player.Buffs.GetCombinedEffects().FishingPowerBonus +
+            FishingAccessorySkill(player) +
             (player.Buffs.HasBuff("Tipsy") ? 5 : 0) +
             (player.CanFloatInWater && wet ? 5 : 0) +
             (player.IsSittingOnSeat ? 5 : 0);
@@ -859,6 +920,12 @@ public partial class FishingSystem : Node3D
 
     public bool RollBaitConsumptionForTest(int baitPower, float roll) =>
         FishingLoot.RollBaitConsumption(baitPower, roll);
+
+    public bool RollBaitConsumptionWithTackleBoxForTest(int baitPower, float roll, bool tackleBox) =>
+        FishingLoot.RollBaitConsumption(baitPower, roll, tackleBox);
+
+    public bool CanFishInLavaForTest(string? poleId, bool hasLavaFishingAccessory) =>
+        FishingLoot.CanFishInLava(poleId, hasLavaFishingAccessory);
 
     /// <summary>Deterministic test/setup helpers: arm a ready bobber in Water (1), Lava (2) or Honey (3).</summary>
     public void ArmCastForTest(Vector3 bobberPosition)

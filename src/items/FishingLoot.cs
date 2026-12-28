@@ -119,6 +119,9 @@ public static class FishingLoot
         "RedDragonfly" => 20,
         "YellowDragonfly" => 20,
         "GoldDragonfly" => 50,
+        "GoldWorm" => 50,
+        "LadyBug" => 17,
+        "GoldLadyBug" => 50,
         _ => 0,
     };
 
@@ -303,12 +306,18 @@ public static class FishingLoot
 
     /// <summary>
     /// Player.ItemCheck_CheckFishingBobber_ConsumeBait (without Tackle Box):
-    /// bait is consumed when NextFloat() * (1 + baitPower / 6) &lt; 1.
+    /// bait is consumed when NextFloat() * (1 + baitPower / 6) &lt; 1; TackleBox adds +1.
     /// </summary>
-    public static bool RollBaitConsumption(int baitPower, float roll) =>
-        roll * (1f + baitPower / 6f) < 1f;
+    public static bool RollBaitConsumption(int baitPower, float roll, bool tackleBox = false)
+    {
+        float multiplier = 1f + baitPower / 6f;
+        if (multiplier < 1f) multiplier = 1f;
+        if (tackleBox) multiplier += 1f;
+        return roll * multiplier < 1f;
+    }
 
-    public static bool CanFishInLava(string? poleId) => poleId == "HotlineFishingHook";
+    public static bool CanFishInLava(string? poleId, bool hasLavaFishingAccessory = false) =>
+        poleId == "HotlineFishingHook" || hasLavaFishingAccessory;
 
     /// <summary>
     /// GameContentFishDropPopulator.CrateDrops in exact rule order. Every crate rule is

@@ -64,7 +64,7 @@ func test_catch_is_rolled_at_bite_and_bait_rolls_on_reel() -> void:
 	# level 80 -> junk roll 0 short-circuits, drop-level rolls all fail -> Bass.
 	_give_rod_and_bait(player)
 	fishing.SetFloatRollQueueForTest([0.0, 1.0])
-	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99, 0])
+	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	fishing.ArmCastForTest(base)
 	assert_str(str(fishing.PendingRewardForTest)).is_empty()
 	fishing.ForceBiteForTest(player)
@@ -78,7 +78,7 @@ func test_catch_is_rolled_at_bite_and_bait_rolls_on_reel() -> void:
 	# Changing context after the bite must not affect the cached catch, and reel uses the
 	# queued 1.0 bait roll (no consumption for MasterBait 50).
 	fishing.BiomeOverrideForTest = "Snow"
-	fishing.SetRollQueueForTest([])
+	fishing.SetRollQueueForTest([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
 	assert_int(int(player.CountInventoryItem("Bass"))).override_failure_message(
 		"Reel must keep the bite-time Forest Bass instead of rolling Snow at reel").is_equal(1)
@@ -91,11 +91,12 @@ func test_catch_is_rolled_at_bite_and_bait_rolls_on_reel() -> void:
 	_give_rod_and_bait(player)
 	fishing.BiomeOverrideForTest = "Forest"
 	fishing.SetFloatRollQueueForTest([0.0, 0.0])
-	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99, 0])
+	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	fishing.ArmCastForTest(base)
 	fishing.ForceBiteForTest(player)
 	assert_str(str(fishing.PendingRewardForTest)).is_equal("Bass")
 	assert_int(int(player.CountInventoryItem("MasterBait"))).is_equal(1)
+	fishing.SetRollQueueForTest([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
 	assert_int(int(player.CountInventoryItem("Bass"))).is_equal(1)
 	assert_int(int(player.CountInventoryItem("MasterBait"))).override_failure_message(
@@ -105,17 +106,17 @@ func test_catch_is_rolled_at_bite_and_bait_rolls_on_reel() -> void:
 	# at reel with luck-before-bait order: floats [0.0 luck, 0.0 bait] consumes bait.
 	_give_rod_and_bait(player)
 	fishing.SetFloatRollQueueForTest([0.0, 0.0])
-	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99])
+	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	fishing.ArmCastForTest(base)
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
 	assert_int(int(player.CountInventoryItem("Bass"))).is_equal(1)
 	assert_int(int(player.CountInventoryItem("MasterBait"))).is_equal(0)
 
 	# Bite-success roll: (LastRollFishingLevel 80 + 75) / 2 = 77; 78 fails, 77 succeeds.
-	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99])
+	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	_give_rod_and_bait(player)
 	fishing.SetFloatRollQueueForTest([0.0, 0.0])
-	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99])
+	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	fishing.BiteSuccessRollOverrideForTest = 78
 	fishing.ArmCastForTest(base)
 	fishing.ForceBiteForTest(player)
@@ -131,12 +132,13 @@ func test_catch_is_rolled_at_bite_and_bait_rolls_on_reel() -> void:
 
 	_give_rod_and_bait(player)
 	fishing.SetFloatRollQueueForTest([0.0, 1.0])
-	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99])
+	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	fishing.BiteSuccessRollOverrideForTest = 77
 	fishing.ArmCastForTest(base)
 	fishing.ForceBiteForTest(player)
 	assert_str(str(fishing.PendingRewardForTest)).override_failure_message(
 		"Bite roll 77 <= threshold 77 must succeed").is_equal("Bass")
+	fishing.SetRollQueueForTest([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
 	assert_int(int(player.CountInventoryItem("Bass"))).is_equal(1)
 	fishing.BiteSuccessRollOverrideForTest = -1
@@ -152,7 +154,7 @@ func test_catch_is_rolled_at_bite_and_bait_rolls_on_reel() -> void:
 	fishing.EnemyChanceRollOverrideForTest = 0
 	fishing.EnemyChoiceOverrideForTest = 586
 	fishing.SetFloatRollQueueForTest([0.0, 1.0])
-	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99, 0])
+	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	fishing.ArmCastWithFluidForTest(base, 1)
 	fishing.ForceBiteForTest(player)
 	assert_int(int(fishing.PendingEnemyNpcForTest)).override_failure_message(
@@ -176,12 +178,13 @@ func test_catch_is_rolled_at_bite_and_bait_rolls_on_reel() -> void:
 	world.DayCycleNode.SetMinutes(600.0)
 	_give_rod_and_bait(player)
 	fishing.SetFloatRollQueueForTest([0.0, 1.0])
-	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99, 0])
+	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	fishing.ArmCastWithFluidForTest(base, 1)
 	fishing.ForceBiteForTest(player)
 	assert_int(int(fishing.PendingEnemyNpcForTest)).override_failure_message(
 		"Daytime Blood Moon must not roll fishing enemies").is_equal(-1)
 	assert_str(str(fishing.PendingRewardForTest)).is_equal("Bass")
+	fishing.SetRollQueueForTest([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
 	assert_int(int(player.CountInventoryItem("Bass"))).is_equal(1)
 	world.WorldEvents.EndBloodMoon()

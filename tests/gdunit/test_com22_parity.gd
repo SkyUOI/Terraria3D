@@ -117,6 +117,7 @@ func test_blood_moon_fishing_spawn_rules_and_enemy_stats() -> void:
 	# Non-zero 1/6 roll falls back to the normal fish/crate reward without spawning.
 	player.ClearMainInventory()
 	fishing.EnemyChanceRollOverrideForTest = 1
+	fishing.SetRollQueueForTest([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	fishing.ArmCastForTest(base)
 	assert_bool(fishing.ReelIn(player)).is_true()
 	assert_int(int(fishing.BloodMoonEnemiesSpawned)).is_equal(1)
@@ -127,6 +128,7 @@ func test_blood_moon_fishing_spawn_rules_and_enemy_stats() -> void:
 	for fluid in [2, 3]:
 		fishing.EnemyChanceRollOverrideForTest = 0
 		fishing.EnemyChoiceOverrideForTest = 620
+		fishing.SetRollQueueForTest([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 		fishing.ArmCastWithFluidForTest(base, fluid)
 		player.ClearMainInventory()
 		assert_bool(fishing.ReelIn(player)).is_true()
@@ -136,12 +138,14 @@ func test_blood_moon_fishing_spawn_rules_and_enemy_stats() -> void:
 	events.EndBloodMoon()
 	fishing.EnemyChanceRollOverrideForTest = 0
 	fishing.EnemyChoiceOverrideForTest = 586
+	fishing.SetRollQueueForTest([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	fishing.ArmCastForTest(base)
 	player.ClearMainInventory()
 	assert_bool(fishing.ReelIn(player)).is_true()
 	assert_int(int(fishing.BloodMoonEnemiesSpawned)).is_equal(1)
 	fishing.EnemyChanceRollOverrideForTest = -1
 	fishing.EnemyChoiceOverrideForTest = -1
+	fishing.SetRollQueueForTest([])
 
 	await _clear_groups(["blood_moon_enemy", "blood_moon_enemy_dust", "dropped_item"])
 

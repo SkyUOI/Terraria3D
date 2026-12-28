@@ -119,7 +119,7 @@ func test_critter_items_icons_names_and_bait_powers() -> void:
 	fishing.SetFloatRollQueueForTest([0.0, 0.0])
 	fishing.WaterTilesCountOverrideForTest = 300
 	# Level = (50+25)*0.8 = 60: denoms 2,5,17,37,75 and crate 100; roll max-1 fails all flags/crate.
-	fishing.SetRollQueueForTest([0, 1, 4, 16, 36, 74, 99])
+	fishing.SetRollQueueForTest([0, 1, 4, 16, 36, 74, 99, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	var base: Vector3 = player.global_position + Vector3(0.0, 0.2, -3.0)
 	fishing.ArmCastForTest(base)
 	assert_bool(bool(fishing.ReelIn(player))).is_true()

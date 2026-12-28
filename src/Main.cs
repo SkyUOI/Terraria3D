@@ -211,7 +211,8 @@ public partial class Main : Node3D
         }
         else
         {
-            SpawnManager.SpawnNpcNearSpawn("Guide", 6, -6);
+            // Vanilla SpawnStarterNPCs notTheBees branch replaces the Guide starter with Angler.
+            SpawnManager.SpawnNpcNearSpawn(WorldPlan.NotTheBeesWorld ? "Angler" : "Guide", 6, -6);
             SpawnManager.SpawnNpcNearSpawn("Merchant", -7, -6);
             SpawnManager.SpawnNpcNearSpawn("Nurse", 7, 6);
             SpawnManager.SpawnNpcNearSpawn("GoblinTinkerer", 10, -10);
@@ -234,7 +235,8 @@ public partial class Main : Node3D
             SpawnManager.SpawnNpcNearSpawn("Painter", 28, -10);
             SpawnManager.SpawnNpcNearSpawn("Princess", 28, 10);
             SpawnManager.SpawnNpcNearSpawn("SkeletonMerchant", 30, 4);
-            SpawnManager.SpawnNpcNearSpawn("Angler", 20, -16);
+            if (!WorldPlan.NotTheBeesWorld)
+                SpawnManager.SpawnNpcNearSpawn("Angler", 20, -16);
             SpawnManager.SpawnNpcNearSpawn("TaxCollector", -28, 16);
             SpawnManager.SpawnNpcNearSpawn("TravellingMerchant", 32, 14);
             if (!IsBossDefeated("Skeletron"))
@@ -391,19 +393,31 @@ public partial class Main : Node3D
     /// <summary>Toggle Party Girl's Otherworld music swap for regression tests.</summary>
     public bool TogglePartyGirlMusicSwapForTest() => PartyGirlMusicSwap.Toggle(this);
 
+    private static FluidType NotTheBeesWaterType(int centerX)
+    {
+        if (!WorldPlan.NotTheBeesWorld || WorldPlan.RemixTerrainActive) return FluidType.Water;
+        int absX = Math.Abs(centerX);
+        if (absX <= WorldFeatures.NotTheBeesCentralWaterHalfWidth) return FluidType.Water;
+        if (absX >= WorldPlan.OceanStartX) return FluidType.Water;
+        return FluidType.Honey;
+    }
+
     private void EnsureWorldFluidBodies()
     {
         if (Terrain == null || FluidSystem == null) return;
 
-        // Floating Sky Lake water basins (CloudLake 1 & 2).
+        // Floating Sky Lake water basins (CloudLake 1 & 2). Not the Bees converts
+        // non-central/non-ocean water tiles to Honey (WorldGen.NotTheBees).
         int slx = WorldFeatures.SkyLakeCenterX, slz = WorldFeatures.SkyLakeCenterZ;
         int slTop = WorldFeatures.SkyLakeTopY;
-        FluidSystem.AddVolume("SkyLake", FluidType.Water,
+        FluidType skyLake1Type = NotTheBeesWaterType(slx);
+        FluidSystem.AddVolume("SkyLake", skyLake1Type,
             Terrain.ToGlobal(new Vector3(slx + 0.5f, slTop - 1.5f, slz + 0.5f)),
             new Vector3(13f * Constants.BlockSize - 0.12f, 3f * Constants.BlockSize - 0.06f, 9f * Constants.BlockSize - 0.12f));
         int sl2x = WorldPlan.SkyLake2X, sl2z = WorldPlan.SkyLake2Z;
         int sl2Top = WorldFeatures.SkyLake2TopY;
-        FluidSystem.AddVolume("SkyLake2", FluidType.Water,
+        FluidType skyLake2Type = NotTheBeesWaterType(sl2x);
+        FluidSystem.AddVolume("SkyLake2", skyLake2Type,
             Terrain.ToGlobal(new Vector3(sl2x + 0.5f, sl2Top - 1.5f, sl2z + 0.5f)),
             new Vector3(13f * Constants.BlockSize - 0.12f, 3f * Constants.BlockSize - 0.06f, 9f * Constants.BlockSize - 0.12f));
 

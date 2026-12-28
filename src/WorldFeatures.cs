@@ -129,6 +129,8 @@ internal static class WorldFeatures
     private static ushort _ash, _ashGrass, _obsidian, _hellstoneOre, _lifeCrystal;
     private static readonly ushort[] _ashPlantFrames = new ushort[BlockPalette.AshPlantFrameCount];
     private static ushort _crispyHoneyBlock, _shimmerBlock;
+    private static ushort _jungleGrass, _hiveBlock, _honeyBlock, _sandModel;
+    private static readonly System.Collections.Generic.Dictionary<ushort, byte> _notTheBeesMap = new();
     private static ushort _tier1Ore, _tier2Ore, _tier3Ore, _tier4Ore, _demoniteOre, _crimtaneOre;
     private static ushort _amethyst, _topaz, _sapphire, _emerald, _ruby, _diamond, _amber;
     private static readonly System.Collections.Generic.Dictionary<ushort, ushort> _remixEvilCorruption = new();
@@ -210,6 +212,10 @@ internal static class WorldFeatures
             _ashPlantFrames[frame] = (ushort)Blocks.Model($"ashplants_f{frame}");
         _crispyHoneyBlock = (ushort)Blocks.Model("CrispyHoneyBlock");
         _shimmerBlock = (ushort)Blocks.Model("ShimmerBlock");
+        _jungleGrass = (ushort)Blocks.Model("JungleGrass");
+        _hiveBlock = (ushort)Blocks.Model("HiveBlock");
+        _honeyBlock = (ushort)Blocks.Model("HoneyBlock");
+        _sandModel = (ushort)Blocks.Model("Sand");
         _tier1Ore = (ushort)Blocks.Model(WorldPlan.Tier1Ore);
         _tier2Ore = (ushort)Blocks.Model(WorldPlan.Tier2Ore);
         _tier3Ore = (ushort)Blocks.Model(WorldPlan.Tier3Ore);
@@ -257,6 +263,97 @@ internal static class WorldFeatures
             "HardenedSand", "CorruptHardenedSand", "CrimsonHardenedSand", "HallowHardenedSand");
         MapRemixEvil("CorruptSandstone", "CrimsonSandstone",
             "Sandstone", "CorruptSandstone", "CrimsonSandstone", "HallowSandstone");
+
+        // Vanilla WorldGen.NotTheBees block conversion classes:
+        // 1 grass -> JungleGrass (upper) / MushroomGrass (below lavaLine)
+        // 2 Dirt/Mud -> Mud
+        // 3 SlushBlock -> HoneyBlock
+        // 4 common Stone/Ice/Pearlstone -> HiveBlock (upper) / CrispyHoneyBlock (lava band)
+        _notTheBeesMap.Clear();
+        void MapNotTheBees(byte kind, params string[] ids)
+        {
+            foreach (string id in ids)
+            {
+                int model = Blocks.Model(id);
+                if (model > 0) _notTheBeesMap[(ushort)model] = kind;
+            }
+        }
+        MapNotTheBees(1, "Grass", "JungleGrass", "MushroomGrass", "CorruptGrass",
+            "CrimsonGrass", "HallowedGrass");
+        MapNotTheBees(2, "Dirt", "Mud");
+        MapNotTheBees(3, "SlushBlock");
+        MapNotTheBees(4, "Stone", "Pearlstone", "Sandstone", "HardenedSand", "Snow", "Ice",
+            "PurpleIceBlock", "PinkIceBlock", "RedIceBlock", "EbonsandBlock", "CrimsandBlock",
+            "Pearlsand", "CorruptHardenedSand", "CrimsonHardenedSand", "HallowHardenedSand",
+            "CorruptSandstone", "CrimsonSandstone", "HallowSandstone");
+    }
+
+    /// <summary>Compressed 3D Not the Bees depth bands: vanilla lavaLine maps to depth
+    /// 360 and num2=(lavaLine+maxTilesY-180)/2 maps to depth 408. Above lavaLine solid
+    /// terrain becomes HiveBlock; between lavaLine and num2 becomes CrispyHoneyBlock;
+    /// deeper terrain is left untouched.</summary>
+    public const int NotTheBeesLavaLineDepth = 360;
+    public const int NotTheBeesCrispyBottomDepth = 408;
+    /// <summary>Vanilla NotTheBees keeps central 20% of world width water; compressed map
+    /// 360 wide -> x in [-36, 36] stays water, outer non-ocean water becomes honey.</summary>
+    public const int NotTheBeesCentralWaterHalfWidth = 36;
+
+    /// <summary>
+    /// Vanilla WorldGen.NotTheBees terrain postprocess (called repeatedly during worldgen):
+    /// most natural grass/dirt/stone inside the upper map converts to JungleGrass/Mud/Hive
+    /// with MushroomGrass/CrispyHoneyBlock in the lava-adjacent band; SlushBlock becomes
+    /// HoneyBlock and ocean-strip Sand becomes HoneyBlock. Ores, dungeon/temple bricks,
+    /// clay/silt, clouds, wood, structures and the Underworld keep their identities.
+    /// Compressed 3D mapping is pure world coordinates so chunks overlap seamlessly.
+    /// </summary>
+    public static void ApplyNotTheBeesTerrain(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        if (!WorldPlan.NotTheBeesWorld || WorldPlan.RemixTerrainActive) return;
+        EnsureBlockCache();
+        if (_notTheBeesMap.Count == 0) RefreshBlockCache();
+        if (_notTheBeesMap.Count == 0) return;
+        ushort jungleGrass = _jungleGrass;
+        ushort mushroomGrass = _mushroomGrass;
+        ushort mud = _mud;
+        ushort hive = _hiveBlock;
+        ushort honey = _honeyBlock;
+        ushort crispy = _crispyHoneyBlock;
+        ushort sand = _sandModel;
+        if (hive == 0 || mud == 0) return;
+        int sx = size.X, sy = size.Y, sz = size.Z;
+        for (int z = 0; z < sz; z++)
+            for (int x = 0; x < sx; x++)
+            {
+                int worldX = origin.X + x;
+                int worldZ = origin.Z + z;
+                int surface = BiomeDetector.GetSurfaceHeight(worldX, worldZ);
+                int colBase = (z * sx + x) * sy;
+                for (int y = 0; y < sy; y++)
+                {
+                    ushort model = data[colBase + y];
+                    if (model == 0) continue;
+                    int worldY = origin.Y + y;
+                    int depth = surface - worldY;
+                    if (depth < 0 || depth > NotTheBeesCrispyBottomDepth) continue;
+                    ushort next = model;
+                    if (_notTheBeesMap.TryGetValue(model, out byte kind))
+                    {
+                        next = kind switch
+                        {
+                            1 => depth >= NotTheBeesLavaLineDepth ? mushroomGrass : jungleGrass,
+                            2 => mud,
+                            3 => honey,
+                            4 => depth >= NotTheBeesLavaLineDepth ? crispy : hive,
+                            _ => model,
+                        };
+                    }
+                    else if (model == sand && WorldPlan.IsInOceanBandVoxelX(worldX))
+                    {
+                        next = honey;
+                    }
+                    if (next != 0 && next != model) data[colBase + y] = next;
+                }
+            }
     }
 
     /// <summary>Vanilla FinishRemixWorld/SpreadingGrass evil conversion cells: active base

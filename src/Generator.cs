@@ -84,6 +84,8 @@ partial class Generator : VoxelGeneratorScript
                     WorldFeatures.ApplyHardmodeVStrip(data, origin, size);
                 if (WorldPlan.DrunkWorld && !WorldPlan.RemixTerrainActive)
                     WorldFeatures.ApplyDrunkSnowNearJungleGrass(data, origin, size);
+                if (WorldPlan.NotTheBeesWorld && !WorldPlan.RemixTerrainActive)
+                    WorldFeatures.ApplyNotTheBeesTerrain(data, origin, size);
             }
 
             UploadChannel(buffer, data);

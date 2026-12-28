@@ -26,6 +26,9 @@ public partial class UIManager : Node
     [Export]
     public Control PlayerChoosePanel { get; set; }
 
+    /// <summary>Current top panel in the menu navigation stack (Main = title screen).</summary>
+    public MenuPanel CurrentPanel => _history.Count > 0 ? _history[^1] : MenuPanel.Main;
+
     public override void _Ready()
     {
         _panels[MenuPanel.PlayerChoose] = PlayerChoosePanel;

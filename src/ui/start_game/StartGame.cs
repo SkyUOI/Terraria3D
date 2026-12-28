@@ -41,6 +41,19 @@ public partial class StartGame : Control
 
         // Apply saved settings on startup
         GameSettings.Apply();
+
+        // Vanilla title footer: replace the legacy low version label with the
+        // localized version + TitleLinkButtons social link row.
+        string versionText = "v0.1.0";
+        foreach (Node child in GetChildren())
+        {
+            if (child is Label legacyVersion && legacyVersion.Name == "Version")
+            {
+                versionText = legacyVersion.Text;
+                legacyVersion.Visible = false;
+            }
+        }
+        AddChild(new MenuFooter { Name = "MenuFooter", VersionText = versionText });
     }
 
     public override void _Process(double delta)

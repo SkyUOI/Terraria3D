@@ -336,6 +336,8 @@ public partial class SpawnManager : Node3D
         sprite.Name = "Hd2dSprite";
         creeper.AddChild(sprite);
         creeper.BodyMesh = sprite.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
+        if (BossModel3D.AttachPartModel(creeper, "Creeper", 0.68f) != null)
+            sprite.SuppressMesh = true;
         var health = new HealthComponent { Name = "Health" };
         creeper.AddChild(health);
         creeper.Health = health;
@@ -525,6 +527,9 @@ public partial class SpawnManager : Node3D
             sprite, frames, 0.022f, position, scaledHp, def, contact, speed, radius);
         arm.ArmKind = kind;
         arm.ArmIndex = index;
+        if (BossModel3D.AttachPartModel(arm, partKind, 0.82f) != null &&
+            arm.GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } armSprite)
+            armSprite.SuppressMesh = true;
         return arm;
     }
 
@@ -589,6 +594,9 @@ public partial class SpawnManager : Node3D
         var fist = CreateBossPart<GolemPart>(owner, id, id, id,
             left ? "NPC_247" : "NPC_248", 1, 0.026f, position, hp, 28, contact, 9f, 0.8f);
         fist.GolemPartKind = kind;
+        if (BossModel3D.AttachPartModel(fist, id, 0.78f) != null &&
+            fist.GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } fistSprite)
+            fistSprite.SuppressMesh = true;
         return fist;
     }
 
@@ -597,9 +605,16 @@ public partial class SpawnManager : Node3D
         if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
         string diff = Main?.WorldDifficulty ?? "Classic";
         int hp = BossPart.ScaleMaxHealth(45000, diff, 0.75f, 0.85f);
-        return CreateBossPart<MoonLordPart>(owner, "MoonLordHead", "MoonLordHead", "MoonLordHead",
+        var head = CreateBossPart<MoonLordPart>(owner, "MoonLordHead", "MoonLordHead", "MoonLordHead",
             "NPC_396", 8, 0.033f, position, hp, 50, 0, 13f, 2.1f,
             disableContact: true, sheetColumns: 3, sheetRows: 3);
+        if (BossModel3D.AttachPartModel(head, "MoonLordHead", 1.0f) is { } headModel)
+        {
+            headModel.Position = new Vector3(0f, -3.7f, 0f);
+            if (head.GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } headSprite)
+                headSprite.SuppressMesh = true;
+        }
+        return head;
     }
 
     public MoonLordPart? SpawnMoonLordHand(Boss owner, bool right, Vector3 position)
@@ -612,6 +627,12 @@ public partial class SpawnManager : Node3D
             "NPC_397", 4, 0.0165f, position, hp, 40, 0, 10f, 1.45f,
             disableContact: true);
         hand.HandSide = right ? 1 : -1;
+        if (BossModel3D.AttachPartModel(hand, right ? "MoonLordHand" : "MoonLordHandLeft", 1.0f) is { } handModel)
+        {
+            handModel.Position = new Vector3(0f, -2.1f, 0f);
+            if (hand.GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } handSprite)
+                handSprite.SuppressMesh = true;
+        }
         return hand;
     }
 
@@ -646,6 +667,9 @@ public partial class SpawnManager : Node3D
             hp, 20, contact, 12f, turret ? 0.55f : 0.7f);
         part.IsTurret = turret;
         part.IsRightSide = right;
+        if (BossModel3D.AttachPartModel(part, typeId, turret ? 0.85f : 0.78f) != null &&
+            part.GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } saucerSprite)
+            saucerSprite.SuppressMesh = true;
         return part;
     }
 
@@ -663,6 +687,9 @@ public partial class SpawnManager : Node3D
             $"PirateShipCannon_{index}", "PirateShipCannon",
             "NPC_492", 9, 0.03125f, position, hp, 20, contact, 12f, 0.55f);
         cannon.CannonIndex = index;
+        if (BossModel3D.AttachPartModel(cannon, "PirateShipCannon", 0.82f) != null &&
+            cannon.GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } cannonSprite)
+            cannonSprite.SuppressMesh = true;
         return cannon;
     }
 
@@ -675,6 +702,9 @@ public partial class SpawnManager : Node3D
             "NPC_440", 16, 0.034f, position, hp, 35, 0, 4f, 0.85f,
             disableContact: true);
         clone.SlotIndex = slot;
+        if (BossModel3D.AttachPartModel(clone, "LunaticCultist", 0.85f) != null &&
+            clone.GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } cloneSprite)
+            cloneSprite.SuppressMesh = true;
         return clone;
     }
 
@@ -1097,6 +1127,7 @@ public partial class SpawnManager : Node3D
             if (!CanSpawnType(typeId)) continue;
             typeId = ResolveNaturalSpawnType(typeId);
             if (!CanSpawnType(typeId)) continue;
+            if (!IsWeatherAllowedForSpawn(typeId)) continue;
             float angle = (float)GD.RandRange(0, Mathf.Tau);
             float distance = (float)GD.RandRange(SafeZoneRadius, SpawnHorizontalRange);
             var center = Target.GlobalPosition + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * distance;
@@ -1228,6 +1259,36 @@ public partial class SpawnManager : Node3D
         }
         return result;
     }
+
+    /// <summary>
+    /// Vanilla NPC.SpawnNPC weather conditions: Windy Day (Angry Dandelion 628 / Windy
+    /// Balloon 594), rain (Flying Fish 224 / Umbrella Slime 225 / Raincoat Zombie), Hardmode
+    /// rain (Angry Nimbus 250) and Hardmode active Sandstorm (Sand Elemental 541).
+    /// </summary>
+    private bool IsWeatherAllowedForSpawn(string typeId)
+    {
+        var events = Main?.WorldEvents;
+        bool raining = events?.IsRaining == true || Main?.DayCycleNode?.RainActive == true;
+        switch (typeId)
+        {
+            case "Dandelion":
+            case "WindyBalloon":
+                return events?.IsWindyDay == true;
+            case "UmbrellaSlime":
+            case "FlyingFish":
+            case "ZombieRaincoat":
+                return raining;
+            case "AngryNimbus":
+                return raining && Main?.IsHardmode == true;
+            case "SandElemental":
+                return events?.SandstormHappening == true && Main?.IsHardmode == true;
+            default:
+                return true;
+        }
+    }
+
+    /// <summary>Regression helper exposing the weather gate used by AttemptSpawn.</summary>
+    public bool IsWeatherAllowedForSpawnForTest(string typeId) => IsWeatherAllowedForSpawn(typeId);
 
     private bool CanSpawnType(string typeId)
     {

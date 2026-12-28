@@ -187,6 +187,7 @@ public static class WorldPlan
     public const int RemixFinishCorruptionPaintColor = 22;
     public const int RemixFinishCrimsonPaintColor = 13;
     public const int NotTheBeesDungeonPaintColor = 14;
+    public const int StructureBlackWallPaintColor = 25;
 
     /// <summary>Vanilla WorldGen setup rolls GenVars.crimsonLeft from genRand.Next(2);
     /// deterministic compressed equivalent from the world seed.</summary>

@@ -1508,11 +1508,15 @@ public partial class Main : Node3D
             {
                 var (color, _, _) = PaintGeneratedDungeonBricks(getGood: false, apply: true);
                 _drunkDungeonPaintColor = color;
+                // FinishDrunkGen paints dungeon walls BlackPaint(25).
+                PaintNaturalDungeonWalls(WorldPlan.StructureBlackWallPaintColor);
                 Persistence.DrunkDungeonPaintSeeded = true;
             }
             if (!Persistence.DrunkTemplePaintSeeded)
             {
                 PaintLihzahrdTemplePaint(WorldPlan.DrunkTemplePaintColor);
+                // FinishDrunkGen paints temple wall 87 with its DeepLime(16) b color.
+                PaintNaturalTempleWalls(WorldPlan.DrunkTemplePaintColor);
                 Persistence.DrunkTemplePaintSeeded = true;
             }
         }
@@ -1522,11 +1526,16 @@ public partial class Main : Node3D
             {
                 var (color, _, _) = PaintGeneratedDungeonBricks(getGood: true, apply: true);
                 _getGoodDungeonPaintColor = color;
+                // FinishGetGoodWorld wallColor(b) skipped for Drunk and Not the Bees worlds.
+                if (!WorldPlan.DrunkWorld && !WorldPlan.NotTheBeesWorld)
+                    PaintNaturalDungeonWalls(color);
                 Persistence.GetGoodDungeonPaintSeeded = true;
             }
             if (!Persistence.GetGoodTemplePaintSeeded)
             {
                 PaintLihzahrdTemplePaint(WorldPlan.GetGoodTemplePaintColor);
+                // FinishGetGoodWorld always paints temple wall 87 BlackPaint(25).
+                PaintNaturalTempleWalls(WorldPlan.StructureBlackWallPaintColor);
                 Persistence.GetGoodTemplePaintSeeded = true;
             }
         }
@@ -1535,13 +1544,39 @@ public partial class Main : Node3D
             if (!Persistence.RemixDungeonPaintSeeded)
             {
                 PaintGeneratedRemixDungeonBricks();
+                // FinishRemixWorld paints dungeon walls BlackPaint(25).
+                PaintNaturalDungeonWalls(WorldPlan.StructureBlackWallPaintColor);
                 Persistence.RemixDungeonPaintSeeded = true;
             }
             if (!Persistence.RemixTemplePaintSeeded)
             {
                 PaintLihzahrdTemplePaint(0, remixSplit: true);
+                // FinishRemixWorld paints temple wall 87 BlackPaint(25).
+                PaintNaturalTempleWalls(WorldPlan.StructureBlackWallPaintColor);
                 Persistence.RemixTemplePaintSeeded = true;
             }
+        }
+    }
+
+    private void PaintNaturalDungeonWalls(int color)
+    {
+        if (Walls == null) return;
+        var paint = new PaintCellData(color, 0);
+        foreach (var (solid, normal, wallId) in Walls.ExportWalls())
+        {
+            if (wallId is "BlueBrickWallUnsafe" or "GreenBrickWallUnsafe" or "PinkBrickWallUnsafe")
+                WorldPaint.SetWall(this, solid, normal, paint);
+        }
+    }
+
+    private void PaintNaturalTempleWalls(int color)
+    {
+        if (Walls == null) return;
+        var paint = new PaintCellData(color, 0);
+        foreach (var (solid, normal, wallId) in Walls.ExportWalls())
+        {
+            if (wallId == "LihzahrdWallUnsafe")
+                WorldPaint.SetWall(this, solid, normal, paint);
         }
     }
 

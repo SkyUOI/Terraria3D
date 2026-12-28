@@ -252,9 +252,22 @@ public sealed class EnemyModel3D
         return new EnemyModel3D(owner, model, baseY, id);
     }
 
+    /// <summary>Vanilla NPC 488 recoil flips through frames 0..10; tilt the 3D model with it.</summary>
+    public void SetTargetDummyRecoil(float tiltRadians)
+    {
+        if (!GodotObject.IsInstanceValid(_root)) return;
+        _root.Rotation = new Vector3(0f, _root.Rotation.Y, tiltRadians);
+    }
+
     public void Update(float dt)
     {
         if (!GodotObject.IsInstanceValid(_root)) return;
+        if (_owner.TypeId == "TargetDummy")
+        {
+            // Static AI_092 target: no facing player or stride motion; Enemy drives recoil tilt.
+            _root.Position = new Vector3(0f, _baseY, 0f);
+            return;
+        }
 
         var vel = _owner.Velocity;
         float horizSpeed = new Vector2(vel.X, vel.Z).Length();

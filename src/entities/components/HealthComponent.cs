@@ -100,6 +100,34 @@ public partial class HealthComponent : Node
         return true;
     }
 
+    /// <summary>
+    /// Vanilla NPC 488 Training Dummy StrikeNPC: calculate damage, respect invincibility
+    /// frames and emit the Damaged signal, but never reduce CurrentHealth or die.
+    /// </summary>
+    public bool TakeImmortalHit(int amount, DamageType type, Vector3 knockbackDir, float knockbackForce,
+        bool respectInvincibility, out int actualDamage, out float actualKnockback)
+    {
+        actualDamage = 0;
+        actualKnockback = 0f;
+        if (IsDead || (respectInvincibility && IsInvincible)) return false;
+
+        var owner = GetParent();
+        if (owner is Entity entity)
+            amount = modding.hooks.HookManager.FireWithReturn<int>(
+                "ModifyEntityDamage", entity, amount, type, amount);
+
+        actualDamage = Mathf.Max(1, DamageCalculator.Calculate(
+            amount, type, Mathf.Max(0, Defense - DefensePenalty), KnockbackResistance));
+        actualKnockback = DamageCalculator.Knockback(knockbackForce, KnockbackResistance);
+        if (respectInvincibility)
+        {
+            IsInvincible = true;
+            _invincibilityTimer = InvincibilityDuration;
+        }
+        EmitSignal(SignalName.Damaged, actualDamage, knockbackDir, actualKnockback);
+        return true;
+    }
+
     /// <summary>Heal by the given amount, clamped to MaxHealth.</summary>
     public void Heal(int amount)
     {

@@ -87,6 +87,9 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     /// <summary>While true, damage is ignored (e.g. Brain of Cthulhu protected by living Creepers).</summary>
     public bool DamageImmune { get; set; }
 
+    /// <summary>Vanilla NPC.immortal (Training Dummy): hits show damage/DPS/recoil but never reduce life.</summary>
+    public bool Immortal { get; set; }
+
     public override void _Ready()
     {
         base._Ready();
@@ -288,11 +291,21 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         if (playerAttack && Player != null && GodotObject.IsInstanceValid(Player) && Player.HasBuff("Titan") &&
             type is DamageType.Melee or DamageType.Ranged or DamageType.Magic or DamageType.Summon)
             knockbackForce *= Player.KnockbackMultiplier;
-        int hpBefore = Health.CurrentHealth;
-        bool applied = Health.TakeDamage(amount, type, knockbackDirection, knockbackForce, respectInvincibility);
+        bool applied;
+        int actualDmg;
+        if (Immortal)
+        {
+            applied = Health.TakeImmortalHit(amount, type, knockbackDirection, knockbackForce,
+                respectInvincibility, out actualDmg, out _);
+        }
+        else
+        {
+            int hpBefore = Health.CurrentHealth;
+            applied = Health.TakeDamage(amount, type, knockbackDirection, knockbackForce, respectInvincibility);
+            actualDmg = applied ? System.Math.Max(1, hpBefore - Health.CurrentHealth) : 0;
+        }
         if (applied)
         {
-            int actualDmg = System.Math.Max(1, hpBefore - Health.CurrentHealth);
             if (playerAttack && Player != null && GodotObject.IsInstanceValid(Player) &&
                 type is DamageType.Melee or DamageType.Ranged or DamageType.Magic or DamageType.Summon)
                 Player.RecordInfoDamage(actualDmg);
@@ -301,8 +314,11 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
             _hitFlashTimer = 0.14f;
             SetHitTint(new Color(1f, 0.38f, 0.38f));
 
-            float kbScale = 1f - Mathf.Clamp(Health.KnockbackResistance, 0f, 1f);
-            Velocity += knockbackDirection * knockbackForce * kbScale;
+            if (!Immortal)
+            {
+                float kbScale = 1f - Mathf.Clamp(Health.KnockbackResistance, 0f, 1f);
+                Velocity += knockbackDirection * knockbackForce * kbScale;
+            }
             OnDamage(actualDmg, knockbackDirection, knockbackForce);
         }
     }

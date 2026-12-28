@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using Godot;
 using Terraria3D.audio;
+using Terraria3D.entities.enemies;
 using Terraria3D.items;
 using Terraria3D.world;
 
@@ -978,6 +979,7 @@ public partial class PlacedHouseItem : Node3D
     public Vector3I VoxelPos { get; set; }
     public bool IsOpen { get; private set; }
     private Node3D? _doorPivot;
+    private Enemy? _trainingDummy;
 
     private const string ModelDirectory = "res://src/furniture/placed/";
     private static readonly HashSet<string> Models = new(StringComparer.Ordinal);
@@ -1320,11 +1322,17 @@ public partial class PlacedHouseItem : Node3D
                 return; // Swing around a fixed hinge, never face the player on reload.
             }
             AddChild(visual);
+            if (FurnitureId == "TargetDummy") visual.Visible = false;
             if (PlacedChest.IsDresserItem(FurnitureId)) return;
             var cells = FloorSize(FurnitureId);
             if (cells != Vector2I.Zero)
             {
                 SetupFloorModel(cells);
+                if (FurnitureId == "TargetDummy")
+                {
+                    SpawnTrainingDummy();
+                    return;
+                }
                 if (FurnitureId == "EchoMonolith")
                 {
                     SetupEchoMonolith(visual, mesh);
@@ -1399,6 +1407,27 @@ public partial class PlacedHouseItem : Node3D
         }
         if (ModelCells == Vector2I.Zero)
             CallDeferred(nameof(FacePlayerOnSpawn));
+    }
+
+    /// <summary>
+    /// Vanilla tile 378 / TETrainingDummy: the placed 2x3 tile anchors an NPC 488
+    /// Training Dummy entity (immortal, 1000 HP, recoil/DPS target). The static furniture
+    /// mesh remains as the hidden first child so existing footprint/mining/drop and
+    /// model-registry tests continue to address the tile.
+    /// </summary>
+    private void SpawnTrainingDummy()
+    {
+        if (_trainingDummy != null && GodotObject.IsInstanceValid(_trainingDummy)) return;
+        if (GetParent() is not Main main) return;
+        var scene = GD.Load<PackedScene>("res://src/entities/enemies/goblin.tscn");
+        if (scene?.Instantiate<Enemy>() is not { } dummy) return;
+        dummy.Name = "TrainingDummyEnemy";
+        dummy.TypeId = "TargetDummy";
+        dummy.SkipRegistryDefaults = false;
+        dummy.Position = new Vector3(0f, 0.95f, 0f);
+        dummy.Player = main.Player;
+        AddChild(dummy);
+        _trainingDummy = dummy;
     }
 
     private void SetupEchoMonolith(MeshInstance3D visual, ArrayMesh mesh)

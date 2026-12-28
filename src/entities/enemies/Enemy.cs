@@ -11,6 +11,14 @@ namespace Terraria3D.entities.enemies;
 public partial class Enemy : Entity
 {
     private EnemyModel3D? _model3d;
+    private int _targetDummyHitDirection = 1;
+    private float _targetDummyRecoilTicks;
+    public int TargetDummyHitCount { get; private set; }
+    public int TargetDummyLastDamage { get; private set; }
+    public int TargetDummyAnimationFrame { get; private set; }
+    public int TargetDummyHitDirection => _targetDummyHitDirection;
+    public float TargetDummyRecoilTicks => _targetDummyRecoilTicks;
+    public float TargetDummyTiltRadians { get; private set; }
 
     public override void _Ready()
     {
@@ -18,9 +26,64 @@ public partial class Enemy : Entity
 
         // Add to "enemy" group for easy scene-wide queries
         AddToGroup("enemy");
+        if (TypeId == "TargetDummy")
+        {
+            // Vanilla NPC 488: immortal target dummy (AI_092 static, no movement/contact,
+            // NPC.cs SetDefaults immortal=true).
+            Immortal = true;
+            MoveSpeed = 0f;
+            AggroRange = 0f;
+            ContactDamage = 0;
+            if (Ai != null)
+            {
+                Ai.SetPhysicsProcess(false);
+                Ai.SetProcess(false);
+            }
+            Player?.MainScene?.WorldEvents?.RecordBestiarySight("TargetDummy");
+        }
         ApplySlimeTint();
         ApplyEnemySprite();
         _model3d = EnemyModel3D.TryAttach(this);
+    }
+
+    public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
+    {
+        if (TypeId == "TargetDummy")
+        {
+            TargetDummyHitCount++;
+            TargetDummyLastDamage = amount;
+            _targetDummyHitDirection = knockbackDir.X < 0f ? -1 : 1;
+            _targetDummyRecoilTicks = Mathf.Clamp(amount, 20, 120);
+            UpdateTargetDummyFrame();
+            return;
+        }
+        base.OnDamage(amount, knockbackDir, knockbackForce);
+    }
+
+    private void UpdateTargetDummyFrame()
+    {
+        int frame = 0;
+        if (_targetDummyRecoilTicks > 0f)
+        {
+            int frameDuration = _targetDummyHitDirection < 0 ? 4 : 6;
+            frame = (int)Mathf.Ceil(_targetDummyRecoilTicks / frameDuration);
+            if (frame > 0 && _targetDummyHitDirection > 0) frame += 5;
+            frame = Mathf.Clamp(frame, 0, 10);
+        }
+        TargetDummyAnimationFrame = frame;
+        GetNodeOrNull<Hd2dSprite>("Hd2dSprite")?.ShowFrame(frame);
+    }
+
+    private void UpdateTargetDummyVisual(float dt)
+    {
+        if (_targetDummyRecoilTicks > 0f)
+        {
+            _targetDummyRecoilTicks = Mathf.Max(0f, _targetDummyRecoilTicks - dt * 60f);
+            UpdateTargetDummyFrame();
+        }
+        TargetDummyTiltRadians = (_targetDummyHitDirection < 0 ? 1f : -1f) *
+            (_targetDummyRecoilTicks / 120f) * 0.35f;
+        _model3d?.SetTargetDummyRecoil(TargetDummyTiltRadians);
     }
 
     private void ApplyEnemySprite()
@@ -406,6 +469,11 @@ public partial class Enemy : Entity
     public override void _Process(double delta)
     {
         base._Process(delta);
+        if (TypeId == "TargetDummy")
+        {
+            UpdateTargetDummyVisual((float)delta);
+            return;
+        }
         // NPC 244 Rainbow Slime uses AI_001_SetRainbowSlimeColor / Main.DiscoRGB
         // instead of a pre-coloured sheet; tint the HD-2D material to match.
         if (TypeId == "RainbowSlime" && !IsDead &&

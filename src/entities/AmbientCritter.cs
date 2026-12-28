@@ -20,6 +20,7 @@ public partial class AmbientCritter : Entity
     private Vector3 _heading = Vector3.Zero;
     private float _bobPhase;
     private float _hopPhase;
+    private float _waterBirdFlightTimer;
     private Node3D? _model3d;
     private float _modelBaseY;
 
@@ -90,6 +91,23 @@ public partial class AmbientCritter : Entity
         return true;
     }
 
+    /// <summary>
+    /// Vanilla AI_007/AI_068 water-bird form change: falling fast or touching water turns
+    /// Duck/DuckWhite/Seagull into their flying Duck2/DuckWhite2/Seagull2 form; the flying
+    /// form returns to the base form when dry after its flight timer (5 s, 300 ticks).
+    /// </summary>
+    public bool TryTransformForWaterOrFall(bool wet, bool falling)
+    {
+        if (IsDead) return false;
+        string? next = CritterCatalog.WaterBirdTransformationFor(TypeId, wet, falling);
+        if (string.IsNullOrEmpty(next)) return false;
+        bool enteringFlightForm = next is "Duck2" or "DuckWhite2" or "Seagull2";
+        if (enteringFlightForm)
+            _waterBirdFlightTimer = 5f;
+        TransformCritterForm(next);
+        return true;
+    }
+
     private void TransformCritterForm(string targetTypeId)
     {
         if (targetTypeId == TypeId || !CritterCatalog.TryGetByType(targetTypeId, out var info)) return;
@@ -134,6 +152,14 @@ public partial class AmbientCritter : Entity
         if (IsDead) return;
         if (TypeId is "Goldfish" or "GoldfishWalker" or "GoldGoldfish" or "GoldGoldfishWalker")
             TryTransformForWeatherAndWater();
+        else if (TypeId is "Duck" or "DuckWhite" or "Seagull")
+            TryTransformForWaterOrFall(IsWet(), !IsOnFloor() && Velocity.Y < -3.0f);
+        else if (TypeId is "Duck2" or "DuckWhite2" or "Seagull2")
+        {
+            _waterBirdFlightTimer -= (float)delta;
+            if (_waterBirdFlightTimer <= 0f)
+                TryTransformForWaterOrFall(IsWet(), falling: false);
+        }
         float dt = (float)delta;
         _wanderTimer -= dt;
         if (_wanderTimer <= 0f)

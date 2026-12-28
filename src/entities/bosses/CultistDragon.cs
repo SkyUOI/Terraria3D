@@ -5,24 +5,40 @@ namespace Terraria3D.entities.bosses;
 
 /// <summary>
 /// Phantasm Dragon summoned by a completed Lunatic Cultist clone ritual
-/// (vanilla NPC 454 head, 455-458 body, 459 tail). It shares one head health pool
-/// and follows the player with a trailing 15-segment 3D body.
+/// (vanilla NPC 454 head, 455-458 body, 459 tail). Vanilla AI_006_Worms spawns
+/// 30 trailing segments: 6 x 455, 21 x 456, then 457, 458, 459; each follower
+/// keeps vanilla 36 px link spacing behind its predecessor.
 /// </summary>
 public partial class CultistDragon : BossPart
 {
-    private readonly List<Node3D> _segments = [];
+    private const int TrailingSegmentCount = 30;
+    private const float LinkSpacing = 36f * 0.03125f; // Vanilla AI_006 wire range for NPC 454-459.
+
+    private readonly List<Hd2dSprite> _segments = [];
     private readonly List<Node3D?> _segmentModels = [];
-    private readonly List<Vector3> _trail = [];
+    private bool _segmentsInitialized;
 
     public int SegmentCount => _segments.Count;
+
+    private static int VanillaTrailingNpcId(int index)
+    {
+        // Matches NPC.cs AI_006_Worms type 454 spawn loop.
+        if (index < 26 && (index - 2) % 4 == 0) return 455;
+        return index switch
+        {
+            27 => 457,
+            28 => 458,
+            29 => 459,
+            _ => 456,
+        };
+    }
 
     public override void _Ready()
     {
         base._Ready();
-        const int bodySegments = 13;
-        for (int i = 0; i < bodySegments; i++)
+        for (int i = 0; i < TrailingSegmentCount; i++)
         {
-            string sprite = i == bodySegments - 1 ? "NPC_459" : $"NPC_{455 + (i % 4)}";
+            string sprite = $"NPC_{VanillaTrailingNpcId(i)}";
             var segment = new Hd2dSprite
             {
                 Name = $"DragonSegment_{i}",
@@ -42,12 +58,6 @@ public partial class CultistDragon : BossPart
 
     protected override void TickPart(float dt)
     {
-        if (_trail.Count == 0)
-        {
-            for (int i = 0; i < _segments.Count * 4 + 10; i++)
-                _trail.Add(GlobalPosition + new Vector3(Mathf.Sin(i * 0.22f) * 0.25f, Mathf.Sin(i * 0.28f) * 0.25f, -(i + 1) * 0.40f));
-        }
-
         Vector3 playerCenter = PlayerCenter;
         Vector3 target = playerCenter + new Vector3(
             Mathf.Sin(_partClock * 1.2f) * 4.5f,
@@ -58,23 +68,45 @@ public partial class CultistDragon : BossPart
             ? dir.Normalized() * Mathf.Min(MoveSpeed, dir.Length() * 2.2f)
             : Vector3.Zero;
 
-        if (_trail[0].DistanceTo(GlobalPosition) > 0.25f)
-        {
-            _trail.Insert(0, GlobalPosition);
-            if (_trail.Count > _segments.Count * 6)
-                _trail.RemoveAt(_trail.Count - 1);
-        }
-        for (int i = 0; i < _segments.Count; i++)
-        {
-            int idx = System.Math.Min(_trail.Count - 1, (i + 1) * 2);
-            _segments[i].GlobalPosition = _trail[idx];
-            if (i < _segmentModels.Count && _segmentModels[i] != null)
-            {
-                Vector3 lead = i == 0 ? GlobalPosition : _segments[i - 1].GlobalPosition;
-                enemies.EnemyModel3D.OrientForwardZ(_segmentModels[i], lead - _segments[i].GlobalPosition);
-            }
-        }
+        UpdateSegments();
         if (PartSprite != null)
             PartSprite.ShowFrame((int)(_partClock * 10f) % 3);
+    }
+
+    private void UpdateSegments()
+    {
+        if (!_segmentsInitialized)
+        {
+            Vector3 trailDir = Velocity.LengthSquared() > 0.01f
+                ? -Velocity.Normalized()
+                : Vector3.Back;
+            Vector3 pos = GlobalPosition;
+            foreach (var segment in _segments)
+            {
+                pos += trailDir * LinkSpacing;
+                segment.GlobalPosition = pos;
+            }
+            _segmentsInitialized = true;
+        }
+        else
+        {
+            // Vanilla AI_006 follower: each body/tail snaps to its predecessor at 36 px.
+            Vector3 previousPos = GlobalPosition;
+            foreach (var segment in _segments)
+            {
+                Vector3 toPrevious = previousPos - segment.GlobalPosition;
+                float distance = toPrevious.Length();
+                if (distance > 0.0001f)
+                    segment.GlobalPosition += toPrevious * ((distance - LinkSpacing) / distance);
+                previousPos = segment.GlobalPosition;
+            }
+        }
+
+        for (int i = 0; i < _segmentModels.Count; i++)
+        {
+            if (_segmentModels[i] == null) continue;
+            Vector3 lead = i == 0 ? GlobalPosition : _segments[i - 1].GlobalPosition;
+            enemies.EnemyModel3D.OrientForwardZ(_segmentModels[i], lead - _segments[i].GlobalPosition);
+        }
     }
 }

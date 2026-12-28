@@ -118,7 +118,9 @@ const CATALOG_CRITTERS_LIVE := [
 	"Mouse",
 	"Bird",
 	"Duck",
+	"DuckWhite",
 	"Penguin",
+	"PenguinBlack",
 	"Seagull",
 	"Owl",
 	"Frog",
@@ -152,6 +154,9 @@ const CATALOG_CRITTERS_LIVE := [
 	"SeaTurtle",
 	"BoundTownSlimeYellow",
 	"OwlMimic",
+	"Duck2",
+	"DuckWhite2",
+	"Seagull2",
 ]
 
 func _assert_models_valid(names: Array) -> void:

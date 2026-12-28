@@ -3,8 +3,9 @@ using Terraria3D.entities;
 namespace Terraria3D.content.vanilla.entities;
 
 /// <summary>
-/// Registers Bestiary EntityTypes for the original 34 AmbientCritter catalog
-/// entries. The six remaining critters are registered explicitly by
+/// Registers Bestiary EntityTypes for all natural CritterCatalog entries
+/// (including DuckWhite 364 and PenguinBlack 149). Remaining critters and the
+/// AI_068 water-bird flight forms are registered explicitly by
 /// VanillaRemainingCritterEntities; existing entries are skipped so each TypeId
 /// is owned by exactly one content module.
 /// </summary>

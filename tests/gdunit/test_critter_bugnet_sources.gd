@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
 # Regression for ITEM-STUB-CRITTER-BUGNET-SOURCES + remaining critter NPCs:
-# All 40 critter catalog entries spawn as natural AmbientCritter entities.
+# All 42 critter catalog entries (incl. DuckWhite 364 and PenguinBlack 149) spawn as natural AmbientCritter entities.
 # Catchable critters drop their matching item; Dolphin/Sea Turtle/Owl mimic are
 # uncatchable; Mystic Frog teleports away instead of dropping a Frog item.
 
@@ -58,7 +58,7 @@ func test_all_40_critters_spawn_and_follow_vanilla_bug_net_rules() -> void:
 	var player: CharacterBody3D = holder[1]
 	var spawner = world.SpawnManager
 	var types: Array = spawner.CritterCatalogTypesForTest()
-	assert_int(types.size()).is_equal(40)
+	assert_int(types.size()).is_equal(42)
 	var camera := get_tree().root.get_camera_3d()
 	assert_object(camera).override_failure_message("Missing player camera").is_not_null()
 	if camera == null:

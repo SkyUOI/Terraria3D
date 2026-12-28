@@ -28,6 +28,13 @@ internal static class VanillaRemainingCritterEntities
             "Mystic Frog", ["Jungle"], flying: false, moveSpeed: 0.8f));
         mod.AddEntity("OwlMimic", Critter(
             "Owl", ["Forest", "Snow"], flying: true, moveSpeed: 1.05f, knockbackResistance: 0.8f));
+        // Vanilla water-bird flight forms (NPC 363/365/603, AI_068).
+        mod.AddEntity("Duck2", Critter(
+            "Duck", ["Forest", "Snow"], flying: true, moveSpeed: 1.5f));
+        mod.AddEntity("DuckWhite2", Critter(
+            "Duck", ["Forest", "Snow"], flying: true, moveSpeed: 1.5f));
+        mod.AddEntity("Seagull2", Critter(
+            "Seagull", ["Ocean"], flying: true, moveSpeed: 1.5f));
     }
 
     private static EntityType Critter(string displayName, string[] biomes, bool flying,

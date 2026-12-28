@@ -36,11 +36,12 @@ public partial class CritterBugNetSourceTests
         EntityRegistry.SetRegistry(ModLoader.Content.Entities);
         Blocks.SetRegistry(ModLoader.Content.Blocks);
 
-        AssertInt(CritterCatalog.All.Length).IsEqual(40);
+        // 40 original catalog critters + DuckWhite (364) and PenguinBlack (149).
+        AssertInt(CritterCatalog.All.Length).IsEqual(42);
         var itemIds = CritterCatalog.AllItemIds;
         AssertInt(itemIds.Length).IsEqual(36);
         AssertInt(itemIds.Distinct(StringComparer.Ordinal).Count()).IsEqual(36);
-        AssertInt(CritterCatalog.All.Select(c => c.TypeId).Distinct(StringComparer.Ordinal).Count()).IsEqual(40);
+        AssertInt(CritterCatalog.All.Select(c => c.TypeId).Distinct(StringComparer.Ordinal).Count()).IsEqual(42);
         AssertInt(itemIds.OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(ExpectedCritters.OrderBy(x => x, StringComparer.Ordinal))
             ? 1 : 0).OverrideFailureMessage("Critter item list mismatch").IsEqual(1);
 

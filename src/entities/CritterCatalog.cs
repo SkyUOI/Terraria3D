@@ -70,8 +70,12 @@ public static class CritterCatalog
         C("Bunny", "Bunny", 46, 7, 18, 20, false, ["Forest"], Surface, day: true, weight: 12),
         C("Frog", "Frog", 361, 13, 12, 10, false, ["Forest", "Jungle"], Surface, weight: 10),
         C("Duck", "Duck", 362, 15, 22, 26, false, ["Forest", "Snow"], Surface, day: true, weight: 8),
+        // Vanilla surface/snow critter pool picks 362/364 50/50; both are catch item Duck.
+        C("Duck", "DuckWhite", 364, 15, 22, 26, false, ["Forest", "Snow"], Surface, day: true, weight: 8),
         C("Scorpion", "Scorpion", 367, 4, 26, 18, false, ["Desert"], Surface, weight: 10),
         C("Penguin", "Penguin", 148, 12, 16, 34, false, ["Snow"], Surface, weight: 10),
+        // Vanilla snow critter pool spawns 148/149 50/50; both catch as Penguin (2205).
+        C("Penguin", "PenguinBlack", 149, 12, 16, 34, false, ["Snow"], Surface, weight: 10),
         C("Grasshopper", "Grasshopper", 377, 2, 14, 10, false, ["Forest"], Surface, day: true, weight: 10),
         C("Grubby", "Grubby", 485, 4, 10, 4, false, ["Jungle"], SurfaceUndergroundCavern, weight: 8),
         C("Sluggy", "Sluggy", 486, 4, 10, 4, false, ["Jungle"], SurfaceUndergroundCavern, weight: 8),
@@ -114,6 +118,14 @@ public static class CritterCatalog
         C("Goldfish", "GoldfishWalker", 230, 6, 18, 20, false, ["Ocean", "Forest"], Surface, weight: 10),
         C("GoldGoldfish", "GoldGoldfish", 592, 6, 20, 18, false,
             ["Forest", "Snow", "Hallow"], Surface, weight: 1),
+        // Vanilla AI_068 water-bird flight forms: Duck2(363)/DuckWhite2(365)/Seagull2(603)
+        // spawn when 362/364/602 fall fast or enter water and return to the base form on landing.
+        C("MallardDuck", "Duck2", 363, 15, 28, 22, true, ["Forest", "Snow"], Surface,
+            day: true, weight: 8),
+        C("Duck", "DuckWhite2", 365, 15, 28, 22, true, ["Forest", "Snow"], Surface,
+            day: true, weight: 8),
+        C("Seagull", "Seagull2", 603, 15, 28, 22, true, ["Ocean"], Surface,
+            day: true, weight: 10),
     ];
 
     public static readonly string[] AllItemIds =
@@ -136,6 +148,22 @@ public static class CritterCatalog
         "GoldfishWalker" when wet => "Goldfish",
         "GoldGoldfish" when !wet && raining => "GoldGoldfishWalker",
         "GoldGoldfishWalker" when wet => "GoldGoldfish",
+        _ => null,
+    };
+
+    /// <summary>
+    /// Vanilla land/water bird transforms: 362 Duck -> 363 Duck2, 364 DuckWhite -> 365
+    /// DuckWhite2 and 602 Seagull -> 603 Seagull2 when falling fast or wet; flight forms
+    /// revert to their base form once dry/landed (AI_068).
+    /// </summary>
+    public static string? WaterBirdTransformationFor(string typeId, bool wet, bool falling) => typeId switch
+    {
+        "Duck" when wet || falling => "Duck2",
+        "DuckWhite" when wet || falling => "DuckWhite2",
+        "Seagull" when wet || falling => "Seagull2",
+        "Duck2" when !wet => "Duck",
+        "DuckWhite2" when !wet => "DuckWhite",
+        "Seagull2" when !wet => "Seagull",
         _ => null,
     };
 

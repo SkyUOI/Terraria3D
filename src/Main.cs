@@ -110,6 +110,7 @@ public partial class Main : Node3D
     public MiningSystem MiningSystem { get; private set; } = null!;
     public FluidSystem FluidSystem { get; private set; } = null!;
     public WallSystem Walls { get; private set; } = null!;
+    private NaturalJungleWallStreamer _naturalWalls = null!;
     public LightingSystem Lighting { get; private set; } = null!;
     public GraveyardSystem Graveyard { get; private set; } = null!;
     public WorldPaintOverlay PaintOverlay { get; private set; } = null!;
@@ -175,6 +176,7 @@ public partial class Main : Node3D
         AddChild(FluidSystem);
         Walls = new WallSystem { Name = "WallSystem", MainScene = this };
         AddChild(Walls);
+        _naturalWalls = new NaturalJungleWallStreamer();
         Lighting = new LightingSystem { Name = "LightingSystem", MainScene = this };
         AddChild(Lighting);
         Graveyard = new GraveyardSystem { Name = "GraveyardSystem", MainScene = this };
@@ -3048,6 +3050,7 @@ public partial class Main : Node3D
                 _pendingJoinPort);
         }
         Persistence.PumpPendingVoxelEdits(Terrain, FluidSystem);
+        _naturalWalls?.Tick(this, delta);
         WorldPaint.PumpEchoCoatingSync(this);
 
         // Sync dynamic music & atmosphere state (boss fights + underground depth)
@@ -3139,6 +3142,20 @@ public partial class Main : Node3D
     public bool RemixDungeonPaintSeededForTest => Persistence.RemixDungeonPaintSeeded;
     public bool RemixTemplePaintSeededForTest => Persistence.RemixTemplePaintSeeded;
     public bool NaturalSkyWallsSeededForTest => Persistence.NaturalSkyWallsSeeded;
+    public int NaturalJungleWallChunkCountForTest => Persistence.NaturalJungleWallChunks.Count;
+    public bool IsNaturalJungleWallChunkSeededForTest(int cx, int cy, int cz) =>
+        Persistence.NaturalJungleWallChunks.Contains(
+            NaturalJungleWallStreamer.ChunkKey(new Vector3I(cx, cy, cz)));
+    public bool NaturalJungleWallStreamingActiveForTest => NaturalJungleWallStreamer.IsActiveWorld;
+    public int NaturalJungleWallPendingChunksForTest => _naturalWalls?.PendingChunks ?? 0;
+    public int NaturalJungleWallChunksSeededForTest => _naturalWalls?.ChunksSeeded ?? 0;
+    public int NaturalJungleWallWallsPlacedForTest => _naturalWalls?.WallsPlaced ?? 0;
+    public int SeedNaturalJungleWallChunkForTest(int cx, int cy, int cz) =>
+        _naturalWalls?.SeedChunkNowForTest(this, new Vector3I(cx, cy, cz)) ?? 0;
+    public int FlushNaturalJungleWallQueueForTest(int maxChunks = 64) =>
+        _naturalWalls?.FlushPendingForTest(this, maxChunks) ?? 0;
+    public string NaturalJungleWallIdForBlockForTest(string blockId, int depth) =>
+        NaturalJungleWallStreamer.WallIdForBlock(blockId, depth) ?? string.Empty;
     public bool RemixWallConversionSeededForTest => Persistence.RemixWallConversionSeeded;
     public bool NotTheBeesDungeonPaintSeededForTest => Persistence.NotTheBeesDungeonPaintSeeded;
     public int NotTheBeesDungeonPaintColorForTest => WorldPlan.NotTheBeesDungeonPaintColor;

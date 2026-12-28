@@ -24,6 +24,8 @@ public sealed class WorldPersistence
     public HashSet<string> HarvestedCoralSites { get; } = new(StringComparer.Ordinal);
     /// <summary>Natural Jungle Temple wiring mechanisms already mined by the player.</summary>
     public HashSet<string> HarvestedWiringDevices { get; } = new(StringComparer.Ordinal);
+    /// <summary>Natural underground Jungle/Mud wall chunks already streamed (prevents reseeding removals).</summary>
+    public HashSet<string> NaturalJungleWallChunks { get; } = new(StringComparer.Ordinal);
     /// <summary>True after the natural temple wiring layout has been seeded once for this world.</summary>
     public bool NaturalTempleWiringSeeded { get; set; }
     /// <summary>True after deterministic natural surface Sunflowers were seeded once.</summary>
@@ -182,6 +184,7 @@ public sealed class WorldPersistence
         BrokenDemonAltars.Clear();
         HarvestedCoralSites.Clear();
         HarvestedWiringDevices.Clear();
+        NaturalJungleWallChunks.Clear();
         NaturalTempleWiringSeeded = false;
         NaturalSunflowersSeeded = false;
         DrunkDungeonPaintSeeded = false;
@@ -297,6 +300,11 @@ public sealed class WorldPersistence
             {
                 foreach (var d in state.HarvestedWiringDevices)
                     if (!string.IsNullOrEmpty(d)) HarvestedWiringDevices.Add(d);
+            }
+            if (state.NaturalJungleWallChunks != null)
+            {
+                foreach (var c in state.NaturalJungleWallChunks)
+                    if (!string.IsNullOrEmpty(c)) NaturalJungleWallChunks.Add(c);
             }
             NaturalTempleWiringSeeded = state.NaturalTempleWiringSeeded;
             NaturalSunflowersSeeded = state.NaturalSunflowersSeeded;
@@ -619,6 +627,7 @@ public sealed class WorldPersistence
             BrokenDemonAltars = [.. BrokenDemonAltars],
             HarvestedCoralSites = [.. HarvestedCoralSites],
             HarvestedWiringDevices = [.. HarvestedWiringDevices],
+            NaturalJungleWallChunks = [.. NaturalJungleWallChunks],
             NaturalTempleWiringSeeded = NaturalTempleWiringSeeded,
             NaturalSunflowersSeeded = NaturalSunflowersSeeded,
             DrunkDungeonPaintSeeded = DrunkDungeonPaintSeeded,
@@ -916,6 +925,7 @@ public sealed class WorldPersistence
         public List<string> BrokenDemonAltars { get; set; } = new();
         public List<string> HarvestedCoralSites { get; set; } = new();
         public List<string> HarvestedWiringDevices { get; set; } = new();
+        public List<string>? NaturalJungleWallChunks { get; set; }
         public bool NaturalTempleWiringSeeded { get; set; }
         public bool NaturalSunflowersSeeded { get; set; }
         public bool DrunkDungeonPaintSeeded { get; set; }

@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace Terraria3D.world;
+
+/// <summary>
+/// Streams natural background walls for generated underground Jungle/Mud caves around the
+/// player. Vanilla WorldGen converts dirt walls in the Jungle to MudUnsafe (15), and
+/// CaveRunner's mudWall branch places JungleUnsafe (64) above the deep lava band and
+/// MudUnsafe (15) near/below it; Glowing Mushroom caves use MushroomUnsafe (80).
+/// The compressed 3D mapping seeds air-facing Mud/JungleGrass/Mushroom faces in loaded
+/// 16^3 chunks queued around the player, persisted per chunk so player hammer removals
+/// are not reseeded on reload. Remix and Not the Bees keep their dedicated wall passes.
+/// </summary>
+public sealed class NaturalJungleWallStreamer
+{
+    public const int ChunkSize = 16;
+    public const int DeepMudWallDepth = WorldFeatures.NotTheBeesLavaLineDepth - 50; // vanilla lavaLine - 50
+    private const int RadiusChunks = 1;
+    private const int ChunksPerTick = 2;
+
+    private static readonly Vector3I[] Directions =
+        [Vector3I.Left, Vector3I.Right, Vector3I.Down, Vector3I.Up, Vector3I.Back, Vector3I.Forward];
+
+    private readonly Queue<Vector3I> _pending = new();
+    private readonly HashSet<Vector3I> _queued = new();
+    private Vector3I _lastPlayerChunk = new(int.MinValue, int.MinValue, int.MinValue);
+
+    public int ChunksSeeded { get; private set; }
+    public int WallsPlaced { get; private set; }
+    public int PendingChunks => _pending.Count;
+    public Vector3I LastPlayerChunk => _lastPlayerChunk;
+    public static bool IsActiveWorld => !WorldPlan.NotTheBeesWorld && !WorldPlan.RemixTerrainActive;
+
+    public static string ChunkKey(Vector3I chunk) => $"{chunk.X}_{chunk.Y}_{chunk.Z}";
+
+    public static int FloorDiv(int value, int divisor) =>
+        value >= 0 ? value / divisor : -((-value + divisor - 1) / divisor);
+
+    public static Vector3I ChunkOf(Vector3I cell) => new(
+        FloorDiv(cell.X, ChunkSize), FloorDiv(cell.Y, ChunkSize), FloorDiv(cell.Z, ChunkSize));
+
+    /// <summary>
+    /// Compressed vanilla wall selection for underground natural blocks. Mud keeps
+    /// MudUnsafe(15); shallow JungleGrass uses JungleUnsafe(64) and deep JungleGrass
+    /// below the lava-adjacent threshold switches to MudUnsafe(15); glowing mushroom
+    /// blocks use MushroomUnsafe(80).
+    /// </summary>
+    public static string? WallIdForBlock(string? blockId, int depth) => blockId switch
+    {
+        "Mud" => "MudWallUnsafe",
+        "JungleGrass" => depth >= DeepMudWallDepth ? "MudWallUnsafe" : "JungleWallUnsafe",
+        "MushroomGrass" or "GlowingMushroomBlock" => "MushroomWallUnsafe",
+        _ => null,
+    };
+
+    public static bool ChunkMayContainWalls(Vector3I chunk)
+    {
+        int minY = chunk.Y * ChunkSize;
+        int maxY = minY + ChunkSize - 1;
+        int centerX = chunk.X * ChunkSize + ChunkSize / 2;
+        int centerZ = chunk.Z * ChunkSize + ChunkSize / 2;
+        int surface = BiomeDetector.GetSurfaceHeight(centerX, centerZ);
+        int depthBottom = surface - minY;
+        int depthTop = surface - maxY;
+        // Underground (5..100) and Cavern (100..400) depth bands.
+        return depthBottom >= 5 && depthTop <= 400;
+    }
+
+    public void Tick(Main? main, double delta)
+    {
+        if (!IsActiveWorld || main?.Terrain == null || main.Walls == null || main.Persistence == null ||
+            main.Player == null) return;
+        var voxel = (Vector3I)main.Terrain.ToLocal(main.Player.GlobalPosition).Floor();
+        var chunk = ChunkOf(voxel);
+        if (chunk != _lastPlayerChunk)
+        {
+            _lastPlayerChunk = chunk;
+            EnqueueAround(main, chunk);
+        }
+        ProcessBudget(main, ChunksPerTick);
+    }
+
+    private void EnqueueAround(Main main, Vector3I center)
+    {
+        for (int dy = -RadiusChunks; dy <= RadiusChunks; dy++)
+            for (int dz = -RadiusChunks; dz <= RadiusChunks; dz++)
+                for (int dx = -RadiusChunks; dx <= RadiusChunks; dx++)
+                {
+                    var chunk = center + new Vector3I(dx, dy, dz);
+                    if (!ChunkMayContainWalls(chunk)) continue;
+                    string key = ChunkKey(chunk);
+                    if (main.Persistence.NaturalJungleWallChunks.Contains(key)) continue;
+                    if (_queued.Add(chunk)) _pending.Enqueue(chunk);
+                }
+    }
+
+    private int ProcessBudget(Main main, int budget)
+    {
+        int placed = 0;
+        int processed = 0;
+        while (processed < budget && _pending.Count > 0)
+        {
+            var chunk = _pending.Dequeue();
+            _queued.Remove(chunk);
+            if (main.Persistence.NaturalJungleWallChunks.Contains(ChunkKey(chunk))) continue;
+            processed++;
+            placed += SeedChunk(main, chunk, markSeeded: true);
+        }
+        return placed;
+    }
+
+    /// <summary>Regression helper: synchronously seed one 16^3 chunk.</summary>
+    public int SeedChunkNowForTest(Main? main, Vector3I chunk) =>
+        SeedChunk(main, chunk, markSeeded: true);
+
+    /// <summary>Regression helper: drain queued chunks synchronously.</summary>
+    public int FlushPendingForTest(Main? main, int maxChunks = 64) =>
+        main == null ? 0 : ProcessBudget(main, Math.Max(1, maxChunks));
+
+    private int SeedChunk(Main? main, Vector3I chunk, bool markSeeded)
+    {
+        if (!IsActiveWorld || main?.Terrain == null || main.Walls == null || main.Persistence == null) return 0;
+        string key = ChunkKey(chunk);
+        if (markSeeded && main.Persistence.NaturalJungleWallChunks.Contains(key)) return 0;
+        if (!ChunkMayContainWalls(chunk))
+        {
+            if (markSeeded) MarkSeeded(main, key);
+            return 0;
+        }
+        var origin = new Vector3I(chunk.X * ChunkSize, chunk.Y * ChunkSize, chunk.Z * ChunkSize);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        int placed = 0;
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool == null) return 0;
+        tool.Channel = VoxelBuffer.ChannelId.ChannelType;
+        using var buffer = new VoxelBuffer();
+        buffer.Create(ChunkSize + 2, ChunkSize + 2, ChunkSize + 2);
+        tool.Copy(origin - Vector3I.One, buffer, 1, withMetadata: false);
+        for (int z = 0; z < ChunkSize; z++)
+            for (int x = 0; x < ChunkSize; x++)
+                for (int y = 0; y < ChunkSize; y++)
+                {
+                    int lx = x + 1, ly = y + 1, lz = z + 1;
+                    int model = (int)buffer.GetVoxel(lx, ly, lz, channel);
+                    if (model == 0) continue;
+                    var cell = origin + new Vector3I(x, y, z);
+                    int depth = BiomeDetector.GetSurfaceHeight(cell.X, cell.Z) - cell.Y;
+                    if (depth < 5 || depth > 400) continue;
+                    string? wallId = WallIdForBlock(Blocks.Id(model), depth);
+                    if (string.IsNullOrEmpty(wallId)) continue;
+                    foreach (var dir in Directions)
+                    {
+                        if ((int)buffer.GetVoxel(lx + dir.X, ly + dir.Y, lz + dir.Z, channel) != 0) continue;
+                        var normal = dir;
+                        if (main.Walls.HasWall(cell, normal)) continue;
+                        if (main.Walls.PlaceWallWithVariant(cell, normal, wallId, 0)) placed++;
+                    }
+                }
+        if (placed > 0) WallsPlaced += placed;
+        if (markSeeded) MarkSeeded(main, key);
+        return placed;
+    }
+
+    private void MarkSeeded(Main main, string key)
+    {
+        if (main.Persistence.NaturalJungleWallChunks.Add(key)) ChunksSeeded++;
+    }
+}

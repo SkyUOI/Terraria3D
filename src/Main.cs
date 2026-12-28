@@ -396,9 +396,16 @@ public partial class Main : Node3D
 
     private static FluidType NotTheBeesWaterType(int centerX)
     {
-        if (!WorldPlan.NotTheBeesWorld || WorldPlan.RemixTerrainActive) return FluidType.Water;
+        if (!WorldPlan.NotTheBeesWorld) return FluidType.Water;
         int absX = Math.Abs(centerX);
         if (absX <= WorldFeatures.NotTheBeesCentralWaterHalfWidth) return FluidType.Water;
+        // Remix+NotBees: vanilla NotTheBees skips the outer 1/7 strips (oceans both sides
+        // stay Water); non-central lobes inside the central strip (SkyLake1) become Honey.
+        if (WorldPlan.RemixTerrainActive)
+        {
+            if (absX >= WorldPlan.RemixOuterEvilStripMinAbsX) return FluidType.Water;
+            return FluidType.Honey;
+        }
         // Vanilla NotTheBees preserves water in the Dungeon-side ocean/coast; the opposite
         // ocean outside the central 20% converts to honey.
         if (WorldPlan.IsInNotTheBeesDungeonSideOceanCoast(centerX)) return FluidType.Water;

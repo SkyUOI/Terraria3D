@@ -130,6 +130,7 @@ internal static class WorldFeatures
     private static readonly ushort[] _ashPlantFrames = new ushort[BlockPalette.AshPlantFrameCount];
     private static ushort _crispyHoneyBlock, _shimmerBlock;
     private static ushort _jungleGrass, _hiveBlock, _honeyBlock, _sandModel;
+    private static ushort _corruptGrass, _crimsonGrass, _hellstoneBrick;
     private static readonly System.Collections.Generic.Dictionary<ushort, byte> _notTheBeesMap = new();
     private static ushort _tier1Ore, _tier2Ore, _tier3Ore, _tier4Ore, _demoniteOre, _crimtaneOre;
     private static ushort _amethyst, _topaz, _sapphire, _emerald, _ruby, _diamond, _amber;
@@ -216,6 +217,9 @@ internal static class WorldFeatures
         _hiveBlock = (ushort)Blocks.Model("HiveBlock");
         _honeyBlock = (ushort)Blocks.Model("HoneyBlock");
         _sandModel = (ushort)Blocks.Model("Sand");
+        _corruptGrass = (ushort)Blocks.Model("CorruptGrass");
+        _crimsonGrass = (ushort)Blocks.Model("CrimsonGrass");
+        _hellstoneBrick = (ushort)Blocks.Model("HellstoneBrick");
         _tier1Ore = (ushort)Blocks.Model(WorldPlan.Tier1Ore);
         _tier2Ore = (ushort)Blocks.Model(WorldPlan.Tier2Ore);
         _tier3Ore = (ushort)Blocks.Model(WorldPlan.Tier3Ore);
@@ -341,6 +345,13 @@ internal static class WorldFeatures
                     ushort model = data[colBase + y];
                     if (model == 0) continue;
                     int worldY = origin.Y + y;
+                    // Vanilla FinishNotTheBees: For the Worthy + Not the Bees converts
+                    // HellstoneBrick (76) to CrispyHoneyBlock (230) everywhere.
+                    if (WorldPlan.GetGoodWorld && _hellstoneBrick != 0 && model == _hellstoneBrick && crispy != 0)
+                    {
+                        data[colBase + y] = crispy;
+                        continue;
+                    }
                     int depth = surface - worldY;
                     if (WorldPlan.RemixTerrainActive)
                     {
@@ -370,9 +381,53 @@ internal static class WorldFeatures
                     {
                         next = honey;
                     }
+                    // Vanilla FinishNotTheBees SpreadGrass(59 -> 60/70): exposed Mud grows
+                    // JungleGrass above the lava line or MushroomGrass below it. Uses the
+                    // original above cell (not yet visited in ascending Y order) so overlap
+                    // matches except at the top buffer row, where the neighbor is unknown.
+                    if (next == mud && y + 1 < sy && data[colBase + y + 1] == 0)
+                    {
+                        next = depth >= NotTheBeesLavaLineDepth ? mushroomGrass : jungleGrass;
+                    }
+                    // Vanilla FinishNotTheBees: JungleGrass within 20 tiles of Ebonstone or
+                    // Crimstone becomes Corrupt/CrimsonJungleGrass. Palette exposes the base
+                    // evil grass textures (tiles 661/662 are not in BlockPalette).
+                    else if (next == jungleGrass &&
+                        TryNotTheBeesNearEvilChasm(worldX, worldY, worldZ, out bool crimsonNear))
+                    {
+                        ushort evilGrass = crimsonNear ? _crimsonGrass : _corruptGrass;
+                        if (evilGrass != 0) next = evilGrass;
+                    }
                     if (next != 0 && next != model) data[colBase + y] = next;
                 }
             }
+    }
+
+    private static bool TryNotTheBeesNearEvilChasm(int worldX, int worldY, int worldZ, out bool crimson)
+    {
+        crimson = false;
+        if (NotTheBeesNearChasm(CorruptionCenterX, CorruptionCenterZ, CorruptionSurfaceY,
+                worldX, worldY, worldZ, 3.6f, 5.5f)) return true;
+        if (NotTheBeesNearChasm(CrimsonCenterX, CrimsonCenterZ, CrimsonSurfaceY,
+                worldX, worldY, worldZ, 5.0f, 7.0f))
+        {
+            crimson = true;
+            return true;
+        }
+        return false;
+    }
+
+    private static bool NotTheBeesNearChasm(int cx, int cz, int top, int worldX, int worldY, int worldZ,
+        float shaftRadius, float capRadius)
+    {
+        float dx = worldX - cx, dz = worldZ - cz;
+        float radial = MathF.Sqrt(dx * dx + dz * dz);
+        float dyShaft = worldY > top + 1 ? worldY - (top + 1) : (worldY < top - 37 ? (top - 37) - worldY : 0f);
+        float drShaft = MathF.Max(0f, radial - shaftRadius);
+        float dyCap = MathF.Min(MathF.Abs(worldY - top), MathF.Abs(worldY - (top + 1)));
+        float drCap = MathF.Max(0f, radial - capRadius);
+        float distSq = MathF.Min(dyShaft * dyShaft + drShaft * drShaft, dyCap * dyCap + drCap * drCap);
+        return distSq <= 20f * 20f;
     }
 
     /// <summary>

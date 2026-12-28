@@ -5,17 +5,31 @@ namespace Terraria3D.ui.start_game;
 
 public partial class StartGame : Control
 {
+    /// <summary>Vanilla Main.time day phase length (0..54000).</summary>
+    public const double DayDurationTime = 54000.0;
+    /// <summary>Vanilla Main.time night phase length (0..32400).</summary>
+    public const double NightDurationTime = 32400.0;
+    /// <summary>Vanilla title screen starts at Main.time = 13500 during day.</summary>
+    public const double InitialMenuTime = 13500.0;
+    /// <summary>Vanilla UpdateMenu title day/night time steps per 60Hz tick.</summary>
+    public const double MenuDayTimeStep = 33.88235294117647;
+    public const double MenuNightTimeStep = 30.857142857142858;
+
     [Export]
     public bool SunManual { get; set; } = false;
-    [Export]
-    public double DayTime { get; set; } = 0;
     [Export]
     public PlayerChoose PlayerChoose { get; set; }
     [Export]
     public UIManager UIManager { get; set; }
 
+    public double Time { get; private set; } = InitialMenuTime;
+    public bool IsDayTime { get; private set; } = true;
+    public int MoonPhase { get; private set; }
+    public int MoonType { get; private set; }
 
     private WorldChoose _worldChoose = null!;
+    private bool _menuNightMoonChosen;
+    private double _menuTickAccumulator;
 
     public override void _EnterTree()
     {
@@ -59,10 +73,62 @@ public partial class StartGame : Control
     public override void _Process(double delta)
     {
         base._Process(delta);
-        if (!SunManual)
+        if (SunManual) return;
+        _menuTickAccumulator += delta * 60.0;
+        if (_menuTickAccumulator < 1.0) return;
+        int ticks = (int)_menuTickAccumulator;
+        _menuTickAccumulator -= ticks;
+        for (int i = 0; i < ticks; i++)
+            AdvanceMenuTick();
+    }
+
+    /// <summary>Vanilla Main.UpdateMenu title-screen time/phase transition.</summary>
+    private void AdvanceMenuTick()
+    {
+        if (IsDayTime)
         {
-            DayTime += delta * (1.0 / 15) * Constants.DayTime;
+            Time += MenuDayTimeStep;
+            if (!_menuNightMoonChosen && Time >= 27000.0)
+            {
+                MoonType = (int)(GD.Randi() % 9);
+                _menuNightMoonChosen = true;
+            }
+            if (Time > DayDurationTime)
+            {
+                Time = 0.0;
+                IsDayTime = false;
+            }
         }
+        else
+        {
+            Time += MenuNightTimeStep;
+            if (Time > NightDurationTime)
+            {
+                Time = 0.0;
+                IsDayTime = true;
+                MoonPhase = (MoonPhase + 1) % 8;
+                _menuNightMoonChosen = false;
+            }
+        }
+    }
+
+    /// <summary>Test helper: advance vanilla 60Hz title-screen ticks.</summary>
+    public void AdvanceMenuTicksForTest(int ticks)
+    {
+        for (int i = 0; i < ticks; i++)
+            AdvanceMenuTick();
+    }
+
+    /// <summary>Test helper: pin the vanilla title celestial phase without advancing real time.</summary>
+    public void SetMenuCelestialForTest(double time, bool isDayTime, int moonPhase = 0, int moonType = 0)
+    {
+        SunManual = true;
+        Time = time;
+        IsDayTime = isDayTime;
+        MoonPhase = moonPhase & 7;
+        MoonType = moonType;
+        _menuNightMoonChosen = !isDayTime || time >= 27000.0;
+        _menuTickAccumulator = 0.0;
     }
 
     // ── Settings bridge for GDScript ────────────────────────

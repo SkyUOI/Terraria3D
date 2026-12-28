@@ -18,8 +18,16 @@ public partial class UIManager : Node
         ModInfo,   // individual mod detail view
     }
 
+    /// <summary>
+    /// Vanilla submenu backdrop: title-screen art (logo/landscape) sits behind a heavy
+    /// black scrim while Player/World select or other menus are open (reference UI.png
+    /// background around RGB 6,6,25 with the logo faintly visible).
+    /// </summary>
+    public const float SubmenuDimmerAlpha = 0.86f;
+
     private readonly List<MenuPanel> _history = new() { MenuPanel.Main };
     private readonly Dictionary<MenuPanel, Control> _panels = new();
+    private ColorRect? _submenuDimmer;
 
     [Export]
     public VBoxContainer MainButtons { get; set; }
@@ -29,9 +37,45 @@ public partial class UIManager : Node
     /// <summary>Current top panel in the menu navigation stack (Main = title screen).</summary>
     public MenuPanel CurrentPanel => _history.Count > 0 ? _history[^1] : MenuPanel.Main;
 
+    public bool IsSubmenuDimmerVisibleForTest => _submenuDimmer?.Visible == true;
+    public float SubmenuDimmerAlphaForTest => _submenuDimmer?.Color.A ?? 0f;
+    public void NavigateToWorldChooseForTest() => NavigateTo(MenuPanel.WorldChoose);
+
     public override void _Ready()
     {
         _panels[MenuPanel.PlayerChoose] = PlayerChoosePanel;
+        // Parent StartGame is still setting up its scene children during child _Ready,
+        // so insert the backdrop dimmer on the next idle step.
+        Callable.From(UpdateSubmenuDimmer).CallDeferred();
+    }
+
+    private void EnsureSubmenuDimmer()
+    {
+        if (_submenuDimmer != null && GodotObject.IsInstanceValid(_submenuDimmer)) return;
+        Node? host = GetParent();
+        if (host == null) return;
+        _submenuDimmer = new ColorRect
+        {
+            Name = "SubmenuDimmer",
+            Color = new Color(0f, 0f, 0f, 0f),
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false,
+        };
+        host.AddChild(_submenuDimmer);
+        _submenuDimmer.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        int panelIndex = PlayerChoosePanel != null ? PlayerChoosePanel.GetIndex() : host.GetChildCount() - 1;
+        host.MoveChild(_submenuDimmer, Mathf.Max(0, panelIndex));
+    }
+
+    private void UpdateSubmenuDimmer()
+    {
+        EnsureSubmenuDimmer();
+        if (_submenuDimmer == null) return;
+        bool open = CurrentPanel != MenuPanel.Main;
+        _submenuDimmer.Visible = open;
+        _submenuDimmer.Color = open
+            ? new Color(0f, 0f, 0f, SubmenuDimmerAlpha)
+            : new Color(0f, 0f, 0f, 0f);
     }
 
     public void NavigateTo(MenuPanel panel)
@@ -56,6 +100,7 @@ public partial class UIManager : Node
         _history.Add(panel);
         if (_panels.TryGetValue(panel, out var targetNode) && targetNode != null)
             targetNode.Show();
+        UpdateSubmenuDimmer();
     }
 
     public void GoBack()
@@ -79,6 +124,7 @@ public partial class UIManager : Node
             if (_panels.TryGetValue(previous, out var prevPanel) && prevPanel != null)
                 prevPanel.Show();
         }
+        UpdateSubmenuDimmer();
     }
 
     public void RegisterPanel(MenuPanel panel, Control node)
@@ -96,5 +142,6 @@ public partial class UIManager : Node
         _history.Clear();
         _history.Add(MenuPanel.Main);
         MainButtons.Show();
+        UpdateSubmenuDimmer();
     }
 }

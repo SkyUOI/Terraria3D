@@ -19,6 +19,7 @@ public static class PlantDropRules
     public const string JungleRoseBlockId = "JungleRose";
     public const string JungleRoseItemId = "JungleRose";
     public const string VinesBlockId = "Vines";
+    public const string JungleVinesBlockId = "JungleVines";
     public const string VineRopeItemId = "VineRope";
     public const string CordageGuideItemId = "CordageGuide";
     public const string HallowedPlantsBlockId = "HallowedPlants";
@@ -79,7 +80,7 @@ public static class PlantDropRules
     /// </summary>
     public static int VineRopeDropCount(string? blockId, int rollOverride, bool hasCordageGuide)
     {
-        if (blockId != VinesBlockId || !hasCordageGuide) return 0;
+        if (blockId != VinesBlockId && blockId != JungleVinesBlockId || !hasCordageGuide) return 0;
         int roll = rollOverride >= 0 ? rollOverride : GD.RandRange(0, 1);
         return roll == 0 ? 1 : 0;
     }

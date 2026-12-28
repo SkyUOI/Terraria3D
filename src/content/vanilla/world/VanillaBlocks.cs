@@ -73,6 +73,7 @@ internal static class VanillaBlocks
         mod.AddBlock("AbigailsFlower", new BlockInfo("AbigailsFlower", Hardness: 0f, IsSolid: false, CanPlace: false));
         mod.AddBlock("JungleRose", new BlockInfo("JungleRose", Hardness: 0f, IsSolid: false, CanPlace: false));
         mod.AddBlock("Vines", new BlockInfo("Vines", Hardness: 0f, IsSolid: false, CanPlace: false));
+        mod.AddBlock("JungleVines", new BlockInfo("JungleVines", Hardness: 0f, IsSolid: false, CanPlace: false));
         mod.AddBlock("HallowedPlants", new BlockInfo("HallowedPlants", Hardness: 0f, IsSolid: false, CanPlace: false));
         mod.AddBlock("MushroomPlants", new BlockInfo("MushroomPlants", Hardness: 0f, IsSolid: false, CanPlace: false, BiomeAffiliation: "Mushroom"));
         mod.AddBlock("GoldenPlatform", new BlockInfo("GoldenPlatform", Hardness: 0.4f, IsSolid: false));

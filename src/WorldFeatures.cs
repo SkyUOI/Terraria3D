@@ -131,6 +131,7 @@ internal static class WorldFeatures
     private static ushort _crispyHoneyBlock, _shimmerBlock;
     private static ushort _jungleGrass, _hiveBlock, _honeyBlock, _sandModel;
     private static ushort _corruptGrass, _crimsonGrass, _hellstoneBrick;
+    private static ushort _vines, _jungleVines;
     private static readonly System.Collections.Generic.Dictionary<ushort, byte> _notTheBeesMap = new();
     private static ushort _tier1Ore, _tier2Ore, _tier3Ore, _tier4Ore, _demoniteOre, _crimtaneOre;
     private static ushort _amethyst, _topaz, _sapphire, _emerald, _ruby, _diamond, _amber;
@@ -220,6 +221,8 @@ internal static class WorldFeatures
         _corruptGrass = (ushort)Blocks.Model("CorruptGrass");
         _crimsonGrass = (ushort)Blocks.Model("CrimsonGrass");
         _hellstoneBrick = (ushort)Blocks.Model("HellstoneBrick");
+        _vines = (ushort)Blocks.Model("Vines");
+        _jungleVines = (ushort)Blocks.Model("JungleVines");
         _tier1Ore = (ushort)Blocks.Model(WorldPlan.Tier1Ore);
         _tier2Ore = (ushort)Blocks.Model(WorldPlan.Tier2Ore);
         _tier3Ore = (ushort)Blocks.Model(WorldPlan.Tier3Ore);
@@ -351,6 +354,18 @@ internal static class WorldFeatures
                     {
                         data[colBase + y] = crispy;
                         continue;
+                    }
+                    // Vanilla FinishNotTheBees: Vines(52) supported by JungleGrass(60) or
+                    // JungleVines(62) become JungleVines(62). y-1 was already visited so the
+                    // supporting ground cell reflects the Not the Bees conversion.
+                    if (_vines != 0 && model == _vines && _jungleVines != 0 && y > 0)
+                    {
+                        ushort below = data[colBase + y - 1];
+                        if (below == _jungleGrass || below == _jungleVines)
+                        {
+                            data[colBase + y] = _jungleVines;
+                            continue;
+                        }
                     }
                     int depth = surface - worldY;
                     if (WorldPlan.RemixTerrainActive)

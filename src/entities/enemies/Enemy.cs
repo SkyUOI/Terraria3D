@@ -20,12 +20,63 @@ public partial class Enemy : Entity
     public float TargetDummyRecoilTicks => _targetDummyRecoilTicks;
     public float TargetDummyTiltRadians { get; private set; }
 
+    private WormChain? _wormChain;
+    private WormFamilyDefinition? _wormFamily;
+    private Vector3 _wormVelocity;
+    private float _wormPhase;
+    private bool _isWormSegment;
+    private Enemy? _wormParent;
+
+    /// <summary>Set by SpawnManager before AddChild when spawning a trailing worm segment.</summary>
+    public WormChain? PendingWormChain { get; set; }
+    public Enemy? PendingWormParent { get; set; }
+
+    public bool IsWormHead => _wormChain != null && !_isWormSegment;
+    public bool IsWormSegment => _isWormSegment;
+    public Enemy? WormParent => _wormParent;
+    public int WormChainTotalSegments => _wormChain?.TotalSegmentCount ?? 0;
+    public int WormChainTrailingSegments => _wormChain?.TrailingCount ?? 0;
+    public float WormChainSpacing => _wormChain?.SpacingWorld ?? 0f;
+    protected override string DamageCreditTypeId =>
+        _isWormSegment && _wormChain != null ? _wormChain.Head.TypeId : TypeId;
+
     public override void _Ready()
     {
         base._Ready();
 
         // Add to "enemy" group for easy scene-wide queries
         AddToGroup("enemy");
+        if (PendingWormChain != null)
+        {
+            // Trailing worm segment: position/AI are driven by the head's WormChain,
+            // mirroring vanilla aiStyle 6 followers (noTileCollide, dontCountMe).
+            _isWormSegment = true;
+            _wormChain = PendingWormChain;
+            _wormParent = PendingWormParent;
+            IsFlying = true;
+            CollisionMask = 0;
+            if (Ai != null)
+            {
+                Ai.SetPhysicsProcess(false);
+                Ai.SetProcess(false);
+            }
+            SetPhysicsProcess(false);
+        }
+        else if (TypeId != "TargetDummy" &&
+                 WormChainCatalog.TryGetFamilyForHead(TypeId, out var wormFamily))
+        {
+            // Vanilla worm head: noTileCollide/behindTiles and AI_006 steering; the
+            // trailing chain is spawned deferred to keep entity-container mutation safe.
+            _wormFamily = wormFamily;
+            IsFlying = true;
+            CollisionMask = 0;
+            if (Ai != null)
+            {
+                Ai.SetPhysicsProcess(false);
+                Ai.SetProcess(false);
+            }
+            CallDeferred(nameof(InitializeWormHeadChain));
+        }
         if (TypeId == "TargetDummy")
         {
             // Vanilla NPC 488: immortal target dummy (AI_092 static, no movement/contact,
@@ -46,6 +97,16 @@ public partial class Enemy : Entity
         _model3d = EnemyModel3D.TryAttach(this);
     }
 
+    private void InitializeWormHeadChain()
+    {
+        if (_isWormSegment || _wormFamily == null || _wormChain != null ||
+            IsDead || !IsInsideTree() || IsQueuedForDeletion())
+            return;
+        var chain = new WormChain(this, _wormFamily);
+        _wormChain = chain;
+        chain.Initialize();
+    }
+
     public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
     {
         if (TypeId == "TargetDummy")
@@ -58,6 +119,27 @@ public partial class Enemy : Entity
             return;
         }
         base.OnDamage(amount, knockbackDir, knockbackForce);
+    }
+
+    public override void OnDeath()
+    {
+        if (_isWormSegment)
+        {
+            // Vanilla body/tail segments have realLife pointing at the head, so they
+            // never roll loot or global kill credit; they only propagate the chain death.
+            _wormChain?.OnMemberDied(this);
+            QueueFree();
+            return;
+        }
+        _wormChain?.OnMemberDied(this);
+        base.OnDeath();
+    }
+
+    public override void _ExitTree()
+    {
+        var chain = _wormChain;
+        base._ExitTree();
+        chain?.OnMemberExitTree(this);
     }
 
     private void UpdateTargetDummyFrame()
@@ -486,8 +568,62 @@ public partial class Enemy : Entity
 
     private float _hopTimer;
 
+    /// <summary>
+    /// AI_006_Worms head pursuit adapted to 3D: steer a velocity vector toward the
+    /// player's center with vanilla-derived acceleration and registry MoveSpeed,
+    /// ignoring terrain collision so the worm burrows freely like noTileCollide.
+    /// </summary>
+    private void TickWormHead(float dt)
+    {
+        if (_wormFamily == null || dt <= 0f) return;
+        if (Player == null || !GodotObject.IsInstanceValid(Player))
+        {
+            _wormVelocity = Vector3.Zero;
+            return;
+        }
+        float speed = Mathf.Max(0.6f, MoveSpeed);
+        float rate = _wormFamily.VanillaSpeed > 0f
+            ? _wormFamily.VanillaAccel / _wormFamily.VanillaSpeed
+            : 0.02f;
+        float accel = Mathf.Max(0.5f, speed * rate * 60f);
+        Vector3 target = Player.GlobalPosition + Vector3.Up * 0.8f;
+        Vector3 toTarget = target - GlobalPosition;
+        float distance = toTarget.Length();
+        Vector3 desired = distance > 0.05f ? toTarget / distance * speed : Vector3.Zero;
+        _wormVelocity = _wormVelocity.MoveToward(desired, accel * dt);
+        // Subtle serpentine drift around the pursuit line (vanilla worms curve while turning).
+        if (_wormVelocity.LengthSquared() > 0.04f)
+        {
+            _wormPhase += dt * 3.6f;
+            Vector3 side = _wormVelocity.Cross(Vector3.Up);
+            if (side.LengthSquared() > 0.001f)
+            {
+                side = side.Normalized();
+                float weave = Mathf.Sin(_wormPhase) * speed * 0.12f;
+                GlobalPosition += side * (weave * dt);
+            }
+        }
+        GlobalPosition += _wormVelocity * dt;
+    }
+
     public override void _PhysicsProcess(double delta)
     {
+        if (_isWormSegment) return;
+        if (_wormFamily != null && !IsDead)
+        {
+            float dt = (float)delta;
+            TickWormHead(dt);
+            Vector3 displayVelocity = _wormVelocity;
+            // Head position is integrated directly above; keep base physics stationary
+            // so Entity's flying Y-zero clamp does not interfere while debuffs/hit flash tick.
+            Velocity = Vector3.Zero;
+            base._PhysicsProcess(delta);
+            if (IsDead) return;
+            Velocity = displayVelocity;
+            _wormChain?.UpdateFollow();
+            _model3d?.Update(dt);
+            return;
+        }
         if (!IsDead && TypeId.Contains("Slime", System.StringComparison.OrdinalIgnoreCase) && IsOnFloor())
         {
             _hopTimer += (float)delta;

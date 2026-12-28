@@ -6,8 +6,10 @@ namespace Terraria3D.content.vanilla.entities;
 /// Data registration for the remaining multi-segment worm/boss-part enemies,
 /// The Hungry minions and Target Dummy. Health, defense, contact damage and
 /// knockBackResist follow NPC.SetDefaults for 1.4.8.5; sprites use original
-/// NPC_*.png frames. Multi-segment chain AI and natural spawn pools are tracked
-/// as follow-up work, so these entities are registered_stub data entries.
+/// NPC_*.png frames. Live worm heads spawn and steer their full vanilla
+/// body/tail chains through <see cref="Terraria3D.entities.enemies.WormChainCatalog"/>
+/// and AI_006-style pursuit in Enemy.cs; The Hungry II and Phantasm Dragon body
+/// entries remain dedicated Wall of Flesh / Cultist boss-part data.
 /// </summary>
 internal static class VanillaRemainingWormEnemies
 {

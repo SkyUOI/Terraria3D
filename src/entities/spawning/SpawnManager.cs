@@ -1327,6 +1327,9 @@ public partial class SpawnManager : Node3D
             if (!IsInstanceValid(entity) || entity.IsDead) continue;
             if (entity is Terraria3D.entities.npcs.Npc) continue;
             if (entity is Terraria3D.entities.bosses.Boss) continue;
+            // Vanilla AI_006 worm body/tail segments carry dontCountMe = true and do
+            // not consume enemy spawn slots; only the head counts.
+            if (entity is Terraria3D.entities.enemies.Enemy { IsWormSegment: true }) continue;
             count++;
         }
         return count;
@@ -1337,6 +1340,38 @@ public partial class SpawnManager : Node3D
         if (Main?.Network?.IsClient == true) return;
         if (ActiveAmbientEnemyCount() < MaxSpawns + 6)
             SpawnEntity(typeId, position);
+    }
+
+    /// <summary>
+    /// Spawn one trailing worm body/tail segment for a live <see cref="entities.enemies.WormChain"/>.
+    /// The segment is a full Enemy using the shared goblin template so it keeps vanilla
+    /// registry HP/defense/contact damage and native sprite frames, but has AI/physics disabled
+    /// and is repositioned by the chain head every physics tick.
+    /// </summary>
+    internal entities.enemies.Enemy? SpawnWormSegment(
+        string typeId, Vector3 position, entities.enemies.WormChain chain,
+        entities.enemies.Enemy parent)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        const string path = "res://src/entities/enemies/goblin.tscn";
+        if (!ResourceLoader.Exists(path)) return null;
+        var segment = GD.Load<PackedScene>(path).Instantiate<entities.enemies.Enemy>();
+        if (segment == null) return null;
+        segment.Name = $"{typeId}_{EntitiesContainer.GetChildCount()}";
+        segment.TypeId = typeId;
+        segment.PendingWormChain = chain;
+        segment.PendingWormParent = parent;
+        segment.Position = Main.Entities.ToLocal(position);
+        segment.DroppedItemScene = DroppedItemScene;
+        segment.DropParent = (Node3D)EntitiesContainer;
+        segment.Player = Player;
+        if (segment.Loot != null)
+            segment.Loot.LootTable = LootComponent.GetDefaultTable(typeId);
+        EntitiesContainer.AddChild(segment);
+        _activeEntities.Add(segment);
+        Main?.Network?.TrackHostEntity(segment);
+        HookManager.Fire("OnSpawn", segment);
+        return segment;
     }
 
     /// <summary>Deterministic roll queue for graveyard friendly-critter spawn checks.</summary>

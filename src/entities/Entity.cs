@@ -271,6 +271,19 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
 
     // --- IDamageable implementation ---
 
+    /// <summary>
+    /// Entity type used for player info-creature hit tracking and banner damage/credit.
+    /// Worm body segments credit their head so a single banner applies to the whole worm.
+    /// </summary>
+    protected virtual string DamageCreditTypeId => TypeId;
+
+    /// <summary>Propagate player interaction (banner credit) when a worm segment dies and kills its head.</summary>
+    internal void InheritBannerCreditFrom(Entity other)
+    {
+        if (other._bannerInteraction)
+            _bannerInteraction = true;
+    }
+
     public void TakeDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type) =>
         ReceiveDamage(amount, knockbackDirection, knockbackForce, type, playerAttack: true);
 
@@ -285,8 +298,9 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
             type is DamageType.Melee or DamageType.Ranged or DamageType.Magic or DamageType.Summon)
         {
             _bannerInteraction = true;
-            Player.NoteInfoCreatureHit(TypeId);
-            amount = Player.BannerDamage(TypeId, amount, incoming: false);
+            string creditTypeId = DamageCreditTypeId;
+            Player.NoteInfoCreatureHit(creditTypeId);
+            amount = Player.BannerDamage(creditTypeId, amount, incoming: false);
         }
         if (playerAttack && Player != null && GodotObject.IsInstanceValid(Player) && Player.HasBuff("Titan") &&
             type is DamageType.Melee or DamageType.Ranged or DamageType.Magic or DamageType.Summon)

@@ -178,33 +178,36 @@ public partial class PlayerChoose : Control
 
     private void BuildCreationView()
     {
-        // Exact vanilla UICharacterCreation: compact 500x268 panel with player standing ON TOP directly below logo!
+        // Vanilla UICharacterCreation.BuildPage:
+        // outer root 500x384 fixed Top=220 centered; UIPanel 500x230 at Top=50;
+        // 80x80 character preview at panel Top-70 (Top=-20 relative root).
         _creationView = new Control
         {
             Name = "AuthenticCreateView",
             Visible = false,
             AnchorLeft = 0.5f,
             AnchorRight = 0.5f,
-            AnchorTop = 0.5f,
-            AnchorBottom = 0.5f,
+            AnchorTop = 0f,
+            AnchorBottom = 0f,
             OffsetLeft = -250f,
             OffsetRight = 250f,
-            OffsetTop = -152f,
-            OffsetBottom = 178f,
+            OffsetTop = 220f,
+            OffsetBottom = 604f,
         };
         AddChild(_creationView);
         CreateDialog = _creationView;
 
-        // Animated player sprite standing directly on top of the creation container (matching ref/create-character.png!)
         _standingPreview = new TextureRect
         {
             Name = "StandingCharacterPreview",
             AnchorLeft = 0.5f,
             AnchorRight = 0.5f,
-            OffsetLeft = -32f,
-            OffsetRight = 32f,
-            OffsetTop = -84f,
-            OffsetBottom = 2f,
+            AnchorTop = 0f,
+            AnchorBottom = 0f,
+            OffsetLeft = -40f,
+            OffsetRight = 40f,
+            OffsetTop = -20f,
+            OffsetBottom = 60f,
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
             TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
@@ -213,20 +216,31 @@ public partial class PlayerChoose : Control
         _creationView.AddChild(_standingPreview);
         RefreshStandingPreview();
 
-        var panel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.ContainerBg, Colors.Black, padding: 12, name: "DialogPanel");
+        var panel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.ContainerBg, Colors.Black, padding: 10, name: "DialogPanel");
+        panel.AnchorLeft = 0f;
         panel.AnchorRight = 1f;
-        panel.AnchorBottom = 1f;
-        panel.OffsetTop = 0f;
-        panel.OffsetBottom = -62f;
+        panel.AnchorTop = 0f;
+        panel.AnchorBottom = 0f;
+        panel.OffsetLeft = 0f;
+        panel.OffsetRight = 0f;
+        panel.OffsetTop = 50f;
+        panel.OffsetBottom = 280f;
+        var panelContent = panel.GetNode<MarginContainer>("Content");
+        // Vanilla tabs padding top4; panel leaves 14px bottom breathing room; info padding L/R10.
+        panelContent.AddThemeConstantOverride("margin_left", 10);
+        panelContent.AddThemeConstantOverride("margin_right", 10);
+        panelContent.AddThemeConstantOverride("margin_top", 4);
+        panelContent.AddThemeConstantOverride("margin_bottom", 14);
         _creationView.AddChild(panel);
 
         var vbox = new VBoxContainer { Name = "VBoxContainer" };
-        vbox.AddThemeConstantOverride("separation", 10);
-        panel.GetNode<MarginContainer>("Content").AddChild(vbox);
+        // Category bar is 40px tall at top4..44; middle info container starts at panel y=59.
+        vbox.AddThemeConstantOverride("separation", 15);
+        panelContent.AddChild(vbox);
 
         // Row 1: Vanilla 10-icon category tab bar (CharInfo / Style / Hair / Colors)
         var tabRow = new HBoxContainer { Name = "CategoryTabs" };
-        tabRow.AddThemeConstantOverride("separation", 5);
+        tabRow.AddThemeConstantOverride("separation", 8);
         vbox.AddChild(tabRow);
 
         string[] tabIcons =
@@ -246,8 +260,9 @@ public partial class PlayerChoose : Control
         {
             int tabIdx = t;
             var tabBtn = TerrariaUiKit.CreateGroupOption($"CharTab_{t}", "", tabIcons[t]);
-            tabBtn.CustomMinimumSize = new Vector2(40, 38);
-            tabBtn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            // Vanilla 40x40 category buttons at 48px pitch starting at panel center -240.
+            tabBtn.CustomMinimumSize = new Vector2(40, 40);
+            tabBtn.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
             tabBtn.Pressed += () => SelectCategoryTab(tabIdx);
             TerrariaUiKit.SetOptionSelected(tabBtn, t == 0);
             tabRow.AddChild(tabBtn);
@@ -260,8 +275,8 @@ public partial class PlayerChoose : Control
         vbox.AddChild(infoBody);
         _infoTabBody = infoBody;
 
-        // Row 2: Full-width Name input bar ("名字: ...")
-        var nameBar = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.PanelBg, Colors.Black, padding: 6);
+        // Row 2: Full-width Name input bar ("名字: ...") 480x40 at info top.
+        var nameBar = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.PanelBg, Colors.Black, padding: 6, name: "NameBar");
         nameBar.CustomMinimumSize = new Vector2(0, 40);
         var nameHBox = new HBoxContainer();
         nameHBox.AddThemeConstantOverride("separation", 8);
@@ -284,13 +299,13 @@ public partial class PlayerChoose : Control
         infoBody.AddChild(nameBar);
         NameInput = _charNameInput;
 
-        // Row 3: Left = 4 stacked colored difficulty pills | Right = lighter periwinkle description panel
-        var bodyRow = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
-        bodyRow.AddThemeConstantOverride("separation", 10);
+        // Row 3: Left difficulty col 40%-4 (188px) | gap 12 | right description 60%-8 (280px).
+        var bodyRow = new HBoxContainer { Name = "BodyRow", SizeFlagsVertical = SizeFlags.ExpandFill };
+        bodyRow.AddThemeConstantOverride("separation", 12);
         infoBody.AddChild(bodyRow);
 
-        var diffCol = new VBoxContainer { CustomMinimumSize = new Vector2(182, 0) };
-        diffCol.AddThemeConstantOverride("separation", 5);
+        var diffCol = new VBoxContainer { Name = "DifficultyColumn", CustomMinimumSize = new Vector2(188, 0) };
+        diffCol.AddThemeConstantOverride("separation", 0);
         bodyRow.AddChild(diffCol);
 
         AddCharDiffButton(diffCol, "Journey", Tr("Main.UI.Creative"), new Color(0.45f, 0.22f, 0.44f), Tr("Main.UI.CreativeDescriptionPlayer"));
@@ -298,21 +313,47 @@ public partial class PlayerChoose : Control
         AddCharDiffButton(diffCol, "Mediumcore", Tr("Main.UI.Mediumcore"), new Color(0.50f, 0.34f, 0.12f), Tr("Main.Terraria3D.PlayerCreate.MediumcoreDesc"));
         AddCharDiffButton(diffCol, "Hardcore", Tr("Main.UI.Hardcore"), new Color(0.52f, 0.15f, 0.18f), Tr("Main.Terraria3D.PlayerCreate.HardcoreDesc"));
 
-        var descBox = TerrariaUiKit.CreateNineSlicePanel(
-            new Color(98f / 255f, 118f / 255f, 178f / 255f, 0.90f),
-            new Color(32f / 255f, 42f / 255f, 74f / 255f, 0.95f),
-            padding: 12);
-        descBox.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        descBox.SizeFlagsVertical = SizeFlags.ExpandFill;
+        // Vanilla description panel: CategoryPanelHighlight, LightGray*0.7, 40%/60% split.
+        var descBox = new Control
+        {
+            Name = "DescriptionBox",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        var descTex = LocalAssets.Image("UI/CharCreation/CategoryPanelHighlight");
+        if (descTex != null)
+        {
+            var descBg = new NinePatchRect
+            {
+                Name = "DescriptionBg",
+                Texture = descTex,
+                Modulate = Colors.LightGray * 0.7f,
+                PatchMarginLeft = 10,
+                PatchMarginRight = 10,
+                PatchMarginTop = 10,
+                PatchMarginBottom = 10,
+                TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            descBg.SetAnchorsPreset(LayoutPreset.FullRect);
+            descBox.AddChild(descBg);
+        }
         _diffDescLabel = new Label
         {
+            Name = "DifficultyDescription",
             Text = Tr("Main.Terraria3D.PlayerCreate.ClassicDesc"),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         };
+        _diffDescLabel.SetAnchorsPreset(LayoutPreset.FullRect);
+        _diffDescLabel.OffsetLeft = 20f;
+        _diffDescLabel.OffsetRight = -20f;
+        _diffDescLabel.OffsetTop = 8f;
+        _diffDescLabel.OffsetBottom = -8f;
         TerrariaUiKit.StyleLabel(_diffDescLabel, 16, Colors.White, outline: 2);
-        descBox.GetNode<MarginContainer>("Content").AddChild(_diffDescLabel);
+        descBox.AddChild(_diffDescLabel);
         bodyRow.AddChild(descBox);
 
         // Tabs 1..9 shared customization panel (Style / Hair / 7 Color Pickers)
@@ -326,13 +367,18 @@ public partial class PlayerChoose : Control
         vbox.AddChild(customBody);
         _customTabBody = customBody;
 
-        // Bottom Back / Create big buttons
+        // Vanilla MakeBackAndCreatebuttons: 240x50 each, bottom-aligned at root Top=-45
+        // (root bottom 604 => screen y 509..559) with a 20px gap.
         var bottomBtns = new HBoxContainer { Name = "Buttons" };
+        bottomBtns.AnchorLeft = 0f;
+        bottomBtns.AnchorRight = 1f;
         bottomBtns.AnchorTop = 1f;
         bottomBtns.AnchorBottom = 1f;
-        bottomBtns.AnchorRight = 1f;
-        bottomBtns.OffsetTop = -50f;
-        bottomBtns.AddThemeConstantOverride("separation", 14);
+        bottomBtns.OffsetLeft = 0f;
+        bottomBtns.OffsetRight = 0f;
+        bottomBtns.OffsetTop = -95f;
+        bottomBtns.OffsetBottom = -45f;
+        bottomBtns.AddThemeConstantOverride("separation", 20);
         _creationView.AddChild(bottomBtns);
 
         var cancelBtn = TerrariaUiKit.CreateBigPanelButton("CancelButton", Tr("Main.UI.Back"));
@@ -351,8 +397,17 @@ public partial class PlayerChoose : Control
     private void AddCharDiffButton(VBoxContainer col, string id, string label, Color pillBg, string desc)
     {
         var btn = TerrariaUiKit.CreateOptionButton($"CharDiff_{id}", label, null, Colors.White);
-        btn.CustomMinimumSize = new Vector2(0, 30);
+        btn.CustomMinimumSize = Vector2.Zero;
         btn.SizeFlagsVertical = SizeFlags.ExpandFill;
+        if (btn.GetNodeOrNull<Control>("Visual") is { } visual &&
+            visual.GetNodeOrNull<MarginContainer>("Content") is { } content)
+        {
+            // Fit four vanilla-tall (~27px) difficulty buttons in the 107px column.
+            content.AddThemeConstantOverride("margin_top", 1);
+            content.AddThemeConstantOverride("margin_bottom", 1);
+            content.AddThemeConstantOverride("margin_left", 4);
+            content.AddThemeConstantOverride("margin_right", 4);
+        }
         _diffPillColors[id] = pillBg;
         btn.MouseEntered += () => _diffDescLabel.Text = desc;
         btn.Pressed += () =>

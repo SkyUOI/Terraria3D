@@ -118,7 +118,7 @@ func _prime_rod() -> void:
 	fishing.DownedBoss3ForTest = 0
 	fishing.DidNotUseCombatBookForTest = 1
 	fishing.WaterTilesCountOverrideForTest = 300
-	fishing.SetFloatRollQueueForTest([1.0])
+	fishing.SetFloatRollQueueForTest([0.0, 1.0])
 
 func _reel_with(rolls: Array) -> String:
 	fishing.SetRollQueueForTest(rolls)

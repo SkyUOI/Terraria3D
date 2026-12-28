@@ -208,24 +208,24 @@ func _test_not_the_bees_fishing_rolls() -> void:
 	# Level 80 drop-levels: common=false, uncommon=false, rare=true, veryrare=false,
 	# legendary=false, crate=false => rolls [1, 2, 0, 4, 5, 99].
 	# Not the Bees honey roll 0 clears inHoney -> non-honey rare rules fail -> Bass.
-	_cast_reel(player, fishing, 3, [1.0, 0.0], [0, 0, 1, 2, 0, 4, 5, 99, 1])
+	_cast_reel(player, fishing, 3, [0.0, 1.0], [0, 0, 1, 2, 0, 4, 5, 99, 1])
 	assert_int(int(player.CountInventoryItem("Bass"))).override_failure_message(
 		"Not the Bees honey roll 0 must clear Honeyfin and fall back to Bass").is_equal(1)
 	assert_int(int(player.CountInventoryItem("Honeyfin"))).is_equal(0)
 
 	# Honey roll 1 keeps inHoney -> rare Honeyfin.
-	_cast_reel(player, fishing, 3, [1.0, 0.0], [1, 0, 1, 2, 0, 4, 5, 99, 1])
+	_cast_reel(player, fishing, 3, [0.0, 1.0], [1, 0, 1, 2, 0, 4, 5, 99, 1])
 	assert_int(int(player.CountInventoryItem("Honeyfin"))).override_failure_message(
 		"Not the Bees honey roll 1 must keep vanilla Honeyfin").is_equal(1)
 
 	# Cleared honey can still enter vanilla CrateDrops (crate roll 0, all rarities false).
-	_cast_reel(player, fishing, 3, [1.0, 0.0], [0, 0, 1, 2, 3, 4, 5, 0, 1])
+	_cast_reel(player, fishing, 3, [0.0, 1.0], [0, 0, 1, 2, 3, 4, 5, 0, 1])
 	assert_int(int(player.CountInventoryItem("WoodenCrate"))).override_failure_message(
 		"Cleared honey must reach vanilla CrateDrops -> WoodenCrate").is_equal(1)
 
 	# Normal world honey (no Not the Bees roll) still yields Honeyfin.
 	world.SetSpecialSeedFlagsForTest(false, false, false)
-	_cast_reel(player, fishing, 3, [1.0, 0.0], [0, 1, 2, 0, 4, 5, 99])
+	_cast_reel(player, fishing, 3, [0.0, 1.0], [0, 1, 2, 0, 4, 5, 99])
 	assert_int(int(player.CountInventoryItem("Honeyfin"))).override_failure_message(
 		"Normal world honey stays Honeyfin").is_equal(1)
 	world.SetSpecialSeedFlagsWithNotTheBeesForTest(false, false, false, true)
@@ -233,17 +233,17 @@ func _test_not_the_bees_fishing_rolls() -> void:
 	# Jungle: common=true only => rolls [0, 2, 3, 4, 5, 99].
 	# Not the Bees jungle roll 0 clears RolledJungle -> Bass (instead of NeonTetra).
 	fishing.BiomeOverrideForTest = "Jungle"
-	_cast_reel(player, fishing, 1, [1.0, 0.0], [1, 0, 0, 2, 3, 4, 5, 99, 0])
+	_cast_reel(player, fishing, 1, [0.0, 1.0], [1, 0, 0, 2, 3, 4, 5, 99, 0])
 	assert_int(int(player.CountInventoryItem("Bass"))).override_failure_message(
 		"Not the Bees jungle roll 0 must clear jungle drops -> Bass").is_equal(1)
 	# Jungle roll 1 keeps RolledJungle -> NeonTetra.
-	_cast_reel(player, fishing, 1, [1.0, 0.0], [1, 0, 0, 2, 3, 4, 5, 99, 1])
+	_cast_reel(player, fishing, 1, [0.0, 1.0], [1, 0, 0, 2, 3, 4, 5, 99, 1])
 	assert_int(int(player.CountInventoryItem("NeonTetra"))).override_failure_message(
 		"Not the Bees jungle roll 1 must keep JungleDrops -> NeonTetra").is_equal(1)
 
 	# Normal world jungle (no rolls) still yields NeonTetra.
 	world.SetSpecialSeedFlagsForTest(false, false, false)
-	_cast_reel(player, fishing, 1, [1.0, 0.0], [0, 0, 2, 3, 4, 5, 99])
+	_cast_reel(player, fishing, 1, [0.0, 1.0], [0, 0, 2, 3, 4, 5, 99])
 	assert_int(int(player.CountInventoryItem("NeonTetra"))).override_failure_message(
 		"Normal world jungle stays NeonTetra").is_equal(1)
 
@@ -261,14 +261,14 @@ func _test_not_the_bees_remix_rolls() -> void:
 	# Remix skips the Not the Bees jungle clear roll: the trailing 0 would clear
 	# RolledJungle if consumed, but must remain unused -> NeonTetra.
 	fishing.BiomeOverrideForTest = "Jungle"
-	_cast_reel(player, fishing, 1, [1.0, 0.0], [1, 0, 0, 2, 3, 4, 5, 99, 0])
+	_cast_reel(player, fishing, 1, [0.0, 1.0], [1, 0, 0, 2, 3, 4, 5, 99, 0])
 	assert_int(int(player.CountInventoryItem("NeonTetra"))).override_failure_message(
 		"Remix must skip Not the Bees jungle clearing roll").is_equal(1)
 	assert_int(int(player.CountInventoryItem("Bass"))).is_equal(0)
 
 	# Honey clear still applies in Remix (vanilla TryBuildFishingContext has no !remix guard).
 	fishing.BiomeOverrideForTest = "Forest"
-	_cast_reel(player, fishing, 3, [1.0, 0.0], [0, 0, 1, 2, 0, 4, 5, 99, 1])
+	_cast_reel(player, fishing, 3, [0.0, 1.0], [0, 0, 1, 2, 0, 4, 5, 99, 1])
 	assert_int(int(player.CountInventoryItem("Bass"))).override_failure_message(
 		"Remix Not the Bees honey roll 0 still clears inHoney -> Bass").is_equal(1)
 	assert_int(int(player.CountInventoryItem("Honeyfin"))).is_equal(0)

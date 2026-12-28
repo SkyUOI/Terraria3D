@@ -132,31 +132,34 @@ public partial class FishingSystem : Node3D
         _biteTimer = 0f;
         SoundManager.PlaySplash();
         if (_castPlayer != null && GodotObject.IsInstanceValid(_castPlayer))
-            PrepareSonar(_castPlayer);
+            PrepareCatchOnBite(_castPlayer);
     }
 
-    /// <summary>Test helper: force a bite with an explicit player so Sonar can pre-roll the catch.</summary>
+    /// <summary>Test helper: force a bite with an explicit player so the catch is rolled at bite time.</summary>
     public void ForceBiteForTest(Player player)
     {
         if (!IsLineCast) return;
         HasBite = true;
         _biteTimer = 0f;
         SoundManager.PlaySplash();
-        if (player != null) PrepareSonar(player);
+        if (player != null) PrepareCatchOnBite(player);
     }
 
     /// <summary>
-    /// Vanilla Projectile.SetFishingCheckResults sonar alert: roll the catch at bite time
-    /// and show its localized item name above the bobber while Sonar (buff 122) is active.
+    /// Vanilla Projectile.FishingCheck: resolve the catch from bite-time conditions and roll
+    /// the item once at bite; ReelIn uses this pending reward. Sonar (buff 122) displays its
+    /// localized name above the bobber. Blood Moon water keeps its enemy roll at reel time
+    /// in this project, so its catch roll stays deferred.
     /// </summary>
-    private void PrepareSonar(Player player)
+    private void PrepareCatchOnBite(Player player)
     {
-        if (!player.HasBuff("Sonar") || _pendingReward != null) return;
+        if (_pendingReward != null) return;
         var main = GetTree()?.CurrentScene as Main;
         if (main?.WorldEvents?.IsBloodMoon == true && ActiveFluid == FluidType.Water)
-            return; // Blood Moon enemy roll is resolved at reel time in this project.
+            return;
         _pendingReward = SelectReward(player, main);
-        ShowSonarText(_pendingReward);
+        if (player.HasBuff("Sonar"))
+            ShowSonarText(_pendingReward);
     }
 
     private void ShowSonarText(string itemId)
@@ -204,7 +207,8 @@ public partial class FishingSystem : Node3D
         TotalCatches++;
 
         var main = GetTree()?.CurrentScene as Main;
-        if (main != null && main.WorldEvents?.IsBloodMoon == true && ActiveFluid == FluidType.Water)
+        if (pendingReward == null && main != null &&
+            main.WorldEvents?.IsBloodMoon == true && ActiveFluid == FluidType.Water)
         {
             int roll = EnemyChanceRollOverrideForTest >= 0
                 ? EnemyChanceRollOverrideForTest
@@ -220,6 +224,7 @@ public partial class FishingSystem : Node3D
                     var enemy = BloodMoonFishingEnemy.Spawn(main, npcId, _bobberBasePos + Vector3.Up * 0.35f);
                     if (enemy != null)
                     {
+                        ConsumeBaitOnReel(player);
                         LastBloodMoonEnemyNpcId = npcId;
                         BloodMoonEnemiesSpawned++;
                         SoundManager.PlaySplash();
@@ -231,11 +236,52 @@ public partial class FishingSystem : Node3D
         }
 
         string reward = pendingReward ?? SelectReward(player, main);
+        ConsumeBaitOnReel(player);
         ConsumeChumUses(main);
         player.Inventory.AddItem(reward, 1);
         SoundManager.PlayGrab();
         GD.Print($"[Fishing] Caught {reward}!");
         return true;
+    }
+
+    private static ItemStack? FindBait(Player player, out int baitPower)
+    {
+        baitPower = 0;
+        foreach (var stack in player.Inventory.Ammo)
+        {
+            if (stack.IsEmpty) continue;
+            int candidate = FishingLoot.GetBaitPower(stack.ItemId);
+            if (candidate <= 0) continue;
+            baitPower = candidate;
+            return stack;
+        }
+        foreach (var stack in player.Inventory.Main)
+        {
+            if (stack.IsEmpty) continue;
+            int candidate = FishingLoot.GetBaitPower(stack.ItemId);
+            if (candidate <= 0) continue;
+            baitPower = candidate;
+            return stack;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Vanilla Player.ItemCheck_CheckFishingBobber_ConsumeBait happens when reeling after the
+    /// bite-time catch roll: NextFloat() * (1 + baitPower / 6) &lt; 1 consumes one bait.
+    /// </summary>
+    private void ConsumeBaitOnReel(Player player)
+    {
+        if (FishingLoot.GetBestPolePower(player.Inventory, out _) <= 0) return;
+        ItemStack? bait = FindBait(player, out int baitPower);
+        if (bait == null || !FishingLoot.RollBaitConsumption(baitPower, NextFloat())) return;
+        bait.Amount--;
+        if (bait.Amount <= 0)
+        {
+            bait.ItemId = null;
+            bait.Amount = 0;
+            bait.PrefixId = 0;
+        }
     }
 
     private string SelectReward(Player player, Main? main)
@@ -259,39 +305,7 @@ public partial class FishingSystem : Node3D
             };
         }
 
-        ItemStack? bait = null;
-        int baitPower = 0;
-        foreach (var stack in player.Inventory.Ammo)
-        {
-            if (stack.IsEmpty) continue;
-            int candidate = FishingLoot.GetBaitPower(stack.ItemId);
-            if (candidate <= 0) continue;
-            bait = stack;
-            baitPower = candidate;
-            break;
-        }
-        if (bait == null)
-        {
-            foreach (var stack in player.Inventory.Main)
-            {
-                if (stack.IsEmpty) continue;
-                int candidate = FishingLoot.GetBaitPower(stack.ItemId);
-                if (candidate <= 0) continue;
-                bait = stack;
-                baitPower = candidate;
-                break;
-            }
-        }
-        if (bait != null && FishingLoot.RollBaitConsumption(baitPower, NextFloat()))
-        {
-            bait.Amount--;
-            if (bait.Amount <= 0)
-            {
-                bait.ItemId = null;
-                bait.Amount = 0;
-                bait.PrefixId = 0;
-            }
-        }
+        _ = FindBait(player, out int baitPower);
 
         bool raining = main?.WorldEvents?.IsRaining == true;
         bool bloodMoon = main?.WorldEvents?.IsBloodMoon == true;
@@ -762,7 +776,7 @@ public partial class FishingSystem : Node3D
                 HasBite = true;
                 SoundManager.PlaySplash();
                 if (_castPlayer != null && GodotObject.IsInstanceValid(_castPlayer))
-                    PrepareSonar(_castPlayer);
+                    PrepareCatchOnBite(_castPlayer);
             }
         }
         float bob = HasBite ? -0.22f : Mathf.Sin((float)Time.GetTicksMsec() * 0.006f) * 0.06f;

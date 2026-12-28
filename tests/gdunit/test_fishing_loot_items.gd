@@ -259,7 +259,7 @@ func test_fishing_drop_rules_all_biomes_and_treasure() -> void:
 	fishing.DownedBoss3ForTest = 0
 	fishing.DidNotUseCombatBookForTest = 1
 	fishing.WaterTilesCountOverrideForTest = 300
-	fishing.SetFloatRollQueueForTest([1.0])
+	fishing.SetFloatRollQueueForTest([0.0, 1.0])
 	fishing.SetRollQueueForTest([0, 0, 2, 12, 27, 55, 99, 4, 4, 9, 4, 0])
 	var base: Vector3 = player.global_position + Vector3(0.0, 0.2, -3.0)
 	fishing.ArmCastForTest(base)

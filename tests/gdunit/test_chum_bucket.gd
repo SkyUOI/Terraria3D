@@ -68,7 +68,7 @@ func _spawn_in_water(player: CharacterBody3D, pos: Vector3):
 
 
 func _reel_with_chum(world: Node, player: CharacterBody3D, fishing, bobber: Vector3, rolls: Array) -> void:
-	fishing.SetFloatRollQueueForTest([1.0, 0.0])
+	fishing.SetFloatRollQueueForTest([0.0, 1.0])
 	fishing.SetRollQueueForTest(rolls)
 	fishing.ArmCastForTest(bobber)
 	assert_bool(bool(fishing.ReelIn(player))).is_true()

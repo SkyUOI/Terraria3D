@@ -77,7 +77,7 @@ func _cast_reel(player: CharacterBody3D, fishing, bobber_world: Vector3, ints: A
 	player.GiveItem("GoldenFishingRod", 1)
 	player.GiveItem("MasterBait", 1)
 	assert_bool(player.SelectItemById("GoldenFishingRod")).is_true()
-	fishing.SetFloatRollQueueForTest([1.0, 0.0])
+	fishing.SetFloatRollQueueForTest([0.0, 1.0])
 	fishing.SetRollQueueForTest(ints)
 	fishing.ArmCastForTest(bobber_world)
 	assert_bool(bool(fishing.ReelIn(player))).is_true()

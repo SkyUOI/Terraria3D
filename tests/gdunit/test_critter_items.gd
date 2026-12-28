@@ -116,7 +116,7 @@ func test_critter_items_icons_names_and_bait_powers() -> void:
 	fishing.Water1000OverrideForTest = 0
 	fishing.DownedBoss3ForTest = 0
 	fishing.DidNotUseCombatBookForTest = 1
-	fishing.SetFloatRollQueueForTest([0.0])
+	fishing.SetFloatRollQueueForTest([0.0, 0.0])
 	fishing.WaterTilesCountOverrideForTest = 300
 	# Level = (50+25)*0.8 = 60: denoms 2,5,17,37,75 and crate 100; roll max-1 fails all flags/crate.
 	fishing.SetRollQueueForTest([0, 1, 4, 16, 36, 74, 99])

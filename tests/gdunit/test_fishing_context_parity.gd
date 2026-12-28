@@ -94,7 +94,7 @@ func _test_moon_phase_and_luck() -> void:
 
 	# ReelIn integration: full moon level 72; luck 0 still consumes one trigger float.
 	world.DayCycleNode.SetMoonPhaseForTest(4)
-	fishing.SetFloatRollQueueForTest([1.0, 0.0])
+	fishing.SetFloatRollQueueForTest([0.0, 1.0])
 	fishing.SetRollQueueForTest([1, 1, 1, 1, 0, 50, 9, 9, 9, 9])
 	fishing.ArmCastForTest(base)
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
@@ -106,7 +106,7 @@ func _test_moon_phase_and_luck() -> void:
 	# Positive luck: 100 * 0.8 * (1.1 + 0.0*0.3) = 88.
 	world.DayCycleNode.SetMoonPhaseForTest(2)
 	player.LuckOverrideForTest = 1.0
-	fishing.SetFloatRollQueueForTest([1.0, 0.0, 0.0])
+	fishing.SetFloatRollQueueForTest([0.0, 0.0, 1.0])
 	fishing.SetRollQueueForTest([1, 1, 1, 1, 0, 50, 9, 9, 9, 9])
 	fishing.ArmCastForTest(base)
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
@@ -116,7 +116,7 @@ func _test_moon_phase_and_luck() -> void:
 
 	# Negative luck clamped to -0.7: 80 * 0.9 = 72.
 	player.LuckOverrideForTest = -2.0
-	fishing.SetFloatRollQueueForTest([1.0, 0.0, 0.0])
+	fishing.SetFloatRollQueueForTest([0.0, 0.0, 1.0])
 	fishing.SetRollQueueForTest([1, 1, 1, 1, 0, 50, 9, 9, 9, 9])
 	fishing.ArmCastForTest(base)
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
@@ -131,7 +131,7 @@ func _test_moon_phase_and_luck() -> void:
 	player.ApplyBuff("Tipsy", 60.0)
 	assert_int(int(fishing.CurrentFishingLevel(player))).override_failure_message(
 		"Tipsy +5 should raise fishing level 80 -> 84").is_equal(84)
-	fishing.SetFloatRollQueueForTest([1.0, 0.0])
+	fishing.SetFloatRollQueueForTest([0.0, 1.0])
 	fishing.SetRollQueueForTest([1, 1, 1, 1, 0, 50, 9, 9, 9, 9])
 	fishing.ArmCastForTest(base)
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
@@ -167,7 +167,7 @@ func _test_moon_phase_and_luck() -> void:
 	assert_bool(bool(player.CanFloatInWater)).is_true()
 	assert_int(int(fishing.CurrentFishingLevel(player))).override_failure_message(
 		"Wet with FloatingTube +5 should raise 80 -> 84").is_equal(84)
-	fishing.SetFloatRollQueueForTest([1.0, 0.0])
+	fishing.SetFloatRollQueueForTest([0.0, 1.0])
 	fishing.SetRollQueueForTest([1, 1, 1, 1, 0, 50, 9, 9, 9, 9])
 	fishing.ArmCastForTest(base)
 	assert_bool(bool(fishing.ReelIn(player))).is_true()
@@ -189,7 +189,7 @@ func _test_moon_phase_and_luck() -> void:
 	assert_bool(bool(world.WorldEvents.CloudBackgroundActive)).is_true()
 	assert_int(int(fishing.CurrentFishingLevel(player))).override_failure_message(
 		"Overcast 1.1 should raise fishing level 80 -> 88").is_equal(88)
-	fishing.SetFloatRollQueueForTest([1.0, 0.0])
+	fishing.SetFloatRollQueueForTest([0.0, 1.0])
 	fishing.SetRollQueueForTest([1, 1, 1, 1, 0, 50, 9, 9, 9, 9])
 	fishing.ArmCastForTest(base)
 	assert_bool(bool(fishing.ReelIn(player))).is_true()

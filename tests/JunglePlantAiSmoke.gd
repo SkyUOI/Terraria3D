@@ -101,4 +101,67 @@ func test_man_eater_and_snatcher_ai013_anchored_pull() -> void:
 		assert_float(float(snatcher.JunglePlantVelocityPxPerTick.x)).override_failure_message(
 			"Snatcher speed should clamp at 2 px/tick").is_equal_approx(2.0, 0.001)
 
+	# Clear plants before Clinger / Angry Trapper checks.
+	for enemy in get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(enemy):
+			enemy.queue_free()
+	for projectile in get_tree().get_nodes_in_group("boss_projectile"):
+		if is_instance_valid(projectile):
+			projectile.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# Clinger: 175 px reach, Vile Spit (Projectile_96) every 120 ticks, justHit resets timer.
+	world.SpawnManager.SpawnMinion("Clinger", player.global_position + Vector3(4.0, 0.2, 0.0))
+	for _i in range(8):
+		await get_tree().physics_frame
+	var clinger: Node = _find_enemy(world, "Clinger")
+	assert_object(clinger).is_not_null()
+	if clinger != null:
+		clinger.set_physics_process(false)
+		assert_bool(bool(clinger.IsJunglePlant)).is_true()
+		assert_int(int(clinger.Health.MaxHealth)).is_equal(320)
+		assert_int(int(clinger.Health.Defense)).is_equal(30)
+		assert_int(int(clinger.ContactDamage)).is_equal(70)
+		player.global_position = clinger.global_position + Vector3(4.0, -0.2, 0.0)
+		clinger.ResetJunglePlantForTest()
+		clinger.AdvanceJunglePlantForTest(119)
+		assert_int(int(clinger.JunglePlantShotsFired)).is_equal(0)
+		assert_float(float(clinger.JunglePlantShotCounter)).is_equal_approx(119.0, 0.001)
+		clinger.AdvanceJunglePlantForTest(1)
+		assert_int(int(clinger.JunglePlantShotsFired)).override_failure_message(
+			"Clinger should fire Vile Spit on localAI[0] == 120").is_equal(1)
+		assert_float(float(clinger.JunglePlantShotCounter)).is_equal_approx(0.0, 0.001)
+		await get_tree().process_frame
+		var spice_projectiles := get_tree().get_nodes_in_group("boss_projectile")
+		assert_int(spice_projectiles.size()).is_equal(1)
+		if spice_projectiles.size() > 0:
+			assert_str(str(spice_projectiles[0].SpriteName)).is_equal("Projectile_96")
+		clinger.SetJunglePlantShotCounterForTest(50.0)
+		clinger.OnDamage(1, Vector3(1.0, 0.0, 0.0), 0.0)
+		assert_float(float(clinger.JunglePlantShotCounter)).override_failure_message(
+			"justHit should clear Clinger localAI[0]").is_equal_approx(0.0, 0.001)
+
+	# Angry Trapper: 500 px reach, 0.05 accel, 4 px/tick max speed.
+	world.SpawnManager.SpawnMinion("AngryTrapper", player.global_position + Vector3(3.0, 0.2, 0.0))
+	for _i in range(8):
+		await get_tree().physics_frame
+	var trapper: Node = _find_enemy(world, "AngryTrapper")
+	assert_object(trapper).is_not_null()
+	if trapper != null:
+		trapper.set_physics_process(false)
+		assert_bool(bool(trapper.IsJunglePlant)).is_true()
+		assert_int(int(trapper.Health.MaxHealth)).is_equal(300)
+		assert_int(int(trapper.Health.Defense)).is_equal(30)
+		assert_int(int(trapper.ContactDamage)).is_equal(100)
+		player.global_position = trapper.global_position + Vector3(20.0, -0.2, 0.0)
+		trapper.ResetJunglePlantForTest()
+		trapper.AdvanceJunglePlantForTest(1)
+		assert_float(float(trapper.JunglePlantVelocityPxPerTick.x)).override_failure_message(
+			"Angry Trapper acceleration should be 0.05 px/tick").is_equal_approx(0.05, 0.0001)
+		trapper.ResetJunglePlantForTest()
+		trapper.AdvanceJunglePlantForTest(100)
+		assert_float(float(trapper.JunglePlantVelocityPxPerTick.x)).override_failure_message(
+			"Angry Trapper speed should clamp at 4 px/tick").is_equal_approx(4.0, 0.001)
+
 	await Helper.dispose_world(self, world)

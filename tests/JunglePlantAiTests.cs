@@ -76,4 +76,39 @@ public partial class JunglePlantAiTests
             Enemy.ManEaterBaseRangePx, Enemy.ManEaterMaxSpeed);
         AssertFloat(cycle.Phase).IsEqual(0f);
     }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void ClingerAndAngryTrapperParametersMatchVanilla()
+    {
+        // Clinger: 175 px reach, 2 px/tick max speed, 0.035 accel.
+        var clinger = Enemy.StepJunglePlantState(new Enemy.JunglePlantState(),
+            Vector3.Zero, new Vector3(400f, 0f, 0f), Enemy.ClingerRangePx, Enemy.ClingerMaxSpeed);
+        AssertFloat(clinger.VelocityPxPerTick.X).IsEqualApprox(0.035f, 0.0001f);
+        var clingerPull = Enemy.StepJunglePlantState(new Enemy.JunglePlantState(),
+            new Vector3(180f, 0f, 0f), new Vector3(400f, 0f, 0f),
+            Enemy.ClingerRangePx, Enemy.ClingerMaxSpeed);
+        AssertFloat(clingerPull.VelocityPxPerTick.X).IsEqualApprox(-0.035f, 0.0001f);
+        var clingerClamp = new Enemy.JunglePlantState();
+        for (int i = 0; i < 100; i++)
+            clingerClamp = Enemy.StepJunglePlantState(clingerClamp, Vector3.Zero,
+                new Vector3(400f, 0f, 0f), Enemy.ClingerRangePx, Enemy.ClingerMaxSpeed);
+        AssertFloat(clingerClamp.VelocityPxPerTick.X).IsEqualApprox(2f, 0.0001f);
+
+        // Angry Trapper: 500 px reach, 0.05 accel, 4 px/tick max speed.
+        var trapper = Enemy.StepJunglePlantState(new Enemy.JunglePlantState(),
+            Vector3.Zero, new Vector3(700f, 0f, 0f), Enemy.AngryTrapperRangePx,
+            Enemy.AngryTrapperMaxSpeed, Enemy.AngryTrapperAccelPxPerTick);
+        AssertFloat(trapper.VelocityPxPerTick.X).IsEqualApprox(0.05f, 0.0001f);
+        var trapperPull = Enemy.StepJunglePlantState(new Enemy.JunglePlantState(),
+            new Vector3(501f, 0f, 0f), new Vector3(700f, 0f, 0f),
+            Enemy.AngryTrapperRangePx, Enemy.AngryTrapperMaxSpeed, Enemy.AngryTrapperAccelPxPerTick);
+        AssertFloat(trapperPull.VelocityPxPerTick.X).IsEqualApprox(-0.05f, 0.0001f);
+        var trapperClamp = new Enemy.JunglePlantState();
+        for (int i = 0; i < 100; i++)
+            trapperClamp = Enemy.StepJunglePlantState(trapperClamp, Vector3.Zero,
+                new Vector3(700f, 0f, 0f), Enemy.AngryTrapperRangePx,
+                Enemy.AngryTrapperMaxSpeed, Enemy.AngryTrapperAccelPxPerTick);
+        AssertFloat(trapperClamp.VelocityPxPerTick.X).IsEqualApprox(4f, 0.0001f);
+    }
 }

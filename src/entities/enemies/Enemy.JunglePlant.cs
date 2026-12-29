@@ -18,9 +18,18 @@ public partial class Enemy
     public const float ManEaterBaseRangePx = 250f;
     public const float ManEaterGoodWorldRangePx = 350f;
     public const float SnatcherRangePx = 150f;
+    public const float ClingerRangePx = 175f;
+    public const float AngryTrapperRangePx = 500f;
+    public const float AngryTrapperAccelPxPerTick = 0.05f;
     public const float ManEaterMaxSpeed = 3f;
     public const float ManEaterGoodWorldMaxSpeed = 3.5f;
     public const float SnatcherMaxSpeed = 2f;
+    public const float ClingerMaxSpeed = 2f;
+    public const float AngryTrapperMaxSpeed = 4f;
+    public const float ClingerShotIntervalTicks = 120f;
+    public const float ClingerRetryTicks = 100f;
+    public const int ClingerProjectileDamage = 22;
+    public const float ClingerProjectileSpeedPxPerTick = 10f;
 
     public struct JunglePlantState
     {
@@ -30,22 +39,29 @@ public partial class Enemy
 
     private bool _junglePlantActive;
     private bool _manEater;
+    private string _junglePlantTypeId = string.Empty;
     private Vector3 _junglePlantAnchor;
     private JunglePlantState _junglePlantState;
     private float _junglePlantTickAccumulator;
+    private float _junglePlantShotCounter;
 
     public bool IsJunglePlant => _junglePlantActive;
     public bool IsManEater => _manEater;
     public float JunglePlantPhase => _junglePlantState.Phase;
+    public float JunglePlantShotCounter => _junglePlantShotCounter;
+    public int JunglePlantShotsFired { get; private set; }
     public Vector3 JunglePlantVelocityPxPerTick => _junglePlantState.VelocityPxPerTick;
 
     private void ConfigureJunglePlant()
     {
         _junglePlantActive = true;
         _manEater = TypeId == "ManEater";
+        _junglePlantTypeId = TypeId;
         _junglePlantAnchor = GlobalPosition;
         _junglePlantState = default;
         _junglePlantTickAccumulator = 0f;
+        _junglePlantShotCounter = 0f;
+        JunglePlantShotsFired = 0;
         // EntityRegistry keeps IsFlying=false for the plant's grounded registry classification
         // (asserted by existing tests); noGravity is emulated by gravity compensation in the
         // custom _PhysicsProcess hook and noTileCollide by CollisionMask=0.
@@ -65,7 +81,8 @@ public partial class Enemy
     /// anchor in vanilla pixels (target offset clamped to range before springing).
     /// </summary>
     internal static JunglePlantState StepJunglePlantState(JunglePlantState state,
-        Vector3 currentOffsetPx, Vector3 targetOffsetPx, float baseRangePx, float maxSpeed)
+        Vector3 currentOffsetPx, Vector3 targetOffsetPx, float baseRangePx, float maxSpeed,
+        float accel = JunglePlantAccelPxPerTick)
     {
         float range = baseRangePx;
         state.Phase += 1f;
@@ -81,7 +98,6 @@ public partial class Enemy
         if (distance > range && distance > 0.0001f)
             desired *= range / distance;
 
-        const float accel = JunglePlantAccelPxPerTick;
         if (currentOffsetPx.X < desired.X)
         {
             state.VelocityPxPerTick.X += accel;
@@ -130,14 +146,23 @@ public partial class Enemy
 
     private float JunglePlantBaseRange()
     {
-        if (!_manEater) return SnatcherRangePx;
-        return WorldPlan.GetGoodWorld ? ManEaterGoodWorldRangePx : ManEaterBaseRangePx;
+        if (_junglePlantTypeId == "ManEater")
+            return WorldPlan.GetGoodWorld ? ManEaterGoodWorldRangePx : ManEaterBaseRangePx;
+        if (_junglePlantTypeId == "Clinger") return ClingerRangePx;
+        if (_junglePlantTypeId == "AngryTrapper") return AngryTrapperRangePx;
+        return SnatcherRangePx;
     }
+
+    private float JunglePlantAcceleration() =>
+        _junglePlantTypeId == "AngryTrapper" ? AngryTrapperAccelPxPerTick : JunglePlantAccelPxPerTick;
 
     private float JunglePlantMaxSpeed()
     {
-        if (!_manEater) return SnatcherMaxSpeed;
-        return WorldPlan.GetGoodWorld ? ManEaterGoodWorldMaxSpeed : ManEaterMaxSpeed;
+        if (_junglePlantTypeId == "ManEater")
+            return WorldPlan.GetGoodWorld ? ManEaterGoodWorldMaxSpeed : ManEaterMaxSpeed;
+        if (_junglePlantTypeId == "Clinger") return ClingerMaxSpeed;
+        if (_junglePlantTypeId == "AngryTrapper") return AngryTrapperMaxSpeed;
+        return SnatcherMaxSpeed;
     }
 
     private void TickJunglePlant(float dt)
@@ -163,15 +188,56 @@ public partial class Enemy
         Vector3 currentOffsetPx = (center - anchorCenter) / JunglePlantPixel;
         Vector3 targetOffsetPx = (targetCenter - anchorCenter) / JunglePlantPixel;
         _junglePlantState = StepJunglePlantState(_junglePlantState, currentOffsetPx, targetOffsetPx,
-            JunglePlantBaseRange(), JunglePlantMaxSpeed());
+            JunglePlantBaseRange(), JunglePlantMaxSpeed(), JunglePlantAcceleration());
         GlobalPosition += _junglePlantState.VelocityPxPerTick * JunglePlantPixel;
+
+        if (_junglePlantTypeId == "Clinger")
+        {
+            _junglePlantShotCounter += 1f;
+            if (_junglePlantShotCounter >= ClingerShotIntervalTicks)
+                FireClingerVileSpit(target);
+        }
+    }
+
+    private void FireClingerVileSpit(Player target)
+    {
+        var spawner = Player?.MainScene?.SpawnManager;
+        if (spawner == null)
+        {
+            // Vanilla failed line-of-sight/clear-space path sets localAI[0] = 100.
+            _junglePlantShotCounter = ClingerRetryTicks;
+            return;
+        }
+        Vector3 origin = GlobalPosition + Vector3.Up * 0.6f;
+        Vector3 toTarget = target.GlobalPosition + Vector3.Up * 0.8f - origin;
+        Vector3 direction = toTarget.LengthSquared() > 0.000001f ? toTarget.Normalized() : Vector3.Forward;
+        spawner.SpawnHostileProjectile(
+            origin,
+            direction * (ClingerProjectileSpeedPxPerTick * JunglePlantPixel * 60f),
+            new Color(0.67f, 0.8f, 0.36f),
+            ClingerProjectileDamage,
+            0.25f,
+            5f,
+            target,
+            "Projectile_96",
+            1,
+            0.0406f,
+            10f,
+            false,
+            TypeId,
+            this);
+        JunglePlantShotsFired++;
+        _junglePlantShotCounter = 0f;
     }
 
     public void ResetJunglePlantForTest()
     {
         _junglePlantState = default;
         _junglePlantTickAccumulator = 0f;
+        _junglePlantShotCounter = 0f;
     }
+
+    public void SetJunglePlantShotCounterForTest(float ticks) => _junglePlantShotCounter = ticks;
 
     public void SetJunglePlantPhaseForTest(float phase)
     {

@@ -133,7 +133,7 @@ public partial class Enemy : Entity
             ConfigureGoblinSummoner();
         if (TypeId is "CursedSkull" or "GiantCursedSkull")
             ConfigureCursedSkull();
-        if (TypeId is "ManEater" or "Snatcher")
+        if (TypeId is "ManEater" or "Snatcher" or "Clinger" or "AngryTrapper")
             ConfigureJunglePlant();
         ApplySlimeTint();
         ApplyEnemySprite();
@@ -291,6 +291,11 @@ public partial class Enemy : Entity
             // Vanilla NPC.cs AI_010 type 289: justHit clears ai[2] and ai[3].
             _cursedSkullState.ChargeTimer = 0f;
             _cursedSkullState.ChargeMode = 0f;
+        }
+        if (_junglePlantActive && _junglePlantTypeId == "Clinger")
+        {
+            // Vanilla NPC.cs AI_013 type 101: justHit clears localAI[0].
+            _junglePlantShotCounter = 0f;
         }
         if (TypeId == "TargetDummy")
         {

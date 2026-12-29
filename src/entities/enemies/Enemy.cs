@@ -129,6 +129,8 @@ public partial class Enemy : Entity
             }
             Player?.MainScene?.WorldEvents?.RecordBestiarySight("TargetDummy");
         }
+        if (TypeId == "GoblinSummoner")
+            ConfigureGoblinSummoner();
         ApplySlimeTint();
         ApplyEnemySprite();
         _model3d = EnemyModel3D.TryAttach(this);
@@ -849,6 +851,14 @@ public partial class Enemy : Entity
             Velocity = displayVelocity;
             _wormChain?.UpdateFollow();
             _model3d?.Update(dt);
+            return;
+        }
+        if (_goblinSummonerActive && !IsDead)
+        {
+            // Vanilla NPC 471 AI_003_Fighters custom state block (ground summon / air phases).
+            TickGoblinSummoner((float)delta);
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
             return;
         }
         if (!IsDead && TypeId.Contains("Slime", System.StringComparison.OrdinalIgnoreCase) && IsOnFloor())

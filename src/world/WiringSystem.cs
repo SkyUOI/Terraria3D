@@ -1080,6 +1080,17 @@ public partial class WiringSystem : Node3D
                     !door.IsQueuedForDeletion() && door.TouchesDoorWire(visited) &&
                     door.WireTriggerDoor(MainScene))
                     activated++;
+
+            // Vanilla Wiring.ToggleTorch: wire pulse toggles placed torches lit <-> unlit.
+            foreach (var node in GetTree().GetNodesInGroup("placed_torch"))
+                if (node is PlacedTorch torch && GodotObject.IsInstanceValid(torch) &&
+                    !torch.IsQueuedForDeletion() && torch.GetParent() == MainScene &&
+                    visited.Contains(torch.VoxelPos))
+                {
+                    torch.ToggleLit();
+                    MainScene.Network?.NotifyHostTorchStateChanged(torch);
+                    activated++;
+                }
         }
 
         if (inlets.Count > 0 && outlets.Count > 0)

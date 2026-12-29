@@ -373,6 +373,164 @@ internal static class BlockPalette
         ("Larva", 231, "6b5a2a"),
     ];
 
+    // Vanilla 11 moss tiles (TileID.Sets.Moss / Main.tileMoss: 179..183, 381, 534, 536,
+    // 539, 625, 627), their 11 moss-brick conversions (TileID.Sets.MossBrick: 512..517,
+    // 535, 537, 540, 626, 628), the 6 crafted moss blocks (687..692) and Chlorophyte Ore
+    // (TileID 211). Appended last so every legacy model ID and echo-coated alias stays fixed.
+    private static readonly (string Id, int Tile, string Color)[] MossAndChlorophyteRows =
+    [
+        ("GreenMoss", 179, "586864"),
+        ("BrownMoss", 180, "676858"),
+        ("RedMoss", 181, "685a58"),
+        ("BlueMoss", 182, "576069"),
+        ("PurpleMoss", 183, "655868"),
+        ("LavaMoss", 381, "7e6154"),
+        ("KryptonMoss", 534, "697e59"),
+        ("XenonMoss", 536, "547579"),
+        ("ArgonMoss", 539, "79586f"),
+        ("VioletMoss", 625, "8f5992"),
+        ("RainbowMoss", 627, "878787"),
+        ("GreenMossBrick", 512, "42675e"),
+        ("BrownMossBrick", 513, "696b57"),
+        ("RedMossBrick", 514, "6d5f5b"),
+        ("BlueMossBrick", 515, "505d68"),
+        ("PurpleMossBrick", 516, "6d6177"),
+        ("LavaMossBrick", 517, "7d6d65"),
+        ("KryptonMossBrick", 535, "657064"),
+        ("XenonMossBrick", 537, "5f6f72"),
+        ("ArgonMossBrick", 540, "7b6474"),
+        ("VioletMossBrick", 626, "855689"),
+        ("RainbowMossBrick", 628, "7f7f7f"),
+        ("LavaMossBlock", 687, "982904"),
+        ("ArgonMossBlock", 688, "871161"),
+        ("KryptonMossBlock", 689, "20823c"),
+        ("XenonMossBlock", 690, "086888"),
+        ("VioletMossBlock", 691, "561373"),
+        ("RainbowMossBlock", 692, "484848"),
+        ("ChlorophyteOre", 211, "42872b"),
+    ];
+
+    // Vanilla TileID 184 LongMoss. 11 moss color styles (22px frameX columns) x 4 texture
+    // attachment groups (frameY rows 0/54/108/162) x 3 random frame variants. Every atlas row
+    // and cutout model is appended after the moss/Chlorophyte rows so existing model IDs stay
+    // fixed. The 2D four-way attachment maps to six 3D support faces: the -Z/+Z faces reuse the
+    // left/right texture groups with rotated horizontal-plane geometry.
+    public const int LongMossTileId = 184;
+    public const int LongMossStyleCount = 11;
+    public const int LongMossAttachmentGroupCount = 4;
+    public const int LongMossFrameVariantCount = 3;
+    public const int LongMossFaceCount = 6;
+    public const int LongMossAtlasRowCount =
+        LongMossStyleCount * LongMossAttachmentGroupCount * LongMossFrameVariantCount;
+
+    /// <summary>Texture attachment group for a 3D support face (0 -Y, 1 +Y, 2 -X, 3 +X, 4 -Z, 5 +Z).</summary>
+    public static int LongMossAttachmentGroup(int supportFace) => supportFace switch
+    {
+        0 => 0,
+        1 => 1,
+        2 or 4 => 2,
+        3 or 5 => 3,
+        _ => 0,
+    };
+
+    public static string LongMossModelResourceName(int style, int supportFace, int frameVariant)
+    {
+        int s = Mathf.Clamp(style, 0, LongMossStyleCount - 1);
+        int f = ((supportFace % LongMossFaceCount) + LongMossFaceCount) % LongMossFaceCount;
+        int v = ((frameVariant % LongMossFrameVariantCount) + LongMossFrameVariantCount) % LongMossFrameVariantCount;
+        return s == 0 && f == 0 && v == 0
+            ? "longmoss"
+            : $"longmoss_s{s}_f{f}_v{v}";
+    }
+
+    public static IEnumerable<(string ResourceName, int Style, int SupportFace, int FrameVariant)> LongMossModelAliases
+    {
+        get
+        {
+            for (int style = 0; style < LongMossStyleCount; style++)
+                for (int face = 0; face < LongMossFaceCount; face++)
+                    for (int variant = 0; variant < LongMossFrameVariantCount; variant++)
+                        yield return (LongMossModelResourceName(style, face, variant), style, face, variant);
+        }
+    }
+
+    // Vanilla Corrupt/Crimson surface flora and chasm growth cutouts (TileIDs 24, 32, 636,
+    // 201, 352, 205), appended after LongMoss so all previous model IDs stay fixed. These
+    // are also the real blocks killed by WorldGen.Convert case 9 purify cleanup.
+    private static readonly (string Id, int Tile, string Color)[] EvilPlantRows =
+    [
+        ("CorruptPlants", 24, "8978c7"),
+        ("CorruptThorns", 32, "8978c7"),
+        ("CorruptVines", 636, "8978c7"),
+        ("CrimsonPlants", 201, "b74544"),
+        ("CrimsonThorns", 352, "b74544"),
+        ("CrimsonVines", 205, "b74544"),
+    ];
+
+    // Vanilla alchemy herbs Immature/Mature/Blooming (TileIDs 82/83/84), 7 style columns
+    // each, appended after EvilPlantRows so every earlier numeric model ID stays fixed.
+    private static readonly (string Id, int Tile, string Color, int Style, int Stage)[] HerbRows =
+    [
+        ("DaybloomImmature", 82, "e8c84a", 0, 0),
+        ("DaybloomMature", 83, "e8c84a", 0, 1),
+        ("DaybloomBlooming", 84, "e8c84a", 0, 2),
+        ("MoonglowImmature", 82, "5d80e8", 1, 0),
+        ("MoonglowMature", 83, "5d80e8", 1, 1),
+        ("MoonglowBlooming", 84, "5d80e8", 1, 2),
+        ("BlinkrootImmature", 82, "d7b14c", 2, 0),
+        ("BlinkrootMature", 83, "d7b14c", 2, 1),
+        ("BlinkrootBlooming", 84, "d7b14c", 2, 2),
+        ("DeathweedImmature", 82, "7d4a9c", 3, 0),
+        ("DeathweedMature", 83, "7d4a9c", 3, 1),
+        ("DeathweedBlooming", 84, "7d4a9c", 3, 2),
+        ("WaterleafImmature", 82, "4b91d8", 4, 0),
+        ("WaterleafMature", 83, "4b91d8", 4, 1),
+        ("WaterleafBlooming", 84, "4b91d8", 4, 2),
+        ("FireblossomImmature", 82, "e66b2f", 5, 0),
+        ("FireblossomMature", 83, "e66b2f", 5, 1),
+        ("FireblossomBlooming", 84, "e66b2f", 5, 2),
+        ("ShiverthornImmature", 82, "8bcbe8", 6, 0),
+        ("ShiverthornMature", 83, "8bcbe8", 6, 1),
+        ("ShiverthornBlooming", 84, "8bcbe8", 6, 2),
+    ];
+
+    // Vanilla TileID 477/492 mowed GolfGrass/GolfGrassHallowed and TileID 661/662
+    // Corrupt/CrimsonJungleGrass cubes, appended after HerbRows so numeric model IDs stay fixed.
+    private static readonly (string Id, int Tile, string Color, bool OnMud)[] FrontierGrassRows =
+    [
+        ("GolfGrass", 477, "60af38", false),
+        ("GolfGrassHallowed", 492, "4ec1e3", false),
+        ("CorruptJungleGrass", 661, "8978c7", true),
+        ("CrimsonJungleGrass", 662, "b74544", true),
+    ];
+
+    // Vanilla TileID 69 JungleThorns and TileID 655 PlanteraThorns cutouts, appended after
+    // FrontierGrassRows so every earlier numeric model ID stays fixed.
+    private static readonly (string Id, int Tile, string Color)[] ThornRows =
+    [
+        ("JungleThorns", 69, "a8794a"),
+        ("PlanteraThorns", 655, "c26bc4"),
+    ];
+
+    public static string HerbBlockId(int style, int stage) =>
+        style >= 0 && style < 7 && stage >= 0 && stage < 3
+            ? HerbRows[style * 3 + stage].Id : string.Empty;
+
+    public static bool TryGetHerbBlockVariant(string? id, out int style, out int stage)
+    {
+        style = -1;
+        stage = -1;
+        if (string.IsNullOrEmpty(id)) return false;
+        for (int i = 0; i < HerbRows.Length; i++)
+            if (HerbRows[i].Id == id)
+            {
+                style = HerbRows[i].Style;
+                stage = HerbRows[i].Stage;
+                return true;
+            }
+        return false;
+    }
+
     private static bool _echoBlocksVisible;
     public static bool EchoBlocksVisible => _echoBlocksVisible;
     private static readonly Dictionary<int, int> EchoCoatedByBase = new();
@@ -403,6 +561,12 @@ internal static class BlockPalette
         foreach (var row in GlowPlantRows) TileIdsById[row.Id] = row.Tile;
         foreach (var row in AshPlantRows) TileIdsById[row.Id] = row.Tile;
         foreach (var row in LatePlantRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in MossAndChlorophyteRows) TileIdsById[row.Id] = row.Tile;
+        TileIdsById["LongMoss"] = LongMossTileId;
+        foreach (var row in EvilPlantRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in HerbRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in FrontierGrassRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in ThornRows) TileIdsById[row.Id] = row.Tile;
         TileIdsById["RadioThingMonolith"] = 733;
     }
 
@@ -466,6 +630,9 @@ internal static class BlockPalette
             foreach (var row in AshPlantRows)
                 for (int frame = 1; frame < AshPlantFrameCount; frame++)
                     yield return ($"{row.Id.ToLowerInvariant()}_f{frame}", row.Id);
+            foreach (var alias in LongMossModelAliases)
+                if (alias.ResourceName != "longmoss")
+                    yield return (alias.ResourceName, "LongMoss");
         }
     }
 
@@ -674,7 +841,7 @@ internal static class BlockPalette
         if (_installed) return;
         const int pixels = 16;
         _echoBlocksVisible = false;
-        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length + TintedIceRows.Length + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length + AshPlantRows.Length * AshPlantFrameCount + LatePlantRows.Length);
+        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length + TintedIceRows.Length + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length + AshPlantRows.Length * AshPlantFrameCount + LatePlantRows.Length + MossAndChlorophyteRows.Length + LongMossAtlasRowCount + EvilPlantRows.Length + HerbRows.Length + FrontierGrassRows.Length + ThornRows.Length);
         int echoRowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
             + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length;
         using var atlas = Image.CreateEmpty(size.X * AtlasVariants * pixels, size.Y * pixels, false, Image.Format.Rgba8);
@@ -772,6 +939,12 @@ internal static class BlockPalette
         FillGlowPlantAtlasRows(atlas, pixels);
         FillAshPlantAtlasRows(atlas, pixels);
         FillLatePlantAtlasRows(atlas, pixels);
+        FillMossAndChlorophyteAtlasRows(atlas, pixels);
+        FillLongMossAtlasRows(atlas, pixels);
+        FillEvilPlantAtlasRows(atlas, pixels);
+        FillHerbAtlasRows(atlas, pixels);
+        FillFrontierGrassAtlasRows(atlas, pixels);
+        FillThornAtlasRows(atlas, pixels);
         var atlasTexture = ImageTexture.CreateFromImage(atlas);
         material.SetShaderParameter("atlas", atlasTexture);
         var cutoutMaterial = new ShaderMaterial
@@ -1277,6 +1450,158 @@ internal static class BlockPalette
         {
             string id = LatePlantRows[latePlantIndex].Id;
             int row = latePlantRowStart + latePlantIndex;
+            string name = id.ToLowerInvariant();
+            if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+            var mesh = LoadOrBuildPlantMesh(name, row, size, propMaterial, cutoutMaterial, out var plantMat);
+            var model = new VoxelBlockyModelMesh
+            {
+                ResourceName = name,
+                Mesh = mesh,
+                CollisionAabbs = new Godot.Collections.Array<Aabb> { new Aabb(0, 0, 0, 1, 1, 1) },
+                CollisionMask = 1,
+                CullsNeighbors = false,
+                TransparencyIndex = 1,
+                LodSkirtsEnabled = false,
+            };
+            model.SetMeshCollisionEnabled(0, false);
+            model.SetMaterialOverride(0, plantMat);
+            library.AddModel(model);
+        }
+        // Append moss/moss-brick/crafted moss/Chlorophyte Ore cubes + hammer shapes after all
+        // existing models so every legacy numeric model ID and echo-coated alias stays fixed.
+        int mossAndChlorophyteRowStart = latePlantRowStart + LatePlantRows.Length;
+        for (int rowIndex = 0; rowIndex < MossAndChlorophyteRows.Length; rowIndex++)
+        {
+            string id = MossAndChlorophyteRows[rowIndex].Id;
+            int row = mossAndChlorophyteRowStart + rowIndex;
+            string name = id.ToLowerInvariant();
+            int existingIndex = library.GetModelIndexFromResourceName(name);
+            var cube = existingIndex >= 0 ? (VoxelBlockyModelCube)library.GetModel((uint)existingIndex)
+                : new VoxelBlockyModelCube { ResourceName = name };
+            if (existingIndex < 0) library.AddModel(cube);
+            cube.MeshOrthoRotationIndex = 0;
+            cube.AtlasSizeInTiles = size;
+            cube.SetMaterialOverride(0, material);
+            for (int face = 0; face < 6; face++)
+            {
+                var side = (VoxelBlockyModel.Side)face;
+                int col = side switch
+                {
+                    VoxelBlockyModel.Side.PositiveY => 1,
+                    VoxelBlockyModel.Side.NegativeY => 2,
+                    _ => 0,
+                };
+                cube.SetTile(side, new Vector2I(col, row));
+            }
+            AppendShapeVariants(library, material, size, id, row);
+        }
+        // Append TileID 184 LongMoss cutout models for all 11 moss styles x 6 3D support faces
+        // x 3 random frame variants after every existing model so numeric model IDs stay stable.
+        int longMossRowStart = mossAndChlorophyteRowStart + MossAndChlorophyteRows.Length;
+        for (int style = 0; style < LongMossStyleCount; style++)
+            for (int supportFace = 0; supportFace < LongMossFaceCount; supportFace++)
+                for (int frameVariant = 0; frameVariant < LongMossFrameVariantCount; frameVariant++)
+                {
+                    string name = LongMossModelResourceName(style, supportFace, frameVariant);
+                    if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+                    int frameRow = LongMossAttachmentGroup(supportFace) * LongMossFrameVariantCount + frameVariant;
+                    int row = longMossRowStart +
+                        style * (LongMossAttachmentGroupCount * LongMossFrameVariantCount) + frameRow;
+                    var mesh = LoadOrBuildLongMossPlantMesh(name, row, supportFace, size,
+                        propMaterial, cutoutMaterial, out var plantMat);
+                    var model = new VoxelBlockyModelMesh
+                    {
+                        ResourceName = name,
+                        Mesh = mesh,
+                        CollisionAabbs = new Godot.Collections.Array<Aabb> { new Aabb(0, 0, 0, 1, 1, 1) },
+                        CollisionMask = 1,
+                        CullsNeighbors = false,
+                        TransparencyIndex = 1,
+                        LodSkirtsEnabled = false,
+                    };
+                    model.SetMeshCollisionEnabled(0, false);
+                    model.SetMaterialOverride(0, plantMat);
+                    library.AddModel(model);
+                }
+        // Append Corrupt/Crimson flora cutout models after every earlier model.
+        int evilPlantRowStart = longMossRowStart + LongMossAtlasRowCount;
+        for (int evilIndex = 0; evilIndex < EvilPlantRows.Length; evilIndex++)
+        {
+            string id = EvilPlantRows[evilIndex].Id;
+            int row = evilPlantRowStart + evilIndex;
+            string name = id.ToLowerInvariant();
+            if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+            var mesh = LoadOrBuildPlantMesh(name, row, size, propMaterial, cutoutMaterial, out var plantMat);
+            var model = new VoxelBlockyModelMesh
+            {
+                ResourceName = name,
+                Mesh = mesh,
+                CollisionAabbs = new Godot.Collections.Array<Aabb> { new Aabb(0, 0, 0, 1, 1, 1) },
+                CollisionMask = 1,
+                CullsNeighbors = false,
+                TransparencyIndex = 1,
+                LodSkirtsEnabled = false,
+            };
+            model.SetMeshCollisionEnabled(0, false);
+            model.SetMaterialOverride(0, plantMat);
+            library.AddModel(model);
+        }
+        // Append alchemy herb cutouts (7 styles x 3 growth stages) after every earlier model.
+        int herbRowStart = evilPlantRowStart + EvilPlantRows.Length;
+        for (int herbIndex = 0; herbIndex < HerbRows.Length; herbIndex++)
+        {
+            string id = HerbRows[herbIndex].Id;
+            int row = herbRowStart + herbIndex;
+            string name = id.ToLowerInvariant();
+            if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+            var mesh = LoadOrBuildPlantMesh(name, row, size, propMaterial, cutoutMaterial, out var plantMat);
+            var model = new VoxelBlockyModelMesh
+            {
+                ResourceName = name,
+                Mesh = mesh,
+                CollisionAabbs = new Godot.Collections.Array<Aabb> { new Aabb(0, 0, 0, 1, 1, 1) },
+                CollisionMask = 1,
+                CullsNeighbors = false,
+                TransparencyIndex = 1,
+                LodSkirtsEnabled = false,
+            };
+            model.SetMeshCollisionEnabled(0, false);
+            model.SetMaterialOverride(0, plantMat);
+            library.AddModel(model);
+        }
+        // Append mowed/evil jungle grass cubes + hammer shapes after every earlier model so
+        // all legacy numeric model IDs remain fixed.
+        int frontierGrassRowStart = herbRowStart + HerbRows.Length;
+        for (int grassIndex = 0; grassIndex < FrontierGrassRows.Length; grassIndex++)
+        {
+            string id = FrontierGrassRows[grassIndex].Id;
+            int row = frontierGrassRowStart + grassIndex;
+            string name = id.ToLowerInvariant();
+            if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+            var cube = new VoxelBlockyModelCube { ResourceName = name };
+            library.AddModel(cube);
+            cube.MeshOrthoRotationIndex = 0;
+            cube.AtlasSizeInTiles = size;
+            cube.SetMaterialOverride(0, material);
+            for (int face = 0; face < 6; face++)
+            {
+                var side = (VoxelBlockyModel.Side)face;
+                int col = side switch
+                {
+                    VoxelBlockyModel.Side.PositiveY => 1,
+                    VoxelBlockyModel.Side.NegativeY => 2,
+                    _ => 0,
+                };
+                cube.SetTile(side, new Vector2I(col, row));
+            }
+            AppendShapeVariants(library, material, size, id, row);
+        }
+        // Append JungleThorns/PlanteraThorns cutout models after all earlier models.
+        int thornRowStart = frontierGrassRowStart + FrontierGrassRows.Length;
+        for (int thornIndex = 0; thornIndex < ThornRows.Length; thornIndex++)
+        {
+            string id = ThornRows[thornIndex].Id;
+            int row = thornRowStart + thornIndex;
             string name = id.ToLowerInvariant();
             if (library.GetModelIndexFromResourceName(name) >= 0) continue;
             var mesh = LoadOrBuildPlantMesh(name, row, size, propMaterial, cutoutMaterial, out var plantMat);
@@ -1909,6 +2234,199 @@ internal static class BlockPalette
         }
     }
 
+    private static void FillMossAndChlorophyteAtlasRows(Image atlas, int pixels)
+    {
+        int rowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
+            + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length
+            + TrackRows.Length + EchoRows.Length + TintedIceRows.Length
+            + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length
+            + AshPlantRows.Length * AshPlantFrameCount + LatePlantRows.Length;
+        for (int i = 0; i < MossAndChlorophyteRows.Length; i++)
+        {
+            var (_, tile, color) = MossAndChlorophyteRows[i];
+            int row = rowStart + i;
+            using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
+            var fallback = new Color(color);
+            for (int variant = 0; variant < AtlasVariants; variant++)
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        float variation = (((x + variant * 5) * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.010f;
+                        var fb = new Color(
+                            Mathf.Clamp(fallback.R + variation, 0f, 1f),
+                            Mathf.Clamp(fallback.G + variation, 0f, 1f),
+                            Mathf.Clamp(fallback.B + variation, 0f, 1f));
+                        var pixel = SampleInterior(source, variant, x, y, fb);
+                        SetAtlasCell(atlas, variant, 0, row, x, y, pixel, pixels);
+                        SetAtlasCell(atlas, variant, 1, row, x, y, pixel, pixels);
+                        SetAtlasCell(atlas, variant, 2, row, x, y, pixel, pixels);
+                    }
+        }
+    }
+
+    private static void FillLongMossAtlasRows(Image atlas, int pixels)
+    {
+        int rowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
+            + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length
+            + TrackRows.Length + EchoRows.Length + TintedIceRows.Length
+            + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length
+            + AshPlantRows.Length * AshPlantFrameCount + LatePlantRows.Length
+            + MossAndChlorophyteRows.Length;
+        using var source = LocalAssets.Image("Tiles_184")?.GetImage();
+        if (source == null) return;
+        for (int style = 0; style < LongMossStyleCount; style++)
+            for (int group = 0; group < LongMossAttachmentGroupCount; group++)
+                for (int frameVariant = 0; frameVariant < LongMossFrameVariantCount; frameVariant++)
+                {
+                    int frameRow = group * LongMossFrameVariantCount + frameVariant;
+                    int row = rowStart +
+                        style * (LongMossAttachmentGroupCount * LongMossFrameVariantCount) + frameRow;
+                    // Tiles_184.png cells are 22x18 with 16px of visible content inside the
+                    // vanilla 20x16 draw rectangle. Crop each attachment group into the 16x16
+                    // cutout atlas cell while keeping the frond anchored to its support edge.
+                    int xOffset = group switch { 0 or 1 => 2, 2 => 0, _ => 4 };
+                    int sxBase = style * 22 + xOffset;
+                    int syBase = frameRow * 18;
+                    for (int y = 0; y < pixels; y++)
+                        for (int x = 0; x < pixels; x++)
+                        {
+                            int sx = sxBase + x;
+                            int sy = syBase + y;
+                            if (sx >= source.GetWidth() || sy >= source.GetHeight()) continue;
+                            var px = source.GetPixel(sx, sy);
+                            for (int variant = 0; variant < AtlasVariants; variant++)
+                                SetAtlasCell(atlas, variant, 0, row, x, y, px, pixels);
+                        }
+                }
+    }
+
+    private static void FillEvilPlantAtlasRows(Image atlas, int pixels)
+    {
+        int rowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
+            + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length
+            + TrackRows.Length + EchoRows.Length + TintedIceRows.Length
+            + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length
+            + AshPlantRows.Length * AshPlantFrameCount + LatePlantRows.Length
+            + MossAndChlorophyteRows.Length + LongMossAtlasRowCount;
+        for (int i = 0; i < EvilPlantRows.Length; i++)
+        {
+            var (_, tile, _) = EvilPlantRows[i];
+            int row = rowStart + i;
+            using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
+            if (source == null) continue;
+            bool horizontalStrip = tile is 24 or 201;
+            int[] frameCols = horizontalStrip ? [0, 3, 6] : [0, 1, 2];
+            for (int variant = 0; variant < AtlasVariants; variant++)
+            {
+                int srcCol = frameCols[variant % frameCols.Length];
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        int sx = srcCol * 18 + x;
+                        int sy = horizontalStrip ? Mathf.Min(19, y * 20 / pixels) : y;
+                        if (sx >= source.GetWidth() || sy >= source.GetHeight()) continue;
+                        var px = source.GetPixel(sx, sy);
+                        SetAtlasCell(atlas, variant, 0, row, x, y, px, pixels);
+                    }
+            }
+        }
+    }
+
+    private static void FillHerbAtlasRows(Image atlas, int pixels)
+    {
+        int rowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
+            + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length
+            + TrackRows.Length + EchoRows.Length + TintedIceRows.Length
+            + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length
+            + AshPlantRows.Length * AshPlantFrameCount + LatePlantRows.Length
+            + MossAndChlorophyteRows.Length + LongMossAtlasRowCount + EvilPlantRows.Length;
+        for (int i = 0; i < HerbRows.Length; i++)
+        {
+            var rowInfo = HerbRows[i];
+            int row = rowStart + i;
+            using var source = LocalAssets.Image($"Tiles_{rowInfo.Tile}")?.GetImage();
+            if (source == null) continue;
+            for (int variant = 0; variant < AtlasVariants; variant++)
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        int sx = rowInfo.Style * 18 + x;
+                        int sy = Mathf.Min(19, y * 20 / pixels);
+                        if (sx >= source.GetWidth() || sy >= source.GetHeight()) continue;
+                        SetAtlasCell(atlas, variant, 0, row, x, y, source.GetPixel(sx, sy), pixels);
+                    }
+        }
+    }
+
+    private static void FillFrontierGrassAtlasRows(Image atlas, int pixels)
+    {
+        int rowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
+            + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length
+            + TrackRows.Length + EchoRows.Length + TintedIceRows.Length
+            + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length
+            + AshPlantRows.Length * AshPlantFrameCount + LatePlantRows.Length
+            + MossAndChlorophyteRows.Length + LongMossAtlasRowCount + EvilPlantRows.Length
+            + HerbRows.Length;
+        int dirtRow = Array.FindIndex(Palette, p => p.Id == "Dirt");
+        int mudRow = Array.FindIndex(Palette, p => p.Id == "Mud");
+        for (int i = 0; i < FrontierGrassRows.Length; i++)
+        {
+            var rowInfo = FrontierGrassRows[i];
+            int row = rowStart + i;
+            int baseRow = rowInfo.OnMud ? mudRow : dirtRow;
+            using var source = LocalAssets.Image($"Tiles_{rowInfo.Tile}")?.GetImage();
+            var fallback = new Color(rowInfo.Color);
+            for (int variant = 0; variant < AtlasVariants; variant++)
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        float variation = (((x + variant * 5) * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.010f;
+                        var fb = new Color(
+                            Mathf.Clamp(fallback.R + variation, 0f, 1f),
+                            Mathf.Clamp(fallback.G + variation, 0f, 1f),
+                            Mathf.Clamp(fallback.B + variation, 0f, 1f));
+                        var bottom = baseRow >= 0
+                            ? atlas.GetPixel((variant * 3 + 0) * pixels + x, baseRow * pixels + y)
+                            : new Color("644532");
+                        var top = SampleSeamlessGrassTop(source, variant, x, y, fb);
+                        var side = SampleGrassSide(source, variant, x, y, top, bottom);
+                        SetAtlasCell(atlas, variant, 0, row, x, y, side, pixels);
+                        SetAtlasCell(atlas, variant, 1, row, x, y, top, pixels);
+                        SetAtlasCell(atlas, variant, 2, row, x, y, bottom, pixels);
+                    }
+        }
+    }
+
+    private static void FillThornAtlasRows(Image atlas, int pixels)
+    {
+        int rowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
+            + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length
+            + TrackRows.Length + EchoRows.Length + TintedIceRows.Length
+            + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length
+            + AshPlantRows.Length * AshPlantFrameCount + LatePlantRows.Length
+            + MossAndChlorophyteRows.Length + LongMossAtlasRowCount + EvilPlantRows.Length
+            + HerbRows.Length + FrontierGrassRows.Length;
+        for (int i = 0; i < ThornRows.Length; i++)
+        {
+            var (_, tile, _) = ThornRows[i];
+            int row = rowStart + i;
+            using var source = LocalAssets.Image($"Tiles_{tile}")?.GetImage();
+            if (source == null) continue;
+            int[] frameCols = [0, 1, 2];
+            for (int variant = 0; variant < AtlasVariants; variant++)
+            {
+                int srcCol = frameCols[variant % frameCols.Length];
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        int sx = srcCol * 18 + x;
+                        if (sx >= source.GetWidth() || y >= source.GetHeight()) continue;
+                        SetAtlasCell(atlas, variant, 0, row, x, y, source.GetPixel(sx, y), pixels);
+                    }
+            }
+        }
+    }
+
     private static void FillExtraAtlasRows(Image atlas, int pixels)
     {
         for (int i = 0; i < ExtraRows.Length; i++)
@@ -1986,12 +2504,17 @@ internal static class BlockPalette
 
     public static bool SupportsShaping(string id) =>
         !id.EndsWith("Trunk", StringComparison.Ordinal) &&
+        !TryGetHerbBlockVariant(id, out _, out _) &&
         id is not ("Leaves" or "Air" or "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "AbigailsFlower" or
-            "JungleRose" or "Vines" or "JungleVines" or "HallowedPlants" or "MushroomPlants" or "AshPlants" or "Larva" or "RadioThingMonolith" or "CobwebBlock" or "MinecartTrack" or "PressureTrack" or "BoosterTrack");
+            "JungleRose" or "Vines" or "JungleVines" or "HallowedPlants" or "MushroomPlants" or "AshPlants" or "LongMoss" or
+            "CorruptPlants" or "CorruptThorns" or "CorruptVines" or "CrimsonPlants" or "CrimsonThorns" or "CrimsonVines" or
+            "JungleThorns" or "PlanteraThorns" or
+            "Larva" or "RadioThingMonolith" or "CobwebBlock" or "MinecartTrack" or "PressureTrack" or "BoosterTrack");
 
     public static bool IsTrackBlock(string id) => id is "MinecartTrack" or "PressureTrack" or "BoosterTrack";
 
-    public static bool IsCutoutPlant(string id) => id is "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "AbigailsFlower" or "JungleRose" or "Vines" or "JungleVines" or "HallowedPlants" or "MushroomPlants" or "AshPlants" or "CobwebBlock";
+    public static bool IsCutoutPlant(string id) => TryGetHerbBlockVariant(id, out _, out _) ||
+        id is "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "AbigailsFlower" or "JungleRose" or "Vines" or "JungleVines" or "HallowedPlants" or "MushroomPlants" or "AshPlants" or "LongMoss" or "CorruptPlants" or "CorruptThorns" or "CorruptVines" or "CrimsonPlants" or "CrimsonThorns" or "CrimsonVines" or "JungleThorns" or "PlanteraThorns" or "CobwebBlock";
 
     public static string ShapeSuffix(int shape) => shape switch
     {
@@ -2316,6 +2839,75 @@ internal static class BlockPalette
         }
         chosenMaterial = cutoutMaterial;
         return BuildPlantMesh(row, atlasSize);
+    }
+
+    private static Mesh LoadOrBuildLongMossPlantMesh(string resourceName, int row, int supportFace,
+        Vector2I atlasSize, ShaderMaterial propMaterial, ShaderMaterial cutoutMaterial,
+        out ShaderMaterial chosenMaterial)
+    {
+        string path = $"res://resources/tiles/models/{resourceName}.res";
+        if (ResourceLoader.Exists(path) && GD.Load<Mesh>(path) is { } bakedMesh && bakedMesh.GetSurfaceCount() > 0)
+        {
+            chosenMaterial = propMaterial;
+            return bakedMesh;
+        }
+        chosenMaterial = cutoutMaterial;
+        return BuildLongMossPlantMesh(row, supportFace, atlasSize);
+    }
+
+    private static ArrayMesh BuildLongMossPlantMesh(int row, int supportFace, Vector2I atlasSize)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        static Vector2 U(float u, float v) => new(u, v);
+
+        void FaceUv(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal,
+            Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
+        {
+            AddQuad(st, 0, row, atlasSize, a, b, c, d, normal, ua, ub, uc, ud);
+        }
+
+        void Face(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal) =>
+            FaceUv(a, b, c, d, normal, U(0, 1), U(1, 1), U(1, 0), U(0, 0));
+
+        // supportFace 0 = support below (-Y), 1 = above (+Y), 2 = -X, 3 = +X,
+        // 4 = -Z, 5 = +Z. Each LongMoss frond is rendered as two crossed cutout planes;
+        // the transparent atlas padding hugs the supporting face at 1:1 tile pixel scale.
+        if (supportFace is 0 or 1)
+        {
+            foreach (float sign in new[] { 1f, -1f })
+            {
+                Face(new(0, 0, 0.5f), new(1, 0, 0.5f), new(1, 1, 0.5f), new(0, 1, 0.5f),
+                    new Vector3(0, 0, sign));
+                Face(new(0.5f, 0, 0), new(0.5f, 0, 1), new(0.5f, 1, 1), new(0.5f, 1, 0),
+                    new Vector3(sign, 0, 0));
+            }
+        }
+        else if (supportFace is 2 or 3)
+        {
+            foreach (float sign in new[] { 1f, -1f })
+            {
+                Face(new(0, 0, 0.5f), new(1, 0, 0.5f), new(1, 1, 0.5f), new(0, 1, 0.5f),
+                    new Vector3(0, 0, sign));
+                Face(new(0, 0.5f, 0), new(1, 0.5f, 0), new(1, 0.5f, 1), new(0, 0.5f, 1),
+                    new Vector3(0, sign, 0));
+            }
+        }
+        else
+        {
+            foreach (float sign in new[] { 1f, -1f })
+            {
+                Face(new(0.5f, 0, 0), new(0.5f, 0, 1), new(0.5f, 1, 1), new(0.5f, 1, 0),
+                    new Vector3(sign, 0, 0));
+                // Rotate the horizontal plane so texture U follows +Z (anchored to -Z support).
+                FaceUv(new(0, 0.5f, 0), new(0, 0.5f, 1), new(1, 0.5f, 1), new(1, 0.5f, 0),
+                    new Vector3(0, sign, 0),
+                    U(0, 1), U(1, 1), U(1, 0), U(0, 0));
+            }
+        }
+        st.Index();
+        st.GenerateTangents();
+        return st.Commit();
     }
 
     private static ArrayMesh BuildPlantMesh(int row, Vector2I atlasSize)

@@ -1,0 +1,78 @@
+extends SceneTree
+
+# Pack all 24 fine-resolution dual-state 3D Torch meshes (lit 2-surface shaft+Flame + unlit off_mesh)
+# into compressed Godot ArrayMesh .res files for src/items/models/.
+
+func _read_mesh(path: String) -> ArrayMesh:
+    var doc := GLTFDocument.new()
+    var state := GLTFState.new()
+    if doc.append_from_file(path, state) != OK:
+        return null
+    var scene := doc.generate_scene(state)
+    var raw_mesh = scene.get_child(0).mesh
+    var mesh: ArrayMesh = raw_mesh.get_mesh() if raw_mesh is ImporterMesh else raw_mesh
+    for i in mesh.get_surface_count():
+        var mat = mesh.surface_get_material(i)
+        if mat == null:
+            mat = StandardMaterial3D.new()
+            mesh.surface_set_material(i, mat)
+        mat.vertex_color_use_as_albedo = true
+        mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+        var arrays := mesh.surface_get_arrays(i)
+        if arrays.size() > Mesh.ARRAY_COLOR and arrays[Mesh.ARRAY_COLOR] != null:
+            for color in arrays[Mesh.ARRAY_COLOR]:
+                if color.a < 1.0:
+                    mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+                    break
+    scene.free()
+    return mesh
+
+
+func _initialize():
+    var info = JSON.parse_string(FileAccess.get_file_as_string("res://info.json"))
+    DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://packed"))
+    for k in info:
+        var data = info[k]
+        var mesh := _read_mesh("res://%s.glb" % k)
+        var off := _read_mesh("res://off/%s.glb" % k)
+        var icon := Image.load_from_file("res://icon_%s.png" % k)
+        if mesh == null or off == null or icon == null:
+            push_error("Failed to load torch assets for " + str(k))
+            quit(1)
+            return
+        if mesh.get_surface_count() != 2:
+            push_error("Expected 2 surfaces (shaft + Flame) for torch " + str(k) + ", got " + str(mesh.get_surface_count()))
+            quit(1)
+            return
+        if off.get_surface_count() != 1:
+            push_error("Expected 1 surface for off_mesh torch " + str(k) + ", got " + str(off.get_surface_count()))
+            quit(1)
+            return
+        var has_emission := false
+        for i in mesh.get_surface_count():
+            var mat := mesh.surface_get_material(i) as StandardMaterial3D
+            if mat != null and (mat.resource_name == "Flame" or mat.emission_enabled):
+                mat.emission_enabled = true
+                has_emission = true
+        if not has_emission:
+            push_error("Missing emissive Flame surface for torch " + str(k))
+            quit(1)
+            return
+        var off_mat := off.surface_get_material(0) as StandardMaterial3D
+        if off_mat != null:
+            off_mat.emission_enabled = false
+        mesh.resource_name = data[0]
+        off.resource_name = data[0] + "Off"
+        mesh.set_meta("inventory_icon", ImageTexture.create_from_image(icon))
+        mesh.set_meta("off_mesh", off)
+        mesh.set_meta("light_color", Color(data[1][0], data[1][1], data[1][2]))
+        mesh.set_meta("light_anchor", Vector3(data[2][0], data[2][1], 0.0))
+        mesh.set_meta("torch_style", int(data[3]))
+        mesh.set_meta("voxel_scale", float(data[4]))
+        mesh.set_meta("flame_base_y", float(data[5]))
+        if ResourceSaver.save(mesh, "res://packed/%s.res" % data[0], ResourceSaver.FLAG_COMPRESS) != OK:
+            push_error("Failed to save packed torch " + str(data[0]))
+            quit(1)
+            return
+    print("Packed ", info.size(), " fine dual-state torches")
+    quit()

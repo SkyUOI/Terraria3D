@@ -348,9 +348,16 @@ public sealed class WorldPersistence
             {
                 foreach (var t in state.Torches)
                 {
-                    var torch = new PlacedTorch { Position = new Vector3(t.X, t.Y, t.Z), TorchStyle = t.Style };
+                    var torch = new PlacedTorch
+                    {
+                        Position = new Vector3(t.X, t.Y, t.Z),
+                        TorchStyle = t.Style,
+                        MountNormal = new Vector3I(t.Mx, t.My, t.Mz),
+                    };
                     torch.AddToGroup("placed_torch");
                     main.AddChild(torch);
+                    if (t.Lit == false)
+                        torch.SetLit(false);
                 }
             }
 
@@ -563,7 +570,8 @@ public sealed class WorldPersistence
     /// <summary>
     /// Incrementally re-applies saved voxel edits once the corresponding chunks are streamed in.
     /// </summary>
-    public void PumpPendingVoxelEdits(VoxelTerrain? terrain, FluidSystem? fluids = null, int maxPerFrame = 64)
+    public void PumpPendingVoxelEdits(VoxelTerrain? terrain, FluidSystem? fluids = null, int maxPerFrame = 64,
+        MossConversionSystem? moss = null)
     {
         if (terrain == null) return;
         if (_pendingReapply.Count > 0)
@@ -578,6 +586,9 @@ public sealed class WorldPersistence
                 if (tool.IsAreaEditable(area))
                 {
                     tool.SetVoxel(entry.Pos, (ulong)entry.ModelId);
+                    // Restored saved Chlorophyte/moss/LongMoss edits must enter the runtime
+                    // tracking sets immediately instead of waiting for random nearby probes.
+                    moss?.NotifyBlockChanged(entry.Pos, entry.ModelId);
                 }
                 else
                 {
@@ -692,8 +703,18 @@ public sealed class WorldPersistence
         {
             foreach (var node in tree.GetNodesInGroup("placed_torch"))
             {
-                if (node is PlacedTorch t && GodotObject.IsInstanceValid(t))
-                    dto.Torches.Add(new Vec3Dto { X = t.Position.X, Y = t.Position.Y, Z = t.Position.Z, Style = t.TorchStyle });
+                if (node is PlacedTorch t && GodotObject.IsInstanceValid(t) && !t.IsQueuedForDeletion())
+                    dto.Torches.Add(new Vec3Dto
+                    {
+                        X = t.Position.X,
+                        Y = t.Position.Y,
+                        Z = t.Position.Z,
+                        Style = t.TorchStyle,
+                        Lit = t.IsLit,
+                        Mx = t.MountNormal.X,
+                        My = t.MountNormal.Y,
+                        Mz = t.MountNormal.Z,
+                    });
             }
 
             foreach (var node in tree.GetNodesInGroup("placed_station"))
@@ -1151,6 +1172,10 @@ public sealed class WorldPersistence
         public float Y { get; set; }
         public float Z { get; set; }
         public int Style { get; set; }
+        public bool? Lit { get; set; }
+        public int Mx { get; set; }
+        public int My { get; set; }
+        public int Mz { get; set; }
     }
 
     private sealed class StationDto

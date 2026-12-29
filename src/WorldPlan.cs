@@ -503,7 +503,9 @@ public static class WorldPlan
         {
             return id switch
             {
-                "Grass" or "CorruptGrass" or "CrimsonGrass" or "JungleGrass" => "HallowedGrass",
+                "GolfGrass" => "GolfGrassHallowed",
+                "Grass" or "CorruptGrass" or "CrimsonGrass" or
+                    "JungleGrass" => "HallowedGrass",
                 "Dirt" when allowDirtToGrass => "HallowedGrass",
                 "Stone" or "Ebonstone" or "Crimstone" or "FleshBlock" or "Mud" or "Snow" => "Pearlstone",
                 "Ice" or "PurpleIceBlock" or "RedIceBlock" or "PinkIceBlock" => "PinkIceBlock",
@@ -521,7 +523,10 @@ public static class WorldPlan
         {
             return id switch
             {
-                "Grass" or "HallowedGrass" or "CrimsonGrass" or "JungleGrass" => "CorruptGrass",
+                "Grass" or "HallowedGrass" or "CrimsonGrass" or
+                    "GolfGrass" or "GolfGrassHallowed" => "CorruptGrass",
+                "JungleGrass" or "CrimsonJungleGrass" => "CorruptJungleGrass",
+                "JungleThorns" or "CrimsonThorns" or "PlanteraThorns" => "CorruptThorns",
                 "Dirt" when allowDirtToGrass => "CorruptGrass",
                 "Stone" or "Pearlstone" or "Crimstone" or "FleshBlock" or "Mud" or "Snow" => "Ebonstone",
                 "Ice" or "PinkIceBlock" or "RedIceBlock" or "PurpleIceBlock" => "PurpleIceBlock",
@@ -537,7 +542,10 @@ public static class WorldPlan
         {
             return id switch
             {
-                "Grass" or "HallowedGrass" or "CorruptGrass" or "JungleGrass" => "CrimsonGrass",
+                "Grass" or "HallowedGrass" or "CorruptGrass" or
+                    "GolfGrass" or "GolfGrassHallowed" => "CrimsonGrass",
+                "JungleGrass" or "CorruptJungleGrass" => "CrimsonJungleGrass",
+                "JungleThorns" or "CorruptThorns" or "PlanteraThorns" => "CrimsonThorns",
                 "Dirt" when allowDirtToGrass => "CrimsonGrass",
                 "Stone" or "Pearlstone" or "Ebonstone" or "Mud" or "Snow" => "Crimstone",
                 "Ice" or "PurpleIceBlock" or "PinkIceBlock" or "RedIceBlock" => "RedIceBlock",
@@ -564,22 +572,25 @@ public static class WorldPlan
 
     public static bool IsBiomeSource(string id, string biome) => biome switch
     {
-        "Hallow" => id is "HallowedGrass" or "Pearlstone" or "Pearlsand" or "PinkIceBlock"
+        "Hallow" => id is "HallowedGrass" or "GolfGrassHallowed" or "Pearlstone" or "Pearlsand" or "PinkIceBlock"
             or "HallowSandstone" or "HallowHardenedSand",
-        "Corruption" => id is "CorruptGrass" or "Ebonstone" or "PurpleIceBlock"
+        "Corruption" => id is "CorruptGrass" or "CorruptJungleGrass" or "Ebonstone" or "PurpleIceBlock"
             or "EbonsandBlock" or "CorruptSandstone" or "CorruptHardenedSand",
-        "Crimson" => id is "CrimsonGrass" or "Crimstone" or "FleshBlock" or "RedIceBlock"
+        "Crimson" => id is "CrimsonGrass" or "CrimsonJungleGrass" or "Crimstone" or "FleshBlock" or "RedIceBlock"
             or "CrimsandBlock" or "CrimsonSandstone" or "CrimsonHardenedSand",
         _ => false,
     };
 
     public static bool IsGrassSource(string id) =>
-        id is "HallowedGrass" or "CorruptGrass" or "CrimsonGrass";
+        id is "HallowedGrass" or "CorruptGrass" or "CrimsonGrass" or
+            "GolfGrass" or "GolfGrassHallowed" or "CorruptJungleGrass" or "CrimsonJungleGrass";
 
     public static bool IsSpreadCandidate(string id) => id is
-        "Grass" or "Dirt" or "Stone" or "Sand" or "Sandstone" or "HardenedSand" or "Snow" or "Ice" or "Mud" or
+        "Grass" or "GolfGrass" or "GolfGrassHallowed" or
+        "Dirt" or "Stone" or "Sand" or "Sandstone" or "HardenedSand" or "Snow" or "Ice" or "Mud" or
         "PurpleIceBlock" or "PinkIceBlock" or "RedIceBlock" or
         "Pearlstone" or "Pearlsand" or "HallowedGrass" or "HallowSandstone" or "HallowHardenedSand" or
-        "Ebonstone" or "CorruptGrass" or "EbonsandBlock" or "CorruptSandstone" or "CorruptHardenedSand" or
-        "Crimstone" or "FleshBlock" or "CrimsonGrass" or "CrimsandBlock" or "CrimsonSandstone" or "CrimsonHardenedSand";
+        "Ebonstone" or "CorruptGrass" or "CorruptJungleGrass" or "EbonsandBlock" or "CorruptSandstone" or "CorruptHardenedSand" or
+        "Crimstone" or "FleshBlock" or "CrimsonGrass" or "CrimsonJungleGrass" or "CrimsandBlock" or "CrimsonSandstone" or "CrimsonHardenedSand" or
+        "JungleThorns" or "PlanteraThorns";
 }

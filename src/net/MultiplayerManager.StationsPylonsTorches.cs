@@ -700,6 +700,23 @@ public partial class MultiplayerManager
         TorchStatePacketsSent++;
     }
 
+    public void NotifyHostTorchRemoved(Vector3I cell)
+    {
+        if (!IsHosting || ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientTorchRemoved), cell);
+        TorchStatePacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientTorchRemoved(Vector3I cell)
+    {
+        if (IsHosting || MainScene == null) return;
+        var torch = FindTorchAt(cell);
+        if (torch != null)
+            torch.QueueFree();
+        TorchStatePacketsReceived++;
+    }
+
     public bool RequestTorchState(Vector3I cell, int style, bool isLit)
     {
         if (!SessionActive || IsHosting) return false;
@@ -793,8 +810,9 @@ public partial class MultiplayerManager
         var torch = FindTorchAt(cell);
         if (torch != null && !torch.IsNetworkProxy)
         {
+            string refundId = torch.IconItemId;
             torch.QueueFree();
-            MainScene?.Player?.GiveItem("Torch", 1);
+            MainScene?.Player?.GiveItem(refundId, 1);
         }
     }
 

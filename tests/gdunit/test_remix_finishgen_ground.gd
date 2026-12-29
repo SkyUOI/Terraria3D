@@ -181,12 +181,16 @@ func test_remix_removes_native_underworld_obsidian_but_normal_keeps_it() -> void
 				if nid != "Obsidian":
 					continue
 				normal_obsidian += 1
-				if int(remix_buf.get_voxel(x, y, z, 0)) != 0:
+				var remix_model := int(remix_buf.get_voxel(x, y, z, 0))
+				# Vanilla AlchemyHerbs runs before FinalCleanup; Remix's relocated surface
+				# can hold cutout herbs (Fireblossom above AshGrass) in cells that are solid
+				# Obsidian in a normal world layout. Those are not Remix Obsidian blocks.
+				if remix_model != 0 and not bool(normal_world.IsCuttableModelForTest(remix_model)):
 					not_air += 1
 	assert_int(normal_obsidian).override_failure_message(
 		"Normal worlds must keep native Underworld Obsidian").is_greater(20)
 	assert_int(not_air).override_failure_message(
-		"Every normal-world Obsidian cell must be Air in Remix").is_equal(0)
+		"Every normal-world Obsidian cell must be Air or a cutout plant in Remix").is_equal(0)
 	print("Remix ground test: normal_obsidian=%d remix_obsidian=%d remix_ash=%d not_air=%d" % [
 		normal_obsidian, remix_obsidian, remix_ash, not_air])
 	await Helper.dispose_world(self, normal_world)

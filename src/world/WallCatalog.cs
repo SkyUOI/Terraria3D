@@ -258,7 +258,74 @@ public static class WallCatalog
         ["CaveOldWallUnsafe"] = 170,
         ["CaveOld2WallUnsafe"] = 171,
         ["Cave8WallUnsafe"] = 185,
+        // Additional natural wall IDs targeted by vanilla WorldGen.Convert types 0..7.
+        // These are non-placeable WallID entries used only by biome purification/solutions.
+        ["FlowerUnsafe"] = 65,
+        ["CorruptionUnsafe1"] = 188,
+        ["CorruptionUnsafe2"] = 189,
+        ["CorruptionUnsafe3"] = 190,
+        ["CorruptionUnsafe4"] = 191,
+        ["CrimsonUnsafe1"] = 192,
+        ["CrimsonUnsafe2"] = 193,
+        ["CrimsonUnsafe3"] = 194,
+        ["CrimsonUnsafe4"] = 195,
+        ["HallowUnsafe1"] = 200,
+        ["HallowUnsafe2"] = 201,
+        ["HallowUnsafe3"] = 202,
+        ["HallowUnsafe4"] = 203,
+        ["JungleUnsafe1"] = 204,
+        ["JungleUnsafe2"] = 205,
+        ["JungleUnsafe3"] = 206,
+        ["JungleUnsafe4"] = 207,
+        ["RocksUnsafe1"] = 212,
+        ["RocksUnsafe2"] = 213,
+        ["RocksUnsafe3"] = 214,
+        ["RocksUnsafe4"] = 215,
+        ["CorruptHardenedSand"] = 217,
+        ["CrimsonHardenedSand"] = 218,
+        ["HallowHardenedSand"] = 219,
+        ["CorruptSandstone"] = 220,
+        ["CrimsonSandstone"] = 221,
+        ["HallowSandstone"] = 222,
+        ["EbonstoneEcho"] = 246,
+        ["PearlstoneEcho"] = 248,
+        ["Cave7Echo"] = 262,
+        ["CorruptGrassEcho"] = 264,
+        ["HallowedGrassEcho"] = 265,
+        ["CrimsonGrassEcho"] = 268,
+        ["CrimstoneEcho"] = 269,
+        ["Corruption1Echo"] = 276,
+        ["Corruption2Echo"] = 277,
+        ["Corruption3Echo"] = 278,
+        ["Corruption4Echo"] = 279,
+        ["Crimson1Echo"] = 280,
+        ["Crimson2Echo"] = 281,
+        ["Crimson3Echo"] = 282,
+        ["Crimson4Echo"] = 283,
+        ["Hallow1Echo"] = 288,
+        ["Hallow2Echo"] = 289,
+        ["Hallow3Echo"] = 290,
+        ["Hallow4Echo"] = 291,
+        ["Jungle1Echo"] = 292,
+        ["Jungle2Echo"] = 293,
+        ["Jungle3Echo"] = 294,
+        ["Jungle4Echo"] = 295,
+        ["Rocks1Echo"] = 300,
+        ["Rocks2Echo"] = 301,
+        ["Rocks3Echo"] = 302,
+        ["Rocks4Echo"] = 303,
+        ["StoneUnsafe"] = 349,
     };
+
+    private static readonly Dictionary<int, string> ItemByWallId = BuildItemByWallId();
+
+    private static Dictionary<int, string> BuildItemByWallId()
+    {
+        var result = new Dictionary<int, string>();
+        foreach (var pair in WallByItem) result[pair.Value] = pair.Key;
+        foreach (var pair in NaturalWallByItem) result[pair.Value] = pair.Key;
+        return result;
+    }
 
     public static int Count => WallByItem.Count;
 
@@ -282,6 +349,9 @@ public static class WallCatalog
         wallId = 0;
         return false;
     }
+
+    public static string? WallIdForNumber(int wallId) =>
+        ItemByWallId.TryGetValue(wallId, out string? id) ? id : null;
 
     public static string TextureName(string? itemId) =>
         TryGetWallId(itemId, out int wallId) ? $"Wall_{wallId}" : string.Empty;

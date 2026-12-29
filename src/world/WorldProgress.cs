@@ -35,6 +35,7 @@ public partial class WorldProgress : Node
     public int ChunkSpreadRuns { get; private set; }
     public int ChunkSpreadSourceCells { get; private set; }
     public int AreaConvertedCells { get; private set; }
+    public int AreaConvertedWalls { get; private set; }
     public int PurifiedCells { get; private set; }
 
     public int PlanSeed => WorldPlan.Seed;
@@ -460,27 +461,21 @@ public partial class WorldProgress : Node
 
     public void ClearSunflowersForTest() => _testSunflowers.Clear();
 
-    // ── Clentaminator solutions / purification (WorldGen.Convert type 0..4) ──
+    // ── Clentaminator solutions / purification (WorldGen.Convert type 0..7) ──
 
     /// <summary>
-    /// Convert a spherical area: "Purify"/"Green" restores pure grass/stone/sand,
-    /// "Hallow"/"Blue", "Corruption"/"Purple" and "Crimson"/"Red" spread their biome.
+    /// Convert a spherical area using exact vanilla WorldGen.Convert types 0..7:
+    /// Green/Purify (0), Purple/Corruption (1), Blue/Hallow (2), DarkBlue/Mushroom (3),
+    /// Red/Crimson (4), Sand (5), Snow (6) and Dirt (7). Converts both tiles and attached
+    /// walls; returns the number of converted tiles while wall conversions are counted in
+    /// <see cref="AreaConvertedWalls"/>.
     /// </summary>
     public int ConvertArea(Vector3I center, int radius, string mode, int maxCells = 512)
     {
         if (_main?.Terrain == null || radius < 0) return 0;
+        if (!WorldConvertRules.TryConversionTypeForMode(mode, out int conversionType)) return 0;
         using var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return 0;
-        string normalized = mode.Trim();
-        bool purify = normalized is "Purify" or "Green" or "GreenSolution";
-        string? targetBiome = normalized switch
-        {
-            "Hallow" or "Blue" or "BlueSolution" => "Hallow",
-            "Corruption" or "Purple" or "PurpleSolution" => "Corruption",
-            "Crimson" or "Red" or "RedSolution" => "Crimson",
-            _ => null,
-        };
-        if (!purify && targetBiome == null) return 0;
 
         int converted = 0;
         int r2 = radius * radius;
@@ -493,29 +488,100 @@ public partial class WorldProgress : Node
                     if (!tool.IsAreaEditable(new Aabb((Vector3)cell, Vector3.One))) continue;
                     int model = (int)tool.GetVoxel(cell);
                     if (model <= 0) continue;
-                    string id = Blocks.Id(model);
-                    string nextId = purify
-                        ? BiomeDetector.PurifyBlockId(id)
-                        : WorldPlan.ConvertBlockId(id, targetBiome!);
-                    if (string.IsNullOrEmpty(nextId) || nextId == id) continue;
-                    int nextModel = Blocks.Model(nextId);
-                    if (nextModel <= 0) continue;
+                    bool exposedToAir = conversionType == WorldConvertRules.Dirt &&
+                        IsTileExposedToAir(tool, cell);
+                    bool belowMakesHardenedSand = conversionType == WorldConvertRules.Sand &&
+                        BelowMakesSandConvertIntoHardenedSand(tool, cell);
+                    bool adjacentHallowedGrass = conversionType == WorldConvertRules.Hallow &&
+                        HasAdjacentHallowedGrass(tool, cell);
+                    int nextModel = WorldConvertRules.ConvertModel(
+                        model, conversionType, exposedToAir, belowMakesHardenedSand, adjacentHallowedGrass);
+                    if (nextModel == model) continue;
+                    string nextId = nextModel > 0 ? Blocks.Id(nextModel) : string.Empty;
                     tool.SetVoxel(cell, (ulong)nextModel);
                     _main.Persistence?.RecordVoxelEdit(cell, nextModel);
                     _main.Network?.NotifyLocalVoxelEdit(cell, nextModel);
-                    if (targetBiome == "Hallow" && nextId == "HallowedGrass")
+                    _main.MossSystem?.NotifyBlockChanged(cell, nextModel);
+                    if (conversionType == WorldConvertRules.Hallow && nextId == "HallowedGrass")
                     {
                         TryGrowHallowedPlant(tool, cell);
                         TryConvertTreeToPearlwood(tool, cell);
                     }
                     converted++;
                 }
+
+        int wallChanges = 0;
+        if (_main.Walls != null)
+        {
+            var pendingWalls = new List<(Vector3I Solid, Vector3I Normal, string WallId)>();
+            foreach (var (solid, normal, wallId) in _main.Walls.ExportWalls())
+            {
+                if (pendingWalls.Count >= maxCells) break;
+                int dx = solid.X - center.X;
+                int dy = solid.Y - center.Y;
+                int dz = solid.Z - center.Z;
+                if (dx * dx + dy * dy + dz * dz > r2) continue;
+                if (!tool.IsAreaEditable(new Aabb((Vector3)solid, Vector3.One))) continue;
+                bool aboveSurface = solid.Y > BiomeDetector.GetSurfaceHeight(solid.X, solid.Z);
+                bool nearUnderworld =
+                    BiomeDetector.GetDepthLayerAt(solid.X, solid.Y, solid.Z) == DepthLayer.Underworld;
+                int roll10 = DeterministicRoll10(solid);
+                string nextWallId = WorldConvertRules.ConvertWallId(
+                    wallId, conversionType, aboveSurface, nearUnderworld, roll10);
+                if (nextWallId == wallId) continue;
+                pendingWalls.Add((solid, normal, nextWallId));
+            }
+            foreach (var (solid, normal, nextWallId) in pendingWalls)
+                if (_main.Walls.SetWallType(solid, normal, nextWallId)) wallChanges++;
+        }
         if (converted > 0)
         {
             AreaConvertedCells += converted;
-            if (purify) PurifiedCells += converted;
+            if (conversionType == WorldConvertRules.Purify) PurifiedCells += converted;
         }
+        if (wallChanges > 0) AreaConvertedWalls += wallChanges;
         return converted;
+    }
+
+    private static bool IsTileExposedToAir(VoxelTool tool, Vector3I cell)
+    {
+        foreach (Vector3I offset in SixNeighbors)
+        {
+            int neighbor = (int)tool.GetVoxel(cell + offset);
+            if (neighbor == 0 || !Blocks.IsSolidModel(neighbor) || Blocks.IsPlatformModel(neighbor))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool BelowMakesSandConvertIntoHardenedSand(VoxelTool tool, Vector3I cell)
+    {
+        int below = (int)tool.GetVoxel(cell + Vector3I.Down);
+        return below == 0 || !Blocks.IsSolidModel(below);
+    }
+
+    private static bool HasAdjacentHallowedGrass(VoxelTool tool, Vector3I cell)
+    {
+        foreach (Vector3I offset in SixNeighbors)
+        {
+            int neighbor = (int)tool.GetVoxel(cell + offset);
+            if (neighbor > 0 && Blocks.Id(neighbor) == "HallowedGrass") return true;
+        }
+        return false;
+    }
+
+    private static readonly Vector3I[] SixNeighbors =
+    [
+        Vector3I.Up, Vector3I.Down, Vector3I.Left, Vector3I.Right, Vector3I.Forward, Vector3I.Back,
+    ];
+
+    private static int DeterministicRoll10(Vector3I cell)
+    {
+        unchecked
+        {
+            uint hash = (uint)(cell.X * 73856093) ^ (uint)(cell.Y * 19349663) ^ (uint)(cell.Z * 83492791);
+            return (int)(hash % 10u);
+        }
     }
 
     public int PurifyArea(Vector3I center, int radius = 2, int maxCells = 512) =>

@@ -644,7 +644,7 @@ public partial class WallSystem : Node3D
     /// </summary>
     public bool SetWallType(Vector3I solidCell, Vector3I normal, string wallId, int variant = -1)
     {
-        if (!WallCatalog.IsWallItem(wallId)) return false;
+        if (!WallCatalog.IsKnownWall(wallId)) return false;
         if (!_walls.TryGetValue((solidCell, normal), out var entry)) return false;
         bool changed = entry.WallId != wallId;
         entry.WallId = wallId;

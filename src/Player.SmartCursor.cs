@@ -302,7 +302,7 @@ public partial class Player
         {
             case SmartCursorTargetKind.CultivateDirt:
                 if (!SmartCursorHelper.IsStaffOfRegrowth(itemId)) return false;
-                if (!TrySetSmartVoxelIf(smart.VoxelPos, "Dirt", "Grass")) return false;
+                if (!TryApplyStaffOfRegrowth(smart.VoxelPos)) return false;
                 SoundManager.Play("Dig_0", -5f);
                 _useCooldown = Mathf.Max(_useCooldown, 0.20f);
                 return true;
@@ -311,6 +311,12 @@ public partial class Player
                 if (!TryPlantGrassSeed(smart.VoxelPos, itemId)) return false;
                 SoundManager.Play("Dig_0", -5f);
                 _useCooldown = Mathf.Max(_useCooldown, 0.20f);
+                return true;
+
+            case SmartCursorTargetKind.PlantHerb:
+                if (!SmartCursorHelper.IsHerbSeedItem(itemId)) return false;
+                if (!TryPlantHerbAt(smart.VoxelPos, itemId)) return false;
+                _useCooldown = Mathf.Max(_useCooldown, 10f / 60f);
                 return true;
 
             case SmartCursorTargetKind.MowGrass:
@@ -329,7 +335,8 @@ public partial class Player
                 if (!SmartCursorHelper.IsPaintBrush(itemId) && !SmartCursorHelper.IsPaintRoller(itemId) &&
                     !SmartCursorHelper.IsPaintScraper(itemId)) return false;
                 if (!TryPaintSmartTarget(itemId, smart)) return false;
-                _useCooldown = Mathf.Max(_useCooldown, 0.18f);
+                // Vanilla paint tools all use useTime 10 (ApplyItemTime).
+                _useCooldown = Mathf.Max(_useCooldown, 10f / 60f);
                 return true;
 
             default:
@@ -337,18 +344,62 @@ public partial class Player
         }
     }
 
-    private bool TrySetSmartVoxelIf(Vector3I cell, string requiredBlockId, string replacementBlockId)
+    /// <summary>
+    /// Vanilla Player.PlaceThing_Tiles_PlaceIt for Items 307..312/2357: plant an immature
+    /// herb (TileID 82) style 0..6 above matching soil or PlanterBox/ClayPot. Replaces only
+    /// harvestable existing herbs/cuttable flora, matching PlaceThing's alchemy rules.
+    /// </summary>
+    public bool TryPlantHerbAt(Vector3I cell, string seedItemId)
     {
-        if (_main?.Terrain == null) return false;
+        if (_main?.Terrain == null || !HerbRules.TryStyleForSeedItem(seedItemId, out int style))
+            return false;
+        var selected = Inventory.SelectedItem;
+        if (selected == null || selected.IsEmpty || selected.ItemId != seedItemId) return false;
+        if (PlacedHouseItem.DoorAt(_main, cell) != null || PlacedHouseItem.FloorAt(_main, cell) != null ||
+            PlacedChest.At(_main, cell) != null || _main.Walls.MountedAt(cell) != null)
+            return false;
         using var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return false;
-        int current = (int)tool.GetVoxel(cell);
-        if (current <= 0 || Blocks.Id(current) != requiredBlockId) return false;
-        int model = Blocks.Model(replacementBlockId);
+        int existing = (int)tool.GetVoxel(cell);
+        if (existing > 0)
+        {
+            if (!Blocks.IsCuttableModel(existing)) return false;
+            if (Blocks.TryGetHerbVariant(existing, out int oldStyle, out int oldStage))
+            {
+                var env = HerbGrowthSystem.EnvironmentAt(_main, cell);
+                if (oldStage == 0 ||
+                    !HerbRules.IsHarvestableWithSeed(oldStage, oldStyle, env, cell.Y))
+                    return false;
+            }
+            if (!CutPlant(tool, cell)) return false;
+            if ((int)tool.GetVoxel(cell) != 0) return false;
+        }
+        Vector3I groundCell = cell + Vector3I.Down;
+        bool hasPlanter = PlacedHouseItem.IsHerbPlanterOrPotAt(_main, groundCell);
+        if (!hasPlanter)
+        {
+            int groundModel = (int)tool.GetVoxel(groundCell);
+            if (groundModel <= 0 || !Blocks.IsFullSolidModel(groundModel) ||
+                !HerbRules.IsSupportGroundAllowed(style, Blocks.Id(groundModel), false))
+                return false;
+        }
+        Vector3 worldCenter = _main.Terrain.ToGlobal((Vector3)cell + Vector3.One * 0.5f);
+        FluidType fluid = _main.FluidSystem?.GetFluidAt(worldCenter) ?? FluidType.None;
+        if (!HerbRules.IsLiquidAllowedForPlanting(style, fluid)) return false;
+        Vector3 delta = worldCenter - GlobalPosition;
+        float halfW = GetBodyRadius() + 0.1f;
+        float halfH = GetFeetOffsetY() + 0.05f;
+        if (Mathf.Abs(delta.X) < halfW && Mathf.Abs(delta.Z) < halfW &&
+            delta.Y > -halfH && delta.Y < halfH)
+            return false;
+        int model = Blocks.HerbModel(style, 0);
         if (model <= 0) return false;
         tool.SetVoxel(cell, (ulong)model);
         _main.Persistence?.RecordVoxelEdit(cell, model);
         _main.Network?.NotifyLocalVoxelEdit(cell, model);
+        _main.MossSystem?.NotifyBlockChanged(cell, model);
+        Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+        SoundManager.Play("Dig_0", -5f);
         return true;
     }
 
@@ -385,7 +436,27 @@ public partial class Player
         if (_main?.Terrain == null) return false;
         using var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return false;
-        int removed = 0;
+        bool changed = false;
+        int targetModel = (int)tool.GetVoxel(grassCell);
+        string targetId = targetModel > 0 ? Blocks.Id(targetModel) : string.Empty;
+        string? mowedId = targetId switch
+        {
+            "Grass" => "GolfGrass",
+            "HallowedGrass" => "GolfGrassHallowed",
+            _ => null,
+        };
+        if (mowedId != null)
+        {
+            int mowedModel = Blocks.Model(mowedId);
+            if (mowedModel > 0)
+            {
+                tool.SetVoxel(grassCell, (ulong)mowedModel);
+                _main.Persistence?.RecordVoxelEdit(grassCell, mowedModel);
+                _main.Network?.NotifyLocalVoxelEdit(grassCell, mowedModel);
+                _main.MossSystem?.NotifyBlockChanged(grassCell, mowedModel);
+                changed = true;
+            }
+        }
         for (int dx = -1; dx <= 1; dx++)
             for (int dz = -1; dz <= 1; dz++)
                 for (int dy = 1; dy <= 2; dy++)
@@ -396,9 +467,9 @@ public partial class Player
                     tool.SetVoxel(cell, 0);
                     _main.Persistence?.RecordVoxelEdit(cell, 0);
                     _main.Network?.NotifyLocalVoxelEdit(cell, 0);
-                    removed++;
+                    changed = true;
                 }
-        if (removed == 0) return false;
+        if (!changed) return false;
         SoundManager.Play("Dig_0", -5f);
         return true;
     }
@@ -408,21 +479,26 @@ public partial class Player
         if (_main == null) return false;
         if (SmartCursorHelper.IsPaintScraper(itemId))
         {
+            bool scrapedPaint = false;
             if (smart.Kind == SmartCursorTargetKind.PaintWall)
             {
                 if (WorldPaint.GetWall(_main, smart.VoxelPos, smart.WallNormal) != default)
                 {
                     WorldPaint.ClearWall(_main, smart.VoxelPos, smart.WallNormal);
                     NotifyPaintWallChange(smart.VoxelPos, smart.WallNormal, default, string.Empty);
+                    scrapedPaint = true;
                 }
             }
             else if (WorldPaint.GetBlock(_main, smart.VoxelPos) != default)
             {
                 WorldPaint.ClearBlock(_main, smart.VoxelPos);
                 NotifyPaintBlockChange(smart.VoxelPos, default, string.Empty);
+                scrapedPaint = true;
             }
-            SoundManager.Play("Dig_1", -5f);
-            return true;
+            // Vanilla PlaceThing_PaintScraper calls TryScraping then LongMoss on the same tile.
+            bool scrapedLongMoss = TryScrapeLongMossAtWithTool(smart.VoxelPos, itemId);
+            if (scrapedPaint) SoundManager.Play("Dig_1", -5f);
+            return scrapedPaint || scrapedLongMoss;
         }
         var paintStack = WorldPaint.FindPaintOrCoating(Inventory);
         if (paintStack == null || !WorldPaint.TryGetPaintForItem(paintStack.ItemId, out int color, out int coating) ||
@@ -474,6 +550,113 @@ public partial class Player
         if (paintStack.Amount <= 0) paintStack.Clear();
         SoundManager.Play("Dig_0", -5f);
         return true;
+    }
+
+    /// <summary>
+    /// Direct-aim (non-Smart-Cursor) Paint Scraper support for TileID 184 LongMoss.
+    /// Traces the camera ray through voxel cells so a non-solid cutout LongMoss in front of
+    /// its solid moss support is found before the opaque support cell blocks the ray.
+    /// </summary>
+    private bool TryScrapePaintDirectAim(string itemId)
+    {
+        if (_main?.Terrain == null || _camera3D == null) return false;
+        Vector3 originWorld = _camera3D.GlobalPosition;
+        Vector3 dirWorld = -_camera3D.GlobalBasis.Z.Normalized();
+        Vector3 originLocal = _main.Terrain.ToLocal(originWorld);
+        Vector3 dirLocal = (_main.Terrain.ToLocal(originWorld + dirWorld) - originLocal).Normalized();
+        float maxBlocks = 36f + PlacementRangeBonusBlocks;
+        using var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        Vector3I? lastCell = null;
+        for (float t = 0f; t <= maxBlocks; t += 0.05f)
+        {
+            Vector3I cell = (Vector3I)(originLocal + dirLocal * t).Floor();
+            if (lastCell.HasValue && cell == lastCell.Value) continue;
+            lastCell = cell;
+            int model = (int)tool.GetVoxel(cell);
+            if (model <= 0) continue;
+            if (Blocks.IsLongMossModel(model))
+                return TryScrapeLongMossAtWithTool(cell, itemId);
+            if (Blocks.IsSolidModel(model) && !Blocks.IsPlatformModel(model))
+                return false;
+        }
+        return false;
+    }
+
+    /// <summary>Scrape a LongMoss cell with the currently selected Paint Scraper.</summary>
+    public bool TryScrapeLongMossAt(Vector3I voxelPos) =>
+        TryScrapeLongMossAtWithTool(voxelPos, Inventory.SelectedItem?.ItemId);
+
+    /// <summary>
+    /// Vanilla Player.PlaceThing_PaintScraper_LongMoss: kills TileID 184, applies item use
+    /// time, then Main.rand.Next(9) == 0 drops the style-mapped moss item (4349+style with
+    /// 4377/4378/4389/5127/5128 overrides for styles 6..10). In multiplayer clients, the
+    /// host validates the scrape and owns the removal + drop roll (nothing is rolled locally).
+    /// </summary>
+    private bool TryScrapeLongMossAtWithTool(Vector3I voxelPos, string? toolId)
+    {
+        if (_main?.Terrain == null || !SmartCursorHelper.IsPaintScraper(toolId)) return false;
+        using var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        int model = (int)tool.GetVoxel(voxelPos);
+        if (!Blocks.IsLongMossModel(model) || !Blocks.TryGetLongMossVariant(model, out var variant))
+            return false;
+        int style = variant.Style;
+        Vector3 center = _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
+        if (_main.Network is { SessionActive: true, IsClient: true } network)
+        {
+            // Predict the local removal without submitting a generic ServerSubmitVoxelEdit;
+            // the dedicated host RPC validates Paint Scraper ownership, reach and tile style,
+            // applies the authoritative removal, rolls 1/9 and replicates the moss drop.
+            RemoveTerrainCell(tool, voxelPos, replicate: false);
+            if ((int)tool.GetVoxel(voxelPos) != 0) return false;
+            if (!network.NotifyLocalPaintScraperLongMossScrape(voxelPos, style, toolId!))
+            {
+                tool.SetVoxel(voxelPos, (ulong)model);
+                _main.Persistence?.RecordVoxelEdit(voxelPos, model);
+                _main.MossSystem?.NotifyBlockChanged(voxelPos, model);
+                return false;
+            }
+            SoundManager.PlayTileImpact(BlockPalette.LongMossTileId, true, center);
+            MiningDust.Spawn(_main, center, BlockPalette.LongMossTileId, true, "LongMoss", style);
+            return true;
+        }
+        RemoveTerrainCell(tool, voxelPos);
+        if ((int)tool.GetVoxel(voxelPos) != 0) return false;
+        RollLongMossPaintScraperDrop(style, center);
+        SoundManager.PlayTileImpact(BlockPalette.LongMossTileId, true, center);
+        MiningDust.Spawn(_main, center, BlockPalette.LongMossTileId, true, "LongMoss", style);
+        return true;
+    }
+
+    /// <summary>Host-authoritative removal + 1/9 moss drop for a client Paint Scraper scrape.</summary>
+    public bool HostScrapeLongMossAt(Vector3I voxelPos, int expectedStyle)
+    {
+        if (_main?.Terrain == null) return false;
+        using var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        int model = (int)tool.GetVoxel(voxelPos);
+        if (!Blocks.IsLongMossModel(model) || !Blocks.TryGetLongMossVariant(model, out var variant) ||
+            variant.Style != expectedStyle)
+            return false;
+        Vector3 center = _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
+        RemoveTerrainCell(tool, voxelPos);
+        if ((int)tool.GetVoxel(voxelPos) != 0) return false;
+        RollLongMossPaintScraperDrop(variant.Style, center);
+        SoundManager.PlayTileImpact(BlockPalette.LongMossTileId, true, center);
+        MiningDust.Spawn(_main, center, BlockPalette.LongMossTileId, true, "LongMoss", variant.Style);
+        return true;
+    }
+
+    private void RollLongMossPaintScraperDrop(int style, Vector3 center)
+    {
+        int roll = PaintScraperLongMossRollOverrideForTest >= 0
+            ? PaintScraperLongMossRollOverrideForTest % 9
+            : GD.RandRange(0, 8);
+        if (roll != 0) return;
+        string? dropItem = MossConversionSystem.MossItemIdForStyle(style);
+        if (!string.IsNullOrEmpty(dropItem))
+            _main?.SpawnManager?.SpawnDroppedItem(dropItem!, 1, center);
     }
 
     /// <summary>

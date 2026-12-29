@@ -564,16 +564,22 @@ public partial class FluidSystem : Node3D
         }
     }
 
+    private bool TryDestroyLavaThornAt(VoxelTool? tool, Vector3I cell) =>
+        tool != null && MainScene?.Thorns?.TryDestroyThornByLava(tool, cell) == true;
+
     private bool SimulationTickCore(VoxelTool? tool)
     {
         bool changed = false;
 
-        // Prune cells that became solid (a player placed a block inside water).
+        // Prune cells that became solid (a player placed a block inside water). Vanilla
+        // Liquid.AddWater/CheckLavaDeath removes lava-death tiles in a lava cell first.
         List<Vector3I>? solidCells = null;
         foreach (var (pos, cell) in _cells)
         {
             if (tool != null && tool.GetVoxel(pos) != 0)
             {
+                if (cell.Type == FluidType.Lava && TryDestroyLavaThornAt(tool, pos))
+                    continue;
                 solidCells ??= new();
                 solidCells.Add(pos);
             }
@@ -601,6 +607,8 @@ public partial class FluidSystem : Node3D
             if (!_cells.TryGetValue(pos, out var cell) || cell.Level <= 0) continue;
             if (tool != null && tool.GetVoxel(pos) != 0)
             {
+                if (cell.Type == FluidType.Lava && TryDestroyLavaThornAt(tool, pos))
+                    continue;
                 _cells.Remove(pos);
                 changed = true;
                 continue;

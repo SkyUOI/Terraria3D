@@ -46,17 +46,17 @@ public static class DryadWorldPuritySystem
 
     private static readonly HashSet<string> HallowIds = new(StringComparer.Ordinal)
     {
-        "HallowedGrass", "Pearlstone", "Pearlsand", "HallowSandstone", "HallowHardenedSand",
+        "HallowedGrass", "GolfGrassHallowed", "Pearlstone", "Pearlsand", "HallowSandstone", "HallowHardenedSand",
     };
 
     private static readonly HashSet<string> CorruptIds = new(StringComparer.Ordinal)
     {
-        "CorruptGrass", "Ebonstone", "EbonsandBlock", "CorruptSandstone", "CorruptHardenedSand",
+        "CorruptGrass", "CorruptJungleGrass", "Ebonstone", "EbonsandBlock", "CorruptSandstone", "CorruptHardenedSand",
     };
 
     private static readonly HashSet<string> CrimsonIds = new(StringComparer.Ordinal)
     {
-        "CrimsonGrass", "Crimstone", "CrimsandBlock", "CrimsonSandstone", "CrimsonHardenedSand",
+        "CrimsonGrass", "CrimsonJungleGrass", "Crimstone", "CrimsandBlock", "CrimsonSandstone", "CrimsonHardenedSand",
     };
 
     private static readonly HashSet<string> BaseSolidIds = new(StringComparer.Ordinal)

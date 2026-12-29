@@ -120,12 +120,12 @@ func test_for_the_worthy_hellstone_brick_finish_and_evil_grass_near_chasms() -> 
 	# FinishNotTheBees evil jungle grass within 20 tiles of Corruption/Crimson chasms.
 	var corrupt_top := int(world.CorruptionSurfaceY)
 	var corrupt_counts := _scan_counts(world, Vector3i(122, corrupt_top - 8, 30), Vector3i(22, 12, 21))
-	assert_int(int(corrupt_counts.get("CorruptGrass", 0))).override_failure_message(
-		"JungleGrass near Corruption chasm must become CorruptGrass, got %s" % str(corrupt_counts)).is_greater(0)
+	assert_int(int(corrupt_counts.get("CorruptJungleGrass", 0))).override_failure_message(
+		"JungleGrass near Corruption chasm must become CorruptJungleGrass, got %s" % str(corrupt_counts)).is_greater(0)
 	var crimson_top := int(world.CrimsonSurfaceY)
 	var crimson_counts := _scan_counts(world, Vector3i(-143, crimson_top - 8, 30), Vector3i(22, 12, 21))
-	assert_int(int(crimson_counts.get("CrimsonGrass", 0))).override_failure_message(
-		"JungleGrass near Crimson chasm must become CrimsonGrass, got %s" % str(crimson_counts)).is_greater(0)
+	assert_int(int(crimson_counts.get("CrimsonJungleGrass", 0))).override_failure_message(
+		"JungleGrass near Crimson chasm must become CrimsonJungleGrass, got %s" % str(crimson_counts)).is_greater(0)
 
 	# Spawn-area surface stays JungleGrass/Mud (not evil), exposed cave mud grows grass.
 	var progress = world.get_node("WorldProgress")
@@ -134,6 +134,8 @@ func test_for_the_worthy_hellstone_brick_finish_and_evil_grass_near_chasms() -> 
 	assert_int(int(spawn_surface.get("JungleGrass", 0))).is_greater(10)
 	assert_int(int(spawn_surface.get("CorruptGrass", 0))).is_equal(0)
 	assert_int(int(spawn_surface.get("CrimsonGrass", 0))).is_equal(0)
+	assert_int(int(spawn_surface.get("CorruptJungleGrass", 0))).is_equal(0)
+	assert_int(int(spawn_surface.get("CrimsonJungleGrass", 0))).is_equal(0)
 
 	await Helper.dispose_world(self, world)
 	_cleanup_world_files()

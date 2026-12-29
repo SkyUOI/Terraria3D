@@ -17,6 +17,7 @@ public partial class PlanteraAppendage : BossPart
     public int AttachedHookSlot { get; set; } = -1;
 
     private float _retargetTicks;
+    private bool _hookWasFar;
     private Vector3 _fallbackAnchor;
     private Vector3 _tentacleTargetDir = Vector3.Forward;
     private float _tentacleTimer;
@@ -131,7 +132,21 @@ public partial class PlanteraAppendage : BossPart
         float dist = delta.Length();
         float speedMps = speedPx * Boss.MidMetersPerPxTick;
         float snapMeters = (12f + speedPx) * Boss.MidPixelMeters;
-        if (dist <= snapMeters && dist > 0.0001f)
+        bool closeToAnchor = dist <= snapMeters;
+        // Vanilla aiStyle 52: getGoodWorld + localAI[3] (was far) spawns thorns on arrival.
+        if (WorldPlan.GetGoodWorld)
+        {
+            if (closeToAnchor && _hookWasFar)
+            {
+                _hookWasFar = false;
+                OwnerBoss?.SpawnPlanteraThornsFromHook(GlobalPosition);
+            }
+            else if (!closeToAnchor)
+            {
+                _hookWasFar = true;
+            }
+        }
+        if (closeToAnchor && dist > 0.0001f)
             Velocity = delta / Mathf.Max(dt, 0.0001f) * 0.5f;
         else if (dist > 0.0001f)
             Velocity = delta / dist * speedMps;

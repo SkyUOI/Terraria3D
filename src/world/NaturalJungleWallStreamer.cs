@@ -73,6 +73,16 @@ public sealed class NaturalJungleWallStreamer
         "Ebonstone" => "EbonstoneWallUnsafe",
         "Crimstone" => "CrimstoneWallUnsafe",
         "Pearlstone" => "PearlstoneWallUnsafe",
+        // Vanilla WorldGen.setMoss: GenVars.mossWall = 54 + mossType (CaveUnsafe..Cave5Unsafe).
+        "GreenMoss" or "GreenMossBrick" => "CaveWallUnsafe",
+        "BrownMoss" or "BrownMossBrick" => "Cave2WallUnsafe",
+        "RedMoss" or "RedMossBrick" => "Cave3WallUnsafe",
+        "BlueMoss" or "BlueMossBrick" => "Cave4WallUnsafe",
+        "PurpleMoss" or "PurpleMossBrick" => "Cave5WallUnsafe",
+        "LavaMoss" or "LavaMossBrick" or "KryptonMoss" or "KryptonMossBrick" or
+            "XenonMoss" or "XenonMossBrick" or "ArgonMoss" or "ArgonMossBrick" or
+            "VioletMoss" or "VioletMossBrick" or "RainbowMoss" or "RainbowMossBrick" =>
+            "CaveWallUnsafe",
         "CorruptGrass" => "CorruptGrassWallUnsafe",
         "HallowedGrass" => "HallowedGrassWallUnsafe",
         "CrimsonGrass" => "CrimsonGrassWallUnsafe",
@@ -107,6 +117,15 @@ public sealed class NaturalJungleWallStreamer
                     return CaveWallVariants[(int)(roll - 38u) % CaveWallVariants.Length];
             }
             return "StoneWall";
+        }
+        if (blockId is "LavaMoss" or "LavaMossBrick" or "KryptonMoss" or "KryptonMossBrick" or
+            "XenonMoss" or "XenonMossBrick" or "ArgonMoss" or "ArgonMossBrick" or
+            "VioletMoss" or "VioletMossBrick" or "RainbowMoss" or "RainbowMossBrick")
+        {
+            // Neon/Lava moss does not pin GenVars.mossWall in vanilla; keep a deterministic
+            // cave wall variant so the block face still has a natural backdrop.
+            uint hash = CellHash(cell.X >> 4, cell.Y >> 3, cell.Z >> 4);
+            return CaveWallVariants[(int)(hash % (uint)CaveWallVariants.Length)];
         }
         return WallIdForBlock(blockId, depth);
     }

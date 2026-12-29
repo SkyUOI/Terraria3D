@@ -93,8 +93,11 @@ func test_placed_models() -> void:
 			player.GiveItem("StoneBlock", 1)
 			player.SelectItemById("StoneBlock")
 			assert_bool(player.PlaceSelectedBlockAt(cell+offset)).override_failure_message(id).is_false()
-			assert_bool(player.HitVoxelWithTool(cell+offset, "CopperPickaxe")).is_true()
-			assert_str(get_tree().get_nodes_in_group("dropped_item").back().ItemId).is_equal(id)
+			# Vanilla TileID 237 LihzahrdAltar requires 210 pick power; CopperPickaxe (35)
+			# must fail while Picksaw (210) mines it like the other placed furniture.
+			var tool_id := "Picksaw" if id == "LihzahrdAltar" else "CopperPickaxe"
+			assert_bool(player.HitVoxelWithTool(cell+offset, tool_id)).override_failure_message(id).is_true()
+			assert_str(get_tree().get_nodes_in_group("dropped_item").back().ItemId).override_failure_message(id).is_equal(id)
 		node.free()
 		if id.to_lower().ends_with("workbench"):
 			assert_bool(player.HasNearbyStation("WorkBench")).is_false()

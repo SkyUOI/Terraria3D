@@ -51,10 +51,16 @@ func check_world():
 		if underground.get(library.get_model_index_from_resource_name(id), 0) == 0:
 			return fail("No vein of %s generated." % id)
 	var lod1 = generate(origin, Vector3i(32, 32, 32), 1)
+	# LOD1 intentionally samples only base terrain (features such as natural moss,
+	# herbs and FinalSeedCleanup hardening are LOD0-only passes), so compare the
+	# sampled coordinates against the same base terrain at full resolution.
+	var base = VoxelBuffer.new()
+	base.create(64, 64, 64)
+	terrain.generator.InitBaseTerrainForTest(base, origin, 0)
 	for z in 32:
 		for x in 32:
 			for y in 32:
-				if lod1.get_voxel(x, y, z, 0) != deep.get_voxel(x * 2, y * 2, z * 2, 0):
+				if lod1.get_voxel(x, y, z, 0) != base.get_voxel(x * 2, y * 2, z * 2, 0):
 					return fail("LOD sampling moved an underground feature.")
 	# Sky island terrain must exist under the skyware chest at its deterministic height.
 	var sky_top: int = current_scene.SkyIslandTopY

@@ -80,6 +80,7 @@ public partial class Player : CharacterBody3D, IDamageable
     public float InvincibilityTime { get; set; } = 0.66f;
 
     private float _invincibilityTimer;
+    private int _tileContactDamageTicks;
     private int _suffocateDelay;
     private int _suffocationRegenCount;
     private MeshInstance3D? _heldItemMesh;
@@ -87,6 +88,11 @@ public partial class Player : CharacterBody3D, IDamageable
     private StandardMaterial3D? _heldVoxelMat;
     private QuadMesh? _heldItemQuad;
     private bool _heldItemVoxelActive;
+    private bool _heldTorchActive;
+    private int _heldTorchStyle = -1;
+    private bool _heldTorchLit;
+    private ShaderMaterial? _heldTorchShaftMat;
+    private ShaderMaterial? _heldTorchFlameMat;
     private OmniLight3D? _handTorchLight;
     private string _lastHeldItemId = string.Empty;
     private int _cachedBiomeTorchStyle = -1;
@@ -150,6 +156,17 @@ public partial class Player : CharacterBody3D, IDamageable
     public int LuckyCloverRollOverrideForTest { get; set; } = -1;
     /// <summary>Test override for NPC.SpawnNPC BlueSlime -> Pinky RollLuck(180): -1 random, 0 converts to Pinky.</summary>
     public int PinkySpawnRollOverrideForTest { get; set; } = -1;
+    /// <summary>Test override for Staff of Regrowth fallback SelectRandom(182,180,179,183,181): -1 random, 0..4 index.</summary>
+    public int StaffOfRegrowthMossRollOverrideForTest { get; set; } = -1;
+    /// <summary>Test override for Paint Scraper LongMoss Main.rand.Next(9): -1 random, 0..8 forced.</summary>
+    public int PaintScraperLongMossRollOverrideForTest { get; set; } = -1;
+    /// <summary>Test overrides for herb harvest Next(1,3)/Next(1,6)/Next(1,4): -1 random.</summary>
+    public int HerbHarvestCountRollOverrideForTest { get; set; } = -1;
+    public int HerbSeedCountRollOverrideForTest { get; set; } = -1;
+    /// <summary>Test overrides for Main.DamageVar: int.MinValue = random, NaN = random float.</summary>
+    public int DamageVarFirstRollOverrideForTest { get; set; } = int.MinValue;
+    public int DamageVarBonusRollOverrideForTest { get; set; } = int.MinValue;
+    public float DamageVarLuckProcOverrideForTest { get; set; } = float.NaN;
     public float InvincibilityTimeRemaining => _invincibilityTimer;
     public int TorchesConvertedByBlessing { get; private set; }
     public bool HasFeatherfallBuff => Buffs.HasBuff("Featherfall");
@@ -349,7 +366,13 @@ public partial class Player : CharacterBody3D, IDamageable
         if (type == DamageType.Lava && IsLavaImmune) return;
         if (type == DamageType.Cold && HasBuff("Warmth"))
             amount = Math.Max(1, (int)(amount * 0.7f));
+        ApplyDamageAmount(amount, knockbackDir, knockbackForce, applyKnockback: true, setInvincibility: true);
+    }
 
+    private int ApplyDamageAmount(int amount, Vector3 knockbackDir, float knockbackForce,
+        bool applyKnockback, bool setInvincibility)
+    {
+        if (Godmode || IsDead || amount <= 0) return 0;
         int defense = EffectiveDefense;
         int netDamage = Math.Max(1, amount - (int)(defense * 0.5f));
         float reduction = Mathf.Clamp(Buffs.GetCombinedEffects().DamageReduction, 0f, 0.99f);
@@ -358,8 +381,10 @@ public partial class Player : CharacterBody3D, IDamageable
         Health -= netDamage;
         DamageTakenSerial++;
         if (Buffs.HasBuff("Invisibility")) Buffs.RemoveBuff("Invisibility");
-        _invincibilityTimer = InvincibilityTime;
-        Velocity += knockbackDir * knockbackForce;
+        if (setInvincibility)
+            _invincibilityTimer = InvincibilityTime;
+        if (applyKnockback)
+            Velocity += knockbackDir * knockbackForce;
         SoundManager.PlayPlayerHit(GlobalPosition);
         FloatingDamageText.Spawn(_main, GlobalPosition, netDamage, isPlayerHit: true);
         if (HasSquireT2Set && BuffRegistry.Exists("BallistaPanic"))
@@ -367,6 +392,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
         if (Health <= 0)
             OnPlayerDeath();
+        return netDamage;
     }
 
     /// <summary>
@@ -485,6 +511,45 @@ public partial class Player : CharacterBody3D, IDamageable
         // Smart Cursor item steps that use the resolved highlight instead of the camera ray
         // (Staff of Regrowth, grass seeds, Lawn Mower, Actuation Rod, paint tools).
         if (TryUseSmartCursorSpecialAction(selected)) return;
+
+        // Vanilla WorldGen.PlaceTile staffOfRegrowthBonus: Staff of Regrowth / Acorn Axe
+        // aimed directly at Dirt, Stone or GrayBrick converts it in place.
+        if (selected.ItemId != null && SmartCursorHelper.IsStaffOfRegrowth(selected.ItemId))
+        {
+            using var staffHit = RaycastTerrain(36f + PlacementRangeBonusBlocks);
+            if (staffHit != null && Blocks.IsHerbModel(_main.GetVoxelModel(staffHit.Position)))
+            {
+                using var harvestTool = _main.Terrain.GetVoxelTool();
+                if (harvestTool != null && CutPlant(harvestTool, staffHit.Position))
+                {
+                    _useCooldown = Mathf.Max(_useCooldown, 10f / 60f);
+                    return;
+                }
+            }
+            if (staffHit != null && TryApplyStaffOfRegrowth(staffHit.Position))
+            {
+                SoundManager.Play("Dig_0", -5f);
+                _useCooldown = Mathf.Max(_useCooldown, 0.20f);
+                return;
+            }
+        }
+
+        // Alchemy herb seeds (Items 307..312, 2357) are Material items in this registry,
+        // so route direct place attempts before category dispatch.
+        if (selected.ItemId != null && SmartCursorHelper.IsHerbSeedItem(selected.ItemId))
+        {
+            if (TryPlaceBlock()) _useCooldown = Mathf.Max(_useCooldown, 10f / 60f);
+            return;
+        }
+
+        // Vanilla PlaceThing_PaintScraper_LongMoss also works on directly aimed LongMoss,
+        // independent of Smart Cursor targeting.
+        if (selected.ItemId != null && SmartCursorHelper.IsPaintScraper(selected.ItemId) &&
+            TryScrapePaintDirectAim(selected.ItemId))
+        {
+            _useCooldown = Mathf.Max(_useCooldown, 10f / 60f);
+            return;
+        }
 
         // Special tools / equipment activated directly from hotbar
         if (selected.ItemId != null && _main?.Wiring != null &&
@@ -1068,10 +1133,11 @@ public partial class Player : CharacterBody3D, IDamageable
                 TryMineOrChop();
             }
         }
-        // Several explicit definitions (e.g. golden pirate furniture) are materials.
-        // The placed mesh registry determines whether their world action is placement.
+        // Several explicit definitions (e.g. golden pirate furniture, UltrabrightTorch) are materials.
+        // The placed mesh / torch registries determine whether their world action is placement.
         else if (type.Category == ItemCategory.Block || PlacedHouseItem.HasModel(selected.ItemId) ||
-            MoonBossTrophyCatalog.TryGet(selected.ItemId, out _))
+            MoonBossTrophyCatalog.TryGet(selected.ItemId, out _) ||
+            TorchGodCatalog.IsTorchItem(selected.ItemId))
         {
             if (TryPlaceBlock())
                 _useCooldown = Mathf.Max(_useCooldown, PlacementCooldownSeconds);
@@ -1370,7 +1436,11 @@ public partial class Player : CharacterBody3D, IDamageable
         ("GreenSolution", "Purify"),
         ("BlueSolution", "Hallow"),
         ("PurpleSolution", "Corruption"),
+        ("DarkBlueSolution", "Mushroom"),
         ("RedSolution", "Crimson"),
+        ("SandSolution", "Sand"),
+        ("SnowSolution", "Snow"),
+        ("DirtSolution", "Dirt"),
     ];
 
     /// <summary>
@@ -1421,20 +1491,12 @@ public partial class Player : CharacterBody3D, IDamageable
                         Vector3I cell = hit.Position + new Vector3I(dx, dy, dz);
                         int model = (int)tool.GetVoxel(cell);
                         if (model <= 0) continue;
-                        string id = Blocks.Id(model);
-                        string pure = id switch
-                        {
-                            "CorruptGrass" or "CrimsonGrass" or "HallowedGrass" => "Grass",
-                            "Ebonstone" or "Crimstone" or "Pearlstone" or "FleshBlock" => "Stone",
-                            "Pearlsand" => "Sand",
-                            _ => id,
-                        };
-                        if (pure == id) continue;
-                        int next = Blocks.Model(pure);
-                        if (next <= 0) continue;
+                        int next = WorldConvertRules.ConvertModel(model, WorldConvertRules.Purify);
+                        if (next == model) continue;
                         tool.SetVoxel(cell, (ulong)next);
                         _main.Persistence?.RecordVoxelEdit(cell, next);
                         _main.Network?.NotifyLocalVoxelEdit(cell, next);
+                        _main.MossSystem?.NotifyBlockChanged(cell, next);
                         converted++;
                     }
             if (converted == 0) return false;
@@ -1822,6 +1884,28 @@ public partial class Player : CharacterBody3D, IDamageable
         return closest;
     }
 
+    private PlacedTorch? TargetPlacedTorch(Vector3 from, Vector3 end)
+    {
+        if (_main == null) return null;
+        PlacedTorch? closest = null;
+        float best = float.PositiveInfinity;
+        foreach (var node in GetTree().GetNodesInGroup("placed_torch"))
+        {
+            if (node is not PlacedTorch torch || torch.GetParent() != _main || torch.IsQueuedForDeletion())
+                continue;
+            Vector3 center = torch.GlobalPosition + Vector3.Up * (Constants.BlockSize * 0.5f);
+            var bounds = new Aabb(
+                center - new Vector3(0.25f, 0.28f, 0.25f),
+                new Vector3(0.50f, 0.56f, 0.50f));
+            if (!bounds.IntersectsSegment(from, end)) continue;
+            float d = from.DistanceSquaredTo(center);
+            if (d >= best) continue;
+            best = d;
+            closest = torch;
+        }
+        return closest;
+    }
+
     private bool TryMineFurniture(float distance)
     {
         var from = _camera3D.GlobalPosition;
@@ -1831,6 +1915,10 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         if (TargetOceanCoral(from, end) is { } oceanCoral && oceanCoral.Harvest(_main!))
             return true;
+        var targetedTorch = TargetPlacedTorch(from, end);
+        float torchDistSq = targetedTorch != null
+            ? from.DistanceSquaredTo(targetedTorch.GlobalPosition + Vector3.Up * (Constants.BlockSize * 0.5f))
+            : float.PositiveInfinity;
         PlacedHouseItem? closest = null;
         float best = float.PositiveInfinity;
         foreach (var node in GetTree().GetNodesInGroup("hanging_banners"))
@@ -1853,7 +1941,15 @@ public partial class Player : CharacterBody3D, IDamageable
         if (floor != null) best = from.DistanceSquaredTo(floor.ModelBounds.GetCenter());
         var statue = PlacedHouseItem.TargetSmallDecor(_main, from, end, best);
         if (statue != null) best = from.DistanceSquaredTo(statue.GlobalPosition);
-        if (TargetDoor(from, end) is { } door)
+        var door = TargetDoor(from, end);
+        if (targetedTorch != null && torchDistSq < best &&
+            (box == null || torchDistSq < from.DistanceSquaredTo(box.CrateBounds.GetCenter())) &&
+            (storage == null || torchDistSq < from.DistanceSquaredTo(storage.Bounds.GetCenter())) &&
+            (door == null || torchDistSq < from.DistanceSquaredTo(door.DoorBounds.GetCenter())))
+        {
+            return targetedTorch.BreakAndDrop(_main);
+        }
+        if (door != null)
         {
             float d = from.DistanceSquaredTo(door.DoorBounds.GetCenter());
             if (d < best && (box == null || d < from.DistanceSquaredTo(box.CrateBounds.GetCenter())) &&
@@ -2116,6 +2212,7 @@ public partial class Player : CharacterBody3D, IDamageable
         PlacedHouseItem.FloorSupportChanged(_main, voxelPos);
         _main?.Persistence?.RecordVoxelEdit(voxelPos, newModel);
         _main?.Network?.NotifyLocalVoxelEdit(voxelPos, newModel);
+        _main?.MossSystem?.NotifyBlockChanged(voxelPos, newModel);
         CascadeUnsupportedAbove(tool, voxelPos);
     }
 
@@ -2248,7 +2345,11 @@ public partial class Player : CharacterBody3D, IDamageable
                 {
                     int supportModel = (int)tool.GetVoxel(cell + Vector3I.Down);
                     string supportId = supportModel <= 0 ? string.Empty : Blocks.Id(supportModel);
-                    if (!Blocks.IsValidPlantSupport(blockId, supportId, supportModel))
+                    bool supported = Blocks.IsHerbModel(model)
+                        ? PlacedHouseItem.IsHerbPlanterOrPotAt(_main, changedCell) ||
+                          Blocks.IsValidPlantSupport(blockId, supportId, supportModel)
+                        : Blocks.IsValidPlantSupport(blockId, supportId, supportModel);
+                    if (!supported)
                     {
                         CutPlant(tool, cell);
                         cell += Vector3I.Up;
@@ -2352,6 +2453,7 @@ public partial class Player : CharacterBody3D, IDamageable
         PlacedHouseItem.FloorSupportChanged(_main, voxelPos);
         _main.Persistence?.RecordVoxelEdit(voxelPos, nextModel);
         _main.Network?.NotifyLocalVoxelEdit(voxelPos, nextModel);
+        _main.MossSystem?.NotifyBlockChanged(voxelPos, nextModel);
         CascadeUnsupportedAbove(tool, voxelPos);
         SoundManager.PlayDig(blockId, _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
         return true;
@@ -2371,6 +2473,23 @@ public partial class Player : CharacterBody3D, IDamageable
     public int SuffocationDamageEvents { get; private set; }
     public int SuffocationDelayTicks => _suffocateDelay;
     public bool InSuffocatingBlockForTest => IsInsideSuffocatingBlock();
+
+    /// <summary>Vanilla tile-contact damage diagnostics (ImmunityCooldownID.TileContactDamage).</summary>
+    public int TileContactDamageEvents { get; private set; }
+    public int ThornsDestroyedByTouch { get; private set; }
+    public int TileContactCooldownTicks => _tileContactDamageTicks;
+
+    public void ResetTileContactCooldownForTest() => _tileContactDamageTicks = 0;
+
+    /// <summary>Deterministic fixed 60Hz thorn touch-contact tick advance for tests.</summary>
+    public void AdvanceThornContactForTest(int ticks)
+    {
+        for (int i = 0; i < Math.Max(0, ticks); i++)
+        {
+            if (_tileContactDamageTicks > 0) _tileContactDamageTicks--;
+            UpdateThornContact();
+        }
+    }
 
     /// <summary>
     /// Deterministic fixed 60Hz suffocation tick advance for tests (also ticks buff timers
@@ -2507,7 +2626,125 @@ public partial class Player : CharacterBody3D, IDamageable
         }
     }
 
-    private void RemoveTerrainCell(VoxelTool tool, Vector3I cell)
+    /// <summary>
+    /// Vanilla Player.GetHurtTile + ApplyTouchDamage for thorn tiles:
+    /// TouchDamageImmediate (32=10, 69=17, 352=10, 655=100), ImmunityCooldownID
+    /// TileContactDamage 40-tick cooldown (20 when final damage is 1), and
+    /// TileID.Sets.TouchDamageDestroyTile kills the touched thorn with no item drop.
+    /// </summary>
+    private void UpdateThornContact()
+    {
+        if (_main?.Terrain == null || IsDead) return;
+        using var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return;
+        if (!TryFindTouchingThorn(tool, out Vector3I cell, out int tileId)) return;
+
+        int rawDamage = ThornRules.TouchDamage(tileId);
+        if (rawDamage > 0)
+        {
+            // Vanilla ApplyTouchDamage rolls Main.DamageVar(num, 0f - luck) before Hurt,
+            // so the variance roll is consumed even while TileContactDamage is cooling down.
+            int rollCount = 0;
+            int NextDamageVarInt(int min, int maxExclusive)
+            {
+                int forced = rollCount++ == 0
+                    ? DamageVarFirstRollOverrideForTest
+                    : DamageVarBonusRollOverrideForTest;
+                if (forced != int.MinValue)
+                    return Math.Clamp(forced, min, maxExclusive - 1);
+                return GD.RandRange(min, maxExclusive - 1);
+            }
+            float NextDamageVarFloat()
+            {
+                if (!float.IsNaN(DamageVarLuckProcOverrideForTest))
+                    return Mathf.Clamp(DamageVarLuckProcOverrideForTest, 0f, 1f);
+                return GD.Randf();
+            }
+            int damage = DamageVariance.Roll(rawDamage, 0f - Luck, NextDamageVarInt, NextDamageVarFloat);
+            if (_tileContactDamageTicks <= 0)
+            {
+                int netDamage = ApplyDamageAmount(damage, Vector3.Zero, 0f,
+                    applyKnockback: false, setInvincibility: false);
+                if (netDamage > 0)
+                {
+                    _tileContactDamageTicks = netDamage == 1 ? 20 : 40;
+                    TileContactDamageEvents++;
+                }
+            }
+        }
+        if (ThornRules.DestroysTileOnTouch(tileId))
+        {
+            bool destroyed = _main.Thorns?.DestroyThornByTouch(tool, cell) == true;
+            if (!destroyed)
+            {
+                RemoveTerrainCell(tool, cell);
+                destroyed = true;
+            }
+            if (destroyed) ThornsDestroyedByTouch++;
+        }
+    }
+
+    /// <summary>
+    /// 3D mapping of Collision.HurtTiles for thorn tiles: the player's vertical capsule
+    /// (without the 2px suffocation inset) overlapping a voxel cell containing a thorn.
+    /// </summary>
+    private bool TryFindTouchingThorn(VoxelTool tool, out Vector3I foundCell, out int foundTileId)
+    {
+        foundCell = default;
+        foundTileId = -1;
+        if (_main?.Terrain == null || IsDead) return false;
+        if (_main.FluidSystem?.PlayerShimmering == true) return false;
+        var shapeNode = BodyShape;
+        if (shapeNode == null || !GodotObject.IsInstanceValid(shapeNode)) return false;
+
+        Vector3 center = _main.Terrain.ToLocal(shapeNode.GlobalPosition);
+        float radiusWorld = 0.45f;
+        float halfHeightWorld = GetFeetOffsetY();
+        if (shapeNode.Shape is CapsuleShape3D capsule)
+        {
+            radiusWorld = capsule.Radius;
+            halfHeightWorld = capsule.Height * 0.5f;
+        }
+        float radius = Math.Max(0.05f, radiusWorld / Constants.BlockSize);
+        float halfHeight = Math.Max(radius, halfHeightWorld / Constants.BlockSize);
+        float segmentHalf = Math.Max(0f, halfHeight - radius);
+        float segMinY = center.Y - segmentHalf;
+        float segMaxY = center.Y + segmentHalf;
+        const float epsilon = 0.001f;
+        int minX = Mathf.FloorToInt(center.X - radius - epsilon);
+        int maxX = Mathf.FloorToInt(center.X + radius + epsilon);
+        int minY = Mathf.FloorToInt(center.Y - halfHeight - epsilon);
+        int maxY = Mathf.FloorToInt(center.Y + halfHeight + epsilon);
+        int minZ = Mathf.FloorToInt(center.Z - radius - epsilon);
+        int maxZ = Mathf.FloorToInt(center.Z + radius + epsilon);
+        float radiusSq = radius * radius + 1e-4f;
+
+        for (int x = minX; x <= maxX; x++)
+            for (int y = minY; y <= maxY; y++)
+                for (int z = minZ; z <= maxZ; z++)
+                {
+                    var cell = new Vector3I(x, y, z);
+                    int model = (int)tool.GetVoxel(cell);
+                    if (model <= 0) continue;
+                    int tileId = Blocks.TileId(Blocks.Id(model));
+                    if (ThornRules.TouchDamage(tileId) <= 0) continue;
+                    float dx = Math.Max(0f, Math.Max(x - center.X, center.X - (x + 1f)));
+                    float dz = Math.Max(0f, Math.Max(z - center.Z, center.Z - (z + 1f)));
+                    float dy = Math.Max(0f, Math.Max(segMinY - (y + 1f), y - segMaxY));
+                    if (dx * dx + dy * dy + dz * dz <= radiusSq)
+                    {
+                        foundCell = cell;
+                        foundTileId = tileId;
+                        return true;
+                    }
+                }
+        return false;
+    }
+
+    private void RemoveTerrainCell(VoxelTool tool, Vector3I cell) =>
+        RemoveTerrainCell(tool, cell, replicate: true);
+
+    private void RemoveTerrainCell(VoxelTool tool, Vector3I cell, bool replicate)
     {
         _main?.MiningSystem?.ClearBlockDamage(cell);
         PlacedHouseItem.DoorAt(_main, cell, support: true)?.TakeDoor(_main);
@@ -2527,7 +2764,9 @@ public partial class Player : CharacterBody3D, IDamageable
                     net.NotifyHostWallRemoved(solid, normal);
         }
         _main.Persistence?.RecordVoxelEdit(cell, 0);
-        _main.Network?.NotifyLocalVoxelEdit(cell, 0);
+        if (replicate)
+            _main.Network?.NotifyLocalVoxelEdit(cell, 0);
+        _main.MossSystem?.NotifyBlockChanged(cell, 0);
         CascadeUnsupportedAbove(tool, cell);
         RefreshTrackConnectivity(cell);
     }
@@ -2577,6 +2816,8 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         int model = (int)tool.GetVoxel(voxelPos);
         string blockId = Blocks.Id(model);
+        if (Blocks.TryGetHerbVariant(model, out int herbStyle, out int herbStage))
+            return CutHerb(tool, voxelPos, blockId, herbStyle, herbStage);
         // Vanilla WorldGen.KillTile_GetItemDrops case 624: Abigail's Flower always drops 5114.
         if (blockId == world.AbigailFlowerRules.PlantBlockId)
         {
@@ -2608,7 +2849,10 @@ public partial class Player : CharacterBody3D, IDamageable
             hayCount = PlantDropRules.SickleHayDropCount(blockId, roll);
         }
         RemoveTerrainCell(tool, voxelPos);
-        SoundManager.PlayDig("Grass", _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
+        Vector3 cutCenter = _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
+        SoundManager.PlayDig("Grass", cutCenter);
+        if (blockId == "LongMoss" && Blocks.TryGetLongMossVariant(model, out var longMossVariant))
+            MiningDust.Spawn(_main, cutCenter, BlockPalette.LongMossTileId, true, "LongMoss", longMossVariant.Style);
         if (dropSeed)
             Inventory.AddItem(PlantDropRules.SeedItemId, 1);
         if (skyBlueFlowerCount > 0)
@@ -2627,6 +2871,38 @@ public partial class Player : CharacterBody3D, IDamageable
             Inventory.AddItem(PlantDropRules.AshGrassSeedsItemId, ashPlantsSeedCount);
         if (hayCount > 0)
             Inventory.AddItem(PlantDropRules.HayItemId, hayCount);
+        return true;
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.KillTile_GetItemDrops case 83/84 plus tile 82 empty drops.
+    /// Staff of Regrowth / Acorn Axe boosts herb 1..2 and seeds 1..5.
+    /// </summary>
+    private bool CutHerb(VoxelTool tool, Vector3I voxelPos, string blockId, int style, int stage)
+    {
+        if (_main == null) return false;
+        var env = HerbGrowthSystem.EnvironmentAt(_main, voxelPos);
+        bool harvestableWithSeed = HerbRules.IsHarvestableWithSeed(stage, style, env, voxelPos.Y);
+        bool staffBonus = Inventory.SelectedItem?.ItemId is { } held &&
+            SmartCursorHelper.IsStaffOfRegrowth(held);
+        int Next(int min, int max)
+        {
+            if (max <= 3 && HerbHarvestCountRollOverrideForTest >= 0)
+                return min + (HerbHarvestCountRollOverrideForTest % Math.Max(1, max - min));
+            if (max > 3 && HerbSeedCountRollOverrideForTest >= 0)
+                return min + (HerbSeedCountRollOverrideForTest % Math.Max(1, max - min));
+            return GD.RandRange(min, max - 1);
+        }
+        var harvest = HerbRules.GetHarvest(stage, style, harvestableWithSeed, staffBonus, Next);
+        int tileId = Blocks.TileId(blockId);
+        RemoveTerrainCell(tool, voxelPos);
+        Vector3 center = _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
+        SoundManager.PlayDig("Grass", center);
+        MiningDust.Spawn(_main, center, tileId, true, blockId, style);
+        if (!string.IsNullOrEmpty(harvest.HerbItemId) && harvest.HerbCount > 0)
+            Inventory.AddItem(harvest.HerbItemId!, harvest.HerbCount);
+        if (!string.IsNullOrEmpty(harvest.SeedItemId) && harvest.SeedCount > 0)
+            Inventory.AddItem(harvest.SeedItemId!, harvest.SeedCount);
         return true;
     }
 
@@ -2973,6 +3249,54 @@ public partial class Player : CharacterBody3D, IDamageable
         return hit.Position - (Vector3I)_main.Terrain.ToLocal(GlobalPosition).Floor();
     }
 
+    /// <summary>
+    /// Vanilla Staff of Regrowth / Acorn Axe tile cultivation at a targeted cell:
+    /// Dirt -> Grass (createTile 2), Stone -> moss, GrayBrick -> moss brick using the
+    /// Player.PlaceThing_Tiles_PlaceIt_StaffOfRegrowthCheck 50x50 moss/moss-brick scan.
+    /// Returns false when the targeted block is not a valid staff target.
+    /// </summary>
+    public bool UseStaffOfRegrowthAtForTest(Vector3I cell) => TryApplyStaffOfRegrowth(cell);
+
+    private bool TryApplyStaffOfRegrowth(Vector3I cell)
+    {
+        if (_main?.Terrain == null) return false;
+        using var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        int current = (int)tool.GetVoxel(cell);
+        if (current <= 0) return false;
+        string currentId = Blocks.Id(current);
+        int shape = Blocks.ShapeOf(current);
+        string? replacementId;
+        if (currentId == "Dirt")
+        {
+            replacementId = "Grass";
+            // Vanilla placeable Grass resets half-brick/slope framing.
+            shape = 0;
+        }
+        else if (currentId is "Stone" or "GrayBrick")
+        {
+            Vector3 local = _main.Terrain.ToLocal(GlobalPosition);
+            var center = new Vector3I(
+                Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
+            replacementId = MossConversionSystem.ResolveStaffOfRegrowthMoss(
+                currentId, tool, center, StaffOfRegrowthMossRollOverrideForTest);
+        }
+        else
+        {
+            return false;
+        }
+        if (string.IsNullOrEmpty(replacementId)) return false;
+        int model = shape == 0 ? Blocks.Model(replacementId) : Blocks.Model(replacementId, shape);
+        if (model <= 0) model = Blocks.Model(replacementId);
+        if (model <= 0) return false;
+        tool.SetVoxel(cell, (ulong)model);
+        _main.MiningSystem?.ClearBlockDamage(cell);
+        _main.Persistence?.RecordVoxelEdit(cell, model);
+        _main.Network?.NotifyLocalVoxelEdit(cell, model);
+        _main.MossSystem?.NotifyBlockChanged(cell, model);
+        return true;
+    }
+
     private bool TryPlaceBlock()
     {
         if (SmartCursorShowing)
@@ -2991,7 +3315,8 @@ public partial class Player : CharacterBody3D, IDamageable
                 return false;
             }
             if (smart.Kind is SmartCursorTargetKind.PlacePlatform or SmartCursorTargetKind.PlaceTorch
-                or SmartCursorTargetKind.PlaceBlock or SmartCursorTargetKind.PlaceWire)
+                or SmartCursorTargetKind.PlaceBlock or SmartCursorTargetKind.PlaceWire
+                or SmartCursorTargetKind.PlantMoss)
             {
                 if (!_smartCursor.TileTargetDesired(smart.VoxelPos))
                     return false;
@@ -3004,6 +3329,10 @@ public partial class Player : CharacterBody3D, IDamageable
             TargetCrate(hit?.Distance / Constants.BlockSize ?? reachBlocks * Constants.BlockSize) is { } support)
             return PlaceSelectedBlockAt(support.VoxelPos + Vector3I.Up * 2);
         if (hit == null) return false;
+        // Vanilla WorldGen.PlaceTile moss branch: moss items replace the aimed Stone or
+        // GrayBrick tile itself instead of placing into the adjacent air cell.
+        if (MossConversionSystem.IsMossItem(Inventory.SelectedItem?.ItemId))
+            return PlaceSelectedBlockAt(hit.Position);
         // Actuators attach to the aimed solid block tile (vanilla tile.actuator()).
         if (Inventory.SelectedItem?.ItemId == "Actuator")
             return PlaceSelectedBlockAt(hit.Position);
@@ -3013,7 +3342,10 @@ public partial class Player : CharacterBody3D, IDamageable
             return ReplaceBlockAt(hit.Position);
         int hitModel = _main.GetVoxelModel(hit.Position);
         Vector3I target = Blocks.IsCuttableModel(hitModel) ? hit.Position : hit.PreviousPosition;
-        return PlaceSelectedBlockAt(target);
+        Vector3I preferredNormal = Blocks.IsCuttableModel(hitModel)
+            ? Vector3I.Up
+            : hit.PreviousPosition - hit.Position;
+        return PlaceSelectedBlockAt(target, preferredNormal);
     }
 
     public bool ReplaceBlockAt(Vector3I voxel)
@@ -3034,6 +3366,7 @@ public partial class Player : CharacterBody3D, IDamageable
         PlacedHouseItem.FloorSupportChanged(_main, voxel);
         _main.Persistence.RecordVoxelEdit(voxel, model);
         _main.Network?.NotifyLocalVoxelEdit(voxel, model);
+        _main.MossSystem?.NotifyBlockChanged(voxel, model);
         CascadeUnsupportedAbove(tool, voxel);
         FallingBlockSystem.Ensure(_main).NotifyPlacedBlock(tool, voxel);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
@@ -3154,11 +3487,18 @@ public partial class Player : CharacterBody3D, IDamageable
     }
 
     /// <summary>Place the currently selected block item at the target voxel coordinate.</summary>
-    public bool PlaceSelectedBlockAt(Vector3I voxelPos)
+    public bool PlaceSelectedBlockAt(Vector3I voxelPos) =>
+        PlaceSelectedBlockAt(voxelPos, Vector3I.Zero);
+
+    /// <summary>Place the currently selected block or torch item at the target voxel coordinate with an optional aimed face normal.</summary>
+    public bool PlaceSelectedBlockAt(Vector3I voxelPos, Vector3I preferredNormal)
     {
         if (_main?.Terrain == null) return false;
         var selected = Inventory.SelectedItem;
         if (selected == null || selected.IsEmpty || string.IsNullOrEmpty(selected.ItemId)) return false;
+
+        if (selected.ItemId != null && SmartCursorHelper.IsHerbSeedItem(selected.ItemId))
+            return TryPlantHerbAt(voxelPos, selected.ItemId);
 
         if (selected.ItemId != "Wire" && PlacedHouseItem.DoorAt(_main, voxelPos) != null) return false;
         if (selected.ItemId != "Wire" && PlacedHouseItem.FloorAt(_main, voxelPos) != null) return false;
@@ -3193,20 +3533,47 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         }
 
-        // Special case: Torch places a warm 3D light-emitting PlacedTorch node
-        if (selected.ItemId == "Torch")
+        // Special case: all 24 vanilla torches place a sculpted 3D dual-state PlacedTorch node.
+        if (TorchGodCatalog.TryGetStyleFromItemId(selected.ItemId, out int rawTorchStyle))
         {
-            var tTool = _main.Terrain.GetVoxelTool();
+            using var tTool = _main.Terrain.GetVoxelTool();
             if (tTool == null || tTool.GetVoxel(voxelPos) != 0) return false;
-            Vector3 torchWorld = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0.0f, 0.5f));
-            int torchStyle = UnlockedBiomeTorches && UsingBiomeTorches
+            if (PlacedTorch.FindAtCell(_main, voxelPos) != null) return false;
+            Vector3 torchWorld = PlacedTorch.CellWorldPosition(_main, voxelPos);
+            int torchStyle = rawTorchStyle == TorchGodCatalog.StyleTorch && UnlockedBiomeTorches && UsingBiomeTorches
                 ? TorchGodCatalog.ResolveBiomeStyle(_main, torchWorld)
-                : TorchGodCatalog.StyleTorch;
-            var torch = new PlacedTorch { Position = torchWorld, TorchStyle = torchStyle };
+                : rawTorchStyle;
+
+            // Vanilla TileObjectData WaterPlacement / LavaPlacement: only Cursed (8), Ichor (11),
+            // and Coral (17) torches may be placed inside liquids.
+            FluidType cellFluid = _main.FluidSystem?.GetFluidAt(torchWorld + Vector3.Up * 0.22f) ?? FluidType.None;
+            if (cellFluid != FluidType.None && !TorchGodCatalog.IsWaterTorch(torchStyle))
+                return false;
+
+            // Resolve floor / side-wall / back-wall support (vanilla WorldGen.CheckTorch).
+            // Interactive raycast placements (preferredNormal != Zero) require valid support;
+            // direct headless coord calls (preferredNormal == Zero) keep legacy fallback when
+            // placed into an empty air cell for compatibility with network sync tests.
+            bool hasSupport = PlacedTorch.TryResolveSupport(
+                _main, voxelPos, preferredNormal, out var mountNormal, out _);
+            if (!hasSupport)
+            {
+                if (preferredNormal != Vector3I.Zero)
+                    return false;
+                mountNormal = Vector3I.Up;
+            }
+
+            var torch = new PlacedTorch
+            {
+                Position = torchWorld,
+                TorchStyle = torchStyle,
+                MountNormal = mountNormal,
+            };
             torch.AddToGroup("placed_torch");
             _main.AddChild(torch);
             _main.Network?.NotifyTorchPlaced(voxelPos, torchStyle);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            SoundManager.Play("Dig_0", -6f, 0.08f);
             return true;
         }
 
@@ -3403,6 +3770,28 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         }
 
+        // Vanilla moss items convert an existing Stone/GrayBrick tile in place instead of
+        // occupying an empty voxel cell (WorldGen.PlaceTile Main.tileMoss branch).
+        if (MossConversionSystem.IsMossItem(selected.ItemId))
+        {
+            using var mossTool = _main.Terrain.GetVoxelTool();
+            if (mossTool == null) return false;
+            int mossTargetModel = (int)mossTool.GetVoxel(voxelPos);
+            if (mossTargetModel <= 0) return false;
+            string existingBlockId = Blocks.Id(mossTargetModel);
+            if (!MossConversionSystem.TryGetMossPlacement(selected.ItemId, existingBlockId, out string mossBlockId))
+                return false;
+            int mossModel = Blocks.Model(mossBlockId);
+            if (mossModel <= 0) return false;
+            mossTool.SetVoxel(voxelPos, (ulong)mossModel);
+            _main.MiningSystem?.ClearBlockDamage(voxelPos);
+            _main.Persistence?.RecordVoxelEdit(voxelPos, mossModel);
+            _main.Network?.NotifyLocalVoxelEdit(voxelPos, mossModel);
+            _main.MossSystem?.NotifyBlockChanged(voxelPos, mossModel);
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            return true;
+        }
+
         string? blockId = Blocks.BlockIdFromItem(selected.ItemId);
         if (string.IsNullOrEmpty(blockId)) return false;
 
@@ -3425,6 +3814,7 @@ public partial class Player : CharacterBody3D, IDamageable
         tool.SetVoxel(voxelPos, (ulong)modelId);
         _main.Persistence?.RecordVoxelEdit(voxelPos, modelId);
         _main.Network?.NotifyLocalVoxelEdit(voxelPos, modelId);
+        _main.MossSystem?.NotifyBlockChanged(voxelPos, modelId);
         if (BlockPalette.IsTrackBlock(blockId))
             RefreshTrackConnectivity(voxelPos);
         FallingBlockSystem.Ensure(_main).NotifyPlacedBlock(tool, voxelPos);
@@ -6037,6 +6427,125 @@ public partial class Player : CharacterBody3D, IDamageable
         AddChild(_handTorchLight);
     }
 
+    private void ClearHeldItemSurfaceOverrides()
+    {
+        if (_heldItemMesh == null) return;
+        _heldItemMesh.MaterialOverride = null;
+        int slots = _heldItemMesh.GetSurfaceOverrideMaterialCount();
+        for (int i = 0; i < slots; i++)
+            _heldItemMesh.SetSurfaceOverrideMaterial(i, null);
+    }
+
+    private void ApplyHeldTorchMaterials(ArrayMesh activeMesh, int style, bool isLit)
+    {
+        if (_heldItemMesh == null) return;
+        ClearHeldItemSurfaceOverrides();
+        var shader = PlacedTorch.LoadTorchShader();
+        if (shader == null)
+        {
+            _heldItemMesh.MaterialOverride = _heldVoxelMat;
+            return;
+        }
+
+        _heldTorchShaftMat ??= new ShaderMaterial { Shader = shader };
+        _heldTorchFlameMat ??= new ShaderMaterial { Shader = shader };
+
+        int shaftIdx = 0;
+        int flameIdx = -1;
+        int surfaceCount = activeMesh.GetSurfaceCount();
+        for (int i = 0; i < surfaceCount; i++)
+        {
+            var mat = activeMesh.SurfaceGetMaterial(i) as StandardMaterial3D;
+            bool isFlame = mat != null && (mat.ResourceName == "Flame" || mat.EmissionEnabled);
+            if (isFlame && flameIdx < 0) flameIdx = i;
+            else if (!isFlame) shaftIdx = i;
+        }
+
+        Color baseLight = TorchGodCatalog.StyleLightColor(style);
+        if (isLit)
+        {
+            Vector3 warmShaftTint = new(
+                Mathf.Lerp(0.92f, Mathf.Clamp(baseLight.R, 0.72f, 1.15f), 0.30f),
+                Mathf.Lerp(0.92f, Mathf.Clamp(baseLight.G, 0.72f, 1.15f), 0.30f),
+                Mathf.Lerp(0.92f, Mathf.Clamp(baseLight.B, 0.72f, 1.15f), 0.30f));
+            _heldTorchShaftMat.SetShaderParameter("light_tint", warmShaftTint);
+            _heldTorchShaftMat.SetShaderParameter("shade_strength", 0.28f);
+            _heldTorchShaftMat.SetShaderParameter("emissive_boost", 0.0f);
+            _heldTorchShaftMat.SetShaderParameter("is_flame", 0.0f);
+            if (shaftIdx >= 0 && shaftIdx < surfaceCount)
+                _heldItemMesh.SetSurfaceOverrideMaterial(shaftIdx, _heldTorchShaftMat);
+
+            if (flameIdx >= 0 && flameIdx < surfaceCount)
+            {
+                float flameBaseY = activeMesh.HasMeta("flame_base_y")
+                    ? (float)activeMesh.GetMeta("flame_base_y").AsDouble()
+                    : 10f;
+                _heldTorchFlameMat.SetShaderParameter("shade_strength", 0.14f);
+                _heldTorchFlameMat.SetShaderParameter("emissive_boost", 0.14f);
+                _heldTorchFlameMat.SetShaderParameter("is_flame", 1.0f);
+                _heldTorchFlameMat.SetShaderParameter("flame_base_y", flameBaseY);
+                _heldTorchFlameMat.SetShaderParameter("phase_seed", 0.5f);
+                _heldItemMesh.SetSurfaceOverrideMaterial(flameIdx, _heldTorchFlameMat);
+            }
+        }
+        else
+        {
+            _heldTorchShaftMat.SetShaderParameter("light_tint", new Vector3(0.56f, 0.58f, 0.64f));
+            _heldTorchShaftMat.SetShaderParameter("shade_strength", 0.32f);
+            _heldTorchShaftMat.SetShaderParameter("emissive_boost", 0.0f);
+            _heldTorchShaftMat.SetShaderParameter("is_flame", 0.0f);
+            if (surfaceCount > 0)
+                _heldItemMesh.SetSurfaceOverrideMaterial(0, _heldTorchShaftMat);
+        }
+    }
+
+    private void UpdateHeldTorchDynamicAnimation(int style, bool isLit)
+    {
+        double now = Time.GetTicksMsec() / 1000.0;
+        if (_handTorchLight != null)
+        {
+            _handTorchLight.Visible = isLit;
+            if (isLit)
+            {
+                Color c = TorchGodCatalog.StyleDynamicLightColor(style, now);
+                _handTorchLight.LightColor = new Color(
+                    Mathf.Clamp(c.R, 0.08f, 1.0f),
+                    Mathf.Clamp(c.G, 0.08f, 1.0f),
+                    Mathf.Clamp(c.B, 0.08f, 1.0f));
+            }
+        }
+        if (!isLit || _heldTorchFlameMat == null) return;
+
+        float t = (float)now + 0.5f;
+        float flicker = 1.04f + 0.07f * Mathf.Sin(t * 14.5f) + 0.04f * Mathf.Sin(t * 23.2f);
+        if (style == TorchGodCatalog.StyleRainbow)
+        {
+            Color dyn = TorchGodCatalog.StyleDynamicLightColor(style, now);
+            Vector3 tint = new(
+                Mathf.Lerp(0.28f, 1.15f, Mathf.Clamp(dyn.R, 0f, 1f)) * flicker,
+                Mathf.Lerp(0.28f, 1.15f, Mathf.Clamp(dyn.G, 0f, 1f)) * flicker,
+                Mathf.Lerp(0.28f, 1.15f, Mathf.Clamp(dyn.B, 0f, 1f)) * flicker);
+            _heldTorchFlameMat.SetShaderParameter("light_tint", tint);
+            _heldTorchShaftMat?.SetShaderParameter("light_tint", new Vector3(
+                Mathf.Lerp(0.84f, tint.X, 0.25f),
+                Mathf.Lerp(0.84f, tint.Y, 0.25f),
+                Mathf.Lerp(0.84f, tint.Z, 0.25f)));
+        }
+        else if (style is TorchGodCatalog.StyleDemon or TorchGodCatalog.StyleShimmer)
+        {
+            Color dyn = TorchGodCatalog.StyleDynamicLightColor(style, now);
+            Vector3 tint = new(
+                Mathf.Lerp(0.78f, 1.18f, Mathf.Clamp(dyn.R, 0f, 1f)) * flicker,
+                Mathf.Lerp(0.78f, 1.18f, Mathf.Clamp(dyn.G, 0f, 1f)) * flicker,
+                Mathf.Lerp(0.78f, 1.18f, Mathf.Clamp(dyn.B, 0f, 1f)) * flicker);
+            _heldTorchFlameMat.SetShaderParameter("light_tint", tint);
+        }
+        else
+        {
+            _heldTorchFlameMat.SetShaderParameter("light_tint", Vector3.One * flicker);
+        }
+    }
+
     private void UpdateHeldItemVisual(float delta)
     {
         if (_heldItemMesh == null || _heldItemMat == null) return;
@@ -6046,18 +6555,35 @@ public partial class Player : CharacterBody3D, IDamageable
             ? selected.ItemId
             : string.Empty;
 
-        // Vanilla BiomeTorchHoldStyle: after unlocking Torch God's Favor with the swap enabled,
-        // holding the normal Torch displays the biome torch item sprite (placing uses the same style).
+        // Vanilla BiomeTorchHoldStyle + underwater / Torch God held torch states (Player.cs:41593).
+        bool isTorch = TorchGodCatalog.TryGetStyleFromItemId(itemId, out int heldTorchStyle);
         string iconItemId = itemId;
-        if (itemId == "Torch" && UnlockedBiomeTorches && UsingBiomeTorches)
+        bool heldTorchLit = false;
+        if (isTorch)
         {
-            _torchBiomeStyleTimer -= delta;
-            if (_cachedBiomeTorchStyle < 0 || _torchBiomeStyleTimer <= 0f)
+            if (heldTorchStyle == TorchGodCatalog.StyleTorch && UnlockedBiomeTorches && UsingBiomeTorches)
             {
-                _cachedBiomeTorchStyle = TorchGodCatalog.ResolveBiomeStyle(_main, GlobalPosition);
-                _torchBiomeStyleTimer = 0.5f;
+                _torchBiomeStyleTimer -= delta;
+                if (_cachedBiomeTorchStyle < 0 || _torchBiomeStyleTimer <= 0f)
+                {
+                    _cachedBiomeTorchStyle = TorchGodCatalog.ResolveBiomeStyle(_main, GlobalPosition);
+                    _torchBiomeStyleTimer = 0.5f;
+                }
+                heldTorchStyle = _cachedBiomeTorchStyle;
             }
-            iconItemId = TorchGodCatalog.StyleItemId(_cachedBiomeTorchStyle);
+            else
+            {
+                _cachedBiomeTorchStyle = -1;
+                _torchBiomeStyleTimer = 0f;
+            }
+            iconItemId = TorchGodCatalog.StyleItemId(heldTorchStyle);
+
+            FluidType heldFluid = _main?.FluidSystem?.GetFluidAt(GlobalPosition + Vector3.Up * Constants.BlockSize) ?? FluidType.None;
+            if (heldFluid == FluidType.None)
+                heldFluid = _main?.FluidSystem?.GetFluidAt(GlobalPosition) ?? FluidType.None;
+            bool submerged = heldFluid != FluidType.None;
+            bool happyFunTorchTime = _main?.TorchGod?.IsEventActive == true;
+            heldTorchLit = (!submerged || TorchGodCatalog.IsWaterTorch(heldTorchStyle)) && !happyFunTorchTime;
         }
         else
         {
@@ -6065,16 +6591,48 @@ public partial class Player : CharacterBody3D, IDamageable
             _torchBiomeStyleTimer = 0f;
         }
 
-        string heldKey = itemId + "|" + iconItemId;
+        string heldKey = isTorch
+            ? $"{itemId}|{iconItemId}|{(heldTorchLit ? '1' : '0')}"
+            : $"{itemId}|{iconItemId}";
         if (heldKey != _lastHeldItemId)
         {
             _lastHeldItemId = heldKey;
+            ClearHeldItemSurfaceOverrides();
+            _heldTorchActive = false;
+            _heldTorchStyle = -1;
+            _heldTorchLit = false;
+
             ArrayMesh? voxelMesh = null;
-            if (!string.IsNullOrEmpty(itemId) && ItemRegistry.Exists(itemId) &&
+            if (isTorch)
+            {
+                ArrayMesh? litMesh = DropVisual.ModelFor(iconItemId) ?? DropVisual.ModelFor("Torch");
+                ArrayMesh? offMesh = litMesh != null && litMesh.HasMeta("off_mesh")
+                    ? litMesh.GetMeta("off_mesh").As<ArrayMesh>()
+                    : null;
+                voxelMesh = heldTorchLit ? litMesh : (offMesh ?? litMesh);
+                if (voxelMesh != null)
+                {
+                    _heldTorchActive = true;
+                    _heldTorchStyle = heldTorchStyle;
+                    _heldTorchLit = heldTorchLit;
+                }
+            }
+            else if (!string.IsNullOrEmpty(itemId) && ItemRegistry.Exists(itemId) &&
                 ItemRegistry.Get(itemId).Category is ItemCategory.Weapon or ItemCategory.Tool)
+            {
                 voxelMesh = DropVisual.ModelFor(itemId);
+            }
+
             _heldItemVoxelActive = voxelMesh != null;
-            if (voxelMesh != null && _heldVoxelMat != null)
+            if (_heldTorchActive && voxelMesh != null)
+            {
+                _heldItemMesh.Mesh = voxelMesh;
+                ApplyHeldTorchMaterials(voxelMesh, heldTorchStyle, heldTorchLit);
+                var size = voxelMesh.GetAabb().Size;
+                float longest = MathF.Max(size.X, MathF.Max(size.Y, size.Z));
+                _heldItemMesh.Scale = Vector3.One * (longest > 0.001f ? 0.21f / longest : 0.012f);
+            }
+            else if (voxelMesh != null && _heldVoxelMat != null)
             {
                 _heldItemMesh.Mesh = voxelMesh;
                 _heldItemMesh.MaterialOverride = _heldVoxelMat;
@@ -6091,8 +6649,8 @@ public partial class Player : CharacterBody3D, IDamageable
             var tex = !string.IsNullOrEmpty(iconItemId) ? ItemArt.Icon(iconItemId) ?? ItemArt.Icon(itemId) : null;
             _heldItemMat.AlbedoTexture = tex;
             _heldItemMesh.Visible = !ThirdPersonView && (_heldItemVoxelActive || tex != null);
-            if (_handTorchLight != null)
-                _handTorchLight.Visible = itemId == "Torch";
+            if (_handTorchLight != null && !isTorch)
+                _handTorchLight.Visible = false;
         }
         else if (ThirdPersonView && _heldItemMesh.Visible)
         {
@@ -6103,7 +6661,28 @@ public partial class Player : CharacterBody3D, IDamageable
             _heldItemMesh.Visible = true;
         }
 
-        if (_swingTimer > 0f)
+        if (_heldTorchActive)
+            UpdateHeldTorchDynamicAnimation(_heldTorchStyle, _heldTorchLit);
+
+        if (_heldTorchActive)
+        {
+            // Keep the held 3D torch inside the 0.45m player capsule radius so real depth-testing
+            // renders crisp sconces & flames without ever clipping into adjacent walls.
+            if (_swingTimer > 0f)
+            {
+                _swingTimer = MathF.Max(0f, _swingTimer - delta);
+                float t = 1f - (_swingTimer / Math.Max(0.01f, _swingDuration));
+                float arc = Mathf.Sin(t * Mathf.Pi);
+                _heldItemMesh.Position = new Vector3(0.24f - arc * 0.08f, -0.24f - arc * 0.05f, -0.36f - arc * 0.08f);
+                _heldItemMesh.RotationDegrees = new Vector3(-8f - arc * 36f, -20f + arc * 16f, 6f + arc * 28f);
+            }
+            else
+            {
+                _heldItemMesh.Position = new Vector3(0.24f, -0.24f, -0.36f);
+                _heldItemMesh.RotationDegrees = new Vector3(-8f, -20f, 6f);
+            }
+        }
+        else if (_swingTimer > 0f)
         {
             _swingTimer = MathF.Max(0f, _swingTimer - delta);
             float t = 1f - (_swingTimer / Math.Max(0.01f, _swingDuration));
@@ -6121,6 +6700,10 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool HeldItemUsesVoxelModel => _heldItemVoxelActive;
     public bool HeldItemViewModelVisible => _heldItemMesh?.Visible == true;
     public string HeldItemViewModelMeshPath => _heldItemMesh?.Mesh?.ResourcePath ?? string.Empty;
+    public string HeldItemViewModelMeshName => _heldItemMesh?.Mesh?.ResourceName ?? string.Empty;
+    public bool HeldTorchIsLit => _heldTorchActive && _heldTorchLit;
+    public bool HandTorchLightVisible => _handTorchLight?.Visible == true;
+    public Color HandTorchLightColor => _handTorchLight?.LightColor ?? Colors.Black;
 
     public bool ThirdPersonView { get; private set; }
 
@@ -6821,7 +7404,9 @@ public partial class Player : CharacterBody3D, IDamageable
             return;
         }
         Move(delta);
+        if (_tileContactDamageTicks > 0) _tileContactDamageTicks--;
         UpdateTileSuffocation();
+        UpdateThornContact();
         // GD.Print(Utils.GetChunk(Position));
     }
 

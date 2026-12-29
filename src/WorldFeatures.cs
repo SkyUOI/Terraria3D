@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using Godot;
+using Terraria3D.world;
 
 namespace Terraria3D;
 
@@ -129,8 +131,16 @@ internal static class WorldFeatures
     private static ushort _ash, _ashGrass, _obsidian, _hellstoneOre, _lifeCrystal;
     private static readonly ushort[] _ashPlantFrames = new ushort[BlockPalette.AshPlantFrameCount];
     private static ushort _crispyHoneyBlock, _shimmerBlock;
-    private static ushort _jungleGrass, _hiveBlock, _honeyBlock, _sandModel;
+    private static ushort _jungleGrass, _hiveBlock, _honeyBlock, _sandModel, _sandstoneModel;
     private static ushort _corruptGrass, _crimsonGrass, _hellstoneBrick;
+    private static ushort _corruptJungleGrass, _crimsonJungleGrass;
+    private static readonly ushort[] _mossModels = new ushort[11];
+    private static readonly ushort[] _mossBrickModels = new ushort[11];
+    private static readonly ushort[] _longMossModels = new ushort[11 * 6 * 3];
+    private static readonly ushort[] _herbModels = new ushort[HerbRules.StyleCount * HerbRules.StageCount];
+    private static readonly System.Collections.Generic.Dictionary<ushort, int> _herbSupportStyle = new();
+    private static int _primaryMossColor0, _primaryMossColor1, _primaryMossColor2;
+    private static int _neonMossStyle;
     private static ushort _vines, _jungleVines;
     private static readonly System.Collections.Generic.Dictionary<ushort, byte> _notTheBeesMap = new();
     private static ushort _tier1Ore, _tier2Ore, _tier3Ore, _tier4Ore, _demoniteOre, _crimtaneOre;
@@ -149,6 +159,18 @@ internal static class WorldFeatures
         SurfaceCaveNoise.Seed = seed ^ 0x59e1;
         UnderworldCeilingNoise.Seed = seed ^ 0x3b4d;
         UnderworldFloorNoise.Seed = seed ^ 0x61c9;
+
+        // Vanilla WorldGen.randMoss: three distinct primary colors among Green..Purple
+        // (one per X third) plus one neon moss style among Argon/Xenon/Krypton/Violet.
+        uint mossHash = WorldPlan.HashSeed(seed, 0x4D05u);
+        _primaryMossColor0 = (int)(mossHash % 5u);
+        _primaryMossColor1 = (_primaryMossColor0 + 1 + (int)((mossHash >> 4) % 4u)) % 5;
+        int third = (_primaryMossColor0 + 1 + (int)((mossHash >> 8) % 4u)) % 5;
+        while (third == _primaryMossColor0 || third == _primaryMossColor1)
+            third = (third + 1) % 5;
+        _primaryMossColor2 = third;
+        int[] neonStyles = [8, 7, 6, 9]; // TileID 539 Argon, 536 Xenon, 534 Krypton, 625 Violet
+        _neonMossStyle = neonStyles[(int)((mossHash >> 12) % 4u)];
 
         RefreshBlockCache();
 
@@ -218,8 +240,46 @@ internal static class WorldFeatures
         _hiveBlock = (ushort)Blocks.Model("HiveBlock");
         _honeyBlock = (ushort)Blocks.Model("HoneyBlock");
         _sandModel = (ushort)Blocks.Model("Sand");
+        _sandstoneModel = (ushort)Blocks.Model("Sandstone");
+        string[] mossIds =
+        [
+            "GreenMoss", "BrownMoss", "RedMoss", "BlueMoss", "PurpleMoss", "LavaMoss",
+            "KryptonMoss", "XenonMoss", "ArgonMoss", "VioletMoss", "RainbowMoss",
+        ];
+        for (int i = 0; i < 11; i++)
+        {
+            _mossModels[i] = (ushort)Blocks.Model(mossIds[i]);
+            _mossBrickModels[i] = (ushort)Blocks.Model(mossIds[i] + "Brick");
+        }
+        for (int style = 0; style < 11; style++)
+            for (int face = 0; face < 6; face++)
+                for (int variant = 0; variant < 3; variant++)
+                    _longMossModels[(style * 6 + face) * 3 + variant] =
+                        (ushort)Blocks.LongMossModel(style, face, variant);
+        for (int style = 0; style < HerbRules.StyleCount; style++)
+            for (int stage = 0; stage < HerbRules.StageCount; stage++)
+                _herbModels[style * HerbRules.StageCount + stage] =
+                    (ushort)Blocks.HerbModel(style, stage);
+        _herbSupportStyle.Clear();
+        void MapHerbSupport(int style, params string[] ids)
+        {
+            foreach (string id in ids)
+            {
+                ushort model = (ushort)Blocks.Model(id);
+                if (model != 0) _herbSupportStyle[model] = style;
+            }
+        }
+        MapHerbSupport(0, "Grass", "HallowedGrass", "GolfGrass", "GolfGrassHallowed");
+        MapHerbSupport(1, "JungleGrass");
+        MapHerbSupport(2, "Dirt", "Mud");
+        MapHerbSupport(3, "CorruptGrass", "CrimsonGrass", "CorruptJungleGrass", "CrimsonJungleGrass", "Ebonstone", "Crimstone");
+        MapHerbSupport(4, "Sand", "Pearlsand");
+        MapHerbSupport(5, "AshBlock", "AshGrass");
+        MapHerbSupport(6, "Snow", "Ice", "PurpleIceBlock", "PinkIceBlock", "RedIceBlock");
         _corruptGrass = (ushort)Blocks.Model("CorruptGrass");
         _crimsonGrass = (ushort)Blocks.Model("CrimsonGrass");
+        _corruptJungleGrass = (ushort)Blocks.Model("CorruptJungleGrass");
+        _crimsonJungleGrass = (ushort)Blocks.Model("CrimsonJungleGrass");
         _hellstoneBrick = (ushort)Blocks.Model("HellstoneBrick");
         _vines = (ushort)Blocks.Model("Vines");
         _jungleVines = (ushort)Blocks.Model("JungleVines");
@@ -240,7 +300,7 @@ internal static class WorldFeatures
         // Vanilla TileID.Sets.Conversion mappings for type 1 (Corruption) and 4 (Crimson)
         // used by FinishRemixWorld / SpreadingGrass. Dirt, Mud, Snow and ores/gems are not
         // in the vanilla conversion sets and intentionally stay unchanged. JungleGrass
-        // falls back to the target evil grass because tiles 661/662 are not in this palette.
+        // converts to the evil JungleGrass variants (661/662).
         _remixEvilCorruption.Clear();
         _remixEvilCrimson.Clear();
         void MapRemixEvil(string corruptId, string crimsonId, params string[] sourceIds)
@@ -258,8 +318,10 @@ internal static class WorldFeatures
             }
         }
         MapRemixEvil("CorruptGrass", "CrimsonGrass",
-            "Grass", "CorruptGrass", "CrimsonGrass", "HallowedGrass");
-        MapRemixEvil("CorruptGrass", "CrimsonGrass", "JungleGrass");
+            "Grass", "CorruptGrass", "CrimsonGrass", "HallowedGrass",
+            "GolfGrass", "GolfGrassHallowed");
+        MapRemixEvil("CorruptJungleGrass", "CrimsonJungleGrass",
+            "JungleGrass", "CorruptJungleGrass", "CrimsonJungleGrass");
         MapRemixEvil("Ebonstone", "Crimstone",
             "Stone", "Ebonstone", "Crimstone", "Pearlstone");
         MapRemixEvil("PurpleIceBlock", "RedIceBlock",
@@ -405,12 +467,11 @@ internal static class WorldFeatures
                         next = depth >= NotTheBeesLavaLineDepth ? mushroomGrass : jungleGrass;
                     }
                     // Vanilla FinishNotTheBees: JungleGrass within 20 tiles of Ebonstone or
-                    // Crimstone becomes Corrupt/CrimsonJungleGrass. Palette exposes the base
-                    // evil grass textures (tiles 661/662 are not in BlockPalette).
+                    // Crimstone becomes Corrupt/CrimsonJungleGrass (TileIDs 661/662).
                     else if (next == jungleGrass &&
                         TryNotTheBeesNearEvilChasm(worldX, worldY, worldZ, out bool crimsonNear))
                     {
-                        ushort evilGrass = crimsonNear ? _crimsonGrass : _corruptGrass;
+                        ushort evilGrass = crimsonNear ? _crimsonJungleGrass : _corruptJungleGrass;
                         if (evilGrass != 0) next = evilGrass;
                     }
                     if (next != 0 && next != model) data[colBase + y] = next;
@@ -663,6 +724,325 @@ internal static class WorldFeatures
         int depth = BiomeDetector.GetSurfaceHeight(worldX, worldZ) - worldY;
         if (depth < WorldPlan.UnderworldBaseDepth) return false;
         return UnderworldBlock(worldX, worldY, worldZ, depth, _ash) == _ashGrass;
+    }
+
+    // ── Vanilla MossAndMossCaves + LongMoss generation ───────────────
+
+    public const int NaturalMossPatchCellSize = 28;
+    public const int NaturalNeonMossCellSize = 96;
+    private const int NaturalMossMaxRadiusXZ = 10;
+    private const int NaturalMossMaxRadiusY = 20;
+    private static readonly (int Dx, int Dy, int Dz)[] NaturalMossExposureDirs =
+    [
+        (0, -1, 0), (0, 1, 0), (-1, 0, 0), (1, 0, 0), (0, 0, -1), (0, 0, 1),
+    ];
+
+    private readonly record struct MossBlob(int X, int Y, int Z, int Rx, int Ry, int Rz, int Style);
+
+    private static int FloorDiv(int value, int divisor) =>
+        value >= 0 ? value / divisor : (value - divisor + 1) / divisor;
+
+    /// <summary>Vanilla setMoss/randMoss: primary moss color by X third (Green..Purple).</summary>
+    public static int PrimaryMossStyleForX(int x)
+    {
+        int third = WorldPlan.MacroHalfX / 3;
+        if (x < -third) return _primaryMossColor0;
+        if (x < third) return _primaryMossColor1;
+        return _primaryMossColor2;
+    }
+
+    public static int NeonMossStyle => _neonMossStyle;
+
+    private static bool TryGetPrimaryMossBlob(int gx, int gz, out MossBlob blob)
+    {
+        uint h = Hash(gx, 0x4D11, gz);
+        if ((h % 5u) >= 2u)
+        {
+            blob = default;
+            return false;
+        }
+        int cx = gx * NaturalMossPatchCellSize + 4 + (int)((h >> 3) % 20u);
+        int cz = gz * NaturalMossPatchCellSize + 4 + (int)((h >> 9) % 20u);
+        int surface = BiomeDetector.GetSurfaceHeight(cx, cz);
+        int rockDepth = GetRockLayerDepth(cx, cz);
+        int minDepth = rockDepth + 28;
+        int maxDepth = Math.Min(340, WorldPlan.UnderworldBaseDepth - 36);
+        if (maxDepth <= minDepth) maxDepth = minDepth + 1;
+        int depth = minDepth + (int)((h >> 17) % (uint)(maxDepth - minDepth + 1));
+        int rx = 7 + (int)((h >> 5) % 4u);
+        int rz = 7 + (int)((h >> 11) % 4u);
+        int ry = 12 + (int)((h >> 21) % 7u);
+        blob = new MossBlob(cx, surface - depth, cz, rx, ry, rz, PrimaryMossStyleForX(cx));
+        return true;
+    }
+
+    private static bool TryGetNeonMossBlob(int gx, int gz, out MossBlob blob)
+    {
+        uint h = Hash(gx, 0x4D22, gz);
+        if ((h & 1u) != 0)
+        {
+            blob = default;
+            return false;
+        }
+        int cx = gx * NaturalNeonMossCellSize + 10 + (int)((h >> 4) % 72u);
+        int cz = gz * NaturalNeonMossCellSize + 10 + (int)((h >> 11) % 72u);
+        int surface = BiomeDetector.GetSurfaceHeight(cx, cz);
+        int rockDepth = GetRockLayerDepth(cx, cz);
+        int minDepth = rockDepth + 18;
+        int maxDepth = Math.Min(360, WorldPlan.UnderworldBaseDepth - 24);
+        if (maxDepth <= minDepth) maxDepth = minDepth + 1;
+        int depth = minDepth + (int)((h >> 19) % (uint)(maxDepth - minDepth + 1));
+        int rx = 6 + (int)((h >> 6) % 4u);
+        int rz = 6 + (int)((h >> 13) % 4u);
+        int ry = 14 + (int)((h >> 23) % 7u);
+        blob = new MossBlob(cx, surface - depth, cz, rx, ry, rz, _neonMossStyle);
+        return true;
+    }
+
+    private static bool InMossBlob(in MossBlob blob, int x, int y, int z)
+    {
+        float dx = (x - blob.X) / (float)blob.Rx;
+        float dy = (y - blob.Y) / (float)blob.Ry;
+        float dz = (z - blob.Z) / (float)blob.Rz;
+        return dx * dx + dy * dy + dz * dz <= 1.0f;
+    }
+
+    private static bool NaturalMossBlobTouchesChunk(in MossBlob blob, Vector3I origin, Vector3I size, int pad)
+    {
+        return blob.X + blob.Rx + pad >= origin.X &&
+            blob.X - blob.Rx - pad < origin.X + size.X &&
+            blob.Y + blob.Ry + pad >= origin.Y &&
+            blob.Y - blob.Ry - pad < origin.Y + size.Y &&
+            blob.Z + blob.Rz + pad >= origin.Z &&
+            blob.Z - blob.Rz - pad < origin.Z + size.Z;
+    }
+
+    /// <summary>Base generated terrain model at a world coordinate (normal or Remix).</summary>
+    public static ushort BaseBlock(int worldX, int worldY, int worldZ)
+    {
+        if (WorldPlan.RemixTerrainActive) return RemixBaseBlock(worldX, worldY, worldZ);
+        string biomeName = BiomeDetector.GetGenerationBiome(worldX, worldZ);
+        var biome = BiomeRegistry.Data[biomeName];
+        int height = BiomeDetector.GetSurfaceHeight(worldX, worldZ, biome);
+        int depth = height - worldY;
+        if (depth < 0) return 0;
+        bool inOceanBeach = Math.Abs(worldX) >= WorldPlan.OceanStartX - 3 &&
+            Math.Abs(worldZ) <= WorldPlan.MacroHalfZ + 18 && _sandModel != 0;
+        ushort rock = inOceanBeach && _sandstoneModel != 0
+            ? _sandstoneModel
+            : (ushort)Blocks.Model(biome.UndergroundBlock);
+        ushort soil = inOceanBeach
+            ? _sandModel
+            : (ushort)Blocks.Model(biome.SubsurfaceBlock);
+        ushort surface = inOceanBeach
+            ? _sandModel
+            : (ushort)Blocks.Model(biome.SurfaceBlock);
+        if (depth == 0)
+            return IsSurfaceCaveOpening(worldX, worldY, worldZ, depth) ? (ushort)0 : surface;
+        if (depth < 5)
+            return IsSurfaceCaveOpening(worldX, worldY, worldZ, depth) ? (ushort)0 : soil;
+        return Underground(worldX, worldY, worldZ, depth, rock, soil, biomeName,
+            GetRockLayerDepth(worldX, worldZ));
+    }
+
+    private static bool IsExposedInBufferOrBase(Span<ushort> data, Vector3I origin, Vector3I size,
+        int worldX, int worldY, int worldZ)
+    {
+        foreach (var (dx, dy, dz) in NaturalMossExposureDirs)
+        {
+            int nx = worldX + dx, ny = worldY + dy, nz = worldZ + dz;
+            int lx = nx - origin.X, ly = ny - origin.Y, lz = nz - origin.Z;
+            ushort neighbor;
+            if ((uint)lx < (uint)size.X && (uint)ly < (uint)size.Y && (uint)lz < (uint)size.Z)
+                neighbor = data[(lz * size.X + lx) * size.Y + ly];
+            else
+                neighbor = BaseBlock(nx, ny, nz);
+            if (neighbor == 0) return true;
+        }
+        return false;
+    }
+
+    private static bool IsExposedBaseStone(int worldX, int worldY, int worldZ)
+    {
+        if (BaseBlock(worldX, worldY, worldZ) != _stone) return false;
+        return BaseBlock(worldX, worldY - 1, worldZ) == 0 ||
+            BaseBlock(worldX, worldY + 1, worldZ) == 0 ||
+            BaseBlock(worldX - 1, worldY, worldZ) == 0 ||
+            BaseBlock(worldX + 1, worldY, worldZ) == 0 ||
+            BaseBlock(worldX, worldY, worldZ - 1) == 0 ||
+            BaseBlock(worldX, worldY, worldZ + 1) == 0;
+    }
+
+    private static int NaturalMossStyleAt(int worldX, int worldY, int worldZ)
+    {
+        int surface = BiomeDetector.GetSurfaceHeight(worldX, worldZ);
+        int depth = surface - worldY;
+        int maxDepth = Math.Min(360, WorldPlan.UnderworldBaseDepth - 24);
+        if (depth < GetRockLayerDepth(worldX, worldZ) - 4 || depth > maxDepth + NaturalMossMaxRadiusY)
+            return -1;
+
+        int gx0 = FloorDiv(worldX - NaturalMossMaxRadiusXZ, NaturalMossPatchCellSize);
+        int gx1 = FloorDiv(worldX + NaturalMossMaxRadiusXZ, NaturalMossPatchCellSize);
+        int gz0 = FloorDiv(worldZ - NaturalMossMaxRadiusXZ, NaturalMossPatchCellSize);
+        int gz1 = FloorDiv(worldZ + NaturalMossMaxRadiusXZ, NaturalMossPatchCellSize);
+        int style = -1;
+        for (int gz = gz0; gz <= gz1; gz++)
+            for (int gx = gx0; gx <= gx1; gx++)
+                if (TryGetPrimaryMossBlob(gx, gz, out var blob) && InMossBlob(blob, worldX, worldY, worldZ))
+                    style = blob.Style;
+
+        int ngx0 = FloorDiv(worldX - NaturalMossMaxRadiusXZ, NaturalNeonMossCellSize);
+        int ngx1 = FloorDiv(worldX + NaturalMossMaxRadiusXZ, NaturalNeonMossCellSize);
+        int ngz0 = FloorDiv(worldZ - NaturalMossMaxRadiusXZ, NaturalNeonMossCellSize);
+        int ngz1 = FloorDiv(worldZ + NaturalMossMaxRadiusXZ, NaturalNeonMossCellSize);
+        for (int gz = ngz0; gz <= ngz1; gz++)
+            for (int gx = ngx0; gx <= ngx1; gx++)
+                if (TryGetNeonMossBlob(gx, gz, out var blob) && InMossBlob(blob, worldX, worldY, worldZ))
+                    return blob.Style;
+        return style;
+    }
+
+    private static ushort NaturalMossBlockModelAt(int worldX, int worldY, int worldZ)
+    {
+        int style = NaturalMossStyleAt(worldX, worldY, worldZ);
+        if (style < 0 || !IsExposedBaseStone(worldX, worldY, worldZ)) return 0;
+        return _mossModels[style];
+    }
+
+    private static int MossStyleForModel(ushort model)
+    {
+        if (model == 0) return -1;
+        for (int i = 0; i < 11; i++)
+            if (_mossModels[i] == model || _mossBrickModels[i] == model) return i;
+        return -1;
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.MossAndMossCaves (primary moss patches + neon moss biomes) followed
+    /// by the WorldGen LongMoss pass. 2D XY moss blobs map to 3D ellipsoids in the cavern
+    /// layer; only exposed Stone becomes moss; every air cell adjacent to moss/moss-brick
+    /// receives a TileID 184 LongMoss with vanilla support priority (below, above, left,
+    /// right, then 3D -Z/+Z), style and deterministic frame variant.
+    /// </summary>
+    public static void ApplyNaturalMoss(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        EnsureBlockCache();
+        if (_stone == 0 || _mossModels[0] == 0) return;
+        int sx = size.X, sy = size.Y, sz = size.Z;
+        var primaryBlobs = new List<MossBlob>();
+        var neonBlobs = new List<MossBlob>();
+
+        int gx0 = FloorDiv(origin.X - NaturalMossMaxRadiusXZ, NaturalMossPatchCellSize);
+        int gx1 = FloorDiv(origin.X + sx - 1 + NaturalMossMaxRadiusXZ, NaturalMossPatchCellSize);
+        int gz0 = FloorDiv(origin.Z - NaturalMossMaxRadiusXZ, NaturalMossPatchCellSize);
+        int gz1 = FloorDiv(origin.Z + sz - 1 + NaturalMossMaxRadiusXZ, NaturalMossPatchCellSize);
+        for (int gz = gz0; gz <= gz1; gz++)
+            for (int gx = gx0; gx <= gx1; gx++)
+                if (TryGetPrimaryMossBlob(gx, gz, out var blob) &&
+                    NaturalMossBlobTouchesChunk(blob, origin, size, 1))
+                    primaryBlobs.Add(blob);
+
+        int ngx0 = FloorDiv(origin.X - NaturalMossMaxRadiusXZ, NaturalNeonMossCellSize);
+        int ngx1 = FloorDiv(origin.X + sx - 1 + NaturalMossMaxRadiusXZ, NaturalNeonMossCellSize);
+        int ngz0 = FloorDiv(origin.Z - NaturalMossMaxRadiusXZ, NaturalNeonMossCellSize);
+        int ngz1 = FloorDiv(origin.Z + sz - 1 + NaturalMossMaxRadiusXZ, NaturalNeonMossCellSize);
+        for (int gz = ngz0; gz <= ngz1; gz++)
+            for (int gx = ngx0; gx <= ngx1; gx++)
+                if (TryGetNeonMossBlob(gx, gz, out var blob) &&
+                    NaturalMossBlobTouchesChunk(blob, origin, size, 1))
+                    neonBlobs.Add(blob);
+
+        if (primaryBlobs.Count == 0 && neonBlobs.Count == 0) return;
+
+        foreach (var blob in primaryBlobs)
+            StampNaturalMossBlob(data, origin, size, blob);
+        foreach (var blob in neonBlobs)
+            StampNaturalMossBlob(data, origin, size, blob);
+
+        // Vanilla GenPassNameID.LongMoss: air cells adjacent to moss/moss-brick receive
+        // TileID 184 cutout fronds.
+        for (int z = 0; z < sz; z++)
+            for (int x = 0; x < sx; x++)
+            {
+                int colBase = (z * sx + x) * sy;
+                int wx = origin.X + x, wz = origin.Z + z;
+                for (int y = 0; y < sy; y++)
+                {
+                    int idx = colBase + y;
+                    if (data[idx] != 0) continue;
+                    int wy = origin.Y + y;
+                    int supportStyle = -1;
+                    int face = -1;
+                    int style = MossStyleForModel(MossNeighborModelAt(data, origin, size, x, y - 1, z, wx, wy - 1, wz));
+                    if (style >= 0) { supportStyle = style; face = 0; }
+                    else if ((style = MossStyleForModel(MossNeighborModelAt(data, origin, size, x, y + 1, z, wx, wy + 1, wz))) >= 0)
+                    { supportStyle = style; face = 1; }
+                    else if ((style = MossStyleForModel(MossNeighborModelAt(data, origin, size, x - 1, y, z, wx - 1, wy, wz))) >= 0)
+                    { supportStyle = style; face = 2; }
+                    else if ((style = MossStyleForModel(MossNeighborModelAt(data, origin, size, x + 1, y, z, wx + 1, wy, wz))) >= 0)
+                    { supportStyle = style; face = 3; }
+                    else if ((style = MossStyleForModel(MossNeighborModelAt(data, origin, size, x, y, z - 1, wx, wy, wz - 1))) >= 0)
+                    { supportStyle = style; face = 4; }
+                    else if ((style = MossStyleForModel(MossNeighborModelAt(data, origin, size, x, y, z + 1, wx, wy, wz + 1))) >= 0)
+                    { supportStyle = style; face = 5; }
+                    if (supportStyle < 0) continue;
+                    int variant = (int)(Hash(wx, 0x184 + wy * 131, wz) % 3u);
+                    ushort longMoss = _longMossModels[(supportStyle * 6 + face) * 3 + variant];
+                    if (longMoss != 0) data[idx] = longMoss;
+                }
+            }
+    }
+
+    private static void StampNaturalMossBlob(Span<ushort> data, Vector3I origin, Vector3I size,
+        in MossBlob blob)
+    {
+        int sx = size.X, sy = size.Y, sz = size.Z;
+        int minX = Math.Max(origin.X, blob.X - blob.Rx);
+        int maxX = Math.Min(origin.X + sx - 1, blob.X + blob.Rx);
+        int minY = Math.Max(origin.Y, blob.Y - blob.Ry);
+        int maxY = Math.Min(origin.Y + sy - 1, blob.Y + blob.Ry);
+        int minZ = Math.Max(origin.Z, blob.Z - blob.Rz);
+        int maxZ = Math.Min(origin.Z + sz - 1, blob.Z + blob.Rz);
+        if (minX > maxX || minY > maxY || minZ > maxZ) return;
+        for (int wz = minZ; wz <= maxZ; wz++)
+            for (int wx = minX; wx <= maxX; wx++)
+            {
+                int colBase = ((wz - origin.Z) * sx + (wx - origin.X)) * sy;
+                for (int wy = minY; wy <= maxY; wy++)
+                {
+                    int idx = colBase + (wy - origin.Y);
+                    if (data[idx] != _stone) continue;
+                    if (!InMossBlob(blob, wx, wy, wz)) continue;
+                    if (!IsExposedInBufferOrBase(data, origin, size, wx, wy, wz)) continue;
+                    data[idx] = _mossModels[blob.Style];
+                }
+            }
+    }
+
+    private static ushort MossNeighborModelAt(Span<ushort> data, Vector3I origin, Vector3I size,
+        int lx, int ly, int lz, int wx, int wy, int wz)
+    {
+        if ((uint)lx < (uint)size.X && (uint)ly < (uint)size.Y && (uint)lz < (uint)size.Z)
+            return data[(lz * size.X + lx) * size.Y + ly];
+        return NaturalMossBlockModelAt(wx, wy, wz);
+    }
+
+    public static Godot.Collections.Dictionary NaturalMossBlobInfoForTest(int gx, int gz, bool neon)
+    {
+        MossBlob blob = default;
+        bool found = neon
+            ? TryGetNeonMossBlob(gx, gz, out blob)
+            : TryGetPrimaryMossBlob(gx, gz, out blob);
+        var result = new Godot.Collections.Dictionary { ["found"] = found };
+        if (!found) return result;
+        result["x"] = blob.X;
+        result["y"] = blob.Y;
+        result["z"] = blob.Z;
+        result["rx"] = blob.Rx;
+        result["ry"] = blob.Ry;
+        result["rz"] = blob.Rz;
+        result["style"] = blob.Style;
+        return result;
     }
 
     /// <summary>True inside any ruined Underworld house or fortress footprint box (cleared/
@@ -3002,6 +3382,120 @@ internal static class WorldFeatures
         };
     }
 
+    /// <summary>
+    /// Vanilla WorldGen.PlantAlch / PlaceSuitableHerbHere / MatureTheHerbPlants mapped to
+    /// deterministic world-space generation. Every exposed air cell above a matching
+    /// PlaceAlch soil block hashes to a sparse wild herb (TileID 82/83/84) with its style
+    /// determined by the support block (Grass -> Daybloom, JungleGrass -> Moonglow,
+    /// Dirt/Mud -> Blinkroot, evil soil -> Deathweed, Sand/Pearlsand -> Waterleaf,
+    /// AshBlock/AshGrass -> Fireblossom, Snow/Ice -> Shiverthorn).
+    /// </summary>
+    public static void PlaceNaturalHerbs(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        EnsureBlockCache();
+        if (_herbModels[0] == 0 || _herbSupportStyle.Count == 0) return;
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+            {
+                int wx = origin.X + x, wz = origin.Z + z;
+                int colBase = (z * size.X + x) * size.Y;
+                for (int y = 0; y < size.Y; y++)
+                {
+                    int idx = colBase + y;
+                    if (data[idx] != 0) continue;
+                    int wy = origin.Y + y;
+                    ushort below = y > 0 ? data[idx - 1] : BaseBlock(wx, wy - 1, wz);
+                    if (!_herbSupportStyle.TryGetValue(below, out int style)) continue;
+                    ushort above = y + 1 < size.Y ? data[idx + 1] : BaseBlock(wx, wy + 1, wz);
+                    if (above != 0) continue;
+                    // Vanilla AlchemyHerbs pass never places submerged ocean flora.
+                    if (Math.Abs(wx) >= WorldPlan.OceanWaterStartX - 1 &&
+                        Math.Abs(wz) <= WorldPlan.MacroHalfZ + 24 &&
+                        wy <= WorldPlan.OceanWaterLevelY)
+                        continue;
+                    uint h = Hash(wx, 0x48B2, wz) ^
+                        unchecked((uint)wy * 0x9E3779B1u) ^ unchecked((uint)(style + 1) * 0x85EBCA77u);
+                    if ((h % 53u) != 0u) continue;
+                    uint stageRoll = (h >> 8) % 100u;
+                    int stage = stageRoll < 50u ? 0 : stageRoll < 84u ? 1 : 2;
+                    ushort herb = _herbModels[style * HerbRules.StageCount + stage];
+                    if (herb != 0) data[idx] = herb;
+                }
+            }
+    }
+
+    /// <summary>
+    /// Vanilla worldgen creates structure chests before foliage passes, so flora never
+    /// occupies chest cells or the three clear air cells below hanging banners.
+    /// Compressed 3D furnishing is instantiated at runtime after chunk generation; clear
+    /// those reserved air cells after all LOD0 feature passes so plants/saplings cannot
+    /// hide chests or fill banner footprints and overlap generation stays deterministic.
+    /// </summary>
+    public static void ClearReservedStructureAir(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        // Floating island Skyware chests.
+        ClearReservedCell(data, origin, size, SkyIslandCenterX, SkyIslandTopY + 1, SkyIslandCenterZ);
+        ClearReservedCell(data, origin, size, WorldPlan.SkyIsland2X, SkyIsland2TopY + 1, WorldPlan.SkyIsland2Z);
+        ClearReservedCell(data, origin, size, WorldPlan.SkyIsland3X, SkyIsland3TopY + 1, WorldPlan.SkyIsland3Z);
+
+        // Shallow surface wooden chests.
+        ClearReservedCell(data, origin, size, -24, GetPlayableSurfaceY(-24, -32) + 1, -32);
+        ClearReservedCell(data, origin, size, 24, GetPlayableSurfaceY(24, -28) + 1, -28);
+        ClearReservedCell(data, origin, size, -18, GetPlayableSurfaceY(-18, 64) + 1, 64);
+
+        // Dungeon Gold chests + all five Dungeon biome chest vault sites.
+        int dTop = DungeonTopY;
+        int dcx = DungeonCenterX, dcz = DungeonCenterZ;
+        ClearReservedCell(data, origin, size, dcx + 3, dTop - 17, dcz + 2);
+        ClearReservedCell(data, origin, size, dcx - 8, dTop - 37, dcz + 6);
+        ClearReservedCell(data, origin, size, dcx + 8, dTop - 59, dcz - 6);
+        ClearReservedCell(data, origin, size, dcx - 5, dTop - 17, dcz + 3);
+        ClearReservedCell(data, origin, size, dcx - 2, dTop - 17, dcz - 4);
+        ClearReservedCell(data, origin, size, dcx - 12, dTop - 37, dcz + 9);
+        ClearReservedCell(data, origin, size, dcx + 4, dTop - 59, dcz - 9);
+        ClearReservedCell(data, origin, size, dcx + 11, dTop - 59, dcz - 9);
+
+        // Jungle Temple, Corruption/Crimson chasm, Living Tree, Desert, Shrine and caves.
+        ClearReservedCell(data, origin, size, TempleCenterX + 3, TempleTopY - 10, TempleCenterZ + 2);
+        ClearReservedCell(data, origin, size, TempleCenterX + 4, TempleTopY - 30, TempleCenterZ + 3);
+        ClearReservedCell(data, origin, size, CorruptionCenterX, CorruptionSurfaceY - 36, CorruptionCenterZ);
+        ClearReservedCell(data, origin, size, CrimsonCenterX, CrimsonSurfaceY - 30, CrimsonCenterZ);
+        ClearReservedCell(data, origin, size, LivingTreeCenterX + 2, LivingTreeSurfaceY - 24, LivingTreeCenterZ + 2);
+        ClearReservedCell(data, origin, size, PyramidCenterX - 2, PyramidSurfaceY - 11, PyramidCenterZ);
+        var deadMansChest = WorldSpecialRules.DeadMansChestSite;
+        ClearReservedCell(data, origin, size, deadMansChest.X, deadMansChest.Y, deadMansChest.Z);
+        ClearReservedCell(data, origin, size, PyramidCenterX, PyramidSurfaceY - 87, PyramidCenterZ);
+        ClearReservedCell(data, origin, size, SwordShrineCenterX, SwordShrineSurfaceY - 35, SwordShrineCenterZ);
+        ClearReservedCell(data, origin, size, MushroomCenterX, MushroomCenterY - 4, MushroomCenterZ);
+        ClearReservedCell(data, origin, size, HiveCenterX + 4, HiveCenterY - 3, HiveCenterZ);
+        ClearReservedCell(data, origin, size, MarbleCenterX, MarbleCenterY - 3, MarbleCenterZ);
+        ClearReservedCell(data, origin, size, GraniteCenterX, GraniteCenterY - 4, GraniteCenterZ);
+        ClearReservedCell(data, origin, size, SpiderCenterX, SpiderCenterY - 3, SpiderCenterZ);
+
+        // Underwater Ocean chests and Underworld Ruined Fortress Shadow Chest.
+        ClearReservedCell(data, origin, size, -190, GetPlayableSurfaceY(-190, 0) + 1, 0);
+        ClearReservedCell(data, origin, size, 190, GetPlayableSurfaceY(190, 0) + 1, 0);
+        ClearReservedCell(data, origin, size, HellFortCenterX, HellFortFloorY + 1, HellFortCenterZ);
+
+        // Hanging banners are skipped in Remix worlds (see Main.EnsureStructureDecorations).
+        if (!WorldPlan.RemixTerrainActive)
+            foreach (var site in BannerWorldRules.Sites)
+            {
+                ClearReservedCell(data, origin, size, site.X, site.Y, site.Z);
+                ClearReservedCell(data, origin, size, site.X, site.Y - 1, site.Z);
+                ClearReservedCell(data, origin, size, site.X, site.Y - 2, site.Z);
+            }
+    }
+
+    private static void ClearReservedCell(Span<ushort> data, Vector3I origin, Vector3I size,
+        int x, int y, int z)
+    {
+        if ((uint)(x - origin.X) >= (uint)size.X ||
+            (uint)(y - origin.Y) >= (uint)size.Y ||
+            (uint)(z - origin.Z) >= (uint)size.Z) return;
+        data[((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y)] = 0;
+    }
+
     public static void PlantDecorations(Span<ushort> data, Vector3I origin, Vector3I size)
     {
         int minY = WorldPlan.RemixTerrainActive ? -340 : 8;
@@ -3013,6 +3507,14 @@ internal static class WorldFeatures
         ushort blueFlower = (ushort)Blocks.Model("SkyBlueFlower");
         ushort jungleRose = (ushort)Blocks.Model("JungleRose");
         ushort vines = (ushort)Blocks.Model("Vines");
+        ushort corruptGrass = (ushort)Blocks.Model("CorruptGrass");
+        ushort crimsonGrass = (ushort)Blocks.Model("CrimsonGrass");
+        ushort corruptPlants = (ushort)Blocks.Model("CorruptPlants");
+        ushort corruptThorns = (ushort)Blocks.Model("CorruptThorns");
+        ushort corruptVines = (ushort)Blocks.Model("CorruptVines");
+        ushort crimsonPlants = (ushort)Blocks.Model("CrimsonPlants");
+        ushort crimsonThorns = (ushort)Blocks.Model("CrimsonThorns");
+        ushort crimsonVines = (ushort)Blocks.Model("CrimsonVines");
         if (grass == 0 || tallGrass == 0 || marigold == 0 || blueFlower == 0) return;
 
         for (int z = origin.Z; z < origin.Z + size.Z; z++)
@@ -3020,9 +3522,39 @@ internal static class WorldFeatures
             {
                 if (Math.Abs(x) >= WorldPlan.OceanStartX - 3) continue;
                 uint h = Hash(x, 733, z);
+                string biomeName = BiomeDetector.GetGenerationBiome(x, z);
+                // Vanilla GrassPlantsEvilPlantsAndPumpkinsOnSurface places TileID 24
+                // CorruptPlants / TileID 201 CrimsonPlants on exposed evil grass.
+                // 3D mapping adds deterministic thorns/vines variants on the same grass.
+                if (biomeName is "Corruption" or "Crimson")
+                {
+                    // Leave spaces for Nature's evil herbs (PlaceAlchemyHerbs) instead of
+                    // covering every exposed evil-grass surface cell.
+                    if (h % 5 != 0) continue;
+                    int evilGround = GetPlayableSurfaceY(x, z);
+                    int evilY = evilGround + 1;
+                    if (evilY <= origin.Y || evilY >= origin.Y + size.Y) continue;
+                    int evilBase = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y;
+                    int evilIndex = evilBase + (evilY - origin.Y);
+                    if (data[evilIndex] != 0) continue;
+                    ushort evilBelow = data[evilIndex - 1];
+                    uint evilPick = h >> 8;
+                    if (biomeName == "Corruption" && evilBelow == corruptGrass && corruptPlants != 0)
+                    {
+                        data[evilIndex] = evilPick % 17 == 0 && corruptThorns != 0
+                            ? corruptThorns
+                            : evilPick % 13 == 0 && corruptVines != 0 ? corruptVines : corruptPlants;
+                    }
+                    else if (biomeName == "Crimson" && evilBelow == crimsonGrass && crimsonPlants != 0)
+                    {
+                        data[evilIndex] = evilPick % 17 == 0 && crimsonThorns != 0
+                            ? crimsonThorns
+                            : evilPick % 13 == 0 && crimsonVines != 0 ? crimsonVines : crimsonPlants;
+                    }
+                    continue;
+                }
                 // Vanilla Forest.png has lush meadow clusters of grass blades & wildflowers.
                 if (h % 5 != 0) continue;
-                string biomeName = BiomeDetector.GetGenerationBiome(x, z);
                 if (biomeName is not ("Forest" or "Jungle")) continue;
                 int ground = GetPlayableSurfaceY(x, z);
                 int y = ground + 1;

@@ -207,6 +207,10 @@ func test_natural_terrain_items_recipes_and_block_mappings() -> void:
 	for item_id in NEW_ITEMS:
 		var cell := _air_cell(world, player, Vector3i(-10 - (idx % 8) * 2, 0, -4 - (idx / 8) * 2))
 		idx += 1
+		# Falling blocks (Ebonsand/Crimsand TileIDs 112/234) correctly start falling
+		# immediately when placed over air; put a stone floor below each probe cell so
+		# this placement/drop/mining audit tests the placed block identity itself.
+		world.SetVoxelForTest(cell + Vector3i.DOWN, "Stone")
 		player.ClearMainInventory()
 		player.GiveItem(str(item_id), 1)
 		assert_bool(player.SelectItemById(str(item_id))).override_failure_message(

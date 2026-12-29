@@ -108,8 +108,11 @@ func test_remix_corruption_finishgen_evil_surface_outer_strips_and_seams() -> vo
 	var upper := _counts(world, Vector3i(-8, 20, -8), Vector3i(16, 24, 16))
 	assert_int(int(upper.get("Ebonstone", 0))).override_failure_message(
 		"Remix Corruption surface conversion must produce Ebonstone").is_greater(2500)
+	# Vanilla FinalSeedCleanup runs after FinishRemixWorld and hardens any unsupported
+	# Silt left in the relocated roof into Stone (TileID 1), so a few post-conversion
+	# Stone cells are authentic; all bulk roof Stone must already be Ebonstone.
 	assert_int(int(upper.get("Stone", 0))).override_failure_message(
-		"Remix top roof above worldSurface line must not keep normal Stone").is_equal(0)
+		"Remix top roof may only retain FinalSeedCleanup Silt->Stone residue").is_between(0, 64)
 	assert_int(int(upper.get("Grass", 0))).is_equal(0)
 	assert_str(_block_at(world, Vector3i(0, 50, 0))).override_failure_message(
 		"Remix top roof at worldSurface must be Ebonstone").is_equal("Ebonstone")
@@ -156,7 +159,8 @@ func test_remix_crimson_and_drunk_split_finishgen_evil_conversion() -> void:
 	var c_upper := _counts(crimson_world, Vector3i(-8, 20, -8), Vector3i(16, 24, 16))
 	assert_int(int(c_upper.get("Crimstone", 0))).override_failure_message(
 		"Remix Crimson surface conversion must produce Crimstone").is_greater(2500)
-	assert_int(int(c_upper.get("Stone", 0))).is_equal(0)
+	assert_int(int(c_upper.get("Stone", 0))).override_failure_message(
+		"Remix Crimson roof may only retain FinalSeedCleanup Silt->Stone residue").is_between(0, 64)
 	assert_str(_block_at(crimson_world, Vector3i(0, 50, 0))).is_equal("Crimstone")
 	var c_outer := _counts(crimson_world, Vector3i(130, -270, -8), Vector3i(16, 32, 16))
 	assert_int(int(c_outer.get("Crimstone", 0))).is_greater(100)
@@ -186,7 +190,8 @@ func test_remix_crimson_and_drunk_split_finishgen_evil_conversion() -> void:
 		"Drunk+Remix left half top roof must convert to Ebonstone").is_greater(500)
 	assert_int(int(d_upper.get("Crimstone", 0))).override_failure_message(
 		"Drunk+Remix right half top roof must convert to Crimstone").is_greater(500)
-	assert_int(int(d_upper.get("Stone", 0))).is_equal(0)
+	assert_int(int(d_upper.get("Stone", 0))).override_failure_message(
+		"Drunk+Remix top roof may only retain FinalSeedCleanup Silt->Stone residue").is_between(0, 64)
 	assert_str(_block_at(drunk_world, Vector3i(0, 50, 0))).is_equal("Ebonstone")
 	var d_left_ocean := _counts(drunk_world, Vector3i(-200, -208, -8), Vector3i(16, 40, 16))
 	assert_int(int(d_left_ocean.get("EbonsandBlock", 0))).is_greater(200)
@@ -196,10 +201,12 @@ func test_remix_crimson_and_drunk_split_finishgen_evil_conversion() -> void:
 	assert_int(int(d_right_ocean.get("CrimsonSandstone", 0))).is_greater(300)
 	var d_left_band := _counts(drunk_world, Vector3i(-145, -270, -8), Vector3i(16, 32, 16))
 	assert_int(int(d_left_band.get("Ebonstone", 0))).is_greater(100)
-	assert_int(int(d_left_band.get("Stone", 0))).is_equal(0)
+	assert_int(int(d_left_band.get("Stone", 0))).override_failure_message(
+		"Drunk+Remix left outer band may only retain FinalSeedCleanup Silt->Stone residue").is_between(0, 64)
 	var d_right_band := _counts(drunk_world, Vector3i(130, -270, -8), Vector3i(16, 32, 16))
 	assert_int(int(d_right_band.get("Crimstone", 0))).is_greater(100)
-	assert_int(int(d_right_band.get("Stone", 0))).is_equal(0)
+	assert_int(int(d_right_band.get("Stone", 0))).override_failure_message(
+		"Drunk+Remix right outer band may only retain FinalSeedCleanup Silt->Stone residue").is_between(0, 64)
 	_assert_overlap_equal(drunk_world, Vector3i(-8, 0, -8), Vector3i(16, 14, 16), "RemixDrunkSurfaceSplit")
 	print("Remix evil surface Drunk+Remix split test: left_top_ebon=%d right_top_crim=%d left_ocean_ebonsand=%d right_ocean_crimsand=%d" % [
 		int(d_upper.get("Ebonstone", 0)), int(d_upper.get("Crimstone", 0)),

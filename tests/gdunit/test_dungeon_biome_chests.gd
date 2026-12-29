@@ -62,6 +62,21 @@ func test_dungeon_vaults_contain_vanilla_biome_chests_and_weapons() -> void:
 	for node in get_tree().get_nodes_in_group("placed_chest"):
 		if is_instance_valid(node):
 			chests[str(node.ChestKey)] = node
+	# Terrain chunks stream asynchronously around the player; wait for the distant
+	# dungeon vault floor chunks before probing the chest support voxels.
+	for _i in range(600):
+		var ready := true
+		for key in expected:
+			var chest = chests.get(key)
+			if chest == null:
+				continue
+			for dx in 2:
+				for dz in 2:
+					if int(world.GetVoxelModel(chest.VoxelPos + Vector3i(dx, -1, dz))) == 0:
+						ready = false
+		if ready:
+			break
+		await get_tree().process_frame
 	for key in expected:
 		assert_bool(chests.has(key)).override_failure_message("Missing dungeon biome chest " + str(key)).is_true()
 	if not chests.has("JungleChest"):

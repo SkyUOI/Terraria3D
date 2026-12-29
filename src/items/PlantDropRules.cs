@@ -28,6 +28,8 @@ public static class PlantDropRules
     public const string MushroomGrassSeedsItemId = "MushroomGrassSeeds";
     public const string GlowingMushroomItemId = "GlowingMushroom";
     public const string AshPlantsBlockId = "AshPlants";
+    public const string CorruptPlantsBlockId = "CorruptPlants";
+    public const string CrimsonPlantsBlockId = "CrimsonPlants";
     public const string AshGrassSeedsItemId = "AshGrassSeeds";
     public const int AshPlantsSeedDropDenominator = 100;
     /// <summary>WorldGen.KillTile_GetItemDrops tile 61: Main.rand.Next(20) == 0.</summary>
@@ -56,7 +58,8 @@ public static class PlantDropRules
     /// staying out of the tile 3/73 seed-dropping set; CobwebBlock is excluded.
     /// </summary>
     public static bool IsHayDroppingPlant(string? blockId) =>
-        IsSeedDroppingPlant(blockId) || blockId == JungleRoseBlockId || blockId == MushroomPlantsBlockId || blockId == AshPlantsBlockId;
+        IsSeedDroppingPlant(blockId) || blockId == JungleRoseBlockId || blockId == MushroomPlantsBlockId ||
+        blockId == AshPlantsBlockId || blockId == CorruptPlantsBlockId || blockId == CrimsonPlantsBlockId;
 
     /// <summary>Vanilla WorldGen.KillTile_GetItemDrops case 227: dye flower drops its own item.</summary>
     public static int SkyBlueFlowerDropCount(string? blockId) =>

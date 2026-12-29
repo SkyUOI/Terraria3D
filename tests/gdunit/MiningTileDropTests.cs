@@ -25,7 +25,17 @@ public partial class MiningTileDropTests
     [
         "TallGrass", "YellowMarigold", "SkyBlueFlower", "AbigailsFlower", "JungleRose",
         "Vines", "JungleVines", "HallowedPlants", "MushroomPlants", "AshPlants",
+        "LongMoss", "CorruptPlants", "CorruptThorns", "CorruptVines",
+        "CrimsonPlants", "CrimsonThorns", "CrimsonVines", "JungleThorns", "PlanteraThorns",
         "Leaves", "Larva", "CobwebBlock",
+        // Vanilla alchemy herbs TileIDs 82/83/84: stage 82 empty, 83/84 handled by CutHerb.
+        "DaybloomImmature", "DaybloomMature", "DaybloomBlooming",
+        "MoonglowImmature", "MoonglowMature", "MoonglowBlooming",
+        "BlinkrootImmature", "BlinkrootMature", "BlinkrootBlooming",
+        "DeathweedImmature", "DeathweedMature", "DeathweedBlooming",
+        "WaterleafImmature", "WaterleafMature", "WaterleafBlooming",
+        "FireblossomImmature", "FireblossomMature", "FireblossomBlooming",
+        "ShiverthornImmature", "ShiverthornMature", "ShiverthornBlooming",
     ];
 
     private static readonly string[] PlatformBlocks =
@@ -77,10 +87,12 @@ public partial class MiningTileDropTests
         AssertString(Blocks.BlockIdFromItem("BoneBlock")).IsEqual("BoneBlock");
 
         // Grass/dirt/mud/ash drops.
-        foreach (string grass in new[] { "Grass", "CorruptGrass", "HallowedGrass", "CrimsonGrass" })
+        foreach (string grass in new[] { "Grass", "CorruptGrass", "HallowedGrass", "CrimsonGrass",
+                     "GolfGrass", "GolfGrassHallowed" })
             AssertString(Blocks.DropItemId(grass)).OverrideFailureMessage(grass).IsEqual("DirtBlock");
-        AssertString(Blocks.DropItemId("JungleGrass")).IsEqual("MudBlock");
-        AssertString(Blocks.DropItemId("MushroomGrass")).IsEqual("MudBlock");
+        foreach (string grass in new[] { "JungleGrass", "MushroomGrass",
+                     "CorruptJungleGrass", "CrimsonJungleGrass" })
+            AssertString(Blocks.DropItemId(grass)).OverrideFailureMessage(grass).IsEqual("MudBlock");
         AssertString(Blocks.DropItemId("AshGrass")).IsEqual("AshBlock");
         AssertString(Blocks.DropItemId("AshBlock")).IsEqual("AshBlock");
         AssertString(Blocks.DropItemId("Mud")).IsEqual("MudBlock");
@@ -140,6 +152,30 @@ public partial class MiningTileDropTests
         AssertString(Blocks.DropItemId("AbigailsFlower")).IsEqual("AbigailsFlower");
         AssertString(Blocks.DropItemId("MushroomPlants")).IsEqual("GlowingMushroom");
         AssertString(Blocks.DropItemId("AshPlants") ?? string.Empty).IsEqual(string.Empty);
+        // TileID 184 LongMoss has no KillTile_GetItemDrops outcome; Paint Scraper drops moss 1/9.
+        AssertString(Blocks.DropItemId("LongMoss") ?? string.Empty).IsEqual(string.Empty);
+        // Evil flora is conditional/empty in KillTile_GetItemDrops and killed by Convert type 9.
+        foreach (string evilPlant in new[]
+                 {
+                     "CorruptPlants", "CorruptThorns", "CorruptVines",
+                     "CrimsonPlants", "CrimsonThorns", "CrimsonVines",
+                 })
+            AssertString(Blocks.DropItemId(evilPlant) ?? string.Empty).IsEqual(string.Empty);
+        // TileID 69/655 thorns have no KillTile_GetItemDrops case (default empty drop).
+        foreach (string thorn in new[] { "JungleThorns", "PlanteraThorns" })
+            AssertString(Blocks.DropItemId(thorn) ?? string.Empty).IsEqual(string.Empty);
+        // Alchemy herbs have no generic KillTile drop table (Player.CutHerb supplies drops).
+        foreach (string herb in new[]
+                 {
+                     "DaybloomImmature", "DaybloomMature", "DaybloomBlooming",
+                     "MoonglowImmature", "MoonglowMature", "MoonglowBlooming",
+                     "BlinkrootImmature", "BlinkrootMature", "BlinkrootBlooming",
+                     "DeathweedImmature", "DeathweedMature", "DeathweedBlooming",
+                     "WaterleafImmature", "WaterleafMature", "WaterleafBlooming",
+                     "FireblossomImmature", "FireblossomMature", "FireblossomBlooming",
+                     "ShiverthornImmature", "ShiverthornMature", "ShiverthornBlooming",
+                 })
+            AssertString(Blocks.DropItemId(herb) ?? string.Empty).IsEqual(string.Empty);
         AssertBool(PlantDropRules.ShouldDropSeeds("TallGrass", 0, true, false)).IsTrue();
         AssertInt(PlantDropRules.JungleRoseDropCount("JungleRose", 0)).IsEqual(1);
         AssertInt(PlantDropRules.VineRopeDropCount("Vines", 0, true)).IsEqual(1);
@@ -155,9 +191,15 @@ public partial class MiningTileDropTests
         AssertString(Blocks.PickKillTransformBlockId("CorruptGrass")).IsEqual("Dirt");
         AssertString(Blocks.PickKillTransformBlockId("HallowedGrass")).IsEqual("Dirt");
         AssertString(Blocks.PickKillTransformBlockId("CrimsonGrass")).IsEqual("Dirt");
+        AssertString(Blocks.PickKillTransformBlockId("GolfGrass")).IsEqual("Dirt");
+        AssertString(Blocks.PickKillTransformBlockId("GolfGrassHallowed")).IsEqual("Dirt");
         AssertString(Blocks.PickKillTransformBlockId("JungleGrass")).IsEqual("Mud");
         AssertString(Blocks.PickKillTransformBlockId("MushroomGrass")).IsEqual("Mud");
+        AssertString(Blocks.PickKillTransformBlockId("CorruptJungleGrass")).IsEqual("Mud");
+        AssertString(Blocks.PickKillTransformBlockId("CrimsonJungleGrass")).IsEqual("Mud");
         AssertString(Blocks.PickKillTransformBlockId("AshGrass")).IsEqual("AshBlock");
+        AssertString(Blocks.PickKillTransformBlockId("JungleThorns") ?? string.Empty).IsEqual(string.Empty);
+        AssertString(Blocks.PickKillTransformBlockId("PlanteraThorns") ?? string.Empty).IsEqual(string.Empty);
         AssertString(Blocks.PickKillTransformBlockId("Stone") ?? string.Empty).IsEqual(string.Empty);
         AssertString(Blocks.PickKillTransformBlockId("Dirt") ?? string.Empty).IsEqual(string.Empty);
 
@@ -230,12 +272,16 @@ public partial class MiningTileDropTests
         // Validate biome-specific support matching PlantCheck/CheckVines for 3D plant ids.
         AssertBool(Blocks.IsValidPlantSupport("TallGrass", "Grass", Blocks.Model("Grass"))).IsTrue();
         AssertBool(Blocks.IsValidPlantSupport("TallGrass", "HallowedGrass", Blocks.Model("HallowedGrass"))).IsTrue();
+        AssertBool(Blocks.IsValidPlantSupport("TallGrass", "GolfGrass", Blocks.Model("GolfGrass"))).IsTrue();
         AssertBool(Blocks.IsValidPlantSupport("TallGrass", "Dirt", Blocks.Model("Dirt"))).IsFalse();
         AssertBool(Blocks.IsValidPlantSupport("TallGrass", null, 0)).IsFalse();
         AssertBool(Blocks.IsValidPlantSupport("TallGrass", "Grass", Blocks.Model("Grass", 1))).OverrideFailureMessage(
             "shaped half support must not count as full plant ground").IsFalse();
         AssertBool(Blocks.IsValidPlantSupport("HallowedPlants", "HallowedGrass", Blocks.Model("HallowedGrass"))).IsTrue();
+        AssertBool(Blocks.IsValidPlantSupport("HallowedPlants", "GolfGrassHallowed", Blocks.Model("GolfGrassHallowed"))).IsTrue();
         AssertBool(Blocks.IsValidPlantSupport("HallowedPlants", "Grass", Blocks.Model("Grass"))).IsFalse();
+        AssertBool(Blocks.IsValidPlantSupport("CorruptPlants", "CorruptJungleGrass", Blocks.Model("CorruptJungleGrass"))).IsTrue();
+        AssertBool(Blocks.IsValidPlantSupport("CrimsonThorns", "CrimsonJungleGrass", Blocks.Model("CrimsonJungleGrass"))).IsTrue();
         AssertBool(Blocks.IsValidPlantSupport("JungleRose", "JungleGrass", Blocks.Model("JungleGrass"))).IsTrue();
         AssertBool(Blocks.IsValidPlantSupport("JungleRose", "Grass", Blocks.Model("Grass"))).IsFalse();
         AssertBool(Blocks.IsValidPlantSupport("MushroomPlants", "MushroomGrass", Blocks.Model("MushroomGrass"))).IsTrue();

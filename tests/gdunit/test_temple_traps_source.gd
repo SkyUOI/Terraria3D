@@ -47,6 +47,19 @@ func _spawn_world(reset_state := true) -> void:
 	world.WorldEvents.SetRain(false)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	# Terrain chunks stream asynchronously; wait for the Golem chamber floor cells
+	# before tests probe voxels or run camera-ray mining at the distant temple.
+	for _i in range(600):
+		var ready := true
+		for raw in Array(world.GetTempleTrapPositionsForTest()):
+			var parts := str(raw).split(",")
+			var pos := Vector3i(int(parts[0]), int(parts[1]), int(parts[2]))
+			if int(world.GetVoxelModel(pos + Vector3i.DOWN)) == 0:
+				ready = false
+				break
+		if ready:
+			break
+		await get_tree().process_frame
 
 func _cell_world(cell: Vector3i) -> Vector3:
 	return world.Terrain.to_global(Vector3(cell) + Vector3.ONE * 0.5)

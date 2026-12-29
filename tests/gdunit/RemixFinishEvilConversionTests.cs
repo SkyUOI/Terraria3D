@@ -65,7 +65,10 @@ public partial class RemixFinishEvilConversionTests
         Expect("CorruptGrass", 129, -400, "CorruptGrass");
         Expect("CrimsonGrass", 129, -400, "CorruptGrass");
         Expect("HallowedGrass", 129, -400, "CorruptGrass");
-        Expect("JungleGrass", 129, -400, "CorruptGrass");
+        // Vanilla TileID.Sets.Conversion maps JungleGrass to the evil jungle variants (661/662).
+        Expect("JungleGrass", 129, -400, "CorruptJungleGrass");
+        Expect("CorruptJungleGrass", 129, -400, "CorruptJungleGrass");
+        Expect("CrimsonJungleGrass", 129, -400, "CorruptJungleGrass");
         foreach (string stoneId in new[] { "Stone", "Ebonstone", "Crimstone", "Pearlstone" })
             Expect(stoneId, 129, -400, "Ebonstone");
         foreach (string iceId in new[] { "Ice", "PurpleIceBlock", "PinkIceBlock", "RedIceBlock" })
@@ -100,7 +103,9 @@ public partial class RemixFinishEvilConversionTests
         Expect("CorruptGrass", 129, -400, "CrimsonGrass");
         Expect("CrimsonGrass", 129, -400, "CrimsonGrass");
         Expect("HallowedGrass", 129, -400, "CrimsonGrass");
-        Expect("JungleGrass", 129, -400, "CrimsonGrass");
+        Expect("JungleGrass", 129, -400, "CrimsonJungleGrass");
+        Expect("CorruptJungleGrass", 129, -400, "CrimsonJungleGrass");
+        Expect("CrimsonJungleGrass", 129, -400, "CrimsonJungleGrass");
         foreach (string stoneId in new[] { "Stone", "Ebonstone", "Crimstone", "Pearlstone" })
             Expect(stoneId, 129, -400, "Crimstone");
         foreach (string iceId in new[] { "Ice", "PurpleIceBlock", "PinkIceBlock", "RedIceBlock" })

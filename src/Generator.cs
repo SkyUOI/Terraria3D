@@ -68,11 +68,13 @@ partial class Generator : VoxelGeneratorScript
             data.Clear();
             if (lod == 0)
             {
-                // Generate one extra row above the chunk so FinalSeedCleanup sees falling
-                // blocks in the chunk above and can harden this chunk's top row; the extra
-                // row is discarded before upload. This makes vertical chunk seams match
-                // vanilla WorldGen.FinalSeedCleanup's neighbor behavior.
-                int extSy = size.Y + 1;
+                // Generate one extra row above and one below the chunk so every
+                // post-feature neighbor probe (FinalSeedCleanup, saved falling blocks,
+                // natural herbs, ash plants) sees the actual generated neighbor instead
+                // of a raw BaseBlock approximation; both padding rows are discarded
+                // before upload, keeping overlap generation identical to larger buffers.
+                int extSy = size.Y + 2;
+                var extOrigin = origin - new Vector3I(0, 1, 0);
                 var extSize = new Vector3I(size.X, extSy, size.Z);
                 int extCount = checked(size.X * extSy * size.Z);
                 var extRental = ArrayPool<ushort>.Shared.Rent(extCount);
@@ -80,8 +82,8 @@ partial class Generator : VoxelGeneratorScript
                 {
                     var ext = extRental.AsSpan(0, extCount);
                     ext.Clear();
-                    FillTerrain(ext, origin, extSize, 1);
-                    ApplyLod0WorldFeatures(ext, origin, extSize);
+                    FillTerrain(ext, extOrigin, extSize, 1);
+                    ApplyLod0WorldFeatures(ext, extOrigin, extSize);
                     // Vanilla WorldGen.FinalSeedCleanup runs after all worldgen passes and
                     // prevents generated floating Sand/Silt/Slush from immediately collapsing.
                     Terraria3D.world.SeedFinalCleanup.Apply(ext, extSize);
@@ -89,7 +91,7 @@ partial class Generator : VoxelGeneratorScript
                     {
                         for (int x = 0; x < size.X; x++)
                         {
-                            int src = (z * size.X + x) * extSy;
+                            int src = (z * size.X + x) * extSy + 1;
                             int dst = (z * size.X + x) * size.Y;
                             ext.Slice(src, size.Y).CopyTo(data.Slice(dst, size.Y));
                         }
@@ -136,7 +138,40 @@ partial class Generator : VoxelGeneratorScript
             WorldFeatures.ApplyDrunkSnowNearJungleGrass(data, origin, size);
         if (WorldPlan.NotTheBeesWorld)
             WorldFeatures.ApplyNotTheBeesTerrain(data, origin, size);
+        WorldFeatures.ApplyNaturalMoss(data, origin, size);
+        WorldFeatures.PlaceNaturalHerbs(data, origin, size);
+        WorldFeatures.ClearReservedStructureAir(data, origin, size);
     }
+
+    /// <summary>Test helper: generate only the base terrain (no LOD0 feature passes).</summary>
+    public void InitBaseTerrainForTest(VoxelBuffer buffer, Vector3I origin, int lod)
+    {
+        var size = buffer.GetSize();
+        int count = checked(size.X * size.Y * size.Z);
+        var rental = ArrayPool<ushort>.Shared.Rent(count);
+        try
+        {
+            var data = rental.AsSpan(0, count);
+            data.Clear();
+            FillTerrain(data, origin, size, 1 << lod);
+            UploadChannel(buffer, data);
+            buffer.CompressUniformChannels();
+        }
+        finally
+        {
+            ArrayPool<ushort>.Shared.Return(rental);
+        }
+    }
+
+    /// <summary>Test helpers for deterministic natural moss worldgen diagnostics.</summary>
+    public Godot.Collections.Dictionary NaturalMossBlobForTest(int gx, int gz, bool neon) =>
+        WorldFeatures.NaturalMossBlobInfoForTest(gx, gz, neon);
+
+    public int PrimaryMossStyleForXForTest(int x) => WorldFeatures.PrimaryMossStyleForX(x);
+
+    public int NeonMossStyleForTest() => WorldFeatures.NeonMossStyle;
+
+    public string GenerationBiomeForTest(int x, int z) => BiomeDetector.GetGenerationBiome(x, z);
 
     /// <summary>
     /// Copy the generated Z-X-Y voxel array into the buffer using one bulk interop call

@@ -282,7 +282,7 @@ func test_remaining_smart_cursor_steps() -> void:
 		placed_pig.queue_free()
 	await get_tree().process_frame
 
-	# 15. Step_LawnMower: grass target + use cuts nearby TallGrass.
+	# 15. Step_LawnMower: grass/hallowed targets mow to GolfGrass variants and cut nearby flora.
 	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -2, 5)
 	var mow_cell := spot
 	tool.set_voxel(mow_cell, grass)
@@ -294,7 +294,19 @@ func test_remaining_smart_cursor_steps() -> void:
 	player.UseSelectedItem()
 	assert_int(int(world.GetVoxelModel(mow_cell + Vector3i.UP))).override_failure_message(
 		"Lawn Mower should cut TallGrass above the highlighted grass").is_equal(0)
-	assert_int(int(world.GetVoxelModel(mow_cell))).is_equal(grass)
+	assert_int(int(world.GetVoxelModel(mow_cell))).override_failure_message(
+		"Vanilla Player.MowGrassTile turns Grass (2) into GolfGrass (477)").is_equal(
+			int(world.GetBlockModel("GolfGrass")))
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -2, 5)
+	var hallowed_mow_cell := spot
+	tool.set_voxel(hallowed_mow_cell, int(world.GetBlockModel("HallowedGrass")))
+	_select(player, "LawnMower")
+	_aim_local(player, terrain, Vector3(hallowed_mow_cell) + Vector3(0.5, 1.4, 2.2), Vector3(hallowed_mow_cell) + Vector3.ONE * 0.5)
+	_expect_step(player, "Step_LawnMower", hallowed_mow_cell, "Lawn Mower Hallowed")
+	player.UseSelectedItem()
+	assert_int(int(world.GetVoxelModel(hallowed_mow_cell))).override_failure_message(
+		"Vanilla Player.MowGrassTile turns HallowedGrass (109) into GolfGrassHallowed (492)").is_equal(
+			int(world.GetBlockModel("GolfGrassHallowed")))
 
 	player.SetSmartCursorWanted(false, false)
 	player.ClearSmartCursorAimForTest()

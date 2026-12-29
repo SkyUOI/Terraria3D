@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.items;
 
 namespace Terraria3D.world;
 
@@ -70,7 +71,9 @@ public partial class LightingSystem : Node
     private int _lastFluidTick = -1;
     private int _lastFluidCells = -1;
     private int _lastFluidMixes = -1;
-    private string _lastHeldItem = string.Empty;
+    private int _lastHeldTorchStyle = -1;
+    private bool _lastHeldTorchLit;
+    private int _lastDynamicTorchBucket = -1;
     private long _lastTorchRevision = -1;
     private readonly Dictionary<long, int> _surfaceCache = new();
     private readonly LightBucketQueue _sunQueue = new();
@@ -251,8 +254,16 @@ public partial class LightingSystem : Node
         var fluids = MainScene.FluidSystem;
         if (fluids != null && (fluids.SimulationTickCount != _lastFluidTick ||
             fluids.SimulationCellCount != _lastFluidCells || fluids.MixEvents != _lastFluidMixes)) return true;
-        string held = player.Inventory?.SelectedItem?.ItemId ?? string.Empty;
-        if (held != _lastHeldItem && (held == "Torch" || _lastHeldItem == "Torch")) return true;
+        bool holdingTorch = TorchGodCatalog.TryResolveHeldTorch(MainScene, player, out int heldStyle, out bool heldLit, out _);
+        int heldStyleKey = holdingTorch ? heldStyle : -1;
+        if (heldStyleKey != _lastHeldTorchStyle || (holdingTorch && heldLit != _lastHeldTorchLit))
+            return true;
+        if ((holdingTorch && heldLit && TorchGodCatalog.IsDynamicColorStyle(heldStyle)) ||
+            PlacedTorch.DynamicLitCount > 0)
+        {
+            int bucket = (int)(Time.GetTicksMsec() / 350UL);
+            if (bucket != _lastDynamicTorchBucket) return true;
+        }
         return PlacedTorch.Revision != _lastTorchRevision;
     }
 
@@ -307,7 +318,10 @@ public partial class LightingSystem : Node
             _lastFluidCells = fluids.SimulationCellCount;
             _lastFluidMixes = fluids.MixEvents;
         }
-        _lastHeldItem = MainScene.Player?.Inventory?.SelectedItem?.ItemId ?? string.Empty;
+        bool holdingTorch = TorchGodCatalog.TryResolveHeldTorch(MainScene, MainScene.Player, out int heldStyle, out bool heldLit, out _);
+        _lastHeldTorchStyle = holdingTorch ? heldStyle : -1;
+        _lastHeldTorchLit = holdingTorch && heldLit;
+        _lastDynamicTorchBucket = (int)(Time.GetTicksMsec() / 350UL);
         _lastTorchRevision = PlacedTorch.Revision;
     }
 
@@ -447,7 +461,7 @@ public partial class LightingSystem : Node
         {
             foreach (Node node in tree.GetNodesInGroup("placed_torch"))
             {
-                if (node is not Node3D torch || !GodotObject.IsInstanceValid(torch)) continue;
+                if (node is not Node3D torch || !GodotObject.IsInstanceValid(torch) || torch.IsQueuedForDeletion()) continue;
                 PlacedTorch? placed = torch as PlacedTorch;
                 if (placed != null && !placed.IsLit) continue;
                 Vector3 local = terrain.ToLocal(torch.GlobalPosition);
@@ -460,10 +474,14 @@ public partial class LightingSystem : Node
         }
 
         var player = MainScene.Player;
-        if (player?.Inventory?.SelectedItem?.ItemId == "Torch")
+        if (TorchGodCatalog.TryResolveHeldTorch(MainScene, player, out int heldTorchStyle, out bool heldTorchLit, out _) &&
+            heldTorchLit)
         {
-            Vector3 local = terrain.ToLocal(player.GlobalPosition) + new Vector3(0f, 1.0f, 0f);
-            AddLocalEmitter(new Vector3I(Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z)), TorchLightColor);
+            Vector3 local = terrain.ToLocal(player!.GlobalPosition) + new Vector3(0f, 1.0f, 0f);
+            Color heldColor = TorchGodCatalog.StyleDynamicLightColor(heldTorchStyle, Time.GetTicksMsec() / 1000.0);
+            AddLocalEmitter(
+                new Vector3I(Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z)),
+                heldColor);
         }
 
         var fluids = MainScene.FluidSystem;

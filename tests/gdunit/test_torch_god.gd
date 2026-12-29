@@ -379,28 +379,32 @@ func test_biome_torch_styles_icons_lighting_and_toggle_placement() -> void:
 	# The central spawn area is Forest, so the same -> Torch style mapping applies there.
 	assert_int(int(torch_god.ResolveBiomeStyleAtForTest(player.global_position))).is_equal(0)
 
-	# PlacedTorch style renders authentic biome torch item icons and vanilla TorchID light colors.
-	var torch = _make_torch(world, player.global_position + Vector3(1.4, 0.0, 0.0), 9)
+	# PlacedTorch renders sculpted 3D dual-state biome torch models (lit shaft+Flame / unlit off_mesh)
+	# and authentic vanilla TorchID light colors.
+	var torch = _make_torch(world, player.global_position + Vector3(-1.4, 0.0, 0.0), 9)
 	assert_bool(torch != null).is_true()
 	assert_bool(torch.IsLit).is_true()
+	assert_bool(bool(torch.Has3DModel)).is_true()
+	assert_bool(bool(torch.HasOffMesh)).is_true()
 	assert_str(str(torch.IconItemId)).is_equal("IceTorch")
 	var ice_color: Color = torch.LightColor
 	assert_float(ice_color.b).is_greater(ice_color.r)
-	var sprite = torch.get_node("TorchSprite")
-	var sprite_path := str(sprite.material_override.albedo_texture.resource_path)
-	assert_bool(sprite_path.ends_with("Item_974.png")).override_failure_message(
-		"Ice Torch style should use Item_974.png, got %s" % sprite_path).is_true()
+	var model = torch.get_node("TorchPivot/TorchModel")
+	assert_bool(model is MeshInstance3D and model.mesh is ArrayMesh).is_true()
+	assert_str(str(model.mesh.resource_name)).is_equal("IceTorch")
+	assert_int(int(model.mesh.get_surface_count())).is_equal(2)
 	torch.SetLit(false)
 	assert_bool(torch.IsLit).is_false()
-	var unlit_color: Color = sprite.material_override.albedo_color
-	assert_float(unlit_color.r).is_less(0.5)
+	assert_str(str(model.mesh.resource_name)).is_equal("IceTorchOff")
+	assert_int(int(model.mesh.get_surface_count())).is_equal(1)
 	torch.SetTorchStyle(16)
 	assert_str(str(torch.IconItemId)).is_equal("DesertTorch")
-	assert_bool(str(sprite.material_override.albedo_texture.resource_path).ends_with("Item_4383.png")).is_true()
+	assert_str(str(model.mesh.resource_name)).is_equal("DesertTorchOff")
 	assert_float(torch.LightColor.r).is_greater(torch.LightColor.g)
 	torch.SetLit(true)
 	assert_bool(torch.IsLit).is_true()
-	assert_float(sprite.material_override.albedo_color.r).is_greater(0.8)
+	assert_str(str(model.mesh.resource_name)).is_equal("DesertTorch")
+	assert_int(int(model.mesh.get_surface_count())).is_equal(2)
 
 	# Before unlocking Favor, placing normal Torches always uses style 0.
 	var local: Vector3 = world.Terrain.to_local(player.global_position)

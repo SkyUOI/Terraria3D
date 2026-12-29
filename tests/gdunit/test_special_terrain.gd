@@ -104,6 +104,19 @@ func _air_cell(world: Node, player: CharacterBody3D, offset: Vector3i) -> Vector
 	return base + offset + Vector3i(0, 15, 0)
 
 
+func _supported_air_cell(world: Node, player: CharacterBody3D, offset: Vector3i) -> Vector3i:
+	# Falling blocks such as SiltBlock stay in place only when the cell below is solid.
+	var base := Vector3i((player.global_position / 0.5).floor())
+	var x := base.x + offset.x
+	var z := base.z + offset.z
+	for y in range(base.y + 30, base.y - 30, -1):
+		var cell := Vector3i(x, y, z)
+		if int(world.GetVoxelModel(cell)) == 0 \
+				and int(world.GetVoxelModel(cell + Vector3i.DOWN)) > 0:
+			return cell
+	return _air_cell(world, player, offset)
+
+
 func test_special_terrain_items_recipes_and_block_mappings() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
@@ -148,7 +161,9 @@ func test_special_terrain_items_recipes_and_block_mappings() -> void:
 
 	var idx := 0
 	for item_id in TILE_IDS:
-		var cell := _air_cell(world, player, Vector3i(-10 - (idx % 8) * 2, 0, -4 - (idx / 8) * 2))
+		var offset := Vector3i(-10 - (idx % 8) * 2, 0, -4 - (idx / 8) * 2)
+		var cell := _supported_air_cell(world, player, offset) if str(item_id) == "SiltBlock" \
+			else _air_cell(world, player, offset)
 		idx += 1
 		player.ClearMainInventory()
 		player.GiveItem(str(item_id), 1)

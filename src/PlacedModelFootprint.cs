@@ -111,6 +111,16 @@ public partial class PlacedHouseItem
         return null;
     }
 
+    /// <summary>Vanilla tile 380 PlanterBox or tile 78 ClayPot supports every alchemy herb style.</summary>
+    internal static bool IsHerbPlanterOrPotAt(Main? main, Vector3I cell)
+    {
+        if (main == null) return false;
+        PlacedHouseItem? item = FloorAt(main, cell);
+        return item != null &&
+            (item.FurnitureId == "ClayPot" ||
+             item.FurnitureId.EndsWith("PlanterBox", System.StringComparison.Ordinal));
+    }
+
     internal static bool FloorFits(Main main, Vector3I origin, Vector2I size)
     {
         for (int x = 0; x < size.X; x++)

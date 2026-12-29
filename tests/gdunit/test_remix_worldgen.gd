@@ -222,8 +222,10 @@ func test_remix_layers_underworld_spawn_structures_mushroom_and_ocean() -> void:
 	var upper := _counts(world, Vector3i(-8, 20, -8), Vector3i(16, 24, 16))
 	assert_int(int(upper.get("Ebonstone", 0))).override_failure_message(
 		"FinishRemixWorld surface conversion must convert upper roof Stone to Ebonstone").is_greater(2500)
+	# Vanilla WorldGen.FinalSeedCleanup runs after FinishRemixWorld and hardens unsupported
+	# Silt (TileID 123) into Stone (TileID 1); a few post-cleanup Stone cells are expected.
 	assert_int(int(upper.get("Stone", 0))).override_failure_message(
-		"Upper roof above worldSurface line must not retain normal Stone").is_equal(0)
+		"Only FinalSeedCleanup Silt->Stone remnants may remain, got %s" % str(upper)).is_less_equal(20)
 	assert_int(int(upper.get("Air", 0))).is_greater(100)
 	assert_int(int(upper.get("Grass", 0))).is_equal(0)
 	assert_int(int(upper.get("CorruptGrass", 0))).is_equal(0)

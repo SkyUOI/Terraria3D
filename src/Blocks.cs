@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Frozen;
 using System.Linq;
 using Godot;
+using Terraria3D.world;
 
 namespace Terraria3D;
 
@@ -35,6 +37,11 @@ public static class Blocks
     private static FrozenDictionary<(string Id, int Mask), int> _trackModels = FrozenDictionary<(string, int), int>.Empty;
     private static FrozenDictionary<int, string> _ids = FrozenDictionary<int, string>.Empty;
     private static FrozenDictionary<int, int> _modelShapes = FrozenDictionary<int, int>.Empty;
+    private static FrozenDictionary<int, LongMossVariant> _longMossVariants = FrozenDictionary<int, LongMossVariant>.Empty;
+    private static FrozenDictionary<int, (int Style, int Stage)> _herbVariants = FrozenDictionary<int, (int, int)>.Empty;
+
+    /// <summary>Decoded TileID 184 LongMoss variant: moss color style, support face, frame variant.</summary>
+    public readonly record struct LongMossVariant(int Style, int SupportFace, int FrameVariant);
 
     /// <summary>
     /// Set by <see cref="modding.ModLoader"/> after mod loading.
@@ -50,6 +57,8 @@ public static class Blocks
         var trackModels = new Dictionary<(string Id, int Mask), int>();
         var ids = new Dictionary<int, string>();
         var modelShapes = new Dictionary<int, int>();
+        var longMossVariants = new Dictionary<int, LongMossVariant>();
+        var herbVariants = new Dictionary<int, (int Style, int Stage)>();
         foreach (var id in registry.Keys)
         {
             string resourceName = id.ToLowerInvariant();
@@ -96,12 +105,26 @@ public static class Blocks
                 modelShapes[variantModel] = 0;
             }
         }
+        if (registry.ContainsKey("LongMoss"))
+        {
+            foreach (var (resourceName, style, supportFace, frameVariant) in BlockPalette.LongMossModelAliases)
+            {
+                int variantModel = Library.GetModelIndexFromResourceName(resourceName);
+                if (variantModel >= 0)
+                    longMossVariants[variantModel] = new LongMossVariant(style, supportFace, frameVariant);
+            }
+        }
         _registry = registry;
         _models = models.ToFrozenDictionary();
         _shapeModels = shapeModels.ToFrozenDictionary();
         _trackModels = trackModels.ToFrozenDictionary();
         _ids = ids.ToFrozenDictionary();
         _modelShapes = modelShapes.ToFrozenDictionary();
+        _longMossVariants = longMossVariants.ToFrozenDictionary();
+        foreach (var pair in models)
+            if (BlockPalette.TryGetHerbBlockVariant(pair.Key, out int herbStyle, out int herbStage))
+                herbVariants[pair.Value] = (herbStyle, herbStage);
+        _herbVariants = herbVariants.ToFrozenDictionary();
     }
 
     static Blocks()
@@ -115,6 +138,41 @@ public static class Blocks
     /// <summary>Get the voxel model index for a block ID and hammer shape (0 = full cube).</summary>
     public static int Model(string id, int shape) =>
         shape <= 0 ? Model(id) : _shapeModels.GetValueOrDefault((id, shape), 0);
+
+    /// <summary>Voxel model for a specific TileID 184 LongMoss style/support-face/frame variant.</summary>
+    public static int LongMossModel(int style, int supportFace, int frameVariant)
+    {
+        string resourceName = BlockPalette.LongMossModelResourceName(style, supportFace, frameVariant);
+        return resourceName == "longmoss" ? Model("LongMoss") : Model(resourceName);
+    }
+
+    public static bool IsLongMossModel(int model) =>
+        model > 0 && _longMossVariants.ContainsKey(BaseModel(model));
+
+    public static bool TryGetLongMossVariant(int model, out LongMossVariant variant) =>
+        _longMossVariants.TryGetValue(BaseModel(model), out variant);
+
+    /// <summary>Voxel model for alchemy herb style 0..6 and growth stage 0..2.</summary>
+    public static int HerbModel(int style, int stage) => Model(BlockPalette.HerbBlockId(style, stage));
+
+    public static bool IsHerbBlockId(string? blockId) =>
+        BlockPalette.TryGetHerbBlockVariant(blockId, out _, out _);
+
+    public static bool IsHerbModel(int model) =>
+        model > 0 && _herbVariants.ContainsKey(BaseModel(model));
+
+    public static bool TryGetHerbVariant(int model, out int style, out int stage)
+    {
+        if (_herbVariants.TryGetValue(BaseModel(model), out var variant))
+        {
+            style = variant.Style;
+            stage = variant.Stage;
+            return true;
+        }
+        style = -1;
+        stage = -1;
+        return false;
+    }
 
     /// <summary>Echo-coated hidden-when-sight-hidden variant of a base voxel model (0 if uncoatable).</summary>
     public static int CoatedModel(int baseModel) => BlockPalette.CoatedModel(baseModel);
@@ -191,10 +249,12 @@ public static class Blocks
     /// (vanilla PlantCheck/Vines SquareTileFrame support). Cobweb is cuttable but survives
     /// without support, so it is excluded.
     /// </summary>
-    public static bool RequiresPlantSupport(string? blockId) => blockId is
+    public static bool RequiresPlantSupport(string? blockId) => IsHerbBlockId(blockId) || blockId is
         "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "AbigailsFlower" or
         "JungleRose" or "Vines" or "JungleVines" or "HallowedPlants" or
-        "MushroomPlants" or "AshPlants";
+        "MushroomPlants" or "AshPlants" or "CorruptPlants" or "CorruptThorns" or
+        "CorruptVines" or "CrimsonPlants" or "CrimsonThorns" or "CrimsonVines" or
+        "JungleThorns";
 
     /// <summary>
     /// 3D support validation for cutout plants. The 2D "tile below" cell maps to the 3D
@@ -205,6 +265,11 @@ public static class Blocks
     public static bool IsValidPlantSupport(string? plantId, string? supportId, int supportModel)
     {
         if (string.IsNullOrEmpty(plantId) || !RequiresPlantSupport(plantId)) return false;
+        if (BlockPalette.TryGetHerbBlockVariant(plantId, out int herbStyle, out _))
+        {
+            if (supportModel == 0 || !IsFullSolidModel(supportModel)) return false;
+            return HerbRules.IsSupportGroundAllowed(herbStyle, supportId, false);
+        }
         if (plantId is "Vines" or "JungleVines")
         {
             if (supportId == plantId) return true;
@@ -217,13 +282,18 @@ public static class Blocks
         return plantId switch
         {
             "TallGrass" or "YellowMarigold" or "SkyBlueFlower" =>
-                supportId is "Grass" or "CorruptGrass" or "CrimsonGrass" or "HallowedGrass",
-            "HallowedPlants" => supportId == "HallowedGrass",
+                supportId is "Grass" or "CorruptGrass" or "CrimsonGrass" or "HallowedGrass" or "GolfGrass",
+            "HallowedPlants" => supportId is "HallowedGrass" or "GolfGrassHallowed",
             "JungleRose" => supportId is "JungleGrass" or "LihzahrdBrick",
             "MushroomPlants" => supportId == "MushroomGrass",
             "AshPlants" => supportId == "AshGrass",
+            "CorruptPlants" or "CorruptThorns" or "CorruptVines" =>
+                supportId is "CorruptGrass" or "CorruptJungleGrass",
+            "CrimsonPlants" or "CrimsonThorns" or "CrimsonVines" =>
+                supportId is "CrimsonGrass" or "CrimsonJungleGrass",
+            "JungleThorns" => supportId == "JungleGrass",
             "AbigailsFlower" => supportId is "Grass" or "CorruptGrass" or "CrimsonGrass" or
-                "HallowedGrass" or "MushroomGrass" or "AshGrass",
+                "HallowedGrass" or "MushroomGrass" or "AshGrass" or "GolfGrass" or "GolfGrassHallowed",
             "Vines" => supportId is "Grass" or "CorruptGrass" or "CrimsonGrass" or
                 "HallowedGrass" or "JungleGrass" or "Leaves" or "Vines" or "JungleVines",
             "JungleVines" => supportId is "JungleGrass" or "LihzahrdBrick" or "JungleVines",
@@ -238,16 +308,22 @@ public static class Blocks
 
     /// <summary>
     /// Vanilla Player.DoesPickTargetTransformOnKill / WorldGen.KillTile(fail:true) block
-    /// conversion for registered grass blocks: Grass/Corrupt/Hallowed/Crimson -> Dirt,
-    /// Jungle/Mushroom grass -> Mud, AshGrass -> AshBlock. Returns null when the block
-    /// does not transform (moss/moss-brick tile transforms are handled in MiningSystem by
-    /// TileID since this project does not register moss block items).
+    /// conversion: Grass/Corrupt/Hallowed/Crimson -> Dirt, Jungle/Mushroom grass -> Mud,
+    /// AshGrass -> AshBlock, moss -> Stone, moss brick -> GrayBrick.
     /// </summary>
     public static string? PickKillTransformBlockId(string? blockId) => blockId switch
     {
-        "Grass" or "CorruptGrass" or "HallowedGrass" or "CrimsonGrass" => "Dirt",
-        "JungleGrass" or "MushroomGrass" => "Mud",
+        "Grass" or "CorruptGrass" or "HallowedGrass" or "CrimsonGrass" or
+            "GolfGrass" or "GolfGrassHallowed" => "Dirt",
+        "JungleGrass" or "MushroomGrass" or "CorruptJungleGrass" or
+            "CrimsonJungleGrass" => "Mud",
         "AshGrass" => "AshBlock",
+        "GreenMoss" or "BrownMoss" or "RedMoss" or "BlueMoss" or "PurpleMoss" or
+            "LavaMoss" or "KryptonMoss" or "XenonMoss" or "ArgonMoss" or "VioletMoss" or
+            "RainbowMoss" => "Stone",
+        "GreenMossBrick" or "BrownMossBrick" or "RedMossBrick" or "BlueMossBrick" or
+            "PurpleMossBrick" or "LavaMossBrick" or "KryptonMossBrick" or "XenonMossBrick" or
+            "ArgonMossBrick" or "VioletMossBrick" or "RainbowMossBrick" => "GrayBrick",
         _ => null,
     };
 
@@ -297,6 +373,8 @@ public static class Blocks
         "AbigailsFlower" => "AbigailsFlower",
         "CorruptGrass" => "DirtBlock",
         "CrimsonGrass" => "DirtBlock",
+        "GolfGrass" or "GolfGrassHallowed" => "DirtBlock",
+        "CorruptJungleGrass" or "CrimsonJungleGrass" => "MudBlock",
         "ShimmerBlock" => "ShimmerBlock",
         "EchoBlock" => "EchoBlock",
         "BlueDungeonBrick" => "BlueBrick",
@@ -498,6 +576,17 @@ public static class Blocks
         "AshTrunk" => "AshWood",
         "PearlwoodTrunk" => "Pearlwood",
         "CobwebBlock" => "Cobweb",
+        // Vanilla KillTile_GetItemDrops: moss tiles drop StoneBlock (3), moss bricks drop
+        // GrayBrick (129), crafted moss blocks drop themselves, Chlorophyte Ore drops 947.
+        "GreenMoss" or "BrownMoss" or "RedMoss" or "BlueMoss" or "PurpleMoss" or
+            "LavaMoss" or "KryptonMoss" or "XenonMoss" or "ArgonMoss" or "VioletMoss" or
+            "RainbowMoss" => "StoneBlock",
+        "GreenMossBrick" or "BrownMossBrick" or "RedMossBrick" or "BlueMossBrick" or
+            "PurpleMossBrick" or "LavaMossBrick" or "KryptonMossBrick" or "XenonMossBrick" or
+            "ArgonMossBrick" or "VioletMossBrick" or "RainbowMossBrick" => "GrayBrick",
+        "LavaMossBlock" or "ArgonMossBlock" or "KryptonMossBlock" or "XenonMossBlock" or
+            "VioletMossBlock" or "RainbowMossBlock" => blockId,
+        "ChlorophyteOre" => "ChlorophyteOre",
         _ => null
     };
 
@@ -726,6 +815,15 @@ public static class Blocks
         "CrimtaneOre" => "CrimtaneOre",
         "Cactus" => "CactusBlock",
         "Cobweb" => "CobwebBlock",
+        // Moss items are placement conversions (Stone/GrayBrick only) handled by
+        // MossConversionSystem.TryGetMossPlacement, not generic air placement.
+        "LavaMossBlock" => "LavaMossBlock",
+        "ArgonMossBlock" => "ArgonMossBlock",
+        "KryptonMossBlock" => "KryptonMossBlock",
+        "XenonMossBlock" => "XenonMossBlock",
+        "VioletMossBlock" => "VioletMossBlock",
+        "RainbowMossBlock" => "RainbowMossBlock",
+        "ChlorophyteOre" => "ChlorophyteOre",
         _ => null
     };
 }

@@ -5959,6 +5959,7 @@ public partial class MultiplayerManager : Node
         {
             tool.SetVoxel(voxelPos, (ulong)modelId);
             MainScene?.Persistence?.RecordVoxelEdit(voxelPos, modelId);
+            MainScene?.MossSystem?.NotifyBlockChanged(voxelPos, modelId);
             if (modelId == 0)
             {
                 MainScene.MiningSystem?.ClearBlockDamage(voxelPos);
@@ -6116,6 +6117,7 @@ public partial class MultiplayerManager : Node
             if (!tool.IsAreaEditable(new Aabb((Vector3)pos, Vector3.One))) continue;
             tool.SetVoxel(pos, (ulong)modelId);
             MainScene.Persistence?.RecordVoxelEdit(pos, modelId);
+            MainScene.MossSystem?.NotifyBlockChanged(pos, modelId);
             if (modelId == 0)
             {
                 MainScene.MiningSystem?.ClearBlockDamage(pos);

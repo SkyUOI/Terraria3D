@@ -9,7 +9,8 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 # - Charged Blaster Cannon (2882): 100 magic damage, 14 mana, 3-frame Projectile 459 orb.
 # - Arc Surge (6173): 180 magic damage, 8 mana, instant Projectile 1122 lightning arc.
 # - Influx Waver (2880): 100 melee damage, 20-tick use, Projectile 451 homing/teleport blade.
-# - Laser Drill (2798): 230 pick power, 6-tick use, breaks Adamantite Ore in one strike + Projectile 445 beam.
+# - Laser Drill (2798): 230 pick power, 6-tick use, Projectile 445 beam; vanilla
+#   tile 111 Adamantite Ore takes pickPower/4 (57 at 230) per hit, so two hits break it.
 # - Electrosphere Launcher (2796): 40 + Rocket ammo damage, Projectile 442 -> spinning Projectile 443 orb.
 # - Xenopopper (2797): 45 + Bullet damage, 4-5 Projectile 444 bubbles bursting into 12 px/tick bullets.
 # - Anti-Gravity Hook (2800): Projectile 446 claw tip visuals and extended latch reach.
@@ -226,7 +227,8 @@ func test_arc_surge_influx_waver_and_laser_drill() -> void:
 		await get_tree().process_frame
 	await _clear_groups(["magic_projectile", "martian_gear_projectile", "enemy"])
 
-	# Laser Drill (2798): 230 pick power, 6-tick use, Projectile_445 beam, one-shot Adamantite Ore.
+	# Laser Drill (2798): 230 pick power, 6-tick use, Projectile_445 beam. Vanilla
+	# GetPickaxeDamage tile 111 uses pickPower / 4 (57 per hit), so two hits break ore.
 	var aim_point: Vector3 = cam.global_position + forward * 2.5
 	var terrain = world.Terrain
 	var aim_local: Vector3 = terrain.to_local(aim_point)
@@ -251,9 +253,16 @@ func test_arc_surge_influx_waver_and_laser_drill() -> void:
 		"Laser Drill did not spawn its Projectile 445 beam").is_equal(1)
 	assert_int(_group_nodes("laser_drill_beam").size()).is_equal(1)
 	assert_int(int(world.GetVoxelModel(cell))).override_failure_message(
-		"Laser Drill (230 pick power) should one-shot Adamantite Ore").is_equal(0)
-	assert_int(int(player.CountInventoryItem("AdamantiteOre"))).is_equal(1)
+		"First Laser Drill hit (57/100 damage) must not break Adamantite Ore").is_equal(ore_model)
+	assert_int(int(player.CountInventoryItem("AdamantiteOre"))).is_equal(0)
 	assert_bool(float(player.UseCooldownRemaining) > 0.05).is_true()
+	# Second 6-tick strike crosses 100 accumulated damage and breaks the ore.
+	player.ResetUseCooldownForTest()
+	player.UseSelectedItem()
+	await get_tree().process_frame
+	assert_int(int(world.GetVoxelModel(cell))).override_failure_message(
+		"Second Laser Drill hit should break Adamantite Ore").is_equal(0)
+	assert_int(int(player.CountInventoryItem("AdamantiteOre"))).is_equal(1)
 	await Helper.dispose_world(self, world)
 
 func test_electrosphere_launcher_xenopopper_and_antigravity_hook() -> void:

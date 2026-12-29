@@ -28,8 +28,8 @@ public static class MiningDust
         272, 273, 283, 410, 480, 509, 566, 618, 657, 658, 677, 678, 679, 720, 721, 725, 733,
     ];
 
-    /// <summary>Vanilla KillTile_GetTileDustAmount(fail, tile).</summary>
-    public static int GetDustCount(int tileId, bool broke)
+    /// <summary>Vanilla KillTile_GetTileDustAmount(fail, tile). LongMoss (184) passes its style.</summary>
+    public static int GetDustCount(int tileId, bool broke, int style = -1)
     {
         switch (tileId)
         {
@@ -47,6 +47,9 @@ public static class MiningDust
                 return 1;
             case 549:
                 return 2;
+            case 184:
+                if (style >= 5) return 5;
+                return broke ? 10 : 3;
         }
         if (Array.IndexOf(ZeroDustTiles, tileId) >= 0) return 0;
         if (tileId is 534 or 536 or 539 or 625 or 627)
@@ -70,7 +73,7 @@ public static class MiningDust
     /// Vanilla KillTile_MakeTileDust resulting dust type, or -1 when the tile emits no dust.
     /// Pass <paramref name="roll"/> to make random variants deterministic for tests.
     /// </summary>
-    public static int GetDustId(int tileId, string? blockId = null, int? roll = null)
+    public static int GetDustId(int tileId, string? blockId = null, int? roll = null, int style = -1)
     {
         int num = 0;
         int? localRoll = roll;
@@ -138,6 +141,15 @@ public static class MiningDust
             case 743: num = 236; break;
             case 742: num = 96; break;
         }
+
+        // Vanilla WorldGen.KillTile_MakeTileDust Main.tileMoss mapping.
+        if (tileId is >= 179 and <= 183) num = 93 + (tileId - 179);
+        if (tileId == 381) num = 258;
+        if (tileId == 534) num = 299;
+        if (tileId == 536) num = 300;
+        if (tileId == 539) num = 301;
+        if (tileId == 625) num = 305;
+        if (tileId == 627) num = 267;
 
         if (tileId == 357 || tileId == 367) num = 236;
         if (tileId == 368 || tileId == 369) num = 240;
@@ -238,6 +250,8 @@ public static class MiningDust
         if (tileId == 37) num = Next(ref localRoll, 2) != 0 ? 23 : 6;
         if (tileId == 32) num = Next(ref localRoll, 2) != 0 ? 24 : 14;
         if (tileId is 23 or 24 or 661) num = Next(ref localRoll, 2) != 0 ? 17 : 14;
+        if (tileId == 69) num = 7;
+        if (tileId == 655) num = 166;
         if (tileId is 25 or 31 or 696)
             num = (tileId is 31 or 696) ? 5 : (Next(ref localRoll, 2) != 0 ? 1 : 14);
         if (tileId == 385) num = 68 + Next(ref localRoll, 3);
@@ -256,7 +270,35 @@ public static class MiningDust
         if (tileId == 314) num = 213;
         if (tileId == 186)
             num = tileId <= 360 ? 26 : 1;
-        if (tileId is 184 or 185 or 440) num = tileId == 184 ? 26 : 185;
+        if (tileId is 185 or 440) num = 185;
+        if (tileId == 184)
+        {
+            int mossStyle = style >= 0 ? style : 0;
+            num = mossStyle switch
+            {
+                5 => 258,
+                6 => 299,
+                7 => 300,
+                8 => 301,
+                9 => 305,
+                10 => 267,
+                _ => 93 + mossStyle,
+            };
+        }
+        if (tileId is 82 or 83 or 84)
+        {
+            int herbStyle = style >= 0 ? style : 0;
+            num = herbStyle switch
+            {
+                0 or 1 => 3,
+                2 => 7,
+                3 => 17,
+                4 => 289,
+                5 => 6,
+                6 => 224,
+                _ => 3,
+            };
+        }
         if (tileId is 79 or 90 or 101 or 33 or 34 or 42 or 93 or 100) num = -1;
         if (tileId == 270) num = -1;
 
@@ -318,11 +360,11 @@ public static class MiningDust
     }
 
     /// <summary>Vanilla tile hit dust burst: 3 puffs fail, 10 puffs on break.</summary>
-    public static VanillaDustBurst? Spawn(Node parent, Vector3 blockCenterWorld, int tileId, bool broke, string? blockId = null)
+    public static VanillaDustBurst? Spawn(Node parent, Vector3 blockCenterWorld, int tileId, bool broke, string? blockId = null, int style = -1)
     {
-        int count = GetDustCount(tileId, broke);
+        int count = GetDustCount(tileId, broke, style);
         if (count <= 0) return null;
-        int dustId = GetDustId(tileId, blockId);
+        int dustId = GetDustId(tileId, blockId, style: style);
         if (dustId < 0) return null;
         return VanillaDustBurst.Spawn(parent, blockCenterWorld, dustId, count,
             speed: 1.35f, spread: Constants.BlockSize * 0.5f, duration: 0.55f,

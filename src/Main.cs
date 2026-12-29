@@ -109,6 +109,9 @@ public partial class Main : Node3D
     public SoundManager SoundManagerNode { get; private set; } = null!;
     public MiningSystem MiningSystem { get; private set; } = null!;
     public FluidSystem FluidSystem { get; private set; } = null!;
+    public MossConversionSystem MossSystem { get; private set; } = null!;
+    public HerbGrowthSystem Herbs { get; private set; } = null!;
+    public ThornHazardSystem Thorns { get; private set; } = null!;
     public WallSystem Walls { get; private set; } = null!;
     private NaturalJungleWallStreamer _naturalWalls = null!;
     public LightingSystem Lighting { get; private set; } = null!;
@@ -174,6 +177,12 @@ public partial class Main : Node3D
         AddChild(MiningSystem);
         FluidSystem = new FluidSystem { Name = "FluidSystem", MainScene = this };
         AddChild(FluidSystem);
+        MossSystem = new MossConversionSystem { Name = "MossConversionSystem", MainScene = this };
+        AddChild(MossSystem);
+        Herbs = new HerbGrowthSystem { Name = "HerbGrowthSystem", MainScene = this };
+        AddChild(Herbs);
+        Thorns = new ThornHazardSystem { Name = "ThornHazardSystem", MainScene = this };
+        AddChild(Thorns);
         Walls = new WallSystem { Name = "WallSystem", MainScene = this };
         AddChild(Walls);
         _naturalWalls = new NaturalJungleWallStreamer();
@@ -314,6 +323,11 @@ public partial class Main : Node3D
     /// <summary>Resolve a block ID to its base voxel model ID for tests and world systems.</summary>
     public int GetBlockModel(string blockId) => Blocks.Model(blockId);
 
+    public bool IsCuttableModelForTest(int model) => Blocks.IsCuttableModel(model);
+
+    public bool HasRecordedVoxelEditForTest(Vector3I voxelPos) =>
+        Persistence?.HasRecordedVoxelEdit(voxelPos) ?? false;
+
     /// <summary>Test helper: write a generated-palette block directly into the loaded terrain.</summary>
     public void SetVoxelForTest(Vector3I voxelPos, string blockId)
     {
@@ -322,6 +336,7 @@ public partial class Main : Node3D
         if (model <= 0) return;
         using var tool = Terrain.GetVoxelTool();
         tool?.SetVoxel(voxelPos, (ulong)model);
+        MossSystem?.NotifyBlockChanged(voxelPos, model);
     }
 
     public int GetBlockModel(string blockId, int shape) => Blocks.Model(blockId, shape);
@@ -3049,7 +3064,7 @@ public partial class Main : Node3D
             Network.JoinServer(string.IsNullOrEmpty(_pendingJoinAddress) ? "127.0.0.1" : _pendingJoinAddress,
                 _pendingJoinPort);
         }
-        Persistence.PumpPendingVoxelEdits(Terrain, FluidSystem);
+        Persistence.PumpPendingVoxelEdits(Terrain, FluidSystem, 64, MossSystem);
         TryRunFinalSeedCleanupMigration();
         _naturalWalls?.Tick(this, delta);
         WorldPaint.PumpEchoCoatingSync(this);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.items;
 using Terraria3D.world;
 
 namespace Terraria3D;
@@ -714,14 +715,11 @@ public sealed class SmartCursorHelper
         return model > 0 && Blocks.IsPlatformModel(model);
     }
 
-    public static bool IsTorchItem(string? itemId)
-    {
-        if (string.IsNullOrEmpty(itemId)) return false;
-        return itemId == "Torch" || itemId.EndsWith("Torch", StringComparison.Ordinal);
-    }
+    public static bool IsTorchItem(string? itemId) =>
+        TorchGodCatalog.IsTorchItem(itemId);
 
-    public static bool IsWaterTorch(string? itemId) => itemId is
-        "CursedTorch" or "IchorTorch" or "CoralTorch" or "UltrabrightTorch" or "AetherTorch";
+    public static bool IsWaterTorch(string? itemId) =>
+        TorchGodCatalog.IsWaterTorchItem(itemId);
 
     public static bool IsWallItem(string? itemId) => WallCatalog.IsWallItem(itemId);
 
@@ -1955,7 +1953,8 @@ public sealed class SmartCursorHelper
     private bool StepMoss(VoxelTool tool, Main main, in AimContext ctx, out Vector3I focused)
     {
         focused = default;
-        if (!TryScanExposedBlocks(tool, main, ctx, id => id is "Stone" or "MudstoneBlock", _targets)) return false;
+        // Vanilla WorldGen.PlaceTile moss target: active Stone (TileID 1) or GrayBrick (38).
+        if (!TryScanExposedBlocks(tool, main, ctx, id => id is "Stone" or "GrayBrick", _targets)) return false;
         bool found = TryPickBestVisibleByRay(tool, _targets, ctx, out focused);
         _targets.Clear();
         return found;
@@ -2034,14 +2033,15 @@ public sealed class SmartCursorHelper
         if (hasPlanterOrPot) return true;
         return heldId switch
         {
-            "DaybloomSeeds" => groundBlockId is "Grass" or "HallowedGrass" or "Dirt",
-            "MoonglowSeeds" => groundBlockId is "JungleGrass" or "Mud",
-            "DeathweedSeeds" => groundBlockId is "CorruptGrass" or "CrimsonGrass" or "Dirt" or "Mud",
-            "WaterleafSeeds" => groundBlockId is "Sand" or "EbonsandBlock" or "CrimsandBlock" or "PearlsandBlock",
-            "FireblossomSeeds" => groundBlockId is "AshBlock",
-            "ShiverthornSeeds" => groundBlockId is "Snow" or "Ice",
-            "BlinkrootSeeds" => groundBlockId is "Dirt" or "Grass" or "CorruptGrass" or "CrimsonGrass" or
-                "HallowedGrass" or "JungleGrass" or "MushroomGrass" or "AshGrass" or "Snow" or "Ice" or "Mud",
+            "DaybloomSeeds" => groundBlockId is "Grass" or "HallowedGrass",
+            "MoonglowSeeds" => groundBlockId == "JungleGrass",
+            "DeathweedSeeds" => groundBlockId is "CorruptGrass" or "CrimsonGrass" or
+                "Ebonstone" or "Crimstone",
+            "WaterleafSeeds" => groundBlockId is "Sand" or "Pearlsand",
+            "FireblossomSeeds" => groundBlockId is "AshBlock" or "AshGrass",
+            "ShiverthornSeeds" => groundBlockId is "Snow" or "Ice" or "PurpleIceBlock" or
+                "PinkIceBlock" or "RedIceBlock",
+            "BlinkrootSeeds" => groundBlockId is "Dirt" or "Mud",
             _ => false,
         };
     }
@@ -2372,9 +2372,12 @@ public sealed class SmartCursorHelper
                 {
                     var pos = new Vector3I(x, y, z);
                     int model = (int)tool.GetVoxel(pos);
-                    if (model <= 0 || !Blocks.IsSolidModel(model)) continue;
+                    if (model <= 0) continue;
+                    bool isLongMoss = Blocks.IsLongMossModel(model);
                     var paint = WorldPaint.GetBlock(main, pos);
-                    if (paint.Coating == 0 && paint.Color == 0) continue;
+                    // Vanilla Step_PaintScrapper targets TileID 184 LongMoss as well as
+                    // painted/invisible/fullbright blocks (including non-solid tiles).
+                    if (!isLongMoss && paint.Coating == 0 && paint.Color == 0) continue;
                     if (!TryScoreCandidate(ctx, (Vector3)pos + Vector3.One * 0.5f, out float score)) continue;
                     if (found && score >= bestScore) continue;
                     if (!HasLineOfSight(tool, ctx.RayOriginLocal, pos)) continue;

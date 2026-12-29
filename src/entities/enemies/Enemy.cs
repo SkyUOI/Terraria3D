@@ -150,6 +150,8 @@ public partial class Enemy : Entity
             ConfigureEaterOfSouls();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
+        if (TypeId == "DungeonSpirit")
+            ConfigureDungeonSpirit();
         if (TypeId == "Drippler")
             ConfigureDrippler();
         if (TypeId is "DarkCaster" or "Tim" or "FireImp")
@@ -362,6 +364,12 @@ public partial class Enemy : Entity
             _swordProjectileJustHit = true;
             float scale = SwordProjectilePixel * 60f;
             _swordProjectileState.VelocityPx += Velocity / scale;
+            Velocity = Vector3.Zero;
+        }
+        if (_dungeonSpiritActive)
+        {
+            float scale = DungeonSpiritPixel * 60f;
+            _dungeonSpiritState.VelocityPx += Velocity / scale;
             Velocity = Vector3.Zero;
         }
         if (TypeId == "TargetDummy")
@@ -1071,6 +1079,15 @@ public partial class Enemy : Entity
         {
             // Vanilla AI_023 weapon projectile dash/spin cycle (NPC 83/84/179).
             TickSwordProjectile((float)delta);
+            Velocity = Vector3.Zero;
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
+            return;
+        }
+        if (_dungeonSpiritActive && !IsDead)
+        {
+            // Vanilla AI_056 Dungeon Spirit smooth 12 px/tick homing flight (NPC 288).
+            TickDungeonSpirit((float)delta);
             Velocity = Vector3.Zero;
             _model3d?.Update((float)delta);
             base._PhysicsProcess(delta);

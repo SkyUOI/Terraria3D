@@ -49,8 +49,28 @@ public partial class FighterRangedAiTests
         AssertBool(bone.DelayedArrowGravity).IsFalse();
         AssertFloat(bone.CenterHeightPx).IsEqual(20f);
         AssertFloat(bone.MaxRangePx).IsEqual(200f);
-        AssertFloat(bone.LeadFactorMin).IsEqual(0.10f);
-        AssertFloat(bone.LeadFactorMax).IsEqual(0.49f);
+        AssertFloat(bone.LeadFactorMin).IsEqualApprox(0.10f, 0.00001f);
+        AssertFloat(bone.LeadFactorMax).IsEqualApprox(0.49f, 0.00001f);
+
+        var greek = Enemy.GetFighterRangedSpec(Enemy.FighterRangedArchetype.GreekSkeleton);
+        AssertString(greek.TypeId).IsEqual("GreekSkeleton");
+        AssertInt(greek.AttackCycleTicks).IsEqual(100);
+        AssertInt(greek.FireTick).IsEqual(50);
+        AssertInt(greek.Damage).IsEqual(18);
+        AssertFloat(greek.SpeedPxPerTick).IsEqual(8f);
+        AssertString(greek.ProjectileSprite).IsEqual("Projectile_508");
+        AssertInt(greek.ProjectileFrames).IsEqual(4);
+        AssertFloat(greek.ProjectileRadius).IsEqual(0.22f);
+        AssertFloat(greek.CenterHeightPx).IsEqual(34f);
+        AssertFloat(greek.MaxRangePx).IsEqual(400f);
+        AssertFloat(greek.LeadFactorMin).IsEqualApprox(-0.035f, 0.00001f);
+        AssertFloat(greek.LeadFactorMax).IsEqualApprox(0.035f, 0.00001f);
+        AssertFloat(greek.JitterMultiplier).IsEqual(0.4f);
+        AssertBool(greek.DelayedArrowGravity).IsTrue();
+        AssertFloat(greek.DelayedGravityPxPerTickSq).IsEqual(0.3f);
+        AssertInt(greek.DelayedGravityStartTick).IsEqual(60);
+        AssertFloat(greek.DelayedDragPerTick).IsEqual(0.98f);
+        AssertInt(greek.DelayedDragStartTick).IsEqual(60);
 
         AssertFloat(Enemy.FighterRangedMoveAccelPxPerTick).IsEqual(0.07f);
         AssertFloat(Enemy.FighterRangedMoveMaxSpeedPxPerTick).IsEqual(1f);
@@ -77,6 +97,9 @@ public partial class FighterRangedAiTests
 
         var boneAim = Enemy.ComputeFighterRangedAim(new Vector3(300f, 0f, 0f), noJitter, 0.49f);
         AssertFloat(boneAim.Y).IsEqualApprox(147f, 0.0001f); // 10%..49% lead range
+
+        var greekAim = Enemy.ComputeFighterRangedAim(new Vector3(300f, 0f, 0f), noJitter, -0.035f);
+        AssertFloat(greekAim.Y).IsEqualApprox(-10.5f, 0.0001f); // Hoplite lead can be negative
 
         var jittered = Enemy.ComputeFighterRangedAim(new Vector3(300f, 0f, 0f),
             new Vector3(-40f, 10f, 20f));

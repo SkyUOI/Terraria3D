@@ -138,7 +138,8 @@ public partial class Enemy : Entity
         if (TypeId == "Vulture")
             ConfigureVulture();
         if (TypeId is "SkeletonArcher" or "GoblinArcher" or "BoneThrowingSkeleton" or
-            "BoneThrowingSkeleton2" or "BoneThrowingSkeleton3" or "BoneThrowingSkeleton4")
+            "BoneThrowingSkeleton2" or "BoneThrowingSkeleton3" or "BoneThrowingSkeleton4" or
+            "GreekSkeleton")
             ConfigureFighterRanged();
         if (TypeId is "DarkCaster" or "Tim" or "FireImp")
             ConfigureCaster();

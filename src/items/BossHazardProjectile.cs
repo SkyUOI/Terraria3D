@@ -46,6 +46,8 @@ public partial class BossHazardProjectile : Node3D
 
     // Optional custom motion / collision controls used by Phantasmal Spheres and Moon Leech Clot.
     public float DragPerSecond { get; set; }
+    /// <summary>Seconds before DragPerSecond starts (Javelin Hostile slows after 60 ticks).</summary>
+    public float DragStartSeconds { get; set; }
     public bool Armed { get; set; } = true;
     public bool DisableTerrainCollision { get; set; }
     // Optional homing used by the Martian Saucer missile (Projectile 448).
@@ -166,7 +168,7 @@ public partial class BossHazardProjectile : Node3D
         }
         if (ArcGravity > 0f && _age >= ArcGravityDelaySeconds)
             Velocity += Vector3.Down * ArcGravity * dt;
-        if (DragPerSecond > 0f)
+        if (DragPerSecond > 0f && _age >= DragStartSeconds)
             Velocity *= Mathf.Exp(-DragPerSecond * dt);
         if (SpeedGrowthFactorPerTick != 1f &&
             _age >= SpeedGrowthStartSeconds && _age < SpeedGrowthEndSeconds)

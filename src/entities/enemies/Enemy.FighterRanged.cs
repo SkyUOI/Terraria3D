@@ -20,6 +20,7 @@ public partial class Enemy
         SkeletonArcher,
         GoblinArcher,
         BoneThrowingSkeleton,
+        GreekSkeleton,
     }
 
     public readonly record struct FighterRangedSpec(
@@ -32,11 +33,21 @@ public partial class Enemy
         int ProjectileFrames,
         float ProjectilePixelSize,
         float ProjectileRadius,
-        bool DelayedArrowGravity,
         float CenterHeightPx,
         float MaxRangePx,
-        float LeadFactorMin,
-        float LeadFactorMax);
+        int LeadRollMin,
+        int LeadRollMax,
+        float LeadRollScale,
+        float JitterMultiplier,
+        float DelayedGravityPxPerTickSq,
+        int DelayedGravityStartTick,
+        float DelayedDragPerTick,
+        int DelayedDragStartTick)
+    {
+        public float LeadFactorMin => LeadRollMin * LeadRollScale;
+        public float LeadFactorMax => LeadRollMax * LeadRollScale;
+        public bool DelayedArrowGravity => DelayedGravityPxPerTickSq > 0f;
+    }
 
     public const float FighterRangedPixel = 0.03125f;
     public const float FighterRangedMoveAccelPxPerTick = 0.07f;
@@ -48,12 +59,18 @@ public partial class Enemy
     public const float BoneThrowingSkeletonMaxRangePx = 200f;
     public const float BoneThrowingSkeletonLeadFactorMin = 0.10f;
     public const float BoneThrowingSkeletonLeadFactorMax = 0.49f;
+    public const float GreekSkeletonMaxRangePx = 400f;
+    public const float GreekSkeletonLeadScale = 0.0035f;
+    public const float GreekSkeletonJitterMultiplier = 0.4f;
     public const float FighterRangedAimJitterPx = 40f;
     public const float FighterRangedVerticalLeadFactor = 0.1f;
     public const float FighterRangedProjectileLifeSeconds = 60f;
     public const float FighterRangedProjectilePixelSize = 0.045f;
     public const float WoodenArrowHostileGravityPxPerTickSq = 0.07f;
     public const int WoodenArrowHostileGravityStartTick = 20;
+    public const float JavelinHostileGravityPxPerTickSq = 0.3f;
+    public const float JavelinHostileDragPerTick = 0.98f;
+    public const int JavelinHostileFallStartTick = 60;
     public const int FighterRangedHitCooldownTicks = 30;
 
     private bool _fighterRangedActive;
@@ -80,16 +97,19 @@ public partial class Enemy
     {
         FighterRangedArchetype.SkeletonArcher => new(
             "SkeletonArcher", 70, 35, 35, 11f, "Projectile_82", 4, FighterRangedProjectilePixelSize,
-            0.20f, false, 20f, FighterRangedMaxRangePx, FighterRangedVerticalLeadFactor,
-            FighterRangedVerticalLeadFactor),
+            0.20f, 20f, FighterRangedMaxRangePx, 10, 10, 0.01f, 1f, 0f, 0, 1f, 0),
         FighterRangedArchetype.GoblinArcher => new(
             "GoblinArcher", 180, 90, 11, 9f, "Projectile_81", 4, FighterRangedProjectilePixelSize,
-            0.20f, true, 19f, FighterRangedMaxRangePx, FighterRangedVerticalLeadFactor,
-            FighterRangedVerticalLeadFactor),
+            0.20f, 19f, FighterRangedMaxRangePx, 10, 10, 0.01f, 1f, WoodenArrowHostileGravityPxPerTickSq,
+            WoodenArrowHostileGravityStartTick, 1f, 0),
         FighterRangedArchetype.BoneThrowingSkeleton => new(
             "BoneThrowingSkeleton", 70, 35, 15, 7f, "Projectile_471", 1, 0.0375f,
-            0.25f, false, 20f, BoneThrowingSkeletonMaxRangePx, BoneThrowingSkeletonLeadFactorMin,
-            BoneThrowingSkeletonLeadFactorMax),
+            0.25f, 20f, BoneThrowingSkeletonMaxRangePx, 10, 49, 0.01f, 1f, 0f, 0, 1f, 0),
+        FighterRangedArchetype.GreekSkeleton => new(
+            "GreekSkeleton", 100, 50, 18, 8f, "Projectile_508", 4, 0.04f,
+            0.22f, 34f, GreekSkeletonMaxRangePx, -10, 10, GreekSkeletonLeadScale,
+            GreekSkeletonJitterMultiplier, JavelinHostileGravityPxPerTickSq, JavelinHostileFallStartTick,
+            JavelinHostileDragPerTick, JavelinHostileFallStartTick),
         _ => default,
     };
 
@@ -101,6 +121,7 @@ public partial class Enemy
             "GoblinArcher" => FighterRangedArchetype.GoblinArcher,
             "BoneThrowingSkeleton" or "BoneThrowingSkeleton2" or "BoneThrowingSkeleton3" or
                 "BoneThrowingSkeleton4" => FighterRangedArchetype.BoneThrowingSkeleton,
+            "GreekSkeleton" => FighterRangedArchetype.GreekSkeleton,
             _ => FighterRangedArchetype.None,
         };
         _fighterRangedActive = _fighterRangedKind != FighterRangedArchetype.None;
@@ -163,21 +184,21 @@ public partial class Enemy
     {
         if (_fighterJitterOverride.HasValue)
             return _fighterJitterOverride.Value;
+        float scale = _fighterRangedSpec.JitterMultiplier;
         return new Vector3(
             GD.RandRange(-40, 40),
             GD.RandRange(-40, 40),
-            GD.RandRange(-40, 40));
+            GD.RandRange(-40, 40)) * scale;
     }
 
     private float NextFighterRangedLead()
     {
         var spec = _fighterRangedSpec;
-        if (Mathf.IsEqualApprox(spec.LeadFactorMin, spec.LeadFactorMax))
-            return spec.LeadFactorMin;
-        // Vanilla rand.Next(10, 50) * 0.01f -> integer 10..49 percent.
-        int minPct = Mathf.RoundToInt(spec.LeadFactorMin * 100f);
-        int maxPct = Mathf.RoundToInt(spec.LeadFactorMax * 100f);
-        return GD.RandRange(minPct, maxPct) * 0.01f;
+        // Vanilla rand.Next(min, max + 1) * LeadRollScale.
+        int roll = spec.LeadRollMin == spec.LeadRollMax
+            ? spec.LeadRollMin
+            : GD.RandRange(spec.LeadRollMin, spec.LeadRollMax);
+        return roll * spec.LeadRollScale;
     }
 
     private Vector3 FighterRangedCenter() =>
@@ -307,6 +328,7 @@ public partial class Enemy
         {
             "Projectile_81" => new Color(0.72f, 0.58f, 0.38f),
             "Projectile_82" => new Color(1f, 0.6f, 0.24f),
+            "Projectile_508" => new Color(0.78f, 0.82f, 0.9f),
             _ => new Color(0.86f, 0.82f, 0.72f),
         };
         var projectile = spawner.SpawnHostileProjectile(
@@ -324,11 +346,16 @@ public partial class Enemy
             false,
             TypeId,
             this);
-        if (spec.DelayedArrowGravity)
+        if (spec.DelayedGravityPxPerTickSq > 0f)
         {
-            // Projectile 81 adds velocity.Y += 0.07 starting at ai[0] >= 20 (Terraria Y-down).
-            projectile.ArcGravity = WoodenArrowHostileGravityPxPerTickSq * FighterRangedPixel * 60f * 60f;
-            projectile.ArcGravityDelaySeconds = WoodenArrowHostileGravityStartTick / 60f;
+            // Terraria Y-down positive acceleration maps to Godot downward ArcGravity.
+            projectile.ArcGravity = spec.DelayedGravityPxPerTickSq * FighterRangedPixel * 60f * 60f;
+            projectile.ArcGravityDelaySeconds = spec.DelayedGravityStartTick / 60f;
+        }
+        if (spec.DelayedDragPerTick > 0f && spec.DelayedDragPerTick < 1f)
+        {
+            projectile.DragPerSecond = -60f * Mathf.Log(spec.DelayedDragPerTick);
+            projectile.DragStartSeconds = spec.DelayedDragStartTick / 60f;
         }
         FighterRangedShotsFired++;
         FighterRangedLastShotDamage = spec.Damage;

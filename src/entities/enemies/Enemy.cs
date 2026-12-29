@@ -139,6 +139,8 @@ public partial class Enemy : Entity
             ConfigureVulture();
         if (TypeId is "DarkCaster" or "Tim" or "FireImp")
             ConfigureCaster();
+        if (TypeId is "BurningSphere" or "WaterSphere" or "ChaosBall" or "ChaosBallTim")
+            ConfigureHomingShot();
         if (TypeId is "FungiSpore" or "Spore")
             ConfigureFungalSpore();
         if (TypeId is "Demon" or "VoodooDemon" or "Harpy" or "RedDevil" or "CaveBat" or
@@ -971,6 +973,15 @@ public partial class Enemy : Entity
         {
             // Vanilla AI_008 caster teleport/summon loop (Dark Caster, Tim, Fire Imp).
             TickCaster((float)delta);
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
+            return;
+        }
+        if (_homingShotActive && !IsDead)
+        {
+            // Vanilla AI_009 straight-line sphere flight (Burning/Water/Chaos Ball).
+            TickHomingShot((float)delta);
+            Velocity = Vector3.Zero;
             _model3d?.Update((float)delta);
             base._PhysicsProcess(delta);
             return;

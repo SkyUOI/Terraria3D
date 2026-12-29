@@ -22,6 +22,10 @@ public partial class Enemy
     public const float DemonVerticalAccel = 0.04f;
     public const float DemonVerticalCounterDamp = 0.03f;
     public const float DemonVerticalFastDamp = 0.05f;
+    public const float HellbatHorizontalFastStep = 0.07f;
+    public const float HellbatHorizontalCounterStep = 0.03f;
+    public const float HellbatVerticalFastDamp = 0.03f;
+    public const float HellbatVerticalCounterDamp = 0.02f;
     public const float DemonWaterLift = 0.5f;
     public const float DemonWaterMaxUpSpeed = 4f;
     public const int DemonFirstAttackTick = 20;
@@ -40,10 +44,13 @@ public partial class Enemy
     }
 
     private bool _demonActive;
+    private bool _ai014Hellbat;
+    private bool _ai014WaterBehavior = true;
     private DemonState _demonState;
     private float _demonTickAccumulator;
 
     public bool IsDemon => _demonActive;
+    public bool Ai014UsesWater => _ai014WaterBehavior;
     public Vector3 DemonVelocityPxPerTick => _demonState.VelocityPxPerTick;
     public int DemonAttackTimer => _demonState.AttackTimer;
     public int DemonSicklesSpawned { get; private set; }
@@ -51,6 +58,8 @@ public partial class Enemy
     private void ConfigureDemon()
     {
         _demonActive = true;
+        _ai014Hellbat = TypeId == "Hellbat";
+        _ai014WaterBehavior = TypeId != "Slimer";
         _demonState = default;
         _demonTickAccumulator = 0f;
         DemonSicklesSpawned = 0;
@@ -61,15 +70,16 @@ public partial class Enemy
         }
     }
 
-    private static float SteerDemonHorizontal(float value, float direction)
+    private static float SteerDemonHorizontal(float value, float direction,
+        float fastStep, float counterStep)
     {
         if (direction < 0f && value > -DemonHorizontalMaxSpeed)
         {
             value -= DemonHorizontalAccel;
             if (value > DemonHorizontalMaxSpeed)
-                value -= DemonHorizontalAccel;
+                value -= fastStep;
             else if (value > 0f)
-                value += DemonHorizontalCounterSteer;
+                value += counterStep;
             if (value < -DemonHorizontalMaxSpeed)
                 value = -DemonHorizontalMaxSpeed;
         }
@@ -77,32 +87,25 @@ public partial class Enemy
         {
             value += DemonHorizontalAccel;
             if (value < -DemonHorizontalMaxSpeed)
-                value += DemonHorizontalAccel;
+                value += fastStep;
             else if (value < 0f)
-                value -= DemonHorizontalCounterSteer;
+                value -= counterStep;
             if (value > DemonHorizontalMaxSpeed)
                 value = DemonHorizontalMaxSpeed;
         }
         return value;
     }
 
-    internal static DemonState StepDemonState(DemonState state, Vector3 toTargetPx, bool wet)
+    private static float SteerDemonVertical(float vy, float dirY, float fastDamp, float counterDamp)
     {
-        state.VelocityPxPerTick.X = SteerDemonHorizontal(
-            state.VelocityPxPerTick.X, Mathf.Sign(toTargetPx.X));
-        state.VelocityPxPerTick.Z = SteerDemonHorizontal(
-            state.VelocityPxPerTick.Z, Mathf.Sign(toTargetPx.Z));
-
-        float vy = state.VelocityPxPerTick.Y;
-        float dirY = Mathf.Sign(toTargetPx.Y);
         if (dirY > 0f && vy < DemonVerticalMaxSpeed)
         {
             // Target above in Godot Y-up coordinates (vanilla directionY == -1).
             vy += DemonVerticalAccel;
             if (vy < -DemonVerticalMaxSpeed)
-                vy += DemonVerticalFastDamp;
+                vy += fastDamp;
             else if (vy < 0f)
-                vy -= DemonVerticalCounterDamp;
+                vy -= counterDamp;
             if (vy > DemonVerticalMaxSpeed)
                 vy = DemonVerticalMaxSpeed;
         }
@@ -110,13 +113,27 @@ public partial class Enemy
         {
             vy -= DemonVerticalAccel;
             if (vy > DemonVerticalMaxSpeed)
-                vy -= DemonVerticalFastDamp;
+                vy -= fastDamp;
             else if (vy > 0f)
-                vy += DemonVerticalCounterDamp;
+                vy += counterDamp;
             if (vy < -DemonVerticalMaxSpeed)
                 vy = -DemonVerticalMaxSpeed;
         }
-        state.VelocityPxPerTick.Y = vy;
+        return vy;
+    }
+
+    internal static DemonState StepDemonState(DemonState state, Vector3 toTargetPx, bool wet,
+        bool hellbat = false)
+    {
+        state.VelocityPxPerTick.X = SteerDemonHorizontal(
+            state.VelocityPxPerTick.X, Mathf.Sign(toTargetPx.X),
+            DemonHorizontalAccel, DemonHorizontalCounterSteer);
+        state.VelocityPxPerTick.Z = SteerDemonHorizontal(
+            state.VelocityPxPerTick.Z, Mathf.Sign(toTargetPx.Z),
+            DemonHorizontalAccel, DemonHorizontalCounterSteer);
+        state.VelocityPxPerTick.Y = SteerDemonVertical(
+            state.VelocityPxPerTick.Y, Mathf.Sign(toTargetPx.Y),
+            DemonVerticalFastDamp, DemonVerticalCounterDamp);
 
         if (wet)
         {
@@ -125,6 +142,20 @@ public partial class Enemy
             state.VelocityPxPerTick.Y += DemonWaterLift;
             if (state.VelocityPxPerTick.Y > DemonWaterMaxUpSpeed)
                 state.VelocityPxPerTick.Y = DemonWaterMaxUpSpeed;
+        }
+
+        // Vanilla AI_014 type 60 Hellbat runs an extra speed branch after wet handling.
+        if (hellbat)
+        {
+            state.VelocityPxPerTick.X = SteerDemonHorizontal(
+                state.VelocityPxPerTick.X, Mathf.Sign(toTargetPx.X),
+                HellbatHorizontalFastStep, HellbatHorizontalCounterStep);
+            state.VelocityPxPerTick.Z = SteerDemonHorizontal(
+                state.VelocityPxPerTick.Z, Mathf.Sign(toTargetPx.Z),
+                HellbatHorizontalFastStep, HellbatHorizontalCounterStep);
+            state.VelocityPxPerTick.Y = SteerDemonVertical(
+                state.VelocityPxPerTick.Y, Mathf.Sign(toTargetPx.Y),
+                HellbatVerticalFastDamp, HellbatVerticalCounterDamp);
         }
         return state;
     }
@@ -181,7 +212,8 @@ public partial class Enemy
         Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.8f;
         Vector3 toTargetPx = (targetCenter - selfCenter) / DemonPixel;
         bool wet = DemonInWater();
-        _demonState = StepDemonState(_demonState, toTargetPx, wet);
+        _demonState = StepDemonState(_demonState, toTargetPx,
+            _ai014WaterBehavior && wet, _ai014Hellbat);
 
         Vector3 motion = _demonState.VelocityPxPerTick * DemonPixel;
         var collision = MoveAndCollide(motion);

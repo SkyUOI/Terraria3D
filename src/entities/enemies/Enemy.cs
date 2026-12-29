@@ -139,7 +139,9 @@ public partial class Enemy : Entity
             ConfigureVulture();
         if (TypeId is "FungiSpore" or "Spore")
             ConfigureFungalSpore();
-        if (TypeId is "Demon" or "VoodooDemon")
+        if (TypeId is "Demon" or "VoodooDemon" or "CaveBat" or "JungleBat" or "Hellbat" or
+            "GiantBat" or "Slimer" or "IlluminantBat" or "IceBat" or "Lavabat" or
+            "GiantFlyingFox" or "SporeBat")
             ConfigureDemon();
         ApplySlimeTint();
         ApplyEnemySprite();
@@ -929,7 +931,7 @@ public partial class Enemy : Entity
         }
         if (_demonActive && !IsDead)
         {
-            // Vanilla NPC 62/66 AI_014 standard bat flight and Demon Sickle volleys.
+            // Vanilla AI_014 standard bat flight (NPC 62/66 plus 51/60/93/121/137/150/151/152/634).
             TickDemon((float)delta);
             Velocity = Vector3.Zero;
             _model3d?.Update((float)delta);

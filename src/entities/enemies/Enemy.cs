@@ -144,6 +144,8 @@ public partial class Enemy : Entity
             "SkeletonSniper" or "TacticalSkeleton" or "SkeletonCommando" or "IcyMerman" or
             "CultistArcherBlue" or "CultistArcherWhite" or "DrManFly")
             ConfigureFighterRanged();
+        if (TypeId == "Drippler")
+            ConfigureDrippler();
         if (TypeId is "DarkCaster" or "Tim" or "FireImp")
             ConfigureCaster();
         if (TypeId is "BurningSphere" or "WaterSphere" or "ChaosBall" or "ChaosBallTim")
@@ -326,6 +328,15 @@ public partial class Enemy : Entity
             _fighterAttackDirection = 0;
             float scale = FighterRangedPixel * 60f;
             _fighterVelocityPxPerTick = new Vector3(Velocity.X / scale, 0f, Velocity.Z / scale);
+        }
+        if (_dripplerActive)
+        {
+            // Vanilla AI_022 justHit clears ai[2]; Entity knockback is folded into AI velocity.
+            _dripplerState.Cycle = 0f;
+            float scale = DripplerPixel * 60f;
+            _dripplerState.HorizontalVelocityPx += new Vector3(Velocity.X / scale, 0f, Velocity.Z / scale);
+            _dripplerState.VerticalVelocityPx += -Velocity.Y / scale;
+            Velocity = Vector3.Zero;
         }
         if (TypeId == "TargetDummy")
         {
@@ -996,6 +1007,15 @@ public partial class Enemy : Entity
         {
             // Vanilla AI_003 archer attack cycle (Skeleton Archer, Goblin Archer).
             TickFighterRanged((float)delta);
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
+            return;
+        }
+        if (_dripplerActive && !IsDead)
+        {
+            // Vanilla AI_022 Drippler hover/retreat flight cycle (NPC 490).
+            TickDrippler((float)delta);
+            Velocity = Vector3.Zero;
             _model3d?.Update((float)delta);
             base._PhysicsProcess(delta);
             return;

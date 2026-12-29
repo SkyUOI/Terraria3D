@@ -139,6 +139,8 @@ public partial class Enemy : Entity
             ConfigureVulture();
         if (TypeId is "FungiSpore" or "Spore")
             ConfigureFungalSpore();
+        if (TypeId is "Demon" or "VoodooDemon")
+            ConfigureDemon();
         ApplySlimeTint();
         ApplyEnemySprite();
         _model3d = EnemyModel3D.TryAttach(this);
@@ -920,6 +922,15 @@ public partial class Enemy : Entity
         {
             // Vanilla NPC 261/265 AI_050 fungal projectile enemy movement.
             TickFungalSpore((float)delta);
+            Velocity = Vector3.Zero;
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
+            return;
+        }
+        if (_demonActive && !IsDead)
+        {
+            // Vanilla NPC 62/66 AI_014 standard bat flight and Demon Sickle volleys.
+            TickDemon((float)delta);
             Velocity = Vector3.Zero;
             _model3d?.Update((float)delta);
             base._PhysicsProcess(delta);

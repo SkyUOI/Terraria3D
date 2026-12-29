@@ -54,6 +54,13 @@ public partial class BossHazardProjectile : Node3D
     public float HomingTargetSpeed { get; set; }
     /// <summary>Optional downward acceleration in units/s^2 (Flying Dutchman cannonballs).</summary>
     public float ArcGravity { get; set; }
+    /// <summary>Per-tick velocity multiplier during the optional speed-growth window (Demon Sickle 1.06).</summary>
+    public float SpeedGrowthFactorPerTick { get; set; } = 1f;
+    public float SpeedGrowthStartSeconds { get; set; }
+    public float SpeedGrowthEndSeconds { get; set; } = float.PositiveInfinity;
+
+    internal static Vector3 ApplySpeedGrowthForFrame(Vector3 velocity, float factorPerTick, float dt) =>
+        factorPerTick == 1f ? velocity : velocity * Mathf.Pow(factorPerTick, dt * 60f);
 
     private float _age;
     private OmniLight3D? _light;
@@ -159,6 +166,9 @@ public partial class BossHazardProjectile : Node3D
             Velocity += Vector3.Down * ArcGravity * dt;
         if (DragPerSecond > 0f)
             Velocity *= Mathf.Exp(-DragPerSecond * dt);
+        if (SpeedGrowthFactorPerTick != 1f &&
+            _age >= SpeedGrowthStartSeconds && _age < SpeedGrowthEndSeconds)
+            Velocity = ApplySpeedGrowthForFrame(Velocity, SpeedGrowthFactorPerTick, dt);
         if (HomingTurnRatePerSecond > 0f && _age >= HomingDelaySeconds && TargetPlayer != null &&
             GodotObject.IsInstanceValid(TargetPlayer) && !TargetPlayer.IsDead)
         {

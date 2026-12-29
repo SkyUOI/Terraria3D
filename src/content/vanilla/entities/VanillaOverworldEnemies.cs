@@ -107,6 +107,8 @@ internal static class VanillaOverworldEnemies
         mod.AddEntity("CursedSkull", Enemy("Cursed Skull", 40, 6, 35, 0.8f, true, 3.2f, 24f, 3, UndergroundBiomes, 6, 400));
         // NPC 110 Skeleton Archer: 210 HP, 14 DEF, 45 DMG, knockBackResist 0.55.
         mod.AddEntity("SkeletonArcher", Enemy("Skeleton Archer", 210, 14, 45, 0.45f, false, 2.0f, 28f, 2, UndergroundBiomes, 6, 400));
+        // NPC 430 Armed Zombie: 45 HP, 6 DEF, 14 DMG, knockBackResist 0.5 -> 0.5 resistance.
+        mod.AddEntity("ArmedZombie", Enemy("Armed Zombie", 45, 6, 14, 0.5f, false, 2.2f, 18f, 2, ["Forest"], 0, 200));
         // NPC 59 Lava Slime: 50 HP, 10 DEF, 15 DMG, default knockBackResist 1.
         mod.AddEntity("LavaSlime", Enemy("Lava Slime", 50, 10, 15, 0.0f, false, 1.8f, 18f, 3, ["Underworld"], 400, 8400));
         // NPC 60 Hellbat: 46 HP, 8 DEF, 35 DMG, knockBackResist 0.8.

@@ -123,5 +123,32 @@ internal static class VanillaOceanDungeonEnemies
         mod.AddEntity("GreekSkeleton", Enemy("Hoplite", 70, 10, 22, 0.6f, false, 2.4f, 24f, 2, CavernBiomes, 6, 400));
         // Granite Golem: 110 HP, 18 DEF, 30 DMG, knockBackResist 0.35 -> 0.65 resistance.
         mod.AddEntity("GraniteGolem", Enemy("Granite Golem", 110, 18, 30, 0.65f, false, 2.0f, 24f, 2, CavernBiomes, 6, 400));
+
+        // Remaining statue/classic enemies previously missing from EntityRegistry and pools.
+        // Skeleton: 60 HP, 8 DEF, 20 DMG, knockBackResist 0.5 -> 0.5 resistance.
+        mod.AddEntity("Skeleton", Enemy("Skeleton", 60, 8, 20, 0.5f, false, 2.2f, 22f, 3, CavernBiomes, 6, 400));
+        // Hornet: 48 HP, 12 DEF, 26 DMG, knockBackResist 0.5 -> 0.5 resistance, noGravity flying.
+        mod.AddEntity("Hornet", Enemy("Hornet", 48, 12, 26, 0.5f, true, 2.8f, 24f, 2, ["Jungle"], 6, 400));
+        // Piranha: 30 HP, 2 DEF, 25 DMG, default knockBackResist 0 -> 1.0 resistance, noGravity.
+        mod.AddEntity("Piranha", Enemy("Piranha", 30, 2, 25, 1.0f, true, 2.4f, 20f, 2, CavernBiomes, 6, 400));
+        // Blue Jellyfish: 34 HP, 4 DEF, 25 DMG, default knockBackResist 0 -> 1.0 resistance, noGravity.
+        mod.AddEntity("BlueJellyfish", Enemy("Blue Jellyfish", 34, 4, 25, 1.0f, true, 2.0f, 20f, 3, ["Ocean"], 0, 200));
+        // Shark: 300 HP, 2 DEF, 40 DMG, knockBackResist 0.7 -> 0.3 resistance, noGravity.
+        mod.AddEntity("Shark", Enemy("Shark", 300, 2, 40, 0.3f, true, 3.2f, 26f, 1, ["Ocean"], 0, 200));
+        // Crab: 40 HP, 10 DEF, 20 DMG, default knockBackResist 0 -> 1.0 resistance.
+        mod.AddEntity("Crab", Enemy("Crab", 40, 10, 20, 1.0f, false, 1.6f, 18f, 2, ["Ocean"], 0, 200));
+        // Wall Creeper (ground form) and Wall Creeper (wall form): both 80/10/30, kb 0.25 -> 0.75.
+        mod.AddEntity("WallCreeper", Enemy("Wall Creeper", 80, 10, 30, 0.75f, false, 2.0f, 22f, 1, CavernBiomes, 6, 400));
+        mod.AddEntity("WallCreeperWall", Enemy("Wall Creeper", 80, 10, 30, 0.75f, true, 2.0f, 22f, 1, CavernBiomes, 6, 400));
+        // Undead Viking: 70 HP, 10 DEF, 24 DMG, knockBackResist 0.5 -> 0.5 resistance.
+        mod.AddEntity("UndeadViking", Enemy("Undead Viking", 70, 10, 24, 0.5f, false, 2.2f, 22f, 2, CavernBiomes, 6, 400));
+        // Bone Throwing Skeleton: 60 HP, 8 DEF, 20 DMG, knockBackResist 0.5 -> 0.5 resistance.
+        mod.AddEntity("BoneThrowingSkeleton", Enemy("Skeleton", 60, 8, 20, 0.5f, false, 2.2f, 22f, 2, CavernBiomes, 6, 400));
+        // Blood Zombie and Drippler are Blood Moon surface enemies (50 HP etc); registered
+        // here, but their Blood Moon-only spawn pool substitution is not wired yet.
+        // Blood Zombie: 75 HP, 8 DEF, 20 DMG, knockBackResist 0.4 -> 0.6 resistance.
+        mod.AddEntity("BloodZombie", Enemy("Blood Zombie", 75, 8, 20, 0.6f, false, 2.2f, 20f, 2, ["Forest"], 0, 200));
+        // Drippler: 50 HP, 14 DEF, 28 DMG, knockBackResist 0.6 -> 0.4 resistance, noGravity flying.
+        mod.AddEntity("Drippler", Enemy("Drippler", 50, 14, 28, 0.4f, true, 3.0f, 24f, 2, ["Forest"], 0, 200));
     }
 }

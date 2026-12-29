@@ -47,6 +47,10 @@ internal static class VanillaOverworldEnemies
         mod.AddEntity("GoblinScout", Enemy("Goblin Scout", 80, 6, 20, 0.3f, false, 2.8f, 24f, 2, ["Forest"]));
         // NPC 69 Antlion: 45 HP, 6 DEF, 10 DMG, knockBackResist 0 -> 1.0 resistance.
         mod.AddEntity("Antlion", Enemy("Antlion", 45, 6, 10, 1.0f, false, 1.4f, 18f, 3, ["Desert"]));
+        // NPC 48 Harpy: 100 HP, 8 DEF, 25 DMG, knockBackResist 0.6 -> 0.4 resistance.
+        // Vanilla Harpy spawns in the Sky layer; Terraria3D has no Sky spawn layer, so it
+        // is adapted into the Desert surface pools (see VanillaSpawnPools).
+        mod.AddEntity("Harpy", Enemy("Harpy", 100, 8, 25, 0.4f, true, 3.0f, 24f, 2, ["Desert"]));
         // NPC 61 Vulture: 40 HP, 4 DEF, 15 DMG, knockBackResist 0.8.
         mod.AddEntity("Vulture", Enemy("Vulture", 40, 4, 15, 0.2f, true, 3.0f, 22f, 2, ["Desert"]));
         // NPC 43 Man Eater: 110 HP, 10 DEF, 34 DMG, knockBackResist 0.

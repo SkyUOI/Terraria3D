@@ -47,7 +47,8 @@ func test_demon_ai014_flight_and_sickle_volleys() -> void:
 	await get_tree().process_frame
 
 	world.SpawnManager.MaxSpawns = 200
-	world.SpawnManager.SpawnMinion("Demon", player.global_position + Vector3(6.0, 2.0, 0.0))
+	# Spawn high above world trees so the vanilla line-of-sight check is unobstructed.
+	world.SpawnManager.SpawnMinion("Demon", player.global_position + Vector3(6.0, 14.0, 0.0))
 	for _i in range(8):
 		await get_tree().physics_frame
 	var demon: Node = _find_enemy(world, "Demon")

@@ -71,14 +71,16 @@ internal static class VanillaSpawnPools
             ("MaggotZombie", 0.01817f), ("MossZombie", 0.01253f),
             ("TheGroom", 0.00208f), ("TheBride", 0.00207f)));
 
-        // ---- Surface: Desert (Antlion / Vulture) -------------------------
+        // ---- Surface: Desert (Harpy / Antlion / Vulture) ------------------
+        // Vanilla Harpy (NPC 48) is the Sky layer fallback spawn; the 3D world has no Sky
+        // spawn layer, so it is adapted into the Desert surface pools at a low weight.
         mod.AddSpawnPool("DesertDay", new SpawnPool(
             ("Antlion", 0.35f), ("Vulture", 0.15f), ("GreenSlime", 0.25f), ("BlueSlime", 0.15f),
-            ("SandElemental", 0.01f), ("Tumbleweed", 0.03f)));
+            ("Harpy", 0.06f), ("SandElemental", 0.01f), ("Tumbleweed", 0.03f)));
 
         mod.AddSpawnPool("DesertNight", new SpawnPool(
             ("Vulture", 0.25f), ("Antlion", 0.20f), ("Zombie", 0.25f), ("DemonEye", 0.20f),
-            ("GreenSlime", 0.10f), ("SandElemental", 0.01f), ("Tumbleweed", 0.03f)));
+            ("GreenSlime", 0.10f), ("Harpy", 0.06f), ("SandElemental", 0.01f), ("Tumbleweed", 0.03f)));
 
         // ---- Underground Desert: Antlions, desert critters + hardmode variants ----
         mod.AddSpawnPool("DesertCavernDay", new SpawnPool(

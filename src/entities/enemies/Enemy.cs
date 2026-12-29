@@ -139,9 +139,9 @@ public partial class Enemy : Entity
             ConfigureVulture();
         if (TypeId is "FungiSpore" or "Spore")
             ConfigureFungalSpore();
-        if (TypeId is "Demon" or "VoodooDemon" or "CaveBat" or "JungleBat" or "Hellbat" or
-            "GiantBat" or "Slimer" or "IlluminantBat" or "IceBat" or "Lavabat" or
-            "GiantFlyingFox" or "SporeBat")
+        if (TypeId is "Demon" or "VoodooDemon" or "Harpy" or "RedDevil" or "CaveBat" or
+            "JungleBat" or "Hellbat" or "GiantBat" or "Slimer" or "IlluminantBat" or
+            "IceBat" or "Lavabat" or "GiantFlyingFox" or "SporeBat")
             ConfigureDemon();
         ApplySlimeTint();
         ApplyEnemySprite();
@@ -375,7 +375,14 @@ public partial class Enemy : Entity
     private void ApplyEnemySprite()
     {
         var hd = GetNodeOrNull<Hd2dSprite>("Hd2dSprite");
-        if (hd == null) return;
+        if (hd == null)
+        {
+            // Enemies not listed in SpawnManager's goblin-template override fall back to
+            // green_slime.tscn (no Hd2dSprite child). Create the billboard node so fallback
+            // spawns (e.g. Harpy) still use their authentic NPC sheet and 3D model baseY.
+            hd = new Hd2dSprite { Name = "Hd2dSprite" };
+            AddChild(hd);
+        }
         if (TypeId is "PalworldCattivaDistressed" or "PalworldFoxsparksDistressed")
         {
             bool fox = TypeId == "PalworldFoxsparksDistressed";
@@ -453,6 +460,7 @@ public partial class Enemy : Entity
             "Hellbat" => ("NPC_60", 5, 0.045f, -0.65f),
             "Demon" => ("NPC_62", 5, 0.033f, -0.95f),
             "VoodooDemon" => ("NPC_66", 5, 0.028f, -0.95f),
+            "Harpy" => ("NPC_48", 6, 0.040f, -0.95f),
             "GiantTortoise" => ("NPC_153", 8, 0.032f, -0.8f),
             "IceTortoise" => ("NPC_154", 8, 0.032f, -0.8f),
             "IceGolem" => ("NPC_243", 15, 0.028f, -0.95f),

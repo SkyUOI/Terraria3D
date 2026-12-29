@@ -19,6 +19,7 @@ public partial class Enemy
         None,
         SkeletonArcher,
         GoblinArcher,
+        BoneThrowingSkeleton,
     }
 
     public readonly record struct FighterRangedSpec(
@@ -28,8 +29,14 @@ public partial class Enemy
         int Damage,
         float SpeedPxPerTick,
         string ProjectileSprite,
+        int ProjectileFrames,
+        float ProjectilePixelSize,
+        float ProjectileRadius,
         bool DelayedArrowGravity,
-        float CenterHeightPx);
+        float CenterHeightPx,
+        float MaxRangePx,
+        float LeadFactorMin,
+        float LeadFactorMax);
 
     public const float FighterRangedPixel = 0.03125f;
     public const float FighterRangedMoveAccelPxPerTick = 0.07f;
@@ -38,6 +45,9 @@ public partial class Enemy
     public const float FighterRangedGroundDrag = 0.8f;
     public const float FighterRangedAttackStartSlow = 0.5f;
     public const float FighterRangedMaxRangePx = 700f;
+    public const float BoneThrowingSkeletonMaxRangePx = 200f;
+    public const float BoneThrowingSkeletonLeadFactorMin = 0.10f;
+    public const float BoneThrowingSkeletonLeadFactorMax = 0.49f;
     public const float FighterRangedAimJitterPx = 40f;
     public const float FighterRangedVerticalLeadFactor = 0.1f;
     public const float FighterRangedProjectileLifeSeconds = 60f;
@@ -69,9 +79,17 @@ public partial class Enemy
     public static FighterRangedSpec GetFighterRangedSpec(FighterRangedArchetype kind) => kind switch
     {
         FighterRangedArchetype.SkeletonArcher => new(
-            "SkeletonArcher", 70, 35, 35, 11f, "Projectile_82", false, 20f),
+            "SkeletonArcher", 70, 35, 35, 11f, "Projectile_82", 4, FighterRangedProjectilePixelSize,
+            0.20f, false, 20f, FighterRangedMaxRangePx, FighterRangedVerticalLeadFactor,
+            FighterRangedVerticalLeadFactor),
         FighterRangedArchetype.GoblinArcher => new(
-            "GoblinArcher", 180, 90, 11, 9f, "Projectile_81", true, 19f),
+            "GoblinArcher", 180, 90, 11, 9f, "Projectile_81", 4, FighterRangedProjectilePixelSize,
+            0.20f, true, 19f, FighterRangedMaxRangePx, FighterRangedVerticalLeadFactor,
+            FighterRangedVerticalLeadFactor),
+        FighterRangedArchetype.BoneThrowingSkeleton => new(
+            "BoneThrowingSkeleton", 70, 35, 15, 7f, "Projectile_471", 1, 0.0375f,
+            0.25f, false, 20f, BoneThrowingSkeletonMaxRangePx, BoneThrowingSkeletonLeadFactorMin,
+            BoneThrowingSkeletonLeadFactorMax),
         _ => default,
     };
 
@@ -81,6 +99,8 @@ public partial class Enemy
         {
             "SkeletonArcher" => FighterRangedArchetype.SkeletonArcher,
             "GoblinArcher" => FighterRangedArchetype.GoblinArcher,
+            "BoneThrowingSkeleton" or "BoneThrowingSkeleton2" or "BoneThrowingSkeleton3" or
+                "BoneThrowingSkeleton4" => FighterRangedArchetype.BoneThrowingSkeleton,
             _ => FighterRangedArchetype.None,
         };
         _fighterRangedActive = _fighterRangedKind != FighterRangedArchetype.None;
@@ -106,13 +126,14 @@ public partial class Enemy
         }
     }
 
-    /// <summary>Vanilla AI_003 archer aim: 10% horizontal-distance upward lead plus jitter.</summary>
-    public static Vector3 ComputeFighterRangedAim(Vector3 toTargetPx, Vector3 jitterPx)
+    /// <summary>Vanilla AI_003 ranged aim: horizontal-distance upward lead plus jitter.</summary>
+    public static Vector3 ComputeFighterRangedAim(Vector3 toTargetPx, Vector3 jitterPx,
+        float leadFactor = FighterRangedVerticalLeadFactor)
     {
         float horizontal = new Vector2(toTargetPx.X, toTargetPx.Z).Length();
         return new Vector3(
             toTargetPx.X + jitterPx.X,
-            toTargetPx.Y + horizontal * FighterRangedVerticalLeadFactor + jitterPx.Y,
+            toTargetPx.Y + horizontal * leadFactor + jitterPx.Y,
             toTargetPx.Z + jitterPx.Z);
     }
 
@@ -146,6 +167,17 @@ public partial class Enemy
             GD.RandRange(-40, 40),
             GD.RandRange(-40, 40),
             GD.RandRange(-40, 40));
+    }
+
+    private float NextFighterRangedLead()
+    {
+        var spec = _fighterRangedSpec;
+        if (Mathf.IsEqualApprox(spec.LeadFactorMin, spec.LeadFactorMax))
+            return spec.LeadFactorMin;
+        // Vanilla rand.Next(10, 50) * 0.01f -> integer 10..49 percent.
+        int minPct = Mathf.RoundToInt(spec.LeadFactorMin * 100f);
+        int maxPct = Mathf.RoundToInt(spec.LeadFactorMax * 100f);
+        return GD.RandRange(minPct, maxPct) * 0.01f;
     }
 
     private Vector3 FighterRangedCenter() =>
@@ -218,8 +250,8 @@ public partial class Enemy
         {
             Vector3 toTargetPx = (targetCenter - center) / FighterRangedPixel;
             Vector3 jitter = NextFighterRangedJitter();
-            Vector3 aimPx = ComputeFighterRangedAim(toTargetPx, jitter);
-            if (aimPx.Length() < FighterRangedMaxRangePx &&
+            Vector3 aimPx = ComputeFighterRangedAim(toTargetPx, jitter, NextFighterRangedLead());
+            if (aimPx.Length() < spec.MaxRangePx &&
                 FighterRangedCanHit(center, targetCenter))
             {
                 _fighterAttackDirection = FighterRangedAttackDirCode(aimPx);
@@ -267,24 +299,27 @@ public partial class Enemy
         Vector3 targetCenter = FighterRangedTargetCenter(target);
         Vector3 toTargetPx = (targetCenter - center) / FighterRangedPixel;
         Vector3 jitter = NextFighterRangedJitter();
-        Vector3 aimPx = ComputeFighterRangedAim(toTargetPx, jitter);
+        Vector3 aimPx = ComputeFighterRangedAim(toTargetPx, jitter, NextFighterRangedLead());
         Vector3 velocityPx = ComputeFighterRangedVelocity(aimPx, spec.SpeedPxPerTick);
         // Vanilla moves chaserPosition2 one tick along the shot velocity before spawn.
         Vector3 origin = center + velocityPx * FighterRangedPixel;
-        Color color = spec.DelayedArrowGravity
-            ? new Color(0.72f, 0.58f, 0.38f)
-            : new Color(1f, 0.6f, 0.24f);
+        Color color = spec.ProjectileSprite switch
+        {
+            "Projectile_81" => new Color(0.72f, 0.58f, 0.38f),
+            "Projectile_82" => new Color(1f, 0.6f, 0.24f),
+            _ => new Color(0.86f, 0.82f, 0.72f),
+        };
         var projectile = spawner.SpawnHostileProjectile(
             origin,
             velocityPx * (FighterRangedPixel * 60f),
             color,
             spec.Damage,
-            0.20f,
+            spec.ProjectileRadius,
             FighterRangedProjectileLifeSeconds,
             target,
             spec.ProjectileSprite,
-            4,
-            FighterRangedProjectilePixelSize,
+            spec.ProjectileFrames,
+            spec.ProjectilePixelSize,
             12f,
             false,
             TypeId,

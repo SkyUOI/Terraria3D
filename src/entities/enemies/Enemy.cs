@@ -137,7 +137,8 @@ public partial class Enemy : Entity
             ConfigureJunglePlant();
         if (TypeId == "Vulture")
             ConfigureVulture();
-        if (TypeId is "SkeletonArcher" or "GoblinArcher")
+        if (TypeId is "SkeletonArcher" or "GoblinArcher" or "BoneThrowingSkeleton" or
+            "BoneThrowingSkeleton2" or "BoneThrowingSkeleton3" or "BoneThrowingSkeleton4")
             ConfigureFighterRanged();
         if (TypeId is "DarkCaster" or "Tim" or "FireImp")
             ConfigureCaster();

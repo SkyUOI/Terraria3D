@@ -7,13 +7,37 @@ const ROSTER := [
 		"id": "SkeletonArcher", "sprite": "NPC_110", "frames": 20, "kind": 1,
 		"hp": 210, "def": 14, "contact": 45,
 		"cycle": 70, "fire": 35, "damage": 35, "speed": 11.0,
-		"projectile": "Projectile_82", "gravity": false,
+		"projectile": "Projectile_82", "proj_frames": 4, "gravity": false, "range": 700.0,
 	},
 	{
 		"id": "GoblinArcher", "sprite": "NPC_111", "frames": 21, "kind": 2,
 		"hp": 80, "def": 6, "contact": 20,
 		"cycle": 180, "fire": 90, "damage": 11, "speed": 9.0,
-		"projectile": "Projectile_81", "gravity": true,
+		"projectile": "Projectile_81", "proj_frames": 4, "gravity": true, "range": 700.0,
+	},
+	{
+		"id": "BoneThrowingSkeleton", "sprite": "NPC_449", "frames": 19, "kind": 3,
+		"hp": 60, "def": 8, "contact": 20,
+		"cycle": 70, "fire": 35, "damage": 15, "speed": 7.0,
+		"projectile": "Projectile_471", "proj_frames": 1, "gravity": false, "range": 200.0,
+	},
+	{
+		"id": "BoneThrowingSkeleton2", "sprite": "NPC_450", "frames": 19, "kind": 3,
+		"hp": 55, "def": 12, "contact": 20,
+		"cycle": 70, "fire": 35, "damage": 15, "speed": 7.0,
+		"projectile": "Projectile_471", "proj_frames": 1, "gravity": false, "range": 200.0,
+	},
+	{
+		"id": "BoneThrowingSkeleton3", "sprite": "NPC_451", "frames": 19, "kind": 3,
+		"hp": 65, "def": 8, "contact": 18,
+		"cycle": 70, "fire": 35, "damage": 15, "speed": 7.0,
+		"projectile": "Projectile_471", "proj_frames": 1, "gravity": false, "range": 200.0,
+	},
+	{
+		"id": "BoneThrowingSkeleton4", "sprite": "NPC_452", "frames": 20, "kind": 3,
+		"hp": 60, "def": 8, "contact": 22,
+		"cycle": 70, "fire": 35, "damage": 15, "speed": 7.0,
+		"projectile": "Projectile_471", "proj_frames": 1, "gravity": false, "range": 200.0,
 	},
 ]
 
@@ -88,7 +112,7 @@ func test_skeleton_and_goblin_archers_ai003_ranged_cycle() -> void:
 
 		# Open-air lane above terrain for deterministic LOS/aim.
 		archer.global_position = player.global_position + Vector3(0.0, 60.0, 0.0)
-		player.global_position = archer.global_position + Vector3(6.0, 0.0, 0.0)
+		player.global_position = archer.global_position + Vector3(3.0, 0.0, 0.0)
 		player.velocity = Vector3.ZERO
 		archer.ForceFighterRangedGroundedForTest(true)
 		archer.SetFighterRangedJitterForTest(0.0, 0.0, 0.0)
@@ -119,7 +143,7 @@ func test_skeleton_and_goblin_archers_ai003_ranged_cycle() -> void:
 		if projectiles.size() > 0:
 			var arrow: Node = projectiles[0]
 			assert_str(str(arrow.SpriteName)).is_equal(str(entry["projectile"]))
-			assert_int(int(arrow.SpriteFrames)).is_equal(4)
+			assert_int(int(arrow.SpriteFrames)).is_equal(int(entry["proj_frames"]))
 			assert_int(int(arrow.Damage)).is_equal(int(entry["damage"]))
 			assert_float((arrow.Velocity as Vector3).length()).is_equal_approx(
 				float(entry["speed"]) * 0.03125 * 60.0, 0.05)
@@ -130,12 +154,14 @@ func test_skeleton_and_goblin_archers_ai003_ranged_cycle() -> void:
 				assert_float(float(arrow.ArcGravity)).is_equal_approx(0.0, 0.0001)
 				assert_float(float(arrow.ArcGravityDelaySeconds)).is_equal_approx(0.0, 0.0001)
 
-		# Ground approach: 0.07 px/tick accel capped at 1 px/tick; no attack out of 700 px range.
-		player.global_position = archer.global_position + Vector3(40.0, 0.0, 0.0)
+		# Ground approach: 0.07 px/tick accel capped at 1 px/tick; no attack beyond spec range.
+		var out_dist_world: float = (float(entry["range"]) + 20.0) * 0.03125
+		player.global_position = archer.global_position + Vector3(out_dist_world, 0.0, 0.0)
 		archer.ResetFighterRangedStateForTest()
 		archer.AdvanceFighterRangedForTest(10)
 		assert_int(int(archer.FighterRangedShotsFired)).is_equal(0)
-		assert_int(int(archer.FighterRangedAttackDirection)).is_equal(0)
+		assert_int(int(archer.FighterRangedAttackDirection)).override_failure_message(
+			"%s must not start attack outside %d px range" % [type_id, int(entry["range"])]).is_equal(0)
 		var v10: Vector3 = archer.FighterRangedVelocityPxPerTick
 		assert_float(v10.length()).override_failure_message(
 			"%s 10-tick accel should be 0.7 px/tick" % type_id).is_equal_approx(0.7, 0.02)
@@ -144,8 +170,8 @@ func test_skeleton_and_goblin_archers_ai003_ranged_cycle() -> void:
 		assert_float(archer.FighterRangedVelocityPxPerTick.length()).override_failure_message(
 			"%s move speed cap" % type_id).is_equal_approx(1.0, 0.001)
 
-		# Hit cancels attack and sets vanilla ai[1] = 30 cooldown.
-		archer.global_position = player.global_position + Vector3(-6.0, 0.0, 0.0)
+		# Within range: starts attack; hit cancels attack and sets vanilla ai[1] = 30 cooldown.
+		player.global_position = archer.global_position + Vector3(2.5, 0.0, 0.0)
 		archer.ResetFighterRangedStateForTest()
 		archer.AdvanceFighterRangedForTest(1)
 		assert_bool(int(archer.FighterRangedAttackDirection) > 0).is_true()

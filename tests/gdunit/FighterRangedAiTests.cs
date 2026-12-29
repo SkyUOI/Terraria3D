@@ -36,6 +36,22 @@ public partial class FighterRangedAiTests
         AssertBool(goblin.DelayedArrowGravity).IsTrue();
         AssertFloat(goblin.CenterHeightPx).IsEqual(19f);
 
+        var bone = Enemy.GetFighterRangedSpec(Enemy.FighterRangedArchetype.BoneThrowingSkeleton);
+        AssertString(bone.TypeId).IsEqual("BoneThrowingSkeleton");
+        AssertInt(bone.AttackCycleTicks).IsEqual(70);
+        AssertInt(bone.FireTick).IsEqual(35);
+        AssertInt(bone.Damage).IsEqual(15);
+        AssertFloat(bone.SpeedPxPerTick).IsEqual(7f);
+        AssertString(bone.ProjectileSprite).IsEqual("Projectile_471");
+        AssertInt(bone.ProjectileFrames).IsEqual(1);
+        AssertFloat(bone.ProjectilePixelSize).IsEqual(0.0375f);
+        AssertFloat(bone.ProjectileRadius).IsEqual(0.25f);
+        AssertBool(bone.DelayedArrowGravity).IsFalse();
+        AssertFloat(bone.CenterHeightPx).IsEqual(20f);
+        AssertFloat(bone.MaxRangePx).IsEqual(200f);
+        AssertFloat(bone.LeadFactorMin).IsEqual(0.10f);
+        AssertFloat(bone.LeadFactorMax).IsEqual(0.49f);
+
         AssertFloat(Enemy.FighterRangedMoveAccelPxPerTick).IsEqual(0.07f);
         AssertFloat(Enemy.FighterRangedMoveMaxSpeedPxPerTick).IsEqual(1f);
         AssertFloat(Enemy.FighterRangedAttackDrag).IsEqual(0.9f);
@@ -58,6 +74,9 @@ public partial class FighterRangedAiTests
 
         var aimZ = Enemy.ComputeFighterRangedAim(new Vector3(0f, -100f, 400f), noJitter);
         AssertFloat(aimZ.Y).IsEqual(-60f); // -100 + 10% of 400
+
+        var boneAim = Enemy.ComputeFighterRangedAim(new Vector3(300f, 0f, 0f), noJitter, 0.49f);
+        AssertFloat(boneAim.Y).IsEqualApprox(147f, 0.0001f); // 10%..49% lead range
 
         var jittered = Enemy.ComputeFighterRangedAim(new Vector3(300f, 0f, 0f),
             new Vector3(-40f, 10f, 20f));

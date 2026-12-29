@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Godot;
 using Terraria3D.items;
@@ -1793,10 +1794,15 @@ public static class TownNpcSystem
         {
             Hardmode = Hardmode(main),
             ExpertMode = main?.IsExpertOrMaster == true,
-            PeddlersSatchelUsed = false, // NPC.peddlersSatchelWasUsed has no runtime hook yet.
-            TenthAnniversaryWorld = false,
-            GetGoodWorld = false,
-            DontStarveWorld = false,
+            PeddlersSatchelUsed = false, // NPC.peddlersSatchelWasUsed has no Player use hook yet.
+            // Reflection keeps this context buildable on clean baselines predating the
+            // Tenth Anniversary WorldPlan flag; main resolves the real boolean.
+            TenthAnniversaryWorld = typeof(WorldPlan)
+                .GetProperty("TenthAnniversaryWorld", BindingFlags.Public | BindingFlags.Static)?
+                .GetValue(null) is true,
+            GetGoodWorld = WorldPlan.GetGoodWorld,
+            DontStarveWorld = false, // Dont Starve seed flag is not modeled in WorldPlan.
+            PlayerLuck = main?.Player?.Luck ?? 0f,
             DownedMoonLord = DownedMoonLord(main),
             DownedMartians = main?.IsMartianMadnessDefeated() == true,
             DownedFrost = main?.IsFrostLegionDefeated() == true,
@@ -1811,6 +1817,24 @@ public static class TownNpcSystem
             DownedMechBoss3 = BossDefeated(main, "SkeletronPrime"),
             ShadowOrbSmashed = false, // WorldGen.shadowOrbSmashed is not tracked yet.
         };
+    }
+
+    /// <summary>Regression hook exposing the live world context consumed by Traveling Merchant stock.</summary>
+    public static TravelShopContext BuildTravelShopContextForTest(Main? main) => BuildTravelShopContext(main);
+
+    /// <summary>Test-only world seed flag setter for Traveling Merchant context wiring.</summary>
+    public static void SetTravelShopWorldFlagsForTest(bool getGood, bool tenthAnniversary)
+    {
+        var six = typeof(WorldPlan).GetMethod("SetSpecialSeedFlags",
+            new[] { typeof(bool), typeof(bool), typeof(bool), typeof(bool), typeof(bool), typeof(bool) });
+        if (six != null)
+        {
+            six.Invoke(null, new object[] { false, getGood, false, false, false, tenthAnniversary });
+            return;
+        }
+        var four = typeof(WorldPlan).GetMethod("SetSpecialSeedFlags",
+            new[] { typeof(bool), typeof(bool), typeof(bool), typeof(bool) });
+        four?.Invoke(null, new object[] { false, getGood, false, false });
     }
 
     private static bool HasPalworldCarriedItem(Main? main)

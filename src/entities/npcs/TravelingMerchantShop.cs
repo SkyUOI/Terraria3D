@@ -4,9 +4,9 @@ using System.Collections.Generic;
 namespace Terraria3D.entities.npcs;
 
 /// <summary>
-/// Vanilla world state consumed by <c>Chest.SetupTravelShop</c>. Conditions that do not
-/// exist in Terraria3D yet (secret seeds, Halloween, player luck, Shadow Orb smash flag,
-/// Peddler's Satchel use) default to false; DownedFrost is wired to Frost Legion defeat.
+/// Vanilla world state consumed by <c>Chest.SetupTravelShop</c>. Hardmode/expert, boss flags,
+/// GetGood and Tenth Anniversary world flags, and the highest-luck player's luck are wired.
+/// Unmodeled flags (DontStarve, ShadowOrbSmashed, Peddler's Satchel use) remain false.
 /// </summary>
 public sealed class TravelShopContext
 {
@@ -16,6 +16,8 @@ public sealed class TravelShopContext
     public bool TenthAnniversaryWorld { get; init; }
     public bool GetGoodWorld { get; init; }
     public bool DontStarveWorld { get; init; }
+    /// <summary>Vanilla Player.GetPlayerWithHighestLuck().luck in single-player.</summary>
+    public float PlayerLuck { get; init; }
     public bool DownedMoonLord { get; init; }
     public bool DownedMartians { get; init; }
     public bool DownedFrost { get; init; }
@@ -36,8 +38,9 @@ public sealed class TravelShopContext
 /// Faithful transcription of Terraria 1.4.8.5 <c>Chest.SetupTravelShop</c> and its
 /// helpers (<c>SetupTravelShop_GetItem</c>, <c>SetupTravelShop_GetPainting</c>,
 /// <c>SetupTravelShop_AdjustSlotRarities</c>, <c>SetupTravelShop_AddToShop</c>,
-/// <c>SetupTravelShop_CanAddItemToShop</c>). Player luck is not a project stat yet, so
-/// <c>Player.RollLuck(range)</c> is evaluated with <c>luck == 0</c> (<c>Main.rand.Next(range)</c>).
+/// <c>SetupTravelShop_CanAddItemToShop</c>). Rolls use the vanilla
+/// <c>Luck.RollLuck(luck, range)</c> positive/negative-luck branches when
+/// <see cref="TravelShopContext.PlayerLuck"/> is non-zero.
 /// </summary>
 public static class TravelingMerchantShop
 {
@@ -96,8 +99,8 @@ public static class TravelingMerchantShop
         int Next(int max) => max <= 1 ? 0 : randNext(max);
         int NextRange(int minInclusive, int maxExclusive) =>
             minInclusive + Next(maxExclusive - minInclusive);
-        // Player.RollLuck(range) delegates to Luck.RollLuck(luck, range); luck == 0 is Next(range).
-        int RollLuck(int range) => Next(range);
+        // Player.RollLuck(range) delegates to Luck.RollLuck(luck, range).
+        int RollLuck(int range) => RollLuckWithLuck(Next, context.PlayerLuck, range);
         var rolls = new TravelShopRolls(Next, RollLuck);
 
         int[] travelShop = new int[MaxSlots];
@@ -167,6 +170,33 @@ public static class TravelingMerchantShop
             stock.Add(name);
         }
         return stock;
+    }
+
+    /// <summary>
+    /// Vanilla Luck.RollLuck(luck, range) mirrored with the project's Player.RollLuck
+    /// RNG-call order: NextFloat01 consumes next(10000), then the positive-luck reduced
+    /// bound or negative-luck expanded bound consumes the same number of calls.
+    /// </summary>
+    public static int RollLuckWithLuck(Func<int, int> next, float luck, int range)
+    {
+        range = Math.Max(1, range);
+        if (range <= 1) return 0;
+        if (Math.Abs(luck) < 0.0001f)
+            return next(range);
+        float NextFloat01() => Math.Clamp(next(10000) / 10000f, 0f, 0.9999f);
+        if (luck > 0f && NextFloat01() < luck)
+        {
+            int low = range / 2;
+            if (low <= 0) return 0;
+            int reduced = low + next(range - low);
+            return reduced <= 1 ? 0 : next(reduced);
+        }
+        if (luck < 0f && NextFloat01() < -luck)
+        {
+            int expanded = range + next(range);
+            return expanded <= 1 ? 0 : next(expanded);
+        }
+        return next(range);
     }
 
     private static void AdjustSlotRarities(int slotItemAttempts, int[] rarity)

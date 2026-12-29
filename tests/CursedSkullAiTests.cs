@@ -72,4 +72,54 @@ public partial class CursedSkullAiTests
         AssertFloat(wrap.VelocityPxPerTick.X).IsEqualApprox(0.019f + 0.011f, 0.0001f);
         AssertFloat(wrap.VelocityPxPerTick.Y).IsEqualApprox(0.019f - 0.011f, 0.0001f);
     }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void GiantCursedSkullChargeCycleMatchesVanillaAi010()
+    {
+        // NPC 34 (giant flag false) never advances charge state.
+        var skull = Enemy.StepCursedSkullState(
+            new Enemy.CursedSkullState { ChargeTimer = 120f }, new Vector3(300f, 0f, 0f));
+        AssertFloat(skull.ChargeTimer).IsEqual(120f);
+        AssertFloat(skull.ChargeMode).IsEqual(0f);
+        AssertBool(skull.FireShadowflames).IsFalse();
+
+        // NPC 289 within 500 px: ai[2] > 120 resets timer to 0 and sets ai[3] = 1.
+        var start = Enemy.StepCursedSkullState(
+            new Enemy.CursedSkullState { ChargeTimer = 120f, ChargeMode = 0f },
+            new Vector3(300f, 0f, 0f), giantCursedSkull: true);
+        AssertFloat(start.ChargeTimer).IsEqual(0f);
+        AssertFloat(start.ChargeMode).IsEqual(1f);
+        AssertBool(start.FireShadowflames).IsFalse();
+
+        // Charging ticks: ai[2] reaches 20 and fires Shadowflames exactly once.
+        var state = start;
+        for (int i = 1; i <= 19; i++)
+        {
+            state = Enemy.StepCursedSkullState(state, new Vector3(300f, 0f, 0f), giantCursedSkull: true);
+            AssertFloat(state.ChargeTimer).IsEqual(i);
+            AssertBool(state.FireShadowflames).IsFalse();
+        }
+        state = Enemy.StepCursedSkullState(state, new Vector3(300f, 0f, 0f), giantCursedSkull: true);
+        AssertFloat(state.ChargeTimer).IsEqual(20f);
+        AssertBool(state.FireShadowflames).IsTrue();
+        state = Enemy.StepCursedSkullState(state, new Vector3(300f, 0f, 0f), giantCursedSkull: true);
+        AssertFloat(state.ChargeTimer).IsEqual(21f);
+        AssertBool(state.FireShadowflames).IsFalse();
+
+        // At >40 charging ends (ai[3] = 0) but ai[2] is not reset.
+        state.ChargeTimer = 40f;
+        state.ChargeMode = 1f;
+        state = Enemy.StepCursedSkullState(state, new Vector3(300f, 0f, 0f), giantCursedSkull: true);
+        AssertFloat(state.ChargeTimer).IsEqual(41f);
+        AssertFloat(state.ChargeMode).IsEqual(0f);
+
+        // Beyond 500 px resets both ai[2] and ai[3].
+        var far = Enemy.StepCursedSkullState(
+            new Enemy.CursedSkullState { ChargeTimer = 50f, ChargeMode = 1f },
+            new Vector3(501f, 0f, 0f), giantCursedSkull: true);
+        AssertFloat(far.ChargeTimer).IsEqual(0f);
+        AssertFloat(far.ChargeMode).IsEqual(0f);
+        AssertBool(far.FireShadowflames).IsFalse();
+    }
 }

@@ -131,7 +131,7 @@ public partial class Enemy : Entity
         }
         if (TypeId == "GoblinSummoner")
             ConfigureGoblinSummoner();
-        if (TypeId == "CursedSkull")
+        if (TypeId is "CursedSkull" or "GiantCursedSkull")
             ConfigureCursedSkull();
         ApplySlimeTint();
         ApplyEnemySprite();
@@ -283,6 +283,12 @@ public partial class Enemy : Entity
             ReleasePalworldGuard();
         if (_palDistressed)
             PlayPalDistressedSound("pain");
+        if (_giantCursedSkull)
+        {
+            // Vanilla NPC.cs AI_010 type 289: justHit clears ai[2] and ai[3].
+            _cursedSkullState.ChargeTimer = 0f;
+            _cursedSkullState.ChargeMode = 0f;
+        }
         if (TypeId == "TargetDummy")
         {
             TargetDummyHitCount++;

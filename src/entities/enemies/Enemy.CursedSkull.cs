@@ -16,26 +16,39 @@ public partial class Enemy
     public const float CursedSkullNearRangePx = 250f;
     public const float CursedSkullMidRangePx = 300f;
     public const float CursedSkullFarRangePx = 350f;
+    public const float GiantCursedSkullChargeRangePx = 500f;
+    public const float GiantCursedSkullChargeStartTicks = 120f;
+    public const float GiantCursedSkullChargeEndTicks = 40f;
+    public const float GiantCursedSkullChargeFireTick = 20f;
 
     public struct CursedSkullState
     {
         public float Timer;                 // vanilla ai[1]
         public float Oscillator;            // vanilla ai[0]
+        public float ChargeTimer;           // NPC 289 vanilla ai[2]
+        public float ChargeMode;            // NPC 289 vanilla ai[3] (0 idle, 1 charging)
+        public bool FireShadowflames;        // projectile 299 spawn event for this tick
         public Vector3 VelocityPxPerTick;   // vanilla velocity in pixels/tick (X, Y vertical, Z depth)
     }
 
     private bool _cursedSkullActive;
+    private bool _giantCursedSkull;
     private CursedSkullState _cursedSkullState;
     private float _cursedSkullTickAccumulator;
 
     public bool IsCursedSkull => _cursedSkullActive;
+    public bool IsGiantCursedSkull => _giantCursedSkull;
     public int CursedSkullTimerTicks => (int)_cursedSkullState.Timer;
     public float CursedSkullOscillator => _cursedSkullState.Oscillator;
+    public float GiantCursedSkullChargeTimer => _cursedSkullState.ChargeTimer;
+    public float GiantCursedSkullChargeMode => _cursedSkullState.ChargeMode;
+    public int GiantCursedSkullShadowflamesSpawned { get; private set; }
     public Vector3 CursedSkullVelocityPxPerTick => _cursedSkullState.VelocityPxPerTick;
 
     private void ConfigureCursedSkull()
     {
         _cursedSkullActive = true;
+        _giantCursedSkull = TypeId == "GiantCursedSkull";
         _cursedSkullState = default;
         _cursedSkullTickAccumulator = 0f;
         IsFlying = true;
@@ -59,12 +72,14 @@ public partial class Enemy
     /// One fixed 60 Hz vanilla AI_010 tick for NPC 34 (Cursed Skull). toTargetPx is
     /// target center minus self center in vanilla pixel units.
     /// </summary>
-    internal static CursedSkullState StepCursedSkullState(CursedSkullState state, Vector3 toTargetPx)
+    internal static CursedSkullState StepCursedSkullState(CursedSkullState state, Vector3 toTargetPx,
+        bool giantCursedSkull = false)
     {
         float distance = toTargetPx.Length();
         float speed = 1f;
         float accel = 0.011f;
 
+        state.FireShadowflames = false;
         state.Timer += 1f;
         bool boosted = state.Timer > CursedSkullBoostStartTicks;
         if (boosted)
@@ -110,6 +125,36 @@ public partial class Enemy
             AccelerateCursedSkullComponent(state.VelocityPxPerTick.X, targetVelocity.X, accel),
             AccelerateCursedSkullComponent(state.VelocityPxPerTick.Y, targetVelocity.Y, accel),
             AccelerateCursedSkullComponent(state.VelocityPxPerTick.Z, targetVelocity.Z, accel));
+
+        // NPC.cs 18557-18605 type == 289: charge cycle within 500 px, firing
+        // Projectile 299 Shadowflames at ai[2] == 20 while ai[3] == 1.
+        if (giantCursedSkull)
+        {
+            if (distance <= GiantCursedSkullChargeRangePx)
+            {
+                state.ChargeTimer += 1f;
+                if (state.ChargeMode == 0f)
+                {
+                    if (state.ChargeTimer > GiantCursedSkullChargeStartTicks)
+                    {
+                        state.ChargeTimer = 0f;
+                        state.ChargeMode = 1f;
+                    }
+                }
+                else
+                {
+                    if (state.ChargeTimer > GiantCursedSkullChargeEndTicks)
+                        state.ChargeMode = 0f;
+                    if (state.ChargeTimer == GiantCursedSkullChargeFireTick)
+                        state.FireShadowflames = true;
+                }
+            }
+            else
+            {
+                state.ChargeTimer = 0f;
+                state.ChargeMode = 0f;
+            }
+        }
         return state;
     }
 
@@ -134,15 +179,57 @@ public partial class Enemy
         Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.8f;
         Vector3 center = GlobalPosition + Vector3.Up * 0.6f;
         Vector3 toTargetPx = (targetCenter - center) / CursedSkullPixel;
-        _cursedSkullState = StepCursedSkullState(_cursedSkullState, toTargetPx);
+        _cursedSkullState = StepCursedSkullState(_cursedSkullState, toTargetPx, _giantCursedSkull);
+        if (_cursedSkullState.FireShadowflames)
+            SpawnGiantCursedSkullShadowflame(target, center);
         GlobalPosition += _cursedSkullState.VelocityPxPerTick * CursedSkullPixel;
     }
 
-    public void ResetCursedSkullStateForTest() => SetCursedSkullTimerForTest(0f);
+    private void SpawnGiantCursedSkullShadowflame(Player target, Vector3 center)
+    {
+        var spawner = Player?.MainScene?.SpawnManager;
+        if (spawner == null) return;
+        Vector3 toTarget = target.GlobalPosition + Vector3.Up * 0.8f - center;
+        Vector3 direction = toTarget.LengthSquared() > 0.000001f ? toTarget.Normalized() : Vector3.Forward;
+        // Projectile 299: damage 25, speed 6 px/tick, extraUpdates=2 (12 px/tick), tileCollide false.
+        // Mapped to a straight purple BossHazardProjectile (generic hazard; piercing/Cursed
+        // Inferno buff/vanilla dust are not modeled).
+        spawner.SpawnHostileProjectile(
+            center,
+            direction * (6f * 2f * CursedSkullPixel * 60f),
+            new Color(0.72f, 0.25f, 1f),
+            25,
+            0.42f,
+            4f,
+            target,
+            "",
+            1,
+            0.03f,
+            8f,
+            true,
+            TypeId,
+            this);
+        GiantCursedSkullShadowflamesSpawned++;
+    }
+
+    public void ResetCursedSkullStateForTest()
+    {
+        _cursedSkullState = default;
+        _cursedSkullTickAccumulator = 0f;
+    }
 
     public void SetCursedSkullTimerForTest(float timer)
     {
-        _cursedSkullState = new CursedSkullState { Timer = timer };
+        _cursedSkullState.Timer = timer;
+        _cursedSkullState.Oscillator = 0f;
+        _cursedSkullState.VelocityPxPerTick = Vector3.Zero;
+        _cursedSkullTickAccumulator = 0f;
+    }
+
+    public void SetGiantCursedSkullChargeForTest(float timer, float mode)
+    {
+        _cursedSkullState.ChargeTimer = timer;
+        _cursedSkullState.ChargeMode = mode;
         _cursedSkullTickAccumulator = 0f;
     }
 

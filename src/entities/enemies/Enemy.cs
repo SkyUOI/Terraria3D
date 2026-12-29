@@ -144,6 +144,8 @@ public partial class Enemy : Entity
             "SkeletonSniper" or "TacticalSkeleton" or "SkeletonCommando" or "IcyMerman" or
             "CultistArcherBlue" or "CultistArcherWhite" or "DrManFly")
             ConfigureFighterRanged();
+        if (TypeId is "Mimic" or "IceMimic")
+            ConfigureMimic();
         if (TypeId == "Drippler")
             ConfigureDrippler();
         if (TypeId is "DarkCaster" or "Tim" or "FireImp")
@@ -336,6 +338,13 @@ public partial class Enemy : Entity
             float scale = DripplerPixel * 60f;
             _dripplerState.HorizontalVelocityPx += new Vector3(Velocity.X / scale, 0f, Velocity.Z / scale);
             _dripplerState.VerticalVelocityPx += -Velocity.Y / scale;
+            Velocity = Vector3.Zero;
+        }
+        if (_mimicActive)
+        {
+            // Entity knockback is folded into AI_025 velocity (awake condition also sees it).
+            float scale = MimicPixel * 60f;
+            _mimicState.VelocityPx += Velocity / scale;
             Velocity = Vector3.Zero;
         }
         if (TypeId == "TargetDummy")
@@ -1018,6 +1027,18 @@ public partial class Enemy : Entity
             Velocity = Vector3.Zero;
             _model3d?.Update((float)delta);
             base._PhysicsProcess(delta);
+            return;
+        }
+        if (_mimicActive && !IsDead)
+        {
+            // Vanilla AI_025 dormant chest mimic wake / alternating jump cycle (NPC 85/629).
+            TickMimic((float)delta);
+            Velocity = Vector3.Zero;
+            bool wasFlying = IsFlying;
+            IsFlying = true; // skip Entity gravity; custom AI_025 0.3 px/tick^2 gravity runs in TickMimic
+            base._PhysicsProcess(delta);
+            IsFlying = wasFlying;
+            _model3d?.Update((float)delta);
             return;
         }
         if (_homingShotActive && !IsDead)

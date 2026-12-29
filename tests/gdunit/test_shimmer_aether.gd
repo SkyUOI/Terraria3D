@@ -159,8 +159,7 @@ func test_shimmer_dropped_item_transforms_decraft_and_coin_luck() -> void:
 		["IronOre", 3, "TinOre", 3],
 		["StoneBlock", 2, "DirtBlock", 2],
 		["HoneyBlock", 4, "Hive", 4],
-		["Torch", 5, "ShimmerTorch", 5],
-		["LunarBrick", 1, "MercuryBrick", 1],
+		["Torch", 5, "ShimmerTorch", 5]
 	]
 	for c in direct_cases:
 		var drop = world.SpawnManager.SpawnDroppedItem(str(c[0]), int(c[1]), center)
@@ -175,6 +174,31 @@ func test_shimmer_dropped_item_transforms_decraft_and_coin_luck() -> void:
 		assert_int(int(drop.ShimmerTransformCount)).is_equal(1)
 		drop.queue_free()
 	await get_tree().process_frame
+
+	# Vanilla ShimmerTransforms.GetTransformToItem special case: Lunar Brick maps by
+	# Main.GetMoonPhase() through the MoonPhase enum (0 Full .. 7 ThreeQuartersAtRight).
+	var lunar_phase_cases := [
+		[0, "HeavenforgeBrick"],
+		[1, "LunarRustBrick"],
+		[2, "AstraBrick"],
+		[3, "DarkCelestialBrick"],
+		[4, "MercuryBrick"],
+		[5, "StarRoyaleBrick"],
+		[6, "CryocoreBrick"],
+		[7, "CosmicEmberBrick"],
+	]
+	for entry in lunar_phase_cases:
+		world.DayCycleNode.SetMoonPhaseForTest(int(entry[0]))
+		var lunar = world.SpawnManager.SpawnDroppedItem("LunarBrick", 2, center)
+		assert_bool(lunar != null).is_true()
+		assert_bool(bool(lunar.ApplyShimmerTransform())).override_failure_message(
+			"LunarBrick shimmer failed at moon phase %d" % int(entry[0])).is_true()
+		assert_str(str(lunar.ItemId)).override_failure_message(
+			"LunarBrick moon phase %d target mismatch" % int(entry[0])).is_equal(str(entry[1]))
+		assert_int(int(lunar.Amount)).is_equal(2)
+		lunar.queue_free()
+		await get_tree().process_frame
+	world.DayCycleNode.SetMoonPhaseForTest(0)
 
 	# Post-MoonLord locked items refuse to shimmer before Moon Lord is defeated.
 	for locked_id in ["RodofDiscord", "Clentaminator", "BottomlessBucket", "PurpleSolution", "RedSolution"]:

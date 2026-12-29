@@ -74,6 +74,21 @@ public static class ShimmerTransforms
         _ => string.Empty,
     };
 
+    // Vanilla ShimmerTransforms.GetLunarBrickTransformFromMoonPhase: maps
+    // MoonPhase enum values (0 Full .. 7 ThreeQuartersAtRight); unknown -> MercuryBrick.
+    public static string LunarBrickMoonPhaseTarget(int moonPhase) => moonPhase switch
+    {
+        0 => "HeavenforgeBrick",      // Full
+        1 => "LunarRustBrick",        // ThreeQuartersAtLeft
+        2 => "AstraBrick",            // HalfAtLeft
+        3 => "DarkCelestialBrick",    // QuarterAtLeft
+        4 => "MercuryBrick",          // Empty (default branch)
+        5 => "StarRoyaleBrick",       // QuarterAtRight
+        6 => "CryocoreBrick",         // HalfAtRight
+        7 => "CosmicEmberBrick",      // ThreeQuartersAtRight
+        _ => "MercuryBrick",
+    };
+
     public static string GetDirectTarget(string itemId, Main? main)
     {
         string equivalent = EquivalentId(itemId);
@@ -82,10 +97,13 @@ public static class ShimmerTransforms
         string musicBoxTarget = MusicBoxTile139Target(equivalent);
         if (musicBoxTarget.Length > 0)
             return ItemRegistry.Exists(musicBoxTarget) ? musicBoxTarget : string.Empty;
-        // Vanilla ShimmerTransforms.GetTransformToItem special case: Lunar Brick cycles by moon
-        // phase. The 3D world does not track moon phases yet, so use vanilla's default branch.
-        if (equivalent == "LunarBrick" && ItemRegistry.Exists("MercuryBrick"))
-            return "MercuryBrick";
+        // Vanilla ShimmerTransforms.GetTransformToItem special case: Lunar Brick cycles
+        // by Main.GetMoonPhase() (0..7, matching DayCycle.MoonPhase).
+        if (equivalent == "LunarBrick")
+        {
+            string lunarTarget = LunarBrickMoonPhaseTarget(main?.DayCycleNode?.MoonPhase ?? 0);
+            return ItemRegistry.Exists(lunarTarget) ? lunarTarget : string.Empty;
+        }
         return string.Empty;
     }
 

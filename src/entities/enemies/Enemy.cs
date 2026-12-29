@@ -154,6 +154,9 @@ public partial class Enemy : Entity
             ConfigureDungeonSpirit();
         if (TypeId is "FlyingFish" or "FlyingAntlion" or "GiantFlyingAntlion")
             ConfigureFlyingProwler();
+        if (TypeId is "BlueJellyfish" or "PinkJellyfish" or "GreenJellyfish" or "BloodJelly" or
+            "Squid" or "FungoFish")
+            ConfigureJellyfish();
         if (TypeId == "Drippler")
             ConfigureDrippler();
         if (TypeId is "DarkCaster" or "Tim" or "FireImp")
@@ -378,6 +381,12 @@ public partial class Enemy : Entity
         {
             float scale = FlyingProwlerPixel * 60f;
             _flyingProwlerState.VelocityPx += Velocity / scale;
+            Velocity = Vector3.Zero;
+        }
+        if (_jellyfishActive)
+        {
+            float scale = JellyfishPixel * 60f;
+            _jellyfishState.VelocityPx += Velocity / scale;
             Velocity = Vector3.Zero;
         }
         if (TypeId == "TargetDummy")
@@ -1105,6 +1114,15 @@ public partial class Enemy : Entity
         {
             // Vanilla AI_044 Flying Fish / Flying Antlion hover-chase-retreat flight.
             TickFlyingProwler((float)delta);
+            Velocity = Vector3.Zero;
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
+            return;
+        }
+        if (_jellyfishActive && !IsDead)
+        {
+            // Vanilla AI_018 jellyfish / Squid / Fungo Fish water swim and out-of-water flop.
+            TickJellyfish((float)delta);
             Velocity = Vector3.Zero;
             _model3d?.Update((float)delta);
             base._PhysicsProcess(delta);

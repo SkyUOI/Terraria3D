@@ -21,6 +21,7 @@ public partial class Enemy
         GoblinArcher,
         BoneThrowingSkeleton,
         GreekSkeleton,
+        Salamander,
     }
 
     public readonly record struct FighterRangedSpec(
@@ -33,6 +34,7 @@ public partial class Enemy
         int ProjectileFrames,
         float ProjectilePixelSize,
         float ProjectileRadius,
+        float ProjectileLifeSeconds,
         float CenterHeightPx,
         float MaxRangePx,
         int LeadRollMin,
@@ -62,6 +64,10 @@ public partial class Enemy
     public const float GreekSkeletonMaxRangePx = 400f;
     public const float GreekSkeletonLeadScale = 0.0035f;
     public const float GreekSkeletonJitterMultiplier = 0.4f;
+    public const float SalamanderMaxRangePx = 190f;
+    public const float SalamanderLeadScale = 0.0025f;
+    public const float SalamanderJitterMultiplier = 0.3f;
+    public const float SalamanderProjectileLifeSeconds = 3f;
     public const float FighterRangedAimJitterPx = 40f;
     public const float FighterRangedVerticalLeadFactor = 0.1f;
     public const float FighterRangedProjectileLifeSeconds = 60f;
@@ -97,19 +103,25 @@ public partial class Enemy
     {
         FighterRangedArchetype.SkeletonArcher => new(
             "SkeletonArcher", 70, 35, 35, 11f, "Projectile_82", 4, FighterRangedProjectilePixelSize,
-            0.20f, 20f, FighterRangedMaxRangePx, 10, 10, 0.01f, 1f, 0f, 0, 1f, 0),
+            0.20f, FighterRangedProjectileLifeSeconds, 20f, FighterRangedMaxRangePx, 10, 10, 0.01f,
+            1f, 0f, 0, 1f, 0),
         FighterRangedArchetype.GoblinArcher => new(
             "GoblinArcher", 180, 90, 11, 9f, "Projectile_81", 4, FighterRangedProjectilePixelSize,
-            0.20f, 19f, FighterRangedMaxRangePx, 10, 10, 0.01f, 1f, WoodenArrowHostileGravityPxPerTickSq,
-            WoodenArrowHostileGravityStartTick, 1f, 0),
+            0.20f, FighterRangedProjectileLifeSeconds, 19f, FighterRangedMaxRangePx, 10, 10, 0.01f,
+            1f, WoodenArrowHostileGravityPxPerTickSq, WoodenArrowHostileGravityStartTick, 1f, 0),
         FighterRangedArchetype.BoneThrowingSkeleton => new(
             "BoneThrowingSkeleton", 70, 35, 15, 7f, "Projectile_471", 1, 0.0375f,
-            0.25f, 20f, BoneThrowingSkeletonMaxRangePx, 10, 49, 0.01f, 1f, 0f, 0, 1f, 0),
+            0.25f, FighterRangedProjectileLifeSeconds, 20f, BoneThrowingSkeletonMaxRangePx, 10, 49, 0.01f,
+            1f, 0f, 0, 1f, 0),
         FighterRangedArchetype.GreekSkeleton => new(
             "GreekSkeleton", 100, 50, 18, 8f, "Projectile_508", 4, 0.04f,
-            0.22f, 34f, GreekSkeletonMaxRangePx, -10, 10, GreekSkeletonLeadScale,
-            GreekSkeletonJitterMultiplier, JavelinHostileGravityPxPerTickSq, JavelinHostileFallStartTick,
-            JavelinHostileDragPerTick, JavelinHostileFallStartTick),
+            0.22f, FighterRangedProjectileLifeSeconds, 34f, GreekSkeletonMaxRangePx, -10, 10,
+            GreekSkeletonLeadScale, GreekSkeletonJitterMultiplier, JavelinHostileGravityPxPerTickSq,
+            JavelinHostileFallStartTick, JavelinHostileDragPerTick, JavelinHostileFallStartTick),
+        FighterRangedArchetype.Salamander => new(
+            "Salamander", 70, 35, 14, 7f, "Projectile_572", 1, 0.04f,
+            0.20f, SalamanderProjectileLifeSeconds, 22f, SalamanderMaxRangePx, 1, 10,
+            SalamanderLeadScale, SalamanderJitterMultiplier, 0f, 0, 1f, 0),
         _ => default,
     };
 
@@ -122,6 +134,9 @@ public partial class Enemy
             "BoneThrowingSkeleton" or "BoneThrowingSkeleton2" or "BoneThrowingSkeleton3" or
                 "BoneThrowingSkeleton4" => FighterRangedArchetype.BoneThrowingSkeleton,
             "GreekSkeleton" => FighterRangedArchetype.GreekSkeleton,
+            "Salamander" or "Salamander2" or "Salamander3" or "Salamander4" or "Salamander5" or
+                "Salamander6" or "Salamander7" or "Salamander8" or "Salamander9" =>
+                FighterRangedArchetype.Salamander,
             _ => FighterRangedArchetype.None,
         };
         _fighterRangedActive = _fighterRangedKind != FighterRangedArchetype.None;
@@ -329,6 +344,7 @@ public partial class Enemy
             "Projectile_81" => new Color(0.72f, 0.58f, 0.38f),
             "Projectile_82" => new Color(1f, 0.6f, 0.24f),
             "Projectile_508" => new Color(0.78f, 0.82f, 0.9f),
+            "Projectile_572" => new Color(0.55f, 0.90f, 0.25f),
             _ => new Color(0.86f, 0.82f, 0.72f),
         };
         var projectile = spawner.SpawnHostileProjectile(
@@ -337,7 +353,7 @@ public partial class Enemy
             color,
             spec.Damage,
             spec.ProjectileRadius,
-            FighterRangedProjectileLifeSeconds,
+            spec.ProjectileLifeSeconds,
             target,
             spec.ProjectileSprite,
             spec.ProjectileFrames,

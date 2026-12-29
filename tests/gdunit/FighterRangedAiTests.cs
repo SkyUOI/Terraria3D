@@ -72,6 +72,24 @@ public partial class FighterRangedAiTests
         AssertFloat(greek.DelayedDragPerTick).IsEqual(0.98f);
         AssertInt(greek.DelayedDragStartTick).IsEqual(60);
 
+        var salamander = Enemy.GetFighterRangedSpec(Enemy.FighterRangedArchetype.Salamander);
+        AssertString(salamander.TypeId).IsEqual("Salamander");
+        AssertInt(salamander.AttackCycleTicks).IsEqual(70);
+        AssertInt(salamander.FireTick).IsEqual(35);
+        AssertInt(salamander.Damage).IsEqual(14);
+        AssertFloat(salamander.SpeedPxPerTick).IsEqual(7f);
+        AssertString(salamander.ProjectileSprite).IsEqual("Projectile_572");
+        AssertInt(salamander.ProjectileFrames).IsEqual(1);
+        AssertFloat(salamander.ProjectilePixelSize).IsEqual(0.04f);
+        AssertFloat(salamander.ProjectileRadius).IsEqual(0.20f);
+        AssertFloat(salamander.ProjectileLifeSeconds).IsEqual(3f);
+        AssertFloat(salamander.CenterHeightPx).IsEqual(22f);
+        AssertFloat(salamander.MaxRangePx).IsEqual(190f);
+        AssertFloat(salamander.LeadFactorMin).IsEqualApprox(0.0025f, 0.000001f);
+        AssertFloat(salamander.LeadFactorMax).IsEqualApprox(0.025f, 0.000001f);
+        AssertFloat(salamander.JitterMultiplier).IsEqual(0.3f);
+        AssertBool(salamander.DelayedArrowGravity).IsFalse();
+
         AssertFloat(Enemy.FighterRangedMoveAccelPxPerTick).IsEqual(0.07f);
         AssertFloat(Enemy.FighterRangedMoveMaxSpeedPxPerTick).IsEqual(1f);
         AssertFloat(Enemy.FighterRangedAttackDrag).IsEqual(0.9f);

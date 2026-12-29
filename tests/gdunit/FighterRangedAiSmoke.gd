@@ -7,44 +7,44 @@ const ROSTER := [
 		"id": "SkeletonArcher", "sprite": "NPC_110", "frames": 20, "kind": 1,
 		"hp": 210, "def": 14, "contact": 45,
 		"cycle": 70, "fire": 35, "damage": 35, "speed": 11.0,
-		"projectile": "Projectile_82", "proj_frames": 4, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 700.0,
+		"projectile": "Projectile_82", "proj_frames": 4, "life": 60.0, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 700.0,
 	},
 	{
 		"id": "GoblinArcher", "sprite": "NPC_111", "frames": 21, "kind": 2,
 		"hp": 80, "def": 6, "contact": 20,
 		"cycle": 180, "fire": 90, "damage": 11, "speed": 9.0,
-		"projectile": "Projectile_81", "proj_frames": 4, "gravity_px": 0.07, "gravity_delay": 20, "drag": 1.0, "drag_delay": 0, "range": 700.0,
+		"projectile": "Projectile_81", "proj_frames": 4, "life": 60.0, "gravity_px": 0.07, "gravity_delay": 20, "drag": 1.0, "drag_delay": 0, "range": 700.0,
 	},
 	{
 		"id": "GreekSkeleton", "sprite": "NPC_481", "frames": 19, "kind": 4,
 		"hp": 70, "def": 10, "contact": 22,
 		"cycle": 100, "fire": 50, "damage": 18, "speed": 8.0,
-		"projectile": "Projectile_508", "proj_frames": 4,
+		"projectile": "Projectile_508", "proj_frames": 4, "life": 60.0,
 		"gravity_px": 0.3, "gravity_delay": 60, "drag": 0.98, "drag_delay": 60, "range": 400.0,
 	},
 	{
 		"id": "BoneThrowingSkeleton", "sprite": "NPC_449", "frames": 19, "kind": 3,
 		"hp": 60, "def": 8, "contact": 20,
 		"cycle": 70, "fire": 35, "damage": 15, "speed": 7.0,
-		"projectile": "Projectile_471", "proj_frames": 1, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 200.0,
+		"projectile": "Projectile_471", "proj_frames": 1, "life": 60.0, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 200.0,
 	},
 	{
 		"id": "BoneThrowingSkeleton2", "sprite": "NPC_450", "frames": 19, "kind": 3,
 		"hp": 55, "def": 12, "contact": 20,
 		"cycle": 70, "fire": 35, "damage": 15, "speed": 7.0,
-		"projectile": "Projectile_471", "proj_frames": 1, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 200.0,
+		"projectile": "Projectile_471", "proj_frames": 1, "life": 60.0, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 200.0,
 	},
 	{
 		"id": "BoneThrowingSkeleton3", "sprite": "NPC_451", "frames": 19, "kind": 3,
 		"hp": 65, "def": 8, "contact": 18,
 		"cycle": 70, "fire": 35, "damage": 15, "speed": 7.0,
-		"projectile": "Projectile_471", "proj_frames": 1, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 200.0,
+		"projectile": "Projectile_471", "proj_frames": 1, "life": 60.0, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 200.0,
 	},
 	{
 		"id": "BoneThrowingSkeleton4", "sprite": "NPC_452", "frames": 20, "kind": 3,
 		"hp": 60, "def": 8, "contact": 22,
 		"cycle": 70, "fire": 35, "damage": 15, "speed": 7.0,
-		"projectile": "Projectile_471", "proj_frames": 1, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 200.0,
+		"projectile": "Projectile_471", "proj_frames": 1, "life": 60.0, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 200.0,
 	},
 ]
 
@@ -94,7 +94,17 @@ func test_skeleton_and_goblin_archers_ai003_ranged_cycle() -> void:
 	await get_tree().process_frame
 
 	world.SpawnManager.MaxSpawns = 200
-	for entry in ROSTER:
+	var roster: Array = ROSTER.duplicate()
+	for i in range(1, 10):
+		var suffix := "" if i == 1 else str(i)
+		roster.append({
+			"id": "Salamander" + suffix, "sprite": "NPC_%d" % (497 + i), "frames": 11, "kind": 5,
+			"hp": 65, "def": 10, "contact": 18,
+			"cycle": 70, "fire": 35, "damage": 14, "speed": 7.0,
+			"projectile": "Projectile_572", "proj_frames": 1, "life": 3.0,
+			"gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 190.0,
+		})
+	for entry in roster:
 		var type_id: String = str(entry["id"])
 		await _clear_entities()
 		world.SpawnManager.SpawnMinion(type_id, player.global_position + Vector3(0.0, 60.0, 0.0))
@@ -151,6 +161,7 @@ func test_skeleton_and_goblin_archers_ai003_ranged_cycle() -> void:
 			var arrow: Node = projectiles[0]
 			assert_str(str(arrow.SpriteName)).is_equal(str(entry["projectile"]))
 			assert_int(int(arrow.SpriteFrames)).is_equal(int(entry["proj_frames"]))
+			assert_float(float(arrow.LifeSeconds)).is_equal_approx(float(entry["life"]), 0.001)
 			assert_int(int(arrow.Damage)).is_equal(int(entry["damage"]))
 			assert_float((arrow.Velocity as Vector3).length()).is_equal_approx(
 				float(entry["speed"]) * 0.03125 * 60.0, 0.05)

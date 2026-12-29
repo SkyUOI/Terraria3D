@@ -426,6 +426,18 @@ public partial class Enemy
                 false,
                 TypeId,
                 this);
+            if (spec.ProjectileSprite == "Projectile_177")
+            {
+                // Vanilla Projectile 177 IcewaterSpit: cold damage, Chilled 1500 ticks,
+                // and 10% Frozen for rand(30,120) ticks (75-tick average here).
+                projectile.HitDamageType = DamageType.Cold;
+                projectile.HitBuffId = "Chilled";
+                projectile.HitBuffDurationSeconds = 25f;
+                projectile.HitBuffChance = 1f;
+                projectile.SecondaryHitBuffId = "Frozen";
+                projectile.SecondaryHitBuffDurationSeconds = 75f / 60f;
+                projectile.SecondaryHitBuffChance = 0.1f;
+            }
             if (spec.DelayedGravityPxPerTickSq > 0f)
             {
                 // Terraria Y-down positive acceleration maps to Godot downward ArcGravity.

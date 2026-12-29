@@ -440,6 +440,15 @@ internal static class VanillaBuffs
             Effects: new BuffEffect(SpeedMultiplier: -0.5f),
             Cancelable: false));
 
+        // Vanilla buff 46 Chilled: movement speed reduced to 75% (strongestMoveSpeedDebuff 0.75).
+        // Icy Merman Projectile 177 applies 1500 ticks (25s).
+        mod.AddBuff("Chilled", new BuffData(
+            Name: "Chilled",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 25f,
+            Effects: new BuffEffect(SpeedMultiplier: -0.25f),
+            Cancelable: false));
+
         // Deerclops ice spikes apply vanilla Frozen (buff 47) for 20 ticks.
         mod.AddBuff("Frozen", new BuffData(
             Name: "Frozen",

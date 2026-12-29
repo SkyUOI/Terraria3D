@@ -13,6 +13,15 @@ public partial class BossHazardProjectile : Node3D
 {
     public Vector3 Velocity { get; set; }
     public int Damage { get; set; } = 20;
+    /// <summary>Damage type passed to Player.TakeDamage (Cold for Icy Merman Icewater Spit).</summary>
+    public DamageType HitDamageType { get; set; } = DamageType.Contact;
+    /// <summary>Guaranteed/chance on-hit debuff (vanilla Projectile.StatusPlayer style).</summary>
+    public string HitBuffId { get; set; } = "";
+    public float HitBuffDurationSeconds { get; set; }
+    public float HitBuffChance { get; set; } = 1f;
+    public string SecondaryHitBuffId { get; set; } = "";
+    public float SecondaryHitBuffDurationSeconds { get; set; }
+    public float SecondaryHitBuffChance { get; set; } = 1f;
     public float Radius { get; set; } = 0.35f;
     public float LifeSeconds { get; set; } = 5f;
     public Color BoltColor { get; set; } = new(1f, 0.32f, 0.22f);
@@ -214,10 +223,26 @@ public partial class BossHazardProjectile : Node3D
                 Vector3 dir = Velocity.LengthSquared() > 0.01f ? Velocity.Normalized() : Vector3.Forward;
                 if (Damage > 0)
                     TargetPlayer.TakeDamage(TargetPlayer.BannerDamage(BannerSource, Damage, incoming: true),
-                        dir, 3.5f, DamageType.Contact);
+                        dir, 3.5f, HitDamageType);
+                if (!TargetPlayer.IsDead)
+                    ApplyHitBuffs(TargetPlayer);
                 RecordImpact(GlobalPosition, true);
                 QueueFree();
             }
         }
+    }
+
+    private void ApplyHitBuffs(Player player)
+    {
+        TryApplyHitBuff(player, HitBuffId, HitBuffDurationSeconds, HitBuffChance);
+        TryApplyHitBuff(player, SecondaryHitBuffId, SecondaryHitBuffDurationSeconds, SecondaryHitBuffChance);
+    }
+
+    private static void TryApplyHitBuff(Player player, string buffId, float durationSeconds, float chance)
+    {
+        if (string.IsNullOrEmpty(buffId) || durationSeconds <= 0f || chance <= 0f) return;
+        if (chance < 1f && GD.Randf() >= chance) return;
+        if (buffId == "Frozen" && player.HasBuff("Frozen")) return;
+        player.ApplyBuff(buffId, durationSeconds);
     }
 }

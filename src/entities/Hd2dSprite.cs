@@ -42,6 +42,7 @@ public partial class Hd2dSprite : Node3D
         {
             _suppressMesh = value;
             if (_meshInstance != null) _meshInstance.Visible = !value;
+            SyncProcessState();
         }
     }
 
@@ -50,6 +51,18 @@ public partial class Hd2dSprite : Node3D
     private FramePair[] _frames = [];
     private float _animClock;
     private int _currentFrame = -1;
+
+    private void SyncProcessState()
+    {
+        SetProcess(!_suppressMesh && Visible && _frames.Length > 1 && _material != null);
+    }
+
+    public override void _Notification(int what)
+    {
+        base._Notification(what);
+        if (what == NotificationVisibilityChanged)
+            SyncProcessState();
+    }
 
     public override void _Ready()
     {
@@ -87,6 +100,8 @@ public partial class Hd2dSprite : Node3D
 
         if (GetParent() is Entity parentEntity)
             parentEntity.BodyMesh ??= _meshInstance;
+
+        SyncProcessState();
     }
 
     public override void _Process(double delta)
@@ -186,66 +201,166 @@ public partial class Hd2dSprite : Node3D
     {
         int w = frameImg.GetWidth();
         int h = frameImg.GetHeight();
-        var mask = new bool[w, h];
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-                mask[x, y] = frameImg.GetPixel(x, y).A > 0.5f;
+        if (w <= 0 || h <= 0)
+            return new FramePair(ImageTexture.CreateFromImage(frameImg), ImageTexture.CreateFromImage(frameImg), w, h);
 
-        var dist = new float[w, h];
-        float maxD = 1f;
+        Image rgbaImg = frameImg;
+        bool converted = false;
+        if (rgbaImg.IsCompressed() || rgbaImg.GetFormat() != Image.Format.Rgba8)
+        {
+            rgbaImg = (Image)frameImg.Duplicate();
+            if (rgbaImg.IsCompressed()) rgbaImg.Decompress();
+            if (rgbaImg.GetFormat() != Image.Format.Rgba8) rgbaImg.Convert(Image.Format.Rgba8);
+            converted = true;
+        }
+
+        byte[] srcBytes = rgbaImg.GetData();
+        if (converted) rgbaImg.Dispose();
+
+        int count = w * h;
+        var mask = new bool[count];
+        for (int i = 0; i < count; i++)
+            mask[i] = srcBytes[i * 4 + 3] > 127;
+
+        // Exact O(W*H) 2D Euclidean Distance Transform (Felzenszwalb & Huttenlocher),
+        // clamped to (radius + 1)^2 to match the original radius=10 brute-force window identically.
         const int radius = 10;
+        const float maxDistSq = (radius + 1) * (radius + 1);
+        const float inf = 1e9f;
 
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
+        var g = new float[count];
+        for (int x = 0; x < w; x++)
+        {
+            float d = inf;
+            for (int y = 0; y < h; y++)
             {
-                if (!mask[x, y]) continue;
-                float bestSq = (radius + 1) * (radius + 1);
-                int y0 = Math.Max(0, y - radius), y1 = Math.Min(h - 1, y + radius);
-                int x0 = Math.Max(0, x - radius), x1 = Math.Min(w - 1, x + radius);
-                for (int yy = y0; yy <= y1; yy++)
-                    for (int xx = x0; xx <= x1; xx++)
+                int idx = y * w + x;
+                if (!mask[idx]) d = 0f;
+                else if (d < inf) d += 1f;
+                g[idx] = d < inf ? d * d : inf;
+            }
+            d = inf;
+            for (int y = h - 1; y >= 0; y--)
+            {
+                int idx = y * w + x;
+                if (!mask[idx]) d = 0f;
+                else if (d < inf) d += 1f;
+                float sq = d < inf ? d * d : inf;
+                if (sq < g[idx]) g[idx] = sq;
+            }
+        }
+
+        var dist = new float[count];
+        var v = new int[w];
+        var z = new float[w + 1];
+        float maxD = 1f;
+        for (int y = 0; y < h; y++)
+        {
+            int rowOff = y * w;
+            int k = 0;
+            v[0] = 0;
+            z[0] = float.NegativeInfinity;
+            z[1] = float.PositiveInfinity;
+            for (int q = 1; q < w; q++)
+            {
+                float fq = g[rowOff + q];
+                if (fq >= inf) continue;
+                while (true)
+                {
+                    int vk = v[k];
+                    float fvk = g[rowOff + vk];
+                    if (fvk >= inf)
                     {
-                        if (mask[xx, yy]) continue;
-                        float dSq = (x - xx) * (x - xx) + (y - yy) * (y - yy);
-                        if (dSq < bestSq) bestSq = dSq;
+                        v[k] = q;
+                        z[k] = float.NegativeInfinity;
+                        z[k + 1] = float.PositiveInfinity;
+                        break;
                     }
-                float d = MathF.Sqrt(bestSq);
-                dist[x, y] = d;
-                if (d > maxD) maxD = d;
+                    float s = ((fq + q * q) - (fvk + vk * vk)) / (2f * (q - vk));
+                    if (s <= z[k])
+                    {
+                        k--;
+                        if (k < 0)
+                        {
+                            k = 0;
+                            v[0] = q;
+                            z[0] = float.NegativeInfinity;
+                            z[1] = float.PositiveInfinity;
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        k++;
+                        v[k] = q;
+                        z[k] = s;
+                        z[k + 1] = float.PositiveInfinity;
+                        break;
+                    }
+                }
             }
 
-        var height = new float[w, h];
-        float invMax = 1f / MathF.Max(1f, maxD * 0.85f);
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
+            k = 0;
+            for (int q = 0; q < w; q++)
             {
-                if (!mask[x, y]) continue;
-                float normDist = MathF.Min(1f, dist[x, y] * invMax);
-                float oneMinus = 1f - normDist;
-                height[x, y] = MathF.Sqrt(MathF.Max(0f, 1f - oneMinus * oneMinus));
+                int idx = rowOff + q;
+                if (!mask[idx]) continue;
+                while (z[k + 1] < q) k++;
+                int vk = v[k];
+                float fvk = g[rowOff + vk];
+                float bestSq = fvk >= inf ? maxDistSq : (q - vk) * (q - vk) + fvk;
+                if (bestSq > maxDistSq) bestSq = maxDistSq;
+                float dVal = MathF.Sqrt(bestSq);
+                dist[idx] = dVal;
+                if (dVal > maxD) maxD = dVal;
             }
+        }
 
-        var normalImg = Image.CreateEmpty(w, h, false, Image.Format.Rgba8);
+        var height = new float[count];
+        float invMax = 1f / MathF.Max(1f, maxD * 0.85f);
+        for (int i = 0; i < count; i++)
+        {
+            if (!mask[i]) continue;
+            float normDist = MathF.Min(1f, dist[i] * invMax);
+            float oneMinus = 1f - normDist;
+            height[i] = MathF.Sqrt(MathF.Max(0f, 1f - oneMinus * oneMinus));
+        }
+
+        var normBytes = new byte[count * 4];
         const float strength = 2.4f;
         for (int y = 0; y < h; y++)
+        {
+            int rowOff = y * w;
+            int yUp = (y > 0 ? y - 1 : 0) * w;
+            int yDn = (y < h - 1 ? y + 1 : h - 1) * w;
             for (int x = 0; x < w; x++)
             {
-                if (!mask[x, y])
+                int idx = rowOff + x;
+                int bo = idx * 4;
+                if (!mask[idx])
                 {
-                    normalImg.SetPixel(x, y, new Color(0.5f, 0.5f, 1f, 0f));
+                    normBytes[bo] = 128;
+                    normBytes[bo + 1] = 128;
+                    normBytes[bo + 2] = 255;
+                    normBytes[bo + 3] = 0;
                     continue;
                 }
-                float hl = height[Math.Max(0, x - 1), y];
-                float hr = height[Math.Min(w - 1, x + 1), y];
-                float hu = height[x, Math.Max(0, y - 1)];
-                float hd = height[x, Math.Min(h - 1, y + 1)];
+                float hl = height[rowOff + (x > 0 ? x - 1 : 0)];
+                float hr = height[rowOff + (x < w - 1 ? x + 1 : w - 1)];
+                float hu = height[yUp + x];
+                float hd = height[yDn + x];
                 float nx = (hl - hr) * strength;
                 float ny = (hd - hu) * strength;
-                float nz = 1f;
+                const float nz = 1f;
                 float inv = 1f / MathF.Sqrt(nx * nx + ny * ny + nz * nz);
-                normalImg.SetPixel(x, y, new Color(nx * inv * 0.5f + 0.5f, ny * inv * 0.5f + 0.5f, nz * inv * 0.5f + 0.5f, 1f));
+                normBytes[bo] = (byte)Math.Clamp((int)MathF.Round((nx * inv * 0.5f + 0.5f) * 255f), 0, 255);
+                normBytes[bo + 1] = (byte)Math.Clamp((int)MathF.Round((ny * inv * 0.5f + 0.5f) * 255f), 0, 255);
+                normBytes[bo + 2] = (byte)Math.Clamp((int)MathF.Round((nz * inv * 0.5f + 0.5f) * 255f), 0, 255);
+                normBytes[bo + 3] = 255;
             }
+        }
 
+        using var normalImg = Image.CreateFromData(w, h, false, Image.Format.Rgba8, normBytes);
         return new FramePair(
             ImageTexture.CreateFromImage(frameImg),
             ImageTexture.CreateFromImage(normalImg),

@@ -64,5 +64,16 @@ public partial class TempleTrapSourceTests
             AssertBool(Math.Abs(pos.X - cx) <= 9 && Math.Abs(pos.Z - cz) <= 9)
                 .OverrideFailureMessage($"{type} inside Golem chamber").IsTrue();
         }
+
+        // Runtime wiring devices map to vanilla tile 137 frame styles so the 210-pick gate
+        // applies to the four Jungle Temple traps while Dart/VenomDart have no gate.
+        AssertInt(MiningSystem.TrapStyleForDeviceType("DartTrap")).IsEqual(0);
+        AssertInt(MiningSystem.TrapStyleForDeviceType("SuperDartTrap")).IsEqual(1);
+        AssertInt(MiningSystem.TrapStyleForDeviceType("FlameTrap")).IsEqual(2);
+        AssertInt(MiningSystem.TrapStyleForDeviceType("SpikyBallTrap")).IsEqual(3);
+        AssertInt(MiningSystem.TrapStyleForDeviceType("SpearTrap")).IsEqual(4);
+        AssertInt(MiningSystem.TrapStyleForDeviceType("VenomDartTrap")).IsEqual(5);
+        AssertInt(MiningSystem.TrapStyleForDeviceType("Detonator")).IsEqual(-1);
+        AssertInt(MiningSystem.TrapStyleForDeviceType(null)).IsEqual(-1);
     }
 }

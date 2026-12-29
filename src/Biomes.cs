@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Godot;
 using Terraria3D.modding;
 
@@ -317,12 +319,53 @@ public static class BiomeDetector
     public static Dictionary<string, int> CountZoneBlocks(VoxelBuffer buffer) =>
         CountBlocks(buffer, true);
 
+    private static string?[] _affiliationByModel = Array.Empty<string?>();
+    private static bool[] _tintedIceByModel = Array.Empty<bool>();
+    private static bool[] _modelCached = Array.Empty<bool>();
+
+    private static void EnsureModelCacheSize(int modelIndex)
+    {
+        if (modelIndex < _modelCached.Length) return;
+        int next = Math.Max(4096, _modelCached.Length * 2);
+        while (next <= modelIndex) next *= 2;
+        Array.Resize(ref _affiliationByModel, next);
+        Array.Resize(ref _tintedIceByModel, next);
+        Array.Resize(ref _modelCached, next);
+    }
+
     private static Dictionary<string, int> CountBlocks(VoxelBuffer buffer, bool tintedIceCountsAsSnow)
     {
         var counts = new Dictionary<string, int>();
         var size = buffer.GetSize();
-        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        int total = size.X * size.Y * size.Z;
+        if (total <= 0) return counts;
 
+        const VoxelBuffer.ChannelId channelId = VoxelBuffer.ChannelId.ChannelType;
+        var depth = buffer.GetChannelDepth((uint)channelId);
+        if (depth == VoxelBuffer.Depth.Depth16Bit)
+        {
+            byte[] raw = buffer.GetChannelAsByteArray(channelId);
+            if (raw.Length >= total * 2)
+            {
+                ReadOnlySpan<ushort> models = MemoryMarshal.Cast<byte, ushort>(raw.AsSpan(0, total * 2));
+                TallyModels(models, counts, tintedIceCountsAsSnow);
+                return counts;
+            }
+        }
+        else if (depth == VoxelBuffer.Depth.Depth8Bit)
+        {
+            byte[] raw = buffer.GetChannelAsByteArray(channelId);
+            int n = Math.Min(raw.Length, total);
+            for (int i = 0; i < n; i++)
+            {
+                int modelIndex = raw[i];
+                if (modelIndex == 0) continue;
+                TallyOneModel(modelIndex, counts, tintedIceCountsAsSnow);
+            }
+            return counts;
+        }
+
+        uint channel = (uint)channelId;
         for (int z = 0; z < size.Z; ++z)
         {
             for (int y = 0; y < size.Y; ++y)
@@ -330,24 +373,63 @@ public static class BiomeDetector
                 for (int x = 0; x < size.X; ++x)
                 {
                     int modelIndex = (int)buffer.GetVoxel(x, y, z, channel);
-                    var blockId = Blocks.Id(modelIndex);
-                    var affiliation = Blocks.Info(blockId).BiomeAffiliation;
-                    if (affiliation != null)
-                    {
-                        counts.TryGetValue(affiliation, out int current);
-                        counts[affiliation] = current + 1;
-                    }
-                    if (tintedIceCountsAsSnow && affiliation != "Snow" && blockId is
-                            "PurpleIceBlock" or "PinkIceBlock" or "RedIceBlock")
-                    {
-                        counts.TryGetValue("Snow", out int snow);
-                        counts["Snow"] = snow + 1;
-                    }
+                    if (modelIndex == 0) continue;
+                    TallyOneModel(modelIndex, counts, tintedIceCountsAsSnow);
                 }
             }
         }
 
         return counts;
+    }
+
+    private static void TallyModels(ReadOnlySpan<ushort> models, Dictionary<string, int> counts, bool tintedIceCountsAsSnow)
+    {
+        for (int i = 0; i < models.Length; i++)
+        {
+            int modelIndex = models[i];
+            if (modelIndex == 0) continue;
+            TallyOneModel(modelIndex, counts, tintedIceCountsAsSnow);
+        }
+    }
+
+    private static void TallyOneModel(int modelIndex, Dictionary<string, int> counts, bool tintedIceCountsAsSnow)
+    {
+        string? affiliation;
+        bool isTintedIce;
+        if ((uint)modelIndex < 65536u)
+        {
+            if (modelIndex >= _modelCached.Length)
+                EnsureModelCacheSize(modelIndex);
+            if (!_modelCached[modelIndex])
+            {
+                string blockId = Blocks.Id(modelIndex);
+                string? aff = Blocks.Info(blockId).BiomeAffiliation;
+                _affiliationByModel[modelIndex] = aff;
+                _tintedIceByModel[modelIndex] = aff != "Snow" && blockId is
+                    "PurpleIceBlock" or "PinkIceBlock" or "RedIceBlock";
+                _modelCached[modelIndex] = true;
+            }
+            affiliation = _affiliationByModel[modelIndex];
+            isTintedIce = _tintedIceByModel[modelIndex];
+        }
+        else
+        {
+            string blockId = Blocks.Id(modelIndex);
+            affiliation = Blocks.Info(blockId).BiomeAffiliation;
+            isTintedIce = affiliation != "Snow" && blockId is
+                "PurpleIceBlock" or "PinkIceBlock" or "RedIceBlock";
+        }
+
+        if (affiliation != null)
+        {
+            counts.TryGetValue(affiliation, out int current);
+            counts[affiliation] = current + 1;
+        }
+        if (tintedIceCountsAsSnow && isTintedIce)
+        {
+            counts.TryGetValue("Snow", out int snow);
+            counts["Snow"] = snow + 1;
+        }
     }
 
     /// <summary>

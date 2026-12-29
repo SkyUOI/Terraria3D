@@ -257,6 +257,34 @@ public partial class MiningTileDropTests
     }
 
     [TestCase]
+    public void WiringDeviceTileIdsAndPickDamageMatchVanilla()
+    {
+        var normal = new MiningSystem.MiningHitContext();
+        AssertInt(MiningSystem.TileIdForWiringDevice("Lever")).IsEqual(132);
+        AssertInt(MiningSystem.TileIdForWiringDevice("RedPressurePlate")).IsEqual(135);
+        AssertInt(MiningSystem.TileIdForWiringDevice("Switch")).IsEqual(136);
+        AssertInt(MiningSystem.TileIdForWiringDevice("SuperDartTrap")).IsEqual(137);
+        AssertInt(MiningSystem.TileIdForWiringDevice("Detonator")).IsEqual(411);
+        AssertInt(MiningSystem.TileIdForWiringDevice("Timer1Second")).IsEqual(144);
+        AssertInt(MiningSystem.TileIdForWiringDevice("Teleporter")).IsEqual(235);
+        AssertInt(MiningSystem.TileIdForWiringDevice("LogicGate_AND")).IsEqual(420);
+        AssertInt(MiningSystem.TileIdForWiringDevice("LogicGateLamp_On")).IsEqual(419);
+        AssertInt(MiningSystem.TileIdForWiringDevice("WeightedPressurePlatePink")).IsEqual(428);
+        AssertInt(MiningSystem.TileIdForWiringDevice("WireBulb")).IsEqual(429);
+        AssertInt(MiningSystem.TileIdForWiringDevice("ProjectilePressurePad")).IsEqual(442);
+        AssertInt(MiningSystem.TileIdForWiringDevice("GeyserTrap")).IsEqual(443);
+        AssertInt(MiningSystem.TileIdForWiringDevice("Actuator")).IsEqual(-1);
+
+        AssertInt(MiningSystem.GetPickaxeDamageForWiringDevice("Detonator", 35, normal)).IsEqual(35);
+        AssertInt(MiningSystem.GetPickaxeDamageForWiringDevice("Detonator", 0, normal)).IsEqual(0);
+        AssertInt(MiningSystem.GetPickaxeDamageForWiringDevice("Timer1Second", 35, normal)).IsEqual(35);
+        AssertInt(MiningSystem.GetPickaxeDamageForWiringDevice("DartTrap", 35, normal)).IsEqual(35);
+        AssertInt(MiningSystem.GetPickaxeDamageForWiringDevice("SuperDartTrap", 100, normal)).IsEqual(0);
+        AssertInt(MiningSystem.GetPickaxeDamageForWiringDevice("SuperDartTrap", 210, normal)).IsEqual(210);
+        AssertInt(MiningSystem.GetPickaxeDamageForWiringDevice("Actuator", 35, normal)).IsEqual(35);
+    }
+
+    [TestCase]
     public void PlantSupportAndCrackedBrickHelpersMatch3DVanillaMapping()
     {
         foreach (string plant in new[]

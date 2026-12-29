@@ -125,8 +125,14 @@ func test_deadmans_chest_obsidian_clock_and_detonator_sources() -> void:
 	assert_int(dground[0]).is_equal(0)
 	assert_int(dground[1]).is_greater(0)
 	player.ClearMainInventory()
+	# Vanilla Detonator tile 411 has no tileNoFail: CopperPickaxe (35) needs 3 HitTile hits.
+	for _i in range(2):
+		assert_bool(player.HitVoxelWithTool(detonator_site, "CopperPickaxe")).override_failure_message(
+			"Detonator should accumulate HitTile damage before breaking").is_false()
+		assert_str(str(world.Wiring.GetDeviceTypeAt(detonator_site))).is_equal("Detonator")
+		assert_int(player.CountInventoryItem("Detonator")).is_equal(0)
 	assert_bool(player.HitVoxelWithTool(detonator_site, "CopperPickaxe")).override_failure_message(
-		"Mining Detonator should succeed").is_true()
+		"Mining Detonator should succeed on the 3rd CopperPickaxe hit").is_true()
 	await get_tree().process_frame
 	assert_int(player.CountInventoryItem("Detonator")).is_equal(1)
 	assert_str(str(world.Wiring.GetDeviceTypeAt(detonator_site))).is_equal("")

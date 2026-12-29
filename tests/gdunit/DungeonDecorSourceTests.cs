@@ -46,8 +46,15 @@ public partial class DungeonDecorSourceTests
             AssertBool(Terraria3D.items.ItemRegistry.Exists(id)).OverrideFailureMessage($"Missing registry item {id}").IsTrue();
             AssertBool(PlacedHouseItem.HasModel(id)).OverrideFailureMessage($"Missing decor model {id}").IsTrue();
             AssertBool(PlacedHouseItem.MeshFor(id) != null).OverrideFailureMessage($"Missing decor mesh {id}").IsTrue();
-            AssertBool(PlacedHouseItem.FloorSize(id) == Vector2I.Zero)
-                .OverrideFailureMessage($"{id} should use the single-cell small decor path").IsTrue();
+            Vector2I expectedCells = id switch
+            {
+                "BlueDungeonVase" or "GreenDungeonVase" or "PinkDungeonVase" or "ObsidianVase" => new(2, 3),
+                "BlueDungeonLamp" => new(1, 3),
+                "GreenDungeonCandelabra" or "PinkDungeonCandelabra" => new(2, 2),
+                _ => Vector2I.Zero, // Undamaged chandeliers still use the ceiling-hung single-cell path.
+            };
+            AssertBool(PlacedHouseItem.FloorSize(id) == expectedCells)
+                .OverrideFailureMessage($"{id} expected floor cells {expectedCells}, got {PlacedHouseItem.FloorSize(id)}").IsTrue();
             int support = Blocks.Model(site.SupportBlock);
             AssertInt(support).OverrideFailureMessage($"Missing support block {site.SupportBlock}").IsGreater(0);
             AssertBool(Blocks.IsPlatformModel(support) || Blocks.IsSolidModel(support))

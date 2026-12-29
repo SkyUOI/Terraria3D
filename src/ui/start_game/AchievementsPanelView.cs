@@ -595,6 +595,11 @@ public partial class AchievementCard : Control
         _categoryIcon.Modulate = _hovered ? Colors.White : Silver;
     }
 
+    private float _lastLayoutWidth = -1f;
+    private string _lastLayoutLocale = string.Empty;
+    private static Texture2D? _innerPanelTopTex;
+    private static Texture2D? _innerPanelBottomTex;
+
     private void LayoutContent()
     {
         if (_icon == null)
@@ -602,6 +607,11 @@ public partial class AchievementCard : Control
         float width = Size.X;
         if (width <= 0)
             return;
+        string locale = TranslationServer.GetLocale();
+        if (Mathf.IsEqualApprox(width, _lastLayoutWidth) && locale == _lastLayoutLocale)
+            return;
+        _lastLayoutWidth = width;
+        _lastLayoutLocale = locale;
         float textX = 82;
         float textWidth = Mathf.Max(40, width - textX - 8);
         _categoryIcon.Position = new Vector2(textX + 4, 12);
@@ -617,32 +627,60 @@ public partial class AchievementCard : Control
     {
         if (string.IsNullOrEmpty(text) || maxWidth <= 10)
             return text;
-        var lines = new List<string> { "" };
-        foreach (char ch in text)
+        if (!text.Contains('\n') &&
+            font.GetStringSize(text, HorizontalAlignment.Left, -1, fontSize).X <= maxWidth)
+            return text;
+        var lines = new List<string>(maxLines + 1);
+        int idx = 0;
+        int len = text.Length;
+        while (idx < len && lines.Count <= maxLines)
         {
-            if (ch == '\n')
+            int nl = text.IndexOf('\n', idx);
+            int segEnd = nl >= 0 ? nl : len;
+            int segLen = segEnd - idx;
+            if (segLen == 0)
             {
-                lines.Add("");
+                lines.Add(string.Empty);
+                idx = segEnd + 1;
                 continue;
             }
-            string candidate = lines[^1] + ch;
-            if (lines[^1].Length > 0 &&
-                font.GetStringSize(candidate, HorizontalAlignment.Left, -1, fontSize).X > maxWidth)
+            string segment = text.Substring(idx, segLen);
+            if (font.GetStringSize(segment, HorizontalAlignment.Left, -1, fontSize).X <= maxWidth)
             {
-                lines.Add(ch.ToString());
+                lines.Add(segment);
+                idx = nl >= 0 ? segEnd + 1 : len;
+                continue;
             }
-            else
+            // Binary search longest prefix that fits within maxWidth (at least 1 char)
+            int lo = 1, hi = segLen;
+            while (lo < hi)
             {
-                lines[^1] = candidate;
+                int mid = (lo + hi + 1) >> 1;
+                if (font.GetStringSize(text.Substring(idx, mid), HorizontalAlignment.Left, -1, fontSize).X <= maxWidth)
+                    lo = mid;
+                else
+                    hi = mid - 1;
             }
+            lines.Add(text.Substring(idx, lo));
+            idx += lo;
+            if (idx == segEnd && nl >= 0) idx++;
         }
-        if (lines.Count <= maxLines)
+        if (lines.Count <= maxLines && idx >= len)
             return text;
         string last = lines[maxLines - 1];
-        while (last.Length > 1 &&
-               font.GetStringSize(last + "…", HorizontalAlignment.Left, -1, fontSize).X > maxWidth)
+        if (last.Length > 1 &&
+            font.GetStringSize(last + "…", HorizontalAlignment.Left, -1, fontSize).X > maxWidth)
         {
-            last = last[..^1];
+            int lo = 1, hi = last.Length - 1;
+            while (lo < hi)
+            {
+                int mid = (lo + hi + 1) >> 1;
+                if (font.GetStringSize(last.Substring(0, mid) + "…", HorizontalAlignment.Left, -1, fontSize).X <= maxWidth)
+                    lo = mid;
+                else
+                    hi = mid - 1;
+            }
+            last = last.Substring(0, lo);
         }
         var fitted = lines.Take(maxLines).ToList();
         fitted[^1] = last.TrimEnd() + "…";
@@ -651,8 +689,8 @@ public partial class AchievementCard : Control
 
     public override void _Draw()
     {
-        var top = LocalAssets.Image("UI/Achievement_InnerPanelTop");
-        var bottom = LocalAssets.Image("UI/Achievement_InnerPanelBottom_Large");
+        var top = _innerPanelTopTex ??= LocalAssets.Image("UI/Achievement_InnerPanelTop");
+        var bottom = _innerPanelBottomTex ??= LocalAssets.Image("UI/Achievement_InnerPanelBottom_Large");
         Color tint = _hovered ? Colors.White : InnerTint;
         float textX = 82;
         float textWidth = Mathf.Max(40, Size.X - textX - 8);

@@ -73,9 +73,11 @@ func _torch_at_cell(anchor: Vector3i):
 	return null
 
 func _supports_ready() -> bool:
-	return world.GetVoxelModel(anchors["host_wartable"] + Vector3i.DOWN) != 0 \
-		and world.GetVoxelModel(anchors["client_wartable"] + Vector3i.DOWN) != 0 \
-		and world.GetVoxelModel(anchors["client_station"]) == 0
+	for col in [0, 1, 10, 11, 12, 13, 14, 15, 16, 17,
+			26, 27, 28, 29, 30, 32, 33, 44, 45, 47, 48, 49]:
+		if world.GetVoxelModel(anchors["host_station"] + Vector3i(col, -1, 0)) == 0:
+			return false
+	return world.GetVoxelModel(anchors["client_station"]) == 0
 
 func _place_item(item_id: String, anchor: Vector3i):
 	player.GiveItem(item_id, 1)

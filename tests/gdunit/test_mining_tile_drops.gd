@@ -7,6 +7,7 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 #   AshGrass->AshBlock) on partial and would-break hits; no drop until the base block breaks
 # - support destruction cascade removes cutout plants/vines and collapses cactus columns
 # - cracked dungeon brick cascade (481..483) with deterministic roll override
+# - wiring mechanism HitTile accumulation, crack state and drop only at 100 damage
 # - LihzahrdAltar pickaxe 210-power gate and altar drop
 # - ClayBlock and BoneBlock vanilla drop mappings through real mining
 
@@ -188,6 +189,82 @@ func test_grass_pick_transforms_clay_bone_drops_and_support_cascade() -> void:
 	assert_str(_id_at(world, tool, cactus_sand + Vector3i.UP * 2)).override_failure_message(
 		"upper cactus should collapse with the column").is_equal("Air")
 	assert_int(int(player.CountInventoryItem("Cactus"))).is_equal(2)
+
+	tool = null
+	await Helper.dispose_world(self, world)
+
+func test_wiring_device_hittile_accumulation_and_drop_semantics() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var tool = world.Terrain.get_voxel_tool()
+	var base := _base(world, player)
+	var origin := base + Vector3i(-10, 16, 4)
+	_clear_box(tool, origin, 6, -2, 4, 3)
+	var mining = world.MiningSystem
+
+	# Dart Trap tile 137 style 0: CopperPickaxe 35 damage accumulates 35 -> 70 -> breaks.
+	var dart_cell := origin
+	assert_bool(world.Wiring.AddDeviceColored(dart_cell, "DartTrap", 0)).is_true()
+	player.ClearMainInventory()
+	assert_bool(player.HitVoxelWithTool(dart_cell, "CopperPickaxe")).is_false()
+	assert_int(int(mining.GetDeviceDamage(dart_cell))).is_equal(35)
+	assert_int(int(mining.GetDeviceTimeToLive(dart_cell))).is_equal(59)
+	assert_bool(bool(mining.HasDeviceCrackOverlay(dart_cell))).is_true()
+	assert_int(int(mining.GetDeviceCrackStage(dart_cell))).is_equal(0)
+	assert_str(str(world.Wiring.GetDeviceTypeAt(dart_cell))).is_equal("DartTrap")
+	assert_int(player.CountInventoryItem("DartTrap")).is_equal(0)
+	assert_bool(player.HitVoxelWithTool(dart_cell, "CopperPickaxe")).is_false()
+	assert_int(int(mining.GetDeviceDamage(dart_cell))).is_equal(70)
+	assert_bool(bool(mining.HasDeviceCrackOverlay(dart_cell))).is_true()
+	assert_int(int(mining.GetDeviceCrackStage(dart_cell))).is_equal(2)
+	assert_str(str(world.Wiring.GetDeviceTypeAt(dart_cell))).is_equal("DartTrap")
+	assert_bool(player.HitVoxelWithTool(dart_cell, "CopperPickaxe")).is_true()
+	assert_str(str(world.Wiring.GetDeviceTypeAt(dart_cell))).is_equal("")
+	assert_int(player.CountInventoryItem("DartTrap")).is_equal(1)
+	assert_int(int(mining.GetDeviceDamage(dart_cell))).is_equal(0)
+
+	# Super Dart Trap style 1: 210 pick gate blocks CopperPickaxe (0 damage, no crack);
+	# Picksaw 210 deals one-shot 210 damage and drops the device.
+	var super_cell := origin + Vector3i(2, 0, 0)
+	assert_bool(world.Wiring.AddDeviceColored(super_cell, "SuperDartTrap", 0)).is_true()
+	player.ClearMainInventory()
+	assert_bool(player.HitVoxelWithTool(super_cell, "CopperPickaxe")).is_false()
+	assert_int(int(mining.GetDeviceDamage(super_cell))).is_equal(0)
+	assert_bool(bool(mining.HasDeviceCrackOverlay(super_cell))).is_false()
+	assert_str(str(world.Wiring.GetDeviceTypeAt(super_cell))).is_equal("SuperDartTrap")
+	assert_bool(player.HitVoxelWithTool(super_cell, "Picksaw")).is_true()
+	assert_str(str(world.Wiring.GetDeviceTypeAt(super_cell))).is_equal("")
+	assert_int(player.CountInventoryItem("SuperDartTrap")).is_equal(1)
+
+	# Detonator tile 411 default pickPower damage: two Copper hits leave it intact, third drops.
+	var detonator_cell := origin + Vector3i(4, 0, 0)
+	assert_bool(world.Wiring.AddDeviceColored(detonator_cell, "Detonator", 0)).is_true()
+	player.ClearMainInventory()
+	for _i in range(2):
+		assert_bool(player.HitVoxelWithTool(detonator_cell, "CopperPickaxe")).is_false()
+		assert_str(str(world.Wiring.GetDeviceTypeAt(detonator_cell))).is_equal("Detonator")
+		assert_int(player.CountInventoryItem("Detonator")).is_equal(0)
+	assert_bool(player.HitVoxelWithTool(detonator_cell, "CopperPickaxe")).is_true()
+	assert_str(str(world.Wiring.GetDeviceTypeAt(detonator_cell))).is_equal("")
+	assert_int(player.CountInventoryItem("Detonator")).is_equal(1)
+
+	# Device HitTile state decays on unrelated damaging strikes like vanilla HitTile.Prune.
+	var timer_cell := origin + Vector3i(0, 2, 0)
+	assert_bool(world.Wiring.AddDeviceColored(timer_cell, "Timer1Second", 0)).is_true()
+	player.ClearMainInventory()
+	assert_bool(player.HitVoxelWithTool(timer_cell, "CopperPickaxe")).is_false()
+	assert_bool(player.HitVoxelWithTool(timer_cell, "CopperPickaxe")).is_false()
+	assert_int(int(mining.GetDeviceDamage(timer_cell))).is_equal(70)
+	assert_int(int(mining.GetDeviceTimeToLive(timer_cell))).is_equal(59)
+	var buffer := origin + Vector3i(4, 2, 0)
+	for _i in range(12):
+		_place(tool, world, buffer, "Stone")
+		player.HitVoxelWithTool(buffer, "CopperPickaxe")
+	assert_int(int(mining.GetDeviceTimeToLive(timer_cell))).is_equal(47)
+	assert_int(int(mining.GetDeviceDamage(timer_cell))).is_equal(68)
+	assert_bool(player.HitVoxelWithTool(timer_cell, "CopperPickaxe")).is_true()
+	assert_int(player.CountInventoryItem("Timer1Second")).is_equal(1)
 
 	tool = null
 	await Helper.dispose_world(self, world)

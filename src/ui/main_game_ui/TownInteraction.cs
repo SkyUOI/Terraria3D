@@ -546,28 +546,56 @@ public partial class MainGameUi
         Crosshair.Visible = !BlocksWorldInput && GameSettings.ShowCrosshair;
     }
 
+    private float _npcHoverRayTimer;
+    private Npc? _cachedHoverNpc;
+
     public override void _PhysicsProcess(double delta)
     {
         if (Player == null || _chatBubble == null) return;
         if (_talkingTo != null)
         {
+            _cachedHoverNpc = null;
             if (!Player.CanTalkTo(_talkingTo)) CloseConversation();
             return;
         }
-        _chatBubble.Visible = false;
-        if (BlocksMovement || !_cursorItem.IsEmpty) return;
+        if (BlocksMovement || !_cursorItem.IsEmpty)
+        {
+            _chatBubble.Visible = false;
+            _cachedHoverNpc = null;
+            return;
+        }
         var point = PointerPosition();
         if (PlayerInventoryOpen && GetViewport().GuiGetHoveredControl() is { } hovered && _hudRoot.IsAncestorOf(hovered))
+        {
+            _chatBubble.Visible = false;
+            _cachedHoverNpc = null;
             return;
-        var npc = Player.NpcAtScreenPoint(point);
-        if (npc == null) return;
+        }
+        _npcHoverRayTimer -= (float)delta;
+        if (_npcHoverRayTimer <= 0f)
+        {
+            _npcHoverRayTimer = 0.08f;
+            _cachedHoverNpc = Player.NpcAtScreenPoint(point);
+        }
+        var npc = _cachedHoverNpc;
+        if (npc == null || !GodotObject.IsInstanceValid(npc) || npc.IsQueuedForDeletion() || npc.IsDead)
+        {
+            _cachedHoverNpc = null;
+            _chatBubble.Visible = false;
+            return;
+        }
         var camera = GetViewport().GetCamera3D();
-        if (camera == null) return;
+        if (camera == null)
+        {
+            _chatBubble.Visible = false;
+            return;
+        }
         var head = camera.UnprojectPosition(npc.GlobalPosition + Vector3.Up) / _hudRoot.Scale;
         _chatBubble.Position = (head + new Vector2(-2, -30)).Round();
         _chatBubble.Visible = true;
         _npcHover.Position = point / _hudRoot.Scale - _chatBubble.Position + new Vector2(14, 14);
-        _npcHover.Text = $"{npc.GivenName}  {npc.Health.CurrentHealth}/{npc.Health.MaxHealth}";
+        string hoverText = $"{npc.GivenName}  {npc.Health.CurrentHealth}/{npc.Health.MaxHealth}";
+        if (_npcHover.Text != hoverText) _npcHover.Text = hoverText;
     }
 
     // An inventory overlay frees the pointer. Real slot controls consume clicks first.

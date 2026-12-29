@@ -177,14 +177,22 @@ public partial class PlacedTorch : Node3D
         MarkChanged();
     }
 
+    private const float AnimationCullDistanceSq = 48f * 48f;
+
     public override void _Process(double delta)
     {
         if (IsQueuedForDeletion()) return;
         float dt = (float)delta;
-        _animTime = Time.GetTicksMsec() / 1000.0;
 
         if (IsLit)
         {
+            var cam = GetViewport()?.GetCamera3D();
+            if (cam != null && cam.GlobalPosition.DistanceSquaredTo(GlobalPosition) > AnimationCullDistanceSq)
+            {
+                if (_embers != null) HideEmbers();
+                return;
+            }
+            _animTime = Time.GetTicksMsec() / 1000.0;
             UpdateLitAnimation(dt);
         }
         else
@@ -231,7 +239,8 @@ public partial class PlacedTorch : Node3D
         {
             int simTick = fluids.SimulationTickCount;
             int volCount = fluids.Volumes.Count;
-            if (simTick != _lastFluidTick || volCount != _lastFluidVolumeCount || _liquidCheckTimer >= 0.25f)
+            float periodicInterval = fluids.SimulationCellCount == 0 ? 1.0f : 0.25f;
+            if (simTick != _lastFluidTick || volCount != _lastFluidVolumeCount || _liquidCheckTimer >= periodicInterval)
             {
                 _lastFluidTick = simTick;
                 _lastFluidVolumeCount = volCount;

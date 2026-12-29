@@ -56,7 +56,23 @@ public partial class MenuBackground : Control
     private readonly float[] _frontAlpha = new float[16];
     private readonly float[] _farAlpha = new float[16];
     private double _fadeAccumulator;
-    private readonly Dictionary<string, Image?> _imageCache = new();
+    private sealed class LayerAlphaMap
+    {
+        public readonly int Width;
+        public readonly int Height;
+        public readonly byte[] Alpha;
+
+        public LayerAlphaMap(int width, int height, byte[] alpha)
+        {
+            Width = width;
+            Height = height;
+            Alpha = alpha;
+        }
+    }
+
+    private readonly Dictionary<string, LayerAlphaMap?> _alphaCache = new();
+    private readonly List<SampleLayer> _sampleLayersScratch = new(16);
+    private float _lastButtonsUiScale = -1f;
 
     private TextureRect? _skyRect;
     private MenuStarfield? _starfield;
@@ -486,9 +502,10 @@ public partial class MenuBackground : Control
             _scroll += 4.0 * 60.0 * delta;
         }
         Vector2 view = GetViewportRect().Size;
-        if (_startGame != null && view != _lastViewportSize)
+        if (_startGame != null && (view != _lastViewportSize || !Mathf.IsEqualApprox(_startGame.UiScale, _lastButtonsUiScale)))
         {
             _lastViewportSize = view;
+            _lastButtonsUiScale = _startGame.UiScale;
             _backgroundZoom = StartGame.ComputeBackgroundZoom(view);
             UpdateSkyRectSize(view);
             EnsureCloudsInitialized();
@@ -513,7 +530,6 @@ public partial class MenuBackground : Control
         UpdateSkyState(delta);
         if (!_freezeCloudsForTest)
             _clouds.Update(delta);
-        LayoutMainButtons(view);
         QueueRedraw();
     }
 
@@ -709,32 +725,43 @@ public partial class MenuBackground : Control
 
     // ── HorizonHelper.UpdateSunVisibility analytic layer-alpha sampling ──
 
-    private Image? GetCachedImage(Texture2D texture)
+    private LayerAlphaMap? GetCachedAlphaMap(Texture2D texture)
     {
         string key = texture.ResourcePath;
         if (string.IsNullOrEmpty(key)) key = texture.GetRid().ToString();
-        if (_imageCache.TryGetValue(key, out var cached)) return cached;
-        Image? image = null;
+        if (_alphaCache.TryGetValue(key, out var cached)) return cached;
+        LayerAlphaMap? map = null;
         try
         {
-            image = texture.GetImage();
+            using Image? image = texture.GetImage();
             if (image != null)
             {
                 if (image.IsCompressed()) image.Decompress();
                 if (image.GetFormat() != Image.Format.Rgba8) image.Convert(Image.Format.Rgba8);
+                int w = image.GetWidth();
+                int h = image.GetHeight();
+                byte[] rgba = image.GetData();
+                int pxCount = w * h;
+                if (pxCount > 0 && rgba.Length >= pxCount * 4)
+                {
+                    byte[] alpha = new byte[pxCount];
+                    for (int p = 0; p < pxCount; p++)
+                        alpha[p] = rgba[p * 4 + 3];
+                    map = new LayerAlphaMap(w, h, alpha);
+                }
             }
         }
         catch
         {
-            image = null;
+            map = null;
         }
-        _imageCache[key] = image;
-        return image;
+        _alphaCache[key] = map;
+        return map;
     }
 
     private readonly struct SampleLayer
     {
-        public readonly Image? Image;
+        public readonly LayerAlphaMap? Map;
         public readonly Rect2 Source;
         public readonly float StartX;
         public readonly float LogicalStep;
@@ -745,30 +772,32 @@ public partial class MenuBackground : Control
         public readonly bool Flip;
         public readonly int Loops;
 
-        public SampleLayer(Image? image, Rect2 source, float startX, float logicalStep,
+        public SampleLayer(LayerAlphaMap? map, Rect2 source, float startX, float logicalStep,
             float drawWidth, float drawHeight, float yTop, float alpha, bool flip, int loops)
         {
-            Image = image; Source = source; StartX = startX; LogicalStep = logicalStep;
+            Map = map; Source = source; StartX = startX; LogicalStep = logicalStep;
             DrawWidth = drawWidth; DrawHeight = drawHeight; YTop = yTop; Alpha = alpha;
             Flip = flip; Loops = loops;
         }
 
         public float Sample(float x, float y)
         {
-            if (Image == null || Loops <= 0) return 0f;
+            if (Map == null || Loops <= 0) return 0f;
+            if (y < YTop || y >= YTop + DrawHeight) return 0f;
             float rel = x - StartX;
             int i = (int)MathF.Floor(rel / MathF.Max(0.001f, LogicalStep));
             if (i < 0 || i >= Loops) return 0f;
             float drawX = StartX + LogicalStep * i;
-            if (x < drawX || x >= drawX + DrawWidth || y < YTop || y >= YTop + DrawHeight) return 0f;
+            if (x < drawX || x >= drawX + DrawWidth) return 0f;
             float u = Flip ? (drawX + DrawWidth - x) / DrawWidth : (x - drawX) / DrawWidth;
             float v = (y - YTop) / DrawHeight;
             int px = Math.Clamp((int)(Source.Position.X + u * Source.Size.X), (int)Source.Position.X, (int)(Source.Position.X + Source.Size.X) - 1);
             int py = Math.Clamp((int)(Source.Position.Y + v * Source.Size.Y), (int)Source.Position.Y, (int)(Source.Position.Y + Source.Size.Y) - 1);
-            int iw = Image.GetWidth();
-            int ih = Image.GetHeight();
+            int iw = Map.Width;
+            int ih = Map.Height;
             if (px < 0 || py < 0 || px >= iw || py >= ih) return 0f;
-            return Image.GetPixel(px, py).A * Alpha;
+            byte aByte = Map.Alpha[py * iw + px];
+            return aByte == 0 ? 0f : aByte * (1f / 255f) * Alpha;
         }
     }
 
@@ -785,8 +814,8 @@ public partial class MenuBackground : Control
         float zoom = _backgroundZoom > 0f ? _backgroundZoom : 1f;
         float logicalViewWidth = view.X / zoom;
         int loops = (int)(logicalViewWidth / Mathf.Max(1f, widthScaled)) + 3;
-        Image? image = GetCachedImage(texture);
-        list.Add(new SampleLayer(image, source, startX, widthScaled,
+        LayerAlphaMap? map = GetCachedAlphaMap(texture);
+        list.Add(new SampleLayer(map, source, startX, widthScaled,
             source.Size.X * layer.LogicalScale, source.Size.Y * layer.LogicalScale,
             layer.TopY, alpha, layer.Flip, loops));
     }
@@ -800,7 +829,8 @@ public partial class MenuBackground : Control
         if (_startGame == null) return 1f;
         uint counter = (uint)((_elapsed % 3600.0) * 40.0);
         _animatedFrame = (int)((counter / 15u) % 4u);
-        var samples = new List<SampleLayer>();
+        var samples = _sampleLayersScratch;
+        samples.Clear();
         if (_forestM0 != null) AddSampleLayer(samples, _forestM0, counter, _farAlpha[0]);
         if (_forestM1 != null) AddSampleLayer(samples, _forestM1, counter, _farAlpha[0]);
         foreach (var layer in _forestFront) AddSampleLayer(samples, layer, counter, _frontAlpha[0]);
@@ -814,7 +844,7 @@ public partial class MenuBackground : Control
         float step = (halfSize * 2f) / grid;
         Vector2 view = GetViewportRect().Size;
         float zoom = _backgroundZoom > 0f ? _backgroundZoom : 1f;
-        _clouds.PrepareSunSampling(view, zoom, _skyTint);
+        _clouds.PrepareSunSampling(view, zoom, _skyTint, sunLogical, halfSize);
         for (int gy = 0; gy < grid; gy++)
         {
             float y = sunLogical.Y - halfSize + (gy + 0.5f) * step;

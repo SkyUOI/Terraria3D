@@ -72,12 +72,16 @@ public partial class MainGameUi
         _blockCrosshairFrame = frame;
     }
 
+    private bool? _lastBlockCrosshair;
+
     /// <summary>Toggle the square "block" crosshair style while keeping the classic plus available.</summary>
     public void RefreshCrosshairStyle()
     {
         if (Crosshair == null) return;
         EnsureBlockCrosshairFrame();
         bool block = GameSettings.BlockCrosshair;
+        if (_lastBlockCrosshair == block) return;
+        _lastBlockCrosshair = block;
         if (_blockCrosshairFrame != null)
             _blockCrosshairFrame.Visible = block;
         foreach (Node child in Crosshair.GetChildren())

@@ -124,15 +124,15 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
             Health.Died += OnDied;
         }
 
-        // Setup contact damage Area3D
-        SetupContactDamage();
-
-        GD.Print($"[Entity] {TypeId} spawned at {GlobalPosition}");
+        // Setup contact damage Area3D only for entities capable of dealing contact damage
+        if (ContactDamage > 0 && this is not npcs.Npc && this is not AmbientCritter)
+            SetupContactDamage();
     }
 
     private float _hitFlashTimer;
 
     private readonly Dictionary<string, float> _entityDebuffs = new();
+    private readonly List<string> _debuffKeysScratch = new(4);
     private float _debuffDotAccumulator;
     private float _statusVfxTimer;
     public int StatusVfxPulses { get; private set; }
@@ -182,9 +182,12 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
             return;
         }
         float totalDps = 0f;
-        var keys = new List<string>(_entityDebuffs.Keys);
-        foreach (string id in keys)
+        _debuffKeysScratch.Clear();
+        foreach (string key in _entityDebuffs.Keys)
+            _debuffKeysScratch.Add(key);
+        for (int i = 0; i < _debuffKeysScratch.Count; i++)
         {
+            string id = _debuffKeysScratch[i];
             float remaining = _entityDebuffs[id] - delta;
             if (remaining <= 0f)
                 _entityDebuffs.Remove(id);

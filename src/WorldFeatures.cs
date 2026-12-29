@@ -3493,7 +3493,18 @@ internal static class WorldFeatures
         if ((uint)(x - origin.X) >= (uint)size.X ||
             (uint)(y - origin.Y) >= (uint)size.Y ||
             (uint)(z - origin.Z) >= (uint)size.Z) return;
-        data[((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y)] = 0;
+        int index = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
+        int model = data[index];
+        if (model == 0) return;
+        // Only remove flora that would hide a reserved chest/banner cell. Never punch holes
+        // through solid structure bricks (e.g. Drunk-world fixed-coordinate banner sites that
+        // overlap shifted dungeon masonry, which must still feed the FinishDrunkGen scan).
+        string blockId = Blocks.Id(model);
+        if (!Blocks.IsCuttableModel(model) &&
+            !Blocks.IsTreeTrunk(blockId) &&
+            !Blocks.IsTreeFoliage(blockId))
+            return;
+        data[index] = 0;
     }
 
     public static void PlantDecorations(Span<ushort> data, Vector3I origin, Vector3I size)

@@ -1910,9 +1910,13 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         var from = _camera3D.GlobalPosition;
         var end = from - _camera3D.GlobalBasis.Z * distance;
-        if (TargetWiringDevice(from, end) is { } device &&
-            TryBreakWiringDeviceAt(device.VoxelPos, Inventory.SelectedItem?.ItemId))
+        if (TargetWiringDevice(from, end) is { } device)
+        {
+            // A mechanism occupies the aimed tile even while its HitTile damage is still
+            // accumulating or when pick power is insufficient, so do not mine terrain behind it.
+            TryBreakWiringDeviceAt(device.VoxelPos, Inventory.SelectedItem?.ItemId);
             return true;
+        }
         if (TargetOceanCoral(from, end) is { } oceanCoral && oceanCoral.Harvest(_main!))
             return true;
         var targetedTorch = TargetPlacedTorch(from, end);
@@ -2058,19 +2062,27 @@ public partial class Player : CharacterBody3D, IDamageable
 
     /// <summary>Progressive Terraria-style tool strike with pickaxe power gating and 3D crack feedback.</summary>
     /// <summary>
-    /// Vanilla WorldGen.KillTile_GetItemDrops tile 135 style 6 / tile 137 styles 1..4:
-    /// a pickaxe breaking a wiring mechanism returns the matching mechanism item. Natural
-    /// Jungle Temple traps are marked harvested so they never respawn.
+    /// Vanilla tile 135/137/411/etc wiring mechanism mining: pick damage uses the device's
+    /// vanilla TileID rules and accumulates in a separate HitTile state (TTL 60 + strike
+    /// decay). The mechanism is removed and drops its matching item only when damage reaches
+    /// 100. Tile 137 styles 1..4 keep their 210 pick-power gate. Natural Jungle Temple traps
+    /// are marked harvested so they never respawn.
     /// </summary>
     private bool TryBreakWiringDeviceAt(Vector3I voxelPos, string? toolId)
     {
-        if (_main?.Wiring == null || _main.Terrain == null || _main.Network?.IsClient == true)
+        if (_main?.Wiring == null || _main.Terrain == null || _main.MiningSystem == null ||
+            _main.Network?.IsClient == true)
             return false;
-        if (MiningSystem.GetPickaxePower(toolId) <= 0) return false;
+        int pickPower = MiningSystem.GetPickaxePower(toolId);
+        if (pickPower <= 0) return false;
         string wiredType = _main.Wiring.GetDeviceTypeAt(voxelPos);
         if (string.IsNullOrEmpty(wiredType)) return false;
+        bool hit = _main.MiningSystem.StrikeWiringDevice(
+            _main.Terrain, voxelPos, wiredType, pickPower, out bool broke, out _);
+        if (!hit || !broke) return false;
         string removed = _main.Wiring.RemoveDeviceAt(voxelPos);
         if (string.IsNullOrEmpty(removed)) return false;
+        _main.MiningSystem.ClearDeviceDamage(voxelPos);
         if (Main.IsTempleTrapSite(voxelPos) || Main.IsDetonatorSite(voxelPos))
             _main.Persistence?.MarkWiringDeviceHarvested(voxelPos);
         Inventory.AddItem(removed, 1);
@@ -2543,28 +2555,28 @@ public partial class Player : CharacterBody3D, IDamageable
         int minZ = Mathf.FloorToInt(center.Z - capsuleRadius) - 1;
         int maxZ = Mathf.FloorToInt(center.Z + capsuleRadius) + 1;
         for (int x = minX; x <= maxX; x++)
-        for (int y = minY; y <= maxY; y++)
-        for (int z = minZ; z <= maxZ; z++)
-        {
-            var cell = new Vector3I(x, y, z);
-            int model = (int)tool.GetVoxel(cell);
-            if (model <= 0) continue;
-            string id = Blocks.Id(model);
-            if (!FallingBlockSystem.IsFallingBlockId(id)) continue;
-            // Vanilla HurtTiles ignores slopes when num6 > 0 for Suffocate tiles.
-            int shape = Blocks.ShapeOf(model);
-            if (shape >= 2) continue;
-            float cellMaxY = y + (shape == 1 ? 0.5f : 1f);
-            float dx = Math.Max(0f, Math.Max(x - center.X, center.X - (x + 1f)));
-            float dz = Math.Max(0f, Math.Max(z - center.Z, center.Z - (z + 1f)));
-            float gapY = 0f;
-            if (axisMaxY < y)
-                gapY = y - axisMaxY;
-            else if (axisMinY > cellMaxY)
-                gapY = axisMinY - cellMaxY;
-            if (dx * dx + gapY * gapY + dz * dz <= radiusSq)
-                return true;
-        }
+            for (int y = minY; y <= maxY; y++)
+                for (int z = minZ; z <= maxZ; z++)
+                {
+                    var cell = new Vector3I(x, y, z);
+                    int model = (int)tool.GetVoxel(cell);
+                    if (model <= 0) continue;
+                    string id = Blocks.Id(model);
+                    if (!FallingBlockSystem.IsFallingBlockId(id)) continue;
+                    // Vanilla HurtTiles ignores slopes when num6 > 0 for Suffocate tiles.
+                    int shape = Blocks.ShapeOf(model);
+                    if (shape >= 2) continue;
+                    float cellMaxY = y + (shape == 1 ? 0.5f : 1f);
+                    float dx = Math.Max(0f, Math.Max(x - center.X, center.X - (x + 1f)));
+                    float dz = Math.Max(0f, Math.Max(z - center.Z, center.Z - (z + 1f)));
+                    float gapY = 0f;
+                    if (axisMaxY < y)
+                        gapY = y - axisMaxY;
+                    else if (axisMinY > cellMaxY)
+                        gapY = axisMinY - cellMaxY;
+                    if (dx * dx + gapY * gapY + dz * dz <= radiusSq)
+                        return true;
+                }
         return false;
     }
 
@@ -3602,14 +3614,18 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             using var wTool = _main.Terrain.GetVoxelTool();
             if (wTool == null || wTool.GetVoxel(voxelPos) != 0) return false;
-            if (wTool.GetVoxel(voxelPos + new Vector3I(0, -1, 0)) == 0) return false;
+            if (selected.ItemId == "WarTable")
+            {
+                if (!PlacedStation.CanPlaceAt(_main, "WarTable", voxelPos)) return false;
+            }
+            else if (wTool.GetVoxel(voxelPos + new Vector3I(0, -1, 0)) == 0) return false;
             foreach (Node node in GetTree().GetNodesInGroup("placed_station"))
             {
                 if (node is PlacedStation s && GodotObject.IsInstanceValid(s) && s.VoxelPos == voxelPos &&
                     s.StationId is "WarTable" or "WarTableBanner")
                     return false;
             }
-            Vector3 worldPos = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f));
+            Vector3 worldPos = PlacedStation.CanonicalWorldPosition(_main, selected.ItemId, voxelPos);
             var table = new PlacedStation
             {
                 StationId = selected.ItemId,
@@ -3646,9 +3662,8 @@ public partial class Player : CharacterBody3D, IDamageable
         // Special case: Crafting Stations (WorkBench, Furnace, IronAnvil, LunarCraftingStation, ...)
         if (selected.ItemId is "WorkBench" or "Furnace" or "IronAnvil" or "DemonAltar" or "MythrilAnvil" or "OrichalcumAnvil" or "LunarCraftingStation" or "AdamantiteForge" or "TitaniumForge")
         {
-            var sTool = _main.Terrain.GetVoxelTool();
-            if (sTool == null || sTool.GetVoxel(voxelPos) != 0) return false;
-            Vector3 worldPos = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0.0f, 0.5f));
+            if (!PlacedStation.CanPlaceAt(_main, selected.ItemId, voxelPos)) return false;
+            Vector3 worldPos = PlacedStation.CanonicalWorldPosition(_main, selected.ItemId, voxelPos);
             var station = new PlacedStation
             {
                 StationId = selected.ItemId,
@@ -3684,7 +3699,11 @@ public partial class Player : CharacterBody3D, IDamageable
             using var cTool = _main.Terrain.GetVoxelTool();
             if (cTool == null || cTool.GetVoxel(voxelPos) != 0) return false;
             bool dresser = PlacedChest.IsDresserItem(selected.ItemId);
-            if (dresser ? !PlacedChest.CanPlaceDresser(_main, voxelPos) :
+            if (selected.ItemId == "DefendersForge")
+            {
+                if (!PlacedChest.CanPlaceDefendersForge(_main, voxelPos)) return false;
+            }
+            else if (dresser ? !PlacedChest.CanPlaceDresser(_main, voxelPos) :
                 storage && !PlacedChest.CanPlace(_main, voxelPos, true)) return false;
             float offset = storage && !dresser ? 1f : 0.5f;
             Vector3 worldPos = _main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(offset, 0, offset));

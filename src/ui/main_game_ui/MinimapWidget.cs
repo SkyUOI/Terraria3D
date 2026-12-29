@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Godot;
 using Terraria3D.entities.bosses;
 using Terraria3D.entities.npcs;
@@ -31,6 +32,14 @@ public partial class MinimapWidget : Control
     private TextureRect _overlay = null!;
     private Image _slice = null!;
     private Image _map = null!;
+    private readonly byte[] _sliceBytes = new byte[Window * Window * 4];
+    private readonly byte[] _sliceMaxLight = new byte[Window * Window];
+    private readonly byte[] _mapBytes = new byte[AtlasSize * AtlasSize * 4];
+    private readonly byte[] _overheadMask = new byte[AtlasSize * AtlasSize];
+    private readonly List<Vector3I> _nearbyPlaces = new(64);
+    private BiomeInfo?[] _colBiomes = Array.Empty<BiomeInfo?>();
+    private int[] _colGrounds = Array.Empty<int>();
+    private static readonly string[] MarkerGroups = ["placed_chest", "placed_torch", "npc", "boss"];
     private ImageTexture _sliceTexture = null!;
     private ImageTexture _mapTexture = null!;
     private VoxelBuffer _voxels = null!;
@@ -291,7 +300,16 @@ public partial class MinimapWidget : Control
 
     private void RenderSection()
     {
-        _slice.Fill(Colors.Black);
+        // Fill opaque black in pure C# memory (zero Godot Image.Fill / FillRect interop calls).
+        for (int i = 0; i < Window * Window; i++)
+        {
+            int o = i * 4;
+            _sliceBytes[o] = 0;
+            _sliceBytes[o + 1] = 0;
+            _sliceBytes[o + 2] = 0;
+            _sliceBytes[o + 3] = 255;
+            _sliceMaxLight[i] = 0;
+        }
         float zoom = MapZoom;
         var main = Player.MainScene;
         var terrain = main.Terrain;
@@ -300,51 +318,142 @@ public partial class MinimapWidget : Control
         tool.Copy(start, _voxels, 1, withMetadata: false);
         var extent = Mathf.CeilToInt(120 / zoom);
         var sky = main.IsNight ? new Color("292c65") : new Color("88afff");
+
+        _nearbyPlaces.Clear();
         foreach (var place in _survey.NearbySection(_center, extent))
+            _nearbyPlaces.Add(place);
+        if (_nearbyPlaces.Count == 0)
         {
-            int from = Math.Max(place.X - 49, _center.X - extent);
+            _slice.SetData(Window, Window, false, Image.Format.Rgba8, _sliceBytes);
+            _sliceTexture.Update(_slice);
+            return;
+        }
+
+        // Bulk-read the 105x50x1 voxel slice once instead of thousands of _voxels.GetVoxel interop calls.
+        var voxSize = _voxels.GetSize();
+        int voxCount = voxSize.X * voxSize.Y * voxSize.Z;
+        byte[] rawVoxels = _voxels.GetChannelAsByteArray(VoxelBuffer.ChannelId.ChannelType);
+        bool is16Bit = _voxels.GetChannelDepth((uint)VoxelBuffer.ChannelId.ChannelType) == VoxelBuffer.Depth.Depth16Bit;
+        ReadOnlySpan<ushort> voxelModels16 = is16Bit && rawVoxels.Length >= voxCount * 2
+            ? MemoryMarshal.Cast<byte, ushort>(rawVoxels.AsSpan(0, voxCount * 2))
+            : ReadOnlySpan<ushort>.Empty;
+
+        // Precompute (biome, ground) once per unique visible X column instead of per-place.
+        int minVisibleX = _center.X - extent;
+        int colSpan = extent * 2 + 1;
+        if (_colBiomes.Length < colSpan)
+        {
+            _colBiomes = new BiomeInfo?[colSpan];
+            _colGrounds = new int[colSpan];
+        }
+        else
+        {
+            Array.Clear(_colBiomes, 0, colSpan);
+        }
+
+        var skyTop = new Color("5554fa");
+        var undergroundAir = new Color("493731");
+
+        for (int pIdx = 0; pIdx < _nearbyPlaces.Count; pIdx++)
+        {
+            var place = _nearbyPlaces[pIdx];
+            int from = Math.Max(place.X - 49, minVisibleX);
             int to = Math.Min(place.X + 49, _center.X + extent);
+            int top = Math.Min(place.Y + 19, _center.Y + extent);
+            int bottom = Math.Max(place.Y - 19, _center.Y - extent);
             for (int x = from; x <= to; x++)
             {
-                var biome = BiomeRegistry.Data[BiomeDetector.GetGenerationBiome(x, _center.Z)];
-                int ground = BiomeDetector.GetPlayableSurfaceHeight(x, _center.Z);
-                int top = Math.Min(place.Y + 19, _center.Y + extent);
-                int bottom = Math.Max(place.Y - 19, _center.Y - extent);
+                int colIdx = x - minVisibleX;
+                var biome = _colBiomes[colIdx];
+                int ground;
+                if (biome == null)
+                {
+                    biome = BiomeRegistry.Data[BiomeDetector.GetGenerationBiome(x, _center.Z)];
+                    ground = BiomeDetector.GetPlayableSurfaceHeight(x, _center.Z);
+                    _colBiomes[colIdx] = biome;
+                    _colGrounds[colIdx] = ground;
+                }
+                else
+                {
+                    ground = _colGrounds[colIdx];
+                }
                 bool aboveGround = place.Y >= ground - 4;
                 int depth = 0;
+                int px = Math.Clamp(Mathf.FloorToInt(120 + (x - _center.X) * zoom), 0, Window);
+                int right = Math.Clamp(Mathf.FloorToInt(120 + (x - _center.X + 1) * zoom), 0, Window);
+                if (right <= px) continue;
+
+                int dx = x - start.X;
+                bool dxLive = dx >= 0 && dx < voxSize.X;
+                int colVoxBase = dx * voxSize.Y;
+                int dpx = place.X - x;
+                int dpx2 = dpx * dpx;
+
                 for (int y = top; y >= bottom; y--)
                 {
-                    int dx = x - start.X, dy = y - start.Y;
-                    bool live = dx is >= 0 and < 105 && dy is >= 0 and < 50;
-                    string block = live ? Blocks.Id((int)_voxels.GetVoxel(dx, dy, 0, 0))
-                        : (ground - y) switch
+                    int dy = y - start.Y;
+                    bool live = dxLive && dy >= 0 && dy < voxSize.Y;
+                    string block;
+                    if (live)
+                    {
+                        int model = !voxelModels16.IsEmpty
+                            ? voxelModels16[colVoxBase + dy]
+                            : (rawVoxels.Length > colVoxBase + dy ? rawVoxels[colVoxBase + dy] : 0);
+                        block = Blocks.Id(model);
+                    }
+                    else
+                    {
+                        block = (ground - y) switch
                         {
                             < 0 => "Air",
                             0 => biome.SurfaceBlock,
                             < 5 => biome.SubsurfaceBlock,
                             _ => biome.UndergroundBlock,
                         };
+                    }
                     if (block is "TallGrass" or "YellowMarigold" or "SkyBlueFlower")
                         block = "Air";
                     bool air = block == "Air";
                     if (!air && block is not ("Trunk" or "Leaves" or "Leaf")) depth++;
-                    int d2 = (place.X - x) * (place.X - x) + (place.Y - y) * (place.Y - y);
-                    float light = Math.Max(1f - depth * 0.155f, 1 - d2 / 104f);
-                    if (!aboveGround && y < ground) light = 1 - d2 / 132f;
-                    if (light <= 0) continue;
+                    int dpy = place.Y - y;
+                    int d2 = dpx2 + dpy * dpy;
+                    float light = Math.Max(1f - depth * 0.155f, 1f - d2 / 104f);
+                    if (!aboveGround && y < ground) light = 1f - d2 / 132f;
+                    if (light <= 0f) continue;
+
+                    int py = Math.Clamp(Mathf.FloorToInt(120 - (y - _center.Y) * zoom), 0, Window);
+                    int end = Math.Clamp(Mathf.FloorToInt(120 - (y - _center.Y - 1) * zoom), 0, Window);
+                    if (end <= py) continue;
+
+                    byte lightByte = (byte)Math.Clamp((int)(Math.Min(1f, light) * 255f), 1, 255);
+                    if (_sliceMaxLight[py * Window + px] >= lightByte) continue;
+
                     var color = air
-                        ? (y > ground ? sky.Lerp(new Color("5554fa"), Math.Clamp((y - ground) / 45f, 0, 1)) : new Color("493731"))
+                        ? (y > ground ? sky.Lerp(skyTop, Math.Clamp((y - ground) / 45f, 0f, 1f)) : undergroundAir)
                         : BlockColor(block, biome, y == ground);
-                    color = color.Darkened(1 - Math.Min(1, light));
-                    int px = Mathf.FloorToInt(120 + (x - _center.X) * zoom);
-                    int py = Mathf.FloorToInt(120 - (y - _center.Y) * zoom);
-                    int right = Mathf.FloorToInt(120 + (x - _center.X + 1) * zoom);
-                    int end = Mathf.FloorToInt(120 - (y - _center.Y - 1) * zoom);
-                    var rect = new Rect2I(px, py, right - px, end - py).Intersection(new Rect2I(0, 0, Window, Window));
-                    if (rect.HasArea()) _slice.FillRect(rect, color);
+                    color = color.Darkened(1f - Math.Min(1f, light));
+                    byte cr = (byte)Math.Clamp((int)(color.R * 255f), 0, 255);
+                    byte cg = (byte)Math.Clamp((int)(color.G * 255f), 0, 255);
+                    byte cb = (byte)Math.Clamp((int)(color.B * 255f), 0, 255);
+                    for (int ry = py; ry < end; ry++)
+                    {
+                        int rowStart = ry * Window;
+                        for (int rx = px; rx < right; rx++)
+                        {
+                            int pi = rowStart + rx;
+                            if (_sliceMaxLight[pi] >= lightByte) continue;
+                            _sliceMaxLight[pi] = lightByte;
+                            int bo = pi * 4;
+                            _sliceBytes[bo] = cr;
+                            _sliceBytes[bo + 1] = cg;
+                            _sliceBytes[bo + 2] = cb;
+                            _sliceBytes[bo + 3] = 255;
+                        }
+                    }
                 }
             }
         }
+        _slice.SetData(Window, Window, false, Image.Format.Rgba8, _sliceBytes);
         _sliceTexture.Update(_slice);
     }
 
@@ -394,13 +503,25 @@ public partial class MinimapWidget : Control
     {
         int step = Step;
         var origin = OverheadCenter - Vector2I.One * (AtlasSize * step / 2);
-        _map.Fill(FullscreenOpen ? Colors.Black : Colors.Transparent);
-        _survey.StampOverhead(_map, origin, step);
+        byte bgAlpha = FullscreenOpen ? (byte)255 : (byte)0;
+        _survey.StampOverheadMask(_overheadMask, AtlasSize, origin, step);
         for (int row = 0; row < AtlasSize; row++)
+        {
+            int rowBase = row * AtlasSize;
+            int wy = origin.Y + row * step;
             for (int col = 0; col < AtlasSize; col++)
             {
-                if (_map.GetPixel(col, row).R == 0) continue;
-                var p = origin + new Vector2I(col, row) * step;
+                int idx = rowBase + col;
+                int bo = idx * 4;
+                if (_overheadMask[idx] == 0)
+                {
+                    _mapBytes[bo] = 0;
+                    _mapBytes[bo + 1] = 0;
+                    _mapBytes[bo + 2] = 0;
+                    _mapBytes[bo + 3] = bgAlpha;
+                    continue;
+                }
+                var p = new Vector2I(origin.X + col * step, wy);
                 if (!_land.TryGetValue(p, out var color))
                 {
                     var biome = BiomeRegistry.Data[BiomeDetector.GetGenerationBiome(p.X, p.Y)];
@@ -410,8 +531,13 @@ public partial class MinimapWidget : Control
                     if (_land.Count >= 65536) _land.Clear();
                     _land[p] = color;
                 }
-                _map.SetPixel(col, row, color);
+                _mapBytes[bo] = (byte)Math.Clamp((int)(color.R * 255f), 0, 255);
+                _mapBytes[bo + 1] = (byte)Math.Clamp((int)(color.G * 255f), 0, 255);
+                _mapBytes[bo + 2] = (byte)Math.Clamp((int)(color.B * 255f), 0, 255);
+                _mapBytes[bo + 3] = (byte)Math.Clamp((int)(color.A * 255f), 0, 255);
             }
+        }
+        _map.SetData(AtlasSize, AtlasSize, false, Image.Format.Rgba8, _mapBytes);
         _mapTexture.Update(_map);
         _coordinates.Text = $"X {OverheadCenter.X}    Y {_center.Y}    Z {OverheadCenter.Y}";
     }
@@ -495,14 +621,18 @@ public partial class MinimapWidget : Control
         var faceSize = Vector2.One * (section ? 16 : 28);
         _occupied.Add(new Rect2(playerPoint - faceSize / 2, faceSize));
         var terrain = Player.MainScene.Terrain;
-        foreach (var group in new[] { "placed_chest", "placed_torch", "npc", "boss" })
+        var tree = GetTree();
+        for (int gIdx = 0; gIdx < MarkerGroups.Length; gIdx++)
         {
-            foreach (var node in GetTree().GetNodesInGroup(group))
+            string group = MarkerGroups[gIdx];
+            if (!tree.HasGroup(group)) continue;
+            bool isPlaced = gIdx < 2;
+            foreach (var node in tree.GetNodesInGroup(group))
             {
                 if (node is not Node3D entity || !GodotObject.IsInstanceValid(entity)) continue;
                 var voxel = terrain.ToLocal(entity.GlobalPosition);
                 if (section && Math.Abs(voxel.Z - _center.Z) > 9) continue;
-                if (group.StartsWith("placed") && !_survey.SeenFromAbove((int)voxel.X, (int)voxel.Z)) continue;
+                if (isPlaced && !_survey.SeenFromAbove((int)voxel.X, (int)voxel.Z)) continue;
                 string? sprite = entity switch
                 {
                     Npc { TypeId: "Guide" } => "NPC_Head_1",

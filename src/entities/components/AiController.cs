@@ -186,8 +186,6 @@ public partial class AiController : Node
 
         if (newState == AiState.Wander)
             PickNewWanderDirection();
-
-        GD.Print($"[AI] {Entity?.GetType().Name} → {newState}");
     }
 
     private void PickNewWanderDirection()

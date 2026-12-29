@@ -175,7 +175,17 @@ public partial class Stars : Control
     public override void _Process(double delta)
     {
         AdvanceCursorPulse(delta);
-        RebuildLayout();
+        bool hasPulsingFill = _lastStarFillingIndex >= 0 && _lastStarFillingIndex < _starCount &&
+            (_mana - ManaPerStar * _lastStarFillingIndex) > 0f;
+        if (hasPulsingFill)
+        {
+            RebuildLayout();
+            QueueRedraw();
+        }
+        Vector2 localMouse = GetLocalMousePosition();
+        bool nearBounds = new Rect2(Vector2.Zero, Size).HasPoint(localMouse);
+        if (!nearBounds && (Label == null || !Label.Visible))
+            return;
         Vector2 scale = Scale;
         Vector2 virtualSize = scale.X > 0f && scale.Y > 0f
             ? GetViewportRect().Size / scale
@@ -183,8 +193,7 @@ public partial class Stars : Control
         Vector2 virtualMouse = scale.X > 0f && scale.Y > 0f
             ? GetViewport().GetMousePosition() / scale
             : GetViewport().GetMousePosition();
-        UpdateHover(GetLocalMousePosition(), virtualMouse, virtualSize);
-        QueueRedraw();
+        UpdateHover(localMouse, virtualMouse, virtualSize);
     }
 
     private void UpdateHover(Vector2 localMouse, Vector2 virtualMouse, Vector2 virtualScreenSize)
@@ -205,8 +214,11 @@ public partial class Stars : Control
             return;
         }
         string text = $"{_mana}/{_manaMax}";
-        if (Label.Text != text) Label.Text = text;
-        Label.ResetSize();
+        if (Label.Text != text)
+        {
+            Label.Text = text;
+            Label.ResetSize();
+        }
         Vector2 textSize = Label.GetCombinedMinimumSize();
         // Main.MouseTextInner: cursor + (14,14), clamped by 40 px from right/bottom.
         Vector2 desired = virtualMouse + new Vector2(14f, 14f);

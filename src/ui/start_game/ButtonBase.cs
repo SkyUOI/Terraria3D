@@ -22,6 +22,16 @@ public partial class ButtonBase : Button
     private bool _hovered;
     private bool _menuInteractionEnabled = true;
     private StartGame? _startGame;
+    private int _lastFontSize = -1;
+    private int _lastOutlineSize = -1;
+    private Color _lastFill = new(-1f, -1f, -1f, -1f);
+    private Color _lastOutline = new(-1f, -1f, -1f, -1f);
+    private Vector2 _lastPivot = new(-1f, -1f);
+    private float _lastAppliedScale = -1f;
+    private string _cachedWidthKey = string.Empty;
+    private int _cachedWidthFontSize = -1;
+    private string _cachedWidthLocale = string.Empty;
+    private float _cachedTextWidth;
 
     public float MenuScaleForTest => _menuScale;
     public bool IsMenuHoveredForTest => _hovered;
@@ -97,28 +107,61 @@ public partial class ButtonBase : Button
         fill.A = opacity;
         Color outline = new(0f, 0f, 0f, opacity);
 
-        AddThemeFontSizeOverride("font_size", fontSize);
-        AddThemeConstantOverride("outline_size", outlineSize);
-        AddThemeColorOverride("font_color", fill);
-        AddThemeColorOverride("font_hover_color", fill);
-        AddThemeColorOverride("font_pressed_color", fill);
-        AddThemeColorOverride("font_focus_color", fill);
-        AddThemeColorOverride("font_hover_pressed_color", fill);
-        AddThemeColorOverride("font_outline_color", outline);
+        if (fontSize != _lastFontSize)
+        {
+            _lastFontSize = fontSize;
+            AddThemeFontSizeOverride("font_size", fontSize);
+        }
+        if (outlineSize != _lastOutlineSize)
+        {
+            _lastOutlineSize = outlineSize;
+            AddThemeConstantOverride("outline_size", outlineSize);
+        }
+        if (fill != _lastFill)
+        {
+            _lastFill = fill;
+            AddThemeColorOverride("font_color", fill);
+            AddThemeColorOverride("font_hover_color", fill);
+            AddThemeColorOverride("font_pressed_color", fill);
+            AddThemeColorOverride("font_focus_color", fill);
+            AddThemeColorOverride("font_hover_pressed_color", fill);
+        }
+        if (outline != _lastOutline)
+        {
+            _lastOutline = outline;
+            AddThemeColorOverride("font_outline_color", outline);
+        }
 
-        PivotOffset = Size * 0.5f;
-        Scale = new Vector2(_menuScale, _menuScale);
+        Vector2 pivot = Size * 0.5f;
+        if (pivot != _lastPivot)
+        {
+            _lastPivot = pivot;
+            PivotOffset = pivot;
+        }
+        if (!Mathf.IsEqualApprox(_menuScale, _lastAppliedScale))
+        {
+            _lastAppliedScale = _menuScale;
+            Scale = new Vector2(_menuScale, _menuScale);
+        }
     }
 
     public override bool _HasPoint(Vector2 point)
     {
         if (!_menuInteractionEnabled) return false;
         if (point.Y < 0f || point.Y > Size.Y) return false;
-        Font font = GetThemeFont("font");
-        int fontSize = GetThemeFontSize("font_size");
-        string text = Tr(Text);
-        float width = font.GetStringSize(text, HorizontalAlignment.Left, -1, fontSize).X;
-        float half = width * 0.5f;
+        int fontSize = _lastFontSize > 0 ? _lastFontSize : GetThemeFontSize("font_size");
+        string locale = TranslationServer.GetLocale();
+        string rawText = Text;
+        if (_cachedWidthFontSize != fontSize || _cachedWidthKey != rawText || _cachedWidthLocale != locale)
+        {
+            Font font = GetThemeFont("font");
+            string text = Tr(rawText);
+            _cachedTextWidth = font.GetStringSize(text, HorizontalAlignment.Left, -1, fontSize).X;
+            _cachedWidthFontSize = fontSize;
+            _cachedWidthKey = rawText;
+            _cachedWidthLocale = locale;
+        }
+        float half = _cachedTextWidth * 0.5f;
         float cx = Size.X * 0.5f;
         return point.X >= cx - half && point.X <= cx + half;
     }

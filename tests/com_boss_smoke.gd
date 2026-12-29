@@ -123,24 +123,35 @@ func run_checks() -> void:
 
 	# Place IronAnvil + MythrilAnvil + OrichalcumAnvil to verify station placement checks.
 	var base := Vector3i((player.global_position / 0.5).floor())
+	var station_y := base.y + 1
+	var station_tool = scene.Terrain.get_voxel_tool()
+	var station_stone: int = scene.GetBlockModel("Stone")
+	for sx in range(0, 12):
+		for sz in [0, 2]:
+			for sy in range(5):
+				station_tool.set_voxel(Vector3i(base.x + sx, station_y + sy, base.z + sz), 0)
+		for sz in [0, 2]:
+			station_tool.set_voxel(Vector3i(base.x + sx, station_y - 1, base.z + sz),
+				station_stone if sx >= 1 else 0)
+	await process_frame
 	player.GiveItem("IronAnvil", 1)
 	player.SelectItemById("IronAnvil")
-	check(player.PlaceSelectedBlockAt(base + Vector3i(2, 1, 0)), "Could not place IronAnvil for crafting")
+	check(player.PlaceSelectedBlockAt(Vector3i(base.x + 3, station_y, base.z)), "Could not place IronAnvil for crafting")
 	player.GiveItem("MythrilAnvil", 1)
 	player.SelectItemById("MythrilAnvil")
-	check(player.PlaceSelectedBlockAt(base + Vector3i(3, 1, 0)), "Could not place MythrilAnvil for crafting")
+	check(player.PlaceSelectedBlockAt(Vector3i(base.x + 6, station_y, base.z)), "Could not place MythrilAnvil for crafting")
 	player.GiveItem("OrichalcumAnvil", 1)
 	player.SelectItemById("OrichalcumAnvil")
-	check(player.PlaceSelectedBlockAt(base + Vector3i(4, 1, 0)), "Could not place OrichalcumAnvil for crafting")
+	check(player.PlaceSelectedBlockAt(Vector3i(base.x + 9, station_y, base.z)), "Could not place OrichalcumAnvil for crafting")
 	player.GiveItem("LunarCraftingStation", 1)
 	player.SelectItemById("LunarCraftingStation")
-	check(player.PlaceSelectedBlockAt(base + Vector3i(5, 1, 0)), "Could not place LunarCraftingStation for crafting")
+	check(player.PlaceSelectedBlockAt(Vector3i(base.x + 2, station_y, base.z + 2)), "Could not place LunarCraftingStation for crafting")
 	player.GiveItem("AdamantiteForge", 1)
 	player.SelectItemById("AdamantiteForge")
-	check(player.PlaceSelectedBlockAt(base + Vector3i(6, 1, 0)), "Could not place AdamantiteForge for crafting")
+	check(player.PlaceSelectedBlockAt(Vector3i(base.x + 5, station_y, base.z + 2)), "Could not place AdamantiteForge for crafting")
 	player.GiveItem("TitaniumForge", 1)
 	player.SelectItemById("TitaniumForge")
-	check(player.PlaceSelectedBlockAt(base + Vector3i(7, 1, 0)), "Could not place TitaniumForge for crafting")
+	check(player.PlaceSelectedBlockAt(Vector3i(base.x + 8, station_y, base.z + 2)), "Could not place TitaniumForge for crafting")
 	check(player.HasNearbyStation("MythrilAnvil"), "MythrilAnvil station not detected nearby")
 	check(player.HasNearbyStation("OrichalcumAnvil"), "OrichalcumAnvil station not detected nearby")
 	check(player.HasNearbyStation("LunarCraftingStation"), "LunarCraftingStation station not detected nearby")

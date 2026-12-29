@@ -225,23 +225,37 @@ public partial class DroppedItem : RigidBody3D
         _age = 0f;
     }
 
+    private float _shimmerProbeTimer;
+
+    private void SetGravityScaleIfChanged(float target)
+    {
+        if (!Mathf.IsEqualApprox(GravityScale, target))
+            GravityScale = target;
+    }
+
     private void UpdateShimmer(float dt)
     {
         _main ??= GetTree()?.CurrentScene as Main;
         var fluids = _main?.FluidSystem;
-        bool inShimmer = false;
-        if (fluids != null)
+        _shimmerProbeTimer -= dt;
+        if (_inShimmer || _shimmered || _shimmerProbeTimer <= 0f)
         {
-            inShimmer = fluids.GetFluidAt(GlobalPosition) == FluidType.Shimmer ||
-                fluids.GetFluidAt(GlobalPosition + Vector3.Up * 0.1f) == FluidType.Shimmer;
+            _shimmerProbeTimer = 0.12f;
+            bool probed = false;
+            if (fluids != null)
+            {
+                probed = fluids.GetFluidAt(GlobalPosition) == FluidType.Shimmer ||
+                    fluids.GetFluidAt(GlobalPosition + Vector3.Up * 0.1f) == FluidType.Shimmer;
+            }
+            _inShimmer = probed;
         }
-        _inShimmer = inShimmer;
+        bool inShimmer = _inShimmer;
 
         if (_shimmered)
         {
             // Vanilla WorldItem.UpdateItem: shimmered items have gravity = 0 forever; inside
             // Shimmer they drift upward (velocity.Y -= 0.05/tick), outside they damp to a hover.
-            GravityScale = 0f;
+            SetGravityScaleIfChanged(0f);
             var velocity = LinearVelocity;
             if (inShimmer)
             {
@@ -258,7 +272,7 @@ public partial class DroppedItem : RigidBody3D
         else if (inShimmer)
         {
             // Untransformed items sink slowly through Shimmer while shimmerTime charges.
-            GravityScale = 0f;
+            SetGravityScaleIfChanged(0f);
             var velocity = LinearVelocity;
             velocity.Y = Mathf.MoveToward(velocity.Y, -0.2f, 2.0f * dt);
             velocity.X = Mathf.MoveToward(velocity.X, 0f, 4f * dt);
@@ -267,7 +281,7 @@ public partial class DroppedItem : RigidBody3D
         }
         else
         {
-            GravityScale = _baseGravityScale;
+            SetGravityScaleIfChanged(_baseGravityScale);
         }
 
         if (!_shimmered)
@@ -301,19 +315,23 @@ public partial class DroppedItem : RigidBody3D
         if (!_canPickup && _age >= PickupDelay && !(_shimmered && _shimmerTime > 0.01f))
             _canPickup = true;
 
-        // Magnetic pull + pickup proximity
+        // Magnetic pull + pickup proximity (quick squared-distance bound before accessory scan)
         if (_canPickup && Target != null)
         {
-            float dist = GlobalPosition.DistanceTo(Target.GlobalPosition);
-            float pickupRadius = EffectivePickupRadius;
-            if (dist < pickupRadius)
+            float distSq = GlobalPosition.DistanceSquaredTo(Target.GlobalPosition);
+            if (distSq < 400f)
             {
-                TryPickup();
-            }
-            else if (dist < pickupRadius * 2.5f)
-            {
-                Vector3 toPlayer = (Target.GlobalPosition - GlobalPosition).Normalized();
-                GlobalPosition += toPlayer * (float)delta * 8.5f;
+                float dist = MathF.Sqrt(distSq);
+                float pickupRadius = EffectivePickupRadius;
+                if (dist < pickupRadius)
+                {
+                    TryPickup();
+                }
+                else if (dist < pickupRadius * 2.5f)
+                {
+                    Vector3 toPlayer = (Target.GlobalPosition - GlobalPosition).Normalized();
+                    GlobalPosition += toPlayer * (float)delta * 8.5f;
+                }
             }
         }
 

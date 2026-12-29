@@ -29,6 +29,12 @@ public partial class DefenseCounterView : Control
     private string _difficulty = "Classic";
     private double _timeSeconds;
     private int _defense;
+    private string _cachedTooltipDifficulty = string.Empty;
+    private int _cachedTooltipDefense = -1;
+    private string _cachedTooltipLocale = string.Empty;
+    private int _lastDrawnBaseColumn = -1;
+    private Color _lastDrawnOverlay = new(-1f, -1f, -1f, -1f);
+    private static readonly Color[] DiscoLookup = BuildDiscoLookup();
 
     public int BaseColumn { get; private set; }
     public int OverlayColumn { get; private set; }
@@ -113,10 +119,22 @@ public partial class DefenseCounterView : Control
             overlay *= PulseMultiplier;
         OverlayModulate = overlay;
 
-        DefenseTooltip = BuildTooltipText(_difficulty, _defense, DamageReduction);
-        if (_defenseLabel != null)
-            _defenseLabel.Text = DefenseText;
-        QueueRedraw();
+        string locale = TranslationServer.GetLocale();
+        if (_cachedTooltipDefense != _defense || _cachedTooltipDifficulty != _difficulty || _cachedTooltipLocale != locale)
+        {
+            _cachedTooltipDefense = _defense;
+            _cachedTooltipDifficulty = _difficulty;
+            _cachedTooltipLocale = locale;
+            DefenseTooltip = BuildTooltipText(_difficulty, _defense, DamageReduction);
+            if (_defenseLabel != null)
+                _defenseLabel.Text = DefenseText;
+        }
+        if (BaseColumn != _lastDrawnBaseColumn || OverlayModulate != _lastDrawnOverlay)
+        {
+            _lastDrawnBaseColumn = BaseColumn;
+            _lastDrawnOverlay = OverlayModulate;
+            QueueRedraw();
+        }
     }
 
     private static string DifficultyLine(string difficulty) => difficulty switch
@@ -146,14 +164,14 @@ public partial class DefenseCounterView : Control
         return text;
     }
 
-    public static Color DiscoColorAt(double timeSeconds)
+    private static Color[] BuildDiscoLookup()
     {
-        int ticks = (int)Math.Floor(Math.Max(0, timeSeconds) * DiscoTicksPerSecond + 0.000001);
-        ticks %= DiscoTickPeriod;
+        var table = new Color[DiscoTickPeriod];
         int style = 0;
         int r = 255, g = 0, b = 0;
-        for (int i = 0; i < ticks; i++)
+        for (int i = 0; i < DiscoTickPeriod; i++)
         {
+            table[i] = new Color(r / 255f, g / 255f, b / 255f, 1f);
             const int step = 7;
             switch (style)
             {
@@ -183,7 +201,14 @@ public partial class DefenseCounterView : Control
                     break;
             }
         }
-        return new Color(r / 255f, g / 255f, b / 255f, 1f);
+        return table;
+    }
+
+    public static Color DiscoColorAt(double timeSeconds)
+    {
+        int ticks = (int)Math.Floor(Math.Max(0, timeSeconds) * DiscoTicksPerSecond + 0.000001);
+        ticks %= DiscoTickPeriod;
+        return DiscoLookup[ticks];
     }
 
     private static Color MasterColorAt(double timeSeconds)

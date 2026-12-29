@@ -142,9 +142,12 @@ func test_temple_traps_natural_wiring_persistence_and_camera_mining() -> void:
 	wiring.AdvanceMechanismsForTest(0.05)
 	assert_bool(wiring.GetDeviceStateAt(plate)).is_false()
 
-	# A non-pickaxe cannot break a mechanism; a real camera-ray Picksaw swing can.
+	# Non-pickaxe tools fail; tile 137 style 1..4 traps also require 210 pick power,
+	# so CopperPickaxe (35) and GoldPickaxe (55) cannot break SuperDartTrap.
 	_give_picksaw()
 	assert_bool(player.HitVoxelWithTool(positions[1], "CopperAxe")).is_false()
+	assert_bool(player.HitVoxelWithTool(positions[1], "CopperPickaxe")).is_false()
+	assert_bool(player.HitVoxelWithTool(positions[1], "GoldPickaxe")).is_false()
 	assert_str(str(wiring.GetDeviceTypeAt(positions[1]))).is_equal("SuperDartTrap")
 
 	# Break three traps by camera ray; leave plate + SpearTrap for reload verification.

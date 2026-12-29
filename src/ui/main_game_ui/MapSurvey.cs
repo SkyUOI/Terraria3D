@@ -13,6 +13,7 @@ namespace Terraria3D.ui.main_game_ui;
 internal sealed class MapSurvey
 {
     private readonly HashSet<Vector3I> _visited = [];
+    private readonly Dictionary<int, List<Vector3I>> _visitedByZ = [];
     private readonly HashSet<Vector2I> _surface = [];
     private string? _path;
     private bool _dirty;
@@ -63,7 +64,15 @@ internal sealed class MapSurvey
 
     private void AddCell(Vector3I cell)
     {
-        _visited.Add(cell);
+        if (_visited.Add(cell))
+        {
+            if (!_visitedByZ.TryGetValue(cell.Z, out var list))
+            {
+                list = [];
+                _visitedByZ[cell.Z] = list;
+            }
+            list.Add(cell);
+        }
         _surface.Add(new Vector2I(cell.X, cell.Z));
     }
 
@@ -94,13 +103,42 @@ internal sealed class MapSurvey
         }
     }
 
+    public void StampOverheadMask(byte[] mask, int size, Vector2I origin, int step)
+    {
+        Array.Clear(mask);
+        int radius = Math.Max(1, 40 / step);
+        foreach (var cell in _surface)
+        {
+            int x = (cell.X * 4 - origin.X) / step;
+            int z = (cell.Y * 4 - origin.Y) / step;
+            if (x < -radius || x >= size + radius || z < -radius || z >= size + radius) continue;
+            int x0 = Math.Max(0, x - radius);
+            int x1 = Math.Min(size, x + radius);
+            int z0 = Math.Max(0, z - radius);
+            int z1 = Math.Min(size, z + radius);
+            int span = x1 - x0;
+            if (span <= 0) continue;
+            for (int r = z0; r < z1; r++)
+                Array.Fill(mask, (byte)1, r * size + x0, span);
+        }
+    }
+
     public IEnumerable<Vector3I> NearbySection(Vector3I center, int extent)
     {
-        foreach (var cell in _visited)
+        int minCellZ = (center.Z - 8) >> 2;
+        int maxCellZ = (center.Z + 8) >> 2;
+        int maxDx = extent + 50;
+        int maxDy = extent + 25;
+        for (int cz = minCellZ; cz <= maxCellZ; cz++)
         {
-            var p = cell * 4 + new Vector3I(2, 2, 2);
-            if (Math.Abs(p.Z - center.Z) <= 6 && Math.Abs(p.X - center.X) <= extent + 50 &&
-                Math.Abs(p.Y - center.Y) <= extent + 25) yield return p;
+            if (!_visitedByZ.TryGetValue(cz, out var list)) continue;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var p = list[i] * 4 + new Vector3I(2, 2, 2);
+                if (Math.Abs(p.Z - center.Z) <= 6 && Math.Abs(p.X - center.X) <= maxDx &&
+                    Math.Abs(p.Y - center.Y) <= maxDy)
+                    yield return p;
+            }
         }
     }
 }

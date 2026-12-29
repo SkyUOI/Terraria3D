@@ -486,9 +486,23 @@ public sealed class MenuClouds
     public static int PassForScale(float scale) =>
         scale < 1f ? 1 : (scale < 1.15f ? 2 : 3);
 
+    private sealed class AlphaMap
+    {
+        public readonly int Width;
+        public readonly int Height;
+        public readonly byte[] Alpha;
+
+        public AlphaMap(int width, int height, byte[] alpha)
+        {
+            Width = width;
+            Height = height;
+            Alpha = alpha;
+        }
+    }
+
     private readonly struct CloudSample
     {
-        public readonly Image? Image;
+        public readonly AlphaMap Map;
         public readonly Vector2 Center;
         public readonly float Cos;
         public readonly float Sin;
@@ -496,38 +510,49 @@ public sealed class MenuClouds
         public readonly float Opacity;
         public readonly bool Flip;
 
-        public CloudSample(Image? image, Vector2 center, float cos, float sin, float scale, float opacity, bool flip)
+        public CloudSample(AlphaMap map, Vector2 center, float cos, float sin, float scale, float opacity, bool flip)
         {
-            Image = image; Center = center; Cos = cos; Sin = sin; Scale = scale; Opacity = opacity; Flip = flip;
+            Map = map; Center = center; Cos = cos; Sin = sin; Scale = scale; Opacity = opacity; Flip = flip;
         }
     }
 
     private readonly List<CloudSample> _samples = new();
-    private static readonly Dictionary<int, Image?> ImageCache = new();
+    private static readonly Dictionary<int, AlphaMap?> AlphaCache = new();
 
-    private static Image? GetCloudImage(Texture2D? texture, int type)
+    private static AlphaMap? GetCloudAlphaMap(Texture2D? texture, int type)
     {
         type = Mathf.Clamp(type, 0, 41);
-        if (ImageCache.TryGetValue(type, out var cached)) return cached;
-        Image? image = null;
+        if (AlphaCache.TryGetValue(type, out var cached)) return cached;
+        AlphaMap? map = null;
         if (texture != null)
         {
             try
             {
-                image = texture.GetImage();
+                using Image? image = texture.GetImage();
                 if (image != null)
                 {
                     if (image.IsCompressed()) image.Decompress();
                     if (image.GetFormat() != Image.Format.Rgba8) image.Convert(Image.Format.Rgba8);
+                    int w = image.GetWidth();
+                    int h = image.GetHeight();
+                    byte[] rgba = image.GetData();
+                    int pxCount = w * h;
+                    if (pxCount > 0 && rgba.Length >= pxCount * 4)
+                    {
+                        byte[] alpha = new byte[pxCount];
+                        for (int p = 0; p < pxCount; p++)
+                            alpha[p] = rgba[p * 4 + 3];
+                        map = new AlphaMap(w, h, alpha);
+                    }
                 }
             }
             catch
             {
-                image = null;
+                map = null;
             }
         }
-        ImageCache[type] = image;
-        return image;
+        AlphaCache[type] = map;
+        return map;
     }
 
     private static float CloudLogicalY(in CloudState c, int pass, float bgHeight, Vector2 view, float zoom)
@@ -546,12 +571,15 @@ public sealed class MenuClouds
 
     /// <summary>
     /// Precompute cloud quads for HorizonHelper-style sun visibility sampling
-    /// (screenTarget alpha includes the cloud passes).
+    /// (screenTarget alpha includes the cloud passes), culled to the sun sampling box.
     /// </summary>
-    public void PrepareSunSampling(Vector2 view, float zoom, Color skyColor)
+    public void PrepareSunSampling(Vector2 view, float zoom, Color skyColor,
+        Vector2? cullCenter = null, float cullHalfSize = 0f)
     {
         _samples.Clear();
         if (!_initialized) return;
+        bool cull = cullCenter.HasValue && cullHalfSize > 0f;
+        Vector2 sunPos = cullCenter.GetValueOrDefault();
         for (int i = 0; i < MaxClouds; i++)
         {
             ref CloudState c = ref _clouds[i];
@@ -561,13 +589,23 @@ public sealed class MenuClouds
             if (tex == null) continue;
             float logicalY = CloudLogicalY(c, pass, _bgHeight, view, zoom);
             if (logicalY < -400f || logicalY > _bgHeight + 400f) continue;
-            Image? image = GetCloudImage(tex, c.Type);
-            if (image == null) continue;
+            float scale = Mathf.Max(0.01f, c.Scale);
+            float tw = tex.GetWidth();
+            float th = tex.GetHeight();
+            Vector2 center = new(c.Position.X + tw * 0.5f, logicalY + th * 0.5f);
+            if (cull)
+            {
+                // Conservative bounding radius for rotated scaled cloud quad
+                float radius = 0.5f * MathF.Sqrt(tw * tw + th * th) * scale + cullHalfSize;
+                if (MathF.Abs(center.X - sunPos.X) > radius || MathF.Abs(center.Y - sunPos.Y) > radius)
+                    continue;
+            }
             Color color = CloudColor(c, skyColor);
             if (color.A <= 0f) continue;
-            Vector2 center = new(c.Position.X + tex.GetWidth() * 0.5f, logicalY + tex.GetHeight() * 0.5f);
-            _samples.Add(new CloudSample(image, center, Mathf.Cos(c.Rotation), Mathf.Sin(c.Rotation),
-                Mathf.Max(0.01f, c.Scale), color.A, c.Flip));
+            AlphaMap? map = GetCloudAlphaMap(tex, c.Type);
+            if (map == null) continue;
+            _samples.Add(new CloudSample(map, center, Mathf.Cos(c.Rotation), Mathf.Sin(c.Rotation),
+                scale, color.A, c.Flip));
         }
     }
 
@@ -578,17 +616,19 @@ public sealed class MenuClouds
         for (int i = 0; i < _samples.Count; i++)
         {
             var s = _samples[i];
-            if (s.Image == null) continue;
+            var map = s.Map;
             Vector2 d = point - s.Center;
-            float lx = (d.X * s.Cos + d.Y * s.Sin) / s.Scale;
-            float ly = (-d.X * s.Sin + d.Y * s.Cos) / s.Scale;
-            int iw = s.Image.GetWidth();
-            int ih = s.Image.GetHeight();
+            float invScale = 1f / s.Scale;
+            float lx = (d.X * s.Cos + d.Y * s.Sin) * invScale;
+            float ly = (-d.X * s.Sin + d.Y * s.Cos) * invScale;
+            int iw = map.Width;
+            int ih = map.Height;
             float u = (s.Flip ? -lx : lx) + iw * 0.5f;
             float v = ly + ih * 0.5f;
             if (u < 0f || v < 0f || u >= iw || v >= ih) continue;
-            float texAlpha = s.Image.GetPixel((int)u, (int)v).A;
-            if (texAlpha <= 0f) continue;
+            byte aByte = map.Alpha[(int)v * iw + (int)u];
+            if (aByte == 0) continue;
+            float texAlpha = aByte * (1f / 255f);
             transparent *= 1f - Mathf.Clamp(texAlpha * s.Opacity, 0f, 1f);
             if (transparent <= 0.001f) break;
         }

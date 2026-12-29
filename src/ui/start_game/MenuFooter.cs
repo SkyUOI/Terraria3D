@@ -54,6 +54,8 @@ public partial class MenuFooter : Control
     private Label? _tooltipLabel;
     private int _hoveredLink = -1;
     private Vector2 _lastSize = new(-1, -1);
+    private float _lastMenuColorR = -1f;
+    private Vector2 _lastHoverMouse = new(-1, -1);
 
     public override void _Ready()
     {
@@ -74,14 +76,21 @@ public partial class MenuFooter : Control
         if (GetParent() is StartGame start)
         {
             if (start.UIManager != null)
-                Visible = start.UIManager.CurrentPanel == UIManager.MenuPanel.Main;
+            {
+                bool shouldBeVisible = start.UIManager.CurrentPanel == UIManager.MenuPanel.Main;
+                if (Visible != shouldBeVisible) Visible = shouldBeVisible;
+            }
             float menu = (1f + start.MenuColor.R) * 0.5f;
-            _versionLabel?.AddThemeColorOverride("font_color", new Color(menu, menu, menu, 1f));
+            if (!Mathf.IsEqualApprox(menu, _lastMenuColorR))
+            {
+                _lastMenuColorR = menu;
+                _versionLabel?.AddThemeColorOverride("font_color", new Color(menu, menu, menu, 1f));
+            }
         }
         if (SuppressLiveHoverForTest) return;
         if (!Visible)
         {
-            SetHoveredLink(-1, Vector2.Zero);
+            if (_hoveredLink != -1) SetHoveredLink(-1, Vector2.Zero);
             return;
         }
         Vector2 mousePhysical = GetViewport().GetMousePosition();
@@ -96,9 +105,14 @@ public partial class MenuFooter : Control
                 break;
             }
         }
+        if (hover == -1 && _hoveredLink == -1) return;
         float ui = StartGame.ComputeUiScale(Size);
         Vector2 mouseLogical = mousePhysical / Mathf.Max(1f, ui);
-        SetHoveredLink(hover, mouseLogical);
+        if (hover != _hoveredLink || mouseLogical != _lastHoverMouse)
+        {
+            _lastHoverMouse = mouseLogical;
+            SetHoveredLink(hover, mouseLogical);
+        }
     }
 
     private void Build()

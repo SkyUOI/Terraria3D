@@ -355,11 +355,19 @@ func run() -> void:
 	for id in supplies:
 		player.GiveItem(id, supplies[id])
 	var origin := Vector3i((player.global_position / 0.5).floor())
+	var station_tool = current_scene.Terrain.get_voxel_tool()
+	var station_stone: int = current_scene.GetBlockModel("Stone")
+	for sx in range(-3, 9):
+		station_tool.set_voxel(origin + Vector3i(sx, 0, -4), station_stone)
+		for sy in range(5):
+			station_tool.set_voxel(origin + Vector3i(sx, 1 + sy, -4), 0)
+	await process_frame
+	var station_anchors := [Vector3i(-2, 1, -4), Vector3i(2, 1, -4), Vector3i(6, 1, -4)]
 	for i in 3:
 		var station: String = ["WorkBench", "Furnace", "IronAnvil"][i]
 		player.GiveItem(station, 1)
 		player.SelectItemById(station)
-		player.PlaceSelectedBlockAt(origin + Vector3i(-2 + i * 2, 1, -4))
+		player.PlaceSelectedBlockAt(origin + station_anchors[i])
 	ui.SetPlayerInventoryOpen(true)
 	await press("InvSlot_9")
 	await press("AmmoSlot_0")

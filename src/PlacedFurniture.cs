@@ -38,10 +38,58 @@ public partial class PlacedStation : Node3D
         _ => "station_workbench",
     };
 
+    /// <summary>Vanilla TileObjectData width/height for station tiles (in 16px tiles).</summary>
+    internal static Vector2I FloorSize(string id) => id switch
+    {
+        "WorkBench" or "IronAnvil" or "MythrilAnvil" or "OrichalcumAnvil" => new(2, 1),
+        "Furnace" or "DemonAltar" or "AdamantiteForge" or "TitaniumForge" or
+            "Hellforge" or "LihzahrdAltar" or "CrimsonAltar" => new(3, 2),
+        "LunarCraftingStation" => new(3, 3),
+        "WarTable" => new(5, 4),
+        "WarTableBanner" => new(1, 3),
+        _ => Vector2I.One,
+    };
+
+    internal static bool IsFloorAnchoredStation(string id) => id != "WarTableBanner";
+
+    /// <summary>Grid-aligned center for a station anchor; even widths straddle the block seam.</summary>
+    internal static Vector3 CanonicalWorldPosition(Main main, string id, Vector3I voxelPos)
+    {
+        Vector3 pos = main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f));
+        if (IsFloorAnchoredStation(id) && FloorSize(id).X % 2 == 0)
+            pos.X += Constants.BlockSize / 2f;
+        return pos;
+    }
+
+    /// <summary>Vanilla grid footprint + support/overlap validation for a newly placed station.</summary>
+    internal static bool CanPlaceAt(Main main, string id, Vector3I voxelPos) =>
+        main?.Terrain != null && IsFloorAnchoredStation(id) &&
+        PlacedHouseItem.FloorFits(main, voxelPos, FloorSize(id));
+
+    /// <summary>True when cell falls inside any placed station's grid footprint.</summary>
+    internal static bool OccupiesCell(Main main, Vector3I cell)
+    {
+        if (main?.GetTree() == null) return false;
+        foreach (Node node in main.GetTree().GetNodesInGroup("placed_station"))
+        {
+            if (node is not PlacedStation station || !GodotObject.IsInstanceValid(station) ||
+                station.IsQueuedForDeletion() || station.GetParent() != main) continue;
+            var delta = cell - station.VoxelPos;
+            if (delta.Z != 0) continue;
+            var size = FloorSize(station.StationId);
+            int left = -(size.X - 1) / 2;
+            if (delta.X >= left && delta.X < left + size.X && delta.Y >= 0 && delta.Y < size.Y)
+                return true;
+        }
+        return false;
+    }
+
     public override void _Ready()
     {
         base._Ready();
         AddToGroup("placed_station");
+        if (GetParent() is Main stationMain && stationMain.Terrain != null && IsFloorAnchoredStation(StationId))
+            Position = CanonicalWorldPosition(stationMain, StationId, VoxelPos);
 
         if (StationId is "WarTable" or "WarTableBanner")
         {
@@ -78,7 +126,6 @@ public partial class PlacedStation : Node3D
                 ShadowEnabled = false,
             });
         }
-        CallDeferred(nameof(FacePlayerOnSpawn));
     }
 
     /// <summary>
@@ -367,16 +414,6 @@ public partial class PlacedStation : Node3D
         }
     }
 
-    private void FacePlayerOnSpawn()
-    {
-        if (!IsInsideTree()) return;
-        var players = GetTree().GetNodesInGroup("player");
-        if (players.Count == 0 || players[0] is not Node3D player) return;
-        Vector3 dir = player.GlobalPosition - GlobalPosition;
-        dir.Y = 0f;
-        if (dir.LengthSquared() < 0.0001f) return;
-        Rotation = new Vector3(0f, Mathf.Atan2(dir.X, dir.Z), 0f);
-    }
 }
 
 /// <summary>
@@ -533,6 +570,10 @@ public partial class PlacedChest : Node3D
 
     internal static bool CanPlaceDresser(Main main, Vector3I origin) =>
         PlacedHouseItem.FloorFits(main, origin, new Vector2I(3, 2));
+
+    // Vanilla tile 463 DefendersForge uses Style3x4 (3 wide, 4 tall, Origin (1,3)).
+    internal static bool CanPlaceDefendersForge(Main main, Vector3I origin) =>
+        PlacedHouseItem.FloorFits(main, origin, new Vector2I(3, 4));
 
     internal static bool CanPlace(Main main, Vector3I origin, bool storage)
     {
@@ -786,7 +827,6 @@ public partial class PlacedChest : Node3D
             }
             AddChild(quad);
         }
-        CallDeferred(nameof(FacePlayerOnSpawn));
     }
 
     private void BuildDefendersForgeVisual()
@@ -829,18 +869,6 @@ public partial class PlacedChest : Node3D
             OmniRange = 5.0f,
             ShadowEnabled = false,
         });
-    }
-
-    private void FacePlayerOnSpawn()
-    {
-        if (!IsInsideTree()) return;
-        var players = GetTree().GetNodesInGroup("player");
-        if (players.Count == 0) return;
-        if (players[0] is not Node3D player) return;
-        Vector3 dir = player.GlobalPosition - GlobalPosition;
-        dir.Y = 0f;
-        if (dir.LengthSquared() < 0.0001f) return;
-        Rotation = new Vector3(0f, Mathf.Atan2(dir.X, dir.Z), 0f);
     }
 
     public bool HasItemWithPrefix(string itemId, int prefixId)
@@ -1328,6 +1356,14 @@ public partial class PlacedHouseItem : Node3D
             if (cells != Vector2I.Zero)
             {
                 SetupFloorModel(cells);
+                // Snap every multi-cell floor model to its canonical grid slot. This
+                // also repairs old saves/worldgen statues that were stored at a cell center.
+                if (GetParent() is Main floorMain && floorMain.Terrain != null)
+                {
+                    Vector3 aligned = floorMain.Terrain.ToGlobal((Vector3)VoxelPos + new Vector3(0.5f, 0f, 0.5f));
+                    if (cells.X % 2 == 0) aligned.X += Constants.BlockSize / 2f;
+                    Position = aligned;
+                }
                 if (FurnitureId == "TargetDummy")
                 {
                     SpawnTrainingDummy();
@@ -1405,8 +1441,6 @@ public partial class PlacedHouseItem : Node3D
             };
             AddChild(_glow);
         }
-        if (ModelCells == Vector2I.Zero)
-            CallDeferred(nameof(FacePlayerOnSpawn));
     }
 
     /// <summary>
@@ -1574,17 +1608,6 @@ public partial class PlacedHouseItem : Node3D
             };
         }
         AddChild(quad);
-    }
-
-    private void FacePlayerOnSpawn()
-    {
-        if (!IsInsideTree()) return;
-        var players = GetTree().GetNodesInGroup("player");
-        if (players.Count == 0 || players[0] is not Node3D player) return;
-        Vector3 dir = player.GlobalPosition - GlobalPosition;
-        dir.Y = 0f;
-        if (dir.LengthSquared() < 0.0001f) return;
-        Rotation = new Vector3(0f, Mathf.Atan2(dir.X, dir.Z), 0f);
     }
 
     public void ToggleDoor()

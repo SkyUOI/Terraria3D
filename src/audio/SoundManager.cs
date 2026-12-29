@@ -504,7 +504,7 @@ public partial class SoundManager : Node
 
     // ── Vanilla music priority selection ─────────────────────────────
 
-    private static bool BossHas(MusicRouteContext c, params string[] ids)
+    private static bool BossHas(MusicRouteContext c, params ReadOnlySpan<string> ids)
     {
         if (c.Bosses == null || c.Bosses.Length == 0 || ids.Length == 0) return false;
         foreach (string boss in c.Bosses)
@@ -543,33 +543,41 @@ public partial class SoundManager : Node
         string biome = string.IsNullOrWhiteSpace(c.Biome) ? "Forest" : c.Biome;
 
         // 1. Boss / invasion priority order from vanilla UpdateAudio_DecideOnNewMusic.
-        if (BossHas(c, "MoonLord")) return 38;
-        if (invasion == "MartianMadness" || BossHas(c, "MartianSaucer")) return 37;
-        if (BossHas(c, "SolarPillar", "VortexPillar", "NebulaPillar", "StardustPillar")) return 34;
-        if (BossHas(c, "Plantera")) return 24;
-        if (BossHas(c, "EmpressOfLight")) return 57;
-        if (BossHas(c, "DukeFishron")) return 58;
-        if (BossHas(c, "TheDestroyer")) return 92;
-        if (BossHas(c, "Retinazer", "Spazmatism", "TheTwins")) return 97;
-        if (BossHas(c, "SkeletronPrime")) return 98;
-        if (BossHas(c, "KingSlime")) return 93;
-        if (BossHas(c, "LunaticCultist")) return 94;
-        if (BossHas(c, "WallOfFlesh")) return 12;
-        if (BossHas(c, "EyeOfCthulhu")) return 5;
-        if (BossHas(c, "BrainOfCthulhu") || invasion == "FrostLegion") return 13;
-        if (BossHas(c, "Golem")) return 17;
-        if (BossHas(c, "DungeonGuardian")) return 5;
-        if (BossHas(c, "Skeletron")) return 104;
-        if (BossHas(c, "QueenBee")) return 96;
-        if (BossHas(c, "QueenSlime")) return 56;
-        if (BossHas(c, "EaterOfWorlds")) return 99;
-        if (BossHas(c, "Deerclops")) return 90;
-        if (BossHas(c, "MourningWood", "Pumpking")) return 30;
-        if (BossHas(c, "Everscream", "IceQueen", "SantaNK1")) return 32;
-        if (invasion == "PirateInvasion" || BossHas(c, "PirateShip")) return 35;
-        if (invasion == "GoblinArmy") return 39;
-        if (invasion == "OldOnesArmy" || BossHas(c, "Betsy", "DarkMage", "DarkMageT3", "Ogre", "OgreT3"))
-            return 41;
+        bool hasBosses = c.Bosses != null && c.Bosses.Length > 0;
+        if (hasBosses || invasion.Length > 0)
+        {
+            if (hasBosses && BossHas(c, "MoonLord")) return 38;
+            if (invasion == "MartianMadness" || (hasBosses && BossHas(c, "MartianSaucer"))) return 37;
+            if (hasBosses)
+            {
+                if (BossHas(c, "SolarPillar", "VortexPillar", "NebulaPillar", "StardustPillar")) return 34;
+                if (BossHas(c, "Plantera")) return 24;
+                if (BossHas(c, "EmpressOfLight")) return 57;
+                if (BossHas(c, "DukeFishron")) return 58;
+                if (BossHas(c, "TheDestroyer")) return 92;
+                if (BossHas(c, "Retinazer", "Spazmatism", "TheTwins")) return 97;
+                if (BossHas(c, "SkeletronPrime")) return 98;
+                if (BossHas(c, "KingSlime")) return 93;
+                if (BossHas(c, "LunaticCultist")) return 94;
+                if (BossHas(c, "WallOfFlesh")) return 12;
+                if (BossHas(c, "EyeOfCthulhu")) return 5;
+                if (BossHas(c, "BrainOfCthulhu")) return 13;
+                if (BossHas(c, "Golem")) return 17;
+                if (BossHas(c, "DungeonGuardian")) return 5;
+                if (BossHas(c, "Skeletron")) return 104;
+                if (BossHas(c, "QueenBee")) return 96;
+                if (BossHas(c, "QueenSlime")) return 56;
+                if (BossHas(c, "EaterOfWorlds")) return 99;
+                if (BossHas(c, "Deerclops")) return 90;
+                if (BossHas(c, "MourningWood", "Pumpking")) return 30;
+                if (BossHas(c, "Everscream", "IceQueen", "SantaNK1")) return 32;
+            }
+            if (invasion == "FrostLegion") return 13;
+            if (invasion == "PirateInvasion" || (hasBosses && BossHas(c, "PirateShip"))) return 35;
+            if (invasion == "GoblinArmy") return 39;
+            if (invasion == "OldOnesArmy" || (hasBosses && BossHas(c, "Betsy", "DarkMage", "DarkMageT3", "Ogre", "OgreT3")))
+                return 41;
+        }
 
         // 2. Solar Eclipse (surface only in vanilla), then Slime Rain (not graveyard/blood moon).
         if (c.SolarEclipse && c.Depth == DepthLayer.Surface) return 27;
@@ -637,7 +645,7 @@ public partial class SoundManager : Node
         return 1;
     }
 
-    private static bool BiomeIs(string biome, params string[] values)
+    private static bool BiomeIs(string biome, params ReadOnlySpan<string> values)
     {
         foreach (string value in values)
             if (string.Equals(biome, value, StringComparison.OrdinalIgnoreCase)) return true;
@@ -646,7 +654,10 @@ public partial class SoundManager : Node
 
     // ── Scene context builder ────────────────────────────────────────
 
-    private string ResolveBiome(Main main, float dt)
+    private readonly List<string> _bossIdsScratch = new(8);
+    private float _routeEvalTimer;
+
+    private string ResolveBiome(Main main, float dt, bool forceRefresh)
     {
         _biomeRefreshTimer -= dt;
         if (main.Terrain == null || main.Player == null) return "Forest";
@@ -654,7 +665,9 @@ public partial class SoundManager : Node
         {
             if (main.Graveyard?.ZoneActive == true) return "Graveyard";
             var voxel = (Vector3I)main.Terrain.ToLocal(main.Player.GlobalPosition).Floor();
-            if (!_hasBiomeCache || voxel != _cachedBiomeVoxel || _biomeRefreshTimer <= 0f)
+            bool movedFar = _hasBiomeCache && voxel.DistanceSquaredTo(_cachedBiomeVoxel) >= 16;
+            bool timerDue = _biomeRefreshTimer <= 0f;
+            if (!_hasBiomeCache || forceRefresh || movedFar || (timerDue && voxel != _cachedBiomeVoxel))
             {
                 using var tool = main.Terrain.GetVoxelTool();
                 _cachedBiome = tool == null ? "Forest" : BiomeDetector.GetBiome(voxel, tool);
@@ -670,7 +683,7 @@ public partial class SoundManager : Node
         }
     }
 
-    private MusicRouteContext BuildSceneContext(Main main, float dt)
+    private MusicRouteContext BuildSceneContext(Main main, float dt, bool forceBiomeRefresh)
     {
         var cycle = main.DayCycleNode;
         var events = main.WorldEvents;
@@ -679,7 +692,7 @@ public partial class SoundManager : Node
         {
             IsNight = cycle != null && cycle.IsNight,
             Depth = cycle?.CurrentDepth ?? DepthLayer.Surface,
-            Biome = ResolveBiome(main, dt),
+            Biome = ResolveBiome(main, dt, forceBiomeRefresh),
             Rain = events?.IsRaining == true || cycle?.RainActive == true,
             Storm = events?.IsThunderstorm == true,
             WindyDay = events?.IsWindyDay == true,
@@ -708,29 +721,30 @@ public partial class SoundManager : Node
             }
         }
 
-        var bosses = new List<string>();
-        if (GetTree() != null)
+        _bossIdsScratch.Clear();
+        if (GetTree() != null && GetTree().HasGroup("boss"))
         {
             foreach (Node node in GetTree().GetNodesInGroup("boss"))
             {
                 if (node is not Boss boss || !GodotObject.IsInstanceValid(boss) ||
                     boss.IsDead || boss.IsQueuedForDeletion()) continue;
-                if (!string.IsNullOrEmpty(boss.TypeId) && !bosses.Contains(boss.TypeId))
-                    bosses.Add(boss.TypeId);
+                if (!string.IsNullOrEmpty(boss.TypeId) && !_bossIdsScratch.Contains(boss.TypeId))
+                    _bossIdsScratch.Add(boss.TypeId);
             }
         }
-        context.Bosses = bosses.ToArray();
+        context.Bosses = _bossIdsScratch.Count == 0 ? Array.Empty<string>() : _bossIdsScratch.ToArray();
         return context;
     }
 
     // ── GDScript-friendly test wrappers ──────────────────────────────
 
-    public void TickMusicForTest(float delta) => UpdateAutomaticMusic(delta);
+    public void TickMusicForTest(float delta) => UpdateAutomaticMusic(delta, forceRouteEval: true);
 
     public void ResetMusicRouteCache()
     {
         _hasBiomeCache = false;
         _biomeRefreshTimer = 0f;
+        _routeEvalTimer = 0f;
     }
 
     public int SelectMusicCueForTest(bool isNight, string biome, int depth, string flags,
@@ -777,10 +791,10 @@ public partial class SoundManager : Node
     public override void _Process(double delta)
     {
         if (!AutoMusicRouting) return;
-        UpdateAutomaticMusic((float)delta);
+        UpdateAutomaticMusic((float)delta, forceRouteEval: false);
     }
 
-    private void UpdateAutomaticMusic(float delta)
+    private void UpdateAutomaticMusic(float delta, bool forceRouteEval)
     {
         var main = GetParent() as Main ?? GetTree()?.CurrentScene as Main;
         if (main?.DayCycleNode == null) return;
@@ -802,14 +816,20 @@ public partial class SoundManager : Node
 
         _musicRoutingDeferred = false;
         _musicDeferReason = string.Empty;
-        var context = BuildSceneContext(main, delta);
-        LastMusicContext = context;
-        int cue = SelectMusicCue(context);
+        _routeEvalTimer -= delta;
+        if (forceRouteEval || !_hasBiomeCache || _routeEvalTimer <= 0f)
+        {
+            _routeEvalTimer = 0.2f;
+            var context = BuildSceneContext(main, forceRouteEval ? delta : 0.2f, forceBiomeRefresh: forceRouteEval);
+            LastMusicContext = context;
+            int cue = SelectMusicCue(context);
+            if (cue != _activeMusicCue)
+                StartMusicSwitch(cue);
+        }
         _currentMusicGain = cycle.MusicGain;
-        if (cue != _activeMusicCue)
-            StartMusicSwitch(cue);
         AdvanceMusicFades(delta, _currentMusicGain);
-        SuppressLegacyMusic(cycle);
+        if (!_legacyMusicSuppressed)
+            SuppressLegacyMusic(cycle);
         _legacyMusicSuppressed = true;
     }
 
@@ -944,10 +964,6 @@ public partial class SoundManager : Node
 
     private static void SuppressLegacyMusic(DayCycle cycle)
     {
-        foreach (Node child in cycle.GetChildren())
-        {
-            if (child is AudioStreamPlayer player && GodotObject.IsInstanceValid(player))
-                player.VolumeLinear = 0f;
-        }
+        cycle.MuteLegacyTracks();
     }
 }

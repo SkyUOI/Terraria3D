@@ -163,6 +163,7 @@ func test_dynamic_furniture_cross_footprints():
 	# Lane 0: station anchor in door's second column blocks door placement.
 	var b0 := base + Vector3i(-24, 0, 0)
 	_clear_lane(world, b0)
+	_stone(world, [b0 + Vector3i(0, -1, 0), b0 + Vector3i(1, -1, 0)])
 	_place_ok(player, "WorkBench", b0, "station baseline placement")
 	_stone(world, [b0 + Vector3i(-1, -1, 0), b0 + Vector3i(-1, 3, 0)])
 	_expect_rejected(player, "EbonwoodDoor", b0 + Vector3i(-1, 0, 0), "door must not overlap station cell")

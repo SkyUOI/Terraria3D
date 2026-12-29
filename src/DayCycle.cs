@@ -92,6 +92,17 @@ public partial class DayCycle : Node
     private Environment _environment = null!;
     private TerrariaSkyBackdrop? _backdrop;
     private string _currentVisualBiome = "Forest";
+    private bool _postProcessApplied;
+    private bool _lastPostProcessAny;
+    private float _lastBloodBlend = -1f;
+    private float _lastEclipseBlend = -1f;
+    private float _lastBlackoutBlend = -1f;
+    private Color _lastHazeColor = new(-1f, -1f, -1f, -1f);
+    private float _lastHazeStart = -1f;
+    private float _lastHazeEnd = -1f;
+    private float _lastHazeStrength = -1f;
+    private float _lastFarSun = -1f;
+    private float _lastWindSpeed = float.NaN;
 
     public override void _Ready()
     {
@@ -281,8 +292,20 @@ public partial class DayCycle : Node
         float blood = BloodMoonFogBlend;
         float eclipse = EclipseDarknessBlend;
         float blackout = BlackoutBlend;
-        float dark = Mathf.Max(eclipse, blackout);
         bool any = blood > 0.001f || eclipse > 0.001f || blackout > 0.001f;
+        if (_postProcessApplied && !any && !_lastPostProcessAny)
+            return;
+        if (_postProcessApplied && any == _lastPostProcessAny &&
+            Mathf.IsEqualApprox(blood, _lastBloodBlend) &&
+            Mathf.IsEqualApprox(eclipse, _lastEclipseBlend) &&
+            Mathf.IsEqualApprox(blackout, _lastBlackoutBlend))
+            return;
+        _postProcessApplied = true;
+        _lastPostProcessAny = any;
+        _lastBloodBlend = blood;
+        _lastEclipseBlend = eclipse;
+        _lastBlackoutBlend = blackout;
+        float dark = Mathf.Max(eclipse, blackout);
         _environment.FogEnabled = any;
         if (any)
         {
@@ -392,11 +415,14 @@ public partial class DayCycle : Node
         float current = track == 1 ? _dayFade : track == 3 ? _nightFade : track == 53 ? _graveyardFade : _boxFade;
         // Account for calls that advance several ticks at once.
         float fadeOutTime = Mathf.Max(0, delta - Mathf.Max(0, 0.25f - current) / (60 * 0.005f));
-        Fade(_day, ref _dayFade, 1, track, fadeOutTime, delta);
-        Fade(_night, ref _nightFade, 3, track, fadeOutTime, delta);
-        Fade(_graveyard, ref _graveyardFade, 53, track, fadeOutTime, delta);
-        Fade(_box, ref _boxFade, cue, track, fadeOutTime, delta);
-        Fade(_outgoingBox, ref _outgoingFade, _outgoingCue, track, fadeOutTime, delta);
+        bool routedBySoundManager = cue < 0 &&
+            GetParent() is Main { SoundManagerNode: { AutoMusicRouting: true } } mainWithSound &&
+            entities.npcs.PartyGirlMusicSwap.Find(mainWithSound)?.SwapActive != true;
+        Fade(_day, ref _dayFade, 1, track, fadeOutTime, delta, routedBySoundManager);
+        Fade(_night, ref _nightFade, 3, track, fadeOutTime, delta, routedBySoundManager);
+        Fade(_graveyard, ref _graveyardFade, 53, track, fadeOutTime, delta, routedBySoundManager);
+        Fade(_box, ref _boxFade, cue, track, fadeOutTime, delta, false);
+        Fade(_outgoingBox, ref _outgoingFade, _outgoingCue, track, fadeOutTime, delta, false);
         if (_outgoingBox != null && !_outgoingBox.Playing) ReleaseOutgoing();
     }
 
@@ -408,14 +434,21 @@ public partial class DayCycle : Node
         _outgoingBox = null;
     }
 
+    internal void MuteLegacyTracks()
+    {
+        if (_day != null && GodotObject.IsInstanceValid(_day)) _day.VolumeLinear = 0f;
+        if (_night != null && GodotObject.IsInstanceValid(_night)) _night.VolumeLinear = 0f;
+        if (_graveyard != null && GodotObject.IsInstanceValid(_graveyard)) _graveyard.VolumeLinear = 0f;
+    }
+
     // LegacyAudioSystem.UpdateCommonTrack and Main's per-cue volume corrections.
-    private void Fade(AudioStreamPlayer? player, ref float fade, int cue, int track, float fadeOutTime, float delta)
+    private void Fade(AudioStreamPlayer? player, ref float fade, int cue, int track, float fadeOutTime, float delta, bool muteOutput = false)
     {
         if (player == null) return;
         if (MusicGain <= 0) fade = 0;
         else fade = Mathf.MoveToward(fade, cue == track ? 1 : 0, (cue == track ? delta : fadeOutTime) * 60 * 0.005f);
         float correction = cue switch { >= 62 and <= 88 => 0.9f, 52 => 1.15f, _ => 1f };
-        player.VolumeLinear = 0.45f * MusicGain * fade * correction;
+        player.VolumeLinear = muteOutput ? 0f : 0.45f * MusicGain * fade * correction;
         if (!_audioEnabled) return;
         if (fade > 0 && !player.Playing) player.Play();
         if (fade <= 0 && player.Playing) player.Stop();
@@ -587,7 +620,23 @@ public partial class DayCycle : Node
         float hazeStart = CurrentDepth == DepthLayer.Surface ? 44f : 26f;
         float hazeEnd = CurrentDepth == DepthLayer.Surface ? 98f : 62f;
         float farSun = CurrentDepth == DepthLayer.Surface ? 1f : 0f;
-        BlockPalette.SetHorizonFog(hazeColor, hazeStart, hazeEnd, hazeStrength, farSun);
-        BlockPalette.SetWindSpeed(windSpeed);
+        if (hazeColor != _lastHazeColor ||
+            !Mathf.IsEqualApprox(hazeStart, _lastHazeStart) ||
+            !Mathf.IsEqualApprox(hazeEnd, _lastHazeEnd) ||
+            !Mathf.IsEqualApprox(hazeStrength, _lastHazeStrength) ||
+            !Mathf.IsEqualApprox(farSun, _lastFarSun))
+        {
+            _lastHazeColor = hazeColor;
+            _lastHazeStart = hazeStart;
+            _lastHazeEnd = hazeEnd;
+            _lastHazeStrength = hazeStrength;
+            _lastFarSun = farSun;
+            BlockPalette.SetHorizonFog(hazeColor, hazeStart, hazeEnd, hazeStrength, farSun);
+        }
+        if (float.IsNaN(_lastWindSpeed) || !Mathf.IsEqualApprox(windSpeed, _lastWindSpeed))
+        {
+            _lastWindSpeed = windSpeed;
+            BlockPalette.SetWindSpeed(windSpeed);
+        }
     }
 }

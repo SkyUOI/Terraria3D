@@ -868,18 +868,24 @@ public partial class MainGameUi
             var widget = _buffSlots[i];
             if (active == null || i >= count)
             {
-                widget.Root.Visible = false;
-                widget.Root.Modulate = new Color(1f, 1f, 1f, 0.4f);
+                if (widget.Root.Visible)
+                {
+                    widget.Root.Visible = false;
+                    widget.Root.Modulate = new Color(1f, 1f, 1f, 0.4f);
+                }
                 continue;
             }
             var buff = active[i];
             if (!BuffDisplay.TryGetValue(buff.BuffId, out var display))
             {
-                widget.Root.Visible = false;
-                widget.Root.Modulate = new Color(1f, 1f, 1f, 0.4f);
+                if (widget.Root.Visible)
+                {
+                    widget.Root.Visible = false;
+                    widget.Root.Modulate = new Color(1f, 1f, 1f, 0.4f);
+                }
                 continue;
             }
-            widget.Root.Visible = true;
+            if (!widget.Root.Visible) widget.Root.Visible = true;
             _visibleBuffSlots++;
             if (widget.Texture == null || widget.BuffId != buff.BuffId)
             {
@@ -893,13 +899,14 @@ public partial class MainGameUi
             // buffs and when buffTimeValue <= 2 game ticks; text uses floor seconds.
             bool showTime = !buff.IsPermanent && buff.BuffId != "MonsterBanner" &&
                 (int)MathF.Floor(buff.RemainingTime * 60f) > 2;
-            widget.Time.Text = showTime ? FormatBuffDuration(buff.RemainingTime) : string.Empty;
+            string timeText = showTime ? FormatBuffDuration(buff.RemainingTime) : string.Empty;
+            if (widget.Time.Text != timeText) widget.Time.Text = timeText;
             // Vanilla buffAlpha starts at 0.4, rises +0.1/frame while hovered and
             // decays -0.05/frame when not hovered, clamped to [0.4, 1].
-            float alpha = widget.Root.Modulate.A;
-            alpha += _hoveredBuffSlot == i ? 0.1f : -0.05f;
-            alpha = Mathf.Clamp(alpha, 0.4f, 1f);
-            widget.Root.Modulate = new Color(1f, 1f, 1f, alpha);
+            float prevAlpha = widget.Root.Modulate.A;
+            float alpha = Mathf.Clamp(prevAlpha + (_hoveredBuffSlot == i ? 0.1f : -0.05f), 0.4f, 1f);
+            if (!Mathf.IsEqualApprox(alpha, prevAlpha))
+                widget.Root.Modulate = new Color(1f, 1f, 1f, alpha);
         }
         if (_hoveredBuffSlot >= count || _hoveredBuffSlot < 0)
         {
@@ -940,6 +947,8 @@ public partial class MainGameUi
         }
     }
 
+    private bool _breathBubblesShown = true;
+
     private void UpdateBreathBubbles()
     {
         if (_breathLayer == null) return;
@@ -947,9 +956,14 @@ public partial class MainGameUi
         bool show = Player != null && Player.Breath < Player.MaxBreath - 0.01f && Player.Health > 0;
         if (!show)
         {
-            foreach (var bubble in _breathBubbles) bubble.Visible = false;
+            if (_breathBubblesShown)
+            {
+                foreach (var bubble in _breathBubbles) bubble.Visible = false;
+                _breathBubblesShown = false;
+            }
             return;
         }
+        _breathBubblesShown = true;
 
         Vector2 center = _hudRoot.Size * 0.5f;
         Vector2 projected = center;

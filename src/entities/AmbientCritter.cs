@@ -147,20 +147,39 @@ public partial class AmbientCritter : Entity
         Player?.MainScene?.WorldEvents?.RecordBestiarySight(targetTypeId);
     }
 
+    private float _wetProbeTimer;
+
     public override void _PhysicsProcess(double delta)
     {
         if (IsDead) return;
+        float dt = (float)delta;
+        _wetProbeTimer -= dt;
         if (TypeId is "Goldfish" or "GoldfishWalker" or "GoldGoldfish" or "GoldGoldfishWalker")
-            TryTransformForWeatherAndWater();
+        {
+            if (_wetProbeTimer <= 0f)
+            {
+                _wetProbeTimer = 0.15f;
+                TryTransformForWeatherAndWater();
+            }
+        }
         else if (TypeId is "Duck" or "DuckWhite" or "Seagull")
-            TryTransformForWaterOrFall(IsWet(), !IsOnFloor() && Velocity.Y < -3.0f);
+        {
+            bool falling = !IsOnFloor() && Velocity.Y < -3.0f;
+            if (falling || _wetProbeTimer <= 0f)
+            {
+                _wetProbeTimer = 0.15f;
+                TryTransformForWaterOrFall(IsWet(), falling);
+            }
+        }
         else if (TypeId is "Duck2" or "DuckWhite2" or "Seagull2")
         {
-            _waterBirdFlightTimer -= (float)delta;
-            if (_waterBirdFlightTimer <= 0f)
+            _waterBirdFlightTimer -= dt;
+            if (_waterBirdFlightTimer <= 0f && _wetProbeTimer <= 0f)
+            {
+                _wetProbeTimer = 0.15f;
                 TryTransformForWaterOrFall(IsWet(), falling: false);
+            }
         }
-        float dt = (float)delta;
         _wanderTimer -= dt;
         if (_wanderTimer <= 0f)
         {

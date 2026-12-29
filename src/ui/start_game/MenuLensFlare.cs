@@ -48,6 +48,9 @@ public partial class MenuLensFlare : Control
     private StartGame? _startGame;
     private MenuBackground? _background;
     private int _drawnElements;
+    private bool _wasActive;
+    private FlareElement[] _sunriseFlare = Array.Empty<FlareElement>();
+    private FlareElement[] _sunsetFlare = Array.Empty<FlareElement>();
 
     public int LastDrawnElementCountForTest => _drawnElements;
     public bool TexturesLoadedForTest => _pointBlurry != null && _pointSharp != null && _bokeh != null && _spectra != null;
@@ -69,6 +72,29 @@ public partial class MenuLensFlare : Control
         _pointSharp = LoadTex("sunflare/PointSharp");
         _bokeh = LoadTex("sunflare/Flare1");
         _spectra = LoadTex("sunflare/Flare2");
+
+        Color sunsetBase = MenuHorizonData.C(43, 32, 0) * (1f / 2.125f);
+        Color sunriseBase = MenuHorizonData.C(0, 32, 43) * (1f / 2.125f);
+        _sunriseFlare = new[]
+        {
+            new FlareElement(_pointSharp, 3, 0.3f, -0.04f, 0.33f, 0.05f, sunriseBase, -0.125f, 0f),
+            new FlareElement(_pointSharp, 3, 0.3f, 0.04f, 0.03f, 0.05f, sunriseBase, -0.125f, 0f),
+            new FlareElement(_pointBlurry, 1, 0.3f, 0f, 0.41f, 0f, MenuHorizonData.C(65, 0, 255) * (1f / 8.5f), 0f, 0f),
+            new FlareElement(_bokeh, 1, 0.3f, 0f, 0.525f, 0f, Colors.White * (8f / 51f), 0f, 0.01f),
+            new FlareElement(_bokeh, 6, 0.24f, -0.04f, 0.225f, 0.04f, Colors.White * (4f / 51f), 0f, 0f),
+            new FlareElement(_pointBlurry, 1, 1f, 0f, 0.6f, 0f, MenuHorizonData.C(0, 157, 255) * (8f / 51f), 0f, 0f),
+            new FlareElement(_spectra, 1, 0.38f, 0f, 0.65f, 0f, Colors.White * (2f / 51f), 0f, Mathf.Pi),
+        };
+        _sunsetFlare = new[]
+        {
+            new FlareElement(_pointBlurry, 3, 0.3f, -0.04f, 0.33f, 0.05f, sunsetBase, -0.125f, 0f),
+            new FlareElement(_pointSharp, 3, 0.3f, 0.04f, 0.03f, 0.05f, sunsetBase, -0.125f, 0f),
+            new FlareElement(_pointBlurry, 1, 0.3f, 0f, 0.41f, 0f, MenuHorizonData.C(255, 0, 65) * (1f / 8.5f), 0f, 0f),
+            new FlareElement(_bokeh, 1, 0.3f, 0f, 0.475f, 0f, Colors.White * (8f / 51f), 0f, 0f),
+            new FlareElement(_bokeh, 6, 0.24f, -0.04f, 0.225f, 0.04f, Colors.White * (4f / 51f), 0f, 0f),
+            new FlareElement(_pointBlurry, 1, 1f, 0f, 0.6f, 0f, MenuHorizonData.C(255, 157, 0) * (8f / 51f), 0f, 0f),
+            new FlareElement(_spectra, 1, 0.4f, 0f, 0.65f, 0f, Colors.White * (2f / 51f), 0f, Mathf.Pi),
+        };
     }
 
     private static readonly System.Collections.Generic.Dictionary<string, Texture2D?> TextureCache = new();
@@ -86,7 +112,16 @@ public partial class MenuLensFlare : Control
 
     public override void _Process(double delta)
     {
-        if (Visible && IsVisibleInTree()) QueueRedraw();
+        if (!Visible || !IsVisibleInTree() || _startGame == null) return;
+        MenuHorizonData.GetVisibilities(_startGame.IsDayTime, _startGame.Time,
+            out float sunsetVisibility, out float sunriseVisibility, out float celestialVisibility);
+        bool active = AdjustIntensity(sunriseVisibility, celestialVisibility) > 0.01f ||
+                      AdjustIntensity(sunsetVisibility, celestialVisibility) > 0.01f;
+        if (active || _wasActive)
+        {
+            _wasActive = active;
+            QueueRedraw();
+        }
     }
 
     /// <summary>NextHorizonRenderer.AdjustIntensity (title sunScorchCounter = 0).</summary>
@@ -160,40 +195,17 @@ public partial class MenuLensFlare : Control
         // PostDrawMenu leaves Main.screenPosition.Y = -physical screenHeight before DrawLensFlare.
         float screenPosY = -view.Y;
 
-        Color sunsetBase = MenuHorizonData.C(43, 32, 0) * (1f / 2.125f);
-        Color sunriseBase = MenuHorizonData.C(0, 32, 43) * (1f / 2.125f);
-
         if (sunriseIntensity > 0.01f)
         {
-            var sunriseFlare = new[]
-            {
-                new FlareElement(_pointSharp, 3, 0.3f, -0.04f, 0.33f, 0.05f, sunriseBase, -0.125f, 0f),
-                new FlareElement(_pointSharp, 3, 0.3f, 0.04f, 0.03f, 0.05f, sunriseBase, -0.125f, 0f),
-                new FlareElement(_pointBlurry, 1, 0.3f, 0f, 0.41f, 0f, MenuHorizonData.C(65, 0, 255) * (1f / 8.5f), 0f, 0f),
-                new FlareElement(_bokeh, 1, 0.3f, 0f, 0.525f, 0f, Colors.White * (8f / 51f), 0f, 0.01f),
-                new FlareElement(_bokeh, 6, 0.24f, -0.04f, 0.225f, 0.04f, Colors.White * (4f / 51f), 0f, 0f),
-                new FlareElement(_pointBlurry, 1, 1f, 0f, 0.6f, 0f, MenuHorizonData.C(0, 157, 255) * (8f / 51f), 0f, 0f),
-                new FlareElement(_spectra, 1, 0.38f, 0f, 0.65f, 0f, Colors.White * (2f / 51f), 0f, Mathf.Pi),
-            };
-            foreach (var e in sunriseFlare)
-                DrawElement(this, e, sunPhysical, centerPhysical, sunLogical, centerLogical, zoom,
+            for (int i = 0; i < _sunriseFlare.Length; i++)
+                DrawElement(this, _sunriseFlare[i], sunPhysical, centerPhysical, sunLogical, centerLogical, zoom,
                     sunriseIntensity, screenPosY);
         }
 
         if (sunsetIntensity > 0.01f)
         {
-            var sunsetFlare = new[]
-            {
-                new FlareElement(_pointBlurry, 3, 0.3f, -0.04f, 0.33f, 0.05f, sunsetBase, -0.125f, 0f),
-                new FlareElement(_pointSharp, 3, 0.3f, 0.04f, 0.03f, 0.05f, sunsetBase, -0.125f, 0f),
-                new FlareElement(_pointBlurry, 1, 0.3f, 0f, 0.41f, 0f, MenuHorizonData.C(255, 0, 65) * (1f / 8.5f), 0f, 0f),
-                new FlareElement(_bokeh, 1, 0.3f, 0f, 0.475f, 0f, Colors.White * (8f / 51f), 0f, 0f),
-                new FlareElement(_bokeh, 6, 0.24f, -0.04f, 0.225f, 0.04f, Colors.White * (4f / 51f), 0f, 0f),
-                new FlareElement(_pointBlurry, 1, 1f, 0f, 0.6f, 0f, MenuHorizonData.C(255, 157, 0) * (8f / 51f), 0f, 0f),
-                new FlareElement(_spectra, 1, 0.4f, 0f, 0.65f, 0f, Colors.White * (2f / 51f), 0f, Mathf.Pi),
-            };
-            foreach (var e in sunsetFlare)
-                DrawElement(this, e, sunPhysical, centerPhysical, sunLogical, centerLogical, zoom,
+            for (int i = 0; i < _sunsetFlare.Length; i++)
+                DrawElement(this, _sunsetFlare[i], sunPhysical, centerPhysical, sunLogical, centerLogical, zoom,
                     sunsetIntensity, screenPosY);
         }
     }

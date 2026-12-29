@@ -170,7 +170,8 @@ public partial class JourneyMenu : Control
             LayoutMenu();
 
         _seconds += delta;
-        AnimateResearchGears(delta);
+        if (ActiveCategory == "research")
+            AnimateResearchGears(delta);
 
         _stateRefreshTimer += delta;
         if (_stateRefreshTimer >= 0.15)
@@ -336,17 +337,33 @@ public partial class JourneyMenu : Control
             SetDefaultHint();
         };
 
-        _powerVisualUpdaters[button] = active => ApplyPowerButtonVisual(button, active);
+        bool? lastActive = null;
+        _powerVisualUpdaters[button] = active =>
+        {
+            if (lastActive == active) return;
+            lastActive = active;
+            ApplyPowerButtonVisual(button, active);
+        };
         ApplyPowerButtonVisual(button, false);
+        lastActive = false;
         return button;
     }
 
+    private static StyleBoxTexture? _powerPickedStyle;
+    private static StyleBoxTexture? _powerUnpickedStyle;
+    private static StyleBoxTexture? _powerUnpickedHoverStyle;
+    private static StyleBoxTexture? _powerDisabledStyle;
+
     private static void ApplyPowerButtonVisual(Button button, bool active)
     {
-        button.AddThemeStyleboxOverride("normal", GrayPanelStyle(active ? PowerPicked : PowerUnpicked));
-        button.AddThemeStyleboxOverride("hover", GrayPanelStyle(active ? PowerPicked : PowerUnpickedHover));
-        button.AddThemeStyleboxOverride("pressed", GrayPanelStyle(active ? PowerPicked : PowerUnpickedHover));
-        button.AddThemeStyleboxOverride("disabled", GrayPanelStyle(new Color(0.2f, 0.2f, 0.25f, 0.5f)));
+        _powerPickedStyle ??= GrayPanelStyle(PowerPicked);
+        _powerUnpickedStyle ??= GrayPanelStyle(PowerUnpicked);
+        _powerUnpickedHoverStyle ??= GrayPanelStyle(PowerUnpickedHover);
+        _powerDisabledStyle ??= GrayPanelStyle(new Color(0.2f, 0.2f, 0.25f, 0.5f));
+        button.AddThemeStyleboxOverride("normal", active ? _powerPickedStyle : _powerUnpickedStyle);
+        button.AddThemeStyleboxOverride("hover", active ? _powerPickedStyle : _powerUnpickedHoverStyle);
+        button.AddThemeStyleboxOverride("pressed", active ? _powerPickedStyle : _powerUnpickedHoverStyle);
+        button.AddThemeStyleboxOverride("disabled", _powerDisabledStyle);
         Color iconTint = active ? Colors.White : new Color(0.82f, 0.87f, 0.98f, 0.95f);
         button.AddThemeColorOverride("icon_normal_color", iconTint);
         button.AddThemeColorOverride("icon_hover_color", Colors.White);

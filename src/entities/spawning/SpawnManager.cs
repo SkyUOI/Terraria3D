@@ -896,11 +896,27 @@ public partial class SpawnManager : Node3D
         CleanupFarEntities();
         CleanupDeadEntities();
         CleanupAmbientCritters();
+
+        // Compute player voxel/depth/biome once per timer tick and share across critter + enemy spawn attempts.
+        (Vector3I Voxel, DepthLayer Depth, string Biome)? tickContext = null;
+        if (Target != null && Terrain != null && Player != null && Player.Enable && !Player.IsDead)
+        {
+            var voxel = (Vector3I)Terrain.ToLocal(Target.GlobalPosition).Floor();
+            using var tool = Terrain.GetVoxelTool();
+            if (tool != null)
+            {
+                tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
+                var depth = BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z);
+                string biome = ResolveSpawnBiome(voxel, tool, depth);
+                tickContext = (voxel, depth, biome);
+            }
+        }
+
         _critterSpawnCarry += 0.35f;
         if (_critterSpawnCarry >= 1f && AmbientCritterCount < 6)
         {
             _critterSpawnCarry -= 1f;
-            AttemptAmbientCritterSpawn();
+            AttemptAmbientCritterSpawn(tickContext);
         }
 
         bool bloodMoon = Main?.WorldEvents?.IsBloodMoon == true;
@@ -914,7 +930,7 @@ public partial class SpawnManager : Node3D
         while (_spawnAttemptCarry >= 1f && ActiveAmbientEnemyCount() < limit)
         {
             _spawnAttemptCarry -= 1f;
-            AttemptSpawn();
+            AttemptSpawn(tickContext);
         }
     }
 
@@ -1037,17 +1053,26 @@ public partial class SpawnManager : Node3D
         return critter;
     }
 
-    private bool AttemptAmbientCritterSpawn()
+    private bool AttemptAmbientCritterSpawn((Vector3I Voxel, DepthLayer Depth, string Biome)? cachedContext = null)
     {
         if (Target == null || Terrain == null || Player == null || !Player.Enable || Player.IsDead ||
             EntitiesContainer == null) return false;
-        var voxel = (Vector3I)Terrain.ToLocal(Target.GlobalPosition).Floor();
         using var tool = Terrain.GetVoxelTool();
         if (tool == null) return false;
         tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
-        var depth = BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z);
-        string biome = Main?.Graveyard?.ZoneActive == true && depth == DepthLayer.Surface
-            ? "Graveyard" : BiomeDetector.GetBiome(voxel, tool);
+        DepthLayer depth;
+        string biome;
+        if (cachedContext.HasValue)
+        {
+            depth = cachedContext.Value.Depth;
+            biome = cachedContext.Value.Biome;
+        }
+        else
+        {
+            var voxel = (Vector3I)Terrain.ToLocal(Target.GlobalPosition).Floor();
+            depth = BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z);
+            biome = ResolveSpawnBiome(voxel, tool, depth);
+        }
         bool night = Main?.IsNight == true;
         bool raining = Main?.WorldEvents?.IsRaining == true || Main?.DayCycleNode?.RainActive == true;
         var picked = CritterCatalog.PickNext(biome, night, depth,
@@ -1067,14 +1092,26 @@ public partial class SpawnManager : Node3D
         return false;
     }
 
-    private void AttemptSpawn()
+    private void AttemptSpawn((Vector3I Voxel, DepthLayer Depth, string Biome)? cachedContext = null)
     {
         if (!Player.Enable || Player.IsDead) return;
-        var voxel = (Vector3I)Terrain.ToLocal(Target.GlobalPosition).Floor();
         using var tool = Terrain.GetVoxelTool();
         tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
-        var depth = BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z);
-        var biome = ResolveSpawnBiome(voxel, tool, depth);
+        Vector3I voxel;
+        DepthLayer depth;
+        string biome;
+        if (cachedContext.HasValue)
+        {
+            voxel = cachedContext.Value.Voxel;
+            depth = cachedContext.Value.Depth;
+            biome = cachedContext.Value.Biome;
+        }
+        else
+        {
+            voxel = (Vector3I)Terrain.ToLocal(Target.GlobalPosition).Floor();
+            depth = BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z);
+            biome = ResolveSpawnBiome(voxel, tool, depth);
+        }
         var pool = SpawnTables.GetPool(biome, Main.IsNight, (int)depth, Main.IsHardmode);
         bool eclipseSpawn = Main?.WorldEvents?.IsSolarEclipse == true && !Main.IsNight &&
             depth == DepthLayer.Surface;

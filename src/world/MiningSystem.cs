@@ -99,6 +99,8 @@ public partial class MiningSystem : Node3D
 
     private readonly Dictionary<Vector3I, BlockDamageState> _damaged = new();
     private readonly Dictionary<Vector3I, MeshInstance3D> _crackOverlays = new();
+    private readonly Dictionary<Vector3I, BlockDamageState> _deviceDamaged = new();
+    private readonly Dictionary<Vector3I, MeshInstance3D> _deviceCrackOverlays = new();
     private readonly Dictionary<WallFaceKey, WallDamageState> _wallDamaged = new();
     private readonly Dictionary<WallFaceKey, MeshInstance3D> _wallCrackOverlays = new();
     private Mesh _crackMesh = null!;
@@ -148,6 +150,75 @@ public partial class MiningSystem : Node3D
     public static bool IsRopeTile(int tileId) => RopeTiles.Contains(tileId);
     public static bool IsAxeTile(int tileId) => AxeTiles.Contains(tileId);
     public static bool IsHammerTile(int tileId) => HammerTiles.Contains(tileId);
+
+    /// <summary>
+    /// Vanilla Wiring.HitWireSingle tile 137 frameY/18 style for wiring mechanisms:
+    /// Dart=0, SuperDart=1, Flame=2, SpikyBall=3, Spear=4, VenomDart=5.
+    /// Returns -1 for non-tile-137 wiring devices.
+    /// </summary>
+    public static int TrapStyleForDeviceType(string? deviceType) => deviceType switch
+    {
+        "DartTrap" => 0,
+        "SuperDartTrap" => 1,
+        "FlameTrap" => 2,
+        "SpikyBallTrap" => 3,
+        "SpearTrap" => 4,
+        "VenomDartTrap" => 5,
+        _ => -1,
+    };
+
+    /// <summary>Vanilla Item.createTile mapping for wiring mechanism placement tiles.</summary>
+    public static int TileIdForWiringDevice(string? deviceType) => deviceType switch
+    {
+        "Lever" => 132,
+        "RedPressurePlate" or "GreenPressurePlate" or "GrayPressurePlate" or
+            "BrownPressurePlate" or "BluePressurePlate" or "YellowPressurePlate" or
+            "OrangePressurePlate" or "LihzahrdPressurePlate" => 135,
+        "Switch" => 136,
+        "DartTrap" or "SuperDartTrap" or "FlameTrap" or "SpikyBallTrap" or
+            "SpearTrap" or "VenomDartTrap" => 137,
+        "Explosives" => 141,
+        "InletPump" => 142,
+        "OutletPump" => 143,
+        "TimerOneFourthSecond" or "TimerOneHalfSecond" or "Timer1Second" or
+            "Timer3Second" or "Timer5Second" => 144,
+        "LandMine" => 210,
+        "SnowballLauncher" => 212,
+        "Teleporter" => 235,
+        "Detonator" => 411,
+        "LogicGateLamp_Off" or "LogicGateLamp_On" or "LogicGateLamp_Faulty" => 419,
+        "LogicGate_AND" or "LogicGate_OR" or "LogicGate_NAND" or "LogicGate_NOR" or
+            "LogicGate_XOR" or "LogicGate_NXOR" => 420,
+        "ConveyorBeltLeft" => 421,
+        "ConveyorBeltRight" => 422,
+        "LogicSensor_Sun" or "LogicSensor_Moon" or "LogicSensor_Above" or
+            "LogicSensor_Water" or "LogicSensor_Lava" or "LogicSensor_Honey" or
+            "LogicSensor_Liquid" => 423,
+        "WirePipe" => 424,
+        "AnnouncementBox" => 425,
+        "WeightedPressurePlatePink" or "WeightedPressurePlateOrange" or
+            "WeightedPressurePlatePurple" or "WeightedPressurePlateCyan" => 428,
+        "WireBulb" => 429,
+        "ProjectilePressurePad" => 442,
+        "GeyserTrap" => 443,
+        _ => -1,
+    };
+
+    /// <summary>
+    /// Vanilla Player.GetPickaxeDamage for a wiring mechanism tile: tile 137 traps use
+    /// their frameY/18 style; mapped mechanism tiles use their vanilla TileID; unknown
+    /// devices fall back to plain pickPower.
+    /// </summary>
+    public static int GetPickaxeDamageForWiringDevice(string? deviceType, int pickPower,
+        in MiningHitContext context)
+    {
+        if (string.IsNullOrEmpty(deviceType) || pickPower <= 0) return 0;
+        int trapStyle = TrapStyleForDeviceType(deviceType);
+        if (trapStyle >= 0)
+            return GetPickaxeDamage(137, pickPower, context, trapStyle);
+        int tileId = TileIdForWiringDevice(deviceType);
+        return tileId > 0 ? GetPickaxeDamage(tileId, pickPower, context) : pickPower;
+    }
 
     /// <summary>
     /// Vanilla Player.PickTile_DetermineDamage + GetPickaxeDamage final damage for one pick
@@ -344,6 +415,12 @@ public partial class MiningSystem : Node3D
         RemoveCrackOverlay(voxelPos);
     }
 
+    public void ClearDeviceDamage(Vector3I voxelPos)
+    {
+        _deviceDamaged.Remove(voxelPos);
+        RemoveDeviceCrackOverlay(voxelPos);
+    }
+
     public void ClearWallDamage(Vector3I solidCell, Vector3I normal)
     {
         var key = new WallFaceKey(solidCell, normal);
@@ -369,7 +446,13 @@ public partial class MiningSystem : Node3D
             var keys = new List<Vector3I>(_crackOverlays.Keys);
             foreach (var key in keys) RemoveCrackOverlay(key);
         }
+        if (_deviceCrackOverlays.Count > 0)
+        {
+            var keys = new List<Vector3I>(_deviceCrackOverlays.Keys);
+            foreach (var key in keys) RemoveDeviceCrackOverlay(key);
+        }
         _damaged.Clear();
+        _deviceDamaged.Clear();
         ClearAllWallDamage();
     }
 
@@ -549,6 +632,45 @@ public partial class MiningSystem : Node3D
         return broke;
     }
 
+    /// <summary>
+    /// Apply one pickaxe strike to a wiring mechanism using vanilla TileID damage gates and
+    /// a separate HitTile layer keyed by the mechanism cell (devices can share a solid cell,
+    /// e.g. Actuator on a block). Returns true when the strike applied/accumulated damage;
+    /// <paramref name="broke"/> is true when accumulated damage reaches 100.
+    /// </summary>
+    public bool StrikeWiringDevice(VoxelTerrain terrain, Vector3I voxelPos, string deviceType,
+        int pickPower, out bool broke, out bool insufficientPower)
+    {
+        broke = false;
+        insufficientPower = false;
+        if (terrain == null || string.IsNullOrEmpty(deviceType)) return false;
+        int tileId = TrapStyleForDeviceType(deviceType) >= 0
+            ? 137
+            : TileIdForWiringDevice(deviceType);
+        var context = MiningHitContext.ForVoxel(voxelPos);
+        int damage = GetPickaxeDamageForWiringDevice(deviceType, pickPower, context);
+        Vector3 center = terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
+        if (damage <= 0)
+        {
+            insufficientPower = true;
+            if (tileId > 0)
+            {
+                SoundManager.PlayTileImpact(tileId, false, center);
+                MiningDust.Spawn(this, center, tileId, false, deviceType);
+            }
+            return false;
+        }
+
+        broke = AddDeviceStrikeDamage(terrain, voxelPos, damage);
+        if (tileId > 0)
+        {
+            SoundManager.PlayTileImpact(tileId, broke, center);
+            MiningDust.Spawn(this, center, tileId, broke, deviceType);
+        }
+        PruneAfterStrike(terrain);
+        return true;
+    }
+
     /// <summary>Apply one axe strike to a trunk/cactus voxel using vanilla axe damage.</summary>
     public bool StrikeAxe(VoxelTerrain terrain, Vector3I voxelPos, string blockId, string toolId, out bool insufficientPower)
     {
@@ -721,6 +843,29 @@ public partial class MiningSystem : Node3D
         return false;
     }
 
+    private bool AddDeviceStrikeDamage(VoxelTerrain terrain, Vector3I voxelPos, int damage)
+    {
+        if (!_deviceDamaged.TryGetValue(voxelPos, out var state))
+        {
+            state = new BlockDamageState
+            {
+                CrackStyle = NextCrackStyle(),
+                Crackable = true,
+            };
+            _deviceDamaged[voxelPos] = state;
+        }
+        state.Damage += damage;
+        state.TimeToLive = 60;
+        if (state.Damage >= 100)
+        {
+            _deviceDamaged.Remove(voxelPos);
+            RemoveDeviceCrackOverlay(voxelPos);
+            return true;
+        }
+        SyncDeviceCrackOverlay(terrain, voxelPos, state);
+        return false;
+    }
+
     /// <summary>Vanilla HitTile.Clear non-repeating random crack style 0..3.</summary>
     private int NextCrackStyle()
     {
@@ -786,6 +931,43 @@ public partial class MiningSystem : Node3D
         }
     }
 
+    private void SyncDeviceCrackOverlay(VoxelTerrain terrain, Vector3I voxelPos, BlockDamageState state)
+    {
+        int stage = CrackStageForDamage(state.Damage);
+        if (stage < 0)
+        {
+            RemoveDeviceCrackOverlay(voxelPos);
+            state.CrackStage = -1;
+            return;
+        }
+        if (!_deviceCrackOverlays.TryGetValue(voxelPos, out var overlay))
+        {
+            overlay = new MeshInstance3D
+            {
+                Name = $"MiningDeviceCrackOverlay_{voxelPos.X}_{voxelPos.Y}_{voxelPos.Z}",
+                Mesh = _crackMesh,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            AddChild(overlay);
+            _deviceCrackOverlays[voxelPos] = overlay;
+        }
+        overlay.GlobalPosition = terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
+        var material = _crackMaterials[state.CrackStyle, stage];
+        if (material != null) overlay.MaterialOverride = material;
+        overlay.Visible = true;
+        state.CrackStage = stage;
+    }
+
+    private void RemoveDeviceCrackOverlay(Vector3I voxelPos)
+    {
+        if (!_deviceCrackOverlays.Remove(voxelPos, out var overlay)) return;
+        if (GodotObject.IsInstanceValid(overlay))
+        {
+            if (overlay.GetParent() == this) RemoveChild(overlay);
+            overlay.QueueFree();
+        }
+    }
+
     /// <summary>
     /// Vanilla HitTile.Prune called after a damaging strike: decrements TimeToLive by one
     /// (per strike, not per wall-clock frame) and decays damage below the 48/36/24/12 steps.
@@ -818,6 +1000,34 @@ public partial class MiningSystem : Node3D
                 {
                     _damaged.Remove(pos);
                     RemoveCrackOverlay(pos);
+                }
+            }
+        }
+        if (_deviceDamaged.Count > 0)
+        {
+            List<Vector3I>? expiredDevices = null;
+            foreach (var (pos, state) in _deviceDamaged)
+            {
+                if (state.TimeToLive <= 1)
+                {
+                    (expiredDevices ??= new()).Add(pos);
+                    continue;
+                }
+                state.TimeToLive--;
+                ApplyDeviceStrikeDecay(state);
+                if (state.Damage < 0)
+                {
+                    (expiredDevices ??= new()).Add(pos);
+                    continue;
+                }
+                SyncDeviceCrackOverlay(terrain, pos, state);
+            }
+            if (expiredDevices != null)
+            {
+                foreach (Vector3I pos in expiredDevices)
+                {
+                    _deviceDamaged.Remove(pos);
+                    RemoveDeviceCrackOverlay(pos);
                 }
             }
         }
@@ -868,11 +1078,33 @@ public partial class MiningSystem : Node3D
         else if (state.TimeToLive < 48) state.Damage -= 2;
     }
 
+    private static void ApplyDeviceStrikeDecay(BlockDamageState state)
+    {
+        if (state.TimeToLive < 12) state.Damage -= 10;
+        else if (state.TimeToLive < 24) state.Damage -= 7;
+        else if (state.TimeToLive < 36) state.Damage -= 5;
+        else if (state.TimeToLive < 48) state.Damage -= 2;
+    }
+
     public int GetBlockDamage(Vector3I voxelPos) =>
         _damaged.TryGetValue(voxelPos, out var st) ? st.Damage : 0;
 
     public int GetBlockTimeToLive(Vector3I voxelPos) =>
         _damaged.TryGetValue(voxelPos, out var st) ? st.TimeToLive : 0;
+
+    public int GetDeviceDamage(Vector3I voxelPos) =>
+        _deviceDamaged.TryGetValue(voxelPos, out var st) ? st.Damage : 0;
+
+    public int GetDeviceTimeToLive(Vector3I voxelPos) =>
+        _deviceDamaged.TryGetValue(voxelPos, out var st) ? st.TimeToLive : 0;
+
+    public int GetDeviceCrackStage(Vector3I voxelPos) =>
+        _deviceDamaged.TryGetValue(voxelPos, out var st) && _deviceCrackOverlays.ContainsKey(voxelPos)
+            ? st.CrackStage
+            : -1;
+
+    public bool HasDeviceCrackOverlay(Vector3I voxelPos) =>
+        _deviceCrackOverlays.ContainsKey(voxelPos);
 
     /// <summary>Active visible crack stage (0..3) or -1 when hidden/below 20 damage.</summary>
     public int GetCrackStage(Vector3I voxelPos) =>

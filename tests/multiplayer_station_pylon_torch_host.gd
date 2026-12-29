@@ -122,13 +122,17 @@ func run_host():
 	await process_frame
 
 	player.ClearMainInventory()
-	player.GiveItem("StoneBlock", 16)
+	player.GiveItem("StoneBlock", 64)
 	if not player.SelectItemById("StoneBlock"):
 		return fail("Host could not select StoneBlock.")
-	for key in ["host_wartable", "client_wartable"]:
-		var origin: Vector3i = anchors[key]
-		if not player.PlaceSelectedBlockAt(origin + Vector3i(0, -1, 0)):
-			return fail("Host failed WarTable support at %s." % key)
+	# Support rows for every placed footprint: host WorkBench(2), Furnace(3),
+	# WarTables(5 each), offline/stale WorkBenches(2 each), DemonAltar(3).
+	var support_columns := [0, 1, 10, 11, 12, 13, 14, 15, 16, 17,
+		26, 27, 28, 29, 30, 32, 33, 44, 45, 47, 48, 49]
+	for col in support_columns:
+		var support := base + Vector3i(col, -1, 0)
+		if not player.PlaceSelectedBlockAt(support):
+			return fail("Host failed support placement at %s." % str(support))
 	await create_timer(0.4).timeout
 
 	# Host placements.

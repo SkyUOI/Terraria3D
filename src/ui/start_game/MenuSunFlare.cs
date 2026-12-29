@@ -11,6 +11,7 @@ public partial class MenuSunFlare : Control
     private Texture2D? _flare1;
     private Texture2D? _flare2;
     private StartGame? _startGame;
+    private bool _wasActive;
 
     public void Configure(StartGame startGame) => _startGame = startGame;
 
@@ -40,7 +41,19 @@ public partial class MenuSunFlare : Control
 
     public override void _Process(double delta)
     {
-        if (Visible && IsVisibleInTree()) QueueRedraw();
+        if (!Visible || !IsVisibleInTree() || _startGame == null) return;
+        bool active = false;
+        if (_startGame.IsDayTime)
+        {
+            MenuHorizonData.GetVisibilities(true, _startGame.Time,
+                out float sunsetVisibility, out float sunriseVisibility, out float celestialVisibility);
+            active = (sunsetVisibility * celestialVisibility > 0f) || (sunriseVisibility * celestialVisibility > 0f);
+        }
+        if (active || _wasActive)
+        {
+            _wasActive = active;
+            QueueRedraw();
+        }
     }
 
     private void DrawFlare(Texture2D? tex, Vector2 centerPhysical, float zoom, float scaleFactor, float strength)

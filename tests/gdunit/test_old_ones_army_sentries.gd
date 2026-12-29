@@ -231,9 +231,17 @@ func test_tavernkeep_defender_medal_shop_and_defenders_forge() -> void:
 		assert_int(int(ui.ShopPriceAt(30))).is_equal(60)
 		await _close_ui(ui)
 
-	# Defender's Forge placement renders Tiles_463 and provides 40-slot storage.
+	# Defender's Forge placement (vanilla 3x4) renders Tiles_463 and provides 40-slot storage.
 	player.ClearMainInventory()
-	var cell := _find_air_above_solid(world, player)
+	var forge_base := Vector3i((player.global_position / 0.5).floor()) + Vector3i(2, 1, 2)
+	var forge_tool = world.Terrain.get_voxel_tool()
+	var forge_stone: int = world.GetBlockModel("Stone")
+	for x in range(-1, 2):
+		for y in range(-1, 5):
+			forge_tool.set_voxel(forge_base + Vector3i(x, y, 0),
+				forge_stone if y == -1 else 0)
+	await get_tree().process_frame
+	var cell := forge_base
 	player.GiveItem("DefendersForge", 1)
 	assert_bool(player.SelectItemById("DefendersForge")).is_true()
 	assert_bool(player.PlaceSelectedBlockAt(cell)).override_failure_message(

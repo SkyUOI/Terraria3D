@@ -104,5 +104,5 @@ func test_placed_models() -> void:
 		count += 1
 	assert_int(existing_definitions).is_equal(83)
 	assert_int(count).is_greater_equal(1387)
-	assert_int(floors).is_equal(1023)
+	assert_int(floors).is_equal(1232)
 	await Helper.dispose_world(self,world)

@@ -517,13 +517,22 @@ public partial class Npc : Entity
             QueueFree();
     }
 
+    private float _shimmerProbeTimer;
+    private bool _cachedInShimmer;
+
     private void UpdateShimmer(float dt)
     {
         if (_shimmerTransformCooldown > 0f)
             _shimmerTransformCooldown = Math.Max(0f, _shimmerTransformCooldown - dt);
         if (!ShimmerTownNpcIds.ContainsKey(TypeId) || TypeId == "BartenderUnconscious")
             return;
-        if (IsInShimmer() && _shimmerTransformCooldown <= 0f)
+        _shimmerProbeTimer -= dt;
+        if (_shimmerProbeTimer <= 0f)
+        {
+            _shimmerProbeTimer = 0.15f;
+            _cachedInShimmer = IsInShimmer();
+        }
+        if (_cachedInShimmer && _shimmerTransformCooldown <= 0f)
         {
             ShimmerExposure += dt;
             if (ShimmerExposure >= ShimmerTransformSeconds)

@@ -62,12 +62,21 @@ func run_checks():
 	var py := int(floor(player.global_position.y / 0.5))
 	var pz := int(floor(player.global_position.z / 0.5))
 	var stations = ["WorkBench", "Furnace", "IronAnvil"]
+	var station_anchors = [Vector3i(px + 2, py + 1, pz - 2), Vector3i(px + 5, py + 1, pz - 2), Vector3i(px + 9, py + 1, pz - 2)]
+	var station_tool = current_scene.Terrain.get_voxel_tool()
+	var station_stone: int = current_scene.GetBlockModel("Stone")
+	for sx in range(1, 12):
+		for sz in range(-3, -1):
+			station_tool.set_voxel(Vector3i(px + sx, py, pz + sz), station_stone)
+			for sy in range(5):
+				station_tool.set_voxel(Vector3i(px + sx, py + 1 + sy, pz + sz), 0)
+	await process_frame
 	for i in range(stations.size()):
 		var st = stations[i]
 		player.GiveItem(st, 1)
 		if not player.SelectItemById(st):
 			return fail("Could not select %s in hotbar." % st)
-		if not player.PlaceSelectedBlockAt(Vector3i(px + 2 + i, py + 1, pz - 2)):
+		if not player.PlaceSelectedBlockAt(station_anchors[i]):
 			return fail("Failed to place station %s." % st)
 		if not player.HasNearbyStation(st):
 			return fail("HasNearbyStation(%s) returned false after placing nearby." % st)

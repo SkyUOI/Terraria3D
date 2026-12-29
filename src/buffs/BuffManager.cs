@@ -28,6 +28,8 @@ public class ActiveBuff
 public class BuffManager
 {
     private readonly List<ActiveBuff> _buffs = [];
+    private BuffEffect _cachedCombined = new();
+    private bool _combinedDirty = true;
 
     /// <summary>Read-only view of all active buffs.</summary>
     public IReadOnlyList<ActiveBuff> ActiveBuffs => _buffs;
@@ -63,6 +65,7 @@ public class BuffManager
             {
                 var expired = _buffs[i];
                 _buffs.RemoveAt(i);
+                _combinedDirty = true;
                 string? fallback = expired.Data.DowngradeTo;
                 if (!string.IsNullOrEmpty(fallback) && BuffRegistry.Exists(fallback))
                 {
@@ -93,11 +96,26 @@ public class BuffManager
         // Same-group replacement
         if (!string.IsNullOrEmpty(data.Group))
         {
-            _buffs.RemoveAll(b => BuffRegistry.Exists(b.BuffId) && BuffRegistry.Get(b.BuffId).Group == data.Group);
+            for (int i = _buffs.Count - 1; i >= 0; i--)
+            {
+                if (BuffRegistry.Exists(_buffs[i].BuffId) && BuffRegistry.Get(_buffs[i].BuffId).Group == data.Group)
+                {
+                    _buffs.RemoveAt(i);
+                    _combinedDirty = true;
+                }
+            }
         }
 
         // Refresh existing same-ID buff
-        var existing = _buffs.Find(b => b.BuffId == buffId);
+        ActiveBuff? existing = null;
+        for (int i = 0; i < _buffs.Count; i++)
+        {
+            if (_buffs[i].BuffId == buffId)
+            {
+                existing = _buffs[i];
+                break;
+            }
+        }
         if (existing != null)
         {
             existing.RemainingTime = Mathf.Max(existing.RemainingTime, duration);
@@ -106,27 +124,43 @@ public class BuffManager
         }
 
         _buffs.Add(new ActiveBuff(buffId, duration));
+        _combinedDirty = true;
         if (log) GD.Print($"[Buff] Applied {buffId} for {duration}s");
     }
 
     /// <summary>Remove a buff by ID (e.g., right-click cancel, equipment unequip).</summary>
     public void RemoveBuff(string buffId)
     {
-        _buffs.RemoveAll(b => b.BuffId == buffId);
+        for (int i = _buffs.Count - 1; i >= 0; i--)
+        {
+            if (_buffs[i].BuffId == buffId)
+            {
+                _buffs.RemoveAt(i);
+                _combinedDirty = true;
+            }
+        }
     }
 
     /// <summary>Check if a buff is currently active.</summary>
     public bool HasBuff(string buffId)
     {
-        return _buffs.Exists(b => b.BuffId == buffId);
+        for (int i = 0; i < _buffs.Count; i++)
+            if (_buffs[i].BuffId == buffId) return true;
+        return false;
     }
 
     /// <summary>Remaining duration for a buff (-1 if absent; float.PositiveInfinity if permanent).</summary>
     public float GetRemainingTime(string buffId)
     {
-        var buff = _buffs.Find(b => b.BuffId == buffId);
-        if (buff == null) return -1f;
-        return buff.IsPermanent ? float.PositiveInfinity : buff.RemainingTime;
+        for (int i = 0; i < _buffs.Count; i++)
+        {
+            if (_buffs[i].BuffId == buffId)
+            {
+                var buff = _buffs[i];
+                return buff.IsPermanent ? float.PositiveInfinity : buff.RemainingTime;
+            }
+        }
+        return -1f;
     }
 
     /// <summary>
@@ -135,19 +169,27 @@ public class BuffManager
     /// </summary>
     public BuffEffect GetCombinedEffects()
     {
+        if (!_combinedDirty) return _cachedCombined;
         BuffEffect total = new();
-        foreach (var b in _buffs)
+        for (int i = 0; i < _buffs.Count; i++)
         {
-            if (b.Data.Effects != null)
-                total += b.Data.Effects;
+            var effects = _buffs[i].Data.Effects;
+            if (effects != null)
+                total += effects;
         }
+        _cachedCombined = total;
+        _combinedDirty = false;
         return total;
     }
 
     /// <summary>Remove all active buffs (e.g., on death).</summary>
     public void ClearAll()
     {
-        _buffs.Clear();
+        if (_buffs.Count > 0)
+        {
+            _buffs.Clear();
+            _combinedDirty = true;
+        }
     }
 
     /// <summary>Get active buff IDs and their remaining times for serialization.</summary>
@@ -168,5 +210,6 @@ public class BuffManager
             if (BuffRegistry.Exists(id))
                 _buffs.Add(new ActiveBuff(id, time));
         }
+        _combinedDirty = true;
     }
 }

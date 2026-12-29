@@ -93,6 +93,17 @@ public partial class PlacedHouseItem
                 "BubbleMachine" or "Fireplace" or "DrumSet")
             return new(3, 2);
         if (id.EndsWith("Cage", System.StringComparison.Ordinal)) return new(6, 3);
+        // Vanilla tile 105 Statues use Style2xX (2x3, bottom-anchored).
+        if (id.EndsWith("Statue", System.StringComparison.Ordinal)) return new(2, 3);
+        // Dungeon/Underworld vases are 2x3 tiles (22px art = three 8px rows);
+        // tile 100/173 Candelabras use Style2x2.
+        if (id.EndsWith("Vase", System.StringComparison.Ordinal)) return new(2, 3);
+        if (id.EndsWith("Candelabra", System.StringComparison.Ordinal)) return new(2, 2);
+        // Tile 93 Lamps use Style1xX (1x3 floor lamp). DiablostLamp is a hanging
+        // lantern variant and table lamps keep their own small-footprint path.
+        if (id.EndsWith("Lamp", System.StringComparison.Ordinal) &&
+            !id.EndsWith("TableLamp", System.StringComparison.Ordinal) && id != "DiablostLamp")
+            return new(1, 3);
         return Vector2I.Zero;
     }
 
@@ -131,6 +142,7 @@ public partial class PlacedHouseItem
             {
                 var cell = bottom + Vector3I.Up * y;
                 if (main.GetVoxelModel(cell) != 0 || PlacedChest.At(main, cell) != null ||
+                    PlacedStation.OccupiesCell(main, cell) ||
                     CrateAt(main, cell) != null || DoorReservesCell(main, cell) || BannerAt(main, cell) != null ||
                     main.Walls.MountedAt(cell) != null || FloorAt(main, cell) != null) return false;
             }

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using Godot;
 
 namespace Terraria3D.ui;
@@ -67,6 +69,7 @@ public static class TerrariaUiKit
             font.FixedSizeScaleMode = TextServer.FixedSizeScaleMode.Enabled;
             // Missing characters already share the source font’s default glyph.
             font.AllowSystemFallback = false;
+            CompressBitmapTexturesToDxt3(font);
             return font;
         }
 
@@ -84,6 +87,118 @@ public static class TerrariaUiKit
             theme.SetFont("font", "StackCount", numbers);
         if (Load("Combat_Text") is { } combat)
             theme.SetFont("font", "CombatNumber", combat);
+    }
+
+    private static bool SupportsDxt3Textures()
+    {
+        if (DisplayServer.GetName() == "headless")
+            return true;
+        var rd = RenderingServer.GetRenderingDevice();
+        if (rd == null)
+            return false;
+        const RenderingDevice.TextureUsageBits usage =
+            RenderingDevice.TextureUsageBits.SamplingBit |
+            RenderingDevice.TextureUsageBits.CanUpdateBit;
+        return rd.TextureIsFormatSupportedForUsage(RenderingDevice.DataFormat.Bc2UnormBlock, usage);
+    }
+
+    /// <summary>
+    /// Re-pack Godot's uncompressed LA8 BMFont pages into hardware DXT3 (BC2, 8 bpp),
+    /// matching vanilla Terraria's SurfaceFormat.Dxt3 font pages. Halves both CPU RAM
+    /// (FontFile's retained Image copy) and GPU VRAM without altering glyph silhouettes.
+    /// </summary>
+    private static void CompressBitmapTexturesToDxt3(FontFile font)
+    {
+        if (!SupportsDxt3Textures())
+            return;
+        int fixedSize = font.FixedSize;
+        if (fixedSize <= 0)
+            return;
+
+        // Process in small batches so temporary LA8 byte arrays stay small (~32 MB peak
+        // instead of holding all 46 pages in RAM simultaneously before GC).
+        const int batchSize = 4;
+        var batch = new List<(Vector2I SizeKey, int PageIndex, int Width, int Height, byte[] La8Bytes)>(batchSize);
+        var encoded = new byte[batchSize][];
+
+        void FlushBatch()
+        {
+            if (batch.Count == 0) return;
+            Parallel.For(0, batch.Count, idx =>
+            {
+                var item = batch[idx];
+                encoded[idx] = EncodeWhiteLa8ToDxt3(item.La8Bytes, item.Width, item.Height);
+            });
+            for (int i = 0; i < batch.Count; i++)
+            {
+                var item = batch[i];
+                using var dxt3 = Image.CreateFromData(item.Width, item.Height, false, Image.Format.Dxt3, encoded[i]);
+                font.SetTextureImage(0, item.SizeKey, item.PageIndex, dxt3);
+                encoded[i] = Array.Empty<byte>();
+            }
+            batch.Clear();
+        }
+
+        for (int layer = 0; layer <= 1; layer++)
+        {
+            var sizeKey = new Vector2I(fixedSize, layer);
+            int count = font.GetTextureCount(0, sizeKey);
+            for (int page = 0; page < count; page++)
+            {
+                using Image? img = font.GetTextureImage(0, sizeKey, page);
+                if (img == null || img.GetFormat() != Image.Format.La8)
+                    continue;
+                int w = img.GetWidth();
+                int h = img.GetHeight();
+                if (w < 4 || h < 4 || (w & 3) != 0 || (h & 3) != 0)
+                    continue;
+                byte[] la8 = img.GetData();
+                if (la8.Length < w * h * 2)
+                    continue;
+                batch.Add((sizeKey, page, w, h, la8));
+                if (batch.Count == batchSize)
+                    FlushBatch();
+            }
+        }
+        FlushBatch();
+    }
+
+    private static byte[] EncodeWhiteLa8ToDxt3(byte[] la8, int width, int height)
+    {
+        int bxCount = width >> 2;
+        int byCount = height >> 2;
+        var dst = new byte[bxCount * byCount * 16];
+        int rowStride = width * 2;
+        int outPos = 0;
+
+        for (int by = 0; by < byCount; by++)
+        {
+            int yBase = (by << 2) * rowStride;
+            for (int bx = 0; bx < bxCount; bx++)
+            {
+                int blockBase = yBase + (bx << 3) + 1; // +1 selects the alpha byte in LA8
+                for (int r = 0; r < 4; r++)
+                {
+                    int off = blockBase + r * rowStride;
+                    int a0 = (la8[off] * 15 + 127) / 255;
+                    int a1 = (la8[off + 2] * 15 + 127) / 255;
+                    int a2 = (la8[off + 4] * 15 + 127) / 255;
+                    int a3 = (la8[off + 6] * 15 + 127) / 255;
+                    dst[outPos++] = (byte)((a0 & 0xF) | ((a1 & 0xF) << 4));
+                    dst[outPos++] = (byte)((a2 & 0xF) | ((a3 & 0xF) << 4));
+                }
+                // Pure white (255, 255, 255) RGB565 endpoints with zero index mask.
+                dst[outPos++] = 0xFF;
+                dst[outPos++] = 0xFF;
+                dst[outPos++] = 0xFF;
+                dst[outPos++] = 0xFF;
+                dst[outPos++] = 0x00;
+                dst[outPos++] = 0x00;
+                dst[outPos++] = 0x00;
+                dst[outPos++] = 0x00;
+            }
+        }
+        return dst;
     }
 
     public static Font CombatFont => Shared.HasFont("font", "CombatNumber")

@@ -164,9 +164,12 @@ public partial class MultiplayerManager
         if (MainScene?.Terrain == null || !IsKnownStationId(stationId)) return false;
         if (FindStationAt(voxelPos) != null) return false;
         if (MainScene.GetVoxelModel(voxelPos) != 0) return false;
-        if (stationId is "WarTable" or "WarTableBanner" &&
-            MainScene.GetVoxelModel(voxelPos + Vector3I.Down) == 0) return false;
-        return true;
+        if (stationId == "WarTableBanner")
+        {
+            if (MainScene.GetVoxelModel(voxelPos + Vector3I.Down) == 0) return false;
+            return true;
+        }
+        return PlacedStation.CanPlaceAt(MainScene, stationId, voxelPos);
     }
 
     private PlacedStation? SpawnStationNode(string stationId, Vector3I voxelPos, bool isNetworkProxy)
@@ -176,7 +179,7 @@ public partial class MultiplayerManager
         {
             StationId = stationId,
             VoxelPos = voxelPos,
-            Position = MainScene.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f)),
+            Position = PlacedStation.CanonicalWorldPosition(MainScene, stationId, voxelPos),
             IsNetworkProxy = isNetworkProxy,
         };
         MainScene.AddChild(station);

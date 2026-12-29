@@ -845,8 +845,9 @@ public partial class WorldEventManager : Node3D
         return true;
     }
 
-    /// <summary>NPC.cs Blood Moon rare spawns before the regular night pool: Clown 1/50
-    /// (Hardmode, unique), The Groom 1/300, The Bride 1/300.</summary>
+    /// <summary>NPC.cs Blood Moon surface spawns: Clown 1/50 (Hardmode, unique), The Groom
+    /// 1/300, The Bride 1/300, then 2/5 Blood Zombie/Drippler 50/50 replacing the normal
+    /// surface spawn (NPC.cs 3379-3412).</summary>
     public string PickBloodMoonSpawnType()
     {
         if (!string.IsNullOrEmpty(BloodMoonSpawnTypeOverrideForTest))
@@ -855,7 +856,17 @@ public partial class WorldEventManager : Node3D
         if (hardmode && GD.RandRange(0, 49) == 0 && !HasActiveEnemy("Clown")) return "Clown";
         if (GD.RandRange(0, 299) == 0 && !HasActiveEnemy("TheGroom")) return "TheGroom";
         if (GD.RandRange(0, 299) == 0 && !HasActiveEnemy("TheBride")) return "TheBride";
+        if (GD.RandRange(0, 4) < 2 && IsPlayerOnSurface())
+            return GD.RandRange(0, 1) == 0 ? "BloodZombie" : "Drippler";
         return string.Empty;
+    }
+
+    private bool IsPlayerOnSurface()
+    {
+        var main = MainScene;
+        if (main?.Terrain == null || main.Player == null) return false;
+        var voxel = (Vector3I)main.Terrain.ToLocal(main.Player.GlobalPosition).Floor();
+        return BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z) == DepthLayer.Surface;
     }
 
     /// <summary>NPC.cs surface daytime eclipse spawn branch (invasionType 0, Main.eclipse).</summary>

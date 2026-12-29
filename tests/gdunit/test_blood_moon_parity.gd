@@ -6,6 +6,8 @@ const BLOOD_ENEMIES := {
 	"TheGroom": [200, "NPC_53"],
 	"TheBride": [200, "NPC_536"],
 	"Clown": [800, "NPC_109"],
+	"BloodZombie": [75, "NPC_489"],
+	"Drippler": [50, "NPC_490"],
 }
 
 
@@ -69,15 +71,27 @@ func test_blood_moon_spawn_limit_rare_roster_and_surface_spawn() -> void:
 		await get_tree().process_frame
 
 	# PickBloodMoonSpawnType returns only "" or roster entries, and honors override.
-	assert_str(str(events.PickBloodMoonSpawnType())).override_failure_message(
-		"Override should return Clown").is_empty()
+	events.BloodMoonSpawnTypeOverrideForTest = ""
+	var first_pick := str(events.PickBloodMoonSpawnType())
+	assert_bool(first_pick.is_empty() or BLOOD_ENEMIES.has(first_pick)).is_true()
 	events.BloodMoonSpawnTypeOverrideForTest = "Clown"
-	assert_str(str(events.PickBloodMoonSpawnType())).is_equal("Clown")
-	assert_bool(BLOOD_ENEMIES.has(str(events.PickBloodMoonSpawnType()))).is_true()
+	assert_str(str(events.PickBloodMoonSpawnType())).override_failure_message(
+		"Override should return Clown").is_equal("Clown")
 	events.BloodMoonSpawnTypeOverrideForTest = ""
 	for _i in range(60):
 		var picked := str(events.PickBloodMoonSpawnType())
 		assert_bool(picked.is_empty() or BLOOD_ENEMIES.has(picked)).is_true()
+
+	# Vanilla surface Blood Moon 2/5 branch selects BloodZombie / Drippler 50/50.
+	var seen_blood := {}
+	for _i in range(400):
+		var picked := str(events.PickBloodMoonSpawnType())
+		if not picked.is_empty():
+			seen_blood[picked] = int(seen_blood.get(picked, 0)) + 1
+	assert_bool(seen_blood.has("BloodZombie")).override_failure_message(
+		"Blood Moon surface spawns should include Blood Zombie: " + str(seen_blood)).is_true()
+	assert_bool(seen_blood.has("Drippler")).override_failure_message(
+		"Blood Moon surface spawns should include Drippler: " + str(seen_blood)).is_true()
 
 	# Real SpawnManager blood moon night branch spawns the forced rare enemy.
 	spawner.MaxSpawns = 10
@@ -96,10 +110,30 @@ func test_blood_moon_spawn_limit_rare_roster_and_surface_spawn() -> void:
 	spawn_timer.stop()
 	assert_object(bride).override_failure_message(
 		"Blood Moon night spawner should spawn The Bride with override").is_not_null()
-	events.BloodMoonSpawnTypeOverrideForTest = ""
 	if bride != null and is_instance_valid(bride):
 		bride.queue_free()
 	await get_tree().process_frame
+
+	# Real spawner also accepts the vanilla Blood Moon surface variants.
+	for forced in ["BloodZombie", "Drippler"]:
+		events.BloodMoonSpawnTypeOverrideForTest = forced
+		spawn_timer.wait_time = 0.05
+		spawn_timer.start(0.05)
+		var spawned: Node = null
+		var forced_deadline := Time.get_ticks_msec() + 4000
+		while Time.get_ticks_msec() < forced_deadline and spawned == null:
+			await get_tree().process_frame
+			for node in get_tree().get_nodes_in_group("enemy"):
+				if is_instance_valid(node) and str(node.TypeId) == forced:
+					spawned = node
+					break
+		spawn_timer.stop()
+		assert_object(spawned).override_failure_message(
+			"Blood Moon spawner should spawn " + forced).is_not_null()
+		if spawned != null and is_instance_valid(spawned):
+			spawned.queue_free()
+		await get_tree().process_frame
+	events.BloodMoonSpawnTypeOverrideForTest = ""
 
 	# Ending Blood Moon restores the normal max spawn limit.
 	events.EndBloodMoon()

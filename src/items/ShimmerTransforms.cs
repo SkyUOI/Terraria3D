@@ -56,11 +56,32 @@ public static class ShimmerTransforms
     public static bool IsCommonCoin(string itemId) =>
         ShimmerTransformTable.CommonCoins.Contains(EquivalentId(itemId));
 
+    private static readonly HashSet<string> RecordedMusicBoxItemIds =
+        new(MusicBoxRecording.CueItemMap.Values, StringComparer.Ordinal);
+
+    // Vanilla ShimmerTransforms.GetTransformToItem createTile == 139 (TileID.MusicBoxes)
+    // special case. ItemID.Sets.ShimmerTransformToItem is checked first (handled by
+    // ShimmerTransformTable.Direct, e.g. MusicBox -> MusicBoxSilence). Place styles swap
+    // the Queen Bee / Torch God alternate pairs and collapse all other boxes to MusicBox.
+    private static string MusicBoxTile139Target(string equivalent) => equivalent switch
+    {
+        "MusicBoxQueenBee" => "MusicBoxQueenBeeAlt",
+        "MusicBoxQueenBeeAlt" => "MusicBoxQueenBee",
+        "MusicBoxTorchGod" => "MusicBoxTorchGodAlt",
+        "MusicBoxTorchGodAlt" => "MusicBoxTorchGod",
+        "MusicBoxSilence" => "MusicBox",
+        _ when RecordedMusicBoxItemIds.Contains(equivalent) => "MusicBox",
+        _ => string.Empty,
+    };
+
     public static string GetDirectTarget(string itemId, Main? main)
     {
         string equivalent = EquivalentId(itemId);
         if (ShimmerTransformTable.Direct.TryGetValue(equivalent, out string? target))
             return ItemRegistry.Exists(target) ? target : string.Empty;
+        string musicBoxTarget = MusicBoxTile139Target(equivalent);
+        if (musicBoxTarget.Length > 0)
+            return ItemRegistry.Exists(musicBoxTarget) ? musicBoxTarget : string.Empty;
         // Vanilla ShimmerTransforms.GetTransformToItem special case: Lunar Brick cycles by moon
         // phase. The 3D world does not track moon phases yet, so use vanilla's default branch.
         if (equivalent == "LunarBrick" && ItemRegistry.Exists("MercuryBrick"))

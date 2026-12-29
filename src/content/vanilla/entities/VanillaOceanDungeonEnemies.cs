@@ -104,5 +104,24 @@ internal static class VanillaOceanDungeonEnemies
         mod.AddEntity("CrimsonGoldfish", Enemy("Vicious Goldfish", 110, 7, 31, 0.00f, false, 2.4f, 18f, 2, ["Crimson"], 0, 200));
         // Vicious Penguin: 75 HP, 5 DEF, 21 DMG, 0.00 resistance.
         mod.AddEntity("CrimsonPenguin", Enemy("Vicious Penguin", 75, 5, 21, 0.00f, false, 1.8f, 18f, 2, ["Crimson"], 0, 200));
+
+        // Previously unregistered vanilla cavern/underworld enemies (referenced by loot
+        // tables, banners and 3D models but missing from EntityRegistry/spawn pools).
+        // Cave Bat: 16 HP, 2 DEF, 13 DMG, knockBackResist 0.8 -> 0.2 resistance, aiStyle 14.
+        mod.AddEntity("CaveBat", Enemy("Cave Bat", 16, 2, 13, 0.2f, true, 3.4f, 20f, 4, CavernBiomes, 6, 400));
+        // Fire Imp: 70 HP, 16 DEF, 30 DMG, knockBackResist 0.5 -> 0.5 resistance, aiStyle 8.
+        // Vanilla Fire Imp teleports/casts Burning Sphere; 3D adaptation uses generic AI for now.
+        mod.AddEntity("FireImp", Enemy("Fire Imp", 70, 16, 30, 0.5f, false, 2.0f, 28f, 1, ["Underworld"], 400, 8400));
+        // Mimic: Hardmode 500 HP, 30 DEF, 80 DMG, knockBackResist 0.3 -> 0.7 resistance.
+        // Classic-mode variant (300/12/30) is not selected dynamically (Mimic pool is Hardmode).
+        mod.AddEntity("Mimic", Enemy("Mimic", 500, 30, 80, 0.7f, false, 2.8f, 26f, 1, CavernBiomes, 6, 400));
+        // Medusa / Hoplite / Granite Golem are Marble/Granite mini-biome enemies in vanilla;
+        // Terraria3D has no such biome detection, so they are adapted into Cavern pools.
+        // Medusa: 400 HP, 20 DEF, 30 DMG, knockBackResist 0.15 -> 0.85 resistance, aiStyle 3.
+        mod.AddEntity("Medusa", Enemy("Medusa", 400, 20, 30, 0.85f, false, 2.0f, 24f, 1, CavernBiomes, 6, 400));
+        // Hoplite (GreekSkeleton): 70 HP, 10 DEF, 22 DMG, knockBackResist 0.4 -> 0.6 resistance.
+        mod.AddEntity("GreekSkeleton", Enemy("Hoplite", 70, 10, 22, 0.6f, false, 2.4f, 24f, 2, CavernBiomes, 6, 400));
+        // Granite Golem: 110 HP, 18 DEF, 30 DMG, knockBackResist 0.35 -> 0.65 resistance.
+        mod.AddEntity("GraniteGolem", Enemy("Granite Golem", 110, 18, 30, 0.65f, false, 2.0f, 24f, 2, CavernBiomes, 6, 400));
     }
 }

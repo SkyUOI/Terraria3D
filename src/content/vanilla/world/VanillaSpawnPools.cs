@@ -196,16 +196,19 @@ internal static class VanillaSpawnPools
         mod.AddSpawnPool("UndergroundDay", new SpawnPool(
             ("AngryBones", 0.25f), ("SkeletonArcher", 0.15f), ("DarkCaster", 0.15f),
             ("CursedSkull", 0.15f), ("BlueSlime", 0.15f), ("MotherSlime", 0.10f), ("GreenSlime", 0.05f),
+            ("CaveBat", 0.12f),
             ("GiantWormHead", 0.012f)));
         mod.AddSpawnPool("UndergroundNight", new SpawnPool(
             ("AngryBones", 0.25f), ("SkeletonArcher", 0.15f), ("DarkCaster", 0.20f),
             ("CursedSkull", 0.20f), ("BlueSlime", 0.10f), ("MotherSlime", 0.10f),
+            ("CaveBat", 0.12f),
             ("GiantWormHead", 0.012f)));
         mod.AddSpawnPool("CavernDay", new SpawnPool(
             ("AngryBones", 0.20f), ("SkeletonArcher", 0.12f), ("DarkCaster", 0.12f),
             ("CursedSkull", 0.12f), ("LavaSlime", 0.08f), ("MotherSlime", 0.10f), ("BlueSlime", 0.08f),
             ("UndeadMiner", 0.05f), ("GiantBat", 0.05f), ("Mummy", 0.04f), ("DoctorBones", 0.02f),
             ("ZombieRaincoat", 0.02f), ("ZombieMushroom", 0.03f), ("ZombieMushroomHat", 0.03f),
+            ("CaveBat", 0.12f), ("Medusa", 0.008f), ("GreekSkeleton", 0.012f), ("GraniteGolem", 0.012f),
             ("Tim", 0.01f), ("LostGirl", 0.01f), ("Nymph", 0.01f),
             ("CochinealBeetle", 0.02f), ("CyanBeetle", 0.02f), ("LacBeetle", 0.02f),
             ("BlackRecluseWall", 0.03f),
@@ -220,6 +223,7 @@ internal static class VanillaSpawnPools
             ("CursedSkull", 0.16f), ("LavaSlime", 0.08f), ("MotherSlime", 0.12f),
             ("UndeadMiner", 0.05f), ("GiantBat", 0.05f), ("Mummy", 0.04f), ("DoctorBones", 0.02f),
             ("ZombieRaincoat", 0.02f), ("ZombieMushroom", 0.03f), ("ZombieMushroomHat", 0.03f),
+            ("CaveBat", 0.12f), ("Medusa", 0.008f), ("GreekSkeleton", 0.012f), ("GraniteGolem", 0.012f),
             ("Tim", 0.01f), ("LostGirl", 0.01f), ("Nymph", 0.01f),
             ("CochinealBeetle", 0.02f), ("CyanBeetle", 0.02f), ("LacBeetle", 0.02f),
             ("BlackRecluseWall", 0.03f),
@@ -253,11 +257,11 @@ internal static class VanillaSpawnPools
         // ---- Underworld ---------------------------------------------------
         mod.AddSpawnPool("UnderworldDay", new SpawnPool(
             ("Hellbat", 0.26f), ("Demon", 0.22f), ("VoodooDemon", 0.05f), ("LavaSlime", 0.32f),
-            ("Lavabat", 0.10f), ("RedDevil", 0.05f), ("BurningSphere", 0.005f),
+            ("Lavabat", 0.10f), ("RedDevil", 0.05f), ("FireImp", 0.06f), ("BurningSphere", 0.005f),
             ("BoneSerpentHead", 0.015f), ("LeechHead", 0.008f)));
         mod.AddSpawnPool("UnderworldNight", new SpawnPool(
             ("Hellbat", 0.26f), ("Demon", 0.25f), ("VoodooDemon", 0.05f), ("LavaSlime", 0.29f),
-            ("Lavabat", 0.10f), ("RedDevil", 0.05f), ("BurningSphere", 0.005f),
+            ("Lavabat", 0.10f), ("RedDevil", 0.05f), ("FireImp", 0.06f), ("BurningSphere", 0.005f),
             ("BoneSerpentHead", 0.015f), ("LeechHead", 0.008f)));
 
         // ---- Hardmode surface / cavern / structure pools -----------------
@@ -366,7 +370,8 @@ internal static class VanillaSpawnPools
             ("AngryBones", 0.08f), ("SkeletonArcher", 0.04f), ("MotherSlime", 0.04f),
             ("PossessedArmor", 0.08f), ("BlackRecluse", 0.06f), ("VampireBat", 0.06f), ("UndeadMiner", 0.03f),
             ("ZombieMushroom", 0.03f), ("ZombieMushroomHat", 0.03f), ("GiantFungiBulb", 0.04f),
-            ("FungiSpore", 0.02f), ("Spore", 0.02f), ("BlackRecluseWall", 0.03f), ("GraniteFlyer", 0.02f)));
+            ("FungiSpore", 0.02f), ("Spore", 0.02f), ("BlackRecluseWall", 0.03f), ("GraniteFlyer", 0.02f),
+            ("Mimic", 0.006f)));
         mod.AddSpawnPool("CavernHardmodeNight", new SpawnPool(
             ("ArmoredSkeleton", 0.16f), ("RuneWizard", 0.10f), ("GiantCursedSkull", 0.10f),
             ("SporeBat", 0.07f), ("SporeSkeleton", 0.07f), ("MushiLadybug", 0.06f),
@@ -374,7 +379,8 @@ internal static class VanillaSpawnPools
             ("DarkCaster", 0.04f), ("CursedSkull", 0.04f), ("AngryBones", 0.04f),
             ("PossessedArmor", 0.08f), ("BlackRecluse", 0.06f), ("VampireBat", 0.06f), ("UndeadMiner", 0.03f),
             ("ZombieMushroom", 0.03f), ("ZombieMushroomHat", 0.03f), ("GiantFungiBulb", 0.04f),
-            ("FungiSpore", 0.02f), ("Spore", 0.02f), ("BlackRecluseWall", 0.03f), ("GraniteFlyer", 0.02f)));
+            ("FungiSpore", 0.02f), ("Spore", 0.02f), ("BlackRecluseWall", 0.03f), ("GraniteFlyer", 0.02f),
+            ("Mimic", 0.006f)));
 
         // Dungeon normal + hardmode pools (pre-Hardmode dungeon roster first).
         mod.AddSpawnPool("DungeonCavernDay", new SpawnPool(

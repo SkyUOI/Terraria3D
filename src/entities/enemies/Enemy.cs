@@ -135,6 +135,8 @@ public partial class Enemy : Entity
             ConfigureCursedSkull();
         if (TypeId is "ManEater" or "Snatcher" or "Clinger" or "AngryTrapper")
             ConfigureJunglePlant();
+        if (TypeId == "Vulture")
+            ConfigureVulture();
         ApplySlimeTint();
         ApplyEnemySprite();
         _model3d = EnemyModel3D.TryAttach(this);
@@ -297,6 +299,8 @@ public partial class Enemy : Entity
             // Vanilla NPC.cs AI_013 type 101: justHit clears localAI[0].
             _junglePlantShotCounter = 0f;
         }
+        if (_vultureActive)
+            _vultureDamaged = true;
         if (TypeId == "TargetDummy")
         {
             TargetDummyHitCount++;
@@ -888,7 +892,7 @@ public partial class Enemy : Entity
         }
         if (_junglePlantActive && !IsDead)
         {
-            // Vanilla NPC 43/56 AI_013 anchored plant head pull (noGravity/noTileCollide).
+            // Vanilla NPC 43/56/101/175 AI_013 anchored plant head pull (noGravity/noTileCollide).
             float plantDt = (float)delta;
             TickJunglePlant(plantDt);
             // IsFlying stays false for registry compatibility; cancel Entity's gravity so the
@@ -897,6 +901,15 @@ public partial class Enemy : Entity
                 ? Vector3.Zero
                 : new Vector3(0f, -GetGravity().Y * plantDt, 0f);
             _model3d?.Update(plantDt);
+            base._PhysicsProcess(delta);
+            return;
+        }
+        if (_vultureActive && !IsDead)
+        {
+            // Vanilla NPC 61 AI_017 grounded takeoff / airborne vulture flight.
+            TickVulture((float)delta);
+            Velocity = Vector3.Zero;
+            _model3d?.Update((float)delta);
             base._PhysicsProcess(delta);
             return;
         }

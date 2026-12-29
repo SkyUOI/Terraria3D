@@ -146,6 +146,8 @@ public partial class Enemy : Entity
             ConfigureFighterRanged();
         if (TypeId is "Mimic" or "IceMimic")
             ConfigureMimic();
+        if (TypeId is "EaterOfSouls" or "Crimera")
+            ConfigureEaterOfSouls();
         if (TypeId == "Drippler")
             ConfigureDrippler();
         if (TypeId is "DarkCaster" or "Tim" or "FireImp")
@@ -345,6 +347,12 @@ public partial class Enemy : Entity
             // Entity knockback is folded into AI_025 velocity (awake condition also sees it).
             float scale = MimicPixel * 60f;
             _mimicState.VelocityPx += Velocity / scale;
+            Velocity = Vector3.Zero;
+        }
+        if (_eaterOfSoulsActive)
+        {
+            float scale = EaterOfSoulsPixel * 60f;
+            _eaterOfSoulsState.VelocityPx += Velocity / scale;
             Velocity = Vector3.Zero;
         }
         if (TypeId == "TargetDummy")
@@ -1039,6 +1047,15 @@ public partial class Enemy : Entity
             base._PhysicsProcess(delta);
             IsFlying = wasFlying;
             _model3d?.Update((float)delta);
+            return;
+        }
+        if (_eaterOfSoulsActive && !IsDead)
+        {
+            // Vanilla AI_005 Eater of Souls / Crimera erratic flyer.
+            TickEaterOfSouls((float)delta);
+            Velocity = Vector3.Zero;
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
             return;
         }
         if (_homingShotActive && !IsDead)

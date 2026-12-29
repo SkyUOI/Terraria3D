@@ -1,0 +1,158 @@
+extends GdUnitTestSuite
+
+const Helper = preload("res://tests/gdunit/world_test_helper.gd")
+
+const ROSTER := [
+	{
+		"id": "SkeletonArcher", "sprite": "NPC_110", "frames": 20, "kind": 1,
+		"hp": 210, "def": 14, "contact": 45,
+		"cycle": 70, "fire": 35, "damage": 35, "speed": 11.0,
+		"projectile": "Projectile_82", "gravity": false,
+	},
+	{
+		"id": "GoblinArcher", "sprite": "NPC_111", "frames": 21, "kind": 2,
+		"hp": 80, "def": 6, "contact": 20,
+		"cycle": 180, "fire": 90, "damage": 11, "speed": 9.0,
+		"projectile": "Projectile_81", "gravity": true,
+	},
+]
+
+func _find_enemy(type_id: String) -> Node:
+	for node in get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(node) and not node.is_queued_for_deletion() and str(node.TypeId) == type_id:
+			return node
+	return null
+
+func _clear_entities() -> void:
+	for enemy in get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(enemy):
+			enemy.queue_free()
+	for projectile in get_tree().get_nodes_in_group("boss_projectile"):
+		if is_instance_valid(projectile):
+			projectile.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+func test_skeleton_and_goblin_archers_ai003_ranged_cycle() -> void:
+	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
+	if FileAccess.file_exists(state_path):
+		DirAccess.remove_absolute(state_path)
+	var world: Node = Helper.spawn_world(self)
+	get_tree().current_scene = world
+	var player: CharacterBody3D = world.get_node("Player")
+	var settled := await Helper.wait_for_player_floor(self, player)
+	assert_bool(settled).override_failure_message("Timed out waiting for player settle.").is_true()
+	world.get_node("SpawnManager/SpawnTimer").stop()
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc):
+			if npc.has_node("Ai"):
+				npc.get_node("Ai").set_physics_process(false)
+			npc.set_physics_process(false)
+	await _clear_entities()
+	player.Health = 100000
+	player.HealthMax = 100000
+	player.set_physics_process(false)
+	player.set_process(false)
+	world.SetWorldDifficulty("Classic")
+	world.DayCycleNode.TimeFrozen = true
+	world.DayCycleNode.SetMinutes(600.0)
+	world.WorldEvents.AutoWeatherEnabled = false
+	world.WorldEvents.set_process(false)
+	world.WorldEvents.SetRain(false)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	world.SpawnManager.MaxSpawns = 200
+	for entry in ROSTER:
+		var type_id: String = str(entry["id"])
+		await _clear_entities()
+		world.SpawnManager.SpawnMinion(type_id, player.global_position + Vector3(0.0, 60.0, 0.0))
+		var archer: Node = _find_enemy(type_id)
+		assert_object(archer).override_failure_message("Failed to spawn " + type_id).is_not_null()
+		if archer == null:
+			continue
+		archer.set_physics_process(false)
+		if archer.has_node("Ai"):
+			archer.get_node("Ai").set_physics_process(false)
+		assert_bool(bool(archer.IsFighterRanged)).is_true()
+		assert_int(int(archer.FighterRangedKind)).is_equal(int(entry["kind"]))
+		assert_bool(bool(archer.IsFlying)).is_false()
+		assert_int(int(archer.Health.MaxHealth)).is_equal(int(entry["hp"]))
+		assert_int(int(archer.Health.Defense)).is_equal(int(entry["def"]))
+		assert_int(int(archer.ContactDamage)).is_equal(int(entry["contact"]))
+		var sprite = archer.get_node_or_null("Hd2dSprite")
+		assert_object(sprite).override_failure_message(type_id + " missing Hd2dSprite").is_not_null()
+		if sprite != null:
+			assert_str(str(sprite.SpriteName)).is_equal(str(entry["sprite"]))
+			assert_int(int(sprite.TotalFrames)).is_equal(int(entry["frames"]))
+
+		# Open-air lane above terrain for deterministic LOS/aim.
+		archer.global_position = player.global_position + Vector3(0.0, 60.0, 0.0)
+		player.global_position = archer.global_position + Vector3(6.0, 0.0, 0.0)
+		player.velocity = Vector3.ZERO
+		archer.ForceFighterRangedGroundedForTest(true)
+		archer.SetFighterRangedJitterForTest(0.0, 0.0, 0.0)
+		archer.ResetFighterRangedStateForTest()
+
+		# Start tick sets ai[1] = cycle; fire when ai[1] == fireTick.
+		var pre_fire_ticks: int = int(entry["cycle"]) - int(entry["fire"])
+		archer.AdvanceFighterRangedForTest(pre_fire_ticks)
+		assert_int(int(archer.FighterRangedShotsFired)).override_failure_message(
+			"%s must not fire before cooldown reaches fire tick" % type_id).is_equal(0)
+		assert_int(int(archer.FighterRangedAttackDirection)).override_failure_message(
+			"%s should be in attack state" % type_id).is_greater(0)
+		assert_int(int(archer.FighterRangedAttackCooldown)).is_equal(int(entry["fire"]) + 1)
+		archer.AdvanceFighterRangedForTest(1)
+		assert_int(int(archer.FighterRangedShotsFired)).override_failure_message(
+			"%s should fire at ai[1] == %d" % [type_id, int(entry["fire"])]).is_equal(1)
+		assert_int(int(archer.FighterRangedAttackCooldown)).is_equal(int(entry["fire"]))
+		assert_int(int(archer.FighterRangedLastShotDamage)).is_equal(int(entry["damage"]))
+		assert_str(str(archer.FighterRangedLastShotSprite)).is_equal(str(entry["projectile"]))
+		var shot_px: Vector3 = archer.FighterRangedLastShotVelocityPxPerTick
+		assert_float(shot_px.length()).override_failure_message(
+			"%s arrow speed" % type_id).is_equal_approx(float(entry["speed"]), 0.001)
+		assert_bool(shot_px.x > 0.0).override_failure_message(
+			"%s should aim toward player +X" % type_id).is_true()
+
+		var projectiles := get_tree().get_nodes_in_group("boss_projectile")
+		assert_int(projectiles.size()).is_equal(1)
+		if projectiles.size() > 0:
+			var arrow: Node = projectiles[0]
+			assert_str(str(arrow.SpriteName)).is_equal(str(entry["projectile"]))
+			assert_int(int(arrow.SpriteFrames)).is_equal(4)
+			assert_int(int(arrow.Damage)).is_equal(int(entry["damage"]))
+			assert_float((arrow.Velocity as Vector3).length()).is_equal_approx(
+				float(entry["speed"]) * 0.03125 * 60.0, 0.05)
+			if bool(entry["gravity"]):
+				assert_float(float(arrow.ArcGravity)).is_equal_approx(0.07 * 0.03125 * 3600.0, 0.05)
+				assert_float(float(arrow.ArcGravityDelaySeconds)).is_equal_approx(20.0 / 60.0, 0.001)
+			else:
+				assert_float(float(arrow.ArcGravity)).is_equal_approx(0.0, 0.0001)
+				assert_float(float(arrow.ArcGravityDelaySeconds)).is_equal_approx(0.0, 0.0001)
+
+		# Ground approach: 0.07 px/tick accel capped at 1 px/tick; no attack out of 700 px range.
+		player.global_position = archer.global_position + Vector3(40.0, 0.0, 0.0)
+		archer.ResetFighterRangedStateForTest()
+		archer.AdvanceFighterRangedForTest(10)
+		assert_int(int(archer.FighterRangedShotsFired)).is_equal(0)
+		assert_int(int(archer.FighterRangedAttackDirection)).is_equal(0)
+		var v10: Vector3 = archer.FighterRangedVelocityPxPerTick
+		assert_float(v10.length()).override_failure_message(
+			"%s 10-tick accel should be 0.7 px/tick" % type_id).is_equal_approx(0.7, 0.02)
+		assert_bool(v10.x > 0.0).is_true()
+		archer.AdvanceFighterRangedForTest(30)
+		assert_float(archer.FighterRangedVelocityPxPerTick.length()).override_failure_message(
+			"%s move speed cap" % type_id).is_equal_approx(1.0, 0.001)
+
+		# Hit cancels attack and sets vanilla ai[1] = 30 cooldown.
+		archer.global_position = player.global_position + Vector3(-6.0, 0.0, 0.0)
+		archer.ResetFighterRangedStateForTest()
+		archer.AdvanceFighterRangedForTest(1)
+		assert_bool(int(archer.FighterRangedAttackDirection) > 0).is_true()
+		archer.TakeDamage(1, Vector3.ZERO, 0.0, 0)
+		assert_int(int(archer.FighterRangedAttackDirection)).override_failure_message(
+			"%s hit must cancel attack" % type_id).is_equal(0)
+		assert_int(int(archer.FighterRangedAttackCooldown)).override_failure_message(
+			"%s hit must set ai[1] = 30" % type_id).is_equal(30)
+
+	await Helper.dispose_world(self, world)

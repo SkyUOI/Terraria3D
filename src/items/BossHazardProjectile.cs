@@ -54,6 +54,8 @@ public partial class BossHazardProjectile : Node3D
     public float HomingTargetSpeed { get; set; }
     /// <summary>Optional downward acceleration in units/s^2 (Flying Dutchman cannonballs).</summary>
     public float ArcGravity { get; set; }
+    /// <summary>Seconds before ArcGravity starts (Wooden Arrow Hostile after 20 ticks).</summary>
+    public float ArcGravityDelaySeconds { get; set; }
     /// <summary>Per-tick velocity multiplier during the optional speed-growth window (Demon Sickle 1.06).</summary>
     public float SpeedGrowthFactorPerTick { get; set; } = 1f;
     public float SpeedGrowthStartSeconds { get; set; }
@@ -162,7 +164,7 @@ public partial class BossHazardProjectile : Node3D
             QueueFree();
             return;
         }
-        if (ArcGravity > 0f)
+        if (ArcGravity > 0f && _age >= ArcGravityDelaySeconds)
             Velocity += Vector3.Down * ArcGravity * dt;
         if (DragPerSecond > 0f)
             Velocity *= Mathf.Exp(-DragPerSecond * dt);

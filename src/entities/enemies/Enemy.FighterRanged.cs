@@ -1,0 +1,340 @@
+using Godot;
+
+namespace Terraria3D.entities.enemies;
+
+/// <summary>
+/// Vanilla NPC 110 Skeleton Archer and NPC 111 Goblin Archer (NPC.cs aiStyle 3,
+/// AI_003_Fighters shared ranged block 49826-50360). Ground fighters accelerate
+/// horizontally at 0.07 px/tick up to 1 px/tick, stop while drawing, and fire
+/// hostile arrows: Skeleton Archer cycle 70 ticks (shot at 35) fires Projectile 82
+/// FlamingArrow for 35 damage at 11 px/tick; Goblin Archer cycle 180 (shot at 90)
+/// fires Projectile 81 WoodenArrowHostile for 11 damage at 9 px/tick. Both aim
+/// with a 10% horizontal-distance upward lead and +/-40 px jitter per axis, within
+/// a 700 px range and line of sight.
+/// </summary>
+public partial class Enemy
+{
+    public enum FighterRangedArchetype
+    {
+        None,
+        SkeletonArcher,
+        GoblinArcher,
+    }
+
+    public readonly record struct FighterRangedSpec(
+        string TypeId,
+        int AttackCycleTicks,
+        int FireTick,
+        int Damage,
+        float SpeedPxPerTick,
+        string ProjectileSprite,
+        bool DelayedArrowGravity,
+        float CenterHeightPx);
+
+    public const float FighterRangedPixel = 0.03125f;
+    public const float FighterRangedMoveAccelPxPerTick = 0.07f;
+    public const float FighterRangedMoveMaxSpeedPxPerTick = 1f;
+    public const float FighterRangedAttackDrag = 0.9f;
+    public const float FighterRangedGroundDrag = 0.8f;
+    public const float FighterRangedAttackStartSlow = 0.5f;
+    public const float FighterRangedMaxRangePx = 700f;
+    public const float FighterRangedAimJitterPx = 40f;
+    public const float FighterRangedVerticalLeadFactor = 0.1f;
+    public const float FighterRangedProjectileLifeSeconds = 60f;
+    public const float FighterRangedProjectilePixelSize = 0.045f;
+    public const float WoodenArrowHostileGravityPxPerTickSq = 0.07f;
+    public const int WoodenArrowHostileGravityStartTick = 20;
+    public const int FighterRangedHitCooldownTicks = 30;
+
+    private bool _fighterRangedActive;
+    private FighterRangedArchetype _fighterRangedKind;
+    private FighterRangedSpec _fighterRangedSpec;
+    private int _fighterAttackDirection;   // vanilla ai[2]
+    private float _fighterAttackCooldown; // vanilla ai[1]
+    private Vector3 _fighterVelocityPxPerTick; // horizontal X/Z in vanilla pixels/tick
+    private float _fighterTickAccumulator;
+    private bool? _fighterGroundedOverride;
+    private Vector3? _fighterJitterOverride;
+
+    public bool IsFighterRanged => _fighterRangedActive;
+    public FighterRangedArchetype FighterRangedKind => _fighterRangedKind;
+    public int FighterRangedAttackDirection => _fighterAttackDirection;
+    public float FighterRangedAttackCooldown => _fighterAttackCooldown;
+    public Vector3 FighterRangedVelocityPxPerTick => _fighterVelocityPxPerTick;
+    public int FighterRangedShotsFired { get; private set; }
+    public int FighterRangedLastShotDamage { get; private set; }
+    public string FighterRangedLastShotSprite { get; private set; } = string.Empty;
+    public Vector3 FighterRangedLastShotVelocityPxPerTick { get; private set; }
+
+    public static FighterRangedSpec GetFighterRangedSpec(FighterRangedArchetype kind) => kind switch
+    {
+        FighterRangedArchetype.SkeletonArcher => new(
+            "SkeletonArcher", 70, 35, 35, 11f, "Projectile_82", false, 20f),
+        FighterRangedArchetype.GoblinArcher => new(
+            "GoblinArcher", 180, 90, 11, 9f, "Projectile_81", true, 19f),
+        _ => default,
+    };
+
+    private void ConfigureFighterRanged()
+    {
+        _fighterRangedKind = TypeId switch
+        {
+            "SkeletonArcher" => FighterRangedArchetype.SkeletonArcher,
+            "GoblinArcher" => FighterRangedArchetype.GoblinArcher,
+            _ => FighterRangedArchetype.None,
+        };
+        _fighterRangedActive = _fighterRangedKind != FighterRangedArchetype.None;
+        _fighterRangedSpec = GetFighterRangedSpec(_fighterRangedKind);
+        _fighterAttackDirection = 0;
+        _fighterAttackCooldown = 0f;
+        _fighterVelocityPxPerTick = Vector3.Zero;
+        _fighterTickAccumulator = 0f;
+        _fighterGroundedOverride = null;
+        _fighterJitterOverride = null;
+        FighterRangedShotsFired = 0;
+        FighterRangedLastShotDamage = 0;
+        FighterRangedLastShotSprite = string.Empty;
+        FighterRangedLastShotVelocityPxPerTick = Vector3.Zero;
+        IsFlying = false;
+        if (Ai != null)
+        {
+            Ai.SetPhysicsProcess(false);
+            Ai.SetProcess(false);
+            // Palworld rescue guards re-enable Ai on release; keep the generic AiController
+            // inert for this custom state machine while the node itself stays valid.
+            Ai.Entity = null!;
+        }
+    }
+
+    /// <summary>Vanilla AI_003 archer aim: 10% horizontal-distance upward lead plus jitter.</summary>
+    public static Vector3 ComputeFighterRangedAim(Vector3 toTargetPx, Vector3 jitterPx)
+    {
+        float horizontal = new Vector2(toTargetPx.X, toTargetPx.Z).Length();
+        return new Vector3(
+            toTargetPx.X + jitterPx.X,
+            toTargetPx.Y + horizontal * FighterRangedVerticalLeadFactor + jitterPx.Y,
+            toTargetPx.Z + jitterPx.Z);
+    }
+
+    public static Vector3 ComputeFighterRangedVelocity(Vector3 aimPx, float speedPxPerTick)
+    {
+        float length = aimPx.Length();
+        if (length <= 0.0001f || speedPxPerTick <= 0f)
+            return Vector3.Zero;
+        return aimPx / length * speedPxPerTick;
+    }
+
+    /// <summary>Vanilla ai[2] attack direction code (1 down, 2 down-diag, 3 side, 4 up-diag, 5 up).</summary>
+    public static int FighterRangedAttackDirCode(Vector3 aimPx)
+    {
+        float horizontal = new Vector2(aimPx.X, aimPx.Z).Length();
+        float down = -aimPx.Y; // Terraria Y-down positive downward
+        if (Mathf.Abs(down) > horizontal * 2f)
+            return down > 0f ? 1 : 5;
+        if (horizontal > Mathf.Abs(down) * 2f)
+            return 3;
+        return down > 0f ? 2 : 4;
+    }
+
+    private bool IsFighterRangedGrounded() => _fighterGroundedOverride ?? IsOnFloor();
+
+    private Vector3 NextFighterRangedJitter()
+    {
+        if (_fighterJitterOverride.HasValue)
+            return _fighterJitterOverride.Value;
+        return new Vector3(
+            GD.RandRange(-40, 40),
+            GD.RandRange(-40, 40),
+            GD.RandRange(-40, 40));
+    }
+
+    private Vector3 FighterRangedCenter() =>
+        GlobalPosition + Vector3.Up * (_fighterRangedSpec.CenterHeightPx * FighterRangedPixel);
+
+    private Vector3 FighterRangedTargetCenter(Player target) =>
+        target.GlobalPosition + Vector3.Up * 0.8f;
+
+    private void TickFighterRanged(float dt)
+    {
+        if (!_fighterRangedActive || IsDead || dt <= 0f) return;
+        Player? target = Player;
+        if (target == null || !GodotObject.IsInstanceValid(target) || target.IsDead)
+        {
+            ApplyFighterRangedVelocity();
+            return;
+        }
+        _fighterTickAccumulator += dt * 60f;
+        int steps = (int)_fighterTickAccumulator;
+        if (steps <= 0)
+        {
+            ApplyFighterRangedVelocity();
+            return;
+        }
+        _fighterTickAccumulator -= steps;
+        if (steps > 8) steps = 8;
+        for (int i = 0; i < steps; i++)
+        {
+            if (IsDead) return;
+            StepFighterRangedTick(target);
+        }
+        ApplyFighterRangedVelocity();
+    }
+
+    private void ApplyFighterRangedVelocity()
+    {
+        float scale = FighterRangedPixel * 60f;
+        Velocity = new Vector3(
+            _fighterVelocityPxPerTick.X * scale,
+            Velocity.Y,
+            _fighterVelocityPxPerTick.Z * scale);
+    }
+
+    private void StepFighterRangedTick(Player target)
+    {
+        var spec = _fighterRangedSpec;
+        bool grounded = IsFighterRangedGrounded();
+        if (_fighterAttackCooldown > 0f)
+            _fighterAttackCooldown -= 1f;
+
+        if (_fighterAttackDirection > 0)
+        {
+            if (Mathf.IsEqualApprox(_fighterAttackCooldown, spec.FireTick))
+                FireFighterRangedArrow(target);
+            if (!grounded || _fighterAttackCooldown <= 0f)
+            {
+                _fighterAttackDirection = 0;
+                _fighterAttackCooldown = 0f;
+            }
+            else
+            {
+                _fighterVelocityPxPerTick *= FighterRangedAttackDrag;
+            }
+        }
+
+        Vector3 center = FighterRangedCenter();
+        Vector3 targetCenter = FighterRangedTargetCenter(target);
+        if (_fighterAttackDirection <= 0 && grounded && _fighterAttackCooldown <= 0f &&
+            !target.IsDead)
+        {
+            Vector3 toTargetPx = (targetCenter - center) / FighterRangedPixel;
+            Vector3 jitter = NextFighterRangedJitter();
+            Vector3 aimPx = ComputeFighterRangedAim(toTargetPx, jitter);
+            if (aimPx.Length() < FighterRangedMaxRangePx &&
+                FighterRangedCanHit(center, targetCenter))
+            {
+                _fighterAttackDirection = FighterRangedAttackDirCode(aimPx);
+                _fighterAttackCooldown = spec.AttackCycleTicks;
+                _fighterVelocityPxPerTick *= FighterRangedAttackStartSlow;
+            }
+        }
+
+        if (_fighterAttackDirection <= 0)
+        {
+            Vector3 horizontal = new(targetCenter.X - center.X, 0f, targetCenter.Z - center.Z);
+            Vector3 direction = horizontal.LengthSquared() > 0.000001f
+                ? horizontal.Normalized()
+                : Vector3.Zero;
+            Vector3 targetVelocity = direction * FighterRangedMoveMaxSpeedPxPerTick;
+            _fighterVelocityPxPerTick = _fighterVelocityPxPerTick.MoveToward(
+                targetVelocity, FighterRangedMoveAccelPxPerTick);
+            float speed = new Vector2(_fighterVelocityPxPerTick.X, _fighterVelocityPxPerTick.Z).Length();
+            if (speed > FighterRangedMoveMaxSpeedPxPerTick && grounded)
+                _fighterVelocityPxPerTick *= FighterRangedGroundDrag;
+        }
+    }
+
+    private bool FighterRangedCanHit(Vector3 from, Vector3 to)
+    {
+        var main = Player?.MainScene;
+        if (main?.Terrain == null) return true;
+        Vector3 delta = to - from;
+        float dist = delta.Length();
+        if (dist < 0.35f) return true;
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool == null) return true;
+        // Same shortened voxel ray used by SmartInteractSystem/Ai014CanHit.
+        float castDist = Mathf.Max(0.05f, dist - Constants.BlockSize * 0.55f);
+        using var hit = tool.Raycast(from, delta / dist, castDist);
+        return hit == null;
+    }
+
+    private void FireFighterRangedArrow(Player target)
+    {
+        var spawner = Player?.MainScene?.SpawnManager;
+        if (spawner == null) return;
+        var spec = _fighterRangedSpec;
+        Vector3 center = FighterRangedCenter();
+        Vector3 targetCenter = FighterRangedTargetCenter(target);
+        Vector3 toTargetPx = (targetCenter - center) / FighterRangedPixel;
+        Vector3 jitter = NextFighterRangedJitter();
+        Vector3 aimPx = ComputeFighterRangedAim(toTargetPx, jitter);
+        Vector3 velocityPx = ComputeFighterRangedVelocity(aimPx, spec.SpeedPxPerTick);
+        // Vanilla moves chaserPosition2 one tick along the shot velocity before spawn.
+        Vector3 origin = center + velocityPx * FighterRangedPixel;
+        Color color = spec.DelayedArrowGravity
+            ? new Color(0.72f, 0.58f, 0.38f)
+            : new Color(1f, 0.6f, 0.24f);
+        var projectile = spawner.SpawnHostileProjectile(
+            origin,
+            velocityPx * (FighterRangedPixel * 60f),
+            color,
+            spec.Damage,
+            0.20f,
+            FighterRangedProjectileLifeSeconds,
+            target,
+            spec.ProjectileSprite,
+            4,
+            FighterRangedProjectilePixelSize,
+            12f,
+            false,
+            TypeId,
+            this);
+        if (spec.DelayedArrowGravity)
+        {
+            // Projectile 81 adds velocity.Y += 0.07 starting at ai[0] >= 20 (Terraria Y-down).
+            projectile.ArcGravity = WoodenArrowHostileGravityPxPerTickSq * FighterRangedPixel * 60f * 60f;
+            projectile.ArcGravityDelaySeconds = WoodenArrowHostileGravityStartTick / 60f;
+        }
+        FighterRangedShotsFired++;
+        FighterRangedLastShotDamage = spec.Damage;
+        FighterRangedLastShotSprite = spec.ProjectileSprite;
+        FighterRangedLastShotVelocityPxPerTick = velocityPx;
+    }
+
+    public void ResetFighterRangedStateForTest()
+    {
+        _fighterAttackDirection = 0;
+        _fighterAttackCooldown = 0f;
+        _fighterVelocityPxPerTick = Vector3.Zero;
+        _fighterTickAccumulator = 0f;
+        FighterRangedShotsFired = 0;
+        FighterRangedLastShotDamage = 0;
+        FighterRangedLastShotSprite = string.Empty;
+        FighterRangedLastShotVelocityPxPerTick = Vector3.Zero;
+    }
+
+    public void ForceFighterRangedGroundedForTest(bool grounded) =>
+        _fighterGroundedOverride = grounded;
+
+    public void ClearFighterRangedGroundedOverrideForTest() =>
+        _fighterGroundedOverride = null;
+
+    public void SetFighterRangedJitterForTest(float x, float y, float z) =>
+        _fighterJitterOverride = new Vector3(x, y, z);
+
+    public void ClearFighterRangedJitterForTest() =>
+        _fighterJitterOverride = null;
+
+    public void AdvanceFighterRangedForTest(int ticks)
+    {
+        if (!_fighterRangedActive) return;
+        Player? target = Player;
+        if (target == null || !GodotObject.IsInstanceValid(target) || target.IsDead) return;
+        for (int i = 0; i < Mathf.Max(0, ticks); i++)
+        {
+            if (IsDead) break;
+            StepFighterRangedTick(target);
+        }
+        ApplyFighterRangedVelocity();
+    }
+}

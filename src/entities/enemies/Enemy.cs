@@ -137,6 +137,8 @@ public partial class Enemy : Entity
             ConfigureJunglePlant();
         if (TypeId == "Vulture")
             ConfigureVulture();
+        if (TypeId is "SkeletonArcher" or "GoblinArcher")
+            ConfigureFighterRanged();
         if (TypeId is "DarkCaster" or "Tim" or "FireImp")
             ConfigureCaster();
         if (TypeId is "BurningSphere" or "WaterSphere" or "ChaosBall" or "ChaosBallTim")
@@ -312,6 +314,14 @@ public partial class Enemy : Entity
         }
         if (_vultureActive)
             _vultureDamaged = true;
+        if (_fighterRangedActive)
+        {
+            // Vanilla AI_003 archer justHit: ai[1] = 30, ai[2] = 0.
+            _fighterAttackCooldown = FighterRangedHitCooldownTicks;
+            _fighterAttackDirection = 0;
+            float scale = FighterRangedPixel * 60f;
+            _fighterVelocityPxPerTick = new Vector3(Velocity.X / scale, 0f, Velocity.Z / scale);
+        }
         if (TypeId == "TargetDummy")
         {
             TargetDummyHitCount++;
@@ -973,6 +983,14 @@ public partial class Enemy : Entity
         {
             // Vanilla AI_008 caster teleport/summon loop (Dark Caster, Tim, Fire Imp).
             TickCaster((float)delta);
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
+            return;
+        }
+        if (_fighterRangedActive && !IsDead)
+        {
+            // Vanilla AI_003 archer attack cycle (Skeleton Archer, Goblin Archer).
+            TickFighterRanged((float)delta);
             _model3d?.Update((float)delta);
             base._PhysicsProcess(delta);
             return;

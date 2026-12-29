@@ -137,6 +137,8 @@ public partial class Enemy : Entity
             ConfigureJunglePlant();
         if (TypeId == "Vulture")
             ConfigureVulture();
+        if (TypeId is "DarkCaster" or "Tim" or "FireImp")
+            ConfigureCaster();
         if (TypeId is "FungiSpore" or "Spore")
             ConfigureFungalSpore();
         if (TypeId is "Demon" or "VoodooDemon" or "Harpy" or "RedDevil" or "CaveBat" or
@@ -961,6 +963,14 @@ public partial class Enemy : Entity
             // Vanilla AI_014 standard bat flight (NPC 62/66 plus 51/60/93/121/137/150/151/152/634).
             TickDemon((float)delta);
             Velocity = Vector3.Zero;
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
+            return;
+        }
+        if (_casterActive && !IsDead)
+        {
+            // Vanilla AI_008 caster teleport/summon loop (Dark Caster, Tim, Fire Imp).
+            TickCaster((float)delta);
             _model3d?.Update((float)delta);
             base._PhysicsProcess(delta);
             return;

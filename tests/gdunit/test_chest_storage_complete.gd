@@ -151,16 +151,12 @@ func test_all_storage_chests_place_open_store_persist_and_hidden_fakes() -> void
 		assert_int(found_gold.CountItem("IronBar")).is_equal(2)
 		assert_object(found_gold.get_node_or_null("ChestModel")).is_not_null()
 
-	# 3. Hidden Fake_newchest1/2 register with TextureCopyLoad icons and Trapped Chest name.
-	var trapped_name := str(TranslationServer.translate("Items.ItemName.Fake_Chest"))
+	# 3. Hidden duplicate trap IDs stay internal-only (no registry/acquisition) while audit icons remain.
 	for item_id in ["Fake_newchest1", "Fake_newchest2"]:
-		var key := "Items.ItemName." + str(item_id)
-		var translated := str(TranslationServer.translate(key))
-		assert_bool(translated != key and not translated.is_empty()).override_failure_message(str(item_id) + " name").is_true()
-		assert_str(translated).is_equal(trapped_name)
 		player2.ClearMainInventory()
 		player2.GiveItem(str(item_id), 1)
-		assert_int(player2.CountInventoryItem(str(item_id))).is_equal(1)
+		assert_int(player2.CountInventoryItem(str(item_id))).override_failure_message(
+			str(item_id) + " must stay unregistered").is_equal(0)
 	for id_num in [3705, 3706]:
 		assert_bool(ResourceLoader.exists("res://resources/images/Item_%d.png" % id_num)).is_true()
 	await Helper.dispose_world(self, world2)

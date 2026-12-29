@@ -77,8 +77,18 @@ public partial class MiningSystemTests
         ItemRegistry.SetRegistry(ModLoader.Content.Items);
         Blocks.SetRegistry(ModLoader.Content.Blocks);
 
+        // VanillaToolStats mirrors the raw Item.cs table, including the 12 deprecated Lunar
+        // axes/chainsaws/hammers; only non-deprecated tools must exist in the item registry.
         foreach (string id in VanillaToolStats.AllIds)
+        {
+            if (VanillaDeprecatedItems.IsDeprecated(id))
+            {
+                AssertBool(ItemRegistry.Exists(id))
+                    .OverrideFailureMessage($"Deprecated tool {id} must stay unregistered").IsFalse();
+                continue;
+            }
             AssertBool(ItemRegistry.Exists(id)).OverrideFailureMessage($"Tool {id} is not registered as an item").IsTrue();
+        }
         foreach (var pair in ModLoader.Content.Items)
         {
             if (pair.Value.Category != ItemCategory.Tool) continue;

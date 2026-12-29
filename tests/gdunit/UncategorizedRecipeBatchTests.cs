@@ -9,8 +9,9 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// ITEM-STUB-UNCATEGORIZED-RECIPES audit: 610 uncategorized stubs, 13 icon mappings,
-/// and 215 recipe-backed items verified against VanillaRecipes.
+/// ITEM-STUB-UNCATEGORIZED-RECIPES audit: 583 registered uncategorized items, 215
+/// recipe-backed results, plus legacy/icon-only IDs verified as intentionally
+/// unavailable (ItemID.Sets.Deprecated / cursor-only / hidden duplicates).
 /// </summary>
 [TestSuite]
 public partial class UncategorizedRecipeBatchTests
@@ -325,15 +326,6 @@ public partial class UncategorizedRecipeBatchTests
         ("LunarTabletFragment", 2766),
         ("SolarTablet", 2767),
         ("DrillContainmentUnit", 2768),
-        ("VortexAxe", 2772),
-        ("VortexChainsaw", 2773),
-        ("VortexHammer", 2775),
-        ("NebulaAxe", 2777),
-        ("NebulaChainsaw", 2778),
-        ("NebulaHammer", 2780),
-        ("SolarFlareAxe", 2782),
-        ("SolarFlareChainsaw", 2783),
-        ("SolarFlareHammer", 2785),
         ("WhiteLunaticRobe", 2858),
         ("BlueLunaticRobe", 2859),
         ("StickyDynamite", 2896),
@@ -417,9 +409,6 @@ public partial class UncategorizedRecipeBatchTests
         ("LivingMahoganyLeafWand", 3361),
         ("YoyoBag", 3366),
         ("ConfettiCannon", 3369),
-        ("StardustAxe", 3462),
-        ("StardustChainsaw", 3463),
-        ("StardustHammer", 3465),
         ("WingsSolar", 3468),
         ("WingsVortex", 3469),
         ("WingsNebula", 3470),
@@ -457,17 +446,10 @@ public partial class UncategorizedRecipeBatchTests
         ("SkyFracture", 3787),
         ("AncientCloth", 3794),
         ("AleThrowingGlove", 3821),
-        ("GoblinBomberCap", 3849),
-        ("EtherianJavelin", 3850),
-        ("KoboldDynamiteBackpack", 3851),
-        ("BoringBow", 3853),
-        ("BossBagOgre", 3861),
-        ("BossBagDarkMage", 3862),
         ("StingerNecklace", 4007),
         ("MoltenCharm", 4038),
         ("AncientChisel", 4056),
         ("CarbonGuitar", 4057),
-        ("SkeletonBow", 4058),
         ("ThunderSpear", 4061),
         ("ThunderStaff", 4062),
         ("MaidHead2", 4132),
@@ -507,7 +489,6 @@ public partial class UncategorizedRecipeBatchTests
         ("StormTigerStaff", 4607),
         ("QuadBarrelShotgun", 4703),
         ("TragicUmbrella", 4707),
-        ("FirstFractal", 4722),
         ("SquirrelHook", 4759),
         ("BouncingShield", 4760),
         ("RockGolemHead", 4761),
@@ -524,7 +505,6 @@ public partial class UncategorizedRecipeBatchTests
         ("DeadMansSweater", 5007),
         ("TreasureMagnet", 5010),
         ("Mace", 5011),
-        ("SleepingIcon", 5013),
         ("PlaguebringerChestplate", 5046),
         ("RoninShirt", 5049),
         ("RoninPants", 5050),
@@ -599,24 +579,18 @@ public partial class UncategorizedRecipeBatchTests
         ("GraySwimshorts", 5650),
         ("HallowedCrown", 5660),
         ("TrueCopperShortsword", 5669),
-        ("DemonAltarIcon", 6135),
-        ("CrimsonAltarIcon", 6136),
-        ("Deprecated6143", 6143),
         ("GlacierFang", 6153),
         ("LightningStrike", 6155),
         ("SilverBracer", 6156),
         ("SnakeBand", 6157),
         ("MobiusStrip", 6158),
         ("WickedArmlet", 6159),
-        ("SharpBarb", 6160),
         ("OuroborosRing", 6162),
         ("TwilightGrasp", 6163),
         ("PoisonBarb", 6165),
         ("HarpyCharm", 6166),
         ("SnappingStone", 6167),
         ("AmmoCycler4", 6168),
-        ("TimerCrit", 6170),
-        ("BejeweledStaff", 6171),
         ("Pyroclast", 6178),
         ("ArmletOfRuin", 6179),
         ("SeraphNecklace", 6180),
@@ -629,26 +603,45 @@ public partial class UncategorizedRecipeBatchTests
         ("MysticArtsSash", 6189),
 ];
 
-    private static readonly System.Collections.Generic.HashSet<string> InternalIconOnly = new(StringComparer.Ordinal)
+    // ManaCloakStar (4143) is the only registered pickup whose vanilla Items.json name is empty.
+    private static readonly System.Collections.Generic.HashSet<string> EmptyVanillaNamePickups = new(StringComparer.Ordinal)
     {
-        "GoblinBomberCap", "EtherianJavelin", "KoboldDynamiteBackpack", "BoringBow",
-        "FirstFractal", "SleepingIcon", "Deprecated6143", "BossBagOgre", "BossBagDarkMage",
-        "ManaCloakStar", "DemonAltarIcon", "CrimsonAltarIcon",
+        "ManaCloakStar",
     };
+
+    private static readonly (string Id, int VanillaItemId)[] Unavailable =
+    [
+        // ItemID.Sets.Deprecated (Item.SetDefaults -> TurnToAir).
+        ("VortexAxe", 2772), ("VortexChainsaw", 2773), ("VortexHammer", 2775),
+        ("NebulaAxe", 2777), ("NebulaChainsaw", 2778), ("NebulaHammer", 2780),
+        ("SolarFlareAxe", 2782), ("SolarFlareChainsaw", 2783), ("SolarFlareHammer", 2785),
+        ("StardustAxe", 3462), ("StardustChainsaw", 3463), ("StardustHammer", 3465),
+        ("PhasicWarpEjector", 2881),
+        ("OgreMask", 3847), ("GoblinMask", 3848), ("GoblinBomberCap", 3849),
+        ("EtherianJavelin", 3850), ("KoboldDynamiteBackpack", 3851),
+        ("BossBagOgre", 3861), ("BossBagDarkMage", 3862),
+        ("ColorOnlyDye", 3978), ("ApplePieSlice", 4010), ("SkeletonBow", 4058),
+        ("FirstFractal", 4722), ("Deprecated6143", 6143),
+        ("SharpBarb", 6160), ("TimerCrit", 6170), ("BejeweledStaff", 6171),
+        // Internal cursor/hover icons and hidden duplicate trapped-chest IDs.
+        ("BoringBow", 3853), ("SleepingIcon", 5013),
+        ("DemonAltarIcon", 6135), ("CrimsonAltarIcon", 6136),
+        ("Fake_newchest1", 3705), ("Fake_newchest2", 3706),
+    ];
 
     [TestCase]
     [RequireGodotRuntime]
-    public void UncategorizedStubsHaveIconsNamesAndRecipes()
+    public void UncategorizedItemsHaveIconsNamesAndRecipes()
     {
         ModLoader.Initialize();
         var items = ModLoader.Content.Items;
         var recipes = ModLoader.Content.Recipes.ToList();
 
-        AssertInt(Batch.Length).IsEqual(610);
+        AssertInt(Batch.Length).IsEqual(583);
         foreach (var (id, vanillaId) in Batch)
         {
             AssertBool(items.ContainsKey(id)).OverrideFailureMessage($"Missing uncategorized item {id}").IsTrue();
-            if (!InternalIconOnly.Contains(id))
+            if (!EmptyVanillaNamePickups.Contains(id))
             {
                 string nameKey = $"Items.ItemName.{id}";
                 AssertString(TranslationServer.Translate(nameKey).ToString())
@@ -657,7 +650,7 @@ public partial class UncategorizedRecipeBatchTests
             else if (items.TryGetValue(id, out var placeholder))
             {
                 AssertBool(!string.IsNullOrWhiteSpace(placeholder.DisplayName))
-                    .OverrideFailureMessage($"Internal icon-only item {id} has no fallback display name").IsTrue();
+                    .OverrideFailureMessage($"Unnamed pickup {id} has no fallback display name").IsTrue();
             }
             string iconPath = $"res://resources/images/Item_{vanillaId}.png";
             AssertBool(ResourceLoader.Exists(iconPath))
@@ -687,4 +680,43 @@ public partial class UncategorizedRecipeBatchTests
         }
         AssertInt(recipeCount).IsEqual(215);
     }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void DeprecatedAndInternalOnlyItemsStayUnregistered()
+    {
+        ModLoader.Initialize();
+        var items = ModLoader.Content.Items;
+        AssertInt(Unavailable.Length).IsEqual(34);
+        foreach (var (id, vanillaId) in Unavailable)
+        {
+            bool internalOnly = id is "BoringBow" or "SleepingIcon" or "DemonAltarIcon" or
+                "CrimsonAltarIcon" or "Fake_newchest1" or "Fake_newchest2";
+            AssertBool(VanillaDeprecatedItems.IsDeprecated(vanillaId))
+                .OverrideFailureMessage($"{id} ({vanillaId}) deprecated-set membership mismatch")
+                .IsEqual(!internalOnly);
+            AssertBool(items.ContainsKey(id))
+                .OverrideFailureMessage($"{id} must not be registered as an obtainable item").IsFalse();
+            AssertBool(HasNoCraftingRecipe(id))
+                .OverrideFailureMessage($"{id} should have no recipe").IsTrue();
+            string iconPath = $"res://resources/images/Item_{vanillaId}.png";
+            AssertBool(ResourceLoader.Exists(iconPath))
+                .OverrideFailureMessage($"Missing audit icon {iconPath} for {id}").IsTrue();
+            AssertObject(ItemIcons.Icon(id))
+                .OverrideFailureMessage($"ItemIcons.Icon null for unavailable {id}").IsNotNull();
+        }
+
+        // Non-deprecated IDs retained by Item.SetDefaults in 1.4.8.5 remain available.
+        AssertBool(items.ContainsKey("BoneBlock")).IsTrue();
+        AssertBool(items.ContainsKey("ManaCloakStar")).IsTrue();
+        AssertBool(items.ContainsKey("BoringBow")).IsFalse();
+        AssertBool(items.ContainsKey("SleepingIcon")).IsFalse();
+        AssertBool(items.ContainsKey("DemonAltarIcon")).IsFalse();
+        AssertBool(items.ContainsKey("CrimsonAltarIcon")).IsFalse();
+        AssertBool(items.ContainsKey("Fake_newchest1")).IsFalse();
+        AssertBool(items.ContainsKey("Fake_newchest2")).IsFalse();
+    }
+
+    private static bool HasNoCraftingRecipe(string itemId) =>
+        !ModLoader.Content.Recipes.Any(r => r.ResultItemId == itemId);
 }

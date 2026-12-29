@@ -87,7 +87,6 @@ const ALL_ITEMS := [
 	"SeaweedPlanter",
 	"FireworksBox",
 	"SmokeBlock",
-	"PhasicWarpEjector",
 	"CrimsonHeart",
 	"Sundial",
 	"SharpeningStation",

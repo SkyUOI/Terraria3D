@@ -30,7 +30,6 @@ const ICONS := {
 	"FlamingMace": 5012,
 	"SlimeSpear": 5687,
 	"DaybloomStaff": 6152,
-	"BejeweledStaff": 6171,
 }
 
 const RECIPES := [
@@ -89,7 +88,7 @@ func test_remaining_magic_melee_weapons_icons_recipes_bow_and_drops() -> void:
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
 
-	# Vanilla names, imported icons and inventory registration for all 28 items.
+	# Vanilla names, imported icons and inventory registration for all 27 items.
 	for item_id in ICONS:
 		assert_bool(ResourceLoader.exists("res://resources/images/Item_%d.png" % int(ICONS[item_id]))).override_failure_message(
 			"Missing imported icon for " + str(item_id)).is_true()

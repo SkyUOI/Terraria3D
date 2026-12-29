@@ -34,9 +34,7 @@ internal static class VanillaAccessoryUpgradeItems2
         mod.AddItem("Sextant", new ItemType(DisplayName: "Sextant", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("SharkToothNecklace", new ItemType(DisplayName: "Shark Tooth Necklace", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("MobiusStrip", new ItemType(DisplayName: "Mobius Strip", Category: ItemCategory.Accessory, MaxStack: 1, WhipRangeBonus: 0.1f));
-        mod.AddItem("SharpBarb", new ItemType(DisplayName: "Razortip", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("PoisonBarb", new ItemType(DisplayName: "Poison Barb", Category: ItemCategory.Accessory, MaxStack: 1));
-        mod.AddItem("TimerCrit", new ItemType(DisplayName: "Enchanted Timer", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("FlyingCarpet", new ItemType(DisplayName: "Flying Carpet", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("HandWarmer", new ItemType(DisplayName: "Hand Warmer", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("AnglerTackleBag", new ItemType(DisplayName: "Angler Tackle Bag", Category: ItemCategory.Accessory, MaxStack: 1));

@@ -30,7 +30,11 @@ public partial class ItemRegistryDuplicateAliasTests
     {
         Init();
         var items = ModLoader.Content.Items;
-        AssertInt(items.Count).OverrideFailureMessage("Registry must contain exactly 6195 unique items").IsEqual(6195);
+        int count = items.Count;
+        // 6,195 vanilla ItemIDs - 28 deprecated - 6 internal-only + PlanterasBulb (map helper) = 6,162.
+        AssertInt(count).OverrideFailureMessage(
+            $"Registry must contain exactly 6162 unique items (6195 minus 34 excluded + PlanterasBulb), got {count}")
+            .IsEqual(6162);
 
         var seen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (string id in items.Keys)

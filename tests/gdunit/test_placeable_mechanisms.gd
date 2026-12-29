@@ -81,7 +81,6 @@ const ITEMS := {
 	"SeaweedPlanter": 2496,
 	"FireworksBox": 2700,
 	"SmokeBlock": 2868,
-	"PhasicWarpEjector": 2881,
 	"CrimsonHeart": 3062,
 	"Sundial": 3064,
 	"SharpeningStation": 3198,

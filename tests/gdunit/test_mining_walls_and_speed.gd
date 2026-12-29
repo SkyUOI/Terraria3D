@@ -173,7 +173,6 @@ func test_wall_hammer_accumulation_cracks_dust_and_all_hammers() -> void:
 		["ChlorophyteJackhammer", 90],
 		["ChlorophyteWarhammer", 90],
 		["Hammush", 85],
-		["NebulaHammer", 100],
 		["TheAxe", 100],
 		["BloodHamaxe", 80],
 	]

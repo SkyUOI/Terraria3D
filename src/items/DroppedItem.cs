@@ -62,6 +62,10 @@ public partial class DroppedItem : RigidBody3D
     public const float GoldRingCoinGrabRangeBonus = 350f * 0.03125f;
     /// <summary>Vanilla Item.treasureGrabRange = 150 px added by Treasure Magnet and Hand of Creation.</summary>
     public const float TreasureMagnetGrabRangeBonus = 150f * 0.03125f;
+    /// <summary>Vanilla Item.manaGrabRange = 300 px; ManaCloakStar (4143) always gets this bonus.</summary>
+    public const float ManaCloakStarGrabRangeBonus = 300f * 0.03125f;
+    /// <summary>Vanilla WorldItem.UpdateItem: ManaCloakStar despawns after 300 ticks (5 seconds).</summary>
+    public const float ManaCloakStarDespawnTime = 5f;
 
     /// <summary>Live pickup range including vanilla accessory grab-range bonuses.</summary>
     public float EffectivePickupRadius
@@ -70,8 +74,10 @@ public partial class DroppedItem : RigidBody3D
         {
             float radius = PickupRadius;
             if (Target == null || !GodotObject.IsInstanceValid(Target)) return radius;
-            if ((ItemId == "Heart" || ItemId == "Star"))
+            if (ItemId == "Heart" || ItemId == "Star")
                 radius += Target.HeartPickupRangeBonus;
+            if (ItemId == "ManaCloakStar")
+                radius += ManaCloakStarGrabRangeBonus;
             if (Target.Equipment.HasAccessory("TreasureMagnet") ||
                 Target.Equipment.HasAccessory("HandOfCreation"))
                 radius += TreasureMagnetGrabRangeBonus;
@@ -91,13 +97,25 @@ public partial class DroppedItem : RigidBody3D
         if (IsCoinItem(ItemId) && Target != null && GodotObject.IsInstanceValid(Target) &&
             Target.HasGoldRingEquipped)
             PickupRadius += GoldRingCoinGrabRangeBonus;
+        if (ItemId == "ManaCloakStar")
+        {
+            // Vanilla ItemID.Sets.ItemNoGravity[4143] + WorldItem 300-tick lifetime.
+            _baseGravityScale = 0f;
+            GravityScale = 0f;
+            DespawnTime = ManaCloakStarDespawnTime;
+        }
         CreateVisual();
-        // Apply a small random bounce so the item pops out of the dead entity
-        var impulse = new Vector3(
-            (float)(GD.Randf() - 0.5f) * 2f,
-            (float)GD.Randf() * 4f + 2f,
-            (float)(GD.Randf() - 0.5f) * 2f
-        );
+        // Apply a small random bounce so the item pops out of the dead entity.
+        // ManaCloakStar uses vanilla's no-gravity random drift instead.
+        var impulse = ItemId == "ManaCloakStar"
+            ? new Vector3(
+                (float)(GD.Randf() - 0.5f) * 0.4f,
+                (float)(GD.Randf() - 0.5f) * 0.4f,
+                (float)(GD.Randf() - 0.5f) * 0.4f)
+            : new Vector3(
+                (float)(GD.Randf() - 0.5f) * 2f,
+                (float)GD.Randf() * 4f + 2f,
+                (float)(GD.Randf() - 0.5f) * 2f);
         ApplyCentralImpulse(impulse);
     }
 
@@ -318,6 +336,7 @@ public partial class DroppedItem : RigidBody3D
     {
         if (id == "Heart") player.Health = Mathf.Min(player.EffectiveMaxHealth, player.Health + 20);
         else if (id == "Star") player.Mana = Mathf.Min(player.EffectiveMaxMana, player.Mana + 100);
+        else if (id == "ManaCloakStar") player.Mana = Mathf.Min(player.EffectiveMaxMana, player.Mana + 50);
         else return false;
         audio.SoundManager.PlayGrab();
         return true;

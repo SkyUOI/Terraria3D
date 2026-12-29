@@ -22,7 +22,6 @@ internal static class VanillaRemainingMagicMeleeItems
         mod.AddItem("SpectreStaff", new ItemType(DisplayName: "Spectre Staff", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 65));
         mod.AddItem("ThunderStaff", new ItemType(DisplayName: "Thunder Zapper", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 24));
         mod.AddItem("DaybloomStaff", new ItemType(DisplayName: "Daybloom Staff", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 8));
-        mod.AddItem("BejeweledStaff", new ItemType(DisplayName: "Bejeweled Staff", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 27));
 
         // Melee/throwing weapons and flails.
         mod.AddItem("Spear", new ItemType(DisplayName: "Spear", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 8));

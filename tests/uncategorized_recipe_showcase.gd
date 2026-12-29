@@ -11,18 +11,7 @@ var ui: Control
 
 const ITEMS := [
 	"Beenade",
-	"GoblinBomberCap",
-	"EtherianJavelin",
-	"KoboldDynamiteBackpack",
-	"BoringBow",
-	"BossBagOgre",
-	"BossBagDarkMage",
 	"ManaCloakStar",
-	"FirstFractal",
-	"SleepingIcon",
-	"DemonAltarIcon",
-	"CrimsonAltarIcon",
-	"Deprecated6143",
 	"Goggles",
 	"BandofStarpower",
 	"Sign",

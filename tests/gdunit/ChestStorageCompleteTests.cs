@@ -9,8 +9,8 @@ namespace Terraria3D.Tests;
 /// <summary>
 /// CHEST-STORAGE-COMPLETE: every vanilla storage-chest drop has a closed/ajar/open placed
 /// model (including SkywareChest, LihzahrdChest, Chest and the GoldenChest "Golden" alias),
-/// and the two hidden 1.4.8.5 trap duplicates register with TextureCopyLoad icons and the
-/// Trapped Chest localization fallback.
+/// and the two hidden 1.4.8.5 trap duplicate IDs stay internal-only while retaining their
+/// TextureCopyLoad icons for the vanilla icon audit.
 /// </summary>
 [TestSuite]
 public partial class ChestStorageCompleteTests
@@ -66,25 +66,18 @@ public partial class ChestStorageCompleteTests
 
     [TestCase]
     [RequireGodotRuntime]
-    public void HiddenFakeNewChestDuplicatesRegisterWithVanillaFallback()
+    public void HiddenFakeNewChestDuplicatesStayInternalWithAuditIcons()
     {
         ModLoader.Initialize();
-        string trappedName = TranslationServer.Translate("Items.ItemName.Fake_Chest").ToString();
         foreach (var (id, icon) in new[] { ("Fake_newchest1", "Item_3705"), ("Fake_newchest2", "Item_3706") })
         {
-            AssertBool(ModLoader.Content.Items.ContainsKey(id)).OverrideFailureMessage($"Missing {id}").IsTrue();
-            AssertBool(ModLoader.Content.Items.TryGetValue(id, out var item))
-                .OverrideFailureMessage($"Missing {id} in content registry").IsTrue();
-            AssertString(item!.DisplayName).IsEqual("Trapped Chest");
-            AssertInt((int)item.Category).IsEqual((int)ItemCategory.Block);
-            AssertInt(item.MaxStack).IsEqual(999);
+            AssertBool(VanillaInternalOnlyItems.IsInternalOnly(id))
+                .OverrideFailureMessage($"{id} should be classified internal-only").IsTrue();
+            AssertBool(ModLoader.Content.Items.ContainsKey(id))
+                .OverrideFailureMessage($"{id} has no name/source and must stay unregistered").IsFalse();
             AssertObject(ItemIcons.Icon(id)).OverrideFailureMessage($"{id} icon failed").IsNotNull();
             AssertObject(ItemIcons.Icon(id)).OverrideFailureMessage($"{id} should map to {icon}")
                 .IsSame(LocalAssets.Image(icon));
-            string key = $"Items.ItemName.{id}";
-            string localized = TranslationServer.Translate(key).ToString();
-            AssertString(localized).OverrideFailureMessage($"{id} missing localization").IsNotEqual(key);
-            AssertString(localized).OverrideFailureMessage($"{id} should fall back to Trapped Chest").IsEqual(trappedName);
         }
     }
 }

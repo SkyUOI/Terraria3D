@@ -143,9 +143,8 @@ internal static class VanillaRemainingFakeChestDecorItems
         mod.AddItem("Fake_OfficeChest", new ItemType(DisplayName: "Trapped Office Chest", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("Fake_ForbiddenChest", new ItemType(DisplayName: "Trapped Forbidden Chest", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("Fake_BoulderChest", new ItemType(DisplayName: "Trapped Boulder Chest", Category: ItemCategory.Block, MaxStack: 999));
-        // Hidden 1.4.8.5 duplicate trap items (ItemID 3705/3706): TextureCopyLoad points
-        // both at Item_3665 and the unused placeStyles 52/53 have no WorldGen drop/localization.
-        mod.AddItem("Fake_newchest1", new ItemType(DisplayName: "Trapped Chest", Category: ItemCategory.Block, MaxStack: 999));
-        mod.AddItem("Fake_newchest2", new ItemType(DisplayName: "Trapped Chest", Category: ItemCategory.Block, MaxStack: 999));
+        // Hidden 1.4.8.5 duplicate trap IDs (ItemID 3705/3706, TextureCopyLoad -> Item_3665,
+        // unused placeStyles 52/53) have no name/source and stay excluded as internal-only
+        // entries; ItemIcons keeps their copied icons for the vanilla texture audit.
     }
 }

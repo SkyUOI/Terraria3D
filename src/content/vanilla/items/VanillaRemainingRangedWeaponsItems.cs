@@ -36,10 +36,10 @@ internal static class VanillaRemainingRangedWeaponsItems
         mod.AddItem("WaterGun", new ItemType(DisplayName: "Water Gun", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 0));
         mod.AddItem("ShimmerGun", new ItemType(DisplayName: "Shimmer Gun", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 0));
 
-        // Throwing knives and the Skull Bow.
+        // Throwing knives. SkeletonBow (4058, Skull Bow) is ItemID.Sets.Deprecated in 1.4.8.5
+        // and intentionally omitted; its icon mapping remains for audit/showcase use.
         mod.AddItem("ThrowingKnife", new ItemType(DisplayName: "Throwing Knife", Category: ItemCategory.Weapon, MaxStack: 999, Damage: 12));
         mod.AddItem("PoisonedKnife", new ItemType(DisplayName: "Poisoned Knife", Category: ItemCategory.Weapon, MaxStack: 999, Damage: 14, CritBonus: 4));
-        mod.AddItem("SkeletonBow", new ItemType(DisplayName: "Skull Bow", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 8, Tooltip: "Uses arrows as ammo"));
 
         // Onyx Blaster crafting material.
         mod.AddItem("DarkShard", new ItemType(DisplayName: "Dark Shard", Category: ItemCategory.Material, MaxStack: 999));

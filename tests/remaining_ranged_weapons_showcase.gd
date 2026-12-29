@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Rendered Vulkan showcase for remaining ranged weapons:
-# 01: Inventory with all 27 item icons.
+# 01: Inventory with all 26 valid item icons (deprecated SkeletonBow omitted).
 # 02: Bestiary Skeleton Sniper drop list showing Sniper Rifle.
 # Run via capture-game.sh at 1536x900, 1280x720 and 1024x768.
 
@@ -12,7 +12,7 @@ const ITEMS := [
 	"SniperRifle", "SnowballCannon", "DartPistol", "DartRifle", "NailGun",
 	"SuperStarCannon", "QuadBarrelShotgun", "FireworksLauncher", "OnyxBlaster",
 	"PainterPaintballGun", "ConfettiGun", "WaterGun", "ShimmerGun",
-	"ThrowingKnife", "PoisonedKnife", "SkeletonBow", "DarkShard",
+	"ThrowingKnife", "PoisonedKnife", "DarkShard",
 ]
 
 func _initialize() -> void:

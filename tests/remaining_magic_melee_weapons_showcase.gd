@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Rendered Vulkan showcase for remaining magic/melee/summon weapons:
-# 01: Inventory with all 28 item icons.
+# 01: Inventory with all 27 valid item icons (deprecated BejeweledStaff omitted).
 # 02: Spectre armor equipped with all 28 items and Pulse Bow selected.
 # Run via capture-game.sh at 1536x900, 1280x720 and 1024x768.
 
@@ -12,7 +12,7 @@ const ITEMS := [
 	"BrokenHeroSword", "Sickle", "FruitcakeChakram", "PulseBow", "DeadlySphereStaff",
 	"RedsYoyo", "ValkyrieYoyo", "BoneDagger", "ThunderSpear", "ThunderStaff",
 	"BabyBirdStaff", "StormTigerStaff", "Mace", "FlamingMace", "SlimeSpear",
-	"DaybloomStaff", "BejeweledStaff",
+	"DaybloomStaff",
 ]
 
 func _initialize() -> void:

@@ -9,7 +9,7 @@ namespace Terraria3D.Tests;
 
 /// <summary>
 /// FAKE-CHEST-TRAPS: every Fake_* chest model has the trapped metadata triple and is
-/// recognized as a non-storage trap switch; the hidden Fake_newchest1/2 stubs stay inert.
+/// recognized as a non-storage trap switch; hidden Fake_newchest1/2 IDs stay unregistered/inert.
 /// </summary>
 [TestSuite]
 public partial class FakeChestTrapTests
@@ -55,7 +55,9 @@ public partial class FakeChestTrapTests
         AssertBool(trappedIds.Contains("Fake_GoldenChest")).IsTrue();
         AssertBool(trappedIds.Contains("Fake_BoulderChest")).IsTrue();
 
-        // Hidden duplicate stubs and normal storage chests must not enter the trapped path.
+        // Hidden duplicate IDs and normal storage chests must not enter the trapped path.
+        AssertBool(items.ContainsKey("Fake_newchest1")).IsFalse();
+        AssertBool(items.ContainsKey("Fake_newchest2")).IsFalse();
         AssertBool(PlacedChest.IsTrappedChestItem("Fake_newchest1")).IsFalse();
         AssertBool(PlacedChest.IsTrappedChestItem("Fake_newchest2")).IsFalse();
         AssertBool(PlacedChest.IsTrappedChestItem("Chest")).IsFalse();

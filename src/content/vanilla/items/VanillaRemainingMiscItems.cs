@@ -147,6 +147,9 @@ internal static class VanillaRemainingMiscItems
         mod.AddItem("AmmoCyclerFullInv", new ItemType(DisplayName: "Chaos Cylinder (Full)", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("AmmoCyclerRandom", new ItemType(DisplayName: "Chaos Cylinder (Random)", Category: ItemCategory.Accessory, MaxStack: 1));
         mod.AddItem("OldStyleParkourBookInactive", new ItemType(DisplayName: "Guide to Old World Parkour (Inactive)", Category: ItemCategory.Accessory, MaxStack: 1));
+        // Vanilla ItemID 4143 (ProjectileID.ManaCloakStar 723 drop): instant +50 mana pickup,
+        // no gravity, +300 px grab range, despawns after 300 ticks (WorldItem.UpdateItem).
+        mod.AddItem("ManaCloakStar", new ItemType(DisplayName: "Mana Cloak Star", Category: ItemCategory.Material, MaxStack: 1));
         VanillaFoodItems.Register(mod);
     }
 }

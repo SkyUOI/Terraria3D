@@ -1,8 +1,8 @@
 extends SceneTree
 
-# Rendered Vulkan showcase for whips, yoyos and Lunar pillar drills/chainsaws:
-# 01: Inventory with all 24 item icons.
-# 02: Stardust armor equipped with all 24 items and Constellation whip selected.
+# Rendered Vulkan showcase for whips, yoyos and Lunar pillar drills:
+# 01: Inventory with all 20 valid item icons (deprecated pillar chainsaws omitted).
+# 02: Stardust armor equipped with all 20 items and Constellation whip selected.
 # Run via capture-game.sh at 1536x900, 1280x720 and 1024x768.
 
 var output := OS.get_environment("SCREENSHOT_DIR")
@@ -11,7 +11,6 @@ const ITEMS := [
 	"CorruptWhip", "CrimsonWhip", "MeteorWhip", "ConstellationWhip", "SlimeWhip",
 	"WoodYoyo", "CorruptYoyo", "CrimsonYoyo", "JungleYoyo",
 	"VortexDrill", "NebulaDrill", "SolarFlareDrill", "StardustDrill",
-	"VortexChainsaw", "NebulaChainsaw", "SolarFlareChainsaw", "StardustChainsaw",
 ]
 
 func _initialize() -> void:

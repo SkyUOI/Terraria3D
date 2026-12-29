@@ -40,7 +40,9 @@ internal static class DropVisual
             string id = file[..^4];
             Models.Add(id);
             ModelsByLower.TryAdd(id, id);
-            if (id == "ColorOnlyDye") continue;
+            // Vanilla Item.SetDefaults turns deprecated IDs to air; icon-only/hidden IDs have
+            // no acquisition path. Keep their .res art for audit/showcase but never register them.
+            if (VanillaInternalOnlyItems.IsUnavailable(id)) continue;
             // Preserve explicitly registered items, including case-only aliases
             // (BandOfRegeneration/CloudInABottle/WandOfSparking) and LeatherWhip/BlandWhip.
             if (existingIds.Contains(id)) continue;

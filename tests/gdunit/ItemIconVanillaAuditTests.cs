@@ -11,9 +11,10 @@ namespace Terraria3D.Tests;
 /// <summary>
 /// UI-ITEM-ICON-VANILLA-TEXTURE-AUDIT:
 /// All 6,195 vanilla 1.4.8.5 item sprites are present under resources/images, with
-/// TextureCopyLoad fake chests matching their copy targets. Restored sprites resolve
-/// directly from LocalAssets instead of falling back to model metadata, and the
-/// previously wrong WoodenHammer/Switch/Teleporter mappings point at Item 196/538/1263.
+/// TextureCopyLoad fake chests matching their copy targets. 6,162 items are registered
+/// (6,195 ItemIDs - 28 deprecated - 6 cursor-only/hidden IDs + PlanterasBulb helper).
+/// Restored sprites resolve directly from LocalAssets instead of falling back to model
+/// metadata, and the WoodenHammer/Switch/Teleporter mappings point at Item 196/538/1263.
 /// </summary>
 [TestSuite]
 public partial class ItemIconVanillaAuditTests
@@ -95,7 +96,7 @@ public partial class ItemIconVanillaAuditTests
 
     private static void RequireItems()
     {
-        AssertBool(ModLoader.Content.Items.Count >= 6195).OverrideFailureMessage("Item registry shrank").IsTrue();
+        AssertInt(ModLoader.Content.Items.Count).OverrideFailureMessage("Expected 6162 registered items after deprecated/internal exclusions").IsEqual(6162);
     }
 
     [TestCase]
@@ -162,7 +163,9 @@ public partial class ItemIconVanillaAuditTests
         var items = ModLoader.Content.Items;
         foreach (var (id, vanillaId) in RestoredSprites)
         {
-            AssertBool(items.ContainsKey(id)).OverrideFailureMessage($"Missing registered item {id}").IsTrue();
+            // Deprecated/icon-only IDs (OgreMask, GoblinMask) stay unregistered but keep audit icons.
+            if (!VanillaInternalOnlyItems.IsUnavailable(id))
+                AssertBool(items.ContainsKey(id)).OverrideFailureMessage($"Missing registered item {id}").IsTrue();
             string path = $"res://resources/images/Item_{vanillaId}.png";
             AssertBool(ResourceLoader.Exists(path)).OverrideFailureMessage($"Missing restored {path}").IsTrue();
             var expected = LocalAssets.Image($"Item_{vanillaId}");
@@ -211,6 +214,6 @@ public partial class ItemIconVanillaAuditTests
             AssertObject(icon).OverrideFailureMessage($"Fake chest {id} missing icon").IsNotNull();
             if (icon != null) AssertInt(icon.GetWidth()).OverrideFailureMessage($"{id} icon width").IsGreater(0);
         }
-        AssertInt(fakeCount).OverrideFailureMessage("Fake chest registry count changed").IsEqual(78);
+        AssertInt(fakeCount).OverrideFailureMessage("Fake chest registry count changed after excluding hidden duplicates").IsEqual(76);
     }
 }

@@ -37,7 +37,8 @@ public partial class ItemRarityColorTests
         AssertInt(missing.Count)
             .OverrideFailureMessage($"Item IDs without numeric ItemID mapping: {string.Join(",", missing)}")
             .IsEqual(0);
-        AssertInt(items.Count).OverrideFailureMessage("Expected all 6195 vanilla items registered").IsEqual(6195);
+        // 6,195 vanilla ItemIDs - 28 deprecated - 6 internal-only + PlanterasBulb = 6,162.
+        AssertInt(items.Count).OverrideFailureMessage("Expected 6162 registered items (34 deprecated/internal IDs stay absent)").IsEqual(6162);
 
         // Known vanilla Item.rare values from Item.cs SetDefaults1..5 / SetFoodDefaults.
         AssertInt(Get("DirtBlock")).IsEqual(0);

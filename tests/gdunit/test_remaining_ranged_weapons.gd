@@ -21,7 +21,6 @@ const ICONS := {
 	"DartPistol": 3007,
 	"DartRifle": 3008,
 	"NailGun": 3107,
-	"SkeletonBow": 4058,
 	"SuperStarCannon": 4060,
 	"QuadBarrelShotgun": 4703,
 	"FireworksLauncher": 3546,
@@ -87,7 +86,7 @@ func test_remaining_ranged_weapons_icons_recipes_bow_and_drops() -> void:
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
 
-	# Vanilla names, imported original icons and inventory registration for all 27 items.
+	# Vanilla names, imported original icons and inventory registration for all 26 items.
 	for item_id in ICONS:
 		assert_bool(ResourceLoader.exists("res://resources/images/Item_%d.png" % int(ICONS[item_id]))).override_failure_message(
 			"Missing imported icon for " + str(item_id)).is_true()
@@ -123,19 +122,6 @@ func test_remaining_ranged_weapons_icons_recipes_bow_and_drops() -> void:
 				player.GiveItem(str(entry[0]), qty)
 		assert_bool(player.CraftItem(result_id)).override_failure_message(
 			result_id + " recipe should fail when short").is_false()
-
-	# Skull Bow (SkeletonBow) uses the generic bow path: consumes WoodenArrow and spawns ArrowProjectile.
-	player.ClearMainInventory()
-	player.GiveItem("SkeletonBow", 1)
-	player.GiveItem("WoodenArrow", 5)
-	assert_bool(player.SelectItemById("SkeletonBow")).is_true()
-	await get_tree().create_timer(0.20).timeout
-	player.UseSelectedItem()
-	await get_tree().process_frame
-	assert_int(int(player.CountInventoryItem("WoodenArrow"))).override_failure_message(
-		"Skull Bow should consume one arrow per shot").is_equal(4)
-	assert_bool(get_tree().get_nodes_in_group("arrow_projectile").size() >= 1).override_failure_message(
-		"Skull Bow should spawn an ArrowProjectile").is_true()
 
 	# Bestiary drop rows verify all wired loot tables.
 	var ui = world.get_node("MainGameUI")

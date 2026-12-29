@@ -1,12 +1,12 @@
 extends SceneTree
 
 # Rendered Vulkan showcase for endgame lunar/pickaxe tools:
-# 01: Inventory with all 15 tool icons.
-# 02: Solar Flare armor equipped with all 15 tools in inventory and Solar Flare Pickaxe selected.
+# 01: Inventory with all 7 vanilla-valid tool icons (pillar axes/hammers are deprecated in 1.4.8.5).
+# 02: Solar Flare armor equipped with all 7 tools in inventory and Solar Flare Pickaxe selected.
 # Run via capture-game.sh at 1536x900, 1280x720 and 1024x768.
 
 var output := OS.get_environment("SCREENSHOT_DIR")
-const TOOLS := ["VortexAxe", "VortexHammer", "VortexPickaxe", "NebulaAxe", "NebulaHammer", "NebulaPickaxe", "SolarFlareAxe", "SolarFlareHammer", "SolarFlarePickaxe", "StardustAxe", "StardustHammer", "StardustPickaxe", "SpectrePickaxe", "FossilPickaxe", "PickaxeAxe"]
+const TOOLS := ["VortexPickaxe", "NebulaPickaxe", "SolarFlarePickaxe", "StardustPickaxe", "SpectrePickaxe", "FossilPickaxe", "PickaxeAxe"]
 
 func _initialize() -> void:
 	call_deferred("run")

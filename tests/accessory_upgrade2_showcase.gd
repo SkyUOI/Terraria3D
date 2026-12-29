@@ -32,9 +32,7 @@ const ALL_ITEMS := [
 	"Sextant",
 	"SharkToothNecklace",
 	"MobiusStrip",
-	"SharpBarb",
 	"PoisonBarb",
-	"TimerCrit",
 	"FlyingCarpet",
 	"HandWarmer",
 	"AnglerTackleBag",
@@ -122,7 +120,7 @@ func run() -> void:
 	var tip1: bool = await _page(ALL_ITEMS, 0, "01_all_accessory_upgrade2_items")
 	var page2 := ["AnglerTackleBag", "LavaproofTackleBag", "MasterNinjaGear", "YoyoBag", "MagicYoyoBag", "ArchitectGizmoPack", "HandOfCreation", "FishFinder", "StingerNecklace", "OuroborosRing", "SweetBarb", "CatalystBand", "MysticArtsSash"]
 	var tip2: bool = await _page(page2, 2, "02_crafted_combo_accessories")
-	var page3 := ["HighTestFishingLine", "AnglerEarring", "TackleBox", "LavaFishingHook", "BlackBelt", "Tabi", "YoYoGlove", "StrungCounterweight", "MagicString", "BrickLayer", "ExtendoGrip", "PaintSprayer", "PortableCementMixer", "TreasureMagnet", "PortableStool", "AncientChisel", "FishermansGuide", "WeatherRadio", "Sextant", "SharkToothNecklace", "MobiusStrip", "SharpBarb", "PoisonBarb", "TimerCrit", "FlyingCarpet", "HandWarmer"]
+	var page3 := ["HighTestFishingLine", "AnglerEarring", "TackleBox", "LavaFishingHook", "BlackBelt", "Tabi", "YoYoGlove", "StrungCounterweight", "MagicString", "BrickLayer", "ExtendoGrip", "PaintSprayer", "PortableCementMixer", "TreasureMagnet", "PortableStool", "AncientChisel", "FishermansGuide", "WeatherRadio", "Sextant", "SharkToothNecklace", "MobiusStrip", "PoisonBarb", "FlyingCarpet", "HandWarmer"]
 	var tip3: bool = await _page(page3, 21, "03_base_accessory_components_and_148_items")
 	var tip4: bool = await _page(["LargeAmethyst", "LargeTopaz", "LargeSapphire", "LargeEmerald", "LargeRuby", "LargeDiamond", "LargeAmber"], 2, "04_large_gem_items")
 	print("Accessory upgrade2 showcase complete: items=%d tooltips=%s/%s/%s/%s" % [ALL_ITEMS.size(), str(tip1), str(tip2), str(tip3), str(tip4)])

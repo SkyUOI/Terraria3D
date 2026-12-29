@@ -89,7 +89,6 @@ internal static class VanillaRemainingPlaceableMechanismItems
         mod.AddItem("SeaweedPlanter", new ItemType(DisplayName: "Seaweed Planter", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("FireworksBox", new ItemType(DisplayName: "Fireworks Box", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("SmokeBlock", new ItemType(DisplayName: "Smoke Block", Category: ItemCategory.Block, MaxStack: 999));
-        mod.AddItem("PhasicWarpEjector", new ItemType(DisplayName: "Phasic Warp Ejector", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("CrimsonHeart", new ItemType(DisplayName: "Crimson Heart", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("Sundial", new ItemType(DisplayName: "Enchanted Sundial", Category: ItemCategory.Block, MaxStack: 999));
         mod.AddItem("SharpeningStation", new ItemType(DisplayName: "Sharpening Station", Category: ItemCategory.Block, MaxStack: 999));

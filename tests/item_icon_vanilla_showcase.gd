@@ -2,7 +2,8 @@ extends SceneTree
 
 # Rendered Vulkan showcase for UI-ITEM-ICON-VANILLA-TEXTURE-AUDIT:
 # 01: Inventory page with corrected WoodenHammer/Switch/Teleporter icons,
-#     ApplePieSlice frame-0 crop, Feywood fake-chest copy and restored sprites.
+#     Feywood fake-chest copy and restored sprites (deprecated/icon-only IDs are
+#     covered by ItemIconVanillaAuditTests and stay out of inventory acquisition).
 # 02: Remaining restored paintings, dyes, trophies and wrecks/practice items.
 
 var output := OS.get_environment("SCREENSHOT_DIR")
@@ -14,7 +15,6 @@ const ITEMS := [
 	"WoodenHammer",
 	"Switch",
 	"Teleporter",
-	"ApplePieSlice",
 	"FeywoodChest",
 	"Fake_FeywoodChest",
 	"AngelStatue",
@@ -62,8 +62,6 @@ const ITEMS := [
 	"BurningHadesDye",
 	"GrimDye",
 	"ShadowflameHadesDye",
-	"OgreMask",
-	"GoblinMask",
 	"BambooBlock",
 	"Requiem",
 	"AMachineforTerrarians",

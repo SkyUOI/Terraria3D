@@ -3,9 +3,11 @@ using Terraria3D.items;
 namespace Terraria3D.content.vanilla.items;
 
 /// <summary>
-/// Whips, yoyos, Lunar pillar drills/chainsaws and Chain material.
+/// Whips, yoyos, Lunar pillar drills and Chain material.
 /// Damage values follow vanilla Item.cs DefaultToWhip/SetDefaults for 1.4.8.5;
 /// tool powers live in MiningSystem. Localized names match Items.ItemName.
+/// The four old pillar chainsaws (2773/2778/2783/3463) are in ItemID.Sets.Deprecated
+/// and stay intentionally unregistered.
 /// </summary>
 internal static class VanillaWhipsYoyosLunarToolsItems
 {
@@ -33,14 +35,10 @@ internal static class VanillaWhipsYoyosLunarToolsItems
         mod.AddItem("CrimsonYoyo", new ItemType(DisplayName: "Artery", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 17));
         mod.AddItem("JungleYoyo", new ItemType(DisplayName: "Amazon", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 18));
 
-        // Lunar pillar drills and chainsaws (SetDefaults3 delegation; pick 225 / axe 27).
+        // Lunar pillar drills (SetDefaults3 delegation; pick 225).
         mod.AddItem("VortexDrill", new ItemType(DisplayName: "Vortex Drill", Category: ItemCategory.Tool, MaxStack: 1, Damage: 50));
         mod.AddItem("NebulaDrill", new ItemType(DisplayName: "Nebula Drill", Category: ItemCategory.Tool, MaxStack: 1, Damage: 50));
         mod.AddItem("SolarFlareDrill", new ItemType(DisplayName: "Solar Flare Drill", Category: ItemCategory.Tool, MaxStack: 1, Damage: 50));
         mod.AddItem("StardustDrill", new ItemType(DisplayName: "Stardust Drill", Category: ItemCategory.Tool, MaxStack: 1, Damage: 50));
-        mod.AddItem("VortexChainsaw", new ItemType(DisplayName: "Vortex Chainsaw", Category: ItemCategory.Tool, MaxStack: 1, Damage: 80));
-        mod.AddItem("NebulaChainsaw", new ItemType(DisplayName: "Nebula Chainsaw", Category: ItemCategory.Tool, MaxStack: 1, Damage: 80));
-        mod.AddItem("SolarFlareChainsaw", new ItemType(DisplayName: "Solar Flare Chainsaw", Category: ItemCategory.Tool, MaxStack: 1, Damage: 80));
-        mod.AddItem("StardustChainsaw", new ItemType(DisplayName: "Stardust Chainsaw", Category: ItemCategory.Tool, MaxStack: 1, Damage: 80));
     }
 }

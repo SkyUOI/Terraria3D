@@ -3,17 +3,9 @@ extends GdUnitTestSuite
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
 const ICONS := {
-	"VortexAxe": 2772,
-	"VortexHammer": 2775,
 	"VortexPickaxe": 2776,
-	"NebulaAxe": 2777,
-	"NebulaHammer": 2780,
 	"NebulaPickaxe": 2781,
-	"SolarFlareAxe": 2782,
-	"SolarFlareHammer": 2785,
 	"SolarFlarePickaxe": 2786,
-	"StardustAxe": 3462,
-	"StardustHammer": 3465,
 	"StardustPickaxe": 3466,
 	"SpectrePickaxe": 1506,
 	"FossilPickaxe": 4059,
@@ -102,13 +94,5 @@ func test_lunar_endgame_tools_icons_recipes_and_powers() -> void:
 		assert_bool(player.HitVoxelWithTool(cell, pid)).override_failure_message(pid + " first hit should crack AdamantiteOre").is_false()
 		assert_bool(player.HitVoxelWithTool(cell, pid)).override_failure_message(pid + " second hit should break AdamantiteOre").is_true()
 		assert_int(int(world.GetVoxelModel(cell))).is_equal(0)
-	for hid in ["VortexHammer", "NebulaHammer", "SolarFlareHammer", "StardustHammer"]:
-		var cell := _air_cell(world, player, Vector3i(-11 - (ICONS[hid] % 9), 0, -5))
-		tool.value = int(world.GetBlockModel("Stone")); tool.do_box(cell, cell)
-		await get_tree().process_frame
-		player.ClearMainInventory(); player.GiveItem(hid, 1)
-		assert_bool(player.SelectItemById(hid)).is_true()
-		assert_bool(player.HitVoxelWithTool(cell, hid)).override_failure_message(hid + " should pound block").is_true()
-		assert_int(int(world.GetVoxelShape(cell))).is_equal(1)
 	tool = null
 	await Helper.dispose_world(self, world)

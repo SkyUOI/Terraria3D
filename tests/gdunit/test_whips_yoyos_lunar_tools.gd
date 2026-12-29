@@ -23,10 +23,6 @@ const ICONS := {
 	"NebulaDrill": 2779,
 	"SolarFlareDrill": 2784,
 	"StardustDrill": 3464,
-	"VortexChainsaw": 2773,
-	"NebulaChainsaw": 2778,
-	"SolarFlareChainsaw": 2783,
-	"StardustChainsaw": 3463,
 }
 
 const RECIPES := [
@@ -52,7 +48,6 @@ const RECIPES := [
 ]
 
 const DRILLS := ["VortexDrill", "NebulaDrill", "SolarFlareDrill", "StardustDrill"]
-const CHAINSAWS := ["VortexChainsaw", "NebulaChainsaw", "SolarFlareChainsaw", "StardustChainsaw"]
 
 
 func _spawn_world() -> Array:
@@ -146,18 +141,6 @@ func test_whips_yoyos_lunar_drills_chainsaws_icons_recipes_and_powers() -> void:
 			str(drill_id) + " (pick 225) first hit should crack Adamantite Ore").is_false()
 		assert_bool(player.HitVoxelWithTool(cell, str(drill_id))).override_failure_message(
 			str(drill_id) + " (pick 225) second hit should break Adamantite Ore").is_true()
-		assert_int(int(world.GetVoxelModel(cell))).is_equal(0)
-
-	# Lunar pillar chainsaws (axe 27 -> int(32.4)=32) chop tree trunks in 4 hits.
-	for saw_id in CHAINSAWS:
-		var cell := _air_cell(world, player, Vector3i(-15 - (int(ICONS[saw_id]) % 9), 0, -5))
-		tool.value = int(world.GetBlockModel("Trunk")); tool.do_box(cell, cell)
-		await get_tree().process_frame
-		for _i in range(3):
-			assert_bool(player.HitVoxelWithTool(cell, str(saw_id))).override_failure_message(
-				str(saw_id) + " should crack a trunk before final hit").is_false()
-		assert_bool(player.HitVoxelWithTool(cell, str(saw_id))).override_failure_message(
-			str(saw_id) + " should chop a trunk on hit 4").is_true()
 		assert_int(int(world.GetVoxelModel(cell))).is_equal(0)
 	tool = null
 	await Helper.dispose_world(self, world)

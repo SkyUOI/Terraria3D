@@ -131,6 +131,8 @@ public partial class Enemy : Entity
         }
         if (TypeId == "GoblinSummoner")
             ConfigureGoblinSummoner();
+        if (TypeId == "CursedSkull")
+            ConfigureCursedSkull();
         ApplySlimeTint();
         ApplyEnemySprite();
         _model3d = EnemyModel3D.TryAttach(this);
@@ -857,6 +859,15 @@ public partial class Enemy : Entity
         {
             // Vanilla NPC 471 AI_003_Fighters custom state block (ground summon / air phases).
             TickGoblinSummoner((float)delta);
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
+            return;
+        }
+        if (_cursedSkullActive && !IsDead)
+        {
+            // Vanilla NPC 34 AI_010 floating acceleration flight (noGravity/noTileCollide).
+            TickCursedSkull((float)delta);
+            Velocity = Vector3.Zero;
             _model3d?.Update((float)delta);
             base._PhysicsProcess(delta);
             return;

@@ -146,7 +146,7 @@ public partial class Enemy : Entity
             ConfigureFighterRanged();
         if (TypeId is "Mimic" or "IceMimic")
             ConfigureMimic();
-        if (TypeId is "EaterOfSouls" or "Crimera")
+        if (TypeId is "EaterOfSouls" or "Crimera" or "Moth" or "MeteorHead" or "ServantofCthulhu")
             ConfigureEaterOfSouls();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();

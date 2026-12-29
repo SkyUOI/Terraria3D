@@ -2,6 +2,8 @@ using GdUnit4;
 using Godot;
 using Terraria3D;
 using Terraria3D.audio;
+using Terraria3D.items;
+using Terraria3D.modding;
 using Terraria3D.world;
 using static GdUnit4.Assertions;
 
@@ -26,6 +28,47 @@ public partial class MiningFeedbackTests
         AssertInt(MiningSystem.CrackStageForDamage(79)).IsEqual(2);
         AssertInt(MiningSystem.CrackStageForDamage(80)).IsEqual(3);
         AssertInt(MiningSystem.CrackStageForDamage(100)).IsEqual(3);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void TreeAndCactusCrackStyleAndVisibilityMatchDrawTileCracks()
+    {
+        ModLoader.Initialize();
+        ItemRegistry.SetRegistry(ModLoader.Content.Items);
+        Blocks.SetRegistry(ModLoader.Content.Blocks);
+        // Vanilla Main.DrawTileCracks: normal solids use counter.crackStyle 0..3;
+        // tree axe targets use flag4 column (4 + crackStyle / 2) -> columns 4..5.
+        AssertInt(MiningSystem.VisualCrackStyle(0, false)).IsEqual(0);
+        AssertInt(MiningSystem.VisualCrackStyle(1, false)).IsEqual(1);
+        AssertInt(MiningSystem.VisualCrackStyle(2, false)).IsEqual(2);
+        AssertInt(MiningSystem.VisualCrackStyle(3, false)).IsEqual(3);
+        AssertInt(MiningSystem.VisualCrackStyle(0, true)).IsEqual(4);
+        AssertInt(MiningSystem.VisualCrackStyle(1, true)).IsEqual(4);
+        AssertInt(MiningSystem.VisualCrackStyle(2, true)).IsEqual(5);
+        AssertInt(MiningSystem.VisualCrackStyle(3, true)).IsEqual(5);
+
+        foreach (string trunk in new[]
+                 {
+                     "Trunk", "BorealTrunk", "MahoganyTrunk", "PalmTrunk",
+                     "EbonwoodTrunk", "ShadewoodTrunk", "AshTrunk", "PearlwoodTrunk",
+                 })
+            AssertBool(MiningSystem.UsesTreeCrackSheet(trunk)).OverrideFailureMessage(trunk).IsTrue();
+        AssertBool(MiningSystem.UsesTreeCrackSheet("CactusBlock")).IsFalse();
+        AssertBool(MiningSystem.UsesTreeCrackSheet("Stone")).IsFalse();
+
+        AssertBool(MiningSystem.SupportsCrackOverlay("Stone", Blocks.Model("Stone"))).IsTrue();
+        AssertInt(Blocks.Model("Stone", 1)).IsGreater(0);
+        AssertBool(MiningSystem.SupportsCrackOverlay("Stone", Blocks.Model("Stone", 1))).IsFalse();
+        AssertBool(MiningSystem.SupportsCrackOverlay("GreenMoss", Blocks.Model("GreenMoss"))).IsTrue();
+        AssertBool(MiningSystem.SupportsCrackOverlay("GreenMoss", Blocks.Model("GreenMoss", 1))).IsFalse();
+        AssertBool(MiningSystem.SupportsCrackOverlay("GreenMossBrick", Blocks.Model("GreenMossBrick"))).IsTrue();
+        AssertBool(MiningSystem.SupportsCrackOverlay("GreenMossBrick", Blocks.Model("GreenMossBrick", 1))).IsFalse();
+        AssertBool(MiningSystem.SupportsCrackOverlay("Trunk", Blocks.Model("Trunk"))).IsTrue();
+        AssertBool(MiningSystem.SupportsCrackOverlay("Trunk", Blocks.Model("Trunk", 1))).IsFalse();
+        // TileID 80 Cactus has tileSolid[80] == false in vanilla and never draws cracks.
+        AssertBool(MiningSystem.SupportsCrackOverlay("CactusBlock", Blocks.Model("CactusBlock"))).IsFalse();
+        AssertBool(MiningSystem.SupportsCrackOverlay("Air", 0)).IsFalse();
     }
 
     [TestCase]

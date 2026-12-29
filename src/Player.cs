@@ -2203,7 +2203,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (!string.IsNullOrEmpty(dropId))
             Inventory.AddItem(dropId, 1);
         if (Blocks.IsCrackedDungeonBrick(blockId))
-            TriggerCrackedBrickCascade(tool, voxelPos);
+            TriggerCrackedBrickCascade(tool, voxelPos, Blocks.TileId(blockId));
         return true;
     }
 
@@ -2290,10 +2290,13 @@ public partial class Player : CharacterBody3D, IDamageable
     /// (vanilla num16 /= 2 for y-1) and the other 5 use 1/6. 2D 8-neighbourhood maps to
     /// the 3D 6 face neighbours. Chain-broken bricks are removed with no item drops
     /// (vanilla KillTile(..., noItem:true)) and each applies sound/dust and persistence.
+    /// Every removed cracked brick spawns its vanilla projectile 736..738 debris entity.
     /// </summary>
-    private void TriggerCrackedBrickCascade(VoxelTool tool, Vector3I origin)
+    private void TriggerCrackedBrickCascade(VoxelTool tool, Vector3I origin, int originTileId)
     {
         if (_main == null) return;
+        var debris = FallingBlockSystem.Ensure(_main);
+        debris.SpawnCrackedBrickDebris(origin, originTileId);
         var queue = new Queue<Vector3I>();
         queue.Enqueue(origin);
         int removed = 0;
@@ -2325,6 +2328,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 int tileId = Blocks.TileId(id);
                 Vector3I worldCenter = next;
                 RemoveTerrainCell(tool, next);
+                debris.SpawnCrackedBrickDebris(next, tileId);
                 Vector3 center = _main.Terrain.ToGlobal((Vector3)worldCenter + Vector3.One * 0.5f);
                 SoundManager.PlayTileImpact(tileId, true, center);
                 MiningDust.Spawn(_main, center, tileId, true, id);
@@ -2332,6 +2336,33 @@ public partial class Player : CharacterBody3D, IDamageable
                 removed++;
             }
         }
+    }
+
+    /// <summary>
+    /// Vanilla Projectile.Kill for debris 736..738: when a debris projectile dies with a
+    /// cracked dungeon brick directly below it, Mob.rand.Next(2)==0 breaks that brick via
+    /// WorldGen.KillTile (default noItem:false, so its item drops in the world). This runs
+    /// the same cascade/debris path as direct mining.
+    /// </summary>
+    public bool BreakCrackedBrickFromDebris(Vector3I cell)
+    {
+        if (_main?.Terrain == null) return false;
+        var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        int model = (int)tool.GetVoxel(cell);
+        if (model <= 0) return false;
+        string blockId = Blocks.Id(model);
+        if (!Blocks.IsCrackedDungeonBrick(blockId)) return false;
+        int tileId = Blocks.TileId(blockId);
+        Vector3 center = _main.Terrain.ToGlobal((Vector3)cell + Vector3.One * 0.5f);
+        RemoveTerrainCell(tool, cell);
+        string? dropId = Blocks.DropItemId(blockId);
+        if (!string.IsNullOrEmpty(dropId))
+            _main.SpawnManager?.SpawnDroppedItem(dropId, 1, center);
+        SoundManager.PlayTileImpact(tileId, true, center);
+        MiningDust.Spawn(_main, center, tileId, true, blockId);
+        TriggerCrackedBrickCascade(tool, cell, tileId);
+        return true;
     }
 
     /// <summary>
@@ -2459,6 +2490,10 @@ public partial class Player : CharacterBody3D, IDamageable
         int nextModel = Blocks.Model(blockId, nextShape);
         if (nextModel <= 0) return false;
 
+        // Vanilla Player.ItemCheck_UseMiningTools_TryPoundingTile calls
+        // ClearMiningCacheAt(x, y, 1) before changing the tile shape, discarding any
+        // HitTile partial damage/crack overlay on that cell.
+        _main.MiningSystem?.ClearBlockDamage(voxelPos);
         tool.SetVoxel(voxelPos, (ulong)nextModel);
         PlacedHouseItem.SupportChanged(_main, voxelPos, nextModel);
         PlacedHouseItem.CrateSupportChanged(_main, voxelPos);
@@ -3038,7 +3073,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (!string.IsNullOrEmpty(dropId))
             Inventory.AddItem(dropId, 1);
         if (Blocks.IsCrackedDungeonBrick(blockId))
-            TriggerCrackedBrickCascade(tool, voxelPos);
+            TriggerCrackedBrickCascade(tool, voxelPos, Blocks.TileId(blockId));
         return true;
     }
 

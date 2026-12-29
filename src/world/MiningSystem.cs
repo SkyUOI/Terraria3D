@@ -20,6 +20,7 @@ public partial class MiningSystem : Node3D
         public int CrackStyle;
         public int CrackStage = -1;
         public bool Crackable;
+        public bool TreeCrackSheet;
     }
 
     /// <summary>World-state inputs used by Player.GetPickaxeDamage/PickTile_DetermineDamage.</summary>
@@ -105,8 +106,8 @@ public partial class MiningSystem : Node3D
     private readonly Dictionary<WallFaceKey, MeshInstance3D> _wallCrackOverlays = new();
     private Mesh _crackMesh = null!;
     private Mesh _wallCrackMesh = null!;
-    private readonly ImageTexture?[,] _crackTextures = new ImageTexture?[4, 4];
-    private readonly StandardMaterial3D?[,] _crackMaterials = new StandardMaterial3D?[4, 4];
+    private readonly ImageTexture?[,] _crackTextures = new ImageTexture?[6, 4];
+    private readonly StandardMaterial3D?[,] _crackMaterials = new StandardMaterial3D?[6, 4];
     private readonly StandardMaterial3D?[,] _wallCrackMaterials = new StandardMaterial3D?[4, 4];
     private int _lastCrackStyle = -1;
     public int CrackOverlayCount => _crackOverlays.Count;
@@ -370,7 +371,7 @@ public partial class MiningSystem : Node3D
         {
             if (crackImage.IsCompressed()) crackImage.Decompress();
             crackImage.Convert(Image.Format.Rgba8);
-            for (int style = 0; style < 4; style++)
+            for (int style = 0; style < 6; style++)
             {
                 for (int stage = 0; stage < 4; stage++)
                 {
@@ -391,7 +392,9 @@ public partial class MiningSystem : Node3D
                         NoDepthTest = false,
                         RenderPriority = 1,
                     };
-                    // Wall crack overlays are QuadMesh planes with regular 0..1 face UVs.
+                    if (style >= 4) continue;
+                    // Wall crack overlays are QuadMesh planes with regular 0..1 face UVs
+                    // and only use the 4 normal TileCracks styles (DrawTileCracks crackType 2).
                     _wallCrackMaterials[style, stage] = new StandardMaterial3D
                     {
                         AlbedoTexture = texture,
@@ -456,12 +459,43 @@ public partial class MiningSystem : Node3D
         ClearAllWallDamage();
     }
 
-    private static bool IsCrackableModel(VoxelTerrain terrain, Vector3I voxelPos)
+    private readonly record struct CrackSurface(bool Crackable, bool TreeCrackSheet);
+
+    /// <summary>
+    /// Vanilla DrawTileCracks 54609-54630 visibility: normal solid non-solidTop full
+    /// cubes (shape 0) show TileCracks columns 0..3; WorldGen.IsTreeType tile trunks show
+    /// straight-trunk cracks using tree columns 4..5; tile 80 cactus and all hammered
+    /// halves/slopes (slope()!=0 or halfBrick) never show a crack overlay.
+    /// </summary>
+    public static bool UsesTreeCrackSheet(string? blockId) => Blocks.IsTreeTrunk(blockId);
+
+    /// <summary>Vanilla DrawTileCracks flag4 style column: 4 + crackStyle / 2 for trees.</summary>
+    public static int VisualCrackStyle(int crackStyle, bool treeCrackSheet)
+    {
+        int normalized = Math.Clamp(crackStyle, 0, 3);
+        return treeCrackSheet ? 4 + normalized / 2 : normalized;
+    }
+
+    /// <summary>Whether a voxel model can visibly show a vanilla tile crack.</summary>
+    public static bool SupportsCrackOverlay(string? blockId, int model)
+    {
+        if (model <= 0 || string.IsNullOrEmpty(blockId) || blockId == "Air") return false;
+        // Vanilla TileID 80 Cactus has tileSolid[80] == false and is not in
+        // TileID.Sets.IsATreeTrunk, so DrawTileCracks never draws a crack for it.
+        if (Blocks.IsCactusBlock(blockId)) return false;
+        if (Blocks.IsTreeTrunk(blockId)) return Blocks.ShapeOf(model) == 0;
+        return Blocks.IsFullSolidModel(model) && !Blocks.IsCuttableModel(model);
+    }
+
+    private static CrackSurface GetCrackSurface(VoxelTerrain terrain, Vector3I voxelPos)
     {
         using var tool = terrain.GetVoxelTool();
-        if (tool == null) return false;
+        if (tool == null) return new CrackSurface(false, false);
         int model = (int)tool.GetVoxel(voxelPos);
-        return model > 0 && Blocks.IsFullSolidModel(model) && !Blocks.IsCuttableModel(model);
+        string blockId = Blocks.Id(model);
+        return new CrackSurface(
+            SupportsCrackOverlay(blockId, model),
+            UsesTreeCrackSheet(blockId));
     }
 
     private void BroadcastLocalBlockHit(Vector3I voxelPos, int mode, string? toolId, int damage)
@@ -496,19 +530,22 @@ public partial class MiningSystem : Node3D
         if (model <= 0) return false;
         string blockId = Blocks.Id(model);
         if (string.IsNullOrEmpty(blockId) || blockId == "Air") return false;
-        bool crackable = IsCrackableModel(terrain, voxelPos);
+        var crackSurface = GetCrackSurface(terrain, voxelPos);
+        bool crackable = crackSurface.Crackable;
         if (!_damaged.TryGetValue(voxelPos, out var state))
         {
             state = new BlockDamageState
             {
                 CrackStyle = NextCrackStyle(),
                 Crackable = crackable,
+                TreeCrackSheet = crackSurface.TreeCrackSheet,
             };
             _damaged[voxelPos] = state;
         }
         else
         {
             state.Crackable = crackable;
+            state.TreeCrackSheet = crackSurface.TreeCrackSheet;
         }
         state.Damage += damage;
         state.TimeToLive = 60;
@@ -619,8 +656,9 @@ public partial class MiningSystem : Node3D
             }
         }
 
-        bool crackable = IsCrackableModel(terrain, voxelPos);
-        bool broke = AddStrikeDamage(terrain, voxelPos, damage, crackable);
+        var crackSurface = GetCrackSurface(terrain, voxelPos);
+        bool broke = AddStrikeDamage(terrain, voxelPos, damage,
+            crackSurface.Crackable, crackSurface.TreeCrackSheet);
         BroadcastLocalBlockHit(voxelPos, 0, toolId, damage);
         SoundManager.PlayTileImpact(tileId, broke, center);
         MiningDust.Spawn(this, center, tileId, broke, blockId);
@@ -690,8 +728,9 @@ public partial class MiningSystem : Node3D
             return false;
         }
 
-        bool crackable = IsCrackableModel(terrain, voxelPos);
-        bool broke = AddStrikeDamage(terrain, voxelPos, damage, crackable);
+        var crackSurface = GetCrackSurface(terrain, voxelPos);
+        bool broke = AddStrikeDamage(terrain, voxelPos, damage,
+            crackSurface.Crackable, crackSurface.TreeCrackSheet);
         BroadcastLocalBlockHit(voxelPos, 1, toolId, damage);
         SoundManager.PlayTileImpact(fxTileId, broke, center);
         MiningDust.Spawn(this, center, fxTileId, broke, blockId);
@@ -814,7 +853,8 @@ public partial class MiningSystem : Node3D
         }
     }
 
-    private bool AddStrikeDamage(VoxelTerrain terrain, Vector3I voxelPos, int damage, bool crackable)
+    private bool AddStrikeDamage(VoxelTerrain terrain, Vector3I voxelPos, int damage,
+        bool crackable, bool treeCrackSheet = false)
     {
         if (!_damaged.TryGetValue(voxelPos, out var state))
         {
@@ -822,12 +862,14 @@ public partial class MiningSystem : Node3D
             {
                 CrackStyle = NextCrackStyle(),
                 Crackable = crackable,
+                TreeCrackSheet = treeCrackSheet,
             };
             _damaged[voxelPos] = state;
         }
         else
         {
             state.Crackable = crackable;
+            state.TreeCrackSheet = treeCrackSheet;
         }
         state.Damage += damage;
         state.TimeToLive = 60;
@@ -915,7 +957,8 @@ public partial class MiningSystem : Node3D
             _crackOverlays[voxelPos] = overlay;
         }
         overlay.GlobalPosition = terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
-        var material = _crackMaterials[state.CrackStyle, stage];
+        int visualStyle = VisualCrackStyle(state.CrackStyle, state.TreeCrackSheet);
+        var material = _crackMaterials[visualStyle, stage];
         if (material != null) overlay.MaterialOverride = material;
         overlay.Visible = true;
         state.CrackStage = stage;
@@ -1112,6 +1155,11 @@ public partial class MiningSystem : Node3D
 
     public int GetCrackStyle(Vector3I voxelPos) =>
         _damaged.TryGetValue(voxelPos, out var st) ? st.CrackStyle : -1;
+
+    public int GetCrackVisualStyle(Vector3I voxelPos) =>
+        _damaged.TryGetValue(voxelPos, out var st) && st.Crackable
+            ? VisualCrackStyle(st.CrackStyle, st.TreeCrackSheet)
+            : -1;
 
     public bool HasCrackOverlay(Vector3I voxelPos) => _crackOverlays.ContainsKey(voxelPos);
 

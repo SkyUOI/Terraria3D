@@ -26,8 +26,18 @@ public partial class FallingBlockSystem : Node3D
     private const float MaxFallVoxelsPerTick = 10f / 16f;
     private const int MaxFallTicks = 3600;
     private const int MinWorldY = -8000;
+    // Vanilla Projectile.SetDefaults 736..738: width=height=10, knockBack=6,
+    // aiStyle=10, penetrate=-1, damage=20; WorldGen.KillTile spawns them with
+    // velocity (0, 0.41 px/tick) and AI_010 adds gravity 0.41 px/tick^2.
+    private const float DebrisSizeVoxels = 10f / 16f;
+    private const float DebrisHalfSizeVoxels = DebrisSizeVoxels * 0.5f;
+    private const float CrackedBrickDebrisInitialVelocityVoxelsPerTick = 0.41f / 16f;
+    private const int MaxDebrisTicks = 3600;
     /// <summary>Vanilla GetSandfallProjData damage for Sand/Ebonsand/Crimsand/Pearlsand/Silt/Slush.</summary>
     public const int FallingBlockDamage = 10;
+    /// <summary>Vanilla WorldGen.KillTile damage for cracked dungeon brick debris projectiles.</summary>
+    public const int CrackedBrickDebrisDamage = 20;
+    public const float CrackedBrickDebrisInitialVelocityPxPerTick = 0.41f;
     private static readonly string[] HostileGroups =
         ["boss", "enemy", "lunar_enemy", "boss_minion"];
 
@@ -47,22 +57,41 @@ public partial class FallingBlockSystem : Node3D
         [12, 105, 165, 178, 185, 186, 187, 639, 665];
     private static readonly Dictionary<Main, FallingBlockSystem> Instances = new();
 
-    private sealed class FallingBlock
+    private abstract class FallingBody
+    {
+        public Vector3I Cell;
+        public float Velocity;
+        // Vanilla Projectile.Update wet state for aiStyle 10 falling projectiles.
+        public bool Wet;
+        public int WetCount;
+        public FluidType WetFluid = FluidType.None;
+    }
+
+    private sealed class FallingBlock : FallingBody
     {
         public string BlockId = string.Empty;
         public int Model;
         public int TileId;
-        public Vector3I Cell;
         public float Offset;
-        public float Velocity;
         public int Ticks;
         public MeshInstance3D? Visual;
         public bool HitPlayer;
         public readonly HashSet<ulong> HitEntities = new();
-        // Vanilla Projectile.Update wet state for aiStyle 10 falling blocks.
-        public bool Wet;
-        public int WetCount;
-        public FluidType WetFluid = FluidType.None;
+    }
+
+    private sealed class DungeonDebris : FallingBody
+    {
+        public string BlockId = string.Empty;
+        public int TileId;
+        public int ProjectileId;
+        public Vector3I SpawnCell;
+        public float Y;
+        public int LocalAITicks;
+        public int Frame;
+        public float Scale = 1f;
+        public float Rotation;
+        public int Ticks;
+        public MeshInstance3D? Visual;
     }
 
     public Main? MainScene { get; set; }
@@ -81,19 +110,54 @@ public partial class FallingBlockSystem : Node3D
     public int TotalSmoothedSlopes { get; private set; }
     public float LastFallVelocityVoxelsPerTick => _lastVelocity;
     public float LastMovementVelocityVoxelsPerTick => _lastMoveVelocity;
+    public int ActiveDebrisCount => _debris.Count;
+    public int TotalSpawnedDebris { get; private set; }
+    public int TotalDebrisTileImpacts { get; private set; }
+    public int TotalDebrisBrickBreaks { get; private set; }
+    public int LastDebrisProjectileId { get; private set; } = -1;
+    public int LastDebrisDustId { get; private set; } = -1;
+    public Vector3I LastDebrisImpactCell { get; private set; }
+    public float LastDebrisVelocityVoxelsPerTick => _lastDebrisVelocity;
+    public float LastDebrisMoveVelocityVoxelsPerTick => _lastDebrisMoveVelocity;
+    /// <summary>Test override for debris Kill Next(2) below cracked brick: -1 random, 0 break, 1 save.</summary>
+    public int DebrisBelowBreakRollOverrideForTest { get; set; } = -1;
 
     private readonly List<FallingBlock> _falls = new();
+    private readonly List<DungeonDebris> _debris = new();
     private readonly Dictionary<string, StandardMaterial3D> _materials = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Mesh> _meshes = new(StringComparer.Ordinal);
     private float _tickAccumulator;
     private float _lastVelocity;
     private float _lastMoveVelocity;
+    private float _lastDebrisVelocity;
+    private float _lastDebrisMoveVelocity;
     private bool _clearingCells;
 
     public const string SplashDustGroupName = "fluid_splash_dust";
 
     public static bool IsFallingBlockId(string? blockId) =>
         !string.IsNullOrEmpty(blockId) && FallingBlockSet.Contains(blockId);
+
+    /// <summary>WorldGen.KillTile tile 481..483 -> projectile 736..738 mapping (-1 otherwise).</summary>
+    public static int CrackedBrickDebrisProjectileId(int tileId) =>
+        tileId is >= 481 and <= 483 ? tileId - 481 + 736 : -1;
+
+    /// <summary>Projectile.Kill dust type-736+275 for debris 736..738 (-1 otherwise).</summary>
+    public static int CrackedBrickDebrisDustId(int projectileId) =>
+        projectileId is >= 736 and <= 738 ? projectileId - 736 + 275 : -1;
+
+    /// <summary>Dungeon cracked brick item id for debris projectile 736..738.</summary>
+    public static string CrackedBrickBlockIdForDebris(int projectileId) => projectileId switch
+    {
+        736 => "CrackedBlueBrick",
+        737 => "CrackedGreenBrick",
+        738 => "CrackedPinkBrick",
+        _ => string.Empty,
+    };
+
+    /// <summary>Vanilla AI_010 disables tileCollide only on the first tick for 736..738.</summary>
+    public static bool IsCrackedBrickDebrisProjectile(int projectileId) =>
+        projectileId is >= 736 and <= 738;
 
     /// <summary>
     /// Vanilla Projectile.Update splash Dust IDs: water Dust.dustWater() default 33,
@@ -226,6 +290,30 @@ public partial class FallingBlockSystem : Node3D
 
     public bool ActiveFallWetForTest(int index) =>
         index >= 0 && index < _falls.Count && _falls[index].Wet;
+
+    public Vector3I ActiveDebrisCellForTest(int index) =>
+        index >= 0 && index < _debris.Count ? _debris[index].Cell : Vector3I.Zero;
+
+    public Vector3I ActiveDebrisSpawnCellForTest(int index) =>
+        index >= 0 && index < _debris.Count ? _debris[index].SpawnCell : Vector3I.Zero;
+
+    public int ActiveDebrisProjectileIdForTest(int index) =>
+        index >= 0 && index < _debris.Count ? _debris[index].ProjectileId : -1;
+
+    public int ActiveDebrisTileIdForTest(int index) =>
+        index >= 0 && index < _debris.Count ? _debris[index].TileId : -1;
+
+    public string ActiveDebrisBlockIdForTest(int index) =>
+        index >= 0 && index < _debris.Count ? _debris[index].BlockId : string.Empty;
+
+    public float ActiveDebrisVelocityVoxelsPerTickForTest(int index) =>
+        index >= 0 && index < _debris.Count ? _debris[index].Velocity : 0f;
+
+    public float ActiveDebrisYForTest(int index) =>
+        index >= 0 && index < _debris.Count ? _debris[index].Y : 0f;
+
+    public bool ActiveDebrisWetForTest(int index) =>
+        index >= 0 && index < _debris.Count && _debris[index].Wet;
 
     public static bool HasSupportBelow(VoxelTool tool, Vector3I cell)
     {
@@ -397,7 +485,7 @@ public partial class FallingBlockSystem : Node3D
     /// water and shimmer all count as wet. Shimmer's Projectile.Shimmer returns early for
     /// hostile aiStyle 10, so falling blocks simply sink through it.
     /// </summary>
-    private void UpdateFallFluidState(FallingBlock fall, Vector3 localCenter)
+    private void UpdateFallFluidState(FallingBody fall, Vector3 localCenter)
     {
         Vector3 worldCenter = MainScene.Terrain!.ToGlobal(localCenter);
         FluidType fluid = MainScene.FluidSystem?.GetFluidAt(worldCenter) ?? FluidType.None;
@@ -455,101 +543,114 @@ public partial class FallingBlockSystem : Node3D
 
     private void StepTick()
     {
-        if (MainScene?.Terrain == null || _falls.Count == 0) return;
-        using var tool = MainScene.Terrain.GetVoxelTool();
-        if (tool == null) return;
-        // Lowest falling blocks settle first so a column stacks without upper entities
-        // slipping into the cell just occupied by a lower landed block.
-        _falls.Sort((a, b) => b.Cell.Y.CompareTo(a.Cell.Y));
-        for (int i = _falls.Count - 1; i >= 0; i--)
+        if (MainScene?.Terrain == null || (_falls.Count == 0 && _debris.Count == 0)) return;
+        List<Vector3I>? debrisBreaks = null;
+        using (var tool = MainScene.Terrain.GetVoxelTool())
         {
-            var fall = _falls[i];
-            float previousVelocity = fall.Velocity;
-            UpdateFallFluidState(fall, FallLocalCenter(fall));
-            fall.Velocity = Math.Min(MaxFallVoxelsPerTick, fall.Velocity + GravityVoxelsPerTick);
-            _lastVelocity = fall.Velocity;
-            // Vanilla Projectile.Update captures wetVelocity before AI_010 gravity and
-            // HandleMovement's aiStyle==10 branch does not apply the generic wet drag
-            // multiplier: while wet the 3D block moves with the previous tick's velocity
-            // (one-tick gravity lag) instead of halving speed.
-            float moveVelocity = fall.Wet ? previousVelocity : fall.Velocity;
-            _lastMoveVelocity = moveVelocity;
-            if (fall.Wet) TotalWetTicks++;
-            fall.Offset += moveVelocity;
-            bool blocked = false;
-            bool dropForBounds = false;
-            while (fall.Offset >= 1f)
+            if (tool == null) return;
+            // Lowest falling blocks settle first so a column stacks without upper entities
+            // slipping into the cell just occupied by a lower landed block.
+            _falls.Sort((a, b) => b.Cell.Y.CompareTo(a.Cell.Y));
+            for (int i = _falls.Count - 1; i >= 0; i--)
             {
-                Vector3I nextCell = fall.Cell + Vector3I.Down;
-                int nextModel = (int)tool.GetVoxel(nextCell);
-                if (nextModel == 0)
+                var fall = _falls[i];
+                float previousVelocity = fall.Velocity;
+                UpdateFallFluidState(fall, FallLocalCenter(fall));
+                fall.Velocity = Math.Min(MaxFallVoxelsPerTick, fall.Velocity + GravityVoxelsPerTick);
+                _lastVelocity = fall.Velocity;
+                // Vanilla Projectile.Update captures wetVelocity before AI_010 gravity and
+                // HandleMovement's aiStyle==10 branch does not apply the generic wet drag
+                // multiplier: while wet the 3D block moves with the previous tick's velocity
+                // (one-tick gravity lag) instead of halving speed.
+                float moveVelocity = fall.Wet ? previousVelocity : fall.Velocity;
+                _lastMoveVelocity = moveVelocity;
+                if (fall.Wet) TotalWetTicks++;
+                fall.Offset += moveVelocity;
+                bool blocked = false;
+                bool dropForBounds = false;
+                while (fall.Offset >= 1f)
                 {
-                    fall.Cell = nextCell;
-                    fall.Offset -= 1f;
-                    if (fall.Cell.Y < MinWorldY)
+                    Vector3I nextCell = fall.Cell + Vector3I.Down;
+                    int nextModel = (int)tool.GetVoxel(nextCell);
+                    if (nextModel == 0)
                     {
-                        dropForBounds = true;
+                        fall.Cell = nextCell;
+                        fall.Offset -= 1f;
+                        if (fall.Cell.Y < MinWorldY)
+                        {
+                            dropForBounds = true;
+                            break;
+                        }
+                    }
+                    else if (Blocks.IsCuttableModel(nextModel))
+                    {
+                        // Falling blocks cut through vanilla cutout plants (tileCut) without
+                        // mutating the active list while StepTick is iterating.
+                        tool.SetVoxel(nextCell, 0);
+                        MainScene.MiningSystem?.ClearBlockDamage(nextCell);
+                        MainScene.Persistence?.RecordVoxelEdit(nextCell, 0);
+                        MainScene.Network?.NotifyLocalVoxelEdit(nextCell, 0);
+                        fall.Cell = nextCell;
+                        fall.Offset -= 1f;
+                    }
+                    else if (IsSandfallDestroyedModel(nextModel))
+                    {
+                        // Vanilla AI_010 calls WorldGen.KillTile on LifeCrystal and other
+                        // breakable tiles instead of stopping above them; the block breaks
+                        // and drops its item while the falling block continues through.
+                        BreakSandfallDestroyedBlock(tool, nextCell, nextModel);
+                        fall.Cell = nextCell;
+                        fall.Offset -= 1f;
+                    }
+                    else if (IsSandfallSmoothedTopSlopeModel(nextModel))
+                    {
+                        // Vanilla AI_010 topSlope: Smooth the support to a full block and let
+                        // the falling block settle above it (position.Y -= 16 in 2D).
+                        SmoothTopSlopeBlock(tool, nextCell, nextModel);
+                        blocked = true;
+                        break;
+                    }
+                    else
+                    {
+                        blocked = true;
                         break;
                     }
                 }
-                else if (Blocks.IsCuttableModel(nextModel))
+                if (dropForBounds)
                 {
-                    // Falling blocks cut through vanilla cutout plants (tileCut) without
-                    // mutating the active list while StepTick is iterating.
-                    tool.SetVoxel(nextCell, 0);
-                    MainScene.MiningSystem?.ClearBlockDamage(nextCell);
-                    MainScene.Persistence?.RecordVoxelEdit(nextCell, 0);
-                    MainScene.Network?.NotifyLocalVoxelEdit(nextCell, 0);
-                    fall.Cell = nextCell;
-                    fall.Offset -= 1f;
+                    DropFallingEntity(fall, tool);
+                    RemoveFallAt(i);
+                    continue;
                 }
-                else if (IsSandfallDestroyedModel(nextModel))
+                fall.Ticks++;
+                if (blocked)
                 {
-                    // Vanilla AI_010 calls WorldGen.KillTile on LifeCrystal and other
-                    // breakable tiles instead of stopping above them; the block breaks
-                    // and drops its item while the falling block continues through.
-                    BreakSandfallDestroyedBlock(tool, nextCell, nextModel);
-                    fall.Cell = nextCell;
-                    fall.Offset -= 1f;
+                    ApplyFallingCollisionDamage(fall,
+                        new Vector3(fall.Cell.X + 0.5f, fall.Cell.Y + 0.5f, fall.Cell.Z + 0.5f));
+                    LandFallingEntity(fall, tool);
+                    RemoveFallAt(i);
+                    continue;
                 }
-                else if (IsSandfallSmoothedTopSlopeModel(nextModel))
+                var center = FallLocalCenter(fall);
+                ApplyFallingCollisionDamage(fall, center);
+                if (fall.Ticks >= MaxFallTicks)
                 {
-                    // Vanilla AI_010 topSlope: Smooth the support to a full block and let
-                    // the falling block settle above it (position.Y -= 16 in 2D).
-                    SmoothTopSlopeBlock(tool, nextCell, nextModel);
-                    blocked = true;
-                    break;
+                    DropFallingEntity(fall, tool);
+                    RemoveFallAt(i);
+                    continue;
                 }
-                else
-                {
-                    blocked = true;
-                    break;
-                }
+                UpdateVisual(fall);
             }
-            if (dropForBounds)
+            StepDebrisTick(tool, ref debrisBreaks);
+        }
+        if (debrisBreaks != null && MainScene?.Player is { } player &&
+            GodotObject.IsInstanceValid(player))
+        {
+            foreach (Vector3I cell in debrisBreaks)
             {
-                DropFallingEntity(fall, tool);
-                RemoveFallAt(i);
-                continue;
+                if (player.BreakCrackedBrickFromDebris(cell))
+                    TotalDebrisBrickBreaks++;
             }
-            fall.Ticks++;
-            if (blocked)
-            {
-                ApplyFallingCollisionDamage(fall,
-                    new Vector3(fall.Cell.X + 0.5f, fall.Cell.Y + 0.5f, fall.Cell.Z + 0.5f));
-                LandFallingEntity(fall, tool);
-                RemoveFallAt(i);
-                continue;
-            }
-            var center = FallLocalCenter(fall);
-            ApplyFallingCollisionDamage(fall, center);
-            if (fall.Ticks >= MaxFallTicks)
-            {
-                DropFallingEntity(fall, tool);
-                RemoveFallAt(i);
-                continue;
-            }
-            UpdateVisual(fall);
         }
     }
 
@@ -635,6 +736,179 @@ public partial class FallingBlockSystem : Node3D
         {
             if (fall.Visual.GetParent() == this) RemoveChild(fall.Visual);
             fall.Visual.QueueFree();
+        }
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.KillTile cracked brick projectile spawn: tile 481..483 becomes
+    /// projectile 736..738 at cell center with velocity (0, 0.41 px/tick), damage 20 and
+    /// AI_010 gravity. It is a non-friendly/non-hostile debris projectile: it does not
+    /// damage players/NPCs and dies on colliding with a solid tile, playing Item_127 and
+    /// 3 dust puffs (275/276/277), then 50% breaks a cracked brick directly below it.
+    /// </summary>
+    public void SpawnCrackedBrickDebris(Vector3I cell, int tileId)
+    {
+        int projectileId = CrackedBrickDebrisProjectileId(tileId);
+        if (projectileId < 0 || !IsAuthority || MainScene?.Terrain == null) return;
+        string blockId = CrackedBrickBlockIdForDebris(projectileId);
+        if (string.IsNullOrEmpty(blockId)) return;
+        var debris = new DungeonDebris
+        {
+            BlockId = blockId,
+            TileId = tileId,
+            ProjectileId = projectileId,
+            Cell = cell,
+            SpawnCell = cell,
+            Y = cell.Y + 0.5f,
+            Velocity = CrackedBrickDebrisInitialVelocityVoxelsPerTick,
+            Visual = CreateDebrisVisual(blockId),
+        };
+        if (debris.Visual != null)
+        {
+            AddChild(debris.Visual);
+            UpdateDebrisVisual(debris);
+        }
+        _debris.Add(debris);
+        TotalSpawnedDebris++;
+        LastDebrisProjectileId = projectileId;
+    }
+
+    private MeshInstance3D? CreateDebrisVisual(string blockId)
+    {
+        var mesh = MeshFor(blockId);
+        if (mesh == null) return null;
+        return new MeshInstance3D
+        {
+            Name = $"CrackedBrickDebris_{blockId}",
+            Mesh = mesh,
+            MaterialOverride = MaterialFor(blockId),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+    }
+
+    private void UpdateDebrisVisual(DungeonDebris debris)
+    {
+        if (debris.Visual == null || !GodotObject.IsInstanceValid(debris.Visual) ||
+            MainScene?.Terrain == null)
+            return;
+        debris.Visual.GlobalPosition = MainScene.Terrain.ToGlobal(DebrisLocalCenter(debris));
+        debris.Visual.Scale = Vector3.One * (DebrisSizeVoxels * debris.Scale);
+        debris.Visual.Rotation = new Vector3(0f, 0f, debris.Rotation);
+    }
+
+    private static Vector3 DebrisLocalCenter(DungeonDebris debris) =>
+        new(debris.Cell.X + 0.5f, debris.Y, debris.Cell.Z + 0.5f);
+
+    private static bool IsDebrisBlockingModel(int model)
+    {
+        if (model <= 0) return false;
+        // Projectile 736..738 is not in FallingBlockDoesNotFallThroughPlatforms, so
+        // HandleMovement passes fallThrough/fall2=true and platforms never block it.
+        if (Blocks.IsPlatformModel(model)) return false;
+        return Blocks.IsSolidModel(model);
+    }
+
+    private void StepDebrisTick(VoxelTool tool, ref List<Vector3I>? pendingBreaks)
+    {
+        for (int i = _debris.Count - 1; i >= 0; i--)
+        {
+            var debris = _debris[i];
+            if (debris.LocalAITicks == 0)
+            {
+                debris.Frame = GD.RandRange(0, 2);
+                debris.Scale = 1f - GD.RandRange(0, 29) * 0.01f;
+            }
+            debris.LocalAITicks++;
+            float previousVelocity = debris.Velocity;
+            UpdateFallFluidState(debris, DebrisLocalCenter(debris));
+            debris.Velocity = Math.Min(MaxFallVoxelsPerTick, debris.Velocity + GravityVoxelsPerTick);
+            _lastDebrisVelocity = debris.Velocity;
+            float moveVelocity = debris.Wet ? previousVelocity : debris.Velocity;
+            _lastDebrisMoveVelocity = moveVelocity;
+            if (debris.Wet) TotalWetTicks++;
+            if (debris.Frame == 0) debris.Rotation -= 0.1f;
+            else if (debris.Frame == 1) debris.Rotation += 0.1f;
+            else debris.Rotation += 0.15f;
+
+            float newY = debris.Y - moveVelocity;
+            float oldBottom = debris.Y - DebrisHalfSizeVoxels;
+            float newBottom = newY - DebrisHalfSizeVoxels;
+            float newTop = newY + DebrisHalfSizeVoxels;
+            int minCellY = Mathf.FloorToInt(newBottom);
+            int maxCellY = Mathf.FloorToInt(newTop);
+            float? blockingTop = null;
+            for (int cellY = minCellY; cellY <= maxCellY; cellY++)
+            {
+                var probe = new Vector3I(debris.Cell.X, cellY, debris.Cell.Z);
+                int model = (int)tool.GetVoxel(probe);
+                if (!IsDebrisBlockingModel(model)) continue;
+                // Vanilla TileCollision treats half brick top at +8px; other solid shapes
+                // are conservatively full cube tops in this 3D mapping.
+                float top = cellY + (Blocks.ShapeOf(model) == 1 ? 0.5f : 1f);
+                if (top > oldBottom + 0.0001f) continue;
+                if (blockingTop == null || top > blockingTop.Value) blockingTop = top;
+            }
+
+            if (blockingTop.HasValue)
+            {
+                float clampedY = blockingTop.Value + DebrisHalfSizeVoxels;
+                if (clampedY > debris.Y) clampedY = debris.Y;
+                debris.Y = clampedY;
+                debris.Cell = new Vector3I(debris.Cell.X, Mathf.FloorToInt(debris.Y), debris.Cell.Z);
+                UpdateDebrisVisual(debris);
+                KillDebrisOnTile(tool, debris, ref pendingBreaks);
+                RemoveDebrisAt(i);
+                continue;
+            }
+
+            debris.Y = newY;
+            debris.Cell = new Vector3I(debris.Cell.X, Mathf.FloorToInt(debris.Y), debris.Cell.Z);
+            debris.Ticks++;
+            if (debris.Ticks >= MaxDebrisTicks || debris.Cell.Y < MinWorldY)
+            {
+                KillDebrisOnTile(tool, debris, ref pendingBreaks);
+                RemoveDebrisAt(i);
+                continue;
+            }
+            UpdateDebrisVisual(debris);
+        }
+    }
+
+    private void KillDebrisOnTile(VoxelTool tool, DungeonDebris debris,
+        ref List<Vector3I>? pendingBreaks)
+    {
+        if (MainScene?.Terrain == null) return;
+        LastDebrisImpactCell = new Vector3I(debris.Cell.X, Mathf.FloorToInt(debris.Y), debris.Cell.Z);
+        Vector3 worldCenter = MainScene.Terrain.ToGlobal(DebrisLocalCenter(debris));
+        SoundManager.PlayAt("Item_127", worldCenter, -5f, 0.1f);
+        int dustId = CrackedBrickDebrisDustId(debris.ProjectileId);
+        if (dustId >= 0)
+        {
+            LastDebrisDustId = dustId;
+            VanillaDustBurst.Spawn(this, worldCenter, dustId, 3,
+                speed: 1.35f, spread: Constants.BlockSize * 0.5f, duration: 0.55f,
+                scale: 1f, group: MiningDust.GroupName, noGravity: false);
+        }
+        TotalDebrisTileImpacts++;
+        var below = new Vector3I(debris.Cell.X, Mathf.FloorToInt(debris.Y) - 1, debris.Cell.Z);
+        int belowModel = (int)tool.GetVoxel(below);
+        if (belowModel <= 0) return;
+        string belowId = Blocks.Id(belowModel);
+        if (!Blocks.IsCrackedDungeonBrick(belowId)) return;
+        bool breaks = DebrisBelowBreakRollOverrideForTest >= 0
+            ? DebrisBelowBreakRollOverrideForTest == 0
+            : GD.RandRange(0, 1) == 0;
+        if (breaks) (pendingBreaks ??= new()).Add(below);
+    }
+
+    private void RemoveDebrisAt(int index)
+    {
+        var debris = _debris[index];
+        _debris.RemoveAt(index);
+        if (debris.Visual != null && GodotObject.IsInstanceValid(debris.Visual))
+        {
+            if (debris.Visual.GetParent() == this) RemoveChild(debris.Visual);
+            debris.Visual.QueueFree();
         }
     }
 
@@ -726,6 +1000,9 @@ public partial class FallingBlockSystem : Node3D
     public void ClearActiveFalls()
     {
         for (int i = _falls.Count - 1; i >= 0; i--) RemoveFallAt(i);
+        for (int i = _debris.Count - 1; i >= 0; i--) RemoveDebrisAt(i);
         _tickAccumulator = 0f;
+        _lastDebrisVelocity = 0f;
+        _lastDebrisMoveVelocity = 0f;
     }
 }

@@ -3,9 +3,10 @@ extends GdUnitTestSuite
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
 # MINING-CRACK-OVERLAY-DECAY-AND-DUST runtime coverage:
-# - TileCracks.png 4 styles x 4 stages (20/40/60/80) on all-face box overlays
+# - TileCracks.png 6 columns x 4 stages (normal 0..3 + tree 4..5, 20/40/60/80) on all-face box overlays
 # - multiple simultaneous damaged voxels + strike-based decay clearing overlays
-# - shaped blocks do not receive crack overlays
+# - shaped/moss-brick/hammer-shaped blocks do not receive crack overlays; hammering clears cracks
+# - tree trunks use columns 4..5, cactus never draws a crack (TileID 80 tileSolid false)
 # - vanilla tile sound mapping (Tink/Dig/Grass/Item_48-49/50/127/52) and dust bursts
 #   (Stone 3/10 puffs, Snow dust 51, Ice 80, cracked brick 275 count3, Echo 226 count1,
 #    platform style row dust 7/10, liquid-fall extra Shatter, axe trunk/cactus dust)
@@ -167,6 +168,103 @@ func test_crack_styles_stages_multi_cell_and_decay() -> void:
 	assert_int(int(mining.GetBlockDamage(a))).is_equal(0)
 	assert_int(int(mining.GetCrackStyle(a))).is_equal(-1)
 	assert_bool(bool(mining.HasCrackOverlay(a))).is_false()
+
+	tool = null
+	await Helper.dispose_world(self, world)
+
+
+func test_tree_cactus_hammer_and_moss_brick_crack_visibility() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var tool = world.Terrain.get_voxel_tool()
+	var mining = world.MiningSystem
+	var idx := 0
+
+	# Runtime atlas includes all 6 vanilla TileCracks columns (4 normal + 2 tree).
+	var atlas_tex: Texture2D = load("res://resources/images/TileCracks.png")
+	assert_object(atlas_tex).override_failure_message("TileCracks.png runtime asset missing").is_not_null()
+	if atlas_tex == null:
+		await Helper.dispose_world(self, world)
+		return
+	var atlas_img := atlas_tex.get_image()
+	if atlas_img.is_compressed():
+		atlas_img.decompress()
+	atlas_img.convert(Image.FORMAT_RGBA8)
+	assert_bool(atlas_img.get_size() == Vector2i(96, 64)).override_failure_message(
+		"runtime TileCracks atlas must be 6x4 16px cells (96x64), got %s" % str(atlas_img.get_size())).is_true()
+
+	# Tree trunks use DrawTileCracks flag4 columns 4..5: column = 4 + crackStyle / 2.
+	var trunk := _cell(world, player, tool, idx, "Trunk"); idx += 1
+	for _i in range(3):
+		assert_bool(player.HitVoxelWithTool(trunk, "CopperAxe")).is_false()
+	assert_int(int(mining.GetBlockDamage(trunk))).is_equal(24)
+	assert_int(int(mining.GetCrackStage(trunk))).is_equal(0)
+	assert_bool(bool(mining.HasCrackOverlay(trunk))).is_true()
+	var tree_raw := int(mining.GetCrackStyle(trunk))
+	var tree_visual := int(mining.GetCrackVisualStyle(trunk))
+	assert_bool(tree_raw >= 0 and tree_raw <= 3).is_true()
+	assert_int(tree_visual).override_failure_message(
+		"tree trunk crack must use vanilla column 4 + crackStyle/2").is_equal(4 + int(tree_raw / 2))
+	assert_bool(tree_visual == 4 or tree_visual == 5).is_true()
+	var tree_overlay := _overlay_for(mining, trunk)
+	assert_object(tree_overlay).is_not_null()
+	if tree_overlay != null:
+		var tree_mat := tree_overlay.material_override as StandardMaterial3D
+		assert_object(tree_mat).is_not_null()
+		if tree_mat != null and tree_mat.albedo_texture != null:
+			var tree_frame := tree_mat.albedo_texture.get_image()
+			var expected_tree := atlas_img.get_region(Rect2i(tree_visual * 16, 0, 16, 16))
+			assert_bool(tree_frame.get_data() == expected_tree.get_data()).override_failure_message(
+				"tree crack overlay must sample TileCracks column %d stage 0" % tree_visual).is_true()
+
+	# Cactus tile 80 has tileSolid false and is not a tree type: HitTile accumulates
+	# damage but DrawTileCracks never renders a crack overlay.
+	var cactus := _cell(world, player, tool, idx, "CactusBlock"); idx += 1
+	assert_bool(player.HitVoxelWithTool(cactus, "CopperAxe")).is_false()
+	assert_int(int(mining.GetBlockDamage(cactus))).is_equal(25)
+	assert_bool(bool(mining.HasCrackOverlay(cactus))).override_failure_message(
+		"vanilla cactus tile 80 must not draw a tile crack").is_false()
+	assert_int(int(mining.GetCrackStage(cactus))).is_equal(-1)
+	assert_int(int(mining.GetCrackVisualStyle(cactus))).is_equal(-1)
+
+	# Hammer pounding clears the cell's HitTile damage/crack state (vanilla
+	# ClearMiningCacheAt before PoundTile), so the half block has no stale overlay.
+	var hammered := _cell(world, player, tool, idx, "Stone"); idx += 1
+	assert_bool(player.HitVoxelWithTool(hammered, "CopperPickaxe")).is_false()
+	assert_bool(bool(mining.HasCrackOverlay(hammered))).is_true()
+	assert_bool(player.HitVoxelWithTool(hammered, "WoodenHammer")).is_true()
+	assert_int(int(world.GetVoxelShape(hammered))).is_equal(1)
+	assert_int(int(mining.GetBlockDamage(hammered))).is_equal(0)
+	assert_int(int(mining.GetCrackStyle(hammered))).is_equal(-1)
+	assert_int(int(mining.GetCrackVisualStyle(hammered))).is_equal(-1)
+	assert_bool(bool(mining.HasCrackOverlay(hammered))).is_false()
+	assert_object(_overlay_for(mining, hammered)).is_null()
+
+	# Moss and moss-brick full blocks keep their surviving HitTile crack after the
+	# KillTile(fail:true) transform; hammer-shaped moss/moss-brick halves transform to
+	# Stone/GrayBrick but never show a full-cube crack overlay.
+	var moss_full := _cell(world, player, tool, idx, "GreenMoss"); idx += 1
+	assert_bool(player.HitVoxelWithTool(moss_full, "CopperPickaxe")).is_false()
+	assert_str(str(world.GetVoxelBlockId(moss_full))).is_equal("Stone")
+	assert_bool(bool(mining.HasCrackOverlay(moss_full))).is_true()
+	assert_int(int(mining.GetBlockDamage(moss_full))).is_equal(35)
+	var moss_half := _cell(world, player, tool, idx, "GreenMoss"); idx += 1
+	tool.set_voxel(moss_half, int(world.GetBlockModel("GreenMoss", 1)))
+	assert_bool(player.HitVoxelWithTool(moss_half, "CopperPickaxe")).is_false()
+	assert_str(str(world.GetVoxelBlockId(moss_half))).is_equal("Stone")
+	assert_int(int(world.GetVoxelShape(moss_half))).is_equal(1)
+	assert_bool(bool(mining.HasCrackOverlay(moss_half))).is_false()
+	assert_int(int(mining.GetCrackVisualStyle(moss_half))).is_equal(-1)
+	var moss_brick_full := _cell(world, player, tool, idx, "GreenMossBrick"); idx += 1
+	assert_bool(player.HitVoxelWithTool(moss_brick_full, "CopperPickaxe")).is_false()
+	assert_str(str(world.GetVoxelBlockId(moss_brick_full))).is_equal("GrayBrick")
+	assert_bool(bool(mining.HasCrackOverlay(moss_brick_full))).is_true()
+	var moss_brick_half := _cell(world, player, tool, idx, "GreenMossBrick"); idx += 1
+	tool.set_voxel(moss_brick_half, int(world.GetBlockModel("GreenMossBrick", 1)))
+	assert_bool(player.HitVoxelWithTool(moss_brick_half, "CopperPickaxe")).is_false()
+	assert_str(str(world.GetVoxelBlockId(moss_brick_half))).is_equal("GrayBrick")
+	assert_bool(bool(mining.HasCrackOverlay(moss_brick_half))).is_false()
 
 	tool = null
 	await Helper.dispose_world(self, world)

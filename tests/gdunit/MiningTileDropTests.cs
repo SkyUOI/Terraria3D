@@ -285,6 +285,30 @@ public partial class MiningTileDropTests
     }
 
     [TestCase]
+    public void CrackedBrickDebrisProjectileMappingsMatchVanilla()
+    {
+        // Vanilla WorldGen.KillTile 53808-53863: tile.type 481..483 -> projectile 736..738.
+        AssertInt(FallingBlockSystem.CrackedBrickDebrisProjectileId(481)).IsEqual(736);
+        AssertInt(FallingBlockSystem.CrackedBrickDebrisProjectileId(482)).IsEqual(737);
+        AssertInt(FallingBlockSystem.CrackedBrickDebrisProjectileId(483)).IsEqual(738);
+        AssertInt(FallingBlockSystem.CrackedBrickDebrisProjectileId(480)).IsEqual(-1);
+        AssertInt(FallingBlockSystem.CrackedBrickDebrisProjectileId(484)).IsEqual(-1);
+        // Vanilla Projectile.Kill 66830-66833: dust ID = type - 736 + 275.
+        AssertInt(FallingBlockSystem.CrackedBrickDebrisDustId(736)).IsEqual(275);
+        AssertInt(FallingBlockSystem.CrackedBrickDebrisDustId(737)).IsEqual(276);
+        AssertInt(FallingBlockSystem.CrackedBrickDebrisDustId(738)).IsEqual(277);
+        AssertInt(FallingBlockSystem.CrackedBrickDebrisDustId(735)).IsEqual(-1);
+        AssertString(FallingBlockSystem.CrackedBrickBlockIdForDebris(736)).IsEqual("CrackedBlueBrick");
+        AssertString(FallingBlockSystem.CrackedBrickBlockIdForDebris(737)).IsEqual("CrackedGreenBrick");
+        AssertString(FallingBlockSystem.CrackedBrickBlockIdForDebris(738)).IsEqual("CrackedPinkBrick");
+        AssertBool(FallingBlockSystem.IsCrackedBrickDebrisProjectile(736)).IsTrue();
+        AssertBool(FallingBlockSystem.IsCrackedBrickDebrisProjectile(738)).IsTrue();
+        AssertBool(FallingBlockSystem.IsCrackedBrickDebrisProjectile(739)).IsFalse();
+        AssertInt(FallingBlockSystem.CrackedBrickDebrisDamage).IsEqual(20);
+        AssertFloat(FallingBlockSystem.CrackedBrickDebrisInitialVelocityPxPerTick).IsEqualApprox(0.41f, 0.0001f);
+    }
+
+    [TestCase]
     public void PlantSupportAndCrackedBrickHelpersMatch3DVanillaMapping()
     {
         foreach (string plant in new[]

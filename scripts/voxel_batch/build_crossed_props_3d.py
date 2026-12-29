@@ -176,7 +176,9 @@ class VoxelPropGrid:
         palette_index: dict[tuple[int, int, int, int], int],
         palette_list: list[tuple[int, int, int, int]],
     ) -> dict[str, Any]:
-        """Export exposed voxel quads with palette RGBA index (RGB=baked AO color, A=emissive glow)."""
+        """Export exposed voxel quads with greedy coplanar merging and palette RGBA index
+        (RGB=baked AO color, A=emissive glow). Merging only combines adjacent coplanar faces
+        sharing the exact same normal and quantized palette color, so visuals are pixel-identical."""
         inv = 1.0 / self.grid_n
         quads: list[dict[str, Any]] = []
         dir_tint = {
@@ -187,6 +189,8 @@ class VoxelPropGrid:
             (0, 0, 1): 0.98,
             (0, 0, -1): 0.88,
         }
+        # Collect exposed faces into 2D slices keyed by (dir, plane) -> {(u, v): pidx}.
+        slices: dict[tuple[tuple[int, int, int], int], dict[tuple[int, int], int]] = {}
         for (vx, vy, vz), (r, g, b, glow) in self.cells.items():
             for d in DIRS:
                 nx, ny, nz = d
@@ -194,14 +198,9 @@ class VoxelPropGrid:
                     continue
                 corners = FACE_QUADS[d]
                 dt = dir_tint[d]
-                verts: list[list[float]] = []
                 ao_sum = 0.0
                 for c in corners:
-                    px = round((vx + c[0]) * inv, 5)
-                    py = round((vy + c[1]) * self.y_scale + self.y_offset, 5)
-                    pz = round((vz + c[2]) * inv, 5)
                     ao_sum += self._vertex_ao(vx, vy, vz, nx, ny, nz, c)
-                    verts.append([px, py, pz])
                 ao_avg = ao_sum * 0.25
                 shade = (ao_avg * dt) * (1.0 - glow * 0.45) + glow * 0.45
                 pr = max(0, min(255, round(r * shade)))
@@ -215,6 +214,64 @@ class VoxelPropGrid:
                     pidx = len(palette_list)
                     palette_index[key] = pidx
                     palette_list.append(key)
+
+                if nx != 0:
+                    plane = vx + (1 if nx > 0 else 0)
+                    uv = (vy, vz)
+                elif ny != 0:
+                    plane = vy + (1 if ny > 0 else 0)
+                    uv = (vx, vz)
+                else:
+                    plane = vz + (1 if nz > 0 else 0)
+                    uv = (vx, vy)
+                slices.setdefault((d, plane), {})[uv] = pidx
+
+        # Deterministic 2D greedy meshing per (direction, plane) slice.
+        for (d, plane), grid in slices.items():
+            nx, ny, nz = d
+            while grid:
+                (u0, v0) = min(grid)
+                pidx = grid[(u0, v0)]
+                w = 1
+                while grid.get((u0 + w, v0)) == pidx:
+                    w += 1
+                h = 1
+                while all(grid.get((u0 + du, v0 + h)) == pidx for du in range(w)):
+                    h += 1
+                for dv in range(h):
+                    for du in range(w):
+                        del grid[(u0 + du, v0 + dv)]
+                u1 = u0 + w
+                v1 = v0 + h
+                if nx != 0:
+                    raw_corners = (
+                        (plane, u0, v0),
+                        (plane, u1, v0),
+                        (plane, u1, v1),
+                        (plane, u0, v1),
+                    )
+                elif ny != 0:
+                    raw_corners = (
+                        (u0, plane, v0),
+                        (u1, plane, v0),
+                        (u1, plane, v1),
+                        (u0, plane, v1),
+                    )
+                else:
+                    raw_corners = (
+                        (u0, v0, plane),
+                        (u1, v0, plane),
+                        (u1, v1, plane),
+                        (u0, v1, plane),
+                    )
+                verts = [
+                    [
+                        round(gx * inv, 5),
+                        round(gy * self.y_scale + self.y_offset, 5),
+                        round(gz * inv, 5),
+                    ]
+                    for gx, gy, gz in raw_corners
+                ]
                 quads.append({"v": verts, "n": [nx, ny, nz], "p": pidx})
         return {"name": self.name, "voxels": len(self.cells), "quads": quads}
 

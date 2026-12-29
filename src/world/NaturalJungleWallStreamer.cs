@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Godot;
 
 namespace Terraria3D.world;
@@ -16,6 +17,8 @@ namespace Terraria3D.world;
 public sealed class NaturalJungleWallStreamer
 {
     public const int ChunkSize = 16;
+    private const int PaddedSize = ChunkSize + 2;
+    private const int PaddedTotal = PaddedSize * PaddedSize * PaddedSize;
     public const int DeepMudWallDepth = WorldFeatures.NotTheBeesLavaLineDepth - 50; // vanilla lavaLine - 50
     public const int UnderworldWallStreamMaxDepth = WorldPlan.UnderworldBaseDepth + 150;
     private const int RadiusChunks = 1;
@@ -35,6 +38,7 @@ public sealed class NaturalJungleWallStreamer
 
     private readonly Queue<Vector3I> _pending = new();
     private readonly HashSet<Vector3I> _queued = new();
+    private readonly ushort[] _paddedModels = new ushort[PaddedTotal];
     private Vector3I _lastPlayerChunk = new(int.MinValue, int.MinValue, int.MinValue);
 
     public int ChunksSeeded { get; private set; }
@@ -209,6 +213,45 @@ public sealed class NaturalJungleWallStreamer
     public int FlushPendingForTest(Main? main, int maxChunks = 64) =>
         main == null ? 0 : ProcessBudget(main, Math.Max(1, maxChunks));
 
+    private static int PaddedIndex(int lx, int ly, int lz) => ly + PaddedSize * (lx + PaddedSize * lz);
+
+    private bool ReadPaddedModels(VoxelBuffer buffer)
+    {
+        const VoxelBuffer.ChannelId channelId = VoxelBuffer.ChannelId.ChannelType;
+        uint channel = (uint)channelId;
+        if (buffer.IsUniform((int)channelId))
+            return false; // Either all air or all solid (no air-facing solid faces exist).
+
+        var depth = buffer.GetChannelDepth(channel);
+        if (depth == VoxelBuffer.Depth.Depth16Bit)
+        {
+            byte[] raw = buffer.GetChannelAsByteArray(channelId);
+            if (raw.Length >= PaddedTotal * 2)
+            {
+                MemoryMarshal.Cast<byte, ushort>(raw.AsSpan(0, PaddedTotal * 2)).CopyTo(_paddedModels);
+                return true;
+            }
+        }
+        else if (depth == VoxelBuffer.Depth.Depth8Bit)
+        {
+            byte[] raw = buffer.GetChannelAsByteArray(channelId);
+            if (raw.Length >= PaddedTotal)
+            {
+                for (int i = 0; i < PaddedTotal; i++) _paddedModels[i] = raw[i];
+                return true;
+            }
+        }
+
+        for (int lz = 0; lz < PaddedSize; lz++)
+            for (int lx = 0; lx < PaddedSize; lx++)
+            {
+                int colBase = PaddedSize * (lx + PaddedSize * lz);
+                for (int ly = 0; ly < PaddedSize; ly++)
+                    _paddedModels[colBase + ly] = (ushort)buffer.GetVoxel(lx, ly, lz, channel);
+            }
+        return true;
+    }
+
     private int SeedChunk(Main? main, Vector3I chunk, bool markSeeded)
     {
         if (!IsActiveWorld || main?.Terrain == null || main.Walls == null || main.Persistence == null) return 0;
@@ -220,43 +263,92 @@ public sealed class NaturalJungleWallStreamer
             return 0;
         }
         var origin = new Vector3I(chunk.X * ChunkSize, chunk.Y * ChunkSize, chunk.Z * ChunkSize);
-        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
         int placed = 0;
         using var tool = main.Terrain.GetVoxelTool();
         if (tool == null) return 0;
         tool.Channel = VoxelBuffer.ChannelId.ChannelType;
         using var buffer = new VoxelBuffer();
-        buffer.Create(ChunkSize + 2, ChunkSize + 2, ChunkSize + 2);
+        buffer.Create(PaddedSize, PaddedSize, PaddedSize);
         tool.Copy(origin - Vector3I.One, buffer, 1, withMetadata: false);
-        for (int z = 0; z < ChunkSize; z++)
-            for (int x = 0; x < ChunkSize; x++)
-                for (int y = 0; y < ChunkSize; y++)
+
+        if (!ReadPaddedModels(buffer))
+        {
+            if (markSeeded) MarkSeeded(main, key);
+            return 0;
+        }
+
+        int maxDepth = MaxWallDepth;
+        bool notTheBees = WorldPlan.NotTheBeesWorld;
+        const int strideX = PaddedSize;
+        const int strideZ = PaddedSize * PaddedSize;
+
+        main.Walls.BeginBatch();
+        try
+        {
+            for (int z = 0; z < ChunkSize; z++)
+            {
+                int lz = z + 1;
+                int worldZ = origin.Z + z;
+                for (int x = 0; x < ChunkSize; x++)
                 {
-                    int lx = x + 1, ly = y + 1, lz = z + 1;
-                    int model = (int)buffer.GetVoxel(lx, ly, lz, channel);
-                    if (model == 0) continue;
-                    var cell = origin + new Vector3I(x, y, z);
-                    int depth = BiomeDetector.GetSurfaceHeight(cell.X, cell.Z) - cell.Y;
-                    if (depth < 5 || depth > MaxWallDepth) continue;
-                    string? wallId = WallIdForCell(Blocks.Id(model), depth, cell);
-                    if (string.IsNullOrEmpty(wallId)) continue;
-                    // Not the Bees FinishNotTheBees wall conversion: Mud/Jungle walls are
-                    // preserved, GrassUnsafe(63) maps to JungleUnsafe(64), Mushroom/Hive/
-                    // generic walls become HiveWall (Wall_86/108).
-                    if (WorldPlan.NotTheBeesWorld)
+                    int lx = x + 1;
+                    int worldX = origin.X + x;
+                    // Hoist surface height out of the Y loop (16x fewer BiomeDetector noise calls).
+                    int surface = BiomeDetector.GetSurfaceHeight(worldX, worldZ);
+                    int colBase = PaddedSize * (lx + PaddedSize * lz);
+
+                    for (int y = 0; y < ChunkSize; y++)
                     {
-                        wallId = wallId == "GrassWallUnsafe"
-                            ? "JungleWallUnsafe"
-                            : WorldFeatures.NotTheBeesWallIdFor(wallId);
-                    }
-                    foreach (var dir in Directions)
-                    {
-                        if ((int)buffer.GetVoxel(lx + dir.X, ly + dir.Y, lz + dir.Z, channel) != 0) continue;
-                        var normal = dir;
-                        if (main.Walls.HasWall(cell, normal)) continue;
-                        if (main.Walls.PlaceWallWithVariant(cell, normal, wallId, 0)) placed++;
+                        int idx = colBase + y + 1;
+                        int model = _paddedModels[idx];
+                        if (model == 0) continue;
+
+                        // Fast neighbor air pre-check before computing depth/wallId.
+                        bool hasAirNeighbor =
+                            _paddedModels[idx - strideX] == 0 ||
+                            _paddedModels[idx + strideX] == 0 ||
+                            _paddedModels[idx - 1] == 0 ||
+                            _paddedModels[idx + 1] == 0 ||
+                            _paddedModels[idx + strideZ] == 0 ||
+                            _paddedModels[idx - strideZ] == 0;
+                        if (!hasAirNeighbor) continue;
+
+                        int worldY = origin.Y + y;
+                        int depth = surface - worldY;
+                        if (depth < 5 || depth > maxDepth) continue;
+                        var cell = new Vector3I(worldX, worldY, worldZ);
+                        string? wallId = WallIdForCell(Blocks.Id(model), depth, cell);
+                        if (string.IsNullOrEmpty(wallId)) continue;
+                        // Not the Bees FinishNotTheBees wall conversion: Mud/Jungle walls are
+                        // preserved, GrassUnsafe(63) maps to JungleUnsafe(64), Mushroom/Hive/
+                        // generic walls become HiveWall (Wall_86/108).
+                        if (notTheBees)
+                        {
+                            wallId = wallId == "GrassWallUnsafe"
+                                ? "JungleWallUnsafe"
+                                : WorldFeatures.NotTheBeesWallIdFor(wallId);
+                        }
+
+                        if (_paddedModels[idx - strideX] == 0 && !main.Walls.HasWall(cell, Directions[0]) &&
+                            main.Walls.PlaceWallWithVariant(cell, Directions[0], wallId, 0)) placed++;
+                        if (_paddedModels[idx + strideX] == 0 && !main.Walls.HasWall(cell, Directions[1]) &&
+                            main.Walls.PlaceWallWithVariant(cell, Directions[1], wallId, 0)) placed++;
+                        if (_paddedModels[idx - 1] == 0 && !main.Walls.HasWall(cell, Directions[2]) &&
+                            main.Walls.PlaceWallWithVariant(cell, Directions[2], wallId, 0)) placed++;
+                        if (_paddedModels[idx + 1] == 0 && !main.Walls.HasWall(cell, Directions[3]) &&
+                            main.Walls.PlaceWallWithVariant(cell, Directions[3], wallId, 0)) placed++;
+                        if (_paddedModels[idx + strideZ] == 0 && !main.Walls.HasWall(cell, Directions[4]) &&
+                            main.Walls.PlaceWallWithVariant(cell, Directions[4], wallId, 0)) placed++;
+                        if (_paddedModels[idx - strideZ] == 0 && !main.Walls.HasWall(cell, Directions[5]) &&
+                            main.Walls.PlaceWallWithVariant(cell, Directions[5], wallId, 0)) placed++;
                     }
                 }
+            }
+        }
+        finally
+        {
+            main.Walls.EndBatch();
+        }
         if (placed > 0) WallsPlaced += placed;
         if (markSeeded) MarkSeeded(main, key);
         return placed;

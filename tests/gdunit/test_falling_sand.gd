@@ -678,3 +678,177 @@ func test_suffocation_life_regen_residual_damage_after_leaving() -> void:
 
 	tool = null
 	await Helper.dispose_world(self, world)
+
+
+func test_cracked_brick_debris_spawns_falls_and_matches_vanilla_projectiles() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var sm = world.SoundManagerNode
+	var tool = world.Terrain.get_voxel_tool()
+	var base := Vector3i(world.Terrain.to_local(player.global_position).floor())
+	var origin := base + Vector3i(-8, 16, 5)
+	_clear_box(tool, origin, 8, -6, 10, 2)
+	player.CrackedBrickCascadeRollOverrideForTest = 1
+	player.ClearMainInventory()
+
+	# Blue cracked brick 481 -> projectile 736, dust 275. Place a platform above the
+	# stone floor: debris 736..738 is NOT in FallingBlockDoesNotFallThroughPlatforms,
+	# so it falls through the platform and dies on the stone floor below.
+	var brick_cell := origin
+	var platform_cell := origin + Vector3i(0, -2, 0)
+	var floor_cell := origin + Vector3i(0, -4, 0)
+	_place(world, tool, floor_cell, "Stone")
+	_place(world, tool, platform_cell, "WoodPlatform")
+	_place(world, tool, brick_cell, "CrackedBlueBrick")
+	var dust_before := get_tree().get_nodes_in_group("mining_dust").size()
+	assert_bool(player.HitVoxelWithTool(brick_cell, "CopperPickaxe")).is_true()
+	var system: Node = world.get_node("FallingBlockSystem")
+	assert_int(int(system.ActiveDebrisCount)).is_equal(1)
+	assert_int(int(player.ActiveFallingBlockCountForTest())).is_equal(0)
+	assert_int(int(system.TotalSpawnedDebris)).is_equal(1)
+	assert_int(int(system.LastDebrisProjectileId)).is_equal(736)
+	assert_str(str(system.ActiveDebrisBlockIdForTest(0))).is_equal("CrackedBlueBrick")
+	assert_int(int(system.ActiveDebrisProjectileIdForTest(0))).is_equal(736)
+	assert_int(int(system.ActiveDebrisTileIdForTest(0))).is_equal(481)
+	assert_bool(system.ActiveDebrisSpawnCellForTest(0) == brick_cell).is_true()
+	var spawn_y := float(system.ActiveDebrisYForTest(0))
+	assert_float(float(system.ActiveDebrisVelocityVoxelsPerTickForTest(0))).override_failure_message(
+		"initial projectile velocity is vanilla 0.41 px/tick").is_equal_approx(0.025625, 0.0001)
+	player.AdvanceFallingBlocksForTest(1)
+	assert_float(float(system.ActiveDebrisVelocityVoxelsPerTickForTest(0))).override_failure_message(
+		"first AI_010 tick adds 0.41 px/tick gravity -> 0.82 px/tick").is_equal_approx(0.05125, 0.0001)
+	assert_float(float(system.ActiveDebrisYForTest(0))).is_less(spawn_y)
+	assert_float(float(system.LastDebrisVelocityVoxelsPerTick)).is_equal_approx(0.05125, 0.0001)
+
+	var impacts_before := int(system.TotalDebrisTileImpacts)
+	var spatial_before := int(sm.SpatialPlayedCount)
+	player.AdvanceFallingBlocksForTest(120)
+	assert_int(int(system.ActiveDebrisCount)).is_equal(0)
+	assert_int(int(system.TotalDebrisTileImpacts)).is_equal(impacts_before + 1)
+	assert_int(int(system.LastDebrisDustId)).is_equal(275)
+	assert_int(int(sm.SpatialPlayedCount)).is_equal(spatial_before + 1)
+	assert_str(str(sm.LastSpatialSound)).is_equal("Item_127")
+	assert_bool(system.LastDebrisImpactCell == floor_cell + Vector3i.UP).override_failure_message(
+		"debris must pass through the platform and die on the stone floor top cell").is_true()
+	assert_str(_id_at(world, tool, platform_cell)).is_equal("WoodPlatform")
+	var dust_nodes := get_tree().get_nodes_in_group("mining_dust")
+	assert_int(dust_nodes.size()).is_equal(dust_before + 2)
+	var last_dust = dust_nodes[dust_nodes.size() - 1]
+	assert_int(int(last_dust.DustId)).is_equal(275)
+	assert_int(int(last_dust.PuffCount)).is_equal(3)
+	assert_int(_fill_drop_count("CrackedBlueBrick")).is_equal(0)
+
+	# Green 482 -> projectile 737, dust 276.
+	var green_cell := origin + Vector3i(2, 0, 0)
+	var green_floor := origin + Vector3i(2, -4, 0)
+	_place(world, tool, green_floor, "Stone")
+	_place(world, tool, green_cell, "CrackedGreenBrick")
+	dust_before = get_tree().get_nodes_in_group("mining_dust").size()
+	assert_bool(player.HitVoxelWithTool(green_cell, "CopperPickaxe")).is_true()
+	assert_int(int(system.LastDebrisProjectileId)).is_equal(737)
+	assert_str(str(system.ActiveDebrisBlockIdForTest(0))).is_equal("CrackedGreenBrick")
+	spatial_before = int(sm.SpatialPlayedCount)
+	player.AdvanceFallingBlocksForTest(120)
+	assert_int(int(system.ActiveDebrisCount)).is_equal(0)
+	assert_int(int(system.LastDebrisDustId)).is_equal(276)
+	assert_str(str(sm.LastSpatialSound)).is_equal("Item_127")
+	assert_int(int(sm.SpatialPlayedCount)).is_equal(spatial_before + 1)
+	dust_nodes = get_tree().get_nodes_in_group("mining_dust")
+	assert_int(dust_nodes.size()).is_equal(dust_before + 2)
+	last_dust = dust_nodes[dust_nodes.size() - 1]
+	assert_int(int(last_dust.DustId)).is_equal(276)
+	assert_int(int(last_dust.PuffCount)).is_equal(3)
+
+	# Pink 483 -> projectile 738, dust 277.
+	var pink_cell := origin + Vector3i(4, 0, 0)
+	var pink_floor := origin + Vector3i(4, -4, 0)
+	_place(world, tool, pink_floor, "Stone")
+	_place(world, tool, pink_cell, "CrackedPinkBrick")
+	dust_before = get_tree().get_nodes_in_group("mining_dust").size()
+	assert_bool(player.HitVoxelWithTool(pink_cell, "CopperPickaxe")).is_true()
+	assert_int(int(system.LastDebrisProjectileId)).is_equal(738)
+	assert_str(str(system.ActiveDebrisBlockIdForTest(0))).is_equal("CrackedPinkBrick")
+	spatial_before = int(sm.SpatialPlayedCount)
+	player.AdvanceFallingBlocksForTest(120)
+	assert_int(int(system.ActiveDebrisCount)).is_equal(0)
+	assert_int(int(system.LastDebrisDustId)).is_equal(277)
+	assert_str(str(sm.LastSpatialSound)).is_equal("Item_127")
+	assert_int(int(sm.SpatialPlayedCount)).is_equal(spatial_before + 1)
+	dust_nodes = get_tree().get_nodes_in_group("mining_dust")
+	assert_int(dust_nodes.size()).is_equal(dust_before + 2)
+	last_dust = dust_nodes[dust_nodes.size() - 1]
+	assert_int(int(last_dust.DustId)).is_equal(277)
+	assert_int(int(last_dust.PuffCount)).is_equal(3)
+	assert_int(int(system.TotalSpawnedDebris)).is_equal(3)
+	assert_int(int(system.TotalDebrisTileImpacts)).is_equal(3)
+	player.CrackedBrickCascadeRollOverrideForTest = -1
+
+	tool = null
+	await Helper.dispose_world(self, world)
+
+
+func test_cracked_brick_debris_breaks_cracked_brick_below_with_half_chance() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var tool = world.Terrain.get_voxel_tool()
+	var base := Vector3i(world.Terrain.to_local(player.global_position).floor())
+	var origin := base + Vector3i(-8, 16, 5)
+	_clear_box(tool, origin, 8, -6, 10, 2)
+	player.CrackedBrickCascadeRollOverrideForTest = 1
+
+	# Roll 0: top blue cracked brick's debris (736) kills on the green cracked brick
+	# directly below -> 50% branch breaks it via KillTile (default noItem:false drops
+	# CrackedGreenBrick in the world) and spawns green debris 737.
+	var top_break := origin
+	var below_break := origin + Vector3i(0, -1, 0)
+	_place(world, tool, origin + Vector3i(0, -4, 0), "Stone")
+	_place(world, tool, below_break, "CrackedGreenBrick")
+	_place(world, tool, top_break, "CrackedBlueBrick")
+	var green_drops_before := _fill_drop_count("CrackedGreenBrick")
+	player.ClearMainInventory()
+	assert_bool(player.HitVoxelWithTool(top_break, "CopperPickaxe")).is_true()
+	var system: Node = world.get_node("FallingBlockSystem")
+	system.DebrisBelowBreakRollOverrideForTest = 0
+	assert_int(int(system.ActiveDebrisCount)).is_equal(1)
+	assert_int(int(system.ActiveDebrisProjectileIdForTest(0))).is_equal(736)
+	player.AdvanceFallingBlocksForTest(3)
+	assert_str(_id_at(world, tool, below_break)).override_failure_message(
+		"debris 736 must break the cracked brick below when Next(2)==0").is_equal("Air")
+	assert_int(int(system.TotalDebrisBrickBreaks)).is_equal(1)
+	assert_int(_fill_drop_count("CrackedGreenBrick")).is_equal(green_drops_before + 1)
+	assert_int(int(system.ActiveDebrisCount)).is_equal(1)
+	assert_int(int(system.ActiveDebrisProjectileIdForTest(0))).is_equal(737)
+	assert_str(str(system.ActiveDebrisBlockIdForTest(0))).is_equal("CrackedGreenBrick")
+	assert_bool(system.ActiveDebrisSpawnCellForTest(0) == below_break).is_true()
+	var green_drops_after_break := _fill_drop_count("CrackedGreenBrick")
+	player.AdvanceFallingBlocksForTest(120)
+	assert_int(int(system.ActiveDebrisCount)).is_equal(0)
+	assert_int(int(system.LastDebrisDustId)).is_equal(276)
+	assert_int(_fill_drop_count("CrackedGreenBrick")).is_equal(green_drops_after_break)
+
+	# Roll 1: same vertical pair but the 50% roll fails; pink below survives and no
+	# dropped item spawns. Top blue debris dies on it and leaves no active entity.
+	var top_save := origin + Vector3i(3, 0, 0)
+	var below_save := top_save + Vector3i(0, -1, 0)
+	_place(world, tool, top_save + Vector3i(0, -4, 0), "Stone")
+	_place(world, tool, below_save, "CrackedPinkBrick")
+	_place(world, tool, top_save, "CrackedBlueBrick")
+	var pink_drops_before := _fill_drop_count("CrackedPinkBrick")
+	var breaks_before := int(system.TotalDebrisBrickBreaks)
+	player.ClearMainInventory()
+	assert_bool(player.HitVoxelWithTool(top_save, "CopperPickaxe")).is_true()
+	system.DebrisBelowBreakRollOverrideForTest = 1
+	assert_int(int(system.ActiveDebrisCount)).is_equal(1)
+	player.AdvanceFallingBlocksForTest(10)
+	assert_str(_id_at(world, tool, below_save)).override_failure_message(
+		"debris below-brick Next(2) roll 1 must save the cracked brick").is_equal("CrackedPinkBrick")
+	assert_int(int(system.ActiveDebrisCount)).is_equal(0)
+	assert_int(int(system.TotalDebrisBrickBreaks)).is_equal(breaks_before)
+	assert_int(_fill_drop_count("CrackedPinkBrick")).is_equal(pink_drops_before)
+	system.DebrisBelowBreakRollOverrideForTest = -1
+	player.CrackedBrickCascadeRollOverrideForTest = -1
+
+	tool = null
+	await Helper.dispose_world(self, world)

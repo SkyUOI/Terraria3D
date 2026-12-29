@@ -133,9 +133,12 @@ public partial class Enemy : Entity
             ConfigureGoblinSummoner();
         if (TypeId is "CursedSkull" or "GiantCursedSkull")
             ConfigureCursedSkull();
+        if (TypeId is "ManEater" or "Snatcher")
+            ConfigureJunglePlant();
         ApplySlimeTint();
         ApplyEnemySprite();
         _model3d = EnemyModel3D.TryAttach(this);
+        SetProcess(TypeId == "TargetDummy" || _palDistressed || TypeId == "RainbowSlime");
     }
 
     private void InitializeWormHeadChain()
@@ -871,10 +874,24 @@ public partial class Enemy : Entity
         }
         if (_cursedSkullActive && !IsDead)
         {
-            // Vanilla NPC 34 AI_010 floating acceleration flight (noGravity/noTileCollide).
+            // Vanilla NPC 34/289 AI_010 floating acceleration flight (noGravity/noTileCollide).
             TickCursedSkull((float)delta);
             Velocity = Vector3.Zero;
             _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
+            return;
+        }
+        if (_junglePlantActive && !IsDead)
+        {
+            // Vanilla NPC 43/56 AI_013 anchored plant head pull (noGravity/noTileCollide).
+            float plantDt = (float)delta;
+            TickJunglePlant(plantDt);
+            // IsFlying stays false for registry compatibility; cancel Entity's gravity so the
+            // directly integrated vanilla per-tick position is not shifted by MoveAndSlide.
+            Velocity = IsOnFloor()
+                ? Vector3.Zero
+                : new Vector3(0f, -GetGravity().Y * plantDt, 0f);
+            _model3d?.Update(plantDt);
             base._PhysicsProcess(delta);
             return;
         }

@@ -623,6 +623,23 @@ internal static class BlockPalette
         }
     }
 
+    private static readonly string[] FrameVariantTrunkIds =
+    [
+        "Trunk", "BorealTrunk", "MahoganyTrunk", "PalmTrunk",
+        "EbonwoodTrunk", "ShadewoodTrunk", "AshTrunk", "PearlwoodTrunk",
+    ];
+
+    /// <summary>Appended model aliases carrying equivalent 2D branch/root or arm frame metadata.</summary>
+    public static IEnumerable<(string ResourceName, string BlockId, TileFrameKind FrameKind)> TreeCactusFrameAliases
+    {
+        get
+        {
+            foreach (string trunkId in FrameVariantTrunkIds)
+                yield return (trunkId.ToLowerInvariant() + "_branch", trunkId, TileFrameKind.TreeBranchOrRoot);
+            yield return ("cactusblock_arm", "CactusBlock", TileFrameKind.CactusArm);
+        }
+    }
+
     public static IEnumerable<(string ResourceName, string BlockId)> PlantVariantModelAliases
     {
         get
@@ -676,6 +693,38 @@ internal static class BlockPalette
     public static ShaderMaterial? CoatedPropLod1Material { get; private set; }
 
     /// <summary>Update the shared voxel light volume sampled by every terrain material.</summary>
+    /// <summary>
+    /// Build an inactive-tile ghost material using the block_atlas-compatible shader and
+    /// register it with the shared lighting/fog/biome-tint update list.
+    /// </summary>
+    public static ShaderMaterial CreateInactiveGhostMaterial(VoxelBlockyModel model)
+    {
+        var material = new ShaderMaterial
+        {
+            Shader = GD.Load<Shader>("res://src/block_inactive.gdshader"),
+        };
+        if (model.GetMaterialOverride(0) is ShaderMaterial source)
+        {
+            foreach (string param in InactiveCopiedParams)
+                material.SetShaderParameter(param, source.GetShaderParameter(param));
+        }
+        material.SetShaderParameter("inactive_tint", 0.4f);
+        material.SetShaderParameter("inactive_alpha", 0.62f);
+        LightingMaterials.Add(material);
+        return material;
+    }
+
+    private static readonly string[] InactiveCopiedParams =
+    [
+        "atlas", "atlas_size", "atlas_variants", "grass_row", "leaf_row",
+        "echo_block_row", "show_echo_blocks", "hide_when_echo_hidden",
+        "light_volume", "light_volume_enabled", "light_origin", "light_size",
+        "far_sun_exposure", "far_sun_min_y", "sun_light", "ambient_light",
+        "sun_direction", "biome_tint_map", "biome_tint_enabled",
+        "biome_tint_origin", "biome_tint_size", "horizon_fog_color",
+        "horizon_fog_start", "horizon_fog_end", "horizon_fog_strength",
+    ];
+
     public static void SetLightVolume(Texture3D volume, Vector3 origin, Vector3 size, float farSunMinY = 32f)
     {
         foreach (var material in LightingMaterials)
@@ -1649,9 +1698,77 @@ internal static class BlockPalette
             model.SetMaterialOverride(0, plantMat);
             library.AddModel(model);
         }
+        AppendTreeCactusFrameVariantModels(library);
         RegisterPropLodSpecs(library, propMaterial, cutoutMaterial, coatedPropMaterial, coatedCutoutMaterial);
         library.Bake();
         _installed = true;
+    }
+
+    private static Aabb FrameVariantBounds(TileFrameKind frameKind)
+    {
+        float half = frameKind == TileFrameKind.CactusArm ? 0.275f : 0.31f;
+        float x0 = 0.5f - half;
+        float side = half * 2f;
+        return new Aabb(x0, 0f, x0, side, 1f, side);
+    }
+
+    private static ArrayMesh BuildFrameVariantMesh(TileFrameKind frameKind, int row, Vector2I atlasSize)
+    {
+        Aabb bounds = FrameVariantBounds(frameKind);
+        float x0 = bounds.Position.X, x1 = bounds.End.X;
+        float z0 = bounds.Position.Z, z1 = bounds.End.Z;
+        const float y0 = 0f, y1 = 1f;
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        const int SideCol = 0, TopCol = 1, BottomCol = 2;
+
+        void BoxFace(int col, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal,
+            bool alongZ)
+        {
+            Func<Vector3, Vector2> uv = col == TopCol || col == BottomCol
+                ? TopUv
+                : p => SideUv(p, alongZ);
+            AddQuad(st, col, row, atlasSize, a, b, c, d, normal, uv(a), uv(b), uv(c), uv(d));
+        }
+
+        BoxFace(TopCol, new(x0, y1, z0), new(x1, y1, z0), new(x1, y1, z1), new(x0, y1, z1),
+            Vector3.Up, true);
+        BoxFace(BottomCol, new(x0, y0, z0), new(x1, y0, z0), new(x1, y0, z1), new(x0, y0, z1),
+            Vector3.Down, true);
+        BoxFace(SideCol, new(x0, y0, z0), new(x0, y1, z0), new(x0, y1, z1), new(x0, y0, z1),
+            Vector3.Left, true);
+        BoxFace(SideCol, new(x1, y0, z0), new(x1, y1, z0), new(x1, y1, z1), new(x1, y0, z1),
+            Vector3.Right, true);
+        BoxFace(SideCol, new(x0, y0, z0), new(x1, y0, z0), new(x1, y1, z0), new(x0, y1, z0),
+            new Vector3(0, 0, -1), false);
+        BoxFace(SideCol, new(x0, y0, z1), new(x1, y0, z1), new(x1, y1, z1), new(x0, y1, z1),
+            new Vector3(0, 0, 1), false);
+        st.Index();
+        st.GenerateTangents();
+        return st.Commit();
+    }
+
+    private static void AppendTreeCactusFrameVariantModels(VoxelBlockyLibrary library)
+    {
+        foreach (var (resourceName, blockId, frameKind) in TreeCactusFrameAliases)
+        {
+            if (library.GetModelIndexFromResourceName(resourceName) >= 0) continue;
+            int baseIndex = library.GetModelIndexFromResourceName(blockId.ToLowerInvariant());
+            if (baseIndex < 0) continue;
+            if (library.GetModel((uint)baseIndex) is not VoxelBlockyModelCube baseCube) continue;
+            Vector2I baseTile = baseCube.GetTile(VoxelBlockyModel.Side.PositiveY);
+            var variant = new VoxelBlockyModelMesh
+            {
+                ResourceName = resourceName,
+                Mesh = BuildFrameVariantMesh(frameKind, baseTile.Y, baseCube.AtlasSizeInTiles),
+                CollisionAabbs = new Godot.Collections.Array<Aabb> { FrameVariantBounds(frameKind) },
+                CollisionMask = 1,
+                CullsNeighbors = false,
+                LodSkirtsEnabled = false,
+            };
+            variant.SetMaterialOverride(0, baseCube.GetMaterialOverride(0));
+            library.AddModel(variant);
+        }
     }
 
     private static void RegisterPropLodSpecs(VoxelBlockyLibrary library,

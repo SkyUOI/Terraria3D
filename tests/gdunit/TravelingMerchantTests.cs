@@ -190,7 +190,10 @@ public partial class TravelingMerchantTests
             moonSeen.UnionWith(GenWith(seed, new TravelShopContext { Hardmode = true, DownedMoonLord = true }));
             mechSeen.UnionWith(GenWith(seed, new TravelShopContext
             {
-                Hardmode = true, DownedMechBoss1 = true, DownedMechBoss2 = true, DownedMechBoss3 = true,
+                Hardmode = true,
+                DownedMechBoss1 = true,
+                DownedMechBoss2 = true,
+                DownedMechBoss3 = true,
             }));
             boss1Seen.UnionWith(GenWith(seed, new TravelShopContext { DownedBoss1 = true }));
             boss3Seen.UnionWith(GenWith(seed, new TravelShopContext { DownedBoss3 = true }));

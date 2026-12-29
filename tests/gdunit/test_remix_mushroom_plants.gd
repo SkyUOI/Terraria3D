@@ -162,6 +162,7 @@ func test_mushroom_plants_cut_drops_follow_vanilla_case_71() -> void:
 	player.MushroomPlantMushroomRollOverrideForTest = 1
 	tool.set_voxel(cell, plant_model)
 	assert_bool(player.HitVoxelWithTool(cell, "CopperAxe")).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(player.CountInventoryItem("MushroomGrassSeeds")).override_failure_message(
 		"MushroomPlants Next(40)==0 must drop MushroomGrassSeeds").is_equal(1)
 	assert_int(player.CountInventoryItem("GlowingMushroom")).is_equal(0)
@@ -172,6 +173,7 @@ func test_mushroom_plants_cut_drops_follow_vanilla_case_71() -> void:
 	player.MushroomPlantMushroomRollOverrideForTest = 0
 	tool.set_voxel(cell, plant_model)
 	assert_bool(player.HitVoxelWithTool(cell, "CopperAxe")).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(player.CountInventoryItem("GlowingMushroom")).override_failure_message(
 		"MushroomPlants Next(2)==0 must drop GlowingMushroom").is_equal(1)
 	assert_int(player.CountInventoryItem("MushroomGrassSeeds")).is_equal(0)
@@ -182,6 +184,7 @@ func test_mushroom_plants_cut_drops_follow_vanilla_case_71() -> void:
 	player.MushroomPlantMushroomRollOverrideForTest = 1
 	tool.set_voxel(cell, plant_model)
 	assert_bool(player.HitVoxelWithTool(cell, "CopperAxe")).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(player.CountInventoryItem("GlowingMushroom")).is_equal(0)
 	assert_int(player.CountInventoryItem("MushroomGrassSeeds")).is_equal(0)
 	assert_int(player.CountInventoryItem("Seed")).is_equal(0)
@@ -195,6 +198,7 @@ func test_mushroom_plants_cut_drops_follow_vanilla_case_71() -> void:
 	player.SickleHayRollOverrideForTest = 0
 	tool.set_voxel(cell, plant_model)
 	assert_bool(player.HitVoxelWithTool(cell, "Sickle")).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(player.CountInventoryItem("Hay")).override_failure_message(
 		"Sickle cutting MushroomPlants must yield Hay").is_equal(1)
 	player.MushroomPlantSeedRollOverrideForTest = -1

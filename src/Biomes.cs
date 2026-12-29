@@ -123,7 +123,8 @@ public static class BiomeDetector
     /// placement.
     /// </summary>
     public static void SeedAll(int seed, bool drunkWorld = false, bool getGoodWorld = false, bool remixWorld = false,
-        bool notTheBeesWorld = false, bool noTrapsWorld = false, bool tenthAnniversaryWorld = false)
+        bool notTheBeesWorld = false, bool noTrapsWorld = false, bool tenthAnniversaryWorld = false,
+        string worldSize = "Medium")
     {
         TemperatureNoise.Seed = seed + 1000;
         HumidityNoise.Seed = seed + 2000;
@@ -132,7 +133,7 @@ public static class BiomeDetector
         FeatureNoise.Seed = seed + 5000;
         DetailNoise.Seed = seed + 6000;
         WorldPlan.Configure(seed, WorldEvil, drunkWorld, getGoodWorld, remixWorld, notTheBeesWorld,
-            noTrapsWorld, tenthAnniversaryWorld);
+            noTrapsWorld, tenthAnniversaryWorld, worldSize);
         Generator.SeedTerrainNoise(seed);
     }
 
@@ -155,65 +156,80 @@ public static class BiomeDetector
 
     public static string GetGenerationBiome(float worldX, float worldZ)
     {
+        float scale = WorldPlan.HorizontalScale;
         float distSq = worldX * worldX + worldZ * worldZ;
-        // Central Forest clearing around spawn & starter pond (vanilla TerrainPass 45%-55% spawn protection).
-        if (distSq < 36f * 36f)
+        // Central Forest clearing around spawn (vanilla TerrainPass 45%-55% spawn protection).
+        float spawnClear = 24f * MathF.Min(1f, scale);
+        if (distSq < spawnClear * spawnClear)
             return "Forest";
 
         // Keep Dungeon entrance area clear of world evil.
         float ddx = worldX - WorldPlan.DungeonX;
         float ddz = worldZ - WorldPlan.DungeonZ;
-        bool nearDungeon = ddx * ddx + ddz * ddz < 28f * 28f;
+        float dungeonClear = 28f * MathF.Min(1f, scale);
+        bool nearDungeon = ddx * ddx + ddz * ddz < dungeonClear * dungeonClear;
 
         var (wx, wz) = WarpBiomeCoords(worldX, worldZ);
 
-        // World evil: in this infinite 3D world, BOTH Corruption and Crimson coexist naturally
-        // around their chasms and across outer evil bands, clear of spawn & Dungeon.
+        // World evil: bounded Small/Medium/Large worlds respect the chosen WorldEvil
+        // (unless DrunkWorld enables both); Infinite worlds allow both to coexist.
         if (!nearDungeon)
         {
-            float corrDx = wx - WorldPlan.CorruptionX, corrDz = wz - WorldPlan.CorruptionZ;
-            if (corrDx * corrDx + corrDz * corrDz < 28f * 28f && BiomeRegistry.Data.ContainsKey("Corruption"))
-                return "Corruption";
-            float crimDx = wx - WorldPlan.CrimsonX, crimDz = wz - WorldPlan.CrimsonZ;
-            if (crimDx * crimDx + crimDz * crimDz < 28f * 28f && BiomeRegistry.Data.ContainsKey("Crimson"))
-                return "Crimson";
-            if (distSq > 120f * 120f)
+            float evilRadius = 28f * scale;
+            float evilRadiusSq = evilRadius * evilRadius;
+            if (WorldPlan.HasCorruption)
+            {
+                float corrDx = wx - WorldPlan.CorruptionX, corrDz = wz - WorldPlan.CorruptionZ;
+                if (corrDx * corrDx + corrDz * corrDz < evilRadiusSq && BiomeRegistry.Data.ContainsKey("Corruption"))
+                    return "Corruption";
+            }
+            if (WorldPlan.HasCrimson)
+            {
+                float crimDx = wx - WorldPlan.CrimsonX, crimDz = wz - WorldPlan.CrimsonZ;
+                if (crimDx * crimDx + crimDz * crimDz < evilRadiusSq && BiomeRegistry.Data.ContainsKey("Crimson"))
+                    return "Crimson";
+            }
+            float outerEvilMin = 120f * scale;
+            if (distSq > outerEvilMin * outerEvilMin)
             {
                 float evilN = EvilNoise.GetNoise2D(worldX, worldZ);
-                if (evilN > 0.34f && BiomeRegistry.Data.ContainsKey("Corruption"))
+                if (WorldPlan.HasCorruption && evilN > 0.34f && BiomeRegistry.Data.ContainsKey("Corruption"))
                     return "Corruption";
-                if (evilN < -0.34f && BiomeRegistry.Data.ContainsKey("Crimson"))
+                if (WorldPlan.HasCrimson && evilN < -0.34f && BiomeRegistry.Data.ContainsKey("Crimson"))
                     return "Crimson";
             }
         }
 
-        // Guaranteed vanilla macro sectors inside the 360x300 playable world:
-        // - Jungle around Jungle Temple & Underground Beehives (-X, -Z quadrant, opposite Dungeon)
-        if (MacroSectorWeight(wx, wz, -86f, -66f, 54f, 50f) > 0.42f)
+        // Guaranteed vanilla macro sectors oriented by seed DungeonSide / NorthFlip:
+        // - Jungle around Jungle Temple & Underground Beehives (opposite Dungeon side)
+        if (MacroSectorWeight(wx, wz, WorldPlan.JungleSectorX, WorldPlan.JungleSectorZ, 54f * scale, 50f * scale) > 0.42f)
             return "Jungle";
 
-        // - Snow / Tundra on the Dungeon side (+X, -Z quadrant, vanilla IceBiome on dungeonSide)
-        if (!nearDungeon && MacroSectorWeight(wx, wz, 76f, -72f, 52f, 48f) > 0.42f)
+        // - Snow / Tundra on the Dungeon side (vanilla IceBiome on dungeonSide)
+        if (!nearDungeon && MacroSectorWeight(wx, wz, WorldPlan.SnowSectorX, WorldPlan.SnowSectorZ, 52f * scale, 48f * scale) > 0.42f)
             return "Snow";
 
-        // - Desert dunes in the warm southern-west sector (-X, +Z quadrant)
-        if (MacroSectorWeight(wx, wz, -74f, 82f, 52f, 44f) > 0.42f)
+        // - Desert dunes opposite Jungle Z
+        if (MacroSectorWeight(wx, wz, WorldPlan.DesertSectorX, WorldPlan.DesertSectorZ, 52f * scale, 44f * scale) > 0.42f)
             return "Desert";
 
-        // Outer world beyond the macro sectors: climate-driven biomes using warped coordinates
-        // (no circular arc cutoff) with explorable ~200-block patches.
-        float warpedDistSq = wx * wx + wz * wz;
-        if (warpedDistSq > 142f * 142f)
+        // Outer world beyond the macro sectors: only Infinite worlds generate endless
+        // climate-driven biomes outside the core sectors.
+        if (!WorldPlan.IsBounded)
         {
-            float temp = TemperatureNoise.GetNoise2D(wx, wz);
-            float humid = HumidityNoise.GetNoise2D(wx, wz);
+            float warpedDistSq = wx * wx + wz * wz;
+            if (warpedDistSq > 142f * 142f)
+            {
+                float temp = TemperatureNoise.GetNoise2D(wx, wz);
+                float humid = HumidityNoise.GetNoise2D(wx, wz);
 
-            if (temp > 0.28f && humid < -0.05f)
-                return "Desert";
-            if (temp < -0.28f)
-                return "Snow";
-            if (temp > 0.05f && humid > 0.24f)
-                return "Jungle";
+                if (temp > 0.28f && humid < -0.05f)
+                    return "Desert";
+                if (temp < -0.28f)
+                    return "Snow";
+                if (temp > 0.05f && humid > 0.24f)
+                    return "Jungle";
+            }
         }
 
         return "Forest";
@@ -502,14 +518,13 @@ public static class BiomeDetector
     public static DepthLayer GetDepthLayer(int voxelY, int surfaceHeight)
     {
         int depthBelowSurface = surfaceHeight - voxelY;
+        int undergroundLimit = (int)MathF.Round(100f * WorldPlan.VerticalScale);
+        int underworldLimit = WorldPlan.UnderworldBaseDepth - 56;
 
-        return depthBelowSurface switch
-        {
-            <= 5 => DepthLayer.Surface,
-            <= 100 => DepthLayer.Underground,
-            <= 400 => DepthLayer.Cavern,
-            _ => DepthLayer.Underworld,
-        };
+        if (depthBelowSurface <= 5) return DepthLayer.Surface;
+        if (depthBelowSurface <= undergroundLimit) return DepthLayer.Underground;
+        if (depthBelowSurface <= underworldLimit) return DepthLayer.Cavern;
+        return DepthLayer.Underworld;
     }
 
     /// <summary>Gameplay surface elevation: normal terrain surface, or the relocated Remix
@@ -546,18 +561,22 @@ public static class BiomeDetector
     /// </summary>
     public static int GetSurfaceHeight(float worldX, float worldZ)
     {
+        float spawnBase = WorldPlan.SpawnBaseY;
         float distance = new Vector2(worldX, worldZ).Length();
-        float spawnWeight = Mathf.SmoothStep(6f, 34f, distance);
+        // Gentle landing pad right at spawn (radius 2..12) so hills and terrain relief
+        // immediately surrounding spawn stay naturally varied across different world seeds.
+        float spawnWeight = Mathf.SmoothStep(2f, 12f, distance);
         if (spawnWeight <= 0.0001f)
-            return 50;
+            return WorldPlan.SpawnBaseY;
 
+        float scale = WorldPlan.HorizontalScale;
         var (wx, wz) = WarpBiomeCoords(worldX, worldZ);
 
         // Smooth C1 biome elevation weights (no hard discontinuities across borders).
-        float jungleW = MacroSectorWeight(wx, wz, -86f, -66f, 54f, 50f);
-        float snowW = MacroSectorWeight(wx, wz, 76f, -72f, 52f, 48f);
-        float desertW = MacroSectorWeight(wx, wz, -74f, 82f, 52f, 44f);
-        if (distance > 160f)
+        float jungleW = MacroSectorWeight(wx, wz, WorldPlan.JungleSectorX, WorldPlan.JungleSectorZ, 54f * scale, 50f * scale);
+        float snowW = MacroSectorWeight(wx, wz, WorldPlan.SnowSectorX, WorldPlan.SnowSectorZ, 52f * scale, 48f * scale);
+        float desertW = MacroSectorWeight(wx, wz, WorldPlan.DesertSectorX, WorldPlan.DesertSectorZ, 52f * scale, 44f * scale);
+        if (!WorldPlan.IsBounded && distance > 160f)
         {
             float outerT = Mathf.SmoothStep(160f, 200f, distance);
             float temp = TemperatureNoise.GetNoise2D(wx, wz);
@@ -573,38 +592,42 @@ public static class BiomeDetector
         // Vanilla TerrainPass feature regime: Plateau (low), Hill/Dale (medium), Mountain/Valley (high outside spawn).
         float feat = FeatureNoise.GetNoise2D(worldX, worldZ);
         float plateauToHill = Mathf.SmoothStep(-0.35f, 0.15f, feat);
-        float mountainSuppress = Mathf.SmoothStep(38f, 75f, distance);
+        float mountainSuppress = Mathf.SmoothStep(24f, 62f, distance);
         float hillToMountain = Mathf.SmoothStep(0.28f, 0.68f, feat) * mountainSuppress;
-        float featureAmp = Mathf.Lerp(0.32f, 0.85f, plateauToHill) + hillToMountain * 0.55f;
+        float featureAmp = Mathf.Lerp(0.35f, 0.88f, plateauToHill) + hillToMountain * 0.55f;
 
         float baseNoise = Generator.Noise.GetNoise2D(worldX, worldZ);
         float detail = DetailNoise.GetNoise2D(worldX, worldZ) * 1.6f;
         // Subtle mountain ridge lift when in Mountain regime (vanilla TerrainFeatureType.Mountain).
         float ridgeLift = hillToMountain * Mathf.Max(0f, 1f - Mathf.Abs(baseNoise) * 1.4f) * 6.5f;
 
-        float raw = 50f + (baseNoise * 22f * featureAmp * biomeAmp + detail + ridgeLift + biomeOffset) * spawnWeight;
+        float raw = spawnBase + (baseNoise * 22f * featureAmp * biomeAmp + detail + ridgeLift + biomeOffset) * spawnWeight;
         raw = Mathf.Clamp(raw, 36f, 78f);
 
-        // Gently flatten around the starter pond site so its rim sits naturally in a meadow.
+        // Gently flatten around the seed-placed forest pond rim so water sits naturally in a meadow.
         float pondDist = new Vector2(worldX - WorldPlan.PondX, worldZ - WorldPlan.PondZ).Length();
         if (pondDist < 10f)
         {
             float pondFlat = 1f - Mathf.SmoothStep(4.5f, 10f, pondDist);
-            raw = Mathf.Lerp(raw, 50f, pondFlat * 0.85f);
+            raw = Mathf.Lerp(raw, spawnBase, pondFlat * 0.85f);
         }
 
         // Vanilla OceanSand & BeachesAndOceanCleanup: smooth coastal slope into sandy beaches
-        // (|x| 144..166 stays gently above sea level Y=44 for dry shore & Magic/Ocean Conch)
-        // and deep sloping ocean basin (|x| 167..196 drops down to seabed Y=20 for 24-block-deep Ocean).
+        // (dry shore stays gently above sea level Y=44 for dry shore & Magic/Ocean Conch)
+        // and deep sloping ocean basin down to seabed Y=20 for 24-block-deep Ocean.
         float absX = Mathf.Abs(worldX);
-        if (absX > 134f && Mathf.Abs(worldZ) <= WorldPlan.MacroHalfZ + 24)
+        float shoreStart = WorldPlan.OceanStartX - 13f;
+        float shoreBlendEnd = WorldPlan.OceanStartX + 5f;
+        float waterStart = WorldPlan.OceanWaterStartX - 1f;
+        float basinEnd = WorldPlan.MacroHalfX + 16f;
+        if (absX > shoreStart && Mathf.Abs(worldZ) <= WorldPlan.MacroHalfZ + 24)
         {
-            float shoreBlend = Mathf.SmoothStep(134f, 152f, absX);
-            float shoreTarget = Mathf.Lerp(47f, 45f, Mathf.SmoothStep(146f, 166f, absX));
+            float shoreBlend = Mathf.SmoothStep(shoreStart, shoreBlendEnd, absX);
+            float shoreTarget = Mathf.Lerp(47f, 45f, Mathf.SmoothStep(WorldPlan.OceanStartX - 1f, waterStart, absX));
             raw = Mathf.Lerp(raw, shoreTarget, shoreBlend);
-            if (absX > WorldPlan.OceanWaterStartX - 1f)
+            if (absX > waterStart)
             {
-                float basinT = Mathf.SmoothStep(WorldPlan.OceanWaterStartX - 1f, WorldPlan.MacroHalfX + 16f, absX);
+                float basinT = Mathf.SmoothStep(waterStart, basinEnd, absX);
                 float basinFloor = Mathf.Lerp(44.5f, WorldPlan.OceanSeabedFloorY, basinT);
                 raw = Mathf.Min(raw, basinFloor);
             }

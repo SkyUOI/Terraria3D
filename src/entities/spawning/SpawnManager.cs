@@ -173,8 +173,24 @@ public partial class SpawnManager : Node3D
         };
     }
 
+    /// <summary>Vanilla Main.item array cap (400 active world items).</summary>
+    public const int MaxWorldDrops = 400;
+
     /// <summary>Spawn a dropped item stack at a world position (used by event rewards).</summary>
-    public DroppedItem? SpawnDroppedItem(string itemId, int amount, Vector3 worldPos)
+    public DroppedItem? SpawnDroppedItem(string itemId, int amount, Vector3 worldPos) =>
+        SpawnDroppedItem(itemId, amount, worldPos, 0, null, null);
+
+    /// <summary>Spawn a dropped item stack preserving its vanilla item prefix.</summary>
+    public DroppedItem? SpawnDroppedItem(string itemId, int amount, Vector3 worldPos, int prefixId) =>
+        SpawnDroppedItem(itemId, amount, worldPos, prefixId, null, null);
+
+    /// <summary>
+    /// Spawn a dropped item stack with optional custom pickup delay (e.g. vanilla 100-tick
+    /// player throw delay) and launch velocity. Enforces vanilla's 400 active drop cap.
+    /// </summary>
+    public DroppedItem? SpawnDroppedItem(
+        string itemId, int amount, Vector3 worldPos, int prefixId,
+        float? pickupDelay, Vector3? initialVelocity)
     {
         if (Main?.Network?.IsClient == true || EntitiesContainer == null || DroppedItemScene == null ||
             amount <= 0 || string.IsNullOrEmpty(itemId))
@@ -184,14 +200,47 @@ public partial class SpawnManager : Node3D
             Main?.IsHalloweenSeason == true, Main?.IsXMasSeason == true);
         if (!ItemRegistry.Exists(resolvedId))
             return null;
+        EnforceWorldDropCap();
         var item = DroppedItemScene.Instantiate<DroppedItem>();
         item.ItemId = resolvedId;
         item.Amount = amount;
+        item.PrefixId = prefixId;
         item.Target = Player;
+        if (pickupDelay.HasValue)
+            item.PickupDelay = pickupDelay.Value;
+        if (initialVelocity.HasValue)
+            item.InitialVelocity = initialVelocity.Value;
         EntitiesContainer.AddChild(item);
         item.GlobalPosition = worldPos;
         Main?.Network?.TrackHostDrop(item);
         return item;
+    }
+
+    private void EnforceWorldDropCap()
+    {
+        var tree = GetTree();
+        if (tree == null) return;
+        var nodes = tree.GetNodesInGroup("dropped_item");
+        int active = 0;
+        DroppedItem? oldest = null;
+        float oldestAge = -1f;
+        foreach (Node node in nodes)
+        {
+            if (node is not DroppedItem drop || !GodotObject.IsInstanceValid(drop) ||
+                drop.IsQueuedForDeletion())
+                continue;
+            active++;
+            if (drop.AgeSeconds > oldestAge)
+            {
+                oldestAge = drop.AgeSeconds;
+                oldest = drop;
+            }
+        }
+        if (active >= MaxWorldDrops && oldest != null)
+        {
+            Main?.Network?.NotifyDropRemoved(oldest);
+            oldest.QueueFree();
+        }
     }
 
     private Boss CreateProgrammaticBoss(string typeId, BossDefinition def)
@@ -2049,6 +2098,18 @@ public partial class SpawnManager : Node3D
             return;
         Vector3 worldPos = Terrain.ToGlobal(new Vector3(x + 0.5f, y, z + 0.5f)) + Vector3.Up * 1.1f;
         SpawnEntity(typeId, worldPos);
+    }
+
+    /// <summary>Respawn a persisted town NPC at its saved world position.</summary>
+    public entities.npcs.Npc? SpawnTownNpcAtPosition(string typeId, Vector3 worldPos)
+    {
+        if (EntitiesContainer == null || Terrain == null || !CanSpawnType(typeId))
+            return null;
+        int before = _activeEntities.Count;
+        SpawnEntity(typeId, worldPos);
+        if (_activeEntities.Count > before)
+            return _activeEntities[^1] as entities.npcs.Npc;
+        return null;
     }
 
     /// <summary>Create and network-track a hostile boss projectile.</summary>

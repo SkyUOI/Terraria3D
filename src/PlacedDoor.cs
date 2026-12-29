@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Godot;
 using Terraria3D.audio;
 using Terraria3D.net;
+using Terraria3D.world;
 
 namespace Terraria3D;
 
@@ -12,11 +13,13 @@ public partial class PlacedHouseItem
 
     private int _doorDir = DoorDirBack;
     private bool _doorAutoOpened;
+    private Node3D? _doorLockVisual;
 
     /// <summary>Current swing direction: +1 opens toward +Z (Back), -1 toward -Z (Forward).</summary>
     public int OpenDirection => _doorDir;
     /// <summary>True while this door was opened automatically and should auto-close when clear.</summary>
     public bool AutoOpened => _doorAutoOpened;
+    public bool IsDoorLocked { get; private set; }
     public bool IsNetworkProxy { get; set; }
     public string DoorNetworkKey => $"door:{VoxelPos.X},{VoxelPos.Y},{VoxelPos.Z}";
 
@@ -53,6 +56,60 @@ public partial class PlacedHouseItem
             Position = visual.Position + bounds.GetCenter() * visual.Scale,
             Shape = new BoxShape3D { Size = bounds.Size * visual.Scale },
         });
+        BuildDoorLockVisual(hinge);
+    }
+
+    /// <summary>
+    /// Lock plate and keyhole mounted on the swinging door hinge so locked Lihzahrd
+    /// doors read as secured from both faces. Hidden for every unlocked door.
+    /// </summary>
+    private void BuildDoorLockVisual(Node3D hinge)
+    {
+        var lockRoot = new Node3D
+        {
+            Name = "DoorLockVisual",
+            Position = new Vector3(0.56f, 0.72f, 0f),
+            Visible = IsDoorLocked,
+        };
+        hinge.AddChild(lockRoot);
+        _doorLockVisual = lockRoot;
+
+        var brass = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.76f, 0.58f, 0.20f),
+            Metallic = 0.45f,
+            Roughness = 0.42f,
+        };
+        var dark = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.055f, 0.04f, 0.025f),
+            Roughness = 0.8f,
+        };
+        for (int side = -1; side <= 1; side += 2)
+        {
+            string suffix = side > 0 ? "Front" : "Back";
+            lockRoot.AddChild(new MeshInstance3D
+            {
+                Name = $"LockPlate{suffix}",
+                Position = new Vector3(0f, 0f, side * 0.202f),
+                Mesh = new BoxMesh { Size = new Vector3(0.20f, 0.25f, 0.03f) },
+                MaterialOverride = brass,
+            });
+            lockRoot.AddChild(new MeshInstance3D
+            {
+                Name = $"LockKeyholeSlot{suffix}",
+                Position = new Vector3(0f, -0.018f, side * 0.221f),
+                Mesh = new BoxMesh { Size = new Vector3(0.042f, 0.10f, 0.012f) },
+                MaterialOverride = dark,
+            });
+            lockRoot.AddChild(new MeshInstance3D
+            {
+                Name = $"LockKeyholeRound{suffix}",
+                Position = new Vector3(0f, 0.025f, side * 0.221f),
+                Mesh = new SphereMesh { Radius = 0.030f, Height = 0.060f },
+                MaterialOverride = dark,
+            });
+        }
     }
 
     internal static PlacedHouseItem? SpawnDoor(Main main, string furnitureId, Vector3I voxelPos, bool isNetworkProxy)
@@ -243,7 +300,7 @@ public partial class PlacedHouseItem
 
     internal bool TryOpenDoor(Main main, int direction, bool autoOpened, bool checkEntities = true, Node3D? ignoreBody = null)
     {
-        if (IsOpen || IsQueuedForDeletion()) return false;
+        if (IsOpen || IsQueuedForDeletion() || IsDoorLocked) return false;
         direction = direction < 0 ? -1 : 1;
         if (!CanOpenDirection(main, direction, checkEntities, ignoreBody)) return false;
         ApplyDoorState(true, direction, autoOpened);
@@ -276,8 +333,26 @@ public partial class PlacedHouseItem
         }
     }
 
+    public void ApplyDoorLocked(bool locked)
+    {
+        if (!IsDoorFurniture(FurnitureId)) return;
+        IsDoorLocked = locked;
+        if (_doorLockVisual != null && GodotObject.IsInstanceValid(_doorLockVisual))
+            _doorLockVisual.Visible = locked;
+        if (IsDoorLocked && IsOpen) ApplyDoorState(false, _doorDir, false);
+    }
+
     internal bool ApplyUseLocal(Main main, Vector3 actorPosition)
     {
+        if (IsDoorLocked)
+        {
+            var player = main.Player;
+            if (player == null || !player.Inventory.ConsumeItem("TempleKey", 1)) return false;
+            ApplyDoorLocked(false);
+            // Local stand-in for vanilla sound 22 (Unlock_0) using the existing mechanism cue.
+            SoundManager.Play("Mech_0", -4f, 0.04f);
+            return true;
+        }
         if (IsOpen)
         {
             bool closed = TryCloseDoor(main, false);
@@ -316,7 +391,14 @@ public partial class PlacedHouseItem
         var net = main.Network;
         if (net is { SessionActive: true })
         {
-            if (net.IsClient) return net.RequestDoorUse(this, actorPosition);
+            if (net.IsClient)
+            {
+                bool unlockWithTempleKey = IsDoorLocked;
+                if (unlockWithTempleKey &&
+                    main.Player?.Inventory.ConsumeItem("TempleKey", 1) != true)
+                    return false;
+                return net.RequestDoorUse(this, actorPosition, unlockWithTempleKey);
+            }
             bool changed = ApplyUseLocal(main, actorPosition);
             if (changed) net.NotifyHostDoorChanged(this);
             return changed;
@@ -414,6 +496,7 @@ public partial class PlacedHouseItem
     internal bool TakeDoor(Main main)
     {
         if (IsQueuedForDeletion()) return false;
+        if (!MiningSystem.CanKillTileForDoor(main, this)) return false;
         var net = main.Network;
         if (net is { SessionActive: true } && net.IsClient)
             return net.RequestDoorRemove(DoorNetworkKey);

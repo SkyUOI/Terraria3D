@@ -20,7 +20,7 @@ public sealed class NaturalJungleWallStreamer
     private const int PaddedSize = ChunkSize + 2;
     private const int PaddedTotal = PaddedSize * PaddedSize * PaddedSize;
     public const int DeepMudWallDepth = WorldFeatures.NotTheBeesLavaLineDepth - 50; // vanilla lavaLine - 50
-    public const int UnderworldWallStreamMaxDepth = WorldPlan.UnderworldBaseDepth + 150;
+    public static int UnderworldWallStreamMaxDepth => WorldPlan.UnderworldBaseDepth + 150;
     private const int RadiusChunks = 1;
     private const int ChunksPerTick = 2;
 

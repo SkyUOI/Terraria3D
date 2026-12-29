@@ -84,6 +84,7 @@ func test_wild_flora_cut_drops_and_jungle_rose_accessory() -> void:
 	tool = null
 	player.ClearMainInventory()
 	assert_bool(player.MineVoxelAt(sky_cell, false)).override_failure_message("SkyBlueFlower cut should succeed").is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(_model(sky_cell)).is_equal(0)
 	assert_int(player.CountInventoryItem("SkyBlueFlower")).override_failure_message(
 		"Cutting SkyBlueFlower should drop SkyBlueFlower item").is_equal(1)
@@ -100,6 +101,7 @@ func test_wild_flora_cut_drops_and_jungle_rose_accessory() -> void:
 	tool.set_voxel(sky_sickle, sky_model)
 	tool = null
 	assert_bool(player.MineVoxelAt(sky_sickle, false)).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(player.CountInventoryItem("SkyBlueFlower")).is_equal(1)
 	assert_int(player.CountInventoryItem("Hay")).is_equal(1)
 
@@ -113,6 +115,7 @@ func test_wild_flora_cut_drops_and_jungle_rose_accessory() -> void:
 	tool.set_voxel(rose_cell, rose_model)
 	tool = null
 	assert_bool(player.MineVoxelAt(rose_cell, false)).override_failure_message("JungleRose cut should succeed").is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(_model(rose_cell)).is_equal(0)
 	assert_int(player.CountInventoryItem("JungleRose")).override_failure_message(
 		"JungleRose roll 17 must not drop the item").is_equal(0)
@@ -125,6 +128,7 @@ func test_wild_flora_cut_drops_and_jungle_rose_accessory() -> void:
 	tool.set_voxel(rose_success, rose_model)
 	tool = null
 	assert_bool(player.MineVoxelAt(rose_success, false)).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(player.CountInventoryItem("JungleRose")).override_failure_message(
 		"JungleRose roll 0 must drop exactly one item").is_equal(1)
 
@@ -139,6 +143,7 @@ func test_wild_flora_cut_drops_and_jungle_rose_accessory() -> void:
 	tool.set_voxel(rose_sickle, rose_model)
 	tool = null
 	assert_bool(player.MineVoxelAt(rose_sickle, false)).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(player.CountInventoryItem("JungleRose")).is_equal(1)
 	assert_int(player.CountInventoryItem("Hay")).is_equal(1)
 

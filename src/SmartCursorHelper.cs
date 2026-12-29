@@ -691,7 +691,7 @@ public sealed class SmartCursorHelper
                 continue;
             if (_grappleTargets.Contains(cur))
                 continue;
-            if (!CanMineVoxelWithPickaxe(main, cur, model, pickPower))
+            if (!CanMineVoxelWithPickaxe(main, tool, cur, model, pickPower))
                 return false;
 
             hit = cur;
@@ -829,12 +829,12 @@ public sealed class SmartCursorHelper
         return false;
     }
 
-    private static bool CanMineVoxelWithPickaxe(Main main, Vector3I cell, int model, int pickPower)
+    private static bool CanMineVoxelWithPickaxe(Main main, VoxelTool tool, Vector3I cell, int model, int pickPower)
     {
         if (model <= 0) return false;
         string blockId = Blocks.Id(model);
         if (blockId == "Air" || Blocks.IsTreeTrunk(blockId)) return false;
-        if (PlacedChest.At(main, cell + Vector3I.Up) != null) return false;
+        if (!MiningSystem.CanKillTileAt(main, tool, cell, blockId)) return false;
         var context = MiningSystem.MiningHitContext.ForVoxel(cell);
         return MiningSystem.GetPickaxeDamageForBlock(blockId, pickPower, context) > 0;
     }
@@ -873,7 +873,7 @@ public sealed class SmartCursorHelper
             return false;
         }
 
-        if (pickPower > 0 && CanMineVoxelWithPickaxe(main, ctx.ScreenTarget, model, pickPower))
+        if (pickPower > 0 && CanMineVoxelWithPickaxe(main, tool, ctx.ScreenTarget, model, pickPower))
         {
             kind = SmartCursorTargetKind.MineBlock;
             return true;
@@ -913,7 +913,7 @@ public sealed class SmartCursorHelper
                     if (model <= 0) continue;
                     string blockId = Blocks.Id(model);
                     int priority = GetPickaxePriorityOverride(blockId);
-                    if (priority <= 0 || !CanMineVoxelWithPickaxe(main, pos, model, pickPower))
+                    if (priority <= 0 || !CanMineVoxelWithPickaxe(main, tool, pos, model, pickPower))
                         continue;
                     if (!HasLineOfSight(tool, ctx.RayOriginLocal, pos))
                         continue;
@@ -1021,7 +1021,7 @@ public sealed class SmartCursorHelper
                 {
                     int headModel = (int)tool.GetVoxel(headAhead);
                     if (Blocks.IsSolidModel(headModel) && !Blocks.IsPlatformModel(headModel) &&
-                        CanMineVoxelWithPickaxe(main, headAhead, headModel, pickPower))
+                        CanMineVoxelWithPickaxe(main, tool, headAhead, headModel, pickPower))
                     {
                         _targets.Add(headAhead);
                     }
@@ -1035,7 +1035,7 @@ public sealed class SmartCursorHelper
                 {
                     int stepModel = (int)tool.GetVoxel(stepAhead);
                     if (Blocks.IsSolidModel(stepModel) && !Blocks.IsPlatformModel(stepModel) &&
-                        CanMineVoxelWithPickaxe(main, stepAhead, stepModel, pickPower))
+                        CanMineVoxelWithPickaxe(main, tool, stepAhead, stepModel, pickPower))
                     {
                         _targets.Add(stepAhead);
                     }
@@ -1074,7 +1074,7 @@ public sealed class SmartCursorHelper
         {
             int directModel = (int)tool.GetVoxel(ctx.ScreenTarget);
             if (Blocks.IsSolidModel(directModel) && !Blocks.IsPlatformModel(directModel) &&
-                CanMineVoxelWithPickaxe(main, ctx.ScreenTarget, directModel, pickPower) &&
+                CanMineVoxelWithPickaxe(main, tool, ctx.ScreenTarget, directModel, pickPower) &&
                 !_targets.Contains(ctx.ScreenTarget))
             {
                 _targets.Add(ctx.ScreenTarget);

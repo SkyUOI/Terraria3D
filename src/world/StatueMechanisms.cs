@@ -284,8 +284,12 @@ internal sealed class StatueMechanisms
         mob.AddChild(mob.HitCollider);
         mob.AddChild(new Hd2dSprite
         {
-            SpriteName = $"NPC_{spec.Sheet}", TotalFrames = spec.Frames, WalkFrameCount = spec.Frames,
-            PixelWorldSize = Pixel, BottomOffsetY = -size.Y / 2, AlwaysAnimate = spec.Flies
+            SpriteName = $"NPC_{spec.Sheet}",
+            TotalFrames = spec.Frames,
+            WalkFrameCount = spec.Frames,
+            PixelWorldSize = Pixel,
+            BottomOffsetY = -size.Y / 2,
+            AlwaysAnimate = spec.Flies
         });
         mob.Position = world.Entities.ToLocal(origin + Vector3.Up * (spec.Up * Pixel + size.Y / 2));
         world.Entities.AddChild(mob);

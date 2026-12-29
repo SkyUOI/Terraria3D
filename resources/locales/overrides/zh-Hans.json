@@ -277,7 +277,9 @@
 				"NameLabel": "名称：",
 				"RenameInvalid": "世界名称无效。",
 				"RenameExists": "已存在同名世界。",
-				"DeleteConfirmation": "确定要删除{0}？"
+				"DeleteConfirmation": "确定要删除{0}？",
+				"WorldSizeInfinite": "无限",
+				"WorldDescriptionSizeInfinite": "无边界的无限3D世界，可向任意方向自由探索。"
 			},
 			"PlayerCreate": {
 				"ClassicDesc": "经典人物死亡时会掉落金钱。",

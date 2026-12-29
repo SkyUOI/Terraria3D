@@ -94,19 +94,96 @@ public static class MiningDust
 
         switch (tileId)
         {
-            case 10: case 11: case 87: case 89: case 93: case 139: case 209:
-            case 319: case 320: case 386: case 387: case 390: case 405: case 406:
-            case 411: case 412: case 419: case 420: case 421: case 422: case 423:
-            case 424: case 425: case 428: case 429: case 441: case 442: case 445:
-            case 446: case 447: case 448: case 449: case 450: case 451: case 452:
-            case 453: case 455: case 456: case 457: case 462: case 463: case 464:
-            case 465: case 466: case 468: case 476: case 486: case 487: case 489:
-            case 490: case 491: case 493: case 494: case 497: case 510: case 511:
-            case 520: case 521: case 522: case 523: case 524: case 525: case 526:
-            case 527: case 531: case 545: case 547: case 548: case 560: case 564:
-            case 565: case 567: case 572: case 579: case 591: case 592: case 593:
-            case 594: case 613: case 614: case 621: case 622: case 623: case 624:
-            case 630: case 631: case 656: case 700: case 701: case 726:
+            case 10:
+            case 11:
+            case 87:
+            case 89:
+            case 93:
+            case 139:
+            case 209:
+            case 319:
+            case 320:
+            case 386:
+            case 387:
+            case 390:
+            case 405:
+            case 406:
+            case 411:
+            case 412:
+            case 419:
+            case 420:
+            case 421:
+            case 422:
+            case 423:
+            case 424:
+            case 425:
+            case 428:
+            case 429:
+            case 441:
+            case 442:
+            case 445:
+            case 446:
+            case 447:
+            case 448:
+            case 449:
+            case 450:
+            case 451:
+            case 452:
+            case 453:
+            case 455:
+            case 456:
+            case 457:
+            case 462:
+            case 463:
+            case 464:
+            case 465:
+            case 466:
+            case 468:
+            case 476:
+            case 486:
+            case 487:
+            case 489:
+            case 490:
+            case 491:
+            case 493:
+            case 494:
+            case 497:
+            case 510:
+            case 511:
+            case 520:
+            case 521:
+            case 522:
+            case 523:
+            case 524:
+            case 525:
+            case 526:
+            case 527:
+            case 531:
+            case 545:
+            case 547:
+            case 548:
+            case 560:
+            case 564:
+            case 565:
+            case 567:
+            case 572:
+            case 579:
+            case 591:
+            case 592:
+            case 593:
+            case 594:
+            case 613:
+            case 614:
+            case 621:
+            case 622:
+            case 623:
+            case 624:
+            case 630:
+            case 631:
+            case 656:
+            case 700:
+            case 701:
+            case 726:
                 num = -1;
                 break;
             case 668: num = 0; break;
@@ -428,9 +505,31 @@ public static class MiningDust
             case 3: case 246: num = Rand(2) != 0 ? 1 : 14; break;
             case 15: case 247: num = 38; break;
             case 22: case 28: case 40: case 248: case 249: num = 51; break;
-            case 48: case 49: case 50: case 51: case 52: case 53: case 54: case 55: case 56:
-            case 57: case 58: case 185: case 250: case 251: case 252: case 253: case 254:
-            case 255: case 256: case 257: case 258: case 259: case 260: case 274: case 314:
+            case 48:
+            case 49:
+            case 50:
+            case 51:
+            case 52:
+            case 53:
+            case 54:
+            case 55:
+            case 56:
+            case 57:
+            case 58:
+            case 185:
+            case 250:
+            case 251:
+            case 252:
+            case 253:
+            case 254:
+            case 255:
+            case 256:
+            case 257:
+            case 258:
+            case 259:
+            case 260:
+            case 274:
+            case 314:
                 num = 1; break;
             case 59: case 61: case 62: case 261: case 262: case 263: num = 0; break;
             case 69: case 264: num = Rand(2) != 0 ? 17 : 14; break;
@@ -439,25 +538,76 @@ public static class MiningDust
             case 79: case 267: num = 37; break;
             case 81: case 268: num = 123; break;
             case 83: case 234: case 269: num = Rand(2) == 0 ? 1 : 117; break;
-            case 170: case 171: case 187: case 270: case 271: case 275:
-            case 196: case 197: case 198: case 199: case 284: case 285: case 286: case 287:
-            case 204: case 205: case 207: case 292: case 293: case 295:
-            case 216: case 304: case 223: case 311:
+            case 170:
+            case 171:
+            case 187:
+            case 270:
+            case 271:
+            case 275:
+            case 196:
+            case 197:
+            case 198:
+            case 199:
+            case 284:
+            case 285:
+            case 286:
+            case 287:
+            case 204:
+            case 205:
+            case 207:
+            case 292:
+            case 293:
+            case 295:
+            case 216:
+            case 304:
+            case 223:
+            case 311:
                 num = 0; break;
-            case 188: case 189: case 190: case 191: case 276: case 277: case 278: case 279:
-            case 217: case 305: case 220: case 308: case 222: case 310:
+            case 188:
+            case 189:
+            case 190:
+            case 191:
+            case 276:
+            case 277:
+            case 278:
+            case 279:
+            case 217:
+            case 305:
+            case 220:
+            case 308:
+            case 222:
+            case 310:
                 num = 37; break;
-            case 192: case 193: case 194: case 195: case 280: case 281: case 282: case 283:
+            case 192:
+            case 193:
+            case 194:
+            case 195:
+            case 280:
+            case 281:
+            case 282:
+            case 283:
                 num = 117; break;
             case 200: case 202: case 288: case 290: num = Rand(2) != 0 ? 70 : 69; break;
             case 201: case 289: num = 17; break;
             case 203: case 291: num = Rand(2) != 0 ? 68 : 69; break;
             case 206: case 294: num = 1; break;
-            case 208: case 209: case 210: case 211:
-            case 296: case 297: case 298: case 299:
+            case 208:
+            case 209:
+            case 210:
+            case 211:
+            case 296:
+            case 297:
+            case 298:
+            case 299:
                 num = Rand(2) != 0 ? 125 : 155; break;
-            case 212: case 213: case 214: case 215:
-            case 300: case 301: case 302: case 303: num = 1; break;
+            case 212:
+            case 213:
+            case 214:
+            case 215:
+            case 300:
+            case 301:
+            case 302:
+            case 303: num = 1; break;
             case 218: case 306: num = 155; break;
             case 219: case 307: num = 17; break;
             case 221: case 309: num = 155; break;

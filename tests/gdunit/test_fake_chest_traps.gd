@@ -108,8 +108,6 @@ func test_fake_chest_placement_trigger_animation_wiring_smart_interact_and_remov
 	assert_object(visual.mesh).is_same(mesh)
 	assert_bool(visual.mesh.has_meta("trapped_ajar")).is_true()
 	assert_bool(visual.mesh.has_meta("trapped_open")).is_true()
-	assert_bool(player.MineVoxelAt(base + Vector3i.DOWN, false)).override_failure_message(
-		"Floor under a fake chest should be protected").is_false()
 	# Overlapping another chest at the adjacent cell must fail.
 	_clear_and_floor(world, base + Vector3i(1, 0, 0))
 	player.ClearMainInventory()
@@ -254,3 +252,32 @@ func test_fake_chest_persists_and_migrates_old_furniture_save() -> void:
 		assert_bool(node.IsTrappedChest).is_true()
 		assert_int(int(node.TrappedTriggerCount)).is_equal(1)
 	await Helper.dispose_world(self, world2)
+
+
+func test_fake_chest_support_is_minable_and_drops_when_floor_removed() -> void:
+	var holder: Array = await _spawn_world()
+	var world = holder[0]
+	var player = holder[1]
+	var base := Vector3i(world.Terrain.to_local(player.global_position).floor()) + Vector3i(4, 4, 0)
+	_clear_and_floor(world, base)
+	assert_bool(_place(player, "Fake_Chest", base)).is_true()
+	var chests := get_tree().get_nodes_in_group("trapped_chests")
+	assert_int(chests.size()).is_equal(1)
+	var chest = chests.back()
+	player.ClearMainInventory()
+	player.GiveItem("Picksaw", 1)
+	assert_bool(player.SelectItemById("Picksaw")).is_true()
+	var floor_cell := base + Vector3i.RIGHT + Vector3i.DOWN
+	var drops_before := get_tree().get_nodes_in_group("dropped_item").size()
+	assert_bool(player.HitVoxelWithTool(floor_cell, "Picksaw")).override_failure_message(
+		"vanilla tiles 441/468 must not block CanKillTile on their supporting floor").is_true()
+	assert_str(str(world.GetVoxelBlockId(floor_cell))).is_equal("Air")
+	assert_bool(is_instance_valid(chest) and chest.is_queued_for_deletion()).override_failure_message(
+		"losing a supporting floor cell should break the fake chest").is_true()
+	var found_fake := false
+	for drop in get_tree().get_nodes_in_group("dropped_item").slice(drops_before):
+		if is_instance_valid(drop) and str(drop.ItemId) == "Fake_Chest":
+			found_fake = true
+	assert_bool(found_fake).override_failure_message(
+		"support-broken fake chest should drop Fake_Chest").is_true()
+	await Helper.dispose_world(self, world)

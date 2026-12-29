@@ -220,6 +220,7 @@ func test_start_gathering_crafting_housing_and_guide_movein() -> void:
 			var before := int(player.CountInventoryItem("Wood"))
 			if not player.MineVoxelAt(cell, true):
 				continue
+			player.CollectAllWorldDropsForTest()
 			chop_attempts += 1
 			chopped_any = true
 			assert_int(player.CountInventoryItem("Wood")).override_failure_message(
@@ -247,6 +248,7 @@ func test_start_gathering_crafting_housing_and_guide_movein() -> void:
 			"Mining natural ground with pickaxe failed").is_true()
 		assert_int(world.GetVoxelModel(ground_cell)).override_failure_message(
 			"Mined ground cell should become air").is_equal(0)
+		player.CollectAllWorldDropsForTest()
 		if not drop_id.is_empty():
 			assert_int(int(player.CountInventoryItem(drop_id))).override_failure_message(
 				"Mining %s should add %s" % [block_id, drop_id]).is_greater(drop_before)
@@ -402,6 +404,7 @@ func test_underground_cave_exploration_ore_and_chest_loot() -> void:
 		assert_bool(player.MineVoxelAt(ore_cell, false)).override_failure_message(
 			"Mining natural %s with CopperPickaxe failed" % ore_block).is_true()
 		assert_int(world.GetVoxelModel(ore_cell)).is_equal(0)
+		player.CollectAllWorldDropsForTest()
 		assert_int(int(player.CountInventoryItem(ore_drop))).override_failure_message(
 			"Mining %s should add %s" % [ore_block, ore_drop]).is_greater(ore_before)
 

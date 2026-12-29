@@ -158,9 +158,11 @@ func test_registration_transforms_drops_and_chlorophyte_gate() -> void:
 	# Breaking transformed Stone / GrayBrick yields those vanilla drops.
 	assert_bool(player.HitVoxelWithTool(transformed_moss, "Picksaw")).is_true()
 	assert_str(_id_at(world, tool, transformed_moss)).is_equal("Air")
+	player.CollectAllWorldDropsForTest()
 	assert_int(int(player.CountInventoryItem("StoneBlock"))).is_equal(1)
 	assert_bool(player.HitVoxelWithTool(transformed_brick, "Picksaw")).is_true()
 	assert_str(_id_at(world, tool, transformed_brick)).is_equal("Air")
+	player.CollectAllWorldDropsForTest()
 	assert_int(int(player.CountInventoryItem("GrayBrick"))).is_equal(1)
 
 	# Weak pick (CopperPickaxe 35%) transforms moss immediately and preserves damage on Stone.
@@ -174,6 +176,7 @@ func test_registration_transforms_drops_and_chlorophyte_gate() -> void:
 	assert_bool(player.HitVoxelWithTool(weak_moss, "CopperPickaxe")).is_false()
 	assert_int(int(world.MiningSystem.GetBlockDamage(weak_moss))).is_equal(70)
 	assert_bool(player.HitVoxelWithTool(weak_moss, "CopperPickaxe")).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(int(player.CountInventoryItem("StoneBlock"))).is_equal(1)
 
 	# Crafted moss blocks 687..692: registered, tile-mapped, item placeable and self-dropping.
@@ -191,6 +194,7 @@ func test_registration_transforms_drops_and_chlorophyte_gate() -> void:
 		assert_str(_id_at(world, tool, cell)).is_equal(block_id)
 		_select(player, "Picksaw")
 		assert_bool(player.HitVoxelWithTool(cell, "Picksaw")).is_true()
+		player.CollectAllWorldDropsForTest()
 		assert_int(int(player.CountInventoryItem(block_id))).is_equal(1)
 
 	# Chlorophyte Ore (TileID 211): pick-power 200 gate, 40 damage per 200% hit, drop item 947.
@@ -212,6 +216,7 @@ func test_registration_transforms_drops_and_chlorophyte_gate() -> void:
 	assert_int(int(world.MiningSystem.GetBlockDamage(chlor))).is_equal(80)
 	assert_bool(player.HitVoxelWithTool(chlor, "ChlorophytePickaxe")).is_true()
 	assert_str(_id_at(world, tool, chlor)).is_equal("Air")
+	player.CollectAllWorldDropsForTest()
 	assert_int(int(player.CountInventoryItem("ChlorophyteOre"))).is_equal(1)
 
 	await Helper.dispose_world(self, world)

@@ -95,6 +95,7 @@ func test_biome_tree_trunks_drop_matching_wood_and_clear_foliage() -> void:
 		assert_int(int(tool.get_voxel(start))).is_equal(int(world.GetBlockModel(trunk_id)))
 		assert_bool(player.MineVoxelAt(start, true)).override_failure_message(
 			"Axe chop failed for %s" % trunk_id).is_true()
+		player.CollectAllWorldDropsForTest()
 		assert_int(int(player.CountInventoryItem(wood_id))).override_failure_message(
 			"%s should drop %s x5" % [trunk_id, wood_id]).is_equal(before + 5)
 		assert_int(int(tool.get_voxel(start))).override_failure_message(

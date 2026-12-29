@@ -952,7 +952,10 @@ public partial class MultiplayerManager : Node
         foreach (var (id, drop) in _hostDrops)
         {
             if (!GodotObject.IsInstanceValid(drop) || drop.IsQueuedForDeletion()) continue;
-            RpcId(peerId, "ClientSpawnDrop", id, drop.ItemId, drop.Amount, drop.GlobalPosition);
+            if (drop.PrefixId != 0)
+                RpcId(peerId, "ClientSpawnDropWithPrefix", id, drop.ItemId, drop.Amount, drop.GlobalPosition, drop.PrefixId);
+            else
+                RpcId(peerId, "ClientSpawnDrop", id, drop.ItemId, drop.Amount, drop.GlobalPosition);
         }
         foreach (var (id, projectile) in _hostBossProjectiles)
         {
@@ -1233,25 +1236,26 @@ public partial class MultiplayerManager : Node
         if (!IsHosting) return;
         long sender = Multiplayer.GetRemoteSenderId();
         if (sender <= 0 || sender == 1) return;
-        if (modelId == 0 && MainScene?.Terrain != null && MainScene.MiningSystem != null)
+        int previousModel = 0;
+        if (modelId == 0 && MainScene?.Terrain != null)
         {
-            int currentModel = 0;
             using (var tool = MainScene.Terrain.GetVoxelTool())
             {
-                if (tool != null) currentModel = (int)tool.GetVoxel(voxelPos);
+                if (tool != null) previousModel = (int)tool.GetVoxel(voxelPos);
             }
-            if (currentModel > 0)
+            if (previousModel > 0 && MainScene.MiningSystem != null)
             {
-                string blockId = Blocks.Id(currentModel);
-                bool protectedBlock = !Blocks.IsCuttableModel(currentModel) &&
-                    MiningSystem.RequiresPickPowerGate(blockId, voxelPos);
+                string blockId = Blocks.Id(previousModel);
+                bool protectedBlock = !Blocks.IsCuttableModel(previousModel) &&
+                    (MiningSystem.RequiresPickPowerGate(blockId, voxelPos) ||
+                     !MiningSystem.CanKillTileAt(MainScene, MainScene.Terrain, voxelPos, blockId));
                 // Host-authoritative check: clients may not delete pick-power protected
                 // tiles (hardmode ores, dungeon bricks, Lihzahrd brick, etc.) unless the
                 // host has observed >=100 accumulated authorized mining hit damage for
                 // that cell from replicated client hits.
                 if (protectedBlock && MainScene.MiningSystem.GetBlockDamage(voxelPos) < 100)
                 {
-                    RpcId(sender, nameof(ClientVoxelEditRejected), voxelPos, currentModel);
+                    RpcId(sender, nameof(ClientVoxelEditRejected), voxelPos, previousModel);
                     VoxelEditRejectionsSent++;
                     return;
                 }
@@ -1263,7 +1267,19 @@ public partial class MultiplayerManager : Node
         // compressed edited area to every remote VoxelViewer in range.
         ApplyVoxelEditLocal(voxelPos, modelId);
         if (modelId == 0)
+        {
             BroadcastMiningBlockHitClear(sender, voxelPos);
+            if (previousModel > 0 && MainScene?.Terrain != null && !Blocks.IsCuttableModel(previousModel))
+            {
+                string brokenBlock = Blocks.Id(previousModel);
+                string? dropId = Blocks.DropItemId(brokenBlock);
+                if (!string.IsNullOrEmpty(dropId))
+                {
+                    Vector3 dropPos = MainScene.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
+                    MainScene.SpawnManager?.SpawnDroppedItem(dropId, 1, dropPos);
+                }
+            }
+        }
         if (MainScene?.VoxelSync == null)
             Rpc("ClientApplyVoxelEdit", voxelPos, modelId);
     }
@@ -1338,7 +1354,12 @@ public partial class MultiplayerManager : Node
         drop.SetMeta("net_id", id);
         _hostDrops[id] = drop;
         if (ConnectedPeers.Count > 1)
-            Rpc("ClientSpawnDrop", id, drop.ItemId, drop.Amount, drop.GlobalPosition);
+        {
+            if (drop.PrefixId != 0)
+                Rpc("ClientSpawnDropWithPrefix", id, drop.ItemId, drop.Amount, drop.GlobalPosition, drop.PrefixId);
+            else
+                Rpc("ClientSpawnDrop", id, drop.ItemId, drop.Amount, drop.GlobalPosition);
+        }
     }
 
     public void NotifyDropRemoved(DroppedItem drop)
@@ -2478,6 +2499,7 @@ public partial class MultiplayerManager : Node
         public int Z { get; set; }
         public bool IsOpen { get; set; }
         public int Direction { get; set; } = 1;
+        public bool IsLocked { get; set; }
     }
 
     private sealed class DoorSnapshotPayload
@@ -2494,6 +2516,7 @@ public partial class MultiplayerManager : Node
         Z = door.VoxelPos.Z,
         IsOpen = door.IsOpen,
         Direction = door.OpenDirection,
+        IsLocked = door.IsDoorLocked,
     };
 
     private static string SerializeDoorState(PlacedHouseItem door) =>
@@ -2539,6 +2562,7 @@ public partial class MultiplayerManager : Node
     private static void ApplyNetDoorState(PlacedHouseItem door, DoorNetState state, bool proxy)
     {
         door.ApplyDoorState(state.IsOpen, state.Direction == 0 ? 1 : state.Direction, false);
+        door.ApplyDoorLocked(state.IsLocked);
         door.IsNetworkProxy = proxy;
     }
 
@@ -2583,10 +2607,10 @@ public partial class MultiplayerManager : Node
         DoorStatePacketsSent++;
     }
 
-    public bool RequestDoorUse(PlacedHouseItem door, Vector3 actorPosition)
+    public bool RequestDoorUse(PlacedHouseItem door, Vector3 actorPosition, bool unlockWithTempleKey = false)
     {
         if (!IsClient || door == null || !GodotObject.IsInstanceValid(door)) return false;
-        RpcId(1, nameof(ServerRequestDoorUse), door.DoorNetworkKey, actorPosition);
+        RpcId(1, nameof(ServerRequestDoorUse), door.DoorNetworkKey, actorPosition, unlockWithTempleKey);
         DoorStateRequestsSent++;
         return true;
     }
@@ -2709,7 +2733,7 @@ public partial class MultiplayerManager : Node
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    public void ServerRequestDoorUse(string key, Vector3 actorPosition)
+    public void ServerRequestDoorUse(string key, Vector3 actorPosition, bool unlockWithTempleKey = false)
     {
         if (!IsHosting || MainScene == null) return;
         long sender = Multiplayer.GetRemoteSenderId();
@@ -2717,6 +2741,15 @@ public partial class MultiplayerManager : Node
         DoorStateRequestsReceived++;
         var door = FindDoor(key);
         if (door == null) return;
+        if (door.IsDoorLocked)
+        {
+            if (!unlockWithTempleKey) return;
+            // The requesting client already consumed its local TempleKey; unlocking the
+            // host-authoritative door must not consume the host player's inventory.
+            door.ApplyDoorLocked(false);
+            NotifyHostDoorChanged(door);
+            return;
+        }
         if (door.ApplyUseLocal(MainScene, actorPosition))
             NotifyHostDoorChanged(door);
     }
@@ -2742,7 +2775,7 @@ public partial class MultiplayerManager : Node
         if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
         DoorRemoveRequestsReceived++;
         var door = FindDoor(key);
-        bool reject = door == null;
+        bool reject = door == null || !MiningSystem.CanKillTileForDoor(MainScene, door);
         if (!reject && MainScene.SpawnManager.SpawnDroppedItem(door!.FurnitureId, 1, door.DoorBounds.GetCenter()) == null)
             reject = true;
         if (reject)
@@ -3222,7 +3255,8 @@ public partial class MultiplayerManager : Node
             return;
         }
         string blockId = Blocks.Id(model);
-        if (string.IsNullOrEmpty(blockId) || blockId == "Air")
+        if (string.IsNullOrEmpty(blockId) || blockId == "Air" ||
+            !MiningSystem.CanKillTileAt(MainScene, MainScene.Terrain, voxelPos, blockId))
         {
             MiningHitRejectionsSent++;
             return;
@@ -4434,8 +4468,10 @@ public partial class MultiplayerManager : Node
         public int SpawnY { get; set; }
         public int SpawnZ { get; set; }
         public int TileId { get; set; }
+        public float XPos { get; set; }
         public float YPos { get; set; }
         public float Velocity { get; set; }
+        public float VelocityX { get; set; }
         public int Ticks { get; set; }
         public int LocalAITicks { get; set; }
         public int Frame { get; set; }
@@ -4444,6 +4480,11 @@ public partial class MultiplayerManager : Node
         public bool Wet { get; set; }
         public int WetCount { get; set; }
         public int WetFluid { get; set; }
+        public bool OnSlope { get; set; }
+        public int SlopeX { get; set; }
+        public int SlopeY { get; set; }
+        public int SlopeZ { get; set; }
+        public int SlopeShape { get; set; }
     }
 
     private sealed class WiringSnapshotPayload
@@ -4547,8 +4588,10 @@ public partial class MultiplayerManager : Node
                         SpawnY = d.SpawnY,
                         SpawnZ = d.SpawnZ,
                         TileId = d.TileId,
+                        XPos = d.X,
                         YPos = d.Y,
                         Velocity = d.Velocity,
+                        VelocityX = d.VelocityX,
                         Ticks = d.Ticks,
                         LocalAITicks = d.LocalAITicks,
                         Frame = d.Frame,
@@ -4557,6 +4600,11 @@ public partial class MultiplayerManager : Node
                         Wet = d.Wet,
                         WetCount = d.WetCount,
                         WetFluid = d.WetFluid,
+                        OnSlope = d.OnSlope,
+                        SlopeX = d.SlopeX,
+                        SlopeY = d.SlopeY,
+                        SlopeZ = d.SlopeZ,
+                        SlopeShape = d.SlopeShape,
                     });
                 }
             }
@@ -4652,8 +4700,9 @@ public partial class MultiplayerManager : Node
                 if (d == null) continue;
                 debrisSystem.RestoreNetworkDebris(new FallingBlockSystem.DebrisSnapshot(
                     d.X, d.Y, d.Z, d.SpawnX, d.SpawnY, d.SpawnZ, d.TileId,
-                    d.YPos, d.Velocity, d.Ticks, d.LocalAITicks, d.Frame, d.Scale,
-                    d.Rotation, d.Wet, d.WetCount, d.WetFluid));
+                    d.XPos, d.YPos, d.Velocity, d.VelocityX, d.Ticks, d.LocalAITicks,
+                    d.Frame, d.Scale, d.Rotation, d.Wet, d.WetCount, d.WetFluid,
+                    d.OnSlope, d.SlopeX, d.SlopeY, d.SlopeZ, d.SlopeShape));
             }
         }
         if (snapshot.FluidCells != null && MainScene?.FluidSystem != null)
@@ -5369,7 +5418,30 @@ public partial class MultiplayerManager : Node
         FallingBlockSystem.Ensure(MainScene).SpawnNetworkCrackedBrickDebris(cell, tileId);
     }
 
-    // ── Host-authoritative drop pickup (anti-dupe) ─────────────────────
+    // ── Host-authoritative drop pickup & player throw (anti-dupe) ──────
+
+    public void RequestPlayerDrop(string itemId, int amount, int prefixId, Vector3 spawnPos, Vector3 velocity)
+    {
+        if (!SessionActive || IsHosting || string.IsNullOrEmpty(itemId) || amount <= 0) return;
+        RpcId(1, nameof(ServerRequestPlayerDrop), itemId, amount, prefixId, spawnPos, velocity);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestPlayerDrop(string itemId, int amount, int prefixId, Vector3 spawnPos, Vector3 velocity)
+    {
+        if (!IsHosting || string.IsNullOrEmpty(itemId) || amount <= 0 || !ItemRegistry.Exists(itemId)) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 0 || sender == 1 || !_remotes.ContainsKey(sender)) return;
+        int maxStack = ItemRegistry.Get(itemId)?.MaxStack ?? 1;
+        int clamped = Math.Clamp(amount, 1, Math.Max(1, maxStack));
+        Vector3 playerPos = GetRemoteTarget(sender);
+        if (playerPos == Vector3.Zero) playerPos = GetRemotePosition(sender);
+        Vector3 safePos = playerPos.DistanceTo(spawnPos) <= 3.5f
+            ? spawnPos
+            : playerPos + Vector3.Up * 1.05f;
+        MainScene?.SpawnManager?.SpawnDroppedItem(
+            itemId, clamped, safePos, prefixId, DroppedItem.PlayerThrowPickupDelay, velocity);
+    }
 
     public void RequestDropPickup(long netId)
     {
@@ -5400,10 +5472,11 @@ public partial class MultiplayerManager : Node
         drop.SetMeta("pickup_claimed", true);
         string itemId = drop.ItemId;
         int amount = drop.Amount;
+        int prefixId = drop.PrefixId;
         _hostDrops.Remove(netId);
         if (ConnectedPeers.Count > 1)
             Rpc("ClientRemoveDrop", netId);
-        RpcId(sender, "ClientReceivePickup", itemId, amount, 0);
+        RpcId(sender, "ClientReceivePickup", itemId, amount, prefixId);
         drop.QueueFree();
         PickupGrantedCount++;
         GD.Print($"[Multiplayer] Peer {sender} picked up {amount}x {itemId} (net {netId})");
@@ -5741,10 +5814,18 @@ public partial class MultiplayerManager : Node
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    public void ClientSpawnDrop(long netId, string itemId, int amount, Vector3 pos)
+    public void ClientSpawnDrop(long netId, string itemId, int amount, Vector3 pos) =>
+        SpawnClientDropProxy(netId, itemId, amount, pos, 0);
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientSpawnDropWithPrefix(long netId, string itemId, int amount, Vector3 pos, int prefixId) =>
+        SpawnClientDropProxy(netId, itemId, amount, pos, prefixId);
+
+    private void SpawnClientDropProxy(long netId, string itemId, int amount, Vector3 pos, int prefixId)
     {
         if (_dropProxies.TryGetValue(netId, out var existing) && GodotObject.IsInstanceValid(existing))
         {
+            existing.PrefixId = prefixId;
             existing.SetWorldPosition(pos);
             return;
         }
@@ -5755,6 +5836,7 @@ public partial class MultiplayerManager : Node
             NetId = netId,
             ItemId = itemId,
             Amount = amount,
+            PrefixId = prefixId,
             Position = pos,
             Network = this,
         };

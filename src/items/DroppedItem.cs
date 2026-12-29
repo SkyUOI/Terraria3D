@@ -21,13 +21,28 @@ public partial class DroppedItem : RigidBody3D
     [Export]
     public int Amount { get; set; } = 1;
 
-    /// <summary>Distance within which the player picks up this item.</summary>
+    /// <summary>Vanilla Item.prefix used when this stack is picked up.</summary>
+    public int PrefixId { get; set; }
+
+    /// <summary>Distance within which the player magnetically pulls this item (vanilla GetItemGrabRange).</summary>
     [Export]
     public float PickupRadius { get; set; } = 1.5f;
 
-    /// <summary>Seconds before the item becomes pickup-able (gives time to see the bounce).</summary>
+    /// <summary>Distance at which a pulled or touched item enters the player's inventory (vanilla hitbox touch).</summary>
+    public const float CollectRadius = 0.75f;
+
+    /// <summary>Vanilla WorldItem.DefaultGrabDelay (100 ticks at 60Hz) for player-thrown items.</summary>
+    public const float PlayerThrowPickupDelay = 100f / 60f;
+
+    /// <summary>Vanilla WorldItem.TryCombiningIntoNearbyItems range (30 px ≈ 1.875 blocks).</summary>
+    public const float CombineRadius = 1.0f;
+
+    /// <summary>Seconds before the item becomes pickup-able (brief pop for world drops; 100 ticks for player throws).</summary>
     [Export]
-    public float PickupDelay { get; set; } = 0.8f;
+    public float PickupDelay { get; set; } = 0.15f;
+
+    /// <summary>Optional explicit launch velocity (used by player item throws instead of random pop impulse).</summary>
+    public Vector3? InitialVelocity { get; set; }
 
     /// <summary>Seconds before the item despawns if not picked up.</summary>
     [Export]
@@ -40,7 +55,9 @@ public partial class DroppedItem : RigidBody3D
     public Player? Target { get; set; }
 
     private float _age;
+    private float _combineTimer = 0.25f;
     private bool _canPickup;
+    private bool _beingPulled;
     private MeshInstance3D? _visualMesh;
     private Main? _main;
     private float _baseGravityScale = 1.5f;
@@ -48,6 +65,9 @@ public partial class DroppedItem : RigidBody3D
     private bool _shimmered;
     private bool _inShimmer;
     private int _shimmerTransformCount;
+
+    /// <summary>Elapsed lifetime in seconds (used for oldest-drop eviction at vanilla 400 cap).</summary>
+    public float AgeSeconds => _age;
 
     /// <summary>True once the spawn bounce delay elapsed and the item may be picked up.</summary>
     public bool CanBePickedUp => _canPickup;
@@ -104,19 +124,28 @@ public partial class DroppedItem : RigidBody3D
             GravityScale = 0f;
             DespawnTime = ManaCloakStarDespawnTime;
         }
+        if (Target != null && GodotObject.IsInstanceValid(Target))
+            AddCollisionExceptionWith(Target);
         CreateVisual();
-        // Apply a small random bounce so the item pops out of the dead entity.
-        // ManaCloakStar uses vanilla's no-gravity random drift instead.
-        var impulse = ItemId == "ManaCloakStar"
-            ? new Vector3(
-                (float)(GD.Randf() - 0.5f) * 0.4f,
-                (float)(GD.Randf() - 0.5f) * 0.4f,
-                (float)(GD.Randf() - 0.5f) * 0.4f)
-            : new Vector3(
-                (float)(GD.Randf() - 0.5f) * 2f,
-                (float)GD.Randf() * 4f + 2f,
-                (float)(GD.Randf() - 0.5f) * 2f);
-        ApplyCentralImpulse(impulse);
+        if (InitialVelocity.HasValue)
+        {
+            LinearVelocity = InitialVelocity.Value;
+        }
+        else
+        {
+            // Apply a small random pop impulse (vanilla Item.NewItem: vx in [-3,3], vy in [1.5,4] upward).
+            // ManaCloakStar uses vanilla's no-gravity random drift instead.
+            var impulse = ItemId == "ManaCloakStar"
+                ? new Vector3(
+                    (float)(GD.Randf() - 0.5f) * 0.4f,
+                    (float)(GD.Randf() - 0.5f) * 0.4f,
+                    (float)(GD.Randf() - 0.5f) * 0.4f)
+                : new Vector3(
+                    (float)(GD.Randf() - 0.5f) * 2.2f,
+                    (float)GD.Randf() * 2.2f + 1.8f,
+                    (float)(GD.Randf() - 0.5f) * 2.2f);
+            ApplyCentralImpulse(impulse);
+        }
     }
 
     private void CreateVisual()
@@ -279,7 +308,7 @@ public partial class DroppedItem : RigidBody3D
             velocity.Z = Mathf.MoveToward(velocity.Z, 0f, 4f * dt);
             LinearVelocity = velocity;
         }
-        else
+        else if (!_beingPulled)
         {
             SetGravityScaleIfChanged(_baseGravityScale);
         }
@@ -315,31 +344,127 @@ public partial class DroppedItem : RigidBody3D
         if (!_canPickup && _age >= PickupDelay && !(_shimmered && _shimmerTime > 0.01f))
             _canPickup = true;
 
-        // Magnetic pull + pickup proximity (quick squared-distance bound before accessory scan)
-        if (_canPickup && Target != null)
+        // Vanilla WorldItem.TryCombiningIntoNearbyItems: passively merge nearby identical stacks.
+        _combineTimer -= dt;
+        if (_combineTimer <= 0f)
         {
-            float distSq = GlobalPosition.DistanceSquaredTo(Target.GlobalPosition);
-            if (distSq < 400f)
+            _combineTimer = 0.25f;
+            TryCombineNearby();
+            if (IsQueuedForDeletion()) return;
+        }
+
+        // Vanilla Player.GrabItems: collect on body contact (CollectRadius), magnetically pull
+        // within EffectivePickupRadius when the target can accept the item.
+        bool pulledThisFrame = false;
+        if (_canPickup && Target != null && GodotObject.IsInstanceValid(Target) && CanTargetAccept())
+        {
+            Vector3 targetCenter = Target.GlobalPosition + Vector3.Up * 0.6f;
+            float grabRadius = EffectivePickupRadius;
+            float distSq = GlobalPosition.DistanceSquaredTo(targetCenter);
+            float feetDistSq = GlobalPosition.DistanceSquaredTo(Target.GlobalPosition);
+            float closestDistSq = MathF.Min(distSq, feetDistSq);
+            if (closestDistSq <= CollectRadius * CollectRadius)
             {
-                float dist = MathF.Sqrt(distSq);
-                float pickupRadius = EffectivePickupRadius;
-                if (dist < pickupRadius)
+                TryPickup();
+                if (IsQueuedForDeletion()) return;
+            }
+            else if (closestDistSq <= grabRadius * grabRadius)
+            {
+                pulledThisFrame = true;
+                _shimmered = false;
+                SetGravityScaleIfChanged(0f);
+                if (!Freeze)
+                    LinearVelocity = Vector3.Zero;
+                Vector3 toPlayer = targetCenter - GlobalPosition;
+                float dist = toPlayer.Length();
+                if (dist > 0.001f)
                 {
-                    TryPickup();
-                }
-                else if (dist < pickupRadius * 2.5f)
-                {
-                    Vector3 toPlayer = (Target.GlobalPosition - GlobalPosition).Normalized();
-                    GlobalPosition += toPlayer * (float)delta * 8.5f;
+                    float pullSpeed = PullSpeedForItem();
+                    float step = MathF.Min(dist, pullSpeed * dt);
+                    GlobalPosition += (toPlayer / dist) * step;
+                    if (dist - step <= CollectRadius * 0.5f)
+                    {
+                        TryPickup();
+                        if (IsQueuedForDeletion()) return;
+                    }
                 }
             }
         }
+        if (_beingPulled && !pulledThisFrame && !_inShimmer && !_shimmered)
+            SetGravityScaleIfChanged(_baseGravityScale);
+        _beingPulled = pulledThisFrame;
 
         // Auto-despawn
         if (_age >= DespawnTime)
         {
             NotifyNetworkRemoved();
             QueueFree();
+        }
+    }
+
+    private static bool IsInstantRestoration(string id) =>
+        id is "Heart" or "Star" or "ManaCloakStar";
+
+    private bool CanTargetAccept()
+    {
+        if (Target == null || string.IsNullOrEmpty(ItemId)) return false;
+        if (IsInstantRestoration(ItemId)) return true;
+        if (ItemId == "DD2EnergyCrystal") return true;
+        return Target.Inventory.CanAdd(ItemId, 1);
+    }
+
+    private float PullSpeedForItem()
+    {
+        // Vanilla PullItem_Pickup (12-15 px/tick ≈ 20-25 wu/s) for magnet-assisted items,
+        // PullItem_Common (~5 px/tick ≈ 9.5 wu/s) for ordinary drops.
+        if (ItemId == "ManaCloakStar" ||
+            (IsCoinItem(ItemId) && Target?.HasGoldRingEquipped == true) ||
+            ((ItemId == "Heart" || ItemId == "Star") && Target?.HeartPickupRangeBonus > 0f) ||
+            (Target?.Equipment.HasAccessory("TreasureMagnet") == true) ||
+            (Target?.Equipment.HasAccessory("HandOfCreation") == true))
+            return 20f;
+        return 9.5f;
+    }
+
+    /// <summary>Vanilla WorldItem.TryCombiningIntoNearbyItems (30 px range, same id/prefix, non-shimmer).</summary>
+    public void TryCombineNearby()
+    {
+        if (_inShimmer || _shimmered || _shimmerTime > 0f || HasMeta("pickup_claimed") ||
+            string.IsNullOrEmpty(ItemId) || Amount <= 0 || IsQueuedForDeletion())
+            return;
+        int maxStack = ItemRegistry.Get(ItemId)?.MaxStack ?? 1;
+        if (maxStack <= 1 || Amount >= maxStack) return;
+        var tree = GetTree();
+        if (tree == null) return;
+        float maxDistSq = CombineRadius * CombineRadius;
+        ulong selfId = GetInstanceId();
+        foreach (Node node in tree.GetNodesInGroup("dropped_item"))
+        {
+            if (node is not DroppedItem other || other == this ||
+                !GodotObject.IsInstanceValid(other) || other.IsQueuedForDeletion())
+                continue;
+            if (other.GetInstanceId() <= selfId) continue;
+            if (other.ItemId != ItemId || other.PrefixId != PrefixId || other.Amount <= 0) continue;
+            if (other._inShimmer || other._shimmered || other._shimmerTime > 0f || other.HasMeta("pickup_claimed"))
+                continue;
+            if (GlobalPosition.DistanceSquaredTo(other.GlobalPosition) > maxDistSq) continue;
+
+            int transfer = Math.Min(other.Amount, maxStack - Amount);
+            if (transfer <= 0) break;
+            other.Amount -= transfer;
+            Amount += transfer;
+            float ratio = (float)transfer / Amount;
+            GlobalPosition = GlobalPosition.Lerp(other.GlobalPosition, ratio);
+            if (!Freeze && !other.Freeze)
+                LinearVelocity = LinearVelocity.Lerp(other.LinearVelocity, ratio);
+            _age = MathF.Min(_age, other._age);
+            if (other.Amount <= 0)
+            {
+                other.SetMeta("pickup_claimed", true);
+                other.NotifyNetworkRemoved();
+                other.QueueFree();
+            }
+            if (Amount >= maxStack) break;
         }
     }
 
@@ -360,6 +485,9 @@ public partial class DroppedItem : RigidBody3D
         return true;
     }
 
+    /// <summary>Test helper: run the normal pickup path immediately without proximity checks.</summary>
+    public void PickupForTest() => TryPickup();
+
     private void TryPickup()
     {
         if (Target == null || string.IsNullOrEmpty(ItemId)) return;
@@ -370,7 +498,16 @@ public partial class DroppedItem : RigidBody3D
             return;
         }
 
-        int leftover = ConsumeRestoration(Target, ItemId) ? 0 : Target.Inventory.AddItem(ItemId, Amount);
+        bool restored = ConsumeRestoration(Target, ItemId);
+        int beforeAmount = Amount;
+        int leftover = restored ? 0 : Target.Inventory.AddItem(ItemId, Amount, PrefixId);
+        if (!restored && leftover < beforeAmount)
+        {
+            if (IsCoinItem(ItemId))
+                audio.SoundManager.PlayCoins(GlobalPosition);
+            else
+                audio.SoundManager.PlayGrab(GlobalPosition);
+        }
         if (leftover <= 0)
         {
             NotifyNetworkRemoved();

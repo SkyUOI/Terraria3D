@@ -11,26 +11,68 @@ namespace Terraria3D;
 /// </summary>
 public static class WorldPlan
 {
-    public const int MacroHalfX = 180;
-    public const int MacroHalfZ = 150;
+    public const int BaseMacroHalfX = 180;
+    public const int BaseMacroHalfZ = 150;
+    public const int BaseUnderworldDepth = 456;
+
+    // Vanilla 1.4.8.5 world sizes (4200x1200 / 6400x1800 / 8400x2400 -> 1.0 : 1.5 : 2.0)
+    // mapped to compressed bounded 3D volumes centered on Medium = 1.0x baseline, plus
+    // "Infinite" preserving the unbounded 3D streaming world with a 360x300 macro core.
+    public static string WorldSize { get; private set; } = "Medium";
+    public static bool IsBounded { get; private set; } = true;
+    public static float HorizontalScale { get; private set; } = 1.0f;
+    public static float VerticalScale { get; private set; } = 1.0f;
+
+    public static int MacroHalfX { get; private set; } = BaseMacroHalfX;
+    public static int MacroHalfZ { get; private set; } = BaseMacroHalfZ;
+    public static int BoundHalfX { get; private set; } = 212;
+    public static int BoundHalfZ { get; private set; } = 174;
+    public static int SkyCeilingY { get; private set; } = 340;
+    public static int MinWorldY { get; private set; } = -512;
+
+    public static int MinWorldX => -BoundHalfX;
+    public static int MaxWorldX => BoundHalfX;
+    public static int MinWorldZ => -BoundHalfZ;
+    public static int MaxWorldZ => BoundHalfZ;
 
     // Vanilla Conditions.PirateMap uses 380-tile left/right ocean strips of a 4200-tile
-    // world. The project compresses the 360-block macro map with the same 4200 reference
-    // (Main worldScale), giving round(380 / 4200 * 360) = 33 blocks per edge strip.
+    // world. Scaled cleanly across Small (22) / Medium (33) / Large (44) / Infinite (33).
     public const int VanillaOceanMapWidthTiles = 4200;
     public const int VanillaOceanDropBandTiles = 380;
-    public const int OceanBandWidthVoxels = 33;
-    public const int OceanStartX = MacroHalfX - OceanBandWidthVoxels; // 147
-    public const int OceanWaterStartX = 167;
+    public static int OceanBandWidthVoxels { get; private set; } = 33;
+    public static int OceanStartX { get; private set; } = 147;
+    public static int OceanWaterStartX { get; private set; } = 167;
     public const int OceanWaterLevelY = 44;
     public const int OceanSeabedFloorY = 20;
     public static bool IsInOceanBandVoxelX(float voxelX) =>
         voxelX <= -OceanStartX || voxelX >= OceanStartX;
 
+    public static bool IsWithinHorizontalBounds(int worldX, int worldZ) =>
+        !IsBounded || (worldX >= -BoundHalfX && worldX <= BoundHalfX && worldZ >= -BoundHalfZ && worldZ <= BoundHalfZ);
+
+    public static bool IsWithinWorldBounds(int worldX, int worldY, int worldZ) =>
+        !IsBounded || (worldX >= -BoundHalfX && worldX <= BoundHalfX &&
+            worldZ >= -BoundHalfZ && worldZ <= BoundHalfZ &&
+            worldY >= MinWorldY && worldY <= SkyCeilingY);
+
+    /// <summary>Chunk-aligned (16-voxel) AABB for Godot VoxelTerrain.Bounds on bounded worlds.</summary>
+    public static Godot.Aabb GetVoxelTerrainBounds()
+    {
+        static int FloorChunk(int v) => (v >= 0 ? v / 16 : -((-v + 15) / 16)) * 16;
+        static int CeilChunk(int v) => ((v >= 0 ? (v + 15) / 16 : -((-v) / 16)) + 1) * 16;
+        int minX = FloorChunk(-BoundHalfX);
+        int maxX = CeilChunk(BoundHalfX);
+        int minY = FloorChunk(MinWorldY);
+        int maxY = CeilChunk(SkyCeilingY);
+        int minZ = FloorChunk(-BoundHalfZ);
+        int maxZ = CeilChunk(BoundHalfZ);
+        return new Godot.Aabb(
+            new Godot.Vector3(minX, minY, minZ),
+            new Godot.Vector3(maxX - minX, maxY - minY, maxZ - minZ));
+    }
+
     // Vanilla WorldGen.NotTheBees dungeon-side branch (dungeonSide compare) skips the
     // ocean/coastal strip on the Dungeon side, preserving normal sand/stone/dirt and water.
-    // The project's Dungeon is at DungeonX (East), so that is the preserved ocean; the
-    // opposite (West) ocean is converted to Honey outside the central water band.
     public const int NotTheBeesCoastMarginVoxels = 3;
     public static bool IsInNotTheBeesDungeonSideOceanCoast(int worldX) =>
         DungeonX >= 0
@@ -41,15 +83,30 @@ public static class WorldPlan
             ? worldX <= -(OceanStartX - NotTheBeesCoastMarginVoxels)
             : worldX >= OceanStartX - NotTheBeesCoastMarginVoxels;
 
-    // Vanilla-faithful infinite-3D structure coordinates:
-    // - Dungeon on the Dungeon/Snow outer side near East Ocean (WorldGen Dungeon pass)
-    // - Jungle Temple buried deep underground inside Underground Jungle (WorldGen LihzahrdTemple)
-    // - Both Corruption & Crimson chasms coexist in this infinite 3D world
-    // - Floating Sky Islands & Sky Lakes kept well clear of spawn (WorldGen.cs:10885)
-    public const int DungeonX = 118, DungeonZ = -26;
-    // Vanilla Drunk world (WorldGen.cs:12328) places the Dungeon top at
-    // Main.worldSurface + 70 tiles instead of the surface. Compressed into the 3D
-    // underground layer (5..100 depth) this maps to 28 voxel blocks below the surface.
+    // In bounded Small/Medium/Large worlds, vanilla generates only the selected Evil biome
+    // unless DrunkWorld is enabled. Infinite worlds keep both Corruption and Crimson.
+    public static bool DualEvilCoexists => !IsBounded || DrunkWorld;
+    public static bool HasCorruption => DualEvilCoexists || Evil == "Corruption";
+    public static bool HasCrimson => DualEvilCoexists || Evil == "Crimson";
+
+    // Seed-driven vanilla world orientation:
+    // DungeonSide (-1 West or +1 East) mirrors vanilla GenVars.dungeonSide:
+    // Dungeon & Snow/Ice live on DungeonSide; Jungle, Temple, Beehive & Aether live on -DungeonSide.
+    public static int DungeonSide { get; private set; } = 1;
+    public static int NorthFlip { get; private set; } = 1;
+    public static int SpawnBaseY { get; private set; } = 50;
+
+    // Seed-driven macro biome sector centers (scaled with HorizontalScale and oriented by DungeonSide/NorthFlip).
+    public static float JungleSectorX { get; private set; } = -86f;
+    public static float JungleSectorZ { get; private set; } = -66f;
+    public static float SnowSectorX { get; private set; } = 76f;
+    public static float SnowSectorZ { get; private set; } = -72f;
+    public static float DesertSectorX { get; private set; } = -74f;
+    public static float DesertSectorZ { get; private set; } = 82f;
+
+    // Size-scaled and seed-varied structure anchor coordinates.
+    public static int DungeonX { get; private set; } = 118;
+    public static int DungeonZ { get; private set; } = -26;
     public const int DrunkDungeonTopDepth = 28;
     public enum FinishDungeonPaintMode
     {
@@ -239,63 +296,81 @@ public static class WorldPlan
     public static int RemixFinishWorldSurfaceLineY => OceanSeabedFloorY - RemixWorldSurfaceBuffer;
 
     /// <summary>SpreadingGrass remix pass also converts the outer maxTilesX/7 strips at
-    /// every depth (WorldGen.cs:15264-15285). The 4200-tile reference maxTilesX/7 = 600
-    /// maps to the compressed 360-wide macro world as |x| >= ceil(180 * 5 / 7) = 129.</summary>
-    public const int RemixOuterEvilStripMinAbsX = 129;
+    /// every depth (WorldGen.cs:15264-15285): |x| >= ceil(MacroHalfX * 5 / 7).</summary>
+    public static int RemixOuterEvilStripMinAbsX { get; private set; } = 129;
 
     public static bool IsInRemixOuterEvilStrip(int worldX) =>
         Math.Abs(worldX) >= RemixOuterEvilStripMinAbsX;
-    public const int TempleX = -90, TempleZ = -70;
-    public const int TempleTopDepth = 72;
-    public const int CorruptionX = 140, CorruptionZ = 40;
-    public const int CrimsonX = -140, CrimsonZ = 40;
-    public const int SkyIslandX = 96, SkyIslandZ = -96;
-    public const int SkyIsland2X = -112, SkyIsland2Z = 92;
-    public const int SkyIsland3X = 108, SkyIsland3Z = 104;
-    public const int PondX = 14, PondZ = 12;
+
+    public static int TempleX { get; private set; } = -90;
+    public static int TempleZ { get; private set; } = -70;
+    public static int TempleTopDepth { get; private set; } = 72;
+    public static int CorruptionX { get; private set; } = 140;
+    public static int CorruptionZ { get; private set; } = 40;
+    public static int CrimsonX { get; private set; } = -140;
+    public static int CrimsonZ { get; private set; } = 40;
+    public static int SkyIslandX { get; private set; } = 96;
+    public static int SkyIslandZ { get; private set; } = -96;
+    public static int SkyIsland2X { get; private set; } = -112;
+    public static int SkyIsland2Z { get; private set; } = 92;
+    public static int SkyIsland3X { get; private set; } = 108;
+    public static int SkyIsland3Z { get; private set; } = 104;
+    public static int PondX { get; private set; } = 18;
+    public static int PondZ { get; private set; } = 14;
     public const int SpawnZ = 0;
 
-    public const int SkyLakeX = -104, SkyLakeZ = -24;
-    public const int SkyLake2X = 12, SkyLake2Z = 118;
-    public const int LivingTreeX = -42, LivingTreeZ = 18;
-    public const int PyramidX = -74, PyramidZ = 82;
-    public const int SwordShrineX = 64, SwordShrineZ = 34;
-    public const int MushroomX = 32, MushroomZ = 72;
-    public const int HiveX = -74, HiveZ = -40;
-    public const int MarbleX = 54, MarbleZ = -44;
-    public const int GraniteX = -54, GraniteZ = 62;
-    public const int SpiderX = 48, SpiderZ = 92;
-    public const int HellFortX = 18, HellFortZ = 0;
-    public const int UnderworldBaseDepth = 456;
-    public const int UnderworldHellHouseHalfX = 110; // Vanilla AddHellHouses: central 50%, outer flanks are Ash Forest
+    public static int SkyLakeX { get; private set; } = -104;
+    public static int SkyLakeZ { get; private set; } = -24;
+    public static int SkyLake2X { get; private set; } = 12;
+    public static int SkyLake2Z { get; private set; } = 118;
+    public static int LivingTreeX { get; private set; } = -42;
+    public static int LivingTreeZ { get; private set; } = 18;
+    public static int PyramidX { get; private set; } = -74;
+    public static int PyramidZ { get; private set; } = 82;
+    public static int SwordShrineX { get; private set; } = 64;
+    public static int SwordShrineZ { get; private set; } = 34;
+    public static int MushroomX { get; private set; } = 32;
+    public static int MushroomZ { get; private set; } = 72;
+    public static int HiveX { get; private set; } = -74;
+    public static int HiveZ { get; private set; } = -40;
+    public static int MarbleX { get; private set; } = 54;
+    public static int MarbleZ { get; private set; } = -44;
+    public static int GraniteX { get; private set; } = -54;
+    public static int GraniteZ { get; private set; } = 62;
+    public static int SpiderX { get; private set; } = 48;
+    public static int SpiderZ { get; private set; } = 92;
+    public static int HellFortX { get; private set; } = 18;
+    public static int HellFortZ { get; private set; } = 0;
+    public static int UnderworldBaseDepth { get; private set; } = BaseUnderworldDepth;
+    public static int UnderworldHellHouseHalfX { get; private set; } = 110; // Vanilla AddHellHouses: central 50%, outer flanks are Ash Forest
 
-    // Vanilla Don't Dig Up / Remix (TerrainPass.cs remixSurfaceLayerLow/High,
-    // remixMushroomLayerLow/High, rockLayer; WorldGen.cs DirtInRocks / mushroom Dirt->Mud /
-    // SpawnPoint remix branch). Compressed into this 3D world's 456-block vertical range:
-    //   depth 0..191    inverted stone roof / upper cavern above the playable surface
-    //   depth 192..219  open cavern headroom above the relocated surface
-    //   depth 220       walkable surface ground (surface/subsurface biomes + structures)
-    //   depth 221..329  surface dirt/rock band
-    //   depth 330..394  Remix mushroom layer (Dirt -> Mud, MushroomGrass caves)
-    //   depth 395..     Underworld (unchanged absolute Underworld ceiling/floor + spawn mound)
-    public const int RemixCeilingDepth = 192;
-    public const int RemixSurfaceGroundDepth = 220;
-    public const int RemixHeadroom = RemixSurfaceGroundDepth - RemixCeilingDepth; // 28
-    public const int RemixMushroomLowDepth = 330;
-    public const int RemixMushroomHighDepth = 395;
+    public readonly record struct ExtraSkySite(string Key, int X, int Z, string PrimaryLoot);
+    private static readonly List<ExtraSkySite> _extraSkyIslands = new();
+    private static readonly List<ExtraSkySite> _extraSkyLakes = new();
+    public static IReadOnlyList<ExtraSkySite> ExtraSkyIslands => _extraSkyIslands;
+    public static IReadOnlyList<ExtraSkySite> ExtraSkyLakes => _extraSkyLakes;
+    public static int TotalSkyIslandCount => 3 + _extraSkyIslands.Count;
+    public static int TotalSkyLakeCount => 2 + _extraSkyLakes.Count;
+
+    // Vanilla Don't Dig Up / Remix vertical layers scaled with UnderworldBaseDepth.
+    public static int RemixCeilingDepth { get; private set; } = 192;
+    public static int RemixSurfaceGroundDepth { get; private set; } = 220;
+    public static int RemixHeadroom => RemixSurfaceGroundDepth - RemixCeilingDepth; // 28 at Medium
+    public static int RemixMushroomLowDepth { get; private set; } = 330;
+    public static int RemixMushroomHighDepth { get; private set; } = 395;
     public static bool RemixTerrainActive { get; private set; }
     public static int RemixOceanWaterLevelY => OceanWaterLevelY - RemixSurfaceGroundDepth;
     public static int RemixOceanSeabedFloorY => OceanSeabedFloorY - RemixSurfaceGroundDepth;
 
-    // Vanilla Hardmode V-strip (WorldGen.initializeHardMode/GERunner) compressed to this 3D macro map.
-    public const int VSurfaceHalfWidth = 72;
-    public const int VDepth = 150;
+    // Vanilla Hardmode V-strip (WorldGen.initializeHardMode/GERunner) scaled to active world size.
+    public static int VSurfaceHalfWidth { get; private set; } = 72;
+    public static int VDepth { get; private set; } = 150;
     public const int VStripHalfThickness = 2;
     public const int VStripHalfExtentZ = 4;
 
     public const int AetherRadiusXZ = 22;
     public const int AetherRadiusY = 12;
-    public const int AetherSurfaceDepth = 92;
+    public static int AetherSurfaceDepth { get; private set; } = 92;
 
     public static int Seed { get; private set; }
     public static string Evil { get; private set; } = "Corruption";
@@ -396,7 +471,11 @@ public static class WorldPlan
     public static string Tier3Ore => HasTungsten ? "TungstenOre" : "SilverOre";
     public static string Tier4Ore => HasPlatinum ? "PlatinumOre" : "GoldOre";
 
-    private static readonly (string Id, int X, int Z, int Radius)[] AnchorSites =
+    private static (string Id, int X, int Z, int Radius)[] _anchorSites = BuildAnchorSites();
+
+    public static IReadOnlyList<(string Id, int X, int Z, int Radius)> FixedSites => _anchorSites;
+
+    private static (string Id, int X, int Z, int Radius)[] BuildAnchorSites() =>
     [
         ("Dungeon", DungeonX, DungeonZ, 16),
         ("JungleTemple", TempleX, TempleZ, 16),
@@ -419,12 +498,142 @@ public static class WorldPlan
         ("SpiderCave", SpiderX, SpiderZ, 11),
     ];
 
-    public static IReadOnlyList<(string Id, int X, int Z, int Radius)> FixedSites => AnchorSites;
+    public static string NormalizeWorldSize(string? worldSize) => worldSize switch
+    {
+        "Small" => "Small",
+        "Large" => "Large",
+        "Infinite" => "Infinite",
+        _ => "Medium",
+    };
+
+    private static int ScaleX(int baseCoord) => (int)MathF.Round(baseCoord * HorizontalScale);
+    private static int ScaleZ(int baseCoord) => (int)MathF.Round(baseCoord * HorizontalScale);
+    private static int ScaleY(int baseDepth) => (int)MathF.Round(baseDepth * VerticalScale);
+
+    private static void ApplyWorldSizeProfile(string? worldSize)
+    {
+        WorldSize = NormalizeWorldSize(worldSize);
+        switch (WorldSize)
+        {
+            case "Small":
+                IsBounded = true;
+                HorizontalScale = 2f / 3f;
+                VerticalScale = 2f / 3f;
+                MacroHalfX = 120;
+                MacroHalfZ = 100;
+                BoundHalfX = 148;
+                BoundHalfZ = 120;
+                OceanBandWidthVoxels = 22;
+                OceanStartX = 98;
+                OceanWaterStartX = 111;
+                UnderworldBaseDepth = 304;
+                SkyCeilingY = 300;
+                MinWorldY = -360;
+                break;
+            case "Large":
+                IsBounded = true;
+                HorizontalScale = 4f / 3f;
+                VerticalScale = 4f / 3f;
+                MacroHalfX = 240;
+                MacroHalfZ = 200;
+                BoundHalfX = 276;
+                BoundHalfZ = 228;
+                OceanBandWidthVoxels = 44;
+                OceanStartX = 196;
+                OceanWaterStartX = 222;
+                UnderworldBaseDepth = 608;
+                SkyCeilingY = 380;
+                MinWorldY = -664;
+                break;
+            case "Infinite":
+                IsBounded = false;
+                HorizontalScale = 1.0f;
+                VerticalScale = 1.0f;
+                MacroHalfX = BaseMacroHalfX;
+                MacroHalfZ = BaseMacroHalfZ;
+                BoundHalfX = 212;
+                BoundHalfZ = 174;
+                OceanBandWidthVoxels = 33;
+                OceanStartX = 147;
+                OceanWaterStartX = 167;
+                UnderworldBaseDepth = BaseUnderworldDepth;
+                SkyCeilingY = 340;
+                MinWorldY = -512;
+                break;
+            default: // "Medium"
+                IsBounded = true;
+                HorizontalScale = 1.0f;
+                VerticalScale = 1.0f;
+                MacroHalfX = BaseMacroHalfX;
+                MacroHalfZ = BaseMacroHalfZ;
+                BoundHalfX = 212;
+                BoundHalfZ = 174;
+                OceanBandWidthVoxels = 33;
+                OceanStartX = 147;
+                OceanWaterStartX = 167;
+                UnderworldBaseDepth = BaseUnderworldDepth;
+                SkyCeilingY = 340;
+                MinWorldY = -512;
+                break;
+        }
+
+        RemixOuterEvilStripMinAbsX = (int)MathF.Ceiling(MacroHalfX * 5f / 7f);
+        RemixCeilingDepth = ScaleY(192);
+        RemixSurfaceGroundDepth = ScaleY(220);
+        RemixMushroomLowDepth = ScaleY(330);
+        RemixMushroomHighDepth = ScaleY(395);
+
+        DungeonX = ScaleX(118); DungeonZ = ScaleZ(-26);
+        TempleX = ScaleX(-90); TempleZ = ScaleZ(-70);
+        TempleTopDepth = Math.Max(48, ScaleY(72));
+        CorruptionX = ScaleX(140); CorruptionZ = ScaleZ(40);
+        CrimsonX = ScaleX(-140); CrimsonZ = ScaleZ(40);
+        SkyIslandX = ScaleX(96); SkyIslandZ = ScaleZ(-96);
+        SkyIsland2X = ScaleX(-112); SkyIsland2Z = ScaleZ(92);
+        SkyIsland3X = ScaleX(108); SkyIsland3Z = ScaleZ(104);
+        SkyLakeX = ScaleX(-104); SkyLakeZ = ScaleZ(-24);
+        SkyLake2X = ScaleX(12); SkyLake2Z = ScaleZ(118);
+        LivingTreeX = ScaleX(-42); LivingTreeZ = ScaleZ(18);
+        PyramidX = ScaleX(-74); PyramidZ = ScaleZ(82);
+        SwordShrineX = ScaleX(64); SwordShrineZ = ScaleZ(34);
+        MushroomX = ScaleX(32); MushroomZ = ScaleZ(72);
+        HiveX = ScaleX(-74); HiveZ = ScaleZ(-40);
+        MarbleX = ScaleX(54); MarbleZ = ScaleZ(-44);
+        GraniteX = ScaleX(-54); GraniteZ = ScaleZ(62);
+        SpiderX = ScaleX(48); SpiderZ = ScaleZ(92);
+        HellFortX = ScaleX(18); HellFortZ = 0;
+        UnderworldHellHouseHalfX = ScaleX(110);
+        VSurfaceHalfWidth = ScaleX(72);
+        VDepth = ScaleY(150);
+        AetherSurfaceDepth = Math.Max(60, ScaleY(92));
+
+        _anchorSites = BuildAnchorSites();
+    }
+
+    private static int SeedJitter(int seed, uint salt, int maxAbs)
+    {
+        if (maxAbs <= 0) return 0;
+        uint span = (uint)(maxAbs * 2 + 1);
+        return (int)(HashSeed(seed, salt) % span) - maxAbs;
+    }
+
+    private static int ClampInlandX(int x, int margin = 16)
+    {
+        int limit = Math.Max(32, OceanStartX - margin);
+        return Math.Clamp(x, -limit, limit);
+    }
+
+    private static int ClampMacroZ(int z, int margin = 18)
+    {
+        int limit = Math.Max(32, MacroHalfZ - margin);
+        return Math.Clamp(z, -limit, limit);
+    }
 
     public static void Configure(int seed, string evil, bool drunkWorld = false,
         bool getGoodWorld = false, bool remixWorld = false, bool notTheBeesWorld = false,
-        bool noTrapsWorld = false, bool tenthAnniversaryWorld = false)
+        bool noTrapsWorld = false, bool tenthAnniversaryWorld = false, string worldSize = "Medium")
     {
+        ApplyWorldSizeProfile(worldSize);
         Seed = seed;
         Evil = evil == "Crimson" ? "Crimson" : "Corruption";
         HardmodeActive = false;
@@ -441,17 +650,167 @@ public static class WorldPlan
         HasTungsten = (HashSeed(seed, 0x0E03u) & 1u) != 0;
         HasPlatinum = (HashSeed(seed, 0x0E04u) & 1u) != 0;
 
-        // Vanilla Aether placement: always on the Jungle side (-X) outer cavern near the Ocean.
-        AetherX = -124;
-        AetherZ = -108;
+        // Vanilla GenVars.dungeonSide (-1 West or +1 East) + Z-hemisphere flip + natural spawn elevation.
+        DungeonSide = (HashSeed(seed, 0xD051u) & 1u) == 0 ? 1 : -1;
+        NorthFlip = (HashSeed(seed, 0x5E2Bu) & 1u) == 0 ? 1 : -1;
+        SpawnBaseY = 46 + (int)(HashSeed(seed, 0x50A1u) % 9u);
+
+        int ds = DungeonSide;
+        int nf = NorthFlip;
+
+        // Seed-oriented biome sector centers:
+        // - Jungle (Temple/Hive/Aether) on -DungeonSide
+        // - Snow/Ice (Dungeon) on +DungeonSide
+        // - Desert (Pyramid/Antlion) on -DungeonSide opposite Z from Jungle
+        JungleSectorX = ClampInlandX(-ds * ScaleX(86 + SeedJitter(seed, 0xB101u, 10)), 28);
+        JungleSectorZ = ClampMacroZ(-nf * ScaleZ(66 + SeedJitter(seed, 0xB102u, 10)), 28);
+        SnowSectorX = ClampInlandX(ds * ScaleX(76 + SeedJitter(seed, 0xB103u, 10)), 28);
+        SnowSectorZ = ClampMacroZ(-nf * ScaleZ(72 + SeedJitter(seed, 0xB104u, 10)), 28);
+        DesertSectorX = ClampInlandX(-ds * ScaleX(74 + SeedJitter(seed, 0xB105u, 10)), 28);
+        DesertSectorZ = ClampMacroZ(nf * ScaleZ(82 + SeedJitter(seed, 0xB106u, 8)), 28);
+
+        // Seed-oriented & jittered structure anchors, staying inside biome sectors and inland of oceans.
+        DungeonX = ClampInlandX(ds * ScaleX(118 + SeedJitter(seed, 0xA001u, 8)), 16);
+        DungeonZ = ClampMacroZ(-nf * ScaleZ(26 + SeedJitter(seed, 0xA002u, 12)), 24);
+        TempleX = ClampInlandX((int)MathF.Round(JungleSectorX) - ds * ScaleX(4) + SeedJitter(seed, 0xA003u, 6), 24);
+        TempleZ = ClampMacroZ((int)MathF.Round(JungleSectorZ) - nf * ScaleZ(4) + SeedJitter(seed, 0xA004u, 6), 24);
+        HiveX = ClampInlandX((int)MathF.Round(JungleSectorX) + ds * ScaleX(12) + SeedJitter(seed, 0xA005u, 6), 24);
+        HiveZ = ClampMacroZ((int)MathF.Round(JungleSectorZ) + nf * ScaleZ(22) + SeedJitter(seed, 0xA006u, 6), 24);
+        PyramidX = ClampInlandX((int)MathF.Round(DesertSectorX) + SeedJitter(seed, 0xA007u, 6), 24);
+        PyramidZ = ClampMacroZ((int)MathF.Round(DesertSectorZ) + SeedJitter(seed, 0xA008u, 6), 24);
+
+        CorruptionX = ClampInlandX(ds * ScaleX(124 + SeedJitter(seed, 0xA009u, 8)), 12);
+        CorruptionZ = ClampMacroZ(nf * ScaleZ(42 + SeedJitter(seed, 0xA00Au, 12)), 22);
+        CrimsonX = ClampInlandX(-ds * ScaleX(124 + SeedJitter(seed, 0xA00Bu, 8)), 12);
+        CrimsonZ = ClampMacroZ(nf * ScaleZ(38 + SeedJitter(seed, 0xA00Cu, 12)), 22);
+
+        LivingTreeX = ClampInlandX(-ds * ScaleX(42 + SeedJitter(seed, 0xA00Du, 8)), 28);
+        LivingTreeZ = ClampMacroZ(nf * ScaleZ(20 + SeedJitter(seed, 0xA00Eu, 8)), 28);
+        SwordShrineX = ClampInlandX(ds * ScaleX(64 + SeedJitter(seed, 0xA00Fu, 10)), 24);
+        SwordShrineZ = ClampMacroZ(nf * ScaleZ(34 + SeedJitter(seed, 0xA010u, 10)), 24);
+        MushroomX = ClampInlandX(ds * ScaleX(34 + SeedJitter(seed, 0xA011u, 10)), 28);
+        MushroomZ = ClampMacroZ(nf * ScaleZ(72 + SeedJitter(seed, 0xA012u, 10)), 24);
+        MarbleX = ClampInlandX(ds * ScaleX(54 + SeedJitter(seed, 0xA013u, 8)), 28);
+        MarbleZ = ClampMacroZ(-nf * ScaleZ(44 + SeedJitter(seed, 0xA014u, 8)), 28);
+        GraniteX = ClampInlandX(-ds * ScaleX(54 + SeedJitter(seed, 0xA015u, 8)), 28);
+        GraniteZ = ClampMacroZ(nf * ScaleZ(58 + SeedJitter(seed, 0xA016u, 8)), 28);
+        SpiderX = ClampInlandX(ds * ScaleX(48 + SeedJitter(seed, 0xA017u, 10)), 28);
+        SpiderZ = ClampMacroZ(nf * ScaleZ(92 + SeedJitter(seed, 0xA018u, 10)), 22);
+        HellFortX = ClampInlandX(ds * ScaleX(18 + SeedJitter(seed, 0xA019u, 10)), 44);
+        HellFortZ = SeedJitter(seed, 0xA01Au, 8);
+
+        // Seed-placed Forest meadow pond near spawn (18..26 blocks away, never fixed at one spot).
+        float pondAngle = (HashSeed(seed, 0xA01Bu) % 360u) * (MathF.PI / 180f);
+        float pondDist = 18f + (HashSeed(seed, 0xA01Cu) % 9u);
+        PondX = (int)MathF.Round(MathF.Cos(pondAngle) * pondDist);
+        PondZ = (int)MathF.Round(MathF.Sin(pondAngle) * pondDist);
+
+        // Seed-oriented primary Floating Islands & Sky Lakes (clear of spawn and oceans).
+        SkyIslandX = ClampInlandX(ds * ScaleX(96 + SeedJitter(seed, 0xA01Du, 10)), 20);
+        SkyIslandZ = ClampMacroZ(-nf * ScaleZ(96 + SeedJitter(seed, 0xA01Eu, 10)), 20);
+        SkyIsland2X = ClampInlandX(-ds * ScaleX(108 + SeedJitter(seed, 0xA01Fu, 10)), 20);
+        SkyIsland2Z = ClampMacroZ(nf * ScaleZ(92 + SeedJitter(seed, 0xA020u, 10)), 20);
+        SkyIsland3X = ClampInlandX(ds * ScaleX(104 + SeedJitter(seed, 0xA021u, 10)), 20);
+        SkyIsland3Z = ClampMacroZ(nf * ScaleZ(100 + SeedJitter(seed, 0xA022u, 10)), 20);
+        SkyLakeX = ClampInlandX(-ds * ScaleX(100 + SeedJitter(seed, 0xA023u, 10)), 20);
+        SkyLakeZ = ClampMacroZ(-nf * ScaleZ(24 + SeedJitter(seed, 0xA024u, 10)), 24);
+        SkyLake2X = ClampInlandX(ds * ScaleX(14 + SeedJitter(seed, 0xA025u, 10)), 28);
+        SkyLake2Z = ClampMacroZ(nf * ScaleZ(112 + SeedJitter(seed, 0xA026u, 8)), 20);
+
+        _anchorSites = BuildAnchorSites();
+
+        // Scale Floating Island & Sky Lake count by vanilla Small(3/2) / Medium(5/2) / Large(7/3).
+        _extraSkyIslands.Clear();
+        _extraSkyLakes.Clear();
+        int extraIslands = WorldSize switch
+        {
+            "Medium" => 2,
+            "Large" => 4,
+            _ => 0,
+        };
+        int extraLakes = WorldSize == "Large" ? 1 : 0;
+        string[] extraLootPool = ["Starfury", "ShinyRedBalloon", "LuckyHorseshoe", "CelestialMagnet"];
+        int skyMinX = -(OceanStartX - 20), skyMaxX = OceanStartX - 20;
+        int skyMinZ = -(MacroHalfZ - 20), skyMaxZ = MacroHalfZ - 20;
+        var usedSky = new List<(int X, int Z)>
+        {
+            (0, 0),
+            (SkyIslandX, SkyIslandZ),
+            (SkyIsland2X, SkyIsland2Z),
+            (SkyIsland3X, SkyIsland3Z),
+            (SkyLakeX, SkyLakeZ),
+            (SkyLake2X, SkyLake2Z),
+        };
+        for (int i = 0; i < extraIslands; i++)
+        {
+            int chosenX = ScaleX(i % 2 == 0 ? -96 : 64) * ds;
+            int chosenZ = ScaleZ(i < 2 ? -108 : 56) * nf;
+            for (int attempt = 0; attempt < 256; attempt++)
+            {
+                uint h = HashSeed(unchecked(seed + (i + 1) * 1301 + attempt * 3571), 0x5E1Du);
+                int cx = skyMinX + (int)(h % (uint)Math.Max(1, skyMaxX - skyMinX + 1));
+                int cz = skyMinZ + (int)((h >> 16) % (uint)Math.Max(1, skyMaxZ - skyMinZ + 1));
+                if (cx * cx + cz * cz < 52 * 52) continue;
+                bool ok = true;
+                foreach (var (ux, uz) in usedSky)
+                {
+                    int dx = cx - ux, dz = cz - uz;
+                    if (dx * dx + dz * dz < 42 * 42) { ok = false; break; }
+                }
+                if (!ok) continue;
+                chosenX = cx;
+                chosenZ = cz;
+                break;
+            }
+            usedSky.Add((chosenX, chosenZ));
+            _extraSkyIslands.Add(new ExtraSkySite(
+                $"Skyware{4 + i}", chosenX, chosenZ, extraLootPool[i % extraLootPool.Length]));
+        }
+        for (int i = 0; i < extraLakes; i++)
+        {
+            int chosenX = ScaleX(118) * ds;
+            int chosenZ = ScaleZ(16) * nf;
+            for (int attempt = 0; attempt < 256; attempt++)
+            {
+                uint h = HashSeed(unchecked(seed + (i + 1) * 2903 + attempt * 4099), 0x5A4Eu);
+                int cx = skyMinX + (int)(h % (uint)Math.Max(1, skyMaxX - skyMinX + 1));
+                int cz = skyMinZ + (int)((h >> 16) % (uint)Math.Max(1, skyMaxZ - skyMinZ + 1));
+                if (cx * cx + cz * cz < 52 * 52) continue;
+                bool ok = true;
+                foreach (var (ux, uz) in usedSky)
+                {
+                    int dx = cx - ux, dz = cz - uz;
+                    if (dx * dx + dz * dz < 40 * 40) { ok = false; break; }
+                }
+                if (!ok) continue;
+                chosenX = cx;
+                chosenZ = cz;
+                break;
+            }
+            usedSky.Add((chosenX, chosenZ));
+            _extraSkyLakes.Add(new ExtraSkySite($"SkyLake{3 + i}", chosenX, chosenZ, string.Empty));
+        }
+
+        // Vanilla Aether placement: always on the Jungle side (-DungeonSide) outer cavern near Ocean.
+        int jungleSide = -DungeonSide;
+        int aetherOuterAbs = Math.Max(48, OceanStartX - 6);
+        int aetherInnerAbs = Math.Max(32, ScaleX(108));
+        if (aetherInnerAbs > aetherOuterAbs) aetherInnerAbs = aetherOuterAbs;
+        int aetherSpanX = Math.Max(12, aetherOuterAbs - aetherInnerAbs + 1);
+        int aetherMinZ = ScaleZ(-126);
+        int aetherSpanZ = Math.Max(20, ScaleZ(-27) - aetherMinZ + 1);
+        AetherX = jungleSide * ScaleX(124);
+        AetherZ = -nf * ScaleZ(108);
+        int spawnClear = Math.Max(24, ScaleX(32)) + AetherRadiusXZ + 3;
         for (int attempt = 0; attempt < 512; attempt++)
         {
             uint h = HashSeed(unchecked(seed + attempt * 7919), 0xA37E1u);
-            int x = -142 + (int)(h % 35u);  // -142 .. -108 (Jungle-side outer cavern near West Ocean)
-            int z = -126 + (int)((h >> 16) % 100u); // -126 .. -27 (Jungle hemisphere)
-            if (Math.Abs(x) < 32 + AetherRadiusXZ + 3 && Math.Abs(z) < 32 + AetherRadiusXZ + 3) continue;
+            int xMag = aetherInnerAbs + (int)(h % (uint)aetherSpanX);
+            int x = jungleSide * xMag;
+            int z = nf * (aetherMinZ + (int)((h >> 16) % (uint)aetherSpanZ));
+            if (Math.Abs(x) < spawnClear && Math.Abs(z) < spawnClear) continue;
             bool clear = true;
-            foreach (var site in AnchorSites)
+            foreach (var site in _anchorSites)
             {
                 if (site.Id.StartsWith("Sky", StringComparison.Ordinal)) continue;
                 int dx = x - site.X, dz = z - site.Z;

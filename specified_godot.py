@@ -36,6 +36,7 @@ Options:
     --template-target KIND   Export template target: debug, release, or all (default: all)
     --install-dir PATH       Override export template install directory
     --no-install             Build templates into bin/ without installing to Godot's template dir
+    --scons-arg ARG          Extra argument passed through to scons (repeatable, e.g. use_llvm=yes)
     --jobs N                 Parallel compile jobs (default: auto-detect)
     --godot-ref REF          Godot branch, tag or commit for update (default: HEAD)
     --voxel-ref REF          Voxel branch, tag or commit for update (default: HEAD)
@@ -55,6 +56,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -656,6 +658,24 @@ def _package_macos_template(
     return dest_zip
 
 
+def _expects_windows_console_wrapper(
+    platform: PlatformConfig, scons_args: Sequence[str] = ()
+) -> bool:
+    """Return True when Godot's Windows build will emit a companion .console.exe wrapper.
+
+    In Godot's platform/windows/SCsub, the console wrapper is built whenever
+    ``windows_subsystem`` is ``gui`` (the default) and omitted when set to ``console``.
+    """
+    if platform.scons_platform != "windows":
+        return False
+    subsystem = "gui"
+    for arg in scons_args:
+        key, sep, value = arg.partition("=")
+        if sep and key == "windows_subsystem":
+            subsystem = value.strip().lower()
+    return subsystem == "gui"
+
+
 def install_export_templates(
     target: Path,
     platform: PlatformConfig,
@@ -663,6 +683,7 @@ def install_export_templates(
     dest_dir: Path,
     *,
     arch: str = DEFAULT_ARCH,
+    require_console: bool = False,
 ) -> list[Path]:
     """Copy or package compiled export templates into `dest_dir`."""
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -700,6 +721,12 @@ def install_export_templates(
                 shutil.copy2(console_src, console_dst)
                 print(f"  {Style.info('Installed:')} {console_dst}")
                 installed.append(console_dst)
+            elif require_console:
+                print(
+                    f"{Style.error('Error:')} console wrapper binary not found at {console_src}",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
 
     return installed
 
@@ -764,11 +791,13 @@ def compile_templates(
     arch: str = DEFAULT_ARCH,
     install_dir: Path | None = None,
     install: bool = True,
+    scons_args: Sequence[str] = (),
 ) -> list[Path]:
     """Compile Godot custom export templates with Mono + Voxel support."""
     _ensure_godot_source_tree(target)
     ensure_accesskit(target)
     kinds = _resolve_template_kinds(template_target)
+    expect_console = _expects_windows_console_wrapper(platform, scons_args)
     produced: list[Path] = []
 
     for kind in kinds:
@@ -782,6 +811,7 @@ def compile_templates(
         ]
         if jobs is not None:
             scons_cmd.append(f"--jobs={jobs}")
+        scons_cmd.extend(scons_args)
         run(
             scons_cmd,
             cwd=target,
@@ -797,16 +827,39 @@ def compile_templates(
             sys.exit(1)
         produced.append(template_bin)
 
+        if expect_console:
+            console_bin = target / platform.template_binary(kind, arch, console=True)
+            if not console_bin.exists():
+                print(
+                    f"\n{Style.error('Error:')} console wrapper binary not found at {console_bin}",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+            produced.append(console_bin)
+
     if not install:
         return produced
 
     dest_dir = install_dir or default_export_templates_dir(
         read_godot_template_version(target)
     )
-    return install_export_templates(target, platform, kinds, dest_dir, arch=arch)
+    return install_export_templates(
+        target,
+        platform,
+        kinds,
+        dest_dir,
+        arch=arch,
+        require_console=expect_console,
+    )
 
 
-def compile_godot(target: Path, platform: PlatformConfig, jobs: int | None) -> None:
+def compile_godot(
+    target: Path,
+    platform: PlatformConfig,
+    jobs: int | None,
+    *,
+    scons_args: Sequence[str] = (),
+) -> None:
     """Compile Godot with Mono support from the source in `target`.
 
     Build the editor, generate Mono glue, then publish the C# bindings.
@@ -823,6 +876,7 @@ def compile_godot(target: Path, platform: PlatformConfig, jobs: int | None) -> N
     ]
     if jobs is not None:
         scons_cmd.append(f"--jobs={jobs}")
+    scons_cmd.extend(scons_args)
     run(scons_cmd, cwd=target, desc=f"Compiling Godot ({platform.scons_platform})")
 
     # ---- Verify editor binary ----
@@ -1334,6 +1388,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Compile export templates into bin/ without installing them",
     )
     parser.add_argument(
+        "--scons-arg",
+        action="append",
+        default=[],
+        metavar="ARG",
+        help=(
+            "Extra argument passed through to scons (repeatable; e.g. "
+            "--scons-arg use_llvm=yes --scons-arg d3d12=no)"
+        ),
+    )
+    parser.add_argument(
         "--jobs",
         type=int,
         default=None,
@@ -1454,6 +1518,7 @@ def main() -> None:
             arch=args.arch,
             install_dir=install_dir,
             install=not args.no_install,
+            scons_args=args.scons_arg,
         )
         print(f"\n{Style.success('Done.')} ({command})")
         return
@@ -1479,7 +1544,7 @@ def main() -> None:
             )
         else:
             prepare_sources(target, lock)
-        compile_godot(target, platform, args.jobs)
+        compile_godot(target, platform, args.jobs, scons_args=args.scons_arg)
         if command == "update":
             write_lock_from_repos(target, lock_path)
 
@@ -1490,7 +1555,7 @@ def main() -> None:
                 file=sys.stderr,
             )
             sys.exit(1)
-        compile_godot(target, platform, args.jobs)
+        compile_godot(target, platform, args.jobs, scons_args=args.scons_arg)
 
     elif command == "clean":
         clean_build(target)

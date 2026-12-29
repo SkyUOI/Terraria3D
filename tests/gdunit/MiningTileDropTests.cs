@@ -78,6 +78,23 @@ public partial class MiningTileDropTests
                 $"block {id} drops unregistered item {drop}").IsTrue();
         }
 
+        // 3D frame aliases carry independent thinner mesh geometry, not full cubes.
+        int branchModel = Blocks.FrameVariantModel("Trunk", TileFrameKind.TreeBranchOrRoot);
+        int armModel = Blocks.FrameVariantModel("CactusBlock", TileFrameKind.CactusArm);
+        AssertBool(branchModel > 0).OverrideFailureMessage("missing tree branch frame model").IsTrue();
+        AssertBool(armModel > 0).OverrideFailureMessage("missing cactus arm frame model").IsTrue();
+        AssertBool(Blocks.Library.GetModel((uint)branchModel) is VoxelBlockyModelMesh).IsTrue();
+        AssertBool(Blocks.Library.GetModel((uint)armModel) is VoxelBlockyModelMesh).IsTrue();
+        var branchMesh = (VoxelBlockyModelMesh)Blocks.Library.GetModel((uint)branchModel);
+        var armMesh = (VoxelBlockyModelMesh)Blocks.Library.GetModel((uint)armModel);
+        Vector3 branchSize = branchMesh.Mesh.GetAabb().Size;
+        Vector3 armSize = armMesh.Mesh.GetAabb().Size;
+        AssertFloat(branchSize.X).IsEqualApprox(0.62f, 0.01f);
+        AssertFloat(branchSize.Z).IsEqualApprox(0.62f, 0.01f);
+        AssertFloat(armSize.X).IsEqualApprox(0.55f, 0.01f);
+        AssertFloat(armSize.Z).IsEqualApprox(0.55f, 0.01f);
+        AssertFloat(branchSize.Y).IsEqualApprox(1f, 0.01f);
+
         // Vanilla corrections verified against WorldGen.KillTile_GetItemDrops cases 40/194.
         AssertString(Blocks.DropItemId("ClayBlock")).IsEqual("ClayBlock");
         AssertBool(ItemRegistry.Exists("ClayBlock")).OverrideFailureMessage("ClayBlock item 133 must be registered").IsTrue();

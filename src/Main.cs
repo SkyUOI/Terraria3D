@@ -78,9 +78,14 @@ public partial class Main : Node3D
 {
     static string _worldPath = "Test";
     public static string SelectedWorldName { get; set; } = string.Empty;
+    /// <summary>When set by StartGame during vanilla world entry loading, Main defers
+    /// showing HUD and capturing mouse until spawn chunks &amp; collision are ready.</summary>
+    public static bool DeferEntryActivation { get; set; }
+    private bool _entryDeferred;
     public string WorldName { get; set; }
     public uint WorldSeed { get; private set; }
     public void SetWorldSeed(uint seed) => WorldSeed = seed;
+    public string WorldSize { get; set; } = "Medium";
     public string WorldDifficulty { get; set; } = "Classic";
     public void SetWorldDifficulty(string difficulty) => WorldDifficulty = string.IsNullOrEmpty(difficulty) ? "Classic" : difficulty;
     public bool IsExpertOrMaster => WorldDifficulty is "Expert" or "Master";
@@ -135,11 +140,13 @@ public partial class Main : Node3D
     {
         // Register block models and seed the noise before the terrain requests chunks.
         ModLoader.Initialize();
-        WireRegistries();
+        EnsureRegistriesWired();
         string targetWorld = string.IsNullOrEmpty(SelectedWorldName) ? _worldPath : SelectedWorldName;
         SelectedWorldName = string.Empty;
         WorldFile.LoadOrCreate(targetWorld, this);
         Generator.PinSharedInstance(Terrain.Generator);
+        if (WorldPlan.IsBounded)
+            Terrain.Bounds = WorldPlan.GetVoxelTerrainBounds();
         Terrain.Scale = Vector3.One * Constants.BlockSize;
         SpawnManager.EntitiesContainer = Entities;
     }
@@ -207,74 +214,27 @@ public partial class Main : Node3D
             ? TranslationServer.Translate("Main.Terraria3D.MP.DefaultPlayer").ToString() : Player.PlayerName;
 
         EnsureStarterWaterPond();
-        MouseInGame();
+        _entryDeferred = DeferEntryActivation;
+        DeferEntryActivation = false;
+        if (_entryDeferred)
+        {
+            if (MainGameUi != null)
+                MainGameUi.Visible = false;
+        }
+        else
+        {
+            MouseInGame();
+        }
         AchievementManager.Load();
         Persistence.Load(WorldName, this);
         EnsureTempleTraps();
+        EnsureTempleLockedDoor();
         EnsureOceanCoral();
         AnglerQuestSystem.Load(this);
         TaxCollectorSystem.Load(this);
         Player.PrepareSpawn();
-        if (WorldPlan.RemixTerrainActive)
-        {
-            // Vanilla WorldGen SpawnStarterNPCs remix branch: spawn Tax Collector at the
-            // Underworld starting mound instead of the normal Guide.
-            SpawnManager.SpawnNpcAtVoxel("TaxCollector", 0, WorldFeatures.RemixSpawnFloorY + 1, 0);
-            if (!IsBossDefeated("Skeletron"))
-                SpawnManager.SpawnNpcNearSpawn("OldMan", WorldFeatures.DungeonCenterX - 8, WorldFeatures.DungeonCenterZ);
-        }
-        else
-        {
-            // Vanilla SpawnStarterNPCs notTheBees branch replaces the Guide starter with Angler.
-            SpawnManager.SpawnNpcNearSpawn(WorldPlan.NotTheBeesWorld ? "Angler" : "Guide", 6, -6);
-            SpawnManager.SpawnNpcNearSpawn("Merchant", -7, -6);
-            SpawnManager.SpawnNpcNearSpawn("Nurse", 7, 6);
-            SpawnManager.SpawnNpcNearSpawn("GoblinTinkerer", 10, -10);
-            SpawnManager.SpawnNpcNearSpawn("ArmsDealer", 14, -8);
-            SpawnManager.SpawnNpcNearSpawn("Dryad", -15, -9);
-            SpawnManager.SpawnNpcNearSpawn("Demolitionist", 15, 9);
-            SpawnManager.SpawnNpcNearSpawn("DyeTrader", -14, 10);
-            SpawnManager.SpawnNpcNearSpawn("Clothier", -22, -6);
-            SpawnManager.SpawnNpcNearSpawn("Wizard", 18, -14);
-            SpawnManager.SpawnNpcNearSpawn("Mechanic", -18, 12);
-            SpawnManager.SpawnNpcNearSpawn("Steampunker", 20, 2);
-            SpawnManager.SpawnNpcNearSpawn("BestiaryGirl", -24, 8);
-            SpawnManager.SpawnNpcNearSpawn("Golfer", 24, -8);
-            SpawnManager.SpawnNpcNearSpawn("Cyborg", -26, 0);
-            SpawnManager.SpawnNpcNearSpawn("PartyGirl", 22, 10);
-            SpawnManager.SpawnNpcNearSpawn("WitchDoctor", -28, 6);
-            SpawnManager.SpawnNpcNearSpawn("Pirate", 26, -2);
-            SpawnManager.SpawnNpcNearSpawn("Stylist", 16, 14);
-            SpawnManager.SpawnNpcNearSpawn("Truffle", -16, -14);
-            SpawnManager.SpawnNpcNearSpawn("Painter", 28, -10);
-            SpawnManager.SpawnNpcNearSpawn("Princess", 28, 10);
-            SpawnManager.SpawnNpcNearSpawn("SkeletonMerchant", 30, 4);
-            if (!WorldPlan.NotTheBeesWorld)
-                SpawnManager.SpawnNpcNearSpawn("Angler", 20, -16);
-            SpawnManager.SpawnNpcNearSpawn("TaxCollector", -28, 16);
-            SpawnManager.SpawnNpcNearSpawn("TravellingMerchant", 32, 14);
-            if (!IsBossDefeated("Skeletron"))
-            {
-                if (WorldPlan.DrunkWorld)
-                    SpawnManager.SpawnNpcAtVoxel("OldMan", WorldFeatures.DungeonCenterX - 3,
-                        WorldFeatures.DungeonTopY + 1, WorldFeatures.DungeonCenterZ - 3);
-                else
-                    SpawnManager.SpawnNpcNearSpawn("OldMan", WorldFeatures.DungeonCenterX - 8, WorldFeatures.DungeonCenterZ);
-            }
-            SpawnManager.SpawnNpcNearSpawn("TownCat", 10, 0);
-            SpawnManager.SpawnNpcNearSpawn("TownDog", -10, 4);
-            SpawnManager.SpawnNpcNearSpawn("TownBunny", 6, 10);
-            SpawnManager.SpawnNpcNearSpawn("TownSlimeBlue", -4, 6);
-            SpawnManager.SpawnNpcNearSpawn("TownSlimeGreen", 0, 8);
-            SpawnManager.SpawnNpcNearSpawn("TownSlimeOld", -8, 0);
-            SpawnManager.SpawnNpcNearSpawn("TownSlimePurple", 4, -12);
-            SpawnManager.SpawnNpcNearSpawn("TownSlimeRainbow", -4, -12);
-            SpawnManager.SpawnNpcNearSpawn("TownSlimeRed", 12, -6);
-            SpawnManager.SpawnNpcNearSpawn("TownSlimeYellow", 0, 12);
-            SpawnManager.SpawnNpcNearSpawn("TownSlimeCopper", -12, 12);
-        }
+        SpawnVanillaStarterNpcs();
         InitializeBartenderEncounter();
-        EnsureStarterTreasureChest();
         EnsureFloatingIslandChest();
         EnsureStructureDecorations();
         EnsureNaturalSunflowers();
@@ -290,6 +250,12 @@ public partial class Main : Node3D
         // Vanilla Main.cs townNPC spawn condition: NPC.downedFrost && Main.xMas.
         TrySpawnSantaClausIfEligible();
         Persistence.ApplyNpcStates(this);
+        if (!string.IsNullOrEmpty(WorldName) &&
+            Network is not { IsClient: true } &&
+            !File.Exists(WorldPersistence.GetStatePath(WorldName)))
+        {
+            Persistence.Save(WorldName, this);
+        }
         MainGameUi.InventoryUI.Player = Player;
         MainGameUi.BindWorldSystems(_cycle, WorldEvents);
 
@@ -325,6 +291,9 @@ public partial class Main : Node3D
 
     /// <summary>Resolve a block ID to its base voxel model ID for tests and world systems.</summary>
     public int GetBlockModel(string blockId) => Blocks.Model(blockId);
+    public int GetBlockFrameVariantModel(string blockId, int frameKind) =>
+        Blocks.FrameVariantModel(blockId, (TileFrameKind)frameKind);
+    public int GetBlockFrameKind(int model) => (int)Blocks.FrameKindOf(model);
 
     public bool IsCuttableModelForTest(int model) => Blocks.IsCuttableModel(model);
 
@@ -463,28 +432,42 @@ public partial class Main : Node3D
             Terrain.ToGlobal(new Vector3(sl2x + 0.5f, sl2Top - 1.5f, sl2z + 0.5f)),
             new Vector3(13f * Constants.BlockSize - 0.12f, 3f * Constants.BlockSize - 0.06f, 9f * Constants.BlockSize - 0.12f));
 
+        var extraLakes = WorldPlan.ExtraSkyLakes;
+        var extraLakeTops = WorldFeatures.ExtraSkyLakeTopYs;
+        for (int i = 0; i < extraLakes.Count && i < extraLakeTops.Count; i++)
+        {
+            var site = extraLakes[i];
+            FluidSystem.AddVolume(site.Key, NotTheBeesWaterType(site.X),
+                Terrain.ToGlobal(new Vector3(site.X + 0.5f, extraLakeTops[i] - 1.5f, site.Z + 0.5f)),
+                new Vector3(13f * Constants.BlockSize - 0.12f, 3f * Constants.BlockSize - 0.06f, 9f * Constants.BlockSize - 0.12f));
+        }
+
         // Underground Jungle Beehive honey pool (HiveBiome).
         int hx = WorldFeatures.HiveCenterX, hz = WorldFeatures.HiveCenterZ, hcy = WorldFeatures.HiveCenterY;
         FluidSystem.AddVolume("JungleHiveHoney", FluidType.Honey,
             Terrain.ToGlobal(new Vector3(hx + 0.5f, hcy - 5.2f, hz + 0.5f)),
             new Vector3(11f * Constants.BlockSize - 0.12f, 2.6f * Constants.BlockSize - 0.06f, 11f * Constants.BlockSize - 0.12f));
 
-        // Deep West & East Ocean basins (24-block-deep water down to the seabed) stretching past horizon.
+        // Deep West & East Ocean basins (24-block-deep water down to the seabed) scaled to world size.
         // Remix relocates the whole surface/ocean band to the compressed surface layer depth.
         float oceanWaterLevel = WorldPlan.RemixTerrainActive
             ? WorldPlan.RemixOceanWaterLevelY : WorldPlan.OceanWaterLevelY;
         float oceanSeabed = WorldPlan.RemixTerrainActive
             ? WorldPlan.RemixOceanSeabedFloorY : WorldPlan.OceanSeabedFloorY;
-        float oceanHalfZ = WorldPlan.MacroHalfZ + 12;
-        float oceanWidth = 96f * Constants.BlockSize;
+        float oceanHalfZ = WorldPlan.IsBounded ? WorldPlan.BoundHalfZ : WorldPlan.MacroHalfZ + 12;
+        float oceanInnerX = WorldPlan.OceanWaterStartX;
+        float oceanOuterX = WorldPlan.IsBounded ? WorldPlan.BoundHalfX : WorldPlan.MacroHalfX + 84f;
+        float oceanSpanX = Math.Max(24f, oceanOuterX - oceanInnerX);
+        float oceanCenterX = oceanInnerX + oceanSpanX * 0.5f;
+        float oceanWidth = oceanSpanX * Constants.BlockSize;
         float oceanHeight = (oceanWaterLevel - oceanSeabed + 1) * Constants.BlockSize;
         float oceanCenterY = (oceanWaterLevel + oceanSeabed) * 0.5f;
         float oceanDepthZ = oceanHalfZ * 2f * Constants.BlockSize;
-        FluidSystem.AddVolume("WestOcean", NotTheBeesWaterType(-216),
-            Terrain.ToGlobal(new Vector3(-216f, oceanCenterY, 0f)),
+        FluidSystem.AddVolume("WestOcean", NotTheBeesWaterType(-(int)oceanCenterX),
+            Terrain.ToGlobal(new Vector3(-oceanCenterX, oceanCenterY, 0f)),
             new Vector3(oceanWidth, oceanHeight, oceanDepthZ));
-        FluidSystem.AddVolume("EastOcean", NotTheBeesWaterType(216),
-            Terrain.ToGlobal(new Vector3(216f, oceanCenterY, 0f)),
+        FluidSystem.AddVolume("EastOcean", NotTheBeesWaterType((int)oceanCenterX),
+            Terrain.ToGlobal(new Vector3(oceanCenterX, oceanCenterY, 0f)),
             new Vector3(oceanWidth, oceanHeight, oceanDepthZ));
 
         // Underworld Lava Sea beneath the primary Ruined Obsidian Fortress.
@@ -599,12 +582,19 @@ public partial class Main : Node3D
 
         // Vanilla Skyware Chests: 1 primary item per island (Starfury / ShinyRedBalloon / LuckyHorseshoe)
         // + SkyMill crafting station + vanilla consumables/coins (never boss drops).
-        (string Key, int X, int Z, int Top, string Primary)[] islands =
-        [
+        var islands = new List<(string Key, int X, int Z, int Top, string Primary)>
+        {
             ("Skyware", WorldFeatures.SkyIslandCenterX, WorldFeatures.SkyIslandCenterZ, WorldFeatures.SkyIslandTopY, "Starfury"),
             ("Skyware2", WorldPlan.SkyIsland2X, WorldPlan.SkyIsland2Z, WorldFeatures.SkyIsland2TopY, "ShinyRedBalloon"),
             ("Skyware3", WorldPlan.SkyIsland3X, WorldPlan.SkyIsland3Z, WorldFeatures.SkyIsland3TopY, "LuckyHorseshoe"),
-        ];
+        };
+        var extraIslands = WorldPlan.ExtraSkyIslands;
+        var extraTops = WorldFeatures.ExtraSkyIslandTopYs;
+        for (int i = 0; i < extraIslands.Count && i < extraTops.Count; i++)
+        {
+            var site = extraIslands[i];
+            islands.Add((site.Key, site.X, site.Z, extraTops[i], site.PrimaryLoot));
+        }
         foreach (var isl in islands)
         {
             if (existing.Contains(isl.Key)) continue;
@@ -620,6 +610,32 @@ public partial class Main : Node3D
     /// styles 1..4 Super Dart / Flame / Spiky Ball / Spear traps) wired together in the
     /// Golem chamber. Seeded once per world; mined devices are recorded so they never respawn.
     /// </summary>
+    /// <summary>Bottom-left voxel anchor of the natural locked Lihzahrd Door at the temple entrance.</summary>
+    public static Vector3I TempleLockedDoorSite =>
+        new(WorldFeatures.TempleCenterX - 12, WorldFeatures.TempleTopY - 9, WorldFeatures.TempleCenterZ);
+
+    /// <summary>
+    /// Vanilla Jungle Temple entrance locked door (Lihzahrd style locked tile 10, unlocked with
+    /// TempleKey). Seeded once per world; removed/unlocked doors never respawn.
+    /// </summary>
+    public void EnsureTempleLockedDoor()
+    {
+        if (Terrain == null || Persistence == null || Persistence.NaturalTempleDoorSeeded) return;
+        Vector3I site = TempleLockedDoorSite;
+        foreach (Node node in GetTree().GetNodesInGroup("placed_doors"))
+        {
+            if (node is not PlacedHouseItem door || !GodotObject.IsInstanceValid(door) ||
+                door.IsQueuedForDeletion() || door.VoxelPos != site) continue;
+            if (door.FurnitureId == "LihzahrdDoor") door.ApplyDoorLocked(true);
+            Persistence.NaturalTempleDoorSeeded = true;
+            return;
+        }
+        var spawned = PlacedHouseItem.SpawnDoor(this, "LihzahrdDoor", site, false);
+        if (spawned == null) return;
+        spawned.ApplyDoorLocked(true);
+        Persistence.NaturalTempleDoorSeeded = true;
+    }
+
     public static (Vector3I Pos, string Type)[] GetTempleTrapSites()
     {
         int cx = WorldFeatures.TempleCenterX;
@@ -802,8 +818,8 @@ public partial class Main : Node3D
             if (node is PlacedChest c) existingChests.Add(c.ChestKey);
 
         // Vanilla shallow wooden surface chests: one primary from WorldGen.AddBuriedChest's
-        // 11-item surface pool. Secondary vanilla loot rolls are not modeled yet.
-        (string Key, int X, int Z)[] surfaceSites = [("Surface1", -24, -32), ("Surface2", 24, -28), ("Surface3", -18, 64)];
+        // 11-item surface pool, oriented with seed DungeonSide/NorthFlip and HorizontalScale.
+        var surfaceSites = WorldFeatures.GetSurfaceChestSites();
         for (int i = 0; i < surfaceSites.Length; i++)
         {
             var site = surfaceSites[i];
@@ -964,29 +980,35 @@ public partial class Main : Node3D
         AddStructureStationIfMissing("LihzahrdAltar", new Vector3I(tcx, tTop - 29, tcz));
 
         // Corruption & Crimson chasm treasure chests (vanilla orb/heart weapons + Demon Altars).
-        int cTop = WorldFeatures.CorruptionSurfaceY;
-        int ccx = WorldFeatures.CorruptionCenterX, ccz = WorldFeatures.CorruptionCenterZ;
-        if (!existingChests.Contains("Shadow"))
+        if (WorldPlan.HasCorruption)
         {
-            AddStructureChest("Shadow", new Vector3I(ccx, cTop - 36, ccz),
-                (PickVanillaLoot(0xC001u, "Musket", "Vilethorn", "BallOHurt", "BandofStarpower"), 1),
-                ("ShadowOrb", 1), ("GoldCoin", 5), ("LesserHealingPotion", 4), ("Torch", 8));
-            AddStructureTorch(new Vector3I(ccx - 1, cTop - 35, ccz));
-            AddStructureTorch(new Vector3I(ccx + 1, cTop - 35, ccz));
+            int cTop = WorldFeatures.CorruptionSurfaceY;
+            int ccx = WorldFeatures.CorruptionCenterX, ccz = WorldFeatures.CorruptionCenterZ;
+            if (!existingChests.Contains("Shadow"))
+            {
+                AddStructureChest("Shadow", new Vector3I(ccx, cTop - 36, ccz),
+                    (PickVanillaLoot(0xC001u, "Musket", "Vilethorn", "BallOHurt", "BandofStarpower"), 1),
+                    ("ShadowOrb", 1), ("GoldCoin", 5), ("LesserHealingPotion", 4), ("Torch", 8));
+                AddStructureTorch(new Vector3I(ccx - 1, cTop - 35, ccz));
+                AddStructureTorch(new Vector3I(ccx + 1, cTop - 35, ccz));
+            }
+            AddStructureStationIfMissing("DemonAltar", new Vector3I(ccx + 2, cTop - 36, ccz));
         }
-        AddStructureStationIfMissing("DemonAltar", new Vector3I(ccx + 2, cTop - 36, ccz));
 
-        int crTop = WorldFeatures.CrimsonSurfaceY;
-        int crcx = WorldFeatures.CrimsonCenterX, crcz = WorldFeatures.CrimsonCenterZ;
-        if (!existingChests.Contains("Crimson"))
+        if (WorldPlan.HasCrimson)
         {
-            AddStructureChest("Crimson", new Vector3I(crcx, crTop - 30, crcz),
-                (PickVanillaLoot(0xC002u, "TheUndertaker", "CrimsonRod", "TheRottedFork", "PanicNecklace"), 1),
-                ("LifeCrystal", 1), ("GoldCoin", 5), ("LesserHealingPotion", 4), ("Torch", 8));
-            AddStructureTorch(new Vector3I(crcx - 1, crTop - 29, crcz));
-            AddStructureTorch(new Vector3I(crcx + 1, crTop - 29, crcz));
+            int crTop = WorldFeatures.CrimsonSurfaceY;
+            int crcx = WorldFeatures.CrimsonCenterX, crcz = WorldFeatures.CrimsonCenterZ;
+            if (!existingChests.Contains("Crimson"))
+            {
+                AddStructureChest("Crimson", new Vector3I(crcx, crTop - 30, crcz),
+                    (PickVanillaLoot(0xC002u, "TheUndertaker", "CrimsonRod", "TheRottedFork", "PanicNecklace"), 1),
+                    ("LifeCrystal", 1), ("GoldCoin", 5), ("LesserHealingPotion", 4), ("Torch", 8));
+                AddStructureTorch(new Vector3I(crcx - 1, crTop - 29, crcz));
+                AddStructureTorch(new Vector3I(crcx + 1, crTop - 29, crcz));
+            }
+            AddStructureStationIfMissing("DemonAltar", new Vector3I(crcx + 2, crTop - 30, crcz));
         }
-        AddStructureStationIfMissing("DemonAltar", new Vector3I(crcx + 2, crTop - 30, crcz));
 
         // Living Tree underground treasure room chest (LivingWoodWand + LeafWand).
         int ltx = WorldFeatures.LivingTreeCenterX, ltz = WorldFeatures.LivingTreeCenterZ;
@@ -1107,17 +1129,18 @@ public partial class Main : Node3D
         }
 
         // Underwater Ocean Water Chests resting on West & East seabeds (WorldGen.UnderwaterChests).
+        int oceanChestX = WorldFeatures.OceanChestAbsX;
         if (!existingChests.Contains("OceanWest"))
         {
-            int wy = WorldFeatures.GetPlayableSurfaceY(-190, 0);
-            AddStructureChest("OceanWest", new Vector3I(-190, wy + 1, 0),
+            int wy = WorldFeatures.GetPlayableSurfaceY(-oceanChestX, 0);
+            AddStructureChest("OceanWest", new Vector3I(-oceanChestX, wy + 1, 0),
                 (PickVanillaLoot(0x7001u, "WaterWalkingBoots", "Flipper", "BreathingReed", "Trident"), 1),
                 ("FlipperPotion", 2), ("GoldCoin", 5));
         }
         if (!existingChests.Contains("OceanEast"))
         {
-            int ey = WorldFeatures.GetPlayableSurfaceY(190, 0);
-            AddStructureChest("OceanEast", new Vector3I(190, ey + 1, 0),
+            int ey = WorldFeatures.GetPlayableSurfaceY(oceanChestX, 0);
+            AddStructureChest("OceanEast", new Vector3I(oceanChestX, ey + 1, 0),
                 (PickVanillaLoot(0x7002u, "Trident", "Flipper", "WaterWalkingBoots", "BreathingReed"), 1),
                 ("FlipperPotion", 2), ("GoldCoin", 5));
         }
@@ -1186,12 +1209,16 @@ public partial class Main : Node3D
     {
         if (Terrain == null || Walls == null || Persistence == null) return;
         if (Persistence.NaturalSkyWallsSeeded) return;
-        (int X, int Z, int Top)[] islands =
-        [
+        var islands = new List<(int X, int Z, int Top)>
+        {
             (WorldFeatures.SkyIslandCenterX, WorldFeatures.SkyIslandCenterZ, WorldFeatures.SkyIslandTopY),
             (WorldPlan.SkyIsland2X, WorldPlan.SkyIsland2Z, WorldFeatures.SkyIsland2TopY),
             (WorldPlan.SkyIsland3X, WorldPlan.SkyIsland3Z, WorldFeatures.SkyIsland3TopY),
-        ];
+        };
+        var extraIslands = WorldPlan.ExtraSkyIslands;
+        var extraTops = WorldFeatures.ExtraSkyIslandTopYs;
+        for (int i = 0; i < extraIslands.Count && i < extraTops.Count; i++)
+            islands.Add((extraIslands[i].X, extraIslands[i].Z, extraTops[i]));
         foreach (var (cx, cz, top) in islands)
             PlaceSkyIslandHouseWalls(cx, cz, top);
         Persistence.NaturalSkyWallsSeeded = true;
@@ -3005,38 +3032,210 @@ public partial class Main : Node3D
         AddChild(torch);
     }
 
-    private void EnsureStarterTreasureChest()
+    /// <summary>
+    /// Authentic Terraria 1.4.8.5 <c>WorldGen.SpawnStarterNPCs</c> opening lineup
+    /// (plus Dungeon Old Man while Skeletron is undefeated):
+    /// - Normal world: Guide (22) only.
+    /// - Drunk (05162020): Party Girl (208).
+    /// - For the Worthy: Demolitionist (38).
+    /// - Not the Bees: Merchant (17).
+    /// - Don't Dig Up / Remix: Tax Collector (441) at the Underworld starting mound.
+    /// - Celebrationmk10: Guide/WitchDoctor/TaxCollector + Steampunker + Princess/Merchant
+    ///   + PartyGirl/Painter + TownBunny/TownSlimePurple/TownSlimeRainbow.
+    /// </summary>
+    private void SpawnVanillaStarterNpcs()
     {
-        if (GetTree().GetNodesInGroup("placed_chest").Count > 0 || Terrain == null) return;
-        int vx = WorldPlan.RemixTerrainActive ? -4 : -10;
-        int vz = WorldPlan.RemixTerrainActive ? 4 : 8;
-        int surf = WorldFeatures.GetSpawnGroundHeight(vx, vz);
-        var chest = new PlacedChest
+        if (SpawnManager == null) return;
+
+        void SpawnStarter(string typeId, int ox, int oz)
         {
-            ChestKey = "Adventure",
-            VoxelPos = new Vector3I(vx, surf + 1, vz),
-            Position = Terrain.ToGlobal(new Vector3(vx + 0.5f, surf + 1, vz + 0.5f)),
-        };
-        chest.AddItem("HermesBoots", 1);
-        chest.AddItem("CloudInABottle", 1);
-        chest.AddItem("BandOfRegeneration", 1);
-        chest.AddItem("MagicMirror", 1);
-        // Vanilla shallow chests roll one of 11 starter items at random (WorldGen.cs
-        // num15 == 7 -> Wand of Sparking 3069); deterministic source for this world.
-        chest.AddItem("WandOfSparking", 1);
-        chest.AddItem("LesserHealingPotion", 5);
-        chest.AddItem("Torch", 15);
-        chest.AddItem("SilverCoin", 25);
-        chest.AddItem("EmptyBucket", 1);
-        AddChild(chest);
+            if (WorldPlan.RemixTerrainActive)
+                SpawnManager.SpawnNpcAtVoxel(typeId, ox, WorldFeatures.RemixSpawnFloorY + 1, oz);
+            else
+                SpawnManager.SpawnNpcNearSpawn(typeId, ox, oz);
+        }
+
+        if (WorldPlan.TenthAnniversaryWorld)
+        {
+            string primary = WorldPlan.RemixTerrainActive
+                ? "TaxCollector"
+                : (WorldPlan.NotTheBeesWorld ? "WitchDoctor" : "Guide");
+            SpawnStarter(primary, 4, -4);
+
+            SpawnStarter("Steampunker", 8, -2);
+            SpawnStarter(WorldPlan.NotTheBeesWorld && !WorldPlan.RemixTerrainActive ? "Merchant" : "Princess", -6, -4);
+            SpawnStarter(WorldPlan.DrunkWorld ? "Painter" : "PartyGirl", 6, 6);
+            string pet = WorldPlan.RemixTerrainActive
+                ? "TownSlimeRainbow"
+                : (WorldPlan.DrunkWorld ? "TownSlimePurple" : "TownBunny");
+            SpawnStarter(pet, -6, 6);
+        }
+        else if (WorldPlan.RemixTerrainActive)
+        {
+            SpawnStarter("TaxCollector", 0, 0);
+        }
+        else if (WorldPlan.NotTheBeesWorld)
+        {
+            SpawnStarter("Merchant", 6, -6);
+        }
+        else if (WorldPlan.GetGoodWorld)
+        {
+            SpawnStarter("Demolitionist", 6, -6);
+        }
+        else if (WorldPlan.DrunkWorld)
+        {
+            SpawnStarter("PartyGirl", 6, -6);
+        }
+        else
+        {
+            SpawnStarter("Guide", 6, -6);
+        }
+
+        // Dungeon Old Man guards the Dungeon entrance until Skeletron is defeated.
+        if (!IsBossDefeated("Skeletron"))
+        {
+            int inlandOffset = -WorldPlan.DungeonSide * 8;
+            if (WorldPlan.DrunkWorld && !WorldPlan.RemixTerrainActive)
+                SpawnManager.SpawnNpcAtVoxel("OldMan",
+                    WorldFeatures.DungeonCenterX - WorldPlan.DungeonSide * 3,
+                    WorldFeatures.DungeonTopY + 1,
+                    WorldFeatures.DungeonCenterZ - 3);
+            else
+                SpawnManager.SpawnNpcNearSpawn("OldMan",
+                    WorldFeatures.DungeonCenterX + inlandOffset,
+                    WorldFeatures.DungeonCenterZ);
+        }
+    }
+
+    private double _townArrivalTimer;
+    private const double TownArrivalCheckSeconds = 20.0;
+
+    /// <summary>
+    /// Vanilla daytime Town NPC arrival check (<c>Main.UpdateTime_SpawnTownNPCs</c>):
+    /// respawns the starter Guide if absent and welcomes unlocked town NPCs when progression
+    /// conditions are satisfied during daytime.
+    /// </summary>
+    private void UpdateTownNpcArrivals(double delta)
+    {
+        if (IsNight || Network is { IsClient: true } || SpawnManager?.SpawnTimer == null ||
+            SpawnManager.SpawnTimer.IsStopped())
+            return;
+        _townArrivalTimer += delta;
+        if (_townArrivalTimer < TownArrivalCheckSeconds) return;
+        _townArrivalTimer = 0.0;
+
+        bool HasNpc(string typeId) => FindTownNpcByType(typeId) != null;
+
+        if (!WorldPlan.RemixTerrainActive && !HasNpc("Guide"))
+        {
+            SpawnManager.SpawnNpcNearSpawn("Guide", 6, -6);
+            return;
+        }
+
+        bool hasPlayer = Player != null && GodotObject.IsInstanceValid(Player);
+        bool hasMerchant = HasNpc("Merchant");
+        if (!hasMerchant && hasPlayer && Player!.Inventory.GetTotalCopperValue() >= 5000)
+        {
+            SpawnManager.SpawnNpcNearSpawn("Merchant", -7, -6);
+            return;
+        }
+        if (!HasNpc("Nurse") && hasMerchant && hasPlayer && Player!.EffectiveMaxHealth > 100)
+        {
+            SpawnManager.SpawnNpcNearSpawn("Nurse", 7, 6);
+            return;
+        }
+        if (!HasNpc("Demolitionist") && hasMerchant && hasPlayer &&
+            (Player!.Inventory.CountItem("Bomb") > 0 || Player.Inventory.CountItem("Grenade") > 0 ||
+             Player.Inventory.CountItem("Dynamite") > 0))
+        {
+            SpawnManager.SpawnNpcNearSpawn("Demolitionist", 11, 7);
+            return;
+        }
+        if (!HasNpc("ArmsDealer") && hasPlayer &&
+            (Player!.Inventory.CountItem("MusketBall") > 0 || Player.Inventory.CountItem("SilverBullet") > 0 ||
+             Player.Inventory.CountItem("Musket") > 0 || Player.Inventory.CountItem("TheUndertaker") > 0 ||
+             Player.Inventory.CountItem("FlintlockPistol") > 0 || Player.Inventory.CountItem("Minishark") > 0))
+        {
+            SpawnManager.SpawnNpcNearSpawn("ArmsDealer", 10, -8);
+            return;
+        }
+        if (!HasNpc("Dryad") &&
+            (IsBossDefeated("EyeOfCthulhu") || IsBossDefeated("EaterOfWorlds") ||
+             IsBossDefeated("BrainOfCthulhu") || IsBossDefeated("Skeletron")))
+        {
+            SpawnManager.SpawnNpcNearSpawn("Dryad", -11, -7);
+            return;
+        }
+        if (!HasNpc("Clothier") && IsBossDefeated("Skeletron"))
+        {
+            SpawnManager.SpawnNpcNearSpawn("Clothier", -13, -4);
+            return;
+        }
+        if (!HasNpc("WitchDoctor") && IsBossDefeated("QueenBee"))
+        {
+            SpawnManager.SpawnNpcNearSpawn("WitchDoctor", -12, 8);
+            return;
+        }
+        if (!HasNpc("Steampunker") &&
+            (IsBossDefeated("TheDestroyer") || IsBossDefeated("TheTwins") || IsBossDefeated("SkeletronPrime")))
+        {
+            SpawnManager.SpawnNpcNearSpawn("Steampunker", 12, 2);
+            return;
+        }
+        if (!HasNpc("Pirate") && Persistence.DownedPirates)
+        {
+            SpawnManager.SpawnNpcNearSpawn("Pirate", 14, -4);
+            return;
+        }
+        if (!HasNpc("Cyborg") && IsBossDefeated("Plantera"))
+        {
+            SpawnManager.SpawnNpcNearSpawn("Cyborg", -14, 2);
+            return;
+        }
+        if (!HasNpc("GoblinTinkerer") && Persistence.SavedGoblin)
+        {
+            SpawnManager.SpawnNpcNearSpawn("GoblinTinkerer", 9, -9);
+            return;
+        }
+        if (!HasNpc("Mechanic") && Persistence.SavedMech)
+        {
+            SpawnManager.SpawnNpcNearSpawn("Mechanic", -9, 9);
+            return;
+        }
+        if (!HasNpc("Wizard") && Persistence.SavedWizard)
+        {
+            SpawnManager.SpawnNpcNearSpawn("Wizard", 11, -11);
+            return;
+        }
+        if (!HasNpc("Stylist") && Persistence.SavedStylist)
+        {
+            SpawnManager.SpawnNpcNearSpawn("Stylist", 12, 10);
+            return;
+        }
+        if (!HasNpc("Angler") && Persistence.SavedAngler)
+        {
+            SpawnManager.SpawnNpcNearSpawn("Angler", 13, -11);
+            return;
+        }
+        if (!HasNpc("Golfer") && Persistence.SavedGolfer)
+        {
+            SpawnManager.SpawnNpcNearSpawn("Golfer", 15, -6);
+            return;
+        }
+        if (!HasNpc("Tavernkeep") && BartenderRescued)
+        {
+            SpawnManager.SpawnNpcNearSpawn("Tavernkeep", -10, -10);
+        }
     }
 
     /// <summary>
     /// Connect static registry proxies to the frozen ContentRegistry
-    /// after mod loading completes.
+    /// after mod loading completes. Safe to invoke from StartGame before
+    /// background world generation runs.
     /// </summary>
-    private static void WireRegistries()
+    public static void EnsureRegistriesWired()
     {
+        ModLoader.Initialize();
         var content = ModLoader.Content;
 
         Blocks.SetRegistry(content.Blocks);
@@ -3056,6 +3255,45 @@ public partial class Main : Node3D
         }
         priorityBiomes.Add("Forest");
         BiomeRegistry.PriorityOrder = priorityBiomes.ToArray();
+    }
+
+    /// <summary>
+    /// Measure how many spawn-area voxel chunks (3x2x3 grid around spawn) and spawn
+    /// floor collision are loaded for the vanilla world-entry loading screen.
+    /// </summary>
+    public float GetSpawnEntryProgress()
+    {
+        if (Terrain == null || Player == null) return 0f;
+        int surface = WorldFeatures.GetSpawnGroundHeight(0, 0);
+        using var tool = Terrain.GetVoxelTool();
+        if (tool == null) return 0f;
+        int ready = 0;
+        const int total = 9;
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                var cell = new Vector3I(dx * 16, surface, dz * 16);
+                if (tool.IsAreaEditable(new Aabb((Vector3)cell, Vector3.One)))
+                    ready++;
+            }
+        }
+        bool floorReady = Player.Enable || Player.TestMove(Player.GlobalTransform, Vector3.Down * 4f);
+        float chunkFrac = ready / (float)total;
+        return Math.Clamp(chunkFrac * 0.85f + (floorReady ? 0.15f : 0f), 0f, 1f);
+    }
+
+    public bool IsSpawnReadyForEntry() => GetSpawnEntryProgress() >= 0.999f;
+
+    /// <summary>Reveal HUD, capture mouse, and activate player after deferred world entry.</summary>
+    public void CompleteWorldEntry()
+    {
+        if (!_entryDeferred) return;
+        _entryDeferred = false;
+        if (MainGameUi != null)
+            MainGameUi.Visible = true;
+        Player?.StartRunning();
+        MouseInGame();
     }
 
     public override void _Process(double delta)
@@ -3092,11 +3330,12 @@ public partial class Main : Node3D
         UpdateBartenderEncounter((float)delta);
         UpdateBoundTownNpcEncounters((float)delta);
         UpdateSeasonalTownNpcs((float)delta);
+        UpdateTownNpcArrivals(delta);
         AnglerQuestSystem.Tick(this);
         if (!DayCycleNode.TimeFrozen)
             TaxCollectorSystem.Tick(this, delta * DayCycleNode.TimeSpeedMultiplier);
 
-        if (GameSettings.AutoSave && (_saveElapsed += delta) >= 300)
+        if (GameSettings.AutoSave && (_saveElapsed += delta) >= 60)
         {
             _saveElapsed = 0;
             SaveAllState();

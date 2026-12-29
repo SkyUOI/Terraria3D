@@ -190,6 +190,7 @@ func test_golden_platform_hammer_cycle_and_pickaxe_drop() -> void:
 	assert_bool(player.HitVoxelWithTool(cell, "IronPickaxe")).override_failure_message(
 		"Iron Pickaxe third hit should break the half Golden Platform").is_true()
 	assert_int(int(world.GetVoxelModel(cell))).is_equal(0)
+	player.CollectAllWorldDropsForTest()
 	assert_int(int(player.CountInventoryItem("GoldenPlatform"))).override_failure_message(
 		"Breaking GoldenPlatform should drop a GoldenPlatform item").is_equal(before + 1)
 	await Helper.dispose_world(self, world)

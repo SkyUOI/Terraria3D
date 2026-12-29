@@ -226,6 +226,7 @@ public partial class PlacedHouseItem
     {
         if (FloorAt(main, cell + Vector3I.Up) is { } item && item.VoxelPos.Y == cell.Y + 1 &&
             !SupportsFloorAnchor(main, cell)) item.TakeFloorModel(main);
+        PlacedChest.SupportChanged(main, cell);
     }
 
     internal static PlacedHouseItem? TargetFloorModel(Main main, Vector3 from, Vector3 end, float best)

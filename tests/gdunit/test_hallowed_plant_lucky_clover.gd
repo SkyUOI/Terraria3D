@@ -57,6 +57,7 @@ func test_hallowed_plants_drop_lucky_clover_seed_and_sickle_hay() -> void:
 	player.LuckyCloverRollOverrideForTest = 0
 	_place_plant(world, cell)
 	assert_bool(player.HitVoxelWithTool(cell, "CopperAxe")).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(player.CountInventoryItem("LuckyClover")).override_failure_message(
 		"HallowedPlants Next(1000)==0 should drop LuckyClover").is_equal(1)
 	assert_int(player.CountInventoryItem("WiltedClover")).is_equal(0)
@@ -66,6 +67,7 @@ func test_hallowed_plants_drop_lucky_clover_seed_and_sickle_hay() -> void:
 	_place_plant(world, cell)
 	player.LuckyCloverRollOverrideForTest = 1
 	assert_bool(player.HitVoxelWithTool(cell, "CopperAxe")).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(player.CountInventoryItem("LuckyClover")).override_failure_message(
 		"HallowedPlants Next(1000)!=0 must not drop LuckyClover").is_equal(0)
 
@@ -76,6 +78,7 @@ func test_hallowed_plants_drop_lucky_clover_seed_and_sickle_hay() -> void:
 	player.LuckyCloverRollOverrideForTest = 1
 	_place_plant(world, cell)
 	assert_bool(player.HitVoxelWithTool(cell, "CopperAxe")).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(player.CountInventoryItem("Seed")).override_failure_message(
 		"HallowedPlants with Blowpipe + Next(2)==0 should drop Seed").is_equal(1)
 
@@ -83,6 +86,7 @@ func test_hallowed_plants_drop_lucky_clover_seed_and_sickle_hay() -> void:
 	player.PlantSeedRollOverrideForTest = 0
 	_place_plant(world, cell)
 	assert_bool(player.HitVoxelWithTool(cell, "CopperAxe")).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(player.CountInventoryItem("Seed")).override_failure_message(
 		"HallowedPlants without Blowpipe/Blowgun must not drop Seed").is_equal(0)
 
@@ -96,6 +100,7 @@ func test_hallowed_plants_drop_lucky_clover_seed_and_sickle_hay() -> void:
 		player.SickleHayRollOverrideForTest = roll
 		_place_plant(world, cell)
 		assert_bool(player.HitVoxelWithTool(cell, "Sickle")).is_true()
+		player.CollectAllWorldDropsForTest()
 		assert_int(player.CountInventoryItem("Hay")).override_failure_message(
 			"HallowedPlants Sickle roll %d should yield %d Hay" % [roll, 2 + roll]).is_equal(2 + roll)
 	player.SickleHayRollOverrideForTest = -1

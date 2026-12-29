@@ -210,6 +210,7 @@ func test_herb_growth_support_kill_and_harvest_drops() -> void:
 	world.SetVoxelForTest(harvest_cell, "DaybloomImmature")
 	_select(player, "Picksaw", 1)
 	assert_bool(player.HitVoxelWithTool(harvest_cell, "Picksaw")).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_str(_id_at(world, tool, harvest_cell)).is_equal("Air")
 	assert_int(int(player.CountInventoryItem("Daybloom"))).is_equal(0)
 	assert_int(int(player.CountInventoryItem("DaybloomSeeds"))).is_equal(0)
@@ -220,6 +221,7 @@ func test_herb_growth_support_kill_and_harvest_drops() -> void:
 	_select(player, "Picksaw", 1)
 	player.HerbSeedCountRollOverrideForTest = 2
 	assert_bool(player.HitVoxelWithTool(harvest_cell, "Picksaw")).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(int(player.CountInventoryItem("Daybloom"))).is_equal(1)
 	assert_int(int(player.CountInventoryItem("DaybloomSeeds"))).is_equal(3)
 	player.HerbSeedCountRollOverrideForTest = -1
@@ -229,6 +231,7 @@ func test_herb_growth_support_kill_and_harvest_drops() -> void:
 	world.SetVoxelForTest(harvest_cell, "DaybloomMature")
 	_select(player, "Picksaw", 1)
 	assert_bool(player.HitVoxelWithTool(harvest_cell, "Picksaw")).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(int(player.CountInventoryItem("Daybloom"))).is_equal(1)
 	assert_int(int(player.CountInventoryItem("DaybloomSeeds"))).is_equal(0)
 
@@ -237,6 +240,7 @@ func test_herb_growth_support_kill_and_harvest_drops() -> void:
 	_select(player, "Picksaw", 1)
 	player.HerbSeedCountRollOverrideForTest = 1
 	assert_bool(player.HitVoxelWithTool(harvest_cell, "Picksaw")).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(int(player.CountInventoryItem("Daybloom"))).is_equal(1)
 	assert_int(int(player.CountInventoryItem("DaybloomSeeds"))).is_equal(2)
 	player.HerbSeedCountRollOverrideForTest = -1
@@ -249,6 +253,7 @@ func test_herb_growth_support_kill_and_harvest_drops() -> void:
 	player.HerbHarvestCountRollOverrideForTest = 1
 	player.HerbSeedCountRollOverrideForTest = 4
 	assert_bool(player.HitVoxelWithTool(harvest_cell, "StaffofRegrowth")).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(int(player.CountInventoryItem("Shiverthorn"))).is_equal(2)
 	assert_int(int(player.CountInventoryItem("ShiverthornSeeds"))).is_equal(5)
 	assert_int(int(player.CountInventoryItem("ShiverthornImmature"))).is_equal(0)

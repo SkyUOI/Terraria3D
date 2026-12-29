@@ -93,6 +93,7 @@ func _break_with_camera_ray(cell: Vector3i, expected_type: String, approach_from
 	await get_tree().process_frame
 	if str(world.Wiring.GetDeviceTypeAt(cell)) != "":
 		return false
+	player.CollectAllWorldDropsForTest()
 	return int(player.CountInventoryItem(expected_type)) == 1 \
 		and bool(world.IsTempleTrapHarvestedForTest(cell)) \
 		and not bool(world.Wiring.HasAnyWire(cell))

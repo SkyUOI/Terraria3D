@@ -277,7 +277,9 @@
 				"NameLabel": "Name:",
 				"RenameInvalid": "Invalid world name.",
 				"RenameExists": "A world with that name already exists.",
-				"DeleteConfirmation": "Really delete {0}?"
+				"DeleteConfirmation": "Really delete {0}?",
+				"WorldSizeInfinite": "Infinite",
+				"WorldDescriptionSizeInfinite": "Endless 3D world with unbounded outer exploration."
 			},
 			"PlayerCreate": {
 				"ClassicDesc": "Classic characters drop money on death.",

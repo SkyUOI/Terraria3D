@@ -138,8 +138,9 @@ func test_wall_hammer_drops_and_no_drop_cases() -> void:
 	assert_bool(world.Walls.HasWall(backing_cell, Vector3i.BACK)).is_false()
 	await get_tree().process_frame
 	assert_int(_total_drops()).override_failure_message(
-		"backing voxel removal must not spawn a wall drop").is_equal(total_before_backing)
+		"backing voxel removal should drop only the broken StoneBlock, not the wall").is_equal(total_before_backing + 1)
 	assert_int(_drops("StoneWall").size()).is_equal(stone_before_backing)
+	assert_int(_drops("StoneBlock").size()).is_greater_equal(1)
 
 	tool = null
 	await Helper.dispose_world(self, world)

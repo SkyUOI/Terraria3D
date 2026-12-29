@@ -60,6 +60,7 @@ func test_pickaxe_gates_and_vanilla_accumulation() -> void:
 	assert_int(int(mining.GetBlockDamage(stone))).is_equal(70)
 	assert_bool(player.HitVoxelWithTool(stone, "CopperPickaxe")).is_true()
 	assert_int(int(world.GetVoxelModel(stone))).is_equal(0)
+	player.CollectAllWorldDropsForTest()
 	assert_int(int(player.CountInventoryItem("StoneBlock"))).is_equal(stone_before + 1)
 
 	# Dirt (tile 0 soft block adds pickPower again): 70 per CopperPickaxe hit -> 2 hits.
@@ -139,6 +140,7 @@ func test_axe_dispatch_and_mixed_tools() -> void:
 		assert_bool(player.HitVoxelWithTool(trunk, "CopperAxe")).is_false()
 	assert_bool(player.HitVoxelWithTool(trunk, "CopperAxe")).is_true()
 	assert_int(int(world.GetVoxelModel(trunk))).is_equal(0)
+	player.CollectAllWorldDropsForTest()
 	assert_bool(int(player.CountInventoryItem("Wood")) > wood_before).is_true()
 
 	# CactusBlock (tile 80, tileAxe): pickaxe cannot mine it; hammer still shapes it.
@@ -158,6 +160,7 @@ func test_axe_dispatch_and_mixed_tools() -> void:
 		assert_bool(player.HitVoxelWithTool(cactus_axe, "CopperAxe")).is_false()
 	assert_bool(player.HitVoxelWithTool(cactus_axe, "CopperAxe")).is_true()
 	assert_int(int(world.GetVoxelModel(cactus_axe))).is_equal(0)
+	player.CollectAllWorldDropsForTest()
 	assert_int(int(player.CountInventoryItem("Cactus"))).is_equal(cactus_before + 1)
 
 	# Picksaw (pick 210, axe 25): one-hits Stone, but chops a trunk with axe 25 (30 dmg, 4 hits).

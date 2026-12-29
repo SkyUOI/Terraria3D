@@ -466,6 +466,7 @@ func test_war_table_banner_drops_placement_and_strategist_buff() -> void:
 		assert_bool(player.HammerVoxelAt(cell)).override_failure_message(
 			"Hammer should reclaim War Table").is_true()
 		await get_tree().process_frame
+		player.CollectAllWorldDropsForTest()
 		assert_int(player.CountInventoryItem("WarTable")).is_equal(1)
 
 	# War Table Banner placement (Tiles_465 2x3 billboard) and hammer reclaim.
@@ -487,6 +488,7 @@ func test_war_table_banner_drops_placement_and_strategist_buff() -> void:
 		assert_bool(player.SelectItemById("WoodenHammer")).is_true()
 		assert_bool(player.HammerVoxelAt(cell)).is_true()
 		await get_tree().process_frame
+		player.CollectAllWorldDropsForTest()
 		assert_int(player.CountInventoryItem("WarTableBanner")).is_equal(1)
 	await Helper.dispose_world(self, world)
 

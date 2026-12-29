@@ -44,6 +44,13 @@ func _base_cell(world: Node, player: CharacterBody3D, x_offset: int = 0) -> Vect
 func _cell_world(world: Node, cell: Vector3i) -> Vector3:
 	return world.Terrain.to_global(Vector3(cell) + Vector3.ONE * 0.5)
 
+func _place_item_for_test(player: CharacterBody3D, item_id: String, cell: Vector3i) -> bool:
+	if player.CountInventoryItem(item_id) < 1:
+		player.GiveItem(item_id, 1)
+	if not player.SelectItemById(item_id):
+		return false
+	return bool(player.PlaceSelectedBlockAt(cell))
+
 func test_four_color_branches_wrenches_and_cutters() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
@@ -179,12 +186,20 @@ func test_actuators_toggle_solid_blocks_and_rod() -> void:
 		assert_object(ghost.mesh).is_not_null()
 		assert_bool(ghost.global_position.is_equal_approx(_cell_world(world, act))).override_failure_message(
 			"cube ghost should be centered on the cell").is_true()
-		var ghost_mat = ghost.material_override as StandardMaterial3D
-		assert_object(ghost_mat).is_not_null()
+		var ghost_mat = ghost.material_override as ShaderMaterial
+		assert_object(ghost_mat).override_failure_message(
+			"inactive ghost should use block_inactive ShaderMaterial").is_not_null()
 		if ghost_mat != null:
-			assert_bool(ghost_mat.albedo_color.a < 0.99).override_failure_message(
-				"inactive ghost should be translucent").is_true()
-			assert_float(ghost_mat.albedo_color.r).is_equal_approx(0.4, 0.001)
+			assert_str(ghost_mat.shader.resource_path).is_equal("res://src/block_inactive.gdshader")
+			assert_float(float(ghost_mat.get_shader_parameter("inactive_tint"))).is_equal_approx(0.4, 0.001)
+			assert_float(float(ghost_mat.get_shader_parameter("inactive_alpha"))).is_equal_approx(0.62, 0.001)
+			assert_object(ghost_mat.get_shader_parameter("atlas")).override_failure_message(
+				"ghost shader must sample the terrain block atlas").is_not_null()
+			assert_bool(bool(ghost_mat.get_shader_parameter("light_volume_enabled"))).override_failure_message(
+				"ghost shader must receive terrain light volume").is_true()
+			assert_bool(bool(ghost_mat.get_shader_parameter("biome_tint_enabled"))).override_failure_message(
+				"ghost shader must receive biome tint map").is_true()
+			assert_object(ghost_mat.get_shader_parameter("biome_tint_map")).is_not_null()
 
 	assert_bool(wiring.TriggerAtColor(sw, 0) > 0).is_true()
 	assert_bool(wiring.IsCellInactive(act)).is_false()
@@ -697,9 +712,143 @@ func test_actuator_support_above_blocks_deactivation() -> void:
 	wiring.ActuateNear(station_below, 0)
 	assert_bool(wiring.IsCellInactive(station_below)).override_failure_message(
 		"placed station above must block DeActive").is_false()
+	var station_right_below := station_below + Vector3i.RIGHT
+	tool.set_voxel(station_right_below, stone_model)
+	wiring.AddDeviceColored(station_right_below, "Actuator", 0)
+	wiring.ActuateNear(station_right_below, 0)
+	assert_bool(wiring.IsCellInactive(station_right_below)).override_failure_message(
+		"multi-cell station offset column above must block DeActive").is_false()
 	station.queue_free()
 	await get_tree().process_frame
 	wiring.ActuateNear(station_below, 0)
 	assert_bool(wiring.IsCellInactive(station_below)).is_true()
 
+	await Helper.dispose_world(self, world)
+
+
+func test_actuator_support_matches_inactive_pylons_and_furniture_footprints() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var wiring = world.Wiring
+	var tool = world.Terrain.get_voxel_tool()
+	var stone_model: int = world.GetBlockModel("Stone")
+	var base := _base_cell(world, player, 0)
+	var area := base + Vector3i(-10, 4, 10)
+	for x in range(-5, 14):
+		for y in range(-2, 8):
+			for z in range(-1, 2):
+				tool.set_voxel(area + Vector3i(x, y, z), 0)
+
+	# Vanilla Trees (tile 5) and Cactus (tile 80) are non-solid and cannot be
+	# toggled inactive even though 3D uses solid voxel collision for them.
+	var trunk_below := area
+	var trunk_cell := trunk_below + Vector3i.UP
+	var trunk_model: int = world.GetBlockModel("Trunk")
+	tool.set_voxel(trunk_below, stone_model)
+	tool.set_voxel(trunk_cell, trunk_model)
+	wiring.AddDeviceColored(trunk_cell, "Actuator", 0)
+	wiring.ActuateNear(trunk_cell, 0)
+	assert_bool(wiring.IsCellInactive(trunk_cell)).override_failure_message(
+		"tree trunk must not deactivate").is_false()
+	assert_int(int(tool.get_voxel(trunk_cell))).is_equal(trunk_model)
+	var cactus_cell := area + Vector3i(-2, 0, 0)
+	var cactus_model: int = world.GetBlockModel("CactusBlock")
+	tool.set_voxel(cactus_cell, cactus_model)
+	wiring.AddDeviceColored(cactus_cell, "Actuator", 0)
+	wiring.ActuateNear(cactus_cell, 0)
+	assert_bool(wiring.IsCellInactive(cactus_cell)).override_failure_message(
+		"cactus must not deactivate").is_false()
+	assert_int(int(tool.get_voxel(cactus_cell))).is_equal(cactus_model)
+
+	# Vanilla inactive tiles keep active()==true. An inactive tree trunk above must
+	# still block DeActive of the block below until the inactive record is cleared.
+	wiring.AddDeviceColored(trunk_below, "Actuator", 0)
+	wiring.RestoreInactiveBlock(trunk_cell, trunk_model)
+	assert_bool(wiring.IsCellInactive(trunk_cell)).is_true()
+	assert_bool(wiring.HasInactiveVisual(trunk_cell)).is_true()
+	wiring.ActuateNear(trunk_below, 0)
+	assert_bool(wiring.IsCellInactive(trunk_below)).override_failure_message(
+		"inactive tree trunk above must still block DeActive").is_false()
+	wiring.ClearInactiveBlock(trunk_cell)
+	assert_bool(wiring.IsCellInactive(trunk_cell)).is_false()
+	assert_bool(wiring.HasInactiveVisual(trunk_cell)).is_false()
+	wiring.ActuateNear(trunk_below, 0)
+	assert_bool(wiring.IsCellInactive(trunk_below)).override_failure_message(
+		"clearing the inactive trunk above should allow DeActive").is_true()
+
+	# Pylon tile 597 occupies a 3x4 footprint and blocks every column above it.
+	var pylon_cell := area + Vector3i(4, 2, 0)
+	var pylon_under := pylon_cell + Vector3i.RIGHT + Vector3i.DOWN
+	tool.set_voxel(pylon_under, stone_model)
+	wiring.AddDeviceColored(pylon_under, "Actuator", 0)
+	var pylon = load("res://src/PlacedPylon.cs").new()
+	pylon.PylonType = "Purity"
+	pylon.VoxelPos = pylon_cell
+	world.add_child(pylon)
+	await get_tree().process_frame
+	wiring.ActuateNear(pylon_under, 0)
+	assert_bool(wiring.IsCellInactive(pylon_under)).override_failure_message(
+		"pylon footprint above must block DeActive").is_false()
+	pylon.queue_free()
+	await get_tree().process_frame
+	wiring.ActuateNear(pylon_under, 0)
+	assert_bool(wiring.IsCellInactive(pylon_under)).is_true()
+
+	# HatRack (tile 475) blocks across its 3x4 footprint.
+	var hat_anchor := area + Vector3i(8, 0, 0)
+	for dx in range(-1, 2):
+		tool.set_voxel(hat_anchor + Vector3i(dx, -1, 0), stone_model)
+		for dy in range(0, 4):
+			tool.set_voxel(hat_anchor + Vector3i(dx, dy, 0), 0)
+	await get_tree().process_frame
+	assert_bool(_place_item_for_test(player, "HatRack", hat_anchor)).override_failure_message(
+		"HatRack should place on its 3-wide floor").is_true()
+	await get_tree().process_frame
+	var hat_under := hat_anchor + Vector3i.RIGHT + Vector3i.DOWN
+	wiring.AddDeviceColored(hat_under, "Actuator", 0)
+	wiring.ActuateNear(hat_under, 0)
+	assert_bool(wiring.IsCellInactive(hat_under)).override_failure_message(
+		"HatRack tile 475 footprint above must block DeActive").is_false()
+
+	# Ordinary furniture above (WoodenTable tile 14) is not PreventsActuationUnder
+	# and does not fail CanKillTile, so it must not block deactivation below.
+	var table_anchor := area + Vector3i(11, 0, 0)
+	for dx in range(-1, 2):
+		tool.set_voxel(table_anchor + Vector3i(dx, -1, 0), stone_model)
+		for dy in range(0, 2):
+			tool.set_voxel(table_anchor + Vector3i(dx, dy, 0), 0)
+	await get_tree().process_frame
+	assert_bool(_place_item_for_test(player, "WoodenTable", table_anchor)).override_failure_message(
+		"WoodenTable should place on its 3-wide floor").is_true()
+	await get_tree().process_frame
+	var table_under := table_anchor + Vector3i.DOWN
+	wiring.AddDeviceColored(table_under, "Actuator", 0)
+	wiring.ActuateNear(table_under, 0)
+	assert_bool(wiring.IsCellInactive(table_under)).override_failure_message(
+		"ordinary table above must not block DeActive").is_true()
+
+	await Helper.dispose_world(self, world)
+
+
+func test_inactive_record_self_heals_when_voxel_replaced() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var wiring = world.Wiring
+	var base := _base_cell(world, player, 0)
+	var tool = world.Terrain.get_voxel_tool()
+	var stone_model: int = world.GetBlockModel("Stone")
+	var cell := base
+	tool.set_voxel(cell, stone_model)
+	assert_bool(wiring.AddDeviceColored(cell, "Actuator", 0)).is_true()
+	wiring.ActuateNear(cell, 0)
+	assert_bool(wiring.IsCellInactive(cell)).is_true()
+	assert_bool(wiring.HasInactiveVisual(cell)).is_true()
+	# Simulate an external/local voxel edit that supersedes the inactive record.
+	tool.set_voxel(cell, stone_model)
+	assert_bool(wiring.IsCellInactive(cell)).override_failure_message(
+		"non-zero voxel should lazily clear stale inactive state").is_false()
+	assert_int(int(wiring.InactiveBlockCount)).is_equal(0)
+	assert_bool(wiring.HasInactiveVisual(cell)).is_false()
 	await Helper.dispose_world(self, world)

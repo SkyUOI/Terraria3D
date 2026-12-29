@@ -9,6 +9,7 @@ public partial class NetworkDropProxy : Node3D
     public long NetId { get; set; }
     public string ItemId { get; set; } = string.Empty;
     public int Amount { get; set; } = 1;
+    public int PrefixId { get; set; }
     public MultiplayerManager? Network { get; set; }
 
     private float _clock;

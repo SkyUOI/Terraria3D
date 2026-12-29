@@ -103,7 +103,7 @@ public partial class NaturalHerbWorldgenTests
         foreach (ushort model in stone)
             AssertInt(model == Blocks.Model("Stone") ? 0 : model).IsEqual(0);
 
-        const int ox = WorldPlan.OceanWaterStartX;
+        int ox = WorldPlan.OceanWaterStartX;
         var oceanSize = new Vector3I(24, sy, sz);
         var ocean = new ushort[oceanSize.X * sy * sz];
         for (int z = 0; z < sz; z++)

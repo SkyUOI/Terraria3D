@@ -137,6 +137,7 @@ func test_hammer_shape_cycles_all_block_groups_and_platforms() -> void:
 	var pearl_before: int = int(player.CountInventoryItem("PearlstoneBlock"))
 	assert_bool(player.HitVoxelWithTool(pearl_cell, "Picksaw")).is_true()
 	assert_int(int(world.GetVoxelModel(pearl_cell))).is_equal(0)
+	player.CollectAllWorldDropsForTest()
 	assert_int(int(player.CountInventoryItem("PearlstoneBlock"))).override_failure_message(
 		"Mining a shaped Pearlstone block should drop one PearlstoneBlock").is_equal(pearl_before + 1)
 

@@ -33,6 +33,9 @@ public partial class FallingBlockSystem : Node3D
     private const float DebrisHalfSizeVoxels = DebrisSizeVoxels * 0.5f;
     private const float CrackedBrickDebrisInitialVelocityVoxelsPerTick = 0.41f / 16f;
     private const int MaxDebrisTicks = 3600;
+    // 3D mapping of 45-degree top-slope sliding: acceleration along slope = g * sin*cos.
+    private const float SlopeSlideAcceleration = 0.5f * GravityVoxelsPerTick;
+    private const float MaxSlopeSlideVoxelsPerTick = 0.25f;
     /// <summary>Vanilla GetSandfallProjData damage for Sand/Ebonsand/Crimsand/Pearlsand/Silt/Slush.</summary>
     public const int FallingBlockDamage = 10;
     /// <summary>Vanilla WorldGen.KillTile damage for cracked dungeon brick debris projectiles.</summary>
@@ -85,7 +88,12 @@ public partial class FallingBlockSystem : Node3D
         public int TileId;
         public int ProjectileId;
         public Vector3I SpawnCell;
+        public float X;
         public float Y;
+        public float VelocityX;
+        public bool OnSlope;
+        public Vector3I SlopeCell;
+        public int SlopeShape;
         public int LocalAITicks;
         public int Frame;
         public float Scale = 1f;
@@ -117,6 +125,7 @@ public partial class FallingBlockSystem : Node3D
     public int LastDebrisProjectileId { get; private set; } = -1;
     public int LastDebrisDustId { get; private set; } = -1;
     public Vector3I LastDebrisImpactCell { get; private set; }
+    public float LastDebrisImpactX { get; private set; }
     public float LastDebrisImpactY { get; private set; }
     public float LastDebrisVelocityVoxelsPerTick => _lastDebrisVelocity;
     public float LastDebrisMoveVelocityVoxelsPerTick => _lastDebrisMoveVelocity;
@@ -317,6 +326,15 @@ public partial class FallingBlockSystem : Node3D
 
     public float ActiveDebrisYForTest(int index) =>
         index >= 0 && index < _debris.Count ? _debris[index].Y : 0f;
+
+    public float ActiveDebrisXForTest(int index) =>
+        index >= 0 && index < _debris.Count ? _debris[index].X : 0f;
+
+    public float ActiveDebrisVelocityXForTest(int index) =>
+        index >= 0 && index < _debris.Count ? _debris[index].VelocityX : 0f;
+
+    public bool ActiveDebrisOnSlopeForTest(int index) =>
+        index >= 0 && index < _debris.Count && _debris[index].OnSlope;
 
     public bool ActiveDebrisWetForTest(int index) =>
         index >= 0 && index < _debris.Count && _debris[index].Wet;
@@ -773,6 +791,7 @@ public partial class FallingBlockSystem : Node3D
             ProjectileId = projectileId,
             Cell = cell,
             SpawnCell = cell,
+            X = cell.X + 0.5f,
             Y = cell.Y + 0.5f,
             Velocity = CrackedBrickDebrisInitialVelocityVoxelsPerTick,
             Visual = CreateDebrisVisual(blockId),
@@ -813,7 +832,7 @@ public partial class FallingBlockSystem : Node3D
     }
 
     private static Vector3 DebrisLocalCenter(DungeonDebris debris) =>
-        new(debris.Cell.X + 0.5f, debris.Y, debris.Cell.Z + 0.5f);
+        new(debris.X, debris.Y, debris.Cell.Z + 0.5f);
 
     private static bool IsDebrisBlockingModel(int model)
     {
@@ -822,6 +841,81 @@ public partial class FallingBlockSystem : Node3D
         // HandleMovement passes fallThrough/fall2=true and platforms never block it.
         if (Blocks.IsPlatformModel(model)) return false;
         return Blocks.IsSolidModel(model);
+    }
+
+    private static float SlopeContactHeight(DungeonDebris debris, Vector3I slopeCell, int shape)
+    {
+        float edge = shape == 2
+            ? debris.X - DebrisHalfSizeVoxels
+            : debris.X + DebrisHalfSizeVoxels;
+        float local = Math.Clamp(edge - slopeCell.X, 0f, 1f);
+        return slopeCell.Y + (shape == 2 ? 1f - local : local);
+    }
+
+    private static void SnapDebrisToSlope(DungeonDebris debris)
+    {
+        float top = SlopeContactHeight(debris, debris.SlopeCell, debris.SlopeShape);
+        debris.Y = top + DebrisHalfSizeVoxels;
+        debris.Cell = new Vector3I(Mathf.FloorToInt(debris.X), Mathf.FloorToInt(debris.Y), debris.Cell.Z);
+    }
+
+    private static bool DebrisFootprintBlocked(VoxelTool tool, DungeonDebris debris,
+        float testX, float testY, Vector3I? ignoreCell = null)
+    {
+        int minCellX = Mathf.FloorToInt(testX - DebrisHalfSizeVoxels + 0.0001f);
+        int maxCellX = Mathf.FloorToInt(testX + DebrisHalfSizeVoxels - 0.0001f);
+        int minCellY = Mathf.FloorToInt(testY - DebrisHalfSizeVoxels + 0.0001f);
+        int maxCellY = Mathf.FloorToInt(testY + DebrisHalfSizeVoxels - 0.0001f);
+        for (int cx = minCellX; cx <= maxCellX; cx++)
+            for (int cy = minCellY; cy <= maxCellY; cy++)
+            {
+                var cell = new Vector3I(cx, cy, debris.Cell.Z);
+                if (ignoreCell.HasValue && cell == ignoreCell.Value) continue;
+                int model = (int)tool.GetVoxel(cell);
+                if (IsDebrisBlockingModel(model)) return true;
+            }
+        return false;
+    }
+
+    private static bool StepDebrisOnSlope(VoxelTool tool, DungeonDebris debris)
+    {
+        float direction = debris.SlopeShape == 2 ? 1f : -1f;
+        debris.VelocityX = Math.Clamp(
+            debris.VelocityX + direction * SlopeSlideAcceleration,
+            -MaxSlopeSlideVoxelsPerTick, MaxSlopeSlideVoxelsPerTick);
+        float candidateX = debris.X + debris.VelocityX;
+        float edge = debris.SlopeShape == 2
+            ? candidateX - DebrisHalfSizeVoxels
+            : candidateX + DebrisHalfSizeVoxels;
+        bool stillOnSlope = debris.SlopeShape == 2
+            ? edge < debris.SlopeCell.X + 1f
+            : edge > debris.SlopeCell.X;
+        if (stillOnSlope)
+        {
+            float local = Math.Clamp(edge - debris.SlopeCell.X, 0f, 1f);
+            float top = debris.SlopeCell.Y + (debris.SlopeShape == 2 ? 1f - local : local);
+            debris.X = candidateX;
+            debris.Y = top + DebrisHalfSizeVoxels;
+            debris.Cell = new Vector3I(Mathf.FloorToInt(debris.X), Mathf.FloorToInt(debris.Y), debris.Cell.Z);
+            debris.Velocity = 0f;
+            if (DebrisFootprintBlocked(tool, debris, debris.X, debris.Y, debris.SlopeCell))
+                return true;
+            debris.Ticks++;
+            return false;
+        }
+        // Leave the wedge at its low edge (height 0), preserving horizontal velocity,
+        // then continue in free fall while still colliding with side walls.
+        debris.X = debris.SlopeShape == 2
+            ? debris.SlopeCell.X + 1f + DebrisHalfSizeVoxels
+            : debris.SlopeCell.X - DebrisHalfSizeVoxels;
+        debris.Y = debris.SlopeCell.Y + DebrisHalfSizeVoxels;
+        debris.Velocity = 0f;
+        debris.OnSlope = false;
+        debris.Cell = new Vector3I(Mathf.FloorToInt(debris.X), Mathf.FloorToInt(debris.Y), debris.Cell.Z);
+        if (DebrisFootprintBlocked(tool, debris, debris.X, debris.Y, debris.SlopeCell))
+            return true;
+        debris.Ticks++;
+        return false;
     }
 
     private void StepDebrisTick(VoxelTool tool, ref List<Vector3I>? pendingBreaks)
@@ -835,6 +929,20 @@ public partial class FallingBlockSystem : Node3D
                 debris.Scale = 1f - GD.RandRange(0, 29) * 0.01f;
             }
             debris.LocalAITicks++;
+            if (debris.OnSlope)
+            {
+                bool slopeSideHit = StepDebrisOnSlope(tool, debris);
+                if (slopeSideHit || debris.Ticks >= MaxDebrisTicks || debris.Y < MinWorldY)
+                {
+                    UpdateDebrisVisual(debris);
+                    KillDebrisOnTile(tool, debris, ref pendingBreaks);
+                    RemoveDebrisAt(i);
+                    continue;
+                }
+                UpdateDebrisVisual(debris);
+                continue;
+            }
+
             float previousVelocity = debris.Velocity;
             UpdateFallFluidState(debris, DebrisLocalCenter(debris));
             debris.Velocity = Math.Min(MaxFallVoxelsPerTick, debris.Velocity + GravityVoxelsPerTick);
@@ -846,37 +954,90 @@ public partial class FallingBlockSystem : Node3D
             else if (debris.Frame == 1) debris.Rotation += 0.1f;
             else debris.Rotation += 0.15f;
 
+            float candidateX = debris.X + debris.VelocityX;
             float newY = debris.Y - moveVelocity;
             float oldBottom = debris.Y - DebrisHalfSizeVoxels;
             float newBottom = newY - DebrisHalfSizeVoxels;
             float newTop = newY + DebrisHalfSizeVoxels;
+            int minCellX = Mathf.FloorToInt(candidateX - DebrisHalfSizeVoxels + 0.0001f);
+            int maxCellX = Mathf.FloorToInt(candidateX + DebrisHalfSizeVoxels - 0.0001f);
             int minCellY = Mathf.FloorToInt(newBottom);
             int maxCellY = Mathf.FloorToInt(newTop);
             float? blockingTop = null;
-            for (int cellY = minCellY; cellY <= maxCellY; cellY++)
+            int blockingShape = 0;
+            Vector3I blockingCell = default;
+            bool sideBlocked = false;
+            for (int cellX = minCellX; cellX <= maxCellX && !sideBlocked; cellX++)
             {
-                var probe = new Vector3I(debris.Cell.X, cellY, debris.Cell.Z);
-                int model = (int)tool.GetVoxel(probe);
-                if (!IsDebrisBlockingModel(model)) continue;
-                float top = DebrisBlockingTop(cellY, model);
-                if (top > oldBottom + 0.0001f) continue;
-                if (blockingTop == null || top > blockingTop.Value) blockingTop = top;
+                for (int cellY = minCellY; cellY <= maxCellY; cellY++)
+                {
+                    var probe = new Vector3I(cellX, cellY, debris.Cell.Z);
+                    int model = (int)tool.GetVoxel(probe);
+                    if (!IsDebrisBlockingModel(model)) continue;
+                    float top = DebrisBlockingTop(cellY, model);
+                    if (top > oldBottom + 0.0001f)
+                    {
+                        // Horizontal footprint entered the side/ceiling of a solid cell.
+                        sideBlocked = true;
+                        break;
+                    }
+                    if (blockingTop == null || top > blockingTop.Value)
+                    {
+                        blockingTop = top;
+                        blockingShape = Blocks.ShapeOf(model);
+                        blockingCell = probe;
+                    }
+                }
             }
 
-            if (blockingTop.HasValue)
+            if (sideBlocked)
             {
-                float clampedY = blockingTop.Value + DebrisHalfSizeVoxels;
-                if (clampedY > debris.Y) clampedY = debris.Y;
-                debris.Y = clampedY;
-                debris.Cell = new Vector3I(debris.Cell.X, Mathf.FloorToInt(debris.Y), debris.Cell.Z);
+                debris.X = candidateX;
+                debris.Y = newY;
+                debris.Cell = new Vector3I(Mathf.FloorToInt(debris.X), Mathf.FloorToInt(debris.Y), debris.Cell.Z);
                 UpdateDebrisVisual(debris);
                 KillDebrisOnTile(tool, debris, ref pendingBreaks);
                 RemoveDebrisAt(i);
                 continue;
             }
 
+            if (blockingTop.HasValue && blockingShape is 2 or 3 && debris.Velocity > 0f)
+            {
+                // Top-slope contact: slide along the 45-degree wedge instead of dying.
+                debris.X = candidateX;
+                debris.OnSlope = true;
+                debris.SlopeCell = blockingCell;
+                debris.SlopeShape = blockingShape;
+                debris.Velocity = 0f;
+                debris.VelocityX = 0f;
+                SnapDebrisToSlope(debris);
+                debris.Ticks++;
+                if (debris.Ticks >= MaxDebrisTicks)
+                {
+                    KillDebrisOnTile(tool, debris, ref pendingBreaks);
+                    RemoveDebrisAt(i);
+                    continue;
+                }
+                UpdateDebrisVisual(debris);
+                continue;
+            }
+
+            if (blockingTop.HasValue)
+            {
+                float clampedY = blockingTop.Value + DebrisHalfSizeVoxels;
+                if (clampedY > debris.Y) clampedY = debris.Y;
+                debris.X = candidateX;
+                debris.Y = clampedY;
+                debris.Cell = new Vector3I(Mathf.FloorToInt(debris.X), Mathf.FloorToInt(debris.Y), debris.Cell.Z);
+                UpdateDebrisVisual(debris);
+                KillDebrisOnTile(tool, debris, ref pendingBreaks);
+                RemoveDebrisAt(i);
+                continue;
+            }
+
+            debris.X = candidateX;
             debris.Y = newY;
-            debris.Cell = new Vector3I(debris.Cell.X, Mathf.FloorToInt(debris.Y), debris.Cell.Z);
+            debris.Cell = new Vector3I(Mathf.FloorToInt(debris.X), Mathf.FloorToInt(debris.Y), debris.Cell.Z);
             debris.Ticks++;
             if (debris.Ticks >= MaxDebrisTicks || debris.Cell.Y < MinWorldY)
             {
@@ -906,6 +1067,7 @@ public partial class FallingBlockSystem : Node3D
     {
         if (MainScene?.Terrain == null) return;
         LastDebrisImpactCell = new Vector3I(debris.Cell.X, Mathf.FloorToInt(debris.Y), debris.Cell.Z);
+        LastDebrisImpactX = debris.X;
         LastDebrisImpactY = debris.Y;
         Vector3 worldCenter = MainScene.Terrain.ToGlobal(DebrisLocalCenter(debris));
         SoundManager.PlayAt("Item_127", worldCenter, -5f, 0.1f);
@@ -934,9 +1096,10 @@ public partial class FallingBlockSystem : Node3D
     public readonly record struct DebrisSnapshot(
         int CellX, int CellY, int CellZ,
         int SpawnX, int SpawnY, int SpawnZ,
-        int TileId, float Y, float Velocity, int Ticks, int LocalAITicks,
-        int Frame, float Scale, float Rotation,
-        bool Wet, int WetCount, int WetFluid);
+        int TileId, float X, float Y, float Velocity, float VelocityX,
+        int Ticks, int LocalAITicks, int Frame, float Scale, float Rotation,
+        bool Wet, int WetCount, int WetFluid,
+        bool OnSlope, int SlopeX, int SlopeY, int SlopeZ, int SlopeShape);
 
     public List<DebrisSnapshot> ExportDebrisSnapshots()
     {
@@ -946,9 +1109,10 @@ public partial class FallingBlockSystem : Node3D
             result.Add(new DebrisSnapshot(
                 d.Cell.X, d.Cell.Y, d.Cell.Z,
                 d.SpawnCell.X, d.SpawnCell.Y, d.SpawnCell.Z,
-                d.TileId, d.Y, d.Velocity, d.Ticks, d.LocalAITicks,
-                d.Frame, d.Scale, d.Rotation,
-                d.Wet, d.WetCount, (int)d.WetFluid));
+                d.TileId, d.X, d.Y, d.Velocity, d.VelocityX,
+                d.Ticks, d.LocalAITicks, d.Frame, d.Scale, d.Rotation,
+                d.Wet, d.WetCount, (int)d.WetFluid,
+                d.OnSlope, d.SlopeCell.X, d.SlopeCell.Y, d.SlopeCell.Z, d.SlopeShape));
         }
         return result;
     }
@@ -963,7 +1127,8 @@ public partial class FallingBlockSystem : Node3D
     {
         if (MainScene?.Terrain == null) return;
         int projectileId = CrackedBrickDebrisProjectileId(snapshot.TileId);
-        if (projectileId < 0 || !float.IsFinite(snapshot.Y) || !float.IsFinite(snapshot.Velocity) ||
+        if (projectileId < 0 || !float.IsFinite(snapshot.X) || !float.IsFinite(snapshot.Y) ||
+            !float.IsFinite(snapshot.Velocity) || !float.IsFinite(snapshot.VelocityX) ||
             !float.IsFinite(snapshot.Scale) || !float.IsFinite(snapshot.Rotation))
             return;
         string blockId = CrackedBrickBlockIdForDebris(projectileId);
@@ -977,8 +1142,14 @@ public partial class FallingBlockSystem : Node3D
             ProjectileId = projectileId,
             Cell = cell,
             SpawnCell = spawnCell,
+            X = snapshot.X,
             Y = snapshot.Y,
             Velocity = Math.Clamp(snapshot.Velocity, 0f, MaxFallVoxelsPerTick),
+            VelocityX = Math.Clamp(snapshot.VelocityX,
+                -MaxSlopeSlideVoxelsPerTick, MaxSlopeSlideVoxelsPerTick),
+            OnSlope = snapshot.OnSlope && snapshot.SlopeShape is 2 or 3,
+            SlopeCell = new Vector3I(snapshot.SlopeX, snapshot.SlopeY, snapshot.SlopeZ),
+            SlopeShape = snapshot.OnSlope && snapshot.SlopeShape is 2 or 3 ? snapshot.SlopeShape : 0,
             Ticks = Math.Max(0, snapshot.Ticks),
             LocalAITicks = Math.Max(0, snapshot.LocalAITicks),
             Frame = Math.Clamp(snapshot.Frame, 0, 2),

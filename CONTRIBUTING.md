@@ -33,6 +33,41 @@ python specified_godot.py run
 python specified_godot.py templates --jobs 4
 ```
 
+### Cross-Compiling Windows Export Templates on Linux
+
+You can cross-compile Windows (`x86_64`) export templates—including the companion console wrapper (`*_console.exe`) used by `debug/export_console_wrapper` in `export_presets.cfg`—directly from Linux using MinGW-w64 (or `llvm-mingw`):
+
+1. **Install MinGW-w64** (and ensure `python specified_godot.py setup` has already built the Linux editor once so Mono glue and local `GodotSharp` NuGet packages are generated):
+   ```bash
+   # Arch Linux
+   sudo pacman -S mingw-w64-gcc
+
+   # Ubuntu / Debian
+   sudo apt install mingw-w64
+   ```
+2. **Compile and install Windows templates** into `~/.local/share/godot/export_templates/<version>/`:
+   ```bash
+   # Build both debug and release templates (+ companion *_console.exe wrappers)
+   python specified_godot.py templates --platform windows --template-target all --jobs $(nproc)
+
+   # Release only
+   python specified_godot.py templates --platform windows --template-target release --jobs $(nproc)
+   ```
+   Installed files:
+   - `windows_debug_x86_64.exe` and `windows_debug_x86_64_console.exe`
+   - `windows_release_x86_64.exe` and `windows_release_x86_64_console.exe`
+3. **Pass extra SCons arguments via `--scons-arg` (repeatable)** when customizing the toolchain or build options:
+   ```bash
+   # Example: use llvm-mingw from a custom prefix and disable D3D12
+   python specified_godot.py templates --platform windows --jobs $(nproc) \
+     --scons-arg mingw_prefix=/opt/llvm-mingw \
+     --scons-arg use_llvm=yes \
+     --scons-arg d3d12=no
+   ```
+   - By default Godot uses `windows_subsystem=gui`, which produces both the main `.exe` and the `.console.exe` wrapper; `specified_godot.py` verifies and installs both.
+   - If you explicitly pass `--scons-arg windows_subsystem=console`, Godot emits only the console-subsystem main `.exe` and skips the separate wrapper.
+4. **Exporting from Linux:** Use the `Windows Desktop` preset in `export_presets.cfg` (or run headless export with `--export-release "Windows Desktop" <output.exe>`). Godot's .NET exporter invokes `dotnet publish` for `win-x64` automatically.
+
 ---
 
 ## 2. Obtaining `vanilla-source/` (Decompiled Terraria 1.4.8.5)

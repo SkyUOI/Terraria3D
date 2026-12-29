@@ -67,8 +67,12 @@ public partial class AnglerQuestTests
 
         var milestones = new Dictionary<int, string>
         {
-            [5] = "FuzzyCarrot", [10] = "AnglerHat", [15] = "AnglerVest",
-            [20] = "AnglerPants", [25] = "BottomlessBucket", [30] = "GoldenFishingRod",
+            [5] = "FuzzyCarrot",
+            [10] = "AnglerHat",
+            [15] = "AnglerVest",
+            [20] = "AnglerPants",
+            [25] = "BottomlessBucket",
+            [30] = "GoldenFishingRod",
         };
         foreach (var (done, name) in milestones)
         {

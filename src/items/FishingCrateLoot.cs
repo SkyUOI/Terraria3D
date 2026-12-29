@@ -113,584 +113,654 @@ public static class FishingCrateLoot
 
 
         bool flag = IsHardmodeCrateId(crateItemID);
-        switch (crateItemID) {
+        switch (crateItemID)
+        {
             case 2334:
-            case 3979: {
-                bool flag3 = true;
-                while (flag3) {
-                    if (flag && flag3 && Next(200) == 0) {
-                        Drop(3064);
-                        flag3 = false;
-                    }
-
-                    if (flag3 && Next(40) == 0) {
-                        Drop(3200);
-                        flag3 = false;
-                    }
-
-                    if (flag3 && Next(40) == 0) {
-                        Drop(3201);
-                        flag3 = false;
-                    }
-
-                    if (flag && flag3 && Next(25) == 0) {
-                        Drop(2424);
-                        flag3 = false;
-                    }
-
-                    if (Next(20) == 0) {
-                        int num4 = Next(6);
-                        switch (num4) {
-                            case 0:
-                                num4 = 285;
-                                break;
-                            case 1:
-                                num4 = 953;
-                                break;
-                            case 2:
-                                num4 = 4341;
-                                break;
-                            case 3:
-                                num4 = 3068;
-                                break;
-                            case 4:
-                                num4 = 3084;
-                                break;
-                            case 5:
-                                num4 = 6165;
-                                break;
+            case 3979:
+                {
+                    bool flag3 = true;
+                    while (flag3)
+                    {
+                        if (flag && flag3 && Next(200) == 0)
+                        {
+                            Drop(3064);
+                            flag3 = false;
                         }
 
-                        Drop(num4);
-                        flag3 = false;
-                    }
-
-                    if (!flag && flag3 && Next(50) == 0) {
-                        Drop(997);
-                        flag3 = false;
-                    }
-
-                    if (Next(7) == 0) {
-                        int item4;
-                        int stack7;
-                        if (Next(3) == 0) {
-                            item4 = 73;
-                            stack7 = NextRange(1, 6);
-                        }
-                        else {
-                            item4 = 72;
-                            stack7 = NextRange(20, 91);
+                        if (flag3 && Next(40) == 0)
+                        {
+                            Drop(3200);
+                            flag3 = false;
                         }
 
-                        Drop(item4, stack7);
-                        flag3 = false;
-                    }
-
-                    if (Next(7) == 0) {
-                        int num5 = Next(4);
-                        switch (num5) {
-                            case 0:
-                                num5 = 12;
-                                break;
-                            case 1:
-                                num5 = 699;
-                                break;
-                            case 2:
-                                num5 = 11;
-                                break;
-                            case 3:
-                                num5 = 700;
-                                break;
+                        if (flag3 && Next(40) == 0)
+                        {
+                            Drop(3201);
+                            flag3 = false;
                         }
 
-                        if (Next(2) == 0 && flag) {
-                            num5 = Next(2);
-                            switch (num5) {
+                        if (flag && flag3 && Next(25) == 0)
+                        {
+                            Drop(2424);
+                            flag3 = false;
+                        }
+
+                        if (Next(20) == 0)
+                        {
+                            int num4 = Next(6);
+                            switch (num4)
+                            {
                                 case 0:
-                                    num5 = 364;
+                                    num4 = 285;
                                     break;
                                 case 1:
-                                    num5 = 1104;
-                                    break;
-                            }
-                        }
-
-                        int stack8 = NextRange(4, 16);
-                        Drop(num5, stack8);
-                        flag3 = false;
-                    }
-                    else if (Next(8) == 0) {
-                        int num6 = Next(4);
-                        switch (num6) {
-                            case 0:
-                                num6 = 20;
-                                break;
-                            case 1:
-                                num6 = 703;
-                                break;
-                            case 2:
-                                num6 = 22;
-                                break;
-                            case 3:
-                                num6 = 704;
-                                break;
-                            case 4:
-                                num6 = 21;
-                                break;
-                            case 5:
-                                num6 = 705;
-                                break;
-                            case 6:
-                                num6 = 19;
-                                break;
-                            case 7:
-                                num6 = 706;
-                                break;
-                        }
-
-                        int stack9 = NextRange(2, 6);
-                        if (Next(2) == 0 && flag) {
-                            num6 = Next(2);
-                            switch (num6) {
-                                case 0:
-                                    num6 = 381;
-                                    break;
-                                case 1:
-                                    num6 = 1184;
+                                    num4 = 953;
                                     break;
                                 case 2:
-                                    num6 = 382;
+                                    num4 = 4341;
                                     break;
                                 case 3:
-                                    num6 = 1191;
+                                    num4 = 3068;
                                     break;
                                 case 4:
-                                    num6 = 391;
+                                    num4 = 3084;
                                     break;
                                 case 5:
-                                    num6 = 1198;
+                                    num4 = 6165;
                                     break;
                             }
 
-                            stack9 = NextRange(2, 4);
+                            Drop(num4);
+                            flag3 = false;
                         }
 
-                        Drop(num6, stack9);
-                        flag3 = false;
+                        if (!flag && flag3 && Next(50) == 0)
+                        {
+                            Drop(997);
+                            flag3 = false;
+                        }
+
+                        if (Next(7) == 0)
+                        {
+                            int item4;
+                            int stack7;
+                            if (Next(3) == 0)
+                            {
+                                item4 = 73;
+                                stack7 = NextRange(1, 6);
+                            }
+                            else
+                            {
+                                item4 = 72;
+                                stack7 = NextRange(20, 91);
+                            }
+
+                            Drop(item4, stack7);
+                            flag3 = false;
+                        }
+
+                        if (Next(7) == 0)
+                        {
+                            int num5 = Next(4);
+                            switch (num5)
+                            {
+                                case 0:
+                                    num5 = 12;
+                                    break;
+                                case 1:
+                                    num5 = 699;
+                                    break;
+                                case 2:
+                                    num5 = 11;
+                                    break;
+                                case 3:
+                                    num5 = 700;
+                                    break;
+                            }
+
+                            if (Next(2) == 0 && flag)
+                            {
+                                num5 = Next(2);
+                                switch (num5)
+                                {
+                                    case 0:
+                                        num5 = 364;
+                                        break;
+                                    case 1:
+                                        num5 = 1104;
+                                        break;
+                                }
+                            }
+
+                            int stack8 = NextRange(4, 16);
+                            Drop(num5, stack8);
+                            flag3 = false;
+                        }
+                        else if (Next(8) == 0)
+                        {
+                            int num6 = Next(4);
+                            switch (num6)
+                            {
+                                case 0:
+                                    num6 = 20;
+                                    break;
+                                case 1:
+                                    num6 = 703;
+                                    break;
+                                case 2:
+                                    num6 = 22;
+                                    break;
+                                case 3:
+                                    num6 = 704;
+                                    break;
+                                case 4:
+                                    num6 = 21;
+                                    break;
+                                case 5:
+                                    num6 = 705;
+                                    break;
+                                case 6:
+                                    num6 = 19;
+                                    break;
+                                case 7:
+                                    num6 = 706;
+                                    break;
+                            }
+
+                            int stack9 = NextRange(2, 6);
+                            if (Next(2) == 0 && flag)
+                            {
+                                num6 = Next(2);
+                                switch (num6)
+                                {
+                                    case 0:
+                                        num6 = 381;
+                                        break;
+                                    case 1:
+                                        num6 = 1184;
+                                        break;
+                                    case 2:
+                                        num6 = 382;
+                                        break;
+                                    case 3:
+                                        num6 = 1191;
+                                        break;
+                                    case 4:
+                                        num6 = 391;
+                                        break;
+                                    case 5:
+                                        num6 = 1198;
+                                        break;
+                                }
+
+                                stack9 = NextRange(2, 4);
+                            }
+
+                            Drop(num6, stack9);
+                            flag3 = false;
+                        }
+
+                        if (Next(7) == 0)
+                        {
+                            int num7 = Next(10);
+                            switch (num7)
+                            {
+                                case 0:
+                                    num7 = 288;
+                                    break;
+                                case 1:
+                                    num7 = 290;
+                                    break;
+                                case 2:
+                                    num7 = 292;
+                                    break;
+                                case 3:
+                                    num7 = 299;
+                                    break;
+                                case 4:
+                                    num7 = 298;
+                                    break;
+                                case 5:
+                                    num7 = 304;
+                                    break;
+                                case 6:
+                                    num7 = 291;
+                                    break;
+                                case 7:
+                                    num7 = 2322;
+                                    break;
+                                case 8:
+                                    num7 = 2323;
+                                    break;
+                                case 9:
+                                    num7 = 2329;
+                                    break;
+                            }
+
+                            int stack10 = NextRange(1, 4);
+                            Drop(num7, stack10);
+                            flag3 = false;
+                        }
                     }
 
-                    if (Next(7) == 0) {
-                        int num7 = Next(10);
-                        switch (num7) {
+                    if (Next(3) == 0)
+                    {
+                        int num8 = Next(2);
+                        switch (num8)
+                        {
                             case 0:
-                                num7 = 288;
+                                num8 = 28;
                                 break;
                             case 1:
-                                num7 = 290;
-                                break;
-                            case 2:
-                                num7 = 292;
-                                break;
-                            case 3:
-                                num7 = 299;
-                                break;
-                            case 4:
-                                num7 = 298;
-                                break;
-                            case 5:
-                                num7 = 304;
-                                break;
-                            case 6:
-                                num7 = 291;
-                                break;
-                            case 7:
-                                num7 = 2322;
-                                break;
-                            case 8:
-                                num7 = 2323;
-                                break;
-                            case 9:
-                                num7 = 2329;
+                                num8 = 110;
                                 break;
                         }
 
-                        int stack10 = NextRange(1, 4);
-                        Drop(num7, stack10);
-                        flag3 = false;
-                    }
-                }
-
-                if (Next(3) == 0) {
-                    int num8 = Next(2);
-                    switch (num8) {
-                        case 0:
-                            num8 = 28;
-                            break;
-                        case 1:
-                            num8 = 110;
-                            break;
+                        int stack11 = NextRange(5, 16);
+                        Drop(num8, stack11);
                     }
 
-                    int stack11 = NextRange(5, 16);
-                    Drop(num8, stack11);
-                }
+                    if (Next(3) == 0)
+                    {
+                        int item5 = ((Next(3) != 0) ? 2674 : 2675);
+                        int stack12 = NextRange(1, 5);
+                        Drop(item5, stack12);
+                    }
 
-                if (Next(3) == 0) {
-                    int item5 = ((Next(3) != 0) ? 2674 : 2675);
-                    int stack12 = NextRange(1, 5);
-                    Drop(item5, stack12);
+                    return drops;
                 }
-
-                return drops;
-            }
             case 2335:
-            case 3980: {
-                bool flag4 = true;
-                while (flag4) {
-                    if (flag && flag4 && Next(60) == 0) {
-                        Drop(3064);
-                        flag4 = false;
-                    }
-
-                    if (flag4 && Next(25) == 0) {
-                        Drop(2501);
-                        flag4 = false;
-                    }
-
-                    if (flag4 && Next(20) == 0) {
-                        Drop(2587);
-                        flag4 = false;
-                    }
-
-                    if (flag4 && Next(15) == 0) {
-                        Drop(2608);
-                        flag4 = false;
-                    }
-
-                    if (flag4 && Next(20) == 0) {
-                        Drop(3200);
-                        flag4 = false;
-                    }
-
-                    if (flag4 && Next(20) == 0) {
-                        Drop(3201);
-                        flag4 = false;
-                    }
-
-                    if (Next(4) == 0) {
-                        int item6 = 73;
-                        int stack13 = NextRange(5, 11);
-                        Drop(item6, stack13);
-                        flag4 = false;
-                    }
-
-                    if (Next(6) == 0) {
-                        int num9 = Next(6);
-                        switch (num9) {
-                            case 0:
-                                num9 = 12;
-                                break;
-                            case 1:
-                                num9 = 699;
-                                break;
-                            case 2:
-                                num9 = 11;
-                                break;
-                            case 3:
-                                num9 = 700;
-                                break;
-                            case 4:
-                                num9 = 14;
-                                break;
-                            case 5:
-                                num9 = 701;
-                                break;
+            case 3980:
+                {
+                    bool flag4 = true;
+                    while (flag4)
+                    {
+                        if (flag && flag4 && Next(60) == 0)
+                        {
+                            Drop(3064);
+                            flag4 = false;
                         }
 
-                        if (Next(2) == 0 && flag) {
-                            num9 = Next(4);
-                            switch (num9) {
+                        if (flag4 && Next(25) == 0)
+                        {
+                            Drop(2501);
+                            flag4 = false;
+                        }
+
+                        if (flag4 && Next(20) == 0)
+                        {
+                            Drop(2587);
+                            flag4 = false;
+                        }
+
+                        if (flag4 && Next(15) == 0)
+                        {
+                            Drop(2608);
+                            flag4 = false;
+                        }
+
+                        if (flag4 && Next(20) == 0)
+                        {
+                            Drop(3200);
+                            flag4 = false;
+                        }
+
+                        if (flag4 && Next(20) == 0)
+                        {
+                            Drop(3201);
+                            flag4 = false;
+                        }
+
+                        if (Next(4) == 0)
+                        {
+                            int item6 = 73;
+                            int stack13 = NextRange(5, 11);
+                            Drop(item6, stack13);
+                            flag4 = false;
+                        }
+
+                        if (Next(6) == 0)
+                        {
+                            int num9 = Next(6);
+                            switch (num9)
+                            {
                                 case 0:
-                                    num9 = 364;
+                                    num9 = 12;
                                     break;
                                 case 1:
-                                    num9 = 1104;
+                                    num9 = 699;
                                     break;
                                 case 2:
-                                    num9 = 365;
+                                    num9 = 11;
                                     break;
                                 case 3:
-                                    num9 = 1105;
+                                    num9 = 700;
                                     break;
-                            }
-                        }
-
-                        int stack14 = NextRange(12, 22);
-                        Drop(num9, stack14);
-                        flag4 = false;
-                    }
-                    else if (Next(4) == 0) {
-                        int num10 = Next(6);
-                        switch (num10) {
-                            case 0:
-                                num10 = 20;
-                                break;
-                            case 1:
-                                num10 = 703;
-                                break;
-                            case 2:
-                                num10 = 22;
-                                break;
-                            case 3:
-                                num10 = 704;
-                                break;
-                            case 4:
-                                num10 = 21;
-                                break;
-                            case 5:
-                                num10 = 705;
-                                break;
-                        }
-
-                        int num11 = NextRange(4, 8);
-                        if (Next(3) != 0 && flag) {
-                            num10 = Next(4);
-                            switch (num10) {
-                                case 0:
-                                    num10 = 381;
+                                case 4:
+                                    num9 = 14;
                                     break;
-                                case 1:
-                                    num10 = 1184;
-                                    break;
-                                case 2:
-                                    num10 = 382;
-                                    break;
-                                case 3:
-                                    num10 = 1191;
+                                case 5:
+                                    num9 = 701;
                                     break;
                             }
 
-                            num11 -= Next(2);
+                            if (Next(2) == 0 && flag)
+                            {
+                                num9 = Next(4);
+                                switch (num9)
+                                {
+                                    case 0:
+                                        num9 = 364;
+                                        break;
+                                    case 1:
+                                        num9 = 1104;
+                                        break;
+                                    case 2:
+                                        num9 = 365;
+                                        break;
+                                    case 3:
+                                        num9 = 1105;
+                                        break;
+                                }
+                            }
+
+                            int stack14 = NextRange(12, 22);
+                            Drop(num9, stack14);
+                            flag4 = false;
+                        }
+                        else if (Next(4) == 0)
+                        {
+                            int num10 = Next(6);
+                            switch (num10)
+                            {
+                                case 0:
+                                    num10 = 20;
+                                    break;
+                                case 1:
+                                    num10 = 703;
+                                    break;
+                                case 2:
+                                    num10 = 22;
+                                    break;
+                                case 3:
+                                    num10 = 704;
+                                    break;
+                                case 4:
+                                    num10 = 21;
+                                    break;
+                                case 5:
+                                    num10 = 705;
+                                    break;
+                            }
+
+                            int num11 = NextRange(4, 8);
+                            if (Next(3) != 0 && flag)
+                            {
+                                num10 = Next(4);
+                                switch (num10)
+                                {
+                                    case 0:
+                                        num10 = 381;
+                                        break;
+                                    case 1:
+                                        num10 = 1184;
+                                        break;
+                                    case 2:
+                                        num10 = 382;
+                                        break;
+                                    case 3:
+                                        num10 = 1191;
+                                        break;
+                                }
+
+                                num11 -= Next(2);
+                            }
+
+                            Drop(num10, num11);
+                            flag4 = false;
                         }
 
-                        Drop(num10, num11);
-                        flag4 = false;
-                    }
+                        if (Next(4) == 0)
+                        {
+                            int num12 = Next(8);
+                            switch (num12)
+                            {
+                                case 0:
+                                    num12 = 288;
+                                    break;
+                                case 1:
+                                    num12 = 296;
+                                    break;
+                                case 2:
+                                    num12 = 304;
+                                    break;
+                                case 3:
+                                    num12 = 305;
+                                    break;
+                                case 4:
+                                    num12 = 2322;
+                                    break;
+                                case 5:
+                                    num12 = 2323;
+                                    break;
+                                case 6:
+                                    num12 = 2324;
+                                    break;
+                                case 7:
+                                    num12 = 2327;
+                                    break;
+                            }
 
-                    if (Next(4) == 0) {
-                        int num12 = Next(8);
-                        switch (num12) {
-                            case 0:
-                                num12 = 288;
-                                break;
-                            case 1:
-                                num12 = 296;
-                                break;
-                            case 2:
-                                num12 = 304;
-                                break;
-                            case 3:
-                                num12 = 305;
-                                break;
-                            case 4:
-                                num12 = 2322;
-                                break;
-                            case 5:
-                                num12 = 2323;
-                                break;
-                            case 6:
-                                num12 = 2324;
-                                break;
-                            case 7:
-                                num12 = 2327;
-                                break;
+                            int stack15 = NextRange(2, 5);
+                            Drop(num12, stack15);
+                            flag4 = false;
                         }
-
-                        int stack15 = NextRange(2, 5);
-                        Drop(num12, stack15);
-                        flag4 = false;
                     }
-                }
 
-                if (Next(2) == 0) {
-                    int item7 = NextRange(188, 190);
-                    int stack16 = NextRange(5, 16);
-                    Drop(item7, stack16);
-                }
+                    if (Next(2) == 0)
+                    {
+                        int item7 = NextRange(188, 190);
+                        int stack16 = NextRange(5, 16);
+                        Drop(item7, stack16);
+                    }
 
-                if (Next(2) == 0) {
-                    int item8 = ((Next(3) != 0) ? 2675 : 2676);
-                    int stack17 = NextRange(2, 5);
-                    Drop(item8, stack17);
-                }
+                    if (Next(2) == 0)
+                    {
+                        int item8 = ((Next(3) != 0) ? 2675 : 2676);
+                        int stack17 = NextRange(2, 5);
+                        Drop(item8, stack17);
+                    }
 
-                return drops;
-            }
+                    return drops;
+                }
             case 2336:
-            case 3981: {
-                bool flag2 = true;
-                while (flag2) {
-                    if (flag && flag2 && Next(20) == 0) {
-                        Drop(3064);
-                        flag2 = false;
-                    }
-
-                    if (flag2 && Next(8) == 0) {
-                        Drop(29);
-                        flag2 = false;
-                    }
-
-                    if (flag2 && Next(10) == 0) {
-                        Drop(2491);
-                        flag2 = false;
-                    }
-
-                    if (Next(3) == 0) {
-                        int item = 73;
-                        int stack = NextRange(8, 21);
-                        Drop(item, stack);
-                        flag2 = false;
-                    }
-
-                    if (Next(5) == 0) {
-                        int num = Next(4);
-                        switch (num) {
-                            case 0:
-                                num = 14;
-                                break;
-                            case 1:
-                                num = 701;
-                                break;
-                            case 2:
-                                num = 13;
-                                break;
-                            case 3:
-                                num = 702;
-                                break;
+            case 3981:
+                {
+                    bool flag2 = true;
+                    while (flag2)
+                    {
+                        if (flag && flag2 && Next(20) == 0)
+                        {
+                            Drop(3064);
+                            flag2 = false;
                         }
 
-                        if (Next(2) == 0 && flag) {
-                            num = Next(4);
-                            switch (num) {
+                        if (flag2 && Next(8) == 0)
+                        {
+                            Drop(29);
+                            flag2 = false;
+                        }
+
+                        if (flag2 && Next(10) == 0)
+                        {
+                            Drop(2491);
+                            flag2 = false;
+                        }
+
+                        if (Next(3) == 0)
+                        {
+                            int item = 73;
+                            int stack = NextRange(8, 21);
+                            Drop(item, stack);
+                            flag2 = false;
+                        }
+
+                        if (Next(5) == 0)
+                        {
+                            int num = Next(4);
+                            switch (num)
+                            {
                                 case 0:
-                                    num = 365;
+                                    num = 14;
                                     break;
                                 case 1:
-                                    num = 1105;
+                                    num = 701;
                                     break;
                                 case 2:
-                                    num = 366;
+                                    num = 13;
                                     break;
                                 case 3:
-                                    num = 1106;
+                                    num = 702;
                                     break;
                             }
+
+                            if (Next(2) == 0 && flag)
+                            {
+                                num = Next(4);
+                                switch (num)
+                                {
+                                    case 0:
+                                        num = 365;
+                                        break;
+                                    case 1:
+                                        num = 1105;
+                                        break;
+                                    case 2:
+                                        num = 366;
+                                        break;
+                                    case 3:
+                                        num = 1106;
+                                        break;
+                                }
+                            }
+
+                            int stack2 = NextRange(25, 35);
+                            Drop(num, stack2);
+                            flag2 = false;
                         }
+                        else
+                        {
+                            if (Next(3) != 0)
+                                continue;
 
-                        int stack2 = NextRange(25, 35);
-                        Drop(num, stack2);
-                        flag2 = false;
-                    }
-                    else {
-                        if (Next(3) != 0)
-                            continue;
-
-                        int num2 = Next(4);
-                        switch (num2) {
-                            case 0:
-                                num2 = 21;
-                                break;
-                            case 1:
-                                num2 = 19;
-                                break;
-                            case 2:
-                                num2 = 705;
-                                break;
-                            case 3:
-                                num2 = 706;
-                                break;
-                        }
-
-                        if (Next(3) != 0 && flag) {
-                            num2 = Next(4);
-                            switch (num2) {
+                            int num2 = Next(4);
+                            switch (num2)
+                            {
                                 case 0:
-                                    num2 = 382;
+                                    num2 = 21;
                                     break;
                                 case 1:
-                                    num2 = 391;
+                                    num2 = 19;
                                     break;
                                 case 2:
-                                    num2 = 1191;
+                                    num2 = 705;
                                     break;
                                 case 3:
-                                    num2 = 1198;
+                                    num2 = 706;
                                     break;
                             }
+
+                            if (Next(3) != 0 && flag)
+                            {
+                                num2 = Next(4);
+                                switch (num2)
+                                {
+                                    case 0:
+                                        num2 = 382;
+                                        break;
+                                    case 1:
+                                        num2 = 391;
+                                        break;
+                                    case 2:
+                                        num2 = 1191;
+                                        break;
+                                    case 3:
+                                        num2 = 1198;
+                                        break;
+                                }
+                            }
+
+                            int stack3 = NextRange(8, 12);
+                            Drop(num2, stack3);
+                            flag2 = false;
+                        }
+                    }
+
+                    if (Next(3) == 0)
+                    {
+                        int num3 = Next(5);
+                        switch (num3)
+                        {
+                            case 0:
+                                num3 = 288;
+                                break;
+                            case 1:
+                                num3 = 296;
+                                break;
+                            case 2:
+                                num3 = 305;
+                                break;
+                            case 3:
+                                num3 = 2322;
+                                break;
+                            case 4:
+                                num3 = 2323;
+                                break;
                         }
 
-                        int stack3 = NextRange(8, 12);
-                        Drop(num2, stack3);
-                        flag2 = false;
-                    }
-                }
-
-                if (Next(3) == 0) {
-                    int num3 = Next(5);
-                    switch (num3) {
-                        case 0:
-                            num3 = 288;
-                            break;
-                        case 1:
-                            num3 = 296;
-                            break;
-                        case 2:
-                            num3 = 305;
-                            break;
-                        case 3:
-                            num3 = 2322;
-                            break;
-                        case 4:
-                            num3 = 2323;
-                            break;
+                        int stack4 = NextRange(2, 6);
+                        Drop(num3, stack4);
                     }
 
-                    int stack4 = NextRange(2, 6);
-                    Drop(num3, stack4);
+                    if (Next(2) == 0)
+                    {
+                        int item2 = NextRange(188, 190);
+                        int stack5 = NextRange(5, 21);
+                        Drop(item2, stack5);
+                    }
+
+                    if (Next(3) != 0)
+                    {
+                        int item3 = 2676;
+                        int stack6 = NextRange(3, 8);
+                        Drop(item3, stack6);
+                    }
+
+                    if (Next(30) == 0 && !flag)
+                        Drop(989);
+
+                    if (Next(15) == 0 && flag)
+                        Drop(989);
+
+                    return drops;
                 }
-
-                if (Next(2) == 0) {
-                    int item2 = NextRange(188, 190);
-                    int stack5 = NextRange(5, 21);
-                    Drop(item2, stack5);
-                }
-
-                if (Next(3) != 0) {
-                    int item3 = 2676;
-                    int stack6 = NextRange(3, 8);
-                    Drop(item3, stack6);
-                }
-
-                if (Next(30) == 0 && !flag)
-                    Drop(989);
-
-                if (Next(15) == 0 && flag)
-                    Drop(989);
-
-                return drops;
-            }
         }
 
         int maxValue = 1;
         bool flag5 = true;
-        while (flag5) {
-            if ((crateItemID == 5002 || crateItemID == 5003) && flag5 && Next(maxValue) == 0) {
+        while (flag5)
+        {
+            if ((crateItemID == 5002 || crateItemID == 5003) && flag5 && Next(maxValue) == 0)
+            {
                 int num13 = Next(4);
-                if (Next(10) == 0) {
+                if (Next(10) == 0)
+                {
                     num13 = 863;
                 }
-                else {
-                    switch (num13) {
+                else
+                {
+                    switch (num13)
+                    {
                         case 0:
                             num13 = 186;
                             break;
@@ -710,9 +780,11 @@ public static class FishingCrateLoot
                 flag5 = false;
             }
 
-            if ((crateItemID == 3203 || crateItemID == 3982) && flag5 && Next(maxValue) == 0) {
+            if ((crateItemID == 3203 || crateItemID == 3982) && flag5 && Next(maxValue) == 0)
+            {
                 int item9;
-                switch (Next(5)) {
+                switch (Next(5))
+                {
                     case 0:
                         item9 = 162;
                         break;
@@ -734,9 +806,11 @@ public static class FishingCrateLoot
                 flag5 = false;
             }
 
-            if ((crateItemID == 3204 || crateItemID == 3983) && flag5 && Next(maxValue) == 0) {
+            if ((crateItemID == 3204 || crateItemID == 3983) && flag5 && Next(maxValue) == 0)
+            {
                 int item10;
-                switch (Next(5)) {
+                switch (Next(5))
+                {
                     case 0:
                         item10 = 800;
                         break;
@@ -758,16 +832,19 @@ public static class FishingCrateLoot
                 flag5 = false;
             }
 
-            if ((crateItemID == 3205 || crateItemID == 3984) && flag5 && Next(maxValue) == 0) {
+            if ((crateItemID == 3205 || crateItemID == 3984) && flag5 && Next(maxValue) == 0)
+            {
                 int item11 = 3085;
                 Drop(item11);
                 flag5 = false;
                 if (Next(2) == 0)
                     Drop(149, NextRange(5, 16));
 
-                if (Next(2) == 0) {
+                if (Next(2) == 0)
+                {
                     int item12;
-                    switch (Next(3)) {
+                    switch (Next(3))
+                    {
                         case 0:
                             item12 = 134;
                             break;
@@ -784,9 +861,11 @@ public static class FishingCrateLoot
                 }
             }
 
-            if ((crateItemID == 3206 || crateItemID == 3985) && flag5 && Next(maxValue) == 0) {
+            if ((crateItemID == 3206 || crateItemID == 3985) && flag5 && Next(maxValue) == 0)
+            {
                 int item13;
-                switch (Next(4)) {
+                switch (Next(4))
+                {
                     case 0:
                         item13 = 158;
                         break;
@@ -805,16 +884,20 @@ public static class FishingCrateLoot
                 flag5 = false;
             }
 
-            if ((crateItemID == 3208 || crateItemID == 3987) && flag5 && Next(maxValue) == 0) {
-                if (Next(20) == 0) {
+            if ((crateItemID == 3208 || crateItemID == 3987) && flag5 && Next(maxValue) == 0)
+            {
+                if (Next(20) == 0)
+                {
                     int num14 = Next(5);
                     num14 = 3017;
                     Drop(num14);
                     flag5 = false;
                 }
-                else {
+                else
+                {
                     int item14;
-                    switch (Next(5)) {
+                    switch (Next(5))
+                    {
                         case 0:
                             item14 = 212;
                             break;
@@ -837,7 +920,8 @@ public static class FishingCrateLoot
                 }
             }
 
-            if ((crateItemID == 4405 || crateItemID == 4406) && flag5 && Next(maxValue) == 0) {
+            if ((crateItemID == 4405 || crateItemID == 4406) && flag5 && Next(maxValue) == 0)
+            {
                 short num15 = Pick(new short[7] {
                     670,
                     724,
@@ -848,14 +932,17 @@ public static class FishingCrateLoot
                     6153
                 });
 
-                                Drop(num15);
+                Drop(num15);
                 flag5 = false;
             }
 
-            if (crateItemID == 4407 || crateItemID == 4408) {
-                if (flag5 && Next(maxValue) == 0) {
+            if (crateItemID == 4407 || crateItemID == 4408)
+            {
+                if (flag5 && Next(maxValue) == 0)
+                {
                     int item15;
-                    switch (Next(8)) {
+                    switch (Next(8))
+                    {
                         case 0:
                             item15 = 4056;
                             break;
@@ -886,37 +973,45 @@ public static class FishingCrateLoot
                     flag5 = false;
                 }
 
-                if (Next(4) == 0) {
+                if (Next(4) == 0)
+                {
                     int item16 = 4423;
                     int stack19 = NextRange(4, 7);
                     Drop(item16, stack19);
                     flag5 = false;
                 }
 
-                if (Next(2) == 0) {
+                if (Next(2) == 0)
+                {
                     int item17 = 3380;
                     int stack20 = NextRange(10, 17);
                     Drop(item17, stack20);
                     flag5 = false;
                 }
 
-                if (Next(35) == 0) {
+                if (Next(35) == 0)
+                {
                     Drop(857);
                     flag5 = false;
                 }
             }
 
-            if (crateItemID == 4877 || crateItemID == 4878) {
-                if (flag5 && Next(maxValue) == 0) {
-                    if (Next(20) == 0) {
+            if (crateItemID == 4877 || crateItemID == 4878)
+            {
+                if (flag5 && Next(maxValue) == 0)
+                {
+                    if (Next(20) == 0)
+                    {
                         int num16 = Next(5);
                         num16 = 906;
                         Drop(num16);
                         flag5 = false;
                     }
-                    else {
+                    else
+                    {
                         int item18;
-                        switch (Next(5)) {
+                        switch (Next(5))
+                        {
                             case 0:
                                 item18 = 4822;
                                 break;
@@ -938,7 +1033,8 @@ public static class FishingCrateLoot
                         flag5 = false;
                     }
 
-                    if (Next(4) == 0) {
+                    if (Next(4) == 0)
+                    {
                         int item19 = 4858;
                         int stack21 = 2;
                         Drop(item19, stack21);
@@ -948,16 +1044,19 @@ public static class FishingCrateLoot
 
                 Drop(4879);
                 flag5 = false;
-                if (Next(3) == 0) {
+                if (Next(3) == 0)
+                {
                     int item20 = 4824;
                     int stack22 = NextRange(7, 11);
                     Drop(item20, stack22);
                     flag5 = false;
                 }
 
-                if (Next(2) == 0) {
+                if (Next(2) == 0)
+                {
                     int num17 = Next(5);
-                    switch (num17) {
+                    switch (num17)
+                    {
                         case 0:
                             num17 = 4902;
                             break;
@@ -980,16 +1079,19 @@ public static class FishingCrateLoot
                 }
             }
 
-            if (Next(4) == 0) {
+            if (Next(4) == 0)
+            {
                 int item21 = 73;
                 int stack23 = NextRange(5, 13);
                 Drop(item21, stack23);
                 flag5 = false;
             }
 
-            if (Next(7) == 0) {
+            if (Next(7) == 0)
+            {
                 int num18 = Next(8);
-                switch (num18) {
+                switch (num18)
+                {
                     case 0:
                         num18 = 12;
                         break;
@@ -1019,9 +1121,11 @@ public static class FishingCrateLoot
                 if (crateItemID == 4877 || crateItemID == 4878)
                     num18 = 174;
 
-                if (Next(2) == 0 && flag) {
+                if (Next(2) == 0 && flag)
+                {
                     num18 = Next(6);
-                    switch (num18) {
+                    switch (num18)
+                    {
                         case 0:
                             num18 = 364;
                             break;
@@ -1052,7 +1156,8 @@ public static class FishingCrateLoot
                 continue;
 
             int num19 = Next(6);
-            switch (num19) {
+            switch (num19)
+            {
                 case 0:
                     num19 = 22;
                     break;
@@ -1077,9 +1182,11 @@ public static class FishingCrateLoot
             if (crateItemID == 4877 || crateItemID == 4878)
                 num19 = 175;
 
-            if (Next(3) != 0 && flag) {
+            if (Next(3) != 0 && flag)
+            {
                 num19 = Next(6);
-                switch (num19) {
+                switch (num19)
+                {
                     case 0:
                         num19 = 381;
                         break;
@@ -1107,9 +1214,11 @@ public static class FishingCrateLoot
             flag5 = false;
         }
 
-        if (Next(4) == 0) {
+        if (Next(4) == 0)
+        {
             int num21 = Next(6);
-            switch (num21) {
+            switch (num21)
+            {
                 case 0:
                     num21 = 288;
                     break;
@@ -1135,44 +1244,53 @@ public static class FishingCrateLoot
             flag5 = false;
         }
 
-        if (Next(2) == 0) {
+        if (Next(2) == 0)
+        {
             int item22 = NextRange(188, 190);
             int stack26 = NextRange(5, 18);
             Drop(item22, stack26);
         }
 
-        if (Next(2) == 0) {
+        if (Next(2) == 0)
+        {
             int item23 = ((Next(2) != 0) ? 2675 : 2676);
             int stack27 = NextRange(2, 7);
             Drop(item23, stack27);
         }
 
-        if (crateItemID == 5002 || crateItemID == 5003) {
-            if (Next(5) == 0) {
+        if (crateItemID == 5002 || crateItemID == 5003)
+        {
+            if (Next(5) == 0)
+            {
                 int item24 = 5527;
                 Drop(item24);
             }
 
-            if (Next(3) == 0) {
+            if (Next(3) == 0)
+            {
                 int item25 = 4090;
                 int stack28 = NextRange(20, 51);
                 Drop(item25, stack28);
             }
 
-            if (Next(10) == 0) {
+            if (Next(10) == 0)
+            {
                 int item26 = 4460;
                 Drop(item26);
             }
 
-            if (Next(10) == 0) {
+            if (Next(10) == 0)
+            {
                 int item27 = 4425;
                 Drop(item27);
             }
         }
 
-        if ((crateItemID == 3205 || crateItemID == 3984) && Next(2) == 0) {
+        if ((crateItemID == 3205 || crateItemID == 3984) && Next(2) == 0)
+        {
             int num22 = Next(25);
-            switch (num22) {
+            switch (num22)
+            {
                 case 0:
                     num22 = 1438;
                     break;
@@ -1253,27 +1371,33 @@ public static class FishingCrateLoot
             Drop(num22);
         }
 
-        if (crateItemID == 3208 || crateItemID == 3987) {
-            if (Next(3) == 0) {
+        if (crateItemID == 3208 || crateItemID == 3987)
+        {
+            if (Next(3) == 0)
+            {
                 int item28 = 4564;
                 int stack29 = NextRange(20, 51);
                 Drop(item28, stack29);
             }
 
-            if (Next(20) == 0) {
+            if (Next(20) == 0)
+            {
                 int item29 = 753;
                 Drop(item29);
             }
         }
 
-        if ((crateItemID == 4405 || crateItemID == 4406) && Next(20) == 0) {
+        if ((crateItemID == 4405 || crateItemID == 4406) && Next(20) == 0)
+        {
             int item30 = 669;
             Drop(item30);
         }
 
-        if ((crateItemID == 4407 || crateItemID == 4408) && Next(2) == 0) {
+        if ((crateItemID == 4407 || crateItemID == 4408) && Next(2) == 0)
+        {
             int num23 = Next(14);
-            switch (num23) {
+            switch (num23)
+            {
                 case 0:
                     num23 = 4639;
                     break;
@@ -1321,10 +1445,13 @@ public static class FishingCrateLoot
             Drop(num23);
         }
 
-        if (crateItemID == 3206 || crateItemID == 3985) {
-            if (Next(2) == 0) {
+        if (crateItemID == 3206 || crateItemID == 3985)
+        {
+            if (Next(2) == 0)
+            {
                 int num24 = Next(6);
-                switch (num24) {
+                switch (num24)
+                {
                     case 0:
                         num24 = 5226;
                         break;
@@ -1348,23 +1475,28 @@ public static class FishingCrateLoot
                 Drop(num24);
             }
 
-            if (Next(2) == 0) {
+            if (Next(2) == 0)
+            {
                 int item31 = 751;
                 int stack30 = NextRange(50, 101);
                 Drop(item31, stack30);
             }
 
-            if (Next(40) == 0) {
+            if (Next(40) == 0)
+            {
                 int item32 = 4978;
                 Drop(item32);
             }
 
         }
 
-        if (crateItemID == 4877 || crateItemID == 4878) {
-            if (Next(2) == 0) {
+        if (crateItemID == 4877 || crateItemID == 4878)
+        {
+            if (Next(2) == 0)
+            {
                 int num25 = Next(12);
-                switch (num25) {
+                switch (num25)
+                {
                     case 0:
                         num25 = 1497;
                         break;
@@ -1406,22 +1538,26 @@ public static class FishingCrateLoot
                 Drop(num25);
             }
 
-            if (Next(20) == 0) {
+            if (Next(20) == 0)
+            {
                 int item34 = 221;
                 Drop(item34);
             }
 
-            if (Next(20) == 0) {
+            if (Next(20) == 0)
+            {
                 int item35 = 4443;
                 Drop(item35);
             }
 
-            if (Next(20) == 0) {
+            if (Next(20) == 0)
+            {
                 int item36 = 4737;
                 Drop(item36);
             }
 
-            if (Next(20) == 0) {
+            if (Next(20) == 0)
+            {
                 int item37 = 4551;
                 Drop(item37);
             }
@@ -1430,7 +1566,8 @@ public static class FishingCrateLoot
         if (!flag || (crateItemID != 3982 && crateItemID != 3986 && crateItemID != 3983))
             return drops;
 
-        if (Next(2) == 0) {
+        if (Next(2) == 0)
+        {
             int item38 = 521;
             if (crateItemID == 3986)
                 item38 = 520;
@@ -1439,10 +1576,12 @@ public static class FishingCrateLoot
             Drop(item38, stack31);
         }
 
-        if (Next(2) == 0) {
+        if (Next(2) == 0)
+        {
             int item39 = 522;
             int stack32 = NextRange(2, 6);
-            switch (crateItemID) {
+            switch (crateItemID)
+            {
                 case 3983:
                     item39 = 1332;
                     break;

@@ -568,6 +568,58 @@ public partial class PlacedChest : Node3D
         return null;
     }
 
+    private static bool HasSupport(Main main, PlacedChest chest)
+    {
+        if (chest.IsDresser || chest.ChestKey == "DefendersForge")
+        {
+            for (int x = -1; x <= 1; x++)
+                if (!PlacedHouseItem.SupportsBanner(
+                    main.GetVoxelModel(chest.VoxelPos + new Vector3I(x, -1, 0))))
+                    return false;
+            return true;
+        }
+        for (int x = 0; x < 2; x++)
+            for (int z = 0; z < 2; z++)
+                if (!PlacedHouseItem.SupportsBanner(
+                    main.GetVoxelModel(chest.VoxelPos + new Vector3I(x, -1, z))))
+                    return false;
+        return true;
+    }
+
+    private static void BreakStorageChestFromSupport(Main main, PlacedChest chest)
+    {
+        var spawn = main.SpawnManager;
+        if (spawn == null) return;
+        if (chest.IsOpen) chest.SetOpen(false);
+        var center = chest.Bounds.GetCenter();
+        for (int i = 0; i < SlotCount; i++)
+        {
+            var slot = chest.Slots[i];
+            if (slot.IsEmpty) continue;
+            if (spawn.SpawnDroppedItem(slot.ItemId!, slot.Amount, center, slot.PrefixId) == null)
+                return;
+            chest.Slots[i] = ItemStack.Empty;
+        }
+        chest.TryRemove(main);
+    }
+
+    /// <summary>
+    /// Vanilla tile framing for chests/dressers: losing any supporting floor cell destroys
+    /// the chest and drops its item. Fake/trapped chests (441/468) are grid mines; storage
+    /// chests/dressers (21/467/88) also drop their stored contents when support is lost.
+    /// </summary>
+    internal static void SupportChanged(Main main, Vector3I cell)
+    {
+        if (main?.Terrain == null) return;
+        var chest = At(main, cell + Vector3I.Up);
+        if (chest == null || chest.IsQueuedForDeletion() || chest.ChestKey == "DefendersForge") return;
+        if (HasSupport(main, chest)) return;
+        if (chest.IsTrappedChest)
+            chest.TryRemove(main);
+        else
+            BreakStorageChestFromSupport(main, chest);
+    }
+
     internal static bool CanPlaceDresser(Main main, Vector3I origin) =>
         PlacedHouseItem.FloorFits(main, origin, new Vector2I(3, 2));
 

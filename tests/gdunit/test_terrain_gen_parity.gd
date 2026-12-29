@@ -19,6 +19,17 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 #   outer Ash Forests (|x| > 110: AshGrass + AshTrunk)
 
 func _spawn_world() -> Array:
+	var wld_path := ProjectSettings.globalize_path("user://Worlds/Test.wld")
+	DirAccess.make_dir_recursive_absolute(wld_path.get_base_dir())
+	var wf := FileAccess.open(wld_path, FileAccess.WRITE)
+	wf.store_string(JSON.stringify({
+		"WorldName": "Test",
+		"Seed": 2111255746,
+		"WorldSize": "Infinite",
+		"Difficulty": "Classic",
+		"WorldEvil": "Corruption",
+	}))
+	wf.close()
 	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
 	if FileAccess.file_exists(state_path):
 		DirAccess.remove_absolute(state_path)

@@ -1420,7 +1420,7 @@ public partial class Player : CharacterBody3D, IDamageable
                         if (model <= 0) continue;
                         string blockId = Blocks.Id(model);
                         if (string.IsNullOrEmpty(blockId) || blockId == "Air") continue;
-                        if (PlacedChest.At(_main, cell + Vector3I.Up) == null) RemoveTerrainCell(tool, cell);
+                        RemoveTerrainCell(tool, cell);
                     }
         }
         finally
@@ -1988,6 +1988,7 @@ public partial class Player : CharacterBody3D, IDamageable
                     MiningSystem.MiningHitContext.ForVoxel(floor.VoxelPos)) <= 0)
                     return false;
             }
+            if (MiningSystem.IsPlacedBoulderBlockedByAbove(_main, floor)) return false;
             if (!floor.TakeFloorModel(_main)) return false;
         }
         else if (closest == null || !closest.TakeBanner(_main)) return false;
@@ -2086,8 +2087,9 @@ public partial class Player : CharacterBody3D, IDamageable
         if (Main.IsTempleTrapSite(voxelPos) || Main.IsDetonatorSite(voxelPos))
             _main.Persistence?.MarkWiringDeviceHarvested(voxelPos);
         string dropId = MiningSystem.DropItemIdForWiringDevice(removed);
-        Inventory.AddItem(dropId, 1);
-        SoundManager.PlayDig(dropId, _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
+        Vector3 dropPos = _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
+        SpawnWorldDrop(dropId, 1, dropPos);
+        SoundManager.PlayDig(dropId, dropPos);
         // Host mirrors the authoritative topology snapshot to connected clients.
         _main.Network?.NotifyHostWiringStateChanged();
         return true;
@@ -2117,13 +2119,13 @@ public partial class Player : CharacterBody3D, IDamageable
             if (floor.FurnitureId == "LihzahrdAltar" &&
                 MiningSystem.GetPickaxeDamage(237, stats.Pick, MiningSystem.MiningHitContext.ForVoxel(voxelPos)) <= 0)
                 return false;
+            if (MiningSystem.IsPlacedBoulderBlockedByAbove(_main, floor)) return false;
             return floor.TakeFloorModel(_main);
         }
         if (stats.Pick > 0 && PlacedHouseItem.SmallDecorAt(_main, voxelPos) is { } statue)
             return statue.TakeSmallDecor(_main);
         if (PlacedChest.At(_main, voxelPos) is { } chest)
             return stats.Pick > 0 && chest.TryRemove(_main);
-        if (PlacedChest.At(_main, voxelPos + Vector3I.Up) != null) return false;
         if (stats.Pick > 0 && PlacedHouseItem.CrateAt(_main, voxelPos) is { } crate)
             return crate.TakeCrate(_main);
         if (stats.Pick > 0 && PlacedHouseItem.BannerAt(_main, voxelPos) is { } flag)
@@ -2168,7 +2170,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 RemoveTerrainCell(tool, voxelPos);
                 string? axeDrop = Blocks.DropItemId(blockId);
                 if (!string.IsNullOrEmpty(axeDrop))
-                    Inventory.AddItem(axeDrop, 1);
+                    SpawnTileDrop(axeDrop, 1, voxelPos);
                 return true;
             }
             if (stats.Hammer > 0 && stats.Pick == 0)
@@ -2203,7 +2205,7 @@ public partial class Player : CharacterBody3D, IDamageable
         RemoveTerrainCell(tool, voxelPos);
         string? dropId = Blocks.DropItemId(blockId);
         if (!string.IsNullOrEmpty(dropId))
-            Inventory.AddItem(dropId, 1);
+            SpawnTileDrop(dropId, 1, voxelPos);
         if (Blocks.IsCrackedDungeonBrick(blockId))
             TriggerCrackedBrickCascade(tool, voxelPos, Blocks.TileId(blockId));
         return true;
@@ -2280,7 +2282,7 @@ public partial class Player : CharacterBody3D, IDamageable
         station.QueueFree();
         if (net is { SessionActive: true, IsHosting: true })
             net.NotifyHostStationRemoved(station.VoxelPos, station.StationId);
-        Inventory.AddItem("LihzahrdAltar", 1);
+        SpawnWorldDrop("LihzahrdAltar", 1, center);
         SoundManager.PlayTileImpact(237, true, center);
         MiningDust.Spawn(_main, center, 237, true);
         return true;
@@ -2423,7 +2425,7 @@ public partial class Player : CharacterBody3D, IDamageable
                         Vector3 center = _main.Terrain.ToGlobal((Vector3)cactusCell + Vector3.One * 0.5f);
                         SoundManager.PlayTileImpact(80, true, center);
                         MiningDust.Spawn(_main, center, 80, true, "CactusBlock");
-                        Inventory.AddItem("Cactus", 1);
+                        SpawnWorldDrop("Cactus", 1, center);
                         cactusCell += Vector3I.Up;
                         continue;
                     }
@@ -2465,7 +2467,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 table.QueueFree();
                 if (stationNet is { SessionActive: true, IsHosting: true })
                     stationNet.NotifyHostStationRemoved(voxelPos, table.StationId);
-                Inventory.AddItem(table.StationId, 1);
+                SpawnTileDrop(table.StationId, 1, voxelPos);
                 SoundManager.Play("Menu_Tick", -4f, 0.04f);
                 return true;
             }
@@ -2474,7 +2476,7 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             if (GetTree().GetNodesInGroup("eternia_crystal").Count > 0) return false;
             stand.QueueFree();
-            Inventory.AddItem("DD2ElderCrystalStand", 1);
+            SpawnTileDrop("DD2ElderCrystalStand", 1, voxelPos);
             SoundManager.Play("Menu_Tick", -4f, 0.04f);
             return true;
         }
@@ -2872,9 +2874,10 @@ public partial class Player : CharacterBody3D, IDamageable
         if (blockId == world.AbigailFlowerRules.PlantBlockId)
         {
             RemoveTerrainCell(tool, voxelPos);
-            SoundManager.PlayDig("Grass", _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
+            Vector3 flowerPos = _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
+            SoundManager.PlayDig("Grass", flowerPos);
             _main.Graveyard?.NotifyAbigailFlowerRemoved(voxelPos);
-            Inventory.AddItem(world.AbigailFlowerRules.FlowerItemId, 1);
+            SpawnWorldDrop(world.AbigailFlowerRules.FlowerItemId, 1, flowerPos);
             return true;
         }
         // Vanilla WorldGen.KillTile_GetItemDrops case 3/73 with KillTile_ShouldDropSeeds.
@@ -2904,23 +2907,23 @@ public partial class Player : CharacterBody3D, IDamageable
         if (blockId == "LongMoss" && Blocks.TryGetLongMossVariant(model, out var longMossVariant))
             MiningDust.Spawn(_main, cutCenter, BlockPalette.LongMossTileId, true, "LongMoss", longMossVariant.Style);
         if (dropSeed)
-            Inventory.AddItem(PlantDropRules.SeedItemId, 1);
+            SpawnWorldDrop(PlantDropRules.SeedItemId, 1, cutCenter);
         if (skyBlueFlowerCount > 0)
-            Inventory.AddItem(PlantDropRules.SkyBlueFlowerItemId, skyBlueFlowerCount);
+            SpawnWorldDrop(PlantDropRules.SkyBlueFlowerItemId, skyBlueFlowerCount, cutCenter);
         if (jungleRoseCount > 0)
-            Inventory.AddItem(PlantDropRules.JungleRoseItemId, jungleRoseCount);
+            SpawnWorldDrop(PlantDropRules.JungleRoseItemId, jungleRoseCount, cutCenter);
         if (vineRopeCount > 0)
-            Inventory.AddItem(PlantDropRules.VineRopeItemId, vineRopeCount);
+            SpawnWorldDrop(PlantDropRules.VineRopeItemId, vineRopeCount, cutCenter);
         if (luckyCloverCount > 0)
-            Inventory.AddItem(PlantDropRules.LuckyCloverItemId, luckyCloverCount);
+            SpawnWorldDrop(PlantDropRules.LuckyCloverItemId, luckyCloverCount, cutCenter);
         if (mushroomPlantDrops.Seeds > 0)
-            Inventory.AddItem(PlantDropRules.MushroomGrassSeedsItemId, mushroomPlantDrops.Seeds);
+            SpawnWorldDrop(PlantDropRules.MushroomGrassSeedsItemId, mushroomPlantDrops.Seeds, cutCenter);
         if (mushroomPlantDrops.Mushrooms > 0)
-            Inventory.AddItem(PlantDropRules.GlowingMushroomItemId, mushroomPlantDrops.Mushrooms);
+            SpawnWorldDrop(PlantDropRules.GlowingMushroomItemId, mushroomPlantDrops.Mushrooms, cutCenter);
         if (ashPlantsSeedCount > 0)
-            Inventory.AddItem(PlantDropRules.AshGrassSeedsItemId, ashPlantsSeedCount);
+            SpawnWorldDrop(PlantDropRules.AshGrassSeedsItemId, ashPlantsSeedCount, cutCenter);
         if (hayCount > 0)
-            Inventory.AddItem(PlantDropRules.HayItemId, hayCount);
+            SpawnWorldDrop(PlantDropRules.HayItemId, hayCount, cutCenter);
         return true;
     }
 
@@ -2950,9 +2953,9 @@ public partial class Player : CharacterBody3D, IDamageable
         SoundManager.PlayDig("Grass", center);
         MiningDust.Spawn(_main, center, tileId, true, blockId, style);
         if (!string.IsNullOrEmpty(harvest.HerbItemId) && harvest.HerbCount > 0)
-            Inventory.AddItem(harvest.HerbItemId!, harvest.HerbCount);
+            SpawnWorldDrop(harvest.HerbItemId!, harvest.HerbCount, center);
         if (!string.IsNullOrEmpty(harvest.SeedItemId) && harvest.SeedCount > 0)
-            Inventory.AddItem(harvest.SeedItemId!, harvest.SeedCount);
+            SpawnWorldDrop(harvest.SeedItemId!, harvest.SeedCount, center);
         return true;
     }
 
@@ -3040,6 +3043,7 @@ public partial class Player : CharacterBody3D, IDamageable
                     VanillaToolStats.Get(Inventory.SelectedItem?.ItemId).Pick,
                     MiningSystem.MiningHitContext.ForVoxel(voxelPos)) <= 0)
                 return false;
+            if (MiningSystem.IsPlacedBoulderBlockedByAbove(_main, floor)) return false;
             return floor.TakeFloorModel(_main);
         }
         if (PlacedHouseItem.SmallDecorAt(_main, voxelPos) is { } statue) return !isAxe && statue.TakeSmallDecor(_main);
@@ -3074,10 +3078,125 @@ public partial class Player : CharacterBody3D, IDamageable
         RemoveTerrainCell(tool, voxelPos);
         string? dropId = Blocks.DropItemId(blockId);
         if (!string.IsNullOrEmpty(dropId))
-            Inventory.AddItem(dropId, 1);
+            SpawnTileDrop(dropId, 1, voxelPos);
         if (Blocks.IsCrackedDungeonBrick(blockId))
             TriggerCrackedBrickCascade(tool, voxelPos, Blocks.TileId(blockId));
         return true;
+    }
+
+    /// <summary>
+    /// Spawn a vanilla WorldGen.KillTile_DropItems world drop at a broken voxel's center.
+    /// Multiplayer clients defer drop creation to the authoritative host.
+    /// </summary>
+    private void SpawnTileDrop(string? itemId, int amount, Vector3I voxelPos)
+    {
+        if (_main?.Terrain == null || string.IsNullOrEmpty(itemId) || amount <= 0) return;
+        Vector3 worldPos = _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
+        SpawnWorldDrop(itemId, amount, worldPos);
+    }
+
+    /// <summary>
+    /// Spawn a physical world drop (vanilla Item.NewItem). Falls back to direct inventory add
+    /// only in isolated scenes without a SpawnManager/DroppedItemScene (never on net clients).
+    /// </summary>
+    private void SpawnWorldDrop(string? itemId, int amount, Vector3 worldPos, int prefixId = 0)
+    {
+        if (_main == null || string.IsNullOrEmpty(itemId) || amount <= 0) return;
+        if (_main.Network is { SessionActive: true, IsClient: true }) return;
+        if (_main.SpawnManager?.DroppedItemScene != null)
+        {
+            _main.SpawnManager.SpawnDroppedItem(itemId, amount, worldPos, prefixId);
+            return;
+        }
+        Inventory.AddItem(itemId, amount, prefixId);
+    }
+
+    /// <summary>
+    /// Vanilla Player.DropSelectedItem (T key): throws the currently selected hotbar stack
+    /// forward with vanilla's 100-tick grab delay.
+    /// </summary>
+    public bool DropSelectedItem()
+    {
+        var selected = Inventory.SelectedItem;
+        if (selected == null || selected.IsEmpty || string.IsNullOrEmpty(selected.ItemId)) return false;
+        string itemId = selected.ItemId;
+        int amount = selected.Amount;
+        int prefixId = selected.PrefixId;
+        if (!ThrowItemStack(itemId, amount, prefixId)) return false;
+        Inventory.Main[Inventory.SelectedIndex] = ItemStack.Empty;
+        return true;
+    }
+
+    /// <summary>
+    /// Vanilla Player.DropSelectedItem(58) (T key or right-click outside UI while holding a
+    /// cursor stack): throws the cursor-held stack forward with vanilla's 100-tick grab delay.
+    /// </summary>
+    public bool DropCursorItem()
+    {
+        var held = Inventory.Held;
+        if (held == null || held.IsEmpty || string.IsNullOrEmpty(held.ItemId)) return false;
+        string itemId = held.ItemId;
+        int amount = held.Amount;
+        int prefixId = held.PrefixId;
+        if (!ThrowItemStack(itemId, amount, prefixId)) return false;
+        Inventory.Held = ItemStack.Empty;
+        return true;
+    }
+
+    /// <summary>Spawn a player-thrown DroppedItem forward from chest height with vanilla grab delay.</summary>
+    public bool ThrowItemStack(string itemId, int amount, int prefixId = 0)
+    {
+        if (_main == null || string.IsNullOrEmpty(itemId) || amount <= 0 || !ItemRegistry.Exists(itemId))
+            return false;
+        Vector3 forward = _camera3D != null
+            ? -_camera3D.GlobalBasis.Z.Normalized()
+            : -GlobalBasis.Z.Normalized();
+        if (forward.LengthSquared() < 0.001f) forward = Vector3.Forward;
+        Vector3 spawnPos = GlobalPosition + Vector3.Up * 1.05f + forward * 0.45f;
+        Vector3 throwVel = forward * 5.2f + Vector3.Up * 2.0f + Velocity * 0.4f;
+
+        if (_main.Network is { SessionActive: true, IsClient: true })
+        {
+            _main.Network.RequestPlayerDrop(itemId, amount, prefixId, spawnPos, throwVel);
+        }
+        else if (_main.SpawnManager?.SpawnDroppedItem(
+            itemId, amount, spawnPos, prefixId, DroppedItem.PlayerThrowPickupDelay, throwVel) == null)
+        {
+            return false;
+        }
+        SoundManager.Play("Item_1", -6f, 0.08f);
+        return true;
+    }
+
+    /// <summary>Test helpers for cursor-held stack inspection/setup from GDScript suites.</summary>
+    public void SetCursorHeldForTest(string itemId, int amount, int prefixId = 0) =>
+        Inventory.Held = string.IsNullOrEmpty(itemId) || amount <= 0
+            ? ItemStack.Empty
+            : new ItemStack(itemId, amount, prefixId);
+
+    public bool HasCursorHeldForTest() => !Inventory.Held.IsEmpty;
+
+    /// <summary>
+    /// Test helper: collect all currently spawned DroppedItem nodes into the player's inventory
+    /// (useful for tests asserting loot tables after world-drop spawning).
+    /// </summary>
+    public int CollectAllWorldDropsForTest()
+    {
+        var tree = GetTree();
+        if (tree == null) return 0;
+        int collected = 0;
+        foreach (Node node in tree.GetNodesInGroup("dropped_item"))
+        {
+            if (node is DroppedItem drop && GodotObject.IsInstanceValid(drop) &&
+                !drop.IsQueuedForDeletion())
+            {
+                int before = drop.Amount;
+                drop.PickupForTest();
+                if (drop.IsQueuedForDeletion() || drop.Amount < before)
+                    collected++;
+            }
+        }
+        return collected;
     }
 
     private bool ChopTreeFrom(VoxelTool tool, Vector3I startPos)
@@ -3091,6 +3210,7 @@ public partial class Player : CharacterBody3D, IDamageable
         string woodDropId = Blocks.DropItemId(startBlock) ?? "Wood";
         var visited = new HashSet<Vector3I>();
         var queue = new Queue<Vector3I>();
+        var trunkCells = new List<Vector3I>();
         queue.Enqueue(startPos);
         visited.Add(startPos);
 
@@ -3108,7 +3228,11 @@ public partial class Player : CharacterBody3D, IDamageable
             if (id != trunkModel && id != leavesModel && (pineModel <= 0 || id != pineModel)) continue;
 
             RemoveTerrainCell(tool, pos);
-            if (id == trunkModel) woodDropped++;
+            if (id == trunkModel)
+            {
+                woodDropped++;
+                trunkCells.Add(pos);
+            }
             else if (id == leavesModel) leavesRemoved++;
 
             // Propagate upward and sideways (never below the cut point, matching Terraria)
@@ -3134,9 +3258,25 @@ public partial class Player : CharacterBody3D, IDamageable
 
         if (woodDropped > 0)
         {
-            Inventory.AddItem(woodDropId, woodDropped);
+            const int maxTreeDropNodes = 20;
+            if (trunkCells.Count <= maxTreeDropNodes)
+            {
+                foreach (var cell in trunkCells)
+                    SpawnTileDrop(woodDropId, 1, cell);
+            }
+            else
+            {
+                int baseAmt = woodDropped / maxTreeDropNodes;
+                int extra = woodDropped % maxTreeDropNodes;
+                for (int i = 0; i < maxTreeDropNodes; i++)
+                {
+                    int cellIdx = i * trunkCells.Count / maxTreeDropNodes;
+                    int amt = baseAmt + (i < extra ? 1 : 0);
+                    SpawnTileDrop(woodDropId, amt, trunkCells[cellIdx]);
+                }
+            }
             if (startBlock == TreeShakeRules.JungleTrunkBlockId && leavesRemoved > 0)
-                RollJungleTreeShake();
+                RollJungleTreeShake(trunkCells[^1]);
         }
         return woodDropped > 0;
     }
@@ -3146,7 +3286,7 @@ public partial class Player : CharacterBody3D, IDamageable
     /// LivingMahoganyWand 3360; otherwise a second Next(200)==0 drops
     /// LivingMahoganyLeafWand 3361.
     /// </summary>
-    private void RollJungleTreeShake()
+    private void RollJungleTreeShake(Vector3I canopyCell)
     {
         int first = TreeShakeFirstRollForTest >= 0
             ? TreeShakeFirstRollForTest
@@ -3158,7 +3298,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 : GD.RandRange(0, TreeShakeRules.WandDropDenominator - 1);
         string? drop = TreeShakeRules.PickJungleTreeShakeDrop(first, second);
         if (drop != null)
-            Inventory.AddItem(drop, 1);
+            SpawnTileDrop(drop, 1, canopyCell);
     }
 
     private void UseBucket(ItemStack selected)
@@ -3409,8 +3549,7 @@ public partial class Player : CharacterBody3D, IDamageable
         string? drop = Blocks.DropItemId(old);
         int model = Blocks.Model(replacement);
         if (model <= 0 || old == replacement || Blocks.IsTreeTrunk(old) || drop == null || !ItemRegistry.Exists(drop)) return false;
-        if (!Inventory.Main.Any(s => s.ItemId?.EndsWith("Pickaxe", StringComparison.Ordinal) == true)) return false;
-        if (held.Amount > 1 && !Inventory.CanAdd(drop)) return false;
+        if (!Inventory.Main.Any(s => MiningSystem.GetPickaxePower(s.ItemId) > 0)) return false;
         tool.SetVoxel(voxel, (ulong)model);
         PlacedHouseItem.SupportChanged(_main, voxel, model);
         PlacedHouseItem.CrateSupportChanged(_main, voxel);
@@ -3421,7 +3560,7 @@ public partial class Player : CharacterBody3D, IDamageable
         CascadeUnsupportedAbove(tool, voxel);
         FallingBlockSystem.Ensure(_main).NotifyPlacedBlock(tool, voxel);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-        Inventory.AddItem(drop, 1);
+        SpawnTileDrop(drop, 1, voxel);
         return true;
     }
 
@@ -7758,6 +7897,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 SpecialEquip.ApplyGrappleVelocity(this, direction, dt);
             }
             MoveAndSlide();
+            ClampToWorldBounds();
             return;
         }
 
@@ -7998,6 +8138,42 @@ public partial class Player : CharacterBody3D, IDamageable
 
         Velocity = velocity;
         MoveAndSlide();
+        ClampToWorldBounds();
+    }
+
+    /// <summary>
+    /// Vanilla Terraria world-edge barrier (Player.cs leftWorld/rightWorld/topWorld/bottomWorld):
+    /// on bounded Small/Medium/Large worlds, smoothly stop the player at the world boundary so
+    /// they cannot walk off into empty void past the outer Ocean, Sky ceiling, or Underworld floor.
+    /// Infinite worlds leave movement completely unbounded.
+    /// </summary>
+    private void ClampToWorldBounds()
+    {
+        if (!WorldPlan.IsBounded || _main?.Terrain == null) return;
+        const float margin = 2f;
+        Vector3 local = _main.Terrain.ToLocal(GlobalPosition);
+        float minX = WorldPlan.MinWorldX + margin;
+        float maxX = WorldPlan.MaxWorldX - margin;
+        float minY = WorldPlan.MinWorldY + margin;
+        float maxY = WorldPlan.SkyCeilingY - margin;
+        float minZ = WorldPlan.MinWorldZ + margin;
+        float maxZ = WorldPlan.MaxWorldZ - margin;
+
+        float cx = Mathf.Clamp(local.X, minX, maxX);
+        float cy = Mathf.Clamp(local.Y, minY, maxY);
+        float cz = Mathf.Clamp(local.Z, minZ, maxZ);
+        if (Mathf.IsEqualApprox(cx, local.X) && Mathf.IsEqualApprox(cy, local.Y) && Mathf.IsEqualApprox(cz, local.Z))
+            return;
+
+        Vector3 vel = Velocity;
+        if ((cx != local.X) && ((local.X < minX && vel.X < 0f) || (local.X > maxX && vel.X > 0f)))
+            vel.X = 0f;
+        if ((cy != local.Y) && ((local.Y < minY && vel.Y < 0f) || (local.Y > maxY && vel.Y > 0f)))
+            vel.Y = 0f;
+        if ((cz != local.Z) && ((local.Z < minZ && vel.Z < 0f) || (local.Z > maxZ && vel.Z > 0f)))
+            vel.Z = 0f;
+        Velocity = vel;
+        GlobalPosition = _main.Terrain.ToGlobal(new Vector3(cx, cy, cz));
     }
 }
 

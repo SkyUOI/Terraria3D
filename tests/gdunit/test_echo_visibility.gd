@@ -213,6 +213,7 @@ func test_echo_block_wall_coating_monolith_equipment_wiring_and_persist() -> voi
 	player.GiveItem("Picksaw", 1)
 	var echo_before: int = int(player.CountInventoryItem("EchoBlock"))
 	assert_bool(player.HitVoxelWithTool(echo_mine, "Picksaw")).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(int(player.CountInventoryItem("EchoBlock"))).is_equal(echo_before + 1)
 
 	# Save/reload persists active monolith + echo sight + hidden/shown wall state.

@@ -7,6 +7,14 @@ using Terraria3D.world;
 
 namespace Terraria3D;
 
+/// <summary>3D model equivalents of 2D tile frame exceptions used by WorldGen.CanKillTile.</summary>
+public enum TileFrameKind
+{
+    Normal = 0,
+    TreeBranchOrRoot = 1,
+    CactusArm = 2,
+}
+
 /// <summary>Per-block gameplay properties, independent of the voxel model.</summary>
 public record BlockInfo(
     string Name,
@@ -39,6 +47,9 @@ public static class Blocks
     private static FrozenDictionary<int, int> _modelShapes = FrozenDictionary<int, int>.Empty;
     private static FrozenDictionary<int, LongMossVariant> _longMossVariants = FrozenDictionary<int, LongMossVariant>.Empty;
     private static FrozenDictionary<int, (int Style, int Stage)> _herbVariants = FrozenDictionary<int, (int, int)>.Empty;
+    private static FrozenDictionary<int, TileFrameKind> _modelFrameKinds = FrozenDictionary<int, TileFrameKind>.Empty;
+    private static FrozenDictionary<(string Id, TileFrameKind Kind), int> _frameVariantModels =
+        FrozenDictionary<(string, TileFrameKind), int>.Empty;
 
     /// <summary>Decoded TileID 184 LongMoss variant: moss color style, support face, frame variant.</summary>
     public readonly record struct LongMossVariant(int Style, int SupportFace, int FrameVariant);
@@ -59,6 +70,8 @@ public static class Blocks
         var modelShapes = new Dictionary<int, int>();
         var longMossVariants = new Dictionary<int, LongMossVariant>();
         var herbVariants = new Dictionary<int, (int Style, int Stage)>();
+        var modelFrameKinds = new Dictionary<int, TileFrameKind>();
+        var frameVariantModels = new Dictionary<(string, TileFrameKind), int>();
         foreach (var id in registry.Keys)
         {
             string resourceName = id.ToLowerInvariant();
@@ -114,6 +127,16 @@ public static class Blocks
                     longMossVariants[variantModel] = new LongMossVariant(style, supportFace, frameVariant);
             }
         }
+        foreach (var (resourceName, blockId, frameKind) in BlockPalette.TreeCactusFrameAliases)
+        {
+            if (!registry.ContainsKey(blockId)) continue;
+            int variantModel = Library.GetModelIndexFromResourceName(resourceName);
+            if (variantModel < 0) continue;
+            ids[variantModel] = blockId;
+            modelShapes[variantModel] = 0;
+            modelFrameKinds[variantModel] = frameKind;
+            frameVariantModels[(blockId, frameKind)] = variantModel;
+        }
         _registry = registry;
         _models = models.ToFrozenDictionary();
         _shapeModels = shapeModels.ToFrozenDictionary();
@@ -125,6 +148,8 @@ public static class Blocks
             if (BlockPalette.TryGetHerbBlockVariant(pair.Key, out int herbStyle, out int herbStage))
                 herbVariants[pair.Value] = (herbStyle, herbStage);
         _herbVariants = herbVariants.ToFrozenDictionary();
+        _modelFrameKinds = modelFrameKinds.ToFrozenDictionary();
+        _frameVariantModels = frameVariantModels.ToFrozenDictionary();
     }
 
     static Blocks()
@@ -305,6 +330,21 @@ public static class Blocks
         "CrackedBlueBrick" or "CrackedGreenBrick" or "CrackedPinkBrick";
 
     public static bool IsCactusBlock(string? blockId) => blockId == "CactusBlock";
+
+    /// <summary>Equivalent 2D tile frame exception kind carried by a 3D voxel model alias.</summary>
+    public static TileFrameKind FrameKindOf(int model)
+    {
+        if (model <= 0) return TileFrameKind.Normal;
+        if (_modelFrameKinds.TryGetValue(model, out var kind)) return kind;
+        return _modelFrameKinds.TryGetValue(BaseModel(model), out kind) ? kind : TileFrameKind.Normal;
+    }
+
+    /// <summary>Model index for a tree branch/root or cactus arm frame alias (0 when unavailable).</summary>
+    public static int FrameVariantModel(string id, TileFrameKind kind)
+    {
+        if (kind == TileFrameKind.Normal) return Model(id);
+        return _frameVariantModels.TryGetValue((id, kind), out int model) ? model : 0;
+    }
 
     /// <summary>
     /// Vanilla Player.DoesPickTargetTransformOnKill / WorldGen.KillTile(fail:true) block

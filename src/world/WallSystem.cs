@@ -204,6 +204,20 @@ public partial class WallSystem : Node3D
         return hasOpenOrHouseNeighbor;
     }
 
+    /// <summary>True if any wall face at the voxel cell uses vanilla unbreakable WallID 350.</summary>
+    public bool HasUnbreakableWallAt(Vector3I cell)
+    {
+        foreach (Vector3I normal in AllUnitNormals)
+        {
+            if (!HasWall(cell, normal)) continue;
+            string wallId = GetWallId(cell, normal);
+            if (WallCatalog.TryGetWallId(wallId, out int wallType) &&
+                IsUnbreakableWallType(wallType))
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>
     /// 3D mapping of vanilla Player.CanPlayerSmashWall: the 2D tile 3x3 neighbourhood maps to
     /// the same-plane 3x3 wall faces (solid cells shifted along the wall face's two tangents).

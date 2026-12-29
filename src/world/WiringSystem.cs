@@ -82,7 +82,7 @@ public partial class WiringSystem : Node3D
     private readonly List<(MeshInstance3D Mesh, WireColor Color)> _wireVisuals = new();
     private readonly Dictionary<Vector3I, int> _inactiveBlocks = new();
     private readonly Dictionary<Vector3I, MeshInstance3D> _inactiveVisuals = new();
-    private readonly Dictionary<int, StandardMaterial3D> _inactiveMaterials = new();
+    private readonly Dictionary<int, Material> _inactiveMaterials = new();
     private readonly Dictionary<int, Mesh> _inactiveCubeMeshes = new();
     private readonly Queue<Vector3I> _lampsToCheck = new();
     private readonly HashSet<Vector3I> _lampsQueued = new();
@@ -142,7 +142,18 @@ public partial class WiringSystem : Node3D
     public int LogicEvaluations { get; private set; }
     public int FaultyGateEvaluations { get; private set; }
     public int InactiveBlockCount => _inactiveBlocks.Count;
-    public bool IsCellInactive(Vector3I pos) => _inactiveBlocks.ContainsKey(pos);
+    public bool IsCellInactive(Vector3I pos)
+    {
+        if (!_inactiveBlocks.ContainsKey(pos)) return false;
+        // Inactive cells always store voxel 0. Any non-zero voxel written externally
+        // (world edits, tests, network apply) supersedes the stale inactive record.
+        if (MainScene?.Terrain != null && MainScene.GetVoxelModel(pos) != 0)
+        {
+            ClearInactiveBlock(pos);
+            return false;
+        }
+        return true;
+    }
     public int GetInactiveStoredModel(Vector3I pos) => _inactiveBlocks.TryGetValue(pos, out int model) ? model : 0;
     public int InactiveVisualCount => _inactiveVisuals.Count;
     public bool HasInactiveVisual(Vector3I pos) =>
@@ -156,12 +167,17 @@ public partial class WiringSystem : Node3D
     /// Vanilla Wiring.DeActive tile eligibility: excluded tiles (tracks/bubble/doors/
     /// trapdoors/gates/golf hole), and LihzahrdBrick (226) below surface until Plantera.
     /// </summary>
-    public static bool CanDeactivateTileType(int tileId, bool belowSurface, bool planteraDefeated)
+    public static bool CanDeactivateTileType(int tileId, bool belowSurface, bool planteraDefeated,
+        bool unbreakableWall = false)
     {
+        if (unbreakableWall) return false;
         if (DeactivationExcludedTiles.Contains(tileId)) return false;
         if (tileId == 226 && belowSurface && !planteraDefeated) return false;
         return true;
     }
+
+    private bool HasUnbreakableWallAt(Vector3I cell) =>
+        MainScene?.Walls?.HasUnbreakableWallAt(cell) == true;
 
     /// <summary>Clear a stale inactive-block record when its cell is replaced/removed.</summary>
     public bool ClearInactiveBlock(Vector3I pos)
@@ -185,22 +201,29 @@ public partial class WiringSystem : Node3D
         return atlas.AsGodotObject() as Texture2D;
     }
 
-    private StandardMaterial3D GetInactiveMaterial(int model, VoxelBlockyModel modelRes)
+    private Material GetInactiveMaterial(int model, VoxelBlockyModel modelRes)
     {
         if (_inactiveMaterials.TryGetValue(model, out var cached)) return cached;
-        Texture2D? atlas = InactiveModelAtlas(modelRes);
-        var material = new StandardMaterial3D
+        Material material;
+        if (InactiveModelAtlas(modelRes) != null)
         {
-            AlbedoTexture = atlas,
-            // Vanilla active/inactive tiles use tile.actColor 0.4 RGB tint; keep ghost
-            // slightly translucent so wiring/background remains readable in 3D.
-            AlbedoColor = new Color(0.4f, 0.4f, 0.4f, 0.62f),
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            NoDepthTest = false,
-        };
+            // Same block_atlas lighting/light-volume/biome-tint/fog shader path as terrain.
+            material = BlockPalette.CreateInactiveGhostMaterial(modelRes);
+        }
+        else
+        {
+            var atlas = InactiveModelAtlas(modelRes);
+            material = new StandardMaterial3D
+            {
+                AlbedoTexture = atlas,
+                AlbedoColor = new Color(0.4f, 0.4f, 0.4f, 0.62f),
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                NoDepthTest = false,
+            };
+        }
         _inactiveMaterials[model] = material;
         return material;
     }
@@ -212,7 +235,9 @@ public partial class WiringSystem : Node3D
         st.Begin(Mesh.PrimitiveType.Triangles);
         Vector2I grid = cube.AtlasSizeInTiles;
         if (grid.X <= 0 || grid.Y <= 0) grid = new Vector2I(3, 1);
-        float totalCols = grid.X * 3f;
+        // block_atlas.gdshader multiplies UV by AtlasSizeInTiles and applies the
+        // 3-variant physical column itself, so cube UVs stay in logical grid units.
+        float totalCols = grid.X;
         float totalRows = grid.Y;
 
         void Vertex(Vector3 pos, Vector3 normal, Vector2 uv)
@@ -263,7 +288,7 @@ public partial class WiringSystem : Node3D
         var modelRes = Blocks.Library.GetModel((uint)model);
         if (modelRes == null || modelRes is VoxelBlockyModelEmpty) return null;
         Mesh? mesh = null;
-        StandardMaterial3D material;
+        Material material;
         if (modelRes is VoxelBlockyModelCube cube)
         {
             mesh = GetInactiveCubeMesh(model, cube);
@@ -367,7 +392,9 @@ public partial class WiringSystem : Node3D
 
     // Vanilla Wiring.DeActive tile exclusions and TileID.Sets.NotReallySolid/
     // Main.tileSolid checks mapped to 3D voxel blocks.
-    private static readonly HashSet<int> DeactivationExcludedTiles = [314, 379, 386, 387, 388, 389, 476];
+    // Vanilla Main.tileSolid[5] (Trees) and tileSolid[80] (Cactus) are false, so DeActive
+    // rejects them despite 3D collision using solid voxel blocks for trees/cacti.
+    private static readonly HashSet<int> DeactivationExcludedTiles = [5, 80, 314, 379, 386, 387, 388, 389, 476];
     private static readonly HashSet<int> PreventsActuationUnderTiles = [21, 467, 26, 77, 88, 470, 475, 237, 597, 441, 468];
 
     private static readonly HashSet<string> DeviceItems =
@@ -1378,51 +1405,113 @@ public partial class WiringSystem : Node3D
         // Vanilla Wiring.DeActive requires Main.tileSolid[type] && !NotReallySolid;
         // 3D platforms/plants/tracks are non-solid and cannot be deactivated.
         if (!Blocks.IsSolidModel(model) || Blocks.IsPlatformModel(model)) return false;
+        // 3D tree trunks map to TileID 191 (axe/collision surface), so reject tree trunk block IDs explicitly.
+        if (Blocks.IsTreeTrunk(blockId)) return false;
         int tileId = Blocks.TileId(blockId);
         bool belowSurface = MiningSystem.MiningHitContext.ForVoxel(cell).BelowSurface;
         bool planteraDefeated = MainScene?.IsBossDefeated("Plantera") == true;
-        if (!CanDeactivateTileType(tileId, belowSurface, planteraDefeated)) return false;
+        if (!CanDeactivateTileType(tileId, belowSurface, planteraDefeated, HasUnbreakableWallAt(cell)))
+            return false;
 
         // Vanilla PreventsActuationUnder and WorldGen.CanKillTile support checks for
         // the block directly above: tree trunks/cactus and chests/stations/altars block
         // deactivation of a different block underneath them.
         Vector3I above = cell + Vector3I.Up;
         int aboveModel = (int)tool.GetVoxel(above);
+        // Vanilla inactive tiles keep active()==true, so a stored inactive block above
+        // still contributes its tile type to DeActive's PreventsActuationUnder/CanKillTile checks.
+        if (aboveModel == 0 && _inactiveBlocks.TryGetValue(above, out int inactiveAboveModel))
+            aboveModel = inactiveAboveModel;
         if (aboveModel > 0)
         {
             string aboveId = Blocks.Id(aboveModel);
             int aboveTile = Blocks.TileId(aboveId);
             if (PreventsActuationUnderTiles.Contains(aboveTile)) return false;
-            if ((Blocks.IsTreeTrunk(aboveId) || Blocks.IsCactusBlock(aboveId) ||
-                 aboveTile is 80 or 323) && aboveId != blockId)
-                return false;
-            if (aboveTile is 21 or 26 or 72 or 77 or 88 or 467 or 488 && aboveId != blockId)
+            bool sameTileType = aboveTile >= 0 && aboveTile == tileId ||
+                (Blocks.IsTreeTrunk(aboveId) && Blocks.IsTreeTrunk(blockId)) ||
+                (Blocks.IsCactusBlock(aboveId) && Blocks.IsCactusBlock(blockId));
+            TileFrameKind aboveFrame = Blocks.FrameKindOf(aboveModel);
+            bool aboveTrunkBlocks = Blocks.IsTreeTrunk(aboveId) &&
+                aboveFrame != TileFrameKind.TreeBranchOrRoot;
+            bool aboveCactusBlocks = Blocks.IsCactusBlock(aboveId) &&
+                aboveFrame != TileFrameKind.CactusArm;
+            // Vanilla CanKillTile stops on tree trunks/cactus and display/frame tiles
+            // when their tile type differs from the target block, except branch/root
+            // and cactus arm frame aliases.
+            if (!sameTileType && (aboveTrunkBlocks || aboveCactusBlocks ||
+                aboveTile is 72 or 80 or 323 or 488))
                 return false;
         }
         if (MainScene != null && HasPreventsActuationSupportAt(above)) return false;
         return true;
     }
 
+    private static bool CellInFloorFootprint(Vector3I delta, Vector2I size)
+    {
+        if (size.X <= 0 || size.Y <= 0 || delta.Z != 0) return false;
+        int left = -(size.X - 1) / 2;
+        return delta.X >= left && delta.X < left + size.X &&
+            delta.Y >= 0 && delta.Y < size.Y;
+    }
+
+    private static int PlacedStationTileType(string? stationId) => stationId switch
+    {
+        "DemonAltar" or "CrimsonAltar" => 26,
+        "Hellforge" => 77,
+        "LihzahrdAltar" => 237,
+        _ => 0,
+    };
+
+    private static int PlacedFurnitureTileType(string? furnitureId) => furnitureId switch
+    {
+        "DemonAltar" or "CrimsonAltar" => 26,
+        "Hellforge" => 77,
+        "LihzahrdAltar" => 237,
+        "Mannequin" or "Womannquin" or "DisplayDoll" => 470,
+        "HatRack" => 475,
+        _ => 0,
+    };
+
     private bool HasPreventsActuationSupportAt(Vector3I cell)
     {
-        if (MainScene == null) return false;
-        if (PlacedChest.At(MainScene, cell) != null) return true;
-        if (MainScene.GetTree() == null) return false;
-        foreach (string group in new[] { "placed_station", "placed_furniture" })
+        Main? main = MainScene;
+        if (main == null || main.GetTree() == null) return false;
+        // All vanilla chest/dresser/fake-container tiles (21/88/467/441/468) are in
+        // PreventsActuationUnder, so any containing footprint blocks DeActive.
+        if (PlacedChest.At(main, cell) != null) return true;
+
+        foreach (Node node in main.GetTree().GetNodesInGroup("placed_station"))
         {
-            foreach (Node node in MainScene.GetTree().GetNodesInGroup(group))
-            {
-                if (node is not Node3D placed || !GodotObject.IsInstanceValid(placed) ||
-                    placed.IsQueuedForDeletion() || placed.GetParent() != MainScene)
-                    continue;
-                Vector3I voxelPos = placed switch
-                {
-                    PlacedStation station => station.VoxelPos,
-                    PlacedHouseItem item => item.VoxelPos,
-                    _ => new Vector3I(int.MinValue, int.MinValue, int.MinValue),
-                };
-                if (voxelPos == cell) return true;
-            }
+            if (node is not PlacedStation station || !GodotObject.IsInstanceValid(station) ||
+                station.IsQueuedForDeletion() || station.GetParent() != main)
+                continue;
+            int tileType = PlacedStationTileType(station.StationId);
+            if (!PreventsActuationUnderTiles.Contains(tileType)) continue;
+            if (CellInFloorFootprint(cell - station.VoxelPos, PlacedStation.FloorSize(station.StationId)))
+                return true;
+        }
+
+        foreach (Node node in main.GetTree().GetNodesInGroup("placed_furniture"))
+        {
+            if (node is not PlacedHouseItem item || !GodotObject.IsInstanceValid(item) ||
+                item.IsQueuedForDeletion() || item.GetParent() != main)
+                continue;
+            int tileType = PlacedFurnitureTileType(item.FurnitureId);
+            if (!PreventsActuationUnderTiles.Contains(tileType)) continue;
+            Vector2I size = item.ModelCells;
+            if (size.X <= 0 || size.Y <= 0) size = PlacedHouseItem.FloorSize(item.FurnitureId);
+            if (CellInFloorFootprint(cell - item.VoxelPos, size)) return true;
+        }
+
+        // Vanilla tile 597 TeleportationPylon occupies a 3x4 footprint (placement x-1,y-3).
+        foreach (Node node in main.GetTree().GetNodesInGroup("placed_pylon"))
+        {
+            if (node is not PlacedPylon pylon || !GodotObject.IsInstanceValid(pylon) ||
+                pylon.IsQueuedForDeletion() || pylon.GetParent() != main)
+                continue;
+            Vector3I delta = cell - pylon.VoxelPos;
+            if (delta.Z == 0 && delta.X >= -1 && delta.X <= 1 && delta.Y >= 0 && delta.Y < 4)
+                return true;
         }
         return false;
     }

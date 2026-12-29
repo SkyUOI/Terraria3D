@@ -355,6 +355,295 @@ public partial class MiningSystem : Node3D
     public static bool CanPickBlockWithPower(string blockId, int pickPower, in MiningHitContext context) =>
         GetPickaxeDamageForBlock(blockId, pickPower, context) > 0;
 
+    // Above tile types that make vanilla WorldGen.CanKillTile return false when they differ
+    // from the target tile: chests/dressers, altars, hellforge, mushroom trees, fallen log.
+    private static readonly HashSet<int> CanKillTileBlockingAboveTiles =
+        [21, 26, 72, 77, 88, 467, 488];
+
+    private static bool IsCanKillBlockingPlacedTile(int tileType) =>
+        CanKillTileBlockingAboveTiles.Contains(tileType);
+
+    private static bool CellInFloorFootprint(Vector3I delta, Vector2I size)
+    {
+        if (size.X <= 0 || size.Y <= 0 || delta.Z != 0) return false;
+        int left = -(size.X - 1) / 2;
+        return delta.X >= left && delta.X < left + size.X &&
+            delta.Y >= 0 && delta.Y < size.Y;
+    }
+
+    private static int PlacedStationTileType(string? stationId) => stationId switch
+    {
+        "DemonAltar" or "CrimsonAltar" => 26,
+        "Hellforge" => 77,
+        _ => 0,
+    };
+
+    private static int PlacedFurnitureTileType(string? furnitureId) => furnitureId switch
+    {
+        "DemonAltar" or "CrimsonAltar" => 26,
+        "Hellforge" => 77,
+        _ => 0,
+    };
+
+    private static bool HasPlacedCanKillTileBlockingAbove(Main? main, Vector3I cell)
+    {
+        if (main == null || main.GetTree() == null) return false;
+        // Vanilla CanKillTile's above switch covers chests 21/467/88, not fake chests
+        // 441/468 (those still block DeActive via PreventsActuationUnder, and teleporter
+        // 235 scanning treats them as containers).
+        if (PlacedChest.At(main, cell) is { } chest &&
+            !chest.IsTrappedChest && chest.ChestKey != "DefendersForge")
+            return true;
+        foreach (Node node in main.GetTree().GetNodesInGroup("placed_station"))
+        {
+            if (node is not PlacedStation station || !GodotObject.IsInstanceValid(station) ||
+                station.IsQueuedForDeletion() || station.GetParent() != main)
+                continue;
+            if (!IsCanKillBlockingPlacedTile(PlacedStationTileType(station.StationId))) continue;
+            if (CellInFloorFootprint(cell - station.VoxelPos, PlacedStation.FloorSize(station.StationId)))
+                return true;
+        }
+        foreach (Node node in main.GetTree().GetNodesInGroup("placed_furniture"))
+        {
+            if (node is not PlacedHouseItem item || !GodotObject.IsInstanceValid(item) ||
+                item.IsQueuedForDeletion() || item.GetParent() != main)
+                continue;
+            if (!IsCanKillBlockingPlacedTile(PlacedFurnitureTileType(item.FurnitureId))) continue;
+            Vector2I size = item.ModelCells;
+            if (size.X <= 0 || size.Y <= 0) size = PlacedHouseItem.FloorSize(item.FurnitureId);
+            if (CellInFloorFootprint(cell - item.VoxelPos, size)) return true;
+        }
+        return false;
+    }
+
+    // Vanilla TileID.Sets.Boulders mapped to 3D placeable floor-furniture IDs.
+    private static readonly Dictionary<string, int> BoulderTileTypes = new(StringComparer.Ordinal)
+    {
+        ["Boulder"] = 138,
+        ["RollingCactus"] = 484,
+        ["BouncyBoulder"] = 664,
+        ["LifeCrystalBoulder"] = 665,
+        ["RainbowBoulder"] = 711,
+        ["Poulder"] = 712,
+        ["LavaBoulder"] = 713,
+        ["SpiderBoulder"] = 714,
+        ["Ghoulder"] = 715,
+        ["BoulderThatSpawnsPet"] = 716,
+    };
+
+    // Vanilla TileID.Sets.PreventsTileRemovalIfOnTopOfIt.
+    private static readonly HashSet<int> PreventsTileRemovalOnTopTiles =
+        [5, 26, 72, 323, 470, 475, 488, 583, 584, 585, 586, 587, 588, 589, 596, 616, 634];
+    // Vanilla WorldGen.IsAContainer: dressers/chests/fake chests/display doll/hat rack.
+    private static readonly HashSet<int> ContainerTileTypes =
+        [21, 88, 441, 467, 468, 470, 475];
+
+    private static int AboveVoxelModel(Main? main, VoxelTool tool, Vector3I cell)
+    {
+        int aboveModel = (int)tool.GetVoxel(cell);
+        // Vanilla inactive tiles keep active()==true; use the stored inactive model above.
+        if (aboveModel <= 0 && main?.Wiring != null && main.Wiring.IsCellInactive(cell))
+            aboveModel = main.Wiring.GetInactiveStoredModel(cell);
+        return aboveModel;
+    }
+
+    /// <summary>
+    /// CheckTileBreakability_HasReasonToReturnEarly + IsAContainer path used by vanilla
+    /// WorldGen.CanKillTile tile 235 (teleporter) across its 3-wide upper footprint.
+    /// </summary>
+    private static bool HasPreventsRemovalOrContainerAt(Main? main, VoxelTool tool,
+        Vector3I cell, int targetTile, bool hardmode)
+    {
+        int aboveModel = AboveVoxelModel(main, tool, cell);
+        if (aboveModel > 0)
+        {
+            string aboveId = Blocks.Id(aboveModel);
+            int aboveTile = Blocks.TileId(aboveId);
+            if (aboveTile != targetTile && (Blocks.IsTreeTrunk(aboveId) ||
+                PreventsTileRemovalOnTopTiles.Contains(aboveTile) ||
+                (aboveTile == 77 && !hardmode)))
+                return true;
+            if (ContainerTileTypes.Contains(aboveTile)) return true;
+        }
+        if (main == null || main.GetTree() == null) return false;
+        if (PlacedChest.At(main, cell) != null) return true;
+        foreach (Node node in main.GetTree().GetNodesInGroup("placed_station"))
+        {
+            if (node is not PlacedStation station || !GodotObject.IsInstanceValid(station) ||
+                station.IsQueuedForDeletion() || station.GetParent() != main)
+                continue;
+            int tile = PlacedStationTileType(station.StationId);
+            if (tile != 26 && !(tile == 77 && !hardmode)) continue;
+            if (CellInFloorFootprint(cell - station.VoxelPos, PlacedStation.FloorSize(station.StationId)))
+                return true;
+        }
+        foreach (Node node in main.GetTree().GetNodesInGroup("placed_furniture"))
+        {
+            if (node is not PlacedHouseItem item || !GodotObject.IsInstanceValid(item) ||
+                item.IsQueuedForDeletion() || item.GetParent() != main)
+                continue;
+            int tile = PlacedFurnitureTileType(item.FurnitureId);
+            if (tile != 26 && tile != 470 && tile != 475 && !(tile == 77 && !hardmode)) continue;
+            Vector2I size = item.ModelCells;
+            if (size.X <= 0 || size.Y <= 0) size = PlacedHouseItem.FloorSize(item.FurnitureId);
+            if (CellInFloorFootprint(cell - item.VoxelPos, size)) return true;
+        }
+        return false;
+    }
+
+    private static bool CanKillTileSupportAt(Main? main, VoxelTool tool, Vector3I cell,
+        int targetTile, bool targetTrunk, bool targetCactus)
+    {
+        if (main?.Walls?.HasUnbreakableWallAt(cell) == true) return false;
+        Vector3I above = cell + Vector3I.Up;
+        int aboveModel = AboveVoxelModel(main, tool, above);
+        if (aboveModel > 0)
+        {
+            string aboveId = Blocks.Id(aboveModel);
+            if (!string.IsNullOrEmpty(aboveId) && aboveId != "Air")
+            {
+                int aboveTile = Blocks.TileId(aboveId);
+                bool aboveTrunk = Blocks.IsTreeTrunk(aboveId);
+                bool aboveCactus = Blocks.IsCactusBlock(aboveId);
+                TileFrameKind aboveFrame = Blocks.FrameKindOf(aboveModel);
+                bool aboveTrunkBlocks = aboveTrunk && aboveFrame != TileFrameKind.TreeBranchOrRoot;
+                bool aboveCactusBlocks = aboveCactus && aboveFrame != TileFrameKind.CactusArm;
+                bool sameType = aboveTile >= 0 && aboveTile == targetTile ||
+                    (aboveTrunk && targetTrunk) || (aboveCactus && targetCactus);
+                if (!sameType && (aboveTrunkBlocks || aboveCactusBlocks ||
+                    CanKillTileBlockingAboveTiles.Contains(aboveTile) || aboveTile == 323))
+                    return false;
+            }
+        }
+        return !HasPlacedCanKillTileBlockingAbove(main, above);
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.CanKillTile for a terrain voxel: wall 350 guard and active/inactive
+    /// tile-above support checks (tree trunks/cactus and block-different tile types
+    /// 21/26/72/77/88/467/488 + placed chests/stations with matching footprints).
+    /// 2D frame-specific tree-branch/cactus-arm exceptions are approximated because 3D
+    /// voxels carry no 2D frame metadata.
+    /// </summary>
+    public static bool CanKillTileAt(Main? main, VoxelTerrain? terrain, Vector3I cell, string? blockId = null)
+    {
+        if (terrain == null) return false;
+        using var tool = terrain.GetVoxelTool();
+        return tool != null && CanKillTileAt(main, tool, cell, blockId);
+    }
+
+    public static bool CanKillTileAt(Main? main, VoxelTool? tool, Vector3I cell, string? blockId = null)
+    {
+        if (tool == null) return false;
+        int model = (int)tool.GetVoxel(cell);
+        if (model <= 0) return false;
+        if (string.IsNullOrEmpty(blockId)) blockId = Blocks.Id(model);
+        if (string.IsNullOrEmpty(blockId) || blockId == "Air") return false;
+        return CanKillTileSupportAt(main, tool, cell, Blocks.TileId(blockId),
+            Blocks.IsTreeTrunk(blockId), Blocks.IsCactusBlock(blockId));
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.CanKillTile for wiring mechanism tiles. Uses the underlying solid
+    /// tile for an Actuator overlay, otherwise TileIdForWiringDevice, plus the tile 235
+    /// teleporter 3-column upper PreventsTileRemoval/container scan.
+    /// </summary>
+    public static bool CanKillTileForWiringDeviceAt(Main? main, VoxelTerrain? terrain,
+        Vector3I cell, string? deviceType)
+    {
+        if (terrain == null || string.IsNullOrEmpty(deviceType)) return false;
+        using var tool = terrain.GetVoxelTool();
+        if (tool == null) return false;
+        int targetTile;
+        bool targetTrunk = false;
+        bool targetCactus = false;
+        if (deviceType == "Actuator")
+        {
+            int model = (int)tool.GetVoxel(cell);
+            if (model > 0)
+            {
+                string blockId = Blocks.Id(model);
+                targetTile = Blocks.TileId(blockId);
+                targetTrunk = Blocks.IsTreeTrunk(blockId);
+                targetCactus = Blocks.IsCactusBlock(blockId);
+            }
+            else
+            {
+                targetTile = 0;
+            }
+        }
+        else
+        {
+            targetTile = TrapStyleForDeviceType(deviceType) >= 0
+                ? 137
+                : TileIdForWiringDevice(deviceType);
+        }
+        if (!CanKillTileSupportAt(main, tool, cell, targetTile, targetTrunk, targetCactus))
+            return false;
+        if (targetTile == 235)
+        {
+            bool hardmode = main?.IsHardmode == true;
+            for (int dx = -1; dx <= 1; dx++)
+                if (HasPreventsRemovalOrContainerAt(main, tool,
+                    cell + new Vector3I(dx, 1, 0), targetTile, hardmode))
+                    return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.CanKillTile boulder branch: CheckBoulderChest tests both cells
+    /// directly above the 2x2 boulder's top row for PreventsTileRemovalIfOnTopOfIt tiles
+    /// (trees, altar, display doll, hat rack, mushroom tree, fallen log, pre-hardmode
+    /// Hellforge) and containers. 3D boulders are 2x2 floor models, so map the two top
+    /// columns to VoxelPos.X + 0..1 at Y = VoxelPos.Y + ModelCells.Y.
+    /// </summary>
+    public static bool IsPlacedBoulderBlockedByAbove(Main? main, PlacedHouseItem? boulder)
+    {
+        if (main?.Terrain == null || boulder == null || boulder.IsQueuedForDeletion() ||
+            !BoulderTileTypes.TryGetValue(boulder.FurnitureId, out int targetTile))
+            return false;
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        Vector2I size = boulder.ModelCells;
+        if (size.X <= 0 || size.Y <= 0) size = PlacedHouseItem.FloorSize(boulder.FurnitureId);
+        if (size.X <= 0 || size.Y <= 0) size = new Vector2I(2, 2);
+        int left = -(size.X - 1) / 2;
+        bool hardmode = main.IsHardmode;
+        for (int x = 0; x < size.X; x++)
+        {
+            Vector3I above = boulder.VoxelPos + new Vector3I(left + x, size.Y, 0);
+            if (HasPreventsRemovalOrContainerAt(main, tool, above, targetTile, hardmode))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.CanKillTile tile 10 door branch: locked Lihzahrd/temple doors
+    /// (style 11 frameY 594..646) cannot be mined; unlocked doors still require no
+    /// wall-350 backing and no CanKillTile-blocking tile above the top row.
+    /// </summary>
+    public static bool CanKillTileForDoor(Main? main, PlacedHouseItem? door)
+    {
+        if (door == null || door.IsQueuedForDeletion() ||
+            !PlacedHouseItem.IsDoorFurniture(door.FurnitureId)) return false;
+        if (door.IsDoorLocked) return false;
+        if (main?.Terrain == null) return true;
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool == null) return true;
+        for (int x = 0; x < 2; x++)
+        {
+            for (int y = 0; y < 3; y++)
+                if (main.Walls?.HasUnbreakableWallAt(door.VoxelPos + new Vector3I(x, y, 0)) == true)
+                    return false;
+            if (!CanKillTileSupportAt(main, tool,
+                door.VoxelPos + new Vector3I(x, 2, 0), 10, false, false))
+                return false;
+        }
+        return true;
+    }
+
     /// <summary>
     /// Whether a block requires a specific pickaxe power gate (dungeon bricks below
     /// surface, Ebonstone/Crimstone/Pearlstone, Meteorite, Hellstone in Underworld,
@@ -635,13 +924,16 @@ public partial class MiningSystem : Node3D
         int pickPower = GetPickaxePower(toolId);
         var context = MiningHitContext.ForVoxel(voxelPos);
         int damage = GetPickaxeDamageForBlock(blockId, pickPower, context);
+        bool blockedBySupport = damage > 0 &&
+            !CanKillTileAt(GetParent() as Main, terrain, voxelPos, blockId);
+        if (blockedBySupport) damage = 0;
         Vector3 center = terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
 
         if (damage <= 0)
         {
             SoundManager.PlayTileImpact(tileId, false, center);
             MiningDust.Spawn(this, center, tileId, false, blockId);
-            insufficientPower = true;
+            insufficientPower = !blockedBySupport;
             return false;
         }
 
@@ -701,10 +993,13 @@ public partial class MiningSystem : Node3D
             : TileIdForWiringDevice(deviceType);
         var context = MiningHitContext.ForVoxel(voxelPos);
         int damage = GetPickaxeDamageForWiringDevice(deviceType, pickPower, context);
+        bool blockedBySupport = damage > 0 &&
+            !CanKillTileForWiringDeviceAt(GetParent() as Main, terrain, voxelPos, deviceType);
+        if (blockedBySupport) damage = 0;
         Vector3 center = terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
         if (damage <= 0)
         {
-            insufficientPower = true;
+            insufficientPower = !blockedBySupport;
             if (tileId > 0)
             {
                 SoundManager.PlayTileImpact(tileId, false, center);
@@ -730,6 +1025,9 @@ public partial class MiningSystem : Node3D
         int axePower = GetAxePower(toolId);
         var context = MiningHitContext.ForVoxel(voxelPos);
         int damage = GetAxeDamageForBlock(blockId, axePower, context);
+        bool blockedBySupport = damage > 0 &&
+            !CanKillTileAt(GetParent() as Main, terrain, voxelPos, blockId);
+        if (blockedBySupport) damage = 0;
         // Natural tree trunks use TileID 5 for vanilla sounds/dust; 3D trunk blocks map 191.
         int fxTileId = Blocks.IsTreeTrunk(blockId) ? 5 : Blocks.TileId(blockId);
         Vector3 center = terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
@@ -738,7 +1036,7 @@ public partial class MiningSystem : Node3D
         {
             SoundManager.PlayTileImpact(fxTileId, false, center);
             MiningDust.Spawn(this, center, fxTileId, false, blockId);
-            insufficientPower = true;
+            insufficientPower = !blockedBySupport;
             return false;
         }
 

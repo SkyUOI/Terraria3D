@@ -128,6 +128,7 @@ func test_meteor_gear_armor_tool_brick_recipes_and_icons() -> void:
 			break
 	assert_bool(trunk_broke).override_failure_message(
 		"MeteorHamaxe axe mode (24/hit) should chop the trunk in 5 hits").is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_bool(int(player.CountInventoryItem("Wood")) > 0).is_true()
 
 	# Meteorite Brick block metadata, placement, mining and drop.
@@ -146,6 +147,7 @@ func test_meteor_gear_armor_tool_brick_recipes_and_icons() -> void:
 	assert_bool(player.HitVoxelWithTool(brick_cell, "GoldPickaxe")).override_failure_message(
 		"Second Gold Pickaxe hit should break Meteorite Brick (70 HP)").is_true()
 	assert_int(world.GetVoxelModel(brick_cell)).is_equal(0)
+	player.CollectAllWorldDropsForTest()
 	assert_int(player.CountInventoryItem("MeteoriteBrick")).is_equal(1)
 
 	await Helper.dispose_world(self, world)

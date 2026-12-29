@@ -252,17 +252,23 @@ public static class DryadWorldPuritySystem
             var scannedChunks = new HashSet<Vector3I>();
 
             // Fixed macro-world Corruption chasm (Ebonstone) and Crimson chasm (Crimstone/Flesh).
-            ScanChunkBox(generator, scannedChunks, sets,
-                WorldFeatures.CorruptionCenterX - 8, WorldFeatures.CorruptionCenterX + 8,
-                WorldFeatures.CorruptionCenterZ - 8, WorldFeatures.CorruptionCenterZ + 8,
-                WorldFeatures.CorruptionSurfaceY - 39, WorldFeatures.CorruptionSurfaceY + 3,
-                ref hallow, ref corrupt, ref crimson);
+            if (WorldPlan.HasCorruption)
+            {
+                ScanChunkBox(generator, scannedChunks, sets,
+                    WorldFeatures.CorruptionCenterX - 8, WorldFeatures.CorruptionCenterX + 8,
+                    WorldFeatures.CorruptionCenterZ - 8, WorldFeatures.CorruptionCenterZ + 8,
+                    WorldFeatures.CorruptionSurfaceY - 39, WorldFeatures.CorruptionSurfaceY + 3,
+                    ref hallow, ref corrupt, ref crimson);
+            }
 
-            ScanChunkBox(generator, scannedChunks, sets,
-                WorldFeatures.CrimsonCenterX - 10, WorldFeatures.CrimsonCenterX + 10,
-                WorldFeatures.CrimsonCenterZ - 10, WorldFeatures.CrimsonCenterZ + 10,
-                WorldFeatures.CrimsonSurfaceY - 33, WorldFeatures.CrimsonSurfaceY + 4,
-                ref hallow, ref corrupt, ref crimson);
+            if (WorldPlan.HasCrimson)
+            {
+                ScanChunkBox(generator, scannedChunks, sets,
+                    WorldFeatures.CrimsonCenterX - 10, WorldFeatures.CrimsonCenterX + 10,
+                    WorldFeatures.CrimsonCenterZ - 10, WorldFeatures.CrimsonCenterZ + 10,
+                    WorldFeatures.CrimsonSurfaceY - 33, WorldFeatures.CrimsonSurfaceY + 4,
+                    ref hallow, ref corrupt, ref crimson);
+            }
 
             // Deterministic Aether Pearlstone shell around the Shimmer cavern.
             int aetherRadiusXZ = WorldPlan.AetherRadiusXZ + 3;

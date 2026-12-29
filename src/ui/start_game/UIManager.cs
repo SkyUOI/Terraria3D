@@ -16,6 +16,8 @@ public partial class UIManager : Node
         Achievements,
         Workshop,  // repurposed for mod management
         ModInfo,   // individual mod detail view
+        WorldGenerating, // vanilla UIWorldLoad (creating world dual progress bar)
+        WorldLoading,    // vanilla Main.menuMode == 10 (entering world loading screen)
     }
 
     /// <summary>
@@ -71,7 +73,9 @@ public partial class UIManager : Node
     {
         EnsureSubmenuDimmer();
         if (_submenuDimmer == null) return;
-        bool open = CurrentPanel != MenuPanel.Main;
+        // Vanilla Main.DrawMenu keeps the live title sky/hills/logo un-dimmed on the main
+        // screen and during world generation (UIWorldLoad) or world entry (menuMode == 10).
+        bool open = CurrentPanel is not (MenuPanel.Main or MenuPanel.WorldGenerating or MenuPanel.WorldLoading);
         _submenuDimmer.Visible = open;
         _submenuDimmer.Color = open
             ? new Color(0f, 0f, 0f, SubmenuDimmerAlpha)

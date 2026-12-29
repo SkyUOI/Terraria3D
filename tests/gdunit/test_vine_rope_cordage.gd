@@ -77,6 +77,7 @@ func test_vine_rope_needs_cordage_guide_and_half_roll() -> void:
 	player.VineCordageRollOverrideForTest = 0
 	var cell0 := await _place_vines(Vector3i(0, 5, 0))
 	assert_bool(player.MineVoxelAt(cell0, false)).override_failure_message("Cutting Vines should succeed").is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(_model(cell0)).is_equal(0)
 	assert_int(player.CountInventoryItem("VineRope")).override_failure_message(
 		"Vines must not drop VineRope without CordageGuide").is_equal(0)
@@ -93,12 +94,14 @@ func test_vine_rope_needs_cordage_guide_and_half_roll() -> void:
 	player.VineCordageRollOverrideForTest = 1
 	var cell_miss := await _place_vines(Vector3i(2, 5, 0))
 	assert_bool(player.MineVoxelAt(cell_miss, false)).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(_model(cell_miss)).is_equal(0)
 	assert_int(player.CountInventoryItem("VineRope")).override_failure_message(
 		"CordageGuide roll 1 must fail the 1/2 VineRope drop").is_equal(0)
 	player.VineCordageRollOverrideForTest = 0
 	var cell_hit := await _place_vines(Vector3i(2, 5, 0))
 	assert_bool(player.MineVoxelAt(cell_hit, false)).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(player.CountInventoryItem("VineRope")).override_failure_message(
 		"CordageGuide roll 0 must drop exactly one VineRope").is_equal(1)
 
@@ -108,6 +111,7 @@ func test_vine_rope_needs_cordage_guide_and_half_roll() -> void:
 	player.SickleHayRollOverrideForTest = 0
 	var cell_sickle := await _place_vines(Vector3i(4, 5, 0))
 	assert_bool(player.MineVoxelAt(cell_sickle, false)).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(player.CountInventoryItem("VineRope")).is_equal(1)
 	assert_int(player.CountInventoryItem("Hay")).is_equal(0)
 	await Helper.dispose_world(self, world)

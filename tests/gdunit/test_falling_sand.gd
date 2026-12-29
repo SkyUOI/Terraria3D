@@ -723,6 +723,7 @@ func test_cracked_brick_debris_spawns_falls_and_matches_vanilla_projectiles() ->
 
 	var impacts_before := int(system.TotalDebrisTileImpacts)
 	var spatial_before := int(sm.SpatialPlayedCount)
+	var cracked_drops_before_impact := _fill_drop_count("CrackedBlueBrick")
 	player.AdvanceFallingBlocksForTest(120)
 	assert_int(int(system.ActiveDebrisCount)).is_equal(0)
 	assert_int(int(system.TotalDebrisTileImpacts)).is_equal(impacts_before + 1)
@@ -737,7 +738,7 @@ func test_cracked_brick_debris_spawns_falls_and_matches_vanilla_projectiles() ->
 	var last_dust = dust_nodes[dust_nodes.size() - 1]
 	assert_int(int(last_dust.DustId)).is_equal(275)
 	assert_int(int(last_dust.PuffCount)).is_equal(3)
-	assert_int(_fill_drop_count("CrackedBlueBrick")).is_equal(0)
+	assert_int(_fill_drop_count("CrackedBlueBrick")).is_equal(cracked_drops_before_impact)
 
 	# Green 482 -> projectile 737, dust 276.
 	var green_cell := origin + Vector3i(2, 0, 0)
@@ -909,25 +910,48 @@ func test_cracked_brick_debris_top_slope_contact_height() -> void:
 	_clear_box(tool, origin, 8, -4, 10, 2)
 	player.CrackedBrickCascadeRollOverrideForTest = 1
 
-	# Slope 1 (top surface descends +X, shape 2) and slope 2 (rises +X, shape 3):
-	# highest solid surface under the centered 10px debris footprint is 13/16 of a cell,
-	# so the 10px cube center clamps at slopeCell.y + 13/16 + 5/16 = slopeCell.y + 9/8.
+	# Top slope shape2 descends toward +X; shape3 descends toward -X. Debris must
+	# contact at 13/16 top, slide along the wedge instead of dying, then fall at the
+	# low edge and die on the floor below the downhill neighbor cell.
 	var system: Node = null
 	for shape in [2, 3]:
+		var downhill := 1 if int(shape) == 2 else -1
 		var brick_cell := origin + Vector3i((int(shape) - 2) * 2, 0, 0)
 		var slope_cell := brick_cell + Vector3i.DOWN
 		tool.set_voxel(slope_cell, int(world.GetBlockModel("Stone", int(shape))))
+		_place(world, tool, slope_cell + Vector3i.DOWN, "Stone")
+		_place(world, tool, slope_cell + Vector3i(downhill, -1, 0), "Stone")
 		_place(world, tool, brick_cell, "CrackedBlueBrick")
 		player.ClearMainInventory()
 		assert_bool(player.HitVoxelWithTool(brick_cell, "CopperPickaxe")).is_true()
 		system = world.get_node("FallingBlockSystem")
 		system.DebrisBelowBreakRollOverrideForTest = 1
 		assert_int(int(system.ActiveDebrisCount)).is_equal(1)
-		player.AdvanceFallingBlocksForTest(20)
+		player.AdvanceFallingBlocksForTest(8)
+		assert_bool(bool(system.ActiveDebrisOnSlopeForTest(0))).override_failure_message(
+			"shape %d debris should be sliding on the slope" % int(shape)).is_true()
+		var slide_x := float(system.ActiveDebrisXForTest(0))
+		if int(shape) == 2:
+			assert_float(slide_x).override_failure_message(
+				"shape2 must slide toward +X").is_greater(float(brick_cell.x) + 0.55)
+		else:
+			assert_float(slide_x).override_failure_message(
+				"shape3 must slide toward -X").is_less(float(brick_cell.x) + 0.45)
+		player.AdvanceFallingBlocksForTest(120)
 		assert_int(int(system.ActiveDebrisCount)).is_equal(0)
-		var expected_y := float(slope_cell.y) + 0.8125 + 0.3125
+		var exit_x := float(slope_cell.x) + (1.3125 if int(shape) == 2 else -0.3125)
+		var impact_x := float(system.LastDebrisImpactX)
+		if int(shape) == 2:
+			assert_float(impact_x).override_failure_message(
+				"shape2 debris must keep horizontal velocity after exiting slope").is_greater(exit_x + 0.02)
+			assert_float(impact_x).is_less(exit_x + 0.26)
+		else:
+			assert_float(impact_x).override_failure_message(
+				"shape3 debris must keep horizontal velocity after exiting slope").is_less(exit_x - 0.02)
+			assert_float(impact_x).is_greater(exit_x - 0.26)
+		var expected_y := float(slope_cell.y) + 0.3125
 		assert_float(float(system.LastDebrisImpactY)).override_failure_message(
-			"shape %d slope must contact at 13/16 top + 5/16 half-size" % int(shape)).is_equal_approx(expected_y, 0.001)
+			"shape %d debris should land on the low-side floor after sliding" % int(shape)).is_equal_approx(expected_y, 0.001)
 	system.DebrisBelowBreakRollOverrideForTest = -1
 	player.CrackedBrickCascadeRollOverrideForTest = -1
 
@@ -993,6 +1017,43 @@ func test_cracked_brick_debris_late_join_snapshot_restores_inflight_state() -> v
 	system.DebrisBelowBreakRollOverrideForTest = -1
 	player.CrackedBrickCascadeRollOverrideForTest = -1
 	world.Network.SetForceClientModeForTest(false)
+
+	tool = null
+	await Helper.dispose_world(self, world)
+
+
+func test_cracked_brick_debris_slope_side_collision_kills_on_wall() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var tool = world.Terrain.get_voxel_tool()
+	var base := Vector3i(world.Terrain.to_local(player.global_position).floor())
+	var origin := base + Vector3i(-8, 16, 5)
+	_clear_box(tool, origin, 8, -4, 10, 2)
+	player.CrackedBrickCascadeRollOverrideForTest = 1
+
+	# Shape2 slope with a solid wall adjacent at its downhill +X side: debris slides
+	# into the wall side and is destroyed before reaching the low edge of the slope.
+	var brick_cell := origin
+	var slope_cell := origin + Vector3i.DOWN
+	var wall_cell := slope_cell + Vector3i.RIGHT
+	tool.set_voxel(slope_cell, int(world.GetBlockModel("Stone", 2)))
+	tool.set_voxel(wall_cell, int(world.GetBlockModel("Stone")))
+	_place(world, tool, brick_cell, "CrackedBlueBrick")
+	player.ClearMainInventory()
+	assert_bool(player.HitVoxelWithTool(brick_cell, "CopperPickaxe")).is_true()
+	var system: Node = world.get_node("FallingBlockSystem")
+	system.DebrisBelowBreakRollOverrideForTest = 1
+	assert_int(int(system.ActiveDebrisCount)).is_equal(1)
+	player.AdvanceFallingBlocksForTest(40)
+	assert_int(int(system.ActiveDebrisCount)).is_equal(0)
+	var impact_x := float(system.LastDebrisImpactX)
+	assert_float(impact_x).override_failure_message(
+		"debris should die on the adjacent wall side while sliding").is_less(float(slope_cell.x) + 1.0)
+	assert_float(impact_x).is_greater(float(slope_cell.x) + 0.55)
+	assert_str(_id_at(world, tool, wall_cell)).is_equal("Stone")
+	system.DebrisBelowBreakRollOverrideForTest = -1
+	player.CrackedBrickCascadeRollOverrideForTest = -1
 
 	tool = null
 	await Helper.dispose_world(self, world)

@@ -141,6 +141,41 @@ partial class Generator : VoxelGeneratorScript
         WorldFeatures.ApplyNaturalMoss(data, origin, size);
         WorldFeatures.PlaceNaturalHerbs(data, origin, size);
         WorldFeatures.ClearReservedStructureAir(data, origin, size);
+        if (WorldPlan.IsBounded)
+            ClipToWorldBounds(data, origin, size);
+    }
+
+    private static void ClipToWorldBounds(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        int minX = WorldPlan.MinWorldX, maxX = WorldPlan.MaxWorldX;
+        int minY = WorldPlan.MinWorldY, maxY = WorldPlan.SkyCeilingY;
+        int minZ = WorldPlan.MinWorldZ, maxZ = WorldPlan.MaxWorldZ;
+        if (origin.X >= minX && origin.X + size.X - 1 <= maxX &&
+            origin.Y >= minY && origin.Y + size.Y - 1 <= maxY &&
+            origin.Z >= minZ && origin.Z + size.Z - 1 <= maxZ)
+            return;
+
+        for (int z = 0; z < size.Z; z++)
+        {
+            int worldZ = origin.Z + z;
+            bool zOut = worldZ < minZ || worldZ > maxZ;
+            for (int x = 0; x < size.X; x++)
+            {
+                int worldX = origin.X + x;
+                int colBase = (z * size.X + x) * size.Y;
+                if (zOut || worldX < minX || worldX > maxX)
+                {
+                    data.Slice(colBase, size.Y).Clear();
+                    continue;
+                }
+                for (int y = 0; y < size.Y; y++)
+                {
+                    int worldY = origin.Y + y;
+                    if (worldY < minY || worldY > maxY)
+                        data[colBase + y] = 0;
+                }
+            }
+        }
     }
 
     /// <summary>Test helper: generate only the base terrain (no LOD0 feature passes).</summary>
@@ -226,11 +261,13 @@ partial class Generator : VoxelGeneratorScript
         }
         ushort sandModel = (ushort)Blocks.Model("Sand");
         ushort sandstoneModel = (ushort)Blocks.Model("Sandstone");
+        bool bounded = WorldPlan.IsBounded;
         for (int z = 0; z < size.Z; z++)
             for (int x = 0; x < size.X; x++)
             {
                 int worldX = origin.X + x * step;
                 int worldZ = origin.Z + z * step;
+                if (bounded && !WorldPlan.IsWithinHorizontalBounds(worldX, worldZ)) continue;
                 string biomeName = BiomeDetector.GetGenerationBiome(worldX, worldZ);
                 var biome = BiomeRegistry.Data[biomeName];
                 int height = BiomeDetector.GetSurfaceHeight(worldX, worldZ, biome);
@@ -257,6 +294,11 @@ partial class Generator : VoxelGeneratorScript
                 for (int y = 0; y < end; y++)
                 {
                     int worldY = origin.Y + y * step;
+                    if (bounded && (worldY < WorldPlan.MinWorldY || worldY > WorldPlan.SkyCeilingY))
+                    {
+                        column[y] = 0;
+                        continue;
+                    }
                     int depth = height - worldY;
                     if (depth == 0)
                     {
@@ -292,11 +334,13 @@ partial class Generator : VoxelGeneratorScript
         ushort sandstoneModel = (ushort)Blocks.Model("Sandstone");
         ushort mudModel = WorldFeatures.RemixMudModel();
         ushort mushroomGrassModel = WorldFeatures.RemixMushroomGrassModel();
+        bool bounded = WorldPlan.IsBounded;
         for (int z = 0; z < size.Z; z++)
             for (int x = 0; x < size.X; x++)
             {
                 int worldX = origin.X + x * step;
                 int worldZ = origin.Z + z * step;
+                if (bounded && !WorldPlan.IsWithinHorizontalBounds(worldX, worldZ)) continue;
                 string biomeName = BiomeDetector.GetGenerationBiome(worldX, worldZ);
                 var biome = BiomeRegistry.Data[biomeName];
                 int normalTop = BiomeDetector.GetSurfaceHeight(worldX, worldZ, biome);
@@ -330,6 +374,12 @@ partial class Generator : VoxelGeneratorScript
                 for (int y = end - 1; y >= 0; y--)
                 {
                     int worldY = origin.Y + y * step;
+                    if (bounded && (worldY < WorldPlan.MinWorldY || worldY > WorldPlan.SkyCeilingY))
+                    {
+                        column[y] = 0;
+                        aboveAir = true;
+                        continue;
+                    }
                     int depthNormal = normalTop - worldY;
                     ushort block;
                     if (depthNormal < 0)

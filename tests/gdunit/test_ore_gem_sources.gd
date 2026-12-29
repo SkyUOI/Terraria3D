@@ -87,6 +87,7 @@ func test_generated_ore_and_gem_blocks_mine_to_vanilla_items() -> void:
 			"Picksaw should mine " + block_id).is_true()
 		assert_int(int(world.GetVoxelModel(cell))).override_failure_message(
 			block_id + " should be removed after mining").is_equal(0)
+		player.CollectAllWorldDropsForTest()
 		assert_int(int(player.CountInventoryItem(item_id))).override_failure_message(
 			"Mining %s should yield 1 %s" % [block_id, item_id]).is_equal(1)
 
@@ -104,6 +105,7 @@ func test_generated_ore_and_gem_blocks_mine_to_vanilla_items() -> void:
 		assert_str(str(world.GetVoxelBlockId(cell))).is_equal(block_id)
 		player.GiveItem("Picksaw", 1)
 		assert_bool(player.HitVoxelWithTool(cell, "Picksaw")).is_true()
+		player.CollectAllWorldDropsForTest()
 		var expected_gem := str(block_id).replace("StoneBlock", "")
 		assert_int(int(player.CountInventoryItem(expected_gem))).override_failure_message(
 			"Mining placed %s should return %s" % [block_id, expected_gem]).is_equal(1)

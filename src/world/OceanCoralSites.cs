@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -22,6 +23,14 @@ public static class OceanCoralSites
     public static IReadOnlyList<OceanCoralSite> Build()
     {
         var sites = new List<OceanCoralSite>(TotalSites);
+        int oceanInner = Math.Max(WorldPlan.OceanWaterStartX + 4, WorldPlan.OceanStartX + 10);
+        int oceanOuter = Math.Max(oceanInner + 8,
+            WorldPlan.IsBounded ? WorldPlan.BoundHalfX - 6 : WorldPlan.OceanWaterStartX + 26);
+        int band0Span = Math.Max(4, (oceanOuter - oceanInner) / 2);
+        int band1Base = Math.Min(oceanOuter - 4, oceanInner + band0Span);
+        int band1Span = Math.Max(4, oceanOuter - band1Base);
+        int halfZ = Math.Max(48, WorldPlan.MacroHalfZ);
+        int zStep = Math.Max(8, (halfZ * 2) / RowsPerOcean);
         for (int sideIndex = 0; sideIndex < 2; sideIndex++)
         {
             int side = sideIndex == 0 ? -1 : 1;
@@ -31,8 +40,11 @@ public static class OceanCoralSites
                 {
                     int index = (sideIndex * RowsPerOcean + row) * BandsPerRow + band;
                     uint h = WorldPlan.HashSeed(WorldPlan.Seed, SiteSalt + (uint)index * 97u);
-                    int xMag = (band == 0 ? 176 + (int)(h % 8u) : 188 + (int)(h % 7u));
-                    int z = -150 + row * 27 + (int)((h >> 8) % 17u) - 8;
+                    int xMag = band == 0
+                        ? oceanInner + (int)(h % (uint)band0Span)
+                        : band1Base + (int)(h % (uint)band1Span);
+                    int z = -halfZ + row * zStep + (int)((h >> 8) % (uint)Math.Max(3, zStep / 2)) - zStep / 4;
+                    z = Math.Clamp(z, -halfZ, halfZ);
                     int x = side * xMag;
                     int y = BiomeDetector.GetPlayableSurfaceHeight(x, z) + 1;
                     int variant = (int)((h >> 20) & 3u);

@@ -168,12 +168,12 @@ public partial class MainGameUi
                 Say(DialogLine(12));
                 break;
             case "Nurse":
-            {
-                int nurseCost = NurseHealSystem.GetNurseHealCost(Player, npc);
-                DialogAction("Heal", Ui(54) + (nurseCost > 0 ? " " + Money(nurseCost) : ""), Heal);
-                Say(DialogLine(nurseCost > 0 ? 42 : 25));
-                break;
-            }
+                {
+                    int nurseCost = NurseHealSystem.GetNurseHealCost(Player, npc);
+                    DialogAction("Heal", Ui(54) + (nurseCost > 0 ? " " + Money(nurseCost) : ""), Heal);
+                    Say(DialogLine(nurseCost > 0 ? 42 : 25));
+                    break;
+                }
             case "GoblinTinkerer":
                 DialogAction("Shop", Ui(28), OpenShop);
                 DialogAction("Reforge", Ui(19), OpenReforgePanel);
@@ -249,14 +249,14 @@ public partial class MainGameUi
                 Say(Tr($"Main.Terraria3D.Town.{npc.TypeId}Greeting"));
                 break;
             case "TaxCollector":
-            {
-                var taxMood = NpcHappiness.Compute(Player, npc);
-                int pending = TaxCollectorSystem.PendingCoinsForTax(
-                    TaxCollectorSystem.Money(Player.MainScene), taxMood.PriceAdjustment);
-                DialogAction("Collect", Ui(89) + (pending > 0 ? " " + Money(pending) : ""), CollectTaxes);
-                Say(Tr($"Main.Terraria3D.Town.{npc.TypeId}Greeting"));
-                break;
-            }
+                {
+                    var taxMood = NpcHappiness.Compute(Player, npc);
+                    int pending = TaxCollectorSystem.PendingCoinsForTax(
+                        TaxCollectorSystem.Money(Player.MainScene), taxMood.PriceAdjustment);
+                    DialogAction("Collect", Ui(89) + (pending > 0 ? " " + Money(pending) : ""), CollectTaxes);
+                    Say(Tr($"Main.Terraria3D.Town.{npc.TypeId}Greeting"));
+                    break;
+                }
             case "TownCat":
             case "TownDog":
             case "TownBunny":
@@ -612,9 +612,31 @@ public partial class MainGameUi
             GetViewport().SetInputAsHandled();
             return;
         }
+        if (PlayerInventoryOpen && !_cursorItem.IsEmpty &&
+            ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } dropClick &&
+            !_minimap.PointInMinimap(dropClick.Position) &&
+            !Hearts.GetGlobalRect().HasPoint(dropClick.Position) &&
+            !Stars.GetGlobalRect().HasPoint(dropClick.Position) &&
+            !PointInBuffBar(dropClick.Position) &&
+            DropSelectedOrCursorItem())
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (PlayerInventoryOpen && ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } button
             && TryTalkAt(button.Position))
             GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>Vanilla Player.DropSelectedItem (T key or right-click outside inventory with cursor item).</summary>
+    public bool DropSelectedOrCursorItem()
+    {
+        if (Player == null) return false;
+        bool dropped = PlayerInventoryOpen && !_cursorItem.IsEmpty
+            ? Player.DropCursorItem()
+            : Player.DropSelectedItem();
+        if (dropped) RefreshAllHud();
+        return dropped;
     }
 
     private static string Money(long amount)

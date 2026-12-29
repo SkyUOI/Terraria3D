@@ -28,6 +28,8 @@ public sealed class WorldPersistence
     public HashSet<string> NaturalJungleWallChunks { get; } = new(StringComparer.Ordinal);
     /// <summary>True after the natural temple wiring layout has been seeded once for this world.</summary>
     public bool NaturalTempleWiringSeeded { get; set; }
+    /// <summary>True after the natural locked Lihzahrd temple entrance door has been seeded once.</summary>
+    public bool NaturalTempleDoorSeeded { get; set; }
     /// <summary>True after deterministic natural surface Sunflowers were seeded once.</summary>
     public bool NaturalSunflowersSeeded { get; set; }
     /// <summary>True after the Drunk-world FinishDrunkGen dungeon brick paint was seeded once.</summary>
@@ -200,6 +202,7 @@ public sealed class WorldPersistence
         HarvestedWiringDevices.Clear();
         NaturalJungleWallChunks.Clear();
         NaturalTempleWiringSeeded = false;
+        NaturalTempleDoorSeeded = false;
         NaturalSunflowersSeeded = false;
         DrunkDungeonPaintSeeded = false;
         DrunkTemplePaintSeeded = false;
@@ -322,6 +325,7 @@ public sealed class WorldPersistence
                     if (!string.IsNullOrEmpty(c)) NaturalJungleWallChunks.Add(c);
             }
             NaturalTempleWiringSeeded = state.NaturalTempleWiringSeeded;
+            NaturalTempleDoorSeeded = state.NaturalTempleDoorSeeded;
             NaturalSunflowersSeeded = state.NaturalSunflowersSeeded;
             DrunkDungeonPaintSeeded = state.DrunkDungeonPaintSeeded;
             DrunkTemplePaintSeeded = state.DrunkTemplePaintSeeded;
@@ -491,7 +495,10 @@ public sealed class WorldPersistence
                     };
                     main.AddChild(furn);
                     if (PlacedHouseItem.IsDoorFurniture(furn.FurnitureId))
+                    {
                         furn.ApplyDoorState(f.IsOpen, f.DoorDir == 0 ? 1 : f.DoorDir, false);
+                        furn.ApplyDoorLocked(f.IsDoorLocked);
+                    }
                     else if (f.IsOpen) furn.ToggleDoor();
                     if (f.LightOff) furn.SetLight(false);
                     if (f.MusicPlaying) furn.SetMusicPlaying(true);
@@ -621,23 +628,69 @@ public sealed class WorldPersistence
         }
     }
 
-    /// <summary>Restore saved NPC housing flags after town NPCs have been spawned.</summary>
+    /// <summary>
+    /// Restore saved NPC housing/shimmer flags after starter town NPCs have been spawned.
+    /// Any previously moved-in or rescued town NPC recorded in <c>world_state.json</c>
+    /// that is not already in the scene is respawned at its saved home (or near spawn).
+    /// </summary>
     public void ApplyNpcStates(Main main)
     {
         if (_pendingNpcStates.Count == 0) return;
         var tree = main.GetTree();
+        var present = new HashSet<string>(StringComparer.Ordinal);
         if (tree != null)
         {
             foreach (var node in tree.GetNodesInGroup("npc"))
             {
                 if (node is not entities.npcs.Npc npc || !GodotObject.IsInstanceValid(npc)) continue;
                 string key = string.IsNullOrEmpty(npc.NpcId) ? npc.TypeId : npc.NpcId;
+                present.Add(key);
                 if (_pendingNpcStates.TryGetValue(key, out var state))
                 {
                     npc.HasMovedIn = state.MovedIn;
                     if (state.HasHome) npc.HomePosition = state.HomePosition;
                     npc.ShimmerVariant = state.ShimmerVariant;
                     npc.ApplyVisualForType();
+                }
+            }
+
+            // Respawn previously present town NPCs saved in this world (e.g. Merchant, Nurse,
+            // rescued bound NPCs) that do not spawn automatically in a fresh vanilla world.
+            int respawnIndex = 0;
+            foreach (var (key, state) in _pendingNpcStates)
+            {
+                if (present.Contains(key) || string.IsNullOrEmpty(key)) continue;
+                if (key == "OldMan" && main.IsBossDefeated("Skeletron")) continue;
+                if (entities.npcs.BoundTownNpcSystem.IsBoundType(key)) continue;
+                if (key is "UnconsciousMan" or "BartenderUnconscious" or "TravellingMerchant" or "SkeletonMerchant") continue;
+                if (main.SpawnManager == null) continue;
+                if (state.HasHome)
+                {
+                    var spawned = main.SpawnManager.SpawnTownNpcAtPosition(key, state.HomePosition);
+                    if (spawned != null)
+                    {
+                        spawned.HasMovedIn = state.MovedIn;
+                        spawned.HomePosition = state.HomePosition;
+                        spawned.ShimmerVariant = state.ShimmerVariant;
+                        spawned.ApplyVisualForType();
+                    }
+                }
+                else
+                {
+                    int ox = ((respawnIndex % 5) - 2) * 4 + 6;
+                    int oz = ((respawnIndex / 5) - 1) * 4 - 4;
+                    respawnIndex++;
+                    main.SpawnManager.SpawnNpcNearSpawn(key, ox, oz);
+                    foreach (var node in tree.GetNodesInGroup("npc"))
+                    {
+                        if (node is not entities.npcs.Npc npc || !GodotObject.IsInstanceValid(npc)) continue;
+                        string nkey = string.IsNullOrEmpty(npc.NpcId) ? npc.TypeId : npc.NpcId;
+                        if (nkey != key) continue;
+                        npc.HasMovedIn = state.MovedIn;
+                        npc.ShimmerVariant = state.ShimmerVariant;
+                        npc.ApplyVisualForType();
+                        break;
+                    }
                 }
             }
         }
@@ -663,6 +716,7 @@ public sealed class WorldPersistence
             HarvestedWiringDevices = [.. HarvestedWiringDevices],
             NaturalJungleWallChunks = [.. NaturalJungleWallChunks],
             NaturalTempleWiringSeeded = NaturalTempleWiringSeeded,
+            NaturalTempleDoorSeeded = NaturalTempleDoorSeeded,
             NaturalSunflowersSeeded = NaturalSunflowersSeeded,
             DrunkDungeonPaintSeeded = DrunkDungeonPaintSeeded,
             DrunkTemplePaintSeeded = DrunkTemplePaintSeeded,
@@ -835,6 +889,7 @@ public sealed class WorldPersistence
                     Vz = f.VoxelPos.Z,
                     IsOpen = f.IsOpen,
                     DoorDir = PlacedHouseItem.IsDoorFurniture(f.FurnitureId) ? f.OpenDirection : 0,
+                    IsDoorLocked = f.IsDoorLocked,
                     LightOff = f.LightOff,
                     MusicPlaying = f.MusicPlaying,
                     EchoMonolithActive = f.EchoMonolithActive,
@@ -983,6 +1038,7 @@ public sealed class WorldPersistence
         public List<string> HarvestedWiringDevices { get; set; } = new();
         public List<string>? NaturalJungleWallChunks { get; set; }
         public bool NaturalTempleWiringSeeded { get; set; }
+        public bool NaturalTempleDoorSeeded { get; set; }
         public bool NaturalSunflowersSeeded { get; set; }
         public bool DrunkDungeonPaintSeeded { get; set; }
         public bool DrunkTemplePaintSeeded { get; set; }
@@ -1108,6 +1164,7 @@ public sealed class WorldPersistence
         public int Vz { get; set; }
         public bool IsOpen { get; set; }
         public int DoorDir { get; set; }
+        public bool IsDoorLocked { get; set; }
         public bool LightOff { get; set; }
         public bool MusicPlaying { get; set; }
         public bool EchoMonolithActive { get; set; }

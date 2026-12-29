@@ -306,9 +306,12 @@ public partial class MainGameUi
 
         var style = Player.EffectiveCharacterStyle() with
         {
-            ShirtColor = _clothesColors[0], UndershirtColor = _clothesColors[1],
-            PantsColor = _clothesColors[2], ShoesColor = _clothesColors[3],
-            EyeColor = _clothesColors[4], SkinColor = _clothesColors[5],
+            ShirtColor = _clothesColors[0],
+            UndershirtColor = _clothesColors[1],
+            PantsColor = _clothesColors[2],
+            ShoesColor = _clothesColors[3],
+            EyeColor = _clothesColors[4],
+            SkinColor = _clothesColors[5],
         };
         using var image = PlayerAppearance.BuildCompositeFrame0(null, null, null, style);
         if (image != null) _clothesPreview.Texture = ImageTexture.CreateFromImage(image);

@@ -412,6 +412,9 @@ public partial class MainGameUi : Control
                 _minimap.ToggleMinimapVisible();
                 LayoutHud();
                 break;
+            case Key.T when !IsTalking && !_minimap.FullscreenOpen:
+                DropSelectedOrCursorItem();
+                break;
             case Key.F1 when !IsTalking && !_minimap.FullscreenOpen:
                 SwitchLoadoutHotkey(0);
                 break;

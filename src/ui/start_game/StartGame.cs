@@ -97,7 +97,14 @@ public partial class StartGame : Control
     }
 
     private WorldChoose _worldChoose = null!;
+    private WorldGenLoadView _worldGenLoadView = null!;
+    private WorldEnterLoadView _worldEnterLoadView = null!;
     private double _menuTickAccumulator;
+
+    public WorldGenLoadView WorldGenLoadView => _worldGenLoadView;
+    public WorldEnterLoadView WorldEnterLoadView => _worldEnterLoadView;
+    /// <summary>Override minimum ms per generation pass for fast automated tests.</summary>
+    public int WorldGenMinPassMsForTest { get; set; } = 70;
 
     public override void _EnterTree()
     {
@@ -122,6 +129,16 @@ public partial class StartGame : Control
         AddChild(_worldChoose);
         UIManager.RegisterPanel(UIManager.MenuPanel.WorldChoose, _worldChoose);
         _worldChoose.WorldSelected += OnWorldSelected;
+        _worldChoose.WorldCreationRequested += OnWorldCreationRequested;
+
+        _worldGenLoadView = new WorldGenLoadView();
+        AddChild(_worldGenLoadView);
+        UIManager.RegisterPanel(UIManager.MenuPanel.WorldGenerating, _worldGenLoadView);
+        _worldGenLoadView.GenerationFinished += OnWorldGenerationFinished;
+
+        _worldEnterLoadView = new WorldEnterLoadView { HostStartGame = this };
+        AddChild(_worldEnterLoadView);
+        UIManager.RegisterPanel(UIManager.MenuPanel.WorldLoading, _worldEnterLoadView);
 
         // Apply saved settings on startup
         GameSettings.Apply();
@@ -642,9 +659,34 @@ public partial class StartGame : Control
         UIManager.NavigateTo(UIManager.MenuPanel.WorldChoose);
     }
 
+    public void OnWorldCreationRequested(
+        string worldName,
+        string seedText,
+        string worldSize,
+        string difficulty,
+        string worldEvil)
+    {
+        var data = WorldFile.BuildWorldData(worldName, seedText, worldSize, difficulty, worldEvil);
+        _worldChoose.Hide();
+        PlayerChoose?.Hide();
+        UIManager.NavigateTo(UIManager.MenuPanel.WorldGenerating);
+        _worldGenLoadView.StartGeneration(data, worldEvil, WorldGenMinPassMsForTest);
+    }
+
+    private void OnWorldGenerationFinished(string worldName, bool succeeded)
+    {
+        if (UIManager.CurrentPanel == UIManager.MenuPanel.WorldGenerating)
+            UIManager.GoBack();
+        _worldChoose.Show();
+        _worldChoose.CompleteCreationReturn(worldName, succeeded);
+    }
+
     public void OnWorldSelected(string worldName)
     {
-        Main.SelectedWorldName = worldName;
-        GetTree().ChangeSceneToFile("res://src/main.tscn");
+        if (string.IsNullOrEmpty(worldName)) return;
+        _worldChoose.Hide();
+        PlayerChoose?.Hide();
+        UIManager.NavigateTo(UIManager.MenuPanel.WorldLoading);
+        _worldEnterLoadView.BeginLoadWorld(worldName);
     }
 }

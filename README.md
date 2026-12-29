@@ -91,6 +91,7 @@ typos
 | `--template-target {debug,release,all}` | `all`                  | Which export templates to build for `templates`                  |
 | `--install-dir PATH`                  | Godot templates dir      | Override export template install directory                       |
 | `--no-install`                        | `false`                  | Build templates into `bin/` without installing them              |
+| `--scons-arg ARG`                     | `[]`                     | Extra argument passed through to `scons` (repeatable)            |
 | `--jobs N`                            | auto-detect              | Parallel compile jobs                                            |
 | `--godot-ref`, `--ref REF`            | `HEAD`                   | Godot tag, branch, or commit for `update`                        |
 | `--voxel-ref REF`                     | `HEAD`                   | Voxel Tools tag, branch, or commit for `update`                  |

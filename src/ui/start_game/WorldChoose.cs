@@ -15,6 +15,14 @@ public partial class WorldChoose : Control
     [Signal]
     public delegate void WorldSelectedEventHandler(string worldName);
 
+    [Signal]
+    public delegate void WorldCreationRequestedEventHandler(
+        string worldName,
+        string seedText,
+        string worldSize,
+        string difficulty,
+        string worldEvil);
+
     public UIManager? UIManager { get; set; }
 
     private static readonly string[] RandomWorldAdjectiveKeys =
@@ -290,13 +298,15 @@ public partial class WorldChoose : Control
         AddCreationSeparator(layout, 182f);
         AddCreationSeparator(layout, 230f);
 
-        // Row 3: world size options at y=94, three 152x34 buttons (12px gaps).
+        // Row 3: world size options at y=94, four 117x34 buttons (4px gaps):
+        // Small / Medium / Large (vanilla bounded 3D) + Infinite (unbounded streaming 3D).
         var sizeRow = new Control { Name = "SizeRow" };
         PlaceControl(sizeRow, 0f, 94f, 480f, 34f);
         layout.AddChild(sizeRow);
         AddSizeButton(sizeRow, 0, "Small", Tr("Main.UI.WorldSizeSmall"), "UI/WorldCreation/IconSizeSmall", Tr("Main.UI.WorldDescriptionSizeSmall"));
         AddSizeButton(sizeRow, 1, "Medium", Tr("Main.UI.WorldSizeMedium"), "UI/WorldCreation/IconSizeMedium", Tr("Main.UI.WorldDescriptionSizeMedium"));
         AddSizeButton(sizeRow, 2, "Large", Tr("Main.UI.WorldSizeLarge"), "UI/WorldCreation/IconSizeLarge", Tr("Main.UI.WorldDescriptionSizeLarge"));
+        AddSizeButton(sizeRow, 3, "Infinite", Tr("Main.Terraria3D.WorldCreate.WorldSizeInfinite"), "UI/WorldCreation/IconSizeInfinite", Tr("Main.Terraria3D.WorldCreate.WorldDescriptionSizeInfinite"));
 
         // Row 4: world difficulty options at y=142, four 117x34 buttons (4px gaps).
         var diffRow = new Control { Name = "DifficultyRow" };
@@ -456,12 +466,13 @@ public partial class WorldChoose : Control
         {
             "Small" => Colors.Cyan,
             "Medium" => Colors.Cyan.Lerp(Colors.LimeGreen, 0.5f),
-            _ => Colors.LimeGreen,
+            "Large" => Colors.LimeGreen,
+            _ => Colors.Gold.Lerp(Colors.Cyan, 0.35f),
         };
         var btn = TerrariaUiKit.CreateGroupOption($"Size_{id}", label, icon, tint);
         btn.MouseEntered += () => SetDesc(desc);
         btn.Pressed += () => { _optSize = id; SetDesc(desc); UpdateCreationVisuals(); };
-        PlaceRowOption(row, btn, index, 3);
+        PlaceRowOption(row, btn, index, 4);
         _sizeBtns[id] = btn;
     }
 
@@ -557,6 +568,7 @@ public partial class WorldChoose : Control
         {
             "Small" => "UI/WorldCreation/PreviewSizeSmall",
             "Large" => "UI/WorldCreation/PreviewSizeLarge",
+            "Infinite" => "UI/WorldCreation/PreviewSizeInfinite",
             _ => "UI/WorldCreation/PreviewSizeMedium",
         };
         string evilKey = _optEvil switch
@@ -729,6 +741,7 @@ public partial class WorldChoose : Control
         {
             "Small" => "Main.UI.WorldSizeSmall",
             "Large" => "Main.UI.WorldSizeLarge",
+            "Infinite" => "Main.Terraria3D.WorldCreate.WorldSizeInfinite",
             _ => "Main.UI.WorldSizeMedium",
         };
         string sizeText = string.Format(Tr("Main.UI.WorldSizeFormat"), Tr(sizeKey));
@@ -1046,14 +1059,21 @@ public partial class WorldChoose : Control
     public void OnCreateConfirm()
     {
         string name = _nameInput.Text.StripEdges();
-        if (string.IsNullOrEmpty(name) || WorldFile.WorldExists(name))
+        if (string.IsNullOrEmpty(name) || !SaveFiles.ValidName(name) || WorldFile.WorldExists(name))
             return;
 
-        WorldFile.CreateWorld(name, _seedInput.Text, _optSize, _optDiff, _optEvil);
+        _createDialog.Hide();
+        EmitSignal(SignalName.WorldCreationRequested, name, _seedInput.Text, _optSize, _optDiff, _optEvil);
+    }
+
+    /// <summary>Called by StartGame after vanilla UIWorldLoad finishes or cancels.</summary>
+    public void CompleteCreationReturn(string worldName, bool succeeded)
+    {
         _createDialog.Hide();
         _selectView.Show();
         RefreshWorldList();
-        OnWorldClicked(name);
+        if (succeeded && !string.IsNullOrEmpty(worldName))
+            OnWorldClicked(worldName);
     }
 
     public void OnCreateCancel()

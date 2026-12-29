@@ -123,6 +123,7 @@ func test_infected_desert_conversion_purification_and_mining_drops() -> void:
 	for item in cells:
 		var mined := await _mine(item[0], item[1])
 		assert_bool(mined).override_failure_message("Picksaw failed to mine " + str(item[2])).is_true()
+	player.CollectAllWorldDropsForTest()
 	for item_name in ["PearlsandBlock", "HallowHardenedSand", "HallowSandstone",
 			"EbonsandBlock", "CorruptHardenedSand", "CorruptSandstone",
 			"CrimsandBlock", "CrimsonHardenedSand", "CrimsonSandstone"]:

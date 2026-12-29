@@ -240,9 +240,10 @@ class EngineManagerTest(unittest.TestCase):
         self._prepare_fake_source_tree()
         platform = manager.get_platform_config("windows")
         install_dir = self.root / "win_templates"
+        commands: list[list[str]] = []
 
         def fake_run(cmd, **_kwargs):
-            del cmd
+            commands.append(cmd)
             main_bin = self.target / platform.template_binary("release")
             console_bin = self.target / platform.template_binary(
                 "release", console=True
@@ -258,8 +259,21 @@ class EngineManagerTest(unittest.TestCase):
                 jobs=None,
                 template_target="release",
                 install_dir=install_dir,
+                scons_args=["use_llvm=yes", "d3d12=no"],
             )
 
+        self.assertEqual(
+            commands[0],
+            [
+                "scons",
+                "platform=windows",
+                "target=template_release",
+                "arch=x86_64",
+                "module_mono_enabled=yes",
+                "use_llvm=yes",
+                "d3d12=no",
+            ],
+        )
         self.assertEqual(
             installed,
             [
@@ -267,6 +281,91 @@ class EngineManagerTest(unittest.TestCase):
                 install_dir / "windows_release_x86_64_console.exe",
             ],
         )
+
+    def test_compile_templates_windows_requires_console_wrapper_for_gui(self):
+        self._prepare_fake_source_tree()
+        platform = manager.get_platform_config("windows")
+
+        def fake_run(_cmd, **_kwargs):
+            main_bin = self.target / platform.template_binary("release")
+            main_bin.parent.mkdir(parents=True, exist_ok=True)
+            main_bin.write_bytes(b"exe")
+
+        with (
+            patch.object(manager, "run", side_effect=fake_run),
+            patch("sys.stderr", io.StringIO()) as err,
+            self.assertRaises(SystemExit),
+        ):
+            manager.compile_templates(
+                self.target,
+                platform,
+                jobs=None,
+                template_target="release",
+                install=False,
+            )
+        self.assertIn("console wrapper binary not found", err.getvalue())
+
+    def test_compile_templates_windows_subsystem_console_skips_wrapper(self):
+        self._prepare_fake_source_tree()
+        platform = manager.get_platform_config("windows")
+        install_dir = self.root / "win_console_templates"
+
+        def fake_run(_cmd, **_kwargs):
+            main_bin = self.target / platform.template_binary("release")
+            main_bin.parent.mkdir(parents=True, exist_ok=True)
+            main_bin.write_bytes(b"exe-console")
+
+        with patch.object(manager, "run", side_effect=fake_run):
+            installed = manager.compile_templates(
+                self.target,
+                platform,
+                jobs=None,
+                template_target="release",
+                install_dir=install_dir,
+                scons_args=["windows_subsystem=console"],
+            )
+
+        self.assertEqual(installed, [install_dir / "windows_release_x86_64.exe"])
+
+    def test_templates_cli_scons_arg_passthrough_and_console_no_install(self):
+        self._prepare_fake_source_tree()
+        platform = manager.get_platform_config("windows")
+        argv = [
+            "manager",
+            "templates",
+            "--path",
+            str(self.target),
+            "--platform",
+            "windows",
+            "--template-target",
+            "debug",
+            "--no-install",
+            "--scons-arg",
+            "mingw_prefix=/opt/llvm-mingw",
+            "--scons-arg=use_llvm=yes",
+        ]
+        commands: list[list[str]] = []
+
+        def fake_run(cmd, **_kwargs):
+            commands.append(cmd)
+            for console in (False, True):
+                out = self.target / platform.template_binary("debug", console=console)
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(b"bin")
+
+        with (
+            patch("sys.argv", argv),
+            patch.object(manager, "check_dependency"),
+            patch.object(manager, "run", side_effect=fake_run),
+            patch.object(manager, "install_export_templates") as install_fn,
+        ):
+            manager.main()
+
+        self.assertEqual(
+            commands[0][-2:],
+            ["mingw_prefix=/opt/llvm-mingw", "use_llvm=yes"],
+        )
+        install_fn.assert_not_called()
 
     def test_compile_templates_macos_packages_zip(self):
         self._prepare_fake_source_tree()
@@ -546,9 +645,7 @@ class EngineManagerTest(unittest.TestCase):
         self.assertEqual(run.call_count, 4)
         batch_counts = [call.args[0].count("-a") for call in run.call_args_list]
         self.assertEqual(batch_counts, [2, 1, 1, 1])
-        home_dirs = [
-            call.kwargs["env"]["XDG_DATA_HOME"] for call in run.call_args_list
-        ]
+        home_dirs = [call.kwargs["env"]["XDG_DATA_HOME"] for call in run.call_args_list]
         self.assertEqual(len(set(home_dirs)), 4)
         self.assertEqual(
             [Path(path).name for path in home_dirs],

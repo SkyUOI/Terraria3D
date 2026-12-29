@@ -86,13 +86,21 @@ public partial class TravelShopStockAuditTests
         var hardSeen = new HashSet<string>(StringComparer.Ordinal);
         var flagContext = new TravelShopContext
         {
-            ShadowOrbSmashed = true, DownedFrost = true, DownedBoss1 = true,
-            DownedBoss3 = true, DownedQueenBee = true, DownedMechBoss1 = true,
+            ShadowOrbSmashed = true,
+            DownedFrost = true,
+            DownedBoss1 = true,
+            DownedBoss3 = true,
+            DownedQueenBee = true,
+            DownedMechBoss1 = true,
         };
         var hardContext = new TravelShopContext
         {
-            Hardmode = true, DownedMartians = true, DownedMoonLord = true,
-            DownedMechBoss1 = true, DownedMechBoss2 = true, DownedMechBoss3 = true,
+            Hardmode = true,
+            DownedMartians = true,
+            DownedMoonLord = true,
+            DownedMechBoss1 = true,
+            DownedMechBoss2 = true,
+            DownedMechBoss3 = true,
         };
         foreach (int seed in Enumerable.Range(1, 400))
         {

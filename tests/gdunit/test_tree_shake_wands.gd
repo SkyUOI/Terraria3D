@@ -55,6 +55,7 @@ func _chop(player: CharacterBody3D, base: Vector3i) -> bool:
 	# Copper Axe (axe 7) needs 13 hits on a trunk under vanilla damage accumulation.
 	for _i in range(13):
 		if bool(player.HitVoxelWithTool(base, "CopperAxe")):
+			player.CollectAllWorldDropsForTest()
 			return true
 	return false
 

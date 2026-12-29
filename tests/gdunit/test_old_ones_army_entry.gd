@@ -280,6 +280,7 @@ func test_eternia_stand_placement_hammer_and_visual() -> void:
 			"Hammering the Eternia Crystal Stand should remove it").is_true()
 		await get_tree().process_frame
 		assert_int(get_tree().get_nodes_in_group("placed_eternia_stand").size()).is_equal(0)
+		player.CollectAllWorldDropsForTest()
 		assert_int(player.CountInventoryItem("DD2ElderCrystalStand")).is_equal(2)
 	# Persistence flags API.
 	assert_bool(world.IsDD2InvasionDefeated(3)).is_false()

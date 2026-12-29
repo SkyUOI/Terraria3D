@@ -71,6 +71,8 @@ public class WorldFile
         main.WorldName = data.WorldName;
         main.SetWorldSeed(data.Seed);
         main.WorldDifficulty = string.IsNullOrEmpty(data.Difficulty) ? "Classic" : data.Difficulty;
+        string normalizedSize = WorldPlan.NormalizeWorldSize(data.WorldSize);
+        main.WorldSize = normalizedSize;
         var rand = new RandomNumberGenerator
         {
             State = data.RandomState
@@ -78,19 +80,18 @@ public class WorldFile
         main.WorldRandom = rand;
         BiomeDetector.WorldEvil = string.IsNullOrEmpty(data.WorldEvil) ? "Corruption" : data.WorldEvil;
         BiomeDetector.SeedAll((int)data.Seed, data.DrunkWorld, data.GetGoodWorld, data.RemixWorld,
-            data.NotTheBeesWorld, data.NoTrapsWorld, data.TenthAnniversaryWorld);
+            data.NotTheBeesWorld, data.NoTrapsWorld, data.TenthAnniversaryWorld, normalizedSize);
         if (main.GetNodeOrNull<WorldProgress>("WorldProgress") == null)
             main.AddChild(new WorldProgress { Name = "WorldProgress" });
     }
 
-    public static void CreateWorld(
+    public static WldData BuildWorldData(
         string wldName,
         string? seedText = null,
         string worldSize = "Medium",
         string difficulty = "Classic",
         string worldEvil = "Random")
     {
-        Directory.CreateDirectory(GetWorldDataPath(wldName));
         uint seed;
         uint? numericSeed = null;
         if (!string.IsNullOrWhiteSpace(seedText))
@@ -115,10 +116,10 @@ public class WorldFile
             ? ((seed & 1) == 0 ? "Corruption" : "Crimson")
             : worldEvil;
 
-        var data = new WldData(seed)
+        return new WldData(seed)
         {
             WorldName = wldName,
-            WorldSize = worldSize,
+            WorldSize = WorldPlan.NormalizeWorldSize(worldSize),
             Difficulty = difficulty,
             WorldEvil = resolvedEvil,
             DrunkWorld = special.Drunk,
@@ -129,8 +130,17 @@ public class WorldFile
             TenthAnniversaryWorld = special.TenthAnniversary,
             CreatedAt = DateTime.Now.ToString("yyyy-MM-dd"),
         };
-        using var f = File.Create(GetWldFilePath(wldName));
-        f.Write(JsonSerializer.SerializeToUtf8Bytes(data));
+    }
+
+    public static void CreateWorld(
+        string wldName,
+        string? seedText = null,
+        string worldSize = "Medium",
+        string difficulty = "Classic",
+        string worldEvil = "Random")
+    {
+        var data = BuildWorldData(wldName, seedText, worldSize, difficulty, worldEvil);
+        SaveWorldMeta(data);
     }
 
     public static void SaveWorldMeta(WldData data)
@@ -331,6 +341,15 @@ public class WldData
     public bool TenthAnniversaryWorld { get; set; }
     public bool IsFavorite { get; set; }
     public string CreatedAt { get; set; } = DateTime.Now.ToString("yyyy-MM-dd");
+    // Multi-pass blueprint summary computed during world creation (WorldGenRunner).
+    public bool BlueprintGenerated { get; set; }
+    public int BoundHalfX { get; set; }
+    public int BoundHalfZ { get; set; }
+    public int UnderworldDepth { get; set; }
+    public int SpawnGroundY { get; set; }
+    public int SkyIslandCount { get; set; }
+    public int SkyLakeCount { get; set; }
+    public int PrewarmedChunkCount { get; set; }
 
     public WldData(uint seed)
     {

@@ -75,6 +75,7 @@ func test_slush_and_silt_mining_drops_match_vanilla() -> void:
 		var block_model := int(world.GetBlockModel(str(entry[0])))
 		var mined := await _mine(entry[1], block_model)
 		assert_bool(mined).override_failure_message("CopperPickaxe failed to mine " + str(entry[0])).is_true()
+	player.CollectAllWorldDropsForTest()
 	assert_int(int(player.CountInventoryItem("SlushBlock"))).override_failure_message(
 		"SlushBlock tile must drop SlushBlock item 1103 (not SnowBlock)").is_equal(1)
 	assert_int(int(player.CountInventoryItem("SiltBlock"))).override_failure_message(

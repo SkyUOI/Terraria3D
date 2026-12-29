@@ -216,6 +216,9 @@ func test_remaining_smart_cursor_steps() -> void:
 	player.UseSelectedItem()
 	assert_int(int(world.GetVoxelModel(actuator_cell))).override_failure_message(
 		"Actuation Rod should toggle the actuated block inactive").is_equal(0)
+	# The test clears/overwrites voxels directly instead of using Player.RemoveTerrainCell,
+	# so clear the inactive wiring record as production does when the cell is replaced.
+	assert_bool(world.Wiring.ClearInactiveBlock(actuator_cell)).is_true()
 
 	# 12. Paint brush / roller / scraper with GlowPaint (illuminant coating).
 	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -2, 5)

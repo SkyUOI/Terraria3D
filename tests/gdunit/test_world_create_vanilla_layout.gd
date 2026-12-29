@@ -6,7 +6,7 @@ extends GdUnitTestSuite
 # - UIPanel 500x298 at root Top=50 (screen y 202..500)
 # - info content 480x278 (L/R10, top8, bottom12 => origin screen 210)
 # - name/seed plates x=88 y=0/44 w392 h40; preview x=396 y=0 84x84
-# - 48px option rows at y=94/142/190 with 34px-tall size(152w)/difficulty(117w)/evil(152w)
+# - 48px option rows at y=94/142/190 with 34px-tall size(4x117w: Small/Medium/Large/Infinite)/difficulty(4x117w)/evil(3x152w)
 # - description panel y=240 480x40 with left-aligned text
 # - Back/Create 240x50 at root bottom Top=-45 (screen y 509..559) 20px gap
 
@@ -72,10 +72,10 @@ func _assert_creation(view_size: Vector2i) -> void:
 	_assert_rect(worlds.find_child("SeedPanel", true, false) as Control, Rect2(lx + 88.0, ly + 44.0, 392.0, 40.0), "SeedPanel")
 	_assert_rect(worlds.find_child("WorldPreview", true, false) as Control, Rect2(lx + 396.0, ly, 84.0, 84.0), "WorldPreview")
 
-	var size_ids := ["Small", "Medium", "Large"]
+	var size_ids := ["Small", "Medium", "Large", "Infinite"]
 	for i in size_ids.size():
 		var b := worlds.find_child("Size_%s" % size_ids[i], true, false) as Control
-		_assert_rect(b, Rect2(lx + i * 164.0, ly + 94.0, 152.0, 34.0), "Size_%s" % size_ids[i])
+		_assert_rect(b, Rect2(lx + i * 121.0, ly + 94.0, 117.0, 34.0), "Size_%s" % size_ids[i])
 	var diff_ids := ["Journey", "Classic", "Expert", "Master"]
 	for i in diff_ids.size():
 		var b := worlds.find_child("Diff_%s" % diff_ids[i], true, false) as Control

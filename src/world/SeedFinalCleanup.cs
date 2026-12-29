@@ -158,8 +158,11 @@ public static class SeedFinalCleanup
         string aboveId = Blocks.Id(aboveModel);
         if (aboveModel != 0 && aboveId != id)
         {
-            if (Blocks.IsTreeTrunk(aboveId)) return false;
-            if (aboveId == "CactusBlock") return false;
+            TileFrameKind aboveFrame = Blocks.FrameKindOf(aboveModel);
+            if (Blocks.IsTreeTrunk(aboveId) && aboveFrame != TileFrameKind.TreeBranchOrRoot)
+                return false;
+            if (aboveId == "CactusBlock" && aboveFrame != TileFrameKind.CactusArm)
+                return false;
         }
         return true;
     }

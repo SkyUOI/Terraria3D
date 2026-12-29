@@ -13,39 +13,64 @@ public readonly record struct BannerWorldSite(string ItemId, int X, int Y, int Z
 /// </summary>
 public static class BannerWorldRules
 {
-    public static readonly BannerWorldSite[] Sites =
+    public static BannerWorldSite[] Sites => BuildSites();
+
+    private static BannerWorldSite[] BuildSites()
+    {
+        int tcx = WorldFeatures.TempleCenterX;
+        int tcz = WorldFeatures.TempleCenterZ;
+        int ty = WorldFeatures.TempleTopY - 26;
+
+        int dcx = WorldFeatures.DungeonCenterX;
+        int dcz = WorldFeatures.DungeonCenterZ;
+        int pinkY = WorldFeatures.DungeonTopY - 35;
+        int greenY = WorldFeatures.DungeonTopY - 57;
+
+        int hfx = WorldFeatures.HellFortCenterX;
+        int hfz = WorldFeatures.HellFortCenterZ;
+        int hfY = WorldFeatures.HellFortFloorY + 9;
+
+        return
+        [
+            // Jungle Temple Golem chamber: hanging from LihzahrdPlatform ceiling bands.
+            new("BlueCultistFighterBanner", tcx - 4, ty, tcz - 2, "LihzahrdPlatform"),
+            new("WhiteCultistCasterBanner", tcx - 2, ty, tcz - 2, "LihzahrdPlatform"),
+            new("WhiteCultistFighterBanner", tcx, ty, tcz - 2, "LihzahrdPlatform"),
+            new("SeveredHandBanner", tcx + 2, ty, tcz - 2, "LihzahrdPlatform"),
+
+            // Pink Dungeon vault connector: hanging beneath PinkDungeonBrick ceiling.
+            new("AnkhBanner", dcx - 9, pinkY, dcz + 3, "PinkDungeonBrick"),
+            new("SnakeBanner", dcx - 8, pinkY, dcz + 3, "PinkDungeonBrick"),
+            new("OmegaBanner", dcx - 7, pinkY, dcz + 3, "PinkDungeonBrick"),
+            new("WorldBanner", dcx - 9, pinkY, dcz + 4, "PinkDungeonBrick"),
+            new("SunBanner", dcx - 8, pinkY, dcz + 4, "PinkDungeonBrick"),
+            new("GravityBanner", dcx - 7, pinkY, dcz + 4, "PinkDungeonBrick"),
+
+            // Green Dungeon vault connector: hanging beneath GreenDungeonBrick ceiling.
+            new("MarchingBonesBanner", dcx + 7, greenY, dcz - 4, "GreenDungeonBrick"),
+            new("NecromanticSign", dcx + 8, greenY, dcz - 4, "GreenDungeonBrick"),
+            new("RustedCompanyStandard", dcx + 9, greenY, dcz - 4, "GreenDungeonBrick"),
+            new("RaggedBrotherhoodSigil", dcx + 7, greenY, dcz - 3, "GreenDungeonBrick"),
+            new("PoisonousSporeBanner", dcx + 8, greenY, dcz - 3, "GreenDungeonBrick"),
+
+            // Underworld Ruined Fortress upper level: hanging beneath ObsidianPlatform.
+            new("HellboundBanner", hfx - 4, hfY, hfz - 1, "ObsidianPlatform"),
+            new("HellHammerBanner", hfx + 1, hfY, hfz - 1, "ObsidianPlatform"),
+            new("HelltowerBanner", hfx - 5, hfY, hfz + 1, "ObsidianPlatform"),
+            new("LostHopesofManBanner", hfx + 1, hfY, hfz + 1, "ObsidianPlatform"),
+            new("ObsidianWatcherBanner", hfx - 5, hfY, hfz + 2, "ObsidianPlatform"),
+            new("LavaEruptsBanner", hfx - 1, hfY, hfz + 2, "ObsidianPlatform"),
+            new("MoltenLegionFlag", hfx + 3, hfY, hfz + 2, "ObsidianPlatform"),
+            new("DiabolicSigil", hfx + 4, hfY, hfz + 3, "ObsidianPlatform"),
+        ];
+    }
+
+    public static readonly string[] AllItemIds =
     [
-        // Jungle Temple Golem chamber: hanging from LihzahrdPlatform ceiling bands.
-        new("BlueCultistFighterBanner", -94, -47, -72, "LihzahrdPlatform"),
-        new("WhiteCultistCasterBanner", -92, -47, -72, "LihzahrdPlatform"),
-        new("WhiteCultistFighterBanner", -90, -47, -72, "LihzahrdPlatform"),
-        new("SeveredHandBanner", -88, -47, -72, "LihzahrdPlatform"),
-
-        // Pink Dungeon vault connector: hanging beneath PinkDungeonBrick ceiling.
-        new("AnkhBanner", 109, 28, -23, "PinkDungeonBrick"),
-        new("SnakeBanner", 110, 28, -23, "PinkDungeonBrick"),
-        new("OmegaBanner", 111, 28, -23, "PinkDungeonBrick"),
-        new("WorldBanner", 109, 28, -22, "PinkDungeonBrick"),
-        new("SunBanner", 110, 28, -22, "PinkDungeonBrick"),
-        new("GravityBanner", 111, 28, -22, "PinkDungeonBrick"),
-
-        // Green Dungeon vault connector: hanging beneath GreenDungeonBrick ceiling.
-        new("MarchingBonesBanner", 125, 6, -30, "GreenDungeonBrick"),
-        new("NecromanticSign", 126, 6, -30, "GreenDungeonBrick"),
-        new("RustedCompanyStandard", 127, 6, -30, "GreenDungeonBrick"),
-        new("RaggedBrotherhoodSigil", 125, 6, -29, "GreenDungeonBrick"),
-        new("PoisonousSporeBanner", 126, 6, -29, "GreenDungeonBrick"),
-
-        // Underworld Ruined Fortress upper level: hanging beneath ObsidianPlatform.
-        new("HellboundBanner", 14, -394, -5, "ObsidianPlatform"),
-        new("HellHammerBanner", 19, -394, -5, "ObsidianPlatform"),
-        new("HelltowerBanner", 13, -394, -3, "ObsidianPlatform"),
-        new("LostHopesofManBanner", 19, -394, -3, "ObsidianPlatform"),
-        new("ObsidianWatcherBanner", 13, -394, -2, "ObsidianPlatform"),
-        new("LavaEruptsBanner", 17, -394, -2, "ObsidianPlatform"),
-        new("MoltenLegionFlag", 21, -394, -2, "ObsidianPlatform"),
-        new("DiabolicSigil", 22, -394, -1, "ObsidianPlatform"),
+        "BlueCultistFighterBanner", "WhiteCultistCasterBanner", "WhiteCultistFighterBanner", "SeveredHandBanner",
+        "AnkhBanner", "SnakeBanner", "OmegaBanner", "WorldBanner", "SunBanner", "GravityBanner",
+        "MarchingBonesBanner", "NecromanticSign", "RustedCompanyStandard", "RaggedBrotherhoodSigil", "PoisonousSporeBanner",
+        "HellboundBanner", "HellHammerBanner", "HelltowerBanner", "LostHopesofManBanner",
+        "ObsidianWatcherBanner", "LavaEruptsBanner", "MoltenLegionFlag", "DiabolicSigil",
     ];
-
-    public static readonly string[] AllItemIds = [.. Sites.Select(s => s.ItemId)];
 }

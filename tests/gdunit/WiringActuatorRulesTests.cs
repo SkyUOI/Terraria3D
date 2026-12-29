@@ -22,5 +22,13 @@ public partial class WiringActuatorRulesTests
         AssertBool(WiringSystem.CanDeactivateTileType(226, true, false)).IsFalse();
         AssertBool(WiringSystem.CanDeactivateTileType(226, true, true)).IsTrue();
         AssertBool(WiringSystem.CanDeactivateTileType(226, false, false)).IsTrue();
+
+        // Vanilla Main.tileSolid[5] (Trees) and tileSolid[80] (Cactus) are false.
+        AssertBool(WiringSystem.CanDeactivateTileType(5, true, true)).IsFalse();
+        AssertBool(WiringSystem.CanDeactivateTileType(80, true, true)).IsFalse();
+
+        // Vanilla WorldGen.CanKillTile rejects cells backed by unbreakable WallID 350.
+        AssertBool(WiringSystem.CanDeactivateTileType(1, true, true, unbreakableWall: true)).IsFalse();
+        AssertBool(WiringSystem.CanDeactivateTileType(1, true, true, unbreakableWall: false)).IsTrue();
     }
 }

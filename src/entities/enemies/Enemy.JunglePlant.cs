@@ -21,15 +21,22 @@ public partial class Enemy
     public const float ClingerRangePx = 175f;
     public const float AngryTrapperRangePx = 500f;
     public const float AngryTrapperAccelPxPerTick = 0.05f;
+    public const float FungiBulbRangePx = 100f;
+    public const float GiantFungiBulbRangePx = 350f;
+    public const float GiantFungiBulbAccelPxPerTick = 0.15f;
     public const float ManEaterMaxSpeed = 3f;
     public const float ManEaterGoodWorldMaxSpeed = 3.5f;
     public const float SnatcherMaxSpeed = 2f;
     public const float ClingerMaxSpeed = 2f;
     public const float AngryTrapperMaxSpeed = 4f;
+    public const float FungiBulbMaxSpeed = 2f;
     public const float ClingerShotIntervalTicks = 120f;
     public const float ClingerRetryTicks = 100f;
     public const int ClingerProjectileDamage = 22;
     public const float ClingerProjectileSpeedPxPerTick = 10f;
+    public const float GiantFungiBulbSporeIntervalTicks = 150f;
+    public const float GiantFungiBulbRetryTicks = 130f;
+    public const float GiantFungiBulbSporeSpeedPxPerTick = 14f;
 
     public struct JunglePlantState
     {
@@ -50,6 +57,7 @@ public partial class Enemy
     public float JunglePlantPhase => _junglePlantState.Phase;
     public float JunglePlantShotCounter => _junglePlantShotCounter;
     public int JunglePlantShotsFired { get; private set; }
+    public int JunglePlantSporesSpawned { get; private set; }
     public Vector3 JunglePlantVelocityPxPerTick => _junglePlantState.VelocityPxPerTick;
 
     private void ConfigureJunglePlant()
@@ -62,6 +70,7 @@ public partial class Enemy
         _junglePlantTickAccumulator = 0f;
         _junglePlantShotCounter = 0f;
         JunglePlantShotsFired = 0;
+        JunglePlantSporesSpawned = 0;
         // EntityRegistry keeps IsFlying=false for the plant's grounded registry classification
         // (asserted by existing tests); noGravity is emulated by gravity compensation in the
         // custom _PhysicsProcess hook and noTileCollide by CollisionMask=0.
@@ -150,11 +159,17 @@ public partial class Enemy
             return WorldPlan.GetGoodWorld ? ManEaterGoodWorldRangePx : ManEaterBaseRangePx;
         if (_junglePlantTypeId == "Clinger") return ClingerRangePx;
         if (_junglePlantTypeId == "AngryTrapper") return AngryTrapperRangePx;
+        if (_junglePlantTypeId == "FungiBulb") return FungiBulbRangePx;
+        if (_junglePlantTypeId == "GiantFungiBulb") return GiantFungiBulbRangePx;
         return SnatcherRangePx;
     }
 
-    private float JunglePlantAcceleration() =>
-        _junglePlantTypeId == "AngryTrapper" ? AngryTrapperAccelPxPerTick : JunglePlantAccelPxPerTick;
+    private float JunglePlantAcceleration()
+    {
+        if (_junglePlantTypeId == "AngryTrapper") return AngryTrapperAccelPxPerTick;
+        if (_junglePlantTypeId == "GiantFungiBulb") return GiantFungiBulbAccelPxPerTick;
+        return JunglePlantAccelPxPerTick;
+    }
 
     private float JunglePlantMaxSpeed()
     {
@@ -162,6 +177,8 @@ public partial class Enemy
             return WorldPlan.GetGoodWorld ? ManEaterGoodWorldMaxSpeed : ManEaterMaxSpeed;
         if (_junglePlantTypeId == "Clinger") return ClingerMaxSpeed;
         if (_junglePlantTypeId == "AngryTrapper") return AngryTrapperMaxSpeed;
+        if (_junglePlantTypeId == "FungiBulb") return FungiBulbMaxSpeed;
+        if (_junglePlantTypeId == "GiantFungiBulb") return FungiBulbMaxSpeed;
         return SnatcherMaxSpeed;
     }
 
@@ -197,6 +214,51 @@ public partial class Enemy
             if (_junglePlantShotCounter >= ClingerShotIntervalTicks)
                 FireClingerVileSpit(target);
         }
+        else if (_junglePlantTypeId == "GiantFungiBulb")
+        {
+            _junglePlantShotCounter += 1f;
+            if (_junglePlantShotCounter >= GiantFungiBulbSporeIntervalTicks)
+                SpawnGiantFungiBulbSpore(target);
+        }
+    }
+
+    private void SpawnGiantFungiBulbSpore(Player target)
+    {
+        var spawner = Player?.MainScene?.SpawnManager;
+        var tree = GetTree();
+        if (spawner == null || tree == null)
+        {
+            _junglePlantShotCounter = GiantFungiBulbRetryTicks;
+            return;
+        }
+        Vector3 origin = GlobalPosition + Vector3.Up * 0.6f;
+        var existing = new System.Collections.Generic.HashSet<Enemy>();
+        foreach (Node node in tree.GetNodesInGroup("enemy"))
+            if (node is Enemy existingEnemy && existingEnemy.TypeId == "FungiSpore")
+                existing.Add(existingEnemy);
+        spawner.SpawnMinion("FungiSpore", origin);
+        Enemy? spore = null;
+        foreach (Node node in tree.GetNodesInGroup("enemy"))
+        {
+            if (node is Enemy enemy && enemy.TypeId == "FungiSpore" && !existing.Contains(enemy))
+            {
+                spore = enemy;
+                break;
+            }
+        }
+        if (spore == null)
+        {
+            _junglePlantShotCounter = GiantFungiBulbRetryTicks;
+            return;
+        }
+        Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.8f;
+        Vector3 delta = targetCenter - origin;
+        delta.X += GD.RandRange(-10, 10) * JunglePlantPixel;
+        delta.Y += GD.RandRange(-10, 10) * JunglePlantPixel;
+        Vector3 direction = delta.LengthSquared() > 0.000001f ? delta.Normalized() : Vector3.Forward;
+        spore.SetFungalSporeVelocityPxPerTick(direction * GiantFungiBulbSporeSpeedPxPerTick);
+        JunglePlantSporesSpawned++;
+        _junglePlantShotCounter = 0f;
     }
 
     private void FireClingerVileSpit(Player target)

@@ -133,10 +133,12 @@ public partial class Enemy : Entity
             ConfigureGoblinSummoner();
         if (TypeId is "CursedSkull" or "GiantCursedSkull")
             ConfigureCursedSkull();
-        if (TypeId is "ManEater" or "Snatcher" or "Clinger" or "AngryTrapper")
+        if (TypeId is "ManEater" or "Snatcher" or "Clinger" or "AngryTrapper" or "FungiBulb" or "GiantFungiBulb")
             ConfigureJunglePlant();
         if (TypeId == "Vulture")
             ConfigureVulture();
+        if (TypeId is "FungiSpore" or "Spore")
+            ConfigureFungalSpore();
         ApplySlimeTint();
         ApplyEnemySprite();
         _model3d = EnemyModel3D.TryAttach(this);
@@ -294,9 +296,10 @@ public partial class Enemy : Entity
             _cursedSkullState.ChargeTimer = 0f;
             _cursedSkullState.ChargeMode = 0f;
         }
-        if (_junglePlantActive && _junglePlantTypeId == "Clinger")
+        if (_junglePlantActive &&
+            _junglePlantTypeId is "Clinger" or "GiantFungiBulb")
         {
-            // Vanilla NPC.cs AI_013 type 101: justHit clears localAI[0].
+            // Vanilla NPC.cs AI_013 type 101/260: justHit clears localAI[0].
             _junglePlantShotCounter = 0f;
         }
         if (_vultureActive)
@@ -908,6 +911,15 @@ public partial class Enemy : Entity
         {
             // Vanilla NPC 61 AI_017 grounded takeoff / airborne vulture flight.
             TickVulture((float)delta);
+            Velocity = Vector3.Zero;
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
+            return;
+        }
+        if (_fungalSporeActive && !IsDead)
+        {
+            // Vanilla NPC 261/265 AI_050 fungal projectile enemy movement.
+            TickFungalSpore((float)delta);
             Velocity = Vector3.Zero;
             _model3d?.Update((float)delta);
             base._PhysicsProcess(delta);

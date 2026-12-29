@@ -141,7 +141,8 @@ public partial class Enemy : Entity
             "BoneThrowingSkeleton2" or "BoneThrowingSkeleton3" or "BoneThrowingSkeleton4" or
             "GreekSkeleton" or "Salamander" or "Salamander2" or "Salamander3" or "Salamander4" or
             "Salamander5" or "Salamander6" or "Salamander7" or "Salamander8" or "Salamander9" or
-            "SkeletonSniper" or "TacticalSkeleton" or "SkeletonCommando")
+            "SkeletonSniper" or "TacticalSkeleton" or "SkeletonCommando" or "IcyMerman" or
+            "CultistArcherBlue" or "CultistArcherWhite" or "DrManFly")
             ConfigureFighterRanged();
         if (TypeId is "DarkCaster" or "Tim" or "FireImp")
             ConfigureCaster();

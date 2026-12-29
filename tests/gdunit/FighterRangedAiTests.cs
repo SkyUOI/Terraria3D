@@ -132,6 +132,46 @@ public partial class FighterRangedAiTests
         AssertFloat(commando.JitterMultiplier).IsEqual(1f);
         AssertFloat(commando.ProjectileSpeedMultiplier).IsEqual(1f);
 
+        var icy = Enemy.GetFighterRangedSpec(Enemy.FighterRangedArchetype.IcyMerman);
+        AssertString(icy.TypeId).IsEqual("IcyMerman");
+        AssertInt(icy.AttackCycleTicks).IsEqual(50);
+        AssertInt(icy.FireTick).IsEqual(25);
+        AssertInt(icy.Damage).IsEqual(37);
+        AssertFloat(icy.SpeedPxPerTick).IsEqual(7f);
+        AssertString(icy.ProjectileSprite).IsEqual("Projectile_177");
+        AssertInt(icy.ProjectileFrames).IsEqual(1);
+        AssertFloat(icy.CenterHeightPx).IsEqual(30f);
+        AssertFloat(icy.MaxRangePx).IsEqual(700f);
+        AssertFloat(icy.JitterMultiplier).IsEqual(1f);
+
+        var cultist = Enemy.GetFighterRangedSpec(Enemy.FighterRangedArchetype.CultistArcher);
+        AssertString(cultist.TypeId).IsEqual("CultistArcher");
+        AssertInt(cultist.AttackCycleTicks).IsEqual(70);
+        AssertInt(cultist.FireTick).IsEqual(35);
+        AssertInt(cultist.Damage).IsEqual(40);
+        AssertFloat(cultist.SpeedPxPerTick).IsEqual(11f);
+        AssertString(cultist.ProjectileSprite).IsEqual("Projectile_81");
+        AssertInt(cultist.ProjectileFrames).IsEqual(4);
+        AssertFloat(cultist.DelayedGravityPxPerTickSq).IsEqual(0.07f);
+        AssertInt(cultist.DelayedGravityStartTick).IsEqual(20);
+        AssertFloat(cultist.MaxRangePx).IsEqual(700f);
+
+        var manfly = Enemy.GetFighterRangedSpec(Enemy.FighterRangedArchetype.DrManFly);
+        AssertString(manfly.TypeId).IsEqual("DrManFly");
+        AssertInt(manfly.AttackCycleTicks).IsEqual(70);
+        AssertInt(manfly.FireTick).IsEqual(35);
+        AssertInt(manfly.Damage).IsEqual(50);
+        AssertFloat(manfly.SpeedPxPerTick).IsEqual(7.5f);
+        AssertString(manfly.ProjectileSprite).IsEqual("Projectile_501");
+        AssertInt(manfly.ProjectileFrames).IsEqual(1);
+        AssertFloat(manfly.MaxRangePx).IsEqual(400f);
+        AssertFloat(manfly.LeadFactorMin).IsEqualApprox(0.10f, 0.00001f);
+        AssertFloat(manfly.LeadFactorMax).IsEqualApprox(0.49f, 0.00001f);
+        AssertFloat(manfly.DelayedGravityPxPerTickSq).IsEqual(0.2f);
+        AssertInt(manfly.DelayedGravityStartTick).IsEqual(18);
+        AssertFloat(manfly.DelayedDragPerTick).IsEqual(0.995f);
+        AssertInt(manfly.DelayedDragStartTick).IsEqual(18);
+
         AssertFloat(Enemy.FighterRangedMoveAccelPxPerTick).IsEqual(0.07f);
         AssertFloat(Enemy.FighterRangedMoveMaxSpeedPxPerTick).IsEqual(1f);
         AssertFloat(Enemy.FighterRangedAttackDrag).IsEqual(0.9f);

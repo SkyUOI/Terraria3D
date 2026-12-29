@@ -67,6 +67,35 @@ const ROSTER := [
 		"projectile": "Projectile_303", "speed_mult": 1.0, "volley": 1, "volley_speed": 0.0, "proj_frames": 1, "life": 60.0,
 		"gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 700.0,
 	},
+	{
+		"id": "IcyMerman", "sprite": "NPC_206", "frames": 20, "kind": 9,
+		"hp": 280, "def": 30, "contact": 60,
+		"cycle": 50, "fire": 25, "damage": 37, "speed": 7.0,
+		"projectile": "Projectile_177", "speed_mult": 1.0, "volley": 1, "volley_speed": 0.0, "proj_frames": 1, "life": 60.0,
+		"gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 700.0,
+	},
+	{
+		"id": "CultistArcherBlue", "sprite": "NPC_379", "frames": 12, "kind": 10,
+		"hp": 210, "def": 14, "contact": 45,
+		"cycle": 70, "fire": 35, "damage": 40, "speed": 11.0,
+		"projectile": "Projectile_81", "speed_mult": 1.0, "volley": 1, "volley_speed": 0.0, "proj_frames": 4, "life": 60.0,
+		"gravity_px": 0.07, "gravity_delay": 20, "drag": 1.0, "drag_delay": 0, "range": 700.0,
+	},
+	{
+		"id": "CultistArcherWhite", "sprite": "NPC_380", "frames": 12, "kind": 10,
+		"hp": 210, "def": 14, "contact": 45,
+		"cycle": 70, "fire": 35, "damage": 40, "speed": 11.0,
+		"projectile": "Projectile_81", "speed_mult": 1.0, "volley": 1, "volley_speed": 0.0, "proj_frames": 4, "life": 60.0,
+		"gravity_px": 0.07, "gravity_delay": 20, "drag": 1.0, "drag_delay": 0, "range": 700.0,
+	},
+	{
+		"id": "DrManFly", "sprite": "NPC_468", "frames": 20, "kind": 11,
+		"hp": 500, "def": 24, "contact": 65,
+		"cycle": 70, "fire": 35, "damage": 50, "speed": 7.5,
+		"projectile": "Projectile_501", "speed_mult": 1.0, "volley": 1, "volley_speed": 0.0, "proj_frames": 1, "life": 60.0,
+		"gravity_px": 0.2, "gravity_delay": 18, "drag": 0.995, "drag_delay": 18, "range": 400.0,
+		"move_while_attacking": true,
+	},
 ]
 
 func _find_enemy(type_id: String) -> Node:
@@ -208,6 +237,19 @@ func test_skeleton_and_goblin_archers_ai003_ranged_cycle() -> void:
 					float(entry["drag_delay"]) / 60.0, 0.001)
 			else:
 				assert_float(float(arrow.DragPerSecond)).is_equal_approx(0.0, 0.0001)
+
+		# Vanilla stops while attacking except DrManFly outside Solar Eclipse (flag17).
+		player.global_position = archer.global_position + Vector3(2.5, 0.0, 0.0)
+		archer.ResetFighterRangedStateForTest()
+		archer.AdvanceFighterRangedForTest(1)
+		assert_bool(int(archer.FighterRangedAttackDirection) > 0).is_true()
+		var attack_velocity: Vector3 = archer.FighterRangedVelocityPxPerTick
+		if bool(entry.get("move_while_attacking", false)):
+			assert_float(attack_velocity.length()).override_failure_message(
+				"%s should keep moving while attacking outside eclipse" % type_id).is_equal_approx(0.07, 0.01)
+		else:
+			assert_float(attack_velocity.length()).override_failure_message(
+				"%s should stop while attacking" % type_id).is_equal_approx(0.0, 0.001)
 
 		# Ground approach: 0.07 px/tick accel capped at 1 px/tick; no attack beyond spec range.
 		var out_dist_world: float = (float(entry["range"]) + 20.0) * 0.03125

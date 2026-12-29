@@ -25,6 +25,9 @@ public partial class Enemy
         SkeletonSniper,
         TacticalSkeleton,
         SkeletonCommando,
+        IcyMerman,
+        CultistArcher,
+        DrManFly,
     }
 
     public readonly record struct FighterRangedSpec(
@@ -141,6 +144,17 @@ public partial class Enemy
         FighterRangedArchetype.SkeletonCommando => new(
             "SkeletonCommando", 90, 45, 60, 4f, "Projectile_303", 1, 0.045f,
             0.30f, 60f, 20f, 700f, 10, 10, 0.01f, 1f, 0f, 0, 1f, 0, 1f, 1, 0f, 1f, 0f),
+        FighterRangedArchetype.IcyMerman => new(
+            "IcyMerman", 50, 25, 37, 7f, "Projectile_177", 1, 0.05f,
+            0.25f, 60f, 30f, 700f, 10, 10, 0.01f, 1f, 0f, 0, 1f, 0, 1f, 1, 0f, 1f, 0f),
+        FighterRangedArchetype.CultistArcher => new(
+            "CultistArcher", 70, 35, 40, 11f, "Projectile_81", 4, 0.045f,
+            0.20f, 60f, 20f, 700f, 10, 10, 0.01f, 1f, WoodenArrowHostileGravityPxPerTickSq,
+            WoodenArrowHostileGravityStartTick, 1f, 0, 1f, 1, 0f, 1f, 0f),
+        FighterRangedArchetype.DrManFly => new(
+            "DrManFly", 70, 35, 50, 7.5f, "Projectile_501", 1, 0.05f,
+            0.25f, 60f, 20f, 400f, 10, 49, 0.01f, 1f, 0.2f, 18, 0.995f, 18,
+            1f, 1, 0f, 1f, 0f),
         _ => default,
     };
 
@@ -159,6 +173,9 @@ public partial class Enemy
             "SkeletonSniper" => FighterRangedArchetype.SkeletonSniper,
             "TacticalSkeleton" => FighterRangedArchetype.TacticalSkeleton,
             "SkeletonCommando" => FighterRangedArchetype.SkeletonCommando,
+            "IcyMerman" => FighterRangedArchetype.IcyMerman,
+            "CultistArcherBlue" or "CultistArcherWhite" => FighterRangedArchetype.CultistArcher,
+            "DrManFly" => FighterRangedArchetype.DrManFly,
             _ => FighterRangedArchetype.None,
         };
         _fighterRangedActive = _fighterRangedKind != FighterRangedArchetype.None;
@@ -283,6 +300,10 @@ public partial class Enemy
     {
         var spec = _fighterRangedSpec;
         bool grounded = IsFighterRangedGrounded();
+        // Vanilla NPC.cs 50290: type 468 sets flag17 outside Solar Eclipse, so movement
+        // and acceleration continue while the attack timer counts down.
+        bool movesWhileAttacking = spec.TypeId == "DrManFly" &&
+            Player?.MainScene?.WorldEvents?.IsSolarEclipse != true;
         if (_fighterAttackCooldown > 0f)
             _fighterAttackCooldown -= 1f;
 
@@ -295,7 +316,7 @@ public partial class Enemy
                 _fighterAttackDirection = 0;
                 _fighterAttackCooldown = 0f;
             }
-            else
+            else if (!movesWhileAttacking)
             {
                 _fighterVelocityPxPerTick *= FighterRangedAttackDrag;
             }
@@ -318,7 +339,7 @@ public partial class Enemy
             }
         }
 
-        if (_fighterAttackDirection <= 0)
+        if (_fighterAttackDirection <= 0 || movesWhileAttacking)
         {
             Vector3 horizontal = new(targetCenter.X - center.X, 0f, targetCenter.Z - center.Z);
             Vector3 direction = horizontal.LengthSquared() > 0.000001f
@@ -370,6 +391,8 @@ public partial class Enemy
             "Projectile_180" => new Color(1f, 0.72f, 0.28f),
             "Projectile_302" => new Color(0.88f, 0.92f, 1f),
             "Projectile_303" => new Color(1f, 0.45f, 0.22f),
+            "Projectile_177" => new Color(0.55f, 0.85f, 1f),
+            "Projectile_501" => new Color(0.60f, 0.88f, 0.30f),
             _ => new Color(0.86f, 0.82f, 0.72f),
         };
         int shotCount = spec.VolleyProjectileCount > 1 ? spec.VolleyProjectileCount : 1;

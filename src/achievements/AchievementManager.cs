@@ -74,6 +74,9 @@ public static class AchievementManager
     /// <summary>Check if an achievement is unlocked.</summary>
     public static bool IsUnlocked(string id) => _unlocked.Contains(id);
 
+    /// <summary>Test hook: clear in-memory unlocks without touching the save file.</summary>
+    internal static void ResetForTest() => _unlocked.Clear();
+
     // ── Query ───────────────────────────────────────────────────────────
 
     /// <summary>

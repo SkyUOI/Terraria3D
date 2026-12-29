@@ -1,4 +1,5 @@
 using Godot;
+using Terraria3D.achievements;
 using Terraria3D.world;
 
 namespace Terraria3D;
@@ -27,6 +28,12 @@ public partial class DayCycle : Node
     {
         Minutes = ((minutes % 1440) + 1440) % 1440;
         UpdateSky();
+    }
+
+    /// <summary>Test hook: set the clock without touching sky nodes.</summary>
+    internal void SetMinutesForTest(double minutes)
+    {
+        Minutes = ((minutes % 1440) + 1440) % 1440;
     }
 
     /// <summary>Set vanilla moon phase 0..7 (wrapping; also used to restore save/snapshot state).</summary>
@@ -200,31 +207,48 @@ public partial class DayCycle : Node
     public override void _Process(double delta)
     {
         if (!TimeFrozen)
-        {
-            double previous = Minutes;
-            double advance = delta * TimeSpeedMultiplier;
-            double rawNext = previous + advance;
-            if (advance > 0.0)
-            {
-                // Vanilla Main.UpdateTime increments moonPhase when night ends at
-                // 4:30 AM (Minute 270), not at midnight.
-                int beforeDawn = (int)System.Math.Floor((previous - 270.0) / 1440.0);
-                int afterDawn = (int)System.Math.Floor((rawNext - 270.0) / 1440.0);
-                int dawns = afterDawn - beforeDawn;
-                if (dawns > 0)
-                {
-                    DayCount += dawns;
-                    MoonPhase = (MoonPhase + dawns) % 8;
-                }
-            }
-            Minutes = ((rawNext % 1440.0) + 1440.0) % 1440.0;
-        }
+            AdvanceTime(delta * TimeSpeedMultiplier);
         UpdateBiome((float)delta);
         UpdatePostProcess((float)delta);
         UpdateSky((float)delta);
         bool playNightTrack = IsNight || BossActive || CurrentDepth >= DepthLayer.Underground;
         UpdateMusic(playNightTrack, (float)delta);
     }
+
+    private bool PlayerSurvivedNight()
+    {
+        if (GetParent() is not Main main) return true;
+        return main.Player == null || !main.Player.IsDead;
+    }
+
+    /// <summary>
+    /// Advances the world clock and returns the number of dawns crossed.
+    /// Vanilla Main.UpdateTime increments moonPhase and fires
+    /// AchievementsHelper.NotifyProgressionEvent(1) when night ends at 4:30 AM (Minute 270).
+    /// </summary>
+    internal int AdvanceTime(double advance)
+    {
+        double previous = Minutes;
+        double rawNext = previous + advance;
+        int dawns = 0;
+        if (advance > 0.0)
+        {
+            int beforeDawn = (int)System.Math.Floor((previous - 270.0) / 1440.0);
+            int afterDawn = (int)System.Math.Floor((rawNext - 270.0) / 1440.0);
+            dawns = afterDawn - beforeDawn;
+            if (dawns > 0)
+            {
+                DayCount += dawns;
+                MoonPhase = (MoonPhase + dawns) % 8;
+                if (PlayerSurvivedNight())
+                    VanillaAchievementTriggers.NotifyDawn(true);
+            }
+        }
+        Minutes = ((rawNext % 1440.0) + 1440.0) % 1440.0;
+        return dawns;
+    }
+
+    internal int AdvanceTimeForTest(double advance) => AdvanceTime(advance);
 
     private bool IsBlackoutActive()
     {

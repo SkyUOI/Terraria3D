@@ -2176,6 +2176,7 @@ public partial class Boss : Entity
             if (firstLanternDefeat)
                 main?.WorldEvents?.NotifyFirstBossDefeat();
         }
+        achievements.VanillaAchievementTriggers.NotifyNpcDefeated(TypeId);
         string bestiaryKey = world.BestiaryTracker.ResolveKey(TypeId);
         if (!string.IsNullOrEmpty(bestiaryKey))
             main?.Persistence?.RecordBestiaryKill(bestiaryKey);

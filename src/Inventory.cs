@@ -90,7 +90,14 @@ public class Inventory
     {
         if (amount <= 0) return 0;
         if (!ItemRegistry.Exists(itemId)) return amount;
+        int remaining = AddItemCore(itemId, amount, prefixId);
+        if (remaining < amount)
+            Terraria3D.achievements.VanillaAchievementTriggers.NotifyItemAcquired(itemId);
+        return remaining;
+    }
 
+    private int AddItemCore(string itemId, int amount, int prefixId)
+    {
         // Route currency coins directly into the 4 dedicated Coins slots with vanilla auto-upgrade!
         int coinVal = CoinCopperValue(itemId);
         if (coinVal > 0)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Terraria3D.achievements;
 using Terraria3D.modding;
 
 namespace Terraria3D.items;
@@ -133,6 +134,7 @@ public static class CraftingSystem
         }
         if (toCursor) inventory.Held = new ItemStack(result, inventory.Held.Amount + recipe.ResultAmount);
         else inventory.AddItem(result, recipe.ResultAmount);
+        VanillaAchievementTriggers.NotifyItemCrafted(result);
         return true;
     }
 

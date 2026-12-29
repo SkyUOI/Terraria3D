@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using Godot;
 using Terraria3D.entities.bosses;
 using Terraria3D.entities.components;
@@ -1570,19 +1571,45 @@ public partial class SpawnManager : Node3D
         return critter;
     }
 
+    /// <summary>Test hook for the second vanilla RollLuck(180) on Tenth Anniversary worlds.</summary>
+    public int GoldenSlimeSpawnRollOverrideForTest { get; set; } = -1;
+    private bool? _tenthAnniversaryWorldOverrideForTest;
+
+    public void SetTenthAnniversaryWorldForTest(bool value) => _tenthAnniversaryWorldOverrideForTest = value;
+
+    private static bool TenthAnniversaryWorldActive =>
+        typeof(WorldPlan)
+            .GetProperty("TenthAnniversaryWorld", BindingFlags.Public | BindingFlags.Static)?
+            .GetValue(null) is true;
+
     /// <summary>
-    /// Vanilla NPC.SpawnNPC: when spawning a Blue Slime (NPC 1), RollLuck(180) == 0
-    /// converts the spawn into Pinky (netID -4). The tenthAnniversaryWorld Golden
-    /// Slime secondary branch is not implemented.
+    /// Vanilla NPC.SpawnNPC lines 3848-3860: Blue Slime (NPC 1) rolls RollLuck(180) -> Pinky
+    /// (netID -4); then on Main.tenthAnniversaryWorld a second RollLuck(180) -> Golden Slime
+    /// (NPC 667), which overrides Pinky when both rolls succeed.
     /// </summary>
+    public static string ResolveBlueSlimeVariant(int pinkyRoll, bool tenthAnniversaryWorld,
+        int goldenRoll, bool hasGoldenSlime) =>
+        tenthAnniversaryWorld && hasGoldenSlime && goldenRoll == 0
+            ? "GoldenSlime"
+            : pinkyRoll == 0 ? "Pinky" : "BlueSlime";
+
     private string ResolveNaturalSpawnType(string typeId)
     {
         if (typeId != "BlueSlime" || !EntityRegistry.Exists("Pinky") || !CanSpawnType("Pinky"))
             return typeId;
-        int roll = Player != null && Player.PinkySpawnRollOverrideForTest >= 0
+        int pinkyRoll = Player != null && Player.PinkySpawnRollOverrideForTest >= 0
             ? Player.PinkySpawnRollOverrideForTest
             : Player?.RollLuck(180) ?? -1;
-        return roll == 0 ? "Pinky" : typeId;
+        bool tenth = _tenthAnniversaryWorldOverrideForTest ?? TenthAnniversaryWorldActive;
+        bool hasGolden = EntityRegistry.Exists("GoldenSlime");
+        int goldenRoll = -1;
+        if (tenth && hasGolden)
+        {
+            goldenRoll = GoldenSlimeSpawnRollOverrideForTest >= 0
+                ? GoldenSlimeSpawnRollOverrideForTest
+                : Player?.RollLuck(180) ?? -1;
+        }
+        return ResolveBlueSlimeVariant(pinkyRoll, tenth, goldenRoll, hasGolden);
     }
 
     public string ResolveNaturalSpawnTypeForTest(string typeId) => ResolveNaturalSpawnType(typeId);

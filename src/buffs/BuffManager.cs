@@ -30,6 +30,9 @@ public class BuffManager
     private readonly List<ActiveBuff> _buffs = [];
     private BuffEffect _cachedCombined = new();
     private bool _combinedDirty = true;
+    private float _healthRegenAccumulator;
+    private float _manaRegenAccumulator;
+    private float _damageAccumulator;
 
     /// <summary>Read-only view of all active buffs.</summary>
     public IReadOnlyList<ActiveBuff> ActiveBuffs => _buffs;
@@ -44,16 +47,44 @@ public class BuffManager
         var combined = GetCombinedEffects();
         player.Equipment.ApplyBuffEffects(combined);
 
-        // Apply regeneration
+        // Apply regeneration/damage-over-time using fractional accumulators. Truncating
+        // each 60 Hz frame's rate*dt to int made 2 HP/s buffs (Regeneration, Poisoned)
+        // and 2 mana/s (Mana Regeneration) deal/heal zero at normal frame rates.
         if (combined.HealthRegenPerSec != 0f)
-            player.Health = Mathf.Min(player.EffectiveMaxHealth, player.Health + (int)(combined.HealthRegenPerSec * dt));
+        {
+            _healthRegenAccumulator += combined.HealthRegenPerSec * dt;
+            int whole = WholeUnits(ref _healthRegenAccumulator);
+            if (whole != 0)
+                player.Health = Mathf.Clamp(player.Health + whole, 0, player.EffectiveMaxHealth);
+        }
+        else
+        {
+            _healthRegenAccumulator = 0f;
+        }
 
         if (combined.ManaRegenPerSec != 0f)
-            player.Mana = Mathf.Min(player.EffectiveMaxMana, player.Mana + (int)(combined.ManaRegenPerSec * dt));
+        {
+            _manaRegenAccumulator += combined.ManaRegenPerSec * dt;
+            int whole = WholeUnits(ref _manaRegenAccumulator);
+            if (whole != 0)
+                player.Mana = Mathf.Clamp(player.Mana + whole, 0, player.EffectiveMaxMana);
+        }
+        else
+        {
+            _manaRegenAccumulator = 0f;
+        }
 
-        // Apply damage-over-time (debuffs)
         if (combined.DamagePerSec > 0f)
-            player.Health -= (int)(combined.DamagePerSec * dt);
+        {
+            _damageAccumulator += combined.DamagePerSec * dt;
+            int whole = WholeUnits(ref _damageAccumulator);
+            if (whole != 0)
+                player.Health = Mathf.Max(0, player.Health - whole);
+        }
+        else
+        {
+            _damageAccumulator = 0f;
+        }
 
         // Tick durations and expire
         for (int i = _buffs.Count - 1; i >= 0; i--)
@@ -79,6 +110,20 @@ public class BuffManager
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Extract whole units from a fractional accumulator, keeping the remainder so
+    /// continuous per-second effects work at any frame delta (positive or negative).
+    /// </summary>
+    private static int WholeUnits(ref float accumulator)
+    {
+        int whole = accumulator >= 0f
+            ? Mathf.FloorToInt(accumulator)
+            : Mathf.CeilToInt(accumulator);
+        if (whole == 0) return 0;
+        accumulator -= whole;
+        return whole;
     }
 
     /// <summary>

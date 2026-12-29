@@ -169,12 +169,31 @@ func test_actuators_toggle_solid_blocks_and_rod() -> void:
 	assert_int(int(world.GetVoxelModel(act))).is_equal(0)
 	assert_int(int(wiring.ActuatorToggleCount)).is_equal(1)
 	assert_bool(wiring.GetDeviceStateAt(act)).is_true()
+	# Inactive tile keeps a dimmed translucent ghost visual matching the stored block.
+	assert_bool(wiring.HasInactiveVisual(act)).is_true()
+	assert_int(int(wiring.InactiveVisualCount)).is_equal(1)
+	var ghost = wiring.GetInactiveVisualForTest(act)
+	assert_object(ghost).override_failure_message("inactive block ghost visual missing").is_not_null()
+	if ghost != null:
+		assert_bool(bool(ghost.visible)).is_true()
+		assert_object(ghost.mesh).is_not_null()
+		assert_bool(ghost.global_position.is_equal_approx(_cell_world(world, act))).override_failure_message(
+			"cube ghost should be centered on the cell").is_true()
+		var ghost_mat = ghost.material_override as StandardMaterial3D
+		assert_object(ghost_mat).is_not_null()
+		if ghost_mat != null:
+			assert_bool(ghost_mat.albedo_color.a < 0.99).override_failure_message(
+				"inactive ghost should be translucent").is_true()
+			assert_float(ghost_mat.albedo_color.r).is_equal_approx(0.4, 0.001)
 
 	assert_bool(wiring.TriggerAtColor(sw, 0) > 0).is_true()
 	assert_bool(wiring.IsCellInactive(act)).is_false()
 	assert_int(int(world.GetVoxelModel(act))).is_equal(stone_model)
 	assert_int(int(wiring.ActuatorToggleCount)).is_equal(2)
 	assert_bool(wiring.GetDeviceStateAt(act)).is_false()
+	assert_bool(wiring.HasInactiveVisual(act)).is_false()
+	assert_int(int(wiring.InactiveVisualCount)).is_equal(0)
+	assert_object(wiring.get_node_or_null("InactiveTileGhost_%d_%d_%d" % [act.x, act.y, act.z])).is_null()
 
 	# Actuation Rod toggles all nearby actuators without wiring a pulse.
 	var rod_cell := base + Vector3i.LEFT * 4
@@ -194,6 +213,105 @@ func test_actuators_toggle_solid_blocks_and_rod() -> void:
 	assert_bool(wiring.IsCellInactive(rod_cell)).is_false()
 	assert_bool(wiring.IsCellInactive(rod_cell2)).is_false()
 	assert_int(int(wiring.InactiveBlockCount)).is_equal(0)
+
+	# Leave both rod cells inactive, verify inactive tiles reject block placement,
+	# and persist their stored models in world_state.json.
+	assert_bool(player.PlaceSelectedBlockAt(rod_cell)).is_true()
+	assert_bool(wiring.IsCellInactive(rod_cell)).is_true()
+	assert_bool(wiring.IsCellInactive(rod_cell2)).is_true()
+	player.ClearMainInventory()
+	player.GiveItem("StoneBlock", 1)
+	assert_bool(player.SelectItemById("StoneBlock")).is_true()
+	assert_bool(player.PlaceSelectedBlockAt(rod_cell)).override_failure_message(
+		"block placement must be blocked on an inactive tile").is_false()
+	world.SaveAllState()
+	await get_tree().process_frame
+	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(state_path))
+	var saved_inactive := {}
+	if parsed is Dictionary:
+		for entry in parsed.get("InactiveBlocks", []):
+			saved_inactive[Vector3i(int(entry.get("X", 0)), int(entry.get("Y", 0)), int(entry.get("Z", 0)))] = int(entry.get("Model", 0))
+	assert_int(int(saved_inactive.get(rod_cell, -1))).override_failure_message(
+		"Saved InactiveBlocks JSON missing rod_cell stored model").is_equal(stone_model)
+	assert_int(int(saved_inactive.get(rod_cell2, -1))).override_failure_message(
+		"Saved InactiveBlocks JSON missing rod_cell2 stored model").is_equal(stone_model)
+
+	await Helper.dispose_world(self, world)
+	var reloaded: Node = Helper.spawn_world(self)
+	get_tree().current_scene = reloaded
+	var reloaded_player: CharacterBody3D = reloaded.get_node("Player")
+	assert_bool(await Helper.wait_for_player_floor(self, reloaded_player)).is_true()
+	var reloaded_wiring = reloaded.Wiring
+	assert_bool(reloaded_wiring.IsCellInactive(rod_cell)).override_failure_message(
+		"Inactive rod cell must restore on world load").is_true()
+	assert_bool(reloaded_wiring.IsCellInactive(rod_cell2)).is_true()
+	assert_int(int(reloaded.GetVoxelModel(rod_cell))).is_equal(0)
+	assert_int(int(reloaded_wiring.GetInactiveStoredModel(rod_cell))).is_equal(stone_model)
+	assert_bool(reloaded_wiring.HasDeviceAt(rod_cell, "Actuator")).is_true()
+	assert_bool(reloaded_wiring.GetDeviceStateAt(rod_cell)).is_true()
+	assert_bool(reloaded_wiring.HasInactiveVisual(rod_cell)).is_true()
+	assert_int(int(reloaded_wiring.InactiveVisualCount)).is_equal(
+		int(reloaded_wiring.InactiveBlockCount))
+	assert_int(reloaded_wiring.ActuateNear(rod_cell, 1)).is_greater(0)
+	assert_bool(reloaded_wiring.IsCellInactive(rod_cell)).is_false()
+	assert_bool(reloaded_wiring.HasInactiveVisual(rod_cell)).is_false()
+	assert_int(int(reloaded_wiring.InactiveVisualCount)).is_equal(0)
+	assert_int(int(reloaded.GetVoxelModel(rod_cell))).override_failure_message(
+		"reactivating after reload must restore the stored block model").is_equal(stone_model)
+	if FileAccess.file_exists(state_path):
+		DirAccess.remove_absolute(state_path)
+	await Helper.dispose_world(self, reloaded)
+
+func test_actuator_deactivation_rules_match_vanilla() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var wiring = world.Wiring
+	var base := _base_cell(world, player, 0)
+	var tool = world.Terrain.get_voxel_tool()
+
+	# Non-solid blocks (platform tileSolid=false) cannot be deactivated.
+	var platform_cell := base + Vector3i.RIGHT * 4
+	tool.set_voxel(platform_cell, int(world.GetBlockModel("WoodPlatform")))
+	wiring.AddDeviceColored(platform_cell, "Actuator", 0)
+	wiring.ActuateNear(platform_cell, 0)
+	assert_bool(wiring.IsCellInactive(platform_cell)).override_failure_message(
+		"platform must not deactivate").is_false()
+	assert_bool(wiring.HasInactiveVisual(platform_cell)).is_false()
+	assert_str(str(world.GetVoxelBlockId(platform_cell))).is_equal("WoodPlatform")
+	assert_bool(wiring.GetDeviceStateAt(platform_cell)).is_false()
+
+	# Solid Stone still deactivates.
+	var stone_cell := base + Vector3i.RIGHT * 5
+	tool.set_voxel(stone_cell, int(world.GetBlockModel("Stone")))
+	wiring.AddDeviceColored(stone_cell, "Actuator", 0)
+	wiring.ActuateNear(stone_cell, 0)
+	assert_bool(wiring.IsCellInactive(stone_cell)).is_true()
+	assert_int(int(world.GetVoxelModel(stone_cell))).is_equal(0)
+	assert_bool(wiring.HasInactiveVisual(stone_cell)).is_true()
+	wiring.ActuateNear(stone_cell, 0)
+	assert_bool(wiring.IsCellInactive(stone_cell)).is_false()
+	assert_bool(wiring.HasInactiveVisual(stone_cell)).is_false()
+	assert_int(int(world.GetVoxelModel(stone_cell))).is_equal(int(world.GetBlockModel("Stone")))
+
+	# Shaped block keeps its wedge mesh in the inactive ghost visual.
+	var slope_cell := base + Vector3i.RIGHT * 6
+	var slope_model: int = int(world.GetBlockModel("Stone", 2))
+	tool.set_voxel(slope_cell, slope_model)
+	wiring.AddDeviceColored(slope_cell, "Actuator", 0)
+	wiring.ActuateNear(slope_cell, 0)
+	assert_bool(wiring.IsCellInactive(slope_cell)).is_true()
+	var slope_ghost = wiring.GetInactiveVisualForTest(slope_cell)
+	assert_object(slope_ghost).is_not_null()
+	if slope_ghost != null:
+		assert_bool(slope_ghost.mesh is ArrayMesh).override_failure_message(
+			"slope ghost should use the shaped ArrayMesh, not a cube box").is_true()
+		assert_bool(slope_ghost.global_position.is_equal_approx(
+			world.Terrain.to_global(Vector3(slope_cell)))).override_failure_message(
+			"shape ghost must be placed at the voxel cell origin").is_true()
+	wiring.ActuateNear(slope_cell, 0)
+	assert_int(int(world.GetVoxelModel(slope_cell))).is_equal(slope_model)
 
 	await Helper.dispose_world(self, world)
 
@@ -540,4 +658,48 @@ func test_wiring_device_item_placement_and_save_colors() -> void:
 			for item_id in items:
 				assert_bool(device_types.has(str(item_id))).override_failure_message(
 					"Saved WiringDevices JSON missing " + str(item_id)).is_true()
+	await Helper.dispose_world(self, world)
+
+
+func test_actuator_support_above_blocks_deactivation() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var wiring = world.Wiring
+	var base := _base_cell(world, player, 0)
+	var tool = world.Terrain.get_voxel_tool()
+	var stone_model: int = world.GetBlockModel("Stone")
+
+	# Tree trunk directly above prevents deactivating a different block below.
+	var trunk_below := base + Vector3i(-4, 0, 0)
+	var trunk_cell := trunk_below + Vector3i.UP
+	tool.set_voxel(trunk_below, stone_model)
+	tool.set_voxel(trunk_cell, int(world.GetBlockModel("Trunk")))
+	wiring.AddDeviceColored(trunk_below, "Actuator", 0)
+	wiring.ActuateNear(trunk_below, 0)
+	assert_bool(wiring.IsCellInactive(trunk_below)).override_failure_message(
+		"tree trunk above must block DeActive").is_false()
+	assert_int(int(world.GetVoxelModel(trunk_below))).is_equal(stone_model)
+	tool.set_voxel(trunk_cell, 0)
+	wiring.ActuateNear(trunk_below, 0)
+	assert_bool(wiring.IsCellInactive(trunk_below)).is_true()
+
+	# Placed LihzahrdAltar station above (vanilla PreventsActuationUnder tile 237)
+	# also blocks DeActive until removed.
+	var station_below := base + Vector3i(-6, 0, 0)
+	var station_cell := station_below + Vector3i.UP
+	tool.set_voxel(station_below, stone_model)
+	tool.set_voxel(station_cell, 0)
+	var station: Node = player.AddLihzahrdAltarStationForTest(station_cell)
+	await get_tree().process_frame
+	assert_object(station).is_not_null()
+	wiring.AddDeviceColored(station_below, "Actuator", 0)
+	wiring.ActuateNear(station_below, 0)
+	assert_bool(wiring.IsCellInactive(station_below)).override_failure_message(
+		"placed station above must block DeActive").is_false()
+	station.queue_free()
+	await get_tree().process_frame
+	wiring.ActuateNear(station_below, 0)
+	assert_bool(wiring.IsCellInactive(station_below)).is_true()
+
 	await Helper.dispose_world(self, world)

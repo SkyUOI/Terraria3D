@@ -64,8 +64,14 @@ func test_block_palette_replaces_all_crossed_quads_and_plantera_bulb_with_3d_mod
 		assert_bool(mat is ShaderMaterial).override_failure_message(prop_name + " material").is_true()
 		assert_str(str(mat.shader.resource_path)).override_failure_message(prop_name + " shader").is_equal(
 			"res://src/block_voxel_prop.gdshader")
-		var verts: PackedVector3Array = model.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		assert_int(verts.size()).override_failure_message(prop_name + " 3D verts").is_greater(60)
+		var lod0_mesh: Mesh = world.PropLod.GetLod0MeshForTest(prop_name)
+		assert_object(lod0_mesh).override_failure_message(prop_name + " missing PropLod LOD0 mesh").is_not_null()
+		var verts: PackedVector3Array = lod0_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		assert_int(verts.size()).override_failure_message(prop_name + " 3D LOD0 verts").is_greater(60)
+		var lod1_mesh: Mesh = world.PropLod.GetLod1MeshForTest(prop_name)
+		assert_object(lod1_mesh).override_failure_message(prop_name + " missing PropLod LOD1 mesh").is_not_null()
+		var lod1_verts: PackedVector3Array = lod1_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		assert_int(lod1_verts.size()).override_failure_message(prop_name + " LOD1 low-poly verts").is_less_equal(24)
 
 	# Verify echo-coated variants for legacy cutout props also use coated block_voxel_prop.gdshader
 	for coated_base in ["tallgrass", "yellowmarigold", "cobwebblock"]:
@@ -75,6 +81,9 @@ func test_block_palette_replaces_all_crossed_quads_and_plantera_bulb_with_3d_mod
 		assert_bool(c_mat is ShaderMaterial).is_true()
 		assert_str(str(c_mat.shader.resource_path)).is_equal("res://src/block_voxel_prop.gdshader")
 		assert_bool(bool(c_mat.get_shader_parameter("hide_when_echo_hidden"))).is_true()
+		var c_lod0_mat = world.PropLod.GetLod0MaterialForTest(coated_base + "_echo_coated")
+		assert_object(c_lod0_mat).is_not_null()
+		assert_bool(bool(c_lod0_mat.get_shader_parameter("hide_when_echo_hidden"))).is_true()
 
 	# Verify Plantera's Bulb mounts 3D PlanteraBulb.scn and suppresses 2D Hd2dQuad
 	var BulbScript = load("res://src/entities/bosses/PlanteraBulb.cs")

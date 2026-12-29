@@ -852,3 +852,147 @@ func test_cracked_brick_debris_breaks_cracked_brick_below_with_half_chance() -> 
 
 	tool = null
 	await Helper.dispose_world(self, world)
+
+
+func test_cracked_brick_debris_network_client_is_visual_only() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var tool = world.Terrain.get_voxel_tool()
+	var base := Vector3i(world.Terrain.to_local(player.global_position).floor())
+	var origin := base + Vector3i(-8, 16, 5)
+	_clear_box(tool, origin, 8, -6, 10, 2)
+	player.CrackedBrickCascadeRollOverrideForTest = 1
+
+	# Client visual-only debris 736 from host RPC must fall, play its kill effects,
+	# and never mutate a cracked brick directly below (host sends that tile edit).
+	var top_cell := origin
+	var below_cell := origin + Vector3i.DOWN
+	_place(world, tool, origin + Vector3i(0, -4, 0), "Stone")
+	_place(world, tool, below_cell, "CrackedGreenBrick")
+	world.Network.SetForceClientModeForTest(true)
+	var received_before := int(world.Network.CrackedBrickDebrisPacketsReceived)
+	world.Network.ClientCrackedBrickDebrisSpawned(top_cell, 481)
+	assert_int(int(world.Network.CrackedBrickDebrisPacketsReceived)).is_equal(received_before + 1)
+	var system: Node = world.get_node("FallingBlockSystem")
+	assert_int(int(system.ActiveDebrisCount)).is_equal(1)
+	assert_int(int(system.ActiveDebrisProjectileIdForTest(0))).is_equal(736)
+	system.DebrisBelowBreakRollOverrideForTest = 0
+	var spatial_before := int(world.SoundManagerNode.SpatialPlayedCount)
+	player.AdvanceFallingBlocksForTest(120)
+	assert_int(int(system.ActiveDebrisCount)).is_equal(0)
+	assert_str(_id_at(world, tool, below_cell)).override_failure_message(
+		"client visual debris must not break the cracked brick below").is_equal("CrackedGreenBrick")
+	assert_int(int(system.TotalDebrisBrickBreaks)).is_equal(0)
+	assert_int(_fill_drop_count("CrackedGreenBrick")).is_equal(0)
+	assert_int(int(world.SoundManagerNode.SpatialPlayedCount)).is_equal(spatial_before + 1)
+	assert_str(str(world.SoundManagerNode.LastSpatialSound)).is_equal("Item_127")
+	# Invalid projectile tile IDs are ignored by the client receive handler.
+	world.Network.ClientCrackedBrickDebrisSpawned(top_cell, 123)
+	assert_int(int(world.Network.CrackedBrickDebrisPacketsReceived)).is_equal(received_before + 1)
+	assert_int(int(system.ActiveDebrisCount)).is_equal(0)
+	system.DebrisBelowBreakRollOverrideForTest = -1
+	player.CrackedBrickCascadeRollOverrideForTest = -1
+	world.Network.SetForceClientModeForTest(false)
+
+	tool = null
+	await Helper.dispose_world(self, world)
+
+
+func test_cracked_brick_debris_top_slope_contact_height() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var tool = world.Terrain.get_voxel_tool()
+	var base := Vector3i(world.Terrain.to_local(player.global_position).floor())
+	var origin := base + Vector3i(-8, 16, 5)
+	_clear_box(tool, origin, 8, -4, 10, 2)
+	player.CrackedBrickCascadeRollOverrideForTest = 1
+
+	# Slope 1 (top surface descends +X, shape 2) and slope 2 (rises +X, shape 3):
+	# highest solid surface under the centered 10px debris footprint is 13/16 of a cell,
+	# so the 10px cube center clamps at slopeCell.y + 13/16 + 5/16 = slopeCell.y + 9/8.
+	var system: Node = null
+	for shape in [2, 3]:
+		var brick_cell := origin + Vector3i((int(shape) - 2) * 2, 0, 0)
+		var slope_cell := brick_cell + Vector3i.DOWN
+		tool.set_voxel(slope_cell, int(world.GetBlockModel("Stone", int(shape))))
+		_place(world, tool, brick_cell, "CrackedBlueBrick")
+		player.ClearMainInventory()
+		assert_bool(player.HitVoxelWithTool(brick_cell, "CopperPickaxe")).is_true()
+		system = world.get_node("FallingBlockSystem")
+		system.DebrisBelowBreakRollOverrideForTest = 1
+		assert_int(int(system.ActiveDebrisCount)).is_equal(1)
+		player.AdvanceFallingBlocksForTest(20)
+		assert_int(int(system.ActiveDebrisCount)).is_equal(0)
+		var expected_y := float(slope_cell.y) + 0.8125 + 0.3125
+		assert_float(float(system.LastDebrisImpactY)).override_failure_message(
+			"shape %d slope must contact at 13/16 top + 5/16 half-size" % int(shape)).is_equal_approx(expected_y, 0.001)
+	system.DebrisBelowBreakRollOverrideForTest = -1
+	player.CrackedBrickCascadeRollOverrideForTest = -1
+
+	tool = null
+	await Helper.dispose_world(self, world)
+
+
+func test_cracked_brick_debris_late_join_snapshot_restores_inflight_state() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var tool = world.Terrain.get_voxel_tool()
+	var base := Vector3i(world.Terrain.to_local(player.global_position).floor())
+	var origin := base + Vector3i(-8, 16, 5)
+	_clear_box(tool, origin, 8, -6, 10, 2)
+	player.CrackedBrickCascadeRollOverrideForTest = 1
+
+	# Host spawns in-flight debris, captures full late-join snapshot.
+	var brick_cell := origin
+	_place(world, tool, brick_cell, "CrackedBlueBrick")
+	player.ClearMainInventory()
+	assert_bool(player.HitVoxelWithTool(brick_cell, "CopperPickaxe")).is_true()
+	player.AdvanceFallingBlocksForTest(1)
+	var system: Node = world.get_node("FallingBlockSystem")
+	assert_int(int(system.ActiveDebrisCount)).is_equal(1)
+	var host_y := float(system.ActiveDebrisYForTest(0))
+	var snapshot_json := str(world.Network.CaptureWiringSnapshotForTest())
+	var parsed = JSON.parse_string(snapshot_json)
+	assert_object(parsed).is_not_null()
+	var debris_entries: Array = []
+	if parsed is Dictionary:
+		debris_entries = parsed.get("Debris", [])
+	assert_int(debris_entries.size()).override_failure_message(
+		"late-join snapshot JSON must include active debris 736..738").is_equal(1)
+	if debris_entries.size() > 0:
+		var entry: Dictionary = debris_entries[0]
+		assert_int(int(entry.get("TileId", -1))).is_equal(481)
+		assert_float(float(entry.get("YPos", 0.0))).is_equal_approx(host_y, 0.001)
+
+	# Client receives full snapshot and restores exact in-flight state; then dies
+	# on a cracked brick below without mutating world state.
+	var below_cell := origin + Vector3i.DOWN
+	_place(world, tool, below_cell, "CrackedGreenBrick")
+	world.Network.SetForceClientModeForTest(true)
+	var received_before := int(world.Network.WiringSnapshotPacketsReceived)
+	world.Network.ClientWiringSnapshot(snapshot_json)
+	assert_int(int(world.Network.WiringSnapshotPacketsReceived)).is_equal(received_before + 1)
+	assert_int(int(system.ActiveDebrisCount)).is_equal(1)
+	assert_int(int(system.ActiveDebrisProjectileIdForTest(0))).is_equal(736)
+	assert_float(float(system.ActiveDebrisYForTest(0))).is_equal_approx(host_y, 0.001)
+	system.DebrisBelowBreakRollOverrideForTest = 0
+	player.AdvanceFallingBlocksForTest(60)
+	assert_int(int(system.ActiveDebrisCount)).is_equal(0)
+	assert_str(_id_at(world, tool, below_cell)).override_failure_message(
+		"late-join visual debris must not break client-side cracked brick").is_equal("CrackedGreenBrick")
+	assert_int(int(system.TotalDebrisBrickBreaks)).is_equal(0)
+
+	# A new full snapshot without Debris clears stale client visual debris.
+	system.SpawnNetworkCrackedBrickDebris(origin, 482)
+	assert_int(int(system.ActiveDebrisCount)).is_equal(1)
+	world.Network.ClientWiringSnapshot("{\"Wires\":[],\"Devices\":[],\"InactiveBlocks\":[],\"Debris\":[]}")
+	assert_int(int(system.ActiveDebrisCount)).is_equal(0)
+	system.DebrisBelowBreakRollOverrideForTest = -1
+	player.CrackedBrickCascadeRollOverrideForTest = -1
+	world.Network.SetForceClientModeForTest(false)
+
+	tool = null
+	await Helper.dispose_world(self, world)

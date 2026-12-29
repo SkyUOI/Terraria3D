@@ -81,6 +81,9 @@ public partial class WiringSystem : Node3D
     private readonly Dictionary<(Vector3I Pos, WireColor Color), MeshInstance3D> _wireVisualMap = new();
     private readonly List<(MeshInstance3D Mesh, WireColor Color)> _wireVisuals = new();
     private readonly Dictionary<Vector3I, int> _inactiveBlocks = new();
+    private readonly Dictionary<Vector3I, MeshInstance3D> _inactiveVisuals = new();
+    private readonly Dictionary<int, StandardMaterial3D> _inactiveMaterials = new();
+    private readonly Dictionary<int, Mesh> _inactiveCubeMeshes = new();
     private readonly Queue<Vector3I> _lampsToCheck = new();
     private readonly HashSet<Vector3I> _lampsQueued = new();
     private bool _wireVisionInitialized;
@@ -140,6 +143,186 @@ public partial class WiringSystem : Node3D
     public int FaultyGateEvaluations { get; private set; }
     public int InactiveBlockCount => _inactiveBlocks.Count;
     public bool IsCellInactive(Vector3I pos) => _inactiveBlocks.ContainsKey(pos);
+    public int GetInactiveStoredModel(Vector3I pos) => _inactiveBlocks.TryGetValue(pos, out int model) ? model : 0;
+    public int InactiveVisualCount => _inactiveVisuals.Count;
+    public bool HasInactiveVisual(Vector3I pos) =>
+        _inactiveVisuals.TryGetValue(pos, out var visual) && GodotObject.IsInstanceValid(visual);
+    public MeshInstance3D? GetInactiveVisualForTest(Vector3I pos) =>
+        _inactiveVisuals.TryGetValue(pos, out var visual) && GodotObject.IsInstanceValid(visual)
+            ? visual
+            : null;
+
+    /// <summary>
+    /// Vanilla Wiring.DeActive tile eligibility: excluded tiles (tracks/bubble/doors/
+    /// trapdoors/gates/golf hole), and LihzahrdBrick (226) below surface until Plantera.
+    /// </summary>
+    public static bool CanDeactivateTileType(int tileId, bool belowSurface, bool planteraDefeated)
+    {
+        if (DeactivationExcludedTiles.Contains(tileId)) return false;
+        if (tileId == 226 && belowSurface && !planteraDefeated) return false;
+        return true;
+    }
+
+    /// <summary>Clear a stale inactive-block record when its cell is replaced/removed.</summary>
+    public bool ClearInactiveBlock(Vector3I pos)
+    {
+        if (!_inactiveBlocks.Remove(pos)) return false;
+        HideInactiveVisual(pos);
+        if (_devices.TryGetValue(pos, out var dev) && dev.DeviceType == "Actuator")
+        {
+            dev.State = false;
+            RefreshDeviceVisual(dev);
+        }
+        return true;
+    }
+
+    // ── Inactive block ghost visuals (vanilla Tile.actColor 0.4 dim tint) ──
+    private static Texture2D? InactiveModelAtlas(VoxelBlockyModel model)
+    {
+        if (model.GetMaterialOverride(0) is not ShaderMaterial shader) return null;
+        Variant atlas = shader.GetShaderParameter("atlas");
+        if (atlas.VariantType != Variant.Type.Object) return null;
+        return atlas.AsGodotObject() as Texture2D;
+    }
+
+    private StandardMaterial3D GetInactiveMaterial(int model, VoxelBlockyModel modelRes)
+    {
+        if (_inactiveMaterials.TryGetValue(model, out var cached)) return cached;
+        Texture2D? atlas = InactiveModelAtlas(modelRes);
+        var material = new StandardMaterial3D
+        {
+            AlbedoTexture = atlas,
+            // Vanilla active/inactive tiles use tile.actColor 0.4 RGB tint; keep ghost
+            // slightly translucent so wiring/background remains readable in 3D.
+            AlbedoColor = new Color(0.4f, 0.4f, 0.4f, 0.62f),
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            NoDepthTest = false,
+        };
+        _inactiveMaterials[model] = material;
+        return material;
+    }
+
+    private Mesh GetInactiveCubeMesh(int model, VoxelBlockyModelCube cube)
+    {
+        if (_inactiveCubeMeshes.TryGetValue(model, out var cached)) return cached;
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        Vector2I grid = cube.AtlasSizeInTiles;
+        if (grid.X <= 0 || grid.Y <= 0) grid = new Vector2I(3, 1);
+        float totalCols = grid.X * 3f;
+        float totalRows = grid.Y;
+
+        void Vertex(Vector3 pos, Vector3 normal, Vector2 uv)
+        {
+            st.SetNormal(normal);
+            st.SetUV(uv);
+            st.AddVertex(pos);
+        }
+
+        void Face(VoxelBlockyModel.Side side, Vector3 normal, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            Vector2I tile = cube.GetTile(side);
+            float u0 = tile.X / totalCols;
+            float u1 = (tile.X + 1) / totalCols;
+            float v0 = tile.Y / totalRows;
+            float v1 = (tile.Y + 1) / totalRows;
+            // Triangles on both faces are safe because the ghost material is double-sided.
+            Vertex(a, normal, new Vector2(u0, v1));
+            Vertex(b, normal, new Vector2(u1, v1));
+            Vertex(c, normal, new Vector2(u1, v0));
+            Vertex(a, normal, new Vector2(u0, v1));
+            Vertex(c, normal, new Vector2(u1, v0));
+            Vertex(d, normal, new Vector2(u0, v0));
+        }
+
+        const float h = 0.5f;
+        Face(VoxelBlockyModel.Side.PositiveX, Vector3.Right,
+            new(h, -h, h), new(h, -h, -h), new(h, h, -h), new(h, h, h));
+        Face(VoxelBlockyModel.Side.NegativeX, Vector3.Left,
+            new(-h, -h, -h), new(-h, -h, h), new(-h, h, h), new(-h, h, -h));
+        Face(VoxelBlockyModel.Side.PositiveY, Vector3.Up,
+            new(-h, h, h), new(h, h, h), new(h, h, -h), new(-h, h, -h));
+        Face(VoxelBlockyModel.Side.NegativeY, Vector3.Down,
+            new(-h, -h, -h), new(h, -h, -h), new(h, -h, h), new(-h, -h, h));
+        Face(VoxelBlockyModel.Side.PositiveZ, Vector3.Back,
+            new(-h, -h, h), new(h, -h, h), new(h, h, h), new(-h, h, h));
+        Face(VoxelBlockyModel.Side.NegativeZ, Vector3.Forward,
+            new(h, -h, -h), new(-h, -h, -h), new(-h, h, -h), new(h, h, -h));
+        st.Index();
+        var mesh = st.Commit();
+        _inactiveCubeMeshes[model] = mesh;
+        return mesh;
+    }
+
+    private MeshInstance3D? CreateInactiveVisual(int model)
+    {
+        if (model <= 0 || Blocks.Library == null) return null;
+        var modelRes = Blocks.Library.GetModel((uint)model);
+        if (modelRes == null || modelRes is VoxelBlockyModelEmpty) return null;
+        Mesh? mesh = null;
+        StandardMaterial3D material;
+        if (modelRes is VoxelBlockyModelCube cube)
+        {
+            mesh = GetInactiveCubeMesh(model, cube);
+            material = GetInactiveMaterial(model, modelRes);
+        }
+        else if (modelRes is VoxelBlockyModelMesh meshModel && meshModel.Mesh != null)
+        {
+            mesh = meshModel.Mesh;
+            material = GetInactiveMaterial(model, modelRes);
+        }
+        else
+        {
+            return null;
+        }
+        var visual = new MeshInstance3D
+        {
+            Name = "InactiveTileGhost",
+            Mesh = mesh,
+            MaterialOverride = material,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        // Cube ghost meshes are centered on the cell; shape meshes span 0..1 like
+        // the voxel model and must be placed at the cell origin.
+        visual.SetMeta("inactive_centered", modelRes is VoxelBlockyModelCube);
+        return visual;
+    }
+
+    private void ShowInactiveVisual(Vector3I cell, int model)
+    {
+        if (MainScene?.Terrain == null) return;
+        HideInactiveVisual(cell);
+        var visual = CreateInactiveVisual(model);
+        if (visual == null) return;
+        visual.Name = $"InactiveTileGhost_{cell.X}_{cell.Y}_{cell.Z}";
+        AddChild(visual);
+        bool centered = visual.GetMeta("inactive_centered", false).AsBool();
+        visual.Position = centered
+            ? CellWorld(cell)
+            : MainScene.Terrain.ToGlobal((Vector3)cell);
+        visual.Scale = Vector3.One * Constants.BlockSize;
+        visual.AddToGroup("inactive_tile_ghosts");
+        _inactiveVisuals[cell] = visual;
+    }
+
+    private void HideInactiveVisual(Vector3I cell)
+    {
+        if (!_inactiveVisuals.Remove(cell, out var visual)) return;
+        if (GodotObject.IsInstanceValid(visual))
+        {
+            if (visual.GetParent() == this) RemoveChild(visual);
+            visual.QueueFree();
+        }
+    }
+
+    private void ClearInactiveVisuals()
+    {
+        if (_inactiveVisuals.Count == 0) return;
+        foreach (var cell in new List<Vector3I>(_inactiveVisuals.Keys)) HideInactiveVisual(cell);
+    }
 
     // ── Vanilla device metadata ────────────────────────────────────────
     private static readonly Dictionary<string, TrapSpec> TrapSpecs = new()
@@ -181,6 +364,11 @@ public partial class WiringSystem : Node3D
     [
         "Switch", "DartTrap", "Teleporter", "Lamp",
     ];
+
+    // Vanilla Wiring.DeActive tile exclusions and TileID.Sets.NotReallySolid/
+    // Main.tileSolid checks mapped to 3D voxel blocks.
+    private static readonly HashSet<int> DeactivationExcludedTiles = [314, 379, 386, 387, 388, 389, 476];
+    private static readonly HashSet<int> PreventsActuationUnderTiles = [21, 467, 26, 77, 88, 470, 475, 237, 597, 441, 468];
 
     private static readonly HashSet<string> DeviceItems =
     [
@@ -1183,6 +1371,62 @@ public partial class WiringSystem : Node3D
     }
 
     // ── Actuators (solid <-> inactive blocks) ─────────────────────────
+    private bool CanDeactivateBlock(VoxelTool tool, Vector3I cell, int model)
+    {
+        string blockId = Blocks.Id(model);
+        if (string.IsNullOrEmpty(blockId) || blockId == "Air") return false;
+        // Vanilla Wiring.DeActive requires Main.tileSolid[type] && !NotReallySolid;
+        // 3D platforms/plants/tracks are non-solid and cannot be deactivated.
+        if (!Blocks.IsSolidModel(model) || Blocks.IsPlatformModel(model)) return false;
+        int tileId = Blocks.TileId(blockId);
+        bool belowSurface = MiningSystem.MiningHitContext.ForVoxel(cell).BelowSurface;
+        bool planteraDefeated = MainScene?.IsBossDefeated("Plantera") == true;
+        if (!CanDeactivateTileType(tileId, belowSurface, planteraDefeated)) return false;
+
+        // Vanilla PreventsActuationUnder and WorldGen.CanKillTile support checks for
+        // the block directly above: tree trunks/cactus and chests/stations/altars block
+        // deactivation of a different block underneath them.
+        Vector3I above = cell + Vector3I.Up;
+        int aboveModel = (int)tool.GetVoxel(above);
+        if (aboveModel > 0)
+        {
+            string aboveId = Blocks.Id(aboveModel);
+            int aboveTile = Blocks.TileId(aboveId);
+            if (PreventsActuationUnderTiles.Contains(aboveTile)) return false;
+            if ((Blocks.IsTreeTrunk(aboveId) || Blocks.IsCactusBlock(aboveId) ||
+                 aboveTile is 80 or 323) && aboveId != blockId)
+                return false;
+            if (aboveTile is 21 or 26 or 72 or 77 or 88 or 467 or 488 && aboveId != blockId)
+                return false;
+        }
+        if (MainScene != null && HasPreventsActuationSupportAt(above)) return false;
+        return true;
+    }
+
+    private bool HasPreventsActuationSupportAt(Vector3I cell)
+    {
+        if (MainScene == null) return false;
+        if (PlacedChest.At(MainScene, cell) != null) return true;
+        if (MainScene.GetTree() == null) return false;
+        foreach (string group in new[] { "placed_station", "placed_furniture" })
+        {
+            foreach (Node node in MainScene.GetTree().GetNodesInGroup(group))
+            {
+                if (node is not Node3D placed || !GodotObject.IsInstanceValid(placed) ||
+                    placed.IsQueuedForDeletion() || placed.GetParent() != MainScene)
+                    continue;
+                Vector3I voxelPos = placed switch
+                {
+                    PlacedStation station => station.VoxelPos,
+                    PlacedHouseItem item => item.VoxelPos,
+                    _ => new Vector3I(int.MinValue, int.MinValue, int.MinValue),
+                };
+                if (voxelPos == cell) return true;
+            }
+        }
+        return false;
+    }
+
     private void ToggleActuatedBlock(WiredDevice dev)
     {
         if (MainScene?.Terrain == null) return;
@@ -1191,19 +1435,39 @@ public partial class WiringSystem : Node3D
         if (tool == null) return;
         if (_inactiveBlocks.TryGetValue(cell, out int storedModel))
         {
-            tool.SetVoxel(cell, (ulong)storedModel);
+            int current = (int)tool.GetVoxel(cell);
+            if (current == 0)
+            {
+                tool.SetVoxel(cell, (ulong)storedModel);
+                if (MainScene.Network?.IsClient != true)
+                    MainScene.Persistence?.RecordVoxelEdit(cell, storedModel);
+            }
+            else if (current != storedModel)
+            {
+                // A new block occupying the cell supersedes the stale inactive state.
+                _inactiveBlocks.Remove(cell);
+                HideInactiveVisual(cell);
+                dev.State = false;
+                RefreshDeviceVisual(dev);
+                return;
+            }
             _inactiveBlocks.Remove(cell);
+            HideInactiveVisual(cell);
             dev.State = false;
             ActuatorToggleCount++;
-            if (MainScene.Network?.IsClient != true)
-                MainScene.Persistence?.RecordVoxelEdit(cell, storedModel);
             RefreshDeviceVisual(dev);
             return;
         }
         int model = (int)tool.GetVoxel(cell);
-        if (model == 0) return;
+        if (model == 0 || !CanDeactivateBlock(tool, cell, model))
+        {
+            dev.State = false;
+            RefreshDeviceVisual(dev);
+            return;
+        }
         _inactiveBlocks[cell] = model;
         tool.SetVoxel(cell, 0);
+        ShowInactiveVisual(cell, model);
         dev.State = true;
         ActuatorToggleCount++;
         if (MainScene.Network?.IsClient != true)
@@ -1566,6 +1830,7 @@ public partial class WiringSystem : Node3D
                     tool.SetVoxel(cell, (ulong)model);
         }
         _inactiveBlocks.Clear();
+        ClearInactiveVisuals();
     }
 
     public WiredDevice RestoreNetworkDevice(Vector3I pos, string deviceType, bool state, bool disabled,
@@ -1587,14 +1852,24 @@ public partial class WiringSystem : Node3D
         return dev;
     }
 
-    public void RestoreNetworkInactiveBlock(Vector3I cell, int storedModel)
+    public void RestoreInactiveBlock(Vector3I cell, int storedModel)
     {
         if (storedModel <= 0 || MainScene?.Terrain == null) return;
         using var tool = MainScene.Terrain.GetVoxelTool();
         if (tool == null) return;
-        tool.SetVoxel(cell, 0);
+        if (tool.IsAreaEditable(new Aabb((Vector3)cell, Vector3.One)))
+            tool.SetVoxel(cell, 0);
         _inactiveBlocks[cell] = storedModel;
+        ShowInactiveVisual(cell, storedModel);
+        if (_devices.TryGetValue(cell, out var dev) && dev.DeviceType == "Actuator")
+        {
+            dev.State = true;
+            RefreshDeviceVisual(dev);
+        }
     }
+
+    public void RestoreNetworkInactiveBlock(Vector3I cell, int storedModel) =>
+        RestoreInactiveBlock(cell, storedModel);
 
     /// <summary>Clear every wire and device (vanilla Wiring.ClearAll; used by showcases/tests).</summary>
     public void ClearAll()
@@ -1616,6 +1891,7 @@ public partial class WiringSystem : Node3D
                     tool.SetVoxel(cell, (ulong)model);
         }
         _inactiveBlocks.Clear();
+        ClearInactiveVisuals();
         _lampsToCheck.Clear();
         _lampsQueued.Clear();
         TriggeredCount = 0;

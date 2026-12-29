@@ -195,7 +195,9 @@ public partial class MiningSystem : Node3D
         "LogicSensor_Sun" or "LogicSensor_Moon" or "LogicSensor_Above" or
             "LogicSensor_Water" or "LogicSensor_Lava" or "LogicSensor_Honey" or
             "LogicSensor_Liquid" => 423,
-        "WirePipe" => 424,
+        // WiringSystem.PlaceDeviceItem("WirePipe") normalizes the stored device type
+        // to JunctionBox; both map back to vanilla tile 424.
+        "WirePipe" or "JunctionBox" => 424,
         "AnnouncementBox" => 425,
         "WeightedPressurePlatePink" or "WeightedPressurePlateOrange" or
             "WeightedPressurePlatePurple" or "WeightedPressurePlateCyan" => 428,
@@ -203,6 +205,18 @@ public partial class MiningSystem : Node3D
         "ProjectilePressurePad" => 442,
         "GeyserTrap" => 443,
         _ => -1,
+    };
+
+    /// <summary>
+    /// Vanilla WorldGen.KillTile_GetItemDrops item for a stored wiring device type.
+    /// WiringSystem aliases WirePipe placements to JunctionBox and the legacy Lamp
+    /// device to GoldenLamp; both must still drop the matching registered item.
+    /// </summary>
+    public static string DropItemIdForWiringDevice(string? deviceType) => deviceType switch
+    {
+        "JunctionBox" => "WirePipe",
+        "Lamp" => "GoldenLamp",
+        _ => deviceType ?? string.Empty,
     };
 
     /// <summary>

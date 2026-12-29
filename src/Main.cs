@@ -113,6 +113,7 @@ public partial class Main : Node3D
     public HerbGrowthSystem Herbs { get; private set; } = null!;
     public ThornHazardSystem Thorns { get; private set; } = null!;
     public WallSystem Walls { get; private set; } = null!;
+    public PropLodSystem PropLod { get; private set; } = null!;
     private NaturalJungleWallStreamer _naturalWalls = null!;
     public LightingSystem Lighting { get; private set; } = null!;
     public GraveyardSystem Graveyard { get; private set; } = null!;
@@ -185,6 +186,8 @@ public partial class Main : Node3D
         AddChild(Thorns);
         Walls = new WallSystem { Name = "WallSystem", MainScene = this };
         AddChild(Walls);
+        PropLod = new PropLodSystem { Name = "PropLodSystem", MainScene = this };
+        Terrain.AddChild(PropLod);
         _naturalWalls = new NaturalJungleWallStreamer();
         Lighting = new LightingSystem { Name = "LightingSystem", MainScene = this };
         AddChild(Lighting);

@@ -390,6 +390,8 @@ public partial class MultiplayerManager : Node
     public int WiringSnapshotPacketsReceived { get; private set; }
     public int WiringTrapPacketsSent { get; private set; }
     public int WiringTrapPacketsReceived { get; private set; }
+    public int CrackedBrickDebrisPacketsSent { get; private set; }
+    public int CrackedBrickDebrisPacketsReceived { get; private set; }
     public int FixtureStateRequestsSent { get; private set; }
     public int FixtureStateRequestsReceived { get; private set; }
     public int FixtureStateRejectionsSent { get; private set; }
@@ -754,6 +756,8 @@ public partial class MultiplayerManager : Node
         WiringSnapshotPacketsReceived = 0;
         WiringTrapPacketsSent = 0;
         WiringTrapPacketsReceived = 0;
+        CrackedBrickDebrisPacketsSent = 0;
+        CrackedBrickDebrisPacketsReceived = 0;
         FixtureStateRequestsSent = 0;
         FixtureStateRequestsReceived = 0;
         FixtureStateRejectionsSent = 0;
@@ -4421,11 +4425,33 @@ public partial class MultiplayerManager : Node
         public int Level { get; set; }
     }
 
+    private sealed class WiringDebrisNetState
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public int SpawnX { get; set; }
+        public int SpawnY { get; set; }
+        public int SpawnZ { get; set; }
+        public int TileId { get; set; }
+        public float YPos { get; set; }
+        public float Velocity { get; set; }
+        public int Ticks { get; set; }
+        public int LocalAITicks { get; set; }
+        public int Frame { get; set; }
+        public float Scale { get; set; }
+        public float Rotation { get; set; }
+        public bool Wet { get; set; }
+        public int WetCount { get; set; }
+        public int WetFluid { get; set; }
+    }
+
     private sealed class WiringSnapshotPayload
     {
         public List<WiringWireNetState> Wires { get; set; } = new();
         public List<WiringDeviceNetState> Devices { get; set; } = new();
         public List<WiringInactiveNetState> InactiveBlocks { get; set; } = new();
+        public List<WiringDebrisNetState> Debris { get; set; } = new();
         public List<WiringFluidNetState> FluidCells { get; set; } = new();
     }
 
@@ -4505,6 +4531,36 @@ public partial class MultiplayerManager : Node
                 Model = model,
             });
         }
+        if (includeWires && MainScene != null)
+        {
+            var debrisSystem = FallingBlockSystem.Find(MainScene);
+            if (debrisSystem != null)
+            {
+                foreach (var d in debrisSystem.ExportDebrisSnapshots())
+                {
+                    payload.Debris.Add(new WiringDebrisNetState
+                    {
+                        X = d.CellX,
+                        Y = d.CellY,
+                        Z = d.CellZ,
+                        SpawnX = d.SpawnX,
+                        SpawnY = d.SpawnY,
+                        SpawnZ = d.SpawnZ,
+                        TileId = d.TileId,
+                        YPos = d.Y,
+                        Velocity = d.Velocity,
+                        Ticks = d.Ticks,
+                        LocalAITicks = d.LocalAITicks,
+                        Frame = d.Frame,
+                        Scale = d.Scale,
+                        Rotation = d.Rotation,
+                        Wet = d.Wet,
+                        WetCount = d.WetCount,
+                        WetFluid = d.WetFluid,
+                    });
+                }
+            }
+        }
         if (MainScene?.FluidSystem != null)
         {
             foreach (var (cell, type, level) in MainScene.FluidSystem.ExportSimulationCells())
@@ -4533,6 +4589,9 @@ public partial class MultiplayerManager : Node
 
     public void NotifyHostWiringStateChanged() => BroadcastWiringStateSnapshot();
 
+    public string CaptureWiringSnapshotForTest() =>
+        JsonSerializer.Serialize(CaptureWiringPayload(includeWires: true));
+
     private void SendWiringSnapshotToPeer(long peerId)
     {
         if (!IsHosting || MainScene?.Wiring == null || peerId <= 1) return;
@@ -4550,7 +4609,10 @@ public partial class MultiplayerManager : Node
         if (snapshot == null) return;
         var wiring = MainScene.Wiring;
         if (includeWires)
+        {
             wiring.ClearTopologyForNetworkSnapshot();
+            FallingBlockSystem.Find(MainScene)?.ClearNetworkDebris();
+        }
         else
             wiring.ClearDevicesAndInactiveForNetworkSnapshot();
 
@@ -4580,6 +4642,18 @@ public partial class MultiplayerManager : Node
             {
                 if (block == null || block.Model <= 0) continue;
                 wiring.RestoreNetworkInactiveBlock(new Vector3I(block.X, block.Y, block.Z), block.Model);
+            }
+        }
+        if (includeWires && snapshot.Debris != null && snapshot.Debris.Count > 0)
+        {
+            var debrisSystem = FallingBlockSystem.Ensure(MainScene);
+            foreach (var d in snapshot.Debris)
+            {
+                if (d == null) continue;
+                debrisSystem.RestoreNetworkDebris(new FallingBlockSystem.DebrisSnapshot(
+                    d.X, d.Y, d.Z, d.SpawnX, d.SpawnY, d.SpawnZ, d.TileId,
+                    d.YPos, d.Velocity, d.Ticks, d.LocalAITicks, d.Frame, d.Scale,
+                    d.Rotation, d.Wet, d.WetCount, d.WetFluid));
             }
         }
         if (snapshot.FluidCells != null && MainScene?.FluidSystem != null)
@@ -5275,6 +5349,24 @@ public partial class MultiplayerManager : Node
         WiringTrapPacketsReceived++;
         MainScene.Wiring.ApplyNetworkTrapFired(trapType, origin, velocity, boltColor, damage,
             gravityScale, lifeSeconds, collisionRadius);
+    }
+
+    // ── Host-authoritative cracked dungeon brick debris visual mirror ──
+    public void NotifyHostCrackedBrickDebrisSpawned(Vector3I cell, int tileId)
+    {
+        if (!SessionActive || !IsHosting || ConnectedPeers.Count <= 1) return;
+        if (FallingBlockSystem.CrackedBrickDebrisProjectileId(tileId) < 0) return;
+        Rpc(nameof(ClientCrackedBrickDebrisSpawned), cell, tileId);
+        CrackedBrickDebrisPacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientCrackedBrickDebrisSpawned(Vector3I cell, int tileId)
+    {
+        if (IsHosting || MainScene == null) return;
+        if (FallingBlockSystem.CrackedBrickDebrisProjectileId(tileId) < 0) return;
+        CrackedBrickDebrisPacketsReceived++;
+        FallingBlockSystem.Ensure(MainScene).SpawnNetworkCrackedBrickDebris(cell, tileId);
     }
 
     // ── Host-authoritative drop pickup (anti-dupe) ─────────────────────

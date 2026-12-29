@@ -117,6 +117,7 @@ public partial class FallingBlockSystem : Node3D
     public int LastDebrisProjectileId { get; private set; } = -1;
     public int LastDebrisDustId { get; private set; } = -1;
     public Vector3I LastDebrisImpactCell { get; private set; }
+    public float LastDebrisImpactY { get; private set; }
     public float LastDebrisVelocityVoxelsPerTick => _lastDebrisVelocity;
     public float LastDebrisMoveVelocityVoxelsPerTick => _lastDebrisMoveVelocity;
     /// <summary>Test override for debris Kill Next(2) below cracked brick: -1 random, 0 break, 1 save.</summary>
@@ -201,6 +202,11 @@ public partial class FallingBlockSystem : Node3D
         Instances[main] = system;
         return system;
     }
+
+    public static FallingBlockSystem? Find(Main main) =>
+        Instances.TryGetValue(main, out var existing) && GodotObject.IsInstanceValid(existing)
+            ? existing
+            : null;
 
     public override void _Ready()
     {
@@ -746,10 +752,18 @@ public partial class FallingBlockSystem : Node3D
     /// damage players/NPCs and dies on colliding with a solid tile, playing Item_127 and
     /// 3 dust puffs (275/276/277), then 50% breaks a cracked brick directly below it.
     /// </summary>
-    public void SpawnCrackedBrickDebris(Vector3I cell, int tileId)
+    public void SpawnCrackedBrickDebris(Vector3I cell, int tileId) =>
+        SpawnCrackedBrickDebrisInternal(cell, tileId, networkVisualOnly: false);
+
+    /// <summary>Client-side visual-only spawn from host debris projectile RPC.</summary>
+    public void SpawnNetworkCrackedBrickDebris(Vector3I cell, int tileId) =>
+        SpawnCrackedBrickDebrisInternal(cell, tileId, networkVisualOnly: true);
+
+    private void SpawnCrackedBrickDebrisInternal(Vector3I cell, int tileId, bool networkVisualOnly)
     {
         int projectileId = CrackedBrickDebrisProjectileId(tileId);
-        if (projectileId < 0 || !IsAuthority || MainScene?.Terrain == null) return;
+        if (projectileId < 0 || MainScene?.Terrain == null) return;
+        if (!networkVisualOnly && !IsAuthority) return;
         string blockId = CrackedBrickBlockIdForDebris(projectileId);
         if (string.IsNullOrEmpty(blockId)) return;
         var debris = new DungeonDebris
@@ -771,6 +785,8 @@ public partial class FallingBlockSystem : Node3D
         _debris.Add(debris);
         TotalSpawnedDebris++;
         LastDebrisProjectileId = projectileId;
+        if (!networkVisualOnly)
+            MainScene.Network?.NotifyHostCrackedBrickDebrisSpawned(cell, tileId);
     }
 
     private MeshInstance3D? CreateDebrisVisual(string blockId)
@@ -842,9 +858,7 @@ public partial class FallingBlockSystem : Node3D
                 var probe = new Vector3I(debris.Cell.X, cellY, debris.Cell.Z);
                 int model = (int)tool.GetVoxel(probe);
                 if (!IsDebrisBlockingModel(model)) continue;
-                // Vanilla TileCollision treats half brick top at +8px; other solid shapes
-                // are conservatively full cube tops in this 3D mapping.
-                float top = cellY + (Blocks.ShapeOf(model) == 1 ? 0.5f : 1f);
+                float top = DebrisBlockingTop(cellY, model);
                 if (top > oldBottom + 0.0001f) continue;
                 if (blockingTop == null || top > blockingTop.Value) blockingTop = top;
             }
@@ -874,11 +888,25 @@ public partial class FallingBlockSystem : Node3D
         }
     }
 
+    /// <summary>
+    /// Highest solid surface under the centered 10px debris footprint for a 3D block shape:
+    /// half brick +0.5; top slope wedges (shape 2/3) peak at footprint edge
+    /// 0.5 + 5/16 = 13/16 (not the full cube top); bottom slope wedges (4/5) keep full top.
+    /// </summary>
+    private static float DebrisBlockingTop(int cellY, int model)
+    {
+        int shape = Blocks.ShapeOf(model);
+        if (shape == 1) return cellY + 0.5f;
+        if (shape is 2 or 3) return cellY + 0.5f + DebrisHalfSizeVoxels;
+        return cellY + 1f;
+    }
+
     private void KillDebrisOnTile(VoxelTool tool, DungeonDebris debris,
         ref List<Vector3I>? pendingBreaks)
     {
         if (MainScene?.Terrain == null) return;
         LastDebrisImpactCell = new Vector3I(debris.Cell.X, Mathf.FloorToInt(debris.Y), debris.Cell.Z);
+        LastDebrisImpactY = debris.Y;
         Vector3 worldCenter = MainScene.Terrain.ToGlobal(DebrisLocalCenter(debris));
         SoundManager.PlayAt("Item_127", worldCenter, -5f, 0.1f);
         int dustId = CrackedBrickDebrisDustId(debris.ProjectileId);
@@ -898,7 +926,77 @@ public partial class FallingBlockSystem : Node3D
         bool breaks = DebrisBelowBreakRollOverrideForTest >= 0
             ? DebrisBelowBreakRollOverrideForTest == 0
             : GD.RandRange(0, 1) == 0;
-        if (breaks) (pendingBreaks ??= new()).Add(below);
+        // Clients mirror the visual projectile only; host-authoritative tile edits
+        // and recursive debris spawns arrive separately.
+        if (breaks && IsAuthority) (pendingBreaks ??= new()).Add(below);
+    }
+
+    public readonly record struct DebrisSnapshot(
+        int CellX, int CellY, int CellZ,
+        int SpawnX, int SpawnY, int SpawnZ,
+        int TileId, float Y, float Velocity, int Ticks, int LocalAITicks,
+        int Frame, float Scale, float Rotation,
+        bool Wet, int WetCount, int WetFluid);
+
+    public List<DebrisSnapshot> ExportDebrisSnapshots()
+    {
+        var result = new List<DebrisSnapshot>(_debris.Count);
+        foreach (var d in _debris)
+        {
+            result.Add(new DebrisSnapshot(
+                d.Cell.X, d.Cell.Y, d.Cell.Z,
+                d.SpawnCell.X, d.SpawnCell.Y, d.SpawnCell.Z,
+                d.TileId, d.Y, d.Velocity, d.Ticks, d.LocalAITicks,
+                d.Frame, d.Scale, d.Rotation,
+                d.Wet, d.WetCount, (int)d.WetFluid));
+        }
+        return result;
+    }
+
+    /// <summary>Clear transient client visual debris before applying a full late-join snapshot.</summary>
+    public void ClearNetworkDebris()
+    {
+        for (int i = _debris.Count - 1; i >= 0; i--) RemoveDebrisAt(i);
+    }
+
+    public void RestoreNetworkDebris(DebrisSnapshot snapshot)
+    {
+        if (MainScene?.Terrain == null) return;
+        int projectileId = CrackedBrickDebrisProjectileId(snapshot.TileId);
+        if (projectileId < 0 || !float.IsFinite(snapshot.Y) || !float.IsFinite(snapshot.Velocity) ||
+            !float.IsFinite(snapshot.Scale) || !float.IsFinite(snapshot.Rotation))
+            return;
+        string blockId = CrackedBrickBlockIdForDebris(projectileId);
+        if (string.IsNullOrEmpty(blockId)) return;
+        var cell = new Vector3I(snapshot.CellX, snapshot.CellY, snapshot.CellZ);
+        var spawnCell = new Vector3I(snapshot.SpawnX, snapshot.SpawnY, snapshot.SpawnZ);
+        var debris = new DungeonDebris
+        {
+            BlockId = blockId,
+            TileId = snapshot.TileId,
+            ProjectileId = projectileId,
+            Cell = cell,
+            SpawnCell = spawnCell,
+            Y = snapshot.Y,
+            Velocity = Math.Clamp(snapshot.Velocity, 0f, MaxFallVoxelsPerTick),
+            Ticks = Math.Max(0, snapshot.Ticks),
+            LocalAITicks = Math.Max(0, snapshot.LocalAITicks),
+            Frame = Math.Clamp(snapshot.Frame, 0, 2),
+            Scale = Math.Clamp(snapshot.Scale, 0.7f, 1f),
+            Rotation = snapshot.Rotation,
+            Wet = snapshot.Wet,
+            WetCount = Math.Max(0, snapshot.WetCount),
+            WetFluid = (FluidType)Math.Clamp(snapshot.WetFluid, 0, 4),
+            Visual = CreateDebrisVisual(blockId),
+        };
+        if (debris.Visual != null)
+        {
+            AddChild(debris.Visual);
+            UpdateDebrisVisual(debris);
+        }
+        _debris.Add(debris);
+        TotalSpawnedDebris++;
+        LastDebrisProjectileId = projectileId;
     }
 
     private void RemoveDebrisAt(int index)

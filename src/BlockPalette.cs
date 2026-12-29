@@ -649,9 +649,31 @@ internal static class BlockPalette
     public const int TrackConnectPosZ = 4;
     public const int TrackConnectNegZ = 8;
 
+    public sealed class PropLodSpec
+    {
+        public required int ModelIndex { get; init; }
+        public required string ResourceName { get; init; }
+        public required Mesh Lod0Mesh { get; init; }
+        public required Mesh Lod1Mesh { get; init; }
+        public required ShaderMaterial Lod0Material { get; init; }
+        public required ShaderMaterial Lod1Material { get; init; }
+        public required bool IsEchoCoated { get; init; }
+        public required bool IsHeroProp { get; init; }
+    }
+
     private const int AtlasVariants = 3;
     private static bool _installed;
     private static readonly List<ShaderMaterial> LightingMaterials = new();
+    private static readonly Dictionary<string, (Mesh Lod0, Mesh Lod1)> StagedPropLods = new();
+    private static readonly Dictionary<int, PropLodSpec> _propLodByModelIndex = new();
+    private static readonly Dictionary<string, PropLodSpec> _propLodByName = new();
+
+    public static IReadOnlyDictionary<int, PropLodSpec> PropLodByModelIndex => _propLodByModelIndex;
+    public static IReadOnlyDictionary<string, PropLodSpec> PropLodByName => _propLodByName;
+    public static ShaderMaterial? PropLod0Material { get; private set; }
+    public static ShaderMaterial? PropLod1Material { get; private set; }
+    public static ShaderMaterial? CoatedPropLod0Material { get; private set; }
+    public static ShaderMaterial? CoatedPropLod1Material { get; private set; }
 
     /// <summary>Update the shared voxel light volume sampled by every terrain material.</summary>
     public static void SetLightVolume(Texture3D volume, Vector3 origin, Vector3 size, float farSunMinY = 32f)
@@ -1007,6 +1029,14 @@ internal static class BlockPalette
         coatedPropMaterial.SetShaderParameter("show_echo_blocks", false);
         coatedPropMaterial.SetShaderParameter("hide_when_echo_hidden", true);
         LightingMaterials.Add(coatedPropMaterial);
+
+        PropLod0Material = propMaterial;
+        PropLod1Material = cutoutMaterial;
+        CoatedPropLod0Material = coatedPropMaterial;
+        CoatedPropLod1Material = coatedCutoutMaterial;
+        StagedPropLods.Clear();
+        _propLodByModelIndex.Clear();
+        _propLodByName.Clear();
 
         // Append legacy shaped variants after every base cube so existing voxel model IDs never shift.
         for (int row = 0; row < Palette.Length; row++)
@@ -1619,8 +1649,54 @@ internal static class BlockPalette
             model.SetMaterialOverride(0, plantMat);
             library.AddModel(model);
         }
+        RegisterPropLodSpecs(library, propMaterial, cutoutMaterial, coatedPropMaterial, coatedCutoutMaterial);
         library.Bake();
         _installed = true;
+    }
+
+    private static void RegisterPropLodSpecs(VoxelBlockyLibrary library,
+        ShaderMaterial propMaterial, ShaderMaterial cutoutMaterial,
+        ShaderMaterial coatedPropMaterial, ShaderMaterial coatedCutoutMaterial)
+    {
+        _propLodByModelIndex.Clear();
+        _propLodByName.Clear();
+        foreach (var (name, pair) in StagedPropLods)
+        {
+            int idx = library.GetModelIndexFromResourceName(name);
+            if (idx <= 0) continue;
+            bool isHero = name == "larva";
+            var spec = new PropLodSpec
+            {
+                ModelIndex = idx,
+                ResourceName = name,
+                Lod0Mesh = pair.Lod0,
+                Lod1Mesh = pair.Lod1,
+                Lod0Material = propMaterial,
+                Lod1Material = cutoutMaterial,
+                IsEchoCoated = false,
+                IsHeroProp = isHero,
+            };
+            _propLodByModelIndex[idx] = spec;
+            _propLodByName[name] = spec;
+
+            if (EchoCoatedByBase.TryGetValue(idx, out int coatedIdx) && coatedIdx > 0)
+            {
+                string coatedName = name + "_echo_coated";
+                var coatedSpec = new PropLodSpec
+                {
+                    ModelIndex = coatedIdx,
+                    ResourceName = coatedName,
+                    Lod0Mesh = pair.Lod0,
+                    Lod1Mesh = pair.Lod1,
+                    Lod0Material = coatedPropMaterial,
+                    Lod1Material = coatedCutoutMaterial,
+                    IsEchoCoated = true,
+                    IsHeroProp = isHero,
+                };
+                _propLodByModelIndex[coatedIdx] = coatedSpec;
+                _propLodByName[coatedName] = coatedSpec;
+            }
+        }
     }
 
     /// <summary>
@@ -2835,7 +2911,12 @@ internal static class BlockPalette
         if (ResourceLoader.Exists(path) && GD.Load<Mesh>(path) is { } bakedMesh && bakedMesh.GetSurfaceCount() > 0)
         {
             chosenMaterial = propMaterial;
-            return bakedMesh;
+            // High-poly 3D voxel props are rendered via chunked distance-LOD meshes in PropLodSystem
+            // (LOD0 = full 3D .res mesh, LOD1 = crossed-quad cutout, LOD2 = horizon cull).
+            // Return EmptyPropMesh here so VoxelMesherBlocky bakes 0 terrain triangles while preserving
+            // voxel IDs, CollisionAabbs, raycasting, mining, lighting and echo-coated variants.
+            StagedPropLods[resourceName] = (bakedMesh, BuildPlantMesh(row, atlasSize));
+            return new ArrayMesh();
         }
         chosenMaterial = cutoutMaterial;
         return BuildPlantMesh(row, atlasSize);

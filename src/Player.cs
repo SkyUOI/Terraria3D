@@ -2085,8 +2085,9 @@ public partial class Player : CharacterBody3D, IDamageable
         _main.MiningSystem.ClearDeviceDamage(voxelPos);
         if (Main.IsTempleTrapSite(voxelPos) || Main.IsDetonatorSite(voxelPos))
             _main.Persistence?.MarkWiringDeviceHarvested(voxelPos);
-        Inventory.AddItem(removed, 1);
-        SoundManager.PlayDig(removed, _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
+        string dropId = MiningSystem.DropItemIdForWiringDevice(removed);
+        Inventory.AddItem(dropId, 1);
+        SoundManager.PlayDig(dropId, _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
         // Host mirrors the authoritative topology snapshot to connected clients.
         _main.Network?.NotifyHostWiringStateChanged();
         return true;
@@ -2096,7 +2097,8 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         if (_main?.Terrain == null || _main.MiningSystem == null) return false;
         ToolStats stats = VanillaToolStats.Get(toolId);
-        if (_main.Wiring != null && !string.IsNullOrEmpty(_main.Wiring.GetDeviceTypeAt(voxelPos)))
+        if (_main.Wiring != null && stats.Pick > 0 &&
+            !string.IsNullOrEmpty(_main.Wiring.GetDeviceTypeAt(voxelPos)))
             return TryBreakWiringDeviceAt(voxelPos, toolId);
         if (stats.Pick > 0 && _main.OceanCoralAt(voxelPos) is { } coral)
             return coral.Harvest(_main);
@@ -2794,6 +2796,7 @@ public partial class Player : CharacterBody3D, IDamageable
     private void RemoveTerrainCell(VoxelTool tool, Vector3I cell, bool replicate)
     {
         _main?.MiningSystem?.ClearBlockDamage(cell);
+        _main?.Wiring?.ClearInactiveBlock(cell);
         PlacedHouseItem.DoorAt(_main, cell, support: true)?.TakeDoor(_main);
         tool.SetVoxel(cell, 0);
         PlacedHouseItem.SupportChanged(_main, cell, 0);
@@ -3397,6 +3400,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public bool ReplaceBlockAt(Vector3I voxel)
     {
+        if (_main?.Wiring?.IsCellInactive(voxel) == true) return false;
         if (PlacedChest.At(_main, voxel + Vector3I.Up) != null) return false;
         var held = Inventory.SelectedItem;
         if (held?.ItemId == null || held.IsEmpty || Blocks.BlockIdFromItem(held.ItemId) is not { } replacement) return false;
@@ -3543,6 +3547,9 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_main?.Terrain == null) return false;
         var selected = Inventory.SelectedItem;
         if (selected == null || selected.IsEmpty || string.IsNullOrEmpty(selected.ItemId)) return false;
+        if (!WiringSystem.IsWiringPlacementItem(selected.ItemId) &&
+            _main.Wiring?.IsCellInactive(voxelPos) == true)
+            return false;
 
         if (selected.ItemId != null && SmartCursorHelper.IsHerbSeedItem(selected.ItemId))
             return TryPlantHerbAt(voxelPos, selected.ItemId);

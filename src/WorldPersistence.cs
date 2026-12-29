@@ -163,6 +163,15 @@ public sealed class WorldPersistence
     public void RecordVoxelEdit(Vector3I pos, int modelId)
     {
         _voxelEdits[pos] = modelId;
+        if (_pendingReapply.Count == 0) return;
+        // A newer local edit supersedes any loaded pending reapply for the same cell
+        // (e.g. reactivating an inactive block immediately after loading).
+        int count = _pendingReapply.Count;
+        for (int i = 0; i < count; i++)
+        {
+            var entry = _pendingReapply.Dequeue();
+            if (entry.Pos != pos) _pendingReapply.Enqueue(entry);
+        }
     }
 
     /// <summary>Whether a cell has a persisted player edit (old-save cleanup migration skips these).</summary>
@@ -518,6 +527,12 @@ public sealed class WorldPersistence
             {
                 foreach (var d in state.WiringDevices)
                     main.Wiring.RestoreDevice(new Vector3I(d.X, d.Y, d.Z), d.DeviceType, d.State);
+            }
+            if (state.InactiveBlocks != null && main.Wiring != null)
+            {
+                foreach (var b in state.InactiveBlocks)
+                    if (b != null && b.Model > 0)
+                        main.Wiring.RestoreInactiveBlock(new Vector3I(b.X, b.Y, b.Z), b.Model);
             }
 
             if (state.FluidCells != null && main.FluidSystem != null)
@@ -885,6 +900,17 @@ public sealed class WorldPersistence
                 {
                     dto.Wires.Add(new Vec3IDto { X = pos.X, Y = pos.Y, Z = pos.Z, Color = color });
                 }
+                foreach (var (pos, model) in main.Wiring.InactiveBlocks)
+                {
+                    if (model <= 0) continue;
+                    dto.InactiveBlocks.Add(new WiringInactiveBlockDto
+                    {
+                        X = pos.X,
+                        Y = pos.Y,
+                        Z = pos.Z,
+                        Model = model,
+                    });
+                }
             }
 
             if (main.FluidSystem != null)
@@ -1009,6 +1035,7 @@ public sealed class WorldPersistence
         public List<PaintWallDto> PaintWalls { get; set; } = new();
         public List<Vec3IDto> Wires { get; set; } = new();
         public List<WiringDeviceDto> WiringDevices { get; set; } = new();
+        public List<WiringInactiveBlockDto> InactiveBlocks { get; set; } = new();
         public List<FluidCellDto> FluidCells { get; set; } = new();
         public List<NpcStateDto> NpcStates { get; set; } = new();
         public List<PortalDto> Portals { get; set; } = new();
@@ -1136,6 +1163,14 @@ public sealed class WorldPersistence
         public int X { get; set; }
         public int Y { get; set; }
         public int Z { get; set; }
+    }
+
+    private sealed class WiringInactiveBlockDto
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public int Model { get; set; }
     }
 
     private sealed class FluidCellDto

@@ -265,6 +265,8 @@ public partial class MiningTileDropTests
         AssertInt(MiningSystem.TileIdForWiringDevice("Switch")).IsEqual(136);
         AssertInt(MiningSystem.TileIdForWiringDevice("SuperDartTrap")).IsEqual(137);
         AssertInt(MiningSystem.TileIdForWiringDevice("Detonator")).IsEqual(411);
+        AssertInt(MiningSystem.TileIdForWiringDevice("WirePipe")).IsEqual(424);
+        AssertInt(MiningSystem.TileIdForWiringDevice("JunctionBox")).IsEqual(424);
         AssertInt(MiningSystem.TileIdForWiringDevice("Timer1Second")).IsEqual(144);
         AssertInt(MiningSystem.TileIdForWiringDevice("Teleporter")).IsEqual(235);
         AssertInt(MiningSystem.TileIdForWiringDevice("LogicGate_AND")).IsEqual(420);
@@ -282,6 +284,15 @@ public partial class MiningTileDropTests
         AssertInt(MiningSystem.GetPickaxeDamageForWiringDevice("SuperDartTrap", 100, normal)).IsEqual(0);
         AssertInt(MiningSystem.GetPickaxeDamageForWiringDevice("SuperDartTrap", 210, normal)).IsEqual(210);
         AssertInt(MiningSystem.GetPickaxeDamageForWiringDevice("Actuator", 35, normal)).IsEqual(35);
+        AssertInt(MiningSystem.GetPickaxeDamageForWiringDevice("JunctionBox", 35, normal)).IsEqual(35);
+
+        // Vanilla KillTile_GetItemDrops tile 424 drops item 3616 (WirePipe); stored
+        // WiringSystem JunctionBox alias must resolve back to that item.
+        AssertString(MiningSystem.DropItemIdForWiringDevice("JunctionBox")).IsEqual("WirePipe");
+        AssertString(MiningSystem.DropItemIdForWiringDevice("WirePipe")).IsEqual("WirePipe");
+        AssertString(MiningSystem.DropItemIdForWiringDevice("Lamp")).IsEqual("GoldenLamp");
+        AssertString(MiningSystem.DropItemIdForWiringDevice("SuperDartTrap")).IsEqual("SuperDartTrap");
+        AssertString(MiningSystem.DropItemIdForWiringDevice("")).IsEqual(string.Empty);
     }
 
     [TestCase]

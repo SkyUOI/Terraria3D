@@ -197,6 +197,7 @@ func test_wiring_device_hittile_accumulation_and_drop_semantics() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
+	var sm = world.SoundManagerNode
 	var tool = world.Terrain.get_voxel_tool()
 	var base := _base(world, player)
 	var origin := base + Vector3i(-10, 16, 4)
@@ -265,6 +266,41 @@ func test_wiring_device_hittile_accumulation_and_drop_semantics() -> void:
 	assert_int(int(mining.GetDeviceDamage(timer_cell))).is_equal(68)
 	assert_bool(player.HitVoxelWithTool(timer_cell, "CopperPickaxe")).is_true()
 	assert_int(player.CountInventoryItem("Timer1Second")).is_equal(1)
+
+	# WirePipe item placement normalizes the stored device to JunctionBox; vanilla
+	# tile 424 drop item 3616 is WirePipe and mining must use TileID 424 sound/dust
+	# semantics instead of a missing JunctionBox item.
+	var pipe_cell := origin + Vector3i(0, 4, 0)
+	assert_bool(world.Wiring.PlaceDeviceItem(pipe_cell, "WirePipe")).is_true()
+	assert_str(str(world.Wiring.GetDeviceTypeAt(pipe_cell))).is_equal("JunctionBox")
+	player.ClearMainInventory()
+	var pipe_spatial_before := int(sm.SpatialPlayedCount)
+	assert_bool(player.HitVoxelWithTool(pipe_cell, "CopperPickaxe")).is_false()
+	assert_int(int(sm.SpatialPlayedCount)).is_equal(pipe_spatial_before + 1)
+	assert_str(str(world.Wiring.GetDeviceTypeAt(pipe_cell))).is_equal("JunctionBox")
+	assert_bool(player.HitVoxelWithTool(pipe_cell, "CopperPickaxe")).is_false()
+	assert_int(int(sm.SpatialPlayedCount)).is_equal(pipe_spatial_before + 2)
+	assert_bool(player.HitVoxelWithTool(pipe_cell, "CopperPickaxe")).is_true()
+	assert_int(int(sm.SpatialPlayedCount)).is_equal(pipe_spatial_before + 4)
+	assert_str(str(world.Wiring.GetDeviceTypeAt(pipe_cell))).is_equal("")
+	assert_int(player.CountInventoryItem("WirePipe")).override_failure_message(
+		"JunctionBox alias must drop registered WirePipe item 3616").is_equal(1)
+
+	# Hammer on an Actuator-shared solid voxel pounds the underlying block shape
+	# instead of being swallowed by the mechanism cell; actuator stays attached.
+	var actuated_cell := origin + Vector3i(-4, 0, 0)
+	_place(tool, world, actuated_cell, "Stone")
+	assert_bool(world.Wiring.AddDeviceColored(actuated_cell, "Actuator", 0)).is_true()
+	player.ClearMainInventory()
+	assert_bool(player.HitVoxelWithTool(actuated_cell, "WoodenHammer")).override_failure_message(
+		"hammer must pound the solid block under an Actuator").is_true()
+	assert_int(int(world.GetVoxelShape(actuated_cell))).is_equal(1)
+	assert_str(str(world.Wiring.GetDeviceTypeAt(actuated_cell))).is_equal("Actuator")
+	# Non-actuator mechanisms in air are not hammer targets.
+	var air_switch := origin + Vector3i(-6, 4, 0)
+	assert_bool(world.Wiring.AddDeviceColored(air_switch, "Switch", 0)).is_true()
+	assert_bool(player.HitVoxelWithTool(air_switch, "WoodenHammer")).is_false()
+	assert_str(str(world.Wiring.GetDeviceTypeAt(air_switch))).is_equal("Switch")
 
 	tool = null
 	await Helper.dispose_world(self, world)

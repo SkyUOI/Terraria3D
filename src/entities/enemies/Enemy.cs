@@ -152,6 +152,8 @@ public partial class Enemy : Entity
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
             ConfigureDungeonSpirit();
+        if (TypeId is "FlyingFish" or "FlyingAntlion" or "GiantFlyingAntlion")
+            ConfigureFlyingProwler();
         if (TypeId == "Drippler")
             ConfigureDrippler();
         if (TypeId is "DarkCaster" or "Tim" or "FireImp")
@@ -370,6 +372,12 @@ public partial class Enemy : Entity
         {
             float scale = DungeonSpiritPixel * 60f;
             _dungeonSpiritState.VelocityPx += Velocity / scale;
+            Velocity = Vector3.Zero;
+        }
+        if (_flyingProwlerActive)
+        {
+            float scale = FlyingProwlerPixel * 60f;
+            _flyingProwlerState.VelocityPx += Velocity / scale;
             Velocity = Vector3.Zero;
         }
         if (TypeId == "TargetDummy")
@@ -1088,6 +1096,15 @@ public partial class Enemy : Entity
         {
             // Vanilla AI_056 Dungeon Spirit smooth 12 px/tick homing flight (NPC 288).
             TickDungeonSpirit((float)delta);
+            Velocity = Vector3.Zero;
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
+            return;
+        }
+        if (_flyingProwlerActive && !IsDead)
+        {
+            // Vanilla AI_044 Flying Fish / Flying Antlion hover-chase-retreat flight.
+            TickFlyingProwler((float)delta);
             Velocity = Vector3.Zero;
             _model3d?.Update((float)delta);
             base._PhysicsProcess(delta);

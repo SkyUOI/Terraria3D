@@ -22,6 +22,9 @@ public partial class Enemy
         BoneThrowingSkeleton,
         GreekSkeleton,
         Salamander,
+        SkeletonSniper,
+        TacticalSkeleton,
+        SkeletonCommando,
     }
 
     public readonly record struct FighterRangedSpec(
@@ -44,7 +47,12 @@ public partial class Enemy
         float DelayedGravityPxPerTickSq,
         int DelayedGravityStartTick,
         float DelayedDragPerTick,
-        int DelayedDragStartTick)
+        int DelayedDragStartTick,
+        float ProjectileSpeedMultiplier,
+        int VolleyProjectileCount,
+        float VolleySpeedPxPerTick,
+        float VolleySpeedMultiplier,
+        float VolleyJitterPx)
     {
         public float LeadFactorMin => LeadRollMin * LeadRollScale;
         public float LeadFactorMax => LeadRollMax * LeadRollScale;
@@ -104,24 +112,35 @@ public partial class Enemy
         FighterRangedArchetype.SkeletonArcher => new(
             "SkeletonArcher", 70, 35, 35, 11f, "Projectile_82", 4, FighterRangedProjectilePixelSize,
             0.20f, FighterRangedProjectileLifeSeconds, 20f, FighterRangedMaxRangePx, 10, 10, 0.01f,
-            1f, 0f, 0, 1f, 0),
+            1f, 0f, 0, 1f, 0, 1f, 1, 0f, 1f, 0f),
         FighterRangedArchetype.GoblinArcher => new(
             "GoblinArcher", 180, 90, 11, 9f, "Projectile_81", 4, FighterRangedProjectilePixelSize,
             0.20f, FighterRangedProjectileLifeSeconds, 19f, FighterRangedMaxRangePx, 10, 10, 0.01f,
-            1f, WoodenArrowHostileGravityPxPerTickSq, WoodenArrowHostileGravityStartTick, 1f, 0),
+            1f, WoodenArrowHostileGravityPxPerTickSq, WoodenArrowHostileGravityStartTick, 1f, 0,
+            1f, 1, 0f, 1f, 0f),
         FighterRangedArchetype.BoneThrowingSkeleton => new(
             "BoneThrowingSkeleton", 70, 35, 15, 7f, "Projectile_471", 1, 0.0375f,
             0.25f, FighterRangedProjectileLifeSeconds, 20f, BoneThrowingSkeletonMaxRangePx, 10, 49, 0.01f,
-            1f, 0f, 0, 1f, 0),
+            1f, 0f, 0, 1f, 0, 1f, 1, 0f, 1f, 0f),
         FighterRangedArchetype.GreekSkeleton => new(
             "GreekSkeleton", 100, 50, 18, 8f, "Projectile_508", 4, 0.04f,
             0.22f, FighterRangedProjectileLifeSeconds, 34f, GreekSkeletonMaxRangePx, -10, 10,
             GreekSkeletonLeadScale, GreekSkeletonJitterMultiplier, JavelinHostileGravityPxPerTickSq,
-            JavelinHostileFallStartTick, JavelinHostileDragPerTick, JavelinHostileFallStartTick),
+            JavelinHostileFallStartTick, JavelinHostileDragPerTick, JavelinHostileFallStartTick,
+            1f, 1, 0f, 1f, 0f),
         FighterRangedArchetype.Salamander => new(
             "Salamander", 70, 35, 14, 7f, "Projectile_572", 1, 0.04f,
             0.20f, SalamanderProjectileLifeSeconds, 22f, SalamanderMaxRangePx, 1, 10,
-            SalamanderLeadScale, SalamanderJitterMultiplier, 0f, 0, 1f, 0),
+            SalamanderLeadScale, SalamanderJitterMultiplier, 0f, 0, 1f, 0, 1f, 1, 0f, 1f, 0f),
+        FighterRangedArchetype.SkeletonSniper => new(
+            "SkeletonSniper", 200, 100, 100, 11f, "Projectile_302", 1, 0.035f,
+            0.10f, 5f, 20f, 700f, 0, 0, 0.01f, 0.2f, 0f, 0, 1f, 0, 8f, 1, 0f, 1f, 0f),
+        FighterRangedArchetype.TacticalSkeleton => new(
+            "TacticalSkeleton", 120, 60, 50, 11f, "Projectile_180", 1, 0.06f,
+            0.14f, 3f, 20f, 700f, 0, 0, 0.01f, 0f, 0f, 0, 1f, 0, 1f, 4, 12f, 2f, 40f),
+        FighterRangedArchetype.SkeletonCommando => new(
+            "SkeletonCommando", 90, 45, 60, 4f, "Projectile_303", 1, 0.045f,
+            0.30f, 60f, 20f, 700f, 10, 10, 0.01f, 1f, 0f, 0, 1f, 0, 1f, 1, 0f, 1f, 0f),
         _ => default,
     };
 
@@ -137,6 +156,9 @@ public partial class Enemy
             "Salamander" or "Salamander2" or "Salamander3" or "Salamander4" or "Salamander5" or
                 "Salamander6" or "Salamander7" or "Salamander8" or "Salamander9" =>
                 FighterRangedArchetype.Salamander,
+            "SkeletonSniper" => FighterRangedArchetype.SkeletonSniper,
+            "TacticalSkeleton" => FighterRangedArchetype.TacticalSkeleton,
+            "SkeletonCommando" => FighterRangedArchetype.SkeletonCommando,
             _ => FighterRangedArchetype.None,
         };
         _fighterRangedActive = _fighterRangedKind != FighterRangedArchetype.None;
@@ -336,47 +358,67 @@ public partial class Enemy
         Vector3 toTargetPx = (targetCenter - center) / FighterRangedPixel;
         Vector3 jitter = NextFighterRangedJitter();
         Vector3 aimPx = ComputeFighterRangedAim(toTargetPx, jitter, NextFighterRangedLead());
-        Vector3 velocityPx = ComputeFighterRangedVelocity(aimPx, spec.SpeedPxPerTick);
+        Vector3 initialVelocityPx = ComputeFighterRangedVelocity(aimPx, spec.SpeedPxPerTick);
         // Vanilla moves chaserPosition2 one tick along the shot velocity before spawn.
-        Vector3 origin = center + velocityPx * FighterRangedPixel;
+        Vector3 origin = center + initialVelocityPx * FighterRangedPixel;
         Color color = spec.ProjectileSprite switch
         {
             "Projectile_81" => new Color(0.72f, 0.58f, 0.38f),
             "Projectile_82" => new Color(1f, 0.6f, 0.24f),
             "Projectile_508" => new Color(0.78f, 0.82f, 0.9f),
             "Projectile_572" => new Color(0.55f, 0.90f, 0.25f),
+            "Projectile_180" => new Color(1f, 0.72f, 0.28f),
+            "Projectile_302" => new Color(0.88f, 0.92f, 1f),
+            "Projectile_303" => new Color(1f, 0.45f, 0.22f),
             _ => new Color(0.86f, 0.82f, 0.72f),
         };
-        var projectile = spawner.SpawnHostileProjectile(
-            origin,
-            velocityPx * (FighterRangedPixel * 60f),
-            color,
-            spec.Damage,
-            spec.ProjectileRadius,
-            spec.ProjectileLifeSeconds,
-            target,
-            spec.ProjectileSprite,
-            spec.ProjectileFrames,
-            spec.ProjectilePixelSize,
-            12f,
-            false,
-            TypeId,
-            this);
-        if (spec.DelayedGravityPxPerTickSq > 0f)
+        int shotCount = spec.VolleyProjectileCount > 1 ? spec.VolleyProjectileCount : 1;
+        for (int shot = 0; shot < shotCount; shot++)
         {
-            // Terraria Y-down positive acceleration maps to Godot downward ArcGravity.
-            projectile.ArcGravity = spec.DelayedGravityPxPerTickSq * FighterRangedPixel * 60f * 60f;
-            projectile.ArcGravityDelaySeconds = spec.DelayedGravityStartTick / 60f;
+            Vector3 velocityPx = initialVelocityPx;
+            float speedMultiplier = spec.ProjectileSpeedMultiplier;
+            if (shotCount > 1)
+            {
+                Vector3 shotAimPx = (targetCenter - origin) / FighterRangedPixel;
+                Vector3 shotJitter = _fighterJitterOverride ?? new Vector3(
+                    GD.RandRange(-40, 40) * (spec.VolleyJitterPx / 40f),
+                    GD.RandRange(-40, 40) * (spec.VolleyJitterPx / 40f),
+                    GD.RandRange(-40, 40) * (spec.VolleyJitterPx / 40f));
+                shotAimPx += shotJitter;
+                velocityPx = ComputeFighterRangedVelocity(shotAimPx, spec.VolleySpeedPxPerTick);
+                speedMultiplier = spec.VolleySpeedMultiplier;
+            }
+            var projectile = spawner.SpawnHostileProjectile(
+                origin,
+                velocityPx * (FighterRangedPixel * 60f * speedMultiplier),
+                color,
+                spec.Damage,
+                spec.ProjectileRadius,
+                spec.ProjectileLifeSeconds,
+                target,
+                spec.ProjectileSprite,
+                spec.ProjectileFrames,
+                spec.ProjectilePixelSize,
+                12f,
+                false,
+                TypeId,
+                this);
+            if (spec.DelayedGravityPxPerTickSq > 0f)
+            {
+                // Terraria Y-down positive acceleration maps to Godot downward ArcGravity.
+                projectile.ArcGravity = spec.DelayedGravityPxPerTickSq * FighterRangedPixel * 60f * 60f;
+                projectile.ArcGravityDelaySeconds = spec.DelayedGravityStartTick / 60f;
+            }
+            if (spec.DelayedDragPerTick > 0f && spec.DelayedDragPerTick < 1f)
+            {
+                projectile.DragPerSecond = -60f * Mathf.Log(spec.DelayedDragPerTick);
+                projectile.DragStartSeconds = spec.DelayedDragStartTick / 60f;
+            }
+            FighterRangedShotsFired++;
+            FighterRangedLastShotDamage = spec.Damage;
+            FighterRangedLastShotSprite = spec.ProjectileSprite;
+            FighterRangedLastShotVelocityPxPerTick = velocityPx;
         }
-        if (spec.DelayedDragPerTick > 0f && spec.DelayedDragPerTick < 1f)
-        {
-            projectile.DragPerSecond = -60f * Mathf.Log(spec.DelayedDragPerTick);
-            projectile.DragStartSeconds = spec.DelayedDragStartTick / 60f;
-        }
-        FighterRangedShotsFired++;
-        FighterRangedLastShotDamage = spec.Damage;
-        FighterRangedLastShotSprite = spec.ProjectileSprite;
-        FighterRangedLastShotVelocityPxPerTick = velocityPx;
     }
 
     public void ResetFighterRangedStateForTest()

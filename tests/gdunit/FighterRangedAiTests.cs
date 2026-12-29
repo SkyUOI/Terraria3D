@@ -90,6 +90,48 @@ public partial class FighterRangedAiTests
         AssertFloat(salamander.JitterMultiplier).IsEqual(0.3f);
         AssertBool(salamander.DelayedArrowGravity).IsFalse();
 
+        var sniper = Enemy.GetFighterRangedSpec(Enemy.FighterRangedArchetype.SkeletonSniper);
+        AssertString(sniper.TypeId).IsEqual("SkeletonSniper");
+        AssertInt(sniper.AttackCycleTicks).IsEqual(200);
+        AssertInt(sniper.FireTick).IsEqual(100);
+        AssertInt(sniper.Damage).IsEqual(100);
+        AssertFloat(sniper.SpeedPxPerTick).IsEqual(11f);
+        AssertString(sniper.ProjectileSprite).IsEqual("Projectile_302");
+        AssertInt(sniper.ProjectileFrames).IsEqual(1);
+        AssertFloat(sniper.ProjectileLifeSeconds).IsEqual(5f);
+        AssertFloat(sniper.MaxRangePx).IsEqual(700f);
+        AssertFloat(sniper.LeadFactorMin).IsEqual(0f);
+        AssertFloat(sniper.JitterMultiplier).IsEqual(0.2f);
+        AssertFloat(sniper.ProjectileSpeedMultiplier).IsEqual(8f);
+        AssertInt(sniper.VolleyProjectileCount).IsEqual(1);
+
+        var tactical = Enemy.GetFighterRangedSpec(Enemy.FighterRangedArchetype.TacticalSkeleton);
+        AssertString(tactical.TypeId).IsEqual("TacticalSkeleton");
+        AssertInt(tactical.AttackCycleTicks).IsEqual(120);
+        AssertInt(tactical.FireTick).IsEqual(60);
+        AssertInt(tactical.Damage).IsEqual(50);
+        AssertFloat(tactical.SpeedPxPerTick).IsEqual(11f);
+        AssertString(tactical.ProjectileSprite).IsEqual("Projectile_180");
+        AssertFloat(tactical.ProjectileLifeSeconds).IsEqual(3f);
+        AssertFloat(tactical.LeadFactorMax).IsEqual(0f);
+        AssertFloat(tactical.JitterMultiplier).IsEqual(0f);
+        AssertInt(tactical.VolleyProjectileCount).IsEqual(4);
+        AssertFloat(tactical.VolleySpeedPxPerTick).IsEqual(12f);
+        AssertFloat(tactical.VolleySpeedMultiplier).IsEqual(2f);
+        AssertFloat(tactical.VolleyJitterPx).IsEqual(40f);
+
+        var commando = Enemy.GetFighterRangedSpec(Enemy.FighterRangedArchetype.SkeletonCommando);
+        AssertString(commando.TypeId).IsEqual("SkeletonCommando");
+        AssertInt(commando.AttackCycleTicks).IsEqual(90);
+        AssertInt(commando.FireTick).IsEqual(45);
+        AssertInt(commando.Damage).IsEqual(60);
+        AssertFloat(commando.SpeedPxPerTick).IsEqual(4f);
+        AssertString(commando.ProjectileSprite).IsEqual("Projectile_303");
+        AssertFloat(commando.MaxRangePx).IsEqual(700f);
+        AssertFloat(commando.LeadFactorMin).IsEqualApprox(0.10f, 0.00001f);
+        AssertFloat(commando.JitterMultiplier).IsEqual(1f);
+        AssertFloat(commando.ProjectileSpeedMultiplier).IsEqual(1f);
+
         AssertFloat(Enemy.FighterRangedMoveAccelPxPerTick).IsEqual(0.07f);
         AssertFloat(Enemy.FighterRangedMoveMaxSpeedPxPerTick).IsEqual(1f);
         AssertFloat(Enemy.FighterRangedAttackDrag).IsEqual(0.9f);

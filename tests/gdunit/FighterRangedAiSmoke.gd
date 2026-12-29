@@ -7,44 +7,65 @@ const ROSTER := [
 		"id": "SkeletonArcher", "sprite": "NPC_110", "frames": 20, "kind": 1,
 		"hp": 210, "def": 14, "contact": 45,
 		"cycle": 70, "fire": 35, "damage": 35, "speed": 11.0,
-		"projectile": "Projectile_82", "proj_frames": 4, "life": 60.0, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 700.0,
+		"projectile": "Projectile_82", "speed_mult": 1.0, "volley": 1, "volley_speed": 0.0, "proj_frames": 4, "life": 60.0, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 700.0,
 	},
 	{
 		"id": "GoblinArcher", "sprite": "NPC_111", "frames": 21, "kind": 2,
 		"hp": 80, "def": 6, "contact": 20,
 		"cycle": 180, "fire": 90, "damage": 11, "speed": 9.0,
-		"projectile": "Projectile_81", "proj_frames": 4, "life": 60.0, "gravity_px": 0.07, "gravity_delay": 20, "drag": 1.0, "drag_delay": 0, "range": 700.0,
+		"projectile": "Projectile_81", "speed_mult": 1.0, "volley": 1, "volley_speed": 0.0, "proj_frames": 4, "life": 60.0, "gravity_px": 0.07, "gravity_delay": 20, "drag": 1.0, "drag_delay": 0, "range": 700.0,
 	},
 	{
 		"id": "GreekSkeleton", "sprite": "NPC_481", "frames": 19, "kind": 4,
 		"hp": 70, "def": 10, "contact": 22,
 		"cycle": 100, "fire": 50, "damage": 18, "speed": 8.0,
-		"projectile": "Projectile_508", "proj_frames": 4, "life": 60.0,
+		"projectile": "Projectile_508", "speed_mult": 1.0, "volley": 1, "volley_speed": 0.0, "proj_frames": 4, "life": 60.0,
 		"gravity_px": 0.3, "gravity_delay": 60, "drag": 0.98, "drag_delay": 60, "range": 400.0,
 	},
 	{
 		"id": "BoneThrowingSkeleton", "sprite": "NPC_449", "frames": 19, "kind": 3,
 		"hp": 60, "def": 8, "contact": 20,
 		"cycle": 70, "fire": 35, "damage": 15, "speed": 7.0,
-		"projectile": "Projectile_471", "proj_frames": 1, "life": 60.0, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 200.0,
+		"projectile": "Projectile_471", "speed_mult": 1.0, "volley": 1, "volley_speed": 0.0, "proj_frames": 1, "life": 60.0, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 200.0,
 	},
 	{
 		"id": "BoneThrowingSkeleton2", "sprite": "NPC_450", "frames": 19, "kind": 3,
 		"hp": 55, "def": 12, "contact": 20,
 		"cycle": 70, "fire": 35, "damage": 15, "speed": 7.0,
-		"projectile": "Projectile_471", "proj_frames": 1, "life": 60.0, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 200.0,
+		"projectile": "Projectile_471", "speed_mult": 1.0, "volley": 1, "volley_speed": 0.0, "proj_frames": 1, "life": 60.0, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 200.0,
 	},
 	{
 		"id": "BoneThrowingSkeleton3", "sprite": "NPC_451", "frames": 19, "kind": 3,
 		"hp": 65, "def": 8, "contact": 18,
 		"cycle": 70, "fire": 35, "damage": 15, "speed": 7.0,
-		"projectile": "Projectile_471", "proj_frames": 1, "life": 60.0, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 200.0,
+		"projectile": "Projectile_471", "speed_mult": 1.0, "volley": 1, "volley_speed": 0.0, "proj_frames": 1, "life": 60.0, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 200.0,
 	},
 	{
 		"id": "BoneThrowingSkeleton4", "sprite": "NPC_452", "frames": 20, "kind": 3,
 		"hp": 60, "def": 8, "contact": 22,
 		"cycle": 70, "fire": 35, "damage": 15, "speed": 7.0,
-		"projectile": "Projectile_471", "proj_frames": 1, "life": 60.0, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 200.0,
+		"projectile": "Projectile_471", "speed_mult": 1.0, "volley": 1, "volley_speed": 0.0, "proj_frames": 1, "life": 60.0, "gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 200.0,
+	},
+	{
+		"id": "SkeletonSniper", "sprite": "NPC_291", "frames": 21, "kind": 6,
+		"hp": 400, "def": 28, "contact": 60,
+		"cycle": 200, "fire": 100, "damage": 100, "speed": 11.0,
+		"projectile": "Projectile_302", "speed_mult": 8.0, "volley": 1, "volley_speed": 0.0, "proj_frames": 1, "life": 5.0,
+		"gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 700.0,
+	},
+	{
+		"id": "TacticalSkeleton", "sprite": "NPC_292", "frames": 21, "kind": 7,
+		"hp": 400, "def": 28, "contact": 60,
+		"cycle": 120, "fire": 60, "damage": 50, "speed": 11.0,
+		"projectile": "Projectile_180", "speed_mult": 2.0, "volley": 4, "volley_speed": 12.0, "proj_frames": 1, "life": 3.0,
+		"gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 700.0,
+	},
+	{
+		"id": "SkeletonCommando", "sprite": "NPC_293", "frames": 20, "kind": 8,
+		"hp": 400, "def": 28, "contact": 60,
+		"cycle": 90, "fire": 45, "damage": 60, "speed": 4.0,
+		"projectile": "Projectile_303", "speed_mult": 1.0, "volley": 1, "volley_speed": 0.0, "proj_frames": 1, "life": 60.0,
+		"gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 700.0,
 	},
 ]
 
@@ -101,7 +122,7 @@ func test_skeleton_and_goblin_archers_ai003_ranged_cycle() -> void:
 			"id": "Salamander" + suffix, "sprite": "NPC_%d" % (497 + i), "frames": 11, "kind": 5,
 			"hp": 65, "def": 10, "contact": 18,
 			"cycle": 70, "fire": 35, "damage": 14, "speed": 7.0,
-			"projectile": "Projectile_572", "proj_frames": 1, "life": 3.0,
+			"projectile": "Projectile_572", "speed_mult": 1.0, "volley": 1, "volley_speed": 0.0, "proj_frames": 1, "life": 3.0,
 			"gravity_px": 0.0, "gravity_delay": 0, "drag": 1.0, "drag_delay": 0, "range": 190.0,
 		})
 	for entry in roster:
@@ -144,27 +165,31 @@ func test_skeleton_and_goblin_archers_ai003_ranged_cycle() -> void:
 			"%s should be in attack state" % type_id).is_greater(0)
 		assert_int(int(archer.FighterRangedAttackCooldown)).is_equal(int(entry["fire"]) + 1)
 		archer.AdvanceFighterRangedForTest(1)
+		var volley_count: int = int(entry.get("volley", 1))
 		assert_int(int(archer.FighterRangedShotsFired)).override_failure_message(
-			"%s should fire at ai[1] == %d" % [type_id, int(entry["fire"])]).is_equal(1)
+			"%s should fire %d projectile(s) at ai[1] == %d" % [type_id, volley_count, int(entry["fire"])]).is_equal(volley_count)
 		assert_int(int(archer.FighterRangedAttackCooldown)).is_equal(int(entry["fire"]))
 		assert_int(int(archer.FighterRangedLastShotDamage)).is_equal(int(entry["damage"]))
 		assert_str(str(archer.FighterRangedLastShotSprite)).is_equal(str(entry["projectile"]))
 		var shot_px: Vector3 = archer.FighterRangedLastShotVelocityPxPerTick
+		var shot_speed_px: float = float(entry["volley_speed"]) if volley_count > 1 else float(entry["speed"])
 		assert_float(shot_px.length()).override_failure_message(
-			"%s arrow speed" % type_id).is_equal_approx(float(entry["speed"]), 0.001)
+			"%s projectile speed" % type_id).is_equal_approx(shot_speed_px, 0.001)
 		assert_bool(shot_px.x > 0.0).override_failure_message(
 			"%s should aim toward player +X" % type_id).is_true()
 
 		var projectiles := get_tree().get_nodes_in_group("boss_projectile")
-		assert_int(projectiles.size()).is_equal(1)
-		if projectiles.size() > 0:
-			var arrow: Node = projectiles[0]
+		assert_int(projectiles.size()).override_failure_message(
+			"%s projectile count" % type_id).is_equal(volley_count)
+		var world_speed: float = shot_speed_px * float(entry["speed_mult"]) * 0.03125 * 60.0
+		for projectile in projectiles:
+			var arrow: Node = projectile
 			assert_str(str(arrow.SpriteName)).is_equal(str(entry["projectile"]))
 			assert_int(int(arrow.SpriteFrames)).is_equal(int(entry["proj_frames"]))
 			assert_float(float(arrow.LifeSeconds)).is_equal_approx(float(entry["life"]), 0.001)
 			assert_int(int(arrow.Damage)).is_equal(int(entry["damage"]))
-			assert_float((arrow.Velocity as Vector3).length()).is_equal_approx(
-				float(entry["speed"]) * 0.03125 * 60.0, 0.05)
+			assert_float((arrow.Velocity as Vector3).length()).override_failure_message(
+				"%s projectile world speed" % type_id).is_equal_approx(world_speed, 0.05)
 			var gravity_px: float = float(entry["gravity_px"])
 			if gravity_px > 0.0:
 				assert_float(float(arrow.ArcGravity)).override_failure_message(

@@ -31,6 +31,9 @@ public partial class TerrariaSkyBackdrop : Node3D
     // Vanilla worldSurface reference depth in tiles and normal surface eye-camera height in voxels.
     public const float OvercastReferenceSurfaceTiles = 360f;
     public const float OvercastReferenceCameraVoxels = 1.25f;
+    public const float OvercastReferenceMaxTilesY = 1800f;
+    public const int OvercastPushTopHackNormal = 30;
+    public const int OvercastPushTopHackDrunk = -180;
     public const float OvercastFarBgParallax = 0.09f;
     public const float OvercastNearBgParallax = 0.12f;
     private static readonly string[] SupportedBiomes =
@@ -81,8 +84,13 @@ public partial class TerrariaSkyBackdrop : Node3D
         OvercastNearTopPixels / OvercastReferenceScreenHeight;
     /// <summary>Dynamic surface-view num3 computed from the active camera's local altitude.</summary>
     public float OvercastNum3 { get; private set; } = OvercastReferenceNum3;
+    public float OvercastScAdj { get; private set; }
+    public int OvercastPushTopHack { get; private set; } = OvercastPushTopHackNormal;
     public float OvercastFarCameraOffset { get; private set; }
     public float OvercastNearCameraOffset { get; private set; }
+    /// <summary>Actual rendered SimpleOverlay Landscape branch opacities on the sky backdrop.</summary>
+    public float StormBackgroundOverlayOpacity { get; private set; }
+    public float StormBackgroundOverlayIntensity { get; private set; }
     public bool HasOvercastTextures { get; private set; }
 
     public override void _Ready()
@@ -148,6 +156,9 @@ public partial class TerrariaSkyBackdrop : Node3D
         mat.SetShaderParameter("overcast_near_height", OvercastNearHeightFraction);
         mat.SetShaderParameter("overcast_far_top", OvercastFarTop);
         mat.SetShaderParameter("overcast_near_top", OvercastNearTop);
+        if (ResourceLoader.Exists("res://resources/images/StormNoise.png"))
+            mat.SetShaderParameter("storm_noise_tex",
+                GD.Load<Texture2D>("res://resources/images/StormNoise.png"));
         HasOvercastTextures = overcastFar != null && overcastNear != null;
         if (LoadStyleTex("Sun") is { } sun)
             mat.SetShaderParameter("sun_texture", sun);
@@ -268,6 +279,11 @@ public partial class TerrariaSkyBackdrop : Node3D
         _overcastScrollNear = Mathf.PosMod(_overcastScrollNear + delta * ovNearRate, 1f);
         OvercastOpacity = Mathf.Clamp(cloudBackgroundAlpha, 0f, 1f);
         UpdateOvercastDynamicPlacement();
+        if (_material != null)
+        {
+            _material.SetShaderParameter("overcast_far_camera_offset", OvercastFarCameraOffset);
+            _material.SetShaderParameter("overcast_near_camera_offset", OvercastNearCameraOffset);
+        }
 
         // Follow whichever Camera3D is currently rendering (player camera or showcase free_cam).
         if (_dome != null && IsInsideTree())
@@ -308,8 +324,6 @@ public partial class TerrariaSkyBackdrop : Node3D
         _material.SetShaderParameter("overcast_scroll_near", _overcastScrollNear);
         _material.SetShaderParameter("overcast_far_top", OvercastFarTop);
         _material.SetShaderParameter("overcast_near_top", OvercastNearTop);
-        _material.SetShaderParameter("overcast_far_camera_offset", OvercastFarCameraOffset);
-        _material.SetShaderParameter("overcast_near_camera_offset", OvercastNearCameraOffset);
         _material.SetShaderParameter("overcast_tint",
             new Vector3(panoramaTint.R, panoramaTint.G, panoramaTint.B));
         Color nadirA = BiomeNadirColor(_primaryBiome);
@@ -331,7 +345,9 @@ public partial class TerrariaSkyBackdrop : Node3D
     /// Vanilla Main.DrawSurfaceBG dynamic placement:
     /// - num3 = -(screenPosition.Y - 300)/(worldSurface*16), shifted by camera altitude
     ///   relative to the local playable surface and normalized to the 360-tile reference depth.
-    /// - screenPosition.X * bgParallax (.09/.12) horizontal camera parallax.
+    /// - bgTopY = num3*900/1100 + 600/750 + scAdj + pushBGTopHack.
+    /// - horizontal u = screenX/width + IEEERemainder(screenPosX*parallax,width)/width
+    ///   + 1.5 - cloudBGX/width (1.5 mod 1 -> +0.5 phase).
     /// </summary>
     private void UpdateOvercastDynamicPlacement()
     {
@@ -352,13 +368,64 @@ public partial class TerrariaSkyBackdrop : Node3D
                 OvercastReferenceNum3 + relative / OvercastReferenceSurfaceTiles, -1.6f, 0.4f);
         }
         OvercastNum3 = num3;
-        OvercastFarTop = (num3 * 900f + 600f) / OvercastReferenceScreenHeight;
-        OvercastNearTop = (num3 * 1100f + 750f) / OvercastReferenceScreenHeight;
+
+        // Main.ComputeScAdj(screenY, screenHeight) for worldSurface=360, maxTilesY=1800.
+        float worldSurfacePx = OvercastReferenceSurfaceTiles * 16f;
+        float screenPositionY = 300f - num3 * worldSurfacePx;
+        float screenHeight = OvercastReferenceScreenHeight;
+        float maxTilesY = OvercastReferenceMaxTilesY;
+        float adj = worldSurfacePx / Mathf.Max(1f, screenPositionY + screenHeight);
+        float depthTerm = maxTilesY * 0.15f * 16f - screenPositionY;
+        if (depthTerm < 0f) depthTerm = 0f;
+        depthTerm *= 0.00025f;
+        adj *= 0.45f - depthTerm * depthTerm;
+        OvercastScAdj = maxTilesY <= 1200f
+            ? adj * -500f
+            : maxTilesY <= 1800f
+                ? adj * -300f
+                : adj * -150f;
+        OvercastPushTopHack = WorldPlan.DrunkWorld && !WorldPlan.NotTheBeesWorld
+            ? OvercastPushTopHackDrunk
+            : OvercastPushTopHackNormal;
+        OvercastFarTop = (num3 * 900f + 600f + OvercastScAdj + OvercastPushTopHack) /
+            OvercastReferenceScreenHeight;
+        OvercastNearTop = (num3 * 1100f + 750f + OvercastScAdj + OvercastPushTopHack) /
+            OvercastReferenceScreenHeight;
+
         float cameraPixelX = cameraLocalX * 16f;
-        OvercastFarCameraOffset = -(cameraPixelX * OvercastFarBgParallax) /
-            (2048f * OvercastFarBgScale);
-        OvercastNearCameraOffset = -(cameraPixelX * OvercastNearBgParallax) /
-            (1024f * OvercastNearBgScale);
+        float farWidth = 2048f * OvercastFarBgScale;
+        float nearWidth = 1024f * OvercastNearBgScale;
+        OvercastFarCameraOffset = 0.5f +
+            (float)Math.IEEERemainder(cameraPixelX * OvercastFarBgParallax, farWidth) / farWidth;
+        OvercastNearCameraOffset = 0.5f +
+            (float)Math.IEEERemainder(cameraPixelX * OvercastNearBgParallax, nearWidth) / nearWidth;
+    }
+
+    /// <summary>
+    /// Vanilla Overlays.Scene[Sandstorm/Blizzard] SimpleOverlay Landscape branch rendered
+    /// on the sky backdrop behind all 3D terrain/walls/entities. Values come from
+    /// WeatherOverlay's SceneState inside/outside filter/overlay split.
+    /// </summary>
+    public void SetStormBackgroundOverlay(
+        float opacity, float intensity, Color primary, Color secondary,
+        Vector2 imageScale, Vector2 position, Color skyTint)
+    {
+        StormBackgroundOverlayOpacity = Mathf.Clamp(opacity, 0f, 1f);
+        StormBackgroundOverlayIntensity = Mathf.Max(0f, intensity);
+        if (_material == null) return;
+        _material.SetShaderParameter("storm_overlay_opacity", StormBackgroundOverlayOpacity);
+        _material.SetShaderParameter("storm_overlay_intensity", StormBackgroundOverlayIntensity);
+        _material.SetShaderParameter("storm_overlay_primary",
+            new Vector3(primary.R, primary.G, primary.B));
+        _material.SetShaderParameter("storm_overlay_secondary",
+            new Vector3(secondary.R, secondary.G, secondary.B));
+        _material.SetShaderParameter("storm_overlay_image_scale", imageScale);
+        _material.SetShaderParameter("storm_overlay_target_position", position);
+        Vector2 viewportSize = IsInsideTree() ? GetViewport().GetVisibleRect().Size : new Vector2(1920f, 1200f);
+        if (viewportSize.X < 1f || viewportSize.Y < 1f) viewportSize = new Vector2(1920f, 1200f);
+        _material.SetShaderParameter("storm_overlay_screen_size", viewportSize);
+        _material.SetShaderParameter("storm_overlay_sky_tint",
+            new Vector3(skyTint.R, skyTint.G, skyTint.B));
     }
 
     public void SetMoonStyle(int style)

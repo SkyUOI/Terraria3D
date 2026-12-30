@@ -29,9 +29,19 @@ uniform float overcast_far_height = 0.59675;
 uniform float overcast_near_height = 0.8479167;
 uniform float overcast_far_top = -0.1;
 uniform float overcast_near_top = -0.1083333;
-uniform float overcast_far_camera_offset = 0.0;
-uniform float overcast_near_camera_offset = 0.0;
+uniform float overcast_far_camera_offset = 0.5;
+uniform float overcast_near_camera_offset = 0.5;
 uniform vec3 overcast_tint = vec3(1.0, 1.0, 1.0);
+// Vanilla Overlays.Scene[Sandstorm/Blizzard] SimpleOverlay Landscape branch.
+uniform sampler2D storm_noise_tex : filter_linear, repeat_enable;
+uniform float storm_overlay_opacity = 0.0;
+uniform float storm_overlay_intensity = 0.0;
+uniform vec3 storm_overlay_primary = vec3(1.0);
+uniform vec3 storm_overlay_secondary = vec3(0.7, 0.7, 1.0);
+uniform vec2 storm_overlay_image_scale = vec2(1.0);
+uniform vec2 storm_overlay_target_position = vec2(0.0);
+uniform vec2 storm_overlay_screen_size = vec2(1920.0, 1200.0);
+uniform vec3 storm_overlay_sky_tint = vec3(1.0);
 
 uniform float pano_blend = 0.0;
 uniform vec3 sky_tint = vec3(1.0, 1.0, 1.0);
@@ -169,14 +179,14 @@ void fragment() {
 		float ov_fade = 1.0 - underground_dim;
 		float v_far = (SCREEN_UV.y - overcast_far_top) / max(overcast_far_height, 0.0001);
 		if (v_far >= 0.0 && v_far <= 1.0) {
-			float u_far = SCREEN_UV.x * overcast_far_screen_repeat + overcast_scroll_far +
+			float u_far = SCREEN_UV.x * overcast_far_screen_repeat - overcast_scroll_far +
 				overcast_far_camera_offset;
 			vec4 of = texture(overcast_far, vec2(fract(u_far), v_far));
 			col = mix(col, of.rgb * overcast_tint, of.a * overcast_opacity * ov_fade);
 		}
 		float v_near = (SCREEN_UV.y - overcast_near_top) / max(overcast_near_height, 0.0001);
 		if (v_near >= 0.0 && v_near <= 1.0) {
-			float u_near = SCREEN_UV.x * overcast_near_screen_repeat + overcast_scroll_near +
+			float u_near = SCREEN_UV.x * overcast_near_screen_repeat - overcast_scroll_near +
 				overcast_near_camera_offset;
 			vec4 on = texture(overcast_near, vec2(fract(u_near), v_near));
 			col = mix(col, on.rgb * overcast_tint,
@@ -206,6 +216,23 @@ void fragment() {
 	// 6. Underground / Cavern darkening (matches Underground.png pitch-black backdrop)
 	if (underground_dim > 0.001 && !is_underworld) {
 		col = mix(col, vec3(0.015, 0.014, 0.020), underground_dim);
+	}
+
+	// 7. Vanilla SimpleOverlay Landscape noise branch (indoor/behind-backwall storm).
+	// Drawn after backgrounds and before world/terrain in vanilla; on this dome it is
+	// naturally occluded by 3D terrain, walls and entities in front of the sky.
+	if (storm_overlay_opacity > 0.001 && !is_underworld) {
+		vec2 pixels = SCREEN_UV * storm_overlay_screen_size;
+		vec2 noise_uv = pixels / 256.0 * storm_overlay_image_scale +
+			storm_overlay_target_position * 0.1;
+		vec3 n = texture(storm_noise_tex, noise_uv).rgb;
+		float grain = dot(n, vec3(0.299, 0.587, 0.114));
+		float streak = smoothstep(0.08, 0.55, grain);
+		vec3 tint = mix(storm_overlay_secondary, storm_overlay_primary,
+			0.25 + 0.75 * streak) * storm_overlay_sky_tint;
+		float alpha = clamp(storm_overlay_opacity * storm_overlay_intensity *
+			(0.15 + 0.55 * streak), 0.0, 0.35);
+		col = mix(col, tint, alpha);
 	}
 
 	ALBEDO = col;

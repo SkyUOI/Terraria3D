@@ -2126,7 +2126,9 @@ public partial class WeatherOverlay : Control
             StormNoiseFilterOpacity = 0f;
             StormNoiseOverlayOpacity = 0f;
             StormNoiseFilterIntensity = 0f;
-            _stormNoiseRect.Visible = false;
+            if (_stormNoiseRect != null) _stormNoiseRect.Visible = false;
+            Manager?.MainScene?.DayCycleNode?.SkyBackdrop?.SetStormBackgroundOverlay(
+                0f, 0f, Colors.White, Colors.White, Vector2.One, Vector2.Zero, Colors.White);
         }
     }
 
@@ -2134,11 +2136,14 @@ public partial class WeatherOverlay : Control
         Color primary, Color secondary, Vector2 imageScale, Vector2 position,
         float intensity, float opacity, float overlayOpacity, Color skies)
     {
-        if (_stormNoiseRect == null || _stormNoiseMaterial == null) return;
         StormNoiseFilterOpacity = Mathf.Clamp(opacity, 0f, 1f);
         StormNoiseOverlayOpacity = Mathf.Clamp(overlayOpacity, 0f, 1f);
         StormNoiseFilterIntensity = intensity;
         StormNoiseFilterPosition = position;
+        // SimpleOverlay Landscape branch: actually rendered on the sky backdrop behind terrain.
+        Manager?.MainScene?.DayCycleNode?.SkyBackdrop?.SetStormBackgroundOverlay(
+            StormNoiseOverlayOpacity, intensity, primary, secondary, imageScale, position, skies);
+        if (_stormNoiseRect == null || _stormNoiseMaterial == null) return;
         _stormNoiseRect.Position = Vector2.Zero;
         _stormNoiseRect.Size = Size;
         _stormNoiseRect.Visible = StormNoiseFilterOpacity > 0.001f;

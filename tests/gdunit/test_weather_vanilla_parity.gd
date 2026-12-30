@@ -898,12 +898,23 @@ func test_rain_ground_splashes_and_overcast_background_layers() -> void:
 				550.0 * 1.85 / 1200.0, 0.001)
 		assert_float(float(backdrop.OvercastNum3)).override_failure_message(
 			"surface camera dynamic num3 must stay near vanilla -0.8").is_equal_approx(-0.8, 0.02)
+		var num3_c: float = float(backdrop.OvercastNum3)
+		var surface_px := 360.0 * 16.0
+		var screen_y_c := 300.0 - num3_c * surface_px
+		var sc_adj_expected := surface_px / (screen_y_c + 1200.0)
+		var depth_term := maxf(0.0, 1800.0 * 0.15 * 16.0 - screen_y_c) * 0.00025
+		sc_adj_expected *= 0.45 - depth_term * depth_term
+		sc_adj_expected *= -300.0
+		assert_float(float(backdrop.OvercastScAdj)).override_failure_message(
+			"vanilla ComputeScAdj at num3=%f" % num3_c).is_equal_approx(sc_adj_expected, 0.5)
+		assert_int(int(backdrop.OvercastPushTopHack)).override_failure_message(
+			"pushBGTopHack normal = 30").is_equal(30)
 		assert_float(float(backdrop.OvercastFarTop)).override_failure_message(
-			"cloudBG[0] top = (num3*900+600)/1200").is_equal_approx(
-				(float(backdrop.OvercastNum3) * 900.0 + 600.0) / 1200.0, 0.001)
+			"cloudBG[0] top = (num3*900+600+scAdj+push)/1200").is_equal_approx(
+				(num3_c * 900.0 + 600.0 + sc_adj_expected + 30.0) / 1200.0, 0.001)
 		assert_float(float(backdrop.OvercastNearTop)).override_failure_message(
-			"cloudBG[1] top = (num3*1100+750)/1200").is_equal_approx(
-				(float(backdrop.OvercastNum3) * 1100.0 + 750.0) / 1200.0, 0.001)
+			"cloudBG[1] top = (num3*1100+750+scAdj+push)/1200").is_equal_approx(
+				(num3_c * 1100.0 + 750.0 + sc_adj_expected + 30.0) / 1200.0, 0.001)
 		var far_before := float(backdrop.OvercastScrollFar)
 		var near_before := float(backdrop.OvercastScrollNear)
 		events.SetWindForTest(0.8, 0.8)
@@ -1309,16 +1320,19 @@ func test_overcast_dynamic_num3_and_camera_parallax() -> void:
 		"Surface eye camera must use vanilla reference num3 ~= -0.8, got %f" % base_num3
 		).is_equal_approx(-0.8, 0.01)
 	assert_float(float(backdrop.OvercastFarTop)).is_equal_approx(
-		(base_num3 * 900.0 + 600.0) / 1200.0, 0.001)
+		(base_num3 * 900.0 + 600.0 + float(backdrop.OvercastScAdj) +
+			float(backdrop.OvercastPushTopHack)) / 1200.0, 0.001)
 	assert_float(float(backdrop.OvercastNearTop)).is_equal_approx(
-		(base_num3 * 1100.0 + 750.0) / 1200.0, 0.001)
+		(base_num3 * 1100.0 + 750.0 + float(backdrop.OvercastScAdj) +
+			float(backdrop.OvercastPushTopHack)) / 1200.0, 0.001)
 	var cam_local: Vector3 = terrain.to_local(cam.global_position)
+	# 0.5 + IEEERemainder(cameraPixelX*parallax, scaledWidth)/scaledWidth.
 	assert_float(float(backdrop.OvercastFarCameraOffset)).override_failure_message(
-		"Far camera parallax must be -cameraPixelX*0.09/(2048*1.65)").is_equal_approx(
-			-(cam_local.x * 16.0 * 0.09) / (2048.0 * 1.65), 0.001)
+		"Far camera phase must be 0.5+IEEERemainder(cameraPixelX*0.09,2048*1.65)/width").is_equal_approx(
+			0.5 + (cam_local.x * 16.0 * 0.09) / (2048.0 * 1.65), 0.001)
 	assert_float(float(backdrop.OvercastNearCameraOffset)).override_failure_message(
-		"Near camera parallax must be -cameraPixelX*0.12/(1024*1.85)").is_equal_approx(
-			-(cam_local.x * 16.0 * 0.12) / (1024.0 * 1.85), 0.001)
+		"Near camera phase must be 0.5+IEEERemainder(cameraPixelX*0.12,1024*1.85)/width").is_equal_approx(
+			0.5 + (cam_local.x * 16.0 * 0.12) / (1024.0 * 1.85), 0.001)
 
 	# Raising the camera by 10 world units = 20 voxels shifts num3 by 20/360 tiles.
 	player.global_position += Vector3(0.0, 10.0, 0.0)
@@ -1328,17 +1342,18 @@ func test_overcast_dynamic_num3_and_camera_parallax() -> void:
 		"Camera altitude +20 voxels must shift num3 by +20/360").is_equal_approx(
 			20.0 / 360.0, 0.015)
 	assert_float(float(backdrop.OvercastFarTop)).is_equal_approx(
-		(float(backdrop.OvercastNum3) * 900.0 + 600.0) / 1200.0, 0.001)
+		(float(backdrop.OvercastNum3) * 900.0 + 600.0 + float(backdrop.OvercastScAdj) +
+			float(backdrop.OvercastPushTopHack)) / 1200.0, 0.001)
 
-	# Moving sideways +4 world units = +8 voxels shifts background by -screenX*parallax.
+	# Moving sideways +4 world units = +8 voxels shifts IEEERemainder phase in UV.
 	var far_offset_before := float(backdrop.OvercastFarCameraOffset)
 	player.global_position += Vector3(4.0, 0.0, 0.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var far_offset_after := float(backdrop.OvercastFarCameraOffset)
 	assert_float(far_offset_after - far_offset_before).override_failure_message(
-		"Camera +8 voxels X must shift far overcast parallax").is_equal_approx(
-			-(8.0 * 16.0 * 0.09) / (2048.0 * 1.65), 0.001)
+		"Camera +8 voxels X must shift far IEEERemainder phase").is_equal_approx(
+			(8.0 * 16.0 * 0.09) / (2048.0 * 1.65), 0.001)
 	await Helper.dispose_world(self, world)
 
 
@@ -1347,6 +1362,8 @@ func test_outside_weather_effect_intensity_wall_and_filter_overlay_branch() -> v
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
 	var events = world.WorldEvents
+	var backdrop = world.DayCycleNode.SkyBackdrop
+	assert_object(backdrop).is_not_null()
 	events.set_process(false)
 	events.StopRain(true)
 	events.SetBlizzardForTest(false)
@@ -1366,6 +1383,8 @@ func test_outside_weather_effect_intensity_wall_and_filter_overlay_branch() -> v
 	assert_float(float(events.StormNoiseFilterOpacity)).is_equal_approx(1.0, 0.002)
 	assert_float(float(events.StormNoiseOverlayOpacity)).is_equal_approx(0.0, 0.002)
 	assert_float(float(events.StormNoiseFilterIntensity)).is_equal_approx(0.46, 0.002)
+	if backdrop != null:
+		assert_float(float(backdrop.StormBackgroundOverlayOpacity)).is_equal_approx(0.0, 0.002)
 
 	# Place a background wall face on the air cell containing the player.
 	var terrain = world.get_node("Terrarin")
@@ -1390,6 +1409,10 @@ func test_outside_weather_effect_intensity_wall_and_filter_overlay_branch() -> v
 	assert_float(float(events.StormNoiseFilterIntensity)).override_failure_message(
 		"Blizzard filter intensity = 0.5*0.4*1*0.9+0.1").is_equal_approx(0.28, 0.02)
 	assert_float(float(events.BlizzardOverlayStrength)).is_equal_approx(0.5, 0.02)
+	if backdrop != null:
+		assert_float(float(backdrop.StormBackgroundOverlayOpacity)).override_failure_message(
+			"Sky backdrop must actually render the SimpleOverlay background branch").is_equal_approx(0.5, 0.02)
+		assert_float(float(backdrop.StormBackgroundOverlayIntensity)).is_equal_approx(0.28, 0.02)
 
 	# Behind wall long enough -> backing reaches -0.1 -> clamped outside intensity 0.
 	events.AdvanceOutsideWeatherEffectIntensityForTest(4.0)
@@ -1399,6 +1422,9 @@ func test_outside_weather_effect_intensity_wall_and_filter_overlay_branch() -> v
 	assert_float(float(events.StormNoiseFilterOpacity)).is_equal_approx(0.0, 0.002)
 	assert_float(float(events.StormNoiseOverlayOpacity)).is_equal_approx(1.0, 0.002)
 	assert_float(float(events.StormNoiseFilterIntensity)).is_equal_approx(0.1, 0.002)
+	if backdrop != null:
+		assert_float(float(backdrop.StormBackgroundOverlayOpacity)).is_equal_approx(1.0, 0.005)
+		assert_float(float(backdrop.StormBackgroundOverlayIntensity)).is_equal_approx(0.1, 0.002)
 
 	# Sandstorm inside the wall: filter opacity/intensity 0, background overlay active.
 	events.StopRain(true)
@@ -1418,6 +1444,10 @@ func test_outside_weather_effect_intensity_wall_and_filter_overlay_branch() -> v
 		"Sandstorm background overlay opacity = 0.5*min(1,severity*1.5)").is_equal_approx(
 			0.5 * expected_strength, 0.01)
 	assert_float(float(events.StormNoiseFilterIntensity)).is_equal_approx(0.0, 0.002)
+	if backdrop != null:
+		assert_float(float(backdrop.StormBackgroundOverlayOpacity)).is_equal_approx(
+			0.5 * expected_strength, 0.01)
+		assert_float(float(backdrop.StormBackgroundOverlayIntensity)).is_equal_approx(0.0, 0.002)
 	events.StopSandstorm()
 	events.SetSandstormZoneForTest(false)
 	events.StopRain(true)

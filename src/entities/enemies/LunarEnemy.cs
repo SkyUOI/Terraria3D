@@ -40,6 +40,7 @@ public partial class LunarEnemy : Entity
         _model3d = EnemyModel3D.TryAttach(this);
         ConfigureLunarAi095();
         ConfigureLunarAi096();
+        ConfigureLunarAi097();
     }
 
     private void BuildTrail(LunarEnemyDefinition definition)
@@ -93,6 +94,12 @@ public partial class LunarEnemy : Entity
         }
 
         if (TryTickLunarAi096(dt))
+        {
+            _model3d?.Update(dt);
+            return;
+        }
+
+        if (TryTickLunarAi097(dt))
         {
             _model3d?.Update(dt);
             return;

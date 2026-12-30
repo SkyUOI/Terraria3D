@@ -67,6 +67,7 @@ public partial class Enemy
         public bool HasBoneLeeLeap;
         public bool HasMushiJump;
         public bool HasPsychoStealth;
+        public bool HasNailheadVolley;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public float BaseMaxSpeedPx;
@@ -92,6 +93,8 @@ public partial class Enemy
         public bool LungeThisTick;
         public bool SwipeActive;
         public float Alpha; // Psycho 466 visual alpha 0 opaque .. 200 hidden .. 255 invisible
+        public float LocalAi3; // Nailhead 463 nail volley cooldown
+        public bool ShotTriggered; // Nailhead volley requested this tick
     }
 
     public struct Ai003FighterContext
@@ -126,6 +129,7 @@ public partial class Enemy
         public bool InsideUnbreakableWalls;
         public bool ExpertMode;
         public bool MushiJumpAvailable;
+        public bool NailheadHitRollSuccess;
         public float LifeFraction;
     }
 
@@ -183,6 +187,17 @@ public partial class Enemy
     public const float Ai003FighterMushiAirAwayDrag = 0.95f;
     public const float Ai003FighterMushiAirSteerPx = 0.1f;
     public const float Ai003FighterMushiAirMaxTowardPx = 5f;
+    public const float Ai003FighterNailheadCooldownTicks = 30f;
+    public const int Ai003FighterNailheadVolleyMin = 3;
+    public const int Ai003FighterNailheadVolleyMax = 5;
+    public const float Ai003FighterNailheadSpeedMinPx = 8f;
+    public const float Ai003FighterNailheadSpeedMaxPx = 12f;
+    public const float Ai003FighterNailheadOriginUpPx = 15.5f;
+    public const float Ai003FighterNailheadGravityPx = 0.15f;
+    public const float Ai003FighterNailheadDragPerTick = 0.98f;
+    public const float Ai003FighterNailheadGravityStartTicks = 50f;
+    public const float Ai003FighterNailheadLifeTicks = 180f;
+    public const float Ai003FighterNailheadLifeSeconds = 3f;
 
     private bool _ai003FighterActive;
     private Ai003FighterProfile _ai003FighterProfile;
@@ -193,6 +208,9 @@ public partial class Enemy
     private Vector3 _ai003FighterLastPos;
     private Vector3 _ai003FighterDisplayVelocity;
     private int _ai003FighterBaseContactDamage;
+    private int _ai003FighterNailheadShotsFired;
+    private int _ai003FighterNailheadLastShotDamage;
+    private int _ai003FighterNailheadLastVolleyCount;
     private int _ai003FighterJumps;
     private int _ai003FighterStepUps;
     private int _ai003FighterDoorInteractions;
@@ -213,6 +231,11 @@ public partial class Enemy
         1f - Mathf.Clamp(_ai003FighterState.Alpha, 0f, 255f) / 255f;
     public bool Ai003HasMushiJump => _ai003FighterProfile.HasMushiJump;
     public bool Ai003HasPsychoStealth => _ai003FighterProfile.HasPsychoStealth;
+    public bool Ai003HasNailheadVolley => _ai003FighterProfile.HasNailheadVolley;
+    public int Ai003NailheadShotsFired => _ai003FighterNailheadShotsFired;
+    public int Ai003NailheadLastShotDamage => _ai003FighterNailheadLastShotDamage;
+    public int Ai003NailheadLastVolleyCount => _ai003FighterNailheadLastVolleyCount;
+    public int Ai003NailheadRollOverride { get; set; } = -1;
     public int Ai003BaseContactDamage => _ai003FighterBaseContactDamage;
     public Vector3 Ai003VelocityPx => _ai003FighterState.VelocityPx;
     public Vector3 Ai003Heading => _ai003FighterState.Heading;
@@ -235,6 +258,7 @@ public partial class Enemy
             float accel = Ai003FighterNonMummyAccelPx, float drag = 0.8f,
             bool fritzLeap = false, bool boneLeeLeap = false,
             bool mushiJump = false, bool psychoStealth = false,
+            bool nailheadVolley = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
@@ -250,6 +274,7 @@ public partial class Enemy
                 HasBoneLeeLeap = boneLeeLeap,
                 HasMushiJump = mushiJump,
                 HasPsychoStealth = psychoStealth,
+                HasNailheadVolley = nailheadVolley,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
                 AccelPx = mummy ? Ai003FighterMummyAccelPx : accel,
@@ -317,6 +342,11 @@ public partial class Enemy
             // Fritz 462: speed 4, grounded reversal drag 0.9, close-range
             // charger leap (x1.75 cap 7, up 4.5 + height bonuses).
             "Fritz" => P(4f, fritzLeap: true),
+
+            // Nailhead 463: speed 0.75, flag8=true door, day discouraged;
+            // justHit triggers a 3..5 Nail (Projectile 498) volley with 30-tick
+            // localAI3 cooldown when Main.rand.Next(3)==0.
+            "Nailhead" => P(0.75f, nailheadVolley: true),
 
             // Corrupt/Crimson Blood Moon critters (47/168/464/470): skeleton
             // speed 1.5 + lunge group, flag8=false no door push, NotDiscouraged.
@@ -429,6 +459,7 @@ public partial class Enemy
         state.LungeThisTick = false;
         state.DespawnEncouraged = false;
         state.SwipeActive = false;
+        state.ShotTriggered = false;
         if (!profile.Valid) return state;
 
         Vector3 targetHeading = Normalize3Heading(ctx.TargetHeading);
@@ -497,6 +528,20 @@ public partial class Enemy
             state.Ai3 = 0f;
         if (ctx.PlayerOverlap)
             state.Ai3 = 0f;
+
+        if (profile.HasNailheadVolley)
+        {
+            // Nailhead 463 (NPC.cs 48404-48409): localAI3 cooldown decrements
+            // every tick; justHit with cooldown expired and 1/3 roll starts a
+            // 30-tick cooldown and requests the projectile-498 volley.
+            if (state.LocalAi3 > 0f)
+                state.LocalAi3 -= 1f;
+            if (ctx.JustHit && state.LocalAi3 <= 0f && ctx.NailheadHitRollSuccess)
+            {
+                state.LocalAi3 = Ai003FighterNailheadCooldownTicks;
+                state.ShotTriggered = true;
+            }
+        }
 
         // NotDiscouraged branch (NPC.cs 48570-48620).
         bool targetBranch = state.Ai3 < Ai003FighterStuckThresholdTicks && !ctx.Discouraged;
@@ -890,6 +935,9 @@ public partial class Enemy
         if (_ai003FighterProfile.HasSwipeAttack &&
             ContactDamage != _ai003FighterBaseContactDamage)
             ContactDamage = _ai003FighterBaseContactDamage;
+        _ai003FighterNailheadShotsFired = 0;
+        _ai003FighterNailheadLastShotDamage = 0;
+        _ai003FighterNailheadLastVolleyCount = 0;
         _ai003FighterJumps = 0;
         _ai003FighterStepUps = 0;
         _ai003FighterDoorInteractions = 0;
@@ -1169,6 +1217,20 @@ public partial class Enemy
             ? Mathf.Clamp((float)Health.CurrentHealth / maxHealth, 0f, 1f)
             : 1f;
 
+        bool nailheadRollSuccess = false;
+        if (_ai003FighterProfile.HasNailheadVolley && justHit)
+        {
+            float afterCooldown = _ai003FighterState.LocalAi3 > 0f
+                ? _ai003FighterState.LocalAi3 - 1f : 0f;
+            if (afterCooldown <= 0f)
+            {
+                int roll = Ai003NailheadRollOverride >= 0
+                    ? Ai003NailheadRollOverride
+                    : GD.RandRange(0, 2);
+                nailheadRollSuccess = roll == 0;
+            }
+        }
+
         var ctx = new Ai003FighterContext
         {
             TargetHeading = targetHeading,
@@ -1201,10 +1263,13 @@ public partial class Enemy
             InsideUnbreakableWalls = false,
             ExpertMode = expert,
             MushiJumpAvailable = mushiJumpAvailable,
+            NailheadHitRollSuccess = nailheadRollSuccess,
             LifeFraction = lifeFraction,
         };
         _ai003FighterState = StepAi003FighterState(_ai003FighterState, _ai003FighterProfile, ctx);
         ApplyAi003VisualAlpha();
+        if (_ai003FighterState.ShotTriggered && main?.SpawnManager != null)
+            SpawnAi003NailheadVolley(main);
         if (_ai003FighterState.JumpedThisTick)
             _ai003FighterJumps++;
         if (_ai003FighterState.LungeThisTick)
@@ -1273,6 +1338,108 @@ public partial class Enemy
             }
         }
 
+    }
+
+    private static int Ai003NailheadShotDamage(string? difficulty)
+    {
+        // Follow repo hostile-projectile scaling convention (MartianEnemy):
+        // GetAttackDamage_ForProjectiles(15,25) then difficulty multiplier.
+        bool expertTier = difficulty is "Expert" or "Master" or "Legendary";
+        float preShot = expertTier ? 25f : 15f;
+        float multiplier = difficulty switch
+        {
+            "Journey" => 0.5f,
+            "Expert" => 2f,
+            "Master" or "Legendary" => 3f,
+            _ => 1f,
+        };
+        return Mathf.Max(1, (int)(preShot * multiplier));
+    }
+
+    private void SpawnAi003NailheadVolley(Main main)
+    {
+        var spawner = main.SpawnManager;
+        if (spawner == null) return;
+        Player? target = Player;
+        bool targetValid = target != null && GodotObject.IsInstanceValid(target) && !target.IsDead;
+        Vector3 aimDelta = targetValid && target != null
+            ? target.GlobalPosition - GlobalPosition : Vector3.Zero;
+        bool canHitLine = targetValid && target != null && Ai003WorldCanHit(target, 0f);
+        Vector3 horizontalAxis = Normalize3Heading(aimDelta);
+        if (horizontalAxis.LengthSquared() < 0.000001f)
+            horizontalAxis = Normalize3Heading(_ai003FighterState.Heading);
+        if (horizontalAxis.LengthSquared() < 0.000001f)
+            horizontalAxis = Vector3.Right;
+
+        Vector2? blendDirection = null;
+        if (canHitLine)
+        {
+            float horizontalDistance = Horizontal3(aimDelta).Length();
+            Vector2 player2D = new(horizontalDistance, -aimDelta.Y);
+            if (player2D.LengthSquared() > 0.000001f)
+                player2D = player2D.Normalized();
+            Vector2 blended = new Vector2(-1f, -1f) + player2D;
+            blendDirection = blended.LengthSquared() > 0.000001f
+                ? blended.Normalized()
+                : new Vector2(-1f, -1f).Normalized();
+        }
+
+        int count = GD.RandRange(Ai003FighterNailheadVolleyMin,
+            Ai003FighterNailheadVolleyMax);
+        int shotDamage = Ai003NailheadShotDamage(main.WorldDifficulty);
+        bool exactTargetShot = canHitLine;
+        int spawned = 0;
+        Vector3 origin = GlobalPosition + Vector3.Up *
+            (Ai003FighterNailheadOriginUpPx * Ai003FighterPixel);
+        Color boltColor = new(1f, 0.39f, 0.08f);
+        for (int i = 0; i < count; i++)
+        {
+            float speedPx = GD.RandRange((int)Ai003FighterNailheadSpeedMinPx,
+                (int)Ai003FighterNailheadSpeedMaxPx);
+            Vector3 direction;
+            if (exactTargetShot && target != null && aimDelta.LengthSquared() > 0.000001f)
+            {
+                direction = aimDelta.Normalized();
+                exactTargetShot = false;
+            }
+            else
+            {
+                Vector2 random2D = new(GD.RandRange(-100, 100), GD.RandRange(-100, 100));
+                if (random2D.LengthSquared() < 0.000001f)
+                    random2D = Vector2.Right;
+                random2D = random2D.Normalized();
+                if (canHitLine && blendDirection.HasValue)
+                {
+                    Vector2 blended = random2D + blendDirection.Value;
+                    if (blended.LengthSquared() > 0.000001f)
+                        random2D = blended.Normalized();
+                }
+                direction = horizontalAxis * random2D.X + Vector3.Up * (-random2D.Y);
+                if (direction.LengthSquared() < 0.000001f)
+                    direction = horizontalAxis;
+                else
+                    direction = direction.Normalized();
+            }
+            Vector3 velocity = direction * (speedPx * Ai003FighterPixel * 60f);
+            var projectile = spawner.SpawnHostileProjectile(origin, velocity, boltColor,
+                shotDamage, 0.12f, Ai003FighterNailheadLifeSeconds, target,
+                "Projectile_498", 1, 0.03f, 8f, false, TypeId, this);
+            if (projectile == null) continue;
+            // Projectile 498: after 50 ticks horizontal velocity *=0.98/tick
+            // and velocity.Y +=0.15 px/tick^2 (screen down).
+            projectile.ArcGravity = Ai003FighterNailheadGravityPx *
+                Ai003FighterPixel * 3600f;
+            projectile.ArcGravityDelaySeconds =
+                Ai003FighterNailheadGravityStartTicks / 60f;
+            projectile.DragPerSecond = -60f *
+                Mathf.Log(Ai003FighterNailheadDragPerTick);
+            projectile.DragStartSeconds =
+                Ai003FighterNailheadGravityStartTicks / 60f;
+            spawned++;
+        }
+        _ai003FighterNailheadShotsFired += spawned;
+        _ai003FighterNailheadLastShotDamage = shotDamage;
+        _ai003FighterNailheadLastVolleyCount = count;
     }
 
     private void ApplyAi003VisualAlpha()

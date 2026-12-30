@@ -42,7 +42,8 @@ public partial class Ai003FighterTests
         bool swipeAllowed = false, bool swipeLos = false,
         bool bloodMoon = false, bool goodWorld = false,
         bool graveyardSkip = false, bool unbreakable = false,
-        bool expertMode = false, bool mushiJump = false)
+        bool expertMode = false, bool mushiJump = false,
+        bool nailheadRoll = false)
     {
         return new Enemy.Ai003FighterContext
         {
@@ -76,6 +77,7 @@ public partial class Ai003FighterTests
             InsideUnbreakableWalls = unbreakable,
             ExpertMode = expertMode,
             MushiJumpAvailable = mushiJump,
+            NailheadHitRollSuccess = nailheadRoll,
             LifeFraction = life,
         };
     }
@@ -371,6 +373,19 @@ public partial class Ai003FighterTests
         AssertBool(psycho.DayDiscouragedImmune).IsFalse();
         AssertBool(psycho.CanLunge).IsFalse();
         AssertBool(psycho.HasSwipeAttack).IsFalse();
+
+        // Nailhead 463: speed 0.75, flag8=true door, justHit nail volley special.
+        var nailhead = Enemy.ResolveAi003FighterProfile("Nailhead");
+        AssertBool(nailhead.Valid).IsTrue();
+        AssertFloat(nailhead.BaseMaxSpeedPx).IsEqual(0.75f);
+        AssertFloat(nailhead.AccelPx).IsEqual(0.07f);
+        AssertFloat(nailhead.Drag).IsEqual(0.8f);
+        AssertBool(nailhead.HasNailheadVolley).IsTrue();
+        AssertBool(nailhead.DoorPushAllowed).IsTrue();
+        AssertBool(nailhead.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(nailhead.DayDiscouragedImmune).IsFalse();
+        AssertBool(nailhead.CanLunge).IsFalse();
+        AssertBool(nailhead.HasSwipeAttack).IsFalse();
 
         AssertBool(Enemy.ResolveAi003FighterProfile("SkeletonArcher").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BoneThrowingSkeleton").Valid).IsFalse();
@@ -723,6 +738,70 @@ public partial class Ai003FighterTests
             Ctx(dayAbove: true, targetCenterDist: 10f, swipeAllowed: false, swipeLos: false));
         AssertBool(day.SwipeActive).IsTrue();
         AssertFloat(day.Ai2).IsEqual(0f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void NailheadCooldownHitRollAndVolleyTrigger()
+    {
+        var nailhead = Enemy.ResolveAi003FighterProfile("Nailhead");
+        var cruise = State();
+        for (int i = 0; i < 80; i++)
+            cruise = Enemy.StepAi003FighterState(cruise, nailhead, Ctx());
+        AssertFloat(cruise.VelocityPx.X).IsEqualApprox(0.75f, 0.001f);
+
+        // localAI3 decrements every tick even without a hit.
+        var cooling = State();
+        cooling.LocalAi3 = 5f;
+        cooling = Enemy.StepAi003FighterState(cooling, nailhead, Ctx());
+        AssertFloat(cooling.LocalAi3).IsEqual(4f);
+        AssertBool(cooling.ShotTriggered).IsFalse();
+
+        // Cooldown still active (30 -> 29): justHit cannot trigger.
+        var blocked = State();
+        blocked.LocalAi3 = 30f;
+        blocked = Enemy.StepAi003FighterState(blocked, nailhead,
+            Ctx(justHit: true, nailheadRoll: true));
+        AssertFloat(blocked.LocalAi3).IsEqual(29f);
+        AssertBool(blocked.ShotTriggered).IsFalse();
+
+        // Cooldown expired (1 -> 0) with successful 1/3 roll triggers 30 cooldown.
+        var fired = State();
+        fired.LocalAi3 = 1f;
+        fired = Enemy.StepAi003FighterState(fired, nailhead,
+            Ctx(justHit: true, nailheadRoll: true));
+        AssertFloat(fired.LocalAi3).IsEqual(30f);
+        AssertBool(fired.ShotTriggered).IsTrue();
+
+        // Failed roll or no justHit does not trigger.
+        var failedRoll = State();
+        failedRoll = Enemy.StepAi003FighterState(failedRoll, nailhead,
+            Ctx(justHit: true, nailheadRoll: false));
+        AssertBool(failedRoll.ShotTriggered).IsFalse();
+        AssertFloat(failedRoll.LocalAi3).IsEqual(0f);
+        var noHit = State();
+        noHit = Enemy.StepAi003FighterState(noHit, nailhead,
+            Ctx(justHit: false, nailheadRoll: true));
+        AssertBool(noHit.ShotTriggered).IsFalse();
+
+        // ShotTriggered is one-tick; NEXT tick clears it and decrements cooldown.
+        fired = Enemy.StepAi003FighterState(fired, nailhead, Ctx());
+        AssertBool(fired.ShotTriggered).IsFalse();
+        AssertFloat(fired.LocalAi3).IsEqual(29f);
+
+        // Normal movement still runs on trigger tick: 0.5 + 0.07 = 0.57.
+        var moving = State(velocity: new Vector3(0.5f, 0f, 0f));
+        moving = Enemy.StepAi003FighterState(moving, nailhead,
+            Ctx(justHit: true, nailheadRoll: true));
+        AssertBool(moving.ShotTriggered).IsTrue();
+        AssertFloat(moving.VelocityPx.X).IsEqualApprox(0.57f, 0.001f);
+        AssertFloat(moving.VelocityPx.Y).IsEqual(0f);
+
+        // Generic flag8 door (not flag25): 5 + 5 opens normally at night.
+        var door = State(ai1: 5f, ai2: 59f, velocity: new Vector3(0.5f, 0f, 0f));
+        door = Enemy.StepAi003FighterState(door, nailhead, Ctx(doorAhead: true));
+        AssertFloat(door.Ai1).IsEqual(10f);
+        AssertBool(door.DoorInteractRequested).IsTrue();
     }
 
     [TestCase]

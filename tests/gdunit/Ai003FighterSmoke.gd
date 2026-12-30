@@ -9,7 +9,7 @@ func _find_enemy(type_id: String) -> Node:
 	return null
 
 func _free_combat() -> void:
-	for group in ["enemy", "dropped_item"]:
+	for group in ["enemy", "dropped_item", "boss_projectile"]:
 		for node in get_tree().get_nodes_in_group(group):
 			if is_instance_valid(node):
 				node.queue_free()
@@ -165,6 +165,7 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["AnomuraFungus", 2.0],
 		["MushiLadybug", 3.0],
 		["Psycho", 3.75],
+		["Nailhead", 0.75],
 	]
 	for row in roster:
 		var enemy = _spawn_fighter(world, str(row[0]), Vector3(base_x, floor_y + 1.2, base_z))
@@ -462,6 +463,58 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		assert_float(float(psycho.Ai003VisualOpacity)).is_equal_approx(1.0, 0.001)
 		assert_float(float(psycho.Ai003VelocityPx.x)).is_equal_approx(2.07, 0.02)
 		await _free_enemy(psycho)
+
+	# Nailhead 463: justHit + roll -> 3..5 Projectile 498 nails with 30-tick cooldown.
+	var nailhead = _spawn_fighter(world, "Nailhead", Vector3(base_x - 2.0, floor_y + 1.2, base_z))
+	assert_object(nailhead).is_not_null()
+	if nailhead != null:
+		_place_fighter(nailhead, base_x - 2.0, base_z, floor_y, Vector3.RIGHT)
+		assert_bool(bool(nailhead.Ai003HasNailheadVolley)).is_true()
+		nailhead.Ai003NailheadRollOverride = 0
+		player.global_position = nailhead.global_position + Vector3(3.0, 0.0, 0.0)
+		var before_proj := {}
+		for node in get_tree().get_nodes_in_group("boss_projectile"):
+			if is_instance_valid(node):
+				before_proj[node.get_instance_id()] = true
+		nailhead.OnDamage(1, Vector3.ZERO, 0.0)
+		nailhead.AdvanceAi003FighterForTest(1)
+		var volley_count := int(nailhead.Ai003NailheadLastVolleyCount)
+		assert_int(volley_count).is_greater_equal(3)
+		assert_int(volley_count).is_less_equal(5)
+		assert_int(int(nailhead.Ai003NailheadShotsFired)).is_equal(volley_count)
+		assert_int(int(nailhead.Ai003NailheadLastShotDamage)).is_equal(15)
+		var volley_projectiles := []
+		for node in get_tree().get_nodes_in_group("boss_projectile"):
+			if is_instance_valid(node) and not before_proj.has(node.get_instance_id()):
+				volley_projectiles.append(node)
+		assert_int(volley_projectiles.size()).is_equal(volley_count)
+		for proj in volley_projectiles:
+			assert_str(str(proj.SpriteName)).is_equal("Projectile_498")
+			assert_int(int(proj.Damage)).is_equal(15)
+			assert_float(float(proj.ArcGravity)).is_equal_approx(16.875, 0.01)
+			assert_float(float(proj.ArcGravityDelaySeconds)).is_equal_approx(50.0 / 60.0, 0.001)
+			assert_float(float(proj.DragStartSeconds)).is_equal_approx(50.0 / 60.0, 0.001)
+			assert_float(float(proj.DragPerSecond)).is_greater(1.0)
+			var speed_px: float = proj.Velocity.length() / (0.03125 * 60.0)
+			assert_float(speed_px).is_greater_equal(7.99)
+			assert_float(speed_px).is_less_equal(12.01)
+			proj.queue_free()
+		await get_tree().process_frame
+		await get_tree().physics_frame
+		# Cooldown blocks an immediate second hit; after 30 ticks a new hit fires.
+		nailhead.OnDamage(1, Vector3.ZERO, 0.0)
+		nailhead.AdvanceAi003FighterForTest(1)
+		assert_int(int(nailhead.Ai003NailheadShotsFired)).is_equal(volley_count)
+		nailhead.AdvanceAi003FighterForTest(29)
+		nailhead.OnDamage(1, Vector3.ZERO, 0.0)
+		nailhead.AdvanceAi003FighterForTest(1)
+		assert_int(int(nailhead.Ai003NailheadShotsFired)).is_greater(volley_count)
+		for node in get_tree().get_nodes_in_group("boss_projectile"):
+			if is_instance_valid(node):
+				node.queue_free()
+		await get_tree().process_frame
+		await get_tree().physics_frame
+		await _free_enemy(nailhead)
 
 	# Door: flag25 Zombie resets progress on normal night; Blood Moon opens it.
 	var door_cell := Vector3i(cx + 3, fy + 1, cz)

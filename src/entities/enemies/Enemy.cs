@@ -180,6 +180,9 @@ public partial class Enemy : Entity
             ConfigureAntlion();
         if (TypeId == "WaterBoltMimic")
             ConfigureWaterBoltMimic();
+        if (TypeId is "Piranha" or "CorruptGoldfish" or "CrimsonGoldfish" or "BloodFeeder" or
+            "Shark" or "AnglerFish" or "Arapaima")
+            ConfigureFishAi016();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -1368,6 +1371,20 @@ public partial class Enemy : Entity
             _model3d?.Update((float)delta);
             bool wasFlying = IsFlying;
             IsFlying = true; // noGravity + noTileCollide
+            base._PhysicsProcess(delta);
+            IsFlying = wasFlying;
+            return;
+        }
+        if (_fish016Active && !IsDead)
+        {
+            // Vanilla AI_016 fish water chase/bounce and dry flop/gravity.
+            TickFishAi016((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = _fish016State.VelocityPx * (FishAi016Pixel * 60f);
+            _model3d?.Update((float)delta);
+            Velocity = Vector3.Zero;
+            bool wasFlying = IsFlying;
+            IsFlying = true; // AI_016 integrates its own water/dry gravity and collisions
             base._PhysicsProcess(delta);
             IsFlying = wasFlying;
             return;

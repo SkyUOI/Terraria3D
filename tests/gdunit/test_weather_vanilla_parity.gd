@@ -1170,3 +1170,71 @@ func test_sandstorm_emit_dust_target_wind_gate_and_lifetime() -> void:
 	assert_int(int(events.SandstormDustTargetCount)).is_equal(0)
 	assert_int(int(events.WeatherParticleCount)).is_equal(0)
 	await Helper.dispose_world(self, world)
+
+
+func _fill_palette_box(tool, origin: Vector3i, models: Array, sx: int, sy: int, sz: int) -> void:
+	var i := 0
+	for x in range(sx):
+		for y in range(sy):
+			for z in range(sz):
+				var model := int(models[i % models.size()])
+				tool.set_voxel(origin + Vector3i(x, y, z), model)
+				i += 1
+
+
+func test_sandstorm_dust_palette_weights_by_vanilla_tile_groups() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+	var terrain = world.get_node("Terrarin")
+	var local: Vector3 = terrain.to_local(player.global_position)
+	# Move the player into open sky so the 33x19x33 SceneMetrics scan contains only
+	# the test's four sand tone groups.
+	player.global_position = terrain.to_global(Vector3(local.x, local.y + 30.0, local.z))
+	var center: Vector3i = Vector3i(terrain.to_local(player.global_position).floor())
+	var tool = terrain.get_voxel_tool()
+	tool.channel = VoxelBuffer.CHANNEL_TYPE
+	# TileID groups from Sandstorm.EmitDust:
+	# 53/396/397 normal, 112/400/398 corrupt, 234/401/399 crimson, 116/403/402 hallow.
+	_fill_palette_box(tool, center + Vector3i(-15, 4, -15),
+		["Sand", "Sandstone", "HardenedSand"].map(func(id): return world.GetBlockModel(id)), 5, 4, 5)
+	_fill_palette_box(tool, center + Vector3i(10, 4, -15),
+		["EbonsandBlock", "CorruptSandstone", "CorruptHardenedSand"].map(
+			func(id): return world.GetBlockModel(id)), 5, 4, 5)
+	_fill_palette_box(tool, center + Vector3i(-15, 4, 10),
+		["CrimsandBlock", "CrimsonSandstone", "CrimsonHardenedSand"].map(
+			func(id): return world.GetBlockModel(id)), 5, 4, 5)
+	_fill_palette_box(tool, center + Vector3i(10, 4, 10),
+		["Pearlsand", "HallowSandstone", "HallowHardenedSand"].map(
+			func(id): return world.GetBlockModel(id)), 5, 4, 5)
+	# SetBlizzardForTest(false) forces UpdateBlizzardState(0) -> SceneMetrics scan.
+	events.SetBlizzardForTest(false)
+	assert_int(int(events.PlayerSandstormYellowTileCount)).override_failure_message(
+		"Normal sand group 53/396/397 must count Sand/Sandstone/HardenedSand").is_equal(100)
+	assert_int(int(events.PlayerSandstormPurpleTileCount)).override_failure_message(
+		"Corrupt sand group 112/400/398 must count Ebonsand/corrupt sandstone/hardened sand").is_equal(100)
+	assert_int(int(events.PlayerSandstormCrimsonTileCount)).override_failure_message(
+		"Crimson sand group 234/401/399 must count Crimsand/crimson sandstone/hardened sand").is_equal(100)
+	assert_int(int(events.PlayerSandstormHallowTileCount)).override_failure_message(
+		"Hallow sand group 116/403/402 must count Pearlsand/hallow sandstone/hardened sand").is_equal(100)
+	# WeightedRandom cumulative order: normal, corrupt, crimson, hallow (each weight 100).
+	assert_int(int(events.PickSandstormPaletteIndexForTest(0))).is_equal(0)
+	assert_int(int(events.PickSandstormPaletteIndexForTest(99))).is_equal(0)
+	assert_int(int(events.PickSandstormPaletteIndexForTest(100))).is_equal(1)
+	assert_int(int(events.PickSandstormPaletteIndexForTest(199))).is_equal(1)
+	assert_int(int(events.PickSandstormPaletteIndexForTest(200))).is_equal(2)
+	assert_int(int(events.PickSandstormPaletteIndexForTest(299))).is_equal(2)
+	assert_int(int(events.PickSandstormPaletteIndexForTest(300))).is_equal(3)
+	assert_int(int(events.PickSandstormPaletteIndexForTest(399))).is_equal(3)
+
+	# Empty sky scan: all palette counts zero -> WeightedRandom default/first normal sand.
+	player.global_position = terrain.to_global(Vector3(local.x, local.y + 70.0, local.z))
+	events.SetBlizzardForTest(false)
+	assert_int(int(events.PlayerSandstormYellowTileCount)).is_equal(0)
+	assert_int(int(events.PlayerSandstormPurpleTileCount)).is_equal(0)
+	assert_int(int(events.PlayerSandstormCrimsonTileCount)).is_equal(0)
+	assert_int(int(events.PlayerSandstormHallowTileCount)).is_equal(0)
+	assert_int(int(events.PickSandstormPaletteIndexForTest(0))).override_failure_message(
+		"All-zero palette weights must return the first (normal sand) entry").is_equal(0)
+	await Helper.dispose_world(self, world)

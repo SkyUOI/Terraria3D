@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Godot;
 using Terraria3D.audio;
@@ -170,10 +171,22 @@ public partial class WorldEventManager
     private float _rainSnowCoverage;
     private int _playerSnowTileCount;
     private int _playerDesertSandTileCount;
+    private int _playerSandstormYellowTileCount;
+    private int _playerSandstormPurpleTileCount;
+    private int _playerSandstormCrimsonTileCount;
+    private int _playerSandstormHallowTileCount;
     /// <summary>Vanilla Rain.NewRain snow coverage fraction (0..1) around the player.</summary>
     public float RainSnowCoverage => _rainSnowCoverage;
     public int PlayerSnowTileCount => _playerSnowTileCount;
     public int PlayerDesertSandTileCount => _playerDesertSandTileCount;
+    // Vanilla Sandstorm.EmitDust palette tile groups:
+    // 53/396/397, 112/400/398, 234/401/399, 116/403/402.
+    public int PlayerSandstormYellowTileCount => _playerSandstormYellowTileCount;
+    public int PlayerSandstormPurpleTileCount => _playerSandstormPurpleTileCount;
+    public int PlayerSandstormCrimsonTileCount => _playerSandstormCrimsonTileCount;
+    public int PlayerSandstormHallowTileCount => _playerSandstormHallowTileCount;
+    public int PickSandstormPaletteIndexForTest(int roll) =>
+        _weatherOverlay?.PickSandstormPaletteIndex(roll) ?? 0;
     // Vanilla SceneMetrics thresholds: 1500 normally, 300 when WorldGen.Skyblock.lowTiles.
     public const int SnowTileNormalThreshold = 1500;
     public const int SnowTileSkyblockThreshold = 300;
@@ -648,6 +661,10 @@ public partial class WorldEventManager
     {
         _playerSnowTileCount = 0;
         _playerDesertSandTileCount = 0;
+        _playerSandstormYellowTileCount = 0;
+        _playerSandstormPurpleTileCount = 0;
+        _playerSandstormCrimsonTileCount = 0;
+        _playerSandstormHallowTileCount = 0;
         _rainSnowCoverage = 0f;
         var terrain = MainScene?.Terrain;
         if (terrain == null || player == null || !GodotObject.IsInstanceValid(player)) return;
@@ -667,9 +684,88 @@ public partial class WorldEventManager
         var counts = BiomeDetector.CountZoneBlocks(buffer);
         _playerSnowTileCount = counts.GetValueOrDefault("Snow", 0);
         _playerDesertSandTileCount = counts.GetValueOrDefault("Desert", 0);
+        CountSandstormPaletteTiles(buffer);
         // Vanilla Rain.NewRain: clamp(SnowTileCount / SceneMetrics.SnowTileThreshold).
         _rainSnowCoverage = Mathf.Clamp(
             _playerSnowTileCount / (float)SnowTileThreshold, 0f, 1f);
+    }
+
+    private static sbyte[] _sandstormPaletteGroupByModel = new sbyte[4096];
+    private static byte[] _sandstormPaletteGroupKnown = new byte[4096];
+
+    private static sbyte SandstormPaletteGroupForModel(int modelIndex)
+    {
+        if (modelIndex <= 0) return -1;
+        if ((uint)modelIndex >= (uint)_sandstormPaletteGroupByModel.Length)
+        {
+            int next = Math.Max(_sandstormPaletteGroupByModel.Length, 4096);
+            while (next <= modelIndex) next *= 2;
+            Array.Resize(ref _sandstormPaletteGroupByModel, next);
+            Array.Resize(ref _sandstormPaletteGroupKnown, next);
+        }
+        if (_sandstormPaletteGroupKnown[modelIndex] == 0)
+        {
+            string blockId = Blocks.Id(modelIndex);
+            sbyte group = blockId switch
+            {
+                // TileID 53 Sand / 396 Sandstone / 397 HardenedSand.
+                "Sand" or "Sandstone" or "HardenedSand" => 0,
+                // TileID 112 Ebonsand / 400 CorruptSandstone / 398 CorruptHardenedSand.
+                "EbonsandBlock" or "CorruptSandstone" or "CorruptHardenedSand" => 1,
+                // TileID 234 Crimsand / 401 CrimsonSandstone / 399 CrimsonHardenedSand.
+                "CrimsandBlock" or "CrimsonSandstone" or "CrimsonHardenedSand" => 2,
+                // TileID 116 Pearlsand / 403 HallowSandstone / 402 HallowHardenedSand.
+                "Pearlsand" or "HallowSandstone" or "HallowHardenedSand" => 3,
+                _ => -1,
+            };
+            _sandstormPaletteGroupByModel[modelIndex] = group;
+            _sandstormPaletteGroupKnown[modelIndex] = 1;
+        }
+        return _sandstormPaletteGroupByModel[modelIndex];
+    }
+
+    private void TallySandstormPaletteModel(int modelIndex)
+    {
+        switch (SandstormPaletteGroupForModel(modelIndex))
+        {
+            case 0: _playerSandstormYellowTileCount++; break;
+            case 1: _playerSandstormPurpleTileCount++; break;
+            case 2: _playerSandstormCrimsonTileCount++; break;
+            case 3: _playerSandstormHallowTileCount++; break;
+        }
+    }
+
+    private void CountSandstormPaletteTiles(VoxelBuffer buffer)
+    {
+        var size = buffer.GetSize();
+        int total = size.X * size.Y * size.Z;
+        if (total <= 0) return;
+        const VoxelBuffer.ChannelId channelId = VoxelBuffer.ChannelId.ChannelType;
+        var depth = buffer.GetChannelDepth((uint)channelId);
+        if (depth == VoxelBuffer.Depth.Depth16Bit)
+        {
+            byte[] raw = buffer.GetChannelAsByteArray(channelId);
+            if (raw.Length >= total * 2)
+            {
+                ReadOnlySpan<ushort> models = MemoryMarshal.Cast<byte, ushort>(raw.AsSpan(0, total * 2));
+                for (int i = 0; i < models.Length; i++)
+                    TallySandstormPaletteModel(models[i]);
+                return;
+            }
+        }
+        else if (depth == VoxelBuffer.Depth.Depth8Bit)
+        {
+            byte[] raw = buffer.GetChannelAsByteArray(channelId);
+            int n = Math.Min(raw.Length, total);
+            for (int i = 0; i < n; i++)
+                TallySandstormPaletteModel(raw[i]);
+            return;
+        }
+        uint channel = (uint)channelId;
+        for (int z = 0; z < size.Z; ++z)
+            for (int y = 0; y < size.Y; ++y)
+                for (int x = 0; x < size.X; ++x)
+                    TallySandstormPaletteModel((int)buffer.GetVoxel(x, y, z, channel));
     }
 
     /// <summary>
@@ -1013,6 +1109,10 @@ public partial class WorldEventManager
             {
                 _playerSnowTileCount = 0;
                 _playerDesertSandTileCount = 0;
+                _playerSandstormYellowTileCount = 0;
+                _playerSandstormPurpleTileCount = 0;
+                _playerSandstormCrimsonTileCount = 0;
+                _playerSandstormHallowTileCount = 0;
                 _rainSnowCoverage = 0f;
             }
             _playerInSnowBiome = _playerSnowTileCount >= SnowTileThreshold;
@@ -1890,6 +1990,26 @@ public partial class WeatherOverlay : Control
         _hadVisuals = hasVisuals;
     }
 
+    /// <summary>
+    /// Vanilla Sandstorm.EmitDust WeightedRandom palette: weights are the nearby tile
+    /// counts of normal / corrupt / crimson / hallow sand groups. If all are zero the
+    /// first (normal sand) entry is returned, matching WeightedRandom's default path.
+    /// </summary>
+    public int PickSandstormPaletteIndex(int roll = -1)
+    {
+        int w0 = Manager?.PlayerSandstormYellowTileCount ?? 0;
+        int w1 = Manager?.PlayerSandstormPurpleTileCount ?? 0;
+        int w2 = Manager?.PlayerSandstormCrimsonTileCount ?? 0;
+        int w3 = Manager?.PlayerSandstormHallowTileCount ?? 0;
+        int total = w0 + w1 + w2 + w3;
+        if (total <= 0) return 0;
+        int pick = roll < 0 ? GD.RandRange(0, total - 1) : Math.Clamp(roll, 0, total - 1);
+        if (pick < w0) return 0;
+        if (pick < w0 + w1) return 1;
+        if (pick < w0 + w1 + w2) return 2;
+        return 3;
+    }
+
     private void SpawnSandParticle(Vector2 viewport, float windSign, float windAbs)
     {
         // Vanilla Sandstorm.EmitDust Dust 268 spawn geometry, velocity and weighted palette.
@@ -1911,14 +2031,9 @@ public partial class WeatherOverlay : Control
             x = screenWidth + (float)GD.RandRange(0.0, 500.0);
         if (x < 0f || x > screenWidth)
             y += (float)GD.RandRange(0.0, viewport.Y * 0.9f);
-        // WeightedRandom palette: normal sand dominates; corrupt/crimson/hallow sand tint
-        // the storm inside their biomes.
-        string biome = Manager?.MainScene?.DayCycleNode?.ActiveVisualBiome ?? "Forest";
-        int paletteIndex = 0;
-        float roll = GD.Randf();
-        if (biome == "Corruption" && roll < 0.75f) paletteIndex = 1;
-        else if (biome == "Crimson" && roll < 0.75f) paletteIndex = 2;
-        else if (biome == "Hallow" && roll < 0.75f) paletteIndex = 3;
+        // Vanilla WeightedRandom<Color> palette weighted by nearby SceneMetrics tile counts
+        // for normal / corrupt / crimson / hallow sand variants.
+        int paletteIndex = PickSandstormPaletteIndex();
         Color baseColor = SandstormPalette[paletteIndex];
         float initialY = (2f + (float)GD.RandRange(0.0, 0.2f)) * 0.35f * 60f;
         _particles.Add(new WeatherParticle

@@ -4,20 +4,32 @@ extends GdUnitTestSuite
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
 
+func _music_players(clock: Node) -> Array:
+	var players: Array = []
+	for child in clock.get_children():
+		if child is AudioStreamPlayer:
+			players.append(child)
+	return players
+
+
 func _music_matches(clock: Node, index: int) -> bool:
 	if not (
 		ResourceLoader.exists("res://resources/music/01 Overworld Night.ogg")
 		and ResourceLoader.exists("res://resources/music/03 Overworld Day.ogg")
 	):
 		return true
+	# DayCycle also owns non-audio children (e.g. TerrariaSkyBackdrop); only the two
+	# day/night music players participate in vanilla track selection state.
+	var players := _music_players(clock)
+	if players.size() != 2 or int(clock.ActiveMusicIndex) != index:
+		return false
 	if DisplayServer.get_name() == "headless":
 		# Headless audio has no listener; DayCycle keeps the track selection state
 		# without starting playback streams.
-		return clock.get_child_count() == 2 and int(clock.ActiveMusicIndex) == index
+		return true
 	return (
-		clock.get_child_count() == 2
-		and clock.get_child(index).playing
-		and not clock.get_child(1 - index).playing
+		players[index].playing
+		and not players[1 - index].playing
 	)
 
 

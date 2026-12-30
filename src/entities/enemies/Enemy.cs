@@ -190,6 +190,9 @@ public partial class Enemy : Entity
             ConfigureWallCreeperAi040();
         if (TypeId is "ShadowFlameApparition" or "AncientCultistSquidhead")
             ConfigureAi086();
+        if (TypeId is "SandShark" or "SandsharkCorrupt" or "SandsharkCrimson" or
+            "SandsharkHallow")
+            ConfigureAi103SandShark();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -488,6 +491,12 @@ public partial class Enemy : Entity
             _wallCreeperState.VelocityPx += Velocity / scale;
             Velocity = Vector3.Zero;
             _wallCreeperJustHit = true;
+        }
+        if (_ai103SandSharkActive)
+        {
+            float scale = Ai103Pixel * 60f;
+            _ai103SandSharkState.VelocityPx += Velocity / scale;
+            Velocity = Vector3.Zero;
         }
         if (TypeId == "TargetDummy")
         {
@@ -1444,6 +1453,19 @@ public partial class Enemy : Entity
             Velocity = Vector3.Zero;
             bool wasFlying = IsFlying;
             IsFlying = true; // noGravity + noTileCollide
+            base._PhysicsProcess(delta);
+            IsFlying = wasFlying;
+            _model3d?.Update((float)delta);
+            return;
+        }
+        if (_ai103SandSharkActive && !IsDead)
+        {
+            // Vanilla AI_103 Sand Shark sand swimming, leap and land slide.
+            TickAi103SandShark((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = Vector3.Zero;
+            bool wasFlying = IsFlying;
+            IsFlying = true;
             base._PhysicsProcess(delta);
             IsFlying = wasFlying;
             _model3d?.Update((float)delta);

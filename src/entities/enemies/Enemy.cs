@@ -204,6 +204,8 @@ public partial class Enemy : Entity
         if (TypeId is "BigMimicCorruption" or "BigMimicCrimson" or
             "BigMimicHallow" or "BigMimicJungle")
             ConfigureAi087BigMimic();
+        if (TypeId == "WindyBalloon")
+            ConfigureAi113WindyBalloon();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -540,6 +542,12 @@ public partial class Enemy : Entity
             _ai087JustHit = true;
             Velocity = Vector3.Zero;
         }
+        if (_ai113Active)
+        {
+            float scale = Ai113Pixel * 60f;
+            _ai113State.VelocityPx += Velocity / scale;
+            Velocity = Vector3.Zero;
+        }
         if (TypeId == "TargetDummy")
         {
             TargetDummyHitCount++;
@@ -574,6 +582,8 @@ public partial class Enemy : Entity
             if (IsPalGuardActive(_palGuardA)) _palGuardA!.ReleasePalworldGuard();
             if (IsPalGuardActive(_palGuardB)) _palGuardB!.ReleasePalworldGuard();
         }
+        if (_ai113Active)
+            ReleaseAi113SlaveOnDeath();
         _wormChain?.OnMemberDied(this);
         base.OnDeath();
     }
@@ -581,6 +591,8 @@ public partial class Enemy : Entity
     public override void _ExitTree()
     {
         var chain = _wormChain;
+        if (_ai113Active)
+            ReleaseAi113SlaveOnExitTree();
         base._ExitTree();
         chain?.OnMemberExitTree(this);
     }
@@ -1115,6 +1127,12 @@ public partial class Enemy : Entity
     public override void _PhysicsProcess(double delta)
     {
         if (_isWormSegment) return;
+        if (_ai113BalloonSlave)
+        {
+            // Tethered Windy Balloon slave (NPC ai[0] == -999): balloon owns motion.
+            Velocity = Vector3.Zero;
+            return;
+        }
         if (_palGuardTarget != null && !_palGuardReleased)
         {
             bool targetGone = !GodotObject.IsInstanceValid(_palGuardTarget) || _palGuardTarget.IsDead;
@@ -1502,6 +1520,16 @@ public partial class Enemy : Entity
             _model3d?.Update((float)delta);
             return;
         }
+        if (_ai113Active && !IsDead)
+        {
+            // Vanilla AI_113 Windy Balloon drift, tethered slime and pop.
+            TickAi113WindyBalloon((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = Vector3.Zero;
+            TickEntityBaseStatus((float)delta);
+            _model3d?.Update((float)delta);
+            return;
+        }
         if (_ai099SolarGoopActive && !IsDead)
         {
             // Vanilla AI_099 Solar Goop falling arc and 5-tick settle expiry.
@@ -1618,7 +1646,7 @@ public partial class Enemy : Entity
 
     private void ApplySlimeTint()
     {
-        Color? tint = TypeId switch
+        Color? tint = _slimeTintOverride ?? TypeId switch
         {
             // Authentic vanilla NPC.SetDefaults_ForNetId colors mapped over unified NPC_1 voxel shading:
             "GreenSlime" => new Color(0.14f, 0.88f, 0.26f, 0.82f),
@@ -1637,7 +1665,7 @@ public partial class Enemy : Entity
 
         var model = GetNodeOrNull<Node3D>("SlimeModel");
         if (model == null) return;
-        float? slimeScale = TypeId switch
+        float? slimeScale = _slimeScaleOverride ?? TypeId switch
         {
             "GreenSlime" => 0.9f,
             "Pinky" => 0.6f,
@@ -1653,7 +1681,8 @@ public partial class Enemy : Entity
         {
             float s = slimeScale.Value;
             model.Scale = new Vector3(s, s, s);
-            if (TypeId == "Pinky" && GetNodeOrNull<CollisionShape3D>("HitCollider") is { } collider)
+            if ((TypeId == "Pinky" || _slimeScaleOverride.HasValue) &&
+                GetNodeOrNull<CollisionShape3D>("HitCollider") is { } collider)
                 collider.Scale = new Vector3(s, s, s);
             else
                 model.Position = new Vector3(0f, -0.4f * (1f - s), 0f);

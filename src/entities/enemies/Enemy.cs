@@ -148,6 +148,8 @@ public partial class Enemy : Entity
             ConfigureMimic();
         if (TypeId is "EaterOfSouls" or "Crimera" or "Moth" or "MeteorHead" or "ServantofCthulhu")
             ConfigureEaterOfSouls();
+        if (TypeId is "GiantTortoise" or "IceTortoise" or "GiantShelly" or "GiantShelly2")
+            ConfigureTortoise();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -362,6 +364,14 @@ public partial class Enemy : Entity
         {
             float scale = EaterOfSoulsPixel * 60f;
             _eaterOfSoulsState.VelocityPx += Velocity / scale;
+            Velocity = Vector3.Zero;
+        }
+        if (_tortoiseActive)
+        {
+            // Entity knockback is folded into AI_039 velocity; justHit resets state/counter.
+            float scale = TortoisePixel * 60f;
+            _tortoiseState.VelocityPx += Velocity / scale;
+            _tortoiseJustHit = true;
             Velocity = Vector3.Zero;
         }
         if (_swordProjectileActive)
@@ -1090,6 +1100,18 @@ public partial class Enemy : Entity
             Velocity = Vector3.Zero;
             _model3d?.Update((float)delta);
             base._PhysicsProcess(delta);
+            return;
+        }
+        if (_tortoiseActive && !IsDead)
+        {
+            // Vanilla AI_039 Giant Tortoise / Ice Tortoise / Giant Shelly ground charge.
+            TickTortoise((float)delta);
+            Velocity = Vector3.Zero;
+            bool wasFlying = IsFlying;
+            IsFlying = true; // skip Entity gravity; AI_039 integrates 0.3 px/tick^2 gravity
+            base._PhysicsProcess(delta);
+            IsFlying = wasFlying;
+            _model3d?.Update((float)delta);
             return;
         }
         if (_swordProjectileActive && !IsDead)

@@ -174,6 +174,8 @@ public partial class Enemy : Entity
             ConfigureAi003Ghoul();
         if (TypeId is "SpikeBall" or "BlazingWheel")
             ConfigureDungeonHazards();
+        if (TypeId == "Dandelion")
+            ConfigureAi119Dandelion();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -1317,6 +1319,16 @@ public partial class Enemy : Entity
             IsFlying = true; // noGravity
             base._PhysicsProcess(delta);
             IsFlying = wasFlying;
+            return;
+        }
+        if (_ai119Active && !IsDead)
+        {
+            // Vanilla AI_119 Angry Dandelion downwind detection and Projectile 836 volley.
+            TickAi119Dandelion((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = Vector3.Zero;
+            base._PhysicsProcess(delta);
+            _model3d?.Update((float)delta);
             return;
         }
         if (_swordProjectileActive && !IsDead)

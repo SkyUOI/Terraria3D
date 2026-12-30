@@ -1,0 +1,343 @@
+extends GdUnitTestSuite
+
+const Helper = preload("res://tests/gdunit/world_test_helper.gd")
+
+func _find_enemy(type_id: String) -> Node:
+	for node in get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(node) and not node.is_queued_for_deletion() and str(node.TypeId) == type_id:
+			return node
+	return null
+
+func _free_combat() -> void:
+	for group in ["enemy", "dropped_item"]:
+		for node in get_tree().get_nodes_in_group(group):
+			if is_instance_valid(node):
+				node.queue_free()
+	for node in get_tree().get_nodes_in_group("placed_doors"):
+		if is_instance_valid(node):
+			node.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+func _collider_half_height(enemy: Node) -> float:
+	var collider_node = enemy.get_node_or_null("HitCollider")
+	if collider_node != null and collider_node.shape != null:
+		var shape = collider_node.shape
+		if shape is BoxShape3D:
+			return shape.size.y * 0.5
+		if shape is CapsuleShape3D:
+			return shape.height * 0.5
+		if shape is SphereShape3D:
+			return shape.radius
+	return 0.95
+
+func _spawn_fighter(world: Node, type_id: String, pos: Vector3) -> Node:
+	world.SpawnManager.SpawnMinion(type_id, pos)
+	var enemy := _find_enemy(type_id)
+	if enemy != null:
+		enemy.set_physics_process(false)
+		enemy.velocity = Vector3.ZERO
+		var ai_node = enemy.get_node_or_null("Ai")
+		if ai_node != null:
+			ai_node.set_physics_process(false)
+			ai_node.set_process(false)
+		enemy.global_position = pos
+	return enemy
+
+func _place_fighter(enemy: Node, x: float, z: float, floor_y: float, heading: Vector3) -> void:
+	var half := _collider_half_height(enemy)
+	enemy.global_position = Vector3(x, floor_y + half + 0.02, z)
+	enemy.velocity = Vector3.ZERO
+	enemy.ResetAi003FighterForTest(heading)
+
+func _free_enemy(enemy: Node) -> void:
+	if enemy != null and is_instance_valid(enemy):
+		enemy.queue_free()
+	await get_tree().process_frame
+	await get_tree().physics_frame
+
+func _settle_voxels() -> void:
+	for _f in range(10):
+		await get_tree().process_frame
+		await get_tree().physics_frame
+
+func _fill_box(tool, from: Vector3i, to: Vector3i, value: int) -> void:
+	for x in range(from.x, to.x + 1):
+		for y in range(from.y, to.y + 1):
+			for z in range(from.z, to.z + 1):
+				tool.set_voxel(Vector3i(x, y, z), value)
+
+func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void:
+	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
+	if FileAccess.file_exists(state_path):
+		DirAccess.remove_absolute(state_path)
+	var world: Node = Helper.spawn_world(self)
+	get_tree().current_scene = world
+	var player: CharacterBody3D = world.get_node("Player")
+	var settled := await Helper.wait_for_player_floor(self, player)
+	assert_bool(settled).override_failure_message("Timed out waiting for player settle.").is_true()
+	var ground_pos: Vector3 = player.global_position
+	world.get_node("SpawnManager/SpawnTimer").stop()
+	world.SpawnManager.MaxSpawns = 200
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc):
+			if npc.has_node("Ai"):
+				npc.get_node("Ai").set_physics_process(false)
+			npc.set_physics_process(false)
+	player.Health = 1000000
+	player.HealthMax = 1000000
+	player.set_physics_process(false)
+	world.SetWorldDifficulty("Classic")
+	world.DayCycleNode.TimeFrozen = true
+	world.DayCycleNode.SetMinutes(0.0)
+	world.WorldEvents.AutoWeatherEnabled = false
+	world.WorldEvents.set_process(false)
+	world.WorldEvents.SetRain(false)
+	await _free_combat()
+
+	# Build a flat stone arena 20 m above the natural surface so all movement is on a known grid.
+	# Move the player's VoxelViewer up first and let chunks stream so block collision is live.
+	var terrain = world.Terrain
+	var tool = terrain.get_voxel_tool()
+	var arena_world: Vector3 = player.global_position + Vector3(0.0, 20.0, 0.0)
+	player.global_position = arena_world
+	for _f in range(8):
+		await get_tree().process_frame
+		await get_tree().physics_frame
+	var local_anchor: Vector3 = terrain.to_local(arena_world)
+	var cx := floori(local_anchor.x)
+	var cz := floori(local_anchor.z)
+	var fy := floori(local_anchor.y)
+	var stone: int = world.GetBlockModel("Stone")
+	_fill_box(tool, Vector3i(cx - 10, fy - 1, cz - 7), Vector3i(cx + 10, fy, cz + 7), stone)
+	_fill_box(tool, Vector3i(cx - 10, fy + 1, cz - 7), Vector3i(cx + 10, fy + 7, cz + 7), 0)
+	for _f in range(8):
+		await get_tree().process_frame
+		await get_tree().physics_frame
+	var top_center: Vector3 = terrain.to_global(Vector3(cx + 0.5, fy + 1.0, cz + 0.5))
+	var base_x := top_center.x
+	var base_z := top_center.z
+	var floor_y := top_center.y
+	var edge_x := base_x + 10.5 * 0.5
+
+	# Profiles, handoff, AI controller disabled on real spawned fighters.
+	var roster := [
+		["Zombie", 1.0],
+		["Skeleton", 1.5],
+		["ArmoredSkeleton", 2.0],
+		["Mummy", 1.0],
+		["TheGroom", 1.0],
+	]
+	for row in roster:
+		var enemy = _spawn_fighter(world, str(row[0]), Vector3(base_x, floor_y + 1.2, base_z))
+		assert_object(enemy).override_failure_message("Failed to spawn " + str(row[0])).is_not_null()
+		if enemy != null:
+			assert_bool(bool(enemy.IsAi003Fighter)).override_failure_message(
+				str(row[0]) + " should use AI_003 fighter component").is_true()
+			assert_float(float(enemy.Ai003BaseMaxSpeedPx)).override_failure_message(
+				str(row[0]) + " speed profile mismatch").is_equal_approx(float(row[1]), 0.001)
+			var ai_node = enemy.get_node_or_null("Ai")
+			if ai_node != null:
+				assert_bool(ai_node.is_physics_processing()).is_false()
+			await _free_enemy(enemy)
+
+	# Night chase +X for Zombie.
+	world.DayCycleNode.SetMinutes(0.0)
+	var zombie = _spawn_fighter(world, "Zombie", Vector3(base_x - 1.5, floor_y + 1.2, base_z))
+	assert_object(zombie).is_not_null()
+	if zombie != null:
+		_place_fighter(zombie, base_x - 1.5, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = zombie.global_position + Vector3(4.0, 0.0, 0.0)
+		var z_start: Vector3 = zombie.global_position
+		zombie.AdvanceAi003FighterForTest(30)
+		assert_float(zombie.global_position.x).override_failure_message(
+			"Zombie should chase toward player +X at night").is_greater(z_start.x + 0.2)
+		assert_float(zombie.Ai003VelocityPx.x).is_equal_approx(1.0, 0.05)
+		assert_bool(bool(zombie.Ai003DespawnEncouraged)).is_false()
+		assert_float(zombie.Ai003Ai3).is_equal_approx(0.0, 0.01)
+
+		# Day surface discouragement: same orientation, player behind, walk +X not toward player.
+		world.DayCycleNode.SetMinutes(600.0)
+		_place_fighter(zombie, base_x - 1.5, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = zombie.global_position + Vector3(-3.0, 0.0, 0.0)
+		var day_start: Vector3 = zombie.global_position
+		zombie.AdvanceAi003FighterForTest(20)
+		assert_bool(bool(zombie.Ai003DespawnEncouraged)).override_failure_message(
+			"Day surface Zombie must raise EncourageDespawn").is_true()
+		assert_float(zombie.global_position.x).is_greater(day_start.x + 0.05)
+		assert_float(zombie.Ai003VelocityPx.x).is_greater(0.0)
+		await _free_enemy(zombie)
+
+	# Day-immune ArmoredSkeleton still targets the player behind it and can lunge.
+	var armored = _spawn_fighter(world, "ArmoredSkeleton", Vector3(base_x, floor_y + 1.2, base_z))
+	assert_object(armored).is_not_null()
+	if armored != null:
+		_place_fighter(armored, base_x, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = armored.global_position + Vector3(-3.0, 0.0, 0.0)
+		var a_start: Vector3 = armored.global_position
+		armored.AdvanceAi003FighterForTest(60)
+		assert_bool(bool(armored.Ai003DespawnEncouraged)).is_false()
+		assert_float(armored.global_position.x).override_failure_message(
+			"ArmoredSkeleton is exempt from daytime discouragement and should chase -X").is_less(a_start.x - 0.3)
+		assert_int(int(armored.Ai003Lunges)).is_greater_equal(1)
+		await _free_enemy(armored)
+
+	# Skeleton 3D heading +Z acceleration/chase.
+	world.DayCycleNode.SetMinutes(0.0)
+	var skeleton = _spawn_fighter(world, "Skeleton", Vector3(base_x, floor_y + 1.2, base_z - 1.5))
+	assert_object(skeleton).is_not_null()
+	if skeleton != null:
+		_place_fighter(skeleton, base_x, base_z - 1.5, floor_y, Vector3.BACK)
+		player.global_position = skeleton.global_position + Vector3(0.0, 0.0, 4.0)
+		var s_start: Vector3 = skeleton.global_position
+		skeleton.AdvanceAi003FighterForTest(30)
+		assert_float(skeleton.global_position.z).override_failure_message(
+			"Skeleton should chase along +Z toward player").is_greater(s_start.z + 0.3)
+		assert_float(skeleton.Ai003VelocityPx.z).is_equal_approx(1.5, 0.05)
+		assert_float(absf(skeleton.global_position.x - s_start.x)).is_less(0.05)
+		await _free_enemy(skeleton)
+
+	# One-voxel step-up: snap onto the stone cell without a jump.
+	var step_z0 := cz - 1
+	var step_z1 := cz + 1
+	_fill_box(tool, Vector3i(cx + 2, fy + 1, step_z0), Vector3i(cx + 3, fy + 1, step_z1), stone)
+	await _settle_voxels()
+	var stepper = _spawn_fighter(world, "Zombie", Vector3(base_x + 0.25, floor_y + 1.2, base_z))
+	assert_object(stepper).is_not_null()
+	if stepper != null:
+		_place_fighter(stepper, base_x + 0.25, base_z, floor_y, Vector3.RIGHT)
+		stepper.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3(0.5, 0.0, 0.0), Vector3.RIGHT)
+		player.global_position = stepper.global_position + Vector3(4.0, 0.0, 0.0)
+		var step_start: Vector3 = stepper.global_position
+		stepper.AdvanceAi003FighterForTest(30)
+		assert_int(int(stepper.Ai003StepUps)).override_failure_message(
+			"Zombie should snap up the 1-voxel step").is_greater_equal(1)
+		assert_float(stepper.global_position.y).is_greater(step_start.y + 0.4)
+		assert_float(stepper.global_position.x).is_greater(step_start.x + 0.05)
+		await _free_enemy(stepper)
+	_fill_box(tool, Vector3i(cx + 2, fy + 1, step_z0), Vector3i(cx + 3, fy + 1, step_z1), 0)
+	await _settle_voxels()
+
+	# Three-voxel wall: head cell + clear above-head cell => vanilla -7 jump.
+	_fill_box(tool, Vector3i(cx + 2, fy + 1, step_z0), Vector3i(cx + 2, fy + 3, step_z1), stone)
+	await _settle_voxels()
+	var jumper = _spawn_fighter(world, "Zombie", Vector3(base_x + 0.25, floor_y + 1.2, base_z))
+	assert_object(jumper).is_not_null()
+	if jumper != null:
+		_place_fighter(jumper, base_x + 0.25, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = jumper.global_position + Vector3(4.0, 0.0, 0.0)
+		jumper.AdvanceAi003FighterForTest(1)
+		assert_int(int(jumper.Ai003Jumps)).is_equal(1)
+		assert_int(int(jumper.Ai003StepUps)).is_equal(0)
+		assert_float(jumper.Ai003VelocityPx.y).override_failure_message(
+			"3-voxel wall should use -7 (+0.3 gravity => 6.7 px/tick up)").is_equal_approx(6.7, 0.05)
+		await _free_enemy(jumper)
+	_fill_box(tool, Vector3i(cx + 2, fy + 1, step_z0), Vector3i(cx + 2, fy + 3, step_z1), 0)
+	await _settle_voxels()
+
+	# Platform edge overflow: target at same height => ledge jump -8 and horizontal *1.5.
+	var ledger = _spawn_fighter(world, "Zombie", Vector3(edge_x - 0.42, floor_y + 1.2, base_z))
+	assert_object(ledger).is_not_null()
+	if ledger != null:
+		_place_fighter(ledger, edge_x - 0.42, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = Vector3(edge_x + 2.0, ledger.global_position.y - 0.1, base_z)
+		ledger.AdvanceAi003FighterForTest(1)
+		assert_int(int(ledger.Ai003Jumps)).override_failure_message(
+			"Zombie at a 2-tile gap with target at/above feet should ledge-jump").is_equal(1)
+		assert_float(ledger.Ai003VelocityPx.y).is_equal_approx(7.7, 0.05)
+		assert_float(ledger.Ai003VelocityPx.x).is_equal_approx(0.105, 0.005)
+		await _free_enemy(ledger)
+
+	# Door: 120 ticks of pushing (two 60-tick +5 pushes) opens a WoodenDoor.
+	var door_cell := Vector3i(cx + 3, fy + 1, cz)
+	_fill_box(tool, Vector3i(door_cell.x - 1, fy + 1, door_cell.z - 1),
+		Vector3i(door_cell.x + 2, fy + 5, door_cell.z + 2), 0)
+	tool.set_voxel(door_cell + Vector3i(0, 3, 0), stone)
+	tool.set_voxel(door_cell + Vector3i(1, 3, 0), stone)
+	await _settle_voxels()
+	var door_anchor_world: Vector3 = terrain.to_global(
+		Vector3(door_cell.x + 0.5, door_cell.y + 1.0, door_cell.z + 0.5))
+	player.global_position = door_anchor_world + Vector3(1.0, 0.0, 1.0)
+	player.ClearMainInventory()
+	player.GiveItem("EbonwoodDoor", 1)
+	assert_bool(player.SelectItemById("EbonwoodDoor")).is_true()
+	assert_bool(player.PlaceSelectedBlockAt(door_cell)).override_failure_message(
+		"Failed to place test WoodenDoor").is_true()
+	await get_tree().process_frame
+	var doors = get_tree().get_nodes_in_group("placed_doors")
+	var door = doors.back() if doors.size() > 0 else null
+	assert_object(door).is_not_null()
+	if door != null:
+		door.set_physics_process(false) # disable Smart Doors auto-open so only AI push opens it
+		await get_tree().physics_frame
+		var door_x: float = door.global_position.x + 0.25
+		var door_z: float = door.global_position.z
+		var pusher = _spawn_fighter(world, "Zombie",
+			Vector3(door_x, floor_y + 1.2, door_z - 0.8))
+		assert_object(pusher).is_not_null()
+		if pusher != null:
+			_place_fighter(pusher, door_x, door_z - 0.8, floor_y, Vector3.BACK)
+			player.global_position = Vector3(door_x, pusher.global_position.y - 0.1, door_z + 2.0)
+			pusher.AdvanceAi003FighterForTest(120)
+			assert_int(int(pusher.Ai003DoorInteractions)).override_failure_message(
+				"Zombie should open door after 120 push ticks").is_greater_equal(1)
+			assert_bool(bool(door.IsOpen)).is_true()
+			await _free_enemy(pusher)
+
+		# Locked door: AI pushes/requests every 120 ticks but the door stays shut
+		# and never consumes the player's items / handshake.
+		door.ApplyDoorState(false, 1, false)
+		door.ApplyDoorLocked(true)
+		await get_tree().physics_frame
+		var locked_pusher = _spawn_fighter(world, "Zombie",
+			Vector3(door_x, floor_y + 1.2, door_z - 0.8))
+		assert_object(locked_pusher).is_not_null()
+		if locked_pusher != null:
+			_place_fighter(locked_pusher, door_x, door_z - 0.8, floor_y, Vector3.BACK)
+			player.global_position = Vector3(door_x, locked_pusher.global_position.y - 0.1, door_z + 2.0)
+			locked_pusher.AdvanceAi003FighterForTest(120)
+			assert_bool(bool(door.IsOpen)).is_false()
+			assert_int(int(locked_pusher.Ai003DoorInteractions)).is_equal(0)
+			assert_float(float(locked_pusher.Ai003Ai3)).is_equal_approx(60.0, 0.1)
+			await _free_enemy(locked_pusher)
+		door.queue_free()
+		await get_tree().process_frame
+		await get_tree().physics_frame
+
+	# Integrated _PhysicsProcess branch (real engine physics frames, not manual Advance):
+	# auto-ticked zombie chases at night and leaves Velocity zeroed for OnDamage safety.
+	world.DayCycleNode.SetMinutes(0.0)
+	var auto_zombie = _spawn_fighter(world, "Zombie", Vector3(base_x - 1.5, floor_y + 1.2, base_z))
+	assert_object(auto_zombie).is_not_null()
+	if auto_zombie != null:
+		_place_fighter(auto_zombie, base_x - 1.5, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = auto_zombie.global_position + Vector3(4.0, 0.0, 0.0)
+		var auto_start: Vector3 = auto_zombie.global_position
+		auto_zombie.set_physics_process(true)
+		for _i in range(30):
+			await get_tree().physics_frame
+		auto_zombie.set_physics_process(false)
+		assert_float(auto_zombie.global_position.x).override_failure_message(
+			"Auto _PhysicsProcess AI_003 zombie should chase toward player +X").is_greater(auto_start.x + 0.2)
+		assert_float(auto_zombie.velocity.length()).is_less(0.001)
+		await _free_enemy(auto_zombie)
+
+	# Damage folds knockback into AI velocity and justHit resets stuck counter.
+	var hurt = _spawn_fighter(world, "Zombie", Vector3(base_x, floor_y + 1.2, base_z))
+	assert_object(hurt).is_not_null()
+	if hurt != null:
+		_place_fighter(hurt, base_x, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = hurt.global_position + Vector3(0.0, 0.0, 3.0)
+		hurt.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 50.0, Vector3.ZERO, Vector3.RIGHT)
+		hurt.TakeDamage(1, Vector3.LEFT, 2.0, 0)
+		assert_float(hurt.Ai003VelocityPx.x).override_failure_message(
+			"OnDamage knockback should fold into AI_003 velocity").is_less(0.0)
+		hurt.AdvanceAi003FighterForTest(1)
+		assert_float(hurt.Ai003Ai3).override_failure_message(
+			"justHit must reset ai[3]").is_equal_approx(0.0, 0.01)
+		await _free_enemy(hurt)
+
+	await _free_combat()
+	await Helper.dispose_world(self, world)

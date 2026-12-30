@@ -1,0 +1,862 @@
+using Godot;
+using Terraria3D.entities.components;
+using Terraria3D.items;
+using Terraria3D.world;
+
+namespace Terraria3D.entities.enemies;
+
+/// <summary>
+/// Vanilla AI_003_Fighters generic ground-melee core (Terraria 1.4.6.2
+/// NPC.cs 48288-50855) for basic zombies, skeletons, armored skeletons/vikings
+/// and mummies:
+/// - At night or underground TargetClosest points toward the player; on the
+///   surface during daytime, discouraged enemies skip targeting, raise
+///   EncourageDespawn(10), seep ai[0], and flip facing every 2 stationary
+///   grounded ticks. The same idle flip runs whenever ai[3] >= 60.
+///   NPC 77 (ArmoredSkeleton), 78-80/630 (mummies), and 254/255 (mushroom
+///   zombies) are exempt from daytime discouragement, matching
+///   DespawnEncouragement_AIStyle3_Fighters_NotDiscouraged.
+/// - Speed families: zombies 1 px/tick (+ Bald .95, Pincushion 1.1, Slimed
+///   .9, Swamp 1.2, Twiggy .8, Female .87, Raincoat 1.05, Maggot .8, Moss .85),
+///   skeleton branch 1.5 (Headache 1.1, Misassembled .9, Pantless 1.2,
+///   ZombieMushroom 254 and SporeSkeleton 635), generic undead 1, armored 2,
+///   mummies 1/accel .05 (2/.1 below half life, Dark/Blood x1.5, drag .7).
+///   Non-mummy accel .07; over-speed on floor multiplies horizontal velocity
+///   by .8.
+/// - ai[3] stuck counter: increment when not moved, >= 60, or moving opposite
+///   facing; decrement while moving fast; reset above 600, on justHit, or on
+///   player hitbox overlap.
+/// - Grounded door push (ai[2] 60 ticks, ai[1] +5, opens at 10), one-block
+///   step-up <= 16.1 px (3 voxel headroom), obstacle jumps 6/7/8 px/tick,
+///   rest hop 5 when starting the tick at zero speed with ai[3] == 1, ledge
+///   jump 8 with horizontal *1.5 when directionY < 0, Expert elevated-player
+///   jump 7.9 within 6 tiles, and ArmoredSkeleton (NPC 77) lunge horizontal
+///   x2 capped at 3 plus 4 px/tick upward jump.
+/// - Gravity 0.3 px/tick^2 capped at 10 px/tick after AI like NPC.Update.
+/// 2D X maps to the 3D horizontal heading; voxel probes replace tile AABBs.
+/// Lateral 3D knockback is not in vanilla's 1D ground axis, so it is damped by
+/// the same ground drag instead of being dropped immediately.
+/// </summary>
+public partial class Enemy
+{
+    public struct Ai003FighterProfile
+    {
+        public bool Valid;
+        public bool IsMummy;
+        public bool DarkMummy;
+        public bool CanLunge;
+        public bool DayDiscouragedImmune;
+        public float BaseMaxSpeedPx;
+        public float AccelPx;
+    }
+
+    public struct Ai003FighterState
+    {
+        public float Ai0; // idle direction flip timer
+        public float Ai1; // door break/open progress (goal 10)
+        public float Ai2; // door push timer (60 ticks)
+        public float Ai3; // stuck counter
+        public Vector3 VelocityPx; // Godot X/Y-up/Z pixels per tick
+        public Vector3 Heading;    // normalized horizontal XZ
+        public int FacingSign;
+        public bool DespawnEncouraged;
+        public bool JumpedThisTick;
+        public bool DoorInteractRequested;
+        public bool LungeThisTick;
+    }
+
+    public struct Ai003FighterContext
+    {
+        public Vector3 TargetHeading;
+        public bool TargetValid;
+        public bool Discouraged;
+        public bool DayAboveSurface;
+        public bool OnFloor;
+        public bool MovedHorizontally;
+        public bool JustHit;
+        public bool PlayerOverlap;
+        public bool AheadFootSolid;
+        public bool AheadTorsoBlocked;
+        public bool AheadHeadBlocked;
+        public bool AheadAboveHeadBlocked;
+        public bool TinyStepOffset;
+        public bool StepUpPossible;
+        public bool LedgeAheadNoFloor;
+        public bool TargetAtOrAboveBottom;
+        public bool ExpertJumpAvailable;
+        public float HorizontalDistanceToTargetPx;
+        public float VerticalCenterDeltaPx;
+        public bool DoorAhead;
+        public bool DoorLocked;
+        public float LifeFraction;
+    }
+
+    public const float Ai003FighterPixel = 0.03125f;
+    public const float Ai003FighterGravityPx = 0.3f;
+    public const float Ai003FighterMaxFallPx = 10f;
+    public const float Ai003FighterStepLimitPx = 16.1f;
+    public const float Ai003FighterStuckThresholdTicks = 60f;
+    public const float Ai003FighterStuckMaxTicks = 600f;
+    public const float Ai003FighterNonMummyAccelPx = 0.07f;
+    public const float Ai003FighterMummyAccelPx = 0.05f;
+    public const float Ai003FighterMummyLowLifeAccelPx = 0.1f;
+    public const float Ai003FighterDoorPushTicks = 60f;
+    public const float Ai003FighterDoorProgressPerPush = 5f;
+    public const float Ai003FighterDoorOpenProgress = 10f;
+    public const float Ai003FighterJumpTinyStepPx = 5f;
+    public const float Ai003FighterJumpOneBlockPx = 6f;
+    public const float Ai003FighterJumpTwoBlockPx = 7f;
+    public const float Ai003FighterJumpThreeBlockPx = 8f;
+    public const float Ai003FighterJumpExpertPx = 7.9f;
+    public const float Ai003FighterJumpLedgePx = 8f;
+    public const float Ai003FighterJumpRestPx = 5f;
+    public const float Ai003FighterLungeJumpPx = 4f;
+    public const float Ai003FighterLungeMaxSpeedPx = 3f;
+    public const float Ai003FighterLedgeSpeedMultiplier = 1.5f;
+    public const float Ai003FighterExpertHorizontalLimitPx = 60f;
+    public const float Ai003FighterExpertVerticalLimitPx = 96f;
+    public const float Ai003FighterLungeHorizontalLimitPx = 100f;
+    public const float Ai003FighterLungeVerticalLimitPx = 50f;
+
+    private bool _ai003FighterActive;
+    private Ai003FighterProfile _ai003FighterProfile;
+    private Ai003FighterState _ai003FighterState;
+    private float _ai003FighterTickAccumulator;
+    private bool _ai003FighterJustHit;
+    private bool _ai003FighterHasLastPos;
+    private Vector3 _ai003FighterLastPos;
+    private Vector3 _ai003FighterDisplayVelocity;
+    private int _ai003FighterJumps;
+    private int _ai003FighterStepUps;
+    private int _ai003FighterDoorInteractions;
+    private int _ai003FighterLunges;
+
+    public bool IsAi003Fighter => _ai003FighterActive;
+    public Ai003FighterProfile Ai003Profile => _ai003FighterProfile;
+    public Ai003FighterState Ai003State => _ai003FighterState;
+    public float Ai003BaseMaxSpeedPx => _ai003FighterProfile.BaseMaxSpeedPx;
+    public bool Ai003DayDiscouragedImmune => _ai003FighterProfile.DayDiscouragedImmune;
+    public Vector3 Ai003VelocityPx => _ai003FighterState.VelocityPx;
+    public Vector3 Ai003Heading => _ai003FighterState.Heading;
+    public float Ai003Ai0 => _ai003FighterState.Ai0;
+    public float Ai003Ai1 => _ai003FighterState.Ai1;
+    public float Ai003Ai2 => _ai003FighterState.Ai2;
+    public float Ai003Ai3 => _ai003FighterState.Ai3;
+    public bool Ai003DespawnEncouraged => _ai003FighterState.DespawnEncouraged;
+    public int Ai003Jumps => _ai003FighterJumps;
+    public int Ai003StepUps => _ai003FighterStepUps;
+    public int Ai003DoorInteractions => _ai003FighterDoorInteractions;
+    public int Ai003Lunges => _ai003FighterLunges;
+
+    public static Ai003FighterProfile ResolveAi003FighterProfile(string typeId)
+    {
+        static Ai003FighterProfile P(float maxSpeed, bool mummy = false,
+            bool darkMummy = false, bool canLunge = false, bool dayImmune = false) =>
+            new()
+            {
+                Valid = true,
+                IsMummy = mummy,
+                DarkMummy = darkMummy,
+                CanLunge = canLunge,
+                DayDiscouragedImmune = dayImmune,
+                BaseMaxSpeedPx = maxSpeed,
+                AccelPx = mummy ? Ai003FighterMummyAccelPx : Ai003FighterNonMummyAccelPx,
+            };
+        return typeId switch
+        {
+            // Zombie family (NPC.cs 49236-49300): base 1, acceleration 0.07.
+            "Zombie" or "ZombieDoctor" or "ZombieSuperman" or "ZombiePixie" or
+                "ZombieXmas" or "ZombieSweater" or "ZombieEskimo" or
+                "TorchZombie" or "TheGroom" or "TheBride" => P(1f),
+            "ZombieMushroomHat" => P(1f, dayImmune: true),
+            "BaldZombie" => P(0.95f),
+            "PincushionZombie" => P(1.1f),
+            "SlimedZombie" => P(0.9f),
+            "SwampZombie" => P(1.2f),
+            "TwiggyZombie" => P(0.8f),
+            "FemaleZombie" => P(0.87f),
+            "ZombieRaincoat" => P(1.05f),
+            "MaggotZombie" => P(0.8f),
+            "MossZombie" => P(0.85f),
+
+            // Skeleton family (NPC.cs 48742-48796): base 1.5.
+            "Skeleton" or "UndeadViking" or "SporeSkeleton" => P(1.5f),
+            "ZombieMushroom" => P(1.5f, dayImmune: true),
+            "HeadacheSkeleton" => P(1.1f),
+            "MisassembledSkeleton" => P(0.9f),
+            "PantlessSkeleton" => P(1.2f),
+
+            // Generic undead speed 1.
+            "UndeadMiner" or "DoctorBones" or "SkeletonTopHat" or
+                "SkeletonAstonaut" or "SkeletonAlien" => P(1f),
+
+            // Armored speed 2; NPC 77 additionally lunges when close and is not
+            // discouraged during daytime.
+            "ArmoredSkeleton" => P(2f, canLunge: true, dayImmune: true),
+            "ArmoredViking" => P(2f),
+
+            // Mummies (NPC.cs 48936-48957): base 1 -> 2 below half life;
+            // all mummies skip daytime discouragement.
+            "Mummy" or "LightMummy" => P(1f, mummy: true, dayImmune: true),
+            "DarkMummy" or "BloodMummy" =>
+                P(1f, mummy: true, darkMummy: true, dayImmune: true),
+            _ => default,
+        };
+    }
+
+    private static Vector3 Horizontal3(Vector3 value) => new(value.X, 0f, value.Z);
+
+    private static Vector3 Normalize3Heading(Vector3 value)
+    {
+        Vector3 horizontal = Horizontal3(value);
+        return horizontal.LengthSquared() > 0.000001f
+            ? horizontal.Normalized()
+            : Vector3.Zero;
+    }
+
+    private static void SetAi003Heading(ref Ai003FighterState state, Vector3 heading)
+    {
+        Vector3 normalized = Normalize3Heading(heading);
+        if (normalized.LengthSquared() < 0.000001f) return;
+        state.Heading = normalized;
+        if (Mathf.Abs(normalized.X) > 0.0001f)
+            state.FacingSign = normalized.X < 0f ? -1 : 1;
+    }
+
+    private static void FlipAi003Heading(ref Ai003FighterState state)
+    {
+        Vector3 flipped = -Normalize3Heading(state.Heading);
+        state.Heading = flipped.LengthSquared() > 0.000001f ? flipped : Vector3.Right;
+        state.FacingSign = state.Heading.X < -0.0001f ? -1
+            : state.Heading.X > 0.0001f ? 1 : -state.FacingSign;
+        if (state.FacingSign == 0) state.FacingSign = 1;
+        state.Ai0 = 0f;
+    }
+
+    /// <summary>One fixed 60 Hz AI_003 generic ground-melee tick (pure).</summary>
+    public static Ai003FighterState StepAi003FighterState(
+        Ai003FighterState state, Ai003FighterProfile profile, Ai003FighterContext ctx)
+    {
+        state.JumpedThisTick = false;
+        state.DoorInteractRequested = false;
+        state.LungeThisTick = false;
+        state.DespawnEncouraged = false;
+        if (!profile.Valid) return state;
+
+        Vector3 targetHeading = Normalize3Heading(ctx.TargetHeading);
+        Vector3 heading = Normalize3Heading(state.Heading);
+        if (heading.LengthSquared() < 0.000001f)
+            heading = targetHeading.LengthSquared() > 0.000001f ? targetHeading : Vector3.Right;
+        state.Heading = heading;
+        if (state.FacingSign == 0)
+            state.FacingSign = heading.X < -0.0001f ? -1 : 1;
+
+        bool grounded = ctx.OnFloor;
+        if (grounded)
+            state.VelocityPx.Y = 0f;
+        bool initialHorizontalRest =
+            Horizontal3(state.VelocityPx).LengthSquared() < 0.000001f;
+        bool canRestHop = initialHorizontalRest && !ctx.JustHit;
+
+        // Vanilla updates ai[3] before TargetClosest/idle logic (NPC.cs 48353-48383).
+        bool wrongWay = grounded && Horizontal3(state.VelocityPx).Dot(state.Heading) < -0.01f;
+        if (!ctx.MovedHorizontally || state.Ai3 >= Ai003FighterStuckThresholdTicks || wrongWay)
+            state.Ai3 += 1f;
+        else if (Mathf.Abs(Horizontal3(state.VelocityPx).Dot(state.Heading)) > 0.9f && state.Ai3 > 0f)
+            state.Ai3 -= 1f;
+        if (state.Ai3 > Ai003FighterStuckMaxTicks)
+            state.Ai3 = 0f;
+        if (ctx.JustHit)
+            state.Ai3 = 0f;
+        if (ctx.PlayerOverlap)
+            state.Ai3 = 0f;
+
+        // NotDiscouraged branch (NPC.cs 48570-48620).
+        bool targetBranch = state.Ai3 < Ai003FighterStuckThresholdTicks && !ctx.Discouraged;
+        if (targetBranch)
+        {
+            if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
+                SetAi003Heading(ref state, targetHeading);
+        }
+        else
+        {
+            if (ctx.DayAboveSurface)
+                state.DespawnEncouraged = true;
+
+            Vector3 idleHorizontal = Horizontal3(state.VelocityPx);
+            if (idleHorizontal.LengthSquared() < 0.000001f)
+            {
+                if (grounded && state.VelocityPx.Y == 0f)
+                {
+                    state.Ai0 += 1f;
+                    if (state.Ai0 >= 2f)
+                        FlipAi003Heading(ref state);
+                }
+            }
+            else
+            {
+                state.Ai0 = 0f;
+            }
+
+            if (state.Heading.LengthSquared() < 0.000001f)
+                state.Heading = Vector3.Right;
+        }
+
+        // Horizontal acceleration / over-speed drag.
+        float lifeFraction = ctx.LifeFraction > 0f ? Mathf.Clamp(ctx.LifeFraction, 0f, 1f) : 1f;
+        float maxSpeed = profile.BaseMaxSpeedPx;
+        float accel = profile.AccelPx;
+        float drag = 0.8f;
+        if (profile.IsMummy)
+        {
+            if (lifeFraction < 0.5f)
+            {
+                maxSpeed = 2f;
+                accel = Ai003FighterMummyLowLifeAccelPx;
+            }
+            else
+            {
+                maxSpeed = 1f;
+                accel = Ai003FighterMummyAccelPx;
+            }
+            if (profile.DarkMummy)
+                maxSpeed *= 1.5f;
+            drag = 0.7f;
+        }
+
+        heading = Normalize3Heading(state.Heading);
+        Vector3 horizontal = Horizontal3(state.VelocityPx);
+        float along = horizontal.Dot(heading);
+        Vector3 lateral = horizontal - heading * along;
+        bool overspeed = along > maxSpeed || along < -maxSpeed;
+        if (overspeed)
+        {
+            if (grounded)
+            {
+                along *= drag;
+                lateral *= drag;
+            }
+        }
+        else if (along < maxSpeed)
+        {
+            along = Mathf.Min(maxSpeed, along + accel);
+        }
+        // 3D-only lateral knockback/steering component: ground friction drags it
+        // toward the heading instead of retaining unbounded sideways speed.
+        if (grounded && !overspeed && lateral.LengthSquared() > 0.00000001f)
+            lateral *= drag;
+
+        horizontal = heading * along + lateral;
+        state.VelocityPx.X = horizontal.X;
+        state.VelocityPx.Z = horizontal.Z;
+        along = horizontal.Dot(heading);
+
+        if (grounded)
+        {
+            // Door push/open (NPC.cs 50579-50675). All types in this module use
+            // the generic door path (flag8 true, no event busy-action exception).
+            if (ctx.DoorAhead)
+            {
+                state.Ai2 += 1f;
+                state.Ai3 = 0f;
+                if (state.Ai2 >= Ai003FighterDoorPushTicks)
+                {
+                    state.Ai2 = 0f;
+                    state.Ai1 += Ai003FighterDoorProgressPerPush;
+                    along = -0.5f;
+                    horizontal = heading * along + lateral;
+                    state.VelocityPx.X = horizontal.X;
+                    state.VelocityPx.Z = horizontal.Z;
+                    if (state.Ai1 >= Ai003FighterDoorOpenProgress)
+                    {
+                        state.Ai1 = Ai003FighterDoorOpenProgress;
+                        state.DoorInteractRequested = true;
+                        if (ctx.DoorLocked)
+                            state.Ai3 = Ai003FighterStuckThresholdTicks;
+                    }
+                }
+            }
+            else
+            {
+                // No door tile ahead: flag8 resets door counters.
+                state.Ai1 = 0f;
+                state.Ai2 = 0f;
+
+                bool movingForward = along > 0.0001f;
+                if (movingForward)
+                {
+                    // Wall / obstacle jumps (NPC.cs 50660-50700).
+                    if (ctx.AheadHeadBlocked)
+                    {
+                        state.VelocityPx.Y = ctx.AheadAboveHeadBlocked
+                            ? Ai003FighterJumpThreeBlockPx
+                            : Ai003FighterJumpTwoBlockPx;
+                        state.JumpedThisTick = true;
+                    }
+                    else if (ctx.AheadTorsoBlocked)
+                    {
+                        state.VelocityPx.Y = Ai003FighterJumpOneBlockPx;
+                        state.JumpedThisTick = true;
+                    }
+                    else if (ctx.TinyStepOffset && ctx.AheadFootSolid)
+                    {
+                        state.VelocityPx.Y = Ai003FighterJumpTinyStepPx;
+                        state.JumpedThisTick = true;
+                    }
+                    else if (ctx.TargetAtOrAboveBottom && ctx.LedgeAheadNoFloor)
+                    {
+                        state.VelocityPx.Y = Ai003FighterJumpLedgePx;
+                        along *= Ai003FighterLedgeSpeedMultiplier;
+                        horizontal = heading * along + lateral;
+                        state.VelocityPx.X = horizontal.X;
+                        state.VelocityPx.Z = horizontal.Z;
+                        state.JumpedThisTick = true;
+                    }
+
+                    // Rest hop: velocity.X was zero at tick start (flag6), then
+                    // acceleration pushed it into facing; requires ai[3] == 1.
+                    if (state.VelocityPx.Y == 0f && canRestHop && state.Ai3 == 1f)
+                    {
+                        state.VelocityPx.Y = Ai003FighterJumpRestPx;
+                        state.JumpedThisTick = true;
+                    }
+
+                    // Expert elevated target within 6 tiles and 3 player widths.
+                    if (state.VelocityPx.Y == 0f && ctx.ExpertJumpAvailable)
+                    {
+                        state.VelocityPx.Y = Ai003FighterJumpExpertPx;
+                        state.JumpedThisTick = true;
+                    }
+                }
+
+                // ArmoredSkeleton (NPC 77) close-range lunge (NPC.cs 50742-50783).
+                if (profile.CanLunge && state.VelocityPx.Y == 0f &&
+                    Mathf.Abs(ctx.HorizontalDistanceToTargetPx) < Ai003FighterLungeHorizontalLimitPx &&
+                    Mathf.Abs(ctx.VerticalCenterDeltaPx) < Ai003FighterLungeVerticalLimitPx &&
+                    along >= 1f)
+                {
+                    along = Mathf.Min(Ai003FighterLungeMaxSpeedPx, along * 2f);
+                    horizontal = heading * along + lateral;
+                    state.VelocityPx.X = horizontal.X;
+                    state.VelocityPx.Z = horizontal.Z;
+                    state.VelocityPx.Y = Ai003FighterLungeJumpPx;
+                    state.JumpedThisTick = true;
+                    state.LungeThisTick = true;
+                }
+            }
+        }
+        else
+        {
+            state.Ai1 = 0f;
+            state.Ai2 = 0f;
+        }
+
+        // NPC.Update applies gravity after AI; resting grounded bodies cancel it.
+        if (!grounded || state.JumpedThisTick)
+        {
+            state.VelocityPx.Y -= Ai003FighterGravityPx;
+            if (state.VelocityPx.Y < -Ai003FighterMaxFallPx)
+                state.VelocityPx.Y = -Ai003FighterMaxFallPx;
+        }
+        else
+        {
+            state.VelocityPx.Y = 0f;
+        }
+
+        state.Heading = Normalize3Heading(state.Heading);
+        if (state.Heading.LengthSquared() < 0.000001f)
+            state.Heading = Vector3.Right;
+        if (Mathf.Abs(state.Heading.X) > 0.0001f)
+            state.FacingSign = state.Heading.X < 0f ? -1 : 1;
+        return state;
+    }
+
+    private void ConfigureAi003Fighter()
+    {
+        _ai003FighterProfile = ResolveAi003FighterProfile(TypeId);
+        _ai003FighterActive = _ai003FighterProfile.Valid;
+        if (!_ai003FighterActive) return;
+        ResetAi003FighterState();
+        if (Ai != null)
+        {
+            Ai.SetPhysicsProcess(false);
+            Ai.SetProcess(false);
+        }
+    }
+
+    private void ResetAi003FighterState()
+    {
+        _ai003FighterState = new Ai003FighterState
+        {
+            Heading = new Vector3(1f, 0f, 0f),
+            FacingSign = 1,
+        };
+        _ai003FighterTickAccumulator = 0f;
+        _ai003FighterJustHit = false;
+        _ai003FighterHasLastPos = false;
+        _ai003FighterLastPos = GlobalPosition;
+        _ai003FighterDisplayVelocity = Vector3.Zero;
+        _ai003FighterJumps = 0;
+        _ai003FighterStepUps = 0;
+        _ai003FighterDoorInteractions = 0;
+        _ai003FighterLunges = 0;
+    }
+
+    private float Ai003ColliderHalfHeight()
+    {
+        if (HitCollider?.Shape is BoxShape3D box)
+            return box.Size.Y * 0.5f * Mathf.Abs(HitCollider.Scale.Y);
+        if (HitCollider?.Shape is CapsuleShape3D capsule)
+            return capsule.Height * 0.5f * Mathf.Abs(HitCollider.Scale.Y);
+        if (HitCollider?.Shape is SphereShape3D sphere)
+            return sphere.Radius * Mathf.Abs(HitCollider.Scale.Y);
+        return 0.95f;
+    }
+
+    private float Ai003ColliderRadius()
+    {
+        if (HitCollider?.Shape is BoxShape3D box)
+            return Mathf.Max(box.Size.X, box.Size.Z) * 0.5f *
+                Mathf.Max(Mathf.Abs(HitCollider.Scale.X), Mathf.Abs(HitCollider.Scale.Z));
+        if (HitCollider?.Shape is CapsuleShape3D capsule)
+            return capsule.Radius * Mathf.Max(Mathf.Abs(HitCollider.Scale.X), Mathf.Abs(HitCollider.Scale.Z));
+        if (HitCollider?.Shape is SphereShape3D sphere)
+            return sphere.Radius * Mathf.Max(Mathf.Abs(HitCollider.Scale.X), Mathf.Abs(HitCollider.Scale.Z));
+        return 0.45f;
+    }
+
+    private bool ProbeAi003Grounded()
+    {
+        var space = GetWorld3D()?.DirectSpaceState;
+        if (space == null) return false;
+        var exclude = new Godot.Collections.Array<Rid> { GetRid() };
+        float halfHeight = Ai003ColliderHalfHeight();
+        Vector3 origin = GlobalPosition + Vector3.Up * (-halfHeight + 0.03f);
+        var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
+            origin, origin + Vector3.Down * 0.08f, uint.MaxValue, exclude));
+        return hit.Count > 0 && hit["collider"].AsGodotObject() is not Entity;
+    }
+
+    private DepthLayer Ai003FighterDepthLayer()
+    {
+        var terrain = Player?.MainScene?.Terrain;
+        if (terrain == null) return DepthLayer.Surface;
+        Vector3 local = terrain.ToLocal(GlobalPosition);
+        return BiomeDetector.GetDepthLayerAt(
+            Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
+    }
+
+    private bool Ai003WorldCanHit(Player target)
+    {
+        var main = Player?.MainScene;
+        if (main?.Terrain == null) return true;
+        Vector3 from = GlobalPosition;
+        Vector3 to = target.GlobalPosition + Vector3.Up * 0.8f;
+        Vector3 delta = to - from;
+        float dist = delta.Length();
+        if (dist < 0.05f) return true;
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool == null) return true;
+        float castDist = Mathf.Max(0.05f, dist - Constants.BlockSize * 0.55f);
+        using var hit = tool.Raycast(from, delta / dist, castDist);
+        return hit == null;
+    }
+
+    private void ProbeAi003Ahead(Vector3 heading, float radius,
+        out bool footSolid, out bool torsoBlocked, out bool headBlocked,
+        out bool aboveHeadBlocked, out bool stepPossible, out bool ledgeNoFloor)
+    {
+        footSolid = false;
+        torsoBlocked = false;
+        headBlocked = false;
+        aboveHeadBlocked = false;
+        stepPossible = false;
+        ledgeNoFloor = false;
+        var terrain = Player?.MainScene?.Terrain;
+        if (terrain == null || heading.LengthSquared() < 0.000001f) return;
+        using var tool = terrain.GetVoxelTool();
+        if (tool == null) return;
+
+        float halfHeight = Ai003ColliderHalfHeight();
+        Vector3 feet = GlobalPosition - Vector3.Up * halfHeight;
+        Vector3 probe = feet + heading * (radius + 0.06f) + Vector3.Up * 0.05f;
+        Vector3I feetCell = FluidSystem.WorldToCell(probe);
+        bool Solid(Vector3I cell) => Blocks.IsSolidModel((int)tool.GetVoxel(cell));
+
+        footSolid = Solid(feetCell);
+        torsoBlocked = Solid(feetCell + Vector3I.Up);
+        headBlocked = Solid(feetCell + Vector3I.Up * 2);
+        aboveHeadBlocked = Solid(feetCell + Vector3I.Up * 3);
+        // Terraria AI_003 zombies/skeletons are 40-46 px tall: after stepping
+        // onto a 16 px ledge the feet occupy the old feet cell + 1, head + 3.
+        // Our 3D capsule is 1.9 m (3.8 voxels), so require cell +4 clear too.
+        stepPossible = footSolid && !torsoBlocked && !headBlocked &&
+            !aboveHeadBlocked && !Solid(feetCell + Vector3I.Up * 4);
+
+        bool floorAhead = Solid(feetCell + Vector3I.Down);
+        Vector3I nextCell = FluidSystem.WorldToCell(probe + heading * (Constants.BlockSize * 0.99f));
+        bool floorNext = Solid(nextCell + Vector3I.Down);
+        bool verticallyClear = !footSolid && !torsoBlocked && !headBlocked && !aboveHeadBlocked;
+        ledgeNoFloor = verticallyClear && !floorAhead && !floorNext;
+    }
+
+    private PlacedHouseItem? FindAi003DoorAhead(Vector3 heading)
+    {
+        var main = Player?.MainScene;
+        if (main?.GetTree() == null || heading.LengthSquared() < 0.000001f) return null;
+        PlacedHouseItem? result = null;
+        float bestDistance = float.MaxValue;
+        foreach (Node node in GetTree().GetNodesInGroup("placed_doors"))
+        {
+            if (node is not PlacedHouseItem door || door.IsQueuedForDeletion() ||
+                door.GetParent() != main || door.IsOpen) continue;
+            Vector3 delta = door.GlobalPosition - GlobalPosition;
+            if (Mathf.Abs(delta.Y) > 1.8f) continue;
+            Vector3 flat = Horizontal3(delta);
+            float forward = flat.Dot(heading);
+            if (forward < 0.15f || forward > 1.7f) continue;
+            float lateral = Mathf.Abs(flat.Dot(new Vector3(-heading.Z, 0f, heading.X)));
+            if (lateral > 1.3f) continue;
+            float distance = flat.Length();
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                result = door;
+            }
+        }
+        return result;
+    }
+
+    private void TickAi003Fighter(float dt)
+    {
+        if (!_ai003FighterActive || IsDead || dt <= 0f)
+        {
+            _ai003FighterDisplayVelocity = Vector3.Zero;
+            return;
+        }
+        _ai003FighterTickAccumulator += dt * 60f;
+        int steps = (int)_ai003FighterTickAccumulator;
+        if (steps <= 0)
+        {
+            _ai003FighterDisplayVelocity = Vector3.Zero;
+            return;
+        }
+        _ai003FighterTickAccumulator -= steps;
+        if (steps > 8) steps = 8;
+        for (int i = 0; i < steps; i++)
+        {
+            if (IsDead) break;
+            StepAi003FighterRuntimeTick();
+        }
+        _ai003FighterDisplayVelocity = Horizontal3(_ai003FighterState.VelocityPx) *
+            (Ai003FighterPixel * 60f);
+    }
+
+    private void StepAi003FighterRuntimeTick()
+    {
+        Player? target = Player;
+        var main = Player?.MainScene;
+        bool targetValid = target != null && GodotObject.IsInstanceValid(target) && !target.IsDead;
+        Vector3 targetHeading = Vector3.Zero;
+        bool targetAtOrAboveBottom = false;
+        bool playerOverlap = false;
+        float horizontalDistancePx = 900f;
+        float verticalDeltaPx = 0f;
+        float playerBottom = GlobalPosition.Y;
+        if (targetValid && target != null)
+        {
+            targetHeading = Normalize3Heading(target.GlobalPosition - GlobalPosition);
+            playerBottom = target.GlobalPosition.Y - target.FeetOffsetY;
+            Vector3 delta = target.GlobalPosition - GlobalPosition;
+            float horizontal = new Vector2(delta.X, delta.Z).Length();
+            horizontalDistancePx = horizontal / Ai003FighterPixel;
+            verticalDeltaPx = delta.Y / Ai003FighterPixel;
+            playerOverlap = horizontal < 0.85f && Mathf.Abs(delta.Y) < 1.5f;
+        }
+
+        bool onFloor = ProbeAi003Grounded();
+        float halfHeight = Ai003ColliderHalfHeight();
+        float selfBottom = GlobalPosition.Y - halfHeight;
+        float selfTop = GlobalPosition.Y + halfHeight;
+        if (targetValid)
+        {
+            // TargetClosest for aiStyle 3 sets directionY = -1 when the player's
+            // bottom is at or above the NPC bottom (NPC.cs 64785-64789, 47288).
+            targetAtOrAboveBottom = playerBottom >= selfBottom - 0.01f;
+        }
+
+        DepthLayer layer = Ai003FighterDepthLayer();
+        bool night = main?.DayCycleNode?.IsNight == true;
+        bool dayAboveSurface = !night && layer == DepthLayer.Surface;
+        bool graveyard = main?.Graveyard?.ZoneActive == true;
+        bool eclipse = main?.WorldEvents?.IsSolarEclipse == true;
+        bool discouraged = dayAboveSurface && !SpawnedFromStatue && !graveyard && !eclipse &&
+            !_ai003FighterProfile.DayDiscouragedImmune;
+
+        // Vanilla compares current position against oldPosition captured before
+        // the previous tick's collision move; capture this tick's start position
+        // now so the next tick observes whether this tick moved.
+        bool moved = _ai003FighterHasLastPos &&
+            Horizontal3(GlobalPosition - _ai003FighterLastPos).LengthSquared() > 0.00000001f;
+        _ai003FighterLastPos = GlobalPosition;
+        _ai003FighterHasLastPos = true;
+        bool justHit = _ai003FighterJustHit;
+        _ai003FighterJustHit = false;
+
+        Vector3 heading = Normalize3Heading(_ai003FighterState.Heading);
+        if (heading.LengthSquared() < 0.000001f)
+            heading = targetHeading.LengthSquared() > 0.000001f ? targetHeading : Vector3.Right;
+        // The pure step updates TargetClosest before the movement probes; use the
+        // expected post-target heading so look-ahead matches that tick's facing.
+        Vector3 probeHeading = heading;
+        if (_ai003FighterState.Ai3 < Ai003FighterStuckThresholdTicks && !discouraged &&
+            targetValid && targetHeading.LengthSquared() > 0.000001f)
+            probeHeading = targetHeading;
+
+        float radius = Ai003ColliderRadius();
+        ProbeAi003Ahead(probeHeading, radius,
+            out bool footSolid, out bool torsoBlocked, out bool headBlocked,
+            out bool aboveHeadBlocked, out bool stepPossible, out bool ledgeNoFloor);
+        PlacedHouseItem? door = FindAi003DoorAhead(probeHeading);
+        bool doorAhead = door != null;
+        bool doorLocked = door?.IsDoorLocked == true;
+
+        bool expert = LootComponent.IsExpertDifficulty(main?.WorldDifficulty);
+        bool expertJump = false;
+        if (targetValid && target != null && expert && onFloor &&
+            horizontalDistancePx < Ai003FighterExpertHorizontalLimitPx &&
+            playerBottom > selfTop)
+        {
+            float verticalGapPx = (playerBottom - selfTop) / Ai003FighterPixel;
+            if (verticalGapPx > 0f && verticalGapPx < Ai003FighterExpertVerticalLimitPx &&
+                Ai003WorldCanHit(target))
+                expertJump = true;
+        }
+
+        float maxHealth = Health != null ? Mathf.Max(1, Health.MaxHealth) : 1;
+        float lifeFraction = Health != null
+            ? Mathf.Clamp((float)Health.CurrentHealth / maxHealth, 0f, 1f)
+            : 1f;
+
+        var ctx = new Ai003FighterContext
+        {
+            TargetHeading = targetHeading,
+            TargetValid = targetValid,
+            Discouraged = discouraged,
+            DayAboveSurface = dayAboveSurface,
+            OnFloor = onFloor,
+            MovedHorizontally = moved,
+            JustHit = justHit,
+            PlayerOverlap = playerOverlap,
+            AheadFootSolid = footSolid,
+            AheadTorsoBlocked = torsoBlocked,
+            AheadHeadBlocked = headBlocked,
+            AheadAboveHeadBlocked = aboveHeadBlocked,
+            TinyStepOffset = false,
+            StepUpPossible = stepPossible,
+            LedgeAheadNoFloor = ledgeNoFloor,
+            TargetAtOrAboveBottom = targetAtOrAboveBottom,
+            ExpertJumpAvailable = expertJump,
+            HorizontalDistanceToTargetPx = horizontalDistancePx,
+            VerticalCenterDeltaPx = verticalDeltaPx,
+            DoorAhead = doorAhead,
+            DoorLocked = doorLocked,
+            LifeFraction = lifeFraction,
+        };
+        _ai003FighterState = StepAi003FighterState(_ai003FighterState, _ai003FighterProfile, ctx);
+        if (_ai003FighterState.JumpedThisTick)
+            _ai003FighterJumps++;
+        if (_ai003FighterState.LungeThisTick)
+            _ai003FighterLunges++;
+
+        if (_ai003FighterState.DoorInteractRequested)
+        {
+            if (door != null && !door.IsDoorLocked && main != null &&
+                door.UseDoorFrom(main, GlobalPosition))
+                _ai003FighterDoorInteractions++;
+            else
+                _ai003FighterState.Ai3 = Ai003FighterStuckThresholdTicks;
+        }
+
+        // Vanilla snaps the NPC up one tile (<= 16.1 px) before movement when
+        // a one-tile step with 3 tiles of headroom is ahead. In 3D the capsule
+        // needs four clear voxels above the lifted feet; the probe above checks
+        // them. Also shift the capsule center over the step cell (capsule
+        // radius + skin) so the rounded bottom is supported by the raised tile
+        // instead of clipping its side while falling.
+        Vector3 stateHeading = Normalize3Heading(_ai003FighterState.Heading);
+        float stateAlong = Horizontal3(_ai003FighterState.VelocityPx).Dot(stateHeading);
+        if (onFloor && stepPossible && _ai003FighterState.VelocityPx.Y <= 0.001f &&
+            stateAlong > 0.05f)
+        {
+            GlobalPosition += Vector3.Up * (Constants.BlockSize + 0.02f) +
+                stateHeading * (radius + 0.08f);
+            _ai003FighterStepUps++;
+        }
+
+        Vector3 motion = _ai003FighterState.VelocityPx * Ai003FighterPixel;
+        var collision = MoveAndCollide(motion);
+        if (collision != null)
+        {
+            Vector3 normal = collision.GetNormal();
+            if (normal.Y > 0.5f && _ai003FighterState.VelocityPx.Y <= 0f)
+            {
+                _ai003FighterState.VelocityPx.Y = 0f;
+            }
+            else if (normal.Y < -0.5f && _ai003FighterState.VelocityPx.Y > 0f)
+            {
+                _ai003FighterState.VelocityPx.Y = 0f;
+            }
+            Vector3 normalHorizontal = Horizontal3(normal);
+            if (normalHorizontal.LengthSquared() > 0.01f)
+            {
+                normalHorizontal = normalHorizontal.Normalized();
+                Vector3 horizontal = Horizontal3(_ai003FighterState.VelocityPx);
+                float into = horizontal.Dot(normalHorizontal);
+                if (into < 0f)
+                {
+                    horizontal -= normalHorizontal * into;
+                    _ai003FighterState.VelocityPx.X = horizontal.X;
+                    _ai003FighterState.VelocityPx.Z = horizontal.Z;
+                }
+            }
+        }
+
+    }
+
+    public void ResetAi003FighterForTest(Vector3 heading)
+    {
+        if (!_ai003FighterActive) return;
+        ResetAi003FighterState();
+        SetAi003Heading(ref _ai003FighterState, heading);
+        if (Mathf.Abs(_ai003FighterState.Heading.X) > 0.0001f)
+            _ai003FighterState.FacingSign = _ai003FighterState.Heading.X < 0f ? -1 : 1;
+    }
+
+    public void SetAi003FighterStateForTest(float ai0, float ai1, float ai2, float ai3,
+        Vector3 velocityPx, Vector3 heading)
+    {
+        _ai003FighterState.Ai0 = ai0;
+        _ai003FighterState.Ai1 = ai1;
+        _ai003FighterState.Ai2 = ai2;
+        _ai003FighterState.Ai3 = ai3;
+        _ai003FighterState.VelocityPx = velocityPx;
+        Vector3 normalized = Normalize3Heading(heading);
+        _ai003FighterState.Heading = normalized.LengthSquared() > 0.000001f
+            ? normalized
+            : Vector3.Right;
+        if (Mathf.Abs(_ai003FighterState.Heading.X) > 0.0001f)
+            _ai003FighterState.FacingSign = _ai003FighterState.Heading.X < 0f ? -1 : 1;
+    }
+
+    /// <summary>Test hook: run fixed 60 Hz runtime ticks with physics processing disabled.</summary>
+    public void AdvanceAi003FighterForTest(int ticks)
+    {
+        if (!_ai003FighterActive) return;
+        for (int i = 0; i < Mathf.Max(0, ticks); i++)
+        {
+            if (IsDead) return;
+            StepAi003FighterRuntimeTick();
+        }
+    }
+}

@@ -233,6 +233,8 @@ public partial class Enemy : Entity
             ConfigureDemon();
         if (ResolveAi001SlimeKind(TypeId) != Ai001SlimeKind.None)
             ConfigureAi001Slime();
+        if (ResolveAi003FighterProfile(TypeId).Valid)
+            ConfigureAi003Fighter();
         ApplySlimeTint();
         ApplyEnemySprite();
         _model3d = EnemyModel3D.TryAttach(this);
@@ -554,6 +556,13 @@ public partial class Enemy : Entity
         {
             float scale = Ai001SlimePixel * 60f;
             _ai001State.VelocityPx += Velocity / scale;
+            Velocity = Vector3.Zero;
+        }
+        if (_ai003FighterActive)
+        {
+            float scale = Ai003FighterPixel * 60f;
+            _ai003FighterState.VelocityPx += Velocity / scale;
+            _ai003FighterJustHit = true;
             Velocity = Vector3.Zero;
         }
         if (TypeId == "TargetDummy")
@@ -1151,6 +1160,23 @@ public partial class Enemy : Entity
             Velocity = Vector3.Zero;
             TickEntityBaseStatus((float)delta);
             _model3d?.Update((float)delta);
+            return;
+        }
+        if (_ai003FighterActive && !IsDead)
+        {
+            // Vanilla AI_003_Fighters generic ground chase, step-up, door and jump core.
+            TickAi003Fighter((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion())
+            {
+                Velocity = Vector3.Zero;
+                return;
+            }
+            // Display only: EnemyModel3D reads Velocity for yaw/gait, then zero it
+            // so OnDamage knockback never folds a stale locomotion velocity.
+            Velocity = _ai003FighterDisplayVelocity;
+            TickEntityBaseStatus((float)delta);
+            _model3d?.Update((float)delta);
+            Velocity = Vector3.Zero;
             return;
         }
         if (_palGuardTarget != null && !_palGuardReleased)

@@ -183,6 +183,8 @@ public partial class Enemy : Entity
         if (TypeId is "Piranha" or "CorruptGoldfish" or "CrimsonGoldfish" or "BloodFeeder" or
             "Shark" or "AnglerFish" or "Arapaima")
             ConfigureFishAi016();
+        if (TypeId == "GraniteFlyer")
+            ConfigureGraniteFlyer();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -467,6 +469,13 @@ public partial class Enemy : Entity
             float scale = JellyfishPixel * 60f;
             _jellyfishState.VelocityPx += Velocity / scale;
             Velocity = Vector3.Zero;
+        }
+        if (_graniteFlyerActive)
+        {
+            float scale = GraniteFlyerPixel * 60f;
+            _graniteFlyerState.VelocityPx += Velocity / scale;
+            Velocity = Vector3.Zero;
+            _graniteFlyerJustHit = true;
         }
         if (TypeId == "TargetDummy")
         {
@@ -1387,6 +1396,19 @@ public partial class Enemy : Entity
             IsFlying = true; // AI_016 integrates its own water/dry gravity and collisions
             base._PhysicsProcess(delta);
             IsFlying = wasFlying;
+            return;
+        }
+        if (_graniteFlyerActive && !IsDead)
+        {
+            // Vanilla AI_091 Granite Elemental line-of-sight chase and axis pathing.
+            TickGraniteFlyer((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = Vector3.Zero;
+            bool wasFlying = IsFlying;
+            IsFlying = true; // skip Entity gravity; AI_091 applies its own 0.3 px/tick^2 during ai[0]=-1
+            base._PhysicsProcess(delta);
+            IsFlying = wasFlying;
+            _model3d?.Update((float)delta);
             return;
         }
         if (_swordProjectileActive && !IsDead)

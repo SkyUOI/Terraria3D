@@ -188,6 +188,8 @@ public partial class Enemy : Entity
         if (TypeId is "WallCreeperWall" or "JungleCreeperWall" or "BlackRecluseWall" or
             "BloodCrawlerWall" or "DesertScorpionWall")
             ConfigureWallCreeperAi040();
+        if (TypeId is "ShadowFlameApparition" or "AncientCultistSquidhead")
+            ConfigureAi086();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -1429,6 +1431,19 @@ public partial class Enemy : Entity
             Velocity = Vector3.Zero;
             bool wasFlying = IsFlying;
             IsFlying = true; // noGravity = true
+            base._PhysicsProcess(delta);
+            IsFlying = wasFlying;
+            _model3d?.Update((float)delta);
+            return;
+        }
+        if (_ai086Active && !IsDead)
+        {
+            // Vanilla AI_086 Shadowflame Apparition / Ancient Vision flight machine.
+            TickAi086((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = Vector3.Zero;
+            bool wasFlying = IsFlying;
+            IsFlying = true; // noGravity + noTileCollide
             base._PhysicsProcess(delta);
             IsFlying = wasFlying;
             _model3d?.Update((float)delta);

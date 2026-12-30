@@ -158,6 +158,8 @@ public partial class Enemy : Entity
             "DemonEyeOwl" or "DemonEyeSpaceship" or "PigronCorruption" or
             "PigronHallow" or "PigronCrimson" or "TheHungryII")
             ConfigureAi002();
+        if (TypeId is "Pixie" or "FloatyGross" or "Ghost" or "Reaper")
+            ConfigureAi022();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -394,6 +396,13 @@ public partial class Enemy : Entity
         {
             float scale = Ai002Pixel * 60f;
             _ai002State.VelocityPx += Velocity / scale;
+            Velocity = Vector3.Zero;
+        }
+        if (_ai022Active)
+        {
+            float scale = Ai022Pixel * 60f;
+            _ai022State.VelocityPx += Velocity / scale;
+            _ai022State.Cycle = 0f;
             Velocity = Vector3.Zero;
         }
         if (_swordProjectileActive)
@@ -1165,6 +1174,19 @@ public partial class Enemy : Entity
         {
             // Vanilla AI_002 floating eyes, Wandering Eye, The Hungry II and Pigron.
             TickAi002((float)delta);
+            Velocity = Vector3.Zero;
+            bool wasFlying = IsFlying;
+            IsFlying = true; // noGravity = true
+            base._PhysicsProcess(delta);
+            IsFlying = wasFlying;
+            _model3d?.Update((float)delta);
+            return;
+        }
+        if (_ai022Active && !IsDead)
+        {
+            // Vanilla AI_022 Pixie / Floaty Gross / Ghost / Reaper hovering flyers.
+            TickAi022((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
             Velocity = Vector3.Zero;
             bool wasFlying = IsFlying;
             IsFlying = true; // noGravity = true

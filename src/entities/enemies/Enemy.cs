@@ -185,6 +185,9 @@ public partial class Enemy : Entity
             ConfigureFishAi016();
         if (TypeId == "GraniteFlyer")
             ConfigureGraniteFlyer();
+        if (TypeId is "WallCreeperWall" or "JungleCreeperWall" or "BlackRecluseWall" or
+            "BloodCrawlerWall" or "DesertScorpionWall")
+            ConfigureWallCreeperAi040();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -476,6 +479,13 @@ public partial class Enemy : Entity
             _graniteFlyerState.VelocityPx += Velocity / scale;
             Velocity = Vector3.Zero;
             _graniteFlyerJustHit = true;
+        }
+        if (_wallCreeperAi040Active)
+        {
+            float scale = WallCreeperPixel * 60f;
+            _wallCreeperState.VelocityPx += Velocity / scale;
+            Velocity = Vector3.Zero;
+            _wallCreeperJustHit = true;
         }
         if (TypeId == "TargetDummy")
         {
@@ -1406,6 +1416,19 @@ public partial class Enemy : Entity
             Velocity = Vector3.Zero;
             bool wasFlying = IsFlying;
             IsFlying = true; // skip Entity gravity; AI_091 applies its own 0.3 px/tick^2 during ai[0]=-1
+            base._PhysicsProcess(delta);
+            IsFlying = wasFlying;
+            _model3d?.Update((float)delta);
+            return;
+        }
+        if (_wallCreeperAi040Active && !IsDead)
+        {
+            // Vanilla AI_040 wall-creeper wall forms grid-snap flight and expert spit.
+            TickWallCreeperAi040((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = Vector3.Zero;
+            bool wasFlying = IsFlying;
+            IsFlying = true; // noGravity = true
             base._PhysicsProcess(delta);
             IsFlying = wasFlying;
             _model3d?.Update((float)delta);

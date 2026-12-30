@@ -88,6 +88,9 @@ public partial class Enemy
         public bool HasGnome;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
+        public bool BreaksDoorOnOpen; // GoblinPeon 26 kills the door instead of opening
+        public float DoorProgressPerPush; // 5 normally, 6 for GoblinThief 27
+        public bool GoblinArmyDayExempt; // NotDiscouraged during invasionType 1
         public float BaseMaxSpeedPx;
         public float AccelPx;
         public float Drag;
@@ -387,6 +390,12 @@ public partial class Enemy
     public const float Ai003FighterGnomeJumpPx = 8f;
     public const float Ai003FighterGnomeRedirectSpeedPx = 3f;
     public const int Ai003FighterGnomeCeilingCheckUpVoxels = 8;
+    // Goblin family AI_003 speeds and Thief door bonus (NPC.cs 48711-48743, 50604-50608).
+    public const float Ai003FighterGoblinPeonMaxSpeedPx = 1.5f;
+    public const float Ai003FighterGoblinThiefMaxSpeedPx = 2f;
+    public const float Ai003FighterGoblinWarriorMaxSpeedPx = 1f;
+    public const float Ai003FighterGoblinScoutMaxSpeedPx = 1.5f;
+    public const float Ai003FighterGoblinThiefDoorProgressPerPush = 6f;
 
     private static readonly Vector3I[] Ai003WallNormals =
     [
@@ -479,6 +488,9 @@ public partial class Enemy
     public bool Ai003HasVampire => _ai003FighterProfile.HasVampire;
     public bool Ai003HasGnome => _ai003FighterProfile.HasGnome;
     public bool Ai003GnomePetrified => _ai003FighterGnomePetrified;
+    public bool Ai003BreaksDoorOnOpen => _ai003FighterProfile.BreaksDoorOnOpen;
+    public float Ai003DoorProgressPerPush => _ai003FighterProfile.DoorProgressPerPush;
+    public bool Ai003GoblinArmyDayExempt => _ai003FighterProfile.GoblinArmyDayExempt;
     public int Ai003LihzahrdTransforms => _ai003FighterLihzahrdTransforms;
     public int Ai003ChaosTeleports => _ai003FighterChaosTeleports;
     public int Ai003VampireBatTransforms => _ai003FighterVampireBatTransforms;
@@ -531,6 +543,9 @@ public partial class Enemy
             bool lihzahrd = false, bool lihzahrdCrawler = false,
             bool chaosElemental = false, bool medusa = false,
             bool butcher = false, bool vampire = false, bool gnome = false,
+            bool breaksDoorOnOpen = false,
+            float doorProgressPerPush = Ai003FighterDoorProgressPerPush,
+            bool goblinArmyDayExempt = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
@@ -565,6 +580,9 @@ public partial class Enemy
                 HasButcher = butcher,
                 HasVampire = vampire,
                 HasGnome = gnome,
+                BreaksDoorOnOpen = breaksDoorOnOpen,
+                DoorProgressPerPush = doorProgressPerPush,
+                GoblinArmyDayExempt = goblinArmyDayExempt,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
                 AccelPx = mummy ? Ai003FighterMummyAccelPx : accel,
@@ -735,6 +753,22 @@ public partial class Enemy
             // placed GardenGnome in wind/day or no-LOS stall/jump exceptions.
             "Gnome" => P(Ai003FighterGnomeMaxSpeedPx, doorPushAllowed: false,
                 gnome: true),
+
+            // Goblin family (NPC.cs 48711-48743, 49234, 50604-50645, 50825):
+            // Peon 1.5 px/tick + breaks door at open threshold; Thief 2.0 +
+            // +1 door progress per push; Warrior generic 1.0; Scout 1.5 and
+            // day-immune. Peon/Thief/Warrior ignore daytime discouragement
+            // while the Goblin Army invasion is active.
+            "GoblinPeon" => P(Ai003FighterGoblinPeonMaxSpeedPx,
+                breaksDoorOnOpen: true, goblinArmyDayExempt: true),
+            "GoblinThief" => P(Ai003FighterGoblinThiefMaxSpeedPx,
+                goblinArmyDayExempt: true,
+                doorProgressPerPush:
+                    Ai003FighterGoblinThiefDoorProgressPerPush),
+            "GoblinWarrior" => P(Ai003FighterGoblinWarriorMaxSpeedPx,
+                goblinArmyDayExempt: true),
+            "GoblinScout" => P(Ai003FighterGoblinScoutMaxSpeedPx,
+                dayImmune: true),
 
             // Butcher 460: max speed 3 + missing life * 3, accel ramps down
             // from 0.1 by x0.8 at each 2..5.5 px/tick threshold, overspeed
@@ -1873,7 +1907,7 @@ public partial class Enemy
                         state.Ai1 = 0f;
                     state.Ai1 += ctx.InsideUnbreakableWalls
                         ? Ai003FighterDoorProgressUnbreakableWalls
-                        : Ai003FighterDoorProgressPerPush;
+                        : profile.DoorProgressPerPush;
                     along = -0.5f;
                     horizontal = heading * along + lateral;
                     state.VelocityPx.X = horizontal.X;
@@ -1881,7 +1915,16 @@ public partial class Enemy
                     if (state.Ai1 >= Ai003FighterDoorOpenProgress)
                     {
                         state.Ai1 = Ai003FighterDoorOpenProgress;
-                        state.DoorInteractRequested = true;
+                        if (profile.BreaksDoorOnOpen)
+                        {
+                            // NPC.cs 50624-50628: GoblinPeon destroys the door
+                            // at flag29 instead of opening it.
+                            state.DoorBreakRequested = true;
+                        }
+                        else
+                        {
+                            state.DoorInteractRequested = true;
+                        }
                         if (ctx.DoorLocked)
                             state.Ai3 = stuckThreshold;
                     }
@@ -2701,8 +2744,10 @@ public partial class Enemy
         bool eclipse = main?.WorldEvents?.IsSolarEclipse == true;
         bool bloodMoon = main?.WorldEvents?.IsBloodMoon == true;
         bool goodWorld = WorldPlan.GetGoodWorld;
+        bool goblinArmy = main?.WorldEvents?.ActiveInvasion == "GoblinArmy";
         bool discouraged = dayAboveSurface && !SpawnedFromStatue && !graveyard && !eclipse &&
-            !_ai003FighterProfile.DayDiscouragedImmune;
+            !_ai003FighterProfile.DayDiscouragedImmune &&
+            !(goblinArmy && _ai003FighterProfile.GoblinArmyDayExempt);
 
         // Vanilla compares current position against oldPosition captured before
         // the previous tick's collision move; capture this tick's start position

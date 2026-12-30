@@ -371,9 +371,9 @@ public partial class MagicProjectile : Node3D
                 // Item 1121 shoots Projectile 181 (aiStyle 36): penetrate 3, timeLeft 600,
                 // homing at 6 px/tick within 800 px, shared static immunity 10 ticks.
                 SpriteName = "Projectile_181";
-                SpriteFrames = 3;
+                SpriteFrames = 4;
                 SpriteColumns = 1;
-                SpriteRows = 3;
+                SpriteRows = 4;
                 SpritePixelWorldSize = 0.04f;
                 SpriteFps = 14f;
                 if (Velocity.LengthSquared() > 0.0001f)
@@ -404,6 +404,69 @@ public partial class MagicProjectile : Node3D
                 LifeSeconds = 6f;
                 CollisionRadius = 0.4f;
                 DieOnTerrain = true;
+                break;
+            case "WandOfSparking":
+                // Item 3069 shoots Projectile 954: magic spark, speed 7 px/tick, penetrate 2.
+                SpriteName = "Projectile_954";
+                SpriteFrames = 1;
+                SpriteColumns = 1;
+                SpriteRows = 1;
+                SpritePixelWorldSize = 0.03f;
+                SpriteFps = 10f;
+                if (Velocity.LengthSquared() > 0.0001f)
+                    Velocity = Velocity.Normalized() * (7f * (0.5f / 16f) * 60f);
+                PierceRemaining = 2;
+                LifeSeconds = 60f;
+                CollisionRadius = 0.4f;
+                DieOnTerrain = true;
+                break;
+            case "BubbleGun":
+                // Item 2623 shoots Projectile 410 (aiStyle 72): speed 15 px/tick,
+                // liquid drag 0.96/tick, timeLeft 100 ticks, penetrate 1.
+                if (Velocity.LengthSquared() > 0.0001f)
+                    Velocity = Velocity.Normalized() * (15f * (0.5f / 16f) * 60f);
+                AirDragPerTick = 0.96f;
+                LifeSeconds = 100f / 60f;
+                PierceRemaining = 1;
+                CollisionRadius = 0.45f;
+                DieOnTerrain = true;
+                break;
+            case "BookStaff":
+                // Item 3852 shoots Projectile 712: speed 11 px/tick with extraUpdates 1,
+                // timeLeft 600 updates (5s), penetrate 1, 8-frame sprite.
+                if (Velocity.LengthSquared() > 0.0001f)
+                    Velocity = Velocity.Normalized() * (11f * 2f * (0.5f / 16f) * 60f);
+                LifeSeconds = 5f;
+                PierceRemaining = 1;
+                CollisionRadius = 0.45f;
+                DieOnTerrain = true;
+                break;
+            case "NettleBurst":
+                // Item 788 shoots Projectile 150 (aiStyle 4 chain): penetrate -1,
+                // tileCollide false; approximate 8-chain segments as one 0.8s piercing shard.
+                SpriteName = "Projectile_150";
+                SpriteFrames = 1;
+                SpriteColumns = 1;
+                SpriteRows = 1;
+                SpritePixelWorldSize = 0.03f;
+                SpriteFps = 10f;
+                if (Velocity.LengthSquared() > 0.0001f)
+                    Velocity = Velocity.Normalized() * (32f * (0.5f / 16f) * 60f);
+                PierceRemaining = int.MaxValue;
+                LifeSeconds = 48f / 60f;
+                CollisionRadius = 0.8f;
+                DieOnTerrain = false;
+                break;
+            case "RazorbladeTyphoon":
+                // Item 2622 shoots Projectile 409: penetrate -1, timeLeft 300 with
+                // extraUpdates 2 (1.667s), unlimited tile bounces at full speed.
+                PierceRemaining = int.MaxValue;
+                LifeSeconds = 300f / (3f * 60f);
+                BounceOnTerrain = true;
+                MaxTerrainBounces = -1;
+                TerrainBounceDamping = 1f;
+                DieOnTerrain = true;
+                CollisionRadius = 0.75f;
                 break;
             case "WaspGun":
                 // Item 1155 shoots Projectile 189 (aiStyle 36): penetrate 3, timeLeft 600,

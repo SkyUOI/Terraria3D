@@ -26,6 +26,9 @@ public partial class Npc : Entity
     /// <summary>Whether this NPC has moved into the world permanently.</summary>
     public bool HasMovedIn { get; set; }
 
+    /// <summary>Vanilla NPC.homelessDespawn: unhoused arrival departs at dusk/evening.</summary>
+    public bool VanillaHomelessDespawn { get; set; }
+
     /// <summary>Where the NPC returns when idle.</summary>
     public Vector3 HomePosition { get; set; }
 

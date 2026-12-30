@@ -121,6 +121,8 @@ public partial class SpawnManager : Node3D
 
     public bool HasPendingBossSpawn => !string.IsNullOrEmpty(_pendingBossType);
     public string PendingBossType => _pendingBossType;
+    /// <summary>Remaining seconds before the scheduled pending boss spawns.</summary>
+    public float PendingBossDelay => _pendingBossDelay;
 
     public void ScheduleBossSpawn(string typeId, float delay)
     {

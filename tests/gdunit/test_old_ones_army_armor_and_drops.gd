@@ -322,7 +322,7 @@ func test_t1_t2_boss_weapons_basic_behaviors() -> void:
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
 
-	# Tome of Infinite Wisdom (BookStaff): 20 mana -> Projectile_712 magic shot, 36 damage, pierce 2.
+	# Tome of Infinite Wisdom (BookStaff): 20 mana -> Projectile_712 magic shot, 36 damage, pierce 1.
 	player.Mana = 200
 	player.ClearMainInventory()
 	player.GiveItem("BookStaff", 1)
@@ -335,7 +335,7 @@ func test_t1_t2_boss_weapons_basic_behaviors() -> void:
 	if tomes.size() == 1:
 		assert_int(int(tomes[0].Kind)).is_equal(2) # DamageType.Magic
 		assert_int(int(tomes[0].Damage)).is_equal(36)
-		assert_int(int(tomes[0].PierceRemaining)).is_equal(2)
+		assert_int(int(tomes[0].PierceRemaining)).is_equal(1)
 		assert_int(int(tomes[0].SpriteFrames)).is_equal(8)
 	await _clear_projectiles()
 

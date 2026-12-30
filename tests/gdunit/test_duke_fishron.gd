@@ -465,7 +465,7 @@ func test_fishron_drop_weapons_behaviors() -> void:
 		var typhoon = magic[0]
 		assert_str(typhoon.SpriteName).is_equal("Projectile_409")
 		assert_int(typhoon.SpriteFrames).is_equal(3)
-		assert_int(typhoon.PierceRemaining).is_equal(3)
+		assert_int(typhoon.PierceRemaining).is_greater(1000000)
 		var dmg_r: int = int(typhoon.Damage)
 		assert_bool(dmg_r == 85 or dmg_r == 170).override_failure_message(
 			"RazorbladeTyphoon damage should be 85 (or crit 170), got %d" % dmg_r).is_true()

@@ -97,6 +97,23 @@ public partial class SoundManager : Node
     public float LastPlayedVolumeScale { get; private set; } = 1f;
     public float LastPlayedPitchOffset { get; private set; }
     public float LastPlayedPitchJitter { get; private set; }
+    /// <summary>Bus used by the most recent 2D sound (Effects or Ambient).</summary>
+    public string LastSoundBus { get; private set; } = "Effects";
+
+    /// <summary>
+    /// Named ambient assets whose vanilla SoundID style uses SoundType.Ambient
+    /// (Thunder type 43 plus trackable blizzard/liquid loops).
+    /// </summary>
+    public static bool IsAmbientSoundName(string soundName)
+    {
+        if (string.IsNullOrEmpty(soundName)) return false;
+        if (soundName.StartsWith("Thunder_", StringComparison.Ordinal)) return true;
+        if (soundName.StartsWith("liquids_honey_water_", StringComparison.Ordinal) ||
+            soundName.StartsWith("liquids_honey_lava_", StringComparison.Ordinal) ||
+            soundName.StartsWith("liquids_water_lava_", StringComparison.Ordinal))
+            return true;
+        return soundName is "blizzard_inside_building_loop" or "blizzard_strong_loop";
+    }
 
     // ── 3D spatial SFX telemetry ───────────────────────────────────────
     public int SpatialPlayedCount { get; private set; }
@@ -104,6 +121,8 @@ public partial class SoundManager : Node
     public string LastSpatialSound { get; private set; } = string.Empty;
     public Vector3 LastSpatialPosition { get; private set; }
     public float LastSpatialMaxDistance { get; private set; }
+    /// <summary>Bus used by the most recent spatial SFX (Effects or Ambient).</summary>
+    public string LastSpatialBus { get; private set; } = "Effects";
     public int SpatialPoolSize => Pool3DSize;
     public int SpatialVoiceCursor => _cursor3D;
     public float DefaultSpatialDistance => DefaultSpatialMaxDistance;
@@ -143,6 +162,24 @@ public partial class SoundManager : Node
     public string MusicDeferReason => _musicDeferReason;
     public int MusicTransitionCount { get; private set; }
     public MusicRouteContext LastMusicContext { get; private set; } = new();
+    /// <summary>Vanilla NPC.MaxMoonLordCountdown default (3600 ticks = 60 s).</summary>
+    public const int MoonLordCountdownMaxTicks = 3600;
+    public int MoonLordCountdownTicks { get; private set; }
+    /// <summary>Main.UpdateAudio Moon Lord doom countdown music gain (0 during the final 20%).</summary>
+    public float MoonLordCountdownGain { get; private set; } = 1f;
+
+    /// <summary>
+    /// Vanilla Main.UpdateAudio lines 9944-9957: while Moon Lord countdown is active,
+    /// music volume scales by (countdown/max)^2 while above 20% remaining,
+    /// then drops to 0 and curMusic becomes 0 for the final 20%.
+    /// </summary>
+    public static float ComputeMoonLordCountdownGain(int countdownTicks, int maxTicks = MoonLordCountdownMaxTicks)
+    {
+        if (countdownTicks <= 0 || maxTicks <= 0) return 1f;
+        float ratio = Mathf.Clamp((float)countdownTicks / maxTicks, 0f, 1f);
+        if (countdownTicks <= maxTicks * 0.2f) return 0f;
+        return ratio * ratio;
+    }
     /// <summary>SoundManager-owned vanilla Music_28/45 rain/wind ambient layers.</summary>
     public VanillaAmbientAudio? AmbientAudio => _ambientAudio;
     public VanillaAmbientAudio? AmbientAudioForTest => _ambientAudio;
@@ -318,6 +355,7 @@ public partial class SoundManager : Node
         LastPlayedVolumeScale = volumeScale;
         LastPlayedPitchOffset = pitchOffset;
         LastPlayedPitchJitter = pitchJitter;
+        LastSoundBus = ResolveSfxBus(IsAmbientSoundName(soundName));
         // Headless test/server runs keep the pool silent: there is no listener, and
         // skipping playback avoids audio-thread teardown races at process exit.
         if (!_audioEnabled) return;
@@ -328,6 +366,7 @@ public partial class SoundManager : Node
         _cursor = (_cursor + 1) % PoolSize;
         if (!GodotObject.IsInstanceValid(ch)) return;
 
+        ch.Bus = LastSoundBus;
         ch.Stream = stream;
         ch.VolumeDb = volumeDb;
         ch.PitchScale = 1f + pitchOffset + (float)GD.RandRange(-pitchJitter, pitchJitter);
@@ -347,8 +386,14 @@ public partial class SoundManager : Node
         float pitchJitter = 0.08f, float maxDistance = 0f) =>
         PlaySound3DInternal(soundName, worldPosition, volumeDb, pitchJitter, maxDistance, 0f, 1f);
 
+    private static string ResolveSfxBus(bool ambient)
+    {
+        if (ambient && AudioServer.GetBusIndex("Ambient") >= 0) return "Ambient";
+        return AudioServer.GetBusIndex("Effects") >= 0 ? "Effects" : "Master";
+    }
+
     private void PlaySound3DInternal(string soundName, Vector3 worldPosition, float volumeDb,
-        float pitchJitter, float maxDistance, float pitchOffset, float volumeScale)
+        float pitchJitter, float maxDistance, float pitchOffset, float volumeScale, bool ambient = false)
     {
         if (string.IsNullOrEmpty(soundName)) return;
         PlayedCount++;
@@ -360,6 +405,7 @@ public partial class SoundManager : Node
         LastSpatialSound = soundName;
         LastSpatialPosition = worldPosition;
         LastSpatialMaxDistance = maxDistance > 0f ? maxDistance : DefaultSpatialMaxDistance;
+        LastSpatialBus = ResolveSfxBus(ambient || IsAmbientSoundName(soundName));
         var stream = LocalAssets.Sound(soundName);
         if (stream == null)
         {
@@ -371,6 +417,7 @@ public partial class SoundManager : Node
         if (!_audioEnabled) return;
         if (!GodotObject.IsInstanceValid(ch)) return;
 
+        ch.Bus = LastSpatialBus;
         ch.Stream = stream;
         ch.VolumeDb = volumeDb;
         ch.PitchScale = 1f + pitchOffset + (float)GD.RandRange(-pitchJitter, pitchJitter);
@@ -430,7 +477,13 @@ public partial class SoundManager : Node
     {
         var resolution = VanillaLegacySoundCatalog.Resolve(type, style, nextInt);
         if (resolution == null) return null;
-        PlayResolution(resolution.Value, position, volumeScale, pitchOffset, volumeDb);
+        PlayResolution(
+            resolution.Value,
+            position,
+            volumeScale,
+            pitchOffset,
+            volumeDb,
+            ambient: VanillaLegacySoundCatalog.DoesSoundScaleWithAmbientVolume(type));
         return resolution;
     }
 
@@ -439,7 +492,8 @@ public partial class SoundManager : Node
         Vector3? position,
         float volumeScale,
         float pitchOffset,
-        float volumeDb)
+        float volumeDb,
+        bool ambient = false)
     {
         float totalScale = resolution.VolumeScale * volumeScale;
         float scaledDb = volumeDb + Mathf.LinearToDb(Mathf.Max(totalScale, 0.0001f));
@@ -451,7 +505,8 @@ public partial class SoundManager : Node
             resolution.PitchJitter,
             0f,
             pitchOffset + resolution.PitchOffset,
-            totalScale);
+            totalScale,
+            ambient);
     }
 
     /// <summary>
@@ -789,6 +844,15 @@ public partial class SoundManager : Node
         return c.DayMusicCue == 18 ? 18 : 1;
     }
 
+    private static int ResolveMoonLordCountdownTicks(Main main)
+    {
+        var spawn = main.SpawnManager;
+        if (spawn == null || !spawn.HasPendingBossSpawn ||
+            !string.Equals(spawn.PendingBossType, "MoonLord", StringComparison.Ordinal))
+            return 0;
+        return Mathf.Clamp(Mathf.RoundToInt(spawn.PendingBossDelay * 60f), 0, MoonLordCountdownMaxTicks);
+    }
+
     private static bool BiomeIs(string biome, params ReadOnlySpan<string> values)
     {
         foreach (string value in values)
@@ -802,6 +866,7 @@ public partial class SoundManager : Node
     private float _routeEvalTimer;
     private int _dayMusicCue = 1;
     private int _undergroundMusicCue = 4;
+    private bool _moonLordSilenced;
 
     private int NextAlternateMusicRoll() =>
         AlternateMusicRollForTest >= 0 ? AlternateMusicRollForTest & 1 : GD.RandRange(0, 1);
@@ -963,6 +1028,11 @@ public partial class SoundManager : Node
         var main = GetParent() as Main ?? GetTree()?.CurrentScene as Main;
         if (main?.DayCycleNode == null) return;
         var cycle = main.DayCycleNode;
+        MoonLordCountdownTicks = ResolveMoonLordCountdownTicks(main);
+        MoonLordCountdownGain = ComputeMoonLordCountdownGain(MoonLordCountdownTicks);
+        bool moonLordSilenced = MoonLordCountdownTicks > 0 && MoonLordCountdownGain <= 0f;
+        bool moonLordStateChanged = moonLordSilenced != _moonLordSilenced;
+        _moonLordSilenced = moonLordSilenced;
 
         bool boxActive = cycle.ActiveBoxCue >= 0;
         var swap = PartyGirlMusicSwap.Find(main);
@@ -972,8 +1042,8 @@ public partial class SoundManager : Node
             _musicRoutingDeferred = true;
             _musicDeferReason = boxActive ? "box" : "swap";
             if (_activeMusicCue != 0) StartMusicSwitch(0);
-            _currentMusicGain = 1f;
-            AdvanceMusicFades(delta, 1f);
+            _currentMusicGain = cycle.MusicGain * MoonLordCountdownGain;
+            AdvanceMusicFades(delta, _currentMusicGain);
             _legacyMusicSuppressed = false;
             return;
         }
@@ -981,7 +1051,7 @@ public partial class SoundManager : Node
         _musicRoutingDeferred = false;
         _musicDeferReason = string.Empty;
         _routeEvalTimer -= delta;
-        if (forceRouteEval || !_hasBiomeCache || _routeEvalTimer <= 0f)
+        if (forceRouteEval || moonLordStateChanged || !_hasBiomeCache || _routeEvalTimer <= 0f)
         {
             _routeEvalTimer = 0.2f;
             var context = BuildSceneContext(main, forceRouteEval ? delta : 0.2f, forceBiomeRefresh: forceRouteEval);
@@ -1002,10 +1072,14 @@ public partial class SoundManager : Node
                     _undergroundMusicCue = NextAlternateMusicRoll() == 0 ? 4 : 31;
                 cue = _undergroundMusicCue;
             }
+            // Vanilla Main.UpdateAudio sets curMusic = 0 during the final 20% of the
+            // Moon Lord impending-doom countdown (music gain is already 0 there).
+            if (moonLordSilenced)
+                cue = 0;
             if (cue != _activeMusicCue)
                 StartMusicSwitch(cue);
         }
-        _currentMusicGain = cycle.MusicGain;
+        _currentMusicGain = cycle.MusicGain * MoonLordCountdownGain;
         AdvanceMusicFades(delta, _currentMusicGain);
         if (!_legacyMusicSuppressed)
             SuppressLegacyMusic(cycle);

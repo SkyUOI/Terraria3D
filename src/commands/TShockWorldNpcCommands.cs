@@ -51,8 +51,7 @@ public static class TShockWorldNpcCommands
                 if (events == null) return;
                 bool next = ParseToggleArg(ctx.Arg(0), !events.IsRaining);
                 events.SetRain(next);
-                ctx.Sender.Broadcast(ctx.Tr(next ? "Main.Terraria3D.Command.World.RainOn" : "Main.Terraria3D.Command.World.RainOff"),
-                    new Color("8ecbff"));
+                // Vanilla has no rain start/stop chat line.
             },
             Complete = _ => ["on", "off"],
         });
@@ -81,8 +80,7 @@ public static class TShockWorldNpcCommands
                 }
                 speed = Mathf.Clamp(speed, -0.8f, 0.8f);
                 events.SetWindForTest(speed, speed);
-                ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.World.WindSet",
-                    speed.ToString("0.00", CultureInfo.InvariantCulture)), new Color("b8e8a0"));
+                // Vanilla has no wind change chat line.
             },
         });
 
@@ -100,9 +98,7 @@ public static class TShockWorldNpcCommands
                 bool next = ParseToggleArg(ctx.Arg(0), !events.SandstormHappening);
                 if (next) events.StartSandstorm();
                 else events.StopSandstorm();
-                ctx.Sender.Broadcast(ctx.Tr(next
-                    ? "Main.Terraria3D.Weather.SandstormStarted"
-                    : "Main.Terraria3D.Weather.SandstormEnded"), new Color("e0b56c"));
+                // Vanilla has no sandstorm start/stop chat line.
             },
             Complete = _ => ["on", "off"],
         });
@@ -179,7 +175,6 @@ public static class TShockWorldNpcCommands
                 if (main == null) return;
                 main.DayCycleNode.SetMoonPhase(0);
                 main.DayCycleNode.SetMinutes(1170.0);
-                ctx.Sender.Broadcast(ctx.Tr("Main.Terraria3D.Command.World.FullMoon"), new Color("d8ecff"));
             },
         });
 
@@ -251,9 +246,6 @@ public static class TShockWorldNpcCommands
                 break;
             case "freeze":
                 cycle.TimeFrozen = !cycle.TimeFrozen;
-                ctx.Sender.Broadcast(ctx.Tr(cycle.TimeFrozen
-                    ? "Main.Terraria3D.Command.Time.Frozen"
-                    : "Main.Terraria3D.Command.Time.Unfrozen"), new Color("fff099"));
                 return;
             case "speed":
                 if (ctx.Args.Count < 2 || !double.TryParse(ctx.Args[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double mult) || mult < 0.0)
@@ -262,8 +254,6 @@ public static class TShockWorldNpcCommands
                     return;
                 }
                 cycle.TimeSpeedMultiplier = (float)Math.Clamp(mult, 0.0, 24.0);
-                ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.Time.SpeedSet",
-                    cycle.TimeSpeedMultiplier.ToString("0.##", CultureInfo.InvariantCulture)), new Color("fff099"));
                 return;
             default:
                 if (arg.Contains(':'))
@@ -285,8 +275,6 @@ public static class TShockWorldNpcCommands
                 ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.Usage", ctx.Command.Usage));
                 return;
         }
-
-        ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.Time.Set", cycle.FormattedClock), new Color("fff099"));
     }
 
     // ── Events, Invasions & World Modes ──────────────────────────────────
@@ -333,9 +321,6 @@ public static class TShockWorldNpcCommands
                 if (main == null) return;
                 bool next = ParseToggleArg(ctx.Arg(0), !main.IsHalloweenSeason);
                 main.HalloweenSeasonOverrideForTest = next ? 1 : 0;
-                ctx.Sender.Broadcast(ctx.Tr(next
-                    ? "Main.Terraria3D.Command.World.HalloweenOn"
-                    : "Main.Terraria3D.Command.World.HalloweenOff"), new Color("ff9a3c"));
             },
             Complete = _ => ["on", "off"],
         });
@@ -357,9 +342,7 @@ public static class TShockWorldNpcCommands
                     main.WorldEvents.StartInvasion("FrostLegion");
                 else if (!next && currentlyFrost)
                     main.WorldEvents.CancelInvasion();
-                ctx.Sender.Broadcast(ctx.Tr(next
-                    ? "Main.Terraria3D.Command.World.XmasOn"
-                    : "Main.Terraria3D.Command.World.XmasOff"), new Color("d8ecff"));
+                // The Frost Legion arrival uses the vanilla LegacyMisc.7 line.
             },
             Complete = _ => ["on", "off"],
         });
@@ -424,7 +407,6 @@ public static class TShockWorldNpcCommands
                     return;
                 }
                 main.SetWorldDifficulty(mode);
-                ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.World.ModeSet", mode), new Color("ffe76b"));
             },
             Complete = _ => ["classic", "expert", "master", "journey"],
         });
@@ -442,9 +424,6 @@ public static class TShockWorldNpcCommands
                 if (main == null) return;
                 bool next = ParseToggleArg(ctx.Arg(0), !main.Persistence.IsHardmode);
                 main.Persistence.IsHardmode = next;
-                ctx.Sender.Broadcast(ctx.Tr(next
-                    ? "Main.Terraria3D.Command.World.HardmodeOn"
-                    : "Main.Terraria3D.Command.World.HardmodeOff"), new Color("ff80ed"));
             },
             Complete = _ => ["on", "off"],
         });
@@ -458,7 +437,6 @@ public static class TShockWorldNpcCommands
             ? "Classic"
             : targetMode;
         main.SetWorldDifficulty(next);
-        ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.World.ModeSet", next), new Color("ffe76b"));
     }
 
     private static void HandleInvade(CommandContext ctx)
@@ -475,7 +453,6 @@ public static class TShockWorldNpcCommands
             case "0":
                 events.CancelInvasion();
                 if (events.MoonEventActive) events.StopMoonEvent(false);
-                ctx.Sender.Broadcast(ctx.Tr("Main.Terraria3D.Command.World.InvasionStopped"), new Color("ffe76b"));
                 return;
             case "goblin":
             case "goblins":
@@ -579,7 +556,6 @@ public static class TShockWorldNpcCommands
                     return;
                 }
                 sm.MaxSpawns = Math.Min(max, 200);
-                ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.Npc.MaxSpawnsSet", sm.MaxSpawns), new Color("82ff9e"));
             },
         });
 
@@ -606,8 +582,6 @@ public static class TShockWorldNpcCommands
                     return;
                 }
                 sm.SpawnInterval = Math.Clamp(seconds, 0.1, 120.0);
-                ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.Npc.SpawnRateSet",
-                    sm.SpawnInterval.ToString("0.##", CultureInfo.InvariantCulture)), new Color("82ff9e"));
             },
         });
 
@@ -632,14 +606,10 @@ public static class TShockWorldNpcCommands
                     ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.NpcNotFound", ctx.Args[0]));
                     return;
                 }
-                string oldName = npc.HasMeta("tshock_given_name")
-                    ? npc.GetMeta("tshock_given_name").AsString()
-                    : (string.IsNullOrWhiteSpace(npc.GivenName) ? npc.TypeId : npc.GivenName);
                 string newName = ctx.Remainder(1);
                 npc.SetMeta("tshock_given_name", newName);
                 ctx.Service.Store.World.NpcRenames[npc.TypeId] = newName;
                 ctx.Service.Store.SaveAll();
-                ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.Npc.Renamed", oldName, newName), new Color("82ff9e"));
             },
         });
     }
@@ -692,9 +662,6 @@ public static class TShockWorldNpcCommands
             else
                 main.SpawnManager.SpawnMinion(typeId, pos);
         }
-
-        ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.Npc.SpawnedMob", count, entityData.DisplayName),
-            new Color("ffd37a"));
     }
 
     private static void HandleSpawnBoss(CommandContext ctx)
@@ -722,18 +689,11 @@ public static class TShockWorldNpcCommands
         }
         count = Math.Clamp(count, 1, 10);
 
-        int spawned = 0;
         for (int i = 0; i < count; i++)
         {
             foreach (string bossId in bossTypes)
-            {
-                if (main.SpawnManager.SpawnBossNearPlayer(bossId) != null)
-                    spawned++;
-            }
+                main.SpawnManager.SpawnBossNearPlayer(bossId);
         }
-
-        ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.Npc.SpawnedBoss", spawned, string.Join("+", bossTypes)),
-            new Color("af4bff"));
     }
 
     private static void HandleButcher(CommandContext ctx)
@@ -754,7 +714,6 @@ public static class TShockWorldNpcCommands
         }
 
         Vector3 origin = (ctx.Sender.Player ?? ctx.Service.LocalPlayer)?.GlobalPosition ?? Vector3.Zero;
-        int killed = 0;
         var seen = new HashSet<ulong>();
 
         void ButcherGroup(string group)
@@ -767,7 +726,6 @@ public static class TShockWorldNpcCommands
                 if (!float.IsInfinity(radiusWorldSq) && n3d.GlobalPosition.DistanceSquaredTo(origin) > radiusWorldSq)
                     continue;
                 n3d.QueueFree();
-                killed++;
             }
         }
 
@@ -778,8 +736,6 @@ public static class TShockWorldNpcCommands
             ButcherGroup("ambient_critters");
             ButcherGroup("graveyard_critters");
         }
-
-        ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.Npc.Butchered", killed), new Color("82ff9e"));
     }
 
     // ── World Utilities (/save, /settle, /worldinfo, /firework) ──────────
@@ -797,7 +753,6 @@ public static class TShockWorldNpcCommands
             {
                 ctx.Service.MainScene?.SaveAllState();
                 ctx.Service.Store.SaveAll();
-                ctx.Sender.Broadcast(ctx.Tr("Main.Terraria3D.Command.World.Saved"), new Color("82ff9e"));
             },
         });
 
@@ -816,7 +771,6 @@ public static class TShockWorldNpcCommands
                 if (ctx.Args.Count >= 1 && int.TryParse(ctx.Args[0], out int custom) && custom > 0)
                     steps = Math.Clamp(custom, 1, 600);
                 fluids.RunSimulationSteps(steps);
-                ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.World.Settled", steps), new Color("8ecbff"));
             },
         });
 
@@ -853,8 +807,6 @@ public static class TShockWorldNpcCommands
                 if (player != null)
                     VanillaDustBurst.Spawn(player.GetTree().CurrentScene, player.GlobalPosition + Vector3.Up * 2f,
                         130, 14);
-                ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.World.Firework", ctx.Sender.PlayerName),
-                    new Color("ffe76b"));
             },
         });
     }

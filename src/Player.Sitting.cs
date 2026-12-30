@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 namespace Terraria3D;
@@ -165,7 +166,10 @@ public partial class Player
         }
     }
 
-    /// <summary>Right-click use-tile chair interaction (vanilla Player.LookForTileInteractions).</summary>
+    /// <summary>
+    /// Right-click placed furniture interaction (vanilla Player.LookForTileInteractions):
+    /// chair/seat seating, or clock time readout in ChatColors.ServerMessage.
+    /// </summary>
     public bool TryUseChairAt(Vector2 point)
     {
         if (!Enable || _main?.Terrain == null || _mainGameUi == null || _mainGameUi.BlocksWorldInput ||
@@ -183,21 +187,70 @@ public partial class Player
         Vector3 end = from + direction * range;
 
         PlacedHouseItem? best = null;
+        PlacedHouseItem? bestClock = null;
+        PlacedHouseItem? bestBed = null;
         float bestDistance = float.PositiveInfinity;
+        float bestClockDistance = float.PositiveInfinity;
+        float bestBedDistance = float.PositiveInfinity;
         foreach (Node node in GetTree().GetNodesInGroup("placed_furniture"))
         {
             if (node is not PlacedHouseItem chair || !GodotObject.IsInstanceValid(chair) ||
-                chair.IsQueuedForDeletion() || chair.GetParent() != _main ||
-                !PlacedHouseItem.IsSeatFurniture(chair)) continue;
-            if (!IsSittingOnChair(chair) && !IsWithinChairSittingRange(chair)) continue;
-            Aabb bounds = PlacedHouseItem.SeatBounds(chair);
-            if (!bounds.IntersectsSegment(from, end)) continue;
-            float distance = from.DistanceSquaredTo(bounds.GetCenter());
-            if (distance >= bestDistance) continue;
-            bestDistance = distance;
-            best = chair;
+                chair.IsQueuedForDeletion() || chair.GetParent() != _main) continue;
+            if (IsBedFurnitureId(chair.FurnitureId))
+            {
+                if (!IsWithinChairSittingRange(chair)) continue;
+                Aabb bedBounds = PlacedHouseItem.SeatBounds(chair);
+                if (!bedBounds.IntersectsSegment(from, end)) continue;
+                float bedDistance = from.DistanceSquaredTo(bedBounds.GetCenter());
+                if (bedDistance >= bestBedDistance) continue;
+                bestBedDistance = bedDistance;
+                bestBed = chair;
+            }
+            else if (PlacedHouseItem.IsSeatFurniture(chair))
+            {
+                if (!IsSittingOnChair(chair) && !IsWithinChairSittingRange(chair)) continue;
+                Aabb bounds = PlacedHouseItem.SeatBounds(chair);
+                if (!bounds.IntersectsSegment(from, end)) continue;
+                float distance = from.DistanceSquaredTo(bounds.GetCenter());
+                if (distance >= bestDistance) continue;
+                bestDistance = distance;
+                best = chair;
+            }
+            else if (IsClockFurnitureId(chair.FurnitureId))
+            {
+                Aabb bounds = chair.ModelBounds;
+                if (!bounds.IntersectsSegment(from, end)) continue;
+                float distance = from.DistanceSquaredTo(bounds.GetCenter());
+                if (distance >= bestClockDistance) continue;
+                bestClockDistance = distance;
+                bestClock = chair;
+            }
         }
-        return best != null && TrySitOnChair(best);
+        if (bestBed != null) return TryToggleBedSpawn(bestBed);
+        if (best != null) return TrySitOnChair(best);
+        if (bestClock == null) return false;
+        SendVanillaClockMessage();
+        return true;
+    }
+
+    private static bool IsClockFurnitureId(string furnitureId) =>
+        furnitureId.EndsWith("Clock", StringComparison.Ordinal) ||
+        furnitureId is "SkywareClock2" or "DungeonClockBlue" or "DungeonClockPink" or "DungeonClockGreen";
+
+    private void SendVanillaClockMessage()
+    {
+        var cycle = _main?.DayCycleNode;
+        if (cycle == null) return;
+        int total = ((int)Math.Floor(cycle.Minutes) % 1440 + 1440) % 1440;
+        int h24 = total / 60;
+        int minute = total % 60;
+        string suffix = TranslationServer.Translate(h24 >= 12
+            ? "Main.GameUI.TimePastMorning"
+            : "Main.GameUI.TimeAtMorning").ToString();
+        int h12 = h24 % 12;
+        if (h12 == 0) h12 = 12;
+        string timeText = $"{h12}:{minute:D2} {suffix}";
+        VanillaChat.SayServerMessage(_main, "Main.Game.Time", timeText);
     }
 
     /// <summary>Deterministic test tick for the sitting update (normally called from Move).</summary>

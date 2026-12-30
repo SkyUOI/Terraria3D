@@ -61,6 +61,7 @@ public partial class Player
             ? TranslationServer.Translate("Main.Terraria3D.MP.DefaultPlayer").ToString()
             : PlayerName;
         VanillaChat.SayPlayerDeath(_main, deadName);
+        QueueBedSpawnAfterDeath();
         LastDeathDroppedAllItems = !gemsOnly;
         LastDeathDropCount = 0;
         // Vanilla Player.DropItems: trashItem.TurnToAir() runs for every difficulty.

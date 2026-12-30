@@ -100,7 +100,7 @@ func _all_hazards(item_id: String) -> Array:
 
 func test_catalog_projectile_assets_and_stats() -> void:
 	# Runtime projectile sprites must be copied into resources/images (never loaded from vanilla-resource).
-	for sprite_id in [20, 27, 45, 93, 94, 95, 114, 121, 122, 123, 124, 125, 126, 181, 189, 206, 237, 238, 239, 253, 254, 265, 280, 355, 359, 482, 494, 496, 597, 660]:
+	for sprite_id in [20, 27, 45, 93, 94, 95, 114, 121, 122, 123, 124, 125, 126, 150, 181, 189, 206, 237, 238, 239, 253, 254, 265, 280, 355, 359, 482, 494, 496, 597, 660, 954]:
 		assert_bool(ResourceLoader.exists("res://resources/images/Projectile_%d.png" % sprite_id)).override_failure_message(
 			"Missing copied projectile sprite Projectile_%d.png" % sprite_id).is_true()
 	var holder: Array = await _spawn_world()
@@ -763,7 +763,7 @@ func test_legacy_magic_spec_projectile_upgrades() -> void:
 	await _clear_combat()
 	# Bee Gun / Wasp Gun: Projectile 181/189 sprites, penetrating 3, static immunity,
 	# 800 px homing; Wasp gets 10 armor penetration and higher speed.
-	for spec in [["BeeGun", "Projectile_181", 3, 11.25, 10.0], ["WaspGun", "Projectile_189", 4, 16.875, 10.0]]:
+	for spec in [["BeeGun", "Projectile_181", 4, 11.25, 10.0], ["WaspGun", "Projectile_189", 4, 16.875, 10.0]]:
 		var item_id: String = str(spec[0])
 		var sprite: String = str(spec[1])
 		var frames: int = int(spec[2])
@@ -789,4 +789,84 @@ func test_legacy_magic_spec_projectile_upgrades() -> void:
 			if item_id == "WaspGun":
 				assert_int(bee.ArmorPenetration).is_equal(10)
 		await _clear_combat()
+	# Wand of Sparking: Projectile 954 sprite, 7 px/tick (13.125 u/s), penetrate 2.
+	player.ClearMainInventory()
+	player.GiveItem("WandOfSparking", 1)
+	assert_bool(player.SelectItemById("WandOfSparking")).is_true()
+	player.ResetUseCooldownForTest()
+	player.Mana = 500
+	player.UseSelectedItem()
+	var spark = _single("WandOfSparking")
+	assert_object(spark).override_failure_message("Wand of Sparking UseSelectedItem projectile").is_not_null()
+	if spark != null:
+		assert_str(str(spark.SpriteName)).is_equal("Projectile_954")
+		assert_float(spark.Velocity.length()).is_equal_approx(13.125, 0.01)
+		assert_int(spark.PierceRemaining).is_equal(2)
+		assert_float(spark.LifeSeconds).is_equal_approx(60.0, 0.01)
+	await _clear_combat()
+	# Nettle Burst: chain approximation (fast, infinite pierce, 0.8s, ignores terrain).
+	player.ClearMainInventory()
+	player.GiveItem("NettleBurst", 1)
+	assert_bool(player.SelectItemById("NettleBurst")).is_true()
+	player.ResetUseCooldownForTest()
+	player.Mana = 500
+	player.UseSelectedItem()
+	var nettle = _single("NettleBurst")
+	assert_object(nettle).override_failure_message("Nettle Burst UseSelectedItem projectile").is_not_null()
+	if nettle != null:
+		assert_str(str(nettle.SpriteName)).is_equal("Projectile_150")
+		assert_float(nettle.Velocity.length()).is_equal_approx(60.0, 0.01)
+		assert_int(nettle.PierceRemaining).is_greater(1000000)
+		assert_float(nettle.LifeSeconds).is_equal_approx(0.8, 0.01)
+		assert_bool(nettle.DieOnTerrain).is_false()
+	await _clear_combat()
+	# Razorblade Typhoon: infinite pierce, 1.667s, unlimited full-speed terrain bounce.
+	player.ClearMainInventory()
+	player.GiveItem("RazorbladeTyphoon", 1)
+	assert_bool(player.SelectItemById("RazorbladeTyphoon")).is_true()
+	player.ResetUseCooldownForTest()
+	player.Mana = 500
+	player.UseSelectedItem()
+	var typhoon = _single("RazorbladeTyphoon")
+	assert_object(typhoon).override_failure_message("Razorblade Typhoon UseSelectedItem projectile").is_not_null()
+	if typhoon != null:
+		assert_str(str(typhoon.SpriteName)).is_equal("Projectile_409")
+		assert_int(typhoon.PierceRemaining).is_greater(1000000)
+		assert_float(typhoon.LifeSeconds).is_equal_approx(300.0 / 180.0, 0.01)
+		assert_bool(typhoon.BounceOnTerrain).is_true()
+		assert_int(typhoon.MaxTerrainBounces).is_equal(-1)
+		assert_float(typhoon.TerrainBounceDamping).is_equal_approx(1.0, 0.01)
+	await _clear_combat()
+	# Bubble Gun: Projectile 410, 15 px/tick (28.125 u/s), drag 0.96, 100 ticks life.
+	player.ClearMainInventory()
+	player.GiveItem("BubbleGun", 1)
+	assert_bool(player.SelectItemById("BubbleGun")).is_true()
+	player.ResetUseCooldownForTest()
+	player.Mana = 500
+	player.UseSelectedItem()
+	var bubble = _single("BubbleGun")
+	assert_object(bubble).override_failure_message("Bubble Gun UseSelectedItem projectile").is_not_null()
+	if bubble != null:
+		assert_str(str(bubble.SpriteName)).is_equal("Projectile_410")
+		assert_float(bubble.Velocity.length()).is_equal_approx(28.125, 0.01)
+		assert_float(bubble.AirDragPerTick).is_equal_approx(0.96, 0.01)
+		assert_float(bubble.LifeSeconds).is_equal_approx(100.0 / 60.0, 0.01)
+		assert_int(bubble.PierceRemaining).is_equal(1)
+	await _clear_combat()
+	# Tome of Infinite Wisdom: Projectile 712, 11 px/tick with extraUpdates 1 (41.25 u/s), 5s, pierce 1.
+	player.ClearMainInventory()
+	player.GiveItem("BookStaff", 1)
+	assert_bool(player.SelectItemById("BookStaff")).is_true()
+	player.ResetUseCooldownForTest()
+	player.Mana = 500
+	player.UseSelectedItem()
+	var tome = _single("BookStaff")
+	assert_object(tome).override_failure_message("Tome of Infinite Wisdom UseSelectedItem projectile").is_not_null()
+	if tome != null:
+		assert_str(str(tome.SpriteName)).is_equal("Projectile_712")
+		assert_int(tome.SpriteFrames).is_equal(8)
+		assert_float(tome.Velocity.length()).is_equal_approx(41.25, 0.01)
+		assert_float(tome.LifeSeconds).is_equal_approx(5.0, 0.01)
+		assert_int(tome.PierceRemaining).is_equal(1)
+	await _clear_combat()
 	await Helper.dispose_world(self, world)

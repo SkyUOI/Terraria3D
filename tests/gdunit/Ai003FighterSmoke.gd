@@ -129,6 +129,13 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["ArmoredSkeleton", 2.0],
 		["Mummy", 1.0],
 		["TheGroom", 1.0],
+		["Crawdad", 1.0],
+		["Crawdad2", 1.0],
+		["PossessedArmor", 1.5],
+		["AngryBones", 1.5],
+		["AngryBonesBig", 2.0],
+		["AngryBonesBigMuscle", 1.75],
+		["AngryBonesBigHelmet", 1.25],
 	]
 	for row in roster:
 		var enemy = _spawn_fighter(world, str(row[0]), Vector3(base_x, floor_y + 1.2, base_z))
@@ -138,6 +145,10 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 				str(row[0]) + " should use AI_003 fighter component").is_true()
 			assert_float(float(enemy.Ai003BaseMaxSpeedPx)).override_failure_message(
 				str(row[0]) + " speed profile mismatch").is_equal_approx(float(row[1]), 0.001)
+			if str(row[0]).begins_with("Crawdad"):
+				assert_bool(bool(enemy.Ai003HasSwipeAttack)).is_true()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
+				assert_float(float(enemy.Ai003SwipeRangePx)).is_equal_approx(42.0, 0.001)
 			var ai_node = enemy.get_node_or_null("Ai")
 			if ai_node != null:
 				assert_bool(ai_node.is_physics_processing()).is_false()
@@ -296,6 +307,38 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		assert_int(int(armed.ContactDamage)).is_equal(armed_base_damage)
 		await _free_enemy(armed)
 	world.DayCycleNode.SetMinutes(0.0)
+
+	# Crawdad 494/495: armed swipe branch uses 42 px range instead of 50.
+	world.DayCycleNode.SetMinutes(0.0)
+	var crawdad = _spawn_fighter(world, "Crawdad", Vector3(base_x, floor_y + 1.2, base_z))
+	assert_object(crawdad).is_not_null()
+	if crawdad != null:
+		_place_fighter(crawdad, base_x, base_z, floor_y, Vector3.RIGHT)
+		assert_bool(bool(crawdad.Ai003HasSwipeAttack)).is_true()
+		assert_bool(bool(crawdad.Ai003DoorPushAllowed)).is_false()
+		assert_float(float(crawdad.Ai003SwipeRangePx)).is_equal_approx(42.0, 0.001)
+		var crawdad_base_damage := int(crawdad.Ai003BaseContactDamage)
+		assert_int(crawdad_base_damage).override_failure_message(
+			"Crawdad vanilla defDamage is 28").is_equal(28)
+		crawdad.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3(0.5, 0.0, 0.0), Vector3.RIGHT)
+		player.global_position = crawdad.global_position + Vector3(1.2, 0.0, 0.0) # 38.4 px < 42
+		crawdad.AdvanceAi003FighterForTest(1)
+		assert_float(float(crawdad.Ai003Ai2)).override_failure_message(
+			"Crawdad should trigger swipe inside 42 px").is_equal_approx(1.0, 0.001)
+		crawdad.ResetAi003FighterForTest(Vector3.RIGHT)
+		crawdad.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3(0.5, 0.0, 0.0), Vector3.RIGHT)
+		player.global_position = crawdad.global_position + Vector3(1.4, 0.0, 0.0) # 44.8 px > 42
+		crawdad.AdvanceAi003FighterForTest(1)
+		assert_float(float(crawdad.Ai003Ai2)).override_failure_message(
+			"Crawdad must not trigger swipe outside 42 px").is_equal_approx(0.0, 0.001)
+		# Active swipe damage uses floor(28 * 1.5) = 42.
+		crawdad.ResetAi003FighterForTest(Vector3.RIGHT)
+		player.global_position = crawdad.global_position + Vector3(1.2, 0.0, 0.0)
+		crawdad.SetAi003FighterStateForTest(0.0, 0.0, 1.0, 0.0, Vector3(1.0, 0.0, 0.0), Vector3.RIGHT)
+		crawdad.AdvanceAi003FighterForTest(1)
+		assert_bool(bool(crawdad.Ai003SwipeActive)).is_true()
+		assert_int(int(crawdad.ContactDamage)).is_equal(42)
+		await _free_enemy(crawdad)
 
 	# Door: flag25 Zombie resets progress on normal night; Blood Moon opens it.
 	var door_cell := Vector3i(cx + 3, fy + 1, cz)

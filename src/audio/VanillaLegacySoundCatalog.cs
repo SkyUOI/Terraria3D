@@ -87,6 +87,13 @@ public static class VanillaLegacySoundCatalog
     public static string TrackableSoundName(int style) =>
         style >= 0 && style < TrackableSounds.Length ? TrackableSounds[style] : string.Empty;
 
+    /// <summary>
+    /// Vanilla LegacySoundPlayer.DoesSoundScaleWithAmbientVolume: these legacy
+    /// types scale with Main.ambientVolume instead of Main.soundVolume.
+    /// </summary>
+    public static bool DoesSoundScaleWithAmbientVolume(int type) =>
+        type is 30 or 31 or 32 or 33 or 34 or 35 or 39 or 43 or 44 or 45 or 46 or 67 or 68 or 69;
+
     private static LegacySoundResolution Make(
         string sound,
         float volumeScale = 1f,
@@ -207,6 +214,12 @@ public static class VanillaLegacySoundCatalog
             case 42:
                 if (style < 0 || style >= TrackableSounds.Length) return null;
                 return Make(TrackableSounds[style]);
+            case 43:
+                return Make($"Thunder_{Next(nextInt, 0, 6)}", pitchJitter: 0.10f);
+            case 63:
+                return Make($"Research_{Next(nextInt, 1, 4)}");
+            case 64:
+                return Make("Research_0");
             case 44:
                 return Make($"Zombie_{Next(nextInt, 106, 109)}", 0.2f, -0.35f, 0.35f);
             case 45:

@@ -1163,7 +1163,10 @@ public partial class Main
             SpawnManager.SpawnNpcNearSpawn(typeId, ox, oz);
             var spawned = FindTownNpcByType(typeId);
             if (spawned != null)
+            {
+                spawned.VanillaHomelessDespawn = !spawned.HasMovedIn;
                 VanillaChat.AnnounceTownNpcArrival(this, spawned);
+            }
         }
 
         if (!WorldPlan.RemixTerrainActive && !HasNpc("Guide"))

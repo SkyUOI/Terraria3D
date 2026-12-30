@@ -183,6 +183,7 @@ public partial class Main : Node3D
         AnglerQuestSystem.Load(this);
         TaxCollectorSystem.Load(this);
         Player.PrepareSpawn();
+        Player.TryApplyBedSpawnPoint();
         SpawnVanillaStarterNpcs();
         InitializeBartenderEncounter();
         EnsureFloatingIslandChest();
@@ -1192,6 +1193,7 @@ public partial class Main : Node3D
         UpdateBoundTownNpcEncounters((float)delta);
         UpdateTemporarySeasonVictoryDays();
         UpdateNaturalNightBosses();
+        UpdateVanillaTownVisitors();
         UpdateSeasonalTownNpcs((float)delta);
         UpdateTownNpcArrivals(delta);
         SiteStreamer.Tick(this, delta);

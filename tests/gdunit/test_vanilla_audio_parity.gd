@@ -101,6 +101,41 @@ func test_legacy_sfx_and_item_use_sound_telemetry() -> void:
 	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.75, 0.0001)
 	sm.PlayLegacy(42, 0, pos)
 	assert_str(str(sm.LastSpatialSound)).is_equal("achievement_complete")
+	assert_str(str(sm.LastSpatialBus)).is_equal("Effects")
+
+	# Vanilla legacy type 43 (Thunder_0..5) scales with ambient volume and routes
+	# through the Ambient bus; 63/64 (Research_1..3 / Research_0) stay on Effects.
+	sm.PlayLegacy(43, 0, pos)
+	assert_bool(str(sm.LastSpatialSound).begins_with("Thunder_")).is_true()
+	assert_str(str(sm.LastSpatialBus)).is_equal("Ambient")
+	assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(0.10, 0.0001)
+	sm.PlayLegacy(63, 0, pos)
+	assert_bool(str(sm.LastSpatialSound) in ["Research_1", "Research_2", "Research_3"]).is_true()
+	assert_str(str(sm.LastSpatialBus)).is_equal("Effects")
+	sm.PlayLegacy(64, 0, pos)
+	assert_str(str(sm.LastSpatialSound)).is_equal("Research_0")
+	assert_str(str(sm.LastSpatialBus)).is_equal("Effects")
+	sm.PlayLegacy(30, 0, pos)
+	assert_bool(str(sm.LastSpatialSound) in ["Zombie_10", "Zombie_11", "Zombie_12"]).is_true()
+	assert_str(str(sm.LastSpatialBus)).is_equal("Ambient")
+	sm.PlayLegacy(0, 1, pos)
+	assert_str(str(sm.LastSpatialBus)).is_equal("Effects")
+
+	# Direct named ambient playback (e.g. Weather's SoundManager.Play(Thunder_n))
+	# routes to Ambient; ordinary 2D/spatial cues return to Effects.
+	sm.Play("Thunder_3", -2.0, 0.0)
+	assert_str(str(sm.LastPlayedSound)).is_equal("Thunder_3")
+	assert_str(str(sm.LastSoundBus)).is_equal("Ambient")
+	sm.Play("blizzard_strong_loop", -2.0, 0.0)
+	assert_str(str(sm.LastSoundBus)).is_equal("Ambient")
+	sm.Play("Dig_0", -5.0, 0.1)
+	assert_str(str(sm.LastSoundBus)).is_equal("Effects")
+	sm.PlaySound3D("Thunder_4", pos, -4.0, 0.08, 0.0)
+	assert_str(str(sm.LastSpatialSound)).is_equal("Thunder_4")
+	assert_str(str(sm.LastSpatialBus)).is_equal("Ambient")
+	sm.PlaySound3D("Dig_0", pos, -4.0, 0.08, 0.0)
+	assert_str(str(sm.LastSpatialBus)).is_equal("Effects")
+
 	assert_bool(sm.PlayLegacy(2, 999, pos) == null).is_true()
 	assert_bool(sm.PlayLegacy(999, 1, pos) == null).is_true()
 
@@ -194,6 +229,80 @@ func test_music_routing_details_and_vanilla_fade_handoff() -> void:
 	sm.TickMusicForTest(0.01)
 	assert_int(int(sm.ActiveMusicCue)).is_equal(1)
 	assert_str(str(sm.ActiveMusicTrack)).is_equal("03 Overworld Day.ogg")
+	await Helper.dispose_world(self, world)
+
+func test_moon_lord_countdown_ducks_and_silences_music() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var cycle = holder[1]
+	var sm = holder[3]
+	var spawn = world.get_node("SpawnManager")
+	spawn.set_process(false)
+	sm.ResetMusicRouteCache()
+	cycle.SetMinutes(600.0)
+	cycle.CurrentDepth = 0
+	spawn.ClearPendingBossSpawn()
+
+	sm.TickMusicForTest(0.01)
+	assert_int(int(sm.ActiveMusicCue)).is_equal(1)
+	sm.TickMusicForTest(4.0)
+	assert_float(float(sm.ActiveMusicFade)).is_equal_approx(1.0, 0.001)
+	assert_float(float(sm.ActiveMusicVolumeLinear)).is_equal_approx(0.45, 0.001)
+	assert_float(float(sm.MoonLordCountdownGain)).is_equal_approx(1.0, 0.0001)
+
+	# 60 s (3600 ticks) countdown starts at full vanilla gain.
+	spawn.ScheduleBossSpawn("MoonLord", 60.0)
+	sm.TickMusicForTest(0.01)
+	assert_int(int(sm.MoonLordCountdownTicks)).is_equal(3600)
+	assert_float(float(sm.MoonLordCountdownGain)).is_equal_approx(1.0, 0.0001)
+	assert_int(int(sm.ActiveMusicCue)).is_equal(1)
+	assert_float(float(sm.ActiveMusicVolumeLinear)).is_equal_approx(0.45, 0.0001)
+
+	# 30 s remaining (1800 ticks): (1800/3600)^2 = 0.25.
+	spawn.ScheduleBossSpawn("MoonLord", 30.0)
+	sm.TickMusicForTest(0.01)
+	assert_int(int(sm.MoonLordCountdownTicks)).is_equal(1800)
+	assert_float(float(sm.MoonLordCountdownGain)).is_equal_approx(0.25, 0.0001)
+	assert_float(float(sm.CurrentMusicGain)).is_equal_approx(0.25, 0.0001)
+	assert_int(int(sm.ActiveMusicCue)).is_equal(1)
+	assert_float(float(sm.ActiveMusicVolumeLinear)).is_equal_approx(0.45 * 0.25, 0.0002)
+
+	# 13 s remaining (780 ticks > 720): (780/3600)^2 = 0.0469444.
+	spawn.ScheduleBossSpawn("MoonLord", 13.0)
+	sm.TickMusicForTest(0.01)
+	assert_int(int(sm.MoonLordCountdownTicks)).is_equal(780)
+	assert_float(float(sm.MoonLordCountdownGain)).is_equal_approx(0.04694444, 0.0001)
+	assert_int(int(sm.ActiveMusicCue)).is_equal(1)
+	assert_float(float(sm.ActiveMusicVolumeLinear)).is_equal_approx(0.45 * 0.04694444, 0.0002)
+
+	# Final 20% (12 s / 720 ticks): gain 0 and curMusic/route cue becomes 0.
+	spawn.ScheduleBossSpawn("MoonLord", 12.0)
+	sm.TickMusicForTest(0.01)
+	assert_int(int(sm.MoonLordCountdownTicks)).is_equal(720)
+	assert_float(float(sm.MoonLordCountdownGain)).is_zero()
+	assert_float(float(sm.CurrentMusicGain)).is_zero()
+	assert_int(int(sm.ActiveMusicCue)).is_zero()
+	assert_float(float(sm.ActiveMusicVolumeLinear)).is_zero()
+
+	# Cancelling the countdown restores normal routing and fades track 1 back in.
+	spawn.ClearPendingBossSpawn()
+	sm.TickMusicForTest(0.01)
+	assert_int(int(sm.MoonLordCountdownTicks)).is_zero()
+	assert_float(float(sm.MoonLordCountdownGain)).is_equal_approx(1.0, 0.0001)
+	assert_int(int(sm.ActiveMusicCue)).is_equal(1)
+	assert_bool(float(sm.ActiveMusicFade) > 0.0 and float(sm.ActiveMusicFade) < 0.25).is_true()
+	sm.TickMusicForTest(4.0)
+	assert_float(float(sm.ActiveMusicFade)).is_equal_approx(1.0, 0.001)
+	assert_float(float(sm.ActiveMusicVolumeLinear)).is_equal_approx(0.45, 0.001)
+
+	# A non-Moon-Lord pending boss does not duck music.
+	spawn.ScheduleBossSpawn("Plantera", 30.0)
+	sm.TickMusicForTest(0.01)
+	assert_int(int(sm.MoonLordCountdownTicks)).is_zero()
+	assert_float(float(sm.MoonLordCountdownGain)).is_equal_approx(1.0, 0.0001)
+	assert_int(int(sm.ActiveMusicCue)).is_equal(1)
+	assert_float(float(sm.ActiveMusicVolumeLinear)).is_equal_approx(0.45, 0.001)
+	spawn.ClearPendingBossSpawn()
 	await Helper.dispose_world(self, world)
 
 func test_music_complete_catalog_and_alternate_rotation() -> void:

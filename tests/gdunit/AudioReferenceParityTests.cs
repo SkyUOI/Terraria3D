@@ -560,6 +560,77 @@ public partial class AudioReferenceParityTests
 
     [TestCase]
     [RequireGodotRuntime]
+    public void LegacyThunderResearchTypesAndAmbientVolumeListMatchVanilla()
+    {
+        static Func<int, int, int> Pick(int value) => (_, _) => value;
+
+        AssertString(VanillaLegacySoundCatalog.Resolve(43, 0, Pick(0))!.Value.Sound).IsEqual("Thunder_0");
+        AssertString(VanillaLegacySoundCatalog.Resolve(43, 0, Pick(5))!.Value.Sound).IsEqual("Thunder_5");
+        AssertFloat(VanillaLegacySoundCatalog.Resolve(43, 0, Pick(3))!.Value.PitchJitter)
+            .IsEqualApprox(0.10f, 0.0001f);
+        AssertString(VanillaLegacySoundCatalog.Resolve(63, 0, Pick(1))!.Value.Sound).IsEqual("Research_1");
+        AssertString(VanillaLegacySoundCatalog.Resolve(63, 0, Pick(3))!.Value.Sound).IsEqual("Research_3");
+        AssertString(VanillaLegacySoundCatalog.Resolve(64, 0, Pick(2))!.Value.Sound).IsEqual("Research_0");
+        AssertFloat(VanillaLegacySoundCatalog.Resolve(63, 0, Pick(3))!.Value.PitchJitter).IsZero();
+        AssertFloat(VanillaLegacySoundCatalog.Resolve(64, 0, Pick(2))!.Value.PitchJitter).IsZero();
+
+        for (int i = 0; i < 6; i++)
+            AssertBool(ResourceLoader.Exists($"res://resources/sounds/Thunder_{i}.wav"))
+                .OverrideFailureMessage($"Missing Thunder_{i}.wav").IsTrue();
+        for (int i = 0; i < 4; i++)
+            AssertBool(ResourceLoader.Exists($"res://resources/sounds/Research_{i}.wav"))
+                .OverrideFailureMessage($"Missing Research_{i}.wav").IsTrue();
+
+        // Exact LegacySoundPlayer.DoesSoundScaleWithAmbientVolume type set.
+        foreach (int type in new[] { 30, 31, 32, 33, 34, 35, 39, 43, 44, 45, 46, 67, 68, 69 })
+            AssertBool(VanillaLegacySoundCatalog.DoesSoundScaleWithAmbientVolume(type))
+                .OverrideFailureMessage($"Type {type} should scale with ambient volume").IsTrue();
+        foreach (int type in new[] { 0, 2, 19, 29, 36, 42, 47, 62, 63, 64, 65, 66 })
+            AssertBool(VanillaLegacySoundCatalog.DoesSoundScaleWithAmbientVolume(type))
+                .OverrideFailureMessage($"Type {type} should scale with sound volume").IsFalse();
+    }
+
+    [TestCase]
+    public void DirectNamedAmbientSfxClassificationMatchesSoundIdAmbientStyles()
+    {
+        for (int i = 0; i < 6; i++)
+            AssertBool(SoundManager.IsAmbientSoundName($"Thunder_{i}"))
+                .OverrideFailureMessage($"Thunder_{i} is vanilla ambient Thunder").IsTrue();
+        foreach (string name in new[]
+                 {
+                     "blizzard_inside_building_loop", "blizzard_strong_loop",
+                     "liquids_honey_water_0", "liquids_honey_water_1", "liquids_honey_water_2",
+                     "liquids_honey_lava_0", "liquids_honey_lava_1", "liquids_honey_lava_2",
+                     "liquids_water_lava_0", "liquids_water_lava_1", "liquids_water_lava_2",
+                 })
+            AssertBool(SoundManager.IsAmbientSoundName(name)).OverrideFailureMessage(name).IsTrue();
+        foreach (string name in new[]
+                 {
+                     "", "Dig_0", "Item_1", "Zombie_10", "Splash_4", "Menu_Tick",
+                     "achievement_complete", "dd2_betsy_death_0", "Thunder", "liquids_other",
+                 })
+            AssertBool(SoundManager.IsAmbientSoundName(name)).OverrideFailureMessage($"name='{name}'").IsFalse();
+    }
+
+    [TestCase]
+    public void MoonLordCountdownMusicGainMatchesVanillaMainUpdateAudio()
+    {
+        // Main.UpdateAudio lines 9944-9957: (countdown/max)^2 above 20%,
+        // then 0 for the final 20% (<= 720 of 3600 ticks).
+        AssertFloat(SoundManager.ComputeMoonLordCountdownGain(0)).IsEqual(1f);
+        AssertFloat(SoundManager.ComputeMoonLordCountdownGain(-1)).IsEqual(1f);
+        AssertFloat(SoundManager.ComputeMoonLordCountdownGain(3600)).IsEqualApprox(1f, 0.0001f);
+        AssertFloat(SoundManager.ComputeMoonLordCountdownGain(3000)).IsEqualApprox(0.6944444f, 0.0001f);
+        AssertFloat(SoundManager.ComputeMoonLordCountdownGain(1800)).IsEqualApprox(0.25f, 0.0001f);
+        AssertFloat(SoundManager.ComputeMoonLordCountdownGain(721)).IsEqualApprox(0.0401111f, 0.0001f);
+        AssertFloat(SoundManager.ComputeMoonLordCountdownGain(720)).IsEqual(0f);
+        AssertFloat(SoundManager.ComputeMoonLordCountdownGain(1)).IsEqual(0f);
+        AssertFloat(SoundManager.ComputeMoonLordCountdownGain(250, 1000)).IsEqualApprox(0.0625f, 0.0001f);
+        AssertFloat(SoundManager.ComputeMoonLordCountdownGain(200, 1000)).IsEqual(0f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
     public void TitleMusicStylePersistsThroughGameSettings()
     {
         int original = GameSettings.TitleMusicStyle;

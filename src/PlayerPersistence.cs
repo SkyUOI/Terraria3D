@@ -58,6 +58,12 @@ public class PlrData(string name)
     // Vanilla Player save fields unlockedBiomeTorches / UsingBiomeTorches (Torch God's Favor).
     public bool UnlockedBiomeTorches { get; set; }
     public bool UsingBiomeTorches { get; set; }
+    // Vanilla Player.SpawnX/SpawnY bed spawn point (3D world-space coordinates).
+    public bool HasBedSpawnPoint { get; set; }
+    public float BedSpawnX { get; set; }
+    public float BedSpawnY { get; set; }
+    public float BedSpawnZ { get; set; }
+    public string BedSpawnFurnitureId { get; set; } = string.Empty;
     public bool IsFavorite { get; set; }
     public long PlayTimeSeconds { get; set; } = 0;
     public string CreatedAt { get; set; } = DateTime.Now.ToString("o");
@@ -152,6 +158,11 @@ public class PlrFile
             Difficulty = player.Profile.Difficulty,
             UnlockedBiomeTorches = player.Profile.UnlockedBiomeTorches,
             UsingBiomeTorches = player.Profile.UsingBiomeTorches,
+            HasBedSpawnPoint = player.HasBedSpawnPoint,
+            BedSpawnX = player.BedSpawnPosition.X,
+            BedSpawnY = player.BedSpawnPosition.Y,
+            BedSpawnZ = player.BedSpawnPosition.Z,
+            BedSpawnFurnitureId = player.BedSpawnFurnitureId,
             PlayTimeSeconds = player.Profile.PlayTimeSeconds + (long)player.SessionSeconds,
             Male = player.Profile.Male,
             Team = player.Profile.Team,
@@ -230,6 +241,9 @@ public class PlrFile
         player.ManaMax = Math.Max(0, data.ManaMax);
         player.Health = Math.Clamp(data.Health, 1, player.HealthMax);
         player.Mana = Math.Clamp(data.Mana, 0, player.ManaMax);
+        player.RestoreBedSpawnState(data.HasBedSpawnPoint,
+            new Vector3(data.BedSpawnX, data.BedSpawnY, data.BedSpawnZ),
+            data.BedSpawnFurnitureId ?? string.Empty);
         // Only migrate the old, uninitialized saves. A deliberately emptied
         // inventory must stay empty on the next launch.
         if (data.Version == 0 && data.MainInventory is not { Length: > 0 })

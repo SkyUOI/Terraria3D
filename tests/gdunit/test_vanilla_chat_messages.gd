@@ -336,6 +336,213 @@ func test_invasion_old_ones_army_and_moon_event_chat_messages() -> void:
 	await Helper.dispose_world(self, world)
 
 
+func test_clock_right_click_prints_vanilla_time_line() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var ui: Node = holder[2]
+	player.ClearMainInventory()
+	player.GiveItem("GrandfatherClock", 1)
+	assert_bool(player.SelectItemById("GrandfatherClock")).is_true()
+	var terrain = world.Terrain
+	var base := Vector3i(terrain.to_local(player.global_position).floor()) + Vector3i(0, 3, 0)
+	var tool = terrain.get_voxel_tool()
+	var stone: int = int(world.GetBlockModel("Stone"))
+	for x in range(base.x - 8, base.x + 9):
+		for z in range(base.z - 8, base.z + 9):
+			tool.set_voxel(Vector3i(x, base.y, z), stone)
+			for y in range(base.y + 1, base.y + 8):
+				tool.set_voxel(Vector3i(x, y, z), 0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var clock_cell := base + Vector3i(2, 1, 2)
+	assert_bool(player.PlaceSelectedBlockAt(clock_cell)).override_failure_message(
+		"GrandfatherClock should place at test cell").is_true()
+	var clock: Node3D = null
+	for node in get_tree().get_nodes_in_group("placed_furniture"):
+		if is_instance_valid(node) and str(node.FurnitureId) == "GrandfatherClock":
+			clock = node
+	assert_object(clock).is_not_null()
+	if clock == null:
+		await Helper.dispose_world(self, world)
+		return
+	await get_tree().process_frame
+	world.DayCycleNode.TimeFrozen = true
+	world.DayCycleNode.SetMinutes(495.0) # 8:15 AM
+	player.SitUp()
+	player.rotation = Vector3.ZERO
+	player.global_position = clock.global_position + Vector3(0.0, float(player.FeetOffsetY), 0.85)
+	player.velocity = Vector3.ZERO
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var camera := get_tree().root.get_camera_3d()
+	assert_object(camera).is_not_null()
+	if camera != null:
+		var click_point: Vector2 = camera.unproject_position(clock.global_position + Vector3(0.0, 1.25, 0.0))
+		ui.ClearChatMonitor()
+		assert_bool(player.TryUseChairAt(click_point)).override_failure_message(
+			"Right-click clock should print the vanilla time line").is_true()
+		await get_tree().process_frame
+		var expected_time := "8:15 " + _tr("Main.GameUI.TimeAtMorning")
+		assert_str(_last_text(ui)).is_equal(_fmt("Main.Game.Time", [expected_time]))
+		assert_bool(_last_color(ui).is_equal_approx(SERVER_MESSAGE)).is_true()
+	await Helper.dispose_world(self, world)
+
+
+func test_bed_spawn_point_chat_and_respawn() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var ui: Node = holder[2]
+	player.ClearMainInventory()
+	player.GiveItem("GoldenBed", 1)
+	assert_bool(player.SelectItemById("GoldenBed")).is_true()
+	var terrain = world.Terrain
+	var base := Vector3i(terrain.to_local(player.global_position).floor()) + Vector3i(0, 3, 0)
+	var tool = terrain.get_voxel_tool()
+	var stone: int = int(world.GetBlockModel("Stone"))
+	for x in range(base.x - 8, base.x + 9):
+		for z in range(base.z - 8, base.z + 9):
+			tool.set_voxel(Vector3i(x, base.y, z), stone)
+			for y in range(base.y + 1, base.y + 8):
+				tool.set_voxel(Vector3i(x, y, z), 0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var bed_cell := base + Vector3i(2, 1, 2)
+	assert_bool(player.PlaceSelectedBlockAt(bed_cell)).override_failure_message(
+		"GoldenBed should place at test cell").is_true()
+	var bed: Node3D = null
+	for node in get_tree().get_nodes_in_group("placed_furniture"):
+		if is_instance_valid(node) and str(node.FurnitureId) == "GoldenBed":
+			bed = node
+	assert_object(bed).is_not_null()
+	if bed == null:
+		await Helper.dispose_world(self, world)
+		return
+	await get_tree().process_frame
+	player.SitUp()
+	player.rotation = Vector3.ZERO
+	player.global_position = bed.global_position + Vector3(0.0, float(player.FeetOffsetY), 0.85)
+	player.velocity = Vector3.ZERO
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var camera := get_tree().root.get_camera_3d()
+	assert_object(camera).is_not_null()
+	if camera == null:
+		await Helper.dispose_world(self, world)
+		return
+	var click_point: Vector2 = camera.unproject_position(bed.global_position + Vector3(0.0, 0.5, 0.0))
+
+	ui.ClearChatMonitor()
+	assert_bool(player.TryUseChairAt(click_point)).override_failure_message(
+		"Right-click bed should set the spawn point").is_true()
+	assert_bool(bool(player.HasBedSpawnPoint)).is_true()
+	assert_str(_last_text(ui)).is_equal(_tr("Main.Game.SpawnPointSet"))
+	assert_bool(_last_color(ui).is_equal_approx(SERVER_MESSAGE)).is_true()
+
+	ui.ClearChatMonitor()
+	assert_bool(player.TryUseChairAt(click_point)).override_failure_message(
+		"Right-click same bed should remove the spawn point").is_true()
+	assert_bool(bool(player.HasBedSpawnPoint)).is_false()
+	assert_str(_last_text(ui)).is_equal(_tr("Main.Game.SpawnPointRemoved"))
+	assert_bool(_last_color(ui).is_equal_approx(SERVER_MESSAGE)).is_true()
+
+	assert_bool(player.TryUseChairAt(click_point)).is_true()
+	var saved_spawn: Vector3 = player.BedSpawnPosition
+	ui.ClearChatMonitor()
+	player.Health = 1
+	player.ApplyDrowningDamage(5)
+	for _i in range(5):
+		await get_tree().process_frame
+	assert_bool(player.global_position.distance_to(saved_spawn) < 1.0).override_failure_message(
+		"Player did not respawn at the bed spawn point; pos=%s spawn=%s" % [
+			str(player.global_position), str(saved_spawn)]).is_true()
+	assert_bool(bool(player.HasBedSpawnPoint)).is_true()
+	await Helper.dispose_world(self, world)
+
+
+func test_travelling_merchant_and_homeless_departure_chat() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var ui: Node = holder[2]
+	var cycle = world.DayCycleNode
+	var npc_travel_color := Color8(50, 125, 255)
+	Helper.ensure_town_npc(get_tree(), "Merchant", world, 4, -6)
+	Helper.ensure_town_npc(get_tree(), "Nurse", world, 6, -4)
+	world.TravelMerchantRollOverrideForTest = 0
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	cycle.SetMinutes(300.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	ui.ClearChatMonitor()
+	cycle.SetMinutes(300.1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var merchant: Node = null
+	for node in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(node) and str(node.TypeId) == "TravellingMerchant":
+			merchant = node
+	assert_object(merchant).override_failure_message(
+		"Natural Travelling Merchant did not arrive in the morning window").is_not_null()
+	if merchant == null:
+		await Helper.dispose_world(self, world)
+		return
+	var merchant_full_name := _fmt("Main.Game.NPCTitle", [
+		str(merchant.GivenName), _tr("NPCs.NPCName.TravellingMerchant")])
+	assert_str(_last_text(ui)).is_equal(_fmt("Game.Announcement.HasArrived", [merchant_full_name]))
+	assert_bool(_last_color(ui).is_equal_approx(npc_travel_color)).is_true()
+
+	# Travelling Merchant departs after vanilla 18:00 (time > 48600).
+	ui.ClearChatMonitor()
+	cycle.SetMinutes(1081.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_str(_last_text(ui)).is_equal(_fmt("Legacy.LegacyMisc.35", [merchant_full_name]))
+	assert_bool(_last_color(ui).is_equal_approx(npc_travel_color)).is_true()
+	assert_bool(not is_instance_valid(merchant) or merchant.is_queued_for_deletion()).is_true()
+
+	# A newly arrived homeless NPC also prints the vanilla departure line at 18:00.
+	world.TravelMerchantRollOverrideForTest = 1
+	cycle.SetMinutes(600.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var existing_merchant: Node = null
+	for node in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(node) and str(node.TypeId) == "Merchant":
+			existing_merchant = node
+			break
+	if existing_merchant != null:
+		existing_merchant.queue_free()
+		await get_tree().process_frame
+	player.GiveItem("SilverCoin", 50)
+	world.AdvanceTownNpcArrivalsForTest(20.0)
+	await get_tree().process_frame
+	var arrival: Node = null
+	for node in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(node) and str(node.TypeId) == "Merchant" and not node.is_queued_for_deletion():
+			arrival = node
+			break
+	assert_object(arrival).override_failure_message(
+		"Expected a fresh Merchant arrival for homeless departure test").is_not_null()
+	if arrival != null:
+		var arrival_full_name := _fmt("Main.Game.NPCTitle", [
+			str(arrival.GivenName), _tr("NPCs.NPCName.Merchant")])
+		assert_bool(bool(arrival.VanillaHomelessDespawn)).is_true()
+		ui.ClearChatMonitor()
+		cycle.SetMinutes(1081.0)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await get_tree().process_frame
+		assert_str(_last_text(ui)).is_equal(_fmt("Legacy.LegacyMisc.35", [arrival_full_name]))
+		assert_bool(_last_color(ui).is_equal_approx(npc_travel_color)).is_true()
+		assert_bool(not is_instance_valid(arrival) or arrival.is_queued_for_deletion()).is_true()
+	await Helper.dispose_world(self, world)
+
+
 func test_natural_night_boss_warnings_and_spawns() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
@@ -356,8 +563,6 @@ func test_natural_night_boss_warnings_and_spawns() -> void:
 	assert_bool(bool(world.NaturalEyePendingForTest)).is_true()
 	assert_str(_last_text(ui)).is_equal(_tr("Legacy.LegacyMisc.9"))
 	assert_bool(_last_color(ui).is_equal_approx(WORLD)).is_true()
-	assert_bool(_has_line_with_color(ui, _tr("Legacy.LegacyMisc.9"), WORLD) == false or
-		_last_text(ui) == _tr("Legacy.LegacyMisc.9")).is_true()
 	var eye_before: Node = null
 	for node in get_tree().get_nodes_in_group("boss"):
 		if is_instance_valid(node) and str(node.TypeId) == "EyeOfCthulhu":

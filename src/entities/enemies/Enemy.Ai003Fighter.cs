@@ -13,9 +13,9 @@ namespace Terraria3D.entities.enemies;
 ///   surface during daytime, discouraged enemies skip targeting, raise
 ///   EncourageDespawn(10), seep ai[0], and flip facing every 2 stationary
 ///   grounded ticks. The same idle flip runs whenever ai[3] >= 60.
-///   NPC 77 (ArmoredSkeleton), 78-80/630 (mummies), and 254/255 (mushroom
-///   zombies) are exempt from daytime discouragement, matching
-///   DespawnEncouragement_AIStyle3_Fighters_NotDiscouraged.
+///   NPC 77 (ArmoredSkeleton), 78-80/630 (mummies), 254/255 (mushroom
+///   zombies), and 31/294-296 (Angry Bones family) are exempt from daytime
+///   discouragement, matching DespawnEncouragement_AIStyle3_Fighters_NotDiscouraged.
 /// - Speed families: zombies 1 px/tick (+ Bald .95, Pincushion 1.1, Slimed
 ///   .9, Swamp 1.2, Twiggy .8, Female .87, Raincoat 1.05, Maggot .8, Moss .85),
 ///   skeleton branch 1.5 (Headache 1.1, Misassembled .9, Pantless 1.2,
@@ -29,18 +29,20 @@ namespace Terraria3D.entities.enemies;
 /// - Grounded door push (flag8 true): ai[2] 60 ticks, ai[1] +5, opens at 10.
 ///   flag25 types (most zombies/skeletons) reset ai[1] on non-BloodMoon /
 ///   non-GoodWorld pushes unless the 1/60 Graveyard roll or unbreakable-wall
-///   player condition skips the reset. Armed zombies (430-436, 591) have
-///   flag8=false, never push doors and reuse ai[2] as a melee swipe timer.
+///   player condition skips the reset. Armed zombies (430-436, 591) and
+///   Crawdads (494/495) have flag8=false, never push doors and reuse ai[2]
+///   as a melee swipe timer.
 /// - Armed zombie swipe: grounded at night or below world surface, target
-///   center distance < 50 px with line of sight -> ai[2]=1 and velocity
-///   *0.7; active ticks use 1.5x contact damage, ai[3]=1, velocity *0.9
-///   (zero below 0.1), ai[2]++ and end at 20 ticks, airborne, or daytime
-///   above surface.
+///   center distance < 50 px (42 px for Crawdad/Crawdad2) with line of sight
+///   -> ai[2]=1 and velocity *0.7; active ticks use 1.5x contact damage,
+///   ai[3]=1, velocity *0.9 (zero below 0.1), ai[2]++ and end at 20 ticks,
+///   airborne, or daytime above surface.
 /// - One-block step-up <= 16.1 px (3 voxel headroom), obstacle jumps 6/7/8
 ///   px/tick, rest hop 5 when starting the tick at zero speed with ai[3] ==
 ///   1, ledge jump 8 with horizontal *1.5 when directionY < 0, Expert
-///   elevated-player jump 7.9 within 6 tiles, and ArmoredSkeleton (NPC 77)
-///   lunge horizontal x2 capped at 3 plus 4 px/tick upward jump.
+///   elevated-player jump 7.9 within 6 tiles, and the vanilla lunge group
+///   (ArmoredSkeleton 77 + Angry Bones 31/294-296) horizontal x2 capped at 3
+///   plus 4 px/tick upward jump.
 /// - Gravity 0.3 px/tick^2 capped at 10 px/tick after AI like NPC.Update.
 /// 2D X maps to the 3D horizontal heading; voxel probes replace tile AABBs.
 /// Lateral 3D knockback is not in vanilla's 1D ground axis, so it is damped by
@@ -60,6 +62,7 @@ public partial class Enemy
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public float BaseMaxSpeedPx;
         public float AccelPx;
+        public float SwipeRangePx;
     }
 
     public struct Ai003FighterState
@@ -165,6 +168,7 @@ public partial class Enemy
     public float Ai003BaseMaxSpeedPx => _ai003FighterProfile.BaseMaxSpeedPx;
     public bool Ai003DayDiscouragedImmune => _ai003FighterProfile.DayDiscouragedImmune;
     public bool Ai003HasSwipeAttack => _ai003FighterProfile.HasSwipeAttack;
+    public float Ai003SwipeRangePx => _ai003FighterProfile.SwipeRangePx;
     public bool Ai003DoorPushAllowed => _ai003FighterProfile.DoorPushAllowed;
     public bool Ai003DoorNeedsBloodMoon => _ai003FighterProfile.DoorNeedsBloodMoon;
     public bool Ai003SwipeActive => _ai003FighterState.SwipeActive;
@@ -185,7 +189,7 @@ public partial class Enemy
     {
         static Ai003FighterProfile P(float maxSpeed, bool mummy = false,
             bool darkMummy = false, bool canLunge = false, bool dayImmune = false,
-            bool swipe = false) =>
+            bool swipe = false, float swipeRange = Ai003FighterSwipeRangePx) =>
             new()
             {
                 Valid = true,
@@ -196,6 +200,7 @@ public partial class Enemy
                 HasSwipeAttack = swipe,
                 BaseMaxSpeedPx = maxSpeed,
                 AccelPx = mummy ? Ai003FighterMummyAccelPx : Ai003FighterNonMummyAccelPx,
+                SwipeRangePx = swipe ? swipeRange : 0f,
             };
         Ai003FighterProfile profile = typeId switch
         {
@@ -219,13 +224,25 @@ public partial class Enemy
             "ArmedZombie" or "ArmedZombieEskimo" or "ArmedZombiePincussion" or
                 "ArmedZombieSlimed" or "ArmedZombieSwamp" or "ArmedZombieTwiggy" or
                 "ArmedZombieCenx" or "ArmedTorchZombie" => P(1f, swipe: true),
+            // Crawdads share the armed branch with the shorter 42 px range
+            // and are also in the flag8=false list (no door push).
+            "Crawdad" or "Crawdad2" => P(1f, swipe: true, swipeRange: 42f),
 
             // Skeleton family (NPC.cs 48742-48796): base 1.5.
             "Skeleton" or "UndeadViking" or "SporeSkeleton" => P(1.5f),
+            "PossessedArmor" => P(1.5f),
             "ZombieMushroom" => P(1.5f, dayImmune: true),
             "HeadacheSkeleton" => P(1.1f),
             "MisassembledSkeleton" => P(0.9f),
             "PantlessSkeleton" => P(1.2f),
+
+            // Angry Bones family (NPC 31 / 294-296): skeleton speed branch
+            // with type overrides, NotDiscouraged exemption and the generic
+            // lunge group. They are not in flag25, so doors accumulate normally.
+            "AngryBones" => P(1.5f, canLunge: true, dayImmune: true),
+            "AngryBonesBig" => P(2f, canLunge: true, dayImmune: true),
+            "AngryBonesBigMuscle" => P(1.75f, canLunge: true, dayImmune: true),
+            "AngryBonesBigHelmet" => P(1.25f, canLunge: true, dayImmune: true),
 
             // Generic undead speed 1.
             "UndeadMiner" or "DoctorBones" or "SkeletonTopHat" or
@@ -433,7 +450,7 @@ public partial class Enemy
 
             if (profile.HasSwipeAttack && grounded && state.VelocityPx.Y == 0f &&
                 ctx.SwipeTimeAndDepthAllowed && ctx.TargetValid &&
-                ctx.TargetCenterDistancePx < Ai003FighterSwipeRangePx &&
+                ctx.TargetCenterDistancePx < profile.SwipeRangePx &&
                 ctx.SwipeTargetHasLineOfSight)
             {
                 // Armed zombie swipe trigger (NPC.cs 49214-49220).
@@ -864,7 +881,7 @@ public partial class Enemy
         if (_ai003FighterProfile.HasSwipeAttack && _ai003FighterState.Ai2 == 0f &&
             onFloor && targetValid && target != null &&
             swipeTimeAndDepthAllowed && !dayAboveSurface &&
-            targetCenterDistancePx < Ai003FighterSwipeRangePx)
+            targetCenterDistancePx < _ai003FighterProfile.SwipeRangePx)
         {
             // AI_003 uses Collision.CanHit center-to-center; Player/Enemy
             // GlobalPosition are both capsule centers.

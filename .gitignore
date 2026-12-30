@@ -41,3 +41,6 @@ specified_godot/
 # Reference vanilla assets & decompiled source (local reference only; never commit)
 /vanilla-resource/
 /vanilla-source/
+
+# Vidar 原始运行日志（不入库）
+.agent/runs/

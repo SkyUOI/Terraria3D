@@ -164,9 +164,52 @@ public partial class Ai003FighterTests
             AssertFloat(p.BaseMaxSpeedPx).IsEqual(1f);
         }
 
+        // Crawdad/Crawdad2: flag8=false armed swipe branch with 42 px range.
+        foreach (string crawdad in new[] { "Crawdad", "Crawdad2" })
+        {
+            var p = Enemy.ResolveAi003FighterProfile(crawdad);
+            AssertBool(p.Valid).OverrideFailureMessage(crawdad + " valid").IsTrue();
+            AssertFloat(p.BaseMaxSpeedPx).IsEqual(1f);
+            AssertBool(p.HasSwipeAttack).IsTrue();
+            AssertFloat(p.SwipeRangePx).IsEqual(42f);
+            AssertBool(p.DoorPushAllowed).IsFalse();
+            AssertBool(p.DoorNeedsBloodMoon).IsFalse();
+            AssertBool(p.DayDiscouragedImmune).IsFalse();
+            AssertBool(p.CanLunge).IsFalse();
+        }
+
+        // PossessedArmor: skeleton 1.5 branch, generic door, day discouraged.
+        var armor = Enemy.ResolveAi003FighterProfile("PossessedArmor");
+        AssertBool(armor.Valid).IsTrue();
+        AssertFloat(armor.BaseMaxSpeedPx).IsEqual(1.5f);
+        AssertBool(armor.HasSwipeAttack).IsFalse();
+        AssertBool(armor.CanLunge).IsFalse();
+        AssertBool(armor.DayDiscouragedImmune).IsFalse();
+        AssertBool(armor.DoorPushAllowed).IsTrue();
+        AssertBool(armor.DoorNeedsBloodMoon).IsFalse();
+
+        // Angry Bones family: skeleton branch overrides + lunge + NotDiscouraged.
+        var angryRows = new (string Id, float Speed)[]
+        {
+            ("AngryBones", 1.5f),
+            ("AngryBonesBig", 2f),
+            ("AngryBonesBigMuscle", 1.75f),
+            ("AngryBonesBigHelmet", 1.25f),
+        };
+        foreach (var row in angryRows)
+        {
+            var p = Enemy.ResolveAi003FighterProfile(row.Id);
+            AssertBool(p.Valid).OverrideFailureMessage(row.Id + " valid").IsTrue();
+            AssertFloat(p.BaseMaxSpeedPx).OverrideFailureMessage(row.Id + " speed").IsEqual(row.Speed);
+            AssertBool(p.CanLunge).OverrideFailureMessage(row.Id + " lunge").IsTrue();
+            AssertBool(p.DayDiscouragedImmune).OverrideFailureMessage(row.Id + " day").IsTrue();
+            AssertBool(p.HasSwipeAttack).IsFalse();
+            AssertBool(p.DoorPushAllowed).IsTrue();
+            AssertBool(p.DoorNeedsBloodMoon).IsFalse();
+        }
+
         AssertBool(Enemy.ResolveAi003FighterProfile("SkeletonArcher").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BoneThrowingSkeleton").Valid).IsFalse();
-        AssertBool(Enemy.ResolveAi003FighterProfile("Crawdad").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BloodZombie").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("DesertGhoul").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("LibrarianSkeleton").Valid).IsFalse();
@@ -517,6 +560,91 @@ public partial class Ai003FighterTests
             Ctx(dayAbove: true, targetCenterDist: 10f, swipeAllowed: false, swipeLos: false));
         AssertBool(day.SwipeActive).IsTrue();
         AssertFloat(day.Ai2).IsEqual(0f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void CrawdadSwipeUses42PxRangeAndNoDoorPush()
+    {
+        var crawdad = Enemy.ResolveAi003FighterProfile("Crawdad");
+        var crawdad2 = Enemy.ResolveAi003FighterProfile("Crawdad2");
+
+        var hit = State(velocity: new Vector3(0.5f, 0f, 0f));
+        hit = Enemy.StepAi003FighterState(hit, crawdad,
+            Ctx(targetCenterDist: 41.9f, swipeAllowed: true, swipeLos: true));
+        AssertFloat(hit.Ai2).IsEqual(1f);
+        AssertBool(hit.SwipeActive).IsFalse();
+        AssertFloat(hit.VelocityPx.X).IsEqualApprox(0.399f, 0.001f);
+
+        var miss42 = State(velocity: new Vector3(0.5f, 0f, 0f));
+        miss42 = Enemy.StepAi003FighterState(miss42, crawdad2,
+            Ctx(targetCenterDist: 42f, swipeAllowed: true, swipeLos: true));
+        AssertFloat(miss42.Ai2).IsEqual(0f);
+
+        var miss50 = State(velocity: new Vector3(0.5f, 0f, 0f));
+        miss50 = Enemy.StepAi003FighterState(miss50, crawdad2,
+            Ctx(targetCenterDist: 49.9f, swipeAllowed: true, swipeLos: true));
+        AssertFloat(miss50.Ai2).IsEqual(0f);
+
+        // Armed zombie range remains 50 px and still triggers at 49.9.
+        var armed = Enemy.ResolveAi003FighterProfile("ArmedZombie");
+        var armedHit = State(velocity: new Vector3(0.5f, 0f, 0f));
+        armedHit = Enemy.StepAi003FighterState(armedHit, armed,
+            Ctx(targetCenterDist: 49.9f, swipeAllowed: true, swipeLos: true));
+        AssertFloat(armedHit.Ai2).IsEqual(1f);
+
+        // Crawdad never pushes doors and reuses ai[2] for the swipe timer.
+        var door = State(ai2: 0f, velocity: new Vector3(0.5f, 0f, 0f));
+        door = Enemy.StepAi003FighterState(door, crawdad,
+            Ctx(doorAhead: true, targetCenterDist: 500f));
+        AssertFloat(door.Ai2).IsEqual(0f);
+        AssertBool(door.DoorInteractRequested).IsFalse();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void AngryBonesFamilyLungesWithVanillaSpeeds()
+    {
+        var rows = new (string Id, float Speed)[]
+        {
+            ("AngryBones", 1.5f),
+            ("AngryBonesBig", 2f),
+            ("AngryBonesBigMuscle", 1.75f),
+            ("AngryBonesBigHelmet", 1.25f),
+        };
+        foreach (var row in rows)
+        {
+            var profile = Enemy.ResolveAi003FighterProfile(row.Id);
+            var state = State(velocity: new Vector3(1f, 0f, 0f));
+            state = Enemy.StepAi003FighterState(state, profile,
+                Ctx(horizDist: 80f, vertDelta: 10f));
+            AssertBool(state.LungeThisTick).OverrideFailureMessage(row.Id + " lunge").IsTrue();
+            // Starting from 1.0 px/tick, acceleration applies up to profile speed
+            // before doubling and capping at 3 px/tick.
+            float preLunge = Mathf.Min(row.Speed, 1f + 0.07f);
+            AssertFloat(state.VelocityPx.X).OverrideFailureMessage(row.Id + " lunge speed")
+                .IsEqualApprox(Mathf.Min(3f, preLunge * 2f), 0.001f);
+            AssertFloat(state.VelocityPx.Y).IsEqualApprox(3.7f, 0.001f);
+
+            // Out of the 50 px vertical window no lunge.
+            var high = State(velocity: new Vector3(1f, 0f, 0f));
+            high = Enemy.StepAi003FighterState(high, profile,
+                Ctx(horizDist: 80f, vertDelta: 50f));
+            AssertBool(high.LungeThisTick).IsFalse();
+
+            // NotDiscouraged: daytime surface target is still chased.
+            var day = State(velocity: new Vector3(0.5f, 0f, 0f));
+            day = Enemy.StepAi003FighterState(day, profile,
+                Ctx(targetHeading: Vector3.Left, discouraged: false, dayAbove: true));
+            AssertFloat(day.Heading.X).OverrideFailureMessage(row.Id + " day chase").IsEqual(-1f);
+            AssertBool(day.DespawnEncouraged).IsFalse();
+
+            // Not in flag25: normal night door accumulation opens at 10.
+            var door = State(ai1: 5f, ai2: 59f, velocity: new Vector3(0.5f, 0f, 0f));
+            door = Enemy.StepAi003FighterState(door, profile, Ctx(doorAhead: true));
+            AssertFloat(door.Ai1).OverrideFailureMessage(row.Id + " door").IsEqual(10f);
+            AssertBool(door.DoorInteractRequested).IsTrue();
+        }
     }
 
     [TestCase]

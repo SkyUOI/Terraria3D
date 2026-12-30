@@ -899,16 +899,30 @@ func test_rain_ground_splashes_and_overcast_background_layers() -> void:
 		assert_float(float(backdrop.OvercastNum3)).override_failure_message(
 			"surface camera dynamic num3 must stay near vanilla -0.8").is_equal_approx(-0.8, 0.02)
 		var num3_c: float = float(backdrop.OvercastNum3)
-		var surface_px := 360.0 * 16.0
+		var surface_tiles_c: float = float(backdrop.OvercastSurfaceTiles)
+		var max_tiles_y_c: float = float(backdrop.OvercastMaxTilesY)
+		assert_bool(surface_tiles_c >= 120.0 and surface_tiles_c <= 600.0).override_failure_message(
+			"dynamic worldSurface tiles must be sampled from terrain, got %f" % surface_tiles_c).is_true()
+		assert_float(max_tiles_y_c).override_failure_message(
+			"Medium world maxTilesY reference = 1800").is_equal_approx(1800.0, 0.001)
+		var surface_px := surface_tiles_c * 16.0
 		var screen_y_c := 300.0 - num3_c * surface_px
 		var sc_adj_expected := surface_px / (screen_y_c + 1200.0)
-		var depth_term := maxf(0.0, 1800.0 * 0.15 * 16.0 - screen_y_c) * 0.00025
+		var depth_term := maxf(0.0, max_tiles_y_c * 0.15 * 16.0 - screen_y_c) * 0.00025
 		sc_adj_expected *= 0.45 - depth_term * depth_term
 		sc_adj_expected *= -300.0
 		assert_float(float(backdrop.OvercastScAdj)).override_failure_message(
-			"vanilla ComputeScAdj at num3=%f" % num3_c).is_equal_approx(sc_adj_expected, 0.5)
+			"vanilla ComputeScAdj at num3=%f/worldSurface=%f" % [num3_c, surface_tiles_c]
+			).is_equal_approx(sc_adj_expected, 0.5)
 		assert_int(int(backdrop.OvercastPushTopHack)).override_failure_message(
 			"pushBGTopHack normal = 30").is_equal(30)
+		assert_int(int(backdrop.ComputePushTopHackForTest(false, false, false))).is_equal(30)
+		assert_int(int(backdrop.ComputePushTopHackForTest(true, false, false))).override_failure_message(
+			"Drunk World pushBGTopHack = -180").is_equal(-180)
+		assert_int(int(backdrop.ComputePushTopHackForTest(true, false, true))).override_failure_message(
+			"Drunk + NotTheBees keeps normal 30").is_equal(30)
+		assert_int(int(backdrop.ComputePushTopHackForTest(true, true, false))).override_failure_message(
+			"Drunk + Vampire seed pushBGTopHack = -100").is_equal(-100)
 		assert_float(float(backdrop.OvercastFarTop)).override_failure_message(
 			"cloudBG[0] top = (num3*900+600+scAdj+push)/1200").is_equal_approx(
 				(num3_c * 900.0 + 600.0 + sc_adj_expected + 30.0) / 1200.0, 0.001)

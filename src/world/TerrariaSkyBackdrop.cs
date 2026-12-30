@@ -32,8 +32,12 @@ public partial class TerrariaSkyBackdrop : Node3D
     public const float OvercastReferenceSurfaceTiles = 360f;
     public const float OvercastReferenceCameraVoxels = 1.25f;
     public const float OvercastReferenceMaxTilesY = 1800f;
+    /// <summary>Reference local playable surface voxel row used to normalize worldSurface.</summary>
+    public const float OvercastLocalSurfaceBaseline = 52f;
     public const int OvercastPushTopHackNormal = 30;
     public const int OvercastPushTopHackDrunk = -180;
+    public const int OvercastPushTopHackVampire = -100;
+    public const int OvercastPushTopHackShimmerOcean = -240;
     public const float OvercastFarBgParallax = 0.09f;
     public const float OvercastNearBgParallax = 0.12f;
     private static readonly string[] SupportedBiomes =
@@ -56,6 +60,8 @@ public partial class TerrariaSkyBackdrop : Node3D
     private float _overcastScrollFar;
     private float _overcastScrollNear;
     private int _activeMoonStyle;
+    private int _cachedSurfaceSeed = int.MinValue;
+    private float _cachedAverageSurface = OvercastLocalSurfaceBaseline;
 
     public string ActiveBiome => _biomeBlend > 0.5f ? _secondaryBiome : _primaryBiome;
     public bool IsInitialized => _material != null;
@@ -88,6 +94,8 @@ public partial class TerrariaSkyBackdrop : Node3D
     public float OvercastNum3 { get; private set; } = OvercastReferenceNum3;
     public float OvercastScAdj { get; private set; }
     public int OvercastPushTopHack { get; private set; } = OvercastPushTopHackNormal;
+    public float OvercastSurfaceTiles { get; private set; } = OvercastReferenceSurfaceTiles;
+    public float OvercastMaxTilesY { get; private set; } = OvercastReferenceMaxTilesY;
     public float OvercastFarCameraOffset { get; private set; }
     public float OvercastNearCameraOffset { get; private set; }
     /// <summary>Actual rendered SimpleOverlay Landscape branch opacities on the sky backdrop.</summary>
@@ -397,10 +405,55 @@ public partial class TerrariaSkyBackdrop : Node3D
         _material.SetShaderParameter("blood_moon_amount", bloodMoonActive && isNight ? 1f : 0f);
     }
 
+    public static float ResolveOvercastMaxTilesY(string worldSize) => worldSize switch
+    {
+        "Small" => 1200f,
+        "Large" => 2400f,
+        "Infinite" => 2400f,
+        _ => 1800f,
+    };
+
+    /// <summary>Vanilla DrawSurfaceBG pushBGTopHack (gameMenu num8=0 in gameplay).</summary>
+    public static int ResolveOvercastPushTopHack(bool drunkWorld, bool vampireSeed, bool notTheBeesWorld)
+    {
+        if (!drunkWorld) return OvercastPushTopHackNormal;
+        if (vampireSeed) return OvercastPushTopHackVampire;
+        return notTheBeesWorld ? OvercastPushTopHackNormal : OvercastPushTopHackDrunk;
+    }
+
+    public int ComputePushTopHackForTest(bool drunkWorld, bool vampireSeed, bool notTheBeesWorld) =>
+        ResolveOvercastPushTopHack(drunkWorld, vampireSeed, notTheBeesWorld);
+
+    private float ResolveOvercastSurfaceTiles()
+    {
+        int seed = WorldPlan.Seed;
+        if (seed != _cachedSurfaceSeed)
+        {
+            _cachedSurfaceSeed = seed;
+            int halfX = WorldPlan.IsBounded ? Math.Min(WorldPlan.BoundHalfX - 4, 128) : 128;
+            int halfZ = WorldPlan.IsBounded ? Math.Min(WorldPlan.BoundHalfZ - 4, 128) : 128;
+            int samples = 0;
+            float sum = 0f;
+            const int step = 32;
+            for (int z = -halfZ; z <= halfZ; z += step)
+                for (int x = -halfX; x <= halfX; x += step)
+                {
+                    sum += BiomeDetector.GetPlayableSurfaceHeight(x, z);
+                    samples++;
+                }
+            _cachedAverageSurface = samples > 0
+                ? sum / samples
+                : OvercastLocalSurfaceBaseline;
+        }
+        float surfaceTiles = _cachedAverageSurface *
+            (OvercastReferenceSurfaceTiles / OvercastLocalSurfaceBaseline);
+        return Mathf.Clamp(surfaceTiles, 120f, 600f);
+    }
+
     /// <summary>
     /// Vanilla Main.DrawSurfaceBG dynamic placement:
     /// - num3 = -(screenPosition.Y - 300)/(worldSurface*16), shifted by camera altitude
-    ///   relative to the local playable surface and normalized to the 360-tile reference depth.
+    ///   relative to the local playable surface and normalized to the worldSurface reference.
     /// - bgTopY = num3*900/1100 + 600/750 + scAdj + pushBGTopHack.
     /// - horizontal u = screenX/width + IEEERemainder(screenPosX*parallax,width)/width
     ///   + 1.5 - cloudBGX/width (1.5 mod 1 -> +0.5 phase).
@@ -421,15 +474,17 @@ public partial class TerrariaSkyBackdrop : Node3D
             float altitude = local.Y - (surface + 1f);
             float relative = altitude - OvercastReferenceCameraVoxels;
             num3 = Mathf.Clamp(
-                OvercastReferenceNum3 + relative / OvercastReferenceSurfaceTiles, -1.6f, 0.4f);
+                OvercastReferenceNum3 + relative / OvercastSurfaceTiles, -1.6f, 0.4f);
         }
         OvercastNum3 = num3;
+        OvercastMaxTilesY = ResolveOvercastMaxTilesY(WorldPlan.WorldSize);
+        OvercastSurfaceTiles = ResolveOvercastSurfaceTiles();
 
-        // Main.ComputeScAdj(screenY, screenHeight) for worldSurface=360, maxTilesY=1800.
-        float worldSurfacePx = OvercastReferenceSurfaceTiles * 16f;
+        // Main.ComputeScAdj(screenY, screenHeight) with dynamic worldSurface/maxTilesY.
+        float worldSurfacePx = OvercastSurfaceTiles * 16f;
         float screenPositionY = 300f - num3 * worldSurfacePx;
         float screenHeight = OvercastReferenceScreenHeight;
-        float maxTilesY = OvercastReferenceMaxTilesY;
+        float maxTilesY = OvercastMaxTilesY;
         float adj = worldSurfacePx / Mathf.Max(1f, screenPositionY + screenHeight);
         float depthTerm = maxTilesY * 0.15f * 16f - screenPositionY;
         if (depthTerm < 0f) depthTerm = 0f;
@@ -440,9 +495,8 @@ public partial class TerrariaSkyBackdrop : Node3D
             : maxTilesY <= 1800f
                 ? adj * -300f
                 : adj * -150f;
-        OvercastPushTopHack = WorldPlan.DrunkWorld && !WorldPlan.NotTheBeesWorld
-            ? OvercastPushTopHackDrunk
-            : OvercastPushTopHackNormal;
+        OvercastPushTopHack = ResolveOvercastPushTopHack(
+            WorldPlan.DrunkWorld, WorldPlan.VampireWorld, WorldPlan.NotTheBeesWorld);
         OvercastFarTop = (num3 * 900f + 600f + OvercastScAdj + OvercastPushTopHack) /
             OvercastReferenceScreenHeight;
         OvercastNearTop = (num3 * 1100f + 750f + OvercastScAdj + OvercastPushTopHack) /

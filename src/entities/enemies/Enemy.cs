@@ -153,6 +153,11 @@ public partial class Enemy : Entity
             ConfigureTortoise();
         if (TypeId is "Herpling" or "Derpling" or "ChatteringTeethBomb")
             ConfigureAi041();
+        if (TypeId is "DemonEye" or "WanderingEye" or "CataractEye" or
+            "SleepyEye" or "DialatedEye" or "GreenEye" or "PurpleEye" or
+            "DemonEyeOwl" or "DemonEyeSpaceship" or "PigronCorruption" or
+            "PigronHallow" or "PigronCrimson" or "TheHungryII")
+            ConfigureAi002();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -383,6 +388,12 @@ public partial class Enemy : Entity
         {
             float scale = Ai041Pixel * 60f;
             _ai041State.VelocityPx += Velocity / scale;
+            Velocity = Vector3.Zero;
+        }
+        if (_ai002Active)
+        {
+            float scale = Ai002Pixel * 60f;
+            _ai002State.VelocityPx += Velocity / scale;
             Velocity = Vector3.Zero;
         }
         if (_swordProjectileActive)
@@ -1145,6 +1156,18 @@ public partial class Enemy : Entity
             Velocity = Vector3.Zero;
             bool wasFlying = IsFlying;
             IsFlying = true; // skip Entity gravity; AI_041 integrates 0.3 px/tick^2 gravity
+            base._PhysicsProcess(delta);
+            IsFlying = wasFlying;
+            _model3d?.Update((float)delta);
+            return;
+        }
+        if (_ai002Active && !IsDead)
+        {
+            // Vanilla AI_002 floating eyes, Wandering Eye, The Hungry II and Pigron.
+            TickAi002((float)delta);
+            Velocity = Vector3.Zero;
+            bool wasFlying = IsFlying;
+            IsFlying = true; // noGravity = true
             base._PhysicsProcess(delta);
             IsFlying = wasFlying;
             _model3d?.Update((float)delta);

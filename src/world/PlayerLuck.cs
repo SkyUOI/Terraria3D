@@ -32,6 +32,59 @@ public partial class Player
     public float CoinLuck => CalculateCoinLuckValue(_coinLuckPoints);
     public int NearbyTorchesScannedForLuck { get; private set; }
 
+    // Vanilla NPC.ladyBugGoodLuckTime / ladyBugBadLuckTime and Player.ladyBugLuckTimeLeft.
+    public const int LadyBugGoodLuckTime = 43200;
+    public const int LadyBugBadLuckTime = -10800;
+    public const int LadyBugBadLuckDuration = 10800;
+    public int LadyBugLuckTimeLeft { get; private set; }
+
+    /// <summary>Vanilla Player.GetLadyBugLuck: positive release luck or negative kill luck in -1..1.</summary>
+    public float LadyBugLuck
+    {
+        get
+        {
+            if (LadyBugLuckTimeLeft > 0)
+                return (float)LadyBugLuckTimeLeft / LadyBugGoodLuckTime;
+            if (LadyBugLuckTimeLeft < 0)
+                return (float)LadyBugLuckTimeLeft / LadyBugBadLuckDuration;
+            return 0f;
+        }
+    }
+
+    /// <summary>
+    /// Vanilla NPC.LadyBugKilled luck portion: killing a LadyBug/GoldLadyBug within 400 px
+    /// sets ladyBugLuckTimeLeft to a negative value proportional to closeness (gold doubles);
+    /// within 100 px it is the full -10800 (-21600 gold).
+    /// </summary>
+    public void ApplyLadyBugKilledLuck(Vector3 worldPosition, bool goldLadyBug)
+    {
+        if (IsDead) return;
+        float pxToWorld = Constants.BlockSize / 16f;
+        float distance = GlobalPosition.DistanceTo(worldPosition);
+        const float maxDistancePx = 400f;
+        const float fullDistancePx = 100f;
+        if (distance >= maxDistancePx * pxToWorld) return;
+        float fraction = distance < fullDistancePx * pxToWorld
+            ? 1f
+            : 1f - distance / (maxDistancePx * pxToWorld);
+        int ticks = (int)(LadyBugBadLuckTime * fraction);
+        if (goldLadyBug) ticks *= 2;
+        if (ticks < LadyBugLuckTimeLeft)
+            LadyBugLuckTimeLeft = ticks;
+    }
+
+    /// <summary>Vanilla Player.UpdateLadyBugLuckTime: decay toward 0 by dayRate ticks.</summary>
+    public void UpdateLadyBugLuckTime(int ticks)
+    {
+        if (ticks <= 0) return;
+        if (LadyBugLuckTimeLeft > 0)
+            LadyBugLuckTimeLeft = Math.Max(0, LadyBugLuckTimeLeft - ticks);
+        else if (LadyBugLuckTimeLeft < 0)
+            LadyBugLuckTimeLeft = Math.Min(0, LadyBugLuckTimeLeft + ticks);
+    }
+
+    public void SetLadyBugLuckTimeForTest(int ticks) => LadyBugLuckTimeLeft = ticks;
+
     /// <summary>Vanilla Player.AddCoinLuck: adds points (cap 1,000,000).</summary>
     public void AddShimmerCoinLuck(long points)
     {
@@ -102,8 +155,8 @@ public partial class Player
         LuckPotionBonus = potion;
 
         bool lanternNight = (GetTree()?.CurrentScene as Main)?.WorldEvents?.LanternNightActive == true;
-        float total = TorchLuck * 0.2f + LuckPotionBonus + EquipmentBasedLuckBonus + CoinLuck +
-            (lanternNight ? 3f / 10f : 0f);
+        float total = LadyBugLuck * 0.2f + TorchLuck * 0.2f + LuckPotionBonus +
+            EquipmentBasedLuckBonus + CoinLuck + (lanternNight ? 3f / 10f : 0f);
         return Mathf.Clamp(total, LuckMinimumCap, LuckMaximumCap);
     }
 

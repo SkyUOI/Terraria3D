@@ -4,11 +4,11 @@ namespace Terraria3D.content.vanilla.entities;
 
 /// <summary>
 /// Registers Bestiary EntityTypes for all natural CritterCatalog entries
-/// (including DuckWhite 364 and PenguinBlack 149) and the KillTile_DropBait-only
-/// critters (Worm, gold variants, HellButterfly, Lavafly). Remaining critters and
-/// the AI_068 water-bird flight forms are registered explicitly by
-/// VanillaRemainingCritterEntities; existing entries are skipped so each TypeId
-/// is owned by exactly one content module.
+/// (including DuckWhite 364 and PenguinBlack 149), the KillTile_DropBait-only
+/// critters (Worm, gold variants, HellButterfly, Lavafly) and the windy-day
+/// LadyBug/GoldLadyBug pool. Remaining critters and the AI_068 water-bird flight
+/// forms are registered explicitly by VanillaRemainingCritterEntities; existing
+/// entries are skipped so each TypeId is owned by exactly one content module.
 /// </summary>
 internal static class VanillaAmbientCritterEntities
 {
@@ -17,6 +17,8 @@ internal static class VanillaAmbientCritterEntities
         foreach (var info in CritterCatalog.All)
             RegisterCritter(mod, info);
         foreach (var info in CritterCatalog.BaitCritters)
+            RegisterCritter(mod, info);
+        foreach (var info in CritterCatalog.WindyCritters)
             RegisterCritter(mod, info);
     }
 

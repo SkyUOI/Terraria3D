@@ -691,6 +691,8 @@ public partial class MainGameUi
                 "Goldfish" => Frame("NPC_55", 1, 6, 0),
                 "GoldfishWalker" => Frame("NPC_230", 1, 6, 0),
                 "Firefly" => Frame("NPC_355", 1, 4, 0),
+                "LadyBug" => Frame("NPC_604", 1, 8, 0),
+                "GoldLadyBug" => Frame("NPC_605", 1, 8, 0),
                 "Mouse" => Frame("NPC_300", 1, 6, 0),
                 "LightningBug" => Frame("NPC_358", 1, 4, 0),
                 "Snail" => Frame("NPC_359", 1, 6, 0),

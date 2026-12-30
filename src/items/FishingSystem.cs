@@ -541,9 +541,11 @@ public partial class FishingSystem : Node3D
             consumed = NextInt(20) == 0;
         if (!consumed) return;
         // Vanilla ItemCheck_CheckFishingBobber_ConsumeBait: consuming LadyBug (4361) /
-        // GoldLadyBug (4362) calls NPC.LadyBugKilled -> ladyBugRainBoost += 1800 (cap 18000).
+        // GoldLadyBug (4362) calls NPC.LadyBugKilled -> ladyBugRainBoost += 1800 (cap 18000)
+        // and full bad luck at the player center.
         if (bait.ItemId is "LadyBug" or "GoldLadyBug")
-            player.MainScene?.WorldEvents?.AddLadyBugRainBoost();
+            player.MainScene?.WorldEvents?.NotifyLadyBugKilled(
+                player.GlobalPosition + Vector3.Up * 0.6f, bait.ItemId == "GoldLadyBug");
         bait.Amount--;
         if (bait.Amount <= 0)
         {

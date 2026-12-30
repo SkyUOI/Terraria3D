@@ -101,6 +101,13 @@ public partial class SpawnManager : Node3D
     private readonly List<AmbientCritter> _ambientCritters = [];
     private readonly Queue<int> _graveyardFriendlyRollQueueForTest = new();
     private float _critterSpawnCarry;
+
+    /// <summary>Deterministic windy-day LadyBug gate roll (0..999; vanilla effective ~15%). -1 = random.</summary>
+    public int WindyDayCritterGateRollOverrideForTest { get; set; } = -1;
+    /// <summary>Deterministic RollLuck(400) gold result: 0 = GoldLadyBug, &gt;0 = LadyBug. -1 = random.</summary>
+    public int WindyDayCritterGoldRollOverrideForTest { get; set; } = -1;
+    /// <summary>Deterministic extra LadyBug count (0..4) after the base spawn. -1 = vanilla 4 rolls.</summary>
+    public int WindyDayCritterExtraRollsForTest { get; set; } = -1;
     public int AmbientCritterCount
     {
         get
@@ -1134,10 +1141,20 @@ public partial class SpawnManager : Node3D
         }
         bool night = Main?.IsNight == true;
         bool raining = Main?.WorldEvents?.IsRaining == true || Main?.DayCycleNode?.RainActive == true;
+        float windAbs = Mathf.Abs(Main?.WorldEvents?.WindSpeedTarget ?? 0f);
+        // Vanilla NPC.SpawnAnNPC windy-day grass branch (604/605): too windy for butterflies
+        // swaps the butterfly slot on dry daytime surface Forest/Hallow to LadyBug(s).
+        if (TrySpawnWindyDayLadyBugs(tool, biome, night, depth, raining, windAbs))
+            return true;
         var picked = CritterCatalog.PickNext(biome, night, depth,
-            max => GD.RandRange(0, System.Math.Max(1, max) - 1), raining: raining);
+            max => GD.RandRange(0, System.Math.Max(1, max) - 1), raining: raining, windAbs: windAbs);
         if (picked == null) return false;
         var info = picked.Value;
+        return TrySpawnCritterOnGround(tool, info.TypeId);
+    }
+
+    private bool TrySpawnCritterOnGround(VoxelTool tool, string typeId)
+    {
         for (int attempt = 0; attempt < 16; attempt++)
         {
             float angle = (float)GD.RandRange(0.0, Mathf.Tau);
@@ -1146,9 +1163,48 @@ public partial class SpawnManager : Node3D
             var hit = tool.Raycast(center + Vector3.Up * SpawnVerticalRange, Vector3.Down, 2 * SpawnVerticalRange);
             if (hit == null) continue;
             var ground = Terrain.ToGlobal((Vector3)hit.Position + new Vector3(0.5f, 1f, 0.5f));
-            if (SpawnAmbientCritter(info.TypeId, ground) != null) return true;
+            if (SpawnAmbientCritter(typeId, ground) != null) return true;
         }
         return false;
+    }
+
+    private bool TrySpawnWindyDayLadyBugs(VoxelTool tool, string biome, bool night,
+        DepthLayer depth, bool raining, float windAbs)
+    {
+        if (night || raining || depth != DepthLayer.Surface) return false;
+        if (biome is not ("Forest" or "Hallow")) return false;
+        if (windAbs < CritterCatalog.TooWindyForButterfliesThreshold) return false;
+        // Vanilla butterflyChance distribution (1/3 unset, 1/5 of the rest unset, else
+        // Next(1..20), then Next(butterflyChance / 2) == 0) works out to ~15% per attempt.
+        int gateRoll = WindyDayCritterGateRollOverrideForTest >= 0
+            ? WindyDayCritterGateRollOverrideForTest
+            : GD.RandRange(0, 999);
+        if (gateRoll >= 150) return false;
+        bool gold = WindyDayCritterGoldRollOverrideForTest >= 0
+            ? WindyDayCritterGoldRollOverrideForTest == 0
+            : (Player?.RollLuck(400) ?? GD.RandRange(0, 399)) == 0;
+        int extras;
+        if (WindyDayCritterExtraRollsForTest >= 0)
+        {
+            extras = Mathf.Clamp(WindyDayCritterExtraRollsForTest, 0, 4);
+        }
+        else
+        {
+            extras = 0;
+            if (GD.Randf() < 2f / 3f) extras++;
+            if (GD.Randf() < 0.5f) extras++;
+            if (GD.Randf() < 1f / 3f) extras++;
+            if (GD.Randf() < 0.25f) extras++;
+        }
+        int maxSpawn = Mathf.Max(1, 6 - AmbientCritterCount);
+        int count = Mathf.Min(1 + extras, maxSpawn);
+        int spawned = 0;
+        for (int i = 0; i < count; i++)
+        {
+            string typeId = i == 0 && gold ? "GoldLadyBug" : "LadyBug";
+            if (TrySpawnCritterOnGround(tool, typeId)) spawned++;
+        }
+        return spawned > 0;
     }
 
     private void AttemptSpawn((Vector3I Voxel, DepthLayer Depth, string Biome)? cachedContext = null)

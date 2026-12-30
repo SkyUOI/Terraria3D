@@ -742,6 +742,16 @@ public partial class WorldEventManager
             LadyBugRainBoost + Math.Max(0, ticks));
     }
 
+    /// <summary>
+    /// Vanilla NPC.LadyBugKilled: +1800 ticks of rain boost (cap 18000) and
+    /// distance-scaled bad luck on the local player for kills/catches/bait use.
+    /// </summary>
+    public void NotifyLadyBugKilled(Vector3 worldPosition, bool goldLadyBug)
+    {
+        AddLadyBugRainBoost();
+        MainScene?.Player?.ApplyLadyBugKilledLuck(worldPosition, goldLadyBug);
+    }
+
     public WeatherSaveData CaptureWeatherSave() => new()
     {
         Raining = IsRaining,
@@ -989,19 +999,39 @@ public partial class WorldEventManager
             CoinRain = 0;
             return;
         }
-        // Vanilla WorldGen.UpdateWorld: 50% of coin drops relocate within +-2400px of a player.
-        float scale = Mathf.Max(0.25f, WorldPlan.HorizontalScale);
-        float angle = (float)GD.RandRange(0.0, Mathf.Tau);
-        float radius = GD.Randf() < 0.5f
-            ? (float)GD.RandRange(3.0, 13.0) * scale
-            : (float)GD.RandRange(13.0, 28.0) * scale;
-        Vector3 around = player.GlobalPosition +
-            new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
-        Vector3 voxel = terrain.ToLocal(around);
-        int vx = Mathf.RoundToInt(voxel.X), vz = Mathf.RoundToInt(voxel.Z);
-        int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
-        float groundY = terrain.ToGlobal(new Vector3(vx + 0.5f, surface + 1, vz + 0.5f)).Y;
-        Vector3 pos = new Vector3(around.X, groundY + 22f + (float)GD.RandRange(0f, 5f), around.Z);
+        // Vanilla WorldGen.UpdateWorld coin rain placement: random world X, 50% relocated
+        // within +-2400 px (150 tiles) of a player and clamped 50 tiles from world edges;
+        // Y spans the top 5% of the world height (sky band) so coins fall from the sky.
+        const int nearPlayerRadiusVoxels = 150; // 2400 px / 16
+        const int edgeMarginVoxels = 50;
+        int limitX = WorldPlan.IsBounded ? WorldPlan.BoundHalfX - edgeMarginVoxels : nearPlayerRadiusVoxels;
+        int limitZ = WorldPlan.IsBounded ? WorldPlan.BoundHalfZ - edgeMarginVoxels : nearPlayerRadiusVoxels;
+        Vector3 playerVoxel = terrain.ToLocal(player.GlobalPosition);
+        int vx, vz;
+        if (GD.Randf() < 0.5f)
+        {
+            vx = Mathf.RoundToInt(playerVoxel.X) + RollRange(-nearPlayerRadiusVoxels, nearPlayerRadiusVoxels + 1);
+            vz = Mathf.RoundToInt(playerVoxel.Z) + RollRange(-nearPlayerRadiusVoxels, nearPlayerRadiusVoxels + 1);
+            if (WorldPlan.IsBounded)
+            {
+                vx = Math.Clamp(vx, -limitX, limitX);
+                vz = Math.Clamp(vz, -limitZ, limitZ);
+            }
+        }
+        else if (WorldPlan.IsBounded)
+        {
+            vx = RollRange(-limitX, limitX + 1);
+            vz = RollRange(-limitZ, limitZ + 1);
+        }
+        else
+        {
+            vx = Mathf.RoundToInt(playerVoxel.X) + RollRange(-nearPlayerRadiusVoxels, nearPlayerRadiusVoxels + 1);
+            vz = Mathf.RoundToInt(playerVoxel.Z) + RollRange(-nearPlayerRadiusVoxels, nearPlayerRadiusVoxels + 1);
+        }
+        int worldSpanY = Mathf.Max(1, WorldPlan.SkyCeilingY - WorldPlan.MinWorldY);
+        int skyBand = Mathf.Max(1, Mathf.RoundToInt(worldSpanY * 0.05f));
+        int voxelY = WorldPlan.SkyCeilingY - RollRange(0, skyBand);
+        Vector3 pos = terrain.ToGlobal(new Vector3(vx + 0.5f, voxelY, vz + 0.5f));
 
         int type = 71; // CopperCoin
         int amount = RollRange(50, 100);
@@ -1062,7 +1092,8 @@ public partial class WorldEventManager
     private void UpdateCloudBackground(float ticks)
     {
         if (ticks <= 0f) return;
-        float factor = Mathf.Max(1f, 1f + 4f * (IsRaining ? 1f : 0f));
+        // Vanilla Main.updateCloudLayer: num3 = Math.Max(1f, 1f + 4f * cloudAlpha).
+        float factor = Mathf.Max(1f, 1f + 4f * CloudAlpha);
         if (_cloudBgActiveTicks > 0f)
         {
             if (_cloudBgActiveTicks > 1f)
@@ -1365,6 +1396,7 @@ public partial class WorldEventManager
         UpdateWindyDayState();
         UpdateBlizzardAudio(dt);
         float ticks = dt * 60f;
+        MainScene?.Player?.UpdateLadyBugLuckTime(Mathf.RoundToInt(ticks));
         UpdateShimmerAlpha(ticks);
         if (_lightningSpeed > 0f)
         {

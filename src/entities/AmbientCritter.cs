@@ -33,6 +33,17 @@ public partial class AmbientCritter : Entity
         _model3d = AttachCritterModel(this, out _modelBaseY);
     }
 
+    /// <summary>
+    /// Vanilla NPC.checkDead -> NPC.LadyBugKilled for types 604/605: each kill adds
+    /// 1800 ticks of rain boost (cap 18000) and applies distance-scaled bad luck.
+    /// </summary>
+    public override void OnDeath()
+    {
+        if (TypeId is "LadyBug" or "GoldLadyBug")
+            Player?.MainScene?.WorldEvents?.NotifyLadyBugKilled(GlobalPosition, TypeId == "GoldLadyBug");
+        base.OnDeath();
+    }
+
     internal static Node3D? AttachCritterModel(Entity owner, out float baseY)
     {
         baseY = -0.25f;

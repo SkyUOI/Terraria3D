@@ -19,17 +19,19 @@ public readonly record struct CritterInfo(
     bool DayOnly,
     int Weight = 10,
     bool Catchable = true,
-    bool RainOnly = false)
+    bool RainOnly = false,
+    float MaxWindAbs = float.PositiveInfinity)
 {
     public float WorldWidth => WidthPx * CritterCatalog.Pixel;
     public float WorldHeight => HeightPx * CritterCatalog.Pixel;
 
-    public bool Matches(string biome, bool night, DepthLayer depth, bool raining = false)
+    public bool Matches(string biome, bool night, DepthLayer depth, bool raining = false, float windAbs = 0f)
     {
         if (!Biomes.Contains(biome) || !Depths.Contains(depth)) return false;
         if (NightOnly && !night) return false;
         if (DayOnly && night) return false;
         if (RainOnly && !raining) return false;
+        if (windAbs >= MaxWindAbs) return false;
         return true;
     }
 }
@@ -43,11 +45,15 @@ public readonly record struct CritterInfo(
 public static class CritterCatalog
 {
     public const float Pixel = Constants.BlockSize / 16f;
+    /// <summary>Vanilla NPC.TooWindyForButterflies: Math.Abs(Main.windSpeedTarget) >= 0.4f.</summary>
+    public const float TooWindyForButterfliesThreshold = 0.4f;
 
     private static CritterInfo C(string item, string type, int sheet, int frames, int w, int h,
         bool flies, string[] biomes, DepthLayer[] depths, bool night = false, bool day = false,
-        int weight = 10, bool catchable = true, bool rainOnly = false) =>
-        new(item, type, sheet, frames, w, h, flies, biomes, depths, night, day, weight, catchable, rainOnly);
+        int weight = 10, bool catchable = true, bool rainOnly = false,
+        float maxWindAbs = float.PositiveInfinity) =>
+        new(item, type, sheet, frames, w, h, flies, biomes, depths, night, day, weight, catchable,
+            rainOnly, maxWindAbs);
 
     private static readonly DepthLayer[] Surface = [DepthLayer.Surface];
     private static readonly DepthLayer[] SurfaceUnderground = [DepthLayer.Surface, DepthLayer.Underground];
@@ -57,10 +63,13 @@ public static class CritterCatalog
     public static readonly CritterInfo[] All =
     [
         C("Goldfish", "Goldfish", 55, 6, 20, 18, false, ["Ocean", "Forest"], Surface, weight: 10),
-        C("Firefly", "Firefly", 355, 4, 10, 10, true, ["Forest", "Jungle"], Surface, night: true, weight: 12),
+        // Vanilla NPC.SpawnAnNPC: firefly spawns require !TooWindyForButterflies (windTarget < 0.4).
+        C("Firefly", "Firefly", 355, 4, 10, 10, true, ["Forest", "Jungle"], Surface, night: true,
+            weight: 12, maxWindAbs: TooWindyForButterfliesThreshold),
         C("Mouse", "Mouse", 300, 6, 14, 12, false,
             ["Forest", "Snow", "Desert", "Jungle", "Hallow", "Ocean"], SurfaceUndergroundCavern, weight: 8),
-        C("LightningBug", "LightningBug", 358, 4, 12, 12, true, ["Hallow"], Surface, night: true, weight: 12),
+        C("LightningBug", "LightningBug", 358, 4, 12, 12, true, ["Hallow"], Surface, night: true,
+            weight: 12, maxWindAbs: TooWindyForButterfliesThreshold),
         C("Snail", "Snail", 359, 6, 12, 12, false,
             ["Forest", "Jungle", "Snow", "Mushroom"], SurfaceUnderground, weight: 8),
         C("GlowingSnail", "GlowingSnail", 360, 6, 14, 14, false,
@@ -142,6 +151,20 @@ public static class CritterCatalog
         C("Lavafly", "Lavafly", 654, 4, 10, 10, true, [], []),
     ];
 
+    /// <summary>
+    /// Vanilla NPC.SpawnAnNPC windy-day grass branch (NPC 604 LadyBug / 605 GoldLadyBug):
+    /// day, dry surface Forest/Hallow with TooWindyForButterflies (windTarget >= 0.4).
+    /// Kept out of All like BaitCritters so natural calm-weather pools and the pinned
+    /// 42-entry catalog counts stay unchanged; SpawnManager runs the windy branch.
+    /// </summary>
+    internal static readonly CritterInfo[] WindyCritters =
+    [
+        C("LadyBug", "LadyBug", 604, 8, 26, 20, true, ["Forest", "Hallow"], Surface,
+            day: true, weight: 1),
+        C("GoldLadyBug", "GoldLadyBug", 605, 8, 26, 20, true, ["Forest", "Hallow"], Surface,
+            day: true, weight: 1),
+    ];
+
     public static readonly string[] AllItemIds =
         [.. All.Where(c => !string.IsNullOrEmpty(c.ItemId)).Select(c => c.ItemId).Distinct(StringComparer.Ordinal)];
 
@@ -151,6 +174,8 @@ public static class CritterCatalog
         AlternateForms.ToDictionary(c => c.TypeId, StringComparer.Ordinal);
     private static readonly Dictionary<string, CritterInfo> BaitByType =
         BaitCritters.ToDictionary(c => c.TypeId, StringComparer.Ordinal);
+    private static readonly Dictionary<string, CritterInfo> WindyByType =
+        WindyCritters.ToDictionary(c => c.TypeId, StringComparer.Ordinal);
     private static readonly Dictionary<string, CritterInfo> ByItem = BuildByItem();
 
     /// <summary>
@@ -191,6 +216,11 @@ public static class CritterCatalog
             if (string.IsNullOrEmpty(info.ItemId)) continue;
             byItem.TryAdd(info.ItemId, info);
         }
+        foreach (var info in WindyCritters)
+        {
+            if (string.IsNullOrEmpty(info.ItemId)) continue;
+            byItem.TryAdd(info.ItemId, info);
+        }
         return byItem;
     }
 
@@ -198,7 +228,7 @@ public static class CritterCatalog
     {
         if (!string.IsNullOrEmpty(typeId) &&
             (ByType.TryGetValue(typeId, out info) || AlternateByType.TryGetValue(typeId, out info) ||
-             BaitByType.TryGetValue(typeId, out info)))
+             BaitByType.TryGetValue(typeId, out info) || WindyByType.TryGetValue(typeId, out info)))
             return true;
         info = default;
         return false;
@@ -212,13 +242,13 @@ public static class CritterCatalog
     }
 
     public static CritterInfo? PickNext(string biome, bool night, DepthLayer depth, Func<int, int> next,
-        string? requiredType = null, bool raining = false)
+        string? requiredType = null, bool raining = false, float windAbs = 0f)
     {
         List<CritterInfo> pool = [];
         foreach (var info in All)
         {
             if (requiredType != null && info.TypeId != requiredType) continue;
-            if (info.Matches(biome, night, depth, raining)) pool.Add(info);
+            if (info.Matches(biome, night, depth, raining, windAbs)) pool.Add(info);
         }
         if (pool.Count == 0) return null;
         int total = pool.Sum(c => Math.Max(1, c.Weight));

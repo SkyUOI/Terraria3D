@@ -816,3 +816,51 @@ func test_rain_ground_splashes_and_overcast_background_layers() -> void:
 		await get_tree().create_timer(0.1).timeout
 		assert_float(float(backdrop.OvercastOpacity)).is_less(0.05)
 	await Helper.dispose_world(self, world)
+
+
+func test_cloud_background_uses_cloud_alpha_factor_and_coin_rain_spawns_in_sky_band() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+	var terrain = world.Terrain
+
+	# Vanilla Main.updateCloudLayer: num3 = max(1, 1 + 4 * cloudAlpha). With cloudAlpha 0.5
+	# the overcast counter advances 600 ticks / 3 = 200 (1000 -> 800), not / 5.
+	events.CoinRainLuckRollOverrideForTest = 1
+	events.StartRain(true, 0.5)
+	assert_float(float(events.CloudAlpha)).is_equal_approx(0.5, 0.0001)
+	events.SetCloudBackgroundForTest(1000.0, 0.0)
+	events.AdvanceWeatherAtmosphere(10.0)
+	assert_float(float(events.CloudBackgroundActiveTicks)).override_failure_message(
+		"cloudBGActive must use the 1+4*cloudAlpha factor (1000-600/3=800)").is_equal_approx(800.0, 0.01)
+	assert_float(float(events.CloudBackgroundAlpha)).is_equal_approx(0.3, 0.002)
+	events.StopRain(true)
+	events.SetCloudBackgroundForTest(0.0, 0.0)
+
+	# Vanilla WorldGen.UpdateWorld coinRain spawn: top 5% sky band of the world, clamped
+	# 50 tiles inside the world borders (Medium bounds +-212 / +-174 voxels).
+	events.SetWindForTest(0.0, 0.0)
+	events.CoinRainLuckRollOverrideForTest = 0
+	events.StartRain(true, 0.5)
+	assert_int(int(events.CoinRain)).is_greater(0)
+	events.CoinRainRollOverrideForTest = 0.0
+	events.AdvanceAutomaticWeatherForTest(1.0 / 60.0)
+	events.CoinRainRollOverrideForTest = -1.0
+	events.CoinRainLuckRollOverrideForTest = -1
+	assert_int(int(events.CoinRainDropsSpawned)).is_equal(1)
+	var coin_positions: Array = []
+	for node in get_tree().get_nodes_in_group("dropped_item"):
+		if is_instance_valid(node) and str(node.ItemId) in ["CopperCoin", "SilverCoin", "GoldCoin"]:
+			coin_positions.append(node.global_position)
+	assert_bool(coin_positions.size() > 0).override_failure_message(
+		"Coin rain did not spawn a Copper/Silver/Gold coin drop").is_true()
+	if coin_positions.size() > 0:
+		var coin_pos: Vector3 = coin_positions[coin_positions.size() - 1]
+		assert_bool(coin_pos.y > player.global_position.y + 50.0).override_failure_message(
+			"Coin rain must spawn in the upper sky band, got y=%.2f vs player %.2f" % [
+				coin_pos.y, player.global_position.y]).is_true()
+		var voxel: Vector3 = terrain.to_local(coin_pos)
+		assert_bool(absf(voxel.x) <= 212.0 and absf(voxel.z) <= 174.0).override_failure_message(
+			"Coin rain must stay inside Medium world bounds, got voxel %s" % str(voxel)).is_true()
+	await Helper.dispose_world(self, world)

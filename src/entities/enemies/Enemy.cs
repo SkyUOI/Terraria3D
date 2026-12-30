@@ -167,6 +167,8 @@ public partial class Enemy : Entity
             ConfigureSharkron();
         if (TypeId == "LostGirl")
             ConfigureLostGirl();
+        if (TypeId is "Unicorn" or "Wolf" or "Tumbleweed")
+            ConfigureAi026();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -343,6 +345,8 @@ public partial class Enemy : Entity
             ReleasePalworldGuard();
         if (_palDistressed)
             PlayPalDistressedSound("pain");
+        if (_ai026Kind != Ai026Kind.None)
+            _ai026JustHit = true;
         if (_giantCursedSkull)
         {
             // Vanilla NPC.cs AI_010 type 289: justHit clears ai[2] and ai[3].
@@ -1255,6 +1259,18 @@ public partial class Enemy : Entity
             base._PhysicsProcess(delta);
             IsFlying = wasFlying;
             _model3d?.Update((float)delta);
+            return;
+        }
+        if (_ai026Kind != Ai026Kind.None && !IsDead)
+        {
+            // Vanilla AI_026 Unicorn / Wolf / Tumbleweed ground chase, hop and wind.
+            TickAi026((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
+            _ai026LastPos = GlobalPosition;
+            _ai026HasLastPos = true;
+            _ai026State.VelocityPx = Velocity / (Ai026Pixel * 60f);
             return;
         }
         if (_swordProjectileActive && !IsDead)

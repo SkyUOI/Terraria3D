@@ -154,6 +154,10 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["CorruptPenguin", 1.5],
 		["CrimsonBunny", 1.5],
 		["CrimsonPenguin", 1.5],
+		["SnowFlinx", 1.5],
+		["Nymph", 2.0],
+		["BoneLee", 5.0],
+		["Fritz", 4.0],
 	]
 	for row in roster:
 		var enemy = _spawn_fighter(world, str(row[0]), Vector3(base_x, floor_y + 1.2, base_z))
@@ -375,6 +379,33 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		assert_float(float(blood.Ai003VelocityPx.x)).override_failure_message(
 			"Far BloodZombie distance clamp should cap at 0.8 px/tick").is_equal_approx(0.8, 0.03)
 		await _free_enemy(blood)
+
+	# Fritz 462 runtime charger leap: close target + speed 4 -> 7 px/tick and
+	# +4.5 up (then gravity 4.2); BoneLee 287 runtime leap -> 9.6 x / 4.1 y.
+	world.DayCycleNode.SetMinutes(0.0)
+	var fritz = _spawn_fighter(world, "Fritz", Vector3(base_x - 1.5, floor_y + 1.2, base_z))
+	assert_object(fritz).is_not_null()
+	if fritz != null:
+		_place_fighter(fritz, base_x - 1.5, base_z, floor_y, Vector3.RIGHT)
+		assert_bool(bool(fritz.Ai003HasSwipeAttack)).is_false()
+		fritz.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3(4.0, 0.0, 0.0), Vector3.RIGHT)
+		player.global_position = fritz.global_position + Vector3(3.0, 0.0, 0.0)
+		fritz.AdvanceAi003FighterForTest(1)
+		assert_int(int(fritz.Ai003Jumps)).is_equal(1)
+		assert_float(float(fritz.Ai003VelocityPx.x)).is_equal_approx(7.0, 0.05)
+		assert_float(float(fritz.Ai003VelocityPx.y)).is_equal_approx(4.2, 0.05)
+		await _free_enemy(fritz)
+	var bone_lee = _spawn_fighter(world, "BoneLee", Vector3(base_x - 1.5, floor_y + 1.2, base_z))
+	assert_object(bone_lee).is_not_null()
+	if bone_lee != null:
+		_place_fighter(bone_lee, base_x - 1.5, base_z, floor_y, Vector3.RIGHT)
+		bone_lee.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3(1.0, 0.0, 0.0), Vector3.RIGHT)
+		player.global_position = bone_lee.global_position + Vector3(3.0, 0.0, 0.0)
+		bone_lee.AdvanceAi003FighterForTest(1)
+		assert_int(int(bone_lee.Ai003Lunges)).is_equal(1)
+		assert_float(float(bone_lee.Ai003VelocityPx.x)).is_equal_approx(9.6, 0.1)
+		assert_float(float(bone_lee.Ai003VelocityPx.y)).is_equal_approx(4.1, 0.05)
+		await _free_enemy(bone_lee)
 
 	# Door: flag25 Zombie resets progress on normal night; Blood Moon opens it.
 	var door_cell := Vector3i(cx + 3, fy + 1, cz)

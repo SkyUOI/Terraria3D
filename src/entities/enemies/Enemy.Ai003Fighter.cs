@@ -63,11 +63,16 @@ public partial class Enemy
         public bool DayDiscouragedImmune;
         public bool HasSwipeAttack;
         public bool HasBloodZombieSpeed;
+        public bool HasFritzLeap;
+        public bool HasBoneLeeLeap;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public float BaseMaxSpeedPx;
         public float AccelPx;
+        public float Drag;
         public float SwipeRangePx;
+        public float LungeRangeXPx;
+        public float LungeRangeYPx;
     }
 
     public struct Ai003FighterState
@@ -153,6 +158,16 @@ public partial class Enemy
     public const float Ai003FighterExpertVerticalLimitPx = 96f;
     public const float Ai003FighterLungeHorizontalLimitPx = 100f;
     public const float Ai003FighterLungeVerticalLimitPx = 50f;
+    public const float Ai003FighterFritzLeapRangePx = 150f;
+    public const float Ai003FighterFritzLeapMinSpeedPx = 3f;
+    public const float Ai003FighterFritzLeapSpeedMultiplier = 1.75f;
+    public const float Ai003FighterFritzLeapMaxSpeedPx = 7f;
+    public const float Ai003FighterFritzLeapBaseUpPx = 4.5f;
+    public const float Ai003FighterBoneLeeLeapRangeXPx = 150f;
+    public const float Ai003FighterBoneLeeLeapSpeedPx = 8f;
+    public const float Ai003FighterBoneLeeLeapUpPx = 4f;
+    public const float Ai003FighterBoneLeeAirSpeedBoost = 1.2f;
+    public const float Ai003FighterBoneLeeAirUpBoost = 1.1f;
 
     private bool _ai003FighterActive;
     private Ai003FighterProfile _ai003FighterProfile;
@@ -196,7 +211,11 @@ public partial class Enemy
         static Ai003FighterProfile P(float maxSpeed, bool mummy = false,
             bool darkMummy = false, bool canLunge = false, bool dayImmune = false,
             bool swipe = false, float swipeRange = Ai003FighterSwipeRangePx,
-            bool doorPushAllowed = true, bool bloodZombieSpeed = false) =>
+            bool doorPushAllowed = true, bool bloodZombieSpeed = false,
+            float accel = Ai003FighterNonMummyAccelPx, float drag = 0.8f,
+            bool fritzLeap = false, bool boneLeeLeap = false,
+            float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
+            float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
             {
                 Valid = true,
@@ -206,10 +225,15 @@ public partial class Enemy
                 DayDiscouragedImmune = dayImmune,
                 HasSwipeAttack = swipe,
                 HasBloodZombieSpeed = bloodZombieSpeed,
+                HasFritzLeap = fritzLeap,
+                HasBoneLeeLeap = boneLeeLeap,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
-                AccelPx = mummy ? Ai003FighterMummyAccelPx : Ai003FighterNonMummyAccelPx,
+                AccelPx = mummy ? Ai003FighterMummyAccelPx : accel,
+                Drag = drag,
                 SwipeRangePx = swipe ? swipeRange : 0f,
+                LungeRangeXPx = lungeRangeX,
+                LungeRangeYPx = lungeRangeY,
             };
         Ai003FighterProfile profile = typeId switch
         {
@@ -243,6 +267,8 @@ public partial class Enemy
             // Skeleton family (NPC.cs 48742-48796): base 1.5.
             "Skeleton" or "UndeadViking" or "SporeSkeleton" => P(1.5f),
             "PossessedArmor" => P(1.5f),
+            // SnowFlinx 185: skeleton speed 1.5, NotDiscouraged, generic door.
+            "SnowFlinx" => P(1.5f, dayImmune: true),
             "ZombieMushroom" => P(1.5f, dayImmune: true),
             "HeadacheSkeleton" => P(1.1f),
             "MisassembledSkeleton" => P(0.9f),
@@ -258,6 +284,16 @@ public partial class Enemy
 
             // Werewolf 104: speed-2 branch + generic lunge group, normal door.
             "Werewolf" => P(2f, canLunge: true),
+            // Nymph 196: speed 2 + standard lunge; flag25 door gating.
+            "Nymph" => P(2f, canLunge: true),
+            // BoneLee 287: speed 5, accel 0.2, drag 0.7, special 150px lunge
+            // that sets speed 8 / up 4 then boosts horizontal x1.2 and up x1.1
+            // every tick while rising.
+            "BoneLee" => P(5f, canLunge: true, accel: 0.2f, drag: 0.7f,
+                boneLeeLeap: true, lungeRangeX: Ai003FighterBoneLeeLeapRangeXPx),
+            // Fritz 462: speed 4, grounded reversal drag 0.9, close-range
+            // charger leap (x1.75 cap 7, up 4.5 + height bonuses).
+            "Fritz" => P(4f, fritzLeap: true),
 
             // Corrupt/Crimson Blood Moon critters (47/168/464/470): skeleton
             // speed 1.5 + lunge group, flag8=false no door push, NotDiscouraged.
@@ -311,7 +347,8 @@ public partial class Enemy
                 "Skeleton" or "SkeletonAlien" or "SkeletonAstonaut" or
                 "SkeletonTopHat" or "UndeadMiner" or "UndeadViking" or
                 "ArmoredSkeleton" or "ArmoredViking" or "MisassembledSkeleton" or
-                "PantlessSkeleton" or "HeadacheSkeleton" or "SporeSkeleton";
+                "PantlessSkeleton" or "HeadacheSkeleton" or "SporeSkeleton" or
+                "Nymph";
         }
         return profile;
     }
@@ -419,7 +456,7 @@ public partial class Enemy
         float lifeFraction = ctx.LifeFraction > 0f ? Mathf.Clamp(ctx.LifeFraction, 0f, 1f) : 1f;
         float maxSpeed = profile.BaseMaxSpeedPx;
         float accel = profile.AccelPx;
-        float drag = 0.8f;
+        float drag = profile.Drag;
         if (profile.IsMummy)
         {
             if (lifeFraction < 0.5f)
@@ -442,6 +479,31 @@ public partial class Enemy
             // Classic (2.5 - d) / Expert (3.0 - d), then *0.8.
             float distanceScaled = Mathf.Min(1.5f, ctx.TargetCenterDistancePx * 0.0025f);
             maxSpeed = ((ctx.ExpertMode ? 3f : 2.5f) - distanceScaled) * 0.8f;
+        }
+
+        // Fritz 462 charger leap (NPC.cs 48519-48543): grounded, player center
+        // within 150 px, moving toward target faster than 3 px/tick.
+        if (profile.HasFritzLeap && grounded && state.VelocityPx.Y == 0f &&
+            ctx.TargetValid && ctx.TargetCenterDistancePx < Ai003FighterFritzLeapRangePx &&
+            targetHeading.LengthSquared() > 0.000001f)
+        {
+            Vector3 fritzHorizontal = Horizontal3(state.VelocityPx);
+            if (fritzHorizontal.Dot(targetHeading) > Ai003FighterFritzLeapMinSpeedPx)
+            {
+                fritzHorizontal *= Ai003FighterFritzLeapSpeedMultiplier;
+                float fritzSpeed = fritzHorizontal.Length();
+                if (fritzSpeed > Ai003FighterFritzLeapMaxSpeedPx)
+                    fritzHorizontal = fritzHorizontal / fritzSpeed * Ai003FighterFritzLeapMaxSpeedPx;
+                state.VelocityPx.X = fritzHorizontal.X;
+                state.VelocityPx.Z = fritzHorizontal.Z;
+                float leapUp = Ai003FighterFritzLeapBaseUpPx;
+                if (ctx.VerticalCenterDeltaPx > 20f) leapUp += 0.5f;
+                if (ctx.VerticalCenterDeltaPx > 40f) leapUp += 1f;
+                if (ctx.VerticalCenterDeltaPx > 80f) leapUp += 1.5f;
+                if (ctx.VerticalCenterDeltaPx > 100f) leapUp += 1.5f;
+                state.VelocityPx.Y = leapUp;
+                state.JumpedThisTick = true;
+            }
         }
 
         heading = Normalize3Heading(state.Heading);
@@ -471,7 +533,9 @@ public partial class Enemy
             bool overspeed = along > maxSpeed || along < -maxSpeed;
             if (overspeed)
             {
-                if (grounded)
+                // Vanilla drag only applies when vertical velocity is zero;
+                // Fritz's same-tick leap has already set upward velocity.
+                if (grounded && state.VelocityPx.Y == 0f)
                 {
                     along *= drag;
                     lateral *= drag;
@@ -483,7 +547,8 @@ public partial class Enemy
             }
             // 3D-only lateral knockback/steering component: ground friction drags it
             // toward the heading instead of retaining unbounded sideways speed.
-            if (grounded && !overspeed && lateral.LengthSquared() > 0.00000001f)
+            if (grounded && state.VelocityPx.Y == 0f && !overspeed &&
+                lateral.LengthSquared() > 0.00000001f)
                 lateral *= drag;
 
             horizontal = heading * along + lateral;
@@ -502,6 +567,20 @@ public partial class Enemy
                 state.VelocityPx.Z = horizontal.Z;
                 along = horizontal.Dot(heading);
                 state.Ai2 = 1f;
+            }
+        }
+
+        if (profile.HasFritzLeap && state.VelocityPx.Y == 0f)
+        {
+            // NPC.cs 48818-48819: grounded Fritz moving opposite its facing
+            // direction gets an extra x0.9 horizontal drag.
+            horizontal = Horizontal3(state.VelocityPx);
+            if (horizontal.Dot(heading) < 0f)
+            {
+                horizontal *= 0.9f;
+                state.VelocityPx.X = horizontal.X;
+                state.VelocityPx.Z = horizontal.Z;
+                along = horizontal.Dot(heading);
             }
         }
 
@@ -597,17 +676,30 @@ public partial class Enemy
                     }
                 }
 
-                // ArmoredSkeleton (NPC 77) close-range lunge (NPC.cs 50742-50783).
+                // ArmoredSkeleton (NPC 77) and generic lunge group
+                // (NPC.cs 50742-50783). BoneLee 287 uses its own 150px range
+                // and sets speed 8 / up 4 before its rising air boost.
                 if (profile.CanLunge && state.VelocityPx.Y == 0f &&
-                    Mathf.Abs(ctx.HorizontalDistanceToTargetPx) < Ai003FighterLungeHorizontalLimitPx &&
-                    Mathf.Abs(ctx.VerticalCenterDeltaPx) < Ai003FighterLungeVerticalLimitPx &&
+                    Mathf.Abs(ctx.HorizontalDistanceToTargetPx) < profile.LungeRangeXPx &&
+                    Mathf.Abs(ctx.VerticalCenterDeltaPx) < profile.LungeRangeYPx &&
                     along >= 1f)
                 {
-                    along = Mathf.Min(Ai003FighterLungeMaxSpeedPx, along * 2f);
-                    horizontal = heading * along + lateral;
-                    state.VelocityPx.X = horizontal.X;
-                    state.VelocityPx.Z = horizontal.Z;
-                    state.VelocityPx.Y = Ai003FighterLungeJumpPx;
+                    if (profile.HasBoneLeeLeap)
+                    {
+                        along = Ai003FighterBoneLeeLeapSpeedPx;
+                        horizontal = heading * along;
+                        state.VelocityPx.X = horizontal.X;
+                        state.VelocityPx.Z = horizontal.Z;
+                        state.VelocityPx.Y = Ai003FighterBoneLeeLeapUpPx;
+                    }
+                    else
+                    {
+                        along = Mathf.Min(Ai003FighterLungeMaxSpeedPx, along * 2f);
+                        horizontal = heading * along + lateral;
+                        state.VelocityPx.X = horizontal.X;
+                        state.VelocityPx.Z = horizontal.Z;
+                        state.VelocityPx.Y = Ai003FighterLungeJumpPx;
+                    }
                     state.JumpedThisTick = true;
                     state.LungeThisTick = true;
                 }
@@ -617,6 +709,16 @@ public partial class Enemy
         {
             state.Ai1 = 0f;
             state.Ai2 = 0f;
+        }
+
+        if (profile.HasBoneLeeLeap && state.VelocityPx.Y > 0f)
+        {
+            // NPC.cs 50794-50797: every rising tick multiplies horizontal x1.2
+            // and upward velocity x1.1 (applies to jumps and the leap).
+            horizontal = Horizontal3(state.VelocityPx) * Ai003FighterBoneLeeAirSpeedBoost;
+            state.VelocityPx.X = horizontal.X;
+            state.VelocityPx.Z = horizontal.Z;
+            state.VelocityPx.Y *= Ai003FighterBoneLeeAirUpBoost;
         }
 
         // NPC.Update applies gravity after AI; resting grounded bodies cancel it.

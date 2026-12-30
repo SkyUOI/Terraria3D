@@ -277,6 +277,55 @@ public partial class Ai003FighterTests
             AssertBool(p.HasBloodZombieSpeed).IsFalse();
         }
 
+        // SnowFlinx 185: speed 1.5, NotDiscouraged, generic door, no lunge.
+        var snowFlinx = Enemy.ResolveAi003FighterProfile("SnowFlinx");
+        AssertBool(snowFlinx.Valid).IsTrue();
+        AssertFloat(snowFlinx.BaseMaxSpeedPx).IsEqual(1.5f);
+        AssertBool(snowFlinx.DayDiscouragedImmune).IsTrue();
+        AssertBool(snowFlinx.CanLunge).IsFalse();
+        AssertBool(snowFlinx.DoorPushAllowed).IsTrue();
+        AssertBool(snowFlinx.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(snowFlinx.HasFritzLeap).IsFalse();
+        AssertBool(snowFlinx.HasBoneLeeLeap).IsFalse();
+
+        // Nymph 196: speed 2 + standard lunge + flag25 door gating.
+        var nymph = Enemy.ResolveAi003FighterProfile("Nymph");
+        AssertBool(nymph.Valid).IsTrue();
+        AssertFloat(nymph.BaseMaxSpeedPx).IsEqual(2f);
+        AssertBool(nymph.CanLunge).IsTrue();
+        AssertBool(nymph.DoorPushAllowed).IsTrue();
+        AssertBool(nymph.DoorNeedsBloodMoon).IsTrue();
+        AssertBool(nymph.DayDiscouragedImmune).IsFalse();
+        AssertBool(nymph.HasBoneLeeLeap).IsFalse();
+        AssertBool(nymph.HasFritzLeap).IsFalse();
+
+        // BoneLee 287: speed 5, accel 0.2, drag 0.7, 150px leap.
+        var boneLee = Enemy.ResolveAi003FighterProfile("BoneLee");
+        AssertBool(boneLee.Valid).IsTrue();
+        AssertFloat(boneLee.BaseMaxSpeedPx).IsEqual(5f);
+        AssertFloat(boneLee.AccelPx).IsEqual(0.2f);
+        AssertFloat(boneLee.Drag).IsEqual(0.7f);
+        AssertBool(boneLee.CanLunge).IsTrue();
+        AssertBool(boneLee.HasBoneLeeLeap).IsTrue();
+        AssertFloat(boneLee.LungeRangeXPx).IsEqual(150f);
+        AssertFloat(boneLee.LungeRangeYPx).IsEqual(50f);
+        AssertBool(boneLee.DoorPushAllowed).IsTrue();
+        AssertBool(boneLee.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(boneLee.DayDiscouragedImmune).IsFalse();
+        AssertBool(boneLee.HasFritzLeap).IsFalse();
+
+        // Fritz 462: speed 4, charger leap, generic door, day discouraged.
+        var fritz = Enemy.ResolveAi003FighterProfile("Fritz");
+        AssertBool(fritz.Valid).IsTrue();
+        AssertFloat(fritz.BaseMaxSpeedPx).IsEqual(4f);
+        AssertFloat(fritz.AccelPx).IsEqual(0.07f);
+        AssertFloat(fritz.Drag).IsEqual(0.8f);
+        AssertBool(fritz.HasFritzLeap).IsTrue();
+        AssertBool(fritz.CanLunge).IsFalse();
+        AssertBool(fritz.DoorPushAllowed).IsTrue();
+        AssertBool(fritz.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(fritz.DayDiscouragedImmune).IsFalse();
+
         AssertBool(Enemy.ResolveAi003FighterProfile("SkeletonArcher").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BoneThrowingSkeleton").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("DesertGhoul").Valid).IsFalse();
@@ -628,6 +677,147 @@ public partial class Ai003FighterTests
             Ctx(dayAbove: true, targetCenterDist: 10f, swipeAllowed: false, swipeLos: false));
         AssertBool(day.SwipeActive).IsTrue();
         AssertFloat(day.Ai2).IsEqual(0f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void FritzChargerLeapHeightBonusesAndReversalDrag()
+    {
+        var fritz = Enemy.ResolveAi003FighterProfile("Fritz");
+        var cruise = State();
+        for (int i = 0; i < 80; i++)
+            cruise = Enemy.StepAi003FighterState(cruise, fritz, Ctx());
+        AssertFloat(cruise.VelocityPx.X).IsEqualApprox(4f, 0.001f);
+
+        // Leap: velocity 4 toward target, center dist 100 (<150) => 4*1.75=7,
+        // up 4.5 then gravity -0.3 => 4.2; over-speed drag skipped this tick.
+        var leap = State(velocity: new Vector3(4f, 0f, 0f));
+        leap = Enemy.StepAi003FighterState(leap, fritz,
+            Ctx(targetCenterDist: 100f, vertDelta: 0f));
+        AssertBool(leap.JumpedThisTick).IsTrue();
+        AssertFloat(leap.VelocityPx.X).IsEqualApprox(7f, 0.001f);
+        AssertFloat(leap.VelocityPx.Y).IsEqualApprox(4.2f, 0.001f);
+
+        // Target above enemy: screen base.Center.Y - player.Center.Y > 20/40 adds
+        // 0.5+1 upward; >80 and >100 add cumulative 1.5+1.5.
+        var leap50 = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(4f, 0f, 0f)), fritz,
+            Ctx(targetCenterDist: 100f, vertDelta: 50f));
+        AssertFloat(leap50.VelocityPx.Y).IsEqualApprox(4.5f + 0.5f + 1f - 0.3f, 0.001f);
+        var leap110 = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(4f, 0f, 0f)), fritz,
+            Ctx(targetCenterDist: 100f, vertDelta: 110f));
+        AssertFloat(leap110.VelocityPx.Y).IsEqualApprox(4.5f + 0.5f + 1f + 1.5f + 1.5f - 0.3f, 0.001f);
+
+        // Not triggered at 150px, speed <=3, moving away, or airborne.
+        AssertBool(Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(4f, 0f, 0f)), fritz,
+            Ctx(targetCenterDist: 150f)).JumpedThisTick).IsFalse();
+        AssertBool(Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(3f, 0f, 0f)), fritz,
+            Ctx(targetCenterDist: 100f)).JumpedThisTick).IsFalse();
+        AssertBool(Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(-4f, 0f, 0f)), fritz,
+            Ctx(targetCenterDist: 100f)).JumpedThisTick).IsFalse();
+        AssertBool(Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(4f, 0f, 0f)), fritz,
+            Ctx(targetCenterDist: 100f, onFloor: false)).JumpedThisTick).IsFalse();
+
+        // Grounded over-speed drag 0.8 when landing.
+        var landed = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(6f, 0f, 0f)), fritz, Ctx());
+        AssertFloat(landed.VelocityPx.X).IsEqualApprox(4.8f, 0.001f);
+        // Grounded reversal drag 0.9 after acceleration (-1+0.07=-0.93)*0.9.
+        var reverse = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(-1f, 0f, 0f)), fritz, Ctx());
+        AssertFloat(reverse.VelocityPx.X).IsEqualApprox(-0.837f, 0.001f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void BoneLeeLeapRisingBoostsAndNymphSnowFlinx()
+    {
+        var boneLee = Enemy.ResolveAi003FighterProfile("BoneLee");
+        var cruise = State();
+        for (int i = 0; i < 60; i++)
+            cruise = Enemy.StepAi003FighterState(cruise, boneLee,
+                Ctx(horizDist: 200f));
+        AssertFloat(cruise.VelocityPx.X).IsEqualApprox(5f, 0.001f);
+        var over = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(6f, 0f, 0f)), boneLee,
+            Ctx(horizDist: 200f));
+        AssertFloat(over.VelocityPx.X).IsEqualApprox(4.2f, 0.001f); // 6 * 0.7 drag
+
+        // Leap: speed set 8 then rising boost x1.2 => 9.6; up 4 *1.1 => 4.4,
+        // gravity -0.3 => 4.1.
+        var leap = State(velocity: new Vector3(1f, 0f, 0f));
+        leap = Enemy.StepAi003FighterState(leap, boneLee,
+            Ctx(horizDist: 140f, vertDelta: 40f));
+        AssertBool(leap.LungeThisTick).IsTrue();
+        AssertBool(leap.JumpedThisTick).IsTrue();
+        AssertFloat(leap.VelocityPx.X).IsEqualApprox(9.6f, 0.001f);
+        AssertFloat(leap.VelocityPx.Y).IsEqualApprox(4.1f, 0.001f);
+
+        foreach (var miss in new[]
+        {
+            Ctx(horizDist: 150f, vertDelta: 40f),
+            Ctx(horizDist: 140f, vertDelta: 50f),
+        })
+        {
+            var s = Enemy.StepAi003FighterState(
+                State(velocity: new Vector3(1f, 0f, 0f)), boneLee, miss);
+            AssertBool(s.LungeThisTick).IsFalse();
+        }
+
+        // Rising air tick: horizontal accelerates +0.2 (1 -> 1.2) then boost
+        // x1.2 => 1.44; up 4*1.1=4.4 then gravity -0.3 => 4.1.
+        var rising = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(1f, 4f, 0f)), boneLee,
+            Ctx(onFloor: false, horizDist: 200f));
+        AssertFloat(rising.VelocityPx.X).IsEqualApprox(1.44f, 0.001f);
+        AssertFloat(rising.VelocityPx.Y).IsEqualApprox(4.1f, 0.001f);
+        // Falling (Y <= 0) gets no BoneLee boost.
+        var falling = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(1f, -1f, 0f)), boneLee,
+            Ctx(onFloor: false, horizDist: 200f));
+        AssertFloat(falling.VelocityPx.X).IsEqualApprox(1.2f, 0.001f);
+        AssertFloat(falling.VelocityPx.Y).IsEqualApprox(-1.3f, 0.001f);
+
+        // Nymph: speed 2 + standard lunge and flag25 BloodMoon door gate.
+        var nymph = Enemy.ResolveAi003FighterProfile("Nymph");
+        var nymphLunge = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(1f, 0f, 0f)), nymph,
+            Ctx(horizDist: 80f, vertDelta: 10f));
+        AssertBool(nymphLunge.LungeThisTick).IsTrue();
+        AssertFloat(nymphLunge.VelocityPx.X).IsEqualApprox(2.14f, 0.001f);
+        AssertFloat(nymphLunge.VelocityPx.Y).IsEqualApprox(3.7f, 0.001f);
+        var nymphDoor = Enemy.StepAi003FighterState(
+            State(ai1: 5f, ai2: 59f, velocity: new Vector3(0.5f, 0f, 0f)), nymph,
+            Ctx(doorAhead: true));
+        AssertFloat(nymphDoor.Ai1).IsEqual(5f); // reset 0+5, not Blood Moon
+        AssertBool(nymphDoor.DoorInteractRequested).IsFalse();
+        var nymphBlood = Enemy.StepAi003FighterState(
+            State(ai1: 5f, ai2: 59f, velocity: new Vector3(0.5f, 0f, 0f)), nymph,
+            Ctx(doorAhead: true, bloodMoon: true));
+        AssertFloat(nymphBlood.Ai1).IsEqual(10f);
+        AssertBool(nymphBlood.DoorInteractRequested).IsTrue();
+
+        // SnowFlinx: speed 1.5, NotDiscouraged day chase, generic door.
+        var snowFlinx = Enemy.ResolveAi003FighterProfile("SnowFlinx");
+        var snowRun = State();
+        for (int i = 0; i < 80; i++)
+            snowRun = Enemy.StepAi003FighterState(snowRun, snowFlinx, Ctx());
+        AssertFloat(snowRun.VelocityPx.X).IsEqualApprox(1.5f, 0.001f);
+        var snowDoor = Enemy.StepAi003FighterState(
+            State(ai1: 5f, ai2: 59f, velocity: new Vector3(0.5f, 0f, 0f)), snowFlinx,
+            Ctx(doorAhead: true));
+        AssertFloat(snowDoor.Ai1).IsEqual(10f);
+        AssertBool(snowDoor.DoorInteractRequested).IsTrue();
+        var snowDay = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(0.5f, 0f, 0f)), snowFlinx,
+            Ctx(targetHeading: Vector3.Left, discouraged: false, dayAbove: true));
+        AssertFloat(snowDay.Heading.X).IsEqual(-1f);
+        AssertBool(snowDay.DespawnEncouraged).IsFalse();
     }
 
     [TestCase]

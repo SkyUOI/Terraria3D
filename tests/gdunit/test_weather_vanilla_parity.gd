@@ -1126,3 +1126,47 @@ func test_color_of_the_skies_and_storm_sky_opacity_fades() -> void:
 	events.CoinRainLuckRollOverrideForTest = -1
 	events.SetWindForTest(0.0, 0.0)
 	await Helper.dispose_world(self, world)
+
+
+func test_sandstorm_emit_dust_target_wind_gate_and_lifetime() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var events = world.WorldEvents
+	events.set_process(false)
+	events.StopRain(true)
+	events.SetBlizzardForTest(false)
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.SetWindForTest(0.0, 0.0)
+	events.AdvanceWeatherOverlayForTest(1.0)
+
+	events.SetWindForTest(0.7, 0.7)
+	events.SetSandstormZoneForTest(true)
+	events.StartSandstorm()
+	events.AdvanceWeatherAtmosphere(2.0)
+	# Vanilla Sandstorm.EmitDust returns immediately when |windSpeedCurrent| < 0.01.
+	events.SetWindForTest(0.0, 0.0)
+	events.AdvanceWeatherOverlayForTest(0.1)
+	assert_int(int(events.SandstormDustTargetCount)).override_failure_message(
+		"Sandstorm dust must not emit below 0.01 wind").is_equal(0)
+	assert_int(int(events.WeatherParticleCount)).is_equal(0)
+
+	# Target ~= 1000*(screenWidth/1920)*(gfxQuality*0.5+0.5) + 100*(screenWidth/1920)
+	# = 1100*screenWidth/1920 at gfxQuality=1.
+	events.SetWindForTest(0.7, 0.7)
+	events.AdvanceWeatherOverlayForTest(0.1)
+	var expected_target := maxi(1, int(round(
+		1100.0 * get_viewport().get_visible_rect().size.x / 1920.0)))
+	assert_int(int(events.SandstormDustTargetCount)).override_failure_message(
+		"Sandstorm dust target should be 1100*screenWidth/1920, got %d expected %d" % [
+			int(events.SandstormDustTargetCount), expected_target]).is_equal(expected_target)
+	assert_int(int(events.WeatherParticleCount)).is_greater(0)
+
+	# When ShowSandstormVisuals turns off, Dust 268 scales down 0.05/tick (3/s) and dies.
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.SetWindForTest(0.0, 0.0)
+	events.AdvanceWeatherOverlayForTest(1.0)
+	assert_int(int(events.SandstormDustTargetCount)).is_equal(0)
+	assert_int(int(events.WeatherParticleCount)).is_equal(0)
+	await Helper.dispose_world(self, world)

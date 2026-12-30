@@ -116,6 +116,8 @@ public partial class WorldEventManager
     public float SandstormSkyOpacity => _weatherOverlay?.SandstormSkyOpacity ?? 0f;
     /// <summary>Vanilla SceneState Sandstorm filter opacity min(1, severity*1.5).</summary>
     public float SandstormOverlayStrength => _weatherOverlay?.SandstormOverlayStrength ?? 0f;
+    /// <summary>Vanilla Sandstorm.EmitDust active Dust 268 target (1100 * screenWidth/1920).</summary>
+    public int SandstormDustTargetCount => _weatherOverlay?.SandstormDustTargetCount ?? 0;
     private AudioStreamPlayer? _blizzardStrong;
     private AudioStreamPlayer? _blizzardInside;
     private float _blizzardSoundVolume;
@@ -1593,6 +1595,7 @@ public partial class WeatherOverlay : Control
     public float BlizzardSkyOpacity { get; private set; }
     public float SandstormSkyOpacity { get; private set; }
     public float SandstormOverlayStrength { get; private set; }
+    public int SandstormDustTargetCount { get; private set; }
     public bool HasBlackoutPostProcess => BlackoutOverlayAlpha > 0.001f;
 
     private sealed class WeatherParticle
@@ -1802,9 +1805,16 @@ public partial class WeatherOverlay : Control
         BloodMoonOverlayAlpha = Mathf.Clamp(Manager.BloodMoonPostProcessAlpha, 0f, 1f);
         BlackoutOverlayAlpha = Mathf.Clamp(Manager.BlackoutPostProcessAlpha, 0f, 1f);
         _mistPhase += dt * 0.55f;
-        int targetSand = sandstorm
-            ? Mathf.RoundToInt(Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f) * 190f)
-            : 0;
+        // Vanilla Sandstorm.EmitDust: if |windSpeedCurrent| < 0.01 no dust; target
+        // ~= 1000*(screenWidth/1920) * (gfxQuality*0.5+0.5) + 100*(screenWidth/1920).
+        float windCurrentAbs = Mathf.Abs(Manager.WindSpeedCurrent);
+        int targetSand = 0;
+        if (sandstorm && windCurrentAbs >= 0.01f)
+        {
+            float screenRatio = viewport.X / 1920f;
+            targetSand = Mathf.Max(1, Mathf.RoundToInt(1100f * screenRatio));
+        }
+        SandstormDustTargetCount = targetSand;
         int targetWind = windy ? 72 : 0;
         int targetSnow = blizzard ? Mathf.RoundToInt(170f * BlizzardOverlayStrength) : 0;
         int currentSand = 0, currentWind = 0, currentSnow = 0;
@@ -1844,6 +1854,15 @@ public partial class WeatherOverlay : Control
         for (int i = _particles.Count - 1; i >= 0; i--)
         {
             var p = _particles[i];
+            if (p.Kind == 0)
+            {
+                // Vanilla Dust.cs type 268: velocity *= 1.0050251, scale += 0.01 per tick
+                // (and -0.05 while Sandstorm.ShowSandstormVisuals is false), Y = sin(X*0.004398)*2+3.
+                float ticks = dt * 60f;
+                p.Velocity *= Mathf.Pow(1.0050251f, ticks);
+                p.Scale += sandstorm ? 0.01f * ticks : -0.05f * ticks;
+                p.Velocity.Y = (Mathf.Sin(p.Position.X * 0.004398f) * 2f + 3f) * 60f;
+            }
             p.Position += p.Velocity * dt;
             if (p.Kind == 1)
                 p.Velocity.Y += Mathf.Sin(_windPhase * 2.6f + p.Position.X * 0.01f) * 12f * dt;
@@ -1853,8 +1872,8 @@ public partial class WeatherOverlay : Control
                 p.Velocity.Y += 30f * dt;
             }
             bool remove = p.Kind == 0
-                ? (p.Position.X < -80f || p.Position.X > viewport.X + 80f ||
-                   p.Position.Y > viewport.Y + 80f)
+                ? (p.Scale <= 0f || p.Position.X < -120f || p.Position.X > viewport.X + 120f ||
+                   p.Position.Y > viewport.Y + 120f)
                 : p.Kind == 1
                     ? (p.Position.X < -60f || p.Position.X > viewport.X + 60f)
                     : (p.Position.Y > viewport.Y + 70f ||
@@ -1873,28 +1892,45 @@ public partial class WeatherOverlay : Control
 
     private void SpawnSandParticle(Vector2 viewport, float windSign, float windAbs)
     {
+        // Vanilla Sandstorm.EmitDust Dust 268 spawn geometry, velocity and weighted palette.
         float severity = Mathf.Clamp(Manager?.SandstormSeverity ?? 0f, 0f, 1f);
-        float x = windSign > 0f
-            ? (float)GD.RandRange(-60f, viewport.X)
-            : (float)GD.RandRange(0f, viewport.X + 60f);
-        float y = (float)GD.RandRange(0f, viewport.Y);
-        if (GD.Randf() < 0.2f)
-            x = windSign > 0f ? -25f : viewport.X + 25f;
-        Color baseColor = SandstormPalette[GD.RandRange(0, SandstormPalette.Length - 1)];
-        var color = new Color(baseColor.R, baseColor.G, baseColor.B,
-            baseColor.A * (float)GD.RandRange(0.55f, 0.95f));
-        float speedX = windSign * (240f + 480f * windAbs + 220f * severity) *
-            (float)GD.RandRange(0.8, 1.25);
+        float num3 = windSign * Mathf.Lerp(0.9f, 1f, Mathf.Clamp(windAbs, 0f, 1f));
+        float desertCount = Mathf.Max(100, Manager?.PlayerDesertSandTileCount ?? 0);
+        float num4 = 2000f / desertCount;
+        float value = Mathf.Clamp(3f / num4, 0.77f, 1f);
+        float num12 = Mathf.Lerp(0.2f, 0.35f, severity);
+        float num13 = Mathf.Lerp(0.5f, 0.7f, severity);
+        float speedX = (num3 * 5f + (float)GD.RandRange(0.0, 1.0) + num3 * num13 * 20f) *
+            (1f + num12 * 0.5f) * (1f + num12) * value * 60f;
+        float screenWidth = viewport.X;
+        float x = (float)GD.RandRange(0.0, screenWidth + 1000f) - 500f;
+        float y = (float)GD.RandRange(-50.0, 0.0);
+        if (GD.RandRange(0, 2) == 0 && windSign > 0f)
+            x = (float)GD.RandRange(-500.0, 0.0);
+        else if (GD.RandRange(0, 2) == 0 && windSign < 0f)
+            x = screenWidth + (float)GD.RandRange(0.0, 500.0);
+        if (x < 0f || x > screenWidth)
+            y += (float)GD.RandRange(0.0, viewport.Y * 0.9f);
+        // WeightedRandom palette: normal sand dominates; corrupt/crimson/hallow sand tint
+        // the storm inside their biomes.
+        string biome = Manager?.MainScene?.DayCycleNode?.ActiveVisualBiome ?? "Forest";
+        int paletteIndex = 0;
+        float roll = GD.Randf();
+        if (biome == "Corruption" && roll < 0.75f) paletteIndex = 1;
+        else if (biome == "Crimson" && roll < 0.75f) paletteIndex = 2;
+        else if (biome == "Hallow" && roll < 0.75f) paletteIndex = 3;
+        Color baseColor = SandstormPalette[paletteIndex];
+        float initialY = (2f + (float)GD.RandRange(0.0, 0.2f)) * 0.35f * 60f;
         _particles.Add(new WeatherParticle
         {
             DustId = 268,
             Sub = GD.RandRange(0, 2),
             Kind = 0,
             Position = new Vector2(x, y),
-            Velocity = new Vector2(speedX, (float)GD.RandRange(25f, 95f)),
-            Scale = (float)GD.RandRange(1.4, 3.0) * (0.7f + 0.5f * severity),
-            Alpha = (float)GD.RandRange(0.5, 0.92),
-            Tint = color,
+            Velocity = new Vector2(speedX, initialY),
+            Scale = 0.9f,
+            Alpha = 1f,
+            Tint = new Color(baseColor.R, baseColor.G, baseColor.B, baseColor.A),
         });
     }
 

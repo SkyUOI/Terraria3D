@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
 using Godot;
 using Terraria3D.audio;
 
@@ -21,13 +23,31 @@ public partial class WorldEventManager
     private const float WindMaxAbs = 0.8f;
     private const float WindSmoothingBasePerTick = 0.0003f;
     private const float WindSmoothingDiffPerTick = 0.0015f;
+    private const int WindMinLifeForFullWind = 120;
+    // Main._minWind / _maxWind / _minRain / _maxRain (0.34 / 0.4 / 0.4 / 0.5).
+    private const float WindyMinWind = 0.34f;
+    private const float WindyMaxWind = 0.4f;
+    private const float StormMinRain = 0.4f;
+    private const float StormMaxRain = 0.5f;
+    // Main.UpdateWindyDayState: time < 10800 || time > 43200 || !dayTime, where
+    // Main.time is ticks since 4:30 AM (10800 ticks = 7:30 AM, 43200 = 4:30 PM).
+    private const float WindyWindowStartMinutes = 450f;
+    private const float WindyWindowEndMinutes = 990f;
     private const float SandstormDurationMinimumTicks = 28800f;
     private const float SandstormDurationMaximumTicks = 86400f;
     private const float SandstormSeverityStepPerTick = 0.003f;
-    private const float ThunderMinWindThreshold = 0.4f;
+    private const int CloudBgHourTicks = 3600;
+    private const int CloudBgDayTicks = 86400;
 
     public float WindSpeedCurrent { get; private set; }
     public float WindSpeedTarget { get; private set; }
+    public bool WindyEnoughForKiteDrops => Math.Abs(WindSpeedTarget) >= WindyMaxWind;
+
+    // Vanilla Main.raining / rainTime / maxRaining / cloudAlpha.
+    public double RainTime { get; private set; }
+    public float MaxRaining { get; private set; }
+    public float CloudAlpha { get; private set; }
+    public bool IsItRaining => CloudAlpha > 0f;
 
     public bool SandstormHappening { get; private set; }
     public int SandstormTimeLeft => (int)Mathf.Ceil(_sandstormTimeLeftTicks);
@@ -37,19 +57,48 @@ public partial class WorldEventManager
     public float LightningFlash { get; private set; }
     public bool LightningBoltVisible { get; private set; }
     public int ThunderSoundCueCount { get; private set; }
+    public int LightningTriggerCount { get; private set; }
     public int WeatherParticleCount => _weatherOverlay?.ActiveParticleCount ?? 0;
     public bool WeatherOverlayVisible => _weatherOverlay != null && _weatherOverlay.IsVisibleInTree();
     public bool BlizzardActive { get; private set; }
-    public bool IsThunderstorm =>
-        IsRaining && !BlizzardActive && Math.Abs(WindSpeedCurrent) >= ThunderMinWindThreshold;
-    public bool IsWindyDay =>
-        !IsRaining && Cycle != null && !Cycle.IsNight &&
-        Cycle.Minutes >= 288.0 && Cycle.Minutes <= 1152.0 &&
-        Math.Abs(WindSpeedTarget) >= ThunderMinWindThreshold;
+    public bool IsThunderstorm => _stormMusic && !BlizzardActive;
+    public bool IsWindyDay => _windyDayMusic;
     private bool HasSufficientSandstormWind() => Math.Abs(WindSpeedCurrent) >= 0.6f;
 
+    // Vanilla Main.ladyBugRainBoost: ticks remaining of boosted natural rain chance.
+    public int LadyBugRainBoost { get; private set; }
+
+    // Deterministic test hooks (negative = use vanilla RNG).
+    public float RainNaturalStartRollForTest { get; set; } = -1f;
+    public float RainChangeRollForTest { get; set; } = -1f;
+    public int RainDurationOverrideForTest { get; set; } = -1;
+    public float RainStrengthOverrideForTest { get; set; } = -1f;
+
+    // Vanilla SceneState blizzard ambient loops.
+    public bool BlizzardSoundActive => BlizzardStrongVolume > 0.0005f || BlizzardInsideVolume > 0.0005f;
+    public float BlizzardStrongVolume { get; private set; }
+    public float BlizzardInsideVolume { get; private set; }
+    private AudioStreamPlayer? _blizzardStrong;
+    private AudioStreamPlayer? _blizzardInside;
+    private float _blizzardSoundVolume;
+    private bool _weatherAudioEnabled;
+
+    // Vanilla Main.cloudBGActive / cloudBGAlpha / numClouds overcast & cloud state.
+    private float _cloudBgActiveTicks;
+    public float CloudBackgroundAlpha { get; private set; }
+    public float CloudBackgroundActiveTicks => _cloudBgActiveTicks;
+    public bool CloudBackgroundActive => CloudBackgroundAlpha > 0f;
+    public bool CloudBackgroundPeriodActive => _cloudBgActiveTicks > 0f;
+    public int NumClouds { get; private set; }
+    public int NumCloudsTemp => _numCloudsTemp;
+    public int WeatherCounter => _weatherCounter;
+
+    private bool _windyDayMusic;
+    private bool _stormMusic;
     private float _windCounterTicks = 1800f;
     private float _extremeWindCounterTicks = 20f;
+    private int _numCloudsTemp;
+    private int _weatherCounter;
     private float _sandstormTimeLeftTicks;
     private float _sandstormSeverityEventTicks;
     private float _lightningSpeed;
@@ -59,30 +108,61 @@ public partial class WorldEventManager
     private bool _thunderSkipSound;
     private bool _blizzardForcedForTest;
     private bool _playerInSnowBiome;
+    private bool _playerInDesertBiome;
+    private bool _sandstormZoneForcedForTest;
     private float _snowBiomeScanTimer;
-    // Vanilla Main.cloudBGActive / cloudBGAlpha overcast background state.
-    private const int CloudBgHourTicks = 3600;
-    private const int CloudBgDayTicks = 86400;
-    private float _cloudBgActiveTicks;
-    public float CloudBackgroundAlpha { get; private set; }
-    public float CloudBackgroundActiveTicks => _cloudBgActiveTicks;
-    public bool CloudBackgroundActive => CloudBackgroundAlpha > 0f;
+
+    /// <summary>Vanilla SceneMetrics.ZoneSandstorm (desert surface zone) used by visuals/music.</summary>
+    public bool SandstormZoneVisible =>
+        _sandstormZoneForcedForTest ||
+        (_playerInDesertBiome && (Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface));
 
     private CanvasLayer _weatherCanvas = null!;
     private WeatherOverlay _weatherOverlay = null!;
+    private bool _weatherSaveDirty;
+    private float _weatherSaveFlushTimer;
+    public int WeatherSaveWriteCount { get; private set; }
+    public int WeatherSaveLoadCount { get; private set; }
+
+    private static int RollInt(int maxExclusive) =>
+        GD.RandRange(0, Math.Max(0, maxExclusive - 1));
+
+    private static int RollRange(int minInclusive, int maxExclusive) =>
+        GD.RandRange(minInclusive, Math.Max(minInclusive, maxExclusive - 1));
+
+    private bool HasPlayerWith120MaxLife()
+    {
+        var player = MainScene?.Player;
+        return player != null && GodotObject.IsInstanceValid(player) &&
+            player.HealthMax >= WindMinLifeForFullWind;
+    }
 
     private void BuildWeatherAtmosphere()
     {
-        // Stable zero initial wind keeps deterministic screenshots; automatic
-        // weather evolves it with vanilla targets/limits once enabled.
-        WindSpeedCurrent = 0f;
-        WindSpeedTarget = 0f;
-        _windCounterTicks = GD.RandRange(900, 2700);
-        _extremeWindCounterTicks = GD.RandRange(10, 30);
-        // WorldGen.FinishSetup cloudBGActive = -genRand.Next(8640, 86400).
-        int delay = 8640 + (int)(WorldPlan.HashSeed(WorldPlan.Seed, 0xC10Du) % 77760u);
-        _cloudBgActiveTicks = -delay;
+        // Vanilla WorldGen.RandomizeWeather / FinishSetup seeded world weather:
+        // numClouds 10..199, non-zero wind within +-0.35, cloudBGActive negative delay.
+        var rng = new RandomNumberGenerator
+        {
+            Seed = WorldPlan.HashSeed(WorldPlan.Seed, 0xEA7121u),
+        };
+        NumClouds = Mathf.RoundToInt(rng.RandfRange(10f, 199f));
+        _numCloudsTemp = NumClouds;
+        _weatherCounter = Mathf.RoundToInt(rng.RandfRange(3600f, 10799f));
+        float initialWind = 0f;
+        while (initialWind == 0f)
+            initialWind = rng.RandfRange(0f, 0.35f) * (rng.RandiRange(0, 1) * 2 - 1);
+        WindSpeedCurrent = initialWind;
+        WindSpeedTarget = initialWind;
+        _windCounterTicks = Mathf.RoundToInt(rng.RandfRange(900f, 2700f));
+        _extremeWindCounterTicks = Mathf.RoundToInt(rng.RandfRange(10f, 30f));
+        _cloudBgActiveTicks = -Mathf.RoundToInt(rng.RandfRange(8640f, 86399f));
         CloudBackgroundAlpha = 0f;
+        RainTime = 0;
+        MaxRaining = 0f;
+        CloudAlpha = 0f;
+        IsRaining = false;
+        _windyDayMusic = false;
+        _stormMusic = false;
 
         _weatherCanvas = new CanvasLayer
         {
@@ -97,10 +177,141 @@ public partial class WorldEventManager
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         _weatherCanvas.AddChild(_weatherOverlay);
+        BuildBlizzardAudio();
+        LoadWeatherState();
+    }
+
+    public static string WeatherStatePath(string worldName) =>
+        WorldFile.GetWorldDataPath(worldName).PathJoin("world_weather.json");
+
+    private void MarkWeatherSaveDirty() => _weatherSaveDirty = true;
+
+    /// <summary>
+    /// Persists the vanilla WorldFile weather fields (rain/rainTime/maxRaining,
+    /// wind target, numClouds, cloudBGActive, sandstorm, slime rain) next to the
+    /// world state JSON. A missing world_state.json means a brand-new/reset world
+    /// so stale weather files are discarded for test isolation.
+    /// </summary>
+    public void SaveWeatherState()
+    {
+        var main = MainScene;
+        if (main == null || !GodotObject.IsInstanceValid(main)) return;
+        if (main.Network is { IsClient: true }) return;
+        string worldName = main.WorldName;
+        if (string.IsNullOrEmpty(worldName)) return;
+        try
+        {
+            string dir = WorldFile.GetWorldDataPath(worldName);
+            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            SaveFiles.Write(WeatherStatePath(worldName), CaptureWeatherSave());
+            _weatherSaveDirty = false;
+            _weatherSaveFlushTimer = 0f;
+            WeatherSaveWriteCount++;
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"[Weather] Failed to save weather state: {ex.Message}");
+        }
+    }
+
+    public void LoadWeatherState()
+    {
+        var main = MainScene;
+        if (main == null || !GodotObject.IsInstanceValid(main)) return;
+        if (main.Network is { IsClient: true }) return;
+        string worldName = main.WorldName;
+        if (string.IsNullOrEmpty(worldName)) return;
+        string path = WeatherStatePath(worldName);
+        if (!File.Exists(path)) return;
+        if (!File.Exists(WorldPersistence.GetStatePath(worldName)))
+        {
+            try { File.Delete(path); } catch { /* best effort cleanup */ }
+            return;
+        }
+        try
+        {
+            var data = JsonSerializer.Deserialize<WeatherSaveData>(File.ReadAllText(path));
+            if (data == null) return;
+            RestoreWeatherSave(data);
+            WeatherSaveLoadCount++;
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"[Weather] Failed to load weather state: {ex.Message}");
+        }
+    }
+
+    public override void _ExitTree()
+    {
+        var main = MainScene;
+        if (main != null && GodotObject.IsInstanceValid(main) &&
+            main.Network is not { IsClient: true } &&
+            !string.IsNullOrEmpty(main.WorldName) &&
+            File.Exists(WorldPersistence.GetStatePath(main.WorldName)))
+        {
+            SaveWeatherState();
+        }
+        base._ExitTree();
+    }
+
+    private void BuildBlizzardAudio()
+    {
+        _weatherAudioEnabled = DisplayServer.GetName() != "headless";
+        string bus = AudioServer.GetBusIndex("Ambient") >= 0 ? "Ambient" : "Master";
+        _blizzardStrong = CreateLoopingAmbient("res://resources/sounds/blizzard_strong_loop.wav",
+            "BlizzardStrongLoop", bus);
+        _blizzardInside = CreateLoopingAmbient("res://resources/sounds/blizzard_inside_building_loop.wav",
+            "BlizzardInsideBuildingLoop", bus);
+    }
+
+    private AudioStreamPlayer? CreateLoopingAmbient(string path, string name, string bus)
+    {
+        if (!ResourceLoader.Exists(path)) return null;
+        var stream = GD.Load<AudioStream>(path);
+        if (stream == null) return null;
+        if (stream is AudioStreamWav wav)
+        {
+            wav.LoopMode = AudioStreamWav.LoopModeEnum.Forward;
+            wav.LoopBegin = 0;
+            wav.LoopEnd = Mathf.RoundToInt(wav.GetLength() * wav.MixRate);
+        }
+        var player = new AudioStreamPlayer { Name = name, Stream = stream, VolumeLinear = 0f, Bus = bus };
+        AddChild(player);
+        return player;
+    }
+
+    private void ApplyBlizzardLoop(AudioStreamPlayer? player, float volume)
+    {
+        if (player == null) return;
+        player.VolumeLinear = volume;
+        if (!_weatherAudioEnabled) return;
+        if (volume > 0.0005f)
+        {
+            if (!player.Playing) player.Play();
+        }
+        else if (player.Playing)
+        {
+            player.Stop();
+        }
+    }
+
+    private void UpdateBlizzardAudio(float dt)
+    {
+        float ticks = dt * 60f;
+        _blizzardSoundVolume = Mathf.MoveToward(_blizzardSoundVolume, BlizzardActive ? 1f : 0f, 0.01f * ticks);
+        float cloud = Mathf.Clamp(CloudAlpha * 2f, 0f, 1f);
+        float outside = Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface ? 1f : 0f;
+        float weighted = cloud * outside;
+        // SoundID.BlizzardStrongLoop has vanilla WithVolume(0.5f).
+        BlizzardStrongVolume = weighted * _blizzardSoundVolume * 0.5f;
+        BlizzardInsideVolume = (1f - weighted) * _blizzardSoundVolume;
+        ApplyBlizzardLoop(_blizzardStrong, BlizzardStrongVolume);
+        ApplyBlizzardLoop(_blizzardInside, BlizzardInsideVolume);
     }
 
     public void StartSandstorm()
     {
+        MarkWeatherSaveDirty();
         SandstormHappening = true;
         _sandstormTimeLeftTicks = GD.RandRange(
             (int)SandstormDurationMinimumTicks, (int)SandstormDurationMaximumTicks);
@@ -109,6 +320,7 @@ public partial class WorldEventManager
 
     public void StopSandstorm()
     {
+        MarkWeatherSaveDirty();
         SandstormHappening = false;
         _sandstormTimeLeftTicks = 0f;
         ChangeSandstormSeverityIntentions();
@@ -116,11 +328,12 @@ public partial class WorldEventManager
 
     private void ChangeSandstormSeverityIntentions()
     {
+        MarkWeatherSaveDirty();
         if (SandstormHappening)
         {
             SandstormIntendedSeverity = 0.4f + GD.Randf();
         }
-        else if (GD.RandRange(0, 2) == 0)
+        else if (RollInt(3) == 0)
         {
             SandstormIntendedSeverity = 0f;
         }
@@ -130,11 +343,342 @@ public partial class WorldEventManager
         }
     }
 
+    /// <summary>
+    /// Vanilla Main.StartRain: rainTime 8h..24h plus geometric hour bonuses and a
+    /// 1.0..1.5 multiplier, then ChangeRain() sets maxRaining (strategy depends on
+    /// cloudBGActive/numClouds). Coin rain luck roll is not implemented in 3D.
+    /// </summary>
+    public void StartRain() => StartRain(false, -1f, false);
+
+    public void StartRain(bool instant, float strengthOverride) => StartRain(instant, strengthOverride, false);
+
+    public void StartRain(bool instant, float strengthOverride, bool guaranteeCoinRain)
+    {
+        int dayTicks = 86400;
+        int hourTicks = dayTicks / 24;
+        int duration;
+        if (RainDurationOverrideForTest >= 0)
+        {
+            duration = RainDurationOverrideForTest;
+        }
+        else
+        {
+            duration = RollRange(hourTicks * 8, dayTicks);
+            if (RollInt(3) == 0) duration += RollRange(0, hourTicks);
+            if (RollInt(4) == 0) duration += RollRange(0, hourTicks * 2);
+            if (RollInt(5) == 0) duration += RollRange(0, hourTicks * 2);
+            if (RollInt(6) == 0) duration += RollRange(0, hourTicks * 3);
+            if (RollInt(7) == 0) duration += RollRange(0, hourTicks * 4);
+            if (RollInt(8) == 0) duration += RollRange(0, hourTicks * 5);
+            float multiplier = 1f;
+            if (RollInt(2) == 0) multiplier += 0.05f;
+            if (RollInt(3) == 0) multiplier += 0.1f;
+            if (RollInt(4) == 0) multiplier += 0.15f;
+            if (RollInt(5) == 0) multiplier += 0.2f;
+            duration = (int)(duration * multiplier);
+        }
+        RainTime = duration;
+        ChangeRain(instant, strengthOverride);
+        IsRaining = true;
+        SyncRainVisualState();
+        UpdateWindyDayState();
+        MarkWeatherSaveDirty();
+    }
+
+    /// <summary>Vanilla Main.StopRain (IsRainingForever secret seed not implemented).</summary>
+    public void StopRain() => StopRain(false);
+
+    public void StopRain(bool instant)
+    {
+        RainTime = 0;
+        IsRaining = false;
+        MaxRaining = 0f;
+        if (instant)
+            CloudAlpha = 0f;
+        SyncRainVisualState();
+        UpdateWindyDayState();
+        MarkWeatherSaveDirty();
+    }
+
+    /// <summary>Vanilla Main.ChangeRain: maxRaining range depends on overcast/cloud cover.</summary>
+    public void ChangeRain() => ChangeRain(false, -1f);
+
+    public void ChangeRain(bool instant) => ChangeRain(instant, -1f);
+
+    public void ChangeRain(bool instant, float strengthOverride)
+    {
+        float val;
+        if (strengthOverride >= 0f)
+        {
+            val = strengthOverride;
+        }
+        else if (RainStrengthOverrideForTest >= 0f)
+        {
+            val = RainStrengthOverrideForTest;
+        }
+        else if (_cloudBgActiveTicks >= 1f || NumClouds > 150)
+        {
+            val = RollInt(3) != 0 ? RollRange(40, 91) * 0.01f : RollRange(20, 91) * 0.01f;
+        }
+        else if (NumClouds > 100)
+        {
+            val = RollInt(3) != 0 ? RollRange(20, 61) * 0.01f : RollRange(10, 71) * 0.01f;
+        }
+        else
+        {
+            val = RollInt(3) != 0 ? RollRange(5, 31) * 0.01f : RollRange(5, 41) * 0.01f;
+        }
+        MaxRaining = val;
+        if (instant)
+            CloudAlpha = MaxRaining;
+        SyncRainVisualState();
+        UpdateWindyDayState();
+        MarkWeatherSaveDirty();
+    }
+
+    private void SyncRainVisualState()
+    {
+        if (_rainContainer != null)
+            _rainContainer.Visible = CloudAlpha > 0f;
+        if (Cycle != null)
+            Cycle.RainActive = CloudAlpha > 0f;
+        _weatherOverlay?.QueueRedraw();
+    }
+
+    private const int RainDropPoolSize = 160;
+
+    /// <summary>
+    /// Vanilla Rain.cs adaptation: drop count scales with cloudAlpha, fall vector
+    /// (windSpeedCurrent * 18, 14) per tick -> slanted 3D streaks around the player.
+    /// </summary>
+    private void UpdateRainVisuals(float dt, Node3D player)
+    {
+        if (_rainContainer == null) return;
+        // Vanilla SceneMetrics: ZoneSandstorm clears ZoneRain (no rain drops in sandstorm).
+        bool active = CloudAlpha > 0.001f &&
+            !(SandstormHappening && SandstormZoneVisible);
+        _rainContainer.Visible = active;
+        if (!active) return;
+        _rainContainer.GlobalPosition = player.GlobalPosition + Vector3.Up * 2f;
+        int activeCount = Mathf.Clamp(
+            Mathf.RoundToInt(RainDropPoolSize * Mathf.Clamp(CloudAlpha, 0f, 1f)),
+            4, RainDropPoolSize);
+        float fallSpeed = 24f;
+        float horizontalSpeed = WindSpeedCurrent * 18f / 14f * fallSpeed;
+        float tilt = Mathf.Atan2(horizontalSpeed, fallSpeed);
+        for (int i = 0; i < _rainDrops.Count; i++)
+        {
+            var drop = _rainDrops[i];
+            bool show = i < activeCount;
+            drop.Visible = show;
+            if (!show) continue;
+            var p = drop.Position;
+            p.X += horizontalSpeed * dt;
+            p.Y -= fallSpeed * dt;
+            if (p.Y < -2f || Mathf.Abs(p.X) > 20f)
+            {
+                p.X = (float)GD.RandRange(-14, 14);
+                p.Y = (float)GD.RandRange(12, 18);
+                p.Z = (float)GD.RandRange(-14, 14);
+            }
+            drop.Position = p;
+            drop.Rotation = new Vector3(0f, 0f, tilt);
+            drop.Scale = new Vector3(1f, 0.65f + 0.75f * CloudAlpha, 1f);
+        }
+    }
+
+    /// <summary>Network snapshot rain flag (vanilla Main.raining) without full weather payload.</summary>
+    public void ApplyNetworkRainFlag(bool raining)
+    {
+        if (raining)
+        {
+            IsRaining = true;
+            if (MaxRaining <= 0f) MaxRaining = 0.5f;
+            if (CloudAlpha <= 0f) CloudAlpha = MaxRaining;
+        }
+        else
+        {
+            IsRaining = false;
+            RainTime = 0;
+            MaxRaining = 0f;
+            CloudAlpha = 0f;
+        }
+        SyncRainVisualState();
+        UpdateWindyDayState();
+    }
+
+    /// <summary>Host-authoritative weather state applied on multiplayer clients.</summary>
+    public void ApplyNetworkWeatherSnapshot(
+        bool raining, float maxRaining, float cloudAlpha, float rainTime,
+        float windCurrent, float windTarget,
+        bool sandstormHappening, int sandstormTimeLeft, float sandstormSeverity,
+        float sandstormIntendedSeverity, float cloudBgActiveTicks, float cloudBgAlpha, int numClouds)
+    {
+        IsRaining = raining;
+        MaxRaining = Mathf.Clamp(maxRaining, 0f, 1f);
+        CloudAlpha = Mathf.Clamp(cloudAlpha, 0f, 1f);
+        RainTime = rainTime;
+        WindSpeedCurrent = Mathf.Clamp(windCurrent, -1.25f, 1.25f);
+        WindSpeedTarget = Mathf.Clamp(windTarget, -WindMaxAbs, WindMaxAbs);
+        SandstormHappening = sandstormHappening;
+        _sandstormTimeLeftTicks = Mathf.Max(0f, sandstormTimeLeft);
+        SandstormSeverity = Mathf.Clamp(sandstormSeverity, 0f, 1f);
+        SandstormIntendedSeverity = sandstormIntendedSeverity;
+        _cloudBgActiveTicks = cloudBgActiveTicks;
+        CloudBackgroundAlpha = Mathf.Clamp(cloudBgAlpha, 0f, 1f);
+        NumClouds = Mathf.Clamp(numClouds, 0, 200);
+        _numCloudsTemp = NumClouds;
+        UpdateBlizzardState(0f);
+        SyncRainVisualState();
+        UpdateWindyDayState();
+    }
+
+    /// <summary>Vanilla Main.UpdateTime rainTime countdown, ChangeRain roll and natural rain start.</summary>
+    private void UpdateRainTimeAndNaturalStart(double ticks)
+    {
+        if (ticks <= 0.0) return;
+        float t = (float)ticks;
+        if (LadyBugRainBoost > 0)
+            LadyBugRainBoost = Math.Max(0, LadyBugRainBoost - Mathf.RoundToInt(t));
+        if (IsRaining)
+        {
+            RainTime -= ticks;
+            if (RainTime <= 0.0)
+            {
+                StopRain();
+                return;
+            }
+            // Vanilla num = 86400 / dayRate / 24 = 3600; rand.Next(num * 2) == 0.
+            float chance = 1f - Mathf.Pow(1f - 1f / (CloudBgHourTicks * 2f), t);
+            float roll = RainChangeRollForTest >= 0f ? RainChangeRollForTest : GD.Randf();
+            if (roll < chance)
+                ChangeRain();
+            return;
+        }
+        if (IsSlimeRain || LanternNightActive || NextNightIsLanternNight) return;
+        if (!HasPlayerWith120MaxLife()) return;
+        float p1 = 1f / (CloudBgDayTicks * 5.75f);
+        float p2 = _cloudBgActiveTicks >= 1f ? 1f / (CloudBgDayTicks * 4.25f) : 0f;
+        float p3 = _cloudBgActiveTicks < 1f && LadyBugRainBoost > 0 ? 1f / CloudBgDayTicks : 0f;
+        float perTick = p1 + (1f - p1) * (p2 + (1f - p2) * p3);
+        float naturalChance = 1f - Mathf.Pow(1f - perTick, t);
+        float naturalRoll = RainNaturalStartRollForTest >= 0f ? RainNaturalStartRollForTest : GD.Randf();
+        if (naturalRoll < naturalChance)
+            StartRain();
+    }
+
+    /// <summary>Vanilla Main.UpdateTime: LanternNight.LanternsUp clears overcast and stops rain.</summary>
+    private void ApplyLanternNightWeatherEffect()
+    {
+        _cloudBgActiveTicks = 0f;
+        if (NumClouds > 30) NumClouds = 30;
+        if (_numCloudsTemp > 30) _numCloudsTemp = 30;
+        if (IsRaining)
+            StopRain();
+    }
+
+    public void AddLadyBugRainBoost(int ticks = 3600)
+    {
+        int maximum = 36000;
+        LadyBugRainBoost = Math.Min(maximum, LadyBugRainBoost + Math.Max(0, ticks));
+    }
+
+    public WeatherSaveData CaptureWeatherSave() => new()
+    {
+        Raining = IsRaining,
+        RainTime = (int)Math.Round(RainTime),
+        MaxRaining = MaxRaining,
+        NumClouds = NumClouds,
+        WindSpeedTarget = WindSpeedTarget,
+        CloudBgActiveTicks = _cloudBgActiveTicks,
+        SandstormHappening = SandstormHappening,
+        SandstormTimeLeft = SandstormTimeLeft,
+        SandstormSeverity = SandstormSeverity,
+        SandstormIntendedSeverity = SandstormIntendedSeverity,
+        SlimeRainActive = IsSlimeRain,
+        SlimeRainTimeLeft = _slimeRainTimeLeft,
+        SlimeRainCooldown = _slimeRainCooldown,
+    };
+
+    /// <summary>
+    /// Vanilla WorldFile.Load / SetOngoingToTemps weather fields: rain/maxRaining/
+    /// rainTime restored with cloudAlpha=maxRaining, cloudBGActive delay re-rolled
+    /// after using the saved active value for cloudBGAlpha, wind target/current,
+    /// numClouds, sandstorm and slime rain state.
+    /// </summary>
+    public void RestoreWeatherSave(WeatherSaveData? data)
+    {
+        if (data == null) return;
+        IsRaining = data.Raining;
+        RainTime = Math.Max(0, data.RainTime);
+        MaxRaining = Mathf.Clamp(data.MaxRaining, 0f, 1f);
+        CloudAlpha = MaxRaining;
+        NumClouds = Mathf.Clamp(data.NumClouds, 0, 200);
+        _numCloudsTemp = NumClouds;
+        WindSpeedTarget = Mathf.Clamp(data.WindSpeedTarget, -WindMaxAbs, WindMaxAbs);
+        WindSpeedCurrent = WindSpeedTarget;
+        CloudBackgroundAlpha = data.CloudBgActiveTicks >= 1f ? 1f : 0f;
+        var rng = new RandomNumberGenerator
+        {
+            Seed = WorldPlan.HashSeed(WorldPlan.Seed, 0xC10Du),
+        };
+        _cloudBgActiveTicks = -Mathf.RoundToInt(rng.RandfRange(8640f, 86399f));
+        SandstormHappening = data.SandstormHappening;
+        _sandstormTimeLeftTicks = Mathf.Max(0f, data.SandstormTimeLeft);
+        SandstormSeverity = Mathf.Clamp(data.SandstormSeverity, 0f, 1f);
+        SandstormIntendedSeverity = data.SandstormIntendedSeverity;
+        IsSlimeRain = data.SlimeRainActive;
+        _slimeRainTimeLeft = Math.Max(0f, data.SlimeRainTimeLeft);
+        _slimeRainCooldown = Math.Max(0f, data.SlimeRainCooldown);
+        UpdateWindyDayState();
+        SyncRainVisualState();
+    }
+
+    /// <summary>Vanilla Main.UpdateWindyDayState (0.34/0.4 and 0.4/0.5 hysteresis).</summary>
+    private void UpdateWindyDayState()
+    {
+        if (CloudAlpha == 0f)
+        {
+            _stormMusic = false;
+            if (Cycle == null || Cycle.IsNight ||
+                Cycle.Minutes < WindyWindowStartMinutes || Cycle.Minutes > WindyWindowEndMinutes)
+            {
+                _windyDayMusic = false;
+                return;
+            }
+            if (Math.Abs(WindSpeedTarget) < WindyMinWind)
+                _windyDayMusic = false;
+            if (Math.Abs(WindSpeedTarget) >= WindyMaxWind)
+                _windyDayMusic = true;
+            return;
+        }
+        if (CloudAlpha < StormMinRain || Math.Abs(WindSpeedTarget) < WindyMinWind)
+            _stormMusic = false;
+        else if (CloudAlpha >= StormMaxRain && Math.Abs(WindSpeedTarget) >= WindyMaxWind)
+            _stormMusic = true;
+        if (WorldPlan.RemixTerrainActive)
+            _stormMusic = false;
+        else
+            _windyDayMusic = false;
+    }
+
+    private void UpdateCloudAlpha(float ticks)
+    {
+        if (ticks <= 0f) return;
+        float step = 0.0005f * ticks;
+        if (IsRaining)
+            CloudAlpha = Mathf.MoveToward(CloudAlpha, MaxRaining, step);
+        else
+            CloudAlpha = Mathf.MoveToward(CloudAlpha, 0f, step);
+        SyncRainVisualState();
+    }
+
     /// <summary>Deterministic / showcase controls for the weather simulation.</summary>
     public void SetWindForTest(float current, float target)
     {
         WindSpeedCurrent = Mathf.Clamp(current, -1.25f, 1.25f);
         WindSpeedTarget = Mathf.Clamp(target, -WindMaxAbs, WindMaxAbs);
+        UpdateWindyDayState();
     }
 
     public void SetBlizzardForTest(bool active)
@@ -142,6 +686,40 @@ public partial class WorldEventManager
         _blizzardForcedForTest = active;
         UpdateBlizzardState(0f);
     }
+
+    public void SetSandstormZoneForTest(bool inZone)
+    {
+        _sandstormZoneForcedForTest = inZone;
+        _weatherOverlay?.QueueRedraw();
+    }
+
+    public void SetWindCountersForTest(float windCounterTicks, float extremeWindCounterTicks)
+    {
+        _windCounterTicks = windCounterTicks;
+        _extremeWindCounterTicks = extremeWindCounterTicks;
+    }
+
+    public void SetNumCloudsForTest(int clouds)
+    {
+        NumClouds = Mathf.Clamp(clouds, 0, 200);
+        _numCloudsTemp = NumClouds;
+    }
+
+    public void SetNumCloudsForTest(int clouds, int temp)
+    {
+        NumClouds = Mathf.Clamp(clouds, 0, 200);
+        _numCloudsTemp = Mathf.Clamp(temp, -20, 200);
+    }
+
+    /// <summary>Deterministic automatic step (wind targets + clouds + lightning schedule).</summary>
+    public void AdvanceAutomaticWeatherForTest(float seconds)
+    {
+        if (seconds <= 0f) return;
+        AdvanceWeatherClock(seconds);
+        AdvanceWeatherSimulation(seconds, automatic: true);
+    }
+
+    public void AdvanceBlizzardAudioForTest(float seconds) => UpdateBlizzardAudio(seconds);
 
     private void UpdateBlizzardState(float dt)
     {
@@ -155,12 +733,14 @@ public partial class WorldEventManager
             if (player != null && terrain != null && GodotObject.IsInstanceValid(player))
             {
                 Vector3 local = terrain.ToLocal(player.GlobalPosition);
-                _playerInSnowBiome =
-                    BiomeDetector.GetGenerationBiome(local.X, local.Z) == "Snow";
+                string biome = BiomeDetector.GetGenerationBiome(local.X, local.Z);
+                _playerInSnowBiome = biome == "Snow";
+                _playerInDesertBiome = biome == "Desert";
             }
             else
             {
                 _playerInSnowBiome = false;
+                _playerInDesertBiome = false;
             }
         }
         BlizzardActive = IsRaining && (_blizzardForcedForTest || _playerInSnowBiome) &&
@@ -192,12 +772,15 @@ public partial class WorldEventManager
             AdvanceWindTargets(ticks);
         }
         UpdateWindCurrent(ticks);
+        UpdateCloudAlpha(ticks);
         UpdateSandstorm(ticks, automatic);
         UpdateCloudBackground(ticks);
         if (automatic)
         {
+            UpdateWeatherClouds(ticks);
             TryScheduleLightning(ticks);
         }
+        UpdateWindyDayState();
     }
 
     /// <summary>
@@ -245,64 +828,77 @@ public partial class WorldEventManager
         CloudBackgroundAlpha = Mathf.Clamp(alpha, 0f, 1f);
     }
 
+    private void ResetWindCounter(bool resetExtreme = false)
+    {
+        _windCounterTicks = RollRange(900, 2701);
+        if (resetExtreme)
+            _extremeWindCounterTicks = RollRange(10, 31);
+    }
+
     private void AdvanceWindTargets(float ticks)
     {
+        // Vanilla Main.UpdateWeather: wind target drift only while not LanternNight.LanternsUp.
+        if (LanternNightActive) return;
         _windCounterTicks -= ticks;
-        _extremeWindCounterTicks -= ticks;
         if (_windCounterTicks > 0f)
         {
             ClampWindTarget();
             return;
         }
         float previousSign = WindSpeedTarget < 0f ? -1f : 1f;
-        int mode = GD.RandRange(0, 3);
-        if (mode == 0)
-            WindSpeedTarget += GD.RandRange(-25, 25) * 0.001f;
-        else if (mode <= 1)
-            WindSpeedTarget += GD.RandRange(-50, 50) * 0.001f;
+        if (RollInt(4) == 0)
+            WindSpeedTarget += RollRange(-25, 26) * 0.001f;
+        else if (RollInt(2) == 0)
+            WindSpeedTarget += RollRange(-50, 51) * 0.001f;
         else
-            WindSpeedTarget += GD.RandRange(-100, 100) * 0.001f;
+            WindSpeedTarget += RollRange(-100, 101) * 0.001f;
+        bool hasStrongPlayer = HasPlayerWith120MaxLife();
+        if (!hasStrongPlayer && Math.Abs(WindSpeedTarget) > 0.35f)
+            WindSpeedTarget = 0.35f * Math.Sign(WindSpeedTarget);
 
+        _extremeWindCounterTicks--;
         if (_extremeWindCounterTicks <= 0f)
         {
-            _windCounterTicks = GD.RandRange(900, 2700);
-            _extremeWindCounterTicks = GD.RandRange(10, 30);
-            if (GD.RandRange(0, 29) < 13)
+            ResetWindCounter(resetExtreme: true);
+            if (RollInt(30) < 13)
             {
-                if (GD.RandRange(0, 1) == 0)
+                if (RollInt(2) == 0)
                 {
                     WindSpeedTarget = 0f;
-                    _windCounterTicks = GD.RandRange(7200, 28800);
+                    _windCounterTicks = RollRange(7200, 28801);
                 }
                 else
                 {
-                    WindSpeedTarget = GD.RandRange(-200, 200) * 0.001f;
+                    WindSpeedTarget = RollRange(-200, 201) * 0.001f;
                 }
             }
-            else if (GD.RandRange(0, 19) < 13)
+            else if (RollInt(20) < 13)
             {
-                WindSpeedTarget = GD.RandRange(-400, 400) * 0.001f;
+                WindSpeedTarget = RollRange(-400, 401) * 0.001f;
             }
             else
             {
-                WindSpeedTarget = GD.RandRange(-850, 850) * 0.001f;
+                WindSpeedTarget = RollRange(-850, 851) * 0.001f;
             }
+            if (!hasStrongPlayer && Math.Abs(WindSpeedTarget) > 0.35f)
+                WindSpeedTarget = 0.35f * Math.Sign(WindSpeedTarget);
             if (Math.Abs(WindSpeedTarget) > 0.3f)
-                _extremeWindCounterTicks += GD.RandRange(5, 10);
+                _extremeWindCounterTicks += RollRange(5, 11);
             if (Math.Abs(WindSpeedTarget) > 0.5f)
-                _extremeWindCounterTicks += GD.RandRange(10, 20);
+                _extremeWindCounterTicks += RollRange(10, 21);
             if (Math.Abs(WindSpeedTarget) > 0.7f)
-                _extremeWindCounterTicks += GD.RandRange(15, 30);
+                _extremeWindCounterTicks += RollRange(15, 31);
         }
         else
         {
-            _windCounterTicks = GD.RandRange(900, 2700);
+            ResetWindCounter();
         }
-        if (GD.RandRange(0, 2) != 0 &&
+        if (RollInt(3) != 0 &&
             ((previousSign < 0f && WindSpeedTarget > 0f) ||
              (previousSign > 0f && WindSpeedTarget < 0f)))
             WindSpeedTarget *= -1f;
         ClampWindTarget();
+        MarkWeatherSaveDirty();
     }
 
     private void ClampWindTarget()
@@ -326,10 +922,61 @@ public partial class WorldEventManager
         WindSpeedCurrent = Mathf.Clamp(WindSpeedCurrent, -1.25f, 1.25f);
     }
 
+    /// <summary>Vanilla Main.UpdateWeather numClouds/numCloudsTemp/weatherCounter simulation.</summary>
+    private void UpdateWeatherClouds(float ticks)
+    {
+        int steps = Mathf.Clamp((int)Mathf.Round(ticks), 0, 240);
+        for (int i = 0; i < steps; i++)
+        {
+            if (RollInt(60) == 0)
+                _numCloudsTemp += RollRange(-1, 2);
+            if (RollRange(0, 1000) < 50f * CloudBackgroundAlpha)
+                _numCloudsTemp++;
+            if (RollRange(0, 1300) < 25f * (1f - CloudBackgroundAlpha))
+                _numCloudsTemp--;
+            if (RollRange(0, 1000) < 200f * CloudAlpha && _numCloudsTemp < 100)
+                _numCloudsTemp++;
+            if (RollRange(0, 1000) < 50f * CloudAlpha)
+                _numCloudsTemp++;
+            if (_numCloudsTemp > 66 && RollInt(100) == 0)
+                _numCloudsTemp -= RollRange(1, 3);
+            if (_numCloudsTemp < 50 && RollInt(100) == 0)
+                _numCloudsTemp += RollRange(1, 3);
+            if (_cloudBgActiveTicks <= 0f && _numCloudsTemp > 100 && CloudAlpha == 0f)
+                _numCloudsTemp = 100;
+            if (_numCloudsTemp < -20)
+                _numCloudsTemp = -20;
+            if (CloudAlpha > 0f && NumClouds < 200f * CloudAlpha)
+            {
+                while (NumClouds < 200f * CloudAlpha)
+                {
+                    NumClouds += RollInt(30);
+                    if (NumClouds > 200) NumClouds = 200;
+                    if (_numCloudsTemp < NumClouds) _numCloudsTemp = NumClouds;
+                }
+            }
+            _weatherCounter--;
+            if (_weatherCounter > 0) continue;
+            if (RollInt(2) == 0)
+            {
+                if (RollInt(2) == 0)
+                    _numCloudsTemp += RollRange(0, 250);
+                else
+                    _numCloudsTemp += RollRange(0, 100);
+            }
+            if (_numCloudsTemp < 0) _numCloudsTemp = 0;
+            if (_numCloudsTemp > 200) _numCloudsTemp = 200;
+            NumClouds = _numCloudsTemp;
+            _weatherCounter = RollRange(3600, 10800);
+        }
+    }
+
     private void UpdateSandstorm(float ticks, bool automatic)
     {
         if (SandstormHappening)
         {
+            if (_sandstormTimeLeftTicks > 86400f)
+                _sandstormTimeLeftTicks = 0f;
             _sandstormTimeLeftTicks -= ticks;
             if (!HasSufficientSandstormWind())
                 _sandstormTimeLeftTicks -= 15f * ticks;
@@ -342,7 +989,7 @@ public partial class WorldEventManager
         {
             float denominator = MainScene?.Persistence?.IsHardmode == true
                 ? 21600f * 2f : 21600f * 3f;
-            float chance = ticks / denominator;
+            float chance = 1f - Mathf.Pow(1f - 1f / denominator, ticks);
             if (chance > 0f && GD.Randf() < chance)
                 StartSandstorm();
         }
@@ -355,51 +1002,73 @@ public partial class WorldEventManager
         }
         if (float.IsNaN(SandstormSeverity)) SandstormSeverity = 0f;
         if (float.IsNaN(SandstormIntendedSeverity)) SandstormIntendedSeverity = 0f;
-        SandstormSeverity = Mathf.MoveToward(
-            SandstormSeverity, SandstormIntendedSeverity,
-            SandstormSeverityStepPerTick * ticks);
+        // Vanilla Sandstorm.UpdateSeverity: step 0.003 toward intended, clamp 0..1,
+        // then snap when the sign flips (never exceed 1 even if IntendedSeverity > 1).
+        int dir = Math.Sign(SandstormIntendedSeverity - SandstormSeverity);
+        SandstormSeverity = Mathf.Clamp(
+            SandstormSeverity + SandstormSeverityStepPerTick * dir * ticks, 0f, 1f);
+        int dirAfter = Math.Sign(SandstormIntendedSeverity - SandstormSeverity);
+        if (dir != dirAfter)
+            SandstormSeverity = SandstormIntendedSeverity;
     }
 
     private void TryScheduleLightning(float ticks)
     {
-        if (!IsThunderstorm || _lightningSpeed > 0f || LightningFlash > 0f || _thunderDelayTicks > 0f)
+        if (ticks <= 0f || _lightningSpeed > 0f || LightningFlash > 0f || _thunderDelayTicks > 0f)
             return;
-        float maxRaining = 1f;
-        float minTicks = 600f;
-        float maxTicks = 1600f;
-        if (maxRaining > 0.8f) { minTicks *= 0.6f; maxTicks *= 0.8f; }
-        if (maxRaining > 0.7f) { minTicks *= 0.7f; maxTicks *= 0.9f; }
-        float absWind = Math.Abs(WindSpeedTarget);
-        if (absWind > 0.7f) { minTicks *= 0.6f; maxTicks *= 0.8f; }
-        if (absWind > 0.6f) { minTicks *= 0.7f; maxTicks *= 0.9f; }
-        if (absWind > 0.5f) { minTicks *= 0.8f; maxTicks *= 0.95f; }
-        int roll = GD.RandRange((int)minTicks, Math.Max((int)minTicks + 1, (int)maxTicks));
-        float factored = roll * (1f - maxRaining + 1f) / 2f *
-            (1f - WindSpeedTarget + 1f) / 2f;
-        int chanceDenominator = Math.Max(1, (int)factored);
-        if (GD.Randf() < ticks / chanceDenominator)
-            TriggerLightning(instant: false, skipSound: false);
+        if (WorldPlan.RemixTerrainActive) return;
+        // Vanilla: TileCenter.Y < rockLayer && atmo == 1f -> surface atmosphere only.
+        if (Cycle != null && Cycle.CurrentDepth != DepthLayer.Surface) return;
+        if (IsThunderstorm)
+        {
+            float minTicks = 600f;
+            float maxTicks = 1600f;
+            if (CloudAlpha > 0.8f) { minTicks *= 0.6f; maxTicks *= 0.8f; }
+            if (CloudAlpha > 0.7f) { minTicks *= 0.7f; maxTicks *= 0.9f; }
+            if (CloudAlpha > 0.6f) { minTicks *= 0.8f; maxTicks *= 0.95f; }
+            float absWind = Math.Abs(WindSpeedTarget);
+            if (absWind > 0.7f) { minTicks *= 0.6f; maxTicks *= 0.8f; }
+            if (absWind > 0.6f) { minTicks *= 0.7f; maxTicks *= 0.9f; }
+            if (absWind > 0.5f) { minTicks *= 0.8f; maxTicks *= 0.95f; }
+            int minInt = Math.Max(1, (int)minTicks);
+            int maxInt = Math.Max(minInt + 1, (int)maxTicks);
+            float roll = RollRange(minInt, maxInt);
+            roll *= (1f - CloudAlpha + 1f) / 2f;
+            roll *= (1f - WindSpeedTarget + 1f) / 2f;
+            int chanceDenominator = Math.Max(1, (int)roll);
+            if (GD.Randf() < ticks / chanceDenominator)
+                TriggerLightning(instant: false, skipSound: false);
+        }
+        else if (MainScene?.Graveyard?.VisualIntensity >= 0.9f)
+        {
+            // Vanilla Main.UpdateWeather graveyard lightning: rand.Next(120) == 0.
+            if (GD.Randf() < ticks / 120f)
+                TriggerLightning(instant: false, skipSound: false);
+        }
     }
 
     private void TriggerLightning(bool instant, bool skipSound)
     {
-        if (GD.RandRange(0, 2) == 0)
-            _thunderDelayTicks = GD.RandRange(1, 30);
-        else if (GD.RandRange(0, 1) == 0)
-            _thunderDelayTicks = GD.RandRange(31, 120);
+        // Vanilla Main.NewLightning: FlashyEffectsWorld && shimmerAlpha <= 0.
+        if (!GameSettings.FlashyEffectsWorld) return;
+        LightningTriggerCount++;
+        if (RollInt(3) == 0)
+            _thunderDelayTicks = RollRange(1, 31);
+        else if (RollInt(2) == 0)
+            _thunderDelayTicks = RollRange(31, 121);
         else
-            _thunderDelayTicks = GD.RandRange(11, 60);
+            _thunderDelayTicks = RollRange(11, 61);
         _thunderDistance = _thunderDelayTicks;
-        _lightningDecay = (float)GD.RandRange(0.008f, 0.058f);
-        _lightningSpeed = (float)GD.RandRange(0.05f, 0.1f);
+        _lightningDecay = 0.008f + GD.Randf() * 0.05f;
+        _lightningSpeed = 0.05f + GD.Randf() * 0.05f;
         _thunderSkipSound = skipSound;
-        LightningBoltVisible = true;
         if (instant)
         {
             _lightningSpeed = 0.2f;
             _thunderDelayTicks = 1f;
             _thunderDistance = 0f;
         }
+        LightningBoltVisible = true;
     }
 
     public void TriggerLightningForTest(bool instant = true)
@@ -410,7 +1079,15 @@ public partial class WorldEventManager
     private void UpdateWeatherVisuals(float dt)
     {
         if (_weatherOverlay == null) return;
+        _weatherSaveFlushTimer += dt;
+        if ((_weatherSaveDirty && _weatherSaveFlushTimer >= 0.5f) ||
+            _weatherSaveFlushTimer >= 5f)
+        {
+            SaveWeatherState();
+        }
         UpdateBlizzardState(dt);
+        UpdateWindyDayState();
+        UpdateBlizzardAudio(dt);
         float ticks = dt * 60f;
         if (_lightningSpeed > 0f)
         {
@@ -442,11 +1119,30 @@ public partial class WorldEventManager
                     SoundManager.Play(sound, -2f, 0f);
                     ThunderSoundCueCount++;
                 }
+                _thunderSkipSound = false;
             }
         }
         _weatherOverlay.Size = GetViewport().GetVisibleRect().Size;
         _weatherOverlay.Tick(dt);
     }
+}
+
+/// <summary>Serializable weather state matching the relevant vanilla WorldFile fields.</summary>
+public sealed class WeatherSaveData
+{
+    public bool Raining { get; set; }
+    public int RainTime { get; set; }
+    public float MaxRaining { get; set; }
+    public int NumClouds { get; set; } = 100;
+    public float WindSpeedTarget { get; set; }
+    public float CloudBgActiveTicks { get; set; }
+    public bool SandstormHappening { get; set; }
+    public int SandstormTimeLeft { get; set; }
+    public float SandstormSeverity { get; set; }
+    public float SandstormIntendedSeverity { get; set; }
+    public bool SlimeRainActive { get; set; }
+    public float SlimeRainTimeLeft { get; set; }
+    public float SlimeRainCooldown { get; set; }
 }
 
 /// <summary>Screen-space 2D weather overlay below the HUD using the vanilla Dust.png atlas.</summary>
@@ -644,9 +1340,11 @@ public partial class WeatherOverlay : Control
         if (Manager == null) return;
         Vector2 viewport = Size;
         if (viewport.X <= 0f || viewport.Y <= 0f) return;
-        bool blizzard = Manager.BlizzardActive;
-        bool sandstorm = !blizzard && (Manager.SandstormHappening || Manager.SandstormSeverity > 0.01f);
-        bool windy = !blizzard && Manager.IsWindyDay && !sandstorm;
+        bool stormEffects = GameSettings.StormEffects;
+        bool blizzard = stormEffects && Manager.BlizzardActive;
+        bool sandstorm = stormEffects && !blizzard && Manager.SandstormZoneVisible &&
+            (Manager.SandstormHappening || Manager.SandstormSeverity > 0.01f);
+        bool windy = stormEffects && !blizzard && Manager.IsWindyDay && !sandstorm;
         bool slimeRain = Manager.IsSlimeRain;
         bool eclipse = Manager.IsSolarEclipse || Manager.EclipseLight > 0.001f;
         bool party = Manager.IsPartyActive;
@@ -829,17 +1527,17 @@ public partial class WeatherOverlay : Control
             }
         }
         float severity = Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f);
-        if (Manager.BlizzardActive)
+        if (GameSettings.StormEffects && Manager.BlizzardActive)
         {
             DrawRect(new Rect2(Vector2.Zero, viewport),
                 new Color(0.68f, 0.8f, 0.96f, 0.22f));
         }
-        else if (severity > 0.001f)
+        else if (GameSettings.StormEffects && severity > 0.001f && Manager.SandstormZoneVisible)
         {
             DrawRect(new Rect2(Vector2.Zero, viewport),
                 new Color(0.78f, 0.63f, 0.4f, severity * 0.38f));
         }
-        if (_dust != null)
+        if (_dust != null && GameSettings.StormEffects)
         {
             foreach (var p in _particles)
             {
@@ -888,11 +1586,12 @@ public partial class WeatherOverlay : Control
             }
         }
         float flash = Mathf.Clamp(Manager.LightningFlash, 0f, 1f);
+        if (!GameSettings.FlashyEffectsWorld) flash *= 0.22f;
         if (flash > 0.001f)
         {
             DrawRect(new Rect2(Vector2.Zero, viewport),
                 new Color(0.9f, 0.94f, 1f, flash * 0.55f));
-            if (Manager.LightningBoltVisible && flash > 0.2f)
+            if (GameSettings.FlashyEffectsWorld && Manager.LightningBoltVisible && flash > 0.2f)
             {
                 var points = new Vector2[9];
                 float baseX = viewport.X * (0.25f + ((_boltSeed * 37) % 50) / 100f);

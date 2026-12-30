@@ -103,6 +103,7 @@ public partial class DayCycle : Node
     private float _lastHazeStrength = -1f;
     private float _lastFarSun = -1f;
     private float _lastWindSpeed = float.NaN;
+    private int _lastLightingMode = -1;
 
     public override void _Ready()
     {
@@ -203,6 +204,9 @@ public partial class DayCycle : Node
         _influence = _influence.Lerp(_target, 1 - Mathf.Exp(-delta * 2));
     }
 
+    private static Color ScaleRgb(Color c, float factor) =>
+        new(c.R * factor, c.G * factor, c.B * factor, c.A);
+
     // Main.cs background RGB reductions at full influence, in normalized color space.
     private Color BiomeSky(Color c)
     {
@@ -293,12 +297,13 @@ public partial class DayCycle : Node
         float eclipse = EclipseDarknessBlend;
         float blackout = BlackoutBlend;
         bool any = blood > 0.001f || eclipse > 0.001f || blackout > 0.001f;
-        if (_postProcessApplied && !any && !_lastPostProcessAny)
+        if (_postProcessApplied && !any && !_lastPostProcessAny && GameSettings.LightingMode == _lastLightingMode)
             return;
         if (_postProcessApplied && any == _lastPostProcessAny &&
             Mathf.IsEqualApprox(blood, _lastBloodBlend) &&
             Mathf.IsEqualApprox(eclipse, _lastEclipseBlend) &&
-            Mathf.IsEqualApprox(blackout, _lastBlackoutBlend))
+            Mathf.IsEqualApprox(blackout, _lastBlackoutBlend) &&
+            GameSettings.LightingMode == _lastLightingMode)
             return;
         _postProcessApplied = true;
         _lastPostProcessAny = any;
@@ -339,6 +344,33 @@ public partial class DayCycle : Node
             _environment.AdjustmentContrast = 1f;
             _environment.AdjustmentSaturation = 1f;
         }
+        ApplyIngameLightingMode();
+    }
+
+    private void ApplyIngameLightingMode()
+    {
+        int mode = GameSettings.LightingMode;
+        _lastLightingMode = mode;
+        if (mode == 3) return; // Color (default) keeps the event/base color grade.
+        (float sat, float bright, float contrast) = mode switch
+        {
+            0 => (0.12f, 1.15f, 1.10f), // White
+            1 => (0.65f, 1.00f, 1.22f), // Retro
+            _ => (1.45f, 1.08f, 1.15f), // Trippy
+        };
+        _environment.AdjustmentEnabled = true;
+        _environment.AdjustmentSaturation = Mathf.Clamp(_environment.AdjustmentSaturation * sat, 0f, 2f);
+        _environment.AdjustmentBrightness = Mathf.Clamp(_environment.AdjustmentBrightness * bright, 0f, 2f);
+        _environment.AdjustmentContrast = Mathf.Clamp(_environment.AdjustmentContrast * contrast, 0f, 2f);
+    }
+
+    /// <summary>Re-apply event + IngameOptions lighting/background state immediately.</summary>
+    public void ApplyIngameOptionsNow()
+    {
+        _postProcessApplied = false;
+        ApplyPostProcess();
+        if (_backdrop != null)
+            _backdrop.Visible = GameSettings.BackgroundEnabled;
     }
 
     // Main.GetAreaToLight and SceneMetrics.ScanOnScreenTiles. Extend the horizontal
@@ -472,8 +504,16 @@ public partial class DayCycle : Node
         float blackout = Mathf.Clamp(BlackoutBlend, 0f, 1f);
         float eclipseDim = 1f - 0.50f * eclipse;
         float blackoutDim = 1f - 0.75f * blackout;
+        // Vanilla Main.SetBackColor / DrawSunAndMoon: cloudAlpha darkens sky/celestial
+        // colors by (1 - cloudAlpha * 0.9 * atmo) and (1 - cloudAlpha * 1.5 * atmo).
+        float cloudAlpha = GetParent() is Main { WorldEvents: { } weatherEvents }
+            ? Mathf.Clamp(weatherEvents.CloudAlpha, 0f, 1f)
+            : (RainActive ? 1f : 0f);
+        float rainAtmo = CurrentDepth == DepthLayer.Surface ? 1f : 0.15f;
+        float rainDim = Mathf.Clamp(1f - cloudAlpha * 0.9f * rainAtmo, 0f, 1f);
         _light.RotationDegrees = new Vector3(-phase * 180, -65, 0);
-        _light.LightEnergy = altitude * (IsNight ? 0.085f : (RainActive ? 0.78f : 1.08f)) * depthDim *
+        _light.LightEnergy = altitude *
+            (IsNight ? 0.085f : Mathf.Lerp(1.08f, 0.78f, cloudAlpha)) * depthDim *
             eclipseDim * blackoutDim;
         Color baseLight = IsNight
             ? (BloodMoonActive ? new Color("ff5c6c") : new Color("6c8cd8"))
@@ -494,16 +534,19 @@ public partial class DayCycle : Node
             skyTop = new Color("2a050b");
             skyHor = new Color("6e121e");
         }
-        else if (RainActive)
-        {
-            skyTop = skyTop.Lerp(new Color("4c5c75"), 0.52f);
-            skyHor = skyHor.Lerp(new Color("77879e"), 0.52f);
-        }
         else if (CurrentDepth == DepthLayer.Underworld)
         {
             skyTop = new Color("210806");
             skyHor = new Color("7a1c0e");
         }
+        if (cloudAlpha > 0.001f && !(BloodMoonActive && IsNight))
+        {
+            float rainTint = 0.52f * cloudAlpha * rainAtmo;
+            skyTop = skyTop.Lerp(new Color("4c5c75"), rainTint);
+            skyHor = skyHor.Lerp(new Color("77879e"), rainTint);
+        }
+        skyTop = ScaleRgb(skyTop, rainDim);
+        skyHor = ScaleRgb(skyHor, rainDim);
 
         // Main.cs eclipseLight: R*(1-0.925L), G*(1-0.96L), B*(1-1.0L) with brightness floors.
         if (eclipse > 0.001f)
@@ -522,14 +565,17 @@ public partial class DayCycle : Node
         _sky.SkyHorizonColor = skyHor;
         _sky.GroundHorizonColor = skyHor;
         Color groundBottom = new Color("080d1d").Lerp(new Color("4c6f5e"), daylight);
+        if (cloudAlpha > 0.001f)
+            groundBottom = ScaleRgb(groundBottom, rainDim);
         if (eclipse > 0.001f)
-            groundBottom *= 1f - 0.8f * eclipse;
+            groundBottom = ScaleRgb(groundBottom, 1f - 0.8f * eclipse);
         _sky.GroundBottomColor = groundBottom;
 
         // Drive the 360-degree vanilla Terraria sky backdrop (clouds, sun/moon, stars, biome horizons).
         Color skyTint = BiomeSky(Colors.White);
-        if (RainActive)
-            skyTint = skyTint.Lerp(new Color(0.62f, 0.68f, 0.78f), 0.45f);
+        if (cloudAlpha > 0.001f)
+            skyTint = skyTint.Lerp(new Color(0.62f, 0.68f, 0.78f), 0.45f * cloudAlpha * rainAtmo);
+        skyTint = ScaleRgb(skyTint, rainDim);
         if (eclipse > 0.001f)
             skyTint = new Color(
                 Mathf.Max(skyTint.R * (1f - 0.925f * eclipse), 20f / 255f),
@@ -542,12 +588,13 @@ public partial class DayCycle : Node
             panoTint = panoTint.Lerp(new Color(1.0f, 0.78f, 0.62f), twilight * 0.42f);
         if (BloodMoonActive && IsNight)
             panoTint = new Color(0.45f, 0.12f, 0.16f);
-        else if (RainActive)
-            panoTint = panoTint.Lerp(new Color(0.64f, 0.70f, 0.78f), 0.40f);
+        else if (cloudAlpha > 0.001f)
+            panoTint = panoTint.Lerp(new Color(0.64f, 0.70f, 0.78f), 0.40f * cloudAlpha * rainAtmo);
         if (CurrentDepth == DepthLayer.Underworld)
             panoTint = new Color(1.0f, 0.92f, 0.86f);
+        panoTint = ScaleRgb(panoTint, rainDim);
         if (eclipse > 0.001f)
-            panoTint *= 1f - 0.78f * eclipse;
+            panoTint = ScaleRgb(panoTint, 1f - 0.78f * eclipse);
 
         Color cloudColor = new Color(0.22f, 0.26f, 0.38f).Lerp(Colors.White, daylight);
         cloudColor = BiomeSky(cloudColor);
@@ -555,16 +602,20 @@ public partial class DayCycle : Node
             cloudColor = cloudColor.Lerp(new Color(1.0f, 0.76f, 0.60f), twilight * 0.55f);
         if (BloodMoonActive && IsNight)
             cloudColor = new Color(0.62f, 0.16f, 0.20f);
-        else if (RainActive)
-            cloudColor = cloudColor.Lerp(new Color(0.55f, 0.60f, 0.68f), 0.55f);
+        else if (cloudAlpha > 0.001f)
+            cloudColor = cloudColor.Lerp(new Color(0.55f, 0.60f, 0.68f), 0.55f * cloudAlpha * rainAtmo);
+        cloudColor = ScaleRgb(cloudColor, rainDim);
         if (eclipse > 0.001f)
-            cloudColor *= 1f - 0.75f * eclipse;
+            cloudColor = ScaleRgb(cloudColor, 1f - 0.75f * eclipse);
 
         Color celestialColor = IsNight
             ? (BloodMoonActive ? new Color(1.0f, 0.35f, 0.38f) : new Color(0.95f, 0.97f, 1.0f))
             : new Color(1.0f, 0.88f, 0.66f).Lerp(Colors.White, Mathf.Clamp(altitude * 1.4f, 0f, 1f));
         if (eclipse > 0.001f && !IsNight)
             celestialColor = new Color(0.28f, 0.18f, 0.12f);
+        float celestialDim = Mathf.Clamp(1f - cloudAlpha * 1.5f * rainAtmo, 0f, 1f);
+        celestialColor = new Color(celestialColor.R * celestialDim, celestialColor.G * celestialDim,
+            celestialColor.B * celestialDim, celestialDim);
 
         // Place the visual Sun/Moon along the sky arc matching DirectionalLight3D direction.
         Vector3 celestialDir = _light != null && _light.IsInsideTree()
@@ -633,10 +684,13 @@ public partial class DayCycle : Node
             _lastFarSun = farSun;
             BlockPalette.SetHorizonFog(hazeColor, hazeStart, hazeEnd, hazeStrength, farSun);
         }
-        if (float.IsNaN(_lastWindSpeed) || !Mathf.IsEqualApprox(windSpeed, _lastWindSpeed))
+        float tileWind = GameSettings.TilesSwayInWind ? windSpeed : 0f;
+        if (float.IsNaN(_lastWindSpeed) || !Mathf.IsEqualApprox(tileWind, _lastWindSpeed))
         {
-            _lastWindSpeed = windSpeed;
-            BlockPalette.SetWindSpeed(windSpeed);
+            _lastWindSpeed = tileWind;
+            BlockPalette.SetWindSpeed(tileWind);
         }
+        if (_backdrop != null && _backdrop.Visible != GameSettings.BackgroundEnabled)
+            _backdrop.Visible = GameSettings.BackgroundEnabled;
     }
 }

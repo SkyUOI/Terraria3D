@@ -62,7 +62,6 @@ public partial class WorldEventManager : Node3D
     public int OldOnesArmyTier { get; private set; } = 3;
     public bool LastInvasionLost { get; private set; }
     public bool AutoWeatherEnabled { get; set; } = true;
-    public float WeatherTimer { get; private set; }
 
     // Old One's Army wave tracker (Tier 1 / Tier 2; Tier 3 keeps direct Betsy).
     public int OldOnesArmyWave { get; private set; } = 1;
@@ -160,7 +159,6 @@ public partial class WorldEventManager : Node3D
     private const float SlimeRainCooldownMinSeconds = 5040f;
     private const float SlimeRainCooldownMaxSeconds = 10080f;
     private float _invasionSpawnTimer;
-    private float _nextWeatherInterval = 120f;
     private bool _wasNight;
     private bool _eocKilledToday;
     private bool _wofKilledToday;
@@ -182,7 +180,7 @@ public partial class WorldEventManager : Node3D
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
         };
-        for (int i = 0; i < 48; i++)
+        for (int i = 0; i < RainDropPoolSize; i++)
         {
             var m = new MeshInstance3D
             {
@@ -199,11 +197,16 @@ public partial class WorldEventManager : Node3D
         BuildFallenStars();
     }
 
+    /// <summary>
+    /// Admin/test convenience matching the old bool rain toggle: starts a deterministic
+    /// medium rain (maxRaining 0.5, above vanilla StormMaxRain) or stops rain immediately.
+    /// </summary>
     public void SetRain(bool active)
     {
-        IsRaining = active;
-        if (_rainContainer != null) _rainContainer.Visible = active;
-        if (Cycle != null) Cycle.RainActive = active;
+        if (active)
+            StartRain(instant: true, strengthOverride: 0.5f);
+        else
+            StopRain(instant: true);
     }
 
     /// <summary>
@@ -231,9 +234,7 @@ public partial class WorldEventManager : Node3D
             Cycle.TimeFrozen = timeFrozen;
         }
         AutoWeatherEnabled = false;
-        IsRaining = raining;
-        if (_rainContainer != null) _rainContainer.Visible = raining;
-        if (Cycle != null) Cycle.RainActive = raining;
+        ApplyNetworkRainFlag(raining);
         IsBloodMoon = bloodMoon;
         if (Cycle != null) Cycle.BloodMoonActive = bloodMoon;
         IsSlimeRain = slimeRain;
@@ -1982,16 +1983,7 @@ public partial class WorldEventManager : Node3D
             EndBloodMoon();
 
         TryStartNaturalSlimeRain(seconds);
-        WeatherTimer += seconds;
-        if (WeatherTimer >= _nextWeatherInterval)
-        {
-            WeatherTimer = 0f;
-            _nextWeatherInterval = (float)GD.RandRange(90.0, 180.0);
-            if (IsRaining)
-                SetRain(false);
-            else if (!IsBloodMoon && !IsSlimeRain)
-                SetRain(true);
-        }
+        UpdateRainTimeAndNaturalStart(seconds * 60.0);
     }
 
     private void SpawnInvasionWave(float dt)
@@ -2070,22 +2062,7 @@ public partial class WorldEventManager : Node3D
             TickMartianProbeSpawner(dt);
         }
 
-        if (IsRaining)
-        {
-            _rainContainer.GlobalPosition = player.GlobalPosition;
-            foreach (var drop in _rainDrops)
-            {
-                var p = drop.Position;
-                p.Y -= 16f * dt;
-                if (p.Y < -2f)
-                {
-                    p.X = (float)GD.RandRange(-14, 14);
-                    p.Y = (float)GD.RandRange(10, 16);
-                    p.Z = (float)GD.RandRange(-14, 14);
-                }
-                drop.Position = p;
-            }
-        }
+        UpdateRainVisuals(dt, player);
 
         if (IsSlimeRain)
         {

@@ -146,6 +146,7 @@ public partial class MultiplayerManager : Node
         {
             if (!Slots.TryGetValue(SelectedIndex, out var slot) || slot.Amount <= 0) return false;
             if (!string.Equals(slot.ItemId, toolId, StringComparison.Ordinal)) return false;
+            if (MiningSystem.IsShovelTool(slot.ItemId)) return true;
             var stats = VanillaToolStats.Get(slot.ItemId);
             return stats.Pick > 0 || stats.Axe > 0 || stats.Hammer > 0;
         }
@@ -192,6 +193,8 @@ public partial class MultiplayerManager : Node
     public bool LastBossProjectileHitPlayer { get; private set; }
     public int WorldSnapshotPacketsSent { get; private set; }
     public int WorldSnapshotPacketsReceived { get; private set; }
+    public int WorldWeatherSnapshotPacketsSent { get; private set; }
+    public int WorldWeatherSnapshotPacketsReceived { get; private set; }
     public int PortalPlacementRequestsReceived { get; private set; }
     public int PortalSyncSentCount { get; private set; }
     public int PortalSyncReceivedCount { get; private set; }
@@ -589,6 +592,8 @@ public partial class MultiplayerManager : Node
         LastBossProjectileHitPlayer = false;
         WorldSnapshotPacketsSent = 0;
         WorldSnapshotPacketsReceived = 0;
+        WorldWeatherSnapshotPacketsSent = 0;
+        WorldWeatherSnapshotPacketsReceived = 0;
         PickupDeniedCount = 0;
         PickupGrantedCount = 0;
         PickupReceivedCount = 0;
@@ -1139,6 +1144,7 @@ public partial class MultiplayerManager : Node
             events.IsSolarEclipse, events.IsPartyActive, events.OldOnesArmyTotalKills,
             cycle.MoonPhase);
         WorldSnapshotPacketsSent++;
+        SendWeatherSnapshotToPeer(peerId, events);
     }
 
     private void BroadcastWorldSnapshot()
@@ -1159,6 +1165,42 @@ public partial class MultiplayerManager : Node
             events.IsSolarEclipse, events.IsPartyActive, events.OldOnesArmyTotalKills,
             cycle.MoonPhase);
         WorldSnapshotPacketsSent++;
+        BroadcastWeatherSnapshot(events);
+    }
+
+    private void SendWeatherSnapshotToPeer(long peerId, WorldEventManager events)
+    {
+        RpcId(peerId, "ClientWeatherSnapshot",
+            events.IsRaining, events.MaxRaining, events.CloudAlpha, (float)events.RainTime,
+            events.WindSpeedCurrent, events.WindSpeedTarget,
+            events.SandstormHappening, events.SandstormTimeLeft,
+            events.SandstormSeverity, events.SandstormIntendedSeverity,
+            events.CloudBackgroundActiveTicks, events.CloudBackgroundAlpha, events.NumClouds);
+        WorldWeatherSnapshotPacketsSent++;
+    }
+
+    private void BroadcastWeatherSnapshot(WorldEventManager events)
+    {
+        Rpc("ClientWeatherSnapshot",
+            events.IsRaining, events.MaxRaining, events.CloudAlpha, (float)events.RainTime,
+            events.WindSpeedCurrent, events.WindSpeedTarget,
+            events.SandstormHappening, events.SandstormTimeLeft,
+            events.SandstormSeverity, events.SandstormIntendedSeverity,
+            events.CloudBackgroundActiveTicks, events.CloudBackgroundAlpha, events.NumClouds);
+        WorldWeatherSnapshotPacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWeatherSnapshot(bool raining, float maxRaining, float cloudAlpha, float rainTime,
+        float windCurrent, float windTarget, bool sandstormHappening, int sandstormTimeLeft,
+        float sandstormSeverity, float sandstormIntendedSeverity, float cloudBgActiveTicks,
+        float cloudBgAlpha, int numClouds)
+    {
+        if (IsHosting) return;
+        MainScene?.WorldEvents?.ApplyNetworkWeatherSnapshot(raining, maxRaining, cloudAlpha, rainTime,
+            windCurrent, windTarget, sandstormHappening, sandstormTimeLeft,
+            sandstormSeverity, sandstormIntendedSeverity, cloudBgActiveTicks, cloudBgAlpha, numClouds);
+        WorldWeatherSnapshotPacketsReceived++;
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]
@@ -1574,8 +1616,12 @@ public partial class MultiplayerManager : Node
         int damage;
         if (mode == 0)
         {
-            int pickPower = MiningSystem.GetPickaxePower(toolId);
-            if (pickPower <= 0 || Blocks.IsTreeTrunk(blockId) || MiningSystem.IsAxeTile(tileId))
+            bool shovel = MiningSystem.IsShovelTool(toolId);
+            int pickPower = shovel
+                ? MiningSystem.GravediggerShovelPickPower
+                : MiningSystem.GetPickaxePower(toolId);
+            if (pickPower <= 0 || Blocks.IsTreeTrunk(blockId) || MiningSystem.IsAxeTile(tileId) ||
+                (shovel && !MiningSystem.CanBeDugByShovel(tileId)))
             {
                 MiningHitRejectionsSent++;
                 return;
@@ -2159,6 +2205,7 @@ public partial class MultiplayerManager : Node
             tool.SetVoxel(voxelPos, (ulong)modelId);
             MainScene?.Persistence?.RecordVoxelEdit(voxelPos, modelId);
             MainScene?.MossSystem?.NotifyBlockChanged(voxelPos, modelId);
+            MainScene?.Trees?.NotifyBlockChanged(voxelPos, modelId);
             if (modelId == 0)
             {
                 MainScene.MiningSystem?.ClearBlockDamage(voxelPos);
@@ -2333,6 +2380,7 @@ public partial class MultiplayerManager : Node
             tool.SetVoxel(pos, (ulong)modelId);
             MainScene.Persistence?.RecordVoxelEdit(pos, modelId);
             MainScene.MossSystem?.NotifyBlockChanged(pos, modelId);
+            MainScene.Trees?.NotifyBlockChanged(pos, modelId);
             if (modelId == 0)
             {
                 MainScene.MiningSystem?.ClearBlockDamage(pos);

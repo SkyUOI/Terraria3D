@@ -37,6 +37,9 @@ func _spawn_world() -> Array:
 	world.WorldEvents.AutoWeatherEnabled = false
 	world.WorldEvents.set_process(false)
 	world.WorldEvents.SetRain(false)
+	world.WorldEvents.SetWindForTest(0.0, 0.0)
+	world.WorldEvents.SetNumCloudsForTest(0, 0)
+	world.WorldEvents.SetCloudBackgroundForTest(0.0, 0.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	return [world, player, ui]

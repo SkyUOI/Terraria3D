@@ -87,8 +87,7 @@ public partial class WorldEventManager
         {
             LanternNightActive = true;
             LanternNightsOnCooldown = GD.RandRange(5, 10);
-            if (IsRaining)
-                SetRain(false);
+            ApplyLanternNightWeatherEffect();
         }
     }
 
@@ -113,8 +112,8 @@ public partial class WorldEventManager
         {
             if (Cycle == null || !Cycle.IsNight || !LanternsCanStart())
                 LanternNightActive = false;
-            else if (IsRaining)
-                SetRain(false);
+            else
+                ApplyLanternNightWeatherEffect();
         }
         _lanternOverlay.Tick(dt);
     }

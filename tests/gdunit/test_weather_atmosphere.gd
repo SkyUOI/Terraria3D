@@ -59,8 +59,7 @@ func test_weather_wind_thunder_and_sandstorm_parity() -> void:
 		"Wind should ease toward target using vanilla per-tick smoothing, got %.4f" % wind_after).is_true()
 	await get_tree().process_frame
 	await get_tree().process_frame
-	assert_str(_feed_text(ui)).is_equal(
-		str(TranslationServer.translate("Main.Terraria3D.Weather.WindyDayStarted")))
+	# Vanilla has no chat line for Windy Day (CHAT-VANILLA-PARITY); state + particles only.
 	assert_int(int(events.WeatherParticleCount)).override_failure_message(
 		"Windy Day should emit Dust.png 76 gust particles").is_greater(0)
 
@@ -106,9 +105,6 @@ func test_weather_wind_thunder_and_sandstorm_parity() -> void:
 		"Rain in snow biome should activate Blizzard").is_true()
 	assert_bool(bool(events.IsThunderstorm)).override_failure_message(
 		"Blizzard should replace Thunderstorm").is_false()
-	assert_bool(_recent_feed_contains(ui,
-		str(TranslationServer.translate("Main.Terraria3D.Weather.BlizzardStarted")))).override_failure_message(
-			"Status feed should announce the blizzard").is_true()
 	await get_tree().create_timer(0.3).timeout
 	assert_int(int(events.WeatherParticleCount)).override_failure_message(
 		"Blizzard should emit Dust.png 76 snow particles").is_greater(0)
@@ -118,14 +114,12 @@ func test_weather_wind_thunder_and_sandstorm_parity() -> void:
 	await get_tree().process_frame
 	assert_bool(bool(events.BlizzardActive)).override_failure_message(
 		"Blizzard should end when rain stops").is_false()
-	assert_bool(_recent_feed_contains(ui,
-		str(TranslationServer.translate("Main.Terraria3D.Weather.BlizzardEnded")))).override_failure_message(
-			"Status feed should announce the blizzard ending").is_true()
 	events.SetBlizzardForTest(false)
 
 	# 3. Sandstorm: vanilla 28800..86400 duration, intended severity 0.4..1.4,
 	#    severity ramps 0.003/tick and no wind drains TimeLeft 15x faster.
 	events.SetWindForTest(0.7, 0.7)
+	events.SetSandstormZoneForTest(true)
 	events.StartSandstorm()
 	assert_bool(bool(events.SandstormHappening)).is_true()
 	var duration := int(events.SandstormTimeLeft)
@@ -139,9 +133,6 @@ func test_weather_wind_thunder_and_sandstorm_parity() -> void:
 		"Severity should climb 0.003/tick toward intended").is_true()
 	await get_tree().process_frame
 	await get_tree().process_frame
-	assert_bool(_recent_feed_contains(ui,
-		str(TranslationServer.translate("Main.Terraria3D.Weather.SandstormStarted")))).override_failure_message(
-			"Status feed should announce the sandstorm").is_true()
 	assert_int(int(events.WeatherParticleCount)).override_failure_message(
 		"Sandstorm should emit vanilla Dust.png 268 particles").is_greater(0)
 	await get_tree().create_timer(0.3).timeout
@@ -154,9 +145,4 @@ func test_weather_wind_thunder_and_sandstorm_parity() -> void:
 	events.AdvanceWeatherAtmosphere(60.0)
 	assert_bool(bool(events.SandstormHappening)).override_failure_message(
 		"Sandstorm should stop when TimeLeft expires").is_false()
-	await get_tree().process_frame
-	await get_tree().process_frame
-	assert_bool(_recent_feed_contains(ui,
-		str(TranslationServer.translate("Main.Terraria3D.Weather.SandstormEnded")))).override_failure_message(
-			"Status feed should announce the sandstorm ending").is_true()
 	await Helper.dispose_world(self, world)

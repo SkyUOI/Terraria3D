@@ -26,11 +26,17 @@ public sealed class MusicRouteContext
     public bool Graveyard { get; set; }
     public bool Town { get; set; }
     public bool Space { get; set; }
+    /// <summary>World clock in minutes since midnight (dawn 270, 7:30 AM = 450).</summary>
+    public double Minutes { get; set; } = 600;
     public string ActiveInvasion { get; set; } = string.Empty;
     public string MoonEvent { get; set; } = string.Empty;
     public string[] Bosses { get; set; } = Array.Empty<string>();
     public bool Credits { get; set; }
     public bool Silence { get; set; }
+    /// <summary>Current vanilla dayMusic selection (1 or 18).</summary>
+    public int DayMusicCue { get; set; } = 1;
+    /// <summary>Current vanilla ugMusic selection (4 or 31).</summary>
+    public int UndergroundMusicCue { get; set; } = 4;
 }
 
 /// <summary>
@@ -48,8 +54,10 @@ public partial class SoundManager : Node
     private const int PoolSize = 12;
     private const int Pool3DSize = 24;
     private const float DefaultSpatialMaxDistance = 42f;
-    public const float MusicFadeInRate = 0.75f;
-    public const float MusicFadeOutRate = 1.5f;
+    // LegacyAudioSystem.UpdateCommonTrack(+TowardStopping): 0.005 per 60 Hz tick.
+    public const float MusicFadeInRate = 0.3f;
+    public const float MusicFadeOutRate = 0.3f;
+    public const float MusicAudibleThreshold = 0.25f;
 
     private readonly AudioStreamPlayer[] _pool = new AudioStreamPlayer[PoolSize];
     private int _cursor;
@@ -84,6 +92,10 @@ public partial class SoundManager : Node
 
     public static SoundManager? Instance { get; private set; }
     public int PlayedCount { get; private set; }
+    public string LastPlayedSound { get; private set; } = string.Empty;
+    public float LastPlayedVolumeScale { get; private set; } = 1f;
+    public float LastPlayedPitchOffset { get; private set; }
+    public float LastPlayedPitchJitter { get; private set; }
 
     // ── 3D spatial SFX telemetry ───────────────────────────────────────
     public int SpatialPlayedCount { get; private set; }
@@ -97,6 +109,10 @@ public partial class SoundManager : Node
 
     // ── Dynamic music routing telemetry (read by regression tests/UI) ──
     public bool AutoMusicRouting { get; set; } = true;
+    public bool RandomizeAlternateMusic { get; set; } = true;
+    public int AlternateMusicRollForTest { get; set; } = -1;
+    public int DayMusicCue => _dayMusicCue;
+    public int UndergroundMusicCue => _undergroundMusicCue;
     public int ActiveMusicCue => _activeMusicCue;
 
     /// <summary>
@@ -279,10 +295,18 @@ public partial class SoundManager : Node
 
     // ── 2D pooled SFX ────────────────────────────────────────────────
 
-    public void PlaySound(string soundName, float volumeDb = -4f, float pitchJitter = 0.08f)
+    public void PlaySound(string soundName, float volumeDb = -4f, float pitchJitter = 0.08f) =>
+        PlaySoundInternal(soundName, volumeDb, pitchJitter, 0f, 1f);
+
+    private void PlaySoundInternal(string soundName, float volumeDb, float pitchJitter,
+        float pitchOffset, float volumeScale)
     {
         if (string.IsNullOrEmpty(soundName)) return;
         PlayedCount++;
+        LastPlayedSound = soundName;
+        LastPlayedVolumeScale = volumeScale;
+        LastPlayedPitchOffset = pitchOffset;
+        LastPlayedPitchJitter = pitchJitter;
         // Headless test/server runs keep the pool silent: there is no listener, and
         // skipping playback avoids audio-thread teardown races at process exit.
         if (!_audioEnabled) return;
@@ -295,7 +319,7 @@ public partial class SoundManager : Node
 
         ch.Stream = stream;
         ch.VolumeDb = volumeDb;
-        ch.PitchScale = 1f + (float)GD.RandRange(-pitchJitter, pitchJitter);
+        ch.PitchScale = 1f + pitchOffset + (float)GD.RandRange(-pitchJitter, pitchJitter);
         ch.Play();
     }
 
@@ -309,11 +333,19 @@ public partial class SoundManager : Node
     /// without an audio display. Reuses the 24-voice ring buffer to avoid node churn during combat.
     /// </summary>
     public void PlaySound3D(string soundName, Vector3 worldPosition, float volumeDb = -4f,
-        float pitchJitter = 0.08f, float maxDistance = 0f)
+        float pitchJitter = 0.08f, float maxDistance = 0f) =>
+        PlaySound3DInternal(soundName, worldPosition, volumeDb, pitchJitter, maxDistance, 0f, 1f);
+
+    private void PlaySound3DInternal(string soundName, Vector3 worldPosition, float volumeDb,
+        float pitchJitter, float maxDistance, float pitchOffset, float volumeScale)
     {
         if (string.IsNullOrEmpty(soundName)) return;
         PlayedCount++;
         SpatialPlayedCount++;
+        LastPlayedSound = soundName;
+        LastPlayedVolumeScale = volumeScale;
+        LastPlayedPitchOffset = pitchOffset;
+        LastPlayedPitchJitter = pitchJitter;
         LastSpatialSound = soundName;
         LastSpatialPosition = worldPosition;
         LastSpatialMaxDistance = maxDistance > 0f ? maxDistance : DefaultSpatialMaxDistance;
@@ -330,7 +362,7 @@ public partial class SoundManager : Node
 
         ch.Stream = stream;
         ch.VolumeDb = volumeDb;
-        ch.PitchScale = 1f + (float)GD.RandRange(-pitchJitter, pitchJitter);
+        ch.PitchScale = 1f + pitchOffset + (float)GD.RandRange(-pitchJitter, pitchJitter);
         ch.MaxDistance = LastSpatialMaxDistance;
         ch.GlobalPosition = worldPosition;
         ch.Play();
@@ -363,6 +395,81 @@ public partial class SoundManager : Node
         if (inst == null || !GodotObject.IsInstanceValid(inst)) return;
         Vector3 origin = position ?? inst.DefaultSpatialOrigin(preferBoss);
         inst.PlaySound3D(soundName, origin, volumeDb, pitchJitter);
+    }
+
+    /// <summary>
+    /// Play a vanilla LegacySoundPlayer <c>(type, style)</c> effect through the
+    /// pooled spatial bus, applying its source volume/pitch rules.
+    /// </summary>
+    public void PlayLegacy(int type, int style, Vector3 position) =>
+        PlayLegacyWithRoll(type, style, position, 1f, 0f, -4f, null);
+
+    public void PlayLegacy(int type, int style, Vector3 position, float volumeScale, float pitchOffset, float volumeDb) =>
+        PlayLegacyWithRoll(type, style, position, volumeScale, pitchOffset, volumeDb, null);
+
+    /// <summary>C# helper with optional position and deterministic roll hook.</summary>
+    internal LegacySoundResolution? PlayLegacyWithRoll(
+        int type,
+        int style,
+        Vector3? position,
+        float volumeScale,
+        float pitchOffset,
+        float volumeDb,
+        Func<int, int, int>? nextInt)
+    {
+        var resolution = VanillaLegacySoundCatalog.Resolve(type, style, nextInt);
+        if (resolution == null) return null;
+        PlayResolution(resolution.Value, position, volumeScale, pitchOffset, volumeDb);
+        return resolution;
+    }
+
+    private void PlayResolution(
+        LegacySoundResolution resolution,
+        Vector3? position,
+        float volumeScale,
+        float pitchOffset,
+        float volumeDb)
+    {
+        float totalScale = resolution.VolumeScale * volumeScale;
+        float scaledDb = volumeDb + Mathf.LinearToDb(Mathf.Max(totalScale, 0.0001f));
+        Vector3 origin = position ?? DefaultSpatialOrigin(preferBoss: false);
+        PlaySound3DInternal(
+            resolution.Sound,
+            origin,
+            scaledDb,
+            resolution.PitchJitter,
+            0f,
+            pitchOffset + resolution.PitchOffset,
+            totalScale);
+    }
+
+    /// <summary>
+    /// Play an item's vanilla <c>Item.UseSound</c> resolved from data-pack
+    /// metadata (Item style variations and trackable variation pools included).
+    /// </summary>
+    public static bool PlayItemUse(string itemId) =>
+        PlayItemUseWithRoll(itemId, null, 1f, 0f, -4f, null);
+
+    public static bool PlayItemUse(string itemId, Vector3 position) =>
+        PlayItemUseWithRoll(itemId, position, 1f, 0f, -4f, null);
+
+    public static bool PlayItemUse(string itemId, Vector3 position, float volumeScale, float pitchOffset, float volumeDb) =>
+        PlayItemUseWithRoll(itemId, position, volumeScale, pitchOffset, volumeDb, null);
+
+    internal static bool PlayItemUseWithRoll(
+        string? itemId,
+        Vector3? position,
+        float volumeScale,
+        float pitchOffset,
+        float volumeDb,
+        Func<int, int, int>? nextInt)
+    {
+        var inst = Instance;
+        if (inst == null || !GodotObject.IsInstanceValid(inst)) return false;
+        var resolution = VanillaItemUseSounds.Resolve(itemId, nextInt);
+        if (resolution == null) return false;
+        inst.PlayResolution(resolution.Value, position, volumeScale, pitchOffset, volumeDb);
+        return true;
     }
 
     private static string PickDigSound(string blockId) => blockId switch
@@ -473,34 +580,41 @@ public partial class SoundManager : Node
             PlayAt(sound, position, -5f, 0.1f);
     }
 
-    public static void PlaySwing() => PlaySpatial("Item_1", null, -6f, 0.08f);
-    public static void PlaySwing(Vector3 position) => PlaySpatial("Item_1", position, -6f, 0.08f);
-    public static void PlayBow() => PlaySpatial("Item_5", null, -5f, 0.08f);
-    public static void PlayBow(Vector3 position) => PlaySpatial("Item_5", position, -5f, 0.08f);
-    public static void PlayMagic() => PlaySpatial("Item_8", null, -5f, 0.1f);
-    public static void PlayMagic(Vector3 position) => PlaySpatial("Item_8", position, -5f, 0.1f);
-    public static void PlayNpcHit() => PlaySpatial("NPC_Hit_1", null, -4f, 0.1f);
-    public static void PlayNpcHit(Vector3 position) => PlaySpatial("NPC_Hit_1", position, -4f, 0.1f);
-    public static void PlayNpcKill() => PlaySpatial("NPC_Killed_1", null, -3f, 0.08f);
-    public static void PlayNpcKill(Vector3 position) => PlaySpatial("NPC_Killed_1", position, -3f, 0.08f);
-    public static void PlayPlayerHit() => PlaySpatial("Player_Hit_0", null, -3f, 0.06f);
-    public static void PlayPlayerHit(Vector3 position) => PlaySpatial("Player_Hit_0", position, -3f, 0.06f);
+    private static void PlayLegacySpatial(int type, int style, Vector3? position, float volumeDb)
+    {
+        var inst = Instance;
+        if (inst == null || !GodotObject.IsInstanceValid(inst)) return;
+        inst.PlayLegacyWithRoll(type, style, position, 1f, 0f, volumeDb, null);
+    }
+
+    public static void PlaySwing() => PlayLegacySpatial(2, 1, null, -6f);
+    public static void PlaySwing(Vector3 position) => PlayLegacySpatial(2, 1, position, -6f);
+    public static void PlayBow() => PlayLegacySpatial(2, 5, null, -5f);
+    public static void PlayBow(Vector3 position) => PlayLegacySpatial(2, 5, position, -5f);
+    public static void PlayMagic() => PlayLegacySpatial(2, 8, null, -5f);
+    public static void PlayMagic(Vector3 position) => PlayLegacySpatial(2, 8, position, -5f);
+    public static void PlayNpcHit() => PlayLegacySpatial(3, 1, null, -4f);
+    public static void PlayNpcHit(Vector3 position) => PlayLegacySpatial(3, 1, position, -4f);
+    public static void PlayNpcKill() => PlayLegacySpatial(4, 1, null, -3f);
+    public static void PlayNpcKill(Vector3 position) => PlayLegacySpatial(4, 1, position, -3f);
+    public static void PlayPlayerHit() => PlayLegacySpatial(1, 1, null, -3f);
+    public static void PlayPlayerHit(Vector3 position) => PlayLegacySpatial(1, 1, position, -3f);
     public static void PlayBossRoar() =>
         PlaySpatial("Roar_0", null, -1f, 0.04f, preferBoss: true);
     public static void PlayBossRoar(Vector3 position) =>
         PlaySpatial("Roar_0", position, -1f, 0.04f, preferBoss: true);
-    public static void PlayGrab() => PlaySpatial("Grab", null, -6f, 0.08f);
-    public static void PlayGrab(Vector3 position) => PlaySpatial("Grab", position, -6f, 0.08f);
-    public static void PlayCoins() => PlaySpatial("Coins", null, -5f, 0.06f);
-    public static void PlayCoins(Vector3 position) => PlaySpatial("Coins", position, -5f, 0.06f);
-    public static void PlayDoubleJump() => PlaySpatial("Double_Jump", null, -5f, 0.06f);
-    public static void PlayDoubleJump(Vector3 position) => PlaySpatial("Double_Jump", position, -5f, 0.06f);
-    public static void PlaySplash() => PlaySpatial("Splash_0", null, -5f, 0.08f);
-    public static void PlaySplash(Vector3 position) => PlaySpatial("Splash_0", position, -5f, 0.08f);
+    public static void PlayGrab() => PlayLegacySpatial(7, 1, null, -6f);
+    public static void PlayGrab(Vector3 position) => PlayLegacySpatial(7, 1, position, -6f);
+    public static void PlayCoins() => PlayLegacySpatial(18, 1, null, -5f);
+    public static void PlayCoins(Vector3 position) => PlayLegacySpatial(18, 1, position, -5f);
+    public static void PlayDoubleJump() => PlayLegacySpatial(16, 1, null, -5f);
+    public static void PlayDoubleJump(Vector3 position) => PlayLegacySpatial(16, 1, position, -5f);
+    public static void PlaySplash() => PlayLegacySpatial(19, 1, null, -5f);
+    public static void PlaySplash(Vector3 position) => PlayLegacySpatial(19, 1, position, -5f);
     public static void PlayDoor(bool open) =>
-        PlaySpatial(open ? "Door_Opened" : "Door_Closed", null, -5f, 0.05f);
+        PlayLegacySpatial(open ? 8 : 9, 1, null, -5f);
     public static void PlayDoor(bool open, Vector3 position) =>
-        PlaySpatial(open ? "Door_Opened" : "Door_Closed", position, -5f, 0.05f);
+        PlayLegacySpatial(open ? 8 : 9, 1, position, -5f);
 
     // ── Vanilla music priority selection ─────────────────────────────
 
@@ -587,7 +701,7 @@ public partial class SoundManager : Node
         // 3. Zone atmosphere cues.
         if (BiomeIs(biome, "Aether", "Shimmer")) return 91;
         if (c.Town && c.Depth == DepthLayer.Surface && !c.Graveyard && !c.Rain && !c.Storm &&
-            !c.BloodMoon && !(c.IsNight && c.BloodMoon))
+            !c.BloodMoon && !(c.WindyDay && !c.IsNight))
             return c.IsNight ? 47 : 46;
         if (c.Sandstorm && c.Depth == DepthLayer.Surface) return 40;
         if (c.Depth == DepthLayer.Underworld) return 36;
@@ -599,8 +713,8 @@ public partial class SoundManager : Node
             return c.Depth >= DepthLayer.Underground ? 10 : 8;
         if (biome == "Crimson")
             return c.Depth >= DepthLayer.Underground ? 33 : 16;
-        if (c.Graveyard || biome == "Graveyard") return 53;
         if (biome == "Meteor") return 2;
+        if (c.Graveyard || biome == "Graveyard") return 53;
         if (biome == "Desert")
             return c.Depth >= DepthLayer.Underground ? 61 : 21;
         if (biome == "Jungle")
@@ -624,8 +738,9 @@ public partial class SoundManager : Node
             return 9;
         }
 
-        // 4. Underground default before shared surface fallbacks.
-        if (c.Depth >= DepthLayer.Underground) return 4;
+        // 4. Underground default before shared surface fallbacks (vanilla 4/31 rotation).
+        if (c.Depth >= DepthLayer.Underground)
+            return c.UndergroundMusicCue == 31 ? 31 : 4;
 
         // 5. Surface Ocean/weather/day-night.
         if (biome == "Ocean")
@@ -640,9 +755,12 @@ public partial class SoundManager : Node
             return 3;
         }
         if (c.Storm) return 52;
-        if (c.Rain) return 19;
+        // Main.UpdateAudio_DecideOnNewMusic: daytime surface rain before 7:30 AM
+        // (time < 10800 ticks, dawn at 04:30 = minute 270) uses MorningRain (59).
+        if (c.Rain) return c.Minutes < 450.0 ? 59 : 19;
         if (c.WindyDay) return 44;
-        return 1;
+        // Vanilla Main dayMusic rotation between OverworldDay (1) and AltOverworldDay (18).
+        return c.DayMusicCue == 18 ? 18 : 1;
     }
 
     private static bool BiomeIs(string biome, params ReadOnlySpan<string> values)
@@ -656,6 +774,11 @@ public partial class SoundManager : Node
 
     private readonly List<string> _bossIdsScratch = new(8);
     private float _routeEvalTimer;
+    private int _dayMusicCue = 1;
+    private int _undergroundMusicCue = 4;
+
+    private int NextAlternateMusicRoll() =>
+        AlternateMusicRollForTest >= 0 ? AlternateMusicRollForTest & 1 : GD.RandRange(0, 1);
 
     private string ResolveBiome(Main main, float dt, bool forceRefresh)
     {
@@ -692,11 +815,15 @@ public partial class SoundManager : Node
         {
             IsNight = cycle != null && cycle.IsNight,
             Depth = cycle?.CurrentDepth ?? DepthLayer.Surface,
+            Minutes = cycle?.Minutes ?? 600,
+            DayMusicCue = _dayMusicCue,
+            UndergroundMusicCue = _undergroundMusicCue,
             Biome = ResolveBiome(main, dt, forceBiomeRefresh),
-            Rain = events?.IsRaining == true || cycle?.RainActive == true,
+            Rain = events?.IsItRaining == true || cycle?.RainActive == true,
             Storm = events?.IsThunderstorm == true,
             WindyDay = events?.IsWindyDay == true,
-            Sandstorm = events != null && events.SandstormHappening && events.SandstormSeverity > 0.01f,
+            Sandstorm = events != null && events.SandstormHappening &&
+                events.SandstormSeverity > 0.01f && events.SandstormZoneVisible,
             BloodMoon = events?.IsBloodMoon == true || cycle?.BloodMoonActive == true,
             SolarEclipse = events?.IsSolarEclipse == true,
             SlimeRain = events?.IsSlimeRain == true,
@@ -747,14 +874,25 @@ public partial class SoundManager : Node
         _routeEvalTimer = 0f;
     }
 
+    public void ResetAlternateMusicStateForTest(int dayCue, int undergroundCue)
+    {
+        _dayMusicCue = dayCue == 18 ? 18 : 1;
+        _undergroundMusicCue = undergroundCue == 31 ? 31 : 4;
+    }
+
     public int SelectMusicCueForTest(bool isNight, string biome, int depth, string flags,
-        string invasion, string moonEvent, string bosses)
+        string invasion, string moonEvent, string bosses) =>
+        SelectMusicCueForTestAtTime(isNight, biome, depth, flags, invasion, moonEvent, bosses, 600.0);
+
+    public int SelectMusicCueForTestAtTime(bool isNight, string biome, int depth, string flags,
+        string invasion, string moonEvent, string bosses, double minutes)
     {
         var context = new MusicRouteContext
         {
             IsNight = isNight,
             Biome = string.IsNullOrWhiteSpace(biome) ? "Forest" : biome,
             Depth = (DepthLayer)Mathf.Clamp(depth, 0, 3),
+            Minutes = minutes,
             ActiveInvasion = invasion ?? string.Empty,
             MoonEvent = moonEvent ?? string.Empty,
         };
@@ -823,6 +961,21 @@ public partial class SoundManager : Node
             var context = BuildSceneContext(main, forceRouteEval ? delta : 0.2f, forceBiomeRefresh: forceRouteEval);
             LastMusicContext = context;
             int cue = SelectMusicCue(context);
+            if (cue is 1 or 18)
+            {
+                // Main.UpdateAudio_DecideOnNewMusic: dayMusic initializes to 1, then
+                // rerolls 1/18 whenever neither day track is currently playing.
+                if (RandomizeAlternateMusic && _activeMusicCue is not (1 or 18))
+                    _dayMusicCue = NextAlternateMusicRoll() == 0 ? 1 : 18;
+                cue = _dayMusicCue;
+            }
+            else if (cue is 4 or 31)
+            {
+                // Vanilla ugMusic picks 4/31 the same way while neither underground track plays.
+                if (RandomizeAlternateMusic && _activeMusicCue is not (4 or 31))
+                    _undergroundMusicCue = NextAlternateMusicRoll() == 0 ? 4 : 31;
+                cue = _undergroundMusicCue;
+            }
             if (cue != _activeMusicCue)
                 StartMusicSwitch(cue);
         }
@@ -935,7 +1088,13 @@ public partial class SoundManager : Node
         float target = _activeMusicCue > 0 && _activeMusicTrack.Length > 0 ? 1f : 0f;
         float activeRate = target > _activeMusicFade ? MusicFadeInRate : MusicFadeOutRate;
         _activeMusicFade = Mathf.MoveToward(_activeMusicFade, target, step * activeRate);
-        _outgoingMusicFade = Mathf.MoveToward(_outgoingMusicFade, 0f, step * MusicFadeOutRate);
+        // LegacyAudioSystem.UpdateCommonTrackTowardStopping holds the old track
+        // until the incoming track exceeds Main's 0.25 audible threshold, then
+        // fades it at the same 0.005/tick rate. Selecting None fades instantly.
+        if (_activeMusicCue == 0)
+            _outgoingMusicFade = 0f;
+        else if (_activeMusicFade > MusicAudibleThreshold)
+            _outgoingMusicFade = Mathf.MoveToward(_outgoingMusicFade, 0f, step * MusicFadeOutRate);
 
         ApplyMusicVoice(_musicVoices[_musicActiveIndex], _activeMusicFade, gain, _activeMusicCue, outgoing: false);
 

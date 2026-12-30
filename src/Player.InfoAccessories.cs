@@ -393,12 +393,45 @@ public partial class Player
 
         if (flags.WeatherRadio)
         {
-            bool raining = _main?.WorldEvents?.IsRaining == true;
-            bool overcast = !raining && _main?.WorldEvents?.CloudBackgroundActive == true;
-            string weatherKey = overcast ? "Main.GameUI.Overcast" : raining ? "Main.GameUI.Rain" : "Main.GameUI.Clear";
-            Add(1, 1, 96,
-                TranslationServer.Translate(weatherKey).ToString(),
-                InfoValueColor);
+            // Vanilla Main.DrawInfoAccs weather radio: IsItStorming / maxRaining /
+            // cloudBGActive / numClouds text, wind mph suffix, then sandstorm "+" suffix.
+            var events = _main?.WorldEvents;
+            string weatherText;
+            if (events?.IsThunderstorm == true)
+                weatherText = TranslationServer.Translate("Main.GameUI.Storm").ToString();
+            else if (events != null && events.MaxRaining > 0.6f)
+                weatherText = TranslationServer.Translate("Main.GameUI.HeavyRain").ToString();
+            else if (events != null && events.MaxRaining >= 0.2f)
+                weatherText = TranslationServer.Translate("Main.GameUI.Rain").ToString();
+            else if (events != null && events.MaxRaining > 0f)
+                weatherText = TranslationServer.Translate("Main.GameUI.LightRain").ToString();
+            else if (events != null && events.CloudBackgroundActiveTicks > 0f)
+                weatherText = TranslationServer.Translate("Main.GameUI.Overcast").ToString();
+            else
+            {
+                int clouds = events?.NumClouds ?? 0;
+                weatherText = clouds > 90
+                    ? TranslationServer.Translate("Main.GameUI.MostlyCloudy").ToString()
+                    : clouds > 55
+                        ? TranslationServer.Translate("Main.GameUI.Cloudy").ToString()
+                        : clouds <= 15
+                            ? TranslationServer.Translate("Main.GameUI.Clear").ToString()
+                            : TranslationServer.Translate("Main.GameUI.PartlyCloudy").ToString();
+            }
+            int windMph = (int)((events?.WindSpeedCurrent ?? 0f) * 50f);
+            if (windMph < 0)
+                weatherText += string.Format(CultureInfo.InvariantCulture,
+                    TranslationServer.Translate("Main.GameUI.EastWind").ToString(), Math.Abs(windMph));
+            else if (windMph > 0)
+                weatherText += string.Format(CultureInfo.InvariantCulture,
+                    TranslationServer.Translate("Main.GameUI.WestWind").ToString(), windMph);
+            if (events?.SandstormHappening == true)
+            {
+                if (Time.GetTicksMsec() / 1000.0 % 10.0 >= 5.0)
+                    weatherText = TranslationServer.Translate("Main.GameUI.Sandstorm").ToString();
+                weatherText += " +";
+            }
+            Add(1, 1, 96, weatherText, InfoValueColor);
         }
 
         if (flags.Calendar)

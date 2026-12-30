@@ -1,0 +1,625 @@
+extends GdUnitTestSuite
+
+# Vanilla 1.4.6.2 weather state machine parity:
+# - Main.StartRain/StopRain/ChangeRain (rainTime 8h..24h + bonuses, maxRaining ranges,
+#   cloudAlpha +/-0.0005/tick easing and fade-out)
+# - Main.UpdateTime natural rain chance (1/(86400*5.75), overcast 1/(86400*4.25),
+#   statLifeMax>=120 gate, Slime Rain / Lantern Night block)
+# - Main.UpdateWindyDayState hysteresis (0.34/0.4 wind, 0.4/0.5 rain, 7:30-16:30 window)
+# - Main.UpdateWeather wind target simulation and <120 max life ±0.35 clamp
+# - SceneState blizzard loops (cloudAlpha*2 weighted strong vs inside-building volume)
+# - Main.DrawInfoAccs Weather Radio text levels, wind mph suffix, sandstorm suffix
+# - DayCycle cloudAlpha sky/celestial darkening
+# - ClientWeatherSnapshot weather fields application
+
+const Helper = preload("res://tests/gdunit/world_test_helper.gd")
+
+
+const WEATHER_PATH := "user://Worlds/Test/world_weather.json"
+
+
+func _tr(key: String) -> String:
+	return str(TranslationServer.translate(key))
+
+
+func _spawn_world() -> Array:
+	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
+	if FileAccess.file_exists(state_path):
+		DirAccess.remove_absolute(state_path)
+	var world: Node = Helper.spawn_world(self)
+	get_tree().current_scene = world
+	var player: CharacterBody3D = world.get_node("Player")
+	var settled := await Helper.wait_for_player_floor(self, player)
+	assert_bool(settled).override_failure_message("Timed out waiting for player settle.").is_true()
+	world.get_node("SpawnManager/SpawnTimer").stop()
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc):
+			npc.set_physics_process(false)
+	for enemy in get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(enemy):
+			enemy.queue_free()
+	player.Health = 100000
+	player.HealthMax = 100000
+	player.set_physics_process(false)
+	world.DayCycleNode.TimeFrozen = true
+	world.DayCycleNode.SetMinutes(600.0)
+	world.DayCycleNode.CurrentDepth = 0
+	world.WorldEvents.AutoWeatherEnabled = false
+	world.WorldEvents.SetRain(false)
+	world.WorldEvents.SetWindForTest(0.0, 0.0)
+	world.WorldEvents.StopSandstorm()
+	world.WorldEvents.SetCloudBackgroundForTest(0.0, 0.0)
+	world.WorldEvents.SetNumCloudsForTest(0, 0)
+	world.WorldEvents.RainDurationOverrideForTest = -1
+	world.WorldEvents.RainNaturalStartRollForTest = -1.0
+	world.WorldEvents.RainChangeRollForTest = -1.0
+	world.WorldEvents.RainStrengthOverrideForTest = -1.0
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return [world, player]
+
+
+func test_rain_state_machine_cloud_alpha_and_strength_ranges() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var events = world.WorldEvents
+	var cycle = world.DayCycleNode
+	assert_bool(bool(events.IsRaining)).is_false()
+	assert_bool(bool(events.IsItRaining)).is_false()
+	assert_float(float(events.MaxRaining)).is_equal(0.0)
+	assert_float(float(events.CloudAlpha)).is_equal(0.0)
+	assert_float(float(events.RainTime)).is_equal(0.0)
+
+	# Vanilla StartRain: rainTime 8h..24h with geometric bonuses * 1.0..1.5.
+	events.StartRain(false, 0.8)
+	assert_bool(bool(events.IsRaining)).is_true()
+	assert_float(float(events.MaxRaining)).is_equal_approx(0.8, 0.0001)
+	assert_float(float(events.CloudAlpha)).is_equal(0.0)
+	assert_bool(bool(events.IsItRaining)).override_failure_message(
+		"cloudAlpha must fade in from 0 on non-instant StartRain").is_false()
+	assert_bool(bool(cycle.RainActive)).is_false()
+	var rain_time := float(events.RainTime)
+	assert_bool(rain_time >= 28800.0 and rain_time <= 210000.0).override_failure_message(
+		"rainTime should be vanilla 28800..~210000 ticks, got %.0f" % rain_time).is_true()
+
+	# cloudAlpha eases +0.0005/tick toward maxRaining (60 ticks = 0.03).
+	events.AdvanceWeatherAtmosphere(1.0)
+	assert_float(float(events.CloudAlpha)).is_equal_approx(0.03, 0.0002)
+	assert_bool(bool(events.IsItRaining)).is_true()
+	assert_bool(bool(cycle.RainActive)).is_true()
+	events.AdvanceWeatherAtmosphere(30.0)
+	assert_float(float(events.CloudAlpha)).is_equal_approx(0.8, 0.0005)
+
+	# StopRain: raining/maxRaining clear immediately, cloudAlpha fades -0.0005/tick.
+	events.StopRain()
+	assert_bool(bool(events.IsRaining)).is_false()
+	assert_float(float(events.MaxRaining)).is_equal(0.0)
+	assert_float(float(events.RainTime)).is_equal(0.0)
+	assert_bool(bool(events.IsItRaining)).is_true()
+	assert_float(float(events.CloudAlpha)).is_equal_approx(0.8, 0.0005)
+	events.AdvanceWeatherAtmosphere(2.0)
+	assert_float(float(events.CloudAlpha)).is_equal_approx(0.74, 0.0005)
+	events.AdvanceWeatherAtmosphere(40.0)
+	assert_float(float(events.CloudAlpha)).is_equal(0.0)
+	assert_bool(bool(events.IsItRaining)).is_false()
+	assert_bool(bool(cycle.RainActive)).is_false()
+
+	# Vanilla ChangeRain strength ranges by cloud cover / overcast state.
+	events.SetCloudBackgroundForTest(0.0, 0.0)
+	for _i in range(25):
+		events.ChangeRain(true)
+		var v := float(events.MaxRaining)
+		assert_bool(v >= 0.05 - 0.0001 and v <= 0.41).override_failure_message(
+			"clear/cloudy ChangeRain should be 0.05..0.40, got %.3f" % v).is_true()
+	events.SetNumCloudsForTest(120, 120)
+	for _i in range(25):
+		events.ChangeRain(true)
+		var v := float(events.MaxRaining)
+		assert_bool(v >= 0.10 - 0.0001 and v <= 0.71).override_failure_message(
+			"numClouds>100 ChangeRain should be 0.10..0.70, got %.3f" % v).is_true()
+	events.SetNumCloudsForTest(160, 160)
+	for _i in range(25):
+		events.ChangeRain(true)
+		var v := float(events.MaxRaining)
+		assert_bool(v >= 0.20 - 0.0001 and v <= 0.91).override_failure_message(
+			"numClouds>150 ChangeRain should be 0.20..0.90, got %.3f" % v).is_true()
+	events.SetNumCloudsForTest(50, 50)
+	events.SetCloudBackgroundForTest(100.0, 0.0)
+	for _i in range(25):
+		events.ChangeRain(true)
+		var v := float(events.MaxRaining)
+		assert_bool(v >= 0.20 - 0.0001 and v <= 0.91).override_failure_message(
+			"overcast cloudBGActive ChangeRain should be 0.20..0.90, got %.3f" % v).is_true()
+	events.SetCloudBackgroundForTest(0.0, 0.0)
+
+	# rainTime expiry and ChangeRain during rain.
+	events.StopRain(true)
+	events.RainDurationOverrideForTest = 60
+	events.RainChangeRollForTest = 1.0
+	events.StartRain(true, 0.5)
+	assert_float(float(events.RainTime)).is_equal(60.0)
+	events.AdvanceWeatherClock(0.5)
+	assert_bool(bool(events.IsRaining)).is_true()
+	assert_float(float(events.RainTime)).is_equal(30.0)
+	events.AdvanceWeatherClock(0.6)
+	assert_bool(bool(events.IsRaining)).override_failure_message(
+		"RainTime <= 0 must StopRain").is_false()
+	assert_float(float(events.MaxRaining)).is_equal(0.0)
+	events.RainDurationOverrideForTest = -1
+	events.RainChangeRollForTest = -1.0
+	events.AdvanceWeatherAtmosphere(20.0)
+	assert_bool(bool(events.IsItRaining)).is_false()
+	await Helper.dispose_world(self, world)
+
+
+func test_natural_rain_vanilla_rolls_and_gates() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+
+	# statLifeMax >= 120 gate (Main.UpdateTime flag2).
+	player.HealthMax = 119
+	events.RainNaturalStartRollForTest = 0.0
+	events.AdvanceWeatherClock(1.0)
+	assert_bool(bool(events.IsRaining)).override_failure_message(
+		"Players below 120 max life must not trigger natural rain").is_false()
+	player.HealthMax = 100000
+
+	# Roll hit starts rain with vanilla duration.
+	events.AdvanceWeatherClock(1.0)
+	assert_bool(bool(events.IsRaining)).is_true()
+	var t := float(events.RainTime)
+	assert_bool(t >= 28800.0 and t <= 210000.0).override_failure_message(
+		"Natural StartRain duration out of vanilla range: %.0f" % t).is_true()
+
+	# Roll miss does not start rain.
+	events.StopRain(true)
+	events.RainNaturalStartRollForTest = 0.999
+	events.AdvanceWeatherClock(1.0)
+	assert_bool(bool(events.IsRaining)).is_false()
+
+	# Slime Rain and Lantern Night block natural rain start (Main.UpdateTime).
+	events.RainNaturalStartRollForTest = 0.0
+	events.StartSlimeRain()
+	events.AdvanceWeatherClock(1.0)
+	assert_bool(bool(events.IsRaining)).override_failure_message(
+		"Slime Rain must block natural rain").is_false()
+	events.StopSlimeRain()
+	events.AdvanceWeatherClock(20000.0)  # clear vanilla StopSlimeRain cooldown
+	events.StopRain(true)
+	events.NotifyFirstBossDefeat()
+	assert_bool(bool(events.NextNightIsLanternNight)).is_true()
+	events.AdvanceWeatherClock(1.0)
+	assert_bool(bool(events.IsRaining)).override_failure_message(
+		"NextNightIsLanternNight must block natural rain").is_false()
+	events.RestoreLanternNightState(false, 0)
+	events.AdvanceWeatherClock(1.0)
+	assert_bool(bool(events.IsRaining)).is_true()
+	events.RainNaturalStartRollForTest = -1.0
+	events.StopRain(true)
+	await Helper.dispose_world(self, world)
+
+
+func test_windy_day_and_thunderstorm_hysteresis() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var events = world.WorldEvents
+	var cycle = world.DayCycleNode
+
+	# Windy Day thresholds 0.34/0.4 and daytime window 7:30..16:30 (450..990 min).
+	cycle.SetMinutes(600.0)
+	events.SetWindForTest(0.0, 0.39)
+	assert_bool(bool(events.IsWindyDay)).override_failure_message(
+		"Wind below 0.4 cannot turn Windy Day on").is_false()
+	events.SetWindForTest(0.0, 0.40)
+	assert_bool(bool(events.IsWindyDay)).is_true()
+	events.SetWindForTest(0.0, 0.37)
+	assert_bool(bool(events.IsWindyDay)).override_failure_message(
+		"Windy Day stays on down to 0.34 (hysteresis)").is_true()
+	events.SetWindForTest(0.0, 0.33)
+	assert_bool(bool(events.IsWindyDay)).is_false()
+	assert_bool(bool(events.WindyEnoughForKiteDrops)).is_false()
+	events.SetWindForTest(0.0, 0.4)
+	assert_bool(bool(events.WindyEnoughForKiteDrops)).is_true()
+
+	# 7:30 AM = 450 min, 4:30 PM = 990 min.
+	cycle.SetMinutes(449.0)
+	events.SetWindForTest(0.0, 0.0)
+	events.SetWindForTest(0.0, 0.8)
+	assert_bool(bool(events.IsWindyDay)).override_failure_message(
+		"Before 7:30 AM must not be Windy Day").is_false()
+	cycle.SetMinutes(450.0)
+	events.SetWindForTest(0.0, 0.8)
+	assert_bool(bool(events.IsWindyDay)).is_true()
+	cycle.SetMinutes(991.0)
+	await get_tree().process_frame
+	assert_bool(bool(events.IsWindyDay)).override_failure_message(
+		"After 4:30 PM must not be Windy Day").is_false()
+	cycle.SetMinutes(600.0)
+	events.SetWindForTest(0.0, 0.0)
+
+	# Thunderstorm: cloudAlpha >= 0.5 and |wind target| >= 0.4 to turn on,
+	# stays on while cloudAlpha >= 0.4 and |wind target| >= 0.34 (Main.UpdateWindyDayState).
+	events.SetWindForTest(0.0, 0.6)
+	events.StartRain(true, 0.3)
+	assert_bool(bool(events.IsThunderstorm)).is_false()
+	events.StartRain(true, 0.45)
+	assert_bool(bool(events.IsThunderstorm)).is_false()
+	events.StartRain(true, 0.5)
+	assert_bool(bool(events.IsThunderstorm)).is_true()
+	events.StartRain(true, 0.45)
+	assert_bool(bool(events.IsThunderstorm)).override_failure_message(
+		"Storm hysteresis holds at cloudAlpha 0.45").is_true()
+	events.StartRain(true, 0.35)
+	assert_bool(bool(events.IsThunderstorm)).is_false()
+	events.StartRain(true, 0.45)
+	assert_bool(bool(events.IsThunderstorm)).override_failure_message(
+		"Storm cannot turn back on under cloudAlpha 0.5").is_false()
+	events.StartRain(true, 0.5)
+	assert_bool(bool(events.IsThunderstorm)).is_true()
+	events.SetWindForTest(0.0, 0.37)
+	assert_bool(bool(events.IsThunderstorm)).override_failure_message(
+		"Storm wind hysteresis holds at 0.37").is_true()
+	events.SetWindForTest(0.0, 0.33)
+	assert_bool(bool(events.IsThunderstorm)).is_false()
+	events.SetWindForTest(0.0, 0.39)
+	assert_bool(bool(events.IsThunderstorm)).override_failure_message(
+		"Storm cannot turn on under 0.4 wind").is_false()
+	events.SetWindForTest(0.0, 0.4)
+	assert_bool(bool(events.IsThunderstorm)).is_true()
+
+	# Blizzard suppresses thunderstorm.
+	events.SetBlizzardForTest(true)
+	assert_bool(bool(events.IsThunderstorm)).is_false()
+	events.SetBlizzardForTest(false)
+	assert_bool(bool(events.IsThunderstorm)).is_true()
+	events.SetRain(false)
+	assert_bool(bool(events.IsThunderstorm)).is_false()
+	await Helper.dispose_world(self, world)
+
+
+func test_wind_target_simulation_and_max_life_clamp() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+
+	# Vanilla flag clamp: no player with statLifeMax >= 120 caps target at ±0.35.
+	player.HealthMax = 119
+	var max_abs := 0.0
+	for _i in range(40):
+		events.SetWindCountersForTest(0.0, 0.0)
+		events.AdvanceAutomaticWeatherForTest(0.05)
+		max_abs = maxf(max_abs, absf(float(events.WindSpeedTarget)))
+	assert_bool(max_abs <= 0.351).override_failure_message(
+		"Sub-120 max life wind target must be capped at 0.35, got %.3f" % max_abs).is_true()
+
+	# With a >=120 max life player, extreme wind can exceed 0.4 up to 0.8.
+	player.HealthMax = 100000
+	max_abs = 0.0
+	for _i in range(80):
+		events.SetWindCountersForTest(0.0, 0.0)
+		events.AdvanceAutomaticWeatherForTest(0.05)
+		max_abs = maxf(max_abs, absf(float(events.WindSpeedTarget)))
+	assert_bool(max_abs > 0.4).override_failure_message(
+		"Full-life player should allow vanilla >0.4 wind targets, got %.3f" % max_abs).is_true()
+	assert_bool(max_abs <= 0.8001).is_true()
+	events.SetWindForTest(0.0, 0.0)
+	await Helper.dispose_world(self, world)
+
+
+func test_weather_radio_texts_wind_suffix_and_sandstorm() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var ui: Control = world.get_node("MainGameUI")
+	var events = world.WorldEvents
+	player.GiveItem("CopperWatch", 1)
+	player.GiveItem("WeatherRadio", 1)
+	events.SetWindForTest(0.0, 0.0)
+	events.SetRain(false)
+	events.SetCloudBackgroundForTest(0.0, 0.0)
+	events.SetNumCloudsForTest(10, 10)
+	ui.RefreshInfoHudForTest()
+	assert_str(ui.InfoRowText(1)).is_equal(_tr("Main.GameUI.Clear"))
+
+	events.SetNumCloudsForTest(30, 30)
+	ui.RefreshInfoHudForTest()
+	assert_str(ui.InfoRowText(1)).is_equal(_tr("Main.GameUI.PartlyCloudy"))
+	events.SetNumCloudsForTest(70, 70)
+	ui.RefreshInfoHudForTest()
+	assert_str(ui.InfoRowText(1)).is_equal(_tr("Main.GameUI.Cloudy"))
+	events.SetNumCloudsForTest(101, 101)
+	ui.RefreshInfoHudForTest()
+	assert_str(ui.InfoRowText(1)).is_equal(_tr("Main.GameUI.MostlyCloudy"))
+
+	events.SetCloudBackgroundForTest(100.0, 0.5)
+	ui.RefreshInfoHudForTest()
+	assert_str(ui.InfoRowText(1)).is_equal(_tr("Main.GameUI.Overcast"))
+	events.SetCloudBackgroundForTest(0.0, 0.0)
+
+	events.StartRain(true, 0.1)
+	ui.RefreshInfoHudForTest()
+	assert_str(ui.InfoRowText(1)).is_equal(_tr("Main.GameUI.LightRain"))
+	events.StartRain(true, 0.5)
+	ui.RefreshInfoHudForTest()
+	assert_str(ui.InfoRowText(1)).is_equal(_tr("Main.GameUI.Rain"))
+	events.StartRain(true, 0.7)
+	ui.RefreshInfoHudForTest()
+	assert_str(ui.InfoRowText(1)).is_equal(_tr("Main.GameUI.HeavyRain"))
+
+	# Wind suffix: (int)(windSpeedCurrent * 50) mph W/E (below storm wind threshold).
+	events.StopRain(true)
+	events.SetNumCloudsForTest(10, 10)
+	events.SetWindForTest(0.3, 0.3)
+	ui.RefreshInfoHudForTest()
+	assert_str(ui.InfoRowText(1)).is_equal(
+		_tr("Main.GameUI.Clear") + _tr("Main.GameUI.WestWind").replace("{0}", "15"))
+	events.SetWindForTest(-0.5, -0.5)
+	ui.RefreshInfoHudForTest()
+	assert_str(ui.InfoRowText(1)).is_equal(
+		_tr("Main.GameUI.Clear") + _tr("Main.GameUI.EastWind").replace("{0}", "25"))
+
+	# Storm text when thunderstorm active.
+	events.SetWindForTest(0.6, 0.6)
+	events.StartRain(true, 0.5)
+	ui.RefreshInfoHudForTest()
+	assert_str(ui.InfoRowText(1)).is_equal(
+		_tr("Main.GameUI.Storm") + _tr("Main.GameUI.WestWind").replace("{0}", "30"))
+
+	# Sandstorm appends " +" (alternating GameUI.Sandstorm text).
+	events.StartSandstorm()
+	ui.RefreshInfoHudForTest()
+	var sand_text := str(ui.InfoRowText(1))
+	assert_bool(sand_text.ends_with(" +")).override_failure_message(
+		"Sandstorm must append ' +', got '%s'" % sand_text).is_true()
+	assert_bool(sand_text == _tr("Main.GameUI.Sandstorm") + " +" or
+		sand_text == _tr("Main.GameUI.Storm") + _tr("Main.GameUI.WestWind").replace("{0}", "30") + " +").is_true()
+	events.StopSandstorm()
+	events.SetRain(false)
+	events.SetWindForTest(0.0, 0.0)
+	await Helper.dispose_world(self, world)
+
+
+func test_blizzard_audio_lightning_and_cloud_alpha_sky_darkening() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var events = world.WorldEvents
+	var cycle = world.DayCycleNode
+
+	# DayCycle cloudAlpha sky darkening: 1 - cloudAlpha*0.9 at full cloud alpha.
+	cycle.SetMinutes(600.0)
+	events.SetRain(false)
+	events.SetWindForTest(0.0, 0.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var clear_top: Color = cycle.SkyTopColorForTest
+	events.StartRain(true, 1.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var storm_top: Color = cycle.SkyTopColorForTest
+	var clear_lum := clear_top.r + clear_top.g + clear_top.b
+	var storm_lum := storm_top.r + storm_top.g + storm_top.b
+	assert_bool(storm_lum < clear_lum * 0.35).override_failure_message(
+		"Full cloudAlpha must darken sky by ~0.1x: %.3f -> %.3f" % [clear_lum, storm_lum]).is_true()
+
+	# Lightning flash/thunder + visually gated flash overlay.
+	var before_thunder := int(events.ThunderSoundCueCount)
+	var before_triggers := int(events.LightningTriggerCount)
+	events.TriggerLightningForTest(true)
+	assert_int(int(events.LightningTriggerCount)).is_equal(before_triggers + 1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_float(float(events.LightningFlash)).is_greater(0.02)
+	assert_int(int(events.ThunderSoundCueCount)).is_equal(before_thunder + 1)
+	events.SetLightningFlashForTest(0.0, false)
+
+	# SceneState blizzard loops: weighted = cloudAlpha*2 * outsideWeatherEffectIntensity;
+	# strong = weighted * volume * 0.5 (SoundID.WithVolume), inside = (1 - weighted) * volume.
+	events.SetWindForTest(0.6, 0.6)
+	events.StartRain(true, 0.25)
+	cycle.CurrentDepth = 0
+	events.SetBlizzardForTest(true)
+	for _i in range(40):
+		cycle.CurrentDepth = 0
+		events.AdvanceBlizzardAudioForTest(1.0 / 60.0)
+	assert_bool(bool(events.BlizzardSoundActive)).override_failure_message(
+		"Blizzard loops should be active during snow rain").is_true()
+	assert_float(float(events.BlizzardStrongVolume)).is_greater(0.01)
+	assert_float(float(events.BlizzardInsideVolume)).is_greater(0.01)
+	# Full cloudAlpha*2 == 1 -> strong only.
+	events.StartRain(true, 0.5)
+	cycle.CurrentDepth = 0
+	events.AdvanceBlizzardAudioForTest(1.0 / 60.0)
+	assert_float(float(events.BlizzardInsideVolume)).is_equal_approx(0.0, 0.0001)
+	assert_float(float(events.BlizzardStrongVolume)).is_greater(0.01)
+	# Cavern depth outside intensity 0 -> inside loop only.
+	cycle.CurrentDepth = 2
+	events.AdvanceBlizzardAudioForTest(1.0 / 60.0)
+	assert_float(float(events.BlizzardStrongVolume)).override_failure_message(
+		"Underground/cavern has outsideWeatherEffectIntensity 0 -> inside loop only").is_equal(0.0)
+	assert_float(float(events.BlizzardInsideVolume)).is_greater(0.01)
+	cycle.CurrentDepth = 0
+	events.SetBlizzardForTest(false)
+	events.SetRain(false)
+	for _i in range(80):
+		cycle.CurrentDepth = 0
+		events.AdvanceBlizzardAudioForTest(1.0 / 60.0)
+	assert_bool(bool(events.BlizzardSoundActive)).override_failure_message(
+		"Blizzard loops should fade out to silence").is_false()
+
+	# SceneMetrics.ZoneSandstorm: outside the desert zone Sandstorm emits no dust/tint;
+	# forcing the desert zone enables the vanilla Dust 268 particles.
+	events.SetWindForTest(0.7, 0.0)
+	events.StartSandstorm()
+	events.AdvanceWeatherAtmosphere(2.0)
+	await get_tree().create_timer(0.25).timeout
+	assert_bool(bool(events.SandstormZoneVisible)).is_false()
+	assert_int(int(events.WeatherParticleCount)).override_failure_message(
+		"Sandstorm dust must be zone-limited outside the desert").is_equal(0)
+	events.SetSandstormZoneForTest(true)
+	await get_tree().create_timer(0.15).timeout
+	assert_int(int(events.WeatherParticleCount)).override_failure_message(
+		"Sandstorm in the desert zone should emit Dust 268").is_greater(0)
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.SetWindForTest(0.0, 0.0)
+	await Helper.dispose_world(self, world)
+
+
+func _settle_world(world: Node, player: CharacterBody3D) -> void:
+	var settled := await Helper.wait_for_player_floor(self, player)
+	assert_bool(settled).override_failure_message("Timed out waiting for player settle.").is_true()
+	world.get_node("SpawnManager/SpawnTimer").stop()
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc):
+			npc.set_physics_process(false)
+	for enemy in get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(enemy):
+			enemy.queue_free()
+	player.Health = 100000
+	player.HealthMax = 100000
+	player.set_physics_process(false)
+	world.DayCycleNode.TimeFrozen = true
+	world.DayCycleNode.SetMinutes(600.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func test_weather_state_persists_and_restores_vanilla_fields() -> void:
+	var state_abs := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
+	var weather_abs := ProjectSettings.globalize_path(WEATHER_PATH)
+	for p in [state_abs, weather_abs]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
+
+	# Boot 1: configure a distinctive weather state, then persist it.
+	var world: Node = Helper.spawn_world(self)
+	get_tree().current_scene = world
+	var player: CharacterBody3D = world.get_node("Player")
+	await _settle_world(world, player)
+	var events = world.WorldEvents
+	events.AutoWeatherEnabled = false
+	events.SetWindForTest(0.6, 0.7)
+	events.StartRain(true, 0.7)
+	events.SetNumCloudsForTest(140, 140)
+	events.SetSandstormZoneForTest(true)
+	events.StartSandstorm()
+	events.AdvanceWeatherAtmosphere(1.0)
+	events.SetCloudBackgroundForTest(100.0, 0.6)
+	var saved_rain_time := float(events.RainTime)
+	var saved_sand_time := int(events.SandstormTimeLeft)
+	var saved_sand_sev := float(events.SandstormSeverity)
+	var saved_sand_intended := float(events.SandstormIntendedSeverity)
+	events.SaveWeatherState()
+	world.SaveAllState()
+	assert_bool(FileAccess.file_exists(weather_abs)).override_failure_message(
+		"world_weather.json was not written").is_true()
+	assert_int(int(events.WeatherSaveWriteCount)).is_greater(0)
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(weather_abs))
+	assert_object(parsed).is_not_null()
+	if parsed is Dictionary:
+		assert_bool(bool(parsed.get("Raining", false))).is_true()
+		assert_float(float(parsed.get("MaxRaining", 0.0))).is_equal_approx(0.7, 0.0001)
+		assert_int(int(parsed.get("RainTime", 0))).is_equal(int(round(saved_rain_time)))
+		assert_int(int(parsed.get("NumClouds", 0))).is_equal(140)
+	await Helper.dispose_world(self, world)
+
+	# Boot 2 without cleaning state: vanilla WorldFile weather fields restore.
+	world = Helper.spawn_world(self)
+	get_tree().current_scene = world
+	player = world.get_node("Player")
+	await _settle_world(world, player)
+	events = world.WorldEvents
+	events.AutoWeatherEnabled = false
+	assert_bool(bool(events.IsRaining)).override_failure_message(
+		"raining should persist").is_true()
+	assert_float(float(events.MaxRaining)).is_equal_approx(0.7, 0.01)
+	assert_float(float(events.CloudAlpha)).override_failure_message(
+		"WorldFile.SetOngoingToTemps sets cloudAlpha = maxRaining on load").is_equal_approx(
+			0.7, 0.15)
+	assert_float(float(events.CloudAlpha)).is_equal_approx(float(events.MaxRaining), 0.001)
+	assert_float(float(events.RainTime)).override_failure_message(
+		"rainTime should restore (minus a few simulated frames): %.0f vs %.0f" % [
+			float(events.RainTime), saved_rain_time]).is_greater(saved_rain_time - 600.0)
+	assert_float(float(events.WindSpeedTarget)).is_equal_approx(0.7, 0.001)
+	assert_float(float(events.WindSpeedCurrent)).is_greater(0.5)
+	assert_int(int(events.NumClouds)).is_between(130, 150)
+	assert_float(float(events.CloudBackgroundAlpha)).override_failure_message(
+		"Saved cloudBGActive >= 1 restores cloudBGAlpha = 1").is_greater(0.8)
+	assert_float(float(events.CloudBackgroundActiveTicks)).is_less(0.0)
+	assert_bool(bool(events.SandstormHappening)).is_true()
+	assert_int(int(events.SandstormTimeLeft)).is_greater(saved_sand_time - 600)
+	assert_float(float(events.SandstormSeverity)).is_greater(0.0)
+	assert_float(float(events.SandstormIntendedSeverity)).is_equal_approx(saved_sand_intended, 0.001)
+	assert_int(int(events.WeatherSaveLoadCount)).is_greater(0)
+	await Helper.dispose_world(self, world)
+
+	# Fresh world (no world_state.json) ignores stale weather file and uses vanilla seeded defaults.
+	assert_bool(FileAccess.file_exists(weather_abs)).is_true()
+	if FileAccess.file_exists(state_abs):
+		DirAccess.remove_absolute(state_abs)
+	world = Helper.spawn_world(self)
+	get_tree().current_scene = world
+	player = world.get_node("Player")
+	await _settle_world(world, player)
+	events = world.WorldEvents
+	events.AutoWeatherEnabled = false
+	assert_bool(bool(events.IsRaining)).is_false()
+	assert_float(float(events.MaxRaining)).is_equal(0.0)
+	assert_bool(bool(events.SandstormHappening)).is_false()
+	assert_int(int(events.NumClouds)).is_between(10, 199)
+	var initial_wind := absf(float(events.WindSpeedTarget))
+	assert_bool(initial_wind > 0.0 and initial_wind <= 0.351).override_failure_message(
+		"RandomizeWeather initial wind should be non-zero within +-0.35, got %.4f" % initial_wind).is_true()
+	await Helper.dispose_world(self, world)
+	for p in [state_abs, weather_abs]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
+
+
+func test_network_weather_snapshot_applies_full_state() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var events = world.WorldEvents
+	var cycle = world.DayCycleNode
+	cycle.SetMinutes(600.0)
+	events.ApplyNetworkWeatherSnapshot(
+		true, 0.7, 0.6, 12345.0, 0.65, 0.7,
+		true, 4321, 0.75, 1.1, 120.0, 0.8, 140)
+	assert_bool(bool(events.IsRaining)).is_true()
+	assert_float(float(events.MaxRaining)).is_equal_approx(0.7, 0.0001)
+	assert_float(float(events.CloudAlpha)).is_equal_approx(0.6, 0.0001)
+	assert_float(float(events.RainTime)).is_equal(12345.0)
+	assert_bool(bool(events.IsItRaining)).is_true()
+	assert_bool(bool(cycle.RainActive)).is_true()
+	assert_float(float(events.WindSpeedCurrent)).is_equal_approx(0.65, 0.0001)
+	assert_float(float(events.WindSpeedTarget)).is_equal_approx(0.7, 0.0001)
+	assert_bool(bool(events.SandstormHappening)).is_true()
+	assert_int(int(events.SandstormTimeLeft)).is_equal(4321)
+	assert_float(float(events.SandstormSeverity)).is_equal_approx(0.75, 0.0001)
+	assert_float(float(events.SandstormIntendedSeverity)).is_equal_approx(1.1, 0.0001)
+	assert_float(float(events.CloudBackgroundActiveTicks)).is_equal_approx(120.0, 0.0001)
+	assert_float(float(events.CloudBackgroundAlpha)).is_equal_approx(0.8, 0.0001)
+	assert_int(int(events.NumClouds)).is_equal(140)
+	assert_bool(bool(events.IsWindyDay)).is_false()
+	assert_bool(bool(events.IsThunderstorm)).is_true()
+	# ClientWeatherSnapshot RPC entry point carries the full weather payload directly.
+	var net = world.Network
+	var before_packets := int(net.WorldWeatherSnapshotPacketsReceived)
+	net.ClientWeatherSnapshot(true, 0.4, 0.45, 777.0, 0.5, 0.55, true, 321, 0.5, 0.9, 50.0, 0.4, 77)
+	assert_int(int(net.WorldWeatherSnapshotPacketsReceived)).is_equal(before_packets + 1)
+	assert_bool(bool(events.IsRaining)).is_true()
+	assert_float(float(events.MaxRaining)).is_equal_approx(0.4, 0.0001)
+	assert_float(float(events.CloudAlpha)).is_equal_approx(0.45, 0.0001)
+	assert_int(int(events.NumClouds)).is_equal(77)
+	assert_bool(bool(events.SandstormHappening)).is_true()
+
+	events.ApplyNetworkWeatherSnapshot(
+		false, 0.0, 0.0, 0.0, 0.0, 0.0,
+		false, 0, 0.0, 0.0, 0.0, 0.0, 10)
+	assert_bool(bool(events.IsRaining)).is_false()
+	assert_bool(bool(events.IsItRaining)).is_false()
+	assert_bool(bool(cycle.RainActive)).is_false()
+	await Helper.dispose_world(self, world)

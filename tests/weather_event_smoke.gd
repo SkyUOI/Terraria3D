@@ -36,14 +36,26 @@ func run_checks():
 	var events = current_scene.WorldEvents
 	var cycle = current_scene.DayCycleNode
 	events.AutoWeatherEnabled = false
+	player.Health = 100000
+	player.HealthMax = 100000
 
-	# 1. Automatic weather timer toggles rain on/off with sky state sync.
-	events.AdvanceWeatherClock(200.0)
-	if not events.IsRaining or not cycle.RainActive:
-		return fail("AdvanceWeatherClock did not start rain after the weather interval.")
-	events.AdvanceWeatherClock(200.0)
-	if events.IsRaining or cycle.RainActive:
-		return fail("AdvanceWeatherClock did not stop rain on the next interval.")
+	# 1. Vanilla automatic weather: natural roll StartRain/StopRain and cloudAlpha sky sync.
+	events.StopRain(true)
+	events.RainNaturalStartRollForTest = 0.0
+	events.AdvanceWeatherClock(1.0)
+	if not events.IsRaining:
+		return fail("AdvanceWeatherClock natural roll did not start rain.")
+	if float(events.RainTime) < 28800.0 or float(events.RainTime) > 210000.0:
+		return fail("StartRain rainTime outside vanilla 8h..24h bounds: %.0f" % float(events.RainTime))
+	if events.IsItRaining or cycle.RainActive:
+		return fail("cloudAlpha must start at 0 before easing in (non-instant StartRain).")
+	events.AdvanceWeatherAtmosphere(30.0)
+	if not events.IsItRaining or not cycle.RainActive:
+		return fail("cloudAlpha did not ease in and sync Cycle.RainActive.")
+	events.StopRain(true)
+	events.RainNaturalStartRollForTest = -1.0
+	if events.IsRaining or events.IsItRaining or cycle.RainActive:
+		return fail("StopRain(instant) did not clear rain state and sky.")
 
 	# 2. Blood Moon ends automatically at dawn.
 	cycle.SetMinutes(600.0)

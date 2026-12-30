@@ -63,6 +63,7 @@ func run() -> void:
 	await create_timer(0.4).timeout
 
 	# 01. Sandstorm with high intended severity so the tint/particles are obvious.
+	events.SetSandstormZoneForTest(true)
 	events.SetWindForTest(0.8, 0.8)
 	for _i in range(20):
 		events.StartSandstorm()
@@ -74,6 +75,7 @@ func run() -> void:
 
 	# 02. Windy Day gust dust in daylight.
 	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
 	events.SetWindForTest(0.0, 0.0)
 	events.AdvanceWeatherAtmosphere(10.0)
 	events.SetWindForTest(0.62, 0.62)

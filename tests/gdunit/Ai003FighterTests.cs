@@ -47,7 +47,9 @@ public partial class Ai003FighterTests
         bool wetTargetCanHit = false, float zombieMermanJumpUp = 0f,
         bool nearWall = false, bool dashLos = false,
         int attackRoll = 0, bool attackLos = false,
-        int justHitReduction = 0, bool targetFrozen = false)
+        int justHitReduction = 0, bool targetFrozen = false,
+        bool hasChattering = false, int clownRoll = 1,
+        int clownVx = 3, int clownVy = 6)
     {
         return new Enemy.Ai003FighterContext
         {
@@ -90,6 +92,10 @@ public partial class Ai003FighterTests
             TargetFrozen = targetFrozen,
             AttackRoll = attackRoll,
             AttackJustHitReduction = justHitReduction,
+            HasChatteringTeethBomb = hasChattering,
+            ClownAttackRoll = clownRoll,
+            ClownVelocityRollX = clownVx,
+            ClownVelocityRollY = clownVy,
             ZombieMermanJumpUpPx = zombieMermanJumpUp,
             LifeFraction = life,
         };
@@ -491,6 +497,19 @@ public partial class Ai003FighterTests
         AssertBool(graniteGolem.DayDiscouragedImmune).IsFalse();
         AssertBool(graniteGolem.CanLunge).IsFalse();
         AssertBool(graniteGolem.HasSwipeAttack).IsFalse();
+
+        // Clown 109: speed 2/.04/.8, flag8=false, bomb/teeth attack timer.
+        var clown = Enemy.ResolveAi003FighterProfile("Clown");
+        AssertBool(clown.Valid).IsTrue();
+        AssertFloat(clown.BaseMaxSpeedPx).IsEqual(2f);
+        AssertFloat(clown.AccelPx).IsEqual(0.04f);
+        AssertFloat(clown.Drag).IsEqual(0.8f);
+        AssertBool(clown.HasClown).IsTrue();
+        AssertBool(clown.DoorPushAllowed).IsFalse();
+        AssertBool(clown.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(clown.DayDiscouragedImmune).IsFalse();
+        AssertBool(clown.CanLunge).IsFalse();
+        AssertBool(clown.HasSwipeAttack).IsFalse();
 
         AssertBool(Enemy.ResolveAi003FighterProfile("SkeletonArcher").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BoneThrowingSkeleton").Valid).IsFalse();
@@ -1625,6 +1644,121 @@ public partial class Ai003FighterTests
         // flag8=false: no door progress/request.
         var door = State(ai1: 5f, velocity: new Vector3(0.5f, 0f, 0f));
         door = Enemy.StepAi003FighterState(door, golem,
+            Ctx(doorAhead: true, targetValid: false));
+        AssertFloat(door.Ai1).IsEqual(5f);
+        AssertBool(door.DoorInteractRequested).IsFalse();
+        AssertBool(door.DoorBreakRequested).IsFalse();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void ClownTimerHappyBombTeethBombAndFiringRect()
+    {
+        var clown = Enemy.ResolveAi003FighterProfile("Clown");
+
+        // 2/.04/.8 movement: first tick .04, cruise 2, over-speed 3*.8=2.4.
+        var first = State();
+        first = Enemy.StepAi003FighterState(first, clown, Ctx());
+        AssertFloat(first.VelocityPx.X).IsEqualApprox(0.04f, 0.001f);
+        var cruise = State();
+        for (int i = 0; i < 100; i++)
+            cruise = Enemy.StepAi003FighterState(cruise, clown, Ctx());
+        AssertFloat(cruise.VelocityPx.X).IsEqualApprox(2f, 0.001f);
+        var over = State(velocity: new Vector3(3f, 0f, 0f));
+        over = Enemy.StepAi003FighterState(over, clown, Ctx());
+        AssertFloat(over.VelocityPx.X).IsEqualApprox(2.4f, 0.001f);
+
+        // Timer: 59->60 does not fire (>60 strict); next tick 61 fires bomb,
+        // resets ai2=0, sets velocity = heading*rollX + up*rollY.
+        var arm = State();
+        arm.Ai2 = 59f;
+        arm = Enemy.StepAi003FighterState(arm, clown,
+            Ctx(clownRoll: 1, clownVx: 5, clownVy: 7));
+        AssertFloat(arm.Ai2).IsEqual(60f);
+        AssertBool(arm.ClownBombTriggered).IsFalse();
+        arm = Enemy.StepAi003FighterState(arm, clown,
+            Ctx(clownRoll: 1, clownVx: 5, clownVy: 7));
+        AssertBool(arm.ClownBombTriggered).IsTrue();
+        AssertBool(arm.ClownTeethTriggered).IsFalse();
+        AssertFloat(arm.Ai2).IsEqual(0f);
+        AssertFloat(arm.ClownBombVelocityPx.X).IsEqualApprox(5f, 0.001f);
+        AssertFloat(arm.ClownBombVelocityPx.Y).IsEqualApprox(7f, 0.001f);
+        // Trigger flag clears next tick (ai2 0->1).
+        arm = Enemy.StepAi003FighterState(arm, clown, Ctx());
+        AssertBool(arm.ClownBombTriggered).IsFalse();
+        AssertFloat(arm.Ai2).IsEqual(1f);
+
+        // justHit resets timer to 0 then increments to 1.
+        var reset = State();
+        reset.Ai2 = 40f;
+        reset = Enemy.StepAi003FighterState(reset, clown,
+            Ctx(justHit: true, clownRoll: 1));
+        AssertFloat(reset.Ai2).IsEqual(1f);
+        AssertBool(reset.ClownBombTriggered).IsFalse();
+
+        // Dead target skips the whole attack timer block (ai2 unchanged).
+        var dead = State();
+        dead.Ai2 = 100f;
+        dead = Enemy.StepAi003FighterState(dead, clown,
+            Ctx(targetValid: false, clownRoll: 1));
+        AssertFloat(dead.Ai2).IsEqual(100f);
+        AssertBool(dead.ClownBombTriggered).IsFalse();
+        AssertBool(dead.ClownTeethTriggered).IsFalse();
+
+        // Firing rectangle: 910/550 boundary fires; 911 or 551 resets to 0.
+        var boundary = State();
+        boundary.Ai2 = 60f;
+        boundary = Enemy.StepAi003FighterState(boundary, clown,
+            Ctx(clownRoll: 1, horizDist: 910f, vertDelta: 550f));
+        AssertBool(boundary.ClownBombTriggered).IsTrue();
+        var farH = State();
+        farH.Ai2 = 60f;
+        farH = Enemy.StepAi003FighterState(farH, clown,
+            Ctx(clownRoll: 1, horizDist: 911f));
+        AssertFloat(farH.Ai2).IsEqual(0f);
+        AssertBool(farH.ClownBombTriggered).IsFalse();
+        var farV = State();
+        farV.Ai2 = 60f;
+        farV = Enemy.StepAi003FighterState(farV, clown,
+            Ctx(clownRoll: 1, horizDist: 100f, vertDelta: 551f));
+        AssertFloat(farV.Ai2).IsEqual(0f);
+        AssertBool(farV.ClownBombTriggered).IsFalse();
+
+        // 1/5 roll with no 378 -> spawns teeth and ai2=-120.
+        var teeth = State();
+        teeth.Ai2 = 60f;
+        teeth = Enemy.StepAi003FighterState(teeth, clown,
+            Ctx(clownRoll: 0, hasChattering: false));
+        AssertBool(teeth.ClownTeethTriggered).IsTrue();
+        AssertBool(teeth.ClownBombTriggered).IsFalse();
+        AssertFloat(teeth.Ai2).IsEqual(-120f);
+        teeth = Enemy.StepAi003FighterState(teeth, clown,
+            Ctx(clownRoll: 0, hasChattering: false));
+        AssertFloat(teeth.Ai2).IsEqual(-119f);
+        AssertBool(teeth.ClownTeethTriggered).IsFalse();
+
+        // Any existing 378 forces bomb branch even on roll 0.
+        var forcedBomb = State();
+        forcedBomb.Ai2 = 60f;
+        forcedBomb = Enemy.StepAi003FighterState(forcedBomb, clown,
+            Ctx(clownRoll: 0, hasChattering: true));
+        AssertBool(forcedBomb.ClownBombTriggered).IsTrue();
+        AssertBool(forcedBomb.ClownTeethTriggered).IsFalse();
+        AssertFloat(forcedBomb.Ai2).IsEqual(0f);
+
+        // Facing left: velocity = left*7 + up*8.
+        var leftBomb = State(heading: new Vector3(-1f, 0f, 0f));
+        leftBomb.Ai2 = 60f;
+        leftBomb = Enemy.StepAi003FighterState(leftBomb, clown,
+            Ctx(clownRoll: 1, clownVx: 7, clownVy: 8,
+                discouraged: true, dayAbove: true,
+                targetHeading: new Vector3(1f, 0f, 0f), horizDist: 100f));
+        AssertFloat(leftBomb.ClownBombVelocityPx.X).IsEqualApprox(-7f, 0.001f);
+        AssertFloat(leftBomb.ClownBombVelocityPx.Y).IsEqualApprox(8f, 0.001f);
+
+        // flag8=false door not pushed.
+        var door = State(ai1: 5f, velocity: new Vector3(0.5f, 0f, 0f));
+        door = Enemy.StepAi003FighterState(door, clown,
             Ctx(doorAhead: true, targetValid: false));
         AssertFloat(door.Ai1).IsEqual(5f);
         AssertBool(door.DoorInteractRequested).IsFalse();

@@ -80,6 +80,25 @@ public partial class BossHazardProjectile : Node3D
     public int TreeShakeDroppedHiveCount { get; private set; }
     public int TreeShakeLastExplosionBaseDamage { get; private set; }
     public int TreeShakeLastExplosionRadiusTiles { get; private set; }
+    private int _treeShakeBombBaseDamageOverride;
+    /// <summary>Base explosion damage currently configured for a Tree Shake/Clown HappyBomb.</summary>
+    public int TreeShakeConfiguredBaseDamage =>
+        TreeShakeProjectileId == TreeShakeRules.TrapBombProjectileId
+            ? TreeShakeRules.TrapBombDamage
+            : _treeShakeBombBaseDamageOverride > 0
+                ? _treeShakeBombBaseDamageOverride
+                : TreeShakeRules.HappyBombDamage;
+
+    /// <summary>
+    /// Override HappyBomb 75 fuse (Clown sets 300 ticks vs tree-shake 180) and
+    /// base explosion damage (Clown 80 raw vs tree-shake 60).
+    /// </summary>
+    public void ConfigureTreeShakeBomb(int fuseTicks, int baseDamageOverride)
+    {
+        if (TreeShakeProjectileId == 0) return;
+        TreeShakeTimeLeftTicks = Math.Max(1, fuseTicks);
+        _treeShakeBombBaseDamageOverride = Math.Max(0, baseDamageOverride);
+    }
     // Optional homing used by the Martian Saucer missile (Projectile 448).
     public float HomingDelaySeconds { get; set; }
     public float HomingTurnRatePerSecond { get; set; }
@@ -1116,7 +1135,7 @@ public partial class BossHazardProjectile : Node3D
         TreeShakeHiveGrounded = false;
         Vector3 center = GlobalPosition;
         bool trapBomb = TreeShakeProjectileId == TreeShakeRules.TrapBombProjectileId;
-        int baseDamage = trapBomb ? TreeShakeRules.TrapBombDamage : TreeShakeRules.HappyBombDamage;
+        int baseDamage = TreeShakeConfiguredBaseDamage;
         TreeShakeLastExplosionBaseDamage = baseDamage;
         TreeShakeLastExplosionRadiusTiles = trapBomb ? TreeShakeRules.TrapBombExplosionRadiusTiles : 0;
         SoundManager.Play("Item_14", -3f, 0.08f);

@@ -187,6 +187,7 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["Eyezor", 1.0],
 		["IceGolem", 1.0],
 		["GraniteGolem", 1.5],
+		["Clown", 2.0],
 		["Butcher", 3.0],
 	]
 	for row in roster:
@@ -229,6 +230,10 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
 			if str(row[0]) == "GraniteGolem":
 				assert_bool(bool(enemy.Ai003HasGraniteGolem)).is_true()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
+				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
+			if str(row[0]) == "Clown":
+				assert_bool(bool(enemy.Ai003HasClown)).is_true()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
 				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
 			if str(row[0]) == "Butcher":
@@ -949,6 +954,135 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		assert_bool(bool(granite.DamageImmune)).is_false()
 		assert_float(float(granite.Ai003Ai2)).is_equal_approx(1.0, 0.01)
 		await _free_enemy(granite)
+
+	# Clown 109: timer >60 throws HappyBomb 75 (fuse 300, 80 damage) or spawns 378.
+	var clown = _spawn_fighter(world, "Clown",
+		Vector3(base_x - 1.5, floor_y + 1.2, base_z))
+	assert_object(clown).is_not_null()
+	if clown != null:
+		assert_bool(bool(clown.Ai003HasClown)).is_true()
+		assert_bool(bool(clown.Ai003DoorPushAllowed)).is_false()
+		world.SetWorldDifficulty("Classic")
+		clown.Ai003ClownAttackRollOverride = 1 # force bomb branch
+		_place_fighter(clown, base_x - 1.5, base_z, floor_y, Vector3.LEFT)
+		player.global_position = clown.global_position + Vector3(-4.0, 0.0, 0.0)
+		clown.SetAi003FighterStateForTest(0.0, 0.0, 60.0, 0.0,
+			Vector3(-0.2, 0.0, 0.0), Vector3.LEFT)
+		var before_clown_proj := {}
+		for node in get_tree().get_nodes_in_group("boss_projectile"):
+			if is_instance_valid(node):
+				before_clown_proj[node.get_instance_id()] = true
+		clown.AdvanceAi003FighterForTest(1)
+		assert_int(int(clown.Ai003ClownBombsThrown)).is_equal(1)
+		assert_int(int(clown.Ai003ClownTeethSpawned)).is_equal(0)
+		assert_float(float(clown.Ai003Ai2)).is_equal_approx(0.0, 0.01)
+		var clown_projectiles := []
+		for node in get_tree().get_nodes_in_group("boss_projectile"):
+			if is_instance_valid(node) and not before_clown_proj.has(node.get_instance_id()):
+				clown_projectiles.append(node)
+		assert_int(clown_projectiles.size()).is_equal(1)
+		if clown_projectiles.size() == 1:
+			var bomb = clown_projectiles[0]
+			assert_str(str(bomb.SpriteName)).is_equal("Projectile_75")
+			assert_int(int(bomb.TreeShakeProjectileId)).is_equal(75)
+			assert_int(int(bomb.TreeShakeTimeLeftTicks)).is_equal(300)
+			assert_int(int(bomb.TreeShakeConfiguredBaseDamage)).is_equal(80)
+			var bomb_px_speed: Vector3 = bomb.Velocity / (0.03125 * 60.0)
+			assert_float(bomb_px_speed.x).is_less(-2.9)
+			assert_float(bomb_px_speed.x).is_greater(-7.1)
+			assert_float(bomb_px_speed.y).is_greater(5.9)
+			assert_float(bomb_px_speed.y).is_less(8.1)
+			bomb.AdvanceTreeShakeForTest(300)
+			assert_bool(bool(bomb.TreeShakeExploded)).is_true()
+			assert_int(int(bomb.TreeShakeLastExplosionBaseDamage)).is_equal(80)
+			if is_instance_valid(bomb) and not bomb.is_queued_for_deletion():
+				bomb.queue_free()
+		await get_tree().process_frame
+		await get_tree().physics_frame
+		# 1/5 roll with no 378 spawns ChatteringTeethBomb and sets ai2=-120.
+		clown.Ai003ClownAttackRollOverride = 0
+		_place_fighter(clown, base_x - 1.5, base_z, floor_y, Vector3.LEFT)
+		player.global_position = clown.global_position + Vector3(-4.0, 0.0, 0.0)
+		clown.SetAi003FighterStateForTest(0.0, 0.0, 60.0, 0.0,
+			Vector3(-0.2, 0.0, 0.0), Vector3.LEFT)
+		clown.AdvanceAi003FighterForTest(1)
+		assert_int(int(clown.Ai003ClownTeethSpawned)).is_equal(1)
+		assert_int(int(clown.Ai003ClownBombsThrown)).is_equal(0)
+		assert_float(float(clown.Ai003Ai2)).is_equal_approx(-120.0, 0.01)
+		var teeth = _find_enemy("ChatteringTeethBomb")
+		assert_object(teeth).override_failure_message(
+			"Clown 1/5 roll should spawn ChatteringTeethBomb 378").is_not_null()
+		if teeth != null:
+			teeth.set_physics_process(false)
+		# Existing 378 forces bomb branch even when the roll is 0.
+		var proj_count_before := 0
+		for node in get_tree().get_nodes_in_group("boss_projectile"):
+			if is_instance_valid(node):
+				proj_count_before += 1
+		clown.SetAi003FighterStateForTest(0.0, 0.0, 60.0, 0.0,
+			Vector3(-0.2, 0.0, 0.0), Vector3.LEFT)
+		clown.AdvanceAi003FighterForTest(1)
+		assert_int(int(clown.Ai003ClownBombsThrown)).is_equal(1)
+		assert_int(int(clown.Ai003ClownTeethSpawned)).is_equal(1)
+		assert_float(float(clown.Ai003Ai2)).is_equal_approx(0.0, 0.01)
+		var proj_count_after := 0
+		for node in get_tree().get_nodes_in_group("boss_projectile"):
+			if is_instance_valid(node):
+				proj_count_after += 1
+		assert_int(proj_count_after).is_greater(proj_count_before)
+		for node in get_tree().get_nodes_in_group("boss_projectile"):
+			if is_instance_valid(node):
+				node.queue_free()
+		await get_tree().process_frame
+		await get_tree().physics_frame
+		# Out-of-range >910px resets ai2=0 without spawning.
+		clown.Ai003ClownAttackRollOverride = 1
+		_place_fighter(clown, base_x - 1.5, base_z, floor_y, Vector3.LEFT)
+		player.global_position = clown.global_position + Vector3(35.0, 0.0, 0.0)
+		clown.SetAi003FighterStateForTest(0.0, 0.0, 60.0, 0.0,
+			Vector3(-0.2, 0.0, 0.0), Vector3.LEFT)
+		clown.AdvanceAi003FighterForTest(1)
+		assert_float(float(clown.Ai003Ai2)).is_equal_approx(0.0, 0.01)
+		assert_int(int(clown.Ai003ClownBombsThrown)).is_equal(0)
+		assert_int(int(clown.Ai003ClownTeethSpawned)).is_equal(0)
+		# Expert/Master bomb damage override scales 160 / 240.
+		player.global_position = clown.global_position + Vector3(-4.0, 0.0, 0.0)
+		world.SetWorldDifficulty("Expert")
+		_place_fighter(clown, base_x - 1.5, base_z, floor_y, Vector3.LEFT)
+		player.global_position = clown.global_position + Vector3(-4.0, 0.0, 0.0)
+		clown.SetAi003FighterStateForTest(0.0, 0.0, 60.0, 0.0,
+			Vector3(-0.2, 0.0, 0.0), Vector3.LEFT)
+		clown.AdvanceAi003FighterForTest(1)
+		var expert_bomb = null
+		for node in get_tree().get_nodes_in_group("boss_projectile"):
+			if is_instance_valid(node) and str(node.SpriteName) == "Projectile_75":
+				expert_bomb = node
+		assert_object(expert_bomb).is_not_null()
+		if expert_bomb != null:
+			assert_int(int(expert_bomb.TreeShakeConfiguredBaseDamage)).is_equal(160)
+			expert_bomb.queue_free()
+		await get_tree().process_frame
+		await get_tree().physics_frame
+		world.SetWorldDifficulty("Master")
+		_place_fighter(clown, base_x - 1.5, base_z, floor_y, Vector3.LEFT)
+		player.global_position = clown.global_position + Vector3(-4.0, 0.0, 0.0)
+		clown.SetAi003FighterStateForTest(0.0, 0.0, 60.0, 0.0,
+			Vector3(-0.2, 0.0, 0.0), Vector3.LEFT)
+		clown.AdvanceAi003FighterForTest(1)
+		var master_bomb = null
+		for node in get_tree().get_nodes_in_group("boss_projectile"):
+			if is_instance_valid(node) and str(node.SpriteName) == "Projectile_75":
+				master_bomb = node
+		assert_object(master_bomb).is_not_null()
+		if master_bomb != null:
+			assert_int(int(master_bomb.TreeShakeConfiguredBaseDamage)).is_equal(240)
+			master_bomb.queue_free()
+		await get_tree().process_frame
+		await get_tree().physics_frame
+		world.SetWorldDifficulty("Classic")
+		if teeth != null and is_instance_valid(teeth):
+			await _free_enemy(teeth)
+		await _free_enemy(clown)
 
 	# Nailhead 463: justHit + roll -> 3..5 Projectile 498 nails with 30-tick cooldown.
 	var nailhead = _spawn_fighter(world, "Nailhead", Vector3(base_x - 2.0, floor_y + 1.2, base_z))

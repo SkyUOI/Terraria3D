@@ -74,6 +74,7 @@ public partial class Enemy
         public bool HasEyezor;
         public bool HasIceGolem;
         public bool HasGraniteGolem;
+        public bool HasClown;
         public bool HasButcher;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
@@ -103,6 +104,9 @@ public partial class Enemy
         public float Alpha; // Psycho 466 visual alpha 0 opaque .. 200 hidden .. 255 invisible
         public float LocalAi3; // Nailhead 463 nail volley cooldown
         public bool ShotTriggered; // Nailhead volley requested this tick
+        public bool ClownBombTriggered;
+        public bool ClownTeethTriggered;
+        public Vector3 ClownBombVelocityPx;
         public bool WasWet; // ZombieMerman 586 was swimming last tick
     }
 
@@ -147,6 +151,10 @@ public partial class Enemy
         public bool TargetFrozen;
         public int AttackRoll;
         public int AttackJustHitReduction;
+        public bool HasChatteringTeethBomb;
+        public int ClownAttackRoll;
+        public int ClownVelocityRollX;
+        public int ClownVelocityRollY;
         public float ZombieMermanJumpUpPx;
         public float LifeFraction;
     }
@@ -280,6 +288,18 @@ public partial class Enemy
     public const float Ai003FighterGraniteGolemStoneExitKickPx = 0.3f;
     public const float Ai003FighterGraniteGolemJustHitCharge = 15f;
     public const float Ai003FighterGraniteGolemBaseSpeedPx = 1.5f;
+    public const float Ai003FighterClownBaseSpeedPx = 2f;
+    public const float Ai003FighterClownAccelPx = 0.04f;
+    public const float Ai003FighterClownOverSpeedDrag = 0.8f;
+    public const float Ai003FighterClownAttackTicks = 60f;
+    public const float Ai003FighterClownSpitBackPx = 24f;
+    public const float Ai003FighterClownSpitUpPx = 35f;
+    public const float Ai003FighterClownFiringHalfWidthPx = 910f;
+    public const float Ai003FighterClownFiringHalfHeightPx = 550f;
+    public const int Ai003FighterClownProjectileDamage = 80;
+    public const int Ai003FighterClownHappyBombFuseTicks = 300;
+    public const int Ai003FighterClownProjectileId = 75;
+    public const float Ai003FighterClownTeethPenaltyTicks = -120f;
 
     private static readonly Vector3I[] Ai003WallNormals =
     [
@@ -322,6 +342,8 @@ public partial class Enemy
     private int _ai003FighterIceGolemShotsFired;
     private int _ai003FighterIceGolemLastShotDamage;
     private Vector3 _ai003FighterIceGolemLastShotVelocityPx;
+    private int _ai003FighterClownBombsThrown;
+    private int _ai003FighterClownTeethSpawned;
     private int _ai003FighterJumps;
     private int _ai003FighterStepUps;
     private int _ai003FighterDoorInteractions;
@@ -354,6 +376,10 @@ public partial class Enemy
     public int Ai003AttackRollOverride { get; set; } = -1;
     public bool Ai003HasIceGolem => _ai003FighterProfile.HasIceGolem;
     public bool Ai003HasGraniteGolem => _ai003FighterProfile.HasGraniteGolem;
+    public bool Ai003HasClown => _ai003FighterProfile.HasClown;
+    public int Ai003ClownBombsThrown => _ai003FighterClownBombsThrown;
+    public int Ai003ClownTeethSpawned => _ai003FighterClownTeethSpawned;
+    public int Ai003ClownAttackRollOverride { get; set; } = -1;
     public int Ai003IceGolemShotsFired => _ai003FighterIceGolemShotsFired;
     public int Ai003IceGolemLastShotDamage => _ai003FighterIceGolemLastShotDamage;
     public Vector3 Ai003IceGolemLastShotVelocityPx => _ai003FighterIceGolemLastShotVelocityPx;
@@ -389,7 +415,7 @@ public partial class Enemy
             bool nailheadVolley = false, bool zombieMerman = false,
             bool creatureFromTheDeep = false, bool thePossessed = false,
             bool eyezor = false, bool iceGolem = false, bool graniteGolem = false,
-            bool butcher = false,
+            bool clown = false, bool butcher = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
@@ -412,6 +438,7 @@ public partial class Enemy
                 HasEyezor = eyezor,
                 HasIceGolem = iceGolem,
                 HasGraniteGolem = graniteGolem,
+                HasClown = clown,
                 HasButcher = butcher,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
@@ -518,6 +545,13 @@ public partial class Enemy
             // to 300 then enters 120-tick invulnerable stone form (negative).
             "GraniteGolem" => P(Ai003FighterGraniteGolemBaseSpeedPx,
                 doorPushAllowed: false, graniteGolem: true),
+
+            // Clown 109: speed 2, accel .04, drag .8, flag8=false; timer ai[2]
+            // throws HappyBomb 75 or spawns ChatteringTeethBomb 378 every >60 ticks.
+            "Clown" => P(Ai003FighterClownBaseSpeedPx,
+                doorPushAllowed: false, clown: true,
+                accel: Ai003FighterClownAccelPx,
+                drag: Ai003FighterClownOverSpeedDrag),
 
             // Butcher 460: max speed 3 + missing life * 3, accel ramps down
             // from 0.1 by x0.8 at each 2..5.5 px/tick threshold, overspeed
@@ -639,6 +673,9 @@ public partial class Enemy
         state.DespawnEncouraged = false;
         state.SwipeActive = false;
         state.ShotTriggered = false;
+        state.ClownBombTriggered = false;
+        state.ClownTeethTriggered = false;
+        state.ClownBombVelocityPx = Vector3.Zero;
         if (!profile.Valid) return state;
 
         Vector3 targetHeading = Normalize3Heading(ctx.TargetHeading);
@@ -1097,7 +1134,8 @@ public partial class Enemy
                 }
             }
             bool zeroVerticalDrag =
-                profile.HasButcher || profile.HasEyezor || profile.HasIceGolem
+                profile.HasButcher || profile.HasEyezor || profile.HasIceGolem ||
+                profile.HasClown
                 ? state.VelocityPx.Y == 0f
                 : grounded && state.VelocityPx.Y == 0f;
             bool overspeed = along > maxSpeed || along < -maxSpeed;
@@ -1189,6 +1227,46 @@ public partial class Enemy
                 {
                     state.ShotTriggered = true;
                     state.Ai2 = 0f;
+                }
+            }
+        }
+
+        if (profile.HasClown && ctx.TargetValid)
+        {
+            // Clown 109 (NPC.cs 50429-50454): ai[2] justHit resets, +1/tick;
+            // >60: out-of-range resets 0; 4/5 (or any 378 alive) throws
+            // HappyBomb 75, otherwise spawns ChatteringTeethBomb 378 and
+            // sets ai[2]=-120.
+            if (ctx.JustHit)
+                state.Ai2 = 0f;
+            state.Ai2 += 1f;
+            if (state.Ai2 > Ai003FighterClownAttackTicks)
+            {
+                bool inFiringRange =
+                    ctx.HorizontalDistanceToTargetPx <=
+                        Ai003FighterClownFiringHalfWidthPx &&
+                    Mathf.Abs(ctx.VerticalCenterDeltaPx) <=
+                        Ai003FighterClownFiringHalfHeightPx;
+                if (!inFiringRange)
+                {
+                    state.Ai2 = 0f;
+                }
+                else if (ctx.ClownAttackRoll != 0 ||
+                    ctx.HasChatteringTeethBomb)
+                {
+                    Vector3 clownHeading = Normalize3Heading(state.Heading);
+                    if (clownHeading.LengthSquared() < 0.000001f)
+                        clownHeading = Vector3.Right;
+                    state.ClownBombVelocityPx =
+                        clownHeading * (float)ctx.ClownVelocityRollX +
+                        Vector3.Up * (float)ctx.ClownVelocityRollY;
+                    state.ClownBombTriggered = true;
+                    state.Ai2 = 0f;
+                }
+                else
+                {
+                    state.ClownTeethTriggered = true;
+                    state.Ai2 = Ai003FighterClownTeethPenaltyTicks;
                 }
             }
         }
@@ -1469,6 +1547,8 @@ public partial class Enemy
         _ai003FighterIceGolemShotsFired = 0;
         _ai003FighterIceGolemLastShotDamage = 0;
         _ai003FighterIceGolemLastShotVelocityPx = Vector3.Zero;
+        _ai003FighterClownBombsThrown = 0;
+        _ai003FighterClownTeethSpawned = 0;
         _ai003FighterJumps = 0;
         _ai003FighterStepUps = 0;
         _ai003FighterDoorInteractions = 0;
@@ -1838,6 +1918,20 @@ public partial class Enemy
             }
         }
 
+        bool hasChatteringTeethBomb = false;
+        int clownAttackRoll = 0;
+        int clownVelocityRollX = 3;
+        int clownVelocityRollY = 6;
+        if (_ai003FighterProfile.HasClown)
+        {
+            hasChatteringTeethBomb = Ai003ChatteringTeethBombCount() > 0;
+            clownAttackRoll = Ai003ClownAttackRollOverride >= 0
+                ? Ai003ClownAttackRollOverride
+                : GD.RandRange(0, 4);
+            clownVelocityRollX = GD.RandRange(3, 7);
+            clownVelocityRollY = GD.RandRange(6, 8);
+        }
+
         bool swipeLineOfSight = false;
         if (_ai003FighterProfile.HasSwipeAttack && _ai003FighterState.Ai2 == 0f &&
             onFloor && targetValid && target != null &&
@@ -1909,6 +2003,10 @@ public partial class Enemy
             TargetFrozen = targetFrozen,
             AttackRoll = attackRoll,
             AttackJustHitReduction = attackJustHitReduction,
+            HasChatteringTeethBomb = hasChatteringTeethBomb,
+            ClownAttackRoll = clownAttackRoll,
+            ClownVelocityRollX = clownVelocityRollX,
+            ClownVelocityRollY = clownVelocityRollY,
             ZombieMermanJumpUpPx = zombieMermanJumpUpPx,
             LifeFraction = lifeFraction,
         };
@@ -1926,6 +2024,14 @@ public partial class Enemy
                 SpawnAi003EyezorShot(main);
             else if (_ai003FighterProfile.HasIceGolem)
                 SpawnAi003IceGolemShot(main);
+        }
+        if (_ai003FighterProfile.HasClown && main != null)
+        {
+            if (_ai003FighterState.ClownBombTriggered)
+                SpawnAi003ClownHappyBomb(main,
+                    _ai003FighterState.ClownBombVelocityPx);
+            else if (_ai003FighterState.ClownTeethTriggered)
+                SpawnAi003ClownTeeth(main);
         }
         if (_ai003FighterState.JumpedThisTick)
             _ai003FighterJumps++;
@@ -2102,6 +2208,72 @@ public partial class Enemy
             _ => 1f,
         };
         return Mathf.Max(1, (int)(Ai003FighterIceGolemProjectileDamage * multiplier));
+    }
+
+    private int Ai003ChatteringTeethBombCount()
+    {
+        int count = 0;
+        var tree = GetTree();
+        if (tree == null) return 0;
+        foreach (Node node in tree.GetNodesInGroup("enemy"))
+        {
+            if (node is Enemy enemy && !enemy.IsDead &&
+                !enemy.IsQueuedForDeletion() &&
+                enemy.TypeId == "ChatteringTeethBomb")
+                count++;
+        }
+        return count;
+    }
+
+    private static int Ai003ClownBombDamage(string? difficulty)
+    {
+        float multiplier = difficulty switch
+        {
+            "Journey" => 0.5f,
+            "Expert" => 2f,
+            "Master" or "Legendary" => 3f,
+            _ => 1f,
+        };
+        return Mathf.Max(1, (int)(Ai003FighterClownProjectileDamage * multiplier));
+    }
+
+    private Vector3 Ai003ClownSpitOrigin()
+    {
+        Vector3 heading = Normalize3Heading(_ai003FighterState.Heading);
+        if (heading.LengthSquared() < 0.000001f)
+            heading = Vector3.Right;
+        return GlobalPosition -
+            heading * (Ai003FighterClownSpitBackPx * Ai003FighterPixel) +
+            Vector3.Up * (Ai003FighterClownSpitUpPx * Ai003FighterPixel);
+    }
+
+    private void SpawnAi003ClownHappyBomb(Main main, Vector3 velocityPx)
+    {
+        var spawner = main.SpawnManager;
+        if (spawner == null) return;
+        Vector3 origin = Ai003ClownSpitOrigin();
+        Vector3 worldVelocity = velocityPx *
+            (Ai003FighterPixel * 60f);
+        int baseDamage = Ai003ClownBombDamage(main.WorldDifficulty);
+        var projectile = spawner.SpawnHostileProjectile(origin, worldVelocity,
+            new Color(1f, 0.78f, 0.28f), 0,
+            11f * Ai003FighterPixel,
+            Ai003FighterClownHappyBombFuseTicks / 60f, Player,
+            "Projectile_75", 1, Ai003FighterPixel, 8f, true, TypeId, this);
+        if (projectile == null) return;
+        projectile.ConfigureTreeShakeBomb(
+            Ai003FighterClownHappyBombFuseTicks, baseDamage);
+        _ai003FighterClownBombsThrown++;
+    }
+
+    private void SpawnAi003ClownTeeth(Main main)
+    {
+        var spawner = main.SpawnManager;
+        if (spawner == null) return;
+        int before = Ai003ChatteringTeethBombCount();
+        spawner.SpawnMinion("ChatteringTeethBomb", Ai003ClownSpitOrigin());
+        if (Ai003ChatteringTeethBombCount() > before)
+            _ai003FighterClownTeethSpawned++;
     }
 
     private void SpawnAi003IceGolemShot(Main main)

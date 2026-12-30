@@ -1098,11 +1098,22 @@ func test_color_of_the_skies_and_storm_sky_opacity_fades() -> void:
 	assert_float(float(events.BlizzardOverlayStrength)).is_equal_approx(1.0, 0.001)
 	events.AdvanceWeatherOverlayForTest(1.0)
 	assert_float(float(events.BlizzardSkyOpacity)).is_equal_approx(1.0, 0.001)
+	# SceneState Blizzard filter: opacity = min(1,cloudAlpha*2)*effectOpacity;
+	# intensity = 0.4*min(1,cloudAlpha*2)*0.9 + 0.1. CloudAlpha=0.5 -> strength 1.
+	assert_bool(bool(events.StormNoiseFilterVisible)).override_failure_message(
+		"Blizzard noise filter must be visible during blizzard").is_true()
+	assert_float(float(events.StormNoiseFilterOpacity)).override_failure_message(
+		"Blizzard filter opacity must be strength*effectOpacity=1").is_equal_approx(1.0, 0.002)
+	assert_float(float(events.StormNoiseFilterIntensity)).override_failure_message(
+		"Blizzard filter intensity must be 0.4*1*0.9+0.1=0.46").is_equal_approx(0.46, 0.002)
+	assert_bool(events.StormNoiseFilterPosition != Vector2.ZERO).is_true()
 	events.StopRain(true)
 	events.SetBlizzardForTest(false)
 	events.AdvanceWeatherOverlayForTest(0.4)
 	assert_float(float(events.BlizzardSkyOpacity)).override_failure_message(
 		"BlizzardSky opacity must fade out at 1/s").is_equal_approx(0.6, 0.01)
+	# cloudAlpha is 0 after instant StopRain -> strength=0 hides blizzard filter.
+	assert_bool(bool(events.StormNoiseFilterVisible)).is_false()
 	events.AdvanceWeatherOverlayForTest(1.0)
 	assert_float(float(events.BlizzardSkyOpacity)).is_equal_approx(0.0, 0.001)
 
@@ -1116,6 +1127,18 @@ func test_color_of_the_skies_and_storm_sky_opacity_fades() -> void:
 		"SandstormSky opacity must fade in at 1/s").is_equal_approx(0.5, 0.01)
 	assert_float(float(events.SandstormOverlayStrength)).is_equal_approx(
 		minf(1.0, float(events.SandstormSeverity) * 1.5), 0.001)
+	# SceneState Sandstorm filter: opacity = min(1,severity*1.5)*effectOpacity;
+	# intensity = 0.4*min(1,severity).
+	var severity_f: float = float(events.SandstormSeverity)
+	assert_bool(bool(events.StormNoiseFilterVisible)).override_failure_message(
+		"Sandstorm noise filter must be visible in zone").is_true()
+	assert_float(float(events.StormNoiseFilterOpacity)).override_failure_message(
+		"Sandstorm filter opacity must be min(1,severity*1.5)*skyOpacity").is_equal_approx(
+		0.5 * minf(1.0, severity_f * 1.5), 0.002)
+	assert_float(float(events.StormNoiseFilterIntensity)).override_failure_message(
+		"Sandstorm filter intensity must be 0.4*min(1,severity)").is_equal_approx(
+		0.4 * minf(1.0, severity_f), 0.002)
+	assert_bool(events.StormNoiseFilterPosition != Vector2.ZERO).is_true()
 	events.StopSandstorm()
 	events.SetSandstormZoneForTest(false)
 	events.AdvanceWeatherOverlayForTest(0.25)
@@ -1123,6 +1146,7 @@ func test_color_of_the_skies_and_storm_sky_opacity_fades() -> void:
 		"SandstormSky opacity must fade out at 1/s").is_equal_approx(0.25, 0.01)
 	events.AdvanceWeatherOverlayForTest(0.5)
 	assert_float(float(events.SandstormSkyOpacity)).is_equal_approx(0.0, 0.001)
+	assert_bool(bool(events.StormNoiseFilterVisible)).is_false()
 	events.CoinRainLuckRollOverrideForTest = -1
 	events.SetWindForTest(0.0, 0.0)
 	await Helper.dispose_world(self, world)

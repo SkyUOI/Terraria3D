@@ -70,27 +70,44 @@ public partial class DrunkFinishGenCrackedBrickTests
         AssertInt(Blocks.Model("CrackedBlueBrick")).IsNotEqual(Blocks.Model("CrackedGreenBrick"));
         AssertInt(Blocks.Model("CrackedGreenBrick")).IsNotEqual(Blocks.Model("CrackedPinkBrick"));
 
-        // Vanilla FinishDrunkGen SnowBlock/IceBlock near JungleGrass -> Mud rule on the
-        // natural seed 2026 Jungle/Snow border around (-139,52,-74) / (-140,51,-75).
+        // Vanilla FinishDrunkGen SnowBlock/IceBlock near JungleGrass -> Mud rule on a
+        // natural seed 2026 JungleGrass surface column (scan around the seed's jungle sector
+        // because committed macro-sector orientation no longer places Jungle/Snow adjacent).
         BiomeDetector.WorldEvil = "Corruption";
         BiomeDetector.SeedAll(2026, drunkWorld: true, getGoodWorld: false, remixWorld: false);
         AssertBool(WorldPlan.DrunkWorld).IsTrue();
-        AssertBool(WorldFeatures.TryGetDrunkJungleGrassSurfaceRange(-140, -75, out int minY, out int maxY))
-            .OverrideFailureMessage("Expected natural JungleGrass neighbors at seed 2026 border").IsTrue();
-        AssertBool(minY <= 52).OverrideFailureMessage($"minY {minY} <= 52").IsTrue();
-        AssertBool(maxY >= 52).OverrideFailureMessage($"maxY {maxY} >= 52").IsTrue();
-        AssertBool(WorldFeatures.IsDrunkSnowToMudCell(-140, 51, -75))
-            .OverrideFailureMessage("Snow cell below neighbor JungleGrass must convert to Mud").IsTrue();
-        AssertBool(WorldFeatures.IsDrunkSnowToMudCell(-140, 52, -75)).IsTrue();
-        AssertBool(WorldFeatures.IsDrunkSnowToMudCell(-140, 40, -75))
+        int jungleX = 0, jungleZ = 0, minY = int.MaxValue, maxY = int.MinValue;
+        bool foundJungle = false;
+        int centerX = (int)System.MathF.Round(WorldPlan.JungleSectorX);
+        int centerZ = (int)System.MathF.Round(WorldPlan.JungleSectorZ);
+        for (int dz = -24; dz <= 24 && !foundJungle; dz += 2)
+            for (int dx = -24; dx <= 24 && !foundJungle; dx += 2)
+            {
+                int x = centerX + dx, z = centerZ + dz;
+                if (!WorldFeatures.TryGetDrunkJungleGrassSurfaceRange(x, z, out int lo, out int hi))
+                    continue;
+                foundJungle = true;
+                jungleX = x;
+                jungleZ = z;
+                minY = lo;
+                maxY = hi;
+            }
+        AssertBool(foundJungle)
+            .OverrideFailureMessage("Expected natural JungleGrass neighbors near seed 2026 jungle sector")
+            .IsTrue();
+        AssertBool(minY <= maxY).OverrideFailureMessage($"valid range {minY}..{maxY}").IsTrue();
+        AssertBool(WorldFeatures.IsDrunkSnowToMudCell(jungleX, minY, jungleZ))
+            .OverrideFailureMessage("Snow/Ice at neighbor JungleGrass level must convert to Mud").IsTrue();
+        AssertBool(WorldFeatures.IsDrunkSnowToMudCell(jungleX, maxY, jungleZ)).IsTrue();
+        AssertBool(WorldFeatures.IsDrunkSnowToMudCell(jungleX, minY - 5, jungleZ))
             .OverrideFailureMessage("Snow far outside JungleGrass 3x3x3 neighborhood must not convert").IsFalse();
         AssertBool(WorldFeatures.IsDrunkSnowToMudCell(0, 50, 0))
             .OverrideFailureMessage("Forest surface must never be a Drunk snow-to-mud cell").IsFalse();
 
         BiomeDetector.SeedAll(2026, drunkWorld: false, getGoodWorld: false, remixWorld: false);
         AssertBool(WorldPlan.DrunkWorld).IsFalse();
-        AssertBool(WorldFeatures.TryGetDrunkJungleGrassSurfaceRange(-140, -75, out _, out _))
+        AssertBool(WorldFeatures.TryGetDrunkJungleGrassSurfaceRange(jungleX, jungleZ, out _, out _))
             .OverrideFailureMessage("Non-Drunk worlds must not run FinishDrunkGen snow conversion").IsFalse();
-        AssertBool(WorldFeatures.IsDrunkSnowToMudCell(-140, 51, -75)).IsFalse();
+        AssertBool(WorldFeatures.IsDrunkSnowToMudCell(jungleX, minY, jungleZ)).IsFalse();
     }
 }

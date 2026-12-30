@@ -34,6 +34,7 @@ public partial class MechanicSourcesTests
     [TestCase]
     public void RemovedRecipeItemsHaveVanillaSources()
     {
+        ModLoader.Initialize();
         foreach (string skeleton in new[]
         {
             "AngryBones", "DarkCaster", "AngryBonesBig", "AngryBonesBigMuscle",

@@ -166,6 +166,7 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["MushiLadybug", 3.0],
 		["Psycho", 3.75],
 		["Nailhead", 0.75],
+		["ZombieMerman", 1.5],
 	]
 	for row in roster:
 		var enemy = _spawn_fighter(world, str(row[0]), Vector3(base_x, floor_y + 1.2, base_z))
@@ -185,6 +186,9 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 			if str(row[0]) == "MushiLadybug":
 				assert_bool(bool(enemy.Ai003HasMushiJump)).is_true()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
+			if str(row[0]) == "ZombieMerman":
+				assert_bool(bool(enemy.Ai003HasZombieMerman)).is_true()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_true()
 			var ai_node = enemy.get_node_or_null("Ai")
 			if ai_node != null:
 				assert_bool(ai_node.is_physics_processing()).is_false()
@@ -463,6 +467,69 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		assert_float(float(psycho.Ai003VisualOpacity)).is_equal_approx(1.0, 0.001)
 		assert_float(float(psycho.Ai003VelocityPx.x)).is_equal_approx(2.07, 0.02)
 		await _free_enemy(psycho)
+
+	# ZombieMerman 586: spawn burst/fade, wet swim, exit burst, special jump.
+	var merman = _spawn_fighter(world, "ZombieMerman", Vector3(base_x, floor_y + 1.2, base_z))
+	assert_object(merman).is_not_null()
+	if merman != null:
+		assert_bool(bool(merman.Ai003HasZombieMerman)).is_true()
+		assert_float(float(merman.Ai003BaseMaxSpeedPx)).is_equal_approx(1.5, 0.001)
+		_place_fighter(merman, base_x - 2.0, base_z, floor_y, Vector3.RIGHT)
+		assert_float(float(merman.Ai003Alpha)).is_equal_approx(255.0, 0.001)
+		player.global_position = merman.global_position + Vector3(4.0, 0.0, 0.0)
+		merman.AdvanceAi003FighterForTest(1)
+		assert_float(float(merman.Ai003Alpha)).is_equal_approx(240.0, 0.001)
+		assert_float(float(merman.Ai003VelocityPx.y)).is_equal_approx(5.7, 0.05)
+		assert_int(int(merman.Ai003Jumps)).is_equal(1)
+
+		# Wet swim in a pool high above the arena (no overlap with later tests).
+		var water_center := Vector3(base_x, floor_y + 25.0, base_z)
+		world.FluidSystem.AddFluidBox("TestMermanWater", 1, water_center, Vector3(12.0, 6.0, 6.0))
+		player.global_position = water_center + Vector3(6.0, 0.0, 0.0)
+		merman.global_position = water_center
+		merman.ResetAi003FighterForTest(Vector3.RIGHT)
+		await get_tree().physics_frame
+		merman.AdvanceAi003FighterForTest(1)
+		assert_bool(bool(merman.Ai003WasWet)).override_failure_message(
+			"ZombieMerman center inside water volume must be wet").is_true()
+		assert_float(float(merman.Ai003VelocityPx.y)).is_equal_approx(4.8, 0.05)
+		var wet_x0: float = merman.global_position.x
+		merman.AdvanceAi003FighterForTest(30)
+		assert_bool(bool(merman.Ai003WasWet)).is_true()
+		assert_float(float(merman.Ai003Alpha)).is_equal_approx(0.0, 0.001)
+		assert_float(float(merman.Ai003VelocityPx.x)).is_between(4.0, 5.2)
+		assert_float(float(merman.Ai003VelocityPx.y)).is_between(-1.5, 0.5)
+		assert_float(merman.global_position.x).is_greater(wet_x0 + 2.0)
+		assert_float(merman.global_position.y).is_greater(water_center.y + 0.2)
+		var wet_vx := float(merman.Ai003VelocityPx.x)
+		var wet_vy := float(merman.Ai003VelocityPx.y)
+		var wet_speed := sqrt(wet_vx * wet_vx + wet_vy * wet_vy)
+		var exit_speed := minf(15.0, wet_speed * 2.0)
+
+		# Dry above the pool: exit burst doubles speed (cap 15) and gravity resumes.
+		merman.global_position = water_center + Vector3(0.0, 4.0, 0.0)
+		player.global_position = merman.global_position + Vector3(6.0, 0.0, 0.0)
+		merman.AdvanceAi003FighterForTest(1)
+		assert_bool(bool(merman.Ai003WasWet)).is_false()
+		assert_float(float(merman.Ai003VelocityPx.x)).is_equal_approx(
+			wet_vx / wet_speed * exit_speed, 0.05)
+		assert_float(float(merman.Ai003VelocityPx.y)).is_equal_approx(
+			wet_vy / wet_speed * exit_speed - 0.3, 0.05)
+
+		# Special elevated-target jump (Classic too): 12-tile gap -> 11 px/tick up.
+		var merman_half := _collider_half_height(merman)
+		merman.global_position = Vector3(base_x + 1.0, floor_y + merman_half + 0.02, base_z)
+		merman.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3.ZERO, Vector3.RIGHT)
+		await get_tree().physics_frame
+		var self_bottom: float = merman.global_position.y - merman_half
+		player.global_position = Vector3(merman.global_position.x + 1.0,
+			self_bottom + 6.5 + float(player.FeetOffsetY), merman.global_position.z)
+		var jumps_before := int(merman.Ai003Jumps)
+		merman.AdvanceAi003FighterForTest(1)
+		assert_int(int(merman.Ai003Jumps)).override_failure_message(
+			"Elevated target 12 tiles above with LOS should trigger ZombieMerman jump").is_equal(jumps_before + 1)
+		assert_float(float(merman.Ai003VelocityPx.y)).is_equal_approx(10.7, 0.1)
+		await _free_enemy(merman)
 
 	# Nailhead 463: justHit + roll -> 3..5 Projectile 498 nails with 30-tick cooldown.
 	var nailhead = _spawn_fighter(world, "Nailhead", Vector3(base_x - 2.0, floor_y + 1.2, base_z))

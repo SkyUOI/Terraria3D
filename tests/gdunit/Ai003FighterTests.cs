@@ -43,7 +43,8 @@ public partial class Ai003FighterTests
         bool bloodMoon = false, bool goodWorld = false,
         bool graveyardSkip = false, bool unbreakable = false,
         bool expertMode = false, bool mushiJump = false,
-        bool nailheadRoll = false)
+        bool nailheadRoll = false, bool wet = false,
+        bool wetTargetCanHit = false, float zombieMermanJumpUp = 0f)
     {
         return new Enemy.Ai003FighterContext
         {
@@ -78,6 +79,9 @@ public partial class Ai003FighterTests
             ExpertMode = expertMode,
             MushiJumpAvailable = mushiJump,
             NailheadHitRollSuccess = nailheadRoll,
+            Wet = wet,
+            WetTargetCanHit = wetTargetCanHit,
+            ZombieMermanJumpUpPx = zombieMermanJumpUp,
             LifeFraction = life,
         };
     }
@@ -386,6 +390,19 @@ public partial class Ai003FighterTests
         AssertBool(nailhead.DayDiscouragedImmune).IsFalse();
         AssertBool(nailhead.CanLunge).IsFalse();
         AssertBool(nailhead.HasSwipeAttack).IsFalse();
+
+        // ZombieMerman 586: base 1.5..5.0 speed, wet swim, exit burst, special jump.
+        var merman = Enemy.ResolveAi003FighterProfile("ZombieMerman");
+        AssertBool(merman.Valid).IsTrue();
+        AssertFloat(merman.BaseMaxSpeedPx).IsEqual(1.5f);
+        AssertFloat(merman.AccelPx).IsEqual(0.07f);
+        AssertFloat(merman.Drag).IsEqual(0.8f);
+        AssertBool(merman.HasZombieMerman).IsTrue();
+        AssertBool(merman.DoorPushAllowed).IsTrue();
+        AssertBool(merman.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(merman.DayDiscouragedImmune).IsFalse();
+        AssertBool(merman.CanLunge).IsFalse();
+        AssertBool(merman.HasSwipeAttack).IsFalse();
 
         AssertBool(Enemy.ResolveAi003FighterProfile("SkeletonArcher").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BoneThrowingSkeleton").Valid).IsFalse();
@@ -738,6 +755,145 @@ public partial class Ai003FighterTests
             Ctx(dayAbove: true, targetCenterDist: 10f, swipeAllowed: false, swipeLos: false));
         AssertBool(day.SwipeActive).IsTrue();
         AssertFloat(day.Ai2).IsEqual(0f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void ZombieMermanSpawnBurstSpeedWetSwimAndExit()
+    {
+        var merman = Enemy.ResolveAi003FighterProfile("ZombieMerman");
+
+        // Spawn burst: alpha 255 sets +6 up (then gravity -> 5.7), alpha -15.
+        var spawn = State();
+        spawn.Alpha = 255f;
+        spawn = Enemy.StepAi003FighterState(spawn, merman, Ctx());
+        AssertFloat(spawn.Alpha).IsEqual(240f);
+        AssertBool(spawn.JumpedThisTick).IsTrue();
+        AssertFloat(spawn.VelocityPx.Y).IsEqualApprox(5.7f, 0.001f);
+        AssertFloat(spawn.VelocityPx.X).IsEqualApprox(0.07f, 0.001f);
+        var fade = Enemy.StepAi003FighterState(spawn, merman, Ctx(onFloor: false));
+        AssertFloat(fade.Alpha).IsEqual(225f);
+        AssertFloat(fade.VelocityPx.Y).IsEqualApprox(5.4f, 0.001f);
+
+        // Speed scales 1.5 + missing life * 3.5.
+        var full = State();
+        for (int i = 0; i < 80; i++)
+            full = Enemy.StepAi003FighterState(full, merman, Ctx(life: 1f));
+        AssertFloat(full.VelocityPx.X).IsEqualApprox(1.5f, 0.001f);
+        var half = State();
+        for (int i = 0; i < 80; i++)
+            half = Enemy.StepAi003FighterState(half, merman, Ctx(life: 0.5f));
+        AssertFloat(half.VelocityPx.X).IsEqualApprox(3.25f, 0.001f);
+        var dying = State();
+        for (int i = 0; i < 80; i++)
+            dying = Enemy.StepAi003FighterState(dying, merman, Ctx(life: 0.01f));
+        AssertFloat(dying.VelocityPx.X).IsEqualApprox(4.965f, 0.001f);
+        var over = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(6f, 0f, 0f)), merman, Ctx(life: 1f));
+        AssertFloat(over.VelocityPx.X).IsEqualApprox(4.8f, 0.001f); // 6*0.8
+        // Reversal above 1 px/tick: (-1.2 * 0.9) + 0.07 = -1.01.
+        var reverse = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(-1.2f, 0f, 0f)), merman, Ctx(life: 1f));
+        AssertFloat(reverse.VelocityPx.X).IsEqualApprox(-1.01f, 0.001f);
+
+        // Wet LOS steering toward target: desired speed clamp 5..20.
+        // Level target: desired (5,0); from (0,0) => (1,0).
+        var swim = State(velocity: Vector3.Zero);
+        swim.Alpha = 0f;
+        swim = Enemy.StepAi003FighterState(swim, merman,
+            Ctx(wet: true, wetTargetCanHit: true, horizDist: 100f, vertDelta: 0f));
+        AssertBool(swim.WasWet).IsTrue();
+        AssertFloat(swim.VelocityPx.X).IsEqualApprox(1f, 0.001f);
+        AssertFloat(swim.VelocityPx.Y).IsEqual(0f);
+        // Target above by 100px: num8=clamp(1+100/40,5,20)=5 -> desired (0,5);
+        // other branch (vY=0) => (0,1).
+        var above = State(velocity: Vector3.Zero);
+        above.Alpha = 0f;
+        above = Enemy.StepAi003FighterState(above, merman,
+            Ctx(wet: true, wetTargetCanHit: true, targetHeading: Vector3.Right,
+                horizDist: 0f, vertDelta: 100f));
+        AssertBool(above.WasWet).IsTrue();
+        AssertFloat(above.VelocityPx.Y).IsEqualApprox(1f, 0.001f);
+        // Sinking (Y<0) uses *29/30 blend: desired (5,0), vY=-10 => Y=-290/30.
+        var sinking = State(velocity: new Vector3(0f, -10f, 0f));
+        sinking.Alpha = 0f;
+        sinking = Enemy.StepAi003FighterState(sinking, merman,
+            Ctx(wet: true, wetTargetCanHit: true, horizDist: 100f, vertDelta: 0f));
+        AssertFloat(sinking.VelocityPx.X).IsEqualApprox(5f / 30f, 0.001f);
+        AssertFloat(sinking.VelocityPx.Y).IsEqualApprox(-290f / 30f, 0.001f);
+
+        // Wet without LOS: num9=5, vector (dir+up).Normalized*5, result blends
+        // old*9/10 + vector/10 = (dir+up).Normalized*0.5 from zero velocity.
+        var noLos = State(velocity: Vector3.Zero);
+        noLos.Alpha = 0f;
+        noLos = Enemy.StepAi003FighterState(noLos, merman,
+            Ctx(wet: true, wetTargetCanHit: false, targetHeading: Vector3.Right));
+        AssertBool(noLos.WasWet).IsTrue();
+        Vector3 diag = new Vector3(1f, 1f, 0f).Normalized() * 0.5f;
+        AssertFloat(noLos.VelocityPx.X).IsEqualApprox(diag.X, 0.001f);
+        AssertFloat(noLos.VelocityPx.Y).IsEqualApprox(diag.Y, 0.001f);
+
+        // Velocity opposite to target overrides facing in water, so no-LOS
+        // swim vector uses -X: ((-10,0)*9 + (-1,+1).Normalized*5)/10.
+        var noLosLeft = State(velocity: new Vector3(-10f, 0f, 0f));
+        noLosLeft.Alpha = 0f;
+        noLosLeft = Enemy.StepAi003FighterState(noLosLeft, merman,
+            Ctx(wet: true, wetTargetCanHit: false, targetHeading: Vector3.Right));
+        Vector3 leftPull = new Vector3(-1f, 1f, 0f).Normalized() * 5f;
+        AssertFloat(noLosLeft.VelocityPx.X).IsEqualApprox((-90f + leftPull.X) / 10f, 0.001f);
+        AssertFloat(noLosLeft.VelocityPx.Y).IsEqualApprox(leftPull.Y / 10f, 0.001f);
+        AssertFloat(noLosLeft.Heading.X).IsEqualApprox(-1f, 0.001f);
+
+        // Vertical gap clamps swim speed to 20: 1+800/40=21 -> 20; from zero
+        // velocity the non-sinking branch *4/5 yields 4 upward (not 1).
+        var fastUp = State(velocity: Vector3.Zero);
+        fastUp.Alpha = 0f;
+        fastUp = Enemy.StepAi003FighterState(fastUp, merman,
+            Ctx(wet: true, wetTargetCanHit: true, horizDist: 0f, vertDelta: 800f));
+        AssertFloat(fastUp.VelocityPx.Y).IsEqualApprox(4f, 0.001f);
+
+        // Sinking without LOS uses num9=3 and *24/25 blend.
+        var sinkNoLos = State(velocity: new Vector3(0f, -10f, 0f));
+        sinkNoLos.Alpha = 0f;
+        sinkNoLos = Enemy.StepAi003FighterState(sinkNoLos, merman,
+            Ctx(wet: true, wetTargetCanHit: false, targetHeading: Vector3.Right));
+        Vector3 sinkPull = new Vector3(1f, 1f, 0f).Normalized() * 3f;
+        AssertFloat(sinkNoLos.VelocityPx.X).IsEqualApprox(sinkPull.X / 25f, 0.001f);
+        AssertFloat(sinkNoLos.VelocityPx.Y).IsEqualApprox((-240f + sinkPull.Y) / 25f, 0.001f);
+
+        // Leaving water: velocity magnitude doubles (cap 15) in same direction,
+        // heading follows horizontal velocity, then normal gravity applies.
+        var exit = State(velocity: new Vector3(3f, 4f, 0f));
+        exit.Alpha = 0f;
+        exit.WasWet = true;
+        exit = Enemy.StepAi003FighterState(exit, merman, Ctx(onFloor: false));
+        AssertBool(exit.WasWet).IsFalse();
+        AssertBool(exit.JumpedThisTick).IsTrue();
+        AssertFloat(exit.VelocityPx.X).IsEqualApprox(6f, 0.001f);
+        AssertFloat(exit.VelocityPx.Y).IsEqualApprox(7.7f, 0.001f); // 8 - 0.3
+        var exitCap = State(velocity: new Vector3(10f, 0f, 0f));
+        exitCap.Alpha = 0f;
+        exitCap.WasWet = true;
+        exitCap = Enemy.StepAi003FighterState(exitCap, merman, Ctx(onFloor: false));
+        AssertFloat(exitCap.VelocityPx.X).IsEqualApprox(15f, 0.001f);
+        AssertFloat(exitCap.VelocityPx.Y).IsEqualApprox(-0.3f, 0.001f);
+
+        // Special elevated-target jump (always available, values 8.8..11).
+        var hop = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(0.5f, 0f, 0f)), merman,
+            Ctx(zombieMermanJumpUp: 8.8f));
+        AssertBool(hop.JumpedThisTick).IsTrue();
+        AssertFloat(hop.VelocityPx.Y).IsEqualApprox(8.5f, 0.001f); // 8.8 - 0.3
+        var hop11 = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(0.5f, 0f, 0f)), merman,
+            Ctx(zombieMermanJumpUp: 11f));
+        AssertFloat(hop11.VelocityPx.Y).IsEqualApprox(10.7f, 0.001f);
+
+        // Generic flag8 door (not flag25) opens normally at night.
+        var door = State(ai1: 5f, ai2: 59f, velocity: new Vector3(0.5f, 0f, 0f));
+        door = Enemy.StepAi003FighterState(door, merman, Ctx(doorAhead: true, life: 1f));
+        AssertFloat(door.Ai1).IsEqual(10f);
+        AssertBool(door.DoorInteractRequested).IsTrue();
     }
 
     [TestCase]

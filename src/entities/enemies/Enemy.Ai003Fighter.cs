@@ -68,6 +68,7 @@ public partial class Enemy
         public bool HasMushiJump;
         public bool HasPsychoStealth;
         public bool HasNailheadVolley;
+        public bool HasZombieMerman;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public float BaseMaxSpeedPx;
@@ -95,6 +96,7 @@ public partial class Enemy
         public float Alpha; // Psycho 466 visual alpha 0 opaque .. 200 hidden .. 255 invisible
         public float LocalAi3; // Nailhead 463 nail volley cooldown
         public bool ShotTriggered; // Nailhead volley requested this tick
+        public bool WasWet; // ZombieMerman 586 was swimming last tick
     }
 
     public struct Ai003FighterContext
@@ -130,6 +132,9 @@ public partial class Enemy
         public bool ExpertMode;
         public bool MushiJumpAvailable;
         public bool NailheadHitRollSuccess;
+        public bool Wet;
+        public bool WetTargetCanHit;
+        public float ZombieMermanJumpUpPx;
         public float LifeFraction;
     }
 
@@ -198,6 +203,18 @@ public partial class Enemy
     public const float Ai003FighterNailheadGravityStartTicks = 50f;
     public const float Ai003FighterNailheadLifeTicks = 180f;
     public const float Ai003FighterNailheadLifeSeconds = 3f;
+    public const float Ai003FighterZombieMermanAlphaStart = 255f;
+    public const float Ai003FighterZombieMermanAlphaStep = 15f;
+    public const float Ai003FighterZombieMermanSpawnUpPx = 6f;
+    public const float Ai003FighterZombieMermanExitMultiplier = 2f;
+    public const float Ai003FighterZombieMermanExitCapPx = 15f;
+    public const float Ai003FighterZombieMermanSwimMinSpeedPx = 5f;
+    public const float Ai003FighterZombieMermanSwimMaxSpeedPx = 20f;
+    public const float Ai003FighterZombieMermanSwimVerticalScalePx = 40f;
+    public const float Ai003FighterZombieMermanBaseSpeedPx = 1.5f;
+    public const float Ai003FighterZombieMermanMissingLifeSpeedPx = 3.5f;
+    public const float Ai003FighterZombieMermanReversalThresholdPx = 1f;
+    public const float Ai003FighterZombieMermanReversalDrag = 0.9f;
 
     private bool _ai003FighterActive;
     private Ai003FighterProfile _ai003FighterProfile;
@@ -232,6 +249,8 @@ public partial class Enemy
     public bool Ai003HasMushiJump => _ai003FighterProfile.HasMushiJump;
     public bool Ai003HasPsychoStealth => _ai003FighterProfile.HasPsychoStealth;
     public bool Ai003HasNailheadVolley => _ai003FighterProfile.HasNailheadVolley;
+    public bool Ai003HasZombieMerman => _ai003FighterProfile.HasZombieMerman;
+    public bool Ai003WasWet => _ai003FighterState.WasWet;
     public int Ai003NailheadShotsFired => _ai003FighterNailheadShotsFired;
     public int Ai003NailheadLastShotDamage => _ai003FighterNailheadLastShotDamage;
     public int Ai003NailheadLastVolleyCount => _ai003FighterNailheadLastVolleyCount;
@@ -258,7 +277,7 @@ public partial class Enemy
             float accel = Ai003FighterNonMummyAccelPx, float drag = 0.8f,
             bool fritzLeap = false, bool boneLeeLeap = false,
             bool mushiJump = false, bool psychoStealth = false,
-            bool nailheadVolley = false,
+            bool nailheadVolley = false, bool zombieMerman = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
@@ -275,6 +294,7 @@ public partial class Enemy
                 HasMushiJump = mushiJump,
                 HasPsychoStealth = psychoStealth,
                 HasNailheadVolley = nailheadVolley,
+                HasZombieMerman = zombieMerman,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
                 AccelPx = mummy ? Ai003FighterMummyAccelPx : accel,
@@ -347,6 +367,11 @@ public partial class Enemy
             // justHit triggers a 3..5 Nail (Projectile 498) volley with 30-tick
             // localAI3 cooldown when Main.rand.Next(3)==0.
             "Nailhead" => P(0.75f, nailheadVolley: true),
+
+            // ZombieMerman 586: speed 1.5..5.0 scaling with missing life,
+            // wet swim steering, water-exit burst, special high jump, flag8 door.
+            "ZombieMerman" => P(Ai003FighterZombieMermanBaseSpeedPx,
+                zombieMerman: true),
 
             // Corrupt/Crimson Blood Moon critters (47/168/464/470): skeleton
             // speed 1.5 + lunge group, flag8=false no door push, NotDiscouraged.
@@ -463,6 +488,7 @@ public partial class Enemy
         if (!profile.Valid) return state;
 
         Vector3 targetHeading = Normalize3Heading(ctx.TargetHeading);
+        bool preserveVerticalThisTick = false;
 
         if (profile.HasPsychoStealth)
         {
@@ -502,6 +528,98 @@ public partial class Enemy
             }
             state.Alpha = 0f;
         }
+
+        if (profile.HasZombieMerman)
+        {
+            // ZombieMerman 586 top block (NPC.cs 47459-47580) runs before
+            // stuck/facing logic and returns early while wet.
+            if (state.Alpha == Ai003FighterZombieMermanAlphaStart)
+            {
+                if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
+                    SetAi003Heading(ref state, targetHeading);
+                state.VelocityPx.Y = Ai003FighterZombieMermanSpawnUpPx;
+                state.JumpedThisTick = true;
+                preserveVerticalThisTick = true;
+            }
+            state.Alpha = Mathf.Max(0f,
+                state.Alpha - Ai003FighterZombieMermanAlphaStep);
+
+            if (ctx.Wet)
+            {
+                state.WasWet = true;
+                Vector3 wetHeading = Normalize3Heading(state.Heading);
+                if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
+                {
+                    wetHeading = targetHeading;
+                    SetAi003Heading(ref state, targetHeading);
+                }
+                Vector3 wetVelocity = state.VelocityPx;
+                // NPC.cs 47507-47512: TargetClosest faces the target, then the
+                // wet branch overrides direction from the velocity.X sign.
+                Vector3 wetVelocityHeading = Normalize3Heading(wetVelocity);
+                if (wetVelocityHeading.LengthSquared() > 0.000001f)
+                {
+                    wetHeading = wetVelocityHeading;
+                    SetAi003Heading(ref state, wetVelocityHeading);
+                }
+                if (wetHeading.LengthSquared() < 0.000001f)
+                    wetHeading = Vector3.Right;
+                if (ctx.WetTargetCanHit)
+                {
+                    Vector3 deltaPx = targetHeading * ctx.HorizontalDistanceToTargetPx +
+                        Vector3.Up * ctx.VerticalCenterDeltaPx;
+                    float deltaLength = deltaPx.Length();
+                    if (deltaLength > 0.0001f)
+                    {
+                        float desiredSpeed = Mathf.Clamp(
+                            1f + Mathf.Abs(ctx.VerticalCenterDeltaPx) /
+                                Ai003FighterZombieMermanSwimVerticalScalePx,
+                            Ai003FighterZombieMermanSwimMinSpeedPx,
+                            Ai003FighterZombieMermanSwimMaxSpeedPx);
+                        Vector3 desired = deltaPx / deltaLength * desiredSpeed;
+                        // Screen velocity.Y > 0 (sinking) maps to our Y < 0.
+                        if (wetVelocity.Y < 0f)
+                            wetVelocity = (wetVelocity * 29f + desired) / 30f;
+                        else
+                            wetVelocity = (wetVelocity * 4f + desired) / 5f;
+                        state.VelocityPx = wetVelocity;
+                    }
+                }
+                else
+                {
+                    float swimSpeed = Ai003FighterZombieMermanSwimMinSpeedPx;
+                    if (wetVelocity.Y < 0f)
+                        swimSpeed = 3f;
+                    else if (wetVelocity.Y > 0f)
+                        swimSpeed = 8f;
+                    Vector3 swimDir = (wetHeading + Vector3.Up).Normalized() * swimSpeed;
+                    if (swimSpeed < Ai003FighterZombieMermanSwimMinSpeedPx)
+                        wetVelocity = (wetVelocity * 24f + swimDir) / 25f;
+                    else
+                        wetVelocity = (wetVelocity * 9f + swimDir) / 10f;
+                    state.VelocityPx = wetVelocity;
+                }
+                SetAi003Heading(ref state, wetHeading);
+                state.DespawnEncouraged = false;
+                return state;
+            }
+
+            if (state.WasWet)
+            {
+                state.WasWet = false;
+                float exitSpeed = state.VelocityPx.Length() *
+                    Ai003FighterZombieMermanExitMultiplier;
+                if (exitSpeed > Ai003FighterZombieMermanExitCapPx)
+                    exitSpeed = Ai003FighterZombieMermanExitCapPx;
+                if (state.VelocityPx.LengthSquared() > 0.000001f)
+                    state.VelocityPx = state.VelocityPx.Normalized() * exitSpeed;
+                Vector3 exitHeading = Normalize3Heading(state.VelocityPx);
+                if (exitHeading.LengthSquared() > 0.000001f)
+                    SetAi003Heading(ref state, exitHeading);
+                state.JumpedThisTick = state.VelocityPx.Y > 0f;
+                preserveVerticalThisTick = true;
+            }
+        }
         Vector3 heading = Normalize3Heading(state.Heading);
         if (heading.LengthSquared() < 0.000001f)
             heading = targetHeading.LengthSquared() > 0.000001f ? targetHeading : Vector3.Right;
@@ -510,7 +628,7 @@ public partial class Enemy
             state.FacingSign = heading.X < -0.0001f ? -1 : 1;
 
         bool grounded = ctx.OnFloor;
-        if (grounded)
+        if (grounded && !preserveVerticalThisTick)
             state.VelocityPx.Y = 0f;
         bool initialHorizontalRest =
             Horizontal3(state.VelocityPx).LengthSquared() < 0.000001f;
@@ -602,6 +720,12 @@ public partial class Enemy
             float distanceScaled = Mathf.Min(1.5f, ctx.TargetCenterDistancePx * 0.0025f);
             maxSpeed = ((ctx.ExpertMode ? 3f : 2.5f) - distanceScaled) * 0.8f;
         }
+        if (profile.HasZombieMerman)
+        {
+            // NPC.cs 48785-48786: 1.5 + missing life fraction * 3.5.
+            maxSpeed = Ai003FighterZombieMermanBaseSpeedPx +
+                (1f - lifeFraction) * Ai003FighterZombieMermanMissingLifeSpeedPx;
+        }
 
         // Fritz 462 charger leap (NPC.cs 48519-48543): grounded, player center
         // within 150 px, moving toward target faster than 3 px/tick.
@@ -671,6 +795,9 @@ public partial class Enemy
                 if (profile.HasPsychoStealth && grounded && state.VelocityPx.Y == 0f &&
                     along < -Ai003FighterPsychoReversalThresholdPx)
                     along *= Ai003FighterPsychoReversalDrag;
+                if (profile.HasZombieMerman && grounded && state.VelocityPx.Y == 0f &&
+                    along < -Ai003FighterZombieMermanReversalThresholdPx)
+                    along *= Ai003FighterZombieMermanReversalDrag;
                 along = Mathf.Min(maxSpeed, along + accel);
             }
             // 3D-only lateral knockback/steering component: ground friction drags it
@@ -831,6 +958,14 @@ public partial class Enemy
                         state.JumpedThisTick = true;
                     }
 
+                    // ZombieMerman 586 elevated-target jump (always available,
+                    // even Classic; NPC.cs 50704-50723) before Expert 7.9.
+                    if (state.VelocityPx.Y == 0f && ctx.ZombieMermanJumpUpPx > 0f)
+                    {
+                        state.VelocityPx.Y = ctx.ZombieMermanJumpUpPx;
+                        state.JumpedThisTick = true;
+                    }
+
                     // Expert elevated target within 6 tiles and 3 player widths.
                     if (state.VelocityPx.Y == 0f && ctx.ExpertJumpAvailable)
                     {
@@ -925,7 +1060,9 @@ public partial class Enemy
             Heading = new Vector3(1f, 0f, 0f),
             FacingSign = 1,
             Alpha = _ai003FighterProfile.HasPsychoStealth
-                ? Ai003FighterPsychoAlphaHidden : 0f,
+                ? Ai003FighterPsychoAlphaHidden
+                : _ai003FighterProfile.HasZombieMerman
+                    ? Ai003FighterZombieMermanAlphaStart : 0f,
         };
         _ai003FighterTickAccumulator = 0f;
         _ai003FighterJustHit = false;
@@ -1201,6 +1338,41 @@ public partial class Enemy
                 mushiJumpAvailable = true;
         }
 
+        bool wet = false;
+        bool wetTargetCanHit = false;
+        float zombieMermanJumpUpPx = 0f;
+        if (_ai003FighterProfile.HasZombieMerman)
+        {
+            var fluids = main?.FluidSystem;
+            if (fluids != null)
+            {
+                // Approximate vanilla Collision.WetCollision over the full NPC
+                // box by sampling center plus near-feet and near-head points.
+                wet = fluids.GetFluidAt(GlobalPosition) != FluidType.None ||
+                    fluids.GetFluidAt(GlobalPosition - Vector3.Up * (halfHeight * 0.8f)) != FluidType.None ||
+                    fluids.GetFluidAt(GlobalPosition + Vector3.Up * (halfHeight * 0.8f)) != FluidType.None;
+            }
+            if (wet && targetValid && target != null)
+                wetTargetCanHit = Ai003WorldCanHit(target, 0f);
+            if (!wet && onFloor && targetValid && target != null &&
+                playerBottom > selfTop &&
+                horizontalDistancePx < Ai003FighterExpertHorizontalLimitPx &&
+                Ai003WorldCanHit(target))
+            {
+                float gapPx = (playerBottom - selfBottom) / Ai003FighterPixel;
+                int heightTiles = (int)((gapPx - 16f) / 16f);
+                if (heightTiles < 14)
+                {
+                    zombieMermanJumpUpPx = heightTiles < 7 ? 8.8f
+                        : heightTiles < 8 ? 9.2f
+                        : heightTiles < 9 ? 9.7f
+                        : heightTiles < 10 ? 10.3f
+                        : heightTiles < 11 ? 10.6f
+                        : 11f;
+                }
+            }
+        }
+
         bool swipeLineOfSight = false;
         if (_ai003FighterProfile.HasSwipeAttack && _ai003FighterState.Ai2 == 0f &&
             onFloor && targetValid && target != null &&
@@ -1264,6 +1436,9 @@ public partial class Enemy
             ExpertMode = expert,
             MushiJumpAvailable = mushiJumpAvailable,
             NailheadHitRollSuccess = nailheadRollSuccess,
+            Wet = wet,
+            WetTargetCanHit = wetTargetCanHit,
+            ZombieMermanJumpUpPx = zombieMermanJumpUpPx,
             LifeFraction = lifeFraction,
         };
         _ai003FighterState = StepAi003FighterState(_ai003FighterState, _ai003FighterProfile, ctx);
@@ -1303,7 +1478,8 @@ public partial class Enemy
         Vector3 stateHeading = Normalize3Heading(_ai003FighterState.Heading);
         float stateAlong = Horizontal3(_ai003FighterState.VelocityPx).Dot(stateHeading);
         if (onFloor && stepPossible && _ai003FighterState.VelocityPx.Y <= 0.001f &&
-            stateAlong > 0.05f)
+            stateAlong > 0.05f &&
+            !(_ai003FighterProfile.HasZombieMerman && wet))
         {
             GlobalPosition += Vector3.Up * (Constants.BlockSize + 0.02f) +
                 stateHeading * (radius + 0.08f);
@@ -1331,7 +1507,15 @@ public partial class Enemy
                 float into = horizontal.Dot(normalHorizontal);
                 if (into < 0f)
                 {
-                    horizontal -= normalHorizontal * into;
+                    if (_ai003FighterProfile.HasZombieMerman && wet)
+                    {
+                        // Wet branch flips collideX velocity each tick.
+                        horizontal -= normalHorizontal * (2f * into);
+                    }
+                    else
+                    {
+                        horizontal -= normalHorizontal * into;
+                    }
                     _ai003FighterState.VelocityPx.X = horizontal.X;
                     _ai003FighterState.VelocityPx.Z = horizontal.Z;
                 }
@@ -1444,7 +1628,8 @@ public partial class Enemy
 
     private void ApplyAi003VisualAlpha()
     {
-        if (!_ai003FighterProfile.HasPsychoStealth) return;
+        if (!_ai003FighterProfile.HasPsychoStealth &&
+            !_ai003FighterProfile.HasZombieMerman) return;
         float opacity = 1f - Mathf.Clamp(_ai003FighterState.Alpha, 0f, 255f) / 255f;
         _model3d?.SetOpacity(opacity);
         var quad = GetNodeOrNull<Hd2dSprite>("Hd2dSprite")

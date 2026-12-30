@@ -69,6 +69,7 @@ public partial class Enemy
         public bool HasPsychoStealth;
         public bool HasNailheadVolley;
         public bool HasZombieMerman;
+        public bool HasCreatureFromTheDeep;
         public bool HasButcher;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
@@ -217,6 +218,12 @@ public partial class Enemy
     public const float Ai003FighterZombieMermanMissingLifeSpeedPx = 3.5f;
     public const float Ai003FighterZombieMermanReversalThresholdPx = 1f;
     public const float Ai003FighterZombieMermanReversalDrag = 0.9f;
+    public const float Ai003FighterCreatureDeepExitMultiplier = 2f;
+    public const float Ai003FighterCreatureDeepExitCapPx = 10f;
+    public const float Ai003FighterCreatureDeepSwimSpeedPx = 5f;
+    public const float Ai003FighterCreatureDeepLosWeight = 19f;
+    public const float Ai003FighterCreatureDeepLosDivisor = 20f;
+    public const float Ai003FighterCreatureDeepKnockbackResist = 0.4f;
     public const float Ai003FighterButcherBaseSpeedPx = 3f;
     public const float Ai003FighterButcherMissingLifeSpeedPx = 3f;
     public const float Ai003FighterButcherBaseAccelPx = 0.1f;
@@ -265,6 +272,7 @@ public partial class Enemy
     public bool Ai003HasPsychoStealth => _ai003FighterProfile.HasPsychoStealth;
     public bool Ai003HasNailheadVolley => _ai003FighterProfile.HasNailheadVolley;
     public bool Ai003HasZombieMerman => _ai003FighterProfile.HasZombieMerman;
+    public bool Ai003HasCreatureFromTheDeep => _ai003FighterProfile.HasCreatureFromTheDeep;
     public bool Ai003HasButcher => _ai003FighterProfile.HasButcher;
     public bool Ai003WasWet => _ai003FighterState.WasWet;
     public bool Ai003DoorBreakRequested => _ai003FighterState.DoorBreakRequested;
@@ -295,7 +303,7 @@ public partial class Enemy
             bool fritzLeap = false, bool boneLeeLeap = false,
             bool mushiJump = false, bool psychoStealth = false,
             bool nailheadVolley = false, bool zombieMerman = false,
-            bool butcher = false,
+            bool creatureFromTheDeep = false, bool butcher = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
@@ -313,6 +321,7 @@ public partial class Enemy
                 HasPsychoStealth = psychoStealth,
                 HasNailheadVolley = nailheadVolley,
                 HasZombieMerman = zombieMerman,
+                HasCreatureFromTheDeep = creatureFromTheDeep,
                 HasButcher = butcher,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
@@ -391,6 +400,10 @@ public partial class Enemy
             // wet swim steering, water-exit burst, special high jump, flag8 door.
             "ZombieMerman" => P(Ai003FighterZombieMermanBaseSpeedPx,
                 zombieMerman: true),
+
+            // Creature from the Deep 461: speed 2/.07/.8 with dry/wet two-form
+            // swim steering (19/20 blend), cap-10 exit burst, flag8 door.
+            "CreatureFromTheDeep" => P(2f, creatureFromTheDeep: true),
 
             // Butcher 460: max speed 3 + missing life * 3, accel ramps down
             // from 0.1 by x0.8 at each 2..5.5 px/tick threshold, overspeed
@@ -556,20 +569,24 @@ public partial class Enemy
             state.Alpha = 0f;
         }
 
-        if (profile.HasZombieMerman)
+        if (profile.HasZombieMerman || profile.HasCreatureFromTheDeep)
         {
-            // ZombieMerman 586 top block (NPC.cs 47459-47580) runs before
-            // stuck/facing logic and returns early while wet.
-            if (state.Alpha == Ai003FighterZombieMermanAlphaStart)
+            // ZombieMerman 586 (NPC.cs 47459-47580) and Creature from the Deep
+            // 461 (NPC.cs 47387-47454) top blocks run before stuck/facing logic
+            // and return early while wet.
+            if (profile.HasZombieMerman)
             {
-                if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
-                    SetAi003Heading(ref state, targetHeading);
-                state.VelocityPx.Y = Ai003FighterZombieMermanSpawnUpPx;
-                state.JumpedThisTick = true;
-                preserveVerticalThisTick = true;
+                if (state.Alpha == Ai003FighterZombieMermanAlphaStart)
+                {
+                    if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
+                        SetAi003Heading(ref state, targetHeading);
+                    state.VelocityPx.Y = Ai003FighterZombieMermanSpawnUpPx;
+                    state.JumpedThisTick = true;
+                    preserveVerticalThisTick = true;
+                }
+                state.Alpha = Mathf.Max(0f,
+                    state.Alpha - Ai003FighterZombieMermanAlphaStep);
             }
-            state.Alpha = Mathf.Max(0f,
-                state.Alpha - Ai003FighterZombieMermanAlphaStep);
 
             if (ctx.Wet)
             {
@@ -596,7 +613,18 @@ public partial class Enemy
                     Vector3 deltaPx = targetHeading * ctx.HorizontalDistanceToTargetPx +
                         Vector3.Up * ctx.VerticalCenterDeltaPx;
                     float deltaLength = deltaPx.Length();
-                    if (deltaLength > 0.0001f)
+                    if (profile.HasCreatureFromTheDeep)
+                    {
+                        // NPC.cs 47411-47416: velocity = (velocity*19 +
+                        // targetDirection*5) / 20, no sinking blend.
+                        Vector3 desired = deltaLength > 0.0001f
+                            ? deltaPx / deltaLength * Ai003FighterCreatureDeepSwimSpeedPx
+                            : Vector3.Zero;
+                        wetVelocity = (wetVelocity * Ai003FighterCreatureDeepLosWeight +
+                            desired) / Ai003FighterCreatureDeepLosDivisor;
+                        state.VelocityPx = wetVelocity;
+                    }
+                    else if (deltaLength > 0.0001f)
                     {
                         float desiredSpeed = Mathf.Clamp(
                             1f + Mathf.Abs(ctx.VerticalCenterDeltaPx) /
@@ -634,10 +662,15 @@ public partial class Enemy
             if (state.WasWet)
             {
                 state.WasWet = false;
-                float exitSpeed = state.VelocityPx.Length() *
-                    Ai003FighterZombieMermanExitMultiplier;
-                if (exitSpeed > Ai003FighterZombieMermanExitCapPx)
-                    exitSpeed = Ai003FighterZombieMermanExitCapPx;
+                float exitMultiplier = profile.HasCreatureFromTheDeep
+                    ? Ai003FighterCreatureDeepExitMultiplier
+                    : Ai003FighterZombieMermanExitMultiplier;
+                float exitCap = profile.HasCreatureFromTheDeep
+                    ? Ai003FighterCreatureDeepExitCapPx
+                    : Ai003FighterZombieMermanExitCapPx;
+                float exitSpeed = state.VelocityPx.Length() * exitMultiplier;
+                if (exitSpeed > exitCap)
+                    exitSpeed = exitCap;
                 if (state.VelocityPx.LengthSquared() > 0.000001f)
                     state.VelocityPx = state.VelocityPx.Normalized() * exitSpeed;
                 Vector3 exitHeading = Normalize3Heading(state.VelocityPx);
@@ -1426,7 +1459,8 @@ public partial class Enemy
         bool wet = false;
         bool wetTargetCanHit = false;
         float zombieMermanJumpUpPx = 0f;
-        if (_ai003FighterProfile.HasZombieMerman)
+        if (_ai003FighterProfile.HasZombieMerman ||
+            _ai003FighterProfile.HasCreatureFromTheDeep)
         {
             var fluids = main?.FluidSystem;
             if (fluids != null)
@@ -1439,7 +1473,8 @@ public partial class Enemy
             }
             if (wet && targetValid && target != null)
                 wetTargetCanHit = Ai003WorldCanHit(target, 0f);
-            if (!wet && onFloor && targetValid && target != null &&
+            if (_ai003FighterProfile.HasZombieMerman &&
+                !wet && onFloor && targetValid && target != null &&
                 playerBottom > selfTop &&
                 horizontalDistancePx < Ai003FighterExpertHorizontalLimitPx &&
                 Ai003WorldCanHit(target))
@@ -1455,6 +1490,15 @@ public partial class Enemy
                         : heightTiles < 11 ? 10.6f
                         : 11f;
                 }
+            }
+            if (_ai003FighterProfile.HasCreatureFromTheDeep && Health != null)
+            {
+                // NPC.cs 47388/47439: wet knockBackResist=0; dry 0.4 scaled by
+                // difficulty. Repo uses inverted 1 - knockBackResist.
+                float knockbackResist = wet
+                    ? 0f
+                    : Ai003CreatureDeepKnockbackResist(main?.WorldDifficulty);
+                Health.KnockbackResistance = 1f - knockbackResist;
             }
         }
 
@@ -1571,7 +1615,8 @@ public partial class Enemy
         float stateAlong = Horizontal3(_ai003FighterState.VelocityPx).Dot(stateHeading);
         if (onFloor && stepPossible && _ai003FighterState.VelocityPx.Y <= 0.001f &&
             stateAlong > 0.05f &&
-            !(_ai003FighterProfile.HasZombieMerman && wet))
+            !((_ai003FighterProfile.HasZombieMerman ||
+                _ai003FighterProfile.HasCreatureFromTheDeep) && wet))
         {
             GlobalPosition += Vector3.Up * (Constants.BlockSize + 0.02f) +
                 stateHeading * (radius + 0.08f);
@@ -1599,9 +1644,10 @@ public partial class Enemy
                 float into = horizontal.Dot(normalHorizontal);
                 if (into < 0f)
                 {
-                    if (_ai003FighterProfile.HasZombieMerman && wet)
+                    if ((_ai003FighterProfile.HasZombieMerman ||
+                         _ai003FighterProfile.HasCreatureFromTheDeep) && wet)
                     {
-                        // Wet branch flips collideX velocity each tick.
+                        // Wet branches flip collideX velocity each tick.
                         horizontal -= normalHorizontal * (2f * into);
                     }
                     else
@@ -1616,19 +1662,23 @@ public partial class Enemy
 
     }
 
-    private static float Ai003ButcherKnockbackResist(string? difficulty)
+    private static float Ai003DifficultyKnockbackMultiplier(string? difficulty)
     {
-        // GetKnockbackMultiplier_ScaledByDifficulty(0.25f):
-        // KnockbackToEnemiesMultiplier is 1.0 at Classic, 0.9 at Expert,
-        // 0.8 at Master/Legendary (Journey clamps to Classic 1.0).
-        float difficultyMultiplier = difficulty switch
+        // KnockbackToEnemiesMultiplier is 1.0 at Classic/Journey, 0.9 at
+        // Expert, 0.8 at Master/Legendary.
+        return difficulty switch
         {
             "Expert" => 0.9f,
             "Master" or "Legendary" => 0.8f,
             _ => 1f,
         };
-        return Ai003FighterButcherKnockbackResist * difficultyMultiplier;
     }
+
+    private static float Ai003ButcherKnockbackResist(string? difficulty) =>
+        Ai003FighterButcherKnockbackResist * Ai003DifficultyKnockbackMultiplier(difficulty);
+
+    private static float Ai003CreatureDeepKnockbackResist(string? difficulty) =>
+        Ai003FighterCreatureDeepKnockbackResist * Ai003DifficultyKnockbackMultiplier(difficulty);
 
     private static int Ai003NailheadShotDamage(string? difficulty)
     {

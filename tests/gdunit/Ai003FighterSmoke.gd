@@ -170,6 +170,7 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["Psycho", 3.75],
 		["Nailhead", 0.75],
 		["ZombieMerman", 1.5],
+		["CreatureFromTheDeep", 2.0],
 		["Butcher", 3.0],
 	]
 	for row in roster:
@@ -193,6 +194,11 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 			if str(row[0]) == "ZombieMerman":
 				assert_bool(bool(enemy.Ai003HasZombieMerman)).is_true()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_true()
+			if str(row[0]) == "CreatureFromTheDeep":
+				assert_bool(bool(enemy.Ai003HasCreatureFromTheDeep)).is_true()
+				assert_bool(bool(enemy.Ai003HasZombieMerman)).is_false()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_true()
+				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
 			if str(row[0]) == "Butcher":
 				assert_bool(bool(enemy.Ai003HasButcher)).is_true()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_true()
@@ -577,6 +583,73 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		assert_float(float(butcher.Health.KnockbackResistance)).is_equal_approx(0.8, 0.001)
 		world.SetWorldDifficulty("Classic")
 		await _free_enemy(butcher)
+
+	# CreatureFromTheDeep 461: dry speed/knockback, wet 19/20 swim, cap-10 exit.
+	var deep = _spawn_fighter(world, "CreatureFromTheDeep", Vector3(base_x, floor_y + 1.2, base_z))
+	assert_object(deep).is_not_null()
+	if deep != null:
+		assert_bool(bool(deep.Ai003HasCreatureFromTheDeep)).is_true()
+		assert_bool(bool(deep.Ai003DoorPushAllowed)).is_true()
+		assert_bool(bool(deep.Ai003DoorNeedsBloodMoon)).is_false()
+		world.SetWorldDifficulty("Classic")
+		_place_fighter(deep, base_x, base_z, floor_y, Vector3.LEFT)
+		player.global_position = deep.global_position + Vector3(-4.0, 0.0, 0.0)
+		var deep_start: Vector3 = deep.global_position
+		deep.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3(-0.2, 0.0, 0.0), Vector3.LEFT)
+		deep.AdvanceAi003FighterForTest(1)
+		assert_float(float(deep.Ai003VelocityPx.x)).is_equal_approx(-0.27, 0.01)
+		assert_float(float(deep.Health.KnockbackResistance)).is_equal_approx(0.6, 0.001)
+		deep.AdvanceAi003FighterForTest(29)
+		assert_float(absf(float(deep.Ai003VelocityPx.x))).is_equal_approx(2.0, 0.05)
+		assert_float(deep.global_position.x).is_less(deep_start.x - 0.8)
+		# Dry difficulty scaling: 0.4 * 0.9 Expert=.36 => repo .64; Master .32 => .68.
+		world.SetWorldDifficulty("Expert")
+		_place_fighter(deep, base_x, base_z, floor_y, Vector3.LEFT)
+		player.global_position = deep.global_position + Vector3(-4.0, 0.0, 0.0)
+		deep.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3.ZERO, Vector3.LEFT)
+		deep.AdvanceAi003FighterForTest(1)
+		assert_float(float(deep.Health.KnockbackResistance)).is_equal_approx(0.64, 0.001)
+		world.SetWorldDifficulty("Master")
+		_place_fighter(deep, base_x, base_z, floor_y, Vector3.LEFT)
+		player.global_position = deep.global_position + Vector3(-4.0, 0.0, 0.0)
+		deep.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3.ZERO, Vector3.LEFT)
+		deep.AdvanceAi003FighterForTest(1)
+		assert_float(float(deep.Health.KnockbackResistance)).is_equal_approx(0.68, 0.001)
+		world.SetWorldDifficulty("Classic")
+		# Wet form: pool high above arena, 19/20 steering toward +X target.
+		var deep_water_center := Vector3(base_x, floor_y + 25.0, base_z)
+		world.FluidSystem.AddFluidBox("TestDeepWater", 1, deep_water_center, Vector3(24.0, 10.0, 10.0))
+		player.global_position = deep_water_center + Vector3(10.0, 0.0, 0.0)
+		deep.global_position = deep_water_center
+		deep.ResetAi003FighterForTest(Vector3.RIGHT)
+		await get_tree().physics_frame
+		deep.AdvanceAi003FighterForTest(1)
+		assert_bool(bool(deep.Ai003WasWet)).is_true()
+		assert_float(float(deep.Ai003VelocityPx.x)).is_equal_approx(0.25, 0.01)
+		assert_float(float(deep.Health.KnockbackResistance)).is_equal_approx(1.0, 0.001)
+		assert_float(float(deep.Ai003Alpha)).is_equal_approx(0.0, 0.001)
+		var deep_wet_x0: float = deep.global_position.x
+		deep.AdvanceAi003FighterForTest(40)
+		assert_bool(bool(deep.Ai003WasWet)).is_true()
+		assert_float(float(deep.Ai003VelocityPx.x)).is_greater(4.0)
+		assert_float(float(deep.Ai003VelocityPx.x)).is_less_equal(5.0)
+		assert_float(absf(float(deep.Ai003VelocityPx.y))).is_less(0.2)
+		assert_float(deep.global_position.x).is_greater(deep_wet_x0 + 2.0)
+		var deep_vx := float(deep.Ai003VelocityPx.x)
+		var deep_vy := float(deep.Ai003VelocityPx.y)
+		var deep_speed := sqrt(deep_vx * deep_vx + deep_vy * deep_vy)
+		var deep_exit_speed := minf(10.0, deep_speed * 2.0)
+		# Dry above pool: cap-10 exit burst, gravity resumes, dry knockback .6.
+		deep.global_position = deep_water_center + Vector3(0.0, 6.0, 0.0)
+		player.global_position = deep.global_position + Vector3(6.0, 0.0, 0.0)
+		deep.AdvanceAi003FighterForTest(1)
+		assert_bool(bool(deep.Ai003WasWet)).is_false()
+		assert_float(float(deep.Health.KnockbackResistance)).is_equal_approx(0.6, 0.001)
+		assert_float(float(deep.Ai003VelocityPx.x)).is_equal_approx(
+			deep_vx / deep_speed * deep_exit_speed, 0.05)
+		assert_float(float(deep.Ai003VelocityPx.y)).is_equal_approx(
+			deep_vy / deep_speed * deep_exit_speed - 0.3, 0.05)
+		await _free_enemy(deep)
 
 	# Nailhead 463: justHit + roll -> 3..5 Projectile 498 nails with 30-tick cooldown.
 	var nailhead = _spawn_fighter(world, "Nailhead", Vector3(base_x - 2.0, floor_y + 1.2, base_z))

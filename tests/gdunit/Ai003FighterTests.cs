@@ -417,6 +417,20 @@ public partial class Ai003FighterTests
         AssertBool(butcher.CanLunge).IsFalse();
         AssertBool(butcher.HasSwipeAttack).IsFalse();
 
+        // Creature from the Deep 461: speed 2/.07/.8, dry/wet two-form swim.
+        var creature = Enemy.ResolveAi003FighterProfile("CreatureFromTheDeep");
+        AssertBool(creature.Valid).IsTrue();
+        AssertFloat(creature.BaseMaxSpeedPx).IsEqual(2f);
+        AssertFloat(creature.AccelPx).IsEqual(0.07f);
+        AssertFloat(creature.Drag).IsEqual(0.8f);
+        AssertBool(creature.HasCreatureFromTheDeep).IsTrue();
+        AssertBool(creature.HasZombieMerman).IsFalse();
+        AssertBool(creature.DoorPushAllowed).IsTrue();
+        AssertBool(creature.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(creature.DayDiscouragedImmune).IsFalse();
+        AssertBool(creature.CanLunge).IsFalse();
+        AssertBool(creature.HasSwipeAttack).IsFalse();
+
         AssertBool(Enemy.ResolveAi003FighterProfile("SkeletonArcher").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BoneThrowingSkeleton").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("DesertGhoul").Valid).IsFalse();
@@ -991,6 +1005,114 @@ public partial class Ai003FighterTests
         AssertBool(door.DoorBreakRequested).IsTrue();
         AssertBool(door.DoorInteractRequested).IsFalse();
         AssertFloat(door.VelocityPx.X).IsEqualApprox(-0.5f, 0.001f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void CreatureFromTheDeepDrySpeedWetSteeringAndCap10Exit()
+    {
+        var deep = Enemy.ResolveAi003FighterProfile("CreatureFromTheDeep");
+
+        // Dry speed 2/.07/.8, no spawn-burst alpha or upward launch.
+        var first = State();
+        first = Enemy.StepAi003FighterState(first, deep, Ctx());
+        AssertFloat(first.VelocityPx.X).IsEqualApprox(0.07f, 0.001f);
+        AssertFloat(first.VelocityPx.Y).IsEqual(0f);
+        var cruise = State();
+        for (int i = 0; i < 80; i++)
+            cruise = Enemy.StepAi003FighterState(cruise, deep, Ctx());
+        AssertFloat(cruise.VelocityPx.X).IsEqualApprox(2f, 0.001f);
+        var over = State(velocity: new Vector3(3f, 0f, 0f));
+        over = Enemy.StepAi003FighterState(over, deep, Ctx());
+        AssertFloat(over.VelocityPx.X).IsEqualApprox(2.4f, 0.001f); // 3*.8
+        var alphaKept = State();
+        alphaKept.Alpha = 100f;
+        alphaKept = Enemy.StepAi003FighterState(alphaKept, deep, Ctx());
+        AssertFloat(alphaKept.Alpha).IsEqual(100f);
+
+        // Wet LOS steering: (v*19 + targetDir*5)/20, always speed 5 target.
+        var swim = State();
+        swim = Enemy.StepAi003FighterState(swim, deep,
+            Ctx(wet: true, wetTargetCanHit: true, horizDist: 100f, vertDelta: 0f));
+        AssertBool(swim.WasWet).IsTrue();
+        AssertFloat(swim.VelocityPx.X).IsEqualApprox(0.25f, 0.001f);
+        AssertFloat(swim.VelocityPx.Y).IsEqualApprox(0f, 0.001f);
+        AssertFloat(swim.Alpha).IsEqual(0f);
+
+        // Sinking has no 29/30 damping: (0,-10) -> (-10*19)/20 = -9.5.
+        var sinking = State(velocity: new Vector3(0f, -10f, 0f));
+        sinking = Enemy.StepAi003FighterState(sinking, deep,
+            Ctx(wet: true, wetTargetCanHit: true, horizDist: 100f, vertDelta: 0f));
+        AssertFloat(sinking.VelocityPx.X).IsEqualApprox(0.25f, 0.001f);
+        AssertFloat(sinking.VelocityPx.Y).IsEqualApprox(-9.5f, 0.001f);
+
+        // Vertical target still uses constant 5 desired speed.
+        var above = State();
+        above = Enemy.StepAi003FighterState(above, deep,
+            Ctx(wet: true, wetTargetCanHit: true, targetHeading: Vector3.Right,
+                horizDist: 0f, vertDelta: 100f));
+        AssertFloat(above.VelocityPx.X).IsEqualApprox(0f, 0.001f);
+        AssertFloat(above.VelocityPx.Y).IsEqualApprox(0.25f, 0.001f);
+
+        // Zero target delta still damps velocity by 19/20.
+        var zeroTarget = State(velocity: new Vector3(1f, 0f, 0f));
+        zeroTarget = Enemy.StepAi003FighterState(zeroTarget, deep,
+            Ctx(wet: true, wetTargetCanHit: true, horizDist: 0f, vertDelta: 0f));
+        AssertFloat(zeroTarget.VelocityPx.X).IsEqualApprox(0.95f, 0.001f);
+
+        // Wet no-LOS: num6=5 => (dir+up).Normalized*0.5 from zero velocity.
+        var noLos = State();
+        noLos = Enemy.StepAi003FighterState(noLos, deep,
+            Ctx(wet: true, wetTargetCanHit: false, targetHeading: Vector3.Right));
+        Vector3 diag = new Vector3(1f, 1f, 0f).Normalized() * 0.5f;
+        AssertFloat(noLos.VelocityPx.X).IsEqualApprox(diag.X, 0.001f);
+        AssertFloat(noLos.VelocityPx.Y).IsEqualApprox(diag.Y, 0.001f);
+
+        // Rising no-LOS uses num6=8 and *9/10 blend.
+        var risingNoLos = State(velocity: new Vector3(0f, 5f, 0f));
+        risingNoLos = Enemy.StepAi003FighterState(risingNoLos, deep,
+            Ctx(wet: true, wetTargetCanHit: false, targetHeading: Vector3.Right));
+        Vector3 upVec = new Vector3(1f, 1f, 0f).Normalized() * 8f;
+        AssertFloat(risingNoLos.VelocityPx.X).IsEqualApprox(upVec.X / 10f, 0.001f);
+        AssertFloat(risingNoLos.VelocityPx.Y).IsEqualApprox((45f + upVec.Y) / 10f, 0.001f);
+
+        // Sinking no-LOS uses num6=3 and *24/25 blend.
+        var sinkNoLos = State(velocity: new Vector3(0f, -10f, 0f));
+        sinkNoLos = Enemy.StepAi003FighterState(sinkNoLos, deep,
+            Ctx(wet: true, wetTargetCanHit: false, targetHeading: Vector3.Right));
+        Vector3 sinkVec = new Vector3(1f, 1f, 0f).Normalized() * 3f;
+        AssertFloat(sinkNoLos.VelocityPx.X).IsEqualApprox(sinkVec.X / 25f, 0.001f);
+        AssertFloat(sinkNoLos.VelocityPx.Y).IsEqualApprox((-240f + sinkVec.Y) / 25f, 0.001f);
+
+        // Velocity sign overrides facing for no-LOS swim direction.
+        var left = State(velocity: new Vector3(-10f, 0f, 0f));
+        left = Enemy.StepAi003FighterState(left, deep,
+            Ctx(wet: true, wetTargetCanHit: false, targetHeading: Vector3.Right));
+        Vector3 leftVec = new Vector3(-1f, 1f, 0f).Normalized() * 5f;
+        AssertFloat(left.Heading.X).IsEqualApprox(-1f, 0.001f);
+        AssertFloat(left.VelocityPx.X).IsEqualApprox((-90f + leftVec.X) / 10f, 0.001f);
+        AssertFloat(left.VelocityPx.Y).IsEqualApprox(leftVec.Y / 10f, 0.001f);
+
+        // Exit burst doubles speed with cap 10, gravity applies same tick.
+        var exit = State(velocity: new Vector3(3f, 4f, 0f));
+        exit.WasWet = true;
+        exit = Enemy.StepAi003FighterState(exit, deep, Ctx(onFloor: false));
+        AssertBool(exit.WasWet).IsFalse();
+        AssertBool(exit.JumpedThisTick).IsTrue();
+        AssertFloat(exit.VelocityPx.X).IsEqualApprox(6f, 0.001f);
+        AssertFloat(exit.VelocityPx.Y).IsEqualApprox(7.7f, 0.001f);
+        var exitCap = State(velocity: new Vector3(8f, 0f, 0f));
+        exitCap.WasWet = true;
+        exitCap = Enemy.StepAi003FighterState(exitCap, deep, Ctx(onFloor: false));
+        AssertFloat(exitCap.VelocityPx.X).IsEqualApprox(10f, 0.001f);
+        AssertFloat(exitCap.VelocityPx.Y).IsEqualApprox(-0.3f, 0.001f);
+
+        // flag8=true generic door opens after accumulating 5+5 progress.
+        var door = State(ai1: 5f, ai2: 59f, velocity: new Vector3(0.5f, 0f, 0f));
+        door = Enemy.StepAi003FighterState(door, deep, Ctx(doorAhead: true));
+        AssertFloat(door.Ai1).IsEqual(10f);
+        AssertBool(door.DoorInteractRequested).IsTrue();
+        AssertBool(door.DoorBreakRequested).IsFalse();
     }
 
     [TestCase]

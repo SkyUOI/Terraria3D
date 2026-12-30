@@ -4,8 +4,8 @@
 - NPC_669.png (Stinkbug, 8 frames of 26x20): copied as-is.
 - NPC_444.png (GoldButterfly, 3 frames of 24x24): vanilla sheet is 24x74 with
   two blank padding rows; trim to 24x72 so frame slicing is exact.
-- NPC_356_Monarch.png (Butterfly style 1 of 8): first 3 frames (24x72) of the
-  24-frame 24x576 sheet. Other butterfly styles remain a documented deviation.
+- Butterfly uses the existing full 24-frame (8 styles x 3 frames) NPC_356.png
+  sheet directly; style selection happens at spawn time.
 
 Offline authoring script only. Runtime loads only res://resources/images/*.
 """
@@ -46,7 +46,6 @@ def main() -> None:
     shutil.copyfile(stinkbug_src, OUT_DIR / "NPC_669.png")
     print(f"copied NPC_669.png -> {OUT_DIR / 'NPC_669.png'}")
     crop_frames("NPC_444.png", "NPC_444.png", 3)
-    crop_frames("NPC_356.png", "NPC_356_Monarch.png", 24)
 
 
 if __name__ == "__main__":

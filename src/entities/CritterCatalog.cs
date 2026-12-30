@@ -21,7 +21,8 @@ public readonly record struct CritterInfo(
     bool Catchable = true,
     bool RainOnly = false,
     float MaxWindAbs = float.PositiveInfinity,
-    string SpriteSheet = "")
+    string SpriteSheet = "",
+    int SheetFrames = 0)
 {
     public float WorldWidth => WidthPx * CritterCatalog.Pixel;
     public float WorldHeight => HeightPx * CritterCatalog.Pixel;
@@ -49,12 +50,42 @@ public static class CritterCatalog
     /// <summary>Vanilla NPC.TooWindyForButterflies: Math.Abs(Main.windSpeedTarget) >= 0.4f.</summary>
     public const float TooWindyForButterfliesThreshold = 0.4f;
 
+    /// <summary>Vanilla butterfly catch items 1994..2001 indexed by style ai[2] 1..8.</summary>
+    public static readonly string[] ButterflyCatchItems =
+    [
+        "MonarchButterfly", "PurpleEmperorButterfly", "RedAdmiralButterfly", "UlyssesButterfly",
+        "SulphurButterfly", "TreeNymphButterfly", "ZebraSwallowtailButterfly", "JuliaButterfly",
+    ];
+
+    public static string ButterflyCatchItemForStyle(int style) =>
+        ButterflyCatchItems[Math.Clamp(style, 1, ButterflyCatchItems.Length) - 1];
+
+    /// <summary>
+    /// Vanilla NPC.AI_065_Butterflies ai[2] style roll: Main.rand.Next(100) mapped through
+    /// the nested ternary (styles 1..8 with probabilities 25,2,6,15,22,1,19,10 percent).
+    /// </summary>
+    public static int ButterflyStyleForRoll(int roll)
+    {
+        int r = ((roll % 100) + 100) % 100;
+        return r switch
+        {
+            0 => 6,
+            < 3 => 2,
+            < 9 => 3,
+            < 19 => 8,
+            < 34 => 4,
+            < 53 => 7,
+            < 75 => 5,
+            _ => 1,
+        };
+    }
+
     private static CritterInfo C(string item, string type, int sheet, int frames, int w, int h,
         bool flies, string[] biomes, DepthLayer[] depths, bool night = false, bool day = false,
         int weight = 10, bool catchable = true, bool rainOnly = false,
-        float maxWindAbs = float.PositiveInfinity, string spriteSheet = "") =>
+        float maxWindAbs = float.PositiveInfinity, string spriteSheet = "", int sheetFrames = 0) =>
         new(item, type, sheet, frames, w, h, flies, biomes, depths, night, day, weight, catchable,
-            rainOnly, maxWindAbs, spriteSheet);
+            rainOnly, maxWindAbs, spriteSheet, sheetFrames);
 
     private static readonly DepthLayer[] Surface = [DepthLayer.Surface];
     private static readonly DepthLayer[] SurfaceUnderground = [DepthLayer.Surface, DepthLayer.Underground];
@@ -174,8 +205,9 @@ public static class CritterCatalog
     /// </summary>
     internal static readonly CritterInfo[] CalmDayCritters =
     [
+        // Full NPC_356 sheet has 8 styles x 3 frames (24 frames); each spawn selects a style.
         C("MonarchButterfly", "Butterfly", 356, 3, 24, 24, true, ["Forest", "Hallow"], Surface,
-            day: true, weight: 1, spriteSheet: "NPC_356_Monarch"),
+            day: true, weight: 1, sheetFrames: 24),
         C("GoldButterfly", "GoldButterfly", 444, 3, 24, 24, true, ["Forest", "Hallow"], Surface,
             day: true, weight: 1),
         C("Stinkbug", "Stinkbug", 669, 8, 26, 20, true, ["Forest", "Hallow"], Surface,
@@ -244,6 +276,11 @@ public static class CritterCatalog
         {
             if (string.IsNullOrEmpty(info.ItemId)) continue;
             byItem.TryAdd(info.ItemId, info);
+        }
+        if (byItem.TryGetValue("MonarchButterfly", out var butterflyInfo))
+        {
+            foreach (var butterflyItem in ButterflyCatchItems)
+                byItem.TryAdd(butterflyItem, butterflyInfo);
         }
         return byItem;
     }

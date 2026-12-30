@@ -315,6 +315,7 @@ func test_calm_day_forest_spawns_stinkbug_butterfly_and_gold_butterfly() -> void
 	spawner.WindyDayCritterGateRollOverrideForTest = 999
 	spawner.CalmDayCritterGoldRollOverrideForTest = 1
 	spawner.CalmDayCritterExtraRollsForTest = 0
+	spawner.ButterflyStyleOverrideForTest = 1
 
 	# Gate < 62: Stinkbug (NPC 669, catch item Stinkbug).
 	spawner.CalmDayCritterGateRollOverrideForTest = 0
@@ -334,7 +335,7 @@ func test_calm_day_forest_spawns_stinkbug_butterfly_and_gold_butterfly() -> void
 			assert_bool(node.get_node_or_null("Critter3dModel") != null).is_true()
 	await _clear_critters()
 
-	# Gate 62..157: Butterfly (style 1 Monarch, trimmed NPC_356_Monarch sprite).
+	# Gate 62..157: Butterfly (style 1 Monarch, full 24-frame NPC_356 sheet subrange).
 	spawner.CalmDayCritterGateRollOverrideForTest = 100
 	assert_bool(spawner.AttemptAmbientCritterSpawnForTest()).is_true()
 	assert_str(str(spawner.LastAmbientCritterTypeId)).is_equal("Butterfly")
@@ -346,8 +347,11 @@ func test_calm_day_forest_spawns_stinkbug_butterfly_and_gold_butterfly() -> void
 			var sprite = node.get_node_or_null("Hd2dSprite")
 			assert_object(sprite).is_not_null()
 			if sprite != null:
-				assert_str(str(sprite.SpriteName)).is_equal("NPC_356_Monarch")
-				assert_int(int(sprite.TotalFrames)).is_equal(3)
+				assert_str(str(sprite.SpriteName)).is_equal("NPC_356")
+				assert_int(int(sprite.TotalFrames)).is_equal(24)
+				assert_int(int(sprite.WalkStartFrame)).is_equal(0)
+				assert_int(int(sprite.IdleFrame)).is_equal(0)
+				assert_int(int(sprite.WalkFrameCount)).is_equal(3)
 			assert_bool(node.get_node_or_null("Critter3dModel") != null).is_true()
 	await _clear_critters()
 
@@ -402,7 +406,7 @@ func test_calm_day_forest_spawns_stinkbug_butterfly_and_gold_butterfly() -> void
 	# Restore and verify direct spawn/catch metadata for all three.
 	cycle.SetMinutes(600.0)
 	events.SetWindForTest(0.2, 0.2)
-	for entry in [["Stinkbug", 669, 8, "Stinkbug"], ["Butterfly", 356, 3, "MonarchButterfly"], ["GoldButterfly", 444, 3, "GoldButterfly"]]:
+	for entry in [["Stinkbug", 669, 8, "Stinkbug"], ["Butterfly", 356, 24, "MonarchButterfly"], ["GoldButterfly", 444, 3, "GoldButterfly"]]:
 		var direct = spawner.SpawnAmbientCritterForTest(str(entry[0]), player.global_position + Vector3(1.0, 0.5, 0.0))
 		assert_object(direct).override_failure_message("Could not spawn " + str(entry[0])).is_not_null()
 		if direct != null:
@@ -411,4 +415,92 @@ func test_calm_day_forest_spawns_stinkbug_butterfly_and_gold_butterfly() -> void
 			var sprite = direct.get_node_or_null("Hd2dSprite")
 			if sprite != null:
 				assert_int(int(sprite.TotalFrames)).is_equal(int(entry[2]))
+	await Helper.dispose_world(self, world)
+
+
+func test_butterfly_eight_styles_and_exact_firefly_chance_gates() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+	var spawner = world.SpawnManager
+	var cycle = world.DayCycleNode
+	cycle.SetMinutes(600.0)
+	events.SetWindForTest(0.2, 0.2)
+	events.SetRain(false)
+	spawner.CalmDayCritterGateRollOverrideForTest = -1
+	spawner.WindyDayCritterGateRollOverrideForTest = -1
+	spawner.CalmDayCritterGoldRollOverrideForTest = 1
+	spawner.CalmDayCritterExtraRollsForTest = 0
+	spawner.WindyDayCritterExtraRollsForTest = 0
+	spawner.ButterflyStyleOverrideForTest = -1
+
+	# Vanilla Next(stinkBugChance)==0 / Next(butterflyChance)==0 gates.
+	spawner.SetFireFlyChancesForTest(1, 999999)
+	assert_bool(spawner.AttemptAmbientCritterSpawnForTest()).override_failure_message(
+		"StinkbugChance=1 must deterministically spawn a Stinkbug").is_true()
+	assert_int(_critter_count("Stinkbug")).is_equal(1)
+	await _clear_critters()
+	spawner.SetFireFlyChancesForTest(999999, 1)
+	assert_bool(spawner.AttemptAmbientCritterSpawnForTest()).is_true()
+	assert_str(str(spawner.LastAmbientCritterTypeId)).is_equal("Butterfly")
+	assert_int(_critter_count("Butterfly")).is_equal(1)
+	await _clear_critters()
+	spawner.SetFireFlyChancesForTest(999999, 999999)
+	spawner.AttemptAmbientCritterSpawnForTest()
+	assert_int(_critter_count("Stinkbug")).is_equal(0)
+	assert_int(_critter_count("Butterfly")).is_equal(0)
+	await _clear_critters()
+
+	# Windy branch uses Next(butterflyChance / 2) == 0.
+	events.SetWindForTest(0.45, 0.45)
+	spawner.SetFireFlyChancesForTest(999999, 2)
+	assert_bool(spawner.AttemptAmbientCritterSpawnForTest()).override_failure_message(
+		"butterflyChance=2 -> Next(1)==0 must spawn LadyBug in windy branch").is_true()
+	assert_int(_critter_count("LadyBug")).is_equal(1)
+	await _clear_critters()
+	spawner.SetFireFlyChancesForTest(999999, 999999)
+	spawner.AttemptAmbientCritterSpawnForTest()
+	assert_int(_critter_count("LadyBug")).is_equal(0)
+	await _clear_critters()
+
+	# Rerolled setFireFlyChance values stay in vanilla domains and one branch is unset.
+	for _i in range(20):
+		spawner.RollFireFlyChancesForTest()
+		var stink := int(spawner.StinkBugChanceForTest)
+		var butterfly := int(spawner.ButterflyChanceForTest)
+		var fly := int(spawner.FireFlyChanceForTest)
+		assert_bool(stink == 999999 or (stink >= 1 and stink <= 13)).override_failure_message(
+			"stinkBugChance out of vanilla setFireFlyChance domain: %d" % stink).is_true()
+		assert_bool(butterfly == 999999 or (butterfly >= 1 and butterfly <= 20)).override_failure_message(
+			"butterflyChance out of vanilla setFireFlyChance domain: %d" % butterfly).is_true()
+		assert_bool(stink == 999999 or butterfly == 999999).override_failure_message(
+			"Stinkbug and butterfly branches are mutually exclusive in vanilla").is_true()
+		assert_bool(fly == 999999 or (fly >= 5 and fly <= 9) or (fly >= 10 and fly <= 59)).is_true()
+
+	# All 8 Butterfly styles select the matching 3-frame subrange and catch item.
+	var items := [
+		"MonarchButterfly", "PurpleEmperorButterfly", "RedAdmiralButterfly", "UlyssesButterfly",
+		"SulphurButterfly", "TreeNymphButterfly", "ZebraSwallowtailButterfly", "JuliaButterfly",
+	]
+	events.SetWindForTest(0.2, 0.2)
+	for style in range(1, 9):
+		var bfly = spawner.SpawnButterflyWithStyleForTest(
+			player.global_position + Vector3(1.0, 0.5, 0.0), style)
+		assert_object(bfly).override_failure_message("Could not spawn Butterfly style %d" % style).is_not_null()
+		if bfly == null:
+			continue
+		bfly.set_physics_process(false)
+		assert_str(str(bfly.TypeId)).is_equal("Butterfly")
+		assert_str(str(bfly.CatchItemId)).override_failure_message(
+			"Butterfly style %d catch item" % style).is_equal(str(items[style - 1]))
+		var sprite = bfly.get_node_or_null("Hd2dSprite")
+		assert_object(sprite).is_not_null()
+		if sprite != null:
+			var start := (style - 1) * 3
+			assert_str(str(sprite.SpriteName)).is_equal("NPC_356")
+			assert_int(int(sprite.TotalFrames)).is_equal(24)
+			assert_int(int(sprite.WalkStartFrame)).is_equal(start)
+			assert_int(int(sprite.IdleFrame)).is_equal(start)
+			assert_int(int(sprite.WalkFrameCount)).is_equal(3)
 	await Helper.dispose_world(self, world)

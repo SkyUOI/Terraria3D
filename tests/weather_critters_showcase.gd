@@ -3,6 +3,7 @@ extends SceneTree
 # Rendered Vulkan showcase for WEATHER-VANILLA-PARITY-ROUND3/ROUND5:
 # 01: Vanilla NPC 604/605 LadyBug/GoldLadyBug and 356/444/669 Butterfly/GoldButterfly/Stinkbug.
 # 02..06: Bestiary detail pages for each critter after sighting.
+# 07: All 8 vanilla Butterfly styles (NPC_356 24-frame sheet, 3-frame subranges).
 # Run via capture-game.sh at 1536x900, 1280x720 and 1024x768.
 
 var output := OS.get_environment("SCREENSHOT_DIR")
@@ -76,6 +77,7 @@ func setup_world() -> bool:
 	scene.WorldEvents.set_process(false)
 	scene.WorldEvents.SetRain(false)
 	scene.WorldEvents.SetWindForTest(0.5, 0.5)
+	scene.SpawnManager.ButterflyStyleOverrideForTest = 1
 	ui.visible = true
 
 	cam = Camera3D.new()
@@ -197,6 +199,24 @@ func run() -> void:
 		await _close_bestiary()
 		ok = ok and found
 		shot_index += 1
+	# 07: all 8 Butterfly styles staged with explicit ai[2] style indices.
+	for style in range(1, 9):
+		var bfly = scene.SpawnManager.SpawnButterflyWithStyleForTest(
+			floor_top + Vector3(-4.9 + (style - 1) * 1.4, 2.0, -0.5), style)
+		if bfly == null:
+			ok = false
+			continue
+		bfly.set_physics_process(false)
+		bfly.velocity = Vector3.ZERO
+		bfly.global_position = floor_top + Vector3(-4.9 + (style - 1) * 1.4, 0.45, -0.5)
+		bfly.rotation = Vector3.ZERO
+		var bfly_sprite = bfly.get_node_or_null("Hd2dSprite")
+		if bfly_sprite != null:
+			bfly_sprite.set_process(false)
+	cam.global_position = floor_top + Vector3(0.0, 1.35, -6.0)
+	cam.look_at(floor_top + Vector3(0.0, 0.55, -0.5), Vector3.UP)
+	await create_timer(0.4).timeout
+	await shot("07_butterfly_styles")
 	print("Weather critters showcase complete: ok=%s spawned=%d bestiary=%s" % [
 		str(ok), spawned.size(), str(bestiary_ok)])
 	scene.queue_free()

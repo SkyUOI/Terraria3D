@@ -1043,6 +1043,17 @@ public partial class WorldEventManager
         int worldSpanY = Mathf.Max(1, WorldPlan.SkyCeilingY - WorldPlan.MinWorldY);
         int skyBand = Mathf.Max(1, Mathf.RoundToInt(worldSpanY * 0.05f));
         int voxelY = WorldPlan.SkyCeilingY - RollRange(0, skyBand);
+        // Vanilla WorldGen.UpdateWorld skips the spawn when Collision.SolidCollision(
+        // position4, 32, 32) is true. 32 px = 2 tiles; check the 3x3 surface columns
+        // around the target against the sky-band altitude.
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                if (BiomeDetector.GetPlayableSurfaceHeight(vx + dx, vz + dz) + 1 >= voxelY)
+                    return;
+            }
+        }
         Vector3 pos = terrain.ToGlobal(new Vector3(vx + 0.5f, voxelY, vz + 0.5f));
 
         int type = 71; // CopperCoin

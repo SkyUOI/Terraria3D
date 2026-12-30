@@ -112,12 +112,12 @@ public partial class WeatherCritterParityTests
         Init();
         AssertInt(CritterCatalog.All.Length).IsEqual(42);
 
-        var expected = new (string TypeId, string ItemId, int Sheet, int Frames, string SpriteSheet,
-            int Width, int Height)[]
+        var expected = new (string TypeId, string ItemId, int Sheet, int Frames, int SheetFrames,
+            string SpriteSheet, int Width, int Height)[]
         {
-            ("Butterfly", "MonarchButterfly", 356, 3, "NPC_356_Monarch", 24, 24),
-            ("GoldButterfly", "GoldButterfly", 444, 3, "", 24, 24),
-            ("Stinkbug", "Stinkbug", 669, 8, "", 26, 20),
+            ("Butterfly", "MonarchButterfly", 356, 3, 24, "", 24, 24),
+            ("GoldButterfly", "GoldButterfly", 444, 3, 0, "", 24, 24),
+            ("Stinkbug", "Stinkbug", 669, 8, 0, "", 26, 20),
         };
         foreach (var e in expected)
         {
@@ -126,6 +126,7 @@ public partial class WeatherCritterParityTests
             AssertString(info.ItemId).OverrideFailureMessage($"{e.TypeId} catch item").IsEqual(e.ItemId);
             AssertInt(info.Sheet).OverrideFailureMessage($"{e.TypeId} sheet").IsEqual(e.Sheet);
             AssertInt(info.Frames).OverrideFailureMessage($"{e.TypeId} frames").IsEqual(e.Frames);
+            AssertInt(info.SheetFrames).OverrideFailureMessage($"{e.TypeId} sheet frames").IsEqual(e.SheetFrames);
             AssertString(info.SpriteSheet).OverrideFailureMessage($"{e.TypeId} sprite sheet").IsEqual(e.SpriteSheet);
             AssertInt(info.WidthPx).OverrideFailureMessage($"{e.TypeId} width").IsEqual(e.Width);
             AssertInt(info.HeightPx).OverrideFailureMessage($"{e.TypeId} height").IsEqual(e.Height);
@@ -142,9 +143,10 @@ public partial class WeatherCritterParityTests
             AssertObject(texture).OverrideFailureMessage($"Missing {spriteName}.png").IsNotNull();
             if (texture != null)
             {
-                AssertInt(texture.GetHeight() % e.Frames).OverrideFailureMessage(
-                    $"{spriteName} height not divisible by {e.Frames} frames").IsEqual(0);
-                AssertInt(texture.GetHeight() / e.Frames).OverrideFailureMessage(
+                int sheetFrames = e.SheetFrames > 0 ? e.SheetFrames : e.Frames;
+                AssertInt(texture.GetHeight() % sheetFrames).OverrideFailureMessage(
+                    $"{spriteName} height not divisible by {sheetFrames} frames").IsEqual(0);
+                AssertInt(texture.GetHeight() / sheetFrames).OverrideFailureMessage(
                     $"{spriteName} frame height").IsEqual(e.Height);
             }
             AssertBool(ResourceLoader.Exists($"res://src/entities/critters/models/{e.TypeId}.scn"))
@@ -167,6 +169,37 @@ public partial class WeatherCritterParityTests
                 !localized.Contains("{$", StringComparison.Ordinal))
                 .OverrideFailureMessage($"Missing localized Bestiary name for {e.TypeId}").IsTrue();
         }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void ButterflyEightStylesCatchItemsAndAi065DistributionMatchVanilla()
+    {
+        Init();
+        string[] expectedItems =
+        [
+            "MonarchButterfly", "PurpleEmperorButterfly", "RedAdmiralButterfly", "UlyssesButterfly",
+            "SulphurButterfly", "TreeNymphButterfly", "ZebraSwallowtailButterfly", "JuliaButterfly",
+        ];
+        AssertInt(CritterCatalog.ButterflyCatchItems.Length).IsEqual(8);
+        for (int style = 1; style <= 8; style++)
+        {
+            string item = CritterCatalog.ButterflyCatchItemForStyle(style);
+            AssertString(item).OverrideFailureMessage($"style {style} catch item").IsEqual(expectedItems[style - 1]);
+            AssertBool(CritterCatalog.TryGetByItem(item, out var byItem) && byItem.TypeId == "Butterfly")
+                .OverrideFailureMessage($"Butterfly item {item} must map to Butterfly").IsTrue();
+            AssertBool(CritterCatalog.TryGetByType("Butterfly", out var info) && info.Catchable)
+                .IsTrue();
+        }
+        // Vanilla AI_065 inline ternary distribution across Main.rand.Next(100):
+        // styles 1..8 -> 25,2,6,15,22,1,19,10 percent.
+        int[] counts = new int[9];
+        for (int roll = 0; roll < 100; roll++) counts[CritterCatalog.ButterflyStyleForRoll(roll)]++;
+        int[] expectedCounts = [0, 25, 2, 6, 15, 22, 1, 19, 10];
+        for (int style = 1; style <= 8; style++)
+            AssertInt(counts[style]).OverrideFailureMessage($"style {style} roll count")
+                .IsEqual(expectedCounts[style]);
+        AssertBool(ResourceLoader.Exists("res://src/entities/critters/models/Butterfly.scn")).IsTrue();
     }
 
     [TestCase]

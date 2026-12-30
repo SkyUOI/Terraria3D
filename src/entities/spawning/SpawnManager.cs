@@ -114,6 +114,18 @@ public partial class SpawnManager : Node3D
     public int CalmDayCritterGoldRollOverrideForTest { get; set; } = -1;
     /// <summary>Deterministic calm-day extra count (0..2) after the base spawn. -1 = vanilla 2x Next(4).</summary>
     public int CalmDayCritterExtraRollsForTest { get; set; } = -1;
+    /// <summary>Force Butterfly style 1..8 (ai[2]); -1 = vanilla AI_065 distribution.</summary>
+    public int ButterflyStyleOverrideForTest { get; set; } = -1;
+    private int _fireFlyChance;
+    private int _fireFlyFriendly;
+    private int _fireFlyMultiple;
+    private int _butterflyChance;
+    private int _stinkBugChance;
+    private bool _fireFlyChancesInitialized;
+    private bool _lastFireFlyNight;
+    public int ButterflyChanceForTest => _butterflyChance;
+    public int StinkBugChanceForTest => _stinkBugChance;
+    public int FireFlyChanceForTest => _fireFlyChance;
     public int AmbientCritterCount
     {
         get
@@ -1067,19 +1079,104 @@ public partial class SpawnManager : Node3D
     public AmbientCritter? SpawnAmbientCritterForTest(string typeId, Vector3 worldPosition) =>
         SpawnAmbientCritter(typeId, worldPosition);
 
+    /// <summary>Test/showcase hook: spawn a Butterfly with an explicit style ai[2] 1..8.</summary>
+    public AmbientCritter? SpawnButterflyWithStyleForTest(Vector3 worldPosition, int style) =>
+        SpawnAmbientCritter("Butterfly", worldPosition, style);
+
     /// <summary>Test/showcase hook: run one natural critter pool roll immediately.</summary>
     public bool AttemptAmbientCritterSpawnForTest() => AttemptAmbientCritterSpawn();
 
-    private AmbientCritter? SpawnAmbientCritter(string typeId, Vector3 worldPosition)
+    /// <summary>Test/showcase hook: force vanilla setFireFlyChance state for calm/windy gates.</summary>
+    public void SetFireFlyChancesForTest(int stinkBugChance, int butterflyChance)
+    {
+        _stinkBugChance = Mathf.Max(1, stinkBugChance);
+        _butterflyChance = Mathf.Max(1, butterflyChance);
+        _fireFlyChancesInitialized = true;
+        _lastFireFlyNight = Main?.IsNight == true;
+    }
+
+    /// <summary>Test show-and-tell: roll vanilla setFireFlyChance values immediately.</summary>
+    public void RollFireFlyChancesForTest() => RollFireFlyChances();
+
+    private void EnsureFireFlyChances()
+    {
+        bool night = Main?.IsNight == true;
+        if (_fireFlyChancesInitialized && _lastFireFlyNight == night) return;
+        RollFireFlyChances();
+        _lastFireFlyNight = night;
+        _fireFlyChancesInitialized = true;
+    }
+
+    /// <summary>Vanilla NPC.setFireFlyChance called on Main.UpdateTime_StartNight/day transitions.</summary>
+    private void RollFireFlyChances()
+    {
+        if (GD.RandRange(0, 8) == 0)
+        {
+            _fireFlyChance = GD.RandRange(5, 9);
+            _fireFlyFriendly = GD.RandRange(1, 3);
+            _fireFlyMultiple = GD.RandRange(3, 7);
+        }
+        else if (GD.RandRange(0, 2) == 0)
+        {
+            _fireFlyChance = 999999;
+            _fireFlyFriendly = 999999;
+            _fireFlyMultiple = 999999;
+        }
+        else
+        {
+            _fireFlyChance = GD.RandRange(10, 59);
+            _fireFlyFriendly = GD.RandRange(2, 14);
+            _fireFlyMultiple = GD.RandRange(6, 29);
+        }
+        if (GD.RandRange(0, 2) == 0)
+        {
+            _butterflyChance = 999999;
+            _stinkBugChance = GD.RandRange(1, 13);
+            if (GD.RandRange(0, 4) == 0)
+                _stinkBugChance = 999999;
+        }
+        else
+        {
+            _stinkBugChance = 999999;
+            _butterflyChance = GD.RandRange(1, 20);
+            if (GD.RandRange(0, 4) == 0)
+                _butterflyChance = 999999;
+        }
+        if (WorldPlan.TenthAnniversaryWorld)
+        {
+            _fireFlyChance = System.Math.Max(1, (int)(_fireFlyChance * 0.5f));
+            _butterflyChance = System.Math.Max(1, (int)(_butterflyChance * 0.5f));
+        }
+    }
+
+    private static bool RollOneIn(int chance)
+    {
+        if (chance <= 1) return true;
+        return GD.RandRange(0, chance - 1) == 0;
+    }
+
+    private int PickButterflyStyle()
+    {
+        if (ButterflyStyleOverrideForTest >= 1)
+            return Mathf.Clamp(ButterflyStyleOverrideForTest, 1, 8);
+        return CritterCatalog.ButterflyStyleForRoll(GD.RandRange(0, 99));
+    }
+
+    private AmbientCritter? SpawnAmbientCritter(string typeId, Vector3 worldPosition, int style = 0)
     {
         if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
         if (!CritterCatalog.TryGetByType(typeId, out var info)) return null;
+        int butterflyStyle = 0;
+        if (info.TypeId == "Butterfly")
+            butterflyStyle = style > 0 ? Mathf.Clamp(style, 1, 8) : PickButterflyStyle();
         var size = new Vector3(info.WorldWidth, info.WorldHeight, Mathf.Min(info.WorldWidth, info.WorldHeight));
         var critter = new AmbientCritter
         {
             Name = info.TypeId,
             TypeId = info.TypeId,
-            CatchItemId = info.ItemId,
+            CatchItemId = info.TypeId == "Butterfly"
+                ? CritterCatalog.ButterflyCatchItemForStyle(butterflyStyle)
+                : info.ItemId,
             Catchable = info.Catchable,
             SkipRegistryDefaults = true,
             MoveSpeed = info.Flies ? 1.5f : 0.8f,
@@ -1094,13 +1191,15 @@ public partial class SpawnManager : Node3D
         };
         critter.AddChild(collider);
         critter.HitCollider = collider;
+        int sheetFrames = info.SheetFrames > 0 ? info.SheetFrames : info.Frames;
+        int frameStart = info.TypeId == "Butterfly" ? (butterflyStyle - 1) * info.Frames : 0;
         critter.AddChild(new Hd2dSprite
         {
             Name = "Hd2dSprite",
             SpriteName = string.IsNullOrEmpty(info.SpriteSheet) ? $"NPC_{info.Sheet}" : info.SpriteSheet,
-            TotalFrames = info.Frames,
-            IdleFrame = 0,
-            WalkStartFrame = 0,
+            TotalFrames = sheetFrames,
+            IdleFrame = frameStart,
+            WalkStartFrame = frameStart,
             WalkFrameCount = info.Frames,
             AnimationFps = info.Flies ? 8f : 6f,
             PixelWorldSize = CritterCatalog.Pixel,
@@ -1161,7 +1260,7 @@ public partial class SpawnManager : Node3D
         return TrySpawnCritterOnGround(tool, info.TypeId);
     }
 
-    private bool TrySpawnCritterOnGround(VoxelTool tool, string typeId)
+    private bool TrySpawnCritterOnGround(VoxelTool tool, string typeId, int style = 0)
     {
         for (int attempt = 0; attempt < 16; attempt++)
         {
@@ -1171,7 +1270,7 @@ public partial class SpawnManager : Node3D
             var hit = tool.Raycast(center + Vector3.Up * SpawnVerticalRange, Vector3.Down, 2 * SpawnVerticalRange);
             if (hit == null) continue;
             var ground = Terrain.ToGlobal((Vector3)hit.Position + new Vector3(0.5f, 1f, 0.5f));
-            if (SpawnAmbientCritter(typeId, ground) != null) return true;
+            if (SpawnAmbientCritter(typeId, ground, style) != null) return true;
         }
         return false;
     }
@@ -1182,12 +1281,17 @@ public partial class SpawnManager : Node3D
         if (night || raining || depth != DepthLayer.Surface) return false;
         if (biome is not ("Forest" or "Hallow")) return false;
         if (windAbs < CritterCatalog.TooWindyForButterfliesThreshold) return false;
-        // Vanilla butterflyChance distribution (1/3 unset, 1/5 of the rest unset, else
-        // Next(1..20), then Next(butterflyChance / 2) == 0) works out to ~15% per attempt.
-        int gateRoll = WindyDayCritterGateRollOverrideForTest >= 0
-            ? WindyDayCritterGateRollOverrideForTest
-            : GD.RandRange(0, 999);
-        if (gateRoll >= 150) return false;
+        // Vanilla NPC.SpawnAnNPC: Main.rand.Next(butterflyChance / 2) == 0 (setFireFlyChance).
+        int gateRoll = WindyDayCritterGateRollOverrideForTest;
+        if (gateRoll >= 0)
+        {
+            if (gateRoll >= 150) return false;
+        }
+        else
+        {
+            EnsureFireFlyChances();
+            if (!RollOneIn(Mathf.Max(0, _butterflyChance / 2))) return false;
+        }
         bool gold = WindyDayCritterGoldRollOverrideForTest >= 0
             ? WindyDayCritterGoldRollOverrideForTest == 0
             : (Player?.RollLuck(400) ?? GD.RandRange(0, 399)) == 0;
@@ -1221,13 +1325,21 @@ public partial class SpawnManager : Node3D
         if (night || raining || depth != DepthLayer.Surface) return false;
         if (biome is not ("Forest" or "Hallow")) return false;
         if (windAbs >= CritterCatalog.TooWindyForButterfliesThreshold) return false;
-        // Vanilla setFireFlyChance picks stinkbugChance 1..14 (1/3) or butterflyChance
-        // 1..20 (2/3), each 1/5 unset: effective ~6.2% Stinkbug / ~9.6% Butterfly.
-        int gateRoll = CalmDayCritterGateRollOverrideForTest >= 0
-            ? CalmDayCritterGateRollOverrideForTest
-            : GD.RandRange(0, 999);
-        if (gateRoll >= 158) return false;
-        bool stinkbug = gateRoll < 62;
+        // Vanilla NPC.SpawnAnNPC: sequential Next(stinkBugChance)==0 then
+        // Next(butterflyChance)==0 gates from setFireFlyChance (one is usually 999999).
+        int gateRoll = CalmDayCritterGateRollOverrideForTest;
+        bool stinkbug;
+        if (gateRoll >= 0)
+        {
+            if (gateRoll >= 158) return false;
+            stinkbug = gateRoll < 62;
+        }
+        else
+        {
+            EnsureFireFlyChances();
+            stinkbug = RollOneIn(_stinkBugChance);
+            if (!stinkbug && !RollOneIn(_butterflyChance)) return false;
+        }
         int extras;
         if (CalmDayCritterExtraRollsForTest >= 0)
         {

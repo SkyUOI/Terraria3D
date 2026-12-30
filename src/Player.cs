@@ -579,6 +579,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
     private void PerformAttack()
     {
+        if (HasBuff("Stoned")) return;
         var selected = Inventory.SelectedItem;
         if (selected == null || selected.IsEmpty) return;
         var type = selected.Type;
@@ -4947,7 +4948,8 @@ public partial class Player : CharacterBody3D, IDamageable
     }
 
     public bool FireGrapplingHook() =>
-        SpecialEquip != null && SpecialEquip.TryFireHook(_camera3D, _main?.Terrain, Inventory.SelectedItem?.ItemId);
+        !HasBuff("Stoned") && SpecialEquip != null &&
+        SpecialEquip.TryFireHook(_camera3D, _main?.Terrain, Inventory.SelectedItem?.ItemId);
 
     /// <summary>Block-counting biome resolved around the player's current position.</summary>
     public string GetPlayerBiome()
@@ -5112,6 +5114,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public bool ToggleMount()
     {
+        if (HasBuff("Stoned")) return false;
         SitUp();
         return SpecialEquip != null && SpecialEquip.ToggleMount();
     }
@@ -5978,6 +5981,7 @@ public partial class Player : CharacterBody3D, IDamageable
     /// </summary>
     public bool QuickHeal()
     {
+        if (HasBuff("Stoned")) return false;
         if (Health >= EffectiveMaxHealth || Buffs.HasBuff("PotionSickness")) return false;
         int lifeDifference = EffectiveMaxHealth - Health;
         int bestSlot = -1;
@@ -6099,6 +6103,7 @@ public partial class Player : CharacterBody3D, IDamageable
     /// </summary>
     public bool QuickMana()
     {
+        if (HasBuff("Stoned")) return false;
         if (Mana >= EffectiveMaxMana) return false;
         for (int i = 0; i < Inventory.Main.Length; i++)
         {
@@ -6121,6 +6126,7 @@ public partial class Player : CharacterBody3D, IDamageable
     /// </summary>
     public bool QuickBuff()
     {
+        if (HasBuff("Stoned")) return false;
         bool consumed = false;
         string? lastUsedItemId = null;
         for (int i = 0; i < Inventory.Main.Length; i++)
@@ -6204,6 +6210,45 @@ public partial class Player : CharacterBody3D, IDamageable
     public void RemoveBuff(string buffId) => Buffs.RemoveBuff(buffId);
     public void ClearAllBuffsForTest() => Buffs.ClearAll();
     public float GetBuffRemainingTime(string buffId) => Buffs.GetRemainingTime(buffId);
+
+    public bool IsStoned => Buffs.HasBuff("Stoned");
+    private bool _lastStoned;
+    public int StonedTransitions { get; private set; }
+
+    /// <summary>Vanilla Player.Update stoned transition (buff 156).</summary>
+    private void UpdateStonedTransition()
+    {
+        bool stoned = Buffs.HasBuff("Stoned");
+        if (stoned == _lastStoned) return;
+        if (stoned)
+        {
+            StonedTransitions++;
+            int damage = StonedBurstDamage(_main?.WorldDifficulty ?? "Classic");
+            if (!Godmode && !IsDead && _invincibilityTimer <= 0f && damage > 0)
+                ApplyDamageAmount(damage, Vector3.Zero, 0f,
+                    applyKnockback: false, setInvincibility: true);
+        }
+        _lastStoned = stoned;
+    }
+
+    public static int StonedBurstDamage(string? difficulty)
+    {
+        double multiplier = difficulty switch
+        {
+            "Journey" => 0.5,
+            "Expert" => 2.0,
+            "Master" => 3.0,
+            "Legendary" => 5.3333335,
+            _ => 1.0,
+        };
+        return (int)(20.0 * multiplier);
+    }
+
+    public static int StonedFallDamage(int fallBlocks)
+    {
+        int damage = (fallBlocks - 2) * 20;
+        return damage > 0 ? damage : 0;
+    }
 
     /// <summary>Vanilla Obsidian Skin (buff 1): lavaImmune + buffImmune[OnFire].</summary>
     public bool IsLavaImmune => Buffs.HasBuff("ObsidianSkin");
@@ -7885,6 +7930,7 @@ public partial class Player : CharacterBody3D, IDamageable
         float dt = (float)delta;
         if (Enable) SessionSeconds += delta;
         Buffs.Process(delta, this);
+        UpdateStonedTransition();
         UpdateBannerBuff(dt);
         if (_downTapWindow > 0f) _downTapWindow = Math.Max(0f, _downTapWindow - dt);
         UpdateLunarArmorState(dt);
@@ -7951,7 +7997,7 @@ public partial class Player : CharacterBody3D, IDamageable
     /// </summary>
     private bool ProcessHeldUse(bool heldOverride = false)
     {
-        if (!Enable || IsDead || _useCooldown > 0f) return false;
+        if (!Enable || IsDead || _useCooldown > 0f || HasBuff("Stoned")) return false;
         if (_mainGameUi != null && _mainGameUi.BlocksWorldInput) return false;
         bool held = heldOverride ||
             (DisplayServer.GetName() != "headless" && Input.IsMouseButtonPressed(MouseButton.Left));
@@ -8290,6 +8336,14 @@ public partial class Player : CharacterBody3D, IDamageable
         else if (@event is InputEventMouseButton mouseButton)
         {
             if (_mainGameUi.BlocksWorldInput) return;
+            if (HasBuff("Stoned") &&
+                mouseButton.ButtonIndex is MouseButton.Left or MouseButton.Right)
+            {
+                if (mouseButton.ButtonIndex == MouseButton.Right &&
+                    !mouseButton.Pressed && ShieldRaised)
+                    TryTogglingShield(false);
+                return;
+            }
             // Brand of the Inferno guard: hold right-click with a shield accessory equipped.
             if (mouseButton.ButtonIndex == MouseButton.Right &&
                 Inventory.SelectedItem?.ItemId == "DD2SquireDemonSword")
@@ -8414,6 +8468,7 @@ public partial class Player : CharacterBody3D, IDamageable
     private void Move(double delta)
     {
         float dt = (float)delta;
+        bool movementBlocked = _mainGameUi.BlocksMovement || HasBuff("Stoned");
         if (IsSitting)
         {
             UpdateSitting(dt);
@@ -8425,13 +8480,13 @@ public partial class Player : CharacterBody3D, IDamageable
         SurfaceLiquidType = FluidType.None;
 
         // Read movement intent early (needed by grapple, minecart rails and mount physics).
-        Vector2 inputDir = _mainGameUi.BlocksMovement ? Vector2.Zero : Input.GetVector("move_left", "move_right", "move_forward", "move_back");
+        Vector2 inputDir = movementBlocked ? Vector2.Zero : Input.GetVector("move_left", "move_right", "move_forward", "move_back");
         Vector3 direction = (Transform.Basis * new Vector3(inputDir.X, 0, inputDir.Y)).Normalized();
         if (Buffs.HasBuff("Confused")) direction = -direction;
         LastMoveDirection = new Vector3(direction.X, 0f, direction.Z);
-        bool jumpHeld = !_mainGameUi.BlocksMovement && Input.IsActionPressed("jump");
-        bool jumpPressed = !_mainGameUi.BlocksMovement && Input.IsActionJustPressed("jump");
-        bool holdingDown = !_mainGameUi.BlocksMovement && Input.IsActionPressed("move_back");
+        bool jumpHeld = !movementBlocked && Input.IsActionPressed("jump");
+        bool jumpPressed = !movementBlocked && Input.IsActionJustPressed("jump");
+        bool holdingDown = !movementBlocked && Input.IsActionPressed("move_back");
 
         // While latched to one or more grappling hooks, Space releases them; otherwise the
         // averaged anchor pull (vanilla Player.GetGrapplingForces + GrappleMovement) moves us.
@@ -8479,7 +8534,7 @@ public partial class Player : CharacterBody3D, IDamageable
         // buff expiry / mounting resets gravDir to +1 like vanilla gravControl / flag18 handling.
         if (!Buffs.HasBuff("Gravitation") || ufoMount || shipMount || trackRiding)
             ResetGravityFlipIfNeeded();
-        else if (!_mainGameUi.BlocksMovement && Input.IsActionJustPressed("reverse_gravity"))
+        else if (!movementBlocked && Input.IsActionJustPressed("reverse_gravity"))
             ToggleGravityFlip();
 
         // Water Walking buff (buff 15): stand on the top surface of water/honey/lava (vanilla
@@ -8552,13 +8607,26 @@ public partial class Player : CharacterBody3D, IDamageable
             if (_wasAirborne && !inFluid && !onLiquidSurface)
             {
                 float fallBlocks = (_fallStartY - GlobalPosition.Y) * gravitySign / Constants.BlockSize;
-                float safeBlocks = 25f + (SpecialEquip?.MountExtraFallBlocks ?? 0);
-                if (fallBlocks > safeBlocks)
+                if (HasBuff("Stoned"))
                 {
-                    float fallScale = SpecialEquip?.MountFallDamageMultiplier ?? 1f;
-                    int fallDmg = Mathf.RoundToInt((fallBlocks - safeBlocks) * 10f * fallScale);
-                    if (fallDmg > 0)
-                        TakeDamage(fallDmg, Vector3.Zero, 0f, DamageType.Fall);
+                    int dropBlocks = (int)MathF.Floor(MathF.Max(0f, fallBlocks));
+                    int stonedFall = StonedFallDamage(dropBlocks);
+                    if (stonedFall > 0)
+                    {
+                        TakeDamage(stonedFall, Vector3.Zero, 0f, DamageType.Fall);
+                        _invincibilityTimer = 0f; // vanilla immune=false after stoned fall Hurt
+                    }
+                }
+                else
+                {
+                    float safeBlocks = 25f + (SpecialEquip?.MountExtraFallBlocks ?? 0);
+                    if (fallBlocks > safeBlocks)
+                    {
+                        float fallScale = SpecialEquip?.MountFallDamageMultiplier ?? 1f;
+                        int fallDmg = Mathf.RoundToInt((fallBlocks - safeBlocks) * 10f * fallScale);
+                        if (fallDmg > 0)
+                            TakeDamage(fallDmg, Vector3.Zero, 0f, DamageType.Fall);
+                    }
                 }
             }
             _wasAirborne = false;
@@ -8697,7 +8765,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
         if (Buffs.HasBuff("Featherfall") && !onFloor && !inFluid && !specialFlight && !trackRiding && velocity.Y * gravitySign < 0f)
         {
-            float cap = FeatherfallVelocityCap(Input.IsActionPressed("jump"));
+            float cap = FeatherfallVelocityCap(jumpHeld);
             if (velocity.Y * gravitySign < cap) velocity.Y = cap * gravitySign;
             _fallStartY = GlobalPosition.Y; // slowFall resets fall start every tick (no fall damage).
         }

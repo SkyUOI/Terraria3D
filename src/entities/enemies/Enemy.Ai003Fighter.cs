@@ -82,6 +82,7 @@ public partial class Enemy
         public bool HasLihzahrd;
         public bool HasLihzahrdCrawler;
         public bool HasChaosElemental;
+        public bool HasMedusa;
         public bool HasButcher;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
@@ -118,6 +119,8 @@ public partial class Enemy
         public bool WasWet; // ZombieMerman 586 was swimming last tick
         public bool TransformationTriggered; // Lihzahrd 198 -> LihzahrdCrawler 199
         public bool ChaosTeleportRequested;
+        public bool MedusaGazeApplied;
+        public int MedusaGazeDurationTicks;
     }
 
     public struct Ai003FighterContext
@@ -169,6 +172,11 @@ public partial class Enemy
         public float SwampAmbushDuration;
         public float ZombieMermanJumpUpPx;
         public float LifeFraction;
+        public bool MedusaLowLife;
+        public bool MedusaGazeLineOfSight;
+        public bool PlayerFacingMedusa;
+        public bool TargetHasStoned;
+        public bool TargetCreativeGodMode;
     }
 
     public const float Ai003FighterPixel = 0.03125f;
@@ -337,6 +345,23 @@ public partial class Enemy
     public const int Ai003FighterChaosElementalTeleportSearchRadiusTiles = 20;
     public const int Ai003FighterChaosElementalTeleportTelefragTiles = 9;
     public const int Ai003FighterChaosElementalTeleportAttempts = 100;
+    public const float Ai003FighterMedusaBaseSpeedPx = 1.5f;
+    public const float Ai003FighterMedusaMissingLifeSpeedPx = 2f;
+    public const int Ai003FighterMedusaFailCooldownTicks = 180;
+    public const int Ai003FighterMedusaFinishCooldownTicks = 300;
+    public const int Ai003FighterMedusaChargeTicks = 180;
+    public const int Ai003FighterMedusaStonedBaseTicks = 60;
+    public const int Ai003FighterMedusaWarningTicks = 20;
+    public const int Ai003FighterMedusaLowLifeFailCooldownTicks = 120;
+    public const int Ai003FighterMedusaLowLifeFinishCooldownTicks = 240;
+    public const int Ai003FighterMedusaLowLifeChargeTicks = 240;
+    public const int Ai003FighterMedusaLowLifeStonedBaseTicks = 90;
+    public const float Ai003FighterMedusaTriggerRangePx = 900f;
+    public const float Ai003FighterMedusaGazeRangePx = 700f;
+    public const float Ai003FighterMedusaCloseRangePx = 30f;
+    public const float Ai003FighterMedusaConeCosine = 0.70710678f;
+    public const float Ai003FighterMedusaGazeUpperOffsetPx = 16f;
+    public const float Ai003FighterMedusaGazeLowerOffsetPx = 8f;
 
     private static readonly Vector3I[] Ai003WallNormals =
     [
@@ -423,8 +448,12 @@ public partial class Enemy
     public bool Ai003HasLihzahrd => _ai003FighterProfile.HasLihzahrd;
     public bool Ai003HasLihzahrdCrawler => _ai003FighterProfile.HasLihzahrdCrawler;
     public bool Ai003HasChaosElemental => _ai003FighterProfile.HasChaosElemental;
+    public bool Ai003HasMedusa => _ai003FighterProfile.HasMedusa;
     public int Ai003LihzahrdTransforms => _ai003FighterLihzahrdTransforms;
     public int Ai003ChaosTeleports => _ai003FighterChaosTeleports;
+    public bool Ai003MedusaGazeApplied => _ai003FighterState.MedusaGazeApplied;
+    public int Ai003MedusaLastGazeDurationTicks =>
+        _ai003FighterState.MedusaGazeDurationTicks;
     public Vector3I Ai003ChaosTeleportFloorCellOverride { get; set; } =
         new(int.MinValue, 0, 0);
     public int Ai003SwampAmbushRollOverride { get; set; } = -1;
@@ -469,7 +498,8 @@ public partial class Enemy
             bool clown = false, bool crab = false, bool swampThing = false,
             bool frankenstein = false, bool faceMonster = false,
             bool lihzahrd = false, bool lihzahrdCrawler = false,
-            bool chaosElemental = false, bool butcher = false,
+            bool chaosElemental = false, bool medusa = false,
+            bool butcher = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
@@ -500,6 +530,7 @@ public partial class Enemy
                 HasLihzahrd = lihzahrd,
                 HasLihzahrdCrawler = lihzahrdCrawler,
                 HasChaosElemental = chaosElemental,
+                HasMedusa = medusa,
                 HasButcher = butcher,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
@@ -655,6 +686,11 @@ public partial class Enemy
                 dayImmune: true, doorPushAllowed: false,
                 chaosElemental: true),
 
+            // Medusa 480: speed 1.5 + missing life*2, .07/.8, flag8=false,
+            // day discouraged, stare/charge state machine in ai[2]->Stoned 156.
+            "Medusa" => P(Ai003FighterMedusaBaseSpeedPx,
+                doorPushAllowed: false, medusa: true),
+
             // Butcher 460: max speed 3 + missing life * 3, accel ramps down
             // from 0.1 by x0.8 at each 2..5.5 px/tick threshold, overspeed
             // drag 0.7, rising boost x1.3/x1.1, forced door break (flag29).
@@ -747,6 +783,32 @@ public partial class Enemy
         return life <= 0 ? 1 : life;
     }
 
+    public static bool Ai003IsMedusaLowLife(int life, int lifeMax) =>
+        lifeMax > 0 && life < lifeMax / 3;
+
+    private static bool Ai003PlayerFacesPosition(Player player, Vector3 position)
+    {
+        Vector3 toTarget = Horizontal3(position - player.GlobalPosition);
+        Vector3 aim = Horizontal3(player.AimDirection);
+        if (toTarget.LengthSquared() < 0.000001f ||
+            aim.LengthSquared() < 0.000001f)
+            return false;
+        return toTarget.Normalized().Dot(aim.Normalized()) > 0.0001f;
+    }
+
+    private static void ApplyAi003MedusaEarlyGravity(
+        ref Ai003FighterState state, bool onFloor)
+    {
+        if (onFloor)
+        {
+            state.VelocityPx.Y = 0f;
+            return;
+        }
+        state.VelocityPx.Y -= Ai003FighterGravityPx;
+        if (state.VelocityPx.Y < -Ai003FighterMaxFallPx)
+            state.VelocityPx.Y = -Ai003FighterMaxFallPx;
+    }
+
     private static float Ai003StuckThresholdTicks(Ai003FighterProfile profile) =>
         profile.HasChaosElemental
             ? Ai003FighterChaosElementalStuckThresholdTicks
@@ -798,6 +860,8 @@ public partial class Enemy
         state.SwampAmbushHolding = false;
         state.TransformationTriggered = false;
         state.ChaosTeleportRequested = false;
+        state.MedusaGazeApplied = false;
+        state.MedusaGazeDurationTicks = 0;
         if (!profile.Valid) return state;
 
         Vector3 targetHeading = Normalize3Heading(ctx.TargetHeading);
@@ -829,6 +893,107 @@ public partial class Enemy
             state.Alpha = 0f;
             justHit = false;
             profile = ResolveAi003FighterProfile("LihzahrdCrawler");
+        }
+
+        if (profile.HasMedusa)
+        {
+            // NPC.cs 47725-47890: ai[2] cooldown/charge state machine.
+            // Trigger at 0 on facing-side target within 900px + center LOS,
+            // then windup -(num23+num25) ticks and gaze -num23..-1; both
+            // charge phases decay horizontal velocity x0.9 and early-return
+            // (gravity remains). Gaze applies Stoned 156 for num24+(-ai2).
+            int failCooldown = ctx.MedusaLowLife
+                ? Ai003FighterMedusaLowLifeFailCooldownTicks
+                : Ai003FighterMedusaFailCooldownTicks;
+            int finishCooldown = ctx.MedusaLowLife
+                ? Ai003FighterMedusaLowLifeFinishCooldownTicks
+                : Ai003FighterMedusaFinishCooldownTicks;
+            int chargeTicks = ctx.MedusaLowLife
+                ? Ai003FighterMedusaLowLifeChargeTicks
+                : Ai003FighterMedusaChargeTicks;
+            int stonedBaseTicks = ctx.MedusaLowLife
+                ? Ai003FighterMedusaLowLifeStonedBaseTicks
+                : Ai003FighterMedusaStonedBaseTicks;
+            if (state.Ai2 > 0f)
+            {
+                state.Ai2 -= 1f;
+            }
+            else if (state.Ai2 == 0f)
+            {
+                bool facingTarget =
+                    state.Heading.LengthSquared() > 0.000001f &&
+                    targetHeading.LengthSquared() > 0.000001f &&
+                    state.Heading.Dot(targetHeading) > 0.0001f;
+                if (ctx.TargetValid && facingTarget &&
+                    state.VelocityPx.Y == 0f &&
+                    ctx.TargetCenterDistancePx <
+                        Ai003FighterMedusaTriggerRangePx &&
+                    ctx.AttackLineOfSight)
+                {
+                    state.Ai2 = -chargeTicks -
+                        Ai003FighterMedusaWarningTicks;
+                }
+            }
+            else
+            {
+                bool interrupted = state.VelocityPx.Y < -2f ||
+                    state.VelocityPx.Y > 4f || justHit;
+                state.VelocityPx.X *= 0.9f;
+                state.VelocityPx.Z *= 0.9f;
+                if (state.Ai2 < -chargeTicks)
+                {
+                    // Windup phase (includes num25 warning ticks).
+                    if (interrupted)
+                        state.Ai2 = failCooldown;
+                    else
+                    {
+                        state.Ai2 += 1f;
+                        if (state.Ai2 == 0f)
+                            state.Ai2 = finishCooldown;
+                    }
+                    ApplyAi003MedusaEarlyGravity(ref state, ctx.OnFloor);
+                    return state;
+                }
+                else
+                {
+                    // Gaze phase -chargeTicks .. -1.
+                    if (interrupted)
+                        state.Ai2 = failCooldown;
+                    else
+                    {
+                        state.Ai2 += 1f;
+                        if (state.Ai2 == 0f)
+                            state.Ai2 = finishCooldown;
+                    }
+                    if (ctx.TargetValid && !ctx.TargetHasStoned &&
+                        state.Ai2 < 0f)
+                    {
+                        bool closeRange = ctx.TargetCenterDistancePx <
+                            Ai003FighterMedusaCloseRangePx;
+                        bool cone = ctx.TargetCenterDistancePx > 0.0001f &&
+                            ctx.HorizontalDistanceToTargetPx >
+                            ctx.TargetCenterDistancePx *
+                                Ai003FighterMedusaConeCosine;
+                        bool facingTarget =
+                            state.Heading.LengthSquared() > 0.000001f &&
+                            targetHeading.LengthSquared() > 0.000001f &&
+                            state.Heading.Dot(targetHeading) > 0.0001f;
+                        if (ctx.TargetCenterDistancePx <
+                                Ai003FighterMedusaGazeRangePx &&
+                            (closeRange || cone) && facingTarget &&
+                            ctx.PlayerFacingMedusa &&
+                            ctx.MedusaGazeLineOfSight &&
+                            !ctx.TargetCreativeGodMode)
+                        {
+                            state.MedusaGazeApplied = true;
+                            state.MedusaGazeDurationTicks =
+                                stonedBaseTicks + (int)(-state.Ai2);
+                        }
+                    }
+                    ApplyAi003MedusaEarlyGravity(ref state, ctx.OnFloor);
+                    return state;
+                }
+            }
         }
         bool preserveVerticalThisTick = false;
 
@@ -1278,6 +1443,12 @@ public partial class Enemy
             accel = Ai003FighterIceGolemBaseAccelPx +
                 missingLife * Ai003FighterIceGolemMissingLifeAccelPx;
         }
+        if (profile.HasMedusa)
+        {
+            // NPC.cs 48777-48778: 1.5 + missing life fraction * 2.
+            maxSpeed = Ai003FighterMedusaBaseSpeedPx +
+                (1f - lifeFraction) * Ai003FighterMedusaMissingLifeSpeedPx;
+        }
 
         // Fritz 462 charger leap (NPC.cs 48519-48543): grounded, player center
         // within 150 px, moving toward target faster than 3 px/tick.
@@ -1349,7 +1520,8 @@ public partial class Enemy
                 profile.HasButcher || profile.HasEyezor || profile.HasIceGolem ||
                 profile.HasClown || profile.HasCrab || profile.HasSwampThing ||
                 profile.HasFrankenstein || profile.HasFaceMonster ||
-                profile.HasLihzahrdCrawler || profile.HasChaosElemental
+                profile.HasLihzahrdCrawler || profile.HasChaosElemental ||
+                profile.HasMedusa
                 ? state.VelocityPx.Y == 0f
                 : grounded && state.VelocityPx.Y == 0f;
             bool overspeed = along > maxSpeed || along < -maxSpeed;
@@ -1890,11 +2062,12 @@ public partial class Enemy
         return voxelY > surfaceHeight;
     }
 
-    private bool Ai003WorldCanHit(Player target, float targetOffsetY = 0.8f)
+    private bool Ai003WorldCanHit(Player target, float targetOffsetY = 0.8f,
+        float selfOffsetY = 0f)
     {
         var main = Player?.MainScene;
         if (main?.Terrain == null) return true;
-        Vector3 from = GlobalPosition;
+        Vector3 from = GlobalPosition + Vector3.Up * selfOffsetY;
         Vector3 to = target.GlobalPosition + Vector3.Up * targetOffsetY;
         Vector3 delta = to - from;
         float dist = delta.Length();
@@ -2275,14 +2448,42 @@ public partial class Enemy
         bool targetFrozen = false;
         int attackRoll = 0;
         int attackJustHitReduction = 0;
+        bool medusaLowLife = false;
+        bool medusaGazeLineOfSight = false;
+        bool playerFacingMedusa = false;
+        bool targetHasStoned = false;
+        bool targetCreativeGodMode = false;
+        if (_ai003FighterProfile.HasMedusa)
+        {
+            medusaLowLife = Health != null &&
+                Ai003IsMedusaLowLife(Health.CurrentHealth, Health.MaxHealth);
+            if (targetValid && target != null)
+            {
+                targetHasStoned = target.HasBuff("Stoned");
+                targetCreativeGodMode = target.Godmode;
+                playerFacingMedusa =
+                    Ai003PlayerFacesPosition(target, GlobalPosition);
+            }
+        }
         if (_ai003FighterProfile.HasEyezor ||
             _ai003FighterProfile.HasIceGolem ||
-            _ai003FighterProfile.HasSwampThing)
+            _ai003FighterProfile.HasSwampThing ||
+            _ai003FighterProfile.HasMedusa)
         {
             if (targetValid && target != null)
             {
                 targetFrozen = target.HasBuff("Frozen");
                 attackLineOfSight = Ai003WorldCanHit(target, 0f);
+                if (_ai003FighterProfile.HasMedusa)
+                {
+                    medusaGazeLineOfSight = attackLineOfSight ||
+                        Ai003WorldCanHit(target, 0f,
+                            Ai003FighterMedusaGazeUpperOffsetPx *
+                                Ai003FighterPixel) ||
+                        Ai003WorldCanHit(target, 0f,
+                            -Ai003FighterMedusaGazeLowerOffsetPx *
+                                Ai003FighterPixel);
+                }
             }
             if (_ai003FighterProfile.HasEyezor)
             {
@@ -2405,6 +2606,11 @@ public partial class Enemy
             SwampAmbushDuration = swampAmbushDuration,
             ZombieMermanJumpUpPx = zombieMermanJumpUpPx,
             LifeFraction = lifeFraction,
+            MedusaLowLife = medusaLowLife,
+            MedusaGazeLineOfSight = medusaGazeLineOfSight,
+            PlayerFacingMedusa = playerFacingMedusa,
+            TargetHasStoned = targetHasStoned,
+            TargetCreativeGodMode = targetCreativeGodMode,
         };
         bool graniteGolemStoneTick = _ai003FighterProfile.HasGraniteGolem &&
             _ai003FighterState.Ai2 < 0f;
@@ -2418,6 +2624,15 @@ public partial class Enemy
             targetValid && target != null &&
             TryResolveAi003ChaosTeleportFloorCell(target, out Vector3I floorCell))
             ApplyAi003ChaosTeleport(floorCell);
+        if (_ai003FighterState.MedusaGazeApplied &&
+            _ai003FighterProfile.HasMedusa &&
+            targetValid && target != null &&
+            !target.HasBuff("Stoned") && !target.Godmode)
+        {
+            float seconds = Mathf.Max(
+                1, _ai003FighterState.MedusaGazeDurationTicks) / 60f;
+            target.ApplyBuff("Stoned", seconds);
+        }
         ApplyAi003VisualAlpha();
         if (_ai003FighterState.ShotTriggered && main?.SpawnManager != null)
         {

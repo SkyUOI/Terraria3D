@@ -2069,7 +2069,7 @@ public partial class SpawnManager : Node3D
         if (typeId is "PalworldCattivaDistressed" or "PalworldFoxsparksDistressed" or
             "GoblinPeon" or "GoblinThief" or "GoblinWarrior" or "GoblinArcher" or
             "GoblinSorcerer" or "GoblinSummoner" or "GoblinScout" or
-            "Vampire" or "Frankenstein" or "SwampThing" or "Eyezor" or "Reaper" or "Butcher" or
+            "Vampire" or "Medusa" or "Frankenstein" or "SwampThing" or "Eyezor" or "Reaper" or "Butcher" or
             "CreatureFromTheDeep" or "Fritz" or "Nailhead" or "Psycho" or "DeadlySphere" or
             "DrManFly" or "ThePossessed" or "TheGroom" or "TheBride" or "Clown" or
             "Antlion" or "Vulture" or "ManEater" or "Snatcher" or "JungleBat" or

@@ -195,6 +195,7 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["Lihzahrd", 1.5],
 		["LihzahrdCrawler", 4.0],
 		["ChaosElemental", 3.0],
+		["Medusa", 1.5],
 		["Butcher", 3.0],
 	]
 	for row in roster:
@@ -277,6 +278,11 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
 				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
 				assert_bool(bool(enemy.Ai003DayDiscouragedImmune)).is_true()
+			if str(row[0]) == "Medusa":
+				assert_bool(bool(enemy.Ai003HasMedusa)).is_true()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
+				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
+				assert_bool(bool(enemy.Ai003DayDiscouragedImmune)).is_false()
 			if str(row[0]) == "Butcher":
 				assert_bool(bool(enemy.Ai003HasButcher)).is_true()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_true()
@@ -1367,6 +1373,77 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		world.DayCycleNode.SetMinutes(0.0)
 		await _free_enemy(chaos)
 
+	# Medusa 480: trigger (-200), windup 20 ticks to -180, gaze tick applies
+	# Stoned 156 for 239 ticks; already-Stoned/facing-away/godmode gates.
+	var medusa = _spawn_fighter(world, "Medusa",
+		Vector3(base_x - 1.5, floor_y + 1.2, base_z))
+	assert_object(medusa).is_not_null()
+	if medusa != null:
+		assert_bool(bool(medusa.Ai003HasMedusa)).is_true()
+		assert_bool(bool(medusa.Ai003DoorPushAllowed)).is_false()
+		world.SetWorldDifficulty("Classic")
+		world.DayCycleNode.SetMinutes(0.0)
+		_place_fighter(medusa, base_x - 1.5, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = medusa.global_position + Vector3(2.0, 0.0, 0.0)
+		player.UseAimOverrideForTest = true
+		player.AimOverrideForTest = (
+			medusa.global_position - player.global_position).normalized()
+		player.Godmode = false
+		player.ClearAllBuffsForTest()
+		await get_tree().process_frame
+		# Nonzero horizontal speed avoids the first-tick rest hop (which jumps
+		# to Y=5 and would interrupt windup on vy>4, matching vanilla flag5).
+		medusa.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0,
+			Vector3(0.5, 0.0, 0.0), Vector3.RIGHT)
+		medusa.AdvanceAi003FighterForTest(1)
+		assert_float(float(medusa.Ai003Ai2)).is_equal_approx(-200.0, 0.01)
+		assert_bool(player.HasBuff("Stoned")).is_false()
+		medusa.AdvanceAi003FighterForTest(20)
+		assert_float(float(medusa.Ai003Ai2)).is_equal_approx(-180.0, 0.01)
+		assert_bool(player.HasBuff("Stoned")).is_false()
+		medusa.AdvanceAi003FighterForTest(1)
+		assert_float(float(medusa.Ai003Ai2)).is_equal_approx(-179.0, 0.01)
+		assert_bool(bool(medusa.Ai003MedusaGazeApplied)).is_true()
+		assert_int(int(medusa.Ai003MedusaLastGazeDurationTicks)).is_equal(239)
+		assert_bool(player.HasBuff("Stoned")).override_failure_message(
+			"Medusa gaze should apply Stoned 156").is_true()
+		var remaining_before := float(player.GetBuffRemainingTime("Stoned"))
+		assert_float(remaining_before).is_equal_approx(239.0 / 60.0, 0.1)
+		# Already Stoned: no refresh, but charge velocity still decays x.9.
+		medusa.SetAi003FighterStateForTest(0.0, 0.0, -180.0, 0.0,
+			Vector3(5.0, 0.0, 0.0), Vector3.RIGHT)
+		medusa.AdvanceAi003FighterForTest(1)
+		assert_bool(bool(medusa.Ai003MedusaGazeApplied)).is_false()
+		assert_float(float(medusa.Ai003Ai2)).is_equal_approx(-179.0, 0.01)
+		assert_float(float(medusa.Ai003VelocityPx.x)).is_equal_approx(4.5, 0.02)
+		assert_float(float(player.GetBuffRemainingTime("Stoned"))).is_equal_approx(
+			remaining_before, 0.05)
+		# Player looking away from Medusa: no Stoned.
+		player.RemoveBuff("Stoned")
+		await get_tree().process_frame
+		assert_bool(player.HasBuff("Stoned")).is_false()
+		player.AimOverrideForTest = Vector3.RIGHT
+		medusa.SetAi003FighterStateForTest(0.0, 0.0, -180.0, 0.0,
+			Vector3(5.0, 0.0, 0.0), Vector3.RIGHT)
+		medusa.AdvanceAi003FighterForTest(1)
+		assert_bool(bool(medusa.Ai003MedusaGazeApplied)).is_false()
+		assert_bool(player.HasBuff("Stoned")).is_false()
+		# Creative/Journey godmode bypass.
+		player.AimOverrideForTest = (
+			medusa.global_position - player.global_position).normalized()
+		player.Godmode = true
+		medusa.SetAi003FighterStateForTest(0.0, 0.0, -180.0, 0.0,
+			Vector3(5.0, 0.0, 0.0), Vector3.RIGHT)
+		medusa.AdvanceAi003FighterForTest(1)
+		assert_bool(bool(medusa.Ai003MedusaGazeApplied)).is_false()
+		assert_bool(player.HasBuff("Stoned")).is_false()
+		player.Godmode = false
+		player.UseAimOverrideForTest = false
+		player.RemoveBuff("Stoned")
+		player.ClearAllBuffsForTest()
+		world.DayCycleNode.SetMinutes(0.0)
+		await _free_enemy(medusa)
+
 	# Nailhead 463: justHit + roll -> 3..5 Projectile 498 nails with 30-tick cooldown.
 	var nailhead = _spawn_fighter(world, "Nailhead", Vector3(base_x - 2.0, floor_y + 1.2, base_z))
 	assert_object(nailhead).is_not_null()
@@ -1560,4 +1637,134 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		await _free_enemy(hurt)
 
 	await _free_combat()
+	await Helper.dispose_world(self, world)
+
+
+func test_stoned_buff_runtime_damage_controls_icon_and_expiry() -> void:
+	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
+	if FileAccess.file_exists(state_path):
+		DirAccess.remove_absolute(state_path)
+	var world: Node = Helper.spawn_world(self)
+	get_tree().current_scene = world
+	var player: CharacterBody3D = world.get_node("Player")
+	var ui: Control = world.get_node("MainGameUI")
+	var settled := await Helper.wait_for_player_floor(self, player)
+	assert_bool(settled).override_failure_message(
+		"Timed out waiting for player settle.").is_true()
+	world.get_node("SpawnManager/SpawnTimer").stop()
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc):
+			if npc.has_node("Ai"):
+				npc.get_node("Ai").set_physics_process(false)
+			npc.set_physics_process(false)
+	for enemy in get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(enemy):
+			enemy.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	player.ClearMainInventory()
+	player.ClearAllBuffsForTest()
+	player.Godmode = false
+	player.HealthMax = 100
+	player.Health = 100
+	world.SetWorldDifficulty("Classic")
+	world.DayCycleNode.TimeFrozen = true
+	world.DayCycleNode.SetMinutes(600.0)
+	world.WorldEvents.AutoWeatherEnabled = false
+	world.WorldEvents.set_process(false)
+	world.WorldEvents.SetRain(false)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+	# Normal movement works before Stoned.
+	var x0 := float(player.global_position.x)
+	Input.action_press("move_right")
+	for _i in range(15):
+		await get_tree().physics_frame
+	Input.action_release("move_right")
+	for _i in range(18):
+		await get_tree().physics_frame
+	assert_bool(float(player.global_position.x) - x0 > 0.05).override_failure_message(
+		"Player should move right before Stoned").is_true()
+
+	# Applying Stoned triggers 20*EnemyDamageMultiplier burst (Classic 20
+	# through defense), shows Buff_156 icon, and raises transition count.
+	var health_before := int(player.Health)
+	var expected_burst: int = maxi(1, int(20.0 - float(player.EffectiveDefense) * 0.5))
+	var transitions_before := int(player.StonedTransitions)
+	player.ApplyBuff("Stoned", 3.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(player.HasBuff("Stoned")).is_true()
+	assert_int(int(player.StonedTransitions)).is_equal(transitions_before + 1)
+	assert_int(health_before - int(player.Health)).is_equal(expected_burst)
+	assert_int(int(ui.VisibleBuffSlotCount)).is_greater_equal(1)
+	var icon := ui.find_child("BuffIcon_0", true, false) as Control
+	assert_object(icon).is_not_null()
+	if icon != null:
+		var icon_tex := icon.find_child("Icon", true, false) as TextureRect
+		assert_object(icon_tex).is_not_null()
+		if icon_tex != null and icon_tex.texture != null:
+			assert_str(str(icon_tex.texture.resource_path)).ends_with("Buff_156.png")
+
+	# Stoned locks movement, jumping, healing and held item use.
+	var x_block := float(player.global_position.x)
+	Input.action_press("move_right")
+	for _i in range(15):
+		await get_tree().physics_frame
+	Input.action_release("move_right")
+	assert_bool(absf(float(player.global_position.x) - x_block) < 0.03).override_failure_message(
+		"Stoned player must not move from input").is_true()
+	var y_block := float(player.global_position.y)
+	Input.action_press("jump")
+	for _i in range(4):
+		await get_tree().physics_frame
+	Input.action_release("jump")
+	assert_bool(float(player.velocity.y) <= 0.05).override_failure_message(
+		"Stoned player must not jump").is_true()
+	assert_bool(absf(float(player.global_position.y) - y_block) < 0.05).is_true()
+	player.Health = 50
+	player.GiveItem("LesserHealingPotion", 1)
+	var potions_before := int(player.CountInventoryItem("LesserHealingPotion"))
+	assert_bool(player.QuickHeal()).is_false()
+	assert_int(int(player.CountInventoryItem("LesserHealingPotion"))).is_equal(potions_before)
+	assert_bool(player.ProcessHeldUseForTest()).is_false()
+
+	# Removing Stoned restores movement and allows a fresh burst next time.
+	player.RemoveBuff("Stoned")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(player.HasBuff("Stoned")).is_false()
+	await get_tree().physics_frame
+	var x_resume := float(player.global_position.x)
+	Input.action_press("move_right")
+	for _i in range(15):
+		await get_tree().physics_frame
+	Input.action_release("move_right")
+	assert_bool(float(player.global_position.x) - x_resume > 0.05).override_failure_message(
+		"Movement should resume after Stoned removal").is_true()
+	for _i in range(20):
+		await get_tree().physics_frame
+	player.Health = 100
+	health_before = int(player.Health)
+	transitions_before = int(player.StonedTransitions)
+	player.ApplyBuff("Stoned", 0.25)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_int(int(player.StonedTransitions)).is_equal(transitions_before + 1)
+	assert_int(health_before - int(player.Health)).is_equal(expected_burst)
+	await get_tree().create_timer(0.45).timeout
+	assert_bool(player.HasBuff("Stoned")).override_failure_message(
+		"Stoned should expire after its custom duration").is_false()
+	var x_after_expiry := float(player.global_position.x)
+	Input.action_press("move_right")
+	for _i in range(15):
+		await get_tree().physics_frame
+	Input.action_release("move_right")
+	assert_bool(float(player.global_position.x) - x_after_expiry > 0.05).override_failure_message(
+		"Movement should resume after Stoned expires").is_true()
+	player.ClearAllBuffsForTest()
 	await Helper.dispose_world(self, world)

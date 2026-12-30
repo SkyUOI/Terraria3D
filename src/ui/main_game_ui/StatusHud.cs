@@ -103,6 +103,7 @@ public partial class MainGameUi
         ["WellFed3"] = (207, "WellFed3"),
         ["Slow"] = (32, "Slow"),
         ["Frozen"] = (47, "Frozen"),
+        ["Stoned"] = (156, "Stoned"),
         ["Chilled"] = (46, "Chilled"),
         ["Frostburn"] = (44, "Frostburn"),
         ["Ichor"] = (69, "Ichor"),

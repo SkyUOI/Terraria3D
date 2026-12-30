@@ -50,7 +50,10 @@ public partial class Ai003FighterTests
         int justHitReduction = 0, bool targetFrozen = false,
         bool hasChattering = false, int clownRoll = 1,
         int clownVx = 3, int clownVy = 6,
-        int swampAmbushRoll = 1, float swampAmbushDuration = -100f)
+        int swampAmbushRoll = 1, float swampAmbushDuration = -100f,
+        bool medusaLowLife = false, bool medusaGazeLos = false,
+        bool playerFacingMedusa = false, bool targetHasStoned = false,
+        bool targetGodMode = false)
     {
         return new Enemy.Ai003FighterContext
         {
@@ -101,6 +104,11 @@ public partial class Ai003FighterTests
             SwampAmbushDuration = swampAmbushDuration,
             ZombieMermanJumpUpPx = zombieMermanJumpUp,
             LifeFraction = life,
+            MedusaLowLife = medusaLowLife,
+            MedusaGazeLineOfSight = medusaGazeLos,
+            PlayerFacingMedusa = playerFacingMedusa,
+            TargetHasStoned = targetHasStoned,
+            TargetCreativeGodMode = targetGodMode,
         };
     }
 
@@ -605,6 +613,19 @@ public partial class Ai003FighterTests
         AssertBool(chaos.DayDiscouragedImmune).IsTrue();
         AssertBool(chaos.CanLunge).IsFalse();
         AssertBool(chaos.HasSwipeAttack).IsFalse();
+
+        // Medusa 480: 1.5/.07/.8, flag8=false, day discouraged, stare state.
+        var medusa = Enemy.ResolveAi003FighterProfile("Medusa");
+        AssertBool(medusa.Valid).IsTrue();
+        AssertFloat(medusa.BaseMaxSpeedPx).IsEqual(1.5f);
+        AssertFloat(medusa.AccelPx).IsEqual(0.07f);
+        AssertFloat(medusa.Drag).IsEqual(0.8f);
+        AssertBool(medusa.HasMedusa).IsTrue();
+        AssertBool(medusa.DoorPushAllowed).IsFalse();
+        AssertBool(medusa.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(medusa.DayDiscouragedImmune).IsFalse();
+        AssertBool(medusa.CanLunge).IsFalse();
+        AssertBool(medusa.HasSwipeAttack).IsFalse();
 
         AssertBool(Enemy.ResolveAi003FighterProfile("SkeletonArcher").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BoneThrowingSkeleton").Valid).IsFalse();
@@ -2205,6 +2226,198 @@ public partial class Ai003FighterTests
             Ctx(onFloor: false, targetValid: false));
         AssertFloat(rising.VelocityPx.X).IsEqualApprox(1.07f, 0.001f);
         AssertFloat(rising.VelocityPx.Y).IsEqualApprox(0.7f, 0.001f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void MedusaStareStateMachineTimersGazeAndStonedDuration()
+    {
+        var medusa = Enemy.ResolveAi003FighterProfile("Medusa");
+
+        // Low-life threshold uses integer division lifeMax / 3.
+        AssertBool(Enemy.Ai003IsMedusaLowLife(132, 400)).IsTrue();
+        AssertBool(Enemy.Ai003IsMedusaLowLife(133, 400)).IsFalse();
+
+        // Speed 1.5 + missing life * 2, over-speed drag 4*.8=3.2.
+        var cruiseFull = State();
+        for (int i = 0; i < 60; i++)
+            cruiseFull = Enemy.StepAi003FighterState(cruiseFull, medusa, Ctx());
+        AssertFloat(cruiseFull.VelocityPx.X).IsEqualApprox(1.5f, 0.001f);
+        var cruiseHalf = State();
+        for (int i = 0; i < 80; i++)
+            cruiseHalf = Enemy.StepAi003FighterState(cruiseHalf, medusa,
+                Ctx(life: 0.5f));
+        AssertFloat(cruiseHalf.VelocityPx.X).IsEqualApprox(2.5f, 0.001f);
+        var cruiseLow = State();
+        for (int i = 0; i < 80; i++)
+            cruiseLow = Enemy.StepAi003FighterState(cruiseLow, medusa,
+                Ctx(life: 0.2f));
+        AssertFloat(cruiseLow.VelocityPx.X).IsEqualApprox(3.1f, 0.001f);
+        var over = State(velocity: new Vector3(4f, 0f, 0f));
+        over = Enemy.StepAi003FighterState(over, medusa, Ctx());
+        AssertFloat(over.VelocityPx.X).IsEqualApprox(3.2f, 0.001f);
+
+        // Trigger at ai2=0: facing target, Y=0, dist<900, center LOS.
+        var trigger = Enemy.StepAi003FighterState(State(), medusa,
+            Ctx(targetHeading: Vector3.Right, targetCenterDist: 899f,
+                attackLos: true));
+        AssertFloat(trigger.Ai2).IsEqual(-200f);
+        AssertBool(trigger.MedusaGazeApplied).IsFalse();
+        var triggerEdge = Enemy.StepAi003FighterState(State(), medusa,
+            Ctx(targetHeading: Vector3.Right, targetCenterDist: 900f,
+                attackLos: true));
+        AssertFloat(triggerEdge.Ai2).IsEqual(0f);
+        var triggerBlocked = Enemy.StepAi003FighterState(State(), medusa,
+            Ctx(targetHeading: Vector3.Right, targetCenterDist: 100f,
+                attackLos: false));
+        AssertFloat(triggerBlocked.Ai2).IsEqual(0f);
+        var triggerFacingAway = Enemy.StepAi003FighterState(
+            State(heading: Vector3.Left), medusa,
+            Ctx(targetHeading: Vector3.Right, targetCenterDist: 100f,
+                attackLos: true));
+        AssertFloat(triggerFacingAway.Ai2).IsEqual(0f);
+        var triggerAirborne = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(0f, 1f, 0f)), medusa,
+            Ctx(targetHeading: Vector3.Right, targetCenterDist: 100f,
+                attackLos: true, onFloor: false));
+        AssertFloat(triggerAirborne.Ai2).IsEqual(0f);
+        var lowTrigger = Enemy.StepAi003FighterState(State(), medusa,
+            Ctx(targetHeading: Vector3.Right, targetCenterDist: 100f,
+                attackLos: true, life: 0.3f, medusaLowLife: true));
+        AssertFloat(lowTrigger.Ai2).IsEqual(-260f);
+
+        // Windup phase: X *.9, ai2++, early return preserving facing, gravity.
+        var windup = State(heading: Vector3.Left, ai2: -200f,
+            velocity: new Vector3(5f, 0f, 0f));
+        windup = Enemy.StepAi003FighterState(windup, medusa,
+            Ctx(targetHeading: Vector3.Right, targetCenterDist: 50f));
+        AssertFloat(windup.VelocityPx.X).IsEqualApprox(4.5f, 0.001f);
+        AssertFloat(windup.Ai2).IsEqual(-199f);
+        AssertFloat(windup.Heading.X).IsEqual(-1f);
+        AssertBool(windup.MedusaGazeApplied).IsFalse();
+        AssertBool(windup.JumpedThisTick).IsFalse();
+        var windupAir = State(heading: Vector3.Right, ai2: -200f,
+            velocity: new Vector3(5f, 3f, 0f));
+        windupAir = Enemy.StepAi003FighterState(windupAir, medusa,
+            Ctx(onFloor: false));
+        AssertFloat(windupAir.VelocityPx.X).IsEqualApprox(4.5f, 0.001f);
+        AssertFloat(windupAir.VelocityPx.Y).IsEqualApprox(2.7f, 0.001f);
+        AssertFloat(windupAir.Ai2).IsEqual(-199f);
+
+        // Windup interruptions: vy>4, vy<-2, justHit -> fail cooldown 180/120.
+        var failHigh = State(ai2: -190f, velocity: new Vector3(5f, 5f, 0f));
+        failHigh = Enemy.StepAi003FighterState(failHigh, medusa,
+            Ctx(onFloor: false));
+        AssertFloat(failHigh.VelocityPx.X).IsEqualApprox(4.5f, 0.001f);
+        AssertFloat(failHigh.VelocityPx.Y).IsEqualApprox(4.7f, 0.001f);
+        AssertFloat(failHigh.Ai2).IsEqual(180f);
+        var failLow = Enemy.StepAi003FighterState(
+            State(ai2: -190f, velocity: new Vector3(5f, -3f, 0f)), medusa,
+            Ctx(onFloor: false));
+        AssertFloat(failLow.Ai2).IsEqual(180f);
+        var failHit = Enemy.StepAi003FighterState(
+            State(ai2: -190f), medusa, Ctx(justHit: true));
+        AssertFloat(failHit.Ai2).IsEqual(180f);
+        var failLowLife = Enemy.StepAi003FighterState(
+            State(ai2: -250f), medusa,
+            Ctx(justHit: true, medusaLowLife: true));
+        AssertFloat(failLowLife.Ai2).IsEqual(120f);
+        var windupBoundary = Enemy.StepAi003FighterState(
+            State(ai2: -181f), medusa, Ctx());
+        AssertFloat(windupBoundary.Ai2).IsEqual(-180f);
+        AssertBool(windupBoundary.MedusaGazeApplied).IsFalse();
+
+        // Gaze first tick from -180: decay x.9, ai2++ to -179, duration
+        // 60 + 179 = 239 ticks.
+        var gaze = State(ai2: -180f, velocity: new Vector3(5f, 0f, 0f));
+        gaze = Enemy.StepAi003FighterState(gaze, medusa, Ctx(
+            targetHeading: Vector3.Right, targetCenterDist: 100f,
+            horizDist: 100f, medusaGazeLos: true,
+            playerFacingMedusa: true));
+        AssertFloat(gaze.VelocityPx.X).IsEqualApprox(4.5f, 0.001f);
+        AssertFloat(gaze.Ai2).IsEqual(-179f);
+        AssertBool(gaze.MedusaGazeApplied).IsTrue();
+        AssertInt(gaze.MedusaGazeDurationTicks).IsEqual(239);
+
+        // Already Stoned target: gaze continues but does not refresh/apply.
+        var alreadyStoned = Enemy.StepAi003FighterState(
+            State(ai2: -180f, velocity: new Vector3(5f, 0f, 0f)), medusa,
+            Ctx(targetHeading: Vector3.Right, targetCenterDist: 100f,
+                horizDist: 100f, medusaGazeLos: true,
+                playerFacingMedusa: true, targetHasStoned: true));
+        AssertFloat(alreadyStoned.Ai2).IsEqual(-179f);
+        AssertBool(alreadyStoned.MedusaGazeApplied).IsFalse();
+
+        // Last gaze tick -1: increments to 0, sets finish cooldown 300, no apply.
+        var finish = Enemy.StepAi003FighterState(
+            State(ai2: -1f, velocity: new Vector3(5f, 0f, 0f)), medusa,
+            Ctx(targetHeading: Vector3.Right, targetCenterDist: 100f,
+                horizDist: 100f, medusaGazeLos: true,
+                playerFacingMedusa: true));
+        AssertFloat(finish.Ai2).IsEqual(300f);
+        AssertBool(finish.MedusaGazeApplied).IsFalse();
+        var finishLowLife = Enemy.StepAi003FighterState(
+            State(ai2: -1f), medusa, Ctx(medusaLowLife: true));
+        AssertFloat(finishLowLife.Ai2).IsEqual(240f);
+
+        // Cooldown ai2>0 decrements and runs normal AI.
+        var cooldown = Enemy.StepAi003FighterState(
+            State(ai2: 1f, heading: Vector3.Right), medusa,
+            Ctx(targetValid: false));
+        AssertFloat(cooldown.Ai2).IsEqual(0f);
+        AssertFloat(cooldown.VelocityPx.X).IsEqualApprox(0.07f, 0.001f);
+
+        // Gaze gating: range <700, cone >cos45 unless dist<30, LOS, facing.
+        var atRangeEdge = Enemy.StepAi003FighterState(
+            State(ai2: -100f), medusa, Ctx(targetCenterDist: 700f,
+                horizDist: 700f, medusaGazeLos: true, playerFacingMedusa: true));
+        AssertBool(atRangeEdge.MedusaGazeApplied).IsFalse();
+        var inRange = Enemy.StepAi003FighterState(
+            State(ai2: -100f), medusa, Ctx(targetCenterDist: 699f,
+                horizDist: 699f, medusaGazeLos: true, playerFacingMedusa: true));
+        AssertBool(inRange.MedusaGazeApplied).IsTrue();
+        AssertInt(inRange.MedusaGazeDurationTicks).IsEqual(159);
+        var outsideCone = Enemy.StepAi003FighterState(
+            State(ai2: -100f), medusa, Ctx(targetCenterDist: 100f,
+                horizDist: 60f, medusaGazeLos: true, playerFacingMedusa: true));
+        AssertBool(outsideCone.MedusaGazeApplied).IsFalse();
+        var insideCone = Enemy.StepAi003FighterState(
+            State(ai2: -100f), medusa, Ctx(targetCenterDist: 100f,
+                horizDist: 80f, medusaGazeLos: true, playerFacingMedusa: true));
+        AssertBool(insideCone.MedusaGazeApplied).IsTrue();
+        var closeOverride = Enemy.StepAi003FighterState(
+            State(ai2: -100f), medusa, Ctx(targetCenterDist: 20f,
+                horizDist: 0f, medusaGazeLos: true, playerFacingMedusa: true));
+        AssertBool(closeOverride.MedusaGazeApplied).IsTrue();
+        AssertBool(Enemy.StepAi003FighterState(
+            State(ai2: -100f), medusa, Ctx(targetCenterDist: 100f,
+                horizDist: 100f, medusaGazeLos: false, playerFacingMedusa: true))
+            .MedusaGazeApplied).IsFalse();
+        AssertBool(Enemy.StepAi003FighterState(
+            State(ai2: -100f), medusa, Ctx(targetCenterDist: 100f,
+                horizDist: 100f, medusaGazeLos: true, playerFacingMedusa: false))
+            .MedusaGazeApplied).IsFalse();
+        AssertBool(Enemy.StepAi003FighterState(
+            State(ai2: -100f), medusa, Ctx(targetCenterDist: 100f,
+                horizDist: 100f, medusaGazeLos: true, playerFacingMedusa: true,
+                targetGodMode: true)).MedusaGazeApplied).IsFalse();
+
+        // Gaze interruption also sets fail cooldown and never applies.
+        var gazeHit = Enemy.StepAi003FighterState(
+            State(ai2: -100f, velocity: new Vector3(5f, 0f, 0f)), medusa,
+            Ctx(justHit: true, targetCenterDist: 100f, horizDist: 100f,
+                medusaGazeLos: true, playerFacingMedusa: true));
+        AssertFloat(gazeHit.Ai2).IsEqual(180f);
+        AssertFloat(gazeHit.VelocityPx.X).IsEqualApprox(4.5f, 0.001f);
+        AssertBool(gazeHit.MedusaGazeApplied).IsFalse();
+
+        // Low-life gaze duration: 90 + (-ai2 after increment 239) = 329.
+        var lowGaze = Enemy.StepAi003FighterState(
+            State(ai2: -240f), medusa, Ctx(targetCenterDist: 100f,
+                horizDist: 100f, medusaGazeLos: true, playerFacingMedusa: true,
+                medusaLowLife: true));
+        AssertFloat(lowGaze.Ai2).IsEqual(-239f);
+        AssertInt(lowGaze.MedusaGazeDurationTicks).IsEqual(329);
     }
 
     [TestCase]

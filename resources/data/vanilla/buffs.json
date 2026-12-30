@@ -424,6 +424,12 @@
       "defaultDuration": 30,
       "cancelable": false
     },
+    "Stoned": {
+      "name": "Stoned",
+      "category": "Debuff",
+      "defaultDuration": 5.5,
+      "cancelable": false
+    },
     "Suffocation": {
       "name": "Suffocation",
       "category": "Debuff",

@@ -45,8 +45,18 @@ public static class OceanCoralSites
                         : band1Base + (int)(h % (uint)band1Span);
                     int z = -halfZ + row * zStep + (int)((h >> 8) % (uint)Math.Max(3, zStep / 2)) - zStep / 4;
                     z = Math.Clamp(z, -halfZ, halfZ);
+                    // Coral must sit under the ocean surface. The inner band starts only a
+                    // few tiles past the shoreline where the shallow seabed can round up to
+                    // OceanWaterLevelY - 1 (site y == water level); nudge the hashed site
+                    // outward toward the deeper basin until it is genuinely submerged.
                     int x = side * xMag;
                     int y = BiomeDetector.GetPlayableSurfaceHeight(x, z) + 1;
+                    while (y >= WorldPlan.OceanWaterLevelY && xMag < oceanOuter)
+                    {
+                        xMag++;
+                        x = side * xMag;
+                        y = BiomeDetector.GetPlayableSurfaceHeight(x, z) + 1;
+                    }
                     int variant = (int)((h >> 20) & 3u);
                     sites.Add(new OceanCoralSite(new Vector3I(x, y, z), variant));
                 }

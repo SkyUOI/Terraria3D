@@ -199,7 +199,11 @@ public partial class OreGemSourceTests
                 gemCounts[blockId] = gemCounts.GetValueOrDefault(blockId) + counts.GetValueOrDefault(blockId);
         }
         int antY = WorldFeatures.PyramidSurfaceY - 102;
-        var antNest = CountBlocks(generator, new Vector3I(-90, antY, 66), new Vector3I(32, 32, 32));
+        // Pyramid placement is seed-jittered east/west and on both Z hemispheres; sample
+        // the actual antlion nest footprint rather than fixed west-side coordinates.
+        var antNest = CountBlocks(generator,
+            new Vector3I(WorldPlan.PyramidX - 16, antY, WorldPlan.PyramidZ - 16),
+            new Vector3I(32, 32, 32));
         gemCounts["AmberStoneBlock"] = antNest.GetValueOrDefault("AmberStoneBlock");
         foreach (var (blockId, _) in GemDrops)
             AssertInt(gemCounts.GetValueOrDefault(blockId)).OverrideFailureMessage(

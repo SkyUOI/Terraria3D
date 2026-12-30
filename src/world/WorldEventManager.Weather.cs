@@ -144,10 +144,11 @@ public partial class WorldEventManager
     private bool _sandstormZoneForcedForTest;
     private float _snowBiomeScanTimer;
 
-    /// <summary>Vanilla SceneMetrics.ZoneSandstorm (desert surface zone) used by visuals/music.</summary>
+    /// <summary>Vanilla SceneMetrics.ZoneSandstorm = ZoneDesert && SurfaceAtmospherics && Sandstorm.Happening.</summary>
     public bool SandstormZoneVisible =>
         _sandstormZoneForcedForTest ||
-        (_playerInDesertBiome && (Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface));
+        (SandstormHappening && _playerInDesertBiome &&
+            (Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface));
 
     private CanvasLayer _weatherCanvas = null!;
     private WeatherOverlay _weatherOverlay = null!;
@@ -159,9 +160,12 @@ public partial class WorldEventManager
     private float[] _rainGroundY = [];
     private int _rainSplashCursor;
     private float _rainSnowCoverage;
-    private float _rainSnowScanTimer;
+    private int _playerSnowTileCount;
+    private int _playerDesertSandTileCount;
     /// <summary>Vanilla Rain.NewRain snow coverage fraction (0..1) around the player.</summary>
     public float RainSnowCoverage => _rainSnowCoverage;
+    public int PlayerSnowTileCount => _playerSnowTileCount;
+    public int PlayerDesertSandTileCount => _playerDesertSandTileCount;
     public float SnowCoverageOverrideForTest { get; set; } = -1f;
 
     private static int RollInt(int maxExclusive) =>
@@ -616,21 +620,29 @@ public partial class WorldEventManager
         }
     }
 
-    // Vanilla SceneMetrics.SnowTileNormalThreshold and ZoneScanSize ~= 169x124.
+    // Vanilla SceneMetrics thresholds: SnowTileNormalThreshold / DesertTileNormalThreshold = 1500.
     private const int SnowTileNormalThreshold = 1500;
+    private const int DesertTileNormalThreshold = 1500;
 
-    private float ComputeSnowCoverage(Node3D player)
+    /// <summary>
+    /// Vanilla SceneMetrics zone scan approximation: copies a 33x19x33 VoxelBuffer around
+    /// the player (20691 voxels matching ZoneScanSize 169x124=20956 area) and tallies
+    /// SceneMetrics-affiliated Snow/Ice and Desert sand tiles.
+    /// </summary>
+    private void ScanSceneTileMetrics(Node3D player)
     {
+        _playerSnowTileCount = 0;
+        _playerDesertSandTileCount = 0;
+        _rainSnowCoverage = 0f;
         var terrain = MainScene?.Terrain;
-        if (terrain == null || player == null || !GodotObject.IsInstanceValid(player)) return 0f;
+        if (terrain == null || player == null || !GodotObject.IsInstanceValid(player)) return;
         Vector3 local = terrain.ToLocal(player.GlobalPosition);
         var center = new Vector3I(
             Mathf.RoundToInt(local.X), Mathf.RoundToInt(local.Y), Mathf.RoundToInt(local.Z));
-        // 33 x 19 x 33 = 20691 voxels, matching vanilla ZoneScanSize tile area (169x124=20956).
         const int radiusXZ = 16;
         const int radiusY = 9;
         using var tool = terrain.GetVoxelTool();
-        if (tool == null) return 0f;
+        if (tool == null) return;
         tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
         var size = new Vector3I(radiusXZ * 2 + 1, radiusY * 2 + 1, radiusXZ * 2 + 1);
         var origin = center - new Vector3I(radiusXZ, radiusY, radiusXZ);
@@ -638,8 +650,10 @@ public partial class WorldEventManager
         buffer.Create(size.X, size.Y, size.Z);
         tool.Copy(origin, buffer, 1, withMetadata: false);
         var counts = BiomeDetector.CountZoneBlocks(buffer);
-        int snowTiles = counts.GetValueOrDefault("Snow", 0);
-        return Mathf.Clamp(snowTiles / (float)SnowTileNormalThreshold, 0f, 1f);
+        _playerSnowTileCount = counts.GetValueOrDefault("Snow", 0);
+        _playerDesertSandTileCount = counts.GetValueOrDefault("Desert", 0);
+        _rainSnowCoverage = Mathf.Clamp(
+            _playerSnowTileCount / (float)SnowTileNormalThreshold, 0f, 1f);
     }
 
     /// <summary>
@@ -652,12 +666,6 @@ public partial class WorldEventManager
     {
         if (_rainContainer == null) return;
         UpdateRainSplashes(dt);
-        _rainSnowScanTimer -= dt;
-        if (_rainSnowScanTimer <= 0f || dt <= 0f)
-        {
-            _rainSnowScanTimer = 0.25f;
-            _rainSnowCoverage = ComputeSnowCoverage(player);
-        }
         // Vanilla SceneMetrics: ZoneSandstorm clears ZoneRain; underground/cavern rain
         // is blocked by the ceiling/solid tiles above so it never reaches the camera.
         bool surface = Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface;
@@ -972,21 +980,17 @@ public partial class WorldEventManager
         if (_snowBiomeScanTimer <= 0f || dt <= 0f)
         {
             _snowBiomeScanTimer = 0.5f;
-            var main = MainScene;
-            var player = main?.Player;
-            var terrain = main?.Terrain;
-            if (player != null && terrain != null && GodotObject.IsInstanceValid(player))
-            {
-                Vector3 local = terrain.ToLocal(player.GlobalPosition);
-                string biome = BiomeDetector.GetGenerationBiome(local.X, local.Z);
-                _playerInSnowBiome = biome == "Snow";
-                _playerInDesertBiome = biome == "Desert";
-            }
+            var player = MainScene?.Player;
+            if (player != null && GodotObject.IsInstanceValid(player))
+                ScanSceneTileMetrics(player);
             else
             {
-                _playerInSnowBiome = false;
-                _playerInDesertBiome = false;
+                _playerSnowTileCount = 0;
+                _playerDesertSandTileCount = 0;
+                _rainSnowCoverage = 0f;
             }
+            _playerInSnowBiome = _playerSnowTileCount >= SnowTileNormalThreshold;
+            _playerInDesertBiome = _playerDesertSandTileCount >= DesertTileNormalThreshold;
         }
         BlizzardActive = IsRaining && (_blizzardForcedForTest || _playerInSnowBiome) &&
             !SandstormHappening;

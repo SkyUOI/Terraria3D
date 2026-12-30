@@ -626,7 +626,7 @@ func test_weather_state_persists_and_restores_vanilla_fields() -> void:
 			"Raining": true, "RainTime": 20000, "MaxRaining": 0.6, "NumClouds": 140,
 			"WindSpeedTarget": 0.2, "CloudBgActiveTicks": 0.0, "SandstormHappening": false,
 			"SandstormTimeLeft": 0, "SandstormSeverity": 0.0, "SandstormIntendedSeverity": 0.0,
-			"CoinRain": 20000, "SlimeRainActive": false, "SlimeRainTimeLeft": 0.0,
+			"CoinRain": 1000000, "SlimeRainActive": false, "SlimeRainTimeLeft": 0.0,
 			"SlimeRainCooldown": 0.0,
 		}))
 		legacy_file.close()
@@ -641,7 +641,7 @@ func test_weather_state_persists_and_restores_vanilla_fields() -> void:
 	assert_float(float(events.MaxRaining)).is_equal_approx(0.6, 0.001)
 	assert_int(int(events.CoinRain)).override_failure_message(
 		"Legacy save must restore coinRain").is_greater(0)
-	assert_int(int(events.CoinRain)).is_less_equal(20000)
+	assert_int(int(events.CoinRain)).is_less_equal(1000000)
 	assert_int(int(events.WeatherSaveLoadCount)).is_greater(0)
 	world.SaveAllState()
 	assert_bool(FileAccess.file_exists(weather_abs)).override_failure_message(
@@ -663,7 +663,7 @@ func test_weather_state_persists_and_restores_vanilla_fields() -> void:
 	assert_bool(bool(events.IsRaining)).is_true()
 	assert_int(int(events.CoinRain)).override_failure_message(
 		"Embedded Weather must restore coinRain").is_greater(0)
-	assert_int(int(events.CoinRain)).is_less_equal(20000)
+	assert_int(int(events.CoinRain)).is_less_equal(1000000)
 	assert_int(int(events.WeatherSaveLoadCount)).is_greater(0)
 	await Helper.dispose_world(self, world)
 	for p in [state_abs, weather_abs]:

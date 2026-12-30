@@ -251,3 +251,164 @@ func test_windy_day_forest_ladybug_spawn_gate_gold_and_extras() -> void:
 		critter.set_physics_process(false)
 		_assert_ladybug_metadata(critter, "LadyBug", 604, "LadyBug")
 	await Helper.dispose_world(self, world)
+
+
+func _count_drops(item_id: String) -> int:
+	var total := 0
+	for node in get_tree().get_nodes_in_group("dropped_item"):
+		if is_instance_valid(node) and not node.is_queued_for_deletion() and str(node.ItemId) == item_id:
+			total += int(node.Amount)
+	return total
+
+
+func test_bug_net_catches_ladybug_without_ladybugkilled_trigger() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+	var spawner = world.SpawnManager
+	var camera := get_tree().root.get_camera_3d()
+	assert_object(camera).override_failure_message("Missing player camera").is_not_null()
+	if camera == null:
+		await Helper.dispose_world(self, world)
+		return
+	# Vanilla NPC.CatchNPC removes the critter and drops the catch item without
+	# calling NPC.LadyBugKilled (only checkDead and fishing bait consumption call it).
+	var critter = spawner.SpawnAmbientCritterForTest("LadyBug", player.global_position + Vector3(0.0, 1.0, 1.0))
+	assert_object(critter).is_not_null()
+	if critter == null:
+		await Helper.dispose_world(self, world)
+		return
+	critter.set_physics_process(false)
+	var forward: Vector3 = -camera.global_basis.z.normalized()
+	critter.global_position = camera.global_position + forward * 1.5
+	critter.velocity = Vector3.ZERO
+	player.ClearMainInventory()
+	player.GiveItem("BugNet", 1)
+	assert_bool(player.SelectItemById("BugNet")).is_true()
+	var boost_before := int(events.LadyBugRainBoost)
+	var luck_before := int(player.LadyBugLuckTimeLeft)
+	var drops_before := _count_drops("LadyBug")
+	player.UseSelectedItem()
+	await get_tree().process_frame
+	assert_bool(not is_instance_valid(critter) or critter.is_queued_for_deletion()).override_failure_message(
+		"Bug Net must remove the caught LadyBug").is_true()
+	assert_int(_count_drops("LadyBug")).override_failure_message(
+		"Bug Net catch should drop one LadyBug item").is_equal(drops_before + 1)
+	assert_int(int(events.LadyBugRainBoost)).override_failure_message(
+		"Vanilla NPC.CatchNPC must not trigger LadyBugKilled rain boost").is_equal(boost_before)
+	assert_int(int(player.LadyBugLuckTimeLeft)).override_failure_message(
+		"Vanilla NPC.CatchNPC must not trigger LadyBugKilled bad luck").is_equal(luck_before)
+	await Helper.dispose_world(self, world)
+
+
+func test_calm_day_forest_spawns_stinkbug_butterfly_and_gold_butterfly() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+	var spawner = world.SpawnManager
+	var cycle = world.DayCycleNode
+	cycle.SetMinutes(600.0)
+	events.SetWindForTest(0.2, 0.2)
+	events.SetRain(false)
+	spawner.WindyDayCritterGateRollOverrideForTest = 999
+	spawner.CalmDayCritterGoldRollOverrideForTest = 1
+	spawner.CalmDayCritterExtraRollsForTest = 0
+
+	# Gate < 62: Stinkbug (NPC 669, catch item Stinkbug).
+	spawner.CalmDayCritterGateRollOverrideForTest = 0
+	assert_bool(spawner.AttemptAmbientCritterSpawnForTest()).override_failure_message(
+		"Calm day Forest should spawn a Stinkbug").is_true()
+	assert_str(str(spawner.LastAmbientCritterTypeId)).is_equal("Stinkbug")
+	assert_int(_critter_count("Stinkbug")).is_equal(1)
+	for node in get_tree().get_nodes_in_group("ambient_critters"):
+		if is_instance_valid(node) and str(node.TypeId) == "Stinkbug":
+			node.set_physics_process(false)
+			assert_str(str(node.CatchItemId)).is_equal("Stinkbug")
+			var sprite = node.get_node_or_null("Hd2dSprite")
+			assert_object(sprite).is_not_null()
+			if sprite != null:
+				assert_str(str(sprite.SpriteName)).is_equal("NPC_669")
+				assert_int(int(sprite.TotalFrames)).is_equal(8)
+			assert_bool(node.get_node_or_null("Critter3dModel") != null).is_true()
+	await _clear_critters()
+
+	# Gate 62..157: Butterfly (style 1 Monarch, trimmed NPC_356_Monarch sprite).
+	spawner.CalmDayCritterGateRollOverrideForTest = 100
+	assert_bool(spawner.AttemptAmbientCritterSpawnForTest()).is_true()
+	assert_str(str(spawner.LastAmbientCritterTypeId)).is_equal("Butterfly")
+	assert_int(_critter_count("Butterfly")).is_equal(1)
+	for node in get_tree().get_nodes_in_group("ambient_critters"):
+		if is_instance_valid(node) and str(node.TypeId) == "Butterfly":
+			node.set_physics_process(false)
+			assert_str(str(node.CatchItemId)).is_equal("MonarchButterfly")
+			var sprite = node.get_node_or_null("Hd2dSprite")
+			assert_object(sprite).is_not_null()
+			if sprite != null:
+				assert_str(str(sprite.SpriteName)).is_equal("NPC_356_Monarch")
+				assert_int(int(sprite.TotalFrames)).is_equal(3)
+			assert_bool(node.get_node_or_null("Critter3dModel") != null).is_true()
+	await _clear_critters()
+
+	# RollLuck(400) == 0: GoldButterfly (NPC 444).
+	spawner.CalmDayCritterGoldRollOverrideForTest = 0
+	assert_bool(spawner.AttemptAmbientCritterSpawnForTest()).is_true()
+	assert_str(str(spawner.LastAmbientCritterTypeId)).is_equal("GoldButterfly")
+	assert_int(_critter_count("GoldButterfly")).is_equal(1)
+	assert_int(_critter_count("Butterfly")).is_equal(0)
+	await _clear_critters()
+
+	# Extras: 1 base + 2 extras -> 3 Butterflies.
+	spawner.CalmDayCritterGoldRollOverrideForTest = 1
+	spawner.CalmDayCritterExtraRollsForTest = 2
+	assert_bool(spawner.AttemptAmbientCritterSpawnForTest()).is_true()
+	assert_int(_critter_count("Butterfly")).is_equal(3)
+	assert_int(_critter_count("GoldButterfly")).is_equal(0)
+	await _clear_critters()
+	spawner.CalmDayCritterExtraRollsForTest = 0
+
+	# Gate >= 158: no calm-day critter branch.
+	spawner.CalmDayCritterGateRollOverrideForTest = 999
+	spawner.AttemptAmbientCritterSpawnForTest()
+	assert_int(_critter_count("Stinkbug")).is_equal(0)
+	assert_int(_critter_count("Butterfly")).is_equal(0)
+	assert_int(_critter_count("GoldButterfly")).is_equal(0)
+	await _clear_critters()
+
+	# Wind >= 0.4 swaps to the windy LadyBug slot; calm branch must not spawn.
+	spawner.CalmDayCritterGateRollOverrideForTest = 100
+	spawner.WindyDayCritterGateRollOverrideForTest = 999
+	events.SetWindForTest(0.4, 0.4)
+	spawner.AttemptAmbientCritterSpawnForTest()
+	assert_int(_critter_count("Stinkbug")).is_equal(0)
+	assert_int(_critter_count("Butterfly")).is_equal(0)
+	assert_int(_critter_count("GoldButterfly")).is_equal(0)
+	await _clear_critters()
+
+	# Rain or night disables the calm dry daytime branch.
+	events.SetWindForTest(0.2, 0.2)
+	events.SetRain(true)
+	spawner.AttemptAmbientCritterSpawnForTest()
+	assert_int(_critter_count("Stinkbug")).is_equal(0)
+	assert_int(_critter_count("Butterfly")).is_equal(0)
+	events.SetRain(false)
+	await _clear_critters()
+	cycle.SetMinutes(1320.0)
+	assert_bool(bool(cycle.IsNight)).is_true()
+	spawner.AttemptAmbientCritterSpawnForTest()
+	assert_int(_critter_count("Stinkbug")).is_equal(0)
+	assert_int(_critter_count("Butterfly")).is_equal(0)
+	# Restore and verify direct spawn/catch metadata for all three.
+	cycle.SetMinutes(600.0)
+	events.SetWindForTest(0.2, 0.2)
+	for entry in [["Stinkbug", 669, 8, "Stinkbug"], ["Butterfly", 356, 3, "MonarchButterfly"], ["GoldButterfly", 444, 3, "GoldButterfly"]]:
+		var direct = spawner.SpawnAmbientCritterForTest(str(entry[0]), player.global_position + Vector3(1.0, 0.5, 0.0))
+		assert_object(direct).override_failure_message("Could not spawn " + str(entry[0])).is_not_null()
+		if direct != null:
+			direct.set_physics_process(false)
+			assert_str(str(direct.CatchItemId)).is_equal(str(entry[3]))
+			var sprite = direct.get_node_or_null("Hd2dSprite")
+			if sprite != null:
+				assert_int(int(sprite.TotalFrames)).is_equal(int(entry[2]))
+	await Helper.dispose_world(self, world)

@@ -20,6 +20,8 @@ internal static class VanillaAmbientCritterEntities
             RegisterCritter(mod, info);
         foreach (var info in CritterCatalog.WindyCritters)
             RegisterCritter(mod, info);
+        foreach (var info in CritterCatalog.CalmDayCritters)
+            RegisterCritter(mod, info);
     }
 
     private static void RegisterCritter(TerrariaMod mod, CritterInfo info)

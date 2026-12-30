@@ -108,6 +108,12 @@ public partial class SpawnManager : Node3D
     public int WindyDayCritterGoldRollOverrideForTest { get; set; } = -1;
     /// <summary>Deterministic extra LadyBug count (0..4) after the base spawn. -1 = vanilla 4 rolls.</summary>
     public int WindyDayCritterExtraRollsForTest { get; set; } = -1;
+    /// <summary>Calm-day branch roll 0..999: &lt;62 Stinkbug, 62..157 Butterfly, &gt;=158 none. -1 = random.</summary>
+    public int CalmDayCritterGateRollOverrideForTest { get; set; } = -1;
+    /// <summary>Deterministic RollLuck(400) gold butterfly: 0 = GoldButterfly, &gt;0 = Butterfly. -1 = random.</summary>
+    public int CalmDayCritterGoldRollOverrideForTest { get; set; } = -1;
+    /// <summary>Deterministic calm-day extra count (0..2) after the base spawn. -1 = vanilla 2x Next(4).</summary>
+    public int CalmDayCritterExtraRollsForTest { get; set; } = -1;
     public int AmbientCritterCount
     {
         get
@@ -1091,7 +1097,7 @@ public partial class SpawnManager : Node3D
         critter.AddChild(new Hd2dSprite
         {
             Name = "Hd2dSprite",
-            SpriteName = $"NPC_{info.Sheet}",
+            SpriteName = string.IsNullOrEmpty(info.SpriteSheet) ? $"NPC_{info.Sheet}" : info.SpriteSheet,
             TotalFrames = info.Frames,
             IdleFrame = 0,
             WalkStartFrame = 0,
@@ -1142,8 +1148,10 @@ public partial class SpawnManager : Node3D
         bool night = Main?.IsNight == true;
         bool raining = Main?.WorldEvents?.IsRaining == true || Main?.DayCycleNode?.RainActive == true;
         float windAbs = Mathf.Abs(Main?.WorldEvents?.WindSpeedTarget ?? 0f);
-        // Vanilla NPC.SpawnAnNPC windy-day grass branch (604/605): too windy for butterflies
-        // swaps the butterfly slot on dry daytime surface Forest/Hallow to LadyBug(s).
+        // Vanilla NPC.SpawnAnNPC dry daytime grass branches: calm wind spawns Stinkbug or
+        // Butterfly/GoldButterfly; too windy swaps the slot to LadyBug/GoldLadyBug.
+        if (TrySpawnCalmDayCritters(tool, biome, night, depth, raining, windAbs))
+            return true;
         if (TrySpawnWindyDayLadyBugs(tool, biome, night, depth, raining, windAbs))
             return true;
         var picked = CritterCatalog.PickNext(biome, night, depth,
@@ -1202,6 +1210,49 @@ public partial class SpawnManager : Node3D
         for (int i = 0; i < count; i++)
         {
             string typeId = i == 0 && gold ? "GoldLadyBug" : "LadyBug";
+            if (TrySpawnCritterOnGround(tool, typeId)) spawned++;
+        }
+        return spawned > 0;
+    }
+
+    private bool TrySpawnCalmDayCritters(VoxelTool tool, string biome, bool night,
+        DepthLayer depth, bool raining, float windAbs)
+    {
+        if (night || raining || depth != DepthLayer.Surface) return false;
+        if (biome is not ("Forest" or "Hallow")) return false;
+        if (windAbs >= CritterCatalog.TooWindyForButterfliesThreshold) return false;
+        // Vanilla setFireFlyChance picks stinkbugChance 1..14 (1/3) or butterflyChance
+        // 1..20 (2/3), each 1/5 unset: effective ~6.2% Stinkbug / ~9.6% Butterfly.
+        int gateRoll = CalmDayCritterGateRollOverrideForTest >= 0
+            ? CalmDayCritterGateRollOverrideForTest
+            : GD.RandRange(0, 999);
+        if (gateRoll >= 158) return false;
+        bool stinkbug = gateRoll < 62;
+        int extras;
+        if (CalmDayCritterExtraRollsForTest >= 0)
+        {
+            extras = Mathf.Clamp(CalmDayCritterExtraRollsForTest, 0, 2);
+        }
+        else
+        {
+            extras = 0;
+            if (GD.Randf() < 0.25f) extras++;
+            if (GD.Randf() < 0.25f) extras++;
+        }
+        bool gold = false;
+        if (!stinkbug)
+        {
+            gold = CalmDayCritterGoldRollOverrideForTest >= 0
+                ? CalmDayCritterGoldRollOverrideForTest == 0
+                : (Player?.RollLuck(400) ?? GD.RandRange(0, 399)) == 0;
+        }
+        int maxSpawn = Mathf.Max(1, 6 - AmbientCritterCount);
+        int count = Mathf.Min(1 + extras, maxSpawn);
+        int spawned = 0;
+        for (int i = 0; i < count; i++)
+        {
+            string typeId = stinkbug ? "Stinkbug"
+                : i == 0 && gold ? "GoldButterfly" : "Butterfly";
             if (TrySpawnCritterOnGround(tool, typeId)) spawned++;
         }
         return spawned > 0;

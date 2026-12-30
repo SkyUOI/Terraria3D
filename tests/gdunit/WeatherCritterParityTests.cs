@@ -107,6 +107,70 @@ public partial class WeatherCritterParityTests
 
     [TestCase]
     [RequireGodotRuntime]
+    public void CalmDayButterflyGoldButterflyAndStinkbugMatchVanilla()
+    {
+        Init();
+        AssertInt(CritterCatalog.All.Length).IsEqual(42);
+
+        var expected = new (string TypeId, string ItemId, int Sheet, int Frames, string SpriteSheet,
+            int Width, int Height)[]
+        {
+            ("Butterfly", "MonarchButterfly", 356, 3, "NPC_356_Monarch", 24, 24),
+            ("GoldButterfly", "GoldButterfly", 444, 3, "", 24, 24),
+            ("Stinkbug", "Stinkbug", 669, 8, "", 26, 20),
+        };
+        foreach (var e in expected)
+        {
+            AssertBool(CritterCatalog.TryGetByType(e.TypeId, out var info))
+                .OverrideFailureMessage($"Missing calm-day {e.TypeId} catalog entry").IsTrue();
+            AssertString(info.ItemId).OverrideFailureMessage($"{e.TypeId} catch item").IsEqual(e.ItemId);
+            AssertInt(info.Sheet).OverrideFailureMessage($"{e.TypeId} sheet").IsEqual(e.Sheet);
+            AssertInt(info.Frames).OverrideFailureMessage($"{e.TypeId} frames").IsEqual(e.Frames);
+            AssertString(info.SpriteSheet).OverrideFailureMessage($"{e.TypeId} sprite sheet").IsEqual(e.SpriteSheet);
+            AssertInt(info.WidthPx).OverrideFailureMessage($"{e.TypeId} width").IsEqual(e.Width);
+            AssertInt(info.HeightPx).OverrideFailureMessage($"{e.TypeId} height").IsEqual(e.Height);
+            AssertBool(info.Flies).OverrideFailureMessage($"{e.TypeId} flies").IsTrue();
+            AssertBool(info.DayOnly).OverrideFailureMessage($"{e.TypeId} day only").IsTrue();
+            AssertBool(info.Catchable).OverrideFailureMessage($"{e.TypeId} catchable").IsTrue();
+            AssertBool(info.Biomes.Contains("Forest") && info.Biomes.Contains("Hallow")).IsTrue();
+            AssertBool(CritterCatalog.TryGetByItem(e.ItemId, out var byItem) &&
+                byItem.TypeId == e.TypeId).OverrideFailureMessage(
+                $"{e.TypeId} item {e.ItemId} must map back to critter").IsTrue();
+
+            string spriteName = string.IsNullOrEmpty(e.SpriteSheet) ? $"NPC_{e.Sheet}" : e.SpriteSheet;
+            var texture = LocalAssets.Image(spriteName);
+            AssertObject(texture).OverrideFailureMessage($"Missing {spriteName}.png").IsNotNull();
+            if (texture != null)
+            {
+                AssertInt(texture.GetHeight() % e.Frames).OverrideFailureMessage(
+                    $"{spriteName} height not divisible by {e.Frames} frames").IsEqual(0);
+                AssertInt(texture.GetHeight() / e.Frames).OverrideFailureMessage(
+                    $"{spriteName} frame height").IsEqual(e.Height);
+            }
+            AssertBool(ResourceLoader.Exists($"res://src/entities/critters/models/{e.TypeId}.scn"))
+                .OverrideFailureMessage($"Missing {e.TypeId}.scn model").IsTrue();
+
+            AssertBool(ModLoader.Content.Entities.TryGetValue(e.TypeId, out var entity))
+                .OverrideFailureMessage($"Missing Bestiary EntityType {e.TypeId}").IsTrue();
+            if (entity != null)
+            {
+                AssertBool(entity.Category == EntityCategory.Critter).IsTrue();
+                AssertInt(entity.BaseHealth).IsEqual(5);
+                AssertInt(entity.Defense).IsEqual(0);
+                AssertInt(entity.ContactDamage).IsEqual(0);
+                AssertBool(entity.SpawnBiomes.Contains("Forest")).IsTrue();
+                AssertBool(entity.SpawnBiomes.Contains("Hallow")).IsTrue();
+            }
+            string nameKey = $"NPCs.NPCName.{e.TypeId}";
+            string localized = TranslationServer.Translate(nameKey).ToString();
+            AssertBool(!string.IsNullOrWhiteSpace(localized) && localized != nameKey &&
+                !localized.Contains("{$", StringComparison.Ordinal))
+                .OverrideFailureMessage($"Missing localized Bestiary name for {e.TypeId}").IsTrue();
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
     public void FireflyAndLightningBugRequireNotTooWindyForButterflies()
     {
         Init();

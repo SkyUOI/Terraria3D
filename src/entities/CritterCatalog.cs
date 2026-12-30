@@ -20,7 +20,8 @@ public readonly record struct CritterInfo(
     int Weight = 10,
     bool Catchable = true,
     bool RainOnly = false,
-    float MaxWindAbs = float.PositiveInfinity)
+    float MaxWindAbs = float.PositiveInfinity,
+    string SpriteSheet = "")
 {
     public float WorldWidth => WidthPx * CritterCatalog.Pixel;
     public float WorldHeight => HeightPx * CritterCatalog.Pixel;
@@ -51,9 +52,9 @@ public static class CritterCatalog
     private static CritterInfo C(string item, string type, int sheet, int frames, int w, int h,
         bool flies, string[] biomes, DepthLayer[] depths, bool night = false, bool day = false,
         int weight = 10, bool catchable = true, bool rainOnly = false,
-        float maxWindAbs = float.PositiveInfinity) =>
+        float maxWindAbs = float.PositiveInfinity, string spriteSheet = "") =>
         new(item, type, sheet, frames, w, h, flies, biomes, depths, night, day, weight, catchable,
-            rainOnly, maxWindAbs);
+            rainOnly, maxWindAbs, spriteSheet);
 
     private static readonly DepthLayer[] Surface = [DepthLayer.Surface];
     private static readonly DepthLayer[] SurfaceUnderground = [DepthLayer.Surface, DepthLayer.Underground];
@@ -165,6 +166,22 @@ public static class CritterCatalog
             day: true, weight: 1),
     ];
 
+    /// <summary>
+    /// Vanilla NPC.SpawnAnNPC calm daytime grass branch: day, dry surface Forest/Hallow
+    /// with windTarget &lt; 0.4 spawns NPC 669 Stinkbug or NPC 356/Gold 444 Butterfly.
+    /// Butterfly uses style 1 (Monarch, first 3 frames) from the 8-style NPC_356 sheet.
+    /// Kept out of All so the pinned 42-entry calm catalog counts stay unchanged.
+    /// </summary>
+    internal static readonly CritterInfo[] CalmDayCritters =
+    [
+        C("MonarchButterfly", "Butterfly", 356, 3, 24, 24, true, ["Forest", "Hallow"], Surface,
+            day: true, weight: 1, spriteSheet: "NPC_356_Monarch"),
+        C("GoldButterfly", "GoldButterfly", 444, 3, 24, 24, true, ["Forest", "Hallow"], Surface,
+            day: true, weight: 1),
+        C("Stinkbug", "Stinkbug", 669, 8, 26, 20, true, ["Forest", "Hallow"], Surface,
+            day: true, weight: 1),
+    ];
+
     public static readonly string[] AllItemIds =
         [.. All.Where(c => !string.IsNullOrEmpty(c.ItemId)).Select(c => c.ItemId).Distinct(StringComparer.Ordinal)];
 
@@ -176,6 +193,8 @@ public static class CritterCatalog
         BaitCritters.ToDictionary(c => c.TypeId, StringComparer.Ordinal);
     private static readonly Dictionary<string, CritterInfo> WindyByType =
         WindyCritters.ToDictionary(c => c.TypeId, StringComparer.Ordinal);
+    private static readonly Dictionary<string, CritterInfo> CalmDayByType =
+        CalmDayCritters.ToDictionary(c => c.TypeId, StringComparer.Ordinal);
     private static readonly Dictionary<string, CritterInfo> ByItem = BuildByItem();
 
     /// <summary>
@@ -221,6 +240,11 @@ public static class CritterCatalog
             if (string.IsNullOrEmpty(info.ItemId)) continue;
             byItem.TryAdd(info.ItemId, info);
         }
+        foreach (var info in CalmDayCritters)
+        {
+            if (string.IsNullOrEmpty(info.ItemId)) continue;
+            byItem.TryAdd(info.ItemId, info);
+        }
         return byItem;
     }
 
@@ -228,7 +252,8 @@ public static class CritterCatalog
     {
         if (!string.IsNullOrEmpty(typeId) &&
             (ByType.TryGetValue(typeId, out info) || AlternateByType.TryGetValue(typeId, out info) ||
-             BaitByType.TryGetValue(typeId, out info) || WindyByType.TryGetValue(typeId, out info)))
+             BaitByType.TryGetValue(typeId, out info) || WindyByType.TryGetValue(typeId, out info) ||
+             CalmDayByType.TryGetValue(typeId, out info)))
             return true;
         info = default;
         return false;

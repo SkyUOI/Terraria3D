@@ -297,6 +297,17 @@ func run_host():
 	if not await _wait_until(func(): return world.GetVoxelModel(anchors["build_b"]) != 0 and world.GetVoxelModel(anchors["build_a"]) == 0, 15.0,
 			"Host never observed client build_b placement + build_a mining."):
 		return
+	# Mining now spawns a physical DroppedItem (vanilla WorldGen.KillTile_DropItems).
+	# Hold test drops in place (no terrain body under the cleared build pocket) and let
+	# the client pick up build_a before the host mines build_b, otherwise the host
+	# player standing on the adjacent build_b drop would pick up both.
+	for stone_drop in _drops_of("StoneBlock"):
+		stone_drop.freeze = true
+		stone_drop.gravity_scale = 0.0
+		stone_drop.linear_velocity = Vector3.ZERO
+	if not await _wait_until(func(): return _drops_of("StoneBlock").is_empty(), 12.0,
+			"Client did not pick up its mined build_a StoneBlock drop."):
+		return
 	var stone_before_mine := int(player.CountInventoryItem("StoneBlock"))
 	if player.HitVoxelWithTool(anchors["build_b"], "CopperPickaxe"):
 		return fail("Host CopperPickaxe broke StoneBlock in one hit.")
@@ -306,8 +317,25 @@ func run_host():
 		return fail("Host failed to mine client-placed build_b in three hits.")
 	if world.GetVoxelModel(anchors["build_b"]) != 0:
 		return fail("Host build_b voxel remained after mining.")
+	if not await _wait_until(func(): return _drops_of("StoneBlock").size() >= 1, 6.0,
+			"Host mining a StoneBlock did not spawn a physical drop."):
+		return
+	var host_stone_drops := _drops_of("StoneBlock")
+	var host_stone_drop = host_stone_drops[0]
+	host_stone_drop.freeze = true
+	host_stone_drop.gravity_scale = 0.0
+	host_stone_drop.linear_velocity = Vector3.ZERO
+	var host_pickup_deadline := Time.get_ticks_msec() + 6000
+	while Time.get_ticks_msec() < host_pickup_deadline:
+		if not is_instance_valid(host_stone_drop) or host_stone_drop.is_queued_for_deletion():
+			break
+		player.global_position = host_stone_drop.global_position + Vector3(0.0, 0.4, 0.0)
+		await create_timer(0.1).timeout
+		if int(player.CountInventoryItem("StoneBlock")) == stone_before_mine + 1:
+			break
 	if int(player.CountInventoryItem("StoneBlock")) != stone_before_mine + 1:
-		return fail("Host mining a StoneBlock did not grant the drop item.")
+		return fail("Host did not pick up the mined StoneBlock drop (got %d expected %d)." % [
+			int(player.CountInventoryItem("StoneBlock")), stone_before_mine + 1])
 
 	# 2. Chest UI open, host-authoritative mutex denial, content sync and reclaim.
 	phase = "chest"
@@ -406,9 +434,14 @@ func run_host():
 		Color(1.0, 0.45, 0.15), 12, 0.35, 120.0, player, "", 1, 0.03, 8.0, true, "", null)
 	if persistent == null:
 		return fail("Host failed to spawn boss hazard projectile.")
+	var torch_pickups_before := int(net.PickupGrantedCount)
+	var torch_denials_before := int(net.PickupDeniedCount)
 	var torch_drop = world.SpawnManager.SpawnDroppedItem("Torch", 5, player.global_position + Vector3(6.0, 0.8, 6.0))
 	if torch_drop == null:
 		return fail("Host failed to spawn controlled Torch drop.")
+	torch_drop.freeze = true
+	torch_drop.gravity_scale = 0.0
+	torch_drop.linear_velocity = Vector3.ZERO
 	var initial_boss_hp := int(boss.Health.CurrentHealth)
 	if not await _wait_until(func(): return _node_dead_or_freed(minion_iid), 12.0,
 			"Client never killed GoblinPeon on host."):
@@ -417,10 +450,10 @@ func run_host():
 			"Client boss damage never reached host."):
 		return
 	var boss_hp_after_client_hit := int(boss.Health.CurrentHealth)
-	if not await _wait_until(func(): return int(net.PickupGrantedCount) >= 1, 15.0,
+	if not await _wait_until(func(): return int(net.PickupGrantedCount) >= torch_pickups_before + 1, 15.0,
 			"Client valid Torch pickup was not granted by host."):
 		return
-	if int(net.PickupDeniedCount) < 1:
+	if int(net.PickupDeniedCount) < torch_denials_before + 1:
 		return fail("Host did not reject the client's out-of-range Torch pickup.")
 	if not await _wait_until(func(): return bool(chest_rejoin.IsOpen) and net.GetChestLockHolder(net.ChestKeyFor(chest_rejoin)) != 0, 15.0,
 			"Client never opened chest_rejoin before disconnect."):
@@ -444,6 +477,9 @@ func run_host():
 	var wood_drop = world.SpawnManager.SpawnDroppedItem("Wood", 7, player.global_position + Vector3(-6.0, 0.8, 6.0))
 	if wood_drop == null:
 		return fail("Host failed to spawn offline Wood drop.")
+	wood_drop.freeze = true
+	wood_drop.gravity_scale = 0.0
+	wood_drop.linear_velocity = Vector3.ZERO
 	chest_rejoin.AddItem("GoldBar", 7, 0)
 	player.ClearMainInventory()
 	player.GiveItem("EbonwoodDoor", 1)
@@ -461,6 +497,8 @@ func run_host():
 			str(door_offline.IsOpen), int(door_offline.OpenDirection)])
 	var chest_snaps_before := int(net.ChestSnapshotPacketsSent)
 	var door_snaps_before := int(net.DoorSnapshotPacketsSent)
+	var rejoin_pickups_before := int(net.PickupGrantedCount)
+	var rejoin_denials_before := int(net.PickupDeniedCount)
 
 	phase = "rejoin"
 	if not await _wait_until(func(): return int(net.ServerHelloCount) >= 2 and net.RemotePlayerCount >= 1, 25.0,
@@ -475,10 +513,10 @@ func run_host():
 	if not await _wait_until(func(): return not bool(chest_rejoin.IsOpen) and net.GetChestLockHolder(net.ChestKeyFor(chest_rejoin)) == 0, 12.0,
 			"Client did not close chest_rejoin after rejoin."):
 		return
-	if not await _wait_until(func(): return int(net.PickupGrantedCount) >= 2, 15.0,
+	if not await _wait_until(func(): return int(net.PickupGrantedCount) >= rejoin_pickups_before + 1, 15.0,
 			"Client did not pick up the offline Wood drop after rejoin."):
 		return
-	if int(net.PickupDeniedCount) < 2:
+	if int(net.PickupDeniedCount) < rejoin_denials_before + 1:
 		return fail("Host did not reject the client's out-of-range rejoin Wood pickup.")
 	if not await _wait_until(func(): return _node_dead_or_freed(boss_iid), 15.0,
 			"Client did not kill boss after rejoin."):
@@ -542,8 +580,30 @@ func run_client():
 		return fail("Client failed to mine host-placed build_a in three hits.")
 	if world.GetVoxelModel(anchors["build_a"]) != 0:
 		return fail("Client build_a voxel remained after mining.")
-	if int(player.CountInventoryItem("StoneBlock")) != stone_initial + 1:
-		return fail("Client mining a StoneBlock did not grant the drop item.")
+	if not await _wait_until(func(): return int(net.FindDropByItem("StoneBlock")) > 0, 10.0,
+			"Client never received mined StoneBlock drop proxy."):
+		return
+	var stone_drop_id := int(net.FindDropByItem("StoneBlock"))
+	var stone_target := stone_initial + 1
+	# Follow the replicated physical drop (it settles on the terrain) and keep the
+	# client player near it while the host validates pickup distance.
+	var stone_pickup_deadline := Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < stone_pickup_deadline:
+		if not net.HasDropProxy(stone_drop_id):
+			break
+		player.global_position = net.GetDropPosition(stone_drop_id) + Vector3(0.0, 0.4, 0.0)
+		await create_timer(0.35).timeout
+		net.RequestDropPickup(stone_drop_id)
+		await create_timer(0.15).timeout
+		if not net.HasDropProxy(stone_drop_id) or int(player.CountInventoryItem("StoneBlock")) >= stone_target:
+			break
+	if not await _wait_until(func(): return not net.HasDropProxy(stone_drop_id), 4.0,
+			"Host did not remove StoneBlock drop after valid pickup."):
+		return
+	if not await _wait_until(func(): return int(player.CountInventoryItem("StoneBlock")) == stone_target, 4.0,
+			"Client mining a StoneBlock did not grant the drop item (got %d expected %d)." % [
+				int(player.CountInventoryItem("StoneBlock")), stone_target]):
+		return
 	if not await _wait_until(func(): return world.GetVoxelModel(anchors["build_b"]) == 0, 12.0,
 			"Client never received host mining of build_b."):
 		return

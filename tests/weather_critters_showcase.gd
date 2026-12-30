@@ -1,9 +1,8 @@
 extends SceneTree
 
-# Rendered Vulkan showcase for WEATHER-VANILLA-PARITY-ROUND3:
-# 01: Vanilla NPC 604 LadyBug and 605 GoldLadyBug staged in the 3D forest world.
-# 02: Bestiary detail page for LadyBug (NPC_604) after sighting.
-# 03: Bestiary detail page for GoldLadyBug (NPC_605) after sighting.
+# Rendered Vulkan showcase for WEATHER-VANILLA-PARITY-ROUND3/ROUND5:
+# 01: Vanilla NPC 604/605 LadyBug/GoldLadyBug and 356/444/669 Butterfly/GoldButterfly/Stinkbug.
+# 02..06: Bestiary detail pages for each critter after sighting.
 # Run via capture-game.sh at 1536x900, 1280x720 and 1024x768.
 
 var output := OS.get_environment("SCREENSHOT_DIR")
@@ -18,6 +17,9 @@ var start_ms := 0
 const CRITTERS := [
 	{"type": "LadyBug", "sheet": 604},
 	{"type": "GoldLadyBug", "sheet": 605},
+	{"type": "Butterfly", "sheet": 356},
+	{"type": "GoldButterfly", "sheet": 444},
+	{"type": "Stinkbug", "sheet": 669},
 ]
 
 func _initialize() -> void:
@@ -50,7 +52,7 @@ func setup_world() -> bool:
 		await physics_frame
 		if player.is_on_floor():
 			break
-	if Time.get_ticks_msec() - start_ms > 24000:
+	if Time.get_ticks_msec() - start_ms > 60000:
 		push_error("Weather critters showcase timed out waiting for player.")
 		return false
 	scene.get_node("SpawnManager/SpawnTimer").stop()
@@ -174,25 +176,29 @@ func run() -> void:
 		scene.queue_free()
 		quit(1)
 		return
-	var xs := [-0.75, 0.75]
+	var xs := [-3.0, -1.5, 0.0, 1.5, 3.0]
 	for i in range(CRITTERS.size()):
 		var entry = CRITTERS[i]
 		var critter = _spawn_critter(str(entry["type"]), xs[i], -0.6)
 		spawned.append(critter)
 	await create_timer(0.4).timeout
-	await shot("01_ladybug_and_goldladybug_in_world")
+	await shot("01_weather_critters_in_world")
 	var ok: bool = spawned.size() == CRITTERS.size()
 	for critter in spawned:
 		ok = ok and critter != null and is_instance_valid(critter)
-	var lady_ok: bool = await _open_bestiary_search("LadyBug", 604)
-	await shot("02_bestiary_ladybug")
-	await _close_bestiary()
-	var gold_ok: bool = await _open_bestiary_search("GoldLadyBug", 605)
-	await shot("03_bestiary_goldladybug")
-	await _close_bestiary()
-	ok = ok and lady_ok and gold_ok
-	print("Weather critters showcase complete: ok=%s spawned=%d lady_bestiary=%s gold_bestiary=%s" % [
-		str(ok), spawned.size(), str(lady_ok), str(gold_ok)])
+	var shot_index := 2
+	var bestiary_ok := {}
+	for entry in CRITTERS:
+		var type_id := str(entry["type"])
+		var sheet := int(entry["sheet"])
+		var found: bool = await _open_bestiary_search(type_id, sheet)
+		bestiary_ok[type_id] = found
+		await shot("%02d_bestiary_%s" % [shot_index, type_id.to_lower()])
+		await _close_bestiary()
+		ok = ok and found
+		shot_index += 1
+	print("Weather critters showcase complete: ok=%s spawned=%d bestiary=%s" % [
+		str(ok), spawned.size(), str(bestiary_ok)])
 	scene.queue_free()
 	await create_timer(0.3).timeout
 	quit(0 if ok else 1)

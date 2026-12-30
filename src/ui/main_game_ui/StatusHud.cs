@@ -104,6 +104,8 @@ public partial class MainGameUi
         ["Slow"] = (32, "Slow"),
         ["Frozen"] = (47, "Frozen"),
         ["Chilled"] = (46, "Chilled"),
+        ["Frostburn"] = (44, "Frostburn"),
+        ["Ichor"] = (69, "Ichor"),
         ["BrokenArmor"] = (36, "BrokenArmor"),
         ["Blackout"] = (80, "Blackout"),
         ["WaterWalking"] = (15, "WaterWalking"),

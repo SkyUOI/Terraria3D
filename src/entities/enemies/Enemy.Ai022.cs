@@ -664,7 +664,13 @@ public partial class Enemy
                         Ai022IceProjectileDamage, 0.28f, 60f, target,
                         "Projectile_128", 1, 0.04f, 8f, false, TypeId, this);
                     if (projectile != null)
+                    {
                         projectile.HitDamageType = DamageType.Cold;
+                        // Vanilla Projectile 128: 1/3 chance Frostburn (buff 44) for 360 ticks.
+                        projectile.HitBuffId = "Frostburn";
+                        projectile.HitBuffDurationSeconds = 6f;
+                        projectile.HitBuffChance = 1f / 3f;
+                    }
                     sprite = "Projectile_128";
                     damage = Ai022IceProjectileDamage;
                     break;
@@ -695,6 +701,10 @@ public partial class Enemy
                     {
                         projectile.ArcGravity = Ai022IchorGravityPxPerTickSq *
                             Ai022MaxUpdatesExtra2 * Ai022Pixel * 3600f;
+                        // Vanilla Projectile 288: guaranteed Ichor (buff 69) for 900 ticks.
+                        projectile.HitBuffId = "Ichor";
+                        projectile.HitBuffDurationSeconds = 15f;
+                        projectile.HitBuffChance = 1f;
                     }
                     sprite = "Projectile_288";
                     damage = Ai022IchorProjectileDamage;

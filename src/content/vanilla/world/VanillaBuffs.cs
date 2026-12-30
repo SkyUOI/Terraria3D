@@ -457,6 +457,23 @@ internal static class VanillaBuffs
             Effects: new BuffEffect(SpeedMultiplier: -1f),
             Cancelable: false));
 
+        // Vanilla buff 44 Frostburn: lifeRegen -16 (0.5 HP/s per unit => 8 HP/s).
+        // Ice Elemental Projectile 128 applies 360 ticks (6s) at 1/3 chance.
+        mod.AddBuff("Frostburn", new BuffData(
+            Name: "Frostburn",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 6f,
+            Effects: new BuffEffect(DamagePerSec: 8f),
+            Cancelable: false));
+
+        // Vanilla buff 69 Ichor: statDefense -15. Ichor Sticker Projectile 288 applies 900 ticks (15s).
+        mod.AddBuff("Ichor", new BuffData(
+            Name: "Ichor",
+            Category: BuffCategory.Debuff,
+            DefaultDuration: 15f,
+            Effects: new BuffEffect(DefenseBonus: -15),
+            Cancelable: false));
+
         mod.AddBuff("PotionSickness", new BuffData(
             Name: "Potion Sickness",
             Category: BuffCategory.Debuff,

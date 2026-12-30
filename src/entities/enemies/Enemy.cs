@@ -231,6 +231,8 @@ public partial class Enemy : Entity
             "JungleBat" or "Hellbat" or "GiantBat" or "Slimer" or "IlluminantBat" or
             "IceBat" or "Lavabat" or "GiantFlyingFox" or "SporeBat")
             ConfigureDemon();
+        if (ResolveAi001SlimeKind(TypeId) != Ai001SlimeKind.None)
+            ConfigureAi001Slime();
         ApplySlimeTint();
         ApplyEnemySprite();
         _model3d = EnemyModel3D.TryAttach(this);
@@ -546,6 +548,12 @@ public partial class Enemy : Entity
         {
             float scale = Ai113Pixel * 60f;
             _ai113State.VelocityPx += Velocity / scale;
+            Velocity = Vector3.Zero;
+        }
+        if (_ai001Active)
+        {
+            float scale = Ai001SlimePixel * 60f;
+            _ai001State.VelocityPx += Velocity / scale;
             Velocity = Vector3.Zero;
         }
         if (TypeId == "TargetDummy")
@@ -1131,6 +1139,16 @@ public partial class Enemy : Entity
         {
             // Tethered Windy Balloon slave (NPC ai[0] == -999): balloon owns motion.
             Velocity = Vector3.Zero;
+            return;
+        }
+        if (_ai001Active && !IsDead)
+        {
+            // Vanilla AI_001_Slimes hop cycle, wet bounce and type timing.
+            TickAi001Slime((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = Vector3.Zero;
+            TickEntityBaseStatus((float)delta);
+            _model3d?.Update((float)delta);
             return;
         }
         if (_palGuardTarget != null && !_palGuardReleased)

@@ -77,6 +77,10 @@ public partial class AiController : Node
     public override void _PhysicsProcess(double delta)
     {
         base._PhysicsProcess(delta);
+        // AI_001 slimes own their movement through Enemy's fixed-tick simulation; a
+        // released Windy Balloon tethered slime re-enables this node, so stay inert.
+        if (Entity is enemies.Enemy { IsAi001Slime: true })
+            return;
         if (Entity == null || Entity.IsDead)
         {
             if (CurrentState != AiState.Die)

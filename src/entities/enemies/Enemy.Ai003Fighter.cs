@@ -77,6 +77,9 @@ public partial class Enemy
         public bool HasClown;
         public bool HasCrab;
         public bool HasSwampThing;
+        public bool HasFrankenstein;
+        public bool HasFaceMonster;
+        public bool HasLihzahrdCrawler;
         public bool HasButcher;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
@@ -314,6 +317,12 @@ public partial class Enemy
     public const float Ai003FighterSwampThingAmbushDecay = 0.9f;
     public const float Ai003FighterSwampThingAmbushStopThresholdPx = 0.1f;
     public const float Ai003FighterSwampThingAmbushExitSpeedPx = 0.1f;
+    public const float Ai003FighterFrankensteinBaseSpeedPx = 2f;
+    public const float Ai003FighterFaceMonsterBaseSpeedPx = 1.5f;
+    public const float Ai003FighterLihzahrdCrawlerMaxSpeedPx = 4f;
+    public const float Ai003FighterLihzahrdCrawlerAccelPx = 0.1f;
+    public const float Ai003FighterLihzahrdCrawlerDrag = 0.8f;
+    public const float Ai003FighterLihzahrdCrawlerReversalDrag = 0.8f;
 
     private static readonly Vector3I[] Ai003WallNormals =
     [
@@ -393,6 +402,9 @@ public partial class Enemy
     public bool Ai003HasClown => _ai003FighterProfile.HasClown;
     public bool Ai003HasCrab => _ai003FighterProfile.HasCrab;
     public bool Ai003HasSwampThing => _ai003FighterProfile.HasSwampThing;
+    public bool Ai003HasFrankenstein => _ai003FighterProfile.HasFrankenstein;
+    public bool Ai003HasFaceMonster => _ai003FighterProfile.HasFaceMonster;
+    public bool Ai003HasLihzahrdCrawler => _ai003FighterProfile.HasLihzahrdCrawler;
     public int Ai003SwampAmbushRollOverride { get; set; } = -1;
     public int Ai003ClownBombsThrown => _ai003FighterClownBombsThrown;
     public int Ai003ClownTeethSpawned => _ai003FighterClownTeethSpawned;
@@ -433,7 +445,8 @@ public partial class Enemy
             bool creatureFromTheDeep = false, bool thePossessed = false,
             bool eyezor = false, bool iceGolem = false, bool graniteGolem = false,
             bool clown = false, bool crab = false, bool swampThing = false,
-            bool butcher = false,
+            bool frankenstein = false, bool faceMonster = false,
+            bool lihzahrdCrawler = false, bool butcher = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
@@ -459,6 +472,9 @@ public partial class Enemy
                 HasClown = clown,
                 HasCrab = crab,
                 HasSwampThing = swampThing,
+                HasFrankenstein = frankenstein,
+                HasFaceMonster = faceMonster,
+                HasLihzahrdCrawler = lihzahrdCrawler,
                 HasButcher = butcher,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
@@ -583,6 +599,24 @@ public partial class Enemy
             // flag8=false; random ambush wait state via ai[2] negative.
             "SwampThing" => P(Ai003FighterSwampThingMaxSpeedPx,
                 doorPushAllowed: false, swampThing: true),
+
+            // Frankenstein 162: Solar Eclipse speed-2 group (.07/.8), flag8
+            // door, day discouraged; no lunge/swipe.
+            "Frankenstein" => P(Ai003FighterFrankensteinBaseSpeedPx,
+                frankenstein: true),
+
+            // Face Monster 181: speed 1.5 group (.07/.8), flag8 door,
+            // NotDiscouraged (day immune); Remix speed 3.75 tracked separately.
+            "FaceMonster" => P(Ai003FighterFaceMonsterBaseSpeedPx,
+                dayImmune: true, faceMonster: true),
+
+            // Lihzahrd Crawler 199: speed 4/.1/.8, reversal x.8 at Y==0,
+            // flag8=false, NotDiscouraged (day immune).
+            "LihzahrdCrawler" => P(Ai003FighterLihzahrdCrawlerMaxSpeedPx,
+                dayImmune: true, doorPushAllowed: false,
+                accel: Ai003FighterLihzahrdCrawlerAccelPx,
+                drag: Ai003FighterLihzahrdCrawlerDrag,
+                lihzahrdCrawler: true),
 
             // Butcher 460: max speed 3 + missing life * 3, accel ramps down
             // from 0.1 by x0.8 at each 2..5.5 px/tick threshold, overspeed
@@ -1221,7 +1255,9 @@ public partial class Enemy
             }
             bool zeroVerticalDrag =
                 profile.HasButcher || profile.HasEyezor || profile.HasIceGolem ||
-                profile.HasClown || profile.HasCrab || profile.HasSwampThing
+                profile.HasClown || profile.HasCrab || profile.HasSwampThing ||
+                profile.HasFrankenstein || profile.HasFaceMonster ||
+                profile.HasLihzahrdCrawler
                 ? state.VelocityPx.Y == 0f
                 : grounded && state.VelocityPx.Y == 0f;
             bool overspeed = along > maxSpeed || along < -maxSpeed;
@@ -1251,6 +1287,9 @@ public partial class Enemy
                 if (profile.HasSwampThing && state.VelocityPx.Y == 0f &&
                     along < 0f)
                     along *= Ai003FighterSwampThingReversalDrag;
+                if (profile.HasLihzahrdCrawler && state.VelocityPx.Y == 0f &&
+                    along < 0f)
+                    along *= Ai003FighterLihzahrdCrawlerReversalDrag;
                 along = Mathf.Min(maxSpeed, along + accel);
             }
             // 3D-only lateral knockback/steering component: ground friction drags it

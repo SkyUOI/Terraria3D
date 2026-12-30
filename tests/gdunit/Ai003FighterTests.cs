@@ -540,6 +540,45 @@ public partial class Ai003FighterTests
         AssertBool(swampThing.CanLunge).IsFalse();
         AssertBool(swampThing.HasSwipeAttack).IsFalse();
 
+        // Frankenstein 162: speed 2/.07/.8, flag8 door, day discouraged.
+        var frankenstein = Enemy.ResolveAi003FighterProfile("Frankenstein");
+        AssertBool(frankenstein.Valid).IsTrue();
+        AssertFloat(frankenstein.BaseMaxSpeedPx).IsEqual(2f);
+        AssertFloat(frankenstein.AccelPx).IsEqual(0.07f);
+        AssertFloat(frankenstein.Drag).IsEqual(0.8f);
+        AssertBool(frankenstein.HasFrankenstein).IsTrue();
+        AssertBool(frankenstein.DoorPushAllowed).IsTrue();
+        AssertBool(frankenstein.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(frankenstein.DayDiscouragedImmune).IsFalse();
+        AssertBool(frankenstein.CanLunge).IsFalse();
+        AssertBool(frankenstein.HasSwipeAttack).IsFalse();
+
+        // Face Monster 181: speed 1.5/.07/.8, flag8 door, day immune.
+        var faceMonster = Enemy.ResolveAi003FighterProfile("FaceMonster");
+        AssertBool(faceMonster.Valid).IsTrue();
+        AssertFloat(faceMonster.BaseMaxSpeedPx).IsEqual(1.5f);
+        AssertFloat(faceMonster.AccelPx).IsEqual(0.07f);
+        AssertFloat(faceMonster.Drag).IsEqual(0.8f);
+        AssertBool(faceMonster.HasFaceMonster).IsTrue();
+        AssertBool(faceMonster.DoorPushAllowed).IsTrue();
+        AssertBool(faceMonster.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(faceMonster.DayDiscouragedImmune).IsTrue();
+        AssertBool(faceMonster.CanLunge).IsFalse();
+        AssertBool(faceMonster.HasSwipeAttack).IsFalse();
+
+        // Lihzahrd Crawler 199: 4/.1/.8, reversal x.8, flag8=false, day immune.
+        var crawler = Enemy.ResolveAi003FighterProfile("LihzahrdCrawler");
+        AssertBool(crawler.Valid).IsTrue();
+        AssertFloat(crawler.BaseMaxSpeedPx).IsEqual(4f);
+        AssertFloat(crawler.AccelPx).IsEqual(0.1f);
+        AssertFloat(crawler.Drag).IsEqual(0.8f);
+        AssertBool(crawler.HasLihzahrdCrawler).IsTrue();
+        AssertBool(crawler.DoorPushAllowed).IsFalse();
+        AssertBool(crawler.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(crawler.DayDiscouragedImmune).IsTrue();
+        AssertBool(crawler.CanLunge).IsFalse();
+        AssertBool(crawler.HasSwipeAttack).IsFalse();
+
         AssertBool(Enemy.ResolveAi003FighterProfile("SkeletonArcher").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BoneThrowingSkeleton").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("DesertGhoul").Valid).IsFalse();
@@ -1932,6 +1971,62 @@ public partial class Ai003FighterTests
         AssertFloat(door.Ai1).IsEqual(5f);
         AssertBool(door.DoorInteractRequested).IsFalse();
         AssertBool(door.DoorBreakRequested).IsFalse();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void RemainingFightersProfilesMovementAndCrawlerReversal()
+    {
+        // Frankenstein: 2/.07/.8, over-speed 3*.8=2.4, flag8 door opens 5+5.
+        var frank = Enemy.ResolveAi003FighterProfile("Frankenstein");
+        var frankFirst = State();
+        frankFirst = Enemy.StepAi003FighterState(frankFirst, frank, Ctx());
+        AssertFloat(frankFirst.VelocityPx.X).IsEqualApprox(0.07f, 0.001f);
+        var frankCruise = State();
+        for (int i = 0; i < 80; i++)
+            frankCruise = Enemy.StepAi003FighterState(frankCruise, frank, Ctx());
+        AssertFloat(frankCruise.VelocityPx.X).IsEqualApprox(2f, 0.001f);
+        var frankOver = State(velocity: new Vector3(3f, 0f, 0f));
+        frankOver = Enemy.StepAi003FighterState(frankOver, frank, Ctx());
+        AssertFloat(frankOver.VelocityPx.X).IsEqualApprox(2.4f, 0.001f);
+        var frankDoor = State(ai1: 5f, ai2: 59f, velocity: new Vector3(0.5f, 0f, 0f));
+        frankDoor = Enemy.StepAi003FighterState(frankDoor, frank,
+            Ctx(doorAhead: true, targetValid: false));
+        AssertFloat(frankDoor.Ai1).IsEqual(10f);
+        AssertBool(frankDoor.DoorInteractRequested).IsTrue();
+        AssertBool(frankDoor.DoorBreakRequested).IsFalse();
+
+        // Face Monster: 1.5/.07/.8, over-speed 2*.8=1.6.
+        var face = Enemy.ResolveAi003FighterProfile("FaceMonster");
+        var faceCruise = State();
+        for (int i = 0; i < 80; i++)
+            faceCruise = Enemy.StepAi003FighterState(faceCruise, face, Ctx());
+        AssertFloat(faceCruise.VelocityPx.X).IsEqualApprox(1.5f, 0.001f);
+        var faceOver = State(velocity: new Vector3(2f, 0f, 0f));
+        faceOver = Enemy.StepAi003FighterState(faceOver, face, Ctx());
+        AssertFloat(faceOver.VelocityPx.X).IsEqualApprox(1.6f, 0.001f);
+
+        // Lihzahrd Crawler: 4/.1/.8, over-speed 5*.8=4.
+        var crawler = Enemy.ResolveAi003FighterProfile("LihzahrdCrawler");
+        var crawlerCruise = State();
+        for (int i = 0; i < 60; i++)
+            crawlerCruise = Enemy.StepAi003FighterState(crawlerCruise, crawler, Ctx());
+        AssertFloat(crawlerCruise.VelocityPx.X).IsEqualApprox(4f, 0.001f);
+        var crawlerOver = State(velocity: new Vector3(5f, 0f, 0f));
+        crawlerOver = Enemy.StepAi003FighterState(crawlerOver, crawler, Ctx());
+        AssertFloat(crawlerOver.VelocityPx.X).IsEqualApprox(4f, 0.001f);
+        // Reversal x.8 before accel .1: -1*.8+.1=-.7.
+        var crawlerReverse = State(velocity: new Vector3(-1f, 0f, 0f));
+        crawlerReverse = Enemy.StepAi003FighterState(crawlerReverse, crawler,
+            Ctx(targetValid: false));
+        AssertFloat(crawlerReverse.VelocityPx.X).IsEqualApprox(-0.7f, 0.001f);
+        // flag8=false door never opens.
+        var crawlerDoor = State(ai1: 5f, velocity: new Vector3(0.5f, 0f, 0f));
+        crawlerDoor = Enemy.StepAi003FighterState(crawlerDoor, crawler,
+            Ctx(doorAhead: true, targetValid: false));
+        AssertFloat(crawlerDoor.Ai1).IsEqual(5f);
+        AssertBool(crawlerDoor.DoorInteractRequested).IsFalse();
+        AssertBool(crawlerDoor.DoorBreakRequested).IsFalse();
     }
 
     [TestCase]

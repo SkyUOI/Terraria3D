@@ -190,6 +190,9 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["Clown", 2.0],
 		["Crab", 0.5],
 		["SwampThing", 3.0],
+		["Frankenstein", 2.0],
+		["FaceMonster", 1.5],
+		["LihzahrdCrawler", 4.0],
 		["Butcher", 3.0],
 	]
 	for row in roster:
@@ -246,6 +249,21 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 				assert_bool(bool(enemy.Ai003HasSwampThing)).is_true()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
 				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
+			if str(row[0]) == "Frankenstein":
+				assert_bool(bool(enemy.Ai003HasFrankenstein)).is_true()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_true()
+				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
+				assert_bool(bool(enemy.Ai003DayDiscouragedImmune)).is_false()
+			if str(row[0]) == "FaceMonster":
+				assert_bool(bool(enemy.Ai003HasFaceMonster)).is_true()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_true()
+				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
+				assert_bool(bool(enemy.Ai003DayDiscouragedImmune)).is_true()
+			if str(row[0]) == "LihzahrdCrawler":
+				assert_bool(bool(enemy.Ai003HasLihzahrdCrawler)).is_true()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
+				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
+				assert_bool(bool(enemy.Ai003DayDiscouragedImmune)).is_true()
 			if str(row[0]) == "Butcher":
 				assert_bool(bool(enemy.Ai003HasButcher)).is_true()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_true()
@@ -1161,6 +1179,85 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		assert_float(float(swamp.Ai003Heading.x)).is_greater(0.9)
 		swamp.Ai003SwampAmbushRollOverride = -1
 		await _free_enemy(swamp)
+
+	# Frankenstein 162: speed 2, day-discouraged surface walk, night chase.
+	var frank = _spawn_fighter(world, "Frankenstein",
+		Vector3(base_x - 1.5, floor_y + 1.2, base_z))
+	assert_object(frank).is_not_null()
+	if frank != null:
+		assert_bool(bool(frank.Ai003HasFrankenstein)).is_true()
+		assert_bool(bool(frank.Ai003DoorPushAllowed)).is_true()
+		world.SetWorldDifficulty("Classic")
+		world.DayCycleNode.SetMinutes(600.0)
+		_place_fighter(frank, base_x - 1.5, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = frank.global_position + Vector3(-3.0, 0.0, 0.0)
+		var frank_day_start: Vector3 = frank.global_position
+		frank.AdvanceAi003FighterForTest(30)
+		assert_bool(bool(frank.Ai003DespawnEncouraged)).override_failure_message(
+			"Day surface Frankenstein must raise EncourageDespawn").is_true()
+		assert_float(frank.Ai003VelocityPx.x).is_equal_approx(2.0, 0.02)
+		assert_float(frank.global_position.x).is_greater(frank_day_start.x + 0.1)
+		world.DayCycleNode.SetMinutes(0.0)
+		_place_fighter(frank, base_x - 1.5, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = frank.global_position + Vector3(4.0, 0.0, 0.0)
+		frank.AdvanceAi003FighterForTest(30)
+		assert_bool(bool(frank.Ai003DespawnEncouraged)).is_false()
+		assert_float(frank.Ai003VelocityPx.x).is_equal_approx(2.0, 0.02)
+		await _free_enemy(frank)
+
+	# FaceMonster 181: speed 1.5 and NotDiscouraged daytime target chase.
+	# Keep runtime actors on the untouched left half of the arena (the right
+	# half had temporary wall/step voxels whose collision mesh can lag under
+	# heavy parallel test load).
+	var face = _spawn_fighter(world, "FaceMonster",
+		Vector3(base_x - 0.5, floor_y + 1.2, base_z))
+	assert_object(face).is_not_null()
+	if face != null:
+		assert_bool(bool(face.Ai003HasFaceMonster)).is_true()
+		assert_bool(bool(face.Ai003DoorPushAllowed)).is_true()
+		world.DayCycleNode.SetMinutes(600.0)
+		_place_fighter(face, base_x - 0.5, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = face.global_position + Vector3(-4.0, 0.0, 0.0)
+		var face_start: Vector3 = face.global_position
+		face.AdvanceAi003FighterForTest(30)
+		assert_bool(bool(face.Ai003DespawnEncouraged)).override_failure_message(
+			"FaceMonster is NotDiscouraged during daytime").is_false()
+		assert_float(face.Ai003Heading.x).is_less(-0.9)
+		assert_float(face.Ai003VelocityPx.x).is_equal_approx(-1.5, 0.03)
+		assert_float(face.global_position.x).is_less(face_start.x - 0.1)
+		await _free_enemy(face)
+
+	# LihzahrdCrawler 199: speed 4, grounded reversal x.8, day-immune chase.
+	var crawler = _spawn_fighter(world, "LihzahrdCrawler",
+		Vector3(base_x - 0.25, floor_y + 1.2, base_z))
+	assert_object(crawler).is_not_null()
+	if crawler != null:
+		assert_bool(bool(crawler.Ai003HasLihzahrdCrawler)).is_true()
+		assert_bool(bool(crawler.Ai003DoorPushAllowed)).is_false()
+		world.DayCycleNode.SetMinutes(600.0)
+		_place_fighter(crawler, base_x - 0.25, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = crawler.global_position + Vector3(-4.5, 0.0, 0.0)
+		var crawler_start: Vector3 = crawler.global_position
+		crawler.AdvanceAi003FighterForTest(40)
+		assert_bool(bool(crawler.Ai003DespawnEncouraged)).override_failure_message(
+			"LihzahrdCrawler is NotDiscouraged during daytime").is_false()
+		assert_float(crawler.Ai003Heading.x).is_less(-0.9)
+		assert_float(crawler.Ai003VelocityPx.x).is_equal_approx(-4.0, 0.03)
+		assert_float(crawler.global_position.x).is_less(crawler_start.x - 0.5)
+		# Over-speed >4 at Y==0 drags by x0.8: 5 -> 4.
+		_place_fighter(crawler, base_x - 1.5, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = crawler.global_position + Vector3(4.0, 0.0, 0.0)
+		crawler.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0,
+			Vector3(5.0, 0.0, 0.0), Vector3.RIGHT)
+		crawler.AdvanceAi003FighterForTest(1)
+		assert_float(crawler.Ai003VelocityPx.x).is_equal_approx(4.0, 0.02)
+		# Grounded reversal x0.8 before +0.1: -1 -> -0.7.
+		crawler.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0,
+			Vector3(-1.0, 0.0, 0.0), Vector3.RIGHT)
+		crawler.AdvanceAi003FighterForTest(1)
+		assert_float(crawler.Ai003VelocityPx.x).is_equal_approx(-0.7, 0.02)
+		world.DayCycleNode.SetMinutes(0.0)
+		await _free_enemy(crawler)
 
 	# Nailhead 463: justHit + roll -> 3..5 Projectile 498 nails with 30-tick cooldown.
 	var nailhead = _spawn_fighter(world, "Nailhead", Vector3(base_x - 2.0, floor_y + 1.2, base_z))

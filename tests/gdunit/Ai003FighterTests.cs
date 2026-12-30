@@ -479,6 +479,19 @@ public partial class Ai003FighterTests
         AssertBool(iceGolem.CanLunge).IsFalse();
         AssertBool(iceGolem.HasSwipeAttack).IsFalse();
 
+        // Granite Golem 482: speed 1.5/.07/.8, flag8=false, stone shield.
+        var graniteGolem = Enemy.ResolveAi003FighterProfile("GraniteGolem");
+        AssertBool(graniteGolem.Valid).IsTrue();
+        AssertFloat(graniteGolem.BaseMaxSpeedPx).IsEqual(1.5f);
+        AssertFloat(graniteGolem.AccelPx).IsEqual(0.07f);
+        AssertFloat(graniteGolem.Drag).IsEqual(0.8f);
+        AssertBool(graniteGolem.HasGraniteGolem).IsTrue();
+        AssertBool(graniteGolem.DoorPushAllowed).IsFalse();
+        AssertBool(graniteGolem.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(graniteGolem.DayDiscouragedImmune).IsFalse();
+        AssertBool(graniteGolem.CanLunge).IsFalse();
+        AssertBool(graniteGolem.HasSwipeAttack).IsFalse();
+
         AssertBool(Enemy.ResolveAi003FighterProfile("SkeletonArcher").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BoneThrowingSkeleton").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("DesertGhoul").Valid).IsFalse();
@@ -1518,6 +1531,101 @@ public partial class Ai003FighterTests
         var door = State(ai1: 5f, velocity: new Vector3(0.5f, 0f, 0f));
         door = Enemy.StepAi003FighterState(door, iceGolem,
             Ctx(doorAhead: true, targetValid: false, attackRoll: 899));
+        AssertFloat(door.Ai1).IsEqual(5f);
+        AssertBool(door.DoorInteractRequested).IsFalse();
+        AssertBool(door.DoorBreakRequested).IsFalse();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void GraniteGolemChargeStoneFormInvulnerabilityAndExitKick()
+    {
+        var golem = Enemy.ResolveAi003FighterProfile("GraniteGolem");
+
+        // Standard 1.5/.07/.8 movement.
+        var cruise = State();
+        for (int i = 0; i < 100; i++)
+            cruise = Enemy.StepAi003FighterState(cruise, golem, Ctx());
+        AssertFloat(cruise.VelocityPx.X).IsEqualApprox(1.5f, 0.001f);
+        var over = State(velocity: new Vector3(2f, 0f, 0f));
+        over = Enemy.StepAi003FighterState(over, golem, Ctx());
+        AssertFloat(over.VelocityPx.X).IsEqualApprox(1.6f, 0.001f); // 2*.8
+
+        // Charge: +1/tick, justHit adds +15 before +1.
+        var charge = State();
+        charge.Ai2 = 10f;
+        charge = Enemy.StepAi003FighterState(charge, golem, Ctx());
+        AssertFloat(charge.Ai2).IsEqual(11f);
+        var hitCharge = State();
+        hitCharge.Ai2 = 10f;
+        hitCharge = Enemy.StepAi003FighterState(hitCharge, golem,
+            Ctx(justHit: true));
+        AssertFloat(hitCharge.Ai2).IsEqual(26f);
+
+        // ai2>=300 + grounded sets stone timer -120 and continues normal AI.
+        var enterStone = State(velocity: new Vector3(1f, 0f, 0f));
+        enterStone.Ai2 = 300f;
+        enterStone = Enemy.StepAi003FighterState(enterStone, golem, Ctx());
+        AssertFloat(enterStone.Ai2).IsEqual(-120f);
+        AssertFloat(enterStone.VelocityPx.X).IsEqualApprox(1.07f, 0.001f);
+
+        // ai2>=300 while airborne does not enter stone yet.
+        var airborneFull = State(velocity: new Vector3(0f, 1.5f, 0f));
+        airborneFull.Ai2 = 300f;
+        airborneFull = Enemy.StepAi003FighterState(airborneFull, golem,
+            Ctx(onFloor: false));
+        AssertFloat(airborneFull.Ai2).IsEqual(300f);
+        AssertFloat(airborneFull.VelocityPx.Y).IsEqualApprox(1.2f, 0.001f);
+
+        // Stone form early-return tick: decelerate horizontal x0.9, ai2+1,
+        // skip target turning/speed/doors; targetHeading left must not flip.
+        var stone = State(velocity: new Vector3(2f, 0f, 0f));
+        stone.Ai2 = -120f;
+        stone = Enemy.StepAi003FighterState(stone, golem,
+            Ctx(targetHeading: new Vector3(-1f, 0f, 0f)));
+        AssertFloat(stone.Ai2).IsEqual(-119f);
+        AssertFloat(stone.VelocityPx.X).IsEqualApprox(1.8f, 0.001f);
+        AssertFloat(stone.VelocityPx.Y).IsEqual(0f);
+        AssertFloat(stone.Heading.X).IsEqualApprox(1f, 0.001f);
+
+        // Airborne stone: |vy|>1 adds +10 recovery; gravity still applies.
+        var airStone = State(velocity: new Vector3(1f, 2f, 0f));
+        airStone.Ai2 = -115f;
+        airStone = Enemy.StepAi003FighterState(airStone, golem,
+            Ctx(onFloor: false));
+        AssertFloat(airStone.Ai2).IsEqual(-104f); // -115+1+10
+        AssertFloat(airStone.VelocityPx.X).IsEqualApprox(0.9f, 0.001f);
+        AssertFloat(airStone.VelocityPx.Y).IsEqualApprox(1.7f, 0.001f);
+
+        // Empty horizontal velocity clamps to 0.001*direction while stone.
+        var minStone = State(velocity: Vector3.Zero);
+        minStone.Ai2 = -30f;
+        minStone = Enemy.StepAi003FighterState(minStone, golem, Ctx());
+        AssertFloat(minStone.Ai2).IsEqual(-29f);
+        AssertFloat(minStone.VelocityPx.X).IsEqualApprox(0.001f, 0.0001f);
+
+        // Exit when ai2 crosses >=0: kick velocity +0.3*direction, still
+        // early-returns stone tick; next tick ai2=0 resumes normal AI.
+        var exit = State(velocity: Vector3.Zero);
+        exit.Ai2 = -1f;
+        exit = Enemy.StepAi003FighterState(exit, golem, Ctx());
+        AssertFloat(exit.Ai2).IsEqual(0f);
+        AssertFloat(exit.VelocityPx.X).IsEqualApprox(0.301f, 0.001f);
+        AssertFloat(exit.VelocityPx.Y).IsEqual(0f);
+
+        // Falling exit: -5 +1 +10 = 6>=0, kick + gravity same tick.
+        var fallExit = State(velocity: new Vector3(0f, 1.5f, 0f));
+        fallExit.Ai2 = -5f;
+        fallExit = Enemy.StepAi003FighterState(fallExit, golem,
+            Ctx(onFloor: false));
+        AssertFloat(fallExit.Ai2).IsEqual(6f);
+        AssertFloat(fallExit.VelocityPx.X).IsEqualApprox(0.301f, 0.001f);
+        AssertFloat(fallExit.VelocityPx.Y).IsEqualApprox(1.2f, 0.001f);
+
+        // flag8=false: no door progress/request.
+        var door = State(ai1: 5f, velocity: new Vector3(0.5f, 0f, 0f));
+        door = Enemy.StepAi003FighterState(door, golem,
+            Ctx(doorAhead: true, targetValid: false));
         AssertFloat(door.Ai1).IsEqual(5f);
         AssertBool(door.DoorInteractRequested).IsFalse();
         AssertBool(door.DoorBreakRequested).IsFalse();

@@ -73,6 +73,7 @@ public partial class Enemy
         public bool HasThePossessed;
         public bool HasEyezor;
         public bool HasIceGolem;
+        public bool HasGraniteGolem;
         public bool HasButcher;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
@@ -270,6 +271,15 @@ public partial class Enemy
     public const float Ai003FighterIceGolemProjectileRadius = 0.2f;
     public const float Ai003FighterIceGolemChilledTicks = 2700f;
     public const float Ai003FighterIceGolemFrozenTicks = 60f;
+    public const float Ai003FighterGraniteGolemChargeMax = 300f;
+    public const float Ai003FighterGraniteGolemStoneTicks = 120f;
+    public const float Ai003FighterGraniteGolemStoneDrag = 0.9f;
+    public const float Ai003FighterGraniteGolemStoneMinHorizontalPx = 0.001f;
+    public const float Ai003FighterGraniteGolemStoneFallBonus = 10f;
+    public const float Ai003FighterGraniteGolemStoneFallThresholdPx = 1f;
+    public const float Ai003FighterGraniteGolemStoneExitKickPx = 0.3f;
+    public const float Ai003FighterGraniteGolemJustHitCharge = 15f;
+    public const float Ai003FighterGraniteGolemBaseSpeedPx = 1.5f;
 
     private static readonly Vector3I[] Ai003WallNormals =
     [
@@ -343,6 +353,7 @@ public partial class Enemy
     public Vector3 Ai003EyezorLastShotVelocityPx => _ai003FighterEyezorLastShotVelocityPx;
     public int Ai003AttackRollOverride { get; set; } = -1;
     public bool Ai003HasIceGolem => _ai003FighterProfile.HasIceGolem;
+    public bool Ai003HasGraniteGolem => _ai003FighterProfile.HasGraniteGolem;
     public int Ai003IceGolemShotsFired => _ai003FighterIceGolemShotsFired;
     public int Ai003IceGolemLastShotDamage => _ai003FighterIceGolemLastShotDamage;
     public Vector3 Ai003IceGolemLastShotVelocityPx => _ai003FighterIceGolemLastShotVelocityPx;
@@ -377,7 +388,8 @@ public partial class Enemy
             bool mushiJump = false, bool psychoStealth = false,
             bool nailheadVolley = false, bool zombieMerman = false,
             bool creatureFromTheDeep = false, bool thePossessed = false,
-            bool eyezor = false, bool iceGolem = false, bool butcher = false,
+            bool eyezor = false, bool iceGolem = false, bool graniteGolem = false,
+            bool butcher = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
@@ -399,6 +411,7 @@ public partial class Enemy
                 HasThePossessed = thePossessed,
                 HasEyezor = eyezor,
                 HasIceGolem = iceGolem,
+                HasGraniteGolem = graniteGolem,
                 HasButcher = butcher,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
@@ -500,6 +513,11 @@ public partial class Enemy
                 doorPushAllowed: false, iceGolem: true,
                 accel: Ai003FighterIceGolemBaseAccelPx,
                 drag: Ai003FighterIceGolemOverSpeedDrag),
+
+            // Granite Golem 482: speed 1.5/.07/.8, flag8=false; ai[2] charges
+            // to 300 then enters 120-tick invulnerable stone form (negative).
+            "GraniteGolem" => P(Ai003FighterGraniteGolemBaseSpeedPx,
+                doorPushAllowed: false, graniteGolem: true),
 
             // Butcher 460: max speed 3 + missing life * 3, accel ramps down
             // from 0.1 by x0.8 at each 2..5.5 px/tick threshold, overspeed
@@ -820,6 +838,66 @@ public partial class Enemy
                 return state;
             }
             state.Ai2 = 0f;
+        }
+
+        if (profile.HasGraniteGolem)
+        {
+            // Granite Golem 482 (NPC.cs 47633-47671). ai[2] charges to 300;
+            // justHit adds 15; at >=300 && Y==0 it enters stone form (-120).
+            if (state.Ai2 < 0f)
+            {
+                state.Ai2 += 1f;
+                Vector3 stoneHorizontal = Horizontal3(state.VelocityPx) *
+                    Ai003FighterGraniteGolemStoneDrag;
+                if (stoneHorizontal.Length() <
+                    Ai003FighterGraniteGolemStoneMinHorizontalPx)
+                {
+                    Vector3 stoneDir = Normalize3Heading(state.Heading);
+                    if (stoneDir.LengthSquared() < 0.000001f)
+                        stoneDir = Vector3.Right;
+                    stoneHorizontal = stoneDir *
+                        Ai003FighterGraniteGolemStoneMinHorizontalPx;
+                }
+                state.VelocityPx.X = stoneHorizontal.X;
+                state.VelocityPx.Z = stoneHorizontal.Z;
+                if (Mathf.Abs(state.VelocityPx.Y) >
+                    Ai003FighterGraniteGolemStoneFallThresholdPx)
+                    state.Ai2 += Ai003FighterGraniteGolemStoneFallBonus;
+                if (state.Ai2 >= 0f)
+                {
+                    Vector3 stoneDir = Normalize3Heading(state.Heading);
+                    if (stoneDir.LengthSquared() < 0.000001f)
+                        stoneDir = Vector3.Right;
+                    Vector3 kicked = Horizontal3(state.VelocityPx) +
+                        stoneDir * Ai003FighterGraniteGolemStoneExitKickPx;
+                    state.VelocityPx.X = kicked.X;
+                    state.VelocityPx.Z = kicked.Z;
+                }
+                // Vanilla returns from AI_003_Fighters here; NPC.Update still
+                // applies gravity to the stone form.
+                if (!ctx.OnFloor)
+                {
+                    state.VelocityPx.Y -= Ai003FighterGravityPx;
+                    if (state.VelocityPx.Y < -Ai003FighterMaxFallPx)
+                        state.VelocityPx.Y = -Ai003FighterMaxFallPx;
+                }
+                else
+                {
+                    state.VelocityPx.Y = 0f;
+                }
+                state.DespawnEncouraged = false;
+                return state;
+            }
+            if (state.Ai2 < Ai003FighterGraniteGolemChargeMax)
+            {
+                if (ctx.JustHit)
+                    state.Ai2 += Ai003FighterGraniteGolemJustHitCharge;
+                state.Ai2 += 1f;
+            }
+            else if (state.VelocityPx.Y == 0f)
+            {
+                state.Ai2 = -Ai003FighterGraniteGolemStoneTicks;
+            }
         }
         Vector3 heading = Normalize3Heading(state.Heading);
         if (heading.LengthSquared() < 0.000001f)
@@ -1395,6 +1473,8 @@ public partial class Enemy
         _ai003FighterStepUps = 0;
         _ai003FighterDoorInteractions = 0;
         _ai003FighterLunges = 0;
+        if (_ai003FighterProfile.HasGraniteGolem)
+            DamageImmune = false;
     }
 
     private float Ai003ColliderHalfHeight()
@@ -1832,6 +1912,10 @@ public partial class Enemy
             ZombieMermanJumpUpPx = zombieMermanJumpUpPx,
             LifeFraction = lifeFraction,
         };
+        bool graniteGolemStoneTick = _ai003FighterProfile.HasGraniteGolem &&
+            _ai003FighterState.Ai2 < 0f;
+        if (_ai003FighterProfile.HasGraniteGolem)
+            DamageImmune = graniteGolemStoneTick;
         _ai003FighterState = StepAi003FighterState(_ai003FighterState, _ai003FighterProfile, ctx);
         ApplyAi003VisualAlpha();
         if (_ai003FighterState.ShotTriggered && main?.SpawnManager != null)
@@ -1887,7 +1971,8 @@ public partial class Enemy
             !((_ai003FighterProfile.HasZombieMerman ||
                 _ai003FighterProfile.HasCreatureFromTheDeep) && wet) &&
             !(_ai003FighterProfile.HasThePossessed &&
-                _ai003FighterState.Ai2 == 1f))
+                _ai003FighterState.Ai2 == 1f) &&
+            !graniteGolemStoneTick)
         {
             GlobalPosition += Vector3.Up * (Constants.BlockSize + 0.02f) +
                 stateHeading * (radius + 0.08f);

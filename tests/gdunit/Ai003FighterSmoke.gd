@@ -186,6 +186,7 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["ThePossessed", 3.25],
 		["Eyezor", 1.0],
 		["IceGolem", 1.0],
+		["GraniteGolem", 1.5],
 		["Butcher", 3.0],
 	]
 	for row in roster:
@@ -224,6 +225,10 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
 			if str(row[0]) == "IceGolem":
 				assert_bool(bool(enemy.Ai003HasIceGolem)).is_true()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
+				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
+			if str(row[0]) == "GraniteGolem":
+				assert_bool(bool(enemy.Ai003HasGraniteGolem)).is_true()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
 				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
 			if str(row[0]) == "Butcher":
@@ -903,6 +908,47 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		await get_tree().physics_frame
 		world.SetWorldDifficulty("Classic")
 		await _free_enemy(ice_golem)
+
+	# GraniteGolem 482: justHit charge, stone timer -120, DamageImmune, exit kick.
+	var granite = _spawn_fighter(world, "GraniteGolem",
+		Vector3(base_x - 1.5, floor_y + 1.2, base_z))
+	assert_object(granite).is_not_null()
+	if granite != null:
+		assert_bool(bool(granite.Ai003HasGraniteGolem)).is_true()
+		assert_bool(bool(granite.Ai003DoorPushAllowed)).is_false()
+		world.SetWorldDifficulty("Classic")
+		_place_fighter(granite, base_x - 1.5, base_z, floor_y, Vector3.LEFT)
+		player.global_position = granite.global_position + Vector3(-4.0, 0.0, 0.0)
+		granite.SetAi003FighterStateForTest(0.0, 0.0, 290.0, 0.0,
+			Vector3(-0.2, 0.0, 0.0), Vector3.LEFT)
+		granite.OnDamage(1, Vector3.ZERO, 0.0)
+		granite.AdvanceAi003FighterForTest(1)
+		assert_float(float(granite.Ai003Ai2)).is_equal_approx(306.0, 0.01)
+		assert_float(float(granite.Ai003VelocityPx.x)).is_equal_approx(-0.27, 0.01)
+		assert_bool(bool(granite.DamageImmune)).is_false()
+		# Next grounded tick enters stone (-120) and continues normal AI that tick.
+		granite.AdvanceAi003FighterForTest(1)
+		assert_float(float(granite.Ai003Ai2)).is_equal_approx(-120.0, 0.01)
+		assert_float(float(granite.Ai003VelocityPx.x)).is_equal_approx(-0.34, 0.01)
+		assert_bool(bool(granite.DamageImmune)).is_false()
+		# Next tick sets DamageImmune=true and runs stone deceleration early-return.
+		granite.AdvanceAi003FighterForTest(1)
+		assert_bool(bool(granite.DamageImmune)).is_true()
+		assert_float(float(granite.Ai003Ai2)).is_equal_approx(-119.0, 0.01)
+		assert_float(float(granite.Ai003VelocityPx.x)).is_equal_approx(-0.306, 0.01)
+		var granite_hp := int(granite.Health.CurrentHealth)
+		granite.TakeDamage(10, Vector3.LEFT, 1.0, 0)
+		assert_int(int(granite.Health.CurrentHealth)).override_failure_message(
+			"GraniteGolem stone form must block damage").is_equal(granite_hp)
+		# 119 more ticks reach ai2=0 with exit kick -0.3 (heading left).
+		granite.AdvanceAi003FighterForTest(119)
+		assert_float(float(granite.Ai003Ai2)).is_equal_approx(0.0, 0.01)
+		assert_float(float(granite.Ai003VelocityPx.x)).is_equal_approx(-0.301, 0.02)
+		assert_bool(bool(granite.DamageImmune)).is_true()
+		granite.AdvanceAi003FighterForTest(1)
+		assert_bool(bool(granite.DamageImmune)).is_false()
+		assert_float(float(granite.Ai003Ai2)).is_equal_approx(1.0, 0.01)
+		await _free_enemy(granite)
 
 	# Nailhead 463: justHit + roll -> 3..5 Projectile 498 nails with 30-tick cooldown.
 	var nailhead = _spawn_fighter(world, "Nailhead", Vector3(base_x - 2.0, floor_y + 1.2, base_z))

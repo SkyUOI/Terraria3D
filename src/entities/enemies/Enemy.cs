@@ -592,6 +592,8 @@ public partial class Enemy : Entity
         }
         if (_ai113Active)
             ReleaseAi113SlaveOnDeath();
+        if (_ai001Active)
+            AppendAi001BodyItemDrop();
         _wormChain?.OnMemberDied(this);
         base.OnDeath();
     }

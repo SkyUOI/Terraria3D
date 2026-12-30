@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GdUnit4;
 using Godot;
 using Terraria3D.entities.enemies;
@@ -29,7 +30,8 @@ public partial class Ai001SlimeTests
     private static Enemy.Ai001SlimeContext Ctx(
         bool onFloor = true, bool wet = false, bool chase = true,
         Vector3? targetHeading = null, bool targetValid = true, bool targetAbove = false,
-        Vector3? pos = null)
+        Vector3? pos = null, bool expert = false, float distancePx = 0f,
+        bool lineOfSight = false, bool expandedLineOfSight = false)
     {
         return new Enemy.Ai001SlimeContext
         {
@@ -40,7 +42,28 @@ public partial class Ai001SlimeTests
             Wet = wet,
             ChaseAllowed = chase,
             TargetAbove = targetAbove,
+            ExpertMode = expert,
+            DistanceToTargetPx = distancePx,
+            LineOfSight = lineOfSight,
+            ExpandedLineOfSight = expandedLineOfSight,
         };
+    }
+
+    private sealed class RollQueue
+    {
+        private readonly Queue<int> _values;
+
+        public RollQueue(params int[] values) => _values = new Queue<int>(values);
+
+        public int Next(int maxExclusive)
+        {
+            if (maxExclusive <= 0)
+                throw new System.ArgumentOutOfRangeException(nameof(maxExclusive));
+            if (_values.Count == 0)
+                throw new System.InvalidOperationException("RollQueue exhausted");
+            int value = _values.Dequeue();
+            return ((value % maxExclusive) + maxExclusive) % maxExclusive;
+        }
     }
 
     [TestCase]
@@ -81,6 +104,9 @@ public partial class Ai001SlimeTests
         AssertBool(Enemy.Ai001AlwaysChases(Enemy.Ai001SlimeKind.Crimslime)).IsTrue();
         AssertBool(Enemy.Ai001AlwaysChases(Enemy.Ai001SlimeKind.Rainbow)).IsTrue();
         AssertBool(Enemy.Ai001AlwaysChases(Enemy.Ai001SlimeKind.Golden)).IsTrue();
+        AssertBool(Enemy.Ai001AlwaysChases(Enemy.Ai001SlimeKind.SpikedIce)).IsTrue();
+        AssertBool(Enemy.Ai001AlwaysChases(Enemy.Ai001SlimeKind.SpikedJungle)).IsTrue();
+        AssertBool(Enemy.Ai001AlwaysChases(Enemy.Ai001SlimeKind.SlimeSpiked)).IsTrue();
         AssertBool(Enemy.Ai001AlwaysChases(Enemy.Ai001SlimeKind.Basic)).IsFalse();
         AssertBool(Enemy.Ai001AlwaysChases(Enemy.Ai001SlimeKind.Lava)).IsFalse();
 
@@ -385,5 +411,274 @@ public partial class Ai001SlimeTests
         AssertBool(moved.FlippedThisTick).IsFalse();
         AssertFloat(moved.Heading.X).IsEqual(1f);
         AssertBool(moved.HasAnchor).IsFalse();
+    }
+
+    private static Enemy.Ai001BodyItemContext BodyCtx(
+        bool above = true, bool rock = false, bool slimeRain = false, bool remix = false,
+        bool lowTiles = false, bool noFossils = false, bool goodWorld = false,
+        bool noTraps = false, bool birthday = false, bool hardmode = false,
+        bool noHellstone = false, bool downedBoss3 = false, bool noLife = false,
+        int moonPhase = 0) => new()
+        {
+            IsAboveSurface = above,
+            IsInRockLayer = rock,
+            SlimeRain = slimeRain,
+            RemixWorld = remix,
+            SkyblockLowTiles = lowTiles,
+            SkyblockNoFossils = noFossils,
+            GoodWorld = goodWorld,
+            NoTrapsWorld = noTraps,
+            BirthdayParty = birthday,
+            Hardmode = hardmode,
+            SkyblockNoHellstone = noHellstone,
+            DownedBoss3 = downedBoss3,
+            SkyblockNoLifeCrystals = noLife,
+            MoonPhase = moonPhase,
+        };
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void SpikedIceAndSlimeSpikedLosAttacksAndCooldownMatchVanilla()
+    {
+        var aimed = State(-500f, 2f, Vector3.Right, new Vector3(2f, 0f, 0f));
+        aimed = Enemy.StepAi001SlimeState(aimed, Enemy.Ai001SlimeKind.SpikedIce,
+            Ctx(distancePx: 199f, lineOfSight: true, chase: true));
+        AssertBool(aimed.FireAimed).IsTrue();
+        AssertBool(aimed.FireSpread).IsFalse();
+        AssertInt(aimed.FireProjectileType).IsEqual(174);
+        AssertFloat(aimed.LocalAi0).IsEqual(50f);
+        AssertFloat(aimed.Ai0).IsEqual(-38f);
+        AssertFloat(aimed.VelocityPx.X).IsEqualApprox(1.44f, 0.001f);
+
+        var outOfRange = Enemy.StepAi001SlimeState(State(-500f, 2f),
+            Enemy.Ai001SlimeKind.SpikedIce,
+            Ctx(distancePx: 200f, lineOfSight: true, chase: true));
+        AssertBool(outOfRange.FireAimed).IsFalse();
+        AssertFloat(outOfRange.LocalAi0).IsEqual(0f);
+
+        var noLos = Enemy.StepAi001SlimeState(State(-500f, 2f),
+            Enemy.Ai001SlimeKind.SpikedIce,
+            Ctx(distancePx: 100f, lineOfSight: false, chase: true));
+        AssertBool(noLos.FireAimed).IsFalse();
+        var wet = Enemy.StepAi001SlimeState(State(-500f, 2f),
+            Enemy.Ai001SlimeKind.SpikedIce,
+            Ctx(onFloor: true, wet: true, distancePx: 100f, lineOfSight: true, chase: true));
+        AssertBool(wet.FireAimed).IsFalse();
+        var air = Enemy.StepAi001SlimeState(State(-500f, 2f),
+            Enemy.Ai001SlimeKind.SpikedIce,
+            Ctx(onFloor: false, distancePx: 100f, lineOfSight: true, chase: true));
+        AssertBool(air.FireAimed).IsFalse();
+
+        var expert = Enemy.StepAi001SlimeState(State(-500f, 2f),
+            Enemy.Ai001SlimeKind.SpikedIce,
+            Ctx(expert: true, distancePx: 119f, lineOfSight: true, chase: true));
+        AssertBool(expert.FireSpread).IsTrue();
+        AssertBool(expert.FireAimed).IsFalse();
+        AssertInt(expert.FireProjectileType).IsEqual(174);
+        AssertFloat(expert.LocalAi0).IsEqual(30f);
+
+        var slimeSpiked = Enemy.StepAi001SlimeState(State(-500f, 2f),
+            Enemy.Ai001SlimeKind.SlimeSpiked,
+            Ctx(distancePx: 80f, lineOfSight: true, chase: true));
+        AssertBool(slimeSpiked.FireAimed).IsTrue();
+        AssertInt(slimeSpiked.FireProjectileType).IsEqual(605);
+        var slimeSpikedExpert = Enemy.StepAi001SlimeState(State(-500f, 2f),
+            Enemy.Ai001SlimeKind.SlimeSpiked,
+            Ctx(expert: true, distancePx: 80f, lineOfSight: true, chase: true));
+        AssertBool(slimeSpikedExpert.FireSpread).IsTrue();
+        AssertInt(slimeSpikedExpert.FireProjectileType).IsEqual(605);
+
+        // 30 tick cooldown: 29 non-firing ticks, fire again on tick 30.
+        var cooldown = aimed;
+        cooldown.LocalAi0 = 30f;
+        var ctx = Ctx(expert: true, distancePx: 80f, lineOfSight: true, chase: true);
+        for (int i = 0; i < 29; i++)
+        {
+            cooldown = Enemy.StepAi001SlimeState(cooldown, Enemy.Ai001SlimeKind.SpikedIce, ctx);
+            AssertBool(cooldown.FireSpread).IsFalse();
+        }
+        AssertFloat(cooldown.LocalAi0).IsEqual(1f);
+        cooldown = Enemy.StepAi001SlimeState(cooldown, Enemy.Ai001SlimeKind.SpikedIce, ctx);
+        AssertBool(cooldown.FireSpread).IsTrue();
+        AssertFloat(cooldown.LocalAi0).IsEqual(30f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void SpikedJungleExpertSpreadOverridesCloseAimedAndUses80Or65Cooldown()
+    {
+        var expert = Enemy.StepAi001SlimeState(State(-500f, 2f),
+            Enemy.Ai001SlimeKind.SpikedJungle,
+            Ctx(expert: true, distancePx: 199f, expandedLineOfSight: true, chase: true));
+        AssertBool(expert.FireSpread).IsTrue();
+        AssertBool(expert.FireAimed).IsFalse();
+        AssertInt(expert.FireProjectileType).IsEqual(176);
+        AssertFloat(expert.LocalAi0).IsEqual(80f);
+        AssertFloat(expert.Ai0).IsEqual(-78f);
+
+        var aimed = Enemy.StepAi001SlimeState(State(-500f, 2f),
+            Enemy.Ai001SlimeKind.SpikedJungle,
+            Ctx(expert: false, distancePx: 399f, expandedLineOfSight: true, chase: true));
+        AssertBool(aimed.FireAimed).IsTrue();
+        AssertBool(aimed.FireSpread).IsFalse();
+        AssertInt(aimed.FireProjectileType).IsEqual(176);
+        AssertFloat(aimed.LocalAi0).IsEqual(65f);
+        AssertFloat(aimed.Ai0).IsEqual(-78f);
+
+        var outOfRange = Enemy.StepAi001SlimeState(State(-500f, 2f),
+            Enemy.Ai001SlimeKind.SpikedJungle,
+            Ctx(expert: false, distancePx: 400f, expandedLineOfSight: true, chase: true));
+        AssertBool(outOfRange.FireAimed).IsFalse();
+        AssertFloat(outOfRange.LocalAi0).IsEqual(0f);
+
+        // Expert within 200 that fires spread keeps LocalAi0=80, so the second
+        // independent aimed block resets Ai0 to -80 but cannot fire.
+        var expertBlocked = State(-500f, 2f);
+        expertBlocked = Enemy.StepAi001SlimeState(expertBlocked,
+            Enemy.Ai001SlimeKind.SpikedJungle,
+            Ctx(expert: true, distancePx: 150f, expandedLineOfSight: true, chase: true));
+        expertBlocked.Ai2 = 2f;
+        var nextTick = Enemy.StepAi001SlimeState(expertBlocked,
+            Enemy.Ai001SlimeKind.SpikedJungle,
+            Ctx(expert: true, distancePx: 150f, expandedLineOfSight: true, chase: true));
+        AssertBool(nextTick.FireSpread).IsFalse();
+        AssertBool(nextTick.FireAimed).IsFalse();
+        AssertFloat(nextTick.LocalAi0).IsEqual(79f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void BodyItemTableMatchesVanillaSelections()
+    {
+        AssertInt(Enemy.GenerateAi001BodyItem(new RollQueue(0, 1).Next)).IsEqual(292);
+        AssertInt(Enemy.GenerateAi001BodyItem(new RollQueue(1, 2).Next)).IsEqual(166);
+        AssertInt(Enemy.GenerateAi001BodyItem(new RollQueue(2, 0, 2).Next)).IsEqual(13);
+        AssertInt(Enemy.GenerateAi001BodyItem(new RollQueue(2, 1, 0).Next)).IsEqual(699);
+        AssertInt(Enemy.GenerateAi001BodyItem(new RollQueue(2, 0, 0, 0, 5).Next,
+            skyblockLowTiles: true, isInRockLayer: true, hardmode: true)).IsEqual(1106);
+        AssertInt(Enemy.GenerateAi001BodyItem(new RollQueue(3, 2).Next)).IsEqual(73);
+        AssertInt(Enemy.GenerateAi001BodyItem(new RollQueue(0, 10).Next,
+            isBallooned: true)).IsEqual(4344);
+
+        // Sequential path for RecallPotion (group 0, next(7) >= 4).
+        AssertInt(Enemy.GenerateAi001BodyItem(new RollQueue(0, 6).Next)).IsEqual(2350);
+        AssertString(Enemy.ResolveAi001ItemId(292)).IsEqual("IronskinPotion");
+        AssertString(Enemy.ResolveAi001ItemId(73)).IsEqual("GoldCoin");
+        AssertString(Enemy.ResolveAi001ItemId(1106)).IsEqual("TitaniumOre");
+        AssertString(Enemy.ResolveAi001ItemId(2350)).IsEqual("RecallPotion");
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void BodyItemRollBranchesCoverBlueIceSandAndLava()
+    {
+        AssertInt(Enemy.RollAi001BodyItem("GreenSlime", new RollQueue().Next, BodyCtx()))
+            .IsEqual(-1);
+        AssertInt(Enemy.Ai001BodyItemAttempts(false)).IsEqual(1);
+        AssertInt(Enemy.Ai001BodyItemAttempts(true)).IsEqual(3);
+
+        // Blue above surface: 1/20 body table, 1/40 Cloud, 1/40 underground item, 1/500 trap.
+        AssertInt(Enemy.RollAi001BodyItem("BlueSlime", new RollQueue(0, 0, 6).Next,
+            BodyCtx(above: true))).IsEqual(2350);
+        AssertInt(Enemy.RollAi001BodyItem("BlueSlime", new RollQueue(1, 0).Next,
+            BodyCtx(above: true))).IsEqual(751);
+        AssertInt(Enemy.RollAi001BodyItem("BlueSlime", new RollQueue(1, 0, 2).Next,
+            BodyCtx(above: false, rock: false))).IsEqual(9);
+        AssertInt(Enemy.RollAi001BodyItem("BlueSlime", new RollQueue(1, 0, 0).Next,
+            BodyCtx(above: false, rock: true))).IsEqual(3609);
+        AssertInt(Enemy.RollAi001BodyItem("BlueSlime", new RollQueue(1, 0, 1, 2).Next,
+            BodyCtx(above: false, rock: true))).IsEqual(3086);
+        AssertInt(Enemy.RollAi001BodyItem("BlueSlime", new RollQueue(1, 1, 0, 1, 1, 2).Next,
+            BodyCtx(above: false, rock: true, lowTiles: true, hardmode: true))).IsEqual(3086);
+        AssertInt(Enemy.RollAi001BodyItem("BlueSlime", new RollQueue(1, 1, 0, 1, 0, 5).Next,
+            BodyCtx(above: false, rock: true, lowTiles: true, hardmode: true))).IsEqual(1106);
+        AssertInt(Enemy.RollAi001BodyItem("BlueSlime", new RollQueue(1, 1, 0).Next,
+            BodyCtx(above: false, rock: false))).IsEqual(539);
+        AssertInt(Enemy.RollAi001BodyItem("BlueSlime", new RollQueue(0).Next,
+            BodyCtx(above: false, rock: true, lowTiles: true))).IsEqual(29);
+
+        // Slime Rain retries up to 3 attempts; Remix i==0 branch yields Fallen Star 75.
+        AssertInt(Enemy.RollAi001BodyItem("BlueSlime", new RollQueue(1, 1, 0, 0, 6).Next,
+            BodyCtx(above: true, slimeRain: true))).IsEqual(2350);
+        AssertInt(Enemy.RollAi001BodyItem("BlueSlime", new RollQueue(1, 1, 0).Next,
+            BodyCtx(above: true, remix: true))).IsEqual(75);
+
+        // Ice / Spiked Ice below surface, Sand noFossils, Lava Remix / noHellstone.
+        AssertInt(Enemy.RollAi001BodyItem("IceSlime", new RollQueue(0, 0).Next,
+            BodyCtx(above: false))).IsEqual(1103);
+        AssertInt(Enemy.RollAi001BodyItem("SpikedIceSlime", new RollQueue(0, 1).Next,
+            BodyCtx(above: false))).IsEqual(593);
+        AssertInt(Enemy.RollAi001BodyItem("SandSlime", new RollQueue(0).Next,
+            BodyCtx(noFossils: true))).IsEqual(3347);
+        AssertInt(Enemy.RollAi001BodyItem("LavaSlime", new RollQueue(0, 0, 1).Next,
+            BodyCtx(remix: true))).IsEqual(292);
+        AssertInt(Enemy.RollAi001BodyItem("LavaSlime", new RollQueue(0).Next,
+            BodyCtx(noHellstone: true, downedBoss3: true))).IsEqual(174);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void BlueColorBlendAndPaintTableMatchVanilla()
+    {
+        var cloud = Enemy.BlendAi001Color(Enemy.Ai001BlueBaseColor, new Enemy.Ai001Rgba(185f, 235f, 255f, 100f));
+        AssertFloat(cloud.R).IsEqualApprox(9.25f, 0.001f);
+        AssertFloat(cloud.G).IsEqualApprox(87.75f, 0.001f);
+        AssertFloat(cloud.B).IsEqualApprox(255f, 0.001f);
+        AssertFloat(cloud.A).IsEqualApprox(100f, 0.001f);
+
+        var red = Enemy.Ai001PaintColorRgba(1);
+        AssertFloat(red.R).IsEqual(255f);
+        AssertFloat(red.G).IsEqual(0f);
+        AssertFloat(red.A).IsEqual(100f);
+        var blended = Enemy.BlendAi001Color(Enemy.Ai001BlueBaseColor, red);
+        AssertFloat(blended.R).IsEqualApprox(12.75f, 0.001f);
+        AssertFloat(blended.G).IsEqualApprox(76f, 0.001f);
+        AssertFloat(blended.B).IsEqualApprox(242.25f, 0.001f);
+
+        AssertFloat(Enemy.Ai001ItemColor(751)!.Value.R).IsEqual(185f);
+        AssertFloat(Enemy.Ai001ItemColor(3609)!.Value.G).IsEqual(172f);
+        AssertFloat(Enemy.Ai001ItemColor(29)!.Value.A).IsEqual(125f);
+        AssertObject(Enemy.Ai001ItemColor(291)).IsNull();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void BodyItemEffectsDriveDirtCloudStoneConveyorAndFossilMovement()
+    {
+        var dirt = State(-100f, 2f);
+        dirt.Ai1 = 2f;
+        dirt = Enemy.StepAi001SlimeState(dirt, Enemy.Ai001SlimeKind.Basic,
+            Ctx(chase: false, targetValid: false));
+        AssertFloat(dirt.Ai0).IsEqual(-90f);
+
+        var conveyor = State(-500f, 2f, Vector3.Right, new Vector3(3f, 0f, 0f));
+        conveyor.Ai1 = 3609f;
+        conveyor = Enemy.StepAi001SlimeState(conveyor, Enemy.Ai001SlimeKind.Basic,
+            Ctx(chase: false, targetValid: false));
+        AssertFloat(conveyor.VelocityPx.X).IsEqualApprox(2.5f, 0.001f);
+        AssertFloat(conveyor.Ai0).IsEqual(-499f);
+
+        var fossil = State(-500f, 2f);
+        fossil.Ai1 = 3347f;
+        fossil = Enemy.StepAi001SlimeState(fossil, Enemy.Ai001SlimeKind.Basic,
+            Ctx(chase: false, targetValid: false));
+        AssertFloat(fossil.Ai0).IsEqual(-498f);
+
+        // Cloud Slime: first airborne tick from vy=0 gets base gravity -0.3;
+        // next tick gets (vy - 0.3 + 0.18) = -0.42 net.
+        var cloud = State(-50f, 2f);
+        cloud.Ai1 = 751f;
+        cloud = Enemy.StepAi001SlimeState(cloud, Enemy.Ai001SlimeKind.Basic,
+            Ctx(onFloor: false, chase: false, targetValid: false));
+        AssertFloat(cloud.VelocityPx.Y).IsEqualApprox(-0.3f, 0.001f);
+        cloud = Enemy.StepAi001SlimeState(cloud, Enemy.Ai001SlimeKind.Basic,
+            Ctx(onFloor: false, chase: false, targetValid: false));
+        AssertFloat(cloud.VelocityPx.Y).IsEqualApprox(-0.42f, 0.001f);
+
+        var stone = State(-50f, 2f, velocity: new Vector3(0f, -0.3f, 0f));
+        stone.Ai1 = 3f;
+        stone = Enemy.StepAi001SlimeState(stone, Enemy.Ai001SlimeKind.Basic,
+            Ctx(onFloor: false, chase: false, targetValid: false));
+        AssertFloat(stone.VelocityPx.Y).IsEqualApprox(-1.2f, 0.001f);
     }
 }

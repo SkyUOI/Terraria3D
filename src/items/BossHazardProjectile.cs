@@ -26,6 +26,8 @@ public partial class BossHazardProjectile : Node3D
     public string SecondaryHitBuffId { get; set; } = "";
     public float SecondaryHitBuffDurationSeconds { get; set; }
     public float SecondaryHitBuffChance { get; set; } = 1f;
+    /// <summary>Spiked Jungle Slime Projectile 176 rolls the weaker poison only if the primary roll failed.</summary>
+    public bool SecondaryHitBuffOnlyIfPrimaryMissed { get; set; }
     public float Radius { get; set; } = 0.35f;
     public float LifeSeconds { get; set; } = 5f;
     public Color BoltColor { get; set; } = new(1f, 0.32f, 0.22f);
@@ -783,15 +785,18 @@ public partial class BossHazardProjectile : Node3D
 
     private void ApplyHitBuffs(Player player)
     {
-        TryApplyHitBuff(player, HitBuffId, HitBuffDurationSeconds, HitBuffChance);
-        TryApplyHitBuff(player, SecondaryHitBuffId, SecondaryHitBuffDurationSeconds, SecondaryHitBuffChance);
+        bool primaryApplied = TryApplyHitBuff(player, HitBuffId, HitBuffDurationSeconds, HitBuffChance);
+        if (!SecondaryHitBuffOnlyIfPrimaryMissed || !primaryApplied)
+            TryApplyHitBuff(player, SecondaryHitBuffId, SecondaryHitBuffDurationSeconds,
+                SecondaryHitBuffChance);
     }
 
-    private static void TryApplyHitBuff(Player player, string buffId, float durationSeconds, float chance)
+    private static bool TryApplyHitBuff(Player player, string buffId, float durationSeconds, float chance)
     {
-        if (string.IsNullOrEmpty(buffId) || durationSeconds <= 0f || chance <= 0f) return;
-        if (chance < 1f && GD.Randf() >= chance) return;
-        if (buffId == "Frozen" && player.HasBuff("Frozen")) return;
+        if (string.IsNullOrEmpty(buffId) || durationSeconds <= 0f || chance <= 0f) return false;
+        if (chance < 1f && GD.Randf() >= chance) return false;
+        if (buffId == "Frozen" && player.HasBuff("Frozen")) return false;
         player.ApplyBuff(buffId, durationSeconds);
+        return true;
     }
 }
